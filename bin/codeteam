@@ -128,6 +128,9 @@ class Team:
         # local_only: branches cannot be pushed implicitly, and every role
         # prompt says the team works locally.
         self.local_only = m.get("local_only", False)
+        # Environment exported in every launch script. Values may use ~
+        # and {home} (this team's runtime home).
+        self.env = m.get("env", {})
         self.exchange = m.get("exchange", "exchange")
         self.integration = m.get("integration", "integration")
         self.root = Path(m.get("worktree_root", f"~/devlop/{self.product}-team")).expanduser()
@@ -547,6 +550,9 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, sid, resume) -
         "#!/bin/bash -l\n"
         f"cd '{cwd}' || {{ echo 'missing {cwd}'; read -n 1; exit 1; }}\n"
         "rm -f .claude/settings.local.json\n"
+        + "".join(f"export {k}='{str(v).replace('{home}', str(t.home))}'\n"
+                  for k, v in t.env.items())
+        + 
         f"{cmd}\n"
         "EXIT_CODE=$?\n"
         "if [ $EXIT_CODE -ne 0 ]; then\n"

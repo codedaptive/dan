@@ -18,6 +18,11 @@ isolate = true
 local_only = true
 pilot = ["SubstrateTypes", "PersistenceKit", "CorpusKit"]
 
+# Keep hook output from this test out of the real ddfactory logs.
+[env]
+CLAUDE_METRICS_DIR = "{home}/metrics"
+CHANNEL_ROOT = "{home}/ddf-channel"
+
 [[lanes]]
 glob = "packages/kits/*"
 
