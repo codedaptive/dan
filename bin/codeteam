@@ -123,14 +123,16 @@ class Team:
         self.lane_agent = m.get("lane_agent", "")
         self.model = m.get("model", "")
         default_mode = m.get("permission_mode", "")
-        # Lanes stay inside their worktree. The orchestrator and the
-        # assistants it dispatches (builder, guard, security, backporter)
-        # work across worktrees, so they usually need a wider mode.
+        # Lanes stay inside their worktree. The orchestrator routes across
+        # worktrees. Each assistant sets its own mode in the manifest.
         self.lane_permission_mode = m.get("lane_permission_mode", default_mode)
         self.orc_permission_mode = m.get("orc_permission_mode", default_mode)
         self.prefix = m.get("lane_branch_prefix", "lane/")
         self.lane_specs = m.get("lanes", [])
         self.pilot = m.get("pilot", [])
+        # Assistants are standing sessions, like lanes, each with its own
+        # worktree and its own channel to the orchestrator.
+        self.assistants = {a["name"]: a for a in m.get("assistants", [])}
         home = Path(os.environ.get("CODETEAM_HOME", "~/.codeteam")).expanduser()
         self.home = home / self.product
         self.channels = self.home / "channels"
@@ -142,6 +144,17 @@ class Team:
 
     def lane_channel(self, lane):
         return self.channels / "lanes" / f"{lane}.log"
+
+    def assistant_channel(self, name):
+        return self.channels / "assistants" / f"{name}.log"
+
+    def assistant_cwd(self, name) -> Path:
+        wt = self.assistants[name].get("worktree", "own")
+        if wt == "integration":
+            return self.root / "integration"
+        if wt == "own":
+            return self.root / name.lower()
+        return Path(wt).expanduser()
 
     def say_cmd(self):
         return f"{TOOL_DIR / 'bin' / 'codeteam'} say {self.manifest}"
@@ -311,8 +324,22 @@ def render_roles(t, team):
         "say": t.say_cmd(), "types": ", ".join(MESSAGE_TYPES),
         "integration_worktree": t.root / "integration",
     }
+    arows = "\n".join(
+        f"| `{n}` | {a.get('job', '')} | `{t.assistant_cwd(n)}` | `{t.assistant_channel(n)}` |"
+        for n, a in t.assistants.items())
     orc = render((ROLES_DIR / "orchestrator.md").read_text(),
-                 {**common, "lane_rows": rows, "seen": t.home / "seen" / "orc"})
+                 {**common, "lane_rows": rows, "assistant_rows": arows,
+                  "seen": t.home / "seen" / "orc"})
+    for n, a in t.assistants.items():
+        tpl = ROLES_DIR / "assistants" / f"{n.lower()}.md"
+        if not tpl.exists():
+            tpl = ROLES_DIR / "assistant.md"
+        text = render(tpl.read_text(), {
+            **common, "name": n, "job": a.get("job", ""),
+            "cwd": t.assistant_cwd(n), "channel": t.assistant_channel(n),
+            "seen": t.home / "seen" / n,
+        })
+        (out / f"{n}.md").write_text(text)
     (out / "orc.md").write_text(orc)
     lane_tpl = (ROLES_DIR / "lane-owner.md").read_text()
     for n, p in lanes.items():
@@ -322,7 +349,7 @@ def render_roles(t, team):
             "lane_channel": t.lane_channel(n), "seen": t.home / "seen" / n,
         })
         (out / f"{n}.md").write_text(text)
-    say_line(f"roles: rendered for orc and {len(lanes)} lanes")
+    say_line(f"roles: rendered for orc, {len(t.assistants)} assistants, {len(lanes)} lanes")
 
 
 # ---------------------------------------------------------------- init
@@ -374,12 +401,29 @@ def cmd_init(t: Team, args):
         ensure_worktree(t, wt, branch=t.prefix + n, start=t.exchange)
         provision_claude(t, wt / p, n)
 
+    for n, a in t.assistants.items():
+        cwd = t.assistant_cwd(n)
+        kind = a.get("worktree", "own")
+        if kind == "own":
+            start = a.get("start", t.exchange)
+            ensure_worktree(t, cwd, detach=start)
+            provision_claude(t, cwd, n.lower())
+        elif kind == "integration":
+            pass                     # provisioned above with Nagatha's memory
+        elif not cwd.exists():
+            warn(f"assistant {n}: {cwd} does not exist")
+        else:
+            say_line(f"assistant {n}: uses its own home {cwd}")
+
     (t.channels / "general.log").touch()
+    (t.channels / "assistants").mkdir(parents=True, exist_ok=True)
     for n in team["lanes"]:
         t.lane_channel(n).touch()
+    for n in t.assistants:
+        t.assistant_channel(n).touch()
 
     sessions = load_json(t.sessions_file, {})
-    for n in ["orc", *team["lanes"]]:
+    for n in ["orc", *t.assistants, *team["lanes"]]:
         sessions.setdefault(n, {"id": str(uuid.uuid4())})
     save_json(t.sessions_file, sessions)
 
@@ -420,14 +464,19 @@ def session_live(sid) -> bool:
 
 
 def launch_target(t, team, name):
+    """-> (cwd, display name, agent, role file, permission mode)"""
+    roles = t.home / "roles"
     if name == "orc":
-        return t.root / "orc", t.orc_name(), t.orc_agent, t.home / "roles" / "orc.md"
+        return t.root / "orc", t.orc_name(), t.orc_agent, roles / "orc.md", t.orc_permission_mode
+    if name in t.assistants:
+        a = t.assistants[name]
+        return (t.assistant_cwd(name), name, a.get("agent", ""), roles / f"{name}.md",
+                a.get("permission_mode", t.lane_permission_mode))
     p = team["lanes"][name]
-    return t.root / name / p, f"Orc-{name}", t.lane_agent, t.home / "roles" / f"{name}.md"
+    return t.root / name / p, f"Orc-{name}", t.lane_agent, roles / f"{name}.md", t.lane_permission_mode
 
 
-def write_launch_script(t, name, cwd, display, agent, role, sid, resume) -> Path:
-    mode = t.orc_permission_mode if name == "orc" else t.lane_permission_mode
+def write_launch_script(t, name, cwd, display, agent, role, mode, sid, resume) -> Path:
     flags = []
     if agent:
         flags += ["--agent", agent]          # the agent file picks the model
@@ -465,18 +514,19 @@ def cmd_launch(t: Team, args):
     sessions = load_json(t.sessions_file, {})
     targets = args.targets or ["all"]
     if "all" in targets:
-        targets = ["orc", *team["lanes"]]
+        targets = ["orc", *t.assistants, *team["lanes"]]
     for n in targets:
-        if n != "orc" and n not in team["lanes"]:
-            sys.exit(f"unknown target '{n}'. Lanes: {', '.join(team['lanes'])}")
+        if n != "orc" and n not in team["lanes"] and n not in t.assistants:
+            sys.exit(f"unknown target '{n}'. Assistants: {', '.join(t.assistants)}. "
+                     f"Lanes: {', '.join(team['lanes'])}")
     for n in targets:
-        cwd, display, agent, role = launch_target(t, team, n)
+        cwd, display, agent, role, mode = launch_target(t, team, n)
         sid = sessions[n]["id"]
         if session_live(sid):
             say_line(f"{display}: already running")
             continue
         resume = transcript_exists(sid)
-        script = write_launch_script(t, n, cwd, display, agent, role, sid, resume)
+        script = write_launch_script(t, n, cwd, display, agent, role, mode, sid, resume)
         mode = "resume" if resume else "new"
         if args.dry_run:
             say_line(f"{display}: would launch ({mode}) {script}")
@@ -499,23 +549,25 @@ def cmd_status(t: Team, args):
     ahead = git(t.repo, "rev-list", "--count", f"{base_ref}..{t.exchange}", check=False).stdout.strip()
     print(f"{t.product}: {t.exchange} is {ahead or '?'} commits ahead of {base_ref}")
     print(f"{'session':<22}{'session state':<14}{'vs exchange':<14}{'dirty':<7}last message")
-    for n in ["orc", *team["lanes"]]:
-        cwd, display, _, _ = launch_target(t, team, n)
+    for n in ["orc", *t.assistants, *team["lanes"]]:
+        cwd, display, _, _, _ = launch_target(t, team, n)
         sid = sessions.get(n, {}).get("id", "")
         state = "running" if sid and session_live(sid) else (
             "resumable" if sid and transcript_exists(sid) else "not started")
-        wt = t.root / n
+        wt = t.root / n if n in team["lanes"] else cwd
         if not wt.exists():
             print(f"{display:<22}{'no worktree':<14}")
             continue
-        dirty = len(git(wt, "status", "--porcelain", check=False).stdout.splitlines())
+        is_git = git(wt, "rev-parse", "--git-dir", check=False).returncode == 0
+        dirty = len(git(wt, "status", "--porcelain", check=False).stdout.splitlines()) if is_git else "-"
         rel = "-"
-        if n != "orc":
+        if n in team["lanes"]:
             lr = git(wt, "rev-list", "--left-right", "--count",
                      f"{t.exchange}...HEAD", check=False).stdout.split()
             if len(lr) == 2:
                 rel = f"-{lr[0]} +{lr[1]}"
-        ch = t.channels / "general.log" if n == "orc" else t.lane_channel(n)
+        ch = (t.channels / "general.log" if n == "orc" else
+              t.assistant_channel(n) if n in t.assistants else t.lane_channel(n))
         lines = ch.read_text().splitlines() if ch.exists() else []
         last = lines[-1][:16] if lines else "-"
         print(f"{display:<22}{state:<14}{rel:<14}{dirty:<7}{last}")
@@ -534,8 +586,11 @@ def cmd_say(t: Team, args):
         ch = t.channels / "general.log"
     elif args.channel in team["lanes"]:
         ch = t.lane_channel(args.channel)
+    elif args.channel in t.assistants:
+        ch = t.assistant_channel(args.channel)
     else:
-        sys.exit(f"channel must be 'general' or a lane: {', '.join(team['lanes'])}")
+        sys.exit(f"channel must be 'general', an assistant ({', '.join(t.assistants)}) "
+                 f"or a lane ({', '.join(team['lanes'])})")
     text = " ".join(args.text).replace("\n", " ")
     line = f"{datetime.now():%Y-%m-%d %H:%M} | {args.sender} | {kind} {args.to} | {text}\n"
     with ch.open("a") as f:      # one small append per message

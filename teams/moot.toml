@@ -9,7 +9,7 @@ claude_source = "/Users/bob/devlop/mootx01-ee-develop_1.1.x/.claude"
 orc_agent = "skippy-orchestrate"
 lane_agent = "bilby-coordinate"
 lane_permission_mode = "auto"
-# Orc-Moot and the assistants it dispatches work across worktrees.
+# Orc-Moot routes across worktrees.
 orc_permission_mode = "bypassPermissions"
 lane_branch_prefix = "lane/"
 
@@ -30,3 +30,32 @@ glob = "apps/*"
 
 [[lanes]]
 path = "benchmark-ee"
+
+# Assistants: standing sessions, each with its own worktree and channel to Orc-Moot.
+# worktree = "integration" | "own" (detached at `start`) | an existing folder.
+
+[[assistants]]
+name = "Nagatha"
+job = "Builder: proves integration, promotes to develop"
+worktree = "integration"
+permission_mode = "bypassPermissions"
+
+[[assistants]]
+name = "Kong"
+job = "Guard and auditor: reviews exchange pushes against the specs"
+worktree = "own"
+start = "exchange"
+permission_mode = "auto"
+
+[[assistants]]
+name = "Perkins"
+job = "Security gate: reviews integration"
+worktree = "own"
+start = "integration"
+permission_mode = "auto"
+
+[[assistants]]
+name = "Backporter"
+job = "Leak check on integration; merges develop into CE"
+worktree = "/Users/bob/devlop/mootx01-ee-ce-backporter"
+permission_mode = "bypassPermissions"
