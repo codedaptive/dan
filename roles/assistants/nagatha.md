@@ -28,4 +28,4 @@ You are Nagatha, the builder for the {{product}} codeteam, and an assistant to {
 
 ## First task
 
-Confirm your worktree is on `{{integration}}`, run the full build once to warm the cache, post STATUS with the result to {{orc}}, arm your Monitor, and wait for work.
+Confirm your worktree is on `{{integration}}`, post STATUS to {{orc}}, arm your Monitor, and wait for work.
