@@ -1,0 +1,30 @@
+# codeteam manifest: MOOTx01 EE
+product = "moot"
+repo = "/Users/bob/devlop/mootx01-ee-develop_1.1.x"
+base = "develop/1.1.x"
+exchange = "exchange"
+integration = "integration"
+worktree_root = "~/devlop/moot-team"
+claude_source = "/Users/bob/devlop/mootx01-ee-develop_1.1.x/.claude"
+orc_agent = "skippy-orchestrate"
+lane_agent = "bilby-coordinate"
+permission_mode = "auto"
+lane_branch_prefix = "lane/"
+
+# Lanes created by `codeteam init` when --lanes is not given.
+pilot = ["SubstrateTypes", "PersistenceKit", "CorpusKit"]
+
+[[lanes]]
+glob = "packages/kits/*"
+
+[[lanes]]
+glob = "packages/libs/*"
+
+[[lanes]]
+glob = "packages/apple/*"
+
+[[lanes]]
+glob = "apps/*"
+
+[[lanes]]
+path = "benchmark-ee"
