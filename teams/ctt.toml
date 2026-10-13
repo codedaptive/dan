@@ -1,0 +1,45 @@
+# codeteam test team on the real MOOTx01 EE repo.
+# CoreTeamTest stands in for develop/1.1.x. Every branch and worktree is new.
+# `codeteam teardown teams/ctt.toml` removes exactly what init created.
+product = "ctt"
+repo = "/Users/bob/devlop/.repos/mootx01-ee.git"
+base = "CoreTeamTest"
+base_from = "develop/1.1.x"
+exchange = "ctt/exchange"
+integration = "ctt/integration"
+lane_branch_prefix = "ctt/lane/"
+worktree_root = "~/devlop/ctt"
+claude_source = "/Users/bob/devlop/mootx01-ee-develop_1.1.x/.claude"
+orc_agent = "skippy-orchestrate"
+lane_agent = "bilby-coordinate"
+lane_permission_mode = "auto"
+orc_permission_mode = "bypassPermissions"
+isolate = true
+local_only = true
+pilot = ["SubstrateTypes", "PersistenceKit", "CorpusKit"]
+
+[[lanes]]
+glob = "packages/kits/*"
+
+[[lanes]]
+glob = "packages/libs/*"
+
+[[assistants]]
+name = "Nagatha"
+job = "Builder: proves integration, promotes to the base branch"
+worktree = "integration"
+permission_mode = "bypassPermissions"
+
+[[assistants]]
+name = "Kong"
+job = "Guard and auditor: reviews exchange pushes against the specs"
+worktree = "own"
+start = "ctt/exchange"
+permission_mode = "auto"
+
+[[assistants]]
+name = "Perkins"
+job = "Security gate: reviews integration"
+worktree = "own"
+start = "ctt/integration"
+permission_mode = "auto"

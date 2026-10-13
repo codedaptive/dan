@@ -5,6 +5,11 @@
   codeteam launch MANIFEST [orc | all | LANE ...] [--dry-run]
   codeteam status MANIFEST
   codeteam say    MANIFEST CHANNEL FROM TYPE TO TEXT...
+  codeteam teardown MANIFEST [--dry-run]
+
+codeteam shares the repository with other worktrees. It changes only the
+branches and worktrees it created, records them, and teardown removes
+exactly those.
 
 MANIFEST is a TOML file (see teams/). Runtime state lives in
 $CODETEAM_HOME/<product> (default ~/.codeteam/<product>).
@@ -78,6 +83,7 @@ def git(repo, *args, check=True):
 
 
 def clean_git_locks(repo: Path):
+    # Called only on worktrees codeteam created, never on the shared repo.
     """LIFTED (micro-wormhole.py clean_git_locks): stale index.lock and
     HEAD.lock left by a crashed git process block every later command.
     Adapted: only locks older than five minutes are removed, so a git
@@ -114,6 +120,14 @@ class Team:
         self.title = self.product[:1].upper() + self.product[1:]
         self.repo = Path(m["repo"]).expanduser()
         self.base = m["base"]
+        # Create `base` from this branch when it does not exist (test teams).
+        self.base_from = m.get("base_from", "")
+        # isolate: sessions load only project settings and no MCP servers,
+        # so they cannot reach Bob's real Moot estate or user plugins.
+        self.isolate = m.get("isolate", False)
+        # local_only: branches cannot be pushed implicitly, and every role
+        # prompt says the team works locally.
+        self.local_only = m.get("local_only", False)
         self.exchange = m.get("exchange", "exchange")
         self.integration = m.get("integration", "integration")
         self.root = Path(m.get("worktree_root", f"~/devlop/{self.product}-team")).expanduser()
@@ -213,41 +227,57 @@ def discover_lanes(t: Team, base_ref: str) -> dict:
 
 # ---------------------------------------------------------------- worktrees
 
-def ensure_branch(t, name, start):
+def ensure_branch(t, team, name, start):
     if branch_exists(t.repo, name):
         say_line(f"branch {name}: kept")
-    else:
-        git(t.repo, "branch", name, start)
-        say_line(f"branch {name}: created from {start}")
+        return
+    git(t.repo, "branch", name, start)
+    team.setdefault("created_branches", [])
+    if name not in team["created_branches"]:
+        team["created_branches"].append(name)
+    if t.local_only:
+        # Implicit `git push` on this branch goes to a remote that does not
+        # exist and fails. Scoped to this branch; teardown removes it.
+        git(t.repo, "config", f"branch.{name}.pushRemote", "codeteam-no-push")
+    say_line(f"branch {name}: created from {start}")
 
 
-def ensure_worktree(t, path: Path, branch=None, start=None, detach=None):
+def ensure_worktree(t, team, path: Path, branch=None, start=None, detach=None):
     """LIFTED (create_worktree): an existing worktree is reused, never
-    recreated. Adapted: the path must belong to this repository."""
+    recreated. Adapted: the path must belong to this repository, and a
+    repo-wide prune runs only when git reports stale metadata for this
+    exact path -- other worktrees in flight are left alone."""
     if path.exists():
         if common_dir(path) != common_dir(t.repo):
             sys.exit(f"{path} exists and is not a worktree of {t.repo}")
+        clean_git_locks(path)
         say_line(f"worktree {path.name}: reused")
         return
     path.parent.mkdir(parents=True, exist_ok=True)
+    new_branch = None
     if detach:
-        git(t.repo, "worktree", "add", "--detach", path, detach)
+        args = ["worktree", "add", "--detach", path, detach]
     elif branch_exists(t.repo, branch):
-        git(t.repo, "worktree", "add", path, branch)
+        args = ["worktree", "add", path, branch]
     else:
-        git(t.repo, "worktree", "add", "-b", branch, path, start)
+        args = ["worktree", "add", "-b", branch, path, start]
+        new_branch = branch
+    r = git(t.repo, *args, check=False)
+    if r.returncode and "missing but" in r.stderr:
+        git(t.repo, "worktree", "prune")          # LIFTED: prune before add
+        r = git(t.repo, *args, check=False)
+    if r.returncode:
+        sys.exit(f"git {' '.join(map(str, args))} failed:\n{r.stderr.strip()}")
+    team.setdefault("created_worktrees", [])
+    if str(path) not in team["created_worktrees"]:
+        team["created_worktrees"].append(str(path))
+    if new_branch:
+        team.setdefault("created_branches", [])
+        if new_branch not in team["created_branches"]:
+            team["created_branches"].append(new_branch)
+        if t.local_only:
+            git(t.repo, "config", f"branch.{new_branch}.pushRemote", "codeteam-no-push")
     say_line(f"worktree {path.name}: created")
-
-
-def exclude_claude_dirs(t):
-    """Keep provisioned .claude/ folders out of `git status` in any repo.
-    info/exclude is local to this clone and is never committed."""
-    ex = common_dir(t.repo) / "info" / "exclude"
-    ex.parent.mkdir(parents=True, exist_ok=True)
-    lines = ex.read_text().splitlines() if ex.exists() else []
-    if ".claude/" not in lines:
-        with ex.open("a") as f:
-            f.write("\n# codeteam\n.claude/\n")
 
 
 def link(dst: Path, src: Path):
@@ -275,6 +305,11 @@ def provision_claude(t, launch_dir: Path, memory_key: str):
     """
     d = launch_dir / ".claude"
     d.mkdir(parents=True, exist_ok=True)
+    # Keep this folder out of `git status` without touching the shared
+    # repo's info/exclude, which every other worktree reads.
+    gi = d / ".gitignore"
+    if not gi.exists():
+        gi.write_text("*\n")
     for e in CLAUDE_ENTRIES:
         src = t.home / "claude" / e
         if src.exists():
@@ -349,6 +384,12 @@ def render_roles(t, team):
             "lane_channel": t.lane_channel(n), "seen": t.home / "seen" / n,
         })
         (out / f"{n}.md").write_text(text)
+    if t.local_only:
+        note = ("\n## Test mode\n\nThis team is a test of codeteam. Keep all work local: "
+                f"commit and merge on local branches only. `{t.base}` stands in for the "
+                "default branch.\n")
+        for f in out.glob("*.md"):
+            f.write_text(f.read_text() + note)
     say_line(f"roles: rendered for orc, {len(t.assistants)} assistants, {len(lanes)} lanes")
 
 
@@ -356,7 +397,15 @@ def render_roles(t, team):
 
 def cmd_init(t: Team, args):
     git(t.repo, "rev-parse", "--git-dir")
-    base_ref = resolve_base(t)
+    team = load_json(t.team_file, {"product": t.product, "lanes": {}})
+    if t.base_from and not branch_exists(t.repo, t.base):
+        if args.dry_run:
+            base_ref = t.base_from
+        else:
+            ensure_branch(t, team, t.base, t.base_from)
+            base_ref = t.base
+    else:
+        base_ref = resolve_base(t)
     found = discover_lanes(t, base_ref)
     if args.all_lanes:
         chosen = found
@@ -377,28 +426,24 @@ def cmd_init(t: Team, args):
         print("  dry run: nothing changed")
         return
 
-    clean_git_locks(t.repo)
-    git(t.repo, "worktree", "prune", check=False)   # LIFTED: prune before add
-    exclude_claude_dirs(t)
-    ensure_branch(t, t.exchange, base_ref)
-    ensure_branch(t, t.integration, base_ref)
+    ensure_branch(t, team, t.exchange, base_ref)
+    ensure_branch(t, team, t.integration, base_ref)
 
     for sub in ("channels/lanes", "seen", "memory", "roles", "launch"):
         (t.home / sub).mkdir(parents=True, exist_ok=True)
     seed_claude_home(t)
 
-    team = load_json(t.team_file, {"product": t.product, "lanes": {}})
     team["lanes"].update(chosen)
     team["updated"] = datetime.now().isoformat(timespec="seconds")
     save_json(t.team_file, team)
 
-    ensure_worktree(t, t.root / "orc", detach=base_ref)
+    ensure_worktree(t, team, t.root / "orc", detach=base_ref)
     provision_claude(t, t.root / "orc", "orc")
-    ensure_worktree(t, t.root / "integration", branch=t.integration, start=base_ref)
+    ensure_worktree(t, team, t.root / "integration", branch=t.integration, start=base_ref)
     provision_claude(t, t.root / "integration", "nagatha")
     for n, p in team["lanes"].items():
         wt = t.root / n
-        ensure_worktree(t, wt, branch=t.prefix + n, start=t.exchange)
+        ensure_worktree(t, team, wt, branch=t.prefix + n, start=t.exchange)
         provision_claude(t, wt / p, n)
 
     for n, a in t.assistants.items():
@@ -406,7 +451,7 @@ def cmd_init(t: Team, args):
         kind = a.get("worktree", "own")
         if kind == "own":
             start = a.get("start", t.exchange)
-            ensure_worktree(t, cwd, detach=start)
+            ensure_worktree(t, team, cwd, detach=start)
             provision_claude(t, cwd, n.lower())
         elif kind == "integration":
             pass                     # provisioned above with Nagatha's memory
@@ -427,6 +472,7 @@ def cmd_init(t: Team, args):
         sessions.setdefault(n, {"id": str(uuid.uuid4())})
     save_json(t.sessions_file, sessions)
 
+    save_json(t.team_file, team)
     render_roles(t, team)
     print(f"done. Next: codeteam launch {t.manifest} all")
 
@@ -484,6 +530,10 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, sid, resume) -
         flags += ["--model", t.model]
     if mode:
         flags += ["--permission-mode", mode]
+    if t.isolate:
+        # Verified 2026-10-13: these two flags take a session from 130 MCP
+        # tools (Bob's Moot estate, user plugins) to none.
+        flags += ["--setting-sources", "project,local", "--strict-mcp-config"]
     flags += ["--name", display, "--append-system-prompt-file", str(role)]
     if resume:
         flags += ["--resume", sid]
@@ -598,6 +648,57 @@ def cmd_say(t: Team, args):
     print(line, end="")
 
 
+# ---------------------------------------------------------------- teardown
+
+def wait_for_exit(sid, timeout=15.0):
+    """LIFTED idea (wait_for_process_exit): confirm the session is gone
+    before its worktree is removed."""
+    end = time.time() + timeout
+    while time.time() < end:
+        if not session_live(sid):
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def cmd_teardown(t: Team, args):
+    team = load_json(t.team_file, None)
+    if not team:
+        sys.exit(f"no team at {t.home}")
+    sessions = load_json(t.sessions_file, {})
+    worktrees = team.get("created_worktrees", [])
+    branches = team.get("created_branches", [])
+    print(f"codeteam teardown {t.product}")
+    print(f"  sessions: {len(sessions)}; worktrees: {len(worktrees)}; branches: {', '.join(branches)}")
+    if args.dry_run:
+        for w in worktrees:
+            say_line(f"would remove worktree {w}")
+        for b in branches:
+            say_line(f"would delete branch {b}")
+        say_line(f"would remove {t.home}")
+        return
+    for n, s in sessions.items():
+        sid = s.get("id", "")
+        if sid and session_live(sid):
+            subprocess.run(["pkill", "-TERM", "-f", sid])
+            say_line(f"{n}: stopped" if wait_for_exit(sid) else f"{n}: STILL RUNNING")
+    for w in worktrees:
+        if Path(w).exists():
+            r = git(t.repo, "worktree", "remove", "--force", w, check=False)
+            say_line(f"worktree {Path(w).name}: " + ("removed" if r.returncode == 0 else r.stderr.strip()))
+    for b in branches:
+        r = git(t.repo, "branch", "-D", b, check=False)
+        git(t.repo, "config", "--unset", f"branch.{b}.pushRemote", check=False)
+        say_line(f"branch {b}: " + ("deleted" if r.returncode == 0 else r.stderr.strip()))
+        if git(t.repo, "rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{b}",
+               check=False).returncode == 0:
+            warn(f"origin has a copy of {b}; delete it on GitHub if it was pushed")
+    if t.root.exists() and not any(t.root.iterdir()):
+        t.root.rmdir()
+    shutil.rmtree(t.home, ignore_errors=True)
+    say_line(f"removed {t.home}")
+
+
 # ---------------------------------------------------------------- main
 
 def main():
@@ -615,6 +716,9 @@ def main():
     p.add_argument("--dry-run", action="store_true")
     p = sub.add_parser("status")
     p.add_argument("manifest")
+    p = sub.add_parser("teardown")
+    p.add_argument("manifest")
+    p.add_argument("--dry-run", action="store_true")
     p = sub.add_parser("say")
     p.add_argument("manifest")
     p.add_argument("channel")
@@ -624,7 +728,8 @@ def main():
     p.add_argument("text", nargs="+")
     a = ap.parse_args()
     t = Team(a.manifest)
-    {"init": cmd_init, "launch": cmd_launch, "status": cmd_status, "say": cmd_say}[a.cmd](t, a)
+    {"init": cmd_init, "launch": cmd_launch, "status": cmd_status, "say": cmd_say,
+     "teardown": cmd_teardown}[a.cmd](t, a)
 
 
 if __name__ == "__main__":
