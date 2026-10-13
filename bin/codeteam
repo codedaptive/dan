@@ -122,7 +122,12 @@ class Team:
         self.orc_agent = m.get("orc_agent", "")
         self.lane_agent = m.get("lane_agent", "")
         self.model = m.get("model", "")
-        self.permission_mode = m.get("permission_mode", "")
+        default_mode = m.get("permission_mode", "")
+        # Lanes stay inside their worktree. The orchestrator and the
+        # assistants it dispatches (builder, guard, security, backporter)
+        # work across worktrees, so they usually need a wider mode.
+        self.lane_permission_mode = m.get("lane_permission_mode", default_mode)
+        self.orc_permission_mode = m.get("orc_permission_mode", default_mode)
         self.prefix = m.get("lane_branch_prefix", "lane/")
         self.lane_specs = m.get("lanes", [])
         self.pilot = m.get("pilot", [])
@@ -422,13 +427,14 @@ def launch_target(t, team, name):
 
 
 def write_launch_script(t, name, cwd, display, agent, role, sid, resume) -> Path:
+    mode = t.orc_permission_mode if name == "orc" else t.lane_permission_mode
     flags = []
     if agent:
         flags += ["--agent", agent]          # the agent file picks the model
     elif t.model:
         flags += ["--model", t.model]
-    if t.permission_mode:
-        flags += ["--permission-mode", t.permission_mode]
+    if mode:
+        flags += ["--permission-mode", mode]
     flags += ["--name", display, "--append-system-prompt-file", str(role)]
     if resume:
         flags += ["--resume", sid]

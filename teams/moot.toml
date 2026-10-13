@@ -8,7 +8,9 @@ worktree_root = "~/devlop/moot-team"
 claude_source = "/Users/bob/devlop/mootx01-ee-develop_1.1.x/.claude"
 orc_agent = "skippy-orchestrate"
 lane_agent = "bilby-coordinate"
-permission_mode = "auto"
+lane_permission_mode = "auto"
+# Orc-Moot and the assistants it dispatches work across worktrees.
+orc_permission_mode = "bypassPermissions"
 lane_branch_prefix = "lane/"
 
 # Lanes created by `codeteam init` when --lanes is not given.
