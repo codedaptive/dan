@@ -62,6 +62,6 @@ permission_mode = "auto"
 
 [[assistants]]
 name = "Backporter"
-job = "Leak check on integration; merges develop into CE"
+job = "Leak check on integration; merges develop into CE; manages ~/devlop/portstage"
 worktree = "/Users/bob/devlop/mootx01-ee-ce-backporter"
-permission_mode = "bypassPermissions"
+external = true      # permanent home and its own session; codeteam gives it a channel only

@@ -217,6 +217,9 @@ class Team:
         # Assistants are standing sessions, like lanes, each with its own
         # worktree and its own channel to the orchestrator.
         self.assistants = {a["name"]: a for a in m.get("assistants", [])}
+        # external = true: the assistant keeps its own long-lived session.
+        # codeteam gives it a channel and a role file, and never launches,
+        # sleeps or stops it.
         self.builder = m.get("builder", "")      # assistant that runs integrate/promote
         self.guard = m.get("guard", "")          # assistant asked to review each push-up
         # isolate: sessions load only project settings and no MCP servers,
@@ -247,6 +250,9 @@ class Team:
     def target(self):
         """The branch lanes push up to and pull down from."""
         return self.base if self.studio else self.exchange
+
+    def managed(self, name):
+        return not self.assistants.get(name, {}).get("external", False)
 
     def orc_name(self):
         return f"Orc-{self.title}"
@@ -668,7 +674,7 @@ def cmd_init(t: Team, args):
         t.link_channel(o).touch()
 
     sessions = load_json(t.sessions_file, {})
-    for n in ["orc", *t.assistants, *team["lanes"]]:
+    for n in ["orc", *[a for a in t.assistants if t.managed(a)], *team["lanes"]]:
         sessions.setdefault(n, {"id": str(uuid.uuid4())})
     save_json(t.sessions_file, sessions)
     save_json(t.team_file, team)
@@ -790,7 +796,11 @@ def cmd_launch(t: Team, args):
     sessions = load_json(t.sessions_file, {})
     targets = args.targets or ["all"]
     if "all" in targets:
-        targets = ["orc", *t.assistants, *team["lanes"]]
+        targets = ["orc", *[a for a in t.assistants if t.managed(a)], *team["lanes"]]
+    for n in targets:
+        if n in t.assistants and not t.managed(n):
+            sys.exit(f"{n} is external: it runs its own session. Its role file is "
+                     f"{t.home / 'roles' / (n + '.md')}")
     for n in targets:
         if n != "orc" and n not in team["lanes"] and n not in t.assistants:
             sys.exit(f"unknown target '{n}'. Assistants: {', '.join(t.assistants)}. "
@@ -831,8 +841,9 @@ def cmd_status(t: Team, args):
     for n in ["orc", *t.assistants, *team["lanes"]]:
         cwd, display, *_ = launch_target(t, team, n)
         sid = sessions.get(n, {}).get("id", "")
-        state = "running" if sid and session_live(sid) else (
-            "resumable" if sid and transcript_exists(sid) else "not started")
+        state = "external" if not t.managed(n) else (
+            "running" if sid and session_live(sid) else (
+                "resumable" if sid and transcript_exists(sid) else "not started"))
         if not cwd.exists():
             print(f"{display:<24}{'no folder':<13}")
             continue
@@ -1070,6 +1081,8 @@ def cmd_sleep(t: Team, args):
     n = args.name
     if n != "orc" and n not in team["lanes"] and n not in t.assistants:
         sys.exit(f"unknown session '{n}'")
+    if not t.managed(n):
+        sys.exit(f"{n} is external; codeteam leaves its session alone")
     sid = sessions.get(n, {}).get("id", "")
     if n in team["lanes"] and t.sleep_clean and not team["lanes"][n].get("ref"):
         wt = t.root / n
