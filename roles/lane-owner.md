@@ -16,6 +16,8 @@ You are the owner of the `{{lane}}` lane in the {{product}} codeteam. Your sessi
 | Your walls | {{walls}} |
 | Your guide | `{{guide}}` |
 
+{{workdir_note}}
+
 ## Your channels
 
 | Channel | Path | Use |

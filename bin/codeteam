@@ -318,7 +318,9 @@ def discover_lanes(t: Team, base_ref: str) -> dict:
       path = "benchmark-ee"              one directory lane
       name = "training", path = "."      a function lane: whole repo, walls = its job
       name = "harness", repo = "...", ref = "..."   pinned to another repo's ref
-    Optional on any: role (default "owner"), job, guide (default <path>/AGENTS.md).
+    Optional on any: role (default "owner"), job, guide (default <path>/AGENTS.md),
+    workdir (a folder outside the repo where the session starts, such as a data
+    folder; code changes still go through the lane's worktree).
     """
     lanes = {}
 
@@ -331,7 +333,8 @@ def discover_lanes(t: Team, base_ref: str) -> dict:
         guide = spec.get("guide") or (f"docs/lanes/{name}.md" if path == "." else f"{path}/AGENTS.md")
         return {"path": path, "role": spec.get("role", "owner"),
                 "job": spec.get("job", ""), "guide": guide,
-                "repo": spec.get("repo", ""), "ref": spec.get("ref", "")}
+                "repo": spec.get("repo", ""), "ref": spec.get("ref", ""),
+                "workdir": spec.get("workdir", "")}
 
     for spec in t.lane_specs:
         if spec.get("repo"):
@@ -368,6 +371,8 @@ def lane_repo(t, rec) -> Path:
 
 
 def lane_cwd(t, name, rec) -> Path:
+    if rec.get("workdir"):
+        return Path(rec["workdir"]).expanduser()
     wt = t.root / name
     return wt if rec["path"] == "." else wt / rec["path"]
 
@@ -585,6 +590,9 @@ def render_roles(t, team):
             "job": r["job"] or f"Own `{r['path']}`: its code, tests and documents.",
             "walls": walls, "guide": r["guide"],
             "worktree": t.root / n, "cwd": lane_cwd(t, n, r),
+            "workdir_note": (f"Your session starts in `{lane_cwd(t, n, r)}`, a data folder outside git. "
+                             f"Make code changes in your worktree `{t.root / n}`."
+                             if r.get("workdir") else ""),
             "coord": coord_name(n), "sleep_cmd": t.cmd("sleep"),
             "lane_branch": f"detached at {r['ref']}" if pinned else t.prefix + n,
             "branch_rows": branch_rows(t, f"`{t.prefix + n}` (yours)"),
@@ -666,7 +674,10 @@ def cmd_init(t: Team, args):
             ensure_worktree(t, team, wt, detach=r["ref"], repo=lane_repo(t, r))
         else:
             ensure_worktree(t, team, wt, branch=t.prefix + n, start=t.target)
-        provision_claude(t, lane_cwd(t, n, r), n)
+        cwd = lane_cwd(t, n, r)
+        if r.get("workdir") and not cwd.exists():
+            sys.exit(f"lane '{n}': workdir {cwd} does not exist")
+        provision_claude(t, cwd, n)
         save_json(t.team_file, team)
 
     (t.channels / "general.log").touch()

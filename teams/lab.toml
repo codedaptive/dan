@@ -23,6 +23,7 @@ job = "Model training: train, measure and export every model mootai uses."
 name = "data"
 path = "."
 job = "Training data build and labeler: source data, labelling, and sending work to the outside labellers."
+workdir = "/Users/bob/devlop/fact-filter-sandbox/kgf-model-lab-runs/p1"
 
 [[lanes]]
 name = "testing"
