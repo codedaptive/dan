@@ -1,6 +1,6 @@
-# codeteam manifest: KGF model lab, a studio supporting the Moot factory.
+# codeteam manifest: KGF model lab, a lab supporting the Moot factory.
 product = "lab"
-mode = "studio"
+mode = "lab"
 repo = "/Users/bob/devlop/fact-filter-sandbox/kgf-model-lab"
 base = "main"
 lane_branch_prefix = "lane/"

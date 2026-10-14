@@ -23,10 +23,12 @@ Verifier run copies
   codeteam snapshot  MANIFEST REF [--name NAME]  disposable worktree at REF
   codeteam drop      MANIFEST NAME
 
-Team modes
-  factory (default)  lanes own code; lane -> exchange -> integration -> base
-  studio             lanes own an expertise; lane -> base; no integration.
-                     Studios do independent research or support a factory.
+Team types (mode)
+  factory (default)  many lanes own code; lane -> exchange -> integration -> base
+  lab                a few lanes, each owning an expertise; lane -> base; no
+                     combine step. Labs research or support a factory.
+  studio             one expert agent in its own home doing isolated work for a
+                     factory or a lab (not built yet)
 
 codeteam shares each repository with other worktrees. It changes only the
 branches and worktrees it created, records them, and teardown removes
@@ -191,8 +193,11 @@ class Team:
         # Create `base` from this branch when it does not exist (test teams).
         self.base_from = m.get("base_from", "")
         self.mode = m.get("mode", "factory")
-        if self.mode not in ("factory", "studio"):
-            sys.exit(f"mode must be 'factory' or 'studio', not '{self.mode}'")
+        if self.mode not in ("factory", "lab", "studio"):
+            sys.exit(f"mode must be 'factory', 'lab' or 'studio', not '{self.mode}'")
+        if self.mode == "studio":
+            sys.exit("studio teams (one external expert) are not built yet; "
+                     "run the agent as an external assistant of the team it serves")
         self.exchange = m.get("exchange", "exchange")
         self.integration = m.get("integration", "integration")
         self.root = Path(m.get("worktree_root", f"~/devlop/{self.product}-team")).expanduser()
@@ -243,8 +248,8 @@ class Team:
         self.sessions_file = self.home / "sessions.json"
 
     @property
-    def studio(self):
-        return self.mode == "studio"
+    def lab(self):
+        return self.mode == "lab"
 
     @property
     def target(self):
@@ -515,7 +520,7 @@ def common_values(t):
 
 
 def branch_rows(t, lane_branch="Lane branches"):
-    if t.studio:
+    if t.lab:
         return (f"| `{t.base}` | Default branch. Lanes squash their work straight onto it. |\n"
                 f"| {lane_branch} | One per lane, cut from `{t.base}` |")
     return (f"| `{t.base}` | Default branch; always builds |\n"
@@ -525,8 +530,8 @@ def branch_rows(t, lane_branch="Lane branches"):
 
 
 def promotion_text(t):
-    if t.studio:
-        return (f"This team is a studio. Lanes squash their work straight onto `{t.base}` with "
+    if t.lab:
+        return (f"This team is a lab. Lanes squash their work straight onto `{t.base}` with "
                 "push-up; there is no integration step. You coordinate requests between lanes "
                 "and keep linked teams informed.")
     if t.builder:
@@ -627,7 +632,7 @@ def cmd_init(t: Team, args):
         print("  dry run: nothing changed")
         return
 
-    if not t.studio:
+    if not t.lab:
         ensure_branch(t, team, t.exchange, base_ref)
         ensure_branch(t, team, t.integration, base_ref)
     for sub in ("channels/lanes", "channels/assistants", "seen", "memory", "roles", "launch"):
@@ -639,7 +644,7 @@ def cmd_init(t: Team, args):
 
     ensure_worktree(t, team, t.root / "orc", detach=base_ref)
     provision_claude(t, t.root / "orc", "orc")
-    if not t.studio:
+    if not t.lab:
         ensure_worktree(t, team, t.root / "integration", branch=t.integration, start=base_ref)
         provision_claude(t, t.root / "integration", "builder")
     for n, a in t.assistants.items():
@@ -830,8 +835,8 @@ def cmd_status(t: Team, args):
     team = load_team(t)
     sessions = load_json(t.sessions_file, {})
     base_ref = resolve_base(t)
-    if t.studio:
-        print(f"{t.product} (studio): lanes push straight to {base_ref}")
+    if t.lab:
+        print(f"{t.product} (lab): lanes push straight to {base_ref}")
     else:
         ahead = git(t.repo, "rev-list", "--count", f"{base_ref}..{t.exchange}", check=False).stdout.strip()
         waiting = len(waiting_commits(t, team))
@@ -953,8 +958,8 @@ def cmd_pull_down(t: Team, args):
 
 
 def integration_worktree(t):
-    if t.studio:
-        sys.exit("studio teams have no integration step; lanes push straight to " + t.base)
+    if t.lab:
+        sys.exit("lab teams have no integration step; lanes push straight to " + t.base)
     iw = t.root / "integration"
     if out(iw, "rev-parse", "--abbrev-ref", "HEAD") != t.integration:
         sys.exit(f"{iw} is not on {t.integration}")
