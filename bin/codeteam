@@ -1260,7 +1260,8 @@ def cmd_watch(t: Team, args):
     n = args.name
     if n != "orc" and n not in team["lanes"] and n not in t.assistants:
         sys.exit(f"unknown session '{n}'")
-    seen_file = t.ledger(n) / "seen.json"
+    # An external assistant's home is its own; its read markers live in team/.
+    seen_file = (t.home / f"{n}.seen.json") if (n in t.assistants and not t.managed(n)) else (t.ledger(n) / "seen.json")
     chans = watch_channels(t, team, n)
     def count(c):
         return len(c.read_text(errors="ignore").splitlines())

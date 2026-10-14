@@ -145,6 +145,9 @@ W2=$($CT watch moot.toml AKit --timeout 5)
 check "watch ignores the session's own lines" "echo \"$W2\" | grep -q 'no new lines'"
 ( cd $R/workcrews/AKit/mootx01-ee-exchange-AKit && $CT pull-down $T/moot.toml AKit >/dev/null 2>&1; echo guide > kits/AKit/AGENTS.md && G add -A && G commit -qm "guide" )
 check "link-guides adds CLAUDE.md as the lane" "$CT link-guides moot.toml >/dev/null && [ -L $R/workcrews/AKit/mootx01-ee-exchange-AKit/kits/AKit/CLAUDE.md ] && [ \"\$(git -C $R/workcrews/AKit/mootx01-ee-exchange-AKit log -1 --format=%an)\" = Coord-AKit ]"
+( sleep 3; $CT say moot.toml general Orc-Moot PUSHED all "develop abc123 promoted" >/dev/null ) &
+WB=$($CT watch moot.toml Backporter --timeout 20)
+check "external assistant watch sees General; markers stay out of its home" "echo \"$WB\" | grep -q 'promoted' && [ -f $R/team/Backporter.seen.json ] && [ ! -e $T/bp/ledger ]"
 echo "== sleep"
 SID=$(python3 -c "import json;print(json.load(open('$R/team/sessions.json'))['AKit']['id'])")
 bash -c "exec -a 'claude --session-id $SID' sleep 120" & sleep 1
