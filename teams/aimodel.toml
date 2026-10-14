@@ -2,7 +2,7 @@
 # Folder layout and links are documented in ~/devlop/team-aimodel/README.md.
 product = "aimodel"
 mode = "lab"
-repo = "/Users/bob/devlop/ai-model-lab-repo"
+repo = "/Users/bob/devlop/team-aimodel/ai-model-lab"
 base = "main"
 lane_branch_prefix = "lane/"
 worktree_root = "~/devlop/team-aimodel"
@@ -18,9 +18,14 @@ links = ["moot"]
 [env]
 MOOT_CHECKOUT = "{root}/moot/current"
 
-# Support folders stay at their known locations in ~/devlop (the lab's code names
-# them by fixed path on both machines); every session folder links to them.
+# The clone lives in the team folder. The two non-Git support folders stay at their
+# known locations in ~/devlop (the lab's code names them by fixed path on both
+# machines); the team folder and every session folder link to them.
 [session_links]
+ai-model-lab-runs = "~/devlop/ai-model-lab-runs"
+ai-model-lab-scratchpad = "~/devlop/ai-model-lab-scratchpad"
+
+[root_links]
 ai-model-lab-runs = "~/devlop/ai-model-lab-runs"
 ai-model-lab-scratchpad = "~/devlop/ai-model-lab-scratchpad"
 
