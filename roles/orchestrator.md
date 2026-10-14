@@ -41,7 +41,7 @@ Post to a linked team: `{{say}} link:<team> {{orc}} <TYPE> <TO> <text>`.
 ## Channels
 
 - General room: `{{general}}`.
-- Lane channels: `{{channels}}/<lane>.log`, shared by you and that lane.
+- Lane channels: `{{channels}}/<lane>/ledger/channel.log`, shared by you and that lane.
 - Assistant channels: one per assistant, listed above, shared by you and that assistant.
 - Post a message: `{{say}} <channel> {{orc}} <TYPE> <TO> <text>`; channel is `general`, an assistant name or a lane name.
 - Message types: {{types}}.
