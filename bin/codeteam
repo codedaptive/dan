@@ -1283,9 +1283,12 @@ def cmd_launch(t: Team, args):
         script = write_launch_script(t, n, cwd, display, agent, role, mode, model, sid, resume)
         how = "resume" if resume else "new"
         group = window_for(t, team, n)
+        profile = t.profile_of(n)
+        if group and windows_mode() == "terminal":
+            profile, group = group[1] or profile, None
         if args.dry_run:
             where = (f" in tmux {group[0]} ({group[1]})" if group else
-                     (f" in {t.profile_of(n)}" if t.profile_of(n) else ""))
+                     (f" in {profile}" if profile else ""))
             say_line(f"{display}: would launch ({how}) {script}{where}")
             continue
         if group:
@@ -1303,7 +1306,6 @@ def cmd_launch(t: Team, args):
                 open_terminal(f"exec '{TMUX}' -L {TMUX_SOCKET} attach -t '={gname}'", gprofile)
             say_line(f"{display}: launched ({how}) as a tab in {gname}")
             continue
-        profile = t.profile_of(n)
         if args.here:
             # Run in this window (the double-clicked restart file).
             started.touch()
@@ -1313,13 +1315,21 @@ def cmd_launch(t: Team, args):
             say_line(f"{display}: starting here ({how})")
             os.execv("/bin/bash", ["/bin/bash", "-l", str(script)])
         reserve_terminal_launch_slot(t.home / "launch" / "last-launch")
-        open_terminal(f"/bin/bash -l '{script}'; exit", profile, script)
+        open_terminal(f"/bin/bash -l '{script}'; exit", profile, script, title=display)
         started.touch()
         say_line(f"{display}: launched ({how})" + (f" in {profile}" if profile else ""))
 
 
 def osa(script) -> bool:
     return subprocess.run(["osascript", "-e", script], capture_output=True).returncode == 0
+
+
+def windows_mode():
+    """windows.toml `mode`: "terminal" (a Terminal window per session, in its
+    group's profile) or "tmux" (a tab per session in its group's tmux session)."""
+    if not WINDOWS_FILE.exists():
+        return "tmux"
+    return tomllib.loads(WINDOWS_FILE.read_text()).get("mode", "tmux")
 
 
 def window_for(t, team, name):
@@ -1368,13 +1378,14 @@ def tmux_add(session, tab, script):
     tmux("set-option", "-w", "-t", f"={session}:{tab}", "allow-rename", "off")
 
 
-def open_terminal(cmd: str, profile: str, script: Path = None):
+def open_terminal(cmd: str, profile: str, script: Path = None, title: str = ""):
     """A new Terminal window running `cmd`, in the given profile.
     Falls back to a plain window if Terminal cannot be scripted."""
     if profile:
         ok = osa(f'''tell application "{TERMINAL_APP}"
             set t to do script "{cmd}"
             set current settings of t to settings set "{profile}"
+            {f'set custom title of t to "{title}"' if title else ""}
             activate
         end tell''')
         if ok:
@@ -2246,6 +2257,10 @@ def cmd_nudge(t: Team, args):
     tabs = live_tabs()
     for n in [*t.staff(), *team["lanes"]]:
         tab = tab_of(t, team, n)
+        if tab not in tabs and windows_mode() == "terminal":
+            sid = load_json(t.sessions_file, {}).get(n, {}).get("id", "")
+            if sid and session_live(sid):
+                tabs[tab] = "terminal"
         if tab not in tabs:
             continue
         files = waiting_files(t, n)
@@ -2255,8 +2270,18 @@ def cmd_nudge(t: Team, args):
         if not new:
             continue
         line = f"Messages waiting: run `{t.cmd('watch')} {n} --now`, handle them, then end your turn."
-        tmux("send-keys", "-t", tabs[tab], "-l", line)
-        tmux("send-keys", "-t", tabs[tab], "Enter")
+        if tabs[tab] == "terminal":
+            esc = line.replace("\\", "\\\\").replace('"', '\\"')
+            osa(f'''tell application "{TERMINAL_APP}"
+                repeat with w in windows
+                    repeat with x in tabs of w
+                        if custom title of x is "{tab}" then do script "{esc}" in x
+                    end repeat
+                end repeat
+            end tell''')
+        else:
+            tmux("send-keys", "-t", tabs[tab], "-l", line)
+            tmux("send-keys", "-t", tabs[tab], "Enter")
         mark.write_text("\n".join(sorted({f.name for f in files})) + "\n")
         say_line(f"{tab}: nudged ({len(new)} new)")
 
