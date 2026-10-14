@@ -12,9 +12,11 @@ lane_permission_mode = "auto"
 # Orc-Moot routes across worktrees.
 orc_permission_mode = "bypassPermissions"
 lane_branch_prefix = "lane/"
+model = "claude-opus-5-5"
+builder = "Nagatha"
+guard = "Kong"
+links = ["lab"]
 
-# Lanes created by `codeteam init` when --lanes is not given.
-pilot = ["SubstrateTypes", "PersistenceKit", "CorpusKit"]
 
 [[lanes]]
 glob = "packages/kits/*"
@@ -30,6 +32,8 @@ glob = "apps/*"
 
 [[lanes]]
 path = "benchmark-ee"
+role = "verifier"
+job = "Benchmark harness. Developer mode runs against integration; publish mode runs against develop/1.1.x. Fact extraction stays off until the feature is ready."
 
 # Assistants: standing sessions, each with its own worktree and channel to Orc-Moot.
 # worktree = "integration" | "own" (detached at `start`) | an existing folder.
