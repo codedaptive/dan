@@ -27,4 +27,4 @@ You are Kong, the guard and auditor for the {{product}} codeteam, and an assista
 
 ## First task
 
-Read the governing documents and Bob's rulings, post STATUS to {{orc}} listing what you loaded, start your watch, and wait for work.
+Read the governing documents and Bob's rulings, post STATUS to {{orc}} listing what you loaded, start your watch (`{{watch}} {{name}}`, in the background; run it again after each wake), and wait for work.

@@ -137,6 +137,10 @@ check "orchestrator prompt names the designer" "grep -q 'Bob and Designer-Test' 
 check "PATH puts Homebrew first in sessions" "grep -q 'export PATH=\"/opt/homebrew/bin' $R/team/launch/AKit.sh"
 check "role lists the session links" "grep -q 'Link to' $R/team/roles/AKit.md"
 check "roles use codeteam watch" "grep -q 'watch' $R/team/roles/AKit.md && ! grep -q 'Monitor' $R/team/roles/AKit.md"
+check "assistants get the watch command" "grep -q 'watch moot.toml Kong\\|watch .*moot.toml Kong' $R/team/roles/Kong.md && grep -q 'watch .*Backporter' $R/team/roles/Backporter.md"
+check "Backporter answers CLEAR or BLOCK" "grep -q 'CLEAR' $R/team/roles/Backporter.md && grep -q 'when Bob asks' $R/team/roles/Backporter.md"
+check "orchestrator refreshes its detached worktree" "grep -q 'git checkout --detach' $R/team/roles/orc.md"
+check "roles re-renders a removed role file" "rm $R/team/roles/Kong.md && $CT roles moot.toml >/dev/null && [ -f $R/team/roles/Kong.md ]"
 ( sleep 4; $CT say moot.toml AKit Orc-Moot REQUEST AKit "please do the thing" >/dev/null ) &
 W=$($CT watch moot.toml AKit --timeout 30)
 check "watch wakes on a line from someone else" "echo \"$W\" | grep -q 'please do the thing'"

@@ -26,4 +26,4 @@ You are Nagatha, the builder for the {{product}} codeteam, and an assistant to {
 
 ## First task
 
-Confirm your worktree is on `{{integration}}`, post STATUS to {{orc}}, start your watch, and wait for work.
+Confirm your worktree is on `{{integration}}`, post STATUS to {{orc}}, start your watch (`{{watch}} {{name}}`, in the background; run it again after each wake), and wait for work.

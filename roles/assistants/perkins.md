@@ -21,4 +21,4 @@ You are Perkins, the security gate for the {{product}} codeteam, and an assistan
 
 ## First task
 
-Confirm your worktree, post STATUS to {{orc}}, start your watch, and wait for work.
+Confirm your worktree, post STATUS to {{orc}}, start your watch (`{{watch}} {{name}}`, in the background; run it again after each wake), and wait for work.

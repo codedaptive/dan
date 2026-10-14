@@ -670,7 +670,7 @@ def common_values(t):
         "drop": t.cmd("drop"), "status": t.cmd("status"),
         "builder": t.builder or t.orc_name(), "guard": t.guard or t.orc_name(),
         "launch": t.cmd("launch"), "sleep_cmd": t.cmd("sleep"), "watch": t.cmd("watch"),
-        "link_guides": t.cmd("link-guides"),
+        "link_guides": t.cmd("link-guides"), "repo": t.repo,
         "spec_authors": ", ".join(t.spec_authors()),
         "designer": (t.designers() or [t.orc_name()])[0],
         "designer_channel": (t.assistant_channel(t.designers()[0]) if t.designers() else t.general),
@@ -712,7 +712,8 @@ def folders_section(t, team, name):
     led, sp = t.ledger(name), t.scratchpad(name)
     rows = []
     if name == "orc":
-        rows.append((t.orc_wt(), f"Your worktree, detached at `{t.base}`. Read code here."))
+        rows.append((t.orc_wt(), f"Your worktree, detached at `{t.base}`, for reading code. "
+                     f"Run `git checkout --detach {t.base}` in it first, so it shows the latest `{t.base}`."))
     elif name in t.assistants:
         b = t.branch_of(name)
         rows.append((t.assistant_cwd(name), f"Your worktree on `{b}`. Push-up runs here." if b else "Your worktree"))
@@ -1252,6 +1253,12 @@ def own_names(t, name):
     return {name, coord_name(name)}
 
 
+def cmd_roles(t: Team, args):
+    """Re-render every session's role file from the templates. Sessions read
+    the new text at their next start or when told to re-read it."""
+    render_roles(t, load_team(t))
+
+
 def cmd_watch(t: Team, args):
     """Wait until a line from someone else arrives on this session's channels,
     print the new lines, record them as read, and exit. Run it in the
@@ -1635,6 +1642,7 @@ def main():
     p("status")
     p("trust")
     p("link-guides")
+    p("roles")
     sp = p("watch")
     sp.add_argument("name")
     sp.add_argument("--timeout", type=int, default=1800)
@@ -1676,7 +1684,7 @@ def main():
      "integrate": cmd_integrate, "promote": cmd_promote, "discard": cmd_discard,
      "snapshot": cmd_snapshot, "drop": cmd_drop, "sleep": cmd_sleep,
      "repin": cmd_repin, "trust": cmd_trust, "watch": cmd_watch,
-     "link-guides": cmd_link_guides}[a.cmd](t, a)
+     "link-guides": cmd_link_guides, "roles": cmd_roles}[a.cmd](t, a)
 
 
 if __name__ == "__main__":
