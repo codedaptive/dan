@@ -1,0 +1,145 @@
+#!/bin/bash
+# codeteam test suite. Runs entirely under ~/devlop/codeteam/scratchpad/tests.
+export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
+CT="$(cd "$(dirname "$0")/.." && pwd)/bin/codeteam"
+T="$(cd "$(dirname "$0")/.." && pwd)/scratchpad/tests"
+rm -rf "$T"; mkdir -p "$T"; cd "$T"
+PASS=0; FAIL=0
+ok()  { PASS=$((PASS+1)); echo "  PASS $1"; }
+bad() { FAIL=$((FAIL+1)); echo "  FAIL $1"; }
+check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
+G() { git -c user.email=t@t -c user.name=t "$@"; }
+
+# --- product repo: bare, develop checked out next door, named like the real one
+git init -q --bare -b develop repos/mootx01-ee.git
+git clone -q repos/mootx01-ee.git seed 2>/dev/null
+( cd seed && git checkout -q -b develop && mkdir -p kits/AKit kits/BKit bench \
+  && echo a > kits/AKit/a && echo b > kits/BKit/b && echo h > bench/h && echo s > README \
+  && G add -A && G commit -qm init && git push -q origin develop )
+git -C repos/mootx01-ee.git worktree add -q "$T/develop-checkout" develop
+mkdir -p "$T/bp"; echo orders > "$T/bp/BACKPORTER.md"
+fp() { { git -C repos/mootx01-ee.git worktree list --porcelain | grep -E '^(worktree|locked)'
+         git -C repos/mootx01-ee.git config --list --local | sort; ls repos/mootx01-ee.git/hooks; } | shasum | cut -c1-12; }
+BEFORE=$(fp)
+
+cat > moot.toml <<EOT
+product = "moot"
+repo = "$T/repos/mootx01-ee.git"
+base = "develop"
+worktree_root = "$T/devlop/moot-team"
+model = "claude-opus-5-5"
+lane_permission_mode = "auto"
+orc_permission_mode = "bypassPermissions"
+builder = "Nagatha"
+guard = "Kong"
+links = ["lab"]
+sleep_clean = "touch CLEANED"
+[[lanes]]
+glob = "kits/*"
+[[lanes]]
+path = "bench"
+role = "verifier"
+job = "Benchmark harness"
+[[assistants]]
+name = "Nagatha"
+worktree = "integration"
+permission_mode = "bypassPermissions"
+[[assistants]]
+name = "Kong"
+folder = "spec-review"
+worktree = "own"
+start = "exchange"
+[[assistants]]
+name = "Perkins"
+folder = "security-review"
+worktree = "own"
+start = "integration"
+[[assistants]]
+name = "Backporter"
+worktree = "$T/bp"
+external = true
+EOT
+
+echo "== layout"
+check "init" "$CT init moot.toml --all-lanes >/dev/null"
+R="$T/devlop/moot-team"
+check "top level is exactly the six folders" "[ \"\$(ls $R | tr '\n' ' ')\" = 'integration orchestrator security-review spec-review team workcrews ' ]"
+check "orchestrator worktree name" "[ -d $R/orchestrator/mootx01-ee-develop-orchestrator ]"
+check "integration worktree name" "[ -d $R/integration/mootx01-ee-develop-integration ]"
+check "spec-review worktree name" "[ -d $R/spec-review/mootx01-ee-exchange-spec-review ]"
+check "security-review worktree name" "[ -d $R/security-review/mootx01-ee-integration-security-review ]"
+check "lane worktree name" "[ -d $R/workcrews/AKit/mootx01-ee-exchange-AKit ]"
+check "lane ledger contents" "[ \"\$(ls $R/workcrews/AKit/ledger | tr '\n' ' ')\" = 'channel.log issues.md memory reports todo.md ' ]"
+check "scratchpad excluded from Time Machine" "tmutil isexcluded $R/workcrews/AKit/scratchpad | grep -q Excluded"
+check "no dot folders outside worktrees" "[ -z \"\$(find $R/team $R/*/ledger $R/*/scratchpad $R/workcrews/*/ledger $R/workcrews/*/scratchpad -name '.*' 2>/dev/null)\" ]"
+check "team-links in ~/devlop" "[ -f $T/devlop/team-links/lab--moot.log ]"
+check "Backporter channel in team/" "[ -f $R/team/Backporter.log ]"
+check "agent memory links into the ledger" "[ \"\$(readlink $R/workcrews/AKit/mootx01-ee-exchange-AKit/kits/AKit/.claude/agent-memory)\" = '$R/workcrews/AKit/ledger/memory' ]"
+
+echo "== launch and roles"
+$CT launch moot.toml all --dry-run > launch.out
+check "Backporter is not launched" "! grep -q Backporter launch.out"
+check "lane session name" "grep -q 'Coord-AKit: would launch' launch.out"
+check "TMPDIR points at the scratchpad" "grep -q \"TMPDIR='$R/workcrews/AKit/scratchpad/'\" $R/team/launch/AKit.sh"
+check "model passed" "grep -q \"model' 'claude-opus-5-5\" $R/team/launch/AKit.sh"
+check "role lists folders" "grep -q 'mootx01-ee-AKit-coderN' $R/team/roles/AKit.md && grep -q '## Housekeeping' $R/team/roles/AKit.md"
+check "no unrendered placeholders" "! grep -l '{{' $R/team/roles/*.md >/dev/null"
+
+echo "== doors"
+( cd $R/workcrews/AKit/mootx01-ee-exchange-AKit && echo a2 >> kits/AKit/a && G commit -qam "A1" )
+check "push-up" "$CT push-up moot.toml AKit -m 'AKit change' >/dev/null"
+check "Kong asked to review" "grep -q 'REQUEST Kong' $R/spec-review/ledger/channel.log"
+( cd $R/workcrews/BKit/mootx01-ee-exchange-BKit && echo b2 >> kits/BKit/b && G commit -qam "B1" )
+check "stale push-up refused" "! $CT push-up moot.toml BKit -m x >/dev/null 2>&1"
+check "pull-down then push-up" "$CT pull-down moot.toml BKit >/dev/null && $CT push-up moot.toml BKit -m 'BKit change' >/dev/null"
+check "integrate" "$CT integrate moot.toml --all >/dev/null"
+check "promote into the checked-out develop" "$CT promote moot.toml -m 'Promote' >/dev/null && [ \"\$(git -C develop-checkout log -1 --format=%s)\" = Promote ] && [ -z \"\$(git -C develop-checkout status --porcelain)\" ]"
+check "develop merged back into exchange" "git -C repos/mootx01-ee.git merge-base --is-ancestor develop exchange"
+check "promotion announced in general.log" "grep -q 'PUSHED all' $R/team/general.log"
+check "snapshot inside the lane folder" "[ \"\$($CT snapshot moot.toml bench develop --name run1 2>/dev/null)\" = '$R/workcrews/bench/mootx01-ee-develop-run1' ]"
+check "drop" "$CT drop moot.toml bench run1 >/dev/null && [ ! -d $R/workcrews/bench/mootx01-ee-develop-run1 ]"
+
+echo "== sleep"
+SID=$(python3 -c "import json;print(json.load(open('$R/team/sessions.json'))['AKit']['id'])")
+bash -c "exec -a 'claude --session-id $SID' sleep 120" & sleep 1
+$CT sleep moot.toml AKit >/dev/null
+check "sleep runs the clean command" "[ -f $R/workcrews/AKit/mootx01-ee-exchange-AKit/CLEANED ]"
+check "sleep stops the session" "! pgrep -f $SID >/dev/null"
+check "external assistant cannot be slept" "$CT sleep moot.toml Backporter 2>&1 | grep -q external"
+
+echo "== lab"
+git init -q -b main repos/kgf-model-lab; ( cd repos/kgf-model-lab && echo t > t && G add -A && G commit -qm i )
+mkdir -p data/p1; echo d > data/p1/x.jsonl
+cat > lab.toml <<EOT
+product = "lab"
+mode = "lab"
+repo = "$T/repos/kgf-model-lab"
+base = "main"
+worktree_root = "$T/devlop/lab-team"
+links = ["moot"]
+[[lanes]]
+name = "training"
+path = "."
+[[lanes]]
+name = "data"
+path = "."
+workdir = "$T/data/p1"
+EOT
+check "lab init" "$CT init lab.toml --all-lanes >/dev/null"
+check "lab worktree name" "[ -d $T/devlop/lab-team/workcrews/training/kgf-model-lab-main-training ]"
+check "lab has no integration folder" "[ ! -d $T/devlop/lab-team/integration ]"
+( cd $T/devlop/lab-team/workcrews/training/kgf-model-lab-main-training && echo x >> t && G commit -qam w )
+check "lab push-up lands on main" "$CT push-up lab.toml training -m 'lab push' >/dev/null && [ \"\$(git -C repos/kgf-model-lab log -1 --format=%s main)\" = 'lab push' ]"
+check "data lane starts in its data folder" "$CT launch lab.toml data --dry-run >/dev/null && grep -q \"^cd '$T/data/p1'\" $T/devlop/lab-team/team/launch/data.sh"
+
+echo "== teardown"
+$CT teardown lab.toml >/dev/null; $CT teardown moot.toml >/dev/null
+check "team folders removed" "[ ! -d $R ] && [ ! -d $T/devlop/lab-team ]"
+check "lab data untouched" "[ -f $T/data/p1/x.jsonl ]"
+check "external home untouched" "[ -f $T/bp/BACKPORTER.md ]"
+check "product repo fingerprint unchanged" "[ \"$BEFORE\" = \"\$(fp)\" ]"
+check "team branches removed" "[ -z \"\$(git -C repos/mootx01-ee.git branch --list 'lane/*' exchange integration)\" ]"
+
+cd /; rm -rf "$T"
+echo "== $PASS passed, $FAIL failed"
+[ $FAIL = 0 ]

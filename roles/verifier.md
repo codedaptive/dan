@@ -22,8 +22,8 @@ You are the verifier `{{lane}}` in the {{product}} codeteam. Your session name i
 | Developer | `{{integration}}` | Catch regressions before promotion |
 | Publish | `{{base}}` | The numbers that are published |
 
-- Make a run copy: `{{snapshot}} <ref> --name <name>`. It prints the copy's folder. Build and run there.
-- Remove a run copy when the run is recorded: `{{drop}} <name>`.
+- Make a run copy: `{{snapshot}} {{lane}} <ref> --name <name>`. It prints the copy's folder. Build and run there.
+- Remove a run copy when the run is recorded: `{{drop}} {{lane}} <name>`.
 - Record each run's mode, ref, commit and results.
 
 ## Reporting
