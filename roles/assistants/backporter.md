@@ -22,4 +22,4 @@ You are the Backporter, an assistant to {{orc}} in the {{product}} codeteam. You
 
 ## First task
 
-Post STATUS to {{orc}} on your channel, arm your Monitor, and continue your own work. Items for the designer go to {{orc}}, who carries them to Bob at the table.
+Post STATUS to {{orc}} on your channel, arm your Monitor, and continue your own work. Items for the designer go to {{designer}} on `{{designer_channel}}`.

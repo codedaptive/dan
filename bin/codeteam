@@ -279,6 +279,8 @@ class Team:
         self.env = m.get("env", {})
         # Other teams whose orchestrators share a channel with this one.
         self.links = m.get("links", [])
+        # The rulings register, inside the repo.
+        self.rulings = m.get("rulings", "docs/RULINGS.md")
         # start_lanes_in_batches = N: launch starts the orchestrator and staff;
         # the orchestrator's first task starts the lanes N at a time.
         self.batch = int(m.get("start_lanes_in_batches", 0))
@@ -308,6 +310,16 @@ class Team:
     def target(self):
         """The branch lanes push up to and pull down from."""
         return self.base if self.lab else self.exchange
+
+    def branch_of(self, name):
+        """The branch an assistant works on, when it has one (e.g. the designer)."""
+        return self.assistants.get(name, {}).get("branch", "")
+
+    def designers(self):
+        return [n for n, a in self.assistants.items() if a.get("role") == "designer"]
+
+    def spec_authors(self):
+        return ["Bob", *self.designers(), self.orc_name()]
 
     def managed(self, name):
         return not self.assistants.get(name, {}).get("external", False)
@@ -656,6 +668,10 @@ def common_values(t):
         "drop": t.cmd("drop"), "status": t.cmd("status"),
         "builder": t.builder or t.orc_name(), "guard": t.guard or t.orc_name(),
         "launch": t.cmd("launch"), "sleep_cmd": t.cmd("sleep"),
+        "spec_authors": ", ".join(t.spec_authors()),
+        "designer": (t.designers() or [t.orc_name()])[0],
+        "designer_channel": (t.assistant_channel(t.designers()[0]) if t.designers() else t.general),
+        "rulings": t.rulings,
         "target": t.target, "branch_rows": branch_rows(t),
         "review_note": (f" and asks {t.guard} to review it" if t.guard else ""),
     }
@@ -695,7 +711,8 @@ def folders_section(t, team, name):
     if name == "orc":
         rows.append((t.orc_wt(), f"Your worktree, detached at `{t.base}`. Read code here."))
     elif name in t.assistants:
-        rows.append((t.assistant_cwd(name), "Your worktree"))
+        b = t.branch_of(name)
+        rows.append((t.assistant_cwd(name), f"Your worktree on `{b}`. Push-up runs here." if b else "Your worktree"))
     else:
         r = team["lanes"][name]
         rows.append((lane_wt(t, name, r), f"Your lane worktree on `{t.prefix + name}`. "
@@ -745,12 +762,13 @@ def render_roles(t, team):
             if t.batch else "4. Wait for each lane's DONE on its first task, and report the set to Bob.")})
     (outd / "orc.md").write_text(orc)
     for n, a in t.assistants.items():
-        tpl = ROLES_DIR / "assistants" / f"{n.lower()}.md"
+        tpl = ROLES_DIR / "assistants" / f"{a.get('role', n).lower()}.md"
         if not tpl.exists():
             tpl = ROLES_DIR / "assistant.md"
         (outd / f"{n}.md").write_text(render(tpl.read_text(), {
             **common, "name": n, "job": a.get("job", ""),
             "cwd": t.assistant_cwd(n), "channel": t.assistant_channel(n),
+            "branch": t.branch_of(n) or "detached",
             "seen": t.ledger(n) / "seen"}))
     for n, r in lanes.items():
         role = r["role"]
@@ -849,7 +867,11 @@ def cmd_init(t: Team, args):
             say_line(f"assistant {n}: external; channel {t.assistant_channel(n)}")
             continue
         if a.get("worktree", "own") == "own":
-            ensure_worktree(t, team, t.assistant_cwd(n), detach=a.get("start", t.exchange))
+            if t.branch_of(n):
+                ensure_worktree(t, team, t.assistant_cwd(n), branch=t.branch_of(n),
+                                start=a.get("start", t.target))
+            else:
+                ensure_worktree(t, team, t.assistant_cwd(n), detach=a.get("start", t.exchange))
         make_session_folders(t, n)
         provision_claude(t, t.assistant_cwd(n), t.ledger(n) / "memory")
 
@@ -1169,6 +1191,11 @@ def cmd_say(t: Team, args):
 # ---------------------------------------------------------------- doors
 
 def lane_worktree(t, team, lane):
+    if lane in t.assistants and t.branch_of(lane):
+        wt = t.assistant_cwd(lane)
+        if out(wt, "rev-parse", "--abbrev-ref", "HEAD") != t.branch_of(lane):
+            sys.exit(f"{wt} is not on {t.branch_of(lane)}")
+        return wt
     if lane not in team["lanes"]:
         sys.exit(f"unknown lane '{lane}'")
     if team["lanes"][lane].get("ref"):
@@ -1207,7 +1234,8 @@ def cmd_push_up(t: Team, args):
     move_branch(t.repo, tgt, new, old)            # fast-forward inside a checkout, or compare-and-swap
     git(wt, "merge", "--no-edit", "-q", tgt)      # same files: keeps the lane in step
     short = new[:10]
-    post(t, t.lane_channel(args.lane), args.lane, "PUSHED", t.orc_name(), f"{short} {args.message}")
+    own = t.assistant_channel(args.lane) if args.lane in t.assistants else t.lane_channel(args.lane)
+    post(t, own, args.lane, "PUSHED", t.orc_name(), f"{short} {args.message}")
     if t.guard and t.guard in t.assistants:
         post(t, t.assistant_channel(t.guard), "codeteam", "REQUEST", t.guard,
              f"review {short} on {t.exchange} from lane {args.lane}: {args.message}")

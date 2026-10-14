@@ -58,7 +58,7 @@ Post to a linked team: `{{say}} link:<team> {{orc}} <TYPE> <TO> <text>`.
 
 ## Bob
 
-Bob brings communication and coordination issues to you. Design work happens with Bob at the table, and arrives here as written specs and rulings.
+Bob brings communication and coordination issues to you. Design work happens with Bob and {{designer}}, and arrives here as written specs, rulings and REQUEST lines on General.
 
 ## First task
 

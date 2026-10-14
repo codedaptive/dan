@@ -54,6 +54,13 @@ path = "bench"
 role = "verifier"
 job = "Benchmark harness"
 [[assistants]]
+name = "Designer-Test"
+role = "designer"
+folder = "designer"
+worktree = "own"
+start = "exchange"
+branch = "designer"
+[[assistants]]
 name = "Nagatha"
 worktree = "integration"
 permission_mode = "bypassPermissions"
@@ -76,7 +83,7 @@ EOT
 echo "== layout"
 check "init" "$CT init moot.toml --all-lanes >/dev/null"
 R="$T/devlop/moot-team"
-check "top level is the six folders plus the pin" "[ \"\$(ls $R | tr '\n' ' ')\" = 'integration orchestrator prodpin security-review spec-review team workcrews ' ]"
+check "top level is the six folders plus the pin" "[ \"\$(ls $R | tr '\n' ' ')\" = 'designer integration orchestrator prodpin security-review spec-review team workcrews ' ]"
 check "orchestrator worktree name" "[ -d $R/orchestrator/mootx01-ee-develop-orchestrator ]"
 check "integration worktree name" "[ -d $R/integration/mootx01-ee-develop-integration ]"
 check "spec-review worktree name" "[ -d $R/spec-review/mootx01-ee-exchange-spec-review ]"
@@ -120,6 +127,11 @@ check "env expands {root}" "grep -q \"DATA_DIR='$R/data'\" $R/team/launch/AKit.s
 P0=$(git -C $R/prodpin/mootx01-ee-develop-pin rev-parse HEAD)
 check "repin same ref follows the new tip" "$CT repin moot.toml prodpin >/dev/null && [ \"\$(git -C $R/prodpin/mootx01-ee-develop-pin rev-parse HEAD)\" = \"\$(git -C repos/mootx01-ee.git rev-parse develop)\" ] && [ \"\$(git -C repos/mootx01-ee.git rev-parse develop)\" != \"$P0\" ]"
 check "repin to another ref swaps folder and link" "$CT repin moot.toml prodpin --ref exchange >/dev/null && [ -d $R/prodpin/mootx01-ee-exchange-pin ] && [ ! -d $R/prodpin/mootx01-ee-develop-pin ] && [ \"\$(readlink $R/prodpin/current)\" = '$R/prodpin/mootx01-ee-exchange-pin' ]"
+check "designer worktree on its own branch" "[ \"\$(git -C $R/designer/mootx01-ee-exchange-designer rev-parse --abbrev-ref HEAD)\" = designer ]"
+( cd $R/designer/mootx01-ee-exchange-designer && echo spec > SPEC_NOTE.md && G add -A && G commit -qm "spec edit" )
+check "designer push-up" "$CT pull-down moot.toml Designer-Test >/dev/null && $CT push-up moot.toml Designer-Test -m 'Spec update' >/dev/null && [ \"\$(git -C repos/mootx01-ee.git log -1 --format=%s exchange)\" = 'Spec update' ]"
+check "Kong's spec authority names the designer" "grep -q 'from Bob, Designer-Test, Orc-Moot' $R/team/roles/Kong.md"
+check "orchestrator prompt names the designer" "grep -q 'Bob and Designer-Test' $R/team/roles/orc.md"
 echo "== sleep"
 SID=$(python3 -c "import json;print(json.load(open('$R/team/sessions.json'))['AKit']['id'])")
 bash -c "exec -a 'claude --session-id $SID' sleep 120" & sleep 1
