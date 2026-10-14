@@ -1,11 +1,11 @@
 # codeteam manifest: MOOTx01 EE
 product = "moot"
-repo = "/Users/bob/devlop/mootx01-ee-develop_1.1.x"
+repo = "/Users/bob/devlop/team-moot/mootx01-ee"
 base = "develop/1.1.x"
 exchange = "exchange"
 integration = "integration"
 worktree_root = "~/devlop/team-moot"
-claude_source = "/Users/bob/devlop/mootx01-ee-develop_1.1.x/.claude"
+claude_source = "/Users/bob/devlop/team-moot/mootx01-ee/.claude"
 orc_agent = "skippy-orchestrate"
 lane_agent = "bilby-coordinate"
 lane_permission_mode = "auto"
