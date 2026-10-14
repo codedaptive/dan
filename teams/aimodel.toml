@@ -34,4 +34,24 @@ name = "moot"
 repo = "/Users/bob/devlop/.repos/mootx01-ee.git"
 ref = "integration"
 
-# Lanes: to be confirmed with Bob.
+# Lanes: function lanes over the whole repo.
+[[lanes]]
+name = "data"
+path = "."
+job = "Data: builds the training data and its labels."
+workdir = "~/devlop/ai-model-lab-runs/p1"
+
+[[lanes]]
+name = "training"
+path = "."
+job = "Training: trains the models mootai uses."
+
+[[lanes]]
+name = "testing"
+path = "."
+job = "Testing: tests the models and stress-tests mootai against the pinned Moot at moot/current. Refresh the pin with `codeteam repin` on this team's manifest before a run."
+
+[[lanes]]
+name = "research"
+path = "."
+job = "Research: explores new models as we learn of them."

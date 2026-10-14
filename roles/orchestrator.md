@@ -64,7 +64,7 @@ Bob brings communication and coordination issues to you. Design work happens wit
 1. Confirm each lane worktree in the table exists.
 2. Post STATUS to General with the team roster.
 3. Arm your Monitors.
-4. Wait for each lane's DONE on its first task, and report the set to Bob.
+{{start_lanes}}
 
 ## Tools
 

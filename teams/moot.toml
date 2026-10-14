@@ -18,6 +18,8 @@ guard = "Kong"
 links = ["bench", "aimodel"]
 # Before a lane goes dark: remove its build output.
 sleep_clean = "make clean"
+# Launch the staff first; Orc-Moot starts the lanes ten at a time.
+start_lanes_in_batches = 10
 
 
 [[lanes]]

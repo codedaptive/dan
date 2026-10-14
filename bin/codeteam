@@ -268,6 +268,9 @@ class Team:
         self.env = m.get("env", {})
         # Other teams whose orchestrators share a channel with this one.
         self.links = m.get("links", [])
+        # start_lanes_in_batches = N: launch starts the orchestrator and staff;
+        # the orchestrator's first task starts the lanes N at a time.
+        self.batch = int(m.get("start_lanes_in_batches", 0))
         # Run in a lane's worktree before its session goes dark.
         self.sleep_clean = m.get("sleep_clean", "")
         # Pinned read-only checkouts of other repos, e.g. Moot for a benchmark lab.
@@ -723,7 +726,12 @@ def render_roles(t, team):
     lrows = "\n".join(f"| `{o}` | `{t.link_channel(o)}` |" for o in t.links) or "| - | - |"
     orc = render((ROLES_DIR / "orchestrator.md").read_text(), {
         **common, "lane_rows": rows, "assistant_rows": arows, "link_rows": lrows,
-        "promotion": promotion_text(t), "seen": t.ledger("orc") / "seen"})
+        "promotion": promotion_text(t), "seen": t.ledger("orc") / "seen",
+        "start_lanes": (
+            f"4. Start the lanes {t.batch} at a time: run `{t.cmd('launch')} <lane>` for the next "
+            f"{t.batch} lanes in the table, wait until each of them posts DONE on its channel, "
+            f"then start the next {t.batch}.\n5. When every lane has posted DONE, report the set to Bob."
+            if t.batch else "4. Wait for each lane's DONE on its first task, and report the set to Bob.")})
     (outd / "orc.md").write_text(orc)
     for n, a in t.assistants.items():
         tpl = ROLES_DIR / "assistants" / f"{n.lower()}.md"
@@ -990,6 +998,8 @@ def cmd_launch(t: Team, args):
     targets = args.targets or ["all"]
     if "all" in targets:
         targets = ["orc", *[a for a in t.assistants if t.managed(a)], *team["lanes"]]
+    if "staff" in targets:
+        targets = ["orc", *[a for a in t.assistants if t.managed(a)]]
     for n in targets:
         if n in t.assistants and not t.managed(n):
             sys.exit(f"{n} is external: it runs its own session. Its role file is "
