@@ -1028,6 +1028,9 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
     cmd = " ".join(f"'{f}'" for f in [CLAUDE_BIN, *flags])
     env = "".join(f"export {k}='{t.expand(v)}'\n" for k, v in t.env.items())
     env += f"mkdir -p '{t.scratchpad(name)}'\nexport TMPDIR='{t.scratchpad(name)}/'\n"
+    # Each session commits under its own name (Coord-<lane>, Nagatha, Orc-Moot),
+    # so a commit shows which session made it. Email stays from git config.
+    env += f"export GIT_AUTHOR_NAME='{display}'\nexport GIT_COMMITTER_NAME='{display}'\n"
     script = t.home / "launch" / f"{name}.sh"
     # LIFTED (launch_bilby): login shell; stale settings.local.json removed;
     # the window stays open on a non-zero exit so Bob can read the error.

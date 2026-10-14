@@ -92,6 +92,7 @@ $CT launch moot.toml all --dry-run > launch.out
 check "Backporter is not launched" "! grep -q Backporter launch.out"
 check "lane session name" "grep -q 'Coord-AKit: would launch' launch.out"
 check "TMPDIR points at the scratchpad" "grep -q \"TMPDIR='$R/workcrews/AKit/scratchpad/'\" $R/team/launch/AKit.sh"
+check "session commits under its own name" "grep -q \"GIT_AUTHOR_NAME='Coord-AKit'\" $R/team/launch/AKit.sh && grep -q \"GIT_COMMITTER_NAME='Coord-AKit'\" $R/team/launch/AKit.sh"
 check "model passed" "grep -q \"model' 'claude-opus-5-5\" $R/team/launch/AKit.sh"
 check "role lists folders" "grep -q 'mootx01-ee-AKit-coderN' $R/team/roles/AKit.md && grep -q '## Housekeeping' $R/team/roles/AKit.md"
 check "no unrendered placeholders" "! grep -l '{{' $R/team/roles/*.md >/dev/null"
