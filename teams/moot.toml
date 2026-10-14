@@ -13,6 +13,9 @@ lane_permission_mode = "auto"
 orc_permission_mode = "bypassPermissions"
 lane_branch_prefix = "lane/"
 model = "claude-opus-5-5"
+# Terminal profiles: orchestrator and assistants, lanes.
+leadership_profile = "Homebrew"
+workcrew_profile = "Clear Dark"
 builder = "Nagatha"
 guard = "Kong"
 links = ["bench", "aimodel"]

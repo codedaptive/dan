@@ -10,6 +10,9 @@ claude_source = "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x/.cl
 orc_agent = "skippy-orchestrate"
 lane_agent = "bilby-coordinate"
 model = "claude-opus-5-5"
+# Terminal profiles: orchestrator and assistants, lanes.
+leadership_profile = "Homebrew"
+workcrew_profile = "Clear Dark"
 lane_permission_mode = "auto"
 orc_permission_mode = "bypassPermissions"
 links = ["moot"]

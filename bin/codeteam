@@ -319,6 +319,10 @@ class Team:
         # Links made inside every session folder, e.g. benchmark-work -> {root}/benchmark-work,
         # for tools that look for data beside the checkout they run from.
         self.session_links = m.get("session_links", {})
+        # Terminal profiles for launch windows: the orchestrator and assistants
+        # (leadership) and the lanes (workcrew).
+        self.profiles = {"leadership": m.get("leadership_profile", ""),
+                         "workcrew": m.get("workcrew_profile", "")}
         # Links made beside the base checkout, in design/.
         self.root_links = m.get("root_links", {})
         # Everything lives under the team folder in ~/devlop.
@@ -465,6 +469,12 @@ class Team:
 
     def cmd(self, verb):
         return f"{TOOL} {verb} {self.manifest}"
+
+    def profile_of(self, name):
+        return self.profiles["leadership" if name in self.staff() else "workcrew"]
+
+    def restart_file(self):
+        return self.root / "restart-orchestrator.command"
 
 
 def load_json(p: Path, default):
@@ -1023,6 +1033,7 @@ def cmd_init(t: Team, args):
     save_json(t.sessions_file, sessions)
     save_json(t.team_file, team)
     render_roles(t, team)
+    write_restart_file(t)
     ok, _ = trust_folders(launch_dirs(t, team))
     say_line(f"trusted {ok} launch folders in ~/.claude.json")
     print(f"done. Next: codeteam launch {t.manifest} all")
@@ -1209,6 +1220,8 @@ def cmd_launch(t: Team, args):
         if n != "orc" and n not in team["lanes"] and n not in t.assistants:
             sys.exit(f"unknown target '{n}'. Assistants: {', '.join(t.assistants)}. "
                      f"Lanes: {', '.join(team['lanes'])}")
+    if args.here and len(targets) != 1:
+        sys.exit("--here runs exactly one session")
     for n in targets:
         cwd, display, agent, role, mode, model = launch_target(t, team, n)
         sid = sessions[n]["id"]
@@ -1224,14 +1237,54 @@ def cmd_launch(t: Team, args):
         script = write_launch_script(t, n, cwd, display, agent, role, mode, model, sid, resume)
         how = "resume" if resume else "new"
         if args.dry_run:
-            say_line(f"{display}: would launch ({how}) {script}")
+            say_line(f"{display}: would launch ({how}) {script}"
+                     + (f" in {t.profile_of(n)}" if t.profile_of(n) else ""))
             continue
+        profile = t.profile_of(n)
+        if args.here:
+            # Run in this window (the double-clicked restart file).
+            started.touch()
+            if profile:
+                osa(f'tell application "{TERMINAL_APP}" to set current settings of selected tab of '
+                    f'front window to settings set "{profile}"')
+            say_line(f"{display}: starting here ({how})")
+            os.execv("/bin/bash", ["/bin/bash", "-l", str(script)])
         reserve_terminal_launch_slot(t.home / "launch" / "last-launch")
-        subprocess.Popen(["open", "-a", TERMINAL_APP, str(script)],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                         start_new_session=True)
+        open_terminal(script, profile)
         started.touch()
-        say_line(f"{display}: launched ({how})")
+        say_line(f"{display}: launched ({how})" + (f" in {profile}" if profile else ""))
+
+
+def osa(script) -> bool:
+    return subprocess.run(["osascript", "-e", script], capture_output=True).returncode == 0
+
+
+def open_terminal(script: Path, profile: str):
+    """A new Terminal window running the launch script, in the group's profile.
+    Falls back to a plain window if Terminal cannot be scripted."""
+    if profile:
+        cmd = f"/bin/bash -l '{script}'; exit"
+        ok = osa(f'''tell application "{TERMINAL_APP}"
+            set t to do script "{cmd}"
+            set current settings of t to settings set "{profile}"
+            activate
+        end tell''')
+        if ok:
+            return
+        warn(f"Terminal could not be scripted for profile {profile}; opening a plain window")
+    subprocess.Popen(["open", "-a", TERMINAL_APP, str(script)],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     start_new_session=True)
+
+
+def write_restart_file(t):
+    """A file Bob double-clicks in Finder to bring the orchestrator back after a
+    restart. Terminal opens .command files; it runs the orchestrator in that window."""
+    f = t.restart_file()
+    f.write_text("#!/bin/bash\n"
+                 f"# Restarts {t.orc_name()} in this window. Then tell it: bring the team up.\n"
+                 f"exec '{TOOL}' launch '{t.manifest}' orc --here\n")
+    f.chmod(0o755)
 
 
 # ---------------------------------------------------------------- status
@@ -1932,13 +1985,15 @@ def cmd_teardown(t: Team, args):
     # things codeteam did not create (a clone, data folders); those stay.
     if t.team_file.exists():
         # In design/, only the session folders: the base checkout is not codeteam's.
-        owned = [t.home, t.root / "workcrews",
+        owned = [t.home, t.root / "workcrews", t.restart_file(),
                  *[t.session_dir(n) for n in t.staff()],
                  *[t.tier_dir(x) for x in t.tiers() if x != "design"],
                  t.tier_dir("design") / "agent-memory",
                  *[t.pin_dir(n) for n in t.pins]]
         for d in owned:
-            if d.exists():
+            if d.is_file():
+                d.unlink()
+            elif d.exists():
                 shutil.rmtree(d, ignore_errors=True)
                 say_line(f"removed {d}")
         if t.root.exists() and not any(t.root.iterdir()):
@@ -1964,6 +2019,7 @@ def main():
     sp = p("launch")
     sp.add_argument("targets", nargs="*")
     sp.add_argument("--dry-run", action="store_true")
+    sp.add_argument("--here", action="store_true", help="run one session in this window")
     p("status")
     p("trust")
     p("link-guides")

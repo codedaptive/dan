@@ -44,6 +44,8 @@ builder = "Nagatha"
 guard = "Kong"
 links = ["lab"]
 sleep_clean = "touch CLEANED"
+leadership_profile = "Homebrew"
+workcrew_profile = "Clear Dark"
 [env]
 DATA_DIR = "{root}/data"
 [session_links]
@@ -81,7 +83,7 @@ EOT
 ls_() { ls "$1" | tr '\n' ' '; }
 echo "== layout"
 check "init" "$CT init moot.toml --all-lanes >/dev/null"
-check "top level: design, integration, exchange, workcrews, team, the pin" "[ \"\$(ls_ $R)\" = 'design exchange integration prodpin team workcrews ' ]"
+check "top level: design, integration, exchange, workcrews, team, the pin, the restart file" "[ \"\$(ls_ $R)\" = 'design exchange integration prodpin restart-orchestrator.command team workcrews ' ]"
 check "design: the develop checkout and the two sessions' records" "[ \"\$(ls_ $R/design)\" = 'Designer-Test Orc-Moot agent-memory mootx01-ee-develop ' ]"
 check "integration: its checkout, Nagatha and Perkins" "[ \"\$(ls_ $R/integration)\" = 'Nagatha Perkins agent-memory mootx01-ee-develop-integration ' ]"
 check "exchange: its checkout and Kong" "[ \"\$(ls_ $R/exchange)\" = 'Kong agent-memory mootx01-ee-integration-exchange ' ]"
@@ -103,6 +105,9 @@ check "status reports no detached checkouts" "! $CT status moot.toml | grep -q D
 echo "== launch and roles"
 $CT launch moot.toml all --dry-run > launch.out
 check "Backporter is not launched" "! grep -q Backporter launch.out"
+check "leadership windows use the leadership profile" "grep -q 'Orc-Moot: would launch.*in Homebrew' launch.out && grep -q 'Kong: would launch.*in Homebrew' launch.out"
+check "workcrew windows use the workcrew profile" "grep -q 'Coord-AKit: would launch.*in Clear Dark' launch.out"
+check "restart file at the team root launches the orchestrator here" "[ -x $R/restart-orchestrator.command ] && grep -q 'launch .*moot.toml. orc --here' $R/restart-orchestrator.command"
 check "lane session name" "grep -q 'Coord-AKit: would launch' launch.out"
 check "orchestrator starts in the develop checkout" "grep -q \"^cd '$D'\" $R/team/launch/orc.sh"
 check "designer starts in the develop checkout" "grep -q \"^cd '$D'\" $R/team/launch/Designer-Test.sh"
@@ -222,7 +227,7 @@ path = "."
 workdir = "$T/data/p1"
 EOT
 check "lab init" "$CT init lab.toml --all-lanes >/dev/null"
-check "lab top level" "[ \"\$(ls_ $LR)\" = 'design team workcrews ' ]"
+check "lab top level" "[ \"\$(ls_ $LR)\" = 'design restart-orchestrator.command team workcrews ' ]"
 check "lab orchestrator records beside the clone" "[ -d $LR/design/Orc-Lab/ledger ]"
 check "lab worktree name" "[ -d $LR/workcrews/training/kgf-model-lab-main-training ]"
 UL=$($CT unit lab.toml training t1 2>/dev/null)
@@ -235,7 +240,7 @@ check "lab orchestrator starts in the clone" "$CT launch lab.toml orc --dry-run 
 mkdir -p $R/keep-me-data; echo precious > $R/keep-me-data/file
 echo "== teardown"
 $CT teardown lab.toml >/dev/null; $CT teardown moot.toml >/dev/null
-check "codeteam folders removed" "[ ! -d $R/team ] && [ ! -d $R/workcrews ] && [ ! -d $R/integration ] && [ ! -d $R/exchange ] && [ ! -d $R/prodpin ] && [ ! -d $R/design/Orc-Moot ] && [ ! -d $LR/team ]"
+check "codeteam folders removed" "[ ! -e $R/restart-orchestrator.command ] && [ ! -d $R/team ] && [ ! -d $R/workcrews ] && [ ! -d $R/integration ] && [ ! -d $R/exchange ] && [ ! -d $R/prodpin ] && [ ! -d $R/design/Orc-Moot ] && [ ! -d $LR/team ]"
 check "the develop checkout survives teardown" "[ \"\$(ls_ $R/design)\" = 'mootx01-ee-develop ' ] && [ -f $D/README ]"
 check "the lab clone survives teardown" "[ -f $LR/design/kgf-model-lab-main/t ]"
 check "other folders in the team folder survive teardown" "[ -f $R/keep-me-data/file ]"
