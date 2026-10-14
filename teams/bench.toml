@@ -2,7 +2,7 @@
 # Folder layout and links are documented in ~/devlop/team-bench/README.md.
 product = "bench"
 mode = "lab"
-repo = "/Users/bob/devlop/team-bench/moot-ee-bench"
+repo = "/Users/bob/devlop/benchmark-moot-repo"
 base = "main"
 lane_branch_prefix = "lane/"
 worktree_root = "~/devlop/team-bench"
@@ -18,15 +18,12 @@ links = ["moot"]
 [env]
 MOOT_CHECKOUT = "{root}/moot/current"
 
-# The harness finds its data beside the checkout it runs from.
+# Support folders stay at their known locations in ~/devlop; team folders link to them.
+# The harness finds its data beside the checkout it runs from, through these links.
 [session_links]
-benchmark-work = "{root}/benchmark-work"
-benchmark-cache = "{root}/benchmark-cache"
+benchmark-work = "~/devlop/benchmark-work"
+benchmark-cache = "~/devlop/benchmark-cache"
 # The repo's tracked `packages -> ../packages` link finds Moot's libraries here.
-packages = "{root}/moot/current/packages"
-
-# The same for the clone at the top of the team folder.
-[root_links]
 packages = "{root}/moot/current/packages"
 
 # Moot, pinned at integration (known to build). Refresh with: codeteam repin bench.toml moot

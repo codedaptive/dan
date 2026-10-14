@@ -122,6 +122,8 @@ check "sleep runs the clean command" "[ -f $R/workcrews/AKit/mootx01-ee-exchange
 check "sleep stops the session" "! pgrep -f $SID >/dev/null"
 check "external assistant cannot be slept" "$CT sleep moot.toml Backporter 2>&1 | grep -q external"
 
+git clone -q repos/mootx01-ee.git renamed-folder 2>/dev/null
+check "repo name comes from origin, not the folder" "[ \"\$(python3 $(dirname "$CT")/../tests/name_of.py renamed-folder)\" = mootx01-ee ]"
 echo "== lab"
 git init -q -b main repos/kgf-model-lab; ( cd repos/kgf-model-lab && echo t > t && G add -A && G commit -qm i )
 mkdir -p data/p1; echo d > data/p1/x.jsonl

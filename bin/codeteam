@@ -196,7 +196,13 @@ def short(ref: str) -> str:
 
 
 def repo_name_of(repo) -> str:
-    """mootx01-ee for .repos/mootx01-ee.git; the folder name for a normal clone."""
+    """The repo's own name: from its origin remote when it has one
+    (git@host:org/moot-ee-bench.git -> moot-ee-bench), so renaming the folder a
+    clone sits in never renames worktrees. Without a remote: mootx01-ee for
+    .repos/mootx01-ee.git, the folder name for a normal clone."""
+    url = git(repo, "remote", "get-url", "origin", check=False).stdout.strip()
+    if url:
+        return url.rstrip("/").split("/")[-1].split(":")[-1].removesuffix(".git")
     cd = common_dir(repo)
     return cd.parent.name if cd.name == ".git" else cd.name.removesuffix(".git")
 
@@ -357,7 +363,8 @@ class Team:
         return self.assistant_dir(name) / "ledger" / "channel.log"
 
     def expand(self, value: str) -> str:
-        return str(value).replace("{root}", str(self.root)).replace("{home}", str(self.home))
+        v = str(value).replace("{root}", str(self.root)).replace("{home}", str(self.home))
+        return str(Path(v).expanduser()) if v.startswith("~") else v
 
     def pin_dir(self, name):
         return self.root / name
