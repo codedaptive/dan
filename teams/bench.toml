@@ -1,11 +1,11 @@
 # codeteam manifest: the benchmark lab (moot-ee-bench), a lab supporting the Moot factory.
-# Folder layout and links are documented in ~/devlop/bench-team/README.md.
+# Folder layout and links are documented in ~/devlop/team-bench/README.md.
 product = "bench"
 mode = "lab"
-repo = "/Users/bob/devlop/bench-team/moot-ee-bench"
+repo = "/Users/bob/devlop/team-bench/moot-ee-bench"
 base = "main"
 lane_branch_prefix = "lane/"
-worktree_root = "~/devlop/bench-team"
+worktree_root = "~/devlop/team-bench"
 claude_source = "/Users/bob/devlop/mootx01-ee-develop_1.1.x/.claude"
 orc_agent = "skippy-orchestrate"
 lane_agent = "bilby-coordinate"
