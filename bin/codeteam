@@ -2275,7 +2275,7 @@ def cmd_nudge(t: Team, args):
             osa(f'''tell application "{TERMINAL_APP}"
                 repeat with w in windows
                     repeat with x in tabs of w
-                        if custom title of x is "{tab}" then do script "{esc}" in x
+                        if custom title of x is "{tab}" or custom title of x ends with " {tab}" then do script "{esc}" in x
                     end repeat
                 end repeat
             end tell''')
