@@ -147,9 +147,11 @@ check "lab has no integration folder" "[ ! -d $T/devlop/lab-team/integration ]"
 check "lab push-up lands on main" "$CT push-up lab.toml training -m 'lab push' >/dev/null && [ \"\$(git -C repos/kgf-model-lab log -1 --format=%s main)\" = 'lab push' ]"
 check "data lane starts in its data folder" "$CT launch lab.toml data --dry-run >/dev/null && grep -q \"^cd '$T/data/p1'\" $T/devlop/lab-team/team/launch/data.sh"
 
+mkdir -p $R/keep-me-data; echo precious > $R/keep-me-data/file
 echo "== teardown"
 $CT teardown lab.toml >/dev/null; $CT teardown moot.toml >/dev/null
-check "team folders removed" "[ ! -d $R ] && [ ! -d $T/devlop/lab-team ]"
+check "codeteam folders removed" "[ ! -d $R/team ] && [ ! -d $R/workcrews ] && [ ! -d $R/orchestrator ] && [ ! -d $R/prodpin ] && [ ! -d $T/devlop/lab-team ]"
+check "other folders in the team folder survive teardown" "[ -f $R/keep-me-data/file ]"
 check "lab data untouched" "[ -f $T/data/p1/x.jsonl ]"
 check "external home untouched" "[ -f $T/bp/BACKPORTER.md ]"
 check "product repo fingerprint unchanged" "[ \"$BEFORE\" = \"\$(fp)\" ]"

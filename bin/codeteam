@@ -1368,9 +1368,18 @@ def cmd_teardown(t: Team, args):
         say_line(f"branch {b}: " + ("deleted" if r.returncode == 0 else r.stderr.strip()))
         if ref_exists(t.repo, f"refs/remotes/origin/{b}"):
             warn(f"origin has a copy of {b}; delete it on GitHub if it was pushed")
+    # Remove only the folders codeteam makes. A team folder can also hold
+    # things codeteam did not create (a clone, data folders); those stay.
     if t.team_file.exists():
-        shutil.rmtree(t.root, ignore_errors=True)
-        say_line(f"removed {t.root}")
+        owned = [t.home, t.orc_dir(), t.int_dir(), t.root / "workcrews",
+                 *[t.assistant_dir(a) for a in t.assistants if t.managed(a)],
+                 *[t.pin_dir(n) for n in t.pins]]
+        for d in owned:
+            if d.exists():
+                shutil.rmtree(d, ignore_errors=True)
+                say_line(f"removed {d}")
+        if t.root.exists() and not any(t.root.iterdir()):
+            t.root.rmdir()
 
 
 # ---------------------------------------------------------------- main
