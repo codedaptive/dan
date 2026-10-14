@@ -17,7 +17,7 @@ links = ["moot"]
 [[lanes]]
 name = "training"
 path = "."
-job = "Model training: train, measure and export the fact-chain models."
+job = "Model training: train, measure and export every model mootai uses."
 
 [[lanes]]
 name = "data"
