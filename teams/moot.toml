@@ -75,3 +75,4 @@ name = "Backporter"
 job = "Leak check on integration; ships develop/1.1.x to GitHub; merges develop into CE; manages ~/devlop/portstage"
 home = "/Users/bob/devlop/mootx01-ee-ce-backporter"
 external = true      # permanent home and its own session; codeteam gives it a channel only
+links = ["bench"]    # a direct channel to Orc-Bench

@@ -465,7 +465,16 @@ class Team:
         return self.lane_dir(lane) / f"{self.repo_name}-{lane}-{feature}"
 
     def link_channel(self, other):
+        """A channel shared with another team's orchestrator, or with another
+        team's external assistant listed in `links` by name (e.g. Backporter)."""
         return self.links_dir / ("--".join(sorted([self.product, other])) + ".log")
+
+    def assistant_links(self, name):
+        """Teams an assistant of this team talks to directly: its `links`."""
+        return self.assistants.get(name, {}).get("links", [])
+
+    def assistant_link_channel(self, name, team):
+        return self.links_dir / ("--".join(sorted([name, team])) + ".log")
 
     def cmd(self, verb):
         return f"{TOOL} {verb} {self.manifest}"
@@ -899,6 +908,9 @@ def render_roles(t, team):
         (outd / f"{n}.md").write_text(render(tpl.read_text(), {
             **common, "name": n, "job": a.get("job", ""),
             "cwd": t.assistant_cwd(n), "channel": t.assistant_channel(n),
+            "assistant_link_rows": "\n".join(
+                f"| `{o}` | `{t.assistant_link_channel(n, o)}` | `{t.cmd('say')} link:{o} {n} <TYPE> <TO> <text>` |"
+                for o in t.assistant_links(n)) or "| - | - | - |",
             "branch": t.tier_branch(tier) if tier else "its own"}))
     for n, r in lanes.items():
         role = r["role"]
@@ -1026,6 +1038,10 @@ def cmd_init(t: Team, args):
     for o in t.links:
         t.link_channel(o).parent.mkdir(parents=True, exist_ok=True)
         t.link_channel(o).touch()
+    for a in t.assistants:
+        for o in t.assistant_links(a):
+            t.assistant_link_channel(a, o).parent.mkdir(parents=True, exist_ok=True)
+            t.assistant_link_channel(a, o).touch()
 
     sessions = load_json(t.sessions_file, {})
     for n in [*t.staff(), *team["lanes"]]:
@@ -1363,6 +1379,9 @@ def cmd_say(t: Team, args):
         ch = t.lane_channel(c)
     elif c in t.assistants:
         ch = t.assistant_channel(c)
+    elif c.startswith("link:") and c[5:] in t.assistant_links(args.sender):
+        # An assistant with its own link posts there, not on the orchestrators' link.
+        ch = t.assistant_link_channel(args.sender, c[5:])
     elif c.startswith("link:") and c[5:] in t.links:
         ch = t.link_channel(c[5:])
     else:
@@ -1409,7 +1428,8 @@ def watch_channels(t, team, name):
         chans = [t.general, *[t.lane_channel(n) for n in team["lanes"]],
                  *[t.assistant_channel(a) for a in t.assistants], *[t.link_channel(o) for o in t.links]]
     elif name in t.assistants:
-        chans = [t.assistant_channel(name), t.general]
+        chans = [t.assistant_channel(name), t.general,
+                 *[t.assistant_link_channel(name, o) for o in t.assistant_links(name)]]
     else:
         chans = [t.lane_channel(name), t.general]
     return [c for c in chans if c.exists()]

@@ -78,6 +78,7 @@ tier = "integration"
 name = "Backporter"
 home = "$T/bp"
 external = true
+links = ["lab"]
 EOT
 
 ls_() { ls "$1" | tr '\n' ' '; }
@@ -217,7 +218,7 @@ mode = "lab"
 repo = "$LR/design/kgf-model-lab-main"
 base = "main"
 worktree_root = "$LR"
-links = ["moot"]
+links = ["moot", "Backporter"]
 [[lanes]]
 name = "training"
 path = "."
@@ -234,6 +235,10 @@ UL=$($CT unit lab.toml training t1 2>/dev/null)
 ( cd $UL && echo x >> t && G commit -qam w )
 check "lab push-up lands on main" "$CT squash lab.toml training t1 -m 'lab t1' >/dev/null && $CT push-up lab.toml training -f t1 -m 'lab push' >/dev/null && [ \"\$(git -C $LR/design/kgf-model-lab-main log -1 --format=%s main)\" = 'lab push' ]"
 check "lab main left for its shipper" "[ \"\$(git -C repos/github/kgf-model-lab.git log -1 --format=%s main)\" = i ]"
+check "Backporter has a channel to the lab" "[ -f $T/devlop/team-links/Backporter--lab.log ] && grep -q 'Backporter--lab.log' $R/team/roles/Backporter.md"
+$CT say moot.toml link:lab Backporter NOTE Orc-Lab "from backporter" >/dev/null
+$CT say lab.toml link:Backporter Orc-Lab ANSWER Backporter "from lab" >/dev/null
+check "both sides post to the same Backporter channel" "grep -q 'from backporter' $T/devlop/team-links/Backporter--lab.log && grep -q 'from lab' $T/devlop/team-links/Backporter--lab.log"
 check "data lane starts in its data folder" "$CT launch lab.toml data --dry-run >/dev/null && grep -q \"^cd '$T/data/p1'\" $LR/team/launch/data.sh"
 check "lab orchestrator starts in the clone" "$CT launch lab.toml orc --dry-run >/dev/null && grep -q \"^cd '$LR/design/kgf-model-lab-main'\" $LR/team/launch/orc.sh"
 
