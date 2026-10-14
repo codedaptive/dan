@@ -1,0 +1,32 @@
+# codeteam manifest: the AI model lab, a lab supporting the Moot factory.
+# Folder layout and links are documented in ~/devlop/team-aimodel/README.md.
+product = "aimodel"
+mode = "lab"
+repo = "/Users/bob/devlop/ai-model-lab-repo"
+base = "main"
+lane_branch_prefix = "lane/"
+worktree_root = "~/devlop/team-aimodel"
+claude_source = "/Users/bob/devlop/mootx01-ee-develop_1.1.x/.claude"
+orc_agent = "skippy-orchestrate"
+lane_agent = "bilby-coordinate"
+model = "claude-opus-5-5"
+lane_permission_mode = "auto"
+orc_permission_mode = "bypassPermissions"
+links = ["moot"]
+
+# Moot, pinned at integration (known to build). Refresh with: codeteam repin aimodel.toml moot
+[env]
+MOOT_CHECKOUT = "{root}/moot/current"
+
+# Support folders stay at their known locations in ~/devlop (the lab's code names
+# them by fixed path on both machines); every session folder links to them.
+[session_links]
+ai-model-lab-runs = "~/devlop/ai-model-lab-runs"
+ai-model-lab-scratchpad = "~/devlop/ai-model-lab-scratchpad"
+
+[[pins]]
+name = "moot"
+repo = "/Users/bob/devlop/.repos/mootx01-ee.git"
+ref = "integration"
+
+# Lanes: to be confirmed with Bob.
