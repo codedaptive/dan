@@ -22,6 +22,12 @@ MOOT_CHECKOUT = "{root}/moot/current"
 [session_links]
 benchmark-work = "{root}/benchmark-work"
 benchmark-cache = "{root}/benchmark-cache"
+# The repo's tracked `packages -> ../packages` link finds Moot's libraries here.
+packages = "{root}/moot/current/packages"
+
+# The same for the clone at the top of the team folder.
+[root_links]
+packages = "{root}/moot/current/packages"
 
 # Moot, pinned at integration (known to build). Refresh with: codeteam repin bench.toml moot
 [[pins]]
