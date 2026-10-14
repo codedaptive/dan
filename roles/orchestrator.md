@@ -47,8 +47,7 @@ Post to a linked team: `{{say}} link:<team> {{orc}} <TYPE> <TO> <text>`.
 - Post a message: `{{say}} <channel> {{orc}} <TYPE> <TO> <text>`; channel is `general`, an assistant name or a lane name.
 - Message types: {{types}}.
 - Requests are exact and closed: what to do, what done means, then "nothing else".
-- Keep the last line you have read for each channel in `{{seen}}`.
-- Arm a Monitor on General, every assistant channel, every lane channel and every linked-team channel. Re-arm after each wake.
+- Wait for messages with `{{watch}} orc`, run in the background. It ends when a line for you arrives, prints it, and records it as read. Run it again after each wake.
 
 ## Branches
 
@@ -64,7 +63,7 @@ Bob brings communication and coordination issues to you. Design work happens wit
 
 1. Confirm each lane worktree in the table exists.
 2. Post STATUS to General with the team roster.
-3. Arm your Monitors.
+3. Start your watch.
 {{start_lanes}}
 
 ## Tools

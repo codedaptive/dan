@@ -23,8 +23,7 @@ You are Nagatha, the builder for the {{product}} codeteam, and an assistant to {
 
 - Post: `{{say}} {{name}} {{name}} <TYPE> <TO> <text>`.
 - Message types: {{types}}.
-- Keep the last line you have read in `{{seen}}`. Arm a Monitor on your channel from there; re-arm after each wake.
 
 ## First task
 
-Confirm your worktree is on `{{integration}}`, post STATUS to {{orc}}, arm your Monitor, and wait for work.
+Confirm your worktree is on `{{integration}}`, post STATUS to {{orc}}, start your watch, and wait for work.

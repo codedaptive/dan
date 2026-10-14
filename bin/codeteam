@@ -12,6 +12,8 @@ Setup
 
 Talking
   codeteam say       MANIFEST CHANNEL FROM TYPE TO TEXT...
+  codeteam watch     MANIFEST NAME             wait for new lines for NAME, print them, exit
+  codeteam link-guides MANIFEST                make CLAUDE.md -> AGENTS.md in each finished lane
                      CHANNEL: general | a lane | an assistant | link:<team>
 
 Moving code (the only doors between tiers; everything moving up is squashed)
@@ -667,7 +669,8 @@ def common_values(t):
         "discard": t.cmd("discard"), "snapshot": t.cmd("snapshot"),
         "drop": t.cmd("drop"), "status": t.cmd("status"),
         "builder": t.builder or t.orc_name(), "guard": t.guard or t.orc_name(),
-        "launch": t.cmd("launch"), "sleep_cmd": t.cmd("sleep"),
+        "launch": t.cmd("launch"), "sleep_cmd": t.cmd("sleep"), "watch": t.cmd("watch"),
+        "link_guides": t.cmd("link-guides"),
         "spec_authors": ", ".join(t.spec_authors()),
         "designer": (t.designers() or [t.orc_name()])[0],
         "designer_channel": (t.assistant_channel(t.designers()[0]) if t.designers() else t.general),
@@ -723,6 +726,8 @@ def folders_section(t, team, name):
                          f"`git worktree add -b unit/{name}/coderN <folder> {t.prefix + name}`."))
         if r.get("workdir"):
             rows.append((Path(r["workdir"]).expanduser(), "Your data folder, outside git"))
+    for lname, target in t.session_links.items():
+        rows.append((t.session_dir(name) / lname, f"Link to `{t.expand(target)}`, beside your worktree"))
     rows.append((led, "Medium-term records: `channel.log`, `todo.md`, `issues.md`, `reports/`, `memory/`"))
     rows.append((sp, "Temporary files. `TMPDIR` points here. Excluded from Time Machine."))
     table = "\n".join(f"| `{p_}` | {u} |" for p_, u in rows)
@@ -1055,6 +1060,9 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
     env = "".join(f"export {k}='{t.expand(v)}'\n" for k, v in t.env.items())
     env += f"mkdir -p '{t.scratchpad(name)}' '{t.ledger(name) / 'memory' / 'auto'}'\n"
     env += f"export TMPDIR='{t.scratchpad(name)}/'\n"
+    # Sessions start from a login bash whose PATH puts the system Python 3.9
+    # first; tools here need a current Python, Homebrew's.
+    env += 'export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"\n'
     # Claude Code's own temp files (it appends /claude-<uid>/).
     env += f"export CLAUDE_CODE_TMPDIR='{t.scratchpad(name)}'\n"
     # Each session commits under its own name (Coord-<lane>, Nagatha, Orc-Moot),
@@ -1192,6 +1200,99 @@ def cmd_say(t: Team, args):
         sys.exit(f"channel must be 'general', an assistant ({', '.join(t.assistants)}), "
                  f"a lane, or link:<team> ({', '.join(t.links) or 'no links'})")
     print(post(t, ch, args.sender, kind, args.to, " ".join(args.text).replace("\n", " ")), end="")
+
+
+# ---------------------------------------------------------------- guides
+
+def cmd_link_guides(t: Team, args):
+    """In each lane whose guide is AGENTS.md and has no CLAUDE.md, add
+    CLAUDE.md -> AGENTS.md and commit it on the lane branch under the lane's
+    name. Lanes in auto mode are refused this step as self-modification."""
+    team = load_team(t)
+    for n, r in team["lanes"].items():
+        if r.get("ref") or not r["guide"].endswith("AGENTS.md"):
+            continue
+        wt = lane_wt(t, n, r)
+        guide = wt / r["guide"]
+        link_path = guide.with_name("CLAUDE.md")
+        if not guide.exists():
+            say_line(f"{n}: no guide yet")
+            continue
+        if link_path.exists() or link_path.is_symlink():
+            say_line(f"{n}: CLAUDE.md already present")
+            continue
+        if is_dirty(wt):
+            say_line(f"{n}: worktree has uncommitted changes; skipped")
+            continue
+        link_path.symlink_to("AGENTS.md")
+        env = dict(_git_env(), GIT_AUTHOR_NAME=coord_name(n), GIT_COMMITTER_NAME=coord_name(n))
+        rel = str(link_path.relative_to(wt))
+        subprocess.run(["git", "-C", str(wt), "add", rel], env=env, check=True)
+        subprocess.run(["git", "-C", str(wt), "commit", "-q", "-m",
+                        f"docs({n}): CLAUDE.md links to the lane guide"], env=env, check=True)
+        say_line(f"{n}: CLAUDE.md linked and committed")
+
+
+# ---------------------------------------------------------------- watch
+
+def watch_channels(t, team, name):
+    if name == "orc":
+        chans = [t.general, *[t.lane_channel(n) for n in team["lanes"]],
+                 *[t.assistant_channel(a) for a in t.assistants], *[t.link_channel(o) for o in t.links]]
+    elif name in t.assistants:
+        chans = [t.assistant_channel(name), t.general]
+    else:
+        chans = [t.lane_channel(name), t.general]
+    return [c for c in chans if c.exists()]
+
+
+def own_names(t, name):
+    if name == "orc":
+        return {t.orc_name(), "orc"}
+    return {name, coord_name(name)}
+
+
+def cmd_watch(t: Team, args):
+    """Wait until a line from someone else arrives on this session's channels,
+    print the new lines, record them as read, and exit. Run it in the
+    background and run it again after each wake."""
+    team = load_team(t)
+    n = args.name
+    if n != "orc" and n not in team["lanes"] and n not in t.assistants:
+        sys.exit(f"unknown session '{n}'")
+    seen_file = t.ledger(n) / "seen.json"
+    chans = watch_channels(t, team, n)
+    def count(c):
+        return len(c.read_text(errors="ignore").splitlines())
+    if seen_file.exists():
+        seen = json.loads(seen_file.read_text())
+    else:
+        # First use: start from now. Older lines stay readable in the logs.
+        seen = {str(c): (0 if args.from_start else count(c)) for c in chans}
+        save_json(seen_file, seen)
+    mine = own_names(t, n)
+    end = time.time() + args.timeout
+    while True:
+        news = []
+        for c in chans:
+            lines = c.read_text(errors="ignore").splitlines()
+            start = seen.get(str(c), 0)
+            for line in lines[start:]:
+                parts = [x.strip() for x in line.split("|")]
+                if len(parts) >= 2 and parts[1] in mine:
+                    continue
+                news.append((c, line))
+            seen[str(c)] = len(lines)
+        if news:
+            save_json(seen_file, seen)
+            for c, line in news:
+                print(f"{c.relative_to(t.root) if t.root in c.parents else c}: {line}")
+            return
+        if time.time() >= end:
+            save_json(seen_file, seen)
+            print(f"no new lines in {args.timeout // 60} minutes; run watch again")
+            return
+        time.sleep(3)
 
 
 # ---------------------------------------------------------------- doors
@@ -1532,6 +1633,11 @@ def main():
     sp.add_argument("--dry-run", action="store_true")
     p("status")
     p("trust")
+    p("link-guides")
+    sp = p("watch")
+    sp.add_argument("name")
+    sp.add_argument("--timeout", type=int, default=1800)
+    sp.add_argument("--from-start", action="store_true")
     sp = p("repin")
     sp.add_argument("pin")
     sp.add_argument("--ref", default="")
@@ -1568,7 +1674,8 @@ def main():
      "teardown": cmd_teardown, "push-up": cmd_push_up, "pull-down": cmd_pull_down,
      "integrate": cmd_integrate, "promote": cmd_promote, "discard": cmd_discard,
      "snapshot": cmd_snapshot, "drop": cmd_drop, "sleep": cmd_sleep,
-     "repin": cmd_repin, "trust": cmd_trust}[a.cmd](t, a)
+     "repin": cmd_repin, "trust": cmd_trust, "watch": cmd_watch,
+     "link-guides": cmd_link_guides}[a.cmd](t, a)
 
 
 if __name__ == "__main__":

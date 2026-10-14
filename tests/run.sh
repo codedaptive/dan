@@ -134,6 +134,17 @@ check "designer worktree on its own branch" "[ \"\$(git -C $R/designer/mootx01-e
 check "designer push-up" "$CT pull-down moot.toml Designer-Test >/dev/null && $CT push-up moot.toml Designer-Test -m 'Spec update' >/dev/null && [ \"\$(git -C repos/mootx01-ee.git log -1 --format=%s exchange)\" = 'Spec update' ]"
 check "Kong's spec authority names the designer" "grep -q 'from Bob, Designer-Test, Orc-Moot' $R/team/roles/Kong.md"
 check "orchestrator prompt names the designer" "grep -q 'Bob and Designer-Test' $R/team/roles/orc.md"
+check "PATH puts Homebrew first in sessions" "grep -q 'export PATH=\"/opt/homebrew/bin' $R/team/launch/AKit.sh"
+check "role lists the session links" "grep -q 'Link to' $R/team/roles/AKit.md"
+check "roles use codeteam watch" "grep -q 'watch' $R/team/roles/AKit.md && ! grep -q 'Monitor' $R/team/roles/AKit.md"
+( sleep 4; $CT say moot.toml AKit Orc-Moot REQUEST AKit "please do the thing" >/dev/null ) &
+W=$($CT watch moot.toml AKit --timeout 30)
+check "watch wakes on a line from someone else" "echo \"$W\" | grep -q 'please do the thing'"
+$CT say moot.toml AKit AKit NOTE Orc-Moot "my own line" >/dev/null
+W2=$($CT watch moot.toml AKit --timeout 5)
+check "watch ignores the session's own lines" "echo \"$W2\" | grep -q 'no new lines'"
+( cd $R/workcrews/AKit/mootx01-ee-exchange-AKit && $CT pull-down $T/moot.toml AKit >/dev/null 2>&1; echo guide > kits/AKit/AGENTS.md && G add -A && G commit -qm "guide" )
+check "link-guides adds CLAUDE.md as the lane" "$CT link-guides moot.toml >/dev/null && [ -L $R/workcrews/AKit/mootx01-ee-exchange-AKit/kits/AKit/CLAUDE.md ] && [ \"\$(git -C $R/workcrews/AKit/mootx01-ee-exchange-AKit log -1 --format=%an)\" = Coord-AKit ]"
 echo "== sleep"
 SID=$(python3 -c "import json;print(json.load(open('$R/team/sessions.json'))['AKit']['id'])")
 bash -c "exec -a 'claude --session-id $SID' sleep 120" & sleep 1
