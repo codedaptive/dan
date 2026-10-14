@@ -319,7 +319,7 @@ class Team:
         # Links made inside every session folder, e.g. benchmark-work -> {root}/benchmark-work,
         # for tools that look for data beside the checkout they run from.
         self.session_links = m.get("session_links", {})
-        # Links made at the top of the team folder.
+        # Links made beside the base checkout, in design/.
         self.root_links = m.get("root_links", {})
         # Everything lives under the team folder in ~/devlop.
         self.home = self.root / "team"
@@ -1006,8 +1006,9 @@ def cmd_init(t: Team, args):
         link(t.pin_dir(name) / "current", path)
         say_line(f"pin {name}: {path.name} on {t.pin_branch()} (current)")
 
+    # root_links sit beside the base checkout, for tracked links like `packages -> ../packages`.
     for lname, target in t.root_links.items():
-        link(t.root / lname, Path(t.expand(target)))
+        link(t.repo.parent / lname, Path(t.expand(target)))
     for n in [*t.staff(), *team["lanes"]]:
         for lname, target in t.session_links.items():
             link(t.session_dir(n) / lname, Path(t.expand(target)))

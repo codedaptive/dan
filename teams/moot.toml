@@ -1,11 +1,11 @@
 # codeteam manifest: MOOTx01 EE
 product = "moot"
-repo = "/Users/bob/devlop/team-moot/mootx01-ee"
+repo = "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
 base = "develop/1.1.x"
 exchange = "exchange"
 integration = "integration"
 worktree_root = "~/devlop/team-moot"
-claude_source = "/Users/bob/devlop/team-moot/mootx01-ee/.claude"
+claude_source = "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x/.claude"
 orc_agent = "skippy-orchestrate"
 lane_agent = "bilby-coordinate"
 lane_permission_mode = "auto"
@@ -39,43 +39,36 @@ path = "benchmark-ee"
 role = "verifier"
 job = "Benchmark harness. Developer mode runs against integration; publish mode runs against develop/1.1.x. Fact extraction stays off until the feature is ready."
 
-# Assistants: standing sessions, each with its own worktree and channel to Orc-Moot.
-# worktree = "integration" | "own" (detached at `start`) | an existing folder.
+# Assistants: standing sessions. Each works in one tier's checkout:
+# design (develop/1.1.x), integration or exchange.
 
 [[assistants]]
 name = "Designer-Moot"
 role = "designer"
 job = "Designer: works with Bob on design, specs and rulings; hands decisions to Orc-Moot in writing"
-folder = "designer"
-worktree = "own"
-start = "exchange"
-branch = "designer"
+tier = "design"
 permission_mode = "auto"
 
 [[assistants]]
 name = "Nagatha"
-job = "Builder: proves integration, promotes to develop"
-worktree = "integration"
+job = "Builder: puts integration in order, promotes to develop"
+tier = "integration"
 permission_mode = "bypassPermissions"
-
-[[assistants]]
-name = "Kong"
-job = "Guard and auditor: reviews exchange pushes against the specs"
-folder = "spec-review"
-worktree = "own"
-start = "exchange"
-permission_mode = "auto"
 
 [[assistants]]
 name = "Perkins"
 job = "Security gate: reviews integration"
-folder = "security-review"
-worktree = "own"
-start = "integration"
+tier = "integration"
+permission_mode = "auto"
+
+[[assistants]]
+name = "Kong"
+job = "Guard and auditor: reviews exchange pushes against the specs"
+tier = "exchange"
 permission_mode = "auto"
 
 [[assistants]]
 name = "Backporter"
-job = "Leak check on integration; merges develop into CE; manages ~/devlop/portstage"
-worktree = "/Users/bob/devlop/mootx01-ee-ce-backporter"
+job = "Leak check on integration; ships develop/1.1.x to GitHub; merges develop into CE; manages ~/devlop/portstage"
+home = "/Users/bob/devlop/mootx01-ee-ce-backporter"
 external = true      # permanent home and its own session; codeteam gives it a channel only
