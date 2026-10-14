@@ -1,18 +1,31 @@
 #!/usr/bin/env python3
-"""codeteam: run any git repo as a team of standing lane sessions.
+"""codeteam: run any git repo as a team of standing sessions.
 
-  codeteam init   MANIFEST (--lanes A,B | --all-lanes) [--dry-run]
-  codeteam launch MANIFEST [orc | all | LANE ...] [--dry-run]
-  codeteam status MANIFEST
-  codeteam say    MANIFEST CHANNEL FROM TYPE TO TEXT...
-  codeteam teardown MANIFEST [--dry-run]
+Setup
+  codeteam init      MANIFEST (--lanes A,B | --all-lanes) [--dry-run]
+  codeteam launch    MANIFEST [orc | all | NAME ...] [--dry-run]
+  codeteam status    MANIFEST
+  codeteam teardown  MANIFEST [--dry-run]
 
-codeteam shares the repository with other worktrees. It changes only the
+Talking
+  codeteam say       MANIFEST CHANNEL FROM TYPE TO TEXT...
+                     CHANNEL: general | a lane | an assistant | link:<team>
+
+Moving code (the only doors between tiers; everything moving up is squashed)
+  codeteam push-up   MANIFEST LANE -m MESSAGE   lane branch -> exchange
+  codeteam pull-down MANIFEST LANE              exchange -> lane branch
+  codeteam integrate MANIFEST (--all | COMMIT...)  base + exchange commits -> integration
+  codeteam promote   MANIFEST -m MESSAGE        integration -> base, then base -> exchange
+  codeteam discard   MANIFEST                   integration reset to base
+
+Verifier run copies
+  codeteam snapshot  MANIFEST REF [--name NAME]  disposable worktree at REF
+  codeteam drop      MANIFEST NAME
+
+codeteam shares each repository with other worktrees. It changes only the
 branches and worktrees it created, records them, and teardown removes
-exactly those.
-
-MANIFEST is a TOML file (see teams/). Runtime state lives in
-$CODETEAM_HOME/<product> (default ~/.codeteam/<product>).
+exactly those. Runtime state lives in $CODETEAM_HOME/<product>
+(default ~/.codeteam/<product>).
 
 Functions marked LIFTED come from ddfactory's wormhole. Their comments
 record bugs that were already paid for; keep them.
@@ -21,6 +34,7 @@ import argparse
 import fnmatch
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -35,6 +49,7 @@ if sys.version_info < (3, 11):
 import tomllib
 
 TOOL_DIR = Path(__file__).resolve().parent.parent
+TOOL = TOOL_DIR / "bin" / "codeteam"
 ROLES_DIR = TOOL_DIR / "roles"
 CLAUDE_BIN = shutil.which("claude") or str(Path.home() / ".local/bin/claude")
 CLAUDE_ENTRIES = ("agents", "skills", "rules", "hooks", "commands", "settings.json")
@@ -82,14 +97,17 @@ def git(repo, *args, check=True):
     return r
 
 
+def out(repo, *args) -> str:
+    return git(repo, *args).stdout.strip()
+
+
 def clean_git_locks(repo: Path):
-    # Called only on worktrees codeteam created, never on the shared repo.
     """LIFTED (micro-wormhole.py clean_git_locks): stale index.lock and
     HEAD.lock left by a crashed git process block every later command.
-    Adapted: only locks older than five minutes are removed, so a git
-    command that is running right now keeps its lock.
+    Adapted: called only on worktrees codeteam created, and only locks
+    older than five minutes are removed, so a running command keeps its lock.
     """
-    gd = Path(git(repo, "rev-parse", "--absolute-git-dir").stdout.strip())
+    gd = Path(out(repo, "rev-parse", "--absolute-git-dir"))
     for name in ("index.lock", "HEAD.lock"):
         p = gd / name
         if p.exists() and time.time() - p.stat().st_mtime > 300:
@@ -98,13 +116,57 @@ def clean_git_locks(repo: Path):
 
 
 def common_dir(path) -> Path:
-    return Path(git(path, "rev-parse", "--path-format=absolute",
-                    "--git-common-dir").stdout.strip())
+    return Path(out(path, "rev-parse", "--path-format=absolute", "--git-common-dir"))
 
 
 def branch_exists(repo, name) -> bool:
     return git(repo, "rev-parse", "--verify", "--quiet",
                f"refs/heads/{name}", check=False).returncode == 0
+
+
+def ref_exists(repo, ref) -> bool:
+    return git(repo, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}",
+               check=False).returncode == 0
+
+
+def is_dirty(wt) -> bool:
+    return bool(git(wt, "status", "--porcelain", "--untracked-files=no").stdout.strip())
+
+
+def checkout_of(repo, branch):
+    """The worktree that has `branch` checked out, or None.
+
+    LIFTED lesson (_resolve_merge_workdir): a branch checked out in another
+    worktree can only be moved inside that worktree; moving the ref from
+    outside leaves that worktree's files and index behind the branch.
+    """
+    path = None
+    for line in out(repo, "worktree", "list", "--porcelain").splitlines():
+        if line.startswith("worktree "):
+            path = line[9:]
+        elif line == f"branch refs/heads/{branch}":
+            return Path(path)
+    return None
+
+
+def move_branch(repo, branch, new, old):
+    """Advance `branch` from `old` to `new` (new must descend from old)."""
+    co = checkout_of(repo, branch)
+    if co:
+        r = git(co, "merge", "--ff-only", "-q", new, check=False)
+        if r.returncode:
+            sys.exit(f"{branch} is checked out at {co} and could not fast-forward:\n"
+                     f"{r.stderr.strip()}\nNothing was changed.")
+    else:
+        git(repo, "update-ref", f"refs/heads/{branch}", new, old)
+
+
+def commit_tree(repo, tree, parents, message) -> str:
+    args = ["commit-tree", tree]
+    for p in parents:
+        args += ["-p", p]
+    args += ["-m", message]
+    return out(repo, *args)
 
 
 # ---------------------------------------------------------------- manifest
@@ -122,15 +184,6 @@ class Team:
         self.base = m["base"]
         # Create `base` from this branch when it does not exist (test teams).
         self.base_from = m.get("base_from", "")
-        # isolate: sessions load only project settings and no MCP servers,
-        # so they cannot reach Bob's real Moot estate or user plugins.
-        self.isolate = m.get("isolate", False)
-        # local_only: branches cannot be pushed implicitly, and every role
-        # prompt says the team works locally.
-        self.local_only = m.get("local_only", False)
-        # Environment exported in every launch script. Values may use ~
-        # and {home} (this team's runtime home).
-        self.env = m.get("env", {})
         self.exchange = m.get("exchange", "exchange")
         self.integration = m.get("integration", "integration")
         self.root = Path(m.get("worktree_root", f"~/devlop/{self.product}-team")).expanduser()
@@ -138,7 +191,12 @@ class Team:
         self.claude_source = Path(src).expanduser() if src else None
         self.orc_agent = m.get("orc_agent", "")
         self.lane_agent = m.get("lane_agent", "")
+        # The model is always passed explicitly. --model wins over an agent
+        # file's pinned model (verified 2026-10-13), and nothing is left to
+        # user settings, which isolation removes.
         self.model = m.get("model", "")
+        self.orc_model = m.get("orc_model", self.model)
+        self.lane_model = m.get("lane_model", self.model)
         default_mode = m.get("permission_mode", "")
         # Lanes stay inside their worktree. The orchestrator routes across
         # worktrees. Each assistant sets its own mode in the manifest.
@@ -150,8 +208,22 @@ class Team:
         # Assistants are standing sessions, like lanes, each with its own
         # worktree and its own channel to the orchestrator.
         self.assistants = {a["name"]: a for a in m.get("assistants", [])}
+        self.builder = m.get("builder", "")      # assistant that runs integrate/promote
+        self.guard = m.get("guard", "")          # assistant asked to review each push-up
+        # isolate: sessions load only project settings and no MCP servers,
+        # so they cannot reach Bob's real Moot estate or user plugins.
+        self.isolate = m.get("isolate", False)
+        # local_only: branches cannot be pushed implicitly, and every role
+        # prompt says the team works locally.
+        self.local_only = m.get("local_only", False)
+        # Environment exported in every launch script. Values may use ~
+        # and {home} (this team's runtime home).
+        self.env = m.get("env", {})
+        # Other teams whose orchestrators share a channel with this one.
+        self.links = m.get("links", [])
         home = Path(os.environ.get("CODETEAM_HOME", "~/.codeteam")).expanduser()
         self.home = home / self.product
+        self.links_dir = home / "_links"
         self.channels = self.home / "channels"
         self.team_file = self.home / "team.json"
         self.sessions_file = self.home / "sessions.json"
@@ -165,6 +237,9 @@ class Team:
     def assistant_channel(self, name):
         return self.channels / "assistants" / f"{name}.log"
 
+    def link_channel(self, other):
+        return self.links_dir / ("--".join(sorted([self.product, other])) + ".log")
+
     def assistant_cwd(self, name) -> Path:
         wt = self.assistants[name].get("worktree", "own")
         if wt == "integration":
@@ -173,8 +248,8 @@ class Team:
             return self.root / name.lower()
         return Path(wt).expanduser()
 
-    def say_cmd(self):
-        return f"{TOOL_DIR / 'bin' / 'codeteam'} say {self.manifest}"
+    def cmd(self, verb):
+        return f"{TOOL} {verb} {self.manifest}"
 
 
 def load_json(p: Path, default):
@@ -188,32 +263,54 @@ def save_json(p: Path, data):
     tmp.replace(p)
 
 
+def load_team(t):
+    team = load_json(t.team_file, None)
+    if not team:
+        sys.exit(f"no team at {t.home}; run codeteam init first")
+    return team
+
+
 def resolve_base(t: Team) -> str:
     if branch_exists(t.repo, t.base):
         return t.base
-    if git(t.repo, "rev-parse", "--verify", "--quiet", f"origin/{t.base}",
-           check=False).returncode == 0:
+    if ref_exists(t.repo, f"origin/{t.base}"):
         # LIFTED fallback idea (create_worktree): use the other side when one is missing.
         return f"origin/{t.base}"
     sys.exit(f"base branch '{t.base}' not found locally or on origin in {t.repo}")
 
 
 def discover_lanes(t: Team, base_ref: str) -> dict:
-    """Lane name -> path in the repo, read from the base branch's tree."""
+    """Lane name -> lane record.
+
+    Lane kinds in the manifest:
+      glob = "packages/kits/*"           one directory lane per match
+      path = "benchmark-ee"              one directory lane
+      name = "training", path = "."      a function lane: whole repo, walls = its job
+      name = "harness", repo = "...", ref = "..."   pinned to another repo's ref
+    Optional on any: role (default "owner"), job, guide (default <path>/AGENTS.md).
+    """
     lanes = {}
 
-    def add(name, path):
-        if name in lanes and lanes[name] != path:
-            sys.exit(f"lane name clash '{name}': {lanes[name]} and {path}")
-        lanes[name] = path
+    def add(name, rec):
+        if name in lanes and lanes[name]["path"] != rec["path"]:
+            sys.exit(f"lane name clash '{name}': {lanes[name]['path']} and {rec['path']}")
+        lanes[name] = rec
+
+    def record(spec, name, path):
+        guide = spec.get("guide") or (f"docs/lanes/{name}.md" if path == "." else f"{path}/AGENTS.md")
+        return {"path": path, "role": spec.get("role", "owner"),
+                "job": spec.get("job", ""), "guide": guide,
+                "repo": spec.get("repo", ""), "ref": spec.get("ref", "")}
 
     for spec in t.lane_specs:
-        if "path" in spec:
-            p = spec["path"].strip("/")
-            if git(t.repo, "cat-file", "-e", f"{base_ref}:{p}", check=False).returncode:
-                warn(f"lane path '{p}' is not in {base_ref}; skipped")
+        if spec.get("repo"):
+            repo = Path(spec["repo"]).expanduser()
+            name = spec.get("name") or sys.exit(f"pinned lane needs a name: {spec}")
+            ref = spec.get("ref") or sys.exit(f"pinned lane '{name}' needs a ref")
+            if not ref_exists(repo, ref):
+                warn(f"lane '{name}': ref {ref} not found in {repo}; skipped")
                 continue
-            add(Path(p).name, p)
+            add(name, record(spec, name, spec.get("path", ".")))
         elif "glob" in spec:
             g = spec["glob"].strip("/")
             parent, pattern = g.rsplit("/", 1) if "/" in g else ("", g)
@@ -224,35 +321,60 @@ def discover_lanes(t: Team, base_ref: str) -> dict:
                 continue
             for name in r.stdout.split():
                 if fnmatch.fnmatch(name, pattern):
-                    add(name, f"{parent}/{name}" if parent else name)
+                    add(name, record(spec, name, f"{parent}/{name}" if parent else name))
+        elif "path" in spec:
+            p = spec["path"].strip("/") or "."
+            name = spec.get("name") or Path(p).name
+            if p != "." and git(t.repo, "cat-file", "-e", f"{base_ref}:{p}", check=False).returncode:
+                warn(f"lane path '{p}' is not in {base_ref}; skipped")
+                continue
+            add(name, record(spec, name, p))
     return dict(sorted(lanes.items()))
 
 
+def lane_repo(t, rec) -> Path:
+    return Path(rec["repo"]).expanduser() if rec.get("repo") else t.repo
+
+
+def lane_cwd(t, name, rec) -> Path:
+    wt = t.root / name
+    return wt if rec["path"] == "." else wt / rec["path"]
+
+
 # ---------------------------------------------------------------- worktrees
+
+def remember(team, key, value):
+    team.setdefault(key, [])
+    if value not in team[key]:
+        team[key].append(value)
+
+
+def guard_push(t, branch):
+    if t.local_only:
+        # Implicit `git push` on this branch goes to a remote that does not
+        # exist and fails. Scoped to this branch; teardown removes it.
+        git(t.repo, "config", f"branch.{branch}.pushRemote", "codeteam-no-push")
+
 
 def ensure_branch(t, team, name, start):
     if branch_exists(t.repo, name):
         say_line(f"branch {name}: kept")
         return
     git(t.repo, "branch", name, start)
-    team.setdefault("created_branches", [])
-    if name not in team["created_branches"]:
-        team["created_branches"].append(name)
-    if t.local_only:
-        # Implicit `git push` on this branch goes to a remote that does not
-        # exist and fails. Scoped to this branch; teardown removes it.
-        git(t.repo, "config", f"branch.{name}.pushRemote", "codeteam-no-push")
+    remember(team, "created_branches", name)
+    guard_push(t, name)
     say_line(f"branch {name}: created from {start}")
 
 
-def ensure_worktree(t, team, path: Path, branch=None, start=None, detach=None):
+def ensure_worktree(t, team, path: Path, branch=None, start=None, detach=None, repo=None):
     """LIFTED (create_worktree): an existing worktree is reused, never
-    recreated. Adapted: the path must belong to this repository, and a
+    recreated. Adapted: the path must belong to the repository, and a
     repo-wide prune runs only when git reports stale metadata for this
     exact path -- other worktrees in flight are left alone."""
+    repo = repo or t.repo
     if path.exists():
-        if common_dir(path) != common_dir(t.repo):
-            sys.exit(f"{path} exists and is not a worktree of {t.repo}")
+        if common_dir(path) != common_dir(repo):
+            sys.exit(f"{path} exists and is not a worktree of {repo}")
         clean_git_locks(path)
         say_line(f"worktree {path.name}: reused")
         return
@@ -260,26 +382,21 @@ def ensure_worktree(t, team, path: Path, branch=None, start=None, detach=None):
     new_branch = None
     if detach:
         args = ["worktree", "add", "--detach", path, detach]
-    elif branch_exists(t.repo, branch):
+    elif branch_exists(repo, branch):
         args = ["worktree", "add", path, branch]
     else:
         args = ["worktree", "add", "-b", branch, path, start]
         new_branch = branch
-    r = git(t.repo, *args, check=False)
+    r = git(repo, *args, check=False)
     if r.returncode and "missing but" in r.stderr:
-        git(t.repo, "worktree", "prune")          # LIFTED: prune before add
-        r = git(t.repo, *args, check=False)
+        git(repo, "worktree", "prune")          # LIFTED: prune before add
+        r = git(repo, *args, check=False)
     if r.returncode:
         sys.exit(f"git {' '.join(map(str, args))} failed:\n{r.stderr.strip()}")
-    team.setdefault("created_worktrees", [])
-    if str(path) not in team["created_worktrees"]:
-        team["created_worktrees"].append(str(path))
+    remember(team, "created_worktrees", {"path": str(path), "repo": str(repo)})
     if new_branch:
-        team.setdefault("created_branches", [])
-        if new_branch not in team["created_branches"]:
-            team["created_branches"].append(new_branch)
-        if t.local_only:
-            git(t.repo, "config", f"branch.{new_branch}.pushRemote", "codeteam-no-push")
+        remember(team, "created_branches", new_branch)
+        guard_push(t, new_branch)
     say_line(f"worktree {path.name}: created")
 
 
@@ -348,50 +465,80 @@ def render(template: str, values: dict) -> str:
     return template
 
 
-def render_roles(t, team):
-    out = t.home / "roles"
-    out.mkdir(parents=True, exist_ok=True)
-    lanes = team["lanes"]
-    rows = "\n".join(
-        f"| `{n}` | `{p}` | `{t.root / n}` | `{t.lane_channel(n)}` |"
-        for n, p in lanes.items())
-    common = {
+def common_values(t):
+    return {
         "product": t.product, "title": t.title, "orc": t.orc_name(),
         "base": t.base, "exchange": t.exchange, "integration": t.integration,
         "general": t.channels / "general.log", "channels": t.channels / "lanes",
-        "say": t.say_cmd(), "types": ", ".join(MESSAGE_TYPES),
+        "say": t.cmd("say"), "types": ", ".join(MESSAGE_TYPES),
         "integration_worktree": t.root / "integration",
+        "push_up": t.cmd("push-up"), "pull_down": t.cmd("pull-down"),
+        "integrate": t.cmd("integrate"), "promote": t.cmd("promote"),
+        "discard": t.cmd("discard"), "snapshot": t.cmd("snapshot"),
+        "drop": t.cmd("drop"), "status": t.cmd("status"),
+        "builder": t.builder or t.orc_name(), "guard": t.guard or t.orc_name(),
     }
+
+
+def promotion_text(t):
+    if t.builder:
+        return (f"{t.builder} runs promotion. When `{t.exchange}` commits are ready, ask "
+                f"{t.builder} to integrate them; after the reviews clear, ask {t.builder} to promote.")
+    return (f"You run promotion yourself:\n"
+            f"1. `{t.cmd('integrate')} --all` builds `{t.integration}` from `{t.base}` plus the waiting "
+            f"`{t.exchange}` commits, in `{t.root / 'integration'}`.\n"
+            f"2. Run the tests there.\n"
+            f"3. `{t.cmd('promote')} -m \"<summary>\"` squashes it to one commit on `{t.base}` and merges "
+            f"`{t.base}` back into `{t.exchange}`.\n"
+            f"4. `{t.cmd('discard')}` resets `{t.integration}` when a build fails.")
+
+
+def render_roles(t, team):
+    outd = t.home / "roles"
+    outd.mkdir(parents=True, exist_ok=True)
+    lanes = team["lanes"]
+    common = common_values(t)
+    rows = "\n".join(
+        f"| `{n}` | {r['role']} | `{r['path']}` | {r['job'] or '-'} | `{t.lane_channel(n)}` |"
+        for n, r in lanes.items())
     arows = "\n".join(
         f"| `{n}` | {a.get('job', '')} | `{t.assistant_cwd(n)}` | `{t.assistant_channel(n)}` |"
-        for n, a in t.assistants.items())
-    orc = render((ROLES_DIR / "orchestrator.md").read_text(),
-                 {**common, "lane_rows": rows, "assistant_rows": arows,
-                  "seen": t.home / "seen" / "orc"})
+        for n, a in t.assistants.items()) or "| - | - | - | - |"
+    lrows = "\n".join(f"| `{o}` | `{t.link_channel(o)}` |" for o in t.links) or "| - | - |"
+    orc = render((ROLES_DIR / "orchestrator.md").read_text(), {
+        **common, "lane_rows": rows, "assistant_rows": arows, "link_rows": lrows,
+        "promotion": promotion_text(t), "seen": t.home / "seen" / "orc"})
+    (outd / "orc.md").write_text(orc)
     for n, a in t.assistants.items():
         tpl = ROLES_DIR / "assistants" / f"{n.lower()}.md"
         if not tpl.exists():
             tpl = ROLES_DIR / "assistant.md"
-        text = render(tpl.read_text(), {
+        (outd / f"{n}.md").write_text(render(tpl.read_text(), {
             **common, "name": n, "job": a.get("job", ""),
             "cwd": t.assistant_cwd(n), "channel": t.assistant_channel(n),
-            "seen": t.home / "seen" / n,
-        })
-        (out / f"{n}.md").write_text(text)
-    (out / "orc.md").write_text(orc)
-    lane_tpl = (ROLES_DIR / "lane-owner.md").read_text()
-    for n, p in lanes.items():
-        text = render(lane_tpl, {
-            **common, "lane": n, "lane_path": p,
-            "worktree": t.root / n, "lane_branch": t.prefix + n,
-            "lane_channel": t.lane_channel(n), "seen": t.home / "seen" / n,
-        })
-        (out / f"{n}.md").write_text(text)
+            "seen": t.home / "seen" / n}))
+    for n, r in lanes.items():
+        role = r["role"]
+        tpl = ROLES_DIR / ("lane-owner.md" if role == "owner" else f"{role}.md")
+        if not tpl.exists():
+            sys.exit(f"lane '{n}': no role template {tpl}")
+        pinned = bool(r.get("ref"))
+        walls = (f"Files under `{r['path']}`" if r["path"] != "." else
+                 "Your job, above. You share the repository with other function lanes.")
+        if pinned:
+            walls = f"Read-only checkout of `{lane_repo(t, r)}` at `{r['ref']}`"
+        (outd / f"{n}.md").write_text(render(tpl.read_text(), {
+            **common, "lane": n, "lane_path": r["path"],
+            "job": r["job"] or f"Own `{r['path']}`: its code, tests and documents.",
+            "walls": walls, "guide": r["guide"],
+            "worktree": t.root / n, "cwd": lane_cwd(t, n, r),
+            "lane_branch": f"detached at {r['ref']}" if pinned else t.prefix + n,
+            "lane_channel": t.lane_channel(n), "seen": t.home / "seen" / n}))
     if t.local_only:
         note = ("\n## Test mode\n\nThis team is a test of codeteam. Keep all work local: "
                 f"commit and merge on local branches only. `{t.base}` stands in for the "
                 "default branch.\n")
-        for f in out.glob("*.md"):
+        for f in outd.glob("*.md"):
             f.write_text(f.read_text() + note)
     say_line(f"roles: rendered for orc, {len(t.assistants)} assistants, {len(lanes)} lanes")
 
@@ -423,7 +570,8 @@ def cmd_init(t: Team, args):
         chosen = {n: found[n] for n in names}
 
     print(f"codeteam init {t.product}: repo {t.repo}, base {base_ref}")
-    print(f"  lanes: {', '.join(chosen)}")
+    print(f"  lanes ({len(chosen)}): {', '.join(chosen)}")
+    print(f"  assistants: {', '.join(t.assistants) or 'none'}; links: {', '.join(t.links) or 'none'}")
     print(f"  worktrees under {t.root}; runtime home {t.home}")
     if args.dry_run:
         print("  dry run: nothing changed")
@@ -431,11 +579,9 @@ def cmd_init(t: Team, args):
 
     ensure_branch(t, team, t.exchange, base_ref)
     ensure_branch(t, team, t.integration, base_ref)
-
-    for sub in ("channels/lanes", "seen", "memory", "roles", "launch"):
+    for sub in ("channels/lanes", "channels/assistants", "seen", "memory", "roles", "launch"):
         (t.home / sub).mkdir(parents=True, exist_ok=True)
     seed_claude_home(t)
-
     team["lanes"].update(chosen)
     team["updated"] = datetime.now().isoformat(timespec="seconds")
     save_json(t.team_file, team)
@@ -443,12 +589,7 @@ def cmd_init(t: Team, args):
     ensure_worktree(t, team, t.root / "orc", detach=base_ref)
     provision_claude(t, t.root / "orc", "orc")
     ensure_worktree(t, team, t.root / "integration", branch=t.integration, start=base_ref)
-    provision_claude(t, t.root / "integration", "nagatha")
-    for n, p in team["lanes"].items():
-        wt = t.root / n
-        ensure_worktree(t, team, wt, branch=t.prefix + n, start=t.exchange)
-        provision_claude(t, wt / p, n)
-
+    provision_claude(t, t.root / "integration", "builder")
     for n, a in t.assistants.items():
         cwd = t.assistant_cwd(n)
         kind = a.get("worktree", "own")
@@ -457,24 +598,33 @@ def cmd_init(t: Team, args):
             ensure_worktree(t, team, cwd, detach=start)
             provision_claude(t, cwd, n.lower())
         elif kind == "integration":
-            pass                     # provisioned above with Nagatha's memory
+            pass                     # provisioned above
         elif not cwd.exists():
             warn(f"assistant {n}: {cwd} does not exist")
         else:
             say_line(f"assistant {n}: uses its own home {cwd}")
+    for n, r in team["lanes"].items():
+        wt = t.root / n
+        if r.get("ref"):
+            ensure_worktree(t, team, wt, detach=r["ref"], repo=lane_repo(t, r))
+        else:
+            ensure_worktree(t, team, wt, branch=t.prefix + n, start=t.exchange)
+        provision_claude(t, lane_cwd(t, n, r), n)
+        save_json(t.team_file, team)
 
     (t.channels / "general.log").touch()
-    (t.channels / "assistants").mkdir(parents=True, exist_ok=True)
     for n in team["lanes"]:
         t.lane_channel(n).touch()
     for n in t.assistants:
         t.assistant_channel(n).touch()
+    for o in t.links:
+        t.link_channel(o).parent.mkdir(parents=True, exist_ok=True)
+        t.link_channel(o).touch()
 
     sessions = load_json(t.sessions_file, {})
     for n in ["orc", *t.assistants, *team["lanes"]]:
         sessions.setdefault(n, {"id": str(uuid.uuid4())})
     save_json(t.sessions_file, sessions)
-
     save_json(t.team_file, team)
     render_roles(t, team)
     print(f"done. Next: codeteam launch {t.manifest} all")
@@ -513,24 +663,26 @@ def session_live(sid) -> bool:
 
 
 def launch_target(t, team, name):
-    """-> (cwd, display name, agent, role file, permission mode)"""
+    """-> (cwd, display name, agent, role file, permission mode, model)"""
     roles = t.home / "roles"
     if name == "orc":
-        return t.root / "orc", t.orc_name(), t.orc_agent, roles / "orc.md", t.orc_permission_mode
+        return (t.root / "orc", t.orc_name(), t.orc_agent, roles / "orc.md",
+                t.orc_permission_mode, t.orc_model)
     if name in t.assistants:
         a = t.assistants[name]
         return (t.assistant_cwd(name), name, a.get("agent", ""), roles / f"{name}.md",
-                a.get("permission_mode", t.lane_permission_mode))
-    p = team["lanes"][name]
-    return t.root / name / p, f"Orc-{name}", t.lane_agent, roles / f"{name}.md", t.lane_permission_mode
+                a.get("permission_mode", t.lane_permission_mode), a.get("model", t.model))
+    r = team["lanes"][name]
+    return (lane_cwd(t, name, r), f"Orc-{name}", t.lane_agent, roles / f"{name}.md",
+            t.lane_permission_mode, t.lane_model)
 
 
-def write_launch_script(t, name, cwd, display, agent, role, mode, sid, resume) -> Path:
+def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, resume) -> Path:
     flags = []
     if agent:
-        flags += ["--agent", agent]          # the agent file picks the model
-    elif t.model:
-        flags += ["--model", t.model]
+        flags += ["--agent", agent]
+    if model:
+        flags += ["--model", model]
     if mode:
         flags += ["--permission-mode", mode]
     if t.isolate:
@@ -543,6 +695,8 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, sid, resume) -
     else:
         flags += ["--session-id", sid, "Start your first task."]
     cmd = " ".join(f"'{f}'" for f in [CLAUDE_BIN, *flags])
+    env = "".join(f"export {k}='{str(v).replace('{home}', str(t.home))}'\n"
+                  for k, v in t.env.items())
     script = t.home / "launch" / f"{name}.sh"
     # LIFTED (launch_bilby): login shell; stale settings.local.json removed;
     # the window stays open on a non-zero exit so Bob can read the error.
@@ -550,9 +704,7 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, sid, resume) -
         "#!/bin/bash -l\n"
         f"cd '{cwd}' || {{ echo 'missing {cwd}'; read -n 1; exit 1; }}\n"
         "rm -f .claude/settings.local.json\n"
-        + "".join(f"export {k}='{str(v).replace('{home}', str(t.home))}'\n"
-                  for k, v in t.env.items())
-        + 
+        f"{env}"
         f"{cmd}\n"
         "EXIT_CODE=$?\n"
         "if [ $EXIT_CODE -ne 0 ]; then\n"
@@ -564,9 +716,7 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, sid, resume) -
 
 
 def cmd_launch(t: Team, args):
-    team = load_json(t.team_file, None)
-    if not team:
-        sys.exit(f"no team at {t.home}; run codeteam init first")
+    team = load_team(t)
     sessions = load_json(t.sessions_file, {})
     targets = args.targets or ["all"]
     if "all" in targets:
@@ -576,49 +726,48 @@ def cmd_launch(t: Team, args):
             sys.exit(f"unknown target '{n}'. Assistants: {', '.join(t.assistants)}. "
                      f"Lanes: {', '.join(team['lanes'])}")
     for n in targets:
-        cwd, display, agent, role, mode = launch_target(t, team, n)
+        cwd, display, agent, role, mode, model = launch_target(t, team, n)
         sid = sessions[n]["id"]
         if session_live(sid):
             say_line(f"{display}: already running")
             continue
         resume = transcript_exists(sid)
-        script = write_launch_script(t, n, cwd, display, agent, role, mode, sid, resume)
-        mode = "resume" if resume else "new"
+        script = write_launch_script(t, n, cwd, display, agent, role, mode, model, sid, resume)
+        how = "resume" if resume else "new"
         if args.dry_run:
-            say_line(f"{display}: would launch ({mode}) {script}")
+            say_line(f"{display}: would launch ({how}) {script}")
             continue
         reserve_terminal_launch_slot()
         subprocess.Popen(["open", "-a", TERMINAL_APP, str(script)],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          start_new_session=True)
-        say_line(f"{display}: launched ({mode})")
+        say_line(f"{display}: launched ({how})")
 
 
 # ---------------------------------------------------------------- status
 
 def cmd_status(t: Team, args):
-    team = load_json(t.team_file, None)
-    if not team:
-        sys.exit(f"no team at {t.home}; run codeteam init first")
+    team = load_team(t)
     sessions = load_json(t.sessions_file, {})
     base_ref = resolve_base(t)
     ahead = git(t.repo, "rev-list", "--count", f"{base_ref}..{t.exchange}", check=False).stdout.strip()
-    print(f"{t.product}: {t.exchange} is {ahead or '?'} commits ahead of {base_ref}")
-    print(f"{'session':<22}{'session state':<14}{'vs exchange':<14}{'dirty':<7}last message")
+    waiting = len(waiting_commits(t, team))
+    print(f"{t.product}: {t.exchange} is {ahead or '?'} commits ahead of {base_ref}; "
+          f"{waiting} lane commits waiting for promotion")
+    print(f"{'session':<24}{'state':<13}{'vs exchange':<13}{'dirty':<7}last message")
     for n in ["orc", *t.assistants, *team["lanes"]]:
-        cwd, display, _, _, _ = launch_target(t, team, n)
+        cwd, display, *_ = launch_target(t, team, n)
         sid = sessions.get(n, {}).get("id", "")
         state = "running" if sid and session_live(sid) else (
             "resumable" if sid and transcript_exists(sid) else "not started")
-        wt = t.root / n if n in team["lanes"] else cwd
-        if not wt.exists():
-            print(f"{display:<22}{'no worktree':<14}")
+        if not cwd.exists():
+            print(f"{display:<24}{'no folder':<13}")
             continue
-        is_git = git(wt, "rev-parse", "--git-dir", check=False).returncode == 0
-        dirty = len(git(wt, "status", "--porcelain", check=False).stdout.splitlines()) if is_git else "-"
+        is_git = git(cwd, "rev-parse", "--git-dir", check=False).returncode == 0
+        dirty = len(git(cwd, "status", "--porcelain", check=False).stdout.splitlines()) if is_git else "-"
         rel = "-"
-        if n in team["lanes"]:
-            lr = git(wt, "rev-list", "--left-right", "--count",
+        if n in team["lanes"] and not team["lanes"][n].get("ref"):
+            lr = git(cwd, "rev-list", "--left-right", "--count",
                      f"{t.exchange}...HEAD", check=False).stdout.split()
             if len(lr) == 2:
                 rel = f"-{lr[0]} +{lr[1]}"
@@ -626,32 +775,216 @@ def cmd_status(t: Team, args):
               t.assistant_channel(n) if n in t.assistants else t.lane_channel(n))
         lines = ch.read_text().splitlines() if ch.exists() else []
         last = lines[-1][:16] if lines else "-"
-        print(f"{display:<22}{state:<14}{rel:<14}{dirty:<7}{last}")
+        print(f"{display:<24}{state:<13}{rel:<13}{dirty!s:<7}{last}")
 
 
 # ---------------------------------------------------------------- say
 
+def post(t, channel_path: Path, sender, kind, to, text):
+    line = f"{datetime.now():%Y-%m-%d %H:%M} | {sender} | {kind} {to} | {text}\n"
+    channel_path.parent.mkdir(parents=True, exist_ok=True)
+    with channel_path.open("a") as f:      # one small append per message
+        f.write(line)
+    return line
+
+
 def cmd_say(t: Team, args):
-    team = load_json(t.team_file, None)
-    if not team:
-        sys.exit(f"no team at {t.home}; run codeteam init first")
+    team = load_team(t)
     kind = args.type.upper()
     if kind not in MESSAGE_TYPES:
         sys.exit(f"type must be one of {', '.join(MESSAGE_TYPES)}")
-    if args.channel == "general":
+    c = args.channel
+    if c == "general":
         ch = t.channels / "general.log"
-    elif args.channel in team["lanes"]:
-        ch = t.lane_channel(args.channel)
-    elif args.channel in t.assistants:
-        ch = t.assistant_channel(args.channel)
+    elif c in team["lanes"]:
+        ch = t.lane_channel(c)
+    elif c in t.assistants:
+        ch = t.assistant_channel(c)
+    elif c.startswith("link:") and c[5:] in t.links:
+        ch = t.link_channel(c[5:])
     else:
-        sys.exit(f"channel must be 'general', an assistant ({', '.join(t.assistants)}) "
-                 f"or a lane ({', '.join(team['lanes'])})")
-    text = " ".join(args.text).replace("\n", " ")
-    line = f"{datetime.now():%Y-%m-%d %H:%M} | {args.sender} | {kind} {args.to} | {text}\n"
-    with ch.open("a") as f:      # one small append per message
-        f.write(line)
-    print(line, end="")
+        sys.exit(f"channel must be 'general', an assistant ({', '.join(t.assistants)}), "
+                 f"a lane, or link:<team> ({', '.join(t.links) or 'no links'})")
+    print(post(t, ch, args.sender, kind, args.to, " ".join(args.text).replace("\n", " ")), end="")
+
+
+# ---------------------------------------------------------------- doors
+
+def lane_worktree(t, team, lane):
+    if lane not in team["lanes"]:
+        sys.exit(f"unknown lane '{lane}'")
+    if team["lanes"][lane].get("ref"):
+        sys.exit(f"lane '{lane}' is pinned to a ref; it has no branch to move")
+    wt = t.root / lane
+    if out(wt, "rev-parse", "--abbrev-ref", "HEAD") != t.prefix + lane:
+        sys.exit(f"{wt} is not on {t.prefix + lane}")
+    return wt
+
+
+def require_clean(wt):
+    if is_dirty(wt):
+        sys.exit(f"{wt} has uncommitted changes; commit them first")
+
+
+def originals(repo, rng):
+    return out(repo, "log", "--reverse", "--format=%h %s", rng)
+
+
+def cmd_push_up(t: Team, args):
+    """Squash the lane's work into one commit on top of exchange."""
+    team = load_team(t)
+    wt = lane_worktree(t, team, args.lane)
+    require_clean(wt)
+    if checkout_of(t.repo, t.exchange):
+        sys.exit(f"{t.exchange} is checked out at {checkout_of(t.repo, t.exchange)}; "
+                 "codeteam moves it only when no worktree holds it")
+    if git(wt, "merge-base", "--is-ancestor", t.exchange, "HEAD", check=False).returncode:
+        sys.exit(f"{t.exchange} has moved since your last pull-down. Run:\n  {t.cmd('pull-down')} {args.lane}")
+    if out(wt, "rev-list", "--count", f"{t.exchange}..HEAD") == "0":
+        sys.exit("nothing to push: the lane has no commits beyond exchange")
+    old = out(t.repo, "rev-parse", t.exchange)
+    if out(wt, "rev-parse", "HEAD^{tree}") == out(t.repo, "rev-parse", f"{old}^{{tree}}"):
+        sys.exit("nothing to push: the lane's files already match exchange")
+    body = originals(wt, f"{t.exchange}..HEAD")
+    msg = f"{args.message}\n\nLane: {args.lane}\nSquashes:\n{body}"
+    new = commit_tree(t.repo, out(wt, "rev-parse", "HEAD^{tree}"), [old], msg)
+    git(t.repo, "update-ref", f"refs/heads/{t.exchange}", new, old)   # fails if exchange moved
+    git(wt, "merge", "--no-edit", "-q", t.exchange)                    # same files: keeps the lane in step
+    short = new[:10]
+    post(t, t.lane_channel(args.lane), args.lane, "PUSHED", t.orc_name(), f"{short} {args.message}")
+    if t.guard and t.guard in t.assistants:
+        post(t, t.assistant_channel(t.guard), "codeteam", "REQUEST", t.guard,
+             f"review {short} on {t.exchange} from lane {args.lane}: {args.message}")
+    print(f"pushed {short} to {t.exchange}")
+
+
+def cmd_pull_down(t: Team, args):
+    team = load_team(t)
+    wt = lane_worktree(t, team, args.lane)
+    require_clean(wt)
+    r = git(wt, "merge", "--no-edit", "-q", t.exchange, check=False)
+    if r.returncode:
+        files = out(wt, "diff", "--name-only", "--diff-filter=U")
+        sys.exit(f"merge of {t.exchange} has conflicts in:\n{files}\n"
+                 "Resolve them and commit, or run `git merge --abort`.")
+    print(f"{args.lane} is up to date with {t.exchange}")
+
+
+def integration_worktree(t):
+    iw = t.root / "integration"
+    if out(iw, "rev-parse", "--abbrev-ref", "HEAD") != t.integration:
+        sys.exit(f"{iw} is not on {t.integration}")
+    return iw
+
+
+def waiting_commits(t, team):
+    """Lane commits on exchange not yet promoted, oldest first."""
+    promoted = set(team.get("promoted", []))
+    r = git(t.repo, "rev-list", "--reverse", "--no-merges", f"{t.base}..{t.exchange}", check=False)
+    return [c for c in r.stdout.split() if c not in promoted]
+
+
+def reset_integration(iw, base):
+    if (Path(out(iw, "rev-parse", "--absolute-git-dir")) / "CHERRY_PICK_HEAD").exists():
+        git(iw, "cherry-pick", "--abort", check=False)
+    git(iw, "reset", "-q", "--hard", base)
+
+
+def cmd_integrate(t: Team, args):
+    """Cut integration fresh from base and apply the chosen exchange commits."""
+    team = load_team(t)
+    iw = integration_worktree(t)
+    require_clean(iw)
+    if args.all:
+        commits = waiting_commits(t, team)
+    else:
+        commits = [out(t.repo, "rev-parse", c) for c in args.commits]
+    if not commits:
+        sys.exit("no exchange commits waiting")
+    reset_integration(iw, t.base)
+    for c in commits:
+        r = git(iw, "cherry-pick", "--allow-empty", "--keep-redundant-commits", c, check=False)
+        if r.returncode:
+            files = out(iw, "diff", "--name-only", "--diff-filter=U")
+            reset_integration(iw, t.base)
+            sys.exit(f"commit {c[:10]} does not apply on {t.base} + the earlier picks.\n"
+                     f"Conflicts: {files or r.stderr.strip()}\n{t.integration} was reset to {t.base}.")
+    team["integration_selection"] = commits
+    save_json(t.team_file, team)
+    print(f"{t.integration} = {t.base} + {len(commits)} commits: " + " ".join(c[:10] for c in commits))
+
+
+def cmd_promote(t: Team, args):
+    """Squash integration to one commit on base; merge base back into exchange."""
+    team = load_team(t)
+    iw = integration_worktree(t)
+    require_clean(iw)
+    sel = team.get("integration_selection", [])
+    if not sel:
+        sys.exit("nothing integrated; run integrate first")
+    old = out(t.repo, "rev-parse", t.base)
+    if out(iw, "merge-base", "HEAD", old) != old:
+        sys.exit(f"{t.base} moved since integrate; run integrate again")
+    lines = "\n".join(out(t.repo, "log", "-1", "--format=%h %s", c) for c in sel)
+    msg = f"{args.message}\n\nPromotes:\n{lines}"
+    new = commit_tree(t.repo, out(iw, "rev-parse", "HEAD^{tree}"), [old], msg)
+    move_branch(t.repo, t.base, new, old)
+    team["promoted"] = team.get("promoted", []) + sel
+    team["integration_selection"] = []
+    save_json(t.team_file, team)
+    reset_integration(iw, t.base)
+    # Merge base back into exchange without checking exchange out.
+    ex_old = out(t.repo, "rev-parse", t.exchange)
+    r = git(t.repo, "merge-tree", "--write-tree", t.exchange, t.base, check=False)
+    if r.returncode == 0:
+        tree = r.stdout.split()[0]
+        mc = commit_tree(t.repo, tree, [ex_old, new], f"Merge {t.base} into {t.exchange} after {new[:10]}")
+        git(t.repo, "update-ref", f"refs/heads/{t.exchange}", mc, ex_old)
+        back = f"merged back into {t.exchange}"
+    else:
+        back = f"merge back into {t.exchange} has conflicts; {t.exchange} left as it was"
+        warn(back)
+    post(t, t.channels / "general.log", t.builder or t.orc_name(), "PUSHED", "all",
+         f"{t.base} {new[:10]} {args.message} ({back}; lanes run pull-down)")
+    print(f"promoted {new[:10]} to {t.base}; {back}")
+
+
+def cmd_discard(t: Team, args):
+    team = load_team(t)
+    iw = integration_worktree(t)
+    reset_integration(iw, t.base)
+    team["integration_selection"] = []
+    save_json(t.team_file, team)
+    print(f"{t.integration} reset to {t.base}")
+
+
+# ---------------------------------------------------------------- snapshots
+
+def cmd_snapshot(t: Team, args):
+    team = load_team(t)
+    ref = args.ref
+    if not ref_exists(t.repo, ref):
+        sys.exit(f"ref {ref} not found")
+    name = args.name or f"run-{re.sub(r'[^A-Za-z0-9._-]', '-', ref)}-{datetime.now():%m%d-%H%M%S}"
+    path = t.root / "_runs" / name
+    import contextlib
+    with contextlib.redirect_stdout(sys.stderr):    # stdout carries only the path
+        ensure_worktree(t, team, path, detach=ref)
+    team.setdefault("snapshots", {})[name] = str(path)
+    save_json(t.team_file, team)
+    print(path)
+
+
+def cmd_drop(t: Team, args):
+    team = load_team(t)
+    path = team.get("snapshots", {}).pop(args.name, None)
+    if not path:
+        sys.exit(f"no snapshot '{args.name}'")
+    git(t.repo, "worktree", "remove", "--force", path, check=False)
+    team["created_worktrees"] = [w for w in team.get("created_worktrees", [])
+                                 if (w["path"] if isinstance(w, dict) else w) != path]
+    save_json(t.team_file, team)
+    print(f"dropped {path}")
 
 
 # ---------------------------------------------------------------- teardown
@@ -668,17 +1001,16 @@ def wait_for_exit(sid, timeout=15.0):
 
 
 def cmd_teardown(t: Team, args):
-    team = load_json(t.team_file, None)
-    if not team:
-        sys.exit(f"no team at {t.home}")
+    team = load_team(t)
     sessions = load_json(t.sessions_file, {})
-    worktrees = team.get("created_worktrees", [])
+    worktrees = [w if isinstance(w, dict) else {"path": w, "repo": str(t.repo)}
+                 for w in team.get("created_worktrees", [])]
     branches = team.get("created_branches", [])
     print(f"codeteam teardown {t.product}")
     print(f"  sessions: {len(sessions)}; worktrees: {len(worktrees)}; branches: {', '.join(branches)}")
     if args.dry_run:
         for w in worktrees:
-            say_line(f"would remove worktree {w}")
+            say_line(f"would remove worktree {w['path']}")
         for b in branches:
             say_line(f"would delete branch {b}")
         say_line(f"would remove {t.home}")
@@ -689,18 +1021,19 @@ def cmd_teardown(t: Team, args):
             subprocess.run(["pkill", "-TERM", "-f", sid])
             say_line(f"{n}: stopped" if wait_for_exit(sid) else f"{n}: STILL RUNNING")
     for w in worktrees:
-        if Path(w).exists():
-            r = git(t.repo, "worktree", "remove", "--force", w, check=False)
-            say_line(f"worktree {Path(w).name}: " + ("removed" if r.returncode == 0 else r.stderr.strip()))
+        if Path(w["path"]).exists():
+            r = git(w["repo"], "worktree", "remove", "--force", w["path"], check=False)
+            say_line(f"worktree {Path(w['path']).name}: " +
+                     ("removed" if r.returncode == 0 else r.stderr.strip()))
     for b in branches:
         r = git(t.repo, "branch", "-D", b, check=False)
         git(t.repo, "config", "--unset", f"branch.{b}.pushRemote", check=False)
         say_line(f"branch {b}: " + ("deleted" if r.returncode == 0 else r.stderr.strip()))
-        if git(t.repo, "rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{b}",
-               check=False).returncode == 0:
+        if ref_exists(t.repo, f"refs/remotes/origin/{b}"):
             warn(f"origin has a copy of {b}; delete it on GitHub if it was pushed")
-    if t.root.exists() and not any(t.root.iterdir()):
-        t.root.rmdir()
+    for d in (t.root / "_runs", t.root):
+        if d.exists() and not any(d.iterdir()):
+            d.rmdir()
     shutil.rmtree(t.home, ignore_errors=True)
     say_line(f"removed {t.home}")
 
@@ -711,31 +1044,49 @@ def main():
     ap = argparse.ArgumentParser(prog="codeteam", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("init")
-    p.add_argument("manifest")
-    p.add_argument("--lanes", default="")
-    p.add_argument("--all-lanes", action="store_true")
-    p.add_argument("--dry-run", action="store_true")
-    p = sub.add_parser("launch")
-    p.add_argument("manifest")
-    p.add_argument("targets", nargs="*")
-    p.add_argument("--dry-run", action="store_true")
-    p = sub.add_parser("status")
-    p.add_argument("manifest")
-    p = sub.add_parser("teardown")
-    p.add_argument("manifest")
-    p.add_argument("--dry-run", action="store_true")
-    p = sub.add_parser("say")
-    p.add_argument("manifest")
-    p.add_argument("channel")
-    p.add_argument("sender")
-    p.add_argument("type")
-    p.add_argument("to")
-    p.add_argument("text", nargs="+")
+
+    def p(name, *extra):
+        sp = sub.add_parser(name)
+        sp.add_argument("manifest")
+        return sp
+
+    sp = p("init")
+    sp.add_argument("--lanes", default="")
+    sp.add_argument("--all-lanes", action="store_true")
+    sp.add_argument("--dry-run", action="store_true")
+    sp = p("launch")
+    sp.add_argument("targets", nargs="*")
+    sp.add_argument("--dry-run", action="store_true")
+    p("status")
+    sp = p("teardown")
+    sp.add_argument("--dry-run", action="store_true")
+    sp = p("say")
+    for a in ("channel", "sender", "type", "to"):
+        sp.add_argument(a)
+    sp.add_argument("text", nargs="+")
+    sp = p("push-up")
+    sp.add_argument("lane")
+    sp.add_argument("-m", "--message", required=True)
+    sp = p("pull-down")
+    sp.add_argument("lane")
+    sp = p("integrate")
+    sp.add_argument("commits", nargs="*")
+    sp.add_argument("--all", action="store_true")
+    sp = p("promote")
+    sp.add_argument("-m", "--message", required=True)
+    p("discard")
+    sp = p("snapshot")
+    sp.add_argument("ref")
+    sp.add_argument("--name", default="")
+    sp = p("drop")
+    sp.add_argument("name")
+
     a = ap.parse_args()
     t = Team(a.manifest)
     {"init": cmd_init, "launch": cmd_launch, "status": cmd_status, "say": cmd_say,
-     "teardown": cmd_teardown}[a.cmd](t, a)
+     "teardown": cmd_teardown, "push-up": cmd_push_up, "pull-down": cmd_pull_down,
+     "integrate": cmd_integrate, "promote": cmd_promote, "discard": cmd_discard,
+     "snapshot": cmd_snapshot, "drop": cmd_drop}[a.cmd](t, a)
 
 
 if __name__ == "__main__":
