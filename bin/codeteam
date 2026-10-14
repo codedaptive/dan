@@ -254,7 +254,7 @@ class Team:
     @property
     def target(self):
         """The branch lanes push up to and pull down from."""
-        return self.base if self.studio else self.exchange
+        return self.base if self.lab else self.exchange
 
     def managed(self, name):
         return not self.assistants.get(name, {}).get("external", False)
