@@ -184,6 +184,12 @@ for w in orc Nagatha Kong; do $CT ready moot.toml $w integrate f3 >/dev/null; do
 I0=$(git -C repos/mootx01-ee.git rev-parse integration)
 $CT integrate moot.toml -m f3 f3 >/dev/null
 check "discard undoes the last integrate" "$CT discard moot.toml >/dev/null && [ \"\$(git -C repos/mootx01-ee.git rev-parse integration)\" = \"$I0\" ]"
+X=$R/exchange/mootx01-ee-integration-exchange
+( cd $X && echo d4 >> kits/AKit/a && G commit -qam "docs: direct edit (feature f4)" )
+check "register records commits that name their feature" "$CT register moot.toml | grep -q 'registered .* f4' && python3 -c \"import json,sys;f=json.load(open('$R/team/team.json'))['features']['f4'];sys.exit(len(f['exchange'])!=1)\""
+check "register is idempotent" "$CT register moot.toml | grep -q 'nothing to register'"
+check "register refuses a commit not on exchange" "! $CT register moot.toml -f f5 \$(git -C repos/mootx01-ee.git rev-parse develop) >/dev/null 2>&1"
+check "team.json writers wait for the team lock" "python3 -c \"import fcntl,time;f=open('$R/team/team.lock','a');fcntl.flock(f,fcntl.LOCK_EX);time.sleep(2)\" & sleep 0.5; s=\$(date +%s); $CT register moot.toml >/dev/null; [ \$((\$(date +%s)-s)) -ge 1 ]"
 check "snapshot on its own branch inside the lane folder" "[ \"\$($CT snapshot moot.toml bench develop --name run1 2>/dev/null)\" = '$R/workcrews/bench/mootx01-ee-develop-run1' ] && [ \"\$(git -C $R/workcrews/bench/mootx01-ee-develop-run1 branch --show-current)\" = snap/bench/run1 ]"
 check "drop" "$CT drop moot.toml bench run1 >/dev/null && [ ! -d $R/workcrews/bench/mootx01-ee-develop-run1 ] && [ -z \"\$(git -C repos/mootx01-ee.git branch --list snap/bench/run1)\" ]"
 check "env expands {root}" "grep -q \"DATA_DIR='$R/data'\" $R/team/launch/AKit.sh"
@@ -232,6 +238,10 @@ check "external assistant wakes on a General message addressed to it; its inbox 
 echo "== sleep"
 SID=$(python3 -c "import json;print(json.load(open('$R/team/sessions.json'))['AKit']['id'])")
 bash -c "exec -a 'claude --session-id $SID' sleep 120" & sleep 1
+$CT watch moot.toml AKit --now >/dev/null
+$CT say moot.toml AKit Orc-Moot REQUEST Coord-AKit "one more thing" >/dev/null
+check "sleep refused while a message waits for the session" "! $CT sleep moot.toml AKit >/dev/null 2>&1 && pgrep -f $SID >/dev/null"
+$CT watch moot.toml AKit --now >/dev/null
 $CT sleep moot.toml AKit >/dev/null
 check "sleep runs the clean command" "[ -f $R/workcrews/AKit/mootx01-ee-exchange-AKit/CLEANED ]"
 check "sleep stops the session" "! pgrep -f $SID >/dev/null"

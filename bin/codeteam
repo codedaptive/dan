@@ -509,7 +509,17 @@ def save_json(p: Path, data):
     tmp.replace(p)
 
 
-def load_team(t):
+_TEAM_LOCK = None
+
+
+def load_team(t, write=False):
+    """Read team.json. With write=True, first take the team lock and hold it until
+    this command exits, so two commands never overwrite each other's changes."""
+    global _TEAM_LOCK
+    if write and _TEAM_LOCK is None and t.team_file.parent.exists():
+        import fcntl
+        _TEAM_LOCK = open(t.team_file.with_suffix(".lock"), "a")
+        fcntl.flock(_TEAM_LOCK, fcntl.LOCK_EX)
     team = load_json(t.team_file, None)
     if not team:
         sys.exit(f"no team at {t.home}; run codeteam init first")
@@ -1800,7 +1810,7 @@ def merge_into(t, tier_or_wt, src):
 
 def cmd_unit(t: Team, args):
     """A worker worktree for one feature, cut from the lane branch."""
-    team = load_team(t)
+    team = load_team(t, write=True)
     f = check_feature(args.feature)
     lane_worktree(t, team, args.lane)
     wt = t.unit_wt(args.lane, f)
@@ -1847,7 +1857,7 @@ def cmd_backup(t: Team, args):
 
 def cmd_push_up(t: Team, args):
     """Squash the lane's work for one feature into one commit on exchange (lab: base)."""
-    team = load_team(t)
+    team = load_team(t, write=True)
     f = check_feature(args.feature)
     wt = lane_worktree(t, team, args.lane)
     require_clean(wt)
@@ -1923,6 +1933,56 @@ def step_source(t, step):
     return {"integrate": t.exchange, "promote": t.integration}[step]
 
 
+FEATURE_TRAILER = re.compile(r"^Feature: *(\S+)", re.M)
+FEATURE_SUBJECT = re.compile(r"\(feature ([A-Za-z0-9][A-Za-z0-9._-]*)\)")
+LANE_TRAILER = re.compile(r"^Lane: *(\S+)", re.M)
+
+
+def cmd_register(t: Team, args):
+    """Record exchange commits under a feature. With no commits, record every
+    commit beyond integration that names its feature (a Feature: line, or
+    "(feature NAME)" in the subject) and is not yet recorded."""
+    team = load_team(t, write=True)
+    recs = team.setdefault("features", {})
+    have = {c for r in recs.values() for c in r["exchange"]}
+    pending = out(t.repo, "rev-list", "--reverse", f"{t.integration}..{t.exchange}").split()
+    if args.commits:
+        if not args.feature:
+            sys.exit("name the feature with -f")
+        todo = []
+        for c in args.commits:
+            full = out(t.repo, "rev-parse", "--verify", f"{c}^{{commit}}")
+            if full not in pending:
+                sys.exit(f"{c} is not on {t.exchange} beyond {t.integration}")
+            todo.append((full, check_feature(args.feature)))
+    else:
+        todo = []
+        for c in pending:
+            body = out(t.repo, "log", "-1", "--format=%B", c)
+            m = FEATURE_TRAILER.search(body) or FEATURE_SUBJECT.search(body.splitlines()[0] if body else "")
+            if m and FEATURE_RE.match(m.group(1)):
+                todo.append((c, m.group(1)))
+    done = []
+    for c, f in todo:
+        if c in have:
+            continue
+        rec = feature_rec(team, f)
+        if rec["state"] != "lanes":
+            sys.exit(f"feature '{f}' is already on {rec['state']}; give {c[:10]} a new feature name")
+        body = out(t.repo, "log", "-1", "--format=%B", c)
+        lm = LANE_TRAILER.search(body)
+        who = args.lane or (lm.group(1) if lm else out(t.repo, "log", "-1", "--format=%an", c))
+        if who not in rec["lanes"]:
+            rec["lanes"].append(who)
+        rec["exchange"].append(c)
+        have.add(c)
+        done.append(f"{c[:10]} {f}")
+    save_json(t.team_file, team)
+    if done:
+        backup(t, t.exchange)
+    print("\n".join(f"registered {d}" for d in done) if done else "nothing to register")
+
+
 def cmd_ready(t: Team, args):
     team = load_team(t)
     if t.lab:
@@ -1940,7 +2000,7 @@ def cmd_ready(t: Team, args):
 
 def cmd_integrate(t: Team, args):
     """Squash a settled set of features from exchange into one commit on integration."""
-    team = load_team(t)
+    team = load_team(t, write=True)
     iw, ew = tier_worktree(t, "integration"), tier_worktree(t, "exchange")
     require_clean(iw)
     feats = [check_feature(x) for x in args.features]
@@ -1986,7 +2046,7 @@ def cmd_integrate(t: Team, args):
 
 def cmd_promote(t: Team, args):
     """Squash integration into one commit on base; merge it down the line."""
-    team = load_team(t)
+    team = load_team(t, write=True)
     iw, ew = tier_worktree(t, "integration"), tier_worktree(t, "exchange")
     require_clean(iw)
     recs = team.get("features", {})
@@ -2019,7 +2079,7 @@ def cmd_promote(t: Team, args):
 
 def cmd_discard(t: Team, args):
     """Undo the last integrate: integration goes back to where it was."""
-    team = load_team(t)
+    team = load_team(t, write=True)
     iw = tier_worktree(t, "integration")
     last = team.get("last_integrate") or {}
     if not last:
@@ -2041,7 +2101,7 @@ def cmd_discard(t: Team, args):
 # ---- approval and retirement
 
 def cmd_approve(t: Team, args):
-    team = load_team(t)
+    team = load_team(t, write=True)
     f = check_feature(args.feature)
     rec = team.get("features", {}).get(f)
     if not rec:
@@ -2057,7 +2117,7 @@ def cmd_approve(t: Team, args):
 
 
 def cmd_retire(t: Team, args):
-    team = load_team(t)
+    team = load_team(t, write=True)
     f = check_feature(args.feature)
     rec = team.get("features", {}).get(f)
     if not rec or not rec.get("approved"):
@@ -2081,7 +2141,7 @@ def cmd_retire(t: Team, args):
 def cmd_snapshot(t: Team, args):
     """A disposable run copy at REF inside the lane's folder:
     workcrews/<lane>/<repo>-<ref>-<name>, on branch snap/<lane>/<name>."""
-    team = load_team(t)
+    team = load_team(t, write=True)
     if args.lane not in team["lanes"]:
         sys.exit(f"unknown lane '{args.lane}'")
     ref = args.ref
@@ -2098,7 +2158,7 @@ def cmd_snapshot(t: Team, args):
 
 
 def cmd_drop(t: Team, args):
-    team = load_team(t)
+    team = load_team(t, write=True)
     path = team.get("snapshots", {}).pop(f"{args.lane}/{args.name}", None)
     if not path:
         sys.exit(f"no snapshot '{args.name}' in lane {args.lane}")
@@ -2117,7 +2177,7 @@ def cmd_drop(t: Team, args):
 def cmd_repin(t: Team, args):
     """Move the pin branch to the current tip of REF (default: its ref).
     A new ref gets a new folder named for it; `current` follows."""
-    team = load_team(t)
+    team = load_team(t, write=True)
     if args.pin not in t.pins:
         sys.exit(f"unknown pin '{args.pin}'. Pins: {', '.join(t.pins) or 'none'}")
     x = t.pins[args.pin]
@@ -2149,6 +2209,19 @@ def cmd_repin(t: Team, args):
 
 # ---------------------------------------------------------------- sleep
 
+def waiting_for(t, n):
+    """Messages in n's inbox addressed to n by name: work it has not seen."""
+    box, mine, found = t.inbox(n), own_names(t, n), []
+    for f in sorted(box.glob("*.json")) if box.exists() else []:
+        try:
+            m = json.loads(f.read_text())
+        except (OSError, ValueError):
+            continue
+        if mine & {x.strip() for x in m.get("to", "").split(",")}:
+            found.append(m)
+    return found
+
+
 def cmd_sleep(t: Team, args):
     """Clean a session's worktree, then stop the session. It goes dark;
     `launch` resumes it later where it left off."""
@@ -2160,6 +2233,12 @@ def cmd_sleep(t: Team, args):
     if not t.managed(n):
         sys.exit(f"{n} is external; codeteam leaves its session alone")
     sid = sessions.get(n, {}).get("id", "")
+    held = waiting_for(t, n)
+    if held and not args.force:
+        first = held[0]
+        sys.exit(f"{n} has {len(held)} message(s) waiting, first from {first.get('from')} "
+                 f"({first.get('type')}): not sleeping. Read them with "
+                 f"`{t.cmd('watch')} {n} --now`. (--force sleeps anyway.)")
     if n in team["lanes"] and t.sleep_clean and not team["lanes"][n].get("ref"):
         wt = lane_wt(t, n, team["lanes"][n])
         r = subprocess.run(t.sleep_clean, shell=True, cwd=wt, capture_output=True, text=True,
@@ -2284,6 +2363,7 @@ def main():
     sp.add_argument("--ref", default="")
     sp = p("sleep")
     sp.add_argument("name")
+    sp.add_argument("--force", action="store_true")
     sp = p("teardown")
     sp.add_argument("--dry-run", action="store_true")
     sp = p("say")
@@ -2307,6 +2387,10 @@ def main():
     sp = p("backup")
     sp.add_argument("lane")
     sp.add_argument("-f", "--feature", default="")
+    sp = p("register")
+    sp.add_argument("-f", "--feature", default="")
+    sp.add_argument("--lane", default="")
+    sp.add_argument("commits", nargs="*")
     sp = p("ready")
     sp.add_argument("name")
     sp.add_argument("step", choices=["integrate", "promote"])
@@ -2338,7 +2422,7 @@ def main():
      "snapshot": cmd_snapshot, "drop": cmd_drop, "sleep": cmd_sleep,
      "repin": cmd_repin, "trust": cmd_trust, "watch": cmd_watch,
      "link-guides": cmd_link_guides, "roles": cmd_roles, "rotate": cmd_rotate, "unit": cmd_unit,
-     "squash": cmd_squash, "backup": cmd_backup, "ready": cmd_ready,
+     "squash": cmd_squash, "backup": cmd_backup, "ready": cmd_ready, "register": cmd_register,
      "approve": cmd_approve, "retire": cmd_retire}[a.cmd](t, a)
 
 
