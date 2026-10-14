@@ -1320,6 +1320,15 @@ def tmux(*a):
     return subprocess.run([TMUX, "-L", TMUX_SOCKET, *a], capture_output=True, text=True)
 
 
+def tmux_setup():
+    """Server-wide: clickable tabs and scrolling, and a mouse selection (or Enter
+    in copy mode) copies to the macOS clipboard, so text copies like any window."""
+    tmux("set-option", "-g", "mouse", "on")
+    for table in ("copy-mode", "copy-mode-vi"):
+        tmux("bind-key", "-T", table, "MouseDragEnd1Pane", "send-keys", "-X", "copy-pipe-and-cancel", "pbcopy")
+        tmux("bind-key", "-T", table, "Enter", "send-keys", "-X", "copy-pipe-and-cancel", "pbcopy")
+
+
 def tmux_attached(session) -> bool:
     return bool(tmux("list-clients", "-t", f"={session}").stdout.strip())
 
@@ -1332,7 +1341,7 @@ def tmux_add(session, tab, script):
     else:
         r = tmux("new-session", "-d", "-s", session, "-n", tab, "-x", "220", "-y", "60", cmd)
         if r.returncode == 0:
-            tmux("set-option", "-t", f"={session}", "mouse", "on")
+            tmux_setup()
     if r.returncode:
         sys.exit(f"tmux could not start {tab} in {session}: {r.stderr.strip()}")
     # Keep the tab named after the session, whatever title the program sets.

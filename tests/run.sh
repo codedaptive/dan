@@ -271,6 +271,7 @@ check "leadership tabs share one tmux session" "[ \"\$(TM list-windows -t =T-Lea
 check "lane tab in the workers session" "[ \"\$(TM list-windows -t =T-Work -F '#W' | tr '\n' ' ')\" = 'Coord-BKit ' ]"
 KSID=$(python3 -c "import json;print(json.load(open('$R/team/sessions.json'))['Kong']['id'])")
 check "the session runs inside its tab" "pgrep -f $KSID >/dev/null"
+check "mouse selection copies to the clipboard" "TM list-keys -T copy-mode | grep -q 'MouseDragEnd1Pane.*pbcopy'"
 check "a running session is not launched twice" "$CT launch moot.toml Kong | grep -q 'already running'"
 TM kill-server 2>/dev/null; export CODETEAM_WINDOWS=$T/no-windows.toml; unset CODETEAM_TMUX_SOCKET CODETEAM_NO_TERMINAL CODETEAM_CLAUDE_BIN
 
