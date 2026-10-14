@@ -443,6 +443,13 @@ class Team:
             return self.home / f"{name}.log"
         return self.ledger(name) / "channel.log"
 
+    def inbox(self, name):
+        """Where messages for a session land, one file each. An external
+        assistant's inbox lives in team/, not in its own home."""
+        if name in self.assistants and not self.managed(name):
+            return self.home / "inboxes" / name
+        return self.ledger(name) / "inbox"
+
     def seen_file(self, name):
         if name in self.assistants and not self.managed(name):
             return self.home / f"{name}.seen.json"
@@ -836,8 +843,8 @@ def promotion_text(t):
     who = " and ".join(deciders(t))
     return (f"Work moves up as named features. You choose each feature's name and give it to "
             f"the lanes with the work.\n\n"
-            f"1. When a set of features on `{t.exchange}` is settled, name the set to "
-            f"{t.builder or 'yourself'} and {t.guard or 'yourself'} on General.\n"
+            f"1. When a set of features on `{t.exchange}` is settled, post a REQUEST naming the set "
+            f"on General addressed to {','.join(x for x in (t.builder, t.guard) if x) or 'yourself'}.\n"
             f"2. Each of {who} posts READY when satisfied: "
             f"`{t.cmd('ready')} <you> integrate <feature> ...`.\n"
             f"3. {t.builder or 'You'} runs `{t.cmd('integrate')} -m \"<summary>\" <feature> ...`, "
@@ -1196,8 +1203,8 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
     flags += ["--name", display, "--append-system-prompt-file", str(role)]
     if resume:
         # A resumed session needs a prompt, or it opens and waits for typing.
-        flags += ["--resume", sid, "You have been woken. Read your channel from your seen "
-                  "marker, handle what is waiting, and continue."]
+        flags += ["--resume", sid, f"You have been woken. Run `{t.cmd('watch')} {name} --now`: "
+                  "it prints the messages waiting in your inbox. Handle them, then start your watch."]
     else:
         flags += ["--session-id", sid, "Start your first task."]
     cmd = " ".join(f"'{f}'" for f in [CLAUDE_BIN, *flags])
@@ -1437,11 +1444,106 @@ def cmd_status(t: Team, args):
 
 # ---------------------------------------------------------------- say
 
+def chan_key(t, team, path: Path) -> str:
+    """The channel a record log belongs to."""
+    if path == t.general:
+        return "general"
+    for n in team["lanes"]:
+        if path == t.lane_channel(n):
+            return f"lane:{n}"
+    for a in t.assistants:
+        if path == t.assistant_channel(a):
+            return f"assistant:{a}"
+        for o in t.assistant_links(a):
+            if path == t.assistant_link_channel(a, o):
+                return f"alink:{a}:{o}"
+    for o in t.links:
+        if path == t.link_channel(o):
+            return f"link:{o}"
+    return "other"
+
+
+def session_of(t, team, word):
+    """The session a name refers to: orc, a lane or an assistant."""
+    w = word.strip()
+    if w in ("orc", t.orc_name()):
+        return "orc"
+    if w in team["lanes"]:
+        return w
+    if w.startswith("Coord-") and w[6:] in team["lanes"]:
+        return w[6:]
+    if w in t.assistants:
+        return w
+    return None
+
+
+def peer_inbox(t, other):
+    """The inbox of another team's orchestrator, or of another team's external
+    assistant, found among the manifests beside this one."""
+    for m in sorted(t.manifest.parent.glob("*.toml")):
+        if m == t.manifest:
+            continue
+        try:
+            o = Team(m)
+        except SystemExit:
+            continue
+        if o.product == other:
+            return o.inbox("orc")
+        if other in o.assistants and not o.managed(other):
+            return o.inbox(other)
+    return None
+
+
+def drop(box: Path, msg: dict):
+    """One message, one file; written aside and renamed in, so a reader never
+    sees half a message."""
+    box.mkdir(parents=True, exist_ok=True)
+    name = f"{time.time_ns()}-{os.getpid()}-{msg['from']}".replace("/", "_").replace(" ", "_")
+    tmp = box / f"{name}.tmp"
+    tmp.write_text(json.dumps(msg))
+    tmp.rename(box / f"{name}.json")
+
+
+def deliver(t, team, chan, sender, kind, to, text):
+    """Copy a message into the inbox of each session it concerns.
+    general: the orchestrator always; sessions named in TO; for TO=all, every
+    staff session (held: it does not wake them). lane:/assistant: channels: the
+    owner and the orchestrator. Links: the other side. Never the sender."""
+    msg = {"time": f"{datetime.now():%Y-%m-%d %H:%M}", "team": t.product, "chan": chan,
+           "from": sender, "type": kind, "to": to, "text": text}
+    boxes = set()
+    keys = set()
+    if chan == "general":
+        keys.add("orc")
+        if to.strip() == "all":
+            keys |= set(t.staff()) | set(t.assistants)
+        else:
+            keys |= {k for w in to.split(",") if (k := session_of(t, team, w))}
+    elif chan.startswith("lane:"):
+        keys |= {"orc", chan[5:]}
+    elif chan.startswith("assistant:"):
+        keys |= {"orc", chan[10:]}
+    elif chan.startswith("link:") or chan.startswith("alink:"):
+        other = chan.split(":")[-1]
+        box = peer_inbox(t, other)
+        if box:
+            boxes.add(box)
+    keys.discard(session_of(t, team, sender))
+    boxes |= {t.inbox(k) for k in keys}
+    for b in boxes:
+        drop(b, msg)
+
+
 def post(t, channel_path: Path, sender, kind, to, text):
+    """Record the message in the channel's log (the team's record) and deliver
+    it to the inboxes of the sessions it concerns."""
     line = f"{datetime.now():%Y-%m-%d %H:%M} | {sender} | {kind} {to} | {text}\n"
     channel_path.parent.mkdir(parents=True, exist_ok=True)
     with channel_path.open("a") as f:      # one small append per message
         f.write(line)
+    team = load_json(t.team_file, None)
+    if team:
+        deliver(t, team, chan_key(t, team, channel_path), sender, kind, to, text)
     return line
 
 
@@ -1525,48 +1627,90 @@ def cmd_roles(t: Team, args):
     render_roles(t, load_team(t))
 
 
+def addressed_to(line, names) -> bool:
+    """True when a channel line's TO field names one of `names`.
+    Line format: `date | from | TYPE to[,to...] | text`."""
+    parts = [x.strip() for x in line.split("|")]
+    if len(parts) < 3:
+        return False
+    head = parts[2].split(None, 1)
+    return len(head) == 2 and bool(names & {x.strip() for x in head[1].split(",")})
+
+
 def cmd_watch(t: Team, args):
-    """Wait until a line from someone else arrives on this session's channels,
-    print the new lines, record them as read, and exit. Run it in the
-    background and run it again after each wake."""
+    """Wait until a message for this session lands in its inbox, print the
+    waiting messages, file them as read, and exit. Run it in the background and
+    again after each wake. Waiting costs nothing: no tokens until it prints.
+
+    A session wakes for messages addressed to it by name, and for anything on
+    its own channel addressed to it. Other messages it receives (General lines
+    for all, status chatter) wait and print with its next wake. --also TEXT also
+    wakes it on a General line containing TEXT."""
     team = load_team(t)
     n = args.name
     if n != "orc" and n not in team["lanes"] and n not in t.assistants:
         sys.exit(f"unknown session '{n}'")
-    # An external assistant's home is its own; its read markers live in team/.
-    seen_file = t.seen_file(n)
-    chans = watch_channels(t, team, n)
-    def count(c):
-        return len(c.read_text(errors="ignore").splitlines())
-    if seen_file.exists():
-        seen = json.loads(seen_file.read_text())
-    else:
-        # First use: start from now. Older lines stay readable in the logs.
-        seen = {str(c): (0 if args.from_start else count(c)) for c in chans}
-        save_json(seen_file, seen)
+    box = t.inbox(n)
+    read = box / "read"
     mine = own_names(t, n)
+    gstart = len(t.general.read_text(errors="ignore").splitlines()) if args.also and t.general.exists() else 0
     end = time.time() + args.timeout
     while True:
-        news = []
-        for c in chans:
-            lines = c.read_text(errors="ignore").splitlines()
-            start = seen.get(str(c), 0)
-            for line in lines[start:]:
-                parts = [x.strip() for x in line.split("|")]
-                if len(parts) >= 2 and parts[1] in mine:
-                    continue
-                news.append((c, line))
-            seen[str(c)] = len(lines)
-        if news:
-            save_json(seen_file, seen)
-            for c, line in news:
-                print(f"{c.relative_to(t.root) if t.root in c.parents else c}: {line}")
+        items, wake = [], False
+        for f in sorted(box.glob("*.json")) if box.exists() else []:
+            try:
+                m = json.loads(f.read_text())
+            except (OSError, ValueError):
+                continue
+            items.append((f, m))
+            if mine & {x.strip() for x in m.get("to", "").split(",")}:
+                wake = True
+        hits = []
+        if args.also and t.general.exists():
+            hits = [x for x in t.general.read_text(errors="ignore").splitlines()[gstart:]
+                    if any(a in x for a in args.also)]
+            wake = wake or bool(hits)
+        if args.now and not (items or hits):
+            print("nothing waiting")
+            return
+        if wake or args.now:
+            read.mkdir(parents=True, exist_ok=True)
+            for f, m in items:
+                print(f"{m['chan']}: {m['time']} | {m['from']} | {m['type']} {m['to']} | {m['text']}")
+                f.rename(read / f.name)
+            for x in hits:
+                print(f"general: {x}")
             return
         if time.time() >= end:
-            save_json(seen_file, seen)
-            print(f"no new lines in {args.timeout // 60} minutes; run watch again")
+            print(f"nothing for you in {args.timeout // 60} minutes "
+                  f"({len(items)} other messages waiting); run watch again")
             return
         time.sleep(3)
+
+
+def cmd_rotate(t: Team, args):
+    """Like syslog: read messages older than --hours (default 24) go into a
+    .tgz in each inbox's archive/ folder. Run hourly from cron."""
+    import tarfile
+    team = load_team(t)
+    names = [*t.staff(), *team["lanes"], *[a for a in t.assistants if not t.managed(a)]]
+    cutoff = time.time() - args.hours * 3600
+    total = 0
+    for k in names:
+        rd = t.inbox(k) / "read"
+        old = [f for f in rd.glob("*.json") if f.stat().st_mtime < cutoff] if rd.exists() else []
+        if not old:
+            continue
+        arc = t.inbox(k) / "archive"
+        arc.mkdir(parents=True, exist_ok=True)
+        tgz = arc / f"read-{datetime.now():%Y%m%d-%H%M%S}.tgz"
+        with tarfile.open(tgz, "w:gz") as tf:
+            for f in old:
+                tf.add(f, arcname=f.name)
+        for f in old:
+            f.unlink()
+        total += len(old)
+    print(f"{t.product}: archived {total} read messages")
 
 
 # ---------------------------------------------------------------- doors
@@ -1729,7 +1873,7 @@ def cmd_push_up(t: Team, args):
     post(t, t.general, coord_name(args.lane), "PUSHED", "all",
          f"{args.lane} pushed feature {f} to {tgt} as {sha}; lanes waiting on it run pull-down")
     if t.guard and t.guard in t.assistants:
-        post(t, t.assistant_channel(t.guard), "codeteam", "REQUEST", t.guard,
+        post(t, t.assistant_channel(t.guard), coord_name(args.lane), "REQUEST", t.guard,
              f"review {sha} on {t.exchange}: lane {args.lane}, feature {f}: {args.message}")
     print(f"pushed feature {f} to {tgt} as {sha}")
 
@@ -1866,6 +2010,10 @@ def cmd_promote(t: Team, args):
     post(t, t.general, t.builder or t.orc_name(), "PUSHED", "all",
          f"{t.base} {new[:10]} features {', '.join(feats)}: {args.message}. "
          f"Ready to ship. Lanes run pull-down.")
+    for x in t.assistants:
+        if not t.managed(x):
+            post(t, t.assistant_channel(x), t.builder or t.orc_name(), "PUSHED", x,
+                 f"{t.base} moved to {new[:10]} (features {', '.join(feats)}); ready to ship")
     print(f"promoted {', '.join(feats)} to {t.base} as {new[:10]}")
 
 
@@ -2122,10 +2270,15 @@ def main():
     p("trust")
     p("link-guides")
     p("roles")
+    sp = p("rotate")
+    sp.add_argument("--hours", type=float, default=24)
     sp = p("watch")
     sp.add_argument("name")
     sp.add_argument("--timeout", type=int, default=1800)
     sp.add_argument("--from-start", action="store_true")
+    sp.add_argument("--now", action="store_true", help="print whatever is waiting and exit")
+    sp.add_argument("--also", action="append", default=[],
+                    help="also wake on General lines containing this text (repeatable)")
     sp = p("repin")
     sp.add_argument("pin")
     sp.add_argument("--ref", default="")
@@ -2184,7 +2337,7 @@ def main():
      "integrate": cmd_integrate, "promote": cmd_promote, "discard": cmd_discard,
      "snapshot": cmd_snapshot, "drop": cmd_drop, "sleep": cmd_sleep,
      "repin": cmd_repin, "trust": cmd_trust, "watch": cmd_watch,
-     "link-guides": cmd_link_guides, "roles": cmd_roles, "unit": cmd_unit,
+     "link-guides": cmd_link_guides, "roles": cmd_roles, "rotate": cmd_rotate, "unit": cmd_unit,
      "squash": cmd_squash, "backup": cmd_backup, "ready": cmd_ready,
      "approve": cmd_approve, "retire": cmd_retire}[a.cmd](t, a)
 

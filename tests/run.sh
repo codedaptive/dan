@@ -174,6 +174,7 @@ for w in orc Nagatha Kong; do $CT ready moot.toml $w promote f1 f2 >/dev/null; d
 check "promote squashes integration onto develop in its checkout" "$CT promote moot.toml -m 'Ship' >/dev/null && [ \"\$(git -C $D log -1 --format=%s)\" = Ship ] && [ -z \"\$(git -C $D status --porcelain --untracked-files=no)\" ]"
 check "the line is intact after promote" "A develop integration && A integration exchange"
 check "promote leaves develop for the Backporter to push" "[ \"\$(git -C repos/github/mootx01-ee.git rev-parse develop)\" = '$GH0' ]"
+check "promote tells the external assistant directly" "grep -q 'PUSHED Backporter | develop moved to' $R/team/Backporter.log"
 check "promotion announced in general.log" "grep -q 'PUSHED all | develop' $R/team/general.log"
 U3=$($CT unit moot.toml AKit f3 2>/dev/null)
 $CT pull-down moot.toml AKit >/dev/null; $CT pull-down moot.toml AKit -f f3 >/dev/null
@@ -191,20 +192,43 @@ check "repin to another ref swaps folder and link" "$CT repin moot.toml prodpin 
 check "still no detached checkouts" "! git -C repos/mootx01-ee.git worktree list --porcelain | grep -q '^detached'"
 
 echo "== watch"
+# Earlier steps left messages (approvals, review requests); read them first.
+for x in AKit Kong orc Backporter; do $CT watch moot.toml $x --now >/dev/null; done
 ( sleep 4; $CT say moot.toml AKit Orc-Moot REQUEST AKit "please do the thing" >/dev/null ) &
 W=$($CT watch moot.toml AKit --timeout 30)
-check "watch wakes on a line from someone else" "echo \"$W\" | grep -q 'please do the thing'"
+check "watch wakes on a message addressed to the lane" "echo \"$W\" | grep -q 'please do the thing'"
+check "a read message is filed under inbox/read" "ls $R/workcrews/AKit/ledger/inbox/read/*.json >/dev/null 2>&1 && [ -z \"\$(ls $R/workcrews/AKit/ledger/inbox/*.json 2>/dev/null)\" ]"
 $CT say moot.toml AKit AKit NOTE Orc-Moot "my own line" >/dev/null
 W2=$($CT watch moot.toml AKit --timeout 5)
-check "watch ignores the session's own lines" "echo \"$W2\" | grep -q 'no new lines'"
+check "the sender gets no copy of its own message" "echo \"$W2\" | grep -q 'nothing for you'"
+check "the orchestrator gets the lane's message" "grep -l 'my own line' $R/design/Orc-Moot/ledger/inbox/*.json >/dev/null"
+$CT say moot.toml general Orc-Moot NOTE all "news for everyone" >/dev/null
+W3=$($CT watch moot.toml AKit --timeout 5)
+check "a General message for all does not reach a lane" "echo \"$W3\" | grep -q 'nothing for you' && ! grep -rl 'news for everyone' $R/workcrews/AKit/ledger/inbox >/dev/null"
+( sleep 3; $CT say moot.toml general Orc-Moot REQUEST Coord-AKit "your turn" >/dev/null ) &
+W4=$($CT watch moot.toml AKit --timeout 20)
+check "a General message addressed to the lane wakes it" "echo \"$W4\" | grep -q 'your turn'"
+( sleep 3; $CT say moot.toml general Coord-BKit PUSHED all "BKit pushed feature f9 to exchange" >/dev/null ) &
+W5=$($CT watch moot.toml AKit --also 'feature f9' --timeout 20)
+check "--also wakes a waiting lane on the feature it waits for" "echo \"$W5\" | grep -q 'feature f9'"
+WK2=$($CT watch moot.toml Kong --timeout 5)
+check "General chatter waits in Kong's inbox without waking it" "echo \"$WK2\" | grep -q 'nothing for you' && grep -l 'lane chatter\|news for everyone' $R/exchange/Kong/ledger/inbox/*.json >/dev/null"
 ( sleep 3; $CT say moot.toml Kong Orc-Moot REQUEST Kong "look" >/dev/null ) &
 WK=$($CT watch moot.toml Kong --timeout 20)
-check "Kong's watch uses its records in exchange/" "echo \"$WK\" | grep -q look && [ -f $R/exchange/Kong/ledger/seen.json ]"
+check "Kong wakes for its request and gets the held messages with it" "echo \"$WK\" | grep -q look && echo \"$WK\" | grep -q 'news for everyone'"
+check "Kong's inbox lives in its records in exchange/" "ls $R/exchange/Kong/ledger/inbox/read/*.json >/dev/null 2>&1"
+$CT watch moot.toml orc --now >/dev/null
+$CT say moot.toml AKit AKit STATUS all "lane chatter" >/dev/null
+WO=$($CT watch moot.toml orc --timeout 5)
+check "lane chatter waits for the orchestrator without waking it" "echo \"$WO\" | grep -q 'nothing for you'"
+WN=$($CT watch moot.toml orc --now)
+check "--now prints whatever is waiting" "echo \"$WN\" | grep -q 'lane chatter'"
+$CT say moot.toml link:lab Orc-Moot NOTE Orc-Lab "across teams" >/dev/null 2>&1 || true
 ( cd $R/workcrews/AKit/mootx01-ee-exchange-AKit && $CT pull-down $T/moot.toml AKit >/dev/null 2>&1; echo guide > kits/AKit/AGENTS.md && G add -A && G commit -qm "guide" )
 check "link-guides adds CLAUDE.md as the lane" "$CT link-guides moot.toml >/dev/null && [ -L $R/workcrews/AKit/mootx01-ee-exchange-AKit/kits/AKit/CLAUDE.md ] && [ \"\$(git -C $R/workcrews/AKit/mootx01-ee-exchange-AKit log -1 --format=%an)\" = Coord-AKit ]"
-( sleep 3; $CT say moot.toml general Orc-Moot PUSHED all "develop abc123 promoted" >/dev/null ) &
+( sleep 3; $CT say moot.toml general Orc-Moot PUSHED Backporter "develop abc123 promoted" >/dev/null ) &
 WB=$($CT watch moot.toml Backporter --timeout 20)
-check "external assistant watch sees General; markers stay out of its home" "echo \"$WB\" | grep -q 'promoted' && [ -f $R/team/Backporter.seen.json ] && [ ! -e $T/bp/ledger ]"
+check "external assistant wakes on a General message addressed to it; its inbox stays out of its home" "echo \"$WB\" | grep -q 'promoted' && ls $R/team/inboxes/Backporter/read/*.json >/dev/null 2>&1 && [ ! -e $T/bp/ledger ]"
 echo "== sleep"
 SID=$(python3 -c "import json;print(json.load(open('$R/team/sessions.json'))['AKit']['id'])")
 bash -c "exec -a 'claude --session-id $SID' sleep 120" & sleep 1
@@ -248,6 +272,9 @@ check "lab main left for its shipper" "[ \"\$(git -C repos/github/kgf-model-lab.
 check "Backporter has a channel to the lab" "[ -f $T/devlop/team-links/Backporter--lab.log ] && grep -q 'Backporter--lab.log' $R/team/roles/Backporter.md"
 $CT say moot.toml link:lab Backporter NOTE Orc-Lab "from backporter" >/dev/null
 $CT say lab.toml link:Backporter Orc-Lab ANSWER Backporter "from lab" >/dev/null
+check "a link message lands in the other side's inbox" "grep -l 'from backporter' $T/devlop/lab-team/design/Orc-Lab/ledger/inbox/*.json >/dev/null && grep -l 'from lab' $R/team/inboxes/Backporter/*.json >/dev/null"
+mkdir -p $R/workcrews/AKit/ledger/inbox/read; echo '{}' > $R/workcrews/AKit/ledger/inbox/read/old.json; touch -t 202601010000 $R/workcrews/AKit/ledger/inbox/read/old.json
+check "rotate tars read messages older than a day" "$CT rotate moot.toml >/dev/null && [ ! -e $R/workcrews/AKit/ledger/inbox/read/old.json ] && tar tzf $R/workcrews/AKit/ledger/inbox/archive/read-*.tgz | grep -q old.json"
 check "both sides post to the same Backporter channel" "grep -q 'from backporter' $T/devlop/team-links/Backporter--lab.log && grep -q 'from lab' $T/devlop/team-links/Backporter--lab.log"
 check "data lane starts in its data folder" "$CT launch lab.toml data --dry-run >/dev/null && grep -q \"^cd '$T/data/p1'\" $LR/team/launch/data.sh"
 check "lab orchestrator starts in the clone" "$CT launch lab.toml orc --dry-run >/dev/null && grep -q \"^cd '$LR/design/kgf-model-lab-main'\" $LR/team/launch/orc.sh"

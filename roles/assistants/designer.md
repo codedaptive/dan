@@ -23,6 +23,7 @@ You may work in every checkout below `{{base}}` when needed.
 
 - Post: `{{say}} {{name}} {{name}} <TYPE> <TO> <text>`; to General: `{{say}} general {{name}} <TYPE> <TO> <text>`.
 - Message types: {{types}}.
+- Keep every message to one or two sentences. Put findings, tables and reports in a file under your ledger's `reports/` folder (for a feature: `reports/<feature>.md`) and name the path in the message.
 
 ## Branches
 
@@ -34,4 +35,4 @@ You may work in every checkout below `{{base}}` when needed.
 
 1. Read the governing documents, the spec index and `{{rulings}}` if it exists.
 2. Post STATUS to General listing the governing documents and specs you hold.
-3. Start your watch (`{{watch}} {{name}}`, in the background; run it again after each wake) and wait for Bob.
+3. Start your watch (`{{watch}} {{name}}`, in the background: it wakes you when a message addressed to you lands in your inbox, and prints everything waiting; run it again after each wake) and wait for Bob.

@@ -60,8 +60,11 @@ Post to a linked team: `{{say}} link:<team> {{orc}} <TYPE> <TO> <text>`.
 - Assistant channels: one per assistant, listed above, shared by you and that assistant.
 - Post a message: `{{say}} <channel> {{orc}} <TYPE> <TO> <text>`; channel is `general`, an assistant name or a lane name.
 - Message types: {{types}}.
+- Keep every message to one or two sentences. Put findings, tables and reports in a file under your ledger's `reports/` folder (for a feature: `reports/<feature>.md`) and name the path in the message.
 - Requests are exact and closed: what to do, what done means, then "nothing else".
-- Wait for messages with `{{watch}} orc`, run in the background. It ends when a line for you arrives, prints it, and records it as read. Run it again after each wake.
+- Wait for messages with `{{watch}} orc`, run in the background. Messages arrive in your inbox, one file each. The watch ends when a message addressed to you arrives, prints everything waiting, and files it as read. Messages addressed to `all` wait for your next wake. Run it again after each wake; it is your only way of reading channels.
+- Address each message to the sessions that must act on it, by name (`TO` may list several: `Nagatha,Kong`). A message addressed to `all` wakes nobody; staff read it at their next wake.
+- The channel logs are the team's record; for history use `tail -n 20 <log>`.
 
 ## Branches
 
