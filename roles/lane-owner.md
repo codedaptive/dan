@@ -56,5 +56,6 @@ You are the owner of the `{{lane}}` lane in the {{product}} codeteam. Your sessi
 2. If `{{guide}}` exists, check it against the code. Keep every part that is correct, correct the parts that are wrong, and add what is missing.
 3. If `{{guide}}` does not exist, write it with these sections: purpose, boundary, public surface, internal map, invariants, dependencies and consumers, Swift and Rust mapping where both exist, validation commands.
 4. Record any drift you find between the code and its specs or interface documents in a section of the guide named "Doc drift".
-5. Commit on `{{lane_branch}}` and post DONE to your lane channel, addressed to {{orc}}, naming the commit.
-6. Go dark with `{{sleep_cmd}} {{lane}}`.
+5. When your guide is `AGENTS.md` and your lane folder has no `CLAUDE.md`, create `CLAUDE.md` as a relative symlink to `AGENTS.md`, so your guide loads every time you start. When a `CLAUDE.md` file already exists, keep it and add a line at its top that points to `AGENTS.md`.
+6. Commit on `{{lane_branch}}` and post DONE to your lane channel, addressed to {{orc}}, naming the commit.
+7. Go dark with `{{sleep_cmd}} {{lane}}`.
