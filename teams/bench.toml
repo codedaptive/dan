@@ -15,7 +15,7 @@ leadership_profile = "Pro"
 workcrew_profile = "Pro"
 lane_permission_mode = "auto"
 orc_permission_mode = "bypassPermissions"
-links = ["moot"]
+links = ["moot", "aimodel"]
 
 # The harness builds Moot from this pinned checkout.
 [env]

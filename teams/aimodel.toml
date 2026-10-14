@@ -15,7 +15,7 @@ leadership_profile = "Ocean"
 workcrew_profile = "Ocean"
 lane_permission_mode = "auto"
 orc_permission_mode = "bypassPermissions"
-links = ["moot"]
+links = ["moot", "bench"]
 
 # Moot at integration, on branch pin/aimodel. Refresh with: codeteam repin aimodel.toml moot
 [env]
