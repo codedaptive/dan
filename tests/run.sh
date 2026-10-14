@@ -9,6 +9,8 @@ rm -rf "$T"; mkdir -p "$T"; cd "$T"
 export GIT_CEILING_DIRECTORIES="$T"
 # Trust flags go to a test file, never to the real ~/.claude.json.
 export CODETEAM_CLAUDE_JSON="$T/claude.json"; echo '{}' > "$CODETEAM_CLAUDE_JSON"
+# Window groups come from a test file, never from codeteam's own windows.toml.
+export CODETEAM_WINDOWS="$T/no-windows.toml"
 PASS=0; FAIL=0
 ok()  { PASS=$((PASS+1)); echo "  PASS $1"; }
 bad() { FAIL=$((FAIL+1)); echo "  FAIL $1"; }
@@ -241,6 +243,30 @@ $CT say lab.toml link:Backporter Orc-Lab ANSWER Backporter "from lab" >/dev/null
 check "both sides post to the same Backporter channel" "grep -q 'from backporter' $T/devlop/team-links/Backporter--lab.log && grep -q 'from lab' $T/devlop/team-links/Backporter--lab.log"
 check "data lane starts in its data folder" "$CT launch lab.toml data --dry-run >/dev/null && grep -q \"^cd '$T/data/p1'\" $LR/team/launch/data.sh"
 check "lab orchestrator starts in the clone" "$CT launch lab.toml orc --dry-run >/dev/null && grep -q \"^cd '$LR/design/kgf-model-lab-main'\" $LR/team/launch/orc.sh"
+
+echo "== tmux groups"
+cat > $T/windows.toml <<EOT
+[[window]]
+name = "T-Lead"
+profile = "Homebrew"
+members = ["moot:orc", "moot:Kong"]
+[[window]]
+name = "T-Work"
+profile = "Novel"
+members = ["moot:lanes"]
+EOT
+printf '#!/bin/bash\nsleep 120\n' > $T/fakeclaude; chmod +x $T/fakeclaude
+export CODETEAM_WINDOWS=$T/windows.toml CODETEAM_TMUX_SOCKET=codeteam-test-$$ CODETEAM_NO_TERMINAL=1 CODETEAM_CLAUDE_BIN=$T/fakeclaude
+TM() { tmux -L codeteam-test-$$ "$@"; }
+$CT launch moot.toml orc Kong BKit --dry-run > tmux.out
+check "listed sessions go to their tmux group" "grep -q 'Orc-Moot: would launch.*in tmux T-Lead (Homebrew)' tmux.out && grep -q 'Coord-BKit: would launch.*in tmux T-Work (Novel)' tmux.out"
+$CT launch moot.toml orc Kong BKit >/dev/null; sleep 2
+check "leadership tabs share one tmux session" "[ \"\$(TM list-windows -t =T-Lead -F '#W' | sort | tr '\n' ' ')\" = 'Kong Orc-Moot ' ]"
+check "lane tab in the workers session" "[ \"\$(TM list-windows -t =T-Work -F '#W' | tr '\n' ' ')\" = 'Coord-BKit ' ]"
+KSID=$(python3 -c "import json;print(json.load(open('$R/team/sessions.json'))['Kong']['id'])")
+check "the session runs inside its tab" "pgrep -f $KSID >/dev/null"
+check "a running session is not launched twice" "$CT launch moot.toml Kong | grep -q 'already running'"
+TM kill-server 2>/dev/null; export CODETEAM_WINDOWS=$T/no-windows.toml; unset CODETEAM_TMUX_SOCKET CODETEAM_NO_TERMINAL CODETEAM_CLAUDE_BIN
 
 mkdir -p $R/keep-me-data; echo precious > $R/keep-me-data/file
 echo "== teardown"

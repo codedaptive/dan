@@ -89,7 +89,12 @@ import tomllib
 TOOL_DIR = Path(__file__).resolve().parent.parent
 TOOL = TOOL_DIR / "bin" / "codeteam"
 ROLES_DIR = TOOL_DIR / "roles"
-CLAUDE_BIN = shutil.which("claude") or str(Path.home() / ".local/bin/claude")
+WINDOWS_FILE = Path(os.environ.get("CODETEAM_WINDOWS", TOOL_DIR / "windows.toml"))
+CLAUDE_BIN = os.environ.get("CODETEAM_CLAUDE_BIN") or shutil.which("claude") or str(Path.home() / ".local/bin/claude")
+# tmux: sessions run as tabs inside one tmux session per window group (windows.toml),
+# on codeteam's own tmux server, so Bob's own tmux sessions are never touched.
+TMUX = shutil.which("tmux") or "/opt/homebrew/bin/tmux"
+TMUX_SOCKET = os.environ.get("CODETEAM_TMUX_SOCKET", "codeteam")
 CLAUDE_ENTRIES = ("agents", "skills", "rules", "hooks", "commands", "settings.json")
 MESSAGE_TYPES = ("REQUEST", "ANSWER", "NOTE", "STATUS", "BUG", "PUSHED", "DONE", "RULING", "READY")
 
@@ -1252,9 +1257,26 @@ def cmd_launch(t: Team, args):
         resume = transcript_exists(sid)
         script = write_launch_script(t, n, cwd, display, agent, role, mode, model, sid, resume)
         how = "resume" if resume else "new"
+        group = window_for(t, team, n)
         if args.dry_run:
-            say_line(f"{display}: would launch ({how}) {script}"
-                     + (f" in {t.profile_of(n)}" if t.profile_of(n) else ""))
+            where = (f" in tmux {group[0]} ({group[1]})" if group else
+                     (f" in {t.profile_of(n)}" if t.profile_of(n) else ""))
+            say_line(f"{display}: would launch ({how}) {script}{where}")
+            continue
+        if group:
+            gname, gprofile = group
+            tmux_add(gname, display, script)
+            started.touch()
+            if args.here:
+                if gprofile:
+                    osa(f'tell application "{TERMINAL_APP}" to set current settings of selected tab of '
+                        f'front window to settings set "{gprofile}"')
+                say_line(f"{display}: started in tmux {gname}; attaching here")
+                os.execv(TMUX, [TMUX, "-L", TMUX_SOCKET, "attach", "-t", f"={gname}"])
+            if not tmux_attached(gname) and not os.environ.get("CODETEAM_NO_TERMINAL"):
+                reserve_terminal_launch_slot(t.home / "launch" / "last-launch")
+                open_terminal(f"exec '{TMUX}' -L {TMUX_SOCKET} attach -t ={gname}", gprofile)
+            say_line(f"{display}: launched ({how}) as a tab in {gname}")
             continue
         profile = t.profile_of(n)
         if args.here:
@@ -1266,7 +1288,7 @@ def cmd_launch(t: Team, args):
             say_line(f"{display}: starting here ({how})")
             os.execv("/bin/bash", ["/bin/bash", "-l", str(script)])
         reserve_terminal_launch_slot(t.home / "launch" / "last-launch")
-        open_terminal(script, profile)
+        open_terminal(f"/bin/bash -l '{script}'; exit", profile, script)
         started.touch()
         say_line(f"{display}: launched ({how})" + (f" in {profile}" if profile else ""))
 
@@ -1275,11 +1297,47 @@ def osa(script) -> bool:
     return subprocess.run(["osascript", "-e", script], capture_output=True).returncode == 0
 
 
-def open_terminal(script: Path, profile: str):
-    """A new Terminal window running the launch script, in the group's profile.
+def window_for(t, team, name):
+    """(tmux session, profile) for a session listed in windows.toml, else None."""
+    if not WINDOWS_FILE.exists():
+        return None
+    keys = {f"{t.product}:{name}"}
+    if name in team["lanes"]:
+        keys.add(f"{t.product}:lanes")
+    for w in tomllib.loads(WINDOWS_FILE.read_text()).get("window", []):
+        if keys & set(w.get("members", [])):
+            return w["name"], w.get("profile", "")
+    return None
+
+
+def tmux(*a):
+    return subprocess.run([TMUX, "-L", TMUX_SOCKET, *a], capture_output=True, text=True)
+
+
+def tmux_attached(session) -> bool:
+    return bool(tmux("list-clients", "-t", f"={session}").stdout.strip())
+
+
+def tmux_add(session, tab, script):
+    """Run the launch script as a tab named `tab` in tmux session `session`."""
+    cmd = f"/bin/bash -l '{script}'"
+    if tmux("has-session", "-t", f"={session}").returncode == 0:
+        r = tmux("new-window", "-d", "-t", f"={session}:", "-n", tab, cmd)
+    else:
+        r = tmux("new-session", "-d", "-s", session, "-n", tab, "-x", "220", "-y", "60", cmd)
+        if r.returncode == 0:
+            tmux("set-option", "-t", f"={session}", "mouse", "on")
+    if r.returncode:
+        sys.exit(f"tmux could not start {tab} in {session}: {r.stderr.strip()}")
+    # Keep the tab named after the session, whatever title the program sets.
+    tmux("set-option", "-w", "-t", f"={session}:{tab}", "automatic-rename", "off")
+    tmux("set-option", "-w", "-t", f"={session}:{tab}", "allow-rename", "off")
+
+
+def open_terminal(cmd: str, profile: str, script: Path = None):
+    """A new Terminal window running `cmd`, in the given profile.
     Falls back to a plain window if Terminal cannot be scripted."""
     if profile:
-        cmd = f"/bin/bash -l '{script}'; exit"
         ok = osa(f'''tell application "{TERMINAL_APP}"
             set t to do script "{cmd}"
             set current settings of t to settings set "{profile}"
@@ -1288,6 +1346,9 @@ def open_terminal(script: Path, profile: str):
         if ok:
             return
         warn(f"Terminal could not be scripted for profile {profile}; opening a plain window")
+    if script is None:
+        osa(f'tell application "{TERMINAL_APP}" to do script "{cmd}"')
+        return
     subprocess.Popen(["open", "-a", TERMINAL_APP, str(script)],
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                      start_new_session=True)

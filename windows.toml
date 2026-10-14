@@ -1,0 +1,34 @@
+# Where each session's window goes: one tmux session per entry, viewed in one
+# Terminal window in that profile. Each session is a tab in it.
+# members: "<team>:<session>", "<team>:orc", or "<team>:lanes" (every lane).
+# Sessions not listed open in their own Terminal window.
+
+[[window]]
+name = "Orc-Design"
+profile = "Homebrew"
+members = ["moot:orc", "moot:Designer-Moot"]
+
+[[window]]
+name = "Moot-Leadership"
+profile = "Pro"
+members = ["moot:Kong", "moot:Nagatha", "moot:Perkins"]
+
+[[window]]
+name = "Lab-Orc"
+profile = "Amber"
+members = ["aimodel:orc", "bench:orc"]
+
+[[window]]
+name = "Moot-Workers"
+profile = "Novel"
+members = ["moot:lanes"]
+
+[[window]]
+name = "AI-Lab-Workers"
+profile = "Ocean"
+members = ["aimodel:lanes"]
+
+[[window]]
+name = "BenchLab-Workers"
+profile = "Red Sands"
+members = ["bench:lanes"]
