@@ -34,6 +34,14 @@ builder = "Nagatha"
 guard = "Kong"
 links = ["lab"]
 sleep_clean = "touch CLEANED"
+[env]
+DATA_DIR = "{root}/data"
+[session_links]
+benchmark-work = "{root}/data"
+[[pins]]
+name = "prodpin"
+repo = "$T/repos/mootx01-ee.git"
+ref = "develop"
 [[lanes]]
 glob = "kits/*"
 [[lanes]]
@@ -63,7 +71,7 @@ EOT
 echo "== layout"
 check "init" "$CT init moot.toml --all-lanes >/dev/null"
 R="$T/devlop/moot-team"
-check "top level is exactly the six folders" "[ \"\$(ls $R | tr '\n' ' ')\" = 'integration orchestrator security-review spec-review team workcrews ' ]"
+check "top level is the six folders plus the pin" "[ \"\$(ls $R | tr '\n' ' ')\" = 'integration orchestrator prodpin security-review spec-review team workcrews ' ]"
 check "orchestrator worktree name" "[ -d $R/orchestrator/mootx01-ee-develop-orchestrator ]"
 check "integration worktree name" "[ -d $R/integration/mootx01-ee-develop-integration ]"
 check "spec-review worktree name" "[ -d $R/spec-review/mootx01-ee-exchange-spec-review ]"
@@ -76,6 +84,9 @@ check "team-links in ~/devlop" "[ -f $T/devlop/team-links/lab--moot.log ]"
 check "Backporter channel in team/" "[ -f $R/team/Backporter.log ]"
 check "agent memory links into the ledger" "[ \"\$(readlink $R/workcrews/AKit/mootx01-ee-exchange-AKit/kits/AKit/.claude/agent-memory)\" = '$R/workcrews/AKit/ledger/memory' ]"
 
+check "pin folder and current link" "[ -d $R/prodpin/mootx01-ee-develop-pin ] && [ \"\$(readlink $R/prodpin/current)\" = '$R/prodpin/mootx01-ee-develop-pin' ]"
+check "session link in a lane folder" "[ \"\$(readlink $R/workcrews/AKit/benchmark-work)\" = '$R/data' ]"
+check "session link in the orchestrator folder" "[ -L $R/orchestrator/benchmark-work ]"
 echo "== launch and roles"
 $CT launch moot.toml all --dry-run > launch.out
 check "Backporter is not launched" "! grep -q Backporter launch.out"
@@ -99,6 +110,10 @@ check "promotion announced in general.log" "grep -q 'PUSHED all' $R/team/general
 check "snapshot inside the lane folder" "[ \"\$($CT snapshot moot.toml bench develop --name run1 2>/dev/null)\" = '$R/workcrews/bench/mootx01-ee-develop-run1' ]"
 check "drop" "$CT drop moot.toml bench run1 >/dev/null && [ ! -d $R/workcrews/bench/mootx01-ee-develop-run1 ]"
 
+check "env expands {root}" "grep -q \"DATA_DIR='$R/data'\" $R/team/launch/AKit.sh"
+P0=$(git -C $R/prodpin/mootx01-ee-develop-pin rev-parse HEAD)
+check "repin same ref follows the new tip" "$CT repin moot.toml prodpin >/dev/null && [ \"\$(git -C $R/prodpin/mootx01-ee-develop-pin rev-parse HEAD)\" = \"\$(git -C repos/mootx01-ee.git rev-parse develop)\" ] && [ \"\$(git -C repos/mootx01-ee.git rev-parse develop)\" != \"$P0\" ]"
+check "repin to another ref swaps folder and link" "$CT repin moot.toml prodpin --ref exchange >/dev/null && [ -d $R/prodpin/mootx01-ee-exchange-pin ] && [ ! -d $R/prodpin/mootx01-ee-develop-pin ] && [ \"\$(readlink $R/prodpin/current)\" = '$R/prodpin/mootx01-ee-exchange-pin' ]"
 echo "== sleep"
 SID=$(python3 -c "import json;print(json.load(open('$R/team/sessions.json'))['AKit']['id'])")
 bash -c "exec -a 'claude --session-id $SID' sleep 120" & sleep 1

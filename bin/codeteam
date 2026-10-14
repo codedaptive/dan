@@ -5,6 +5,7 @@ Setup
   codeteam init      MANIFEST (--lanes A,B | --all-lanes) [--dry-run]
   codeteam launch    MANIFEST [orc | all | NAME ...] [--dry-run]
   codeteam status    MANIFEST
+  codeteam repin     MANIFEST PIN [--ref REF]  move a pinned checkout to REF's tip
   codeteam sleep     MANIFEST NAME             clean, then stop one session (it goes dark)
   codeteam teardown  MANIFEST [--dry-run]
 
@@ -43,6 +44,7 @@ Layout (everything under ~/devlop; no dot folders of codeteam's own):
     workcrews/<Lane>/                  <repo>-<parent>-<Lane>/, <repo>-<Lane>-coderN/,
                                        ledger/, scratchpad/
   ~/devlop/team-links/                 channels between team orchestrators
+    <pin>/                             <repo>-<ref>-pin/ and a `current` link to it
 Worktree folders are named <REPO>-<PARENT>-<WORKTREE>. Every scratchpad/ is
 excluded from Time Machine when it is created.
 
@@ -262,6 +264,12 @@ class Team:
         self.links = m.get("links", [])
         # Run in a lane's worktree before its session goes dark.
         self.sleep_clean = m.get("sleep_clean", "")
+        # Pinned read-only checkouts of other repos, e.g. Moot for a benchmark lab.
+        # Each lives in <root>/<name>/<repo>-<ref>-pin with a stable `current` link.
+        self.pins = {x["name"]: x for x in m.get("pins", [])}
+        # Links made inside every session folder, e.g. benchmark-work -> {root}/benchmark-work,
+        # for tools that look for data beside the checkout they run from.
+        self.session_links = m.get("session_links", {})
         # Everything lives under the team folder in ~/devlop.
         self.home = self.root / "team"
         self.links_dir = self.root.parent / "team-links"
@@ -345,6 +353,17 @@ class Team:
         if not self.managed(name):
             return self.home / f"{name}.log"
         return self.assistant_dir(name) / "ledger" / "channel.log"
+
+    def expand(self, value: str) -> str:
+        return str(value).replace("{root}", str(self.root)).replace("{home}", str(self.home))
+
+    def pin_dir(self, name):
+        return self.root / name
+
+    def pin_path(self, name, ref=None):
+        x = self.pins[name]
+        repo = Path(x["repo"]).expanduser()
+        return self.pin_dir(name) / f"{repo_name_of(repo)}-{short(ref or x['ref'])}-pin"
 
     def link_channel(self, other):
         return self.links_dir / ("--".join(sorted([self.product, other])) + ".log")
@@ -820,6 +839,18 @@ def cmd_init(t: Team, args):
         provision_claude(t, cwd, t.ledger(n) / "memory")
         save_json(t.team_file, team)
 
+    for name, x in t.pins.items():
+        rec = team.setdefault("pins", {}).get(name)
+        path = Path(rec["path"]) if rec else t.pin_path(name)
+        ensure_worktree(t, team, path, detach=x["ref"], repo=Path(x["repo"]).expanduser())
+        team["pins"][name] = {"path": str(path), "ref": rec["ref"] if rec else x["ref"]}
+        link(t.pin_dir(name) / "current", path)
+        say_line(f"pin {name}: {path.name} (current)")
+
+    for n in ["orc", *[a for a in t.assistants if t.managed(a)], *team["lanes"]]:
+        for lname, target in t.session_links.items():
+            link(t.session_dir(n) / lname, Path(t.expand(target)))
+
     for o in t.links:
         t.link_channel(o).parent.mkdir(parents=True, exist_ok=True)
         t.link_channel(o).touch()
@@ -921,8 +952,7 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
     else:
         flags += ["--session-id", sid, "Start your first task."]
     cmd = " ".join(f"'{f}'" for f in [CLAUDE_BIN, *flags])
-    env = "".join(f"export {k}='{str(v).replace('{home}', str(t.home))}'\n"
-                  for k, v in t.env.items())
+    env = "".join(f"export {k}='{t.expand(v)}'\n" for k, v in t.env.items())
     env += f"mkdir -p '{t.scratchpad(name)}'\nexport TMPDIR='{t.scratchpad(name)}/'\n"
     script = t.home / "launch" / f"{name}.sh"
     # LIFTED (launch_bilby): login shell; stale settings.local.json removed;
@@ -989,6 +1019,10 @@ def cmd_status(t: Team, args):
         waiting = len(waiting_commits(t, team))
         print(f"{t.product}: {t.exchange} is {ahead or '?'} commits ahead of {base_ref}; "
               f"{waiting} lane commits waiting for promotion")
+    for name, rec in team.get("pins", {}).items():
+        pth = Path(rec["path"])
+        head = out(pth, "rev-parse", "--short", "HEAD") if pth.exists() else "missing"
+        print(f"pin {name}: {pth.name} at {head} ({rec['ref']})")
     print(f"{'session':<24}{'state':<13}{'vs ' + t.target:<13}{'dirty':<7}last message")
     for n in ["orc", *t.assistants, *team["lanes"]]:
         cwd, display, *_ = launch_target(t, team, n)
@@ -1227,6 +1261,43 @@ def cmd_drop(t: Team, args):
     print(f"dropped {path}")
 
 
+# ---------------------------------------------------------------- pins
+
+def cmd_repin(t: Team, args):
+    """Move a pinned checkout to the current tip of REF (default: its ref).
+    A new ref gets a new folder named for it; `current` follows."""
+    team = load_team(t)
+    if args.pin not in t.pins:
+        sys.exit(f"unknown pin '{args.pin}'. Pins: {', '.join(t.pins) or 'none'}")
+    x = t.pins[args.pin]
+    repo = Path(x["repo"]).expanduser()
+    rec = team.get("pins", {}).get(args.pin)
+    if not rec:
+        sys.exit("pin not created yet; run init")
+    ref = args.ref or rec["ref"]
+    if not ref_exists(repo, ref):
+        sys.exit(f"ref {ref} not found in {repo}")
+    old = Path(rec["path"])
+    new = t.pin_path(args.pin, ref)
+    if new == old:
+        if is_dirty(old):
+            sys.exit(f"{old} has local changes; a pin stays read-only")
+        git(old, "checkout", "-q", "--detach", ref)
+    else:
+        ensure_worktree(t, team, new, detach=ref, repo=repo)
+        link(t.pin_dir(args.pin) / "current", new)
+        if old.exists():
+            if is_dirty(old):
+                warn(f"{old} has local changes; left in place")
+            else:
+                git(repo, "worktree", "remove", old)
+                team["created_worktrees"] = [w for w in team.get("created_worktrees", [])
+                                             if (w["path"] if isinstance(w, dict) else w) != str(old)]
+    team["pins"][args.pin] = {"path": str(new), "ref": ref}
+    save_json(t.team_file, team)
+    print(f"{args.pin}: {new.name} at {out(new, 'rev-parse', '--short', 'HEAD')} ({ref})")
+
+
 # ---------------------------------------------------------------- sleep
 
 def cmd_sleep(t: Team, args):
@@ -1322,6 +1393,9 @@ def main():
     sp.add_argument("targets", nargs="*")
     sp.add_argument("--dry-run", action="store_true")
     p("status")
+    sp = p("repin")
+    sp.add_argument("pin")
+    sp.add_argument("--ref", default="")
     sp = p("sleep")
     sp.add_argument("name")
     sp = p("teardown")
@@ -1354,7 +1428,8 @@ def main():
     {"init": cmd_init, "launch": cmd_launch, "status": cmd_status, "say": cmd_say,
      "teardown": cmd_teardown, "push-up": cmd_push_up, "pull-down": cmd_pull_down,
      "integrate": cmd_integrate, "promote": cmd_promote, "discard": cmd_discard,
-     "snapshot": cmd_snapshot, "drop": cmd_drop, "sleep": cmd_sleep}[a.cmd](t, a)
+     "snapshot": cmd_snapshot, "drop": cmd_drop, "sleep": cmd_sleep,
+     "repin": cmd_repin}[a.cmd](t, a)
 
 
 if __name__ == "__main__":
