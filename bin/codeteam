@@ -1041,6 +1041,9 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
         # Verified 2026-10-13: these two flags take a session from 130 MCP
         # tools (Bob's Moot estate, user plugins) to none.
         flags += ["--setting-sources", "project,local", "--strict-mcp-config"]
+    # Auto memory is per repository, shared by every worktree; each session
+    # gets its own in its ledger instead.
+    flags += ["--settings", json.dumps({"autoMemoryDirectory": str(t.ledger(name) / "memory" / "auto")})]
     flags += ["--name", display, "--append-system-prompt-file", str(role)]
     if resume:
         # A resumed session needs a prompt, or it opens and waits for typing.
@@ -1050,7 +1053,10 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
         flags += ["--session-id", sid, "Start your first task."]
     cmd = " ".join(f"'{f}'" for f in [CLAUDE_BIN, *flags])
     env = "".join(f"export {k}='{t.expand(v)}'\n" for k, v in t.env.items())
-    env += f"mkdir -p '{t.scratchpad(name)}'\nexport TMPDIR='{t.scratchpad(name)}/'\n"
+    env += f"mkdir -p '{t.scratchpad(name)}' '{t.ledger(name) / 'memory' / 'auto'}'\n"
+    env += f"export TMPDIR='{t.scratchpad(name)}/'\n"
+    # Claude Code's own temp files (it appends /claude-<uid>/).
+    env += f"export CLAUDE_CODE_TMPDIR='{t.scratchpad(name)}'\n"
     # Each session commits under its own name (Coord-<lane>, Nagatha, Orc-Moot),
     # so a commit shows which session made it. Email stays from git config.
     env += f"export GIT_AUTHOR_NAME='{display}'\nexport GIT_COMMITTER_NAME='{display}'\n"
