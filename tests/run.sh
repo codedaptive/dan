@@ -23,6 +23,7 @@ git init -q --bare -b develop repos/github/mootx01-ee.git
 git clone -q repos/github/mootx01-ee.git seed 2>/dev/null
 ( cd seed && git checkout -q -b develop && mkdir -p kits/AKit kits/BKit bench \
   && echo a > kits/AKit/a && echo b > kits/BKit/b && echo h > bench/h && echo s > README \
+  && mkdir -p .claude && echo p > .claude/PROJECT.md \
   && G add -A && G commit -qm init && git push -q origin develop )
 git clone -q --bare repos/github/mootx01-ee.git repos/mootx01-ee.git
 R="$T/devlop/moot-team"
@@ -92,7 +93,7 @@ ls_() { ls "$1" | tr '\n' ' '; }
 echo "== layout"
 check "init" "$CT init moot.toml --all-lanes >/dev/null"
 check "top level: design, integration, exchange, workcrews, team, the pin, the restart file" "[ \"\$(ls_ $R)\" = 'design exchange integration prodpin restart-orchestrator.command team workcrews ' ]"
-check "design: the develop checkout and the two sessions' records" "[ \"\$(ls_ $R/design)\" = 'Designer-Test Orc-Moot agent-memory mootx01-ee-develop ' ]"
+check "design: the develop checkout (its own .claude kept) and the two sessions' records" "[ \"\$(ls_ $R/design)\" = 'Designer-Test Orc-Moot mootx01-ee-develop ' ]"
 check "integration: its checkout, Nagatha and Perkins" "[ \"\$(ls_ $R/integration)\" = 'Nagatha Perkins agent-memory mootx01-ee-develop-integration ' ]"
 check "exchange: its checkout and Kong" "[ \"\$(ls_ $R/exchange)\" = 'Kong agent-memory mootx01-ee-integration-exchange ' ]"
 check "session records" "[ \"\$(ls_ $R/integration/Nagatha)\" = 'benchmark-work ledger scratchpad ' ]"
@@ -130,6 +131,7 @@ check "settings.local.json removed only from codeteam's .claude" "grep -q 'gitig
 check "model passed" "grep -q \"model' 'claude-opus-5-5\" $R/team/launch/AKit.sh"
 check "role lists feature worktrees" "grep -q 'mootx01-ee-AKit-<feature>' $R/team/roles/AKit.md && grep -q '## Housekeeping' $R/team/roles/AKit.md"
 check "orchestrator role lists every checkout below" "grep -q 'mootx01-ee-integration-exchange' $R/team/roles/orc.md && grep -q 'Shared with Designer-Test' $R/team/roles/orc.md"
+check "a whole-repo lane gets the agent links beside a tracked .claude file" "[ -L $R/workcrews/tooling/mootx01-ee-exchange-tooling/.claude/agent-memory ] && [ -f $R/workcrews/tooling/mootx01-ee-exchange-tooling/.claude/PROJECT.md ]"
 check "a lane can own several paths" "grep -q 'These paths: .README., .bench.' $R/team/roles/tooling.md && [ -d $R/workcrews/tooling/mootx01-ee-exchange-tooling ]"
 check "no unrendered placeholders" "! grep -l '{{' $R/team/roles/*.md >/dev/null"
 check "no detach anywhere in the roles" "! grep -qi 'detach' $R/team/roles/*.md"

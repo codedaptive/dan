@@ -712,7 +712,9 @@ def provision_claude(t, launch_dir: Path, memory_dir: Path):
     exactly as it is.
     """
     d = launch_dir / ".claude"
-    if d.exists() and not ours(d):
+    # Only the base checkout keeps its own .claude untouched. A worktree codeteam
+    # made can track files under .claude (PROJECT.md); it still gets the links.
+    if launch_dir.resolve() == t.repo.resolve() and d.exists() and not ours(d):
         say_line(f"{launch_dir.name}: its own .claude kept")
         return
     d.mkdir(parents=True, exist_ok=True)
