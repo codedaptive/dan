@@ -5,6 +5,7 @@ Setup
   codeteam init      MANIFEST (--lanes A,B | --all-lanes) [--dry-run]
   codeteam launch    MANIFEST [orc | all | NAME ...] [--dry-run]
   codeteam status    MANIFEST
+  codeteam sleep     MANIFEST NAME             clean, then stop one session (it goes dark)
   codeteam teardown  MANIFEST [--dry-run]
 
 Talking
@@ -229,6 +230,8 @@ class Team:
         self.env = m.get("env", {})
         # Other teams whose orchestrators share a channel with this one.
         self.links = m.get("links", [])
+        # Run in a lane's worktree before its session goes dark.
+        self.sleep_clean = m.get("sleep_clean", "")
         home = Path(os.environ.get("CODETEAM_HOME", "~/.codeteam")).expanduser()
         self.home = home / self.product
         self.links_dir = home / "_links"
@@ -476,6 +479,11 @@ def seed_claude_home(t):
 
 # ---------------------------------------------------------------- roles
 
+def coord_name(lane):
+    """Lane sessions are coordinators; the team has one orchestrator."""
+    return f"Coord-{lane}"
+
+
 def render(template: str, values: dict) -> str:
     for k, v in values.items():
         template = template.replace("{{" + k + "}}", str(v))
@@ -494,6 +502,7 @@ def common_values(t):
         "discard": t.cmd("discard"), "snapshot": t.cmd("snapshot"),
         "drop": t.cmd("drop"), "status": t.cmd("status"),
         "builder": t.builder or t.orc_name(), "guard": t.guard or t.orc_name(),
+        "launch": t.cmd("launch"), "sleep_cmd": t.cmd("sleep"),
         "target": t.target, "branch_rows": branch_rows(t),
         "review_note": (f" and asks {t.guard} to review it" if t.guard else ""),
     }
@@ -565,6 +574,7 @@ def render_roles(t, team):
             "job": r["job"] or f"Own `{r['path']}`: its code, tests and documents.",
             "walls": walls, "guide": r["guide"],
             "worktree": t.root / n, "cwd": lane_cwd(t, n, r),
+            "coord": coord_name(n), "sleep_cmd": t.cmd("sleep"),
             "lane_branch": f"detached at {r['ref']}" if pinned else t.prefix + n,
             "branch_rows": branch_rows(t, f"`{t.prefix + n}` (yours)"),
             "lane_channel": t.lane_channel(n), "seen": t.home / "seen" / n}))
@@ -678,16 +688,37 @@ _terminal_launch_lock = threading.Lock()
 _last_terminal_launch = 0.0
 
 
-def reserve_terminal_launch_slot():
+def reserve_terminal_launch_slot(stamp: Path = None):
     """LIFTED: block until enough time has passed since the last launch,
     then claim the next slot. The lock is held while sleeping so pacing
-    stays monotonic across concurrent callers."""
+    stays monotonic across concurrent callers.
+
+    Adapted: the orchestrator wakes lanes one command at a time, so the
+    last launch time is also kept in a stamp file under an flock, which
+    paces launches across separate codeteam processes."""
     global _last_terminal_launch
     with _terminal_launch_lock:
-        wait = TERMINAL_LAUNCH_MIN_INTERVAL_SECONDS - (time.monotonic() - _last_terminal_launch)
-        if _last_terminal_launch and wait > 0:
-            time.sleep(wait)
-        _last_terminal_launch = time.monotonic()
+        if stamp is None:
+            wait = TERMINAL_LAUNCH_MIN_INTERVAL_SECONDS - (time.monotonic() - _last_terminal_launch)
+            if _last_terminal_launch and wait > 0:
+                time.sleep(wait)
+            _last_terminal_launch = time.monotonic()
+            return
+        import fcntl
+        stamp.parent.mkdir(parents=True, exist_ok=True)
+        with open(stamp, "a+") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            f.seek(0)
+            try:
+                last = float(f.read().strip() or 0)
+            except ValueError:
+                last = 0.0
+            wait = TERMINAL_LAUNCH_MIN_INTERVAL_SECONDS - (time.time() - last)
+            if wait > 0:
+                time.sleep(wait)
+            f.seek(0)
+            f.truncate()
+            f.write(str(time.time()))
 
 
 def transcript_exists(sid) -> bool:
@@ -709,7 +740,7 @@ def launch_target(t, team, name):
         return (t.assistant_cwd(name), name, a.get("agent", ""), roles / f"{name}.md",
                 a.get("permission_mode", t.lane_permission_mode), a.get("model", t.model))
     r = team["lanes"][name]
-    return (lane_cwd(t, name, r), f"Orc-{name}", t.lane_agent, roles / f"{name}.md",
+    return (lane_cwd(t, name, r), coord_name(name), t.lane_agent, roles / f"{name}.md",
             t.lane_permission_mode, t.lane_model)
 
 
@@ -727,7 +758,9 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
         flags += ["--setting-sources", "project,local", "--strict-mcp-config"]
     flags += ["--name", display, "--append-system-prompt-file", str(role)]
     if resume:
-        flags += ["--resume", sid]
+        # A resumed session needs a prompt, or it opens and waits for typing.
+        flags += ["--resume", sid, "You have been woken. Read your channel from your seen "
+                  "marker, handle what is waiting, and continue."]
     else:
         flags += ["--session-id", sid, "Start your first task."]
     cmd = " ".join(f"'{f}'" for f in [CLAUDE_BIN, *flags])
@@ -743,7 +776,8 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
         f"{env}"
         f"{cmd}\n"
         "EXIT_CODE=$?\n"
-        "if [ $EXIT_CODE -ne 0 ]; then\n"
+        "# 0 = exited; 143 = stopped by `codeteam sleep` (SIGTERM). Both are clean.\n"
+        "if [ $EXIT_CODE -ne 0 ] && [ $EXIT_CODE -ne 143 ]; then\n"
         f"  echo '{display} exited with error ($EXIT_CODE). Press any key to close.'\n"
         "  read -n 1\n"
         "fi\n")
@@ -773,7 +807,7 @@ def cmd_launch(t: Team, args):
         if args.dry_run:
             say_line(f"{display}: would launch ({how}) {script}")
             continue
-        reserve_terminal_launch_slot()
+        reserve_terminal_launch_slot(t.home / "launch" / ".last-launch")
         subprocess.Popen(["open", "-a", TERMINAL_APP, str(script)],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          start_new_session=True)
@@ -1026,6 +1060,30 @@ def cmd_drop(t: Team, args):
     print(f"dropped {path}")
 
 
+# ---------------------------------------------------------------- sleep
+
+def cmd_sleep(t: Team, args):
+    """Clean a session's worktree, then stop the session. It goes dark;
+    `launch` resumes it later where it left off."""
+    team = load_team(t)
+    sessions = load_json(t.sessions_file, {})
+    n = args.name
+    if n != "orc" and n not in team["lanes"] and n not in t.assistants:
+        sys.exit(f"unknown session '{n}'")
+    sid = sessions.get(n, {}).get("id", "")
+    if n in team["lanes"] and t.sleep_clean and not team["lanes"][n].get("ref"):
+        wt = t.root / n
+        r = subprocess.run(t.sleep_clean, shell=True, cwd=wt, capture_output=True, text=True,
+                           env=_git_env())
+        say_line(f"{n}: `{t.sleep_clean}` " + ("done" if r.returncode == 0 else
+                 f"failed ({r.returncode}): {(r.stderr or r.stdout).strip()[-300:]}"))
+    if sid and session_live(sid):
+        subprocess.run(["pkill", "-TERM", "-f", sid])
+        say_line(f"{n}: dark" if wait_for_exit(sid) else f"{n}: STILL RUNNING")
+    else:
+        say_line(f"{n}: already dark")
+
+
 # ---------------------------------------------------------------- teardown
 
 def wait_for_exit(sid, timeout=15.0):
@@ -1097,6 +1155,8 @@ def main():
     sp.add_argument("targets", nargs="*")
     sp.add_argument("--dry-run", action="store_true")
     p("status")
+    sp = p("sleep")
+    sp.add_argument("name")
     sp = p("teardown")
     sp.add_argument("--dry-run", action="store_true")
     sp = p("say")
@@ -1125,7 +1185,7 @@ def main():
     {"init": cmd_init, "launch": cmd_launch, "status": cmd_status, "say": cmd_say,
      "teardown": cmd_teardown, "push-up": cmd_push_up, "pull-down": cmd_pull_down,
      "integrate": cmd_integrate, "promote": cmd_promote, "discard": cmd_discard,
-     "snapshot": cmd_snapshot, "drop": cmd_drop}[a.cmd](t, a)
+     "snapshot": cmd_snapshot, "drop": cmd_drop, "sleep": cmd_sleep}[a.cmd](t, a)
 
 
 if __name__ == "__main__":
