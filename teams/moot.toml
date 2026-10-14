@@ -15,7 +15,7 @@ lane_branch_prefix = "lane/"
 model = "claude-opus-5-5"
 builder = "Nagatha"
 guard = "Kong"
-links = ["lab"]
+# links = ["lab"]   # on hold until the lab is sorted out with Bob
 # Before a lane goes dark: remove its build output.
 sleep_clean = "make clean"
 
