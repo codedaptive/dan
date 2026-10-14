@@ -22,6 +22,11 @@ Verifier run copies
   codeteam snapshot  MANIFEST REF [--name NAME]  disposable worktree at REF
   codeteam drop      MANIFEST NAME
 
+Team modes
+  factory (default)  lanes own code; lane -> exchange -> integration -> base
+  studio             lanes own an expertise; lane -> base; no integration.
+                     Studios do independent research or support a factory.
+
 codeteam shares each repository with other worktrees. It changes only the
 branches and worktrees it created, records them, and teardown removes
 exactly those. Runtime state lives in $CODETEAM_HOME/<product>
@@ -184,6 +189,9 @@ class Team:
         self.base = m["base"]
         # Create `base` from this branch when it does not exist (test teams).
         self.base_from = m.get("base_from", "")
+        self.mode = m.get("mode", "factory")
+        if self.mode not in ("factory", "studio"):
+            sys.exit(f"mode must be 'factory' or 'studio', not '{self.mode}'")
         self.exchange = m.get("exchange", "exchange")
         self.integration = m.get("integration", "integration")
         self.root = Path(m.get("worktree_root", f"~/devlop/{self.product}-team")).expanduser()
@@ -227,6 +235,15 @@ class Team:
         self.channels = self.home / "channels"
         self.team_file = self.home / "team.json"
         self.sessions_file = self.home / "sessions.json"
+
+    @property
+    def studio(self):
+        return self.mode == "studio"
+
+    @property
+    def target(self):
+        """The branch lanes push up to and pull down from."""
+        return self.base if self.studio else self.exchange
 
     def orc_name(self):
         return f"Orc-{self.title}"
@@ -477,10 +494,26 @@ def common_values(t):
         "discard": t.cmd("discard"), "snapshot": t.cmd("snapshot"),
         "drop": t.cmd("drop"), "status": t.cmd("status"),
         "builder": t.builder or t.orc_name(), "guard": t.guard or t.orc_name(),
+        "target": t.target, "branch_rows": branch_rows(t),
+        "review_note": (f" and asks {t.guard} to review it" if t.guard else ""),
     }
 
 
+def branch_rows(t, lane_branch="Lane branches"):
+    if t.studio:
+        return (f"| `{t.base}` | Default branch. Lanes squash their work straight onto it. |\n"
+                f"| {lane_branch} | One per lane, cut from `{t.base}` |")
+    return (f"| `{t.base}` | Default branch; always builds |\n"
+            f"| `{t.integration}` | Proving branch; discardable |\n"
+            f"| `{t.exchange}` | Shared trading branch; may be red |\n"
+            f"| {lane_branch} | One per lane, cut from `{t.exchange}` |")
+
+
 def promotion_text(t):
+    if t.studio:
+        return (f"This team is a studio. Lanes squash their work straight onto `{t.base}` with "
+                "push-up; there is no integration step. You coordinate requests between lanes "
+                "and keep linked teams informed.")
     if t.builder:
         return (f"{t.builder} runs promotion. When `{t.exchange}` commits are ready, ask "
                 f"{t.builder} to integrate them; after the reviews clear, ask {t.builder} to promote.")
@@ -533,6 +566,7 @@ def render_roles(t, team):
             "walls": walls, "guide": r["guide"],
             "worktree": t.root / n, "cwd": lane_cwd(t, n, r),
             "lane_branch": f"detached at {r['ref']}" if pinned else t.prefix + n,
+            "branch_rows": branch_rows(t, f"`{t.prefix + n}` (yours)"),
             "lane_channel": t.lane_channel(n), "seen": t.home / "seen" / n}))
     if t.local_only:
         note = ("\n## Test mode\n\nThis team is a test of codeteam. Keep all work local: "
@@ -569,7 +603,7 @@ def cmd_init(t: Team, args):
             sys.exit(f"unknown lanes: {', '.join(unknown)}\nknown: {', '.join(found)}")
         chosen = {n: found[n] for n in names}
 
-    print(f"codeteam init {t.product}: repo {t.repo}, base {base_ref}")
+    print(f"codeteam init {t.product} ({t.mode}): repo {t.repo}, base {base_ref}")
     print(f"  lanes ({len(chosen)}): {', '.join(chosen)}")
     print(f"  assistants: {', '.join(t.assistants) or 'none'}; links: {', '.join(t.links) or 'none'}")
     print(f"  worktrees under {t.root}; runtime home {t.home}")
@@ -577,8 +611,9 @@ def cmd_init(t: Team, args):
         print("  dry run: nothing changed")
         return
 
-    ensure_branch(t, team, t.exchange, base_ref)
-    ensure_branch(t, team, t.integration, base_ref)
+    if not t.studio:
+        ensure_branch(t, team, t.exchange, base_ref)
+        ensure_branch(t, team, t.integration, base_ref)
     for sub in ("channels/lanes", "channels/assistants", "seen", "memory", "roles", "launch"):
         (t.home / sub).mkdir(parents=True, exist_ok=True)
     seed_claude_home(t)
@@ -588,8 +623,9 @@ def cmd_init(t: Team, args):
 
     ensure_worktree(t, team, t.root / "orc", detach=base_ref)
     provision_claude(t, t.root / "orc", "orc")
-    ensure_worktree(t, team, t.root / "integration", branch=t.integration, start=base_ref)
-    provision_claude(t, t.root / "integration", "builder")
+    if not t.studio:
+        ensure_worktree(t, team, t.root / "integration", branch=t.integration, start=base_ref)
+        provision_claude(t, t.root / "integration", "builder")
     for n, a in t.assistants.items():
         cwd = t.assistant_cwd(n)
         kind = a.get("worktree", "own")
@@ -608,7 +644,7 @@ def cmd_init(t: Team, args):
         if r.get("ref"):
             ensure_worktree(t, team, wt, detach=r["ref"], repo=lane_repo(t, r))
         else:
-            ensure_worktree(t, team, wt, branch=t.prefix + n, start=t.exchange)
+            ensure_worktree(t, team, wt, branch=t.prefix + n, start=t.target)
         provision_claude(t, lane_cwd(t, n, r), n)
         save_json(t.team_file, team)
 
@@ -750,11 +786,14 @@ def cmd_status(t: Team, args):
     team = load_team(t)
     sessions = load_json(t.sessions_file, {})
     base_ref = resolve_base(t)
-    ahead = git(t.repo, "rev-list", "--count", f"{base_ref}..{t.exchange}", check=False).stdout.strip()
-    waiting = len(waiting_commits(t, team))
-    print(f"{t.product}: {t.exchange} is {ahead or '?'} commits ahead of {base_ref}; "
-          f"{waiting} lane commits waiting for promotion")
-    print(f"{'session':<24}{'state':<13}{'vs exchange':<13}{'dirty':<7}last message")
+    if t.studio:
+        print(f"{t.product} (studio): lanes push straight to {base_ref}")
+    else:
+        ahead = git(t.repo, "rev-list", "--count", f"{base_ref}..{t.exchange}", check=False).stdout.strip()
+        waiting = len(waiting_commits(t, team))
+        print(f"{t.product}: {t.exchange} is {ahead or '?'} commits ahead of {base_ref}; "
+              f"{waiting} lane commits waiting for promotion")
+    print(f"{'session':<24}{'state':<13}{'vs ' + t.target:<13}{'dirty':<7}last message")
     for n in ["orc", *t.assistants, *team["lanes"]]:
         cwd, display, *_ = launch_target(t, team, n)
         sid = sessions.get(n, {}).get("id", "")
@@ -768,7 +807,7 @@ def cmd_status(t: Team, args):
         rel = "-"
         if n in team["lanes"] and not team["lanes"][n].get("ref"):
             lr = git(cwd, "rev-list", "--left-right", "--count",
-                     f"{t.exchange}...HEAD", check=False).stdout.split()
+                     f"{t.target}...HEAD", check=False).stdout.split()
             if len(lr) == 2:
                 rel = f"-{lr[0]} +{lr[1]}"
         ch = (t.channels / "general.log" if n == "orc" else
@@ -835,42 +874,42 @@ def cmd_push_up(t: Team, args):
     team = load_team(t)
     wt = lane_worktree(t, team, args.lane)
     require_clean(wt)
-    if checkout_of(t.repo, t.exchange):
-        sys.exit(f"{t.exchange} is checked out at {checkout_of(t.repo, t.exchange)}; "
-                 "codeteam moves it only when no worktree holds it")
-    if git(wt, "merge-base", "--is-ancestor", t.exchange, "HEAD", check=False).returncode:
-        sys.exit(f"{t.exchange} has moved since your last pull-down. Run:\n  {t.cmd('pull-down')} {args.lane}")
-    if out(wt, "rev-list", "--count", f"{t.exchange}..HEAD") == "0":
-        sys.exit("nothing to push: the lane has no commits beyond exchange")
-    old = out(t.repo, "rev-parse", t.exchange)
+    tgt = t.target
+    if git(wt, "merge-base", "--is-ancestor", tgt, "HEAD", check=False).returncode:
+        sys.exit(f"{tgt} has moved since your last pull-down. Run:\n  {t.cmd('pull-down')} {args.lane}")
+    if out(wt, "rev-list", "--count", f"{tgt}..HEAD") == "0":
+        sys.exit(f"nothing to push: the lane has no commits beyond {tgt}")
+    old = out(t.repo, "rev-parse", tgt)
     if out(wt, "rev-parse", "HEAD^{tree}") == out(t.repo, "rev-parse", f"{old}^{{tree}}"):
-        sys.exit("nothing to push: the lane's files already match exchange")
-    body = originals(wt, f"{t.exchange}..HEAD")
+        sys.exit(f"nothing to push: the lane's files already match {tgt}")
+    body = originals(wt, f"{tgt}..HEAD")
     msg = f"{args.message}\n\nLane: {args.lane}\nSquashes:\n{body}"
     new = commit_tree(t.repo, out(wt, "rev-parse", "HEAD^{tree}"), [old], msg)
-    git(t.repo, "update-ref", f"refs/heads/{t.exchange}", new, old)   # fails if exchange moved
-    git(wt, "merge", "--no-edit", "-q", t.exchange)                    # same files: keeps the lane in step
+    move_branch(t.repo, tgt, new, old)            # fast-forward inside a checkout, or compare-and-swap
+    git(wt, "merge", "--no-edit", "-q", tgt)      # same files: keeps the lane in step
     short = new[:10]
     post(t, t.lane_channel(args.lane), args.lane, "PUSHED", t.orc_name(), f"{short} {args.message}")
     if t.guard and t.guard in t.assistants:
         post(t, t.assistant_channel(t.guard), "codeteam", "REQUEST", t.guard,
              f"review {short} on {t.exchange} from lane {args.lane}: {args.message}")
-    print(f"pushed {short} to {t.exchange}")
+    print(f"pushed {short} to {tgt}")
 
 
 def cmd_pull_down(t: Team, args):
     team = load_team(t)
     wt = lane_worktree(t, team, args.lane)
     require_clean(wt)
-    r = git(wt, "merge", "--no-edit", "-q", t.exchange, check=False)
+    r = git(wt, "merge", "--no-edit", "-q", t.target, check=False)
     if r.returncode:
         files = out(wt, "diff", "--name-only", "--diff-filter=U")
-        sys.exit(f"merge of {t.exchange} has conflicts in:\n{files}\n"
+        sys.exit(f"merge of {t.target} has conflicts in:\n{files}\n"
                  "Resolve them and commit, or run `git merge --abort`.")
-    print(f"{args.lane} is up to date with {t.exchange}")
+    print(f"{args.lane} is up to date with {t.target}")
 
 
 def integration_worktree(t):
+    if t.studio:
+        sys.exit("studio teams have no integration step; lanes push straight to " + t.base)
     iw = t.root / "integration"
     if out(iw, "rev-parse", "--abbrev-ref", "HEAD") != t.integration:
         sys.exit(f"{iw} is not on {t.integration}")

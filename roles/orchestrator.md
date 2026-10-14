@@ -52,10 +52,7 @@ Post to a linked team: `{{say}} link:<team> {{orc}} <TYPE> <TO> <text>`.
 
 | Branch | Meaning |
 |---|---|
-| `{{base}}` | Default branch; always builds |
-| `{{integration}}` | Nagatha's proving branch; discardable |
-| `{{exchange}}` | Shared trading branch; may be red |
-| Lane branches | One per lane, cut from `{{exchange}}` |
+{{branch_rows}}
 
 ## Bob
 

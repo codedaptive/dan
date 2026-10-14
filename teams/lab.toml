@@ -1,9 +1,8 @@
-# codeteam manifest: KGF model lab (AI lab), linked to the Moot team.
+# codeteam manifest: KGF model lab, a studio supporting the Moot factory.
 product = "lab"
+mode = "studio"
 repo = "/Users/bob/devlop/fact-filter-sandbox/kgf-model-lab"
 base = "main"
-exchange = "exchange"
-integration = "integration"
 lane_branch_prefix = "lane/"
 worktree_root = "~/devlop/lab-team"
 claude_source = "/Users/bob/devlop/mootx01-ee-develop_1.1.x/.claude"
