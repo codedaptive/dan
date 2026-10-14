@@ -29,4 +29,21 @@ name = "moot"
 repo = "/Users/bob/devlop/.repos/mootx01-ee.git"
 ref = "integration"
 
-# Lanes: to be named.
+# Lanes: function lanes over the whole repo. Guides stay in docs-private so they never publish.
+[[lanes]]
+name = "harness"
+path = "."
+guide = "docs-private/lanes/harness.md"
+job = "Harness: owns the harness code (harness-public and the scripts that drive it), its builds and its tests."
+
+[[lanes]]
+name = "artifactMaintenance"
+path = "."
+guide = "docs-private/lanes/artifactMaintenance.md"
+job = "Artifact maintenance: designs and maintains the documents and estates the benchmarks run on: fixtures, configs and their specs."
+
+[[lanes]]
+name = "benchmarking"
+path = "."
+guide = "docs-private/lanes/benchmarking.md"
+job = "Benchmarking: runs the benchmark process. Developer mode runs against Moot integration, the pin at moot/current; refresh it with `codeteam repin` on this team's manifest before a run. Publish mode runs against Moot develop/1.1.x. Report product bugs to Orc-Bench, who carries them to Orc-Moot."
