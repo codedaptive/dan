@@ -4,6 +4,11 @@ export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
 CT="$(cd "$(dirname "$0")/.." && pwd)/bin/codeteam"
 T="$(cd "$(dirname "$0")/.." && pwd)/scratchpad/tests"
 rm -rf "$T"; mkdir -p "$T"; cd "$T"
+# Keep every git command inside the test folder: it lives in the codeteam repo,
+# and a vanished worktree would otherwise let git walk up into codeteam itself.
+export GIT_CEILING_DIRECTORIES="$T"
+# Trust flags go to a test file, never to the real ~/.claude.json.
+export CODETEAM_CLAUDE_JSON="$T/claude.json"; echo '{}' > "$CODETEAM_CLAUDE_JSON"
 PASS=0; FAIL=0
 ok()  { PASS=$((PASS+1)); echo "  PASS $1"; }
 bad() { FAIL=$((FAIL+1)); echo "  FAIL $1"; }

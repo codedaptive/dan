@@ -910,7 +910,8 @@ def trust_folders(paths):
     opens without the "trust this folder" prompt. Running sessions also write
     that file, so this merges into a fresh read, writes atomically, and checks
     the flags stuck; it retries a few times if a session wrote over them."""
-    cfg_path = Path.home() / ".claude.json"
+    # CODETEAM_CLAUDE_JSON lets the test suite use its own file.
+    cfg_path = Path(os.environ.get("CODETEAM_CLAUDE_JSON", Path.home() / ".claude.json"))
     for attempt in range(5):
         cfg = json.loads(cfg_path.read_text())
         projects = cfg.setdefault("projects", {})
@@ -1031,6 +1032,7 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
     # Each session commits under its own name (Coord-<lane>, Nagatha, Orc-Moot),
     # so a commit shows which session made it. Email stays from git config.
     env += f"export GIT_AUTHOR_NAME='{display}'\nexport GIT_COMMITTER_NAME='{display}'\n"
+    env += f"export CODETEAM_SESSION='{name}'\n"
     script = t.home / "launch" / f"{name}.sh"
     # LIFTED (launch_bilby): login shell; stale settings.local.json removed;
     # the window stays open on a non-zero exit so Bob can read the error.
@@ -1406,6 +1408,13 @@ def cmd_sleep(t: Team, args):
     if sid and session_live(sid):
         subprocess.run(["pkill", "-TERM", "-f", sid])
         say_line(f"{n}: dark" if wait_for_exit(sid) else f"{n}: STILL RUNNING")
+    elif os.environ.get("CODETEAM_SESSION") == n:
+        # A lane in auto mode cannot see its own process, so it cannot stop
+        # itself. Its build output is cleaned; the orchestrator stops it.
+        ch = t.lane_channel(n) if n in team["lanes"] else (
+            t.assistant_channel(n) if n in t.assistants else t.general)
+        post(t, ch, n, "NOTE", t.orc_name(), f"ready to sleep: run `{t.cmd('sleep')} {n}`")
+        say_line(f"{n}: cleaned; asked {t.orc_name()} to stop this session")
     else:
         say_line(f"{n}: already dark")
 
