@@ -1275,7 +1275,7 @@ def cmd_launch(t: Team, args):
                 os.execv(TMUX, [TMUX, "-L", TMUX_SOCKET, "attach", "-t", f"={gname}"])
             if not tmux_attached(gname) and not os.environ.get("CODETEAM_NO_TERMINAL"):
                 reserve_terminal_launch_slot(t.home / "launch" / "last-launch")
-                open_terminal(f"exec '{TMUX}' -L {TMUX_SOCKET} attach -t ={gname}", gprofile)
+                open_terminal(f"exec '{TMUX}' -L {TMUX_SOCKET} attach -t '={gname}'", gprofile)
             say_line(f"{display}: launched ({how}) as a tab in {gname}")
             continue
         profile = t.profile_of(n)
