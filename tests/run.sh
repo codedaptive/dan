@@ -59,6 +59,11 @@ ref = "develop"
 [[lanes]]
 glob = "kits/*"
 [[lanes]]
+name = "tooling"
+path = "."
+owns = ["README", "bench"]
+guide = "TOOLING.md"
+[[lanes]]
 path = "bench"
 role = "verifier"
 job = "Benchmark harness"
@@ -125,6 +130,7 @@ check "settings.local.json removed only from codeteam's .claude" "grep -q 'gitig
 check "model passed" "grep -q \"model' 'claude-opus-5-5\" $R/team/launch/AKit.sh"
 check "role lists feature worktrees" "grep -q 'mootx01-ee-AKit-<feature>' $R/team/roles/AKit.md && grep -q '## Housekeeping' $R/team/roles/AKit.md"
 check "orchestrator role lists every checkout below" "grep -q 'mootx01-ee-integration-exchange' $R/team/roles/orc.md && grep -q 'Shared with Designer-Test' $R/team/roles/orc.md"
+check "a lane can own several paths" "grep -q 'These paths: .README., .bench.' $R/team/roles/tooling.md && [ -d $R/workcrews/tooling/mootx01-ee-exchange-tooling ]"
 check "no unrendered placeholders" "! grep -l '{{' $R/team/roles/*.md >/dev/null"
 check "no detach anywhere in the roles" "! grep -qi 'detach' $R/team/roles/*.md"
 check "Kong's spec authority names the designer" "grep -q 'from Bob, Designer-Test, Orc-Moot' $R/team/roles/Kong.md"

@@ -42,6 +42,13 @@ path = "benchmark-ee"
 role = "verifier"
 job = "Benchmark harness. Developer mode runs against integration; publish mode runs against develop/1.1.x. Fact extraction stays off until the feature is ready."
 
+[[lanes]]
+name = "tooling"
+path = "."
+owns = ["tools", "Makefile", "distribution", ".github", "scripts"]
+guide = "tools/AGENTS.md"
+job = "Tooling: owns the developer and release tooling: tools/, the Makefile, distribution/, .github/ and scripts/."
+
 # Assistants: standing sessions. Each works in one tier's checkout:
 # design (develop/1.1.x), integration or exchange.
 

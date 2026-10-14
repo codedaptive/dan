@@ -525,6 +525,7 @@ def discover_lanes(t: Team, base_ref: str) -> dict:
       glob = "packages/kits/*"           one directory lane per match
       path = "benchmark-ee"              one directory lane
       name = "training", path = "."      a function lane: whole repo, walls = its job
+      name = "tooling", path = ".", owns = ["tools", "Makefile"]   whole repo, walls = these paths
       name = "harness", repo = "...", ref = "..."   pinned to another repo's ref
     Optional on any: role (default "owner"), job, guide (default <path>/AGENTS.md),
     workdir (a folder outside the repo where the session starts, such as a data
@@ -542,7 +543,7 @@ def discover_lanes(t: Team, base_ref: str) -> dict:
         return {"path": path, "role": spec.get("role", "owner"),
                 "job": spec.get("job", ""), "guide": guide,
                 "repo": spec.get("repo", ""), "ref": spec.get("ref", ""),
-                "workdir": spec.get("workdir", "")}
+                "workdir": spec.get("workdir", ""), "owns": spec.get("owns", [])}
 
     for spec in t.lane_specs:
         if spec.get("repo"):
@@ -570,6 +571,9 @@ def discover_lanes(t: Team, base_ref: str) -> dict:
             if p != "." and git(t.repo, "cat-file", "-e", f"{base_ref}:{p}", check=False).returncode:
                 warn(f"lane path '{p}' is not in {base_ref}; skipped")
                 continue
+            for x in spec.get("owns", []):
+                if git(t.repo, "cat-file", "-e", f"{base_ref}:{x}", check=False).returncode:
+                    warn(f"lane '{name}': owned path '{x}' is not in {base_ref}")
             add(name, record(spec, name, p))
     return dict(sorted(lanes.items()))
 
@@ -925,6 +929,8 @@ def render_roles(t, team):
         pinned = bool(r.get("ref"))
         walls = (f"Files under `{r['path']}`" if r["path"] != "." else
                  "Your job, above. You share the repository with other function lanes.")
+        if r.get("owns"):
+            walls = "These paths: " + ", ".join(f"`{x}`" for x in r["owns"])
         if pinned:
             walls = f"Read-only checkout of `{lane_repo(t, r)}` at `{r['ref']}`"
         (outd / f"{n}.md").write_text(render(tpl.read_text(), {
