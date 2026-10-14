@@ -35,4 +35,4 @@ You may work in every checkout below `{{base}}` when needed.
 
 1. Read the governing documents, the spec index and `{{rulings}}` if it exists.
 2. Post STATUS to General listing the governing documents and specs you hold.
-3. Start your watch (`{{watch}} {{name}}`, in the background: it wakes you when a message addressed to you lands in your inbox, and prints everything waiting; run it again after each wake) and wait for Bob.
+3. End your turn and wait for Bob. When a message addressed to you lands, codeteam types `Messages waiting: run {{watch}} {{name}} --now …` into your session: run it, handle what it prints, then end your turn.

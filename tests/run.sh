@@ -179,7 +179,9 @@ check "promotion announced in general.log" "grep -q 'PUSHED all | develop' $R/te
 U3=$($CT unit moot.toml AKit f3 2>/dev/null)
 $CT pull-down moot.toml AKit >/dev/null; $CT pull-down moot.toml AKit -f f3 >/dev/null
 ( cd $U3 && echo a3 >> kits/AKit/a && G commit -qam "A3" )
+$CT await moot.toml BKit f3 >/dev/null
 $CT squash moot.toml AKit f3 -m f3 >/dev/null; $CT push-up moot.toml AKit -f f3 -m f3 >/dev/null
+check "push-up tells a lane that awaits the feature" "grep -q 'NOTE Coord-BKit | feature f3 is on exchange' $R/workcrews/BKit/ledger/channel.log && [ -z \"\$(cat $R/workcrews/BKit/ledger/awaits.txt)\" ]"
 for w in orc Nagatha Kong; do $CT ready moot.toml $w integrate f3 >/dev/null; done
 I0=$(git -C repos/mootx01-ee.git rev-parse integration)
 $CT integrate moot.toml -m f3 f3 >/dev/null
@@ -311,6 +313,10 @@ check "lane tab in the workers session" "[ \"\$(TM list-windows -t =T-Work -F '#
 KSID=$(python3 -c "import json;print(json.load(open('$R/team/sessions.json'))['Kong']['id'])")
 check "the session runs inside its tab" "pgrep -f $KSID >/dev/null"
 check "mouse selection copies to the clipboard" "TM list-keys -T copy-mode | grep -q 'MouseDragEnd1Pane.*pbcopy'"
+$CT say moot.toml Kong Orc-Moot REQUEST Kong "nudge me" >/dev/null
+check "nudge types into the tab of a session with a message for it" "$CT nudge moot.toml | grep -q 'Kong: nudged' && sleep 1 && TM capture-pane -p -t =T-Lead:Kong | grep -q 'Messages waiting'"
+check "nudge does not repeat for the same messages" "[ -z \"\$($CT nudge moot.toml)\" ]"
+check "roles tell sessions to end their turn" "grep -q 'end your turn' $R/team/roles/AKit.md && grep -q 'end your turn' $R/team/roles/Kong.md && ! grep -q 'Start your watch' $R/team/roles/orc.md"
 check "a running session is not launched twice" "$CT launch moot.toml Kong | grep -q 'already running'"
 TM kill-server 2>/dev/null; export CODETEAM_WINDOWS=$T/no-windows.toml; unset CODETEAM_TMUX_SOCKET CODETEAM_NO_TERMINAL CODETEAM_CLAUDE_BIN
 

@@ -27,4 +27,4 @@ You are {{name}}, an assistant to {{orc}} in the {{product}} codeteam. You are a
 
 ## First task
 
-Read your job, confirm your checkout, post STATUS to your channel addressed to {{orc}}, start your watch (`{{watch}} {{name}}`, in the background: it wakes you when a message addressed to you lands in your inbox, and prints everything waiting; run it again after each wake), and wait for work.
+Read your job, confirm your checkout, post STATUS to your channel addressed to {{orc}}, and end your turn. When a message addressed to you lands, codeteam types `Messages waiting: run {{watch}} {{name}} --now …` into your session: run it, handle what it prints, then end your turn.

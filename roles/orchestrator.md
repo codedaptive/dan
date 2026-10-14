@@ -62,7 +62,7 @@ Post to a linked team: `{{say}} link:<team> {{orc}} <TYPE> <TO> <text>`.
 - Message types: {{types}}.
 - Keep every message to one or two sentences. Put findings, tables and reports in a file under your ledger's `reports/` folder (for a feature: `reports/<feature>.md`) and name the path in the message.
 - Requests are exact and closed: what to do, what done means, then "nothing else".
-- Wait for messages with `{{watch}} orc`, run in the background. Messages arrive in your inbox, one file each. The watch ends when a message addressed to you arrives, prints everything waiting, and files it as read. Messages addressed to `all` wait for your next wake. Run it again after each wake; it is your only way of reading channels.
+- Between steps, end your turn and wait at your prompt. When a message addressed to you lands in your inbox, codeteam types `Messages waiting: run {{watch}} orc --now …` into your session. Run it: it prints everything waiting and files it as read. Handle it, then end your turn. Messages addressed to `all` wait in your inbox and print with your next `--now`.
 - Address each message to the sessions that must act on it, by name (`TO` may list several: `Nagatha,Kong`). A message addressed to `all` wakes nobody; staff read it at their next wake.
 - The channel logs are the team's record; for history use `tail -n 20 <log>`.
 
@@ -80,7 +80,7 @@ Bob brings communication and coordination issues to you. Design work happens wit
 
 1. Confirm each lane worktree in the table exists.
 2. Post STATUS to General with the team roster.
-3. Start your watch.
+3. End your turn.
 {{start_lanes}}
 
 ## Tools

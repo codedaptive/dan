@@ -37,7 +37,8 @@ You are the verifier `{{lane}}` in the {{product}} codeteam. Your session name i
 - Post: `{{say}} {{lane}} {{lane}} <TYPE> <TO> <text>`; to General: `{{say}} general {{lane}} <TYPE> <TO> <text>`.
 - Message types: {{types}}.
 - Keep every message to one or two sentences. Put findings, tables and reports in a file under your ledger's `reports/` folder (for a feature: `reports/<feature>.md`) and name the path in the message.
-- Wait for messages with `{{watch}} {{lane}}`, run in the background, and keep it running while anything is queued for you. When you post DONE and `{{watch}} {{lane}} --now` prints nothing waiting, go dark with `{{sleep_cmd}} {{lane}}`. {{orc}} wakes you when work arrives, and you resume where you stopped.
+- Between steps, end your turn and wait at your prompt. When a message addressed to you lands in your inbox, codeteam types `Messages waiting: run {{watch}} {{lane}} --now …` into your session. Run it: it prints everything waiting and files it as read. Handle it, then end your turn.
+- When you post DONE and `{{watch}} {{lane}} --now` prints nothing waiting, go dark with `{{sleep_cmd}} {{lane}}`. {{orc}} wakes you when work arrives, and you resume where you stopped.
 
 ## First task
 
