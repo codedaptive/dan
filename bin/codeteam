@@ -1243,12 +1243,13 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
     if resume:
         # A resumed session needs a prompt, or it opens and waits for typing.
         flags += ["--resume", sid, f"You have been woken. Run `{t.cmd('watch')} {name} --now`: "
-                  "it prints the messages waiting in your inbox. Handle them, then end your turn."]
+                  "it prints the messages waiting in your inbox. Carry out the requests in them, as your role file directs, then end your turn."]
     elif recover:
         flags += ["--session-id", sid,
                   f"You are starting fresh. Run /recover-from-compact to pick up your handoff "
                   f"(a copy is in {t.ledger(name) / 'reports' / 'handoff.md'}). Then run "
-                  f"`{t.cmd('watch')} {name} --now`, handle what it prints, and end your turn."]
+                  f"`{t.cmd('watch')} {name} --now` and carry out the requests it prints, as your role file directs. "
+                  f"When the work is done or waiting on others, end your turn."]
     else:
         flags += ["--session-id", sid, "Start your first task."]
     cmd = " ".join(f"'{f}'" for f in [CLAUDE_BIN, *flags])
