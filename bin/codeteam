@@ -89,6 +89,7 @@ import tomllib
 TOOL_DIR = Path(__file__).resolve().parent.parent
 TOOL = TOOL_DIR / "bin" / "codeteam"
 ROLES_DIR = TOOL_DIR / "roles"
+MCP_FILE = TOOL_DIR / "mcp.json"     # MCP servers every session gets
 WINDOWS_FILE = Path(os.environ.get("CODETEAM_WINDOWS", TOOL_DIR / "windows.toml"))
 CLAUDE_BIN = os.environ.get("CODETEAM_CLAUDE_BIN") or shutil.which("claude") or str(Path.home() / ".local/bin/claude")
 # tmux: sessions run as tabs inside one tmux session per window group (windows.toml),
@@ -960,7 +961,7 @@ def render_roles(t, team):
             "workdir_note": (f"Your session starts in `{lane_cwd(t, n, r)}`, a data folder outside git. "
                              f"Make code changes in your worktree `{lane_wt(t, n, r)}`."
                              if r.get("workdir") else ""),
-            "coord": coord_name(n), "sleep_cmd": t.cmd("sleep"),
+            "coord": coord_name(n), "sleep_cmd": t.cmd("sleep"), "ledger": str(t.ledger(n)),
             "lane_branch": lane_branch(t, n, r),
             "unit_wt": t.unit_wt(n, "<feature>"),
             "branch_rows": branch_rows(t, f"`{t.prefix + n}` (yours)"),
@@ -1195,7 +1196,7 @@ def launch_target(t, team, name):
             t.lane_permission_mode, t.lane_model)
 
 
-def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, resume) -> Path:
+def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, resume, recover=False) -> Path:
     flags = []
     if agent:
         flags += ["--agent", agent]
@@ -1209,12 +1210,22 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
         flags += ["--setting-sources", "project,local", "--strict-mcp-config"]
     # Auto memory is per repository, shared by every worktree; each session
     # gets its own in its ledger instead.
-    flags += ["--settings", json.dumps({"autoMemoryDirectory": str(t.ledger(name) / "memory" / "auto")})]
+    settings = {"autoMemoryDirectory": str(t.ledger(name) / "memory" / "auto")}
+    if display in os.environ.get("CODETEAM_RC_OFF", "").split(","):
+        settings["remoteControlAtStartup"] = False
+    flags += ["--settings", json.dumps(settings)]
+    if MCP_FILE.exists():
+        flags += ["--mcp-config", str(MCP_FILE)]
     flags += ["--name", display, "--append-system-prompt-file", str(role)]
     if resume:
         # A resumed session needs a prompt, or it opens and waits for typing.
         flags += ["--resume", sid, f"You have been woken. Run `{t.cmd('watch')} {name} --now`: "
                   "it prints the messages waiting in your inbox. Handle them, then end your turn."]
+    elif recover:
+        flags += ["--session-id", sid,
+                  f"You are starting fresh. Run /recover-from-compact to pick up your handoff "
+                  f"(a copy is in {t.ledger(name) / 'reports' / 'handoff.md'}). Then run "
+                  f"`{t.cmd('watch')} {name} --now`, handle what it prints, and end your turn."]
     else:
         flags += ["--session-id", sid, "Start your first task."]
     cmd = " ".join(f"'{f}'" for f in [CLAUDE_BIN, *flags])
@@ -1279,9 +1290,18 @@ def cmd_launch(t: Team, args):
         if started.exists() and time.time() - started.stat().st_mtime < 120 and not args.dry_run:
             say_line(f"{display}: started less than two minutes ago; left alone")
             continue
-        resume = transcript_exists(sid)
-        script = write_launch_script(t, n, cwd, display, agent, role, mode, model, sid, resume)
-        how = "resume" if resume else "new"
+        had = transcript_exists(sid)
+        resume = had and args.resume
+        if had and not resume and not args.dry_run:
+            # Fresh by default: a new session reads its role, guide and handoff
+            # instead of reloading a long history.
+            sessions[n].setdefault("previous", []).append(sid)
+            sid = str(uuid.uuid4())
+            sessions[n]["id"] = sid
+            save_json(t.sessions_file, sessions)
+        script = write_launch_script(t, n, cwd, display, agent, role, mode, model, sid, resume,
+                                     recover=had and not resume)
+        how = "resume" if resume else ("fresh" if had else "new")
         group = window_for(t, team, n)
         profile = t.profile_of(n)
         if group and windows_mode() == "terminal":
@@ -2454,6 +2474,7 @@ def main():
     sp.add_argument("targets", nargs="*")
     sp.add_argument("--dry-run", action="store_true")
     sp.add_argument("--here", action="store_true", help="run one session in this window")
+    sp.add_argument("--resume", action="store_true", help="resume the old history instead of starting fresh")
     p("status")
     p("trust")
     p("link-guides")

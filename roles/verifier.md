@@ -38,7 +38,11 @@ You are the verifier `{{lane}}` in the {{product}} codeteam. Your session name i
 - Message types: {{types}}.
 - Keep every message to one or two sentences. Put findings, tables and reports in a file under your ledger's `reports/` folder (for a feature: `reports/<feature>.md`) and name the path in the message.
 - Between steps, end your turn and wait at your prompt. When a message addressed to you lands in your inbox, codeteam types `Messages waiting: run {{watch}} {{lane}} --now …` into your session. Run it: it prints everything waiting and files it as read. Handle it, then end your turn.
-- When you post DONE and `{{watch}} {{lane}} --now` prints nothing waiting, go dark with `{{sleep_cmd}} {{lane}}`. {{orc}} wakes you when work arrives, and you resume where you stopped.
+- When you post DONE and `{{watch}} {{lane}} --now` prints nothing waiting, put your state on file, then go dark:
+  1. Run /refocus.
+  2. Run /prepare-for-compact, and write the same handoff to `{{ledger}}/reports/handoff.md`.
+  3. Run `{{sleep_cmd}} {{lane}}`. It cleans your build output and stops your session.
+  {{orc}} wakes you when work arrives. You start fresh: your role file, your guide and your handoff carry you forward.
 
 ## First task
 
