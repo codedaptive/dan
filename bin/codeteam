@@ -274,6 +274,10 @@ class Team:
         self.model = m.get("model", "")
         self.orc_model = m.get("orc_model", self.model)
         self.lane_model = m.get("lane_model", self.model)
+        self.effort = m.get("effort", "")
+        self.lane_coder = m.get("lane_coder", "bilby-mid")
+        # [lane_class.<name>] tables: model, effort and coder for a named set of lanes.
+        self.lane_classes = m.get("lane_class", {})
         default_mode = m.get("permission_mode", "")
         # Lanes stay inside their worktree. The orchestrator routes across
         # worktrees. Each assistant sets its own mode in the manifest.
@@ -353,6 +357,21 @@ class Team:
 
     def spec_authors(self):
         return ["Bob", *self.designers(), self.orc_name()]
+
+    def lane_class_of(self, lane):
+        """(model, effort, coder) for a lane: its lane_class when listed, else the team's."""
+        for c in self.lane_classes.values():
+            if lane in c.get("lanes", []):
+                return (c.get("model", self.lane_model), c.get("effort", self.effort),
+                        c.get("coder", self.lane_coder))
+        return (self.lane_model, self.effort, self.lane_coder)
+
+    def effort_of(self, name):
+        if name == "orc":
+            return self.effort
+        if name in self.assistants:
+            return self.assistants[name].get("effort", self.effort)
+        return self.lane_class_of(name)[1]
 
     def managed(self, name):
         return not self.assistants.get(name, {}).get("external", False)
@@ -962,6 +981,7 @@ def render_roles(t, team):
                              f"Make code changes in your worktree `{lane_wt(t, n, r)}`."
                              if r.get("workdir") else ""),
             "coord": coord_name(n), "sleep_cmd": t.cmd("sleep"), "ledger": str(t.ledger(n)),
+            "coder": t.lane_class_of(n)[2],
             "lane_branch": lane_branch(t, n, r),
             "unit_wt": t.unit_wt(n, "<feature>"),
             "branch_rows": branch_rows(t, f"`{t.prefix + n}` (yours)"),
@@ -1193,7 +1213,7 @@ def launch_target(t, team, name):
                 a.get("permission_mode", t.lane_permission_mode), a.get("model", t.model))
     r = team["lanes"][name]
     return (lane_cwd(t, name, r), coord_name(name), t.lane_agent, roles / f"{name}.md",
-            t.lane_permission_mode, t.lane_model)
+            t.lane_permission_mode, t.lane_class_of(name)[0])
 
 
 def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, resume, recover=False) -> Path:
@@ -1202,6 +1222,8 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
         flags += ["--agent", agent]
     if model:
         flags += ["--model", model]
+    if t.effort_of(name):
+        flags += ["--effort", t.effort_of(name)]
     if mode:
         flags += ["--permission-mode", mode]
     if t.isolate:
