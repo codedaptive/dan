@@ -100,7 +100,7 @@ lanes = ["SubstrateTypes", "SubstrateKernel", "SubstrateLib", "SubstrateML", "En
 [lane_class.sonnet]
 model = "claude-sonnet-5-5"
 effort = "high"
-coder = "bilby5"
+coder = "bilby-mid"     # bilby-mid doctrine; the launch flag sets Sonnet 5.5
 # Well-specified, narrower surfaces where a mistake is visible and cheap to catch.
 lanes = ["AriaLexiconLib", "IntellectusLib", "ObserverSink", "LoopbackHTTP", "QueueKit", "ContextDistillLib",
          "EideticLib", "OnnxRuntimeLib", "ModelRuntimeKit",
