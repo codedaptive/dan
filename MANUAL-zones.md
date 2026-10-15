@@ -8,8 +8,7 @@ Lives in `~/dev_docs/simple-machines-docs/shared/agent_catalog/`.
 
 | File | What you edit |
 |---|---|
-| `roles.md` | `role: persona` |
-| `claude.ladder.md` | `role: level, level, …` up to 4 levels, in escalation order. Level = `family-version-effort` |
+| `roster.md` | One block per role: duty, place in the flow, who starts it, persona, and its `Claude:` levels (up to 4, in escalation order) |
 | `vendors.md` | `family: vendor, model-ID pattern` |
 | `templates/<persona>.md` | The persona's doctrine. `Agent(@role)` spawns by role; `{{role.round1}}`, `{{role.ladder}}` name agents |
 | `sections/*.md` | Shared text added through `include:` |
