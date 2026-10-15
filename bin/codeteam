@@ -2313,7 +2313,7 @@ def cmd_nudge(t: Team, args):
         new = [f.name for f in files if f.name not in done]
         if not new:
             continue
-        line = f"Messages waiting: run `{t.cmd('watch')} {n} --now`, handle them, then end your turn."
+        line = f"Messages waiting: run `{t.cmd('watch')} {n} --now` and carry out the requests it prints, as your role file directs."
         if tabs[tab] == "terminal":
             esc = line.replace("\\", "\\\\").replace('"', '\\"')
             osa(f'''tell application "{TERMINAL_APP}"
