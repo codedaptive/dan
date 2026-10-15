@@ -1,7 +1,7 @@
-# mode = "terminal": each session opens in its own Terminal window, in its
+# mode = "tmux": each session opens in its own Terminal window, in its
 # group's profile, titled with the session name. mode = "tmux": each group is
 # one tmux session and each session a tab in it.
-mode = "terminal"
+mode = "tmux"
 
 # Where each session's window goes: one tmux session per entry, viewed in one
 # Terminal window in that profile. Each session is a tab in it.
