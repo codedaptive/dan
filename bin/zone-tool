@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+"""zone-tool: test record, warm build cache, docs, ledger and changelog for one zone.
+
+Run from inside the zone's worktree (standing or per-request)."""
+import datetime as dt
+import hashlib
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+RECORD = ".test-record.json"
+LEDGER = ".ledger.md"
+REVIEW_MARK = ".comment-review"
+DOCS = ["SPEC.md", "INTERFACE.md", "TESTING.md", "APPLIED_ADRS.md", "CHANGELOG.md"]
+SKELETON = Path(__file__).resolve().parent.parent / "zone" / "docs"
+
+
+def git(*args, cwd="."):
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True).stdout
+
+
+def top():
+    return Path(git("rev-parse", "--show-toplevel").strip())
+
+
+def code_hash(root):
+    """Hash of the code as it stands: HEAD, staged and unstaged changes, untracked files."""
+    h = hashlib.sha256()
+    h.update(git("rev-parse", "HEAD", cwd=root).encode())
+    h.update(git("diff", "HEAD", "--binary", cwd=root).encode())
+    untracked = git("ls-files", "--others", "--exclude-standard", "-z", cwd=root).split("\0")
+    for rel in sorted(u for u in untracked if u and Path(u).name not in (RECORD, LEDGER, REVIEW_MARK)):
+        p = root / rel
+        if p.is_file():
+            h.update(rel.encode())
+            h.update(p.read_bytes())
+    return h.hexdigest()
+
+
+def now():
+    return dt.datetime.now().astimezone()
+
+
+def cmd_test(args):
+    if not args or args[0] != "--":
+        sys.exit("usage: zone-tool test -- <test command>")
+    cmd = args[1:]
+    root = top()
+    before = code_hash(root)
+    start = now()
+    rc = subprocess.run(cmd).returncode
+    record = {
+        "hash": before,
+        "command": " ".join(cmd),
+        "result": "PASS" if rc == 0 else "FAIL",
+        "exit": rc,
+        "time": start.isoformat(timespec="seconds"),
+    }
+    (root / RECORD).write_text(json.dumps(record, indent=1) + "\n")
+    return rc
+
+
+def cmd_test_status(args):
+    root = top()
+    path = root / RECORD
+    if not path.exists():
+        print("no record: run make test")
+        return 2
+    rec = json.loads(path.read_text())
+    when = dt.datetime.fromisoformat(rec["time"]).strftime("%H:%M")
+    if rec["hash"] != code_hash(root):
+        print(f"stale: code changed since the last run ({rec['result']} at {when})")
+        return 2
+    print(f"{rec['result']} at {when}, matches current code")
+    return 0 if rec["result"] == "PASS" else 1
+
+
+def cmd_warm(args):
+    """Copy-on-write clone of the exchange build cache into this worktree."""
+    src = dst_rel = None
+    it = iter(args)
+    for a in it:
+        if a == "--from":
+            src = next(it)
+        elif a == "--target":
+            dst_rel = next(it)
+    if not src:
+        sys.exit("usage: zone-tool warm --from <exchange worktree> [--target <dir, default target>]")
+    dst_rel = dst_rel or "target"
+    source = Path(src) / dst_rel
+    dest = top() / dst_rel
+    if dest.exists():
+        print(f"warm: {dest} already present")
+        return 0
+    if not source.is_dir():
+        print(f"warm: nothing to clone at {source}")
+        return 0
+    flag = ["-c"] if platform.system() == "Darwin" else ["--reflink=auto"]
+    subprocess.run(["cp", *flag, "-R", str(source), str(dest)], check=True)
+    print(f"warm: cloned {source} -> {dest}")
+    return 0
+
+
+def cmd_init_docs(args):
+    zone = Path(args[0]) if args else Path(".")
+    docs = zone / "docs"
+    docs.mkdir(parents=True, exist_ok=True)
+    for name in DOCS:
+        target = docs / name
+        if target.exists():
+            print(f"keep   {target}")
+        else:
+            shutil.copy(SKELETON / name, target)
+            print(f"create {target}")
+    return 0
+
+
+def cmd_changelog(args):
+    if not args:
+        sys.exit('usage: zone-tool changelog "<one sentence>" [zone dir]')
+    zone = Path(args[1]) if len(args) > 1 else Path(".")
+    path = zone / "docs" / "CHANGELOG.md"
+    line = f"- {dt.date.today().isoformat()} — {args[0].strip()}\n"
+    with path.open("a") as f:
+        f.write(line)
+    print(line, end="")
+    return 0
+
+
+def read_ledger(root):
+    path = root / LEDGER
+    rows = []
+    if path.exists():
+        for line in path.read_text().splitlines():
+            parts = [p.strip() for p in line.split("·")]
+            if len(parts) == 3:
+                rows.append(parts)
+    return rows
+
+
+def write_ledger(root, rows):
+    (root / LEDGER).write_text("".join(f"{n} · {s} · {w}\n" for n, s, w in rows))
+
+
+def cmd_ledger(args):
+    root = top()
+    rows = read_ledger(root)
+    if not args:
+        for r in rows:
+            print(" · ".join(r))
+        return 0
+    op, rest = args[0], args[1:]
+    names = [r[0] for r in rows]
+    if op == "add" and len(rest) == 1:
+        if rest[0] in names:
+            sys.exit(f"ledger: {rest[0]} is already open")
+        rows.append([rest[0], "queued", "-"])
+    elif op == "stage" and len(rest) in (2, 3):
+        if rest[0] not in names:
+            sys.exit(f"ledger: {rest[0]} is not open")
+        for r in rows:
+            if r[0] == rest[0]:
+                r[1] = rest[1]
+                if len(rest) == 3:
+                    r[2] = rest[2]
+    elif op == "close" and len(rest) == 1:
+        if rest[0] not in names:
+            sys.exit(f"ledger: {rest[0]} is not open")
+        rows = [r for r in rows if r[0] != rest[0]]
+    elif op == "first" and len(rest) == 1:
+        rows.sort(key=lambda r: r[0] != rest[0])
+    else:
+        sys.exit("usage: zone-tool ledger [add <name> | stage <name> <stage> [worktree] | close <name> | first <name>]")
+    write_ledger(root, rows)
+    return 0
+
+
+def cmd_backlog(args):
+    root = top()
+    zone = args[0] if args else root.name
+    rows = read_ledger(root)
+    if not rows:
+        print(f"{zone}: idle. backlog: none")
+        return 0
+    active = next((r for r in rows if r[1] != "queued"), rows[0])
+    rest = [r[0] for r in rows if r is not active]
+    print(f"{zone}: now {active[0]} (stage: {active[1]}, ~ETA). backlog: {', '.join(rest) or 'none'}")
+    return 0
+
+
+def cmd_comment_review_due(args):
+    mark = top() / REVIEW_MARK
+    if not mark.exists():
+        print("yes")
+        return 0
+    last = dt.datetime.fromisoformat(mark.read_text().strip())
+    due = now() - last >= dt.timedelta(days=7)
+    print("yes" if due else f"no (last {last.date()})")
+    return 0 if due else 1
+
+
+def cmd_comment_review_done(args):
+    (top() / REVIEW_MARK).write_text(now().isoformat(timespec="seconds") + "\n")
+    return 0
+
+
+COMMANDS = {
+    "test": cmd_test,
+    "test-status": cmd_test_status,
+    "warm": cmd_warm,
+    "init-docs": cmd_init_docs,
+    "changelog": cmd_changelog,
+    "ledger": cmd_ledger,
+    "backlog": cmd_backlog,
+    "comment-review-due": cmd_comment_review_due,
+    "comment-review-done": cmd_comment_review_done,
+}
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2 or sys.argv[1] not in COMMANDS:
+        sys.exit("usage: zone-tool " + " | ".join(COMMANDS))
+    sys.exit(COMMANDS[sys.argv[1]](sys.argv[2:]))
