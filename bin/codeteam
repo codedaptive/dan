@@ -1212,7 +1212,8 @@ def launch_target(t, team, name):
         return (t.assistant_cwd(name), name, a.get("agent", ""), roles / f"{name}.md",
                 a.get("permission_mode", t.lane_permission_mode), a.get("model", t.model))
     r = team["lanes"][name]
-    return (lane_cwd(t, name, r), coord_name(name), t.lane_agent, roles / f"{name}.md",
+    # The lane session is its class's coder: it writes the code and uses subagents.
+    return (lane_cwd(t, name, r), coord_name(name), t.lane_class_of(name)[2], roles / f"{name}.md",
             t.lane_permission_mode, t.lane_class_of(name)[0])
 
 
