@@ -54,7 +54,7 @@ Work arrives on your lane channel from {{orc}} as a named feature.
 - When General says `{{target}}` moved, run `{{pull_down}} {{lane}}`.
 - Back up a worker branch at any time with `{{backup_cmd}} {{lane}} -f <feature>`.
 - For a change outside your walls: post a REQUEST on your lane channel naming the owning lane and the exact change, wait for the ANSWER, run `{{pull_down}} {{lane}}`, then continue.
-- When Bob asks you for work that belongs to another lane, post it to General for {{orc}} and return to your lane.
+- When the user asks you for work that belongs to another lane, post it to General for {{orc}} and return to your lane.
 
 ## Branches
 

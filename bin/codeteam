@@ -93,7 +93,7 @@ MCP_FILE = TOOL_DIR / "mcp.json"     # MCP servers every session gets
 WINDOWS_FILE = Path(os.environ.get("CODETEAM_WINDOWS", TOOL_DIR / "windows.toml"))
 CLAUDE_BIN = os.environ.get("CODETEAM_CLAUDE_BIN") or shutil.which("claude") or str(Path.home() / ".local/bin/claude")
 # tmux: sessions run as tabs inside one tmux session per window group (windows.toml),
-# on codeteam's own tmux server, so Bob's own tmux sessions are never touched.
+# on codeteam's own tmux server, so the user's own tmux sessions are never touched.
 TMUX = shutil.which("tmux") or "/opt/homebrew/bin/tmux"
 TMUX_SOCKET = os.environ.get("CODETEAM_TMUX_SOCKET", "codeteam")
 CLAUDE_ENTRIES = ("agents", "skills", "rules", "hooks", "commands", "settings.json")
@@ -303,7 +303,7 @@ class Team:
         self.builder = m.get("builder", "")      # assistant that runs integrate/promote
         self.guard = m.get("guard", "")          # assistant that reviews each push-up
         # isolate: sessions load only project settings and no MCP servers,
-        # so they cannot reach Bob's real Moot estate or user plugins.
+        # so they cannot reach the user's real Moot estate or user plugins.
         self.isolate = m.get("isolate", False)
         # local_only: branches cannot be pushed implicitly, and every role
         # prompt says the team works locally. No backups are pushed.
@@ -945,8 +945,8 @@ def render_roles(t, team):
         "start_lanes": (
             f"4. Start the lanes {t.batch} at a time: run `{t.cmd('launch')} <lane>` for the next "
             f"{t.batch} lanes in the table, wait until each of them posts DONE on its channel, "
-            f"then start the next {t.batch}.\n5. When every lane has posted DONE, report the set to Bob."
-            if t.batch else "4. Wait for each lane's DONE on its first task, and report the set to Bob.")})
+            f"then start the next {t.batch}.\n5. When every lane has posted DONE, report the set to the user."
+            if t.batch else "4. Wait for each lane's DONE on its first task, and report the set to the user.")})
     (outd / "orc.md").write_text(orc)
     for n, a in t.assistants.items():
         tpl = ROLES_DIR / "assistants" / f"{a.get('role', n).lower()}.md"
@@ -1229,7 +1229,7 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
         flags += ["--permission-mode", mode]
     if t.isolate:
         # Verified 2026-10-13: these two flags take a session from 130 MCP
-        # tools (Bob's Moot estate, user plugins) to none.
+        # tools (the user's Moot estate, user plugins) to none.
         flags += ["--setting-sources", "project,local", "--strict-mcp-config"]
     # Auto memory is per repository, shared by every worktree; each session
     # gets its own in its ledger instead.
@@ -1273,7 +1273,7 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
     env += f"export CODETEAM_SESSION='{name}'\n"
     script = t.home / "launch" / f"{name}.sh"
     # LIFTED (launch_bilby): login shell; stale settings.local.json removed;
-    # the window stays open on a non-zero exit so Bob can read the error.
+    # the window stays open on a non-zero exit so the user can read the error.
     script.write_text(
         "#!/bin/bash -l\n"
         f"cd '{cwd}' || {{ echo 'missing {cwd}'; read -n 1; exit 1; }}\n"
@@ -1452,7 +1452,7 @@ def open_terminal(cmd: str, profile: str, script: Path = None, title: str = ""):
 
 
 def write_restart_file(t):
-    """A file Bob double-clicks in Finder to bring the orchestrator back after a
+    """A file the user double-clicks in Finder to bring the orchestrator back after a
     restart. Terminal opens .command files; it runs the orchestrator in that window."""
     f = t.restart_file()
     f.write_text("#!/bin/bash\n"
