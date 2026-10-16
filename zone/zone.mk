@@ -9,7 +9,8 @@ ZONE        ?= $(CODETEAM_ZONE)
 ZONE_TOOL   ?= $(CODETEAM_HOME)/bin/zone-tool
 ZONE_TEST   ?= $(MAKE) --no-print-directory test-one DIR=$(ZONE) && $(MAKE) --no-print-directory test-one DIR=$(ZONE)/rust
 EXCHANGE    ?= $(CODETEAM_EXCHANGE)
-WARM_DIRS   ?= cargo-target $(ZONE)/.build
+WARM_FROM   ?= $(or $(CODETEAM_SWT),$(EXCHANGE))
+WARM_DIRS   ?= cargo-target $(ZONE)/.build graft
 
 .PHONY: zone-test zone-test-status warm
 
@@ -21,7 +22,7 @@ zone-test-status:
 	@$(ZONE_TOOL) test-status
 
 warm:
-	@test -n "$(EXCHANGE)" || { echo "warm: set CODETEAM_EXCHANGE"; exit 2; }
-	@for d in $(WARM_DIRS); do $(ZONE_TOOL) warm --from $(EXCHANGE) --target $$d; done
+	@test -n "$(WARM_FROM)" || { echo "warm: set CODETEAM_SWT or CODETEAM_EXCHANGE"; exit 2; }
+	@for d in $(WARM_DIRS); do $(ZONE_TOOL) warm --from $(WARM_FROM) --target $$d; done
 
 endif

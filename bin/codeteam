@@ -1277,6 +1277,7 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
     if name in team_lanes:
         env += f"export CODETEAM_ZONE='{team_lanes[name].get('path', '')}'\n"
         env += f"export CODETEAM_EXCHANGE='{t.ex_wt()}'\n"
+        env += f"export CODETEAM_SWT='{lane_wt(t, name, team_lanes[name])}'\n"
         # GNU make reads MAKEFILES before the repo Makefile, so zone-test,
         # zone-test-status and warm work in every worktree of the repo.
         env += f"export MAKEFILES='{TOOL_DIR}/zone/zone.mk'\n"
