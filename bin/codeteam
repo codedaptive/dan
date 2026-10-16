@@ -93,7 +93,7 @@ MCP_FILE = TOOL_DIR / "mcp.json"     # MCP servers every session gets
 WINDOWS_FILE = Path(os.environ.get("CODETEAM_WINDOWS", TOOL_DIR / "windows.toml"))
 CLAUDE_BIN = os.environ.get("CODETEAM_CLAUDE_BIN") or shutil.which("claude") or str(Path.home() / ".local/bin/claude")
 # tmux: sessions run as tabs inside one tmux session per window group (windows.toml),
-# on codeteam's own tmux server, so Bob's own tmux sessions are never touched.
+# on codeteam's own tmux server, so the user's own tmux sessions are never touched.
 TMUX = shutil.which("tmux") or "/opt/homebrew/bin/tmux"
 TMUX_SOCKET = os.environ.get("CODETEAM_TMUX_SOCKET", "codeteam")
 CLAUDE_ENTRIES = ("agents", "skills", "rules", "hooks", "commands", "settings.json")
@@ -303,7 +303,7 @@ class Team:
         self.builder = m.get("builder", "")      # assistant that runs integrate/promote
         self.guard = m.get("guard", "")          # assistant that reviews each push-up
         # isolate: sessions load only project settings and no MCP servers,
-        # so they cannot reach Bob's real Moot estate or user plugins.
+        # so they cannot reach the user's real Moot estate or user plugins.
         self.isolate = m.get("isolate", False)
         # local_only: branches cannot be pushed implicitly, and every role
         # prompt says the team works locally. No backups are pushed.
@@ -945,8 +945,8 @@ def render_roles(t, team):
         "start_lanes": (
             f"4. Start the lanes {t.batch} at a time: run `{t.cmd('launch')} <lane>` for the next "
             f"{t.batch} lanes in the table, wait until each of them posts DONE on its channel, "
-            f"then start the next {t.batch}.\n5. When every lane has posted DONE, report the set to Bob."
-            if t.batch else "4. Wait for each lane's DONE on its first task, and report the set to Bob.")})
+            f"then start the next {t.batch}.\n5. When every lane has posted DONE, report the set to the user."
+            if t.batch else "4. Wait for each lane's DONE on its first task, and report the set to the user.")})
     (outd / "orc.md").write_text(orc)
     for n, a in t.assistants.items():
         tpl = ROLES_DIR / "assistants" / f"{a.get('role', n).lower()}.md"
@@ -1229,11 +1229,13 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
         flags += ["--permission-mode", mode]
     if t.isolate:
         # Verified 2026-10-13: these two flags take a session from 130 MCP
-        # tools (Bob's Moot estate, user plugins) to none.
+        # tools (the user's Moot estate, user plugins) to none.
         flags += ["--setting-sources", "project,local", "--strict-mcp-config"]
     # Auto memory is per repository, shared by every worktree; each session
     # gets its own in its ledger instead.
-    settings = {"autoMemoryDirectory": str(t.ledger(name) / "memory" / "auto")}
+    settings = {"autoMemoryDirectory": str(t.ledger(name) / "memory" / "auto"),
+                # isolation: worktree cuts request worktrees from the session's own head
+                "worktree": {"baseRef": "head"}}
     if display in os.environ.get("CODETEAM_RC_OFF", "").split(","):
         settings["remoteControlAtStartup"] = False
     flags += ["--settings", json.dumps(settings)]
@@ -1271,13 +1273,15 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
     env += f"export CODETEAM_SESSION='{name}'\n"
     script = t.home / "launch" / f"{name}.sh"
     # LIFTED (launch_bilby): login shell; stale settings.local.json removed;
-    # the window stays open on a non-zero exit so Bob can read the error.
+    # the window stays open on a non-zero exit so the user can read the error.
     script.write_text(
         "#!/bin/bash -l\n"
         f"cd '{cwd}' || {{ echo 'missing {cwd}'; read -n 1; exit 1; }}\n"
         "# A stale settings.local.json is removed only from a .claude codeteam made.\n"
         "[ \"$(cat .claude/.gitignore 2>/dev/null)\" = '*' ] && rm -f .claude/settings.local.json\n"
         f"{env}"
+        "# Record the session's PID (the claude child of this script) for the idle tick.\n"
+        f"( sleep 3; {t.cmd('procreg')} {name} --parent $$ >/dev/null 2>&1 ) &\n"
         f"{cmd}\n"
         "EXIT_CODE=$?\n"
         "# 0 = exited; 143 = stopped by `codeteam sleep` (SIGTERM). Both are clean.\n"
@@ -1448,7 +1452,7 @@ def open_terminal(cmd: str, profile: str, script: Path = None, title: str = ""):
 
 
 def write_restart_file(t):
-    """A file Bob double-clicks in Finder to bring the orchestrator back after a
+    """A file the user double-clicks in Finder to bring the orchestrator back after a
     restart. Terminal opens .command files; it runs the orchestrator in that window."""
     f = t.restart_file()
     f.write_text("#!/bin/bash\n"
@@ -2297,6 +2301,12 @@ def live_tabs():
     return tabs
 
 
+def watcher_running(t, n) -> bool:
+    """True when a `watch` for session n is running (read-only process scan)."""
+    out = subprocess.run(["ps", "-axo", "args="], capture_output=True, text=True).stdout
+    return any(f" watch {t.manifest} {n}" in f" {line} " and "--now" not in line for line in out.splitlines())
+
+
 def cmd_nudge(t: Team, args):
     """Run by cron each minute; spends no tokens. For each session with a tab,
     when a message addressed to it has landed since its last nudge, type one
@@ -2311,6 +2321,8 @@ def cmd_nudge(t: Team, args):
                 tabs[tab] = "terminal"
         if tab not in tabs:
             continue
+        if watcher_running(t, n):
+            continue  # its own watcher wakes it; the nudge is the fallback
         files = waiting_files(t, n)
         mark = t.inbox(n) / "nudged.txt"
         done = set(mark.read_text().split()) if mark.exists() else set()
@@ -2410,9 +2422,16 @@ def cmd_sleep(t: Team, args):
                            env=_git_env())
         say_line(f"{n}: `{t.sleep_clean}` " + ("done" if r.returncode == 0 else
                  f"failed ({r.returncode}): {(r.stderr or r.stdout).strip()[-300:]}"))
-    if sid and session_live(sid):
-        subprocess.run(["pkill", "-TERM", "-f", sid])
-        say_line(f"{n}: dark" if wait_for_exit(sid) else f"{n}: STILL RUNNING")
+    e = load_json(registry_file(t), {}).get(n)
+    if e and e.get("pid") and _rt().alive(e["pid"]):
+        reg = load_json(registry_file(t), {})
+        gone = _rt().precise_kill(n, reg[n])
+        if gone:
+            reg[n].update(state="asleep", pid=None, asleep_since=time.time(), slept_by="sleep")
+        save_json(registry_file(t), reg)
+        say_line(f"{n}: dark" if gone else f"{n}: STILL RUNNING (see registry)")
+    elif sid and session_live(sid):
+        say_line(f"{n}: running but not in the registry; stop it by hand (no pattern kill)")
     elif os.environ.get("CODETEAM_SESSION") == n:
         # A lane in auto mode cannot see its own process, so it cannot stop
         # itself. Its build output is cleaned; the orchestrator stops it.
@@ -2422,6 +2441,239 @@ def cmd_sleep(t: Team, args):
         say_line(f"{n}: cleaned; asked {t.orc_name()} to stop this session")
     else:
         say_line(f"{n}: already dark")
+
+
+# ---------------------------------------------------------------- runtime
+# Hourly idle tick, minutely wake, worktree sweep, PID registry. Spends no
+# tokens: cron runs them. Process helpers come from bin/codeteam-rt.
+
+def _rt():
+    from importlib.machinery import SourceFileLoader
+    return SourceFileLoader("codeteam_rt", str(TOOL_DIR / "bin" / "codeteam-rt")).load_module()
+
+
+IDLE_SENDER = "codeteam"
+COMPACT_AFTER_H = float(os.environ.get("CT_COMPACT_HOURS", "3"))
+EXIT_AFTER_H = float(os.environ.get("CT_EXIT_HOURS", "6"))
+
+
+def registry_file(t):
+    return t.home / "registry.json"
+
+
+def transcript_of(cwd, sid):
+    import re as _re
+    slug = _re.sub(r"[^A-Za-z0-9]", "-", str(cwd))
+    return Path.home() / ".claude" / "projects" / slug / f"{sid}.jsonl"
+
+
+def cmd_procreg(t: Team, args):
+    """Run by the launch script: record the PID of its claude child."""
+    rt = _rt()
+    child = None
+    for _ in range(20):
+        r = subprocess.run(["pgrep", "-P", str(args.parent)], capture_output=True, text=True)
+        for pid in r.stdout.split():
+            if "claude" in rt.proc_command(int(pid)):
+                child = int(pid)
+        if child:
+            break
+        time.sleep(1)
+    if not child:
+        sys.exit(f"{args.name}: no claude child of {args.parent}")
+    team = load_team(t)
+    cwd = launch_target(t, team, args.name)[0]
+    sid = load_json(t.sessions_file, {}).get(args.name, {}).get("id", "")
+    reg = load_json(registry_file(t), {})
+    reg[args.name] = {"state": "awake", "pid": child, "cwd": os.path.realpath(cwd),
+                      "launched_at": time.time(), "sid": sid,
+                      "transcript": str(transcript_of(os.path.realpath(cwd), sid))}
+    save_json(registry_file(t), reg)
+    say_line(f"{args.name}: pid {child}")
+
+
+def session_channel(t, team, n):
+    if n in team["lanes"]:
+        return t.lane_channel(n)
+    if n in t.assistants:
+        return t.assistant_channel(n)
+    return t.general
+
+
+def last_activity(t, n, e):
+    times = [e.get("launched_at", 0), e.get("activity_floor", 0)]
+    read = t.inbox(n) / "read"
+    for f in read.glob("*.json") if read.exists() else []:
+        try:
+            if json.loads(f.read_text()).get("from") != IDLE_SENDER:
+                times.append(f.stat().st_mtime)
+        except (OSError, ValueError):
+            continue
+    return max(times)
+
+
+def type_into(t, team, n, line):
+    """Type one line into a session's tab or Terminal window, then Enter."""
+    tab = tab_of(t, team, n)
+    tabs = live_tabs()
+    if tab in tabs:
+        tmux("send-keys", "-t", tabs[tab], "-l", line)
+        time.sleep(0.5)
+        tmux("send-keys", "-t", tabs[tab], "Enter")
+        return True
+    esc = line.replace("\\", "\\\\").replace('"', '\\"')
+    return osa(f'''tell application "{TERMINAL_APP}"
+        repeat with w in windows
+            repeat with x in tabs of w
+                if custom title of x is "{tab}" or custom title of x ends with " {tab}" then do script "{esc}" in x
+            end repeat
+        end repeat
+    end tell''')
+
+
+def idle_reply(t, team, n, since):
+    """'idle', 'busy' or '' from the session's ANSWER to codeteam after `since`."""
+    ch = session_channel(t, team, n)
+    if not ch.exists():
+        return ""
+    for line in reversed(ch.read_text(errors="ignore").splitlines()[-200:]):
+        parts = [x.strip() for x in line.split("|")]
+        if len(parts) < 4:
+            continue
+        try:
+            when = datetime.strptime(parts[0], "%Y-%m-%d %H:%M").timestamp()
+        except ValueError:
+            continue
+        if when < since - 60:
+            break
+        if parts[1] in own_names(t, n) and IDLE_SENDER in parts[2]:
+            text = parts[3].lower()
+            return "busy" if "busy" in text else "idle" if "idle" in text else ""
+    return ""
+
+
+def put_to_sleep(t, team, n, e, how):
+    if n in team["lanes"] and t.sleep_clean and not team["lanes"][n].get("ref"):
+        r = subprocess.run(t.sleep_clean, shell=True, cwd=lane_wt(t, n, team["lanes"][n]),
+                           capture_output=True, text=True, env=_git_env())
+        say_line(f"{n}: `{t.sleep_clean}` exit {r.returncode}")
+    e.update(state="asleep", pid=None, pending_exit=None, asleep_since=time.time(), slept_by=how)
+    say_line(f"{n}: asleep ({how})")
+
+
+def cmd_tick(t: Team, args):
+    """Cron, hourly. 3 h idle: /compact. 6 h idle: /exit; if it stays, ask;
+    then a precise kill of the one recorded PID. Asleep sessions are cleaned."""
+    rt = _rt()
+    team = load_team(t)
+    reg = load_json(registry_file(t), {})
+    now = time.time()
+    for n, e in sorted(reg.items()):
+        if e.get("state") != "awake" or not t.managed(n):
+            continue
+        if not rt.alive(e.get("pid")):
+            put_to_sleep(t, team, n, e, "process ended")
+            continue
+        idle_h = (now - last_activity(t, n, e)) / 3600
+        if e.get("pending_exit"):
+            answer = idle_reply(t, team, n, e["pending_exit"])
+            if answer == "busy":
+                e.update(pending_exit=None, activity_floor=now)
+                say_line(f"{n}: busy; idle reset")
+            elif rt.precise_kill(n, e):
+                put_to_sleep(t, team, n, e, f"kill after idle check ({answer or 'no answer'})")
+            continue
+        if idle_h >= EXIT_AFTER_H:
+            say_line(f"{n}: idle {idle_h:.1f} h, /exit")
+            type_into(t, team, n, "/exit")
+            if rt.wait_gone(e["pid"], 15):
+                put_to_sleep(t, team, n, e, "/exit")
+            else:
+                post(t, session_channel(t, team, n), IDLE_SENDER, "REQUEST", n,
+                     f"Idle check: reply `{t.cmd('say')} {n} {n} ANSWER {IDLE_SENDER} idle` "
+                     f"or `... busy`.")
+                e["pending_exit"] = now
+            continue
+        if idle_h >= COMPACT_AFTER_H:
+            tried = e.get("compact_try")
+            if tried and tried > last_activity(t, n, e):
+                count = rt.compact_count(e)
+                if count is not None and count > e.get("compact_count_at_try", 0):
+                    e["compacted_at"] = tried
+                    continue
+                if count is None:
+                    continue
+                e["compact_fail"] = e.get("compact_fail", 0) + 1
+            e["compact_count_at_try"] = rt.compact_count(e) or 0
+            e["compact_try"] = now
+            say_line(f"{n}: idle {idle_h:.1f} h, /compact")
+            type_into(t, team, n, "/compact")
+    save_json(registry_file(t), reg)
+
+
+def cmd_wake(t: Team, args):
+    """Cron, each minute. An asleep session with a message waiting: make warm
+    in its worktree, then a fresh launch."""
+    team = load_team(t)
+    reg = load_json(registry_file(t), {})
+    for n, e in sorted(reg.items()):
+        if e.get("state") != "asleep" or not t.managed(n) or not waiting_files(t, n):
+            continue
+        cwd = launch_target(t, team, n)[0]
+        if n in team["lanes"]:
+            r = subprocess.run(["make", "warm"], cwd=cwd, capture_output=True, text=True)
+            say_line(f"{n}: make warm exit {r.returncode}")
+        e["state"] = "launching"
+        save_json(registry_file(t), reg)
+        subprocess.run(f"{t.cmd('launch')} {n}", shell=True)
+
+
+def cmd_sweep(t: Team, args):
+    """Cron, hourly. In each lane's standing worktree, remove request and unit
+    worktrees whose work is in it; post the rest to the lane once."""
+    team = load_team(t)
+    for n, r in team["lanes"].items():
+        if r.get("ref"):
+            continue
+        swt = str(lane_wt(t, n, r))
+        run = lambda *a, cwd=swt: subprocess.run(["git", "-C", cwd, *a], capture_output=True, text=True)
+        trees, cur = [], {}
+        for line in run("worktree", "list", "--porcelain").stdout.splitlines() + [""]:
+            if not line:
+                if cur:
+                    trees.append(cur)
+                cur = {}
+            else:
+                k, _, v = line.partition(" ")
+                cur[k] = v
+        mark = t.ledger(n) / "sweep-reported.txt"
+        reported = set(mark.read_text().split()) if mark.exists() else set()
+        left = []
+        for tr in trees:
+            path = tr.get("worktree", "")
+            if "/.claude/worktrees/" not in path:
+                continue
+            wid = Path(path).name
+            branch = tr.get("branch", "").removeprefix("refs/heads/")
+            parts = branch.split("/")
+            in_swt = bool(run("log", "HEAD", "--format=%H", f"--grep=Worktree: {wid}").stdout.strip())
+            if branch.startswith("stream/") and len(parts) >= 3:
+                in_swt = in_swt or bool(run("log", "HEAD", "--format=%H",
+                                            f"--grep=Request: {parts[1]}").stdout.strip())
+            no_work = bool(branch) and run("merge-base", "--is-ancestor", branch, "HEAD").returncode == 0
+            clean = not run("status", "--porcelain", cwd=path).stdout.strip()
+            if (in_swt or no_work) and clean and run("worktree", "remove", path).returncode == 0:
+                if branch:
+                    run("branch", "-D", branch)
+                say_line(f"{n}: swept {wid}")
+            else:
+                left.append(wid)
+        new = [w for w in left if w not in reported]
+        if new:
+            post(t, t.lane_channel(n), IDLE_SENDER, "NOTE", n,
+                 "Request worktrees not yet in the SWT: " + ", ".join(new))
+        mark.parent.mkdir(parents=True, exist_ok=True)
+        mark.write_text("\n".join(sorted(left)) + "\n")
 
 
 # ---------------------------------------------------------------- teardown
@@ -2554,6 +2806,12 @@ def main():
     sp.add_argument("lane")
     sp.add_argument("-f", "--feature", default="")
     p("nudge")
+    p("tick")
+    p("wake")
+    p("sweep")
+    sp = p("procreg")
+    sp.add_argument("name")
+    sp.add_argument("--parent", type=int, required=True)
     sp = p("await")
     sp.add_argument("lane")
     sp.add_argument("feature")
@@ -2593,6 +2851,7 @@ def main():
      "repin": cmd_repin, "trust": cmd_trust, "watch": cmd_watch,
      "link-guides": cmd_link_guides, "roles": cmd_roles, "rotate": cmd_rotate, "unit": cmd_unit,
      "squash": cmd_squash, "backup": cmd_backup, "ready": cmd_ready, "register": cmd_register, "nudge": cmd_nudge, "await": cmd_await,
+     "tick": cmd_tick, "wake": cmd_wake, "sweep": cmd_sweep, "procreg": cmd_procreg,
      "approve": cmd_approve, "retire": cmd_retire}[a.cmd](t, a)
 
 
