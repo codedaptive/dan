@@ -71,7 +71,7 @@ def cmd_test_status(args):
     root = top()
     path = root / RECORD
     if not path.exists():
-        print("no record: run make test")
+        print("no record: run make zone-test")
         return 2
     rec = json.loads(path.read_text())
     when = dt.datetime.fromisoformat(rec["time"]).strftime("%H:%M")
