@@ -2653,6 +2653,78 @@ def cmd_wake(t: Team, args):
         subprocess.run(f"{t.cmd('launch')} {n}", shell=True)
 
 
+SCRATCH_AGE_HOURS = 6
+
+
+def newest_mtime(path: Path) -> float:
+    """Newest modification time in a file or tree, links not followed."""
+    newest = path.lstat().st_mtime
+    if path.is_dir() and not path.is_symlink():
+        for root, dirs, files in os.walk(path, followlinks=False):
+            for f in dirs + files:
+                try:
+                    newest = max(newest, os.lstat(os.path.join(root, f)).st_mtime)
+                except FileNotFoundError:
+                    pass
+    return newest
+
+
+def remove_inside(base: Path, entry: Path, dry_run: bool) -> bool:
+    """Remove `entry` only when it sits inside `base` after resolving the parent;
+    a link is removed as a link, never followed."""
+    base_r = base.resolve()
+    if entry.parent.resolve() != base_r:
+        return False
+    if dry_run:
+        return True
+    if entry.is_dir() and not entry.is_symlink():
+        shutil.rmtree(entry, ignore_errors=True)
+    else:
+        entry.unlink(missing_ok=True)
+    return True
+
+
+def sweep_scratchpads(t: Team, team, dry_run: bool):
+    """Empty scratchpads: all of it for a session that is asleep; for a running
+    one, only entries untouched for SCRATCH_AGE_HOURS hours."""
+    reg = load_json(registry_file(t), {})
+    cutoff = time.time() - SCRATCH_AGE_HOURS * 3600
+    for n in [*team["lanes"], *t.assistants]:
+        pad = t.scratchpad(n)
+        if not pad.is_dir() or pad.is_symlink():
+            continue
+        asleep = reg.get(n, {}).get("state") == "asleep" or not reg.get(n, {}).get("pid")
+        gone = 0
+        for entry in pad.iterdir():
+            try:
+                if (asleep or newest_mtime(entry) < cutoff) and remove_inside(pad, entry, dry_run):
+                    gone += 1
+            except FileNotFoundError:
+                continue
+        if gone:
+            say_line(f"{n}: scratchpad {'would clear' if dry_run else 'cleared'} {gone} entr{'y' if gone == 1 else 'ies'}")
+
+
+def sweep_orphan_worktrees(t: Team, team, dry_run: bool):
+    """Remove folders in a lane's directory that were worktrees git has already
+    unregistered: a .git file whose gitdir no longer exists."""
+    for n in team["lanes"]:
+        d = t.lane_dir(n)
+        if not d.is_dir():
+            continue
+        for entry in d.iterdir():
+            g = entry / ".git"
+            if entry.is_symlink() or not entry.is_dir() or not g.is_file():
+                continue
+            line = g.read_text().strip()
+            if not line.startswith("gitdir:"):
+                continue
+            if Path(line.split(":", 1)[1].strip()).exists():
+                continue
+            if remove_inside(d, entry, dry_run):
+                say_line(f"{n}: {'would remove' if dry_run else 'removed'} unregistered worktree folder {entry.name}")
+
+
 def cmd_sweep(t: Team, args):
     """Cron, hourly. Remove request worktrees whose squash (Worktree: trailer)
     is in a standing worktree, and unnamed ones that hold no work. A worktree
@@ -2713,6 +2785,8 @@ def cmd_sweep(t: Team, args):
             continue
         left.setdefault(owners[0] if len(owners) == 1 else "", []).append(wid)
 
+    sweep_scratchpads(t, team, args.dry_run)
+    sweep_orphan_worktrees(t, team, args.dry_run)
     if args.dry_run:
         for owner, wids in left.items():
             say_line(f"{owner or t.orc_name()}: would report {', '.join(wids)}")
