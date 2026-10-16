@@ -1,0 +1,7 @@
+#!/bin/bash
+# Cron, every minute. Lower the priority of build and test processes so the
+# terminal, tmux and the Claude sessions keep the performance cores.
+# Only priority changes; no process is stopped.
+NAMES='swift-frontend|swift-build|swift-test|swift-package|swift-driver|swiftpm|/pm$|rustc|cargo|clang|ld$|cc1|graft'
+ps -axo pid=,ni=,uid=,comm= | awk -v me="$(id -u)" -v re="$NAMES" '$3==me && $2<15 && $4 ~ re {print $1}' |
+  while read p; do renice -n 15 -p "$p" >/dev/null 2>&1; done
