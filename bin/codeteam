@@ -2328,7 +2328,15 @@ def cmd_nudge(t: Team, args):
                 end repeat
             end tell''')
         else:
-            tmux("send-keys", "-t", tabs[tab], "-l", line)
+            # Claude Code reads keys that arrive in one burst as a paste, where
+            # Enter is a newline. Type the line, pause, then send Enter alone.
+            # A nudge line already near the bottom of the pane is one that
+            # did not submit: send Enter for it instead of typing another.
+            pane = tmux("capture-pane", "-p", "-t", tabs[tab]).stdout
+            bottom = "\n".join(pane.rstrip().splitlines()[-8:])
+            if "Messages waiting: run" not in bottom:
+                tmux("send-keys", "-t", tabs[tab], "-l", line)
+                time.sleep(0.5)
             tmux("send-keys", "-t", tabs[tab], "Enter")
         mark.write_text("\n".join(sorted({f.name for f in files})) + "\n")
         say_line(f"{tab}: nudged ({len(new)} new)")
