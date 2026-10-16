@@ -64,6 +64,7 @@ import json
 import os
 import re
 import shutil
+import shlex
 import subprocess
 import sys
 import threading
@@ -1427,6 +1428,22 @@ def tmux_add(session, tab, script):
     cmd = f"/bin/bash -l '{script}'"
     if tmux("has-session", "-t", f"={session}").returncode == 0:
         r = tmux("new-window", "-d", "-t", f"={session}:", "-n", tab, cmd)
+    elif tmux("list-sessions").returncode != 0 and sys.platform == "darwin":
+        # macOS runs a process started from a background context (cron, an
+        # agent's shell) at a lower scheduling priority, and every pane inherits
+        # the tmux server's. Start the server from Terminal so the sessions get
+        # the same priority as a Terminal window.
+        args = " ".join(shlex.quote(x) for x in
+                        [TMUX, "-L", TMUX_SOCKET, "new-session", "-d", "-s", session, "-n", tab,
+                         "-x", "220", "-y", "60", cmd])
+        osa(f'tell application "{TERMINAL_APP}" to do script "{args.replace(chr(34), chr(92) + chr(34))}; exit"')
+        for _ in range(40):
+            if tmux("has-session", "-t", f"={session}").returncode == 0:
+                break
+            time.sleep(0.25)
+        r = tmux("has-session", "-t", f"={session}")
+        if r.returncode == 0:
+            tmux_setup()
     else:
         r = tmux("new-session", "-d", "-s", session, "-n", tab, "-x", "220", "-y", "60", cmd)
         if r.returncode == 0:
