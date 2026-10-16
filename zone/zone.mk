@@ -1,17 +1,22 @@
-# Include from a zone's Makefile:   include $(CODETEAM)/zone/zone.mk
-# The zone sets TEST_CMD (its own test command) and EXCHANGE (the exchange worktree path).
-ZONE_TOOL ?= zone-tool
-TEST_CMD  ?= $(error set TEST_CMD to the zone's test command)
-EXCHANGE  ?= $(error set EXCHANGE to the exchange worktree path)
-WARM_DIR  ?= target
+# Zone targets for a monorepo. Include from the repo Makefile:
+#   -include $(CODETEAM_HOME)/zone/zone.mk
+# codeteam's launch script sets CODETEAM_HOME and CODETEAM_ZONE (the zone's path in the repo).
+# ZONE_TEST runs the zone's tests; the default runs the Swift package and the Rust crate.
+ZONE        ?= $(CODETEAM_ZONE)
+ZONE_TOOL   ?= $(CODETEAM_HOME)/bin/zone-tool
+ZONE_TEST   ?= $(MAKE) --no-print-directory test-one DIR=$(ZONE) && $(MAKE) --no-print-directory test-one DIR=$(ZONE)/rust
+EXCHANGE    ?= $(CODETEAM_EXCHANGE)
+WARM_DIRS   ?= cargo-target $(ZONE)/.build
 
-.PHONY: test test-status warm
+.PHONY: zone-test zone-test-status warm
 
-test:
-	@$(ZONE_TOOL) test -- $(TEST_CMD)
+zone-test:
+	@test -n "$(ZONE)" || { echo "zone-test: set CODETEAM_ZONE"; exit 2; }
+	@$(ZONE_TOOL) test -- sh -c '$(ZONE_TEST)'
 
-test-status:
+zone-test-status:
 	@$(ZONE_TOOL) test-status
 
 warm:
-	@$(ZONE_TOOL) warm --from $(EXCHANGE) --target $(WARM_DIR)
+	@test -n "$(EXCHANGE)" || { echo "warm: set CODETEAM_EXCHANGE"; exit 2; }
+	@for d in $(WARM_DIRS); do $(ZONE_TOOL) warm --from $(EXCHANGE) --target $$d; done

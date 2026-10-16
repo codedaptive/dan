@@ -31,9 +31,12 @@ def code_hash(root):
     """Hash of the code as it stands: HEAD, staged and unstaged changes, untracked files."""
     h = hashlib.sha256()
     h.update(git("rev-parse", "HEAD", cwd=root).encode())
-    h.update(git("diff", "HEAD", "--binary", cwd=root).encode())
+    ignore = os.environ.get("ZONE_HASH_IGNORE", "Package.resolved").split()
+    excludes = [f":(exclude,glob)**/{g}" for g in ignore]
+    h.update(git("diff", "HEAD", "--binary", "--", ".", *excludes, cwd=root).encode())
     untracked = git("ls-files", "--others", "--exclude-standard", "-z", cwd=root).split("\0")
-    for rel in sorted(u for u in untracked if u and Path(u).name not in (RECORD, LEDGER, REVIEW_MARK)):
+    skip = {RECORD, LEDGER, REVIEW_MARK, *ignore}
+    for rel in sorted(u for u in untracked if u and Path(u).name not in skip):
         p = root / rel
         if p.is_file():
             h.update(rel.encode())

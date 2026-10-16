@@ -1271,6 +1271,10 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
     # so a commit shows which session made it. Email stays from git config.
     env += f"export GIT_AUTHOR_NAME='{display}'\nexport GIT_COMMITTER_NAME='{display}'\n"
     env += f"export CODETEAM_SESSION='{name}'\n"
+    env += f"export CODETEAM_HOME='{TOOL_DIR}'\n"
+    if name in team_lanes:
+        env += f"export CODETEAM_ZONE='{team_lanes[name].get('path', '')}'\n"
+        env += f"export CODETEAM_EXCHANGE='{t.ex_wt()}'\n"
     script = t.home / "launch" / f"{name}.sh"
     # LIFTED (launch_bilby): login shell; stale settings.local.json removed;
     # the window stays open on a non-zero exit so the user can read the error.
