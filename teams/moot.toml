@@ -6,8 +6,10 @@ exchange = "exchange"
 integration = "integration"
 worktree_root = "~/devlop/team-moot"
 claude_source = "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x/.claude"
-orc_agent = "skippy-orchestrate"
+orc_agent = "skippy-opus-5-5-medium"
 lane_agent = "bilby-coordinate"
+lane_model = "claude-opus-5-5"
+lane_coder = "bilby-zone-opus-5-5-medium"
 lane_permission_mode = "auto"
 # Orc-Moot routes across worktrees.
 orc_permission_mode = "bypassPermissions"
@@ -28,19 +30,18 @@ start_lanes_in_batches = 10
 
 [[lanes]]
 glob = "packages/kits/*"
+role = "zone"
 
 [[lanes]]
 glob = "packages/libs/*"
+role = "zone"
 
 [[lanes]]
 glob = "packages/apple/*"
+role = "zone"
 
 [[lanes]]
 glob = "apps/*"
-
-[[lanes]]
-name = "ConvergenceKit"
-path = "packages/kits/ConvergenceKit"
 role = "zone"
 
 [[lanes]]
@@ -60,6 +61,7 @@ job = "Tooling: owns the developer and release tooling: tools/, the Makefile, di
 
 [[assistants]]
 name = "Designer-Moot"
+agent = "skippy-opus-5-5-medium"
 role = "designer"
 job = "Designer: works with Bob on design, specs and rulings; hands decisions to Orc-Moot in writing"
 tier = "design"
@@ -67,18 +69,21 @@ permission_mode = "auto"
 
 [[assistants]]
 name = "Nagatha"
+agent = "nagatha-opus-5-5-medium"
 job = "Builder: puts integration in order, promotes to develop"
 tier = "integration"
 permission_mode = "bypassPermissions"
 
 [[assistants]]
 name = "Perkins"
+agent = "perkins-opus-5-5-high"
 job = "Security gate: reviews integration"
 tier = "integration"
 permission_mode = "auto"
 
 [[assistants]]
 name = "Kong"
+agent = "kong-opus-5-5-medium"
 job = "Guard and auditor: reviews exchange pushes against the specs"
 tier = "exchange"
 permission_mode = "auto"
@@ -90,32 +95,10 @@ home = "/Users/bob/devlop/mootx01-ee-ce-backporter"
 external = true      # permanent home and its own session; codeteam gives it a channel only
 links = ["bench"]    # a direct channel to Orc-Bench
 
-# Designer-Moot's split, ruled by Bob 2026-10-14. Coordinator model and effort,
-# and the coder the lane dispatches. Reviews (adams5, kong5) and escalation
-# (ace5) stay on Opus for every lane.
-[lane_class.zone]
-model = "claude-opus-5-5"
-effort = "medium"
-coder = "bilby-zone-opus-5-5-medium"
-# Pilot of the zone-coordinator design.
-lanes = ["ConvergenceKit"]
-
-[lane_class.opus]
+# Every code lane is a zone coordinator (lane_coder above). These lanes keep the earlier coder.
+[lane_class.legacy]
 model = "claude-opus-5-5"
 effort = "medium"
 coder = "bilby-mid"
-# Math that must match across ports, data integrity, security boundaries.
-lanes = ["SubstrateTypes", "SubstrateKernel", "SubstrateLib", "SubstrateML", "EngramLib", "LatticeLib",
-         "LocusKit", "SynapseKit", "CorpusKit", "GeniusLocusKit", "NeuronKit",
-         "PersistenceKit", "EstateEncryption", "AriaMcpKit", "mootx01"]
-
-[lane_class.sonnet]
-model = "claude-sonnet-5-5"
-effort = "high"
-coder = "bilby-mid"     # bilby-mid doctrine; the launch flag sets Sonnet 5.5
-# Well-specified, narrower surfaces where a mistake is visible and cheap to catch.
-lanes = ["AriaLexiconLib", "IntellectusLib", "ObserverSink", "LoopbackHTTP", "QueueKit", "ContextDistillLib",
-         "EideticLib", "OnnxRuntimeLib", "ModelRuntimeKit",
-         "CognitionKit", "FactExtractionKit", "VaultKit", "MootProductIdentity", "MootIntentKit", "MootFoundationModelsKit",
-         "aria-mcp-server", "moot-bridge", "moot-mgr", "moot-math-speedtest", "moot-memory-adapter",
-         "Mootx01-App", "Mootx01-Setup", "moot-agent-skills", "tooling"]
+# Lanes outside the zone design.
+lanes = ["tooling", "benchmark-ee"]
