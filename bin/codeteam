@@ -1276,6 +1276,9 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
     if name in team_lanes:
         env += f"export CODETEAM_ZONE='{team_lanes[name].get('path', '')}'\n"
         env += f"export CODETEAM_EXCHANGE='{t.ex_wt()}'\n"
+        # GNU make reads MAKEFILES before the repo Makefile, so zone-test,
+        # zone-test-status and warm work in every worktree of the repo.
+        env += f"export MAKEFILES='{TOOL_DIR}/zone/zone.mk'\n"
     script = t.home / "launch" / f"{name}.sh"
     # LIFTED (launch_bilby): login shell; stale settings.local.json removed;
     # the window stays open on a non-zero exit so the user can read the error.
