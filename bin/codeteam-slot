@@ -17,7 +17,8 @@ GATED = {
 
 
 def real_tool(name):
-    for d in os.environ.get("PATH", "").split(os.pathsep):
+    dirs = os.environ.get("PATH", "").split(os.pathsep) + [str(Path.home() / ".cargo" / "bin")]
+    for d in dirs:
         if not d or Path(d).resolve() == HERE:
             continue
         p = Path(d) / name
