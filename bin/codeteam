@@ -1272,6 +1272,7 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
     env += f"export GIT_AUTHOR_NAME='{display}'\nexport GIT_COMMITTER_NAME='{display}'\n"
     env += f"export CODETEAM_SESSION='{name}'\n"
     env += f"export CODETEAM_HOME='{TOOL_DIR}'\n"
+    env += f'export PATH="{TOOL_DIR}/bin:$PATH"\n'
     if name in team_lanes:
         env += f"export CODETEAM_ZONE='{team_lanes[name].get('path', '')}'\n"
         env += f"export CODETEAM_EXCHANGE='{t.ex_wt()}'\n"
