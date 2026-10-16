@@ -96,7 +96,7 @@ CLAUDE_BIN = os.environ.get("CODETEAM_CLAUDE_BIN") or shutil.which("claude") or 
 # tmux: sessions run as tabs inside one tmux session per window group (windows.toml),
 # on codeteam's own tmux server, so the user's own tmux sessions are never touched.
 TMUX = shutil.which("tmux") or "/opt/homebrew/bin/tmux"
-TMUX_SOCKET = os.environ.get("CODETEAM_TMUX_SOCKET", "codeteam")
+TMUX_SOCKET = os.environ.get("CODETEAM_TMUX_SOCKET", "codeteam-ui")
 CLAUDE_ENTRIES = ("agents", "skills", "rules", "hooks", "commands", "settings.json")
 MESSAGE_TYPES = ("REQUEST", "ANSWER", "NOTE", "STATUS", "BUG", "PUSHED", "DONE", "RULING", "READY")
 
