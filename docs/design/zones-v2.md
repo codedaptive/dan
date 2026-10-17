@@ -130,6 +130,26 @@ Results travel as return values, sign-offs and one-line reports. Status lives in
 - Contexts stay small: one work order per lead, compaction at 200k, fresh thaws, 1-hour cache for waiters.
 - Build output, graft and the compile queue are mechanical.
 
+## Baseline: relearn cost (measured 2026-10-17)
+
+From each start (launch, resume, compaction, subagent spawn) to the first productive action
+(Agent dispatch, Edit/Write, a message, a commit), team-moot, 2026-10-16 05:00 to the halt.
+Script: `scratchpad/usage/relearn.py`.
+
+| Role | Starts | Median calls before work | Median $ per start | Median start context | Share of role spend |
+|---|---|---|---|---|---|
+| Request lead | 251 | 14 | 1.32 | 76k | 31% |
+| Coder | 290 | 13 | 0.35 | 75k | 41% |
+| Reviewer | 41 | 19 | 1.53 | 61k | 74% (reading is its work) |
+| Zone coordinator | 122 | 6 | 0.66 | 64k | 11% |
+| Pre-flight | 44 | 2 | 0.49 | 64k | 54% |
+| Tester | 66 | 12 | 0.27 | 37k | 44% |
+| Orc-Moot | 3 | 91 | 9.19 | 93k | 5% |
+
+Orientation is 27% of all spend ($1,394 of $5,206).
+Coders and leads orient mostly by Read, graft, search and git: they rediscover what the work order could carry.
+Every spawn starts at 60–90k tokens before any work: the fixed prompt (agent file, project context, tool list).
+
 ## Open
 
 1. Does the lead's own review replace a separate reviewer, or stay for some change classes?
