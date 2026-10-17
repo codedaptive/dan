@@ -104,6 +104,9 @@ def cmd_warm(args):
         return 0
     flag = ["-c"] if platform.system() == "Darwin" else ["--reflink=auto"]
     subprocess.run(["cp", *flag, "-R", str(source), str(dest)], check=True)
+    if platform.system() == "Darwin":
+        # Build output is rebuildable; keep it out of Time Machine.
+        subprocess.run(["tmutil", "addexclusion", str(dest)], capture_output=True)
     print(f"warm: cloned {source} -> {dest}")
     return 0
 

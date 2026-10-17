@@ -1236,7 +1236,10 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
     # gets its own in its ledger instead.
     settings = {"autoMemoryDirectory": str(t.ledger(name) / "memory" / "auto"),
                 # isolation: worktree cuts request worktrees from the session's own head
-                "worktree": {"baseRef": "head"}}
+                "worktree": {"baseRef": "head"},
+                # Compact at 200k tokens: a standing session re-reads its whole
+                # context on every call, so a smaller window costs less per call.
+                "autoCompactWindow": 200000}
     if display in os.environ.get("CODETEAM_RC_OFF", "").split(","):
         settings["remoteControlAtStartup"] = False
     flags += ["--settings", json.dumps(settings)]
@@ -2726,6 +2729,120 @@ def sweep_orphan_worktrees(t: Team, team, dry_run: bool):
                 say_line(f"{n}: {'would remove' if dry_run else 'removed'} unregistered worktree folder {entry.name}")
 
 
+BUILD_DIRS = ("cargo-target", ".build")
+BUILD_IDLE_HOURS = 6
+
+
+def _worktrees(repo: Path):
+    trees, cur = [], {}
+    out = subprocess.run(["git", "-C", str(repo), "worktree", "list", "--porcelain"],
+                         capture_output=True, text=True).stdout
+    for line in out.splitlines() + [""]:
+        if not line:
+            if cur:
+                trees.append(cur)
+            cur = {}
+        else:
+            k, _, v = line.partition(" ")
+            cur[k] = v or True
+    return trees
+
+
+_CWDS = None
+
+
+def _someone_inside(path: Path) -> bool:
+    """A process whose working directory is in this worktree."""
+    global _CWDS
+    if _CWDS is None:
+        out = subprocess.run(["lsof", "-a", "-d", "cwd", "-Fn"], capture_output=True, text=True).stdout
+        _CWDS = [l[1:] for l in out.splitlines() if l.startswith("n")]
+    root = str(path.resolve())
+    return any(c == root or c.startswith(root + "/") for c in _CWDS)
+
+
+def _last_activity(path: Path) -> float:
+    """Newest of: the HEAD commit, any uncommitted file, and the build folders
+    two levels down (a build adds files there)."""
+    times = [0.0]
+    r = subprocess.run(["git", "-C", str(path), "log", "-1", "--format=%ct"], capture_output=True, text=True)
+    if r.stdout.strip().isdigit():
+        times.append(float(r.stdout.strip()))
+    st = subprocess.run(["git", "-C", str(path), "status", "--porcelain", "--untracked-files=normal"],
+                        capture_output=True, text=True).stdout
+    for line in st.splitlines()[:500]:
+        f = path / line[3:].split(" -> ")[-1].strip('"')
+        try:
+            times.append(f.lstat().st_mtime)
+        except OSError:
+            pass
+    for d in _build_dirs(path):
+        for x in [d, *d.iterdir()]:
+            try:
+                times.append(x.lstat().st_mtime)
+                if x.is_dir() and not x.is_symlink():
+                    times += [y.lstat().st_mtime for y in x.iterdir()]
+            except OSError:
+                pass
+    return max(times)
+
+
+def _build_dirs(path: Path):
+    for name in BUILD_DIRS:
+        for d in [path / name, *path.glob(f"*/*/{name}"), *path.glob(f"*/*/*/{name}"), *path.glob(f"*/{name}")]:
+            if d.is_dir() and not d.is_symlink():
+                yield d
+
+
+def sweep_builds_and_units(t: Team, team, dry_run: bool):
+    """Remove unit worktrees idle for BUILD_IDLE_HOURS whose branch is in their
+    lane's standing worktree, and build output in worktrees idle for BUILD_IDLE_HOURS. Standing worktrees,
+    snapshots and worktrees a live agent holds are left as they are."""
+    standing = {str(lane_wt(t, n, r).resolve()): n for n, r in team["lanes"].items()}
+    lane_dirs = {str(t.lane_dir(n).resolve()): n for n in team["lanes"]}
+    cutoff = time.time() - BUILD_IDLE_HOURS * 3600
+    for tr in _worktrees(t.repo):
+        path = Path(tr.get("worktree", ""))
+        if not path.is_dir() or str(path.resolve()) in standing or tr.get("locked") or tr.get("bare"):
+            continue
+        branch = str(tr.get("branch", "")).removeprefix("refs/heads/")
+        if branch.startswith(("snap/", "pin/")):
+            continue
+        rp = str(path.resolve())
+        lane = next((n for d, n in lane_dirs.items() if rp.startswith(d + "/")), None)
+        if not lane and "/.claude/worktrees/" not in rp:
+            continue        # a worktree outside the team's folders belongs to someone else
+        try:
+            if _someone_inside(path):
+                continue
+            # A unit worktree in a lane folder whose branch is in the lane's standing worktree.
+            if lane and branch and "/.claude/worktrees/" not in rp:
+                swt = str(lane_wt(t, lane, team["lanes"][lane]))
+                merged = subprocess.run(["git", "-C", swt, "merge-base", "--is-ancestor", branch, "HEAD"]).returncode == 0
+                clean = not subprocess.run(["git", "-C", rp, "status", "--porcelain", "--untracked-files=no"],
+                                           capture_output=True, text=True).stdout.strip()
+                if merged and clean and _last_activity(path) < cutoff:
+                    if dry_run:
+                        say_line(f"{lane}: would remove merged unit worktree {path.name}")
+                        continue
+                    for d in _build_dirs(path):
+                        shutil.rmtree(d, ignore_errors=True)
+                    r = subprocess.run(["git", "-C", str(t.repo), "worktree", "remove", "--force", rp],
+                                       capture_output=True, text=True)
+                    if r.returncode == 0:
+                        subprocess.run(["git", "-C", str(t.repo), "branch", "-D", branch], capture_output=True)
+                        say_line(f"{lane}: removed merged unit worktree {path.name}")
+                    continue
+            # Build output in an idle worktree.
+            if _last_activity(path) < cutoff:
+                for d in _build_dirs(path):
+                    say_line(f"{lane or 'request'}: {'would clear' if dry_run else 'cleared'} {d.relative_to(path)} in {path.name}")
+                    if not dry_run:
+                        shutil.rmtree(d, ignore_errors=True)
+        except (OSError, ValueError):
+            continue
+
+
 def cmd_sweep(t: Team, args):
     """Cron, hourly. Remove request worktrees whose squash (Worktree: trailer)
     is in a standing worktree, and unnamed ones that hold no work. A worktree
@@ -2788,6 +2905,7 @@ def cmd_sweep(t: Team, args):
 
     sweep_scratchpads(t, team, args.dry_run)
     sweep_orphan_worktrees(t, team, args.dry_run)
+    sweep_builds_and_units(t, team, args.dry_run)
     if args.dry_run:
         for owner, wids in left.items():
             say_line(f"{owner or t.orc_name()}: would report {', '.join(wids)}")

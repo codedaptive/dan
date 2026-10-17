@@ -60,6 +60,7 @@ Post to a linked team: `{{say}} link:<team> {{orc}} <TYPE> <TO> <text>`.
 - Assistant channels: one per assistant, listed above, shared by you and that assistant.
 - Post a message: `{{say}} <channel> {{orc}} <TYPE> <TO> <text>`; channel is `general`, an assistant name or a lane name.
 - Message types: {{types}}.
+- Each wake, `{{watch}} orc --now` is your view of the team: act on what it prints, open a file only for the message you are handling, and end the turn. Report to the user only what changed since your last report.
 - Keep every message to one or two sentences. Put findings, tables and reports in a file under your ledger's `reports/` folder (for a feature: `reports/<feature>.md`) and name the path in the message.
 - Requests are exact and closed: what to do, what done means, then "nothing else".
 - At the end of every turn, run `{{watch}} orc --timeout 1800` as a background command. It wakes you when a message addressed to you lands, and after 30 minutes otherwise. On a message, run `{{watch}} orc --now`: it prints everything waiting and files it as read. Handle it, re-arm the watcher, and end your turn. On a 30-minute wake with nothing waiting, re-arm and end your turn. A REQUEST from codeteam asking whether you are idle: answer it as it says. Messages addressed to `all` wait in your inbox and print with your next `--now`.
