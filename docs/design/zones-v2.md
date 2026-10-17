@@ -1,0 +1,141 @@
+# Zones v2 — working design (not built)
+
+Status: design under discussion with the user, 2026-10-17. Nothing here is implemented yet.
+
+## Why
+
+Measured over 28 hours of the zone rollout (2026-10-16 05:00 to the halt), API-equivalent:
+
+| Node | Share | Note |
+|---|---|---|
+| Zone coordinators (standing, Opus) | 30% | 61% of all output tokens; ~3,400 wakes, most of them 30-minute keep-warm |
+| Request leads (Opus) | 26% | Wrote 36% of all code lines |
+| Orc-Moot | 10% | 467k average context |
+| Kong | 6% | Per-push gate for every lane; 491k average context |
+| Coders (all rungs) | 11% | 47% of code lines |
+| Testers | 1% | 14% of code lines |
+
+Opus 87% of spend. About $24 per request. A Max plan lasts about two days at this rate.
+
+The biggest cost is start-up and orientation: every wake rebuilds or re-reads what the session knew before.
+
+## Principle
+
+Two kinds of knowledge, each with one holder:
+
+| Knowledge | Holder |
+|---|---|
+| The big picture: product map, features in flight, rulings, which zone owns what | Orc-Moot and the leadership team |
+| Zone expertise: SPEC, INTERFACE, code map, gotchas, build and test behaviour, what was tried | The zone coordinator |
+
+Getting that knowledge into the model at "go", cheaply and the same way every time, is the central problem.
+
+## Tree
+
+```
+The user
+└── Orc-Moot + leadership (Kong: per-feature audit · Designer · Perkins · Nagatha: integration)
+    │   feature brief ↓                      ↑ one line: DONE / BLOCKED / ruling needed
+    └── codeteam (mechanical: routes mail, wakes and freezes zones, sweeps, compile queue)
+        └── Zone coordinator — mini-designer and orchestrator — owns the zone — woken per feature
+            │   work order ↓                 ↑ sign-off: change + test record + review notes + learned facts
+            └── Lead — senior coder — one worktree
+                ├── pre-flight
+                ├── coder: Claude subagent rung or codex exec
+                ├── judge (gauntlet mode only)
+                └── post-flight
+```
+
+## Duties
+
+| Node | Does | Hands up |
+|---|---|---|
+| Orc-Moot | Finds the zones a feature touches (zone directory in moot + graft blast). Wakes only those zones. Tracks the feature on a board file | Rulings and priorities |
+| Zone coordinator | Owns SPEC, INTERFACE, ADRs, CHANGELOG and zone memory. Turns a feature brief into a work order. Checks conformance of the signed-off change. Squashes and pushes | One line to Orc-Moot |
+| Lead | Takes one work order. Sends pre-flight, then the coder, then post-flight. Reviews the code. Rules in a gauntlet. Signs off | Sign-off to the coordinator |
+| Pre-flight / post-flight | Baseline before; verdict after | To the lead |
+| Coder | Does the work | Diff, test record, learned facts |
+| Judge | Diffs two gauntlet versions; one verdict line | To the lead |
+| Kong | Audits per feature at integration, plus samples and cross-zone issues | To Orc-Moot |
+
+## Worktrees
+
+| Worktree | Belongs to | Lifetime |
+|---|---|---|
+| Standing worktree, one per zone | Zone coordinator | Permanent |
+| Request worktree, cut from the standing worktree head | The lead; pre-flight, coder, judge and post-flight all work in it | One work order |
+| Coder worktree, cut from the lead's head | One coder, gauntlet mode only | Until the ruling; the sweep removes it |
+
+At any moment the lead's worktree holds one actor, three on the same thing, or two on different things.
+
+## Lead modes
+
+Normal: pre-flight → coder → post-flight, all in the lead's worktree.
+
+Gauntlet:
+1. Pre-flight once; its baseline is the common ancestor.
+2. Two coders, each in its own worktree (two rungs or two vendors).
+3. Judge returns one line:
+
+| Verdict | Method |
+|---|---|
+| KEEP A / KEEP B | The lead takes that side's change |
+| COMBINE by-file | git takes each named file from its side; no model |
+| COMBINE by-hunk | A Haiku coder applies the named hunks |
+| REWORK winner | The winner's coder goes back with what to add |
+
+4. Post-flight on the kept version. Each ruling is a duel record: zone, work type, engines and rungs, verdict, reason, cost and time per side.
+
+Decision overhead per gauntlet: judge + ruling ≈ $0.25–2; with the second coder ≈ $3–6.
+
+## Coder calibration per zone
+
+Purpose: each zone learns, per work type, the cheapest coder rung that still wins.
+
+- Pair neighbouring rungs; move down while the cheaper one wins or ties; settle after 3 agreeing results.
+- Re-check every N requests, on a SPEC version change, or after a post-flight failure.
+- One moot fact per zone and work type, linked from the zone's thaw card.
+
+## Freeze and thaw
+
+| Layer | Lives in | Written | Read at thaw |
+|---|---|---|---|
+| Identity | Role file + moot identity memory | Once | First line of the boot |
+| Zone truth | Zone docs + moot facts | When a change lands | On demand |
+| Code map | graft, cloned warm | Refreshes itself | Queries |
+| Learned facts | Moot facts tagged with the zone, filed when learned | Continuously | Recalled by topic |
+| Work state | Ledger + one thaw-card memory per zone | Every freeze | One fetch |
+| Lead and units | Work-order file + unit table, linked from the thaw card | At freeze or unit end | When that unit resumes |
+
+Thaw rule (Opus, cache read 0.1×, 1-hour write 2×, boot context ~50k):
+
+| Context | Gap | Thaw by |
+|---|---|---|
+| ≤ ~200k | < 1 hour | `--resume` the same session or subagent |
+| > ~200k | any | Boot from the card |
+| any | > 1 hour | Boot from the card |
+
+Break-even calls after thaw ≈ 20 × boot / (context − boot). At 146k resume pays for ~10 calls; at 800k boot wins after ~1.
+
+Metric: relearn cost = calls and tokens between thaw and the first productive action.
+
+## Reporting up
+
+Results travel as return values, sign-offs and one-line reports. Status lives in files (ledger, board, hourly digest). Messages carry decisions only. No standing process waits; no keep-warm wakes.
+
+## Token principles
+
+- Coordination layers stay thin and wake on events.
+- Coding goes to the cheapest proven rung; Codex is a rung on the same ladder.
+- Contexts stay small: one work order per lead, compaction at 200k, fresh thaws, 1-hour cache for waiters.
+- Build output, graft and the compile queue are mechanical.
+
+## Open
+
+1. Does the lead's own review replace a separate reviewer, or stay for some change classes?
+2. Lead per work order, or one standing senior coder per zone?
+3. Model per layer: coordinator, lead, judge.
+4. Moot estate per team, or shared with a zone tag.
+5. Who files learned facts: each agent, or the coordinator after review.
+6. Orc-Moot's zone directory: built from zone docs, or kept by Kong.
+7. Long-context pricing above 200k for Opus 5.5: check before setting limits.
