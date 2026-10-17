@@ -2,6 +2,32 @@
 
 Status: design under discussion with the user, 2026-10-17. Nothing here is implemented yet.
 
+## Goal
+
+A monorepo run by zone experts:
+
+1. A zone accepts a repo objective and dispatches the work into the system.
+2. A zone never rediscovers how it works.
+3. A lead and its coders know only the files and functions they work on.
+
+| Guarantee | Mechanism | Metric |
+|---|---|---|
+| Objective in, work out | Orc-Moot splits a repo objective into zone objectives using the zone directory (moot) and graft blast; each zone turns its objective into work orders | Objective to first dispatch: calls and time |
+| No rediscovery | Zone pack compiled at freeze from moot facts and zone docs; thaw card; facts filed when learned | Relearn cost per thaw |
+| Need-to-know | The work order carries the slice: target files and functions, neighbour signatures, test vectors, gotchas for those files, acceptance command | Reads outside the work order's file set per unit; each one is a work-order gap fed back to the coordinator |
+
+### Work order contents
+
+| Section | Source |
+|---|---|
+| Objective and acceptance | Coordinator |
+| Target files and functions, with line spans | graft blast + skeleton |
+| Neighbour contracts: signatures of callers and callees only | graft callers / skeleton |
+| Test vectors and the acceptance command (`make zone-test`) | Coordinator, zone TESTING |
+| Gotchas for these files | Moot facts filtered by file |
+| Rung or gauntlet pairing | Calibration fact |
+| Worktree path | codeteam |
+
 ## Why
 
 Measured over 28 hours of the zone rollout (2026-10-16 05:00 to the halt), API-equivalent:
