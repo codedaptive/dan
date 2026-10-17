@@ -150,6 +150,20 @@ Orientation is 27% of all spend ($1,394 of $5,206).
 Coders and leads orient mostly by Read, graft, search and git: they rediscover what the work order could carry.
 Every spawn starts at 60–90k tokens before any work: the fixed prompt (agent file, project context, tool list).
 
+## Forks (evaluated)
+
+A fork inherits the parent's system prompt, tools, model and history. Its first request reads the parent's cache.
+
+| Use | Verdict | Reason |
+|---|---|---|
+| Lead as fork of a primed per-zone master | Held | Cost swings with master size and cache warmth |
+| Pre-flight as fork of the lead | Fits when the lead's context is small | Short run; inherits the work order |
+| Coder as fork of the lead | Fits only when the calibrated rung is the lead's model | The model carries: a fork of an Opus lead runs on Opus; it rules out rungs and Codex |
+| Post-flight and judge as forks | Rejected | They need independence from the lead's view |
+| Lead stepping in as senior coder | Fits | Same model either way; keeps the lead's main context clean |
+
+Coder orientation is removed by the work order (files, contract, gotchas, test vectors), not by forking.
+
 ## Open
 
 1. Does the lead's own review replace a separate reviewer, or stay for some change classes?
