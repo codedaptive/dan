@@ -2797,14 +2797,17 @@ def _build_dirs(path: Path):
 def sweep_builds_and_units(t: Team, team, dry_run: bool):
     """Remove unit worktrees idle for BUILD_IDLE_HOURS whose branch is in their
     lane's standing worktree, and build output in worktrees idle for BUILD_IDLE_HOURS. Standing worktrees,
-    snapshots and worktrees a live agent holds are left as they are."""
+    snapshots and worktrees a process is working in are left as they are."""
     standing = {str(lane_wt(t, n, r).resolve()): n for n, r in team["lanes"].items()}
     lane_dirs = {str(t.lane_dir(n).resolve()): n for n in team["lanes"]}
     cutoff = time.time() - BUILD_IDLE_HOURS * 3600
     for tr in _worktrees(t.repo):
         path = Path(tr.get("worktree", ""))
-        if not path.is_dir() or str(path.resolve()) in standing or tr.get("locked") or tr.get("bare"):
+        if not path.is_dir() or str(path.resolve()) in standing or tr.get("bare"):
             continue
+        # A lead's worktree stays locked while the session that spawned it runs,
+        # long after the lead returns; it keeps its files, and idle build output goes.
+        locked = bool(tr.get("locked"))
         branch = str(tr.get("branch", "")).removeprefix("refs/heads/")
         if branch.startswith(("snap/", "pin/")):
             continue
@@ -2816,7 +2819,7 @@ def sweep_builds_and_units(t: Team, team, dry_run: bool):
             if _someone_inside(path):
                 continue
             # A unit worktree in a lane folder whose branch is in the lane's standing worktree.
-            if lane and branch and "/.claude/worktrees/" not in rp:
+            if lane and branch and not locked and "/.claude/worktrees/" not in rp:
                 swt = str(lane_wt(t, lane, team["lanes"][lane]))
                 merged = subprocess.run(["git", "-C", swt, "merge-base", "--is-ancestor", branch, "HEAD"]).returncode == 0
                 clean = not subprocess.run(["git", "-C", rp, "status", "--porcelain", "--untracked-files=no"],
