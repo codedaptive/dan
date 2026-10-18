@@ -178,6 +178,8 @@ def precise_kill(name, e):
 # ---------- typing ----------
 
 def type_line(target, line):
+    """Retired: typed lines land in the user's own typing. Types nothing."""
+    return
     kind, _, where = target.partition(":")
     if kind == "tmux":
         subprocess.run(["tmux", *tmux_server(), "send-keys", "-t", where, "-l", line], check=True)

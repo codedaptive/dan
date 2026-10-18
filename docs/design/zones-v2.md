@@ -190,6 +190,13 @@ A fork inherits the parent's system prompt, tools, model and history. Its first 
 
 Coder orientation is removed by the work order (files, contract, gotchas, test vectors), not by forking.
 
+## Decided
+
+| Decision | Reason |
+|---|---|
+| Messages are never typed into a session's tmux pane (`codeteam nudge` retired) | The typed line lands in the middle of the user's own typing and submits it as a partial message. Delivery must reach the session without touching its input line. |
+| Questions for the user go to Designer-Moot and wait in one questions file. The user's status bar shows `Question: <oldest open question>`; agents carry on without reminding the user. The user asks about a question when the status bar shows one. | Reminders are self-talk: each one costs a turn on a large context and interrupts the user. The status bar is read by a script, at no token cost. |
+
 ## Open
 
 1. Does the lead's own review replace a separate reviewer, or stay for some change classes?

@@ -277,6 +277,8 @@ class Team:
         self.lane_model = m.get("lane_model", self.model)
         self.effort = m.get("effort", "")
         self.lane_coder = m.get("lane_coder", "bilby-mid")
+        # Effort for zone coordinators; defaults to the team's effort.
+        self.lane_effort = m.get("lane_effort", self.effort)
         # [lane_class.<name>] tables: model, effort and coder for a named set of lanes.
         self.lane_classes = m.get("lane_class", {})
         default_mode = m.get("permission_mode", "")
@@ -303,6 +305,9 @@ class Team:
         # launches, sleeps or stops it.
         self.builder = m.get("builder", "")      # assistant that runs integrate/promote
         self.guard = m.get("guard", "")          # assistant that reviews each push-up
+        # guard_per = "feature": the guard reviews a feature once, when the
+        # orchestrator names it ready, instead of every push-up.
+        self.guard_per = m.get("guard_per", "push")
         # isolate: sessions load only project settings and no MCP servers,
         # so they cannot reach the user's real Moot estate or user plugins.
         self.isolate = m.get("isolate", False)
@@ -365,7 +370,7 @@ class Team:
             if lane in c.get("lanes", []):
                 return (c.get("model", self.lane_model), c.get("effort", self.effort),
                         c.get("coder", self.lane_coder))
-        return (self.lane_model, self.effort, self.lane_coder)
+        return (self.lane_model, self.lane_effort, self.lane_coder)
 
     def effort_of(self, name):
         if name == "orc":
@@ -841,8 +846,10 @@ def common_values(t):
         "designer": (t.designers() or [t.orc_name()])[0],
         "designer_channel": (t.assistant_channel(t.designers()[0]) if t.designers() else t.general),
         "rulings": t.rulings, "deciders": ", ".join(deciders(t)),
+        "questions": t.home / "questions.md",
+        "status_file": t.home / "status.md",
         "target": t.target, "branch_rows": branch_rows(t),
-        "review_note": (f" and asks {t.guard} to review it" if t.guard else ""),
+        "review_note": (f" and asks {t.guard} to review it" if t.guard and t.guard_per == "push" else ""),
         "backup_note": ("Every branch codeteam moves is pushed to origin as a backup; "
                         f"`{t.base}` is pushed by whoever ships it." if t.backup else
                         "This team keeps its branches local."),
@@ -1239,7 +1246,10 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
                 "worktree": {"baseRef": "head"},
                 # Compact at 200k tokens: a standing session re-reads its whole
                 # context on every call, so a smaller window costs less per call.
-                "autoCompactWindow": 200000}
+                "autoCompactWindow": 200000,
+                # Metrics plus the oldest open question for the user.
+                "statusLine": {"type": "command",
+                               "command": f"'{TOOL_DIR / 'bin' / 'codeteam-statusline'}' '{t.home / 'questions.md'}'"}}
     if display in os.environ.get("CODETEAM_RC_OFF", "").split(","):
         settings["remoteControlAtStartup"] = False
     flags += ["--settings", json.dumps(settings)]
@@ -1308,6 +1318,8 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
 
 def cmd_launch(t: Team, args):
     team = load_team(t)
+    # Every launch starts from the current role templates.
+    render_roles(t, team)
     sessions = load_json(t.sessions_file, {})
     targets = args.targets or ["all"]
     if "all" in targets:
@@ -1741,7 +1753,7 @@ def addressed_to(line, names) -> bool:
 
 def cmd_watch(t: Team, args):
     """Wait until a message for this session lands in its inbox, print the
-    waiting messages, file them as read, and exit. Run it in the background and
+    messages addressed to it, file everything waiting as read, and exit. Run it in the background and
     again after each wake. Waiting costs nothing: no tokens until it prints.
 
     A session wakes for messages addressed to it by name, and for anything on
@@ -1776,16 +1788,24 @@ def cmd_watch(t: Team, args):
             print("nothing waiting")
             return
         if wake or args.now:
+            # Only messages addressed to this session reach its context.
+            # Broadcasts and status chatter are filed as read; the channel
+            # logs keep them.
             read.mkdir(parents=True, exist_ok=True)
+            other = 0
             for f, m in items:
-                print(f"{m['chan']}: {m['time']} | {m['from']} | {m['type']} {m['to']} | {m['text']}")
+                if mine & {x.strip() for x in m.get("to", "").split(",")}:
+                    print(f"{m['chan']}: {m['time']} | {m['from']} | {m['type']} {m['to']} | {m['text']}")
+                else:
+                    other += 1
                 f.rename(read / f.name)
+            if other and not hits and not any(mine & {x.strip() for x in m.get("to", "").split(",")} for _, m in items):
+                print("nothing for you")
             for x in hits:
                 print(f"general: {x}")
             return
         if args.timeout and time.time() >= end:
-            print(f"nothing for you in {args.timeout // 60} minutes "
-                  f"({len(items)} other messages waiting); run watch again")
+            print(f"nothing for you in {args.timeout // 60} minutes; run watch again")
             return
         time.sleep(3)
 
@@ -1975,7 +1995,7 @@ def cmd_push_up(t: Team, args):
     post(t, t.general, coord_name(args.lane), "PUSHED", "all",
          f"{args.lane} pushed feature {f} to {tgt} as {sha}; lanes waiting on it run pull-down")
     tell_waiting_lanes(t, team, f, coord_name(args.lane))
-    if t.guard and t.guard in t.assistants:
+    if t.guard and t.guard in t.assistants and t.guard_per == "push":
         post(t, t.assistant_channel(t.guard), coord_name(args.lane), "REQUEST", t.guard,
              f"review {sha} on {t.exchange}: lane {args.lane}, feature {f}: {args.message}")
     print(f"pushed feature {f} to {tgt} as {sha}")
@@ -2339,7 +2359,10 @@ def watcher_running(t, n) -> bool:
 def cmd_nudge(t: Team, args):
     """Run by cron each minute; spends no tokens. For each session with a tab,
     when a message addressed to it has landed since its last nudge, type one
-    line into its tab telling it to read its inbox."""
+    line into its tab telling it to read its inbox.
+    Retired: typed lines land in the user's own typing. Sessions read mail
+    through their own watcher."""
+    return
     team = load_team(t)
     tabs = live_tabs()
     for n in [*t.staff(), *team["lanes"]]:
@@ -2542,7 +2565,8 @@ def last_activity(t, n, e):
 
 
 def type_into(t, team, n, line):
-    """Type one line into a session's tab or Terminal window, then Enter."""
+    """Retired: typed lines land in the user's own typing. Types nothing."""
+    return False
     tab = tab_of(t, team, n)
     tabs = live_tabs()
     if tab in tabs:
@@ -2642,7 +2666,11 @@ def cmd_tick(t: Team, args):
 
 def cmd_wake(t: Team, args):
     """Cron, each minute. An asleep session with a message waiting: make warm
-    in its worktree, then a fresh launch."""
+    in its worktree, then a fresh launch. A HALTED file beside the registry
+    keeps the whole team down: mail waits in the inboxes until it is removed."""
+    halted = registry_file(t).parent / "HALTED"
+    if halted.exists():
+        return
     team = load_team(t)
     reg = load_json(registry_file(t), {})
     for n, e in sorted(reg.items()):

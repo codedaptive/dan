@@ -8,8 +8,10 @@ worktree_root = "~/devlop/team-moot"
 claude_source = "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x/.claude"
 orc_agent = "skippy-orchestrate"
 lane_agent = "bilby-coordinate"
-lane_model = "claude-opus-5-5"
-lane_coder = "bilby-zone-opus-5-5-medium"
+lane_model = "claude-sonnet-5-5"
+lane_coder = "bilby-zone-sonnet-5-5-high"
+# Zone coordinators on Sonnet high: overnight trial 2026-10-17. Verdicts come from Opus reviewers.
+lane_effort = "high"
 lane_permission_mode = "auto"
 # Orc-Moot routes across worktrees.
 orc_permission_mode = "bypassPermissions"
@@ -21,6 +23,8 @@ leadership_profile = "Homebrew"
 workcrew_profile = "Clear Dark"
 builder = "Nagatha"
 guard = "Kong"
+# Kong reviews each feature once, when Orc-Moot names it ready.
+guard_per = "feature"
 links = ["bench", "aimodel"]
 # Before a lane goes dark: remove its build output.
 sleep_clean = "make clean"
