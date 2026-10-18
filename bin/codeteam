@@ -1342,6 +1342,12 @@ def cmd_launch(t: Team, args):
         if session_live(sid):
             say_line(f"{display}: already running")
             continue
+        # The registry's recorded process counts too: a session started
+        # fresh carries an id sessions.json may not hold.
+        reg_e = load_json(registry_file(t), {}).get(n, {})
+        if reg_e.get("state") == "awake" and _rt().alive(reg_e.get("pid")):
+            say_line(f"{display}: already running (pid {reg_e.get('pid')})")
+            continue
         # A session started seconds ago may not show as a process yet.
         started = t.home / "launch" / f"{n}.started"
         if started.exists() and time.time() - started.stat().st_mtime < 120 and not args.dry_run:
