@@ -4,6 +4,8 @@
 # Only priority changes; no process is stopped. On a machine with spare
 # cores (1-minute load below the core count) it does nothing, so builds
 # run at full speed when nothing competes with them.
+# cron runs with a short PATH; sysctl and renice live in /usr/sbin.
+PATH=/usr/sbin:/usr/bin:/bin:/sbin
 CORES=$(sysctl -n hw.logicalcpu)
 LOAD=$(sysctl -n vm.loadavg | awk '{printf "%d", $2}')
 [ "$LOAD" -lt "$CORES" ] && exit 0
