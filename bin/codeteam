@@ -92,7 +92,12 @@ TOOL = TOOL_DIR / "bin" / "codeteam"
 ROLES_DIR = TOOL_DIR / "roles"
 MCP_FILE = TOOL_DIR / "mcp.json"     # MCP servers every session gets
 WINDOWS_FILE = Path(os.environ.get("CODETEAM_WINDOWS", TOOL_DIR / "windows.toml"))
-CLAUDE_BIN = os.environ.get("CODETEAM_CLAUDE_BIN") or shutil.which("claude") or str(Path.home() / ".local/bin/claude")
+# claude-home routes Claude and Codex models through the local MiniLLM proxy;
+# sessions use it when it is installed.
+_HOME_LAUNCHER = Path.home() / ".local/bin/claude-home"
+CLAUDE_BIN = (os.environ.get("CODETEAM_CLAUDE_BIN")
+              or (str(_HOME_LAUNCHER) if _HOME_LAUNCHER.exists() else None)
+              or shutil.which("claude") or str(Path.home() / ".local/bin/claude"))
 # tmux: sessions run as tabs inside one tmux session per window group (windows.toml),
 # on codeteam's own tmux server, so the user's own tmux sessions are never touched.
 TMUX = shutil.which("tmux") or "/opt/homebrew/bin/tmux"
