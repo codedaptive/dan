@@ -195,6 +195,7 @@ Coder orientation is removed by the work order (files, contract, gotchas, test v
 | Decision | Reason |
 |---|---|
 | Messages are never typed into a session's tmux pane (`codeteam nudge` retired) | The typed line lands in the middle of the user's own typing and submits it as a partial message. Delivery must reach the session without touching its input line. |
+| tick types `/compact` and `/exit` into every session except Orc and the designer; those two get the idle check and a precise kill | The user types only in Orc and the designer. Elsewhere `/exit` ends a session cleanly. |
 | Questions for the user go to Designer-Moot and wait in one questions file. The user's status bar shows `Question: <oldest open question>`; agents carry on without reminding the user. The user asks about a question when the status bar shows one. | Reminders are self-talk: each one costs a turn on a large context and interrupts the user. The status bar is read by a script, at no token cost. |
 
 ## Open

@@ -2575,9 +2575,16 @@ def last_activity(t, n, e):
     return max(times)
 
 
+def typed_off(t, n):
+    """Orc and the designer are the user's own sessions: nothing types into them."""
+    return n == "orc" or t.assistants.get(n, {}).get("role") == "designer"
+
+
 def type_into(t, team, n, line):
-    """Retired: typed lines land in the user's own typing. Types nothing."""
-    return False
+    """Type one line into a session's tab or Terminal window, then Enter.
+    Orc and the designer are never typed into; the user types there."""
+    if typed_off(t, n):
+        return False
     tab = tab_of(t, team, n)
     tabs = live_tabs()
     if tab in tabs:
