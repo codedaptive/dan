@@ -2602,6 +2602,18 @@ def type_into(t, team, n, line):
     end tell''')
 
 
+def press_enter(t, team, n):
+    """Enter in a session's tmux tab; never in Orc or the designer."""
+    if typed_off(t, n):
+        return False
+    tabs = live_tabs()
+    tab = tab_of(t, team, n)
+    if tab in tabs:
+        tmux("send-keys", "-t", tabs[tab], "Enter")
+        return True
+    return False
+
+
 def idle_reply(t, team, n, since):
     """'idle', 'busy' or '' from the session's ANSWER to codeteam after `since`."""
     ch = session_channel(t, team, n)
@@ -2656,7 +2668,10 @@ def cmd_tick(t: Team, args):
             continue
         if idle_h >= EXIT_AFTER_H:
             say_line(f"{n}: idle {idle_h:.1f} h, /exit")
-            type_into(t, team, n, "/exit")
+            if type_into(t, team, n, "/exit") and not rt.wait_gone(e["pid"], 3):
+                # Running background shells (the watcher) open an exit menu;
+                # its first choice, "Exit and stop tasks", is selected.
+                press_enter(t, team, n)
             if rt.wait_gone(e["pid"], 15):
                 put_to_sleep(t, team, n, e, "/exit")
             else:
