@@ -10,6 +10,9 @@ claude_source = "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x/.cl
 orc_agent = "skippy-orchestrate"
 lane_agent = "bilby-coordinate"
 model = "claude-opus-5-5"
+# Lanes on Sonnet high from 2026-10-20 (Claude quota until Friday 14:00); Orc-Aimodel stays on Opus.
+lane_model = "claude-sonnet-5-5"
+lane_effort = "high"
 # Terminal profiles: orchestrator and assistants, lanes.
 leadership_profile = "Ocean"
 workcrew_profile = "Ocean"
