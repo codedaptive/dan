@@ -2648,6 +2648,7 @@ def cmd_tick(t: Team, args):
     """Cron, hourly. 3 h idle: /compact. 6 h idle: /exit; if it stays, ask;
     then a precise kill of the one recorded PID. Asleep sessions are cleaned."""
     rt = _rt()
+    lock = cron_lock(t)
     team = load_team(t)
     reg = load_json(registry_file(t), {})
     now = time.time()
@@ -2704,9 +2705,18 @@ def cmd_wake(t: Team, args):
     halted = registry_file(t).parent / "HALTED"
     if halted.exists():
         return
+    # One wake at a time. Launches are paced, so a run can outlast the minute;
+    # a second wake reading the registry meanwhile saw lanes the first had not
+    # reached yet as asleep and launched them again (2026-10-20: QueueKit x3,
+    # SubstrateTypes x2), and its stale save erased the pids launch recorded.
+    lock = cron_lock(t, wait=False)
+    if lock is None:
+        return
     team = load_team(t)
-    reg = load_json(registry_file(t), {})
-    for n, e in sorted(reg.items()):
+    for n in sorted(load_json(registry_file(t), {})):
+        # Fresh read per lane: launch writes the registry.
+        reg = load_json(registry_file(t), {})
+        e = reg.get(n, {})
         if e.get("state") != "asleep" or not t.managed(n) or not waiting_files(t, n):
             continue
         cwd = launch_target(t, team, n)[0]
@@ -2716,6 +2726,19 @@ def cmd_wake(t: Team, args):
         e["state"] = "launching"
         save_json(registry_file(t), reg)
         subprocess.run(f"{t.cmd('launch')} {n}", shell=True)
+
+
+def cron_lock(t, wait=True):
+    """The lock wake and tick share, so neither saves a stale registry over the
+    other. Held until the process exits. With wait=False, None when it is held."""
+    import fcntl
+    f = open(registry_file(t).parent / "cron.lock", "a")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+    except BlockingIOError:
+        f.close()
+        return None
+    return f
 
 
 SCRATCH_AGE_HOURS = 6
