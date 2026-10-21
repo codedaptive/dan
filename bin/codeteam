@@ -1033,7 +1033,9 @@ def cmd_init(t: Team, args):
         chosen = found
     else:
         names = [x.strip() for x in args.lanes.split(",")] if args.lanes else t.pilot
-        if not names:
+        if not names and not found:
+            names = []          # a team with no lanes yet (its designer works them out)
+        elif not names:
             print(f"Discovered {len(found)} lanes: {', '.join(found)}")
             sys.exit("Choose lanes with --lanes A,B, a 'pilot' list in the manifest, or --all-lanes.")
         unknown = [n for n in names if n not in found]

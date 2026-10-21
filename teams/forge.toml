@@ -1,0 +1,29 @@
+# codeteam manifest: Forge. Created 2026-10-21. No lanes yet: Designer-Forge and Bob work out
+# the repo cleanup and the workcrews, then lanes go here as [[lanes]] blocks.
+product = "forge"
+# The base checkout stays where it is for now; design/forge-develop links to it.
+repo = "/Users/bob/devlop/forge"
+base = "develop"
+exchange = "exchange"
+integration = "integration"
+worktree_root = "~/devlop/team-forge"
+# Seeded once from Forge's own Claude config; move to agent-catalog output when the team settles.
+claude_source = "/Users/bob/devlop/forge/.claude"
+orc_agent = "skippy-orchestrate"
+lane_agent = "bilby-coordinate"
+lane_model = "claude-sonnet-5-5"
+lane_effort = "high"
+lane_permission_mode = "auto"
+orc_permission_mode = "bypassPermissions"
+lane_branch_prefix = "lane/"
+model = "claude-opus-5-5"
+effort = "xhigh"
+# No pushes to Forge's origin until Bob or Designer-Forge turns backup on.
+backup = false
+
+[[assistants]]
+name = "Designer-Forge"
+role = "designer"
+job = "Designer: works with Bob on Forge's design, the repo cleanup and the workcrews; hands decisions to Orc-Forge in writing"
+tier = "design"
+permission_mode = "auto"
