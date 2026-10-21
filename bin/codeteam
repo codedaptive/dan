@@ -2010,7 +2010,14 @@ def cmd_push_up(t: Team, args):
     if t.guard and t.guard in t.assistants and t.guard_per == "push":
         post(t, t.assistant_channel(t.guard), coord_name(args.lane), "REQUEST", t.guard,
              f"review {sha} on {t.exchange}: lane {args.lane}, feature {f}: {args.message}")
+    # The pushed work is accepted on exchange: its request worktrees go now, not at the hourly sweep.
+    subprocess.Popen([sys.executable, os.path.realpath(__file__), "sweep-accepted", str(t.manifest), "--lane", args.lane],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     print(f"pushed feature {f} to {tgt} as {sha}")
+
+
+def cmd_sweep_accepted(t: Team, args):
+    sweep_landed_worktrees(t, load_team(t), args.dry_run, only_lane=args.lane)
 
 
 def cmd_pull_down(t: Team, args):
@@ -2816,7 +2823,6 @@ def sweep_orphan_worktrees(t: Team, team, dry_run: bool):
 
 BUILD_DIRS = ("cargo-target", ".build")
 BUILD_IDLE_HOURS = 6
-STALE_DAYS = 3
 
 
 def _worktrees(repo: Path):
@@ -2903,19 +2909,19 @@ def _landed(repo: str, head: str, targets) -> str | None:
     return None
 
 
-def sweep_landed_worktrees(t: Team, team, dry_run: bool):
-    """Remove request, unit and gauntlet worktrees whose own change is already in their
-    lane's standing worktree, exchange or integration (judged by content, so squashes count).
-    Only when clean (untracked files included), unlocked, nobody inside, and idle for
-    BUILD_IDLE_HOURS. Branches are kept, so any of them can be checked out again.
-    A gauntlet's two sides go together once either side has landed."""
+def sweep_landed_worktrees(t: Team, team, dry_run: bool, only_lane: str = ""):
+    """The design: standing worktrees stay; every other worktree goes once its work is
+    accepted on exchange; work not yet accepted stays. Accepted is judged by content (the
+    worktree's own diff reverse-applies onto exchange, integration or base), because a
+    squash leaves neither ancestry nor, always, a trailer. Removed only when clean
+    (untracked included), unlocked and nobody inside; branches are kept. A gauntlet's two
+    sides go together once either side is accepted. only_lane: just that lane's worktrees."""
     repo = str(t.repo)
     standing = {str(lane_wt(t, n, r).resolve()): n for n, r in team["lanes"].items()}
     lane_dirs = {str(t.lane_dir(n).resolve()): n for n in team["lanes"]}
     lane_paths = sorted(((r.get("path") or "").rstrip("/"), n) for n, r in team["lanes"].items() if r.get("path") not in (None, "", "."))
-    tiers = [(x, x) for x in (t.exchange, t.integration) if x and
+    tiers = [(x, x) for x in (t.exchange, t.integration, t.base) if x and
              subprocess.run(["git", "-C", repo, "rev-parse", "-q", "--verify", x], capture_output=True).returncode == 0]
-    cutoff = time.time() - BUILD_IDLE_HOURS * 3600
     trees = [tr for tr in _worktrees(t.repo) if not tr.get("bare")]
     def lane_of(rp, head):
         lane = next((n for d, n in lane_dirs.items() if rp.startswith(d + "/")), None)
@@ -2939,12 +2945,9 @@ def sweep_landed_worktrees(t: Team, team, dry_run: bool):
             return None
         if subprocess.run(["git", "-C", rp, "status", "--porcelain"], capture_output=True, text=True).stdout.strip():
             return None
-        if _someone_inside(path) or _last_activity(path) >= cutoff:
+        if _someone_inside(path):
             return None
         return path, rp, branch, tr.get("HEAD", "")
-    stale = time.time() - STALE_DAYS * 86400
-    ledgers = "".join((lane_wt(t, n, r) / ".ledger.md").read_text(errors="ignore")
-                      for n, r in team["lanes"].items() if (lane_wt(t, n, r) / ".ledger.md").exists())
     cands = [c for c in map(removable, trees) if c]
     gauntlet = collections.defaultdict(list)
     removed = 0
@@ -2953,22 +2956,18 @@ def sweep_landed_worktrees(t: Team, team, dry_run: bool):
         if m:
             gauntlet[m[1]].append((path, rp, branch, head))
             continue
-        lane = lane_of(rp, head)
-        targets = ([(lane, lane_head(lane))] if lane else []) + tiers
-        where = _landed(repo, head, [(n, r) for n, r in targets if r])
+        if only_lane and lane_of(rp, head) != only_lane:
+            continue
+        where = _landed(repo, head, tiers)
         if where:
-            removed += _remove_wt(t, rp, f"{where}: landed", dry_run)
-        elif branch and _last_activity(path) < stale and Path(rp).name.removeprefix("agent-") not in ledgers:
-            # Clean and idle for STALE_DAYS, named in no ledger: the branch keeps every commit.
-            removed += _remove_wt(t, rp, f"idle {STALE_DAYS} days, not in a ledger", dry_run)
+            removed += _remove_wt(t, rp, f"accepted on {where}", dry_run)
     for slug, sides in gauntlet.items():
-        def side_targets(side):
-            lane = lane_of(side[1], side[3])
-            return ([(lane, lane_head(lane))] if lane else []) + tiers
-        if any(_landed(repo, side[3], [(n, r) for n, r in side_targets(side) if r]) for side in sides):
+        if only_lane and not any(lane_of(sd[1], sd[3]) == only_lane for sd in sides):
+            continue
+        if any(_landed(repo, side[3], tiers) for side in sides):
             for s in sides:
                 removed += _remove_wt(t, s[1], f"gauntlet {slug} decided", dry_run)
-    say_line(f"landed-worktree sweep: {'would remove' if dry_run else 'removed'} {removed}")
+    say_line(f"accepted-worktree sweep{' ' + only_lane if only_lane else ''}: {'would remove' if dry_run else 'removed'} {removed}")
 
 
 def _remove_wt(t, rp, why, dry_run) -> int:
@@ -3227,6 +3226,9 @@ def main():
     sp = p("sleep")
     sp.add_argument("name")
     sp.add_argument("--force", action="store_true")
+    sp = p("sweep-accepted")
+    sp.add_argument("--lane", default="")
+    sp.add_argument("--dry-run", action="store_true")
     sp = p("teardown")
     sp.add_argument("--dry-run", action="store_true")
     sp = p("say")
@@ -3296,7 +3298,7 @@ def main():
      "repin": cmd_repin, "trust": cmd_trust, "watch": cmd_watch,
      "link-guides": cmd_link_guides, "roles": cmd_roles, "rotate": cmd_rotate, "unit": cmd_unit,
      "squash": cmd_squash, "backup": cmd_backup, "ready": cmd_ready, "register": cmd_register, "nudge": cmd_nudge, "await": cmd_await,
-     "tick": cmd_tick, "wake": cmd_wake, "sweep": cmd_sweep, "procreg": cmd_procreg,
+     "tick": cmd_tick, "wake": cmd_wake, "sweep": cmd_sweep, "sweep-accepted": cmd_sweep_accepted, "procreg": cmd_procreg,
      "approve": cmd_approve, "retire": cmd_retire}[a.cmd](t, a)
 
 
