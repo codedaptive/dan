@@ -1,0 +1,30 @@
+# Team contract: what is global and what belongs to a team
+
+A codeteam team is `codeteam/teams/<team>.toml` plus `~/devlop/team-<x>/`. This page
+says which layer each piece of configuration lives in, so a fix made for one team
+reaches every team. Started 2026-10-21; extend it as the contract grows.
+
+## Global: every team, set once
+
+| Piece | Where |
+|---|---|
+| Agent worktree location (WorktreeCreate, WorktreeRemove) | `~/.claude/settings.json` hooks; source `codeteam/share/claude-hooks/`. Team sessions get `<lane folder>/requests/<name>`; other repos get Claude Code's default `<repo>/.claude/worktrees/<name>` |
+| Auto-mode context for lanes: lane checkouts, codeteam lane commands, zone-tool, starting request leads | `~/.claude/settings.json` `autoMode.environment`. Claude Code reads auto-mode context only from user settings, so it cannot live in a team |
+| Allow rules for codeteam lane subcommands and zone-tool | `~/.claude/settings.json` `permissions.allow` |
+| Cron: wake (each minute), tick (hourly :13), rotate (:07), sweep (:23) | One crontab line each, looping over `codeteam/teams/*.toml` |
+| codeteam's own behaviour: PATH for cron, gates on squash and push-up, accepted-worktree sweep, retire of approved features | `codeteam/bin/codeteam` |
+
+## Per team
+
+| Piece | Where |
+|---|---|
+| Repo, branches, lanes, staff, models, efforts, gate command | the team's manifest |
+| Agents and rules | `~/devlop/team-<x>/team/claude/`, generated from the agent catalog (team-moot today; team-aimodel and team-bench still carry older hand-copied sets) |
+| Hooks particular to the team's repo (make enforcement, house style) | the team's `team/claude/settings.json` |
+| Registry, inboxes, `team.json`, ledgers | `~/devlop/team-<x>/team/` and each lane's `workcrews/<lane>/` |
+
+## Open
+
+- team-aimodel and team-bench: generate their agents and rules from the catalog instead of the copied fleet set.
+- `claude_source` in a manifest seeds a team's Claude config once; it should name the catalog output for that team, not another team's worktree.
+- `codeteam check-team <manifest>`: report where a team differs from this page.
