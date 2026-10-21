@@ -2816,6 +2816,7 @@ def sweep_orphan_worktrees(t: Team, team, dry_run: bool):
 
 BUILD_DIRS = ("cargo-target", ".build")
 BUILD_IDLE_HOURS = 6
+STALE_DAYS = 3
 
 
 def _worktrees(repo: Path):
@@ -2941,6 +2942,9 @@ def sweep_landed_worktrees(t: Team, team, dry_run: bool):
         if _someone_inside(path) or _last_activity(path) >= cutoff:
             return None
         return path, rp, branch, tr.get("HEAD", "")
+    stale = time.time() - STALE_DAYS * 86400
+    ledgers = "".join((lane_wt(t, n, r) / ".ledger.md").read_text(errors="ignore")
+                      for n, r in team["lanes"].items() if (lane_wt(t, n, r) / ".ledger.md").exists())
     cands = [c for c in map(removable, trees) if c]
     gauntlet = collections.defaultdict(list)
     removed = 0
@@ -2952,9 +2956,11 @@ def sweep_landed_worktrees(t: Team, team, dry_run: bool):
         lane = lane_of(rp, head)
         targets = ([(lane, lane_head(lane))] if lane else []) + tiers
         where = _landed(repo, head, [(n, r) for n, r in targets if r])
-        if not where:
-            continue
-        removed += _remove_wt(t, rp, f"{where}: landed", dry_run)
+        if where:
+            removed += _remove_wt(t, rp, f"{where}: landed", dry_run)
+        elif branch and _last_activity(path) < stale and Path(rp).name.removeprefix("agent-") not in ledgers:
+            # Clean and idle for STALE_DAYS, named in no ledger: the branch keeps every commit.
+            removed += _remove_wt(t, rp, f"idle {STALE_DAYS} days, not in a ledger", dry_run)
     for slug, sides in gauntlet.items():
         def side_targets(side):
             lane = lane_of(side[1], side[3])
