@@ -137,6 +137,9 @@ def cmd_changelog(args):
     return 0
 
 
+LEDGER_CLOSED = ".ledger-closed"
+
+
 def read_ledger(root):
     path = root / LEDGER
     rows = []
@@ -172,11 +175,19 @@ def cmd_ledger(args):
             if r[0] == rest[0]:
                 r[1] = rest[1]
                 if len(rest) == 3:
-                    r[2] = rest[2]
+                    # Every worktree cut for the request accumulates here (leads, rework
+                    # leads, gauntlet sides): push-up removes them all once it is accepted.
+                    have = [w for w in r[2].split(",") if w and w != "-"]
+                    r[2] = ",".join(have + [rest[2]] if rest[2] not in have else have)
     elif op == "close" and len(rest) == 1:
         if rest[0] not in names:
             sys.exit(f"ledger: {rest[0]} is not open")
+        closed = [r for r in rows if r[0] == rest[0]]
         rows = [r for r in rows if r[0] != rest[0]]
+        # Kept so push-up can remove the request's worktrees once its squash is on exchange.
+        with (root / LEDGER_CLOSED).open("a") as f:
+            for n, _, w in closed:
+                f.write(f"{n} · {w} · {dt.datetime.now().isoformat(timespec='minutes')}\n")
     elif op == "first" and len(rest) == 1:
         rows.sort(key=lambda r: r[0] != rest[0])
     else:
