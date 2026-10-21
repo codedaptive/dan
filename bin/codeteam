@@ -1768,6 +1768,32 @@ def addressed_to(line, names) -> bool:
     return len(head) == 2 and bool(names & {x.strip() for x in head[1].split(",")})
 
 
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
+def _owning_session():
+    """The Claude Code process this watch runs under (nearest ancestor), or None."""
+    pid = os.getppid()
+    for _ in range(8):
+        r = subprocess.run(["ps", "-o", "ppid=,command=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+        if not r:
+            return None
+        ppid, _, cmd = r.partition(" ")
+        if "/.local/bin/claude" in cmd or cmd.strip().endswith("/claude") or " claude " in f" {cmd} ":
+            return pid
+        if not ppid.strip().isdigit() or int(ppid) <= 1:
+            return None
+        pid = int(ppid)
+    return None
+
+
 def cmd_watch(t: Team, args):
     """Wait until a message for this session lands in its inbox, print the
     messages addressed to it, and exit. Run it in the background and again after
@@ -1797,7 +1823,10 @@ def cmd_watch(t: Team, args):
             return set()
     gstart = len(t.general.read_text(errors="ignore").splitlines()) if args.also and t.general.exists() else 0
     end = time.time() + args.timeout
+    owner = None if args.now else _owning_session()
     while True:
+        if owner and not _pid_alive(owner):
+            return          # its session is gone (sleep, kill, crash): an orphan watch helps nobody
         items, wake = [], False
         shown = seen() if not args.now else set()
         for f in sorted(box.glob("*.json")) if box.exists() else []:
