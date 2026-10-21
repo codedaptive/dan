@@ -5,3 +5,4 @@
 13 * * * * for m in /Users/bob/devlop/codeteam/teams/*.toml; do n=$(basename "$m" .toml); /Users/bob/devlop/codeteam/bin/codeteam tick "$m" >> /Users/bob/devlop/codeteam/scratchpad/tick-$n.log 2>&1 & done; wait
 23 * * * * for m in /Users/bob/devlop/codeteam/teams/*.toml; do /Users/bob/devlop/codeteam/bin/codeteam sweep "$m"; done >> /Users/bob/devlop/codeteam/scratchpad/sweep.log 2>&1
 * * * * * /Users/bob/devlop/codeteam/bin/codeteam-throttle
+3,33 * * * * for m in /Users/bob/devlop/codeteam/teams/*.toml; do n=$(basename "$m" .toml); /Users/bob/devlop/codeteam/bin/codeteam patrol "$m" >> /Users/bob/devlop/codeteam/scratchpad/patrol-$n.log 2>&1; done
