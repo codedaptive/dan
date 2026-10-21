@@ -2027,6 +2027,11 @@ def cmd_push_up(t: Team, args):
     tgt = t.target
     if out(wt, "rev-list", "--count", f"{tgt}..HEAD") == "0":
         sys.exit(f"nothing to push: the lane has no commits beyond {tgt}")
+    prior = team.get("features", {}).get(f)
+    if prior and prior.get("state") != "lanes" and not t.lab:
+        # CW2: a commit filed under a feature that has moved on is invisible to
+        # integrate, register and promote, and sticks on exchange.
+        sys.exit(f"feature {f} has moved on to {prior['state']}; push this work under a new feature name")
     body = originals(wt, f"{tgt}..HEAD")
     new = squash_onto(t, wt, tgt, f"{args.message}\n\nFeature: {f}\nLane: {args.lane}\nSquashes:\n{body}")
     if new is None:
