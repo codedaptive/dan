@@ -70,6 +70,8 @@ import subprocess
 import sys
 import threading
 import time
+# cron runs with a bare PATH: lsof (in /usr/sbin) and git-lfs (in /opt/homebrew/bin) must resolve.
+os.environ["PATH"] = "/usr/sbin:/usr/bin:/bin:/sbin:/opt/homebrew/bin:" + os.environ.get("PATH", "")
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -2286,10 +2288,10 @@ def cmd_approve(t: Team, args):
         sys.exit(f"feature '{f}' is not on {t.integration} yet")
     rec["approved"] = True
     save_json(t.team_file, team)
-    for lane in rec["lanes"]:
-        post(t, t.lane_channel(lane), t.orc_name(), "NOTE", coord_name(lane),
-             f"feature {f} is approved. Remove its worker worktree: {t.cmd('retire')} {lane} {f}")
-    print(f"feature {f} approved; told {', '.join(rec['lanes']) or 'no lanes'}")
+    # The sweep retires approved features' worktrees itself; start it now (DS5).
+    subprocess.Popen([sys.executable, os.path.realpath(__file__), "sweep-accepted", str(t.manifest)],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    print(f"feature {f} approved; its worktrees are being retired")
 
 
 def cmd_retire(t: Team, args):
@@ -2992,9 +2994,9 @@ def sweep_landed_worktrees(t: Team, team, dry_run: bool, only_lane: str = ""):
         if _someone_inside(path):
             return None
         return path, rp, branch, tr.get("HEAD", "")
+    removed = retire_approved(t, team, dry_run, only_lane)
     cands = [c for c in map(removable, trees) if c]
     gauntlet = collections.defaultdict(list)
-    removed = 0
     for path, rp, branch, head in cands:
         m = re.match(r"stream/(.+)/[ab]$", branch)
         if m:
@@ -3055,6 +3057,50 @@ def sweep_closed_requests(t, team, dry_run, only_lane, tiers) -> int:
         if not dry_run:
             f.write_text("".join(x + "\n" for x in keep))
     return removed
+
+
+def retire_approved(t, team, dry_run, only_lane="") -> int:
+    """What `codeteam retire` does, for every approved feature, so no lane has to:
+    approval is Orc-Moot's ruling that the work is done (DS5). Removes the unit
+    worktree and branch (and its origin backup), once per feature. A worktree with
+    uncommitted files, or a process inside, is left and reported."""
+    n = 0; changed = False
+    for f, rec in team.get("features", {}).items():
+        if not rec.get("approved") or rec.get("retired"):
+            continue
+        done = True
+        for lane in rec.get("lanes", []):
+            if only_lane and lane != only_lane:
+                done = False; continue
+            wt, b = t.unit_wt(lane, f), t.unit_branch(lane, f)
+            has_b = subprocess.run(["git", "-C", str(t.repo), "rev-parse", "-q", "--verify", f"refs/heads/{b}"],
+                                   capture_output=True).returncode == 0
+            if not wt.exists() and not has_b:
+                continue
+            if wt.exists() and _someone_inside(wt):
+                say_line(f"  {lane}: {wt.name} left, a process is inside"); done = False; continue
+            if dry_run:
+                say_line(f"  would retire {lane} {f}"); n += 1; continue
+            if wt.exists():
+                r = subprocess.run(["git", "-C", str(t.repo), "worktree", "remove", str(wt)], capture_output=True, text=True)
+                if r.returncode:
+                    say_line(f"  {lane}: {wt.name} left: {r.stderr.strip()[:100]}"); done = False; continue
+            subprocess.run(["git", "-C", str(t.repo), "branch", "-D", b], capture_output=True)
+            if t.backup and has_b:
+                subprocess.run(["git", "-C", str(t.repo), "push", "-q", "origin", "--delete", b], capture_output=True)
+            team["created_worktrees"] = [w for w in team.get("created_worktrees", [])
+                                         if (w["path"] if isinstance(w, dict) else w) != str(wt)]
+            say_line(f"  retired {lane} {f}"); n += 1
+        if done and not dry_run:
+            rec["retired"] = True; changed = True
+    if changed:
+        with_lock = load_team(t, write=True)
+        for f, rec in team.get("features", {}).items():
+            if rec.get("retired") and f in with_lock.get("features", {}):
+                with_lock["features"][f]["retired"] = True
+        with_lock["created_worktrees"] = team.get("created_worktrees", with_lock.get("created_worktrees", []))
+        save_json(t.team_file, with_lock)
+    return n
 
 
 def _remove_wt(t, rp, why, dry_run, drop_branch=False, branch="") -> int:
