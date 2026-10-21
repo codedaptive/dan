@@ -59,6 +59,7 @@ Functions marked LIFTED come from ddfactory's wormhole. Their comments
 record bugs that were already paid for; keep them.
 """
 import argparse
+import collections
 import fnmatch
 import json
 import os
@@ -2878,6 +2879,106 @@ def _build_dirs(path: Path):
                 yield d
 
 
+def _landed(repo: str, head: str, targets) -> str | None:
+    """The first target that already holds this commit's own change since it branched, or None.
+    Squash-safe: the change counts as landed when its diff reverse-applies cleanly onto the
+    target's tree, so it needs no trailer and no ancestry."""
+    import tempfile
+    g = lambda *a, **k: subprocess.run(["git", "-C", repo, *a], capture_output=True, **k)
+    for name, ref in targets:
+        mb = g("merge-base", head, ref, text=True).stdout.strip()
+        if not mb:
+            continue
+        diff = g("diff", "--binary", mb, head).stdout
+        if not diff.strip():
+            return name                      # nothing of its own beyond the target
+        with tempfile.NamedTemporaryFile() as idx:
+            env = {**os.environ, "GIT_INDEX_FILE": idx.name}
+            if subprocess.run(["git", "-C", repo, "read-tree", ref], env=env, capture_output=True).returncode:
+                continue
+            if subprocess.run(["git", "-C", repo, "apply", "--cached", "--check", "-R", "-"],
+                              input=diff, env=env, capture_output=True).returncode == 0:
+                return name
+    return None
+
+
+def sweep_landed_worktrees(t: Team, team, dry_run: bool):
+    """Remove request, unit and gauntlet worktrees whose own change is already in their
+    lane's standing worktree, exchange or integration (judged by content, so squashes count).
+    Only when clean (untracked files included), unlocked, nobody inside, and idle for
+    BUILD_IDLE_HOURS. Branches are kept, so any of them can be checked out again.
+    A gauntlet's two sides go together once either side has landed."""
+    repo = str(t.repo)
+    standing = {str(lane_wt(t, n, r).resolve()): n for n, r in team["lanes"].items()}
+    lane_dirs = {str(t.lane_dir(n).resolve()): n for n in team["lanes"]}
+    lane_paths = sorted(((r.get("path") or "").rstrip("/"), n) for n, r in team["lanes"].items() if r.get("path") not in (None, "", "."))
+    tiers = [(x, x) for x in (t.exchange, t.integration) if x and
+             subprocess.run(["git", "-C", repo, "rev-parse", "-q", "--verify", x], capture_output=True).returncode == 0]
+    cutoff = time.time() - BUILD_IDLE_HOURS * 3600
+    trees = [tr for tr in _worktrees(t.repo) if not tr.get("bare")]
+    def lane_of(rp, head):
+        lane = next((n for d, n in lane_dirs.items() if rp.startswith(d + "/")), None)
+        if lane:
+            return lane
+        files = subprocess.run(["git", "-C", repo, "diff", "--name-only", f"{head}~1", head],
+                               capture_output=True, text=True).stdout.split()
+        hits = collections.Counter(n for f in files for lp, n in lane_paths if lp and f.startswith(lp + "/"))
+        return hits.most_common(1)[0][0] if hits else None
+    def lane_head(n):
+        return subprocess.run(["git", "-C", str(lane_wt(t, n, team["lanes"][n])), "rev-parse", "HEAD"],
+                              capture_output=True, text=True).stdout.strip()
+    def removable(tr):
+        path = Path(tr.get("worktree", "")); rp = str(path.resolve()) if path.is_dir() else ""
+        if not rp or rp in standing or tr.get("locked"):
+            return None
+        branch = str(tr.get("branch", "")).removeprefix("refs/heads/")
+        if branch.startswith(("snap/", "pin/", "lane/")):
+            return None
+        if not (rp.startswith(tuple(d + "/" for d in lane_dirs)) or "/.claude/worktrees/" in rp):
+            return None
+        if subprocess.run(["git", "-C", rp, "status", "--porcelain"], capture_output=True, text=True).stdout.strip():
+            return None
+        if _someone_inside(path) or _last_activity(path) >= cutoff:
+            return None
+        return path, rp, branch, tr.get("HEAD", "")
+    cands = [c for c in map(removable, trees) if c]
+    gauntlet = collections.defaultdict(list)
+    removed = 0
+    for path, rp, branch, head in cands:
+        m = re.match(r"stream/(.+)/[ab]$", branch)
+        if m:
+            gauntlet[m[1]].append((path, rp, branch, head))
+            continue
+        lane = lane_of(rp, head)
+        targets = ([(lane, lane_head(lane))] if lane else []) + tiers
+        where = _landed(repo, head, [(n, r) for n, r in targets if r])
+        if not where:
+            continue
+        removed += _remove_wt(t, rp, f"{where}: landed", dry_run)
+    for slug, sides in gauntlet.items():
+        def side_targets(side):
+            lane = lane_of(side[1], side[3])
+            return ([(lane, lane_head(lane))] if lane else []) + tiers
+        if any(_landed(repo, side[3], [(n, r) for n, r in side_targets(side) if r]) for side in sides):
+            for s in sides:
+                removed += _remove_wt(t, s[1], f"gauntlet {slug} decided", dry_run)
+    say_line(f"landed-worktree sweep: {'would remove' if dry_run else 'removed'} {removed}")
+
+
+def _remove_wt(t, rp, why, dry_run) -> int:
+    if dry_run:
+        say_line(f"  would remove {Path(rp).name} ({why})")
+        return 1
+    for d in _build_dirs(Path(rp)):
+        shutil.rmtree(d, ignore_errors=True)
+    r = subprocess.run(["git", "-C", str(t.repo), "worktree", "remove", rp], capture_output=True, text=True)
+    if r.returncode == 0:
+        say_line(f"  removed {Path(rp).name} ({why}; branch kept)")
+        return 1
+    say_line(f"  left {Path(rp).name}: {r.stderr.strip()[:120]}")
+    return 0
+
+
 def sweep_builds_and_units(t: Team, team, dry_run: bool):
     """Remove unit worktrees idle for BUILD_IDLE_HOURS whose branch is in their
     lane's standing worktree, and build output in worktrees idle for BUILD_IDLE_HOURS. Standing worktrees,
@@ -2992,6 +3093,7 @@ def cmd_sweep(t: Team, args):
 
     sweep_scratchpads(t, team, args.dry_run)
     sweep_orphan_worktrees(t, team, args.dry_run)
+    sweep_landed_worktrees(t, team, args.dry_run)
     sweep_builds_and_units(t, team, args.dry_run)
     if args.dry_run:
         for owner, wids in left.items():
