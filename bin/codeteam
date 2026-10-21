@@ -285,6 +285,9 @@ class Team:
         self.lane_coder = m.get("lane_coder", "bilby-mid")
         # Effort for zone coordinators; defaults to the team's effort.
         self.lane_effort = m.get("lane_effort", self.effort)
+        # Command run in the source worktree before squash, push-up or promote moves a
+        # branch; {target} is the branch. Empty: no gate.
+        self.gate = m.get("gate", "")
         # [lane_class.<name>] tables: model, effort and coder for a named set of lanes.
         self.lane_classes = m.get("lane_class", {})
         default_mode = m.get("permission_mode", "")
@@ -1912,6 +1915,14 @@ def squash_onto(t, src_wt, branch, msg):
     tree = out(src_wt, "rev-parse", "HEAD^{tree}")
     if tree == out(t.repo, "rev-parse", f"{old}^{{tree}}"):
         sys.exit(f"nothing to move: the files already match {branch}")
+    if t.gate:
+        # commit-tree runs no hook, so the team's gates judge what lands here (HK2).
+        # After the pull-down check above, so the source's current gate scripts run.
+        cmd = t.gate.format(target=branch)
+        r = subprocess.run(cmd, shell=True, cwd=src_wt, capture_output=True, text=True)
+        if r.returncode:
+            tail = "\n".join((r.stdout + r.stderr).strip().splitlines()[-15:])
+            sys.exit(f"gates refused the move to {branch} (`{cmd}` exit {r.returncode}):\n{tail}")
     new = commit_tree(t.repo, tree, [old], msg)
     move_branch(t.repo, branch, new, old)
     return new

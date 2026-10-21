@@ -12,6 +12,8 @@ lane_model = "claude-sonnet-5-5"
 lane_coder = "bilby-zone-sonnet-5-5-high"
 # Zone coordinators on Sonnet high: overnight trial 2026-10-17. Verdicts come from Opus reviewers.
 lane_effort = "high"
+# Gates on codeteam's own commits (HK2): squash, push-up and promote run this first.
+gate = "make check-gates BASE={target}"
 lane_permission_mode = "auto"
 # Orc-Moot routes across worktrees.
 orc_permission_mode = "bypassPermissions"
