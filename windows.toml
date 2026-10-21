@@ -37,3 +37,13 @@ members = ["aimodel:lanes"]
 name = "BenchLab-Workers"
 profile = "Red Sands"
 members = ["bench:lanes"]
+
+[[window]]
+name = "Forge-Design"
+profile = "Grass"
+members = ["forge:orc", "forge:Designer-Forge"]
+
+[[window]]
+name = "Forge-Workers"
+profile = "Silver Aerogel"
+members = ["forge:lanes"]
