@@ -8,7 +8,7 @@ Gate evidence: team-moot/design/Orc-Moot/ledger/reports/test-time-findings.md (s
 
 ## Where we are
 
-- Current step: 1 (not started)
+- Current step: 1b (waiting on Bob's approval of the step-1a list)
 - System state: all lanes stopped by Bob (2026-10-23 evening). Nothing launches until step 5.
 - Stray item: empty branch `build-fix` in the moot repo (points at exchange 401062d926, no
   changes, no worktree). Delete when Bob says.
@@ -17,8 +17,8 @@ Gate evidence: team-moot/design/Orc-Moot/ledger/reports/test-time-findings.md (s
 
 | # | Step | Status | Done means | Evidence |
 |---|---|---|---|---|
-| 1a | Count what the discard would lose | not started | A list, read-only, of every worktree and branch with work not in exchange: lane, branch, commits, files, last change | |
-| 1b | Snapshot it, then discard | not started | Every un-landed branch saved under a snapshot name; worktrees torn down; Bob has seen the list first | |
+| 1a | Count what the discard would lose | done | A list, read-only, of every worktree and branch with work not in exchange: lane, branch, commits, files, last change | |
+| 1b | Snapshot it, then discard | not started | Every un-landed branch saved under a snapshot name; worktrees torn down; Bob has seen the list first | 1a: scratchpad/rebuild/unlanded-2026-10-23.json (script count_unlanded.py). 131 worktrees: 21 with real uncommitted changes (119 files; lane bookkeeping files ignored), 82 on commits exchange lacks. 602 branches: 311 without a worktree hold work exchange lacks, most of them old pre-codeteam branches (stream/ 123, codex/ 51, others); branches are not removed, so they need no snapshot |
 | 2 | Build the new system in exchange | not started | Every item in the checklist below marked built, with numbers | |
 | 3 | Prove it on one zone | not started | One real zone converted: one test program; `make zone-test` runs the zone; a filtered run runs one test; dependencies come from the cache; the guard and test records accept it; before/after times | |
 | 4 | Write the zone mission | not started | Mission written from step 3's worked example, with each zone's inventory; Bob has approved it | |
@@ -59,13 +59,15 @@ step that covers it. State on 2026-10-23 is from a read-only check of exchange 4
 | 2026-10-23 | The work is done here (not through moot's tooling lane); the system stays down until it is fixed | Bob |
 | 2026-10-23 | Discard work not landed in exchange; build the new system in exchange; prove it on one zone; then zones migrate (migrate, not reinvent) and hunt slow tests | Bob |
 | 2026-10-23 | Test flow as above | Bob |
+| 2026-10-23 | Swift shared libraries: automatic (kits build against the library code in their worktree; a changed library rebuilds once and is reused). Safer for agents than a publish step | Bob |
+| 2026-10-23 | Per-test time limit: 5 seconds, over it needs a stated reason | Bob |
+| 2026-10-23 | Step-3 proof zone: CorpusKit | Bob |
+| 2026-10-23 | Un-landed work is kept as named snapshot branches (not git stash) for later cherry-picking; test changes are better redone in the new shape | Bob |
+| 2026-10-23 | All four teams halted; HALTED now stops every codeteam cron job (7d28f62). Before relaunch: the 70% prompt must not be sent as an inbox message (it woke sleeping lanes) | Bob / found |
 
 ## Open questions for Bob
 
-1. Swift shared libraries: automatic (rebuild once on change, all kits reuse) or explicit publish (prebuilt, versioned)?
-2. Per-test time limit: 5 seconds?
-3. Which zone for the step-3 proof?
-4. After step 1a: approve the discard list.
+4. Approve step 1b: snapshot the 21 uncommitted worktrees and pin the 82 un-landed ones as snap/rebuild-20261023/... branches, then remove the lane worktrees.
 
 ## Zone migration (step 5)
 
