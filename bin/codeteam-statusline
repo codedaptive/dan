@@ -1,9 +1,9 @@
 #!/bin/bash
 # codeteam-statusline QUESTIONS_FILE
 # Status line for every codeteam session. Keeps the metrics line from the
-# repo's capture-metrics.sh, then adds the oldest open question for the user.
-# Open questions are the "- " lines of QUESTIONS_FILE; Designer-Moot adds
-# and removes them. Runs as a script: no tokens.
+# repo's capture-metrics.sh, then adds "Questions: N", the number of open
+# questions for the user. Open questions are the "- " lines of QUESTIONS_FILE;
+# Designer-Moot adds and removes them. Runs as a script: no tokens.
 q="${1:-}"
 input="$(cat)"
 line=""
@@ -12,12 +12,9 @@ if [ -x "$hook" ]; then
     line="$(printf '%s' "$input" | "$hook" 2>/dev/null)"
 fi
 if [ -n "$q" ] && [ -f "$q" ]; then
-    first="$(grep -m1 '^- ' "$q" | cut -c3- | cut -c1-80)"
     count="$(grep -c '^- ' "$q")"
-    if [ -n "$first" ]; then
-        extra=""
-        [ "$count" -gt 1 ] && extra=" (+$((count - 1)))"
-        line="${line:+$line  }Question: ${first}${extra}"
+    if [ "$count" -gt 0 ]; then
+        line="${line:+$line  }Questions: ${count}"
     fi
 fi
 printf '%s\n' "$line"
