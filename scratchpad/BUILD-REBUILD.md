@@ -8,7 +8,7 @@ Gate evidence: team-moot/design/Orc-Moot/ledger/reports/test-time-findings.md (s
 
 ## Where we are
 
-- Current step: 1b (waiting on Bob's approval of the step-1a list)
+- Current step: 2 (not started)
 - System state: all lanes stopped by Bob (2026-10-23 evening). Nothing launches until step 5.
 - Stray item: empty branch `build-fix` in the moot repo (points at exchange 401062d926, no
   changes, no worktree). Delete when Bob says.
@@ -18,7 +18,7 @@ Gate evidence: team-moot/design/Orc-Moot/ledger/reports/test-time-findings.md (s
 | # | Step | Status | Done means | Evidence |
 |---|---|---|---|---|
 | 1a | Count what the discard would lose | done | A list, read-only, of every worktree and branch with work not in exchange: lane, branch, commits, files, last change | |
-| 1b | Snapshot it, then discard | not started | Every un-landed branch saved under a snapshot name; worktrees torn down; Bob has seen the list first | 1a: scratchpad/rebuild/unlanded-2026-10-23.json (script count_unlanded.py). 131 worktrees: 21 with real uncommitted changes (119 files; lane bookkeeping files ignored), 82 on commits exchange lacks. 602 branches: 311 without a worktree hold work exchange lacks, most of them old pre-codeteam branches (stream/ 123, codex/ 51, others); branches are not removed, so they need no snapshot |
+| 1b | Snapshot it, then discard | done | Every un-landed branch saved under a snapshot name; worktrees torn down; Bob has seen the list first | 1b: 96 snapshot branches snap/rebuild-20261023/<lane>/<worktree> (21 with uncommitted work in a commit on the worktree's HEAD; each checked file for file, untracked files included), listed in scratchpad/rebuild/snapshot-2026-10-23.json. 123 worktrees removed (59 lane, 62 request-lead in workcrews, 1 in the shared store, Nagatha's wtH), log remove-2026-10-23.log; free disk 429 GB -> 734 GB. Kept: the repo, exchange, integration, design, portstage/ee-tip, aimodel's pin and throwaway, bench's pin. Lane ledgers, scratchpads and notes kept. 1a: scratchpad/rebuild/unlanded-2026-10-23.json (script count_unlanded.py). 131 worktrees: 21 with real uncommitted changes (119 files; lane bookkeeping files ignored), 82 on commits exchange lacks. 602 branches: 311 without a worktree hold work exchange lacks, most of them old pre-codeteam branches (stream/ 123, codex/ 51, others); branches are not removed, so they need no snapshot |
 | 2 | Build the new system in exchange | not started | Every item in the checklist below marked built, with numbers | |
 | 3 | Prove it on one zone | not started | One real zone converted: one test program; `make zone-test` runs the zone; a filtered run runs one test; dependencies come from the cache; the guard and test records accept it; before/after times | |
 | 4 | Write the zone mission | not started | Mission written from step 3's worked example, with each zone's inventory; Bob has approved it | |
@@ -63,11 +63,11 @@ step that covers it. State on 2026-10-23 is from a read-only check of exchange 4
 | 2026-10-23 | Per-test time limit: 5 seconds, over it needs a stated reason | Bob |
 | 2026-10-23 | Step-3 proof zone: CorpusKit | Bob |
 | 2026-10-23 | Un-landed work is kept as named snapshot branches (not git stash) for later cherry-picking; test changes are better redone in the new shape | Bob |
+| 2026-10-23 | Step 1b approved and done; branch cleanup (602 branches) happens in a separate session, which must keep every snap/ branch | Bob |
 | 2026-10-23 | All four teams halted; HALTED now stops every codeteam cron job (7d28f62). Before relaunch: the 70% prompt must not be sent as an inbox message (it woke sleeping lanes) | Bob / found |
 
 ## Open questions for Bob
 
-4. Approve step 1b: snapshot the 21 uncommitted worktrees and pin the 82 un-landed ones as snap/rebuild-20261023/... branches, then remove the lane worktrees.
 
 ## Zone migration (step 5)
 
