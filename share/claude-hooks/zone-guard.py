@@ -69,7 +69,14 @@ SEPARATORS = {";", "&&", "||", "|", "&", "|&", ";;", "(", ")", "{", "}", "!", ";
 
 
 def active():
+    """A zone lane: the fence, the zone brief and the subagent rule apply."""
     return bool(ZONE) and ZONE != "." and bool(SWT) and bool(LANE)
+
+
+def lane_session():
+    """Any codeteam lane, a whole-repo one too (aimodel's data, training, testing):
+    the compaction and note hooks apply."""
+    return bool(SWT) and bool(LANE)
 
 
 def log(result, why=""):
@@ -761,7 +768,14 @@ def mode_start(d):
     source = d.get("source", "")
     if source == "compact":
         save_state({"session": d.get("session_id", "")})
-    print(zone_brief(source))
+    if active():
+        print(zone_brief(source))
+    elif source == "compact":
+        handoff = LANE_DIR / "ledger" / "reports" / "handoff.md"
+        print(f"You ({LANE} lane) have just compacted. Before anything else, do steps 1-3 of "
+              ".claude/commands/recover-from-compact.md (find your handoff, walk back if needed, check the "
+              f"repo), then carry on with the work in progress; step 4's 'wait' does not apply to a lane "
+              f"session. Your handoff file: `{handoff}`.")
     log("brief", source)
 
 
@@ -770,9 +784,9 @@ def mode_subagent(d):
 
 
 def main():
-    if not active():
-        return
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
+    if not (active() or (lane_session() and mode in ("context", "stop", "start"))):
+        return
     try:
         d = json.load(sys.stdin)
     except ValueError:

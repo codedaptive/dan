@@ -46,6 +46,11 @@ S1=$(echo "{\"transcript_path\":\"$T/s.jsonl\"}" | /opt/homebrew/bin/python3 "$G
 S2=$(echo "{\"transcript_path\":\"$T/s.jsonl\",\"stop_hook_active\":true}" | /opt/homebrew/bin/python3 "$G" stop)
 check "a push with no moot note is sent back to file one" "echo \"\$S1\" | grep -q '\"decision\": \"block\"'"
 check "and only once" "[ -z \"\$S2\" ]"
+# A whole-repo lane (zone "."): no fence, but the compaction prompt still comes.
+echo '{"type":"assistant","message":{"usage":{"input_tokens":10,"cache_read_input_tokens":149990,"output_tokens":0}}}' > "$T/t2.jsonl"
+rm -f "$T/team-x/workcrews/AKit/ledger/ctx-state.json"
+C3=$(echo "{\"session_id\":\"s9\",\"transcript_path\":\"$T/t2.jsonl\"}" | CODETEAM_ZONE=. CODETEAM_CTX_WINDOW=200000 /opt/homebrew/bin/python3 "$G" context)
+check "a whole-repo lane is still prompted to prepare for compaction" "echo \"\$C3\" | grep -q 'prepare-for-compact.md'"
 echo "== zone-guard: $PASS passed, $FAIL failed"
 rm -rf "$T"
 [ "$FAIL" = 0 ]
