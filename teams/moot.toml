@@ -119,5 +119,6 @@ lanes = ["tooling", "benchmark-ee"]
 # zone-test answers a repeat on unchanged code from its record, runs one at a time, stops at 90 min.
 ZONE_TEST_FLAGS = "--cached --single --timeout 5400"
 # Compiled crates are shared machine-wide through sccache (team-moot only; team-aimodel unchanged).
-RUSTC_WRAPPER = "/opt/homebrew/bin/sccache"
+RUSTC_WRAPPER = "/Users/bob/devlop/codeteam/bin/sccache-wt/sccache"
+# (the wrapper drops CARGO_TARGET_DIR, which sccache would hash per worktree)
 SCCACHE_CACHE_SIZE = "200G"

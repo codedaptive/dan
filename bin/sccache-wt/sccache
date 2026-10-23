@@ -1,0 +1,8 @@
+#!/bin/sh
+# RUSTC_WRAPPER for team sessions (2026-10-23). sccache hashes CARGO_* environment
+# variables, and the Makefile exports a per-worktree CARGO_TARGET_DIR, so no compile
+# ever hit across worktrees (0 hits in 16,000 requests). rustc does not read
+# CARGO_TARGET_DIR (cargo passes --out-dir), so it is dropped here. Named sccache so
+# cc-rs also routes C compiles through it.
+unset CARGO_TARGET_DIR
+exec /opt/homebrew/bin/sccache "$@"
