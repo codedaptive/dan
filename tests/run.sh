@@ -357,5 +357,6 @@ check "product repo fingerprint unchanged" "[ \"$BEFORE\" = \"\$(fp)\" ]"
 check "team branches removed" "[ -z \"\$(git -C repos/mootx01-ee.git branch --list 'lane/*' 'unit/*' 'pin/*' exchange integration)\" ]"
 
 cd /; rm -rf "$T"
+check "zone guard self-test (tests/zone-guard.sh)" "bash \"$(dirname \"$0\")/zone-guard.sh\" >/dev/null 2>&1"
 echo "== $PASS passed, $FAIL failed"
 [ $FAIL = 0 ]

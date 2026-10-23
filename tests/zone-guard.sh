@@ -1,0 +1,51 @@
+#!/bin/bash
+# zone-guard.py self-test on a throwaway team folder (inside ~/devlop, so it is guarded).
+G="$(cd "$(dirname "$0")/.." && pwd)/share/claude-hooks/zone-guard.py"
+T="$(cd "$(dirname "$0")/.." && pwd)/scratchpad/zone-guard-test"
+rm -rf "$T"; mkdir -p "$T/team-x/team" "$T/team-x/workcrews/AKit"
+W="$T/team-x/workcrews/AKit/repo-AKit"
+mkdir -p "$W/packages/kits/AKit/Sources" "$W/packages/kits/BKit/Sources" "$W/docs/reference" "$W/apps/mootx01"
+touch "$W/docs/reference/AKIT_SPEC.md" "$W/docs/reference/BKIT_SPEC.md" "$W/packages/kits/AKit/Sources/x.swift" "$W/packages/kits/BKit/Sources/x.swift"
+git -C "$W" init -q && git -C "$W" add -A && git -C "$W" -c user.email=t@t -c user.name=t commit -qm init
+echo '{"lanes": {"AKit": {"path": "packages/kits/AKit"}, "BKit": {"path": "packages/kits/BKit"}}}' > "$T/team-x/team/team.json"
+export CODETEAM_ZONE=packages/kits/AKit CODETEAM_SESSION=AKit CODETEAM_SWT="$W"
+PASS=0; FAIL=0
+run() { echo "{\"tool_name\":\"$1\",\"tool_input\":$2,\"cwd\":\"$W\"}" | /opt/homebrew/bin/python3 "$G" pretool >/dev/null 2>&1; echo $?; }
+expect() { got=$(run "$2" "$3"); if [ "$got" = "$1" ]; then PASS=$((PASS+1)); echo "  PASS $4"; else FAIL=$((FAIL+1)); echo "  FAIL $4 (exit $got, wanted $1)"; fi; }
+expect 2 Bash '{"command":"make test-one DIR=packages/kits/BKit/rust"}' "another zone's tests are refused"
+expect 0 Bash '{"command":"make test-one DIR=packages/kits/AKit/rust CARGO_TEST_ARGS=\"--test x\""}' "the zone's own tests run"
+expect 0 Bash '{"command":"make zone-test 2>&1 | tail -5"}' "make zone-test runs"
+expect 2 Bash '{"command":"make zone-test ZONE=packages/kits/BKit"}' "zone-test pointed at another zone is refused"
+expect 2 Bash '{"command":"make build"}' "a whole-product target is refused"
+expect 2 Bash '{"command":"caffeinate -i make test-changed BASE=abc"}' "a wrapped whole-product target is refused"
+expect 0 Bash '{"command":"command -v make rg"}' "command -v is not a make run"
+expect 2 Edit "{\"file_path\":\"$W/packages/kits/BKit/Sources/x.swift\"}" "an edit in another zone is refused"
+expect 0 Edit "{\"file_path\":\"$W/packages/kits/AKit/Sources/x.swift\"}" "an edit in the zone is allowed"
+expect 0 Edit "{\"file_path\":\"$W/docs/reference/AKIT_SPEC.md\"}" "the zone's own SPEC is the zone's"
+expect 2 Edit "{\"file_path\":\"$W/docs/reference/BKIT_SPEC.md\"}" "another zone's SPEC is refused"
+expect 2 Bash '{"command":"cd packages/kits/BKit && sed -i \"\" s/a/b/ Sources/x.swift"}' "sed -i in another zone is refused"
+expect 2 Bash '{"command":"echo x >> packages/kits/BKit/notes.md"}' "a shell write into another zone is refused"
+expect 0 Bash '{"command":"git status --short && rg foo packages/kits/BKit"}' "reading another zone is allowed"
+expect 0 Bash '{"command":"git restore packages/kits/BKit/Sources/x.swift"}' "undoing a stray edit is allowed"
+expect 0 Bash '{"command":"(make warm > /tmp/w.log 2>&1 &) ; echo started"}' "a backgrounded make warm runs"
+expect 0 Edit '{"file_path":"/tmp/scratch.txt"}' "files outside the repos are not guarded"
+expect 0 Bash "{\"command\":\"echo note > $W/status.md\"}" "an untracked note at the worktree top is the lane's own"
+CODETEAM_ZONE=. expect 0 Bash '{"command":"make build"}' "the tooling lane (zone .) is not guarded"
+# Context: at 75% of the window the session is told to write its handoff, once.
+TR="$T/t.jsonl"
+echo '{"type":"assistant","message":{"usage":{"input_tokens":10,"cache_read_input_tokens":149990,"output_tokens":0}}}' > "$TR"
+ctx() { echo "{\"session_id\":\"s1\",\"transcript_path\":\"$TR\"}" | CODETEAM_CTX_WINDOW=200000 /opt/homebrew/bin/python3 "$G" context; }
+C1=$(ctx); C2=$(ctx)
+check() { if eval "$2"; then PASS=$((PASS+1)); echo "  PASS $1"; else FAIL=$((FAIL+1)); echo "  FAIL $1"; fi; }
+check "at 75% the session is told to run prepare-for-compact" "echo \"\$C1\" | grep -q 'prepare-for-compact.md'"
+check "it is told once, not on every tool call" "[ -z \"\$C2\" ]"
+# Stop: a push with no moot note after it sends the session back once.
+printf '%s\n' '{"type":"user","message":{"content":"go"}}' \
+  '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"git push origin lane/AKit"}}]}}' > "$T/s.jsonl"
+S1=$(echo "{\"transcript_path\":\"$T/s.jsonl\"}" | /opt/homebrew/bin/python3 "$G" stop)
+S2=$(echo "{\"transcript_path\":\"$T/s.jsonl\",\"stop_hook_active\":true}" | /opt/homebrew/bin/python3 "$G" stop)
+check "a push with no moot note is sent back to file one" "echo \"\$S1\" | grep -q '\"decision\": \"block\"'"
+check "and only once" "[ -z \"\$S2\" ]"
+echo "== zone-guard: $PASS passed, $FAIL failed"
+rm -rf "$T"
+[ "$FAIL" = 0 ]

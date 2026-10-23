@@ -1,0 +1,4 @@
+{
+  "_doc": "Product make targets that belong to one zone: the zone guard lets that zone's lane run them. Every other repo-root target is whole-product (Nagatha's and tooling's). Add a target here when a zone's own test lives behind a product target.",
+  "packages/libs/EstateEncryption": ["test-convert-cli", "test-cross-port-convert", "estate-encryption-examples"]
+}

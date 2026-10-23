@@ -1,0 +1,791 @@
+#!/usr/bin/env python3
+"""codeteam zone guard (2026-10-23, the user's ruling): a lane session, and every
+agent it starts, works in its own zone and nowhere else. The whole repo is in the
+lane's worktree only so its zone can build; nothing outside the zone is the lane's
+to edit, build alone, test or run.
+
+Acts only when the launch script set CODETEAM_ZONE to a zone (not "."), so Orc, the
+assistants, the tooling lane and other teams pass straight through. One script,
+one mode per hook event (argv[1]):
+
+  pretool   PreToolUse on Edit|Write|MultiEdit|NotebookEdit|Bash. Refuses an edit,
+            a shell write, a make target, a test or a build outside the zone
+            (exit 2; the reason goes back to the agent).
+  context   PostToolUse. At 70% of the context window, tells the session to write
+            its handoff (/prepare-for-compact) and posts the same as a message.
+  stop      Stop. After the handoff ("Ready. Run /compact now."), has codeteam run
+            /compact and then the resume line. After a push or a closed request
+            with no moot note filed, sends the session back to file it, once.
+  start     SessionStart (startup, resume, compact). The zone brief.
+  subagent  SubagentStart. The zone rule for every agent the lane starts.
+
+Fails open on its own errors (logged): a bug here must not stop the team.
+Hooks cost no tokens; only the text they add to a context does.
+"""
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HOME = Path.home()
+ZONE = os.environ.get("CODETEAM_ZONE", "").strip().strip("/")
+SWT = os.environ.get("CODETEAM_SWT", "")
+LANE = os.environ.get("CODETEAM_SESSION", "")
+CT_HOME = Path(os.environ.get("CODETEAM_HOME", str(HOME / "devlop" / "codeteam")))
+LOG = HOME / ".claude" / "audit" / "hook-events.log"
+LANE_DIR = Path(SWT).parent if SWT else None
+TEAM_ROOT = LANE_DIR.parent.parent if LANE_DIR else None
+PROTECTED = [str(HOME / "devlop"), str(HOME / "dev_docs")]
+PREPARE_AT = float(os.environ.get("CT_CTX_PREPARE", "0.70"))
+ORC = "Orc-Moot"
+
+# make targets a lane may run at the repo root. Everything else there (build, test,
+# test-*, build-*, gates) is a whole-product target: Nagatha's and tooling's.
+LANE_TARGETS = {"help", "zone-test", "zone-test-one", "zone-test-status", "warm",
+                "test-one", "test-one-no-features", "test-repeat", "build-one",
+                "public-docs", "check-public-docs", "pg-status", "list", "clippy-one"}
+# Allowed only with the variable that scopes them to named packages.
+SCOPED_TARGETS = {"check-windows": "WINDOWS_PKGS"}
+LOCKFILES = {"Cargo.lock", "Package.resolved"}   # change with the zone's own builds
+
+
+def zone_targets():
+    try:
+        return set(json.loads((CT_HOME / "zone" / "zone-targets.json").read_text()).get(ZONE, []))
+    except (OSError, ValueError):
+        return set()
+
+
+# A zone's SPEC, INTERFACE and their public copies live in these folders, named for the zone.
+OWNED_DOC_DIRS = ("docs/reference", "docs/_public/reference")
+LOCKED_VARS = {"ZONE_TEST", "ZONE_ROOT", "ZONE_TOOL"}   # would let a zone target run anything
+WRAPPERS = {"env", "nice", "time", "timeout", "gtimeout", "nohup", "caffeinate", "command",
+            "exec", "stdbuf", "chronic", "unbuffer"}
+SEPARATORS = {";", "&&", "||", "|", "&", "|&", ";;", "(", ")", "{", "}", "!", ";&", "&;"}
+
+
+def active():
+    return bool(ZONE) and ZONE != "." and bool(SWT) and bool(LANE)
+
+
+def log(result, why=""):
+    try:
+        LOG.parent.mkdir(parents=True, exist_ok=True)
+        ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        with LOG.open("a") as f:
+            f.write(f"{ts} | zone-guard | lane={LANE} | zone={ZONE} | result={result} | {why[:300]}\n")
+    except OSError:
+        pass
+
+
+def rule_text():
+    return (f"You work for the {LANE} lane, in zone `{ZONE}`, and nowhere else. "
+            f"Edit only files under `{ZONE}`. Build and test only through your zone's targets "
+            f"(make zone-test, make zone-test-one DIR={ZONE}[/...], make test-one DIR={ZONE}[/...]). "
+            "Other zones' code compiles as your dependencies; you never edit it, test it, run its "
+            "tests or build it on its own. When other code needs a change or a re-test, say so in "
+            f"your report (the lane sends {ORC} a NOTE naming the file and what it needs): its own "
+            "lane does that work, and Nagatha's integration run tests the whole product. "
+            "A guard refuses edits, builds and tests outside the zone.")
+
+
+class Denied(Exception):
+    pass
+
+
+def deny(what):
+    raise Denied(what)
+
+
+# ---------------------------------------------------------------- paths
+
+def resolve(p, cwd):
+    p = os.path.expanduser(str(p))
+    if not os.path.isabs(p):
+        p = os.path.join(cwd, p)
+    return os.path.realpath(os.path.normpath(p))
+
+
+def protected(p):
+    return any(p == r or p.startswith(r + "/") for r in PROTECTED)
+
+
+def worktree_root(p):
+    """The nearest folder above p with a .git entry, inside a lane copy; for a
+    request worktree already removed, its folder by position."""
+    cur = Path(p)
+    for a in [cur, *cur.parents]:
+        if LANE_DIR and str(a) in (str(LANE_DIR), str(TEAM_ROOT)):
+            break
+        if (a / ".git").exists():
+            return a
+    if LANE_DIR:
+        m = re.match(re.escape(str(LANE_DIR)) + r"/(requests/[^/]+|" + re.escape(Path(SWT).name) + r")(/|$)", str(p))
+        if m:
+            return LANE_DIR / m.group(1)
+    m = re.match(r"(.*/\.claude/worktrees/[^/]+)(/|$)", str(p))
+    return Path(m.group(1)) if m else None
+
+
+def norm(name):
+    return re.sub(r"[^A-Z0-9]", "", name.upper())
+
+
+_OWNERS = None
+
+
+def lane_stems():
+    """Every lane's zone name, normalised, with and without a Kit/Lib ending."""
+    global _OWNERS
+    if _OWNERS is None:
+        _OWNERS = {}
+        try:
+            lanes = json.loads((TEAM_ROOT / "team" / "team.json").read_text())["lanes"]
+        except (OSError, ValueError, KeyError, TypeError):
+            lanes = {LANE: {"path": ZONE}}
+        for n, r in lanes.items():
+            base = norm(os.path.basename(str(r.get("path", "")).rstrip("/")))
+            if base:
+                for stem in {base, re.sub(r"(KIT|LIB)$", "", base) or base}:
+                    _OWNERS.setdefault(stem, n)
+    return _OWNERS
+
+
+def owns_doc(rel):
+    """True for docs/reference/<ZONE>_*.md and its public copy: the file goes to the
+    lane whose zone name is the longest match (MOOTX01_APP_* to Mootx01-App, not mootx01)."""
+    d, name = os.path.split(rel)
+    if d not in OWNED_DOC_DIRS:
+        return False
+    key = norm(name)
+    best = max((s for s in lane_stems() if key.startswith(s)), key=len, default=None)
+    return best is not None and lane_stems()[best] == LANE
+
+
+def untracked_root_file(p):
+    """A file of the lane's own at a worktree's top (status.md, notes) that git does not track."""
+    wt = worktree_root(p)
+    if wt is None or not (wt / ".git").exists():
+        return False
+    top = os.path.relpath(p, wt).split(os.sep)[0]
+    env = dict(os.environ, GIT_CEILING_DIRECTORIES=str(wt.parent))   # this worktree's git, never a parent's
+    r = subprocess.run(["git", "-C", str(wt), "ls-files", "--", top], capture_output=True, text=True, env=env)
+    return r.returncode == 0 and not r.stdout.strip()
+
+
+def lane_copy(p):
+    """True for the lane's own folder and for request worktrees in the shared store."""
+    if not LANE_DIR:
+        return False
+    lane = str(LANE_DIR)
+    if p == lane or p.startswith(lane + "/"):
+        return True
+    return bool(TEAM_ROOT) and p.startswith(str(TEAM_ROOT) + "/") and "/.claude/worktrees/" in p
+
+
+def repo_rel(p):
+    wt = worktree_root(p)
+    if wt is None:
+        return None
+    rel = os.path.relpath(p, wt)
+    return "" if rel == "." else rel
+
+
+def in_zone_rel(rel):
+    return rel == ZONE or rel.startswith(ZONE + "/")
+
+
+def classify(p):
+    """'free' (not a folder we guard), 'own' (the lane's ledger, scratchpad, records),
+    'zone', or 'outside'."""
+    if not protected(p):
+        return "free"
+    if not lane_copy(p):
+        return "outside"
+    if "/.claude/" in p or p.endswith("/.claude"):
+        return "own"
+    rel = repo_rel(p)
+    if rel is None:
+        return "own"
+    if in_zone_rel(rel) or owns_doc(rel):
+        return "zone"
+    if (rel.startswith(".claude/") or rel == ".ledger.md" or rel.startswith("cargo-target")
+            or re.fullmatch(r"\.test-record-[0-9a-f]+\.json", rel)):
+        return "own"
+    if os.path.basename(rel) in LOCKFILES:
+        return "own"
+    if untracked_root_file(p):
+        return "own"
+    return "outside"
+
+
+def holds_zone(p):
+    """A folder that contains the zone or its docs (packages, apps, docs): staging it is fine."""
+    rel = repo_rel(p)
+    if rel is None:
+        return False
+    rel = rel.rstrip("/")
+    return rel in ("", ".") or ZONE.startswith(rel + "/") or rel in ("docs", *OWNED_DOC_DIRS, "docs/_public")
+
+
+def check_write(path, cwd, how):
+    if not path or path.startswith("-") or "$" in path or path in ("/dev/null", "/dev/stdout", "/dev/stderr"):
+        return
+    if cwd is None and not os.path.isabs(os.path.expanduser(path)):
+        return   # after `cd $VAR` the folder is unknown
+    p = resolve(path, cwd)
+    if classify(p) == "outside":
+        deny(f"{how} `{p}`")
+
+
+# ---------------------------------------------------------------- shell parsing
+
+HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1[^\n]*\n.*?\n[ \t]*\2[ \t]*(?=\n|$)", re.S)
+
+
+def strip_heredocs(cmd):
+    return HEREDOC.sub(lambda m: m.group(0).split("\n", 1)[0], cmd)
+
+
+def tokens(cmd):
+    cmd = strip_heredocs(cmd).replace("\\\n", " ").replace("\n", " ; ")
+    lx = shlex.shlex(cmd, posix=True, punctuation_chars=";&|<>()")
+    lx.whitespace_split = True
+    lx.commenters = ""
+    return list(lx)
+
+
+def segments(toks):
+    seg, out = [], []
+    for t in toks:
+        if t in SEPARATORS or re.fullmatch(r"[;&|()]+", t):
+            if seg:
+                out.append(seg)
+            seg = []
+        else:
+            seg.append(t)
+    if seg:
+        out.append(seg)
+    return out
+
+
+def is_redirect(t):
+    return bool(re.fullmatch(r"&?>{1,2}[|&]?", t))
+
+
+def split_redirects(seg):
+    words, targets, i = [], [], 0
+    while i < len(seg):
+        t = seg[i]
+        nxt = seg[i + 1] if i + 1 < len(seg) else None
+        if t.isdigit() and nxt is not None and (is_redirect(nxt) or nxt.startswith("<")):
+            i += 1
+            continue
+        if is_redirect(t):
+            if nxt is not None and not t.endswith("&") and not re.fullmatch(r"[0-9-]+", nxt):
+                targets.append(nxt)
+            i += 2
+            continue
+        if t.startswith("<"):
+            i += 2
+            continue
+        words.append(t)
+        i += 1
+    return words, targets
+
+
+def strip_prefix(words):
+    """Drop VAR=val assignments and wrappers (env, timeout 600, caffeinate -i, ...)."""
+    envs, i = {}, 0
+    while i < len(words):
+        w = words[i]
+        m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", w)
+        if m:
+            envs[m.group(1)] = m.group(2)
+            i += 1
+            continue
+        base = os.path.basename(w)
+        if base == "command" and i + 1 < len(words) and words[i + 1] in ("-v", "-V"):
+            return envs, []
+        if base in WRAPPERS:
+            i += 1
+            while i < len(words) and words[i].startswith("-"):
+                opt = words[i]
+                i += 1
+                if base in ("nice", "timeout", "gtimeout") and opt in ("-n", "-s", "-k") and i < len(words):
+                    i += 1
+            if base in ("timeout", "gtimeout") and i < len(words) and re.fullmatch(r"[0-9.]+[smhd]?", words[i]):
+                i += 1
+            continue
+        break
+    return envs, words[i:]
+
+
+# ---------------------------------------------------------------- the checks
+
+def check_make(args, cwd, envs):
+    if cwd is None and not any(a == "-C" or a.startswith("-C") or a.startswith("--directory") for a in args):
+        cwd = SWT   # unknown folder: judge it as the lane's own worktree
+    mdir, vars_, targets, i = cwd, dict(envs), [], 0
+    while i < len(args):
+        a = args[i]
+        if a in ("-C", "--directory") and i + 1 < len(args):
+            mdir = resolve(args[i + 1], mdir); i += 2; continue
+        if a.startswith("--directory="):
+            mdir = resolve(a.split("=", 1)[1], mdir); i += 1; continue
+        if a.startswith("-C") and len(a) > 2:
+            mdir = resolve(a[2:], mdir); i += 1; continue
+        if a in ("-n", "--dry-run", "--just-print", "--recon", "-p", "--print-data-base", "-q", "--question"):
+            return   # prints, runs nothing
+        if a in ("-f", "--file", "--makefile", "-o", "-W", "-I", "--include-dir") and i + 1 < len(args):
+            i += 2; continue
+        if a in ("-j", "-l") and i + 1 < len(args) and args[i + 1].isdigit():
+            i += 2; continue
+        if a.startswith("-"):
+            i += 1; continue
+        m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\+?[:?]?=(.*)$", a)
+        if m:
+            vars_[m.group(1)] = m.group(2); i += 1; continue
+        targets.append(a); i += 1
+    if not protected(mdir):
+        return
+    if not lane_copy(mdir):
+        deny(f"make in `{mdir}` (not one of this lane's worktrees)")
+    for k in LOCKED_VARS:
+        if k in vars_:
+            deny(f"make with {k}= (it would let a zone target run other code)")
+    if "ZONE" in vars_ and vars_["ZONE"].strip().strip("/") != ZONE:
+        deny(f"make ZONE={vars_['ZONE']}")
+    root = str(worktree_root(mdir) or mdir)
+    rel_m = repo_rel(mdir)
+    if "DIR" in vars_:
+        d = vars_["DIR"].strip().rstrip("/") or "."
+        if "$" in d:
+            return
+        if os.path.isabs(os.path.expanduser(d)):
+            if classify(resolve(d, root)) == "outside":
+                deny(f"make DIR={d}")
+        else:
+            base = mdir if (rel_m and in_zone_rel(rel_m)) else root
+            rel = os.path.relpath(resolve(d, base), root)
+            if not in_zone_rel(rel):
+                deny(f"make DIR={d}")
+    if rel_m and in_zone_rel(rel_m) and (Path(mdir) / "Makefile").exists():
+        return   # the zone's own Makefile
+    for tgt in targets or ["help"]:
+        if tgt.startswith("$"):
+            continue
+        if tgt in SCOPED_TARGETS and SCOPED_TARGETS[tgt] in vars_:
+            continue
+        if tgt in zone_targets():
+            continue
+        if tgt not in LANE_TARGETS:
+            deny(f"make target `{tgt}` (a whole-product target; lanes run make zone-test, "
+                 "zone-test-one, zone-test-status, warm, test-one DIR=<zone>)")
+
+
+def check_build_tool(words, cwd):
+    cwd = cwd or SWT
+    tool = os.path.basename(words[0])
+    sub = next((w for w in words[1:] if not w.startswith("-") and not w.startswith("+")), "")
+    if tool != "xcodebuild" and sub not in ("test", "build", "run", "bench", "nextest", "check", "clippy"):
+        return
+    where = cwd
+    for i, w in enumerate(words):
+        if w in ("--manifest-path", "--package-path", "-project", "-workspace") and i + 1 < len(words):
+            where = resolve(words[i + 1], cwd)
+        elif w.startswith("--manifest-path=") or w.startswith("--package-path="):
+            where = resolve(w.split("=", 1)[1], cwd)
+    if classify(where) == "outside":
+        deny(f"`{tool} {sub}` in `{where}`")
+
+
+def check_moot_test(words, cwd):
+    cwd = cwd or SWT
+    root = worktree_root(cwd)
+    for w in words[1:]:
+        if "/" in w and not w.startswith("-") and not w.startswith("$"):
+            base = str(root) if (root and not os.path.isabs(w)) else cwd
+            if classify(resolve(w, base)) == "outside":
+                deny(f"moot-test on `{w}`")
+
+
+def path_args(args):
+    return [a for a in args if a and not a.startswith("-")]
+
+
+def check_sed_perl(cmd, args, cwd):
+    if cmd == "perl":
+        inplace = any(re.fullmatch(r"-[a-zA-Z]*i\S*", a) for a in args)
+    else:
+        inplace = any(a == "--in-place" or re.fullmatch(r"-[a-zA-Z]*i\S*", a) for a in args)
+    if not inplace:
+        return
+    has_e = any(a in ("-e", "-f", "--expression") or (cmd == "perl" and a.startswith("-") and "e" in a[1:]) for a in args)
+    rest, i = [], 0
+    while i < len(args):
+        a = args[i]
+        if a in ("-e", "-f", "--expression") or (cmd == "perl" and a.startswith("-") and a.endswith("e")):
+            i += 2; continue
+        if a.startswith("-") or a == "":
+            i += 1; continue
+        rest.append(a); i += 1
+    if not has_e and rest:
+        rest = rest[1:]   # the script
+    for a in rest:
+        check_write(a, cwd, f"{cmd} -i on")
+
+
+def check_git(args, cwd):
+    gcwd, i = cwd, 0
+    while i < len(args) and args[i].startswith("-"):
+        if args[i] == "-C" and i + 1 < len(args):
+            gcwd = None if "$" in args[i + 1] else resolve(args[i + 1], gcwd or SWT); i += 2; continue
+        if args[i] == "-c":
+            i += 2; continue
+        i += 1
+    if i >= len(args) or args[i] not in ("add", "rm", "mv"):
+        return
+    sub, rest = args[i], args[i + 1:]
+    after_dd = rest[rest.index("--") + 1:] if "--" in rest else None
+    cands = after_dd if after_dd is not None else path_args(rest)
+    for a in cands:
+        if a in (".", ":/", "-A") or a.startswith(":") or a.startswith("$"):
+            continue
+        if gcwd is None and not os.path.isabs(a):
+            continue
+        p = resolve(a, gcwd)
+        if sub == "checkout" and after_dd is None and not os.path.exists(p):
+            continue   # a branch, not a path
+        if sub in ("restore", "checkout"):
+            continue   # undoing a change to a committed state is always fine
+        if not os.path.isfile(p) and holds_zone(p):
+            continue
+        if classify(p) == "outside":
+            deny(f"git {sub} on `{a}`")
+
+
+def check_segment(seg, cwd):
+    words, redirs = split_redirects(seg)
+    for r in redirs:
+        check_write(r, cwd, "writing")
+    envs, words = strip_prefix(words)
+    if not words:
+        return cwd
+    cmd = os.path.basename(words[0])
+    args = words[1:]
+    if cmd in ("cd", "pushd"):
+        tgt = next((a for a in args if not a.startswith("-")), str(HOME))
+        if "$" in tgt or "`" in tgt or (cwd is None and not os.path.isabs(tgt)):
+            return None
+        return resolve(tgt, cwd)
+    if cmd in ("bash", "sh", "zsh"):
+        for j, a in enumerate(args):
+            if re.fullmatch(r"-[a-z]*c[a-z]*", a) and j + 1 < len(args):
+                check_command(args[j + 1], cwd)
+                break
+        return cwd
+    if cmd == "eval":
+        check_command(" ".join(args), cwd)
+    elif cmd in ("make", "gmake"):
+        check_make(args, cwd, envs)
+    elif cmd in ("cargo", "swift", "xcodebuild"):
+        check_build_tool(words, cwd)
+    elif cmd == "moot-test" or words[0].endswith("/moot-test"):
+        check_moot_test(words, cwd)
+    elif cmd == "tee":
+        for a in path_args(args):
+            check_write(a, cwd, "writing")
+    elif cmd in ("sed", "gsed", "perl"):
+        check_sed_perl(cmd, args, cwd)
+    elif cmd in ("cp", "mv", "rsync", "install", "ln", "ditto"):
+        pa = path_args(args)
+        if pa:
+            dest = pa[-1]
+            dp = resolve(dest, cwd) if (cwd or os.path.isabs(dest)) and "$" not in dest else None
+            if dp and os.path.isdir(dp) and holds_zone(dp) and len(pa) > 1:
+                for src in pa[:-1]:      # into a folder: judge each file where it lands
+                    check_write(os.path.join(dp, os.path.basename(src)), cwd, f"{cmd} into")
+            else:
+                check_write(dest, cwd, f"{cmd} into")
+        if cmd == "mv":
+            for a in pa[:-1]:
+                check_write(a, cwd, "mv from")
+    elif cmd in ("rm", "rmdir", "touch", "truncate", "unlink", "patch"):
+        for a in path_args(args):
+            check_write(a, cwd, cmd)
+    elif cmd == "git":
+        check_git(args, cwd)
+    return cwd
+
+
+def check_command(cmd, cwd):
+    try:
+        toks = tokens(cmd)
+    except ValueError:
+        log("parse_fail_open", cmd[:200].replace("\n", " "))
+        return
+    for seg in segments(toks):
+        cwd = check_segment(seg, cwd)
+
+
+def decide(name, inp, cwd):
+    """None when allowed, else the reason."""
+    try:
+        if name in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
+            path = inp.get("file_path") or inp.get("notebook_path") or inp.get("path") or ""
+            check_write(path, cwd, f"{name} of")
+        elif name == "Bash":
+            check_command(inp.get("command", ""), cwd)
+    except Denied as e:
+        return str(e)
+    return None
+
+
+def mode_pretool(d):
+    why = decide(d.get("tool_name", ""), d.get("tool_input", {}) or {}, d.get("cwd") or os.getcwd())
+    if why:
+        log("block", why)
+        print(f"Zone guard: {why} is outside zone `{ZONE}` ({LANE} lane). " + rule_text(), file=sys.stderr)
+        sys.exit(2)
+
+
+# ---------------------------------------------------------------- context and compaction
+
+def state_file():
+    return LANE_DIR / "ledger" / "ctx-state.json"
+
+
+def load_state():
+    try:
+        return json.loads(state_file().read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(s):
+    try:
+        state_file().parent.mkdir(parents=True, exist_ok=True)
+        state_file().write_text(json.dumps(s))
+    except OSError:
+        pass
+
+
+def tail_lines(path, size=600_000):
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, 2)
+            end = f.tell()
+            f.seek(max(0, end - size))
+            return f.read().decode("utf-8", "ignore").splitlines()
+    except OSError:
+        return []
+
+
+def context_tokens(transcript):
+    for line in reversed(tail_lines(transcript)):
+        if '"usage"' not in line:
+            continue
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        if d.get("type") != "assistant" or d.get("isSidechain"):
+            continue
+        u = (d.get("message") or {}).get("usage") or {}
+        return sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens",
+                                                 "cache_creation_input_tokens", "output_tokens"))
+    return None
+
+
+def manifest():
+    m = os.environ.get("CODETEAM_MANIFEST")
+    if m:
+        return m
+    name = TEAM_ROOT.name if TEAM_ROOT else ""
+    return str(CT_HOME / "teams" / f"{name.removeprefix('team-')}.toml")
+
+
+def post(kind, text):
+    try:
+        subprocess.Popen([str(CT_HOME / "bin" / "codeteam"), "say", manifest(), LANE, "codeteam", kind, LANE, text],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
+        pass
+
+
+def mode_context(d):
+    if d.get("agent_id"):
+        return   # a subagent's tool call; the session's own context is what is measured
+    tr = d.get("transcript_path")
+    if not tr:
+        return
+    used = context_tokens(tr)
+    window = int(os.environ.get("CODETEAM_CTX_WINDOW") or 200000)
+    if not used:
+        return
+    old = load_state()
+    s = dict(old)
+    sid = d.get("session_id", "")
+    if s.get("session") != sid or used < window * 0.4:
+        s = {"session": sid}          # a new session, or it has compacted since
+    if used < window * PREPARE_AT or s.get("prompted"):
+        if s != old:
+            save_state(s)
+        return
+    pct = round(100 * used / window)
+    s.update(prompted=time.time(), at=used)
+    save_state(s)
+    hhmm = time.strftime("%H:%M")
+    text = (f"Context check ({hhmm}): your context is at {pct}% of its {window // 1000}k window and "
+            "compacts on its own at 100%. Finish the step you are on, start no new one, then write your "
+            "handoff: read and follow .claude/commands/prepare-for-compact.md now. When you end with "
+            "'Ready. Run /compact now.', codeteam runs /compact and then tells you to resume.")
+    post("REQUEST", text + f" (If you have filed your handoff since {hhmm}, there is nothing to do.)")
+    log("prepare", f"{pct}% of {window}")
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text}}))
+
+
+def turn_lines(transcript):
+    """Transcript lines since the last prompt the session was given."""
+    lines = tail_lines(transcript, 2_000_000)
+    start = 0
+    for i, line in enumerate(lines):
+        if '"user"' not in line:
+            continue
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        c = (d.get("message") or {}).get("content")
+        if d.get("type") == "user" and not d.get("isSidechain") and (
+                isinstance(c, str) or (isinstance(c, list) and any(isinstance(x, dict) and x.get("type") == "text" for x in c))):
+            start = i
+    return lines[start:]
+
+
+def mode_stop(d):
+    tr = d.get("transcript_path")
+    if not tr:
+        return
+    lines = turn_lines(tr)
+    s = load_state()
+    # 1. The handoff is written: codeteam runs /compact, then the resume line.
+    if s.get("prompted") and not s.get("compact_sent"):
+        last_text = ""
+        for line in reversed(lines):
+            try:
+                x = json.loads(line)
+            except ValueError:
+                continue
+            if x.get("type") == "assistant" and not x.get("isSidechain"):
+                content = (x.get("message") or {}).get("content", [])
+                parts = [c.get("text", "") for c in content if isinstance(c, dict)] if isinstance(content, list) else [str(content)]
+                last_text = " ".join(parts)
+                if last_text.strip():
+                    break
+        if "Run /compact now" in last_text:
+            s["compact_sent"] = time.time()
+            save_state(s)
+            log("compact_now", "handoff posted")
+            subprocess.Popen([str(CT_HOME / "bin" / "codeteam"), "compact-now", manifest(), LANE, tr],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            return
+    # 2. Work went out this turn with no moot note after it: back once to file it.
+    if d.get("stop_hook_active"):
+        return
+    pushed, filed_after = False, False
+    for line in lines:
+        if '"tool_use"' not in line:
+            continue
+        try:
+            x = json.loads(line)
+        except ValueError:
+            continue
+        if x.get("isSidechain"):
+            continue
+        content = (x.get("message") or {}).get("content", [])
+        for c in content if isinstance(content, list) else []:
+            if not isinstance(c, dict) or c.get("type") != "tool_use":
+                continue
+            if c.get("name") == "Bash" and re.search(r"\bgit push\b|\bpush-up\b|zone-tool ledger close",
+                                                      (c.get("input") or {}).get("command", "")):
+                pushed, filed_after = True, False
+            elif "moot_file_memory" in c.get("name", "") or "moot_update_memory" in c.get("name", ""):
+                if pushed:
+                    filed_after = True
+    if pushed and not filed_after:
+        log("moot_note_missing", "push or close with no moot note")
+        print(json.dumps({"decision": "block", "reason": (
+            "You pushed or closed a request this turn and filed no moot note after it. Do your role "
+            "file's Close step now: file the moot memory pair for this work (moot_file_memory: what "
+            "changed in your zone, why, and what is left), then end your turn.")}))
+
+
+def zone_brief(source):
+    zdir = Path(SWT) / ZONE
+    spec = ""
+    for f in (zdir / "docs" / "SPEC.md", zdir / "README.md"):
+        if f.exists():
+            body = "\n".join(f.read_text(errors="ignore").splitlines()[:40]).strip()
+            spec = f"What this zone is (the first lines of `{os.path.relpath(f, SWT)}`):\n{body[:2500]}"
+            break
+    ref = Path(SWT) / "docs" / "reference"
+    docs = sorted(f"docs/reference/{f.name}" for f in ref.glob("*.md") if owns_doc(f"docs/reference/{f.name}")) if ref.is_dir() else []
+    if docs:
+        spec += ("\n\n" if spec else "") + "Your zone's SPEC and INTERFACE: " + ", ".join(f"`{d}`" for d in docs) + "."
+    handoff = LANE_DIR / "ledger" / "reports" / "handoff.md"
+    hand = (f"Your handoff file: `{handoff}` (written "
+            f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(handoff.stat().st_mtime))})."
+            if handoff.exists() else "No handoff file yet.")
+    product = TEAM_ROOT.name.removeprefix("team-") if TEAM_ROOT else "the product"
+    parts = [f"## Your zone: `{ZONE}` ({LANE} lane, team {product})",
+             "You are this zone's expert: its code, its SPEC and INTERFACE, its history in the moot memory "
+             "chain and its place in the product. The repo is checked out whole only so the zone can build.",
+             rule_text(), spec, hand,
+             "Notes: keep the moot memory chain as your role file directs: a moot memory pair for every request "
+             "you close, and your handoff before a compaction (codeteam prompts you at 70% of the window)."]
+    if source == "compact":
+        parts.append("You have just compacted. Before anything else, do steps 1-3 of "
+                     ".claude/commands/recover-from-compact.md (find your handoff, walk back if needed, check "
+                     "the repo), then carry on with the work in progress. Step 4's 'wait' does not apply to a "
+                     "lane session.")
+    return "\n\n".join(p for p in parts if p)
+
+
+def mode_start(d):
+    source = d.get("source", "")
+    if source == "compact":
+        save_state({"session": d.get("session_id", "")})
+    print(zone_brief(source))
+    log("brief", source)
+
+
+def mode_subagent(d):
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "SubagentStart", "additionalContext": rule_text()}}))
+
+
+def main():
+    if not active():
+        return
+    mode = sys.argv[1] if len(sys.argv) > 1 else ""
+    try:
+        d = json.load(sys.stdin)
+    except ValueError:
+        d = {}
+    {"pretool": mode_pretool, "context": mode_context, "stop": mode_stop,
+     "start": mode_start, "subagent": mode_subagent}.get(mode, lambda _: None)(d)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except SystemExit:
+        raise
+    except Exception as e:   # fail open, logged
+        log("error_fail_open", f"{type(e).__name__}: {e}")
+        sys.exit(0)

@@ -1321,6 +1321,9 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
     env += f"export GIT_AUTHOR_NAME='{display}'\nexport GIT_COMMITTER_NAME='{display}'\n"
     env += f"export CODETEAM_SESSION='{name}'\n"
     env += f"export CODETEAM_HOME='{TOOL_DIR}'\n"
+    # For the zone guard's hooks: the manifest to post with, the window to measure against.
+    env += f"export CODETEAM_MANIFEST='{t.manifest}'\n"
+    env += f"export CODETEAM_CTX_WINDOW='{t.compact_window_of(name)}'\n"
     env += f'export PATH="{TOOL_DIR}/bin:$PATH"\n'
     if name in team_lanes:
         env += f"export CODETEAM_ZONE='{team_lanes[name].get('path', '')}'\n"
@@ -3142,6 +3145,41 @@ def cmd_wake(t: Team, args):
         subprocess.run(f"{t.cmd('launch')} {n}", shell=True)
 
 
+def cmd_compact_now(t: Team, args):
+    """Run by the zone guard's Stop hook once a session has written its handoff
+    (/prepare-for-compact ends with "Ready. Run /compact now."): type /compact into
+    its tab, wait until the compaction lands in its transcript, then type the line
+    that has it recover and carry on. A session never compacts itself, and an
+    automatic compaction at 100% would cut it off with no handoff."""
+    team = load_team(t)
+    n = args.session
+    tr = Path(args.transcript) if args.transcript else None
+
+    def boundaries():
+        try:
+            return tr.read_text(errors="ignore").count('"compact_boundary"') if tr else 0
+        except OSError:
+            return 0
+    time.sleep(3)          # let the turn that posted the handoff end
+    before = boundaries()
+    if not type_into(t, team, n, "/compact"):
+        say_line(f"{n}: compact-now could not type into its tab")
+        return
+    say_line(f"{n}: /compact after its handoff")
+    end = time.time() + 1200
+    while time.time() < end:
+        time.sleep(10)
+        if boundaries() > before:
+            break
+    else:
+        say_line(f"{n}: no compaction seen in 20 min; resume line not typed")
+        return
+    time.sleep(5)
+    type_into(t, team, n, "Compaction done. Do steps 1-3 of .claude/commands/recover-from-compact.md, then carry "
+                          f"on with your work: run `{t.cmd('watch')} {n} --now` and do what it prints.")
+    say_line(f"{n}: resumed after /compact")
+
+
 def cron_lock(t, wait=True):
     """The lock wake and tick share, so neither saves a stale registry over the
     other. Held until the process exits. With wait=False, None when it is held."""
@@ -3769,6 +3807,9 @@ def main():
     sp = p("sleep")
     sp.add_argument("name")
     sp.add_argument("--force", action="store_true")
+    sp = p("compact-now")
+    sp.add_argument("session")
+    sp.add_argument("transcript", nargs="?", default="")
     sp = p("patrol")
     sp.add_argument("--dry-run", action="store_true")
     sp = p("sweep-accepted")
@@ -3844,7 +3885,7 @@ def main():
      "repin": cmd_repin, "trust": cmd_trust, "watch": cmd_watch,
      "link-guides": cmd_link_guides, "roles": cmd_roles, "rotate": cmd_rotate, "unit": cmd_unit,
      "squash": cmd_squash, "backup": cmd_backup, "ready": cmd_ready, "register": cmd_register, "nudge": cmd_nudge, "await": cmd_await,
-     "tick": cmd_tick, "wake": cmd_wake, "sweep": cmd_sweep, "sweep-accepted": cmd_sweep_accepted, "patrol": cmd_patrol, "procreg": cmd_procreg,
+     "tick": cmd_tick, "wake": cmd_wake, "sweep": cmd_sweep, "sweep-accepted": cmd_sweep_accepted, "patrol": cmd_patrol, "compact-now": cmd_compact_now, "procreg": cmd_procreg,
      "approve": cmd_approve, "retire": cmd_retire}[a.cmd](t, a)
 
 
