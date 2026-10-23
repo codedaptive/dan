@@ -142,6 +142,23 @@ check "assistants get the watch command" "grep -q 'watch .*moot.toml Kong' $R/te
 check "Backporter ships develop" "grep -q 'You push .develop. to GitHub' $R/team/roles/Backporter.md"
 check "roles re-renders a removed role file" "rm $R/team/roles/Kong.md && $CT roles moot.toml >/dev/null && [ -f $R/team/roles/Kong.md ]"
 
+# --- lane cap: at the cap, the done lane quiet longest makes room; first come, first served
+cp $R/team/registry.json reg.save 2>/dev/null || echo '{}' > reg.save
+sleep 600 & SP=$!
+OLD=$(( $(date +%s) - 7200 ))
+msg() { mkdir -p $R/workcrews/$1/ledger/inbox; echo "{\"to\": \"$1\", \"from\": \"t\", \"text\": \"go\"}" > $R/workcrews/$1/ledger/inbox/m-$1.json; touch -t $2 $R/workcrews/$1/ledger/inbox/m-$1.json; }
+python3 -c "import json,sys; json.dump({'AKit': {'state': 'awake', 'pid': $SP, 'launched_at': $OLD}, 'BKit': {'state': 'asleep'}, 'tooling': {'state': 'asleep'}}, open('$R/team/registry.json','w'))"
+msg BKit 202601010000; msg tooling 202501010000
+echo 1 > $R/team/max-awake-lanes
+CAP=$($CT wake moot.toml --plan)
+check "lane cap: a done lane is swapped out for the one waiting longest" "echo \"\$CAP\" | head -1 | grep -q 'swap: sleep AKit .*wake tooling'"
+msg AKit 202601010000
+CAP2=$($CT wake moot.toml --plan)
+check "lane cap: a lane with unread mail is never swapped out" "echo \"\$CAP2\" | grep -q 'wait tooling: cap 1 full' && ! echo \"\$CAP2\" | grep -q swap"
+rm -f $R/team/max-awake-lanes $R/workcrews/*/ledger/inbox/m-*.json
+kill $SP 2>/dev/null; wait $SP 2>/dev/null
+cp reg.save $R/team/registry.json
+
 echo "== features"
 UA=$($CT unit moot.toml AKit f1 2>/dev/null)
 check "unit makes a feature worktree off the lane" "[ \"$UA\" = '$R/workcrews/AKit/mootx01-ee-AKit-f1' ] && [ \"\$(git -C $UA branch --show-current)\" = unit/AKit/f1 ]"

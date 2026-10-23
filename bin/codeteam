@@ -2818,6 +2818,85 @@ PATROL_IDLE_MIN = 20       # a coordinator quiet this long with open work is idl
 PATROL_DEAD_MIN = 60       # a lead worktree untouched this long, nobody inside, is dead
 
 
+def lane_work(t, n, r, now):
+    """The lane's ledger rows, split: (rows, active, dead, parked, queued)."""
+    rows = []
+    led = lane_wt(t, n, r) / ".ledger.md"
+    if led.exists():
+        for line in led.read_text(errors="ignore").splitlines():
+            parts = [x.strip() for x in line.split("·")]
+            if len(parts) == 3:
+                rows.append(parts)
+    active, dead, parked = [], [], 0
+    for name, stage, wts in rows:
+        if stage == "queued":
+            continue
+        ps = _lead_paths(t, n, [w for w in wts.split(",") if w and w != "-"])
+        ages = [(now - _last_activity(x)) / 60 for x in ps]
+        if any(_someone_inside(x) for x in ps) or any(a < PATROL_DEAD_MIN for a in ages):
+            active.append(name)
+        elif ages and min(ages) < 24 * 60:
+            dead.append(name)          # went quiet in the last day: a lead that died
+        else:
+            parked += 1                # an old row nobody closed
+    queued = [x[0] for x in rows if x[1] == "queued"]
+    return rows, active, dead, parked, queued
+
+
+def transcript_quiet_min(e, now):
+    tr = e.get("transcript")
+    return (now - Path(tr).stat().st_mtime) / 60 if tr and Path(tr).exists() else None
+
+
+SWAP_IDLE_MIN = float(os.environ.get("CT_SWAP_IDLE_MIN", PATROL_IDLE_MIN))
+
+
+def done_quiet_min(t, team, n, e, now):
+    """Minutes a lane has been done and quiet, or None while it has anything to do:
+    a running or died lead, queued work, unread mail, or activity in the last
+    SWAP_IDLE_MIN minutes. Only such a lane may be put to sleep to free a slot."""
+    if n not in team["lanes"] or e.get("state") != "awake" or e.get("pending_exit"):
+        return None
+    if not _rt().alive(e.get("pid")) or waiting_files(t, n):
+        return None
+    _, active, dead, _, queued = lane_work(t, n, team["lanes"][n], now)
+    if active or dead or queued:
+        return None
+    quiet = min(x for x in [(now - last_activity(t, n, e)) / 60, transcript_quiet_min(e, now)]
+                if x is not None)
+    return quiet if quiet >= SWAP_IDLE_MIN else None
+
+
+def oldest_waiting(t, n):
+    """mtime of the oldest message waiting for n: the line is first come, first served."""
+    times = []
+    for f in waiting_files(t, n):
+        try:
+            times.append(f.stat().st_mtime)
+        except OSError:
+            pass
+    return min(times) if times else None
+
+
+def swap_out(t, team, n, now):
+    """/exit a done lane to free its slot; True once it is asleep. Never a kill:
+    a lane that does not leave keeps its slot and the tick's idle rules apply."""
+    reg = load_json(registry_file(t), {})
+    e = reg.get(n, {})
+    if done_quiet_min(t, team, n, e, now) is None:
+        return False
+    rt = _rt()
+    if type_into(t, team, n, "/exit") and not rt.wait_gone(e["pid"], 3):
+        press_enter(t, team, n)
+    if not rt.wait_gone(e["pid"], 15):
+        say_line(f"{n}: did not exit for the lane cap; left awake")
+        return False
+    with registry_txn(t) as fresh:
+        if fresh.get(n, {}).get("launched_at") == e.get("launched_at"):
+            put_to_sleep(t, team, n, fresh[n], "lane cap swap")
+    return True
+
+
 def _lead_paths(t, n, ids):
     """Worktree paths for the lead ids on a ledger row (lane requests/ first, then the store)."""
     out = []
@@ -2838,30 +2917,10 @@ def cmd_patrol(t: Team, args):
     flags = []
     for n, r in sorted(team["lanes"].items()):
         e = reg.get(n, {})
-        rows = []
-        led = lane_wt(t, n, r) / ".ledger.md"
-        if led.exists():
-            for line in led.read_text(errors="ignore").splitlines():
-                parts = [x.strip() for x in line.split("·")]
-                if len(parts) == 3:
-                    rows.append(parts)
+        rows, active, dead, parked, queued = lane_work(t, n, r, now)
         if not rows:
             continue
-        active, dead, parked = [], [], 0
-        for name, stage, wts in rows:
-            if stage == "queued":
-                continue
-            ps = _lead_paths(t, n, [w for w in wts.split(",") if w and w != "-"])
-            ages = [(now - _last_activity(x)) / 60 for x in ps]
-            if any(_someone_inside(x) for x in ps) or any(a < PATROL_DEAD_MIN for a in ages):
-                active.append(name)
-            elif ages and min(ages) < 24 * 60:
-                dead.append(name)          # went quiet in the last day: a lead that died
-            else:
-                parked += 1                # an old row nobody closed
-        queued = [x[0] for x in rows if x[1] == "queued"]
-        tr = e.get("transcript")
-        quiet = (now - Path(tr).stat().st_mtime) / 60 if tr and Path(tr).exists() else None
+        quiet = transcript_quiet_min(e, now)
         awake = e.get("state") == "awake" and _rt().alive(e.get("pid"))
         if awake and quiet is not None and quiet >= PATROL_IDLE_MIN and not active and (queued or dead):
             flags.append(f"{n}: IDLE WITH WORK, quiet {quiet:.0f} min, {len(queued)} queued ({', '.join(queued[:3])})")
@@ -3020,7 +3079,8 @@ def cmd_wake(t: Team, args):
     # a second wake reading the registry meanwhile saw lanes the first had not
     # reached yet as asleep and launched them again (2026-10-20: QueueKit x3,
     # SubstrateTypes x2), and its stale save erased the pids launch recorded.
-    reap_slots()
+    if not getattr(args, "plan", False):
+        reap_slots()
     lock = cron_lock(t, wait=False)
     if lock is None:
         return
@@ -3036,7 +3096,17 @@ def cmd_wake(t: Team, args):
             cap = int(capf.read_text().split()[0])
         except (ValueError, IndexError):
             pass
-    for n in sorted(load_json(registry_file(t), {})):
+    # First come, first served: the lane whose oldest message has waited longest goes
+    # first (it was alphabetical). At the cap, the done lane quiet longest is put to
+    # sleep to make room; a lane with a lead, queued work or mail is never moved.
+    now = time.time()
+    order = []
+    for n in load_json(registry_file(t), {}):
+        w = oldest_waiting(t, n)
+        if w is not None:
+            order.append((w, n))
+    plan = getattr(args, "plan", False)
+    for _, n in sorted(order):
         # Fresh read per lane: launch writes the registry.
         reg = load_json(registry_file(t), {})
         e = reg.get(n, {})
@@ -3046,7 +3116,21 @@ def cmd_wake(t: Team, args):
             awake = sum(1 for k, x in reg.items() if k in team["lanes"] and
                         (x.get("state") == "launching" or (x.get("state") == "awake" and _rt().alive(x.get("pid")))))
             if awake >= int(cap):
-                continue
+                done = sorted(((q, k) for k, x in reg.items()
+                               if (q := done_quiet_min(t, team, k, x, now)) is not None), reverse=True)
+                if not done:
+                    if plan:
+                        print(f"wait {n}: cap {cap} full, no lane done")
+                    continue
+                if plan:
+                    print(f"swap: sleep {done[0][1]} (done, quiet {done[0][0]:.0f} min), wake {n}")
+                    continue
+                if not swap_out(t, team, done[0][1], now):
+                    continue
+                say_line(f"{n}: woken in the slot of {done[0][1]} (lane cap {cap})")
+        if plan:
+            print(f"wake {n}")
+            continue
         cwd = launch_target(t, team, n)[0]
         if n in team["lanes"]:
             r = subprocess.run(["make", "warm"], cwd=cwd, capture_output=True, text=True)
@@ -3715,7 +3799,8 @@ def main():
     sp.add_argument("-f", "--feature", default="")
     p("nudge")
     p("tick")
-    p("wake")
+    sp = p("wake")
+    sp.add_argument("--plan", action="store_true", help="print what wake would do, and do nothing")
     p("sweep").add_argument("--dry-run", action="store_true")
     sp = p("procreg")
     sp.add_argument("name")
