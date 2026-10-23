@@ -22,7 +22,12 @@ if not top:
     sys.exit(f"worktree-create: {cwd} is not in a git worktree")
 common = Path(g("rev-parse", "--path-format=absolute", "--git-common-dir"))
 team = str(common).startswith(str(HOME / "devlop/.repos")) or str(Path(top).resolve()).startswith(str(HOME / "devlop")) and "/team-" in top
-dest = (Path(top).parent / "requests" / name) if team else (Path(top) / ".claude" / "worktrees" / name)
+# A lead already in <lane>/requests/<x> spawning its own worktree agent: its sibling,
+# <lane>/requests/<name>, not <lane>/requests/requests/<name> (seen 2026-10-22).
+base = Path(top).parent
+if base.name == "requests":
+    base = base.parent
+dest = (base / "requests" / name) if team else (Path(top) / ".claude" / "worktrees" / name)
 dest.parent.mkdir(parents=True, exist_ok=True)
 head = g("rev-parse", "HEAD")
 r = subprocess.run(["git", "-C", top, "worktree", "add", "-b", f"worktree-{name}", str(dest), head], capture_output=True, text=True)

@@ -166,8 +166,9 @@ $CT ready moot.toml Kong integrate f2 f1 >/dev/null
 check "integrate squashes the set onto integration" "$CT integrate moot.toml -m 'Set one' f1 f2 >/dev/null && [ \"\$(git -C repos/mootx01-ee.git rev-list --count develop..integration)\" = 1 ] && git -C repos/mootx01-ee.git log -1 --format=%B integration | grep -q 'Features: f1, f2'"
 check "exchange still descends from integration" "A integration exchange"
 check "integration backed up" "[ \"\$(git -C repos/github/mootx01-ee.git rev-parse integration)\" = \"\$(git -C repos/mootx01-ee.git rev-parse integration)\" ]"
-check "retire refused before approval" "! $CT retire moot.toml AKit f1 >/dev/null 2>&1 && [ -d $UA ]"
-check "approve tells the lanes" "$CT approve moot.toml f1 >/dev/null && grep -q 'feature f1 is approved' $R/workcrews/AKit/ledger/channel.log"
+# push-up already retired the landed unit worktree (accepted on exchange); retire itself still needs approval.
+check "retire refused before approval" "! $CT retire moot.toml AKit f1 >/dev/null 2>&1"
+check "approve marks the feature approved" "$CT approve moot.toml f1 >/dev/null && python3 -c \"import json,sys;sys.exit(0 if json.load(open('$R/team/team.json'))['features']['f1'].get('approved') else 1)\""
 check "retire removes the feature worktree and branch" "$CT retire moot.toml AKit f1 >/dev/null && [ ! -d $UA ] && [ -z \"\$(git -C repos/mootx01-ee.git branch --list unit/AKit/f1)\" ]"
 check "promote refused without READY" "! $CT promote moot.toml -m 'Ship' >/dev/null 2>&1"
 for w in orc Nagatha Kong; do $CT ready moot.toml $w promote f1 f2 >/dev/null; done
@@ -223,14 +224,16 @@ WK2=$($CT watch moot.toml Kong --timeout 5)
 check "General chatter waits in Kong's inbox without waking it" "echo \"$WK2\" | grep -q 'nothing for you' && grep -l 'lane chatter\|news for everyone' $R/exchange/Kong/ledger/inbox/*.json >/dev/null"
 ( sleep 3; $CT say moot.toml Kong Orc-Moot REQUEST Kong "look" >/dev/null ) &
 WK=$($CT watch moot.toml Kong --timeout 20)
-check "Kong wakes for its request and gets the held messages with it" "echo \"$WK\" | grep -q look && echo \"$WK\" | grep -q 'news for everyone'"
+check "Kong wakes for its request and leaves it for --now" "echo \"$WK\" | grep -q look && echo \"$WK\" | grep -q 'left unread'"
+WKN=$($CT watch moot.toml Kong --now)
+check "--now files Kong's request and never prints the broadcasts" "! echo \"$WKN\" | grep -q 'news for everyone' && grep -l '\"look\"' $R/exchange/Kong/ledger/inbox/read/*.json >/dev/null"
 check "Kong's inbox lives in its records in exchange/" "ls $R/exchange/Kong/ledger/inbox/read/*.json >/dev/null 2>&1"
 $CT watch moot.toml orc --now >/dev/null
 $CT say moot.toml AKit AKit STATUS all "lane chatter" >/dev/null
 WO=$($CT watch moot.toml orc --timeout 5)
 check "lane chatter waits for the orchestrator without waking it" "echo \"$WO\" | grep -q 'nothing for you'"
 WN=$($CT watch moot.toml orc --now)
-check "--now prints whatever is waiting" "echo \"$WN\" | grep -q 'lane chatter'"
+check "--now files chatter not addressed to the session without printing it" "echo \"$WN\" | grep -q 'nothing for you' && ! echo \"$WN\" | grep -q 'lane chatter'"
 $CT say moot.toml link:lab Orc-Moot NOTE Orc-Lab "across teams" >/dev/null 2>&1 || true
 ( cd $R/workcrews/AKit/mootx01-ee-exchange-AKit && $CT pull-down $T/moot.toml AKit >/dev/null 2>&1; echo guide > kits/AKit/AGENTS.md && G add -A && G commit -qm "guide" )
 check "link-guides adds CLAUDE.md as the lane" "$CT link-guides moot.toml >/dev/null && [ -L $R/workcrews/AKit/mootx01-ee-exchange-AKit/kits/AKit/CLAUDE.md ] && [ \"\$(git -C $R/workcrews/AKit/mootx01-ee-exchange-AKit log -1 --format=%an)\" = Coord-AKit ]"
@@ -239,7 +242,10 @@ WB=$($CT watch moot.toml Backporter --timeout 20)
 check "external assistant wakes on a General message addressed to it; its inbox stays out of its home" "echo \"$WB\" | grep -q 'promoted' && ls $R/team/inboxes/Backporter/read/*.json >/dev/null 2>&1 && [ ! -e $T/bp/ledger ]"
 echo "== sleep"
 SID=$(python3 -c "import json;print(json.load(open('$R/team/sessions.json'))['AKit']['id'])")
-bash -c "exec -a 'claude --session-id $SID' sleep 120" & sleep 1
+# The stand-in session runs where a launch would start it: sleep checks the pid's cwd.
+cd $R/workcrews/AKit/mootx01-ee-exchange-AKit/kits/AKit; bash -c "exec -a 'claude --session-id $SID' sleep 120" & cd "$T"; sleep 1
+# sleep stops only the pid the registry holds (no pattern kill); procreg records it as a launch does.
+$CT procreg moot.toml AKit --parent $$ >/dev/null 2>&1
 $CT watch moot.toml AKit --now >/dev/null
 $CT say moot.toml AKit Orc-Moot REQUEST Coord-AKit "one more thing" >/dev/null
 check "sleep refused while a message waits for the session" "! $CT sleep moot.toml AKit >/dev/null 2>&1 && pgrep -f $SID >/dev/null"
@@ -314,7 +320,8 @@ KSID=$(python3 -c "import json;print(json.load(open('$R/team/sessions.json'))['K
 check "the session runs inside its tab" "pgrep -f $KSID >/dev/null"
 check "mouse selection copies to the clipboard" "TM list-keys -T copy-mode | grep -q 'MouseDragEnd1Pane.*pbcopy'"
 $CT say moot.toml Kong Orc-Moot REQUEST Kong "nudge me" >/dev/null
-check "nudge types into the tab of a session with a message for it" "$CT nudge moot.toml | grep -q 'Kong: nudged' && sleep 1 && TM capture-pane -p -t =T-Lead:Kong | grep -q 'Messages waiting'"
+# nudge is retired (typed lines landed in the user's own typing); sessions read mail through their watcher.
+check "nudge types nothing into a session's tab" "[ -z \"\$($CT nudge moot.toml)\" ] && sleep 1 && ! TM capture-pane -p -t =T-Lead:Kong | grep -q 'Messages waiting'"
 check "nudge does not repeat for the same messages" "[ -z \"\$($CT nudge moot.toml)\" ]"
 check "roles tell sessions to end their turn" "grep -q 'end your turn' $R/team/roles/AKit.md && grep -q 'end your turn' $R/team/roles/Kong.md && ! grep -q 'Start your watch' $R/team/roles/orc.md"
 check "a running session is not launched twice" "$CT launch moot.toml Kong | grep -q 'already running'"

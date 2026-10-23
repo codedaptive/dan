@@ -36,7 +36,7 @@ def code_hash(root):
     h.update(git("diff", "HEAD", "--binary", "--", ".", *excludes, cwd=root).encode())
     untracked = git("ls-files", "--others", "--exclude-standard", "-z", cwd=root).split("\0")
     skip = {RECORD, LEDGER, REVIEW_MARK, *ignore}
-    for rel in sorted(u for u in untracked if u and Path(u).name not in skip):
+    for rel in sorted(u for u in untracked if u and Path(u).name not in skip and not Path(u).name.startswith(".test-record")):
         p = root / rel
         if p.is_file():
             h.update(rel.encode())
@@ -48,22 +48,111 @@ def now():
     return dt.datetime.now().astimezone()
 
 
+def kill_tree(pid, sig):
+    """Signal pid and every descendant, children first found by pgrep -P."""
+    kids = subprocess.run(["pgrep", "-P", str(pid)], capture_output=True, text=True).stdout.split()
+    for k in kids:
+        kill_tree(int(k), sig)
+    try:
+        os.kill(pid, sig)
+    except ProcessLookupError:
+        pass
+
+
+def git_dir(root):
+    return Path(git("rev-parse", "--absolute-git-dir", cwd=root).strip())
+
+
+def record_path(root, key=""):
+    """The zone suite keeps .test-record.json; a keyed run (one package, a filter)
+    keeps its own record beside it."""
+    if not key:
+        return root / RECORD
+    return root / f".test-record-{hashlib.sha256(key.encode()).hexdigest()[:12]}.json"
+
+
+def read_record(root, key=""):
+    path = record_path(root, key)
+    return json.loads(path.read_text()) if path.exists() else None
+
+
 def cmd_test(args):
-    if not args or args[0] != "--":
-        sys.exit("usage: zone-tool test -- <test command>")
-    cmd = args[1:]
+    """zone-tool test [--cached] [--single] [--timeout SECONDS] [--key TEXT] -- <test command>
+
+    --key      record this run under its own name (a package, a filter) instead of
+               the zone suite's record; `make zone-test-one` uses it.
+
+    --cached   a record for exactly this code answers without running (2026-10-22:
+               63% of suite runs repeated an unchanged tree within the hour).
+    --single   one run at a time per worktree; a second caller waits for the first,
+               then is answered from its record when the code still matches.
+    --timeout  end the run, and every process under it, after SECONDS; recorded TIMEOUT
+               (hung Rust tests held compile slots for 6 to 14 hours).
+    With no options it behaves as before: run, record, return the exit code."""
+    import fcntl, signal
+    cached = single = False
+    timeout = 0
+    key = ""
+    it = iter(args)
+    cmd = None
+    for a in it:
+        if a == "--cached":
+            cached = True
+        elif a == "--single":
+            single = True
+        elif a == "--timeout":
+            timeout = int(next(it))
+        elif a == "--key":
+            key = " ".join(next(it).split())
+        elif a == "--":
+            cmd = list(it)
+            break
+        else:
+            sys.exit(f"zone-tool test: unknown option {a}")
+    if not cmd:
+        sys.exit("usage: zone-tool test [--cached] [--single] [--timeout SECONDS] -- <test command>")
     root = top()
+    lock = None
+    if single:
+        lock = open(git_dir(root) / (f"zone-test-{record_path(root, key).stem[13:]}.lock" if key else "zone-test.lock"), "a")
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("zone-test: a run is already going in this worktree; waiting for its result", flush=True)
+            fcntl.flock(lock, fcntl.LOCK_EX)
     before = code_hash(root)
+    rec = read_record(root, key)
+    if (cached or single) and rec and rec.get("hash") == before and rec.get("result") in ("PASS", "FAIL"):
+        when = dt.datetime.fromisoformat(rec["time"]).strftime("%H:%M")
+        print(f"zone-test: {rec['result']} at {when} already recorded for this exact code; not run again", flush=True)
+        return rec.get("exit", 0 if rec["result"] == "PASS" else 1)
     start = now()
-    rc = subprocess.run(cmd).returncode
+    proc = subprocess.Popen(cmd)
+    result = None
+    try:
+        rc = proc.wait(timeout=timeout or None)
+    except subprocess.TimeoutExpired:
+        kill_tree(proc.pid, signal.SIGTERM)
+        try:
+            proc.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            kill_tree(proc.pid, signal.SIGKILL)
+            proc.wait()
+        rc, result = 124, "TIMEOUT"
+        print(f"zone-test: stopped after {timeout} s (TIMEOUT); the slot is free", file=sys.stderr, flush=True)
+    except KeyboardInterrupt:
+        kill_tree(proc.pid, signal.SIGTERM)
+        raise
     record = {
         "hash": before,
+        "key": key,
         "command": " ".join(cmd),
-        "result": "PASS" if rc == 0 else "FAIL",
+        "result": result or ("PASS" if rc == 0 else "FAIL"),
         "exit": rc,
         "time": start.isoformat(timespec="seconds"),
+        "seconds": round((now() - start).total_seconds()),
     }
-    (root / RECORD).write_text(json.dumps(record, indent=1) + "\n")
+    record_path(root, key).write_text(json.dumps(record, indent=1) + "\n")
     return rc
 
 

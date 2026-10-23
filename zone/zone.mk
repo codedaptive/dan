@@ -13,12 +13,22 @@ ZONE_TEST   ?= $(MAKE) --no-print-directory -C $(ZONE_ROOT) test-one DIR=$(ZONE)
 EXCHANGE    ?= $(CODETEAM_EXCHANGE)
 WARM_FROM   ?= $(or $(CODETEAM_SWT),$(EXCHANGE))
 WARM_DIRS   ?= cargo-target $(ZONE)/.build graft
+# zone-test options (zone-tool test --help): empty runs as before. Planned default:
+# --cached --single --timeout 5400. Override one run with `make zone-test ZONE_TEST_FLAGS=`.
+ZONE_TEST_FLAGS ?=
 
-.PHONY: zone-test zone-test-status warm
+.PHONY: zone-test zone-test-one zone-test-status warm
 
 zone-test:
 	@test -n "$(ZONE)" || { echo "zone-test: set CODETEAM_ZONE"; exit 2; }
-	@cd $(ZONE_ROOT) && $(ZONE_TOOL) test -- sh -c '$(ZONE_TEST)'
+	@cd $(ZONE_ROOT) && $(ZONE_TOOL) test $(ZONE_TEST_FLAGS) -- sh -c '$(ZONE_TEST)'
+
+# One package or a filter, through the same record and lock: a repeat on unchanged
+# code answers from its record. make zone-test-one DIR=<pkg> [SWIFT_TEST_ARGS=...] [CARGO_TEST_ARGS=...]
+ZONE_TEST_ONE_FLAGS ?= --cached --single --timeout 5400
+zone-test-one:
+	@test -n "$(DIR)" || { echo "zone-test-one: set DIR"; exit 2; }
+	@cd $(ZONE_ROOT) && $(ZONE_TOOL) test --key "one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS)" $(ZONE_TEST_ONE_FLAGS) -- $(MAKE) --no-print-directory test-one DIR=$(DIR)
 
 zone-test-status:
 	@cd $(ZONE_ROOT) && $(ZONE_TOOL) test-status

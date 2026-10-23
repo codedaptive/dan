@@ -60,6 +60,7 @@ record bugs that were already paid for; keep them.
 """
 import argparse
 import collections
+import contextlib
 import fnmatch
 import json
 import os
@@ -68,6 +69,7 @@ import shutil
 import shlex
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 # cron runs with a bare PATH: lsof (in /usr/sbin) and git-lfs (in /opt/homebrew/bin) must resolve.
@@ -256,6 +258,7 @@ class Team:
     def __init__(self, manifest):
         self.manifest = Path(manifest).expanduser().resolve()
         m = tomllib.loads(self.manifest.read_text())
+        self.m = m
         for key in ("product", "repo", "base"):
             if key not in m:
                 sys.exit(f"manifest {self.manifest} is missing '{key}'")
@@ -382,6 +385,16 @@ class Team:
                 return (c.get("model", self.lane_model), c.get("effort", self.effort),
                         c.get("coder", self.lane_coder))
         return (self.lane_model, self.lane_effort, self.lane_coder)
+
+    def compact_window_of(self, name):
+        """Tokens at which a session compacts: orc_compact_window, an assistant's
+        compact_window, else compact_window (default 200000)."""
+        default = int(self.m.get("compact_window", 200000))
+        if name == "orc":
+            return int(self.m.get("orc_compact_window", default))
+        if name in self.assistants:
+            return int(self.assistants[name].get("compact_window", default))
+        return default
 
     def effort_of(self, name):
         if name == "orc":
@@ -1259,7 +1272,7 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
                 "worktree": {"baseRef": "head"},
                 # Compact at 200k tokens: a standing session re-reads its whole
                 # context on every call, so a smaller window costs less per call.
-                "autoCompactWindow": 200000,
+                "autoCompactWindow": t.compact_window_of(name),
                 # Metrics plus the oldest open question for the user.
                 "statusLine": {"type": "command",
                                "command": f"'{TOOL_DIR / 'bin' / 'codeteam-statusline'}' '{t.home / 'questions.md'}'"}}
@@ -2572,11 +2585,10 @@ def cmd_sleep(t: Team, args):
                  f"failed ({r.returncode}): {(r.stderr or r.stdout).strip()[-300:]}"))
     e = load_json(registry_file(t), {}).get(n)
     if e and e.get("pid") and _rt().alive(e["pid"]):
-        reg = load_json(registry_file(t), {})
-        gone = _rt().precise_kill(n, reg[n])
-        if gone:
-            reg[n].update(state="asleep", pid=None, asleep_since=time.time(), slept_by="sleep")
-        save_json(registry_file(t), reg)
+        with registry_txn(t) as reg:
+            gone = _rt().precise_kill(n, reg[n])
+            if gone:
+                reg[n].update(state="asleep", pid=None, asleep_since=time.time(), slept_by="sleep")
         say_line(f"{n}: dark" if gone else f"{n}: STILL RUNNING (see registry)")
     elif sid and session_live(sid):
         say_line(f"{n}: running but not in the registry; stop it by hand (no pattern kill)")
@@ -2595,9 +2607,21 @@ def cmd_sleep(t: Team, args):
 # Hourly idle tick, minutely wake, worktree sweep, PID registry. Spends no
 # tokens: cron runs them. Process helpers come from bin/codeteam-rt.
 
+_RT = None
+
+
 def _rt():
-    from importlib.machinery import SourceFileLoader
-    return SourceFileLoader("codeteam_rt", str(TOOL_DIR / "bin" / "codeteam-rt")).load_module()
+    # load_module() is gone in Python 3.15 (Homebrew moved python3 to it 2026-10-21
+    # 17:43); from then every _rt() call failed, procreg included, so no pid was recorded.
+    global _RT
+    if _RT is None:
+        import importlib.util
+        from importlib.machinery import SourceFileLoader
+        path = str(TOOL_DIR / "bin" / "codeteam-rt")
+        spec = importlib.util.spec_from_loader("codeteam_rt", SourceFileLoader("codeteam_rt", path))
+        _RT = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_RT)
+    return _RT
 
 
 IDLE_SENDER = "codeteam"
@@ -2607,6 +2631,59 @@ EXIT_AFTER_H = float(os.environ.get("CT_EXIT_HOURS", "6"))
 
 def registry_file(t):
     return t.home / "registry.json"
+
+
+@contextlib.contextmanager
+def registry_txn(t):
+    """Read, change and save the registry under one lock. A read held across slow
+    work (make warm, an /exit wait) and saved afterwards erased the pids procreg
+    recorded meanwhile (2026-10-21: nine lanes left at "launching" with no pid)."""
+    import fcntl
+    f = open(registry_file(t).parent / "registry.lock", "a")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        reg = load_json(registry_file(t), {})
+        yield reg
+        save_json(registry_file(t), reg)
+    finally:
+        f.close()
+
+
+def launched_claude(t, n):
+    """PID of the claude child of session n's launch script, or None."""
+    rt = _rt()
+    script = str(t.home / "launch" / f"{n}.sh")
+    for parent in subprocess.run(["pgrep", "-f", script], capture_output=True, text=True).stdout.split():
+        for pid in subprocess.run(["pgrep", "-P", parent], capture_output=True, text=True).stdout.split():
+            if "claude" in rt.proc_command(int(pid)):
+                return int(pid)
+    return None
+
+
+LAUNCH_GRACE_MIN = 10
+
+
+def settle_launching(t, team):
+    """A "launching" entry: awake with its pid once its claude runs; asleep again if
+    nothing came up within LAUNCH_GRACE_MIN, so wake can try once more."""
+    for n, e in sorted(load_json(registry_file(t), {}).items()):
+        if e.get("state") != "launching":
+            continue
+        pid = launched_claude(t, n)
+        with registry_txn(t) as reg:
+            cur = reg.get(n, {})
+            if cur.get("state") != "launching":
+                continue
+            if pid:
+                cwd = launch_target(t, team, n)[0]
+                sid = load_json(t.sessions_file, {}).get(n, {}).get("id", "")
+                cur.update(state="awake", pid=pid, cwd=os.path.realpath(cwd), launched_at=time.time(), sid=sid,
+                           transcript=str(transcript_of(os.path.realpath(cwd), sid)), launching_since=None)
+                say_line(f"{n}: launching -> awake, pid {pid}")
+            elif time.time() - (cur.get("launching_since") or 0) > LAUNCH_GRACE_MIN * 60:
+                cur.update(state="asleep", pid=None, asleep_since=time.time(), slept_by="launch never came up",
+                           launching_since=None)
+                say_line(f"{n}: launching -> asleep (no session came up)")
 
 
 def transcript_of(cwd, sid):
@@ -2632,11 +2709,10 @@ def cmd_procreg(t: Team, args):
     team = load_team(t)
     cwd = launch_target(t, team, args.name)[0]
     sid = load_json(t.sessions_file, {}).get(args.name, {}).get("id", "")
-    reg = load_json(registry_file(t), {})
-    reg[args.name] = {"state": "awake", "pid": child, "cwd": os.path.realpath(cwd),
-                      "launched_at": time.time(), "sid": sid,
-                      "transcript": str(transcript_of(os.path.realpath(cwd), sid))}
-    save_json(registry_file(t), reg)
+    with registry_txn(t) as reg:
+        reg[args.name] = {"state": "awake", "pid": child, "cwd": os.path.realpath(cwd),
+                          "launched_at": time.time(), "sid": sid,
+                          "transcript": str(transcript_of(os.path.realpath(cwd), sid))}
     say_line(f"{args.name}: pid {child}")
 
 
@@ -2791,9 +2867,10 @@ def cmd_patrol(t: Team, args):
     mark = t.home / "patrol-last.json"
     prev = set(load_json(mark, []))
     new = [f for f in flags if f not in prev]
-    save_json(mark, flags)
     if args.dry_run:
+        # A dry run must not move the marker, or the next real patrol skips these lines.
         print("\n".join(flags) or "nothing to act on"); return
+    save_json(mark, flags)
     if not new:
         return
     text = ("PATROL: act on each line. IDLE WITH WORK or ASLEEP WITH WORK: send that lane its next queued request "
@@ -2855,7 +2932,72 @@ def cmd_tick(t: Team, args):
             e["compact_try"] = now
             say_line(f"{n}: idle {idle_h:.1f} h, /compact")
             type_into(t, team, n, "/compact")
-    save_json(registry_file(t), reg)
+    # Merge, not overwrite: keep any entry relaunched while this tick ran.
+    with registry_txn(t) as fresh:
+        for n, e in reg.items():
+            if n not in fresh or fresh[n].get("launched_at") == e.get("launched_at"):
+                fresh[n] = e
+
+
+def reap_slots():
+    """Compile slots have no lease: a hung test kept one for 14 hours (2026-10-22).
+    When run/slot-timeout holds a number of seconds, a slot holder older than that is
+    stopped, with everything under it. No file: nothing happens. Machine-wide, so any
+    team's wake may run it; it is idempotent."""
+    import fcntl, signal
+    run = TOOL_DIR / "run"
+    conf = run / "slot-timeout"
+    if not conf.exists():
+        return
+    # Line 1: seconds. Further lines: path prefixes; only a holder working under one of
+    # them is stopped (team-aimodel's long `swift run` jobs are not tests and not ours).
+    lines = [l.strip() for l in conf.read_text().splitlines() if l.strip() and not l.startswith("#")]
+    try:
+        limit = int(lines[0])
+    except (ValueError, IndexError):
+        return
+    scopes = lines[1:]
+    gate = open(run / "slot-reap.lock", "a")
+    try:
+        fcntl.flock(gate, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return
+    def tree(pid, sig):
+        for k in subprocess.run(["pgrep", "-P", str(pid)], capture_output=True, text=True).stdout.split():
+            tree(int(k), sig)
+        try:
+            os.kill(pid, sig)
+        except ProcessLookupError:
+            pass
+    for slot in sorted((run / "slots").glob("slot*")):
+        pids = [int(x) for x in subprocess.run(["lsof", "-t", str(slot)], capture_output=True, text=True).stdout.split()]
+        ages = {}
+        for pid in pids:
+            r = subprocess.run(["ps", "-o", "etime=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+            if not r:
+                continue
+            d, _, hms = r.rpartition("-")
+            parts = [int(x) for x in hms.split(":")]
+            while len(parts) < 3:
+                parts.insert(0, 0)
+            ages[pid] = (int(d) if d else 0) * 86400 + parts[0] * 3600 + parts[1] * 60 + parts[2]
+        if not ages:
+            continue
+        holder = max(ages, key=ages.get)
+        if ages[holder] < limit:
+            continue
+        cmd = subprocess.run(["ps", "-o", "command=", "-p", str(holder)], capture_output=True, text=True).stdout.strip()
+        if " test" not in f" {cmd}":
+            continue
+        if scopes:
+            cwd = subprocess.run(["lsof", "-a", "-p", str(holder), "-d", "cwd", "-Fn"], capture_output=True, text=True).stdout
+            cwd = next((l[1:] for l in cwd.splitlines() if l.startswith("n")), "")
+            if not any(cwd.startswith(sc) or sc in cmd for sc in scopes):
+                continue
+        tree(holder, signal.SIGTERM)
+        time.sleep(10)
+        tree(holder, signal.SIGKILL)
+        say_line(f"slot {slot.name}: stopped pid {holder} after {ages[holder] // 60} min ({cmd[:120]})")
 
 
 def cmd_wake(t: Team, args):
@@ -2869,22 +3011,41 @@ def cmd_wake(t: Team, args):
     # a second wake reading the registry meanwhile saw lanes the first had not
     # reached yet as asleep and launched them again (2026-10-20: QueueKit x3,
     # SubstrateTypes x2), and its stale save erased the pids launch recorded.
+    reap_slots()
     lock = cron_lock(t, wait=False)
     if lock is None:
         return
     team = load_team(t)
+    settle_launching(t, team)
+    # A cap on lanes awake at once: 40 lanes waking together drove the load average
+    # to 270 (2026-10-22). team/max-awake-lanes (a number) overrides max_awake_lanes
+    # in the manifest; none means no cap. Staff are never capped.
+    cap = t.m.get("max_awake_lanes")
+    capf = registry_file(t).parent / "max-awake-lanes"
+    if capf.exists():
+        try:
+            cap = int(capf.read_text().split()[0])
+        except (ValueError, IndexError):
+            pass
     for n in sorted(load_json(registry_file(t), {})):
         # Fresh read per lane: launch writes the registry.
         reg = load_json(registry_file(t), {})
         e = reg.get(n, {})
         if e.get("state") != "asleep" or not t.managed(n) or not waiting_files(t, n):
             continue
+        if cap is not None and n in team["lanes"]:
+            awake = sum(1 for k, x in reg.items() if k in team["lanes"] and
+                        (x.get("state") == "launching" or (x.get("state") == "awake" and _rt().alive(x.get("pid")))))
+            if awake >= int(cap):
+                continue
         cwd = launch_target(t, team, n)[0]
         if n in team["lanes"]:
             r = subprocess.run(["make", "warm"], cwd=cwd, capture_output=True, text=True)
             say_line(f"{n}: make warm exit {r.returncode}")
-        e["state"] = "launching"
-        save_json(registry_file(t), reg)
+        with registry_txn(t) as reg:
+            if reg.get(n, {}).get("state") != "asleep":
+                continue
+            reg[n].update(state="launching", launching_since=time.time())
         subprocess.run(f"{t.cmd('launch')} {n}", shell=True)
 
 
@@ -2932,16 +3093,29 @@ def remove_inside(base: Path, entry: Path, dry_run: bool) -> bool:
     return True
 
 
+def _lane_process(t, n) -> bool:
+    """A claude process launched for session n (its launch script exports CODETEAM_SESSION=n)."""
+    script = t.home / "launch" / f"{n}.sh"
+    return subprocess.run(["pgrep", "-f", str(script)], capture_output=True).returncode == 0
+
+
 def sweep_scratchpads(t: Team, team, dry_run: bool):
     """Empty scratchpads: all of it for a session that is asleep; for a running
     one, only entries untouched for SCRATCH_AGE_HOURS hours."""
     reg = load_json(registry_file(t), {})
+    sessions = load_json(t.sessions_file, {})
     cutoff = time.time() - SCRATCH_AGE_HOURS * 3600
     for n in [*team["lanes"], *t.assistants]:
         pad = t.scratchpad(n)
         if not pad.is_dir() or pad.is_symlink():
             continue
-        asleep = reg.get(n, {}).get("state") == "asleep" or not reg.get(n, {}).get("pid")
+        # Asleep only when the registry says so and no process of the session runs: a
+        # launch whose pid was never recorded is live (2026-10-21: nine lanes at
+        # "launching" had their temp folders emptied under them).
+        e = reg.get(n, {})
+        sid = sessions.get(n, {}).get("id", "")
+        asleep = (e.get("state") == "asleep" and not _rt().alive(e.get("pid"))
+                  and not (sid and session_live(sid)) and not _lane_process(t, n))
         gone = 0
         for entry in pad.iterdir():
             try:
@@ -3009,6 +3183,12 @@ def _last_activity(path: Path) -> float:
     """Newest of: the HEAD commit, any uncommitted file, and the build folders
     two levels down (a build adds files there)."""
     times = [0.0]
+    # Its .git file is written when the worktree is made: a new worktree on an old
+    # commit is new, not idle (2026-10-21: three just-made lead worktrees swept).
+    try:
+        times.append((path / ".git").lstat().st_mtime)
+    except OSError:
+        pass
     r = subprocess.run(["git", "-C", str(path), "log", "-1", "--format=%ct"], capture_output=True, text=True)
     if r.stdout.strip().isdigit():
         times.append(float(r.stdout.strip()))
@@ -3042,7 +3222,6 @@ def _landed(repo: str, head: str, targets) -> str | None:
     """The first target that already holds this commit's own change since it branched, or None.
     Squash-safe: the change counts as landed when its diff reverse-applies cleanly onto the
     target's tree, so it needs no trailer and no ancestry."""
-    import tempfile
     g = lambda *a, **k: subprocess.run(["git", "-C", repo, *a], capture_output=True, **k)
     for name, ref in targets:
         mb = g("merge-base", head, ref, text=True).stdout.strip()
@@ -3059,6 +3238,15 @@ def _landed(repo: str, head: str, targets) -> str | None:
                               input=diff, env=env, capture_output=True).returncode == 0:
                 return name
     return None
+
+
+def _has_own_change(repo: str, head: str, targets) -> bool:
+    """True when head carries a diff of its own beyond some target's merge-base."""
+    for _, ref in targets:
+        mb = subprocess.run(["git", "-C", repo, "merge-base", head, ref], capture_output=True, text=True).stdout.strip()
+        if mb and mb != head:
+            return True
+    return False
 
 
 def sweep_landed_worktrees(t: Team, team, dry_run: bool, only_lane: str = ""):
@@ -3111,6 +3299,17 @@ def sweep_landed_worktrees(t: Team, team, dry_run: bool, only_lane: str = ""):
         if only_lane and lane_of(rp, head) != only_lane:
             continue
         where = _landed(repo, head, tiers)
+        # A worktree with no commit of its own looks landed; when it is new, it is a lead
+        # that has not started. "Its own" is measured against its lane's standing worktree:
+        # cut from a lane head whose squashed work is already on exchange, its diff from
+        # exchange is the lane's, not its own (CW3, SynapseKit 2026-10-22 18:57).
+        # Such a worktree goes only once idle BUILD_IDLE_HOURS.
+        lane = lane_of(rp, head)
+        lh = lane_head(lane) if lane else ""
+        beyond_lane = not (lh and subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor", head, lh]).returncode == 0)
+        no_own = not beyond_lane or not _has_own_change(repo, head, tiers)
+        if where and no_own and _last_activity(path) > time.time() - BUILD_IDLE_HOURS * 3600:
+            continue
         if where:
             removed += _remove_wt(t, rp, f"accepted on {where}", dry_run)
     for slug, sides in gauntlet.items():
@@ -3329,6 +3528,9 @@ def cmd_sweep(t: Team, args):
             landed = None      # an open request in its zone's ledger stays until its squash lands
         else:
             landed = "no zone" if any(in_swt(lanes[n], wid, branch) for n in homes) else None
+            # By ancestry alone a just-made worktree is "in" its SWT; it goes only once idle.
+            if landed and _last_activity(Path(path)) > time.time() - BUILD_IDLE_HOURS * 3600:
+                landed = None
         clean = not gitc(path, "status", "--porcelain").stdout.strip()
         if landed and clean and args.dry_run:
             say_line(f"{landed}: would sweep {wid}")
