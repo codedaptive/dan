@@ -3878,6 +3878,11 @@ def main():
 
     a = ap.parse_args()
     t = Team(a.manifest)
+    # A HALTED file beside the registry stops every cron job for the team, not only wake
+    # (2026-10-23): sweep removes worktrees and branches, patrol and tick post and type.
+    if a.cmd in ("wake", "tick", "patrol", "sweep", "sweep-accepted", "rotate") and \
+            (registry_file(t).parent / "HALTED").exists():
+        return
     {"init": cmd_init, "launch": cmd_launch, "status": cmd_status, "say": cmd_say,
      "teardown": cmd_teardown, "push-up": cmd_push_up, "pull-down": cmd_pull_down,
      "integrate": cmd_integrate, "promote": cmd_promote, "discard": cmd_discard,
