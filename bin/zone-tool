@@ -28,12 +28,30 @@ def top():
 
 
 def code_hash(root):
-    """Hash of the code as it stands: HEAD, staged and unstaged changes, untracked files."""
+    """Hash of the code as it stands: the tree that HEAD plus every staged and
+    unstaged change makes, and the untracked files. It is the content, not the
+    commit (2026-10-23): committing exactly the code a record passed used to
+    change HEAD, make the record stale and re-run the whole zone suite."""
+    import tempfile, shutil
     h = hashlib.sha256()
-    h.update(git("rev-parse", "HEAD", cwd=root).encode())
     ignore = os.environ.get("ZONE_HASH_IGNORE", "Package.resolved").split()
-    excludes = [f":(exclude,glob)**/{g}" for g in ignore]
-    h.update(git("diff", "HEAD", "--binary", "--", ".", *excludes, cwd=root).encode())
+    globs = [f":(glob)**/{g}" for g in ignore]
+    idx = Path(git("rev-parse", "--git-path", "index", cwd=root).strip())
+    if not idx.is_absolute():
+        idx = root / idx
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td) / "index"
+        if idx.exists():
+            shutil.copy2(idx, tmp)          # keeps the stat cache: only changed files are hashed
+        env = dict(os.environ, GIT_INDEX_FILE=str(tmp))
+        run = lambda *a: subprocess.run(["git", *a], cwd=root, env=env, capture_output=True, text=True)
+        run("add", "-u", "--", ".")
+        if globs:
+            run("reset", "-q", "HEAD", "--", *globs)   # a build's lockfile churn is not a code change
+        tree = run("write-tree")
+        if tree.returncode != 0:
+            raise SystemExit(f"zone-tool: git write-tree failed: {tree.stderr.strip()}")
+        h.update(tree.stdout.strip().encode())
     untracked = git("ls-files", "--others", "--exclude-standard", "-z", cwd=root).split("\0")
     skip = {RECORD, LEDGER, REVIEW_MARK, *ignore}
     for rel in sorted(u for u in untracked if u and Path(u).name not in skip and not Path(u).name.startswith(".test-record")):
