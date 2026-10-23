@@ -562,6 +562,14 @@ def save_json(p: Path, data):
 _TEAM_LOCK = None
 
 
+def release_team_lock():
+    """Release the team lock load_team(write=True) took, after the caller has saved."""
+    global _TEAM_LOCK
+    if _TEAM_LOCK is not None:
+        _TEAM_LOCK.close()
+        _TEAM_LOCK = None
+
+
 def load_team(t, write=False):
     """Read team.json. With write=True, first take the team lock and hold it until
     this command exits, so two commands never overwrite each other's changes."""
@@ -3405,6 +3413,10 @@ def retire_approved(t, team, dry_run, only_lane="") -> int:
                 with_lock["features"][f]["retired"] = True
         with_lock["created_worktrees"] = team.get("created_worktrees", with_lock.get("created_worktrees", []))
         save_json(t.team_file, with_lock)
+        # Give the team lock back now: the sweep that called this runs for minutes to hours
+        # after it, and holding the lock blocked every promote and push-up meanwhile
+        # (2026-10-23 05:30-07:30, set G's promote waited behind a sweep-accepted).
+        release_team_lock()
     return n
 
 
