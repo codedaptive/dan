@@ -872,6 +872,7 @@ def common_values(t):
         "backup_cmd": t.cmd("backup"), "snapshot": t.cmd("snapshot"),
         "drop": t.cmd("drop"), "status": t.cmd("status"),
         "builder": t.builder or t.orc_name(), "guard": t.guard or t.orc_name(),
+        "guard_ledger": str(t.ledger(t.guard)) if t.guard else "",
         "launch": t.cmd("launch"), "sleep_cmd": t.cmd("sleep"), "watch": t.cmd("watch"), "cmd_await": t.cmd("await"),
         "link_guides": t.cmd("link-guides"),
         "spec_authors": ", ".join(t.spec_authors()),

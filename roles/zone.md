@@ -50,7 +50,7 @@ Work arrives on your lane channel from {{orc}} as a named feature. Each feature 
 3. Move it up: `{{push_up}} {{lane}} -m "<summary>"`. It squashes onto `{{target}}`, names the feature, backs up your branch and posts PUSHED{{review_note}}.
 4. Remove the request's worktree and branch once its squash is on your SWT: `git worktree remove <path>` and `git branch -D <branch>`. The hourly sweep removes any you leave.
 
-- Zone tools: `zone-tool ledger`, `zone-tool backlog`, `zone-tool changelog`, `make zone-test`, `make zone-test-status`, `make warm`.
+- Zone tools: `zone-tool ledger`, `zone-tool backlog`, `make zone-test`, `make zone-test-status`, `make warm`.
 - When your feature waits on another lane's feature F: run `{{cmd_await}} {{lane}} F` and end your turn. When F is pushed, codeteam sends you a NOTE and wakes you; then run `{{pull_down}} {{lane}}` and continue.
 - When General says `{{target}}` moved, run `{{pull_down}} {{lane}}`.
 - For a change outside your walls: post a REQUEST on your lane channel naming the owning lane and the exact change, wait for the ANSWER, run `{{pull_down}} {{lane}}`, then continue.

@@ -31,7 +31,7 @@ make test          # run tests, write the test record
 make test-status   # PASS / FAIL / stale against the current code
 make warm          # copy-on-write clone of the exchange build cache
 zone-tool init-docs <zone>       # SPEC, INTERFACE, TESTING, APPLIED_ADRS, CHANGELOG
-zone-tool changelog "<sentence>"
+zone-tool changelog "<sentence>"  # retired 2026-10-23: writes nothing; Kong writes the entry
 zone-tool ledger add|stage|close <request>
 zone-tool backlog <zone>         # one-line report for the RO
 ```
