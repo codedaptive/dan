@@ -169,6 +169,13 @@ def owns_doc(rel):
     if d not in OWNED_DOC_DIRS:
         return False
     key = norm(name)
+    try:
+        extra = json.loads((CT_HOME / "zone" / "zone-docs.json").read_text())
+    except (OSError, ValueError):
+        extra = {}
+    for stem, zone in extra.items():
+        if not stem.startswith("_") and key.startswith(norm(stem)):
+            return zone.strip("/") == ZONE
     best = max((s for s in lane_stems() if key.startswith(s)), key=len, default=None)
     return best is not None and lane_stems()[best] == LANE
 

@@ -97,6 +97,7 @@ name = "Kong"
 agent = "kong-opus-5-5-medium"
 job = "Guard and auditor: reviews exchange pushes against the specs"
 tier = "exchange"
+compact_window = 400000   # 2026-10-23, Bob: it compacted 21 times today at 200k
 permission_mode = "auto"
 
 [[assistants]]
