@@ -429,6 +429,24 @@ def check_moot_test(words, cwd):
                 deny(f"moot-test on `{w}`")
 
 
+# The runner's helpers that take a package or crate folder as their first argument
+# (moot-test-xcode.py resolves it from the working folder).
+DIR_HELPERS = ("moot-test-xcode.py", "test-times.py")
+
+
+def check_dir_helper(words, cwd):
+    cwd = cwd or SWT
+    i = next((j for j, w in enumerate(words) if os.path.basename(w) in DIR_HELPERS), None)
+    if i is None:
+        return
+    tool = os.path.basename(words[i])
+    target = next((w for w in words[i + 1:] if not w.startswith("-")), None)
+    if target is None or "$" in target or "`" in target:
+        return
+    if classify(resolve(target, cwd)) == "outside":
+        deny(f"`{tool}` on `{target}`")
+
+
 def path_args(args):
     return [a for a in args if a and not a.startswith("-")]
 
@@ -512,6 +530,8 @@ def check_segment(seg, cwd):
         check_build_tool(words, cwd)
     elif cmd == "moot-test" or words[0].endswith("/moot-test"):
         check_moot_test(words, cwd)
+    elif cmd in DIR_HELPERS or (cmd.startswith("python") and any(os.path.basename(a) in DIR_HELPERS for a in args)):
+        check_dir_helper(words, cwd)
     elif cmd == "tee":
         for a in path_args(args):
             check_write(a, cwd, "writing")

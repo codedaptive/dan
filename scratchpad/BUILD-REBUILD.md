@@ -10,8 +10,7 @@ Gate evidence: team-moot/design/Orc-Moot/ledger/reports/test-time-findings.md (s
 
 - Current step: 4 drafted (scratchpad/rebuild/TEST-MIGRATION-MISSION.md), waiting on Bob's approval; then land rebuild/build-system on exchange, then step 5.
 - System state: all lanes stopped by Bob (2026-10-23 evening). Nothing launches until step 5.
-- Stray item: empty branch `build-fix` in the moot repo (points at exchange 401062d926, no
-  changes, no worktree). Delete when Bob says.
+- `build-fix` was deleted in Backporter's cleanup.
 
 ## Steps
 
@@ -19,7 +18,7 @@ Gate evidence: team-moot/design/Orc-Moot/ledger/reports/test-time-findings.md (s
 |---|---|---|---|---|
 | 1a | Count what the discard would lose | done | A list, read-only, of every worktree and branch with work not in exchange: lane, branch, commits, files, last change | |
 | 1b | Snapshot it, then discard | done | Every un-landed branch saved under a snapshot name; worktrees torn down; Bob has seen the list first | 1b: 96 snapshot branches snap/rebuild-20261023/<lane>/<worktree> (21 with uncommitted work in a commit on the worktree's HEAD; each checked file for file, untracked files included), listed in scratchpad/rebuild/snapshot-2026-10-23.json. 123 worktrees removed (59 lane, 62 request-lead in workcrews, 1 in the shared store, Nagatha's wtH), log remove-2026-10-23.log; free disk 429 GB -> 734 GB. Kept: the repo, exchange, integration, design, portstage/ee-tip, aimodel's pin and throwaway, bench's pin. Lane ledgers, scratchpads and notes kept. 1a: scratchpad/rebuild/unlanded-2026-10-23.json (script count_unlanded.py). 131 worktrees: 21 with real uncommitted changes (119 files; lane bookkeeping files ignored), 82 on commits exchange lacks. 602 branches: 311 without a worktree hold work exchange lacks, most of them old pre-codeteam branches (stream/ 123, codex/ 51, others); branches are not removed, so they need no snapshot |
-| 2 | Build the new system in exchange | not started | Every item in the checklist below marked built, with numbers | |
+| 2 | Build the new system in exchange | built on rebuild/build-system, not yet landed on exchange | Every item in the checklist below marked built, with numbers | See "Step 2 as built" and "Step 2, finished" below |
 | 3 | Prove it on one zone | done (CorpusKit) | One real zone converted: one test program; `make zone-test` runs the zone; a filtered run runs one test; dependencies come from the cache; the guard and test records accept it; before/after times | |
 | 4 | Write the zone mission | drafted, waiting on Bob | Mission written from step 3's worked example, with each zone's inventory; Bob has approved it | |
 | 5 | Launch; zones migrate their tests | not started | One line per zone below, each done with its evidence | |
@@ -138,7 +137,19 @@ Step 2 as built (2026-10-23, Bob: "build it now, we'll correct if the test fails
   argument and MOOT_SWIFT_XCODE=0 as the deliberate way. ASan (-enableAddressSanitizer, own DerivedData), the GLK latency
   suites, the CVK perf benchmarks and build-one go through the helper; release builds refuse. Checked: an unsupported
   argument fails loudly, build-one and a normal run pass, the aria-mcp release build refuses; no .build created by any.
-- Not done: 2.5 checked by a real two-worktree app build; 2.6 the apps/mootx01 hang (gate H logs are gone; reproduce in
+- 2.5 checked 10-23 23:28: build-system and warm-test ran `make build-apple-app-macos` at the same time, both exit 0
+  in ~155 s, each app in its own `<worktree>/DerivedData/Mootx01-App-macOS`; ~/Library/Developer/Xcode/DerivedData
+  unchanged (25 entries before and after, no Mootx01-App-macOS). Both logs carry xcodebuild's odd "failed with exit
+  code 0 but produced no further output" line; the build still succeeds.
+- Found on the way (pre-existing, not ours): the GitHub release `models-arctic-embed-s-w60` apple tarball (09-19) no
+  longer matches `tools/encoder-models/encoder-models-apple.json` (changed 10-02, af0e6fba31), so a fresh worktree's
+  app build fails in fetch-release (sha256 mismatch on ArcticEmbedS.aimodel). The 10-02 export is in
+  ~/devlop/benchmark-work/models/apple/arctic-embed-s-w60 (verifies); cloned into both test worktrees for the check.
+  Bob 10-23: no working model exists, the 10-02 one is busted, and the 10-02 loader refuses the older one; the
+  app build's model step is off (5094776393 on rebuild/build-system; MOOT_APP_FETCH_ENCODER=1 turns it on). The app
+  builds with an empty Resources/arctic-embed-s-w60 (warm-test: exit 0, bundle folder empty). The 10-02 copies were
+  removed from both test worktrees. Not changed: release.yml still fetches the model for release builds.
+- Not done (then): 2.6 the apps/mootx01 hang (gate H logs are gone; reproduce in
   step 3); the cache cap is settled (below).
 - Cache cap (Bob: large enough for a full build, not aggressive; 80 GB acceptable): COMPILATION_CACHE_LIMIT_SIZE is
   validated (a bad value fails the build; 1G and byte counts accepted). Measured on a copy: past the limit, new output
@@ -195,28 +206,28 @@ step that covers it. State on 2026-10-23 is from a read-only check of exchange 4
 
 | Item | Covered by | State |
 |---|---|---|
-| #1 External Rust crates once per machine (sccache) | 2 | Mostly done: sccache via codeteam's launch env, 91% Rust hits. Not yet for cargo run outside a codeteam session |
-| #1b The cache in the repo itself, not only codeteam's env (Windows builds must keep working) | 2 | Not started |
-| #2 One Rust test program per kit | 3, 5 | GeniusLocusKit and LocusKit done (tests/main.rs, autotests off). AriaMcpKit 121 files, PersistenceKit 63, CorpusKit 57 and others not |
+| #1 External Rust crates once per machine (sccache) | 2 | Done: ~/.cargo/config.toml uses the wrapper for every cargo run on this Mac (2.1) |
+| #1b The cache in the repo itself, not only codeteam's env (Windows builds must keep working) | 2 | Not done on purpose: 2.1 covers this Mac; putting it in the repo would change GitHub and Windows builds |
+| #2 One Rust test program per kit | 3, 5 | GeniusLocusKit, LocusKit, CorpusKit done. The rest is step 5 (make test-shape lists them) |
 | #2b Unit tests in #[cfg(test)] beside the code | 3, 5 | Not checked per zone yet |
 | #3 Incremental on for dev and test | done | Off only under CI |
 | #4 Age sweep, never wipe the target dir | done | cargo-sweep.sh, 40 GB ceiling, ages 7 3 1 days |
-| #5 Swift deps and shared libs stop rebuilding in every package (the gate's ~65 min) | 2 | Not started. Depends on the open decision below |
+| #5 Swift deps and shared libs stop rebuilding in every package (the gate's ~65 min) | 2 | Built: xcodebuild + compilation cache (MOOT_SWIFT_XCODE=1) |
 | #6 Own target dir per worktree, shared cache, no shared lock | done | |
 | #7 Disk: one copy of each dependency | 2, then measured | Not fixed: 79% used, 398 GB free |
-| #8 DerivedData per worktree for Mootx01-App and Mootx01-Setup | 2 | Not started |
+| #8 DerivedData per worktree for Mootx01-App and Mootx01-Setup | 2 | Done; Mootx01-App checked with two worktrees 10-23 |
 | #9 Swift Testing in non-GUI packages: ModelRuntimeKit 5 XCTest files, FactExtractionKit 1, tools/seed-generator 6 | 5 | Not started |
-| #10 Agents stay within scoped builds | done | Zone guard (codeteam 6556796) |
-| Gate warm start: the gate runs from existing builds, not a fresh worktree | 2 | Not started |
-| apps/mootx01 Swift test hang: tests done in 9 s, process idles to the 900 s kill | 2 | Not started |
-| Slow-test report: lists every test over the limit with its time (Swift prints times; Rust needs cargo-nextest, not installed) | 2 | Not started |
-| Per-test time limit as a standing rule | 4 | Waiting on Bob (5 s proposed) |
+| #10 Agents stay within scoped builds | done | Zone guard (codeteam 6556796); the new helpers too: moot-test-xcode.py and test-times.py on another zone are refused (found checking the mission's commands, 10-23) |
+| Gate warm start: the gate runs from existing builds, not a fresh worktree | 2 | Built: Nagatha's runs use the shared compile cache (MOOT_SWIFT_XCODE=1); exchange warmed after each push-up |
+| apps/mootx01 Swift test hang: tests done in 9 s, process idles to the 900 s kill | 2 | Done: no hang through the new runner, 1,747/1,747 in 99 s |
+| Slow-test report: lists every test over the limit with its time (Swift prints times; Rust needs cargo-nextest, not installed) | 2 | Built: make test-times (cargo-nextest installed) |
+| Per-test time limit as a standing rule | 4 | Decided 5 s; in zone-discipline.md |
 | Hunt in every zone: shared waits (CorpusKit 39.7 s / 80.4 s / 18.5 s groups), oversized setups (SynapseKit 10,000 records, LocusKit 2,000 items), real timeouts (minisign 11.5 s), tests over a minute (about 20 Rust, e.g. percentiles_use_nearest_rank_not_interpolation) | 4, 5 | Not started |
-| Test flow (Bob 2026-10-23): pre-flight picks and proves the tests; coder uses them; post-flight runs only the changed functions' tests; levels above trust; Kong catches lies. No full-suite re-runs per step | 4 | Not started (agent catalog request flow) |
+| Test flow (Bob 2026-10-23): pre-flight picks and proves the tests; coder uses them; post-flight runs only the changed functions' tests; levels above trust; Kong catches lies. No full-suite re-runs per step | 4 | Done: agent catalog b9067ef, installed |
 | Test records keyed to content, not commit | done | codeteam a34a07e |
 | Branch rule (Bob): GitHub mirrors the machine; idle = only stable/1.0.x, develop/1.1.x, exchange, integration, lane/*, (pins) plus work in progress. One-time cleanup handed to Backporter: scratchpad/rebuild/branch-cleanup/BRANCH-CLEANUP-2026-10-23.md | Backporter | Done by Backporter 2026-10-23: 46 branches on both sides at the same commits; 461 local + 24 GitHub deleted; bundle saved/branches-before-cleanup-2026-10-23.bundle verifies (398 branches; all 21 uncommitted-work snapshots checked inside it); names and commits in saved/refs-before-branch-cleanup-2026-10-23.txt. gc.auto still 0 |
-| codeteam deletes a feature's branches (here and on GitHub) when its work lands, and request leads' worktree-agent-* branches when their work is squashed | before 5 | Not started |
-| The 70% prompt is not sent as an inbox message (it woke sleeping lanes) | before 5 | Not started |
+| codeteam deletes a feature's branches (here and on GitHub) when its work lands, and request leads' worktree-agent-* branches when their work is squashed | before 5 | Done: codeteam af17eb6, hourly sweep deletes landed worktree-* and unit/* here and on GitHub; unlanded work and other kinds stay (patrol reports them). 143/143 codeteam tests; real repo dry run: 0 to delete |
+| The 70% prompt is not sent as an inbox message (it woke sleeping lanes) | before 5 | Done (zone-guard: session only) |
 | Tags: 169 local, 41 on GitHub (128 look like CE prerelease tags from the ce remote) | Bob | Decided: leave tags alone; the rule is for branches |
 | CE leaks on develop (Backporter): kgf-model-lab paths in FactExtractionKit and its kgf acceptance tests; workcrews/ in a MootProductIdentity test; /Users/someone/ in InstallKeyCustodyTests; benchmark-ee in the Makefile. Fine in EE, must be fixed before the next CE stage | 5 (the zones), Makefile in 2 | Open |
 | Compile slots and thread use per run (4 slots, each run up to 18 threads) | after 2 | Deferred by Bob: changes with the rebuild |
