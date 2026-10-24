@@ -8,7 +8,7 @@ Gate evidence: team-moot/design/Orc-Moot/ledger/reports/test-time-findings.md (s
 
 ## Where we are
 
-- Current step: 2 done except the two-worktree app-build check (2.5). Next: step 3, the CorpusKit proof.
+- Current step: 4 (step 3 done: CorpusKit converted; next: write the zone mission from it). Open in 2: the two-worktree app-build check.
 - System state: all lanes stopped by Bob (2026-10-23 evening). Nothing launches until step 5.
 - Stray item: empty branch `build-fix` in the moot repo (points at exchange 401062d926, no
   changes, no worktree). Delete when Bob says.
@@ -20,7 +20,7 @@ Gate evidence: team-moot/design/Orc-Moot/ledger/reports/test-time-findings.md (s
 | 1a | Count what the discard would lose | done | A list, read-only, of every worktree and branch with work not in exchange: lane, branch, commits, files, last change | |
 | 1b | Snapshot it, then discard | done | Every un-landed branch saved under a snapshot name; worktrees torn down; Bob has seen the list first | 1b: 96 snapshot branches snap/rebuild-20261023/<lane>/<worktree> (21 with uncommitted work in a commit on the worktree's HEAD; each checked file for file, untracked files included), listed in scratchpad/rebuild/snapshot-2026-10-23.json. 123 worktrees removed (59 lane, 62 request-lead in workcrews, 1 in the shared store, Nagatha's wtH), log remove-2026-10-23.log; free disk 429 GB -> 734 GB. Kept: the repo, exchange, integration, design, portstage/ee-tip, aimodel's pin and throwaway, bench's pin. Lane ledgers, scratchpads and notes kept. 1a: scratchpad/rebuild/unlanded-2026-10-23.json (script count_unlanded.py). 131 worktrees: 21 with real uncommitted changes (119 files; lane bookkeeping files ignored), 82 on commits exchange lacks. 602 branches: 311 without a worktree hold work exchange lacks, most of them old pre-codeteam branches (stream/ 123, codex/ 51, others); branches are not removed, so they need no snapshot |
 | 2 | Build the new system in exchange | not started | Every item in the checklist below marked built, with numbers | |
-| 3 | Prove it on one zone | not started | One real zone converted: one test program; `make zone-test` runs the zone; a filtered run runs one test; dependencies come from the cache; the guard and test records accept it; before/after times | |
+| 3 | Prove it on one zone | done (CorpusKit) | One real zone converted: one test program; `make zone-test` runs the zone; a filtered run runs one test; dependencies come from the cache; the guard and test records accept it; before/after times | |
 | 4 | Write the zone mission | not started | Mission written from step 3's worked example, with each zone's inventory; Bob has approved it | |
 | 5 | Launch; zones migrate their tests | not started | One line per zone below, each done with its evidence | |
 
@@ -166,6 +166,23 @@ Step 2, finished 2026-10-23 night (Bob: "implement, don't stop"):
   PersistenceKit 999 still pass. -onlyUsePackageVersionsFromResolvedFile: xcodebuild never rewrites Package.resolved
   (a plain swift test run had moved one dependency 1.33.1 -> 1.33.2 in the work tree; restored).
 - Commits on rebuild/build-system: d534786e90 (own scheme, the test fix), c3e6e51ad7 (resolved-file pin).
+
+Step 3, CorpusKit (Bob's pick), on rebuild/build-system, all tests passing at every step:
+- rust: 58 programs -> 2 (tests/main.rs, autotests off), 458 tests before and after, 52 s -> 34-39 s (three runs).
+  Found: 14 file-private locks for process-wide state (Intellectus sink, env) had to become one shared lock
+  (tests/serial) once the files share a process; one test failed until then. (69c3a76185)
+- rust-providers: 22 programs -> 2; files with their own [[test]] keep its required-features as #[cfg] on their mod
+  line; sibling helper files (scratch, basis_fixture) declared once; the same 186 distinct tests (helper tests ran once
+  per including program before: 201 runs -> 193); 37 s -> 9 s. (c510611bdb)
+- Swift: GlobalTestLock (one exclusive async lock taken by 132 call sites) gets a shared mode; only the three files
+  that touch Intellectus keep it exclusive; shared holders never wait behind a waiting exclusive one (FIFO made a convoy
+  behind a 70 s test). reportsOncePerBatch: 501 docs/batch 500 -> 6 docs/batch 5, 74.5 s -> 0.2 s. Main target 86.6 s
+  -> 32.3 s; 614 tests pass; over 5 s 56 -> 23, the rest mostly queue time of the six exclusive telemetry tests and
+  CPU contention (b1: 26-32 s in the full run, 3.4 s alone). (5ce77e031a)
+- Lessons for the mission: merged programs expose shared global state (one shared lock); compare test NAMES, not only
+  counts; whole-target exclusive locks serialize everything (shared/exclusive); shrink setups to the smallest size
+  that proves the point; judge slowness alone, not in the parallel run; keep feature gates exactly.
+- Baseline flake noted: crash_recovery_reclaim_tests killed_peers_claim_is_reclaimed... failed once under load.
 
 Order: 2.1 (small, proves the cache), 2.2 (the big one, decides 2.3 and 2.4), 2.3, 2.4, 2.5, 2.6, 2.7, 2.8,
 2.9, 2.10. 2.2 is the only one that can fail as designed; if both routes fail, it comes back to Bob before
