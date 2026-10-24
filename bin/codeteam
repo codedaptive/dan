@@ -3277,6 +3277,11 @@ def cmd_wake(t: Team, args):
         e = reg.get(n, {})
         if e.get("state") != "asleep" or not t.managed(n) or not waiting_files(t, n):
             continue
+        # team/held/<name>: Bob keeps this session asleep (quota); its mail waits.
+        if (registry_file(t).parent / "held" / n).exists():
+            if plan:
+                print(f"held {n}: team/held/{n}")
+            continue
         if cap is not None and n in team["lanes"]:
             awake = sum(1 for k, x in reg.items() if k in team["lanes"] and
                         (x.get("state") == "launching" or (x.get("state") == "awake" and _rt().alive(x.get("pid")))))
