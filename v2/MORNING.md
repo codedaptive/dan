@@ -1,4 +1,4 @@
-# Good morning: codeteam v2 on herdr (built 2026-10-24, 03:20 to 04:30)
+# Good morning: codeteam v2 on herdr (built 2026-10-24, 03:20 to 05:00)
 
 ## The short version
 
@@ -62,6 +62,12 @@ python3 ~/devlop/codeteam/v2/smoke/run.py --name myfab --factory --keep  # the s
    duplicate reply.
 4. Events instead of polling. Polling every 2 s has been fine. Events would be the next refinement.
 5. Moving a real team onto v2: aimodel or bench first, between missions, not moot mid-migration.
+
+## Meanwhile on moot (v1, untouched by me)
+
+The test migration ran through the night. By 05:00, 22 zones had pushed their `test-migration-<zone>`
+feature to exchange (from General). The settled-by-spec ledger (`team-moot/team/settled.md`) has 7
+entries, so coordinators are using the new question flow.
 
 ## Still waiting on you from yesterday
 
