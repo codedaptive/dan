@@ -7,7 +7,7 @@ layout and the better build system."
 
 ## Where we are
 
-- Step 1 (aimodel) done 01:01. Step 2 (bench) in progress: layout done, relaunch next.
+- Step 1 (aimodel) done 01:01. Step 2 (bench) done 01:17 (relaunched). Step 3 (forge) next.
 - team-aimodel, team-bench, team-forge: halted (HALTED file), no sessions running. Fulcrum has no team.
 - Known constraint (handoff 10-23): "Leave team-aimodel alone: its Training run is not safe to restart."
   To confirm with Bob before aimodel relaunches.
@@ -103,7 +103,7 @@ organised in job packages (shared, finders, extractor, judge, oracle, lab, tests
 - Relaunched 01:01: HALTED removed (saved/HALTED-team-aimodel-removed-2026-10-24), Orc-Aimodel fresh, request posted:
   resume lanes from their notes, the Tests section, the branch changes, and one task: a reusable test-timing
   command, then slow tests fixed or given their reason.
-| 2 | bench | in progress | Same |
+| 2 | bench | done (relaunched 10-24 01:17) | Same |
 
 ### Step 2, bench: done so far (10-24)
 
@@ -126,5 +126,7 @@ organised in job packages (shared, finders, extractor, judge, oracle, lab, tests
 - Build: Rust through sccache already (machine-wide). Swift: the harness Makefile calls swift build/test itself;
   moving it onto the shared compile cache is the harness lane's work, with the helper from the pinned MOOT's
   scripts/moot-test-xcode.py once the pin is past 5094776393 (no second copy).
+- Relaunched 01:17: HALTED removed, Orc-Bench fresh, request posted (what changed; resume; harness: test shape,
+  times, 5-second rule; Swift cache later). Orc-Moot told the tooling lane is now walled off from the zones.
 | 3 | forge | not started | Same |
 | 4 | fulcrum | not started | Team created, then same |
