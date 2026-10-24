@@ -8,9 +8,15 @@ agent in about a minute, drives compaction, and survives a herdr server restart 
 memory intact. v1's process stays as it was: the manifest, worktrees, roles, the zone guard, the
 git flow and test records.
 
-It ran three tasks on a made-up smoke project. A repeatable from-scratch run then passed in 4 minutes, and so did moot's full factory flow (lanes to exchange, Kong's review, integrate with three READYs, Nagatha's promote to main) in 7.5 minutes with no help. It also ran (two zones, a lane cap of 1) and a read-only test
-baseline on a copy of fulcrum (three lanes, a cap of 2). Real commits landed, and the results reached
-you as messages. The four live teams and the real fulcrum were not touched.
+It ran three tasks on a made-up smoke project (two zones, a lane cap of 1), and a read-only test
+baseline on a copy of fulcrum (three lanes, a cap of 2). Two repeatable runs then built everything from
+nothing and passed without help:
+- the basic flow, in 4 minutes;
+- moot's full factory flow, in 7.5 minutes: lanes push to exchange, Kong reviews, Orc integrates with
+  three READYs, and Nagatha promotes to main.
+
+Real commits landed, and the results reached you as messages. The four live teams and the real fulcrum
+were not touched.
 
 ## See it
 
