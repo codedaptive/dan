@@ -58,8 +58,9 @@ warm-build:
 	  $(MAKE) --no-print-directory test-one DIR=$(ZONE)/rust CARGO_TEST_ARGS=--no-run || exit $$?; fi; \
 	if [ -f "$(ZONE)/Package.swift" ]; then echo "warm: compiling $(ZONE) Swift tests"; \
 	  if [ "$$MOOT_SWIFT_XCODE" = 1 ]; then \
-	    [ -f scripts/moot-test-xcode.py ] || { echo "warm: FAILED: MOOT_SWIFT_XCODE=1 but this worktree has no scripts/moot-test-xcode.py; not running swift build (it would build into $(ZONE)/.build)" >&2; exit 2; }; \
-	    python3 scripts/moot-test-xcode.py "$(ZONE)" --build-only || exit $$?; \
+	    helper=scripts/moot-test-xcode.py; [ -f $$helper ] || helper="$(CODETEAM_HOME)/bin/swift-test-xcode"; \
+	    [ -f "$$helper" ] || { echo "warm: FAILED: MOOT_SWIFT_XCODE=1 but neither scripts/moot-test-xcode.py nor codeteam's swift-test-xcode is here; not running swift build (it would build into $(ZONE)/.build)" >&2; exit 2; }; \
+	    python3 "$$helper" "$(ZONE)" --build-only || exit $$?; \
 	  else (cd "$(ZONE)" && swift build --build-tests) || exit $$?; fi; fi
 
 endif

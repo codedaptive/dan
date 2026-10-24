@@ -618,7 +618,7 @@ def discover_lanes(t: Team, base_ref: str) -> dict:
         return {"path": path, "role": spec.get("role", "owner"),
                 "job": spec.get("job", ""), "guide": guide,
                 "repo": spec.get("repo", ""), "ref": spec.get("ref", ""),
-                "workdir": spec.get("workdir", ""), "owns": spec.get("owns", [])}
+                "workdir": spec.get("workdir", ""), "owns": spec.get("owns", []), "test": spec.get("test", "")}
 
     for spec in t.lane_specs:
         if spec.get("repo"):
@@ -1129,9 +1129,18 @@ def cmd_init(t: Team, args):
         link(t.pin_dir(name) / "current", path)
         say_line(f"pin {name}: {path.name} on {t.pin_branch()} (current)")
 
-    # root_links sit beside the base checkout, for tracked links like `packages -> ../packages`.
+    # root_links sit beside the base checkout, for tracked links like `packages -> ../packages`,
+    # and beside every other worktree codeteam makes: exchange, integration, each lane's
+    # worktree and its requests/ (fulcrum's packages reach `../../moot-pin`, 2026-10-24).
+    beside = [t.repo.parent]
+    if not t.lab:
+        beside += [t.ex_wt().parent, t.int_wt().parent]
+    for n, r in team["lanes"].items():
+        beside += [lane_wt(t, n, r).parent, lane_wt(t, n, r).parent / "requests"]
     for lname, target in t.root_links.items():
-        link(t.repo.parent / lname, Path(t.expand(target)))
+        for d in dict.fromkeys(beside):
+            d.mkdir(parents=True, exist_ok=True)
+            link(d / lname, Path(t.expand(target)))
     for n in [*t.staff(), *team["lanes"]]:
         for lname, target in t.session_links.items():
             link(t.session_dir(n) / lname, Path(t.expand(target)))
@@ -1334,6 +1343,8 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
     env += f'export PATH="{TOOL_DIR}/bin:$PATH"\n'
     if name in team_lanes:
         env += f"export CODETEAM_ZONE='{team_lanes[name].get('path', '')}'\n"
+        if team_lanes[name].get("test"):   # the lane's own zone-test command (zone.mk's ZONE_TEST)
+            env += f"export ZONE_TEST={shlex.quote(team_lanes[name]['test'])}\n"
         if team_lanes[name].get("owns"):   # more folders or files the lane owns (the zone guard reads them)
             env += f"export CODETEAM_OWNS='{':'.join(team_lanes[name]['owns'])}'\n"
         env += f"export CODETEAM_EXCHANGE='{t.ex_wt()}'\n"

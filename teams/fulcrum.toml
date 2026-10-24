@@ -1,0 +1,111 @@
+# team-fulcrum (2026-10-24, Bob): the modern team layout, as team-moot runs it.
+# A lane per package and per app, each a guarded zone; a tooling lane for the rest;
+# lane -> exchange -> integration -> develop, with Kong reviewing exchange and
+# Nagatha keeping integration. Swift through xcodebuild with the shared compile cache
+# (codeteam/bin/swift-test-xcode), never swift test into a package's .build.
+product = "fulcrum"
+repo = "/Users/bob/devlop/fulcrum"
+base = "develop"
+exchange = "exchange"
+integration = "integration"
+worktree_root = "~/devlop/team-fulcrum"
+# The team's .claude starts from team-moot's: the zone-guard hooks, the catalog's agents and rules.
+claude_source = "/Users/bob/devlop/team-moot/team/claude"
+orc_agent = "skippy-orchestrate"
+lane_agent = "bilby-coordinate"
+lane_model = "claude-sonnet-5-5"
+lane_coder = "bilby-zone-sonnet-5-5-high"
+lane_effort = "high"
+lane_permission_mode = "auto"
+orc_permission_mode = "bypassPermissions"
+compact_window = 300000
+orc_compact_window = 300000
+lane_branch_prefix = "lane/"
+model = "claude-opus-5-5"
+effort = "high"
+builder = "Nagatha"
+guard = "Kong"
+guard_per = "feature"
+branch_allow = ["unit/*"]
+
+# FulcrumKit and the apps reach MOOT's kits at ../../moot-pin: a pinned checkout of MOOT
+# (FulcrumKit/Package.swift: an exact commit, never a live branch; current pin 8809e9774).
+[[pins]]
+name = "moot"
+repo = "/Users/bob/devlop/.repos/mootx01-ee.git"
+ref = "8809e9774fde37845cab085f20e151f05af6c94d"
+
+# codeteam puts this link beside every worktree it makes (and beside the base checkout).
+[root_links]
+moot-pin = "{root}/moot/current"
+
+[env]
+MOOT_SWIFT_XCODE = "1"
+ZONE_TEST_FLAGS = "--cached --single --timeout 5400"
+# A package lane's zone tests (make zone-test): its package through xcodebuild and the cache.
+ZONE_TEST = "python3 /Users/bob/devlop/codeteam/bin/swift-test-xcode $(ZONE)"
+
+[[lanes]]
+name = "FulcrumKit"
+path = "FulcrumKit"
+role = "zone"
+job = "FulcrumKit: the core Swift package everything else builds on."
+
+[[lanes]]
+name = "SpineKit"
+path = "SpineKit"
+role = "zone"
+
+[[lanes]]
+name = "MindKit"
+path = "MindKit"
+role = "zone"
+
+[[lanes]]
+name = "FulcrumAI"
+path = "FulcrumAI"
+role = "zone"
+
+[[lanes]]
+name = "FulcrumIntents"
+path = "FulcrumIntents"
+role = "zone"
+
+[[lanes]]
+name = "FulcrumBalanceUI"
+path = "FulcrumBalanceUI"
+role = "zone"
+
+[[lanes]]
+name = "FulcrumMacOS"
+path = "FulcrumMacOS"
+role = "zone"
+job = "FulcrumMacOS: the macOS app (Xcode project)."
+test = "xcodebuild -project FulcrumMacOS/FulcrumMacOS.xcodeproj -scheme FulcrumMacOS -destination platform=macOS -derivedDataPath $(ZONE_ROOT)/DerivedData/FulcrumMacOS -skipPackagePluginValidation COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH=$(HOME)/Library/Developer/moot-compilation-cache COMPILATION_CACHE_LIMIT_SIZE=40G build"
+
+[[lanes]]
+name = "FulcrumIOS"
+path = "FulcrumIOS"
+role = "zone"
+job = "FulcrumIOS: the iOS app (Xcode project)."
+test = "xcodebuild -project FulcrumIOS/FulcrumIOS.xcodeproj -scheme FulcrumIOS -destination generic/platform=iOS\\ Simulator -derivedDataPath $(ZONE_ROOT)/DerivedData/FulcrumIOS -skipPackagePluginValidation COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH=$(HOME)/Library/Developer/moot-compilation-cache COMPILATION_CACHE_LIMIT_SIZE=40G build"
+
+[[lanes]]
+name = "tooling"
+path = "."
+owns = ["scripts", "Makefile", "Fulcrum.xcworkspace"]
+job = "Tooling: owns the build and developer tooling: scripts/, the Makefile and Fulcrum.xcworkspace."
+
+[[assistants]]
+name = "Kong"
+agent = "kong-opus-5-5-medium"
+job = "Guard and auditor: reviews exchange pushes against the specs"
+tier = "exchange"
+permission_mode = "auto"
+
+[[assistants]]
+name = "Nagatha"
+agent = "nagatha-opus-5-5-medium"
+job = "Builder: puts integration in order, promotes to develop"
+tier = "integration"
+permission_mode = "bypassPermissions"

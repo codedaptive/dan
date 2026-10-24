@@ -482,7 +482,7 @@ def check_moot_test(words, cwd):
 
 # The runner's helpers that take a package or crate folder as their first argument
 # (moot-test-xcode.py resolves it from the working folder).
-DIR_HELPERS = ("moot-test-xcode.py", "test-times.py")
+DIR_HELPERS = ("moot-test-xcode.py", "test-times.py", "swift-test-xcode")
 
 
 def check_dir_helper(words, cwd):

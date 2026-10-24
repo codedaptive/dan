@@ -19,6 +19,8 @@ expect 2 Bash '{"command":"python3 scripts/moot-test-xcode.py packages/kits/BKit
 expect 0 Bash '{"command":"python3 scripts/moot-test-xcode.py packages/kits/AKit --filter x"}' "the xcodebuild test helper on the zone runs"
 expect 2 Bash '{"command":"cd packages/kits/BKit && python3 ../../../scripts/moot-test-xcode.py ."}' "the helper from inside another zone is refused"
 expect 2 Bash '{"command":"python3 scripts/test-times.py packages/kits/BKit/rust"}' "test-times.py on another zone is refused"
+expect 2 Bash '{"command":"python3 ~/devlop/codeteam/bin/swift-test-xcode packages/kits/BKit --filter x"}' "codeteam's swift-test-xcode on another zone is refused"
+expect 0 Bash '{"command":"python3 ~/devlop/codeteam/bin/swift-test-xcode packages/kits/AKit --filter x"}' "codeteam's swift-test-xcode on the zone runs"
 expect 2 Bash '{"command":"make zone-test ZONE=packages/kits/BKit"}' "zone-test pointed at another zone is refused"
 expect 2 Bash '{"command":"make build"}' "a whole-product target is refused"
 expect 2 Bash '{"command":"caffeinate -i make test-changed BASE=abc"}' "a wrapped whole-product target is refused"
