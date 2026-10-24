@@ -77,6 +77,23 @@ commands differ by folder and miss.
   compiled and SubstrateLib's own test bundles; SubstrateML then 73 / 19, misses only its own test bundle.
 - Cache size after these runs: 2.5 GB. Needs a cap and age cleanup.
 
+Rust audit (2026-10-23, PersistenceKit/rust through plain make, worktrees cut from exchange):
+- cold (cache-b) 49 s, ~115 crates; sccache only (cache-c) 45 s, 107 hits but our own crates (incremental: not cacheable),
+  proc-macros and build scripts (crate-type: not cacheable) compiled again; cache-b's cargo-target copied in (APFS clone)
+  plus sccache (cache-d) 4 s, 5 crates (only workspace crates, whose path changed). A copied Rust build folder stays
+  valid; a copied Swift one does not.
+- So make warm's Rust part (clone exchange's cargo-target) is right; exchange's cargo-target must be kept built after each
+  change to exchange. cargo-warehouse rejected (a shared target folder: cargo's lock and fingerprint clashes).
+- Opportunities: one test program per kit (step 5) cuts link steps; nextest (2.8); later, maybe non-incremental library
+  crates in the warm build so sccache shares them across zones.
+
+Design agreed 2026-10-23 (Bob): every working worktree is cut from exchange; a zone's holding tree (also cut from exchange)
+merges finished work, builds, tests, pushes up, and is removed. When a coordinator asks for a lead worktree, codeteam's
+hook cuts it and runs a mechanical warm build of the zone's tests (Swift through the compile cache, Rust from a clone of
+exchange's cargo-target plus sccache); the lead then rebuilds only what it changes. Exchange is built after every change
+so both caches hold the newest exchange code. make clean removes a worktree's own output and never touches the shared
+caches (which get a size cap and age cleanup). A worktree lives until its work is in exchange, then is removed.
+
 Order: 2.1 (small, proves the cache), 2.2 (the big one, decides 2.3 and 2.4), 2.3, 2.4, 2.5, 2.6, 2.7, 2.8,
 2.9, 2.10. 2.2 is the only one that can fail as designed; if both routes fail, it comes back to Bob before
 anything else is built on it.
