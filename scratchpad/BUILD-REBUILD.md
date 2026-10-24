@@ -8,7 +8,7 @@ Gate evidence: team-moot/design/Orc-Moot/ledger/reports/test-time-findings.md (s
 
 ## Where we are
 
-- Current step: 2 (plan written, waiting on Bob's review)
+- Current step: 2.2 (2.1 done; plan approved by Bob with the nextest install)
 - System state: all lanes stopped by Bob (2026-10-23 evening). Nothing launches until step 5.
 - Stray item: empty branch `build-fix` in the moot repo (points at exchange 401062d926, no
   changes, no worktree). Delete when Bob says.
@@ -41,7 +41,7 @@ exchange; nothing lands on exchange until Bob says so.
 
 | # | Piece | Change | Check |
 |---|---|---|---|
-| 2.1 | Rust cache for every cargo run | `~/.cargo/config.toml` points at the wrapper that drops CARGO_TARGET_DIR (this Mac only; the repo and Windows builds untouched) | Build one crate in two worktrees through plain make; the second shows nearly all Rust hits in `sccache --show-stats` |
+| 2.1 | Rust cache for every cargo run (DONE) | `~/.cargo/config.toml` points at the wrapper that drops CARGO_TARGET_DIR (this Mac only; the repo and Windows builds untouched) | Build one crate in two worktrees through plain make; the second shows nearly all Rust hits in `sccache --show-stats`. Evidence: SubstrateLib/rust by plain make, old setting 0 of 12 Rust hits (8 s), new setting 9 of 12 (4 s; the 3 were local crates not yet cached under the new key). Backup saved/cargo-config-before-2.1-2026-10-23.toml |
 | 2.2 | Swift: build each module once per worktree (automatic) | Try first: `scripts/moot-test` gives every package one shared build folder per worktree (`swift test --scratch-path <worktree>/.build-swift`). If SwiftPM does not reuse modules across packages that way, try the second route, xcodebuild with one shared DerivedData, and keep whichever passes the check | Build CorpusKit, then PersistenceKit: PersistenceKit compiles only its own code. Both suites pass with the same test counts as today. Going back to CorpusKit rebuilds nothing |
 | 2.3 | Warm start in every new worktree | `make warm` clones exchange's Swift build folder as well as cargo-target (APFS copy-on-write, near-instant, no extra disk) | A fresh worktree's first `make zone-test` compiles only its zone's own code (build log and time) |
 | 2.4 | Warm gate | The integration test run starts from the integration checkout's builds, not a fresh worktree | Swift roots take about their test time plus their own compile, not 7-28 minutes each |
