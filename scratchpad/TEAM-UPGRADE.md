@@ -7,7 +7,8 @@ layout and the better build system."
 
 ## Where we are
 
-- Step 1 (aimodel) done 01:01. Step 2 (bench) done 01:17 (relaunched). Step 3 (forge) next.
+- Step 1 (aimodel) done 01:01. Step 2 (bench) done 01:17. Step 3 (forge): set up, Designer-Forge working out the
+  lanes with Bob (01:28). Step 4 (fulcrum): surveyed, waiting on Bob.
 - team-aimodel, team-bench, team-forge: halted (HALTED file), no sessions running. Fulcrum has no team.
 - Known constraint (handoff 10-23): "Leave team-aimodel alone: its Training run is not safe to restart."
   To confirm with Bob before aimodel relaunches.
@@ -128,5 +129,25 @@ organised in job packages (shared, finders, extractor, judge, oracle, lab, tests
   scripts/moot-test-xcode.py once the pin is past 5094776393 (no second copy).
 - Relaunched 01:17: HALTED removed, Orc-Bench fresh, request posted (what changed; resume; harness: test shape,
   times, 5-second rule; Swift cache later). Orc-Moot told the tooling lane is now walled off from the zones.
-| 3 | forge | not started | Same |
-| 4 | fulcrum | not started | Team created, then same |
+| 3 | forge | set up; lanes with Designer-Forge | Same |
+
+### Step 3, forge (10-24)
+
+- Bob: Designer-Forge proposes the lanes with him; everything else now.
+- Done: the five zone-guard hooks in team/claude/settings.json (backup saved/forge-settings-before-zoneguard-2026-10-24.json);
+  rules/test-flow.md (Bob's flow, 5-second rule, the full suite stays the merge gate run once); forge.toml 300k window.
+  Forge's own rules (from forge/.claude) left as they are: forge governs them (CLAUDE.md, ADRs).
+- Branches: 40 here, 22 outside the rule (claude-*/..., worktree-wf_*, v05a, ...); the hourly sweep deletes the 14 landed
+  worktree-wf_* here. GitHub untouched (backup = false). Pre-codeteam worktrees under .forge/worktrees (Forge's own mission
+  worktrees) and forge-worktrees left alone. All of it is in Designer-Forge's request (repo cleanup is its job).
+- HALTED removed; Designer-Forge launched fresh 01:28 with the request: lanes, cleanup, GitHub mirror (backup = false),
+  and whether local builds move to xcodebuild with the shared compile cache (forge's CLAUDE.md says SwiftPM only).
+- Not done: lanes (then lane agent, zone tests, build migration), Orc-Forge launch (nothing to orchestrate yet).
+| 4 | fulcrum | surveyed | Team created, then same |
+
+### Step 4, fulcrum survey (10-24)
+
+- ~/devlop/fulcrum (develop, idle since 08-12; worktree fulcrum-ai-labs on ai-labs, same date). No team, no manifest.
+- Packages: FulcrumKit 486 files, FulcrumIOS 409 (app), FulcrumMacOS 252 (app), SpineKit 209, FulcrumAI 47, MindKit 38,
+  FulcrumIntents 37, FulcrumBalanceUI 12; scripts (4 small packages); Fulcrum.xcworkspace; docs 1,741 md; vault-moot
+  19,606 md (a memory vault); .claude 377 files. 60 branches, 4 worktrees.
