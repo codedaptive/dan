@@ -254,7 +254,7 @@ def main():
     out = (tests.stdout + tests.stderr).strip().splitlines()
     checks.append(("the full suite passes on main", tests.returncode == 0, out[-3:] if out else []))
     log = sh("git", "log", "--oneline", f"{base_commit}..main", cwd=project).strip().splitlines()
-    checks.append(("main has the work", len(log) >= 2, log))
+    checks.append(("main has the work", len(log) >= (1 if a.factory else 2), log))   # a promote squashes into one
     con = sqlite3.connect(str(db))
     left = con.execute("SELECT COUNT(*) FROM messages WHERE state IN ('queued','held')").fetchone()[0]
     total = con.execute("SELECT COUNT(*) FROM messages WHERE kind != 'RUNTIME'").fetchone()[0]

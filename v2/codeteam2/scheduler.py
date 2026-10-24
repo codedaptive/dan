@@ -279,8 +279,8 @@ class Runtime:
     def ingest_v1_inboxes(self):
         """codeteam v1's process commands (push-up, approve, integrate, ...) still post their notes the
         v1 way, into the sessions' inbox files. Bring those into the store so they are delivered like
-        any message (found in the smoke run: PUSHED notes were sitting unseen). A note to `all` is
-        recorded for every session but the orchestrator, which v1 always gives General."""
+        any message (found in the smoke run: PUSHED notes were sitting unseen). A note to `all` goes to
+        the orchestrator as usual, and to every other session only while it is awake."""
         import json as _json
         for s in self.team.sessions():
             box = self.team.t.inbox(s.key)
@@ -297,7 +297,10 @@ class Runtime:
                 # So a broadcast is prompted to the orchestrator (it acts on READY) and only recorded for
                 # everyone else (found in the factory smoke run: Kong's READY never reached Orc).
                 if str(msg.get("to", "")).strip() == "all" and s.key != "orc":
-                    self.store.mark(mid, "delivered", "v1 broadcast: recorded, not prompted")
+                    # Prompted to an awake session, never a reason to start one (v1 holds it unwoken; an
+                    # awake v1 session sees it through its watcher). Factory smoke run: Nagatha waited
+                    # for a READY that had been only recorded, and the promote deadlocked.
+                    self.store.mark(mid, "queued", "broadcast")
                 read = box / "read"
                 read.mkdir(exist_ok=True)
                 f.replace(read / f.name)
@@ -332,6 +335,8 @@ class Runtime:
         self.ingest_v1_inboxes()
         pending = {}
         for m in self.store.pending():
+            if m["note"] == "broadcast" and status.get(m["target"]) == "absent":
+                continue            # a broadcast waits for its session to be awake; it does not wake it
             t = dt.datetime.fromisoformat(m["ts"]).timestamp()
             pending.setdefault(m["target"], []).append((m["id"], t))
         sessions = {s.key: s for s in self.team.sessions()}
