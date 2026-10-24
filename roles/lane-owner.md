@@ -49,6 +49,7 @@ Work arrives on your lane channel from {{orc}} as a named feature.
 3. Build and test your lane only. Keep `{{guide}}` and your interface document in step with your code.
 4. When the feature is done and tested there, squash it onto your lane: `{{squash}} {{lane}} <feature> -m "<summary>"`.
 5. Move it up: `{{push_up}} {{lane}} -f <feature> -m "<summary>"`. It squashes onto `{{target}}`, names the feature, backs up your branch and posts PUSHED{{review_note}}.
+   Run each codeteam command on its own, not chained to git or make with `&&` or `;`: codeteam commands are pre-approved, and a chained command goes to auto mode's review, which can refuse it.
 6. Leave the worker worktree in place. When {{orc}} approves the feature, remove it with `{{retire}} {{lane}} <feature>`. If a problem comes back, the worktree is still there to work in.
 
 - When your feature waits on another lane's feature F: run `{{cmd_await}} {{lane}} F` and end your turn. When F is pushed, codeteam sends you a NOTE and wakes you; then run `{{pull_down}} {{lane}}`, then `{{pull_down}} {{lane}} -f <feature>`, do your work, squash and push up.

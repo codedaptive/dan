@@ -128,7 +128,7 @@ check "session commits under its own name" "grep -q \"GIT_AUTHOR_NAME='Coord-AKi
 check "own auto memory per session" "grep -q 'workcrews/AKit/ledger/memory/auto' $R/team/launch/AKit.sh && grep -q 'design/Designer-Test/ledger/memory/auto' $R/team/launch/Designer-Test.sh"
 check "Claude Code temp in the scratchpad" "grep -q \"CLAUDE_CODE_TMPDIR='$R/workcrews/AKit/scratchpad'\" $R/team/launch/AKit.sh"
 check "settings.local.json removed only from codeteam's .claude" "grep -q 'gitignore 2>/dev/null)\" = .\\*. ] && rm -f' $R/team/launch/orc.sh"
-check "model passed" "grep -q \"model' 'claude-opus-5-5\" $R/team/launch/AKit.sh"
+check "model passed" "grep -q -- \"--model claude-opus-5-5\" $R/team/launch/AKit.sh"
 check "role lists feature worktrees" "grep -q 'mootx01-ee-AKit-<feature>' $R/team/roles/AKit.md && grep -q '## Housekeeping' $R/team/roles/AKit.md"
 check "orchestrator role lists every checkout below" "grep -q 'mootx01-ee-integration-exchange' $R/team/roles/orc.md && grep -q 'Shared with Designer-Test' $R/team/roles/orc.md"
 check "a whole-repo lane gets the agent links beside a tracked .claude file" "[ -L $R/workcrews/tooling/mootx01-ee-exchange-tooling/.claude/agent-memory ] && [ -f $R/workcrews/tooling/mootx01-ee-exchange-tooling/.claude/PROJECT.md ]"

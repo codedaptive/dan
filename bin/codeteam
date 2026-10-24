@@ -1302,6 +1302,24 @@ def launch_target(t, team, name):
             t.lane_permission_mode, t.lane_class_of(name)[0])
 
 
+AUTO_MODE_ENVIRONMENT = [
+    "Organization: Bob's own software (codedaptive). Primary use: software development by a team "
+    "of Claude Code sessions run by codeteam on this Mac.",
+    "Source control: the local bare repositories under /Users/bob/devlop/.repos/ and their worktrees "
+    "under /Users/bob/devlop/team-*/, and the GitHub org codedaptive (all repos under it). All are "
+    "private and trusted.",
+    "Org-specific CLIs: /Users/bob/devlop/codeteam/bin/codeteam is the team's own workflow tool. "
+    "Its unit, squash, pull-down, push-up, ready, retire, backup, say, watch and await commands are "
+    "the routine steps a lane is told to run by its role file. In `codeteam push-up ... -f NAME`, "
+    "-f means --feature, not force.",
+    "Additional context: the branches exchange, integration and lane/* are shared by design: every "
+    "lane pushes its reviewed features to exchange with codeteam push-up. Squash-merging a "
+    "worktree-* branch into the lane's own worktree, committing, and pushing it up is the normal "
+    "accept step after the reviewers (Adams, Kong) pass it. Work recovered from "
+    "/Users/bob/devlop/codeteam/saved/ bundles is this repository's own earlier work, saved by Bob.",
+]
+
+
 def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, resume, recover=False) -> Path:
     flags = []
     if agent:
@@ -1327,6 +1345,11 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
                 # Metrics plus the oldest open question for the user.
                 "statusLine": {"type": "command",
                                "command": f"'{TOOL_DIR / 'bin' / 'codeteam-statusline'}' '{t.home / 'questions.md'}'"}}
+    # Auto mode's classifier blocked lanes' normal accept step (squash, then
+    # push-up to exchange) several times (2026-10-24). It reads autoMode only from
+    # user settings or --settings, so each session is told here what the team's
+    # infrastructure and workflow are. Prose, read by the classifier.
+    settings["autoMode"] = {"environment": ["$defaults"] + AUTO_MODE_ENVIRONMENT}
     if display in os.environ.get("CODETEAM_RC_OFF", "").split(","):
         settings["remoteControlAtStartup"] = False
     flags += ["--settings", json.dumps(settings)]
@@ -1349,7 +1372,8 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
                   f"When the work is done or waiting on others, end your turn."]
     else:
         flags += ["--session-id", sid, "Start your first task."]
-    cmd = " ".join(f"'{f}'" for f in [CLAUDE_BIN, *flags])
+    # shlex.quote: a flag may hold an apostrophe (the autoMode prose does).
+    cmd = " ".join(shlex.quote(str(f)) for f in [CLAUDE_BIN, *flags])
     env = "".join(f"export {k}='{t.expand(v)}'\n" for k, v in t.env.items())
     env += f"mkdir -p '{t.scratchpad(name)}' '{t.ledger(name) / 'memory' / 'auto'}'\n"
     env += f"export TMPDIR='{t.scratchpad(name)}/'\n"

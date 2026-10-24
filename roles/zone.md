@@ -58,6 +58,7 @@ Work arrives on your lane channel from {{orc}} as a named feature. Each feature 
 2. Accept the result into your SWT:
    `git merge --squash <the lead's branch>`, then commit with a summary line and the trailers `Request: <feature>` and `Worktree: <worktree id>`.
 3. Move it up: `{{push_up}} {{lane}} -m "<summary>"`. It squashes onto `{{target}}`, names the feature, backs up your branch and posts PUSHED{{review_note}}.
+   Run each codeteam command on its own, not chained to git or make with `&&` or `;`: codeteam commands are pre-approved, and a chained command goes to auto mode's review, which can refuse it.
 4. Remove the request's worktree and branch once its squash is on your SWT: `git worktree remove <path>` and `git branch -D <branch>`. The hourly sweep removes any you leave.
 
 - Zone tools: `zone-tool ledger`, `zone-tool backlog`, `make zone-test`, `make zone-test-status`, `make warm`.
