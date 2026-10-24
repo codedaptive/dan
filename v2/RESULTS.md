@@ -1,4 +1,4 @@
-# codeteam v2: what ran overnight and what it showed (2026-10-24, 03:20-04:20)
+# codeteam v2: what ran overnight and what it showed (2026-10-24, 03:20-05:00)
 
 Everything ran on the made-up smoke project (`~/devlop/sandbox/smoke-project`, team folder
 `~/devlop/sandbox/team-smoke`). Nothing touched moot, aimodel, bench, forge or fulcrum, apart from
@@ -63,6 +63,22 @@ After the role files were also rewritten to say "read messages from the [codetea
 once", a second run at 04:26 passed in 241 s. That run had 11 tests on main, the two feature commits,
 and 2 of 13 messages left waiting (down from 5 of 16).
 
+## 2d. The full factory flow: exchange, Kong, integration, Nagatha, main
+
+`python3 v2/smoke/run.py --name smokefab --factory` runs the same task on moot's flow. The lanes push
+up to exchange, and Kong (catalog agent, Opus) reviews each feature against the spec. Orc integrates
+exchange into integration, which needs READY from Orc, Kong and Nagatha. Nagatha (catalog agent,
+Opus) promotes integration to main, and Orc reports to Bob.
+
+- First run (04:31): it reached main as 1813206, but needed two nudges from me. Both were runtime bugs,
+  now fixed (findings 12-15).
+- Second run (04:42): it reached main as b5b846d in 434 s. Kong cleared both features with
+  `file:line` citations, and the suite passed on main (11 tests). It still needed one requeue by hand,
+  for the broadcast bug (finding 15), which was fixed during that run.
+- Third run (04:50, from scratch, no help from me): **PASS in 457 s**. Kong reviewed both features,
+  Orc integrated with all three READYs, Nagatha promoted to main as 033534c, and Orc reported DONE to
+  Bob. The suite passed on main, and 2 of 61 messages were left waiting (the known duplicates).
+
 On main after the runs: 7 commits, one per feature (`git -C ~/devlop/sandbox/smoke-project log main`),
 and the full suite passes (13 tests after task 3). Main is local only; Orc noted itself that origin was not pushed.
 
@@ -100,6 +116,16 @@ swaps and 5 exits answered automatically.
     channel log, and v2 also prompts the message, so SpineKit answered #3 twice. The fix is v2 role
     templates that drop the watcher and channel-reading steps (one of the next steps; not done tonight,
     because it changes the templates every team uses).
+12. **Kong would not review without the graft graph** in the exchange worktree, because its rules forbid
+    text search. moot's exchange has one. `codeteam2 up` now builds it for factory teams, kept out of git
+    through `info/exclude`, so exchange stays clean.
+13. **`TO` can list several sessions** (`Nagatha,Kong`, as v1 allows). v2 had sent the integrate
+    request to the orchestrator itself. Now each named session gets its own copy.
+14. **The channel-log mirror must be exactly v1's line.** v1 parses General for READY lines, so a `#id`
+    prefix could break that. The prefix was removed.
+15. **Broadcasts (v1's `to all`)**: the orchestrator always gets them, as in v1. Every other session
+    gets them as prompts only while awake, and a broadcast never starts a session. Before the fix, Kong's
+    READY reached Nagatha as a record only; she waited and the promote deadlocked.
 8. **A blocking watcher with the old code kept grabbing mail** after a fix, because it was a
    long-running process loaded before the change. That's worth remembering for any live upgrade: stop
    the watchers (`pkill -f "codeteam2 watch"`) after changing `cli.py`.

@@ -8,7 +8,7 @@ agent in about a minute, drives compaction, and survives a herdr server restart 
 memory intact. v1's process stays as it was: the manifest, worktrees, roles, the zone guard, the
 git flow and test records.
 
-It ran three tasks on a made-up smoke project, then a repeatable from-scratch run (passed in 4 minutes), (two zones, a lane cap of 1) and a read-only test
+It ran three tasks on a made-up smoke project. A repeatable from-scratch run then passed in 4 minutes, and so did moot's full factory flow (lanes to exchange, Kong's review, integrate with three READYs, Nagatha's promote to main) in 7.5 minutes with no help. It also ran (two zones, a lane cap of 1) and a read-only test
 baseline on a copy of fulcrum (three lanes, a cap of 2). Real commits landed, and the results reached
 you as messages. The four live teams and the real fulcrum were not touched.
 
@@ -20,12 +20,13 @@ herdr session attach codeteam                 # two workspaces: smoke and fulcru
 ~/devlop/codeteam/v2/bin/codeteam2 status ~/devlop/codeteam/v2/teams/fulcrum-copy.toml
 tail -30 ~/devlop/sandbox/team-smoke/team/v2/messages.log     # every message, readable
 git -C ~/devlop/sandbox/smoke-project log --oneline main      # what the smoke team landed
-python3 ~/devlop/codeteam/v2/smoke/run.py --name myrun --keep # a fresh team from nothing, one task, checked (~4 min)
+python3 ~/devlop/codeteam/v2/smoke/run.py --name myrun --keep            # a fresh team from nothing, one task, checked (~4 min)
+python3 ~/devlop/codeteam/v2/smoke/run.py --name myfab --factory --keep  # the same on moot's flow, with Kong and Nagatha (~8 min)
 ```
 
 ## Read, in this order
 
-1. `v2/RESULTS.md`: what ran, and the 11 things the runs found and fixed.
+1. `v2/RESULTS.md`: what ran, and the 15 things the runs found and fixed.
 2. `v2/DECISIONS.md`: every choice I made without you, with what I did not choose. The ones marked
    **REVIEW** are the ones that matter most:
    - v2 replaces only the runtime and keeps v1's process.
