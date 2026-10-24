@@ -53,7 +53,7 @@ step that covers it. State on 2026-10-23 is from a read-only check of exchange 4
 | Branch rule (Bob): GitHub mirrors the machine; idle = only stable/1.0.x, develop/1.1.x, exchange, integration, lane/*, (pins) plus work in progress. One-time cleanup handed to Backporter: scratchpad/rebuild/branch-cleanup/BRANCH-CLEANUP-2026-10-23.md | Backporter | Done by Backporter 2026-10-23: 46 branches on both sides at the same commits; 461 local + 24 GitHub deleted; bundle saved/branches-before-cleanup-2026-10-23.bundle verifies (398 branches; all 21 uncommitted-work snapshots checked inside it); names and commits in saved/refs-before-branch-cleanup-2026-10-23.txt. gc.auto still 0 |
 | codeteam deletes a feature's branches (here and on GitHub) when its work lands, and request leads' worktree-agent-* branches when their work is squashed | before 5 | Not started |
 | The 70% prompt is not sent as an inbox message (it woke sleeping lanes) | before 5 | Not started |
-| Tags: 169 local, 41 on GitHub (128 look like CE prerelease tags from the ce remote); the branch rule does not cover tags | Bob | Open |
+| Tags: 169 local, 41 on GitHub (128 look like CE prerelease tags from the ce remote) | Bob | Decided: leave tags alone; the rule is for branches |
 | CE leaks on develop (Backporter): kgf-model-lab paths in FactExtractionKit and its kgf acceptance tests; workcrews/ in a MootProductIdentity test; /Users/someone/ in InstallKeyCustodyTests; benchmark-ee in the Makefile. Fine in EE, must be fixed before the next CE stage | 5 (the zones), Makefile in 2 | Open |
 | Compile slots and thread use per run (4 slots, each run up to 18 threads) | after 2 | Deferred by Bob: changes with the rebuild |
 
@@ -69,12 +69,12 @@ step that covers it. State on 2026-10-23 is from a read-only check of exchange 4
 | 2026-10-23 | Step-3 proof zone: CorpusKit | Bob |
 | 2026-10-23 | Un-landed work is kept as named snapshot branches (not git stash) for later cherry-picking; test changes are better redone in the new shape | Bob |
 | 2026-10-23 | Step 1b approved and done; branch cleanup (602 branches) happens in a separate session, which must keep every snap/ branch | Bob |
+| 2026-10-23 | gc.auto stays 0 on the moot repo until the rebuild is done | Bob |
+| 2026-10-23 | Tags are left alone; the mirror rule covers branches only | Bob |
 | 2026-10-23 | All four teams halted; HALTED now stops every codeteam cron job (7d28f62). Before relaunch: the 70% prompt must not be sent as an inbox message (it woke sleeping lanes) | Bob / found |
 
 ## Open questions for Bob
 
-1. gc.auto on the moot repo is 0 (Backporter's safety setting); unset it now the cleanup is checked?
-2. Tags: should the GitHub-mirrors-the-machine rule cover them too?
 
 
 ## Zone migration (step 5)
