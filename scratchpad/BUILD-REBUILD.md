@@ -15,6 +15,10 @@ Gate evidence: team-moot/design/Orc-Moot/ledger/reports/test-time-findings.md (s
   provisioned; make warm in a fresh CorpusKit worktree: exit 0 in 63 s. team-moot HALTED removed (aimodel, bench, forge stay halted).
   Staff launched fresh (Kong, Nagatha, Perkins, Designer-Moot). Mission posted to Orc-Moot (copy in its ledger/reports);
   Bob is restarting Orc-Moot fresh (it ran since 10-23 08:05); /tmp/orc-restart.sh relaunches it and re-sends the mission.
+- Bob 10-24: the ten lanes' unlanded work is reviewed only AFTER each lane's test migration lands; the lane and Orc-Moot
+  decide together to recover it or redo the prior mission's work. List: saved/lanes-before-reset-2026-10-24-UNLANDED.md
+  (146 files). In the mission file; Orc-Moot told 00:22 to send each review request when that lane's migration lands.
+- Orc-Moot restarted fresh 00:18 (Bob closed the old one); the old session had already sent all 40 requests at 00:18.
 - Noted: a SwiftPM manifest read leaves an 8 KB .build marker (CACHEDIR.TAG) in the package folder; ignored by git, no build output.
 - `build-fix` was deleted in Backporter's cleanup.
 

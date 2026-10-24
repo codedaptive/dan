@@ -12,8 +12,11 @@ From Bob, for Orc-Moot to give each zone lane as one request (`test-migration`).
   standing worktree was cut fresh from it. Work that had not landed before the halt (ten lanes:
   AriaLexiconLib, AriaMcpKit, EstateEncryption, GeniusLocusKit, NeuronKit, PersistenceKit,
   SubstrateLib, SynapseKit, VaultKit, mootx01) is saved, not lost:
-  `~/devlop/codeteam/saved/lanes-before-reset-2026-10-24.bundle` and the 10-23 snapshots. Lanes do
-  not restore it on their own; whether any of it comes back is Bob's call, after this mission.
+  `~/devlop/codeteam/saved/lanes-before-reset-2026-10-24.bundle` and the 10-23 snapshots. Not during
+  the migration: AFTER a zone's test migration has landed, that zone reviews its saved work
+  (per lane: old tip and every file, in `~/devlop/codeteam/saved/lanes-before-reset-2026-10-24-UNLANDED.md`)
+  and confers with Orc-Moot whether to recover it or simply redo what it did to get its prior
+  mission done (Bob, 2026-10-24). Recovered work comes in on a feature, through the usual flow.
 - This request comes before any open item a lane's notes carry from before the halt.
 - A fresh standing worktree has no build yet: run `make warm` first (it copies the Rust build
   and compiles the zone's tests from the shared caches).
