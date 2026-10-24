@@ -1,7 +1,22 @@
 # Mission: migrate every zone's tests to the new shape, and make them fast
 
 From Bob, for Orc-Moot to give each zone lane as one request (`test-migration`). Written
-2026-10-23 from the CorpusKit proof (BUILD-REBUILD step 3). Bob approves before it goes out.
+2026-10-23 from the CorpusKit proof (BUILD-REBUILD step 3). **Approved by Bob 2026-10-24.**
+
+## State at launch (2026-10-24)
+
+- Exchange is at 5094776393: the new build system, the CorpusKit proof and the app build without
+  the encoder model (no working model exists; `make build-apple-app-macos` skips that step and
+  says so, the app carries no bundled encoder).
+- Every `lane/<lane>` branch was reset to exchange, here and on GitHub, and every zone's
+  standing worktree was cut fresh from it. Work that had not landed before the halt (ten lanes:
+  AriaLexiconLib, AriaMcpKit, EstateEncryption, GeniusLocusKit, NeuronKit, PersistenceKit,
+  SubstrateLib, SynapseKit, VaultKit, mootx01) is saved, not lost:
+  `~/devlop/codeteam/saved/lanes-before-reset-2026-10-24.bundle` and the 10-23 snapshots. Lanes do
+  not restore it on their own; whether any of it comes back is Bob's call, after this mission.
+- This request comes before any open item a lane's notes carry from before the halt.
+- A fresh standing worktree has no build yet: run `make warm` first (it copies the Rust build
+  and compiles the zone's tests from the shared caches).
 
 ## Why
 
