@@ -127,6 +127,8 @@ class RoleRewriteTests(unittest.TestCase):
             self.assertRegex(text, Team.WATCHER, name)
         orc = (roles / "orchestrator.md").read_text().replace("{{watch}}", "/x/codeteam2 watch /m.toml")
         self.assertRegex(orc, Team.ORC_VIEW)
+        for name in ("zone.md", "lane-owner.md"):
+            self.assertIn(Team.READ_NOW, (roles / name).read_text(), name)
 
 
 class StoreTests(unittest.TestCase):
