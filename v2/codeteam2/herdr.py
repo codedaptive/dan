@@ -111,6 +111,15 @@ class Herdr:
     def pane_read(self, pane, lines=40, source="recent-unwrapped"):
         return self.run("pane", "read", pane, "--source", source, "--lines", lines, raw=True)
 
+    def pane_metadata(self, pane, source, display=None, tokens=None):
+        """Display-only metadata in herdr's sidebar (never the agent's state)."""
+        args = ["pane", "report-metadata", pane, "--source", source]
+        if display:
+            args += ["--display-agent", display]
+        for k, v in (tokens or {}).items():
+            args += ["--token", f"{k}={v}"] if v not in (None, "") else ["--clear-token", k]
+        return self.run(*args)
+
     def pane_close(self, pane):
         return self.run("pane", "close", pane)
 

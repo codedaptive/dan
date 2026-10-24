@@ -27,7 +27,9 @@ V2=~/devlop/codeteam/v2
 $V2/bin/codeteam2 up <manifest>          # workspace, roles, staff sessions, and the loop in its own pane
 $V2/bin/codeteam2 status <manifest>      # every session's real state and its mail
 $V2/bin/codeteam2 say <manifest> general Bob REQUEST Orc-<Team> "..."   # talk to the team
-herdr session attach codeteam            # watch it all live (ctrl+b q detaches; everything keeps running)
+$V2/bin/codeteam2 tail <manifest>        # follow the team's messages live
+herdr session attach codeteam            # watch it all live (ctrl+b q detaches; everything keeps running);
+                                         # the sidebar names each pane (Coord-alpha) with its waiting mail
 $V2/bin/codeteam2 down <manifest> [--close]
 ```
 

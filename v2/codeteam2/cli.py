@@ -8,6 +8,7 @@
     codeteam2 launch <manifest> <name...>   start sessions now (the loop also starts them for mail)
     codeteam2 sleep <manifest> <name>       end a session (/exit) when it is idle
     codeteam2 status <manifest>             every session's real state and its mail
+    codeteam2 tail <manifest>               follow the team's messages live
     codeteam2 compact-now <manifest> <name> [transcript]   /compact, then the resume line, when idle
     codeteam2 down <manifest> [--close]     end every session; --close removes the workspace
 
@@ -190,6 +191,20 @@ def cmd_status(team, rt, a):
             print(f"    #{m['id']} {m['ts'][11:16]} {m['kind']} from {m['sender']}: {' '.join(m['body'].split())[:150]}")
 
 
+def cmd_tail(team, rt, a):
+    """Follow the team's messages as they come (Ctrl-C to stop)."""
+    seen = 0
+    for m in rt.store.recent(limit=a.lines):
+        print(f"{m['ts'][11:16]} #{m['id']} {m['sender']} -> {m['recipient']} {m['kind']}: {' '.join(m['body'].split())[:220]}", flush=True)
+        seen = m["id"]
+    while True:
+        time.sleep(2)
+        for m in rt.store.db.execute("SELECT * FROM messages WHERE id > ? AND kind != 'RUNTIME' ORDER BY id", (seen,)):
+            print(f"{m['ts'][11:16]} #{m['id']} {m['sender']} -> {m['recipient']} {m['kind']}: "
+                  f"{' '.join(m['body'].split())[:220]}", flush=True)
+            seen = m["id"]
+
+
 def cmd_compact_now(team, rt, a):
     s = team.session(a.name)
     if not s:
@@ -239,6 +254,7 @@ def main(argv=None):
     sp.add_argument("--now", action="store_true")
     sp = p("sleep"); sp.add_argument("name"); sp.add_argument("--force", action="store_true")
     p("status")
+    sp = p("tail"); sp.add_argument("--lines", type=int, default=15)
     sp = p("compact-now"); sp.add_argument("name"); sp.add_argument("transcript", nargs="?", default="")
     sp = p("nudge"); sp.add_argument("name"); sp.add_argument("text", nargs="*")
     sp = p("down"); sp.add_argument("--close", action="store_true")
@@ -250,7 +266,7 @@ def main(argv=None):
         return cmd_say(team, rt, a)
     try:
         {"up": cmd_up, "run": cmd_run, "say": cmd_say, "watch": cmd_watch, "await": cmd_watch,
-         "launch": cmd_launch, "sleep": cmd_sleep, "status": cmd_status, "compact-now": cmd_compact_now,
+         "launch": cmd_launch, "sleep": cmd_sleep, "status": cmd_status, "compact-now": cmd_compact_now, "tail": cmd_tail,
          "down": cmd_down}[a.cmd](team, rt, a)
     except HerdrError as e:
         sys.exit(f"herdr: {e}")

@@ -359,8 +359,27 @@ class Runtime:
                     self.redeliver(s, a[2], st)
             except HerdrError as e:
                 self.log(f"{a[0]} {s.display}: {e}")
+        self.show_in_herdr(obs, pending, st)
         self.team.save_state(st)
         return acts, status
+
+    def show_in_herdr(self, obs, pending, st):
+        """herdr's sidebar shows each pane as `Coord-alpha` with its waiting mail, so a person attached
+        to herdr sees the team as codeteam sees it. Only sent when it changes."""
+        for s in self.team.sessions():
+            pane = obs.get(s.key, (None, None))[1]
+            if not pane:
+                continue
+            n = len(pending.get(s.key, []))
+            want = f"{s.display}|{n}"
+            rec = st.setdefault(s.key, {})
+            if rec.get("shown") == want and rec.get("shown_pane") == pane:
+                continue
+            try:
+                self.herdr.pane_metadata(pane, "codeteam2", display=s.display, tokens={"mail": n or ""})
+                rec.update({"shown": want, "shown_pane": pane})
+            except HerdrError as e:
+                self.log(f"metadata {s.display}: {e}")
 
     def loop_alive(self):
         """True when a loop holds this team's lock (the heartbeat alone misleads right after a restart)."""
