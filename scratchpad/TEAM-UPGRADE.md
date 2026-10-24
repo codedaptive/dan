@@ -173,10 +173,16 @@ organised in job packages (shared, finders, extractor, judge, oracle, lab, tests
   theirs). The base checkout moved there with reset --keep (its untracked files and .claude kept); 57d21e195 dropped
   (its one-line change is still in the on-disk .claude). exchange, integration and the 9 lane branches at bbac6eed4,
   here and on GitHub (exchange and integration force-updated: init had pushed them minutes before at the stale commit).
-- MOOT pin: origin/develop's FulcrumKit/Package.swift records d9ec076ac (moot develop/1.1.x, 08-12): team-fulcrum/moot/current
+- MOOT pin: origin/develop's FulcrumKit/Package.swift cites d9ec076ac (08-12), but its code needs newer MOOT: SpineKit
+  calls renameSchemaKit / SchemaKitRenameOutcome (moot 87a4a2b13e, 09-04) and FulcrumKit uses SynapseKit (fulcrum feddae096,
+  09-11, "adopt current dependencies"; the citation was not updated). Pinned to 53c62ab074, moot develop/1.1.x on 09-11
+  (chosen by date, proven by build): team-fulcrum/moot/current
   (branch pin/fulcrum in the moot repo), linked as moot-pin beside the base checkout (~/devlop/moot-pin), exchange,
   integration, every lane folder and its requests/.
-- Checked: make zone-test in a fresh MindKit worktree through the helper and the shared cache: 45 tests in 7 suites
-  passed (142 s cold, on the 8809e9774 pin before the move; rerun on d9ec076ac below).
+- Checked: make zone-test in a fresh MindKit worktree through the helper and the shared cache: 45/45 (on d9ec076ac SpineKit
+  did not compile, see above; on 53c62ab074 45/45 in 177 s). FulcrumKit: builds, and its tests run under xcodebuild
+  (1,731+ tests so far, at least 9 issues in two runs): its baseline, the FulcrumKit lane's to read first.
+- zone-tool: ZONE_KEY_DIRS (fulcrum: ../moot-pin) puts the pin's commit into the test-record key, so a repin makes old
+  records stale (found: a FAIL recorded on the old pin blocked the rerun).
 - Not done: launch (Bob to say what fulcrum's first work is); Orc-Fulcrum runs on fulcrum's own .claude in the base
   checkout (its own agents, skippy-orchestrate present).
