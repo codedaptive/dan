@@ -76,8 +76,15 @@ def cmd_say(team, rt, a):
     kind = a.type.upper()
     if kind not in TYPES and kind != RUNTIME:
         sys.exit(f"type must be one of {', '.join(TYPES)}")
-    s = team.resolve_recipient(a.to, a.channel)
     text = " ".join(a.text)
+    if team.is_user(a.to):
+        # For Bob: kept in the store and the log, shown by status, and a herdr notification.
+        mid = rt.store.add(a.channel, a.sender, kind, a.to, "user", text)
+        rt.store.mark(mid, "delivered", "for the user")
+        rt.herdr.notify(f"codeteam {team.product}: {kind} from {a.sender}", text[:300])
+        print(f"{dt.datetime.now().strftime('%Y-%m-%d %H:%M')} | #{mid} | {a.sender} | {kind} {a.to} (for you) | {text}")
+        return
+    s = team.resolve_recipient(a.to, a.channel)
     mid = rt.store.add(a.channel, a.sender, kind, a.to, s.key, text)
     print(f"{dt.datetime.now().strftime('%Y-%m-%d %H:%M')} | #{mid} | {a.sender} | {kind} {a.to} -> {s.display} | {text}")
 
@@ -96,9 +103,16 @@ def cmd_watch(team, rt, a):
         if rows or a.now or time.time() > deadline:
             break
         time.sleep(2)
+    if rows and not a.now:
+        # The blocking form only says mail has come (a background watcher's output is easy to miss);
+        # the session reads it with --now, which marks it read (found in the smoke run, 2026-10-24).
+        print(f"{len(rows)} message(s) waiting for {s.display}: " +
+              ", ".join(f"#{m['id']} {m['kind']} from {m['sender']}" for m in rows) +
+              f". Read them now with: {CODETEAM2} watch {team.t.manifest} {s.key} --now")
+        return
     for m in rows:
         if me == s.key:
-            rt.store.mark(m["id"], "delivered", "read with watch")
+            rt.store.mark(m["id"], "delivered", "read with watch --now")
         print(f"#{m['id']} {m['ts'][:16]} {m['kind']} from {m['sender']}: {m['body']}")
     if not rows:
         print(f"nothing waiting for {s.display}.")
@@ -161,6 +175,11 @@ def cmd_status(team, rt, a):
         c = counts.get(s.key, {})
         print(f"  {s.display:22} {status:9} {dur:>6}  {c.get('queued', 0) + c.get('held', 0):>7} "
               f"{c.get('delivered', 0):>9}  {pane or '-'}")
+    mine = [m for m in rt.store.recent(limit=200) if m["target"] == "user"][-3:]
+    if mine:
+        print("  for you (latest):")
+        for m in mine:
+            print(f"    #{m['id']} {m['ts'][11:16]} {m['kind']} from {m['sender']}: {' '.join(m['body'].split())[:150]}")
 
 
 def cmd_compact_now(team, rt, a):

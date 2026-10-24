@@ -25,6 +25,7 @@ from .team import CODETEAM2, Session, Team
 READY = ("idle", "done")
 START_GRACE_S = 120          # a session started this recently is not started again
 TURN_GRACE_S = 25            # after a delivery, wait this long for the turn to show before the next
+STOP_GRACE_S = 90            # after /exit, the lane counts as leaving for this long
 
 
 def ts():
@@ -40,6 +41,12 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     kinds = dict(sessions)
     g = lambda k, f, d=None: st.get(k, {}).get(f, d)
     starting = {k for k in kinds if status.get(k) == "absent" and now - (g(k, "starting_at") or 0) < START_GRACE_S}
+    # Sent /exit recently and still there: leaving. Not counted against the cap, never stopped twice;
+    # if Claude asks whether to stop its background work, the answer is yes (confirm_exit).
+    leaving = {k for k in kinds if status.get(k, "absent") != "absent" and now - (g(k, "stopping_at") or 0) < STOP_GRACE_S}
+    for k in leaving:
+        if status.get(k) == "blocked" and not g(k, "exit_confirmed"):
+            acts.append(("confirm_exit", k))
 
     # Staff with mail and not running: start (no cap).
     for k, kind in sessions:
@@ -47,7 +54,8 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
             acts.append(("start", k))
 
     # Lanes: wake by oldest mail, up to the cap; at the cap, make room once per tick.
-    awake = [k for k, kind in sessions if kind == "lane" and (status.get(k, "absent") != "absent" or k in starting)]
+    awake = [k for k, kind in sessions if kind == "lane" and k not in leaving
+             and (status.get(k, "absent") != "absent" or k in starting)]
     # A lane waits for a start when it has mail, or when someone asked for it (`codeteam2 launch`).
     def first(k):
         return pending[k][0][1] if pending.get(k) else g(k, "wake_requested")
@@ -68,17 +76,37 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
                 acts.append(("stop", victims[0][1]))
                 stopped = True
 
-    # Deliveries: one per turn, only to a ready session.
+    # Over the cap (a lane started with launch --now, or the cap lowered): idle lanes go, oldest idle first.
+    running = [k for k in awake if k not in starting]
+    excess = len(running) - cap
+    if excess > 0 and not stopped:
+        idle = sorted((g(v, "state_since", now), v) for v in running
+                      if status.get(v) in READY and not pending.get(v)
+                      and now - g(v, "state_since", now) >= swap_idle_min * 60)
+        for _, v in idle[:excess]:
+            acts.append(("stop", v))
+
+    # Deliveries: one per turn, only to a ready session, and not before its first turn (its
+    # startup prompt) has run: herdr can show a fresh session idle for a moment before that turn
+    # starts, and a prompt typed then is lost (seen in the smoke run, 2026-10-24).
     for k in kinds:
         s = status.get(k)
-        if s in READY and pending.get(k):
-            if g(k, "awaiting_turn") and now - (g(k, "delivered_at") or 0) < TURN_GRACE_S:
+        if s in READY and pending.get(k) and k not in leaving:
+            if g(k, "starting_at") and not g(k, "first_turn_seen") and now - g(k, "starting_at") < START_GRACE_S:
                 continue
+            if g(k, "awaiting_turn") and (now - (g(k, "delivered_at") or 0) < TURN_GRACE_S or g(k, "last_mid")):
+                continue        # still waiting for the turn, or the last prompt is being put back first
             acts.append(("deliver", k, pending[k][0][0]))
+
+    # A delivered prompt that never started a turn: put it back (up to 3 tries), then hold and say so.
+    for k in kinds:
+        if g(k, "awaiting_turn") and g(k, "last_mid") and now - (g(k, "delivered_at") or 0) >= TURN_GRACE_S \
+                and status.get(k) in READY:
+            acts.append(("redeliver", k, g(k, "last_mid")))
 
     # Blocked too long: say so once.
     for k in kinds:
-        if status.get(k) == "blocked" and not g(k, "alerted"):
+        if status.get(k) == "blocked" and not g(k, "alerted") and k not in leaving:
             mins = (now - g(k, "state_since", now)) / 60
             if mins >= blocked_alert_min:
                 acts.append(("alert", k, round(mins, 1)))
@@ -174,15 +202,32 @@ class Runtime:
         script, sid = self.team.write_launch_script(s, resume_sid=sid)
         self.herdr.pane_run(pane, f"bash {script}")
         rec = st.setdefault(s.key, {})
-        rec.update({"sid": sid, "starting_at": ts(), "awaiting_turn": False, "alerted": False, "wake_requested": None})
+        rec.update({"sid": sid, "starting_at": ts(), "awaiting_turn": False, "alerted": False, "wake_requested": None,
+                    "first_turn_seen": False, "last_mid": None})
         self.log(f"start {s.display} in {pane}{' (resume)' if resume else ''}")
 
     def stop(self, s: Session, st):
         try:
             self.herdr.agent_prompt(s.agent, "/exit")
+            st.setdefault(s.key, {}).update({"stopping_at": ts(), "exit_confirmed": False})
             self.log(f"stop {s.display} (/exit)")
         except HerdrError as e:
             self.log(f"stop {s.display}: {e}")
+
+    def confirm_exit(self, s: Session, st):
+        """Claude asks before /exit when background work runs (a lane's mail watcher): the first
+        choice is "Exit and stop tasks". Answer it only when that is the dialog on screen."""
+        st.setdefault(s.key, {})["exit_confirmed"] = True
+        try:
+            screen = self.herdr.agent_read(s.agent, lines=20)
+        except HerdrError as e:
+            self.log(f"confirm exit {s.display}: {e}")
+            return
+        if "Background work is running" in screen and "Exit and stop tasks" in screen:
+            self.herdr.agent_send_keys(s.agent, "enter")
+            self.log(f"confirm exit {s.display}: background work stopped")
+        else:
+            self.log(f"confirm exit {s.display}: unexpected dialog left for a person")
 
     def message_text(self, s: Session, m):
         if m["kind"] == RUNTIME:
@@ -201,8 +246,24 @@ class Runtime:
             return
         self.store.mark(mid, "delivered")
         rec = st.setdefault(s.key, {})
-        rec.update({"delivered_at": ts(), "awaiting_turn": True})
+        rec.update({"delivered_at": ts(), "awaiting_turn": True, "last_mid": mid})
         self.log(f"deliver #{mid} {m['kind']} to {s.display}")
+
+    def redeliver(self, s: Session, mid, st):
+        rec = st.setdefault(s.key, {})
+        rec.update({"awaiting_turn": False, "last_mid": None})
+        m = self.store.get(mid)
+        if not m:
+            return
+        if m["attempts"] >= 3:
+            self.store.mark(mid, "held", "no turn after 3 prompts")
+            self.log(f"#{mid} to {s.display}: no turn after 3 prompts; held")
+            self.store.add("general", "codeteam", "NOTE", self.team.t.orc_name(), "orc",
+                           f"codeteam could not get #{mid} ({m['kind']} from {m['sender']}) to {s.display}: "
+                           f"three prompts started no turn. Look at its pane: herdr agent read {s.agent}.")
+            return
+        self.store.mark(mid, "queued", "prompt started no turn; put back")
+        self.log(f"#{mid} to {s.display}: prompt started no turn; put back")
 
     def alert(self, s: Session, mins, st):
         st.setdefault(s.key, {})["alerted"] = True
@@ -226,8 +287,11 @@ class Runtime:
                 rec.update({"status": s, "state_since": now})
                 if s in ("working", "blocked"):
                     rec["awaiting_turn"] = False
+                    rec["first_turn_seen"] = True
                 if s != "blocked":
                     rec["alerted"] = False
+                if s == "absent":
+                    rec["stopping_at"] = None
         pending = {}
         for m in self.store.pending():
             t = dt.datetime.fromisoformat(m["ts"]).timestamp()
@@ -246,6 +310,10 @@ class Runtime:
                     self.stop(s, st)
                 elif a[0] == "alert":
                     self.alert(s, a[2], st)
+                elif a[0] == "confirm_exit":
+                    self.confirm_exit(s, st)
+                elif a[0] == "redeliver":
+                    self.redeliver(s, a[2], st)
             except HerdrError as e:
                 self.log(f"{a[0]} {s.display}: {e}")
         self.team.save_state(st)

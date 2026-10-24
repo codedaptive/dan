@@ -95,9 +95,14 @@ class Team:
                 return s
         return None
 
+    USER_NAMES = {"bob", "user", "the-user", "human"}
+
+    def is_user(self, to):
+        return (to or "").strip().lower().replace(" ", "-") in self.USER_NAMES
+
     def resolve_recipient(self, to, channel):
         """Which session a message is for: the one named in `to`, else the channel's owner,
-        else the orchestrator."""
+        else the orchestrator. A message to Bob (the user) has no session: see cmd_say."""
         for name in (to, channel):
             if name:
                 s = self.session(name)

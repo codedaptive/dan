@@ -39,6 +39,21 @@ class PlanTests(unittest.TestCase):
                  st={"a": {"awaiting_turn": True, "delivered_at": NOW - 60}})
         self.assertIn(("deliver", "a", 2), acts)
 
+    def test_no_delivery_before_first_turn(self):
+        pend = {"a": [(1, NOW - 5)]}
+        st = {"a": {"starting_at": NOW - 10, "first_turn_seen": False}}
+        self.assertNotIn(("deliver", "a", 1), P(status={"a": "idle"}, pending=pend, st=st))
+        st["a"]["first_turn_seen"] = True
+        self.assertIn(("deliver", "a", 1), P(status={"a": "idle"}, pending=pend, st=st))
+        st = {"a": {"starting_at": NOW - 500, "first_turn_seen": False}}     # grace over
+        self.assertIn(("deliver", "a", 1), P(status={"a": "idle"}, pending=pend, st=st))
+
+    def test_redeliver_when_no_turn(self):
+        st = {"a": {"awaiting_turn": True, "delivered_at": NOW - 60, "last_mid": 7}}
+        self.assertIn(("redeliver", "a", 7), P(status={"a": "idle"}, st=st))
+        st = {"a": {"awaiting_turn": True, "delivered_at": NOW - 5, "last_mid": 7}}
+        self.assertNotIn(("redeliver", "a", 7), P(status={"a": "idle"}, st=st))
+
     def test_wake_lane_with_mail_up_to_cap(self):
         pend = {"a": [(1, NOW - 50)], "b": [(2, NOW - 10)]}
         acts = P(status={"orc": "idle", "a": "absent", "b": "absent"}, pending=pend, cap=1)
@@ -61,6 +76,30 @@ class PlanTests(unittest.TestCase):
         # never swap a lane that has mail waiting, or one that is working
         acts = P(status={"a": "working", "b": "absent"}, pending=pend, st=st, cap=1)
         self.assertNotIn(("stop", "a"), acts)
+
+    def test_over_cap_idle_lanes_go(self):
+        st = {"a": {"state_since": NOW - 300}, "b": {"state_since": NOW - 600}}
+        acts = P(status={"a": "done", "b": "idle"}, st=st, cap=1, swap_idle_min=1)
+        self.assertEqual([x for x in acts if x[0] == "stop"], [("stop", "b")])   # idle longest goes
+        acts = P(status={"a": "working", "b": "working"}, st=st, cap=1, swap_idle_min=1)
+        self.assertFalse([x for x in acts if x[0] == "stop"])                   # never a working lane
+
+    def test_leaving_lane(self):
+        st = {"a": {"state_since": NOW - 600, "stopping_at": NOW - 10},
+              "b": {"state_since": NOW - 600}}
+        # a is leaving: it does not count against the cap, so b is not stopped as well
+        acts = P(status={"a": "blocked", "b": "idle"}, st=st, cap=1, swap_idle_min=1)
+        self.assertNotIn(("stop", "b"), acts)
+        self.assertIn(("confirm_exit", "a"), acts)
+        self.assertFalse([x for x in acts if x[0] == "alert"])
+        st["a"]["exit_confirmed"] = True
+        self.assertNotIn(("confirm_exit", "a"), P(status={"a": "blocked", "b": "idle"}, st=st, cap=1))
+
+    def test_launch_request_wakes_within_cap(self):
+        acts = P(status={"a": "absent", "b": "absent"}, st={"b": {"wake_requested": NOW - 5}}, cap=1)
+        self.assertIn(("start", "b"), acts)
+        acts = P(status={"a": "working", "b": "absent"}, st={"b": {"wake_requested": NOW - 5}}, cap=1)
+        self.assertNotIn(("start", "b"), acts)
 
     def test_staff_start_without_cap(self):
         acts = P(status={"orc": "absent", "a": "idle", "b": "idle"}, pending={"orc": [(5, NOW)]}, cap=0)

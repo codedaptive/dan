@@ -76,6 +76,8 @@ class Store:
         if state == "delivered":
             self.db.execute("UPDATE messages SET state=?, delivered_at=?, attempts=attempts+1, note=? WHERE id=?",
                             (state, now(), note, mid))
+        elif state == "queued":
+            self.db.execute("UPDATE messages SET state=?, note=? WHERE id=?", (state, note, mid))
         else:
             self.db.execute("UPDATE messages SET state=?, attempts=attempts+1, note=? WHERE id=?",
                             (state, note, mid))
