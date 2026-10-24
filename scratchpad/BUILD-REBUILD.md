@@ -8,7 +8,7 @@ Gate evidence: team-moot/design/Orc-Moot/ledger/reports/test-time-findings.md (s
 
 ## Where we are
 
-- Current step: 2 built (branch rebuild/build-system; codeteam changes); open in 2: the app-build check (2.5), the apps/mootx01 hang (2.6, to reproduce in step 3), the cache cap check. Next: step 3, the CorpusKit proof.
+- Current step: 2 done except the two-worktree app-build check (2.5). Next: step 3, the CorpusKit proof.
 - System state: all lanes stopped by Bob (2026-10-23 evening). Nothing launches until step 5.
 - Stray item: empty branch `build-fix` in the moot repo (points at exchange 401062d926, no
   changes, no worktree). Delete when Bob says.
@@ -146,6 +146,26 @@ Step 2 as built (2026-10-23, Bob: "build it now, we'll correct if the test fails
   reaches the limit, so the cache holds up to ~2x the limit. Set 40G (bae7f4f734): ~80 GB worst case; one generation
   holds several full Swift builds (4.3 GB after GLK, PersistenceKit and their libraries). Rust: SCCACHE_CACHE_SIZE=200G
   in moot.toml (cache 15 GB today), unchanged.
+
+Step 2, finished 2026-10-23 night (Bob: "implement, don't stop"):
+- Exchange warmed after every push-up (codeteam warm_exchange -> make warm-build in the exchange worktree, background,
+  log <team>/warm-exchange.log); make warm = copy + warm-build (codeteam cbfc2db).
+- Patrol reports branches outside the rule (branch_leftovers shared with branch-audit).
+- Test flow in the agent catalog (b9067ef, installed: 10 agent files): pre-flight chooses and proves the test set,
+  coders run it, post-flight (Adams, reviewer) runs the changed functions' tests, no zone-suite run in a request,
+  levels above trust, Kong catches lies, Nagatha's integration run is the whole product. 5-second rule in
+  zone-discipline.md.
+- Worktree hook checked end to end (simulated WorktreeCreate input from a zone lane): cut + warm in 54 s.
+- 2.6 apps/mootx01: no hang through the new runner. Its failures under xcodebuild were runtime differences, now
+  matched to swift test: (a) the test process starts in /private/tmp, not the package folder: one test file used the
+  short #file (Swift 6) and only worked from the package folder -> #filePath five levels up (HarnessMemoryTests);
+  (b) xcodebuild sets OS_ACTIVITY_DT_MODE=YES, which mirrors system log lines into a test's own stderr; a
+  TEST_RUNNER_ value (NO, empty) still leaves it set, and OS_ACTIVITY_MODE=disable broke a test that counts mootai
+  children -> the helper writes the package's own scheme (MootTest-<Name>, git-ignored .swiftpm) that builds every
+  target and runs tests with OS_ACTIVITY_DT_MODE unset. apps/mootx01: 1,747/1,747 in 99 s; SubstrateLib 206,
+  PersistenceKit 999 still pass. -onlyUsePackageVersionsFromResolvedFile: xcodebuild never rewrites Package.resolved
+  (a plain swift test run had moved one dependency 1.33.1 -> 1.33.2 in the work tree; restored).
+- Commits on rebuild/build-system: d534786e90 (own scheme, the test fix), c3e6e51ad7 (resolved-file pin).
 
 Order: 2.1 (small, proves the cache), 2.2 (the big one, decides 2.3 and 2.4), 2.3, 2.4, 2.5, 2.6, 2.7, 2.8,
 2.9, 2.10. 2.2 is the only one that can fail as designed; if both routes fail, it comes back to Bob before
