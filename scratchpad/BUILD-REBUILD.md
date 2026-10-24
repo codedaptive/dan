@@ -8,7 +8,7 @@ Gate evidence: team-moot/design/Orc-Moot/ledger/reports/test-time-findings.md (s
 
 ## Where we are
 
-- Current step: 2.2 (compilation cache works across worktrees and across zones; next: test-result parity, then the opt-in switch in scripts/moot-test)
+- Current step: 2.2 (switch built on branch rebuild/build-system e5549ca73a, on GitHub too; left: GeniusLocusKit trait parity, the cache size cap, codeteam setting MOOT_SWIFT_XCODE=1)
 - System state: all lanes stopped by Bob (2026-10-23 evening). Nothing launches until step 5.
 - Stray item: empty branch `build-fix` in the moot repo (points at exchange 401062d926, no
   changes, no worktree). Delete when Bob says.
@@ -93,6 +93,19 @@ hook cuts it and runs a mechanical warm build of the zone's tests (Swift through
 exchange's cargo-target plus sccache); the lead then rebuilds only what it changes. Exchange is built after every change
 so both caches hold the newest exchange code. make clean removes a worktree's own output and never touches the shared
 caches (which get a size cap and age cleanup). A worktree lives until its work is in exchange, then is removed.
+
+2.2 switch (branch rebuild/build-system, worktree ~/devlop/team-moot/rebuild/build-system, commit e5549ca73a, pushed):
+scripts/moot-test runs Swift tests through scripts/moot-test-xcode.py when MOOT_SWIFT_XCODE=1; exit 87 = no xcodebuild
+form for the arguments, swift test runs as before; GitHub, Linux and CE never set the switch.
+- Found while building it: (1) xcodebuild passes only TEST_RUNNER_* variables to tests, so the helper passes the whole
+  environment that way (checked on a throwaway package). (2) Traits: --traits names become compilation conditions
+  (checked for #if; GeniusLocusKit's counts still to compare). (3) The path mapping also rewrote #filePath in compiled
+  tests to /^src/..., which broke the 206 test files that find fixtures beside their source; replay mapping does not
+  undo it, and the test process starts in /private/tmp. Fix: mappings only for library code (OTHER_SWIFT_FLAGS =
+  $(MOOT_SWIFT_MAP_$(MACH_O_TYPE)), unset for mh_bundle test bundles); libraries still come from the cache, each zone's
+  own test code compiles once per worktree.
+- Results: SubstrateLib 206/206 same as swift test, fresh worktree 143 hits / 0 misses (11 s); --filter gives the same
+  3 tests (6 s against 15 s); PersistenceKit 999/999 in the same seven runs, all passing, live PostgreSQL tests ran.
 
 Order: 2.1 (small, proves the cache), 2.2 (the big one, decides 2.3 and 2.4), 2.3, 2.4, 2.5, 2.6, 2.7, 2.8,
 2.9, 2.10. 2.2 is the only one that can fail as designed; if both routes fail, it comes back to Bob before
