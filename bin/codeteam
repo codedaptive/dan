@@ -1009,8 +1009,15 @@ def render_roles(t, team):
         pinned = bool(r.get("ref"))
         walls = (f"Files under `{r['path']}`" if r["path"] != "." else
                  "Your job, above. You share the repository with other function lanes.")
+        if r["path"] == ".":   # whole-repo lanes are walled off from what other lanes own (zone guard)
+            theirs = [f"`{x}` ({o})" for o, ro in team["lanes"].items() if o != n
+                      for x in ([ro["path"]] if ro.get("path") not in ("", ".") else []) + list(ro.get("owns") or [])]
+            if theirs:
+                walls += (" Never edit what other lanes own: " + ", ".join(theirs) + "." if len(theirs) <= 8 else
+                          f" Never edit what other lanes own: every other lane's folder and owned files ({len(theirs)}).")
         if r.get("owns"):
-            walls = "These paths: " + ", ".join(f"`{x}`" for x in r["owns"])
+            walls = ((f"Files under `{r['path']}`, and these: " if r["path"] != "." else "These paths: ")
+                     + ", ".join(f"`{x}`" for x in r["owns"]))
         if pinned:
             walls = f"Read-only checkout of `{lane_repo(t, r)}` at `{r['ref']}`"
         (outd / f"{n}.md").write_text(render(tpl.read_text(), {
@@ -1327,6 +1334,8 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
     env += f'export PATH="{TOOL_DIR}/bin:$PATH"\n'
     if name in team_lanes:
         env += f"export CODETEAM_ZONE='{team_lanes[name].get('path', '')}'\n"
+        if team_lanes[name].get("owns"):   # more folders or files the lane owns (the zone guard reads them)
+            env += f"export CODETEAM_OWNS='{':'.join(team_lanes[name]['owns'])}'\n"
         env += f"export CODETEAM_EXCHANGE='{t.ex_wt()}'\n"
         env += f"export CODETEAM_SWT='{lane_wt(t, name, team_lanes[name])}'\n"
         # GNU make reads MAKEFILES before the repo Makefile, so zone-test,

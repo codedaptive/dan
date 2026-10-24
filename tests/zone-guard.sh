@@ -35,6 +35,18 @@ expect 0 Bash '{"command":"(make warm > /tmp/w.log 2>&1 &) ; echo started"}' "a 
 expect 0 Edit '{"file_path":"/tmp/scratch.txt"}' "files outside the repos are not guarded"
 expect 0 Bash "{\"command\":\"echo note > $W/status.md\"}" "an untracked note at the worktree top is the lane's own"
 CODETEAM_ZONE=. expect 0 Bash '{"command":"make build"}' "the tooling lane (zone .) is not guarded"
+# A whole-repo lane beside zone lanes (bench's benchmarking beside harness): it runs anything,
+# and edits anything but another lane's folders.
+mkdir -p "$W/tools" "$W/docs"; touch "$W/README" "$W/docs/AKIT_GUIDE.md" "$W/tools/a.sh" "$W/tools/b.sh"
+git -C "$W" add -A >/dev/null 2>&1 && git -C "$W" -c user.email=t@t -c user.name=t commit -qm more >/dev/null 2>&1
+CODETEAM_ZONE=. CODETEAM_SESSION=bench expect 2 Edit "{\"file_path\":\"$W/packages/kits/AKit/Sources/x.swift\"}" "a whole-repo lane cannot edit a zone lane's folder"
+CODETEAM_ZONE=. CODETEAM_SESSION=bench expect 0 Edit "{\"file_path\":\"$W/README\"}" "a whole-repo lane edits what no lane owns"
+CODETEAM_ZONE=. CODETEAM_SESSION=bench expect 0 Bash '{"command":"make test-one DIR=packages/kits/BKit/rust"}' "a whole-repo lane runs and builds anything"
+CODETEAM_ZONE=. CODETEAM_SESSION=bench expect 2 Bash '{"command":"echo x > packages/kits/BKit/notes.md"}' "a whole-repo lane's shell write into a zone is refused"
+# A zone lane's extra owned paths (the manifest's owns; globs allowed).
+CODETEAM_OWNS="docs/AKIT_*.md:tools/a.sh" expect 0 Edit "{\"file_path\":\"$W/docs/AKIT_GUIDE.md\"}" "a zone lane edits a file its owns names"
+CODETEAM_OWNS="docs/AKIT_*.md:tools/a.sh" expect 0 Bash '{"command":"echo x >> tools/a.sh"}' "a zone lane writes an owned file outside its folder"
+CODETEAM_OWNS="docs/AKIT_*.md:tools/a.sh" expect 2 Edit "{\"file_path\":\"$W/tools/b.sh\"}" "a file its owns does not name stays refused"
 # Context: at 75% of the window the session is told to write its handoff, once.
 TR="$T/t.jsonl"
 echo '{"type":"assistant","message":{"usage":{"input_tokens":10,"cache_read_input_tokens":149990,"output_tokens":0}}}' > "$TR"

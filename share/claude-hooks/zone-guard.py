@@ -41,7 +41,11 @@ LANE_DIR = Path(SWT).parent if SWT else None
 TEAM_ROOT = LANE_DIR.parent.parent if LANE_DIR else None
 PROTECTED = [str(HOME / "devlop"), str(HOME / "dev_docs")]
 PREPARE_AT = float(os.environ.get("CT_CTX_PREPARE", "0.70"))
-ORC = "Orc-Moot"
+# More paths the lane owns besides its zone folder (the manifest's `owns`; globs allowed).
+OWNS = [x.strip().strip("/") for x in os.environ.get("CODETEAM_OWNS", "").split(":") if x.strip()]
+PRODUCT = TEAM_ROOT.name.removeprefix("team-") if TEAM_ROOT else "moot"
+ORC = f"Orc-{PRODUCT[:1].upper()}{PRODUCT[1:]}"
+MOOT = PRODUCT == "moot"
 
 # make targets a lane may run at the repo root. Everything else there (build, test,
 # test-*, build-*, gates) is a whole-product target: Nagatha's and tooling's.
@@ -74,6 +78,13 @@ def active():
     return bool(ZONE) and ZONE != "." and bool(SWT) and bool(LANE)
 
 
+def walls():
+    """A whole-repo lane (zone ".") on a team where other lanes own folders (bench's
+    benchmarking beside harness): it may run and build anything, and edits anything but
+    another lane's folders (Bob 2026-10-24)."""
+    return ZONE == "." and lane_session() and bool(other_owned())
+
+
 def lane_session():
     """Any codeteam lane, a whole-repo one too (aimodel's data, training, testing):
     the compaction and note hooks apply."""
@@ -91,6 +102,18 @@ def log(result, why=""):
 
 
 def rule_text():
+    if walls():
+        return (f"You work for the {LANE} lane. You may run and build anything in the repo, but these "
+                "belong to other lanes and you never edit them: "
+                + ", ".join(f"`{x}` ({n})" for n, x in other_owned()) +
+                f". A change one of them needs goes to {ORC} as a NOTE naming the file and what it needs; "
+                "the lane that owns it makes it. A guard refuses edits there.")
+    own = ", ".join(f"`{x}`" for x in [ZONE, *OWNS])
+    if not MOOT:
+        return (f"You work for the {LANE} lane, in zone {own}, and nowhere else. Edit, build and test "
+                "only what is there. When other code needs a change, say so in your report (the lane sends "
+                f"{ORC} a NOTE naming the file and what it needs): its own lane does that work. "
+                "A guard refuses edits, builds and tests outside the zone.")
     return (f"You work for the {LANE} lane, in zone `{ZONE}`, and nowhere else. "
             f"Edit only files under `{ZONE}`. Build and test only through your zone's targets "
             f"(make zone-test, make zone-test-one DIR={ZONE}[/...], make test-one DIR={ZONE}[/...]). "
@@ -163,6 +186,32 @@ def lane_stems():
     return _OWNERS
 
 
+_OTHER = None
+
+
+def other_owned():
+    """[(lane, path or glob)] that other lanes own: their zone folder and their `owns`."""
+    global _OTHER
+    if _OTHER is None:
+        _OTHER = []
+        try:
+            lanes = json.loads((TEAM_ROOT / "team" / "team.json").read_text())["lanes"]
+        except (OSError, ValueError, KeyError, TypeError):
+            lanes = {}
+        for n, r in lanes.items():
+            if n == LANE or not isinstance(r, dict):
+                continue
+            path = str(r.get("path", "")).strip("/")
+            for x in ([path] if path not in ("", ".") else []) + [str(o).strip("/") for o in r.get("owns", []) or []]:
+                _OTHER.append((n, x))
+    return _OTHER
+
+
+def matches(rel, pat):
+    import fnmatch
+    return rel == pat or rel.startswith(pat + "/") or fnmatch.fnmatch(rel, pat)
+
+
 def owns_doc(rel):
     """True for docs/reference/<ZONE>_*.md and its public copy: the file goes to the
     lane whose zone name is the longest match (MOOTX01_APP_* to Mootx01-App, not mootx01)."""
@@ -211,7 +260,9 @@ def repo_rel(p):
 
 
 def in_zone_rel(rel):
-    return rel == ZONE or rel.startswith(ZONE + "/")
+    if walls():
+        return not any(matches(rel, x) for _, x in other_owned())
+    return rel == ZONE or rel.startswith(ZONE + "/") or any(matches(rel, x) for x in OWNS)
 
 
 def classify(p):
@@ -524,6 +575,9 @@ def check_segment(seg, cwd):
         return cwd
     if cmd == "eval":
         check_command(" ".join(args), cwd)
+    elif walls() and (cmd in ("make", "gmake", "cargo", "swift", "xcodebuild", "moot-test", *DIR_HELPERS)
+                      or words[0].endswith("/moot-test") or cmd.startswith("python")):
+        pass        # a whole-repo lane runs and builds anything; only its edits are walled
     elif cmd in ("make", "gmake"):
         check_make(args, cwd, envs)
     elif cmd in ("cargo", "swift", "xcodebuild"):
@@ -585,7 +639,8 @@ def mode_pretool(d):
     why = decide(d.get("tool_name", ""), d.get("tool_input", {}) or {}, d.get("cwd") or os.getcwd())
     if why:
         log("block", why)
-        print(f"Zone guard: {why} is outside zone `{ZONE}` ({LANE} lane). " + rule_text(), file=sys.stderr)
+        where = "in another lane's folder" if walls() else f"outside zone `{ZONE}`"
+        print(f"Zone guard: {why} is {where} ({LANE} lane). " + rule_text(), file=sys.stderr)
         sys.exit(2)
 
 
@@ -814,7 +869,8 @@ def mode_subagent(d):
 
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
-    if not (active() or (lane_session() and mode in ("context", "stop", "start"))):
+    if not (active() or (walls() and mode in ("pretool", "subagent"))
+            or (lane_session() and mode in ("context", "stop", "start"))):
         return
     try:
         d = json.load(sys.stdin)

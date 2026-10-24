@@ -7,7 +7,7 @@ layout and the better build system."
 
 ## Where we are
 
-- Step 1 (aimodel) done 01:01: relaunched (Bob: safe to start). Step 2 (bench) next.
+- Step 1 (aimodel) done 01:01. Step 2 (bench) in progress: layout done, relaunch next.
 - team-aimodel, team-bench, team-forge: halted (HALTED file), no sessions running. Fulcrum has no team.
 - Known constraint (handoff 10-23): "Leave team-aimodel alone: its Training run is not safe to restart."
   To confirm with Bob before aimodel relaunches.
@@ -67,6 +67,7 @@ organised in job packages (shared, finders, extractor, judge, oracle, lab, tests
 | 2026-10-24 | Order: aimodel, bench, forge, fulcrum | Bob |
 | 2026-10-24 | aimodel keeps its four job lanes working across the repo; it gets every other piece | Bob |
 | 2026-10-24 | aimodel safe to restart; relaunched 01:01 with the resume + test-timing request to Orc-Aimodel | Bob |
+| 2026-10-24 | bench: harness gets a zone (guard on); artifactMaintenance and benchmarking stay whole-repo job lanes, walled off from harness's files | Bob |
 
 ## Open questions for Bob (asked one at a time)
 
@@ -102,6 +103,28 @@ organised in job packages (shared, finders, extractor, judge, oracle, lab, tests
 - Relaunched 01:01: HALTED removed (saved/HALTED-team-aimodel-removed-2026-10-24), Orc-Aimodel fresh, request posted:
   resume lanes from their notes, the Tests section, the branch changes, and one task: a reusable test-timing
   command, then slow tests fixed or given their reason.
-| 2 | bench | not started | Same |
+| 2 | bench | in progress | Same |
+
+### Step 2, bench: done so far (10-24)
+
+- Zone guard, general (codeteam): a lane's `owns` (extra files or globs) count as its zone (CODETEAM_OWNS); a
+  whole-repo lane on a team where other lanes own folders is walled off from them: it runs and builds anything,
+  edits anything but those (bench's job lanes; moot's tooling lane is now walled off from the 39 zones too). Rule
+  text and orchestrator name follow the team (moot's words unchanged). Role files name the walls. 35 guard tests.
+- bench.toml: harness path = harness-public, owns = its lane guide, BENCHMARK_RUN_BOOK.md, JUDGE_PHASE.md,
+  scripts/judge* (from 30 days of harness's commits); lane_coder = bilby-bench; compact_window 300k; ZONE_TEST =
+  make -C harness-public test (make zone-test with the test record). Permission mode left at auto (no record of
+  refusals found). Backup saved/bench.toml-before-upgrade-2026-10-24.
+- team.json: harness re-read from the manifest; its session now starts in harness-public (provisioned, trusted).
+- Rules: moot's 16 old copies moved to team/claude/rules-retired-2026-10-24; now bench-discipline.md (new: lanes and
+  walls, public/private by path, the pin read-only, paid runs, the test flow and 5-second rule, results), compaction
+  (bench), blast-radius (Orc-Bench), and the catalog's comment-fidelity, gate-procedures, house-style,
+  no-regex-structured-files, versioning, swift.
+- Hooks: the five zone-guard hooks added to team/claude/settings.json (backup saved/bench-settings-before-zoneguard-2026-10-24.json).
+- Agent: agents/bilby-bench.md (from bilby-lab: the bench's doctrine, harness Makefile, receipts, rg search order).
+- Branches: 1 landed unit deleted; main and lane/artifactMaintenance pushed (fast-forward); audit clean.
+- Build: Rust through sccache already (machine-wide). Swift: the harness Makefile calls swift build/test itself;
+  moving it onto the shared compile cache is the harness lane's work, with the helper from the pinned MOOT's
+  scripts/moot-test-xcode.py once the pin is past 5094776393 (no second copy).
 | 3 | forge | not started | Same |
 | 4 | fulcrum | not started | Team created, then same |

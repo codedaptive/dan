@@ -9,20 +9,27 @@ worktree_root = "~/devlop/team-bench"
 claude_source = "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x/.claude"
 orc_agent = "skippy-orchestrate"
 lane_agent = "bilby-coordinate"
+lane_coder = "bilby-bench"        # 2026-10-24: the bench agent (agents/bilby-bench.md), as aimodel has bilby-lab
 model = "claude-opus-5-5"
 # Terminal profiles: orchestrator and assistants, lanes.
 leadership_profile = "Pro"
 workcrew_profile = "Pro"
 lane_permission_mode = "auto"
+compact_window = 300000           # 2026-10-24: as aimodel (lanes compacted constantly at 200k)
+orc_compact_window = 300000
 orc_permission_mode = "bypassPermissions"
 links = ["moot", "aimodel", "Backporter"]   # Backporter: Moot's external assistant
 
 # The harness builds Moot from this pinned checkout.
 [env]
 MOOT_CHECKOUT = "{root}/moot/current"
-# Builds of the pinned MOOT go through xcodebuild with the shared compile cache, never swift build
-# into the pin (moot's scripts/moot-test reads it; a pin older than exchange 5094776393 ignores it).
+# Read by MOOT's own scripts (scripts/moot-test, from exchange 5094776393 on): Swift through xcodebuild
+# with the shared compile cache. The harness Makefile still calls swift build/test directly; moving it
+# onto the shared cache is the harness lane's build migration (TEAM-UPGRADE step 2).
 MOOT_SWIFT_XCODE = "1"
+# make zone-test (codeteam zone.mk) for the harness zone: its own suite, through the test record
+# (a repeat on unchanged code answers from the record).
+ZONE_TEST = "make --no-print-directory -C harness-public test"
 
 # The clone lives in the team folder. The two non-Git support folders stay at their
 # known locations in ~/devlop; the team folder and every session folder link to them.
@@ -48,7 +55,11 @@ ref = "integration"
 # Lanes: function lanes over the whole repo. Guides stay in docs-private so they never publish.
 [[lanes]]
 name = "harness"
-path = "."
+# 2026-10-24, Bob: harness gets a zone (the guard is on); artifactMaintenance and benchmarking stay
+# whole-repo job lanes and are walled off from harness's paths (a change they need is a request).
+path = "harness-public"
+owns = ["docs-private/lanes/harness.md", "docs-public/docs/BENCHMARK_RUN_BOOK.md", "docs-public/docs/JUDGE_PHASE.md",
+        "scripts/judge*"]
 guide = "docs-private/lanes/harness.md"
 job = "Harness: owns the harness code (harness-public and the scripts that drive it), its builds and its tests."
 
