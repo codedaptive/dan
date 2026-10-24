@@ -8,7 +8,7 @@ layout and the better build system."
 ## Where we are
 
 - Step 1 (aimodel) done 01:01. Step 2 (bench) done 01:17. Step 3 (forge): set up, Designer-Forge working out the
-  lanes with Bob (01:28). Step 4 (fulcrum): surveyed, waiting on Bob.
+  lanes with Bob (01:28). Step 4 (fulcrum): team created and verified (02:10); not launched (no mission yet).
 - team-aimodel, team-bench, team-forge: halted (HALTED file), no sessions running. Fulcrum has no team.
 - Known constraint (handoff 10-23): "Leave team-aimodel alone: its Training run is not safe to restart."
   To confirm with Bob before aimodel relaunches.
@@ -68,13 +68,17 @@ organised in job packages (shared, finders, extractor, judge, oracle, lab, tests
 | 2026-10-24 | Order: aimodel, bench, forge, fulcrum | Bob |
 | 2026-10-24 | aimodel keeps its four job lanes working across the repo; it gets every other piece | Bob |
 | 2026-10-24 | aimodel safe to restart; relaunched 01:01 with the resume + test-timing request to Orc-Aimodel | Bob |
+| 2026-10-24 | forge: Designer-Forge works out the lanes with Bob; everything else now | Bob |
+| 2026-10-24 | fulcrum: a lane per package and app (9 zones + tooling), moot's exchange -> integration flow | Bob |
+| 2026-10-24 | The Swift helper for non-moot teams: one copy in codeteam (bin/swift-test-xcode) | Bob |
+| 2026-10-24 | fulcrum: stop tracking the repo-top .claude, so every session gets the team's setup | Bob |
 | 2026-10-24 | bench: harness gets a zone (guard on); artifactMaintenance and benchmarking stay whole-repo job lanes, walled off from harness's files | Bob |
 
 ## Open questions for Bob (asked one at a time)
 
 1. (decided 10-24: keep job lanes)
 2. (decided 10-24: safe; relaunched)
-3. The Swift helper for bench, forge, fulcrum: one shared copy in codeteam, or a copy in each repo?
+3. (decided 10-24: one copy in codeteam, bin/swift-test-xcode; moot keeps its own)
 
 ## Steps
 
@@ -143,7 +147,7 @@ organised in job packages (shared, finders, extractor, judge, oracle, lab, tests
 - HALTED removed; Designer-Forge launched fresh 01:28 with the request: lanes, cleanup, GitHub mirror (backup = false),
   and whether local builds move to xcodebuild with the shared compile cache (forge's CLAUDE.md says SwiftPM only).
 - Not done: lanes (then lane agent, zone tests, build migration), Orc-Forge launch (nothing to orchestrate yet).
-| 4 | fulcrum | surveyed | Team created, then same |
+| 4 | fulcrum | created, verified; not launched | Team created, then same |
 
 ### Step 4, fulcrum survey (10-24)
 
@@ -151,3 +155,28 @@ organised in job packages (shared, finders, extractor, judge, oracle, lab, tests
 - Packages: FulcrumKit 486 files, FulcrumIOS 409 (app), FulcrumMacOS 252 (app), SpineKit 209, FulcrumAI 47, MindKit 38,
   FulcrumIntents 37, FulcrumBalanceUI 12; scripts (4 small packages); Fulcrum.xcworkspace; docs 1,741 md; vault-moot
   19,606 md (a memory vault); .claude 377 files. 60 branches, 4 worktrees.
+
+### Step 4, fulcrum: done (10-24 02:10)
+
+- teams/fulcrum.toml: factory (lane -> exchange -> integration -> develop), 9 lanes with role zone: FulcrumKit, SpineKit,
+  MindKit, FulcrumAI, FulcrumIntents, FulcrumBalanceUI, FulcrumMacOS, FulcrumIOS (apps: their own zone test, xcodebuild
+  build with the cache and DerivedData per worktree), tooling (whole repo, owns scripts, Makefile, Fulcrum.xcworkspace);
+  Kong (exchange), Nagatha (integration); 300k windows; team .claude seeded from team-moot's (zone-guard hooks, catalog
+  agents and rules; rules fitted: Orc-Fulcrum, team-layout rewritten, toolchain-make/rust/swift set aside in
+  team/claude/rules-not-for-fulcrum, zone-discipline's test commands made fulcrum's).
+- codeteam: bin/swift-test-xcode (moot's helper, generic names, DerivedData/swift-test, same shared cache); a lane's `test`
+  becomes its ZONE_TEST; root_links go beside every worktree codeteam makes (fulcrum's packages reach ../../moot-pin);
+  zone.mk's warm-build falls back to codeteam's helper; the guard knows the helper (37 guard tests, 145 codeteam tests).
+- Found: ~/devlop/fulcrum was stale. Its develop had one local commit from 08-12 (57d21e195, .claude/settings.json only)
+  and lacked 348 commits on GitHub (origin/develop, last 09-12 by SARC-1). Fixed: develop = origin/develop + one commit
+  bbac6eed4 that stops tracking the repo-top .claude (/.claude/ in .gitignore; files stay on disk; zone folders keep
+  theirs). The base checkout moved there with reset --keep (its untracked files and .claude kept); 57d21e195 dropped
+  (its one-line change is still in the on-disk .claude). exchange, integration and the 9 lane branches at bbac6eed4,
+  here and on GitHub (exchange and integration force-updated: init had pushed them minutes before at the stale commit).
+- MOOT pin: origin/develop's FulcrumKit/Package.swift records d9ec076ac (moot develop/1.1.x, 08-12): team-fulcrum/moot/current
+  (branch pin/fulcrum in the moot repo), linked as moot-pin beside the base checkout (~/devlop/moot-pin), exchange,
+  integration, every lane folder and its requests/.
+- Checked: make zone-test in a fresh MindKit worktree through the helper and the shared cache: 45 tests in 7 suites
+  passed (142 s cold, on the 8809e9774 pin before the move; rerun on d9ec076ac below).
+- Not done: launch (Bob to say what fulcrum's first work is); Orc-Fulcrum runs on fulcrum's own .claude in the base
+  checkout (its own agents, skippy-orchestrate present).

@@ -29,11 +29,11 @@ guard_per = "feature"
 branch_allow = ["unit/*"]
 
 # FulcrumKit and the apps reach MOOT's kits at ../../moot-pin: a pinned checkout of MOOT
-# (FulcrumKit/Package.swift: an exact commit, never a live branch; current pin 8809e9774).
+# (FulcrumKit/Package.swift: an exact commit, never a live branch; current pin d9ec076ac, origin/develop 09-12).
 [[pins]]
 name = "moot"
 repo = "/Users/bob/devlop/.repos/mootx01-ee.git"
-ref = "8809e9774fde37845cab085f20e151f05af6c94d"
+ref = "d9ec076ac89e83f3e531c5190ed31f7d670edf66"
 
 # codeteam puts this link beside every worktree it makes (and beside the base checkout).
 [root_links]
