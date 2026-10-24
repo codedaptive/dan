@@ -60,9 +60,7 @@ def cmd_up(team, rt, a):
     team.save_state(st)
     if not a.no_loop:
         pane, new = rt.ensure_daemon_pane(ws)
-        hb = team.dir / "heartbeat"
-        alive = hb.exists() and time.time() - int(hb.read_text()) < 30
-        if new or not alive:
+        if new or not rt.loop_alive():
             rt.herdr.pane_run(pane, f"{CODETEAM2} run {team.t.manifest}")
             log(f"loop started in pane {pane}")
         else:
@@ -163,7 +161,7 @@ def cmd_status(team, rt, a):
     hb = team.dir / "heartbeat"
     age = (now - int(hb.read_text())) if hb.exists() else None
     print(f"codeteam2 {team.product}: herdr session {team.herdr_session}, workspace {ws or '-'}, "
-          f"loop {'alive' if age is not None and age < 30 else 'NOT RUNNING'}"
+          f"loop {'alive' if rt.loop_alive() else 'NOT RUNNING'}"
           f"{f' (beat {int(age)}s ago)' if age is not None else ''}, lane cap {team.cap}")
     print(f"  {'session':22} {'state':9} {'for':>6}  {'waiting':>7} {'delivered':>9}  pane")
     for s in team.sessions():

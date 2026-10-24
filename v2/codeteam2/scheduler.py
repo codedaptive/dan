@@ -21,6 +21,7 @@ import traceback
 from .herdr import Herdr, HerdrError
 from .store import RUNTIME, Store
 from .team import CODETEAM2, Session, Team
+from .transport import PromptTransport, Refused
 
 READY = ("idle", "done")
 START_GRACE_S = 120          # a session started this recently is not started again
@@ -119,6 +120,7 @@ class Runtime:
         self.log = log
         self.herdr = Herdr(team.herdr_session)
         self.store = Store(team.dir / "messages.db", team.dir / "messages.log")
+        self.transport = PromptTransport(self.herdr)
 
     # ------------------------------------------------------------------ layout
     def workspace(self, create=True):
@@ -239,8 +241,8 @@ class Runtime:
     def deliver(self, s: Session, mid, st):
         m = self.store.get(mid)
         try:
-            self.herdr.agent_prompt(s.agent, self.message_text(s, m))
-        except HerdrError as e:
+            self.transport.deliver(s.agent, self.message_text(s, m))
+        except Refused as e:
             self.store.mark(mid, "held", e.code)
             self.log(f"deliver #{mid} to {s.display}: held ({e.code})")
             return
@@ -318,6 +320,16 @@ class Runtime:
                 self.log(f"{a[0]} {s.display}: {e}")
         self.team.save_state(st)
         return acts, status
+
+    def loop_alive(self):
+        """True when a loop holds this team's lock (the heartbeat alone misleads right after a restart)."""
+        try:
+            with open(self.team.dir / "run.lock", "a") as f:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(f, fcntl.LOCK_UN)
+                return False
+        except BlockingIOError:
+            return True
 
     def run(self, once=False):
         lock = open(self.team.dir / "run.lock", "w")
