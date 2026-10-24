@@ -8,7 +8,7 @@ Gate evidence: team-moot/design/Orc-Moot/ledger/reports/test-time-findings.md (s
 
 ## Where we are
 
-- Current step: 2 built (branch rebuild/build-system; codeteam changes); open in 2: GeniusLocusKit's Developer trait, the app-build check (2.5), the apps/mootx01 hang (2.6, to reproduce in step 3), the cache cap check. Next: step 3, the CorpusKit proof.
+- Current step: 2 built (branch rebuild/build-system; codeteam changes); open in 2: the app-build check (2.5), the apps/mootx01 hang (2.6, to reproduce in step 3), the cache cap check. Next: step 3, the CorpusKit proof.
 - System state: all lanes stopped by Bob (2026-10-23 evening). Nothing launches until step 5.
 - Stray item: empty branch `build-fix` in the moot repo (points at exchange 401062d926, no
   changes, no worktree). Delete when Bob says.
@@ -128,8 +128,13 @@ Step 2 as built (2026-10-23, Bob: "build it now, we'll correct if the test fails
   main crates in shape.
 - make test-times, SynapseKit/rust: 381 tests in 27 s under nextest; 5 over 5 s (two 10k-record cap tests 26 s each,
   hnsw build tests 24.5 s and 15.3 s, a mih bulk build 7.4 s).
+- GeniusLocusKit's Developer trait (Bob: falling back is not acceptable): the helper reads each requested trait's defines
+  from the package's manifest (swift package dump-package) and applies them only to the targets it names
+  (SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(MOOT_TRAIT_DEFS_$(TARGET_NAME:c99extidentifier))); traits that link targets or pass
+  traits on still fall back. GeniusLocusKit default+Developer lists 1,918 tests, the same 1,918 as swift test by target
+  and name; Developer adds the recall-signal-log tests. Built in 81 s through the cache.
 - Not done: 2.5 checked by a real two-worktree app build; 2.6 the apps/mootx01 hang (gate H logs are gone; reproduce in
-  step 3); whether COMPILATION_CACHE_LIMIT_SIZE=200G actually trims (cache is 3.8 GB); GeniusLocusKit Developer.
+  step 3); whether COMPILATION_CACHE_LIMIT_SIZE=200G actually trims (cache is 3.8 GB).
 
 Order: 2.1 (small, proves the cache), 2.2 (the big one, decides 2.3 and 2.4), 2.3, 2.4, 2.5, 2.6, 2.7, 2.8,
 2.9, 2.10. 2.2 is the only one that can fail as designed; if both routes fail, it comes back to Bob before
