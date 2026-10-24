@@ -24,6 +24,7 @@ only one lane can be awake at a time.
 | Task 2: new spec items (alpha: mode; beta: mode in summary), each zone updating its own spec | under the cap of 1: alpha woke, worked, went idle, was sent /exit after a minute, then beta woke and finished | about 9 min (including my fixes) |
 | Driven compaction | `codeteam2 compact-now` queued /compact and the resume line; the loop typed /compact when Orc was idle, and the resume line after the compaction turn ended | under 1 min |
 | Deliberate block: alpha asked you a question (its question tool) | herdr showed `blocked`; after 1 min the loop sent Orc-Smoke a NOTE and showed a herdr notification; I answered in the pane; alpha reported your answer | as designed |
+| Task 3, after the fixes (new role text with no watchers, the v1-inbox bridge, turns proven by herdr's sequence number): alpha range_of, then beta range in summary | Orc started fresh for the mail, both features landed, and v1's PUSHED notes from push-up reached Orc through the bridge. The only leftover is the odd duplicate from channel reading (finding 10) | about 3 min |
 | herdr server restart (`herdr server stop`, then `codeteam2 up --resume`) | herdr restored the layout (same workspace, tabs, panes and labels); Orc came back with `--resume` and answered from its own memory what tasks 1 and 2 had landed; the loop restarted | about 20 s |
 
 ## 2b. A copy of fulcrum (phase 7)
@@ -46,8 +47,8 @@ privacy downgrade retraction, and integrity repair retraction. They may be real,
 the MOOT pin I chose last night (53c62ab074, by date) is not the one the code expects. The SpineKit
 lane's report is `team-fulcrumcopy/workcrews/SpineKit/ledger/reports/baseline-zone-test.md`.
 
-On main after the runs: 5 commits, one per feature (`git -C ~/devlop/sandbox/smoke-project log main`),
-and the full suite passes (11 tests). Main is local only; Orc noted itself that origin was not pushed.
+On main after the runs: 7 commits, one per feature (`git -C ~/devlop/sandbox/smoke-project log main`),
+and the full suite passes (13 tests after task 3). Main is local only; Orc noted itself that origin was not pushed.
 
 Counters from the run: 37 team messages. 12 were delivered as prompts by the loop and 18 were read
 through `watch` before that path was closed (see finding 4). There were 9 session starts, 6 /exit
