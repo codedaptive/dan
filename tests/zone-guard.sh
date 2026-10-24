@@ -1,12 +1,19 @@
 #!/bin/bash
 # zone-guard.py self-test on a throwaway team folder (inside ~/devlop, so it is guarded).
 G="$(cd "$(dirname "$0")/.." && pwd)/share/claude-hooks/zone-guard.py"
-T="$(cd "$(dirname "$0")/.." && pwd)/scratchpad/zone-guard-test"
+# One folder per run ($$): two runs at once shared one folder, and when one removed it the other's
+# `git -C $W commit` found the codeteam repo above and committed into it (2026-10-24).
+T="$(cd "$(dirname "$0")/.." && pwd)/scratchpad/zone-guard-test-$$"
+trap 'rm -rf "$T"' EXIT
 rm -rf "$T"; mkdir -p "$T/team-x/team" "$T/team-x/workcrews/AKit"
 W="$T/team-x/workcrews/AKit/repo-AKit"
 mkdir -p "$W/packages/kits/AKit/Sources" "$W/packages/kits/BKit/Sources" "$W/docs/reference" "$W/apps/mootx01"
 touch "$W/docs/reference/AKIT_SPEC.md" "$W/docs/reference/BKIT_SPEC.md" "$W/packages/kits/AKit/Sources/x.swift" "$W/packages/kits/BKit/Sources/x.swift"
-git -C "$W" init -q && git -C "$W" add -A && git -C "$W" -c user.email=t@t -c user.name=t commit -qm init
+git -C "$W" init -q
+# git never looks above the test repo, so a missing $W fails instead of finding the codeteam repo
+export GIT_CEILING_DIRECTORIES="$(dirname "$W")"
+[ -d "$W/.git" ] || { echo "  FAIL test repo not created"; exit 1; }
+git -C "$W" add -A && git -C "$W" -c user.email=t@t -c user.name=t commit -qm init
 echo '{"lanes": {"AKit": {"path": "packages/kits/AKit"}, "BKit": {"path": "packages/kits/BKit"}}}' > "$T/team-x/team/team.json"
 export CODETEAM_ZONE=packages/kits/AKit CODETEAM_SESSION=AKit CODETEAM_SWT="$W"
 PASS=0; FAIL=0
@@ -36,6 +43,9 @@ expect 0 Bash '{"command":"git restore packages/kits/BKit/Sources/x.swift"}' "un
 expect 0 Bash '{"command":"(make warm > /tmp/w.log 2>&1 &) ; echo started"}' "a backgrounded make warm runs"
 expect 0 Edit '{"file_path":"/tmp/scratch.txt"}' "files outside the repos are not guarded"
 expect 0 Bash "{\"command\":\"echo note > $W/status.md\"}" "an untracked note at the worktree top is the lane's own"
+# The startup notice names the SPEC/INTERFACE exception the guard allows (ZB1, 2026-10-24)
+N=$(echo '{}' | /opt/homebrew/bin/python3 "$G" subagent 2>/dev/null)
+if echo "$N" | grep -q "your zone's own SPEC and INTERFACE in \`docs/reference\` and their \`docs/_public\` copies"; then PASS=$((PASS+1)); echo "  PASS the subagent notice names the SPEC and INTERFACE exception"; else FAIL=$((FAIL+1)); echo "  FAIL the subagent notice names the SPEC and INTERFACE exception"; fi
 CODETEAM_ZONE=. expect 0 Bash '{"command":"make build"}' "the tooling lane (zone .) is not guarded"
 # A whole-repo lane beside zone lanes (bench's benchmarking beside harness): it runs anything,
 # and edits anything but another lane's folders.

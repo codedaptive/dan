@@ -103,6 +103,12 @@ def log(result, why=""):
         pass
 
 
+# The zone-discipline rule's exception (ZONE-ONLY), which the guard allows (owns_doc). Left
+# out of the notice, coders refused their own zone's SPEC and INTERFACE edits (2026-10-24).
+DOC_EXCEPTION = (", plus your zone's own SPEC and INTERFACE in `docs/reference` and their "
+                 "`docs/_public` copies")
+
+
 def rule_text():
     if walls():
         return (f"You work for the {LANE} lane. You may run and build anything in the repo, but these "
@@ -113,11 +119,11 @@ def rule_text():
     own = ", ".join(f"`{x}`" for x in [ZONE, *OWNS])
     if not MOOT:
         return (f"You work for the {LANE} lane, in zone {own}, and nowhere else. Edit, build and test "
-                "only what is there. When other code needs a change, say so in your report (the lane sends "
+                "only what is there" + DOC_EXCEPTION + ". When other code needs a change, say so in your report (the lane sends "
                 f"{ORC} a NOTE naming the file and what it needs): its own lane does that work. "
                 "A guard refuses edits, builds and tests outside the zone.")
     return (f"You work for the {LANE} lane, in zone `{ZONE}`, and nowhere else. "
-            f"Edit only files under `{ZONE}`. Build and test only through your zone's targets "
+            f"Edit only files under `{ZONE}`" + DOC_EXCEPTION + ". Build and test only through your zone's targets "
             f"(make zone-test, make zone-test-one DIR={ZONE}[/...], make test-one DIR={ZONE}[/...]). "
             "Other zones' code compiles as your dependencies; you never edit it, test it, run its "
             "tests or build it on its own. When other code needs a change or a re-test, say so in "
