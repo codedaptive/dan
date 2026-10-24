@@ -133,7 +133,7 @@ organised in job packages (shared, finders, extractor, judge, oracle, lab, tests
   scripts/moot-test-xcode.py once the pin is past 5094776393 (no second copy).
 - Relaunched 01:17: HALTED removed, Orc-Bench fresh, request posted (what changed; resume; harness: test shape,
   times, 5-second rule; Swift cache later). Orc-Moot told the tooling lane is now walled off from the zones.
-| 3 | forge | set up; lanes with Designer-Forge | Same |
+| 3 | forge | lanes set up, staff running; cleanup waits on Bob's go | Same |
 
 ### Step 3, forge (10-24)
 
@@ -146,7 +146,18 @@ organised in job packages (shared, finders, extractor, judge, oracle, lab, tests
   worktrees) and forge-worktrees left alone. All of it is in Designer-Forge's request (repo cleanup is its job).
 - HALTED removed; Designer-Forge launched fresh 01:28 with the request: lanes, cleanup, GitHub mirror (backup = false),
   and whether local builds move to xcodebuild with the shared compile cache (forge's CLAUDE.md says SwiftPM only).
-- Not done: lanes (then lane agent, zone tests, build migration), Orc-Forge launch (nothing to orchestrate yet).
+- 02:55: Designer-Forge's proposal (forge/docs/drafts/FORGE_TEAM_LANES_PROPOSAL.md) approved by Bob except ruling 3
+  (ObservationKit stays, held by CodeGraphKit, until the specs are reviewed). forge.toml: 5 lanes (ForgeCore, ForgeApp with the
+  16 targets, AnvilKit, CodeGraphKit, tooling) with the proposal's owns; Kong + Nagatha; lane_coder bilby-zone; root link
+  mootx01-ce-sdk beside every worktree; ZONE_TEST swift test for package zones, make test-one DIR=<zone> for the two
+  root-package zones (tooling adds the target). Catalog agents installed into team/claude/agents; skippy-orchestrate copied
+  into forge/.claude/agents (Orc-Forge runs there; a sync may remove it). rules: zone-discipline (fitted), test-flow fixed
+  for root-package zones. forge Hooks/write-scope.sh allows ~/devlop/team-forge (f0f789b5); exchange/integration at it.
+  init: 5 lane worktrees. Staff launched (Orc-Forge, Kong, Nagatha; Designer-Forge running). Orc-Forge's request: tooling
+  first (zone targets, then the xcodebuild proof), then Bob's three missions for every code zone: 1 SPEC and INTERFACE,
+  2 test normalization, 3 full comment sweep and fix.
+- Cleanup prepared, not done: 4 snapshots (snap/cleanup-20261024/*), bundle saved/forge-before-cleanup-2026-10-24.bundle
+  (122 MB, 35 heads) + forge-refs-before-cleanup-2026-10-24.txt; list for Bob saved/forge-unlanded-commits-2026-10-24.md.
 | 4 | fulcrum | created, verified; not launched | Team created, then same |
 
 ### Step 4, fulcrum survey (10-24)

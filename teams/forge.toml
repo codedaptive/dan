@@ -1,5 +1,4 @@
-# codeteam manifest: Forge. Created 2026-10-21. No lanes yet: Designer-Forge and Bob work out
-# the repo cleanup and the workcrews, then lanes go here as [[lanes]] blocks.
+# codeteam manifest: Forge. Created 2026-10-21. Lanes 2026-10-24 (Bob, from Designer-Forge's proposal).
 product = "forge"
 # The base checkout stays where it is for now; design/forge-develop links to it.
 repo = "/Users/bob/devlop/forge"
@@ -11,6 +10,7 @@ worktree_root = "~/devlop/team-forge"
 claude_source = "/Users/bob/devlop/forge/.claude"
 orc_agent = "skippy-orchestrate"
 lane_agent = "bilby-coordinate"
+lane_coder = "bilby-zone-sonnet-5-5-high"   # catalog zone agent, as moot and fulcrum (2026-10-24)
 lane_model = "claude-sonnet-5-5"
 lane_effort = "high"
 lane_permission_mode = "auto"
@@ -21,7 +21,11 @@ lane_branch_prefix = "lane/"
 model = "claude-opus-5-5"
 effort = "xhigh"
 # No pushes to Forge's origin until Bob or Designer-Forge turns backup on.
-backup = false
+backup = false          # true once the cleanup is done (Bob 2026-10-24, lanes proposal ruling 7)
+builder = "Nagatha"
+guard = "Kong"
+guard_per = "feature"
+branch_allow = ["unit/*"]
 
 [[assistants]]
 name = "Designer-Forge"
@@ -29,3 +33,70 @@ role = "designer"
 job = "Designer: works with Bob on Forge's design, the repo cleanup and the workcrews; hands decisions to Orc-Forge in writing"
 tier = "design"
 permission_mode = "auto"
+
+# Lanes (Bob 2026-10-24: Designer-Forge's proposal, docs/drafts/FORGE_TEAM_LANES_PROPOSAL.md, rulings 1-2, 4-9;
+# ruling 3 not taken: ObservationKit stays, held by CodeGraphKit, until the specs are reviewed).
+# Package.swift finds the CE SDK at ../mootx01-ce-sdk: codeteam puts the link beside every worktree.
+[root_links]
+mootx01-ce-sdk = "~/devlop/mootx01-ce-sdk"
+
+[env]
+# A package lane's zone tests. SwiftPM until the tooling lane's xcodebuild proof (ruling 8).
+ZONE_TEST = "cd $(ZONE) && swift test"
+ZONE_TEST_FLAGS = "--cached --single --timeout 5400"
+
+[[lanes]]
+name = "ForgeCore"
+path = "Sources/ForgeCore"
+role = "zone"
+owns = ["Tests/ForgeCoreTests", "Sources/ForgeSpawnShim", "Workflows"]
+job = "ForgeCore: daemon, estate, dispatch, harness, fleet and MCP server logic; its tests; the spawn shim; the workflow templates it deploys."
+# In the root package: built and tested through the Makefile's zone targets (the tooling lane's first feature).
+test = "make --no-print-directory test-one DIR=$(ZONE)"
+
+[[lanes]]
+name = "ForgeApp"
+path = "Sources/ForgeApp"
+role = "zone"
+owns = ["Sources/ForgeTerminalBridge", "Tests/ForgeTerminalBridgeTests",
+        "Sources/ForgeDaemon", "Sources/ForgeEstateMCP", "Sources/ForgeForemanMCP",
+        "Sources/ForgeOutsideMCP", "Sources/ForgeAuthoringMCP",
+        "Sources/ForgeDoneSignal", "Sources/ForgeCheckpointSignal",
+        "Sources/ForgeFleetTool", "Sources/ForgeWorkflowsTool",
+        "Sources/ForgeDemoPairedDispatch", "Sources/ForgeDemoEstateThesis",
+        "Sources/ForgeDemoDaemonGate", "Sources/ForgeDemoFleetDeploy",
+        "Sources/ForgeDemoDecomposer", "Plugins", "assets"]
+job = "ForgeApp: the GUI, the terminal bridge, and every executable front end (daemon, MCP servers, signals, tools, demo gates) with the command plugin."
+test = "make --no-print-directory test-one DIR=$(ZONE)"
+
+[[lanes]]
+name = "AnvilKit"
+path = "Packages/AnvilKit"
+role = "zone"
+
+[[lanes]]
+name = "CodeGraphKit"
+path = "Packages/CodeGraphKit"
+role = "zone"
+owns = ["Packages/ObservationKit"]
+
+[[lanes]]
+name = "tooling"
+path = "."
+owns = ["Makefile", "Package.swift", "scripts", "tools", "Hooks", "Agents",
+        "Skills", "Rules", "Frameworks", ".gitignore", ".ignore"]
+job = "Tooling: the Makefile and its zone targets, the root manifest, scripts, tools, the build route, and the framework masters."
+
+[[assistants]]
+name = "Kong"
+agent = "kong-opus-5-5-medium"
+job = "Guard and auditor: reviews exchange pushes against the specs"
+tier = "exchange"
+permission_mode = "auto"
+
+[[assistants]]
+name = "Nagatha"
+agent = "nagatha-opus-5-5-medium"
+job = "Builder: puts integration in order, promotes to develop"
+tier = "integration"
+permission_mode = "bypassPermissions"
