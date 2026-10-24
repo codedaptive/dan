@@ -139,7 +139,13 @@ Step 2 as built (2026-10-23, Bob: "build it now, we'll correct if the test fails
   suites, the CVK perf benchmarks and build-one go through the helper; release builds refuse. Checked: an unsupported
   argument fails loudly, build-one and a normal run pass, the aria-mcp release build refuses; no .build created by any.
 - Not done: 2.5 checked by a real two-worktree app build; 2.6 the apps/mootx01 hang (gate H logs are gone; reproduce in
-  step 3); whether COMPILATION_CACHE_LIMIT_SIZE=200G actually trims (cache is 3.8 GB).
+  step 3); the cache cap is settled (below).
+- Cache cap (Bob: large enough for a full build, not aggressive; 80 GB acceptable): COMPILATION_CACHE_LIMIT_SIZE is
+  validated (a bad value fails the build; 1G and byte counts accepted). Measured on a copy: past the limit, new output
+  goes to a fresh generation, the old one stays readable (used entries copied forward) and is deleted when the new one
+  reaches the limit, so the cache holds up to ~2x the limit. Set 40G (bae7f4f734): ~80 GB worst case; one generation
+  holds several full Swift builds (4.3 GB after GLK, PersistenceKit and their libraries). Rust: SCCACHE_CACHE_SIZE=200G
+  in moot.toml (cache 15 GB today), unchanged.
 
 Order: 2.1 (small, proves the cache), 2.2 (the big one, decides 2.3 and 2.4), 2.3, 2.4, 2.5, 2.6, 2.7, 2.8,
 2.9, 2.10. 2.2 is the only one that can fail as designed; if both routes fail, it comes back to Bob before
