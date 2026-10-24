@@ -37,24 +37,29 @@ zone-test-one:
 zone-test-status:
 	@cd $(ZONE_ROOT) && $(ZONE_TOOL) test-status
 
-# warm: make a new worktree ready to work in, mechanically. Copy the Rust build folder and
-# graft from WARM_FROM, then compile the zone's tests without running them: Rust through
-# sccache, Swift through Xcode's compile cache when MOOT_SWIFT_XCODE=1 (else swift build).
-# Code compiled anywhere on this Mac before is not compiled again; the lead then rebuilds
-# only what it changes. WARM_BUILD=0 copies only.
+# warm: make a new worktree ready to work in, mechanically: copy the Rust build folder and
+# graft from WARM_FROM, then warm-build. WARM_BUILD=0 copies only.
+# warm-build: compile the zone's tests without running them, Rust through sccache and Swift
+# through Xcode's compile cache (MOOT_SWIFT_XCODE=1). Code compiled anywhere on this Mac
+# before is not compiled again; the lead then rebuilds only what it changes. codeteam also
+# runs it in the exchange worktree after a zone's push lands, so exchange's cargo-target
+# and the compile cache hold the newest exchange code (BUILD-REBUILD 2.3, 2026-10-23).
 WARM_BUILD ?= 1
+.PHONY: warm-build
 warm:
 	@test -n "$(WARM_FROM)" || { echo "warm: set CODETEAM_SWT or CODETEAM_EXCHANGE"; exit 2; }
 	@cd $(ZONE_ROOT) && for d in $(WARM_DIRS); do $(ZONE_TOOL) warm --from $(WARM_FROM) --target $$d; done
-	@if [ "$(WARM_BUILD)" = 1 ] && [ -n "$(ZONE)" ] && [ "$(ZONE)" != "." ]; then \
-	  cd $(ZONE_ROOT); \
-	  if [ -f "$(ZONE)/rust/Cargo.toml" ]; then echo "warm: compiling $(ZONE)/rust tests"; \
-	    $(MAKE) --no-print-directory test-one DIR=$(ZONE)/rust CARGO_TEST_ARGS=--no-run || exit $$?; fi; \
-	  if [ -f "$(ZONE)/Package.swift" ]; then echo "warm: compiling $(ZONE) Swift tests"; \
-	    if [ "$$MOOT_SWIFT_XCODE" = 1 ]; then \
-	      [ -f scripts/moot-test-xcode.py ] || { echo "warm: FAILED: MOOT_SWIFT_XCODE=1 but this worktree has no scripts/moot-test-xcode.py; not running swift build (it would build into $(ZONE)/.build)" >&2; exit 2; }; \
-	      python3 scripts/moot-test-xcode.py "$(ZONE)" --build-only || exit $$?; \
-	    else (cd "$(ZONE)" && swift build --build-tests) || exit $$?; fi; fi; \
-	fi
+	@if [ "$(WARM_BUILD)" = 1 ]; then $(MAKE) --no-print-directory -C $(ZONE_ROOT) warm-build; fi
+
+warm-build:
+	@if [ -z "$(ZONE)" ] || [ "$(ZONE)" = "." ]; then echo "warm-build: no zone (CODETEAM_ZONE)"; exit 0; fi
+	@cd $(ZONE_ROOT); \
+	if [ -f "$(ZONE)/rust/Cargo.toml" ]; then echo "warm: compiling $(ZONE)/rust tests"; \
+	  $(MAKE) --no-print-directory test-one DIR=$(ZONE)/rust CARGO_TEST_ARGS=--no-run || exit $$?; fi; \
+	if [ -f "$(ZONE)/Package.swift" ]; then echo "warm: compiling $(ZONE) Swift tests"; \
+	  if [ "$$MOOT_SWIFT_XCODE" = 1 ]; then \
+	    [ -f scripts/moot-test-xcode.py ] || { echo "warm: FAILED: MOOT_SWIFT_XCODE=1 but this worktree has no scripts/moot-test-xcode.py; not running swift build (it would build into $(ZONE)/.build)" >&2; exit 2; }; \
+	    python3 scripts/moot-test-xcode.py "$(ZONE)" --build-only || exit $$?; \
+	  else (cd "$(ZONE)" && swift build --build-tests) || exit $$?; fi; fi
 
 endif

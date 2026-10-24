@@ -2076,6 +2076,28 @@ def cmd_backup(t: Team, args):
 
 # ---- lanes
 
+def warm_exchange(t, lane):
+    """After a zone's work lands on exchange, build that zone there in the background
+    (BUILD-REBUILD 2.3, 2026-10-23): `make warm-build` compiles its tests through the caches
+    in the exchange worktree, so the Swift compile cache holds the newest exchange code and
+    exchange's cargo-target (the folder new worktrees copy) is current before any zone needs
+    them. Mechanical, no agent; output in <team>/warm-exchange.log. Never blocks the push."""
+    team = load_team(t)
+    zone = team["lanes"].get(lane, {}).get("path", "")
+    if not zone or zone == "." or str(t.env.get("MOOT_SWIFT_XCODE", "")) != "1":
+        return
+    ex = t.ex_wt()
+    if not Path(ex).is_dir():
+        return
+    env = dict(os.environ, **{k: t.expand(v) for k, v in t.env.items()}, CODETEAM_ZONE=zone,
+               MAKEFILES=str(TOOL_DIR / "zone" / "zone.mk"), CODETEAM_HOME=str(TOOL_DIR))
+    log = open(t.home / "warm-exchange.log", "a")
+    log.write(f"\n== {time.strftime('%Y-%m-%d %H:%M:%S')} {lane} ({zone})\n"); log.flush()
+    subprocess.Popen(["nice", "-n", "10", "make", "--no-print-directory", "warm-build"], cwd=ex, env=env,
+                     stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+    say_line(f"{lane}: warming exchange ({zone}) in the background")
+
+
 def cmd_push_up(t: Team, args):
     """Squash the lane's work for one feature into one commit on exchange (lab: base)."""
     team = load_team(t, write=True)
@@ -2115,6 +2137,7 @@ def cmd_push_up(t: Team, args):
     # The pushed work is accepted on exchange: its request worktrees go now, not at the hourly sweep.
     subprocess.Popen([sys.executable, os.path.realpath(__file__), "sweep-accepted", str(t.manifest), "--lane", args.lane],
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    warm_exchange(t, args.lane)
     print(f"pushed feature {f} to {tgt} as {sha}")
 
 
@@ -2935,6 +2958,14 @@ def cmd_patrol(t: Team, args):
             flags.append(f"{n}: {parked} ledger row(s) past queued with no live lead for a day or more; close or requeue them")
         if not awake and queued and not waiting_files(t, n):
             flags.append(f"{n}: ASLEEP WITH WORK, {len(queued)} queued and nothing in its inbox to wake it")
+    # Bob's branch rule (2026-10-23): leftovers are reported the day they appear.
+    try:
+        el, er, um, *_ = branch_leftovers(t, team)
+        if el or er or um:
+            flags.append(f"BRANCHES: {len(el)} here and {len(er)} on GitHub outside the rule, {len(um)} not mirrored "
+                         f"(codeteam branch-audit lists them): " + ", ".join((el + er + um)[:6]))
+    except Exception as e:   # a patrol must not fail on the audit
+        say_line(f"patrol: branch audit skipped ({type(e).__name__}: {e})")
     mark = t.home / "patrol-last.json"
     prev = set(load_json(mark, []))
     new = [f for f in flags if f not in prev]
@@ -2947,7 +2978,8 @@ def cmd_patrol(t: Team, args):
     text = ("PATROL: act on each line. IDLE WITH WORK or ASLEEP WITH WORK: send that lane its next queued request "
             "(sleep it first if it predates current settings). DEAD LEAD: tell the lane its lead is gone and to start a new "
             "one from the lead's worktree and the order. SERIAL: tell the lane which queued requests touch different "
-            "files and can run as parallel leads. Lines: " + " | ".join(new))
+            "files and can run as parallel leads. BRANCHES: find whose they are; finished work's branches go "
+            "(here and on GitHub), live work's get pushed. Lines: " + " | ".join(new))
     post(t, t.general, IDLE_SENDER, "REQUEST", t.orc_name(), text)
     print(f"patrol: posted {len(new)} new line(s) to {t.orc_name()}")
 
@@ -3187,8 +3219,26 @@ def cmd_branch_audit(t: Team, args):
     check out (pin/*), and work in progress. Work in progress here means a branch that a
     worktree has checked out, or a name matching the manifest's `branch_allow` globs.
     Lists, never deletes; exits 1 when there is anything to clean up."""
+    extra_local, extra_remote, unmirrored, nlocal, nremote, nallowed = branch_leftovers(t, load_team(t))
+    print(f"branches: {nlocal} here, {nremote} on GitHub; allowed by the rule: {nallowed} here")
+    for title, items in (("here, not allowed", extra_local), ("on GitHub, not allowed", extra_remote),
+                         ("allowed but GitHub differs (or lacks it)", unmirrored)):
+        if items:
+            print(f"{title}: {len(items)}")
+            for b in items[:60]:
+                print(f"  {b}")
+            if len(items) > 60:
+                print(f"  ... and {len(items) - 60} more")
+    if not (extra_local or extra_remote or unmirrored):
+        print("clean: only the allowed branches, and GitHub matches")
+        return 0
+    return 1
+
+
+def branch_leftovers(t, team):
+    """(here not allowed, GitHub not allowed, allowed but not mirrored, counts) for branch-audit
+    and patrol."""
     import fnmatch
-    team = load_team(t)
     repo = str(t.repo)
     def lines(*a):
         r = subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True)
@@ -3206,20 +3256,7 @@ def cmd_branch_audit(t: Team, args):
     extra_local = sorted(b for b in local if not ok(b))
     extra_remote = sorted(b for b in remote if not ok(b))
     unmirrored = sorted(b for b in local if ok(b) and b not in checked_out - keep and remote.get(b) != local[b])
-    print(f"branches: {len(local)} here, {len(remote)} on GitHub; allowed by the rule: "
-          f"{sum(1 for b in local if ok(b))} here")
-    for title, items in (("here, not allowed", extra_local), ("on GitHub, not allowed", extra_remote),
-                         ("allowed but GitHub differs (or lacks it)", unmirrored)):
-        if items:
-            print(f"{title}: {len(items)}")
-            for b in items[:60]:
-                print(f"  {b}")
-            if len(items) > 60:
-                print(f"  ... and {len(items) - 60} more")
-    if not (extra_local or extra_remote or unmirrored):
-        print("clean: only the allowed branches, and GitHub matches")
-        return 0
-    return 1
+    return extra_local, extra_remote, unmirrored, len(local), len(remote), sum(1 for b in local if ok(b))
 
 
 def cron_lock(t, wait=True):
