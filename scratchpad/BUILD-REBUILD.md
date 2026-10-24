@@ -131,8 +131,13 @@ Step 2 as built (2026-10-23, Bob: "build it now, we'll correct if the test fails
 - GeniusLocusKit's Developer trait (Bob: falling back is not acceptable): the helper reads each requested trait's defines
   from the package's manifest (swift package dump-package) and applies them only to the targets it names
   (SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(MOOT_TRAIT_DEFS_$(TARGET_NAME:c99extidentifier))); traits that link targets or pass
-  traits on still fall back. GeniusLocusKit default+Developer lists 1,918 tests, the same 1,918 as swift test by target
+  traits on fail loudly (see below). GeniusLocusKit default+Developer lists 1,918 tests, the same 1,918 as swift test by target
   and name; Developer adds the recall-signal-log tests. Built in 81 s through the cache.
+- No fallback (Bob: it must fail loudly; swift test would build into the tree with nothing to say so): with
+  MOOT_SWIFT_XCODE=1 moot-test never runs swift test or swift build. No xcodebuild form -> FAILED, exit 2, naming the
+  argument and MOOT_SWIFT_XCODE=0 as the deliberate way. ASan (-enableAddressSanitizer, own DerivedData), the GLK latency
+  suites, the CVK perf benchmarks and build-one go through the helper; release builds refuse. Checked: an unsupported
+  argument fails loudly, build-one and a normal run pass, the aria-mcp release build refuses; no .build created by any.
 - Not done: 2.5 checked by a real two-worktree app build; 2.6 the apps/mootx01 hang (gate H logs are gone; reproduce in
   step 3); whether COMPILATION_CACHE_LIMIT_SIZE=200G actually trims (cache is 3.8 GB).
 
