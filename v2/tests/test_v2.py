@@ -1,0 +1,97 @@
+"""codeteam v2 unit tests: the loop's rules (plan) and the message store. No herdr needed."""
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from codeteam2.scheduler import plan  # noqa: E402
+from codeteam2.store import RUNTIME, Store  # noqa: E402
+
+NOW = 1_000_000.0
+S = [("orc", "staff"), ("a", "lane"), ("b", "lane")]
+
+
+def P(**kw):
+    base = dict(sessions=S, status={}, pending={}, st={}, now=NOW, cap=16, swap_idle_min=20, blocked_alert_min=2)
+    base.update(kw)
+    return plan(**base)
+
+
+class PlanTests(unittest.TestCase):
+    def test_deliver_only_when_ready(self):
+        pend = {"a": [(1, NOW - 5)]}
+        for s, want in (("idle", True), ("done", True), ("working", False), ("blocked", False), ("unknown", False)):
+            acts = P(status={"orc": "idle", "a": s, "b": "absent"}, pending=pend)
+            self.assertEqual(("deliver", "a", 1) in acts, want, s)
+
+    def test_one_delivery_per_turn(self):
+        pend = {"a": [(1, NOW - 9), (2, NOW - 5)]}
+        acts = P(status={"a": "idle"}, pending=pend)
+        self.assertIn(("deliver", "a", 1), acts)
+        self.assertNotIn(("deliver", "a", 2), acts)
+        # just delivered, turn not seen yet: wait
+        acts = P(status={"a": "idle"}, pending={"a": [(2, NOW - 5)]},
+                 st={"a": {"awaiting_turn": True, "delivered_at": NOW - 3}})
+        self.assertNotIn(("deliver", "a", 2), acts)
+        # the grace passed with no turn seen: deliver anyway
+        acts = P(status={"a": "idle"}, pending={"a": [(2, NOW - 5)]},
+                 st={"a": {"awaiting_turn": True, "delivered_at": NOW - 60}})
+        self.assertIn(("deliver", "a", 2), acts)
+
+    def test_wake_lane_with_mail_up_to_cap(self):
+        pend = {"a": [(1, NOW - 50)], "b": [(2, NOW - 10)]}
+        acts = P(status={"orc": "idle", "a": "absent", "b": "absent"}, pending=pend, cap=1)
+        self.assertIn(("start", "a"), acts)          # oldest mail first
+        self.assertNotIn(("start", "b"), acts)
+
+    def test_no_double_start(self):
+        acts = P(status={"a": "absent"}, pending={"a": [(1, NOW)]}, st={"a": {"starting_at": NOW - 10}})
+        self.assertNotIn(("start", "a"), acts)
+
+    def test_swap_idle_lane_at_cap(self):
+        pend = {"b": [(2, NOW - 10)]}
+        st = {"a": {"state_since": NOW - 25 * 60}}
+        acts = P(status={"a": "idle", "b": "absent"}, pending=pend, st=st, cap=1)
+        self.assertIn(("stop", "a"), acts)
+        self.assertNotIn(("start", "b"), acts)
+        # not idle long enough: no swap
+        acts = P(status={"a": "idle", "b": "absent"}, pending=pend, st={"a": {"state_since": NOW - 60}}, cap=1)
+        self.assertNotIn(("stop", "a"), acts)
+        # never swap a lane that has mail waiting, or one that is working
+        acts = P(status={"a": "working", "b": "absent"}, pending=pend, st=st, cap=1)
+        self.assertNotIn(("stop", "a"), acts)
+
+    def test_staff_start_without_cap(self):
+        acts = P(status={"orc": "absent", "a": "idle", "b": "idle"}, pending={"orc": [(5, NOW)]}, cap=0)
+        self.assertIn(("start", "orc"), acts)
+
+    def test_blocked_alert_once(self):
+        acts = P(status={"a": "blocked"}, st={"a": {"state_since": NOW - 300}})
+        self.assertIn(("alert", "a", 5.0), acts)
+        acts = P(status={"a": "blocked"}, st={"a": {"state_since": NOW - 300, "alerted": True}})
+        self.assertFalse([x for x in acts if x[0] == "alert"])
+        acts = P(status={"a": "blocked"}, st={"a": {"state_since": NOW - 30}})
+        self.assertFalse([x for x in acts if x[0] == "alert"])
+
+
+class StoreTests(unittest.TestCase):
+    def test_lifecycle(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = Store(Path(d) / "m.db")
+            a = s.add("general", "Orc", "request", "Coord-a", "a", "do x")
+            b = s.add("runtime", "codeteam", RUNTIME, "Coord-a", "a", "/compact")
+            self.assertEqual([m["id"] for m in s.pending("a")], [a, b])
+            s.mark(a, "delivered")
+            self.assertEqual([m["id"] for m in s.pending("a")], [b])
+            s.mark(b, "held", "agent_blocked")
+            self.assertEqual([m["id"] for m in s.pending("a")], [b])
+            self.assertEqual(s.get(a)["kind"], "REQUEST")
+            self.assertEqual(s.counts()["a"], {"delivered": 1, "held": 1})
+            log = (Path(d) / "messages.log").read_text()
+            self.assertIn("do x", log)
+            self.assertNotIn("/compact", log)      # runtime commands are not team messages
+
+
+if __name__ == "__main__":
+    unittest.main()

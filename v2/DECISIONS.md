@@ -1,0 +1,104 @@
+# codeteam v2: decisions made overnight (2026-10-24), for Bob's review
+
+Bob, 03:20: "if you have a question about what to do, make your best guess and record what you
+chose and didn't choose, and we'll review that first thing tomorrow." Each entry: what I chose,
+what I did not choose, and why. The ones most worth your eyes are marked **REVIEW**.
+
+## Shape
+
+1. **v2 replaces codeteam's runtime and keeps its process.** **REVIEW**
+   - Chose: v2 owns launching, windows, delivering messages, knowing who is working or stuck, the
+     lane cap and compaction timing. Everything else (manifest format, worktrees, roles, zone guard,
+     unit/squash/push-up/integrate/promote, sweep, test records) is codeteam v1, loaded as a library.
+   - Not chosen: a full rewrite of codeteam. Why: the process is weeks of hard-won rules that work;
+     the runtime is the part herdr makes obsolete. A rewrite would re-open settled problems.
+   - Consequence: one v1 code path serves both; the role files are v1's templates with the runtime
+     commands pointed at `codeteam2` (say, watch, await, launch, sleep, status, nudge, compact-now).
+
+2. **Same command signatures as v1 for the runtime verbs.**
+   - Chose: `codeteam2 say <manifest> <channel> <sender> <TYPE> <to> <text>` exactly like v1, so every
+     role file and hook keeps working with only the binary swapped (env CODETEAM_BIN for hooks).
+   - Not chosen: a new, cleaner messaging CLI. Why: zero changes to the role templates tonight; a
+     cleaner CLI is easy later when moot push arrives.
+
+3. **Lives in the codeteam repo: `v2/` (package `codeteam2`, `bin/codeteam2`, tests, the smoke team).**
+   - Not chosen: a new repo. Why: v2 imports v1 and shares the hooks, zone-tool and zone.mk.
+
+## herdr
+
+4. **One herdr session named `codeteam` for all v2 teams; one workspace per team.**
+   - Chose: `HERDR_SESSION=codeteam`, separate from any herdr you run yourself. Attach to watch:
+     `herdr session attach codeteam`.
+   - Not chosen: a herdr session per team (heavier, no single view), or your default session.
+
+5. **Layout: a `staff` tab (orchestrator, assistants, the codeteam2 loop) and one tab per lane.**
+   - Not chosen: every session as a split in one tab. Why: moot has 40 lanes; tabs scale, splits do not.
+
+6. **Sessions are started by running codeteam's own launch script in the pane** (with the
+   claude-home proxy launcher, --settings, --append-system-prompt-file, the env), and herdr detects
+   Claude. v2 then names the agent `<team>-<session>` (e.g. `smoke-alpha`).
+   - Not chosen: `herdr agent start --kind claude`. Why: it runs the canonical `claude` binary, and
+     our sessions need the proxy launcher and their environment. The launcher execs claude, and the
+     script also sets HERDR_AGENT=claude, so detection is reliable.
+
+7. **herdr's Claude integration is NOT installed.** **REVIEW**
+   - Why: it writes a SessionStart hook into the global `~/.claude/settings.json`, which every v1
+     session started from then on would load too. Tonight's rule was: touch nothing the live teams use.
+   - Instead: v2 keeps each session's id and can relaunch with `--resume` itself (`[v2] resume = true`
+     or `codeteam2 launch --resume`). Install it later if you want herdr's own restore after a reboot.
+
+8. **The loop polls herdr every 2 s** (agent list + pane list) instead of subscribing to events.
+   - Not chosen tonight: `events.subscribe`. Why: polling is simple and robust, local and cheap;
+     events need reconnect and `events_lost` handling. Planned as the next refinement.
+
+## Messaging
+
+9. **Interim store: SQLite in the team folder (`team/v2/messages.db`), records shaped like QueueKit
+   items, plus a readable `messages.log`.** **REVIEW**
+   - Chose this behind one small interface (`store.py`), so moving to moot (QueueKit items delivered
+     by MCP push, once moot supports push) changes the store and the delivery, nothing else.
+   - Not chosen: v1's channel files (the cause of most watcher trouble); writing into moot's estate
+     tonight (no push yet, and smoke traffic would pollute your memory estate; the smoke team runs
+     with `mcp = false`).
+
+10. **Delivery: herdr `agent prompt`, only when the recipient is idle or done, one message per turn.**
+    - Never into a blocked agent (herdr refuses that too); a working agent gets its next message when
+      its turn ends. A session that reads its mail with `codeteam2 watch` marks it read, so nothing is
+      prompted twice.
+    - Not chosen: typing into a working agent (Claude queues it, but it interrupts the plan in flight).
+
+11. **Recipient resolution: the session named in `to`, else the channel's owner, else the orchestrator.**
+    - Not chosen: v1's broadcast channels (General read by every staff session). With prompts, a
+      broadcast would interrupt everyone; v2 delivers to one session.
+
+## Scheduling
+
+12. **The lane cap is enforced by the loop only.** `codeteam2 launch <lane>` asks for a lane (the loop
+    starts it within the cap); `--now` starts it regardless. Staff start at once, no cap.
+    - Found in the first smoke run: the orchestrator's role tells it to launch lanes, and its launch
+      started both lanes past a cap of 1. Fixed as above.
+13. **Swap at the cap: a lane idle (or done) for `swap_idle_min` with nothing waiting gets /exit.**
+    Same rule as v1's swap, but on herdr's real state instead of transcript age.
+14. **A lane is started fresh by default (new session id, its handoff named in the first prompt),
+    not resumed.** Same as v1 ("fresh by default"). `[v2] resume = true` resumes instead.
+15. **Blocked longer than `blocked_alert_min`: a NOTE to the orchestrator and a herdr notification
+    for you, once per episode.** The orchestrator itself blocked: notification only.
+16. **Compaction:** the zone guard's stop hook calls `$CODETEAM_BIN compact-now`, which in v2 queues
+    `/compact` and then the resume line as runtime messages; the loop types each when the session is idle.
+    - Changed in the shared zone guard: `CODETEAM_BIN` (unset for v1 sessions, so v1 is unaffected).
+
+## Session start
+
+17. **v2 approves each session folder in `~/.claude.json` for trust and for external .claude imports.**
+    - Found in the first smoke run: the orchestrator started on Claude's "Allow external CLAUDE.md
+      file imports?" dialog (its .claude links point into the team folder). herdr showed it as
+      blocked within 3 seconds, which is exactly the point of herdr. v1 only sets trust.
+
+## Test bed
+
+18. **Smoke project: `~/devlop/sandbox/smoke-project`** (two Python zones with specs ahead of the
+    code, a local bare repo as its "GitHub"), team folder `~/devlop/sandbox/team-smoke`, manifest
+    `v2/teams/smoke.toml`. Lanes on Haiku 5.5, the orchestrator on Sonnet 5.5, bypassPermissions
+    (sandbox only), lane cap 1 to exercise wake and swap.
+    - Not done tonight: the fulcrum copy (phase 7). Why: the smoke runs came first; the copy is a
+      clone with its remote removed, ready to make when you have seen v2 work.

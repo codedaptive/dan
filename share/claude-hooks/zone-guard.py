@@ -36,6 +36,8 @@ ZONE = os.environ.get("CODETEAM_ZONE", "").strip().strip("/")
 SWT = os.environ.get("CODETEAM_SWT", "")
 LANE = os.environ.get("CODETEAM_SESSION", "")
 CT_HOME = Path(os.environ.get("CODETEAM_HOME", str(HOME / "devlop" / "codeteam")))
+# The codeteam command hooks call (say, compact-now): v1, or codeteam2 for a team on herdr (2026-10-24).
+CT_BIN = os.environ.get("CODETEAM_BIN") or str(CT_HOME / "bin" / "codeteam")
 LOG = HOME / ".claude" / "audit" / "hook-events.log"
 LANE_DIR = Path(SWT).parent if SWT else None
 TEAM_ROOT = LANE_DIR.parent.parent if LANE_DIR else None
@@ -702,7 +704,7 @@ def manifest():
 
 def post(kind, text):
     try:
-        subprocess.Popen([str(CT_HOME / "bin" / "codeteam"), "say", manifest(), LANE, "codeteam", kind, LANE, text],
+        subprocess.Popen([CT_BIN, "say", manifest(), LANE, "codeteam", kind, LANE, text],
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     except OSError:
         pass
@@ -783,7 +785,7 @@ def mode_stop(d):
             s["compact_sent"] = time.time()
             save_state(s)
             log("compact_now", "handoff posted")
-            subprocess.Popen([str(CT_HOME / "bin" / "codeteam"), "compact-now", manifest(), LANE, tr],
+            subprocess.Popen([CT_BIN, "compact-now", manifest(), LANE, tr],
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
             return
     # 2. Work went out this turn with no moot note after it: back once to file it.

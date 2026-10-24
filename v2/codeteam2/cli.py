@@ -1,0 +1,232 @@
+"""codeteam2: codeteam's runtime on herdr.
+
+    codeteam2 up <manifest>                 the team's herdr workspace, roles, the staff, the loop
+    codeteam2 run <manifest> [--once]       the loop (normally in the workspace's daemon pane)
+    codeteam2 say <manifest> <channel> <sender> <TYPE> <to> <text...>
+                                            send a message (v1's signature, so role files keep working)
+    codeteam2 watch <manifest> <name> [--now]   messages for a session that are not delivered yet
+    codeteam2 launch <manifest> <name...>   start sessions now (the loop also starts them for mail)
+    codeteam2 sleep <manifest> <name>       end a session (/exit) when it is idle
+    codeteam2 status <manifest>             every session's real state and its mail
+    codeteam2 compact-now <manifest> <name> [transcript]   /compact, then the resume line, when idle
+    codeteam2 down <manifest> [--close]     end every session; --close removes the workspace
+
+Everything else (unit, squash, push-up, integrate, promote, sweep, ...) is codeteam v1's.
+"""
+import argparse
+import datetime as dt
+import os
+import sys
+import time
+
+from .herdr import HerdrError
+from .scheduler import READY, Runtime
+from .store import RUNTIME
+from .team import CODETEAM2, Team
+
+TYPES = ("REQUEST", "ANSWER", "NOTE", "STATUS", "BUG", "PUSHED", "DONE", "RULING", "READY")
+
+
+def logger(team):
+    path = team.dir / "codeteam2.log"
+
+    def log(msg):
+        line = f"{dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S')} {msg}"
+        print(line, flush=True)
+        with path.open("a") as f:
+            f.write(line + "\n")
+    return log
+
+
+def cmd_up(team, rt, a):
+    log = logger(team)
+    started = rt.herdr.ensure_server(str(team.dir / "herdr-server.log"))
+    log(f"herdr session {team.herdr_session}: {'started' if started else 'running'}")
+    team.render_roles()
+    log(f"session folders approved: {team.approve_dirs()}")
+    ws = rt.workspace()
+    log(f"workspace {team.product}: {ws}")
+    st = team.load_state()
+    obs = rt.observe(ws)
+    targets = a.targets or [s.key for s in team.sessions() if s.kind == "staff"]
+    for name in targets:
+        s = team.session(name)
+        if not s:
+            sys.exit(f"unknown session {name}")
+        if obs.get(s.key, ("absent",))[0] == "absent":
+            rt.start(s, st)
+        else:
+            log(f"{s.display}: already running ({obs[s.key][0]})")
+    team.save_state(st)
+    if not a.no_loop:
+        pane, new = rt.ensure_daemon_pane(ws)
+        if new:
+            rt.herdr.pane_run(pane, f"{CODETEAM2} run {team.t.manifest}")
+            log(f"loop started in pane {pane}")
+        else:
+            log(f"loop pane {pane} exists")
+
+
+def cmd_run(team, rt, a):
+    rt.log = logger(team)
+    rt.run(once=a.once)
+
+
+def cmd_say(team, rt, a):
+    kind = a.type.upper()
+    if kind not in TYPES and kind != RUNTIME:
+        sys.exit(f"type must be one of {', '.join(TYPES)}")
+    s = team.resolve_recipient(a.to, a.channel)
+    text = " ".join(a.text)
+    mid = rt.store.add(a.channel, a.sender, kind, a.to, s.key, text)
+    print(f"{dt.datetime.now().strftime('%Y-%m-%d %H:%M')} | #{mid} | {a.sender} | {kind} {a.to} -> {s.display} | {text}")
+
+
+def cmd_watch(team, rt, a):
+    """v1's watch: with --now, print what is waiting and return; without it, wait until something
+    arrives (a background watcher then tells the session it has mail, even mid-turn). Mail read
+    here by its own session is marked delivered, so the loop does not prompt it again."""
+    s = team.session(a.name)
+    if not s:
+        sys.exit(f"unknown session {a.name}")
+    me = os.environ.get("CODETEAM_SESSION", "")
+    deadline = time.time() + (float(a.timeout) if a.timeout else 3600)
+    while True:
+        rows = [m for m in rt.store.pending(s.key) if m["kind"] != RUNTIME]
+        if rows or a.now or time.time() > deadline:
+            break
+        time.sleep(2)
+    for m in rows:
+        if me == s.key:
+            rt.store.mark(m["id"], "delivered", "read with watch")
+        print(f"#{m['id']} {m['ts'][:16]} {m['kind']} from {m['sender']}: {m['body']}")
+    if not rows:
+        print(f"nothing waiting for {s.display}.")
+    print("(codeteam v2 also delivers messages as prompts beginning with [codeteam] when you are idle.)")
+
+
+def cmd_launch(team, rt, a):
+    """Staff start now. A lane is started by the loop, so the lane cap holds: launch only asks
+    for it (--now starts it regardless)."""
+    st = team.load_state()
+    obs = rt.observe(rt.workspace())
+    names = [s.key for s in team.sessions()] if a.targets in (["all"], ["lanes"]) else a.targets
+    if a.targets == ["lanes"]:
+        names = [s.key for s in team.sessions() if s.kind == "lane"]
+    for name in names:
+        s = team.session(name)
+        if not s:
+            sys.exit(f"unknown session {name}")
+        if obs.get(s.key, ("absent",))[0] != "absent":
+            print(f"{s.display}: already running")
+            continue
+        if s.kind == "lane" and not a.now:
+            st.setdefault(s.key, {})["wake_requested"] = time.time()
+            print(f"{s.display}: asked for; the loop starts it within the lane cap ({team.cap})")
+            continue
+        rt.start(s, st, resume=a.resume and bool(st.get(s.key, {}).get("sid")))
+    team.save_state(st)
+
+
+def cmd_sleep(team, rt, a):
+    s = team.session(a.name)
+    if not s:
+        sys.exit(f"unknown session {a.name}")
+    st = team.load_state()
+    status = rt.observe(rt.workspace()).get(s.key, ("absent",))[0]
+    if status == "absent":
+        print(f"{s.display}: not running")
+    elif status in READY or a.force:
+        rt.stop(s, st)
+    else:
+        print(f"{s.display} is {status}; it is ended once idle (or use --force)")
+
+
+def cmd_status(team, rt, a):
+    ws = rt.workspace(create=False)
+    obs = rt.observe(ws) if ws else {}
+    counts = rt.store.counts()
+    st = team.load_state()
+    now = time.time()
+    hb = team.dir / "heartbeat"
+    age = (now - int(hb.read_text())) if hb.exists() else None
+    print(f"codeteam2 {team.product}: herdr session {team.herdr_session}, workspace {ws or '-'}, "
+          f"loop {'alive' if age is not None and age < 30 else 'NOT RUNNING'}"
+          f"{f' (beat {int(age)}s ago)' if age is not None else ''}, lane cap {team.cap}")
+    print(f"  {'session':22} {'state':9} {'for':>6}  {'waiting':>7} {'delivered':>9}  pane")
+    for s in team.sessions():
+        status, pane = obs.get(s.key, ("absent", None))
+        since = st.get(s.key, {}).get("state_since")
+        dur = f"{int((now - since) / 60)}m" if since else ""
+        c = counts.get(s.key, {})
+        print(f"  {s.display:22} {status:9} {dur:>6}  {c.get('queued', 0) + c.get('held', 0):>7} "
+              f"{c.get('delivered', 0):>9}  {pane or '-'}")
+
+
+def cmd_compact_now(team, rt, a):
+    s = team.session(a.name)
+    if not s:
+        sys.exit(f"unknown session {a.name}")
+    rt.store.add("runtime", "codeteam", RUNTIME, s.display, s.key, "/compact")
+    rt.store.add("runtime", "codeteam", RUNTIME, s.display, s.key,
+                 "Compaction done. Do steps 1-3 of .claude/commands/recover-from-compact.md (find your handoff, walk "
+                 "back if needed, check the repo), then carry on with the work in progress.")
+    print(f"{s.display}: /compact and the resume line queued; the loop sends them when it is idle")
+
+
+def cmd_down(team, rt, a):
+    ws = rt.workspace(create=False)
+    if not ws:
+        print("no workspace")
+        return
+    obs = rt.observe(ws)
+    st = team.load_state()
+    for s in team.sessions():
+        if obs.get(s.key, ("absent",))[0] != "absent":
+            rt.stop(s, st)
+    if a.close:
+        time.sleep(3)
+        rt.herdr.workspace_close(ws)
+        print(f"workspace {ws} closed")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="codeteam2", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    def p(name):
+        sp = sub.add_parser(name)
+        sp.add_argument("manifest")
+        return sp
+    sp = p("up"); sp.add_argument("targets", nargs="*"); sp.add_argument("--no-loop", action="store_true")
+    sp = p("run"); sp.add_argument("--once", action="store_true")
+    sp = p("say")
+    for x in ("channel", "sender", "type", "to"):
+        sp.add_argument(x)
+    sp.add_argument("text", nargs="+")
+    for name in ("watch", "await"):
+        sp = p(name); sp.add_argument("name"); sp.add_argument("--now", action="store_true")
+        sp.add_argument("--also", default=""); sp.add_argument("--timeout", default="")
+    sp = p("launch"); sp.add_argument("targets", nargs="+"); sp.add_argument("--resume", action="store_true")
+    sp.add_argument("--now", action="store_true")
+    sp = p("sleep"); sp.add_argument("name"); sp.add_argument("--force", action="store_true")
+    p("status")
+    sp = p("compact-now"); sp.add_argument("name"); sp.add_argument("transcript", nargs="?", default="")
+    sp = p("nudge"); sp.add_argument("name"); sp.add_argument("text", nargs="*")
+    sp = p("down"); sp.add_argument("--close", action="store_true")
+    a = ap.parse_args(argv)
+    team = Team(a.manifest)
+    rt = Runtime(team, log=logger(team))
+    if a.cmd == "nudge":     # v1's nudge: a NOTE that is delivered like any message
+        a.channel, a.sender, a.type, a.to, a.text = "general", "codeteam", "NOTE", a.name, a.text or ["Carry on."]
+        return cmd_say(team, rt, a)
+    try:
+        {"up": cmd_up, "run": cmd_run, "say": cmd_say, "watch": cmd_watch, "await": cmd_watch,
+         "launch": cmd_launch, "sleep": cmd_sleep, "status": cmd_status, "compact-now": cmd_compact_now,
+         "down": cmd_down}[a.cmd](team, rt, a)
+    except HerdrError as e:
+        sys.exit(f"herdr: {e}")
+
+
+if __name__ == "__main__":
+    main()

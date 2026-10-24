@@ -1,0 +1,222 @@
+"""A team on codeteam v2: the manifest, the sessions, their role files and launch scripts.
+
+v2 replaces codeteam's runtime (windows, launching, delivering messages, knowing who is
+working or stuck) and keeps its process: the manifest format, the worktrees, the roles, the
+zone guard and the git flow. So it loads codeteam v1 as a library for everything that is not
+runtime, and points the runtime commands in every role file at codeteam2.
+"""
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import shlex
+import uuid
+from dataclasses import dataclass
+from pathlib import Path
+
+V2_DIR = Path(__file__).resolve().parent.parent
+CT_HOME = V2_DIR.parent
+CODETEAM2 = V2_DIR / "bin" / "codeteam2"
+
+# The runtime verbs v2 owns. Everything else (unit, squash, push-up, integrate, promote,
+# approve, retire, snapshot, drop, sweep, backup, ...) stays codeteam v1's.
+RUNTIME_VERBS = {"say", "watch", "await", "launch", "sleep", "status", "nudge", "compact-now"}
+
+
+def load_v1():
+    p = CT_HOME / "bin" / "codeteam"
+    loader = importlib.machinery.SourceFileLoader("codeteam_v1", str(p))
+    spec = importlib.util.spec_from_loader("codeteam_v1", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+v1 = load_v1()
+
+
+def agent_name(product, key):
+    """herdr agent names: [a-z][a-z0-9_-]{0,31}, unique per herdr server."""
+    s = re.sub(r"[^a-z0-9_-]+", "-", f"{product}-{key}".lower()).strip("-")
+    if not s or not s[0].isalpha():
+        s = "t-" + s
+    return s[:32].rstrip("-")
+
+
+@dataclass
+class Session:
+    key: str            # "orc", an assistant's name, or a lane's name
+    display: str        # Orc-Smoke, Kong, Coord-alpha
+    kind: str           # "staff" or "lane"
+    agent: str          # herdr agent name, also the pane label
+    cwd: Path
+
+
+class Team:
+    def __init__(self, manifest):
+        self.manifest = str(Path(manifest).expanduser().resolve())
+        self.t = v1.Team(self.manifest)
+        t = self.t
+        # Runtime commands in every role file point at codeteam2.
+        orig_cmd = t.cmd
+        t.cmd = lambda verb: (f"{CODETEAM2} {verb} {t.manifest}" if verb in RUNTIME_VERBS else orig_cmd(verb))
+        self.cfg = dict(t.m.get("v2", {}))
+        self.product = t.product
+        self.home = t.home
+        self.dir = t.home / "v2"
+        self.dir.mkdir(parents=True, exist_ok=True)
+        (self.dir / "launch").mkdir(exist_ok=True)
+        self.herdr_session = self.cfg.get("herdr_session", "codeteam")
+        self.cap = int(self.cfg.get("cap", os.environ.get("CT_LANE_CAP", 16)))
+        self.swap_idle_min = float(self.cfg.get("swap_idle_min", 20))
+        self.blocked_alert_min = float(self.cfg.get("blocked_alert_min", 2))
+        self.poll_s = float(self.cfg.get("poll_s", 2))
+
+    # ------------------------------------------------------------------ sessions
+    def team_json(self):
+        return v1.load_team(self.t)
+
+    def sessions(self):
+        team = self.team_json()
+        out = []
+        for key in self.t.staff():
+            cwd, display, *_ = v1.launch_target(self.t, team, key)
+            out.append(Session(key, display, "staff", agent_name(self.product, key), Path(cwd)))
+        for key in team["lanes"]:
+            cwd, display, *_ = v1.launch_target(self.t, team, key)
+            out.append(Session(key, display, "lane", agent_name(self.product, key), Path(cwd)))
+        return out
+
+    def session(self, name):
+        """By key, display name or agent name."""
+        for s in self.sessions():
+            if name in (s.key, s.display, s.agent) or name.lower() == s.display.lower():
+                return s
+        return None
+
+    def resolve_recipient(self, to, channel):
+        """Which session a message is for: the one named in `to`, else the channel's owner,
+        else the orchestrator."""
+        for name in (to, channel):
+            if name:
+                s = self.session(name)
+                if s:
+                    return s
+        return self.session("orc")
+
+    # ------------------------------------------------------------------ roles and launch
+    def render_roles(self):
+        v1.render_roles(self.t, self.team_json())
+
+    def approve_dirs(self):
+        """Every session folder trusted, and its .claude links (outside the folder) approved as
+        imports, so no session starts on a dialog (codeteam v1 trusts only)."""
+        dirs = sorted({str(s.cwd) for s in self.sessions()})
+        cfg_path = Path(os.environ.get("CODETEAM_CLAUDE_JSON", Path.home() / ".claude.json"))
+        flags = ("hasTrustDialogAccepted", "hasClaudeMdExternalIncludesApproved",
+                 "hasClaudeMdExternalIncludesWarningShown")
+        for _ in range(5):
+            cfg = json.loads(cfg_path.read_text())
+            projects = cfg.setdefault("projects", {})
+            missing = [d for d in dirs if not all(projects.get(d, {}).get(f) for f in flags)]
+            if not missing:
+                return len(dirs)
+            for d in missing:
+                e = projects.setdefault(d, {})
+                for f in flags:
+                    e[f] = True
+            tmp = cfg_path.with_name(cfg_path.name + ".codeteam2.tmp")
+            tmp.write_text(json.dumps(cfg, indent=2))
+            tmp.replace(cfg_path)
+        return len(dirs)
+
+    def state_path(self):
+        return self.dir / "state.json"
+
+    def load_state(self):
+        try:
+            return json.loads(self.state_path().read_text())
+        except (OSError, ValueError):
+            return {}
+
+    def save_state(self, st):
+        tmp = self.state_path().with_suffix(".tmp")
+        tmp.write_text(json.dumps(st, indent=1, sort_keys=True))
+        tmp.replace(self.state_path())
+
+    def write_launch_script(self, s: Session, resume_sid=None):
+        """The script a session's pane runs. Like v1's launch script, minus the PID registry and
+        the inbox: v2 knows the session's state from herdr and delivers messages as prompts."""
+        t, team = self.t, self.team_json()
+        cwd, display, agent, role, mode, model = v1.launch_target(t, team, s.key)
+        if s.kind == "lane" and self.cfg.get("lane_model"):
+            model = self.cfg["lane_model"]
+        if s.kind == "staff" and self.cfg.get("staff_model"):
+            model = self.cfg["staff_model"]
+        if "agent" in self.cfg and not self.cfg["agent"]:
+            agent = ""
+        flags = []
+        if agent:
+            flags += ["--agent", agent]
+        if model:
+            flags += ["--model", model]
+        if t.effort_of(s.key):
+            flags += ["--effort", t.effort_of(s.key)]
+        if mode:
+            flags += ["--permission-mode", mode]
+        settings = {"autoMemoryDirectory": str(t.ledger(s.key) / "memory" / "auto"),
+                    "worktree": {"baseRef": "head"},
+                    "autoCompactWindow": t.compact_window_of(s.key)}
+        flags += ["--settings", json.dumps(settings)]
+        if v1.MCP_FILE.exists() and self.cfg.get("mcp", True):
+            flags += ["--mcp-config", str(v1.MCP_FILE)]
+        flags += ["--add-dir", str(t.lane_dir(s.key) if s.kind == "lane" else t.root)]
+        flags += ["--name", display, "--append-system-prompt-file", str(role)]
+        handoff = t.ledger(s.key) / "reports" / "handoff.md"
+        if resume_sid:
+            sid = resume_sid
+            flags += ["--resume", sid, "codeteam v2 restarted you. Carry on with the work in progress; "
+                      "new messages arrive as prompts that begin with [codeteam]."]
+        else:
+            sid = str(uuid.uuid4())
+            first = (f"You are {display}, part of team {self.product}, running on codeteam v2 (herdr). Your role file "
+                     "is appended to your system prompt. Messages from the team arrive as prompts that begin with "
+                     "[codeteam]; you reply and report with the say command your role file names. ")
+            if handoff.exists():
+                first += f"Your handoff from before is {handoff}: read it first. "
+            first += "When the work is done, or waiting on someone else, end your turn."
+            flags += ["--session-id", sid, first]
+        env = {k: t.expand(v) for k, v in t.env.items()}
+        env.update({
+            "TMPDIR": f"{t.scratchpad(s.key)}/", "CLAUDE_CODE_TMPDIR": str(t.scratchpad(s.key)),
+            "GIT_AUTHOR_NAME": display, "GIT_COMMITTER_NAME": display,
+            "CODETEAM_SESSION": s.key, "CODETEAM_HOME": str(CT_HOME), "CODETEAM_MANIFEST": t.manifest,
+            "CODETEAM_CTX_WINDOW": str(t.compact_window_of(s.key)),
+            # v2: hooks that call codeteam (say, compact-now) reach codeteam2 instead.
+            "CODETEAM_RUNTIME": "herdr", "CODETEAM_BIN": str(CODETEAM2),
+            # herdr: the launcher execs claude, but say which agent this is anyway.
+            "HERDR_AGENT": "claude",
+        })
+        if s.kind == "lane":
+            r = team["lanes"][s.key]
+            env["CODETEAM_ZONE"] = r.get("path", "")
+            if r.get("test"):
+                env["ZONE_TEST"] = r["test"]
+            if r.get("owns"):
+                env["CODETEAM_OWNS"] = ":".join(r["owns"])
+            env["CODETEAM_SWT"] = str(v1.lane_wt(t, s.key, r))
+            if not t.lab:
+                env["CODETEAM_EXCHANGE"] = str(t.ex_wt())
+            env["MAKEFILES"] = str(CT_HOME / "zone" / "zone.mk")
+        lines = ["#!/bin/bash -l", f"# codeteam v2 launch script for {display} (written by codeteam2; do not edit)",
+                 f"cd {shlex.quote(str(cwd))} || {{ echo 'missing {cwd}'; exit 1; }}",
+                 "[ \"$(cat .claude/.gitignore 2>/dev/null)\" = '*' ] && rm -f .claude/settings.local.json",
+                 f"mkdir -p {shlex.quote(str(t.scratchpad(s.key)))} {shlex.quote(str(t.ledger(s.key) / 'memory' / 'auto'))}"]
+        lines += [f"export {k}={shlex.quote(str(v))}" for k, v in env.items()]
+        lines += [f'export PATH="/opt/homebrew/bin:$HOME/.local/bin:{CT_HOME}/bin:{V2_DIR}/bin:$PATH"',
+                  "exec " + " ".join(shlex.quote(x) for x in [v1.CLAUDE_BIN, *flags])]
+        path = self.dir / "launch" / f"{s.key}.sh"
+        path.write_text("\n".join(lines) + "\n")
+        path.chmod(0o755)
+        return path, sid
