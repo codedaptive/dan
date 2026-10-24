@@ -8,7 +8,7 @@ Gate evidence: team-moot/design/Orc-Moot/ledger/reports/test-time-findings.md (s
 
 ## Where we are
 
-- Current step: 4 (step 3 done: CorpusKit converted; next: write the zone mission from it). Open in 2: the two-worktree app-build check.
+- Current step: 4 drafted (scratchpad/rebuild/TEST-MIGRATION-MISSION.md), waiting on Bob's approval; then land rebuild/build-system on exchange, then step 5.
 - System state: all lanes stopped by Bob (2026-10-23 evening). Nothing launches until step 5.
 - Stray item: empty branch `build-fix` in the moot repo (points at exchange 401062d926, no
   changes, no worktree). Delete when Bob says.
@@ -21,7 +21,7 @@ Gate evidence: team-moot/design/Orc-Moot/ledger/reports/test-time-findings.md (s
 | 1b | Snapshot it, then discard | done | Every un-landed branch saved under a snapshot name; worktrees torn down; Bob has seen the list first | 1b: 96 snapshot branches snap/rebuild-20261023/<lane>/<worktree> (21 with uncommitted work in a commit on the worktree's HEAD; each checked file for file, untracked files included), listed in scratchpad/rebuild/snapshot-2026-10-23.json. 123 worktrees removed (59 lane, 62 request-lead in workcrews, 1 in the shared store, Nagatha's wtH), log remove-2026-10-23.log; free disk 429 GB -> 734 GB. Kept: the repo, exchange, integration, design, portstage/ee-tip, aimodel's pin and throwaway, bench's pin. Lane ledgers, scratchpads and notes kept. 1a: scratchpad/rebuild/unlanded-2026-10-23.json (script count_unlanded.py). 131 worktrees: 21 with real uncommitted changes (119 files; lane bookkeeping files ignored), 82 on commits exchange lacks. 602 branches: 311 without a worktree hold work exchange lacks, most of them old pre-codeteam branches (stream/ 123, codex/ 51, others); branches are not removed, so they need no snapshot |
 | 2 | Build the new system in exchange | not started | Every item in the checklist below marked built, with numbers | |
 | 3 | Prove it on one zone | done (CorpusKit) | One real zone converted: one test program; `make zone-test` runs the zone; a filtered run runs one test; dependencies come from the cache; the guard and test records accept it; before/after times | |
-| 4 | Write the zone mission | not started | Mission written from step 3's worked example, with each zone's inventory; Bob has approved it | |
+| 4 | Write the zone mission | drafted, waiting on Bob | Mission written from step 3's worked example, with each zone's inventory; Bob has approved it | |
 | 5 | Launch; zones migrate their tests | not started | One line per zone below, each done with its evidence | |
 
 ## Step 2 plan (for Bob's review; nothing built yet)
@@ -238,6 +238,10 @@ step that covers it. State on 2026-10-23 is from a read-only check of exchange 4
 | 2026-10-23 | All four teams halted; HALTED now stops every codeteam cron job (7d28f62). Before relaunch: the 70% prompt must not be sent as an inbox message (it woke sleeping lanes) | Bob / found |
 
 ## Open questions for Bob
+
+1. Approve the mission (TEST-MIGRATION-MISSION.md).
+2. Landing rebuild/build-system on exchange: when, and who reviews it (Kong is not running).
+3. Rust sccache cap: 200 GB as now, or lower.
 
 
 
