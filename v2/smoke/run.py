@@ -112,16 +112,42 @@ def sh(*args, cwd=None, check=True):
     return r.stdout
 
 
-def manifest(name, project, root):
-    return textwrap.dedent(f"""\
+FACTORY_TOP = 'builder = "Nagatha"\nguard = "Kong"\nguard_per = "feature"\n'
+FACTORY = textwrap.dedent("""\
+
+    [[assistants]]
+    name = "Kong"
+    agent = "kong-opus-5-5-medium"
+    job = "Guard and auditor: reviews each feature pushed to exchange against the specs"
+    tier = "exchange"
+    permission_mode = "bypassPermissions"
+
+    [[assistants]]
+    name = "Nagatha"
+    agent = "nagatha-opus-5-5-medium"
+    job = "Builder: puts integration in order, runs the whole suite, promotes to main"
+    tier = "integration"
+    permission_mode = "bypassPermissions"
+    """)
+
+
+def manifest(name, project, root, factory=False):
+    head = textwrap.dedent(f"""\
         # codeteam v2 smoke run (written by v2/smoke/run.py): sandbox only.
         product = "{name}"
-        mode = "lab"
+        mode = "{'factory' if factory else 'lab'}"
         repo = "{project}"
         base = "main"
         lane_branch_prefix = "lane/"
         worktree_root = "{root}"
-        claude_source = "{V2 / 'smoke' / 'claude'}"
+        claude_source = "{V2 / 'smoke' / ('claude-fab' if factory else 'claude')}"
+        """)
+    # TOML: every top-level key before the first table; the assistants' tables go last.
+    return head + (FACTORY_TOP if factory else "") + _rest(name) + (FACTORY if factory else "")
+
+
+def _rest(name):
+    return textwrap.dedent(f"""\
         orc_agent = ""
         lane_agent = ""
         lane_coder = ""
@@ -163,6 +189,8 @@ def main():
     ap.add_argument("--name", default="smokerun")
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--timeout", type=int, default=1200)
+    ap.add_argument("--factory", action="store_true",
+                    help="exchange -> integration -> main, with Kong reviewing and Nagatha promoting")
     a = ap.parse_args()
     name = a.name.lower()
     if name in ("smoke", "fulcrumcopy") or not name.isalnum():
@@ -194,7 +222,7 @@ def main():
     sh("git", "remote", "add", "origin", str(origin), cwd=project)
     sh("git", "push", "-q", "origin", "main", cwd=project)
     base_commit = sh("git", "rev-parse", "HEAD", cwd=project).strip()
-    mpath.write_text(manifest(name, project, root))
+    mpath.write_text(manifest(name, project, root, a.factory))
 
     # 2. The team.
     sh(str(CT / "bin" / "codeteam"), "init", str(mpath), "--all-lanes")
@@ -202,7 +230,10 @@ def main():
     db = root / "team" / "v2" / "messages.db"
 
     # 3. The task.
-    sh(c2, "say", str(mpath), "general", "Bob", "REQUEST", f"Orc-{name.capitalize()}", TASK)
+    task = TASK + (" This team runs the full flow: lanes push up to exchange, Kong reviews each feature, you integrate "
+                   "exchange with READY from every decider, and Nagatha promotes integration to main. Report DONE "
+                   "to Bob only once the work is on main." if a.factory else "")
+    sh(c2, "say", str(mpath), "general", "Bob", "REQUEST", f"Orc-{name.capitalize()}", task)
     print(f"task sent; waiting up to {a.timeout}s for the orchestrator's report to Bob ...", flush=True)
     done = None
     while time.time() - t0 < a.timeout:

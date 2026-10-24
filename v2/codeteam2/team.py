@@ -199,8 +199,8 @@ class Team:
             model = self.cfg["lane_model"]
         if s.kind == "staff" and self.cfg.get("staff_model"):
             model = self.cfg["staff_model"]
-        if "agent" in self.cfg and not self.cfg["agent"]:
-            agent = ""
+        if "agent" in self.cfg and not self.cfg["agent"] and (s.kind == "lane" or s.key == "orc"):
+            agent = ""          # assistants keep theirs (Kong, Nagatha): their agent is their job
         flags = []
         if agent:
             flags += ["--agent", agent]
