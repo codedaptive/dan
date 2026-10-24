@@ -44,6 +44,8 @@ def cmd_up(team, rt, a):
     log(f"herdr session {team.herdr_session}: {'started' if started else 'running'}")
     team.render_roles()
     log(f"session folders approved: {team.approve_dirs()}")
+    if not team.t.lab:
+        log(f"exchange graph: {team.ensure_exchange_graft()}")
     ws = rt.workspace()
     log(f"workspace {team.product}: {ws}")
     st = team.load_state()
@@ -80,15 +82,25 @@ def cmd_say(team, rt, a):
     if team.is_user(a.to):
         # For Bob: kept in the store and the log, shown by status, and a herdr notification.
         mid = rt.store.add(a.channel, a.sender, kind, a.to, "user", text)
-        team.mirror_to_channel_log(a.channel, a.sender, kind, a.to, f"#{mid} {text}")
+        team.mirror_to_channel_log(a.channel, a.sender, kind, a.to, text)
         rt.store.mark(mid, "delivered", "for the user")
         rt.herdr.notify(f"codeteam {team.product}: {kind} from {a.sender}", text[:300])
         print(f"{dt.datetime.now().strftime('%Y-%m-%d %H:%M')} | #{mid} | {a.sender} | {kind} {a.to} (for you) | {text}")
         return
-    s = team.resolve_recipient(a.to, a.channel)
-    mid = rt.store.add(a.channel, a.sender, kind, a.to, s.key, text)
-    team.mirror_to_channel_log(a.channel, a.sender, kind, a.to, f"#{mid} {text}")
-    print(f"{dt.datetime.now().strftime('%Y-%m-%d %H:%M')} | #{mid} | {a.sender} | {kind} {a.to} -> {s.display} | {text}")
+    # TO may list several sessions (v1: `Nagatha,Kong`): one message each (found in the factory smoke run).
+    names = [n.strip() for n in a.to.split(",") if n.strip()] or [a.to]
+    targets = []
+    for n in names:
+        s = team.resolve_recipient(n, a.channel)
+        if s.key not in [t.key for t in targets]:
+            targets.append(s)
+    ids = []
+    for s in targets:
+        mid = rt.store.add(a.channel, a.sender, kind, a.to, s.key, text)
+        ids.append(mid)
+    team.mirror_to_channel_log(a.channel, a.sender, kind, a.to, text)   # exactly v1's line: v1 parses it (READY)
+    print(f"{dt.datetime.now().strftime('%Y-%m-%d %H:%M')} | #{','.join(map(str, ids))} | {a.sender} | {kind} {a.to} -> "
+          f"{', '.join(t.display for t in targets)} | {text}")
 
 
 def cmd_watch(team, rt, a):

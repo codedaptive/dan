@@ -239,8 +239,9 @@ def main():
     while time.time() - t0 < a.timeout:
         time.sleep(10)
         con = sqlite3.connect(str(db))
+        # The orchestrator's own report: another session's answer to Bob (Kong's review verdict) is not it.
         row = con.execute("SELECT id, kind, body FROM messages WHERE target='user' AND kind IN ('DONE','ANSWER') "
-                          "ORDER BY id DESC LIMIT 1").fetchone()
+                          "AND sender LIKE 'Orc-%' ORDER BY id DESC LIMIT 1").fetchone()
         con.close()
         if row:
             done = row

@@ -280,7 +280,7 @@ class Runtime:
         """codeteam v1's process commands (push-up, approve, integrate, ...) still post their notes the
         v1 way, into the sessions' inbox files. Bring those into the store so they are delivered like
         any message (found in the smoke run: PUSHED notes were sitting unseen). A note to `all` is
-        recorded, not prompted, as v1 holds it without waking anyone."""
+        recorded for every session but the orchestrator, which v1 always gives General."""
         import json as _json
         for s in self.team.sessions():
             box = self.team.t.inbox(s.key)
@@ -293,7 +293,10 @@ class Runtime:
                     continue
                 mid = self.store.add(msg.get("chan", "general"), msg.get("from", "codeteam"), msg.get("type", "NOTE"),
                                      msg.get("to", ""), s.key, msg.get("text", ""))
-                if str(msg.get("to", "")).strip() == "all":
+                # v1: General always reaches the orchestrator; `all` reaches the other staff held, unwoken.
+                # So a broadcast is prompted to the orchestrator (it acts on READY) and only recorded for
+                # everyone else (found in the factory smoke run: Kong's READY never reached Orc).
+                if str(msg.get("to", "")).strip() == "all" and s.key != "orc":
                     self.store.mark(mid, "delivered", "v1 broadcast: recorded, not prompted")
                 read = box / "read"
                 read.mkdir(exist_ok=True)
