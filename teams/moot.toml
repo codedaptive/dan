@@ -14,6 +14,8 @@ lane_coder = "bilby-zone-sonnet-5-5-high"
 lane_effort = "high"
 # Gates on codeteam's own commits (HK2): squash, push-up and promote run this first.
 gate = "make check-gates BASE={target}"
+# Work-in-progress branches allowed beside the rule's fixed set (codeteam branch-audit, 2026-10-23).
+branch_allow = ["unit/*", "rebuild/*"]
 lane_permission_mode = "auto"
 # Orc-Moot routes across worktrees.
 orc_permission_mode = "bypassPermissions"
@@ -116,7 +118,11 @@ coder = "bilby-mid"
 lanes = ["tooling", "benchmark-ee"]
 
 # Every team-moot session's shell (launch script exports), 2026-10-23.
+
 [env]
+# Swift tests through xcodebuild with Xcode's compile cache (scripts/moot-test-xcode.py):
+# a library compiled in any worktree is not compiled again. BUILD-REBUILD 2.2, 2026-10-23.
+MOOT_SWIFT_XCODE = "1"
 # zone-test answers a repeat on unchanged code from its record, runs one at a time, stops at 90 min.
 ZONE_TEST_FLAGS = "--cached --single --timeout 5400"
 # Compiled crates are shared machine-wide through sccache (team-moot only; team-aimodel unchanged).

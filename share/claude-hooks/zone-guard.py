@@ -47,7 +47,8 @@ ORC = "Orc-Moot"
 # test-*, build-*, gates) is a whole-product target: Nagatha's and tooling's.
 LANE_TARGETS = {"help", "zone-test", "zone-test-one", "zone-test-status", "warm",
                 "test-one", "test-one-no-features", "test-repeat", "build-one",
-                "public-docs", "check-public-docs", "pg-status", "list", "clippy-one"}
+                "public-docs", "check-public-docs", "pg-status", "list", "clippy-one",
+                "test-shape", "test-times", "pg-up", "pg-down"}
 # Allowed only with the variable that scopes them to named packages.
 SCOPED_TARGETS = {"check-windows": "WINDOWS_PKGS"}
 LOCKFILES = {"Cargo.lock", "Package.resolved"}   # change with the zone's own builds
@@ -659,7 +660,8 @@ def mode_context(d):
             "compacts on its own at 100%. Finish the step you are on, start no new one, then write your "
             "handoff: read and follow .claude/commands/prepare-for-compact.md now. When you end with "
             "'Ready. Run /compact now.', codeteam runs /compact and then tells you to resume.")
-    post("REQUEST", text + f" (If you have filed your handoff since {hhmm}, there is nothing to do.)")
+    # Not posted as an inbox message (2026-10-23): unread mail makes codeteam's wake relaunch a
+    # sleeping lane, which is how team-aimodel's lanes came back after Bob had stopped them.
     log("prepare", f"{pct}% of {window}")
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text}}))
 

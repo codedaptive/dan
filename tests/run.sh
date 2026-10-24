@@ -141,6 +141,7 @@ check "PATH puts Homebrew first in sessions" "grep -q 'export PATH=\"/opt/homebr
 check "assistants get the watch command" "grep -q 'watch .*moot.toml Kong' $R/team/roles/Kong.md && grep -q 'watch .*Backporter' $R/team/roles/Backporter.md"
 check "Backporter ships develop" "grep -q 'You push .develop. to GitHub' $R/team/roles/Backporter.md"
 check "roles re-renders a removed role file" "rm $R/team/roles/Kong.md && $CT roles moot.toml >/dev/null && [ -f $R/team/roles/Kong.md ]"
+check "branch-audit lists branches outside the rule and does not delete them" "n=\$(git -C repos/mootx01-ee.git for-each-ref refs/heads | wc -l); $CT branch-audit moot.toml >/dev/null 2>&1; rc=\$?; [ \$rc -le 1 ] && [ \"\$n\" = \"\$(git -C repos/mootx01-ee.git for-each-ref refs/heads | wc -l)\" ]"
 
 # --- lane cap: at the cap, the done lane quiet longest makes room; first come, first served
 cp $R/team/registry.json reg.save 2>/dev/null || echo '{}' > reg.save

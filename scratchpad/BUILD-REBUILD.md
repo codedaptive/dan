@@ -8,7 +8,7 @@ Gate evidence: team-moot/design/Orc-Moot/ledger/reports/test-time-findings.md (s
 
 ## Where we are
 
-- Current step: 2.2 (switch built on branch rebuild/build-system e5549ca73a, on GitHub too; left: GeniusLocusKit trait parity, the cache size cap, codeteam setting MOOT_SWIFT_XCODE=1)
+- Current step: 2 built (branch rebuild/build-system; codeteam changes); open in 2: GeniusLocusKit's Developer trait, the app-build check (2.5), the apps/mootx01 hang (2.6, to reproduce in step 3), the cache cap check. Next: step 3, the CorpusKit proof.
 - System state: all lanes stopped by Bob (2026-10-23 evening). Nothing launches until step 5.
 - Stray item: empty branch `build-fix` in the moot repo (points at exchange 401062d926, no
   changes, no worktree). Delete when Bob says.
@@ -106,6 +106,30 @@ form for the arguments, swift test runs as before; GitHub, Linux and CE never se
   own test code compiles once per worktree.
 - Results: SubstrateLib 206/206 same as swift test, fresh worktree 143 hits / 0 misses (11 s); --filter gives the same
   3 tests (6 s against 15 s); PersistenceKit 999/999 in the same seven runs, all passing, live PostgreSQL tests ran.
+
+Step 2 as built (2026-10-23, Bob: "build it now, we'll correct if the test fails"):
+- Repo, branch rebuild/build-system (worktree ~/devlop/team-moot/rebuild/build-system, on GitHub): e5549ca73a moot-test
+  xcodebuild switch; c612dd2522 traits beyond the default fall back to swift test, --build-only; c61c862e41 app
+  DerivedData per worktree (2.5) and make test-shape (2.7); 9612bd56db make test-times (2.8, cargo-nextest 0.9.149
+  installed by brew); then the Makefile CE-leak comment (2.10; check-shared-selfcontained passes).
+- GeniusLocusKit traits: xcodebuild applies the default traits (every migration test target has the same count: 1,911
+  of 1,918); only Developer's 7 tests (MOOTX01_DEVELOPER, the recall signal log) need it on. Until then GeniusLocusKit's
+  zone tests fall back to swift test (safe, no cache for its own package).
+- make warm (codeteam zone/zone.mk): copies cargo-target and graft, then compiles the zone's tests: Rust --no-run through
+  sccache, Swift build-for-testing through the compile cache. Fresh worktree, PersistenceKit: Rust 5 crates, Swift
+  1,115 cache hits / 94 misses (its own test code).
+- codeteam: worktree-create.py runs make warm for zone lanes when MOOT_SWIFT_XCODE=1 (timeout 900 s set on the global
+  WorktreeCreate hook in ~/.claude/settings.json, backup saved/claude-settings-before-worktree-timeout-2026-10-23.json);
+  moot.toml [env] MOOT_SWIFT_XCODE=1 (every team-moot session, Nagatha's gate included: 2.4); the 70% prompt is no longer
+  posted to the inbox; the zone guard allows test-shape, test-times, pg-up, pg-down; codeteam branch-audit lists
+  branches outside Bob's rule here and on GitHub (moot.toml branch_allow = unit/*, rebuild/*); first run: clean, 47 = 47.
+- make test-shape today: 27 Rust crates off (AriaMcpKit 121 programs, PersistenceKit 63, CorpusKit 59, GLK migrations 46,
+  NeuronKit 39, ...); XCTest in ModelRuntimeKit 5, FactExtractionKit 1, seed-generator 6. GeniusLocusKit and LocusKit
+  main crates in shape.
+- make test-times, SynapseKit/rust: 381 tests in 27 s under nextest; 5 over 5 s (two 10k-record cap tests 26 s each,
+  hnsw build tests 24.5 s and 15.3 s, a mih bulk build 7.4 s).
+- Not done: 2.5 checked by a real two-worktree app build; 2.6 the apps/mootx01 hang (gate H logs are gone; reproduce in
+  step 3); whether COMPILATION_CACHE_LIMIT_SIZE=200G actually trims (cache is 3.8 GB); GeniusLocusKit Developer.
 
 Order: 2.1 (small, proves the cache), 2.2 (the big one, decides 2.3 and 2.4), 2.3, 2.4, 2.5, 2.6, 2.7, 2.8,
 2.9, 2.10. 2.2 is the only one that can fail as designed; if both routes fail, it comes back to Bob before

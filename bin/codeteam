@@ -3180,6 +3180,48 @@ def cmd_compact_now(t: Team, args):
     say_line(f"{n}: resumed after /compact")
 
 
+def cmd_branch_audit(t: Team, args):
+    """Branches that Bob's rule (2026-10-23) does not allow, here and on GitHub. The rule:
+    GitHub mirrors the machine, and when work is idle the only branches are stable/1.0.x,
+    develop/1.1.x, exchange, integration, one lane/<lane> per lane, the pins other teams
+    check out (pin/*), and work in progress. Work in progress here means a branch that a
+    worktree has checked out, or a name matching the manifest's `branch_allow` globs.
+    Lists, never deletes; exits 1 when there is anything to clean up."""
+    import fnmatch
+    team = load_team(t)
+    repo = str(t.repo)
+    def lines(*a):
+        r = subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True)
+        return [l for l in r.stdout.splitlines() if l]
+    keep = {"stable/1.0.x", "develop/1.1.x", t.exchange, t.integration} | {f"lane/{n}" for n in team["lanes"]}
+    allow = ["pin/*", *t.m.get("branch_allow", [])]
+    checked_out = {l.split(" ", 1)[1].replace("refs/heads/", "") for l in lines("worktree", "list", "--porcelain")
+                   if l.startswith("branch ")}
+    local = {l.split()[1]: l.split()[0] for l in lines("for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads")}
+    remote = {}
+    for l in lines("ls-remote", "--heads", "origin"):
+        sha, ref = l.split()
+        remote[ref.replace("refs/heads/", "")] = sha
+    ok = lambda b: b in keep or b in checked_out or any(fnmatch.fnmatch(b, g) for g in allow)
+    extra_local = sorted(b for b in local if not ok(b))
+    extra_remote = sorted(b for b in remote if not ok(b))
+    unmirrored = sorted(b for b in local if ok(b) and b not in checked_out - keep and remote.get(b) != local[b])
+    print(f"branches: {len(local)} here, {len(remote)} on GitHub; allowed by the rule: "
+          f"{sum(1 for b in local if ok(b))} here")
+    for title, items in (("here, not allowed", extra_local), ("on GitHub, not allowed", extra_remote),
+                         ("allowed but GitHub differs (or lacks it)", unmirrored)):
+        if items:
+            print(f"{title}: {len(items)}")
+            for b in items[:60]:
+                print(f"  {b}")
+            if len(items) > 60:
+                print(f"  ... and {len(items) - 60} more")
+    if not (extra_local or extra_remote or unmirrored):
+        print("clean: only the allowed branches, and GitHub matches")
+        return 0
+    return 1
+
+
 def cron_lock(t, wait=True):
     """The lock wake and tick share, so neither saves a stale registry over the
     other. Held until the process exits. With wait=False, None when it is held."""
@@ -3807,6 +3849,7 @@ def main():
     sp = p("sleep")
     sp.add_argument("name")
     sp.add_argument("--force", action="store_true")
+    p("branch-audit")
     sp = p("compact-now")
     sp.add_argument("session")
     sp.add_argument("transcript", nargs="?", default="")
@@ -3890,7 +3933,7 @@ def main():
      "repin": cmd_repin, "trust": cmd_trust, "watch": cmd_watch,
      "link-guides": cmd_link_guides, "roles": cmd_roles, "rotate": cmd_rotate, "unit": cmd_unit,
      "squash": cmd_squash, "backup": cmd_backup, "ready": cmd_ready, "register": cmd_register, "nudge": cmd_nudge, "await": cmd_await,
-     "tick": cmd_tick, "wake": cmd_wake, "sweep": cmd_sweep, "sweep-accepted": cmd_sweep_accepted, "patrol": cmd_patrol, "compact-now": cmd_compact_now, "procreg": cmd_procreg,
+     "tick": cmd_tick, "wake": cmd_wake, "sweep": cmd_sweep, "sweep-accepted": cmd_sweep_accepted, "patrol": cmd_patrol, "compact-now": cmd_compact_now, "branch-audit": cmd_branch_audit, "procreg": cmd_procreg,
      "approve": cmd_approve, "retire": cmd_retire}[a.cmd](t, a)
 
 
