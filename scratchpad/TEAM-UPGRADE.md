@@ -88,6 +88,9 @@ organised in job packages (shared, finders, extractor, judge, oracle, lab, tests
   aimodel: 13 landed unit branches to delete here and on GitHub; 3 others outside the rule (not codeteam's
   kind, reported): backup/pre-large-file-strip-2026-10-11, mini-status (its content is in main), p1/key-and-actors
   (93 commits, 10-11, not landed). main is 8 and lane/testing 2 commits ahead of GitHub.
+  Done 00:59: the 13 deleted here and on GitHub by the sweep; the 3 others saved in
+  saved/aimodel-branches-before-cleanup-2026-10-24.bundle (+ .txt with their commits), then deleted; main and
+  lane/testing pushed (fast-forward). branch-audit aimodel: clean, 22 = 22 (main, 4 lanes, 17 checked out).
 - L3/L4 test flow: lab-discipline.md gains "Tests" (pre-flight picks and proves, coder uses, post-flight runs only
   the changed functions' tests, levels above trust; the 5-second rule fitted to python -m unittest; a test never
   calls a paid model or a host; test times from the apparatus). Backup saved/aimodel-lab-discipline-before-tests-2026-10-24.md.
