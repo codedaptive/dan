@@ -880,6 +880,12 @@ def common_values(t):
         "designer_channel": (t.assistant_channel(t.designers()[0]) if t.designers() else t.general),
         "rulings": t.rulings, "deciders": ", ".join(deciders(t)),
         "questions": t.home / "questions.md",
+        "settled": t.home / "settled.md",
+        "open_route": (f"send it to {t.designers()[0]} as a REQUEST on `{t.assistant_channel(t.designers()[0])}`, with the "
+                       "coordinator's checks, your own and your recommendation" if t.designers() else
+                       f"add one line to `{t.home / 'questions.md'}`, oldest first, starting `- `, with a short id, the "
+                       "question, your recommendation and `checked:` naming what was checked; the status bar shows the "
+                       "user the oldest one"),
         "status_file": t.home / "status.md",
         "target": t.target, "branch_rows": branch_rows(t),
         "review_note": (f" and asks {t.guard} to review it" if t.guard and t.guard_per == "push" else ""),
@@ -968,9 +974,29 @@ def folders_section(t, team, name):
             f"and after each push-up or finished job:\n\n{steps_txt}\n")
 
 
+SETTLED_HEADER = """# Settled by spec
+
+Decisions the specs, rulings and house rules already settle, so nobody asks the user. One entry per
+decision, numbered S-1, S-2, ... and never renumbered. The orchestrator writes an entry when it
+confirms or amends a coordinator's recommendation; the designer writes one when a question it was
+sent turns out settled. Check this file before asking.
+
+Entry form:
+
+    ## S-<n>. <the decision, one line>
+    - Date / asker / decided by: <date> / <session> / <who> (confirmed | amended)
+    - Question: <one line>
+    - Answer: <one or two lines>
+    - Settled by: <doc:line (section)>, <ruling number>
+    - Gap: none | <doc section, sent to its owner>
+"""
+
+
 def render_roles(t, team):
     outd = t.home / "roles"
     outd.mkdir(parents=True, exist_ok=True)
+    if not (t.home / "settled.md").exists():   # the settled-by-spec ledger (the user, 2026-10-24)
+        (t.home / "settled.md").write_text(SETTLED_HEADER)
     lanes = team["lanes"]
     common = common_values(t)
     rows = "\n".join(
