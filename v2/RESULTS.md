@@ -59,6 +59,10 @@ and checks the result. At 04:20 it passed in 237 s:
 5 of 16 messages were still waiting: duplicates from channel reading (finding 10). The team was
 then taken down with `--close`.
 
+After the role files were also rewritten to say "read messages from the [codeteam] prompts, each
+once", a second run at 04:26 passed in 241 s. That run had 11 tests on main, the two feature commits,
+and 2 of 13 messages left waiting (down from 5 of 16).
+
 On main after the runs: 7 commits, one per feature (`git -C ~/devlop/sandbox/smoke-project log main`),
 and the full suite passes (13 tests after task 3). Main is local only; Orc noted itself that origin was not pushed.
 

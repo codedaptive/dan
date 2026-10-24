@@ -11,7 +11,9 @@ dispatch plane = the runtime, intelligence plane = GeniusLocus, i.e. moot).
 
 - 2026-10-24 05:00: phases 1, 3, 5 and 6 done on the smoke project, phase 2's interim transport and phase 4's
   messaging done (moot push waits on moot); phase 7 (a copy of fulcrum) running. Built overnight while Bob slept;
-  see v2/README.md, v2/DECISIONS.md (every choice and what was not chosen) and v2/RESULTS.md.
+  see v2/MORNING.md first, then v2/RESULTS.md, v2/DECISIONS.md (every choice and what was not chosen), v2/README.md.
+  Phase 7 done 04:12 (fulcrum copy baseline). A repeatable smoke run (v2/smoke/run.py) passes from scratch.
+  Next: phase 8 (forge studies v2), moot push transport, v2 role templates, events instead of polling.
 - codeteam v1 keeps running moot, aimodel, bench and forge throughout. v2 touches only its own sandbox.
 
 ## The three layers
@@ -41,7 +43,7 @@ dispatch plane = the runtime, intelligence plane = GeniusLocus, i.e. moot).
 | 4 (done on the interim store) | Messaging on moot | requests, answers, notes, the settled ledger's traffic over moot; v1's channel files and watcher gone |
 | 5 (done) | State-driven scheduling | the lane cap, wake, sleep, patrol and driven compaction on herdr's real state |
 | 6 (done) | Smoke runs | the scripted tasks pass end to end, repeatably |
-| 7 (running) | fulcrum copy | one real mission (test baseline) run by a v2 team on the copy |
+| 7 (done: read-only test baseline, 3 lanes) | fulcrum copy | one real mission (test baseline) run by a v2 team on the copy |
 | 8 | Hand-off to forge | the forge team studies v2 and writes how forge assimilates it |
 
 ## Decisions
