@@ -9,7 +9,9 @@ dispatch plane = the runtime, intelligence plane = GeniusLocus, i.e. moot).
 
 ## Where we are
 
-- Step 1 (herdr primitives) in progress. Decisions made (below).
+- 2026-10-24 05:00: phases 1, 3, 5 and 6 done on the smoke project, phase 2's interim transport and phase 4's
+  messaging done (moot push waits on moot); phase 7 (a copy of fulcrum) running. Built overnight while Bob slept;
+  see v2/README.md, v2/DECISIONS.md (every choice and what was not chosen) and v2/RESULTS.md.
 - codeteam v1 keeps running moot, aimodel, bench and forge throughout. v2 touches only its own sandbox.
 
 ## The three layers
@@ -33,13 +35,13 @@ dispatch plane = the runtime, intelligence plane = GeniusLocus, i.e. moot).
 | # | Phase | Done means |
 |---|---|---|
 | 0 | Decisions | Bob's answers below |
-| 1 | herdr primitives | herdr installed; on the smoke project: a Claude session started in a pane, its state seen working -> idle -> blocked, a prompt delivered and refused while blocked, a server restart restoring the session; our hooks unaffected |
-| 2 | Messaging transport | Interim: a message recorded in moot (QueueKit item) and delivered with herdr `agent prompt`; the transport behind one interface. Later, when moot has MCP push: the same message delivered by push, nothing else changed |
-| 3 | v2 skeleton | `codeteam2 launch` builds a team's workspace in herdr from the manifest; roles, hooks and the zone guard as in v1 |
-| 4 | Messaging on moot | requests, answers, notes, the settled ledger's traffic over moot; v1's channel files and watcher gone |
-| 5 | State-driven scheduling | the lane cap, wake, sleep, patrol and driven compaction on herdr's real state |
-| 6 | Smoke runs | the scripted tasks pass end to end, repeatably |
-| 7 | fulcrum copy | one real mission (test baseline) run by a v2 team on the copy |
+| 1 (done) | herdr primitives | herdr installed; on the smoke project: a Claude session started in a pane, its state seen working -> idle -> blocked, a prompt delivered and refused while blocked, a server restart restoring the session; our hooks unaffected |
+| 2 (interim done) | Messaging transport | Interim: a message recorded in moot (QueueKit item) and delivered with herdr `agent prompt`; the transport behind one interface. Later, when moot has MCP push: the same message delivered by push, nothing else changed |
+| 3 (done) | v2 skeleton | `codeteam2 launch` builds a team's workspace in herdr from the manifest; roles, hooks and the zone guard as in v1 |
+| 4 (done on the interim store) | Messaging on moot | requests, answers, notes, the settled ledger's traffic over moot; v1's channel files and watcher gone |
+| 5 (done) | State-driven scheduling | the lane cap, wake, sleep, patrol and driven compaction on herdr's real state |
+| 6 (done) | Smoke runs | the scripted tasks pass end to end, repeatably |
+| 7 (running) | fulcrum copy | one real mission (test baseline) run by a v2 team on the copy |
 | 8 | Hand-off to forge | the forge team studies v2 and writes how forge assimilates it |
 
 ## Decisions
