@@ -7,7 +7,7 @@ layout and the better build system."
 
 ## Where we are
 
-- Step: survey done (below); waiting on Bob's first decision (aimodel's lanes).
+- Step 1 (aimodel) in progress. Bob 10-24: keep the four job lanes (no folder zones).
 - team-aimodel, team-bench, team-forge: halted (HALTED file), no sessions running. Fulcrum has no team.
 - Known constraint (handoff 10-23): "Leave team-aimodel alone: its Training run is not safe to restart."
   To confirm with Bob before aimodel relaunches.
@@ -65,10 +65,11 @@ organised in job packages (shared, finders, extractor, judge, oracle, lab, tests
 | When | Decision | By |
 |---|---|---|
 | 2026-10-24 | Order: aimodel, bench, forge, fulcrum | Bob |
+| 2026-10-24 | aimodel keeps its four job lanes working across the repo; it gets every other piece | Bob |
 
 ## Open questions for Bob (asked one at a time)
 
-1. aimodel's lanes: keep the four job lanes working across the repo, or cut zones by folder like moot?
+1. (decided 10-24: keep job lanes)
 2. aimodel's training run: is it safe to relaunch the team now?
 3. The Swift helper for bench, forge, fulcrum: one shared copy in codeteam, or a copy in each repo?
 
@@ -77,7 +78,23 @@ organised in job packages (shared, finders, extractor, judge, oracle, lab, tests
 | # | Step | Status | Done means |
 |---|---|---|---|
 | 0 | Survey | done | This file |
-| 1 | aimodel | not started | Its pieces from the table above in place; a lane run proves them |
+| 1 | aimodel | in progress | Its pieces from the table above in place; a lane run proves them |
+
+### Step 1, aimodel: done so far (10-24)
+
+- L7: codeteam's kept list is per team now (kept_branches: base, exchange and integration for factory teams,
+  lane branches, manifest branch_keep; moot.toml branch_keep = stable/1.0.x). The sweep also counts a unit as
+  landed when its lane or the target holds its version of every file it changed (units land by squash).
+  aimodel: 13 landed unit branches to delete here and on GitHub; 3 others outside the rule (not codeteam's
+  kind, reported): backup/pre-large-file-strip-2026-10-11, mini-status (its content is in main), p1/key-and-actors
+  (93 commits, 10-11, not landed). main is 8 and lane/testing 2 commits ahead of GitHub.
+- L3/L4 test flow: lab-discipline.md gains "Tests" (pre-flight picks and proves, coder uses, post-flight runs only
+  the changed functions' tests, levels above trust; the 5-second rule fitted to python -m unittest; a test never
+  calls a paid model or a host; test times from the apparatus). Backup saved/aimodel-lab-discipline-before-tests-2026-10-24.md.
+- B2: aimodel.toml and bench.toml [env] MOOT_SWIFT_XCODE=1 for builds of the pinned MOOT (effective once the pins
+  reach a commit with the new system).
+- Not done: L4 agents. aimodel's subagents are the 10-14 legacy set (smythe5, adams5, ...); the rule above carries
+  the test flow to them. Python test timing: the lab builds its own apparatus (its Rule 4), as a relaunch task.
 | 2 | bench | not started | Same |
 | 3 | forge | not started | Same |
 | 4 | fulcrum | not started | Team created, then same |

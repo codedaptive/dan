@@ -16,6 +16,7 @@ lane_effort = "high"
 gate = "make check-gates BASE={target}"
 # Work-in-progress branches allowed beside the rule's fixed set (codeteam branch-audit, 2026-10-23).
 branch_allow = ["unit/*", "rebuild/*"]
+branch_keep = ["stable/1.0.x"]   # permanent besides base, exchange, integration and lane/* (Bob 2026-10-23)
 lane_permission_mode = "auto"
 # Orc-Moot routes across worktrees.
 orc_permission_mode = "bypassPermissions"

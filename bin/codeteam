@@ -3235,6 +3235,17 @@ def cmd_branch_audit(t: Team, args):
     return 1
 
 
+def kept_branches(t, team):
+    """The team's permanent branches under Bob's rule (2026-10-23): its base, exchange and
+    integration (factory teams), one branch per lane, and the manifest's `branch_keep`
+    (moot: stable/1.0.x)."""
+    keep = {t.base, *t.m.get("branch_keep", [])}
+    if not t.lab:
+        keep |= {t.exchange, t.integration}
+    keep |= {lane_branch(t, n, r) for n, r in team["lanes"].items() if not r.get("ref")}
+    return keep
+
+
 def branch_leftovers(t, team):
     """(here not allowed, GitHub not allowed, allowed but not mirrored, counts) for branch-audit
     and patrol."""
@@ -3243,7 +3254,7 @@ def branch_leftovers(t, team):
     def lines(*a):
         r = subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True)
         return [l for l in r.stdout.splitlines() if l]
-    keep = {"stable/1.0.x", "develop/1.1.x", t.exchange, t.integration} | {f"lane/{n}" for n in team["lanes"]}
+    keep = kept_branches(t, team)
     allow = ["pin/*", *t.m.get("branch_allow", [])]
     checked_out = {l.split(" ", 1)[1].replace("refs/heads/", "") for l in lines("worktree", "list", "--porcelain")
                    if l.startswith("branch ")}
@@ -3269,9 +3280,10 @@ SWEEP_BRANCH_KINDS = ("worktree-*", "unit/*")
 def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
     """Bob's rule (2026-10-23): no leftover branches when work is done, here or on GitHub.
     Deletes a codeteam-made branch (SWEEP_BRANCH_KINDS) that no worktree has checked out once
-    its work has landed: its tip is in a kept branch (exchange, integration, develop/1.1.x,
-    stable/1.0.x, a lane/<lane>), or, for worktree-<id>, a squash with the trailer
-    `Worktree: <id>` is in a lane or exchange (last 60 days). Its GitHub copy goes too when
+    its work has landed: its tip is in a kept branch (kept_branches), or, for worktree-<id>, a
+    squash with the trailer `Worktree: <id>` is in a lane or exchange (last 60 days), or, for
+    unit/<lane>/<f>, its lane or the team's target holds the branch's version of every file it
+    changed (a squash). Its GitHub copy goes too when
     that copy has landed as well. A branch whose work has not landed stays."""
     import fnmatch
     repo = str(t.repo)
@@ -3279,8 +3291,7 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
         r = subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True)
         return [l for l in r.stdout.splitlines() if l] if r.returncode == 0 else []
     local = {l.split()[1]: l.split()[0] for l in git_lines("for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads")}
-    keep = [b for b in ("stable/1.0.x", "develop/1.1.x", t.exchange, t.integration,
-                        *(f"lane/{n}" for n in team["lanes"])) if b in local]
+    keep = [b for b in sorted(kept_branches(t, team)) if b in local]
     checked_out = {l.split(" ", 1)[1].replace("refs/heads/", "") for l in git_lines("worktree", "list", "--porcelain")
                    if l.startswith("branch ")}
     github = t.backup and subprocess.run(["git", "-C", repo, "remote", "get-url", "origin"],
@@ -3295,10 +3306,21 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
     for k in keep:
         merged.update(git_lines("for-each-ref", f"--merged={k}", "--format=%(refname:short)", "refs/heads"))
     squashed = set()
-    lane_refs = [k for k in keep if k.startswith("lane/") or k == t.exchange]
+    lane_refs = [k for k in keep if k.startswith(t.prefix) or k == t.target]
     if lane_refs:
         squashed = set(" ".join(git_lines("log", *lane_refs, "--since=60.days",
                                           "--format=%(trailers:key=Worktree,valueonly)")).split())
+
+    def content_in(sha, k):
+        """Every file the branch changed since it left k holds the branch's version in k:
+        the branch was squashed into k (how units land in their lane)."""
+        base = subprocess.run(["git", "-C", repo, "merge-base", k, sha], capture_output=True, text=True).stdout.strip()
+        if not base:
+            return False
+        names = lambda a, b: set(subprocess.run(["git", "-C", repo, "diff", "--name-only", "--no-renames", a, b],
+                                                capture_output=True, text=True).stdout.split("\n")) - {""}
+        changed = names(base, sha)
+        return not changed or not (changed & names(k, sha))
 
     def landed(name, sha):
         if name.startswith("worktree-") and name.removeprefix("worktree-") in squashed:
@@ -3307,8 +3329,14 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
             return True
         if subprocess.run(["git", "-C", repo, "cat-file", "-e", f"{sha}^{{commit}}"], capture_output=True).returncode:
             return False       # GitHub holds a commit this repo lacks: never delete it unseen
-        return any(subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor", sha, k]).returncode == 0
-                   for k in keep)
+        if any(subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor", sha, k]).returncode == 0
+               for k in keep):
+            return True
+        if name.startswith("unit/"):
+            parts = name.split("/")
+            homes = [k for k in (t.prefix + parts[1] if len(parts) > 2 else "", t.target) if k in keep]
+            return any(content_in(sha, k) for k in homes)
+        return False
     n = 0
     for b in sorted(set(local) | set(remote)):
         if not ours(b):

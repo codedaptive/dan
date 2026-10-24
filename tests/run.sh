@@ -150,16 +150,25 @@ git -C $B branch worktree-agent-t1 $L0                                          
 git -C $B branch worktree-agent-t2 $(G -C $B commit-tree $TR -p $L0 -m 'lead work, not landed')
 git -C $B branch worktree-agent-t3 $(G -C $B commit-tree $TR -p $L0 -m 'lead work, squashed')
 git -C $B branch hand/made $L0                                                      # not a codeteam kind
-git -C $B update-ref refs/heads/lane/AKit $(G -C $B commit-tree $TR -p $L0 -m "$(printf 'squash of t3\n\nWorktree: agent-t3')")
+# a unit squashed into its lane (same file contents, different commit) and one that was not
+echo f9 > $T/ct-f9; F9=$(git -C $B hash-object -w $T/ct-f9)
+T9=$( { printf '100644 blob %s\tf9\n' $F9; git -C $B ls-tree 'lane/AKit^{tree}'; } | git -C $B mktree)
+git -C $B branch unit/AKit/f9 $(G -C $B commit-tree $T9 -p $L0 -m 'unit f9 work')
+echo f8 > $T/ct-f8; F8=$(git -C $B hash-object -w $T/ct-f8)
+T8=$( { printf '100644 blob %s\tf8\n' $F8; git -C $B ls-tree 'lane/AKit^{tree}'; } | git -C $B mktree)
+git -C $B branch unit/AKit/f8 $(G -C $B commit-tree $T8 -p $L0 -m 'unit f8 work, never squashed')
+git -C $B update-ref refs/heads/lane/AKit $(G -C $B commit-tree $T9 -p $L0 -m "$(printf 'squash of t3 and f9\n\nWorktree: agent-t3')")
 git -C $B push -q origin worktree-agent-t1 worktree-agent-t2 hand/made 2>/dev/null
-check "sweep-branches --dry-run deletes nothing" "$CT sweep-branches moot.toml --dry-run | grep -q '2 landed branches would be deleted' && git -C $B rev-parse -q --verify worktree-agent-t1 >/dev/null"
+check "sweep-branches --dry-run deletes nothing" "$CT sweep-branches moot.toml --dry-run | grep -q '3 landed branches would be deleted' && git -C $B rev-parse -q --verify worktree-agent-t1 >/dev/null"
 $CT sweep-branches moot.toml >/dev/null 2>&1
 git -C $B update-ref refs/heads/lane/AKit $L0
 check "a landed request branch goes here and on GitHub" "! git -C $B rev-parse -q --verify worktree-agent-t1 >/dev/null && ! git -C repos/github/mootx01-ee.git rev-parse -q --verify worktree-agent-t1 >/dev/null"
 check "a squash-landed request branch goes (Worktree: trailer)" "! git -C $B rev-parse -q --verify worktree-agent-t3 >/dev/null"
 check "unlanded work stays, here and on GitHub" "git -C $B rev-parse -q --verify worktree-agent-t2 >/dev/null && git -C repos/github/mootx01-ee.git rev-parse -q --verify worktree-agent-t2 >/dev/null"
+check "a unit squashed into its lane goes (same contents)" "! git -C $B rev-parse -q --verify unit/AKit/f9 >/dev/null"
+check "a unit never squashed stays" "git -C $B rev-parse -q --verify unit/AKit/f8 >/dev/null"
 check "a branch codeteam did not make stays" "git -C $B rev-parse -q --verify hand/made >/dev/null && git -C repos/github/mootx01-ee.git rev-parse -q --verify hand/made >/dev/null"
-git -C $B branch -D -q worktree-agent-t2 hand/made; git -C $B push -q origin --delete worktree-agent-t2 hand/made 2>/dev/null
+git -C $B branch -D -q worktree-agent-t2 hand/made unit/AKit/f8; git -C $B push -q origin --delete worktree-agent-t2 hand/made 2>/dev/null
 
 # --- lane cap: at the cap, the done lane quiet longest makes room; first come, first served
 cp $R/team/registry.json reg.save 2>/dev/null || echo '{}' > reg.save

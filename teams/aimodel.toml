@@ -26,6 +26,9 @@ links = ["moot", "bench"]
 # Moot at integration, on branch pin/aimodel. Refresh with: codeteam repin aimodel.toml moot
 [env]
 MOOT_CHECKOUT = "{root}/moot/current"
+# Builds of the pinned MOOT go through xcodebuild with the shared compile cache, never swift build
+# into the pin (moot's scripts/moot-test reads it; a pin older than exchange 5094776393 ignores it).
+MOOT_SWIFT_XCODE = "1"
 
 # The clone lives in the team folder. The two non-Git support folders stay at their
 # known locations in ~/devlop (the lab's code names them by fixed path on both
