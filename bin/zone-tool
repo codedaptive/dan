@@ -59,6 +59,13 @@ def code_hash(root):
         if p.is_file():
             h.update(rel.encode())
             h.update(p.read_bytes())
+    # Checkouts outside the worktree that the code builds against (fulcrum's ../moot-pin):
+    # their commit is part of the code, so moving a pin makes the record stale (2026-10-24).
+    for rel in os.environ.get("ZONE_KEY_DIRS", "").split(":"):
+        if rel.strip():
+            head = subprocess.run(["git", "-C", str((root / rel.strip()).resolve()), "rev-parse", "HEAD"],
+                                  capture_output=True, text=True).stdout.strip()
+            h.update(f"{rel.strip()}={head}".encode())
     return h.hexdigest()
 
 

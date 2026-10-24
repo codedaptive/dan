@@ -33,7 +33,7 @@ branch_allow = ["unit/*"]
 [[pins]]
 name = "moot"
 repo = "/Users/bob/devlop/.repos/mootx01-ee.git"
-ref = "d9ec076ac89e83f3e531c5190ed31f7d670edf66"
+ref = "53c62ab074e7d47ff9b039ced0989ef2586ee601"
 
 # codeteam puts this link beside every worktree it makes (and beside the base checkout).
 [root_links]
@@ -42,6 +42,8 @@ moot-pin = "{root}/moot/current"
 [env]
 MOOT_SWIFT_XCODE = "1"
 ZONE_TEST_FLAGS = "--cached --single --timeout 5400"
+# The moot pin is part of the code a test record covers: repinning makes records stale.
+ZONE_KEY_DIRS = "../moot-pin"
 # A package lane's zone tests (make zone-test): its package through xcodebuild and the cache.
 ZONE_TEST = "python3 /Users/bob/devlop/codeteam/bin/swift-test-xcode $(ZONE)"
 
