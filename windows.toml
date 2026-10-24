@@ -47,3 +47,23 @@ members = ["forge:orc", "forge:Designer-Forge"]
 name = "Forge-Workers"
 profile = "Silver Aerogel"
 members = ["forge:lanes"]
+
+[[window]]
+name = "Forge-Leadership"
+profile = "Pro"
+members = ["forge:Kong", "forge:Nagatha"]
+
+[[window]]
+name = "Fulcrum-Design"
+profile = "Grass"
+members = ["fulcrum:orc"]
+
+[[window]]
+name = "Fulcrum-Leadership"
+profile = "Pro"
+members = ["fulcrum:Kong", "fulcrum:Nagatha"]
+
+[[window]]
+name = "Fulcrum-Workers"
+profile = "Silver Aerogel"
+members = ["fulcrum:lanes"]
