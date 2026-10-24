@@ -9,7 +9,7 @@ dispatch plane = the runtime, intelligence plane = GeniusLocus, i.e. moot).
 
 ## Where we are
 
-- Step 0: this plan, waiting on Bob's first decisions.
+- Step 1 (herdr primitives) in progress. Decisions made (below).
 - codeteam v1 keeps running moot, aimodel, bench and forge throughout. v2 touches only its own sandbox.
 
 ## The three layers
@@ -34,7 +34,7 @@ dispatch plane = the runtime, intelligence plane = GeniusLocus, i.e. moot).
 |---|---|---|
 | 0 | Decisions | Bob's answers below |
 | 1 | herdr primitives | herdr installed; on the smoke project: a Claude session started in a pane, its state seen working -> idle -> blocked, a prompt delivered and refused while blocked, a server restart restoring the session; our hooks unaffected |
-| 2 | MCP push and QueueKit | How MCP push reaches a running Claude Code session, checked, not assumed; a message written to a QueueKit queue reaches the right session and its answer comes back |
+| 2 | Messaging transport | Interim: a message recorded in moot (QueueKit item) and delivered with herdr `agent prompt`; the transport behind one interface. Later, when moot has MCP push: the same message delivered by push, nothing else changed |
 | 3 | v2 skeleton | `codeteam2 launch` builds a team's workspace in herdr from the manifest; roles, hooks and the zone guard as in v1 |
 | 4 | Messaging on moot | requests, answers, notes, the settled ledger's traffic over moot; v1's channel files and watcher gone |
 | 5 | State-driven scheduling | the lane cap, wake, sleep, patrol and driven compaction on herdr's real state |
@@ -47,10 +47,10 @@ dispatch plane = the runtime, intelligence plane = GeniusLocus, i.e. moot).
 | When | Decision | By |
 |---|---|---|
 | 2026-10-24 | Build codeteam v2 on herdr; moot as messaging; smoke project and a fulcrum copy only; then forge studies it | Bob |
+| 2026-10-24 | v2 in Python, reusing v1's zone guard, zone-tool, sweep and hooks | Bob |
+| 2026-10-24 | MCP push: the MCP specification now has a push message, and Claude Code already supports it. moot gains push support in the coming weeks (on moot's ledger of planned work). Until then v2 carries messages through moot's records plus herdr's `agent prompt`, built so the transport switches to moot push without changing the rest | Bob |
+| 2026-10-24 | v2 lives in the codeteam repo (v2/ and bin/codeteam2), sharing the hooks and zone-tool with v1 | codeteam session (default; Bob may move it) |
 
 ## Open questions for Bob (one at a time)
 
-1. Language for v2: Python like v1 (fast, reuses the zone guard, zone-tool and sweep) or Swift / Rust
-   (closer to forge's charter)?
-2. MCP push: which mechanism do you mean (I have not found it in moot's code yet)?
-3. Where v2 lives: a new repo, or a v2 folder inside codeteam?
+1. (decided: Python)  2. (decided: MCP spec push; moot adds it in the coming weeks)  3. (default: inside codeteam)
