@@ -7,7 +7,7 @@ layout and the better build system."
 
 ## Where we are
 
-- Step 1 (aimodel) in progress. Bob 10-24: keep the four job lanes (no folder zones).
+- Step 1 (aimodel) done 01:01: relaunched (Bob: safe to start). Step 2 (bench) next.
 - team-aimodel, team-bench, team-forge: halted (HALTED file), no sessions running. Fulcrum has no team.
 - Known constraint (handoff 10-23): "Leave team-aimodel alone: its Training run is not safe to restart."
   To confirm with Bob before aimodel relaunches.
@@ -66,11 +66,12 @@ organised in job packages (shared, finders, extractor, judge, oracle, lab, tests
 |---|---|---|
 | 2026-10-24 | Order: aimodel, bench, forge, fulcrum | Bob |
 | 2026-10-24 | aimodel keeps its four job lanes working across the repo; it gets every other piece | Bob |
+| 2026-10-24 | aimodel safe to restart; relaunched 01:01 with the resume + test-timing request to Orc-Aimodel | Bob |
 
 ## Open questions for Bob (asked one at a time)
 
 1. (decided 10-24: keep job lanes)
-2. aimodel's training run: is it safe to relaunch the team now?
+2. (decided 10-24: safe; relaunched)
 3. The Swift helper for bench, forge, fulcrum: one shared copy in codeteam, or a copy in each repo?
 
 ## Steps
@@ -78,7 +79,7 @@ organised in job packages (shared, finders, extractor, judge, oracle, lab, tests
 | # | Step | Status | Done means |
 |---|---|---|---|
 | 0 | Survey | done | This file |
-| 1 | aimodel | in progress | Its pieces from the table above in place; a lane run proves them |
+| 1 | aimodel | done (relaunched 10-24 01:01) | Its pieces from the table above in place; a lane run proves them |
 
 ### Step 1, aimodel: done so far (10-24)
 
@@ -98,6 +99,9 @@ organised in job packages (shared, finders, extractor, judge, oracle, lab, tests
   reach a commit with the new system).
 - Not done: L4 agents. aimodel's subagents are the 10-14 legacy set (smythe5, adams5, ...); the rule above carries
   the test flow to them. Python test timing: the lab builds its own apparatus (its Rule 4), as a relaunch task.
+- Relaunched 01:01: HALTED removed (saved/HALTED-team-aimodel-removed-2026-10-24), Orc-Aimodel fresh, request posted:
+  resume lanes from their notes, the Tests section, the branch changes, and one task: a reusable test-timing
+  command, then slow tests fixed or given their reason.
 | 2 | bench | not started | Same |
 | 3 | forge | not started | Same |
 | 4 | fulcrum | not started | Team created, then same |
