@@ -182,18 +182,18 @@ class Runtime:
         for s in self.team.sessions():
             p = panes.get(s.agent)
             if not p:
-                out[s.key] = ("absent", None)
+                out[s.key] = ("absent", None, None)
                 continue
             a = agents.get(p["pane_id"])
             if not a:
-                out[s.key] = ("absent", p["pane_id"])
+                out[s.key] = ("absent", p["pane_id"], None)
                 continue
             if a.get("name") != s.agent:
                 try:
                     self.herdr.agent_rename(p["pane_id"], s.agent)
                 except HerdrError as e:
                     self.log(f"rename {s.key}: {e}")
-            out[s.key] = (a.get("agent_status", "unknown"), p["pane_id"])
+            out[s.key] = (a.get("agent_status", "unknown"), p["pane_id"], a.get("state_change_seq"))
         return out
 
     # ------------------------------------------------------------------ actions
@@ -248,7 +248,7 @@ class Runtime:
             return
         self.store.mark(mid, "delivered")
         rec = st.setdefault(s.key, {})
-        rec.update({"delivered_at": ts(), "awaiting_turn": True, "last_mid": mid})
+        rec.update({"delivered_at": ts(), "awaiting_turn": True, "last_mid": mid, "delivered_seq": rec.get("seq")})
         self.log(f"deliver #{mid} {m['kind']} to {s.display}")
 
     def redeliver(self, s: Session, mid, st):
@@ -285,6 +285,14 @@ class Runtime:
         status = {k: v[0] for k, v in obs.items()}
         for k, s in status.items():
             rec = st.setdefault(k, {})
+            seq = obs[k][2]
+            # A turn shorter than one poll is missed by state alone: herdr's state_change_seq moving
+            # since the delivery proves the turn happened (found on the fulcrum copy, 2026-10-24).
+            if rec.get("awaiting_turn") and seq is not None and rec.get("delivered_seq") is not None \
+                    and seq > rec["delivered_seq"] + 0:
+                rec["awaiting_turn"] = False
+                rec["first_turn_seen"] = True
+            rec["seq"] = seq
             if rec.get("status") != s:
                 rec.update({"status": s, "state_since": now})
                 if s in ("working", "blocked"):

@@ -165,7 +165,7 @@ def cmd_status(team, rt, a):
           f"{f' (beat {int(age)}s ago)' if age is not None else ''}, lane cap {team.cap}")
     print(f"  {'session':22} {'state':9} {'for':>6}  {'waiting':>7} {'delivered':>9}  pane")
     for s in team.sessions():
-        status, pane = obs.get(s.key, ("absent", None))
+        status, pane = obs.get(s.key, ("absent", None, None))[:2]
         since = st.get(s.key, {}).get("state_since")
         dur = f"{int((now - since) / 60)}m" if since else ""
         c = counts.get(s.key, {})
