@@ -8,7 +8,7 @@ Gate evidence: team-moot/design/Orc-Moot/ledger/reports/test-time-findings.md (s
 
 ## Where we are
 
-- Current step: 2 (not started)
+- Current step: 2 (plan written, waiting on Bob's review)
 - System state: all lanes stopped by Bob (2026-10-23 evening). Nothing launches until step 5.
 - Stray item: empty branch `build-fix` in the moot repo (points at exchange 401062d926, no
   changes, no worktree). Delete when Bob says.
@@ -23,6 +23,38 @@ Gate evidence: team-moot/design/Orc-Moot/ledger/reports/test-time-findings.md (s
 | 3 | Prove it on one zone | not started | One real zone converted: one test program; `make zone-test` runs the zone; a filtered run runs one test; dependencies come from the cache; the guard and test records accept it; before/after times | |
 | 4 | Write the zone mission | not started | Mission written from step 3's worked example, with each zone's inventory; Bob has approved it | |
 | 5 | Launch; zones migrate their tests | not started | One line per zone below, each done with its evidence | |
+
+## Step 2 plan (for Bob's review; nothing built yet)
+
+Facts it rests on (read 2026-10-23 from exchange 401062d926):
+- Rust: every worktree's Makefile exports `CARGO_TARGET_DIR=<worktree>/cargo-target`. The machine's
+  `~/.cargo/config.toml` sets `rustc-wrapper = /opt/homebrew/bin/sccache` (ruling R-262). sccache counts
+  CARGO_TARGET_DIR in its hash, so a plain cargo run never reuses another worktree's compile; codeteam
+  sessions use a wrapper that drops it (`codeteam/bin/sccache-wt/sccache`), 91% Rust hits.
+- Swift: 54 packages; they use each other by path (CorpusKit names 12), plus 5 external packages.
+  `scripts/moot-test` runs `cd <package> && swift test`, so each package compiles its whole dependency
+  tree into its own `.build`. That is the gate's 65 minutes.
+- The set H gate ran in a fresh scratch worktree with no builds.
+
+Each piece: the change, where, and the check that proves it. Done one at a time, in a worktree cut from
+exchange; nothing lands on exchange until Bob says so.
+
+| # | Piece | Change | Check |
+|---|---|---|---|
+| 2.1 | Rust cache for every cargo run | `~/.cargo/config.toml` points at the wrapper that drops CARGO_TARGET_DIR (this Mac only; the repo and Windows builds untouched) | Build one crate in two worktrees through plain make; the second shows nearly all Rust hits in `sccache --show-stats` |
+| 2.2 | Swift: build each module once per worktree (automatic) | Try first: `scripts/moot-test` gives every package one shared build folder per worktree (`swift test --scratch-path <worktree>/.build-swift`). If SwiftPM does not reuse modules across packages that way, try the second route, xcodebuild with one shared DerivedData, and keep whichever passes the check | Build CorpusKit, then PersistenceKit: PersistenceKit compiles only its own code. Both suites pass with the same test counts as today. Going back to CorpusKit rebuilds nothing |
+| 2.3 | Warm start in every new worktree | `make warm` clones exchange's Swift build folder as well as cargo-target (APFS copy-on-write, near-instant, no extra disk) | A fresh worktree's first `make zone-test` compiles only its zone's own code (build log and time) |
+| 2.4 | Warm gate | The integration test run starts from the integration checkout's builds, not a fresh worktree | Swift roots take about their test time plus their own compile, not 7-28 minutes each |
+| 2.5 | DerivedData per worktree | The Mootx01-App and Mootx01-Setup xcodebuild recipes in the Makefile add `-derivedDataPath <worktree>/DerivedData` | Two worktrees build Mootx01-App at the same time; neither touches the other's output or ~/Library |
+| 2.6 | The apps/mootx01 Swift test hang | Find why the process stays up after its tests finish (gate H log), and fix the cause | The suite exits within seconds of its last test |
+| 2.7 | The new test shape, ready for zones | Write the shape down (Rust: one `tests/main.rs` that includes the other files as modules, `autotests = false`, unit tests in `#[cfg(test)]`; Swift: Swift Testing only) and add `make test-shape`, which lists every zone not in the shape | Today it lists AriaMcpKit (121 test programs), PersistenceKit (63), CorpusKit (57) and the rest, and the 12 XCTest files; GeniusLocusKit and LocusKit pass |
+| 2.8 | Slow-test report | `make test-times DIR=<zone>`: every test over 5 seconds with its time. Swift prints per-test times already; Rust needs cargo-nextest (not installed) for the report | It names the known cases: CorpusKit's 39.7 s group, SynapseKit's 10,000-record test, minisign's 11.5 s waits |
+| 2.9 | codeteam fixes before relaunch | The 70% prompt only in the session, never as an inbox message; a feature's branches deleted, here and on GitHub, when its work lands; `zone.mk` warms the new Swift folder | codeteam's test suite, plus a test for each |
+| 2.10 | CE leak in the Makefile | Remove the `benchmark-ee` reference Backporter found | Backporter's leak check passes on the Makefile |
+
+Order: 2.1 (small, proves the cache), 2.2 (the big one, decides 2.3 and 2.4), 2.3, 2.4, 2.5, 2.6, 2.7, 2.8,
+2.9, 2.10. 2.2 is the only one that can fail as designed; if both routes fail, it comes back to Bob before
+anything else is built on it.
 
 ## Checklist: nothing forgotten
 
