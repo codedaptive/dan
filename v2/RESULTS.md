@@ -1,4 +1,4 @@
-# codeteam v2: what ran overnight and what it showed (2026-10-24, 03:20-05:00)
+# codeteam v2: what ran overnight and what it showed (2026-10-24, 03:20-04:20)
 
 Everything ran on the made-up smoke project (`~/devlop/sandbox/smoke-project`, team folder
 `~/devlop/sandbox/team-smoke`). Nothing touched moot, aimodel, bench, forge or fulcrum, apart from
@@ -25,6 +25,26 @@ only one lane can be awake at a time.
 | Driven compaction | `codeteam2 compact-now` queued /compact and the resume line; the loop typed /compact when Orc was idle, and the resume line after the compaction turn ended | under 1 min |
 | Deliberate block: alpha asked you a question (its question tool) | herdr showed `blocked`; after 1 min the loop sent Orc-Smoke a NOTE and showed a herdr notification; I answered in the pane; alpha reported your answer | as designed |
 | herdr server restart (`herdr server stop`, then `codeteam2 up --resume`) | herdr restored the layout (same workspace, tabs, panes and labels); Orc came back with `--resume` and answered from its own memory what tasks 1 and 2 had landed; the loop restarted | about 20 s |
+
+## 2b. A copy of fulcrum (phase 7)
+
+`~/devlop/sandbox/fulcrum-copy` was cloned from `~/devlop/fulcrum` at bbac6eed4. Its origin is a local
+bare repo, so nothing can reach GitHub, and it uses the real team's read-only MOOT pin. The team is
+Orc-Fulcrumcopy plus three package lanes (MindKit, SpineKit, FulcrumAI), with a lane cap of 2. The
+mission was a read-only test baseline: every lane runs `make zone-test` once (xcodebuild through the
+shared compile cache) and reports.
+
+| Lane | Tests | Passed | Failed | Test time | Over 5 s |
+|---|---|---|---|---|---|
+| MindKit | 45 | 45 | 0 | 3.2 s | none |
+| SpineKit | 380 | 377 | 3 | 1.8 s | none |
+| FulcrumAI | 218 | 218 | 0 | 1.0 s | none |
+
+It took 8 minutes from your request to the table for you, including one swap at the cap (FulcrumAI
+out, SpineKit in). The 3 SpineKit failures are in the code, not the runtime: node delete tombstone,
+privacy downgrade retraction, and integrity repair retraction. They may be real, or a sign that
+the MOOT pin I chose last night (53c62ab074, by date) is not the one the code expects. The SpineKit
+lane's report is `team-fulcrumcopy/workcrews/SpineKit/ledger/reports/baseline-zone-test.md`.
 
 On main after the runs: 5 commits, one per feature (`git -C ~/devlop/sandbox/smoke-project log main`),
 and the full suite passes (11 tests). Main is local only; Orc noted itself that origin was not pushed.
@@ -56,6 +76,13 @@ swaps and 5 exits answered automatically.
    each session folder for trust and for those imports before starting it.
 7. **Messages to Bob** were routed to the orchestrator (no session is named Bob). They are now kept for
    you, shown by `codeteam2 status`, and raised as herdr notifications.
+9. **Turns shorter than one poll (2 s) were missed**, so the loop thought a prompt "started no turn" and
+   prompted the same message again. The orchestrator on the fulcrum copy saw #7 three times. Now a turn
+   is also proven by herdr's `state_change_seq` moving since the delivery.
+10. **Two paths to the same message give duplicate replies.** v1's role files tell lanes to read their
+    channel log, and v2 also prompts the message, so SpineKit answered #3 twice. The fix is v2 role
+    templates that drop the watcher and channel-reading steps (one of the next steps; not done tonight,
+    because it changes the templates every team uses).
 8. **A blocking watcher with the old code kept grabbing mail** after a fix, because it was a
    long-running process loaded before the change. That's worth remembering for any live upgrade: stop
    the watchers (`pkill -f "codeteam2 watch"`) after changing `cli.py`.
@@ -68,7 +95,6 @@ swaps and 5 exits answered automatically.
   plugin disabled in that team's settings; I haven't done that.
 - **The stop hook's "no moot note filed" reminder fired for the lanes**, as in v1. That's expected.
 - **Not done tonight:**
-  - the fulcrum copy (phase 7);
   - events instead of polling;
   - the moot push transport, which waits on moot.
 
