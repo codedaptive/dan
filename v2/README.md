@@ -47,3 +47,5 @@ Process commands stay v1's: `codeteam unit|squash|push-up|integrate|promote|appr
 - `codeteam2/cli.py`: the commands.
 - `tests/test_v2.py`: the loop's rules and the store, without herdr.
 - `teams/smoke.toml`, `smoke/claude/`: the smoke team (sandbox only).
+- `smoke/run.py`: a repeatable smoke run (fresh project and team, one task, checked end to end).
+- `codeteam2/transport.py`: how a message reaches a session (herdr prompt now; moot push planned).

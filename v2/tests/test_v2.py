@@ -114,6 +114,21 @@ class PlanTests(unittest.TestCase):
         self.assertFalse([x for x in acts if x[0] == "alert"])
 
 
+class RoleRewriteTests(unittest.TestCase):
+    """v2 rewrites v1's watcher sentences in rendered role files: these tests fail loudly if v1's
+    templates change the sentence, instead of v2 silently leaving watchers in place."""
+
+    def test_v1_templates_still_match(self):
+        from codeteam2.team import Team
+        roles = Path(__file__).resolve().parent.parent.parent / "roles"
+        for name in ("zone.md", "lane-owner.md", "verifier.md", "orchestrator.md", "assistant.md"):
+            text = (roles / name).read_text().replace("{{watch}}", "/x/codeteam2 watch /m.toml")
+            text = text.replace("{{lane}}", "alpha").replace("{{name}}", "Kong")
+            self.assertRegex(text, Team.WATCHER, name)
+        orc = (roles / "orchestrator.md").read_text().replace("{{watch}}", "/x/codeteam2 watch /m.toml")
+        self.assertRegex(orc, Team.ORC_VIEW)
+
+
 class StoreTests(unittest.TestCase):
     def test_lifecycle(self):
         with tempfile.TemporaryDirectory() as d:

@@ -102,3 +102,24 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
     (sandbox only), lane cap 1 to exercise wake and swap.
     - Not done tonight: the fulcrum copy (phase 7). Why: the smoke runs came first; the copy is a
       clone with its remote removed, ready to make when you have seen v2 work.
+
+## Added during the runs (after the first smoke tasks)
+
+19. **Messages reach a session only as `[codeteam]` prompts; `watch` never shows message text.**
+    - Why: a lane refused a request it read in `watch` output (a tool result). It was right to: text
+      in tool output can be injected. The prompt is the trusted channel. `watch` stays (v1 role files
+      call it) and only says that mail is waiting.
+    - Not chosen: making `watch` mark messages read (that first version lost two messages; RESULTS 3-4).
+20. **v2 rewrites the watcher sentences in each v2 team's rendered role files, not v1's templates.**
+    A test fails if v1's templates change that sentence, so v2 cannot silently keep watchers.
+    - Not chosen tonight: a full v2 template set (the right next step; it touches the shared roles).
+21. **The v1-inbox bridge:** v1 process commands (push-up, approve, ...) still post into inbox files;
+    the loop brings them into the store each tick. A note to `all` is recorded without a prompt, as in v1.
+22. **A turn is proven by herdr's `state_change_seq` moving**, not only by seeing `working` between polls
+    (short turns were missed and re-prompted on the fulcrum copy).
+23. **Fulcrum copy: lab mode, three package lanes, the real team's MOOT pin shared read-only.**
+    - Not chosen: the full nine-lane factory team with Kong and Nagatha. Why: a read-only baseline needs
+      no exchange flow, and a small team kept the night's token use low. The manifest is easy to grow.
+24. **A repeatable smoke run, `v2/smoke/run.py`,** builds a fresh project and team under its own name,
+    sends task 1, and checks the report, the suite on main and the commits. It never reuses the evidence
+    of tonight's `smoke` team.

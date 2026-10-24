@@ -47,6 +47,18 @@ privacy downgrade retraction, and integrity repair retraction. They may be real,
 the MOOT pin I chose last night (53c62ab074, by date) is not the one the code expects. The SpineKit
 lane's report is `team-fulcrumcopy/workcrews/SpineKit/ledger/reports/baseline-zone-test.md`.
 
+## 2c. The repeatable run
+
+`python3 v2/smoke/run.py --name smokerun` builds a fresh project and team from nothing, sends task 1
+and checks the result. At 04:20 it passed in 237 s:
+- the orchestrator reported DONE to Bob;
+- the suite passes on main (9 tests);
+- main has the two feature commits, and this time the orchestrator also pushed them to the project's
+  origin.
+
+5 of 16 messages were still waiting: duplicates from channel reading (finding 10). The team was
+then taken down with `--close`.
+
 On main after the runs: 7 commits, one per feature (`git -C ~/devlop/sandbox/smoke-project log main`),
 and the full suite passes (13 tests after task 3). Main is local only; Orc noted itself that origin was not pushed.
 
