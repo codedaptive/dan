@@ -3259,6 +3259,82 @@ def branch_leftovers(t, team):
     return extra_local, extra_remote, unmirrored, len(local), len(remote), sum(1 for b in local if ok(b))
 
 
+# Branch kinds codeteam itself makes, and so may delete once their work has landed:
+# a request lead's worktree-<name> (the WorktreeCreate hook) and a feature's unit/<lane>/<f>.
+# Every other branch outside the rule (release lines, snap/*, pin/*, hand-made ones) is only
+# reported (patrol, branch-audit); a person decides.
+SWEEP_BRANCH_KINDS = ("worktree-*", "unit/*")
+
+
+def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
+    """Bob's rule (2026-10-23): no leftover branches when work is done, here or on GitHub.
+    Deletes a codeteam-made branch (SWEEP_BRANCH_KINDS) that no worktree has checked out once
+    its work has landed: its tip is in a kept branch (exchange, integration, develop/1.1.x,
+    stable/1.0.x, a lane/<lane>), or, for worktree-<id>, a squash with the trailer
+    `Worktree: <id>` is in a lane or exchange (last 60 days). Its GitHub copy goes too when
+    that copy has landed as well. A branch whose work has not landed stays."""
+    import fnmatch
+    repo = str(t.repo)
+    def git_lines(*a):
+        r = subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True)
+        return [l for l in r.stdout.splitlines() if l] if r.returncode == 0 else []
+    local = {l.split()[1]: l.split()[0] for l in git_lines("for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads")}
+    keep = [b for b in ("stable/1.0.x", "develop/1.1.x", t.exchange, t.integration,
+                        *(f"lane/{n}" for n in team["lanes"])) if b in local]
+    checked_out = {l.split(" ", 1)[1].replace("refs/heads/", "") for l in git_lines("worktree", "list", "--porcelain")
+                   if l.startswith("branch ")}
+    github = t.backup and subprocess.run(["git", "-C", repo, "remote", "get-url", "origin"],
+                                         capture_output=True).returncode == 0
+    remote = {}
+    if github:
+        for l in git_lines("ls-remote", "--heads", "origin"):
+            sha, ref = l.split()
+            remote[ref.replace("refs/heads/", "")] = sha
+    ours = lambda b: any(fnmatch.fnmatch(b, g) for g in SWEEP_BRANCH_KINDS) and b not in checked_out and b not in keep
+    merged = set()
+    for k in keep:
+        merged.update(git_lines("for-each-ref", f"--merged={k}", "--format=%(refname:short)", "refs/heads"))
+    squashed = set()
+    lane_refs = [k for k in keep if k.startswith("lane/") or k == t.exchange]
+    if lane_refs:
+        squashed = set(" ".join(git_lines("log", *lane_refs, "--since=60.days",
+                                          "--format=%(trailers:key=Worktree,valueonly)")).split())
+
+    def landed(name, sha):
+        if name.startswith("worktree-") and name.removeprefix("worktree-") in squashed:
+            return True
+        if local.get(name) == sha and name in merged:
+            return True
+        if subprocess.run(["git", "-C", repo, "cat-file", "-e", f"{sha}^{{commit}}"], capture_output=True).returncode:
+            return False       # GitHub holds a commit this repo lacks: never delete it unseen
+        return any(subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor", sha, k]).returncode == 0
+                   for k in keep)
+    n = 0
+    for b in sorted(set(local) | set(remote)):
+        if not ours(b):
+            continue
+        go_local = b in local and landed(b, local[b])
+        go_remote = b in remote and landed(b, remote[b])
+        if b in local and not go_local:
+            continue           # not landed here: the work stays, and so does its GitHub copy
+        if not (go_local or go_remote):
+            continue
+        where = " and ".join(w for w, on in (("here", go_local), ("GitHub", go_remote)) if on)
+        if dry_run:
+            say_line(f"would delete landed branch {b} ({where})"); n += 1; continue
+        if go_local:
+            subprocess.run(["git", "-C", repo, "branch", "-D", b], capture_output=True)
+        if go_remote:
+            subprocess.run(["git", "-C", repo, "push", "-q", "origin", "--delete", b], capture_output=True)
+        say_line(f"deleted landed branch {b} ({where})"); n += 1
+    return n
+
+
+def cmd_sweep_branches(t: Team, args):
+    n = sweep_landed_branches(t, load_team(t), args.dry_run)
+    print(f"{n} landed branch{'es' if n != 1 else ''} {'would be ' if args.dry_run else ''}deleted")
+
+
 def cron_lock(t, wait=True):
     """The lock wake and tick share, so neither saves a stale registry over the
     other. Held until the process exits. With wait=False, None when it is held."""
@@ -3760,6 +3836,7 @@ def cmd_sweep(t: Team, args):
     sweep_orphan_worktrees(t, team, args.dry_run)
     sweep_landed_worktrees(t, team, args.dry_run)
     sweep_builds_and_units(t, team, args.dry_run)
+    sweep_landed_branches(t, team, args.dry_run)
     if args.dry_run:
         for owner, wids in left.items():
             say_line(f"{owner or t.orc_name()}: would report {', '.join(wids)}")
@@ -3923,6 +4000,7 @@ def main():
     sp = p("wake")
     sp.add_argument("--plan", action="store_true", help="print what wake would do, and do nothing")
     p("sweep").add_argument("--dry-run", action="store_true")
+    p("sweep-branches").add_argument("--dry-run", action="store_true")
     sp = p("procreg")
     sp.add_argument("name")
     sp.add_argument("--parent", type=int, required=True)
@@ -3960,9 +4038,9 @@ def main():
     t = Team(a.manifest)
     # A HALTED file beside the registry stops every cron job for the team, not only wake
     # (2026-10-23): sweep removes worktrees and branches, patrol and tick post and type.
-    if a.cmd in ("wake", "tick", "patrol", "sweep", "sweep-accepted", "rotate") and \
-            (registry_file(t).parent / "HALTED").exists():
-        return
+    if a.cmd in ("wake", "tick", "patrol", "sweep", "sweep-accepted", "sweep-branches", "rotate") and \
+            not getattr(a, "dry_run", False) and (registry_file(t).parent / "HALTED").exists():
+        return         # a halted team: no cron job acts (a --dry-run only reads, so it still runs)
     {"init": cmd_init, "launch": cmd_launch, "status": cmd_status, "say": cmd_say,
      "teardown": cmd_teardown, "push-up": cmd_push_up, "pull-down": cmd_pull_down,
      "integrate": cmd_integrate, "promote": cmd_promote, "discard": cmd_discard,
@@ -3970,7 +4048,7 @@ def main():
      "repin": cmd_repin, "trust": cmd_trust, "watch": cmd_watch,
      "link-guides": cmd_link_guides, "roles": cmd_roles, "rotate": cmd_rotate, "unit": cmd_unit,
      "squash": cmd_squash, "backup": cmd_backup, "ready": cmd_ready, "register": cmd_register, "nudge": cmd_nudge, "await": cmd_await,
-     "tick": cmd_tick, "wake": cmd_wake, "sweep": cmd_sweep, "sweep-accepted": cmd_sweep_accepted, "patrol": cmd_patrol, "compact-now": cmd_compact_now, "branch-audit": cmd_branch_audit, "procreg": cmd_procreg,
+     "tick": cmd_tick, "wake": cmd_wake, "sweep": cmd_sweep, "sweep-accepted": cmd_sweep_accepted, "patrol": cmd_patrol, "compact-now": cmd_compact_now, "branch-audit": cmd_branch_audit, "sweep-branches": cmd_sweep_branches, "procreg": cmd_procreg,
      "approve": cmd_approve, "retire": cmd_retire}[a.cmd](t, a)
 
 

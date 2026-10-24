@@ -143,6 +143,24 @@ check "Backporter ships develop" "grep -q 'You push .develop. to GitHub' $R/team
 check "roles re-renders a removed role file" "rm $R/team/roles/Kong.md && $CT roles moot.toml >/dev/null && [ -f $R/team/roles/Kong.md ]"
 check "branch-audit lists branches outside the rule and does not delete them" "n=\$(git -C repos/mootx01-ee.git for-each-ref refs/heads | wc -l); $CT branch-audit moot.toml >/dev/null 2>&1; rc=\$?; [ \$rc -le 1 ] && [ \"\$n\" = \"\$(git -C repos/mootx01-ee.git for-each-ref refs/heads | wc -l)\" ]"
 
+# --- landed branches go, here and on GitHub; unlanded work and other kinds stay (Bob's rule, 2026-10-23)
+B=repos/mootx01-ee.git
+L0=$(git -C $B rev-parse lane/AKit); TR=$(git -C $B rev-parse 'lane/AKit^{tree}')
+git -C $B branch worktree-agent-t1 $L0                                              # landed: tip in lane/AKit
+git -C $B branch worktree-agent-t2 $(G -C $B commit-tree $TR -p $L0 -m 'lead work, not landed')
+git -C $B branch worktree-agent-t3 $(G -C $B commit-tree $TR -p $L0 -m 'lead work, squashed')
+git -C $B branch hand/made $L0                                                      # not a codeteam kind
+git -C $B update-ref refs/heads/lane/AKit $(G -C $B commit-tree $TR -p $L0 -m "$(printf 'squash of t3\n\nWorktree: agent-t3')")
+git -C $B push -q origin worktree-agent-t1 worktree-agent-t2 hand/made 2>/dev/null
+check "sweep-branches --dry-run deletes nothing" "$CT sweep-branches moot.toml --dry-run | grep -q '2 landed branches would be deleted' && git -C $B rev-parse -q --verify worktree-agent-t1 >/dev/null"
+$CT sweep-branches moot.toml >/dev/null 2>&1
+git -C $B update-ref refs/heads/lane/AKit $L0
+check "a landed request branch goes here and on GitHub" "! git -C $B rev-parse -q --verify worktree-agent-t1 >/dev/null && ! git -C repos/github/mootx01-ee.git rev-parse -q --verify worktree-agent-t1 >/dev/null"
+check "a squash-landed request branch goes (Worktree: trailer)" "! git -C $B rev-parse -q --verify worktree-agent-t3 >/dev/null"
+check "unlanded work stays, here and on GitHub" "git -C $B rev-parse -q --verify worktree-agent-t2 >/dev/null && git -C repos/github/mootx01-ee.git rev-parse -q --verify worktree-agent-t2 >/dev/null"
+check "a branch codeteam did not make stays" "git -C $B rev-parse -q --verify hand/made >/dev/null && git -C repos/github/mootx01-ee.git rev-parse -q --verify hand/made >/dev/null"
+git -C $B branch -D -q worktree-agent-t2 hand/made; git -C $B push -q origin --delete worktree-agent-t2 hand/made 2>/dev/null
+
 # --- lane cap: at the cap, the done lane quiet longest makes room; first come, first served
 cp $R/team/registry.json reg.save 2>/dev/null || echo '{}' > reg.save
 sleep 600 & SP=$!
