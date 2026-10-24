@@ -55,11 +55,12 @@ You work in your zone and nowhere else: {{walls}}. That holds for you and for ev
 Work arrives on your lane channel from {{orc}} as a named feature. Each feature is a work request; its name is the request name.
 
 1. Follow *Work requests* in your agent file. The request lead you spawn with `isolation: "worktree"` works in its own worktree under `.claude/worktrees/` and returns once.
-2. Accept the result into your SWT:
-   `git merge --squash <the lead's branch>`, then commit with a summary line and the trailers `Request: <feature>` and `Worktree: <worktree id>`.
-3. Move it up: `{{push_up}} {{lane}} -m "<summary>"`. It squashes onto `{{target}}`, names the feature, backs up your branch and posts PUSHED{{review_note}}.
-   Run each codeteam command on its own, not chained to git or make with `&&` or `;`: codeteam commands are pre-approved, and a chained command goes to auto mode's review, which can refuse it.
-4. Remove the request's worktree and branch once its squash is on your SWT: `git worktree remove <path>` and `git branch -D <branch>`. The hourly sweep removes any you leave.
+2. Accept the result into your SWT: `{{accept}} {{lane}} <the lead's branch> -f <feature> -m "<summary>"` (add `--body "<details>"` for more lines). It squashes the branch and commits it with the trailers `Request: <feature>` and `Worktree: <worktree id>`.
+3. Move it up: `{{push_up}} {{lane}} -f <feature> -m "<summary>"`. It squashes onto `{{target}}`, names the feature, backs up your branch and posts PUSHED{{review_note}}.
+4. Remove the request's worktree and branch: `{{remove_worktree}} {{lane}} <the lead's branch>`. It refuses while the branch has work that is not on your lane. The hourly sweep removes any you leave.
+
+- Do the accept, push-up and cleanup only with these codeteam commands, never with plain `git merge --squash`, `git commit`, `git worktree remove` or `git branch -D`: codeteam commands are pre-approved, and auto mode's review refuses plain git here. Run each codeteam command on its own, not chained to anything with `&&` or `;`.
+- If auto mode refuses a step anyway, do not work around it: tell {{orc}} the step and the exact refusal text, and end your turn.
 
 - Zone tools: `zone-tool ledger`, `zone-tool backlog`, `make zone-test`, `make zone-test-status`, `make warm`.
 - When your feature waits on another lane's feature F: run `{{cmd_await}} {{lane}} F` and end your turn. When F is pushed, codeteam sends you a NOTE and wakes you; then run `{{pull_down}} {{lane}}` and continue.

@@ -868,7 +868,7 @@ def common_values(t):
         "push_up": t.cmd("push-up"), "pull_down": t.cmd("pull-down"),
         "unit": t.cmd("unit"), "squash": t.cmd("squash"), "ready": t.cmd("ready"),
         "integrate": t.cmd("integrate"), "promote": t.cmd("promote"),
-        "discard": t.cmd("discard"), "approve": t.cmd("approve"), "retire": t.cmd("retire"),
+        "discard": t.cmd("discard"), "approve": t.cmd("approve"), "retire": t.cmd("retire"), "accept": t.cmd("accept"), "remove_worktree": t.cmd("remove-worktree"),
         "backup_cmd": t.cmd("backup"), "snapshot": t.cmd("snapshot"),
         "drop": t.cmd("drop"), "status": t.cmd("status"),
         "builder": t.builder or t.orc_name(), "guard": t.guard or t.orc_name(),
@@ -2461,6 +2461,100 @@ def cmd_retire(t: Team, args):
                                  if (w["path"] if isinstance(w, dict) else w) != str(wt)]
     save_json(t.team_file, team)
     print(f"retired {wt.name}")
+
+
+def _worktree_of(t, branch):
+    """The path of the worktree that has `branch` checked out, else None."""
+    path = None
+    for l in git(t.repo, "worktree", "list", "--porcelain").stdout.splitlines():
+        if l.startswith("worktree "):
+            path = l.split(" ", 1)[1]
+        elif l == f"branch refs/heads/{branch}":
+            return Path(path)
+    return None
+
+
+def _in_lane(t, lb, branch, wid):
+    """The branch's work is on lane branch lb: its tip is in lb, a squash with the trailer
+    `Worktree: <wid>` is in lb, or lb holds the branch's version of every file it changed."""
+    tip = out(t.repo, "rev-parse", f"refs/heads/{branch}")
+    if git(t.repo, "merge-base", "--is-ancestor", tip, lb, check=False).returncode == 0:
+        return True
+    trailers = out(t.repo, "log", lb, "--since=60.days", "--format=%(trailers:key=Worktree,valueonly)").split()
+    if wid in trailers:
+        return True
+    base = git(t.repo, "merge-base", lb, tip, check=False).stdout.strip()
+    if not base:
+        return False
+    names = lambda a, b: set(out(t.repo, "diff", "--name-only", "--no-renames", a, b).splitlines())
+    changed = names(base, tip)
+    return not changed or not (changed & names(lb, tip))
+
+
+def cmd_accept(t: Team, args):
+    """A lane's accept step (2026-10-24): squash a finished request worktree's branch into the
+    lane's standing worktree and commit it with the trailers `Request: <feature>` and
+    `Worktree: <id>`. Lanes ran this as plain git, and auto mode's classifier refused it;
+    as a codeteam command it is pre-approved."""
+    team = load_team(t)
+    f = check_feature(args.feature)
+    lw = lane_worktree(t, team, args.lane)
+    b = args.branch
+    if git(t.repo, "rev-parse", "--verify", "-q", f"refs/heads/{b}", check=False).returncode:
+        sys.exit(f"no branch '{b}'")
+    wid = b.removeprefix("worktree-")
+    if git(lw, "status", "--porcelain", "--untracked-files=no").stdout.strip():
+        sys.exit(f"{lw} has uncommitted changes; commit them first (or, if they are this squash "
+                 f"already staged, run `{t.cmd('accept')} {args.lane} {b} -f {f} -m ... --staged`)")
+    if not args.staged:
+        r = git(lw, "merge", "--squash", b, check=False)
+        if r.returncode:
+            git(lw, "reset", "-q", "--merge", check=False)
+            sys.exit(f"{b} does not squash cleanly onto {t.prefix + args.lane}; nothing changed.\n"
+                     f"{(r.stdout + r.stderr).strip()[-600:]}\nMerge the lane into the lead's branch, "
+                     f"settle the conflicts there, then accept again.")
+    if not git(lw, "diff", "--cached", "--name-only").stdout.strip():
+        sys.exit(f"nothing to accept: {b} is already on {t.prefix + args.lane}")
+    body = (args.body.strip() + "\n\n") if args.body else ""
+    msg = f"{args.message.strip()}\n\n{body}Request: {f}\nWorktree: {wid}\n"
+    with tempfile.NamedTemporaryFile("w", delete=False, suffix=".msg") as fh:
+        fh.write(msg)
+    try:
+        git(lw, "commit", "-q", "-F", fh.name)
+    finally:
+        os.unlink(fh.name)
+    print(f"accepted {b} into {t.prefix + args.lane} as {out(lw, 'rev-parse', '--short=10', 'HEAD')} "
+          f"(Request: {f}, Worktree: {wid}). Next: `{t.cmd('push-up')} {args.lane} -f {f} -m ...`, "
+          f"then `{t.cmd('remove-worktree')} {args.lane} {b}`.")
+
+
+def cmd_remove_worktree(t: Team, args):
+    """Remove a finished request worktree and delete its branch, once its work is on the lane
+    (tip, Worktree trailer or content). Refuses otherwise: the work stays."""
+    team = load_team(t)
+    lw = lane_worktree(t, team, args.lane)
+    lb, b = t.prefix + args.lane, args.branch
+    if not b.startswith("worktree-"):
+        sys.exit(f"only request worktree branches (worktree-*) are removed this way, not '{b}'")
+    if git(t.repo, "rev-parse", "--verify", "-q", f"refs/heads/{b}", check=False).returncode:
+        sys.exit(f"no branch '{b}'")
+    if not _in_lane(t, lb, b, b.removeprefix("worktree-")):
+        sys.exit(f"{b} has work that is not on {lb}; it stays. Accept it first: "
+                 f"`{t.cmd('accept')} {args.lane} {b} -f <feature> -m ...`")
+    wt = _worktree_of(t, b)
+    if wt and wt.exists():
+        if wt.resolve() == Path(lw).resolve():
+            sys.exit(f"{b} is checked out in the lane's own worktree; not removing it")
+        if git(wt, "status", "--porcelain", "--untracked-files=no").stdout.strip():
+            sys.exit(f"{wt} has uncommitted changes; they stay, and so does the worktree")
+        r = git(t.repo, "worktree", "remove", "--force", wt, check=False)   # --force: untracked build output only
+        if r.returncode:
+            sys.exit(f"{wt} was left in place: {r.stderr.strip()}")
+    git(t.repo, "worktree", "prune", check=False)
+    git(t.repo, "branch", "-D", b)
+    if t.backup and git(t.repo, "remote", "get-url", "origin", check=False).returncode == 0:
+        git(t.repo, "push", "-q", "origin", "--delete", b, check=False)
+    print(f"removed {wt or '(no worktree)'} and branch {b}")
 
 
 # ---------------------------------------------------------------- snapshots
@@ -4213,6 +4307,16 @@ def main():
     sp = p("retire")
     sp.add_argument("lane")
     sp.add_argument("feature")
+    sp = p("accept")
+    sp.add_argument("lane")
+    sp.add_argument("branch")
+    sp.add_argument("-f", "--feature", required=True)
+    sp.add_argument("-m", "--message", required=True)
+    sp.add_argument("--body", default="")
+    sp.add_argument("--staged", action="store_true", help="the squash is already staged")
+    sp = p("remove-worktree")
+    sp.add_argument("lane")
+    sp.add_argument("branch")
     sp = p("snapshot")
     sp.add_argument("lane")
     sp.add_argument("ref")
@@ -4236,7 +4340,8 @@ def main():
      "link-guides": cmd_link_guides, "roles": cmd_roles, "rotate": cmd_rotate, "unit": cmd_unit,
      "squash": cmd_squash, "backup": cmd_backup, "ready": cmd_ready, "register": cmd_register, "nudge": cmd_nudge, "await": cmd_await,
      "tick": cmd_tick, "wake": cmd_wake, "sweep": cmd_sweep, "sweep-accepted": cmd_sweep_accepted, "patrol": cmd_patrol, "compact-now": cmd_compact_now, "branch-audit": cmd_branch_audit, "sweep-branches": cmd_sweep_branches, "procreg": cmd_procreg,
-     "approve": cmd_approve, "retire": cmd_retire}[a.cmd](t, a)
+     "approve": cmd_approve, "retire": cmd_retire, "accept": cmd_accept,
+     "remove-worktree": cmd_remove_worktree}[a.cmd](t, a)
 
 
 if __name__ == "__main__":
