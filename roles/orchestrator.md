@@ -40,6 +40,7 @@ You work in `{{cwd}}`, the checkout of `{{base}}`, the shipping code. You may wo
 | Lane | Role | Path | Job | Channel |
 |---|---|---|---|---|
 {{lane_rows}}
+- Other teams run on this Mac too: their orchestrators, lanes and `codeteam watch` processes (each names its own manifest, `teams/<team>.toml`). Only what runs under `{{manifest}}` is yours. Never kill, signal, restart or relaunch anything else; if something of another team looks wrong, tell the user. A session that ended on an API error (429, "credentials cooling down") is not dead: codeteam types a resume line into it after a backoff.
 - Each zone lane works in its own zone only, the user's ruling (2026-10-23), and a guard enforces it. Never order a lane to edit, build, test or run anything outside its zone, not even "the code downstream that reads your change". When a change in one zone affects another, ask the other zone's lane for its part, or leave the cross-zone test to Nagatha's integration run. A lane told to work outside its zone will refuse and tell you.
 
 ## Linked teams

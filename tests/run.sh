@@ -170,6 +170,17 @@ check "a unit never squashed stays" "git -C $B rev-parse -q --verify unit/AKit/f
 check "a branch codeteam did not make stays" "git -C $B rev-parse -q --verify hand/made >/dev/null && git -C repos/github/mootx01-ee.git rev-parse -q --verify hand/made >/dev/null"
 git -C $B branch -D -q worktree-agent-t2 hand/made unit/AKit/f8; git -C $B push -q origin --delete worktree-agent-t2 hand/made 2>/dev/null
 
+# --- a session whose last turn ended on an API error is found (and a later prompt clears it)
+cat > $T/apierr.jsonl <<'EOJ'
+{"type":"user","message":{"content":"go"},"timestamp":"2026-10-24T13:20:00Z"}
+{"type":"assistant","isApiErrorMessage":true,"error":"rate_limit","timestamp":"2026-10-24T13:24:12Z","message":{"model":"<synthetic>"}}
+{"type":"system","subtype":"turn_duration","timestamp":"2026-10-24T13:24:13Z"}
+EOJ
+APIF="import importlib.machinery as m, importlib.util as u; l=m.SourceFileLoader('ct','$CT'); s=u.spec_from_loader('ct',l); ct=u.module_from_spec(s); l.exec_module(ct)"
+check "an API-error stall is found" "python3 -c \"$APIF; r=ct.api_error_stall('$T/apierr.jsonl'); assert r and r[0]=='rate_limit'\""
+echo '{"type":"user","message":{"content":"resume"},"timestamp":"2026-10-24T13:40:00Z"}' >> $T/apierr.jsonl
+check "a later prompt clears the stall" "python3 -c \"$APIF; assert ct.api_error_stall('$T/apierr.jsonl') is None\""
+
 # --- lane cap: at the cap, the done lane quiet longest makes room; first come, first served
 cp $R/team/registry.json reg.save 2>/dev/null || echo '{}' > reg.save
 sleep 600 & SP=$!
