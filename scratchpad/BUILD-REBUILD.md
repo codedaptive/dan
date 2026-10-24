@@ -8,7 +8,7 @@ Gate evidence: team-moot/design/Orc-Moot/ledger/reports/test-time-findings.md (s
 
 ## Where we are
 
-- Current step: 2.2 (both planned routes failed; waiting on Bob's choice)
+- Current step: 2.2 (compilation cache works across worktrees and across zones; next: test-result parity, then the opt-in switch in scripts/moot-test)
 - System state: all lanes stopped by Bob (2026-10-23 evening). Nothing launches until step 5.
 - Stray item: empty branch `build-fix` in the moot repo (points at exchange 401062d926, no
   changes, no worktree). Delete when Bob says.
@@ -63,6 +63,19 @@ exchange; nothing lands on exchange until Bob says so.
   absolute path, so warming Swift by copying from exchange has never worked (make warm's Swift part is ineffective).
 - What works: rebuilding a package in the same folder compiles only what changed (SubstrateLib again: 3 s, 0 compiled).
   The cost comes from builds that start in a new folder: every request lead's new worktree, and the gate's.
+
+2.2 compilation cache (Xcode 27.2; route chosen by Bob 2026-10-23), worktrees rebuild/cache-b and cache-c, both cut from
+exchange 401062d926, one machine-wide cache at ~/Library/Developer/moot-compilation-cache. xcodebuild build-for-testing with:
+COMPILATION_CACHE_ENABLE_CACHING=YES, COMPILATION_CACHE_CAS_PATH=<the cache>, SWIFT_ENABLE_PREFIX_MAPPING=YES,
+CLANG_ENABLE_PREFIX_MAPPING=YES, SWIFT_ENABLE_EXPLICIT_MODULES=YES, and three path mappings for Swift (-scanner-prefix-map) and
+clang (-fdepscan-prefix-map): <top package>/.swiftpm/xcode=/^wd, <DerivedData>=/^dd, <worktree>=/^src. Shared
+-clonedSourcePackagesDirPath. Xcode's own mapping covers only Xcode, SDK and toolchain paths; without the three, compile
+commands differ by folder and miss.
+- Same package, other worktree: PersistenceKit cold 136 s; in cache-c 30 s, 1,217 hits / 0 misses.
+- Other zone's package, other worktree (after adding the /^wd mapping; the working folder was the only one of 108 arguments
+  that differed): SubstrateLib 71 hits / 72 misses (before: 5 / 99), the misses being libraries PersistenceKit never
+  compiled and SubstrateLib's own test bundles; SubstrateML then 73 / 19, misses only its own test bundle.
+- Cache size after these runs: 2.5 GB. Needs a cap and age cleanup.
 
 Order: 2.1 (small, proves the cache), 2.2 (the big one, decides 2.3 and 2.4), 2.3, 2.4, 2.5, 2.6, 2.7, 2.8,
 2.9, 2.10. 2.2 is the only one that can fail as designed; if both routes fail, it comes back to Bob before
