@@ -8,7 +8,7 @@ Gate evidence: team-moot/design/Orc-Moot/ledger/reports/test-time-findings.md (s
 
 ## Where we are
 
-- Current step: 2.2 (2.1 done; plan approved by Bob with the nextest install)
+- Current step: 2.2 (both planned routes failed; waiting on Bob's choice)
 - System state: all lanes stopped by Bob (2026-10-23 evening). Nothing launches until step 5.
 - Stray item: empty branch `build-fix` in the moot repo (points at exchange 401062d926, no
   changes, no worktree). Delete when Bob says.
@@ -42,7 +42,7 @@ exchange; nothing lands on exchange until Bob says so.
 | # | Piece | Change | Check |
 |---|---|---|---|
 | 2.1 | Rust cache for every cargo run (DONE) | `~/.cargo/config.toml` points at the wrapper that drops CARGO_TARGET_DIR (this Mac only; the repo and Windows builds untouched) | Build one crate in two worktrees through plain make; the second shows nearly all Rust hits in `sccache --show-stats`. Evidence: SubstrateLib/rust by plain make, old setting 0 of 12 Rust hits (8 s), new setting 9 of 12 (4 s; the 3 were local crates not yet cached under the new key). Backup saved/cargo-config-before-2.1-2026-10-23.toml |
-| 2.2 | Swift: build each module once per worktree (automatic) | Try first: `scripts/moot-test` gives every package one shared build folder per worktree (`swift test --scratch-path <worktree>/.build-swift`). If SwiftPM does not reuse modules across packages that way, try the second route, xcodebuild with one shared DerivedData, and keep whichever passes the check | Build CorpusKit, then PersistenceKit: PersistenceKit compiles only its own code. Both suites pass with the same test counts as today. Going back to CorpusKit rebuilds nothing |
+| 2.2 | Swift: build each module once per worktree (automatic). RESULT 2026-10-23: both routes fail; see 2.2 findings | Try first: `scripts/moot-test` gives every package one shared build folder per worktree (`swift test --scratch-path <worktree>/.build-swift`). If SwiftPM does not reuse modules across packages that way, try the second route, xcodebuild with one shared DerivedData, and keep whichever passes the check | Build CorpusKit, then PersistenceKit: PersistenceKit compiles only its own code. Both suites pass with the same test counts as today. Going back to CorpusKit rebuilds nothing |
 | 2.3 | Warm start in every new worktree | `make warm` clones exchange's Swift build folder as well as cargo-target (APFS copy-on-write, near-instant, no extra disk) | A fresh worktree's first `make zone-test` compiles only its zone's own code (build log and time) |
 | 2.4 | Warm gate | The integration test run starts from the integration checkout's builds, not a fresh worktree | Swift roots take about their test time plus their own compile, not 7-28 minutes each |
 | 2.5 | DerivedData per worktree | The Mootx01-App and Mootx01-Setup xcodebuild recipes in the Makefile add `-derivedDataPath <worktree>/DerivedData` | Two worktrees build Mootx01-App at the same time; neither touches the other's output or ~/Library |
@@ -51,6 +51,18 @@ exchange; nothing lands on exchange until Bob says so.
 | 2.8 | Slow-test report | `make test-times DIR=<zone>`: every test over 5 seconds with its time. Swift prints per-test times already; Rust needs cargo-nextest (not installed) for the report | It names the known cases: CorpusKit's 39.7 s group, SynapseKit's 10,000-record test, minisign's 11.5 s waits |
 | 2.9 | codeteam fixes before relaunch | The 70% prompt only in the session, never as an inbox message; a feature's branches deleted, here and on GitHub, when its work lands; `zone.mk` warms the new Swift folder | codeteam's test suite, plus a test for each |
 | 2.10 | CE leak in the Makefile | Remove the `benchmark-ee` reference Backporter found | Backporter's leak check passes on the Makefile |
+
+2.2 findings (worktree rebuild/cache-b; object files compiled per build, measured against the previous build's end):
+- Route 1, one shared `--scratch-path` for all packages: SubstrateLib cold; PersistenceKit 1,069 (its own 227 + outside
+  packages; SubstrateTypes reused); SubstrateLib 0 (3 s); PersistenceKit 0 but 67 s; SubstrateML 66 (own only);
+  PersistenceKit 792 (swift-crypto, swift-nio-ssl rebuilt); SubstrateLib 41 (SubstrateTypes rebuilt). Switching root
+  packages re-resolves the shared folder and brings rebuilds back, plus about a minute with nothing compiled.
+- Route 2, xcodebuild with one shared DerivedData: SubstrateTypes recompiled on every switch (32 each time), swift-crypto
+  again whenever PersistenceKit came back (540, 367).
+- A package's .build copied to another worktree (APFS clone): 140 of 140 recompiled. SwiftPM ties a build to its folder's
+  absolute path, so warming Swift by copying from exchange has never worked (make warm's Swift part is ineffective).
+- What works: rebuilding a package in the same folder compiles only what changed (SubstrateLib again: 3 s, 0 compiled).
+  The cost comes from builds that start in a new folder: every request lead's new worktree, and the gate's.
 
 Order: 2.1 (small, proves the cache), 2.2 (the big one, decides 2.3 and 2.4), 2.3, 2.4, 2.5, 2.6, 2.7, 2.8,
 2.9, 2.10. 2.2 is the only one that can fail as designed; if both routes fail, it comes back to Bob before
