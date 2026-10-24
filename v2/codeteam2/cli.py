@@ -54,17 +54,19 @@ def cmd_up(team, rt, a):
         if not s:
             sys.exit(f"unknown session {name}")
         if obs.get(s.key, ("absent",))[0] == "absent":
-            rt.start(s, st)
+            rt.start(s, st, resume=a.resume and bool(st.get(s.key, {}).get("sid")))
         else:
             log(f"{s.display}: already running ({obs[s.key][0]})")
     team.save_state(st)
     if not a.no_loop:
         pane, new = rt.ensure_daemon_pane(ws)
-        if new:
+        hb = team.dir / "heartbeat"
+        alive = hb.exists() and time.time() - int(hb.read_text()) < 30
+        if new or not alive:
             rt.herdr.pane_run(pane, f"{CODETEAM2} run {team.t.manifest}")
             log(f"loop started in pane {pane}")
         else:
-            log(f"loop pane {pane} exists")
+            log(f"loop running in pane {pane}")
 
 
 def cmd_run(team, rt, a):
@@ -80,43 +82,39 @@ def cmd_say(team, rt, a):
     if team.is_user(a.to):
         # For Bob: kept in the store and the log, shown by status, and a herdr notification.
         mid = rt.store.add(a.channel, a.sender, kind, a.to, "user", text)
+        team.mirror_to_channel_log(a.channel, a.sender, kind, a.to, f"#{mid} {text}")
         rt.store.mark(mid, "delivered", "for the user")
         rt.herdr.notify(f"codeteam {team.product}: {kind} from {a.sender}", text[:300])
         print(f"{dt.datetime.now().strftime('%Y-%m-%d %H:%M')} | #{mid} | {a.sender} | {kind} {a.to} (for you) | {text}")
         return
     s = team.resolve_recipient(a.to, a.channel)
     mid = rt.store.add(a.channel, a.sender, kind, a.to, s.key, text)
+    team.mirror_to_channel_log(a.channel, a.sender, kind, a.to, f"#{mid} {text}")
     print(f"{dt.datetime.now().strftime('%Y-%m-%d %H:%M')} | #{mid} | {a.sender} | {kind} {a.to} -> {s.display} | {text}")
 
 
 def cmd_watch(team, rt, a):
-    """v1's watch: with --now, print what is waiting and return; without it, wait until something
-    arrives (a background watcher then tells the session it has mail, even mid-turn). Mail read
-    here by its own session is marked delivered, so the loop does not prompt it again."""
+    """v1's watch, for role files that still use it. Messages reach a session only as [codeteam]
+    prompts from the loop: a request read in a tool's output is (rightly) treated by the model as
+    untrusted, so watch never shows message text (found in the smoke run, 2026-10-24). With --now
+    it says what is waiting; without it, it waits until something is, then says so."""
     s = team.session(a.name)
     if not s:
         sys.exit(f"unknown session {a.name}")
-    me = os.environ.get("CODETEAM_SESSION", "")
     deadline = time.time() + (float(a.timeout) if a.timeout else 3600)
     while True:
         rows = [m for m in rt.store.pending(s.key) if m["kind"] != RUNTIME]
         if rows or a.now or time.time() > deadline:
             break
         time.sleep(2)
-    if rows and not a.now:
-        # The blocking form only says mail has come (a background watcher's output is easy to miss);
-        # the session reads it with --now, which marks it read (found in the smoke run, 2026-10-24).
+    if rows:
         print(f"{len(rows)} message(s) waiting for {s.display}: " +
               ", ".join(f"#{m['id']} {m['kind']} from {m['sender']}" for m in rows) +
-              f". Read them now with: {CODETEAM2} watch {team.t.manifest} {s.key} --now")
-        return
-    for m in rows:
-        if me == s.key:
-            rt.store.mark(m["id"], "delivered", "read with watch --now")
-        print(f"#{m['id']} {m['ts'][:16]} {m['kind']} from {m['sender']}: {m['body']}")
-    if not rows:
-        print(f"nothing waiting for {s.display}.")
-    print("(codeteam v2 also delivers messages as prompts beginning with [codeteam] when you are idle.)")
+              ". codeteam v2 delivers each to you as a prompt beginning with [codeteam] as soon as your turn "
+              "ends: end your turn to receive it.")
+    else:
+        print(f"nothing waiting for {s.display}. Messages arrive as prompts beginning with [codeteam]; "
+              "no watcher is needed.")
 
 
 def cmd_launch(team, rt, a):
@@ -218,6 +216,7 @@ def main(argv=None):
         sp.add_argument("manifest")
         return sp
     sp = p("up"); sp.add_argument("targets", nargs="*"); sp.add_argument("--no-loop", action="store_true")
+    sp.add_argument("--resume", action="store_true", help="resume the staff sessions codeteam2 last ran")
     sp = p("run"); sp.add_argument("--once", action="store_true")
     sp = p("say")
     for x in ("channel", "sender", "type", "to"):

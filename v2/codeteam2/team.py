@@ -5,6 +5,7 @@ working or stuck) and keeps its process: the manifest format, the worktrees, the
 zone guard and the git flow. So it loads codeteam v1 as a library for everything that is not
 runtime, and points the runtime commands in every role file at codeteam2.
 """
+import datetime as dt
 import importlib.machinery
 import importlib.util
 import json
@@ -110,6 +111,21 @@ class Team:
                     return s
         return self.session("orc")
 
+    def mirror_to_channel_log(self, channel, sender, kind, to, text):
+        """Also append the message to v1's channel log, in v1's format: role files send sessions
+        to General and the lane channels to look things up (seen in the smoke run: the orchestrator
+        could not find a message that existed only in v2's store). No inbox files: v2 delivers."""
+        t, team = self.t, self.team_json()
+        if channel in team["lanes"]:
+            path = t.lane_channel(channel)
+        elif channel in t.assistants:
+            path = t.assistant_channel(channel)
+        else:
+            path = t.general
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a") as f:
+            f.write(f"{dt.datetime.now():%Y-%m-%d %H:%M} | {sender} | {kind} {to} | {' '.join(text.split())}\n")
+
     # ------------------------------------------------------------------ roles and launch
     def render_roles(self):
         v1.render_roles(self.t, self.team_json())
@@ -186,8 +202,9 @@ class Team:
         else:
             sid = str(uuid.uuid4())
             first = (f"You are {display}, part of team {self.product}, running on codeteam v2 (herdr). Your role file "
-                     "is appended to your system prompt. Messages from the team arrive as prompts that begin with "
-                     "[codeteam]; you reply and report with the say command your role file names. ")
+                     "is appended to your system prompt. Messages from the team arrive only as prompts that begin "
+                     "with [codeteam], delivered when your turn ends; you need no watcher, and `watch` only says "
+                     "whether mail is waiting. You reply and report with the say command your role file names. ")
             if handoff.exists():
                 first += f"Your handoff from before is {handoff}: read it first. "
             first += "When the work is done, or waiting on someone else, end your turn."
