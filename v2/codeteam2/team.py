@@ -73,6 +73,8 @@ class Team:
         self.swap_idle_min = float(self.cfg.get("swap_idle_min", 20))
         self.blocked_alert_min = float(self.cfg.get("blocked_alert_min", 2))
         self.poll_s = float(self.cfg.get("poll_s", 2))
+        # Seconds a message waits for others to join its prompt (bounded; 0 delivers at once).
+        self.gather_s = float(self.cfg.get("gather_s", 30))
 
     # ------------------------------------------------------------------ sessions
     def team_json(self):

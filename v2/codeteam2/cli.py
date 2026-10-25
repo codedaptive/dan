@@ -199,7 +199,7 @@ def cmd_tail(team, rt, a):
         seen = m["id"]
     while True:
         time.sleep(2)
-        for m in rt.store.db.execute("SELECT * FROM messages WHERE id > ? AND kind != 'RUNTIME' ORDER BY id", (seen,)):
+        for m in rt.store.after(seen):
             print(f"{m['ts'][11:16]} #{m['id']} {m['sender']} -> {m['recipient']} {m['kind']}: "
                   f"{' '.join(m['body'].split())[:220]}", flush=True)
             seen = m["id"]

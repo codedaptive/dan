@@ -1,21 +1,31 @@
-"""codeteam v2 unit tests: the loop's rules (plan) and the message store. No herdr needed."""
+"""codeteam v2 unit tests: the loop's rules (plan), the loop itself against a fake herdr, and the
+message store. No herdr needed."""
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from codeteam2.scheduler import plan  # noqa: E402
+from codeteam2.scheduler import BUNDLE_MAX, Runtime, bundle, plan  # noqa: E402
 from codeteam2.store import RUNTIME, Store  # noqa: E402
+from codeteam2.transport import Refused  # noqa: E402
 
 NOW = 1_000_000.0
 S = [("orc", "staff"), ("a", "lane"), ("b", "lane")]
 
 
 def P(**kw):
-    base = dict(sessions=S, status={}, pending={}, st={}, now=NOW, cap=16, swap_idle_min=20, blocked_alert_min=2)
+    # gather_s=0 unless a test is about gathering: these tests are about the other rules.
+    base = dict(sessions=S, status={}, pending={}, st={}, now=NOW, cap=16, swap_idle_min=20, blocked_alert_min=2,
+                gather_s=0)
     base.update(kw)
     return plan(**base)
+
+
+def delivered(acts, key):
+    return [a[2] for a in acts if a[0] == "deliver" and a[1] == key]
 
 
 class PlanTests(unittest.TestCase):
@@ -23,36 +33,56 @@ class PlanTests(unittest.TestCase):
         pend = {"a": [(1, NOW - 5)]}
         for s, want in (("idle", True), ("done", True), ("working", False), ("blocked", False), ("unknown", False)):
             acts = P(status={"orc": "idle", "a": s, "b": "absent"}, pending=pend)
-            self.assertEqual(("deliver", "a", 1) in acts, want, s)
+            self.assertEqual(("deliver", "a", (1,)) in acts, want, s)
 
-    def test_one_delivery_per_turn(self):
+    def test_everything_waiting_goes_in_one_prompt(self):
         pend = {"a": [(1, NOW - 9), (2, NOW - 5)]}
-        acts = P(status={"a": "idle"}, pending=pend)
-        self.assertIn(("deliver", "a", 1), acts)
-        self.assertNotIn(("deliver", "a", 2), acts)
+        self.assertEqual(delivered(P(status={"a": "idle"}, pending=pend), "a"), [(1, 2)])
         # just delivered, turn not seen yet: wait
-        acts = P(status={"a": "idle"}, pending={"a": [(2, NOW - 5)]},
+        acts = P(status={"a": "idle"}, pending={"a": [(3, NOW - 5)]},
                  st={"a": {"awaiting_turn": True, "delivered_at": NOW - 3}})
-        self.assertNotIn(("deliver", "a", 2), acts)
-        # the grace passed with no turn seen: deliver anyway
-        acts = P(status={"a": "idle"}, pending={"a": [(2, NOW - 5)]},
+        self.assertFalse(delivered(acts, "a"))
+        # the grace passed with no turn seen and nothing to put back: deliver
+        acts = P(status={"a": "idle"}, pending={"a": [(3, NOW - 5)]},
                  st={"a": {"awaiting_turn": True, "delivered_at": NOW - 60}})
-        self.assertIn(("deliver", "a", 2), acts)
+        self.assertEqual(delivered(acts, "a"), [(3,)])
+
+    def test_gather_window_is_bounded(self):
+        # The oldest message is 10 s old: wait for company.
+        self.assertFalse(delivered(P(status={"a": "idle"}, pending={"a": [(1, NOW - 10)]}, gather_s=30), "a"))
+        # It has waited 31 s: go, with everything that joined since (even a message 1 s old).
+        acts = P(status={"a": "idle"}, pending={"a": [(1, NOW - 31), (2, NOW - 1)]}, gather_s=30)
+        self.assertEqual(delivered(acts, "a"), [(1, 2)])
+
+    def test_runtime_commands_go_alone_and_in_order(self):
+        # A runtime command at the head goes at once, alone, even inside the gather window.
+        pend = {"a": [(1, NOW - 1, RUNTIME), (2, NOW - 1, "NOTE")]}
+        self.assertEqual(delivered(P(status={"a": "idle"}, pending=pend, gather_s=30), "a"), [(1,)])
+        # Messages ahead of a runtime command go first, and the bundle stops at it.
+        pend = {"a": [(1, NOW - 40, "NOTE"), (2, NOW - 40, RUNTIME), (3, NOW - 40, "NOTE")]}
+        self.assertEqual(delivered(P(status={"a": "idle"}, pending=pend, gather_s=30), "a"), [(1,)])
+
+    def test_bundle_size_cap(self):
+        items = [(i, NOW - 60) for i in range(1, BUNDLE_MAX + 3)]
+        self.assertEqual(bundle(items, NOW, 30), tuple(range(1, BUNDLE_MAX + 1)))
 
     def test_no_delivery_before_first_turn(self):
         pend = {"a": [(1, NOW - 5)]}
         st = {"a": {"starting_at": NOW - 10, "first_turn_seen": False}}
-        self.assertNotIn(("deliver", "a", 1), P(status={"a": "idle"}, pending=pend, st=st))
+        self.assertFalse(delivered(P(status={"a": "idle"}, pending=pend, st=st), "a"))
         st["a"]["first_turn_seen"] = True
-        self.assertIn(("deliver", "a", 1), P(status={"a": "idle"}, pending=pend, st=st))
+        self.assertEqual(delivered(P(status={"a": "idle"}, pending=pend, st=st), "a"), [(1,)])
         st = {"a": {"starting_at": NOW - 500, "first_turn_seen": False}}     # grace over
-        self.assertIn(("deliver", "a", 1), P(status={"a": "idle"}, pending=pend, st=st))
+        self.assertEqual(delivered(P(status={"a": "idle"}, pending=pend, st=st), "a"), [(1,)])
 
     def test_redeliver_when_no_turn(self):
+        st = {"a": {"awaiting_turn": True, "delivered_at": NOW - 60, "last_mids": [7, 8]}}
+        self.assertIn(("redeliver", "a", (7, 8)), P(status={"a": "idle"}, st=st))
+        st = {"a": {"awaiting_turn": True, "delivered_at": NOW - 5, "last_mids": [7, 8]}}
+        self.assertFalse([x for x in P(status={"a": "idle"}, st=st) if x[0] == "redeliver"])
+        # a state file written before bundles (last_mid) still works
         st = {"a": {"awaiting_turn": True, "delivered_at": NOW - 60, "last_mid": 7}}
-        self.assertIn(("redeliver", "a", 7), P(status={"a": "idle"}, st=st))
-        st = {"a": {"awaiting_turn": True, "delivered_at": NOW - 5, "last_mid": 7}}
-        self.assertNotIn(("redeliver", "a", 7), P(status={"a": "idle"}, st=st))
+        self.assertIn(("redeliver", "a", (7,)), P(status={"a": "idle"}, st=st))
 
     def test_wake_lane_with_mail_up_to_cap(self):
         pend = {"a": [(1, NOW - 50)], "b": [(2, NOW - 10)]}
@@ -114,6 +144,113 @@ class PlanTests(unittest.TestCase):
         self.assertFalse([x for x in acts if x[0] == "alert"])
 
 
+# ---------------------------------------------------------------------- the loop, against fakes
+class FakeHerdr:
+    """Just enough of herdr for Runtime.tick: one workspace, labelled panes, agents with a status."""
+
+    def __init__(self, agents):
+        self.status = dict(agents)          # agent name -> status
+        self.prompts = []                   # (agent, text)
+        self.refuse = None
+
+    def workspaces(self):
+        return [{"workspace_id": "w1", "label": "fake"}]
+
+    def panes(self, ws=None):
+        return [{"pane_id": f"p-{n}", "label": n, "tab_id": "t1"} for n in self.status]
+
+    def agents(self):
+        return [{"pane_id": f"p-{n}", "workspace_id": "w1", "name": n, "agent_status": s, "state_change_seq": 1}
+                for n, s in self.status.items() if s != "absent"]
+
+    def agent_prompt(self, target, text, **_):
+        from codeteam2.herdr import HerdrError
+        if self.refuse:
+            raise HerdrError(self.refuse)
+        self.prompts.append((target, text))
+
+    def pane_metadata(self, *a, **k):
+        return {}
+
+    def notify(self, *a, **k):
+        return None
+
+    def agent_rename(self, *a):
+        return {}
+
+
+class FakeTeam:
+    def __init__(self, d, keys):
+        self.dir = Path(d)
+        self.product = "fake"
+        self.herdr_session = "test"
+        self.cfg = {}
+        self.cap, self.swap_idle_min, self.blocked_alert_min, self.poll_s, self.gather_s = 16, 20, 2, 2, 0
+        self.t = SimpleNamespace(manifest="/m.toml", inbox=lambda k: self.dir / "no-inbox" / k,
+                                 orc_name=lambda: "Orc-Fake", root=self.dir)
+        self._sessions = [SimpleNamespace(key=k, display=f"Coord-{k}", kind="lane", agent=k, cwd=self.dir)
+                          for k in keys]
+        self.state = {}
+
+    def sessions(self):
+        return self._sessions
+
+    def load_state(self):
+        return self.state
+
+    def save_state(self, st):
+        self.state = st
+
+
+class LoopTests(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        self.team = FakeTeam(self.d.name, ["a", "b"])
+        self.herdr = FakeHerdr({"a": "idle", "b": "working"})
+        self.store = Store(Path(self.d.name) / "m.db")
+        self.rt = Runtime(self.team, log=lambda *_: None, herdr=self.herdr, store=self.store)
+        self.rt.workspace = lambda create=True: "w1"
+
+    def tearDown(self):
+        self.store.db.close()
+        self.d.cleanup()
+
+    def test_burst_is_one_prompt(self):
+        m1 = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first thing")
+        m2 = self.store.add("a", "Kong", "NOTE", "Coord-a", "a", "second thing")
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 1)
+        agent, text = self.herdr.prompts[0]
+        self.assertEqual(agent, "a")
+        self.assertTrue(text.startswith("[codeteam] 2 messages"), text)
+        self.assertIn("first thing", text)
+        self.assertIn("second thing", text)
+        self.assertEqual({self.store.get(m)["state"] for m in (m1, m2)}, {"delivered"})
+        self.assertEqual(self.team.state["a"]["last_mids"], [m1, m2])
+        # nothing more until the turn shows
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 1)
+
+    def test_working_session_waits(self):
+        self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "later")
+        self.rt.tick()
+        self.assertEqual(self.herdr.prompts, [])
+
+    def test_refused_prompt_holds_every_message(self):
+        self.herdr.refuse = "agent_blocked"
+        m1 = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "x")
+        m2 = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "y")
+        self.rt.tick()
+        self.assertEqual({self.store.get(m)["state"] for m in (m1, m2)}, {"held"})
+
+    def test_single_message_reply_names_its_sender(self):
+        self.store.add("general", "Kong", "REQUEST", "Coord-a", "a", "look")
+        self.rt.tick()
+        text = self.herdr.prompts[0][1]
+        self.assertTrue(text.startswith("[codeteam] #"), text)
+        self.assertIn("ANSWER Kong", text)
+
+
 class RoleRewriteTests(unittest.TestCase):
     """v2 rewrites v1's watcher sentences in rendered role files: these tests fail loudly if v1's
     templates change the sentence, instead of v2 silently leaving watchers in place."""
@@ -144,9 +281,10 @@ class StoreTests(unittest.TestCase):
             self.assertEqual([m["id"] for m in s.pending("a")], [b])
             self.assertEqual(s.get(a)["kind"], "REQUEST")
             self.assertEqual(s.counts()["a"], {"delivered": 1, "held": 1})
+            self.assertEqual([m["id"] for m in s.after(0)], [a])     # runtime commands are not team messages
             log = (Path(d) / "messages.log").read_text()
             self.assertIn("do x", log)
-            self.assertNotIn("/compact", log)      # runtime commands are not team messages
+            self.assertNotIn("/compact", log)
 
 
 if __name__ == "__main__":

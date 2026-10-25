@@ -5,8 +5,11 @@ daemon) and one tab per lane. Each session lives in a pane labelled with its her
 
 The loop (`codeteam2 run`) reads every session's real state from herdr each tick and acts on
 facts instead of guesses:
-- a message is delivered (herdr `agent prompt`) only when its recipient is idle or done, one
-  per turn, never into a blocked agent (herdr refuses that itself as well);
+- messages are delivered (herdr `agent prompt`) only when their recipient is idle or done, never
+  into a blocked agent (herdr refuses that itself as well). Everything waiting for a session goes
+  in one prompt, so a burst of messages costs one wake, not one each (Bob, 2026-10-25: sessions
+  were woken too often). A message waits up to gather_s for others to join it;
+  runtime commands (/compact, the resume line, /exit) always go alone;
 - a lane with mail that is not running is started, up to the lane cap; at the cap, a lane that
   has been idle longer than swap_idle_min with nothing waiting is sent /exit to make room;
 - an agent blocked longer than blocked_alert_min is reported to the orchestrator (and Bob gets a
@@ -27,17 +30,50 @@ READY = ("idle", "done")
 START_GRACE_S = 120          # a session started this recently is not started again
 TURN_GRACE_S = 25            # after a delivery, wait this long for the turn to show before the next
 STOP_GRACE_S = 90            # after /exit, the lane counts as leaving for this long
+GATHER_S = 30                # a message waits this long for others to join its prompt (bounded)
+BUNDLE_MAX = 10              # messages in one prompt at most
 
 
 def ts():
     return time.time()
 
 
-def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_min):
+def _kind(item):
+    return item[2] if len(item) > 2 else ""
+
+
+def bundle(items, now, gather_s):
+    """The mids to deliver now from a session's waiting items [(mid, ts_epoch[, kind])], oldest
+    first, or () to wait. A runtime command goes alone, in order. Messages go together, up to
+    BUNDLE_MAX, once the oldest has waited gather_s (so a burst arrives as one prompt, and no
+    message waits longer than gather_s for company)."""
+    if not items:
+        return ()
+    if _kind(items[0]) == RUNTIME:
+        return (items[0][0],)
+    if now - items[0][1] < gather_s:
+        return ()
+    out = []
+    for it in items:
+        if _kind(it) == RUNTIME or len(out) >= BUNDLE_MAX:
+            break
+        out.append(it[0])
+    return tuple(out)
+
+
+def last_mids(rec):
+    """The mids of the prompt a session is being waited on for (older state files: last_mid)."""
+    if rec.get("last_mids"):
+        return tuple(rec["last_mids"])
+    return (rec["last_mid"],) if rec.get("last_mid") else ()
+
+
+def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_min, gather_s=GATHER_S):
     """sessions: [(key, kind)]; status: key -> absent|idle|done|working|blocked|unknown;
-    pending: key -> [(mid, ts_epoch)] oldest first; st: key -> dict (state_since, starting_at,
-    delivered_at, awaiting_turn, alerted). Returns actions: ("start", key), ("deliver", key, mid),
-    ("stop", key), ("alert", key, minutes)."""
+    pending: key -> [(mid, ts_epoch[, kind])] oldest first; st: key -> dict (state_since,
+    starting_at, delivered_at, awaiting_turn, last_mids, alerted). Returns actions: ("start", key),
+    ("deliver", key, (mid, ...)), ("redeliver", key, (mid, ...)), ("stop", key),
+    ("confirm_exit", key), ("alert", key, minutes)."""
     acts = []
     kinds = dict(sessions)
     g = lambda k, f, d=None: st.get(k, {}).get(f, d)
@@ -87,23 +123,27 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
         for _, v in idle[:excess]:
             acts.append(("stop", v))
 
-    # Deliveries: one per turn, only to a ready session, and not before its first turn (its
-    # startup prompt) has run: herdr can show a fresh session idle for a moment before that turn
-    # starts, and a prompt typed then is lost (seen in the smoke run, 2026-10-24).
+    # Deliveries: one prompt per turn carrying everything waiting (see bundle), only to a ready
+    # session, and not before its first turn (its startup prompt) has run: herdr can show a fresh
+    # session idle for a moment before that turn starts, and a prompt typed then is lost (seen in
+    # the smoke run, 2026-10-24).
     for k in kinds:
         s = status.get(k)
         if s in READY and pending.get(k) and k not in leaving:
             if g(k, "starting_at") and not g(k, "first_turn_seen") and now - g(k, "starting_at") < START_GRACE_S:
                 continue
-            if g(k, "awaiting_turn") and (now - (g(k, "delivered_at") or 0) < TURN_GRACE_S or g(k, "last_mid")):
+            if g(k, "awaiting_turn") and (now - (g(k, "delivered_at") or 0) < TURN_GRACE_S or last_mids(st.get(k, {}))):
                 continue        # still waiting for the turn, or the last prompt is being put back first
-            acts.append(("deliver", k, pending[k][0][0]))
+            mids = bundle(pending[k], now, gather_s)
+            if mids:
+                acts.append(("deliver", k, mids))
 
     # A delivered prompt that never started a turn: put it back (up to 3 tries), then hold and say so.
     for k in kinds:
-        if g(k, "awaiting_turn") and g(k, "last_mid") and now - (g(k, "delivered_at") or 0) >= TURN_GRACE_S \
+        mids = last_mids(st.get(k, {}))
+        if g(k, "awaiting_turn") and mids and now - (g(k, "delivered_at") or 0) >= TURN_GRACE_S \
                 and status.get(k) in READY:
-            acts.append(("redeliver", k, g(k, "last_mid")))
+            acts.append(("redeliver", k, mids))
 
     # Blocked too long: say so once.
     for k in kinds:
@@ -115,12 +155,14 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
 
 
 class Runtime:
-    def __init__(self, team: Team, log=print):
+    def __init__(self, team: Team, log=print, herdr=None, store=None, transport=None):
+        """herdr, store and transport can be passed in (tests use fakes); by default they are
+        herdr's CLI, the team's SQLite store, and prompts typed through herdr."""
         self.team = team
         self.log = log
-        self.herdr = Herdr(team.herdr_session)
-        self.store = Store(team.dir / "messages.db", team.dir / "messages.log")
-        self.transport = PromptTransport(self.herdr)
+        self.herdr = herdr or Herdr(team.herdr_session)
+        self.store = store or Store(team.dir / "messages.db", team.dir / "messages.log")
+        self.transport = transport or PromptTransport(self.herdr)
 
     # ------------------------------------------------------------------ layout
     def workspace(self, create=True):
@@ -231,41 +273,56 @@ class Runtime:
         else:
             self.log(f"confirm exit {s.display}: unexpected dialog left for a person")
 
-    def message_text(self, s: Session, m):
-        if m["kind"] == RUNTIME:
-            return m["body"]
-        say = f"{CODETEAM2} say {self.team.t.manifest} general {s.display} ANSWER {m['sender']}"
-        return (f"[codeteam] {m['kind']} #{m['id']} from {m['sender']} to {m['recipient']}:\n{m['body']}\n"
-                f"(Reply or report with: {say} \"<text>\")")
+    def message_text(self, s: Session, msgs):
+        """The prompt for one runtime command (typed as is) or for one or more messages."""
+        if isinstance(msgs, dict) or hasattr(msgs, "keys"):
+            msgs = [msgs]
+        if msgs[0]["kind"] == RUNTIME:
+            return msgs[0]["body"]
+        senders = {m["sender"] for m in msgs}
+        to = senders.pop() if len(senders) == 1 else "<to>"
+        say = f"{CODETEAM2} say {self.team.t.manifest} general {s.display} ANSWER {to}"
+        parts = [f"#{m['id']} {m['kind']} from {m['sender']} to {m['recipient']}:\n{m['body']}" for m in msgs]
+        head = "[codeteam] " + ("" if len(msgs) == 1 else f"{len(msgs)} messages for you, oldest first:\n\n")
+        return head + "\n\n".join(parts) + f"\n(Reply or report with: {say} \"<text>\")"
 
-    def deliver(self, s: Session, mid, st):
-        m = self.store.get(mid)
+    def deliver(self, s: Session, mids, st):
+        mids = (mids,) if isinstance(mids, int) else tuple(mids)
+        msgs = [m for m in (self.store.get(x) for x in mids) if m]
+        if not msgs:
+            return
         try:
-            self.transport.deliver(s.agent, self.message_text(s, m))
+            self.transport.deliver(s.agent, self.message_text(s, msgs))
         except Refused as e:
-            self.store.mark(mid, "held", e.code)
-            self.log(f"deliver #{mid} to {s.display}: held ({e.code})")
+            for m in msgs:
+                self.store.mark(m["id"], "held", e.code)
+            self.log(f"deliver {', '.join('#%d' % m['id'] for m in msgs)} to {s.display}: held ({e.code})")
             return
-        self.store.mark(mid, "delivered")
+        for m in msgs:
+            self.store.mark(m["id"], "delivered")
         rec = st.setdefault(s.key, {})
-        rec.update({"delivered_at": ts(), "awaiting_turn": True, "last_mid": mid, "delivered_seq": rec.get("seq")})
-        self.log(f"deliver #{mid} {m['kind']} to {s.display}")
+        rec.update({"delivered_at": ts(), "awaiting_turn": True, "last_mids": [m["id"] for m in msgs],
+                    "last_mid": None, "delivered_seq": rec.get("seq")})
+        self.log(f"deliver {', '.join('#%d %s' % (m['id'], m['kind']) for m in msgs)} to {s.display}")
 
-    def redeliver(self, s: Session, mid, st):
+    def redeliver(self, s: Session, mids, st):
+        """The prompt started no turn: put its messages back, or after 3 prompts hold them and say so."""
+        mids = (mids,) if isinstance(mids, int) else tuple(mids)
         rec = st.setdefault(s.key, {})
-        rec.update({"awaiting_turn": False, "last_mid": None})
-        m = self.store.get(mid)
-        if not m:
-            return
-        if m["attempts"] >= 3:
-            self.store.mark(mid, "held", "no turn after 3 prompts")
-            self.log(f"#{mid} to {s.display}: no turn after 3 prompts; held")
-            self.store.add("general", "codeteam", "NOTE", self.team.t.orc_name(), "orc",
-                           f"codeteam could not get #{mid} ({m['kind']} from {m['sender']}) to {s.display}: "
-                           f"three prompts started no turn. Look at its pane: herdr agent read {s.agent}.")
-            return
-        self.store.mark(mid, "queued", "prompt started no turn; put back")
-        self.log(f"#{mid} to {s.display}: prompt started no turn; put back")
+        rec.update({"awaiting_turn": False, "last_mid": None, "last_mids": []})
+        for mid in mids:
+            m = self.store.get(mid)
+            if not m:
+                continue
+            if m["attempts"] >= 3:
+                self.store.mark(mid, "held", "no turn after 3 prompts")
+                self.log(f"#{mid} to {s.display}: no turn after 3 prompts; held")
+                self.store.add("general", "codeteam", "NOTE", self.team.t.orc_name(), "orc",
+                               f"codeteam could not get #{mid} ({m['kind']} from {m['sender']}) to {s.display}: "
+                               f"three prompts started no turn. Look at its pane: herdr agent read {s.agent}.")
+                continue
+            self.store.mark(mid, "queued", "prompt started no turn; put back")
+            self.log(f"#{mid} to {s.display}: prompt started no turn; put back")
 
     def alert(self, s: Session, mins, st):
         st.setdefault(s.key, {})["alerted"] = True
@@ -338,10 +395,11 @@ class Runtime:
             if m["note"] == "broadcast" and status.get(m["target"]) == "absent":
                 continue            # a broadcast waits for its session to be awake; it does not wake it
             t = dt.datetime.fromisoformat(m["ts"]).timestamp()
-            pending.setdefault(m["target"], []).append((m["id"], t))
+            pending.setdefault(m["target"], []).append((m["id"], t, m["kind"]))
         sessions = {s.key: s for s in self.team.sessions()}
         acts = plan([(k, s.kind) for k, s in sessions.items()], status, pending, st, now,
-                    self.team.cap, self.team.swap_idle_min, self.team.blocked_alert_min)
+                    self.team.cap, self.team.swap_idle_min, self.team.blocked_alert_min,
+                    gather_s=getattr(self.team, "gather_s", GATHER_S))
         for a in acts:
             s = sessions[a[1]]
             try:

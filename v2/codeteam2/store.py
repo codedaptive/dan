@@ -1,5 +1,9 @@
 """The message store: every message between sessions, durable and searchable.
 
+The interface the rest of codeteam2 uses is the Store's public methods: add, get, pending, mark,
+recent, after, counts. A QueueKit-backed store (moot) replaces this class by offering the same
+methods; nothing else reads the database directly.
+
 Shaped like a QueueKit item (id, queue, sender, recipient, kind, body, state, timestamps)
 so the transport can move to moot (QueueKit items delivered by MCP push, once moot supports
 push) without the rest of codeteam v2 changing. Until then the store is a SQLite file in the
@@ -89,6 +93,11 @@ class Store:
             args += [target, target]
         rows = self.db.execute(q + " ORDER BY id DESC LIMIT ?", (*args, limit)).fetchall()
         return list(reversed(rows))
+
+    def after(self, mid):
+        """Team messages (not runtime commands) newer than mid, oldest first: for following live."""
+        return self.db.execute("SELECT * FROM messages WHERE id > ? AND kind != ? ORDER BY id",
+                               (mid, RUNTIME)).fetchall()
 
     def counts(self):
         rows = self.db.execute("SELECT target, state, COUNT(*) n FROM messages GROUP BY target, state").fetchall()
