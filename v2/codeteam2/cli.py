@@ -41,6 +41,11 @@ def logger(team):
 
 def cmd_up(team, rt, a):
     log = logger(team)
+    marker = team.dir / "up"          # the team is meant to be up until `down` (the plugin's autostart reads it)
+    if a.if_was_up and not marker.exists():
+        print(f"{team.product}: was not up; left down")
+        return
+    marker.write_text(dt.datetime.now().isoformat(timespec="seconds") + "\n")
     started = rt.herdr.ensure_server(str(team.dir / "herdr-server.log"))
     log(f"herdr session {team.herdr_session}: {'started' if started else 'running'}")
     team.render_roles()
@@ -217,6 +222,7 @@ def cmd_compact_now(team, rt, a):
 
 
 def cmd_down(team, rt, a):
+    (team.dir / "up").unlink(missing_ok=True)
     ws = rt.workspace(create=False)
     if not ws:
         print("no workspace")
@@ -242,6 +248,8 @@ def main(argv=None):
         return sp
     sp = p("up"); sp.add_argument("targets", nargs="*"); sp.add_argument("--no-loop", action="store_true")
     sp.add_argument("--resume", action="store_true", help="resume the staff sessions codeteam2 last ran")
+    sp.add_argument("--if-was-up", action="store_true",
+                    help="only if the team was up (not taken down): the plugin's autostart after a restart")
     sp = p("run"); sp.add_argument("--once", action="store_true")
     sp = p("say")
     for x in ("channel", "sender", "type", "to"):

@@ -251,6 +251,60 @@ class LoopTests(unittest.TestCase):
         self.assertIn("ANSWER Kong", text)
 
 
+class PluginTests(unittest.TestCase):
+    """The herdr plugin layer: it acts only in a herdr session its teams use, and finds the team."""
+
+    def setUp(self):
+        import os
+        from unittest import mock
+        self.d = tempfile.TemporaryDirectory()
+        root = Path(self.d.name)
+        (root / "a.toml").write_text('product = "alpha"\n[v2]\nherdr_session = "codeteam"\n')
+        (root / "b.toml").write_text('product = "beta"\n')                       # default session: codeteam
+        (root / "c.toml").write_text('product = "gamma"\n[v2]\nherdr_session = "other"\n')
+        (root / "cfg").mkdir()
+        (root / "cfg" / "teams.toml").write_text(
+            f'[[team]]\nmanifest = "{root}/a.toml"\nautostart = true\n'
+            f'[[team]]\nmanifest = "{root}/b.toml"\n'
+            f'[[team]]\nmanifest = "{root}/c.toml"\nautostart = true\n')
+        self.env = mock.patch.dict(os.environ, {
+            "HERDR_PLUGIN_CONFIG_DIR": str(root / "cfg"), "HERDR_SESSION": "",
+            "HERDR_SOCKET_PATH": "/Users/x/.config/herdr/sessions/codeteam/herdr.sock",
+            "HERDR_PLUGIN_CONTEXT_JSON": '{"workspace": {"workspace_id": "w2", "label": "beta"}}'})
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+        self.d.cleanup()
+
+    def test_session_and_teams_here(self):
+        from codeteam2 import plugin
+        self.assertEqual(plugin.herdr_session_name(), "codeteam")
+        self.assertEqual([p for _, p, _ in plugin.teams_here()], ["alpha", "beta"])   # not gamma: other session
+
+    def test_focused_team_from_workspace_label(self):
+        from codeteam2 import plugin
+        self.assertTrue(plugin.focused_team().endswith("b.toml"))
+
+    def test_startup_brings_back_autostart_teams_only(self):
+        from unittest import mock
+        from codeteam2 import plugin
+        calls = []
+        with mock.patch.object(plugin, "ct2", lambda *a, **k: calls.append(a) or SimpleNamespace(stdout="ok", stderr="")):
+            plugin.cmd_startup(None)
+        self.assertEqual(len(calls), 1)                     # alpha only: beta is not autostart, gamma elsewhere
+        self.assertEqual(calls[0][0], "up")
+        self.assertIn("--if-was-up", calls[0])
+
+    def test_nothing_outside_its_sessions(self):
+        import os
+        from unittest import mock
+        from codeteam2 import plugin
+        with mock.patch.dict(os.environ, {"HERDR_SOCKET_PATH": "/Users/x/.config/herdr/herdr.sock"}):
+            self.assertEqual(plugin.herdr_session_name(), "default")
+            self.assertEqual(plugin.teams_here(), [])
+
+
 class RoleRewriteTests(unittest.TestCase):
     """v2 rewrites v1's watcher sentences in rendered role files: these tests fail loudly if v1's
     templates change the sentence, instead of v2 silently leaving watchers in place."""
