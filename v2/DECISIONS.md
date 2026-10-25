@@ -152,3 +152,15 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
 33. **The plugin is linked from the worktree for development** (`herdr plugin link`). The link is global to your
     user but inert until `teams.toml` lists a team; it lists only the smoke team, with autostart off.
     Checked live in the `codeteam` herdr session: the board and the say prompt open as plugin panes and close cleanly.
+34. **`down` tells the loop to stop starting and typing first** (`team/v2/down`; `up` and `launch` clear it), then
+    waits one poll before the /exits. Found in the plugin smoke run: the loop prompted a lane in the same second
+    `down` sent it /exit.
+35. **Gathering only for cold sessions** (refines 27). A session whose turn ended less than `warm_s` ago
+    (default 240 s, inside the 5-minute prompt cache) is prompted at once with whatever is waiting; one idle
+    longer waits up to `gather_s` for company.
+    - Why: the factory smoke run with gathering on every hop passed but took 709 s against 457 s before.
+      Prompts fell from one per message to 31 for 53 messages. A warm session's wake is cheap, so waiting
+      there bought little and cost time.
+    - Not chosen: dropping gathering (cold wakes are the expensive ones; v1 measured 33% of spend there);
+      reading each session's cache lifetime from its settings (v1 owns cache lifetimes now; one setting
+      is enough until it changes them).
