@@ -123,3 +123,32 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
 24. **A repeatable smoke run, `v2/smoke/run.py`,** builds a fresh project and team under its own name,
     sends task 1, and checks the report, the suite on main and the commits. It never reuses the evidence
     of tonight's `smoke` team.
+
+## The plugin phase (2026-10-25, Bob: "go": a plugin over a core that runs on its own)
+
+25. **Built in its own worktree:** `~/devlop/codeteam-main-v2-plugin`, branch `v2-plugin`, cut from main at 5ebe7e9.
+    - Not chosen: the main checkout. Why: another session is editing `bin/codeteam`, the manifests and
+      `v2/codeteam2/team.py` there right now (uncommitted). Not chosen: a branch named `v2` (the same
+      name as the folder makes git commands ambiguous).
+26. **One prompt carries everything waiting for a session** (Bob, 10-25: sessions are woken too often).
+    Up to 10 messages per prompt; runtime commands (/compact, the resume line, /exit) go alone and in order.
+    - Not chosen: one message per turn (the old rule: a burst of five messages cost five wakes).
+27. **A message waits up to 30 s for others to join its prompt**, counted from the oldest waiting
+    message (`[v2] gather_s`, 0 turns it off).
+    - Not chosen: waiting until messages stop arriving (no upper bound under a steady stream);
+      no gathering (bursts, such as three READYs, still cost a wake each); a longer window (slower answers).
+28. **The plugin is a thin layer:** `codeteam2 plugin <command>`, run by herdr through `v2/plugin/run.sh`.
+    Everything it does is an ordinary `codeteam2` command underneath, so the core runs without herdr's plugin system.
+29. **The plugin only acts in herdr sessions its teams use.** herdr plugins are global to the user and run
+    for every herdr session. Its teams are listed in its own config, `$(herdr plugin config-dir codeteam.v2)/teams.toml`,
+    empty by default.
+30. **Autostart brings back only teams that were up:** at herdr server start, for teams with `autostart = true`,
+    `codeteam2 up --resume --if-was-up`. `up` writes `team/v2/up`, `down` removes it.
+    - Not chosen: starting every listed team at server start (it would restart a team you took down);
+      a launchd job (outside herdr, and herdr already knows when its server starts).
+31. **No key bindings were added to your herdr config.** The README has the lines to add.
+    - Not chosen: editing `~/.config/herdr/config.toml` (your file).
+32. **run.sh prefers Homebrew's python3.** codeteam needs Python 3.11+ (tomllib); macOS's own python3 is 3.9.
+33. **The plugin is linked from the worktree for development** (`herdr plugin link`). The link is global to your
+    user but inert until `teams.toml` lists a team; it lists only the smoke team, with autostart off.
+    Checked live in the `codeteam` herdr session: the board and the say prompt open as plugin panes and close cleanly.
