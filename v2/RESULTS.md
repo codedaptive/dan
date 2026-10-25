@@ -146,3 +146,22 @@ swaps and 5 exits answered automatically.
 `share/claude-hooks/zone-guard.py` now calls `$CODETEAM_BIN` for `say` and `compact-now`, falling back
 to v1's `codeteam` when it is unset, which is the case for every v1 session. Its tests still pass. The
 running v1 teams are unaffected.
+
+## The plugin phase (2026-10-25)
+
+Unit tests: 27 pass (the loop's rules, the loop itself against a fake herdr, the plugin layer, the store).
+
+| Run | Delivery rule | Result | Time | Prompts for messages |
+|---|---|---|---|---|
+| `smokefab2` (10-24, before) | one message per prompt | PASS | about 457 s | 59 for 59 |
+| `plugbatch` (basic flow) | everything waiting in one prompt, 30 s gather | PASS | 309 s | 6 for 13 |
+| `plugfab` (factory flow) | the same, gather on every hop | PASS | 709 s | 31 for 53 |
+| `plugfabb` (factory flow) | gather only for cold sessions (idle > 240 s) | PASS | 352 s | 44 for 58 |
+
+- Bundles seen in the logs: `deliver #5 PUSHED, #6 PUSHED, #7 DONE, #8 DONE to Orc-Plugbatch`, and three READYs
+  reaching the orchestrator or Nagatha in one prompt.
+- The smoke runs keep sessions warm (hops seconds apart), so they show the gathering cost more than its saving.
+  The saving is for real teams' cold wakes (v1's measurement: lanes waking on mail after 5-30 minutes, a third of spend).
+- The plugin, linked in the `codeteam` herdr session: the board and the say prompt open as plugin panes, show the
+  smoke team, and close cleanly (`q`; empty message: nothing sent).
+- Found and fixed: `down` raced the loop (a prompt and an /exit in the same second). Decision 34.
