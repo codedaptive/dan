@@ -31,6 +31,8 @@ START_GRACE_S = 120          # a session started this recently is not started ag
 TURN_GRACE_S = 25            # after a delivery, wait this long for the turn to show before the next
 STOP_GRACE_S = 90            # after /exit, the lane counts as leaving for this long
 GATHER_S = 30                # a message waits this long for others to join its prompt (bounded)
+WARM_S = 240                 # a session whose turn ended this recently is prompted at once: its prompt
+                             # cache is still warm, so a wake is cheap and waiting only adds delay
 BUNDLE_MAX = 10              # messages in one prompt at most
 
 
@@ -68,7 +70,8 @@ def last_mids(rec):
     return (rec["last_mid"],) if rec.get("last_mid") else ()
 
 
-def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_min, gather_s=GATHER_S):
+def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_min, gather_s=GATHER_S,
+         warm_s=WARM_S):
     """sessions: [(key, kind)]; status: key -> absent|idle|done|working|blocked|unknown;
     pending: key -> [(mid, ts_epoch[, kind])] oldest first; st: key -> dict (state_since,
     starting_at, delivered_at, awaiting_turn, last_mids, alerted). Returns actions: ("start", key),
@@ -134,7 +137,11 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
                 continue
             if g(k, "awaiting_turn") and (now - (g(k, "delivered_at") or 0) < TURN_GRACE_S or last_mids(st.get(k, {}))):
                 continue        # still waiting for the turn, or the last prompt is being put back first
-            mids = bundle(pending[k], now, gather_s)
+            # Gather only for a session idle long enough that its cache has gone cold (a costly wake,
+            # worth sharing); one that just ended its turn is prompted at once (factory smoke run,
+            # 2026-10-25: gathering on every hop made the run 55% slower).
+            warm = now - g(k, "state_since", now) < warm_s
+            mids = bundle(pending[k], now, 0 if warm else gather_s)
             if mids:
                 acts.append(("deliver", k, mids))
 
@@ -399,7 +406,7 @@ class Runtime:
         sessions = {s.key: s for s in self.team.sessions()}
         acts = plan([(k, s.kind) for k, s in sessions.items()], status, pending, st, now,
                     self.team.cap, self.team.swap_idle_min, self.team.blocked_alert_min,
-                    gather_s=getattr(self.team, "gather_s", GATHER_S))
+                    gather_s=getattr(self.team, "gather_s", GATHER_S), warm_s=getattr(self.team, "warm_s", WARM_S))
         if (self.team.dir / "down").exists():
             # `codeteam2 down` is ending the team: start and type nothing more (seen in the plugin smoke
             # run, 2026-10-25: the loop prompted a lane in the same second down sent it /exit).

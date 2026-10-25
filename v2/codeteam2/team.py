@@ -75,6 +75,8 @@ class Team:
         self.poll_s = float(self.cfg.get("poll_s", 2))
         # Seconds a message waits for others to join its prompt (bounded; 0 delivers at once).
         self.gather_s = float(self.cfg.get("gather_s", 30))
+        # A session whose turn ended within warm_s is prompted at once (its prompt cache is warm).
+        self.warm_s = float(self.cfg.get("warm_s", 240))
 
     # ------------------------------------------------------------------ sessions
     def team_json(self):

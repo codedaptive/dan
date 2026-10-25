@@ -48,16 +48,24 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(delivered(acts, "a"), [(3,)])
 
     def test_gather_window_is_bounded(self):
+        cold = {"a": {"state_since": NOW - 600}}         # idle 10 min: its prompt cache is cold
         # The oldest message is 10 s old: wait for company.
-        self.assertFalse(delivered(P(status={"a": "idle"}, pending={"a": [(1, NOW - 10)]}, gather_s=30), "a"))
+        self.assertFalse(delivered(P(status={"a": "idle"}, pending={"a": [(1, NOW - 10)]}, st=cold, gather_s=30), "a"))
         # It has waited 31 s: go, with everything that joined since (even a message 1 s old).
-        acts = P(status={"a": "idle"}, pending={"a": [(1, NOW - 31), (2, NOW - 1)]}, gather_s=30)
+        acts = P(status={"a": "idle"}, pending={"a": [(1, NOW - 31), (2, NOW - 1)]}, st=cold, gather_s=30)
         self.assertEqual(delivered(acts, "a"), [(1, 2)])
+
+    def test_warm_session_is_prompted_at_once(self):
+        # Its turn ended 20 s ago: a wake is cheap, so no waiting for company.
+        warm = {"a": {"state_since": NOW - 20}}
+        acts = P(status={"a": "idle"}, pending={"a": [(1, NOW - 1)]}, st=warm, gather_s=30, warm_s=240)
+        self.assertEqual(delivered(acts, "a"), [(1,)])
 
     def test_runtime_commands_go_alone_and_in_order(self):
         # A runtime command at the head goes at once, alone, even inside the gather window.
         pend = {"a": [(1, NOW - 1, RUNTIME), (2, NOW - 1, "NOTE")]}
-        self.assertEqual(delivered(P(status={"a": "idle"}, pending=pend, gather_s=30), "a"), [(1,)])
+        cold = {"a": {"state_since": NOW - 600}}
+        self.assertEqual(delivered(P(status={"a": "idle"}, pending=pend, st=cold, gather_s=30), "a"), [(1,)])
         # Messages ahead of a runtime command go first, and the bundle stops at it.
         pend = {"a": [(1, NOW - 40, "NOTE"), (2, NOW - 40, RUNTIME), (3, NOW - 40, "NOTE")]}
         self.assertEqual(delivered(P(status={"a": "idle"}, pending=pend, gather_s=30), "a"), [(1,)])
