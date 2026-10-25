@@ -51,3 +51,44 @@ Process commands stay v1's: `codeteam unit|squash|push-up|integrate|promote|appr
 - `teams/smoke.toml`, `smoke/claude/`: the smoke team (sandbox only).
 - `smoke/run.py`: a repeatable smoke run (fresh project and team, one task, checked end to end).
 - `codeteam2/transport.py`: how a message reaches a session (herdr prompt now; moot push planned).
+
+## The herdr plugin (optional)
+
+The plugin is a thin layer over the commands above: `codeteam2 plugin <command>`, run by herdr.
+
+```bash
+herdr plugin link ~/devlop/codeteam/v2/plugin               # once; global to your user, inert until teams are listed
+$EDITOR "$(herdr plugin config-dir codeteam.v2)/teams.toml"  # the teams it manages
+```
+
+```toml
+[[team]]
+manifest = "~/devlop/codeteam/teams/forge.toml"
+autostart = true      # when herdr's server starts, bring the team back if it was up
+```
+
+| Action | What it does |
+|---|---|
+| `codeteam.v2.board` | every team's sessions, state and mail, refreshed (q closes) |
+| `codeteam.v2.say` | message the team from you: who to, what kind, what |
+| `codeteam.v2.tail` | follow the team's messages |
+| `codeteam.v2.questions` | the team's open questions (`team/questions.md`) |
+| `codeteam.v2.wake` / `.sleep` | start or end the session in the focused pane (a lane still waits for the lane cap) |
+
+To put them on keys, add to `~/.config/herdr/config.toml`:
+
+```toml
+[[keys.command]]
+key = "prefix+B"
+type = "plugin_action"
+command = "codeteam.v2.board"
+description = "codeteam board"
+
+[[keys.command]]
+key = "prefix+M"
+type = "plugin_action"
+command = "codeteam.v2.say"
+description = "message the team"
+```
+
+The plugin acts only in herdr sessions that its teams use (a team's `[v2] herdr_session`, default `codeteam`).
