@@ -231,6 +231,12 @@ class LoopTests(unittest.TestCase):
         self.rt.tick()
         self.assertEqual(len(self.herdr.prompts), 1)
 
+    def test_nothing_typed_while_going_down(self):
+        (Path(self.d.name) / "down").write_text("now\n")
+        self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "too late")
+        self.rt.tick()
+        self.assertEqual(self.herdr.prompts, [])
+
     def test_working_session_waits(self):
         self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "later")
         self.rt.tick()

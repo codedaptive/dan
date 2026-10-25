@@ -400,6 +400,10 @@ class Runtime:
         acts = plan([(k, s.kind) for k, s in sessions.items()], status, pending, st, now,
                     self.team.cap, self.team.swap_idle_min, self.team.blocked_alert_min,
                     gather_s=getattr(self.team, "gather_s", GATHER_S))
+        if (self.team.dir / "down").exists():
+            # `codeteam2 down` is ending the team: start and type nothing more (seen in the plugin smoke
+            # run, 2026-10-25: the loop prompted a lane in the same second down sent it /exit).
+            acts = [a for a in acts if a[0] in ("confirm_exit", "alert")]
         for a in acts:
             s = sessions[a[1]]
             try:

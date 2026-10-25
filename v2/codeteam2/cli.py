@@ -46,6 +46,7 @@ def cmd_up(team, rt, a):
         print(f"{team.product}: was not up; left down")
         return
     marker.write_text(dt.datetime.now().isoformat(timespec="seconds") + "\n")
+    (team.dir / "down").unlink(missing_ok=True)     # the loop may start and deliver again
     started = rt.herdr.ensure_server(str(team.dir / "herdr-server.log"))
     log(f"herdr session {team.herdr_session}: {'started' if started else 'running'}")
     team.render_roles()
@@ -136,6 +137,7 @@ def cmd_watch(team, rt, a):
 def cmd_launch(team, rt, a):
     """Staff start now. A lane is started by the loop, so the lane cap holds: launch only asks
     for it (--now starts it regardless)."""
+    (team.dir / "down").unlink(missing_ok=True)     # launching means the team is in use again
     st = team.load_state()
     obs = rt.observe(rt.workspace())
     names = [s.key for s in team.sessions()] if a.targets in (["all"], ["lanes"]) else a.targets
@@ -223,6 +225,8 @@ def cmd_compact_now(team, rt, a):
 
 def cmd_down(team, rt, a):
     (team.dir / "up").unlink(missing_ok=True)
+    (team.dir / "down").write_text(dt.datetime.now().isoformat(timespec="seconds") + "\n")   # the loop stops acting
+    time.sleep(team.poll_s + 0.5)        # let a tick already under way finish before the /exits go out
     ws = rt.workspace(create=False)
     if not ws:
         print("no workspace")
