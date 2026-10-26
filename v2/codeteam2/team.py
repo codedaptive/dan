@@ -222,6 +222,42 @@ class Team:
         tmp.write_text(json.dumps(st, indent=1, sort_keys=True))
         tmp.replace(self.state_path())
 
+    def held(self, key):
+        """A session the user put on hold (v1's team/held/<name>, 2026-10-24): never started by the
+        loop and never prompted; its mail waits."""
+        return (self.t.home / "held" / key).exists()
+
+    def launch_settings(self, key, display):
+        """The --settings for a session: the same as v1's write_launch_script sets (a test checks the
+        keys), so a team behaves the same on either runtime."""
+        t = self.t
+        settings = {"autoMemoryDirectory": str(t.ledger(key) / "memory" / "auto"),
+                    "worktree": {"baseRef": "head"},
+                    "statusLine": {"type": "command",
+                                   "command": f"'{CT_HOME / 'bin' / 'codeteam-statusline'}' '{t.home / 'questions.md'}'"}}
+        if t.compact_window_of(key):   # else Claude Code's default (Bob, 2026-10-25)
+            settings["autoCompactWindow"] = t.compact_window_of(key)
+        # The 1-hour prompt cache for codeteam-launched (long-running) sessions; subagents keep 5 minutes.
+        settings["promptCacheTtl"] = t.m.get("session_cache_ttl", "1h")
+        # What auto mode's classifier needs to know about the team's workflow (v1, 2026-10-24).
+        settings["autoMode"] = {"environment": ["$defaults"] + list(v1.AUTO_MODE_ENVIRONMENT)}
+        if display in os.environ.get("CODETEAM_RC_OFF", "").split(","):
+            settings["remoteControlAtStartup"] = False
+        return settings
+
+    def ctx_env(self, key, model):
+        """CODETEAM_CTX_WINDOW (the zone guard's handoff point) and, for gpt-* sessions through MiniLLM,
+        the real context window (v1's gpt_context_tokens, 2026-10-25)."""
+        t = self.t
+        gpt_ctx = t.m.get("gpt_context_tokens")
+        is_gpt = str(model or "").lower().startswith("gpt-")
+        env = {}
+        if gpt_ctx and is_gpt:
+            env["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] = str(int(gpt_ctx))
+        env["CODETEAM_CTX_WINDOW"] = str(t.compact_window_of(key) or (int(gpt_ctx) if gpt_ctx and is_gpt
+                                                                       else v1.default_ctx_window(model)))
+        return env
+
     def write_launch_script(self, s: Session, resume_sid=None):
         """The script a session's pane runs. Like v1's launch script, minus the PID registry and
         the inbox: v2 knows the session's state from herdr and delivers messages as prompts."""
@@ -242,11 +278,9 @@ class Team:
             flags += ["--effort", t.effort_of(s.key)]
         if mode:
             flags += ["--permission-mode", mode]
-        settings = {"autoMemoryDirectory": str(t.ledger(s.key) / "memory" / "auto"),
-                    "worktree": {"baseRef": "head"}}
-        if t.compact_window_of(s.key):   # else Claude Code's default (Bob, 2026-10-25)
-            settings["autoCompactWindow"] = t.compact_window_of(s.key)
-        flags += ["--settings", json.dumps(settings)]
+        if t.isolate:   # v1: project settings only, no MCP
+            flags += ["--setting-sources", "project,local", "--strict-mcp-config"]
+        flags += ["--settings", json.dumps(self.launch_settings(s.key, display))]
         if v1.MCP_FILE.exists() and self.cfg.get("mcp", True):
             flags += ["--mcp-config", str(v1.MCP_FILE)]
         flags += ["--add-dir", str(t.lane_dir(s.key) if s.kind == "lane" else t.root)]
@@ -271,7 +305,7 @@ class Team:
             "TMPDIR": f"{t.scratchpad(s.key)}/", "CLAUDE_CODE_TMPDIR": str(t.scratchpad(s.key)),
             "GIT_AUTHOR_NAME": display, "GIT_COMMITTER_NAME": display,
             "CODETEAM_SESSION": s.key, "CODETEAM_HOME": str(CT_HOME), "CODETEAM_MANIFEST": t.manifest,
-            "CODETEAM_CTX_WINDOW": str(t.compact_window_of(s.key) or v1.default_ctx_window(model)),
+            **self.ctx_env(s.key, model),
             # v2: hooks that call codeteam (say, compact-now) reach codeteam2 instead.
             "CODETEAM_RUNTIME": "herdr", "CODETEAM_BIN": str(CODETEAM2),
             # herdr: the launcher execs claude, but say which agent this is anyway.

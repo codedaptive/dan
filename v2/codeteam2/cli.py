@@ -57,7 +57,15 @@ def cmd_up(team, rt, a):
     log(f"workspace {team.product}: {ws}")
     st = team.load_state()
     obs = rt.observe(ws)
-    targets = a.targets or [s.key for s in team.sessions() if s.kind == "staff"]
+    if a.loop_only:
+        targets = []          # nothing starts now; sessions start when mail comes for them
+    elif a.targets:
+        targets = a.targets   # named: started even if held (the user asked for them)
+    else:
+        targets = [s.key for s in team.sessions() if s.kind == "staff" and not team.held(s.key)]
+        for s in team.sessions():
+            if s.kind == "staff" and team.held(s.key):
+                log(f"{s.display}: held (team/held/{s.key}); not started")
     for name in targets:
         s = team.session(name)
         if not s:
@@ -190,7 +198,7 @@ def cmd_status(team, rt, a):
         dur = f"{int((now - since) / 60)}m" if since else ""
         c = counts.get(s.key, {})
         print(f"  {s.display:22} {status:9} {dur:>6}  {c.get('queued', 0) + c.get('held', 0):>7} "
-              f"{c.get('delivered', 0):>9}  {pane or '-'}")
+              f"{c.get('delivered', 0):>9}  {pane or '-'}{'  HELD' if team.held(s.key) else ''}")
     mine = [m for m in rt.store.recent(limit=200) if m["target"] == "user"][-3:]
     if mine:
         print("  for you (latest):")
@@ -252,6 +260,8 @@ def main(argv=None):
         return sp
     sp = p("up"); sp.add_argument("targets", nargs="*"); sp.add_argument("--no-loop", action="store_true")
     sp.add_argument("--resume", action="store_true", help="resume the staff sessions codeteam2 last ran")
+    sp.add_argument("--loop-only", action="store_true",
+                    help="start no session now: the loop starts each one when mail comes for it")
     sp.add_argument("--if-was-up", action="store_true",
                     help="only if the team was up (not taken down): the plugin's autostart after a restart")
     sp = p("run"); sp.add_argument("--once", action="store_true")

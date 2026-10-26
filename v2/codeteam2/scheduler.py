@@ -71,15 +71,18 @@ def last_mids(rec):
 
 
 def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_min, gather_s=GATHER_S,
-         warm_s=WARM_S):
+         warm_s=WARM_S, held=frozenset()):
     """sessions: [(key, kind)]; status: key -> absent|idle|done|working|blocked|unknown;
     pending: key -> [(mid, ts_epoch[, kind])] oldest first; st: key -> dict (state_since,
-    starting_at, delivered_at, awaiting_turn, last_mids, alerted). Returns actions: ("start", key),
+    starting_at, delivered_at, awaiting_turn, last_mids, alerted); held: sessions the user put on
+    hold (never started or prompted; their mail waits). Returns actions: ("start", key),
     ("deliver", key, (mid, ...)), ("redeliver", key, (mid, ...)), ("stop", key),
     ("confirm_exit", key), ("alert", key, minutes)."""
     acts = []
     kinds = dict(sessions)
     g = lambda k, f, d=None: st.get(k, {}).get(f, d)
+    pending = {k: v for k, v in pending.items() if k not in held}
+    st = {k: (v if k not in held else {**v, "wake_requested": None}) for k, v in st.items()}
     starting = {k for k in kinds if status.get(k) == "absent" and now - (g(k, "starting_at") or 0) < START_GRACE_S}
     # Sent /exit recently and still there: leaving. Not counted against the cap, never stopped twice;
     # if Claude asks whether to stop its background work, the answer is yes (confirm_exit).
@@ -406,7 +409,8 @@ class Runtime:
         sessions = {s.key: s for s in self.team.sessions()}
         acts = plan([(k, s.kind) for k, s in sessions.items()], status, pending, st, now,
                     self.team.cap, self.team.swap_idle_min, self.team.blocked_alert_min,
-                    gather_s=getattr(self.team, "gather_s", GATHER_S), warm_s=getattr(self.team, "warm_s", WARM_S))
+                    gather_s=getattr(self.team, "gather_s", GATHER_S), warm_s=getattr(self.team, "warm_s", WARM_S),
+                    held={k for k in sessions if getattr(self.team, "held", lambda _k: False)(k)})
         if (self.team.dir / "down").exists():
             # `codeteam2 down` is ending the team: start and type nothing more (seen in the plugin smoke
             # run, 2026-10-25: the loop prompted a lane in the same second down sent it /exit).

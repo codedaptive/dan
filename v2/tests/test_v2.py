@@ -143,6 +143,14 @@ class PlanTests(unittest.TestCase):
         acts = P(status={"orc": "absent", "a": "idle", "b": "idle"}, pending={"orc": [(5, NOW)]}, cap=0)
         self.assertIn(("start", "orc"), acts)
 
+    def test_held_session_is_never_started_or_prompted(self):
+        acts = P(status={"orc": "absent"}, pending={"orc": [(1, NOW - 60)]}, held={"orc"})
+        self.assertNotIn(("start", "orc"), acts)
+        acts = P(status={"orc": "idle"}, pending={"orc": [(1, NOW - 60)]}, held={"orc"})
+        self.assertFalse(delivered(acts, "orc"))
+        acts = P(status={"a": "absent"}, st={"a": {"wake_requested": NOW - 5}}, held={"a"})
+        self.assertNotIn(("start", "a"), acts)
+
     def test_blocked_alert_once(self):
         acts = P(status={"a": "blocked"}, st={"a": {"state_since": NOW - 300}})
         self.assertIn(("alert", "a", 5.0), acts)
@@ -317,6 +325,37 @@ class PluginTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"HERDR_SOCKET_PATH": "/Users/x/.config/herdr/herdr.sock"}):
             self.assertEqual(plugin.herdr_session_name(), "default")
             self.assertEqual(plugin.teams_here(), [])
+
+
+class LaunchParityTests(unittest.TestCase):
+    """v2 launches sessions with the same Claude Code settings as v1 (bin/codeteam write_launch_script):
+    this fails when v1 gains a setting v2 does not pass (2026-10-25: v1 added the 1-hour cache and the
+    auto mode prose, which v2 had missed)."""
+
+    def stub(self, d):
+        d = Path(d)
+        (d / "launch").mkdir(exist_ok=True)
+        return SimpleNamespace(isolate=False, m={}, home=d, root=d, team_file=d / "team.json", manifest="/m.toml",
+                               env={}, ledger=lambda n: d / "ledger" / n, compact_window_of=lambda n: None,
+                               effort_of=lambda n: None, lane_dir=lambda n: d, cmd=lambda v: f"codeteam {v}",
+                               expand=lambda v: v, scratchpad=lambda n: d / "scratch" / n, ex_wt=lambda: d)
+
+    def test_settings_keys_match_v1(self):
+        import json
+        import shlex
+        from codeteam2.team import Team, v1
+        with tempfile.TemporaryDirectory() as d:
+            t = self.stub(d)
+            script = v1.write_launch_script(t, "orc", d, "Orc-Test", "", Path(d) / "role.md", "", "claude-sonnet-5-5",
+                                            "sid", False)
+            words = shlex.split([ln for ln in script.read_text().splitlines() if "--settings" in ln][0])
+            v1_settings = json.loads(words[words.index("--settings") + 1])
+            team = object.__new__(Team)
+            team.t = t
+            v2_settings = team.launch_settings("orc", "Orc-Test")
+        self.assertEqual(set(v2_settings), set(v1_settings))
+        self.assertEqual(v2_settings["promptCacheTtl"], v1_settings["promptCacheTtl"])
+        self.assertEqual(v2_settings["autoMode"], v1_settings["autoMode"])
 
 
 class RoleRewriteTests(unittest.TestCase):
