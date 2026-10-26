@@ -356,7 +356,12 @@ class Team:
                      "whether mail is waiting. You reply and report with the say command your role file names. ")
             if handoff.exists():
                 first += f"Your handoff from before is {handoff}: read it first. "
-            first += ("Then act on the mail below, as your role file directs." if mail else
+            # With mail in the first prompt, a lane once went straight at the work and skipped its role's
+            # procedure (a request lead): name the procedure first (factory smoke run, 2026-10-26).
+            first += ("Mail is waiting below. Before you act on it, find in your role file how this kind of work is "
+                      "done (for a zone: through a request lead in its own worktree, never edits in your own "
+                      "checkout) and do it exactly that way. When it is done, or waiting on someone else, end your "
+                      "turn." if mail else
                       "When the work is done, or waiting on someone else, end your turn.")
             flags += ["--session-id", sid, first + tail]
         env = {k: t.expand(v) for k, v in t.env.items()}
