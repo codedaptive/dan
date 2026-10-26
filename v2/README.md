@@ -1,7 +1,8 @@
 # codeteam v2: codeteam's runtime on herdr
 
-Built 2026-10-24 overnight. Plan and tracker: `../scratchpad/CODETEAM-V2.md`. Every choice made
-without you, with what was not chosen: `DECISIONS.md`. What ran and what it showed: `RESULTS.md`.
+Proof built 2026-10-24 overnight; finished 2026-10-25/26 (plugin, delivery rules, recovery, the
+production list). Every choice made without you, with what was not chosen: `DECISIONS.md`. What ran
+and what it showed: `RESULTS.md`.
 
 ## What it is
 
@@ -15,10 +16,33 @@ as a library) and replaces the runtime with herdr:
 | Windows | tmux groups, Terminal tabs | one herdr session `codeteam`: a workspace per team, a `staff` tab, a tab per lane |
 | Starting a session | launch script + PID registry | the same launch script, run in the session's pane; herdr detects Claude and v2 names it `<team>-<session>` |
 | Who is working or stuck | transcript age, PIDs, guesses | herdr's state per pane: working, blocked, done, idle |
-| Delivering a message | channel files + a watcher typing into the session | a message store (QueueKit-shaped; moot push later); delivered with herdr `agent prompt` only when the recipient is idle or done, never into a dialog |
+| Delivering a message | channel files + a watcher the session runs and re-arms every turn | a message store (QueueKit-shaped; moot push later); delivered with herdr `agent prompt` only when the recipient is idle or done, never into a dialog, never while someone has unsent text in its input box; everything waiting goes in one prompt; a session started for mail gets it in its first prompt |
 | Lane cap and swap | cron `wake` on guessed idleness | the loop, on real state: wake for mail within the cap; at the cap, /exit a lane idle for `swap_idle_min` with nothing waiting |
-| Stuck agents | patrol, after the fact | blocked longer than `blocked_alert_min`: a NOTE to the orchestrator and a herdr notification, once |
+| Idle sessions | tick: /compact at 3 h, /exit at 6 h | /exit after `idle_exit_h` (6) with nothing waiting, never the orchestrator or a designer; Claude Code's idle compaction on the 1-hour cache |
+| Stuck agents | patrol, after the fact | blocked longer than `blocked_alert_min`: a NOTE to the orchestrator and a herdr notification, once; an API error ending a turn: reported once |
+| Patrol (idle/asleep lanes with work, dead leads, serial leads, branches) | cron every 30 min, a REQUEST that wakes the orchestrator | v1's same checks from the loop every `patrol_min`; findings ride along with the orchestrator's next prompt and show on the board, never waking it |
+| Rate limits | typed resume lines after a backoff | Claude Code's own unattended retry mode (`CLAUDE_CODE_RETRY_WATCHDOG`) |
+| Crash and reboot | cron, PID registry | v1's cron `wake` runs `codeteam2 ensure-loop` every minute: it starts herdr's server and the loop if they are down; the plugin's startup hook brings back teams that were up |
 | Compaction | `codeteam compact-now` typing /compact | the hook queues `/compact` and the resume line; the loop types each when idle |
+
+## Running a team on v2 (runbook)
+
+```bash
+V2=~/devlop/codeteam/v2
+# 1. Give the manifest a [v2] table (herdr_session = "codeteam" is enough), then:
+$V2/bin/codeteam2 up teams/<team>.toml --loop-only   # the loop only; sessions start when mail comes
+#    or: $V2/bin/codeteam2 up teams/<team>.toml       # and start the staff now
+# 2. From then on v1's cron leaves the team's runtime alone (wake, tick, patrol skip it while
+#    team/v2/up exists) and its wake keeps herdr's server and the loop running. sweep and rotate still run.
+# 3. To come back by itself after a reboot with its staff resumed, list it in the plugin's teams.toml
+#    with autostart = true (see "The herdr plugin" below).
+# 4. Back to v1:
+$V2/bin/codeteam2 down teams/<team>.toml             # ends the sessions; v1's cron takes over again
+```
+
+What is safe and what is not, with herdr itself: see "Use" below and `herdr session attach codeteam`.
+Never `herdr server stop` the `codeteam` session by hand unless you mean to stop every team in it (cron
+brings it back within a minute for teams that are up).
 
 ## Use
 
@@ -30,12 +54,30 @@ $V2/bin/codeteam2 say <manifest> general Bob REQUEST Orc-<Team> "..."   # talk t
 $V2/bin/codeteam2 tail <manifest>        # follow the team's messages live
 herdr session attach codeteam            # watch it all live (ctrl+b q detaches; everything keeps running);
                                          # the sidebar names each pane (Coord-alpha) with its waiting mail
+$V2/bin/codeteam2 drop <manifest> <id...>   # take waiting messages out of the queue (kept on record)
 $V2/bin/codeteam2 down <manifest> [--close]
 ```
 
-A team needs a `[v2]` table in its manifest (all optional): `herdr_session`, `cap`, `swap_idle_min`,
-`blocked_alert_min`, `poll_s`, `lane_model`, `staff_model`, `agent` (empty: no --agent), `mcp`,
-`resume`. The smoke team, `teams/smoke.toml`, shows them all.
+A team needs a `[v2]` table in its manifest; every key is optional:
+
+| Key | Default | What it does |
+|---|---|---|
+| `herdr_session` | `codeteam` | the herdr session the team runs in |
+| `cap` | 16 | lanes awake at once |
+| `swap_idle_min` | 20 | at the cap, a lane idle this long with nothing waiting makes room |
+| `idle_exit_h` | 6 | a session idle this long with nothing waiting is ended (0: never); never the orchestrator or a designer |
+| `keep_awake` | [] | more sessions never ended for being idle |
+| `blocked_alert_min` | 2 | a blocked session is reported after this long |
+| `gather_s` | 30 | a cold session's mail waits up to this long for more to join its prompt |
+| `warm_s` | 3300 on the 1-hour cache, 240 on 5 minutes | a session whose turn ended this recently gets its mail at once |
+| `typing_guard` | true | hold a session's mail while its input box holds unsent text |
+| `draft_alert_min` | 10 | tell Bob when mail has waited this long behind unsent text |
+| `patrol_min` | 30 | v1's patrol checks (0: off) |
+| `mail_in_first_prompt` | true | a session started for mail gets it in its first prompt |
+| `retry_watchdog` | true | Claude Code's unattended retry mode for 429/529 and usage limits |
+| `poll_s` | 2 | seconds between the loop's looks at herdr |
+| `resume` | false | lanes the loop starts resume their last conversation instead of starting fresh |
+| `lane_model`, `staff_model`, `agent`, `mcp` | manifest's | overrides for v2 sessions (`agent = ""`: no --agent) |
 
 Process commands stay v1's: `codeteam unit|squash|push-up|integrate|promote|approve|sweep ... <manifest>`.
 
@@ -46,10 +88,15 @@ Process commands stay v1's: `codeteam unit|squash|push-up|integrate|promote|appr
 - `codeteam2/team.py`: the team (v1 loaded as a library), sessions, launch scripts, role rendering
   with the runtime verbs pointed at codeteam2.
 - `codeteam2/scheduler.py`: layout in herdr, and the loop (`plan()` holds its rules as a pure function).
-- `codeteam2/cli.py`: the commands.
-- `tests/test_v2.py`: the loop's rules and the store, without herdr.
+- `codeteam2/screen.py`: reading a session's screen: unsent text in its input box, an API error.
+- `codeteam2/patrol.py`: v1's patrol checks, run by the loop.
+- `codeteam2/cli.py`: the commands. `codeteam2/plugin.py` and `plugin/`: the herdr plugin.
+- `tests/test_v2.py`: the loop's rules, the loop against a fake herdr, the plugin, the store, launch
+  parity with v1, the role rewrites, the entry point.
 - `teams/smoke.toml`, `smoke/claude/`: the smoke team (sandbox only).
-- `smoke/run.py`: a repeatable smoke run (fresh project and team, one task, checked end to end).
+- `smoke/run.py`: a repeatable smoke run (fresh project and team, one task, checked end to end;
+  `--herdr-session` runs it away from real teams).
+- `smoke/restart_test.py`: typing guard, loop death, server restart and rollback on a kept smoke team.
 - `codeteam2/transport.py`: how a message reaches a session (herdr prompt now; moot push planned).
 
 ## The herdr plugin (optional)

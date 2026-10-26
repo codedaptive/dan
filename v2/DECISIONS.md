@@ -199,3 +199,43 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
 44. **The patrol port reports stalls without waking the orchestrator** (spend analysis: Opus request leads waited
     276 h in total, the longest 4.1 h). Planned shape: a stall report rides along with the orchestrator's next
     delivered prompt and shows on the board at once; on its own it never starts or wakes a session.
+
+## Finishing the build (2026-10-25/26, Bob: "finish building it; don't port any other teams yet")
+
+45. **Typing guard: hold, not "never type".** v2 reads the session's screen before typing into it; while its input box
+    holds text drawn at normal intensity (a person's unsent text), its mail and /exit wait, and Bob gets one herdr
+    notification if that lasts `draft_alert_min` (10). Claude Code's own faint suggestion in an empty box is not text.
+    It applies to every session, not only the orchestrator and designers.
+    - Chosen without your answer: you had not picked between this and v1's rule; this is what I recommended.
+    - Not chosen: never typing into the orchestrator and designers (v1's rule). They would need to fetch their mail
+      themselves, which costs the watcher calls v2 removes.
+46. **Ride-along messages** (a `ride` column in the store): they never start or wake a session and go with the next
+    prompt that delivers real mail, after the real messages. Used for patrol findings and API-error notes.
+47. **Patrol on the loop:** v1's own checks (`lane_work`, `branch_leftovers`) every `patrol_min` (30), with herdr's
+    state in place of v1's guesses. New findings ride along to the orchestrator and show in `status` and the board.
+    A new DEAD LEAD also gets a herdr notification to Bob.
+48. **Idle exit after 6 h** (v1's tick) with nothing waiting; never the orchestrator, a designer, `keep_awake` or a
+    held session. It costs no tokens (the cache is cold by then) and frees the process.
+    - Not chosen: v1's /compact at 3 h (Claude Code's idle compaction does it while the 1-hour cache is warm).
+49. **Mail in the first prompt:** a session started for mail gets it in its first prompt, which saves one turn per
+    start. If the session never comes up, the mail is put back and goes with the next start.
+50. **Rate limits:** every v2 session runs with `CLAUDE_CODE_RETRY_WATCHDOG=1`. A turn that still ends on an API error
+    is reported once: a notification to Bob, and a ride-along note to the orchestrator.
+51. **Crash and reboot through v1's cron:** for a team up on v2, v1's minute `wake` runs `codeteam2 ensure-loop`. That
+    starts herdr's server and the loop if they are down, and the server's start runs the plugin's autostart.
+    - Not chosen: a launchd job, or a new crontab line (the existing cron already runs every minute).
+52. **Every v1 runtime sentence is rewritten in v2 role files** (re-arm the watcher, `--now` checks, `launch` to wake a
+    lane, the typed resume after an API error, the Backporter's watch). Tests check that each pattern still finds its
+    sentence in v1's templates, and that no watcher instruction is left after rewriting.
+    - Not chosen: placeholders in v1's templates. That touches the role files of the live v1 teams; worth doing
+      when v1 retires.
+53. **Small ones:** `launch staff` works on v2; `codeteam2 drop <id>` takes messages out of the queue (kept on record);
+    `codeteam2.log` moves to `.1` at 10 MB; a delivery held tick after tick is logged once.
+54. **codeteam2 re-runs itself under Python 3.11+** when `python3` is macOS's 3.9. Found by the restart test: loading
+    v1 under 3.9 made v1 re-run *its own* file with codeteam2's arguments, so `ensure-loop`, `status` and `say` ran
+    as v1 commands. A test runs codeteam2 with only /usr/bin on PATH.
+55. **A session's first turn is proven two more ways:** herdr's count of completed turns on its terminal, and
+    ready-and-quiet for 12 s, well after the start. A resumed orchestrator's short first turn went uncounted and held
+    its mail for 2 minutes; now it is 6 s.
+56. **Recovery is tested in its own herdr session** (`codeteam-test`, sandbox teams only): `smoke/restart_test.py`
+    covers the typing guard, a dead loop, a server stop and the rollback to v1.
