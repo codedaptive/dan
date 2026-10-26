@@ -56,8 +56,9 @@ Work arrives on your lane channel from {{orc}} as a named feature. Each feature 
 
 1. Follow *Work requests* in your agent file. The request lead you spawn with `isolation: "worktree"` works in its own worktree under `.claude/worktrees/` and returns once.
 2. Accept the result into your SWT: `{{accept}} {{lane}} <the lead's branch> -f <feature> -m "<summary>"` (add `--body "<details>"` for more lines). It squashes the branch and commits it with the trailers `Request: <feature>` and `Worktree: <worktree id>`.
-3. Move it up: `{{push_up}} {{lane}} -f <feature> -m "<summary>"`. It squashes onto `{{target}}`, names the feature, backs up your branch and posts PUSHED{{review_note}}.
-4. Remove the request's worktree and branch: `{{remove_worktree}} {{lane}} <the lead's branch>`. It refuses while the branch has work that is not on your lane. The hourly sweep removes any you leave.
+3. Test the tree you are about to push, in your SWT: run only the tests post-flight chose (`make zone-test-one DIR=<pkg>` with its filter, once per package), not the zone suite. Do it again after any `{{pull_down}}`: merging `{{target}}` in brings other zones' changes, and a record for the tree before the merge does not cover the tree after it (TF1, 2026-10-25: 22 tests sat red on exchange for 10 hours). push-up refuses without a green record for exactly this tree; a change with no tests to run pushes with `--untested "<why>"`, which the commit carries for Kong.
+4. Move it up: `{{push_up}} {{lane}} -f <feature> -m "<summary>"`. It squashes onto `{{target}}`, names the feature, backs up your branch and posts PUSHED{{review_note}}.
+5. Remove the request's worktree and branch: `{{remove_worktree}} {{lane}} <the lead's branch>`. It refuses while the branch has work that is not on your lane. The hourly sweep removes any you leave.
 
 - Do the accept, push-up and cleanup only with these codeteam commands, never with plain `git merge --squash`, `git commit`, `git worktree remove` or `git branch -D`: codeteam commands are pre-approved, and auto mode's review refuses plain git here. Run each codeteam command on its own, not chained to anything with `&&` or `;`.
 - If auto mode refuses a step anyway, do not work around it: tell {{orc}} the step and the exact refusal text, and end your turn.

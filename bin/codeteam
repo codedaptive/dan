@@ -2044,6 +2044,20 @@ def require_clean(wt):
         sys.exit(f"{wt} has uncommitted changes; commit them first")
 
 
+def require_record(t, wt, lane):
+    """TF1 (2026-10-25): with push_needs_record set, a push needs a green test record
+    for exactly the tree it pushes. The lane's record for its tree before pulling
+    exchange in does not count: after the merge, it re-runs the tests post-flight
+    chose, on the merged tree, and that run's record is what lets the push through."""
+    env = dict(os.environ, **{k: t.expand(v) for k, v in t.env.items()})
+    r = subprocess.run([str(TOOL_DIR / "bin" / "zone-tool"), "covered"], cwd=wt, env=env,
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit(f"push-up refused: {(r.stdout or r.stderr).strip()}\n"
+                 f"Run the tests post-flight chose on this tree (make zone-test-one DIR=<pkg> ...), "
+                 f"then push again. A change with no tests to run: push-up {lane} ... --untested '<why>'.")
+
+
 def originals(repo, rng):
     return out(repo, "log", "--reverse", "--format=%h %s", rng)
 
@@ -2177,13 +2191,16 @@ def cmd_push_up(t: Team, args):
     tgt = t.target
     if out(wt, "rev-list", "--count", f"{tgt}..HEAD") == "0":
         sys.exit(f"nothing to push: the lane has no commits beyond {tgt}")
+    if t.m.get("push_needs_record") and not args.untested:
+        require_record(t, wt, args.lane)
     prior = team.get("features", {}).get(f)
     if prior and prior.get("state") != "lanes" and not t.lab:
         # CW2: a commit filed under a feature that has moved on is invisible to
         # integrate, register and promote, and sticks on exchange.
         sys.exit(f"feature {f} has moved on to {prior['state']}; push this work under a new feature name")
     body = originals(wt, f"{tgt}..HEAD")
-    new = squash_onto(t, wt, tgt, f"{args.message}\n\nFeature: {f}\nLane: {args.lane}\nSquashes:\n{body}")
+    untested = f"Untested: {' '.join(args.untested.split())}\n" if args.untested else ""
+    new = squash_onto(t, wt, tgt, f"{args.message}\n\nFeature: {f}\nLane: {args.lane}\n{untested}Squashes:\n{body}")
     if new is None:
         sys.exit(f"{tgt} has moved since your last pull-down. Run:\n  {t.cmd('pull-down')} {args.lane}")
     git(wt, "merge", "--no-edit", "-q", tgt)      # same files: keeps the lane in step
@@ -4270,6 +4287,7 @@ def main():
     sp.add_argument("lane")
     sp.add_argument("-f", "--feature", required=True)
     sp.add_argument("-m", "--message", required=True)
+    sp.add_argument("--untested", default="", help="push without a test record; the reason goes in the commit as Untested:")
     sp = p("pull-down")
     sp.add_argument("lane")
     sp.add_argument("-f", "--feature", default="")

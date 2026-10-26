@@ -395,6 +395,28 @@ check "roles tell sessions to end their turn" "grep -q 'end your turn' $R/team/r
 check "a running session is not launched twice" "$CT launch moot.toml Kong | grep -q 'already running'"
 TM kill-server 2>/dev/null; export CODETEAM_WINDOWS=$T/no-windows.toml; unset CODETEAM_TMUX_SOCKET CODETEAM_NO_TERMINAL CODETEAM_CLAUDE_BIN
 
+echo "== push needs a test record (TF1)"
+{ echo 'push_needs_record = true'; cat moot.toml; } > rec.toml
+ZT="$(cd "$(dirname "$CT")" && pwd)/zone-tool"
+$CT pull-down moot.toml AKit >/dev/null 2>&1
+LW=$(git -C repos/mootx01-ee.git worktree list --porcelain | awk '/^worktree /{w=$2} /^branch refs\/heads\/lane\/AKit$/{print w}')
+U9=$($CT unit moot.toml AKit f9 2>/dev/null)
+( cd $U9 && echo a9 >> kits/AKit/a && G commit -qam "A f9" )
+$CT squash moot.toml AKit f9 -m f9 >/dev/null
+check "zone-tool covered: no record, not covered" "! (cd $LW && $ZT covered >/dev/null)"
+check "push-up refused with no record for the tree" "! $CT push-up rec.toml AKit -f f9 -m f9 >/dev/null 2>&1 && $CT push-up rec.toml AKit -f f9 -m f9 2>&1 | grep -q 'no test record matches this exact code'"
+(cd $LW && $ZT test --key 'one kits/AKit' -- false >/dev/null 2>&1)
+check "push-up refused when a record on this tree failed" "$CT push-up rec.toml AKit -f f9 -m f9 2>&1 | grep -q 'one kits/AKit (FAIL)'"
+(cd $LW && $ZT test --key 'one kits/AKit' -- true >/dev/null 2>&1)
+check "push-up goes through on a PASS for exactly this tree" "$CT push-up rec.toml AKit -f f9 -m f9 >/dev/null 2>&1 && git -C repos/mootx01-ee.git log -1 --format=%B exchange | grep -q 'Feature: f9'"
+U10=$($CT unit moot.toml AKit f10 2>/dev/null)
+( cd $U10 && echo a10 >> kits/AKit/a && G commit -qam "A f10" )
+$CT squash moot.toml AKit f10 -m f10 >/dev/null
+check "the PASS for the old tree does not cover the new one" "! $CT push-up rec.toml AKit -f f10 -m f10 >/dev/null 2>&1"
+check "--untested pushes and says why in the commit" "$CT push-up rec.toml AKit -f f10 -m f10 --untested 'docs only' >/dev/null 2>&1 && git -C repos/mootx01-ee.git log -1 --format=%B exchange | grep -q '^Untested: docs only'"
+check "teams without push_needs_record are unchanged" "! grep -q push_needs_record moot.toml"
+rm -f $LW/.test-record*.json
+
 mkdir -p $R/keep-me-data; echo precious > $R/keep-me-data/file
 echo "== teardown"
 $CT teardown lab.toml >/dev/null; $CT teardown moot.toml >/dev/null
