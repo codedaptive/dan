@@ -387,14 +387,18 @@ class Team:
         return (self.lane_model, self.lane_effort, self.lane_coder)
 
     def compact_window_of(self, name):
-        """Tokens at which a session compacts: orc_compact_window, an assistant's
-        compact_window, else compact_window (default 200000)."""
-        default = int(self.m.get("compact_window", 200000))
+        """The auto-compact window a manifest sets for a session (orc_compact_window,
+        an assistant's compact_window, else compact_window), or None: then codeteam
+        sets none and Claude Code's own default applies (Bob, 2026-10-25: the 200k
+        default made the models dumber; the 1M-window models compact at about 967k)."""
+        default = self.m.get("compact_window")
         if name == "orc":
-            return int(self.m.get("orc_compact_window", default))
-        if name in self.assistants:
-            return int(self.assistants[name].get("compact_window", default))
-        return default
+            v = self.m.get("orc_compact_window", default)
+        elif name in self.assistants:
+            v = self.assistants[name].get("compact_window", default)
+        else:
+            v = default
+        return int(v) if v else None
 
     def effort_of(self, name):
         if name == "orc":
@@ -1320,6 +1324,19 @@ AUTO_MODE_ENVIRONMENT = [
 ]
 
 
+def default_ctx_window(model):
+    """The context window Claude Code uses for a session when codeteam sets no
+    autoCompactWindow (2026-10-25). The zone guard prompts the handoff at 70% of it.
+    Claude models (Sonnet 5+, Opus 4.7+, Haiku 5.5, Fable) have a native 1M window and
+    compact at about 967k. A model ID Claude Code doesn't recognize, such as gpt-*
+    through MiniLLM, is assumed to have 200k until CLAUDE_CODE_MAX_CONTEXT_TOKENS
+    says otherwise."""
+    m = (model or "").lower()
+    if not m or m.startswith(("claude-", "sonnet", "opus", "haiku", "fable")):
+        return 1000000
+    return 200000
+
+
 def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, resume, recover=False) -> Path:
     flags = []
     if agent:
@@ -1339,12 +1356,18 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
     settings = {"autoMemoryDirectory": str(t.ledger(name) / "memory" / "auto"),
                 # isolation: worktree cuts request worktrees from the session's own head
                 "worktree": {"baseRef": "head"},
-                # Compact at 200k tokens: a standing session re-reads its whole
-                # context on every call, so a smaller window costs less per call.
-                "autoCompactWindow": t.compact_window_of(name),
                 # Metrics plus the oldest open question for the user.
                 "statusLine": {"type": "command",
                                "command": f"'{TOOL_DIR / 'bin' / 'codeteam-statusline'}' '{t.home / 'questions.md'}'"}}
+    # Auto-compaction: Claude Code's default unless the manifest sets a window
+    # (Bob, 2026-10-25). Subagents inherit this window; their agent file can only lower it.
+    if t.compact_window_of(name):
+        settings["autoCompactWindow"] = t.compact_window_of(name)
+    # Prompt cache: every codeteam-launched session (orchestrator, designer, staff,
+    # zone coordinators) is long-running and wakes on mail, so it gets the 1-hour
+    # cache; subagents keep Claude Code's 5-minute default (Bob, 2026-10-25).
+    # A manifest can set session_cache_ttl = "5m" to turn this off.
+    settings["promptCacheTtl"] = t.m.get("session_cache_ttl", "1h")
     # Auto mode's classifier blocked lanes' normal accept step (squash, then
     # push-up to exchange) several times (2026-10-24). It reads autoMode only from
     # user settings or --settings, so each session is told here what the team's
@@ -1389,7 +1412,14 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
     env += f"export CODETEAM_HOME='{TOOL_DIR}'\n"
     # For the zone guard's hooks: the manifest to post with, the window to measure against.
     env += f"export CODETEAM_MANIFEST='{t.manifest}'\n"
-    env += f"export CODETEAM_CTX_WINDOW='{t.compact_window_of(name)}'\n"
+    # A model ID Claude Code doesn't recognize (gpt-* through MiniLLM) is assumed to
+    # have 200k, which also caps every subagent the session spawns. A manifest's
+    # gpt_context_tokens sets the real window for those sessions (2026-10-25).
+    gpt_ctx = t.m.get("gpt_context_tokens")
+    if gpt_ctx and str(model or "").lower().startswith("gpt-"):
+        env += f"export CLAUDE_CODE_MAX_CONTEXT_TOKENS='{int(gpt_ctx)}'\n"
+    ctx_window = t.compact_window_of(name) or (int(gpt_ctx) if gpt_ctx and str(model or "").lower().startswith("gpt-") else default_ctx_window(model))
+    env += f"export CODETEAM_CTX_WINDOW='{ctx_window}'\n"
     env += f'export PATH="{TOOL_DIR}/bin:$PATH"\n'
     if name in team_lanes:
         env += f"export CODETEAM_ZONE='{team_lanes[name].get('path', '')}'\n"

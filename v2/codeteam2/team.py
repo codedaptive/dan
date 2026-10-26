@@ -239,8 +239,9 @@ class Team:
         if mode:
             flags += ["--permission-mode", mode]
         settings = {"autoMemoryDirectory": str(t.ledger(s.key) / "memory" / "auto"),
-                    "worktree": {"baseRef": "head"},
-                    "autoCompactWindow": t.compact_window_of(s.key)}
+                    "worktree": {"baseRef": "head"}}
+        if t.compact_window_of(s.key):   # else Claude Code's default (Bob, 2026-10-25)
+            settings["autoCompactWindow"] = t.compact_window_of(s.key)
         flags += ["--settings", json.dumps(settings)]
         if v1.MCP_FILE.exists() and self.cfg.get("mcp", True):
             flags += ["--mcp-config", str(v1.MCP_FILE)]
@@ -266,7 +267,7 @@ class Team:
             "TMPDIR": f"{t.scratchpad(s.key)}/", "CLAUDE_CODE_TMPDIR": str(t.scratchpad(s.key)),
             "GIT_AUTHOR_NAME": display, "GIT_COMMITTER_NAME": display,
             "CODETEAM_SESSION": s.key, "CODETEAM_HOME": str(CT_HOME), "CODETEAM_MANIFEST": t.manifest,
-            "CODETEAM_CTX_WINDOW": str(t.compact_window_of(s.key)),
+            "CODETEAM_CTX_WINDOW": str(t.compact_window_of(s.key) or v1.default_ctx_window(model)),
             # v2: hooks that call codeteam (say, compact-now) reach codeteam2 instead.
             "CODETEAM_RUNTIME": "herdr", "CODETEAM_BIN": str(CODETEAM2),
             # herdr: the launcher execs claude, but say which agent this is anyway.

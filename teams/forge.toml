@@ -14,8 +14,7 @@ lane_coder = "bilby-zone-sonnet-5-5-high"   # catalog zone agent, as moot and fu
 lane_model = "claude-sonnet-5-5"
 lane_effort = "high"
 lane_permission_mode = "auto"
-compact_window = 300000           # 2026-10-24: as the other teams (lanes compacted constantly at 200k)
-orc_compact_window = 300000
+# Auto-compaction: Claude Code's default (Bob, 2026-10-25). Was 300k.
 orc_permission_mode = "bypassPermissions"
 lane_branch_prefix = "lane/"
 model = "claude-opus-5-5"

@@ -8,10 +8,11 @@ worktree_root = "~/devlop/team-moot"
 claude_source = "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x/.claude"
 orc_agent = "skippy-orchestrate"
 lane_agent = "bilby-coordinate"
-lane_model = "claude-sonnet-5-5"
-lane_coder = "bilby-zone-sonnet-5-5-high"
-# Zone coordinators on Sonnet high: overnight trial 2026-10-17. Verdicts come from Opus reviewers.
-lane_effort = "high"
+lane_model = "gpt-6.1-sol(medium)"
+lane_coder = "zone-coordinator"
+# 2026-10-25 roster v3 (decisions-2026-10-25.md D1): zone coordinators on sol-6.1-medium, fallback sonnet-5.5-high.
+# Direct mode: the model ID is real; alias mode will set lane_model = "zone-coordinator".
+lane_effort = "medium"
 # Gates on codeteam's own commits (HK2): squash, push-up and promote run this first.
 gate = "make check-gates BASE={target}"
 # Work-in-progress branches allowed beside the rule's fixed set (codeteam branch-audit, 2026-10-23).
@@ -22,13 +23,19 @@ branch_keep = ["stable/1.0.x"]   # permanent besides base, exchange, integration
 lane_permission_mode = "auto"
 # Orc-Moot routes across worktrees.
 orc_permission_mode = "bypassPermissions"
-# Orc-Moot and Designer-Moot hold the whole picture: compact at 400k, not the 200k default (2026-10-22).
-orc_compact_window = 400000
+# gpt-* sessions (Sol lanes and Nagatha): Claude Code doesn't recognize the model through MiniLLM and assumes
+# 200k, which also capped every subagent at ~165k. Real window ~1M (Bob, 2026-10-25: Sol is far cheaper than
+# Claude, so let it use the full window; above 272k Sol bills 2x input, 1.5x output).
+gpt_context_tokens = 1000000
+# Auto-compaction: Claude Code's default for every session (Bob, 2026-10-25). Was 400k for
+# Orc-Moot, Designer-Moot and Kong, and 200k for the lanes.
 lane_branch_prefix = "lane/"
+# 2026-10-25 roster v3 (K1): Orc-Moot on sonnet-5.5-xhigh. Assistants set their own model and effort below.
+orc_model = "claude-sonnet-5-5"
 model = "claude-opus-5-5"
-# Orc-Moot and the assistants: high from 2026-10-23 (xhigh trial 10-19 to 10-22 cost 25% of spend
+# (history) Orc-Moot and the assistants: high from 2026-10-23 (xhigh trial 10-19 to 10-22 cost 25% of spend
 # for sessions mostly reading and waiting; models-effort analysis). Designer-Moot: medium, Bob is in its loop.
-effort = "high"
+effort = "xhigh"   # Orc-Moot (K1); every assistant below sets its own effort
 # Terminal profiles: orchestrator and assistants, lanes.
 leadership_profile = "Homebrew"
 workcrew_profile = "Clear Dark"
@@ -77,7 +84,6 @@ job = "Tooling: owns the developer and release tooling: tools/, the Makefile, di
 [[assistants]]
 name = "Designer-Moot"
 role = "designer"
-compact_window = 400000
 effort = "medium"
 job = "Designer: works with Bob on design, specs and rulings; hands decisions to Orc-Moot in writing"
 tier = "design"
@@ -85,24 +91,27 @@ permission_mode = "auto"
 
 [[assistants]]
 name = "Nagatha"
-agent = "nagatha-opus-5-5-medium"
+agent = "integration-builder"   # 2026-10-25 v3 K4: sol-6.1-xhigh
+model = "gpt-6.1-sol(xhigh)"
+effort = "xhigh"
 job = "Builder: puts integration in order, promotes to develop"
 tier = "integration"
 permission_mode = "bypassPermissions"
 
 [[assistants]]
 name = "Perkins"
-agent = "perkins-opus-5-5-high"
+agent = "security-reviewer"   # 2026-10-25 v3 K3: opus-5.5-medium
+effort = "medium"
 job = "Security gate: reviews integration"
 tier = "integration"
 permission_mode = "auto"
 
 [[assistants]]
 name = "Kong"
-agent = "kong-opus-5-5-medium"
+agent = "spec-guard"   # 2026-10-25 v3 K2: opus-5.5-medium
+effort = "medium"
 job = "Guard and auditor: reviews exchange pushes against the specs"
 tier = "exchange"
-compact_window = 400000   # 2026-10-23, Bob: it compacted 21 times today at 200k
 permission_mode = "auto"
 
 [[assistants]]

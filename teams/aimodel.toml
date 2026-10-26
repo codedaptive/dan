@@ -9,13 +9,15 @@ worktree_root = "~/devlop/team-aimodel"
 claude_source = "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x/.claude"
 orc_agent = "skippy-orchestrate"
 lane_agent = "bilby-coordinate"
+# 2026-10-25 roster v3 (K1): Orc-Aimodel on sonnet-5.5-xhigh. Lab lanes (bilby-lab) unchanged: not in the roster yet.
+orc_model = "claude-sonnet-5-5"
+effort = "xhigh"
 model = "claude-opus-5-5"
 # Lanes on Sonnet high from 2026-10-20 (Claude quota until Friday 14:00); Orc-Aimodel stays on Opus.
 lane_model = "claude-sonnet-5-5"
 lane_effort = "high"
 lane_coder = "bilby-lab"          # 2026-10-23: the lab agent (agents/bilby-lab.md), not moot's bilby-mid
-compact_window = 300000           # 2026-10-23: lanes compacted up to 35x a day at 200k
-orc_compact_window = 300000
+# Auto-compaction: Claude Code's default (Bob, 2026-10-25). Was 300k, after lanes compacted 35x a day at 200k.
 # Terminal profiles: orchestrator and assistants, lanes.
 leadership_profile = "Ocean"
 workcrew_profile = "Ocean"
