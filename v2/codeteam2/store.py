@@ -11,6 +11,10 @@ team's folder and delivery is herdr's `agent prompt` (see scheduler.py).
 
 States: queued (waiting for its recipient to be ready), delivered (handed to the session),
 held (the recipient is blocked or missing; retried), dropped (a person or codeteam gave up).
+
+A ride-along message (ride = 1) never starts or wakes its recipient: it waits and goes with the
+next prompt that delivers something else (codeteam's own reports, such as patrol's; the spend
+analysis, 2026-10-25: report stalls without waking the orchestrator each time).
 """
 import datetime as dt
 import sqlite3
@@ -52,11 +56,14 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(SCHEMA)
+        cols = {r["name"] for r in self.db.execute("PRAGMA table_info(messages)")}
+        if "ride" not in cols:          # stores made before ride-along messages (2026-10-25)
+            self.db.execute("ALTER TABLE messages ADD COLUMN ride INTEGER NOT NULL DEFAULT 0")
 
-    def add(self, channel, sender, kind, recipient, target, body):
+    def add(self, channel, sender, kind, recipient, target, body, ride=False):
         cur = self.db.execute(
-            "INSERT INTO messages (ts, channel, sender, kind, recipient, target, body) VALUES (?,?,?,?,?,?,?)",
-            (now(), channel, sender, kind.upper(), recipient, target, body))
+            "INSERT INTO messages (ts, channel, sender, kind, recipient, target, body, ride) VALUES (?,?,?,?,?,?,?,?)",
+            (now(), channel, sender, kind.upper(), recipient, target, body, 1 if ride else 0))
         mid = cur.lastrowid
         if kind.upper() != RUNTIME:
             with self.log_path.open("a") as f:
@@ -98,6 +105,12 @@ class Store:
         """Team messages (not runtime commands) newer than mid, oldest first: for following live."""
         return self.db.execute("SELECT * FROM messages WHERE id > ? AND kind != ? ORDER BY id",
                                (mid, RUNTIME)).fetchall()
+
+    def drop(self, mids, note):
+        """Give up on messages (a person's decision): they leave the queue and stay on record."""
+        for mid in mids:
+            self.db.execute("UPDATE messages SET state='dropped', note=? WHERE id=? AND state IN ('queued','held')",
+                            (note, mid))
 
     def counts(self):
         rows = self.db.execute("SELECT target, state, COUNT(*) n FROM messages GROUP BY target, state").fetchall()

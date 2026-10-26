@@ -168,6 +168,7 @@ class FakeHerdr:
         self.status = dict(agents)          # agent name -> status
         self.prompts = []                   # (agent, text)
         self.refuse = None
+        self.runs = []                      # (pane, command) typed by pane_run
 
     def workspaces(self):
         return [{"workspace_id": "w1", "label": "fake"}]
@@ -194,6 +195,17 @@ class FakeHerdr:
     def agent_rename(self, *a):
         return {}
 
+    screen = None                           # what agent_screen shows (None: nothing readable)
+
+    def agent_screen(self, target, lines=40):
+        return self.screen
+
+    def pane_run(self, pane, command):
+        self.runs.append((pane, command))
+
+    def pane_rename(self, *a):
+        return {}
+
 
 class FakeTeam:
     def __init__(self, d, keys):
@@ -216,6 +228,44 @@ class FakeTeam:
 
     def save_state(self, st):
         self.state = st
+
+    def session(self, name):
+        return next((s for s in self._sessions if name in (s.key, s.display, s.agent)), None)
+
+    def held(self, key):
+        return False
+
+    launched = None
+
+    def write_launch_script(self, s, resume_sid=None, mail=None):
+        self.launched = (s.key, mail)
+        return self.dir / "launch.sh", "sid-1"
+
+
+# A Claude Code screen's bottom, as herdr returns it with --format ansi (captured from the smoke team).
+SCREEN_SUGGESTION = ("\x1b[0m\x1b[38;2;136;136;136m──────────────────────────── Orc-Smoke ─\x1b[0m\n"
+                     "❯\xa0\x1b[0m\x1b[2mSmoke task 4\x1b[0m\n"
+                     "\x1b[0m\x1b[38;2;136;136;136m──────────────────────────────────────\x1b[0m\n"
+                     "  \x1b[0m\x1b[38;2;153;153;153m[Sonnet 5.5] smoke-project\x1b[0m\n")
+SCREEN_TYPED = SCREEN_SUGGESTION.replace("\x1b[2mSmoke task 4", "please also check the")
+SCREEN_EMPTY = SCREEN_SUGGESTION.replace("\x1b[2mSmoke task 4", "")
+
+
+class ScreenTests(unittest.TestCase):
+    def test_draft(self):
+        from codeteam2 import screen
+        self.assertEqual(screen.draft(SCREEN_SUGGESTION), "")           # Claude Code's faint suggestion
+        self.assertEqual(screen.draft(SCREEN_EMPTY), "")
+        self.assertEqual(screen.draft(SCREEN_TYPED), "please also check the")
+        self.assertIsNone(screen.draft("no input box here\n"))
+        two = SCREEN_TYPED.replace("please also check the\x1b[0m\n",
+                                   "first line\x1b[0m\n  second line\x1b[0m\n")
+        self.assertEqual(screen.draft(two), "first line second line")
+
+    def test_api_error(self):
+        from codeteam2 import screen
+        self.assertIn("API Error", screen.api_error("⏺ done\n  ⎿  API Error: 529 Overloaded\n"))
+        self.assertIsNone(screen.api_error("⏺ We talked about a 429 earlier.\n"))
 
 
 class LoopTests(unittest.TestCase):
@@ -258,6 +308,44 @@ class LoopTests(unittest.TestCase):
         self.rt.tick()
         self.assertEqual(self.herdr.prompts, [])
 
+    def test_mail_held_while_someone_types(self):
+        self.herdr.screen = SCREEN_TYPED
+        m = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "x")
+        self.rt.tick()
+        self.assertEqual(self.herdr.prompts, [])
+        self.assertEqual(self.store.get(m)["state"], "queued")
+        self.assertTrue(self.team.state["a"]["draft_since"])
+        self.herdr.screen = SCREEN_SUGGESTION                  # sent or cleared: only the suggestion is left
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 1)
+        self.assertFalse(self.team.state["a"]["draft_since"])
+
+    def test_ride_along_waits_for_real_mail(self):
+        r = self.store.add("general", "codeteam", "REQUEST", "Coord-a", "a", "patrol lines", ride=True)
+        self.rt.tick()
+        self.assertEqual(self.herdr.prompts, [])               # never alone
+        m = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "real work")
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 1)
+        text = self.herdr.prompts[0][1]
+        self.assertLess(text.index("real work"), text.index("patrol lines"))   # the reason for the wake first
+        self.assertEqual({self.store.get(x)["state"] for x in (r, m)}, {"delivered"})
+
+    def test_mail_goes_in_the_first_prompt(self):
+        self.herdr.status["b"] = "absent"
+        m = self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "start on this")
+        self.rt.tick()
+        self.assertEqual(self.team.launched[0], "b")
+        self.assertIn("start on this", self.team.launched[1])
+        self.assertEqual(self.store.get(m)["state"], "delivered")
+        # it never came up: the mail goes back in the queue, and the next start carries it again
+        self.team.state["b"]["starting_at"] -= 1000
+        self.rt.tick()
+        self.assertEqual(len([r for r in self.herdr.runs if r[0] == "p-b"]), 2)
+        self.assertEqual(self.team.state["b"]["startup_mids"], [m])
+        self.assertIn("start on this", self.team.launched[1])
+
+
     def test_refused_prompt_holds_every_message(self):
         self.herdr.refuse = "agent_blocked"
         m1 = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "x")
@@ -271,6 +359,39 @@ class LoopTests(unittest.TestCase):
         text = self.herdr.prompts[0][1]
         self.assertTrue(text.startswith("[codeteam] #"), text)
         self.assertIn("ANSWER Kong", text)
+
+
+class RideAndExitPlanTests(unittest.TestCase):
+    def test_ride_along_never_starts_or_wakes(self):
+        ride = {"orc": [(1, NOW - 600, "REQUEST", 1)], "a": [(2, NOW - 600, "NOTE", 1)]}
+        acts = P(status={"orc": "absent", "a": "absent"}, pending=ride)
+        self.assertFalse([x for x in acts if x[0] == "start"])
+        acts = P(status={"orc": "idle", "a": "idle"}, pending=ride)
+        self.assertFalse([x for x in acts if x[0] == "deliver"])
+        both = {"orc": [(1, NOW - 600, "REQUEST", 1), (3, NOW - 60, "NOTE", 0)]}
+        self.assertEqual(delivered(P(status={"orc": "idle"}, pending=both), "orc"), [(3, 1)])
+
+    def test_idle_exit(self):
+        st = {"a": {"state_since": NOW - 7 * 3600}, "orc": {"state_since": NOW - 7 * 3600},
+              "b": {"state_since": NOW - 3600}}
+        acts = P(status={"a": "idle", "orc": "idle", "b": "idle"}, st=st, idle_exit_min=360, keep_awake={"orc"})
+        self.assertIn(("stop", "a"), acts)
+        self.assertNotIn(("stop", "orc"), acts)               # the user talks to it
+        self.assertNotIn(("stop", "b"), acts)                 # idle only an hour
+        acts = P(status={"a": "idle"}, st=st, idle_exit_min=360, pending={"a": [(1, NOW, "NOTE", 0)]})
+        self.assertNotIn(("stop", "a"), acts)                 # mail waiting
+        self.assertNotIn(("stop", "a"), P(status={"a": "idle"}, st=st, idle_exit_min=0))
+        self.assertNotIn(("stop", "a"), P(status={"a": "idle"}, st=st, idle_exit_min=360, held={"a"}))
+
+
+class PatrolTests(unittest.TestCase):
+    def test_only_new_findings(self):
+        from codeteam2 import patrol
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "patrol.json"
+            self.assertEqual(patrol.record(p, ["x: DEAD LEAD on r1"], 1), ["x: DEAD LEAD on r1"])
+            self.assertEqual(patrol.record(p, ["x: DEAD LEAD on r1", "y: SERIAL"], 2), ["y: SERIAL"])
+            self.assertEqual(patrol.latest(p), (2, ["x: DEAD LEAD on r1", "y: SERIAL"]))
 
 
 class PluginTests(unittest.TestCase):
@@ -369,17 +490,40 @@ class RoleRewriteTests(unittest.TestCase):
     """v2 rewrites v1's watcher sentences in rendered role files: these tests fail loudly if v1's
     templates change the sentence, instead of v2 silently leaving watchers in place."""
 
+    def templates(self):
+        roles = Path(__file__).resolve().parent.parent.parent / "roles"
+        out = {}
+        for f in sorted(roles.rglob("*.md")):
+            text = f.read_text()
+            for k, v in {"{{watch}}": "/x/codeteam2 watch /m.toml", "{{launch}}": "/x/codeteam2 launch /m.toml",
+                         "{{lane}}": "alpha", "{{name}}": "Kong"}.items():
+                text = text.replace(k, v)
+            out[f.relative_to(roles).as_posix()] = text
+        return out
+
     def test_v1_templates_still_match(self):
         from codeteam2.team import Team
-        roles = Path(__file__).resolve().parent.parent.parent / "roles"
+        tpl = self.templates()
         for name in ("zone.md", "lane-owner.md", "verifier.md", "orchestrator.md", "assistant.md"):
-            text = (roles / name).read_text().replace("{{watch}}", "/x/codeteam2 watch /m.toml")
-            text = text.replace("{{lane}}", "alpha").replace("{{name}}", "Kong")
-            self.assertRegex(text, Team.WATCHER, name)
-        orc = (roles / "orchestrator.md").read_text().replace("{{watch}}", "/x/codeteam2 watch /m.toml")
-        self.assertRegex(orc, Team.ORC_VIEW)
+            self.assertRegex(tpl[name], Team.WATCHER, name)
+        self.assertRegex(tpl["orchestrator.md"], Team.ORC_VIEW)
         for name in ("zone.md", "lane-owner.md"):
-            self.assertIn(Team.READ_NOW, (roles / name).read_text(), name)
+            self.assertIn(Team.READ_NOW, tpl[name], name)
+
+    def test_every_rewrite_still_finds_its_sentence(self):
+        from codeteam2.team import Team
+        everything = "\n".join(self.templates().values())
+        for pat, _ in Team.REWRITES:
+            self.assertRegex(everything, pat, f"v1's templates no longer contain: {pat.pattern[:80]}")
+
+    def test_no_watcher_instruction_left(self):
+        from codeteam2.team import Team
+        for name, text in self.templates().items():
+            new = Team.rewrite_role(text)
+            for line in new.splitlines():
+                if "codeteam watch` processes" in line:
+                    continue            # the orchestrator's note on other teams' processes, not an instruction
+                self.assertNotRegex(line, r"watch\b.*--now|[Rr]e-arm|start your watch|Your watch", f"{name}: {line[:120]}")
 
 
 class StoreTests(unittest.TestCase):

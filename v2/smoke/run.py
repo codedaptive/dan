@@ -131,7 +131,7 @@ FACTORY = textwrap.dedent("""\
     """)
 
 
-def manifest(name, project, root, factory=False):
+def manifest(name, project, root, factory=False, session="codeteam"):
     head = textwrap.dedent(f"""\
         # codeteam v2 smoke run (written by v2/smoke/run.py): sandbox only.
         product = "{name}"
@@ -143,10 +143,10 @@ def manifest(name, project, root, factory=False):
         claude_source = "{V2 / 'smoke' / ('claude-fab' if factory else 'claude')}"
         """)
     # TOML: every top-level key before the first table; the assistants' tables go last.
-    return head + (FACTORY_TOP if factory else "") + _rest(name) + (FACTORY if factory else "")
+    return head + (FACTORY_TOP if factory else "") + _rest(name, session) + (FACTORY if factory else "")
 
 
-def _rest(name):
+def _rest(name, session="codeteam"):
     return textwrap.dedent(f"""\
         orc_agent = ""
         lane_agent = ""
@@ -165,7 +165,7 @@ def _rest(name):
         ZONE_TEST_FLAGS = "--single --timeout 600"
 
         [v2]
-        herdr_session = "codeteam"
+        herdr_session = "{session}"
         cap = 1
         swap_idle_min = 1
         blocked_alert_min = 1
@@ -189,6 +189,8 @@ def main():
     ap.add_argument("--name", default="smokerun")
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--timeout", type=int, default=1200)
+    ap.add_argument("--herdr-session", default="codeteam",
+                    help="the herdr session the team runs in (a separate one keeps a test away from real teams)")
     ap.add_argument("--factory", action="store_true",
                     help="exchange -> integration -> main, with Kong reviewing and Nagatha promoting")
     a = ap.parse_args()
@@ -222,7 +224,7 @@ def main():
     sh("git", "remote", "add", "origin", str(origin), cwd=project)
     sh("git", "push", "-q", "origin", "main", cwd=project)
     base_commit = sh("git", "rev-parse", "HEAD", cwd=project).strip()
-    mpath.write_text(manifest(name, project, root, a.factory))
+    mpath.write_text(manifest(name, project, root, a.factory, a.herdr_session))
 
     # 2. The team.
     sh(str(CT / "bin" / "codeteam"), "init", str(mpath), "--all-lanes")

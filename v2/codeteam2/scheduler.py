@@ -13,14 +13,23 @@ facts instead of guesses:
 - a lane with mail that is not running is started, up to the lane cap; at the cap, a lane that
   has been idle longer than swap_idle_min with nothing waiting is sent /exit to make room;
 - an agent blocked longer than blocked_alert_min is reported to the orchestrator (and Bob gets a
-  herdr notification), once per episode.
-`plan()` holds those rules as a pure function, so they are tested without herdr.
+  herdr notification), once per episode;
+- nothing is typed into a session whose input box holds unsent text (someone is typing); its mail
+  waits, and Bob is told if that lasts draft_alert_min;
+- a session started for mail gets that mail in its first prompt;
+- ride-along messages (codeteam's own reports, such as patrol's) never start or wake anyone: they
+  go with the next prompt that delivers real mail;
+- a session idle idle_exit_h with nothing waiting is ended, except the ones the user talks to;
+- v1's patrol checks run every patrol_min; a turn that ends on an API error is reported once.
+`plan()` holds the scheduling rules as a pure function, so they are tested without herdr.
 """
 import datetime as dt
 import fcntl
 import time
 import traceback
 
+from . import patrol as patrol_mod
+from . import screen as screen_mod
 from .herdr import Herdr, HerdrError
 from .store import RUNTIME, Store
 from .team import CODETEAM2, Session, Team
@@ -44,23 +53,36 @@ def _kind(item):
     return item[2] if len(item) > 2 else ""
 
 
+def _ride(item):
+    return bool(item[3]) if len(item) > 3 else False
+
+
+def real(items):
+    """The items that may start or wake a session: everything but ride-along messages."""
+    return [it for it in (items or []) if not _ride(it)]
+
+
 def bundle(items, now, gather_s):
-    """The mids to deliver now from a session's waiting items [(mid, ts_epoch[, kind])], oldest
-    first, or () to wait. A runtime command goes alone, in order. Messages go together, up to
-    BUNDLE_MAX, once the oldest has waited gather_s (so a burst arrives as one prompt, and no
-    message waits longer than gather_s for company)."""
+    """The mids to deliver now from a session's waiting items [(mid, ts_epoch[, kind[, ride]])],
+    oldest first, or () to wait. A runtime command goes alone, in order. Messages go together, up to
+    BUNDLE_MAX, once the oldest real one has waited gather_s (so a burst arrives as one prompt, and
+    no message waits longer than gather_s for company). Ride-along messages go only with a real
+    one, never alone."""
     if not items:
         return ()
     if _kind(items[0]) == RUNTIME:
         return (items[0][0],)
-    if now - items[0][1] < gather_s:
-        return ()
-    out = []
+    head = []
     for it in items:
-        if _kind(it) == RUNTIME or len(out) >= BUNDLE_MAX:
+        if _kind(it) == RUNTIME:
             break
-        out.append(it[0])
-    return tuple(out)
+        head.append(it)
+    reals = real(head)
+    if not reals or now - reals[0][1] < gather_s:
+        return ()
+    # The real messages first (they are the reason for the wake), then ride-alongs, up to the cap.
+    ordered = reals + [it for it in head if _ride(it)]
+    return tuple(it[0] for it in ordered[:BUNDLE_MAX])
 
 
 def last_mids(rec):
@@ -71,17 +93,20 @@ def last_mids(rec):
 
 
 def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_min, gather_s=GATHER_S,
-         warm_s=WARM_S, held=frozenset()):
+         warm_s=WARM_S, held=frozenset(), idle_exit_min=0, keep_awake=frozenset()):
     """sessions: [(key, kind)]; status: key -> absent|idle|done|working|blocked|unknown;
-    pending: key -> [(mid, ts_epoch[, kind])] oldest first; st: key -> dict (state_since,
+    pending: key -> [(mid, ts_epoch[, kind[, ride]])] oldest first; st: key -> dict (state_since,
     starting_at, delivered_at, awaiting_turn, last_mids, alerted); held: sessions the user put on
-    hold (never started or prompted; their mail waits). Returns actions: ("start", key),
-    ("deliver", key, (mid, ...)), ("redeliver", key, (mid, ...)), ("stop", key),
+    hold (never started or prompted; their mail waits); idle_exit_min: a session idle this long with
+    nothing waiting is ended (0: never), except those in keep_awake. Returns actions:
+    ("start", key), ("deliver", key, (mid, ...)), ("redeliver", key, (mid, ...)), ("stop", key),
     ("confirm_exit", key), ("alert", key, minutes)."""
     acts = []
     kinds = dict(sessions)
     g = lambda k, f, d=None: st.get(k, {}).get(f, d)
-    pending = {k: v for k, v in pending.items() if k not in held}
+    all_pending = {k: v for k, v in pending.items() if k not in held}
+    # Only real mail starts, wakes or keeps a session; ride-along mail just waits for the next prompt.
+    pending = {k: real(v) for k, v in all_pending.items() if real(v)}
     st = {k: (v if k not in held else {**v, "wake_requested": None}) for k, v in st.items()}
     starting = {k for k in kinds if status.get(k) == "absent" and now - (g(k, "starting_at") or 0) < START_GRACE_S}
     # Sent /exit recently and still there: leaving. Not counted against the cap, never stopped twice;
@@ -129,6 +154,17 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
         for _, v in idle[:excess]:
             acts.append(("stop", v))
 
+    # Idle a long time with nothing waiting: end it (v1's tick did this at 6 h). Its cache is cold by
+    # then, so this costs no tokens; it frees the process. Never the sessions the user talks to.
+    if idle_exit_min:
+        stopping = {a[1] for a in acts if a[0] == "stop"}
+        for k in kinds:
+            if k in stopping or k in leaving or k in starting or k in keep_awake or k in held:
+                continue
+            if status.get(k) in READY and not pending.get(k) and not g(k, "awaiting_turn") \
+                    and now - g(k, "state_since", now) >= idle_exit_min * 60:
+                acts.append(("stop", k))
+
     # Deliveries: one prompt per turn carrying everything waiting (see bundle), only to a ready
     # session, and not before its first turn (its startup prompt) has run: herdr can show a fresh
     # session idle for a moment before that turn starts, and a prompt typed then is lost (seen in
@@ -144,7 +180,7 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
             # worth sharing); one that just ended its turn is prompted at once (factory smoke run,
             # 2026-10-25: gathering on every hop made the run 55% slower).
             warm = now - g(k, "state_since", now) < warm_s
-            mids = bundle(pending[k], now, 0 if warm else gather_s)
+            mids = bundle(all_pending[k], now, 0 if warm else gather_s)
             if mids:
                 acts.append(("deliver", k, mids))
 
@@ -253,20 +289,64 @@ class Runtime:
         ws = self.workspace()
         pane = self.ensure_pane(s, ws)
         sid = st.get(s.key, {}).get("sid") if resume else None
-        script, sid = self.team.write_launch_script(s, resume_sid=sid)
+        # The mail it is started for goes in its first prompt: one turn instead of a startup turn and
+        # then a mail turn (2026-10-25). Runtime commands never go there.
+        mail = []
+        if getattr(self.team, "mail_in_first_prompt", True):
+            mail = [m for m in self.store.pending(s.key) if m["kind"] != RUNTIME][:BUNDLE_MAX]
+        script, sid = self.team.write_launch_script(s, resume_sid=sid,
+                                                    mail=self.message_text(s, mail) if mail else None)
         self.herdr.pane_run(pane, f"bash {script}")
+        for m in mail:
+            self.store.mark(m["id"], "delivered", "in the first prompt")
         rec = st.setdefault(s.key, {})
         rec.update({"sid": sid, "starting_at": ts(), "awaiting_turn": False, "alerted": False, "wake_requested": None,
-                    "first_turn_seen": False, "last_mid": None})
-        self.log(f"start {s.display} in {pane}{' (resume)' if resume else ''}")
+                    "first_turn_seen": False, "last_mid": None, "last_mids": [], "startup_mids": [m["id"] for m in mail]})
+        self.log(f"start {s.display} in {pane}{' (resume)' if resume else ''}"
+                 + (f" with {', '.join('#%d' % m['id'] for m in mail)} in its first prompt" if mail else ""))
+
+    def screen(self, s: Session):
+        """The session's visible screen with its colours, or None if herdr can't read it."""
+        try:
+            return self.herdr.agent_screen(s.agent)
+        except (HerdrError, AttributeError):
+            return None
+
+    def typing(self, s: Session, st):
+        """True while someone has unsent text in the session's input box: nothing is typed into it then
+        (Bob, 2026-10-25: v1 never typed where the user types; v2 holds instead). Said once in the log,
+        and once to Bob if it lasts draft_alert_min with mail waiting."""
+        if not getattr(self.team, "typing_guard", True):
+            return False
+        text = self.screen(s)
+        d = screen_mod.draft(text) if text else None
+        rec = st.setdefault(s.key, {})
+        if not d:
+            rec.update({"draft_since": None, "draft_alerted": False})
+            return False
+        if not rec.get("draft_since"):
+            rec["draft_since"] = ts()
+            self.log(f"{s.display}: unsent text in its input box; holding its mail ({d[:60]!r})")
+        mins = (ts() - rec["draft_since"]) / 60
+        if mins >= getattr(self.team, "draft_alert_min", 10) and not rec.get("draft_alerted"):
+            rec["draft_alerted"] = True
+            self.herdr.notify(f"codeteam {self.team.product}: {s.display} has unsent text",
+                              f"Mail for {s.display} is waiting while its input box holds text you have not sent "
+                              f"({int(mins)} min). Send or clear it and the mail follows.")
+        return True
 
     def stop(self, s: Session, st):
+        """/exit, unless someone is typing into it (then False: the loop tries again next tick)."""
+        if self.typing(s, st):
+            return False
         try:
             self.herdr.agent_prompt(s.agent, "/exit")
             st.setdefault(s.key, {}).update({"stopping_at": ts(), "exit_confirmed": False})
             self.log(f"stop {s.display} (/exit)")
+            return True
         except HerdrError as e:
             self.log(f"stop {s.display}: {e}")
+            return False
 
     def confirm_exit(self, s: Session, st):
         """Claude asks before /exit when background work runs (a lane's mail watcher): the first
@@ -301,6 +381,8 @@ class Runtime:
         msgs = [m for m in (self.store.get(x) for x in mids) if m]
         if not msgs:
             return
+        if self.typing(s, st):
+            return                  # held while someone types into it; tried again next tick
         try:
             self.transport.deliver(s.agent, self.message_text(s, msgs))
         except Refused as e:
@@ -390,27 +472,40 @@ class Runtime:
                 rec["awaiting_turn"] = False
                 rec["first_turn_seen"] = True
             rec["seq"] = seq
-            if rec.get("status") != s:
+            was = rec.get("status")
+            if was != s:
                 rec.update({"status": s, "state_since": now})
                 if s in ("working", "blocked"):
                     rec["awaiting_turn"] = False
                     rec["first_turn_seen"] = True
+                    rec["startup_mids"] = []
+                    rec["api_error"] = None
                 if s != "blocked":
                     rec["alerted"] = False
                 if s == "absent":
                     rec["stopping_at"] = None
+                if was == "working" and s in READY:
+                    self.check_api_error(k, rec)
+            # Mail put in a first prompt that never ran (the session did not come up): put it back.
+            if rec.get("startup_mids") and s == "absent" and now - (rec.get("starting_at") or 0) >= START_GRACE_S:
+                for mid in rec["startup_mids"]:
+                    self.store.mark(mid, "queued", "its first prompt never ran; put back")
+                self.log(f"{k}: did not come up; {len(rec['startup_mids'])} message(s) from its first prompt put back")
+                rec["startup_mids"] = []
         self.ingest_v1_inboxes()
         pending = {}
         for m in self.store.pending():
             if m["note"] == "broadcast" and status.get(m["target"]) == "absent":
                 continue            # a broadcast waits for its session to be awake; it does not wake it
             t = dt.datetime.fromisoformat(m["ts"]).timestamp()
-            pending.setdefault(m["target"], []).append((m["id"], t, m["kind"]))
+            pending.setdefault(m["target"], []).append((m["id"], t, m["kind"], m["ride"]))
         sessions = {s.key: s for s in self.team.sessions()}
+        held = {k for k in sessions if getattr(self.team, "held", lambda _k: False)(k)}
         acts = plan([(k, s.kind) for k, s in sessions.items()], status, pending, st, now,
                     self.team.cap, self.team.swap_idle_min, self.team.blocked_alert_min,
                     gather_s=getattr(self.team, "gather_s", GATHER_S), warm_s=getattr(self.team, "warm_s", WARM_S),
-                    held={k for k in sessions if getattr(self.team, "held", lambda _k: False)(k)})
+                    held=held, idle_exit_min=getattr(self.team, "idle_exit_min", 0),
+                    keep_awake=getattr(self.team, "keep_awake", lambda: set())())
         if (self.team.dir / "down").exists():
             # `codeteam2 down` is ending the team: start and type nothing more (seen in the plugin smoke
             # run, 2026-10-25: the loop prompted a lane in the same second down sent it /exit).
@@ -432,9 +527,55 @@ class Runtime:
                     self.redeliver(s, a[2], st)
             except HerdrError as e:
                 self.log(f"{a[0]} {s.display}: {e}")
+        self.patrol(status, st, now)
         self.show_in_herdr(obs, pending, st)
         self.team.save_state(st)
         return acts, status
+
+    def check_api_error(self, key, rec):
+        """A turn that ended on an API error (with Claude Code's own retries spent): tell Bob and leave a
+        note for the orchestrator's next prompt, once per episode. The session is otherwise idle and
+        takes mail as usual."""
+        s = self.team.session(key) if hasattr(self.team, "session") else None
+        if not s:
+            return
+        text = self.screen(s)
+        err = screen_mod.api_error(text) if text else None
+        if not err or rec.get("api_error") == err:
+            return
+        rec["api_error"] = err
+        msg = f"{s.display}'s last turn ended on an API error: {err}"
+        self.log(msg)
+        self.herdr.notify(f"codeteam {self.team.product}: {s.display} hit an API error", err)
+        if key != "orc":
+            self.store.add("general", "codeteam", "NOTE", self.team.t.orc_name(), "orc",
+                           msg + ". It takes mail as usual; codeteam reports this only once.", ride=True)
+
+    def patrol(self, status, st, now):
+        """v1's patrol checks (idle or asleep lanes with queued requests, dead leads, serial leads,
+        branches outside the rule), every patrol_min. New findings ride along with the orchestrator's
+        next prompt and show on the board at once; they never wake it (decision 44)."""
+        every = getattr(self.team, "patrol_min", 0)
+        if not every:
+            return
+        meta = st.setdefault("_patrol", {})
+        if now - (meta.get("at") or 0) < every * 60:
+            return
+        meta["at"] = now
+        try:
+            lines = patrol_mod.findings(self.team, status, st, self.store, now)
+        except Exception as e:      # a patrol must never stop the loop
+            self.log(f"patrol skipped: {type(e).__name__}: {e}")
+            return
+        new = patrol_mod.record(self.team.dir / "patrol.json", lines, now)
+        if not new:
+            return
+        self.store.add("general", "codeteam", "REQUEST", self.team.t.orc_name(), "orc",
+                       patrol_mod.TEXT + " | ".join(new), ride=True)
+        self.log(f"patrol: {len(new)} new finding(s), riding along with the orchestrator's next prompt")
+        dead = [x for x in new if "DEAD LEAD" in x]
+        if dead:
+            self.herdr.notify(f"codeteam {self.team.product}: a request lead died", "; ".join(dead)[:300])
 
     def show_in_herdr(self, obs, pending, st):
         """herdr's sidebar shows each pane as `Coord-alpha` with its waiting mail, so a person attached
@@ -444,12 +585,13 @@ class Runtime:
             if not pane:
                 continue
             n = len(pending.get(s.key, []))
-            want = f"{s.display}|{n}"
             rec = st.setdefault(s.key, {})
+            held = "typing" if rec.get("draft_since") else ""
+            want = f"{s.display}|{n}|{held}"
             if rec.get("shown") == want and rec.get("shown_pane") == pane:
                 continue
             try:
-                self.herdr.pane_metadata(pane, "codeteam2", display=s.display, tokens={"mail": n or ""})
+                self.herdr.pane_metadata(pane, "codeteam2", display=s.display, tokens={"mail": n or "", "hold": held})
                 rec.update({"shown": want, "shown_pane": pane})
             except HerdrError as e:
                 self.log(f"metadata {s.display}: {e}")

@@ -68,8 +68,12 @@ class Herdr:
         if self.server_running():
             return False
         out = open(logfile, "a") if logfile else subprocess.DEVNULL
+        env = self._env()
+        # The server may be started from cron (a bare PATH): give it Homebrew's and ~/.local/bin, where
+        # claude lives, so herdr finds the agents' binaries for its own integration checks.
+        env["PATH"] = f"/opt/homebrew/bin:{os.path.expanduser('~/.local/bin')}:" + env.get("PATH", "/usr/bin:/bin")
         subprocess.Popen([HERDR_BIN, "server", "--session", self.session], stdout=out, stderr=subprocess.STDOUT,
-                         stdin=subprocess.DEVNULL, env=self._env(), start_new_session=True)
+                         stdin=subprocess.DEVNULL, env=env, start_new_session=True)
         for _ in range(50):
             time.sleep(0.2)
             if self.server_running():
@@ -146,6 +150,11 @@ class Herdr:
 
     def agent_read(self, target, lines=60):
         return self.run("agent", "read", target, "--source", "recent-unwrapped", "--lines", lines, raw=True)
+
+    def agent_screen(self, target, lines=40):
+        """What is on the agent's screen now, with its colours (screen.draft reads the input box from it)."""
+        return self.run("agent", "read", target, "--source", "visible", "--lines", lines, "--format", "ansi",
+                        raw=True, timeout=20)
 
     def notify(self, title, body=""):
         try:

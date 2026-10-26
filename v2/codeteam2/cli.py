@@ -10,6 +10,9 @@
     codeteam2 status <manifest>             every session's real state and its mail
     codeteam2 tail <manifest>               follow the team's messages live
     codeteam2 compact-now <manifest> <name> [transcript]   /compact, then the resume line, when idle
+    codeteam2 drop <manifest> <id...> [--note TEXT]   take waiting messages out of the queue (kept on record)
+    codeteam2 ensure-loop <manifest>        start herdr's server and the loop if the team is up and they are not
+                                            (run every minute by v1's cron wake for a team on v2)
     codeteam2 down <manifest> [--close]     end every session; --close removes the workspace
 
 Everything else (unit, squash, push-up, integrate, promote, sweep, ...) is codeteam v1's.
@@ -28,12 +31,20 @@ from .team import CODETEAM2, Team
 TYPES = ("REQUEST", "ANSWER", "NOTE", "STATUS", "BUG", "PUSHED", "DONE", "RULING", "READY")
 
 
+LOG_MAX = 10 * 1024 * 1024       # codeteam2.log is moved to codeteam2.log.1 at this size
+
+
 def logger(team):
     path = team.dir / "codeteam2.log"
 
     def log(msg):
         line = f"{dt.datetime.now().strftime('%Y-%m-%d %H:%M:%S')} {msg}"
         print(line, flush=True)
+        try:
+            if path.exists() and path.stat().st_size > LOG_MAX:
+                path.replace(path.with_name(path.name + ".1"))
+        except OSError:
+            pass
         with path.open("a") as f:
             f.write(line + "\n")
     return log
@@ -87,6 +98,31 @@ def cmd_up(team, rt, a):
 def cmd_run(team, rt, a):
     rt.log = logger(team)
     rt.run(once=a.once)
+
+
+def cmd_ensure_loop(team, rt, a):
+    """For cron (v1's wake calls it every minute for a team on v2): if the team is up, make sure herdr's
+    server and the team's loop are running. After a reboot this starts the server, whose startup hook
+    (the plugin) brings back the teams that were up."""
+    if not (team.dir / "up").exists() or (team.dir / "down").exists():
+        return
+    log = logger(team)
+    if rt.herdr.ensure_server(str(team.dir / "herdr-server.log")):
+        log(f"ensure-loop: herdr session {team.herdr_session} was not running; started")
+        time.sleep(3)               # the plugin's startup hook may bring the loop back itself
+    if rt.loop_alive():
+        return
+    ws = rt.workspace()
+    pane, _ = rt.ensure_daemon_pane(ws)
+    if not rt.loop_alive():
+        rt.herdr.pane_run(pane, f"{CODETEAM2} run {team.t.manifest}")
+        log(f"ensure-loop: the loop was not running; started in pane {pane}")
+
+
+def cmd_drop(team, rt, a):
+    ids = [int(x.lstrip("#")) for x in a.ids]
+    rt.store.drop(ids, a.note or "dropped by hand")
+    print(f"dropped {', '.join('#%d' % i for i in ids)} (kept on record in the store)")
 
 
 def cmd_say(team, rt, a):
@@ -151,6 +187,8 @@ def cmd_launch(team, rt, a):
     names = [s.key for s in team.sessions()] if a.targets in (["all"], ["lanes"]) else a.targets
     if a.targets == ["lanes"]:
         names = [s.key for s in team.sessions() if s.kind == "lane"]
+    if a.targets == ["staff"]:          # v1's `launch staff` (the orchestrator's role file uses it)
+        names = [s.key for s in team.sessions() if s.kind == "staff" and s.key != "orc" and not team.held(s.key)]
     for name in names:
         s = team.session(name)
         if not s:
@@ -175,7 +213,9 @@ def cmd_sleep(team, rt, a):
     if status == "absent":
         print(f"{s.display}: not running")
     elif status in READY or a.force:
-        rt.stop(s, st)
+        if not rt.stop(s, st):
+            print(f"{s.display}: not ended (unsent text in its input box, or herdr refused); try again")
+        team.save_state(st)
     else:
         print(f"{s.display} is {status}; it is ended once idle (or use --force)")
 
@@ -197,8 +237,22 @@ def cmd_status(team, rt, a):
         since = st.get(s.key, {}).get("state_since")
         dur = f"{int((now - since) / 60)}m" if since else ""
         c = counts.get(s.key, {})
+        rec = st.get(s.key, {})
+        notes = []
+        if team.held(s.key):
+            notes.append("HELD")
+        if rec.get("draft_since"):
+            notes.append(f"TYPING {int((now - rec['draft_since']) / 60)}m (mail held)")
+        if rec.get("api_error"):
+            notes.append(f"API ERROR: {rec['api_error'][:60]}")
         print(f"  {s.display:22} {status:9} {dur:>6}  {c.get('queued', 0) + c.get('held', 0):>7} "
-              f"{c.get('delivered', 0):>9}  {pane or '-'}{'  HELD' if team.held(s.key) else ''}")
+              f"{c.get('delivered', 0):>9}  {pane or '-'}{'  ' + '; '.join(notes) if notes else ''}")
+    from .patrol import latest
+    at, lines = latest(team.dir / "patrol.json")
+    if lines:
+        print(f"  patrol ({int((now - at) / 60)} min ago):")
+        for x in lines[:8]:
+            print(f"    {x[:160]}")
     mine = [m for m in rt.store.recent(limit=200) if m["target"] == "user"][-3:]
     if mine:
         print("  for you (latest):")
@@ -243,7 +297,8 @@ def cmd_down(team, rt, a):
     st = team.load_state()
     for s in team.sessions():
         if obs.get(s.key, ("absent",))[0] != "absent":
-            rt.stop(s, st)
+            if not rt.stop(s, st):
+                print(f"{s.display}: left running (unsent text in its input box, or herdr refused /exit)")
     if a.close:
         time.sleep(3)
         rt.herdr.workspace_close(ws)
@@ -280,6 +335,8 @@ def main(argv=None):
     sp = p("compact-now"); sp.add_argument("name"); sp.add_argument("transcript", nargs="?", default="")
     sp = p("nudge"); sp.add_argument("name"); sp.add_argument("text", nargs="*")
     sp = p("down"); sp.add_argument("--close", action="store_true")
+    p("ensure-loop")
+    sp = p("drop"); sp.add_argument("ids", nargs="+"); sp.add_argument("--note", default="")
     a = ap.parse_args(argv)
     team = Team(a.manifest)
     rt = Runtime(team, log=logger(team))
@@ -289,7 +346,7 @@ def main(argv=None):
     try:
         {"up": cmd_up, "run": cmd_run, "say": cmd_say, "watch": cmd_watch, "await": cmd_watch,
          "launch": cmd_launch, "sleep": cmd_sleep, "status": cmd_status, "compact-now": cmd_compact_now, "tail": cmd_tail,
-         "down": cmd_down}[a.cmd](team, rt, a)
+         "down": cmd_down, "ensure-loop": cmd_ensure_loop, "drop": cmd_drop}[a.cmd](team, rt, a)
     except HerdrError as e:
         sys.exit(f"herdr: {e}")
 
