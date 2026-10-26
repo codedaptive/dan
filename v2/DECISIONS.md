@@ -185,3 +185,17 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
     the v2 store and wait there.
 41. **The plugin is linked from the main checkout,** with team-forge listed with `autostart = true` and the smoke
     team with autostart off.
+
+## After the spend analysis's reply (2026-10-25, scratchpad/usage/v3, SPEND-REPLY-to-V2)
+
+42. **`warm_s` follows the cache lifetime sessions are launched with:** 3300 s on the 1-hour cache (every
+    codeteam-launched session since CTX1), 240 s on the 5-minute one. `[v2] warm_s` still overrides.
+    - Why: measured after the CTX1 restart, 85% (Opus) to 97% (Sonnet) of the prompt is still cached after 5+ min
+      idle, so holding mail 30 s for such a session saved nothing on the cache.
+43. **Forge measures v2's mechanisms, not cost per accepted feature:** prompts per message, wakes per message,
+    calls per wake. Forge's v1 history is two days with no request leads, and its first v2 launches also carry
+    CTX1. The per-feature comparison waits for moot's move: moot has the v1 baseline and a CTX1-only window
+    (10-25 16:12 on) to separate the two changes.
+44. **The patrol port reports stalls without waking the orchestrator** (spend analysis: Opus request leads waited
+    276 h in total, the longest 4.1 h). Planned shape: a stall report rides along with the orchestrator's next
+    delivered prompt and shows on the board at once; on its own it never starts or wakes a session.

@@ -327,6 +327,13 @@ class PluginTests(unittest.TestCase):
             self.assertEqual(plugin.teams_here(), [])
 
 
+class WarmTests(unittest.TestCase):
+    def test_warm_follows_cache_lifetime(self):
+        from codeteam2.team import default_warm_s
+        self.assertEqual(default_warm_s("1h"), 3300)
+        self.assertEqual(default_warm_s("5m"), 240)
+
+
 class LaunchParityTests(unittest.TestCase):
     """v2 launches sessions with the same Claude Code settings as v1 (bin/codeteam write_launch_script):
     this fails when v1 gains a setting v2 does not pass (2026-10-25: v1 added the 1-hour cache and the

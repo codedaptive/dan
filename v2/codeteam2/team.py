@@ -45,6 +45,13 @@ def agent_name(product, key):
     return s[:32].rstrip("-")
 
 
+
+def default_warm_s(cache_ttl):
+    """How long after its turn ends a session's prompt cache is still warm, with a margin: 55 min on
+    the 1-hour cache (every codeteam-launched session since 2026-10-25, CTX1), 4 min on the 5-minute
+    one. The spend analysis measured 85-97% of the prompt cached after 5+ min idle on the 1-hour cache."""
+    return 3300 if str(cache_ttl) == "1h" else 240
+
 @dataclass
 class Session:
     key: str            # "orc", an assistant's name, or a lane's name
@@ -76,7 +83,8 @@ class Team:
         # Seconds a message waits for others to join its prompt (bounded; 0 delivers at once).
         self.gather_s = float(self.cfg.get("gather_s", 30))
         # A session whose turn ended within warm_s is prompted at once (its prompt cache is warm).
-        self.warm_s = float(self.cfg.get("warm_s", 240))
+        # By default this follows the cache lifetime the team's sessions are launched with.
+        self.warm_s = float(self.cfg.get("warm_s", default_warm_s(t.m.get("session_cache_ttl", "1h"))))
 
     # ------------------------------------------------------------------ sessions
     def team_json(self):
