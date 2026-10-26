@@ -99,3 +99,8 @@ agent = "nagatha-opus-5-5-medium"
 job = "Builder: puts integration in order, promotes to develop"
 tier = "integration"
 permission_mode = "bypassPermissions"
+
+# codeteam v2 (herdr) runs this team from 2026-10-25: `v2/bin/codeteam2 up teams/forge.toml`.
+# While it is up (team/v2/up), v1's wake, tick and patrol leave it alone; sweep and rotate still run.
+[v2]
+herdr_session = "codeteam"
