@@ -165,3 +165,40 @@ Unit tests: 27 pass (the loop's rules, the loop itself against a fake herdr, the
 - The plugin, linked in the `codeteam` herdr session: the board and the say prompt open as plugin panes, show the
   smoke team, and close cleanly (`q`; empty message: nothing sent).
 - Found and fixed: `down` raced the loop (a prompt and an /exit in the same second). Decision 34.
+
+## Finishing the build (2026-10-26)
+
+Unit tests: 43 pass (rules, the loop against a fake herdr, typing guard, ride-along, idle exit, first-prompt mail,
+first-turn proof, patrol, the plugin, launch parity with v1, role rewrites, the entry point under Python 3.9).
+
+All runs in a separate herdr session, `codeteam-test`, on sandbox teams. Nothing real was touched; forge's loop
+kept running in `codeteam`.
+
+| Run | Result | Time | Prompts for messages | Mail in first prompts |
+|---|---|---|---|---|
+| `fina` (basic flow) | PASS | 248 s | 6 for 10 | 3 |
+| `finfab` (factory flow) | PASS | 626 s | 35 for 50 | 3 |
+| `finfabb` (factory, first-prompt wording fixed) | PASS | 352 s | 33 for 49 | 3 |
+
+`smoke/restart_test.py` on `fina`, final run: all PASS.
+
+| Check | Result |
+|---|---|
+| Typing guard | Mail held while 35 characters sat unsent in the orchestrator's input box (board: TYPING); delivered and answered 6 s after the box was cleared. |
+| Loop killed | `ensure-loop` brought it back in 3 s. |
+| herdr server stopped | Server, loop and orchestrator (resumed) back in 4 s, through ensure-loop and the plugin's autostart. |
+| Message after the restart | Answered in 6 s (116 s before fix 55). |
+| `down` | Hands the team back to v1: markers cleared, v1's `wake --plan` no longer stands aside. |
+
+Scale:
+- herdr CLI calls take about 8 ms each, and a tick makes three plus one screen read per delivery.
+- The loop's own work for 45 sessions and 300 waiting messages (fake herdr): median 4.4 ms a tick.
+- A moot-size team is well inside the 2 s poll. Not run live at that size: Bob said no other teams yet.
+
+Found and fixed during these runs:
+- codeteam2 under macOS's Python 3.9 ran v1's CLI (decision 54).
+- A resumed session's first turn went unseen and held its mail for 2 min (decision 55).
+- A held delivery was logged every tick.
+- With its mail in the first prompt, a lane once skipped its request lead and edited its own checkout (the
+  orchestrator caught it). The first prompt now names the role's procedure; on the next factory run the lane
+  went through a request lead.
