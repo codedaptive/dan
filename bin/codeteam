@@ -4380,6 +4380,15 @@ def main():
     if a.cmd in ("wake", "tick", "patrol", "sweep", "sweep-accepted", "sweep-branches", "rotate") and \
             not getattr(a, "dry_run", False) and (registry_file(t).parent / "HALTED").exists():
         return         # a halted team: no cron job acts (a --dry-run only reads, so it still runs)
+    # A team running on codeteam v2 has its runtime in herdr: `codeteam2 up` writes team/v2/up and
+    # `codeteam2 down` removes it. v1's runtime jobs leave that team alone; its process jobs (sweep,
+    # rotate) still run (2026-10-25, team-forge moving to v2).
+    if (t.home / "v2" / "up").exists():
+        if a.cmd in ("wake", "tick", "patrol"):
+            return
+        if a.cmd in ("launch", "sleep"):
+            sys.exit(f"{t.product} runs on codeteam v2 (herdr): use {TOOL_DIR / 'v2' / 'bin' / 'codeteam2'} "
+                     f"{a.cmd} {t.manifest}")
     {"init": cmd_init, "launch": cmd_launch, "status": cmd_status, "say": cmd_say,
      "teardown": cmd_teardown, "push-up": cmd_push_up, "pull-down": cmd_pull_down,
      "integrate": cmd_integrate, "promote": cmd_promote, "discard": cmd_discard,
