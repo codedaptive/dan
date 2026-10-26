@@ -82,6 +82,12 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(delivered(P(status={"a": "idle"}, pending=pend, st=st), "a"), [(1,)])
         st = {"a": {"starting_at": NOW - 500, "first_turn_seen": False}}     # grace over
         self.assertEqual(delivered(P(status={"a": "idle"}, pending=pend, st=st), "a"), [(1,)])
+        # ready and quiet for a while, well after the start: the turn ran even if no one saw it
+        st = {"a": {"starting_at": NOW - 40, "first_turn_seen": False, "state_since": NOW - 20}}
+        self.assertEqual(delivered(P(status={"a": "idle"}, pending=pend, st=st), "a"), [(1,)])
+        # idle for a moment just after the start: not yet
+        st = {"a": {"starting_at": NOW - 8, "first_turn_seen": False, "state_since": NOW - 3}}
+        self.assertFalse(delivered(P(status={"a": "idle"}, pending=pend, st=st), "a"))
 
     def test_redeliver_when_no_turn(self):
         st = {"a": {"awaiting_turn": True, "delivered_at": NOW - 60, "last_mids": [7, 8]}}

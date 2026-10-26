@@ -43,6 +43,7 @@ GATHER_S = 30                # a message waits this long for others to join its 
 WARM_S = 240                 # a session whose turn ended this recently is prompted at once: its prompt
                              # cache is still warm, so a wake is cheap and waiting only adds delay
 BUNDLE_MAX = 10              # messages in one prompt at most
+READY_STABLE_S = 12          # ready and quiet this long, well after its start: a session's first turn has run
 
 
 def ts():
@@ -173,7 +174,11 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
         s = status.get(k)
         if s in READY and pending.get(k) and k not in leaving:
             if g(k, "starting_at") and not g(k, "first_turn_seen") and now - g(k, "starting_at") < START_GRACE_S:
-                continue
+                # Not proven yet. A session ready and quiet for READY_STABLE_S, well after its start, has run
+                # its first turn too (a resumed session's short turn can pass uncounted by herdr while it is
+                # still being detected: restart test, 2026-10-26); "a moment" idle before the turn is not that.
+                if not (now - g(k, "state_since", now) >= READY_STABLE_S and now - g(k, "starting_at") >= 2 * READY_STABLE_S):
+                    continue
             if g(k, "awaiting_turn") and (now - (g(k, "delivered_at") or 0) < TURN_GRACE_S or last_mids(st.get(k, {}))):
                 continue        # still waiting for the turn, or the last prompt is being put back first
             # Gather only for a session idle long enough that its cache has gone cold (a costly wake,
