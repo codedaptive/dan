@@ -23,16 +23,24 @@ ZONE_TEST_FLAGS ?=
 
 .PHONY: zone-test zone-test-one zone-test-status warm
 
+# A recipe line that names $(MAKE) runs even under make -n, -t or -q, so without this
+# guard `make -n zone-test-one` would run zone-tool, whose inner make only prints and
+# exits 0, and file a PASS record that --cached then replays (GR1, 2026-10-25). Same
+# logic as the moot root Makefile's zone_skip_no_exec: it reads MAKEFLAGS as GNU make
+# 3.81 writes it, stops at "--" or the first VAR=value, and counts n, t or q only in
+# the leading undashed flag word or a single-dash word.
+zone_skip_no_exec = skip=; first=1; for w in $$MAKEFLAGS; do case "$$w" in --|*=*) break;; --just-print|--dry-run|--recon|--touch|--question) skip=1;; --*) ;; -*[ntq]*) skip=1;; [!-]*[ntq]*|[ntq]*) test -n "$$first" && skip=1;; esac; first=; done; if test -n "$$skip"; then echo "$@: not recorded under make -n, -t or -q"; exit 0; fi;
+
 zone-test:
 	@test -n "$(ZONE)" || { echo "zone-test: set CODETEAM_ZONE"; exit 2; }
-	@cd $(ZONE_ROOT) && $(ZONE_TOOL) test $(ZONE_TEST_FLAGS) -- sh -c '$(ZONE_TEST)'
+	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(ZONE_TOOL) test $(ZONE_TEST_FLAGS) -- sh -c '$(ZONE_TEST)'
 
 # One package or a filter, through the same record and lock: a repeat on unchanged
 # code answers from its record. make zone-test-one DIR=<pkg> [SWIFT_TEST_ARGS=...] [CARGO_TEST_ARGS=...]
 ZONE_TEST_ONE_FLAGS ?= --cached --single --timeout 5400
 zone-test-one:
 	@test -n "$(DIR)" || { echo "zone-test-one: set DIR"; exit 2; }
-	@cd $(ZONE_ROOT) && $(ZONE_TOOL) test --key "one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS)" $(ZONE_TEST_ONE_FLAGS) -- $(MAKE) --no-print-directory test-one DIR=$(DIR)
+	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(ZONE_TOOL) test --key "one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS)" $(ZONE_TEST_ONE_FLAGS) -- $(MAKE) --no-print-directory test-one DIR=$(DIR)
 
 zone-test-status:
 	@cd $(ZONE_ROOT) && $(ZONE_TOOL) test-status
