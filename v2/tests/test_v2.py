@@ -459,6 +459,21 @@ class PluginTests(unittest.TestCase):
             self.assertEqual(plugin.teams_here(), [])
 
 
+class EntryPointTests(unittest.TestCase):
+    def test_runs_as_codeteam2_under_an_old_python(self):
+        """With macOS's python3 (3.9) first on PATH, codeteam2 must re-run itself under a current Python,
+        not end up running v1 (restart test, 2026-10-26)."""
+        import os
+        import subprocess
+        old = "/usr/bin/python3"
+        if not Path(old).exists() or subprocess.run([old, "-c", "import sys; sys.exit(sys.version_info >= (3, 11))"]).returncode:
+            self.skipTest("no pre-3.11 python3 at /usr/bin")
+        exe = Path(__file__).resolve().parent.parent / "bin" / "codeteam2"
+        r = subprocess.run([str(exe), "--help"], capture_output=True, text=True, timeout=60,
+                           env=dict(os.environ, PATH="/usr/bin:/bin:/usr/sbin:/sbin"))
+        self.assertIn("usage: codeteam2", r.stdout + r.stderr)
+
+
 class WarmTests(unittest.TestCase):
     def test_warm_follows_cache_lifetime(self):
         from codeteam2.team import default_warm_s
