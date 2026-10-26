@@ -1,4 +1,24 @@
 {
   "_doc": "Product make targets that belong to one zone: the zone guard lets that zone's lane run them. Every other repo-root target is whole-product (Nagatha's and tooling's). Add a target here when a zone's own test lives behind a product target.",
-  "packages/libs/EstateEncryption": ["test-convert-cli", "test-cross-port-convert", "estate-encryption-examples"]
+  "packages/libs/EstateEncryption": [
+    "test-convert-cli",
+    "test-cross-port-convert",
+    "estate-encryption-examples"
+  ],
+  "packages/kits/PersistenceKit": [
+    "zone-check-test-init-seam",
+    "zone-test-no-features"
+  ],
+  "packages/kits/VaultKit": [
+    "zone-check-test-init-seam",
+    "zone-test-no-features"
+  ],
+  "packages/kits/GeniusLocusKit": [
+    "zone-check-test-init-seam",
+    "zone-test-no-features"
+  ],
+  "apps/mootx01": [
+    "zone-check-test-init-seam",
+    "zone-test-no-features"
+  ]
 }
