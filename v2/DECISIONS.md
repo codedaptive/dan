@@ -164,3 +164,24 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
     - Not chosen: dropping gathering (cold wakes are the expensive ones; v1 measured 33% of spend there);
       reading each session's cache lifetime from its settings (v1 owns cache lifetimes now; one setting
       is enough until it changes them).
+
+## team-forge moves to v2 (2026-10-25)
+
+36. **v2 launches sessions with v1's settings:** the 1-hour prompt cache, auto mode's workflow prose, the status
+    line, `isolate`, and the real window for gpt-* sessions (v1 added these today in c28dca1; v2 had missed the first
+    three before). A test builds v1's launch script and v2's settings for the same session and compares them.
+    - Not chosen: moving the builder into one shared function in `bin/codeteam` (that file is in active use by the
+      context work; worth doing when it settles).
+37. **v2 honours v1's hold:** a session with `team/held/<name>` is never started or prompted by the loop, and `up`
+    skips it unless it is named. Its mail waits in the store.
+38. **`codeteam2 up --loop-only`:** the loop comes up and no session starts; each starts when mail comes for it.
+39. **v1 stands aside for a team on v2.** While `team/v2/up` exists, v1's `wake`, `tick` and `patrol` leave the team
+    alone, and `codeteam launch|sleep` point to codeteam2. `sweep` and `rotate` (process hygiene) still run.
+    - Not chosen: a HALTED file (it stops sweep as well); editing the crontab.
+    - Lost for v2 teams until ported: patrol's process checks (DEAD LEAD, SERIAL, BRANCHES).
+40. **team-forge on v2 with defaults:** `[v2] herdr_session = "codeteam"`, everything else default (cap 16,
+    swap after 20 min idle, blocked alert at 2 min, 30 s gather for cold sessions). Brought up with `--loop-only`.
+    Orc-Forge stays on hold (yours, 10-24); its 10 waiting v1 messages (8 patrol requests, 2 answers) move into
+    the v2 store and wait there.
+41. **The plugin is linked from the main checkout,** with team-forge listed with `autostart = true` and the smoke
+    team with autostart off.
