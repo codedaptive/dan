@@ -417,6 +417,37 @@ check "--untested pushes and says why in the commit" "$CT push-up rec.toml AKit 
 check "teams without push_needs_record are unchanged" "! grep -q push_needs_record moot.toml"
 rm -f $LW/.test-record*.json
 
+echo "== integrate --picks (R-291)"
+TJ=$R/team/team.json
+fx() { python3 -c "import json,sys;r=json.load(open('$TJ'))['features']['$1'];print($2)"; }
+for l in AKit BKit; do $CT pull-down moot.toml $l >/dev/null 2>&1; done
+U=$($CT unit moot.toml AKit f11 2>/dev/null); ( cd $U && echo p1 > kits/AKit/p1 && G add -A && G commit -qm "A f11 one" )
+$CT squash moot.toml AKit f11 -m f11a >/dev/null; $CT push-up moot.toml AKit -f f11 -m f11a >/dev/null
+( cd $LW && echo p2 > kits/AKit/p2 && G add -A && G commit -qm "A f11 two" )
+$CT push-up moot.toml AKit -f f11 -m f11b >/dev/null
+$CT pull-down moot.toml BKit >/dev/null 2>&1
+U=$($CT unit moot.toml BKit f12 2>/dev/null); ( cd $U && echo q > kits/BKit/q && G add -A && G commit -qm "B f12" )
+$CT squash moot.toml BKit f12 -m f12 >/dev/null; $CT push-up moot.toml BKit -f f12 -m f12 >/dev/null
+F11A=$(fx f11 "r['exchange'][0]"); F11B=$(fx f11 "r['exchange'][1]"); F12=$(fx f12 "r['exchange'][0]")
+check "f11 has two exchange commits" "[ \"$(fx f11 "len(r['exchange'])")\" = 2 ]"
+for w in orc Nagatha Kong; do $CT ready moot.toml $w integrate f11 f12 >/dev/null; done
+printf '%s  # f11 one\n\n%s\n' "${F11A:0:10}" "$F12" > picks.txt
+echo "$F11A" > stray.txt; echo "$GH0" >> stray.txt
+check "a pick outside the named features is refused" "$CT integrate moot.toml -m x --picks stray.txt f11 f12 2>&1 | grep -q 'not commits of f11, f12'"
+check "a named feature with no picks is refused" "printf '%s\n' $F12 > only12.txt && $CT integrate moot.toml -m x --picks only12.txt f11 f12 2>&1 | grep -q 'no picks for f11'"
+I1=$(git -C repos/mootx01-ee.git rev-parse integration)
+check "integrate --picks takes only the picks" "$CT integrate moot.toml -m 'Set P' --picks picks.txt f11 f12 >/dev/null && git -C repos/mootx01-ee.git show integration:kits/AKit/p1 >/dev/null 2>&1 && git -C repos/mootx01-ee.git show integration:kits/BKit/q >/dev/null 2>&1 && ! git -C repos/mootx01-ee.git show integration:kits/AKit/p2 >/dev/null 2>&1"
+check "the commit names what it held back" "git -C repos/mootx01-ee.git log -1 --format=%B integration | grep -q '^Partly integrated: f11' && git -C repos/mootx01-ee.git log -1 --format=%B integration | grep -q 'A f11 two\|f11b'"
+check "a fully taken feature moves to integration" "[ \"$(fx f12 "r['state']")\" = integration ]"
+check "a partly taken feature stays on exchange with its taken commit recorded" "[ \"\$(fx f11 \"r['state']\")\" = lanes ] && [ \"\$(fx f11 \"r['integrated']\")\" = \"['$F11A']\" ]"
+check "discard restores a partial integrate" "$CT discard moot.toml >/dev/null && [ \"\$(git -C repos/mootx01-ee.git rev-parse integration)\" = \"$I1\" ] && [ \"\$(fx f11 \"r.get('integrated')\")\" = None ] && [ \"\$(fx f12 \"r['state']\")\" = lanes ]"
+for w in orc Nagatha Kong; do $CT ready moot.toml $w integrate f11 f12 >/dev/null; done
+$CT integrate moot.toml -m 'Set P' --picks picks.txt f11 f12 >/dev/null
+for w in orc Nagatha Kong; do $CT ready moot.toml $w integrate f11 >/dev/null; done
+check "the next set takes only the held commit" "$CT integrate moot.toml -m 'Set Q' f11 >/dev/null && git -C repos/mootx01-ee.git show integration:kits/AKit/p2 >/dev/null 2>&1 && [ \"\$(git -C repos/mootx01-ee.git log -1 --format=%B integration | sed -n '/^Squashes:/,\$p' | grep -c .)\" = 2 ] && [ \"\$(fx f11 \"r['state']\")\" = integration ] && [ \"\$(fx f11 \"r.get('integrated')\")\" = None ]"
+check "discard after completing keeps the earlier set's commit taken" "$CT discard moot.toml >/dev/null && [ \"\$(fx f11 \"r['state']\")\" = lanes ] && [ \"\$(fx f11 \"r['integrated']\")\" = \"['$F11A']\" ]"
+rm -f picks.txt stray.txt only12.txt
+
 mkdir -p $R/keep-me-data; echo precious > $R/keep-me-data/file
 echo "== teardown"
 $CT teardown lab.toml >/dev/null; $CT teardown moot.toml >/dev/null

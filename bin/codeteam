@@ -2386,10 +2386,26 @@ def cmd_integrate(t: Team, args):
             sys.exit(f"feature '{x}' is already on {recs[x]['state']}")
     require_ready(t, "integrate", feats, out(t.repo, "rev-parse", t.exchange))
     order = out(t.repo, "rev-list", "--reverse", f"{t.integration}..{t.exchange}").split()
-    wanted = {c for x in feats for c in recs[x]["exchange"]}
+    # A feature's commits not yet taken: an earlier --picks integrate may have taken some (R-291).
+    left = {x: [c for c in recs[x]["exchange"] if c not in set(recs[x].get("integrated", []))] for x in feats}
+    wanted = {c for x in feats for c in left[x]}
+    if args.picks:
+        picks = read_picks(t, args.picks)
+        stray = [p for p in picks if p not in wanted or p not in order]
+        if stray:
+            sys.exit(f"{len(stray)} pick(s) are not commits of {', '.join(feats)} still on {t.exchange} "
+                     f"beyond {t.integration}: {' '.join(p[:10] for p in stray[:10])}"
+                     f"{' ...' if len(stray) > 10 else ''}")
+        empty = [x for x in feats if not set(left[x]) & set(picks)]
+        if empty:
+            sys.exit(f"no picks for {', '.join(empty)}; leave it out of this set")
+        wanted = set(picks)
     commits = [c for c in order if c in wanted]
     if not commits:
         sys.exit("none of these features' commits are on exchange beyond integration")
+    taken = {x: [c for c in left[x] if c in wanted] for x in feats}
+    held = {x: [c for c in left[x] if c not in wanted] for x in feats}
+    partial = [x for x in feats if held[x]]
     old = out(iw, "rev-parse", "HEAD")
     for c in commits:
         r = git(iw, "cherry-pick", "--no-commit", c, check=False)
@@ -2401,21 +2417,52 @@ def cmd_integrate(t: Team, args):
                      f"Conflicts: {files or r.stderr.strip()}\n{t.integration} was left as it was.")
     lines = "\n".join(out(t.repo, "log", "-1", "--format=%h %s", c) for c in commits)
     msg = f"{args.message}\n\nFeatures: {', '.join(feats)}\nSquashes:\n{lines}"
+    if partial:
+        later = "\n".join(out(t.repo, "log", "-1", "--format=%h %s", c) for x in partial for c in held[x])
+        msg += f"\nPartly integrated: {', '.join(partial)}\nHeld back for a later set:\n{later}"
     r = git(iw, "commit", "-q", "--allow-empty", "-m", msg, check=False)
     if r.returncode:
         git(iw, "reset", "-q", "--hard", old)
         sys.exit(f"commit on {t.integration} failed:\n{r.stderr.strip()}")
     new = out(iw, "rev-parse", "HEAD")
-    team["last_integrate"] = {"before": old, "commit": new, "features": feats}
+    team["last_integrate"] = {"before": old, "commit": new, "features": feats, "taken": taken}
     for x in feats:
-        recs[x]["state"] = t.integration
+        if held[x]:
+            # Stays on exchange with the rest still to come; its next set takes only those.
+            recs[x]["integrated"] = [*recs[x].get("integrated", []), *taken[x]]
+        else:
+            recs[x]["state"] = t.integration
+            recs[x].pop("integrated", None)
     save_json(t.team_file, team)
     down = merge_into(t, ew, t.integration)
     backup(t, t.integration, t.exchange)
     post(t, t.general, t.builder or t.orc_name(), "PUSHED", "all",
          f"{t.integration} {new[:10]} features {', '.join(feats)}: {args.message}"
+         + (f" (partly: {', '.join(f'{x}, {len(held[x])} held back' for x in partial)})" if partial else "")
          + ("" if down else f" ({t.exchange} did not take it: conflicts)"))
     print(f"integrated {', '.join(feats)} as {new[:10]} on {t.integration}")
+
+
+def read_picks(t, path):
+    """The commits a --picks file names, one per line (the first word; # starts a
+    comment), resolved to full ids."""
+    try:
+        words = [ln.split("#", 1)[0].split() for ln in Path(path).read_text().splitlines()]
+    except OSError as e:
+        sys.exit(f"--picks: {e}")
+    picks = []
+    for w in words:
+        if not w:
+            continue
+        r = git(t.repo, "rev-parse", "--verify", "-q", f"{w[0]}^{{commit}}", check=False)
+        if r.returncode:
+            sys.exit(f"--picks: {w[0]} is not a commit")
+        c = r.stdout.strip()
+        if c not in picks:
+            picks.append(c)
+    if not picks:
+        sys.exit(f"--picks: {path} names no commits")
+    return picks
 
 
 def cmd_promote(t: Team, args):
@@ -2463,7 +2510,18 @@ def cmd_discard(t: Team, args):
     require_clean(iw)
     git(iw, "reset", "-q", "--hard", last["before"])
     for x in last["features"]:
-        team["features"][x]["state"] = "lanes"
+        rec = team["features"][x]
+        took = set(last.get("taken", {}).get(x, rec["exchange"]))
+        if rec["state"] == t.integration:
+            # Completed by this integrate: what earlier sets took stays taken.
+            rec["state"] = "lanes"
+            earlier = [c for c in rec["exchange"] if c not in took]
+            if earlier:
+                rec["integrated"] = earlier
+        else:
+            rec["integrated"] = [c for c in rec.get("integrated", []) if c not in took]
+            if not rec["integrated"]:
+                rec.pop("integrated", None)
     team["last_integrate"] = {}
     save_json(t.team_file, team)
     backup(t, t.integration)
@@ -4346,6 +4404,8 @@ def main():
     sp.add_argument("features", nargs="+")
     sp = p("integrate")
     sp.add_argument("-m", "--message", required=True)
+    sp.add_argument("--picks", default="", help="file of exchange commits to take, one per line; "
+                    "a named feature with commits left over stays on exchange for a later set (R-291)")
     sp.add_argument("features", nargs="+")
     sp = p("promote")
     sp.add_argument("-m", "--message", required=True)
