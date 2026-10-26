@@ -37,7 +37,12 @@ def run(*a, env=None, check=False, timeout=180):
     return r
 
 
+def say(msg):
+    print(f"{time.strftime('%H:%M:%S')} {msg}", flush=True)
+
+
 def wait(what, fn, timeout):
+    say(f"waiting: {what} (up to {timeout}s)")
     t0 = time.time()
     while time.time() - t0 < timeout:
         if fn():
@@ -71,6 +76,7 @@ def main():
     orc_pane = [p["pane_id"] for p in panes if p.get("label") == f"{team.product}-orc"][0]
     last_id = lambda: int(sqlite3.connect(str(db)).execute("SELECT COALESCE(MAX(id),0) FROM messages").fetchone()[0])
 
+    say("step 0: typing guard")
     # 0. Someone is typing into the orchestrator: its mail waits until the input box is empty.
     draft = "half a thought for the orchestrator"
     run(HERDR, "pane", "send-text", orc_pane, draft, env=env)
@@ -88,6 +94,7 @@ def main():
     checks.append(("typing guard: held while text sits in the input box, delivered once it is cleared",
                    held_ok and bool(got), f"held={held_ok}, answered after {secs}s"))
 
+    say("step 1: the loop dies")
     # 1. The loop dies.
     daemon = [p["pane_id"] for p in panes if p.get("label") == f"{team.product}-codeteam2"]
     run(HERDR, "pane", "send-keys", daemon[0], "ctrl+c", env=env)
@@ -96,6 +103,7 @@ def main():
     ok2, secs = wait("loop back", rt.loop_alive, 60)
     checks.append(("ensure-loop restarts a dead loop", ok and ok2, f"{secs}s"))
 
+    say("step 2: herdr's server stops")
     # 2. The server stops (a reboot, for herdr); cron's ensure-loop and the plugin bring it back.
     cfg_before = PLUGIN_CFG.read_text() if PLUGIN_CFG.exists() else None
     PLUGIN_CFG.parent.mkdir(parents=True, exist_ok=True)
@@ -122,6 +130,7 @@ def main():
         else:
             PLUGIN_CFG.write_text(cfg_before)
 
+    say("step 3: rollback to v1")
     # 3. Rollback to v1.
     run(C2, "down", mpath)
     plan = run(CT / "bin" / "codeteam", "wake", mpath, "--plan").stdout

@@ -281,7 +281,8 @@ class Runtime:
                     self.herdr.agent_rename(p["pane_id"], s.agent)
                 except HerdrError as e:
                     self.log(f"rename {s.key}: {e}")
-            out[s.key] = (a.get("agent_status", "unknown"), p["pane_id"], a.get("state_change_seq"))
+            out[s.key] = (a.get("agent_status", "unknown"), p["pane_id"], a.get("state_change_seq"),
+                          a.get("completion_seq"), a.get("terminal_id") or p.get("terminal_id"))
         return out
 
     # ------------------------------------------------------------------ actions
@@ -301,7 +302,10 @@ class Runtime:
             self.store.mark(m["id"], "delivered", "in the first prompt")
         rec = st.setdefault(s.key, {})
         rec.update({"sid": sid, "starting_at": ts(), "awaiting_turn": False, "alerted": False, "wake_requested": None,
-                    "first_turn_seen": False, "last_mid": None, "last_mids": [], "startup_mids": [m["id"] for m in mail]})
+                    "first_turn_seen": False, "last_mid": None, "last_mids": [], "startup_mids": [m["id"] for m in mail],
+                    # herdr counts completed turns per terminal: one more than now proves the first turn
+                    # ran, even a turn too short to be seen as working between two polls (restart test, 10-25).
+                    "start_completion": rec.get("completion_seq") or 0, "start_term": rec.get("completion_term")})
         self.log(f"start {s.display} in {pane}{' (resume)' if resume else ''}"
                  + (f" with {', '.join('#%d' % m['id'] for m in mail)} in its first prompt" if mail else ""))
 
@@ -472,6 +476,16 @@ class Runtime:
                 rec["awaiting_turn"] = False
                 rec["first_turn_seen"] = True
             rec["seq"] = seq
+            done_n = obs[k][3] if len(obs[k]) > 3 else None
+            term = obs[k][4] if len(obs[k]) > 4 else None
+            if done_n is not None:
+                # herdr counts completed turns per terminal: a session's first turn has run once its
+                # terminal has completed more turns than when it was started there (a new terminal: 0).
+                base = rec.get("start_completion") if rec.get("start_term") == term else 0
+                if rec.get("starting_at") and not rec.get("first_turn_seen") and done_n > (base or 0):
+                    rec["first_turn_seen"] = True
+                    rec["startup_mids"] = []
+                rec.update({"completion_seq": done_n, "completion_term": term})
             was = rec.get("status")
             if was != s:
                 rec.update({"status": s, "state_since": now})
@@ -618,9 +632,10 @@ class Runtime:
             try:
                 acts, status = self.tick()
                 line = " ".join(f"{k}={v}" for k, v in sorted(status.items()))
-                if line != last or acts:
+                # Logged when it changes: a delivery held tick after tick (someone typing) is said once.
+                if (line, repr(acts)) != last:
                     self.log(f"state: {line}" + (f" | actions: {acts}" if acts else ""))
-                    last = line
+                    last = (line, repr(acts))
                 (self.team.dir / "heartbeat").write_text(str(int(ts())))
             except Exception as e:      # the loop keeps going; the error is logged
                 self.log(f"tick error: {type(e).__name__}: {e}\n{traceback.format_exc(limit=3)}")

@@ -176,8 +176,11 @@ class FakeHerdr:
     def panes(self, ws=None):
         return [{"pane_id": f"p-{n}", "label": n, "tab_id": "t1"} for n in self.status]
 
+    completions = {}
+
     def agents(self):
-        return [{"pane_id": f"p-{n}", "workspace_id": "w1", "name": n, "agent_status": s, "state_change_seq": 1}
+        return [{"pane_id": f"p-{n}", "workspace_id": "w1", "name": n, "agent_status": s, "state_change_seq": 1,
+                 "completion_seq": self.completions.get(n), "terminal_id": f"t-{n}"}
                 for n, s in self.status.items() if s != "absent"]
 
     def agent_prompt(self, target, text, **_):
@@ -330,6 +333,14 @@ class LoopTests(unittest.TestCase):
         text = self.herdr.prompts[0][1]
         self.assertLess(text.index("real work"), text.index("patrol lines"))   # the reason for the wake first
         self.assertEqual({self.store.get(x)["state"] for x in (r, m)}, {"delivered"})
+
+    def test_first_turn_seen_from_completed_turns(self):
+        self.herdr.status["b"] = "absent"
+        self.rt.start(self.team._sessions[1], self.team.state)
+        self.herdr.status["b"] = "idle"           # its whole first turn ran between two polls
+        self.herdr.completions = {"b": 1}
+        self.rt.tick()
+        self.assertTrue(self.team.state["b"]["first_turn_seen"])
 
     def test_mail_goes_in_the_first_prompt(self):
         self.herdr.status["b"] = "absent"
