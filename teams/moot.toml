@@ -8,11 +8,11 @@ worktree_root = "~/devlop/team-moot"
 claude_source = "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x/.claude"
 orc_agent = "skippy-orchestrate"
 lane_agent = "bilby-coordinate"
-lane_model = "gpt-6.1-sol(medium)"
+lane_model = "claude-sonnet-5-5"   # 2026-10-27: Bob's models.xlsx, zone-coordinator sonnet-5.5-high (was sol-6.1-medium, my 10-25 override)
 lane_coder = "zone-coordinator"
 # 2026-10-25 roster v3 (decisions-2026-10-25.md D1): zone coordinators on sol-6.1-medium, fallback sonnet-5.5-high.
 # Direct mode: the model ID is real; alias mode will set lane_model = "zone-coordinator".
-lane_effort = "medium"
+lane_effort = "high"
 # Gates on codeteam's own commits (HK2): squash, push-up and promote run this first.
 gate = "make check-gates BASE={target}"
 # Work-in-progress branches allowed beside the rule's fixed set (codeteam branch-audit, 2026-10-23).
@@ -148,4 +148,5 @@ GRAFT_NO_GITIGNORE = "1"
 # codeteam v2 (herdr) runs this team from 2026-10-27: `v2/bin/codeteam2 up teams/<team>.toml`.
 # While it is up (team/v2/up), v1's wake, tick and patrol leave it alone; sweep and rotate still run.
 [v2]
+warm_s = 3300   # 2026-10-27: sessions have the 1h prompt cache, so one idle under 55 min is still warm (default 240 assumed 5m)
 herdr_session = "codeteam"
