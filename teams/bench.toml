@@ -73,3 +73,8 @@ name = "benchmarking"
 path = "."
 guide = "docs-private/lanes/benchmarking.md"
 job = "Benchmarking: runs the benchmark process. Developer mode runs against Moot integration, the pin at moot/current; refresh it with `codeteam repin` on this team's manifest before a run. Publish mode runs against Moot develop/1.1.x. Report product bugs to Orc-Bench, who carries them to Orc-Moot."
+
+# codeteam v2 (herdr) runs this team from 2026-10-27: `v2/bin/codeteam2 up teams/<team>.toml`.
+# While it is up (team/v2/up), v1's wake, tick and patrol leave it alone; sweep and rotate still run.
+[v2]
+herdr_session = "codeteam"

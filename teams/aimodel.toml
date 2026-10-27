@@ -69,3 +69,8 @@ job = "Testing: tests the models and stress-tests mootai against the pinned Moot
 name = "research"
 path = "."
 job = "Research: explores new models as we learn of them."
+
+# codeteam v2 (herdr) runs this team from 2026-10-27: `v2/bin/codeteam2 up teams/<team>.toml`.
+# While it is up (team/v2/up), v1's wake, tick and patrol leave it alone; sweep and rotate still run.
+[v2]
+herdr_session = "codeteam"
