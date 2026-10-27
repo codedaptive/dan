@@ -306,6 +306,19 @@ class LoopTests(unittest.TestCase):
         self.rt.tick()
         self.assertEqual(len(self.herdr.prompts), 1)
 
+    def test_nothing_started_or_typed_while_halted(self):
+        self.team.halted = lambda: True
+        self.herdr.status["b"] = "absent"
+        m1 = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "waits")
+        self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "waits too")
+        self.rt.tick()
+        self.assertEqual(self.herdr.prompts, [])
+        self.assertIsNone(self.team.launched)
+        self.assertEqual(self.store.get(m1)["state"], "queued")
+        self.team.halted = lambda: False                     # the user lifts it
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 1)
+
     def test_nothing_typed_while_going_down(self):
         (Path(self.d.name) / "down").write_text("now\n")
         self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "too late")

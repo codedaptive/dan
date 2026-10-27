@@ -525,9 +525,10 @@ class Runtime:
                     gather_s=getattr(self.team, "gather_s", GATHER_S), warm_s=getattr(self.team, "warm_s", WARM_S),
                     held=held, idle_exit_min=getattr(self.team, "idle_exit_min", 0),
                     keep_awake=getattr(self.team, "keep_awake", lambda: set())())
-        if (self.team.dir / "down").exists():
-            # `codeteam2 down` is ending the team: start and type nothing more (seen in the plugin smoke
-            # run, 2026-10-25: the loop prompted a lane in the same second down sent it /exit).
+        if (self.team.dir / "down").exists() or getattr(self.team, "halted", lambda: False)():
+            # `codeteam2 down` is ending the team (the loop prompted a lane in the same second down sent it
+            # /exit: plugin smoke run, 2026-10-25), or the user halted it (team/HALTED): start and type
+            # nothing. Mail is still taken in and patrol still records; nothing reaches a session.
             acts = [a for a in acts if a[0] in ("confirm_exit", "alert")]
         for a in acts:
             s = sessions[a[1]]

@@ -68,7 +68,11 @@ def cmd_up(team, rt, a):
     log(f"workspace {team.product}: {ws}")
     st = team.load_state()
     obs = rt.observe(ws)
-    if a.loop_only:
+    if team.halted():
+        targets = []          # the user's stop: nothing starts until team/HALTED is removed
+        log(f"{team.product} is HALTED ({team.t.home / 'HALTED'}): no session starts and the loop types "
+            f"nothing until that file is removed")
+    elif a.loop_only:
         targets = []          # nothing starts now; sessions start when mail comes for them
     elif a.targets:
         targets = a.targets   # named: started even if held (the user asked for them)
@@ -181,6 +185,8 @@ def cmd_watch(team, rt, a):
 def cmd_launch(team, rt, a):
     """Staff start now. A lane is started by the loop, so the lane cap holds: launch only asks
     for it (--now starts it regardless)."""
+    if team.halted():
+        sys.exit(f"{team.product} is HALTED ({team.t.home / 'HALTED'}): remove that file to start sessions")
     (team.dir / "down").unlink(missing_ok=True)     # launching means the team is in use again
     st = team.load_state()
     obs = rt.observe(rt.workspace())
@@ -230,7 +236,8 @@ def cmd_status(team, rt, a):
     age = (now - int(hb.read_text())) if hb.exists() else None
     print(f"codeteam2 {team.product}: herdr session {team.herdr_session}, workspace {ws or '-'}, "
           f"loop {'alive' if rt.loop_alive() else 'NOT RUNNING'}"
-          f"{f' (beat {int(age)}s ago)' if age is not None else ''}, lane cap {team.cap}")
+          f"{f' (beat {int(age)}s ago)' if age is not None else ''}, lane cap {team.cap}"
+          f"{'  HALTED: starts and types nothing' if team.halted() else ''}")
     print(f"  {'session':22} {'state':9} {'for':>6}  {'waiting':>7} {'delivered':>9}  pane")
     for s in team.sessions():
         status, pane = obs.get(s.key, ("absent", None, None))[:2]
