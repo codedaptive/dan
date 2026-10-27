@@ -239,3 +239,21 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
     its mail for 2 minutes; now it is 6 s.
 56. **Recovery is tested in its own herdr session** (`codeteam-test`, sandbox teams only): `smoke/restart_test.py`
     covers the typing guard, a dead loop, a server stop and the rollback to v1.
+
+## moot, aimodel and bench move to v2 (2026-10-27, Bob: "since we have been down for days, let's migrate the other teams")
+
+57. **v2 honours team/HALTED,** Bob's whole-team stop. While it exists, the loop starts and types nothing (mail is still
+    taken in, patrol still records), `up` and `launch` start no session, and `status` says HALTED. Bob halted all five
+    teams at 17:17, forge included; until now forge's v2 loop ignored that.
+58. **Moved while halted:** each team got `[v2] herdr_session = "codeteam"` and `codeteam2 up --loop-only`, so the move
+    itself started nothing (Bob, 10-27: nothing starts without asking). No v1 session was running; v1's registry still
+    lists the last orchestrators as awake with dead PIDs, which v2 ignores.
+59. **The lane cap follows v1's:** `team/max-awake-lanes` (moot: 40), then `max_awake_lanes`, then 16, unless
+    `[v2] cap` is set.
+60. **Plugin autostart off for every team** (Bob, 10-27: yes to turning it off for forge). After a restart, cron's
+    ensure-loop brings back each loop, and sessions start only for mail.
+61. **fulcrum not moved:** the standing rule is never to touch the real fulcrum, and it has never been launched.
+62. **v1 inbox mail moved into each team's store**, now timestamped at the move (17:24), so its order among itself is
+    by file name, as v1's was. Nothing was dropped.
+    - Waiting at the move: moot 169, aimodel 9, bench 5, forge 15.
+    - Of these, v1's own patrol requests and idle checks: moot 36, aimodel 7, bench 5, forge 8.
