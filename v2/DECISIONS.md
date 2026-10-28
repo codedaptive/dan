@@ -257,3 +257,21 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
     by file name, as v1's was. Nothing was dropped.
     - Waiting at the move: moot 169, aimodel 9, bench 5, forge 15.
     - Of these, v1's own patrol requests and idle checks: moot 36, aimodel 7, bench 5, forge 8.
+
+## Backporter becomes a peer; links between teams on v2 (2026-10-27)
+
+63. **Backporter is a standing session codeteam runs,** a peer of Orc-Moot and Designer-Moot (Bob: "let's do it").
+    - It works in its own home (`~/devlop/mootx01-ee-ce-backporter`). Its records are in `team-moot/design/Backporter/`
+      and its channel is still `team/Backporter.log`.
+    - v1 now allows an assistant to have `home` instead of `tier`.
+    - It is in `keep_awake`, and it is **held** (`team/held/Backporter`) until Bob lifts it, because it can push
+      develop/1.1.x to GitHub.
+    - Its long-running external conversation is not carried over: it starts from its role file, like the other staff.
+    - bench's link to it now reaches its inbox.
+64. **`codeteam2 say` on `link:<team>` and to external assistants uses v1's post,** which writes the channel log and
+    puts the message in the recipient's inbox; a team on v2 takes it from there. Before this, v2 sent such messages
+    to the sender's own orchestrator.
+    - Checked with two throwaway lab teams: alfa -> bravo landed in Orc-Bravo's inbox, and bravo's loop took it in.
+    - Not done: a role file of an external assistant still gets v2's rewrite. There are none left.
+65. **The loop survives a manifest it cannot read,** including v1's exit on a bad manifest. moot's loop, running code
+    from before decision 63, stopped on the new Backporter entry; it was restarted on the new code.
