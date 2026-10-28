@@ -288,3 +288,23 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
     - After the first run (95 branches, through moot's own pre-push hook): no lane branch is ahead of GitHub.
     - Uncommitted work is not covered by a push. Time Machine covers it hourly: `com.bob.tm-hourly`, a launchd job
       rather than cron, last backup 21:09; the team folders and `.repos` are included, the scratchpads excluded.
+
+## WB1: request leads' leftover branches (Bob 2026-10-28: "fix all 3")
+
+68. **v2's hourly backup no longer pushes `worktree-*`.** Decision 67's first run had put request leads' branches on
+    GitHub. A lead's work reaches GitHub through its lane once accepted; until then Time Machine holds it.
+69. **A request keeps one lead and one worktree** (catalog `8745b64`, `b749e33`; `zone-coordinator` and its fold
+    variant). Rework, zone-check findings, doubtful returns and upstream change requests resume the same lead with
+    `SendMessage` to its agent ID, so it carries on in its own worktree with what it already learned.
+    - A new lead is started only when the old one cannot be resumed (the coordinator restarted since, or the lead was
+      cancelled). It merges the earlier lead's branch first, and both worktrees are staged on the request's row.
+    - The coordinator gained the `SendMessage` tool for this.
+70. **v1 cleans up what is left:**
+    - `accept` deletes earlier leads' branches that the accepted lead merged in, here and on GitHub.
+    - `remove-worktree --superseded-by <commit on the lane>` deletes an earlier lead's branch whose work a later lead
+      redid; it was refused before.
+    - The accepted-worktree sweep deletes a closed request's recorded branches here and on GitHub, even when the
+      worktree is already gone, and an approved feature's recorded request branches (R-193).
+    - Tested on a throwaway lab team.
+    - The 11 branches in Orc-Moot's WB1 report were deleted: 3 here and 11 on GitHub. None of them was on any ledger
+      row; the coordinators had not staged their rework leads.
