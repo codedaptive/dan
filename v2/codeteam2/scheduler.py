@@ -44,6 +44,8 @@ GATHER_S = 30                # a message waits this long for others to join its 
 WARM_S = 240                 # a session whose turn ended this recently is prompted at once: its prompt
                              # cache is still warm, so a wake is cheap and waiting only adds delay
 BUNDLE_MAX = 10              # messages in one prompt at most
+LEAD_TAB = "orc"             # the orchestrator and designers' tab
+STAFF_TAB = "staff"          # the other standing sessions and the loop
 READY_STABLE_S = 12          # ready and quiet this long, well after its start: a session's first turn has run
 
 
@@ -224,8 +226,24 @@ class Runtime:
         if not create:
             return None
         res = self.herdr.workspace_create(str(self.team.t.root), self.team.product)
-        self.herdr.tab_rename(res["tab"]["tab_id"], "staff")
+        self.herdr.tab_rename(res["tab"]["tab_id"], LEAD_TAB)
         return res["workspace"]["workspace_id"]
+
+    def tab_of(self, s: Session):
+        """Where a session's pane goes: the orchestrator and designers together in the `orc` tab (the
+        sessions Bob talks to), every other staff session in `staff` with the loop, a lane in its own tab
+        (Bob, 2026-10-27)."""
+        if s.kind == "lane":
+            return s.key
+        a = self.team.t.assistants.get(s.key, {})
+        return LEAD_TAB if s.key == "orc" or str(a.get("role", "")).lower() == "designer" else STAFF_TAB
+
+    def tab_id(self, ws, label, cwd):
+        tabs = {t.get("label"): t for t in self.herdr.tabs(ws)}
+        if label in tabs:
+            return tabs[label]["tab_id"], None
+        res = self.herdr.tab_create(ws, cwd, label)
+        return res["tab"]["tab_id"], res["root_pane"]["pane_id"]
 
     def panes_by_label(self, ws):
         return {p.get("label"): p for p in self.herdr.panes(ws) if p.get("label")}
@@ -235,15 +253,12 @@ class Runtime:
         panes = self.panes_by_label(ws)
         if s.agent in panes:
             return panes[s.agent]["pane_id"]
-        tabs = {t.get("label"): t for t in self.herdr.tabs(ws)}
         if s.kind == "lane":
             res = self.herdr.tab_create(ws, str(s.cwd), s.key)
             pane = res["root_pane"]["pane_id"]
         else:
-            staff = tabs.get("staff")
-            if not staff:
-                staff = self.herdr.tab_create(ws, str(self.team.t.root), "staff")["tab"]
-            in_tab = [p for p in self.herdr.panes(ws) if p.get("tab_id") == staff["tab_id"]]
+            tab, _ = self.tab_id(ws, self.tab_of(s), str(self.team.t.root))
+            in_tab = [p for p in self.herdr.panes(ws) if p.get("tab_id") == tab]
             free = [p for p in in_tab if not p.get("label")]
             if free:
                 pane = free[0]["pane_id"]
@@ -260,10 +275,13 @@ class Runtime:
         panes = self.panes_by_label(ws)
         if label in panes:
             return panes[label]["pane_id"], False
-        staff = {t.get("label"): t for t in self.herdr.tabs(ws)}.get("staff")
-        in_tab = [p for p in self.herdr.panes(ws) if staff and p.get("tab_id") == staff["tab_id"]]
-        anchor = in_tab[0]["pane_id"] if in_tab else self.herdr.tab_create(ws, str(self.team.t.root), "staff")["root_pane"]["pane_id"]
-        pane = self.herdr.pane_split(anchor, "down", str(self.team.t.root))["pane"]["pane_id"]
+        tab, root = self.tab_id(ws, STAFF_TAB, str(self.team.t.root))
+        in_tab = [p for p in self.herdr.panes(ws) if p.get("tab_id") == tab]
+        free = [p for p in in_tab if not p.get("label")]
+        if free:
+            pane = free[0]["pane_id"]
+        else:
+            pane = self.herdr.pane_split(in_tab[-1]["pane_id"], "down", str(self.team.t.root))["pane"]["pane_id"]
         self.herdr.pane_rename(pane, label)
         return pane, True
 

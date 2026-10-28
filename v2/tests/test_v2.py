@@ -500,6 +500,19 @@ class WarmTests(unittest.TestCase):
         self.assertEqual(default_warm_s("5m"), 240)
 
 
+class TabTests(unittest.TestCase):
+    def test_orc_and_designer_together_other_staff_apart(self):
+        team = SimpleNamespace(t=SimpleNamespace(assistants={"Designer-Moot": {"role": "designer"},
+                                                             "Kong": {"role": "guard"}, "Nagatha": {}}))
+        rt = Runtime.__new__(Runtime); rt.team = team
+        S = lambda k, kind="staff": SimpleNamespace(key=k, kind=kind)
+        self.assertEqual(rt.tab_of(S("orc")), "orc")
+        self.assertEqual(rt.tab_of(S("Designer-Moot")), "orc")
+        self.assertEqual(rt.tab_of(S("Kong")), "staff")
+        self.assertEqual(rt.tab_of(S("Nagatha")), "staff")
+        self.assertEqual(rt.tab_of(S("NeuronKit", "lane")), "NeuronKit")
+
+
 class LaunchParityTests(unittest.TestCase):
     """v2 launches sessions with the same Claude Code settings as v1 (bin/codeteam write_launch_script):
     this fails when v1 gains a setting v2 does not pass (2026-10-25: v1 added the 1-hour cache and the
