@@ -16,7 +16,13 @@ WARM_FROM   ?= $(or $(CODETEAM_SWT),$(EXCHANGE))
 # A Rust build folder stays valid when copied; a Swift one does not (SwiftPM ties a build
 # to its folder), so Swift is warmed by building through Xcode's compile cache instead
 # (BUILD-REBUILD 2.2/2.3, 2026-10-23).
-WARM_DIRS   ?= cargo-target graft
+WARM_DIRS   ?= cargo-target
+# graft (Bob, 2026-10-28; REPORT-graft-performance-2026-10-28): a request worktree builds its own graph of the
+# zone instead of copying the standing worktree's whole-repo graph. Zone graph: ~20 s build, ~8 MB, refresh ~2 s;
+# whole-repo graph: 570 MB, every refresh 1-4 min. Cross-zone callers stay in the standing worktree's full graph.
+# Widen with more dirs (space-separated), e.g. GRAFT_SCOPE="packages/kits/CorpusKit packages/kits/GeniusLocusKit".
+# A lane with no zone (CODETEAM_ZONE empty or ".") still copies the full graph.
+GRAFT_SCOPE ?= $(ZONE)
 # zone-test options (zone-tool test --help): empty runs as before. Planned default:
 # --cached --single --timeout 5400. Override one run with `make zone-test ZONE_TEST_FLAGS=`.
 ZONE_TEST_FLAGS ?=
@@ -53,11 +59,18 @@ zone-test-status:
 # runs it in the exchange worktree after a zone's push lands, so exchange's cargo-target
 # and the compile cache hold the newest exchange code (BUILD-REBUILD 2.3, 2026-10-23).
 WARM_BUILD ?= 1
-.PHONY: warm-build
+.PHONY: warm-build warm-graft
 warm:
 	@test -n "$(WARM_FROM)" || { echo "warm: set CODETEAM_SWT or CODETEAM_EXCHANGE"; exit 2; }
 	@cd $(ZONE_ROOT) && for d in $(WARM_DIRS); do $(ZONE_TOOL) warm --from $(WARM_FROM) --target $$d; done
+	@$(MAKE) --no-print-directory -C $(ZONE_ROOT) warm-graft
 	@if [ "$(WARM_BUILD)" = 1 ]; then $(MAKE) --no-print-directory -C $(ZONE_ROOT) warm-build; fi
+
+warm-graft:
+	@cd $(ZONE_ROOT); \
+	if [ -z "$(ZONE)" ] || [ "$(ZONE)" = "." ]; then $(ZONE_TOOL) warm --from $(WARM_FROM) --target graft; \
+	else echo "warm: building the zone graph ($(GRAFT_SCOPE))"; \
+	  graft build $(foreach d,$(GRAFT_SCOPE),--only-dir $(d)) --no-gitignore --no-ignore >/dev/null || exit $$?; fi
 
 warm-build:
 	@if [ -z "$(ZONE)" ] || [ "$(ZONE)" = "." ]; then echo "warm-build: no zone (CODETEAM_ZONE)"; exit 0; fi
