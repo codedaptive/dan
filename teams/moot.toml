@@ -124,6 +124,16 @@ home = "/Users/bob/devlop/mootx01-ee-ce-backporter"
 # (it was external: its own session, a channel only).
 links = ["bench"]    # a direct channel to Orc-Bench
 
+# Fold trial (Bob, 2026-10-27): these zones' coordinators start request-lead-fold, which maps the change itself
+# (no port mappers); pre-flight checks its maps. Same models as every other lane. For the R-295 wave; measured per
+# delivered feature against the other R-295 zones (SubstrateLib, PersistenceKit, QueueKit, CorpusKit). A zone picks
+# it up when its coordinator next starts.
+[lane_class.fold]
+model = "claude-sonnet-5-5"
+effort = "high"
+coder = "zone-coordinator-fold"
+lanes = ["ConvergenceKit", "VaultKit", "LocusKit"]
+
 # 2026-10-27 (Bob): no special coder for any lane; tooling and benchmark-ee run as zone-coordinator like every lane.
 
 # Every team-moot session's shell (launch script exports), 2026-10-23.
