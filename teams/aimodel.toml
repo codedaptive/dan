@@ -10,7 +10,7 @@ claude_source = "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x/.cl
 orc_agent = "skippy-orchestrate"
 lane_agent = "bilby-coordinate"
 # 2026-10-25 roster v3 (K1): Orc-Aimodel on sonnet-5.5-xhigh. Lab lanes (bilby-lab) unchanged: not in the roster yet.
-orc_model = "claude-sonnet-5-5"
+orc_model = "claude-opus-5-5"   # 2026-10-27 (Bob): the orchestrator runs on Opus (K1 sonnet was an error)
 effort = "xhigh"
 model = "claude-opus-5-5"
 # Lanes on Sonnet high from 2026-10-20 (Claude quota until Friday 14:00); Orc-Aimodel stays on Opus.
