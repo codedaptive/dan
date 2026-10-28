@@ -312,11 +312,16 @@ class Team:
             if a.get("external"):
                 if not a.get("home", a.get("worktree")):
                     sys.exit(f"external assistant {n} needs `home`")
-            elif a.get("tier") not in tiers:
-                sys.exit(f"assistant {n}: tier must be one of {', '.join(tiers)}")
+            elif a.get("tier") not in tiers and not a.get("home"):
+                sys.exit(f"assistant {n}: tier must be one of {', '.join(tiers)}, or set `home`")
+            elif a.get("tier") and a.get("home"):
+                sys.exit(f"assistant {n}: set `tier` or `home`, not both")
         # external = true: the assistant keeps its own long-lived session in its
         # own home. codeteam gives it a channel and a role file, and never
         # launches, sleeps or stops it.
+        # home without external (2026-10-27, Backporter): a standing session codeteam runs like any
+        # other, working in its own home instead of a tier's checkout; its records live in the
+        # design tier beside the orchestrator's.
         self.builder = m.get("builder", "")      # assistant that runs integrate/promote
         self.guard = m.get("guard", "")          # assistant that reviews each push-up
         # guard_per = "feature": the guard reviews a feature once, when the
@@ -459,7 +464,7 @@ class Team:
             return "design"
         a = self.assistants.get(name)
         if a and self.managed(name):
-            return a["tier"]
+            return a.get("tier")       # None for an assistant with its own home
         return None
 
     def lane_dir(self, lane):
@@ -470,7 +475,7 @@ class Team:
         return Path(a.get("home", a.get("worktree", ""))).expanduser()
 
     def assistant_cwd(self, name) -> Path:
-        if not self.managed(name):
+        if not self.managed(name) or not self.tier_of(name):
             return self.assistant_home(name)
         return self.tier_wt(self.tier_of(name))
 
@@ -479,6 +484,8 @@ class Team:
         tier = self.tier_of(name)
         if tier:
             return self.tier_dir(tier) / self.display(name)
+        if name in self.assistants and self.managed(name):
+            return self.tier_dir("design") / self.display(name)     # own home: records beside the leaders'
         if name in self.assistants:
             return self.assistant_home(name)
         return self.lane_dir(name)
@@ -493,7 +500,7 @@ class Team:
         return self.lane_dir(lane) / "ledger" / "channel.log"
 
     def assistant_channel(self, name):
-        if not self.managed(name):
+        if not self.managed(name) or not self.tier_of(name):
             return self.home / f"{name}.log"
         return self.ledger(name) / "channel.log"
 
@@ -941,7 +948,9 @@ def folders_section(t, team, name):
     led, sp = t.ledger(name), t.scratchpad(name)
     rows = []
     tier = t.tier_of(name)
-    if tier:
+    if not tier and name in t.assistants:
+        rows.append((t.assistant_home(name), "Your checkout: your own home."))
+    elif tier:
         others = [t.display(x) for x in t.staff() if x != name and t.tier_of(x) == tier]
         shared = f" Shared with {', '.join(others)}." if others else ""
         rows.append((t.tier_wt(tier), f"Your checkout, on `{t.tier_branch(tier)}`.{shared}"))
@@ -1198,7 +1207,7 @@ def cmd_init(t: Team, args):
 # ---------------------------------------------------------------- trust
 
 def launch_dirs(t, team):
-    dirs = [t.tier_wt(t.tier_of(n)) for n in t.staff()]
+    dirs = [t.repo if n == "orc" else t.assistant_cwd(n) for n in t.staff()]
     dirs += [lane_cwd(t, n, r) for n, r in team["lanes"].items()]
     return sorted({str(d) for d in dirs})
 
@@ -1747,7 +1756,7 @@ def peer_inbox(t, other):
             continue
         if o.product == other:
             return o.inbox("orc")
-        if other in o.assistants and not o.managed(other):
+        if other in o.assistants:            # an external assistant, or one with its own home
             return o.inbox(other)
     return None
 

@@ -26,7 +26,7 @@ import time
 from .herdr import HerdrError
 from .scheduler import READY, Runtime
 from .store import RUNTIME
-from .team import CODETEAM2, Team
+from .team import CODETEAM2, Team, v1
 
 TYPES = ("REQUEST", "ANSWER", "NOTE", "STATUS", "BUG", "PUSHED", "DONE", "RULING", "READY")
 
@@ -134,6 +134,23 @@ def cmd_say(team, rt, a):
     if kind not in TYPES and kind != RUNTIME:
         sys.exit(f"type must be one of {', '.join(TYPES)}")
     text = " ".join(a.text)
+    t = team.t
+    # Another team (link:<team>) or an external assistant: v1's own post, which logs the channel and
+    # drops the message in the recipient's inbox; a team on v2 takes it from there into its store
+    # (2026-10-27: v2 had sent these to the sender's own orchestrator).
+    ext = a.channel in t.assistants and not t.managed(a.channel)
+    if a.channel.startswith("link:") or ext:
+        other = a.channel[5:]
+        if ext:
+            ch = t.assistant_channel(a.channel)
+        elif other in t.assistant_links(a.sender):
+            ch = t.assistant_link_channel(a.sender, other)
+        elif other in t.links:
+            ch = t.link_channel(other)
+        else:
+            sys.exit(f"{a.channel}: no such link for {a.sender} (links: {', '.join(t.links) or 'none'})")
+        print(v1.post(t, ch, a.sender, kind, a.to, " ".join(text.split())), end="")
+        return
     if team.is_user(a.to):
         # For Bob: kept in the store and the log, shown by status, and a herdr notification.
         mid = rt.store.add(a.channel, a.sender, kind, a.to, "user", text)

@@ -119,7 +119,8 @@ permission_mode = "auto"
 name = "Backporter"
 job = "Leak check on integration; ships develop/1.1.x to GitHub; merges develop into CE; manages ~/devlop/portstage"
 home = "/Users/bob/devlop/mootx01-ee-ce-backporter"
-external = true      # permanent home and its own session; codeteam gives it a channel only
+# 2026-10-27 (Bob): a standing session codeteam runs, a peer of Orc-Moot and Designer-Moot, in its own home
+# (it was external: its own session, a channel only).
 links = ["bench"]    # a direct channel to Orc-Bench
 
 # 2026-10-27 (Bob): no special coder for any lane; tooling and benchmark-ee run as zone-coordinator like every lane.
@@ -145,3 +146,4 @@ GRAFT_NO_GITIGNORE = "1"
 [v2]
 warm_s = 3300   # 2026-10-27: sessions have the 1h prompt cache, so one idle under 55 min is still warm (default 240 assumed 5m)
 herdr_session = "codeteam"
+keep_awake = ["Backporter"]   # never ended for being idle, like the orchestrator and the designer
