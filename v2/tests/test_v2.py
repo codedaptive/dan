@@ -112,7 +112,7 @@ class PlanTests(unittest.TestCase):
         pend = {"b": [(2, NOW - 10)]}
         st = {"a": {"state_since": NOW - 25 * 60}}
         acts = P(status={"a": "idle", "b": "absent"}, pending=pend, st=st, cap=1)
-        self.assertIn(("stop", "a"), acts)
+        self.assertIn(("stop", "a", "swap"), acts)
         self.assertNotIn(("start", "b"), acts)
         # not idle long enough: no swap
         acts = P(status={"a": "idle", "b": "absent"}, pending=pend, st={"a": {"state_since": NOW - 60}}, cap=1)
@@ -124,7 +124,7 @@ class PlanTests(unittest.TestCase):
     def test_over_cap_idle_lanes_go(self):
         st = {"a": {"state_since": NOW - 300}, "b": {"state_since": NOW - 600}}
         acts = P(status={"a": "done", "b": "idle"}, st=st, cap=1, swap_idle_min=1)
-        self.assertEqual([x for x in acts if x[0] == "stop"], [("stop", "b")])   # idle longest goes
+        self.assertEqual([x for x in acts if x[0] == "stop"], [("stop", "b", "swap")])   # idle longest goes
         acts = P(status={"a": "working", "b": "working"}, st=st, cap=1, swap_idle_min=1)
         self.assertFalse([x for x in acts if x[0] == "stop"])                   # never a working lane
 
@@ -405,13 +405,21 @@ class RideAndExitPlanTests(unittest.TestCase):
         st = {"a": {"state_since": NOW - 7 * 3600}, "orc": {"state_since": NOW - 7 * 3600},
               "b": {"state_since": NOW - 3600}}
         acts = P(status={"a": "idle", "orc": "idle", "b": "idle"}, st=st, idle_exit_min=360, keep_awake={"orc"})
-        self.assertIn(("stop", "a"), acts)
-        self.assertNotIn(("stop", "orc"), acts)               # the user talks to it
+        self.assertIn(("stop", "a", "idle"), acts)
+        self.assertNotIn(("stop", "orc", "idle"), acts)               # the user talks to it
         self.assertNotIn(("stop", "b"), acts)                 # idle only an hour
         acts = P(status={"a": "idle"}, st=st, idle_exit_min=360, pending={"a": [(1, NOW, "NOTE", 0)]})
         self.assertNotIn(("stop", "a"), acts)                 # mail waiting
         self.assertNotIn(("stop", "a"), P(status={"a": "idle"}, st=st, idle_exit_min=0))
         self.assertNotIn(("stop", "a"), P(status={"a": "idle"}, st=st, idle_exit_min=360, held={"a"}))
+
+
+class BackgroundWorkTests(unittest.TestCase):
+    def test_background_work_is_not_ended_for_idleness(self):
+        st = {"a": {"state_since": NOW - 7 * 3600, "bg_until": NOW + 600}}
+        self.assertFalse([x for x in P(status={"a": "idle"}, st=st, idle_exit_min=360) if x[0] == "stop"])
+        st["a"]["bg_until"] = NOW - 1                       # an hour later: idle exit may try again
+        self.assertIn(("stop", "a", "idle"), P(status={"a": "idle"}, st=st, idle_exit_min=360))
 
 
 class PatrolTests(unittest.TestCase):

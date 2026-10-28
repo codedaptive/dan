@@ -111,6 +111,10 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     all_pending = {k: v for k, v in pending.items() if k not in held}
     # Only real mail starts, wakes or keeps a session; ride-along mail just waits for the next prompt.
     pending = {k: real(v) for k, v in all_pending.items() if real(v)}
+    # A session found with background work running when it was to be ended for idleness (a training run,
+    # a long build) is left alone until bg_until (aimodel, 2026-10-28: an idle exit stopped a lane's
+    # background work).
+    bg = lambda k: (g(k, "bg_until") or 0) > now
     st = {k: (v if k not in held else {**v, "wake_requested": None}) for k, v in st.items()}
     starting = {k for k in kinds if status.get(k) == "absent" and now - (g(k, "starting_at") or 0) < START_GRACE_S}
     # Sent /exit recently and still there: leaving. Not counted against the cap, never stopped twice;
@@ -142,10 +146,10 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
             n_awake += 1
         elif not stopped:
             victims = sorted((g(v, "state_since", now), v) for v in awake
-                             if status.get(v) in READY and not pending.get(v)
+                             if status.get(v) in READY and not pending.get(v) and not bg(v)
                              and now - g(v, "state_since", now) >= swap_idle_min * 60)
             if victims:
-                acts.append(("stop", victims[0][1]))
+                acts.append(("stop", victims[0][1], "swap"))
                 stopped = True
 
     # Over the cap (a lane started with launch --now, or the cap lowered): idle lanes go, oldest idle first.
@@ -153,21 +157,21 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     excess = len(running) - cap
     if excess > 0 and not stopped:
         idle = sorted((g(v, "state_since", now), v) for v in running
-                      if status.get(v) in READY and not pending.get(v)
+                      if status.get(v) in READY and not pending.get(v) and not bg(v)
                       and now - g(v, "state_since", now) >= swap_idle_min * 60)
         for _, v in idle[:excess]:
-            acts.append(("stop", v))
+            acts.append(("stop", v, "swap"))
 
     # Idle a long time with nothing waiting: end it (v1's tick did this at 6 h). Its cache is cold by
     # then, so this costs no tokens; it frees the process. Never the sessions the user talks to.
     if idle_exit_min:
         stopping = {a[1] for a in acts if a[0] == "stop"}
         for k in kinds:
-            if k in stopping or k in leaving or k in starting or k in keep_awake or k in held:
+            if k in stopping or k in leaving or k in starting or k in keep_awake or k in held or bg(k):
                 continue
             if status.get(k) in READY and not pending.get(k) and not g(k, "awaiting_turn") \
                     and now - g(k, "state_since", now) >= idle_exit_min * 60:
-                acts.append(("stop", k))
+                acts.append(("stop", k, "idle"))
 
     # Deliveries: one prompt per turn carrying everything waiting (see bundle), only to a ready
     # session, and not before its first turn (its startup prompt) has run: herdr can show a fresh
@@ -363,14 +367,16 @@ class Runtime:
                               f"({int(mins)} min). Send or clear it and the mail follows.")
         return True
 
-    def stop(self, s: Session, st):
-        """/exit, unless someone is typing into it (then False: the loop tries again next tick)."""
+    def stop(self, s: Session, st, reason="asked"):
+        """/exit, unless someone is typing into it (then False: the loop tries again next tick). reason:
+        "asked" (sleep, down) stops background work too; "idle" and "swap" leave a session that has
+        background work running (see confirm_exit)."""
         if self.typing(s, st):
             return False
         try:
             self.herdr.agent_prompt(s.agent, "/exit")
-            st.setdefault(s.key, {}).update({"stopping_at": ts(), "exit_confirmed": False})
-            self.log(f"stop {s.display} (/exit)")
+            st.setdefault(s.key, {}).update({"stopping_at": ts(), "exit_confirmed": False, "stop_reason": reason})
+            self.log(f"stop {s.display} (/exit, {reason})")
             return True
         except HerdrError as e:
             self.log(f"stop {s.display}: {e}")
@@ -386,6 +392,14 @@ class Runtime:
             self.log(f"confirm exit {s.display}: {e}")
             return
         if "Background work is running" in screen and "Exit and stop tasks" in screen:
+            rec = st.setdefault(s.key, {})
+            if rec.get("stop_reason") in ("idle", "swap"):
+                # Ended only for idleness: its background work (a run, a build) matters more. Cancel the
+                # exit and leave it for an hour.
+                self.herdr.agent_send_keys(s.agent, "esc")
+                rec.update({"stopping_at": None, "bg_until": ts() + 3600})
+                self.log(f"exit {s.display} cancelled: background work is running; left alone for an hour")
+                return
             self.herdr.agent_send_keys(s.agent, "enter")
             self.log(f"confirm exit {s.display}: background work stopped")
         else:
@@ -557,7 +571,7 @@ class Runtime:
                 elif a[0] == "deliver":
                     self.deliver(s, a[2], st)
                 elif a[0] == "stop":
-                    self.stop(s, st)
+                    self.stop(s, st, a[2] if len(a) > 2 else "asked")
                 elif a[0] == "alert":
                     self.alert(s, a[2], st)
                 elif a[0] == "confirm_exit":
