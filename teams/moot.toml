@@ -139,6 +139,13 @@ lanes = ["ConvergenceKit", "VaultKit", "LocusKit"]
 # Every team-moot session's shell (launch script exports), 2026-10-23.
 
 [env]
+# Fork mode off (Bob, 2026-10-28; docs/design/subagent-waiting.md). Claude Code 2.1.232+ turns fork mode on by
+# default in interactive sessions: every Agent call starts in the background and the run_in_background option is
+# removed, so request leads and coders could not wait for their children inside their turn. With fork mode off,
+# subagents start their children with run_in_background: false (role files) and block on them; the orchestrator
+# and zone coordinators leave it out and keep leads in the background. watch-agent stays as the backstop for the
+# open "child finished notice never reaches the parent" bugs (#75043, #77950, #81439).
+CLAUDE_CODE_FORK_SUBAGENT = "0"
 # Swift tests through xcodebuild with Xcode's compile cache (scripts/moot-test-xcode.py):
 # a library compiled in any worktree is not compiled again. BUILD-REBUILD 2.2, 2026-10-23.
 MOOT_SWIFT_XCODE = "1"
