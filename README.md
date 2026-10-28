@@ -10,3 +10,7 @@ Turns any git repo into a team of standing Claude sessions: one orchestrator, on
 | `bin/codeteam say teams/<product>.toml CHANNEL FROM TYPE TO TEXT` | Appends one channel line in the fixed format |
 
 Design: `ddfactory/docs/analysis/CODETEAM_SPEC.md`. This prototype covers setup and launch only.
+
+## Design notes
+
+- `docs/design/subagent-waiting.md`: how agents wait for the agents they start (fork mode off, `run_in_background: false` for subagents, `bin/watch-agent` as the backstop). Read before changing any waiting rule in the role files.
