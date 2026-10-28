@@ -275,3 +275,16 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
     - Not done: a role file of an external assistant still gets v2's rewrite. There are none left.
 65. **The loop survives a manifest it cannot read,** including v1's exit on a bad manifest. moot's loop, running code
     from before decision 63, stopped on the new Backporter entry; it was restarted on the new code.
+66. **moot's lanes run in bypassPermissions** (Bob, 10-27). The auto-mode classifier kept refusing routine steps. The
+    zone guard and gate-push hooks still run in that mode. Backporter keeps auto mode because it pushes to GitHub.
+    Sessions already running keep their mode until their next start.
+67. **v2 pushes the team's branches to GitHub hourly** (`[v2] backup_min`, 60), so each coordinator's work is off the
+    machine within the hour.
+    - What goes: the lane branches, exchange, integration, and every branch checked out in a worktree (work in
+      progress), in one background push with v1's backup rules (only when `backup` is on, force). Never the base or
+      other teams' `pin/*`.
+    - Why: before the first run, 12 of moot's lane branches were 2 to 167 commits ahead of GitHub. Commits made in a
+      worktree without a codeteam command were never pushed.
+    - After the first run (95 branches, through moot's own pre-push hook): no lane branch is ahead of GitHub.
+    - Uncommitted work is not covered by a push. Time Machine covers it hourly: `com.bob.tm-hourly`, a launchd job
+      rather than cron, last backup 21:09; the team folders and `.repos` are included, the scratchpads excluded.
