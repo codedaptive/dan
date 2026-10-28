@@ -567,6 +567,7 @@ class Runtime:
             except HerdrError as e:
                 self.log(f"{a[0]} {s.display}: {e}")
         self.patrol(status, st, now)
+        self.backup(st, now)
         self.show_in_herdr(obs, pending, st)
         self.team.save_state(st)
         return acts, status
@@ -589,6 +590,58 @@ class Runtime:
         if key != "orc":
             self.store.add("general", "codeteam", "NOTE", self.team.t.orc_name(), "orc",
                            msg + ". It takes mail as usual; codeteam reports this only once.", ride=True)
+
+    def backup_branches(self):
+        """Every branch to mirror on GitHub: the lane branches, exchange and integration, and any other
+        branch checked out in one of the team's worktrees (work in progress). Never the base: it is
+        shipped by the session that owns shipping."""
+        from .team import v1
+        t = self.team.t
+        repo = str(t.repo)
+        heads = v1.git(repo, "for-each-ref", "--format=%(refname:short)", f"refs/heads/{t.prefix}",
+                       check=False).stdout.split()
+        heads += [b for b in (t.exchange, t.integration) if b]
+        wt = v1.git(repo, "worktree", "list", "--porcelain", check=False).stdout
+        heads += [l.split("refs/heads/", 1)[1] for l in wt.splitlines() if l.startswith("branch refs/heads/")]
+        out = []
+        for b in heads:
+            if b.startswith("pin/"):
+                continue        # another team's read-only pin of this repo: theirs, not this team's work
+            if b and b != t.base and b not in out and v1.git(repo, "rev-parse", "--verify", "-q",
+                                                              f"refs/heads/{b}", check=False).returncode == 0:
+                out.append(b)
+        return out
+
+    def backup(self, st, now):
+        """Every backup_min (60), push the team's branches to GitHub in one background push, so each
+        coordinator's commits are off the machine within the hour even when no codeteam command moved them
+        (2026-10-27: 12 of moot's lane branches were 2 to 167 commits ahead of GitHub). v1's rules apply:
+        nothing when backup is off or there is no origin, force (the machine is the source of truth)."""
+        every = getattr(self.team, "backup_min", 0)
+        t = getattr(self.team, "t", None)
+        if not every or not t or not getattr(t, "backup", False):
+            return
+        meta = st.setdefault("_backup", {})
+        if now - (meta.get("at") or 0) < every * 60:
+            return
+        meta["at"] = now
+        try:
+            from .team import v1
+            if v1.git(str(t.repo), "remote", "get-url", "origin", check=False).returncode:
+                return
+            branches = self.backup_branches()
+            if not branches:
+                return
+            import subprocess
+            logf = open(self.team.dir / "backup.log", "a")
+            logf.write(f"{dt.datetime.now():%Y-%m-%d %H:%M:%S} push {len(branches)} branch(es)\n")
+            logf.flush()
+            subprocess.Popen(["git", "-C", str(t.repo), "push", "--force", "origin",
+                              *[f"refs/heads/{b}:refs/heads/{b}" for b in branches]],
+                             stdout=logf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+            self.log(f"backup: pushing {len(branches)} branch(es) to GitHub in the background (team/v2/backup.log)")
+        except Exception as e:      # a backup must never stop the loop
+            self.log(f"backup skipped: {type(e).__name__}: {e}")
 
     def patrol(self, status, st, now):
         """v1's patrol checks (idle or asleep lanes with queued requests, dead leads, serial leads,

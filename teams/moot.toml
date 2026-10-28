@@ -20,7 +20,7 @@ branch_allow = ["unit/*", "rebuild/*"]
 # TF1 (2026-10-25): push-up needs a green test record for exactly the tree it pushes.
 push_needs_record = true
 branch_keep = ["stable/1.0.x"]   # permanent besides base, exchange, integration and lane/* (Bob 2026-10-23)
-lane_permission_mode = "auto"
+lane_permission_mode = "bypassPermissions"   # 2026-10-27 (Bob): the auto-mode classifier kept refusing routine steps; the zone guard and gate-push hooks still apply. Branches go to GitHub hourly (v2 backup), Time Machine hourly.
 # Orc-Moot routes across worktrees.
 orc_permission_mode = "bypassPermissions"
 # gpt-* sessions (Sol lanes and Nagatha): Claude Code doesn't recognize the model through MiniLLM and assumes
@@ -117,6 +117,7 @@ permission_mode = "auto"
 
 [[assistants]]
 name = "Backporter"
+permission_mode = "auto"   # 2026-10-27: it pushes to GitHub, so it keeps auto mode while the lanes go to bypass
 job = "Leak check on integration; ships develop/1.1.x to GitHub; merges develop into CE; manages ~/devlop/portstage"
 home = "/Users/bob/devlop/mootx01-ee-ce-backporter"
 # 2026-10-27 (Bob): a standing session codeteam runs, a peer of Orc-Moot and Designer-Moot, in its own home
