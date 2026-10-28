@@ -7,7 +7,7 @@ integration = "integration"
 worktree_root = "~/devlop/team-moot"
 claude_source = "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x/.claude"
 orc_agent = "skippy-orchestrate"
-lane_agent = "bilby-coordinate"
+lane_agent = "zone-coordinator"   # 2026-10-27: was the old bilby-coordinate persona
 lane_model = "claude-sonnet-5-5"   # 2026-10-27: Bob's models.xlsx, zone-coordinator sonnet-5.5-high (was sol-6.1-medium, my 10-25 override)
 lane_coder = "zone-coordinator"
 # 2026-10-25 roster v3 (decisions-2026-10-25.md D1): zone coordinators on sol-6.1-medium, fallback sonnet-5.5-high.
@@ -121,13 +121,7 @@ home = "/Users/bob/devlop/mootx01-ee-ce-backporter"
 external = true      # permanent home and its own session; codeteam gives it a channel only
 links = ["bench"]    # a direct channel to Orc-Bench
 
-# Every code lane is a zone coordinator (lane_coder above). These lanes keep the earlier coder.
-[lane_class.legacy]
-model = "claude-opus-5-5"
-effort = "medium"
-coder = "bilby-mid"
-# Lanes outside the zone design.
-lanes = ["tooling", "benchmark-ee"]
+# 2026-10-27 (Bob): no special coder for any lane; tooling and benchmark-ee run as zone-coordinator like every lane.
 
 # Every team-moot session's shell (launch script exports), 2026-10-23.
 
