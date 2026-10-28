@@ -25,6 +25,7 @@ facts instead of guesses:
 """
 import datetime as dt
 import fcntl
+import os
 import time
 import traceback
 
@@ -616,6 +617,22 @@ class Runtime:
             except HerdrError as e:
                 self.log(f"metadata {s.display}: {e}")
 
+    def manifest_mtime(self):
+        try:
+            return os.path.getmtime(self.team.manifest)
+        except (OSError, AttributeError, TypeError):
+            return None
+
+    def reload(self):
+        try:
+            new = type(self.team)(self.team.manifest)
+            new.render_roles()
+        except Exception as e:          # a half-saved manifest: keep the old one, try at the next change
+            self.log(f"manifest changed but could not be read ({type(e).__name__}: {e}); keeping the previous one")
+            return
+        self.team = new
+        self.log("manifest changed: read again, role files re-rendered; sessions started from now on use it")
+
     def loop_alive(self):
         """True when a loop holds this team's lock (the heartbeat alone misleads right after a restart)."""
         try:
@@ -634,8 +651,16 @@ class Runtime:
             raise SystemExit("codeteam2 run: another loop is already running for this team")
         self.herdr.ensure_server(str(self.team.dir / "herdr-server.log"))
         last = None
+        seen_mtime = self.manifest_mtime()
         while True:
             try:
+                # The manifest changed (an agent, a model, a window): read it again and re-render the role
+                # files, so the next session started gets it. The loop read it once before (2026-10-27:
+                # moot's new agents sat unused in a loop started three hours earlier).
+                m = self.manifest_mtime()
+                if m != seen_mtime:
+                    seen_mtime = m
+                    self.reload()
                 acts, status = self.tick()
                 line = " ".join(f"{k}={v}" for k, v in sorted(status.items()))
                 # Logged when it changes: a delivery held tick after tick (someone typing) is said once.
