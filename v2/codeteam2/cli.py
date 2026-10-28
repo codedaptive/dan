@@ -161,11 +161,22 @@ def cmd_say(team, rt, a):
         return
     # TO may list several sessions (v1: `Nagatha,Kong`): one message each (found in the factory smoke run).
     names = [n.strip() for n in a.to.split(",") if n.strip()] or [a.to]
+    sender = team.session(a.sender)
     targets = []
     for n in names:
+        if n.lower() == "codeteam":
+            continue            # an answer to codeteam itself (an idle check): recorded, delivered to no session
         s = team.resolve_recipient(n, a.channel)
+        if sender and s.key == sender.key:
+            continue            # never the sender (v1's rule): Designer-Moot's "idle" came back to it (2026-10-27)
         if s.key not in [t.key for t in targets]:
             targets.append(s)
+    if not targets:
+        mid = rt.store.add(a.channel, a.sender, kind, a.to, "codeteam", text)
+        rt.store.mark(mid, "delivered", "for codeteam; no session")
+        team.mirror_to_channel_log(a.channel, a.sender, kind, a.to, text)
+        print(f"{dt.datetime.now().strftime('%Y-%m-%d %H:%M')} | #{mid} | {a.sender} | {kind} {a.to} (recorded) | {text}")
+        return
     ids = []
     for s in targets:
         mid = rt.store.add(a.channel, a.sender, kind, a.to, s.key, text)
