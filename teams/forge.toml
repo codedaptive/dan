@@ -8,9 +8,9 @@ integration = "integration"
 worktree_root = "~/devlop/team-forge"
 # Seeded once from Forge's own Claude config; move to agent-catalog output when the team settles.
 claude_source = "/Users/bob/devlop/forge/.claude"
-orc_agent = "skippy-orchestrate"
-lane_agent = "bilby-coordinate"
-lane_coder = "bilby-zone-sonnet-5-5-high"   # catalog zone agent, as moot and fulcrum (2026-10-24)
+orc_agent = "repo-orchestrator"   # 2026-10-27: the catalog role (was the local skippy-orchestrate persona); forge specifics are in rules/product.md
+lane_agent = "zone-coordinator"   # 2026-10-27: the catalog role (was bilby-coordinate)
+lane_coder = "zone-coordinator"   # 2026-10-27: as moot
 lane_model = "claude-sonnet-5-5"
 lane_effort = "high"
 lane_permission_mode = "auto"
@@ -18,7 +18,9 @@ lane_permission_mode = "auto"
 orc_permission_mode = "bypassPermissions"
 lane_branch_prefix = "lane/"
 model = "claude-opus-5-5"
+orc_model = "claude-sonnet-5-5"   # 2026-10-27: roster repo-orchestrator sonnet-5.5-xhigh (K1)
 effort = "xhigh"
+gpt_context_tokens = 1000000   # 2026-10-27: Nagatha runs on Sol (as moot)
 # No pushes to Forge's origin until Bob or Designer-Forge turns backup on.
 backup = false          # true once the cleanup is done (Bob 2026-10-24, lanes proposal ruling 7)
 builder = "Nagatha"
@@ -29,6 +31,8 @@ branch_allow = ["unit/*"]
 [[assistants]]
 name = "Designer-Forge"
 role = "designer"
+agent = "repo-designer"   # 2026-10-27: the catalog role (roster: opus-5.5-medium)
+effort = "medium"
 job = "Designer: works with Bob on Forge's design, the repo cleanup and the workcrews; hands decisions to Orc-Forge in writing"
 tier = "design"
 permission_mode = "auto"
@@ -88,14 +92,17 @@ job = "Tooling: the Makefile and its zone targets, the root manifest, scripts, t
 
 [[assistants]]
 name = "Kong"
-agent = "kong-opus-5-5-medium"
+agent = "spec-guard"   # 2026-10-27: the catalog role (roster: opus-5.5-medium)
+effort = "medium"
 job = "Guard and auditor: reviews exchange pushes against the specs"
 tier = "exchange"
 permission_mode = "auto"
 
 [[assistants]]
 name = "Nagatha"
-agent = "nagatha-opus-5-5-medium"
+agent = "integration-builder"   # 2026-10-27: the catalog role (roster v3 K4: sol-6.1-xhigh)
+model = "gpt-6.1-sol(xhigh)"
+effort = "xhigh"
 job = "Builder: puts integration in order, promotes to develop"
 tier = "integration"
 permission_mode = "bypassPermissions"
