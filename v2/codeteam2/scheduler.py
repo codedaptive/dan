@@ -607,8 +607,8 @@ class Runtime:
 
     def backup_branches(self):
         """Every branch to mirror on GitHub: the lane branches, exchange and integration, and any other
-        branch checked out in one of the team's worktrees (work in progress). Never the base: it is
-        shipped by the session that owns shipping."""
+        branch checked out in one of the team's worktrees (work in progress). Never the base (shipped by
+        the session that owns shipping), other teams' pins, or request leads' worktree-* branches."""
         from .team import v1
         t = self.team.t
         repo = str(t.repo)
@@ -621,6 +621,9 @@ class Runtime:
         for b in heads:
             if b.startswith("pin/"):
                 continue        # another team's read-only pin of this repo: theirs, not this team's work
+            if b.startswith("worktree-"):
+                continue        # a request lead's branch: its work reaches GitHub through the lane once accepted,
+                                # and Time Machine holds it meanwhile (WB1, Bob 2026-10-28: these piled up on GitHub)
             if b and b != t.base and b not in out and v1.git(repo, "rev-parse", "--verify", "-q",
                                                               f"refs/heads/{b}", check=False).returncode == 0:
                 out.append(b)

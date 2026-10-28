@@ -2637,6 +2637,15 @@ def cmd_accept(t: Team, args):
         git(lw, "commit", "-q", "-F", fh.name)
     finally:
         os.unlink(fh.name)
+    # Earlier leads of this request whose branch this lead merged in (Continuing a request): their work is
+    # in this squash, so their branches go now, here and on GitHub (WB1, Bob 2026-10-28).
+    tip = out(t.repo, "rev-parse", f"refs/heads/{b}")
+    carried = []
+    for name in out(t.repo, "for-each-ref", "--format=%(refname:short)", "refs/heads/worktree-*").split():
+        if name != b and git(t.repo, "merge-base", "--is-ancestor", f"refs/heads/{name}", tip, check=False).returncode == 0:
+            carried.append(name.removeprefix("worktree-"))
+    if carried:
+        drop_request_branches(t, carried, f"carried into {b}", False)
     print(f"accepted {b} into {t.prefix + args.lane} as {out(lw, 'rev-parse', '--short=10', 'HEAD')} "
           f"(Request: {f}, Worktree: {wid}). Next: `{t.cmd('push-up')} {args.lane} -f {f} -m ...`, "
           f"then `{t.cmd('remove-worktree')} {args.lane} {b}`.")
@@ -2653,8 +2662,13 @@ def cmd_remove_worktree(t: Team, args):
     if git(t.repo, "rev-parse", "--verify", "-q", f"refs/heads/{b}", check=False).returncode:
         sys.exit(f"no branch '{b}'")
     if not _in_lane(t, lb, b, b.removeprefix("worktree-")):
-        sys.exit(f"{b} has work that is not on {lb}; it stays. Accept it first: "
-                 f"`{t.cmd('accept')} {args.lane} {b} -f <feature> -m ...`")
+        sup = getattr(args, "superseded_by", "")
+        landed_sup = sup and git(t.repo, "merge-base", "--is-ancestor", sup, lb, check=False).returncode == 0
+        if not landed_sup:
+            sys.exit(f"{b} has work that is not on {lb}; it stays. Accept it first: "
+                     f"`{t.cmd('accept')} {args.lane} {b} -f <feature> -m ...`, or, if a later lead redid this "
+                     f"work and that is on {lb}: `{t.cmd('remove-worktree')} {args.lane} {b} --superseded-by <its commit on {lb}>`")
+        say_line(f"{b}: superseded by {sup}, which is on {lb}")
     wt = _worktree_of(t, b)
     if wt and wt.exists():
         if wt.resolve() == Path(lw).resolve():
@@ -4000,6 +4014,7 @@ def sweep_landed_worktrees(t: Team, team, dry_run: bool, only_lane: str = ""):
             for s in sides:
                 removed += _remove_wt(t, s[1], f"gauntlet {slug} decided", dry_run, drop_branch=True, branch=s[2])
     removed += sweep_closed_requests(t, team, dry_run, only_lane, tiers)
+    removed += drop_approved_request_branches(t, team, dry_run, only_lane)
     say_line(f"accepted-worktree sweep{' ' + only_lane if only_lane else ''}: {'would remove' if dry_run else 'removed'} {removed}")
 
 
@@ -4038,11 +4053,107 @@ def sweep_closed_requests(t, team, dry_run, only_lane, tiers) -> int:
                     left = True; continue
                 removed += _remove_wt(t, path, f"{n} request {req} accepted", dry_run, drop_branch=True,
                                       branch=str(tr.get("branch", "")).removeprefix("refs/heads/"))
+            # Their branches go too, here and on GitHub, even where the worktree is already gone
+            # (WB1, Bob 2026-10-28: superseded leads' branches were left behind on both sides).
+            removed += drop_request_branches(t, wts, f"{n} request {req} accepted", dry_run)
             if left or dry_run:
                 keep.append(line)
         if not dry_run:
             f.write_text("".join(x + "\n" for x in keep))
     return removed
+
+
+def _request_branch(w):
+    """The branch of a request worktree recorded on a ledger row (an id, agent-<id>, or a path)."""
+    i = Path(w).name if "/" in w else w
+    return "worktree-" + (i if i.startswith("agent-") else f"agent-{i}")
+
+
+_REMOTE_HEADS = {}
+
+
+def _remote_heads(t):
+    """origin's branches -> sha, read once per run; {} when backup is off or there is no origin."""
+    key = str(t.repo)
+    if key not in _REMOTE_HEADS:
+        heads = {}
+        if t.backup and git(t.repo, "remote", "get-url", "origin", check=False).returncode == 0:
+            r = git(t.repo, "ls-remote", "--heads", "origin", check=False)
+            for l in r.stdout.splitlines():
+                sha, ref = l.split()
+                heads[ref.replace("refs/heads/", "")] = sha
+        _REMOTE_HEADS[key] = heads
+    return _REMOTE_HEADS[key]
+
+
+def drop_request_branches(t, ids, why, dry_run) -> int:
+    """Delete the branches of a request's recorded worktrees, here and on GitHub: superseded leads and
+    failed attempts of a request that has landed, or of a feature that is approved (R-193; WB1, Bob
+    2026-10-28). A branch still checked out in a worktree is left for that worktree's own sweep. A GitHub
+    copy goes only when this repo holds its commit: unseen work is never deleted."""
+    repo = str(t.repo)
+    checked_out = {l.split(" ", 1)[1].replace("refs/heads/", "")
+                   for l in git(t.repo, "worktree", "list", "--porcelain", check=False).stdout.splitlines()
+                   if l.startswith("branch ")}
+    remote = _remote_heads(t)
+    n = 0
+    for w in ids:
+        b = _request_branch(w)
+        if b in checked_out:
+            continue
+        here = git(t.repo, "rev-parse", "-q", "--verify", f"refs/heads/{b}", check=False).returncode == 0
+        there = b in remote and git(t.repo, "cat-file", "-e", f"{remote[b]}^{{commit}}", check=False).returncode == 0
+        if not (here or there):
+            continue
+        where = " and ".join(x for x, on in (("here", here), ("GitHub", there)) if on)
+        if dry_run:
+            say_line(f"  would delete {b} ({where}; {why})"); n += 1; continue
+        if here:
+            git(t.repo, "branch", "-D", b, check=False)
+        if there:
+            if git(t.repo, "push", "-q", "origin", "--delete", b, check=False).returncode == 0:
+                remote.pop(b, None)
+        say_line(f"  deleted {b} ({where}; {why})"); n += 1
+    return n
+
+
+def _ledger_rows_for(t, team, feature):
+    """(lane, worktree ids) from every lane ledger row, open or closed, named after the feature."""
+    out_ = []
+    for n, r in team["lanes"].items():
+        swt = lane_wt(t, n, r)
+        for name, col in ((".ledger.md", 2), (".ledger-closed", 1)):
+            f = swt / name
+            if not f.exists():
+                continue
+            for line in f.read_text(errors="ignore").splitlines():
+                parts = [x.strip() for x in line.split("·")]
+                if len(parts) == 3 and parts[0] == feature:
+                    out_.append((n, [w for w in parts[col].split(",") if w and w != "-"]))
+    return out_
+
+
+def drop_approved_request_branches(t, team, dry_run, only_lane="") -> int:
+    """R-193 for request leads: once a feature is approved, every request worktree branch its lanes'
+    ledgers recorded for it goes, here and on GitHub, superseded attempts included. Once per feature."""
+    n = 0; done = []
+    for f, rec in team.get("features", {}).items():
+        if not rec.get("approved") or rec.get("request_branches_dropped"):
+            continue
+        for lane, ids in _ledger_rows_for(t, team, f):
+            if only_lane and lane != only_lane:
+                continue
+            n += drop_request_branches(t, ids, f"feature {f} approved", dry_run)
+        if not dry_run and not only_lane:
+            done.append(f)
+    if done:
+        with_lock = load_team(t, write=True)
+        for f in done:
+            if f in with_lock.get("features", {}):
+                with_lock["features"][f]["request_branches_dropped"] = True
+        save_json(t.team_file, with_lock)
+        release_team_lock()
+    return n
 
 
 def retire_approved(t, team, dry_run, only_lane="") -> int:
@@ -4434,6 +4545,8 @@ def main():
     sp = p("remove-worktree")
     sp.add_argument("lane")
     sp.add_argument("branch")
+    sp.add_argument("--superseded-by", default="", help="a commit on the lane that carries this lead's work in a later "
+                    "lead's squash (WB1): the branch goes, here and on GitHub")
     sp = p("snapshot")
     sp.add_argument("lane")
     sp.add_argument("ref")
