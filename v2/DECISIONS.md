@@ -308,3 +308,13 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
     - Tested on a throwaway lab team.
     - The 11 branches in Orc-Moot's WB1 report were deleted: 3 here and 11 on GitHub. None of them was on any ledger
       row; the coordinators had not staged their rework leads.
+
+71. **PC1 / K-751: squashes keep the lanes' trailers** (Bob: yes). In v1's `squash` and `push-up`:
+    - **Carried trailers:** the squash carries the squashed commits' git trailers, without duplicates and less the
+      ones codeteam writes itself, so push-checks' excuse reasons (`Interface-unchanged`, `Port-tests`,
+      `Removal-minor`) reach the commit Kong reviews.
+    - **New layout:** the `Squashes:` list moves into the body, so the last paragraph is trailers only. Before this,
+      git read no trailers at all from a push-up commit, not even `Feature:`.
+    - **Tested:** on a throwaway team, git reads every trailer, and moot's `changelog-from-kong` still finds `Feature:`
+      and the `Squashes:` hashes.
+    - **Unchanged:** `integrate`'s set commit.
