@@ -101,6 +101,10 @@ TOOL_DIR = Path(__file__).resolve().parent.parent
 TOOL = TOOL_DIR / "bin" / "codeteam"
 ROLES_DIR = TOOL_DIR / "roles"
 MCP_FILE = TOOL_DIR / "mcp.json"     # MCP servers every session gets
+# Environment every team's sessions get unless the manifest's [env] says otherwise (Bob, 2026-10-29: "an ALL
+# team repair"). CLAUDE_CODE_FORK_SUBAGENT=0: a subagent's own Agent calls run in the foreground, so a lead is
+# never stranded waiting on a background child (moot, 10-28; codegraph's leads got 160 async children without it).
+SESSION_ENV_DEFAULTS = {"CLAUDE_CODE_FORK_SUBAGENT": "0"}
 WINDOWS_FILE = Path(os.environ.get("CODETEAM_WINDOWS", TOOL_DIR / "windows.toml"))
 # claude-home routes Claude and Codex models through the local MiniLLM proxy;
 # sessions use it when it is installed.
@@ -1411,7 +1415,7 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
         flags += ["--session-id", sid, "Start your first task."]
     # shlex.quote: a flag may hold an apostrophe (the autoMode prose does).
     cmd = " ".join(shlex.quote(str(f)) for f in [CLAUDE_BIN, *flags])
-    env = "".join(f"export {k}='{t.expand(v)}'\n" for k, v in t.env.items())
+    env = "".join(f"export {k}='{t.expand(v)}'\n" for k, v in {**SESSION_ENV_DEFAULTS, **t.env}.items())
     env += f"mkdir -p '{t.scratchpad(name)}' '{t.ledger(name) / 'memory' / 'auto'}'\n"
     env += f"export TMPDIR='{t.scratchpad(name)}/'\n"
     # Sessions start from a login bash whose PATH puts the system Python 3.9

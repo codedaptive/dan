@@ -435,3 +435,10 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
       form of B that works.
     - Found on the way: codegraph runs without CLAUDE_CODE_FORK_SUBAGENT=0, and its leads' children came back async
       160 times. Left for Bob: setting it matches moot's rule for leads.
+84. **CLAUDE_CODE_FORK_SUBAGENT=0 for every team** (Bob, 2026-10-29: "an ALL team repair"). It was only in
+    moot.toml's [env]; codegraph ran without it and its leads' children came back async 160 times. It is now a
+    codeteam default (v1's SESSION_ENV_DEFAULTS, used by v1's and v2's launch scripts), under each manifest's [env],
+    so a team can still override it. Checked in the launch scripts of moot, codegraph, aimodel, forge and bench.
+    Running sessions get it at their next start; none was restarted for it (a restart would end their background
+    leads). The other fixes of decisions 80-83 were already codeteam-wide: watch-agent, the worktree hook,
+    codeteam-slot and the v2 loop serve every team.

@@ -372,7 +372,7 @@ class Team:
                       "turn." if mail else
                       "When the work is done, or waiting on someone else, end your turn.")
             flags += ["--session-id", sid, first + tail]
-        env = {k: t.expand(v) for k, v in t.env.items()}
+        env = {k: t.expand(v) for k, v in {**v1.SESSION_ENV_DEFAULTS, **t.env}.items()}
         env.update({
             "TMPDIR": f"{t.scratchpad(s.key)}/", "CLAUDE_CODE_TMPDIR": str(t.scratchpad(s.key)),
             "GIT_AUTHOR_NAME": display, "GIT_COMMITTER_NAME": display,
