@@ -442,3 +442,16 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
     Running sessions get it at their next start; none was restarted for it (a restart would end their background
     leads). The other fixes of decisions 80-83 were already codeteam-wide: watch-agent, the worktree hook,
     codeteam-slot and the v2 loop serve every team.
+85. **team-codeteam: codeteam is built by a herdr team** (Bob, 2026-10-29). Two sides: Designer-Codeteam (the codeteam
+    v2 designer, the role this chat played) with lanes v2, cli and zone; Designer-Model with lanes model-research,
+    model-benchmarks, model-cost-analysis and model-reporting under a new tracked `model/` (Bob's choice: in the
+    codeteam repo, seeded from scratchpad/usage). Orc-Codeteam routes and promotes, Kong guards exchange.
+    - Base `main` stays checked out at ~/devlop/codeteam, so a promote is a deploy to every team; the product layer
+      (catalog products/codeteam) says so first. teams/ is the orchestrator's and changes only with Bob's go-ahead.
+    - origin is a new private repo, codedaptive/codeteam (there was no remote at all).
+    - The designers live in their own homes (team-codeteam/design/<name>), not in a checkout, so neither can edit
+      live main by accident. Not taken: the base checkout as their home (forge's layout), which is live here.
+    - Gate: v2's unit tests and a parse of bin/codeteam (seconds). v1's shell tests stay manual (slow, they make
+      worktrees).
+    - This chat stops editing ~/devlop/codeteam once the team is up; the handoff is in
+      design/Designer-Codeteam/ledger/reports/handoff.md.
