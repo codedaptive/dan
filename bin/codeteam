@@ -2098,7 +2098,27 @@ def require_record(t, wt, lane):
 
 
 def originals(repo, rng):
-    return out(repo, "log", "--reverse", "--format=%h %s", rng)
+    revs = rng if isinstance(rng, (list, tuple)) else [rng]
+    return out(repo, "log", "--reverse", "--format=%h %s", *revs)
+
+
+def push_range(wt, tgt, lane):
+    """The lane commits a push-up squashes: those since the lane's last push-up, not every lane commit
+    exchange lacks. A push-up's squash leaves no ancestry back to the lane, so `tgt..HEAD` reached the
+    lane's whole history (R-303 follow-up, Kong pk-ledger-absent-s195: 37 old Request/Worktree trailers
+    and a Squashes list going back to the lane's start). The last push point is the lane's merge of its
+    own latest squash on tgt (push-up merges tgt into the lane right after)."""
+    last = ""
+    for rec in out(wt, "log", tgt, "-50", "--format=%H%x00%B%x01", "--fixed-strings", "--grep", f"Lane: {lane}").split("\x01"):
+        sha, _, body = rec.strip().partition("\x00")
+        if sha and re.search(rf"^Lane:[ \t]*{re.escape(lane)}[ \t]*$", body, re.M):
+            last = sha
+            break
+    if last:
+        path = out(wt, "rev-list", "--first-parent", "--ancestry-path", "--reverse", f"{last}..HEAD").split()
+        if path:
+            return [f"^{path[0]}", "HEAD", f"^{tgt}"]
+    return [f"{tgt}..HEAD"]
 
 
 # Trailers codeteam writes on a squash itself; the squashed commits' own are carried (PC1).
@@ -2109,7 +2129,8 @@ def carried_trailers(repo, rng):
     """The git trailers of the commits in rng, in order, without duplicates (same key and value), less
     the ones codeteam writes on a squash. A squash keeps them, so a lane's reasons (push-checks'
     Interface-unchanged, Port-tests, Removal-minor) reach the commit Kong reviews (PC1, K-751)."""
-    raw = git(repo, "log", "--reverse", "-z", "--format=%(trailers:unfold,only)", rng, check=False).stdout
+    revs = rng if isinstance(rng, (list, tuple)) else [rng]
+    raw = git(repo, "log", "--reverse", "-z", "--format=%(trailers:unfold,only)", *revs, check=False).stdout
     seen, lines = set(), []
     for block in raw.split("\0"):
         for line in block.splitlines():
@@ -2267,10 +2288,11 @@ def cmd_push_up(t: Team, args):
         # CW2: a commit filed under a feature that has moved on is invisible to
         # integrate, register and promote, and sticks on exchange.
         sys.exit(f"feature {f} has moved on to {prior['state']}; push this work under a new feature name")
-    body = originals(wt, f"{tgt}..HEAD")
+    rng = push_range(wt, tgt, args.lane)
+    body = originals(wt, rng)
     untested = [f"Untested: {' '.join(args.untested.split())}"] if args.untested else []
     new = squash_onto(t, wt, tgt, squash_message(args.message, body, [f"Feature: {f}", f"Lane: {args.lane}", *untested,
-                                                                       *carried_trailers(wt, f"{tgt}..HEAD")]))
+                                                                       *carried_trailers(wt, rng)]))
     if new is None:
         sys.exit(f"{tgt} has moved since your last pull-down. Run:\n  {t.cmd('pull-down')} {args.lane}")
     git(wt, "merge", "--no-edit", "-q", tgt)      # same files: keeps the lane in step
