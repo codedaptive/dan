@@ -2214,6 +2214,15 @@ def cmd_unit(t: Team, args):
     with contextlib.redirect_stdout(sys.stderr):    # stdout carries only the path
         ensure_worktree(t, team, wt, branch=t.unit_branch(args.lane, f), start=t.prefix + args.lane)
         provision_claude(t, wt, t.ledger(args.lane) / "memory")
+        # A worktree gets its graft graph when it is cut (Bob, 2026-10-29): the zone's graph, ~20 s
+        # (zone.mk warm-graft; a lane with no zone copies the standing graph). Reviewers in unit worktrees
+        # were returning RED for a missing graph.
+        if not (Path(wt) / "graft").exists():
+            zone = team["lanes"].get(args.lane, {}).get("path", "")
+            env = dict(os.environ, MAKEFILES=str(TOOL_DIR / "zone" / "zone.mk"), CODETEAM_HOME=str(TOOL_DIR))
+            if zone: env["CODETEAM_ZONE"] = zone
+            r = subprocess.run(["make", "--no-print-directory", "-C", str(wt), "warm-graft"], env=env, capture_output=True, text=True)
+            print(f"graft: {'built' if r.returncode == 0 else 'not built: ' + (r.stderr or r.stdout).strip()[-200:]}")
     rec = feature_rec(team, f)
     if args.lane not in rec["lanes"]:
         rec["lanes"].append(args.lane)
@@ -3844,9 +3853,14 @@ def remove_inside(base: Path, entry: Path, dry_run: bool) -> bool:
 
 
 def _lane_process(t, n) -> bool:
-    """A claude process launched for session n (its launch script exports CODETEAM_SESSION=n)."""
+    """A claude process launched for session n. Every launch, v1's or v2's, passes the session's role
+    file to claude, so a process holding it is that session. The launch script alone is not enough: it
+    execs claude, and v2's scripts live in team/v2/launch (2026-10-29: under v2 every running lane read
+    as asleep here and its scratchpad was emptied each hour)."""
     script = t.home / "launch" / f"{n}.sh"
-    return subprocess.run(["pgrep", "-f", str(script)], capture_output=True).returncode == 0
+    role = t.home / "roles" / f"{n}.md"
+    return any(subprocess.run(["pgrep", "-f", "--", str(x)], capture_output=True).returncode == 0
+               for x in (script, f"--append-system-prompt-file {role}"))
 
 
 def sweep_scratchpads(t: Team, team, dry_run: bool):
