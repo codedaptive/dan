@@ -215,6 +215,12 @@ class FakeHerdr:
     def pane_rename(self, *a):
         return {}
 
+    closed = None
+
+    def pane_close(self, pane):
+        (self.closed if self.closed is not None else setattr(self, "closed", []) or self.closed).append(pane)
+        return {}
+
 
 class FakeTeam:
     def __init__(self, d, keys):
@@ -289,6 +295,24 @@ class LoopTests(unittest.TestCase):
     def tearDown(self):
         self.store.db.close()
         self.d.cleanup()
+
+    def test_pane_closed_after_stopped_exit(self):
+        """A session codeteam stopped loses its bare-shell pane a few seconds after it exits; one that
+        exited on its own keeps it (Bob, 2026-10-29)."""
+        from unittest import mock
+        from codeteam2 import scheduler
+        clock = [1_000_000.0]
+        with mock.patch.object(scheduler, "ts", lambda: clock[0]):
+            self.rt.tick()
+            self.team.state["a"]["stopping_at"] = clock[0]
+            self.herdr.status["a"] = "absent"
+            self.herdr.status["b"] = "absent"            # b exits by itself
+            clock[0] += 1
+            self.rt.tick()
+            self.assertFalse(self.herdr.closed)          # not at once
+            clock[0] += scheduler.PANE_CLOSE_DELAY_S
+            self.rt.tick()
+        self.assertEqual(self.herdr.closed, ["p-a"])
 
     def test_burst_is_one_prompt(self):
         m1 = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first thing")

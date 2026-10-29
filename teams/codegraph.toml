@@ -1,0 +1,75 @@
+# codeteam manifest: team-codegraph, our CodeGraph build (Bob, 2026-10-29). Mission: ~/devlop/team-codegraph/MISSION.md.
+# Fork of colbymchenry/codegraph, private at codedaptive/codegraph. Branches: `upstream` (untouched mirror of upstream
+# main) and `ours` (the base, what we ship). The daily upstream merge goes into integration, never straight into ours.
+product = "codegraph"
+repo = "/Users/bob/devlop/team-codegraph/design/codegraph-ours"
+base = "ours"
+exchange = "exchange"
+integration = "integration"
+lane_branch_prefix = "lane/"
+worktree_root = "~/devlop/team-codegraph"
+# The team's own claude home (team/claude) is made by hand: catalog agents, generic catalog rules, the product
+# layer (catalog products/codegraph), and only codeteam's shared hooks. Upstream tracks .claude/skills, which stays.
+claude_source = "/Users/bob/devlop/team-codegraph/team/claude"
+orc_agent = "repo-orchestrator"
+lane_agent = "zone-coordinator"
+lane_coder = "zone-coordinator"
+model = "claude-opus-5-5"
+orc_model = "claude-opus-5-5"     # the repo orchestrator runs on Opus (Bob, 2026-10-27)
+effort = "xhigh"
+lane_model = "claude-opus-5-5"    # as moot's lanes
+lane_effort = "medium"
+lane_permission_mode = "bypassPermissions"
+orc_permission_mode = "bypassPermissions"
+max_awake_lanes = 4
+backup = true
+guard = "Kong"
+guard_per = "feature"
+branch_allow = ["unit/*", "pr/*"]
+# Every push-up, squash and promote type-checks the tree (cheap). The full suite (npx vitest run) is the merge gate,
+# run once by the orchestrator at promote and after the daily upstream merge, not per push (machine load).
+gate = "npx --no-install tsc --noEmit -p ."
+
+[env]
+DO_NOT_TRACK = "1"            # CodeGraph's telemetry off (mission: no code change needed)
+
+# Zones (Bob, 2026-10-29). Function lanes over the whole repo, walled to the paths they own. Paths nobody owns are
+# upstream's and read-only: src/extraction + codegraph-kernel, src/ui + src/ui-server + ui, src/installer,
+# src/upgrade, src/telemetry. The orchestrator decides any change there, and owns the shared root files
+# (src/index.ts, src/types.ts, src/utils.ts), the daily upstream merge, the list of edited upstream files, and the
+# issues and pull requests upstream. New tests go in __tests__/extensions/<zone>/ (upstream's __tests__ is flat).
+[[lanes]]
+name = "host"
+path = "."
+owns = ["src/mcp", "src/sync", "src/bin", "src/db/wal-valve.ts", "src/extensions/host", "__tests__/extensions/host"]
+job = "Host: one CodeGraph server for many worktrees and the project registry (features multi-project-host, project-registry): src/mcp, src/sync, the daemon and serve commands in src/bin, and the copy-safety part of src/db (wal-valve.ts). src/bin/codegraph.ts holds every CLI command; other zones' commands register through a hook-in there."
+
+[[lanes]]
+name = "queries"
+path = "."
+owns = ["src/search", "src/graph", "src/context", "src/extensions/queries", "__tests__/extensions/queries"]
+job = "Queries: search, graph and context, and the new grep and blast CLI commands and MCP tools (features grep-by-symbol, blast-base). New database queries go in new files under src/extensions/queries, never into src/db/queries.ts."
+
+[[lanes]]
+name = "resolution"
+path = "."
+owns = ["src/resolution", "src/extensions/resolution", "__tests__/extensions/resolution"]
+job = "Resolution: src/resolution and its tests; the questionable-calls report (codegraph suspects) and Swift standard-library names (feature swift-builtins), the cleanest upstream PR candidate."
+
+[[lanes]]
+name = "fleet"
+path = "."
+owns = ["fleet"]
+job = "Fleet, outside the fork's code: packaging and the pinned version (1.6.2-sm.N, npm pack), saving graft's output as golden files before graft is removed, the one-day CorpusKit trial and its measurements, and the proposed changes to codeteam's zone.mk and mcp.json and to the agent catalog. Its work in the fork lives under fleet/. Changes to shared state (zone.mk, mcp.json, ~/.claude.json, the global install, the catalog) are written up and sent to Orc-Codegraph for Bob's go-ahead, never applied by the lane."
+
+[[assistants]]
+name = "Kong"
+agent = "spec-guard"
+effort = "medium"
+job = "Guard: reviews each exchange push against the mission and the zone's walls, and checks that a squash covers one feature, carries its Feature: trailer, and keeps edits to upstream files at hook-in points"
+tier = "exchange"
+permission_mode = "bypassPermissions"
+
+# codeteam v2 (herdr) runs this team. Not started until Bob says so.
+[v2]
+herdr_session = "codeteam"

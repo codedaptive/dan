@@ -78,6 +78,11 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+# Git over SSH never hangs a loop: a connection that does not open in 20 s, or goes silent for a minute, fails
+# (2026-10-29: after a reboot, an ls-remote opened before the network was up hung the codegraph and aimodel loops
+# for five minutes). Only set when nobody chose their own.
+os.environ.setdefault("GIT_SSH_COMMAND", "ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4")
+
 if sys.version_info < (3, 11):
     # Sessions often get the system Python 3.9 first on PATH. Re-run under the
     # first Python 3.11+ found, so `codeteam ...` works from any shell.

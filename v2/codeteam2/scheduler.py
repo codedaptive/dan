@@ -47,6 +47,7 @@ BUNDLE_MAX = 10              # messages in one prompt at most
 LEAD_TAB = "orc"             # the orchestrator and designers' tab
 STAFF_TAB = "staff"          # the other standing sessions and the loop
 READY_STABLE_S = 12          # ready and quiet this long, well after its start: a session's first turn has run
+PANE_CLOSE_DELAY_S = 5    # after a stopped session exits, before its bare-shell pane is closed
 
 
 def ts():
@@ -535,7 +536,21 @@ class Runtime:
                 if s != "blocked":
                     rec["alerted"] = False
                 if s == "absent":
+                    # It exited because codeteam stopped it: its pane, now a bare shell, goes a few seconds
+                    # later (Bob, 2026-10-29: they are clutter, and Claude's drawing leaves no scrollback).
+                    # A session that exits on its own keeps its pane, so whatever it printed can be read.
+                    if rec.get("stopping_at"):
+                        rec["close_pane_at"] = now + PANE_CLOSE_DELAY_S
                     rec["stopping_at"] = None
+            if rec.get("close_pane_at") and now >= rec["close_pane_at"]:
+                rec["close_pane_at"] = None
+                pane = obs[k][1]
+                if s == "absent" and pane and (rec.get("starting_at") or 0) < now - START_GRACE_S:
+                    try:
+                        self.herdr.pane_close(pane)
+                        self.log(f"{k}: closed its pane {pane} after it exited")
+                    except HerdrError as e:
+                        self.log(f"{k}: close pane {pane}: {e}")
                 if was == "working" and s in READY:
                     self.check_api_error(k, rec)
             # Mail put in a first prompt that never ran (the session did not come up): put it back.

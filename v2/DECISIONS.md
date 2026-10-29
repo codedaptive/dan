@@ -341,3 +341,54 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
       it. And a unit cut from the lane tip has no commit of its own yet, so it looks landed.
     - Only approval (retire_approved) or `codeteam retire` removes a unit now. All 8 unit worktrees in moot are
       protected.
+76. **XG1: moot's .gitignore ignores Mootx01-App's xcodegen output** (option b; Bob: codeteam and Backporter keep the
+    .gitignore). Lines added: `apps/Mootx01-App/Mootx01-App.xcodeproj/`, `apps/Mootx01-App/derived-Info-*.plist`,
+    `apps/Mootx01-App/DaemonHelper/Mootx01-DaemonProviderHelper.entitlements`.
+    - Committed on develop/1.1.x in the base checkout (96acd65de8), as earlier .gitignore changes were, then merged down
+      into integration (24ed31c591) and exchange (881b42537a). Lanes get it at their next pull-down.
+    - develop is not pushed: Backporter ships develop. The hourly backup pushes integration and exchange.
+    - Not taken: (a) committing the generated project, which churns on every xcodegen run and conflicts across lanes;
+      (c) leaving it and having lanes ignore the noise, which keeps the 16 files in every `git status` and risks a
+      lane committing them.
+77. **A session codeteam stopped loses its pane** (Bob, 2026-10-29: the bare-shell panes are clutter, and Claude's
+    drawing leaves no scrollback). Five seconds after it exits from a codeteam `/exit` (idle, swap, sleep, down), the
+    loop closes its pane; a lane's tab goes with its only pane, and the next start makes a new one. A session that
+    exits by itself (a crash, a person's `/exit`) keeps its pane so what it printed can be read.
+    - Not taken: closing every pane with no agent in it (it would close a crash's output before anyone saw it);
+      closing at once (the 5 s let Claude's own exit finish).
+    - The panes already left (moot ObserverSink, SubstrateML; aimodel data, testing, training) were closed by hand.
+78. **v1's hourly sweep emptied running lanes' scratchpads under v2.** It treats a session as asleep from v1's
+    registry (stale since v2 took over: every lane "asleep") unless a process shows v1's session id or v1's launch
+    script path, and under v2 neither does. So each hour it cleared every running lane's scratchpad (Mootx01-App lost
+    its failing-test logs). Fixed in v1: a session is running if any claude process carries its role file
+    (`--append-system-prompt-file team/roles/<name>.md`), which every launch, v1's or v2's, passes. A running lane's
+    scratchpad loses only entries untouched for 6 hours, as before.
+    - Not taken: having v2 write v1's registry (two writers of one file); stopping the sweep's scratchpad step under
+      v2 (asleep lanes' pads would then never be emptied).
+79. **team-codegraph set up, not started** (Bob, 2026-10-29: mission in ~/devlop/team-codegraph/MISSION.md; zones
+    host, queries, resolution, fleet; base `ours` through the normal tiers, daily upstream merge via integration).
+    - Repo: bare store ~/devlop/.repos/codegraph.git; `upstream` remote is colbymchenry/codegraph (fetch main only);
+      `origin` is codedaptive/codegraph, **private**, default branch `ours`. Not taken: a GitHub fork, which would be
+      public and carry the fleet's measurements and paths. A PR is offered later from a public fork holding only its
+      `pr/<feature>` branch.
+    - Staff: Orc-Codegraph (Opus, also the builder: it runs the upstream merge and promote) and Kong (guard). Not
+      taken: a Designer or an integration builder; Bob's plan gives that work to the orchestrator.
+    - Lanes on Opus medium, cap 4. Gate on push-up: `tsc --noEmit` only; the full vitest suite runs once at promote
+      (machine load). `src/bin` goes whole to host (every CLI command is in src/bin/codegraph.ts; other zones'
+      commands register through a hook-in). New tests go in `__tests__/extensions/<zone>/`. Nobody owns the
+      upstream-only folders, so the zone guard keeps lanes out of them.
+    - Claude home made by hand (team/claude): links to the catalog's agents, the generic catalog rules (not swift,
+      localization, schema, graft search or blast rules), the new product layer `products/codegraph`, and only
+      codeteam's shared hooks. Upstream's tracked `.claude/skills` stays. The product layer tells agents not to use
+      graft here.
+    - team/HALTED written at once: v1's cron wakes every manifest in teams/, and must not launch it. Plugin entry
+      added with autostart = false.
+80. **watch-agent sees a handed-back agent as done.** Claude Code 2.1.307 ends a subagent with a SubagentHandback
+    tool call, so the transcript never gets the end_turn record watch-agent waited for; a reviewer done in 2 minutes
+    was waited on for the full --max, then again until the 12-minute stall rule. watch-agent now also returns DONE
+    when the agent's meta.json says "finished": true (absent while it runs; checked on two live codegraph agents).
+    Not taken: matching the SubagentHandback tool result in the transcript (meta.json is Claude Code's own record).
+81. **Git over SSH cannot hang a loop.** After the 2026-10-29 reboot, an `ls-remote origin` started before the network
+    was up hung the codegraph and aimodel loops for five minutes (no heartbeat, no delivery). v1 now sets
+    GIT_SSH_COMMAND with ConnectTimeout=20 and ServerAlive 15 s x 4 unless one is already set, so every git call
+    from v1 or the v2 loop fails within about a minute instead. Not taken: a timeout on each git call (dozens of sites).
