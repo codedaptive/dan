@@ -2101,6 +2101,35 @@ def originals(repo, rng):
     return out(repo, "log", "--reverse", "--format=%h %s", rng)
 
 
+# Trailers codeteam writes on a squash itself; the squashed commits' own are carried (PC1).
+OWN_TRAILERS = {"feature", "features", "lane", "untested", "squashes"}
+
+
+def carried_trailers(repo, rng):
+    """The git trailers of the commits in rng, in order, without duplicates (same key and value), less
+    the ones codeteam writes on a squash. A squash keeps them, so a lane's reasons (push-checks'
+    Interface-unchanged, Port-tests, Removal-minor) reach the commit Kong reviews (PC1, K-751)."""
+    raw = git(repo, "log", "--reverse", "-z", "--format=%(trailers:unfold,only)", rng, check=False).stdout
+    seen, lines = set(), []
+    for block in raw.split("\0"):
+        for line in block.splitlines():
+            key, sep, val = line.partition(":")
+            key, val = key.strip(), val.strip()
+            if not sep or not key or not val or " " in key or key.lower() in OWN_TRAILERS:
+                continue
+            if (key.lower(), val) not in seen:
+                seen.add((key.lower(), val))
+                lines.append(f"{key}: {val}")
+    return lines
+
+
+def squash_message(subject, body_lines, trailers):
+    """A squash's message: the subject, the `Squashes:` list in the body, and a last paragraph of
+    trailers only, so git (and push-checks, through %(trailers)) reads every one (PC1: with the list
+    in that paragraph, git read no trailers at all)."""
+    return f"{subject}\n\nSquashes:\n{body_lines}\n\n" + "\n".join(trailers) + "\n"
+
+
 FEATURE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
 
@@ -2178,7 +2207,8 @@ def cmd_squash(t: Team, args):
     require_clean(uw)
     lb, ub = t.prefix + args.lane, t.unit_branch(args.lane, f)
     body = originals(uw, f"{lb}..HEAD")
-    new = squash_onto(t, uw, lb, f"{args.message}\n\nFeature: {f}\nLane: {args.lane}\nSquashes:\n{body}")
+    new = squash_onto(t, uw, lb, squash_message(args.message, body, [f"Feature: {f}", f"Lane: {args.lane}",
+                                                                   *carried_trailers(uw, f"{lb}..HEAD")]))
     if new is None:
         sys.exit(f"{lb} has moved since this worker last pulled. Run:\n  "
                  f"{t.cmd('pull-down')} {args.lane} -f {f}")
@@ -2238,8 +2268,9 @@ def cmd_push_up(t: Team, args):
         # integrate, register and promote, and sticks on exchange.
         sys.exit(f"feature {f} has moved on to {prior['state']}; push this work under a new feature name")
     body = originals(wt, f"{tgt}..HEAD")
-    untested = f"Untested: {' '.join(args.untested.split())}\n" if args.untested else ""
-    new = squash_onto(t, wt, tgt, f"{args.message}\n\nFeature: {f}\nLane: {args.lane}\n{untested}Squashes:\n{body}")
+    untested = [f"Untested: {' '.join(args.untested.split())}"] if args.untested else []
+    new = squash_onto(t, wt, tgt, squash_message(args.message, body, [f"Feature: {f}", f"Lane: {args.lane}", *untested,
+                                                                       *carried_trailers(wt, f"{tgt}..HEAD")]))
     if new is None:
         sys.exit(f"{tgt} has moved since your last pull-down. Run:\n  {t.cmd('pull-down')} {args.lane}")
     git(wt, "merge", "--no-edit", "-q", tgt)      # same files: keeps the lane in step
