@@ -323,3 +323,12 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
       that only asks for information (`-list`, `-version`, `-showBuildSettings`, …) passes straight through.
     - v2's launch scripts now put codeteam's `bin` first on PATH, as v1's do. Before, it came after Homebrew and
       `~/.local/bin`. Nothing there shadowed it today, but nothing guaranteed that either.
+73. **push-up takes only the commits since the lane's last push-up** (Kong's follow-up to decision 71,
+    `pk-ledger-absent-s195`).
+    - What went wrong: the squash leaves no ancestry back to the lane, so `exchange..HEAD` reached the lane's whole
+      history. PersistenceKit's push carried 37 old `Request:`/`Worktree:` trailers and a `Squashes:` list going back
+      to the lane's start.
+    - The fix: the range now starts at the lane's merge of its own latest squash on exchange.
+    - Checked on moot without changing anything: PersistenceKit has 0 commits waiting (95 counted before), CorpusKit
+      6 (82 before), mootx01 1 (84 before).
+    - Tested: two push-ups in a row on a throwaway team; the second carries only its own commit and trailers.
