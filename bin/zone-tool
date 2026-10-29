@@ -15,6 +15,9 @@ from pathlib import Path
 RECORD = ".test-record.json"
 LEDGER = ".ledger.md"
 REVIEW_MARK = ".comment-review"
+# Test-count lines from swift test / xcodebuild / cargo test, kept in the record (2026-10-29).
+import re as _re
+COUNTS = _re.compile(r"Executed [0-9]+ tests?|test result:|Test Suite .* (passed|failed)|[0-9]+ (passed|failed)|tests? (passed|failed)", _re.I)
 DOCS = ["SPEC.md", "INTERFACE.md", "TESTING.md", "APPLIED_ADRS.md", "CHANGELOG.md"]
 SKELETON = Path(__file__).resolve().parent.parent / "zone" / "docs"
 
@@ -150,9 +153,21 @@ def cmd_test(args):
     if (cached or single) and rec and rec.get("hash") == before and rec.get("result") in ("PASS", "FAIL"):
         when = dt.datetime.fromisoformat(rec["time"]).strftime("%H:%M")
         print(f"zone-test: {rec['result']} at {when} already recorded for this exact code; not run again", flush=True)
+        for l in (rec.get("counts") or []) + ([] if rec["result"] == "PASS" else ["--- last lines of that run ---"] + (rec.get("tail") or [])[-25:]):
+            print(f"  {l}", flush=True)
         return rec.get("exit", 0 if rec["result"] == "PASS" else 1)
     start = now()
-    proc = subprocess.Popen(cmd)
+    # 2026-10-29 (Bob: evidence is a tool, not ceremony): keep the run's output with its record, so a reviewer can
+    # read the assertion failures of a red run (or the counts of a green one) without anyone saving logs by hand.
+    import collections, threading
+    log_path = record_path(root, key).with_suffix(".log")
+    tail = collections.deque(maxlen=80)
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=1, text=True, errors="replace")
+    logf = open(log_path, "w")
+    def pump():
+        for line in proc.stdout:
+            sys.stdout.write(line); sys.stdout.flush(); logf.write(line); tail.append(line.rstrip("\n"))
+    pumper = threading.Thread(target=pump, daemon=True); pumper.start()
     result = None
     try:
         rc = proc.wait(timeout=timeout or None)
@@ -168,7 +183,11 @@ def cmd_test(args):
     except KeyboardInterrupt:
         kill_tree(proc.pid, signal.SIGTERM)
         raise
+    pumper.join(timeout=10); logf.close()
     record = {
+        "log": log_path.name,
+        "tail": list(tail)[-40:],
+        "counts": [l for l in tail if COUNTS.search(l)][-6:],
         "hash": before,
         "key": key,
         "command": " ".join(cmd),
@@ -182,18 +201,30 @@ def cmd_test(args):
 
 
 def cmd_test_status(args):
+    """Every test record in this worktree (the zone suite's and each keyed run's): result, time, whether it matches
+    the current code, its counts, and for a FAIL its last lines. Exit 0 all current PASS, 1 a current FAIL, 2 none
+    current (2026-10-29: it used to read only the suite record and said "no record" after zone-test-one runs)."""
     root = top()
-    path = root / RECORD
-    if not path.exists():
-        print("no record: run make zone-test")
+    recs = sorted(root.glob(".test-record*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+    if not recs:
+        print("no record: run make zone-test or make zone-test-one")
         return 2
-    rec = json.loads(path.read_text())
-    when = dt.datetime.fromisoformat(rec["time"]).strftime("%H:%M")
-    if rec["hash"] != code_hash(root):
-        print(f"stale: code changed since the last run ({rec['result']} at {when})")
-        return 2
-    print(f"{rec['result']} at {when}, matches current code")
-    return 0 if rec["result"] == "PASS" else 1
+    cur = code_hash(root); current = []
+    for path in recs:
+        try: rec = json.loads(path.read_text())
+        except Exception: continue
+        when = dt.datetime.fromisoformat(rec["time"]).strftime("%m-%d %H:%M")
+        what = rec.get("key") or "zone suite"
+        fresh = rec.get("hash") == cur
+        print(f"{rec['result']:7s} {when}  {'matches current code' if fresh else 'stale (code changed since)'}  {what}")
+        for l in rec.get("counts") or []: print(f"          {l}")
+        if fresh:
+            current.append(rec["result"])
+            if rec["result"] != "PASS":
+                for l in (rec.get("tail") or [])[-20:]: print(f"          | {l}")
+        if rec.get("log"): print(f"          full output: {path.with_name(rec['log'])}")
+    if not current: return 2
+    return 1 if any(r != "PASS" for r in current) else 0
 
 
 def cmd_covered(args):
