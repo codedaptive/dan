@@ -318,3 +318,8 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
     - **Tested:** on a throwaway team, git reads every trailer, and moot's `changelog-from-kong` still finds `Feature:`
       and the `Squashes:` hashes.
     - **Unchanged:** `integrate`'s set commit.
+72. **`xcodebuild` takes a compile slot like `swift` and `cargo`** (Bob, 10-28; the Mac was at load 100 with swap full).
+    - `bin/xcodebuild` runs through `codeteam-slot`. A run that builds or tests waits for one of the 4 slots; a run
+      that only asks for information (`-list`, `-version`, `-showBuildSettings`, …) passes straight through.
+    - v2's launch scripts now put codeteam's `bin` first on PATH, as v1's do. Before, it came after Homebrew and
+      `~/.local/bin`. Nothing there shadowed it today, but nothing guaranteed that either.
