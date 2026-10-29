@@ -1,5 +1,3 @@
 {
-  "mcpServers": {
-    "graft": {"command": "/opt/homebrew/bin/graft", "args": ["mcp"]}
-  }
+  "mcpServers": {}
 }

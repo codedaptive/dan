@@ -155,9 +155,6 @@ ZONE_TEST_FLAGS = "--cached --single --timeout 5400"
 RUSTC_WRAPPER = "/Users/bob/devlop/codeteam/bin/sccache-wt/sccache"
 # (the wrapper drops CARGO_TARGET_DIR, which sccache would hash per worktree)
 SCCACHE_CACHE_SIZE = "200G"
-# graft build writes a .gitignore into each zone it runs in; graft/ is already ignored for every
-# worktree by the repo's info/exclude, so that file is only noise, and .gitignore is protected (2026-10-25).
-GRAFT_NO_GITIGNORE = "1"
 
 # codeteam v2 (herdr) runs this team from 2026-10-27: `v2/bin/codeteam2 up teams/<team>.toml`.
 # While it is up (team/v2/up), v1's wake, tick and patrol leave it alone; sweep and rotate still run.

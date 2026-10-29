@@ -392,3 +392,13 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
     was up hung the codegraph and aimodel loops for five minutes (no heartbeat, no delivery). v1 now sets
     GIT_SSH_COMMAND with ConnectTimeout=20 and ServerAlive 15 s x 4 unless one is already set, so every git call
     from v1 or the v2 loop fails within about a minute instead. Not taken: a timeout on each git call (dozens of sites).
+82. **graft taken out of codeteam** (Bob, 2026-10-29: graft is torn down; Orc-Codegraph's graft-removal.md step 1).
+    zone.mk: `warm` no longer runs `warm-graft`, and the target, GRAFT_SCOPE and the comment are gone. bin/codeteam:
+    `unit` no longer builds a graph. v2: `ensure_exchange_graft` and its call in `up` are gone. mcp.json: no servers.
+    remove_worktrees.py, codeteam-throttle and moot.toml's GRAFT_NO_GITIGNORE no longer name graft.
+    - CodeGraph is staged, not live: share/mcp-codegraph.json (`codegraph serve --mcp`, the six tools, telemetry off)
+      becomes mcp.json at Bob's green light, after fleet installs 1.6.2-sm.1. Not taken: wiring it now; the global
+      install is still 1.5.0, and every new session would start it untested and index its worktree on first call.
+    - `.codegraph/` added to info/exclude of every team repo (moot, codegraph, forge, aimodel, bench), so CodeGraph's
+      own `.codegraph/.gitignore` never shows in `git status`. It was also written to the real fulcrum's exclude by a
+      loop over the manifests and removed at once, its file restored byte for byte.

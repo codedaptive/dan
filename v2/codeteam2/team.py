@@ -136,34 +136,6 @@ class Team:
                     return s
         return self.session("orc")
 
-    def ensure_exchange_graft(self):
-        """Kong reviews exchange through the graft graph and will not fall back to text search (factory
-        smoke run: RED until the graph existed). Build it once, kept out of git through info/exclude so
-        exchange stays clean (graft would otherwise add itself to .gitignore)."""
-        import shutil, subprocess
-        ex = self.t.ex_wt()
-        if (ex / "graft").exists():
-            return "present"
-        if not shutil.which("graft") or not ex.exists():
-            return "graft not installed; skipped"
-        common = subprocess.run(["git", "-C", str(ex), "rev-parse", "--git-common-dir"], capture_output=True,
-                                text=True).stdout.strip()
-        excl = (Path(common) if Path(common).is_absolute() else ex / common) / "info" / "exclude"
-        excl.parent.mkdir(parents=True, exist_ok=True)
-        have = excl.read_text() if excl.exists() else ""
-        with excl.open("a") as f:
-            for pat in ("graft/", ".ignore"):
-                if pat not in have.split():
-                    f.write(pat + "\n")
-        r = subprocess.run(["graft", "build", "."], cwd=ex, capture_output=True, text=True, timeout=300)
-        tracked = subprocess.run(["git", "-C", str(ex), "ls-files", "--error-unmatch", ".gitignore"],
-                                 capture_output=True).returncode == 0
-        if tracked:
-            subprocess.run(["git", "-C", str(ex), "checkout", "-q", "--", ".gitignore"], capture_output=True)
-        elif (ex / ".gitignore").exists():
-            (ex / ".gitignore").unlink()       # graft made it; the repo has none
-        return "built" if r.returncode == 0 else f"graft build failed: {r.stderr.strip()[:120]}"
-
     def mirror_to_channel_log(self, channel, sender, kind, to, text):
         """Also append the message to v1's channel log, in v1's format: role files send sessions
         to General and the lane channels to look things up (seen in the smoke run: the orchestrator

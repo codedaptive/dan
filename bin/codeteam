@@ -2219,15 +2219,6 @@ def cmd_unit(t: Team, args):
     with contextlib.redirect_stdout(sys.stderr):    # stdout carries only the path
         ensure_worktree(t, team, wt, branch=t.unit_branch(args.lane, f), start=t.prefix + args.lane)
         provision_claude(t, wt, t.ledger(args.lane) / "memory")
-        # A worktree gets its graft graph when it is cut (Bob, 2026-10-29): the zone's graph, ~20 s
-        # (zone.mk warm-graft; a lane with no zone copies the standing graph). Reviewers in unit worktrees
-        # were returning RED for a missing graph.
-        if not (Path(wt) / "graft").exists():
-            zone = team["lanes"].get(args.lane, {}).get("path", "")
-            env = dict(os.environ, MAKEFILES=str(TOOL_DIR / "zone" / "zone.mk"), CODETEAM_HOME=str(TOOL_DIR))
-            if zone: env["CODETEAM_ZONE"] = zone
-            r = subprocess.run(["make", "--no-print-directory", "-C", str(wt), "warm-graft"], env=env, capture_output=True, text=True)
-            print(f"graft: {'built' if r.returncode == 0 else 'not built: ' + (r.stderr or r.stdout).strip()[-200:]}")
     rec = feature_rec(team, f)
     if args.lane not in rec["lanes"]:
         rec["lanes"].append(args.lane)

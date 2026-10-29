@@ -9,6 +9,6 @@ PATH=/usr/sbin:/usr/bin:/bin:/sbin
 CORES=$(sysctl -n hw.logicalcpu)
 LOAD=$(sysctl -n vm.loadavg | awk '{printf "%d", $2}')
 [ "$LOAD" -lt "$CORES" ] && exit 0
-NAMES='swift-frontend|swift-build|swift-test|swift-package|swift-driver|swiftpm|/pm$|rustc|cargo|clang|ld$|cc1|graft'
+NAMES='swift-frontend|swift-build|swift-test|swift-package|swift-driver|swiftpm|/pm$|rustc|cargo|clang|ld$|cc1'
 ps -axo pid=,ni=,uid=,comm= | awk -v me="$(id -u)" -v re="$NAMES" '$3==me && $2<15 && $4 ~ re {print $1}' |
   while read p; do renice -n 15 -p "$p" >/dev/null 2>&1; done

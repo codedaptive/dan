@@ -62,8 +62,6 @@ def cmd_up(team, rt, a):
     log(f"herdr session {team.herdr_session}: {'started' if started else 'running'}")
     team.render_roles()
     log(f"session folders approved: {team.approve_dirs()}")
-    if not team.t.lab:
-        log(f"exchange graph: {team.ensure_exchange_graft()}")
     ws = rt.workspace()
     log(f"workspace {team.product}: {ws}")
     st = team.load_state()
