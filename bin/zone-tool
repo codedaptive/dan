@@ -157,6 +157,10 @@ def cmd_test(args):
             print(f"  {l}", flush=True)
         return rec.get("exit", 0 if rec["result"] == "PASS" else 1)
     start = now()
+    # CPU seconds of the run (all its child processes) and the machine's load when it started, so test time can be
+    # compared fairly whatever else the machine is doing (Bob, 2026-10-29). CPU time barely moves with load; wall does.
+    import resource
+    ru0 = resource.getrusage(resource.RUSAGE_CHILDREN); load0 = os.getloadavg()[0]
     # 2026-10-29 (Bob: evidence is a tool, not ceremony): keep the run's output with its record, so a reviewer can
     # read the assertion failures of a red run (or the counts of a green one) without anyone saving logs by hand.
     import collections, threading
@@ -184,7 +188,11 @@ def cmd_test(args):
         kill_tree(proc.pid, signal.SIGTERM)
         raise
     pumper.join(timeout=10); logf.close()
+    ru1 = resource.getrusage(resource.RUSAGE_CHILDREN)
     record = {
+        "cpu_seconds": round((ru1.ru_utime - ru0.ru_utime) + (ru1.ru_stime - ru0.ru_stime), 1),
+        "load_at_start": round(load0, 1),
+        "cpu_count": os.cpu_count(),
         "log": log_path.name,
         "tail": list(tail)[-40:],
         "counts": [l for l in tail if COUNTS.search(l)][-6:],
