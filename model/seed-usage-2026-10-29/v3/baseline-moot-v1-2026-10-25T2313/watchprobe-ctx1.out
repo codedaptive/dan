@@ -1,0 +1,40 @@
+team-moot standing sessions, 2026-10-25T16:12 to now (7.0 h). Watcher calls = API calls whose response runs codeteam watch / watch --now.
+session: calls | $ | watcher calls | watcher $ | share of session $ | median-ish prompt per watcher call
+orc                          calls  1013 | $  73.58 | watch   520 | $ 39.25 |  53% |   549k | pure   388 $ 29.10
+Kong                         calls   453 | $  57.23 | watch   155 | $ 22.21 |  39% |   389k | pure    78 $  9.45
+tooling                      calls   539 | $  61.15 | watch    53 | $ 11.86 |  19% |   394k | pure    23 $  7.81
+Designer-Moot                calls   229 | $  17.46 | watch    76 | $  9.27 |  53% |   173k | pure    43 $  7.42
+CorpusKit                    calls   415 | $  17.37 | watch    66 | $  2.82 |  16% |   241k | pure    66 $  2.82
+mootx01                      calls   391 | $  11.92 | watch    76 | $  2.29 |  19% |   184k | pure    75 $  2.27
+moot-mgr                     calls   163 | $   4.11 | watch    33 | $  1.33 |  32% |   166k | pure    32 $  1.31
+GeniusLocusKit               calls   215 | $   3.66 | watch    53 | $  1.17 |  32% |   120k | pure    53 $  1.17
+PersistenceKit               calls   228 | $   4.50 | watch    50 | $  1.06 |  24% |   128k | pure    49 $  1.06
+LocusKit                     calls   182 | $   3.27 | watch    44 | $  0.95 |  29% |   142k | pure    44 $  0.95
+AriaMcpKit                   calls   311 | $   7.02 | watch    48 | $  0.93 |  13% |   179k | pure    48 $  0.93
+SubstrateML                  calls   161 | $   2.85 | watch    37 | $  0.87 |  31% |   115k | pure    32 $  0.68
+SynapseKit                   calls   265 | $   4.69 | watch    44 | $  0.67 |  14% |   134k | pure    44 $  0.67
+Perkins                      calls    32 | $   1.88 | watch     4 | $  0.51 |  27% |    98k | pure     4 $  0.51
+QueueKit                     calls    62 | $   0.70 | watch    19 | $  0.24 |  34% |    60k | pure    18 $  0.13
+EstateEncryption             calls   199 | $   2.26 | watch    27 | $  0.23 |  10% |    74k | pure    27 $  0.23
+MootProductIdentity          calls    92 | $   1.17 | watch    16 | $  0.23 |  20% |    79k | pure    16 $  0.23
+FactExtractionKit            calls    76 | $   0.80 | watch    22 | $  0.21 |  26% |    63k | pure    22 $  0.21
+Nagatha                      calls    23 | $   0.36 | watch    11 | $  0.21 |  57% |    58k | pure    10 $  0.12
+SubstrateTypes               calls    76 | $   1.05 | watch    16 | $  0.20 |  19% |    73k | pure    15 $  0.19
+ConvergenceKit               calls    91 | $   0.88 | watch    21 | $  0.17 |  19% |    62k | pure    21 $  0.17
+ModelRuntimeKit              calls    77 | $   0.76 | watch    19 | $  0.14 |  18% |    58k | pure    18 $  0.13
+OnnxRuntimeLib               calls    61 | $   0.58 | watch    16 | $  0.13 |  22% |    58k | pure    16 $  0.13
+NeuronKit                    calls   142 | $   1.80 | watch    14 | $  0.12 |   7% |    75k | pure    14 $  0.12
+moot-math-speedtest          calls    47 | $   0.50 | watch    14 | $  0.11 |  21% |    57k | pure    13 $  0.10
+ObserverSink                 calls    62 | $   0.60 | watch    12 | $  0.09 |  16% |    57k | pure    12 $  0.09
+Mootx01-Setup                calls    37 | $   0.42 | watch    11 | $  0.09 |  22% |    65k | pure    11 $  0.09
+moot-memory-adapter          calls    36 | $   0.41 | watch    11 | $  0.09 |  22% |    62k | pure    10 $  0.08
+VaultKit                     calls    62 | $   0.61 | watch    13 | $  0.09 |  14% |    47k | pure    12 $  0.08
+EideticLib                   calls    44 | $   0.50 | watch    12 | $  0.08 |  16% |    51k | pure    12 $  0.08
+Mootx01-App                  calls    15 | $   0.16 | watch     4 | $  0.06 |  38% |    63k | pure     4 $  0.06
+aria-mcp-server              calls    17 | $   0.27 | watch     3 | $  0.02 |   9% |    60k | pure     3 $  0.02
+SubstrateLib                 calls    12 | $   0.27 | watch     2 | $  0.02 |   9% |    60k | pure     1 $  0.01
+ContextDistillLib            calls     4 | $   0.04 | watch     1 | $  0.01 |  23% |    72k | pure     1 $  0.01
+TOTAL calls 5832 $284.81 | watcher calls 1523 (26%) $97.74 (34%) | $2333/week at this rate
+PURE (only the watcher, <200 chars of text): 1235 calls (21%) $68.44 (24%) | $1634/week. Upper bound = all watcher calls; lower bound = pure.
+PURE, reads + output only (a cold wake's cache rewrite moves to v2's mail prompt, so it is not saved): $43.07 | $1028/week
+WIN env and output file: 2026-10-25T16:12,

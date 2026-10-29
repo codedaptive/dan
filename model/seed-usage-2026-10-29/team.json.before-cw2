@@ -1,0 +1,5587 @@
+{
+  "created_branches": [
+    "exchange",
+    "lane/AriaLexiconLib",
+    "lane/AriaMcpKit",
+    "lane/CognitionKit",
+    "lane/ContextDistillLib",
+    "lane/ConvergenceKit",
+    "lane/CorpusKit",
+    "lane/EideticLib",
+    "lane/EngramLib",
+    "lane/EstateEncryption",
+    "lane/FactExtractionKit",
+    "lane/GeniusLocusKit",
+    "lane/IntellectusLib",
+    "lane/LatticeLib",
+    "lane/LocusKit",
+    "lane/LoopbackHTTP",
+    "lane/ModelRuntimeKit",
+    "lane/MootFoundationModelsKit",
+    "lane/MootIntentKit",
+    "lane/MootProductIdentity",
+    "lane/Mootx01-App",
+    "lane/Mootx01-Setup",
+    "lane/NeuronKit",
+    "lane/ObserverSink",
+    "lane/OnnxRuntimeLib",
+    "lane/PersistenceKit",
+    "lane/QueueKit",
+    "lane/SubstrateKernel",
+    "lane/SubstrateLib",
+    "lane/SubstrateML",
+    "lane/SubstrateTypes",
+    "lane/SynapseKit",
+    "lane/VaultKit",
+    "lane/aria-mcp-server",
+    "lane/moot-agent-skills",
+    "lane/moot-bridge",
+    "lane/moot-math-speedtest",
+    "lane/moot-memory-adapter",
+    "lane/moot-mgr",
+    "lane/mootx01",
+    {
+      "name": "unit/SubstrateLib/lane-guide",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/Mootx01-App/app-readme-spec-link",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/ContextDistillLib/spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/IntellectusLib/spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/LocusKit/spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/GeniusLocusKit/spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/ModelRuntimeKit/spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/LoopbackHTTP/spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/MootFoundationModelsKit/spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/MootIntentKit/spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/MootProductIdentity/spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/Mootx01-App/spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/Mootx01-Setup/spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/NeuronKit/spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/lane-guide",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/ObserverSink/spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/OnnxRuntimeLib/spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/AriaMcpKit/score-facts",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/PersistenceKit/spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/QueueKit/spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/SubstrateKernel/spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/ObserverSink/observer-monitoring-parity",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/SubstrateLib/spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/SubstrateML/spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/SubstrateTypes/spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/SynapseKit/spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/VaultKit/spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/aria-mcp-server/spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/moot-agent-skills/spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/MootIntentKit/intentcore-ee-mentions",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/moot-bridge/spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/moot-math-speedtest/spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/moot-memory-adapter/spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/moot-mgr/spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/mootx01/spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/mootx01/bare-invocation-parity",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/FactExtractionKit/mootai-wire-in",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/mootai-wire-in",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/ModelRuntimeKit/mootai-wire-in",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/CorpusKit/mootai-wire-in",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/MootProductIdentity/mootai-wire-in",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/LocusKit/erased-drawer-sync-guard",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/pg-estate-reopen",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/AriaMcpKit/frozen-no-write",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/PersistenceKit/pg-estate-reopen",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/moot-mgr/estate-destroy-removal",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/Mootx01-App/estate-destroy-removal",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/EstateEncryption/install-key-custody",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/ConvergenceKit/erased-drawer-sync-guard",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/mootx01/estate-destroy-removal",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/QueueKit/mootai-wire-in",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/aria-mcp-server/pg-estate-reopen",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/LocusKit/pg-estate-reopen",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/AriaLexiconLib/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/ContextDistillLib/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/LoopbackHTTP/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/CognitionKit/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/EngramLib/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/IntellectusLib/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/EideticLib/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/MootFoundationModelsKit/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/GeniusLocusKit/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/LatticeLib/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/EideticLib/spec-sync-2",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/EideticLib/test-name-parity",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/EideticLib/eidetic-content-lookup",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/EideticLib/eidetic-vectors",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/MootIntentKit/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/OnnxRuntimeLib/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/Mootx01-Setup/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/ObserverSink/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/NeuronKit/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/SubstrateKernel/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/SubstrateLib/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/SubstrateML/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/SubstrateTypes/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/SynapseKit/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/VaultKit/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/moot-agent-skills/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/moot-bridge/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/moot-math-speedtest/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/moot-memory-adapter/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/moot-math-speedtest/speedtest-results-dir",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/GeniusLocusKit/lexicon-old-name",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/GeniusLocusKit/grant-epoch",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/aria-mcp-server/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/CorpusKit/capture-lock-contention",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/PersistenceKit/capture-lock-contention",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/EstateEncryption/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/moot-mgr/install-key-custody",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/windows-cross-check",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/LocusKit/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/GeniusLocusKit/pg-estate-reopen",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/Mootx01-App/erased-drawer-sync-guard",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/EstateEncryption/table-name-quoting",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/mootx01/install-key-custody",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/mootx01/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/moot-mgr/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/GeniusLocusKit/install-key-custody",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/pg-up-lc-all-linux-check",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/Mootx01-App/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/LocusKit/capture-lock-contention",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/GeniusLocusKit/capture-lock-contention",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/Mootx01-App/gateway-test-red",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/ConvergenceKit/convergence-timing-tests",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/PersistenceKit/install-key-custody",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/aria-mcp-server/pg-test-support",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/mootx01/r38-empty-arm",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/Mootx01-App/miner-provider-surface",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/PersistenceKit/test-tempdir-cleanup",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/PersistenceKit/sqlcipher-lib",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/aria-mcp-server/frozen-no-write",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/ConvergenceKit/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/QueueKit/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/ModelRuntimeKit/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/cross-port-cargo-dir",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/pg-up-lc-all",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/moot-pump-drain-limit",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/linux-cross-check",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/zone-mk-include",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/SynapseKit/shadow-reclaim-guard",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/SynapseKit/raw-distance-lossless",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/SynapseKit/review-items-core",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/SynapseKit/review-items-tests",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/SynapseKit/review-items-contract",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/SynapseKit/one-store-per-storage",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/FactExtractionKit/comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/SynapseKit/multi-estate-mount",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/SynapseKit/keyword-literal-like",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/encode-drain-tests",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/estate-surgery-schema",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/moot-pump-tick-reenqueue",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/lib-publish-sqlcipher",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/make-public-docs",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/make-test-seams",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/eideticlib-regen",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/installer-seeder-doc",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/fextract-inline",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/lib-publish-traits",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/r80-developer-trait",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/regen-help-neutral",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/venue-modelruntimekit",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/lib-publish-repair",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/venue-licence",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/surgery-quote-scalar",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/SynapseKit/one-store-step3",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/shard-keyhex",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/packager-quote-scalar",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/setup-run-target",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/packager-yaml-keys",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/packager-raw-keys",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/packager-scalar-types",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/intellectus-test-defects",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/public-docs-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/bench-harness-defects",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/widget-snapshot-empty",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/make-clippy",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/harness-reference-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/harness-doc-refs",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/kit-licence-removal",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/ee-example-build",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/preencryption-orphan-guard",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/install-key-custody",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/comment-review-1017",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/cross-port-convert",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/lockstep-roster-pair",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/SynapseKit/pg-vector-generation",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/private-records",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/agent-hook-defects",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/rust-sqlcipher-parity",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/launchd-test-isolation",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/make-package-resolved",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/export-rowid-r76",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/cognition-k1",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/public-path-allowlist",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/ee-path-citations",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/public-links",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/onnx-runtime-load",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/private-doc-citations",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/public-links-k56",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/NeuronKit/neuron-reduction-room-a",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/NeuronKit/neuron-reduction-room-b",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/private-doc-stems",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/NeuronKit/neuron-spec-seams-a",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/NeuronKit/neuron-spec-seams-b",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/public-docs-prepush",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/NeuronKit/telemetry-seconds-parity-a",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/NeuronKit/telemetry-seconds-parity-b",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/agent-memory-allowlist",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/NeuronKit/neuron-rust-parity-2-a",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/NeuronKit/neuron-rust-parity-2-b",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/precommit-hook-hole",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/FactExtractionKit/gliclass-first-pooling",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/windows-make-route",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "name": "unit/tooling/control-unlock-proof",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    }
+  ],
+  "created_worktrees": [
+    {
+      "path": "/Users/bob/devlop/team-moot/integration/mootx01-ee-develop-integration",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/AriaLexiconLib/mootx01-ee-exchange-AriaLexiconLib",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/AriaMcpKit/mootx01-ee-exchange-AriaMcpKit",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/CognitionKit/mootx01-ee-exchange-CognitionKit",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/ContextDistillLib/mootx01-ee-exchange-ContextDistillLib",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/ConvergenceKit/mootx01-ee-exchange-ConvergenceKit",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/CorpusKit/mootx01-ee-exchange-CorpusKit",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/EideticLib/mootx01-ee-exchange-EideticLib",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/EngramLib/mootx01-ee-exchange-EngramLib",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/EstateEncryption/mootx01-ee-exchange-EstateEncryption",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/FactExtractionKit/mootx01-ee-exchange-FactExtractionKit",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/GeniusLocusKit/mootx01-ee-exchange-GeniusLocusKit",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/IntellectusLib/mootx01-ee-exchange-IntellectusLib",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/LatticeLib/mootx01-ee-exchange-LatticeLib",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/LocusKit/mootx01-ee-exchange-LocusKit",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/LoopbackHTTP/mootx01-ee-exchange-LoopbackHTTP",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/ModelRuntimeKit/mootx01-ee-exchange-ModelRuntimeKit",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/MootFoundationModelsKit/mootx01-ee-exchange-MootFoundationModelsKit",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/MootIntentKit/mootx01-ee-exchange-MootIntentKit",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/MootProductIdentity/mootx01-ee-exchange-MootProductIdentity",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/Mootx01-App/mootx01-ee-exchange-Mootx01-App",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/Mootx01-Setup/mootx01-ee-exchange-Mootx01-Setup",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/NeuronKit/mootx01-ee-exchange-NeuronKit",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/ObserverSink/mootx01-ee-exchange-ObserverSink",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/OnnxRuntimeLib/mootx01-ee-exchange-OnnxRuntimeLib",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/PersistenceKit/mootx01-ee-exchange-PersistenceKit",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/QueueKit/mootx01-ee-exchange-QueueKit",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/SubstrateKernel/mootx01-ee-exchange-SubstrateKernel",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/SubstrateLib/mootx01-ee-exchange-SubstrateLib",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/SubstrateML/mootx01-ee-exchange-SubstrateML",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/SubstrateTypes/mootx01-ee-exchange-SubstrateTypes",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/SynapseKit/mootx01-ee-exchange-SynapseKit",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/VaultKit/mootx01-ee-exchange-VaultKit",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/aria-mcp-server/mootx01-ee-exchange-aria-mcp-server",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/moot-agent-skills/mootx01-ee-exchange-moot-agent-skills",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/moot-bridge/mootx01-ee-exchange-moot-bridge",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/moot-math-speedtest/mootx01-ee-exchange-moot-math-speedtest",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/moot-memory-adapter/mootx01-ee-exchange-moot-memory-adapter",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/moot-mgr/mootx01-ee-exchange-moot-mgr",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/mootx01/mootx01-ee-exchange-mootx01",
+      "repo": "/Users/bob/devlop/team-moot/mootx01-ee"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/exchange/mootx01-ee-integration-exchange",
+      "repo": "/Users/bob/devlop/.repos/mootx01-ee.git"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/Mootx01-App/mootx01-ee-Mootx01-App-app-readme-spec-link",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/Mootx01-Setup/mootx01-ee-Mootx01-Setup-spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/AriaMcpKit/mootx01-ee-AriaMcpKit-score-facts",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/QueueKit/mootx01-ee-QueueKit-spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/aria-mcp-server/mootx01-ee-aria-mcp-server-spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/moot-memory-adapter/mootx01-ee-moot-memory-adapter-spec-sync",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/FactExtractionKit/mootx01-ee-FactExtractionKit-mootai-wire-in",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/MootProductIdentity/mootx01-ee-MootProductIdentity-mootai-wire-in",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/ConvergenceKit/mootx01-ee-ConvergenceKit-erased-drawer-sync-guard",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/GeniusLocusKit/mootx01-ee-GeniusLocusKit-comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/EideticLib/mootx01-ee-EideticLib-spec-sync-2",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/EideticLib/mootx01-ee-EideticLib-test-name-parity",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/NeuronKit/mootx01-ee-NeuronKit-comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/SubstrateTypes/mootx01-ee-SubstrateTypes-comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/moot-math-speedtest/mootx01-ee-moot-math-speedtest-speedtest-results-dir",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/GeniusLocusKit/mootx01-ee-GeniusLocusKit-grant-epoch",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/GeniusLocusKit/mootx01-ee-GeniusLocusKit-pg-estate-reopen",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/mootx01/mootx01-ee-mootx01-install-key-custody",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/mootx01/mootx01-ee-mootx01-comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/GeniusLocusKit/mootx01-ee-GeniusLocusKit-install-key-custody",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/tooling/mootx01-ee-tooling-pg-up-lc-all-linux-check",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/Mootx01-App/mootx01-ee-Mootx01-App-comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/GeniusLocusKit/mootx01-ee-GeniusLocusKit-capture-lock-contention",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/ConvergenceKit/mootx01-ee-ConvergenceKit-convergence-timing-tests",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/mootx01/mootx01-ee-mootx01-r38-empty-arm",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/SynapseKit/mootx01-ee-SynapseKit-review-items-core",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/SynapseKit/mootx01-ee-SynapseKit-review-items-tests",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/SynapseKit/mootx01-ee-SynapseKit-review-items-contract",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/SynapseKit/mootx01-ee-SynapseKit-one-store-per-storage",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/FactExtractionKit/mootx01-ee-FactExtractionKit-comment-trim",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/SynapseKit/mootx01-ee-SynapseKit-keyword-literal-like",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/tooling/mootx01-ee-tooling-venue-licence",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/SynapseKit/mootx01-ee-SynapseKit-one-store-step3",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/tooling/mootx01-ee-tooling-intellectus-test-defects",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/tooling/mootx01-ee-tooling-bench-harness-defects",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/tooling/mootx01-ee-tooling-kit-licence-removal",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/SynapseKit/mootx01-ee-SynapseKit-pg-vector-generation",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/tooling/mootx01-ee-tooling-agent-hook-defects",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/tooling/mootx01-ee-tooling-cognition-k1",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/NeuronKit/mootx01-ee-NeuronKit-neuron-reduction-room-a",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/NeuronKit/mootx01-ee-NeuronKit-neuron-reduction-room-b",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/tooling/mootx01-ee-tooling-private-doc-stems",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/NeuronKit/mootx01-ee-NeuronKit-neuron-spec-seams-a",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/NeuronKit/mootx01-ee-NeuronKit-neuron-spec-seams-b",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/NeuronKit/mootx01-ee-NeuronKit-telemetry-seconds-parity-a",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/NeuronKit/mootx01-ee-NeuronKit-telemetry-seconds-parity-b",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/tooling/mootx01-ee-tooling-agent-memory-allowlist",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/NeuronKit/mootx01-ee-NeuronKit-neuron-rust-parity-2-a",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/NeuronKit/mootx01-ee-NeuronKit-neuron-rust-parity-2-b",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/FactExtractionKit/mootx01-ee-FactExtractionKit-gliclass-first-pooling",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/tooling/mootx01-ee-tooling-windows-make-route",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    },
+    {
+      "path": "/Users/bob/devlop/team-moot/workcrews/tooling/mootx01-ee-tooling-control-unlock-proof",
+      "repo": "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x"
+    }
+  ],
+  "features": {
+    "R-32": {
+      "approved": true,
+      "exchange": [
+        "59ed2623fdb244a8f65e990f9398302df024035c"
+      ],
+      "lanes": [
+        "aria-mcp-server"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "admin-estates-mounts": {
+      "approved": true,
+      "exchange": [
+        "fddc6dc93305f689f36c385f8172d4738eda102a"
+      ],
+      "lanes": [
+        "AriaMcpKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "adr031-superseded": {
+      "approved": true,
+      "exchange": [
+        "cd821af0a47a8289c03bf42a0f18f9d51e9a280a"
+      ],
+      "lanes": [
+        "Designer-Moot"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "adr033-bench-paths": {
+      "approved": true,
+      "exchange": [
+        "2870a2613311371f0bfb55216f50e1813a53bf24"
+      ],
+      "lanes": [
+        "Designer-Moot"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "agent-hook-defects": {
+      "exchange": [
+        "ff9ab35a541549f894f2458f548bb16709b3456f"
+      ],
+      "lanes": [
+        "moot-agent-skills",
+        "tooling"
+      ],
+      "state": "lanes"
+    },
+    "agent-memory-allowlist": {
+      "approved": true,
+      "exchange": [
+        "bde18634d2fa08c9ae992818efb70587f71cf685"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "agents-line-refs": {
+      "exchange": [
+        "371253d27bf236cd886145578813174335aa7c69",
+        "1ba8025878a7a2beb25b4ec718219808f93137dd"
+      ],
+      "lanes": [
+        "SubstrateLib"
+      ],
+      "state": "lanes"
+    },
+    "app-readme-spec-link": {
+      "exchange": [],
+      "lanes": [
+        "Mootx01-App"
+      ],
+      "state": "lanes"
+    },
+    "app-spec-links": {
+      "approved": true,
+      "exchange": [
+        "8419ab3a9ef6c45d289890e0cc80f83102efaaec"
+      ],
+      "lanes": [],
+      "state": "develop/1.1.x"
+    },
+    "backporter-public-docs": {
+      "approved": true,
+      "exchange": [
+        "b476a068c74e1224341fe9ab837823118a7d9464",
+        "b55560ce1654cdfd4c9b571055dc1168adb5a2c1",
+        "4345d8a38f7009907a3ad20b56efac5c6923e26b",
+        "989bef0a8416a7b4fdb10fb7c686c07b64f336f2",
+        "80756836ce504c4369421913b4a0c9b71fecf321"
+      ],
+      "lanes": [
+        "Backporter"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "bare-invocation-parity": {
+      "approved": true,
+      "exchange": [
+        "a508cb1c08d3cd9ad9c0455dac0e429ea4606203"
+      ],
+      "lanes": [
+        "mootx01"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "bench-harness-defects": {
+      "approved": true,
+      "exchange": [
+        "3a1fa2a27022dbf13fc4e622c1c33c8ccb17e1cf",
+        "8fa51f252e83695de89fc79846d634d59bf8e8c3",
+        "b8997da71ec04c054a6c0fa5f69fb33072e79159"
+      ],
+      "lanes": [
+        "tooling",
+        "moot-math-speedtest"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "branch-disqualified": {
+      "approved": true,
+      "exchange": [
+        "47355085d0f93f1978d5045fc481e259c38b86f7"
+      ],
+      "lanes": [
+        "GeniusLocusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "capture-lock-contention": {
+      "approved": true,
+      "exchange": [
+        "802a6a2d8bc35c9295ec6955333801f9715c4252",
+        "76dbeda2301988570e1df4c3d65534794a1ad4c8",
+        "5f6d449d9900fb7ca15a63315afb181abf5ad499",
+        "47b5c554e1f2a840d23cc9ca879034de09494948",
+        "410b3a18598f274d01f83020d384d0b5816985a7",
+        "f95ebb9723abd8a02f637dc5f4fdd0363ee9b74e"
+      ],
+      "lanes": [
+        "CorpusKit",
+        "PersistenceKit",
+        "LocusKit",
+        "GeniusLocusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "catalog-override-isolation": {
+      "approved": true,
+      "exchange": [
+        "6de4165427f6e70affeb00f6fde0d85129aa616e",
+        "51eedf3beff35e960e1ea308f44b6d678109f6df"
+      ],
+      "lanes": [
+        "GeniusLocusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "cdl-fixture-rename": {
+      "approved": true,
+      "exchange": [
+        "f53e3e3a4b3298a124efd9835cb318e26047b757",
+        "3d47881a945da7305c9f342af3b98ef90459c4e5"
+      ],
+      "lanes": [
+        "GeniusLocusKit",
+        "ContextDistillLib"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "cli-surface-r5": {
+      "approved": true,
+      "exchange": [
+        "ce97ead70ccdf41e9c5944c251be1c8f183a8104"
+      ],
+      "lanes": [
+        "Designer-Moot"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "clippy-clean": {
+      "approved": true,
+      "exchange": [
+        "84b77b821836661637c3bea04fa1e70072fe9861",
+        "a07f28942c5371248b6d08b4124294c664789ccf",
+        "74f676003c30322506fe6b1e141d86d0f08ec948",
+        "9f1d8f560692213d48a0c40449cf2ba91a56be11",
+        "133dac8ea4b980e486c9a002587788eef0784a84"
+      ],
+      "lanes": [
+        "PersistenceKit",
+        "ContextDistillLib",
+        "VaultKit",
+        "SubstrateML"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "cognition-k1": {
+      "approved": true,
+      "exchange": [
+        "70cc3e6331a085503ec01669f6b8404e563a70c8",
+        "e0afaa4593500958558fdd51539032fcc05c2a29",
+        "c0ffbf92fbfda147a990db2413d92a4f688d3514",
+        "11af0a8721dff1f4cadca86aa0713bf3a9f79ca0",
+        "d974d24b06bb5799697bf35d5c53f91993e3db9e",
+        "5caf7dbf8a15a72e076370cc982fef52ec41add6",
+        "5099e0444634fe460b16405d6ed812963c19dcd9",
+        "886575cd4c60c595b2800f38a501196f624f8da8"
+      ],
+      "lanes": [
+        "CognitionKit",
+        "AriaMcpKit",
+        "tooling",
+        "moot-agent-skills",
+        "Designer-Moot"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "cognition-k1-gs6": {
+      "exchange": [
+        "546107b28ca258bd7df0ad1e3b94091602ec75c3"
+      ],
+      "lanes": [
+        "CognitionKit"
+      ],
+      "state": "lanes"
+    },
+    "cognitionkit-recall-route": {
+      "approved": true,
+      "exchange": [
+        "3435d09d34f15db1fa522ccfb90e67cf5fdfd7d4"
+      ],
+      "lanes": [
+        "Designer-Moot"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "comment-drift-1019": {
+      "exchange": [
+        "46ba0f0d85ba63db7bf2038bb89cb3f61c321fb3"
+      ],
+      "lanes": [
+        "CorpusKit"
+      ],
+      "state": "lanes"
+    },
+    "comment-fidelity-sweep": {
+      "approved": true,
+      "exchange": [
+        "eaaaa97d901c6c8f8f0e791d48eef35847fa2b3f"
+      ],
+      "lanes": [
+        "LatticeLib"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "comment-fixes": {
+      "approved": true,
+      "exchange": [
+        "1df6c30791792b8849b1f40f04b8bbf130f322c5"
+      ],
+      "lanes": [
+        "GeniusLocusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "comment-fixes-ContextDistillLib": {
+      "approved": true,
+      "exchange": [
+        "588046db2841b53f90e3045e314eb420d67376c7"
+      ],
+      "lanes": [
+        "ContextDistillLib"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "comment-fixes-moot-memory-adapter": {
+      "approved": true,
+      "exchange": [
+        "0575951f50ec67833e221dc8963057cc5629562a"
+      ],
+      "lanes": [
+        "moot-memory-adapter"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "comment-fixes-moot-memory-adapter-k53": {
+      "approved": true,
+      "exchange": [
+        "9ec9e92b9e9ba134ade3906c94e90fb89b608c47"
+      ],
+      "lanes": [
+        "moot-memory-adapter"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "comment-fixes-moot-memory-adapter-k55": {
+      "approved": true,
+      "exchange": [
+        "4f0276238ce40627c20e97b45bb4361ab2cd40a8"
+      ],
+      "lanes": [
+        "moot-memory-adapter"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "comment-review-1016": {
+      "approved": true,
+      "exchange": [
+        "a025da6cdf3fd20066d58821323ab8ed239c178a",
+        "6ad9e9821602b3a4baebc5de06915aae9e9645ad",
+        "df42f7822a102b3d46200971d2155692530e971e",
+        "1f79d42f485d0f39678e70dc9f03c99d9dd1dbbb",
+        "9fc3e47bef0604a40fb5bd558f450b3dd5aec620",
+        "52babea62035f96b4335af20e297f699c3585f18",
+        "da349b8dd90d7bca010d6fbcbfef02c2213a1117",
+        "31138f1d9e9cfbb0ecce58300513dfedc70d9287",
+        "78dbd9d318f2e4cc8f544838345115845e0ff059"
+      ],
+      "lanes": [
+        "MootFoundationModelsKit",
+        "NeuronKit",
+        "SynapseKit",
+        "ConvergenceKit",
+        "EideticLib",
+        "QueueKit",
+        "EstateEncryption",
+        "SubstrateLib"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "comment-review-1016-b": {
+      "approved": true,
+      "exchange": [
+        "4b48de83b6a99fb072157700c0de4c301357bd68",
+        "eff9aa3c06d632f94078c671b63e4a0fcc517791"
+      ],
+      "lanes": [
+        "GeniusLocusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "comment-review-1017": {
+      "approved": true,
+      "exchange": [
+        "2ffb5a63136afe0ed74377c8c0f4de77b6e46405",
+        "1a8806b2e82654fe39e27c4449dbf57cf3a073e2",
+        "3d2918627aa165d435fdf44ad75a7a746dbe714e",
+        "3f678e6997b7062ffe324fd6506f2973218dfec1",
+        "9a773671e72ba2689491b02e756635a4dc569a04",
+        "6eb3d07ce05bedf89b4f6a0943deb5695e42a9fb",
+        "8c17dd0d97aef77fb72bb46ea41b264b3c4463d6",
+        "068eb689ae13316854a4257c91ec803deaf2e128",
+        "b088ebca2f2cf9894f098e4070395f2fbf33417a",
+        "09f653d84cd9a44ad6cacdc768c88a189134f9ee",
+        "6a04b3c982f230f2739b134101af19393179815c",
+        "c05033625203579d1874dbce158b31c1ab1e8f91",
+        "d6a83864f0d3aa49ce1dd91692e0133d6d0724d4",
+        "e1d2943897dc7a31c92d2a6ba79616a9dd1b215d",
+        "d326ba07548d94f735c37968d8f16ca86bd559b7",
+        "ceda4ba4339134e48cb2c15cc647e4ebc481c3b3",
+        "add5178c963b162d2dd30baec7bb53152cdfd5f7",
+        "c6081257eb0984f98e65ed397437a4db9fbaab02",
+        "2a7a964b34611991f341880c723bd633654147ec",
+        "4148c8e0c35fde172d630c793740d129f1a29a6d",
+        "8d597e798b0a8d9ee5c7176318d2ad797b43ff68",
+        "02c1bfb7ce920d1062e50cfceec7b164f56b0a45",
+        "c875e6d75bfea592fc813ad4214b3bfabb8ba924",
+        "faf0be2424c806e2c0c46321fed54ead03a04ab4",
+        "595a24f940efc2f452b115d5c66aa2a958303252",
+        "39196399fdc21c164b40ee427fb0993d92210a11",
+        "55ce8b4a74d43707627cc6c16f8d343f80a53b6b",
+        "3dda3155b52668b2e05aaf41a560bb341a1df68f"
+      ],
+      "lanes": [
+        "CorpusKit",
+        "LoopbackHTTP",
+        "AriaLexiconLib",
+        "IntellectusLib",
+        "Mootx01-Setup",
+        "MootProductIdentity",
+        "EngramLib",
+        "ObserverSink",
+        "MootIntentKit",
+        "CognitionKit",
+        "OnnxRuntimeLib",
+        "ContextDistillLib",
+        "moot-memory-adapter",
+        "moot-agent-skills",
+        "moot-math-speedtest",
+        "moot-bridge",
+        "SubstrateTypes",
+        "SubstrateKernel",
+        "SubstrateML",
+        "VaultKit",
+        "tooling",
+        "aria-mcp-server",
+        "moot-mgr",
+        "GeniusLocusKit",
+        "Mootx01-App"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "comment-review-1017-fek": {
+      "approved": true,
+      "exchange": [
+        "bfef13a2852e7b18eeff299ef314459d4a2e1827"
+      ],
+      "lanes": [
+        "FactExtractionKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "comment-review-1017-followup": {
+      "approved": true,
+      "exchange": [
+        "eb11d572d214c2bedcc1f779a2c881d148d698e1"
+      ],
+      "lanes": [
+        "Mootx01-App"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "comment-review-1017-u2": {
+      "approved": true,
+      "exchange": [
+        "371acc873de696db2ae72c34e8671320ecb7ed39",
+        "c9d328f7e24d13cbcfba8a8b891aa4fa7de98606"
+      ],
+      "lanes": [
+        "LoopbackHTTP",
+        "Mootx01-Setup"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "comment-review-1019": {
+      "approved": true,
+      "exchange": [
+        "b6eb5cb19d862301a4d5304ba37867636fc3c467"
+      ],
+      "lanes": [
+        "moot-mgr"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "comment-review-fixes": {
+      "exchange": [
+        "19630f9ccf23cb7a2d4cd28fc8221bf8823ca17f"
+      ],
+      "lanes": [
+        "ModelRuntimeKit"
+      ],
+      "state": "lanes"
+    },
+    "comment-sweep-1016": {
+      "approved": true,
+      "exchange": [
+        "8e26b61848cd5f792bc0961b41bf10f4c24487cb"
+      ],
+      "lanes": [
+        "aria-mcp-server"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "comment-trim": {
+      "approved": true,
+      "exchange": [
+        "30cca06ad9f3a162ad57816fa1126e834cb26c12",
+        "eaae8694a8b0fa20f9ee86be142ff5e43dd943c0",
+        "cfb41533d9e57a5bbf780f1d1b9a7e615aa19779",
+        "2eddc6b0832f6d8c29fc84a65f738f29ada0cb5f",
+        "826b06c1b6c9104102ea93d2f745641f99ed0d0d",
+        "f348e054eaa1b0e3bde8f31ce6ca6f06c4a0b4d9",
+        "aaf1e4ec9283c767b577d7c83382bd574a166db7",
+        "f16c914c7a18c5aed7d9c4ce2ef60ef23304daba",
+        "c3ade86cfa02ddaaae873421330d5a0512900c76",
+        "319eda94b292cd85bf0fb92aa3f721333750a36d",
+        "dd1e728ca958053f1b96f71f035822016e77be66",
+        "d0a095e4cd1a94fb7e15b964e0e9a038e74a545f",
+        "d83027b4212dfb4a3a51ae819fc19eec99cd141b",
+        "fd72a570b345be39891ed5e60584f06255109471",
+        "a8a487d225687ea9313ab4e55a7a8f0c1a475a3b",
+        "d30841e748df2130f8c04865051acf08596e0bd0",
+        "0b15495c51bae74342ac94c23a03974a0058fbfa",
+        "fc543d58e651f2e24158d474cc3de2aa0e6a2fed",
+        "59b92ae72bbec3a3191c387e4e7f25dcc944f135",
+        "25781639f78f2e79632555d47d4990514b8b5c48",
+        "263d075ee05882d0e26af7068af82e2274bdfbac",
+        "810a0c113dd8876dfcc66a5a703b195c9b89330a",
+        "346a852f783ed2a9f2965b90bba68692662ad6d4",
+        "7c84aa658645b91c10d12482f073ece97e6c07c6",
+        "7fe5e8a3c4b7bc66f511c105cf17c3c1a0a16b99",
+        "0c5a68e496ef02b7e64a806c1172402f7cb09fa6",
+        "2feff76980337a15cf5491f3f445bac75eea3e94",
+        "921ae10443929e8470f881d3afee18659cb3ecb0",
+        "ca65ea39968c718ad865f75f5dda0bae6ac4350e",
+        "7db5e7f370b14a31eda5253042e85c5c05eeb3bd",
+        "77d0bc92eafa2598dd1113830eec6d831202cd86",
+        "68d9d076c576b91d732e0413da664cf6f2cb24a5",
+        "f4c71d6759c27a9130fe53d8a7a1bb1451f81a17",
+        "95968d4f2198a81e382003ab81d5040a13974bf7",
+        "995b4e31a02039ec61083e050ab2cc12de8b0a4b",
+        "4cdbccd5446f1885b4bfdc0f3817e36aa325841c",
+        "3cae70c46a9fb6fff1e28f804025df597bec5fb9",
+        "9006e59733b9b459417514f3f697cde3302b3594",
+        "881aafd21bd75c3240760b3b4104e0bc14c4930f",
+        "b494e6d7f20a5c7d59e95d46fa04fa9a1968af67",
+        "e3ae7157313a9ff84fb840ea796ae373548b432c",
+        "1a9cdcb28b8e13f81152dfff8902bdbfbccf4daa",
+        "3ade2349965b275a8931e839e682afbbd81856e1",
+        "723a5738dd567fb4c0d6187fc8a723dc2fd1623b",
+        "bb9b693fc360b494facf85e88863352688fc40f2",
+        "290c6f618c74d44b464f777ce8d3a83227c6bbdd",
+        "fdcbad17f8c873ae51726eec28e9a8619bd9fa66",
+        "e72ea18dba8b3b19535a33ab1fe9d23cd341f3f7",
+        "10e56c70a7683692cc11fdc59aed881ab0a32ac3",
+        "d83bab4e1656f88c1ddcb382f2dcc2eef54673e0",
+        "ecd77465df266ed1b02f1a57bdb88bd69a79ebb6",
+        "a5aef43d1f047737cc2f6111a36266caeef192a0"
+      ],
+      "lanes": [
+        "AriaLexiconLib",
+        "ContextDistillLib",
+        "LoopbackHTTP",
+        "CognitionKit",
+        "EngramLib",
+        "IntellectusLib",
+        "EideticLib",
+        "MootFoundationModelsKit",
+        "GeniusLocusKit",
+        "LatticeLib",
+        "MootIntentKit",
+        "OnnxRuntimeLib",
+        "Mootx01-Setup",
+        "ObserverSink",
+        "NeuronKit",
+        "SubstrateKernel",
+        "SubstrateLib",
+        "SubstrateML",
+        "SubstrateTypes",
+        "SynapseKit",
+        "VaultKit",
+        "moot-agent-skills",
+        "moot-bridge",
+        "moot-math-speedtest",
+        "moot-memory-adapter",
+        "aria-mcp-server",
+        "EstateEncryption",
+        "LocusKit",
+        "mootx01",
+        "moot-mgr",
+        "Mootx01-App",
+        "ConvergenceKit",
+        "QueueKit",
+        "ModelRuntimeKit",
+        "tooling",
+        "CorpusKit",
+        "MootProductIdentity",
+        "FactExtractionKit",
+        "PersistenceKit",
+        "AriaMcpKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "comment-trim-aria-2_test-name-parity-2_rust-sqlcipher-parity-2": {
+      "approved": true,
+      "exchange": [
+        "9f3b0d80d2efae7b43014fd9d54aee1a10cc826f"
+      ],
+      "lanes": [
+        "AriaMcpKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "comments": {
+      "approved": true,
+      "exchange": [
+        "ac62afa2379be928eca4df5d3122538a7c9849f9"
+      ],
+      "lanes": [
+        "mootx01"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "control-unlock-proof": {
+      "exchange": [
+        "cda2e01459bb70746d57d872c9c7752a1d565b96",
+        "773d704b1dc22da14664e79b2e83d26293b93597"
+      ],
+      "lanes": [
+        "tooling",
+        "GeniusLocusKit"
+      ],
+      "state": "lanes"
+    },
+    "convergence-timing-tests": {
+      "approved": true,
+      "exchange": [
+        "5140972e19eb1fa69271db99a7b1b02e9f620801"
+      ],
+      "lanes": [
+        "ConvergenceKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "convert-key-refuse": {
+      "approved": true,
+      "exchange": [
+        "9cd8e66e243e75fc57f8844ba51281e0fcab7529"
+      ],
+      "lanes": [
+        "EstateEncryption"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "corpus-index-signature-line": {
+      "approved": true,
+      "exchange": [
+        "de845402691197f3017418087900566b338f0a2e"
+      ],
+      "lanes": [
+        "GeniusLocusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "corpuskit-unused-deps": {
+      "approved": true,
+      "exchange": [
+        "1573b228196aa4c65a9f14d2934a80cf650fcdf2",
+        "86cc9f77f10d6630cfe24b140852d966f166f153"
+      ],
+      "lanes": [
+        "CorpusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "cross-port-cargo-dir": {
+      "approved": true,
+      "exchange": [
+        "d5479ef6dee4e1fc4648c7d7c2d55ea2074dc005"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "cross-port-convert": {
+      "approved": true,
+      "exchange": [
+        "587c3756be7d230c65a215a6c558880009e4f886",
+        "a4126b609487bcad1986cac6c552c370a41c385c"
+      ],
+      "lanes": [
+        "EstateEncryption",
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "ct-federation": {
+      "approved": true,
+      "exchange": [
+        "af379cdd153125e15c3e1ba94f4b55f8c5c8ccd8"
+      ],
+      "lanes": [
+        "ConvergenceKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "debit-budget-parity": {
+      "approved": true,
+      "exchange": [
+        "796b50c8256c6f22485818d222ae4506b04d0973"
+      ],
+      "lanes": [
+        "GeniusLocusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "decision-bench-paths": {
+      "approved": true,
+      "exchange": [
+        "1de5028d97cc828ea0c5ef9c128bbd4840c3365a",
+        "6ab0c230d290fc2447e16f3fc0615afb8c7bd96e"
+      ],
+      "lanes": [
+        "Designer-Moot"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "designer-docs": {
+      "approved": true,
+      "exchange": [
+        "081877690fed15f00144497502f6584a5a4de889"
+      ],
+      "lanes": [
+        "Designer-Moot"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "digest-r76": {
+      "approved": true,
+      "exchange": [
+        "aaeb2de473612c4c70bd6fd0c4cb1ff367a1e648"
+      ],
+      "lanes": [
+        "EstateEncryption"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "digest-storage-class": {
+      "approved": true,
+      "exchange": [
+        "5fac9f43fa0539c39d4d946ea12e4ae0cb876f0a"
+      ],
+      "lanes": [
+        "EstateEncryption"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "edition-boundary-hooks": {
+      "exchange": [
+        "c20e0ff321ebea39b686cef844cc7f5e9b7e1ae2",
+        "8aad63d2da6b88e69f8467e5a8d70dec9defc281"
+      ],
+      "lanes": [
+        "Backporter"
+      ],
+      "state": "lanes"
+    },
+    "ee-example-build": {
+      "approved": true,
+      "exchange": [
+        "36950e6711fed599e53e2fded11044d249868af6"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "ee-path-citations": {
+      "approved": true,
+      "exchange": [
+        "d9804ea5bdda04e7cd067cd494c441df7b7017c5",
+        "6e462583c9c93f5746c0e16340720880a26050e4",
+        "7771f9b08b471e43b47f6c66cd136fc1a37d3327",
+        "1e0dcd759d1d59294d3b23fdbda1b2e8287255df",
+        "74f1f82805a963d27b203ab68ac4ecc956fd4256",
+        "29700560b270108a038019859a768c170b1f3833",
+        "03b50cc64c98b966f7a0c5a2ef82b6cd70b66708",
+        "2866b7ce161b0f1c6dea22fb75f862a0d3d25b81",
+        "adbfe14d4b2b0d82b571ea29b212e4cb2bef80c3",
+        "bd5d67df33beeb5282518b5d3eb33ecab95b1cbc",
+        "c7db9d2e617610ca0a65fffa0348d5a0fc4f2045",
+        "e0b13d80b8ec646959f5f562ada85a13a6798613",
+        "3278a8d21d59f0a18f1aec1a645cec0c6c4d5fb4",
+        "8c7bcd3c4272bcef9539e707fa4ede304a64cfcc",
+        "726e70293747d555ef55d48e8d3313d4dbf11374",
+        "b49b9cc293615b1e2b23cf798a7c292a6f0b898a"
+      ],
+      "lanes": [
+        "LatticeLib",
+        "SubstrateKernel",
+        "tooling",
+        "PersistenceKit",
+        "EstateEncryption",
+        "SubstrateLib",
+        "AriaMcpKit",
+        "LocusKit",
+        "CorpusKit",
+        "Backporter",
+        "Designer-Moot"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "ee-spec-custody-path": {
+      "approved": true,
+      "exchange": [
+        "908c6f75e013cbf85a9f009a760c1e0a796147c8",
+        "28177c952f4c91caa20079596d5b28b6c67e60a9",
+        "4934fa5d44b379d0546e7fa8d50f0a35edea8083",
+        "dfe702858efa9880cfa1ce95e73cf09177576abd"
+      ],
+      "lanes": [
+        "EstateEncryption",
+        "moot-mgr"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "eidetic-content-lookup": {
+      "approved": true,
+      "exchange": [
+        "91da16b0851ca5818758a30693d1bc11dc73e49d",
+        "af2a6848ed7da452c6b5fce2b639a58a39b734b4",
+        "88c6fe66d62c7ec43efacb1c7e7951c2254572c4",
+        "3d19d995632ec58d0aeb6c2d8dc0ab50dc9b5e2b",
+        "634694dcd5c74409dc482289fef12746d6238d4d"
+      ],
+      "lanes": [
+        "EideticLib",
+        "GeniusLocusKit",
+        "AriaMcpKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "eidetic-vectors": {
+      "approved": true,
+      "exchange": [
+        "510b2c5cb0df80e9e52e5306cd32331c042bec19"
+      ],
+      "lanes": [
+        "EideticLib"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "eideticlib-regen": {
+      "approved": true,
+      "exchange": [
+        "021c6b5030f8d425836c42f515582ae86cb47a84"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "eideticlib-tidy": {
+      "approved": true,
+      "exchange": [
+        "49bd31695a2b381f7f7e990348cbfaff44e2794b",
+        "a4d647af22ed0e90ad636672e447ed5f64a870e5"
+      ],
+      "lanes": [
+        "EideticLib"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "encode-drain-tests": {
+      "approved": true,
+      "exchange": [
+        "3cd4d977b922a7fd1e89200edf2820d55fa31be0"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "encrypted-format-gate": {
+      "approved": true,
+      "exchange": [
+        "7c64270ca43b172ae14ab5fb3f222cb0e6af74b5"
+      ],
+      "lanes": [
+        "EstateEncryption"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "encrypting-dir-guard": {
+      "approved": true,
+      "exchange": [
+        "4871d1fc90e27c5330a6383e42693116ca1136fb"
+      ],
+      "lanes": [
+        "EstateEncryption"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "engram-defects": {
+      "exchange": [
+        "bb4954a364aac3c57e4c753d5daf5ef30a7e2b42"
+      ],
+      "lanes": [
+        "EngramLib"
+      ],
+      "state": "lanes"
+    },
+    "erased-drawer-sync-guard": {
+      "approved": true,
+      "exchange": [
+        "791387a36e1a9b73faf11a31479e1f1542213cf2",
+        "e9af44f767b38512f9c7893043053eb2f1d0f1b3",
+        "7ac90223ae87548797e2a306a0a9cd6f55fb1def"
+      ],
+      "lanes": [
+        "LocusKit",
+        "ConvergenceKit",
+        "Mootx01-App"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "estate-destroy-removal": {
+      "approved": true,
+      "exchange": [
+        "1bc0081b2594126c99083ed3d9a55ceeaba8fe34",
+        "ad243355c842b451604a9a38fb525993a1c17445",
+        "b4a2e88ff3c839d3b573d2ccbc60a6d533ae65de"
+      ],
+      "lanes": [
+        "moot-mgr",
+        "Mootx01-App",
+        "mootx01"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "estate-encryption-tail": {
+      "approved": true,
+      "exchange": [
+        "da6386866876dd4b156538233c7bf7c4daf96195"
+      ],
+      "lanes": [
+        "EstateEncryption"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "estate-name-hardening": {
+      "approved": true,
+      "exchange": [
+        "8e0ab733a822c53162fc826d41fb9c782a5d9b88"
+      ],
+      "lanes": [
+        "EstateEncryption"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "estate-name-hardening-2": {
+      "approved": true,
+      "exchange": [
+        "a27154fff81981a140e6afdd238bf78b048f7bcd"
+      ],
+      "lanes": [
+        "EstateEncryption"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "estate-review-defects": {
+      "approved": true,
+      "exchange": [
+        "116222d5f17af005da12d3f8ecf39df0238f688e",
+        "b8ca6e01e547ddaae467212c161a31a0bcf8eeab",
+        "a43e3ff495fb7098377232f772b84ff91e762059"
+      ],
+      "lanes": [
+        "EstateEncryption",
+        "PersistenceKit",
+        "mootx01"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "estate-review-defects-final": {
+      "approved": true,
+      "exchange": [
+        "1669b00e52f6fecbc55aa473bf732a24426c2f76"
+      ],
+      "lanes": [
+        "EstateEncryption"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "estate-surgery-schema": {
+      "approved": true,
+      "exchange": [
+        "628145aba127ce42d78a27d36d985250b0530175"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "export-destination-guard": {
+      "approved": true,
+      "exchange": [
+        "425590a8f0d7bf4c74d5b020bfa176b38f861389"
+      ],
+      "lanes": [
+        "EstateEncryption"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "export-failed-copy-cleanup": {
+      "approved": true,
+      "exchange": [
+        "e5414a152b4cf44f32ea83659920f77de50ecd08"
+      ],
+      "lanes": [
+        "EstateEncryption"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "export-keyhex": {
+      "approved": true,
+      "exchange": [
+        "b7706890b395a9a5bfa5518ea5d688625e73eaf7"
+      ],
+      "lanes": [
+        "EstateEncryption"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "export-rowid-r76": {
+      "approved": true,
+      "exchange": [
+        "ba1c3ce58d2b14bc119c3ca4176ce683114f4199",
+        "74ee30180c480cc0a875b98c6f6cccbf94984cc6"
+      ],
+      "lanes": [
+        "EstateEncryption",
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "fact-template-pattern": {
+      "approved": true,
+      "exchange": [
+        "5534d154710c0277f6d795b77bc44ee422f8f3ed"
+      ],
+      "lanes": [
+        "FactExtractionKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "fdc-matcher-build-cost": {
+      "approved": true,
+      "exchange": [
+        "2667b46d46901ab7c4bf7aacd54fdaee9dc86366"
+      ],
+      "lanes": [
+        "LatticeLib"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "fdc-matcher-parity": {
+      "approved": true,
+      "exchange": [
+        "961a3c9d9ed67451d72210b6f7055ef4249a0c51"
+      ],
+      "lanes": [
+        "LatticeLib"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "fdc-readiness-identity": {
+      "approved": true,
+      "exchange": [
+        "b34c4fd8dc07df17dec6615137545784d24cf2ad"
+      ],
+      "lanes": [
+        "GeniusLocusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "fdcruntime-lookup-comment": {
+      "exchange": [
+        "cf8ed9d0c2907dbbc29d7217c47f67973462dd25"
+      ],
+      "lanes": [
+        "LatticeLib"
+      ],
+      "state": "lanes"
+    },
+    "federation-defects": {
+      "approved": true,
+      "exchange": [
+        "aeffd62c656067064d805187a2cbad6a9d57b1c2"
+      ],
+      "lanes": [
+        "ConvergenceKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "federation-known-issue": {
+      "approved": true,
+      "exchange": [
+        "2a36651c6839e80fbd9885098eb9496731af87a3",
+        "1a1632fa8aa95ff91a6464faf2f65cd04af74080"
+      ],
+      "lanes": [
+        "mootx01"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "fextract-inline": {
+      "approved": true,
+      "exchange": [
+        "9611f804e902931f4dbafa5cda5e2ebf1a1dc1bf"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "filesystem-watch-errors": {
+      "approved": true,
+      "exchange": [
+        "1b5caa3ba97b4ecfc20b55107a3141d2ebebb43e",
+        "b2fc1065c344d9c49d06bf49367df018cfa99444"
+      ],
+      "lanes": [
+        "QueueKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "first-capture-warmup": {
+      "approved": true,
+      "exchange": [
+        "a3adc718c69e55d81a51fe2e509969f9d7d93136",
+        "bf04acc41d93584ccb32c4be83dd5f38ac930daf",
+        "0c426b150d9758246b6b9309becd663f675c54fa",
+        "9ed0614fbb80a6a8df313d31412fba3899abe74e"
+      ],
+      "lanes": [
+        "EideticLib",
+        "GeniusLocusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "float-generation-reopen": {
+      "approved": true,
+      "exchange": [
+        "f72ff98858ea51d3d53edbe16195caeef440e799"
+      ],
+      "lanes": [
+        "SynapseKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "frozen-no-write": {
+      "approved": true,
+      "exchange": [
+        "03dbb1a46496e2fa3ac2c9ad8b8226ea07217a1e",
+        "bc3eb91eedf3943f7ad6dea00fea3dd6b0688fc9",
+        "287f131b8eecccc00de98a73d8bd9afab4a15eac"
+      ],
+      "lanes": [
+        "AriaMcpKit",
+        "aria-mcp-server"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "frozen-no-write-docs": {
+      "approved": true,
+      "exchange": [
+        "9bb2b90e75707552ede3d64622f749cd5e937d41"
+      ],
+      "lanes": [
+        "aria-mcp-server"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "gateway-error-copy": {
+      "approved": true,
+      "exchange": [
+        "a044a290d27aa18ace1a9c428c9b80b27dab6ddf",
+        "3b953d6634473aee00649d09e0009208c416a8cf"
+      ],
+      "lanes": [
+        "Mootx01-App"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "gateway-test-red": {
+      "approved": true,
+      "exchange": [
+        "e2d428c010b727b99b26fdce401b825a21d33a5d"
+      ],
+      "lanes": [
+        "Mootx01-App"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "geometry-normalization-race": {
+      "exchange": [
+        "1e6fd7c950cc8c34314e947849ec4e1477301dc7"
+      ],
+      "lanes": [
+        "GeniusLocusKit"
+      ],
+      "state": "lanes"
+    },
+    "gliclass-first-pooling": {
+      "exchange": [],
+      "lanes": [
+        "FactExtractionKit"
+      ],
+      "state": "lanes"
+    },
+    "glk-encode-intake-stale-hints": {
+      "approved": true,
+      "exchange": [
+        "a707bb91b9954a75af53f18daedb8a74c27fd66e"
+      ],
+      "lanes": [
+        "GeniusLocusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "glk-owed-test-isolation": {
+      "approved": true,
+      "exchange": [
+        "a3c24e93f57e24e21b1b4086e18ad8c8b357afd3"
+      ],
+      "lanes": [
+        "GeniusLocusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "governor-watermark-order": {
+      "approved": true,
+      "exchange": [
+        "1905a28003568d2edaeb6511256d78eb112325f9"
+      ],
+      "lanes": [
+        "NeuronKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "grant-epoch": {
+      "approved": true,
+      "exchange": [
+        "cf853f566c9a479f83bc7247d2a57a4a75fa4f36",
+        "e2349d1f6679ca0c0b312ff8238aa612d1473dcd"
+      ],
+      "lanes": [
+        "GeniusLocusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "grant-fixit-reissue": {
+      "approved": true,
+      "exchange": [
+        "159c85297844de29f2ab9a65992346ada53cfab8"
+      ],
+      "lanes": [
+        "GeniusLocusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "grant-hop-report": {
+      "approved": true,
+      "exchange": [
+        "086153705088ea5278118cb041029068219cc292",
+        "19adc08d235b3f6a2bcf2b53cc76e3fb702cafac"
+      ],
+      "lanes": [
+        "GeniusLocusKit",
+        "AriaMcpKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "grant-hop-report-rust": {
+      "approved": true,
+      "exchange": [
+        "cd4a308b496920069e410dbc1450dc87a3e77b23"
+      ],
+      "lanes": [
+        "mootx01"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "grant-hop-report-swift": {
+      "approved": true,
+      "exchange": [
+        "f956803517195200b654e14d3a825227a65ff0e1"
+      ],
+      "lanes": [
+        "mootx01"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "grant-wire-form": {
+      "approved": true,
+      "exchange": [
+        "334ff2380100fbdb10a8ff2218c653fb5ebbd4fc",
+        "f4658f06405ee260e91183ccc5cab07f96069596",
+        "576db1ef101d3975b2fe805b934efa5c359d896e"
+      ],
+      "lanes": [
+        "GeniusLocusKit",
+        "mootx01"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "harness-citations": {
+      "approved": true,
+      "exchange": [
+        "e213d36c2f400aa23d1a2ed261478464f789e959"
+      ],
+      "lanes": [
+        "Backporter"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "harness-doc-refs": {
+      "approved": true,
+      "exchange": [
+        "5b422e872c012f24f30831456278e89c2f7e4092",
+        "ce73d1a7ab23e78b4f909dcc68fc6d0aab7444ca",
+        "9ea01339bc883b1426d0095d263c4babe2bd6d87"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "harness-reference-sync": {
+      "approved": true,
+      "exchange": [
+        "a70faadfec8c1aa3d533c7841f74f8b086d7edda"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "hascheckpoint-probe": {
+      "approved": true,
+      "exchange": [
+        "af9bad912fd77aa4c0035b0eef2892e89225384c",
+        "c7eeab90980436a89d1bb3071b982c51d4a2c8c6"
+      ],
+      "lanes": [
+        "QueueKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "hnsw-load-membership": {
+      "approved": true,
+      "exchange": [
+        "6f718aaeea51970ff5d3a97b759d6fc5e9683771",
+        "66d89a2e5c1d31a0682c11bed454c47fa0f4276c"
+      ],
+      "lanes": [
+        "SynapseKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "identity-seeder-defects": {
+      "approved": true,
+      "exchange": [
+        "9e7542e5958d1876b6af4fcefb39fa7666bd74e9",
+        "a8cfcb7a4938f2fff0416dbf496a349c78128184",
+        "54b3d5f0d0787ce1d430e1997183621b8d86508a",
+        "49734e935900eebb598368b16afee01f89603018"
+      ],
+      "lanes": [
+        "MootProductIdentity"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "index-after-ladder": {
+      "approved": true,
+      "exchange": [
+        "1d7b26c3855cfd46ba1e3bcc7328608da2db61d2",
+        "ea25483805940222b95a189864eb74b682b00329"
+      ],
+      "lanes": [
+        "PersistenceKit",
+        "CorpusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "install-key-custody": {
+      "approved": true,
+      "exchange": [
+        "cc696d362dd8c8515e77c16f3ca2af062fc83538",
+        "1331d7cc825d7a5af9c7d1b6fbe719b67fb2222c",
+        "fe0907025a480096e0c9363425ce40e20539e889",
+        "3dbe32c23b689e8a079f0897fd995aeab7329a07",
+        "a7acff06491edb1cab9161728837d277040f8766",
+        "93e86836c01b30b118c2545d519c674ab674641d",
+        "700e0f20aaa69a70da4fc82b3b7c69527a2d68c1",
+        "b21d19fdeb3adafd8c7ff6a4c59f1bbf195320c8",
+        "c2637a45efc19e4a439cb181b319e92c3f9e8a8a",
+        "5be0e33137d55b5757a6b065f13cbb304d8f48a4",
+        "9f2b3d8f8b114bd9a5b01fe9a812651f91e23d3a",
+        "e07db327c9a55478a68cc9f4829241b16e9d9f90",
+        "be276e664f7af35c14f5690c1cc580894a056450",
+        "8181cadc8a3cc164b0dba4a3ac7b95a31a528ff2",
+        "07acc42fc918be5e3562fb0e445ff189ca11df7b",
+        "4d1a3b6c11ee5d21774460768cf8ac1a3cda3138",
+        "f28c54dfa2474218f75697916ed3621a754c6d19",
+        "cf92f11d5aa4903e6deba8e815a162204db70ea6"
+      ],
+      "lanes": [
+        "EstateEncryption",
+        "moot-mgr",
+        "mootx01",
+        "GeniusLocusKit",
+        "PersistenceKit",
+        "CorpusKit",
+        "LocusKit",
+        "tooling",
+        "Mootx01-App"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "install-key-custody-2": {
+      "approved": true,
+      "exchange": [
+        "bf03c09b9d7c321e8b2453bde4f43804e5eaa7f5"
+      ],
+      "lanes": [
+        "EstateEncryption"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "install-key-custody-b": {
+      "approved": true,
+      "exchange": [
+        "e987f541e8b5fce463e43a7da0547fda81bcb439"
+      ],
+      "lanes": [
+        "PersistenceKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "install-key-custody-followups": {
+      "approved": true,
+      "exchange": [
+        "f76ec7a63a2ca4c8dcfc626bcba661357c0e281c"
+      ],
+      "lanes": [
+        "mootx01"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "install-key-custody-r36": {
+      "approved": true,
+      "exchange": [
+        "9642c9e11f037cc53f6024d066bb33248150e37d"
+      ],
+      "lanes": [
+        "moot-mgr"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "install-key-custody-step2": {
+      "approved": true,
+      "exchange": [
+        "e066fb94b39453c2cec5b085262503de3cff0009",
+        "eefd5e592adbaf035710f0b67585e9a4ccc608c1",
+        "f7889aab92c6ddb3f499910e56c550fd698b2d64",
+        "62acce5766dc2c321566c39f06934537152d2672"
+      ],
+      "lanes": [
+        "mootx01",
+        "aria-mcp-server"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "install-key-custody-text": {
+      "approved": true,
+      "exchange": [
+        "fa7370512208eb0cdb9c7972d87ada24fe780a1f"
+      ],
+      "lanes": [
+        "EstateEncryption"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "install-key-r78": {
+      "approved": true,
+      "exchange": [
+        "7e6d649c5bf496bbaf41b85d3ce982f21dc302de",
+        "2123be5f83eb0fa45e8f540e827618ab1caffd6c"
+      ],
+      "lanes": [
+        "GeniusLocusKit",
+        "EstateEncryption"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "install-key-single-link": {
+      "approved": true,
+      "exchange": [
+        "b356cbb0cec854d51794c31a603f294ecf64e904",
+        "a29ae9d0e2bfb2da109411b83c423a1c92e3b0c2"
+      ],
+      "lanes": [
+        "EstateEncryption",
+        "GeniusLocusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "install-no-encrypt-wording": {
+      "approved": true,
+      "exchange": [
+        "13397727b53046e1aeff863c333a1ea7560f52f9",
+        "84a353f32f0d94ec82b56f20810262ba0fe2a9ad"
+      ],
+      "lanes": [
+        "mootx01",
+        "EstateEncryption"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "installer-seeder-doc": {
+      "approved": true,
+      "exchange": [
+        "5507f6e72702284603f3609ea5a6a6d641f92290",
+        "950675ce052503aaf5853f97b4c08bba46e20c45"
+      ],
+      "lanes": [
+        "tooling",
+        "mootx01"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "intellectus-test-defects": {
+      "exchange": [
+        "37d26c6c280bfe187620650017f50ea1a3d649f7",
+        "0fbecd4b0ef18630b3f5daecab3b579bb4f29095"
+      ],
+      "lanes": [
+        "IntellectusLib",
+        "tooling"
+      ],
+      "state": "lanes"
+    },
+    "intent-transport-errors": {
+      "approved": true,
+      "exchange": [
+        "27f0e27af284f82143713988e700e412bb02ed5b",
+        "c03f2d23cea355d3b4155f13ddac0c989f754323",
+        "58be7e839b48736220fe45ced1512ee40d772546",
+        "52e08b4a6c4d13e6001117f70e91eea7b9b53c1a"
+      ],
+      "lanes": [
+        "MootIntentKit",
+        "Mootx01-App"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "intent-transport-errors-2": {
+      "approved": true,
+      "exchange": [
+        "b2e25fd10dcedc99ed13b36069e8635504e441ba",
+        "42f23da6e349d343aec097c7a700bfcf4fa9bb68",
+        "565ae8fd2cb60c04b27b26892d3675d72a66f9f3"
+      ],
+      "lanes": [
+        "MootIntentKit",
+        "Mootx01-App"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "intentcore-ee-mentions": {
+      "approved": true,
+      "exchange": [
+        "af0635cf5c8219ff03311f057a1293b54473d0af"
+      ],
+      "lanes": [
+        "MootIntentKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "internal-twins": {
+      "approved": true,
+      "exchange": [
+        "a4064e221c47a9075426a489a84d234f3816c071"
+      ],
+      "lanes": [
+        "Designer-Moot"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "kernel-defects": {
+      "approved": true,
+      "exchange": [
+        "ddb8f6aebc6ba48eb336e190676d474eb4eac747"
+      ],
+      "lanes": [
+        "SubstrateKernel"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "kernel-spec-gaps": {
+      "approved": true,
+      "exchange": [
+        "26a3ed188823f02b39961f00bb9e18e2a2b03c4f",
+        "362064da3863fd5521441fc321ed7c11695abb52",
+        "0617ea21104f0a23760b2fcfc6712fd90fc34352",
+        "327d2478a3776f171e80c0e0e4bd88345345cb69",
+        "7d03559cd2eff8eaf240276e0f217f3b0da12c1e",
+        "b044e49bcdf758ea191411bc16b5bbe28bd37c3e"
+      ],
+      "lanes": [
+        "SubstrateKernel",
+        "SubstrateTypes",
+        "EngramLib",
+        "SubstrateML"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "kernel-spec-gaps-k67": {
+      "approved": true,
+      "exchange": [
+        "64d5bcbf8b00dabb5c1df9a20fd5b286838a2189"
+      ],
+      "lanes": [
+        "SubstrateML"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "keyword-literal-like": {
+      "exchange": [],
+      "lanes": [
+        "SynapseKit"
+      ],
+      "state": "lanes"
+    },
+    "kit-licence-removal": {
+      "approved": true,
+      "exchange": [
+        "53c9398007e521ce50931a92ba1a9fb44942f9c3"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "lan-listener-fact": {
+      "approved": true,
+      "exchange": [
+        "e604e018bb7e50d9bd2c918276586efe80b42ece"
+      ],
+      "lanes": [
+        "mootx01"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "lane-guide": {
+      "approved": true,
+      "exchange": [
+        "01e31ae96e430664468526539ee8e7e8a5fd668e"
+      ],
+      "lanes": [
+        "SubstrateLib",
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "launchd-test-isolation": {
+      "approved": true,
+      "exchange": [
+        "b4be20f7e5b9dfdb0b0d701526f5a8ac2930a193",
+        "13a54a195860b7bfa0c34b927e040a4b51b6ddd1"
+      ],
+      "lanes": [
+        "mootx01",
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "lexicon-old-name": {
+      "approved": true,
+      "exchange": [
+        "b3a84d8b23c6ba9980f9ecb2c8da6eee0a5c72c8"
+      ],
+      "lanes": [
+        "GeniusLocusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "lexicon-test-fix": {
+      "approved": true,
+      "exchange": [
+        "58561260e5953ddeb23bfd915915c41dd324e2a5"
+      ],
+      "lanes": [
+        "AriaLexiconLib"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "lib-publish-repair": {
+      "approved": true,
+      "exchange": [
+        "0f02aa8217b9491da87291e27fa53745ae878f29"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "lib-publish-sqlcipher": {
+      "approved": true,
+      "exchange": [
+        "04de0756df048412a475746e5729a4dd97e7cc52"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "lib-publish-traits": {
+      "approved": true,
+      "exchange": [
+        "c29a1533bf70d75eba4fc768a9eac3d0f37f7f3e"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "like-underscore-parity": {
+      "approved": true,
+      "exchange": [
+        "1e64d07a4aa475ef2736216c13998069403a1b62",
+        "6506594209d11d6ffa88ddac984d917c283a200c",
+        "4a0bee714ffa37915cc91e40614ea8c41be105a3",
+        "422758281932300da5c3d49ba1a2e1b11b2bc160"
+      ],
+      "lanes": [
+        "PersistenceKit",
+        "GeniusLocusKit",
+        "SynapseKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "linux-cross-check": {
+      "approved": true,
+      "exchange": [
+        "8c478229446a8e7fe5d85d996c3013bdb19f258f"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "literal-ids": {
+      "approved": true,
+      "exchange": [
+        "e65219af63c25b4c3ee38c3577a9b0cf2f8af964"
+      ],
+      "lanes": [
+        "PersistenceKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "lockstep-roster-pair": {
+      "approved": true,
+      "exchange": [
+        "ced0324cdadfeb27c29cf37c125c4b24f46d1f17"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "locus-automaton-agreement": {
+      "exchange": [
+        "cfa193f897e4953f51947e81b4eec5412532f03f",
+        "8fbc34840221f561a28b3b61a7d6a14629eaabc1"
+      ],
+      "lanes": [
+        "LocusKit"
+      ],
+      "state": "lanes"
+    },
+    "loopback-consumers": {
+      "approved": true,
+      "exchange": [
+        "50089e5e7026e4c582563108a53cfd0f55841444"
+      ],
+      "lanes": [
+        "moot-mgr"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "loopback-wire-defects": {
+      "approved": true,
+      "exchange": [
+        "9d14ff80ce93d3f76b2231da6c91e4b2db3ef0a6"
+      ],
+      "lanes": [
+        "LoopbackHTTP"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "loopback-wire-defects-low": {
+      "approved": true,
+      "exchange": [
+        "705a177bb32a919cfbde2faba66de528c3bdbcd4"
+      ],
+      "lanes": [
+        "LoopbackHTTP"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "make-clippy": {
+      "approved": true,
+      "exchange": [
+        "d091b164ce5bba1d40a97c099a24fb3ed85b2cdd",
+        "a31a2784a73cd997a8b22609ef3cfd7db91cc46a"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "make-package-resolved": {
+      "approved": true,
+      "exchange": [
+        "d1b51c117db68227102bce1d5a7980106ece5cc8"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "make-public-docs": {
+      "approved": true,
+      "exchange": [
+        "d3f53fa0ed9db220bd4d963939a13f2b7870175a"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "make-test-seams": {
+      "approved": true,
+      "exchange": [
+        "76d687ac0e6b82bf3e4e5e0abc438db9c2b89408",
+        "72cf84990d2172796cdc5f0be69ceaa58819005a"
+      ],
+      "lanes": [
+        "tooling",
+        "CorpusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "matrix-snapshot-comment": {
+      "approved": true,
+      "exchange": [
+        "03c2ae215b5e00380dc5aeaad5a7b39cc628a829"
+      ],
+      "lanes": [
+        "GeniusLocusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "memory-adapter-agents-doc": {
+      "exchange": [
+        "2cdb9aaee922890a48f9aba687a100dff11be9d5"
+      ],
+      "lanes": [
+        "moot-memory-adapter"
+      ],
+      "state": "lanes"
+    },
+    "memory-adapter-rulings-docs": {
+      "approved": true,
+      "exchange": [
+        "c3ebe1820e5c5e11ad16d720a6a1447bd066b888"
+      ],
+      "lanes": [
+        "moot-memory-adapter"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "memory-adapter-rulings-docs-fix": {
+      "approved": true,
+      "exchange": [
+        "a1e11ede4aadd0307b81b442125ca31388b8d367",
+        "4ebe6b0afa0fb5cc8f0ab37a56cbf59ffa567d21"
+      ],
+      "lanes": [
+        "moot-memory-adapter"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "memory-adapter-server-defects": {
+      "approved": true,
+      "exchange": [
+        "f3fce3d79dd9220dff41eca24a6453ca6a22513a"
+      ],
+      "lanes": [
+        "AriaMcpKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "memory-adapter-server-defects-repush": {
+      "approved": true,
+      "exchange": [
+        "8a6642f9834b7a9731e53b5647181f1a80355269"
+      ],
+      "lanes": [
+        "AriaMcpKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "memory-tool-port-parity": {
+      "approved": true,
+      "exchange": [
+        "957b63227644df55d3996b4c7c4be6d8e85c420d"
+      ],
+      "lanes": [
+        "AriaMcpKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "mgr-gate-one-phase": {
+      "approved": true,
+      "exchange": [
+        "61bacbbbccec604ddf210787754d478165607180"
+      ],
+      "lanes": [
+        "moot-mgr"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "miner-provider-entry": {
+      "approved": true,
+      "exchange": [
+        "01d1b3f824e1d57d011e731c018ef8bbd65e7697"
+      ],
+      "lanes": [
+        "Mootx01-App"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "miner-provider-surface": {
+      "approved": true,
+      "exchange": [
+        "c3eeb1fd5b87954ca487ff08a7da53e9021e9063",
+        "3893d16f388f28638b4c3908b96f972036b31841"
+      ],
+      "lanes": [
+        "Mootx01-App"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "ml-defects": {
+      "approved": true,
+      "exchange": [
+        "f8ba28cd32857bda52aa027936bca07eb50159f8"
+      ],
+      "lanes": [
+        "SubstrateML"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "ml-defects-r113": {
+      "approved": true,
+      "exchange": [
+        "dfe926fe45823c0003bd8949c35313f13f759b47"
+      ],
+      "lanes": [
+        "SubstrateML"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "model-host-single-load": {
+      "approved": true,
+      "exchange": [
+        "f06f6b76a2cf28c8c98bc3ac6f4e9c7d27465879"
+      ],
+      "lanes": [
+        "ModelRuntimeKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "modelhost-unload-drain": {
+      "approved": true,
+      "exchange": [
+        "f7ef333b542928010b730c1408aa1e8a9ee34044"
+      ],
+      "lanes": [
+        "ModelRuntimeKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "modelhost-unload-parity": {
+      "approved": true,
+      "exchange": [
+        "f7453756868d0d3ff48ebc1e510594b43f91abd3",
+        "919862f6b4287f89244e6c3610768a7d40fc9e15",
+        "ec3c6080a57c1d625b2769690c53b4fd80049000",
+        "8928af020b55641e7e50a0b82491fcee1ef1defa",
+        "e48b948023d95297303d3385298d6e330d8bdf19"
+      ],
+      "lanes": [
+        "ModelRuntimeKit",
+        "mootx01",
+        "FactExtractionKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "modelruntime-load-failure": {
+      "exchange": [
+        "ab2dd506716e9145a595b1d2efb4efa296365cf5",
+        "323110d983f8382b2e58dc1696a62e1a5df689d1"
+      ],
+      "lanes": [
+        "ModelRuntimeKit"
+      ],
+      "state": "lanes"
+    },
+    "moot-pump-drain-limit": {
+      "approved": true,
+      "exchange": [
+        "b2a2a5c1c280ee2a050d6e84ce19c523c0430a96"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "moot-pump-tick-reenqueue": {
+      "approved": true,
+      "exchange": [
+        "0d41cb61361346b239a77365f8a5d03b63195c8d"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "mootai-wire-in": {
+      "approved": true,
+      "exchange": [
+        "def75b93237ae7333cbeba50fc9c88805fe16101",
+        "4ca3ef36ec122d49cebe70476830f58c4a26671e",
+        "f51db5571873accf86602879b2beaeb77c9fc86b",
+        "f0c3488c96be0c54b78dc873c012873ac287b08f",
+        "39ac27513dc64ef6cbdbfb5c2c017a74e30471b7",
+        "d020343fd2f0ef8b0adc5d3cc7804928de1fbd18",
+        "2e3608ffb38e6e28a6cb0e885e1cc45d264e7ad9",
+        "5f41c91e998c0209d966dd7c1cfad08b460bf1a2",
+        "571962c8e2635e6169eb638bc475e59e411c395e",
+        "ffdd54af86fa3a3c289d06209aee1583fecaeddc",
+        "df4877acfe057ac1cbbdb5c741ccf2dcebb9538e",
+        "97ba322911eab09eb167b99da609c269e91bfdc6",
+        "3713d3961be2c18f20f3f6083996e9512f87b867",
+        "2c285ed356a1f8399db81aa483bfe78fbfebb4e9",
+        "815ef739d63d72a438ebe92f0fd12273bf413ab7",
+        "480920605c23e66c6cdb8d2e4d9be5b90757b1e5",
+        "86b42a51669b3a0e089c96b108f58c5a5c6f6931",
+        "6da92856a16ef7a0737b14f47dc613c8d2008f76",
+        "6aacbdb7f1a5ffaa9cda12025f306b5ef48e94d9",
+        "71932549b0058e4e09310c70c3db9810a05f135c",
+        "4d218d7462c3f9da04828c255f60edc590648878",
+        "7fac9a7838e57a63a0a1edc24fb59723861c68a0",
+        "c3991d57459ffa34645558fb337d7106febe25d3",
+        "01cdcc59c83545801aae00e4445fce6d86bdc955",
+        "7e3dcd652bf77e21c28aa96aa049fa39c734a562",
+        "cd1df2694574aebcf8ca4f76b57edf4aae83cd5b"
+      ],
+      "lanes": [
+        "FactExtractionKit",
+        "tooling",
+        "ModelRuntimeKit",
+        "CorpusKit",
+        "MootProductIdentity",
+        "QueueKit",
+        "GeniusLocusKit",
+        "AriaMcpKit",
+        "mootx01"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "mootai-wire-in-3": {
+      "exchange": [
+        "a469afab0c9d6ab0115927ab0a20448137a8a0d2"
+      ],
+      "lanes": [
+        "MootProductIdentity"
+      ],
+      "state": "lanes"
+    },
+    "mootintent-defects": {
+      "approved": true,
+      "exchange": [
+        "93c9ca04a0bf2dfd9b7a0bdef5223361fe362669"
+      ],
+      "lanes": [
+        "MootIntentKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "mpi-port-parity": {
+      "exchange": [
+        "f9730b8e3d45fe28908fe67f3c1ea7b51698bb50",
+        "23321f80575ca8e56a972b5998973622df4e2163"
+      ],
+      "lanes": [
+        "MootProductIdentity",
+        "LatticeLib"
+      ],
+      "state": "lanes"
+    },
+    "multi-estate-mount": {
+      "approved": true,
+      "exchange": [
+        "a157a4dbbf8623b8000352dc45cf4cb5a659ec5d",
+        "61d279e24dc8c0917fd517313d5c9a1054932125",
+        "84d6c093397031a59b7b58fa733d7fbc85ed8c88",
+        "af3a972636e1ed7385b7bde891ba08802e551632",
+        "65ba7e1ea401a6c0f785a2e62649b45b5c4e31e7",
+        "9794cc4e19229d3b200dd79574f8532a8af7b0de",
+        "3ab8827a951746ac9c5140023e8776c17ce5066d",
+        "b610dd884e8332fc41a6f9f4cb9efdd977b89c26",
+        "ec91a7e704c490dffd83123a74525f3badf4146e",
+        "6248852aa837c3d323a7a5091ce6cad12a07a5df",
+        "dd55f30830243c8b2acafb541d3741cb24ebc88b",
+        "01d6ca47021bd80c2fe340f96e10112396c775ac",
+        "e0dced41e6fe0d9176d19e91beae7d1ffb0bc469"
+      ],
+      "lanes": [
+        "NeuronKit",
+        "GeniusLocusKit",
+        "PersistenceKit",
+        "SynapseKit",
+        "AriaMcpKit",
+        "mootx01",
+        "moot-mgr"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "multi-estate-mount-comments": {
+      "exchange": [
+        "f0f28af8f7beb07bebd657102a010708135c25e5"
+      ],
+      "lanes": [
+        "mootx01"
+      ],
+      "state": "lanes"
+    },
+    "multi-estate-serve": {
+      "approved": true,
+      "exchange": [
+        "a834c92d24e17ae2c2f9548bf414c11cc59c7fd8",
+        "0ed6e91328b361545f95487feabeabe6f724e66e",
+        "fc8dfbfc432b2d9eed1c903b8095a8f108094957",
+        "73f02be30aa5f0db089f35d235b21969c63533f7",
+        "b1584ebc3fbe08ffb725e4e4a2d33f6db85aaf4b",
+        "bc1ac90570620ea676ec4ff192f149402dda5e4f"
+      ],
+      "lanes": [
+        "Designer-Moot"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "neuron-determinism": {
+      "approved": true,
+      "exchange": [
+        "6d969d0824d61dc31087463e26e7f3f0b4a21fa8"
+      ],
+      "lanes": [
+        "NeuronKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "neuron-determinism-callers": {
+      "approved": true,
+      "exchange": [
+        "23520773e15eb0119636cd4e6aef582458f72907",
+        "022cb69af5396fa35f0117440fe031fb0c87634a",
+        "1be38438a1d156fdbab733a9b522da08a099c9ef",
+        "4c3263778d0a9cbb3b6422837b66716c2c05e44c",
+        "afbe61ba96cc12781e513d2002c946f87c92fb61"
+      ],
+      "lanes": [
+        "NeuronKit",
+        "CognitionKit",
+        "AriaMcpKit",
+        "mootx01"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "neuron-doc-drift": {
+      "approved": true,
+      "exchange": [
+        "832860cf869837086351c852ae6d51458c501550"
+      ],
+      "lanes": [
+        "NeuronKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "neuron-interface-doc": {
+      "approved": true,
+      "exchange": [
+        "2a451bb99aa29aae76af1f6d564ab27dd3f3374c"
+      ],
+      "lanes": [
+        "NeuronKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "neuron-reduction-room": {
+      "approved": true,
+      "exchange": [
+        "769a4378a7f06ee16a4df48c6f8c2b4bf51c9205",
+        "04f610248bafe69cac1893d17e303d3ef3007263",
+        "3cec6ccf4fad198945ef862e989a18c54ae4d7ae",
+        "e7053749c1ff72a6893871a31b382c39684a8d6e",
+        "cbe106690a7f8bef1a44c4aeccb4c3d7ba4ec53b",
+        "0d92370156f641e0d7714368e5988b520c5b1133"
+      ],
+      "lanes": [
+        "NeuronKit",
+        "CognitionKit",
+        "AriaMcpKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "neuron-reduction-room-a": {
+      "exchange": [],
+      "lanes": [
+        "NeuronKit"
+      ],
+      "state": "lanes"
+    },
+    "neuron-reduction-room-b": {
+      "exchange": [],
+      "lanes": [
+        "NeuronKit"
+      ],
+      "state": "lanes"
+    },
+    "neuron-reduction-room-k105": {
+      "approved": true,
+      "exchange": [
+        "35303c27b5c243d03dc3a11f770b0d2e16095388"
+      ],
+      "lanes": [
+        "AriaMcpKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "neuron-rust-parity": {
+      "approved": true,
+      "exchange": [
+        "88e8f7a946d4487ca0a7207ad989d76502a49dc4",
+        "634712c66a95cff41ed674c1b3afc44d6c39d610"
+      ],
+      "lanes": [
+        "NeuronKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "neuron-rust-parity-2": {
+      "approved": true,
+      "exchange": [
+        "7efd02705dd43398ae2664247cf3acbed1db6f4b",
+        "a6d8b62e75d9c71b177c4fa44a8f6c05a62319b0",
+        "9e9d237a6a18af9d54fc801faa6aa8fd69af5fe9"
+      ],
+      "lanes": [
+        "NeuronKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "neuron-rust-parity-2-a": {
+      "exchange": [],
+      "lanes": [
+        "NeuronKit"
+      ],
+      "state": "lanes"
+    },
+    "neuron-rust-parity-2-b": {
+      "exchange": [],
+      "lanes": [
+        "NeuronKit"
+      ],
+      "state": "lanes"
+    },
+    "neuron-spec-seams": {
+      "approved": true,
+      "exchange": [
+        "b52a7a203c12dca08fd3fd1df8dc193c0f6b1dcb"
+      ],
+      "lanes": [
+        "NeuronKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "neuron-spec-seams-a": {
+      "exchange": [],
+      "lanes": [
+        "NeuronKit"
+      ],
+      "state": "lanes"
+    },
+    "neuron-spec-seams-b": {
+      "exchange": [],
+      "lanes": [
+        "NeuronKit"
+      ],
+      "state": "lanes"
+    },
+    "neuron-unused-imports": {
+      "approved": true,
+      "exchange": [
+        "3af7f9be08ee91c780ce3a3038f2748aeef370d0"
+      ],
+      "lanes": [
+        "NeuronKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "neuronkit-tidy": {
+      "approved": true,
+      "exchange": [
+        "ed6650e815d1a34995fe8a989ff146144181bf78"
+      ],
+      "lanes": [
+        "NeuronKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "observer-monitoring-parity": {
+      "approved": true,
+      "exchange": [
+        "59d1b6a5b6d42e3217e21e3cdc51734031680978"
+      ],
+      "lanes": [
+        "ObserverSink"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "observersink-defects": {
+      "approved": true,
+      "exchange": [
+        "3290dd2caf685b95c3adfa2b4478702ef55ac533",
+        "8c6e4d704363c208dd8c58baf70d8da3632cd090",
+        "c92d2bdb9a2979f8cbcf6cda77c83679860df1fd"
+      ],
+      "lanes": [
+        "ObserverSink",
+        "AriaMcpKit",
+        "moot-mgr"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "observersink-doc-sync": {
+      "approved": true,
+      "exchange": [
+        "264b5e5e7637f2c307f81dc96176e2ecc5415ee8"
+      ],
+      "lanes": [
+        "ObserverSink"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "observersink-r87": {
+      "approved": true,
+      "exchange": [
+        "c015b5f445f3dc8299e342f26188126594ff5959"
+      ],
+      "lanes": [
+        "ObserverSink"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "one-store-per-storage": {
+      "approved": true,
+      "exchange": [
+        "eb0238a2923e85953989cca30270e824aee7f7c4",
+        "e2290b2904c2238fcefb5656471753edf3ce1819",
+        "7f8303e39dc29dfe1f935e4906a80727337a000f",
+        "1181b05ba36a1fadf3e9b1f713c2cdb881b34ab0",
+        "5836ca1036743b636d7d8a001eb89d79a1eabfb1",
+        "5c2c73abfe91d0366779a1378e1ee244d4654651",
+        "56d6339c99e712d9deda199b2cd6b8d4d63426f6",
+        "221b0b3243d66bb45a2ed266a2d32529a17a603b",
+        "c8d2fc0ae7d576020dc4e771e01806dd74a4a254",
+        "7e3f3bc3b10e26dee0ea5449f85947ebf62e8ee4",
+        "6d1fbd36c871b7f6e31ff4ba4a097c93fcc7e8d2"
+      ],
+      "lanes": [
+        "SynapseKit",
+        "GeniusLocusKit",
+        "mootx01",
+        "CorpusKit",
+        "AriaMcpKit",
+        "aria-mcp-server"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "one-store-per-storage-step2": {
+      "approved": true,
+      "exchange": [
+        "a7d9d3ffdf4d84d9d899777b472fa962061e31a2"
+      ],
+      "lanes": [
+        "GeniusLocusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "one-store-per-storage-step3-prep": {
+      "approved": true,
+      "exchange": [
+        "ca0d1d5cbf1ce12ee653de26a684596c9f1c2ea4"
+      ],
+      "lanes": [
+        "CognitionKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "one-store-step3": {
+      "exchange": [],
+      "lanes": [
+        "SynapseKit"
+      ],
+      "state": "lanes"
+    },
+    "one-store-step3-prep": {
+      "approved": true,
+      "exchange": [
+        "851979618ba01c74af78ffcbc316efb2b6821c4f",
+        "445c35c76e54376e902ac302d4c99ae5d0f58f01"
+      ],
+      "lanes": [
+        "CorpusKit",
+        "GeniusLocusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "onnx-runtime-load": {
+      "approved": true,
+      "exchange": [
+        "adabfc20c03524e866f51783cba36e5d660635d1",
+        "64626442d551742b818505af1bc1d0552db61b1c",
+        "939325e31dc33159a7cbc495d754dcedd2d0e7b2",
+        "d019fae593f4dc0424742b3e8583ff7bde1705f5"
+      ],
+      "lanes": [
+        "OnnxRuntimeLib",
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "openraw-keyhex": {
+      "approved": true,
+      "exchange": [
+        "8acb8ffa6d0350f8809851f7c2013138ef7942fb"
+      ],
+      "lanes": [
+        "EstateEncryption"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "p14-derivation-sync-red": {
+      "approved": true,
+      "exchange": [
+        "0ae06abdd4f5b22b5a84b4d632010b7c19121b35",
+        "5dc48fdd824908988d4cc002a856af08926d5a95",
+        "b69dbd3e43c87da767772090273a9c656fd4be98"
+      ],
+      "lanes": [
+        "GeniusLocusKit",
+        "ConvergenceKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "p14-derivation-sync-red-tests": {
+      "exchange": [
+        "b9aaaeadcb8c9146a8f018ae756bc18db7306261"
+      ],
+      "lanes": [
+        "ConvergenceKit"
+      ],
+      "state": "lanes"
+    },
+    "p14-derivation-sync-red-writelocal": {
+      "exchange": [
+        "d7cd0d94ff6e9b984bc15fc7fd21489acd043bb8"
+      ],
+      "lanes": [
+        "ConvergenceKit"
+      ],
+      "state": "lanes"
+    },
+    "packager-quote-scalar": {
+      "approved": true,
+      "exchange": [
+        "8301d2e014a22333e2d9c4ec7374931d641cdc01"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "packager-raw-keys": {
+      "approved": true,
+      "exchange": [
+        "0d1f67f69da94443c0dfdb4e12858cda2f2be67d"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "packager-scalar-types": {
+      "approved": true,
+      "exchange": [
+        "699ceee9fe9e5ddfe186166f8b8e0bd527c85024",
+        "2ca5e183a4bb866661a11aee5f8aecf8289b7d69"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "packager-yaml-keys": {
+      "approved": true,
+      "exchange": [
+        "e8ce6ea13077870ec09a2bac288f164b3e1469ac"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "pairing-dimension-trap": {
+      "approved": true,
+      "exchange": [
+        "6868551c16d93b3637755d6a4c6ab511ee73d77a",
+        "812784b5fdf7fab7cf64e70d99f65356da753d04",
+        "14e6eb16e32922903c7f07d1b0ce8e6e364fe16d"
+      ],
+      "lanes": [
+        "ConvergenceKit",
+        "Mootx01-App"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "pg-estate-reopen": {
+      "approved": true,
+      "exchange": [
+        "a4ae8281b9a875e99e94cb4329bdc14021edae98",
+        "96035c5489daf037edf393199c6d6154aef4c267",
+        "edfdfd0466fd8c32666e13bf76060ecc420a3615",
+        "e59f3f61ccf228c594ae8f7f2f1fd80b38a5b1df",
+        "2ce4a7c17c437e7b7e00802e8f03535c56328245",
+        "e4679e5660c78e2d80d2bb42a2c1c6cd8b79b7e8",
+        "a6c91e4c1e90834d36b16dc7c251b622241d3951",
+        "0de0624864b6aa3be289b625c12066904fcd164b",
+        "4b4e57cf339e69a67ae29e87593e784a6471e7a2",
+        "48bf9a5b9c6c86468ebc9c239e70320f5500fe7e",
+        "b896f9f7cd69ae94d3f83a6d232684a681337141"
+      ],
+      "lanes": [
+        "tooling",
+        "PersistenceKit",
+        "aria-mcp-server",
+        "LocusKit",
+        "GeniusLocusKit",
+        "mootx01"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "pg-seed-redact": {
+      "approved": true,
+      "exchange": [
+        "67010d9aa465d5fc4053d49210bfa6dd71fcc3a1"
+      ],
+      "lanes": [
+        "AriaMcpKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "pg-test-support": {
+      "approved": true,
+      "exchange": [
+        "c7e35d83e79a20e5e52f7e9e4b38161f0ab4997b",
+        "ca92ae503c08655df6b214c98e09ef99ca3e0cba"
+      ],
+      "lanes": [
+        "aria-mcp-server"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "pg-timestamp-exact": {
+      "approved": true,
+      "exchange": [
+        "d14954ec6a674e62c4e9d6f71abf878e4e9b1b14"
+      ],
+      "lanes": [
+        "PersistenceKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "pg-timestamp-range": {
+      "approved": true,
+      "exchange": [
+        "1b51ec1ff2a5ec54bf4a5745472652f357fb71ce"
+      ],
+      "lanes": [
+        "PersistenceKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "pg-up-lc-all": {
+      "approved": true,
+      "exchange": [
+        "dd8e988076bfd2e757277e71de73657282b4be5f"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "pg-up-lc-all-linux-check": {
+      "exchange": [],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "lanes"
+    },
+    "pg-url-redact": {
+      "approved": true,
+      "exchange": [
+        "2f51e0481f72a00af1415856808409d5c12c0e8a"
+      ],
+      "lanes": [
+        "PersistenceKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "pg-url-redact-tail": {
+      "approved": true,
+      "exchange": [
+        "f094734ffae2dde42f0932aa48ce61940dcafca8"
+      ],
+      "lanes": [
+        "PersistenceKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "pg-vector-generation": {
+      "approved": true,
+      "exchange": [
+        "39909b47f3fe95a806b6f5ae1f63def23c374180",
+        "6d7dd84077da4ff3fb2999f95124eb1ab9b02aee"
+      ],
+      "lanes": [
+        "SynapseKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "pk-sqlcipher-doc-facts": {
+      "approved": true,
+      "exchange": [
+        "e0c298f188cdae16538201b4466a91f5b58a7118"
+      ],
+      "lanes": [
+        "PersistenceKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "precommit-hook-hole": {
+      "approved": true,
+      "exchange": [
+        "634ee1cdc0311077559ffb351310bed0cf7c271a"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "preencryption-orphan-guard": {
+      "approved": true,
+      "exchange": [
+        "77573a82f427dace7f1ea65bde780a1e6f3a230b",
+        "7339451719a805a2779b84ac0f24025abdf25676",
+        "6f0bbc77578c9540f54e7a7ed0b18aebdde83cb3",
+        "54eeff6c13bbfb6f454c3caca3cb29dfd70e665f",
+        "baa11bddeb6f5fd7f8a891cc0fcfce40d6d2f080",
+        "909ab0c895f682229846faae10d13b56ee333170",
+        "aa9f1aeeeaf17e20c0edee81976b76d7131f9d6a",
+        "e5cd078102755e7070913d3c9c1c3e3f7c89ac0b",
+        "6ed492b71c6e8552efc055f2c44dc7b1e7f7ef5d",
+        "faedee25e8974aad2c206763fc3b15e770d5197b"
+      ],
+      "lanes": [
+        "EstateEncryption",
+        "tooling",
+        "mootx01",
+        "PersistenceKit",
+        "GeniusLocusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "preencryption-orphan-guard-3": {
+      "approved": true,
+      "exchange": [
+        "eea94d8cc41b4ca0d8a51d783295be6f0d37d7a2"
+      ],
+      "lanes": [
+        "EstateEncryption"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "preencryption-orphan-guard-r123": {
+      "approved": true,
+      "exchange": [
+        "64d28f4704ca2619e2badf98da2a814080fdb4fb"
+      ],
+      "lanes": [
+        "PersistenceKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "private-doc-citations": {
+      "approved": true,
+      "exchange": [
+        "1129b51a2b46f6c34b41b11dc0b04aa7dfaa8cd5",
+        "efee5452125b10e70575e3f547d157d0930771fe",
+        "ea3e66fc85664a68b9444418dd9a9f9af822da25",
+        "1e21e125c51f46777d7787ad5e54eb2d367f3e5d",
+        "3bcf44d21f60006c1ab2ad88715f4e432e51aada",
+        "e20345c8729a813dfc7f2ba60f1c3d0bfe6a9bec",
+        "322e226476b23c1f482575a8517b58a910a6725a",
+        "0b4c29cf85878575a449a04c8d4d16e85fd420dd",
+        "643c17a7c49f5296c7cd44fcf91012f2b8653a1d",
+        "e0d6cf4c72a7d85ec55127226b0e1f2e9e0e0354",
+        "9920f3531a5c7223040b17ef89eb52cbf4cd038a",
+        "bd7f9cfcdb399790faee6361416f60fec20057fd",
+        "6cee955dda687e352ec2aa4cbeb3e901ce360443",
+        "1fe215ee8f1f9179cdd4bc43cd012c0c97d00093",
+        "0b73879d1711415d2cec3103afdb910f63a3eecc"
+      ],
+      "lanes": [
+        "tooling",
+        "SubstrateML",
+        "SubstrateKernel",
+        "PersistenceKit",
+        "SynapseKit",
+        "LatticeLib",
+        "CognitionKit",
+        "mootx01",
+        "VaultKit",
+        "LocusKit",
+        "AriaMcpKit",
+        "moot-mgr",
+        "CorpusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "private-doc-stems": {
+      "exchange": [],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "lanes"
+    },
+    "private-records": {
+      "approved": true,
+      "exchange": [
+        "0d2f995ec76f4e948d7c93bf2369386e7e871680",
+        "a507e0d594e465bdf68eb90388a6b3f2413c6160",
+        "819da0da092505402f6b18527c6785f6dd2f2a31",
+        "d7b3e6b03a7d643ecb34b8bdf3536a2d2a588256"
+      ],
+      "lanes": [
+        "tooling",
+        "Backporter"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "public-docs-cli": {
+      "approved": true,
+      "exchange": [
+        "424d8767d8f89ef0658cbd1080ffda1ae1d645e2"
+      ],
+      "lanes": [
+        "mootx01"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "public-docs-prepush": {
+      "approved": true,
+      "exchange": [
+        "680c8da46fb7d2f3346990e0bc1d46fdbffcd1ca"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "public-docs-sync": {
+      "approved": true,
+      "exchange": [
+        "bafb55edd5d8fcc76587f8ad49514734012cb36a",
+        "8746a9e4f62300bbad007aa5e5a86acf424bdb8b"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "public-links": {
+      "approved": true,
+      "exchange": [
+        "6382c95fc93036b0158e8a5dfccc22da8d278899",
+        "4650bf65640ca11b983b2f1e22e1f5081c408874"
+      ],
+      "lanes": [
+        "tooling",
+        "Backporter"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "public-links-k56": {
+      "approved": true,
+      "exchange": [
+        "3b7bac30d475889e6431490aa9fcd4768dbaf0a3"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "public-path-allowlist": {
+      "approved": true,
+      "exchange": [
+        "b1a87e5f93d22e9ae6880ad7ab28a9b4bf797665",
+        "33a304bfdc3e7640bd91635b6cf22bbd29d21c51",
+        "ac21bc2d66efeec0fc8d4c15293073cf7b7e442b"
+      ],
+      "lanes": [
+        "tooling",
+        "EstateEncryption",
+        "CorpusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "public-path-allowlist-lows": {
+      "approved": true,
+      "exchange": [
+        "3d0b06c1f9acf2ad88667f1dc973c5726442f499"
+      ],
+      "lanes": [
+        "SubstrateML"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "queue-sibling-residency": {
+      "approved": true,
+      "exchange": [
+        "7a3794b5c6f38c470877f88d222f865ec9597b63"
+      ],
+      "lanes": [
+        "PersistenceKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "queuekit-drain-required": {
+      "approved": true,
+      "exchange": [
+        "dd37dfaf994ebd3030d1067cf1df12afbb5b7882"
+      ],
+      "lanes": [
+        "QueueKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "queuekit-review-defects": {
+      "approved": true,
+      "exchange": [
+        "0fdcf631000218dbc5f64bf9f28eb3d142ff4544"
+      ],
+      "lanes": [
+        "QueueKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "queuekit-watch-drain": {
+      "approved": true,
+      "exchange": [
+        "ac89ef5823d66c0d98636014afb2d40d610505f5"
+      ],
+      "lanes": [
+        "QueueKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "quote-scalar-doubling": {
+      "approved": true,
+      "exchange": [
+        "318739cff668f060804e44d5148451808c407beb",
+        "10a7f10ca9ce098d436036aaa15cfb8892c64e88",
+        "593eda893ccc9b96dfce6ee606e8f20442779089"
+      ],
+      "lanes": [
+        "PersistenceKit",
+        "AriaMcpKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "r32-followup": {
+      "approved": true,
+      "exchange": [
+        "79c447f93cdd4081ee5861d603fff8e7706aa0fc"
+      ],
+      "lanes": [
+        "GeniusLocusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "r38-empty-arm": {
+      "approved": true,
+      "exchange": [
+        "0946d4e38c71791d83b0cd280ec4c2af439eb794",
+        "a0f52f5f9ff5a4536baaae9399e7c95872452d3b",
+        "903218cb42c03d0cdaa6335bdc46a23258498591"
+      ],
+      "lanes": [
+        "mootx01"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "r43-sqlite-comment": {
+      "approved": true,
+      "exchange": [
+        "e9873005e6578ddec71863180136396c18139e9f"
+      ],
+      "lanes": [
+        "ObserverSink"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "r78-db-create-order": {
+      "approved": true,
+      "exchange": [
+        "cc13e63a69aba2894aab52ece60bde94aa17bea5"
+      ],
+      "lanes": [
+        "mootx01"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "r78-scan-all-stores": {
+      "approved": true,
+      "exchange": [
+        "d79f67434b1a2a72bf87cf41248c8320e4ce79d2"
+      ],
+      "lanes": [
+        "EstateEncryption"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "r78-test-comment": {
+      "approved": true,
+      "exchange": [
+        "5c174b50bd188770abd6e5f61b196daae5a6b676"
+      ],
+      "lanes": [
+        "mootx01"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "r79-restore-stderr": {
+      "approved": true,
+      "exchange": [
+        "8a95813de039e7d169030367afda48f6feac97b2"
+      ],
+      "lanes": [
+        "moot-mgr"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "r80-developer-trait": {
+      "approved": true,
+      "exchange": [
+        "5e6ccef46a3ee02e8f58d45a973de7e63763d618",
+        "4a8cca51ed0788b4bd5c62937a4c9ecd90d5af26"
+      ],
+      "lanes": [
+        "tooling",
+        "GeniusLocusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "raw-distance-lossless": {
+      "approved": true,
+      "exchange": [
+        "addf856594b0c4ab9f09066b596b36e976a01f09"
+      ],
+      "lanes": [
+        "SynapseKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "recall-tombstone-filter": {
+      "approved": true,
+      "exchange": [
+        "2ed31b6329fbcd284972f1330472ab8237da2537",
+        "711c144675baa8ae9388a2341937e4923791c78f",
+        "40a2d1552fd428e13d5c0d48a1c0e7791575b158",
+        "7c390dbdef26c107ad883e642b96b9bd34d28ef9"
+      ],
+      "lanes": [
+        "CorpusKit",
+        "GeniusLocusKit",
+        "mootx01"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "recall-tombstone-filter-4": {
+      "approved": true,
+      "exchange": [
+        "951b7a25bd994ad370b447db7f7a863a23c911f6",
+        "48404cad87040be9ca4730b1f63e0b91e697f284",
+        "6ce9ad5e947265402ee448d496298c674e4bf33b"
+      ],
+      "lanes": [
+        "GeniusLocusKit",
+        "NeuronKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "reference-index": {
+      "approved": true,
+      "exchange": [
+        "c807f515c6fdb7c04904e9734cb2b13ba968aafd"
+      ],
+      "lanes": [
+        "Designer-Moot"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "refuse-before-write": {
+      "approved": true,
+      "exchange": [
+        "0077fe1a899cfec84ac921eff4f5c350557de9ef"
+      ],
+      "lanes": [
+        "GeniusLocusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "regen-help-neutral": {
+      "approved": true,
+      "exchange": [
+        "417b757485988caf21c3e96c212e69438170b6dd"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "reindex-refuses-historical": {
+      "approved": true,
+      "exchange": [
+        "cab11784b2a3f52f92e66468b4320018e338870c"
+      ],
+      "lanes": [
+        "mootx01"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "reindex-swift-pin": {
+      "approved": true,
+      "exchange": [
+        "f44cf6bddbc8fa5baf7d9102d6a470a40b12b13d"
+      ],
+      "lanes": [
+        "mootx01"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "removal-stateless-rows": {
+      "approved": true,
+      "exchange": [
+        "c473317560425a35b3d78d51333738a2f9aa28b5"
+      ],
+      "lanes": [
+        "CorpusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "removal-trainable-rows": {
+      "approved": true,
+      "exchange": [
+        "c6746c78c2634e2aa15842766b76691aad37eb4a"
+      ],
+      "lanes": [
+        "CorpusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "resident-ledger-config": {
+      "approved": true,
+      "exchange": [
+        "e5a28107d528cb1c559981e9624599acbc57e140"
+      ],
+      "lanes": [
+        "mootx01"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "retrain-basis-outstanding": {
+      "approved": true,
+      "exchange": [
+        "8e26871c3cad297b9a03bcdb10b24143032149db"
+      ],
+      "lanes": [
+        "MootIntentKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "review-items-contract": {
+      "exchange": [],
+      "lanes": [
+        "SynapseKit"
+      ],
+      "state": "lanes"
+    },
+    "review-items-core": {
+      "exchange": [],
+      "lanes": [
+        "SynapseKit"
+      ],
+      "state": "lanes"
+    },
+    "review-items-tests": {
+      "exchange": [],
+      "lanes": [
+        "SynapseKit"
+      ],
+      "state": "lanes"
+    },
+    "rulings-docs": {
+      "approved": true,
+      "exchange": [
+        "3d4b4d42ac10fbd6ff54622dcfa11f0cb999c829",
+        "c0c3b14bf456d313ba346a1305c21c68410a6660",
+        "407e7f1664e3c291ebf57a789debb8668c069c48",
+        "5daa6dd96250804477c86aacf50fa234c937eb55",
+        "de8efbdf098e2ac8addcebd0de99140a557472f4",
+        "bcc38578a6b6599f314037ee6901ae379483af94",
+        "196063aa56c8dd018b3ad544fd3ad1827d357c91",
+        "6766bb575a0f1ad936174637dfeefe472998ca43",
+        "974d73f8518f990ba2ce0b13bb92f55d3dae6ab1",
+        "0957c6f7cf5ab0dec37a456d849eeddde311aab0",
+        "933b2e1cad514d78a20c7bc3f512d5c64dbb7209",
+        "16477c7cfb0f2b5e9ca4a30903b602641c5b838f",
+        "8624ca229a92a1342788b2921751011769a332d7",
+        "6a04e57a3d2cb71ed8790f332eb0ff5779d33fc2",
+        "5476762a80d73ef3645308aeedd3edef4e37a060",
+        "12aab32e0f90ce6e103247eaa113f6947f482292",
+        "f160824d9d68c14365e571ff2f2ba7f8578bda8f",
+        "fd4d1ba015c0472aeec7d2c0a5f221e69fddd708",
+        "355b2bc82e20fe8a92285a5e5da05ce94b0b8287",
+        "22d07d52c37ee04bcf6bfd7adf57e6dd0a1082bc",
+        "f3c008dd79b67f6c263f24c95f7cc4c5dcee5fc9",
+        "1438f86c1fe517e538b013a5c751b871841f8dd1",
+        "3bec14228f3366cab2a6a935f827c3f8af72dcfb",
+        "33b868594ab9099b3be0b2dc54987a5432dc3a0d",
+        "6f46c40893d7ba511e4dbf421d8fa32625f08e0b",
+        "c1e4cca5558dd3fbc5c0d05a800fb5778cb43331",
+        "053467b26a75fb20411066ee0a45b36a320cb8c9",
+        "97f61e929d8dadc1b46a954fead0216ef92dd50b",
+        "75b7f2c324d11364833f2cb057de88b9fcb7b1b3",
+        "06e280300b2c2d888445c45708ec65bb34e64439",
+        "17fda5ea0b1604f16104489428630f0f34d22526",
+        "c1843c81e36f6df16510b7522596e17fa39b08d3",
+        "31e64eac0016d1eaa73b1e048f3ac0858ffaffe4",
+        "6bd2e8433f8edd23602eef74ab280bef542d8565",
+        "cbd162d750d835b4add5aed11b3afa7a6f289fd2",
+        "7fa3c78f6196417497a2b851f134c6ba446e903e",
+        "e002cb7b62b1fb1d11ce4835513613eae72e356a",
+        "a4c34ef0d17f7f3366db5e17cd43edefc390a513",
+        "c39857181b7776adb8d48be6fb33d5eca911d2b8",
+        "51373a06dae7c4d56fccf496f409384352afadbd",
+        "f980786443ddf1ecdb8b2fcbf86ad0be4d5ac72d",
+        "94c48a90ad1ffaade0509076b301919f2609a793",
+        "a9d9f9318d7078f2ab794126fbdf896573c28a45",
+        "c930bedc3695a8ca5ef2f1095278198157fa617b",
+        "4fb8b9e622ce591cde475c0dc3e80219c1f41bc8",
+        "8fa4bd0cc97849bf08a3dc811dbdfe809f6908f2",
+        "3b654476cc1bc8db6c9a6f739cc3526dae2705a1",
+        "de40af9c22b4123d71d5f9bd971d2b5f9bb6e383",
+        "d6e0bb4d57d77007a62da11ebdd0dbfc80fb9053",
+        "2b8225bfc8a609925e07d4dfc283bb502889cffd",
+        "f7be9d5277c635c26bec1e5f52e86a6615f28443",
+        "f8b1715a7df9f8ab0a4a2e780158ae18df9c0572",
+        "bd196e917178c6a2a44cdb76743fbec369e9eeb5",
+        "af737afed07b09d592d1030891cf419da6458277",
+        "46cdae4c81a473caa610a5a5f8305cd7ac8d9531",
+        "c006063dfc6fdbedd26d232d0965df2ce17e61c9",
+        "78cde9652fd9c16605de570117928cea6355e47a",
+        "cb42e2d4f3d4cdb0897982711fa955eb29052822",
+        "3c474d684e41afa3d6de34b2916b8a5cda5664bd",
+        "b9765a036da6ebc3771ef63ea00f77ce80542dbe",
+        "19dc656048bb47e282f5d93b7f37b3a1180d2c2a",
+        "a5ae7621cd7369bfbeb447863349c1e0b2f08cd2",
+        "501bf45a3c35c877f1ed8160fce57e784f03256c",
+        "5f1fd267d46db0b3adfb8653bd34ab9f91646e78",
+        "51c132d4fac9ec3e0b1fb0240ce758a8c22321c5",
+        "c87bfd73ae89d58284bc112a046a05b8f45b2007",
+        "3f82a347111cc05d42c5e421531ca71dd61c34e7",
+        "cdf99aeebc52859664571af22b6eb2d1d06e2e4c",
+        "0429116ad15b8405a9c81bbb1348823e4add9fd5",
+        "d26d2e26e1573c0ee35d68db6e213356891d9b7c",
+        "d6ef4d5c6acf12c02fab6da8c2ab42bdccd8879f",
+        "39f179d875d28ff9126cf644a3a8f0b70ad29d03"
+      ],
+      "lanes": [
+        "Designer-Moot"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "rulings-register": {
+      "approved": true,
+      "exchange": [
+        "96fd91160a6bde088253a52f31fead3cae668e8c",
+        "29dbcdf908caffab0234486ae4762c64019eb2e6",
+        "bbb972505f7f32c9ac0eb8f2e3ae3f686447ffd8",
+        "902734eb5e16161ae909eb025fd3292a4f0a8ed5",
+        "79446db9421a1e3e3f9ce050ec33160bc5e6f684",
+        "d9d47dfc473aa8361db56c7c5feb8c29f3ed13fb",
+        "ab5a3c6ccf962c1b68f07ba0f7607521260aed18"
+      ],
+      "lanes": [
+        "Designer-Moot"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "rulings-register-2": {
+      "approved": true,
+      "exchange": [
+        "3cf2226874b1842195262dd998ba8c2089078b39",
+        "cd58c688ac97e91066f0b2c2930014d07c2ef1bf",
+        "bdd120697785aea8df0d3c47919d909f8ccb89dd",
+        "a3067fcfcebc2a4aee61c00bedd3cf14a39f3c02",
+        "a786dcb88f06e3c212e366bca8993e75ece3b25d",
+        "2bfb693a11c58b57f73a35801931229d274b0029",
+        "6aa07c96be2761f0078c34bdcb50fea3d60801b1",
+        "8a69b06cca109bab6dc988244ef4a50e7f1c8d66",
+        "323fc6cd1599ef9bf044df82bb2f82e6663e7218",
+        "17bbf754749a1fefbe9bcff2e0e7cc3045179254",
+        "007a36e7e0ceacd3564774f939e51076428dc680",
+        "8b40f187a5d590353b1d40d5c5348bbcf5bcd0ff",
+        "8e94e660d7946584c6534076563f1773365802ed",
+        "de61bb87a3df69f077433912511420ca06284632",
+        "4f42844e859484ad41212b26cfee5732fe5b2f83",
+        "8a6f781ad798c27003bda3ef6668b5042ff7f492",
+        "d3dad33a4bba1490bd3909780ac4f54c91f5ca6b",
+        "f432246b026c09b0ef66c537ab83bb8921aff8f8",
+        "416a81794c40d51d9b88db26591fefa706d8ed18",
+        "99e5680421491579b7deef6459f9879dcf9989ee",
+        "24d877c1aba8dbefde1c66b48e68a56a4fb6801f",
+        "09f1e60a160513cfac82e0d7e719ce46ef82a7f6",
+        "91c5454d37964dcba1947fbbb2e24bfc881eb5ff",
+        "105e414005b9fb35563600a85fd8948b48335992",
+        "2d5e425f131ea9a7e5d1db2d74b0ed5d445cce49"
+      ],
+      "lanes": [
+        "Designer-Moot"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "rulings-register-3": {
+      "approved": true,
+      "exchange": [
+        "e66f958f719e4ca5cf9617d04e6e90073e3ba507",
+        "42cace76a23abd627a7ccccc123fea5a9c99fe31",
+        "0e5de7f8dd013549d407a78c7514e6653c48815a",
+        "f312a9bc6528bf62495965e24399cca1f35e1532",
+        "a38195e92f14e259a8f91f623388ba0c4ec754e4",
+        "9eb98328a441952eeb43463a34d5ae06559973d9",
+        "99607736e3c72342ee4b4315328a8293ff56012d",
+        "ffb5240d65349a91bf406800af12ac708ae73696",
+        "c606a3bad8fe0a09c4cfff05d2302c17c95e0d60",
+        "12ab1d3b89afd3ce437547718ff33036a6d87ee7",
+        "70a59f7714ee62520deb68a96e4afdf3d19f50ab",
+        "e8d18c96145da2196328bade1f9c0959a4822cb2",
+        "2dcb13480668d5916fd85f200e333352e1f4f5a8",
+        "8334bf9f378667bea3f9f914c957920eb18c1bd9",
+        "20ef0e091fa76d739496d8d33e43ab694e11859d",
+        "f593d8618e54de0f67139a33819fd12d9a187971",
+        "dd0418b3465591bc13c0514fdbd42ee438bb9ecd",
+        "46231e84e46e8fbe4e27ffc12ac5a2158bfd706f",
+        "96dd8aa4408c918fb406afeaae82353289e1a696",
+        "2c91737bbef590b78d978a00e6d355f7a2c45c21",
+        "76f8dc06195d376e45ab9e658a79e0b5bed9bdcd",
+        "ffb7c819c1996e7567365c71bc1caf1b7819511e",
+        "1db3ad8c53573834f2ebd687da5670d5e49cd42a",
+        "8f4767bcd984ba6a44b1ad92e619046ce70496b0",
+        "e6cbfea50954484c340f215cd5952c65348f35c9",
+        "686d355f7e85b9a1c52c489b9939df12d497f197",
+        "f61d41f4e53a66758022dd2765ba3bd95c8a3bad",
+        "c1fa916ff324893bf88425788cf4fdec673ad00d",
+        "acd2e38ba71fa8d0568992370d538c8e7de80f11",
+        "093f94d0af87fddbf5882239b9c7621ccd7a71aa",
+        "dbebe255672ad1af84511c808eb2066c0e2be261",
+        "3aceb1b0585171d76b770b34d6a4b5fc7e3edd39",
+        "8cbd461246d643363be5a93f2deace4cf8174897",
+        "6ba62841904bdafc484ed3b8ba57ae71e053d43b",
+        "0cf5021595c869e5124333cdd507e8b3c1b45cd8",
+        "acb14c1bfae2d331070c592c629219eca5871bd0",
+        "412c2aadd1be6ee7db9cc028008dd88e14914d6a",
+        "d5ed1b1b5129e57906793240888aebf1da39b3e0",
+        "802d2ec0fb774a1346ad2c4c52bbf07f9ba72892",
+        "b3922b80f06b23d65b8bd1b23d3f272dfbc1e582",
+        "e530ed877433891eeae0d20362c9e375caf6c7d6",
+        "6e66112f43aa7fd1bc5672aed8b205960b553ba3",
+        "06df5db609811ae19f72d59594e17f0ca45736b8",
+        "e7f1ee5deb0bca71e461b5389cb913bb0259adc2",
+        "0cd4a62d1ffa1b594788d6278766ad42eaa6f01d",
+        "acff6ccf1d108bae944a3443d891d55d4103d1c1"
+      ],
+      "lanes": [
+        "Designer-Moot"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "rulings-register-4": {
+      "exchange": [
+        "c91750352a079dd5cd314af00ef3cd17637a972a"
+      ],
+      "lanes": [
+        "Designer-Moot"
+      ],
+      "state": "lanes"
+    },
+    "rust-drain-logging": {
+      "approved": true,
+      "exchange": [
+        "720a0a2d01f5c4a285bde5704c35bf82b734f783"
+      ],
+      "lanes": [
+        "QueueKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "rust-sqlcipher-parity": {
+      "approved": true,
+      "exchange": [
+        "7baad5cb32829e141be4a5885d2e1bffc1aa4ce8",
+        "cb82cbaf34a4644da207136aaf8a24fd57ceb6a3",
+        "67c9f0c4ed44c73ffb2efdea5db177245e7239e7",
+        "5626eb099188e2ba78a51dd42659effcba29c0a1",
+        "ac176092a2e29c717a71c9a4ad8bf10db11b626f",
+        "3e8ce70bdd19848ec906e732f83093d2b8968a95",
+        "522f254cb8f02ae235feddb6c6833f4cc7c398d5",
+        "41d35b417fd87510c28efa4908ddb4378e49c9dd",
+        "90a24203aa6d87babe564b5254b4b6063b346838"
+      ],
+      "lanes": [
+        "PersistenceKit",
+        "EstateEncryption",
+        "tooling",
+        "GeniusLocusKit",
+        "LocusKit",
+        "ObserverSink",
+        "CorpusKit",
+        "VaultKit",
+        "AriaMcpKit",
+        "mootx01"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "rust-sqlcipher-parity-2": {
+      "approved": true,
+      "exchange": [
+        "a47ce67f0a50cc095e553bc79e580951f4725d63"
+      ],
+      "lanes": [
+        "PersistenceKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "score-facts": {
+      "approved": true,
+      "exchange": [
+        "85f2a74f6135cb12fdf1105e4199648861356988"
+      ],
+      "lanes": [
+        "AriaMcpKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "seeder-unreadable-config": {
+      "approved": true,
+      "exchange": [
+        "ef1b5dc0808c06bfe5fbbe53c733a1a60365b5e3",
+        "7510aa1f2cf5ad6dabf68788ddfc7d32731c993f"
+      ],
+      "lanes": [
+        "MootProductIdentity"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "setup-dead-state": {
+      "approved": true,
+      "exchange": [
+        "2376750bb368991239cd6c8fb70f2385dd50926c"
+      ],
+      "lanes": [
+        "Mootx01-Setup"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "setup-run-target": {
+      "approved": true,
+      "exchange": [
+        "f1a435fb407fe6f35b7d66858beee6e328e35a65",
+        "5dcbd317ede7eb901a9bc61e7fb8d0712fa546a8"
+      ],
+      "lanes": [
+        "tooling",
+        "Mootx01-Setup"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "shadow-reclaim-guard": {
+      "approved": true,
+      "exchange": [
+        "4a83b2f042fb03ba8704091a8a29b43f273b7da8",
+        "20ccd06bcf4d3f109a7e26e0572e8f217f1acd7f"
+      ],
+      "lanes": [
+        "SynapseKit",
+        "CorpusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "shard-keyhex": {
+      "approved": true,
+      "exchange": [
+        "090cd76199ddaeeb680d5dcd470c77f2872dab42",
+        "48f6a8e4e8a0a2d71d7f2e53cb69bf12d3b1f430",
+        "9005073ebeb3960cdc614eedf7a1bf4fe695f9a2"
+      ],
+      "lanes": [
+        "PersistenceKit",
+        "tooling",
+        "EstateEncryption"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "spec-sync": {
+      "approved": true,
+      "exchange": [
+        "cfa7a9f1a4bef9e5658c089e0d9ee828d5b0bb00",
+        "cbeb0784a53fe2ebce0bb14c013313474d301061",
+        "c8b3180e276de75b9e98f35a9e5b41cd0508f3fc",
+        "2725df0bd2246398d4c62275e8e4ba12d20c45eb",
+        "7b27234fd947ee9a96995147d3904a65464b5ec3",
+        "b3f6b620f7a4b3c8e0f7c1d99beb4cc6f8ce107b",
+        "e8c66f873d0b550232fd9c9d6f517a88335c97c6",
+        "4a3f9c8c64e3d37dada2c14d6192db4795d0c33b",
+        "38252ef28cb7d2d587ba2711285fd07be9d054b7",
+        "ef0b1bd1e23caddcdd3b35c5e3438dd0178600e3",
+        "45de5b909623e3ddce5b850a718c9b0fd220fda3",
+        "2d8da8b83702a7270e2ef44abd826175b3aeb9f5",
+        "cec596689fca31171b8b44e1ff627c2e5815f3a5",
+        "3f9708370517334cd017860d019f15a78e26e074",
+        "65ca87dfd269f4013a25a80c8ef9bcfc40e601ce",
+        "facd2436544714bda7e051e3d49a64e6ed59da7f",
+        "6b7cf2424b3a23f60bf19e86bde174da0c6bdf57",
+        "9cb9585b9c074b3173cbc52be36d4d28d90a0cec",
+        "0e0b9d4674f451ae4438b9dbd50286dfdf00ea9c",
+        "464817cbda3e292e6b2d1395e4017cd8bdb18ad4",
+        "2fb354888648601998566e9fafa96d1ba2dd02d1",
+        "4915a66da71430a723b25602a82118b97bd08e19",
+        "6a588973fa8ea7bf38157442e7d69f81a5b3b9a9",
+        "c98cc60a0769a51d21004999fcacc12212c6c26e",
+        "ff2a9c819d88f28957141f61942dd5b91056dd9b",
+        "e620d3aa84059e8a6df3d9c7696f4ffeb60d1743",
+        "2f284b94a83ddba2c3bbd5722dbfe73ae275a9e2",
+        "038d455580dfa79db70a59a9fc37e96b2f853be5",
+        "c3b038f11c3b0b55b703703ec7309ce8597db865",
+        "460604f03a2a57cc4b85c1c2101f29e716eea6fe",
+        "aba97316c10dc2cc30ad637fd4b0fd685fd91a47",
+        "9c08c0c03d8e8e7eff3cc30b446a84ead193bca0",
+        "48e713223e58ac2b40569b306849bc685f09845b",
+        "3a76b8b598f43e9e057ed4e72dd3a92f623f9a11",
+        "05828dbfe91e7a01430daf8412bd7ae326f67362",
+        "4589403ee884decfef15a01a7f9eab3050dcea74",
+        "6c0453ca174bf52261deb0bf39e996e70ebfd3d9",
+        "3376951e2e0983e4efb8e5ff6c05c7fb30ea22eb",
+        "24a8b972727f6aec4c25106143c44f5b08518d27",
+        "0f1cabfaa0db919ff2a10ab6794cc71774526cdb",
+        "81c3198ee3a782525adc3d6c47bfc45fbab01643",
+        "96524ae99c9d29e36c746092fa5ac270e1aa2d50",
+        "639822a432b12a332f8c48aced42318efe1615de",
+        "9395f9a983f96efb62fcbe35dbfc60f027b3a615",
+        "07369a81fa835bdeea95b06ea89c3c86a160eee7",
+        "d4fd4a0fb1d0e8a000d29c39cd22973713762461",
+        "a6b9241c62609992487ed52ec1a9257f8c74aa09",
+        "03d7bcf4fb7b7511c7317d2ec84793af48e90520",
+        "230681e45120c4818d7ded8cdc8206af44c41527"
+      ],
+      "lanes": [
+        "EngramLib",
+        "ContextDistillLib",
+        "AriaLexiconLib",
+        "FactExtractionKit",
+        "EstateEncryption",
+        "CognitionKit",
+        "ConvergenceKit",
+        "CorpusKit",
+        "AriaMcpKit",
+        "IntellectusLib",
+        "LocusKit",
+        "GeniusLocusKit",
+        "ModelRuntimeKit",
+        "LoopbackHTTP",
+        "MootFoundationModelsKit",
+        "MootIntentKit",
+        "MootProductIdentity",
+        "Mootx01-App",
+        "Mootx01-Setup",
+        "NeuronKit",
+        "ObserverSink",
+        "OnnxRuntimeLib",
+        "PersistenceKit",
+        "QueueKit",
+        "LatticeLib",
+        "SubstrateKernel",
+        "SubstrateLib",
+        "SubstrateML",
+        "SubstrateTypes",
+        "SynapseKit",
+        "VaultKit",
+        "aria-mcp-server",
+        "moot-agent-skills",
+        "moot-bridge",
+        "moot-math-speedtest",
+        "moot-memory-adapter",
+        "moot-mgr",
+        "mootx01",
+        "EideticLib"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "spec-sync-2": {
+      "approved": true,
+      "exchange": [
+        "3f6aaf9b6e88d6fd520338351c58d617e83e4d60"
+      ],
+      "lanes": [
+        "EideticLib"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "spec-sync-eideticlib": {
+      "approved": true,
+      "exchange": [
+        "d35c3cfc1ea4ac266154fef3ca9b4b6091298f24"
+      ],
+      "lanes": [
+        "EideticLib"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "spec-sync-version": {
+      "approved": true,
+      "exchange": [
+        "1517dd32c8d527625fb3fd00fa86919a6c317159"
+      ],
+      "lanes": [
+        "EngramLib"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "speedtest-results-dir": {
+      "approved": true,
+      "exchange": [
+        "b160999e58e355950b8a281f8ac91e63f50d0f25",
+        "e8ef621588da499f6c26192299e0685418dcefc8"
+      ],
+      "lanes": [
+        "moot-math-speedtest"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "splitmix-next-rename": {
+      "approved": true,
+      "exchange": [
+        "5fdcfc12b3ec61061098936142214e21fad810d0",
+        "1d34074d8694e37a34ff5fd0efd8dde207232a4c"
+      ],
+      "lanes": [
+        "SubstrateML"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "spotlight-parse-defects": {
+      "approved": true,
+      "exchange": [
+        "068c7de788e05f80bafc9be78b65b79f7e6972de",
+        "21cb3059f6a0557b252cb6912d515b5253d5e746",
+        "ef0aff1cc1dceba2268a3d646f65be9c8cce04c4",
+        "00b1f224423ca9e100e571cc7fb4128f2fcb9a9b",
+        "cba95191e89ae87b232d503a0ade389afe4e5a5a",
+        "2820128899e277ad755e0dd9403cef9b4bc4a012",
+        "3341f6663011db9541ac5c286fdb1707a9bc264f",
+        "97bbf229ed85d0429d1db9624c3840552679cfe1",
+        "e5cdcdf059f2e27e6ee8cfe94eb85d1d5ba7e57a",
+        "b9fce8fda8bd1c1adfdaeef4c59d5430c4272a9b",
+        "3d734b317d6fea84c539058aab030fff3b8670b9",
+        "9ce27bf88ceab7019b9eafe7729101fa289891bf",
+        "a54655bd1f52daba90a3c38db2e37a1b6dbce8c2",
+        "5e59e6851ff4de0c7b930ac3543fc7c89430faba"
+      ],
+      "lanes": [
+        "MootFoundationModelsKit",
+        "LocusKit",
+        "SubstrateLib",
+        "ConvergenceKit",
+        "GeniusLocusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "spotlight-public-only": {
+      "approved": true,
+      "exchange": [
+        "38337778c76e2583830ad10cb2305ac523f32b1f"
+      ],
+      "lanes": [
+        "MootFoundationModelsKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "sqlcipher-lib": {
+      "approved": true,
+      "exchange": [
+        "9f099dad7d55cb3f2695b49d3ae704eeee76bb98",
+        "0fe1f080e809719271935d53a978f6de0a85fa7f"
+      ],
+      "lanes": [
+        "PersistenceKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "storeblockhandle-flake": {
+      "approved": true,
+      "exchange": [
+        "c4d2c61a4882fb6c985fd23f782672fca9d38c6c"
+      ],
+      "lanes": [
+        "SynapseKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "streamid-validation": {
+      "approved": true,
+      "exchange": [
+        "0308a64f157f656763454d0fa3c4deb4af48c302",
+        "8d5adce4913a1518868edcd22dbd756a2479be0a"
+      ],
+      "lanes": [
+        "QueueKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "substratelib-parity": {
+      "approved": true,
+      "exchange": [
+        "fd9395b33a9605b36f3821f8d55976facf55004b"
+      ],
+      "lanes": [
+        "SubstrateLib"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "substratelib-parity-tail": {
+      "approved": true,
+      "exchange": [
+        "73fe35f27643960d846bf79cac00b83b33e3ce0c"
+      ],
+      "lanes": [
+        "SubstrateLib"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "surgery-quote-scalar": {
+      "approved": true,
+      "exchange": [
+        "80177c105b70d15a934fbf4e126fbd544bbbaf88"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "synapsekit-review-items": {
+      "approved": true,
+      "exchange": [
+        "f300bae890ae6248731c9ff4cdd92a19e997be23"
+      ],
+      "lanes": [
+        "SynapseKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "sync-dark-client-delete": {
+      "exchange": [
+        "bd6b0eddc6879c66fbdc018932294504b80550b1"
+      ],
+      "lanes": [
+        "Mootx01-App"
+      ],
+      "state": "lanes"
+    },
+    "table-name-i21": {
+      "approved": true,
+      "exchange": [
+        "05f07dbeb99a3c5ce5c3577eea282e0ef453f042",
+        "2b4b19fbe666d58d7648e93c4500f1f825ad0339"
+      ],
+      "lanes": [
+        "mootx01",
+        "AriaMcpKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "table-name-i21-step1": {
+      "approved": true,
+      "exchange": [
+        "9f45b3d04bd70cde7fcdebb518bd30ba98ca06a4"
+      ],
+      "lanes": [
+        "PersistenceKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "table-name-i21-step2": {
+      "approved": true,
+      "exchange": [
+        "2fa45151b001749f53ef946b272e7439668fef6c"
+      ],
+      "lanes": [
+        "PersistenceKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "table-name-i21-step3": {
+      "approved": true,
+      "exchange": [
+        "5696eda1d65f5cc77d4b530aa2cd943916e13bbb"
+      ],
+      "lanes": [
+        "PersistenceKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "table-name-quoting": {
+      "approved": true,
+      "exchange": [
+        "809646412c18ed410dcd9e52306959bb8ed5eda3"
+      ],
+      "lanes": [
+        "EstateEncryption"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "telemetry-seconds-parity": {
+      "approved": true,
+      "exchange": [
+        "4ad4f1500ddc6eb97846968caa495f8180fceff4",
+        "8cecd1adbfdeaa364e8fc8a9470b34a382acdf63",
+        "05fb416abc6ced39db9ebd47f5a153b9e9533870",
+        "da0a2a6422ca7d7cc060c6028d90d1b7795b0587",
+        "62eb6c2dc4bb287efc8e4792f4229279887ac892"
+      ],
+      "lanes": [
+        "CognitionKit",
+        "ObserverSink",
+        "NeuronKit",
+        "moot-mgr"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "telemetry-seconds-parity-a": {
+      "exchange": [],
+      "lanes": [
+        "NeuronKit"
+      ],
+      "state": "lanes"
+    },
+    "telemetry-seconds-parity-b": {
+      "exchange": [],
+      "lanes": [
+        "NeuronKit"
+      ],
+      "state": "lanes"
+    },
+    "template-count-comment": {
+      "approved": true,
+      "exchange": [
+        "ffc5fd716527e8a2b4f7fe2ea259b1357614b0d0"
+      ],
+      "lanes": [
+        "GeniusLocusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "test-name-parity": {
+      "approved": true,
+      "exchange": [
+        "4f9a2345d7c13437341ff874d6f34ff7099b746d"
+      ],
+      "lanes": [
+        "EideticLib"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "test-name-parity-2": {
+      "exchange": [
+        "d3aabfaaf6732dabc18b447ab8c2c105978650d4"
+      ],
+      "lanes": [
+        "NeuronKit"
+      ],
+      "state": "lanes"
+    },
+    "test-tempdir-cleanup": {
+      "approved": true,
+      "exchange": [
+        "91f383dde31d5ba559b890c6c0af7f31fb879e74",
+        "3890de224ecec52647b0ddadf4df15e1816ed2d0",
+        "ba385da5ba29867663f382232faa92e171d0ab88",
+        "2e9506cd91f8a6c37243490007f776b72aab74f4",
+        "8a19d1a7683a27b54a0387e3f9017d85f67af328",
+        "f4cfb91e367104496bb4da7d55b139cf98899885",
+        "35642780d7d1320934684680210b1198f10bfd2f",
+        "77efbf63625c5d07fb5660552daf23af25ddcf09",
+        "80a73063ae6377e3dfa6c8786174e785fa1b866a",
+        "7c652e08cf56a7622b477ff78ca21d3cbb9bf951",
+        "2c51f03790058d233541fed6b415bbed368017a9"
+      ],
+      "lanes": [
+        "PersistenceKit",
+        "SynapseKit",
+        "NeuronKit",
+        "CorpusKit",
+        "AriaMcpKit",
+        "GeniusLocusKit",
+        "LocusKit",
+        "LatticeLib",
+        "VaultKit",
+        "mootx01"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "test-tempdir-cleanup-2": {
+      "approved": true,
+      "exchange": [
+        "77cd3a83c6d9c5ccc0ab540eab348590b50bdcb9"
+      ],
+      "lanes": [
+        "LatticeLib"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "tombstone-followups": {
+      "approved": true,
+      "exchange": [
+        "e6b975f6f5cc61f56d32080c4831b513baf75cd9"
+      ],
+      "lanes": [
+        "CorpusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "tty-password": {
+      "approved": true,
+      "exchange": [
+        "c90c8debfb01712a0270abc3905f95dd528074b7"
+      ],
+      "lanes": [
+        "mootx01"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "vault-blocked-deletions": {
+      "approved": true,
+      "exchange": [
+        "f39962f60829212a7f4fcb1456a26497f7fc7491"
+      ],
+      "lanes": [
+        "VaultKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "vault-dead-paths": {
+      "approved": true,
+      "exchange": [
+        "2b969da271320bc6a3d674f05da192ffe70f714b"
+      ],
+      "lanes": [
+        "VaultKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "vectorstore-test-support": {
+      "approved": true,
+      "exchange": [
+        "94fea7eeb34ef2f402219e792413fd2edadb9fd4"
+      ],
+      "lanes": [
+        "mootx01"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "venue-licence": {
+      "exchange": [],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "lanes"
+    },
+    "venue-modelruntimekit": {
+      "approved": true,
+      "exchange": [
+        "ea4ef579d8cf06d2dfa3db3d9aaa0e04135ab596"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "verb-clock-edge": {
+      "approved": true,
+      "exchange": [
+        "a4048788ef8927e092c3d3014c23fa0115e527ad"
+      ],
+      "lanes": [
+        "LocusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "verb-clock-edge-revert": {
+      "approved": true,
+      "exchange": [
+        "fb6b9527b70ac716561363edf9a29c55d64a50be",
+        "d641dd13ace522f1f4b7df2bc4f233d16682f3dd"
+      ],
+      "lanes": [
+        "LocusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "widget-snapshot-empty": {
+      "approved": true,
+      "exchange": [
+        "f6ac3e88cb8d57baa020c50ad37f8830f859094b",
+        "3d4ecf87b9454b29ad77b2c16f9b05d0310425cb",
+        "5f8d11d0fb1c3670dee21900e3757fc210abb190",
+        "2f5cee9805af7443dac22b88571e83f1b9ad19dd",
+        "521dd6b3cbac98bc81654c6a29d6e31d6fa52ff4"
+      ],
+      "lanes": [
+        "Mootx01-App",
+        "tooling",
+        "AriaMcpKit",
+        "MootIntentKit",
+        "Backporter"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "windows-cross-check": {
+      "approved": true,
+      "exchange": [
+        "36f0c1886b66144914c7b33c1413c0ce40ee179b"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "windows-make-route": {
+      "exchange": [
+        "29300bfce0c595cbb92cfadc872a4ceed170bd88"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "lanes"
+    },
+    "windows-osstr": {
+      "approved": true,
+      "exchange": [
+        "d4ad367e8f6cdc62e74cade81250970dda9e3bc5"
+      ],
+      "lanes": [
+        "CorpusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "windows-syslog": {
+      "approved": true,
+      "exchange": [
+        "edce864b95d758e48c455ad84e0329780055f010",
+        "eccf687049699dc0e427b0a0046a89c270cd5c2c"
+      ],
+      "lanes": [
+        "CorpusKit"
+      ],
+      "state": "develop/1.1.x"
+    },
+    "zone-mk-include": {
+      "approved": true,
+      "exchange": [
+        "124109844842f92e0e4446ab607927d33095387a"
+      ],
+      "lanes": [
+        "tooling"
+      ],
+      "state": "develop/1.1.x"
+    }
+  },
+  "lanes": {
+    "AriaLexiconLib": {
+      "guide": "packages/libs/AriaLexiconLib/AGENTS.md",
+      "job": "",
+      "path": "packages/libs/AriaLexiconLib",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "AriaMcpKit": {
+      "guide": "packages/kits/AriaMcpKit/AGENTS.md",
+      "job": "",
+      "path": "packages/kits/AriaMcpKit",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "CognitionKit": {
+      "guide": "packages/kits/CognitionKit/AGENTS.md",
+      "job": "",
+      "path": "packages/kits/CognitionKit",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "ContextDistillLib": {
+      "guide": "packages/libs/ContextDistillLib/AGENTS.md",
+      "job": "",
+      "path": "packages/libs/ContextDistillLib",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "ConvergenceKit": {
+      "guide": "packages/kits/ConvergenceKit/AGENTS.md",
+      "job": "",
+      "path": "packages/kits/ConvergenceKit",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "CorpusKit": {
+      "guide": "packages/kits/CorpusKit/AGENTS.md",
+      "job": "",
+      "path": "packages/kits/CorpusKit",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "EideticLib": {
+      "guide": "packages/libs/EideticLib/AGENTS.md",
+      "job": "",
+      "path": "packages/libs/EideticLib",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "EngramLib": {
+      "guide": "packages/libs/EngramLib/AGENTS.md",
+      "job": "",
+      "path": "packages/libs/EngramLib",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "EstateEncryption": {
+      "guide": "packages/libs/EstateEncryption/AGENTS.md",
+      "job": "",
+      "path": "packages/libs/EstateEncryption",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "FactExtractionKit": {
+      "guide": "packages/kits/FactExtractionKit/AGENTS.md",
+      "job": "",
+      "path": "packages/kits/FactExtractionKit",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "GeniusLocusKit": {
+      "guide": "packages/kits/GeniusLocusKit/AGENTS.md",
+      "job": "",
+      "path": "packages/kits/GeniusLocusKit",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "IntellectusLib": {
+      "guide": "packages/libs/IntellectusLib/AGENTS.md",
+      "job": "",
+      "path": "packages/libs/IntellectusLib",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "LatticeLib": {
+      "guide": "packages/libs/LatticeLib/AGENTS.md",
+      "job": "",
+      "path": "packages/libs/LatticeLib",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "LocusKit": {
+      "guide": "packages/kits/LocusKit/AGENTS.md",
+      "job": "",
+      "path": "packages/kits/LocusKit",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "LoopbackHTTP": {
+      "guide": "packages/libs/LoopbackHTTP/AGENTS.md",
+      "job": "",
+      "path": "packages/libs/LoopbackHTTP",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "ModelRuntimeKit": {
+      "guide": "packages/kits/ModelRuntimeKit/AGENTS.md",
+      "job": "",
+      "path": "packages/kits/ModelRuntimeKit",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "MootFoundationModelsKit": {
+      "guide": "packages/apple/MootFoundationModelsKit/AGENTS.md",
+      "job": "",
+      "path": "packages/apple/MootFoundationModelsKit",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "MootIntentKit": {
+      "guide": "packages/apple/MootIntentKit/AGENTS.md",
+      "job": "",
+      "path": "packages/apple/MootIntentKit",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "MootProductIdentity": {
+      "guide": "packages/libs/MootProductIdentity/AGENTS.md",
+      "job": "",
+      "path": "packages/libs/MootProductIdentity",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "Mootx01-App": {
+      "guide": "apps/Mootx01-App/AGENTS.md",
+      "job": "",
+      "path": "apps/Mootx01-App",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "Mootx01-Setup": {
+      "guide": "apps/Mootx01-Setup/AGENTS.md",
+      "job": "",
+      "path": "apps/Mootx01-Setup",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "NeuronKit": {
+      "guide": "packages/kits/NeuronKit/AGENTS.md",
+      "job": "",
+      "path": "packages/kits/NeuronKit",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "ObserverSink": {
+      "guide": "packages/libs/ObserverSink/AGENTS.md",
+      "job": "",
+      "path": "packages/libs/ObserverSink",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "OnnxRuntimeLib": {
+      "guide": "packages/libs/OnnxRuntimeLib/AGENTS.md",
+      "job": "",
+      "path": "packages/libs/OnnxRuntimeLib",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "PersistenceKit": {
+      "guide": "packages/kits/PersistenceKit/AGENTS.md",
+      "job": "",
+      "path": "packages/kits/PersistenceKit",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "QueueKit": {
+      "guide": "packages/kits/QueueKit/AGENTS.md",
+      "job": "",
+      "path": "packages/kits/QueueKit",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "SubstrateKernel": {
+      "guide": "packages/libs/SubstrateKernel/AGENTS.md",
+      "job": "",
+      "path": "packages/libs/SubstrateKernel",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "SubstrateLib": {
+      "guide": "packages/libs/SubstrateLib/AGENTS.md",
+      "job": "",
+      "path": "packages/libs/SubstrateLib",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "SubstrateML": {
+      "guide": "packages/libs/SubstrateML/AGENTS.md",
+      "job": "",
+      "path": "packages/libs/SubstrateML",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "SubstrateTypes": {
+      "guide": "packages/libs/SubstrateTypes/AGENTS.md",
+      "job": "",
+      "path": "packages/libs/SubstrateTypes",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "SynapseKit": {
+      "guide": "packages/kits/SynapseKit/AGENTS.md",
+      "job": "",
+      "path": "packages/kits/SynapseKit",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "VaultKit": {
+      "guide": "packages/kits/VaultKit/AGENTS.md",
+      "job": "",
+      "path": "packages/kits/VaultKit",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "aria-mcp-server": {
+      "guide": "apps/aria-mcp-server/AGENTS.md",
+      "job": "",
+      "path": "apps/aria-mcp-server",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "moot-agent-skills": {
+      "guide": "apps/moot-agent-skills/AGENTS.md",
+      "job": "",
+      "path": "apps/moot-agent-skills",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "moot-bridge": {
+      "guide": "apps/moot-bridge/AGENTS.md",
+      "job": "",
+      "path": "apps/moot-bridge",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "moot-math-speedtest": {
+      "guide": "apps/moot-math-speedtest/AGENTS.md",
+      "job": "",
+      "path": "apps/moot-math-speedtest",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "moot-memory-adapter": {
+      "guide": "apps/moot-memory-adapter/AGENTS.md",
+      "job": "",
+      "path": "apps/moot-memory-adapter",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "moot-mgr": {
+      "guide": "apps/moot-mgr/AGENTS.md",
+      "job": "",
+      "path": "apps/moot-mgr",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "mootx01": {
+      "guide": "apps/mootx01/AGENTS.md",
+      "job": "",
+      "path": "apps/mootx01",
+      "ref": "",
+      "repo": "",
+      "role": "zone",
+      "workdir": ""
+    },
+    "tooling": {
+      "guide": "tools/AGENTS.md",
+      "job": "Tooling: owns the developer and release tooling: tools/, the Makefile, distribution/, .github/ and scripts/.",
+      "owns": [
+        "tools",
+        "Makefile",
+        "distribution",
+        ".github",
+        "scripts"
+      ],
+      "path": ".",
+      "ref": "",
+      "repo": "",
+      "role": "owner",
+      "workdir": ""
+    }
+  },
+  "last_integrate": {},
+  "product": "moot",
+  "updated": "2026-10-14T14:29:19"
+}

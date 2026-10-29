@@ -1,0 +1,14 @@
+agent            dirty              26
+agent            live               5
+agent            unmerged, clean    150
+design/exchange  live               2
+gauntlet         dirty              1
+gauntlet         unmerged, clean    15
+lane             dirty              9
+lane             live               6
+lane             unmerged, clean    193
+other            live               3
+other            merged, clean      3
+other            unmerged, clean    4
+idle by last-commit age: {'1-3d': 106, '>3d': 210, '<1d': 85}
+hooksPath: Counter({'/dev/null': 209, '.githooks': 208})

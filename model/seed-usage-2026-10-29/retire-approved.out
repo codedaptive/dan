@@ -1,0 +1,20 @@
+    retired tooling agent-memory-allowlist
+    retired tooling bench-harness-defects
+    retired tooling cognition-k1
+    retired GeniusLocusKit comment-trim
+    retired NeuronKit comment-trim
+    retired SubstrateTypes comment-trim
+    retired ConvergenceKit convergence-timing-tests
+    retired ConvergenceKit erased-drawer-sync-guard
+    retired GeniusLocusKit grant-epoch
+    tooling: mootx01-ee-tooling-kit-licence-removal left: fatal: '/Users/bob/devlop/team-moot/workcrews/tooling/mootx01-ee-tooling-kit-licence-removal' contai
+    retired MootProductIdentity mootai-wire-in
+    retired GeniusLocusKit pg-estate-reopen
+    retired Mootx01-Setup spec-sync
+    retired QueueKit spec-sync
+    retired aria-mcp-server spec-sync
+    retired moot-memory-adapter spec-sync
+    retired EideticLib spec-sync-2
+    retired moot-math-speedtest speedtest-results-dir
+    retired EideticLib test-name-parity
+count: 18

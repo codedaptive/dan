@@ -1,0 +1,13 @@
+team-forge, 2026-10-24T00:18 to 2026-10-25T22:44 (46.4 h)
+
+Standing sessions: calls | $ | wakes (new user turns) | calls/wake | $/wake | cold wakes (gap>=5m) | $ lost on cold wakes | model
+Designer-Forge             calls   164 | $  13.78 | wakes    8 |  20.5 | $ 1.72 | cold    5 | $  4.18 | opus
+orc                        calls   149 | $  10.78 | wakes   27 |   5.5 | $ 0.40 | cold    3 | $  2.78 | opus
+Kong                       calls   128 | $   9.86 | wakes   13 |   9.8 | $ 0.76 | cold    3 | $  1.82 | opus
+tooling                    calls   132 | $   4.48 | wakes   11 |  12.0 | $ 0.41 | cold    2 | $  1.03 | sonnet
+Nagatha                    calls    30 | $   1.54 | wakes    5 |   6.0 | $ 0.31 | cold    2 | $  0.55 | opus
+standing total $40.45 ($0.87/h)
+
+Subagent types: runs | calls | $
+adams-opus-5-5-high                      runs    2 | calls     38 | $   2.29
+subagent total $2.29 ($0.05/h)

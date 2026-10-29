@@ -1,0 +1,1248 @@
+
+##### eval.xlsx :: AA-Briefcase v1.1
+Model	AA-Briefcase v1.1	Lower Bound (95% CI)	Upper Bound (95% CI)
+Claude Opus 5.5 (Max, Default Fallback)	1801	1790	1813
+Claude Sonnet 5.5 (Max, Default Fallback)	1816	1805	1828
+Claude Opus 5.5 (Xhigh, Default Fallback)	1761	1751	1772
+Claude Opus 5.5 (High, Default Fallback)	1683	1674	1694
+Claude Fable 5.1 (Max, Default Fallback)	1671	1663	1679
+Claude Fable 5.1 (Xhigh, Default Fallback)	1651	1643	1660
+Claude Sonnet 5.5 (Xhigh, Default Fallback)	1746	1734	1758
+Claude Opus 5.5 (Medium, Default Fallback)	1622	1612	1631
+Claude Fable 5.1 (High, Default Fallback)	1577	1570	1586
+Claude Opus 5 (Max)	1657	1648	1664
+Claude Opus 5 (Xhigh)	1630	1622	1638
+Claude Fable 5 (Max, Opus 4.8 Fallback)	1537	1530	1544
+Claude Fable 5.1 (Medium, Default Fallback)	1525	1517	1533
+Claude Opus 5 (High)	1558	1551	1566
+Claude Fable 5.1 (Low, Default Fallback)	1479	1472	1487
+Claude Sonnet 5.5 (High, Default Fallback)	1635	1626	1646
+Claude Opus 5 (Medium)	1433	1425	1440
+Claude Haiku 5.5 (Max)	1575	1565	1587
+Claude Opus 5.5 (Low, Default Fallback)	1276	1268	1285
+Claude Opus 4.8 (Max)	1319	1312	1326
+Claude Haiku 5.5 (Xhigh)	1527	1515	1537
+Claude Sonnet 5.5 (Medium, Default Fallback)	1438	1428	1449
+Claude Opus 4.7 (Max)	1252	1245	1259
+Claude Opus 5 (Low)	1208	1201	1216
+Claude Sonnet 5 (Max)	1357	1350	1364
+Claude Haiku 5.5 (High)	1440	1430	1451
+Claude Sonnet 5.5 (Low, Default Fallback)	1268	1258	1278
+Claude Haiku 5.5 (Medium)	1369	1360	1378
+Claude Sonnet 5 (Xhigh)	1272	1265	1279
+Claude Sonnet 5 (High)	1176	1169	1183
+Claude Opus 4.7 (Non-reasoning, High)	1067	1060	1074
+Claude Sonnet 4.6 (Max)	1062	1056	1068
+Claude Haiku 5.5 (Low)	1112	1101	1122
+Claude Sonnet 5 (Medium)	1057	1050	1064
+Claude Sonnet 5 (Low)	926	919	934
+Claude 4.5 Sonnet (Reasoning)	713	703	722
+Claude 4.5 Haiku (Reasoning)	616	608	623
+Muse Wonder Full (Max)	1729	1719	1740
+Muse Wonder (Max)	1659	1648	1669
+Muse Spark 1.3 (Max)	1581	1572	1590
+Muse Spark 1.3 (Xhigh)	1483	1474	1492
+Muse Spark 1.2 (Xhigh)	1327	1319	1334
+Muse Spark Open (Xhigh)	1279	1267	1290
+Muse Spark 1.1 (Xhigh)	850	841	858
+Muse Spark	645	637	653
+Muse Glimmer (High)	477	468	485
+Llama 4 Maverick	0	0	0
+Llama 4 Scout	0	0	0
+Kimi K3.1 Pro	1678	1667	1688
+Kimi K3 (Max)	1499	1491	1505
+Kimi K3 (Low)	984	976	992
+Kimi K2.6 (Reasoning)	819	811	826
+Kimi K2.7 Code	858	850	867
+GPT-6 Astra (Max)	1568	1559	1577
+GPT-6 Astra (Xhigh)	1543	1535	1551
+GPT-6.1 Sol (Max)	1555	1545	1564
+GPT-6.1 Sol (Xhigh)	1502	1491	1512
+GPT-6 Astra (High)	1505	1496	1514
+GPT-6.1 Sol (High)	1465	1455	1476
+GPT-6 Astra (Medium)	1460	1451	1468
+GPT-6.1 Sol (Medium)	1359	1349	1368
+GPT-6 Sol (Max)	1477	1468	1486
+GPT-5.6 Sol (Max)	1479	1471	1487
+GPT-6 Astra (Low)	1255	1246	1263
+GPT-6 Sol (Xhigh)	1355	1346	1364
+GPT-5.6 Sol (Xhigh)	1435	1428	1445
+GPT-6 Sol (High)	1265	1256	1275
+GPT-5.6 Sol (High)	1368	1359	1377
+GPT-6.1 Sol (Low)	1114	1104	1125
+GPT-5.6 Terra (Max)	1332	1324	1340
+GPT-6 Sol (Medium)	1148	1139	1158
+GPT-5.6 Sol (Medium)	1240	1232	1249
+GPT-5.5 (Xhigh)	1136	1128	1142
+GPT-6 Luna (Max)	1336	1327	1345
+GPT-5.6 Terra (Xhigh)	1331	1323	1339
+GPT-5.6 Luna (Max)	1339	1332	1347
+GPT-5.5 (High)	1088	1081	1095
+GPT-6 Luna (Xhigh)	1235	1226	1244
+GPT-5.6 Luna (Xhigh)	1267	1259	1274
+GPT-5.6 Terra (High)	1202	1194	1210
+GPT-6 Sol (Low)	886	876	895
+GPT-5.5 (Medium)	1000	1000	1000
+GPT-5.6 Sol (Low)	1043	1035	1051
+GPT-6 Luna (High)	1185	1175	1193
+GPT-5.3 Codex (Xhigh)	868	860	874
+GPT-5.6 Luna (High)	1169	1161	1176
+GPT-5.6 Terra (Medium)	1038	1030	1046
+GPT-6 Luna (Medium)	1097	1088	1106
+GPT-6 Sol (Non-reasoning)	1104	1095	1113
+GPT-5.6 Sol (Non-reasoning)	1007	999	1016
+GPT-5.6 Terra (Low)	1014	1006	1022
+GPT-5.5 Instant (June 2026)	1086	1077	1095
+GPT-5.6 Luna (Medium)	933	925	941
+GPT-5.4 mini (Xhigh)	719	712	726
+GPT-6 Luna (Low)	740	730	749
+GPT-5.6 Luna (Low)	740	731	749
+GPT-5.6 Terra (Non-reasoning)	945	937	953
+GPT-5.4 nano (Xhigh)	673	664	683
+GPT-6 Luna (Non-reasoning)	902	892	911
+GPT-5 mini (High)	428	418	438
+GPT-5.6 Luna (Non-reasoning)	706	697	715
+gpt-oss-120b (High)	0	0	0
+o3-mini (High)	142	131	151
+gpt-oss-20b (High)	0	0	0
+Gemini 4 Argon (High)	1486	1475	1496
+Gemini 3.8 Flash (High)	1202	1194	1210
+Gemini 3.8 Flash (Medium)	1181	1172	1190
+Gemini 3.7 Flash (High)	1113	1106	1121
+Gemini 3.6 Flash (High)	955	947	963
+Gemini 3.5 Flash (Medium)	876	869	883
+Gemini 3.8 Flash (Low)	1061	1052	1070
+Gemini 3.5 Flash (High)	874	868	881
+Gemini 3.1 Pro Preview	456	447	464
+Gemini 3.5 Flash-Lite	650	642	658
+Gemma 4 26B A4B (Reasoning)	315	303	326
+Gemini 2.5 Pro	302	291	311
+Gemini 3.1 Flash-Lite	207	197	215
+Gemma 4 31B (Reasoning)	368	359	376
+Gemma 4 E4B (Reasoning)	0	0	0
+Gemma 3 27B Instruct	0	0	0
+Gemma 3 12B Instruct	0	0	0
+Grok 4.7 (Xhigh)	1639	1630	1649
+Grok 4.7 (High)	1630	1621	1639
+Grok 4.6 (High)	1531	1523	1539
+Grok 4.6 (Xhigh)	1543	1535	1551
+Grok 4.6 (Medium)	1480	1473	1488
+Grok 4.7 (Low)	1496	1486	1506
+Grok 4.5 (High)	1278	1271	1285
+Grok 4.6 (Low)	1286	1278	1294
+Grok 4.3 (High)	762	755	768
+Grok 4.3 (Non-reasoning)	724	713	733
+MiMo-V2.6-Pro	1512	1503	1522
+MiMo-V2.6-Flash	1488	1478	1498
+MiMo-V2.5-Pro (Reasoning)	883	876	889
+MiMo-V2.5	754	744	762
+Qwen3.8 Max (0902)	1611	1601	1621
+Qwen3.8 Max	1383	1376	1390
+Qwen3.8 2.4T A95B	1433	1425	1441
+Qwen3.8-Flash-Next	1575	1567	1584
+Qwen3.8 27B (Xhigh)	1394	1387	1401
+Qwen3.7 Max	916	909	922
+Qwen3.8 27B (Medium)	1374	1366	1383
+Qwen3.8 27B (Low)	1271	1262	1281
+Qwen3.7 Plus	914	905	922
+Qwen3.6 27B (Reasoning)	815	808	822
+Qwen3.8 27B (Non-reasoning)	898	888	908
+Qwen3.5 397B A17B (Reasoning)	562	553	569
+Qwen3.6 35B A3B (Reasoning)	713	704	721
+Qwen3.5 122B A10B (Reasoning)	497	487	506
+Qwen3 235B A22B 2507 (Reasoning)	169	157	179
+Qwen3.5 9B (Reasoning)	341	329	351
+Qwen3 30B A3B 2507 (Reasoning)	5	0	15
+Qwen3 Coder Next	404	393	413
+Qwen3 32B (Reasoning)	0	0	0
+Qwen3 14B (Reasoning)	0	0	0
+Qwen3 8B (Reasoning)	0	0	0
+DeepSeek V4.1 Flash 1017 (Max)	1570	1560	1580
+DeepSeek V4.1 Flash (Max)	1419	1410	1427
+DeepSeek V4 Pro 0813 (Max)	1256	1248	1263
+DeepSeek V4 Flash Vision (Max)	1421	1413	1429
+DeepSeek V4 Flash 0731 (Max)	1257	1249	1265
+DeepSeek V4 Pro 0424 (Max)	922	915	928
+DeepSeek V4.1 Flash (Non-reasoning)	1118	1108	1128
+DeepSeek V4 Flash 0420 (High)	1041	1032	1050
+DeepSeek V4 Flash 0420 (Max)	835	829	842
+DeepSeek V4 Pro 0813 (Non-reasoning)	928	917	937
+DeepSeek V3.1 Terminus (Reasoning)	458	448	467
+DeepSeek R1 (Jan '25)	128	117	137
+DeepSeek V3 0324	68	56	78
+DeepSeek V3 (Dec '24)	77	65	88
+GLM-5.3 (Max)	1505	1497	1513
+GLM-5.3-Flash	1453	1444	1461
+GLM-5.3 (Low)	1185	1176	1194
+GLM-5.2 (Max)	1227	1221	1234
+GLM-5.1 (Reasoning)	964	957	972
+Ling 3.1 Flash 1019	1522	1511	1533
+Ling 3.1 Flash	1397	1387	1407
+Ling-3.0-flash-VL	984	975	993
+Ling-3.0-flash-Fin	958	949	968
+Ling 3.0 Flash	798	789	805
+Ring-2.6-1T	657	647	666
+Ling 3.0 Tiny	475	465	484
+Step 5 Preview	1423	1413	1434
+MiniMax-M3.1-Flash	1474	1464	1483
+MiniMax-M3	1090	1083	1097
+MiniMax-M2.7	718	708	726
+Mistral Large 4 Preview	1391	1380	1402
+Mistral Medium 3.5	523	514	530
+Mistral Small 4 (Reasoning)	241	229	251
+Mistral Large 3	228	219	237
+Mistral Medium 3.1	530	521	539
+Devstral 2	482	471	492
+Devstral Small 2	495	485	504
+Mistral Small 3.1	313	302	322
+Mistral Small 3.2	0	0	0
+Ministral 3 14B	131	120	141
+Ministral 3 8B	77	67	87
+Ministral 3 3B	0	0	1
+JT-4.1 Flash 236B A21B (Reasoning)	1090	1079	1100
+Motif 3	992	981	1001
+K2 Horizon 375B A23B	1294	1286	1302
+K2 Horizon MoVA 36B A4B	1165	1156	1175
+K2 Horizon 7B	1012	1003	1022
+K2 Horizon 3.7B	792	781	801
+K2 Think V2	7	0	16
+K2 Horizon 0.9B	0	0	0
+Beam 1.0	976	967	986
+Nex-N2-Pro (Based on Qwen3.5-397B-A17B)	940	931	947
+Quasar 438B (Max, Based on GLM-5.2)	1122	1114	1130
+HyperNova 60B 2605 (High, Based on gpt-oss-120b)	232	221	241
+Solar Pro 4	1093	1083	1104
+Solar Mini 4	867	855	877
+Solar Pro 3	99	89	108
+Nemotron 3.5 Super VL	999	989	1008
+Nemotron 3 Ultra 550B A55B (Reasoning)	876	868	883
+Nemotron 3.5 Bolt 74B-A9B	912	902	922
+Nemotron 3.5 Lightning	506	495	516
+Nemotron 3 Super 120B A12B (Reasoning)	0	0	0
+NVIDIA Nemotron 3 Nano 30B A3B (Reasoning)	77	66	87
+NVIDIA Nemotron 3 Nano 4B	0	0	0
+Apodex 1.1	1012	1003	1022
+Inkling Small	911	903	920
+Inkling (Xhigh)	832	824	840
+Hy3	947	938	956
+KAT-Coder-Pro V1	601	593	609
+A.X-K2	738	727	749
+LongCat 2.0	739	729	748
+Command A+	355	346	365
+North Mini Code	212	202	220
+Granite 4.2 30B	394	383	406
+Granite 4.2 8B	310	300	318
+Granite 4.2 3B	98	86	109
+MiniCPM5-2B	423	412	433
+Mercury 2.5	378	366	389
+Mercury 2	265	255	273
+Trinity Large Thinking	255	245	264
+Celeris-1	151	140	161
+
+##### eval.xlsx :: AutomationBench-AA
+Model	AutomationBench-AA (%)
+Claude Opus 5.5 (Max, Default Fallback)	69.5
+Claude Sonnet 5.5 (Max, Default Fallback)	71.8
+Claude Opus 5.5 (Xhigh, Default Fallback)	65
+Claude Opus 5.5 (High, Default Fallback)	63.2
+Claude Fable 5.1 (Max, Default Fallback)	59.4
+Claude Fable 5.1 (Xhigh, Default Fallback)	57.8
+Claude Sonnet 5.5 (Xhigh, Default Fallback)	65.5
+Claude Opus 5.5 (Medium, Default Fallback)	61.2
+Claude Fable 5.1 (High, Default Fallback)	55.3
+Claude Opus 5 (Max)	56.6
+Claude Opus 5 (Xhigh)	53.2
+Claude Fable 5 (Max, Opus 4.8 Fallback)	54.1
+Claude Fable 5.1 (Medium, Default Fallback)	54.7
+Claude Opus 5 (High)	53.6
+Claude Fable 5.1 (Low, Default Fallback)	52.2
+Claude Sonnet 5.5 (High, Default Fallback)	59.4
+Claude Opus 5 (Medium)	54.3
+Claude Haiku 5.5 (Max)	35.4
+Claude Opus 5.5 (Low, Default Fallback)	52.9
+Claude Opus 4.8 (Max)	45.6
+Claude Haiku 5.5 (Xhigh)	36
+Claude Sonnet 5.5 (Medium, Default Fallback)	54.9
+Claude Opus 5 (Low)	51.8
+Claude Sonnet 5 (Max)	36.5
+Claude Haiku 5.5 (High)	33.7
+Claude Sonnet 5.5 (Low, Default Fallback)	49.4
+Claude Haiku 5.5 (Medium)	28.6
+Claude Sonnet 5 (Xhigh)	34.5
+Claude Sonnet 5 (High)	32.1
+Claude Sonnet 4.6 (Max)	20.1
+Claude Haiku 5.5 (Low)	22.9
+Claude Sonnet 5 (Medium)	27.9
+Claude Sonnet 5 (Low)	19.9
+Claude 4.5 Sonnet (Reasoning)	14.1
+Claude 4.5 Haiku (Reasoning)	3.2
+Muse Wonder Full (Max)	71.3
+Muse Wonder (Max)	68.1
+Muse Spark 1.3 (Max)	57.9
+Muse Spark 1.3 (Xhigh)	56.8
+Muse Spark 1.2 (Xhigh)	40.6
+Muse Spark Open (Xhigh)	49.7
+Muse Spark 1.1 (Xhigh)	38.8
+Muse Glimmer (High)	6.8
+Llama 4 Maverick	0.2
+Llama 4 Scout	0.2
+Kimi K3.1 Pro	73.3
+Kimi K3 (Max)	58.3
+Kimi K3 (Low)	49.3
+Kimi K2.6 (Reasoning)	13
+Kimi K2.7 Code	24.5
+GPT-6 Astra (Max)	68.5
+GPT-6 Astra (Xhigh)	67.2
+GPT-6.1 Sol (Max)	64.9
+GPT-6.1 Sol (Xhigh)	66.6
+GPT-6 Astra (High)	66.6
+GPT-6.1 Sol (High)	64.5
+GPT-6 Astra (Medium)	64.6
+GPT-6.1 Sol (Medium)	62.6
+GPT-6 Sol (Max)	61.6
+GPT-5.6 Sol (Max)	60.1
+GPT-6 Astra (Low)	59.1
+GPT-6 Sol (Xhigh)	61.7
+GPT-5.6 Sol (Xhigh)	55.3
+GPT-6 Sol (High)	60.1
+GPT-5.6 Sol (High)	55.3
+GPT-6.1 Sol (Low)	52.6
+GPT-5.6 Terra (Max)	59.6
+GPT-6 Sol (Medium)	58
+GPT-5.6 Sol (Medium)	51.3
+GPT-5.5 (Xhigh)	47.3
+GPT-6 Luna (Max)	53.2
+GPT-5.6 Terra (Xhigh)	47.1
+GPT-5.6 Luna (Max)	50.2
+GPT-5.5 (High)	44.3
+GPT-6 Luna (Xhigh)	47.8
+GPT-5.6 Luna (Xhigh)	42.6
+GPT-5.6 Terra (High)	42
+GPT-6 Sol (Low)	53.9
+GPT-5.5 (Medium)	40.1
+GPT-5.6 Sol (Low)	41
+GPT-6 Luna (High)	47.8
+GPT-5.6 Luna (High)	35.6
+GPT-5.6 Terra (Medium)	33.5
+GPT-6 Luna (Medium)	40.5
+GPT-6 Sol (Non-reasoning)	34.2
+GPT-5.6 Sol (Non-reasoning)	22.7
+GPT-5.6 Terra (Low)	29.1
+GPT-5.5 Instant (June 2026)	36.4
+GPT-5.6 Luna (Medium)	23.1
+GPT-5.4 mini (Xhigh)	26.2
+GPT-6 Luna (Low)	12
+GPT-5.6 Luna (Low)	11.7
+GPT-5.6 Terra (Non-reasoning)	12.5
+GPT-5.4 nano (Xhigh)	6
+GPT-6 Luna (Non-reasoning)	9.1
+GPT-5 mini (High)	6.5
+GPT-5.6 Luna (Non-reasoning)	5
+gpt-oss-120b (High)	0.2
+o3-mini (High)	0.5
+gpt-oss-20b (High)	0.2
+Gemini 4 Argon (High)	77.5
+Gemini 3.8 Flash (High)	59.9
+Gemini 3.8 Flash (Medium)	60.9
+Gemini 3.7 Flash (High)	62
+Gemini 3.6 Flash (High)	53
+Gemini 3.8 Flash (Low)	36.5
+Gemini 3.5 Flash (High)	42.1
+Gemini 3.1 Pro Preview	35.4
+Gemini 3.5 Flash-Lite	25
+Gemma 4 26B A4B (Reasoning)	1.9
+Gemini 2.5 Pro	2.2
+Gemini 3.1 Flash-Lite	6.8
+Gemma 4 31B (Reasoning)	4.9
+Gemma 4 E4B (Reasoning)	0.5
+Gemma 3 27B Instruct	0.2
+Gemma 3 12B Instruct	0.2
+Grok 4.7 (Xhigh)	65.6
+Grok 4.7 (High)	63.5
+Grok 4.6 (High)	66.7
+Grok 4.6 (Xhigh)	67
+Grok 4.6 (Medium)	63.2
+Grok 4.7 (Low)	56.7
+Grok 4.5 (High)	57.9
+Grok 4.6 (Low)	53.4
+Grok 4.3 (High)	1.4
+Grok 4.3 (Non-reasoning)	0.9
+MiMo-V2.6-Pro	58.6
+MiMo-V2.6-Flash	64.1
+MiMo-V2.5-Pro (Reasoning)	13.7
+MiMo-V2.5	18.4
+Qwen3.8 Max (0902)	56.2
+Qwen3.8 Max	49.2
+Qwen3.8 2.4T A95B	57.2
+Qwen3.8-Flash-Next	55.9
+Qwen3.8 27B (Xhigh)	48.2
+Qwen3.7 Max	23
+Qwen3.8 27B (Medium)	40.3
+Qwen3.8 27B (Low)	30.1
+Qwen3.7 Plus	17.4
+Qwen3.6 27B (Reasoning)	11
+Qwen3.8 27B (Non-reasoning)	12.4
+Qwen3.5 397B A17B (Reasoning)	6.9
+Qwen3.6 35B A3B (Reasoning)	5.2
+Qwen3.5 122B A10B (Reasoning)	5.5
+Qwen3 235B A22B 2507 (Reasoning)	2.2
+Qwen3.5 9B (Reasoning)	1
+Qwen3 30B A3B 2507 (Reasoning)	0.8
+Qwen3 Coder Next	1.1
+Qwen3 32B (Reasoning)	1
+Qwen3 14B (Reasoning)	0.2
+Qwen3 8B (Reasoning)	0.3
+DeepSeek V4.1 Flash 1017 (Max)	66.6
+DeepSeek V4.1 Flash (Max)	68.9
+DeepSeek V4 Pro 0813 (Max)	56.7
+DeepSeek V4 Flash Vision (Max)	47.5
+DeepSeek V4 Flash 0731 (Max)	54
+DeepSeek V4 Pro 0424 (Max)	56.3
+DeepSeek V4.1 Flash (Non-reasoning)	47.8
+DeepSeek V4 Flash 0420 (High)	28.5
+DeepSeek V4 Flash 0420 (Max)	28
+DeepSeek V4 Pro 0813 (Non-reasoning)	34.9
+DeepSeek V3.1 Terminus (Reasoning)	2.7
+DeepSeek R1 (Jan '25)	0.2
+DeepSeek V3 0324	0.3
+DeepSeek V3 (Dec '24)	0.6
+GLM-5.3 (Max)	62.2
+GLM-5.3-Flash	60.4
+GLM-5.3 (Low)	52
+GLM-5.2 (Max)	28.4
+GLM-5.1 (Reasoning)	20.3
+Ling 3.1 Flash 1019	67.5
+Ling 3.1 Flash	61.7
+Ling-3.0-flash-VL	15.7
+Ling-3.0-flash-Fin	7.4
+Ling 3.0 Flash	3.2
+Ring-2.6-1T	0.7
+Ling 3.0 Tiny	0.3
+Step 5 Preview	51
+MiniMax-M3.1-Flash	72.5
+MiniMax-M3	21.3
+MiniMax-M2.7	4.4
+Mistral Large 4 Preview	59.9
+Mistral Medium 3.5	6.3
+Mistral Small 4 (Reasoning)	1
+Mistral Large 3	1.5
+Mistral Medium 3.1	4.1
+Devstral 2	3.1
+Magistral Small 1.2	0.2
+Devstral Small 2	3.1
+Mistral Small 3.1	1.2
+Mistral Small 3.2	0.3
+Ministral 3 14B	0.6
+Ministral 3 8B	0.5
+Ministral 3 3B	0.7
+JT-4.1 Flash 236B A21B (Reasoning)	46.5
+K2 Horizon 375B A23B	37.2
+K2 Horizon MoVA 36B A4B	26.1
+K2 Horizon 7B	20.9
+K2 Horizon 3.7B	14.7
+K2 Horizon 0.9B	0.2
+Beam 1.0	48.5
+Nex-N2-Pro (Based on Qwen3.5-397B-A17B)	17.6
+Quasar 438B (Max, Based on GLM-5.2)	23.9
+Solar Pro 4	13.6
+Solar Mini 4	22.3
+Solar Pro 3	0.5
+Nemotron 3.5 Super VL	14.8
+Nemotron 3 Ultra 550B A55B (Reasoning)	3
+Nemotron 3.5 Bolt 74B-A9B	15.5
+Nemotron 3.5 Lightning	0.8
+Nemotron 3 Super 120B A12B (Reasoning)	3.8
+NVIDIA Nemotron 3 Nano 30B A3B (Reasoning)	1
+NVIDIA Nemotron 3 Nano 4B	0.4
+Apodex 1.1	28.2
+Inkling Small	4.8
+Inkling (Xhigh)	5
+Hy3	18.4
+A.X-K2	2.5
+LongCat 2.0	4.5
+Command A+	1.8
+North Mini Code	1.5
+Granite 4.2 30B	1.5
+Granite 4.2 8B	2.1
+Granite 4.2 3B	0.4
+MiniCPM5-2B	1.8
+Mercury 2.5	2.4
+Mercury 2	1.7
+Trinity Large Thinking	1.3
+Celeris-1	0.4
+
+##### eval.xlsx :: GDPval-AA v2.1
+Model	GDPval-AA v2.1	Lower Bound (95% CI)	Upper Bound (95% CI)
+Claude Opus 5.5 (Max, Default Fallback)	1866	1840	1892
+Claude Sonnet 5.5 (Max, Default Fallback)	1838	1814	1861
+Claude Opus 5.5 (Xhigh, Default Fallback)	1829	1806	1853
+Claude Opus 5.5 (High, Default Fallback)	1704	1682	1725
+Claude Fable 5.1 (Max, Default Fallback)	1755	1735	1774
+Claude Fable 5.1 (Xhigh, Default Fallback)	1733	1713	1752
+Claude Sonnet 5.5 (Xhigh, Default Fallback)	1727	1703	1751
+Claude Opus 5.5 (Medium, Default Fallback)	1585	1564	1606
+Claude Fable 5.1 (High, Default Fallback)	1636	1617	1655
+Claude Opus 5 (Max)	1722	1702	1741
+Claude Opus 5 (Xhigh)	1689	1671	1708
+Claude Fable 5 (Max, Opus 4.8 Fallback)	1610	1594	1626
+Claude Fable 5.1 (Medium, Default Fallback)	1545	1526	1563
+Claude Opus 5 (High)	1595	1577	1613
+Claude Fable 5.1 (Low, Default Fallback)	1469	1450	1487
+Claude Sonnet 5.5 (High, Default Fallback)	1548	1525	1570
+Claude Opus 5 (Medium)	1491	1473	1510
+Claude Haiku 5.5 (Max)	1619	1597	1642
+Claude Opus 5.5 (Low, Default Fallback)	1234	1213	1255
+Claude Opus 4.8 (Max)	1454	1438	1469
+Claude Haiku 5.5 (Xhigh)	1513	1490	1536
+Claude Sonnet 5.5 (Medium, Default Fallback)	1322	1301	1344
+Claude Opus 4.7 (Max)	1353	1337	1369
+Claude Opus 5 (Low)	1303	1282	1323
+Claude Sonnet 5 (Max)	1464	1447	1480
+Claude Haiku 5.5 (High)	1416	1397	1436
+Claude Sonnet 5.5 (Low, Default Fallback)	1177	1155	1200
+Claude Haiku 5.5 (Medium)	1275	1255	1296
+Claude Sonnet 5 (Xhigh)	1358	1340	1375
+Claude Sonnet 5 (High)	1254	1236	1272
+Claude Sonnet 4.6 (Max)	1233	1217	1250
+Claude Haiku 5.5 (Low)	1123	1101	1145
+Claude Sonnet 5 (Medium)	1158	1140	1176
+Claude Sonnet 5 (Low)	1067	1049	1086
+Claude Sonnet 5 (Non-reasoning, High)	1212	1193	1231
+Claude 4.5 Sonnet (Reasoning)	907	886	928
+Claude 4 Sonnet (Reasoning)	690	669	712
+Claude 4.5 Haiku (Reasoning)	732	712	751
+Claude 3.5 Haiku	210	189	231
+Muse Wonder Full (Max)	1857	1832	1882
+Muse Wonder (Max)	1770	1747	1793
+Muse Spark 1.3 (Max)	1681	1662	1700
+Muse Spark 1.3 (Xhigh)	1627	1608	1645
+Muse Spark 1.2 (Xhigh)	1475	1455	1494
+Muse Spark Open (Xhigh)	1401	1382	1420
+Muse Spark 1.1 (Xhigh)	1211	1190	1232
+Muse Spark	998	980	1015
+Muse Glimmer (High)	783	760	807
+Llama 4 Maverick	-276	-296	-255
+Llama 3.3 Instruct 70B	-174	-197	-152
+Llama 3.1 Instruct 8B	-388	-408	-367
+Llama 4 Scout	-164	-185	-143
+Kimi K3.1 Pro	1846	1820	1872
+Kimi K3 (Max)	1534	1516	1553
+Kimi K3 (Low)	1130	1107	1152
+Kimi K2.6 (Reasoning)	1038	1021	1056
+Kimi K2.7 Code	1038	1020	1056
+Kimi K2.5 (Reasoning)	839	816	862
+GPT-6 Astra (Max)	1574	1555	1594
+GPT-6 Astra (Xhigh)	1557	1537	1577
+GPT-6.1 Sol (Max)	1596	1574	1619
+GPT-6.1 Sol (Xhigh)	1539	1518	1561
+GPT-6 Astra (High)	1525	1505	1545
+GPT-6.1 Sol (High)	1512	1491	1534
+GPT-6 Astra (Medium)	1487	1468	1505
+GPT-6.1 Sol (Medium)	1450	1428	1472
+GPT-6 Sol (Max)	1509	1486	1531
+GPT-5.6 Sol (Max)	1609	1593	1625
+GPT-6 Astra (Low)	1391	1371	1411
+GPT-6 Sol (Xhigh)	1457	1434	1479
+GPT-5.6 Sol (Xhigh)	1569	1552	1585
+GPT-6 Sol (High)	1396	1375	1418
+GPT-5.6 Sol (High)	1504	1488	1521
+GPT-6.1 Sol (Low)	1316	1294	1338
+GPT-5.6 Terra (Max)	1452	1435	1469
+GPT-6 Sol (Medium)	1346	1323	1368
+GPT-5.6 Sol (Medium)	1422	1406	1439
+GPT-5.4 (Xhigh)	1247	1231	1264
+GPT-5.5 (Xhigh)	1351	1335	1367
+GPT-6 Luna (Max)	1433	1412	1454
+GPT-5.6 Terra (Xhigh)	1448	1431	1465
+GPT-5.6 Luna (Max)	1460	1443	1477
+GPT-5.5 (High)	1327	1311	1343
+GPT-6 Luna (Xhigh)	1363	1342	1385
+GPT-5.6 Luna (Xhigh)	1401	1383	1418
+GPT-5.6 Terra (High)	1378	1360	1395
+GPT-6 Sol (Low)	1196	1174	1219
+GPT-5.5 (Medium)	1232	1214	1250
+GPT-5.6 Sol (Low)	1304	1287	1321
+GPT-6 Luna (High)	1343	1321	1365
+GPT-5.6 Luna (High)	1331	1314	1349
+GPT-5.5 (Low)	1045	1026	1064
+GPT-5.6 Terra (Medium)	1266	1249	1284
+GPT-6 Luna (Medium)	1263	1241	1284
+GPT-6 Sol (Non-reasoning)	1251	1230	1273
+GPT-5.6 Sol (Non-reasoning)	1243	1224	1262
+GPT-5.6 Terra (Low)	1109	1091	1128
+GPT-5.5 Instant (June 2026)	508	487	530
+GPT-5.6 Luna (Medium)	1129	1110	1148
+GPT-5.1 (High)	825	803	847
+GPT-5.4 mini (Xhigh)	1013	995	1031
+GPT-5.5 (Non-reasoning)	970	952	988
+GPT-5 (High)	918	896	940
+GPT-6 Luna (Low)	1032	1010	1054
+GPT-5.6 Luna (Low)	994	975	1014
+GPT-5.6 Terra (Non-reasoning)	1097	1078	1116
+GPT-5.4 nano (Xhigh)	947	929	965
+GPT-6 Luna (Non-reasoning)	1045	1022	1067
+GPT-5 mini (High)	766	743	788
+GPT-5.6 Luna (Non-reasoning)	920	900	940
+gpt-oss-120b (High)	608	588	627
+GPT-5.4 mini (Non-reasoning)	589	569	609
+o3-mini (High)	230	207	252
+gpt-oss-120b (Low)	171	147	196
+GPT-4.1 mini	270	248	291
+gpt-oss-20b (High)	339	319	359
+GPT-4o (Nov '24)	-17	-47	12
+GPT-4.1 nano	-214	-237	-191
+GPT-4	-21	-43	1
+GPT-4o mini	-23	-46	0
+Gemini 4 Argon (High)	1624	1603	1645
+Gemini 3.8 Flash (High)	1436	1417	1456
+Gemini 3.8 Flash (Medium)	1423	1403	1443
+Gemini 3.7 Flash (Medium)	1360	1339	1381
+Gemini 3.7 Flash (High)	1396	1376	1415
+Gemini 3.7 Flash (Low)	1319	1298	1340
+Gemini 3.6 Flash (High)	1286	1267	1305
+Gemini 3.8 Flash (Low)	1307	1290	1325
+Gemini 3.5 Flash (High)	1202	1186	1219
+Gemini 3.1 Pro Preview	791	772	810
+Gemini 3.5 Flash-Lite	985	963	1007
+Gemma 4 26B A4B (Reasoning)	565	545	585
+Gemini 2.5 Pro	455	434	476
+Gemini 3.1 Flash-Lite	430	410	450
+Gemma 4 31B (Reasoning)	619	599	639
+Gemma 4 12B (Reasoning)	427	403	451
+Gemma 4 31B (Non-reasoning)	547	524	570
+DiffusionGemma 26B A4B	321	299	342
+Gemma 4 E4B (Reasoning)	-37	-63	-12
+Gemma 4 E2B (Reasoning)	-189	-213	-164
+Gemma 3 27B Instruct	-409	-429	-389
+Gemma 3 12B Instruct	-409	-430	-389
+Grok 4.7 (Xhigh)	1714	1692	1736
+Grok 4.7 (High)	1707	1688	1726
+Grok 4.6 (High)	1618	1602	1635
+Grok 4.6 (Xhigh)	1647	1628	1666
+Grok 4.6 (Medium)	1613	1594	1632
+Grok 4.7 (Low)	1583	1560	1605
+Grok 4.5 (High)	1381	1362	1400
+Grok 4.6 (Low)	1409	1390	1429
+Grok Build 0.1 0616	1065	1047	1083
+Grok 4.3 (High)	938	920	956
+Grok 4.3 (Non-reasoning)	941	923	959
+MiMo-V2.6-Pro	1683	1662	1704
+MiMo-V2.6-Flash	1609	1587	1630
+MiMo-V2.5-Pro (Reasoning)	1121	1104	1138
+MiMo-V2.5	996	974	1019
+MiMo-V2-Flash (Non-reasoning)	628	604	652
+Qwen3.8 Max (0902)	1666	1646	1686
+Qwen3.8 Max	1604	1586	1621
+Qwen3.8 2.4T A95B	1607	1588	1626
+Qwen3.8-Flash-Next	1629	1610	1647
+Qwen3.8 27B (Xhigh)	1419	1399	1439
+Qwen3.7 Max	1128	1111	1145
+Qwen3.8 27B (Medium)	1380	1362	1399
+Qwen3.6 Plus	989	971	1007
+Qwen3.8 27B (Low)	1363	1344	1382
+Qwen3.7 Plus	767	748	786
+Qwen3.6 27B (Reasoning)	985	967	1002
+Qwen3.8 27B (Non-reasoning)	1074	1054	1094
+Qwen3.6 27B (Non-reasoning)	961	939	982
+Qwen3.5 397B A17B (Reasoning)	792	773	812
+Qwen3.6 35B A3B (Reasoning)	892	873	910
+Qwen3.5 122B A10B (Non-reasoning)	708	685	731
+Qwen3.5 122B A10B (Reasoning)	814	795	832
+Qwen3.6 35B A3B (Non-reasoning)	847	822	872
+Qwen3.5 35B A3B (Non-reasoning)	608	582	634
+Qwen3 235B A22B 2507 (Reasoning)	313	290	335
+Qwen3 Next 80B A3B (Reasoning)	128	104	151
+Qwen3.5 9B (Reasoning)	419	396	441
+Qwen3 30B A3B 2507 (Reasoning)	67	43	91
+Qwen3 Coder Next	513	491	536
+Qwen3 32B (Reasoning)	33	11	55
+Qwen3.5 2B (Reasoning)	-47	-71	-22
+Qwen3 14B (Reasoning)	-25	-47	-3
+Qwen3.5 2B (Non-reasoning)	-367	-389	-346
+Qwen3.5 0.8B (Reasoning)	-389	-410	-368
+Qwen3.5 0.8B (Non-reasoning)	-371	-392	-349
+Qwen3 8B (Reasoning)	-49	-72	-26
+DeepSeek V4.1 Flash 1017 (Max)	1746	1725	1767
+DeepSeek V4.1 Flash (Max)	1600	1600	1600
+DeepSeek V4 Pro 0813 (Max)	1449	1429	1468
+DeepSeek V4 Flash Vision (Max)	1546	1529	1564
+DeepSeek V4 Flash 0731 (Max)	1433	1414	1452
+DeepSeek V4 Pro 0424 (Max)	1157	1140	1174
+DeepSeek V4 Pro 0424 (High)	1149	1127	1172
+DeepSeek V4.1 Flash (Non-reasoning)	1340	1319	1361
+DeepSeek V4 Flash 0420 (High)	1000	977	1022
+DeepSeek V4 Flash 0420 (Max)	1037	1019	1055
+DeepSeek V3.2 (Reasoning)	691	666	716
+DeepSeek V4 Pro 0813 (Non-reasoning)	1056	1034	1078
+DeepSeek V3.1 Terminus (Reasoning)	709	685	734
+DeepSeek R1 (Jan '25)	295	272	317
+DeepSeek V3 0324	69	46	91
+DeepSeek V3 (Dec '24)	-29	-52	-6
+GLM-5.3 (Max)	1649	1630	1668
+GLM-5.3-Flash	1642	1624	1660
+GLM-5.3 (Low)	1323	1302	1344
+GLM-5.2 (Max)	1373	1357	1389
+GLM-5.1 (Reasoning)	1117	1100	1134
+GLM-5.2 (Non-reasoning)	1244	1223	1265
+GLM-4.7 (Reasoning)	1013	993	1034
+GLM-4.6 (Reasoning)	756	734	777
+Ling 3.1 Flash 1019	1645	1620	1670
+Ling 3.1 Flash	1617	1596	1639
+Ling-3.0-flash-VL	1161	1139	1182
+Ling-3.0-flash-Fin	1100	1078	1122
+Ling 3.0 Flash	948	925	972
+Ring-2.6-1T	745	725	765
+Ling 3.0 Tiny	560	534	586
+Ling 2.6 Flash	318	295	341
+Step 5 Preview	1587	1563	1611
+Step 3.7 Flash	856	837	874
+MiniMax-M3.1-Flash	1458	1438	1478
+MiniMax-M3	1242	1226	1259
+MiniMax-M2.7	1008	990	1026
+Mistral Large 4 Preview	1422	1398	1446
+Mistral Medium 3.5	761	741	780
+Magistral Medium 1.2	168	146	190
+Mistral Small 4 (Reasoning)	362	339	384
+Mistral Large 3	420	399	440
+Mistral Medium 3.1	385	363	406
+Devstral 2	544	523	565
+Magistral Small 1.2	4	-19	26
+Devstral Small 2	528	507	548
+Mistral Small 3.1	376	355	398
+Mistral Small 3.2	-196	-219	-173
+Ministral 3 14B	247	226	267
+Ministral 3 8B	213	192	234
+Ministral 3 3B	29	7	50
+Agnes 2.5 Pro Beta	1330	1309	1350
+JT-4.1 Flash 236B A21B (Reasoning)	1323	1299	1346
+JT-4.1 Flash 236B A21B (Non-reasoning)	1121	1099	1143
+Motif 3	1117	1095	1140
+Motif 3 (Beta)	1100	1078	1122
+K2 Horizon 375B A23B	1358	1339	1378
+K2 Horizon MoVA 36B A4B	1191	1170	1212
+K2 Horizon 7B	1016	994	1039
+K2 Horizon 3.7B	881	857	905
+K2 Think V2	129	107	151
+K2 Horizon 0.9B	-410	-431	-389
+Beam 1.0	1177	1159	1196
+Nex-N2-Pro (Based on Qwen3.5-397B-A17B)	1102	1083	1122
+Quasar 438B (Max, Based on GLM-5.2)	1182	1161	1203
+HyperNova 60B 2605 (High, Based on gpt-oss-120b)	441	417	464
+Solar Pro 4	1106	1086	1126
+Solar Open2 250B	970	946	994
+Solar Mini 4	1085	1061	1108
+Solar Pro 3	264	244	284
+Nemotron 3.5 Super VL	1162	1144	1181
+Nemotron 3 Ultra 550B A55B (Reasoning)	1013	995	1030
+Nemotron 3.5 Bolt 74B-A9B	979	960	998
+Nemotron 3.5 Lightning	638	614	662
+Nemotron 3 Super 120B A12B (Reasoning)	490	470	509
+Nemotron Cascade 2 30B A3B	264	240	289
+Nemotron 3 Nano Omni 30B A3B Reasoning	229	205	253
+NVIDIA Nemotron 3 Nano 30B A3B (Reasoning)	254	234	275
+NVIDIA Nemotron 3 Nano 30B A3B (Non-reasoning)	-357	-378	-337
+NVIDIA Nemotron 3 Nano 4B	-59	-84	-34
+Apodex 1.1	1189	1169	1209
+Inkling Small	1124	1102	1147
+Inkling (Xhigh)	1072	1050	1094
+Hy3	1063	1041	1086
+G9v3-39A5B	1102	1079	1125
+KAT Coder Pro V2	733	709	757
+KAT-Coder-Pro V1	731	710	751
+A.X-K2	960	936	983
+K-EXAONE 2.0 0803	808	783	833
+K-EXAONE (Reasoning)	367	342	391
+EXAONE 4.5 33B (Reasoning)	467	442	491
+LongCat 2.0	869	848	890
+Nova 2.0 Pro Preview (Medium)	469	449	489
+Nova 2.0 Lite (High)	366	345	386
+Nova 2.0 Pro Preview (Low)	436	415	456
+Nova 2.0 Pro Preview (Non-reasoning)	331	311	351
+Command A+	514	492	536
+North Mini Code	311	288	333
+Granite 4.2 30B	575	551	598
+Granite 4.2 8B	491	467	515
+Granite 4.2 3B	201	176	226
+Granite 4.1 30B	188	167	208
+Granite 4.1 3B	-146	-170	-122
+MiniCPM5-2B	707	682	732
+MiniCPM-V 4.6 1.3B	-370	-391	-350
+Mercury 2.5	474	449	499
+Mercury 2	494	470	517
+Trinity Large Thinking	336	312	360
+Nanbeige4.1-3B	-404	-425	-384
+LFM2.5-2.6B	-8	-34	17
+Celeris-1	301	277	326
+Phi-4 Mini Instruct	-409	-430	-389
+
+##### eval.xlsx :: GDP.pdf
+Model	GDP.pdf (%)
+Claude Opus 5.5 (Max, Default Fallback)	26.2
+Claude Sonnet 5.5 (Max, Default Fallback)	25.8
+Claude Opus 5.5 (Xhigh, Default Fallback)	26.6
+Claude Opus 5.5 (High, Default Fallback)	28.8
+Claude Fable 5.1 (Max, Default Fallback)	26.2
+Claude Fable 5.1 (Xhigh, Default Fallback)	26.2
+Claude Sonnet 5.5 (Xhigh, Default Fallback)	24.6
+Claude Opus 5.5 (Medium, Default Fallback)	25.6
+Claude Fable 5.1 (High, Default Fallback)	26.8
+Claude Opus 5 (Max)	21.6
+Claude Opus 5 (Xhigh)	21
+Claude Fable 5 (Max, Opus 4.8 Fallback)	24
+Claude Fable 5.1 (Medium, Default Fallback)	26.8
+Claude Opus 5 (High)	19.6
+Claude Fable 5.1 (Low, Default Fallback)	28
+Claude Sonnet 5.5 (High, Default Fallback)	25.2
+Claude Opus 5 (Medium)	20
+Claude Haiku 5.5 (Max)	20.8
+Claude Opus 5.5 (Low, Default Fallback)	25.6
+Claude Opus 4.8 (Max)	22.8
+Claude Haiku 5.5 (Xhigh)	18.2
+Claude Sonnet 5.5 (Medium, Default Fallback)	20.2
+Claude Opus 5 (Low)	17.2
+Claude Sonnet 5 (Max)	13.2
+Claude Haiku 5.5 (High)	17.2
+Claude Sonnet 5.5 (Low, Default Fallback)	16
+Claude Haiku 5.5 (Medium)	15.2
+Claude Sonnet 5 (Xhigh)	12.6
+Claude Sonnet 5 (High)	9.4
+Claude Sonnet 4.6 (Max)	15.8
+Claude Haiku 5.5 (Low)	11.2
+Claude Sonnet 5 (Medium)	11.6
+Claude Sonnet 5 (Low)	9.4
+Claude 4.5 Sonnet (Reasoning)	5.2
+Claude 4.5 Haiku (Reasoning)	3.8
+Muse Wonder Full (Max)	32.6
+Muse Wonder (Max)	30.6
+Muse Spark 1.3 (Max)	26.6
+Muse Spark 1.3 (Xhigh)	24.2
+Muse Spark 1.2 (Xhigh)	17.4
+Muse Spark Open (Xhigh)	18.6
+Muse Spark 1.1 (Xhigh)	14.4
+Muse Glimmer (High)	10
+Llama 4 Maverick	0.8
+Llama 4 Scout	0
+Kimi K3.1 Pro	31.4
+Kimi K3 (Max)	22
+Kimi K3 (Low)	18.6
+Kimi K2.6 (Reasoning)	13
+Kimi K2.7 Code	11.2
+GPT-6 Astra (Max)	31
+GPT-6 Astra (Xhigh)	32.2
+GPT-6.1 Sol (Max)	31
+GPT-6.1 Sol (Xhigh)	31.8
+GPT-6 Astra (High)	31
+GPT-6.1 Sol (High)	32
+GPT-6 Astra (Medium)	30.4
+GPT-6.1 Sol (Medium)	30
+GPT-6 Sol (Max)	25.2
+GPT-5.6 Sol (Max)	27.2
+GPT-6 Astra (Low)	30.4
+GPT-6 Sol (Xhigh)	24.6
+GPT-5.6 Sol (Xhigh)	27.6
+GPT-6 Sol (High)	24.4
+GPT-5.6 Sol (High)	27.8
+GPT-6.1 Sol (Low)	27
+GPT-5.6 Terra (Max)	24
+GPT-6 Sol (Medium)	23.8
+GPT-5.6 Sol (Medium)	26.2
+GPT-5.5 (Xhigh)	21.2
+GPT-6 Luna (Max)	22.8
+GPT-5.6 Terra (Xhigh)	24.6
+GPT-5.6 Luna (Max)	24
+GPT-5.5 (High)	22.6
+GPT-6 Luna (Xhigh)	18.6
+GPT-5.6 Luna (Xhigh)	23.8
+GPT-5.6 Terra (High)	20.8
+GPT-6 Sol (Low)	24.2
+GPT-5.5 (Medium)	20.6
+GPT-5.6 Sol (Low)	21
+GPT-6 Luna (High)	18.2
+GPT-5.6 Luna (High)	22.2
+GPT-5.6 Terra (Medium)	17
+GPT-6 Luna (Medium)	13.8
+GPT-6 Sol (Non-reasoning)	17
+GPT-5.6 Sol (Non-reasoning)	15.2
+GPT-5.6 Terra (Low)	17.6
+GPT-5.5 Instant (June 2026)	20.2
+GPT-5.6 Luna (Medium)	15.2
+GPT-5.4 mini (Xhigh)	13.4
+GPT-6 Luna (Low)	9
+GPT-5.6 Luna (Low)	14.2
+GPT-5.6 Terra (Non-reasoning)	11.2
+GPT-5.4 nano (Xhigh)	7.8
+GPT-6 Luna (Non-reasoning)	5.8
+GPT-5 mini (High)	8.4
+GPT-5.6 Luna (Non-reasoning)	6
+gpt-oss-120b (High)	4
+o3-mini (High)	2
+gpt-oss-20b (High)	2
+Gemini 4 Argon (High)	21.8
+Gemini 3.8 Flash (High)	21
+Gemini 3.8 Flash (Medium)	22.8
+Gemini 3.7 Flash (High)	23.6
+Gemini 3.6 Flash (High)	17.4
+Gemini 3.8 Flash (Low)	18.6
+Gemini 3.5 Flash (High)	19.8
+Gemini 3.1 Pro Preview	17.8
+Gemini 3.5 Flash-Lite	13.6
+Gemini 2.5 Pro	10.2
+Gemini 3.1 Flash-Lite	7.8
+Gemma 4 31B (Reasoning)	6
+Gemma 4 E4B (Reasoning)	1
+Gemma 3 27B Instruct	0.2
+Gemma 3 12B Instruct	1
+Grok 4.7 (Xhigh)	20
+Grok 4.7 (High)	23.2
+Grok 4.6 (High)	17
+Grok 4.6 (Xhigh)	17.2
+Grok 4.6 (Medium)	17.8
+Grok 4.7 (Low)	21.4
+Grok 4.5 (High)	18.8
+Grok 4.6 (Low)	15.8
+Grok 4.3 (High)	5.8
+Grok 4.3 (Non-reasoning)	2.8
+MiMo-V2.6-Pro	19.2
+MiMo-V2.6-Flash	9
+MiMo-V2.5-Pro (Reasoning)	4
+MiMo-V2.5	4
+Qwen3.8 Max (0902)	22.8
+Qwen3.8 Max	20.2
+Qwen3.8 2.4T A95B	15.6
+Qwen3.8-Flash-Next	15.6
+Qwen3.8 27B (Xhigh)	16.4
+Qwen3.7 Max	8.6
+Qwen3.8 27B (Medium)	12.8
+Qwen3.8 27B (Low)	10.4
+Qwen3.7 Plus	12.2
+Qwen3.6 27B (Reasoning)	11
+Qwen3.8 27B (Non-reasoning)	5.2
+Qwen3.5 397B A17B (Reasoning)	12.2
+Qwen3.6 35B A3B (Reasoning)	6.6
+Qwen3.5 122B A10B (Reasoning)	3.4
+Qwen3 235B A22B 2507 (Reasoning)	4.8
+Qwen3.5 9B (Reasoning)	6.6
+Qwen3 30B A3B 2507 (Reasoning)	0.4
+Qwen3 Coder Next	2.6
+Qwen3 32B (Reasoning)	1.6
+Qwen3 14B (Reasoning)	1.2
+Qwen3 8B (Reasoning)	1.4
+DeepSeek V4.1 Flash 1017 (Max)	17.2
+DeepSeek V4.1 Flash (Max)	12.8
+DeepSeek V4 Pro 0813 (Max)	11.4
+DeepSeek V4 Flash Vision (Max)	12
+DeepSeek V4 Flash 0731 (Max)	11
+DeepSeek V4 Pro 0424 (Max)	13.4
+DeepSeek V4.1 Flash (Non-reasoning)	3.8
+DeepSeek V4 Flash 0420 (High)	10.4
+DeepSeek V4 Flash 0420 (Max)	10.8
+DeepSeek V4 Pro 0813 (Non-reasoning)	3.6
+DeepSeek V3.1 Terminus (Reasoning)	5.4
+DeepSeek R1 (Jan '25)	2.4
+DeepSeek V3 0324	1.6
+DeepSeek V3 (Dec '24)	0.8
+GLM-5.3 (Max)	11.2
+GLM-5.3-Flash	15.4
+GLM-5.3 (Low)	8.8
+GLM-5.2 (Max)	10.4
+GLM-5.1 (Reasoning)	8.4
+Ling 3.1 Flash 1019	12.6
+Ling 3.1 Flash	10
+Ling-3.0-flash-VL	8.4
+Ling-3.0-flash-Fin	5.4
+Ling 3.0 Flash	5.4
+Ring-2.6-1T	3.8
+Ling 3.0 Tiny	0.8
+Step 5 Preview	14.8
+MiniMax-M3.1-Flash	20.8
+MiniMax-M3	9.8
+MiniMax-M2.7	6
+Mistral Large 4 Preview	18.6
+Mistral Medium 3.5	2.8
+Mistral Small 4 (Reasoning)	0
+Mistral Large 3	1.2
+Mistral Medium 3.1	1.2
+Devstral 2	2.4
+Devstral Small 2	1
+Mistral Small 3.1	1
+Mistral Small 3.2	0
+Ministral 3 14B	1.2
+Ministral 3 8B	0.8
+Ministral 3 3B	0
+JT-4.1 Flash 236B A21B (Reasoning)	8.6
+Motif 3	5.2
+K2 Horizon 375B A23B	7.4
+K2 Horizon MoVA 36B A4B	4.2
+K2 Horizon 7B	3.2
+K2 Horizon 3.7B	3.2
+K2 Horizon 0.9B	0.8
+Beam 1.0	11.6
+Nex-N2-Pro (Based on Qwen3.5-397B-A17B)	12.6
+Quasar 438B (Max, Based on GLM-5.2)	5.4
+Solar Pro 4	7
+Solar Mini 4	5
+Solar Pro 3	1.6
+Nemotron 3.5 Super VL	8
+Nemotron 3 Ultra 550B A55B (Reasoning)	5
+Nemotron 3.5 Bolt 74B-A9B	2.8
+Nemotron 3.5 Lightning	3
+Nemotron 3 Super 120B A12B (Reasoning)	2.6
+NVIDIA Nemotron 3 Nano 30B A3B (Reasoning)	1
+NVIDIA Nemotron 3 Nano 4B	0.4
+Apodex 1.1	11.2
+Inkling Small	11.2
+Inkling (Xhigh)	12.8
+Hy3	11.2
+A.X-K2	6.4
+LongCat 2.0	6.4
+Command A+	1
+North Mini Code	1.8
+Granite 4.2 30B	1.8
+Granite 4.2 8B	0.6
+Granite 4.2 3B	0.2
+MiniCPM5-2B	1.4
+Mercury 2.5	3.6
+Mercury 2	3.8
+Trinity Large Thinking	1.2
+Celeris-1	1.2
+
+##### eval.xlsx :: Terminal-Bench 4.0
+Model	Terminal-Bench 4.0 (%)
+Claude Opus 5.5 (Max, Default Fallback)	59.6
+Claude Sonnet 5.5 (Max, Default Fallback)	63.6
+Claude Opus 5.5 (Xhigh, Default Fallback)	59.6
+Claude Opus 5.5 (High, Default Fallback)	56.6
+Claude Fable 5.1 (Max, Default Fallback)	52
+Claude Fable 5.1 (Xhigh, Default Fallback)	55.1
+Claude Sonnet 5.5 (Xhigh, Default Fallback)	57.1
+Claude Opus 5.5 (Medium, Default Fallback)	52.5
+Claude Fable 5.1 (High, Default Fallback)	52
+Claude Opus 5 (Max)	49
+Claude Opus 5 (Xhigh)	46.5
+Claude Fable 5 (Max, Opus 4.8 Fallback)	42.4
+Claude Fable 5.1 (Medium, Default Fallback)	44.9
+Claude Opus 5 (High)	46
+Claude Fable 5.1 (Low, Default Fallback)	40.4
+Claude Sonnet 5.5 (High, Default Fallback)	43.9
+Claude Opus 5 (Medium)	34.3
+Claude Haiku 5.5 (Max)	32.8
+Claude Opus 5.5 (Low, Default Fallback)	31.3
+Claude Opus 4.8 (Max)	21.7
+Claude Haiku 5.5 (Xhigh)	29.3
+Claude Sonnet 5.5 (Medium, Default Fallback)	29.8
+Claude Opus 5 (Low)	26.3
+Claude Sonnet 5 (Max)	14.1
+Claude Haiku 5.5 (High)	21.7
+Claude Sonnet 5.5 (Low, Default Fallback)	20.7
+Claude Haiku 5.5 (Medium)	15.2
+Claude Sonnet 5 (Xhigh)	7.1
+Claude Sonnet 5 (High)	5.1
+Claude Sonnet 4.6 (Max)	3
+Claude Haiku 5.5 (Low)	12.6
+Claude Sonnet 5 (Medium)	2
+Claude Sonnet 5 (Low)	2.5
+Claude 4.5 Sonnet (Reasoning)	0
+Claude 4.5 Haiku (Reasoning)	0
+Muse Wonder Full (Max)	57.1
+Muse Wonder (Max)	52
+Muse Spark 1.3 (Max)	33.3
+Muse Spark 1.3 (Xhigh)	16.7
+Muse Spark 1.2 (Xhigh)	7.1
+Muse Spark Open (Xhigh)	8.1
+Muse Spark 1.1 (Xhigh)	6.1
+Muse Glimmer (High)	0.5
+Llama 4 Maverick	0
+Llama 4 Scout	0
+Kimi K3.1 Pro	67.2
+Kimi K3 (Max)	12.6
+Kimi K3 (Low)	12.6
+Kimi K2.6 (Reasoning)	0.5
+Kimi K2.7 Code	1
+GPT-6 Astra (Max)	59.1
+GPT-6 Astra (Xhigh)	59.6
+GPT-6.1 Sol (Max)	56.1
+GPT-6.1 Sol (Xhigh)	54
+GPT-6 Astra (High)	54
+GPT-6.1 Sol (High)	51.5
+GPT-6 Astra (Medium)	49.5
+GPT-6.1 Sol (Medium)	48
+GPT-6 Sol (Max)	43.9
+GPT-5.6 Sol (Max)	39.9
+GPT-6 Astra (Low)	41.9
+GPT-6 Sol (Xhigh)	30.3
+GPT-5.6 Sol (Xhigh)	24.7
+GPT-6 Sol (High)	26.3
+GPT-5.6 Sol (High)	20.7
+GPT-6.1 Sol (Low)	30.8
+GPT-5.6 Terra (Max)	35.4
+GPT-6 Sol (Medium)	18.7
+GPT-5.6 Sol (Medium)	14.6
+GPT-5.5 (Xhigh)	14.6
+GPT-6 Luna (Max)	12.6
+GPT-5.6 Terra (Xhigh)	10.1
+GPT-5.6 Luna (Max)	11.6
+GPT-5.5 (High)	9.1
+GPT-6 Luna (Xhigh)	8.1
+GPT-5.6 Luna (Xhigh)	3.5
+GPT-5.6 Terra (High)	1.5
+GPT-6 Sol (Low)	9.1
+GPT-5.5 (Medium)	5.1
+GPT-5.6 Sol (Low)	1
+GPT-6 Luna (High)	4.5
+GPT-5.6 Luna (High)	2.5
+GPT-5.6 Terra (Medium)	1
+GPT-6 Luna (Medium)	2.5
+GPT-6 Sol (Non-reasoning)	13.1
+GPT-5.6 Terra (Low)	1.5
+GPT-5.5 Instant (June 2026)	12.6
+GPT-5.6 Luna (Medium)	0.5
+GPT-5.4 mini (Xhigh)	2
+GPT-6 Luna (Low)	0
+GPT-5.6 Luna (Low)	0
+GPT-5.6 Terra (Non-reasoning)	0.5
+GPT-5.4 nano (Xhigh)	0.5
+GPT-6 Luna (Non-reasoning)	1.5
+GPT-5 mini (High)	0
+GPT-5.6 Luna (Non-reasoning)	1
+gpt-oss-120b (High)	0
+o3-mini (High)	0
+gpt-oss-20b (High)	0
+Gemini 4 Argon (High)	57.1
+Gemini 3.8 Flash (High)	19.7
+Gemini 3.8 Flash (Medium)	19.7
+Gemini 3.7 Flash (High)	13.6
+Gemini 3.6 Flash (High)	7.1
+Gemini 3.8 Flash (Low)	10.1
+Gemini 3.5 Flash (High)	6.6
+Gemini 3.1 Pro Preview	4
+Gemini 3.5 Flash-Lite	1
+Gemini 2.5 Pro	0
+Gemini 3.1 Flash-Lite	0.5
+Gemma 4 31B (Reasoning)	0
+Gemma 4 E4B (Reasoning)	0
+Gemma 3 27B Instruct	0
+Gemma 3 12B Instruct	0
+Grok 4.7 (Xhigh)	25.8
+Grok 4.7 (High)	24.7
+Grok 4.6 (High)	21.2
+Grok 4.6 (Xhigh)	17.2
+Grok 4.6 (Medium)	13.1
+Grok 4.7 (Low)	16.2
+Grok 4.5 (High)	10.6
+Grok 4.6 (Low)	3
+Grok 4.3 (High)	0
+Grok 4.3 (Non-reasoning)	0
+MiMo-V2.6-Pro	34.8
+MiMo-V2.6-Flash	22.7
+MiMo-V2.5-Pro (Reasoning)	0
+MiMo-V2.5	0
+Qwen3.8 Max (0902)	38.9
+Qwen3.8 Max	18.7
+Qwen3.8 2.4T A95B	11.1
+Qwen3.8-Flash-Next	25.3
+Qwen3.8 27B (Xhigh)	5.6
+Qwen3.7 Max	1.5
+Qwen3.8 27B (Medium)	5.1
+Qwen3.8 27B (Low)	2.5
+Qwen3.7 Plus	1
+Qwen3.6 27B (Reasoning)	0
+Qwen3.8 27B (Non-reasoning)	0
+Qwen3.5 397B A17B (Reasoning)	0
+Qwen3.6 35B A3B (Reasoning)	0
+Qwen3.5 122B A10B (Reasoning)	0
+Qwen3 235B A22B 2507 (Reasoning)	0
+Qwen3.5 9B (Reasoning)	0.5
+Qwen3 30B A3B 2507 (Reasoning)	0
+Qwen3 Coder Next	0
+Qwen3 32B (Reasoning)	0
+Qwen3 14B (Reasoning)	0
+Qwen3 8B (Reasoning)	0
+DeepSeek V4.1 Flash 1017 (Max)	33.8
+DeepSeek V4.1 Flash (Max)	26.8
+DeepSeek V4 Pro 0813 (Max)	14.1
+DeepSeek V4 Flash Vision (Max)	12.1
+DeepSeek V4 Flash 0731 (Max)	12.1
+DeepSeek V4 Pro 0424 (Max)	14.6
+DeepSeek V4.1 Flash (Non-reasoning)	5.6
+DeepSeek V4 Flash 0420 (High)	3
+DeepSeek V4 Flash 0420 (Max)	2.5
+DeepSeek V4 Pro 0813 (Non-reasoning)	1.5
+DeepSeek V3.1 Terminus (Reasoning)	0
+DeepSeek R1 (Jan '25)	0
+DeepSeek V3 0324	0
+DeepSeek V3 (Dec '24)	0
+GLM-5.3 (Max)	41.9
+GLM-5.3-Flash	32.8
+GLM-5.3 (Low)	34.8
+GLM-5.2 (Max)	1
+GLM-5.1 (Reasoning)	2
+Ling 3.1 Flash 1019	32.8
+Ling 3.1 Flash	33.3
+Ling-3.0-flash-VL	0
+Ling-3.0-flash-Fin	0
+Ling 3.0 Flash	0
+Ring-2.6-1T	0.5
+Ling 3.0 Tiny	0
+Step 5 Preview	33.3
+MiniMax-M3.1-Flash	25.8
+MiniMax-M3	2
+MiniMax-M2.7	0
+Mistral Large 4 Preview	26.8
+Mistral Medium 3.5	0
+Mistral Small 4 (Reasoning)	0
+Mistral Large 3	0
+Mistral Medium 3.1	0
+Devstral 2	0
+Devstral Small 2	0
+Mistral Small 3.1	0
+Mistral Small 3.2	0
+Ministral 3 14B	0
+Ministral 3 8B	0
+Ministral 3 3B	0
+JT-4.1 Flash 236B A21B (Reasoning)	3
+K2 Horizon 375B A23B	1.5
+K2 Horizon MoVA 36B A4B	0
+K2 Horizon 7B	1
+K2 Horizon 3.7B	0
+K2 Horizon 0.9B	0
+Beam 1.0	3
+Quasar 438B (Max, Based on GLM-5.2)	1
+HyperNova 60B 2605 (High, Based on gpt-oss-120b)	0
+Solar Pro 4	0
+Solar Mini 4	1
+Solar Pro 3	0
+Nemotron 3.5 Super VL	0
+Nemotron 3 Ultra 550B A55B (Reasoning)	0.5
+Nemotron 3.5 Bolt 74B-A9B	0
+Nemotron 3.5 Lightning	0.5
+Nemotron 3 Super 120B A12B (Reasoning)	0
+NVIDIA Nemotron 3 Nano 30B A3B (Reasoning)	0
+NVIDIA Nemotron 3 Nano 4B	0
+Apodex 1.1	0
+Inkling Small	1
+Inkling (Xhigh)	1
+Hy3	0.5
+A.X-K2	0
+LongCat 2.0	0
+Command A+	0.5
+North Mini Code	0.5
+Granite 4.2 30B	0
+Granite 4.2 8B	0
+Granite 4.2 3B	0
+MiniCPM5-2B	0
+Mercury 2.5	0
+Mercury 2	0
+Trinity Large Thinking	0.5
+Celeris-1	0
+
+##### eval.xlsx :: Attribution & Usage
+About this data
+Chart: Evaluations
+Description: Intelligence evaluations measured independently by Artificial Analysis · Higher is better
+Page: https://artificialanalysis.ai/?models=claude-opus-5-5%2Cclaude-sonnet-5-5%2Cclaude-opus-5-5-xhigh%2Cclaude-opus-5-5-high%2Cclaude-fable-5-1%2Cclaude-fable-5-1-xhigh%2Cclaude-sonnet-5-5-xhigh%2Cclaude-opus-5-5-medium%2Cclaude-fable-5-1-high%2Cclaude-opus-5%2Cclaude-opus-5-xhigh%2Cclaude-fable-5%2Cclaude-fable-5-1-medium%2Cclaude-opus-5-high%2Cclaude-fable-5-1-low%2Cclaude-sonnet-5-5-high%2Cclaude-opus-5-medium%2Cclaude-haiku-5-5%2Cclaude-opus-5-5-low%2Cclaude-opus-4-8%2Cclaude-haiku-5-5-xhigh%2Cclaude-sonnet-5-5-medium%2Cclaude-opus-4-7%2Cclaude-opus-5-low%2Cclaude-sonnet-5%2Cclaude-haiku-5-5-high%2Cclaude-sonnet-5-5-low%2Cclaude-haiku-5-5-medium%2Cclaude-sonnet-5-xhigh%2Cclaude-opus-4-6-adaptive%2Cclaude-sonnet-5-high%2Cclaude-opus-4-7-non-reasoning%2Cclaude-sonnet-4-6-adaptive%2Cclaude-haiku-5-5-low%2Cclaude-opus-4-5-thinking%2Cclaude-sonnet-5-medium%2Cclaude-opus-4-6%2Cclaude-sonnet-4-6%2Cclaude-sonnet-5-low%2Cclaude-opus-4-5%2Cclaude-sonnet-4-6-non-reasoning-low-effort%2Cclaude-sonnet-5-non-reasoning%2Cclaude-4-1-opus-thinking%2Cclaude-4-5-sonnet-thinking%2Cclaude-4-opus-thinking%2Cclaude-4-5-sonnet%2Cclaude-4-sonnet-thinking%2Cclaude-4-1-opus%2Cclaude-3-7-sonnet-thinking%2Cclaude-4-5-haiku-reasoning%2Cclaude-4-opus%2Cclaude-4-sonnet%2Cclaude-4-5-haiku%2Cclaude-3-7-sonnet%2Cclaude-3-5-haiku%2Cclaude-3-opus%2Cclaude-35-sonnet%2Cclaude-35-sonnet-june-24%2Cclaude-3-sonnet%2Cclaude-21%2Cclaude-3-haiku%2Cclaude-2%2Cclaude-instant%2Cmuse-wonder-full%2Cmuse-wonder%2Cmuse-spark-1-3%2Cmuse-spark-1-3-xhigh%2Cmuse-spark-1-2%2Cmuse-spark-open%2Cmuse-spark-1-1%2Cmuse-spark%2Cmuse-glimmer%2Cllama-4-maverick%2Cllama-3-3-instruct-70b%2Cllama-3-1-instruct-405b%2Cllama-3-1-instruct-8b%2Cllama-3-1-instruct-70b%2Cllama-4-scout%2Cllama-3-2-instruct-90b-vision%2Cllama-2-chat-7b%2Cllama-3-2-instruct-3b%2Cllama-3-instruct-70b%2Cllama-3-2-instruct-11b-vision%2Cllama-2-chat-70b%2Cllama-2-chat-13b%2Cllama-65b%2Cllama-3-2-instruct-1b%2Cllama-3-instruct-8b%2Ckimi-k3-1-pro%2Ckimi-k3%2Ckimi-k3-low%2Ckimi-k2-6%2Ckimi-k2-7-code%2Ckimi-k2-6-non-reasoning%2Ckimi-k2-5%2Ckimi-k2-thinking%2Ckimi-k2-5-non-reasoning%2Ckimi-k2-0905%2Ckimi-k2%2Ckimi-linear-48b-a3b-instruct%2Cgpt-6-astra%2Cgpt-6-astra-xhigh%2Cgpt-6-1-sol%2Cgpt-6-1-sol-xhigh%2Cgpt-6-astra-high%2Cgpt-6-1-sol-high%2Cgpt-6-astra-medium%2Cgpt-6-1-sol-medium%2Cgpt-6-sol%2Cgpt-5-6-sol%2Cgpt-6-astra-low%2Cgpt-6-sol-xhigh%2Cgpt-5-6-sol-xhigh%2Cgpt-6-sol-high%2Cgpt-5-6-sol-high%2Cgpt-6-1-sol-low%2Cgpt-5-6-terra%2Cgpt-6-sol-medium%2Cgpt-5-6-sol-medium%2Cgpt-5-4%2Cgpt-5-5%2Cgpt-6-luna%2Cgpt-5-6-terra-xhigh%2Cgpt-5-6-luna%2Cgpt-5-5-high%2Cgpt-6-luna-xhigh%2Cgpt-5-6-luna-xhigh%2Cgpt-5-6-terra-high%2Cgpt-6-sol-low%2Cgpt-5-5-medium%2Cgpt-5-6-sol-low%2Cgpt-6-luna-high%2Cgpt-5-3-codex%2Cgpt-5-6-luna-high%2Cgpt-5-5-low%2Cgpt-5-2%2Cgpt-5-6-terra-medium%2Cgpt-6-luna-medium%2Cgpt-6-sol-non-reasoning%2Cgpt-5-2-codex%2Cgpt-5-6-sol-non-reasoning%2Cgpt-5-4-low%2Cgpt-5-6-terra-low%2Cgpt-5-2-medium%2Cgpt-5-5-instant-06-26%2Cgpt-5-6-luna-medium%2Cgpt-5-codex%2Cgpt-5-1%2Cgpt-5-4-mini%2Cgpt-5-1-codex%2Cgpt-5-5-non-reasoning%2Cgpt-5%2Cgpt-5-medium%2Cgpt-5-5-instant-05-26%2Co3-pro%2Cgpt-6-luna-low%2Cgpt-5-6-luna-low%2Cgpt-5-low%2Cgpt-5-6-terra-non-reasoning%2Cgpt-5-4-nano%2Cgpt-5-mini-medium%2Cgpt-5-1-codex-mini%2Co3%2Cgpt-5-4-nano-medium%2Cgpt-5-4-mini-medium%2Cgpt-6-luna-non-reasoning%2Cgpt-5-4-non-reasoning%2Cgpt-5-2-non-reasoning%2Cgpt-5-mini%2Co4-mini%2Cgpt-5-6-luna-non-reasoning%2Co1%2Cgpt-5-1-non-reasoning%2Cgpt-5-nano%2Cgpt-4-1%2Cgpt-5-nano-medium%2Co3-mini%2Co1-pro%2Cgpt-5-4-nano-non-reasoning%2Cgpt-oss-120b%2Cgpt-5-minimal%2Co1-preview%2Cgpt-5-4-mini-non-reasoning%2Co3-mini-high%2Cgpt-5-chatgpt%2Cgpt-oss-120b-low%2Cgpt-4-1-mini%2Cgpt-oss-20b-low%2Cgpt-5-mini-minimal%2Co1-mini%2Cgpt-4-5%2Cgpt-oss-20b%2Cgpt-4o-chatgpt-03-25%2Cgpt-4o%2Cgpt-4-1-nano%2Cgpt-4o-2024-08-06%2Cgpt-4o-2024-05-13%2Cgpt-4o-chatgpt%2Cgpt-5-nano-minimal%2Cgpt-4-turbo%2Cgpt-4%2Cgpt-4o-mini%2Cgpt-35-turbo%2Cgpt-4o-mini-realtime-dec-2024%2Cgpt-5-4-pro%2Cgpt-3-5-turbo-0613%2Cgpt-4o-realtime-dec-2024%2Cgpt-5-5-pro%2Cgemini-4-argon%2Cgemini-3-8-flash%2Cgemini-3-8-flash-medium%2Cgemini-3-7-flash-medium%2Cgemini-3-7-flash%2Cgemini-3-7-flash-low%2Cgemini-3-6-flash%2Cgemini-3-5-flash-medium%2Cgemini-3-8-flash-low%2Cgemini-3-5-flash%2Cgemini-3-1-pro-preview%2Cgemini-3-pro%2Cgemini-3-flash-reasoning%2Cgemini-3-5-flash-minimal%2Cgemini-3-pro-low%2Cgemini-3-5-flash-lite%2Cgemini-3-flash%2Cgemma-4-26b-a4b%2Cgemini-2-5-pro%2Cgemini-3-1-flash-lite-preview%2Cgemini-2-5-flash-preview-09-2025-reasoning%2Cgemini-2-5-pro-03-25%2Cgemma-4-31b%2Cgemini-2-5-pro-05-06%2Cgemma-4-12b%2Cgemma-4-31b-non-reasoning%2Cgemma-4-26b-a4b-non-reasoning%2Cgemini-2-5-flash-reasoning%2Cgemini-2-5-flash-preview-09-2025%2Cgemini-2-5-flash-reasoning-04-2025%2Cgemini-2-5-flash-lite-preview-09-2025-reasoning%2Cgemini-2-5-flash%2Cdiffusiongemma-26b-a4b%2Cgemini-2-0-flash-thinking-exp-0121%2Cgemma-4-12b-non-reasoning%2Cgemini-2-5-flash-lite-preview-09-2025%2Cgemini-2-0-flash%2Cgemma-4-e4b%2Cgemini-2-0-pro-experimental-02-05%2Cgemini-2-5-flash-04-2025%2Cgemini-2-5-flash-lite-reasoning%2Cgemini-2-0-flash-experimental%2Cgemini-1-5-pro%2Cgemma-4-e2b%2Cgemma-4-e4b-non-reasoning%2Cgemini-2-0-flash-lite-001%2Cgemini-2-0-flash-lite-preview%2Cgemini-1-5-flash%2Cgemini-2-5-flash-lite%2Cgemini-2-0-flash-thinking-exp-1219%2Cgemma-4-e2b-non-reasoning%2Cgemini-1-5-pro-may-2024%2Cgemini-1-5-flash-8b%2Cgemini-1-5-flash-may-2024%2Cgemini-1-0-ultra%2Cgemma-3n-e4b-preview-0520%2Cpalm-2%2Cgemini-1-0-pro%2Cgemma-3-270m%2Cgemma-3-27b%2Cgemma-3-4b%2Cgemma-3n-e4b%2Cgemma-3n-e2b%2Cgemma-3-1b%2Cgemma-3-12b%2Cgemini-3-deep-think%2Cgrok-4-7%2Cgrok-4-7-high%2Cgrok-4-6%2Cgrok-4-6-xhigh%2Cgrok-4-6-medium%2Cgrok-4-7-low%2Cgrok-4-5%2Cgrok-4-6-low%2Cgrok-build-0-1-06-16%2Cgrok-4-20%2Cgrok-4-20-0309%2Cgrok-4-3%2Cgrok-4-3-medium%2Cgrok-4-3-low%2Cgrok-4%2Cgrok-4-1-fast-reasoning%2Cgrok-4-fast-reasoning%2Cgrok-3-mini-reasoning%2Cgrok-4-20-0309-non-reasoning%2Cgrok-4-20-non-reasoning%2Cgrok-code-fast-1%2Cgrok-4-3-non-reasoning%2Cgrok-3%2Cgrok-4-1-fast%2Cgrok-4-fast%2Cgrok-3-reasoning%2Cgrok-2-1212%2Cgrok-beta%2Cgrok-1%2Cmimo-v2-6-pro%2Cmimo-v2-6-flash%2Cmimo-v2-pro%2Cmimo-v2-5-pro%2Cmimo-v2-omni-0327%2Cmimo-v2-omni%2Cmimo-v2-0206%2Cmimo-v2-5-0424%2Cmimo-v2-flash-reasoning%2Cmimo-v2-5-pro-non-reasoning%2Cmimo-v2-flash%2Cqwen3-8-max%2Cqwen3-8-max-0803%2Cqwen3-8-2-4t-a95b%2Cqwen3-8-flash-next%2Cqwen3-8-27b%2Cqwen3-7-max%2Cqwen3-6-max%2Cqwen3-8-27b-medium%2Cqwen3-6-plus%2Cqwen3-8-27b-low%2Cqwen3-7-plus%2Cqwen3-5-27b%2Cqwen3-5-397b-a17b-non-reasoning%2Cqwen3-6-27b%2Cqwen3-max-thinking%2Cqwen3-5-omni-plus%2Cqwen3-8-27b-non-reasoning%2Cqwen3-6-27b-non-reasoning%2Cqwen3-5-27b-non-reasoning%2Cqwen3-5-35b-a3b%2Cqwen3-5-397b-a17b%2Cqwen3-6-35b-a3b%2Cqwen3-5-122b-a10b-non-reasoning%2Cqwen3-max-thinking-preview%2Cqwen3-max%2Cqwen3-5-122b-a10b%2Cqwen3-6-35b-a3b-non-reasoning%2Cqwen3-5-35b-a3b-non-reasoning%2Cqwen3-vl-235b-a22b-reasoning%2Cqwen3-5-9b-non-reasoning%2Cqwen3-5-4b%2Cqwen3-235b-a22b-instruct-2507-reasoning%2Cqwen3-max-preview%2Cqwen3-5-omni-flash%2Cqwen3-235b-a22b-instruct-2507%2Cqwen3-coder-480b-a35b-instruct%2Cqwen3-vl-32b-reasoning%2Cqwen3-next-80b-a3b-reasoning%2Cqwen3-5-9b%2Cqwen3-5-4b-non-reasoning%2Cqwen3-vl-235b-a22b-instruct%2Cqwen3-30b-a3b-2507-reasoning%2Cqwen3-next-80b-a3b-instruct%2Cqwen3-coder-30b-a3b-instruct%2Cqwen3-235b-a22b-instruct-reasoning%2Cqwq-32b%2Cqwen3-vl-30b-a3b-reasoning%2Cqwen3-coder-next%2Cqwen3-4b-2507-instruct-reasoning%2Cqwen3-vl-32b-instruct%2Cqwen3-235b-a22b-instruct%2Cqwen3-vl-8b-reasoning%2Cqwen-2-5-max%2Cqwen3-vl-30b-a3b-instruct%2Cqwen3-omni-30b-a3b-reasoning%2Cqwen2-5-72b-instruct%2Cqwen3-30b-a3b-instruct-reasoning%2CQwQ-32B-Preview%2Cqwen3-30b-a3b-2507%2Cqwen3-32b-instruct%2Cqwen3-vl-8b-instruct%2Cqwen3-4b-instruct-reasoning%2Cqwen3-32b-instruct-reasoning%2Cqwen3-vl-4b-reasoning%2Cqwen3-5-2b%2Cqwen2.5-32b-instruct%2Cqwen3-4b-2507-instruct%2Cqwen2-5-coder-32b-instruct%2Cqwen3-14b-instruct%2Cqwen3-30b-a3b-instruct%2Cqwen3-4b-instruct%2Cqwen-turbo%2Cqwen3-14b-instruct-reasoning%2Cqwen2-72b-instruct%2Cqwen3-5-2b-non-reasoning%2Cqwen3-5-0-8b%2Cqwen3-omni-30b-a3b-instruct%2Cqwen3-8b-instruct%2Cqwen2-5-coder-7b-instruct%2Cqwen3-vl-4b-instruct%2Cqwen1.5-110b-chat%2Cqwen-chat-72b%2Cqwen3-5-0-8b-non-reasoning%2Cqwen3-1.7b-instruct-reasoning%2Cqwen3-8b-instruct-reasoning%2Cqwen-chat-14b%2Cqwen3-1.7b-instruct%2Cqwen3-0.6b-instruct%2Cqwen3-0.6b-instruct-reasoning%2Cdeepseek-v4-1-flash-1017%2Cdeepseek-v4-1-flash%2Cdeepseek-v4-pro%2Cdeepseek-v4-flash-vision%2Cdeepseek-v4-flash%2Cdeepseek-v4-pro-0424%2Cdeepseek-v4-pro-0424-high%2Cdeepseek-v4-1-flash-non-reasoning%2Cdeepseek-v4-flash-0420-high%2Cdeepseek-v4-flash-0420%2Cdeepseek-v3-2-reasoning%2Cdeepseek-v4-pro-0424-non-reasoning%2Cdeepseek-v4-pro-non-reasoning%2Cdeepseek-v4-flash-0420-non-reasoning%2Cdeepseek-v3-2-reasoning-0925%2Cdeepseek-v3-2%2Cdeepseek-v3-1-terminus-reasoning%2Cdeepseek-v3-2-speciale%2Cdeepseek-v3-1-terminus%2Cdeepseek-v3-2-0925%2Cdeepseek-v3-1%2Cdeepseek-v3-1-reasoning%2Cdeepseek-r1%2Cdeepseek-r1-0120%2Cdeepseek-v3-0324%2Cdeepseek-v3%2Cdeepseek-r1-distill-qwen-32b%2Cdeepseek-r1-qwen3-8b%2Cdeepseek-r1-distill-llama-70b%2Cdeepseek-r1-distill-qwen-14b%2Cdeepseek-v2-5%2Cdeepseek-v2-5-sep-2024%2Cdeepseek-r1-distill-llama-8b%2Cdeepseek-coder-v2%2Cdeepseek-r1-distill-qwen-1-5b%2Cdeepseek-v2%2Cdeepseek-coder-v2-lite%2Cdeepseek-llm-67b-chat%2Cglm-5-3%2Cglm-5-3-flash%2Cglm-5-3-low%2Cglm-5-2%2Cglm-5%2Cglm-5-turbo%2Cglm-5-1%2Cglm-5-1-non-reasoning%2Cglm-5v-turbo%2Cglm-5-2-non-reasoning%2Cglm-4-7%2Cglm-5-non-reasoning%2Cglm-4-6-reasoning%2Cglm-4-7-non-reasoning%2Cglm-4-6%2Cglm-4-7-flash%2Cglm-4.5%2Cglm-4-6v-reasoning%2Cglm-4-5-air%2Cglm-4-7-flash-non-reasoning%2Cglm-4-6v%2Cglm-4-5v-reasoning%2Cglm-4-5v%2Cling-3-1-flash-1019%2Cling-3-1-flash%2Cling-3-0-flash-vl%2Cling-3-0-flash-fin%2Cling-3-0-flash%2Cling-2-6-1t%2Cring-2-6-1t%2Cling-3-0-tiny%2Cring-1t%2Cling-2-6-flash%2Cling-1t%2Cling-flash-2-0%2Cring-flash-2-0%2Cling-mini-2-0%2Cstep-5%2Cstep-3-7-flash%2Cstep-3-5-flash%2Cstep-3-5-flash-0202%2Cstep-3-vl-10b%2Cminimax-m3-1-flash%2Cminimax-m3%2Cminimax-m2-5%2Cminimax-m2-7%2Cminimax-m2-1%2Cminimax-m2%2Cminimax-m1-80k%2Cminimax-m1-40k%2Cmistral-large-4%2Cmistral-medium-3-5%2Cmagistral-medium-2509%2Cmistral-small-4%2Cmistral-large-3%2Cmistral-medium-3-1%2Cmagistral-medium%2Cmistral-medium-3%2Cdevstral-medium%2Cmistral-small-4-non-reasoning%2Cdevstral-small-2505%2Cdevstral-2%2Cmagistral-small-2509%2Cmagistral-small%2Cdevstral-small%2Cmistral-large-2%2Cdevstral-small-2%2Cpixtral-large-2411%2Cmistral-small-3-1%2Cmistral-small-3-2%2Cmistral-large-2407%2Cmistral-small-3%2Cmistral-saba%2Cministral-3-14b%2Cmistral-small%2Cmistral-large%2Cmistral-8x22b-instruct%2Cmistral-small-2402%2Cmistral-medium%2Cministral-3-8b%2Cmixtral-8x7b-instruct%2Cmistral-7b-instruct%2Cministral-3-3b%2Cagnes-2-5-pro-beta%2Cjt-4-1-flash-236b-a21b%2Cjt-4-1-flash-236b-a21b-non-reasoning%2Cjt-35b-flash%2Cjt-mini%2Cmotif-3%2Cmotif-0714%2Cmotif-2-12-7b%2Ck2-horizon-375b-a23b%2Ck2-horizon-mova-36b-a4b%2Ck2-horizon-7b%2Ck2-horizon-3-7b%2Ck2-think-v2%2Ck2-v2%2Ck2-v2-medium%2Ck2-v2-low%2Ck2-horizon-0-9b%2Creflection-beam%2Cnex-n2-pro%2Cquasar-438b%2Chypernova-60b%2Csolar-pro4%2Csolar-open2-250b%2Csolar-mini4%2Csolar-open-100b-reasoning%2Csolar-pro-2-preview-reasoning%2Csolar-pro-2-preview%2Csolar-pro-3%2Csolar-pro-2-reasoning%2Csolar-pro-2%2Csolar-mini%2Cnemotron-3-5-super-vl%2Cnvidia-nemotron-3-ultra-550b-a55b%2Cnemotron-3-5-bolt-74b-a9b%2Cnemotron-3-5-lightning%2Cnvidia-nemotron-3-super-120b-a12b%2Cnemotron-cascade-2-30b-a3b%2Cnemotron-3-nano-omni-30b-a3b%2Cllama-nemotron-super-49b-v1-5-reasoning%2Cllama-3-3-nemotron-super-49b-reasoning%2Cnvidia-nemotron-3-nano-30b-a3b-reasoning%2Cllama-3-1-nemotron-ultra-253b-v1-reasoning%2Cnvidia-nemotron-nano-12b-v2-vl-reasoning%2Cnvidia-nemotron-nano-9b-v2-reasoning%2Cllama-nemotron-super-49b-v1-5%2Cllama-3-1-nemotron-nano-4b-reasoning%2Cllama-3-3-nemotron-super-49b%2Cllama-3-1-nemotron-instruct-70b%2Cnvidia-nemotron-3-nano-30b-a3b%2Cnvidia-nemotron-nano-9b-v2%2Cnvidia-nemotron-nano-12b-v2-vl%2Cnvidia-nemotron-3-nano-4b%2Cnemotron-3-5-bolt-e4b-4gb%2Capodex-1-1%2Cinkling-small%2Cinkling%2Chy3%2Chy3-preview%2Chy3-non-reasoning%2Cg9v3-39a5b%2Cg9v3-3b%2Ckat-coder-pro-v2%2Ckat-coder-pro-v1%2Ca-x-k2%2Ck-exaone-2-0-0803%2Ck-exaone%2Cexaone-4-5-33b%2Ck-exaone-non-reasoning%2Cexaone-4-0-32b-reasoning%2Cexaone-4-0-32b%2Cexaone-4-0-1-2b-reasoning%2Cexaone-4-0-1-2b%2Cexaone-4-5-33b-non-reasoning%2Clongcat-2-0%2Clongcat-flash-lite%2Cdoubao-seed-code%2Cseed-oss-36b-instruct%2Cernie-5-0-thinking-preview%2Cernie-4-5-300b-a47b%2Cnova-2-0-pro-reasoning-medium%2Cnova-2-0-omni-reasoning-medium%2Cnova-2-0-lite-reasoning%2Cnova-2-0-pro-reasoning-low%2Cnova-2-0-lite-reasoning-medium%2Cnova-2-0-lite-reasoning-low%2Cnova-2-0-omni-reasoning-low%2Cnova-2-0-pro%2Cnova-premier%2Cnova-2-0-lite%2Cnova-2-0-omni%2Cnova-pro%2Cnova-lite%2Cnova-micro%2Capriel-v1-5-15b-thinker%2Capriel-v1-6-15b-thinker%2Ccommand-a-plus%2Cnorth-mini-code%2Ccommand-a%2Ccommand-r-plus-04-2024%2Ccommand-r-03-2024%2Ctiny-aya-global%2Cgranite-4-2-30b%2Cgranite-4-2-8b%2Cgranite-4-2-3b%2Cgranite-4-1-30b%2Cgranite-4-1-8b%2Cgranite-4-0-h-small%2Cgranite-4-1-3b%2Cgranite-4-0-h-nano-1b%2Cgranite-4-0-micro%2Cgranite-4-0-nano-1b%2Cgranite-3-3-8b-instruct%2Cgranite-4-0-350m%2Cgranite-4-0-h-350m%2Cminicpm5-2b%2Cminicpm5-1b%2Cminicpm5-1b-non-reasoning%2Cminicpm-v4-6-1-3b%2Cmercury-2-5%2Cmercury-2%2Csonar-reasoning-pro%2Csonar-reasoning%2Csonar%2Csonar-pro%2Cr1-1776%2Chyperclova-x-seed-think-32b%2Cmi-dm-k-2-5-pro-dec28%2Cmidm-250-pro-rsnsft%2Ctrinity-large-thinking%2Cintellect-3%2Ctri-21b-think-preview%2Ctri-21b-think-v0-5%2Csarvam-105b%2Csarvam-30b%2Csarvam-m-reasoning%2Cnanbeige4-1-3b%2Clfm2-5-2-6b%2Clfm2-5-8b-a1b%2Clfm2-24b-a2b%2Clfm-40b%2Clfm2-5-1-2b-thinking%2Clfm2-2-6b%2Clfm2-5-1-2b-instruct%2Clfm2-8b-a1b%2Clfm2-1-2b%2Clfm2-5-vl-1-6b%2Chermes-4-llama-3-1-70b-reasoning%2Chermes-4-llama-3-1-405b-reasoning%2Chermes-4-llama-3-1-405b%2Chermes-4-llama-3-1-70b%2Cdeephermes-3-mistral-24b-preview%2Chermes-3-llama-3-1-70b%2Cdeephermes-3-llama-3-1-8b-preview%2Cfalcon-h1r-7b%2Ctulu3-405b%2Colmo-3-1-32b-think%2Colmo-3-1-32b-instruct%2Colmo-3-32b-think%2Colmo-2-32b%2Colmo-3-7b-think%2Colmo-2-7b%2Cmolmo-7b-d%2Colmo-3-7b-instruct%2Cmolmo2-8b%2Creka-flash%2Creka-flash-3%2Cceleris-1%2Cphi-4-mini%2Cphi-4%2Cphi-3-mini%2Cphi-4-multimodal%2Cjamba-1-7-large%2Cjamba-1-5-large%2Cjamba-1-6-large%2Cjamba-reasoning-3b%2Cjamba-1-7-mini%2Cjamba-1-5-mini%2Cjamba-1-6-mini%2Carctic-instruct%2Copenchat-35%2Cdbrx%2Capertus-70b-instruct%2Capertus-8b-instruct%2Ccogito-v2-1-reasoning
+Downloaded: 2026-10-25
+Attribution & Usage
+Attribution is required for all use of Artificial Analysis data. Please attribute Artificial Analysis (https://artificialanalysis.ai) as the source when displaying or sharing this data.
+Use of this data is subject to the Artificial Analysis Terms of Use (https://artificialanalysis.ai/docs/legal/Terms-of-Use.pdf) and Data Platform Terms (https://artificialanalysiscdn.com/legal/ProDataPlatformTerms.pdf).
+For broader redistribution, commercial licensing, or enterprise access terms, contact Artificial Analysis: https://artificialanalysis.ai/contact
+Brand kit: https://artificialanalysis.ai/brand-kit

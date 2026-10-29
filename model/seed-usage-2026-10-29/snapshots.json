@@ -1,0 +1,512 @@
+[
+ {
+  "path": "workcrews/aria-mcp-server/mootx01-ee-exchange-aria-mcp-server",
+  "branch": "snap/halt-20261022/aria-mcp-server-mootx01-ee-exchange-aria-mcp-server",
+  "commit": "3ccfa72ca7c157f437e775423da0f6426f9012eb",
+  "head": "a072ca1ef4e94582ed225f5159dbb296b3909cfd"
+ },
+ {
+  "path": "workcrews/AriaLexiconLib/mootx01-ee-exchange-AriaLexiconLib",
+  "branch": "snap/halt-20261022/AriaLexiconLib-mootx01-ee-exchange-AriaLexiconLib",
+  "commit": "c0cddfc6faa8593e1b6978bb55019c70626929a4",
+  "head": "349f6b2931647a3ad9e6cbcfb46fa55cef20adb2"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/mootx01-ee-exchange-AriaMcpKit",
+  "branch": "snap/halt-20261022/AriaMcpKit-mootx01-ee-exchange-AriaMcpKit",
+  "commit": "bb0445ce636f7344d4db3e5690510c8167e3b661",
+  "head": "27cfaa1f6dcb3edae41a49edc04ac6d6c4bed29c"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-a166d22407358c888",
+  "branch": "snap/halt-20261022/AriaMcpKit-agent-a166d22407358c888",
+  "commit": "544269ef4a36c6840bf29fa52bd6b0ec06e8ba12",
+  "head": "7fa917738bc9cc123694948324afd138886cb40d"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-a1ddd85677f715ece",
+  "branch": "snap/halt-20261022/AriaMcpKit-agent-a1ddd85677f715ece",
+  "commit": "32c8b4851c42026baf16419929a0e5281c5eb764",
+  "head": "73c9221dd9bf210a317b23eea93e104603988861"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-a2ad91b3ef4146b63",
+  "branch": "snap/halt-20261022/AriaMcpKit-agent-a2ad91b3ef4146b63",
+  "commit": "b55348c05e40825a67869186a3de992523422b3c",
+  "head": "8556be4eabaff1b1fb8840e24dd6dce64528c667"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-a38a9d7a4293ea289",
+  "branch": "snap/halt-20261022/AriaMcpKit-agent-a38a9d7a4293ea289",
+  "commit": "1f90b8ca26f109580bf776042e1e8ba8131e1f6b",
+  "head": "8bd8838dde720b5adf6fdf1a54736d5802a6e758"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-a6dcab014a6797e2c",
+  "branch": "snap/halt-20261022/AriaMcpKit-agent-a6dcab014a6797e2c",
+  "commit": "4f17db64bbeb19da2d3bedd226c2a86a9b319aaf",
+  "head": "f865574ab4a17e9da10bf7182076f971011ce6dd"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-a8aa7b0bd5f7de075",
+  "branch": "snap/halt-20261022/AriaMcpKit-agent-a8aa7b0bd5f7de075",
+  "commit": "8ce9ff6126418df8449e013be0393f3607e22c65",
+  "head": "8fb03a8813b327db1b826cd016a797f0a17f7fe2"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-aa97625032b810417",
+  "branch": "snap/halt-20261022/AriaMcpKit-agent-aa97625032b810417",
+  "commit": "92220ace21859565b8114868afc508c556cb733d",
+  "head": "92647a3e248d360c4e016c521ae37b0fe568f30c"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-ab5d68ccba91e98ea",
+  "branch": "snap/halt-20261022/AriaMcpKit-agent-ab5d68ccba91e98ea",
+  "commit": "3fa9d3334a5d0534870ee7596433db4d2114291e",
+  "head": "9ba56e261778edcaa142b1f25197388397435861"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-ab77909a34b56f504",
+  "branch": "snap/halt-20261022/AriaMcpKit-agent-ab77909a34b56f504",
+  "commit": "a3a223510cda2b559129ac0eb7bb5fab46772038",
+  "head": "f7b2535698fd5229544cf842c5d6d5cdeed66988"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-abcc9cdb3b34c9755",
+  "branch": "snap/halt-20261022/AriaMcpKit-agent-abcc9cdb3b34c9755",
+  "commit": "99c99dd9aa77ed6ebc2408424cbee8400d29e396",
+  "head": "becc203c057c29966a0b43b4a92d0baa69ddf7a3"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-ac46ecee6ea96b324",
+  "branch": "snap/halt-20261022/AriaMcpKit-agent-ac46ecee6ea96b324",
+  "commit": "b2b34193428c52dbb843298920bafb8ad121ebb1",
+  "head": "27cfaa1f6dcb3edae41a49edc04ac6d6c4bed29c"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-adced5a953d97185b",
+  "branch": "snap/halt-20261022/AriaMcpKit-agent-adced5a953d97185b",
+  "commit": "648aaf4807c2b524c4da18d41a4fc3407cbcfba7",
+  "head": "17fdcbaa32ab83f9dfcc7942e749c221d446ca19"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-ae695345e0cb9442c",
+  "branch": "snap/halt-20261022/AriaMcpKit-agent-ae695345e0cb9442c",
+  "commit": "0612378c60b586cea5335be5cda87668bdc37b77",
+  "head": "6209c3fa43715c392a9cfad4c4fe7cb7c013441a"
+ },
+ {
+  "path": "workcrews/CognitionKit/mootx01-ee-exchange-CognitionKit",
+  "branch": "snap/halt-20261022/CognitionKit-mootx01-ee-exchange-CognitionKit",
+  "commit": "a06682268542d677107432e47f74dec4c6422d10",
+  "head": "f6ae0147271362f294149341650e50de32fa03ff"
+ },
+ {
+  "path": "workcrews/ContextDistillLib/mootx01-ee-exchange-ContextDistillLib",
+  "branch": "snap/halt-20261022/ContextDistillLib-mootx01-ee-exchange-ContextDistillLib",
+  "commit": "8d3b685e8d6bfeae384d94b93de1de56447c3a3a",
+  "head": "658eff01b06074803da88b17b70983c1b8d05d1c"
+ },
+ {
+  "path": "workcrews/ConvergenceKit/mootx01-ee-exchange-ConvergenceKit",
+  "branch": "snap/halt-20261022/ConvergenceKit-mootx01-ee-exchange-ConvergenceKit",
+  "commit": "1ea475f0ba9b0df558c6848e5a00cef7f2d8dce9",
+  "head": "73c25dee425f51c6e2f3b5017f2964ced3ee5fea"
+ },
+ {
+  "path": "workcrews/CorpusKit/mootx01-ee-exchange-CorpusKit",
+  "branch": "snap/halt-20261022/CorpusKit-mootx01-ee-exchange-CorpusKit",
+  "commit": "2824ed6dd4e160087ee8a62e8372c79d54d7acea",
+  "head": "e3f5e4fd383f9424512f575ab81a2819f63549b7"
+ },
+ {
+  "path": "workcrews/EideticLib/mootx01-ee-exchange-EideticLib",
+  "branch": "snap/halt-20261022/EideticLib-mootx01-ee-exchange-EideticLib",
+  "commit": "5fde7fcacc0ca93a0f3d075f433e1f637bd789e6",
+  "head": "694fe22f249c3c988b28e78d4acea25853c79486"
+ },
+ {
+  "path": "workcrews/EngramLib/mootx01-ee-exchange-EngramLib",
+  "branch": "snap/halt-20261022/EngramLib-mootx01-ee-exchange-EngramLib",
+  "commit": "c749d88352e2dd81727a52bb40a11444b0e88fe2",
+  "head": "095eb167b7e9e276e9db77d393cc6f698931bbcb"
+ },
+ {
+  "path": "workcrews/EstateEncryption/mootx01-ee-exchange-EstateEncryption",
+  "branch": "snap/halt-20261022/EstateEncryption-mootx01-ee-exchange-EstateEncryption",
+  "commit": "8ee25839d84d4d037fa4b12cef83fd1203f906cd",
+  "head": "ed2e433109c2ab3503d343ba841de3c2d6bbbb42"
+ },
+ {
+  "path": "workcrews/EstateEncryption/requests/agent-a894c8a51cf258f12",
+  "branch": "snap/halt-20261022/EstateEncryption-agent-a894c8a51cf258f12",
+  "commit": "ff5847f33d9a11c35076b47fe0ca3ff5bb98e70e",
+  "head": "89271cc4d9b21867fd09a268652bb71d063c6830"
+ },
+ {
+  "path": "workcrews/FactExtractionKit/mootx01-ee-exchange-FactExtractionKit",
+  "branch": "snap/halt-20261022/FactExtractionKit-mootx01-ee-exchange-FactExtractionKit",
+  "commit": "41ab18905bc3188a1c0d3b294ac2ec01be180d52",
+  "head": "b9801fefc7523beea14d1560d0b61935407ad4c8"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/mootx01-ee-exchange-GeniusLocusKit",
+  "branch": "snap/halt-20261022/GeniusLocusKit-mootx01-ee-exchange-GeniusLocusKit",
+  "commit": "b1b7204607d5015cf933623d44c868024a75f53a",
+  "head": "efad3b068db8d7a5e0ba0c8e7ced184ee404596e"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-a04f420b48fc44c70-swift",
+  "branch": "snap/halt-20261022/GeniusLocusKit-agent-a04f420b48fc44c70-swift",
+  "commit": "779234c3a2c9dfbd5be0f139293006bf80a0b1f1",
+  "head": "4f79f2f61ff6b46513ce0c398cbcbc26cb0ed22f"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-a28fc282326a5fa9a",
+  "branch": "snap/halt-20261022/GeniusLocusKit-agent-a28fc282326a5fa9a",
+  "commit": "417c952a1d649724accd4529db7f0a1de2d459e9",
+  "head": "e1b0596ce4815b3b93e80f355eeb779c1a7db737"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-a4cf5f2efbfc0231f",
+  "branch": "snap/halt-20261022/GeniusLocusKit-agent-a4cf5f2efbfc0231f",
+  "commit": "10d217935ad19a106a83e546321dd07d90f4c8ff",
+  "head": "e1b0596ce4815b3b93e80f355eeb779c1a7db737"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-a940feb19c19f62d8",
+  "branch": "snap/halt-20261022/GeniusLocusKit-agent-a940feb19c19f62d8",
+  "commit": "9816ff79aca8a04f71cf64d4b8af2e3b70999338",
+  "head": "8875a0dd50d0ae91974817127b84a589e55bc07c"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-ab3f34fc13d6664b9",
+  "branch": "snap/halt-20261022/GeniusLocusKit-agent-ab3f34fc13d6664b9",
+  "commit": "202901369049133f284df99fa9e76d211b38c56a",
+  "head": "badbfa80c8e26345e9af230520ae584a2af2516c"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-acac75d29d502b9a4",
+  "branch": "snap/halt-20261022/GeniusLocusKit-agent-acac75d29d502b9a4",
+  "commit": "fe155e76ac907a43f24cd286d5119f8ac5d128a3",
+  "head": "dbb3fdca6cff3811efc74fc9221ef4ca5d600d1e"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/requests/agent-a315e8d2ceb8e729a",
+  "branch": "snap/halt-20261022/GeniusLocusKit-agent-a315e8d2ceb8e729a",
+  "commit": "3e3aff36414b55f59795647176e369d49d3611e4",
+  "head": "1f91af086a992b347b5fe3cf4c89a16703992312"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/requests/agent-a428c7dec5fc1aaff",
+  "branch": "snap/halt-20261022/GeniusLocusKit-agent-a428c7dec5fc1aaff",
+  "commit": "02c724e41cc41758ab6e4b3b4c1108e9e1f4b6af",
+  "head": "1f91af086a992b347b5fe3cf4c89a16703992312"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/requests/agent-a90b1aa0d0b87a01b",
+  "branch": "snap/halt-20261022/GeniusLocusKit-agent-a90b1aa0d0b87a01b",
+  "commit": "0aca7e76b59657f9415e1edb5943604990141e19",
+  "head": "c634b17c7e4e55f0c19d68b987054d78e909bd09"
+ },
+ {
+  "path": "workcrews/IntellectusLib/mootx01-ee-exchange-IntellectusLib",
+  "branch": "snap/halt-20261022/IntellectusLib-mootx01-ee-exchange-IntellectusLib",
+  "commit": "d07fde63445c0a8e71fd4d0537a342bed8a35b2a",
+  "head": "891d6abf509d3c074e335c67c102d821ff696e45"
+ },
+ {
+  "path": "workcrews/LatticeLib/mootx01-ee-exchange-LatticeLib",
+  "branch": "snap/halt-20261022/LatticeLib-mootx01-ee-exchange-LatticeLib",
+  "commit": "7e8737ced3faab93a8836987cd74735227223def",
+  "head": "9f8da18aead71843b9ab1d5c566f6520d5bff7bb"
+ },
+ {
+  "path": "workcrews/LocusKit/mootx01-ee-exchange-LocusKit",
+  "branch": "snap/halt-20261022/LocusKit-mootx01-ee-exchange-LocusKit",
+  "commit": "4cc1b5cfaeb32c98be33c27cd43f8ab38a6eab7a",
+  "head": "325ef626ffedad34a913a12bfaebc320f8ae4d16"
+ },
+ {
+  "path": "workcrews/LocusKit/requests/agent-a6595b52a1df8a597",
+  "branch": "snap/halt-20261022/LocusKit-agent-a6595b52a1df8a597",
+  "commit": "5af4cf0cb7b792d9cfac6f1e3e4ff8189c57a90a",
+  "head": "da7032452ec143f4bc34ade9c0503171da785d0c"
+ },
+ {
+  "path": "workcrews/LoopbackHTTP/mootx01-ee-exchange-LoopbackHTTP",
+  "branch": "snap/halt-20261022/LoopbackHTTP-mootx01-ee-exchange-LoopbackHTTP",
+  "commit": "452a43ec0bd2ebd86ae20988c6e90a6248d709e9",
+  "head": "4a06605909f2bc50d7ada291d5c94c6e9776e953"
+ },
+ {
+  "path": "workcrews/ModelRuntimeKit/mootx01-ee-exchange-ModelRuntimeKit",
+  "branch": "snap/halt-20261022/ModelRuntimeKit-mootx01-ee-exchange-ModelRuntimeKit",
+  "commit": "7a0699a16918e1c952eba79766fa27d58dd1b501",
+  "head": "3ec7d5292516c0da16d0febcf8c1b90bcd5abe85"
+ },
+ {
+  "path": "workcrews/moot-agent-skills/mootx01-ee-exchange-moot-agent-skills",
+  "branch": "snap/halt-20261022/moot-agent-skills-mootx01-ee-exchange-moot-agent-skills",
+  "commit": "3e1ed7a32385aa4be6d0e515160e36e697fa1da0",
+  "head": "79c4faf787b032978897175ff48bd257f41aaa20"
+ },
+ {
+  "path": "workcrews/moot-bridge/mootx01-ee-exchange-moot-bridge",
+  "branch": "snap/halt-20261022/moot-bridge-mootx01-ee-exchange-moot-bridge",
+  "commit": "4ed336948009592d512b704ef743d7330fb8afd3",
+  "head": "33c780ef0472d5433bdd8a6adfab32345939cc64"
+ },
+ {
+  "path": "workcrews/moot-math-speedtest/mootx01-ee-exchange-moot-math-speedtest",
+  "branch": "snap/halt-20261022/moot-math-speedtest-mootx01-ee-exchange-moot-math-speedtest",
+  "commit": "508da7f415b5bb96e1981c61524c76e626a6ac12",
+  "head": "14aa8dfcee257d35c298a2c5f70f3f60364b20d4"
+ },
+ {
+  "path": "workcrews/moot-memory-adapter/mootx01-ee-exchange-moot-memory-adapter",
+  "branch": "snap/halt-20261022/moot-memory-adapter-mootx01-ee-exchange-moot-memory-adapter",
+  "commit": "8bf53bdfa241b1bf023d225336b5c056bf4b7ea9",
+  "head": "f0b994900b11b34860d094f5507e5d670a51c872"
+ },
+ {
+  "path": "workcrews/moot-mgr/mootx01-ee-exchange-moot-mgr",
+  "branch": "snap/halt-20261022/moot-mgr-mootx01-ee-exchange-moot-mgr",
+  "commit": "5303ba23aafe9476579cda6a4923264a13a08933",
+  "head": "298e2e03db783477d156c116245bee6ddf4a727c"
+ },
+ {
+  "path": "workcrews/moot-mgr/requests/agent-a5b77bdd58ad00ac5",
+  "branch": "snap/halt-20261022/moot-mgr-agent-a5b77bdd58ad00ac5",
+  "commit": "a70bd6303b91e316312ada3e2ef2c0b3dbc9e8de",
+  "head": "729316852d0047b5225da469ef15afba153730a8"
+ },
+ {
+  "path": "workcrews/moot-mgr/requests/agent-a5ef7ea669f1b5281",
+  "branch": "snap/halt-20261022/moot-mgr-agent-a5ef7ea669f1b5281",
+  "commit": "0382b57964aed754f9a8a4a30d00febf5f17cd66",
+  "head": "933781a6d4e0f4e1d1b0730b32721f32b163e258"
+ },
+ {
+  "path": "workcrews/MootFoundationModelsKit/mootx01-ee-exchange-MootFoundationModelsKit",
+  "branch": "snap/halt-20261022/MootFoundationModelsKit-mootx01-ee-exchange-MootFoundationModelsKit",
+  "commit": "cf59b03e10ca7c740845016c0d869ab4d494340a",
+  "head": "37546ec6c14cb0f89dc1fff6d6cd7f1ff95327a7"
+ },
+ {
+  "path": "workcrews/MootIntentKit/mootx01-ee-exchange-MootIntentKit",
+  "branch": "snap/halt-20261022/MootIntentKit-mootx01-ee-exchange-MootIntentKit",
+  "commit": "10f16ae0ccba7e1839b2eb92322ef0ff517843c2",
+  "head": "1f03870ca15d3092fea4c4667992afeb3141c3d4"
+ },
+ {
+  "path": "workcrews/MootProductIdentity/mootx01-ee-exchange-MootProductIdentity",
+  "branch": "snap/halt-20261022/MootProductIdentity-mootx01-ee-exchange-MootProductIdentity",
+  "commit": "2b6445fa70506f03307ff5f6344191d90cefd016",
+  "head": "f607fe11e70df0f03aeb81c9af23d1fdce47db40"
+ },
+ {
+  "path": "workcrews/MootProductIdentity/requests/agent-aa5365692f062fcbb",
+  "branch": "snap/halt-20261022/MootProductIdentity-agent-aa5365692f062fcbb",
+  "commit": "b362e848a2c8e08ad20963e5e82110c4e055e7ac",
+  "head": "21fba80ea7997790d1b31fa708e41ffd9f263a63"
+ },
+ {
+  "path": "workcrews/Mootx01-App/mootx01-ee-exchange-Mootx01-App",
+  "branch": "snap/halt-20261022/Mootx01-App-mootx01-ee-exchange-Mootx01-App",
+  "commit": "7e4f74dc07bf95cc42f8f0a02fd403b33102c451",
+  "head": "05be85dd578d12e43f74be86a4b1a783c0eb49ac"
+ },
+ {
+  "path": "workcrews/Mootx01-App/requests/agent-ad5de6b088a44039d",
+  "branch": "snap/halt-20261022/Mootx01-App-agent-ad5de6b088a44039d",
+  "commit": "61cb2245b01ac06e0d6853e95f17109d9793b7e0",
+  "head": "b689f541caf45211dcd1aa7a58cd180a07ab10af"
+ },
+ {
+  "path": "workcrews/Mootx01-Setup/mootx01-ee-exchange-Mootx01-Setup",
+  "branch": "snap/halt-20261022/Mootx01-Setup-mootx01-ee-exchange-Mootx01-Setup",
+  "commit": "ffaa12990b4c5dc87c7de1863863419a880101df",
+  "head": "a3e48ab1b9bc9fce3ad4c6a4e1f9fabc4b032998"
+ },
+ {
+  "path": "workcrews/mootx01/mootx01-ee-exchange-mootx01",
+  "branch": "snap/halt-20261022/mootx01-mootx01-ee-exchange-mootx01",
+  "commit": "3287c4f71a802bbd4624fa8f26b881861e4881ae",
+  "head": "efe064ba88dd2a24737f03ec131f8597873234a9"
+ },
+ {
+  "path": "workcrews/mootx01/requests/agent-a0b26bbe011225976",
+  "branch": "snap/halt-20261022/mootx01-agent-a0b26bbe011225976",
+  "commit": "3ed603cb89da9524738012b810b4887817dd5a85",
+  "head": "167d36134a3a8d2faf350ba5ba4a307d81c72707"
+ },
+ {
+  "path": "workcrews/mootx01/requests/agent-a23f260c3196236b9",
+  "branch": "snap/halt-20261022/mootx01-agent-a23f260c3196236b9",
+  "commit": "c4434befef1a97640f5ea442df48a21cd095b126",
+  "head": "785e5c8c7bd6339e8b1e1643ac4c594f6dc0ef11"
+ },
+ {
+  "path": "workcrews/mootx01/requests/agent-a57ff06d1b871e9f1",
+  "branch": "snap/halt-20261022/mootx01-agent-a57ff06d1b871e9f1",
+  "commit": "055a4382d2169cf707de00459288c15a17d7ba95",
+  "head": "3cb915b348d97bd1ddcf01002c69e5505a02741a"
+ },
+ {
+  "path": "workcrews/mootx01/requests/agent-a60d53ea7f0168cf2",
+  "branch": "snap/halt-20261022/mootx01-agent-a60d53ea7f0168cf2",
+  "commit": "51080083c5f386f6e2b139cd79b2c21efd3d9558",
+  "head": "659075a8044ba12aed398260203e0ed210cac838"
+ },
+ {
+  "path": "workcrews/mootx01/requests/agent-a74aa80d29d86e3f7",
+  "branch": "snap/halt-20261022/mootx01-agent-a74aa80d29d86e3f7",
+  "commit": "ba7754b36738a74e6a4ae62e6a468e440c411eea",
+  "head": "b140e7d3e766d763211620436e7dd0005c6a3a05"
+ },
+ {
+  "path": "workcrews/mootx01/requests/agent-a8ed6472e039c535b",
+  "branch": "snap/halt-20261022/mootx01-agent-a8ed6472e039c535b",
+  "commit": "8acbc80fcc9ff686ccbbb4f18452df09a865756f",
+  "head": "659075a8044ba12aed398260203e0ed210cac838"
+ },
+ {
+  "path": "workcrews/NeuronKit/mootx01-ee-exchange-NeuronKit",
+  "branch": "snap/halt-20261022/NeuronKit-mootx01-ee-exchange-NeuronKit",
+  "commit": "3187d6112190bcb3cb95e4b824ecddeb1f5f7a8a",
+  "head": "568999398ec1a8a3205c13525b0588fdf5d54c0c"
+ },
+ {
+  "path": "workcrews/NeuronKit/requests/agent-a79ff6ee3398dde93",
+  "branch": "snap/halt-20261022/NeuronKit-agent-a79ff6ee3398dde93",
+  "commit": "9196e0e35aac1e1e7ccdd3f0609eb0283249ab04",
+  "head": "568999398ec1a8a3205c13525b0588fdf5d54c0c"
+ },
+ {
+  "path": "workcrews/ObserverSink/mootx01-ee-exchange-ObserverSink",
+  "branch": "snap/halt-20261022/ObserverSink-mootx01-ee-exchange-ObserverSink",
+  "commit": "30c261df9f75c4779d2c139bcb886fe74fb43329",
+  "head": "3069c90c5cee95e64c89ec22fd8905356fb0f0c6"
+ },
+ {
+  "path": "workcrews/ObserverSink/requests/agent-a65f5f55a08b0165b",
+  "branch": "snap/halt-20261022/ObserverSink-agent-a65f5f55a08b0165b",
+  "commit": "1d072a74bfe555df2b6835e16908bd00881e89b2",
+  "head": "096072f075d8dd1465cf502ab4b200464797265b"
+ },
+ {
+  "path": "workcrews/OnnxRuntimeLib/mootx01-ee-exchange-OnnxRuntimeLib",
+  "branch": "snap/halt-20261022/OnnxRuntimeLib-mootx01-ee-exchange-OnnxRuntimeLib",
+  "commit": "003733b13382ab5bdbb9f01437c8031aecdbbc7e",
+  "head": "158baef2c1589fa9ed5f8c04670a2e71ce6bd564"
+ },
+ {
+  "path": "workcrews/PersistenceKit/mootx01-ee-exchange-PersistenceKit",
+  "branch": "snap/halt-20261022/PersistenceKit-mootx01-ee-exchange-PersistenceKit",
+  "commit": "b46c94db89af79d36386133592d500939518ce62",
+  "head": "ea74c1c433c9d0f5ee0bf39e623e6f373672b0df"
+ },
+ {
+  "path": "workcrews/PersistenceKit/requests/agent-a3ef12dcb7109fb3d",
+  "branch": "snap/halt-20261022/PersistenceKit-agent-a3ef12dcb7109fb3d",
+  "commit": "62ec8431b6b5fb597fea2ae482d845bf276d3ef4",
+  "head": "8bd99fbcd48d5353bd6ec37cb58d10c441b14ccf"
+ },
+ {
+  "path": "workcrews/PersistenceKit/requests/agent-abcc8e64fdb5a8704",
+  "branch": "snap/halt-20261022/PersistenceKit-agent-abcc8e64fdb5a8704",
+  "commit": "a2500fa07fcf969a195cac036cd15c7e96be059d",
+  "head": "2c19849dadadc139dd72e3ce4c19676487b83520"
+ },
+ {
+  "path": "workcrews/QueueKit/mootx01-ee-exchange-QueueKit",
+  "branch": "snap/halt-20261022/QueueKit-mootx01-ee-exchange-QueueKit",
+  "commit": "695216a6b26e8976cf8620c89040b71dd23aac97",
+  "head": "53ad71fc30d25d04398506ad5ff8e205b2672f56"
+ },
+ {
+  "path": "workcrews/QueueKit/requests/agent-a3d0b1566f042c85b",
+  "branch": "snap/halt-20261022/QueueKit-agent-a3d0b1566f042c85b",
+  "commit": "179f768dbadce2ce2fac8fc7a3b33af4d8e559fc",
+  "head": "d1c532c438878d53075fa94e78bff7b49a8983f0"
+ },
+ {
+  "path": "workcrews/QueueKit/requests/agent-aec0a83d060e94af6",
+  "branch": "snap/halt-20261022/QueueKit-agent-aec0a83d060e94af6",
+  "commit": "951479595931bedd79d719b40c8a119f5424936a",
+  "head": "b73eac4a44fd2a1ddc90c9d7879f98ebf01b1e89"
+ },
+ {
+  "path": "workcrews/SubstrateKernel/mootx01-ee-exchange-SubstrateKernel",
+  "branch": "snap/halt-20261022/SubstrateKernel-mootx01-ee-exchange-SubstrateKernel",
+  "commit": "74eb7f01f24f84c3553f571b0aeab4356ed5a0ff",
+  "head": "41ad2f1607854320321cade7bf782375e28e67e0"
+ },
+ {
+  "path": "workcrews/SubstrateLib/mootx01-ee-exchange-SubstrateLib",
+  "branch": "snap/halt-20261022/SubstrateLib-mootx01-ee-exchange-SubstrateLib",
+  "commit": "e89b5bae9f43ce81e1cca382d268d0b249c409e7",
+  "head": "ec809b7befa0f2215b9c280a57d8cf1bd9ab63bb"
+ },
+ {
+  "path": "workcrews/SubstrateML/mootx01-ee-exchange-SubstrateML",
+  "branch": "snap/halt-20261022/SubstrateML-mootx01-ee-exchange-SubstrateML",
+  "commit": "b0e1f8b6554339cbc14e1ffb9505a4c4a0bf2b99",
+  "head": "92d71c4d6e80a9e29f1e39071671bf672dd87ea2"
+ },
+ {
+  "path": "workcrews/SubstrateTypes/mootx01-ee-exchange-SubstrateTypes",
+  "branch": "snap/halt-20261022/SubstrateTypes-mootx01-ee-exchange-SubstrateTypes",
+  "commit": "54bdd896b102ebbc4d7a519e5fdd486351cf2b1d",
+  "head": "b653a88906a85fa2d208af33ca5ee7ff2285a9d8"
+ },
+ {
+  "path": "workcrews/SynapseKit/mootx01-ee-exchange-SynapseKit",
+  "branch": "snap/halt-20261022/SynapseKit-mootx01-ee-exchange-SynapseKit",
+  "commit": "41edfd401b78ca5a3e955195a17e3827b506b006",
+  "head": "e9e2ce21aab55c9033f8cc2ac304b58a3ced81e4"
+ },
+ {
+  "path": "workcrews/tooling/mootx01-ee-exchange-tooling",
+  "branch": "snap/halt-20261022/tooling-mootx01-ee-exchange-tooling",
+  "commit": "d75d5466ddca14a945fbb9adda23160341cc6f4e",
+  "head": "1ec73550d7e58d8d2d6964e2574e7cc136401eba"
+ },
+ {
+  "path": "workcrews/tooling/mootx01-ee-tooling-agent-hook-defects",
+  "branch": "snap/halt-20261022/tooling-mootx01-ee-tooling-agent-hook-defects",
+  "commit": "77c852907ea6059f72701c046d3f7503f6d5ca5a",
+  "head": "8964dc94909eb9e3ee01154395532b9a332eb281"
+ },
+ {
+  "path": "workcrews/tooling/mootx01-ee-tooling-build-cache-1",
+  "branch": "snap/halt-20261022/tooling-mootx01-ee-tooling-build-cache-1",
+  "commit": "8e7e632c392ff0b93fd167b34d9233fe3158c41e",
+  "head": "3bea5a937e96a95ef71d4ab584fcd8aada4a70a7"
+ },
+ {
+  "path": "workcrews/tooling/mootx01-ee-tooling-kit-licence-removal",
+  "branch": "snap/halt-20261022/tooling-mootx01-ee-tooling-kit-licence-removal",
+  "commit": "20fea722b02c9a5a5811902a7c6406f85fbb9c12",
+  "head": "66e871e0100e3c459fd32911d57f72212cfb4ec2"
+ },
+ {
+  "path": "workcrews/tooling/scratchpad/bc1/cold-wt",
+  "branch": "snap/halt-20261022/tooling-scratchpad-bc1-cold-wt",
+  "commit": "0b4f89c05fa40b9ed7a6654ebb134dbc0b617403",
+  "head": "6af364121d7d9de44edc89a1b7ae88080278dd76"
+ },
+ {
+  "path": "workcrews/VaultKit/mootx01-ee-exchange-VaultKit",
+  "branch": "snap/halt-20261022/VaultKit-mootx01-ee-exchange-VaultKit",
+  "commit": "9b6b4805ba640920b0b6dc9d91856c815a7638d1",
+  "head": "7f077c9490adf8e0508b7699e1afee94502492d7"
+ },
+ {
+  "path": "workcrews/VaultKit/requests/agent-a2ae24a596de9c7c0",
+  "branch": "snap/halt-20261022/VaultKit-agent-a2ae24a596de9c7c0",
+  "commit": "86cc8dcc711a745b34aff672300495d6440fc833",
+  "head": "d52ac35e125905bcb4f5597c7106ecf5d4705e6e"
+ }
+]

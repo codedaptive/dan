@@ -15,7 +15,7 @@ def remove_this(p):
 snapped = {s["worktree"] for s in json.loads((R / "snapshot-2026-10-23.json").read_text())}
 work = {r["path"] for r in json.loads((R / "unlanded-2026-10-23.json").read_text())
         if r["kind"] == "worktree" and (r.get("committed_unlanded") or [f for f in r.get("uncommitted") or []
-        if not re.search(r"(^|/)(\.build|cargo-target|DerivedData|graft|__pycache__|\.swiftpm)(/|$)|\.test-record|\.ledger\.md$|\.ledger-closed$|\.comment-review$|\.lead-active$|\.perkins-scratch$", f)])}
+        if not re.search(r"(^|/)(\.build|cargo-target|DerivedData|__pycache__|\.swiftpm)(/|$)|\.test-record|\.ledger\.md$|\.ledger-closed$|\.comment-review$|\.lead-active$|\.perkins-scratch$", f)])}
 todo = [p for p in paths if remove_this(p)]
 log = (R / "remove-2026-10-23.log").open("a")
 ok = fail = 0

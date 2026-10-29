@@ -1,0 +1,96 @@
+{
+ "_doc": "Effort/model sweep plan (Bob, 10-25). Each role walks its pairs in rounds: every pair to 10 samples, then every pair to 30, then to 50. A sample = a run in that seat, served by that model and effort, with a handback report, started at least 5 min after the switch to it, in the pro-only era. Roles advance independently. Baselines are pairs already measured; they are counted, not re-run. Baselines count from 2026-10-24 00:18 (after the Codex cache fix), so Claude baselines from the mixed-plan era count; new pairs count only from 'since' (Pro only).",
+ "targets": [
+  10,
+  30,
+  50
+ ],
+ "settle_minutes": 5,
+ "since": "2026-10-25T02:30",
+ "roles": [
+  {
+   "id": "R1",
+   "role": "request-lead",
+   "seat": "request-lead",
+   "kind": "agent",
+   "pairs": [
+    "sol-6.1-xhigh",
+    "sol-6.1-high",
+    "sol-6.1-max",
+    "sonnet-5.5-high",
+    "sonnet-5.5-xhigh",
+    "sol-6.1-low",
+    "sonnet-5.5-medium"
+   ],
+   "baselines": [
+    "opus-5.5-medium",
+    "sol-6.1-medium"
+   ]
+  },
+  {
+   "id": "R2",
+   "role": "preflight-checker",
+   "seat": "preflight-checker",
+   "kind": "agent",
+   "pairs": [
+    "sol-6.1-xhigh",
+    "sol-6.1-high",
+    "sol-6.1-max",
+    "sonnet-5.5-high",
+    "sonnet-5.5-xhigh",
+    "sol-6.1-low",
+    "sonnet-5.5-medium"
+   ],
+   "baselines": [
+    "opus-5.5-medium",
+    "sol-6.1-medium"
+   ]
+  },
+  {
+   "id": "R3",
+   "role": "test-runner",
+   "seat": "test-runner",
+   "kind": "agent",
+   "pairs": [
+    "haiku-5.5-high",
+    "haiku-5.5-xhigh",
+    "sonnet-5.5-low",
+    "sonnet-5.5-medium",
+    "opus-5.5-low",
+    "sol-6.1-low"
+   ],
+   "baselines": [
+    "haiku-5.5-low",
+    "haiku-5.5-medium",
+    "haiku-5.5-max"
+   ]
+  },
+  {
+   "id": "R4",
+   "role": "port-mapper",
+   "seat": "port-mapper",
+   "kind": "agent",
+   "pairs": [
+    "haiku-5.5-high",
+    "haiku-5.5-max",
+    "sonnet-5.5-low",
+    "sonnet-5.5-medium",
+    "opus-5.5-low",
+    "sol-6.1-low",
+    "luna-6.0-xhigh"
+   ],
+   "baselines": [
+    "haiku-5.5-medium",
+    "haiku-5.5-xhigh"
+   ]
+  }
+ ],
+ "after": [
+  "change-reviewer sweep",
+  "zone-coordinator (session; switch with /model and /effort over tmux)",
+  "Grok spot checks"
+ ],
+ "baseline_since": "2026-10-24T00:18",
+ "covariates_todo": "lane and zone size (Bob 10-25: lane preferences; GLK's code is massive, QueueKit's is not). Each sample records its lane; zone size (tracked files and lines per zone) to be joined in calibrate.py.",
+ "paused": "2026-10-27: Bob \u2014 stable team (models.xlsx) for the v2 start; future tests one role at a time, approved by Bob"
+}

@@ -1,0 +1,1900 @@
+[
+ {
+  "path": "design/mootx01-ee-develop_1.1.x",
+  "branch": "develop/1.1.x",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "2 days ago"
+ },
+ {
+  "path": "exchange/mootx01-ee-integration-exchange",
+  "branch": "exchange",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/ConvergenceKit/.build",
+   "packages/kits/PersistenceKit/.build",
+   "packages/kits/AriaMcpKit/.build",
+   "packages/libs/EstateEncryption/.build",
+   "packages/libs/MootProductIdentity/.build",
+   "packages/libs/EideticLib/.build"
+  ],
+  "last": "29 minutes ago"
+ },
+ {
+  "path": "integration/mootx01-ee-develop-integration",
+  "branch": "integration",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/apple/MootIntentKit/.build",
+   "packages/apple/MootFoundationModelsKit/.build",
+   "packages/kits/QueueKit/.build",
+   "packages/kits/NeuronKit/.build",
+   "packages/kits/ConvergenceKit/.build",
+   "packages/kits/PersistenceKit/.build",
+   "packages/kits/AriaMcpKit/.build",
+   "packages/kits/GeniusLocusKit/.build",
+   "packages/kits/CognitionKit/.build",
+   "packages/kits/VaultKit/.build",
+   "packages/kits/ModelRuntimeKit/.build",
+   "packages/kits/SynapseKit/.build",
+   "packages/kits/LocusKit/.build",
+   "packages/kits/FactExtractionKit/.build",
+   "packages/kits/CorpusKit/.build",
+   "packages/libs/SubstrateTypes/.build",
+   "packages/libs/LoopbackHTTP/.build",
+   "packages/libs/EstateEncryption/.build",
+   "packages/libs/AriaLexiconLib/.build",
+   "packages/libs/SubstrateML/.build",
+   "packages/libs/MootProductIdentity/.build",
+   "packages/libs/LatticeLib/.build",
+   "packages/libs/ContextDistillLib/.build",
+   "packages/libs/ObserverSink/.build",
+   "packages/libs/EideticLib/.build",
+   "packages/libs/SubstrateLib/.build",
+   "packages/libs/EngramLib/.build",
+   "packages/libs/SubstrateKernel/.build",
+   "packages/libs/IntellectusLib/.build"
+  ],
+  "last": "5 hours ago"
+ },
+ {
+  "path": "integration/Nagatha/scratchpad/wtF",
+  "branch": "",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [
+   "packages/apple/MootIntentKit/.build",
+   "packages/apple/MootFoundationModelsKit/.build",
+   "packages/kits/NeuronKit/.build",
+   "packages/kits/AriaMcpKit/.build",
+   "packages/kits/GeniusLocusKit/.build",
+   "packages/kits/CognitionKit/.build",
+   "packages/kits/VaultKit/.build",
+   "packages/kits/SynapseKit/.build",
+   "packages/kits/LocusKit/.build",
+   "packages/kits/FactExtractionKit/.build",
+   "packages/kits/CorpusKit/.build",
+   "packages/libs/SubstrateLib/.build"
+  ],
+  "last": "63 minutes ago"
+ },
+ {
+  "path": "workcrews/aria-mcp-server/mootx01-ee-exchange-aria-mcp-server",
+  "branch": "lane/aria-mcp-server",
+  "locked": false,
+  "tracked": 1,
+  "untracked": 2,
+  "midop": [],
+  "build": [],
+  "last": "3 days ago"
+ },
+ {
+  "path": "workcrews/AriaLexiconLib/mootx01-ee-exchange-AriaLexiconLib",
+  "branch": "lane/AriaLexiconLib",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 2,
+  "midop": [],
+  "build": [],
+  "last": "4 days ago"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/mootx01-ee-exchange-AriaMcpKit",
+  "branch": "lane/AriaMcpKit",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 3,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/AriaMcpKit/.build"
+  ],
+  "last": "2 hours ago"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-a06264f5e9c8bacb7",
+  "branch": "worktree-agent-a06264f5e9c8bacb7",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "2 days ago"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-a0fd48f57c9eb12d4",
+  "branch": "worktree-agent-a0fd48f57c9eb12d4",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "6 days ago"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-a166d22407358c888",
+  "branch": "worktree-agent-a166d22407358c888",
+  "locked": false,
+  "tracked": 9,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "3 days ago"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-a195ae814fc162815",
+  "branch": "worktree-agent-a195ae814fc162815",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "2 days ago"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-a1a3f3b8e2e22a7dd",
+  "branch": "worktree-agent-a1a3f3b8e2e22a7dd",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "27 hours ago"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-a1ddd85677f715ece",
+  "branch": "worktree-agent-a1ddd85677f715ece",
+  "locked": false,
+  "tracked": 1,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "5 days ago"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-a2223ae82be18aad4",
+  "branch": "worktree-agent-a2223ae82be18aad4",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "24 hours ago"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-a2ad91b3ef4146b63",
+  "branch": "worktree-agent-a2ad91b3ef4146b63",
+  "locked": false,
+  "tracked": 6,
+  "untracked": 1,
+  "midop": [],
+  "build": [],
+  "last": "4 days ago"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-a38a9d7a4293ea289",
+  "branch": "worktree-agent-a38a9d7a4293ea289",
+  "locked": false,
+  "tracked": 7,
+  "untracked": 1,
+  "midop": [],
+  "build": [],
+  "last": "6 days ago"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-a3b86326a510037aa",
+  "branch": "worktree-agent-a3b86326a510037aa",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "2 days ago"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-a6dcab014a6797e2c",
+  "branch": "worktree-agent-a6dcab014a6797e2c",
+  "locked": false,
+  "tracked": 10,
+  "untracked": 1,
+  "midop": [],
+  "build": [],
+  "last": "4 days ago"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-a8aa7b0bd5f7de075",
+  "branch": "worktree-agent-a8aa7b0bd5f7de075",
+  "locked": false,
+  "tracked": 8,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "4 days ago"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-aa97625032b810417",
+  "branch": "worktree-agent-aa97625032b810417",
+  "locked": false,
+  "tracked": 13,
+  "untracked": 3,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/AriaMcpKit/.build"
+  ],
+  "last": "3 hours ago"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-aa996102d9239b706",
+  "branch": "worktree-agent-aa996102d9239b706",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "2 days ago"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-ab38b7ee57ebab72d",
+  "branch": "worktree-agent-ab38b7ee57ebab72d",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "4 days ago"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-ab5d68ccba91e98ea",
+  "branch": "worktree-agent-ab5d68ccba91e98ea",
+  "locked": false,
+  "tracked": 1,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "4 days ago"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-ab77909a34b56f504",
+  "branch": "worktree-agent-ab77909a34b56f504",
+  "locked": false,
+  "tracked": 3,
+  "untracked": 1,
+  "midop": [],
+  "build": [],
+  "last": "3 days ago"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-abbaba68a13aa4002",
+  "branch": "worktree-agent-abbaba68a13aa4002",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "4 days ago"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-abcc9cdb3b34c9755",
+  "branch": "worktree-agent-abcc9cdb3b34c9755",
+  "locked": false,
+  "tracked": 1,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "35 hours ago"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-ac24e5cedbd0310d1",
+  "branch": "worktree-agent-ac24e5cedbd0310d1",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "10 hours ago"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-ac46ecee6ea96b324",
+  "branch": "worktree-agent-ac46ecee6ea96b324",
+  "locked": false,
+  "tracked": 18,
+  "untracked": 1,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/AriaMcpKit/.build"
+  ],
+  "last": "2 hours ago"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-ad95770809260c9d1",
+  "branch": "worktree-agent-ad95770809260c9d1",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "4 days ago"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-adbd43d1d531ac7c9",
+  "branch": "worktree-agent-adbd43d1d531ac7c9",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "4 days ago"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-adced5a953d97185b",
+  "branch": "worktree-agent-adced5a953d97185b",
+  "locked": false,
+  "tracked": 5,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "32 hours ago"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-ae695345e0cb9442c",
+  "branch": "worktree-agent-ae695345e0cb9442c",
+  "locked": false,
+  "tracked": 5,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "4 days ago"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-ae8f4d831773d6071",
+  "branch": "worktree-agent-ae8f4d831773d6071",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/AriaMcpKit/.build"
+  ],
+  "last": "4 hours ago"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-af1884ec641150f60",
+  "branch": "worktree-agent-af1884ec641150f60",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "4 days ago"
+ },
+ {
+  "path": "workcrews/AriaMcpKit/requests/agent-aff868900265ea029",
+  "branch": "worktree-agent-aff868900265ea029",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "4 days ago"
+ },
+ {
+  "path": "workcrews/CognitionKit/mootx01-ee-exchange-CognitionKit",
+  "branch": "lane/CognitionKit",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 3,
+  "midop": [],
+  "build": [],
+  "last": "2 days ago"
+ },
+ {
+  "path": "workcrews/ContextDistillLib/mootx01-ee-exchange-ContextDistillLib",
+  "branch": "lane/ContextDistillLib",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 2,
+  "midop": [],
+  "build": [],
+  "last": "3 days ago"
+ },
+ {
+  "path": "workcrews/ConvergenceKit/mootx01-ee-exchange-ConvergenceKit",
+  "branch": "lane/ConvergenceKit",
+  "locked": false,
+  "tracked": 3,
+  "untracked": 2,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/ConvergenceKit/.build"
+  ],
+  "last": "29 minutes ago"
+ },
+ {
+  "path": "workcrews/ConvergenceKit/requests/agent-aa591075aadd3c72d",
+  "branch": "worktree-agent-aa591075aadd3c72d",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/ConvergenceKit/.build"
+  ],
+  "last": "3 hours ago"
+ },
+ {
+  "path": "workcrews/CorpusKit/mootx01-ee-exchange-CorpusKit",
+  "branch": "lane/CorpusKit",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 3,
+  "midop": [],
+  "build": [],
+  "last": "22 minutes ago"
+ },
+ {
+  "path": "workcrews/CorpusKit/requests/agent-a4abf31975982f817",
+  "branch": "worktree-agent-a4abf31975982f817",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "16 hours ago"
+ },
+ {
+  "path": "workcrews/CorpusKit/requests/agent-a53dea8669cae4732",
+  "branch": "worktree-agent-a53dea8669cae4732",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "17 hours ago"
+ },
+ {
+  "path": "workcrews/EideticLib/mootx01-ee-exchange-EideticLib",
+  "branch": "lane/EideticLib",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 2,
+  "midop": [],
+  "build": [],
+  "last": "6 days ago"
+ },
+ {
+  "path": "workcrews/EngramLib/mootx01-ee-exchange-EngramLib",
+  "branch": "lane/EngramLib",
+  "locked": false,
+  "tracked": 1,
+  "untracked": 2,
+  "midop": [],
+  "build": [],
+  "last": "3 days ago"
+ },
+ {
+  "path": "workcrews/EstateEncryption/mootx01-ee-exchange-EstateEncryption",
+  "branch": "lane/EstateEncryption",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 3,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/libs/EstateEncryption/.build"
+  ],
+  "last": "2 hours ago"
+ },
+ {
+  "path": "workcrews/EstateEncryption/requests/agent-a5da042cab09592aa",
+  "branch": "worktree-agent-a5da042cab09592aa",
+  "locked": true,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "31 hours ago"
+ },
+ {
+  "path": "workcrews/EstateEncryption/requests/agent-a7701d25a8040a203",
+  "branch": "worktree-agent-a7701d25a8040a203",
+  "locked": true,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "25 hours ago"
+ },
+ {
+  "path": "workcrews/EstateEncryption/requests/agent-a82839586dc5741f3",
+  "branch": "worktree-agent-a82839586dc5741f3",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "21 hours ago"
+ },
+ {
+  "path": "workcrews/EstateEncryption/requests/agent-a894c8a51cf258f12",
+  "branch": "worktree-agent-a894c8a51cf258f12",
+  "locked": false,
+  "tracked": 1,
+  "untracked": 0,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/libs/EstateEncryption/.build"
+  ],
+  "last": "38 minutes ago"
+ },
+ {
+  "path": "workcrews/FactExtractionKit/mootx01-ee-exchange-FactExtractionKit",
+  "branch": "lane/FactExtractionKit",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 3,
+  "midop": [],
+  "build": [],
+  "last": "10 hours ago"
+ },
+ {
+  "path": "workcrews/FactExtractionKit/mootx01-ee-FactExtractionKit-gliclass-first-pooling",
+  "branch": "unit/FactExtractionKit/gliclass-first-pooling",
+  "locked": true,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "20 hours ago"
+ },
+ {
+  "path": "workcrews/FactExtractionKit/mootx01-ee-FactExtractionKit-mootai-wire-in-2",
+  "branch": "unit/FactExtractionKit/mootai-wire-in-2",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "2 days ago"
+ },
+ {
+  "path": "workcrews/FactExtractionKit/mootx01-ee-FactExtractionKit-r223-last-span",
+  "branch": "unit/FactExtractionKit/r223-last-span",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "17 hours ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/mootx01-ee-exchange-GeniusLocusKit",
+  "branch": "lane/GeniusLocusKit",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 3,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/GeniusLocusKit/.build"
+  ],
+  "last": "28 minutes ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-a032c87e03ee1039f",
+  "branch": "worktree-agent-a032c87e03ee1039f",
+  "locked": true,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "28 hours ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-a04f420b48fc44c70",
+  "branch": "worktree-agent-a04f420b48fc44c70",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/GeniusLocusKit/.build"
+  ],
+  "last": "2 hours ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-a04f420b48fc44c70-swift",
+  "branch": "stream/glk-derivation-sync-errors/swift",
+  "locked": false,
+  "tracked": 2,
+  "untracked": 0,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/GeniusLocusKit/.build"
+  ],
+  "last": "22 minutes ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-a22201860e9377fcc",
+  "branch": "worktree-agent-a22201860e9377fcc",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "16 hours ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-a243c72c87aba996c",
+  "branch": "worktree-agent-a243c72c87aba996c",
+  "locked": true,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "24 hours ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-a28fc282326a5fa9a",
+  "branch": "worktree-agent-a28fc282326a5fa9a",
+  "locked": true,
+  "tracked": 8,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "2 days ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-a438f477add6cb86b",
+  "branch": "worktree-agent-a438f477add6cb86b",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/GeniusLocusKit/.build"
+  ],
+  "last": "2 hours ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-a4cf5f2efbfc0231f",
+  "branch": "worktree-agent-a4cf5f2efbfc0231f",
+  "locked": true,
+  "tracked": 8,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "2 days ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-a5766a5fbbeb1f62d",
+  "branch": "worktree-agent-a5766a5fbbeb1f62d",
+  "locked": true,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "2 days ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-a6e64d4ddc5c3afe0",
+  "branch": "worktree-agent-a6e64d4ddc5c3afe0",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "21 hours ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-a755bba9db407cd10",
+  "branch": "worktree-agent-a755bba9db407cd10",
+  "locked": true,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "2 days ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-a781d19c30234b23d",
+  "branch": "worktree-agent-a781d19c30234b23d",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "9 hours ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-a7cf4258cebe0a2d9",
+  "branch": "worktree-agent-a7cf4258cebe0a2d9",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/GeniusLocusKit/.build"
+  ],
+  "last": "4 hours ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-a9312601df0b1202e",
+  "branch": "worktree-agent-a9312601df0b1202e",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "17 hours ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-a940feb19c19f62d8",
+  "branch": "worktree-agent-a940feb19c19f62d8",
+  "locked": true,
+  "tracked": 1,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "4 days ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-a98b481d679b5b5a2",
+  "branch": "worktree-agent-a98b481d679b5b5a2",
+  "locked": true,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "2 days ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-aa2b22f1bee5648e3",
+  "branch": "worktree-agent-aa2b22f1bee5648e3",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/GeniusLocusKit/.build"
+  ],
+  "last": "6 hours ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-ab3f34fc13d6664b9",
+  "branch": "worktree-agent-ab3f34fc13d6664b9",
+  "locked": false,
+  "tracked": 2,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "25 hours ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-ac8b9ab4f684fd5aa",
+  "branch": "worktree-agent-ac8b9ab4f684fd5aa",
+  "locked": true,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "2 days ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-acac75d29d502b9a4",
+  "branch": "worktree-agent-acac75d29d502b9a4",
+  "locked": true,
+  "tracked": 9,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "2 days ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-acc562322ee22d254",
+  "branch": "worktree-agent-acc562322ee22d254",
+  "locked": true,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "2 days ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-ad3ebf4195484e47d",
+  "branch": "worktree-agent-ad3ebf4195484e47d",
+  "locked": true,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "2 days ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-ad7d09bfc80fe7d82",
+  "branch": "worktree-agent-ad7d09bfc80fe7d82",
+  "locked": true,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "2 days ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-ae6a3bbac8ce7c12d",
+  "branch": "worktree-agent-ae6a3bbac8ce7c12d",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "10 hours ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-aea08af16cfa1be39",
+  "branch": "worktree-agent-aea08af16cfa1be39",
+  "locked": true,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "32 hours ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-aee578242147a6bfa",
+  "branch": "worktree-agent-aee578242147a6bfa",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "10 hours ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-af33b1a186c4d3687",
+  "branch": "worktree-agent-af33b1a186c4d3687",
+  "locked": true,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "2 days ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/agent-aff976c0e1ec436b1",
+  "branch": "worktree-agent-aff976c0e1ec436b1",
+  "locked": true,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "3 days ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/mootx01-ee-p14-red-3-a",
+  "branch": "stream/p14-red-3/a",
+  "locked": true,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "4 days ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/mootx01-ee-p14-red-3-b",
+  "branch": "stream/p14-red-3/b",
+  "locked": true,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "4 days ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/requests/agent-a315e8d2ceb8e729a",
+  "branch": "worktree-agent-a315e8d2ceb8e729a",
+  "locked": false,
+  "tracked": 19,
+  "untracked": 0,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/GeniusLocusKit/.build"
+  ],
+  "last": "2 hours ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/requests/agent-a428c7dec5fc1aaff",
+  "branch": "worktree-agent-a428c7dec5fc1aaff",
+  "locked": false,
+  "tracked": 18,
+  "untracked": 0,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/GeniusLocusKit/.build"
+  ],
+  "last": "2 hours ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/requests/agent-a66cc91bdfd1687c2",
+  "branch": "worktree-agent-a66cc91bdfd1687c2",
+  "locked": true,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "32 hours ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/requests/agent-a90b1aa0d0b87a01b",
+  "branch": "worktree-agent-a90b1aa0d0b87a01b",
+  "locked": true,
+  "tracked": 2,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "32 hours ago"
+ },
+ {
+  "path": "workcrews/GeniusLocusKit/requests/requests/agent-ab3223451404fb09d",
+  "branch": "worktree-agent-ab3223451404fb09d",
+  "locked": true,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "30 hours ago"
+ },
+ {
+  "path": "workcrews/IntellectusLib/mootx01-ee-exchange-IntellectusLib",
+  "branch": "lane/IntellectusLib",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 2,
+  "midop": [],
+  "build": [],
+  "last": "5 days ago"
+ },
+ {
+  "path": "workcrews/LatticeLib/mootx01-ee-exchange-LatticeLib",
+  "branch": "lane/LatticeLib",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 3,
+  "midop": [],
+  "build": [
+   "cargo-target"
+  ],
+  "last": "2 days ago"
+ },
+ {
+  "path": "workcrews/LocusKit/mootx01-ee-exchange-LocusKit",
+  "branch": "lane/LocusKit",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 3,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/LocusKit/.build"
+  ],
+  "last": "19 minutes ago"
+ },
+ {
+  "path": "workcrews/LocusKit/requests/agent-a4f31f3d96987a263",
+  "branch": "worktree-agent-a4f31f3d96987a263",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "21 hours ago"
+ },
+ {
+  "path": "workcrews/LocusKit/requests/agent-a4f3cb10c2ab77520",
+  "branch": "worktree-agent-a4f3cb10c2ab77520",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "20 hours ago"
+ },
+ {
+  "path": "workcrews/LocusKit/requests/agent-a5eb0caabaa425467",
+  "branch": "worktree-agent-a5eb0caabaa425467",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "31 hours ago"
+ },
+ {
+  "path": "workcrews/LocusKit/requests/agent-a6595b52a1df8a597",
+  "branch": "worktree-agent-a6595b52a1df8a597",
+  "locked": false,
+  "tracked": 1,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "24 hours ago"
+ },
+ {
+  "path": "workcrews/LocusKit/requests/agent-a91ec6cfa18d7c149",
+  "branch": "worktree-agent-a91ec6cfa18d7c149",
+  "locked": true,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/LocusKit/.build"
+  ],
+  "last": "44 minutes ago"
+ },
+ {
+  "path": "workcrews/LocusKit/requests/agent-afe07fdd2624b1697",
+  "branch": "worktree-agent-afe07fdd2624b1697",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "25 hours ago"
+ },
+ {
+  "path": "workcrews/LoopbackHTTP/mootx01-ee-exchange-LoopbackHTTP",
+  "branch": "lane/LoopbackHTTP",
+  "locked": false,
+  "tracked": 1,
+  "untracked": 2,
+  "midop": [],
+  "build": [],
+  "last": "4 days ago"
+ },
+ {
+  "path": "workcrews/ModelRuntimeKit/mootx01-ee-exchange-ModelRuntimeKit",
+  "branch": "lane/ModelRuntimeKit",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 3,
+  "midop": [],
+  "build": [],
+  "last": "2 hours ago"
+ },
+ {
+  "path": "workcrews/moot-agent-skills/mootx01-ee-exchange-moot-agent-skills",
+  "branch": "lane/moot-agent-skills",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 2,
+  "midop": [],
+  "build": [],
+  "last": "4 days ago"
+ },
+ {
+  "path": "workcrews/moot-bridge/mootx01-ee-exchange-moot-bridge",
+  "branch": "lane/moot-bridge",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 3,
+  "midop": [],
+  "build": [],
+  "last": "34 hours ago"
+ },
+ {
+  "path": "workcrews/moot-math-speedtest/mootx01-ee-exchange-moot-math-speedtest",
+  "branch": "lane/moot-math-speedtest",
+  "locked": false,
+  "tracked": 1,
+  "untracked": 2,
+  "midop": [],
+  "build": [],
+  "last": "3 days ago"
+ },
+ {
+  "path": "workcrews/moot-memory-adapter/mootx01-ee-exchange-moot-memory-adapter",
+  "branch": "lane/moot-memory-adapter",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 2,
+  "midop": [],
+  "build": [],
+  "last": "2 days ago"
+ },
+ {
+  "path": "workcrews/moot-mgr/mootx01-ee-exchange-moot-mgr",
+  "branch": "lane/moot-mgr",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 3,
+  "midop": [],
+  "build": [],
+  "last": "2 hours ago"
+ },
+ {
+  "path": "workcrews/moot-mgr/requests/agent-a5b77bdd58ad00ac5",
+  "branch": "worktree-agent-a5b77bdd58ad00ac5",
+  "locked": false,
+  "tracked": 1,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "4 days ago"
+ },
+ {
+  "path": "workcrews/moot-mgr/requests/agent-a5ef7ea669f1b5281",
+  "branch": "worktree-agent-a5ef7ea669f1b5281",
+  "locked": false,
+  "tracked": 1,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "2 days ago"
+ },
+ {
+  "path": "workcrews/moot-mgr/requests/agent-ab52c194066089a08",
+  "branch": "worktree-agent-ab52c194066089a08",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [
+   "cargo-target"
+  ],
+  "last": "11 minutes ago"
+ },
+ {
+  "path": "workcrews/MootFoundationModelsKit/mootx01-ee-exchange-MootFoundationModelsKit",
+  "branch": "lane/MootFoundationModelsKit",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 2,
+  "midop": [],
+  "build": [],
+  "last": "3 days ago"
+ },
+ {
+  "path": "workcrews/MootIntentKit/mootx01-ee-exchange-MootIntentKit",
+  "branch": "lane/MootIntentKit",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 3,
+  "midop": [],
+  "build": [
+   "packages/apple/MootIntentKit/.build"
+  ],
+  "last": "2 days ago"
+ },
+ {
+  "path": "workcrews/MootProductIdentity/mootx01-ee-exchange-MootProductIdentity",
+  "branch": "lane/MootProductIdentity",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 3,
+  "midop": [],
+  "build": [],
+  "last": "3 hours ago"
+ },
+ {
+  "path": "workcrews/MootProductIdentity/requests/agent-a785da3f3192057d0",
+  "branch": "worktree-agent-a785da3f3192057d0",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "15 hours ago"
+ },
+ {
+  "path": "workcrews/MootProductIdentity/requests/agent-aa5365692f062fcbb",
+  "branch": "worktree-agent-aa5365692f062fcbb",
+  "locked": false,
+  "tracked": 4,
+  "untracked": 0,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/libs/MootProductIdentity/.build"
+  ],
+  "last": "42 minutes ago"
+ },
+ {
+  "path": "workcrews/MootProductIdentity/requests/agent-ac201ce6914a7a270",
+  "branch": "worktree-agent-ac201ce6914a7a270",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "16 hours ago"
+ },
+ {
+  "path": "workcrews/Mootx01-App/mootx01-ee-exchange-Mootx01-App",
+  "branch": "lane/Mootx01-App",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 4,
+  "midop": [],
+  "build": [],
+  "last": "25 hours ago"
+ },
+ {
+  "path": "workcrews/Mootx01-App/requests/agent-ad5de6b088a44039d",
+  "branch": "worktree-agent-ad5de6b088a44039d",
+  "locked": false,
+  "tracked": 1,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "4 days ago"
+ },
+ {
+  "path": "workcrews/Mootx01-Setup/mootx01-ee-exchange-Mootx01-Setup",
+  "branch": "lane/Mootx01-Setup",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 3,
+  "midop": [],
+  "build": [],
+  "last": "5 days ago"
+ },
+ {
+  "path": "workcrews/mootx01/mootx01-ee-exchange-mootx01",
+  "branch": "lane/mootx01",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 3,
+  "midop": [],
+  "build": [
+   "cargo-target"
+  ],
+  "last": "71 minutes ago"
+ },
+ {
+  "path": "workcrews/mootx01/requests/agent-a0b26bbe011225976",
+  "branch": "worktree-agent-a0b26bbe011225976",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 1,
+  "midop": [],
+  "build": [
+   "cargo-target"
+  ],
+  "last": "15 minutes ago"
+ },
+ {
+  "path": "workcrews/mootx01/requests/agent-a23f260c3196236b9",
+  "branch": "worktree-agent-a23f260c3196236b9",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 1,
+  "midop": [],
+  "build": [
+   "cargo-target"
+  ],
+  "last": "39 minutes ago"
+ },
+ {
+  "path": "workcrews/mootx01/requests/agent-a57ff06d1b871e9f1",
+  "branch": "worktree-agent-a57ff06d1b871e9f1",
+  "locked": false,
+  "tracked": 5,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "9 hours ago"
+ },
+ {
+  "path": "workcrews/mootx01/requests/agent-a60d53ea7f0168cf2",
+  "branch": "worktree-agent-a60d53ea7f0168cf2",
+  "locked": false,
+  "tracked": 4,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "2 days ago"
+ },
+ {
+  "path": "workcrews/mootx01/requests/agent-a74aa80d29d86e3f7",
+  "branch": "worktree-agent-a74aa80d29d86e3f7",
+  "locked": false,
+  "tracked": 4,
+  "untracked": 1,
+  "midop": [],
+  "build": [
+   "cargo-target"
+  ],
+  "last": "2 hours ago"
+ },
+ {
+  "path": "workcrews/mootx01/requests/agent-a8ed6472e039c535b",
+  "branch": "worktree-agent-a8ed6472e039c535b",
+  "locked": false,
+  "tracked": 4,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "2 days ago"
+ },
+ {
+  "path": "workcrews/NeuronKit/mootx01-ee-exchange-NeuronKit",
+  "branch": "lane/NeuronKit",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 3,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/NeuronKit/.build"
+  ],
+  "last": "60 minutes ago"
+ },
+ {
+  "path": "workcrews/NeuronKit/mootx01-ee-NeuronKit-neuron-determinism-a",
+  "branch": "stream/neuron-determinism/a",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "3 days ago"
+ },
+ {
+  "path": "workcrews/NeuronKit/mootx01-ee-NeuronKit-neuron-determinism-b",
+  "branch": "stream/neuron-determinism/b",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "3 days ago"
+ },
+ {
+  "path": "workcrews/NeuronKit/mootx01-ee-NeuronKit-neuron-determinism-callers-a",
+  "branch": "stream/neuron-determinism-callers/a",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "3 days ago"
+ },
+ {
+  "path": "workcrews/NeuronKit/mootx01-ee-NeuronKit-neuron-determinism-callers-b",
+  "branch": "stream/neuron-determinism-callers/b",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "3 days ago"
+ },
+ {
+  "path": "workcrews/NeuronKit/mootx01-ee-NeuronKit-neuron-rust-parity-a",
+  "branch": "stream/neuron-rust-parity/a",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "3 days ago"
+ },
+ {
+  "path": "workcrews/NeuronKit/mootx01-ee-NeuronKit-neuron-rust-parity-b",
+  "branch": "stream/neuron-rust-parity/b",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "3 days ago"
+ },
+ {
+  "path": "workcrews/NeuronKit/requests/agent-a4f71636a7546f4cf",
+  "branch": "worktree-agent-a4f71636a7546f4cf",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "3 days ago"
+ },
+ {
+  "path": "workcrews/NeuronKit/requests/agent-a79ff6ee3398dde93",
+  "branch": "worktree-agent-a79ff6ee3398dde93",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 1,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/NeuronKit/.build"
+  ],
+  "last": "60 minutes ago"
+ },
+ {
+  "path": "workcrews/ObserverSink/mootx01-ee-exchange-ObserverSink",
+  "branch": "lane/ObserverSink",
+  "locked": false,
+  "tracked": 1,
+  "untracked": 2,
+  "midop": [],
+  "build": [],
+  "last": "3 days ago"
+ },
+ {
+  "path": "workcrews/ObserverSink/requests/agent-a65f5f55a08b0165b",
+  "branch": "worktree-agent-a65f5f55a08b0165b",
+  "locked": false,
+  "tracked": 4,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "3 days ago"
+ },
+ {
+  "path": "workcrews/OnnxRuntimeLib/mootx01-ee-exchange-OnnxRuntimeLib",
+  "branch": "lane/OnnxRuntimeLib",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 2,
+  "midop": [],
+  "build": [],
+  "last": "3 days ago"
+ },
+ {
+  "path": "workcrews/PersistenceKit/mootx01-ee-exchange-PersistenceKit",
+  "branch": "lane/PersistenceKit",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 3,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/PersistenceKit/.build"
+  ],
+  "last": "31 minutes ago"
+ },
+ {
+  "path": "workcrews/PersistenceKit/requests/agent-a1d4bc781a77e07a3",
+  "branch": "worktree-agent-a1d4bc781a77e07a3",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/PersistenceKit/.build"
+  ],
+  "last": "3 hours ago"
+ },
+ {
+  "path": "workcrews/PersistenceKit/requests/agent-a3ef12dcb7109fb3d",
+  "branch": "worktree-agent-a3ef12dcb7109fb3d",
+  "locked": false,
+  "tracked": 4,
+  "untracked": 2,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/PersistenceKit/.build"
+  ],
+  "last": "27 minutes ago"
+ },
+ {
+  "path": "workcrews/PersistenceKit/requests/agent-a6cf08506777e82ac",
+  "branch": "worktree-agent-a6cf08506777e82ac",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/PersistenceKit/.build"
+  ],
+  "last": "3 hours ago"
+ },
+ {
+  "path": "workcrews/PersistenceKit/requests/agent-a6f928aa11c04f7fd",
+  "branch": "worktree-agent-a6f928aa11c04f7fd",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "80 minutes ago"
+ },
+ {
+  "path": "workcrews/PersistenceKit/requests/agent-abcc8e64fdb5a8704",
+  "branch": "worktree-agent-abcc8e64fdb5a8704",
+  "locked": false,
+  "tracked": 1,
+  "untracked": 5,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/PersistenceKit/.build"
+  ],
+  "last": "80 minutes ago"
+ },
+ {
+  "path": "workcrews/QueueKit/mootx01-ee-exchange-QueueKit",
+  "branch": "lane/QueueKit",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 2,
+  "midop": [],
+  "build": [],
+  "last": "4 days ago"
+ },
+ {
+  "path": "workcrews/QueueKit/requests/agent-a3d0b1566f042c85b",
+  "branch": "worktree-agent-a3d0b1566f042c85b",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 1,
+  "midop": [],
+  "build": [],
+  "last": "6 days ago"
+ },
+ {
+  "path": "workcrews/QueueKit/requests/agent-aec0a83d060e94af6",
+  "branch": "worktree-agent-aec0a83d060e94af6",
+  "locked": false,
+  "tracked": 9,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "6 days ago"
+ },
+ {
+  "path": "workcrews/SubstrateKernel/mootx01-ee-exchange-SubstrateKernel",
+  "branch": "lane/SubstrateKernel",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 2,
+  "midop": [],
+  "build": [],
+  "last": "3 days ago"
+ },
+ {
+  "path": "workcrews/SubstrateLib/mootx01-ee-exchange-SubstrateLib",
+  "branch": "lane/SubstrateLib",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 2,
+  "midop": [],
+  "build": [],
+  "last": "2 days ago"
+ },
+ {
+  "path": "workcrews/SubstrateLib/requests/agent-a0cadeb218b172635",
+  "branch": "worktree-agent-a0cadeb218b172635",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "3 days ago"
+ },
+ {
+  "path": "workcrews/SubstrateLib/requests/agent-a88d24d5fca9bcc69",
+  "branch": "worktree-agent-a88d24d5fca9bcc69",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "3 days ago"
+ },
+ {
+  "path": "workcrews/SubstrateML/mootx01-ee-exchange-SubstrateML",
+  "branch": "lane/SubstrateML",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 2,
+  "midop": [],
+  "build": [],
+  "last": "3 days ago"
+ },
+ {
+  "path": "workcrews/SubstrateTypes/mootx01-ee-exchange-SubstrateTypes",
+  "branch": "lane/SubstrateTypes",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 2,
+  "midop": [],
+  "build": [],
+  "last": "4 days ago"
+ },
+ {
+  "path": "workcrews/SynapseKit/mootx01-ee-exchange-SynapseKit",
+  "branch": "lane/SynapseKit",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 3,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/SynapseKit/.build"
+  ],
+  "last": "27 minutes ago"
+ },
+ {
+  "path": "workcrews/SynapseKit/mootx01-ee-SynapseKit-synapse-hnsw-build-race",
+  "branch": "unit/SynapseKit/synapse-hnsw-build-race",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/SynapseKit/.build"
+  ],
+  "last": "6 hours ago"
+ },
+ {
+  "path": "workcrews/SynapseKit/mootx01-ee-SynapseKit-synapse-write-mirror",
+  "branch": "unit/SynapseKit/synapse-write-mirror",
+  "locked": true,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/SynapseKit/.build"
+  ],
+  "last": "68 minutes ago"
+ },
+ {
+  "path": "workcrews/tooling/mootx01-ee-exchange-tooling",
+  "branch": "lane/tooling",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 1,
+  "midop": [],
+  "build": [],
+  "last": "32 minutes ago"
+ },
+ {
+  "path": "workcrews/tooling/mootx01-ee-tooling-agent-hook-defects",
+  "branch": "unit/tooling/agent-hook-defects",
+  "locked": false,
+  "tracked": 7,
+  "untracked": 1,
+  "midop": [],
+  "build": [],
+  "last": "4 days ago"
+ },
+ {
+  "path": "workcrews/tooling/mootx01-ee-tooling-build-cache-1",
+  "branch": "unit/tooling/build-cache-1",
+  "locked": false,
+  "tracked": 8,
+  "untracked": 2,
+  "midop": [],
+  "build": [
+   "cargo-target"
+  ],
+  "last": "6 hours ago"
+ },
+ {
+  "path": "workcrews/tooling/mootx01-ee-tooling-changelog-subset",
+  "branch": "unit/tooling/changelog-subset",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "7 hours ago"
+ },
+ {
+  "path": "workcrews/tooling/mootx01-ee-tooling-changelog-subset-rewrite",
+  "branch": "unit/tooling/changelog-subset-rewrite",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "6 hours ago"
+ },
+ {
+  "path": "workcrews/tooling/mootx01-ee-tooling-changelog-union",
+  "branch": "unit/tooling/changelog-union",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "9 hours ago"
+ },
+ {
+  "path": "workcrews/tooling/mootx01-ee-tooling-kit-licence-removal",
+  "branch": "unit/tooling/kit-licence-removal",
+  "locked": false,
+  "tracked": 35,
+  "untracked": 1,
+  "midop": [],
+  "build": [],
+  "last": "5 days ago"
+ },
+ {
+  "path": "workcrews/tooling/mootx01-ee-tooling-make-asan-target",
+  "branch": "unit/tooling/make-asan-target",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [
+   "packages/libs/LoopbackHTTP/.build"
+  ],
+  "last": "7 hours ago"
+ },
+ {
+  "path": "workcrews/tooling/mootx01-ee-tooling-make-test-repeat",
+  "branch": "unit/tooling/make-test-repeat",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "20 hours ago"
+ },
+ {
+  "path": "workcrews/tooling/mootx01-ee-tooling-swift-test-timeout",
+  "branch": "unit/tooling/swift-test-timeout",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "21 hours ago"
+ },
+ {
+  "path": "workcrews/tooling/mootx01-ee-tooling-windows-make-route",
+  "branch": "unit/tooling/windows-make-route",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "2 days ago"
+ },
+ {
+  "path": "workcrews/tooling/scratchpad/bc1/cold-wt",
+  "branch": "",
+  "locked": false,
+  "tracked": 1,
+  "untracked": 0,
+  "midop": [],
+  "build": [
+   "cargo-target"
+  ],
+  "last": "2 hours ago"
+ },
+ {
+  "path": "workcrews/VaultKit/mootx01-ee-exchange-VaultKit",
+  "branch": "lane/VaultKit",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 3,
+  "midop": [],
+  "build": [],
+  "last": "79 minutes ago"
+ },
+ {
+  "path": "workcrews/VaultKit/requests/agent-a02e2ad707c1398e1",
+  "branch": "worktree-agent-a02e2ad707c1398e1",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "24 hours ago"
+ },
+ {
+  "path": "workcrews/VaultKit/requests/agent-a2ae24a596de9c7c0",
+  "branch": "worktree-agent-a2ae24a596de9c7c0",
+  "locked": false,
+  "tracked": 1,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "4 days ago"
+ },
+ {
+  "path": "workcrews/VaultKit/requests/agent-a4efcc125a4c89e18",
+  "branch": "worktree-agent-a4efcc125a4c89e18",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [],
+  "last": "4 days ago"
+ },
+ {
+  "path": "workcrews/VaultKit/requests/agent-a7c1bb860cad14607",
+  "branch": "worktree-agent-a7c1bb860cad14607",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/VaultKit/.build"
+  ],
+  "last": "5 hours ago"
+ },
+ {
+  "path": "workcrews/VaultKit/requests/agent-a97a27b1843427591",
+  "branch": "worktree-agent-a97a27b1843427591",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/VaultKit/.build"
+  ],
+  "last": "20 minutes ago"
+ },
+ {
+  "path": "workcrews/VaultKit/requests/agent-aab290b906c23c19c",
+  "branch": "worktree-agent-aab290b906c23c19c",
+  "locked": false,
+  "tracked": 0,
+  "untracked": 0,
+  "midop": [],
+  "build": [
+   "cargo-target",
+   "packages/kits/VaultKit/.build"
+  ],
+  "last": "15 minutes ago"
+ }
+]

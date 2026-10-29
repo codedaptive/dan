@@ -1,0 +1,1519 @@
+[
+ {
+  "team": "moot",
+  "name": "AriaLexiconLib",
+  "main": {
+   "calls": 60,
+   "input_tokens": 130,
+   "cache_creation_input_tokens": 499690,
+   "cache_read_input_tokens": 8610553,
+   "output_tokens": 37393
+  },
+  "models": {
+   "claude-opus-5-5": 60
+  },
+  "peak": 207879,
+  "first": "2026-10-14T11:03:53.444Z",
+  "last": "2026-10-14T19:13:27.244Z",
+  "subs": 5,
+  "sub": {
+   "calls": 46,
+   "input_tokens": 92,
+   "cache_creation_input_tokens": 435587,
+   "cache_read_input_tokens": 3821895,
+   "output_tokens": 508
+  },
+  "submodels": {
+   "claude-opus-5-5": 38,
+   "claude-sonnet-5-5": 8
+  },
+  "subpeak": 124331
+ },
+ {
+  "team": "moot",
+  "name": "AriaMcpKit",
+  "main": {
+   "calls": 126,
+   "input_tokens": 302,
+   "cache_creation_input_tokens": 852869,
+   "cache_read_input_tokens": 21898798,
+   "output_tokens": 87044
+  },
+  "models": {
+   "claude-opus-5-5": 126
+  },
+  "peak": 280183,
+  "first": "2026-10-14T11:04:03.416Z",
+  "last": "2026-10-14T20:44:10.236Z",
+  "subs": 25,
+  "sub": {
+   "calls": 719,
+   "input_tokens": 1444,
+   "cache_creation_input_tokens": 3521576,
+   "cache_read_input_tokens": 120644423,
+   "output_tokens": 7669
+  },
+  "submodels": {
+   "claude-opus-5-5": 675,
+   "claude-sonnet-5-5": 44
+  },
+  "subpeak": 392079
+ },
+ {
+  "team": "moot",
+  "name": "CognitionKit",
+  "main": {
+   "calls": 57,
+   "input_tokens": 130,
+   "cache_creation_input_tokens": 343779,
+   "cache_read_input_tokens": 9209734,
+   "output_tokens": 47560
+  },
+  "models": {
+   "claude-opus-5-5": 57
+  },
+  "peak": 226216,
+  "first": "2026-10-14T11:04:13.429Z",
+  "last": "2026-10-14T17:56:07.855Z",
+  "subs": 7,
+  "sub": {
+   "calls": 288,
+   "input_tokens": 576,
+   "cache_creation_input_tokens": 1225776,
+   "cache_read_input_tokens": 48734268,
+   "output_tokens": 3773
+  },
+  "submodels": {
+   "claude-opus-5-5": 283,
+   "claude-sonnet-5-5": 5
+  },
+  "subpeak": 297262
+ },
+ {
+  "team": "moot",
+  "name": "ContextDistillLib",
+  "main": {
+   "calls": 86,
+   "input_tokens": 182,
+   "cache_creation_input_tokens": 502752,
+   "cache_read_input_tokens": 12295472,
+   "output_tokens": 82613
+  },
+  "models": {
+   "claude-opus-5-5": 86
+  },
+  "peak": 221154,
+  "first": "2026-10-14T11:04:23.569Z",
+  "last": "2026-10-14T19:28:43.749Z",
+  "subs": 5,
+  "sub": {
+   "calls": 99,
+   "input_tokens": 198,
+   "cache_creation_input_tokens": 557933,
+   "cache_read_input_tokens": 9658113,
+   "output_tokens": 773
+  },
+  "submodels": {
+   "claude-opus-5-5": 99
+  },
+  "subpeak": 149011
+ },
+ {
+  "team": "moot",
+  "name": "ConvergenceKit",
+  "main": {
+   "calls": 91,
+   "input_tokens": 194,
+   "cache_creation_input_tokens": 651629,
+   "cache_read_input_tokens": 16483707,
+   "output_tokens": 79599
+  },
+  "models": {
+   "claude-opus-5-5": 91
+  },
+  "peak": 292921,
+  "first": "2026-10-14T11:04:33.853Z",
+  "last": "2026-10-14T20:15:19.075Z",
+  "subs": 7,
+  "sub": {
+   "calls": 259,
+   "input_tokens": 520,
+   "cache_creation_input_tokens": 1180809,
+   "cache_read_input_tokens": 40797029,
+   "output_tokens": 3694
+  },
+  "submodels": {
+   "claude-opus-5-5": 152,
+   "claude-sonnet-5-5": 107
+  },
+  "subpeak": 311232
+ },
+ {
+  "team": "moot",
+  "name": "CorpusKit",
+  "main": {
+   "calls": 94,
+   "input_tokens": 218,
+   "cache_creation_input_tokens": 536162,
+   "cache_read_input_tokens": 15540611,
+   "output_tokens": 63575
+  },
+  "models": {
+   "claude-opus-5-5": 93,
+   "<synthetic>": 1
+  },
+  "peak": 276733,
+  "first": "2026-10-14T11:04:43.855Z",
+  "last": "2026-10-14T19:14:43.196Z",
+  "subs": 16,
+  "sub": {
+   "calls": 547,
+   "input_tokens": 1096,
+   "cache_creation_input_tokens": 2634569,
+   "cache_read_input_tokens": 88135057,
+   "output_tokens": 5308
+  },
+  "submodels": {
+   "claude-opus-5-5": 534,
+   "claude-sonnet-5-5": 13
+  },
+  "subpeak": 279174
+ },
+ {
+  "team": "moot",
+  "name": "Designer-Moot",
+  "main": {
+   "calls": 390,
+   "input_tokens": 922,
+   "cache_creation_input_tokens": 961101,
+   "cache_read_input_tokens": 132870439,
+   "output_tokens": 161860
+  },
+  "models": {
+   "claude-opus-5-5": 390
+  },
+  "peak": 510078,
+  "first": "2026-10-14T11:29:38.393Z",
+  "last": "2026-10-14T20:42:54.992Z",
+  "subs": 0,
+  "sub": {},
+  "submodels": {},
+  "subpeak": 0
+ },
+ {
+  "team": "moot",
+  "name": "EideticLib",
+  "main": {
+   "calls": 53,
+   "input_tokens": 106,
+   "cache_creation_input_tokens": 330948,
+   "cache_read_input_tokens": 7816597,
+   "output_tokens": 40714
+  },
+  "models": {
+   "claude-opus-5-5": 53
+  },
+  "peak": 200815,
+  "first": "2026-10-14T11:04:54.432Z",
+  "last": "2026-10-14T17:31:06.443Z",
+  "subs": 0,
+  "sub": {},
+  "submodels": {},
+  "subpeak": 0
+ },
+ {
+  "team": "moot",
+  "name": "EngramLib",
+  "main": {
+   "calls": 41,
+   "input_tokens": 82,
+   "cache_creation_input_tokens": 438903,
+   "cache_read_input_tokens": 5170312,
+   "output_tokens": 30252
+  },
+  "models": {
+   "claude-opus-5-5": 41
+  },
+  "peak": 172205,
+  "first": "2026-10-14T11:05:04.513Z",
+  "last": "2026-10-14T18:40:02.515Z",
+  "subs": 0,
+  "sub": {},
+  "submodels": {},
+  "subpeak": 0
+ },
+ {
+  "team": "moot",
+  "name": "EstateEncryption",
+  "main": {
+   "calls": 66,
+   "input_tokens": 140,
+   "cache_creation_input_tokens": 399915,
+   "cache_read_input_tokens": 11773763,
+   "output_tokens": 62187
+  },
+  "models": {
+   "claude-opus-5-5": 66
+  },
+  "peak": 257367,
+  "first": "2026-10-14T11:05:14.835Z",
+  "last": "2026-10-14T17:48:44.703Z",
+  "subs": 4,
+  "sub": {
+   "calls": 78,
+   "input_tokens": 156,
+   "cache_creation_input_tokens": 461791,
+   "cache_read_input_tokens": 7978081,
+   "output_tokens": 690
+  },
+  "submodels": {
+   "claude-opus-5-5": 78
+  },
+  "subpeak": 164901
+ },
+ {
+  "team": "moot",
+  "name": "FactExtractionKit",
+  "main": {
+   "calls": 127,
+   "input_tokens": 272,
+   "cache_creation_input_tokens": 572788,
+   "cache_read_input_tokens": 21157818,
+   "output_tokens": 98823
+  },
+  "models": {
+   "claude-opus-5-5": 127
+  },
+  "peak": 263458,
+  "first": "2026-10-14T11:05:25.217Z",
+  "last": "2026-10-14T19:37:56.553Z",
+  "subs": 9,
+  "sub": {
+   "calls": 175,
+   "input_tokens": 350,
+   "cache_creation_input_tokens": 902093,
+   "cache_read_input_tokens": 15959309,
+   "output_tokens": 1634
+  },
+  "submodels": {
+   "claude-opus-5-5": 175
+  },
+  "subpeak": 142339
+ },
+ {
+  "team": "moot",
+  "name": "GeniusLocusKit",
+  "main": {
+   "calls": 73,
+   "input_tokens": 174,
+   "cache_creation_input_tokens": 389299,
+   "cache_read_input_tokens": 12501417,
+   "output_tokens": 58135
+  },
+  "models": {
+   "claude-opus-5-5": 71,
+   "<synthetic>": 2
+  },
+  "peak": 263095,
+  "first": "2026-10-14T15:05:10.630Z",
+  "last": "2026-10-14T19:57:17.819Z",
+  "subs": 16,
+  "sub": {
+   "calls": 448,
+   "input_tokens": 896,
+   "cache_creation_input_tokens": 1881715,
+   "cache_read_input_tokens": 51482217,
+   "output_tokens": 4788
+  },
+  "submodels": {
+   "claude-opus-5-5": 433,
+   "claude-sonnet-5-5": 15
+  },
+  "subpeak": 198233
+ },
+ {
+  "team": "moot",
+  "name": "IntellectusLib",
+  "main": {
+   "calls": 57,
+   "input_tokens": 124,
+   "cache_creation_input_tokens": 319780,
+   "cache_read_input_tokens": 7909803,
+   "output_tokens": 39250
+  },
+  "models": {
+   "claude-opus-5-5": 57
+  },
+  "peak": 199225,
+  "first": "2026-10-14T15:05:20.669Z",
+  "last": "2026-10-14T19:26:29.844Z",
+  "subs": 5,
+  "sub": {
+   "calls": 50,
+   "input_tokens": 100,
+   "cache_creation_input_tokens": 442105,
+   "cache_read_input_tokens": 3943321,
+   "output_tokens": 516
+  },
+  "submodels": {
+   "claude-opus-5-5": 42,
+   "claude-sonnet-5-5": 8
+  },
+  "subpeak": 110823
+ },
+ {
+  "team": "moot",
+  "name": "Kong",
+  "main": {
+   "calls": 489,
+   "input_tokens": 1142,
+   "cache_creation_input_tokens": 1393057,
+   "cache_read_input_tokens": 212251512,
+   "output_tokens": 222631
+  },
+  "models": {
+   "claude-opus-5-5": 489
+  },
+  "peak": 757616,
+  "first": "2026-10-14T11:03:23.431Z",
+  "last": "2026-10-14T20:43:30.931Z",
+  "subs": 0,
+  "sub": {},
+  "submodels": {},
+  "subpeak": 0
+ },
+ {
+  "team": "moot",
+  "name": "LatticeLib",
+  "main": {
+   "calls": 53,
+   "input_tokens": 116,
+   "cache_creation_input_tokens": 362242,
+   "cache_read_input_tokens": 8446367,
+   "output_tokens": 46195
+  },
+  "models": {
+   "claude-opus-5-5": 53
+  },
+  "peak": 224521,
+  "first": "2026-10-14T15:05:30.548Z",
+  "last": "2026-10-14T19:48:33.743Z",
+  "subs": 5,
+  "sub": {
+   "calls": 184,
+   "input_tokens": 368,
+   "cache_creation_input_tokens": 857511,
+   "cache_read_input_tokens": 32773123,
+   "output_tokens": 1916
+  },
+  "submodels": {
+   "claude-sonnet-5-5": 9,
+   "claude-opus-5-5": 175
+  },
+  "subpeak": 340052
+ },
+ {
+  "team": "moot",
+  "name": "LocusKit",
+  "main": {
+   "calls": 79,
+   "input_tokens": 176,
+   "cache_creation_input_tokens": 389647,
+   "cache_read_input_tokens": 13708473,
+   "output_tokens": 64116
+  },
+  "models": {
+   "claude-opus-5-5": 77,
+   "<synthetic>": 2
+  },
+  "peak": 260000,
+  "first": "2026-10-14T15:05:40.682Z",
+  "last": "2026-10-14T20:13:39.947Z",
+  "subs": 11,
+  "sub": {
+   "calls": 392,
+   "input_tokens": 784,
+   "cache_creation_input_tokens": 1496297,
+   "cache_read_input_tokens": 53283816,
+   "output_tokens": 4631
+  },
+  "submodels": {
+   "claude-opus-5-5": 367,
+   "claude-sonnet-5-5": 25
+  },
+  "subpeak": 258666
+ },
+ {
+  "team": "moot",
+  "name": "LoopbackHTTP",
+  "main": {
+   "calls": 51,
+   "input_tokens": 108,
+   "cache_creation_input_tokens": 268796,
+   "cache_read_input_tokens": 6290935,
+   "output_tokens": 44317
+  },
+  "models": {
+   "claude-opus-5-5": 51
+  },
+  "peak": 173359,
+  "first": "2026-10-14T15:05:50.804Z",
+  "last": "2026-10-14T19:26:45.329Z",
+  "subs": 3,
+  "sub": {
+   "calls": 39,
+   "input_tokens": 78,
+   "cache_creation_input_tokens": 252593,
+   "cache_read_input_tokens": 3113443,
+   "output_tokens": 266
+  },
+  "submodels": {
+   "claude-opus-5-5": 39
+  },
+  "subpeak": 121050
+ },
+ {
+  "team": "moot",
+  "name": "ModelRuntimeKit",
+  "main": {
+   "calls": 33,
+   "input_tokens": 66,
+   "cache_creation_input_tokens": 327520,
+   "cache_read_input_tokens": 4353254,
+   "output_tokens": 30189
+  },
+  "models": {
+   "claude-opus-5-5": 33
+  },
+  "peak": 184859,
+  "first": "2026-10-14T15:06:00.778Z",
+  "last": "2026-10-14T19:16:33.525Z",
+  "subs": 0,
+  "sub": {},
+  "submodels": {},
+  "subpeak": 0
+ },
+ {
+  "team": "moot",
+  "name": "MootFoundationModelsKit",
+  "main": {
+   "calls": 70,
+   "input_tokens": 158,
+   "cache_creation_input_tokens": 309381,
+   "cache_read_input_tokens": 9707034,
+   "output_tokens": 43233
+  },
+  "models": {
+   "claude-opus-5-5": 70
+  },
+  "peak": 208425,
+  "first": "2026-10-14T15:06:10.852Z",
+  "last": "2026-10-14T20:42:09.295Z",
+  "subs": 8,
+  "sub": {
+   "calls": 111,
+   "input_tokens": 222,
+   "cache_creation_input_tokens": 770102,
+   "cache_read_input_tokens": 10824299,
+   "output_tokens": 1745
+  },
+  "submodels": {
+   "claude-opus-5-5": 83,
+   "claude-sonnet-5-5": 28
+  },
+  "subpeak": 164571
+ },
+ {
+  "team": "moot",
+  "name": "MootIntentKit",
+  "main": {
+   "calls": 100,
+   "input_tokens": 228,
+   "cache_creation_input_tokens": 443937,
+   "cache_read_input_tokens": 19664235,
+   "output_tokens": 75952
+  },
+  "models": {
+   "claude-opus-5-5": 98,
+   "<synthetic>": 2
+  },
+  "peak": 322827,
+  "first": "2026-10-14T15:06:21.196Z",
+  "last": "2026-10-14T20:34:20.540Z",
+  "subs": 16,
+  "sub": {
+   "calls": 321,
+   "input_tokens": 644,
+   "cache_creation_input_tokens": 1875515,
+   "cache_read_input_tokens": 35501663,
+   "output_tokens": 3265
+  },
+  "submodels": {
+   "claude-sonnet-5-5": 24,
+   "claude-opus-5-5": 297
+  },
+  "subpeak": 226173
+ },
+ {
+  "team": "moot",
+  "name": "MootProductIdentity",
+  "main": {
+   "calls": 56,
+   "input_tokens": 126,
+   "cache_creation_input_tokens": 345843,
+   "cache_read_input_tokens": 8514065,
+   "output_tokens": 42026
+  },
+  "models": {
+   "claude-opus-5-5": 56
+  },
+  "peak": 220878,
+  "first": "2026-10-14T15:06:30.858Z",
+  "last": "2026-10-14T19:55:02.304Z",
+  "subs": 7,
+  "sub": {
+   "calls": 149,
+   "input_tokens": 298,
+   "cache_creation_input_tokens": 957410,
+   "cache_read_input_tokens": 18159062,
+   "output_tokens": 1567
+  },
+  "submodels": {
+   "claude-opus-5-5": 143,
+   "claude-sonnet-5-5": 6
+  },
+  "subpeak": 220892
+ },
+ {
+  "team": "moot",
+  "name": "Mootx01-App",
+  "main": {
+   "calls": 58,
+   "input_tokens": 122,
+   "cache_creation_input_tokens": 300827,
+   "cache_read_input_tokens": 7360012,
+   "output_tokens": 42907
+  },
+  "models": {
+   "claude-opus-5-5": 58
+  },
+  "peak": 188927,
+  "first": "2026-10-14T15:06:40.944Z",
+  "last": "2026-10-14T19:33:45.017Z",
+  "subs": 3,
+  "sub": {
+   "calls": 73,
+   "input_tokens": 146,
+   "cache_creation_input_tokens": 318748,
+   "cache_read_input_tokens": 6256075,
+   "output_tokens": 695
+  },
+  "submodels": {
+   "claude-opus-5-5": 73
+  },
+  "subpeak": 120593
+ },
+ {
+  "team": "moot",
+  "name": "Mootx01-Setup",
+  "main": {
+   "calls": 53,
+   "input_tokens": 120,
+   "cache_creation_input_tokens": 264070,
+   "cache_read_input_tokens": 6208852,
+   "output_tokens": 31508
+  },
+  "models": {
+   "claude-opus-5-5": 53
+  },
+  "peak": 174174,
+  "first": "2026-10-14T15:22:03.619Z",
+  "last": "2026-10-14T19:50:48.275Z",
+  "subs": 7,
+  "sub": {
+   "calls": 103,
+   "input_tokens": 206,
+   "cache_creation_input_tokens": 683969,
+   "cache_read_input_tokens": 9658261,
+   "output_tokens": 1013
+  },
+  "submodels": {
+   "claude-opus-5-5": 99,
+   "claude-sonnet-5-5": 4
+  },
+  "subpeak": 134151
+ },
+ {
+  "team": "moot",
+  "name": "Nagatha",
+  "main": {
+   "calls": 313,
+   "input_tokens": 806,
+   "cache_creation_input_tokens": 264282,
+   "cache_read_input_tokens": 67506265,
+   "output_tokens": 62103
+  },
+  "models": {
+   "claude-opus-5-5": 313
+  },
+  "peak": 292721,
+  "first": "2026-10-14T11:03:13.141Z",
+  "last": "2026-10-14T20:42:39.866Z",
+  "subs": 0,
+  "sub": {},
+  "submodels": {},
+  "subpeak": 0
+ },
+ {
+  "team": "moot",
+  "name": "NeuronKit",
+  "main": {
+   "calls": 62,
+   "input_tokens": 142,
+   "cache_creation_input_tokens": 337668,
+   "cache_read_input_tokens": 9733891,
+   "output_tokens": 53993
+  },
+  "models": {
+   "claude-opus-5-5": 62
+  },
+  "peak": 229353,
+  "first": "2026-10-14T15:22:13.495Z",
+  "last": "2026-10-14T20:03:55.745Z",
+  "subs": 9,
+  "sub": {
+   "calls": 291,
+   "input_tokens": 584,
+   "cache_creation_input_tokens": 1317303,
+   "cache_read_input_tokens": 41944794,
+   "output_tokens": 2744
+  },
+  "submodels": {
+   "claude-opus-5-5": 283,
+   "claude-sonnet-5-5": 8
+  },
+  "subpeak": 334093
+ },
+ {
+  "team": "moot",
+  "name": "ObserverSink",
+  "main": {
+   "calls": 101,
+   "input_tokens": 226,
+   "cache_creation_input_tokens": 424309,
+   "cache_read_input_tokens": 19404021,
+   "output_tokens": 70405
+  },
+  "models": {
+   "claude-opus-5-5": 101
+  },
+  "peak": 286263,
+  "first": "2026-10-14T15:22:23.525Z",
+  "last": "2026-10-14T20:12:13.410Z",
+  "subs": 12,
+  "sub": {
+   "calls": 142,
+   "input_tokens": 284,
+   "cache_creation_input_tokens": 999270,
+   "cache_read_input_tokens": 12309495,
+   "output_tokens": 1526
+  },
+  "submodels": {
+   "claude-opus-5-5": 137,
+   "claude-sonnet-5-5": 5
+  },
+  "subpeak": 155383
+ },
+ {
+  "team": "moot",
+  "name": "OnnxRuntimeLib",
+  "main": {
+   "calls": 31,
+   "input_tokens": 64,
+   "cache_creation_input_tokens": 202483,
+   "cache_read_input_tokens": 2796603,
+   "output_tokens": 24249
+  },
+  "models": {
+   "claude-opus-5-5": 31
+  },
+  "peak": 124954,
+  "first": "2026-10-14T15:22:33.558Z",
+  "last": "2026-10-14T19:42:49.328Z",
+  "subs": 1,
+  "sub": {
+   "calls": 11,
+   "input_tokens": 22,
+   "cache_creation_input_tokens": 92096,
+   "cache_read_input_tokens": 816088,
+   "output_tokens": 76
+  },
+  "submodels": {
+   "claude-opus-5-5": 11
+  },
+  "subpeak": 96788
+ },
+ {
+  "team": "moot",
+  "name": "Perkins",
+  "main": {
+   "calls": 345,
+   "input_tokens": 866,
+   "cache_creation_input_tokens": 329325,
+   "cache_read_input_tokens": 85283973,
+   "output_tokens": 78086
+  },
+  "models": {
+   "claude-opus-5-5": 345
+  },
+  "peak": 358159,
+  "first": "2026-10-14T11:03:33.378Z",
+  "last": "2026-10-14T20:45:19.691Z",
+  "subs": 0,
+  "sub": {},
+  "submodels": {},
+  "subpeak": 0
+ },
+ {
+  "team": "moot",
+  "name": "PersistenceKit",
+  "main": {
+   "calls": 59,
+   "input_tokens": 132,
+   "cache_creation_input_tokens": 313623,
+   "cache_read_input_tokens": 8291626,
+   "output_tokens": 47283
+  },
+  "models": {
+   "claude-opus-5-5": 58,
+   "<synthetic>": 1
+  },
+  "peak": 202037,
+  "first": "2026-10-14T15:22:43.625Z",
+  "last": "2026-10-14T20:09:35.998Z",
+  "subs": 8,
+  "sub": {
+   "calls": 306,
+   "input_tokens": 612,
+   "cache_creation_input_tokens": 1270257,
+   "cache_read_input_tokens": 46427185,
+   "output_tokens": 3322
+  },
+  "submodels": {
+   "claude-opus-5-5": 301,
+   "claude-sonnet-5-5": 5
+  },
+  "subpeak": 270846
+ },
+ {
+  "team": "moot",
+  "name": "QueueKit",
+  "main": {
+   "calls": 47,
+   "input_tokens": 104,
+   "cache_creation_input_tokens": 358746,
+   "cache_read_input_tokens": 7326750,
+   "output_tokens": 36508
+  },
+  "models": {
+   "claude-opus-5-5": 47
+  },
+  "peak": 220864,
+  "first": "2026-10-14T15:22:53.669Z",
+  "last": "2026-10-14T20:16:02.128Z",
+  "subs": 5,
+  "sub": {
+   "calls": 201,
+   "input_tokens": 402,
+   "cache_creation_input_tokens": 761481,
+   "cache_read_input_tokens": 26291202,
+   "output_tokens": 2019
+  },
+  "submodels": {
+   "claude-opus-5-5": 188,
+   "claude-sonnet-5-5": 13
+  },
+  "subpeak": 217327
+ },
+ {
+  "team": "moot",
+  "name": "SubstrateKernel",
+  "main": {
+   "calls": 66,
+   "input_tokens": 144,
+   "cache_creation_input_tokens": 391367,
+   "cache_read_input_tokens": 10746523,
+   "output_tokens": 47627
+  },
+  "models": {
+   "claude-opus-5-5": 66
+  },
+  "peak": 242952,
+  "first": "2026-10-14T15:23:03.681Z",
+  "last": "2026-10-14T20:20:47.777Z",
+  "subs": 6,
+  "sub": {
+   "calls": 154,
+   "input_tokens": 308,
+   "cache_creation_input_tokens": 785934,
+   "cache_read_input_tokens": 18547745,
+   "output_tokens": 1839
+  },
+  "submodels": {
+   "claude-sonnet-5-5": 9,
+   "claude-opus-5-5": 145
+  },
+  "subpeak": 211338
+ },
+ {
+  "team": "moot",
+  "name": "SubstrateLib",
+  "main": {
+   "calls": 55,
+   "input_tokens": 134,
+   "cache_creation_input_tokens": 313727,
+   "cache_read_input_tokens": 6868082,
+   "output_tokens": 33137
+  },
+  "models": {
+   "claude-opus-5-5": 54,
+   "<synthetic>": 1
+  },
+  "peak": 188196,
+  "first": "2026-10-14T15:23:13.833Z",
+  "last": "2026-10-14T20:18:51.646Z",
+  "subs": 12,
+  "sub": {
+   "calls": 324,
+   "input_tokens": 648,
+   "cache_creation_input_tokens": 1679729,
+   "cache_read_input_tokens": 46707530,
+   "output_tokens": 3284
+  },
+  "submodels": {
+   "claude-opus-5-5": 310,
+   "claude-sonnet-5-5": 14
+  },
+  "subpeak": 307028
+ },
+ {
+  "team": "moot",
+  "name": "SubstrateML",
+  "main": {
+   "calls": 61,
+   "input_tokens": 134,
+   "cache_creation_input_tokens": 346604,
+   "cache_read_input_tokens": 9123351,
+   "output_tokens": 46173
+  },
+  "models": {
+   "claude-opus-5-5": 60,
+   "<synthetic>": 1
+  },
+  "peak": 216000,
+  "first": "2026-10-14T15:23:23.869Z",
+  "last": "2026-10-14T20:31:13.146Z",
+  "subs": 7,
+  "sub": {
+   "calls": 237,
+   "input_tokens": 476,
+   "cache_creation_input_tokens": 1041325,
+   "cache_read_input_tokens": 45505058,
+   "output_tokens": 2245
+  },
+  "submodels": {
+   "claude-opus-5-5": 229,
+   "claude-sonnet-5-5": 8
+  },
+  "subpeak": 398716
+ },
+ {
+  "team": "moot",
+  "name": "SubstrateTypes",
+  "main": {
+   "calls": 43,
+   "input_tokens": 90,
+   "cache_creation_input_tokens": 323433,
+   "cache_read_input_tokens": 5775451,
+   "output_tokens": 30966
+  },
+  "models": {
+   "claude-opus-5-5": 42,
+   "<synthetic>": 1
+  },
+  "peak": 189864,
+  "first": "2026-10-14T15:23:33.995Z",
+  "last": "2026-10-14T20:08:33.080Z",
+  "subs": 3,
+  "sub": {
+   "calls": 69,
+   "input_tokens": 140,
+   "cache_creation_input_tokens": 403666,
+   "cache_read_input_tokens": 8343476,
+   "output_tokens": 639
+  },
+  "submodels": {
+   "claude-sonnet-5-5": 7,
+   "claude-opus-5-5": 62
+  },
+  "subpeak": 200364
+ },
+ {
+  "team": "moot",
+  "name": "SynapseKit",
+  "main": {
+   "calls": 54,
+   "input_tokens": 120,
+   "cache_creation_input_tokens": 315898,
+   "cache_read_input_tokens": 7347953,
+   "output_tokens": 35480
+  },
+  "models": {
+   "claude-opus-5-5": 53,
+   "<synthetic>": 1
+  },
+  "peak": 198968,
+  "first": "2026-10-14T15:54:26.662Z",
+  "last": "2026-10-14T20:26:57.358Z",
+  "subs": 7,
+  "sub": {
+   "calls": 198,
+   "input_tokens": 396,
+   "cache_creation_input_tokens": 825998,
+   "cache_read_input_tokens": 23116988,
+   "output_tokens": 2342
+  },
+  "submodels": {
+   "claude-sonnet-5-5": 10,
+   "claude-opus-5-5": 188
+  },
+  "subpeak": 193704
+ },
+ {
+  "team": "moot",
+  "name": "VaultKit",
+  "main": {
+   "calls": 41,
+   "input_tokens": 92,
+   "cache_creation_input_tokens": 271741,
+   "cache_read_input_tokens": 4678586,
+   "output_tokens": 32762
+  },
+  "models": {
+   "claude-opus-5-5": 41
+  },
+  "peak": 166798,
+  "first": "2026-10-14T15:54:36.561Z",
+  "last": "2026-10-14T20:33:10.342Z",
+  "subs": 5,
+  "sub": {
+   "calls": 194,
+   "input_tokens": 388,
+   "cache_creation_input_tokens": 788528,
+   "cache_read_input_tokens": 31650110,
+   "output_tokens": 2758
+  },
+  "submodels": {
+   "claude-opus-5-5": 186,
+   "claude-sonnet-5-5": 8
+  },
+  "subpeak": 300392
+ },
+ {
+  "team": "moot",
+  "name": "aria-mcp-server",
+  "main": {
+   "calls": 58,
+   "input_tokens": 138,
+   "cache_creation_input_tokens": 493592,
+   "cache_read_input_tokens": 8090127,
+   "output_tokens": 45783
+  },
+  "models": {
+   "claude-opus-5-5": 58
+  },
+  "peak": 209702,
+  "first": "2026-10-14T15:54:46.565Z",
+  "last": "2026-10-14T20:42:57.886Z",
+  "subs": 11,
+  "sub": {
+   "calls": 199,
+   "input_tokens": 398,
+   "cache_creation_input_tokens": 1238314,
+   "cache_read_input_tokens": 21519821,
+   "output_tokens": 2418
+  },
+  "submodels": {
+   "claude-opus-5-5": 191,
+   "claude-sonnet-5-5": 8
+  },
+  "subpeak": 203486
+ },
+ {
+  "team": "moot",
+  "name": "moot-agent-skills",
+  "main": {
+   "calls": 51,
+   "input_tokens": 112,
+   "cache_creation_input_tokens": 275344,
+   "cache_read_input_tokens": 6141566,
+   "output_tokens": 34596
+  },
+  "models": {
+   "claude-opus-5-5": 51
+  },
+  "peak": 178983,
+  "first": "2026-10-14T15:54:56.573Z",
+  "last": "2026-10-14T20:35:26.628Z",
+  "subs": 5,
+  "sub": {
+   "calls": 131,
+   "input_tokens": 262,
+   "cache_creation_input_tokens": 688014,
+   "cache_read_input_tokens": 19241098,
+   "output_tokens": 1131
+  },
+  "submodels": {
+   "claude-sonnet-5-5": 11,
+   "claude-opus-5-5": 120
+  },
+  "subpeak": 276334
+ },
+ {
+  "team": "moot",
+  "name": "moot-bridge",
+  "main": {
+   "calls": 67,
+   "input_tokens": 144,
+   "cache_creation_input_tokens": 600969,
+   "cache_read_input_tokens": 9937114,
+   "output_tokens": 54468
+  },
+  "models": {
+   "claude-opus-5-5": 67
+  },
+  "peak": 232321,
+  "first": "2026-10-14T15:55:06.661Z",
+  "last": "2026-10-14T20:44:45.134Z",
+  "subs": 6,
+  "sub": {
+   "calls": 116,
+   "input_tokens": 232,
+   "cache_creation_input_tokens": 919319,
+   "cache_read_input_tokens": 14444666,
+   "output_tokens": 1540
+  },
+  "submodels": {
+   "claude-sonnet-5-5": 5,
+   "claude-opus-5-5": 111
+  },
+  "subpeak": 211126
+ },
+ {
+  "team": "moot",
+  "name": "moot-math-speedtest",
+  "main": {
+   "calls": 48,
+   "input_tokens": 106,
+   "cache_creation_input_tokens": 414035,
+   "cache_read_input_tokens": 5416219,
+   "output_tokens": 33779
+  },
+  "models": {
+   "claude-opus-5-5": 48
+  },
+  "peak": 175883,
+  "first": "2026-10-14T15:55:16.740Z",
+  "last": "2026-10-14T20:45:22.958Z",
+  "subs": 5,
+  "sub": {
+   "calls": 175,
+   "input_tokens": 350,
+   "cache_creation_input_tokens": 805520,
+   "cache_read_input_tokens": 20520284,
+   "output_tokens": 1824
+  },
+  "submodels": {
+   "claude-opus-5-5": 171,
+   "claude-sonnet-5-5": 4
+  },
+  "subpeak": 209904
+ },
+ {
+  "team": "moot",
+  "name": "moot-memory-adapter",
+  "main": {
+   "calls": 54,
+   "input_tokens": 122,
+   "cache_creation_input_tokens": 425610,
+   "cache_read_input_tokens": 6612583,
+   "output_tokens": 33250
+  },
+  "models": {
+   "claude-opus-5-5": 54
+  },
+  "peak": 178581,
+  "first": "2026-10-14T15:55:27.269Z",
+  "last": "2026-10-14T20:42:11.593Z",
+  "subs": 7,
+  "sub": {
+   "calls": 104,
+   "input_tokens": 208,
+   "cache_creation_input_tokens": 775775,
+   "cache_read_input_tokens": 9117857,
+   "output_tokens": 1014
+  },
+  "submodels": {
+   "claude-opus-5-5": 94,
+   "claude-sonnet-5-5": 10
+  },
+  "subpeak": 133059
+ },
+ {
+  "team": "moot",
+  "name": "moot-mgr",
+  "main": {
+   "calls": 35,
+   "input_tokens": 74,
+   "cache_creation_input_tokens": 418765,
+   "cache_read_input_tokens": 3839688,
+   "output_tokens": 24869
+  },
+  "models": {
+   "claude-opus-5-5": 35
+  },
+  "peak": 161678,
+  "first": "2026-10-14T15:55:36.833Z",
+  "last": "2026-10-14T20:41:01.301Z",
+  "subs": 3,
+  "sub": {
+   "calls": 123,
+   "input_tokens": 248,
+   "cache_creation_input_tokens": 910014,
+   "cache_read_input_tokens": 21878699,
+   "output_tokens": 1126
+  },
+  "submodels": {
+   "claude-sonnet-5-5": 8,
+   "claude-opus-5-5": 115
+  },
+  "subpeak": 334192
+ },
+ {
+  "team": "moot",
+  "name": "mootx01",
+  "main": {
+   "calls": 37,
+   "input_tokens": 82,
+   "cache_creation_input_tokens": 262334,
+   "cache_read_input_tokens": 3994184,
+   "output_tokens": 37472
+  },
+  "models": {
+   "claude-opus-5-5": 37
+  },
+  "peak": 158874,
+  "first": "2026-10-14T15:55:48.442Z",
+  "last": "2026-10-14T20:38:15.715Z",
+  "subs": 6,
+  "sub": {
+   "calls": 204,
+   "input_tokens": 408,
+   "cache_creation_input_tokens": 1478319,
+   "cache_read_input_tokens": 35418911,
+   "output_tokens": 2102
+  },
+  "submodels": {
+   "claude-opus-5-5": 197,
+   "claude-sonnet-5-5": 7
+  },
+  "subpeak": 379489
+ },
+ {
+  "team": "moot",
+  "name": "orc",
+  "main": {
+   "calls": 712,
+   "input_tokens": 1688,
+   "cache_creation_input_tokens": 1171837,
+   "cache_read_input_tokens": 185940431,
+   "output_tokens": 230186
+  },
+  "models": {
+   "claude-opus-5-5": 712
+  },
+  "peak": 421951,
+  "first": "2026-10-14T11:03:02.963Z",
+  "last": "2026-10-14T20:45:17.420Z",
+  "subs": 0,
+  "sub": {},
+  "submodels": {},
+  "subpeak": 0
+ },
+ {
+  "team": "moot",
+  "name": "tooling",
+  "main": {
+   "calls": 30,
+   "input_tokens": 74,
+   "cache_creation_input_tokens": 109923,
+   "cache_read_input_tokens": 2680233,
+   "output_tokens": 17537
+  },
+  "models": {
+   "claude-opus-5-5": 30
+  },
+  "peak": 116795,
+  "first": "2026-10-14T19:29:29.319Z",
+  "last": "2026-10-14T19:48:47.915Z",
+  "subs": 7,
+  "sub": {
+   "calls": 102,
+   "input_tokens": 204,
+   "cache_creation_input_tokens": 644668,
+   "cache_read_input_tokens": 10668743,
+   "output_tokens": 1310
+  },
+  "submodels": {
+   "claude-opus-5-5": 97,
+   "claude-sonnet-5-5": 5
+  },
+  "subpeak": 188908
+ },
+ {
+  "team": "bench",
+  "name": "artifactMaintenance",
+  "main": {
+   "calls": 250,
+   "input_tokens": 624,
+   "cache_creation_input_tokens": 1322344,
+   "cache_read_input_tokens": 85332212,
+   "output_tokens": 179455
+  },
+  "models": {
+   "claude-opus-5-5": 249,
+   "<synthetic>": 1
+  },
+  "peak": 633599,
+  "first": "2026-10-14T11:02:41.041Z",
+  "last": "2026-10-14T20:44:35.584Z",
+  "subs": 61,
+  "sub": {
+   "calls": 1180,
+   "input_tokens": 2964,
+   "cache_creation_input_tokens": 5951132,
+   "cache_read_input_tokens": 121857756,
+   "output_tokens": 14239
+  },
+  "submodels": {
+   "claude-sonnet-5-5": 99,
+   "claude-opus-5-5": 1057,
+   "claude-fable-5-1": 24
+  },
+  "subpeak": 252153
+ },
+ {
+  "team": "bench",
+  "name": "benchmarking",
+  "main": {
+   "calls": 39,
+   "input_tokens": 78,
+   "cache_creation_input_tokens": 217197,
+   "cache_read_input_tokens": 3608642,
+   "output_tokens": 24780
+  },
+  "models": {
+   "claude-opus-5-5": 39
+  },
+  "peak": 135247,
+  "first": "2026-10-14T11:02:51.385Z",
+  "last": "2026-10-14T17:08:56.835Z",
+  "subs": 0,
+  "sub": {},
+  "submodels": {},
+  "subpeak": 0
+ },
+ {
+  "team": "bench",
+  "name": "harness",
+  "main": {
+   "calls": 118,
+   "input_tokens": 268,
+   "cache_creation_input_tokens": 485919,
+   "cache_read_input_tokens": 18157921,
+   "output_tokens": 82658
+  },
+  "models": {
+   "claude-opus-5-5": 118
+  },
+  "peak": 282562,
+  "first": "2026-10-14T11:03:15.170Z",
+  "last": "2026-10-14T20:45:20.882Z",
+  "subs": 15,
+  "sub": {
+   "calls": 237,
+   "input_tokens": 484,
+   "cache_creation_input_tokens": 1346882,
+   "cache_read_input_tokens": 20187520,
+   "output_tokens": 3356
+  },
+  "submodels": {
+   "claude-opus-5-5": 210,
+   "claude-sonnet-5-5": 27
+  },
+  "subpeak": 139274
+ },
+ {
+  "team": "bench",
+  "name": "orc",
+  "main": {
+   "calls": 439,
+   "input_tokens": 1000,
+   "cache_creation_input_tokens": 1386517,
+   "cache_read_input_tokens": 174298454,
+   "output_tokens": 254853
+  },
+  "models": {
+   "claude-opus-5-5": 439
+  },
+  "peak": 657895,
+  "first": "2026-10-14T11:02:36.700Z",
+  "last": "2026-10-14T20:45:16.391Z",
+  "subs": 0,
+  "sub": {},
+  "submodels": {},
+  "subpeak": 0
+ },
+ {
+  "team": "aimodel",
+  "name": "data",
+  "main": {
+   "calls": 68,
+   "input_tokens": 148,
+   "cache_creation_input_tokens": 262216,
+   "cache_read_input_tokens": 7975340,
+   "output_tokens": 38991
+  },
+  "models": {
+   "claude-opus-5-5": 68
+  },
+  "peak": 178693,
+  "first": "2026-10-14T11:03:21.128Z",
+  "last": "2026-10-14T17:09:16.083Z",
+  "subs": 6,
+  "sub": {
+   "calls": 45,
+   "input_tokens": 92,
+   "cache_creation_input_tokens": 375607,
+   "cache_read_input_tokens": 2376067,
+   "output_tokens": 519
+  },
+  "submodels": {
+   "claude-opus-5-5": 34,
+   "claude-sonnet-5-5": 11
+  },
+  "subpeak": 79187
+ },
+ {
+  "team": "aimodel",
+  "name": "orc",
+  "main": {
+   "calls": 232,
+   "input_tokens": 544,
+   "cache_creation_input_tokens": 476020,
+   "cache_read_input_tokens": 52638049,
+   "output_tokens": 116139
+  },
+  "models": {
+   "claude-opus-5-5": 232
+  },
+  "peak": 366135,
+  "first": "2026-10-14T11:03:17.349Z",
+  "last": "2026-10-14T20:38:35.035Z",
+  "subs": 0,
+  "sub": {},
+  "submodels": {},
+  "subpeak": 0
+ },
+ {
+  "team": "aimodel",
+  "name": "research",
+  "main": {
+   "calls": 31,
+   "input_tokens": 62,
+   "cache_creation_input_tokens": 114975,
+   "cache_read_input_tokens": 2873955,
+   "output_tokens": 18869
+  },
+  "models": {
+   "claude-opus-5-5": 31
+  },
+  "peak": 121612,
+  "first": "2026-10-14T11:03:26.926Z",
+  "last": "2026-10-14T11:10:43.952Z",
+  "subs": 0,
+  "sub": {},
+  "submodels": {},
+  "subpeak": 0
+ },
+ {
+  "team": "aimodel",
+  "name": "testing",
+  "main": {
+   "calls": 62,
+   "input_tokens": 132,
+   "cache_creation_input_tokens": 485438,
+   "cache_read_input_tokens": 7395509,
+   "output_tokens": 45842
+  },
+  "models": {
+   "claude-opus-5-5": 62
+  },
+  "peak": 213628,
+  "first": "2026-10-14T11:02:45.858Z",
+  "last": "2026-10-14T20:44:13.543Z",
+  "subs": 4,
+  "sub": {
+   "calls": 101,
+   "input_tokens": 202,
+   "cache_creation_input_tokens": 699646,
+   "cache_read_input_tokens": 11358790,
+   "output_tokens": 1066
+  },
+  "submodels": {
+   "claude-opus-5-5": 89,
+   "claude-sonnet-5-5": 12
+  },
+  "subpeak": 197198
+ },
+ {
+  "team": "aimodel",
+  "name": "training",
+  "main": {
+   "calls": 151,
+   "input_tokens": 328,
+   "cache_creation_input_tokens": 399526,
+   "cache_read_input_tokens": 29303944,
+   "output_tokens": 101224
+  },
+  "models": {
+   "claude-opus-5-5": 151
+  },
+  "peak": 308055,
+  "first": "2026-10-14T11:02:52.685Z",
+  "last": "2026-10-14T20:38:14.404Z",
+  "subs": 10,
+  "sub": {
+   "calls": 166,
+   "input_tokens": 332,
+   "cache_creation_input_tokens": 836645,
+   "cache_read_input_tokens": 12719920,
+   "output_tokens": 1629
+  },
+  "submodels": {
+   "claude-opus-5-5": 155,
+   "claude-sonnet-5-5": 11
+  },
+  "subpeak": 128854
+ }
+]

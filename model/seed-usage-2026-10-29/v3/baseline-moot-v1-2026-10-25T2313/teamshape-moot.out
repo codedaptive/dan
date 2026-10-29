@@ -1,0 +1,60 @@
+team-moot, 2026-10-25T16:12 to now (7.0 h)
+
+Standing sessions: calls | $ | wakes (new user turns) | calls/wake | $/wake | cold wakes (gap>=5m) | $ lost on cold wakes | model
+orc                        calls  1010 | $  73.36 | wakes  204 |   5.0 | $ 0.36 | cold   13 | $  0.74 | sonnet
+tooling                    calls   539 | $  61.15 | wakes   52 |  10.4 | $ 1.18 | cold    9 | $  8.06 | opus
+Kong                       calls   452 | $  57.08 | wakes   76 |   5.9 | $ 0.75 | cold   16 | $  2.66 | opus
+Designer-Moot              calls   229 | $  17.46 | wakes   40 |   5.7 | $ 0.44 | cold   15 | $  5.66 | opus
+CorpusKit                  calls   415 | $  17.37 | wakes   40 |  10.4 | $ 0.43 | cold   19 | $  1.13 | sol
+mootx01                    calls   391 | $  11.92 | wakes   38 |  10.3 | $ 0.31 | cold   14 | $  0.10 | sol
+AriaMcpKit                 calls   308 | $   6.82 | wakes   33 |   9.3 | $ 0.21 | cold   12 | $  0.02 | sol
+SynapseKit                 calls   264 | $   4.66 | wakes   23 |  11.5 | $ 0.20 | cold   11 | $  0.28 | sol
+PersistenceKit             calls   228 | $   4.50 | wakes   24 |   9.5 | $ 0.19 | cold   14 | $  0.69 | sol
+moot-mgr                   calls   163 | $   4.11 | wakes   17 |   9.6 | $ 0.24 | cold    9 | $  0.33 | sol
+GeniusLocusKit             calls   215 | $   3.66 | wakes   28 |   7.7 | $ 0.13 | cold   19 | $  0.50 | sol
+LocusKit                   calls   178 | $   3.18 | wakes   23 |   7.7 | $ 0.14 | cold   13 | $  0.03 | sol
+SubstrateML                calls   161 | $   2.85 | wakes   14 |  11.5 | $ 0.20 | cold   10 | $  0.41 | sol
+EstateEncryption           calls   199 | $   2.26 | wakes   15 |  13.3 | $ 0.15 | cold    8 | $  0.16 | sol
+Perkins                    calls    32 | $   1.88 | wakes    2 |  16.0 | $ 0.94 | cold    0 | $  0.00 | opus
+NeuronKit                  calls   142 | $   1.80 | wakes   12 |  11.8 | $ 0.15 | cold    7 | $  0.17 | sol
+MootProductIdentity        calls    92 | $   1.17 | wakes   10 |   9.2 | $ 0.12 | cold    3 | $  0.09 | sol
+SubstrateTypes             calls    76 | $   1.05 | wakes    6 |  12.7 | $ 0.17 | cold    3 | $  0.06 | sol
+ConvergenceKit             calls    91 | $   0.88 | wakes   12 |   7.6 | $ 0.07 | cold    6 | $  0.08 | sol
+FactExtractionKit          calls    76 | $   0.80 | wakes   10 |   7.6 | $ 0.08 | cold    5 | $  0.04 | sol
+ModelRuntimeKit            calls    77 | $   0.76 | wakes    9 |   8.6 | $ 0.08 | cold    4 | $  0.05 | sol
+QueueKit                   calls    60 | $   0.68 | wakes    9 |   6.7 | $ 0.08 | cold    3 | $  0.06 | sol
+VaultKit                   calls    62 | $   0.61 | wakes   10 |   6.2 | $ 0.06 | cold    1 | $  0.00 | sol
+ObserverSink               calls    62 | $   0.60 | wakes    7 |   8.9 | $ 0.09 | cold    2 | $  0.00 | sol
+OnnxRuntimeLib             calls    60 | $   0.57 | wakes    9 |   6.7 | $ 0.06 | cold    2 | $  0.00 | sol
+EideticLib                 calls    44 | $   0.50 | wakes    6 |   7.3 | $ 0.08 | cold    1 | $  0.00 | sol
+moot-math-speedtest        calls    44 | $   0.46 | wakes    6 |   7.3 | $ 0.08 | cold    2 | $  0.00 | sol
+Mootx01-Setup              calls    37 | $   0.42 | wakes    6 |   6.2 | $ 0.07 | cold    2 | $  0.00 | sol
+moot-memory-adapter        calls    36 | $   0.41 | wakes    5 |   7.2 | $ 0.08 | cold    2 | $  0.00 | sol
+Nagatha                    calls    23 | $   0.36 | wakes    3 |   7.7 | $ 0.12 | cold    2 | $  0.03 | sol
+SubstrateLib               calls    12 | $   0.27 | wakes    2 |   6.0 | $ 0.14 | cold    0 | $  0.00 | sol
+aria-mcp-server            calls    17 | $   0.27 | wakes    2 |   8.5 | $ 0.13 | cold    0 | $  0.00 | sol
+Mootx01-App                calls    15 | $   0.16 | wakes    2 |   7.5 | $ 0.08 | cold    1 | $  0.00 | sol
+ContextDistillLib          calls     4 | $   0.04 | wakes    1 |   4.0 | $ 0.04 | cold    0 | $  0.00 | sol
+standing total $284.05 ($40.34/h)
+
+Subagent types: runs | calls | $
+port-mapper                              runs  154 | calls   4239 | $ 104.18
+preflight-checker                        runs   87 | calls   2888 | $  53.63
+request-lead                             runs   99 | calls   2807 | $  45.24
+adams5                                   runs   24 | calls    555 | $  32.15
+change-reviewer                          runs   48 | calls    929 | $  24.70
+test-writer                              runs   22 | calls    996 | $  21.11
+port-coder-1                             runs   28 | calls   1142 | $  19.46
+kong5                                    runs   13 | calls    235 | $  16.41
+mechanical-coder-1                       runs   43 | calls   1094 | $  13.22
+perkins5                                 runs   10 | calls    151 | $  10.19
+test-runner                              runs  103 | calls   1377 | $   8.05
+kinsta5                                  runs    7 | calls    221 | $   6.00
+comment-reviewer                         runs    7 | calls    263 | $   3.96
+smythe5                                  runs    5 | calls     79 | $   3.45
+simms5                                   runs    6 | calls    112 | $   3.00
+mechanical-coder-2                       runs    8 | calls    154 | $   2.84
+port-coder-2                             runs    6 | calls     68 | $   1.56
+port-coder-3                             runs    2 | calls     16 | $   0.98
+mechanical-coder-3                       runs    1 | calls      7 | $   0.17
+subagent total $370.29 ($52.59/h)

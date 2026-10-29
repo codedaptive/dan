@@ -1,0 +1,5 @@
+{"source":"MiniLLM CLIProxyAPI Spend Analysis, read 2026-10-22 10:40 CDT; recorder started 2026-10-19 15:09; note: collection has gaps (incomplete)",
+ "by_model":{"claude-opus-5-5":[5340071219,3062.04],"claude-sonnet-5-5":[4208195033,1225.70],"gpt-6.1-sol":[1497916088,368.42],"gpt-6-astra":[452860691,757.51],"claude-haiku-5-5":[2366944791,232.20],"gpt-6-luna":[404998018,12.50]},
+ "api_equivalent_total":5658.38,"plan_fees_month":1221.35,
+ "quota":{"claude-max-survivor":{"5h_used":60,"7d_used":46,"7d_reset":"10-24 13:59"},"claude-max-ambientd":{"7d_used":61,"7d_reset":"10-25 19:00"},"claude-max-codedaptive":{"7d_used":100,"7d_reset":"10-23 14:00"},"claude-team-codedaptive":{"7d_used":100,"7d_reset":"10-25 10:00"},"claude-team-ambientd":{"7d_used":100,"7d_reset":"10-27 21:00"},"codex-plus":{"weekly_used":100,"reset":"10-27 19:47"},"codex-pro200-survivor":{"weekly_used":20,"reset":"10-27 01:32"}},
+ "requests_200min":10817}

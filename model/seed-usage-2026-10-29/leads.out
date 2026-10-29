@@ -1,0 +1,54 @@
+leads today: 125  cost 242.1  calls 5084  tool errors 640  repeated identical bash 1257
+cost split  input 0.0  cache-write 154.5  cache-read 86.3  output 0.4
+cost of the call that follows each action: {'bash:wait/poll': 55.6, 'bash:build/test': 52.1, 'start': 22.9, 'bash:search': 20.9, 'Read': 16.6, 'bash:graft': 15.2, 'bash:read': 12.1, 'bash:git': 11.4, 'bash:other': 10.4, 'Edit': 8.1, 'Write': 6.8, 'Agent': 6.6}
+tools: {'Bash': 4255, 'Edit': 1537, 'Read': 935, 'Write': 464, 'Agent': 89, 'SubagentHandback': 87, 'mcp__plugin_mootx01_memory__moot_memory_search': 11, 'mcp__plugin_mootx01_memory__moot_file_memory': 11, 'mcp__plugin_mootx01_memory__moot_memory_get': 6}
+bash kinds: {'build/test': 1623, 'search': 818, 'git': 436, 'graft': 403, 'wait/poll': 382, 'read': 331, 'other': 262}
+
+  11.9 GeniusLocusKit         calls= 134 split(in,cw,cr,out)=[0.0, 9.9, 2.0, 0.0] ctx max=276k avg=188k mins=279 errs=14 repeats=44
+        tools={'Bash': 118, 'Read': 13, 'Write': 8, 'Edit': 7, 'Agent': 2}
+        bash={'build/test': 31, 'wait/poll': 31, 'search': 27, 'read': 11, 'other': 8, 'graft': 7}
+        after={'bash:wait/poll': 7.3, 'bash:build/test': 1.6, 'bash:read': 1.0, 'bash:search': 0.8, 'bash:graft': 0.4}
+  11.1 CorpusKit              calls= 107 split(in,cw,cr,out)=[0.0, 9.0, 2.1, 0.0] ctx max=322k avg=236k mins=199 errs=10 repeats=38
+        tools={'Bash': 106, 'Write': 11, 'Agent': 2, 'Read': 1, 'Edit': 1}
+        bash={'build/test': 28, 'wait/poll': 23, 'search': 19, 'other': 14, 'read': 11, 'git': 6}
+        after={'bash:wait/poll': 7.8, 'bash:build/test': 1.2, 'bash:search': 0.5, 'bash:other': 0.4, 'bash:graft': 0.3}
+   9.2 SynapseKit             calls= 193 split(in,cw,cr,out)=[0.0, 3.6, 5.5, 0.0] ctx max=468k avg=294k mins=70 errs=11 repeats=129
+        tools={'Bash': 182, 'Write': 25, 'Edit': 4, 'Read': 3, 'Agent': 2, 'SubagentHandback': 1}
+        bash={'build/test': 97, 'search': 35, 'read': 17, 'other': 11, 'wait/poll': 11, 'graft': 7}
+        after={'bash:build/test': 3.9, 'bash:read': 1.5, 'bash:search': 1.3, 'bash:wait/poll': 1.2, 'bash:other': 0.3}
+   7.0 PersistenceKit         calls=  84 split(in,cw,cr,out)=[0.0, 6.0, 1.1, 0.0] ctx max=226k avg=162k mins=198 errs=1 repeats=26
+        tools={'Bash': 70, 'Agent': 7, 'SubagentHandback': 1}
+        bash={'build/test': 35, 'wait/poll': 14, 'search': 10, 'read': 6, 'git': 3, 'graft': 1}
+        after={'bash:wait/poll': 3.8, 'bash:build/test': 1.7, 'Agent': 1.0, 'start': 0.2, 'bash:search': 0.2}
+   4.8 QueueKit               calls=  56 split(in,cw,cr,out)=[0.0, 4.2, 0.6, 0.0] ctx max=179k avg=141k mins=161 errs=7 repeats=13
+        tools={'Bash': 54, 'Agent': 3, 'SubagentHandback': 1}
+        bash={'other': 18, 'graft': 16, 'build/test': 7, 'git': 6, 'wait/poll': 4, 'search': 2}
+        after={'bash:other': 3.3, 'bash:wait/poll': 0.5, 'bash:graft': 0.4, 'start': 0.2, 'bash:build/test': 0.1}
+   4.8 mootx01                calls=  83 split(in,cw,cr,out)=[0.0, 3.1, 1.6, 0.0] ctx max=331k avg=214k mins=58 errs=7 repeats=21
+        tools={'Bash': 77, 'Write': 5, 'SubagentHandback': 1}
+        bash={'build/test': 44, 'search': 13, 'git': 8, 'wait/poll': 7, 'other': 4, 'read': 1}
+        after={'bash:wait/poll': 2.6, 'bash:build/test': 1.2, 'bash:search': 0.3, 'bash:git': 0.2, 'start': 0.2}
+   4.6 AriaMcpKit             calls=  48 split(in,cw,cr,out)=[0.0, 3.9, 0.6, 0.0] ctx max=198k avg=165k mins=229 errs=6 repeats=8
+        tools={'Bash': 43, 'Agent': 2, 'Write': 1, 'SubagentHandback': 1}
+        bash={'build/test': 14, 'search': 10, 'read': 8, 'git': 6, 'wait/poll': 3, 'graft': 2}
+        after={'bash:build/test': 2.0, 'bash:wait/poll': 1.4, 'bash:read': 0.5, 'start': 0.2, 'bash:search': 0.2}
+   4.2 SynapseKit             calls=  96 split(in,cw,cr,out)=[0.0, 2.7, 1.5, 0.0] ctx max=238k avg=168k mins=96 errs=13 repeats=56
+        tools={'Bash': 91, 'Write': 10, 'Agent': 1, 'Edit': 1}
+        bash={'search': 34, 'build/test': 28, 'wait/poll': 10, 'read': 6, 'other': 5, 'graft': 4}
+        after={'bash:wait/poll': 2.1, 'bash:search': 0.7, 'bash:build/test': 0.5, 'bash:graft': 0.2, 'start': 0.2}
+   4.0 EstateEncryption       calls=  80 split(in,cw,cr,out)=[0.0, 2.7, 1.4, 0.0] ctx max=271k avg=185k mins=91 errs=12 repeats=29
+        tools={'Bash': 69, 'Write': 13, 'Read': 6, 'Agent': 2, 'SubagentHandback': 1}
+        bash={'build/test': 25, 'search': 15, 'read': 9, 'wait/poll': 9, 'graft': 6, 'git': 3}
+        after={'bash:build/test': 1.3, 'bash:wait/poll': 0.7, 'bash:graft': 0.6, 'bash:git': 0.4, 'bash:search': 0.3}
+   4.0 ConvergenceKit         calls=  62 split(in,cw,cr,out)=[0.0, 1.5, 2.5, 0.0] ctx max=753k avg=417k mins=37 errs=8 repeats=30
+        tools={'Bash': 60, 'Write': 52, 'Read': 45, 'SubagentHandback': 1}
+        bash={'build/test': 47, 'graft': 6, 'git': 3, 'wait/poll': 3, 'search': 1}
+        after={'Read': 1.8, 'bash:build/test': 1.3, 'Write': 0.3, 'start': 0.2, 'bash:git': 0.2}
+   3.9 NeuronKit              calls=  53 split(in,cw,cr,out)=[0.0, 3.2, 0.7, 0.0] ctx max=182k avg=158k mins=93 errs=5 repeats=10
+        tools={'Bash': 43, 'Edit': 13, 'Read': 3, 'SubagentHandback': 1}
+        bash={'wait/poll': 18, 'build/test': 13, 'search': 5, 'graft': 4, 'read': 2, 'git': 1}
+        after={'bash:wait/poll': 2.5, 'bash:build/test': 0.8, 'start': 0.2, 'Edit': 0.1, 'bash:search': 0.1}
+   3.6 ConvergenceKit         calls=  68 split(in,cw,cr,out)=[0.0, 1.2, 2.5, 0.0] ctx max=585k avg=369k mins=26 errs=14 repeats=41
+        tools={'Edit': 166, 'Bash': 68, 'Read': 29, 'Write': 5, 'SubagentHandback': 1}
+        bash={'build/test': 50, 'search': 10, 'git': 5, 'read': 1, 'wait/poll': 1, 'other': 1}
+        after={'bash:build/test': 0.9, 'Edit': 0.8, 'Read': 0.8, 'bash:search': 0.5, 'Write': 0.2}

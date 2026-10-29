@@ -1,0 +1,7 @@
+31 pre-flight remarks; samples:
+ -  Map absent, wrong type, malformed, unknown, non-default refusal texts both ports; report other divergence without fixing it
+ -  Map absent/wrong-type/malformed/unknown/non-default semantics and exact messages/error codes, including empty string
+ -  Map absent/wrong-type/malformed/unknown/non-default semantics and exact messages/error codes, including empty string
+ -  Map absent/wrong-type/malformed/unknown/non-default semantics and exact messages/error codes, including empty string
+ -  Verify premises and unit sets, label logic/mechanical; map exact absent/wrong type/malformed/unknown/registered-nondefault text of both direct and any-registered resolvers
+ -  One mapper’s final flags incorrectly simplified this despite describing the override; parent source inspection resolved it

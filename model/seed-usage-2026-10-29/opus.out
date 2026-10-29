@@ -1,0 +1,35 @@
+windows: medium 18.2 h, xhigh 10.4 h
+
+LEADERSHIP (main session only)
+session          $/h med   $/h xh    chg  calls/h m  calls/h x  out/call m  out/call x   ctx m   ctx x
+Designer-Moot       3.18     6.65   109%         17         43         547         862    142k    149k
+Kong                5.32     4.13   -22%         49         35         480         725    113k    114k
+Nagatha             0.67     0.00  -100%          6          0         544           0    102k      0k
+Perkins             0.22     0.00  -100%          2          0         549           0     90k      0k
+orc                 6.75     8.41    24%         63         68         371         636    128k    132k
+TOTAL              16.14    19.18    19%
+
+OPUS BY ROLE (medium, 64.3 units/h)
+role                    %opus    u/h  read% write%  out%    ctx  top tools
+bilby-coordinate         30.4   19.6     52     48     0    99k  git 229, search 222, read 122, graft 114, Read 101
+smythe                   19.9   12.8     54     45     0   107k  search 237, git 178, Read 95, read 48, SubagentHandback 13
+adams                    13.8    8.9     48     52     0   103k  git 137, search 98, Read 58, SubagentHandback 22, read 21
+orc                      10.5    6.8     57     35     9   128k  watch 279, read 106, bash-other 71, search 28, build/test 25
+Kong                      8.3    5.3     48     41    11   113k  watch 130, git 100, search 43, read 29, graft 10
+zone-coordinator          5.6    3.6     46     42    12   116k  search 41, read 34, watch 30, git 24, Agent 10
+Designer-Moot             4.9    3.2     34     58     8   142k  watch 45, search 25, read 19, git 17, bash-other 10
+bilby                     3.7    2.4     55     44     1   118k  search 38, git 31, Read 25, graft 11, Edit 9
+perkins5                  1.5    1.0     57     42     1    97k  Read 17, git 16, search 16, SubagentHandback 7, Write 7
+
+OPUS BY ROLE (xhigh, 63.7 units/h)
+role                    %opus    u/h  read% write%  out%    ctx  top tools
+bilby-coordinate         30.0   19.1     38     61     1    91k  bash-other 171, search 99, git 90, graft 52, Read 46
+smythe                   21.4   13.6     44     55     1   105k  search 128, git 103, read 41, Read 31, SubagentHandback 13
+orc                      13.2    8.4     50     37    13   132k  watch 149, read 32, search 17, bash-other 12, git 9
+Designer-Moot            10.4    6.6     45     41    14   149k  search 30, read 24, watch 22, git 10, bash-other 7
+adams                     7.0    4.5     36     63     1   101k  git 29, search 25, Read 11, graft 7, read 5
+Kong                      6.5    4.1     46     39    16   114k  watch 41, search 22, git 15, read 11, say 4
+zone-coordinator          6.2    4.0     48     36    16   118k  read 20, Agent 19, search 15, git 14, watch 10
+bilby                     4.5    2.9     39     61     0   113k  git 28, search 13, SubagentHandback 6, Read 4, moot 2
+smythe-map                0.5    0.3     55     44     1    96k  git 5, graft 1
+

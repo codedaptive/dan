@@ -1,0 +1,5 @@
+first-call context: median 94 k  min 90 k  max 117 k
+gap <1m    calls= 4308  cost= 109.6  cache-written=  14.8M tok  per call=0.025
+gap 1-5m   calls=  331  cost=   9.8  cache-written=   2.0M tok  per call=0.030
+gap 5-60m  calls=  327  cost=  98.0  cache-written=  48.8M tok  per call=0.300
+gap >1h    calls=    5  cost=   0.9  cache-written=   0.5M tok  per call=0.188

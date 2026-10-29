@@ -1,0 +1,14 @@
+== claude window (17.5 h)
+  reviewer   runs 87 ({'claude': 87})  PASS first time 2 = 2%  sent back to a coder 17  verdicts {'?': 84, 'PASS': 2, 'FAIL': 1}
+  coder      runs 129 ({'opus': 75, 'sonnet': 9, 'haiku': 2, 'sol': 43})  escalations to Opus 77
+  lead       runs 65 ({'claude': 65})  committed 39 = 60%  ends {'PASS': 6, '?': 57, 'FAIL': 1, 'AMBER': 1}
+  preflight  runs 53 ({'claude': 53})  calls {'?': 52, 'AMBER': 1}
+  tester     runs 29 ({'claude': 29})  per lead 0.4
+== codex window (18.8 h)
+  reviewer   runs 39 ({'codex': 19, 'claude': 20})  PASS first time 2 = 5%  sent back to a coder 9  verdicts {'?': 31, 'FAIL': 3, 'PASS': 4, 'RED': 1}
+  coder      runs 66 ({'haiku': 22, 'sol': 30, 'sonnet': 4, 'opus': 10})  escalations to Opus 7
+  lead       runs 55 ({'codex': 51, 'claude': 4})  committed 14 = 25%  ends {'AMBER': 2, '?': 51, 'PASS': 2}
+  preflight  runs 82 ({'codex': 60, 'claude': 22})  calls {'?': 69, 'RED': 7, 'PASS': 4, 'AMBER': 1, 'FAIL': 1}
+  tester     runs 35 ({'codex': 33, 'claude': 2})  per lead 0.6
+  Kong new findings 0 (sev {}) per accepted request 0.00  accepted requests 20 (1.15/h)
+  Kong new findings 0 (sev {}) per accepted request 0.00  accepted requests 1 (0.05/h)

@@ -1,0 +1,37 @@
+window,start,end,note
+W0-opus-lead,2026-10-25T07:04,2026-10-25T11:53,lead opus-medium; preflight sol-medium; coordinator sol-medium
+W1-lead-sol-xhigh,2026-10-25T11:53,2026-10-25T12:11,lead sol-xhigh; preflight sol-xhigh (round 1)
+W1b-pre-opus,2026-10-25T12:11,2026-10-25T12:16,lead sol-xhigh; preflight opus-medium (5 min; reverted)
+S1-sol-xhigh,2026-10-25T12:16,2026-10-25T12:46,effort sweep slice 1: lead sol-xhigh; preflight sol-xhigh; coordinator sol-medium; runner haiku-low; mapper haiku-medium
+S1L1,2026-10-25T12:46,2026-10-25T16:07,lead sol-xhigh; preflight sol-xhigh; runner haiku-high; mapper haiku-high (Claude ladder L1)
+R2-sol-6.1-high,2026-10-25T13:40,2026-10-25T16:07,sweep preflight-checker -> sol-6.1-high
+R1-sol-6.1-high,2026-10-25T14:39,2026-10-25T16:07,sweep request-lead -> sol-6.1-high
+R3-haiku-5.5-xhigh,2026-10-25T14:39,2026-10-25T16:07,sweep test-runner -> haiku-5.5-xhigh
+R4-haiku-5.5-max,2026-10-25T14:39,2026-10-25T16:07,sweep port-mapper -> haiku-5.5-max
+CTX1,2026-10-25T16:09,,ERA: team-moot restarted 16:07-16:12 with Claude Code default compaction (no autoCompactWindow), promptCacheTtl 1h for codeteam sessions, gpt sessions CLAUDE_CODE_MAX_CONTEXT_TOKENS=1000000 (subagents of Sol lanes no longer capped at ~165k); sweep pairs unchanged (lead sol-high, pre sol-high, runner haiku-xhigh, mapper haiku-max)
+R1-sol-6.1-max,2026-10-25T22:14,2026-10-26T01:40,sweep request-lead -> sol-6.1-max
+R2-sol-6.1-max,2026-10-25T22:14,2026-10-26T01:40,sweep preflight-checker -> sol-6.1-max
+R3-sonnet-5.5-low,2026-10-25T22:14,2026-10-26T01:40,sweep test-runner -> sonnet-5.5-low
+R4-sonnet-5.5-low,2026-10-25T22:14,2026-10-26T01:40,sweep port-mapper -> sonnet-5.5-low
+R1-sonnet-5.5-high,2026-10-26T01:40,2026-10-26T04:02,sweep request-lead -> sonnet-5.5-high
+R2-sonnet-5.5-high,2026-10-26T01:40,2026-10-26T04:02,sweep preflight-checker -> sonnet-5.5-high
+R3-sonnet-5.5-medium,2026-10-26T01:40,2026-10-26T04:02,sweep test-runner -> sonnet-5.5-medium
+R4-sonnet-5.5-medium,2026-10-26T01:40,2026-10-26T04:02,sweep port-mapper -> sonnet-5.5-medium
+R1-sonnet-5.5-xhigh,2026-10-26T04:02,2026-10-26T10:10,sweep request-lead -> sonnet-5.5-xhigh
+R2-sonnet-5.5-xhigh,2026-10-26T04:02,2026-10-26T10:10,sweep preflight-checker -> sonnet-5.5-xhigh
+R3-opus-5.5-low,2026-10-26T04:02,2026-10-26T10:10,sweep test-runner -> opus-5.5-low
+R4-opus-5.5-low,2026-10-26T04:02,2026-10-26T10:10,sweep port-mapper -> opus-5.5-low
+STALL-1026,2026-10-26T04:34,2026-10-26T07:53,INCIDENT: Claude Code auto-mode classifier billing notice open in 9 lane tabs held their Bash/MCP calls (Bob 07:53); moot lanes and their subagents went silent from 04:34 (stallprobe.py); runs overlapping it are left out of rates/cost/time
+R1-sol-6.1-low,2026-10-26T10:10,,sweep request-lead -> sol-6.1-low
+R2-sol-6.1-low,2026-10-26T10:10,,sweep preflight-checker -> sol-6.1-low
+R3-sol-6.1-low,2026-10-26T10:10,,sweep test-runner -> sol-6.1-low
+R4-sol-6.1-low,2026-10-26T10:10,,sweep port-mapper -> sol-6.1-low
+V2,2026-10-27T20:34,,"ERA: team-moot moved to codeteam v2 (team/v2/up seen by erawatch.py): mail is the prompt, no watcher/tick/patrol wakes, batched delivery; launch settings unchanged from CTX1; sweep pairs unchanged at the move"
+FOLD,2026-10-27T23:20,,TRIAL: lane_class.fold (ConvergenceKit, VaultKit, LocusKit): request-lead-fold maps the change itself, no port mappers; preflight-checker-fold checks the lead's maps. Control: SubstrateLib, PersistenceKit, QueueKit, CorpusKit. Arm = lane; a zone joins when its coordinator restarts
+ORC-OPUS,2026-10-27T22:00,2026-10-28T00:10,NOTE: Orc-Moot (about 22:00-23:00) and Orc-Aimodel (about 00:00) switched Sonnet to Opus by hand; each switch re-reads the whole context uncached on the new model (one-time cost, not a v2 effect)
+HANDBACK-FIX,2026-10-28T13:19,,NOTE: principles section: a [handback-send-enforce] reminder is not an order to return (catalog df8c611); measure leads that hand back mid-wave before vs after
+WAIT-RESTORED,2026-10-28T16:31,,NOTE: watch-agent restored in role files (codeteam bin); 10-27 13:xx removal had caused forced hand-backs then stranded leads
+CEIL-medium,2026-10-28T16:49,,TRIAL: Opus ceiling step medium; request-path roles on Opus medium (coder tries opus medium/high/xhigh); reviewers, Kong, Perkins, sessions fixed; agents start subagents with run_in_background: false (catalog b932777)
+FORK-OFF,2026-10-28T16:57,,NOTE: CLAUDE_CODE_FORK_SUBAGENT=0 in moot [env]; sessions pick it up as they start (first: NeuronKit 16:57); see codeteam docs/design/subagent-waiting.md
+CEIL-medium-full,2026-10-28T23:34,,TRIAL: Opus ceiling step medium, full scope: zone coordinators (lane_model), comment-reviewer, Nagatha also on Opus medium; change-reviewer stays Sol xhigh; idle lanes restarted 23:33 with resume; working lanes switch at their next start
+LANES-OPUS-HAND,2026-10-28T23:39,,NOTE: Bob switched the running zone coordinators to Opus by hand (/model); effort as set in each pane

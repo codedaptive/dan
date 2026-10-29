@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# PreToolUse/Bash hook — gates git push commands against safety
+# checks: uncommitted files, last-commit author identity, and
+# wormhole-running protection (no main-branch pushes on fulcrum
+# or inclined while wormhole is running). Pass-through on any
+# non-`git push` Bash command.
+#
+# Default mode: WARN. CLAUDE_HOOK_MODE=block flips to BLOCK.
+
+set -euo pipefail
+
+MODE="${CLAUDE_HOOK_MODE:-block}"
+AUDIT_DIR="${HOME}/.claude/audit"
+AUDIT_LOG="${AUDIT_DIR}/hook-events.log"
+RAW_DIR="${AUDIT_DIR}/raw"
+mkdir -p "$AUDIT_DIR" "$RAW_DIR"
+
+ts="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+
+stdin_raw="$(cat)"
+echo "$stdin_raw" > "$RAW_DIR/preToolUse-Bash-${ts//[:T]/-}-$$.json"
+
+# Parse the bash command; only act on git push
+bash_command=""
+if command -v jq >/dev/null 2>&1; then
+    bash_command="$(printf '%s' "$stdin_raw" | jq -r '.tool_input.command // .input.command // ""' 2>/dev/null || printf '')"
+fi
+
+# Only gate git push commands; everything else passes through
+case "$bash_command" in
+    *"git push"*) ;;
+    *)
+        echo "${ts} | gate-push | mode=${MODE} | result=passthrough | reason=not_git_push" >> "$AUDIT_LOG"
+        exit 0
+        ;;
+esac
+
+# Detect repo root and branch
+repo_root=""
+branch=""
+if git rev-parse --show-toplevel >/dev/null 2>&1; then
+    repo_root="$(git rev-parse --show-toplevel 2>/dev/null || printf '')"
+    branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || printf '')"
+fi
+
+# Check 1: uncommitted files in working tree (covers staged,
+# unstaged, AND untracked via porcelain)
+dirty=0
+if [ -n "$repo_root" ]; then
+    if [ -n "$(git -C "$repo_root" status --porcelain 2>/dev/null || true)" ]; then
+        dirty=1
+    fi
+fi
+
+# Check 2: last commit author signature
+last_author_email=""
+if [ -n "$repo_root" ]; then
+    last_author_email="$(git -C "$repo_root" log -1 --format='%ae' 2>/dev/null || printf '')"
+fi
+
+# Check 3: wormhole running + main branch on fulcrum/inclined
+# Per Joe's tool knowledge: ps aux | grep | grep -v grep is more
+# reliable than pgrep for capital-P Python processes
+wormhole_running=0
+if ps aux 2>/dev/null | grep -i "micro-wormhole\|micro_wormhole" | grep -v grep >/dev/null 2>&1; then
+    wormhole_running=1
+fi
+in_fulcrum_or_inclined=0
+case "$repo_root" in
+    */fulcrum|*/inclined) in_fulcrum_or_inclined=1 ;;
+esac
+
+# Compose violations list
+violations=""
+if [ "$dirty" = "1" ]; then
+    violations="${violations}uncommitted_files; "
+fi
+if [ -z "$last_author_email" ] || \
+   ! printf '%s' "$last_author_email" | grep -E "(skippy|bilby|smythe|adams|nagatha|simms|kong)@" >/dev/null 2>&1; then
+    violations="${violations}unrecognized_commit_author=${last_author_email}; "
+fi
+if [ "$wormhole_running" = "1" ] && [ "$in_fulcrum_or_inclined" = "1" ] && [ "$branch" = "main" ]; then
+    violations="${violations}wormhole_running_main_push_to_product_repo; "
+fi
+
+if [ -z "$violations" ]; then
+    echo "${ts} | gate-push | mode=${MODE} | result=allow | repo=${repo_root} | branch=${branch}" >> "$AUDIT_LOG"
+    exit 0
+fi
+
+# Violations present
+if [ "$MODE" = "block" ]; then
+    echo "${ts} | gate-push | mode=${MODE} | result=block | repo=${repo_root} | branch=${branch} | violations=${violations}" >> "$AUDIT_LOG"
+    cat <<JSON
+{"permissionDecision": "deny", "reason": "git push to ${repo_root} (branch ${branch}) blocked. Violations: ${violations}If push is intentional and the violations are expected, set CLAUDE_HOOK_MODE=warn for this session OR fix the violations and retry."}
+JSON
+    exit 0
+else
+    echo "${ts} | gate-push | mode=${MODE} | result=warn | repo=${repo_root} | branch=${branch} | violations=${violations}" >> "$AUDIT_LOG"
+    exit 0
+fi

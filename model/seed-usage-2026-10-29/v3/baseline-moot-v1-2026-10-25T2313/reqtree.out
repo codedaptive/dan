@@ -1,0 +1,50 @@
+Requests (lead run + descendants), team-moot since 10-24 00:18. complete = lead STATUS complete; [95% CI]. $ is the whole tree.
+
+By era:
+CTX1                               n=  83 complete  46% [36%-56%] | $/request   3.53 | $/complete   7.71 | wall    41m | runs  6.5 | maps 1.6 | coder blocked  38% | read/out/write/inp $  1.30/ 1.22/ 0.49/ 0.52
+mixed-plan                         n= 221 complete  82% [77%-87%] | $/request   7.11 | $/complete   8.63 | wall    57m | runs 10.7 | maps 0.5 | coder blocked  59% | read/out/write/inp $  2.10/ 1.83/ 2.84/ 0.33
+pro-only                           n= 116 complete  57% [48%-66%] | $/request   2.86 | $/complete   5.03 | wall    38m | runs  9.0 | maps 1.9 | coder blocked  52% | read/out/write/inp $  0.83/ 0.78/ 0.79/ 0.47
+
+By lead pair:
+('CTX1', 'sol-high')               n=  79 complete  46% [35%-56%] | $/request   3.68 | $/complete   8.07 | wall    41m | runs  6.7 | maps 1.7 | coder blocked  38% | read/out/write/inp $  1.36/ 1.27/ 0.51/ 0.53
+('CTX1', 'sol-max')                n=   4 complete  50% [15%-85%] | $/request   0.65 | $/complete   1.29 | wall    20m | runs  2.8 | maps 0.5 | coder blocked   0% | read/out/write/inp $  0.11/ 0.23/ 0.06/ 0.25
+('mixed-plan', 'opus-medium')      n= 221 complete  82% [77%-87%] | $/request   7.11 | $/complete   8.63 | wall    57m | runs 10.7 | maps 0.5 | coder blocked  59% | read/out/write/inp $  2.10/ 1.83/ 2.84/ 0.33
+('pro-only', 'opus-medium')        n=  56 complete  79% [66%-87%] | $/request   3.63 | $/complete   4.62 | wall    41m | runs  9.9 | maps 1.8 | coder blocked  59% | read/out/write/inp $  0.96/ 0.90/ 1.35/ 0.42
+('pro-only', 'sol-high')           n=   4 complete  75% [30%-95%] | $/request   2.21 | $/complete   2.95 | wall    37m | runs  4.5 | maps 1.0 | coder blocked   0% | read/out/write/inp $  0.70/ 0.82/ 0.29/ 0.40
+('pro-only', 'sol-medium')         n=  35 complete  29% [16%-45%] | $/request   1.75 | $/complete   6.11 | wall    23m | runs  8.1 | maps 2.1 | coder blocked  40% | read/out/write/inp $  0.59/ 0.51/ 0.22/ 0.44
+('pro-only', 'sol-xhigh')          n=  21 complete  43% [24%-64%] | $/request   2.82 | $/complete   6.57 | wall    31m | runs  8.9 | maps 2.2 | coder blocked  52% | read/out/write/inp $  0.88/ 0.90/ 0.38/ 0.65
+
+By mapper pair (pro-only + CTX1):
+(none)                             n=  57 complete  54% [42%-67%] | $/request   1.02 | $/complete   1.87 | wall    17m | runs  2.9 | maps 0.0 | coder blocked  16% | read/out/write/inp $  0.32/ 0.22/ 0.26/ 0.22
+haiku-high                         n=   6 complete  17% [3%-56%] | $/request   2.29 | $/complete  13.73 | wall    35m | runs  6.2 | maps 2.7 | coder blocked   0% | read/out/write/inp $  0.80/ 0.71/ 0.24/ 0.55
+haiku-max                          n=  59 complete  44% [32%-57%] | $/request   4.56 | $/complete  10.36 | wall    44m | runs  7.9 | maps 2.3 | coder blocked  41% | read/out/write/inp $  1.66/ 1.65/ 0.64/ 0.62
+haiku-medium                       n=  76 complete  61% [49%-71%] | $/request   3.73 | $/complete   6.16 | wall    49m | runs 12.0 | maps 2.7 | coder blocked  55% | read/out/write/inp $  1.09/ 1.02/ 1.03/ 0.59
+
+By runner pair (pro-only + CTX1):
+(none)                             n= 117 complete  42% [33%-51%] | $/request   1.89 | $/complete   4.50 | wall    29m | runs  4.1 | maps 1.3 | coder blocked  28% | read/out/write/inp $  0.61/ 0.62/ 0.33/ 0.33
+haiku-high+haiku-low               n=   4 complete 100% [51%-100%] | $/request   7.39 | $/complete   7.39 | wall   129m | runs 23.0 | maps 4.5 | coder blocked  50% | read/out/write/inp $  2.32/ 2.44/ 1.17/ 1.46
+haiku-low                          n=  55 complete  71% [58%-81%] | $/request   3.88 | $/complete   5.47 | wall    50m | runs 12.9 | maps 2.4 | coder blocked  58% | read/out/write/inp $  1.10/ 1.03/ 1.19/ 0.56
+haiku-xhigh                        n=  20 complete  50% [30%-70%] | $/request   7.66 | $/complete  15.33 | wall    90m | runs 13.7 | maps 2.3 | coder blocked  49% | read/out/write/inp $  3.01/ 2.51/ 1.14/ 1.01
+
+Tasks (same lane + task name across attempts), by the lead pair of the LAST attempt: tasks | attempts/task | delivered | $/delivered task (all attempts)
+('CTX1', 'sol-high')               tasks   57 | attempts 1.3 | delivered  63% | $/delivered   7.95
+('CTX1', 'sol-max')                tasks    4 | attempts 1.8 | delivered  50% | $/delivered   3.43
+('mixed-plan', 'opus-medium')      tasks  158 | attempts 1.3 | delivered  96% | $/delivered  10.07
+('pro-only', 'opus-medium')        tasks   49 | attempts 1.4 | delivered  88% | $/delivered   5.67
+('pro-only', 'sol-high')           tasks    4 | attempts 1.0 | delivered  75% | $/delivered   2.95
+('pro-only', 'sol-medium')         tasks   14 | attempts 2.0 | delivered  64% | $/delivered   6.20
+('pro-only', 'sol-xhigh')          tasks   18 | attempts 1.3 | delivered  56% | $/delivered   7.43
+
+By lane (pro-only + CTX1), top 12 by requests:
+AriaMcpKit                         n=  23 complete  65% [45%-81%] | $/request   3.42 | $/complete   5.25 | wall    34m | runs  6.4 | maps 1.3 | coder blocked  38% | read/out/write/inp $  1.24/ 1.01/ 0.69/ 0.48
+CorpusKit                          n=  22 complete  59% [39%-77%] | $/request   2.62 | $/complete   4.43 | wall    29m | runs  5.4 | maps 1.0 | coder blocked  43% | read/out/write/inp $  0.99/ 0.69/ 0.53/ 0.40
+SynapseKit                         n=  17 complete  53% [31%-74%] | $/request   3.18 | $/complete   6.01 | wall    49m | runs  7.8 | maps 1.9 | coder blocked  32% | read/out/write/inp $  0.96/ 1.01/ 0.73/ 0.48
+GeniusLocusKit                     n=  14 complete  36% [16%-61%] | $/request   4.11 | $/complete  11.52 | wall    36m | runs 10.5 | maps 2.1 | coder blocked  70% | read/out/write/inp $  1.35/ 1.32/ 0.84/ 0.61
+EstateEncryption                   n=  14 complete  57% [33%-79%] | $/request   2.31 | $/complete   4.05 | wall    31m | runs  6.4 | maps 1.1 | coder blocked  77% | read/out/write/inp $  0.73/ 0.61/ 0.61/ 0.37
+LocusKit                           n=  12 complete  25% [9%-53%] | $/request   3.01 | $/complete  12.03 | wall    36m | runs  8.0 | maps 1.7 | coder blocked  33% | read/out/write/inp $  1.09/ 0.98/ 0.40/ 0.54
+ConvergenceKit                     n=  12 complete  58% [32%-81%] | $/request   2.38 | $/complete   4.08 | wall    30m | runs  7.7 | maps 2.4 | coder blocked  56% | read/out/write/inp $  0.69/ 0.65/ 0.53/ 0.50
+NeuronKit                          n=  12 complete  50% [25%-75%] | $/request   1.82 | $/complete   3.63 | wall    40m | runs  7.2 | maps 1.6 | coder blocked  32% | read/out/write/inp $  0.52/ 0.53/ 0.35/ 0.41
+PersistenceKit                     n=  11 complete  36% [15%-65%] | $/request   5.92 | $/complete  16.28 | wall    51m | runs 12.3 | maps 2.6 | coder blocked  89% | read/out/write/inp $  1.93/ 1.96/ 1.41/ 0.62
+mootx01                            n=  10 complete  60% [31%-83%] | $/request   6.49 | $/complete  10.82 | wall    68m | runs 11.4 | maps 3.2 | coder blocked  78% | read/out/write/inp $  2.36/ 2.16/ 1.16/ 0.81
+ContextDistillLib                  n=  10 complete  50% [24%-76%] | $/request   2.33 | $/complete   4.65 | wall    35m | runs  8.7 | maps 2.1 | coder blocked  10% | read/out/write/inp $  0.54/ 0.58/ 0.87/ 0.34
+moot-mgr                           n=   8 complete  75% [41%-93%] | $/request   5.38 | $/complete   7.18 | wall    59m | runs 14.8 | maps 2.8 | coder blocked  58% | read/out/write/inp $  1.64/ 1.64/ 1.23/ 0.87

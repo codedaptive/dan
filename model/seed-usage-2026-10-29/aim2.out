@@ -1,0 +1,37 @@
+team-aimodel, last 24 h: 143.5 cost units (5.98/h)
+
+session or subagent                         cost  share  calls 1h-write share  models
+main:training                               52.3    36%    634             0%  claude-sonnet-5-5:360, claude-opus-5-5:274
+main:orc                                    41.4    29%    371             0%  claude-opus-5-5:371
+main:testing                                14.5    10%    251             0%  claude-sonnet-5-5:251
+training>adams5                              8.9     6%    109             0%  claude-opus-5-5:109
+main:research                                8.6     6%    108             0%  claude-opus-5-5:61, claude-sonnet-5-5:47
+main:data                                    4.6     3%     48             0%  claude-sonnet-5-5:26, claude-opus-5-5:22
+testing>adams5                               3.5     2%     41             0%  claude-opus-5-5:41
+training>smythe5                             2.6     2%     47             0%  claude-sonnet-5-5:47
+training>simms5                              2.3     2%     51             0%  claude-sonnet-5-5:51
+testing>simms5                               1.3     1%     27             0%  claude-sonnet-5-5:27
+testing>smythe5                              1.3     1%     26             0%  claude-sonnet-5-5:26
+research>adams5                              0.9     1%     11             0%  claude-opus-5-5:11
+data>adams5                                  0.8     1%      9             0%  claude-opus-5-5:9
+research>smythe5                             0.4     0%      5             0%  claude-sonnet-5-5:5
+data>simms5                                  0.2     0%      4             0%  claude-sonnet-5-5:4
+
+main sessions: where the cost goes
+  main:training    write  30%  read  54%  output  16%  rewrites>50k 15
+  main:orc         write  40%  read  50%  output  10%  rewrites>50k 24
+  main:testing     write  27%  read  55%  output  18%  rewrites>50k 4
+  main:research    write  35%  read  51%  output  14%  rewrites>50k 4
+  main:data        write  53%  read  40%  output   7%  rewrites>50k 4
+
+opening prompt per subagent spawn (median):
+  training>adams5                            47.7k  n=7
+  training>simms5                            45.3k  n=6
+  training>smythe5                           50.7k  n=5
+  testing>simms5                             45.2k  n=3
+  data>adams5                                45.3k  n=2
+  testing>smythe5                            51.2k  n=2
+  testing>adams5                             47.5k  n=2
+  data>simms5                                42.9k  n=1
+  research>adams5                            48.1k  n=1
+  research>smythe5                           50.4k  n=1

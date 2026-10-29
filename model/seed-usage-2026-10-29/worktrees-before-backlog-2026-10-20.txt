@@ -1,0 +1,1246 @@
+worktree /Users/bob/devlop/.repos/mootx01-ee.git
+bare
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a005f2dbd6ee4d206
+HEAD d57cf4309758c92f65c47b56a254733b34620c15
+branch refs/heads/worktree-agent-a005f2dbd6ee4d206
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a00a580fde8906d4b
+HEAD 693412aeb171812a192f25c9773693f8239c80d6
+branch refs/heads/worktree-agent-a00a580fde8906d4b
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a01909a504e1ee8e3
+HEAD 7b8a5f57cac6d05629a3d2a0ca7bff75fb8c0428
+branch refs/heads/worktree-agent-a01909a504e1ee8e3
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a05d21f3fb0aa591d
+HEAD 331661e21ee0d785bca9e5688ae5d16b824a9971
+branch refs/heads/worktree-agent-a05d21f3fb0aa591d
+locked claude agent agent-a05d21f3fb0aa591d (pid 88189 start Tue Oct 20 22:14:02 2026)
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a06264f5e9c8bacb7
+HEAD 1c1803e22a6e198f278239a84d114595218b5740
+branch refs/heads/worktree-agent-a06264f5e9c8bacb7
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a0638e7f13f7c4096
+HEAD bc63f8fb71918f5024fe595c79b8f655b5975b40
+branch refs/heads/worktree-agent-a0638e7f13f7c4096
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a084e2b4930c1743f
+HEAD cdb957916c61d08068e4b64b4e684e1cb8ddecc4
+branch refs/heads/worktree-agent-a084e2b4930c1743f
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a08cdd4f27bc1a548
+HEAD 6c1f367425077d767981ccf23c719f7f22e54457
+branch refs/heads/worktree-agent-a08cdd4f27bc1a548
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a0a139ed30aa0d10c
+HEAD 96c256809e18a3606291f03c2ea9ac3929949282
+branch refs/heads/worktree-agent-a0a139ed30aa0d10c
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a0b38c7c387c61434
+HEAD 275e89f6783510a5e272bda0dbba7ad467709a14
+branch refs/heads/worktree-agent-a0b38c7c387c61434
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a0b7eb5e03369cf52
+HEAD 285e5815804b10745c7c860d980dc90d461f4fc4
+branch refs/heads/worktree-agent-a0b7eb5e03369cf52
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a0c3856e15212aa7b
+HEAD 191e11cf7456e6c1cefed40bfc85119b4e83986c
+branch refs/heads/worktree-agent-a0c3856e15212aa7b
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a0ca9b17f989af791
+HEAD ce7de2ad95c303f14af9d3f79cb5f804de297140
+branch refs/heads/worktree-agent-a0ca9b17f989af791
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a0cadeb218b172635
+HEAD 0533a5272a837bb8bc6f0a4d1fba95817a41b089
+branch refs/heads/worktree-agent-a0cadeb218b172635
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a0d7d99806b948a16
+HEAD 8e68b910372676e7bd4bfa070876f6e1605b1d75
+branch refs/heads/worktree-agent-a0d7d99806b948a16
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a0da1588c50b36759
+HEAD bc8493229e32f87c4209e3eb38980b38f49992a4
+branch refs/heads/worktree-agent-a0da1588c50b36759
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a0e95ade233763e99
+HEAD 9eca1b739e4a33b1ff703e090bfc0f4258cb71b0
+branch refs/heads/worktree-agent-a0e95ade233763e99
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a0f1230660515885c
+HEAD 4a66bcb8b075e369c62a8e8c21d1d8074b4751eb
+branch refs/heads/worktree-agent-a0f1230660515885c
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a0fd48f57c9eb12d4
+HEAD 4dbf900b398d360b3b4673dc93abd2d60f616475
+branch refs/heads/worktree-agent-a0fd48f57c9eb12d4
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a107477eb3499f71f
+HEAD baadd5ad9238d302d220d5b9450f427b567905aa
+branch refs/heads/worktree-agent-a107477eb3499f71f
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a11d52f8395c1d81d
+HEAD 996cb8f187605b6f023efc73a846c34233c082e8
+branch refs/heads/worktree-agent-a11d52f8395c1d81d
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a13d05ac784f166d7
+HEAD cacbf1876468310c03ed1b0d43bd12798c968e1f
+branch refs/heads/worktree-agent-a13d05ac784f166d7
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a15489d0045a00d7c
+HEAD e8990b53e0a1924390e0cce35aafd4c8834ad571
+branch refs/heads/worktree-agent-a15489d0045a00d7c
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a158ad16795344f39
+HEAD 60cdd2b0d4ccee4f5c66290ac537809ad07550a8
+branch refs/heads/worktree-agent-a158ad16795344f39
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a15fdd89cde3b1835
+HEAD acafcb34bf4cc894680f0c1b724fb0234ec193e6
+branch refs/heads/worktree-agent-a15fdd89cde3b1835
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a1621a3d60107b2f6
+HEAD a437cbaa42acd3796e1abacbc40791d3a6b8e439
+branch refs/heads/worktree-agent-a1621a3d60107b2f6
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a166d22407358c888
+HEAD 7fa917738bc9cc123694948324afd138886cb40d
+branch refs/heads/worktree-agent-a166d22407358c888
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a166e41354f4c24c8
+HEAD 85349bdf8f6f35460d5a4ee6c0eade1e123bc8b8
+branch refs/heads/worktree-agent-a166e41354f4c24c8
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a195ae814fc162815
+HEAD 5e11fd36461a36b4b5ad202047e97892e8a3e23d
+branch refs/heads/worktree-agent-a195ae814fc162815
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a1bfa6e827a8d9f94
+HEAD 70a7acc23967c2a7a615dee165fe5f234c1e8b53
+branch refs/heads/worktree-agent-a1bfa6e827a8d9f94
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a1c47af82b04bbb5f
+HEAD a4ac875b34e7aff1051da5e5e78f27b85f899fcc
+branch refs/heads/worktree-agent-a1c47af82b04bbb5f
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a1d06f358ffaccf3a
+HEAD 0cef6381b47121c13ce55842a123374efba65f1b
+branch refs/heads/worktree-agent-a1d06f358ffaccf3a
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a1ddd85677f715ece
+HEAD 73c9221dd9bf210a317b23eea93e104603988861
+branch refs/heads/worktree-agent-a1ddd85677f715ece
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a21684acd9c6b45f7
+HEAD 5476bcced8b5e3a39102b6bc9a836fb3e6a2e8b2
+branch refs/heads/worktree-agent-a21684acd9c6b45f7
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a21cf30d5bd5901b0
+HEAD ea05f202186991b89d036771c89c85ab8d8b29fd
+branch refs/heads/worktree-agent-a21cf30d5bd5901b0
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a238052c2e2edbdaa
+HEAD f9533e3f4c43af09a22649efd57e1601a1ad735e
+branch refs/heads/worktree-agent-a238052c2e2edbdaa
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a23a9f87b2ae8993d
+HEAD dce7310ce8d8566ad0caa89c5e117e6754851b83
+branch refs/heads/worktree-agent-a23a9f87b2ae8993d
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a252a005bf49623b7
+HEAD 4ef15a3e17addbb3430374310c5ec25fdaa6869c
+branch refs/heads/worktree-agent-a252a005bf49623b7
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a272ce94c16bae8ab
+HEAD c4ad80a5be094e90a5facc96f3e34daeda533640
+branch refs/heads/worktree-agent-a272ce94c16bae8ab
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a2ad91b3ef4146b63
+HEAD 8556be4eabaff1b1fb8840e24dd6dce64528c667
+branch refs/heads/worktree-agent-a2ad91b3ef4146b63
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a2ae24a596de9c7c0
+HEAD d52ac35e125905bcb4f5597c7106ecf5d4705e6e
+branch refs/heads/worktree-agent-a2ae24a596de9c7c0
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a2b09033768ebf327
+HEAD 234ca4856e40ac4f190658a714b61ee74f137c25
+branch refs/heads/worktree-agent-a2b09033768ebf327
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a2cc764d79de42794
+HEAD b955a6d122d05661a38fdf70890e05c638306f12
+branch refs/heads/worktree-agent-a2cc764d79de42794
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a2ccc267550d1761f
+HEAD ed6c2fc2471e6737732e80848ae636c0923146e1
+branch refs/heads/worktree-agent-a2ccc267550d1761f
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a2d428895bb73773e
+HEAD 1f6dda31456fab6c9ef31fcc09c21aefb464cb38
+branch refs/heads/worktree-agent-a2d428895bb73773e
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a2e37d9e3da96aa05
+HEAD fcbc2d492054fec06870136dc9a29bda4b4e788c
+branch refs/heads/worktree-agent-a2e37d9e3da96aa05
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a31d2b0e48734067e
+HEAD 511e07617212a97de43866ac238cf13e1206e59b
+branch refs/heads/worktree-agent-a31d2b0e48734067e
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a325db106f073c7f9
+HEAD f572bd43279e4f4d3525b585f799ee2abd979e69
+branch refs/heads/worktree-agent-a325db106f073c7f9
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a33112d7ee0dfa973
+HEAD 6f013c0efb19269308eb461de35af6e0f7a5afc9
+branch refs/heads/worktree-agent-a33112d7ee0dfa973
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a33cdbaf0ddbd9515
+HEAD a9902a0c0b60b684bb57361271425b25429f834b
+branch refs/heads/worktree-agent-a33cdbaf0ddbd9515
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a358fe308339103c2
+HEAD 4a9ec2cb53648e1175e9dd0a7d32d2fb83753fd0
+branch refs/heads/worktree-agent-a358fe308339103c2
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a374f5077e6a93c39
+HEAD 6d0850e6922dc72596367091551ec9f389daee8b
+branch refs/heads/worktree-agent-a374f5077e6a93c39
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a38a9d7a4293ea289
+HEAD 8bd8838dde720b5adf6fdf1a54736d5802a6e758
+branch refs/heads/worktree-agent-a38a9d7a4293ea289
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a3b324395db155338
+HEAD 145a19397c59bd88d24438087592adcb39c900c3
+branch refs/heads/worktree-agent-a3b324395db155338
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a3b86326a510037aa
+HEAD 570d57c37275f80a6b1c3586b6dcad79881e7606
+branch refs/heads/worktree-agent-a3b86326a510037aa
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a3d0b1566f042c85b
+HEAD d1c532c438878d53075fa94e78bff7b49a8983f0
+branch refs/heads/worktree-agent-a3d0b1566f042c85b
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a3e4723e8b8f4a7e2
+HEAD dd74d601b08ea6449f5805b12b9d050aa8b0fd72
+branch refs/heads/worktree-agent-a3e4723e8b8f4a7e2
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a3ea074ff9a939635
+HEAD 1a4349246a913eeae8e8b082263ac4145cf62b54
+branch refs/heads/worktree-agent-a3ea074ff9a939635
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a422b62da58d61ff4
+HEAD 4923ec0ebc0f85839f3e64cb2907c050d6e55a40
+branch refs/heads/worktree-agent-a422b62da58d61ff4
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a44ed5f80f96ec73b
+HEAD 88679634494caa85c7471ecf3e8cb56c87c571a9
+branch refs/heads/worktree-agent-a44ed5f80f96ec73b
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a47ff43bfcccbdf1d
+HEAD 3709e5bc84e2ec2a33d9292f720000c6afe06130
+branch refs/heads/worktree-agent-a47ff43bfcccbdf1d
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a4929077ca67a7d6b
+HEAD b1fe5dabf5caf1ccb2fd3c3c58a77e7f05b08b65
+branch refs/heads/worktree-agent-a4929077ca67a7d6b
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a4efcc125a4c89e18
+HEAD d50495fb70864363746539d286fb0a686c579415
+branch refs/heads/worktree-agent-a4efcc125a4c89e18
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a4f71636a7546f4cf
+HEAD c99c0bef25d8f7653ab515469b521434a41a6e62
+branch refs/heads/worktree-agent-a4f71636a7546f4cf
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a4f93bd4fd0c456b1
+HEAD 94927a367b4c5772f59bf215e41368339e9346b8
+branch refs/heads/worktree-agent-a4f93bd4fd0c456b1
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a52148b82e926a779
+HEAD 397e273c1a4112e7213db1aed411ee0b61202582
+branch refs/heads/worktree-agent-a52148b82e926a779
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a5766a5fbbeb1f62d
+HEAD 0745e8f1a11ea4de6ba5788a1e25fc6cba209152
+branch refs/heads/worktree-agent-a5766a5fbbeb1f62d
+locked claude agent agent-a5766a5fbbeb1f62d (pid 88189 start Tue Oct 20 22:14:02 2026)
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a5b77bdd58ad00ac5
+HEAD 729316852d0047b5225da469ef15afba153730a8
+branch refs/heads/worktree-agent-a5b77bdd58ad00ac5
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a5beb50f3660eb014
+HEAD cceeb75ddc01f287e8d9f344d5e9e62627df88cc
+branch refs/heads/worktree-agent-a5beb50f3660eb014
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a60d53ea7f0168cf2
+HEAD 659075a8044ba12aed398260203e0ed210cac838
+branch refs/heads/worktree-agent-a60d53ea7f0168cf2
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a61e4a15425f81c41
+HEAD 4618c930bea31b81d845a3b9f0d852330ee86d33
+branch refs/heads/worktree-agent-a61e4a15425f81c41
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a620de11c35dea31c
+HEAD 734db154ba77cfcaab14374d6424aa36dd2f0aad
+branch refs/heads/worktree-agent-a620de11c35dea31c
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a65f5f55a08b0165b
+HEAD 096072f075d8dd1465cf502ab4b200464797265b
+branch refs/heads/worktree-agent-a65f5f55a08b0165b
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a6917d6212d418431
+HEAD c7e6c9bd0ce05575cfc25fb7ed21e7f9534d9a4b
+branch refs/heads/worktree-agent-a6917d6212d418431
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a6a0d7dc6231ced33
+HEAD 5ccd6eff5e8e413212fb769cb42489eb2ddf82ff
+branch refs/heads/worktree-agent-a6a0d7dc6231ced33
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a6a628452852f717e
+HEAD b62c7ceb4e5b23ca0681905b9a2501730dd86c4b
+branch refs/heads/worktree-agent-a6a628452852f717e
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a6c7dab1822d9647e
+HEAD 1b5f0f20f5f31ed4bb45049d18b56ee00690d971
+branch refs/heads/worktree-agent-a6c7dab1822d9647e
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a6dcab014a6797e2c
+HEAD f865574ab4a17e9da10bf7182076f971011ce6dd
+branch refs/heads/worktree-agent-a6dcab014a6797e2c
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a6ea4a4c4d6c5e273
+HEAD d0bb26d3b62d59ca5e92c74f70024c04644d70ef
+branch refs/heads/worktree-agent-a6ea4a4c4d6c5e273
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a6fb453626a3ac9bc
+HEAD 4a2086e01bf882bd1e4e3910340341f77b76da6f
+branch refs/heads/worktree-agent-a6fb453626a3ac9bc
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a780394d36e7ac4d3
+HEAD f82ff3e3e33598f6bed98c04b437d56dcd18cca9
+branch refs/heads/worktree-agent-a780394d36e7ac4d3
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a7942f636833db1f0
+HEAD 21accd16dc5660ab07a5207c294e719bfcc2ded3
+branch refs/heads/worktree-agent-a7942f636833db1f0
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a79bd18b66015a573
+HEAD 34dedbe0a4b0d86f5f6bff2ae09b766dfc9ce87a
+branch refs/heads/worktree-agent-a79bd18b66015a573
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a7acf5a4d42e546ab
+HEAD 7122f6e1fa4a3a9f6b8c4e53b1ced99298efce00
+branch refs/heads/worktree-agent-a7acf5a4d42e546ab
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a7caf01282ef68b3f
+HEAD 6181daa4270cca7dbb5c6895d90630648d2b10f4
+branch refs/heads/worktree-agent-a7caf01282ef68b3f
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a7eaf1ec34f6d2b83
+HEAD d99ef038de2320c6b93ba5d6f1329ab75788ca99
+branch refs/heads/worktree-agent-a7eaf1ec34f6d2b83
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a7fc3d1ea1eb7de05
+HEAD f03c32c32b7c6526e27aaf6f2c187856f86d0394
+branch refs/heads/worktree-agent-a7fc3d1ea1eb7de05
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a81025c923f59020b
+HEAD d52bb800b847880caa03841e71b7ac7e7e3d0873
+branch refs/heads/worktree-agent-a81025c923f59020b
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a823b0eb5b061cd80
+HEAD b630ee005200a252cc924b6bab5e021dfa49790f
+branch refs/heads/worktree-agent-a823b0eb5b061cd80
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a84d667d6fcdceaf4
+HEAD e655f9839a3c199542882d1ffb5d2a7936d8afe5
+branch refs/heads/worktree-agent-a84d667d6fcdceaf4
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a865eca06f49f2a7a
+HEAD aadf748fd3dd5e1cc777350d5e643a03241d94cf
+branch refs/heads/worktree-agent-a865eca06f49f2a7a
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a88d24d5fca9bcc69
+HEAD c5545077eb4c7e9dc6fc2bd5ed530da738ded799
+branch refs/heads/worktree-agent-a88d24d5fca9bcc69
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a890e5555fe047239
+HEAD 394f508d285b16394ce0d952f18d664e801ce20a
+branch refs/heads/worktree-agent-a890e5555fe047239
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a89113e26943fa619
+HEAD 84b3ada8dc548e0deffdeb7b47fd33a9439e6fb9
+branch refs/heads/worktree-agent-a89113e26943fa619
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a89bda2b86c226d07
+HEAD b06977fb92e434a7fafb35c32e623318f7754c15
+branch refs/heads/worktree-agent-a89bda2b86c226d07
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a8aa7b0bd5f7de075
+HEAD 8fb03a8813b327db1b826cd016a797f0a17f7fe2
+branch refs/heads/worktree-agent-a8aa7b0bd5f7de075
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a8b504f8171b5c8d8
+HEAD ee8e67de87ecfd9edbad9006640e811aa55aad25
+branch refs/heads/worktree-agent-a8b504f8171b5c8d8
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a8ec40afea6687513
+HEAD e3dc30458f9447ec20a9cdd225405498405a374c
+branch refs/heads/worktree-agent-a8ec40afea6687513
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a8ed6472e039c535b
+HEAD 659075a8044ba12aed398260203e0ed210cac838
+branch refs/heads/worktree-agent-a8ed6472e039c535b
+locked claude agent agent-a8ed6472e039c535b (pid 42669 start Tue Oct 20 23:27:01 2026)
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a8ed7c395934c8bb0
+HEAD 7fe6264728b62a4ee16739759c43e4eb8b48e022
+branch refs/heads/worktree-agent-a8ed7c395934c8bb0
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a8fc8aa9b6b67525d
+HEAD 77332c231e8eac028c95de194a821b31ac5c2296
+branch refs/heads/worktree-agent-a8fc8aa9b6b67525d
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a907ded7db4882551
+HEAD 277703467d31a52667794737554d44eebdacd52f
+branch refs/heads/worktree-agent-a907ded7db4882551
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a939dde29fce4dfd6
+HEAD 53a42cd432d34e72882e0e60bc540a7d136f5e0d
+branch refs/heads/worktree-agent-a939dde29fce4dfd6
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a93c1c3246308544d
+HEAD ce00aa68dae3967d92cb84821058135d15a5fb31
+branch refs/heads/worktree-agent-a93c1c3246308544d
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a940feb19c19f62d8
+HEAD 8875a0dd50d0ae91974817127b84a589e55bc07c
+branch refs/heads/worktree-agent-a940feb19c19f62d8
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a97382e8960190596
+HEAD 1654cf5699c63e18143a99d57d15a63d6ff483c1
+branch refs/heads/worktree-agent-a97382e8960190596
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a98454c469987a57f
+HEAD 8bd8838dde720b5adf6fdf1a54736d5802a6e758
+branch refs/heads/worktree-agent-a98454c469987a57f
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a9982a155c900ccb2
+HEAD e8bf69302cb3daddbad46fcf2e628ae94abf0854
+branch refs/heads/worktree-agent-a9982a155c900ccb2
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a9a298937e7d06fed
+HEAD b39ac838ec8c888c7ab77a2071a53ce9b95c3dad
+branch refs/heads/worktree-agent-a9a298937e7d06fed
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-a9ce5a81a19e96c7b
+HEAD 81cf260f9e23d8cf211f33a50edabee62939ad7f
+branch refs/heads/worktree-agent-a9ce5a81a19e96c7b
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-aa383109ba65ed625
+HEAD 4243a42e2673dab69321469d341359c07987a182
+branch refs/heads/stream/table-name-i21-step1
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-aa52a8536d17e2482
+HEAD fdbd23fc566de2c9e0baef99a0e606d00c13e090
+branch refs/heads/worktree-agent-aa52a8536d17e2482
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-aa5e2034d5af26da1
+HEAD a1268b707c4a34c80412edfad30096da8c42a6a8
+branch refs/heads/worktree-agent-aa5e2034d5af26da1
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-aa5f04db4f4277388
+HEAD 9640c07f4ce45e11e329495bcc67b84dc75605c9
+branch refs/heads/worktree-agent-aa5f04db4f4277388
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-aa82b9a7a087698dd
+HEAD f854f4c282f1014d7866bb0ea61a127057ba80b0
+branch refs/heads/worktree-agent-aa82b9a7a087698dd
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-aa89c278fc568431a
+HEAD b5c3891ed7512fc43f6182cec7e032178fa2a67e
+branch refs/heads/worktree-agent-aa89c278fc568431a
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-aa97cfa5fd6b2b538
+HEAD 8858d90c4233e2c2f1d48014ca1c936d2130e1fa
+branch refs/heads/worktree-agent-aa97cfa5fd6b2b538
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-aa996102d9239b706
+HEAD eed607e9af98450d309b2f73f562b6c8876519ef
+branch refs/heads/worktree-agent-aa996102d9239b706
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-aaa33eb39f893dc9e
+HEAD eb3a6f3e0d96dde1ee85922c3468f1e7713fe927
+branch refs/heads/worktree-agent-aaa33eb39f893dc9e
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-aab9c67e9316b8a91
+HEAD a5181afffd3bedc7dc0fab75a061d22bc4063cba
+branch refs/heads/worktree-agent-aab9c67e9316b8a91
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-aafc94e68f0cf80cb
+HEAD b5bfb80e97523e4e7837a9f85d6fd47bd41c088d
+branch refs/heads/worktree-agent-aafc94e68f0cf80cb
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-ab1fb7d716d46c593
+HEAD a566cb77e46121db5b3dc59c227159124ced4a07
+branch refs/heads/worktree-agent-ab1fb7d716d46c593
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-ab2776825d1caff71
+HEAD c2d8bc502a58bf9e0ec48178401b869f94f667a0
+branch refs/heads/worktree-agent-ab2776825d1caff71
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-ab38b7ee57ebab72d
+HEAD e62c1bc233a926c78c351c8e3378f8cd29c89f09
+branch refs/heads/worktree-agent-ab38b7ee57ebab72d
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-ab41c171316e6e5bb
+HEAD 0556bf631ec1676f27a29a005fd35a307d6ee6a9
+branch refs/heads/worktree-agent-ab41c171316e6e5bb
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-ab5d68ccba91e98ea
+HEAD 9ba56e261778edcaa142b1f25197388397435861
+branch refs/heads/worktree-agent-ab5d68ccba91e98ea
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-ab6775229e6415a95
+HEAD 47c570d91ce1516d7051d672f2cb4c58447573e0
+branch refs/heads/worktree-agent-ab6775229e6415a95
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-ab77909a34b56f504
+HEAD f7b2535698fd5229544cf842c5d6d5cdeed66988
+branch refs/heads/worktree-agent-ab77909a34b56f504
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-ab7c047efa492d202
+HEAD 84b0a6652e7f895feeb3e1d6f32276786497b0a8
+branch refs/heads/worktree-agent-ab7c047efa492d202
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-ab93e461718646b4d
+HEAD cbaa9349dc32d933544ccc919062943c76a45b23
+branch refs/heads/worktree-agent-ab93e461718646b4d
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-abbaba68a13aa4002
+HEAD ca9783075086ba1b553351bee32cbdbe2140ba24
+branch refs/heads/worktree-agent-abbaba68a13aa4002
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-abc766260379e85b4
+HEAD afdaf9f59f475d159435edf0b4af37e913032e8e
+branch refs/heads/worktree-agent-abc766260379e85b4
+locked claude agent agent-abc766260379e85b4 (pid 90887 start Tue Oct 20 22:58:35 2026)
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-abd2d0b1aca831024
+HEAD afdaf9f59f475d159435edf0b4af37e913032e8e
+branch refs/heads/worktree-agent-abd2d0b1aca831024
+locked claude agent agent-abd2d0b1aca831024 (pid 90887 start Tue Oct 20 22:58:35 2026)
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-abfd4bd637ca71dd3
+HEAD 19e2648e1bef001d1c30ae2d78e340be051271ce
+branch refs/heads/worktree-agent-abfd4bd637ca71dd3
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-ac005252dbd7a9e7d
+HEAD 8aec7c15d364874932420f5088d22e79c336d214
+branch refs/heads/worktree-agent-ac005252dbd7a9e7d
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-ac005252dbd7a9e7d-aem-u1
+HEAD 8aec7c15d364874932420f5088d22e79c336d214
+branch refs/heads/stream/aem/u1
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-ac005252dbd7a9e7d-aem-u2
+HEAD 8aec7c15d364874932420f5088d22e79c336d214
+branch refs/heads/stream/aem/u2
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-ac2f2ef15857bf99d
+HEAD 862a879f6cf2718bf2adc50b552c23365915bbfe
+branch refs/heads/worktree-agent-ac2f2ef15857bf99d
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-ac5c7d305cd524e58
+HEAD 9cc8918906c7128593a1ec406508da7bb3bdede9
+branch refs/heads/worktree-agent-ac5c7d305cd524e58
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-ac8b9ab4f684fd5aa
+HEAD 0745e8f1a11ea4de6ba5788a1e25fc6cba209152
+branch refs/heads/worktree-agent-ac8b9ab4f684fd5aa
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-ac971c49f68b2ccf1
+HEAD f871dba1f9e3404bdff327990caf6aa4f0230371
+branch refs/heads/worktree-agent-ac971c49f68b2ccf1
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-ac9d7028e609e2603
+HEAD 0a852640ed6eab1b8690e344de0706d8c5aaa8f0
+branch refs/heads/worktree-agent-ac9d7028e609e2603
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-aca1c09a90ff49ae8
+HEAD b73eac4a44fd2a1ddc90c9d7879f98ebf01b1e89
+branch refs/heads/worktree-agent-aca1c09a90ff49ae8
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-acb7dae8c5e3af61e
+HEAD dd97dc54a7334e43cd91cd6ea69430cb46fbe262
+branch refs/heads/worktree-agent-acb7dae8c5e3af61e
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-acf1953032ca35daf
+HEAD b2e13511b1ca5d31bce61620c7feaabc167a0a1e
+branch refs/heads/worktree-agent-acf1953032ca35daf
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-acfb4ef63f7eadacf
+HEAD 5d44abaeb98b0fa111d027ec09ff99184e36f8d8
+branch refs/heads/worktree-agent-acfb4ef63f7eadacf
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-ad3468b7842fbaba8
+HEAD 24117da2d851b1b8c0bc2a090659fc581290b762
+branch refs/heads/worktree-agent-ad3468b7842fbaba8
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-ad3b7ac805390eb69
+HEAD 4f74fe5313031b04282451ee5c029fca2d23bdf0
+branch refs/heads/worktree-agent-ad3b7ac805390eb69
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-ad3ebf4195484e47d
+HEAD 0745e8f1a11ea4de6ba5788a1e25fc6cba209152
+branch refs/heads/worktree-agent-ad3ebf4195484e47d
+locked claude agent agent-ad3ebf4195484e47d (pid 88189 start Tue Oct 20 22:14:02 2026)
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-ad4ffa5aa4cf80511
+HEAD 9f7b25b3f99e05696316533365e4c3c64596e7d6
+branch refs/heads/worktree-agent-ad4ffa5aa4cf80511
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-ad5de6b088a44039d
+HEAD b689f541caf45211dcd1aa7a58cd180a07ab10af
+branch refs/heads/worktree-agent-ad5de6b088a44039d
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-ad89f3e8b106d26b8
+HEAD bca47cb9e78e704d5bd2c2449f9af16c44251129
+branch refs/heads/worktree-agent-ad89f3e8b106d26b8
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-ad95770809260c9d1
+HEAD ddc4dad1ce1bb07420b652c99d39a1900c06b9b7
+branch refs/heads/worktree-agent-ad95770809260c9d1
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-adbd43d1d531ac7c9
+HEAD 79ee313ee46b3903bd288bd34007e275811e31e0
+branch refs/heads/worktree-agent-adbd43d1d531ac7c9
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-adbd455a6f1310d65
+HEAD 15ac2bd570b6d5b0dd2175f8199e7d36bbf931f0
+branch refs/heads/worktree-agent-adbd455a6f1310d65
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-add38a93e270ebcd6
+HEAD 06d5b7fd3be2151fba46055d4f40a7c1115ae1ec
+branch refs/heads/worktree-agent-add38a93e270ebcd6
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-adebc372a7e615c66
+HEAD 0eb57181b864d8574a547d93ab867cecef9ae929
+branch refs/heads/worktree-agent-adebc372a7e615c66
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-adfc3cf788d1112fe
+HEAD 235c1367b912f577eba03a4ec8b52348537f99c3
+branch refs/heads/worktree-agent-adfc3cf788d1112fe
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-ae3418e80278b7aee
+HEAD 1e2357d7e3b752efad8ac656bc1e9bdfc0e54152
+branch refs/heads/worktree-agent-ae3418e80278b7aee
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-ae38917546900983d
+HEAD 0914c7245320a9091f2c34fc272afba381e48be2
+branch refs/heads/worktree-agent-ae38917546900983d
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-ae3a27af4483a5d83
+HEAD 729c2dfc0c5d6038961bb1a4e3abbe0c498d6a66
+branch refs/heads/worktree-agent-ae3a27af4483a5d83
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-ae467ff75939870f1
+HEAD cd345e32b0364646f98680ccf3f55334c9197a32
+branch refs/heads/worktree-agent-ae467ff75939870f1
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-ae695345e0cb9442c
+HEAD 6209c3fa43715c392a9cfad4c4fe7cb7c013441a
+branch refs/heads/worktree-agent-ae695345e0cb9442c
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-aeb40367065935c08
+HEAD a39816d2cacdc7a5a94e9a463c593638f24f17b7
+branch refs/heads/worktree-agent-aeb40367065935c08
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-aec0a83d060e94af6
+HEAD b73eac4a44fd2a1ddc90c9d7879f98ebf01b1e89
+branch refs/heads/worktree-agent-aec0a83d060e94af6
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-af1884ec641150f60
+HEAD 38eb60fc1a17064eb0afb7b3f81cf803d5c8aac7
+branch refs/heads/worktree-agent-af1884ec641150f60
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-af1a2c286edf22eca
+HEAD 1e21fc372c646c37ee98fce2fc25942870cb3a03
+branch refs/heads/worktree-agent-af1a2c286edf22eca
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-af33b1a186c4d3687
+HEAD ca8150913d471e6015d90bed4d20bedbeb1aa628
+branch refs/heads/worktree-agent-af33b1a186c4d3687
+locked claude agent agent-af33b1a186c4d3687 (pid 88189 start Tue Oct 20 22:14:02 2026)
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-af729f88529ea2697
+HEAD 2ab7a70466d7bd39670cbfb3422e2b718307c61e
+branch refs/heads/worktree-agent-af729f88529ea2697
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-afcb17ae8f685b9af
+HEAD 2d5e68c27851232fe6fd81bea2fc70ee8366b066
+branch refs/heads/worktree-agent-afcb17ae8f685b9af
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-afdf1379a0baa328a
+HEAD cb51c75e1eaa459d2d90cd199f96b01ce2e5c393
+branch refs/heads/worktree-agent-afdf1379a0baa328a
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-afe320ef32cbe691d
+HEAD 862a879f6cf2718bf2adc50b552c23365915bbfe
+branch refs/heads/worktree-agent-afe320ef32cbe691d
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-aff868900265ea029
+HEAD ab5ad1ff0fcd288fb5413e8e40e6765ca79edc7d
+branch refs/heads/worktree-agent-aff868900265ea029
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/agent-aff976c0e1ec436b1
+HEAD 7497769793106ea77d5c9e51c4a3231d12a91e1b
+branch refs/heads/worktree-agent-aff976c0e1ec436b1
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/ct-LocusKit-u1
+HEAD 5ec6accbfd6f6fe9df6f436ac1a2c29cbcb6b09d
+branch refs/heads/stream/ct-LocusKit/u1
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/ct-LocusKit-u2
+HEAD 5ec6accbfd6f6fe9df6f436ac1a2c29cbcb6b09d
+branch refs/heads/stream/ct-LocusKit/u2
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/ct-LocusKit-u3
+HEAD 5ec6accbfd6f6fe9df6f436ac1a2c29cbcb6b09d
+branch refs/heads/stream/ct-LocusKit/u3
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/mootx01-ee-p14-red-3-a
+HEAD 6c1f367425077d767981ccf23c719f7f22e54457
+branch refs/heads/stream/p14-red-3/a
+
+worktree /Users/bob/devlop/.repos/mootx01-ee.git/.claude/worktrees/mootx01-ee-p14-red-3-b
+HEAD 6c1f367425077d767981ccf23c719f7f22e54457
+branch refs/heads/stream/p14-red-3/b
+
+worktree /Users/bob/devlop/portstage/ee-tip
+HEAD f0917256e89089ab73fdffd9dd533201366c5313
+detached
+
+worktree /Users/bob/devlop/team-aimodel/moot/finder-in-moot-throwaway
+HEAD 8c5965fde04c113125d36d856eac6368f68ba484
+detached
+
+worktree /Users/bob/devlop/team-aimodel/moot/mootx01-ee-integration-pin
+HEAD 8c5965fde04c113125d36d856eac6368f68ba484
+branch refs/heads/pin/aimodel
+
+worktree /Users/bob/devlop/team-bench/moot/mootx01-ee-integration-pin
+HEAD 6170d1bbdbeef18e913e15cfd2c6e2f6c6805517
+branch refs/heads/pin/bench
+
+worktree /Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x
+HEAD 0326bc4b6f99b3db63b6818891679e4fa152da30
+branch refs/heads/develop/1.1.x
+
+worktree /Users/bob/devlop/team-moot/exchange/mootx01-ee-integration-exchange
+HEAD 2d45eca2ec5c69bb0316b57d4aa5c30e25c83c91
+branch refs/heads/exchange
+
+worktree /Users/bob/devlop/team-moot/integration/mootx01-ee-develop-integration
+HEAD 81f24470ae9324553947a83275f24be9349e57c6
+branch refs/heads/integration
+
+worktree /Users/bob/devlop/team-moot/integration/Nagatha/scratchpad/wtC
+HEAD 9f01616e2fa773ccf6733b6693fe81a591c1efad
+detached
+
+worktree /Users/bob/devlop/team-moot/workcrews/aria-mcp-server/mootx01-ee-aria-mcp-server-frozen-no-write
+HEAD cef24fef79e56c9cf52654789dd02b095cca0892
+branch refs/heads/unit/aria-mcp-server/frozen-no-write
+
+worktree /Users/bob/devlop/team-moot/workcrews/aria-mcp-server/mootx01-ee-exchange-aria-mcp-server
+HEAD a072ca1ef4e94582ed225f5159dbb296b3909cfd
+branch refs/heads/lane/aria-mcp-server
+
+worktree /Users/bob/devlop/team-moot/workcrews/AriaLexiconLib/mootx01-ee-exchange-AriaLexiconLib
+HEAD 349f6b2931647a3ad9e6cbcfb46fa55cef20adb2
+branch refs/heads/lane/AriaLexiconLib
+
+worktree /Users/bob/devlop/team-moot/workcrews/AriaMcpKit/mootx01-ee-AriaMcpKit-comment-trim-r1
+HEAD 9fe75ebbaa853165aca9dc65ba998225114ff54a
+branch refs/heads/unit/AriaMcpKit/comment-trim-r1
+
+worktree /Users/bob/devlop/team-moot/workcrews/AriaMcpKit/mootx01-ee-AriaMcpKit-comment-trim-r2
+HEAD b20001e6d5fb4452c497c4fe95a8277a31f15837
+branch refs/heads/unit/AriaMcpKit/comment-trim-r2
+
+worktree /Users/bob/devlop/team-moot/workcrews/AriaMcpKit/mootx01-ee-AriaMcpKit-comment-trim-r3
+HEAD e113bf7e77e6eeaed6c9251a8a33701f718ff106
+branch refs/heads/unit/AriaMcpKit/comment-trim-r3
+
+worktree /Users/bob/devlop/team-moot/workcrews/AriaMcpKit/mootx01-ee-AriaMcpKit-comment-trim-rt1
+HEAD cb4179b10b277bb233220d2546cdc1279c2b2c3f
+branch refs/heads/unit/AriaMcpKit/comment-trim-rt1
+
+worktree /Users/bob/devlop/team-moot/workcrews/AriaMcpKit/mootx01-ee-AriaMcpKit-comment-trim-rt2
+HEAD cbc1bc3fec6e49b4f841ddd3d880578f71f93e76
+branch refs/heads/unit/AriaMcpKit/comment-trim-rt2
+
+worktree /Users/bob/devlop/team-moot/workcrews/AriaMcpKit/mootx01-ee-AriaMcpKit-comment-trim-s1
+HEAD 4ad60201c6279337ccf9f48219aa0af4e081ecfc
+branch refs/heads/unit/AriaMcpKit/comment-trim-s1
+
+worktree /Users/bob/devlop/team-moot/workcrews/AriaMcpKit/mootx01-ee-AriaMcpKit-comment-trim-s2
+HEAD a63cbe7d78f263305b8d907e08805b61f4e6f5eb
+branch refs/heads/unit/AriaMcpKit/comment-trim-s2
+
+worktree /Users/bob/devlop/team-moot/workcrews/AriaMcpKit/mootx01-ee-AriaMcpKit-comment-trim-t1
+HEAD 57819e7ea3a4a74d5b5a9c11979b07be8a48d700
+branch refs/heads/unit/AriaMcpKit/comment-trim-t1
+
+worktree /Users/bob/devlop/team-moot/workcrews/AriaMcpKit/mootx01-ee-AriaMcpKit-comment-trim-t2
+HEAD d496110e069ef2fc0f57292e45a77c320d930733
+branch refs/heads/unit/AriaMcpKit/comment-trim-t2
+
+worktree /Users/bob/devlop/team-moot/workcrews/AriaMcpKit/mootx01-ee-AriaMcpKit-ctfinal-u1
+HEAD a8cdbd006c7a7b92cac631a271838575304504e0
+branch refs/heads/stream/ctfinal/u1
+
+worktree /Users/bob/devlop/team-moot/workcrews/AriaMcpKit/mootx01-ee-AriaMcpKit-ctfinal-u2
+HEAD ca1e4490afd5089bc5353ffb1de5e4419380af74
+branch refs/heads/stream/ctfinal/u2
+
+worktree /Users/bob/devlop/team-moot/workcrews/AriaMcpKit/mootx01-ee-AriaMcpKit-ctfinal-u3
+HEAD 855731016253fd17fd68cbb62446f90014843961
+branch refs/heads/stream/ctfinal/u3
+
+worktree /Users/bob/devlop/team-moot/workcrews/AriaMcpKit/mootx01-ee-AriaMcpKit-frozen-no-write
+HEAD b344ee9dfdffa88e444480f33fe740495c5bd5c4
+branch refs/heads/unit/AriaMcpKit/frozen-no-write
+
+worktree /Users/bob/devlop/team-moot/workcrews/AriaMcpKit/mootx01-ee-AriaMcpKit-frozen-no-write-u1
+HEAD 9b4f12b972e04d8ac299dd70e7447ba5f73e4037
+branch refs/heads/unit/AriaMcpKit/frozen-no-write-u1
+
+worktree /Users/bob/devlop/team-moot/workcrews/AriaMcpKit/mootx01-ee-AriaMcpKit-frozen-no-write-u2
+HEAD f3caf7c9e9ba74c108be24421a1e8d5916b03675
+branch refs/heads/unit/AriaMcpKit/frozen-no-write-u2
+
+worktree /Users/bob/devlop/team-moot/workcrews/AriaMcpKit/mootx01-ee-exchange-AriaMcpKit
+HEAD 7fa033d1993754a697e17987ca384ca5869aa612
+branch refs/heads/lane/AriaMcpKit
+
+worktree /Users/bob/devlop/team-moot/workcrews/CognitionKit/mootx01-ee-exchange-CognitionKit
+HEAD 6faf020cbe5c7382d99e16004d928ab667a4ba33
+branch refs/heads/lane/CognitionKit
+
+worktree /Users/bob/devlop/team-moot/workcrews/ContextDistillLib/mootx01-ee-exchange-ContextDistillLib
+HEAD 658eff01b06074803da88b17b70983c1b8d05d1c
+branch refs/heads/lane/ContextDistillLib
+
+worktree /Users/bob/devlop/team-moot/workcrews/ConvergenceKit/mootx01-ee-ConvergenceKit-erased-drawer-sync-guard-u1
+HEAD 18af6645b4910c8dd289fea91e8f52d94178cb09
+branch refs/heads/unit/ConvergenceKit/erased-drawer-sync-guard-u1
+
+worktree /Users/bob/devlop/team-moot/workcrews/ConvergenceKit/mootx01-ee-ConvergenceKit-erased-drawer-sync-guard-u2
+HEAD 518f3cac38c6de12d8b221d26316e969488be573
+branch refs/heads/unit/ConvergenceKit/erased-drawer-sync-guard-u2
+
+worktree /Users/bob/devlop/team-moot/workcrews/ConvergenceKit/mootx01-ee-ConvergenceKit-erased-drawer-sync-guard-u3
+HEAD 389faf466317dbb7333bce88af1f8fdd2f78e97f
+branch refs/heads/unit/ConvergenceKit/erased-drawer-sync-guard-u3
+
+worktree /Users/bob/devlop/team-moot/workcrews/ConvergenceKit/mootx01-ee-exchange-ConvergenceKit
+HEAD 81b1abf0868a47629fae74df2d11994b6a0f76d6
+branch refs/heads/lane/ConvergenceKit
+
+worktree /Users/bob/devlop/team-moot/workcrews/CorpusKit/mootx01-ee-CorpusKit-mootai-wire-in-code
+HEAD 093ec8dce548c54c78d3578ba0e3bcee00acf3f6
+branch refs/heads/unit/CorpusKit/mootai-wire-in-code
+
+worktree /Users/bob/devlop/team-moot/workcrews/CorpusKit/mootx01-ee-CorpusKit-mootai-wire-in-docs
+HEAD 9df4495932844a3b7f7a9511bd708f641fdcba92
+branch refs/heads/unit/CorpusKit/mootai-wire-in-docs
+
+worktree /Users/bob/devlop/team-moot/workcrews/CorpusKit/mootx01-ee-exchange-CorpusKit
+HEAD 1a487812a87828fc33dda8174c1481325a81a535
+branch refs/heads/lane/CorpusKit
+
+worktree /Users/bob/devlop/team-moot/workcrews/EideticLib/mootx01-ee-exchange-EideticLib
+HEAD 694fe22f249c3c988b28e78d4acea25853c79486
+branch refs/heads/lane/EideticLib
+
+worktree /Users/bob/devlop/team-moot/workcrews/EngramLib/mootx01-ee-exchange-EngramLib
+HEAD 095eb167b7e9e276e9db77d393cc6f698931bbcb
+branch refs/heads/lane/EngramLib
+
+worktree /Users/bob/devlop/team-moot/workcrews/EstateEncryption/mootx01-ee-EstateEncryption-install-key-custody
+HEAD 6f7e154f64d6d58d69fc2bfb146a9cecb1ab11d9
+branch refs/heads/unit/EstateEncryption/install-key-custody
+
+worktree /Users/bob/devlop/team-moot/workcrews/EstateEncryption/mootx01-ee-EstateEncryption-install-key-custody-u1
+HEAD 6da3285c60f7076da41995e1a721fa02a0b4ed63
+branch refs/heads/stream/install-key-custody/u1
+
+worktree /Users/bob/devlop/team-moot/workcrews/EstateEncryption/mootx01-ee-EstateEncryption-install-key-custody-u2
+HEAD 67b9630f8892d28e814364fac2e4683b84ebb8f1
+branch refs/heads/stream/install-key-custody/u2
+
+worktree /Users/bob/devlop/team-moot/workcrews/EstateEncryption/mootx01-ee-EstateEncryption-table-name-quoting
+HEAD 1968c1f5f0d40220c2af546c6b590e94ea755052
+branch refs/heads/unit/EstateEncryption/table-name-quoting
+
+worktree /Users/bob/devlop/team-moot/workcrews/EstateEncryption/mootx01-ee-exchange-EstateEncryption
+HEAD 64a096724067578702ac242b128877f9f8e0ecdd
+branch refs/heads/lane/EstateEncryption
+
+worktree /Users/bob/devlop/team-moot/workcrews/FactExtractionKit/mootx01-ee-exchange-FactExtractionKit
+HEAD 7b4d51bdbe5ba7a51aa7262ca0073addb9158e3b
+branch refs/heads/lane/FactExtractionKit
+
+worktree /Users/bob/devlop/team-moot/workcrews/FactExtractionKit/mootx01-ee-FactExtractionKit-comment-trim
+HEAD 7ad5822933e2cba4d20156f4e47c32495a591726
+branch refs/heads/unit/FactExtractionKit/comment-trim
+
+worktree /Users/bob/devlop/team-moot/workcrews/FactExtractionKit/mootx01-ee-FactExtractionKit-mootai-wire-in
+HEAD a0483afcafb7417678d4363b5fbe90d4ec1a2eae
+branch refs/heads/unit/FactExtractionKit/mootai-wire-in
+
+worktree /Users/bob/devlop/team-moot/workcrews/GeniusLocusKit/mootx01-ee-exchange-GeniusLocusKit
+HEAD 331661e21ee0d785bca9e5688ae5d16b824a9971
+branch refs/heads/lane/GeniusLocusKit
+
+worktree /Users/bob/devlop/team-moot/workcrews/GeniusLocusKit/mootx01-ee-GeniusLocusKit-capture-lock-contention
+HEAD 381048b019da1211b5108bd9ec2be8e5faa30695
+branch refs/heads/unit/GeniusLocusKit/capture-lock-contention
+
+worktree /Users/bob/devlop/team-moot/workcrews/GeniusLocusKit/mootx01-ee-GeniusLocusKit-spec-sync-iface
+HEAD 266cca275793dffe3c86bdbd5d5dc196655c6f6e
+branch refs/heads/stream/spec-sync/iface
+
+worktree /Users/bob/devlop/team-moot/workcrews/GeniusLocusKit/mootx01-ee-GeniusLocusKit-spec-sync-spec
+HEAD f811217344c43a7ca4f2412a6b962dd5edf098b7
+branch refs/heads/stream/spec-sync/spec
+
+worktree /Users/bob/devlop/team-moot/workcrews/IntellectusLib/mootx01-ee-exchange-IntellectusLib
+HEAD 891d6abf509d3c074e335c67c102d821ff696e45
+branch refs/heads/lane/IntellectusLib
+
+worktree /Users/bob/devlop/team-moot/workcrews/LatticeLib/mootx01-ee-exchange-LatticeLib
+HEAD 1b8da7da7d12c33fec467d1eca6a6f5762b831c5
+branch refs/heads/lane/LatticeLib
+
+worktree /Users/bob/devlop/team-moot/workcrews/LocusKit/mootx01-ee-exchange-LocusKit
+HEAD 62a3f20d7e810ba32afb354c59e881d98727e309
+branch refs/heads/lane/LocusKit
+
+worktree /Users/bob/devlop/team-moot/workcrews/LocusKit/mootx01-ee-LocusKit-erased-drawer-sync-guard-u1
+HEAD 901582c2a0da83d40ecac10c61168a0786925748
+branch refs/heads/stream/erased-guard/u1
+
+worktree /Users/bob/devlop/team-moot/workcrews/LocusKit/mootx01-ee-LocusKit-erased-drawer-sync-guard-u2
+HEAD 118350676c62f92d597c844ab5927d3692b9df9e
+branch refs/heads/stream/erased-guard/u2
+
+worktree /Users/bob/devlop/team-moot/workcrews/LocusKit/mootx01-ee-LocusKit-erased-drawer-sync-guard-u3
+HEAD 2d7e3376ef795c088bc9d5904f87753246997bc4
+branch refs/heads/stream/erased-guard/u3
+
+worktree /Users/bob/devlop/team-moot/workcrews/LocusKit/mootx01-ee-LocusKit-erased-drawer-sync-guard-u4
+HEAD ed29dab900273caca2d0f4d2b36f001ce320498e
+branch refs/heads/stream/erased-guard/u4
+
+worktree /Users/bob/devlop/team-moot/workcrews/LocusKit/mootx01-ee-LocusKit-erased-drawer-sync-guard-u5
+HEAD cb203726d7d0d152a567faa6be42cbee898ed858
+branch refs/heads/stream/erased-guard/u5
+
+worktree /Users/bob/devlop/team-moot/workcrews/LocusKit/mootx01-ee-LocusKit-erased-drawer-sync-guard-u6
+HEAD 81313efccf81525342ad0520451462d94c2a13cf
+branch refs/heads/stream/erased-guard/u6
+
+worktree /Users/bob/devlop/team-moot/workcrews/LocusKit/mootx01-ee-LocusKit-erased-drawer-sync-guard-u7
+HEAD 3c6d637cd96de020e576375a04e3dc2749d33936
+branch refs/heads/stream/erased-guard/u7
+
+worktree /Users/bob/devlop/team-moot/workcrews/LocusKit/mootx01-ee-LocusKit-pg-estate-reopen-u1
+HEAD 13cfff51bc7855c562f872cf3db1162fc7a4647a
+branch refs/heads/stream/pg-reopen/u1
+
+worktree /Users/bob/devlop/team-moot/workcrews/LocusKit/mootx01-ee-LocusKit-spec-sync-u1
+HEAD c1c33e66cf809bfbc923a65e37becafb515c379b
+branch refs/heads/stream/spec-sync/u1
+
+worktree /Users/bob/devlop/team-moot/workcrews/LocusKit/mootx01-ee-LocusKit-spec-sync-u2
+HEAD 3f110ec2eb2750526e69e3bf5c9de90aa44207cb
+branch refs/heads/stream/spec-sync/u2
+
+worktree /Users/bob/devlop/team-moot/workcrews/LocusKit/mootx01-ee-LocusKit-spec-sync-u3
+HEAD b0161a791f76e7e80465a895850070e6778ad28e
+branch refs/heads/stream/spec-sync/u3
+
+worktree /Users/bob/devlop/team-moot/workcrews/LoopbackHTTP/mootx01-ee-exchange-LoopbackHTTP
+HEAD 4a06605909f2bc50d7ada291d5c94c6e9776e953
+branch refs/heads/lane/LoopbackHTTP
+
+worktree /Users/bob/devlop/team-moot/workcrews/ModelRuntimeKit/mootx01-ee-exchange-ModelRuntimeKit
+HEAD afdaf9f59f475d159435edf0b4af37e913032e8e
+branch refs/heads/lane/ModelRuntimeKit
+
+worktree /Users/bob/devlop/team-moot/workcrews/moot-agent-skills/mootx01-ee-exchange-moot-agent-skills
+HEAD 79c4faf787b032978897175ff48bd257f41aaa20
+branch refs/heads/lane/moot-agent-skills
+
+worktree /Users/bob/devlop/team-moot/workcrews/moot-bridge/mootx01-ee-exchange-moot-bridge
+HEAD ba8d7be210c45daa678e9f3d2c14bbcb1e010707
+branch refs/heads/lane/moot-bridge
+
+worktree /Users/bob/devlop/team-moot/workcrews/moot-math-speedtest/mootx01-ee-exchange-moot-math-speedtest
+HEAD 14aa8dfcee257d35c298a2c5f70f3f60364b20d4
+branch refs/heads/lane/moot-math-speedtest
+
+worktree /Users/bob/devlop/team-moot/workcrews/moot-memory-adapter/mootx01-ee-exchange-moot-memory-adapter
+HEAD f28ed078020099abc3b0d1f2f653b0e33e0cf196
+branch refs/heads/lane/moot-memory-adapter
+
+worktree /Users/bob/devlop/team-moot/workcrews/moot-mgr/mootx01-ee-exchange-moot-mgr
+HEAD 212ddec1e83634e78a329204dd2d450234dae832
+branch refs/heads/lane/moot-mgr
+
+worktree /Users/bob/devlop/team-moot/workcrews/moot-mgr/mootx01-ee-moot-mgr-comment-trim
+HEAD e1d0cdfc397bb498812cd847239dbfe26c81cd5a
+branch refs/heads/unit/moot-mgr/comment-trim
+
+worktree /Users/bob/devlop/team-moot/workcrews/MootFoundationModelsKit/mootx01-ee-exchange-MootFoundationModelsKit
+HEAD 37546ec6c14cb0f89dc1fff6d6cd7f1ff95327a7
+branch refs/heads/lane/MootFoundationModelsKit
+
+worktree /Users/bob/devlop/team-moot/workcrews/MootIntentKit/mootx01-ee-exchange-MootIntentKit
+HEAD 745b78b8360312f3d44630e2b115cbc56dc0d9f3
+branch refs/heads/lane/MootIntentKit
+
+worktree /Users/bob/devlop/team-moot/workcrews/MootProductIdentity/mootx01-ee-exchange-MootProductIdentity
+HEAD 74fd0e3e0858fc6df2bb9746d6730e1ccec08595
+branch refs/heads/lane/MootProductIdentity
+
+worktree /Users/bob/devlop/team-moot/workcrews/MootProductIdentity/mootx01-ee-MootProductIdentity-ct-rust
+HEAD 5d920b2a83694c6f5c823e897c260f4f53333ece
+branch refs/heads/stream/mpi-comment-trim2/rust
+
+worktree /Users/bob/devlop/team-moot/workcrews/MootProductIdentity/mootx01-ee-MootProductIdentity-ct-swift
+HEAD c6372bf801ae356c69e3d6a35e4ee9dfe9076541
+branch refs/heads/stream/mpi-comment-trim2/swift
+
+worktree /Users/bob/devlop/team-moot/workcrews/Mootx01-App/ct-u1
+HEAD 7d013fc58c31a5999c4e9155a898314520643777
+branch refs/heads/stream/comment-trim/u1
+
+worktree /Users/bob/devlop/team-moot/workcrews/Mootx01-App/ct-u2
+HEAD ffd154b06db05e395c57edcfb626017d42c9c8e1
+branch refs/heads/stream/comment-trim/u2
+
+worktree /Users/bob/devlop/team-moot/workcrews/Mootx01-App/ct-u3
+HEAD 6d517843b6d1aad660187a1e36daba126a43ea60
+branch refs/heads/stream/comment-trim/u3
+
+worktree /Users/bob/devlop/team-moot/workcrews/Mootx01-App/mootx01-ee-exchange-Mootx01-App
+HEAD f90c7ac741f1664bfd7ff17582c7d68990903dd5
+branch refs/heads/lane/Mootx01-App
+
+worktree /Users/bob/devlop/team-moot/workcrews/Mootx01-Setup/mootx01-ee-exchange-Mootx01-Setup
+HEAD a3e48ab1b9bc9fce3ad4c6a4e1f9fabc4b032998
+branch refs/heads/lane/Mootx01-Setup
+
+worktree /Users/bob/devlop/team-moot/workcrews/mootx01/mootx01-ee-exchange-mootx01
+HEAD 659075a8044ba12aed398260203e0ed210cac838
+branch refs/heads/lane/mootx01
+
+worktree /Users/bob/devlop/team-moot/workcrews/NeuronKit/mootx01-ee-exchange-NeuronKit
+HEAD 4c3f21c60b19ea32d0b87f1a31004b61e3f2a2ed
+branch refs/heads/lane/NeuronKit
+
+worktree /Users/bob/devlop/team-moot/workcrews/NeuronKit/mootx01-ee-NeuronKit-neuron-determinism-a
+HEAD bca47cb9e78e704d5bd2c2449f9af16c44251129
+branch refs/heads/stream/neuron-determinism/a
+
+worktree /Users/bob/devlop/team-moot/workcrews/NeuronKit/mootx01-ee-NeuronKit-neuron-determinism-b
+HEAD 0415f38929ab7ba5e45a8e12e1fd395643f61042
+branch refs/heads/stream/neuron-determinism/b
+
+worktree /Users/bob/devlop/team-moot/workcrews/NeuronKit/mootx01-ee-NeuronKit-neuron-determinism-callers-a
+HEAD 88ea39db73acaf7f2f2f4d84b896054b5ebe319d
+branch refs/heads/stream/neuron-determinism-callers/a
+
+worktree /Users/bob/devlop/team-moot/workcrews/NeuronKit/mootx01-ee-NeuronKit-neuron-determinism-callers-b
+HEAD 40200ee3b6b50e36b84c3dfb521b33f3e0f61929
+branch refs/heads/stream/neuron-determinism-callers/b
+
+worktree /Users/bob/devlop/team-moot/workcrews/NeuronKit/mootx01-ee-NeuronKit-neuron-reduction-room-b
+HEAD 8091be175764099ac66f802a67901602e3cf494a
+branch refs/heads/unit/NeuronKit/neuron-reduction-room-b
+
+worktree /Users/bob/devlop/team-moot/workcrews/NeuronKit/mootx01-ee-NeuronKit-neuron-rust-parity-2-a
+HEAD 89832319cfc5d315aed9d8ba7e2d385621c614bf
+branch refs/heads/unit/NeuronKit/neuron-rust-parity-2-a
+
+worktree /Users/bob/devlop/team-moot/workcrews/NeuronKit/mootx01-ee-NeuronKit-neuron-rust-parity-2-b
+HEAD 8042d57c8cf35b48e0e4bcaf05bc2e8723e25c1f
+branch refs/heads/unit/NeuronKit/neuron-rust-parity-2-b
+
+worktree /Users/bob/devlop/team-moot/workcrews/NeuronKit/mootx01-ee-NeuronKit-neuron-rust-parity-a
+HEAD 47e70694015730aedae009fd77e5ae413e66fe83
+branch refs/heads/stream/neuron-rust-parity/a
+
+worktree /Users/bob/devlop/team-moot/workcrews/NeuronKit/mootx01-ee-NeuronKit-neuron-rust-parity-b
+HEAD 737425b4bcf162bfda26d223c69f96a3d06d667d
+branch refs/heads/stream/neuron-rust-parity/b
+
+worktree /Users/bob/devlop/team-moot/workcrews/NeuronKit/mootx01-ee-NeuronKit-neuron-spec-seams-a
+HEAD 5246f592182267fac9c2312e637a8f26ef61ab59
+branch refs/heads/unit/NeuronKit/neuron-spec-seams-a
+
+worktree /Users/bob/devlop/team-moot/workcrews/NeuronKit/mootx01-ee-NeuronKit-neuron-spec-seams-b
+HEAD 936b2ceaa483edf251f4c91eb24ff0e13bc2635b
+branch refs/heads/unit/NeuronKit/neuron-spec-seams-b
+
+worktree /Users/bob/devlop/team-moot/workcrews/NeuronKit/mootx01-ee-NeuronKit-spec-sync-u1
+HEAD f84459908e997358e3e9582a2a2e10f5c19f5af8
+branch refs/heads/stream/NeuronKit/spec-sync/u1
+
+worktree /Users/bob/devlop/team-moot/workcrews/NeuronKit/mootx01-ee-NeuronKit-spec-sync-u2
+HEAD aa4707376b7857d78454ac52ce66aa98ce626dab
+branch refs/heads/stream/NeuronKit/spec-sync/u2
+
+worktree /Users/bob/devlop/team-moot/workcrews/NeuronKit/mootx01-ee-NeuronKit-telemetry-seconds-parity-a
+HEAD 5239d0b5a5c594f9c3c2e0cbcc400f6ee7bcd5b1
+branch refs/heads/unit/NeuronKit/telemetry-seconds-parity-a
+
+worktree /Users/bob/devlop/team-moot/workcrews/NeuronKit/mootx01-ee-NeuronKit-telemetry-seconds-parity-b
+HEAD defe665c7f0aaecfad1509a57760bb81fbd7ee30
+branch refs/heads/unit/NeuronKit/telemetry-seconds-parity-b
+
+worktree /Users/bob/devlop/team-moot/workcrews/ObserverSink/mootx01-ee-exchange-ObserverSink
+HEAD 3069c90c5cee95e64c89ec22fd8905356fb0f0c6
+branch refs/heads/lane/ObserverSink
+
+worktree /Users/bob/devlop/team-moot/workcrews/OnnxRuntimeLib/mootx01-ee-exchange-OnnxRuntimeLib
+HEAD 158baef2c1589fa9ed5f8c04670a2e71ce6bd564
+branch refs/heads/lane/OnnxRuntimeLib
+
+worktree /Users/bob/devlop/team-moot/workcrews/PersistenceKit/mootx01-ee-exchange-PersistenceKit
+HEAD f436d86d398836999fa955273806d128b618ef7d
+branch refs/heads/lane/PersistenceKit
+
+worktree /Users/bob/devlop/team-moot/workcrews/PersistenceKit/mootx01-ee-PersistenceKit-install-key-custody
+HEAD 031f8bc723c53fa813f8905ff12f008a5a146ba9
+branch refs/heads/unit/PersistenceKit/install-key-custody
+
+worktree /Users/bob/devlop/team-moot/workcrews/PersistenceKit/mootx01-ee-PersistenceKit-sqlcipher-lib
+HEAD 325aa8f41bc46c75b95ccd825e7b37328198ddb5
+branch refs/heads/unit/PersistenceKit/sqlcipher-lib
+
+worktree /Users/bob/devlop/team-moot/workcrews/PersistenceKit/mootx01-ee-PersistenceKit-test-tempdir-cleanup
+HEAD ee0f54d5c526a2682bf001daffb8453607035398
+branch refs/heads/unit/PersistenceKit/test-tempdir-cleanup
+
+worktree /Users/bob/devlop/team-moot/workcrews/QueueKit/mootx01-ee-exchange-QueueKit
+HEAD 53ad71fc30d25d04398506ad5ff8e205b2672f56
+branch refs/heads/lane/QueueKit
+
+worktree /Users/bob/devlop/team-moot/workcrews/SubstrateKernel/mootx01-ee-exchange-SubstrateKernel
+HEAD 41ad2f1607854320321cade7bf782375e28e67e0
+branch refs/heads/lane/SubstrateKernel
+
+worktree /Users/bob/devlop/team-moot/workcrews/SubstrateLib/mootx01-ee-exchange-SubstrateLib
+HEAD 37ba764f6d4bffbb4fdc32a73da57f2990a1a838
+branch refs/heads/lane/SubstrateLib
+
+worktree /Users/bob/devlop/team-moot/workcrews/SubstrateML/mootx01-ee-exchange-SubstrateML
+HEAD 92d71c4d6e80a9e29f1e39071671bf672dd87ea2
+branch refs/heads/lane/SubstrateML
+
+worktree /Users/bob/devlop/team-moot/workcrews/SubstrateTypes/mootx01-ee-exchange-SubstrateTypes
+HEAD b653a88906a85fa2d208af33ca5ee7ff2285a9d8
+branch refs/heads/lane/SubstrateTypes
+
+worktree /Users/bob/devlop/team-moot/workcrews/SynapseKit/mootx01-ee-exchange-SynapseKit
+HEAD 97267fe18e4e04c14bd5e1205c1df78a4f026781
+branch refs/heads/lane/SynapseKit
+
+worktree /Users/bob/devlop/team-moot/workcrews/SynapseKit/mootx01-ee-SynapseKit-keyword-literal-like
+HEAD 427ba86093d12ffdc834d562a87d55f48bc8ebee
+branch refs/heads/unit/SynapseKit/keyword-literal-like
+
+worktree /Users/bob/devlop/team-moot/workcrews/SynapseKit/mootx01-ee-SynapseKit-multi-estate-mount
+HEAD 501cdaf4631ebe4914e8bdd79a37d7ea9d844623
+branch refs/heads/unit/SynapseKit/multi-estate-mount
+
+worktree /Users/bob/devlop/team-moot/workcrews/SynapseKit/mootx01-ee-SynapseKit-one-store-per-storage
+HEAD ed14d230aa6c9a335e9208faa266d59ba090b4e9
+branch refs/heads/unit/SynapseKit/one-store-per-storage
+
+worktree /Users/bob/devlop/team-moot/workcrews/SynapseKit/mootx01-ee-SynapseKit-one-store-step3
+HEAD 994fe2fb64e609d2cd9fee7d094ded6c1aca5518
+branch refs/heads/unit/SynapseKit/one-store-step3
+
+worktree /Users/bob/devlop/team-moot/workcrews/SynapseKit/mootx01-ee-SynapseKit-raw-distance-lossless
+HEAD ade985d2047f523f1c21da57c7098c7081c01cae
+branch refs/heads/unit/SynapseKit/raw-distance-lossless
+
+worktree /Users/bob/devlop/team-moot/workcrews/SynapseKit/mootx01-ee-SynapseKit-review-items-contract
+HEAD 4323085a31211707b9eb6c9ab1ac93891fa7f474
+branch refs/heads/unit/SynapseKit/review-items-contract
+
+worktree /Users/bob/devlop/team-moot/workcrews/SynapseKit/mootx01-ee-SynapseKit-review-items-core
+HEAD b73c1f9b65edb543169679cc5269c814cd982283
+branch refs/heads/unit/SynapseKit/review-items-core
+
+worktree /Users/bob/devlop/team-moot/workcrews/SynapseKit/mootx01-ee-SynapseKit-review-items-tests
+HEAD b58e9445080c3327a4ab6b1a4967b0d4e977a795
+branch refs/heads/unit/SynapseKit/review-items-tests
+
+worktree /Users/bob/devlop/team-moot/workcrews/SynapseKit/mootx01-ee-SynapseKit-shadow-reclaim-guard
+HEAD f8e88c81243cf25c1c371f4be53282c61b2200b4
+branch refs/heads/unit/SynapseKit/shadow-reclaim-guard
+
+worktree /Users/bob/devlop/team-moot/workcrews/tooling/mootx01-ee-exchange-tooling
+HEAD 1ab5184ccea8aca255eb7a6df46583315697bc84
+branch refs/heads/lane/tooling
+
+worktree /Users/bob/devlop/team-moot/workcrews/tooling/mootx01-ee-tooling-agent-hook-defects
+HEAD 8964dc94909eb9e3ee01154395532b9a332eb281
+branch refs/heads/unit/tooling/agent-hook-defects
+
+worktree /Users/bob/devlop/team-moot/workcrews/tooling/mootx01-ee-tooling-comment-review-1017
+HEAD a9286e2789c300aa73262c97201f0787cae8c7c5
+branch refs/heads/unit/tooling/comment-review-1017
+
+worktree /Users/bob/devlop/team-moot/workcrews/tooling/mootx01-ee-tooling-comment-trim
+HEAD c638bc7814156fcdb8cbfede25be576d54c399f9
+branch refs/heads/unit/tooling/comment-trim
+
+worktree /Users/bob/devlop/team-moot/workcrews/tooling/mootx01-ee-tooling-ee-path-citations
+HEAD 339424a6626e3a9a0dc78570991b460fcc0a7ac8
+branch refs/heads/unit/tooling/ee-path-citations
+
+worktree /Users/bob/devlop/team-moot/workcrews/tooling/mootx01-ee-tooling-kit-licence-removal
+HEAD 66e871e0100e3c459fd32911d57f72212cfb4ec2
+branch refs/heads/unit/tooling/kit-licence-removal
+
+worktree /Users/bob/devlop/team-moot/workcrews/tooling/mootx01-ee-tooling-private-doc-citations
+HEAD b89de8adecd52419d608141e3d162b064917c7c8
+branch refs/heads/unit/tooling/private-doc-citations
+
+worktree /Users/bob/devlop/team-moot/workcrews/tooling/mootx01-ee-tooling-private-doc-stems
+HEAD 4910ba2eda50a3a511b7b2fb1e16af42d39fe512
+branch refs/heads/unit/tooling/private-doc-stems
+
+worktree /Users/bob/devlop/team-moot/workcrews/tooling/mootx01-ee-tooling-venue-licence
+HEAD c1d02801d1097412b47c911b2c4701acf0cfac37
+branch refs/heads/unit/tooling/venue-licence
+
+worktree /Users/bob/devlop/team-moot/workcrews/VaultKit/mootx01-ee-exchange-VaultKit
+HEAD 169c3fbbc8f33a359770bd99176cae06bb549c2e
+branch refs/heads/lane/VaultKit
+

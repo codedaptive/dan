@@ -1,0 +1,51 @@
+SWEEP STATUS 2026-10-25T14:39:31  targets [10, 30, 50]  (n = counted samples; '*' = current pair)
+
+R1 request-lead  round 1  target 10
+  * sol-6.1-xhigh      n= 18  stop 67% [44%-84%] $0.366 30.7m 1.16M
+    sol-6.1-high       n=  0  
+    sol-6.1-max        n=  0  
+    sonnet-5.5-high    n=  0  
+    sonnet-5.5-xhigh   n=  0  
+    sol-6.1-low        n=  0  
+    sonnet-5.5-medium  n=  0  
+    opus-5.5-medium    n=276  stop 18% [14%-24%] $1.874 52.3m 2.17M  (baseline)
+    sol-6.1-medium     n= 34  stop 71% [54%-83%] $0.196 23.0m 0.59M  (baseline)
+  -> switch sol-6.1-xhigh -> sol-6.1-high (round 1, target 10)
+
+R2 preflight-checker  round 1  target 10
+    sol-6.1-xhigh      n= 16  stop 31% [14%-56%] $0.447 6.8m 1.05M
+  * sol-6.1-high       n=  3  stop 33% [6%-79%] $0.387 5.8m 0.90M
+    sol-6.1-max        n=  0  
+    sonnet-5.5-high    n=  0  
+    sonnet-5.5-xhigh   n=  0  
+    sol-6.1-low        n=  0  
+    sonnet-5.5-medium  n=  0  
+    opus-5.5-medium    n=202  stop 11% [8%-16%] $1.535 4.6m 2.71M  (baseline)
+    sol-6.1-medium     n= 87  stop 25% [17%-35%] $0.356 6.0m 1.47M  (baseline)
+  -> keep sol-6.1-high: 3/10
+
+R3 test-runner  round 1  target 10
+  * haiku-5.5-high     n= 10  $0.011 1.3m 0.25M
+    haiku-5.5-xhigh    n=  0  
+    sonnet-5.5-low     n=  0  
+    sonnet-5.5-medium  n=  0  
+    opus-5.5-low       n=  0  
+    sol-6.1-low        n=  0  
+    haiku-5.5-low      n=1052  $0.006 0.8m 0.13M  (baseline)
+    haiku-5.5-medium   n= 41  $0.008 1.9m 0.19M  (baseline)
+    haiku-5.5-max      n=125  $0.039 3.5m 0.57M  (baseline)
+  -> switch haiku-5.5-high -> haiku-5.5-xhigh (round 1, target 10)
+
+R4 port-mapper  round 1  target 10
+  * haiku-5.5-high     n= 16  $0.067 6.9m 1.95M
+    haiku-5.5-max      n=  0  
+    sonnet-5.5-low     n=  0  
+    sonnet-5.5-medium  n=  0  
+    opus-5.5-low       n=  0  
+    sol-6.1-low        n=  0  
+    luna-6.0-xhigh     n=  0  
+    haiku-5.5-medium   n=324  $0.036 3.4m 1.20M  (baseline)
+    haiku-5.5-xhigh    n=  0    (baseline)
+  -> switch haiku-5.5-high -> haiku-5.5-max (round 1, target 10)
+
+APPLIED 3 switch(es); agents rebuilt, routing checked, installed in team-moot at 2026-10-25T14:39:31
