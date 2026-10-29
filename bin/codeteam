@@ -3919,6 +3919,18 @@ def _worktrees(repo: Path):
 _CWDS = None
 
 
+def _unit_open(team, branch) -> bool:
+    """A unit worktree's branch (unit/<lane>/<feature>) whose feature is not approved: its work is still
+    going on, maybe by a lead that is a subagent of the coordinator. Such a process's working directory is
+    the coordinator's, so _someone_inside cannot see it, and a unit cut from the lane tip has no commit of
+    its own until the lead's first one, so it looks landed (CW3 again, tooling 2026-10-28). Only approval
+    (retire_approved) or `codeteam retire` removes it."""
+    if not branch.startswith("unit/"):
+        return False
+    f = branch.rsplit("/", 1)[-1]
+    return not team.get("features", {}).get(f, {}).get("approved")
+
+
 def _someone_inside(path: Path) -> bool:
     """A process whose working directory is in this worktree."""
     global _CWDS
@@ -4030,6 +4042,8 @@ def sweep_landed_worktrees(t: Team, team, dry_run: bool, only_lane: str = ""):
             return None
         branch = str(tr.get("branch", "")).removeprefix("refs/heads/")
         if branch.startswith(("snap/", "pin/", "lane/")):
+            return None
+        if _unit_open(team, branch):
             return None
         if not (rp.startswith(tuple(d + "/" for d in lane_dirs)) or "/.claude/worktrees/" in rp):
             return None
@@ -4303,7 +4317,7 @@ def sweep_builds_and_units(t: Team, team, dry_run: bool):
             if _someone_inside(path):
                 continue
             # A unit worktree in a lane folder whose branch is in the lane's standing worktree.
-            if lane and branch and not locked and "/.claude/worktrees/" not in rp:
+            if lane and branch and not locked and "/.claude/worktrees/" not in rp and not _unit_open(team, branch):
                 swt = str(lane_wt(t, lane, team["lanes"][lane]))
                 merged = subprocess.run(["git", "-C", swt, "merge-base", "--is-ancestor", branch, "HEAD"]).returncode == 0
                 clean = not subprocess.run(["git", "-C", rp, "status", "--porcelain", "--untracked-files=no"],
