@@ -332,3 +332,6 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
     - Checked on moot without changing anything: PersistenceKit has 0 commits waiting (95 counted before), CorpusKit
       6 (82 before), mootx01 1 (84 before).
     - Tested: two push-ups in a row on a throwaway team; the second carries only its own commit and trailers.
+74. **K-764: squashes never carry Request: or Worktree:** (option a). Those trailers are working records that `accept`
+    writes on lane commits, and working records must not cross to CE. They stay on the lane commits, where the
+    sweeps read them. A squash carries only trailers the lane wrote itself.
