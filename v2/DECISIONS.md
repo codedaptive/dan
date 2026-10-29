@@ -335,3 +335,9 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
 74. **K-764: squashes never carry Request: or Worktree:** (option a). Those trailers are working records that `accept`
     writes on lane commits, and working records must not cross to CE. They stay on the lane commits, where the
     sweeps read them. A squash carries only trailers the lane wrote itself.
+75. **CW3 again: the sweeps never remove a unit worktree whose feature is not approved.**
+    - What happened: tooling's units were removed with their leads still working. A lead runs as a subagent inside its
+      coordinator's process, so the "someone inside" check, which looks at process working directories, cannot see
+      it. And a unit cut from the lane tip has no commit of its own yet, so it looks landed.
+    - Only approval (retire_approved) or `codeteam retire` removes a unit now. All 8 unit worktrees in moot are
+      protected.
