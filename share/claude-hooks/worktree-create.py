@@ -36,20 +36,36 @@ if r.returncode:
     sys.exit(f"worktree-create: git worktree add failed for {dest}")
 mark = common / "worktree-hook"; mark.mkdir(exist_ok=True)
 (mark / name).write_text(head + "\n")
-# Warm a zone lane's new worktree before the lead gets it (BUILD-REBUILD 2.3, 2026-10-23):
-# `make warm` copies the Rust build folder and compiles the zone's tests through the
-# caches, so the lead starts built and rebuilds only what it changes. Mechanical: no agent,
-# no tokens. Only for a zone lane with the Swift cache switch on (team-moot on this Mac);
-# a failed warm is logged and never blocks the worktree.
+# Warm a zone lane's new worktree (BUILD-REBUILD 2.3, 2026-10-23): `make warm` copies the Rust build folder and
+# compiles the zone's tests through the caches, so the lead rebuilds only what it changes. Mechanical: no agent,
+# no tokens. Only for a zone lane with the Swift cache switch on (team-moot on this Mac).
+# It runs DETACHED (2026-10-29): run inside this hook it held the Agent call that made the worktree, so a
+# coordinator starting a lead was deaf to its mail for the whole warm, up to the 840 s timeout (106 of 107 lead
+# starts with a warm held the session over a minute; none without). The hook takes the worktree's warm lock
+# before it returns, the detached warm holds it until done, and codeteam-slot makes any build in that worktree
+# wait for it, so the lead's first build reuses the warm's work instead of racing it.
 zone = os.environ.get("CODETEAM_ZONE", "")
 if team and zone not in ("", ".") and os.environ.get("MOOT_SWIFT_XCODE") == "1":
+    import fcntl
     log = dest.parent / f"warm-{name}.log"
+    gd = subprocess.run(["git", "-C", str(dest), "rev-parse", "--path-format=absolute", "--git-dir"],
+                        capture_output=True, text=True).stdout.strip()
     try:
-        with open(log, "w") as f:
-            rc = subprocess.run(["make", "--no-print-directory", "warm"], cwd=dest, stdout=f, stderr=subprocess.STDOUT,
-                                stdin=subprocess.DEVNULL, timeout=840).returncode
-    except (subprocess.TimeoutExpired, OSError) as e:
-        rc = f"{type(e).__name__}"
-    if rc:
-        sys.stderr.write(f"worktree-create: make warm ended with {rc} (see {log}); the worktree is usable, unwarmed\n")
+        fd = os.open(str(Path(gd) / "codeteam-warm.lock"), os.O_CREAT | os.O_RDWR, 0o644)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        os.set_inheritable(fd, True)
+        warm = ("import subprocess, sys\n"
+                "with open(sys.argv[2], 'w') as f:\n"
+                "    try:\n"
+                "        rc = subprocess.run(['make', '--no-print-directory', 'warm'], cwd=sys.argv[1], stdout=f,\n"
+                "                            stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=840).returncode\n"
+                "    except Exception as e:\n"
+                "        rc = type(e).__name__\n"
+                "    print(f'warm ended: {rc}', file=f)\n")
+        subprocess.Popen([sys.executable, "-c", warm, str(dest), str(log)], pass_fds=(fd,), start_new_session=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         env=dict(os.environ, CODETEAM_WARMING="1"))
+        os.close(fd)        # the warm holds the lock now
+    except OSError as e:
+        sys.stderr.write(f"worktree-create: warm not started ({e}); the worktree is usable, unwarmed\n")
 print(dest)

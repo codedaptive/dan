@@ -240,6 +240,19 @@ class Team:
         tmp.write_text(json.dumps(st, indent=1, sort_keys=True))
         tmp.replace(self.state_path())
 
+    def session_env(self, key):
+        """`[v2.session_env.<session>]`: environment for one session only, added after the team's [env]
+        (2026-10-29: CLAUDE_AUTO_BACKGROUND_TASKS tried on one lane before the team). The session is named
+        by its key or its display name; a value of "" removes a team variable for that session."""
+        tab = self.cfg.get("session_env", {})
+        s = self.session(key)
+        names = {key} | ({s.display, s.agent} if s else set())
+        out = {}
+        for name, vals in tab.items():
+            if name in names:
+                out.update({k: str(v) for k, v in vals.items()})
+        return out
+
     def keep_awake(self):
         """Sessions never ended for being idle: the orchestrator and any designer (the sessions the user
         talks to; v1 never typed into them), plus `[v2] keep_awake`."""
@@ -370,6 +383,11 @@ class Team:
             # herdr: the launcher execs claude, but say which agent this is anyway.
             "HERDR_AGENT": "claude",
         })
+        for k, v in self.session_env(s.key).items():
+            if v == "":
+                env.pop(k, None)
+            else:
+                env[k] = t.expand(v)
         if self.retry_watchdog:
             # Claude Code's unattended retry mode waits out 429/529 errors and usage limits itself
             # (v1 typed a resume line after a backoff instead).

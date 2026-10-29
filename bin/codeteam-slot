@@ -86,11 +86,36 @@ def take_slot():
     return None
 
 
+def wait_for_warm():
+    """A worktree codeteam is still warming (worktree-create.py runs `make warm` detached and holds the worktree's
+    warm lock until it ends): a build there waits for it, then reuses its work instead of racing it (2026-10-29).
+    The warm's own builds carry CODETEAM_WARMING and never wait."""
+    if os.environ.get("CODETEAM_WARMING"):
+        return
+    import subprocess
+    gd = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-dir"], capture_output=True, text=True).stdout.strip()
+    lock = Path(gd) / "codeteam-warm.lock" if gd else None
+    if not lock or not lock.exists():
+        return
+    fd = os.open(lock, os.O_RDWR)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("This worktree is still being warmed (codeteam's make warm, started when it was created). "
+                  "Waiting for it; this build then reuses its work.", file=sys.stderr, flush=True)
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            print("Warm finished. Starting.", file=sys.stderr, flush=True)
+    finally:
+        os.close(fd)
+
+
 def main():
     name, args = sys.argv[1], sys.argv[2:]
     tool = real_tool(name)
     if os.environ.get("CODETEAM_SLOT_HELD") or not gated(name, args):
         os.execv(tool, [tool, *args])
+    wait_for_warm()
     (RUN / "queue").mkdir(parents=True, exist_ok=True)
     me = RUN / "queue" / f"{time.time_ns()}-{os.getpid()}"
     me.touch()

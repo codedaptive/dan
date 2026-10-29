@@ -402,3 +402,36 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
     - `.codegraph/` added to info/exclude of every team repo (moot, codegraph, forge, aimodel, bench), so CodeGraph's
       own `.codegraph/.gitignore` never shows in `git status`. It was also written to the real fulcrum's exclude by a
       loop over the manifests and removed at once, its file restored byte for byte.
+83. **Coordinators hear their mail while a lead runs** (mission "a coordinator hears its mail while a lead is
+    running", 2026-10-29). Two causes found, both fixed; neither was the one the mission expected.
+    - **Cause 1: the WorktreeCreate hook's `make warm` held the Agent call.** A lead gets its own worktree, and
+      worktree-create.py ran `make warm` (copy cargo-target, compile the zone's tests) inside the hook, with an
+      840 s timeout. The Agent call cannot return until the hook does, whatever run_in_background says. Of moot's
+      141 async lead starts since 10-28 22:00, 106 of the 107 with a warm log held the coordinator over a minute, and
+      none of the 34 without one did; the ~15-minute group is the 840 s timeout. codegraph (no warm) held 0 s.
+      Fix: the hook takes a warm lock in the worktree's git dir, starts the warm detached holding it, and returns at
+      once (tested: hook 1 s with a 20 s warm). codeteam-slot makes any swift, cargo or xcodebuild run in that
+      worktree wait for the warm to end, so the lead's first build reuses the warm's work instead of racing it (the
+      warm's own builds carry CODETEAM_WARMING and do not wait). Not taken: dropping warm-build from the hook (the
+      lead would compile cold-ish every time); only copying in the hook (the lead's build would race the copy).
+      Not yet measured live: moot is halted. On its restart: `python3 -I v2/tools/agentgap.py moot <since>`.
+    - **Cause 2: herdr shows a session `working` while a background agent it started runs.** v2 delivered only to
+      idle or done, so a coordinator whose lead ran in the background was deaf for the lead's whole run, its own turn
+      long over. Live on codegraph: host, queries and resolution held 5, 7 and 9 messages, the oldest 3 h. Fix: a
+      session herdr shows working whose transcript ends with Claude Code's end-of-turn record (or a hand-run slash
+      command) is "between turns" and takes its mail; nothing else changes for it (no idle exit, no swap). A
+      delivery counts as run when its [codeteam] prompt appears in the transcript (herdr's counters do not move
+      while a background agent runs); one that never shows is put back as before. Tested on a scratch session
+      (answers in 1-2 s with a 7-minute background agent running) and live: the loop restart delivered all 21 held
+      messages to the three lanes at once and each started a turn. `[v2] deliver_between_turns = false` turns it off.
+    - **Not taken: CLAUDE_AUTO_BACKGROUND_TASKS=1 (the mission's fix A).** Tested on a scratch session: it moves a
+      main-session Agent call to the background at 120 s and the queued mail then arrives, as read, but it also
+      moved a lead's own child call to the background at 120 s (lead → child, both run_in_background false). That
+      breaks "children below the lead return in the foreground", so it is not set anywhere. The per-session
+      environment it needed stays: `[v2.session_env.<session>]` (a value of "" removes a team variable).
+    - **Not taken: typing into a session in the middle of an Agent call (the mission's fix B as written).** herdr
+      accepts the prompt and Claude Code queues it, but hands it over only when the Agent call returns: a prompt
+      sent 30 s into a 7-minute foreground agent arrived after 6.5 minutes. Delivery between turns (cause 2) is the
+      form of B that works.
+    - Found on the way: codegraph runs without CLAUDE_CODE_FORK_SUBAGENT=0, and its leads' children came back async
+      160 times. Left for Bob: setting it matches moot's rule for leads.

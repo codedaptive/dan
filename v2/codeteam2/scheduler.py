@@ -54,6 +54,54 @@ def ts():
     return time.time()
 
 
+LOCAL_COMMAND = ("<command-name>", "<local-command-stdout>", "<local-command-stderr>", "<local-command-caveat>")
+
+
+def _local_command(r):
+    c = (r.get("message") or {}).get("content")
+    text = c if isinstance(c, str) else ""
+    return text.lstrip().startswith(LOCAL_COMMAND)
+
+
+def transcript_state(path, tail=400_000):
+    """("ended" | "in-turn" | "?", epoch of the last [codeteam] prompt in the session or None), from the end of a
+    Claude Code transcript. A turn has ended when its last record is the end-of-turn system record."""
+    import json
+    try:
+        size = os.path.getsize(path)
+        with open(path, "rb") as f:
+            f.seek(max(0, size - tail))
+            lines = f.read().decode("utf-8", "ignore").splitlines()
+    except OSError:
+        return "?", None
+    state, prompt = None, None
+    for line in reversed(lines):
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        t = r.get("type")
+        if state is None:
+            if t == "system" and r.get("subtype") in ("turn_duration", "stop_hook_summary"):
+                state = "ended"
+            elif t == "user" and _local_command(r):
+                state = "ended"         # a slash command run by hand (/mcp): it starts no turn
+            elif t in ("user", "assistant"):
+                state = "in-turn"
+        if prompt is None and t == "user":
+            c = (r.get("message") or {}).get("content")
+            text = c if isinstance(c, str) else " ".join(b.get("text", "") for b in c if isinstance(b, dict)) \
+                if isinstance(c, list) else ""
+            if text.lstrip().startswith("[codeteam]"):     # codeteam's prompts; not a task notification
+                try:
+                    prompt = dt.datetime.fromisoformat(r["timestamp"].replace("Z", "+00:00")).timestamp()
+                except (KeyError, ValueError):
+                    prompt = 0.0
+        if state is not None and prompt is not None:
+            break
+    return state or "?", prompt
+
+
 def _kind(item):
     return item[2] if len(item) > 2 else ""
 
@@ -98,12 +146,14 @@ def last_mids(rec):
 
 
 def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_min, gather_s=GATHER_S,
-         warm_s=WARM_S, held=frozenset(), idle_exit_min=0, keep_awake=frozenset()):
+         warm_s=WARM_S, held=frozenset(), idle_exit_min=0, keep_awake=frozenset(), between_turns=frozenset()):
     """sessions: [(key, kind)]; status: key -> absent|idle|done|working|blocked|unknown;
     pending: key -> [(mid, ts_epoch[, kind[, ride]])] oldest first; st: key -> dict (state_since,
     starting_at, delivered_at, awaiting_turn, last_mids, alerted); held: sessions the user put on
     hold (never started or prompted; their mail waits); idle_exit_min: a session idle this long with
-    nothing waiting is ended (0: never), except those in keep_awake. Returns actions:
+    nothing waiting is ended (0: never), except those in keep_awake; between_turns: sessions herdr shows
+    working whose own turn has ended (a background lead keeps herdr's status at working): they take mail like a
+    ready session, and nothing else (no idle exit, no swap). Returns actions:
     ("start", key), ("deliver", key, (mid, ...)), ("redeliver", key, (mid, ...)), ("stop", key),
     ("confirm_exit", key), ("alert", key, minutes)."""
     acts = []
@@ -180,7 +230,7 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     # the smoke run, 2026-10-24).
     for k in kinds:
         s = status.get(k)
-        if s in READY and pending.get(k) and k not in leaving:
+        if (s in READY or k in between_turns) and pending.get(k) and k not in leaving:
             if g(k, "starting_at") and not g(k, "first_turn_seen") and now - g(k, "starting_at") < START_GRACE_S:
                 # Not proven yet. A session ready and quiet for READY_STABLE_S, well after its start, has run
                 # its first turn too (a resumed session's short turn can pass uncounted by herdr while it is
@@ -201,7 +251,7 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     for k in kinds:
         mids = last_mids(st.get(k, {}))
         if g(k, "awaiting_turn") and mids and now - (g(k, "delivered_at") or 0) >= TURN_GRACE_S \
-                and status.get(k) in READY:
+                and (status.get(k) in READY or k in between_turns):
             acts.append(("redeliver", k, mids))
 
     # Blocked too long: say so once.
@@ -406,6 +456,35 @@ class Runtime:
         else:
             self.log(f"confirm exit {s.display}: unexpected dialog left for a person")
 
+    def transcript(self, rec):
+        """The session's Claude Code transcript (~/.claude/projects/<dir>/<sid>.jsonl; a resume appends to it)."""
+        sid = rec.get("sid")
+        if not sid:
+            return None
+        p = rec.get("transcript")
+        if p and os.path.basename(p) == f"{sid}.jsonl" and os.path.exists(p):
+            return p
+        import glob
+        hits = sorted(glob.glob(os.path.expanduser(f"~/.claude/projects/*/{sid}.jsonl")), key=os.path.getmtime)
+        if hits:
+            rec["transcript"] = hits[-1]
+            return hits[-1]
+        return None
+
+    def between_turns(self, k, rec, now):
+        """True when the session's own turn has ended though herdr shows it working: the last record of its
+        transcript is Claude Code's end-of-turn record (turn_duration or stop_hook_summary). A background agent
+        it started keeps herdr at working for that agent's whole run, which held its mail (2026-10-29: Coord-host
+        and Coord-queries working for an hour with their turns ended). After a delivery, the session counts as
+        between turns only once its transcript shows no prompt since: the prompt has not started a turn."""
+        p = self.transcript(rec)
+        if not p:
+            return False
+        state, last_prompt = transcript_state(p)
+        if rec.get("awaiting_turn") and last_prompt and last_prompt >= (rec.get("delivered_at") or 0) - 2:
+            rec["awaiting_turn"] = False         # the delivered prompt is in its transcript: it ran
+        return state == "ended"
+
     def message_text(self, s: Session, msgs):
         """The prompt for one runtime command (typed as is) or for one or more messages."""
         if isinstance(msgs, dict) or hasattr(msgs, "keys"):
@@ -568,11 +647,18 @@ class Runtime:
             pending.setdefault(m["target"], []).append((m["id"], t, m["kind"], m["ride"]))
         sessions = {s.key: s for s in self.team.sessions()}
         held = {k for k in sessions if getattr(self.team, "held", lambda _k: False)(k)}
+        between = set()
+        if getattr(self.team, "cfg", {}).get("deliver_between_turns", True):
+            for k in sessions:
+                rec = st.get(k, {})
+                if status.get(k) == "working" and k not in held and (pending.get(k) or rec.get("awaiting_turn")):
+                    if self.between_turns(k, rec, now):
+                        between.add(k)
         acts = plan([(k, s.kind) for k, s in sessions.items()], status, pending, st, now,
                     self.team.cap, self.team.swap_idle_min, self.team.blocked_alert_min,
                     gather_s=getattr(self.team, "gather_s", GATHER_S), warm_s=getattr(self.team, "warm_s", WARM_S),
                     held=held, idle_exit_min=getattr(self.team, "idle_exit_min", 0),
-                    keep_awake=getattr(self.team, "keep_awake", lambda: set())())
+                    keep_awake=getattr(self.team, "keep_awake", lambda: set())(), between_turns=between)
         if (self.team.dir / "down").exists() or getattr(self.team, "halted", lambda: False)():
             # `codeteam2 down` is ending the team (the loop prompted a lane in the same second down sent it
             # /exit: plugin smoke run, 2026-10-25), or the user halted it (team/HALTED): start and type

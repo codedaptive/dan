@@ -1,5 +1,8 @@
 """codeteam v2 unit tests: the loop's rules (plan), the loop itself against a fake herdr, and the
 message store. No herdr needed."""
+import datetime as dt
+import json
+import os
 import sys
 import tempfile
 import time
@@ -264,6 +267,47 @@ SCREEN_SUGGESTION = ("\x1b[0m\x1b[38;2;136;136;136m─────────�
                      "  \x1b[0m\x1b[38;2;153;153;153m[Sonnet 5.5] smoke-project\x1b[0m\n")
 SCREEN_TYPED = SCREEN_SUGGESTION.replace("\x1b[2mSmoke task 4", "please also check the")
 SCREEN_EMPTY = SCREEN_SUGGESTION.replace("\x1b[2mSmoke task 4", "")
+
+
+class BetweenTurnsTests(unittest.TestCase):
+    """A session herdr shows working because of a background agent it started, its own turn over, takes its
+    mail (2026-10-29: coordinators with background leads were deaf for the leads' whole run)."""
+
+    def test_plan_delivers_between_turns_and_nothing_else(self):
+        pend = {"a": [(1, NOW - 5)]}
+        acts = P(status={"a": "working"}, pending=pend, between_turns={"a"})
+        self.assertEqual(delivered(acts, "a"), [(1,)])
+        self.assertFalse(delivered(P(status={"a": "working"}, pending=pend), "a"))
+        # never stopped for idleness or a swap: its background work is running
+        acts = P(status={"a": "working"}, pending={}, between_turns={"a"}, idle_exit_min=1,
+                 st={"a": {"state_since": NOW - 7200}})
+        self.assertFalse([x for x in acts if x[0] == "stop"])
+
+    def test_prompt_that_never_ran_is_put_back(self):
+        st = {"a": {"awaiting_turn": True, "delivered_at": NOW - 60, "last_mids": [4]}}
+        acts = P(status={"a": "working"}, pending={}, st=st, between_turns={"a"})
+        self.assertIn(("redeliver", "a", [4]), [(x[0], x[1], list(x[2])) for x in acts if x[0] == "redeliver"])
+
+    def test_transcript_state(self):
+        from codeteam2.scheduler import transcript_state
+        rows = [{"type": "user", "timestamp": "2026-10-29T22:00:00Z", "message": {"content": "[codeteam] #1 hi"}},
+                {"type": "assistant", "timestamp": "2026-10-29T22:00:02Z", "message": {"content": [{"type": "text", "text": "ok"}]}},
+                {"type": "system", "subtype": "turn_duration", "timestamp": "2026-10-29T22:00:03Z"}]
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:
+            f.write("\n".join(json.dumps(r) for r in rows) + "\n")
+        state, prompt = transcript_state(f.name)
+        self.assertEqual(state, "ended")
+        self.assertAlmostEqual(prompt, dt.datetime(2026, 10, 29, 22, 0, tzinfo=dt.timezone.utc).timestamp())
+        with open(f.name, "a") as g:      # a task notification starts a turn: in turn, and not our prompt
+            g.write(json.dumps({"type": "user", "timestamp": "2026-10-29T22:05:00Z",
+                                "message": {"content": "<task-notification>done</task-notification>"}}) + "\n")
+        state, prompt2 = transcript_state(f.name)
+        self.assertEqual((state, prompt2), ("in-turn", prompt))
+        with open(f.name, "a") as g:      # then someone runs /mcp by hand: no turn
+            g.write(json.dumps({"type": "user", "timestamp": "2026-10-29T22:06:00Z",
+                                "message": {"content": "<local-command-stdout>Reconnected</local-command-stdout>"}}) + "\n")
+        self.assertEqual(transcript_state(f.name)[0], "ended")
+        os.unlink(f.name)
 
 
 class ScreenTests(unittest.TestCase):
