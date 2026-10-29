@@ -2121,8 +2121,10 @@ def push_range(wt, tgt, lane):
     return [f"{tgt}..HEAD"]
 
 
-# Trailers codeteam writes on a squash itself; the squashed commits' own are carried (PC1).
-OWN_TRAILERS = {"feature", "features", "lane", "untested", "squashes"}
+# Trailers codeteam writes itself, which a squash never carries: the squash's own (Feature, Lane, Untested,
+# Squashes) and accept's working records (Request, Worktree: K-764, Bob 2026-10-28, option a). Everything a
+# lane wrote, such as push-checks' reasons, is carried (PC1).
+OWN_TRAILERS = {"feature", "features", "lane", "untested", "squashes", "request", "worktree"}
 
 
 def carried_trailers(repo, rng):
