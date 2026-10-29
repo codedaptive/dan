@@ -418,7 +418,8 @@ class Team:
                  "[ \"$(cat .claude/.gitignore 2>/dev/null)\" = '*' ] && rm -f .claude/settings.local.json",
                  f"mkdir -p {shlex.quote(str(t.scratchpad(s.key)))} {shlex.quote(str(t.ledger(s.key) / 'memory' / 'auto'))}"]
         lines += [f"export {k}={shlex.quote(str(v))}" for k, v in env.items()]
-        lines += [f'export PATH="/opt/homebrew/bin:$HOME/.local/bin:{CT_HOME}/bin:{V2_DIR}/bin:$PATH"',
+        # codeteam's bin first, as v1 does: its swift, cargo and xcodebuild take the compile slots.
+        lines += [f'export PATH="{CT_HOME}/bin:{V2_DIR}/bin:/opt/homebrew/bin:$HOME/.local/bin:$PATH"',
                   "exec " + " ".join(shlex.quote(x) for x in [v1.CLAUDE_BIN, *flags])]
         path = self.dir / "launch" / f"{s.key}.sh"
         path.write_text("\n".join(lines) + "\n")
