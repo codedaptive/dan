@@ -152,7 +152,7 @@ class PlanTests(unittest.TestCase):
         # idle exit: not while held in a view; the same lane in its main view is ended
         long_idle = {"a": {"state_since": NOW - 7 * 3600, **view}}
         acts = P(status={"a": "idle"}, st=long_idle, idle_exit_min=360)
-        self.assertNotIn(("stop", "a", "idle"), acts)
+        self.assertFalse(stops(acts, "a"))
         acts = P(status={"a": "idle"}, st={"a": {"state_since": NOW - 7 * 3600}}, idle_exit_min=360)
         self.assertIn(("stop", "a", "idle"), acts)
 
@@ -171,7 +171,7 @@ class PlanTests(unittest.TestCase):
         # idle exit: not while a draft is in its input box
         long_idle = {"a": {"state_since": NOW - 7 * 3600, **draft}}
         acts = P(status={"a": "idle"}, st=long_idle, idle_exit_min=360)
-        self.assertNotIn(("stop", "a", "idle"), acts)
+        self.assertFalse(stops(acts, "a"))
 
     def test_swap_and_over_cap_pass_over_a_lane_on_hold(self):
         """A lane the user put on hold stays as it is: the cap swap and the over-cap pass take another idle lane,
@@ -761,7 +761,7 @@ class RideAndExitPlanTests(unittest.TestCase):
               "b": {"state_since": NOW - 3600}}
         acts = P(status={"a": "idle", "orc": "idle", "b": "idle"}, st=st, idle_exit_min=360, keep_awake={"orc"})
         self.assertIn(("stop", "a", "idle"), acts)
-        self.assertNotIn(("stop", "orc", "idle"), acts)               # the user talks to it
+        self.assertFalse(stops(acts, "orc"))                  # the user talks to it
         self.assertFalse(stops(acts, "b"))                    # idle only an hour
         acts = P(status={"a": "idle"}, st=st, idle_exit_min=360, pending={"a": [(1, NOW, "NOTE", 0)]})
         self.assertFalse(stops(acts, "a"))                    # mail waiting
