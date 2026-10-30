@@ -24,8 +24,11 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
   not by recipient):
   - READY from `codeteam ready`: to the other deciders (deciders(t) minus the sender).
   - A lane's push-up PUSHED: to the orchestrator only (the guard and the waiting lanes are already told separately).
-  - PUSHED for integration or main, and the discard NOTE: to the guard (to the orchestrator when the team has no guard).
-  Designers get no automatic message; they are told about their own requests only.
+  - PUSHED for integration, and the discard NOTE: to the guard (to the orchestrator when the team has no guard).
+  - PUSHED for main: the same, plus each managed backporter, which ships main when that PUSHED lands.
+  Designers, managed or external, get no automatic message, the promote note included; they are told about their
+  own requests only.
+- Amended 2026-10-30 (K-12): the backporter on main's PUSHED and the external designers' promote note, as built.
 - Why: v2 prompts every awake staff session with a message to `all` (scheduler.py:570), which decision 11 ruled out:
   "with prompts, a broadcast would interrupt everyone; v2 delivers to one session".
 - Done by: the cli lane (bin/codeteam:2321, 2445, 2512, 2564, 2601). Gate: a test that each of these posts names
