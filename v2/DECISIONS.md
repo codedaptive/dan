@@ -490,3 +490,8 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
     repo-designer and spec-guard, match their sessions so an agent file can't override the launch model). The Sol
     [env] mappings and gpt_context_tokens are gone. Designer-Codegraph had moved its conversation to Claude Code's
     background-sessions view, where /exit does nothing; it was ended with ctrl+c twice.
+89. **A session's herdr name doesn't repeat the team's name** (Bob, 2026-10-30: codegraph-designer, not
+    codegraph-designer-codegraph). agent_name drops a trailing "-<team>" from the key: Designer-Codegraph,
+    Designer-Codeteam, Designer-Moot and Designer-Forge become <team>-designer. Display names, folders and mail
+    addresses are unchanged. The one such pane open (codegraph's) was renamed in herdr before its loop restarted,
+    so the loop found its running designer and started no second one; the others get the new name at their next start.
