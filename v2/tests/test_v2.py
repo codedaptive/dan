@@ -268,6 +268,34 @@ SCREEN_SUGGESTION = ("\x1b[0m\x1b[38;2;136;136;136m─────────�
 SCREEN_TYPED = SCREEN_SUGGESTION.replace("\x1b[2mSmoke task 4", "please also check the")
 SCREEN_EMPTY = SCREEN_SUGGESTION.replace("\x1b[2mSmoke task 4", "")
 
+# The bottom of a Claude Code screen with its agent list below the input box, trimmed from two captures
+# (2026-10-29, Coord-model-cost-analysis): the rules are shortened, the box, status and agent-list lines
+# are as captured, lines end \r\n as herdr sends them. The shown view's row is marked ⏺ (bold), the
+# others ◯ (greyed by colour, not SGR 2); `main` is the session's own conversation. In SCREEN_SUBAGENT_VIEW the pane shows
+# request-lead's view: anything typed there goes to that agent, not to the session.
+SCREEN_SUBAGENT_VIEW = (
+    ("\x1b[0m\x1b[38;2;8;145;178m────────────────────────────────────────\x1b[0m\x1b[38;2;0;0;0m\x1b[48;2;8;145;178m Lead reviewer-replay request \x1b[0m\x1b[38;2;8;145;178m─\x1b[0m\r\n")
+    + ("❯\xa0\x1b[0m\x1b[2mMessage @request-lead…\x1b[0m\r\n")
+    + ("\x1b[0m\x1b[38;2;8;145;178m────────────────────────────────────────\x1b[0m\r\n")
+    + ("  \x1b[0m\x1b[38;2;153;153;153m[Opus 5.5] 63k tok  $21.09  Effort: medium  Questions: 1\x1b[0m\r\n")
+    + ("  \x1b[0m\x1b[38;2;153;153;153m-- INSERT --\x1b[0m \x1b[0m\x1b[38;2;255;107;128m⏵⏵ bypass permissions on\x1b[0m\x1b[38;2;153;153;153m (shift+tab to cycle) · ← 23 agents\x1b[0m\r\n")
+    + ("\r\n")
+    + ("\x1b[0m\x1b[38;2;153;153;153m  ◯ main\x1b[0m\r\n")
+    + ("\x1b[0m\x1b[1m  ⏺ request-lead       Lead reviewer-replay request\x1b[0m" + " " * 147 + "\x1b[0m\x1b[1mwaiting\x1b[0m\r\n")
+    + ("\x1b[0m\x1b[38;2;153;153;153m  └ ◯ change-reviewer\x1b[0m  \x1b[0m\x1b[38;2;153;153;153mRe-review reviewer-replay round 2\x1b[0m" + " " * 126 + "\x1b[0m\x1b[38;2;153;153;153m6m 54s · ↓ 85.2k tokens\x1b[0m")
+)
+SCREEN_MAIN_VIEW = (
+    ("\x1b[0m\x1b[38;2;136;136;136m──────────────────────────────────────── Coord-model-cost-analysis ─\x1b[0m\r\n")
+    + ("❯\xa0\r\n")
+    + ("\x1b[0m\x1b[38;2;136;136;136m────────────────────────────────────────\x1b[0m\r\n")
+    + ("  \x1b[0m\x1b[38;2;153;153;153m[Opus 5.5] 163k tok  $25.99  Effort: medium  Questions: 1\x1b[0m\r\n")
+    + ("  \x1b[0m\x1b[38;2;153;153;153m-- INSERT --\x1b[0m \x1b[0m\x1b[38;2;255;107;128m⏵⏵ bypass permissions on\x1b[0m\x1b[38;2;153;153;153m (shift+tab to cycle) · ← 23 agents\x1b[0m\r\n")
+    + ("  \r\n")
+    + ("\x1b[0m\x1b[1m  ⏺ main\x1b[0m\r\n")
+    + ("\x1b[0m\x1b[38;2;153;153;153m  ◯ request-lead (+1)  Lead calibrate-candidates" + " " * 150 + "waiting\x1b[0m\r\n")
+    + ("\x1b[0m\x1b[38;2;153;153;153m  ◯ request-lead (+1)\x1b[0m  \x1b[0m\x1b[38;2;153;153;153mLead normcost-pushed\x1b[0m" + " " * 155 + "\x1b[0m\x1b[38;2;153;153;153mwaiting\x1b[0m")
+)
+
 
 class BetweenTurnsTests(unittest.TestCase):
     """A session herdr shows working because of a background agent it started, its own turn over, takes its
@@ -325,6 +353,19 @@ class ScreenTests(unittest.TestCase):
         from codeteam2 import screen
         self.assertIn("API Error", screen.api_error("⏺ done\n  ⎿  API Error: 529 Overloaded\n"))
         self.assertIsNone(screen.api_error("⏺ We talked about a 429 earlier.\n"))
+
+    def test_agent_view(self):
+        from codeteam2 import screen
+        self.assertEqual(screen.agent_view(SCREEN_SUBAGENT_VIEW), "request-lead")
+        self.assertIsNone(screen.agent_view(SCREEN_MAIN_VIEW))
+        self.assertIsNone(screen.agent_view(SCREEN_SUGGESTION))           # no agent list, a faint suggestion
+        self.assertIsNone(screen.agent_view(SCREEN_TYPED))
+        # No agent list: Claude Code's faint `Message @<name>…` placeholder alone says whose view it is.
+        faint = SCREEN_SUGGESTION.replace("Smoke task 4", "Message @kong…")
+        self.assertEqual(screen.agent_view(faint), "kong")
+        # The same words at normal intensity are a person's draft, not a view.
+        typed = SCREEN_SUGGESTION.replace("\x1b[2mSmoke task 4", "Message @kong…")
+        self.assertIsNone(screen.agent_view(typed))
 
 
 class LoopTests(unittest.TestCase):
@@ -457,6 +498,124 @@ class LoopTests(unittest.TestCase):
         text = self.herdr.prompts[0][1]
         self.assertTrue(text.startswith("[codeteam] #"), text)
         self.assertIn("ANSWER Kong", text)
+
+    def test_no_typing_into_a_subagent_view(self):
+        """While the pane shows a subagent's view, a prompt would go to that agent, not the session: nothing
+        is typed, and the mail waits untouched for the main view."""
+        self.herdr.screen = SCREEN_SUBAGENT_VIEW
+        m = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "for the session, not its lead")
+        self.rt.tick()
+        self.assertEqual(self.herdr.prompts, [])
+        self.assertEqual(self.store.get(m)["state"], "queued")
+        self.assertEqual(self.store.get(m)["attempts"], 0)
+        self.assertFalse(self.team.state["a"].get("awaiting_turn"))
+        self.herdr.screen = SCREEN_MAIN_VIEW                   # someone went back to the main conversation
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 1)
+        self.assertEqual(self.store.get(m)["state"], "delivered")
+        # a subagent's view (where /exit would reach that agent, not the session): stop waits too
+        self.herdr.screen = SCREEN_SUBAGENT_VIEW
+        self.assertFalse(self.rt.stop(self.team._sessions[0], self.team.state))
+        self.assertNotIn(("a", "/exit"), self.herdr.prompts)
+
+    def test_held_mail_waits_for_a_change(self):
+        """Held mail is not prompted again tick after tick: it goes back to the queue when the session's
+        herdr status changes (or it completes a turn)."""
+        self.rt.tick()                                         # a's status is known (idle) before the mail
+        m = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "x")
+        self.store.mark(m, "held", "agent_blocked")
+        self.rt.tick()
+        self.rt.tick()
+        self.assertEqual(self.herdr.prompts, [])
+        self.assertEqual(self.store.get(m)["state"], "held")
+        self.herdr.status["a"] = "working"
+        self.rt.tick()
+        self.herdr.status["a"] = "idle"
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 1)
+        self.assertEqual(self.store.get(m)["state"], "delivered")
+
+    def no_turn_notes(self, mid):
+        rows = self.store.db.execute("SELECT body FROM messages WHERE target='orc'").fetchall()
+        return [r["body"] for r in rows if f"could not get #{mid} " in r["body"]]
+
+    def test_no_turn_note_goes_once(self):
+        s = self.team._sessions[0]
+        m = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "x")
+        for _ in range(3):
+            self.store.mark(m, "delivered")
+        self.rt.redeliver(s, [m], {"a": {"last_mids": [m], "awaiting_turn": True}})
+        self.assertEqual(self.store.get(m)["state"], "held")
+        self.assertEqual(len(self.no_turn_notes(m)), 1)
+        # released, prompted, and again no turn: held again, and orc is not told a second time
+        self.store.mark(m, "queued")
+        self.store.mark(m, "delivered")
+        self.rt.redeliver(s, [m], {"a": {"last_mids": [m], "awaiting_turn": True}})
+        self.assertEqual(self.store.get(m)["state"], "held")
+        self.assertEqual(len(self.no_turn_notes(m)), 1)
+
+    def test_redeliver_leaves_a_dropped_message(self):
+        s = self.team._sessions[0]
+        m = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "x")
+        self.store.mark(m, "delivered")
+        self.store.mark(m, "dropped")
+        self.rt.redeliver(s, [m], {"a": {"last_mids": [m], "awaiting_turn": True}})
+        self.assertEqual(self.store.get(m)["state"], "dropped")
+        self.assertEqual(self.no_turn_notes(m), [])
+
+    def test_redeliver_does_not_resurrect_a_drop_after_its_read(self):
+        """redeliver reads the row as delivered, then another process drops it before redeliver writes:
+        the drop holds, and orc gets no NOTE."""
+        from unittest import mock
+        s = self.team._sessions[0]
+        for attempts in (1, 3):
+            m = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "x")
+            for _ in range(attempts):
+                self.store.mark(m, "delivered")
+            stale = self.store.get(m)
+            self.store.mark(m, "dropped")
+            with mock.patch.object(self.store, "get", lambda mid, row=stale: row):
+                self.rt.redeliver(s, [m], {"a": {"last_mids": [m], "awaiting_turn": True}})
+            self.assertEqual(self.store.get(m)["state"], "dropped", attempts)
+            self.assertEqual(self.no_turn_notes(m), [], attempts)
+
+    def test_held_mail_released_when_the_loop_starts(self):
+        """A loop start is a change: held mail for a lane that stays absent gets one more chance, and the
+        lane is started with it, instead of waiting for a status change that never comes."""
+        self.herdr.status["b"] = "absent"
+        m = self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "held before the restart")
+        self.store.mark(m, "held", "agent_blocked")
+        self.rt.tick()
+        self.assertIsNotNone(self.team.launched)
+        self.assertEqual(self.team.launched[0], "b")
+        self.assertIn("held before the restart", self.team.launched[1])
+        self.assertEqual(self.store.get(m)["state"], "delivered")
+
+    def test_loop_start_release_retried_after_it_fails(self):
+        """A loop-start release that raises (sqlite "database is locked") does not mark the session seen:
+        the next tick of the same Runtime releases the held mail and starts the absent lane with it."""
+        import sqlite3
+        from unittest import mock
+        self.herdr.status["b"] = "absent"
+        m = self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "held across a locked release")
+        self.store.mark(m, "held", "agent_blocked")
+        real, failed = self.store.release, []
+
+        def release(k, why):
+            if k == "b" and not failed:
+                failed.append(k)
+                raise sqlite3.OperationalError("database is locked")
+            return real(k, why)
+        with mock.patch.object(self.store, "release", release):
+            with self.assertRaises(sqlite3.OperationalError):
+                self.rt.tick()
+            self.assertEqual(self.store.get(m)["state"], "held")
+            self.rt.tick()
+        self.assertEqual(failed, ["b"])
+        self.assertIsNotNone(self.team.launched)
+        self.assertEqual(self.team.launched[0], "b")
+        self.assertIn("held across a locked release", self.team.launched[1])
+        self.assertEqual(self.store.get(m)["state"], "delivered")
 
 
 class RideAndExitPlanTests(unittest.TestCase):
@@ -670,13 +829,106 @@ class StoreTests(unittest.TestCase):
             s.mark(a, "delivered")
             self.assertEqual([m["id"] for m in s.pending("a")], [b])
             s.mark(b, "held", "agent_blocked")
-            self.assertEqual([m["id"] for m in s.pending("a")], [b])
+            self.assertEqual([m["id"] for m in s.pending("a")], [])          # held: not the loop's to deliver
+            self.assertEqual([m["id"] for m in s.pending("a", held=True)], [b])
             self.assertEqual(s.get(a)["kind"], "REQUEST")
             self.assertEqual(s.counts()["a"], {"delivered": 1, "held": 1})
             self.assertEqual([m["id"] for m in s.after(0)], [a])     # runtime commands are not team messages
             log = (Path(d) / "messages.log").read_text()
             self.assertIn("do x", log)
             self.assertNotIn("/compact", log)
+
+    def test_drop_reports_per_id(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = Store(Path(d) / "m.db")
+            q, h, aw, dl, gone = (s.add("general", "Orc", "NOTE", "Coord-a", "a", f"m{i}") for i in range(5))
+            s.mark(h, "held", "agent_blocked")
+            s.mark(aw, "delivered")             # delivered, its turn not yet seen: still droppable
+            s.mark(dl, "delivered")             # delivered and taken: it is the session's now
+            s.drop([gone], "earlier")
+            got = s.drop([q, h, aw, dl, gone, 9999], "by hand", awaiting={aw})
+            self.assertEqual({k: got[k] for k in (q, h, aw)}, {q: "dropped", h: "dropped", aw: "dropped"})
+            for mid in (dl, gone, 9999):
+                self.assertIsInstance(got[mid], str)
+                self.assertTrue(got[mid])
+                self.assertNotEqual(got[mid], "dropped", mid)
+            self.assertEqual(s.get(dl)["state"], "delivered")
+            self.assertEqual(s.get(gone)["note"], "earlier")    # an already dropped row is left as it was
+            self.assertEqual({s.get(x)["state"] for x in (q, h, aw, gone)}, {"dropped"})
+
+    def test_mark_only_from_leaves_a_changed_row(self):
+        """A write conditioned on the state the caller read does not overwrite a drop made since."""
+        with tempfile.TemporaryDirectory() as d:
+            s = Store(Path(d) / "m.db")
+            mid = s.add("general", "Orc", "NOTE", "Coord-a", "a", "x")
+            s.mark(mid, "delivered")
+            s.mark(mid, "dropped")
+            s.mark(mid, "queued", only_from="delivered")
+            self.assertEqual(s.get(mid)["state"], "dropped")
+
+
+class CliDropTests(unittest.TestCase):
+    """`codeteam2 drop`: one line per id, a non-zero exit when any id was not dropped, and a dropped message
+    that was awaiting its turn leaves the session's state so the loop does not put it back."""
+
+    def setUp(self):
+        import copy
+        self.d = tempfile.TemporaryDirectory()
+        self.team = FakeTeam(self.d.name, ["a", "b"])
+        # cmd_drop must save what it changes: what it reads is a copy
+        self.team.load_state = lambda: copy.deepcopy(self.team.state)
+        self.store = Store(Path(self.d.name) / "m.db")
+        self.rt = Runtime(self.team, log=lambda *_: None, herdr=FakeHerdr({"a": "idle", "b": "working"}),
+                          store=self.store)
+
+    def tearDown(self):
+        self.store.db.close()
+        self.d.cleanup()
+
+    def drop(self, *ids):
+        import contextlib
+        import io
+        from codeteam2.cli import cmd_drop
+        out, code = io.StringIO(), None
+        with contextlib.redirect_stdout(out):
+            try:
+                cmd_drop(self.team, self.rt, SimpleNamespace(ids=[f"#{i}" for i in ids], note=""))
+            except SystemExit as e:
+                code = e.code
+        return out.getvalue(), code
+
+    def test_reports_each_id_and_fails_when_one_is_not_dropped(self):
+        q = self.store.add("general", "Orc", "NOTE", "Coord-a", "a", "waiting")
+        dl = self.store.add("general", "Orc", "NOTE", "Coord-a", "a", "taken")
+        self.store.mark(dl, "delivered")
+        out, code = self.drop(q, dl)
+        self.assertNotIn(code, (None, 0), out)
+        lines = out.splitlines()
+        self.assertEqual(len([ln for ln in lines if f"#{q}" in ln]), 1, out)
+        dl_lines = [ln for ln in lines if f"#{dl}" in ln]
+        self.assertEqual(len(dl_lines), 1, out)
+        self.assertRegex(dl_lines[0], r"(?i)\bnot\b|delivered|cannot|can't", out)
+        self.assertEqual(self.store.get(q)["state"], "dropped")
+        self.assertEqual(self.store.get(dl)["state"], "delivered")
+
+    def test_awaiting_message_leaves_the_session_state(self):
+        aw = self.store.add("general", "Orc", "NOTE", "Coord-a", "a", "prompted, no turn yet")
+        self.store.mark(aw, "delivered")
+        self.team.state = {"a": {"last_mids": [aw], "awaiting_turn": True}}
+        out, code = self.drop(aw)
+        self.assertIn(code, (None, 0), out)
+        self.assertEqual(self.store.get(aw)["state"], "dropped")
+        self.assertEqual(self.team.state["a"]["last_mids"], [])
+        self.assertFalse(self.team.state["a"]["awaiting_turn"])
+
+    def test_repeated_id_is_dropped_once(self):
+        q = self.store.add("general", "Orc", "NOTE", "Coord-a", "a", "waiting")
+        out, code = self.drop(q, q)
+        self.assertIn(code, (None, 0), out)
+        self.assertEqual(self.store.get(q)["state"], "dropped")
+        lines = [ln for ln in out.splitlines() if f"#{q}" in ln]
+        self.assertTrue(lines, out)
+        self.assertTrue(all("dropped (kept on record" in ln for ln in lines), out)
 
 
 if __name__ == "__main__":

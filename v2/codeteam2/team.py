@@ -87,7 +87,8 @@ class Team:
         # A session idle this long with nothing waiting is ended, except those the user talks to
         # (keep_awake). v1's tick did this at 6 h. 0: never.
         self.idle_exit_min = float(self.cfg.get("idle_exit_h", 6)) * 60
-        # Hold a session's mail while its input box holds unsent text; tell Bob after draft_alert_min.
+        # typing_guard: hold a session's mail while its input box holds unsent text. draft_alert_min: tell Bob
+        # when mail has waited this long behind unsent text or a subagent's view.
         self.typing_guard = bool(self.cfg.get("typing_guard", True))
         self.draft_alert_min = float(self.cfg.get("draft_alert_min", 10))
         # v1's patrol checks, every patrol_min (0: off); findings ride along, never wake.

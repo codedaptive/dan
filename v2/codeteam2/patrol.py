@@ -25,7 +25,7 @@ def findings(team, status, st, store, now=None):
     now = now or time.time()
     t, tj = team.t, team.team_json()
     pending = {}
-    for m in store.pending():
+    for m in store.pending(held=True):
         pending[m["target"]] = pending.get(m["target"], 0) + 1
     idle_min = v1.PATROL_IDLE_MIN
     flags = []

@@ -10,7 +10,9 @@
     codeteam2 status <manifest>             every session's real state and its mail
     codeteam2 tail <manifest>               follow the team's messages live
     codeteam2 compact-now <manifest> <name> [transcript]   /compact, then the resume line, when idle
-    codeteam2 drop <manifest> <id...> [--note TEXT]   take waiting messages out of the queue (kept on record)
+    codeteam2 drop <manifest> <id...> [--note TEXT]   take messages out of the queue (kept on record): queued,
+                                            held, or prompted and still awaiting their turn; says per id,
+                                            exits 1 when any id was not dropped
     codeteam2 ensure-loop <manifest>        start herdr's server and the loop if the team is up and they are not
                                             (run every minute by v1's cron wake for a team on v2)
     codeteam2 down <manifest> [--close]     end every session; --close removes the workspace
@@ -24,7 +26,7 @@ import sys
 import time
 
 from .herdr import HerdrError
-from .scheduler import READY, Runtime
+from .scheduler import READY, Runtime, last_mids
 from .store import RUNTIME
 from .team import CODETEAM2, Team, v1
 
@@ -122,9 +124,32 @@ def cmd_ensure_loop(team, rt, a):
 
 
 def cmd_drop(team, rt, a):
-    ids = [int(x.lstrip("#")) for x in a.ids]
-    rt.store.drop(ids, a.note or "dropped by hand")
-    print(f"dropped {', '.join('#%d' % i for i in ids)} (kept on record in the store)")
+    """Drop messages by id, one line per distinct id (a repeated id counts once), exit 1 when any was not
+    dropped. A message prompted and still
+    awaiting its turn (in a session's last_mids with awaiting_turn) is dropped too, and taken out of that
+    session's state so the loop does not put it back. The loop may save an older state over this one; its
+    redeliver leaves a message that is no longer delivered, so the drop holds either way."""
+    ids = list(dict.fromkeys(int(x.lstrip("#")) for x in a.ids))      # de-duplicated, order kept
+    st = team.load_state()
+    recs = [r for r in st.values() if isinstance(r, dict) and r.get("awaiting_turn")]
+    awaiting = {mid for r in recs for mid in last_mids(r)}
+    got = rt.store.drop(ids, a.note or "dropped by hand", awaiting=awaiting)
+    for mid in ids:
+        print(f"#{mid} dropped (kept on record in the store)" if got[mid] == "dropped" else f"#{mid} {got[mid]}")
+    gone = {mid for mid, r in got.items() if r == "dropped"}
+    changed = False
+    for r in recs:
+        left = [mid for mid in last_mids(r) if mid not in gone]
+        if len(left) == len(last_mids(r)):
+            continue
+        r.update({"last_mids": left, "last_mid": None})
+        if not left:
+            r["awaiting_turn"] = False
+        changed = True
+    if changed:
+        team.save_state(st)
+    if len(gone) < len(ids):
+        sys.exit(1)
 
 
 def cmd_say(team, rt, a):
@@ -194,7 +219,7 @@ def cmd_watch(team, rt, a):
         sys.exit(f"unknown session {a.name}")
     deadline = time.time() + (float(a.timeout) if a.timeout else 3600)
     while True:
-        rows = [m for m in rt.store.pending(s.key) if m["kind"] != RUNTIME]
+        rows = [m for m in rt.store.pending(s.key, held=True) if m["kind"] != RUNTIME]
         if rows or a.now or time.time() > deadline:
             break
         time.sleep(2)
@@ -246,7 +271,7 @@ def cmd_sleep(team, rt, a):
         print(f"{s.display}: not running")
     elif status in READY or a.force:
         if not rt.stop(s, st):
-            print(f"{s.display}: not ended (unsent text in its input box, or herdr refused); try again")
+            print(f"{s.display}: not ended (unsent text in its input box, its pane shows a subagent's view, or herdr refused); try again")
         team.save_state(st)
     else:
         print(f"{s.display} is {status}; it is ended once idle (or use --force)")
@@ -276,6 +301,8 @@ def cmd_status(team, rt, a):
             notes.append("HELD")
         if rec.get("draft_since"):
             notes.append(f"TYPING {int((now - rec['draft_since']) / 60)}m (mail held)")
+        if rec.get("view_since"):
+            notes.append(f"SHOWS {rec.get('view')}'s VIEW {int((now - rec['view_since']) / 60)}m (mail held)")
         if rec.get("api_error"):
             notes.append(f"API ERROR: {rec['api_error'][:60]}")
         print(f"  {s.display:22} {status:9} {dur:>6}  {c.get('queued', 0) + c.get('held', 0):>7} "
