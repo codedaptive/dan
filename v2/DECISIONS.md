@@ -473,16 +473,23 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
       counting held mail toward the notification. Leaving the view does not release held mail (a status change, a
       completed turn or a loop start does), so the hold is not what keeps it waiting and the notice ("the mail
       follows") would not be true of it.
-      A lane held in a subagent's view at the cap (Kong K-14): the swap at the lane cap (`max_awake_lanes`) and the
-      over-cap pass skip a lane whose state records a subagent view (`screen_hold`'s `view`) and take the next idle
-      one; idle exit (`idle_exit_h`) skips it. The held lane itself is still never sent /exit (`stop` returns False
-      while `screen_hold` sees the view) and keeps its slot while the view lasts. Before plan, the tick re-reads
-      the screen of every running session recorded in a view, so the record clears when someone goes back to its
-      main conversation. What notices it: herdr's sidebar `hold` token (`agent view`), the log line once per
-      episode, and Bob's notification after draft_alert_min when real mail is queued for it.
+      A lane held in a subagent's view or by a draft at the cap (Kong K-14): the swap at the lane cap
+      (`max_awake_lanes`) and the over-cap pass skip a lane whose state records a subagent view (`screen_hold`'s
+      `view`) or a draft (`draft_since`) and take the next idle one; idle exit (`idle_exit_h`) skips it. The held
+      lane itself is still never sent /exit (`stop` returns False while `screen_hold` sees the view or the draft)
+      and keeps its slot while the hold lasts. Before plan, the tick re-reads the screen of every running session
+      recorded with a view or a draft, so the record clears when someone goes back to its main conversation or
+      sends or clears the text. What notices it: herdr's sidebar `hold` token (`agent view` or `typing`), the log
+      line once per episode, and Bob's notification after draft_alert_min when real mail is queued for it.
+      Drafts are passed over too (Orc-Codeteam #457, request hold-leftovers): a draft makes stop refuse just as a
+      view does, so an idle lane with a draft would be picked as the swap victim every tick and block every swap.
       Not taken: (a) keep picking the oldest idle lane (K-14: a held oldest lane is picked every tick and blocks
-      every swap); (b) a time-based give-up on a held lane; (c) skipping lanes with a draft too: a draft also makes
-      stop refuse, but it is a person at the pane, usually short-lived, and the order named the view only.
+      every swap); (b) a time-based give-up on a held lane.
+    - **A session not running holds nothing** (request hold-leftovers). The view and draft records clear on every
+      tick the session is absent, so herdr's sidebar `hold` token and `codeteam2 status` stop showing them, and
+      `codeteam2 status` shows the TYPING and VIEW notes only for a session herdr shows running (its state file
+      may be stale while the loop is down). Not taken: clearing only on the change to absent (a state file saved
+      with the session already absent would keep it).
     - **Held mail waits for a change.** `Store.pending()` returns queued mail only (`held=True` adds held rows, for
       counts: patrol, `watch`, the sidebar). `Store.release(target, note)` puts a session's held rows back to queued;
       the loop calls it when the session's herdr status changes or its completion_seq grows on the same terminal.

@@ -85,7 +85,8 @@ class Team:
         # By default this follows the cache lifetime the team's sessions are launched with.
         self.warm_s = float(self.cfg.get("warm_s", default_warm_s(t.m.get("session_cache_ttl", "1h"))))
         # A session idle this long with nothing waiting is ended, except those the user talks to
-        # (keep_awake) and one whose pane shows a subagent's view. v1's tick did this at 6 h. 0: never.
+        # (keep_awake) and one whose pane shows a subagent's view or whose input box holds unsent text. v1's
+        # tick did this at 6 h. 0: never.
         self.idle_exit_min = float(self.cfg.get("idle_exit_h", 6)) * 60
         # typing_guard: hold a session's mail while its input box holds unsent text. draft_alert_min: tell Bob,
         # once per episode, when unsent text or a subagent's view has held the session this long while real
