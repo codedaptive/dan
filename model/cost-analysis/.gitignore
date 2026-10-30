@@ -2,3 +2,6 @@ spend.json
 runs.pkl
 calls.pkl
 __pycache__/
+normcost2.out
+calibration.csv
+effort-curve.txt
