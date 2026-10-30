@@ -3,8 +3,10 @@ result.json. Nothing compares fingerprints yet: the results folder that refuses 
 differs (spec Rules) is not built (README.md "Known limits").
 
 The hash covers the built agent file's bytes, every other file the setup installs (rules, skills, dependent
-agents), the model field, the effort field, and the harness texts that shape the run but are not installed files:
-run.py passes the verdict-only prompt line, the sandbox profile and the --disallowedTools list.
+agents), the model field, the effort field, and the harness texts that shape the run but are not installed files
+(harness_texts): the verdict-only prompt line, the sandbox profile, the swift shim (rr/swiftshim.py) and the
+--disallowedTools list. The shim is hashed as its template, with @REAL@ unfilled, not as the file installed in the run
+root, so where swift is installed does not change the fingerprint (round 1 hashed it the same way).
 """
 from __future__ import annotations
 
@@ -12,6 +14,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
+
+from .swiftshim import SWIFT_SHIM
 
 
 def _sha256(path: Path) -> str:
@@ -44,3 +48,11 @@ def fingerprint(agent_file, extra_files, model, effort, harness: dict[str, str] 
     }
     canon = json.dumps(doc, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
     return hashlib.sha256(canon.encode()).hexdigest()
+
+
+def harness_texts(prompt_line: str, sandbox_profile: str, disallowed, swift_shim: str = SWIFT_SHIM) -> dict[str, str]:
+    """The harness texts run.py fingerprints, by name. The names and values are round 1's literal dict
+    (Designer-Model's run.py), so the same setup fingerprints the same here and there; `disallowed` is joined with
+    commas as the --disallowedTools value is."""
+    return {"prompt_line": prompt_line, "sandbox_profile": sandbox_profile, "swift_shim": swift_shim,
+            "disallowed_tools": ",".join(disallowed)}

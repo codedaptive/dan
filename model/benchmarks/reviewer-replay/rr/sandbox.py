@@ -23,13 +23,26 @@ the profile is written in layers:
      and the metadata (stat, not listing or content) of the folders above them and of /private/tmp, so a path
      lookup, a shell's `cd` or Path.resolve() can walk to them and to the run folders;
   6. this run's root and its temp folder, read and write (parameters, so the profile text is the same for every run
-     and can be fingerprinted). Nothing else is writable: the results folder is written by the parent only
-     (rr/results.py), and the build state a run writes (HOME, CARGO_HOME, TMPDIR) is inside these two folders.
+     and can be fingerprinted). The build state a run writes (HOME, CARGO_HOME, TMPDIR) is inside these two folders;
+     the results folder is written by the parent only (rr/results.py);
+  7. writes allowed again: the per-user folder (per_user_dir: the parent of `getconf DARWIN_USER_TEMP_DIR`,
+     /private/var/folders/<..>, symlinks resolved). Swift's build service and xcrun (behind /usr/bin/swift and
+     /usr/bin/make) write their T (temp) and C (cache) folders there, whatever TMPDIR says, and every swift build
+     in a run fails without it. Its reads were already allowed by layer 1 (no layer-4 tree covers it). This rule
+     holds the one path in the profile text that depends on the user (the rest are fixed paths or the
+     RUN_ROOT/RUN_TMP parameters), so the profile is the same for every run of one user on one machine with the
+     same answers and cases folders.
+     build_profile refuses a per-user folder that overlaps a layer-4 tree (ProfileOverlap), so the answers, the
+     cases and the home folder never become writable through it;
+  8. the pseudo-terminal devices, read, write and ioctl (PTY_RULE): /dev/ptmx and every /dev/ttysNNN. The
+     product's test watcher runs tests under a pseudo-terminal. Devices, no storage. Nothing else is writable.
 
 What it does not cover is in README.md "Run boundary".
 """
 from __future__ import annotations
 
+import functools
+import os
 import subprocess
 from pathlib import Path
 
@@ -72,8 +85,52 @@ DEVICE_WRITE_FILES: tuple[str, ...] = ("/dev/null", "/dev/zero", "/dev/tty", "/d
 DEVICE_WRITE_TREES: tuple[str, ...] = ("/dev/fd",)
 
 # sandbox-exec parameters the profile reads with (param "..."): set per run by sandbox_argv. The only places the run
-# can write besides device files, and the only unix sockets it can connect to besides mDNSResponder.
+# can write besides device files and the per-user folder (layer 7), and the only unix sockets it can connect to
+# besides mDNSResponder.
 PARAMS = ("RUN_ROOT", "RUN_TMP")
+
+GETCONF = "/usr/bin/getconf"
+# Where macOS puts every user's per-user folder (/var/folders is a symlink to /private/var/folders). per_user_dir
+# refuses an answer outside it: a getconf that printed nothing would otherwise give "..", which realpath resolves
+# against the current folder, and the profile would grant writes there.
+PER_USER_BASE = "/private/var/folders/"
+
+
+# Layer 8. The product's test watcher (scripts/moot-test-idle-watch.py) runs tests under a pseudo-terminal: openpty
+# opens /dev/ptmx and then the new /dev/ttysNNN, both read-write, and sets them up by ioctl. Layer 3 denies the
+# writes. Reads and ioctl were already allowed by layer 1 (no layer-4 tree covers /dev); the rule names them anyway
+# because it is byte for byte the line round 1's profile ends with (Designer-Model's live run.py), and the profile
+# is a fingerprinted text. The regex takes every /dev/ttysNNN, not only the run's own: SBPL cannot name a device
+# that does not exist yet (README.md "Run boundary", "Not covered").
+PTY_RULE = '(allow file-read* file-write* file-ioctl (literal "/dev/ptmx") (regex #"^/dev/ttys[0-9]+$"))\n'
+
+
+class ProfileOverlap(ValueError):
+    """The per-user write grant (layer 7) would contain, equal or sit inside a read-denied tree (layer 4)."""
+
+
+@functools.lru_cache(maxsize=None)
+def per_user_dir() -> str:
+    """The per-user folder layer 7 grants writes in: the parent of `getconf DARWIN_USER_TEMP_DIR` (which holds T, C
+    and the rest), symlinks resolved. Asked at the first call, not at import, so importing this module runs nothing;
+    cached because it is fixed for the user. The computation is round 1's (Designer-Model's run.py), kept
+    exactly so the profile text, and with it the fingerprint, matches round 1's. RuntimeError when getconf fails,
+    prints nothing or a relative path, or the result is not under PER_USER_BASE."""
+    res = subprocess.run([GETCONF, "DARWIN_USER_TEMP_DIR"], capture_output=True, text=True, timeout=10)
+    out = res.stdout.strip()
+    if res.returncode != 0 or not out or not out.startswith("/"):
+        raise RuntimeError(f"getconf DARWIN_USER_TEMP_DIR: exit {res.returncode}, output {res.stdout!r} "
+                           f"{res.stderr.strip()!r}")
+    d = os.path.realpath(os.path.join(out, ".."))
+    if not d.startswith(PER_USER_BASE):
+        raise RuntimeError(f"per-user folder {d} (from getconf {out!r}) is not under {PER_USER_BASE}")
+    return d
+
+
+def _overlaps(a: str, b: str) -> bool:
+    """Whether two real paths are equal or one lies inside the other."""
+    pa, pb = Path(a), Path(b)
+    return _under(pa, pb) or _under(pb, pa)
 
 
 def _q(p) -> str:
@@ -123,16 +180,30 @@ def read_allowed(path, home: Path = HOME, extra_deny=()) -> bool:
     return not any(_under(p, t) for t in denied_roots(home, extra_deny))
 
 
-def build_profile(home: Path = HOME, allowed_port: int = MINILLM_PORT, extra_deny=()) -> str:
+def build_profile(home: Path = HOME, allowed_port: int = MINILLM_PORT, extra_deny=(), user_dir=None) -> str:
     """The SBPL profile text. `home` is the folder whose reads are an allowlist (production: /Users/bob; the tests
     pass a stand-in). `allowed_port` is the one outbound TCP port (production: the MiniLLM port). `extra_deny` adds
-    trees to layer 4 (run.py passes the answers and cases folders when no denied tree covers them). The text holds no
-    per-run path: RUN_ROOT and RUN_TMP come in as parameters."""
+    trees to layer 4 (run.py passes the answers and cases folders when no denied tree covers them). `user_dir` is
+    the folder layer 7 grants writes in (None: per_user_dir(); the tests pass a stand-in beside a stand-in home).
+    The text holds no per-run path: RUN_ROOT and RUN_TMP come in as parameters. The one path that depends on the
+    user, the per-user folder, is fixed for that user.
+
+    ProfileOverlap when the real path of `user_dir` and of any layer-4 tree are equal or one lies inside the other:
+    layer 7 comes after layers 3 and 4, so inside any layer-4 tree it overlaps it would win over layer 3's write deny
+    and make the answers, the cases or the home folder writable (all of a tree it covers, or the part of one it lies
+    inside), letting the run plant or replace files the profile is meant to keep from it."""
     home = Path(home)
     port = int(allowed_port)
     if not 0 < port < 65536:
         raise ValueError(f"not a TCP port: {allowed_port!r}")
     deny = denied_roots(home, extra_deny)
+    user_dir = per_user_dir() if user_dir is None else str(user_dir)
+    if not user_dir.startswith("/"):
+        raise ValueError(f"per-user folder must be an absolute path: {user_dir!r}")
+    user_real = os.path.realpath(user_dir)
+    for t in deny:
+        if _overlaps(user_real, os.path.realpath(t)):
+            raise ProfileOverlap(f"per-user write grant {user_dir} overlaps the read-denied tree {t}")
     allow_home = home_read_allow(home)
     lines = [
         "(version 1)",
@@ -146,6 +217,8 @@ def build_profile(home: Path = HOME, allowed_port: int = MINILLM_PORT, extra_den
         f"  (literal {_q(MDNS_SOCKET)})",
         *(f'  (subpath (param "{name}"))' for name in PARAMS),
         ")",
+        # Layers 7 (the per-user folder) and 8 (the pseudo-terminal devices) are also writable. This emitted line
+        # is kept as round 1 wrote it, because editing it changes every fingerprint.
         ";; 3. no writes anywhere but device files (and the run folders, layer 6)",
         "(deny file-write*)",
         "(allow file-write*",
@@ -172,7 +245,12 @@ def build_profile(home: Path = HOME, allowed_port: int = MINILLM_PORT, extra_den
         *(f'  (subpath (param "{name}"))' for name in PARAMS),
         ")",
     ]
-    return "\n".join(lines) + "\n"
+    # 7. the per-user folder, writes, and 8. the pseudo-terminal devices. Appended after the joined text, with a
+    # blank line and no comment line before them, because that is the exact text round 1's profile ends with
+    # (Designer-Model's run.py appends f'\n(allow file-write* (subpath "{USER_VAR_DIR}"))\n' and then the pty
+    # rule); the profile is a fingerprinted harness text, so any other spelling would stop this harness's
+    # fingerprints matching round 1's for the same setup.
+    return "\n".join(lines) + "\n" + f"\n(allow file-write* (subpath {_q(user_dir)}))\n" + PTY_RULE
 
 
 def sandbox_argv(profile: Path, run_root: Path, run_tmp: Path, argv: list[str]) -> list[str]:
