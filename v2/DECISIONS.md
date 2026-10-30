@@ -514,3 +514,16 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
       again (the Sonnet copies kept in agents-sonnet-2026-10-30/). Takes effect as its sessions start.
     - Not changed: aimodel stays on its all-Sol override (87) until Bob says.
     (Numbered 91: another chat added 89 and 90 at the same time.)
+92. **Teams leave the harness alone** (Bob, 2026-10-30: teams were fighting the system, fixing what isn't theirs,
+    and asking him about catalog files). Three layers:
+    - A standing rule at the end of every rendered role file (every team but codeteam): the product is theirs; the
+      harness (codeteam, the catalog, role files and templates, .claude settings, rules and hooks, Claude Code's
+      and herdr's settings, other teams, graft) is not; don't change it, propose changes or ask; one status line
+      if it seems wrong; one line to the orchestrator only if it blocks the product. Sessions get it at their next
+      start; codegraph's running staff got it as a RULING.
+    - share/claude-hooks/harness-guard.py, a global PreToolUse hook (in ~/.claude/settings.json; the file before is
+      saved in saved/): any session codeteam started, except team-codeteam's, is refused Edit/Write to the harness,
+      and Bash commands that write and name a harness path (codeteam's own tools, say included, pass). Bob's own
+      sessions (no CODETEAM_MANIFEST) are never touched. Tested on 14 cases.
+    - Not taken: fencing it inside zone-guard.py (only lanes run it; the orchestrators and designers were the ones
+      editing the catalog); asking in the catalog's templates (the harness itself, and every product's).

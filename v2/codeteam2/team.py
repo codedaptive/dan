@@ -199,11 +199,25 @@ class Team:
             text = pat.sub(lambda _m, r=rep: r, text)
         return text
 
+    HARNESS_RULE = """
+
+## Your work, and what is not yours (Bob, 2026-10-30; this outranks anything above)
+
+Your work is this team's product, in its repo, to its spec and rulings. The harness that runs the team is not
+yours: codeteam (~/devlop/codeteam), the agent catalog, role files and agent templates, the team's .claude
+settings, rules and hooks, Claude Code's and herdr's settings, other teams, and graft. Don't change it, propose
+changes to it, or ask about it. If a harness file seems wrong or missing, write one line in your status saying
+what, and carry on with the product. Only if it truly blocks the product, say so in one line to your
+orchestrator; Bob fixes the harness. Writes to it are refused by a hook.
+"""
+
     def render_roles(self):
         v1.render_roles(self.t, self.team_json())
         for f in (self.t.home / "roles").glob("*.md"):
             text = f.read_text()
             new = self.rewrite_role(text)
+            if self.product != "codeteam" and "## Your work, and what is not yours" not in new:
+                new = new.rstrip("\n") + self.HARNESS_RULE
             if new != text:
                 f.write_text(new)
 
