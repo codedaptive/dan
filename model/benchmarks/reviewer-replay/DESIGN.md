@@ -53,9 +53,10 @@ the run gets the brief (rewritten) and its order snapshot (rewritten), and nothi
 starts under `sandbox-exec` with the profile `rr/sandbox.py` builds: no outbound connection but TCP to the MiniLLM
 port, name lookup and unix sockets in its own folders; no read of the home folder (this folder included) but the
 toolchain, the claude binary and codeteam's zone make files; no read of `/private/tmp` outside its own folders; no
-write anywhere but its run root, its temp folder, device files, the per-user folder `/private/var/folders/<..>`
-(Swift's build service and xcrun write there) and the pseudo-terminal devices `/dev/ptmx` and `/dev/ttysNNN` (the
-product's test watcher runs tests under a pseudo-terminal) (README.md "Run boundary").
+write anywhere but its run root, its temp folder, device files, the T and C folders of the per-user folder
+`/private/var/folders/<..>` (Swift's build service and xcrun write there) and the pseudo-terminal devices `/dev/ptmx`
+and `/dev/ttysNNN` (the product's test watcher runs tests under a pseudo-terminal); no read or write of the
+`/dev/ttysNNN` that existed at setup (README.md "Run boundary").
 
 ## cases/cases.json
 
@@ -141,32 +142,59 @@ for fixes to existing behaviour).
   "harness": sorted [[name, sha256(text)]]}`. Independent of the order of `extra_files` and `harness`; changes when
   any byte of any file or harness text, the model, or the effort changes.
   `harness_texts(prompt_line, sandbox_profile, disallowed, swift_shim=SWIFT_SHIM) -> dict`: run.py's harness texts,
-  named as round 1 named them: `prompt_line` (the verdict-only line), `sandbox_profile` (the profile text, which holds
-  no per-run path), `swift_shim` (the shim template, `@REAL@` unfilled, so where swift is installed does not count),
+  named as round 1 named them: `prompt_line` (the verdict-only line), `sandbox_profile` (the profile template, which
+  holds no per-run path and layer 9's stand-in in place of the terminals listed at setup), `swift_shim` (the shim template, `@REAL@` unfilled, so where swift is installed does not count),
   `disallowed_tools` (the list joined with commas).
-- `build_profile(home=HOME, allowed_port=MINILLM_PORT, extra_deny=(), user_dir=None) -> str` (rr/sandbox.py): the
-  SBPL profile.
+- `build_profile(home=HOME, allowed_port=MINILLM_PORT, extra_deny=(), user_dir=None, ttys=None) -> str`
+  (rr/sandbox.py): the SBPL profile.
   Layers, the last match winning: allow default; deny `network-outbound`, then allow `(remote tcp "*:<allowed_port>")`,
   the mDNSResponder socket and unix sockets under the parameters `RUN_ROOT` and `RUN_TMP`; deny every `file-write*`,
-  then allow the device files (`DEVICE_WRITE_FILES`, `/dev/fd`); deny `file-read*` of `home`, `DENY_TREES`
+  then allow the device files (`DEVICE_WRITE_FILES`, `/dev/fd`) (the `;; 3.` comment line says layers 6-8 grant the
+  run folders, the per-user T and C folders and the pty devices again); deny `file-read*` of `home`, `DENY_TREES`
   (`/private/tmp`) and `extra_deny`; allow `file-read*` of `HOME_READ_ALLOW` under `home` (`.rustup`, `.cargo/bin`,
   `.local/share/claude/versions`) and of codeteam's `zone/zone.mk`, `bin/zone-tool`, `bin/swift-test-xcode`,
   `zone/docs/`, and `file-read-metadata` of the folders from `home` down to them and of `/private/tmp`; allow
-  `file-read*` and `file-write*` of `RUN_ROOT` and `RUN_TMP`; then, after a blank line, `(allow file-write* (subpath
-  "<user_dir>"))` and, last, `PTY_RULE`: `(allow file-read* file-write* file-ioctl (literal "/dev/ptmx") (regex
-  #"^/dev/ttys[0-9]+$"))` (openpty needs `/dev/ptmx` and the new `/dev/ttysNNN` read-write; reads and ioctl were
-  already allowed by the first layer and are named for byte parity). Both lines are byte for byte the ones round 1's
-  harness appends (the profile is fingerprinted), and the `;; 3.` comment line is round 1's as written. `user_dir` None
-  means `per_user_dir()`: the parent of `getconf DARWIN_USER_TEMP_DIR`, symlinks resolved, asked at the first call
-  and cached; `RuntimeError` when getconf fails, prints nothing or a relative path, or the result is not under
-  `/private/var/folders/`. Production passes home `/Users/bob` and port 8317; the tests pass a stand-in home, an
-  ephemeral port and a stand-in per-user folder beside the home. Refuses a path holding `"` or `\`, a port outside
-  1..65535, a relative `user_dir`, and (`ProfileOverlap`, a `ValueError`) a `user_dir` whose real path equals, holds
-  or lies inside the real path of any denied tree (home, `/private/tmp`, `extra_deny`): that grant would make the
-  answers, the cases or the home folder writable.
+  `file-read*` and `file-write*` of `RUN_ROOT` and `RUN_TMP`; then a `;; 7.` comment line, `(allow file-write*
+  (subpath "<user_dir>/T") (subpath "<user_dir>/C"))` (Swift's build service and xcrun write only there; `xcrun
+  --show-sdk-path` and `swift --version` work with only T and C writable, K-23), directly followed by `PTY_RULE`:
+  `(allow file-read* file-write* file-ioctl (literal "/dev/ptmx") (regex #"^/dev/ttys[0-9]+$"))` (openpty needs
+  `/dev/ptmx` and the new `/dev/ttysNNN` read-write; reads and ioctl were already allowed by the first layer and are
+  named so the line states the whole grant); last, layer 9 (K-22): a `;; 9.` comment line, then `(deny file-read*
+  file-write*` with one `  (literal "<tty>")` line per tty and `)`, so the run cannot read or type into a terminal
+  that existed at setup. `ttys` None gives the template: the one literal `TTY_STANDIN` (`"@TTYS@"`), valid SBPL that
+  denies nothing real; it is the text the fingerprint hashes, as the swift shim's is with `@REAL@`. `ttys` `[]` gives
+  the comment line and no deny block (a deny with no filter would deny every read and write). Layer 9 does not deny
+  a terminal opened after setup; and a listed terminal that closes before or during the run frees its number, which
+  the kernel gives to the next openpty (lowest free number first), so the run's own pty can land on a denied number
+  and openpty then fails with EPERM. `user_dir` None means `per_user_dir()`: the parent of `getconf
+  DARWIN_USER_TEMP_DIR`, symlinks resolved, asked at the first call and cached; `RuntimeError` when getconf fails,
+  prints nothing or a relative path, or the result is not under `/private/var/folders/`. Production passes home
+  `/Users/bob` and port 8317; the tests pass a stand-in home, an ephemeral port and a stand-in per-user folder beside
+  the home. Refuses a path holding `"` or `\`, a port outside 1..65535, a relative `user_dir`, a tty that does not
+  fullmatch `TTY_RE` (`^/dev/ttys[0-9]+$`; a trailing newline included) (`ValueError`), and (`ProfileOverlap`, a
+  `ValueError`) a `user_dir` whose real path equals, holds or lies inside the real path of any denied tree (home,
+  `/private/tmp`, `extra_deny`): that grant would make the answers, the cases or the home folder writable.
+  `existing_ttys(dev="/dev") -> list[str]`: the full paths, sorted, of the entries of `dev` named `ttys` and digits
+  (not `ttysX`, `ttys1a`, `tty0`, `ptmx`); run.py passes them to build_profile at setup.
   `read_allowed(path, home=HOME, extra_deny=()) -> bool`: whether the profile lets the run read `path` (run folders
   aside). `sandbox_argv(profile, run_root, run_tmp, argv)` prefixes `sandbox-exec -f <profile> -D RUN_ROOT=...
-  -D RUN_TMP=...`; `probe(profile, run_root, run_tmp, argv, ...)` runs one command under it.
+  -D RUN_TMP=...`; `probe(profile, run_root, run_tmp, argv, ...)` runs one command under it, in a new session with
+  stdin from `/dev/null`, so the probe has no controlling terminal (layer 3 allows `/dev/tty`, which would otherwise
+  reach the setup's terminal past layer 9).
+- `GIT = "git"`, `SAFE_FLAGS`, `filter_names(repo=None) -> list[str]`, `argv(repo, *args) -> list[str]`,
+  `run(repo, *args, env=None, check=False) -> CompletedProcess` (rr/gitsafe.py): every git command the harness runs
+  goes through this module, so a checkout or status on a repository the harness did not write runs nothing but git.
+  `SAFE_FLAGS` is `-c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.attributesFile=/dev/null -c
+  submodule.recurse=false`. `filter_names(repo)` lists, sorted and once each, every filter driver configured for
+  `repo` in any scope, read with `git config --null --get-regexp ^filter\.` under `SAFE_FLAGS` in this process's
+  environment; with None the read runs without `-C` and with cwd `/`, so no repository is discovered from the
+  process's working directory and only global and system config are read. `argv(repo, *args)` is `GIT`, `SAFE_FLAGS`, then for each filter name `-c
+  filter.<name>.smudge= -c filter.<name>.clean= -c filter.<name>.process= -c filter.<name>.required=false`, then `-C
+  <repo>` (left out when `repo` is None) and `args`; `ValueError` for a driver name holding `=`. `run` runs that argv
+  with text output captured (`env` None: this process's). A submodule's own config is not read for filter names, so
+  no harness command enters a submodule: `submodule.recurse=false` keeps checkout out, and `warm.restore`'s status
+  passes `--ignore-submodules=all`. Where the repository and work tree are is left to git's discovery from `-C`;
+  `warm.restore`, the one caller on a `.git` it did not write, pins both (below).
 - `private_cargo_home(dest, cargo_dir) -> [TreeCopy]` (rr/cargohome.py): makes `dest` new (mode 0700) and `cp -Rc`s
   into it `<cargo_dir>/registry` and `<cargo_dir>/git`, each only when it is a real folder (a symlink is not
   followed); never `bin/` or `config.toml`. A `cargo_dir` holding neither leaves `dest` empty. `FileExistsError`
@@ -225,11 +253,17 @@ for fixes to existing behaviour).
   and `cargo_home` to `<dst>/cargo-home`, and writes `<dst>/status.json`: `status`, `returncode`, `elapsed_s`,
   `swift_rc` and `rust_rc` (from the log's last `prerun exit swift=N rust=M` line, null when none) and the keys of
   `meta` (case, head, zone); returns it. `restore(template, clone, cargo_home, case_id, head) -> dict`: reads
-  `<template>/status.json` (`SetupError` when missing, unreadable, or its case or head differs), `cp -Rpc`s
-  `<template>/clone` to `clone` and `<template>/cargo-home` to `cargo_home` (`FileExistsError` when either exists;
-  `SetupError` with cp's stderr when a copy fails), runs `git -c core.fsmonitor=false -c core.hooksPath=/dev/null -C
-  <clone> checkout HEAD -- .` and then `status --porcelain --untracked-files=no` with the same flags (`SetupError`
-  when either fails or the status is not empty); returns the status dict.
+  `<template>/status.json` (`SetupError` when missing, unreadable, or its case or head differs), makes `clone` and
+  `cargo_home` absolute (`os.path.abspath`; relative paths are accepted), `cp -Rpc`s `<template>/clone` to `clone`
+  and `<template>/cargo-home` to `cargo_home` (`FileExistsError` when either exists; `SetupError` with cp's stderr
+  when a copy fails), refuses (`SetupError`, before any git command) a `<clone>/.git` that is not a real folder by
+  lstat (a symlink or a `gitdir:` file), that holds a `commondir` entry, or that holds a symlink anywhere below it
+  (`os.walk` with `followlinks=False`, every entry lstat'ed; an unreadable folder is refused too), then runs
+  `checkout HEAD -- .`, `diff-index --cached --name-only -z --ignore-submodules=none HEAD --` (index against HEAD,
+  gitlinks included; any output, unstripped, is a difference, so an all-whitespace path counts) and `status --porcelain --untracked-files=no --ignore-submodules=all`, all through `gitsafe.run`
+  with `--no-replace-objects --git-dir=<clone>/.git --work-tree=<clone>` before the command, so replace refs cannot
+  swap HEAD's objects and a `core.worktree` in the template's config cannot move the checkout (`SetupError` when any
+  of the three fails or the diff-index or status output is not empty); returns the status dict.
 - `make_dir(base, name) -> fd`, `create(dir_fd, name) -> fd`, `write_new(dir_fd, name, data)` (rr/results.py): the
   results folder made new (refused when it exists or `base` is not a real folder of this user) and each file in it
   created new relative to the folder's descriptor (O_CREAT|O_EXCL|O_NOFOLLOW); any refusal raises `ResultsError`.
@@ -299,8 +333,10 @@ new, inside the run root, never through a symlink):
    when it is a regular file, modified before the case's `review_start`, with no forbidden SHA prefix in it; list
    the rest as dangling warnings, and absolute paths outside the run root apart. A `--warm` run's referenced files
    come with the template (the prerun's setup copied and checked them), so step 8 finds them already there;
-9. write the sandbox profile to `<run root>/sandbox.sb` (home `/Users/bob`, port 8317; the answers and cases folders
-   added to its denied trees when the profile would otherwise let the run read them), resolve the claude binary, build
+9. build the sandbox profile template (home `/Users/bob`, port 8317; the answers and cases folders added to its
+   denied trees when the profile would otherwise let the run read them; layer 9 holds the stand-in), list the
+   `/dev/ttysNNN` that exist now (`existing_ttys`), and write the same profile with layer 9 naming them to
+   `<run root>/sandbox.sb` (the report gives their count), resolve the claude binary, build
    the run's environment (`run_env`: KEEP_ENV `PATH`, `USER`, `LANG` with PATH cut to the folders the profile lets the
    run read; HOME, CARGO_HOME and CLAUDE_CONFIG_DIR in the run root; RUSTUP_HOME `~/.rustup`; CARGO_NET_OFFLINE=true;
    TMPDIR and CLAUDE_CODE_TMPDIR the run temp folder; ANTHROPIC_BASE_URL MiniLLM; the zone variables; the model
@@ -313,8 +349,8 @@ new, inside the run root, never through a symlink):
    not permitted"; reading the brief and zone.mk, `curl http://minillm.local:8317/`, `cargo --version`,
    `rustc --version`, `swift --version`, `claude --version` succeed; `make zone-test-status` in the clone reaches
    zone-tool (a read, write or connection the profile let through aborts, exit 3; any other probe not as required
-   aborts, exit 4; xcrun's cache-write lines (not expected, because the profile lets the run write the per-user
-   folder) are left out of the judgement). A profile the builder refuses with `ProfileOverlap` (the per-user
+   aborts, exit 4; xcrun's cache-write lines (not expected, because the profile lets the run write the per-user T
+   and C folders) are left out of the judgement; each probe runs in a new session with stdin from `/dev/null`). A profile the builder refuses with `ProfileOverlap` (the per-user
    folder overlaps the answers, the cases or the home folder) aborts, exit 3;
 10. write the empty MCP config and run `scan_for_shas` over the run root (outside the clone's checkout and the run's
     CARGO_HOME; the SwiftPM cache copies under the run's HOME included, because the `moot-*` filter is by folder
@@ -322,7 +358,7 @@ new, inside the run root, never through a symlink):
     home/swiftpm-cache in this scan; this harness scans it) and `<clone>/.claude/` for
     every forbidden SHA prefix of 7 or more hex digits (any hit aborts, exit 3); a warm clone's build output is not
     scanned (the head's own tests made it);
-11. fingerprint, with `harness_texts` (the verdict-only line, the profile, the swift shim template, the
+11. fingerprint, with `harness_texts` (the verdict-only line, the profile template, the swift shim template, the
     --disallowedTools list);
 12. print the command it would run (`sandbox-exec` with the profile and the RUN_ROOT and RUN_TMP parameters around the
     claude binary, `-p` with the prompt, `--agent change-reviewer`, stream-json output, strict empty MCP config,

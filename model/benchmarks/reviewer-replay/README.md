@@ -92,14 +92,17 @@ the whole process tree it starts: claude, every Bash command and every subagent.
   crates.io).
 - **Writes.** Denies every write, then allows the device files a shell writes to (`/dev/null`, `/dev/zero`,
   `/dev/tty`, `/dev/stdout`, `/dev/stderr`, `/dev/dtracehelper`, `/dev/fd/`), the run root and the run temp folder
-  (the parameters RUN_ROOT and RUN_TMP) and the per-user folder: the parent of `getconf DARWIN_USER_TEMP_DIR`,
-  symlinks resolved (`/private/var/folders/<..>`). Swift's build service and xcrun write their T (temp) and C (cache)
-  folders there whatever TMPDIR says, and every swift build in a run fails without it. The profile builder refuses
-  (exit 3) a per-user folder that equals, holds or lies inside the home folder, `/private/tmp` or the answers and
-  cases folders. Last, the pseudo-terminal devices, read, write and ioctl: `/dev/ptmx` and every `/dev/ttys*`
-  (`/dev/ttys` and digits). The product's test watcher (`scripts/moot-test-idle-watch.py`) runs tests under a
-  pseudo-terminal, and openpty opens `/dev/ptmx` and the new `/dev/ttysNNN` read-write. Nothing else: not
-  `~/.cargo`, not `~/Library`, not the results folder.
+  (the parameters RUN_ROOT and RUN_TMP) and the T (temp) and C (cache) folders of the per-user folder, the parent of
+  `getconf DARWIN_USER_TEMP_DIR`, symlinks resolved (`/private/var/folders/<..>/T` and `/C`). Swift's build service
+  and xcrun write there whatever TMPDIR says, and every swift build in a run fails without it; they write only there
+  (`xcrun --show-sdk-path` and `swift --version` work with only T and C writable), so the per-user folder itself and
+  its other folders (`0/` among them) stay unwritable. The profile builder refuses (exit 3) a per-user folder that
+  equals, holds or lies inside the home folder, `/private/tmp` or the answers and cases folders. Then the
+  pseudo-terminal devices, read, write and ioctl: `/dev/ptmx` and every `/dev/ttys*` (`/dev/ttys` and digits). The
+  product's test watcher (`scripts/moot-test-idle-watch.py`) runs tests under a pseudo-terminal, and openpty opens
+  `/dev/ptmx` and the new `/dev/ttysNNN` read-write. Last, read and write of every `/dev/ttysNNN` that existed at
+  setup are denied again (the terminals of Bob's other sessions; the setup lists them and the report gives the count).
+  Nothing else: not `~/.cargo`, not `~/Library`, not the results folder.
 - **Reads.** Denies the whole home folder `/Users/bob` (this harness and its answers, every worktree, ledger and
   repo under `~/devlop`, `~/.claude`, `~/.ssh`, `~/.config`, `~/Library`, `~/.cargo`, the moot estates, everything),
   all of `/private/tmp` (other run roots and results folders, Claude Code's shared `/private/tmp/claude-<uid>`), and
@@ -108,7 +111,11 @@ the whole process tree it starts: claude, every Bash command and every subagent.
   codeteam's `zone/zone.mk`, `bin/zone-tool`, `bin/swift-test-xcode`, `zone/docs/` (what the clone's `make` reads
   through `MAKEFILES`), plus stat (not listing) of the folders above them and of `/private/tmp`; and the run root and
   run temp folder. The pseudo-terminal rule also names reads of `/dev/ptmx` and `/dev/ttys*`, which the first allow
-  already gave.
+  already gave; the terminals that existed at setup are unreadable (the last rule).
+
+The profile file a run gets differs from the text the fingerprint hashes in one place: the fingerprint takes the
+profile template, whose last rule names the stand-in `@TTYS@` in place of the terminals listed at setup, so the
+fingerprint does not depend on which terminals were open.
 
 **The run's build state is its own.** HOME is `<run root>/home`, CARGO_HOME `<run root>/cargo-home`,
 CLAUDE_CONFIG_DIR `<run root>/claude-config`, TMPDIR and CLAUDE_CODE_TMPDIR the run temp folder; RUSTUP_HOME is
@@ -130,8 +137,9 @@ refuses (exit 4) a URL or copy path holding whitespace, a control character, `"`
 break out of the gitconfig line or cut the URL short, and a URL that is just `.git`, whose bare form would be an
 empty rewrite matching every URL. The setup report lists how many repos were copied, the `moot-*`
 repos left out and the copies with no origin URL (no rewrite). The run reads no shared build cache under the home
-folder and writes none there; it can read and write the per-user caches under `/private/var/folders/<..>/C` (xcrun's
-lookup cache, the Swift build service's caches), which every process of the user shares ("Not covered" below).
+folder and writes none there; it can read and write the per-user T and C folders under `/private/var/folders/<..>`
+(xcrun's lookup cache, the Swift build service's caches), which every process of the user shares ("Not covered"
+below).
 
 **No build output: the run compiles cold.** The setup copies no `cargo-target` and no `DerivedData` into the clone,
 from any worktree, and refuses (exit 4) a clone with a top-level `cargo-target` or `DerivedData` the reviewed head
@@ -161,9 +169,13 @@ exist) and writes `DIR/prerun.log` and `DIR/status.json` (status, exit code, ela
 from that line, case, head, zone). `--warm DIR` makes the same stable run root, refuses a template whose
 `status.json` is missing or names another case or head, copies its clone and CARGO_HOME back to the same paths with
 `cp -Rpc` (copy-on-write, modes and mtimes kept, so cargo and SwiftPM count the output fresh), runs
-`git checkout HEAD -- .` in the clone (from HEAD, not the index, since the prerun could leave changes staged; with
-`core.fsmonitor=false` and `core.hooksPath=/dev/null`, since the prerun's sandboxed tests wrote that `.git` and this
-git runs unsandboxed) and refuses the run when a tracked file still differs from HEAD. The HEAD check and the leak
+`git checkout HEAD -- .` in the clone (from HEAD, not the index, since the prerun could leave changes staged; through
+rr/gitsafe.py, with hooks, fsmonitor, the attributes file, submodule recursion and every filter driver off, and with
+`--git-dir` and `--work-tree` naming the clone, since the prerun's sandboxed tests wrote that `.git` and this git runs
+unsandboxed, and with replace refs ignored; a clone whose `.git` is not a real folder, or holds a `commondir` file or
+a symlink anywhere in it, is refused first) and refuses the run when the index differs from HEAD (`git diff-index
+--cached`, gitlinks included) or a tracked file differs from the index (`git status`, submodules ignored). The HEAD
+check and the leak
 check (steps 2 and 3) run on the restored clone, and step 5's check of the cargo git caches runs on the restored
 CARGO_HOME; the stray build-folder refusal is skipped, since the template's `cargo-target` is expected. The output is
 reused only at the path it was built at, hence the stable root: one run of a case holds it at a time (a second gets
@@ -189,9 +201,10 @@ fail with "Operation not permitted"; reading the brief and zone.mk, `curl http:/
 HTTP status proves the route), `cargo --version`, `rustc --version`, `swift --version` (through the swift shim),
 `claude --version` and
 `make zone-test-status` in the clone must succeed. A probe that reads, writes or connects where it must not aborts
-the setup (exit 3); any other probe not as required aborts it (exit 4). `/usr/bin/swift` and `/usr/bin/make` are xcrun
-shims; xcrun keeps its lookup cache in the per-user folder (`getconf DARWIN_USER_TEMP_DIR`'s parent, not TMPDIR),
-which the run may write. Should it still print a "couldn't create cache file" line, it works on uncached and the
+the setup (exit 3); any other probe not as required aborts it (exit 4). Each probe starts in a new session with stdin
+from `/dev/null`, so it has no controlling terminal: the profile allows `/dev/tty`, which would otherwise reach the
+terminal the setup runs in. `/usr/bin/swift` and `/usr/bin/make` are xcrun shims; xcrun keeps its lookup cache in the
+per-user T and C folders (`getconf DARWIN_USER_TEMP_DIR` and its sibling, not TMPDIR), which the run may write. Should it still print a "couldn't create cache file" line, it works on uncached and the
 line says nothing about the boundary, so the probes judge the output without those lines.
 
 **The swift shim.** SwiftPM compiles each package manifest under its own `sandbox-exec`, and sandbox-exec cannot
@@ -208,13 +221,16 @@ Not covered by the boundary:
 - Outside the home folder and `/private/tmp`, the machine stays readable: `/private/var/folders` (every process's
   per-user temp and cache folders), `/Users/Shared`, `/Applications`, `/opt/homebrew`, `/usr/local` and system
   paths. Nothing checks that no answer is there.
-- The user's per-user folder (`/private/var/folders/<..>`) is readable and writable. A run can leave files there
-  that outlast it, and a later run can read them; any other process of the user can too. The grant is the whole
-  per-user folder, not only its T and C folders, because that is the line round 1 ran with and the profile is
-  fingerprinted: a narrower grant would stop this harness's fingerprints matching round 1's.
-- The pseudo-terminal grant takes every `/dev/ttysNNN`, not only the ones the run opens: a run can write to (and
-  ioctl) the terminals of Bob's other sessions, typing into or reading from them where the terminal lets it. SBPL
-  cannot name a device that does not exist when the profile is applied, and the rule is round 1's, fingerprinted.
+- The per-user T and C folders (`/private/var/folders/<..>/T` and `/C`) are readable and writable, and the rest of
+  the per-user folder readable. A run can leave files in T and C that outlast it, and a later run can read them; any
+  other process of the user can too.
+- The pseudo-terminal grant takes every `/dev/ttysNNN` (SBPL cannot name a device that does not exist when the
+  profile is applied); the last rule denies again only the terminals that existed at setup. Two gaps follow. A
+  terminal Bob opens after setup is not denied: a run can write to (and ioctl) it, typing into or reading from it
+  where the terminal lets it. And a terminal listed at setup that closes before or during the run frees its number;
+  the kernel gives the lowest free number to the next openpty, so the run's own pty can land on a denied number,
+  and openpty then fails with "Operation not permitted" (reproduced by hand): the product's test watcher fails
+  rather than leaks.
 - A case whose `Package.swift` depends on a `moot-*` URL cannot resolve offline: those repos are left out of the
   SwiftPM cache copy and the network is closed, so its swift build fails at resolution.
 - Mach and XPC services stay allowed (`allow default`). A process the run asks launchd to start (`launchctl`, `open`,
@@ -224,9 +240,20 @@ Not covered by the boundary:
 - A live run's environment carries the auth token (as under claude-home): the model could print it into its
   transcript.
 - A warm template's `.git` was written by the prerun's sandboxed product tests and is read by the setup's unsandboxed
-  git (`--warm`'s checkout and status). `core.fsmonitor=false` and `core.hooksPath=/dev/null` stop a planted
-  fsmonitor command or hook; a filter named through `.git/info/attributes` (with its command in `.git/config`) is not
-  excluded.
+  git (`--warm`'s checkout and status). Every git call of the harness goes through rr/gitsafe.py, which passes
+  `core.hooksPath=/dev/null`, `core.fsmonitor=false`, `core.attributesFile=/dev/null`, `submodule.recurse=false`,
+  and for every filter driver named in any config scope an empty smudge, clean and process with `required=false`,
+  so a planted hook, fsmonitor command or filter command does not run. `--warm`'s status passes
+  `--ignore-submodules=all`, since status enters a populated submodule whatever `submodule.recurse` says and would run
+  the filters of the submodule's own config; a gitlink staged in the index is caught by `diff-index --cached`, which
+  reads no work tree file and enters no submodule. Restore refuses a clone whose `.git` is a symlink or a `gitdir:`
+  file, holds a `commondir` file (git honours one even under `--git-dir`, reading config, refs and objects from the
+  folder it names), or holds a symlink anywhere inside it (git would read, and through a lock file's rename write,
+  wherever it points). It passes `--git-dir` and `--work-tree` itself, so a `core.worktree` in the template's config
+  cannot move the checkout, and `--no-replace-objects`, so a `refs/replace/` entry cannot swap HEAD's content. Still
+  not covered: an `objects/info/alternates` file still lends git another repository's objects (read only, and found
+  by sha, so they are the bytes the sha names; the leak check counts any forbidden commit they make reachable); a
+  submodule's own files are neither reset nor checked.
 - `swift_rc` and `rust_rc` are recorded in `status.json` and the report, not enforced: a template whose tests failed
   is restored like any other.
 - A prerun whose tests add a cargo git database or checkout (a git dependency fetched or checked out during the
@@ -286,9 +313,13 @@ the time cap, the fingerprint, the R5 model lines, the path rewrite, the sandbox
 a TCP connect to a loopback port the test opened is refused, the allowed port connects and another is refused, a unix
 socket outside the run folders is refused; reads under a stand-in home are refused but for its allowlist,
 `~/.ssh`-like and `~/.config`-like stand-ins included, and the real `~/.ssh`, `~/.config/gh`, `~/Library/Developer`,
-`~/Library/Caches` cannot be listed; no write grant outside the run parameters, device files, the per-user folder
-and the pseudo-terminal devices, read off the profile text with an s-expression reader; a stand-in `~/.cargo/bin`
-and the results folder are not writable; denied trees unreadable and unwritable, run root and zone.mk readable), the
+`~/Library/Caches` cannot be listed; no write grant outside the run parameters, device files, the per-user T and C
+folders and the pseudo-terminal devices, read off the profile text with an s-expression reader; a write in the real
+per-user T and C goes through and one in the per-user folder itself or its `0/` is refused; `xcrun --show-sdk-path`
+and `swift --version` run without cache or permission errors; a stand-in `~/.cargo/bin` and the results folder are
+not writable; denied trees unreadable and unwritable, run root and zone.mk readable; the terminal block: listed ttys
+denied last, the `@TTYS@` template, an empty list, malformed names refused, a tty open before the profile was built
+refused and a new pty allowed; `probe` starts its child as a session leader with stdin from `/dev/null`), the
 run's CARGO_HOME (registry and git only, no
 symlink followed) and its git cache check, containment and `safe_write`, the agent installation refusing a `.claude`
 symlink, the results folder refusing a planted symlink, SHA prefixes, the tools restriction, referenced files, the
@@ -317,7 +348,10 @@ held once, and refused under `~/devlop` before anything is made). Every test is 
   A production change-reviewer runs under them.
 - **No user CLAUDE.md.** The run's CLAUDE_CONFIG_DIR is a fresh folder in the run root, so `~/.claude/CLAUDE.md` does
   not load (a production reviewer may load it).
-- **LFS files stay pointers.** The clone has no LFS filter, so an LFS-tracked file is its pointer text.
+- **LFS files stay pointers.** The harness's git (rr/gitsafe.py) turns every filter driver off, so an LFS-tracked
+  file is its pointer text.
+- **Terminals.** The profile denies the terminals that existed at setup, not ones opened later; and a listed terminal
+  that closes frees its number for the run's own openpty, which then fails with EPERM ("Not covered" above).
 - **Unreachable heads are lost at gc.** A case whose `head_reachable` is false exists only as an unreferenced object
   in `/Users/bob/devlop/.repos/mootx01-ee.git`; the source repo's next gc can remove it. Run such a case (or preserve
   the object) before then.

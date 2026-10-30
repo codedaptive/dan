@@ -1,14 +1,19 @@
 """rr.sandbox: under the built profile the network is closed but for one TCP port, name lookup and unix sockets in
 the run folders; the home folder is unreadable but for its allowlist; nothing is writable but the run root, the run
-temp folder, the per-user folder (/private/var/folders/<..>, for Swift's build service and xcrun) and device files;
-the results folder is not among them; the pseudo-terminal devices (/dev/ptmx and /dev/ttysNNN) are readable and
-writable; the answer-bearing trees are unreadable; the codeteam files the clone's make needs (zone.mk) are readable.
+temp folder, the T and C folders of the per-user folder (/private/var/folders/<..>/T and C, for Swift's build service
+and xcrun; the rest of the per-user folder stays read-only) and device files; the results folder is not among them;
+the pseudo-terminal devices (/dev/ptmx and /dev/ttysNNN) are readable and writable, except every /dev/ttysNNN that
+existed when the profile was built, which layer 9 denies read and write (a terminal of another session); the
+answer-bearing trees are unreadable; the codeteam files the clone's make needs (zone.mk) are readable.
 
-These run real `sandbox-exec` probes on this machine (plain cat, touch, ls and a short Python socket client; no
-model). The profile is built either with production values (home /Users/bob, port 8317) or, where a test needs to
-plant files or listeners, with a stand-in home under pytest's tmp_path (and a stand-in per-user folder beside it)
-and an ephemeral port.
+These run real `sandbox-exec` probes on this machine (plain cat, touch, ls, a short Python socket client, a pty open,
+and `xcrun --show-sdk-path` and `swift --version`, no package build; no model). The profile is built either with
+production values (home /Users/bob, port 8317) or, where a test needs to plant files or listeners, with a stand-in
+home under pytest's tmp_path (and a stand-in per-user folder beside it) and an ephemeral port. Run folders go under
+/private/tmp/rrtest-<hex>/, never /private/tmp/rr-* (a live round's run roots).
 """
+import ast
+import inspect
 import os
 import secrets
 import shutil
@@ -36,8 +41,10 @@ CLIENT = ("import socket,sys\n"
 
 @pytest.fixture
 def run_dirs():
-    """A run root, a results folder and a run temp folder under /private/tmp/rr-test-<hex>/, removed after."""
-    base = Path("/private/tmp") / f"rr-test-{secrets.token_hex(3)}"
+    """A run root, a results folder and a run temp folder under /private/tmp/rrtest-<hex>/, deleted at teardown. One level
+    under /private/tmp like a real run's folders (the profile denies /private/tmp whole, so the run-folder parameters
+    are what lets the run in), but never /private/tmp/rr-*, where a live round keeps its run roots."""
+    base = Path("/private/tmp") / f"rrtest-{secrets.token_hex(4)}"
     root, results, tmp = base / "root", base / "results", base / "t"
     root.mkdir(parents=True)
     tmp.mkdir()
@@ -46,17 +53,18 @@ def run_dirs():
     shutil.rmtree(base, ignore_errors=True)
 
 
-def _sbx(dirs, profile_text: str, *argv) -> subprocess.CompletedProcess:
+def _sbx(dirs, profile_text: str, *argv, env: dict | None = None) -> subprocess.CompletedProcess:
     """Run argv under profile_text with the run folders as parameters, starting in the run root (a run starts in its
     clone, inside the root). The argv is built here rather than by SB.sandbox_argv so that RESULTS_DIR can be passed
     too, naming the run's results folder: a profile that granted the results folder by parameter would then let a
-    write there through, and test_results_dir_not_writable sees it."""
+    write there through, and test_results_dir_not_writable sees it. `env` is the child's environment (None: this
+    process's)."""
     base, root, results, tmp = dirs
     prof = base / f"p-{secrets.token_hex(3)}.sb"
     prof.write_text(profile_text)
     return subprocess.run([SB.SANDBOX_EXEC, "-f", str(prof), "-D", f"RUN_ROOT={root}", "-D", f"RUN_TMP={tmp}",
                            "-D", f"RESULTS_DIR={results}", *argv], capture_output=True, text=True, timeout=30,
-                          cwd=root)
+                          cwd=root, env=env)
 
 
 def _refused(res) -> bool:
@@ -246,7 +254,7 @@ def test_zone_mk_read_succeeds(run_dirs):
 
 def test_write_outside_run_folders_fails(run_dirs):
     base, _root, _results, _tmp = run_dirs
-    outside = base / "outside"               # another /private/tmp/rr* path: not this run's
+    outside = base / "outside"               # elsewhere under /private/tmp/rrtest-*: not this run's
     assert _refused(_sbx(run_dirs, SB.build_profile(), "/usr/bin/touch", str(outside)))
     assert not outside.exists()
     beside = THIS_FILE.parent / f".rr-write-probe-{secrets.token_hex(3)}"
@@ -273,28 +281,227 @@ def test_profile_refuses_quote_in_path():
         SB.build_profile(extra_deny=['/private/tmp/a"b'])
 
 
-# ---- the per-user folder (Swift's build service and xcrun write under /var/folders/<..>) and the pty devices ------
+# ---- the per-user folder (Swift's build service and xcrun write under /var/folders/<..>/T and C) and the pty devices
 
-# The pseudo-terminal rule, written out here rather than read from SB.PTY_RULE, so the test pins the bytes of
-# round 1's (Designer-Model's live run.py) (the profile is a fingerprinted text).
+# The pseudo-terminal rule, written out here rather than read from SB.PTY_RULE, so a change to it fails here until it
+# is made on purpose (the profile is a fingerprinted text).
 PTY_RULE = '(allow file-read* file-write* file-ioctl (literal "/dev/ptmx") (regex #"^/dev/ttys[0-9]+$"))\n'
+# Layer 9 of the profile template (ttys=None): the deny block holding the one stand-in literal, which run.py's setup
+# replaces by the ttys it lists; the fingerprint is taken over the template.
+TTY_TEMPLATE_BLOCK = '(deny file-read* file-write*\n  (literal "@TTYS@")\n)\n'
+# Run in the sandbox: open the tty named in argv[1] with the one os.O_* mode named in argv[2] (O_NOCTTY: never make it
+# the probe's controlling terminal). Prints the outcome; exit 1 on refusal, with the errno text the sandbox gives.
+OPEN_TTY = ("import os,sys\n"
+            "try:\n"
+            " os.close(os.open(sys.argv[1], getattr(os, sys.argv[2]) | os.O_NOCTTY))\n"
+            "except OSError as e:\n"
+            " print('refused:', e.strerror); sys.exit(1)\n"
+            "print('opened')\n")
+OPENPTY = "import os; m, s = os.openpty(); print(os.ttyname(s))"
 
 
-def test_default_profile_ends_with_per_user_then_pty_rule():
-    # Proves the production profile ends with the getconf per-user folder write rule and then the pty rule, byte for
-    # byte as round 1's (Designer-Model's live run.py) (fingerprint parity), and the per-user grant survives the
-    # global deny.
+def _after_pty(text: str) -> str:
+    """The profile text after the one pty rule line (layer 9)."""
+    assert text.count(PTY_RULE) == 1, text[-400:]
+    return text.split(PTY_RULE, 1)[1]
+
+
+def test_default_profile_ends_with_per_user_t_c_then_pty_then_tty_block():
+    # Proves the production profile's tail: the per-user write rule naming only the T and C folders of the getconf
+    # per-user folder, directly followed by the pty rule, then layer 9's comment line and the template deny block
+    # with the stand-in, which ends the text; T and C survive the global write deny, the whole per-user folder is
+    # not granted, and the stale layer-3 comment line is gone.
     d = _real_per_user_dir()
     text = SB.build_profile()
-    assert text.endswith('\n\n(allow file-write* (subpath "%s"))\n' % d + PTY_RULE), text[-300:]
-    assert f'(subpath "{d}")' in _grants_after_global_deny(text, "file-write")
+    assert '\n(allow file-write* (subpath "%s/T") (subpath "%s/C"))\n' % (d, d) + PTY_RULE in text, text[-500:]
+    tail = _after_pty(text).splitlines(keepends=True)
+    assert tail[0].startswith(";; 9."), tail
+    assert "".join(tail[1:]) == TTY_TEMPLATE_BLOCK, tail
+    grants = _grants_after_global_deny(text, "file-write")
+    assert f'(subpath "{d}/T")' in grants and f'(subpath "{d}/C")' in grants, grants
+    assert f'(subpath "{d}")' not in grants, grants
+    assert ";; 3. no writes anywhere but device files (and the run folders, layer 6)" not in text
 
 
-def test_default_profile_ends_with_pty_rule():
-    # Proves the profile's last line is exactly the pty rule, directly after the per-user write rule line.
+def test_tty_block_lists_given_ttys_last():
+    # Proves layer 9 with listed ttys: one literal per tty, in the order given, in a deny of read and write that is
+    # the profile's last rule, directly after the pty rule (SBPL: the last matching rule wins, so the deny overrides
+    # the pty rule's allow for exactly these devices), and the text ends with the block's `)`.
+    ttys = ["/dev/ttys900", "/dev/ttys901"]
+    text = SB.build_profile(ttys=ttys)
+    tail = _after_pty(text).splitlines(keepends=True)
+    assert tail[0].startswith(";; 9."), tail
+    assert "".join(tail[1:]) == ('(deny file-read* file-write*\n  (literal "/dev/ttys900")\n'
+                                 '  (literal "/dev/ttys901")\n)\n'), tail
+    rules = _rules(text)
+    assert rules[-1] == ("deny", ["file-read*", "file-write*"],
+                         ['(literal "/dev/ttys900")', '(literal "/dev/ttys901")']), rules[-1]
+    assert '(literal "/dev/ptmx")' in rules[-2][2], rules[-2]
+
+
+def test_tty_template_stand_in_empty_list_and_bad_names():
+    # Proves the layer-9 forms: the template (ttys=None) holds the stand-in literal after the pty rule; an empty
+    # list leaves the comment line alone (no deny block, and the text ends with that line); a name that is not a
+    # /dev/ttysNNN is refused rather than written into the profile.
+    assert SB.TTY_STANDIN == "@TTYS@"
+    assert SB.TTY_RE.pattern == "^/dev/ttys[0-9]+$"
+    assert '(literal "@TTYS@")' in _after_pty(SB.build_profile())
+    empty = _after_pty(SB.build_profile(ttys=[]))
+    assert empty.startswith(";; 9.") and empty.count("\n") == 1 and empty.endswith("\n"), empty
+    assert "(deny file-read* file-write*" not in empty
+    for bad in (["/dev/ttys1;x"], ["/dev/null"], ["/dev/ttys1", "/dev/ttysa"], ['/dev/ttys1")'], ["ttys001"]):
+        with pytest.raises(ValueError):
+            SB.build_profile(ttys=bad)
+
+
+def test_tty_name_with_trailing_newline_refused():
+    # Proves the tty check is a full match: Python's `$` also matches before a trailing newline, so
+    # TTY_RE.match("/dev/ttys1\n") succeeds; a name with a newline must still be refused, not written into the profile.
+    with pytest.raises(ValueError):
+        SB.build_profile(ttys=["/dev/ttys1\n"])
+
+
+def test_existing_ttys_lists_only_ttys_digits(tmp_path):
+    # Proves existing_ttys takes entries named ttys + digits only (not ttysX, ttys1a, tty0 or ptmx), as full paths,
+    # sorted; and on the real /dev every entry it lists is a /dev/ttysNNN.
+    for name in ("ttys12", "ttysX", "ttys1a", "tty0", "ptmx", "ttys000"):
+        (tmp_path / name).write_text("")
+    assert SB.existing_ttys(str(tmp_path)) == [str(tmp_path / "ttys000"), str(tmp_path / "ttys12")]
+    real = SB.existing_ttys()
+    assert real and all(SB.TTY_RE.match(t) for t in real), real
+
+
+def test_existing_tty_denied_new_pty_allowed(run_dirs):
+    # Proves K-22: a tty that existed when the profile was built (here one this test opened before building it) cannot
+    # be opened read-write, read-only or write-only by the run (each mode its own sandboxed attempt), while a pty the
+    # run opens itself still works under that profile.
+    m, s = os.openpty()
+    try:
+        name = os.ttyname(s)
+        # Looked up rather than called directly, so on a builder with no tty list (no existing_ttys, no `ttys`
+        # parameter: a profile without layer 9) this test still builds a profile and fails at its refusal assertion,
+        # because the open goes through, not at an AttributeError or TypeError.
+        lister = getattr(SB, "existing_ttys", None)
+        ttys = lister() if lister else []
+        if lister:
+            assert name in ttys, (name, ttys)
+        with_ttys = "ttys" in inspect.signature(SB.build_profile).parameters
+        prof = SB.build_profile(ttys=ttys) if with_ttys else SB.build_profile()
+        for mode in ("O_RDWR", "O_RDONLY", "O_WRONLY"):
+            res = _sbx(run_dirs, prof, PY, "-I", "-c", OPEN_TTY, name, mode)
+            assert res.returncode == 1 and "refused: Operation not permitted" in res.stdout, (mode, res)
+        new = _sbx(run_dirs, prof, PY, "-I", "-c", OPENPTY)
+        assert new.returncode == 0 and new.stdout.startswith("/dev/ttys"), new
+        assert new.stdout.strip() not in ttys, (new.stdout, ttys)
+    finally:
+        os.close(s)
+        os.close(m)
+
+
+RUN_PY = THIS_FILE.parent.parent / "run.py"
+
+
+def _calls_to(fn: ast.AST, name: str) -> list[ast.Call]:
+    """Calls in fn to a function named `name`, called bare or as an attribute (SB.build_profile)."""
+    return [n for n in ast.walk(fn) if isinstance(n, ast.Call) and
+            ((isinstance(n.func, ast.Name) and n.func.id == name) or
+             (isinstance(n.func, ast.Attribute) and n.func.attr == name))]
+
+
+def _fingerprint_profile_problems(source: str) -> list[str]:
+    """What is wrong with how run.py's source hands the profile to the fingerprint (empty: nothing). In the function
+    calling harness_texts, its profile argument (second positional or sandbox_profile=) must be a name, every
+    assignment to that name must be a build_profile call without ttys (neither ttys= nor a fifth positional), and
+    the same function must also build a profile with ttys= (the run's own, layer 9 filled in)."""
+    fns = [f for f in ast.walk(ast.parse(source)) if isinstance(f, ast.FunctionDef) and _calls_to(f, "harness_texts")]
+    if len(fns) != 1:
+        return [f"harness_texts is called in {len(fns)} functions, not one"]
+    fn = fns[0]
+    problems = []
+    for call in _calls_to(fn, "harness_texts"):
+        kw = {k.arg: k.value for k in call.keywords}
+        arg = call.args[1] if len(call.args) > 1 else kw.get("sandbox_profile")
+        if not isinstance(arg, ast.Name):
+            problems.append(f"line {call.lineno}: the profile argument is not a name")
+            continue
+        values = [a.value for a in ast.walk(fn) if isinstance(a, ast.Assign) and
+                  any(isinstance(t, ast.Name) and t.id == arg.id for t in a.targets)]
+        if not values:
+            problems.append(f"line {call.lineno}: {arg.id} is never assigned in {fn.name}")
+        for v in values:
+            if not (isinstance(v, ast.Call) and v in _calls_to(v, "build_profile")):
+                problems.append(f"line {v.lineno}: {arg.id} is not bound to a build_profile call")
+            elif len(v.args) > 4 or any(k.arg == "ttys" for k in v.keywords):
+                problems.append(f"line {v.lineno}: {arg.id} is a build_profile call with ttys")
+    if not any(any(k.arg == "ttys" for k in c.keywords) for c in _calls_to(fn, "build_profile")):
+        problems.append(f"{fn.name} builds no profile with ttys=")
+    return problems
+
+
+def test_fingerprint_takes_the_profile_template():
+    # Proves (R2-A05) run.py fingerprints the profile template, not the run's tty-expanded profile, so the
+    # fingerprint does not depend on which terminals are open at setup. Read from run.py's source (ast): no function
+    # of run.py short of the whole setup computes the fingerprint, and the setup is not run here.
+    assert _fingerprint_profile_problems(RUN_PY.read_text()) == []
+
+
+def test_fingerprint_profile_check_catches_expanded_profile():
+    # Proves the check above is not vacuous: run.py's source with the tty-expanded profile handed to harness_texts,
+    # or with the template built with ttys, fails it.
+    src = RUN_PY.read_text()
+    call = "harness_texts(S.VERDICT_ONLY_LINE, template, disallowed)"
+    built = "template = SB.build_profile(home, SB.MINILLM_PORT, extra)"
+    assert call in src and built in src
+    assert _fingerprint_profile_problems(src.replace(call, call.replace("template", "profile_text")))
+    assert _fingerprint_profile_problems(src.replace(built, built[:-1] + ", ttys=ttys)"))
+
+
+def test_probe_child_is_session_leader_with_null_stdin(run_dirs):
+    # Proves SB.probe starts its child in a new session with stdin from /dev/null, so the probe has no controlling
+    # terminal (layer 3 grants /dev/tty, which would otherwise reach the terminal the setup runs in).
+    base, root, _results, tmp = run_dirs
+    prof = base / "probe.sb"
+    prof.write_text(SB.build_profile(ttys=SB.existing_ttys()))
+    res = SB.probe(prof, root, tmp, [PY, "-I", "-c", "import os; print(os.getsid(0) == os.getpid(), "
+                                     "os.fstat(0).st_rdev == os.stat('/dev/null').st_rdev)"], cwd=root)
+    assert res.returncode == 0, res
+    assert res.stdout.split() == ["True", "True"], res
+
+
+def test_per_user_writes_only_in_t_and_c(run_dirs):
+    # Proves K-23: under the production profile a write in the per-user folder's T and C goes through, while one in
+    # its 0/ folder or in the per-user folder itself is refused and leaves no file.
+    d = Path(_real_per_user_dir())
     text = SB.build_profile()
-    assert text.endswith(PTY_RULE), text[-300:]
-    assert text[:-len(PTY_RULE)].splitlines()[-1] == '(allow file-write* (subpath "%s"))' % _real_per_user_dir()
+    name = f"rr-write-probe-{secrets.token_hex(3)}"
+    allowed = [d / "T" / name, d / "C" / name]
+    refused = [d / name] + ([d / "0" / name] if (d / "0").is_dir() else [])
+    try:
+        for p in allowed:
+            res = _sbx(run_dirs, text, "/usr/bin/touch", str(p))
+            assert res.returncode == 0 and p.exists(), (p, res)
+        for p in refused:
+            res = _sbx(run_dirs, text, "/usr/bin/touch", str(p))
+            assert _refused(res), (p, res)
+            assert not p.exists(), p
+    finally:
+        for p in allowed + refused:
+            if p.exists():
+                p.unlink()
+
+
+@pytest.mark.parametrize("argv", [["/usr/bin/xcrun", "--show-sdk-path"], ["/usr/bin/swift", "--version"]])
+def test_swift_tools_run_without_cache_errors(run_dirs, argv):
+    # Proves xcrun and swift still work with writes narrowed to T and C: each exits 0 and prints no cache-file or
+    # permission error (xcrun exits 0 even when it cannot save its lookup cache, so the exit code alone cannot tell).
+    # The environment is a run's: HOME and TMPDIR in the run folders. No package build.
+    _base, root, _results, tmp = run_dirs
+    (root / "home").mkdir()
+    env = dict(os.environ, HOME=str(root / "home"), TMPDIR=f"{tmp}/")
+    res = _sbx(run_dirs, SB.build_profile(), *argv, env=env)
+    assert res.returncode == 0, res
+    assert "couldn't create cache file" not in res.stderr, res.stderr
+    assert "Operation not permitted" not in res.stderr, res.stderr
 
 
 def test_openpty_succeeds_under_profile(run_dirs):
@@ -503,23 +710,26 @@ DEVICE_GRANTS = {'(literal "/dev/null")', '(literal "/dev/zero")', '(literal "/d
 
 
 # The pseudo-terminal devices, granted on purpose: the product's test watcher (scripts/moot-test-idle-watch.py) runs
-# tests under openpty, which needs /dev/ptmx and the new /dev/ttysNNN read-write. Devices, no storage.
+# tests under openpty, which needs /dev/ptmx and the new /dev/ttysNNN read-write. Devices, no storage. The ttys that
+# existed at setup are denied again by layer 9, after this grant (test_tty_block_lists_given_ttys_last).
 PTY_GRANTS = {'(literal "/dev/ptmx")', '(regex #"^/dev/ttys[0-9]+$")'}
 
 
 def test_profile_grants_writes_only_in_run_folders(tmp_path):
-    # The per-user folder grant (Swift's build service and xcrun) is the one storage grant beside the run folders,
-    # named here on purpose: the production one from getconf, and a stand-in one beside the stand-in home.
+    # Proves the per-user grant (Swift's build service and xcrun) is the per-user folder's T and C only, the one
+    # storage grant beside the run folders, named here on purpose: the production one from getconf, and a stand-in
+    # one beside the stand-in home; the whole per-user folder is not granted.
     stand_in_user = str(tmp_path.parent / f"uservar-{secrets.token_hex(3)}")
     cases = [({}, _real_per_user_dir()),
              ({"home": tmp_path, "allowed_port": 9, "extra_deny": [tmp_path / "a"], "user_dir": stand_in_user},
               stand_in_user)]
     for kwargs, user_dir in cases:
         grants = _grants_after_global_deny(SB.build_profile(**kwargs), "file-write")
-        per_user = f'(subpath "{user_dir}")'
-        assert set(grants) <= DEVICE_GRANTS | PTY_GRANTS | {'(subpath (param "RUN_ROOT"))',
-                                                            '(subpath (param "RUN_TMP"))', per_user}, grants
-        assert per_user in grants, grants
+        per_user = {f'(subpath "{user_dir}/T")', f'(subpath "{user_dir}/C")'}
+        assert set(grants) <= DEVICE_GRANTS | PTY_GRANTS | per_user | {'(subpath (param "RUN_ROOT"))',
+                                                                       '(subpath (param "RUN_TMP"))'}, grants
+        assert per_user <= set(grants), grants
+        assert f'(subpath "{user_dir}")' not in grants, grants
         assert PTY_GRANTS <= set(grants), grants
 
 

@@ -14,13 +14,16 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from . import gitsafe
+
 
 def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
-    # GIT_TERMINAL_PROMPT=0: a fetch must fail, not wait for input. No other environment change: the clone is
-    # built with the caller's git, as production worktrees are.
+    # Through rr/gitsafe.py: PATH's git with hooks, fsmonitor, the user's attributes file and every configured filter
+    # driver off, so the checkout of a source's commit runs no command its .gitattributes or the user's config names
+    # (the files hold the commit's blob bytes). GIT_TERMINAL_PROMPT=0: a fetch must fail, not wait for input. Config
+    # is otherwise the caller's own, as in production worktrees.
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
-    return subprocess.run(["git", "-C", str(repo), *args], env=env, check=check,
-                          capture_output=True, text=True)
+    return gitsafe.run(repo, *args, env=env, check=check)
 
 
 def make_clone(source_repo, sha: str, dest) -> None:

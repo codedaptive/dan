@@ -384,8 +384,10 @@ FX_HASH = "0123456789abcdef"      # the hash part of a cargo artifact name
 class Fixture:
     """The fixture inputs; run() writes the case files with a given order text and runs run.py setup-only (--keep)
     with the production run base, /private/tmp, so the profile's run-folder parameters are exercised as in a real
-    run, a stand-in cargo folder (`--cargo-cache`) holding a one-file registry, and an empty stand-in SwiftPM
-    repository cache (`--swiftpm-cache`).
+    run. A deeper run base does not work: the profile grants file-read-metadata on the literal /private/tmp only
+    (layer 5), so the sandboxed make could not walk through a folder between /private/tmp and the run root. Also a
+    stand-in cargo folder (`--cargo-cache`) holding a one-file registry, and an empty stand-in SwiftPM repository
+    cache (`--swiftpm-cache`).
 
     The source repo is a cargo package whose Cargo.lock lists serde from the registry; the fix commit adds
     tests/serde.rs, an integration test cargo builds as debug/deps/serde-<hash>."""
@@ -510,12 +512,35 @@ def _minillm_up() -> bool:
     return p.returncode == 0
 
 
+# The opening line of layer 9's deny block (the ttys that existed at setup), as build_profile writes it.
+TTY_DENY_OPEN = "(deny file-read* file-write*\n"
+TTY_LITERAL_OPEN, TTY_LITERAL_CLOSE = '  (literal "', '")'
+
+
+def _assert_profile_is_template_with_ttys(sb: str, template: str) -> None:
+    """The run's sandbox.sb is the profile template (ttys=None) up to layer 9's deny block, followed by a deny block
+    whose literals are all /dev/ttysNNN names, at least one. The names are not compared against a fresh listing of
+    /dev: ttys open and close between the setup's listing and this check."""
+    cut = template.rindex(TTY_DENY_OPEN)
+    assert template[cut:] == f'{TTY_DENY_OPEN}{TTY_LITERAL_OPEN}{SB.TTY_STANDIN}{TTY_LITERAL_CLOSE}\n)\n', template[cut:]
+    assert sb.startswith(template[:cut]), sb[-600:]
+    block = sb[cut:]
+    assert block.startswith(TTY_DENY_OPEN) and block.endswith("\n)\n"), block
+    lines = block[len(TTY_DENY_OPEN):-len(")\n")].splitlines()
+    assert lines, block
+    for line in lines:
+        assert line.startswith(TTY_LITERAL_OPEN) and line.endswith(TTY_LITERAL_CLOSE), line
+        assert SB.TTY_RE.fullmatch(line[len(TTY_LITERAL_OPEN):-len(TTY_LITERAL_CLOSE)]), line
+
+
 @pytest.fixture
 def fixture_case(tmp_path):
     if not _minillm_up():
         pytest.skip("MiniLLM (minillm.local:8317) is not reachable from this machine; the setup's route probe needs it")
     fx = Fixture(tmp_path)
     yield fx
+    # Only this fixture's own folders: the run root (rr-fx-01-<stamp>-<hex>) and run temp (rrt-<hex>) that the
+    # report's --keep lines name, and only as direct children of /private/tmp.
     for p in fx.made:
         if p.parent == Path("/private/tmp") and p.name.startswith(("rr-fx-01-", "rrt-")):
             shutil.rmtree(p, ignore_errors=True)
@@ -541,8 +566,9 @@ def test_setup_only_fixture_succeeds(fixture_case):
     assert env["CLAUDE_CONFIG_DIR"] == str(root / "claude-config")
     assert env["HOME"] == str(root / "home") and env["CARGO_HOME"] == str(root / "cargo-home")
     assert "ANTHROPIC_AUTH_TOKEN" not in env and "ANTHROPIC_AUTH_TOKEN" in cmd["added_at_launch"]
-    assert (root / "sandbox.sb").read_text() == SB.build_profile(SB.HOME, SB.MINILLM_PORT, [
-        p for p in (fixture_case.rr / "answers", fixture_case.rr / "cases") if SB.read_allowed(p.resolve())])
+    _assert_profile_is_template_with_ttys((root / "sandbox.sb").read_text(), SB.build_profile(
+        SB.HOME, SB.MINILLM_PORT,
+        [p for p in (fixture_case.rr / "answers", fixture_case.rr / "cases") if SB.read_allowed(p.resolve())]))
     clone = Path(cmd["cwd"])
     agent = (clone / ".claude" / "agents" / "change-reviewer.md").read_text()
     assert "tools: Read, Bash, Agent(test-runner)\n" in agent

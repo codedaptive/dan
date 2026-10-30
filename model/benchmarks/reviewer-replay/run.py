@@ -42,6 +42,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from rr import cargohome as CH  # noqa: E402
+from rr import gitsafe  # noqa: E402
 from rr import results as R  # noqa: E402
 from rr import sandbox as SB  # noqa: E402
 from rr import setup as S  # noqa: E402
@@ -59,8 +60,9 @@ CASES = HERE / "cases" / "cases.json"
 ANSWERS = HERE / "answers" / "answers.json"
 DEFAULT_CAP_S = 3600
 DENIED = "Operation not permitted"
-# xcrun, behind /usr/bin/swift and /usr/bin/make, keeps a lookup cache in the per-user folder (getconf
-# DARWIN_USER_TEMP_DIR's parent, not TMPDIR). The profile lets the run write there (rr/sandbox.py layer 7), so the
+# xcrun, behind /usr/bin/swift and /usr/bin/make, keeps a lookup cache in the per-user folder's T and C folders
+# (getconf DARWIN_USER_TEMP_DIR and its sibling, not TMPDIR). The profile lets the run write there (rr/sandbox.py
+# layer 7), so the
 # probes should not print these lines; if xcrun does print one (a cache it cannot create for another reason) it goes
 # on uncached, and the line says nothing about the sandbox, so the probes still judge the output without them.
 XCRUN_CACHE_NOISE = ("couldn't create cache file", "xcrun_db")
@@ -254,21 +256,21 @@ def _setup_and_run(a, case, forbidden, ml, rep: Report) -> int:
                 f"head {st.get('head')}; prerun {st.get('status')}, exit {st.get('returncode')}, swift_rc "
                 f"{st.get('swift_rc')}, rust_rc {st.get('rust_rc')}): its clone copied to `{clone}` and its CARGO_HOME "
                 f"to `{root / S.CARGO_HOME_DIR}` with `cp -Rpc` (copy-on-write, modes and mtimes kept), then "
-                "`git checkout HEAD -- .` (hooks and fsmonitor off) and a check that no tracked file differs from "
-                f"HEAD: {time.monotonic() - t0:.1f} s. The template's clone was made by `make_clone` (git init, fetch "
+                "`git checkout HEAD -- .` (rr/gitsafe.py: hooks, fsmonitor, attributesFile and filter drivers off) "
+                f"and a check that no tracked file differs from HEAD:{time.monotonic() - t0:.1f} s. The template's clone was made by `make_clone` (git init, fetch "
                 "of head alone, FETCH_HEAD and .git/logs removed) at this same path.")
     else:
         make_clone(case.source_repo, case.head, clone)
         rep.add(f"`make_clone` into `{clone}`: git init (no template), fetch --no-tags of `{case.head}` from "
                 f"file://{case.source_repo}, detached checkout, FETCH_HEAD and .git/logs removed: "
                 f"{time.monotonic() - t0:.1f} s.")
-    head = S.subprocess.run(["git", "-C", str(clone), "rev-parse", "HEAD"], capture_output=True,
-                            text=True).stdout.strip()
-    remotes = S.subprocess.run(["git", "-C", str(clone), "remote"], capture_output=True, text=True).stdout.split()
+    head = gitsafe.run(clone, "rev-parse", "HEAD").stdout.strip()
+    remotes = gitsafe.run(clone, "remote").stdout.split()
     rep.add(f"Clone HEAD `{head}` (matches head: {head == case.head}); remotes: {remotes or 'none'}; "
             f".git/logs exists: {(clone / '.git' / 'logs').exists()}; "
             f"FETCH_HEAD exists: {(clone / '.git' / 'FETCH_HEAD').exists()}.",
-            "LFS: the clone has no LFS filter, so LFS-tracked files stay pointer files.")
+            "LFS: the harness's git (rr/gitsafe.py) turns every filter driver off, so LFS-tracked files stay "
+            "pointer files.")
     if head != case.head:
         raise S.SetupError("clone HEAD is not the case head")
 
@@ -396,11 +398,16 @@ def _setup_and_run(a, case, forbidden, ml, rep: Report) -> int:
     home = SB.HOME
     extra = [p for p in (a.answers.resolve().parent, a.cases.resolve().parent) if SB.read_allowed(p, home)]
     try:
-        profile_text = SB.build_profile(home, SB.MINILLM_PORT, extra)
+        # The template (layer 9 holds the stand-in) is what step 11 fingerprints; the run gets the same text with
+        # layer 9 naming the terminals that exist now, so the fingerprint does not depend on which are open.
+        template = SB.build_profile(home, SB.MINILLM_PORT, extra)
     except SB.ProfileOverlap as e:
         # The per-user write grant would cover (or sit inside) the answers, the cases or the home folder: the run
         # could write where it must not even read. A leak, not a setup failure.
         raise _Leak(f"sandbox profile refused: {e}") from e
+    ttys = SB.existing_ttys()
+    # Same arguments as the template, so a ProfileOverlap would already have been raised above.
+    profile_text = SB.build_profile(home, SB.MINILLM_PORT, extra, ttys=ttys)
     profile = root / "sandbox.sb"
     S.safe_write(profile, profile_text.encode(), root)
     if SB.read_allowed(a.answers.resolve(), home, extra):
@@ -409,9 +416,12 @@ def _setup_and_run(a, case, forbidden, ml, rep: Report) -> int:
     rep.add(f"Profile `{profile}` ({len(profile_text.encode())} bytes; run folders passed as parameters RUN_ROOT="
             f"`{root}`, RUN_TMP=`{run_tmp}`; the results folder is not among them). Home folder `{home}`, readable "
             f"only where layer 5 says; outbound TCP only to port {SB.MINILLM_PORT} (MiniLLM, `{SB.MINILLM_URL}`); "
-            f"writes only in the two run folders, device files, the per-user folder `{SB.per_user_dir()}` "
-            "(Swift's build service and xcrun write their T and C folders there) and the pseudo-terminal devices "
-            "/dev/ptmx and /dev/ttysNNN (the product's test watcher runs tests under a pseudo-terminal):", "")
+            f"writes only in the two run folders, device files, the per-user T and C folders "
+            f"`{SB.per_user_dir()}/T` and `{SB.per_user_dir()}/C` (Swift's build service and xcrun write there) and "
+            "the pseudo-terminal devices /dev/ptmx and /dev/ttysNNN (the product's test watcher runs tests under a "
+            f"pseudo-terminal); read and write denied for the {len(ttys)} terminals that existed at setup (layer 9: "
+            "another session's terminal). The fingerprinted text is the template, with the stand-in "
+            f"`{SB.TTY_STANDIN}` in place of that list:", "")
     rep.block(profile_text, "scheme")
     env = S.run_env(case.zone, ml.env, root, run_tmp, home)
     # Resolved before install() so the report names the real swift; after install the shim is first on PATH and
@@ -474,7 +484,8 @@ def _setup_and_run(a, case, forbidden, ml, rep: Report) -> int:
         mk = mk_fut.result()
     rep.add("", "Probes, each run under the profile with the run's environment (no model). A refusal must show the "
             f"sandbox's \"{DENIED}\"; xcrun's cache-write lines (from /usr/bin/swift and /usr/bin/make; its lookup "
-            "cache lives in the per-user folder, which the run may write, so they are not expected) are left out of "
+            "cache lives in the per-user T and C folders, which the run may write, so they are not expected) are left "
+            "out of "
             "the judgement:")
     for (name, _argv, want), res in zip(probes, done):
         ok = _judge(res, want)
@@ -519,13 +530,14 @@ def _setup_and_run(a, case, forbidden, ml, rep: Report) -> int:
 
     # 11. fingerprint and model line
     rep.h("11. Fingerprint and model line")
-    harness = harness_texts(S.VERDICT_ONLY_LINE, profile_text, disallowed)
+    harness = harness_texts(S.VERDICT_ONLY_LINE, template, disallowed)
     fp = fingerprint(build.agent_file, build.copied, ml.model_field, ml.effort_field, harness)
     rep.add(f"Model line: model `{ml.model_field}`, effort `{ml.effort_field}`, env {ml.env or '{}'}, "
             f"effort label `{ml.effort_label}` (R5).",
             f"Fingerprint `{fp}` over the built agent file, {len(build.copied)} files "
             f"({', '.join(n for n, _ in file_names(build.agent_file, build.copied)[:3])}, ...), model, effort, and "
-            "the harness texts: the verdict-only line, the sandbox profile, the swift shim (its template, before the "
+            "the harness texts: the verdict-only line, the sandbox profile template (layer 9's stand-in in place of "
+            "the terminals listed at setup), the swift shim (its template, before the "
             "real swift's path is filled in), the --disallowedTools list.")
 
     # 12. command
