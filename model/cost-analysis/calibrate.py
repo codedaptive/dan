@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """calibrate.py: benchmark -> real-work calibration table.
 
-One row per (seat, model family, effort, harness, provider plan, era, window) over team-moot and team-aimodel
-subagent runs in calls.pkl, which spend.py fills with calls from its START (2026-10-18 16:57) on; window is the
-slices.csv test window and is set for team-moot runs only. A run with fewer than 2 priced calls is left out, and
+One row per (seat, model, effort, harness, provider plan, era, window) over team-moot and team-aimodel subagent runs
+in calls.pkl, which spend.py fills with calls from its START (2026-10-18 16:57) on. model is the run's most common
+prices.price_key (the family for opus, sonnet, haiku, fable, sol, astra and luna; the candidate's own key otherwise,
+terra included). window is the slices.csv test window and is set for team-moot runs only. A run with fewer than 2 priced calls is left out, and
 a group with fewer than 3 runs gets no row. Measured columns come from the transcripts: calls.pkl for cost, tokens
 and time, and each run's final report (final_report: its SubagentHandback message, else its last end_turn text)
 for its outcome. Benchmark columns come from the AA exports (aa-dump.txt, aa-eval-pivot.csv) and
 ~/dev_docs/simple-machines-docs/shared/agent_catalog/models.csv. Also reads slices.csv (windows, eras, incidents)
 and the subagent transcripts under ~/.claude/projects (final reports). Writes calibration.csv and effort-curve.txt
-beside itself.
+beside itself; calls with no price key are counted on an UNPRICED line, printed after "rows N" and written as the last
+line of effort-curve.txt.
 
 Seat classes (CLASS): judgment (request-lead, preflight-checker, change-reviewer, zone-coordinator), coder
 (port-coder, mechanical-coder), doer (test-runner, port-mapper, test-writer, comment-reviewer), specialist
@@ -22,6 +24,7 @@ import csv, glob, json, os, pickle, re, statistics, sys, collections
 from datetime import datetime
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import agg
+import prices
 HERE = os.path.dirname(os.path.abspath(__file__))
 P = os.path.expanduser("~/.claude/projects")
 CACHE_FIX = agg.T("2026-10-24T00:18"); PRO_ONLY = agg.T("2026-10-25T02:30")
@@ -168,28 +171,42 @@ def main():
     recs = pickle.load(open(os.path.join(HERE, "calls.pkl"), "rb"))
     hb = handbacks()
     B, CA = bench()
-    G = collections.defaultdict(list); seen = set()
+    G = collections.defaultdict(list); seen = set(); unpriced = collections.Counter()
     for r in recs:
         if "/subagents/" not in r["file"]: continue
         a = agg.attribute(r["file"])
         if a["team"] not in ("moot", "aimodel"): continue
         seat = seat_of(a["agent"])
         if not seat: continue
-        # Calls are priced by family (agg.price(c["fam"], ...)), so a call whose model has no family (fam None:
-        # terra, deepseek, glm, qwen, grok and any unknown model) is dropped here, unpriced and uncounted. calibration.csv therefore covers only the families in prices.fam().
-        cs = [c for c in r["calls"] if c["fam"] and c["id"] not in seen]
-        for c in cs: seen.add(c["id"])
+        # Calls are priced through prices.price_key(fam, model): the candidate's key for a MiniLLM candidate, else the
+        # family. A call with no key is counted per prices.norm_model in unpriced (the UNPRICED line of the printout
+        # and effort-curve.txt) and left out of the run, never priced at zero. Counting happens before the size and
+        # incident skips below, so every in-scope unpriced call is counted. A run's time, size and cache share are
+        # measured over its priced calls only. keys[i] is the price key of cs[i]; the call records are not modified.
+        cs = []; keys = []
+        for c in r["calls"]:
+            if c["id"] in seen: continue
+            seen.add(c["id"])
+            k = prices.price_key(c["fam"], c["model"])
+            if k is None: unpriced[prices.norm_model(c["model"]) or "?"] += 1; continue
+            cs.append(c); keys.append(k)
         if len(cs) < 2: continue
-        fam = collections.Counter(c["fam"] for c in cs).most_common(1)[0][0]
+        fam = collections.Counter(keys).most_common(1)[0][0]
         eff = collections.Counter(c["eff"] for c in cs if c["eff"]).most_common(1)[0][0] if any(c["eff"] for c in cs) else (a["agent_eff"] or "?")
         t0 = cs[0]["t"]
         vendor = "codex" if fam in ("sol", "astra", "luna") else "claude"
         if a["team"] == "moot" and in_incident(t0, cs[-1]["t"]): continue
         era = era_of(t0, a["team"])
-        plan = (("plus+pro" if t0 < PRO_ONLY else "pro") if vendor == "codex" else "claude-max/team")
+        # Claude families (opus, sonnet, haiku, fable) run on the claude-max/team plans and codex families (sol, astra,
+        # luna) on the codex plans. Every other key is a MiniLLM candidate billed at list rate through the proxy, so its
+        # plan is "api" (vendor stays "claude" for them; only plan reads it). terra is a codex model but goes here
+        # because no codex plan is recorded for it.
+        if vendor == "codex": plan = "plus+pro" if t0 < PRO_ONLY else "pro"
+        elif fam in ("opus", "sonnet", "haiku", "fable"): plan = "claude-max/team"
+        else: plan = "api"
         usd = 0.0; tok = 0; later_p = later_rd = 0
         for i, c in enumerate(cs):
-            pr = c["inp"] + c["w5"] + c["w1"] + c["rd"]; p = agg.price(c["fam"], pr)
+            pr = c["inp"] + c["w5"] + c["w1"] + c["rd"]; p = agg.price(keys[i], pr)
             usd += (c["inp"] * p[0] + c["w5"] * p[1] + c["w1"] * p[2] + c["rd"] * p[3] + c["out"] * p[4]) / 1e6
             tok += pr + c["out"]
             if i: later_p += pr; later_rd += c["rd"]
@@ -225,8 +242,12 @@ def main():
     with open(os.path.join(HERE, "calibration.csv"), "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=cols); w.writeheader(); w.writerows(rows)
     print("rows", len(rows))
+    up = "UNPRICED (calls with no price key, left out of every run): " + (", ".join(f"{m} {n}" for m, n in unpriced.most_common()) or "none")
+    print(up)
     # effort curve: per gating seat and model, the stop rate at each effort with 95% CI, printed for all eras
-    # pooled and then for each of pro-only, mixed-plan and codex-cache-broken (ERA-row eras are counted in "all" only)
+    # pooled and then for each of pro-only, mixed-plan and codex-cache-broken (ERA-row eras are counted in "all" only).
+    # Models run opus, sonnet, haiku, sol, astra, luna first, then any other price key present, sorted. The UNPRICED
+    # line is the file's last line.
     ORDER = ["low", "medium", "high", "xhigh", "max"]
     agg2 = collections.defaultdict(lambda: collections.Counter())
     for (seat, fam, eff, harness, plan, era, window), v in G.items():
@@ -239,12 +260,14 @@ def main():
     lines = ["EFFORT CURVE (stop rate = lead blocked | pre-flight RED | reviewer FAIL/RED/RESCOPE), 95% Wilson CI; asks = report ends on a question or asks for a ruling/decision; out/call = output tokens per call (thinking included); >=60m = share of runs an hour or longer"]
     for seat in ("request-lead", "preflight-checker", "change-reviewer"):
         lines.append(f"\n== {seat}")
-        for fam in ("opus", "sonnet", "haiku", "sol", "astra", "luna"):
+        FIRST = ("opus", "sonnet", "haiku", "sol", "astra", "luna")
+        for fam in FIRST + tuple(sorted({k[1] for k in agg2 if k[1] not in FIRST})):
             for scope in ("all", "pro-only", "mixed-plan", "codex-cache-broken"):
                 pts = [(e, agg2[(seat, fam, e, scope)]) for e in ORDER if agg2[(seat, fam, e, scope)]["n"]]
                 if not pts: continue
                 txt = "; ".join(f"{e}: {c['stop']/c['n']:.0%} [{wilson(c['stop'], c['n'])[0]:.0%}-{wilson(c['stop'], c['n'])[1]:.0%}] n={c['n']} ${c['usd']/c['n']:.2f} {c['mins']/c['n']:.1f}m asks {c['asks']/c['n']:.0%} out/call {c['outpc']/c['n']:.0f} >=60m {c['long']/c['n']:.0%}" for e, c in pts)
                 lines.append(f"  {fam:6s} {scope:18s} {txt}")
+    lines.append(up)
     open(os.path.join(HERE, "effort-curve.txt"), "w").write("\n".join(lines))
 
 if __name__ == "__main__":
