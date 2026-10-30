@@ -14,11 +14,11 @@ claude_source = "/Users/bob/devlop/team-codegraph/team/claude"
 orc_agent = "repo-orchestrator"
 lane_agent = "zone-coordinator"
 lane_coder = "zone-coordinator"
-model = "claude-opus-5-5"   # 2026-10-30 15:00 (Bob): orc and designer Opus low, Kong Opus medium, everything else Sonnet xhigh
-orc_model = "claude-opus-5-5"
-effort = "low"
-lane_model = "claude-sonnet-5-5"
-lane_effort = "xhigh"
+model = "claude-sonnet-5-5"   # 2026-10-30 (Bob): back to his models.csv (decision 91); was Opus low / Sonnet xhigh from 15:00
+orc_model = "claude-sonnet-5-5"   # repo-orchestrator sonnet-5.5-xhigh
+effort = "xhigh"
+lane_model = "claude-sonnet-5-5"   # zone-coordinator sonnet-5.5-high
+lane_effort = "high"
 lane_permission_mode = "bypassPermissions"
 orc_permission_mode = "bypassPermissions"
 max_awake_lanes = 4
@@ -33,8 +33,7 @@ gate = "npx --no-install tsc --noEmit -p ."
 [env]
 CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # compact at 52% of the 1M window; the window stays 1M (Bob, 2026-10-30; decision 88)
 DO_NOT_TRACK = "1"            # CodeGraph's telemetry off (mission: no code change needed)
-# 2026-10-30 15:00 (Bob): every subagent on Sonnet xhigh (its agent file says so too).
-CLAUDE_CODE_SUBAGENT_MODEL = "claude-sonnet-5-5"
+# Subagents take their models from the catalog agent files (models.csv), so no CLAUDE_CODE_SUBAGENT_MODEL (Bob, 2026-10-30).
 
 # Zones (Bob, 2026-10-29). Function lanes over the whole repo, walled to the paths they own. Paths nobody owns are
 # upstream's and read-only: src/extraction + codegraph-kernel, src/ui + src/ui-server + ui, src/installer,
@@ -72,8 +71,8 @@ job = "Fleet, outside the fork's code: packaging and the pinned version (1.6.2-s
 name = "Designer-Codegraph"
 role = "designer"
 agent = "repo-designer"
-model = "claude-opus-5-5"
-effort = "low"
+model = "claude-opus-5-5"   # repo-designer opus-5.5-medium
+effort = "medium"
 job = "Designer: works with Bob on CodeGraph's design, the mission, specs and rulings; hands decisions to Orc-Codegraph in writing"
 tier = "design"
 permission_mode = "bypassPermissions"
@@ -81,7 +80,7 @@ permission_mode = "bypassPermissions"
 [[assistants]]
 name = "Kong"
 agent = "spec-guard"
-model = "claude-opus-5-5"
+model = "claude-opus-5-5"   # spec-guard opus-5.5-medium
 effort = "medium"
 job = "Guard: reviews each exchange push against the mission and the zone's walls, and checks that a squash covers one feature, carries its Feature: trailer, and keeps edits to upstream files at hook-in points"
 tier = "exchange"

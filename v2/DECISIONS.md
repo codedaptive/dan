@@ -503,10 +503,14 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
     `say` recorded the orchestrator's `all` and delivered it to nobody. A list of named sessions stays allowed for
     anyone. v1's own commands never address `all` (checked), so no protocol message is affected. Tested on the
     halted codeteam team, test messages dropped.
-89. **moot back to Bob's models.csv; the Opus ceiling run is over** (Bob, 2026-10-30: "move everything back to the
+91. **moot and codegraph back to Bob's models.csv; the Opus ceiling run is over** (Bob, 2026-10-30: "move everything back to the
     csv"). teams/moot.toml: zone coordinators claude-sonnet-5-5 high (were Opus medium), lane_class.fold the same,
     Nagatha gpt-6.1-sol(xhigh) (was Opus medium), Orc-Moot claude-sonnet-5-5 at xhigh (the csv; was Opus from 10-27).
     The catalog's roster.md and routing.csv went back the same way (catalog commit after 2a84a60). moot is halted;
     it takes effect as its sessions start.
-    - Not changed: codegraph and aimodel stay on their all-Sol override (86, 87) until Bob says; the csv puts most
-      of their seats on Claude, whose quota ran out on 10-30.
+    - codegraph too (Bob, 2026-10-30, "change codegraph, they are also down"; it was on Opus low / Sonnet xhigh
+      since 15:00, 2ab2678): Orc Sonnet xhigh, lanes Sonnet high, Designer-Codegraph and Kong Opus medium;
+      CLAUDE_CODE_SUBAGENT_MODEL removed so subagents follow the catalog; team/claude/agents are the catalog links
+      again (the Sonnet copies kept in agents-sonnet-2026-10-30/). Takes effect as its sessions start.
+    - Not changed: aimodel stays on its all-Sol override (87) until Bob says.
+    (Numbered 91: another chat added 89 and 90 at the same time.)
