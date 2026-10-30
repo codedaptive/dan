@@ -150,6 +150,23 @@ class PlanTests(unittest.TestCase):
         acts = P(status={"a": "idle"}, st={"a": {"state_since": NOW - 7 * 3600}}, idle_exit_min=360)
         self.assertIn(("stop", "a", "idle"), acts)
 
+    def test_swap_passes_over_a_lane_with_a_draft(self):
+        """A lane with unsent text in its input box cannot take /exit either: swap, over-cap and idle exit pass over it."""
+        sessions = S + [("c", "lane")]
+        draft = {"draft_since": NOW - 40 * 60}
+        st = {"a": {"state_since": NOW - 40 * 60, **draft}, "b": {"state_since": NOW - 25 * 60}}
+        acts = P(sessions=sessions, status={"a": "idle", "b": "idle", "c": "absent"},
+                 pending={"c": [(3, NOW - 10)]}, st=st, cap=2)
+        self.assertIn(("stop", "b", "swap"), acts)
+        self.assertFalse([x for x in acts if x[0] == "stop" and x[1] == "a"])
+        # over the cap: a idled longest but holds a draft, so b goes
+        acts = P(status={"a": "idle", "b": "idle"}, st=st, cap=1, swap_idle_min=1)
+        self.assertEqual([x for x in acts if x[0] == "stop"], [("stop", "b", "swap")])
+        # idle exit: not while a draft is in its input box
+        long_idle = {"a": {"state_since": NOW - 7 * 3600, **draft}}
+        acts = P(status={"a": "idle"}, st=long_idle, idle_exit_min=360)
+        self.assertNotIn(("stop", "a", "idle"), acts)
+
     def test_leaving_lane(self):
         st = {"a": {"state_since": NOW - 600, "stopping_at": NOW - 10},
               "b": {"state_since": NOW - 600}}
@@ -219,7 +236,13 @@ class FakeHerdr:
         self.prompts.append((target, text))
 
     def pane_metadata(self, *a, **k):
+        # Every sidebar update, as (args, kwargs): tests read the tokens sent for a pane.
+        if self.metadata is None:
+            self.metadata = []
+        self.metadata.append((a, k))
         return {}
+
+    metadata = None
 
     def notify(self, *a, **k):
         self.notified.append(a)
@@ -576,6 +599,28 @@ class LoopTests(unittest.TestCase):
         self.rt.tick()
         self.assertIsNone(self.team.state["a"].get("view"))
 
+    def test_a_held_draft_is_read_again_each_tick(self):
+        """A lane recorded with a draft has its screen read each tick, mail or not, so the record clears when the draft goes."""
+        self.team.state = {"a": {"draft_since": time.time() - 60}}
+        self.herdr.screen = SCREEN_MAIN_VIEW
+        self.rt.tick()
+        self.assertFalse(self.team.state["a"].get("draft_since"))
+
+    def test_hold_clears_when_the_session_exits(self):
+        """A session not running holds nothing: its view and draft records clear on every tick (a state file that
+        already says absent too), and herdr's sidebar shows no hold for it."""
+        t = time.time()
+        self.herdr.status["a"] = "absent"                      # its pane is still there: the sidebar is updated
+        self.team.state = {"a": {"status": "absent", "view": "request-lead", "view_since": t - 60,
+                                 "view_alerted": True, "draft_since": t - 60, "draft_alerted": True}}
+        self.rt.tick()
+        rec = self.team.state["a"]
+        for f in ("view", "view_since", "view_alerted", "draft_since", "draft_alerted"):
+            self.assertFalse(rec.get(f), f)
+        sent = [k for a, k in (self.herdr.metadata or []) if a and a[0] == "p-a"]
+        self.assertTrue(sent)
+        self.assertEqual(sent[-1]["tokens"]["hold"], "")
+
     def test_held_mail_waits_for_a_change(self):
         """Held mail is not prompted again tick after tick: it goes back to the queue when the session's
         herdr status changes (or it completes a turn)."""
@@ -923,6 +968,39 @@ class StoreTests(unittest.TestCase):
             s.mark(mid, "dropped")
             s.mark(mid, "queued", only_from="delivered")
             self.assertEqual(s.get(mid)["state"], "dropped")
+
+
+class CliStatusTests(unittest.TestCase):
+    """`codeteam2 status` notes a hold only for a running session: the state file can be stale while the loop is down."""
+
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        self.team = FakeTeam(self.d.name, ["a", "b"])
+        self.team.halted = lambda: False
+        self.store = Store(Path(self.d.name) / "m.db")
+        self.rt = Runtime(self.team, log=lambda *_: None, herdr=FakeHerdr({"a": "absent", "b": "idle"}),
+                          store=self.store)
+
+    def tearDown(self):
+        self.store.db.close()
+        self.d.cleanup()
+
+    def test_status_shows_no_hold_for_a_session_not_running(self):
+        import contextlib
+        import io
+        from codeteam2.cli import cmd_status
+        t = time.time()
+        rec = {"view": "request-lead", "view_since": t - 120, "draft_since": t - 120}
+        self.team.state = {"a": dict(rec), "b": dict(rec)}
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cmd_status(self.team, self.rt, SimpleNamespace())
+        lines = {k: next(x for x in out.getvalue().splitlines() if f"Coord-{k} " in x) for k in ("a", "b")}
+        # the running session with the same record shows both notes: the gate, not a missing feature
+        self.assertIn("TYPING", lines["b"])
+        self.assertIn("VIEW", lines["b"])
+        self.assertNotIn("TYPING", lines["a"])
+        self.assertNotIn("VIEW", lines["a"])
 
 
 class CliDropTests(unittest.TestCase):

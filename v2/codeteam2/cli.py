@@ -299,9 +299,10 @@ def cmd_status(team, rt, a):
         notes = []
         if team.held(s.key):
             notes.append("HELD")
-        if rec.get("draft_since"):
+        # Only for a session herdr shows running: the state file can be stale while the loop is down.
+        if status != "absent" and rec.get("draft_since"):
             notes.append(f"TYPING {int((now - rec['draft_since']) / 60)}m (mail held)")
-        if rec.get("view_since"):
+        if status != "absent" and rec.get("view_since"):
             notes.append(f"SHOWS {rec.get('view')}'s VIEW {int((now - rec['view_since']) / 60)}m (mail held)")
         if rec.get("api_error"):
             notes.append(f"API ERROR: {rec['api_error'][:60]}")

@@ -5,14 +5,15 @@ daemon) and one tab per lane. Each session lives in a pane labelled with its her
 
 The loop (`codeteam2 run`) reads every session's real state from herdr each tick and acts on
 facts instead of guesses:
-- messages are delivered (herdr `agent prompt`) only when their recipient is idle or done, never
-  into a blocked agent (herdr refuses that itself as well). Everything waiting for a session goes
-  in one prompt, so a burst of messages costs one wake, not one each (Bob, 2026-10-25: sessions
+- messages are delivered (herdr `agent prompt`) only when their recipient is idle or done (or herdr
+  shows it working while its own turn has ended: between_turns), never into a blocked agent (herdr
+  refuses that itself as well). Everything waiting for a session goes in one prompt, so a burst of messages costs one wake, not one each (Bob, 2026-10-25: sessions
   were woken too often). A message waits up to gather_s for others to join it;
   runtime commands (/compact, the resume line, /exit) always go alone;
 - a lane with mail that is not running is started, up to the lane cap; at the cap, a lane that
   has been idle longer than swap_idle_min with nothing waiting is sent /exit to make room, except a
-  lane whose pane shows a subagent's view (it keeps its slot; the next idle lane goes instead);
+  lane whose pane shows a subagent's view or whose input box holds unsent text (it keeps its slot; the
+  next idle lane goes instead);
 - an agent blocked longer than blocked_alert_min is reported to the orchestrator (and Bob gets a
   herdr notification), once per episode;
 - nothing is typed into a session whose input box holds unsent text (someone is typing), or whose
@@ -25,7 +26,7 @@ facts instead of guesses:
 - ride-along messages (codeteam's own reports, such as patrol's) never start or wake anyone: they
   go with the next prompt that delivers real mail;
 - a session idle idle_exit_h with nothing waiting is ended, except the ones the user talks to and
-  one whose pane shows a subagent's view;
+  one whose pane shows a subagent's view or whose input box holds unsent text;
 - v1's patrol checks run every patrol_min; a turn that ends on an API error is reported once.
 `plan()` holds the scheduling rules as a pure function, so they are tested without herdr.
 """
@@ -156,13 +157,13 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     """sessions: [(key, kind)]; status: key -> absent|idle|done|working|blocked|unknown;
     pending: key -> [(mid, ts_epoch[, kind[, ride]])] oldest first; st: key -> dict (state_since,
     starting_at, delivered_at, awaiting_turn, last_mids, alerted, view: the subagent whose view its pane
-    shows, set by Runtime.screen_hold); held: sessions the user put on
-    hold (never started or prompted; their mail waits); idle_exit_min: a session idle this long with
+    shows, draft_since: since when its input box has held unsent text, both set by Runtime.screen_hold);
+    held: sessions the user put on hold (never started or prompted; their mail waits); idle_exit_min: a session idle this long with
     nothing waiting is ended (0: never), except those in keep_awake; between_turns: sessions herdr shows
     working whose own turn has ended (a background lead keeps herdr's status at working): they take mail like a
     ready session, and nothing else (no idle exit, no swap). Returns actions:
-    ("start", key), ("deliver", key, (mid, ...)), ("redeliver", key, (mid, ...)), ("stop", key),
-    ("confirm_exit", key), ("alert", key, minutes)."""
+    ("start", key), ("deliver", key, (mid, ...)), ("redeliver", key, (mid, ...)),
+    ("stop", key, "swap" | "idle"), ("confirm_exit", key), ("alert", key, minutes)."""
     acts = []
     kinds = dict(sessions)
     g = lambda k, f, d=None: st.get(k, {}).get(f, d)
@@ -173,10 +174,11 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     # a long build) is left alone until bg_until (aimodel, 2026-10-28: an idle exit stopped a lane's
     # background work).
     bg = lambda k: (g(k, "bg_until") or 0) > now
-    # A lane whose pane shows a subagent's view refuses /exit (Runtime.stop). The swap and the over-cap pass
-    # skip it and take the next idle lane, and idle exit skips it. It keeps its slot while the view lasts
-    # (DECISIONS 86, K-14).
+    # A lane whose pane shows a subagent's view, or whose input box holds unsent text, refuses /exit
+    # (Runtime.stop). The swap and the over-cap pass skip it and take the next idle lane, and idle exit skips
+    # it. It keeps its slot while the view or the draft lasts (DECISIONS 86, K-14).
     viewed = lambda k: bool(g(k, "view"))
+    drafted = lambda k: bool(g(k, "draft_since"))
     st = {k: (v if k not in held else {**v, "wake_requested": None}) for k, v in st.items()}
     starting = {k for k in kinds if status.get(k) == "absent" and now - (g(k, "starting_at") or 0) < START_GRACE_S}
     # Sent /exit recently and still there: leaving. Not counted against the cap, never stopped twice;
@@ -209,7 +211,7 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
         elif not stopped:
             victims = sorted((g(v, "state_since", now), v) for v in awake
                              if status.get(v) in READY and not pending.get(v) and not bg(v) and not viewed(v)
-                             and now - g(v, "state_since", now) >= swap_idle_min * 60)
+                             and not drafted(v) and now - g(v, "state_since", now) >= swap_idle_min * 60)
             if victims:
                 acts.append(("stop", victims[0][1], "swap"))
                 stopped = True
@@ -220,7 +222,7 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     if excess > 0 and not stopped:
         idle = sorted((g(v, "state_since", now), v) for v in running
                       if status.get(v) in READY and not pending.get(v) and not bg(v) and not viewed(v)
-                      and now - g(v, "state_since", now) >= swap_idle_min * 60)
+                      and not drafted(v) and now - g(v, "state_since", now) >= swap_idle_min * 60)
         for _, v in idle[:excess]:
             acts.append(("stop", v, "swap"))
 
@@ -230,7 +232,7 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
         stopping = {a[1] for a in acts if a[0] == "stop"}
         for k in kinds:
             if k in stopping or k in leaving or k in starting or k in keep_awake or k in held or bg(k) \
-                    or viewed(k):
+                    or viewed(k) or drafted(k):
                 continue
             if status.get(k) in READY and not pending.get(k) and not g(k, "awaiting_turn") \
                     and now - g(k, "state_since", now) >= idle_exit_min * 60:
@@ -467,8 +469,8 @@ class Runtime:
 
     def stop(self, s: Session, st, reason="asked"):
         """/exit, unless someone is typing into it or its pane shows a subagent's view (where /exit would reach
-        that agent, not the session): then False. A stop held by a draft is planned again next tick; plan passes
-        over a lane recorded in a subagent's view until the tick's screen read clears it (DECISIONS 86).
+        that agent, not the session): then False. plan passes over a lane recorded in a subagent's view or with a
+        draft until the tick clears the record (its screen read, or the session no longer running; DECISIONS 86).
         reason: "asked" (sleep, down) stops background work too; "idle" and "swap" leave a session that has
         background work running (see confirm_exit)."""
         if self.screen_hold(s, st):
@@ -695,6 +697,13 @@ class Runtime:
                     if rec.get("stopping_at"):
                         rec["close_pane_at"] = now + PANE_CLOSE_DELAY_S
                     rec["stopping_at"] = None
+            if s == "absent":
+                # A session not running holds nothing: its view and draft records clear on every tick it is
+                # absent, not only on the change, so a state file saved already absent (an earlier loop) is
+                # cleared too. show_in_herdr runs later in this tick, so the sidebar's hold token goes too
+                # (DECISIONS 86).
+                rec.update({"view": None, "view_since": None, "view_alerted": False,
+                            "draft_since": None, "draft_alerted": False})
             if rec.get("close_pane_at") and now >= rec["close_pane_at"]:
                 rec["close_pane_at"] = None
                 pane = obs[k][1]
@@ -725,12 +734,14 @@ class Runtime:
             pending.setdefault(m["target"], []).append((m["id"], t, m["kind"], m["ride"]))
         sessions = {s.key: s for s in self.team.sessions()}
         held = {k for k in sessions if getattr(self.team, "held", lambda _k: False)(k)}
-        # plan skips a session recorded in a subagent's view when it picks one to stop, and without queued mail
-        # it gets no delivery, so nothing else reads its screen: read it here, before plan, so the record
-        # follows the screen and clears when someone goes back to its main conversation (DECISIONS 86). When
-        # plan delivers to it, deliver reads the screen again in the same tick.
+        # plan skips a session recorded in a subagent's view or with a draft when it picks one to stop, and
+        # without queued mail it gets no delivery, so nothing else reads its screen: read it here, before plan,
+        # so the record follows the screen and clears when someone goes back to its main conversation or sends
+        # or clears the text (DECISIONS 86). When plan delivers to it, deliver reads the screen again in the
+        # same tick.
         for k, s in sessions.items():
-            if status.get(k) != "absent" and st.get(k, {}).get("view"):
+            rec = st.get(k, {})
+            if status.get(k) != "absent" and (rec.get("view") or rec.get("draft_since")):
                 try:
                     self.screen_hold(s, st)
                 except HerdrError as e:
@@ -878,8 +889,8 @@ class Runtime:
     def show_in_herdr(self, obs, waiting_n, st):
         """herdr's sidebar shows each pane as `Coord-alpha` with its waiting mail (waiting_n: key -> count of
         queued and held messages) and why it is held ("agent view" while its pane shows a subagent's view,
-        "typing" while its input box holds unsent text), so a person attached to herdr sees the team as
-        codeteam sees it. Only sent when it changes."""
+        "typing" while its input box holds unsent text; tick clears both while the session is not running),
+        so a person attached to herdr sees the team as codeteam sees it. Only sent when it changes."""
         for s in self.team.sessions():
             pane = obs.get(s.key, (None, None))[1]
             if not pane:
