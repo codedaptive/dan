@@ -1,7 +1,7 @@
 """The message store: every message between sessions, durable and searchable.
 
 The interface the rest of codeteam2 uses is the Store's public methods: add, get, pending, mark,
-recent, after, counts. A QueueKit-backed store (moot) replaces this class by offering the same
+release, drop, recent, after, counts. A QueueKit-backed store (moot) replaces this class by offering the same
 methods; nothing else reads the database directly.
 
 Shaped like a QueueKit item (id, queue, sender, recipient, kind, body, state, timestamps)
@@ -10,7 +10,11 @@ push) without the rest of codeteam v2 changing. Until then the store is a SQLite
 team's folder and delivery is herdr's `agent prompt` (see scheduler.py).
 
 States: queued (waiting for its recipient to be ready), delivered (handed to the session),
-held (the recipient is blocked or missing; retried), dropped (a person or codeteam gave up).
+held (refused by the recipient, or prompted three times without starting a turn; it waits for a
+change: the loop releases it to queued when the recipient's herdr status changes, it completes a
+turn, or the loop starts, and a person can drop it), dropped (a person or codeteam gave up).
+
+flags is a bitmap of per-message facts (bit assignments below); a bit, once assigned, keeps its meaning.
 
 A ride-along message (ride = 1) never starts or wakes its recipient: it waits and goes with the
 next prompt that delivers something else (codeteam's own reports, such as patrol's; the spend
@@ -42,6 +46,11 @@ CREATE INDEX IF NOT EXISTS messages_target_state ON messages(target, state);
 # delivered exactly like a message, but its body is typed as is.
 RUNTIME = "RUNTIME"
 
+# flags bits. Assigned: bit 0. Never reuse a bit, never bit 63.
+# bit 0: the orchestrator has been told this message's prompts started no turn ("could not get #N").
+#        Set on the row so the NOTE goes once per message, across releases and loop restarts.
+FLAG_NO_TURN_NOTED = 1 << 0
+
 
 def now():
     return dt.datetime.now().astimezone().isoformat(timespec="seconds")
@@ -59,6 +68,13 @@ class Store:
         cols = {r["name"] for r in self.db.execute("PRAGMA table_info(messages)")}
         if "ride" not in cols:          # stores made before ride-along messages (2026-10-25)
             self.db.execute("ALTER TABLE messages ADD COLUMN ride INTEGER NOT NULL DEFAULT 0")
+        if "flags" not in cols:         # stores made before the flags bitmap (2026-10-29): no bit set
+            try:
+                self.db.execute("ALTER TABLE messages ADD COLUMN flags INTEGER NOT NULL DEFAULT 0")
+            except sqlite3.OperationalError as e:
+                # Two processes opening an old store at once both see no column; the second ALTER loses.
+                if "duplicate column" not in str(e):
+                    raise
 
     def add(self, channel, sender, kind, recipient, target, body, ride=False):
         cur = self.db.execute(
@@ -74,24 +90,42 @@ class Store:
     def get(self, mid):
         return self.db.execute("SELECT * FROM messages WHERE id=?", (mid,)).fetchone()
 
-    def pending(self, target=None):
-        """Messages not yet delivered, oldest first (queued and held)."""
-        q = "SELECT * FROM messages WHERE state IN ('queued','held')"
+    def pending(self, target=None, held=False):
+        """Messages not yet delivered, oldest first: queued ones (the loop's to deliver), and with held=True
+        held ones too (for counting what waits; held mail waits for release)."""
+        q = "SELECT * FROM messages WHERE state IN ('queued','held')" if held else \
+            "SELECT * FROM messages WHERE state='queued'"
         args = ()
         if target:
             q += " AND target=?"
             args = (target,)
         return self.db.execute(q + " ORDER BY id", args).fetchall()
 
-    def mark(self, mid, state, note=None):
+    def mark(self, mid, state, note=None, flags=0, only_from=None):
+        """Set a message's state (delivered and held count as an attempt). flags: bits to set (ORed in).
+        only_from: apply only while the row is in that state, so a change another process made since the
+        caller read the row (a drop) is not overwritten. Returns True when a row changed."""
+        where, args = " WHERE id=?", [mid]
+        if only_from is not None:
+            where += " AND state=?"
+            args.append(only_from)
         if state == "delivered":
-            self.db.execute("UPDATE messages SET state=?, delivered_at=?, attempts=attempts+1, note=? WHERE id=?",
-                            (state, now(), note, mid))
+            sql, vals = ("UPDATE messages SET state=?, delivered_at=?, attempts=attempts+1, note=?, flags=flags|?",
+                         [state, now(), note, flags])
         elif state == "queued":
-            self.db.execute("UPDATE messages SET state=?, note=? WHERE id=?", (state, note, mid))
+            sql, vals = "UPDATE messages SET state=?, note=?, flags=flags|?", [state, note, flags]
         else:
-            self.db.execute("UPDATE messages SET state=?, attempts=attempts+1, note=? WHERE id=?",
-                            (state, note, mid))
+            sql, vals = ("UPDATE messages SET state=?, attempts=attempts+1, note=?, flags=flags|?",
+                         [state, note, flags])
+        return self.db.execute(sql + where, (*vals, *args)).rowcount > 0
+
+    def release(self, target, note):
+        """Put a session's held messages back in the queue (something changed for it); their ids, oldest first."""
+        mids = [r["id"] for r in self.db.execute("SELECT id FROM messages WHERE target=? AND state='held' ORDER BY id",
+                                                 (target,))]
+        for mid in mids:
+            self.db.execute("UPDATE messages SET state='queued', note=? WHERE id=? AND state='held'", (note, mid))
+        return mids
 
     def recent(self, target=None, limit=20):
         q, args = "SELECT * FROM messages WHERE kind != ?", [RUNTIME]
@@ -106,11 +140,30 @@ class Store:
         return self.db.execute("SELECT * FROM messages WHERE id > ? AND kind != ? ORDER BY id",
                                (mid, RUNTIME)).fetchall()
 
-    def drop(self, mids, note):
-        """Give up on messages (a person's decision): they leave the queue and stay on record."""
-        for mid in mids:
-            self.db.execute("UPDATE messages SET state='dropped', note=? WHERE id=? AND state IN ('queued','held')",
-                            (note, mid))
+    def drop(self, mids, note, awaiting=()):
+        """Give up on messages (a person's decision): they leave the queue and stay on record. Queued and held
+        messages are dropped, and a delivered one whose id is in awaiting (prompted, its turn not yet seen;
+        the caller clears it from the session's state). Returns {mid: "dropped" or why it was not}, one entry
+        per distinct id (a repeated id is dropped once); a row not dropped is left as it was. The UPDATE
+        carries the state it read, so a row another process changed in between is reported, not overwritten."""
+        out = {}
+        for mid in dict.fromkeys(mids):
+            m = self.get(mid)
+            if not m:
+                out[mid] = "not dropped: no such message"
+                continue
+            if m["state"] in ("queued", "held") or (m["state"] == "delivered" and mid in awaiting):
+                cur = self.db.execute("UPDATE messages SET state='dropped', note=? WHERE id=? AND state=?",
+                                      (note, mid, m["state"]))
+                if cur.rowcount:
+                    out[mid] = "dropped"
+                    continue
+                m = self.get(mid)       # changed since the read above: report what it is now
+            if m["state"] == "delivered":
+                out[mid] = "not dropped: delivered and its turn has run (the session has it)"
+            else:
+                out[mid] = f"not dropped: already {m['state']}"
+        return out
 
     def counts(self):
         rows = self.db.execute("SELECT target, state, COUNT(*) n FROM messages GROUP BY target, state").fetchall()

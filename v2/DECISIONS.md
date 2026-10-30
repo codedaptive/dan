@@ -455,3 +455,42 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
       worktrees).
     - This chat stops editing ~/devlop/codeteam once the team is up; the handoff is in
       design/Designer-Codeteam/ledger/reports/handoff.md.
+86. **Delivery into a subagent's view, held mail, and drop** (request deliver-main-view; Orc-Codeteam #279, #286).
+    On 2026-10-29 23:19-23:22 #265 to Coord-model-benchmarks was prompted 9 times with no turn (codeteam2.log): its
+    pane showed the input box as `Message @request-lead…` and the agent list with `◯ main` and `⏺ request-lead`, so
+    each prompt went to the request lead's view, not the coordinator. Held, it was prompted again every tick with a
+    NOTE to the orchestrator each round, and `codeteam2 drop 265` printed `dropped` while changing nothing.
+    - **A subagent's view holds the mail; codeteam does not switch views.** `screen.agent_view` reads the ⏺/◯
+      markers of the agent list below the input box (`main` ◯: the ⏺ row is shown; the greyed rows are greyed by
+      colour, not SGR 2), or, with no list, the empty box's faint `Message @<name>…`. While it names an agent,
+      deliver and stop type nothing: the mail stays queued, attempts unchanged, awaiting_turn not set. Said once in
+      the log per episode, Bob notified once after draft_alert_min (as for a draft), herdr's sidebar `hold` token
+      reads `agent view`, `codeteam2 status` notes it. One screen read serves the draft and the view check
+      (`Runtime.screen_hold`); `typing_guard = false` turns off the draft check only, the view check always runs.
+      Not taken: sending the key that returns to the main view. Which key Claude Code uses is not documented to us
+      and could not be tested against a live team; a wrong key types into a lead's conversation.
+    - **Held mail waits for a change.** `Store.pending()` returns queued mail only (`held=True` adds held rows, for
+      counts: patrol, `watch`, the sidebar). `Store.release(target, note)` puts a session's held rows back to queued;
+      the loop calls it when the session's herdr status changes or its completion_seq grows on the same terminal.
+      A refused delivery is held the same way: a refusal with no status change waits, and `codeteam2 drop` is the
+      person's way out. Not taken: a time-based retry; a `release` command (not asked).
+    - **Release also happens when the loop starts**: a session's first tick in a loop process (`Runtime.seen`)
+      releases its held mail, so mail held for a lane that stays absent is not stranded by a restart.
+    - **screen_hold fails open**: when the screen cannot be read (`screen()` is None) the mail is typed, as the
+      typing guard always did. Not taken: holding all mail on a herdr read failure.
+    - **Detection covers the two captured shapes only** (the agent list, or the empty box's `Message @<name>…`
+      placeholder); a subagent view showing neither is not recognised.
+    - **The "could not get #N" NOTE goes once per message.** The marker is on the store row: bit 0 of a new
+      `flags` bitmap column (FLAG_NO_TURN_NOTED), set when the message is held after three prompts. It survives
+      releases and loop restarts. Not taken: the state file (a person's drop and the loop both write it).
+    - **redeliver leaves a message whose state is not `delivered`** (a person dropped it while it awaited its turn):
+      no re-queue, no NOTE. This is what makes drop safe against the loop saving an older state file over
+      cmd_drop's edit. Not taken: locking the state file between cmd_drop and the loop (two writers; redeliver
+      checking the store row is enough).
+    - **drop says per id.** `Store.drop(mids, note, awaiting=())` drops queued, held, and delivered-but-awaiting
+      messages and returns `{mid: "dropped" | why not}`; a delivered message whose turn has run, an already dropped
+      one or an unknown id is left as it was. `codeteam2 drop` takes awaiting from the sessions' state
+      (`last_mids` with `awaiting_turn`), prints one line per id, removes the dropped ids from that state (clearing
+      awaiting_turn when none is left), and exits 1 when any id was not dropped. Decision 53's drop (queued and held
+      only, one `dropped` line for all) is replaced by this. Not taken: dropping a delivered message whose turn
+      has run (the session already has it; dropping would only falsify the record), or a --force for it.

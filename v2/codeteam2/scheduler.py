@@ -14,8 +14,12 @@ facts instead of guesses:
   has been idle longer than swap_idle_min with nothing waiting is sent /exit to make room;
 - an agent blocked longer than blocked_alert_min is reported to the orchestrator (and Bob gets a
   herdr notification), once per episode;
-- nothing is typed into a session whose input box holds unsent text (someone is typing); its mail
-  waits, and Bob is told if that lasts draft_alert_min;
+- nothing is typed into a session whose input box holds unsent text (someone is typing), or whose
+  pane shows a subagent's view instead of its main conversation (what is typed would reach that
+  agent); its mail waits, and Bob is told if that lasts draft_alert_min;
+- held mail (refused, or three prompts without a turn) waits for a change: it goes back to the queue
+  when the session's herdr status changes, it completes a turn, or the loop starts, and the orchestrator is told once
+  per message that its prompts started no turn;
 - a session started for mail gets that mail in its first prompt;
 - ride-along messages (codeteam's own reports, such as patrol's) never start or wake anyone: they
   go with the next prompt that delivers real mail;
@@ -32,7 +36,7 @@ import traceback
 from . import patrol as patrol_mod
 from . import screen as screen_mod
 from .herdr import Herdr, HerdrError
-from .store import RUNTIME, Store
+from .store import FLAG_NO_TURN_NOTED, RUNTIME, Store
 from .team import CODETEAM2, Session, Team
 from .transport import PromptTransport, Refused
 
@@ -224,7 +228,8 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
                     and now - g(k, "state_since", now) >= idle_exit_min * 60:
                 acts.append(("stop", k, "idle"))
 
-    # Deliveries: one prompt per turn carrying everything waiting (see bundle), only to a ready
+    # Deliveries: one prompt per turn carrying everything queued (see bundle; held mail is not in pending
+    # until the loop releases it), only to a ready
     # session, and not before its first turn (its startup prompt) has run: herdr can show a fresh
     # session idle for a moment before that turn starts, and a prompt typed then is lost (seen in
     # the smoke run, 2026-10-24).
@@ -247,7 +252,8 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
             if mids:
                 acts.append(("deliver", k, mids))
 
-    # A delivered prompt that never started a turn: put it back (up to 3 tries), then hold and say so.
+    # A delivered prompt that never started a turn: put it back (up to 3 tries), then hold it (it waits for
+    # a change in the session) and say so once.
     for k in kinds:
         mids = last_mids(st.get(k, {}))
         if g(k, "awaiting_turn") and mids and now - (g(k, "delivered_at") or 0) >= TURN_GRACE_S \
@@ -272,6 +278,9 @@ class Runtime:
         self.herdr = herdr or Herdr(team.herdr_session)
         self.store = store or Store(team.dir / "messages.db", team.dir / "messages.log")
         self.transport = transport or PromptTransport(self.herdr)
+        # Sessions this loop has observed at least once. A session's first tick in this process releases its
+        # held mail (a loop start is a change), whether or not the state file remembers an earlier status.
+        self.seen = set()
 
     # ------------------------------------------------------------------ layout
     def workspace(self, create=True):
@@ -395,34 +404,53 @@ class Runtime:
         except (HerdrError, AttributeError):
             return None
 
-    def typing(self, s: Session, st):
-        """True while someone has unsent text in the session's input box: nothing is typed into it then
-        (Bob, 2026-10-25: v1 never typed where the user types; v2 holds instead). Said once in the log,
-        and once to Bob if it lasts draft_alert_min with mail waiting."""
-        if not getattr(self.team, "typing_guard", True):
-            return False
+    def screen_hold(self, s: Session, st):
+        """Why nothing may be typed into the session now, from one read of its screen, or None:
+        "agent view" while its pane shows a subagent's view (a prompt would reach that agent, not the session:
+        Coord-model-benchmarks, 2026-10-29), "typing" while someone has unsent text in its input box (Bob,
+        2026-10-25: v1 never typed where the user types; v2 holds instead). Each is said once in the log per
+        episode, and once to Bob if it lasts draft_alert_min with mail waiting. typing_guard = false turns off
+        the draft check only; the view check always runs. A screen that cannot be read (None) holds nothing:
+        the mail is typed, as the typing guard always did (DECISIONS 86)."""
         text = self.screen(s)
-        d = screen_mod.draft(text) if text else None
+        view = screen_mod.agent_view(text) if text else None
+        d = screen_mod.draft(text) if text and getattr(self.team, "typing_guard", True) else None
         rec = st.setdefault(s.key, {})
+        alert_min = getattr(self.team, "draft_alert_min", 10)
+        if not view:
+            rec.update({"view_since": None, "view": None, "view_alerted": False})
+        else:
+            if not rec.get("view_since"):
+                rec["view_since"] = ts()
+                self.log(f"{s.display}: its pane shows {view}'s view, not its main conversation; holding its mail")
+            rec["view"] = view
+            mins = (ts() - rec["view_since"]) / 60
+            if mins >= alert_min and not rec.get("view_alerted"):
+                rec["view_alerted"] = True
+                self.herdr.notify(f"codeteam {self.team.product}: {s.display} shows {view}'s view",
+                                  f"Mail for {s.display} is waiting while its pane shows {view}'s view, not its main "
+                                  f"conversation ({int(mins)} min). Go back to its main conversation and the mail "
+                                  f"follows.")
         if not d:
             rec.update({"draft_since": None, "draft_alerted": False})
-            return False
-        if not rec.get("draft_since"):
-            rec["draft_since"] = ts()
-            self.log(f"{s.display}: unsent text in its input box; holding its mail ({d[:60]!r})")
-        mins = (ts() - rec["draft_since"]) / 60
-        if mins >= getattr(self.team, "draft_alert_min", 10) and not rec.get("draft_alerted"):
-            rec["draft_alerted"] = True
-            self.herdr.notify(f"codeteam {self.team.product}: {s.display} has unsent text",
-                              f"Mail for {s.display} is waiting while its input box holds text you have not sent "
-                              f"({int(mins)} min). Send or clear it and the mail follows.")
-        return True
+        else:
+            if not rec.get("draft_since"):
+                rec["draft_since"] = ts()
+                self.log(f"{s.display}: unsent text in its input box; holding its mail ({d[:60]!r})")
+            mins = (ts() - rec["draft_since"]) / 60
+            if mins >= alert_min and not rec.get("draft_alerted"):
+                rec["draft_alerted"] = True
+                self.herdr.notify(f"codeteam {self.team.product}: {s.display} has unsent text",
+                                  f"Mail for {s.display} is waiting while its input box holds text you have not sent "
+                                  f"({int(mins)} min). Send or clear it and the mail follows.")
+        return "agent view" if view else "typing" if d else None
 
     def stop(self, s: Session, st, reason="asked"):
-        """/exit, unless someone is typing into it (then False: the loop tries again next tick). reason:
-        "asked" (sleep, down) stops background work too; "idle" and "swap" leave a session that has
-        background work running (see confirm_exit)."""
-        if self.typing(s, st):
+        """/exit, unless someone is typing into it or its pane shows a subagent's view (where /exit would reach
+        that agent, not the session): then False, and the loop tries again next tick. reason: "asked" (sleep,
+        down) stops background work too; "idle" and "swap" leave a session that has background work running
+        (see confirm_exit)."""
+        if self.screen_hold(s, st):
             return False
         try:
             self.herdr.agent_prompt(s.agent, "/exit")
@@ -503,14 +531,15 @@ class Runtime:
         msgs = [m for m in (self.store.get(x) for x in mids) if m]
         if not msgs:
             return
-        if self.typing(s, st):
-            return                  # held while someone types into it; tried again next tick
+        if self.screen_hold(s, st):
+            return                  # someone types into it, or it shows a subagent's view: stays queued, tried next tick
         try:
             self.transport.deliver(s.agent, self.message_text(s, msgs))
         except Refused as e:
             for m in msgs:
                 self.store.mark(m["id"], "held", e.code)
-            self.log(f"deliver {', '.join('#%d' % m['id'] for m in msgs)} to {s.display}: held ({e.code})")
+            self.log(f"deliver {', '.join('#%d' % m['id'] for m in msgs)} to {s.display}: held ({e.code}) until "
+                     f"something changes for it")
             return
         for m in msgs:
             self.store.mark(m["id"], "delivered")
@@ -520,23 +549,31 @@ class Runtime:
         self.log(f"deliver {', '.join('#%d %s' % (m['id'], m['kind']) for m in msgs)} to {s.display}")
 
     def redeliver(self, s: Session, mids, st):
-        """The prompt started no turn: put its messages back, or after 3 prompts hold them and say so."""
+        """The prompt started no turn: put its messages back, or after 3 prompts hold them (they wait for a
+        change in the session, see tick) and tell the orchestrator, once per message (the row's
+        FLAG_NO_TURN_NOTED bit). A message no longer delivered (a person dropped it while it awaited its turn)
+        is left as it is: the state file this reads can be older than the drop, and each write applies only
+        while the row is still delivered, so a drop landing between the read and the write holds too."""
         mids = (mids,) if isinstance(mids, int) else tuple(mids)
         rec = st.setdefault(s.key, {})
         rec.update({"awaiting_turn": False, "last_mid": None, "last_mids": []})
         for mid in mids:
             m = self.store.get(mid)
-            if not m:
+            if not m or m["state"] != "delivered":
                 continue
             if m["attempts"] >= 3:
-                self.store.mark(mid, "held", "no turn after 3 prompts")
-                self.log(f"#{mid} to {s.display}: no turn after 3 prompts; held")
-                self.store.add("general", "codeteam", "NOTE", self.team.t.orc_name(), "orc",
-                               f"codeteam could not get #{mid} ({m['kind']} from {m['sender']}) to {s.display}: "
-                               f"three prompts started no turn. Look at its pane: herdr agent read {s.agent}.")
+                noted = bool(m["flags"] & FLAG_NO_TURN_NOTED)
+                if not self.store.mark(mid, "held", "no turn after 3 prompts", flags=FLAG_NO_TURN_NOTED,
+                                       only_from="delivered"):
+                    continue
+                self.log(f"#{mid} to {s.display}: no turn after 3 prompts; held until something changes for it")
+                if not noted:
+                    self.store.add("general", "codeteam", "NOTE", self.team.t.orc_name(), "orc",
+                                   f"codeteam could not get #{mid} ({m['kind']} from {m['sender']}) to {s.display}: "
+                                   f"three prompts started no turn. Look at its pane: herdr agent read {s.agent}.")
                 continue
-            self.store.mark(mid, "queued", "prompt started no turn; put back")
-            self.log(f"#{mid} to {s.display}: prompt started no turn; put back")
+            if self.store.mark(mid, "queued", "prompt started no turn; put back", only_from="delivered"):
+                self.log(f"#{mid} to {s.display}: prompt started no turn; put back")
 
     def alert(self, s: Session, mins, st):
         st.setdefault(s.key, {})["alerted"] = True
@@ -596,6 +633,7 @@ class Runtime:
             rec["seq"] = seq
             done_n = obs[k][3] if len(obs[k]) > 3 else None
             term = obs[k][4] if len(obs[k]) > 4 else None
+            done_before = rec.get("completion_seq") if rec.get("completion_term") == term else None
             if done_n is not None:
                 # herdr counts completed turns per terminal: a session's first turn has run once its
                 # terminal has completed more turns than when it was started there (a new terminal: 0).
@@ -605,6 +643,21 @@ class Runtime:
                     rec["startup_mids"] = []
                 rec.update({"completion_seq": done_n, "completion_term": term})
             was = rec.get("status")
+            # Held mail waits for something to change for its session: the loop starting (this process's first
+            # sighting of it: held mail gets one more chance, so none is stranded by a restart), its herdr
+            # status, or a turn completed on the same terminal. Then it goes back in the queue.
+            # A session counts as seen only once its release has returned: a release that raises (sqlite
+            # "database is locked"; run() logs the tick error and carries on) is retried on the next tick,
+            # so held mail for a lane whose status never changes is not stranded.
+            turned = done_n is not None and done_before is not None and done_n > done_before
+            first = k not in self.seen
+            if first or (was is not None and was != s) or turned:
+                why = "loop started" if first else \
+                    f"status {was} -> {s}" if was is not None and was != s else "completed a turn"
+                back = self.store.release(k, f"released: {why}")
+                if back:
+                    self.log(f"{k}: {why}; held {', '.join('#%d' % m for m in back)} back in the queue")
+            self.seen.add(k)
             if was != s:
                 rec.update({"status": s, "state_since": now})
                 if s in ("working", "blocked"):
@@ -640,7 +693,11 @@ class Runtime:
                 rec["startup_mids"] = []
         self.ingest_v1_inboxes()
         pending = {}
-        for m in self.store.pending():
+        waiting_n = {}              # every message waiting per session, held too: for herdr's sidebar
+        for m in self.store.pending(held=True):
+            waiting_n[m["target"]] = waiting_n.get(m["target"], 0) + 1
+            if m["state"] != "queued":
+                continue            # held: it waits for a change in its session (released above), not for a tick
             if m["note"] == "broadcast" and status.get(m["target"]) == "absent":
                 continue            # a broadcast waits for its session to be awake; it does not wake it
             t = dt.datetime.fromisoformat(m["ts"]).timestamp()
@@ -683,7 +740,7 @@ class Runtime:
                 self.log(f"{a[0]} {s.display}: {e}")
         self.patrol(status, st, now)
         self.backup(st, now)
-        self.show_in_herdr(obs, pending, st)
+        self.show_in_herdr(obs, waiting_n, st)
         self.team.save_state(st)
         return acts, status
 
@@ -787,16 +844,18 @@ class Runtime:
         if dead:
             self.herdr.notify(f"codeteam {self.team.product}: a request lead died", "; ".join(dead)[:300])
 
-    def show_in_herdr(self, obs, pending, st):
-        """herdr's sidebar shows each pane as `Coord-alpha` with its waiting mail, so a person attached
-        to herdr sees the team as codeteam sees it. Only sent when it changes."""
+    def show_in_herdr(self, obs, waiting_n, st):
+        """herdr's sidebar shows each pane as `Coord-alpha` with its waiting mail (waiting_n: key -> count of
+        queued and held messages) and why it is held ("agent view" while its pane shows a subagent's view,
+        "typing" while its input box holds unsent text), so a person attached to herdr sees the team as
+        codeteam sees it. Only sent when it changes."""
         for s in self.team.sessions():
             pane = obs.get(s.key, (None, None))[1]
             if not pane:
                 continue
-            n = len(pending.get(s.key, []))
+            n = waiting_n.get(s.key, 0)
             rec = st.setdefault(s.key, {})
-            held = "typing" if rec.get("draft_since") else ""
+            held = "agent view" if rec.get("view_since") else "typing" if rec.get("draft_since") else ""
             want = f"{s.display}|{n}|{held}"
             if rec.get("shown") == want and rec.get("shown_pane") == pane:
                 continue
@@ -855,7 +914,7 @@ class Runtime:
                     self.reload()
                 acts, status = self.tick()
                 line = " ".join(f"{k}={v}" for k, v in sorted(status.items()))
-                # Logged when it changes: a delivery held tick after tick (someone typing) is said once.
+                # Logged when it changes: a delivery held tick after tick (someone typing, or a subagent's view shown) is said once.
                 if (line, repr(acts)) != last:
                     self.log(f"state: {line}" + (f" | actions: {acts}" if acts else ""))
                     last = (line, repr(acts))

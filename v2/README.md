@@ -16,7 +16,7 @@ as a library) and replaces the runtime with herdr:
 | Windows | tmux groups, Terminal tabs | one herdr session `codeteam`: a workspace per team, a `staff` tab, a tab per lane |
 | Starting a session | launch script + PID registry | the same launch script, run in the session's pane; herdr detects Claude and v2 names it `<team>-<session>` |
 | Who is working or stuck | transcript age, PIDs, guesses | herdr's state per pane: working, blocked, done, idle |
-| Delivering a message | channel files + a watcher the session runs and re-arms every turn | a message store (QueueKit-shaped; moot push later); delivered with herdr `agent prompt` only when the recipient is idle or done, never into a dialog, never while someone has unsent text in its input box; everything waiting goes in one prompt; a session started for mail gets it in its first prompt |
+| Delivering a message | channel files + a watcher the session runs and re-arms every turn | a message store (QueueKit-shaped; moot push later); delivered with herdr `agent prompt` only when the recipient is idle or done, never into a dialog, never while someone has unsent text in its input box, and nothing is typed while its pane shows a subagent's view; queued mail goes in one prompt; held mail waits until the session's status changes, it completes a turn, or the loop restarts; a session started for mail gets it in its first prompt |
 | Lane cap and swap | cron `wake` on guessed idleness | the loop, on real state: wake for mail within the cap; at the cap, /exit a lane idle for `swap_idle_min` with nothing waiting |
 | Idle sessions | tick: /compact at 3 h, /exit at 6 h | /exit after `idle_exit_h` (6) with nothing waiting, never the orchestrator or a designer; Claude Code's idle compaction on the 1-hour cache |
 | Stuck agents | patrol, after the fact | blocked longer than `blocked_alert_min`: a NOTE to the orchestrator and a herdr notification, once; an API error ending a turn: reported once |
@@ -54,7 +54,8 @@ $V2/bin/codeteam2 say <manifest> general Bob REQUEST Orc-<Team> "..."   # talk t
 $V2/bin/codeteam2 tail <manifest>        # follow the team's messages live
 herdr session attach codeteam            # watch it all live (ctrl+b q detaches; everything keeps running);
                                          # the sidebar names each pane (Coord-alpha) with its waiting mail
-$V2/bin/codeteam2 drop <manifest> <id...>   # take waiting messages out of the queue (kept on record)
+$V2/bin/codeteam2 drop <manifest> <id...>   # take queued, held, or prompted-but-no-turn-yet messages out of
+                                            # the queue (kept on record); one line per id, exit 1 if any was not dropped
 $V2/bin/codeteam2 down <manifest> [--close]
 ```
 
@@ -71,7 +72,7 @@ A team needs a `[v2]` table in its manifest; every key is optional:
 | `gather_s` | 30 | a cold session's mail waits up to this long for more to join its prompt |
 | `warm_s` | 3300 on the 1-hour cache, 240 on 5 minutes | a session whose turn ended this recently gets its mail at once |
 | `typing_guard` | true | hold a session's mail while its input box holds unsent text |
-| `draft_alert_min` | 10 | tell Bob when mail has waited this long behind unsent text |
+| `draft_alert_min` | 10 | tell Bob when mail has waited this long behind unsent text, or behind a pane showing a subagent's view |
 | `patrol_min` | 30 | v1's patrol checks (0: off) |
 | `mail_in_first_prompt` | true | a session started for mail gets it in its first prompt |
 | `retry_watchdog` | true | Claude Code's unattended retry mode for 429/529 and usage limits |
