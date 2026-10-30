@@ -31,6 +31,12 @@ def delivered(acts, key):
     return [a[2] for a in acts if a[0] == "deliver" and a[1] == key]
 
 
+def stops(acts, key):
+    # plan's stop actions carry a reason, ("stop", key, reason): match any reason, so a stop for
+    # any cause fails the check.
+    return [x for x in acts if x[0] == "stop" and x[1] == key]
+
+
 class PlanTests(unittest.TestCase):
     def test_deliver_only_when_ready(self):
         pend = {"a": [(1, NOW - 5)]}
@@ -119,10 +125,10 @@ class PlanTests(unittest.TestCase):
         self.assertNotIn(("start", "b"), acts)
         # not idle long enough: no swap
         acts = P(status={"a": "idle", "b": "absent"}, pending=pend, st={"a": {"state_since": NOW - 60}}, cap=1)
-        self.assertNotIn(("stop", "a"), acts)
-        # never swap a lane that has mail waiting, or one that is working
+        self.assertFalse(stops(acts, "a"))
+        # never swap a lane that is working
         acts = P(status={"a": "working", "b": "absent"}, pending=pend, st=st, cap=1)
-        self.assertNotIn(("stop", "a"), acts)
+        self.assertFalse(stops(acts, "a"))
 
     def test_over_cap_idle_lanes_go(self):
         st = {"a": {"state_since": NOW - 300}, "b": {"state_since": NOW - 600}}
@@ -191,7 +197,7 @@ class PlanTests(unittest.TestCase):
               "b": {"state_since": NOW - 600}}
         # a is leaving: it does not count against the cap, so b is not stopped as well
         acts = P(status={"a": "blocked", "b": "idle"}, st=st, cap=1, swap_idle_min=1)
-        self.assertNotIn(("stop", "b"), acts)
+        self.assertFalse(stops(acts, "b"))
         self.assertIn(("confirm_exit", "a"), acts)
         self.assertFalse([x for x in acts if x[0] == "alert"])
         st["a"]["exit_confirmed"] = True
@@ -753,9 +759,6 @@ class RideAndExitPlanTests(unittest.TestCase):
     def test_idle_exit(self):
         st = {"a": {"state_since": NOW - 7 * 3600}, "orc": {"state_since": NOW - 7 * 3600},
               "b": {"state_since": NOW - 3600}}
-        # plan's stop actions carry a reason, ("stop", key, reason): match any reason, so a stop for
-        # any cause fails the check.
-        stops = lambda acts, key: [x for x in acts if x[0] == "stop" and x[1] == key]
         acts = P(status={"a": "idle", "orc": "idle", "b": "idle"}, st=st, idle_exit_min=360, keep_awake={"orc"})
         self.assertIn(("stop", "a", "idle"), acts)
         self.assertNotIn(("stop", "orc", "idle"), acts)               # the user talks to it
