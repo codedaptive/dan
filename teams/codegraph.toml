@@ -62,6 +62,18 @@ path = "."
 owns = ["fleet"]
 job = "Fleet, outside the fork's code: packaging and the pinned version (1.6.2-sm.N, npm pack), saving graft's output as golden files before graft is removed, the one-day CorpusKit trial and its measurements, and the proposed changes to codeteam's zone.mk and mcp.json and to the agent catalog. Its work in the fork lives under fleet/. Changes to shared state (zone.mk, mcp.json, ~/.claude.json, the global install, the catalog) are written up and sent to Orc-Codegraph for Bob's go-ahead, never applied by the lane."
 
+# Bob, 2026-10-29: a designer, so Bob works in a quiet pane; every broadcast and lane report lands on Orc-Codegraph and
+# scrolls its pane. Forge's and moot's layout: the design checkout, shared with Orc-Codegraph (the codegraph CLI runs
+# from the global npm install, not from this checkout, so the base checkout is not live).
+[[assistants]]
+name = "Designer-Codegraph"
+role = "designer"
+agent = "repo-designer"
+effort = "medium"
+job = "Designer: works with Bob on CodeGraph's design, the mission, specs and rulings; hands decisions to Orc-Codegraph in writing"
+tier = "design"
+permission_mode = "bypassPermissions"
+
 [[assistants]]
 name = "Kong"
 agent = "spec-guard"
