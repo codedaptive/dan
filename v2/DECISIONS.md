@@ -469,6 +469,11 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
       (`Runtime.screen_hold`); `typing_guard = false` turns off the draft check only, the view check always runs.
       Not taken: sending the key that returns to the main view. Which key Claude Code uses is not documented to us
       and could not be tested against a live team; a wrong key types into a lead's conversation.
+      Accepted cost (Kong K-14): a pane left in a subagent's view is never sent /exit, because `stop` returns False
+      each tick while `screen_hold` sees the view, so an idle lane in that state keeps its slot: it is not swapped out
+      at the lane cap (`max_awake_lanes`; as the oldest idle lane it is picked again every tick and blocks the swap
+      that would start a waiting lane), and it is not ended after `idle_exit_h`. What notices it: herdr's sidebar
+      `hold` token (`agent view`), the log line once per episode, and Bob's notification after draft_alert_min.
     - **Held mail waits for a change.** `Store.pending()` returns queued mail only (`held=True` adds held rows, for
       counts: patrol, `watch`, the sidebar). `Store.release(target, note)` puts a session's held rows back to queued;
       the loop calls it when the session's herdr status changes or its completion_seq grows on the same terminal.
