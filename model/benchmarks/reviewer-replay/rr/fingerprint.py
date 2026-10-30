@@ -51,8 +51,10 @@ def fingerprint(agent_file, extra_files, model, effort, harness: dict[str, str] 
 
 
 def harness_texts(prompt_line: str, sandbox_profile: str, disallowed, swift_shim: str = SWIFT_SHIM) -> dict[str, str]:
-    """The harness texts run.py fingerprints, by name. The names and values are round 1's literal dict
-    (Designer-Model's run.py), so the same setup fingerprints the same here and there; `disallowed` is joined with
-    commas as the --disallowedTools value is."""
+    """The harness texts run.py fingerprints, by name: `prompt_line`, the verdict-only prompt line;
+    `sandbox_profile`, the profile template (rr/sandbox.build_profile with ttys=None, holding the stand-in `@TTYS@`),
+    not the run's sandbox.sb with the real terminal list; `swift_shim`, the shim template with @REAL@ unfilled; and
+    `disallowed_tools`, `disallowed` joined with commas as the --disallowedTools value is. The profile template is
+    not round 1's, so no fingerprint from this harness equals a round-1 fingerprint."""
     return {"prompt_line": prompt_line, "sandbox_profile": sandbox_profile, "swift_shim": swift_shim,
             "disallowed_tools": ",".join(disallowed)}

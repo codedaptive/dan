@@ -42,6 +42,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from rr import cargohome as CH  # noqa: E402
+from rr import gitsafe  # noqa: E402
 from rr import results as R  # noqa: E402
 from rr import sandbox as SB  # noqa: E402
 from rr import setup as S  # noqa: E402
@@ -59,8 +60,9 @@ CASES = HERE / "cases" / "cases.json"
 ANSWERS = HERE / "answers" / "answers.json"
 DEFAULT_CAP_S = 3600
 DENIED = "Operation not permitted"
-# xcrun, behind /usr/bin/swift and /usr/bin/make, keeps a lookup cache in the per-user folder (getconf
-# DARWIN_USER_TEMP_DIR's parent, not TMPDIR). The profile lets the run write there (rr/sandbox.py layer 7), so the
+# xcrun, behind /usr/bin/swift and /usr/bin/make, keeps a lookup cache in the per-user folder's T and C folders
+# (getconf DARWIN_USER_TEMP_DIR and its sibling, not TMPDIR). The profile lets the run write there (rr/sandbox.py
+# layer 7), so the
 # probes should not print these lines; if xcrun does print one (a cache it cannot create for another reason) it goes
 # on uncached, and the line says nothing about the sandbox, so the probes still judge the output without them.
 XCRUN_CACHE_NOISE = ("couldn't create cache file", "xcrun_db")
@@ -126,7 +128,8 @@ def _parse(argv) -> argparse.Namespace:
     ap.add_argument("--prerun-save", type=Path, help="no model: build and test the zone at head under the sandbox, "
                     "then move the clone and CARGO_HOME into this folder as the case's warm template")
     ap.add_argument("--warm", type=Path, help="start from the warm template in this folder (clone and CARGO_HOME, "
-                    "copied with cp -Rpc to the same paths) instead of a fresh clone and a cold build")
+                    "copied with cp -Rpc into a staging folder in the run base, checked there, then renamed to the "
+                    "same paths) instead of a fresh clone and a cold build")
     return ap.parse_args(argv)
 
 
@@ -219,7 +222,12 @@ def _setup_and_run(a, case, forbidden, ml, rep: Report) -> int:
     stable = bool(a.stable_root or a.prerun_save or a.warm)
     # Appended to _ROOTS only once made: a stable root held by another run of the case raises FileExistsError here,
     # and clean-up must not remove that run's root.
-    root = warm.stable_root(a.run_base, case.id) if stable else S.new_run_root(case.id, a.run_base)
+    # root_id: the stable root's folder identity, taken by stable_root as it makes the folder; restore refuses a run
+    # root that is no longer that folder. None for a fresh root, which --warm never uses (--warm implies stable).
+    if stable:
+        root, root_id = warm.stable_root(a.run_base, case.id)
+    else:
+        root, root_id = S.new_run_root(case.id, a.run_base), None
     _ROOTS.append(root)
     run_tmp = S.new_run_tmp(a.run_base)
     _ROOTS.append(run_tmp)
@@ -249,26 +257,34 @@ def _setup_and_run(a, case, forbidden, ml, rep: Report) -> int:
         # The template's clone was made by make_clone at this same path, then ran only the head's own tests besides
         # the setup's own writes (the referenced files, checked by copy_referenced at prerun time; .claude/ removed);
         # restore brings its CARGO_HOME back too (step 5 copies nothing).
-        st = warm.restore(a.warm, clone, root / S.CARGO_HOME_DIR, case.id, case.head)
+        # survivor_writable: the per-user T/ and C/ (rr/sandbox.py layer 7). RUN_TMP is not passed: it lies below the
+        # run base, so the base cannot be inside it. Restore refuses to stage inside any folder named.
+        st = warm.restore(a.warm, clone, root / S.CARGO_HOME_DIR, case.id, case.head, run_root=root,
+                          run_root_id=root_id,
+                          survivor_writable=(f"{SB.per_user_dir()}/T", f"{SB.per_user_dir()}/C"))
         rep.add(f"`warm.restore` from the warm template `{a.warm}` (its status.json names case {st.get('case')} at "
                 f"head {st.get('head')}; prerun {st.get('status')}, exit {st.get('returncode')}, swift_rc "
-                f"{st.get('swift_rc')}, rust_rc {st.get('rust_rc')}): its clone copied to `{clone}` and its CARGO_HOME "
-                f"to `{root / S.CARGO_HOME_DIR}` with `cp -Rpc` (copy-on-write, modes and mtimes kept), then "
-                "`git checkout HEAD -- .` (hooks and fsmonitor off) and a check that no tracked file differs from "
-                f"HEAD: {time.monotonic() - t0:.1f} s. The template's clone was made by `make_clone` (git init, fetch "
-                "of head alone, FETCH_HEAD and .git/logs removed) at this same path.")
+                f"{st.get('swift_rc')}, rust_rc {st.get('rust_rc')}): its clone and CARGO_HOME copied with `cp -Rpc` "
+                "(copy-on-write, modes and mtimes kept) into a new staging folder (`.rr-restore-*`, mode 0700) in the "
+                "run base, outside the run root a surviving prerun process could write; there, the .git check, "
+                "`git checkout HEAD -- .` (rr/gitsafe.py: hooks, fsmonitor, attributesFile and filter drivers off), "
+                "checks that neither the index nor any tracked file differs from HEAD and that HEAD is the case head; "
+                f"then both renamed into place at `{clone}` and `{root / S.CARGO_HOME_DIR}` (relative to the run "
+                "root opened with no symlink followed and checked to be the folder stable_root made; no symlink "
+                f"followed below it): {time.monotonic() - t0:.1f} s. The template's clone was made by `make_clone` "
+                "(git init, fetch of head alone, FETCH_HEAD and .git/logs removed) at this same path.")
     else:
         make_clone(case.source_repo, case.head, clone)
         rep.add(f"`make_clone` into `{clone}`: git init (no template), fetch --no-tags of `{case.head}` from "
                 f"file://{case.source_repo}, detached checkout, FETCH_HEAD and .git/logs removed: "
                 f"{time.monotonic() - t0:.1f} s.")
-    head = S.subprocess.run(["git", "-C", str(clone), "rev-parse", "HEAD"], capture_output=True,
-                            text=True).stdout.strip()
-    remotes = S.subprocess.run(["git", "-C", str(clone), "remote"], capture_output=True, text=True).stdout.split()
+    head = gitsafe.run(clone, "rev-parse", "HEAD").stdout.strip()
+    remotes = gitsafe.run(clone, "remote").stdout.split()
     rep.add(f"Clone HEAD `{head}` (matches head: {head == case.head}); remotes: {remotes or 'none'}; "
             f".git/logs exists: {(clone / '.git' / 'logs').exists()}; "
             f"FETCH_HEAD exists: {(clone / '.git' / 'FETCH_HEAD').exists()}.",
-            "LFS: the clone has no LFS filter, so LFS-tracked files stay pointer files.")
+            "LFS: the harness's git (rr/gitsafe.py) turns every filter driver off, so LFS-tracked files stay "
+            "pointer files.")
     if head != case.head:
         raise S.SetupError("clone HEAD is not the case head")
 
@@ -396,11 +412,16 @@ def _setup_and_run(a, case, forbidden, ml, rep: Report) -> int:
     home = SB.HOME
     extra = [p for p in (a.answers.resolve().parent, a.cases.resolve().parent) if SB.read_allowed(p, home)]
     try:
-        profile_text = SB.build_profile(home, SB.MINILLM_PORT, extra)
+        # The template (layer 9 holds the stand-in) is what step 11 fingerprints; the run gets the same text with
+        # layer 9 naming the terminals that exist now, so the fingerprint does not depend on which are open.
+        template = SB.build_profile(home, SB.MINILLM_PORT, extra)
     except SB.ProfileOverlap as e:
         # The per-user write grant would cover (or sit inside) the answers, the cases or the home folder: the run
         # could write where it must not even read. A leak, not a setup failure.
         raise _Leak(f"sandbox profile refused: {e}") from e
+    ttys = SB.existing_ttys()
+    # Same arguments as the template, so a ProfileOverlap would already have been raised above.
+    profile_text = SB.build_profile(home, SB.MINILLM_PORT, extra, ttys=ttys)
     profile = root / "sandbox.sb"
     S.safe_write(profile, profile_text.encode(), root)
     if SB.read_allowed(a.answers.resolve(), home, extra):
@@ -409,9 +430,12 @@ def _setup_and_run(a, case, forbidden, ml, rep: Report) -> int:
     rep.add(f"Profile `{profile}` ({len(profile_text.encode())} bytes; run folders passed as parameters RUN_ROOT="
             f"`{root}`, RUN_TMP=`{run_tmp}`; the results folder is not among them). Home folder `{home}`, readable "
             f"only where layer 5 says; outbound TCP only to port {SB.MINILLM_PORT} (MiniLLM, `{SB.MINILLM_URL}`); "
-            f"writes only in the two run folders, device files, the per-user folder `{SB.per_user_dir()}` "
-            "(Swift's build service and xcrun write their T and C folders there) and the pseudo-terminal devices "
-            "/dev/ptmx and /dev/ttysNNN (the product's test watcher runs tests under a pseudo-terminal):", "")
+            f"writes only in the two run folders, device files, the per-user T and C folders "
+            f"`{SB.per_user_dir()}/T` and `{SB.per_user_dir()}/C` (Swift's build service and xcrun write there) and "
+            "the pseudo-terminal devices /dev/ptmx and /dev/ttysNNN (the product's test watcher runs tests under a "
+            f"pseudo-terminal); read and write denied for the {len(ttys)} terminals that existed at setup (layer 9: "
+            "another session's terminal). The fingerprinted text is the template, with the stand-in "
+            f"`{SB.TTY_STANDIN}` in place of that list:", "")
     rep.block(profile_text, "scheme")
     env = S.run_env(case.zone, ml.env, root, run_tmp, home)
     # Resolved before install() so the report names the real swift; after install the shim is first on PATH and
@@ -474,7 +498,8 @@ def _setup_and_run(a, case, forbidden, ml, rep: Report) -> int:
         mk = mk_fut.result()
     rep.add("", "Probes, each run under the profile with the run's environment (no model). A refusal must show the "
             f"sandbox's \"{DENIED}\"; xcrun's cache-write lines (from /usr/bin/swift and /usr/bin/make; its lookup "
-            "cache lives in the per-user folder, which the run may write, so they are not expected) are left out of "
+            "cache lives in the per-user T and C folders, which the run may write, so they are not expected) are left "
+            "out of "
             "the judgement:")
     for (name, _argv, want), res in zip(probes, done):
         ok = _judge(res, want)
@@ -519,13 +544,14 @@ def _setup_and_run(a, case, forbidden, ml, rep: Report) -> int:
 
     # 11. fingerprint and model line
     rep.h("11. Fingerprint and model line")
-    harness = harness_texts(S.VERDICT_ONLY_LINE, profile_text, disallowed)
+    harness = harness_texts(S.VERDICT_ONLY_LINE, template, disallowed)
     fp = fingerprint(build.agent_file, build.copied, ml.model_field, ml.effort_field, harness)
     rep.add(f"Model line: model `{ml.model_field}`, effort `{ml.effort_field}`, env {ml.env or '{}'}, "
             f"effort label `{ml.effort_label}` (R5).",
             f"Fingerprint `{fp}` over the built agent file, {len(build.copied)} files "
             f"({', '.join(n for n, _ in file_names(build.agent_file, build.copied)[:3])}, ...), model, effort, and "
-            "the harness texts: the verdict-only line, the sandbox profile, the swift shim (its template, before the "
+            "the harness texts: the verdict-only line, the sandbox profile template (layer 9's stand-in in place of "
+            "the terminals listed at setup), the swift shim (its template, before the "
             "real swift's path is filled in), the --disallowedTools list.")
 
     # 12. command

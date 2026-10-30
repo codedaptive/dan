@@ -10,6 +10,7 @@ import json
 import os
 import secrets
 import shutil
+import stat
 import subprocess
 from pathlib import Path
 
@@ -28,6 +29,14 @@ OUT_MTIME = 1_700_000_000
 def git(repo, *args) -> str:
     return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-C", str(repo), *args],
                           env=GIT_ENV, check=True, capture_output=True, text=True).stdout
+
+
+def mkroot(root: Path) -> W.RootId:
+    """Make the run root folder and return its identity, as stable_root does for a real run (stable_root itself
+    refuses a base under ~/devlop, where tmp_path lives)."""
+    root.mkdir()
+    st = os.lstat(root)
+    return W.RootId(st.st_dev, st.st_ino)
 
 
 @pytest.fixture
@@ -62,9 +71,10 @@ def test_restore_puts_template_at_same_paths_and_resets_tracked_files(template, 
     # kept, tracked files (worktree and index) reset to HEAD, and the template itself left as it was.
     tpl, head = template
     root = tmp_path / "root"
+    rid = mkroot(root)
     clone = root / "w" / "clone"
     cargo_home = root / "cargo-home"
-    status = W.restore(tpl, clone, cargo_home, "fx-01", head)
+    status = W.restore(tpl, clone, cargo_home, "fx-01", head, run_root=root, run_root_id=rid, survivor_writable=())
     assert status["case"] == "fx-01" and status["head"] == head
     assert (clone / "a.txt").read_text() == "head\n"
     assert (clone / "b.txt").read_text() == "b head\n"
@@ -82,11 +92,235 @@ def test_restore_puts_template_at_same_paths_and_resets_tracked_files(template, 
 def test_restore_refuses_template_without_status_or_for_another_head(template, tmp_path):
     # Proves restore refuses a template it cannot vouch for: no status.json, or one saved at a different commit.
     tpl, head = template
+    rid1 = mkroot(tmp_path / "r1")
     with pytest.raises(S.SetupError):
-        W.restore(tpl, tmp_path / "r1" / "w" / "clone", tmp_path / "r1" / "cargo-home", "fx-01", "0" * 40)
+        W.restore(tpl, tmp_path / "r1" / "w" / "clone", tmp_path / "r1" / "cargo-home", "fx-01", "0" * 40,
+                  run_root=tmp_path / "r1", run_root_id=rid1, survivor_writable=())
     (tpl / "status.json").unlink()
+    rid2 = mkroot(tmp_path / "r2")
     with pytest.raises(S.SetupError):
-        W.restore(tpl, tmp_path / "r2" / "w" / "clone", tmp_path / "r2" / "cargo-home", "fx-01", head)
+        W.restore(tpl, tmp_path / "r2" / "w" / "clone", tmp_path / "r2" / "cargo-home", "fx-01", head,
+                  run_root=tmp_path / "r2", run_root_id=rid2, survivor_writable=())
+
+
+def test_restore_survivor_planting_git_symlink_after_check_is_not_used(template, tmp_path, monkeypatch):
+    # Proves restore's git commands cannot be redirected by a prerun process that outlived the prerun (setsid, still
+    # sandboxed, so it can still write the run root). The wrapper stands in for that survivor: on restore's first git
+    # call it plants a symlink to a decoy repository's .git as `.git` of the final run-root clone, making that folder
+    # when it is missing or moving a real .git there aside. With staging, the expected outcome is the refusal branch
+    # below (the rename into place finds the survivor's non-empty folder). The plant sits after
+    # _check_git_dir and before the checkout because that is the window a racing survivor gets: the check has
+    # already passed, and a git run at the run-root path would then follow the link. The planted path is always the
+    # final run-root clone the test passes in, whatever folder restore runs git in, so a restore that checks and
+    # checks out somewhere the survivor cannot reach is not affected by the plant. Passes either way restore
+    # defends, and in both the decoy's index and HEAD are untouched: it returns with a real .git folder at the clone
+    # and nothing there resolving into the decoy; or it refuses (SetupError), and the clone holds only the survivor's
+    # plant, its .git symlink unchanged, so restore neither followed nor replaced it and placed nothing of its own.
+    tpl, head = template
+    decoy = tmp_path / "decoy"
+    decoy.mkdir()
+    git(decoy, "init", "-q")
+    (decoy / "a.txt").write_text("decoy\n")
+    git(decoy, "add", "a.txt")
+    git(decoy, "commit", "-q", "-m", "decoy")
+    decoy_git = decoy / ".git"
+    index_before = (decoy_git / "index").read_bytes()
+    head_before = (decoy_git / "HEAD").read_bytes()
+
+    root = tmp_path / "root"
+    rid = mkroot(root)
+    clone = root / "w" / "clone"
+    cargo_home = root / "cargo-home"
+    final_clone = Path(os.path.abspath(clone))
+    real_git = W._git
+    planted = []
+
+    def survivor(c, *args):
+        if not planted:
+            planted.append(True)
+            dotgit = final_clone / ".git"
+            if os.path.lexists(dotgit) and not os.path.islink(dotgit) and dotgit.is_dir():
+                os.rename(dotgit, final_clone / ".git.moved")
+            else:
+                final_clone.mkdir(parents=True, exist_ok=True)
+            os.symlink(decoy_git, dotgit)
+        return real_git(c, *args)
+
+    monkeypatch.setattr(W, "_git", survivor)
+
+    refused = False
+    try:
+        W.restore(tpl, clone, cargo_home, "fx-01", head, run_root=root, run_root_id=rid, survivor_writable=())
+    except S.SetupError:
+        refused = True
+    assert planted, "restore ran no git command, so the stand-in survivor never acted"
+    assert (decoy_git / "index").read_bytes() == index_before, \
+        "restore's git wrote the decoy repository's index through the planted <clone>/.git symlink"
+    assert (decoy_git / "HEAD").read_bytes() == head_before, \
+        "restore's git rewrote the decoy repository's HEAD through the planted <clone>/.git symlink"
+    if not refused:
+        decoy_real = os.path.realpath(decoy)
+        for p in (final_clone, final_clone / ".git"):
+            resolved = os.path.realpath(p)
+            assert not (resolved == decoy_real or resolved.startswith(decoy_real + os.sep)), \
+                f"{p} resolves into the decoy repository ({resolved}) after restore"
+        assert stat.S_ISDIR(os.lstat(final_clone / ".git").st_mode), \
+            "restore returned but <clone>/.git is not a real folder"
+    else:
+        # Refused: the survivor's plant is still there (restore never removes anything at the run-root paths), and
+        # restore put nothing of its own beside it, neither following nor replacing the planted symlink.
+        assert sorted(os.listdir(final_clone)) == [".git"], \
+            f"restore placed something of its own at the refused clone: {sorted(os.listdir(final_clone))}"
+        assert os.path.islink(final_clone / ".git") and os.readlink(final_clone / ".git") == str(decoy_git), \
+            "restore replaced or changed the survivor's planted <clone>/.git symlink"
+
+
+def _staging_left(base: Path) -> list[str]:
+    """Names in the run base that look like restore's staging folder."""
+    return sorted(p.name for p in base.iterdir() if p.name.startswith(W.STAGING_PREFIX))
+
+
+def test_restore_refuses_staging_parent_a_survivor_can_write_and_clone_outside_run_root(template, tmp_path):
+    # Proves restore's two placement guards refuse before anything is copied: a run base (the staging parent) that
+    # equals, or lies inside, a folder named in survivor_writable; and a clone that is not inside run_root. In each
+    # case nothing is made at the destinations and no staging folder is left in the run base.
+    tpl, head = template
+    root = tmp_path / "root"
+    rid = mkroot(root)
+    clone = root / "w" / "clone"
+    cargo_home = root / "cargo-home"
+    for writable in ((str(tmp_path),), (str(tmp_path.parent),)):
+        with pytest.raises(S.SetupError, match="staging parent"):
+            W.restore(tpl, clone, cargo_home, "fx-01", head, run_root=root, run_root_id=rid,
+                      survivor_writable=writable)
+        assert not os.path.lexists(root / "w") and not os.path.lexists(cargo_home)
+        assert _staging_left(tmp_path) == []
+    outside = tmp_path / "elsewhere" / "clone"
+    with pytest.raises(S.SetupError, match="not inside the run root"):
+        W.restore(tpl, outside, cargo_home, "fx-01", head, run_root=root, run_root_id=rid, survivor_writable=())
+    assert not os.path.lexists(tmp_path / "elsewhere") and not os.path.lexists(cargo_home)
+    assert _staging_left(tmp_path) == []
+
+
+def test_restore_leaves_no_staging_folder_on_success_or_refusal(template, tmp_path):
+    # Proves restore removes its staging folder: after a restore that succeeds, nothing named .rr-restore-* is left
+    # in the run base; after one refused in staging (the template's .git holds a symlink, which _check_git_dir
+    # refuses), the staging folder is gone too and nothing was moved to the clone or CARGO_HOME paths.
+    tpl, head = template
+    root = tmp_path / "root"
+    rid = mkroot(root)
+    W.restore(tpl, root / "w" / "clone", root / "cargo-home", "fx-01", head, run_root=root, run_root_id=rid,
+              survivor_writable=())
+    assert (root / "w" / "clone" / ".git").is_dir()
+    assert _staging_left(tmp_path) == []
+
+    root2 = tmp_path / "root2"
+    rid2 = mkroot(root2)
+    os.symlink(tmp_path / "decoy-config", tpl / "clone" / ".git" / "linked")
+    with pytest.raises(S.SetupError, match="symlink"):
+        W.restore(tpl, root2 / "w" / "clone", root2 / "cargo-home", "fx-01", head, run_root=root2,
+                  run_root_id=rid2, survivor_writable=())
+    assert _staging_left(tmp_path) == []
+    assert not os.path.lexists(root2 / "w" / "clone") and not os.path.lexists(root2 / "cargo-home")
+
+
+def test_restore_refuses_symlink_at_intermediate_clone_component(template, tmp_path):
+    # Proves the move into the run root does not follow a symlink on the way: `<root>/w`, a symlink to a folder
+    # outside the run root made before restore, is refused (SetupError), the folder it names stays empty, and the
+    # staging folder is removed.
+    tpl, head = template
+    root = tmp_path / "root"
+    rid = mkroot(root)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    os.symlink(elsewhere, root / "w")
+    with pytest.raises(S.SetupError, match="into place"):
+        W.restore(tpl, root / "w" / "clone", root / "cargo-home", "fx-01", head, run_root=root, run_root_id=rid,
+                  survivor_writable=())
+    assert list(elsewhere.iterdir()) == []
+    assert _staging_left(tmp_path) == []
+
+
+def test_restore_refuses_run_root_swapped_for_symlink(template, tmp_path):
+    # Proves restore does not follow a run root a survivor swapped for a symlink after it was made: the survivor's
+    # grant covers the run root's own name, so it can move the root aside and put a symlink to any folder in its
+    # place. Tried with the clone as run.py gives it, resolved by S.contained (so it already lies in the symlink's
+    # target), and spelled under the run root as given. Restore refuses both, the target stays empty, and no staging
+    # folder is left in the run base.
+    tpl, head = template
+    root = tmp_path / "root"
+    rid = mkroot(root)
+    os.rename(root, tmp_path / "root.aside")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    os.symlink(outside, root)
+    for clone in (S.contained(root / "w" / "clone", root), root / "w" / "clone"):
+        with pytest.raises(S.SetupError):
+            W.restore(tpl, clone, root / "cargo-home", "fx-01", head, run_root=root, run_root_id=rid,
+                      survivor_writable=())
+        assert list(outside.iterdir()) == []
+        assert _staging_left(tmp_path) == []
+
+
+def test_restore_refuses_template_clone_that_is_a_symlink(template, tmp_path):
+    # Proves restore does not check or check out through a template clone that is a symlink (a prerun could swap its
+    # clone folder for one before prerun_save's rename): cp copies the link itself into staging, and restore refuses
+    # the staged copy before any git command. The checkout the link names keeps its index bytes, nothing is placed at
+    # the clone or CARGO_HOME path, and no staging folder is left.
+    tpl, head = template
+    payload = tmp_path / "payload"
+    os.rename(tpl / "clone", payload)
+    os.symlink(payload, tpl / "clone")
+    index_before = (payload / ".git" / "index").read_bytes()
+    root = tmp_path / "root"
+    rid = mkroot(root)
+    with pytest.raises(S.SetupError):
+        W.restore(tpl, root / "w" / "clone", root / "cargo-home", "fx-01", head, run_root=root, run_root_id=rid,
+                  survivor_writable=())
+    assert (payload / ".git" / "index").read_bytes() == index_before
+    assert not os.path.lexists(root / "w" / "clone") and not os.path.lexists(root / "cargo-home")
+    assert _staging_left(tmp_path) == []
+
+
+def test_restore_refuses_template_cargo_home_that_is_a_symlink(template, tmp_path):
+    # Proves the same for the template's cargo-home: a symlink there is refused in staging, so restore never renames
+    # a link into the run root as CARGO_HOME. The folder it names is untouched, nothing is placed at the clone or
+    # CARGO_HOME path, and no staging folder is left.
+    tpl, head = template
+    target = tmp_path / "cargo-target-home"
+    os.rename(tpl / "cargo-home", target)
+    os.symlink(target, tpl / "cargo-home")
+
+    def snapshot() -> dict:
+        # Every entry by relative path: a file's bytes, None for a folder, so an overwrite or an addition shows.
+        return {str(p.relative_to(target)): (None if p.is_dir() else p.read_bytes()) for p in target.rglob("*")}
+
+    before = snapshot()
+    root = tmp_path / "root"
+    rid = mkroot(root)
+    with pytest.raises(S.SetupError):
+        W.restore(tpl, root / "w" / "clone", root / "cargo-home", "fx-01", head, run_root=root, run_root_id=rid,
+                  survivor_writable=())
+    assert snapshot() == before
+    assert not os.path.lexists(root / "w" / "clone") and not os.path.lexists(root / "cargo-home")
+    assert _staging_left(tmp_path) == []
+
+
+def test_restore_refuses_run_root_replaced_by_new_folder(template, tmp_path):
+    # Proves restore checks the run root is the folder stable_root made: moved aside and replaced by a fresh real
+    # folder of the same name (what a survivor's grant on the name allows), it is refused as an identity mismatch
+    # before anything is copied; nothing is placed in either folder and no staging folder is left.
+    tpl, head = template
+    root = tmp_path / "root"
+    rid = mkroot(root)
+    aside = tmp_path / "root.aside"
+    os.rename(root, aside)
+    root.mkdir()
+    with pytest.raises(S.SetupError, match="not the folder stable_root made"):
+        W.restore(tpl, root / "w" / "clone", root / "cargo-home", "fx-01", head, run_root=root, run_root_id=rid,
+                  survivor_writable=())
+    assert list(root.iterdir()) == [] and list(aside.iterdir()) == []
+    assert _staging_left(tmp_path) == []
 
 
 def test_prerun_save_runs_only_argv_and_saves_template(tmp_path, monkeypatch):
@@ -156,10 +390,13 @@ def stable_base():
 
 def test_stable_root_is_fixed_per_case_held_once_and_refused_under_devlop(stable_base):
     # Proves the warm run root is the same path every time (so restored build output stays valid), that a held root
-    # refuses a second run, and that a base under ~/devlop is refused before anything is created.
-    root = W.stable_root(stable_base, "fx-01")
+    # refuses a second run, and that a base under ~/devlop is refused before anything is created. The RootId it
+    # returns is the made folder's own (st_dev, st_ino), the identity restore checks.
+    root, rid = W.stable_root(stable_base, "fx-01")
     assert root == stable_base / "rr-fx-01"
     assert root.is_dir()
+    st = os.lstat(root)
+    assert rid == W.RootId(st.st_dev, st.st_ino)
     with pytest.raises(FileExistsError):
         W.stable_root(stable_base, "fx-01")
     bad = Path.home() / "devlop" / "x"

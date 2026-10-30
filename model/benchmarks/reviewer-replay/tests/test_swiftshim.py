@@ -16,8 +16,9 @@ import pytest
 
 from rr import swiftshim as SS
 
-# The shim text of round 1's (Designer-Model's live run.py). Its bytes are in the fingerprint's harness inputs, so
-# any change here means this harness's fingerprints stop matching round 1's.
+# The shim text of round 1's (Designer-Model's live run.py), byte for byte, so its hash among the fingerprint's
+# harness inputs is round 1's; round-2 fingerprints differ from round 1's anyway, through the profile template
+# (rr/fingerprint.harness_texts).
 LIVE_SHIM_SHA256 = "e13cd75c35aa63c2386b72de0bdd65554753b68658c12d372e8c27ce4a2afa25"
 LIVE_SHIM_BYTES = 646
 

@@ -17,10 +17,10 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+from . import gitsafe
 from . import setup as S
 
 CP = "/bin/cp"
-GIT = "/usr/bin/git"
 # The product's own split repos in the SwiftPM cache (folder names are <repo>-<hash>).
 EXCLUDED_PREFIX = "moot-"
 # Where the copy goes, under the run's HOME; the swift shim's --cache-path names the same folder.
@@ -90,8 +90,9 @@ def origin_urls(repos_dir) -> list[tuple[Path, str]]:
     one in the config, which it would then rewrite. Whatever whitespace is left reaches _check_plain and is refused."""
     out = []
     for entry in _entries(repos_dir):
-        url = subprocess.run([GIT, "config", "--file", str(entry / "config"), "--get", "remote.origin.url"],
-                             capture_output=True, text=True).stdout
+        # Through rr/gitsafe.py with no repository: `config --file` reads that one file and starts no command; the
+        # safe flags keep every git the harness runs on one form.
+        url = gitsafe.run(None, "config", "--file", str(entry / "config"), "--get", "remote.origin.url").stdout
         url = url[:-1] if url.endswith("\n") else url
         out.append((entry, url))
     return out
