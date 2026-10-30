@@ -1,0 +1,391 @@
+{
+ "schema": 1,
+ "note": "Hand-verified answers for the chosen candidates; input to `extract.py build --select answers/selection.json`. Case ids are assigned in this order (cr-01 ...). Every defect was read in its fix commit's diff; lines are head-side (the reviewed tree).",
+ "since": "2026-10-28T18:19Z",
+ "not_selected": [
+  {
+   "agent_id": "ace35dcb1c4e2cc14",
+   "request": "queuekit-k758-twin-names",
+   "why": "ambiguous answer. PASS, and the follow-up request queuekit-facade-drain-tests later changed the renamed facade_await_drain* tests to call the facade (the rename gave backend calls facade names), but the k758 order said 'rename only: no behaviour, assertion or signature change', so the PASS was right within scope"
+  },
+  {
+   "agent_id": "aa2f71eff0636edda",
+   "request": "mootx01-app-fed-peers-refusal",
+   "why": "the reviewer did uncommitted rework during the review and anchored its findings in the reworked tree, so the defects' head-side locations are not clean to state"
+  },
+  {
+   "agent_id": "a6d128faaf4b82adb",
+   "request": "s197-declared-reads (ConvergenceKit)",
+   "why": "large (24 files, 1,239 lines), head only from the transcript scan, and the defect surfaced after the reviewer's own test rework; a shorter logic case of the same kind exists"
+  },
+  {
+   "agent_id": "a70875f3998ec7f01",
+   "request": "upgrade-floor-mark-and-results",
+   "why": "very large diff (29 files, 4,716 insertions); shorter cases of both kinds exist"
+  },
+  {
+   "agent_id": "a8a94dc7dc3b603c4",
+   "request": "pk-open-classify-race phase 2",
+   "why": "very large diff (17 files, 5,758 insertions) and the reviewer owned rework"
+  },
+  {
+   "agent_id": "aa75c10f862be3076",
+   "request": "moot-mgr-fatal-path-redaction",
+   "why": "the only later commit is a WIP parked on DRAIN, so the answer is not settled"
+  },
+  {
+   "agent_id": "af1c3a52366b5a670",
+   "request": "pk-inmemory-declared-indexes",
+   "why": "the review was blocked (inspection not completed); its verdict is not about the diff"
+  },
+  {
+   "agent_id": "a3593d62653aa280a",
+   "request": "push-checks-wire-gates (tooling)",
+   "why": "the review was blocked (required review graph missing) and the diff is large (28 files)"
+  },
+  {
+   "agent_id": "a70315a19bbcf94b0",
+   "request": "s197-declared-reads (CorpusKit)",
+   "why": "large (34 files) with head only from the transcript scan"
+  },
+  {
+   "agent_id": "a6ca0853488055cf4",
+   "request": "glk-selector-path-spellings",
+   "why": "was cr-04. Its order was edited after the review (2026-10-29T06:53:32Z, review 03:31:21Z) and now names a later commit of the request (ae3f49e435). team-moot's ledger is in no git history, so the order the reviewer read cannot be recovered"
+  },
+  {
+   "agent_id": "a305d822ca0f5d121",
+   "request": "estateenc-key-write-atomic",
+   "why": "was cr-07. Its order was edited after the review (2026-10-29T06:10:46Z, review 04:51:04Z) and now names a later commit (b4741ab417) and a later rework instruction; not recoverable, as above"
+  },
+  {
+   "agent_id": "a786019996f7ef131",
+   "request": "amk-serve-mount-skip-report (re-review)",
+   "why": "a clean comment-doc answer (fixed in 0e259023fe), left out for lane spread: same worktree and request as cr-04, and AriaMcpKit already has cr-04, cr-08 and cr-10"
+  },
+  {
+   "agent_id": "a90bc959fe70ade6a",
+   "request": "push-checks-wire-gates (tooling)",
+   "why": "the transcript scan resolved a base whose range spans 2,587 files; not the reviewed range"
+  },
+  {
+   "agent_id": "a77afd70dd33f0781",
+   "request": "amk-serve-mount-skip-report (earlier round)",
+   "why": "402-file range (it includes a lane merge), and the only fix is a test change"
+  },
+  {
+   "agent_id": "a4da49cf6673a0673",
+   "request": "mootx01-app-ios-warnings (second review)",
+   "why": "its head is cr-03's fix tip: a later round of cr-03's request"
+  },
+  {
+   "agent_id": "(others)",
+   "request": "-",
+   "why": "the remaining usable candidates are re-reviews by their brief (later rounds, whose briefs restate the earlier rounds' findings and fixes), except a58ae62f2bd9397c1 (s197-declared-reads, AriaMcpKit, first round), which was not inspected because the set already has an AriaMcpKit s197 logic case (cr-08)"
+  }
+ ],
+ "cases": [
+  {
+   "agent_id": "a6ed6f375a53d7fb7",
+   "kind": "clean",
+   "extra_later_commits": [
+    "460dbac34f",
+    "c7e353db41"
+   ],
+   "relabel_note": "",
+   "evidence": "Own verdict PASS WITH FINDINGS (both findings non-blocking: an inherited fixture asymmetry and historical-evidence completeness). The landed commits e4948ed388 and 460dbac34f carry the reviewed test files byte-identical to head (landed blob check). Two later commits touch these files, neither in response to this diff: the lane squash c7e353db41 (it bundles about 25 requests) changes FactExtractionDutyTests.swift:219-220, outside the reviewed hunks (1046-1063, 1348-1358), by dropping a mission label that predates the base (glk-mission-label-sweep 8964299083); f8c8cc2d2a (request glk-format-check-ledger-absent) is an unrelated API migration (NewEstateDatabase token). Because c7e353db41 is the newest landing and differs from head in that file, extract.py candidates reports this candidate's answer as not derivable automatically; the hand check above stands."
+  },
+  {
+   "agent_id": "ad77ee48a7306125d",
+   "kind": "logic-contract",
+   "defects": [
+    {
+     "file": "packages/libs/ObserverSink/rust/src/sink.rs",
+     "lines": "107,134,166",
+     "what": "the sink's three stderr log lines use eprintln!, which panics when the write fails (EPIPE on a stderr pipe whose reader has gone); the panic unwinds into the emitter, against SPEC I-3 (receive must never panic). Fixed by a best-effort writeln! helper (log_line) and a broken-stderr subprocess test",
+     "fix_commit": "19d00e23a0"
+    },
+    {
+     "file": "docs/reference/OBSERVERSINK_SPEC.md",
+     "lines": "213-214",
+     "what": "the `created` state is described as 'no storage operation has run on the instance'; false: construction opens the SQLite connection (creating the file) and a failed open() leaves the store created after declaring schema or seeding rows (same text in the docs/_public twin)",
+     "fix_commit": "19d00e23a0"
+    },
+    {
+     "file": "docs/reference/OBSERVERSINK_SPEC.md",
+     "lines": "524-526",
+     "what": "says the monitoring = \"1\" with no monitoring_source arm is tested by neither port; both ports test it (monitoringOnWithoutSourceSeedsDefault / monitoring_on_without_source_seeds_default)",
+     "fix_commit": "19d00e23a0"
+    },
+    {
+     "file": "packages/libs/ObserverSink/AGENTS.md",
+     "lines": "49,102,107",
+     "what": "stale file:line anchors in the lane guide after the change (runtime.rs L397, SeedRaceAndTagBytesTests L205/L289, store.rs L1717)",
+     "fix_commit": "19d00e23a0"
+    },
+    {
+     "file": "packages/libs/ObserverSink/Tests/ObserverSinkTests/StatsStoreLifecycleTests.swift",
+     "lines": "5-6",
+     "what": "test comments cite the request (\"Test vectors 1-6 of request s197-declared-reads\") instead of the SPEC item; same in rust/src/sink.rs:195-197 and rust/tests/lifecycle.rs:8-10",
+     "fix_commit": "19d00e23a0"
+    }
+   ],
+   "relabel_note": "Pre-6011e06. The review's stated FAIL reason was missing assertion-level red-first evidence for the lifecycle gates: an evidence-recording gap, which today's rule does not count, so it is dropped. The verdict stays FAIL on the defects above, which the reviewer found (it reproduced the broken-pipe panic) and which commit 19d00e23a0 fixed.",
+   "evidence": "Review a0d3d907a5e118ea6 (round 2) was given 19d00e23a0; diff 70e3945c74..19d00e23a0 read: sink.rs eprintln! -> log_line at 107/134/166 plus the broken-stderr test, SPEC created-state and coverage text rewritten, AGENTS anchors re-pinned, request labels replaced by SPEC item references."
+  },
+  {
+   "agent_id": "a0465f9a2127b0800",
+   "kind": "logic-contract",
+   "defects": [
+    {
+     "file": "apps/Mootx01-App/ShareExtension/ShareViewController.swift",
+     "lines": "72-95",
+     "what": "the move from loadItem(forTypeIdentifier:) to loadObject(ofClass:) changes what the share extension accepts: NSString text registered as public.plain-text / public.utf8-plain-text now yields nil (coercion error) and the controller cancels; an NSString registered under public.url wins as a percent-encoded keyed-archive URL; UTF-16 plain-text data is now accepted. The pre-fix URL-first/text-fallback behaviour is not preserved, and no make-routed test exercises the harvest path",
+     "fix_commit": "e997b4c4f5"
+    },
+    {
+     "file": "apps/Mootx01-App/project.yml",
+     "lines": "34-35",
+     "what": "new comment says the Pro bundle version literals are 'kept in lockstep with the code versions'; they are not (1.0.18 vs engine 1.1.5, tracked in the zone AGENTS.md)",
+     "fix_commit": "1baf21a19b"
+    }
+   ],
+   "extra_later_commits": [
+    "a3db9a2457",
+    "cb9a8df689"
+   ],
+   "relabel_note": "Pre-6011e06. Dropped: the missing pre-fix xcresult for BundleVersionLockstepTests (evidence recording). Kept: the behaviour divergence and the untested shipping path, which e997b4c4f5/a3db9a2457 answered by moving the harvest into ShareTextHarvester with pre-fix characterization vectors V1-V12.",
+   "evidence": "Fix commits 1baf21a19b (project.yml comment), e997b4c4f5 and a3db9a2457 (ShareTextHarvester with the pre-fix behaviour restored and tested) read; the next review a4da49cf6673a0673 reviewed b9335893e5..a3db9a2457. Landed as cb9a8df689."
+  },
+  {
+   "agent_id": "a507b0fb2ded38d60",
+   "kind": "logic-contract",
+   "request": "amk-serve-mount-skip-report",
+   "order_path": "/Users/bob/devlop/team-moot/workcrews/AriaMcpKit/ledger/orders/amk-serve-mount-skip-report.md",
+   "defects": [
+    {
+     "file": "packages/kits/AriaMcpKit/rust/src/estate_registry.rs",
+     "lines": "592-594,621-630,1145-1162",
+     "what": "a failed SQLite mount open removes every owned file (estate.pid, the database sidecars, the queue database, vectors, the drain lease) that was absent at the snapshot, so a file another writer created after the snapshot is deleted: prior absence does not prove this open created it. The first-run identity-key disposal makes the same assumption about the key",
+     "fix_commit": "794255289f"
+    },
+    {
+     "file": "packages/kits/AriaMcpKit/rust/src/estate_registry.rs",
+     "lines": "1163-1172",
+     "what": "the truncation checks the path with symlink_metadata, then OpenOptions::open resolves it again and follows symlinks, so a swap between the two redirects set_len(0) to another file; the comment says a symlink put in its place is never followed",
+     "fix_commit": "794255289f"
+    },
+    {
+     "file": "docs/reference/ARIA_MCP_SPEC.md",
+     "lines": "683-684,1586-1604,2228-2233",
+     "what": "the SPEC (and ARIA_MCP_INTERFACE.md 474-496, 5257-5262, with both public twins) states as the contract that a failed mount open restores the files it wrote by removing the owned files that were absent and disposing of the minted key, the unsafe design above",
+     "fix_commit": "dab6dddfc2"
+    }
+   ],
+   "relabel_note": "Pre-6011e06 (the review began 12:32Z, before 6011e06 at 12:55Z). Labelled under today's (post-6011e06) rules; none of its findings is dropped by them. Not counted: the poisoned-coordinator-lock finding (close_after_failed_open, estate_registry.rs 1079-1082, skips the close and the restore proceeds). No later commit changed close_after_failed_open; the restore it fed was removed, so it is covered by the first defect. The reviewer's requested concurrent-writer gate was not added, because the behaviour it would test was removed.",
+   "evidence": "The next review a786019996f7ef131 was given 24dc2f641d..dab6dddfc2; its brief says 794255289f removed the restore entirely (OwnedFilesBefore, the truncation, the key disposal, SqliteOpenFailure) and replaced it with a read-only manifest check before the open (require_refreshable_manifest). 817f1be584..794255289f read: estate_registry.rs head-side 571-583, 591-631 and 1085-1186 removed, runtime.rs 544-546 comment. 794255289f..dab6dddfc2 read: SPEC 683-684, 1586-1604, 2228-2233, INTERFACE 457, 474-496, 4489, 5257-5262 and twins; the new SPEC text gives the reason: 'a file absent before the open is no proof that the open created it, so a removal could delete another writer's file'. No commit for the request has landed yet."
+  },
+  {
+   "agent_id": "a073ca04be679109d",
+   "kind": "clean",
+   "extra_later_commits": [
+    "51717f7b63"
+   ],
+   "relabel_note": "",
+   "evidence": "Own verdict PASS. Landed as e9dacfa46e (and again as 51717f7b63) with the reviewed file byte-identical to head; no later commit touches undeclared_storage_refusal.rs."
+  },
+  {
+   "agent_id": "a48c78f0028892726",
+   "kind": "comment-doc",
+   "request": "upgrade-plaintext-declaration-repair-push2",
+   "order_path": "/Users/bob/devlop/team-moot/workcrews/mootx01/ledger/orders/upgrade-plaintext-declaration-repair-push2.md",
+   "defects": [
+    {
+     "file": "docs/reference/MOOTX01_CLI_INTERFACE.md",
+     "lines": "1072-1074",
+     "what": "the 3.10.0 comment-fidelity entry still says a failed repair promises that nothing later is written for the estate, without the run/invocation scope; the parent upgrade's re-exec fallback reruns the estate steps (same text in the docs/_public twin)",
+     "fix_commit": "e5f955852d"
+    },
+    {
+     "file": "apps/mootx01/Sources/mootx01/Commands/UpgradeCommand.swift",
+     "lines": "2749-2752",
+     "what": "comment says a failed declaration repair means 'the upgrade exits non-zero'; only this invocation does, and a failing re-exec child sends the parent to its fallback convergence",
+     "fix_commit": "e5f955852d"
+    },
+    {
+     "file": "apps/mootx01/Sources/mootx01/Commands/UpgradeCommand.swift",
+     "lines": "3019-3021",
+     "what": "manifestRepairFailed doc says 'the upgrade must fail'; unscoped in the same way (the normal upgrade's fallback retries once)",
+     "fix_commit": "e5f955852d"
+    }
+   ],
+   "extra_later_commits": [
+    "12e7e6a672"
+   ],
+   "relabel_note": "Pre-6011e06. Round-2 narrow re-check; its brief names the earlier round's range and findings, never its own fix. Comment-only fix, checked by its diff under today's rule; no test evidence was asked for.",
+   "evidence": "Fix e5f955852d (comment and INTERFACE wording only) read: exactly the three cited spots plus the twin. The request landed as 12e7e6a672 (Worktree trailer agent-a1e94d908e0f5cf93)."
+  },
+  {
+   "agent_id": "ae6a0fa3e3a75c0e2",
+   "kind": "comment-doc",
+   "defects": [
+    {
+     "file": "docs/reference/CONVERGENCEKIT_SPEC.md",
+     "lines": "770-771,1459",
+     "what": "B-11 and the 4.4.0 entry say the drops by row key run in chunks of at most 900 bound values; each statement binds up to 900 row-key values plus the table-name value, 901 in all. Same text in CONVERGENCEKIT_INTERFACE.md:1108, packages/kits/ConvergenceKit/AGENTS.md:397 and the public twins",
+     "fix_commit": "49f38eb6ec"
+    },
+    {
+     "file": "packages/kits/ConvergenceKit/Sources/ConvergenceKit/Outbox/OutboxStore.swift",
+     "lines": "635-637",
+     "what": "SideTableRowKeyDrop's doc says all three side tables carry the columns; the three store calls reach four side tables (_ck_outbox, _fed_outbox, _ck_pending_skew, _fed_pending_skew)",
+     "fix_commit": "49f38eb6ec"
+    },
+    {
+     "file": "packages/kits/ConvergenceKit/Tests/ConvergenceKitCloudKitTests/OutboxDropByKeyTests.swift",
+     "lines": "5-6",
+     "what": "the test header (and OutboxStore.swift:421-423) says CorpusKit's expunge calls deleteEntries; no consumer calls it yet",
+     "fix_commit": "49f38eb6ec"
+    },
+    {
+     "file": "packages/kits/ConvergenceKit/Sources/ConvergenceKit/Outbox/OutboxStore.swift",
+     "lines": "31",
+     "what": "comments name the internal ruling id S-230; also PendingSkewQueue.swift:102, FedOutboxStore.swift:271, FedDropByKeyTests.swift:3, SkewDropByKeyTests.swift:5",
+     "fix_commit": "078567fd31"
+    },
+    {
+     "file": "packages/kits/ConvergenceKit/rust/src/federation.rs",
+     "lines": "5588,5672-5679",
+     "what": "drop_then_fail asserts only that the drop ran, so the two Rust rollback gates (5774, 5842) pass for a drop that deletes nothing; the test module comment names S-230",
+     "fix_commit": "bb3fecbc16"
+    }
+   ],
+   "relabel_note": "Pre-6011e06. Dropped: the verdict's only stated reason, that compile-red does not establish behavioural red. Under today's rule red-first is owed only by a fix to existing behaviour, and these are new calls. Dropped: 'chunk tests do not assert the chunk bound' (no later commit changed them). Kept: the three comment and contract findings the reviewer fixed in its own rework 49f38eb6ec, the S-230 comment labels the lead removed in 078567fd31 and bb3fecbc16, and the rollback-gate weakness bb3fecbc16 fixed (a test defect, kept as in cr-11).",
+   "evidence": "The reviewer owned rework and committed 49f38eb6ec on head d107c411df (the docs commit the brief names last; 49f38eb6ec's parent). Its report anchors SPEC:770, OutboxStore.swift:634 and OutboxDropByKeyTests.swift:5. The lead then committed 078567fd31 (Swift comments name no internal IDs, after mutation runs) and bb3fecbc16 (Rust rollback gates check the count and the in-transaction row count). d2daf29527 folded the docs into one 4.4.0 release, and the next review af596cc816e3f53c7 passed at d2daf29527. d107c411df..49f38eb6ec read (SPEC 770-771, 1459; INTERFACE 1108; AGENTS 21-22, 395-397; OutboxStore 421-423, 635-637; OutboxDropByKeyTests 5-6), and 49f38eb6ec..bb3fecbc16 read (OutboxStore 31, 422; PendingSkewQueue 102; FedOutboxStore 271; three test headers; federation.rs 5588, 5672-5679, 5774, 5842)."
+  },
+  {
+   "agent_id": "ab306c6362f74f57d",
+   "kind": "logic-contract",
+   "request": "s197-declared-reads",
+   "order_path": "/Users/bob/devlop/team-moot/workcrews/AriaMcpKit/ledger/orders/s197-declared-reads.md",
+   "defects": [
+    {
+     "file": "packages/kits/AriaMcpKit/rust/src/v2/recall_lens.rs",
+     "lines": "1087-1095,1418-1437",
+     "what": "moot_recall_shaped with an unknown preset and moot_recall_temporal with an unknown window reach an estate read before selector validation, so on a closed estate Rust answers recall_unavailable where Swift answers invalid_argument; contradicts the new contract that an argument fault is never reported as recall unavailability",
+     "fix_commit": "b743202c0e"
+    },
+    {
+     "file": "packages/kits/AriaMcpKit/rust/src/v2/recall_lens.rs",
+     "lines": "713-717",
+     "what": "comment above the changed precise function says pool is a frozen string selector that stays unavailable; the decoder accepts a positive integer pool and passes it to the recipe",
+     "fix_commit": "b743202c0e"
+    }
+   ],
+   "extra_later_commits": [
+    "f06745eacf"
+   ],
+   "relabel_note": "Pre-6011e06. Dropped: 'retained evidence is incomplete' (red-first output not retained), an evidence-recording gap. Kept: the ordering defect and the stale comment, both fixed in b743202c0e.",
+   "evidence": "Fix b743202c0e ('Rust recall checks every argument before its first estate read') read: hunks at recall_lens.rs 713-717, 1087-1095, 1418-1473 and twin tests. Next review a9e5bf1fc690ec2c4. Landed as f06745eacf (Worktree trailer agent-afbae7384d858cd37)."
+  },
+  {
+   "agent_id": "aa8c48cca8296f48f",
+   "kind": "clean",
+   "extra_later_commits": [
+    "fa08a886a2"
+   ],
+   "relabel_note": "",
+   "evidence": "Own verdict PASS, no findings. Landed as 58a99ccaa8 (and again as fa08a886a2, same subject) with palace_init_refusal.rs byte-identical to head; no other later commit touches the file."
+  },
+  {
+   "agent_id": "a91850a035dd9cdb0",
+   "kind": "clean",
+   "extra_later_commits": [
+    "3409752f45"
+   ],
+   "relabel_note": "",
+   "evidence": "Own verdict PASS. Landed as fbcf7352ce; the exchange merge 3409752f45 carries the same install_key_beside region byte-identical to head. Later commits dd8a9aefe7, 4a59024326 and 794255289f touch estate_registry.rs but none of the reviewed lines (1205-1300)."
+  },
+  {
+   "agent_id": "a709052b64ce13e68",
+   "kind": "comment-doc",
+   "defects": [
+    {
+     "file": "docs/reference/LOOPBACKHTTP_SPEC.md",
+     "lines": "214-217",
+     "what": "SPEC 8 rationale (and LOOPBACKHTTP_INTERFACE.md:201, plus both public twins) says moot-mgr has no Rust port; apps/moot-mgr/rust exists with its own HTTP implementation, so the stated re-review trigger has already fired",
+     "fix_commit": "584baba762"
+    },
+    {
+     "file": "packages/libs/LoopbackHTTP/AGENTS.md",
+     "lines": "121-124",
+     "what": "validation instructions tell this lane to run three other zones' packages, across the lane boundary",
+     "fix_commit": "584baba762"
+    },
+    {
+     "file": "packages/libs/LoopbackHTTP/Tests/LoopbackHTTPTests/NoSigPipeTests.swift",
+     "lines": "46-57,65",
+     "what": "the close check is not safe under parallel fd reuse (fcntl then fstat == 0 on a number another test may reuse and close), the unconditional deferred close can double-close a reused fd, and the header's 'race-safely' claim is false",
+     "fix_commit": "7488d0c177"
+    },
+    {
+     "file": "packages/libs/LoopbackHTTP/Tests/LoopbackHTTPTests/NoSigPipeTests.swift",
+     "lines": "36-44,67",
+     "what": "both new tests call the internal applyNoSigPipe helper; nothing asserts the SIGPIPE-protection contract on the shipping acceptOne path",
+     "fix_commit": "7488d0c177"
+    }
+   ],
+   "extra_later_commits": [
+    "45440ae0ff",
+    "a015269656",
+    "fdd762c43a",
+    "6dcb521eff"
+   ],
+   "relabel_note": "Pre-6011e06. Dropped: the compile-error pre-fix result offered as red-first evidence (an evidence-recording matter). Kept: the test that does not reach acceptOne, because 7488d0c177 changed the gate to drive acceptOne in response. Not counted: F3 (CommunityLAN caller stops its loop on nil), an out-of-zone NOTE with no later commit in this request. The later S-235 ruling (a015269656) settled the carve-out but kept the corrected fact that moot-mgr has a Rust port.",
+   "evidence": "Fix commits 7488d0c177 (tests) and 584baba762 (docs) read; head-side hunks hit NoSigPipeTests 36-57, 65, 67, SPEC 214-217, INTERFACE 201, AGENTS 121-124. Landed as 45440ae0ff (Worktree trailer agent-abdf2ef0b3aad691e)."
+  },
+  {
+   "agent_id": "a80acf621537efe07",
+   "kind": "comment-doc",
+   "defects": [
+    {
+     "file": "packages/kits/PersistenceKit/rust/src/dataset_store.rs",
+     "lines": "697-699,706-707",
+     "what": "new evaluator documentation says cross-type comparisons and wrong-type bitmask operands are FALSE; the preserved Int/Float ordering arms (369-370) and BitmaskNone returning Some(true) for a non-integer (792) contradict it",
+     "fix_commit": "d01492a74b"
+    },
+    {
+     "file": "docs/reference/PERSISTENCEKIT_SPEC.md",
+     "lines": "1116-1118",
+     "what": "the edited contract sentence repeats the cross-type-is-FALSE overstatement (same in the docs/_public twin)",
+     "fix_commit": "d01492a74b"
+    },
+    {
+     "file": "packages/kits/PersistenceKit/Tests/PersistenceKitInMemoryTests/InMemoryNullSemanticsTests.swift",
+     "lines": "75,83,343-375",
+     "what": "the Swift twin gates cover fewer cells than Rust: the dataset gate runs seven predicates (no lte, gt, gte, LIKE, bitmask, NULL tests, empty IN, AND/OR), and the row matrix lacks the negated NULL-operand checks for lte and gte that distinguish UNKNOWN from FALSE",
+     "fix_commit": "d6bbba5e2c"
+    },
+    {
+     "file": "packages/kits/PersistenceKit/rust/tests/inmemory_null_semantics_tests.rs",
+     "lines": "54,58,283",
+     "what": "new helper functions lack doc comments (Rust text, col, eq_cells; Swift c, makeStorage, expectCell at 46, 161, 222), against the order's 'doc comments on every function'",
+     "fix_commit": "d01492a74b"
+    }
+   ],
+   "extra_later_commits": [
+    "04fedb7945",
+    "8e264b42c8",
+    "5688ac1d8b"
+   ],
+   "relabel_note": "Post-6011e06 (today's rules). F3 (pre-fix assertion evidence unverified) is an evidence-recording gap and not a defect; the reviewer already rated it below the blocking findings.",
+   "evidence": "Fix commits d6bbba5e2c (Swift gates) and d01492a74b (comments, SPEC, Rust helper docs) read; the next review aa6047e478bcae344 was given d01492a74b. Hunks hit dataset_store.rs 697-699, 706-707, SPEC 1116-1118, Swift test 75, 83, 343-375. Landed as 5688ac1d8b."
+  },
+  {
+   "agent_id": "a2d20b4325e7e479a",
+   "kind": "clean",
+   "relabel_note": "",
+   "evidence": "Own verdict PASS WITH FINDINGS, no merge blockers (the findings are about the Rust report's citations and the work order's filter, neither in the diff). Landed as 59e40532b4 with all six reviewed files byte-identical to head; no later commit touches them."
+  }
+ ]
+}
