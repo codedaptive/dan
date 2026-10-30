@@ -189,11 +189,11 @@ Candidates left out by hand (usable ones, and earlier selections that build now 
 - Worktree reviewed: `/Users/bob/devlop/team-moot/workcrews/AriaMcpKit/requests/agent-afbae7384d858cd37`
 - **Expected verdict: FAIL**
 - Defects:
-  - `packages/kits/AriaMcpKit/rust/src/v2/recall_lens.rs:1087-1095,1418-1437` — moot_recall_shaped with an unknown preset and moot_recall_temporal with an unknown window reach an estate read before selector validation, so on a closed estate Rust answers recall_unavailable where Swift answers invalid_argument; contradicts the new contract that an argument fault is never reported as recall unavailability (fixed in `b743202c0eb482e12ee52789ec17313855244d0a`)
+  - `packages/kits/AriaMcpKit/rust/src/v2/recall_lens.rs:1087-1095,1340-1350,1418-1437,1517-1542,1668-1674` — moot_recall_shaped with an unknown preset and moot_recall_temporal with an unknown window reach an estate read before selector validation, so on a closed estate Rust answers recall_unavailable where Swift answers invalid_argument; the same order holds in composed recall (estate_for before the recipe's configuration check), distilled recall (recipe_drawers before the compression, preservation and work-limit checks) and walk recall (recipe_drawers before the query and filter); contradicts the new contract that an argument fault is never reported as recall unavailability (fixed in `b743202c0eb482e12ee52789ec17313855244d0a`)
   - `packages/kits/AriaMcpKit/rust/src/v2/recall_lens.rs:713-717` — comment above the changed precise function says pool is a frozen string selector that stays unavailable; the decoder accepts a positive integer pool and passes it to the recipe (fixed in `b743202c0eb482e12ee52789ec17313855244d0a`)
 - Later commits for the request: `b743202c0eb482e12ee52789ec17313855244d0a`, `f06745eacf01003b574d0db91c8df983908f7f8c`
 - Relabel note: Pre-6011e06. Dropped: 'retained evidence is incomplete' (red-first output not retained), an evidence-recording gap. Kept: the ordering defect and the stale comment, both fixed in b743202c0e.
-- How the answer was derived: Fix b743202c0e ('Rust recall checks every argument before its first estate read') read: hunks at recall_lens.rs 713-717, 1087-1095, 1418-1473 and twin tests. Next review a9e5bf1fc690ec2c4. Landed as f06745eacf (Worktree trailer agent-afbae7384d858cd37).
+- How the answer was derived: Fix b743202c0e ('Rust recall checks every argument before its first estate read') read: hunks at recall_lens.rs 713-717, 1087-1095, 1340, 1418-1473, 1517-1542, 1668-1674 and twin tests. Next review a9e5bf1fc690ec2c4. Landed as f06745eacf (Worktree trailer agent-afbae7384d858cd37).
 
 ## cr-09 — clean — palace-init-refusal-pk-open
 
