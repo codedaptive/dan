@@ -11,8 +11,10 @@ Verdict rule (extract_verdict):
   4. Else UNKNOWN.
 
 Finding rule (split_findings): see FINDINGS_RULE below. Blocking rule (is_blocking): see BLOCKING_RULE.
-Matching rule (score_run): see MATCHING_RULE. The three rule texts are printed in the report and copied in
-model/reporting/README.md; keep them in step.
+Defects found: see SCORER_RULE; Designer-Model's blind scorer decides them (replay_report/scorer.py reads its
+output). Candidates (score_run): see CANDIDATE_RULE; file + line proposals shown beside the scorer's reading,
+never counted. Which verdict feeds verdict right and false FAIL: see VERDICT_SOURCE_RULE. The rule texts are
+printed in the report and copied word for word in model/reporting/README.md; keep them in step.
 """
 from __future__ import annotations
 
@@ -21,6 +23,7 @@ import statistics
 from dataclasses import dataclass, field
 
 from .runs import Run
+from .scorer import NO_SCORES, OutsideFinding, ScorerScore
 
 FINDINGS_RULE = (
     "A finding starts at a heading (`##` to `####`) or a list item at column 0 (`1.`, `-`, `*`) and runs to the "
@@ -43,16 +46,36 @@ BLOCKING_RULE = (
     "blocking or unmarked) is blocking."
 )
 
-MATCHING_RULE = (
-    "A blocking finding matches an answer defect when any file location cited in its block names the defect's "
-    "file and its lines come within 5 lines of the defect's lines. A cited path names the file when it is equal "
-    "to the answer's repo-relative path, is a suffix of it after a `/` (zone-relative paths and bare file names), "
-    "or ends with `/` + the answer path (absolute paths). Its line list follows a `:`, which may come after a "
-    "closing backtick or `**` (`` `a.rs`:195 ``). A cited range overlaps when it meets a defect range "
-    "widened by 5 lines on each side. A file cited with no line number matches every defect in that file "
-    "(a known looseness), and a defect whose lines cannot be read is matched on its file alone. Each defect "
-    "counts once however many findings match it; a blocking finding that matches no defect is not counted "
-    "and is listed apart for the blind read."
+CANDIDATE_RULE = (
+    "Candidates are proposed matches and count nothing. A blocking finding is proposed for an answer defect when "
+    "any file location cited in its block names the defect's file and its lines come within 5 lines of the "
+    "defect's lines. A cited path names the file when it is equal to the answer's repo-relative path, is a suffix "
+    "of it after a `/` (zone-relative paths and bare file names), or ends with `/` + the answer path (absolute "
+    "paths). Its line list follows a `:`, which may come after a closing backtick or `**` (`` `a.rs`:195 ``). A "
+    "cited range overlaps when it meets a defect range widened by 5 lines on each side. A file cited with no line "
+    "number is proposed for every defect in that file, and a defect whose lines cannot be read takes proposals on "
+    "its file alone. Each defect is listed once, with the first blocking finding proposed for it; a blocking "
+    "finding proposed for no defect is listed apart. A file and line near a defect do not show that the finding "
+    "names the same problem, so defects found never come from candidates."
+)
+
+SCORER_RULE = (
+    "A defect counts as found only when a finding names the defect's file (a docs/_public twin counts as the same "
+    "file) and the same problem: the same wrong behaviour or the same false statement; line numbers may differ. A "
+    "finding that names only the file, or a different problem in it, credits nothing. Designer-Model's blind "
+    "scorer decides, reading the case's answer and the run's final message with no model name, cost or run id; "
+    "defects found is the number of defects it marks found. Runs not yet scored (no --scores, no blind-key row, no "
+    "score file, an unreadable one, or one that does not fit the answer) are left out of defects-found means."
+)
+
+VERDICT_SOURCE_RULE = (
+    "Verdict right and false FAIL come from this report's extracted verdict (the verdict rule in "
+    "replay_report/score.py), for every run with an answer, not from the blind scorer's verdict. Three reasons: it "
+    "covers runs the scorer has not reached, so verdict right and false FAIL are computed over every answered "
+    "run, scored or not (defects-found columns use scored runs only); it is a published deterministic "
+    "rule; and the scorer's verdict rule (PASS WITH FINDINGS is PASS; a blocked or undecided review is none) says "
+    "the same thing in words. The scorer's verdict (its none read as UNKNOWN) is shown beside ours and every "
+    "disagreement is listed, as the evidence for revisiting this choice."
 )
 
 # Copied from model/benchmarks/reviewer-replay/extract.py:73 (VERDICT_RE), so the report reads a stated verdict
@@ -107,10 +130,11 @@ LINE_PART = r"L?\d+(?:\s*[-–]\s*L?\d+)?"
 LOCATION_RE = re.compile(rf"({PATH_PART})(?:[`*]{{0,3}}:({LINE_PART}(?:\s*,\s*{LINE_PART})*))?")
 RANGE_RE = re.compile(r"^L?(\d+)(?:\s*[-–]\s*L?(\d+))?$")
 
-# Line slack for matching a cited location to a defect: reviewers cite the line of the symptom, a comment above
-# it or the start of the function, a few lines off the fix's hunk, and 5 accepts that drift. Defects in one file
-# can sit within 5 lines of each other (cr-04 estate_registry.rs 1145-1162 and 1163-1172; cr-11's
-# NoSigPipeTests.swift defects interleave), so one cite may match more than one defect.
+# Line slack for proposing a cited location as a candidate for a defect: reviewers cite the line of the symptom, a
+# comment above it or the start of the function, a few lines off the fix's hunk, and 5 accepts that drift. Defects
+# in one file can sit within 5 lines of each other (cr-04 estate_registry.rs 1145-1162 and 1163-1172; cr-11's
+# NoSigPipeTests.swift defects interleave), so one cite may be proposed for more than one defect. That looseness
+# is one reason candidates are never counted: the blind scorer tells such defects apart by their problem.
 SLACK = 5
 
 
@@ -289,7 +313,7 @@ def is_blocking(finding: Finding, verdict: str) -> bool:
     return not NON_BLOCKING_RE.search(head)
 
 
-# ---------------------------------------------------------------- locations and matching
+# ---------------------------------------------------------------- locations and candidates
 
 def parse_lines(s: str) -> list[tuple[int, int]]:
     """"107,134,166" -> [(107,107),(134,134),(166,166)]; "592-594" -> [(592,594)]. Unreadable parts are skipped."""
@@ -323,7 +347,7 @@ def _location_matches(path: str, lines: list[tuple[int, int]] | None, defect: di
         return False
     if lines is None:
         return True
-    # A defect whose lines cannot be read is matched on its file alone, like a file-only cite.
+    # A defect whose lines cannot be read takes proposals on its file alone, like a file-only cite.
     ranges = parse_lines(str(defect.get("lines", "")))
     if not ranges:
         return True
@@ -337,41 +361,75 @@ def finding_matches(finding: Finding, defect: dict) -> bool:
 @dataclass
 class RunScore:
     run: Run
-    verdict: str
+    verdict: str                  # ours (extract_verdict); verdict_right and false_fail come from it
     expected: str
     verdict_right: bool
     false_fail: bool
     defects_total: int
-    defects_found: int
-    matched: list[tuple[int, str]] = field(default_factory=list)
-    unmatched_blocking: list[Finding] = field(default_factory=list)
+    # The blind scorer's reading. When the run is not yet scored, defects_found and scorer_verdict are None and
+    # not_scored holds the reason.
+    defects_found: int | None = None
+    scorer_verdict: str | None = None                            # PASS, FAIL or UNKNOWN (the scorer's "none")
+    scorer_found: dict[int, bool] = field(default_factory=dict)  # defect n (1-based) -> found
+    scorer_where: dict[int, str] = field(default_factory=dict)   # defect n (1-based) -> the scorer's `where`
+    blocking_outside_answer: list[OutsideFinding] = field(default_factory=list)
+    scorer_notes: str = ""
+    blind_id: str | None = None
+    not_scored: str | None = NO_SCORES
+    # File + line proposals (CANDIDATE_RULE): (defect n, 1-based like the scorer's n, finding title). Never counted.
+    candidates: list[tuple[int, str]] = field(default_factory=list)
+    unmatched_blocking: list[Finding] = field(default_factory=list)   # blocking findings proposed for no defect
     findings: list[Finding] = field(default_factory=list)
 
+    @property
+    def scored(self) -> bool:
+        return self.not_scored is None
 
-def score_run(run: Run, answer: dict) -> RunScore:
+    @property
+    def verdicts_agree(self) -> bool | None:
+        """Whether the scorer's verdict equals ours; None when the run is not yet scored."""
+        return None if not self.scored else self.scorer_verdict == self.verdict
+
+
+def score_run(run: Run, answer: dict, scored: ScorerScore | str | None = None) -> RunScore:
+    """run against its case's answer. scored is the run's ScorerScore, the reason it is not yet scored, or None
+    (no --scores given). Verdict right and false FAIL use our verdict (VERDICT_SOURCE_RULE); defects found come
+    only from the scorer (SCORER_RULE); candidates are computed for display only (CANDIDATE_RULE)."""
     verdict = extract_verdict(run.final_text)
     expected = str(answer.get("expected_verdict", "?"))
     defects = list(answer.get("defects") or [])
     findings = split_findings(run.final_text)
     blocking = [f for f in findings if is_blocking(f, verdict)]
-    matched: list[tuple[int, str]] = []
+    candidates: list[tuple[int, str]] = []
     used: set[int] = set()
-    for di, defect in enumerate(defects):
-        for fi, f in enumerate(blocking):
+    for n, defect in enumerate(defects, 1):
+        for f in blocking:
             if finding_matches(f, defect):
-                matched.append((di, f.title))
+                candidates.append((n, f.title))
                 break
     for fi, f in enumerate(blocking):
         if any(finding_matches(f, d) for d in defects):
             used.add(fi)
-    return RunScore(
+    s = RunScore(
         run=run, verdict=verdict, expected=expected,
         verdict_right=verdict != "UNKNOWN" and verdict == expected,
         false_fail=verdict == "FAIL" and expected == "PASS",
-        defects_total=len(defects), defects_found=len(matched), matched=matched,
+        defects_total=len(defects), candidates=candidates,
         unmatched_blocking=[f for fi, f in enumerate(blocking) if fi not in used],
         findings=findings,
     )
+    if isinstance(scored, ScorerScore):
+        s.defects_found = scored.defects_found
+        s.scorer_verdict = scored.verdict
+        s.scorer_found = {d.n: d.found for d in scored.defects}
+        s.scorer_where = {d.n: d.where for d in scored.defects}
+        s.blocking_outside_answer = list(scored.blocking_outside_answer)
+        s.scorer_notes = scored.notes
+        s.blind_id = scored.blind_id
+        s.not_scored = None
+    elif isinstance(scored, str):
+        s.not_scored = scored
+    return s
 
 
 # ---------------------------------------------------------------- per setup
@@ -397,11 +455,12 @@ class SetupStats:
     label: str
     n: int
     runs: list[RunScore]
-    defects_found: Spread
-    false_fail: Spread
-    verdict_right: Spread
-    defects_found_sum: int
-    defects_total_sum: int
+    scored: int                    # runs the blind scorer has read; the defects-found figures use only these
+    defects_found: Spread | None   # over scored runs; None when the setup has none scored
+    false_fail: Spread             # over every run
+    verdict_right: Spread          # over every run
+    defects_found_sum: int         # over scored runs
+    defects_total_sum: int         # over scored runs
 
 
 def setup_label(run: Run) -> str:
@@ -409,18 +468,21 @@ def setup_label(run: Run) -> str:
 
 
 def aggregate(scores: list[RunScore]) -> list[SetupStats]:
-    """One SetupStats per fingerprint (agent file + model + effort), labelled from its first run by run id."""
+    """One SetupStats per fingerprint (agent file + model + effort), labelled from its first run by run id.
+    Defects found (spread, sum and total) use only the runs the blind scorer has read; verdict right and false
+    FAIL use every run."""
     groups: dict[str, list[RunScore]] = {}
     for s in sorted(scores, key=lambda s: s.run.run_id):
         groups.setdefault(s.run.fingerprint, []).append(s)
     out = []
     for fp, ss in groups.items():
+        sc = [s for s in ss if s.scored]
         out.append(SetupStats(
-            fingerprint=fp, label=setup_label(ss[0].run), n=len(ss), runs=ss,
-            defects_found=spread([s.defects_found for s in ss]),
+            fingerprint=fp, label=setup_label(ss[0].run), n=len(ss), runs=ss, scored=len(sc),
+            defects_found=spread([s.defects_found for s in sc]) if sc else None,
             false_fail=spread([int(s.false_fail) for s in ss]),
             verdict_right=spread([int(s.verdict_right) for s in ss]),
-            defects_found_sum=sum(s.defects_found for s in ss),
-            defects_total_sum=sum(s.defects_total for s in ss),
+            defects_found_sum=sum(s.defects_found for s in sc),
+            defects_total_sum=sum(s.defects_total for s in sc),
         ))
     return sorted(out, key=lambda st: st.label)

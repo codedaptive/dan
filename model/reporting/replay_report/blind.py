@@ -1,13 +1,14 @@
 """The blind pack for Designer-Model's blind read, and its key.
 
-Each scored run becomes one entry under a shuffled id B01..Bnn. The entry's own fields are only the case and the
-extracted verdict; then comes the final message with the strings redact() knows replaced by "[redacted]". What
+Each run with an answer becomes one entry under a shuffled id B01..Bnn. The entry's own fields are only the case and
+the extracted verdict; then comes the final message with the strings redact() knows replaced by "[redacted]". What
 redact() does not know survives in that text: a turn count, a cost not written with `$`, or an effort label that
-is an ordinary word ("high") outside an effort context. Timestamps, wall-clock times ("at 02:29", "10-30 02:43")
-and dates are redacted; code locations (`sink.rs:12:34`) are not. The id -> run id mapping is returned separately
-as the key.
+is an ordinary word ("high") outside an effort context. Model names are redacted twice over: each run's own model
+string, and any model family name with its version (FAMILY_RE), so a reviewer naming another model is caught too.
+Timestamps, wall-clock times ("at 02:29", "10-30 02:43") and dates are redacted; code locations (`sink.rs:12:34`)
+are not. The id -> run id mapping is returned separately as the key.
 Ids come from random.Random(seed).shuffle of the runs sorted by run id, so the same seed and runs give the same
-pack whatever order the scores arrive in.
+pack whatever order the runs are passed in.
 """
 from __future__ import annotations
 
@@ -25,8 +26,20 @@ RUN_ID_RE = re.compile(r"\brr-[\w-]*?\d{8}T\d{6}Z(?:-[0-9a-f]+)?")
 # /private/tmp/rr-results/<run id>/..., and scratch dirs /private/tmp/rrt-<hex>.
 # /tmp is a symlink to /private/tmp on macOS, so both spellings are caught.
 RUN_PATH_RE = re.compile(r"(?:/private)?/tmp/rr[^\s`)]*")
-# Model family names with whatever version suffix follows (claude-opus-5-5[1m], gpt-6.1-sol(max)).
-FAMILY_RE = re.compile(r"\b(claude|gpt|opus|sonnet|haiku|codex|gemini)[\w.()\[\]-]*", re.I)
+# Model family names, so a reviewer that names itself in its final message does not un-blind its entry. Two kinds:
+# - claude|gpt|opus|sonnet|haiku|codex|gemini|deepseek|glm|qwen|grok at the start of a word, with whatever suffix
+#   is joined to it (claude-opus-5-5[1m], gpt-6.1-sol(max), qwen3.8-max, grok-4.7-build). A dot is taken only
+#   before another word character, so a sentence's full stop survives.
+# - sol|terra|luna only as whole words, so "solution", "console", "Terraform" and "lunar" survive.
+# Either kind also takes what follows it after a space, tab or hyphen, as long as that is a version (a token
+# starting with a digit or v+digit: 4.7, 5.3, 6, V4, 3.8) or one of the variant words flash|max|pro|build
+# ("Grok 4.7", "DeepSeek V4 Pro", "GLM 5.3 Flash", "Sol 6.1", "Terra-6.1"). Ordinary following words are not
+# taken: "Opus found the high road" loses only "Opus". A display name such as "Claude Opus 5.5" or "GPT-6.1 Sol"
+# is two adjacent matches.
+_FAMILY_TAIL = r"(?:[ \t-](?:v?\d(?:[\w()\[\]-]|\.(?=\w))*|(?:flash|max|pro|build)\b))*"
+FAMILY_RE = re.compile(
+    r"\b(?:(?:claude|gpt|opus|sonnet|haiku|codex|gemini|deepseek|glm|qwen|grok)(?:[\w()\[\]-]|\.(?=\w))*"
+    r"|(?:sol|terra|luna)\b)" + _FAMILY_TAIL, re.I)
 # Times place a run in the round's schedule, and the schedule tells which setup ran when: ISO timestamps (the
 # form the stream and the pricing file use) and the run-id stamp YYYYMMDDTHHMMSSZ. A dollar amount is the run's
 # cost, which differs by model.

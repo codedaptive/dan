@@ -1,10 +1,11 @@
 """blind.build_blind_pack: redaction, seeded ids, and a key kept out of the pack."""
 import random
+import re
 
 import pytest
 
 from conftest import FP_A, FP_B, MODEL_A, MODEL_B, run_id
-from replay_report.blind import build_blind_pack
+from replay_report.blind import build_blind_pack, redact
 from replay_report.runs import load_runs
 from replay_report.score import score_run
 
@@ -98,3 +99,51 @@ def test_clock_times_and_dates_redacted_code_locations_kept(make_run, runs_dir):
         assert s not in pack
     for s in ["sink.rs:12:34", "`a.rs`:195", "File.swift:65–66"]:
         assert s in pack
+
+
+# A reviewer that names a model in its final message must not un-blind its entry. runs=[] throughout, so
+# only FAMILY_RE can catch the name.
+FAMILY_WORDS = (r"\b(?:claude|gpt|opus|sonnet|haiku|codex|gemini|deepseek|glm|qwen|grok|sol|terra|luna"
+                r"|flash|max|pro|build)")
+
+
+def _leaks(out):
+    """Family words and version numbers left in out once the [redacted] markers are taken out."""
+    rest = out.replace("[redacted]", " ")
+    return re.findall(FAMILY_WORDS + r"|\d", rest, flags=re.I)
+
+
+def test_kong_probe_names_every_family_and_keeps_the_sentence():
+    out = redact("As DeepSeek Flash / GLM 5.3 / Qwen3.8 Max / Qwen / Grok 4.7 / Sol 6.1 / Terra, I find FAIL.",
+                 runs=[])
+    for w in ["deepseek", "flash", "glm", "5.3", "qwen", "3.8", "max", "grok", "4.7", "sol", "6.1", "terra"]:
+        assert not re.search(rf"\b{re.escape(w)}\b", out, flags=re.I), (w, out)
+    assert "I find FAIL." in out
+
+
+ROSTER_NAMES = [
+    # MiniLLM names (RULINGS R5) ...
+    "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna",
+    "grok-4.7", "grok-4.7-build", "glm-5.3-flash", "deepseek-flash", "deepseek-v4-pro", "glm-5.3", "qwen3.8-max",
+    "qwen3.8-flash",
+    # ... and their display spellings, plus the GPT variants named on their own.
+    "Claude Opus 5.5", "Claude Sonnet 5.5", "Claude Haiku 5.5", "GPT-6.1 Sol", "GPT-6.1 Terra", "GPT-6 Luna",
+    "Grok 4.7", "GLM 5.3 Flash", "DeepSeek Flash", "DeepSeek V4 Pro", "GLM 5.3", "Qwen3.8 Max", "Qwen3.8 Flash",
+    "Sol 6.1", "Terra 6.1", "Luna 6", "Terra-6.1",
+]
+
+
+@pytest.mark.parametrize("name", ROSTER_NAMES)
+def test_roster_model_name_is_redacted(name):
+    out = redact(f"Reviewed as {name}, I find FAIL in the parser.", runs=[])
+    assert _leaks(out) == [], out
+    assert out.startswith("Reviewed as [redacted]") and out.endswith(", I find FAIL in the parser."), out
+
+
+def test_ordinary_words_and_code_locations_survive():
+    text = ("The solution: the console Terraform plan, a lunar maximum, sink.rs:12:34, the high road. "
+            "Opus found the high road at sink.rs:12:34.")
+    out = redact(text, runs=[])
+    for s in ["solution", "console", "Terraform", "lunar", "maximum", "sink.rs:12:34", "the high road"]:
+        assert out.count(s) == text.count(s), (s, out)
+    assert "[redacted] found the high road" in out

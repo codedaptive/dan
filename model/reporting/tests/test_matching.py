@@ -1,4 +1,5 @@
-"""Locations and matching: parse_lines, cited_locations, path_matches, and defect matching through score_run."""
+"""Locations and candidates: parse_lines, cited_locations, path_matches, and the file + line candidates score_run
+proposes (never counted as defects found)."""
 import pytest
 
 from replay_report.score import cited_locations, parse_lines, path_matches, score_run
@@ -66,75 +67,71 @@ def test_path_matches(cited, answer_file, expected):
     assert path_matches(cited, answer_file) is expected
 
 
-# ---------------------------------------------------------------- matching through score_run
+# ---------------------------------------------------------------- candidates through score_run
+# Candidates are proposals only: without a scorer reading, defects_found stays None whatever they propose.
 
-def test_slack_five_lines_matches_at_635(run_from_text):
+def test_slack_five_lines_proposes_at_635(run_from_text):
     s = score_run(run_from_text(_fail_text("src/cache.rs:635")), _answer((DEFECT_FILE, "621-630")))
-    assert s.defects_found == 1
-    assert [i for i, _ in s.matched] == [0]
+    assert [n for n, _ in s.candidates] == [1]
     assert s.unmatched_blocking == []
+    assert s.defects_found is None
 
 
 def test_slack_five_lines_not_at_636(run_from_text):
     s = score_run(run_from_text(_fail_text("src/cache.rs:636")), _answer((DEFECT_FILE, "621-630")))
-    assert s.defects_found == 0
-    assert s.matched == []
+    assert s.candidates == []
     assert [f.title for f in s.unmatched_blocking] == ["### F1 — finding 1"]
 
 
 def test_slack_below_range(run_from_text):
-    assert score_run(run_from_text(_fail_text("cache.rs:616")), _answer((DEFECT_FILE, "621-630"))).defects_found == 1
-    assert score_run(run_from_text(_fail_text("cache.rs:615")), _answer((DEFECT_FILE, "621-630"))).defects_found == 0
+    assert len(score_run(run_from_text(_fail_text("cache.rs:616")), _answer((DEFECT_FILE, "621-630"))).candidates) == 1
+    assert len(score_run(run_from_text(_fail_text("cache.rs:615")), _answer((DEFECT_FILE, "621-630"))).candidates) == 0
 
 
-def test_bare_file_name_matches(run_from_text):
+def test_bare_file_name_proposes(run_from_text):
     s = score_run(run_from_text(_fail_text("cache.rs:625")), _answer((DEFECT_FILE, "621-630")))
-    assert s.defects_found == 1
+    assert len(s.candidates) == 1
 
 
-def test_wrong_file_does_not_match(run_from_text):
+def test_wrong_file_proposes_nothing(run_from_text):
     s = score_run(run_from_text(_fail_text("zone/src/other.rs:625")), _answer((DEFECT_FILE, "621-630")))
-    assert s.defects_found == 0
+    assert s.candidates == []
     assert len(s.unmatched_blocking) == 1
 
 
 def test_two_defects_one_file_cite_overlaps_only_second(run_from_text):
     s = score_run(run_from_text(_fail_text("cache.rs:625–627")),
                   _answer((DEFECT_FILE, "100-110"), (DEFECT_FILE, "621-630")))
-    assert s.defects_found == 1
-    assert [i for i, _ in s.matched] == [1]
-    assert [t for _, t in s.matched] == ["### F1 — finding 1"]
+    # Defect numbers are 1-based, like the scorer's n.
+    assert s.candidates == [(2, "### F1 — finding 1")]
 
 
-def test_each_defect_counted_once(run_from_text):
+def test_each_defect_listed_once(run_from_text):
     s = score_run(run_from_text(_fail_text("cache.rs:622", "src/cache.rs:629")), _answer((DEFECT_FILE, "621-630")))
-    assert s.defects_found == 1
-    assert {i for i, _ in s.matched} == {0}
+    assert [n for n, _ in s.candidates] == [1]
     assert s.unmatched_blocking == []
 
 
-def test_file_without_line_matches_every_defect_in_file(run_from_text):
+def test_file_without_line_proposed_for_every_defect_in_file(run_from_text):
     s = score_run(run_from_text(_fail_text("zone/src/cache.rs")),
                   _answer((DEFECT_FILE, "100-110"), (DEFECT_FILE, "621-630"), ("zone/src/other.rs", "5")))
-    assert s.defects_found == 2
-    assert {i for i, _ in s.matched} == {0, 1}
+    assert {n for n, _ in s.candidates} == {1, 2}
 
 
-def test_pass_run_citing_defect_finds_nothing(run_from_text):
+def test_pass_run_citing_defect_proposes_nothing(run_from_text):
     text = ("**VERDICT: PASS WITH FINDINGS.**\n\n### F1 — minor wording\n**Severity:** high\n\n"
             "The comment at `cache.rs:625` could be clearer.\n")
     s = score_run(run_from_text(text), _answer((DEFECT_FILE, "621-630")))
     assert s.verdict == "PASS"
-    assert s.defects_found == 0
-    assert s.matched == []
+    assert s.candidates == []
     assert s.unmatched_blocking == []
 
 
-def test_non_blocking_finding_citing_defect_not_counted(run_from_text):
+def test_non_blocking_finding_citing_defect_not_proposed(run_from_text):
     text = ("**VERDICT: FAIL**\n\n### F1 — real bug\n**Severity:** high\n\nSee `a.py:3`.\n\n"
             "### F2 — wording\n**Severity:** low\n\nThe comment at `cache.rs:625` could be clearer.\n")
     s = score_run(run_from_text(text), _answer((DEFECT_FILE, "621-630")))
-    assert s.defects_found == 0
+    assert s.candidates == []
     assert [f.title for f in s.unmatched_blocking] == ["### F1 — real bug"]
 
 
@@ -151,7 +148,8 @@ def test_line_after_closing_backtick_or_bold_kept(text):
 
 
 def test_backticked_path_with_line_does_not_match_other_lines(run_from_text):
-    # Real run rr-cr-02 cited `rust/src/sink.rs`:195; read as file-only it credited the defect at 107,134,166.
+    # A backticked path closed before the colon (`rust/src/sink.rs`:195, from run rr-cr-02) keeps its line, so it is
+    # not proposed for the defect at 107,134,166 in the same file.
     text = "**VERDICT: FAIL**\n\n### F1 — sink logs twice\n**Severity:** high\n\nSee `rust/src/sink.rs`:195.\n"
     s = score_run(run_from_text(text), _answer(("packages/libs/ObserverSink/rust/src/sink.rs", "107,134,166")))
-    assert s.defects_found == 0
+    assert s.candidates == []
