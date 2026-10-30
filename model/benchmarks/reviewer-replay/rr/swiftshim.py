@@ -24,9 +24,10 @@ from pathlib import Path
 from . import setup as S
 
 # Byte for byte round 1's shim (Designer-Model's live run.py; sha256 e13cd75c35aa..., 646 bytes, pinned by
-# tests/test_swiftshim.py). It is fingerprinted, so any edit here stops this harness's fingerprints matching round
-# 1's for the same setup. `real=@REAL@` is unquoted in that text: install refuses a path the unquoted assignment
-# could not hold, rather than quoting it here and breaking that parity.
+# tests/test_swiftshim.py), so its hash among the fingerprint's harness texts is round 1's; round-2 fingerprints
+# differ from round 1's anyway, through the profile template (rr/fingerprint.harness_texts). `real=@REAL@` is
+# unquoted in that text: install refuses a path the unquoted assignment could not hold, rather than quoting it here
+# and breaking that parity.
 SWIFT_SHIM = """#!/bin/sh
 # reviewer-replay swift shim: SwiftPM sandboxes manifest compiles with sandbox-exec, which cannot nest inside the
 # run's sandbox; build, test, run and package get --disable-sandbox, anything else passes through. The network is

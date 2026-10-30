@@ -242,7 +242,9 @@ for fixes to existing behaviour).
   when that folder resolves outside `root`), then writes `gitconfig_text` of it to `<root>/home/.gitconfig` through
   `safe_write`; returns the copies and the text. `FileExistsError` from `copy_repositories` when the repositories
   folder already exists.
-- `stable_root(run_base, case_id) -> Path` (rr/warm.py): makes and returns `<run_base>/rr-<case_id>`;
+- `stable_root(run_base, case_id) -> (Path, RootId)` (rr/warm.py): makes `<run_base>/rr-<case_id>` (mkdir relative
+  to a descriptor of the resolved run base, then opened relative to it with O_NOFOLLOW) and returns it with its
+  `RootId(dev, ino)`, the made folder's fstat, a frozen dataclass compared with `==`;
   `SetupError` (from `check_run_root`, before anything is made) inside model/benchmarks or `~/devlop`,
   `FileExistsError` when the path exists (another run of the case holds it). `zone_test_command(zone) -> str`: the
   pre-run's shell string, `make --no-print-directory test-one DIR=<zone>; a=$?; if [ -d <zone>/rust ]; then make
@@ -252,18 +254,35 @@ for fixes to existing behaviour).
   `cap_s`) with stdout and stderr to `<dst>/prerun.log`, removes `<clone>/.claude`, renames `clone` to `<dst>/clone`
   and `cargo_home` to `<dst>/cargo-home`, and writes `<dst>/status.json`: `status`, `returncode`, `elapsed_s`,
   `swift_rc` and `rust_rc` (from the log's last `prerun exit swift=N rust=M` line, null when none) and the keys of
-  `meta` (case, head, zone); returns it. `restore(template, clone, cargo_home, case_id, head) -> dict`: reads
-  `<template>/status.json` (`SetupError` when missing, unreadable, or its case or head differs), makes `clone` and
-  `cargo_home` absolute (`os.path.abspath`; relative paths are accepted), `cp -Rpc`s `<template>/clone` to `clone`
-  and `<template>/cargo-home` to `cargo_home` (`FileExistsError` when either exists; `SetupError` with cp's stderr
-  when a copy fails), refuses (`SetupError`, before any git command) a `<clone>/.git` that is not a real folder by
-  lstat (a symlink or a `gitdir:` file), that holds a `commondir` entry, or that holds a symlink anywhere below it
-  (`os.walk` with `followlinks=False`, every entry lstat'ed; an unreadable folder is refused too), then runs
-  `checkout HEAD -- .`, `diff-index --cached --name-only -z --ignore-submodules=none HEAD --` (index against HEAD,
-  gitlinks included; any output, unstripped, is a difference, so an all-whitespace path counts) and `status --porcelain --untracked-files=no --ignore-submodules=all`, all through `gitsafe.run`
-  with `--no-replace-objects --git-dir=<clone>/.git --work-tree=<clone>` before the command, so replace refs cannot
-  swap HEAD's objects and a `core.worktree` in the template's config cannot move the checkout (`SetupError` when any
-  of the three fails or the diff-index or status output is not empty); returns the status dict.
+  `meta` (case, head, zone); returns it. `restore(template, clone, cargo_home, case_id, head, *, run_root,
+  run_root_id, survivor_writable) -> dict` (all three keyword-only and required: guard inputs get no default):
+  reads `<template>/status.json` (`SetupError` when missing, unreadable, or its case or head differs), makes
+  `clone`, `cargo_home` and `run_root` absolute (`os.path.abspath`; relative paths are accepted). The run root is
+  never resolved (a survivor's grant covers its name); only the run base is: `base_real =
+  realpath(dirname(abspath(run_root)))`. It refuses (`SetupError`) a `clone` or `cargo_home` not strictly inside the
+  run root (lexically, under its absolute spelling or under `base_real/<name>`) and a staging parent `base_real` equal
+  to or inside `base_real/<name>` or any `survivor_writable` folder (realpath'd); opens the run root as `<name>`
+  relative to a descriptor of `base_real` with `O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC` (a symlink is `SetupError`) and
+  refuses it when its fstat is not `run_root_id`; and raises `FileExistsError` when `clone` or `cargo_home` exists,
+  all before anything is copied. That run-root descriptor is held to the last rename. Then it makes the staging
+  folder (`tempfile.mkdtemp`, prefix `.rr-restore-`, mode 0700, in `base_real`) and `cp -Rpc`s `<template>/clone` and `<template>/cargo-home` into it
+  (`SetupError` with cp's stderr when a copy fails), then refuses (`SetupError`, before any git command) a staged
+  clone or staged cargo-home that is not a real folder by lstat (cp copies a template symlink as the link; `_place`
+  also refuses a `src` that is not a real folder). On the staged clone: refuses (`SetupError`, before any git
+  command) a `.git` that is not a real folder by lstat (a symlink or a `gitdir:` file), that holds a `commondir`
+  entry, or that holds a symlink anywhere below it (`os.walk` with `followlinks=False`, every entry lstat'ed; an
+  unreadable folder is refused too), then runs `checkout HEAD -- .`, `diff-index --cached --name-only -z
+  --ignore-submodules=none HEAD --` (index against HEAD, gitlinks included; any output, unstripped, is a difference,
+  so an all-whitespace path counts), `status --porcelain --untracked-files=no --ignore-submodules=all` and
+  `rev-parse --verify HEAD`, all through `gitsafe.run` with `--no-replace-objects --git-dir=<staged clone>/.git
+  --work-tree=<staged clone>` before the command, so replace refs cannot swap HEAD's objects and a `core.worktree` in
+  the template's config cannot move the checkout (`SetupError` when any of them fails, the diff-index or status output
+  is not empty, or HEAD is not `head`). Then it renames the staged clone to `clone` and the staged CARGO_HOME to
+  `cargo_home`: from the held run-root descriptor, each folder below is opened the same way relative to the one
+  above (made with `mkdir(dir_fd=)` when missing), and `os.rename(src,
+  name, dst_dir_fd=)` places the tree; a symlink at any component, or a destination that is a file, a symlink or a
+  non-empty folder, is `SetupError` (an empty folder is replaced). Any failure after the staging folder is made
+  removes it; nothing at the run-root paths is removed. Returns the status dict.
 - `make_dir(base, name) -> fd`, `create(dir_fd, name) -> fd`, `write_new(dir_fd, name, data)` (rr/results.py): the
   results folder made new (refused when it exists or `base` is not a real folder of this user) and each file in it
   created new relative to the folder's descriptor (O_CREAT|O_EXCL|O_NOFOLLOW); any refusal raises `ResultsError`.
@@ -312,7 +331,9 @@ new, inside the run root, never through a symlink):
    wants a short folder for its sockets), `<run root>/claude-config` (CLAUDE_CONFIG_DIR) and `<run root>/home`
    (HOME); name the live results folder `rr-<case id>-<UTC %Y%m%dT%H%M%SZ>-<6 hex>`;
 2. `make_clone` at `head` into the path the brief's worktree maps to; with `--warm`, `restore` of the template into
-   that path and `<run root>/cargo-home` instead. Either way the clone's HEAD must be `head` (exit 4 otherwise);
+   that path and `<run root>/cargo-home` instead (`run_root` the run root, `run_root_id` the RootId stable_root
+   returned in step 1, `survivor_writable` the per-user T and C folders, `SB.per_user_dir()`: checked and checked out
+   in a staging folder in the run base, then renamed into place). Either way the clone's HEAD must be `head` (exit 4 otherwise);
 3. `leak_check` against the answer's `later_commits` and `fix_commit`s (any hit aborts, exit 3);
 4. place the order snapshot at the rewritten `order_path`;
 5. build state: `private_cargo_home` at `<run root>/cargo-home` (CARGO_HOME; the registry and git caches of

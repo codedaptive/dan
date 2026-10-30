@@ -128,7 +128,8 @@ def _parse(argv) -> argparse.Namespace:
     ap.add_argument("--prerun-save", type=Path, help="no model: build and test the zone at head under the sandbox, "
                     "then move the clone and CARGO_HOME into this folder as the case's warm template")
     ap.add_argument("--warm", type=Path, help="start from the warm template in this folder (clone and CARGO_HOME, "
-                    "copied with cp -Rpc to the same paths) instead of a fresh clone and a cold build")
+                    "copied with cp -Rpc into a staging folder in the run base, checked there, then renamed to the "
+                    "same paths) instead of a fresh clone and a cold build")
     return ap.parse_args(argv)
 
 
@@ -221,7 +222,12 @@ def _setup_and_run(a, case, forbidden, ml, rep: Report) -> int:
     stable = bool(a.stable_root or a.prerun_save or a.warm)
     # Appended to _ROOTS only once made: a stable root held by another run of the case raises FileExistsError here,
     # and clean-up must not remove that run's root.
-    root = warm.stable_root(a.run_base, case.id) if stable else S.new_run_root(case.id, a.run_base)
+    # root_id: the stable root's folder identity, taken by stable_root as it makes the folder; restore refuses a run
+    # root that is no longer that folder. None for a fresh root, which --warm never uses (--warm implies stable).
+    if stable:
+        root, root_id = warm.stable_root(a.run_base, case.id)
+    else:
+        root, root_id = S.new_run_root(case.id, a.run_base), None
     _ROOTS.append(root)
     run_tmp = S.new_run_tmp(a.run_base)
     _ROOTS.append(run_tmp)
@@ -251,14 +257,22 @@ def _setup_and_run(a, case, forbidden, ml, rep: Report) -> int:
         # The template's clone was made by make_clone at this same path, then ran only the head's own tests besides
         # the setup's own writes (the referenced files, checked by copy_referenced at prerun time; .claude/ removed);
         # restore brings its CARGO_HOME back too (step 5 copies nothing).
-        st = warm.restore(a.warm, clone, root / S.CARGO_HOME_DIR, case.id, case.head)
+        # survivor_writable: the per-user T/ and C/ (rr/sandbox.py layer 7). RUN_TMP is not passed: it lies below the
+        # run base, so the base cannot be inside it. Restore refuses to stage inside any folder named.
+        st = warm.restore(a.warm, clone, root / S.CARGO_HOME_DIR, case.id, case.head, run_root=root,
+                          run_root_id=root_id,
+                          survivor_writable=(f"{SB.per_user_dir()}/T", f"{SB.per_user_dir()}/C"))
         rep.add(f"`warm.restore` from the warm template `{a.warm}` (its status.json names case {st.get('case')} at "
                 f"head {st.get('head')}; prerun {st.get('status')}, exit {st.get('returncode')}, swift_rc "
-                f"{st.get('swift_rc')}, rust_rc {st.get('rust_rc')}): its clone copied to `{clone}` and its CARGO_HOME "
-                f"to `{root / S.CARGO_HOME_DIR}` with `cp -Rpc` (copy-on-write, modes and mtimes kept), then "
-                "`git checkout HEAD -- .` (rr/gitsafe.py: hooks, fsmonitor, attributesFile and filter drivers off) "
-                f"and a check that no tracked file differs from HEAD:{time.monotonic() - t0:.1f} s. The template's clone was made by `make_clone` (git init, fetch "
-                "of head alone, FETCH_HEAD and .git/logs removed) at this same path.")
+                f"{st.get('swift_rc')}, rust_rc {st.get('rust_rc')}): its clone and CARGO_HOME copied with `cp -Rpc` "
+                "(copy-on-write, modes and mtimes kept) into a new staging folder (`.rr-restore-*`, mode 0700) in the "
+                "run base, outside the run root a surviving prerun process could write; there, the .git check, "
+                "`git checkout HEAD -- .` (rr/gitsafe.py: hooks, fsmonitor, attributesFile and filter drivers off), "
+                "checks that neither the index nor any tracked file differs from HEAD and that HEAD is the case head; "
+                f"then both renamed into place at `{clone}` and `{root / S.CARGO_HOME_DIR}` (relative to the run "
+                "root opened with no symlink followed and checked to be the folder stable_root made; no symlink "
+                f"followed below it): {time.monotonic() - t0:.1f} s. The template's clone was made by `make_clone` "
+                "(git init, fetch of head alone, FETCH_HEAD and .git/logs removed) at this same path.")
     else:
         make_clone(case.source_repo, case.head, clone)
         rep.add(f"`make_clone` into `{clone}`: git init (no template), fetch --no-tags of `{case.head}` from "

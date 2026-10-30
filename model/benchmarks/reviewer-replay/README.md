@@ -115,7 +115,8 @@ the whole process tree it starts: claude, every Bash command and every subagent.
 
 The profile file a run gets differs from the text the fingerprint hashes in one place: the fingerprint takes the
 profile template, whose last rule names the stand-in `@TTYS@` in place of the terminals listed at setup, so the
-fingerprint does not depend on which terminals were open.
+fingerprint does not depend on which terminals were open. Round 2's profile template differs from round 1's, so
+round-2 fingerprints are a new set, not comparable with round 1's.
 
 **The run's build state is its own.** HOME is `<run root>/home`, CARGO_HOME `<run root>/cargo-home`,
 CLAUDE_CONFIG_DIR `<run root>/claude-config`, TMPDIR and CLAUDE_CODE_TMPDIR the run temp folder; RUSTUP_HOME is
@@ -167,15 +168,32 @@ run's profile and environment and the time cap `make --no-print-directory test-o
 `.claude/`, moves the clone and CARGO_HOME into `DIR` (renames: `DIR` must be on the same volume, and must not
 exist) and writes `DIR/prerun.log` and `DIR/status.json` (status, exit code, elapsed time, `swift_rc` and `rust_rc`
 from that line, case, head, zone). `--warm DIR` makes the same stable run root, refuses a template whose
-`status.json` is missing or names another case or head, copies its clone and CARGO_HOME back to the same paths with
-`cp -Rpc` (copy-on-write, modes and mtimes kept, so cargo and SwiftPM count the output fresh), runs
+`status.json` is missing or names another case or head, and copies its clone and CARGO_HOME with `cp -Rpc`
+(copy-on-write, modes and mtimes kept, so cargo and SwiftPM count the output fresh) into a staging folder made new
+(`<run base>/.rr-restore-<random>`, mode 0700). The staging folder is in the run base, outside the run root: a prerun
+process that outlived the prerun (a `setsid` escapes the time cap's process-group kill) is still sandboxed and can
+still write the run root, the run temp folder and the per-user T and C folders, but not there. Restore refuses to
+stage when the run base is inside the run root or the per-user T or C folder; the run temp folders
+(`<run base>/rrt-*`) lie below the run base, so they cannot contain it. A staged clone or CARGO_HOME that is not a
+real folder is refused before any git command (`cp -R` copies a template `clone` or `cargo-home` that is a symlink
+as the link: the checks and the checkout would follow it and run on its target, and the rename would place the link
+itself in the run root, pointing out of it; `_place` also refuses a source that is not a real folder). In staging,
+restore runs
 `git checkout HEAD -- .` in the clone (from HEAD, not the index, since the prerun could leave changes staged; through
 rr/gitsafe.py, with hooks, fsmonitor, the attributes file, submodule recursion and every filter driver off, and with
 `--git-dir` and `--work-tree` naming the clone, since the prerun's sandboxed tests wrote that `.git` and this git runs
 unsandboxed, and with replace refs ignored; a clone whose `.git` is not a real folder, or holds a `commondir` file or
 a symlink anywhere in it, is refused first) and refuses the run when the index differs from HEAD (`git diff-index
---cached`, gitlinks included) or a tracked file differs from the index (`git status`, submodules ignored). The HEAD
-check and the leak
+--cached`, gitlinks included), a tracked file differs from the index (`git status`, submodules ignored) or HEAD is not
+the case head. Then it renames both trees into place at the same fixed run-root paths (one filesystem, so each rename
+is atomic), reaching each destination folder from the run root through descriptors opened with O_NOFOLLOW, so a
+symlink on the way is refused, not followed. The run root's own name is in the survivor's grant too, so restore never
+resolves it: before copying, it opens the root by name relative to the resolved run base with O_NOFOLLOW (a symlink
+there is refused), checks that the folder is the one `stable_root` made (device and inode taken when it was made, so a
+new folder put in its place is refused), and makes every rename relative to that one open folder; a destination that is a file, a symlink or a non-empty folder is refused
+(an empty folder is replaced, which loses nothing). On any refusal the
+staging folder is removed; a clone already renamed into place when the CARGO_HOME rename is refused stays there. The
+HEAD check and the leak
 check (steps 2 and 3) run on the restored clone, and step 5's check of the cargo git caches runs on the restored
 CARGO_HOME; the stray build-folder refusal is skipped, since the template's `cargo-target` is expected. The output is
 reused only at the path it was built at, hence the stable root: one run of a case holds it at a time (a second gets
@@ -230,7 +248,9 @@ Not covered by the boundary:
   where the terminal lets it. And a terminal listed at setup that closes before or during the run frees its number;
   the kernel gives the lowest free number to the next openpty, so the run's own pty can land on a denied number,
   and openpty then fails with "Operation not permitted" (reproduced by hand): the product's test watcher fails
-  rather than leaks.
+  rather than leaks. R2-A02: a run whose test watcher fails on a denied tty is a harness error; it is rerun and not
+  scored. That is a scoring rule applied by whoever runs the replay; the harness does not detect it (the sign: the
+  watcher's openpty fails with "Operation not permitted").
 - A case whose `Package.swift` depends on a `moot-*` URL cannot resolve offline: those repos are left out of the
   SwiftPM cache copy and the network is closed, so its swift build fails at resolution.
 - Mach and XPC services stay allowed (`allow default`). A process the run asks launchd to start (`launchctl`, `open`,
@@ -250,10 +270,18 @@ Not covered by the boundary:
   file, holds a `commondir` file (git honours one even under `--git-dir`, reading config, refs and objects from the
   folder it names), or holds a symlink anywhere inside it (git would read, and through a lock file's rename write,
   wherever it points). It passes `--git-dir` and `--work-tree` itself, so a `core.worktree` in the template's config
-  cannot move the checkout, and `--no-replace-objects`, so a `refs/replace/` entry cannot swap HEAD's content. Still
-  not covered: an `objects/info/alternates` file still lends git another repository's objects (read only, and found
-  by sha, so they are the bytes the sha names; the leak check counts any forbidden commit they make reachable); a
-  submodule's own files are neither reset nor checked.
+  cannot move the checkout, and `--no-replace-objects`, so a `refs/replace/` entry cannot swap HEAD's content. All of
+  that runs in restore's staging folder, which a surviving prerun process cannot write, so its `.git` cannot change
+  between the check and the checkout. Still not covered: an `objects/info/alternates` file still lends git another
+  repository's objects (read only, and found by sha, so they are the bytes the sha names; the leak check counts any
+  forbidden commit they make reachable); a submodule's own files are neither reset nor checked.
+- After the rename, the clone and CARGO_HOME sit in the run root, which a surviving prerun process can still write.
+  run.py's later reads of the clone (step 2's `rev-parse HEAD` and `remote`, step 3's leak check) and the run itself
+  see whatever such a process writes after the rename. Restore's own checks and checkout all happen in staging.
+- Restore pins the run root's folder; the rest of the setup does not. A surviving prerun process can swap the run
+  root's name for a symlink, and run.py's path-based steps (making `claude-config/` and `home/`, `S.contained` on the
+  clone path, later reads and writes by path) would follow it. `stable_root` takes the folder's identity between its
+  mkdir and an open of the new name, a window in which such a process could put its own folder there.
 - `swift_rc` and `rust_rc` are recorded in `status.json` and the report, not enforced: a template whose tests failed
   is restored like any other.
 - A prerun whose tests add a cargo git database or checkout (a git dependency fetched or checked out during the
@@ -333,7 +361,14 @@ lists, after which the clone holds neither and no byte of them is in the run roo
 prefix of the fix commit and aborts with exit 3; all three skip when MiniLLM itself is down, since the setup's route
 probe needs it), and warm builds on a `git init` fixture with a stub command in place of make (restore brings the
 clone and CARGO_HOME back at the run's paths with the build output and its mtime kept, worktree and index reset to
-HEAD and the template untouched; restore refuses a template with no `status.json` or for another head; prerun_save
+HEAD and the template untouched; restore refuses a template with no `status.json` or for another head; a stand-in for
+a surviving prerun process that plants a `.git` symlink at the run-root clone between the check and the checkout
+cannot steer restore's git to the decoy it names; restore refuses, copying nothing, a run base inside a
+survivor-writable folder and a clone outside the run root; it leaves no staging folder after a success or a refusal;
+it refuses, not follows, a symlink at a folder on the way to the clone; it refuses a run root swapped for a symlink
+(with the clone given resolved, as run.py gives it, or under the root's name) and one replaced by a new folder of the
+same name, placing nothing; it refuses a template whose `clone` or `cargo-home` is a symlink, leaving the folder it
+names untouched; stable_root returns the made folder's identity; prerun_save
 runs only the given argv, moves the trees in without `.claude`, records `swift_rc` and `rust_rc` and refuses a second
 save to the same folder; the pre-run command is pinned byte for byte; the stable root is one fixed path per case,
 held once, and refused under `~/devlop` before anything is made). Every test is under 5 s.
@@ -351,7 +386,10 @@ held once, and refused under `~/devlop` before anything is made). Every test is 
 - **LFS files stay pointers.** The harness's git (rr/gitsafe.py) turns every filter driver off, so an LFS-tracked
   file is its pointer text.
 - **Terminals.** The profile denies the terminals that existed at setup, not ones opened later; and a listed terminal
-  that closes frees its number for the run's own openpty, which then fails with EPERM ("Not covered" above).
+  that closes frees its number for the run's own openpty, which then fails with EPERM ("Not covered" above). R2-A02:
+  a run whose test watcher fails on a denied tty is a harness error; it is rerun and not scored. That is a scoring
+  rule applied by whoever runs the replay; the harness does not detect it (the sign: the watcher's openpty fails with
+  "Operation not permitted").
 - **Unreachable heads are lost at gc.** A case whose `head_reachable` is false exists only as an unreferenced object
   in `/Users/bob/devlop/.repos/mootx01-ee.git`; the source repo's next gc can remove it. Run such a case (or preserve
   the object) before then.

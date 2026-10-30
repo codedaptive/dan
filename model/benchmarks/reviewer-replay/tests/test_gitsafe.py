@@ -170,7 +170,9 @@ def test_restore_runs_no_template_filter_hook_or_fsmonitor(tmp_path, monkeypatch
     tpl, head = _template(tmp_path, _iso_env(home), evil)
     _isolate(monkeypatch, home)
     root = tmp_path / "root"
-    W.restore(tpl, root / "clone", root / "cargo-home", "fx-01", head)
+    root.mkdir()
+    W.restore(tpl, root / "clone", root / "cargo-home", "fx-01", head, run_root=root, run_root_id=_root_id(root),
+              survivor_writable=())
     assert evil.markers() == []
     assert (root / "clone" / "a.txt").read_bytes() == b"head\n"
     assert (root / "clone" / "b.txt").read_bytes() == b"b head\n"
@@ -206,18 +208,30 @@ def test_restore_refuses_template_with_filter_name_with_equals(tmp_path, monkeyp
     tpl, head = _template(tmp_path, _iso_env(home), evil, driver="x=y")
     _isolate(monkeypatch, home)
     root = tmp_path / "root"
+    root.mkdir()
     with pytest.raises(ValueError):
-        W.restore(tpl, root / "clone", root / "cargo-home", "fx-01", head)
+        W.restore(tpl, root / "clone", root / "cargo-home", "fx-01", head, run_root=root,
+                  run_root_id=_root_id(root), survivor_writable=())
     assert evil.markers() == []
 
 
 # ---- warm.restore on a template whose .git could steer git elsewhere ------------------------------------------
 
+def _root_id(root) -> W.RootId:
+    """The run root folder's identity, as stable_root returns it for a real run (stable_root refuses a base under
+    ~/devlop, where tmp_path lives)."""
+    st = os.lstat(root)
+    return W.RootId(st.st_dev, st.st_ino)
+
+
 def _restore_collect(tpl: Path, root: Path, head: str):
-    """warm.restore into root/clone and root/cargo-home; returns the SetupError it raised, or None. Collected rather
-    than raised so a test checks its markers or the outside folder first, whatever restore did."""
+    """warm.restore into root/clone and root/cargo-home, with root (made here when absent) as the run root; returns
+    the SetupError it raised, or None. Collected rather than raised so a test checks its markers or the outside
+    folder first, whatever restore did."""
+    root.mkdir(exist_ok=True)
     try:
-        W.restore(tpl, root / "clone", root / "cargo-home", "fx-01", head)
+        W.restore(tpl, root / "clone", root / "cargo-home", "fx-01", head, run_root=root, run_root_id=_root_id(root),
+                  survivor_writable=())
     except S.SetupError as e:
         return e
     return None
@@ -446,7 +460,9 @@ def test_restore_with_relative_destinations(tmp_path, monkeypatch):
     tpl, head = _template(tmp_path, env)
     _isolate(monkeypatch, home)
     monkeypatch.chdir(tmp_path)
-    status = W.restore(tpl, "out/clone", "out/cargo-home", "fx-01", head)
+    (tmp_path / "out").mkdir()
+    status = W.restore(tpl, "out/clone", "out/cargo-home", "fx-01", head, run_root="out",
+                       run_root_id=_root_id(tmp_path / "out"), survivor_writable=())
     assert status["head"] == head
     clone = tmp_path / "out" / "clone"
     assert (clone / "a.txt").read_bytes() == b"head\n"
@@ -535,10 +551,12 @@ def test_every_harness_git_call_carries_safe_flags(tmp_path, monkeypatch):
     _isolate(monkeypatch, home)
     monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}")
     counts = {}
+    (tmp_path / "root").mkdir()
     steps = [("make_clone", lambda: C.make_clone(src, c1, tmp_path / "clone")),
              ("leak_check", lambda: C.leak_check(tmp_path / "clone", [c2])),
              ("restore", lambda: W.restore(tpl, tmp_path / "root" / "clone", tmp_path / "root" / "cargo-home",
-                                           "fx-01", head)),
+                                           "fx-01", head, run_root=tmp_path / "root",
+                                           run_root_id=_root_id(tmp_path / "root"), survivor_writable=())),
              ("origin_urls", lambda: SPC.origin_urls(repos))]
     for name, step in steps:
         before = len(_logged(log))
