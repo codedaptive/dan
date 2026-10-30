@@ -12,8 +12,8 @@ facts instead of guesses:
   runtime commands (/compact, the resume line, /exit) always go alone;
 - a lane with mail that is not running is started, up to the lane cap; at the cap, a lane that
   has been idle longer than swap_idle_min with nothing waiting is sent /exit to make room, except a
-  lane whose pane shows a subagent's view or whose input box holds unsent text (it keeps its slot; the
-  next idle lane goes instead);
+  lane the user put on hold (team/held/<key>), or one whose pane shows a subagent's view or whose input
+  box holds unsent text (it keeps its slot; the next idle lane goes instead);
 - an agent blocked longer than blocked_alert_min is reported to the orchestrator (and Bob gets a
   herdr notification), once per episode;
 - nothing is typed into a session whose input box holds unsent text (someone is typing), or whose
@@ -25,8 +25,8 @@ facts instead of guesses:
 - a session started for mail gets that mail in its first prompt;
 - ride-along messages (codeteam's own reports, such as patrol's) never start or wake anyone: they
   go with the next prompt that delivers real mail;
-- a session idle idle_exit_h with nothing waiting is ended, except the ones the user talks to and
-  one whose pane shows a subagent's view or whose input box holds unsent text;
+- a session idle idle_exit_h with nothing waiting is ended, except the ones the user talks to, a
+  session the user put on hold, and one whose pane shows a subagent's view or whose input box holds unsent text;
 - v1's patrol checks run every patrol_min; a turn that ends on an API error is reported once.
 `plan()` holds the scheduling rules as a pure function, so they are tested without herdr.
 """
@@ -177,6 +177,9 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     # A lane whose pane shows a subagent's view, or whose input box holds unsent text, refuses /exit
     # (Runtime.stop). The swap and the over-cap pass skip it and take the next idle lane, and idle exit skips
     # it. It keeps its slot while the view or the draft lasts (DECISIONS 86, K-14).
+    # A lane in `held` (the user's hold, team/held/<key>) is passed over the same way: `pending` above drops
+    # its mail, so it would look mail-free, and Runtime.stop does not check the hold. It stays counted in
+    # awake/n_awake, so when every idle lane is on hold or refuses /exit, the waiting lane waits.
     viewed = lambda k: bool(g(k, "view"))
     drafted = lambda k: bool(g(k, "draft_since"))
     st = {k: (v if k not in held else {**v, "wake_requested": None}) for k, v in st.items()}
@@ -210,8 +213,8 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
             n_awake += 1
         elif not stopped:
             victims = sorted((g(v, "state_since", now), v) for v in awake
-                             if status.get(v) in READY and not pending.get(v) and not bg(v) and not viewed(v)
-                             and not drafted(v) and now - g(v, "state_since", now) >= swap_idle_min * 60)
+                             if v not in held and status.get(v) in READY and not pending.get(v) and not bg(v)
+                             and not viewed(v) and not drafted(v) and now - g(v, "state_since", now) >= swap_idle_min * 60)
             if victims:
                 acts.append(("stop", victims[0][1], "swap"))
                 stopped = True
@@ -221,8 +224,8 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     excess = len(running) - cap
     if excess > 0 and not stopped:
         idle = sorted((g(v, "state_since", now), v) for v in running
-                      if status.get(v) in READY and not pending.get(v) and not bg(v) and not viewed(v)
-                      and not drafted(v) and now - g(v, "state_since", now) >= swap_idle_min * 60)
+                      if v not in held and status.get(v) in READY and not pending.get(v) and not bg(v)
+                      and not viewed(v) and not drafted(v) and now - g(v, "state_since", now) >= swap_idle_min * 60)
         for _, v in idle[:excess]:
             acts.append(("stop", v, "swap"))
 

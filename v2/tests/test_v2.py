@@ -167,6 +167,25 @@ class PlanTests(unittest.TestCase):
         acts = P(status={"a": "idle"}, st=long_idle, idle_exit_min=360)
         self.assertNotIn(("stop", "a", "idle"), acts)
 
+    def test_swap_and_over_cap_pass_over_a_lane_on_hold(self):
+        """A lane the user put on hold stays as it is: the cap swap and the over-cap pass take another idle lane,
+        and when the only idle lane is on hold, nothing is stopped."""
+        sessions = S + [("c", "lane")]
+        st = {"a": {"state_since": NOW - 40 * 60}, "b": {"state_since": NOW - 25 * 60}}
+        # cap swap: a idled longest but is on hold, so b makes room for c
+        acts = P(sessions=sessions, status={"a": "idle", "b": "idle", "c": "absent"},
+                 pending={"c": [(3, NOW - 10)]}, st=st, cap=2, held={"a"})
+        self.assertIn(("stop", "b", "swap"), acts)
+        self.assertFalse([x for x in acts if x[0] == "stop" and x[1] == "a"])
+        # over the cap: a idled longest but is on hold, so b goes
+        acts = P(status={"a": "idle", "b": "idle"}, st=st, cap=1, swap_idle_min=1, held={"a"})
+        self.assertEqual([x for x in acts if x[0] == "stop"], [("stop", "b", "swap")])
+        # the only idle lane is on hold: no swap, b waits for a slot
+        acts = P(status={"a": "idle", "b": "absent"}, pending={"b": [(2, NOW - 10)]},
+                 st={"a": {"state_since": NOW - 40 * 60}}, cap=1, held={"a"})
+        self.assertFalse([x for x in acts if x[0] == "stop"])
+        self.assertNotIn(("start", "b"), acts)              # a on hold still holds its slot against the cap
+
     def test_leaving_lane(self):
         st = {"a": {"state_since": NOW - 600, "stopping_at": NOW - 10},
               "b": {"state_since": NOW - 600}}
@@ -734,14 +753,17 @@ class RideAndExitPlanTests(unittest.TestCase):
     def test_idle_exit(self):
         st = {"a": {"state_since": NOW - 7 * 3600}, "orc": {"state_since": NOW - 7 * 3600},
               "b": {"state_since": NOW - 3600}}
+        # plan's stop actions carry a reason, ("stop", key, reason): match any reason, so a stop for
+        # any cause fails the check.
+        stops = lambda acts, key: [x for x in acts if x[0] == "stop" and x[1] == key]
         acts = P(status={"a": "idle", "orc": "idle", "b": "idle"}, st=st, idle_exit_min=360, keep_awake={"orc"})
         self.assertIn(("stop", "a", "idle"), acts)
         self.assertNotIn(("stop", "orc", "idle"), acts)               # the user talks to it
-        self.assertNotIn(("stop", "b"), acts)                 # idle only an hour
+        self.assertFalse(stops(acts, "b"))                    # idle only an hour
         acts = P(status={"a": "idle"}, st=st, idle_exit_min=360, pending={"a": [(1, NOW, "NOTE", 0)]})
-        self.assertNotIn(("stop", "a"), acts)                 # mail waiting
-        self.assertNotIn(("stop", "a"), P(status={"a": "idle"}, st=st, idle_exit_min=0))
-        self.assertNotIn(("stop", "a"), P(status={"a": "idle"}, st=st, idle_exit_min=360, held={"a"}))
+        self.assertFalse(stops(acts, "a"))                    # mail waiting
+        self.assertFalse(stops(P(status={"a": "idle"}, st=st, idle_exit_min=0), "a"))
+        self.assertFalse(stops(P(status={"a": "idle"}, st=st, idle_exit_min=360, held={"a"}), "a"))
 
 
 class BackgroundWorkTests(unittest.TestCase):
