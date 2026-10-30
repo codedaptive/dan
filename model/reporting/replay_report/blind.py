@@ -4,7 +4,11 @@ Each run with an answer becomes one entry under a shuffled id B01..Bnn. The entr
 the extracted verdict; then comes the final message with the strings redact() knows replaced by "[redacted]". What
 redact() does not know survives in that text: a turn count, a cost not written with `$`, or an effort label that
 is an ordinary word ("high") outside an effort context. Model names are redacted twice over: each run's own model
-string, and any model family name with its version (FAMILY_RE), so a reviewer naming another model is caught too.
+string, and any model family name with its version, variant words and suffix groups (FAMILY_RE), so a reviewer
+naming another model is caught too. Both passes write a private placeholder (MODEL_MARK), and a sweep
+(MODEL_TAIL_RE) folds a version, variant word or suffix group left right after a model name into it, so a run model
+that is a prefix of the name in the text ("glm-5.3" in "GLM-5.3-Flash") leaves no "-Flash" behind. Only model names
+are extended; what follows any other "[redacted]" (a run id, a path) is left as written.
 Timestamps, wall-clock times ("at 02:29", "10-30 02:43") and dates are redacted; code locations (`sink.rs:12:34`)
 are not. The id -> run id mapping is returned separately as the key.
 Ids come from random.Random(seed).shuffle of the runs sorted by run id, so the same seed and runs give the same
@@ -31,15 +35,37 @@ RUN_PATH_RE = re.compile(r"(?:/private)?/tmp/rr[^\s`)]*")
 #   is joined to it (claude-opus-5-5[1m], gpt-6.1-sol(max), qwen3.8-max, grok-4.7-build). A dot is taken only
 #   before another word character, so a sentence's full stop survives.
 # - sol|terra|luna only as whole words, so "solution", "console", "Terraform" and "lunar" survive.
-# Either kind also takes what follows it after a space, tab or hyphen, as long as that is a version (a token
-# starting with a digit or v+digit: 4.7, 5.3, 6, V4, 3.8) or one of the variant words flash|max|pro|build
-# ("Grok 4.7", "DeepSeek V4 Pro", "GLM 5.3 Flash", "Sol 6.1", "Terra-6.1"). Ordinary following words are not
-# taken: "Opus found the high road" loses only "Opus". A display name such as "Claude Opus 5.5" or "GPT-6.1 Sol"
-# is two adjacent matches.
-_FAMILY_TAIL = r"(?:[ \t-](?:v?\d(?:[\w()\[\]-]|\.(?=\w))*|(?:flash|max|pro|build)\b))*"
+# Either kind also takes a tail: any number of the elements of _TAIL_ELEMENT, each of which is
+# - after a space, tab or hyphen, a version (a token starting with a digit or v+digit: 4.7, 5.3, 6, V4, 3.8) or one
+#   of the whole variant words in _VARIANTS ("Grok 4.7 Air", "DeepSeek V4 Pro", "Gemini 3.1 Flash-Lite"), or
+# - a suffix group, `(...)` or `[...]` with no whitespace inside, joined or after one space or tab ("Sol 6.1
+#   (high)[1m]", "GLM 5.3 Flash (high)").
+# Variant words are taken only in a tail, never on their own ("the air is lite" stays). Ordinary following words
+# are not taken: "Opus found the high road" loses only "Opus", and a paren group with spaces in it is prose, so
+# "Opus (the reviewer) said" keeps "(the reviewer) said". A display name such as "Claude Opus 5.5" or "GPT-6.1 Sol"
+# is two adjacent matches, which MODEL_TAIL_RE then folds into one.
+_VARIANTS = r"flash|max|pro|build|mini|turbo|lite|plus|air|nano|ultra"
+# The suffix joined to a family word or a model marker: word characters, hyphens and bracket characters, and a dot
+# only before another word character.
+_JOINED = r"(?:[\w()\[\]-]|\.(?=\w))*"
+_TAIL_ELEMENT = (rf"(?:[ \t-](?:v?\d(?:[\w()\[\]-]|\.(?=\w))*|(?:{_VARIANTS})\b)"
+                 r"|[ \t]?(?:\([^\s()]*\)|\[[^\s\[\]]*\]))")
 FAMILY_RE = re.compile(
-    r"\b(?:(?:claude|gpt|opus|sonnet|haiku|codex|gemini|deepseek|glm|qwen|grok)(?:[\w()\[\]-]|\.(?=\w))*"
-    r"|(?:sol|terra|luna)\b)" + _FAMILY_TAIL, re.I)
+    r"\b(?:(?:claude|gpt|opus|sonnet|haiku|codex|gemini|deepseek|glm|qwen|grok)" + _JOINED +
+    r"|(?:sol|terra|luna)\b)" + _TAIL_ELEMENT + "*", re.I)
+# The literal-model pass and FAMILY_RE write MODEL_MARK, not "[redacted]", so the sweep after them can tell a
+# model name from the other markers. A run's model string is often a prefix of the name the text uses (model
+# glm-5.3, text "GLM-5.3-Flash"; model qwen, text "Qwen3.8 Max"), and the literal pass, which runs first, leaves
+# the rest ("-Flash", "3.8 Max") where FAMILY_RE no longer sees a family word before it. MODEL_TAIL_RE takes
+# MODEL_MARK with the rest of its token joined to it (_JOINED, as after a family word: "3.8", ".3-Flash", with a
+# sentence's full stop left alone), then any number of tail elements or further MODEL_MARKs (after at most one
+# space or tab, each with its own joined rest), and writes one MODEL_MARK, so "Claude Opus 5.5" ends as one marker. Every MODEL_MARK then becomes "[redacted]" before
+# the effort pass. A run id, path or fingerprint marker is never extended: "[redacted] 3 files" keeps " 3 files".
+# MODEL_MARK holds NUL bytes, which a final message is not expected to contain; a text that did hold this exact
+# string would only lose it to "[redacted]" too.
+MODEL_MARK = "\x00model\x00"
+_MARK = re.escape(MODEL_MARK)
+MODEL_TAIL_RE = re.compile(rf"{_MARK}{_JOINED}(?:{_TAIL_ELEMENT}|[ \t]?{_MARK}{_JOINED})*", re.I)
 # Times place a run in the round's schedule, and the schedule tells which setup ran when: ISO timestamps (the
 # form the stream and the pricing file use) and the run-id stamp YYYYMMDDTHHMMSSZ. A dollar amount is the run's
 # cost, which differs by model.
@@ -83,11 +109,14 @@ def redact(text: str, runs: list[Run], forbidden_extra: list[str] | tuple[str, .
     for fp in fps:
         t = sub_literal(t, fp)
     t = HEX_RE.sub(lambda m: REDACTED if any(fp.startswith(m.group(0).lower()) for fp in fps) else m.group(0), t)
-    models = sorted({m for r in runs if r.model and r.model != "?" for m in (r.model, _base_name(r.model))},
+    # An empty name (the base name of a model such as "(x)") is skipped: an empty pattern matches between every
+    # pair of characters and would mark the whole text.
+    models = sorted({m for r in runs if r.model and r.model != "?" for m in (r.model, _base_name(r.model)) if m},
                     key=len, reverse=True)
     for m in models:
-        t = sub_literal(t, m)
-    t = FAMILY_RE.sub(REDACTED, t)
+        t = re.sub(re.escape(m), MODEL_MARK, t, flags=re.I)
+    t = FAMILY_RE.sub(MODEL_MARK, t)
+    t = MODEL_TAIL_RE.sub(MODEL_MARK, t).replace(MODEL_MARK, REDACTED)
     for label in sorted({r.effort_label for r in runs if r.effort_label and r.effort_label != "?"}, key=len,
                         reverse=True):
         e = re.escape(label)
