@@ -244,7 +244,7 @@ check "promote squashes integration onto develop in its checkout" "$CT promote m
 check "the line is intact after promote" "A develop integration && A integration exchange"
 check "promote leaves develop for the Backporter to push" "[ \"\$(git -C repos/github/mootx01-ee.git rev-parse develop)\" = '$GH0' ]"
 check "promote tells the external assistant directly" "grep -q 'PUSHED Backporter | develop moved to' $R/team/Backporter.log"
-check "promotion announced in general.log" "grep -q 'PUSHED all | develop' $R/team/general.log"
+check "promotion announced in general.log to the guard" "grep -q '| Nagatha | PUSHED Kong | develop' $R/team/general.log"
 U3=$($CT unit moot.toml AKit f3 2>/dev/null)
 $CT pull-down moot.toml AKit >/dev/null; $CT pull-down moot.toml AKit -f f3 >/dev/null
 ( cd $U3 && echo a3 >> kits/AKit/a && G commit -qam "A3" )
@@ -255,6 +255,15 @@ for w in orc Nagatha Kong; do $CT ready moot.toml $w integrate f3 >/dev/null; do
 I0=$(git -C repos/mootx01-ee.git rev-parse integration)
 $CT integrate moot.toml -m f3 f3 >/dev/null
 check "discard undoes the last integrate" "$CT discard moot.toml >/dev/null && [ \"\$(git -C repos/mootx01-ee.git rev-parse integration)\" = \"$I0\" ]"
+# R-2: codeteam's own posts name the sessions that act on them, never all.
+GL=$R/team/general.log
+check "R-2: a lane's PUSHED goes to the orchestrator" "grep -q '| Coord-AKit | PUSHED Orc-Moot | AKit pushed feature f1' $GL"
+check "R-2: READY goes to the other deciders" "grep -q '| Orc-Moot | READY Nagatha,Kong | integrate f1,f2' $GL && grep -q '| Nagatha | READY Orc-Moot,Kong | integrate f1,f2' $GL && grep -q '| Kong | READY Orc-Moot,Nagatha | integrate f1,f2' $GL"
+check "R-2: integration PUSHED goes to the guard" "grep -q '| Nagatha | PUSHED Kong | integration' $GL"
+check "R-2: the discard NOTE goes to the guard" "grep -q '| Nagatha | NOTE Kong | integration discarded' $GL"
+check "R-2: nothing codeteam posts names all" "! grep -q '| [A-Z]* all |' $GL"
+check "R-2: the designer is not told of moves up" "! grep -rlE 'pushed feature|READY|discarded|develop [0-9a-f]{10} features' $R/design/Designer-Test/ledger/inbox >/dev/null 2>&1"
+check "R-2: sole decider, no guard and a managed backporter" "[ \"\$(python3 $(dirname "$CT")/../tests/r2_recipients.py)\" = ok ]"
 X=$R/exchange/mootx01-ee-integration-exchange
 ( cd $X && echo d4 >> kits/AKit/a && G commit -qam "docs: direct edit (feature f4)" )
 check "register records commits that name their feature" "$CT register moot.toml | grep -q 'registered .* f4' && python3 -c \"import json,sys;f=json.load(open('$R/team/team.json'))['features']['f4'];sys.exit(len(f['exchange'])!=1)\""

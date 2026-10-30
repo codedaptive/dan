@@ -920,6 +920,31 @@ def deciders(t):
     return [t.orc_name(), *[x for x in (t.builder, t.guard) if x]]
 
 
+# R-2 (docs/RULINGS.md): codeteam posts nothing to `all`. v2 prompts every awake staff
+# session with a message to `all`, so each post names only the sessions that act on it.
+
+def ready_recipients(t, sender):
+    """A READY goes to the other deciders. When the orchestrator is the only decider
+    that list is empty and TO cannot be, so it names the orchestrator; deliver() never
+    delivers to the sender, so nobody is prompted."""
+    return ",".join(x for x in deciders(t) if x != sender) or t.orc_name()
+
+
+def tier_recipient(t):
+    """Who hears that integration or the base branch moved, or that an integrate was
+    discarded: the guard, or the orchestrator when the team has none."""
+    return t.guard or t.orc_name()
+
+
+def base_recipients(t):
+    """Who hears that the base branch moved: tier_recipient(t), and each managed
+    backporter, whose role ships the base when that PUSHED lands on General. An
+    external backporter is told on its own channel instead (cmd_promote)."""
+    ships = [x for x, a in t.assistants.items()
+             if t.managed(x) and a.get("role", x).lower() == "backporter"]
+    return ",".join([tier_recipient(t), *ships])
+
+
 def branch_rows(t, lane_branch="Lane branches"):
     if t.lab:
         return (f"| `{t.base}` | Default branch; the shipping code. Lanes squash their work onto it. |\n"
@@ -2318,7 +2343,7 @@ def cmd_push_up(t: Team, args):
     sha = new[:10]
     post(t, t.lane_channel(args.lane), coord_name(args.lane), "PUSHED", t.orc_name(),
          f"{sha} feature {f}: {args.message}")
-    post(t, t.general, coord_name(args.lane), "PUSHED", "all",
+    post(t, t.general, coord_name(args.lane), "PUSHED", t.orc_name(),
          f"{args.lane} pushed feature {f} to {tgt} as {sha}; lanes waiting on it run pull-down")
     tell_waiting_lanes(t, team, f, coord_name(args.lane))
     if t.guard and t.guard in t.assistants and t.guard_per == "push":
@@ -2442,7 +2467,7 @@ def cmd_ready(t: Team, args):
     if unknown:
         sys.exit(f"unknown features: {', '.join(unknown)}")
     tip = out(t.repo, "rev-parse", step_source(t, args.step))
-    print(post(t, t.general, who, "READY", "all", ready_text(args.step, feats, tip)), end="")
+    print(post(t, t.general, who, "READY", ready_recipients(t, who), ready_text(args.step, feats, tip)), end="")
 
 
 def cmd_integrate(t: Team, args):
@@ -2509,7 +2534,7 @@ def cmd_integrate(t: Team, args):
     save_json(t.team_file, team)
     down = merge_into(t, ew, t.integration)
     backup(t, t.integration, t.exchange)
-    post(t, t.general, t.builder or t.orc_name(), "PUSHED", "all",
+    post(t, t.general, t.builder or t.orc_name(), "PUSHED", tier_recipient(t),
          f"{t.integration} {new[:10]} features {', '.join(feats)}: {args.message}"
          + (f" (partly: {', '.join(f'{x}, {len(held[x])} held back' for x in partial)})" if partial else "")
          + ("" if down else f" ({t.exchange} did not take it: conflicts)"))
@@ -2561,11 +2586,12 @@ def cmd_promote(t: Team, args):
     merge_into(t, iw, t.base)
     merge_into(t, ew, t.integration)
     backup(t, t.integration, t.exchange)
-    post(t, t.general, t.builder or t.orc_name(), "PUSHED", "all",
+    post(t, t.general, t.builder or t.orc_name(), "PUSHED", base_recipients(t),
          f"{t.base} {new[:10]} features {', '.join(feats)}: {args.message}. "
          f"Ready to ship. Lanes run pull-down.")
-    for x in t.assistants:
-        if not t.managed(x):
+    for x, a in t.assistants.items():
+        # R-2: designers get no automatic message, external or not.
+        if not t.managed(x) and a.get("role") != "designer":
             post(t, t.assistant_channel(x), t.builder or t.orc_name(), "PUSHED", x,
                  f"{t.base} moved to {new[:10]} (features {', '.join(feats)}); ready to ship")
     print(f"promoted {', '.join(feats)} to {t.base} as {new[:10]}")
@@ -2598,7 +2624,7 @@ def cmd_discard(t: Team, args):
     team["last_integrate"] = {}
     save_json(t.team_file, team)
     backup(t, t.integration)
-    post(t, t.general, t.builder or t.orc_name(), "NOTE", "all",
+    post(t, t.general, t.builder or t.orc_name(), "NOTE", tier_recipient(t),
          f"{t.integration} discarded {last['commit'][:10]} (features {', '.join(last['features'])})")
     print(f"{t.integration} back at {last['before'][:10]}")
 
