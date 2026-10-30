@@ -455,3 +455,11 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
       worktrees).
     - This chat stops editing ~/devlop/codeteam once the team is up; the handoff is in
       design/Designer-Codeteam/ledger/reports/handoff.md.
+86. **codegraph runs entirely on gpt-6.1-sol(xhigh)** (Bob, 2026-10-30: Claude quota is out). Every session (orc,
+    Designer-Codegraph, Kong, the four lanes) at effort xhigh with gpt_context_tokens 1000000. So that nothing falls
+    back to a Claude model: team-codegraph/team/claude/agents became copies of the catalog's agents with their model
+    lines set to Sol (the links are kept in agents-catalog-links-2026-10-30/ to put back), and the team's [env]
+    maps the opus/sonnet/haiku aliases, Claude Code's small background model and CLAUDE_CODE_SUBAGENT_MODEL to Sol.
+    Started with --resume: the three staff sessions picked up their Opus histories on Sol without an error. Made
+    in this chat at Bob's request while team-codeteam (teams/'s owner) is halted. Not taken: fresh sessions (they
+    would lose the orchestrator's context).
