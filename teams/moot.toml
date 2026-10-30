@@ -8,11 +8,11 @@ worktree_root = "~/devlop/team-moot"
 claude_source = "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x/.claude"
 orc_agent = "repo-orchestrator"   # 2026-10-27: the catalog role (was the local skippy-orchestrate persona)
 lane_agent = "zone-coordinator"   # 2026-10-27: was the old bilby-coordinate persona
-lane_model = "claude-opus-5-5"   # 2026-10-28 23:4x Opus ceiling run (Bob): every seat but change-reviewer on Opus; was claude-sonnet-5-5 (models.xlsx)
+lane_model = "claude-sonnet-5-5"   # Bob's models.csv: zone-coordinator sonnet-5.5-high (2026-10-30: back from the Opus ceiling run)
 lane_coder = "zone-coordinator"
 # 2026-10-25 roster v3 (decisions-2026-10-25.md D1): zone coordinators on sol-6.1-medium, fallback sonnet-5.5-high.
 # Direct mode: the model ID is real; alias mode will set lane_model = "zone-coordinator".
-lane_effort = "medium"   # Opus ceiling step medium; was high
+lane_effort = "high"
 # Gates on codeteam's own commits (HK2): squash, push-up and promote run this first.
 gate = "make check-gates BASE={target}"
 # Work-in-progress branches allowed beside the rule's fixed set (codeteam branch-audit, 2026-10-23).
@@ -31,7 +31,7 @@ gpt_context_tokens = 1000000
 # Orc-Moot, Designer-Moot and Kong, and 200k for the lanes.
 lane_branch_prefix = "lane/"
 # 2026-10-25 roster v3 (K1): Orc-Moot on sonnet-5.5-xhigh. Assistants set their own model and effort below.
-orc_model = "claude-opus-5-5"   # 2026-10-27 (Bob): the repo orchestrator runs on Opus
+orc_model = "claude-sonnet-5-5"   # Bob's models.csv: repo-orchestrator sonnet-5.5-xhigh (2026-10-30; was Opus from 10-27)
 model = "claude-opus-5-5"
 # (history) Orc-Moot and the assistants: high from 2026-10-23 (xhigh trial 10-19 to 10-22 cost 25% of spend
 # for sessions mostly reading and waiting; models-effort analysis). Designer-Moot: medium, Bob is in its loop.
@@ -93,8 +93,8 @@ permission_mode = "auto"
 [[assistants]]
 name = "Nagatha"
 agent = "integration-builder"   # 2026-10-25 v3 K4: sol-6.1-xhigh
-model = "claude-opus-5-5"   # Opus ceiling step medium; was gpt-6.1-sol(xhigh)
-effort = "medium"
+model = "gpt-6.1-sol(xhigh)"
+effort = "xhigh"
 job = "Builder: puts integration in order, promotes to develop"
 tier = "integration"
 permission_mode = "bypassPermissions"
@@ -129,8 +129,8 @@ links = ["bench"]    # a direct channel to Orc-Bench
 # delivered feature against the other R-295 zones (SubstrateLib, PersistenceKit, QueueKit, CorpusKit). A zone picks
 # it up when its coordinator next starts.
 [lane_class.fold]
-model = "claude-opus-5-5"
-effort = "medium"
+model = "claude-sonnet-5-5"
+effort = "high"
 coder = "zone-coordinator-fold"
 lanes = ["ConvergenceKit", "VaultKit", "LocusKit"]
 
