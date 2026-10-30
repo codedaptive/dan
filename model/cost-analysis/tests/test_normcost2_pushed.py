@@ -291,9 +291,9 @@ def test_v8_window_c_line1(nc, BASE):
     # R = V3 + V4. norm 4.00 + 4.00, total 4.75 + 9.25: redo share 1 - 8/14 = 43%; actual mean 7.00, x1.75;
     # reviews (1 + 2) / 2 = 1.5.
     l1 = _block(_v8_lines(nc, BASE), C_NAME)[0]
-    # first-time-right over R (2 reviewed) and over all pushed (V1 + V3 + V4 = 3).
+    # first-time-right over R (2 reviewed) only.
     assert l1 == (f"\n{C_NAME}: pushed and reviewed 2 | redo share of $ 43% | "
-                  "first-time-right 1 of 2 reviewed (50%), of 3 pushed (33%) | "
+                  "first-time-right 1 of 2 reviewed (50%) | "
                   "clean-pass median $/task 4.00 | normalized $/feature mean 4.00 | actual $/feature mean 7.00 (x1.75) | "
                   "attempts/task 1.00 | reviews/task 1.5")
 
@@ -418,7 +418,7 @@ def _agent(sess_dir, aid, at, parent, prompt, lines):
     (sub / f"agent-{aid}.jsonl").write_text("\n".join(out) + "\n")
 
 
-def test_v11_main_writes_pushed_unreviewed_and_ftr_shares(tmp_path, monkeypatch):
+def test_v11_main_writes_pushed_unreviewed_and_ftr_share(tmp_path, monkeypatch):
     # Drives the shipped entry point on synthetic files: one pushed task with no change-reviewer, and one pushed
     # task whose first change-reviewer reports VERDICT: PASS with no rework. Both in window C. HOME points at
     # tmp_path so main's expanduser("~/devlop/team-moot/team/general.log") reads the log written here.
@@ -446,4 +446,4 @@ def test_v11_main_writes_pushed_unreviewed_and_ftr_shares(tmp_path, monkeypatch)
     m.main()
     out = (tmp_path / "normcost2.out").read_text()
     assert "pushed, never reviewed 1" in out
-    assert "first-time-right 1 of 1 reviewed (100%), of 2 pushed (50%)" in out
+    assert "first-time-right 1 of 1 reviewed (100%) | " in out

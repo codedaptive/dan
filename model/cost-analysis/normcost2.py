@@ -23,9 +23,8 @@ rework followed. FAIL, RESCOPE, no verdict, or no change-reviewer run at all is 
 A task is finished when its last lead attempt has a final report (calibrate.final_report), and pushed when
 general.log has a PUSHED line for its lane and name at or after its first lead attempt's start.
 Per window W (by the start of the task's first lead attempt) the per-feature figures cover pushed and reviewed
-tasks only: count; redo share of $; first-time-right count and its share of the reviewed tasks and of all pushed
-tasks (pushed but never reviewed included); clean-pass (normalized) $/task median;
-normalized and actual $/feature means and their ratio; attempts/task; reviews/task. A window with none prints
+tasks only: count; redo share of $; first-time-right count and its share of the reviewed tasks;
+clean-pass (normalized) $/task median; normalized and actual $/feature means and their ratio; attempts/task; reviews/task. A window with none prints
 "no pushed and reviewed tasks". Three counts are reported apart, each with its $, and always printed: pushed but
 never reviewed; unpushed but finished; unfinished and not pushed.
 Window D ends at NORMCOST2_D_END (ISO local time) when set, else now; its label shows the end only when NORMCOST2_D_END sets it.
@@ -174,8 +173,8 @@ def task_rows(runs, push, verdict_of=first_verdict, report_of=final_report):
     return rows
 
 def window_lines(rows):
-    """Three output lines per window of W. Line 1: the per-feature figures over pushed and reviewed tasks (the
-    first-time-right count also shown as a share of all pushed tasks), or "no pushed and reviewed tasks". Line 2: pushed but never reviewed. Line 3: unpushed finished, and unfinished
+    """Three output lines per window of W. Line 1: the per-feature figures over pushed and reviewed tasks, or
+    "no pushed and reviewed tasks". Line 2: pushed but never reviewed. Line 3: unpushed finished, and unfinished
     not pushed. Lines 2-3 are always printed, with counts of 0 too."""
     o = []
     for name, _, _ in W:
@@ -187,7 +186,7 @@ def window_lines(rows):
             nt = sum(r["norm"] for r in R); tt = sum(r["total"] for r in R); nftr = sum(r["ftr"] for r in R)
             mn = statistics.mean(r["norm"] for r in R); mt = statistics.mean(r["total"] for r in R)
             o.append(f"\n{name}: pushed and reviewed {len(R)} | redo share of $ {1 - nt/max(tt, 1e-9):.0%} | "
-                     f"first-time-right {nftr} of {len(R)} reviewed ({nftr/len(R):.0%}), of {len(p)} pushed ({nftr/len(p):.0%}) | clean-pass median $/task {statistics.median(r['norm'] for r in R):.2f} | "
+                     f"first-time-right {nftr} of {len(R)} reviewed ({nftr/len(R):.0%}) | clean-pass median $/task {statistics.median(r['norm'] for r in R):.2f} | "
                      f"normalized $/feature mean {mn:.2f} | actual $/feature mean {mt:.2f} (x{mt/max(mn, 1e-9):.2f}) | "
                      f"attempts/task {statistics.mean(r['attempts'] for r in R):.2f} | reviews/task {statistics.mean(r['reviews'] for r in R):.1f}")
         else:
