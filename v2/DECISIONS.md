@@ -468,3 +468,13 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
     now name Sol xhigh (the set before is in team/claude/agents-before-sol-2026-10-30/); the few already on Sol at
     low, medium or high keep their lines, but CLAUDE_CODE_SUBAGENT_MODEL puts every subagent on Sol xhigh anyway.
     Orc-Aimodel resumed with --resume.
+88. **Auto-compaction at 52% of the 1M window** (Bob, 2026-10-30: "the context window is less effective once it's
+    40-60% full on 1M so let's move the auto-compact to 52%, leave the windows at 1M"). moot, codegraph, aimodel,
+    codeteam, bench and forge set `compact_window = 520000`; codeteam writes it as each session's autoCompactWindow
+    (v1 and v2), subagents inherit it, gpt sessions keep CLAUDE_CODE_MAX_CONTEXT_TOKENS (the model's 1M window), and
+    the zone guard's handoff prompt moves with it (70% of 520k = 364k). Takes effect as each session starts.
+    - Not taken: CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=52. The docs say it applies only to sessions that compact before the
+      model's limit, and with no window set a 1M session compacts at the limit, so the percentage alone would be ignored.
+    - Not taken: CLAUDE_CODE_AUTO_COMPACT_WINDOW in [env]. It would override every agent file's own window.
+    - fulcrum keeps its 300k (not running; never touched).
+    Made in the desktop chat with Bob while team-codeteam is down.

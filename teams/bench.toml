@@ -20,6 +20,10 @@ orc_permission_mode = "bypassPermissions"
 links = ["moot", "aimodel", "Backporter"]   # Backporter: Moot's external assistant
 
 # The harness builds Moot from this pinned checkout.
+# Auto-compaction at 52% of the 1M window (Bob, 2026-10-30: the context is less effective once it is 40-60% full).
+# The model's window stays 1M; this only sets where compaction starts. Subagents inherit it. Sessions pick it up when they start.
+compact_window = 520000
+
 [env]
 MOOT_CHECKOUT = "{root}/moot/current"
 # Read by MOOT's own scripts (scripts/moot-test, from exchange 5094776393 on): Swift through xcodebuild

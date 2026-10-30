@@ -28,6 +28,10 @@ orc_permission_mode = "bypassPermissions"
 links = ["moot", "bench"]
 
 # Moot at integration, on branch pin/aimodel. Refresh with: codeteam repin aimodel.toml moot
+# Auto-compaction at 52% of the 1M window (Bob, 2026-10-30: the context is less effective once it is 40-60% full).
+# The model's window stays 1M; this only sets where compaction starts. Subagents inherit it. Sessions pick it up when they start.
+compact_window = 520000
+
 [env]
 # 2026-10-30: nothing in this team may fall back to a Claude model (quota out).
 ANTHROPIC_DEFAULT_OPUS_MODEL = "gpt-6.1-sol(xhigh)"
