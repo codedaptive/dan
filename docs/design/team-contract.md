@@ -12,6 +12,8 @@ reaches every team. Started 2026-10-21; extend it as the contract grows.
 | Auto-mode context for lanes: lane checkouts, codeteam lane commands, zone-tool, starting request leads | `~/.claude/settings.json` `autoMode.environment`. Claude Code reads auto-mode context only from user settings, so it cannot live in a team |
 | Allow rules for codeteam lane subcommands and zone-tool | `~/.claude/settings.json` `permissions.allow` |
 | Cron: wake (each minute), tick (hourly :13), rotate (:07), sweep (:23) | One crontab line each, looping over `codeteam/teams/*.toml` |
+| Status line: metrics, effort, open questions for the user | `codeteam/bin/codeteam-statusline`, set as `statusLine` in each session's launch `--settings` (v1 `bin/codeteam`, v2 `v2/codeteam2/team.py`) |
+| The status line's metrics hook | the project's `.claude/hooks/capture-metrics.sh` when present; otherwise codeteam's one copy, `codeteam/share/claude-hooks/capture-metrics.sh` |
 | codeteam's own behaviour: PATH for cron, gates on squash and push-up, accepted-worktree sweep, retire of approved features | `codeteam/bin/codeteam` |
 
 ## Per team

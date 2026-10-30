@@ -1,15 +1,22 @@
 #!/bin/bash
 # codeteam-statusline QUESTIONS_FILE
 # Status line for every codeteam session. Keeps the metrics line from the
-# repo's capture-metrics.sh, then adds "Effort: LEVEL", the session's current
+# project's .claude/hooks/capture-metrics.sh, or, when the project has none,
+# from codeteam's own share/claude-hooks/capture-metrics.sh (a copy of moot's
+# team hook), so every team gets it. Then adds "Effort: LEVEL", the session's current
 # effort (Claude Code's effort.level, so it follows /effort changes), and
 # "Questions: N", the number of open questions for the user. Open questions
-# are the "- " lines of QUESTIONS_FILE; Designer-Moot adds and removes them.
+# are the "- " lines of QUESTIONS_FILE (the team's questions.md). The team's
+# designer adds and removes them; a team with no designer has its
+# orchestrator keep them (bin/codeteam's open_route).
 # Runs as a script: no tokens.
 q="${1:-}"
 input="$(cat)"
 line=""
 hook="${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/capture-metrics.sh"
+# The project's copy wins; teams run this script by its absolute path in
+# codeteam's bin/, so share/ sits beside it.
+[ -x "$hook" ] || hook="$(dirname "$0")/../share/claude-hooks/capture-metrics.sh"
 if [ -x "$hook" ]; then
     line="$(printf '%s' "$input" | "$hook" 2>/dev/null)"
 fi
