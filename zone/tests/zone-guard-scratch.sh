@@ -4,6 +4,8 @@
 # made worktree_root take it for a lane worktree, so writes there were refused).
 # Runs zone-guard.py's pretool mode on a throwaway team folder inside ~/devlop,
 # so the guard applies; the folder is removed on exit.
+# Over 5 s (about 6.5 s): each of the 28 checks starts a fresh python3 for the guard,
+# which runs git itself, and setup git-inits and commits four repositories. No sleeps.
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 G="$root/share/claude-hooks/zone-guard.py"
 T="$root/scratchpad/zone-guard-scratch-test-$$"

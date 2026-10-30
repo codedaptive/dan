@@ -4,7 +4,10 @@
 # The launch script sets CODETEAM_HOME and CODETEAM_ZONE (the zone's path in the repo).
 ifndef ZONE_MK_LOADED
 ZONE_MK_LOADED := 1
-# ZONE_TEST runs the zone's tests; the default runs the Swift package and the Rust crate.
+# ZONE_TEST runs the zone's tests: the repo's test-one on $(ZONE), then on $(ZONE)/rust.
+# A repo with its own Makefile decides what test-one runs there. In a repo with none,
+# zone.mk's test-one below runs, and the $(ZONE)/rust leg usually finds no folder and
+# prints "no tests".
 ZONE        ?= $(CODETEAM_ZONE)
 # Every target runs from the worktree root, so it works from any folder in it.
 ZONE_ROOT   := $(shell git rev-parse --show-toplevel 2>/dev/null || pwd)
@@ -32,19 +35,55 @@ ZONE_TEST_FLAGS ?=
 # the leading undashed flag word or a single-dash word.
 zone_skip_no_exec = skip=; first=1; for w in $$MAKEFLAGS; do case "$$w" in --|*=*) break;; --just-print|--dry-run|--recon|--touch|--question) skip=1;; --*) ;; -*[ntq]*) skip=1;; [!-]*[ntq]*|[ntq]*) test -n "$$first" && skip=1;; esac; first=; done; if test -n "$$skip"; then echo "$@: not recorded under make -n, -t or -q"; exit 0; fi;
 
+# In a repo with no Makefile, a zone of `.` runs the lane's CODETEAM_OWNS (test-one below),
+# so the same code can need a different answer when only CODETEAM_OWNS changes. The suite
+# record keeps its one name (.test-record.json) and its hash stays the code's alone (push-up's
+# covered check and test-status compare it in sessions without CODETEAM_OWNS), so OWNS goes
+# in as a salt: a record answers --cached or --single only for the same OWNS. A repo with its
+# own Makefile gets no salt and its zone-tool arguments are as they were.
+ZONE_TEST_SALT = $(if $(ZONE_ROOT_MAKEFILE),,--salt "owns=$(CODETEAM_OWNS)")
+
 zone-test:
 	@test -n "$(ZONE)" || { echo "zone-test: set CODETEAM_ZONE"; exit 2; }
-	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(ZONE_TOOL) test $(ZONE_TEST_FLAGS) -- sh -c '$(ZONE_TEST)'
+	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(ZONE_TOOL) test $(ZONE_TEST_SALT) $(ZONE_TEST_FLAGS) -- sh -c '$(ZONE_TEST)'
 
 # One package or a filter, through the same record and lock: a repeat on unchanged
 # code answers from its record. make zone-test-one DIR=<pkg> [SWIFT_TEST_ARGS=...] [CARGO_TEST_ARGS=...]
+# It runs the repo's test-one: the repo Makefile's, or zone.mk's own (below) in a repo with none.
+# SWIFT_TEST_ARGS and CARGO_TEST_ARGS reach only a repo Makefile's test-one; zone.mk's own
+# ignores them (they still key the record).
+# The repo's own makefile, if it has one: empty means zone.mk supplies test-one (below).
+ZONE_ROOT_MAKEFILE := $(wildcard $(ZONE_ROOT)/GNUmakefile $(ZONE_ROOT)/makefile $(ZONE_ROOT)/Makefile)
+# In a repo with no makefile, zone.mk's test-one runs the paths in CODETEAM_OWNS when DIR is
+# the repo root, so the same DIR on unchanged code runs different tests under a different
+# OWNS: the key carries owns=, else a record made under one OWNS (or a refusal under none)
+# answers for another. It is added for every DIR, which spares make from recognising the
+# spellings of the root (., ./, an absolute path). A repo with its own makefile keeps the
+# key without it, byte for byte, so the records it already has still match; the other branch
+# is new, so it is stripped to single spaces ("one pkg owns=a:b").
+ZONE_TEST_ONE_KEY = $(if $(ZONE_ROOT_MAKEFILE),one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS),$(strip one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS) owns=$(CODETEAM_OWNS)))
 ZONE_TEST_ONE_FLAGS ?= --cached --single --timeout 5400
 zone-test-one:
 	@test -n "$(DIR)" || { echo "zone-test-one: set DIR"; exit 2; }
-	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(ZONE_TOOL) test --key "one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS)" $(ZONE_TEST_ONE_FLAGS) -- $(MAKE) --no-print-directory test-one DIR=$(DIR)
+	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(ZONE_TOOL) test --key "$(ZONE_TEST_ONE_KEY)" $(ZONE_TEST_ONE_FLAGS) -- $(MAKE) --no-print-directory test-one DIR=$(DIR)
 
 zone-test-status:
 	@cd $(ZONE_ROOT) && $(ZONE_TOOL) test-status
+
+# test-one for a repo with no Makefile of its own (a repo zone.mk reaches only through
+# MAKEFILES). Any of GNUmakefile, makefile or Makefile at the root counts as having one;
+# then this rule is not defined and the repo's own test-one is the only one.
+# zone-tool test-one runs pytest and the tests/*.sh of DIR, from the root. DIR=. (or any DIR
+# that resolves to the root, such as ./) means the lane's owned paths (CODETEAM_OWNS, colon-separated): in a repo shared by several lanes a
+# lane's zone path is `.`, so a zone-test of `.` must run only the paths that lane owns, not
+# every lane's tests. With CODETEAM_OWNS empty zone-tool refuses rather than pass on no
+# tests or run the whole repo.
+ifeq ($(ZONE_ROOT_MAKEFILE),)
+.PHONY: test-one
+test-one:
+	@test -n "$(DIR)" || { echo "test-one: set DIR"; exit 2; }
+	@cd $(ZONE_ROOT) && $(ZONE_TOOL) test-one "$(DIR)"
+endif
 
 # warm: make a new worktree ready to work in, mechanically: copy the Rust build folder
 # from WARM_FROM, then warm-build. WARM_BUILD=0 copies only.
