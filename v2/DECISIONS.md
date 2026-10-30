@@ -204,8 +204,8 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
 
 45. **Typing guard: hold, not "never type".** v2 reads the session's screen before typing into it; while its input box
     holds text drawn at normal intensity (a person's unsent text), its mail and /exit wait, and Bob gets one herdr
-    notification if that lasts `draft_alert_min` (10). Claude Code's own faint suggestion in an empty box is not text.
-    It applies to every session, not only the orchestrator and designers.
+    notification if that lasts `draft_alert_min` (10) while real mail is queued for it. Claude Code's own faint
+    suggestion in an empty box is not text. It applies to every session, not only the orchestrator and designers.
     - Chosen without your answer: you had not picked between this and v1's rule; this is what I recommended.
     - Not chosen: never typing into the orchestrator and designers (v1's rule). They would need to fetch their mail
       themselves, which costs the watcher calls v2 removes.
@@ -464,16 +464,25 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
       markers of the agent list below the input box (`main` ◯: the ⏺ row is shown; the greyed rows are greyed by
       colour, not SGR 2), or, with no list, the empty box's faint `Message @<name>…`. While it names an agent,
       deliver and stop type nothing: the mail stays queued, attempts unchanged, awaiting_turn not set. Said once in
-      the log per episode, Bob notified once after draft_alert_min (as for a draft), herdr's sidebar `hold` token
-      reads `agent view`, `codeteam2 status` notes it. One screen read serves the draft and the view check
-      (`Runtime.screen_hold`); `typing_guard = false` turns off the draft check only, the view check always runs.
+      the log per episode, Bob notified once after draft_alert_min (as for a draft) and only when real mail (not
+      ride-along) is queued for the session, herdr's sidebar `hold` token reads `agent view`, `codeteam2 status`
+      notes it. One screen read serves the draft and the view check (`Runtime.screen_hold`); `typing_guard = false`
+      turns off the draft check only, the view check always runs.
       Not taken: sending the key that returns to the main view. Which key Claude Code uses is not documented to us
-      and could not be tested against a live team; a wrong key types into a lead's conversation.
-      Accepted cost (Kong K-14): a pane left in a subagent's view is never sent /exit, because `stop` returns False
-      each tick while `screen_hold` sees the view, so an idle lane in that state keeps its slot: it is not swapped out
-      at the lane cap (`max_awake_lanes`; as the oldest idle lane it is picked again every tick and blocks the swap
-      that would start a waiting lane), and it is not ended after `idle_exit_h`. What notices it: herdr's sidebar
-      `hold` token (`agent view`), the log line once per episode, and Bob's notification after draft_alert_min.
+      and could not be tested against a live team; a wrong key types into a lead's conversation. Not taken:
+      counting held mail toward the notification. Leaving the view does not release held mail (a status change, a
+      completed turn or a loop start does), so the hold is not what keeps it waiting and the notice ("the mail
+      follows") would not be true of it.
+      A lane held in a subagent's view at the cap (Kong K-14): the swap at the lane cap (`max_awake_lanes`) and the
+      over-cap pass skip a lane whose state records a subagent view (`screen_hold`'s `view`) and take the next idle
+      one; idle exit (`idle_exit_h`) skips it. The held lane itself is still never sent /exit (`stop` returns False
+      while `screen_hold` sees the view) and keeps its slot while the view lasts. Before plan, the tick re-reads
+      the screen of every running session recorded in a view, so the record clears when someone goes back to its
+      main conversation. What notices it: herdr's sidebar `hold` token (`agent view`), the log line once per
+      episode, and Bob's notification after draft_alert_min when real mail is queued for it.
+      Not taken: (a) keep picking the oldest idle lane (K-14: a held oldest lane is picked every tick and blocks
+      every swap); (b) a time-based give-up on a held lane; (c) skipping lanes with a draft too: a draft also makes
+      stop refuse, but it is a person at the pane, usually short-lived, and the order named the view only.
     - **Held mail waits for a change.** `Store.pending()` returns queued mail only (`held=True` adds held rows, for
       counts: patrol, `watch`, the sidebar). `Store.release(target, note)` puts a session's held rows back to queued;
       the loop calls it when the session's herdr status changes or its completion_seq grows on the same terminal.

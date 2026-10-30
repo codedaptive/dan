@@ -17,8 +17,8 @@ as a library) and replaces the runtime with herdr:
 | Starting a session | launch script + PID registry | the same launch script, run in the session's pane; herdr detects Claude and v2 names it `<team>-<session>` |
 | Who is working or stuck | transcript age, PIDs, guesses | herdr's state per pane: working, blocked, done, idle |
 | Delivering a message | channel files + a watcher the session runs and re-arms every turn | a message store (QueueKit-shaped; moot push later); delivered with herdr `agent prompt` only when the recipient is idle or done, never into a dialog, never while someone has unsent text in its input box, and nothing is typed while its pane shows a subagent's view; queued mail goes in one prompt; held mail waits until the session's status changes, it completes a turn, or the loop restarts; a session started for mail gets it in its first prompt |
-| Lane cap and swap | cron `wake` on guessed idleness | the loop, on real state: wake for mail within the cap; at the cap, /exit a lane idle for `swap_idle_min` with nothing waiting |
-| Idle sessions | tick: /compact at 3 h, /exit at 6 h | /exit after `idle_exit_h` (6) with nothing waiting, never the orchestrator or a designer; Claude Code's idle compaction on the 1-hour cache |
+| Lane cap and swap | cron `wake` on guessed idleness | the loop, on real state: wake for mail within the cap; at the cap, /exit a lane idle for `swap_idle_min` with nothing waiting, passing over a lane whose pane shows a subagent's view (it keeps its slot; the next idle lane goes) |
+| Idle sessions | tick: /compact at 3 h, /exit at 6 h | /exit after `idle_exit_h` (6) with nothing waiting, never the orchestrator or a designer, nor a session whose pane shows a subagent's view; Claude Code's idle compaction on the 1-hour cache |
 | Stuck agents | patrol, after the fact | blocked longer than `blocked_alert_min`: a NOTE to the orchestrator and a herdr notification, once; an API error ending a turn: reported once |
 | Patrol (idle/asleep lanes with work, dead leads, serial leads, branches) | cron every 30 min, a REQUEST that wakes the orchestrator | v1's same checks from the loop every `patrol_min`; findings ride along with the orchestrator's next prompt and show on the board, never waking it |
 | Rate limits | typed resume lines after a backoff | Claude Code's own unattended retry mode (`CLAUDE_CODE_RETRY_WATCHDOG`) |
@@ -66,13 +66,13 @@ A team needs a `[v2]` table in its manifest; every key is optional:
 | `herdr_session` | `codeteam` | the herdr session the team runs in |
 | `cap` | 16 | lanes awake at once |
 | `swap_idle_min` | 20 | at the cap, a lane idle this long with nothing waiting makes room |
-| `idle_exit_h` | 6 | a session idle this long with nothing waiting is ended (0: never); never the orchestrator or a designer |
+| `idle_exit_h` | 6 | a session idle this long with nothing waiting is ended (0: never); never the orchestrator or a designer, nor a session whose pane shows a subagent's view |
 | `keep_awake` | [] | more sessions never ended for being idle |
 | `blocked_alert_min` | 2 | a blocked session is reported after this long |
 | `gather_s` | 30 | a cold session's mail waits up to this long for more to join its prompt |
 | `warm_s` | 3300 on the 1-hour cache, 240 on 5 minutes | a session whose turn ended this recently gets its mail at once |
 | `typing_guard` | true | hold a session's mail while its input box holds unsent text |
-| `draft_alert_min` | 10 | tell Bob when mail has waited this long behind unsent text, or behind a pane showing a subagent's view |
+| `draft_alert_min` | 10 | tell Bob, once, when unsent text or a pane showing a subagent's view has held a session this long while real mail (not ride-along) is queued for it |
 | `patrol_min` | 30 | v1's patrol checks (0: off) |
 | `mail_in_first_prompt` | true | a session started for mail gets it in its first prompt |
 | `retry_watchdog` | true | Claude Code's unattended retry mode for 429/529 and usage limits |
