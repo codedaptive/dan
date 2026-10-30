@@ -10,7 +10,9 @@ compiled (test binaries, objects, dep-info naming the later sources), and none o
 fingerprints a registry crate by the path of its source, which lies under the run's CARGO_HOME, so a copied
 third-party artifact compiles again (measured on a scratch crate: "Dirty itoa v1.0.18: the path to the source
 changed"), and SwiftPM ties a build to its folder (codeteam zone/zone.mk:16-17). The run compiles the product cold,
-in the clone.
+in the clone, with one exception: a --warm run (rr/warm.py) starts from its case's warm template, whose clone holds
+the build output of the head's own tests, made at the same paths, and whose CARGO_HOME comes with it in place of
+private_cargo_home's copy. That output is no other tree's: the template's clone is a make_clone of the head.
 """
 from __future__ import annotations
 

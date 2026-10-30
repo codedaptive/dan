@@ -3,18 +3,26 @@
 "Calling the models", "Rules").
 
   run.py --case <id> [--model M --level L] [--agent-file F] [--cap S] [--keep] [--report PATH] [--live]
-         [--cases F --answers F --team-claude D --team-moot P --run-base D --cargo-cache D]
+         [--stable-root] [--prerun-save DIR | --warm DIR]
+         [--cases F --answers F --team-claude D --team-moot P --run-base D --cargo-cache D --swiftpm-cache D]
 
-Default is setup-only: build the run root, the leak-free clone, the order, the run's own build state (HOME, and
-CARGO_HOME with the cargo registry and git caches; no build output is copied in, so a run compiles the product
-cold), the brief and the verdict-only prompt, the agent setup, the copied referenced files and the sandbox profile;
-probe the sandbox; scan for forbidden SHAs; fingerprint it; print and record the command a live run would start;
-remove the run root unless --keep. --live runs that command under the time cap. It is not to be used until Bob
-approves the case list. The last six options point the setup at other inputs (the tests run it on a fixture case
-this way).
+Default is setup-only: build the run root, the leak-free clone, the order, the run's own build state (HOME, with a
+copy of the SwiftPM repository cache and a .gitconfig that points the cached package URLs at it, and CARGO_HOME with
+the cargo registry and git caches; no build output is copied in, so a run compiles the product cold, unless --warm
+restores a warm template), the brief and the verdict-only prompt, the agent setup, the copied referenced files, the
+sandbox profile and the swift shim; probe the sandbox; scan for forbidden SHAs; fingerprint it; print and record the
+command a live run would start; remove the run root unless --keep. --live runs that command under the time cap. It
+is not to be used until Bob approves the case list. The last seven options point the setup at other inputs (the
+tests run it on a fixture case this way).
 
-Exit codes: 0 setup (or live run) done; 2 bad arguments or case files; 3 leak found (run aborted); 4 other setup
-failure; 5 live run ended not-normal (error or timeout: it does not count).
+Warm builds (rr/warm.py): --prerun-save DIR does the setup, then runs the zone's tests at head under the sandbox (no
+model) and moves the clone and CARGO_HOME into DIR as the case's warm template. --warm DIR restores that template
+(the clone with the build output of the head's own tests, and its CARGO_HOME) in place of a fresh clone and the
+cargo cache copy. Both, and --stable-root, use the fixed run root <run base>/rr-<case>, where the template was
+built. --prerun-save cannot go with --warm or --live.
+
+Exit codes: 0 setup (or live run, or prerun) done; 2 bad arguments or case files; 3 leak found (run aborted); 4
+other setup failure; 5 live run ended not-normal (error or timeout: it does not count).
 """
 from __future__ import annotations
 
@@ -37,9 +45,12 @@ from rr import cargohome as CH  # noqa: E402
 from rr import results as R  # noqa: E402
 from rr import sandbox as SB  # noqa: E402
 from rr import setup as S  # noqa: E402
+from rr import swiftpmcache  # noqa: E402
+from rr import swiftshim  # noqa: E402
+from rr import warm  # noqa: E402
 from rr.cases import CaseFileError, load_pair  # noqa: E402
 from rr.clone import has_object, leak_check, make_clone, reachable_count, tracked_files  # noqa: E402
-from rr.fingerprint import file_names, fingerprint  # noqa: E402
+from rr.fingerprint import file_names, fingerprint, harness_texts  # noqa: E402
 from rr.modelline import model_line  # noqa: E402
 from rr.rewrite import rewrite_paths  # noqa: E402
 from rr.timecap import run_capped  # noqa: E402
@@ -48,14 +59,16 @@ CASES = HERE / "cases" / "cases.json"
 ANSWERS = HERE / "answers" / "answers.json"
 DEFAULT_CAP_S = 3600
 DENIED = "Operation not permitted"
-# xcrun, behind /usr/bin/swift and /usr/bin/make, keeps a lookup cache in the per-user temp folder
-# (getconf DARWIN_USER_TEMP_DIR, not TMPDIR), which the profile does not let the run write. It prints one of these
-# lines per failed cache write and goes on uncached; the probes judge the output without them.
+# xcrun, behind /usr/bin/swift and /usr/bin/make, keeps a lookup cache in the per-user folder (getconf
+# DARWIN_USER_TEMP_DIR's parent, not TMPDIR). The profile lets the run write there (rr/sandbox.py layer 7), so the
+# probes should not print these lines; if xcrun does print one (a cache it cannot create for another reason) it goes
+# on uncached, and the line says nothing about the sandbox, so the probes still judge the output without them.
 XCRUN_CACHE_NOISE = ("couldn't create cache file", "xcrun_db")
 # The build folders a team worktree carries: cargo-target (Rust; the folder codeteam zone/zone.mk WARM_DIRS copies
 # between worktrees) and DerivedData (Swift through Xcode; codeteam bin/swift-test-xcode builds into
-# <worktree>/DerivedData). The setup copies neither into a run; step 5 checks the clone's top level holds neither
-# unless the reviewed head tracks a path under it.
+# <worktree>/DerivedData). The setup copies neither in from any worktree; step 5 refuses a clone whose top level holds
+# one the reviewed head tracks nothing under, except on `--warm`, whose restored template holds the head's own build
+# output (rr/warm.py).
 BUILD_DIRS = ("cargo-target", "DerivedData")
 
 
@@ -105,6 +118,15 @@ def _parse(argv) -> argparse.Namespace:
     ap.add_argument("--run-base", type=Path, default=S.RUN_BASE, help="folder the run root and run temp go in")
     ap.add_argument("--cargo-cache", type=Path, default=SB.HOME / ".cargo", help="cargo folder whose registry/ and "
                     "git/ are copied into the run's CARGO_HOME (default ~/.cargo; one holding neither leaves it empty)")
+    ap.add_argument("--swiftpm-cache", type=Path, default=SB.HOME / "Library/Caches/org.swift.swiftpm/repositories",
+                    help="SwiftPM repositories folder whose third-party repos (all but moot-*) are copied into the "
+                    "run's HOME (default ~/Library/Caches/org.swift.swiftpm/repositories; a missing one copies none)")
+    ap.add_argument("--stable-root", action="store_true", help="run root <run base>/rr-<case> (one run per case at "
+                    "a time), so a warm build made at that path is reused")
+    ap.add_argument("--prerun-save", type=Path, help="no model: build and test the zone at head under the sandbox, "
+                    "then move the clone and CARGO_HOME into this folder as the case's warm template")
+    ap.add_argument("--warm", type=Path, help="start from the warm template in this folder (clone and CARGO_HOME, "
+                    "copied with cp -Rpc to the same paths) instead of a fresh clone and a cold build")
     return ap.parse_args(argv)
 
 
@@ -117,6 +139,10 @@ class _Leak(RuntimeError):
 
 def main(argv=None) -> int:
     a = _parse(argv)
+    # A prerun saves a template and calls no model; it neither starts from a template nor runs live.
+    if a.prerun_save and (a.warm or a.live):
+        print("run.py: --prerun-save cannot go with --warm or --live", file=sys.stderr)
+        return 2
     level = None if a.level in ("none", "None") else a.level
     if not a.team_moot.endswith("/"):
         a.team_moot += "/"
@@ -190,14 +216,23 @@ def _setup_and_run(a, case, forbidden, ml, rep: Report) -> int:
 
     # 1. run root
     rep.h("1. Run root")
-    root = S.new_run_root(case.id, a.run_base)
+    stable = bool(a.stable_root or a.prerun_save or a.warm)
+    # Appended to _ROOTS only once made: a stable root held by another run of the case raises FileExistsError here,
+    # and clean-up must not remove that run's root.
+    root = warm.stable_root(a.run_base, case.id) if stable else S.new_run_root(case.id, a.run_base)
     _ROOTS.append(root)
     run_tmp = S.new_run_tmp(a.run_base)
     _ROOTS.append(run_tmp)
     (root / S.CONFIG_DIR).mkdir(mode=0o700)
     (root / S.RUN_HOME_DIR).mkdir(mode=0o700)
-    results_dir = S.RESULTS_BASE / root.name
+    # A results folder per run even when the run root is the stable one, so warm runs of a case do not collide.
+    res_name = f"rr-{case.id}-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + secrets.token_hex(3)
+    results_dir = S.RESULTS_BASE / res_name
     mapping = S.path_mapping(root, a.team_moot)
+    if stable:
+        rep.add(f"Stable run root (--stable-root, --prerun-save or --warm): `{root}` is the same path for every such "
+                "run of the case, so build output made there stays valid when restored there; one run of the case "
+                "holds it at a time.")
     rep.add(f"Run root `{root}` (outside `{S.BENCHMARKS}` and `{S.DEVLOP}`: checked). Run temp folder `{run_tmp}` "
             f"(TMPDIR and CLAUDE_CODE_TMPDIR; short, because Claude Code makes sockets under it). In the run root: "
             f"`{S.RUN_HOME_DIR}/` (the run's HOME), `{S.CARGO_HOME_DIR}/` (CARGO_HOME, step 5), `{S.CONFIG_DIR}/` "
@@ -210,10 +245,23 @@ def _setup_and_run(a, case, forbidden, ml, rep: Report) -> int:
     rep.h("2. Clone at head")
     clone = S.contained(rewrite_paths(case.worktree, mapping), root)
     t0 = time.monotonic()
-    make_clone(case.source_repo, case.head, clone)
-    rep.add(f"`make_clone` into `{clone}`: git init (no template), fetch --no-tags of `{case.head}` from "
-            f"file://{case.source_repo}, detached checkout, FETCH_HEAD and .git/logs removed: "
-            f"{time.monotonic() - t0:.1f} s.")
+    if a.warm:
+        # The template's clone was made by make_clone at this same path, then ran only the head's own tests besides
+        # the setup's own writes (the referenced files, checked by copy_referenced at prerun time; .claude/ removed);
+        # restore brings its CARGO_HOME back too (step 5 copies nothing).
+        st = warm.restore(a.warm, clone, root / S.CARGO_HOME_DIR, case.id, case.head)
+        rep.add(f"`warm.restore` from the warm template `{a.warm}` (its status.json names case {st.get('case')} at "
+                f"head {st.get('head')}; prerun {st.get('status')}, exit {st.get('returncode')}, swift_rc "
+                f"{st.get('swift_rc')}, rust_rc {st.get('rust_rc')}): its clone copied to `{clone}` and its CARGO_HOME "
+                f"to `{root / S.CARGO_HOME_DIR}` with `cp -Rpc` (copy-on-write, modes and mtimes kept), then "
+                "`git checkout HEAD -- .` (hooks and fsmonitor off) and a check that no tracked file differs from "
+                f"HEAD: {time.monotonic() - t0:.1f} s. The template's clone was made by `make_clone` (git init, fetch "
+                "of head alone, FETCH_HEAD and .git/logs removed) at this same path.")
+    else:
+        make_clone(case.source_repo, case.head, clone)
+        rep.add(f"`make_clone` into `{clone}`: git init (no template), fetch --no-tags of `{case.head}` from "
+                f"file://{case.source_repo}, detached checkout, FETCH_HEAD and .git/logs removed: "
+                f"{time.monotonic() - t0:.1f} s.")
     head = S.subprocess.run(["git", "-C", str(clone), "rev-parse", "HEAD"], capture_output=True,
                             text=True).stdout.strip()
     remotes = S.subprocess.run(["git", "-C", str(clone), "remote"], capture_output=True, text=True).stdout.split()
@@ -245,13 +293,18 @@ def _setup_and_run(a, case, forbidden, ml, rep: Report) -> int:
             f"({len(order_text.encode())} bytes). Edited after the review: {case.order_edited_after_review}.")
 
     # 5. build state
-    rep.h("5. Build state: the run's CARGO_HOME; no build output copied")
+    rep.h("5. Build state: the run's CARGO_HOME; "
+          + ("the warm template's build output" if a.warm else "no build output copied"))
     cargo_home = root / S.CARGO_HOME_DIR
-    copies = CH.private_cargo_home(cargo_home, a.cargo_cache)
+    # A warm run's CARGO_HOME was restored with the clone in step 2; it is checked below like a fresh copy.
+    copies = [] if a.warm else CH.private_cargo_home(cargo_home, a.cargo_cache)
     rep.add(f"CARGO_HOME `{cargo_home}` (the run's own; ~/.cargo itself is neither readable nor writable under the "
             f"profile but for `~/.cargo/bin`, the rustup proxies, read only). RUSTUP_HOME `{SB.HOME / '.rustup'}`, "
             "read only. HOME is the run root's `home/`, so SwiftPM, clang and git user state lands in the run.")
-    if not copies:
+    if a.warm:
+        rep.add(f"- Registry and git caches: the warm template's CARGO_HOME, restored in step 2 (`{a.cargo_cache}` "
+                "not copied).")
+    elif not copies:
         rep.add(f"- Registry and git caches: `{a.cargo_cache}` holds neither; CARGO_HOME is empty.")
     for c in copies:
         rep.add(f"- `{c.source}`: {c.size_kib / 1048576:.2f} GiB ({c.size_kib} KiB by du, {c.du_s:.1f} s to "
@@ -260,17 +313,26 @@ def _setup_and_run(a, case, forbidden, ml, rep: Report) -> int:
     tracked = tracked_files(clone, ".")
     tracked_top = {t.split("/", 1)[0] for t in tracked}
     present = [n for n in BUILD_DIRS if os.path.lexists(clone / n)]
-    rep.add("- Build output: none copied into the clone, from any worktree (rr/cargohome.py docstring). In the clone "
-            "now: " + (", ".join(f"`{n}` ({'tracked by the head' if n in tracked_top else 'NOT tracked'})"
-                                 for n in present) if present else "no `cargo-target`, no `DerivedData`") + ". "
-            "So the run compiles the product cold: third-party crates from the copied registry sources, offline "
-            "(CARGO_NET_OFFLINE=true), the product's crates and Swift packages from the checkout. The worktrees that "
-            "hold build output (the case's own, the lane's exchange worktree) built it after the reviewed head, and "
-            "none of it would be reused: cargo fingerprints a registry crate by the path of its source, which the "
-            "private CARGO_HOME changes, and SwiftPM ties a build to its folder (codeteam zone/zone.mk:16-17). The "
-            "cost: a review spends part of its time cap compiling.")
+    in_clone = (", ".join(f"`{n}` ({'tracked by the head' if n in tracked_top else 'NOT tracked'})"
+                          for n in present) if present else "no `cargo-target`, no `DerivedData`")
+    if a.warm:
+        rep.add("- Build output: the warm template's, restored in step 2: what the zone's own tests at head built in "
+                "this clone at this same path under --prerun-save (no worktree's output, no later commit). In the "
+                f"clone now: {in_clone}. Cargo and SwiftPM reuse it, because the clone and CARGO_HOME sit at the "
+                "paths it was built at and cp -Rpc kept the mtimes; the reviewer's first build compiles only what "
+                "the head's tests did not.")
+    else:
+        rep.add("- Build output: none copied into the clone, from any worktree (rr/cargohome.py docstring). In the "
+                f"clone now: {in_clone}. "
+                "So the run compiles the product cold: third-party crates from the copied registry sources, offline "
+                "(CARGO_NET_OFFLINE=true), the product's crates and Swift packages from the checkout. The worktrees "
+                "that hold build output (the case's own, the lane's exchange worktree) built it after the reviewed "
+                "head, and none of it would be reused: cargo fingerprints a registry crate by the path of its source, "
+                "which the private CARGO_HOME changes, and SwiftPM ties a build to its folder (codeteam "
+                "zone/zone.mk:16-17). The cost: a review spends part of its time cap compiling.")
     stray = [n for n in present if n not in tracked_top]
-    if stray:
+    # A warm clone holds the template's untracked build folders by design; a cold one must hold none.
+    if stray and not a.warm:
         raise S.SetupError(f"build output in the clone that the reviewed head does not track: {stray}")
 
     # 6. brief and prompt
@@ -333,7 +395,12 @@ def _setup_and_run(a, case, forbidden, ml, rep: Report) -> int:
     rep.h("9. Sandbox (the run's boundary)")
     home = SB.HOME
     extra = [p for p in (a.answers.resolve().parent, a.cases.resolve().parent) if SB.read_allowed(p, home)]
-    profile_text = SB.build_profile(home, SB.MINILLM_PORT, extra)
+    try:
+        profile_text = SB.build_profile(home, SB.MINILLM_PORT, extra)
+    except SB.ProfileOverlap as e:
+        # The per-user write grant would cover (or sit inside) the answers, the cases or the home folder: the run
+        # could write where it must not even read. A leak, not a setup failure.
+        raise _Leak(f"sandbox profile refused: {e}") from e
     profile = root / "sandbox.sb"
     S.safe_write(profile, profile_text.encode(), root)
     if SB.read_allowed(a.answers.resolve(), home, extra):
@@ -342,9 +409,33 @@ def _setup_and_run(a, case, forbidden, ml, rep: Report) -> int:
     rep.add(f"Profile `{profile}` ({len(profile_text.encode())} bytes; run folders passed as parameters RUN_ROOT="
             f"`{root}`, RUN_TMP=`{run_tmp}`; the results folder is not among them). Home folder `{home}`, readable "
             f"only where layer 5 says; outbound TCP only to port {SB.MINILLM_PORT} (MiniLLM, `{SB.MINILLM_URL}`); "
-            "writes only in the two run folders and device files:", "")
+            f"writes only in the two run folders, device files, the per-user folder `{SB.per_user_dir()}` "
+            "(Swift's build service and xcrun write their T and C folders there) and the pseudo-terminal devices "
+            "/dev/ptmx and /dev/ttysNNN (the product's test watcher runs tests under a pseudo-terminal):", "")
     rep.block(profile_text, "scheme")
     env = S.run_env(case.zone, ml.env, root, run_tmp, home)
+    # Resolved before install() so the report names the real swift; after install the shim is first on PATH and
+    # would resolve to itself.
+    real_swift = swiftshim.real_swift(env.get("PATH", ""))
+    shim = swiftshim.install(root, env)
+    rep.add("", f"Swift shim `{shim}`, first on the run's PATH, wraps `{real_swift}`: "
+            "adds --disable-sandbox (SwiftPM's own sandbox-exec cannot nest inside the run's) and "
+            '--cache-path "$HOME/swiftpm-cache" (the run\'s copy of the SwiftPM repository cache) to swift build, '
+            "test, run and package, passes everything else through.")
+    # The network is closed: SwiftPM resolves third-party packages from a copy of the machine's repository cache in
+    # the run's HOME, and the run's ~/.gitconfig sends each cached URL to its copy. The copies stay inside the run
+    # root, so step 10's scan reads them too.
+    spm_copied, spm_text = swiftpmcache.install(root, a.swiftpm_cache)
+    spm_dst = root / S.RUN_HOME_DIR / swiftpmcache.CACHE_DIR / swiftpmcache.REPOS_DIR
+    spm_moot = swiftpmcache.left_out(a.swiftpm_cache)
+    spm_bare = swiftpmcache.without_rewrite(spm_copied, spm_text)
+    rep.add("", f"SwiftPM cache: {len(spm_copied)} repositories copied (cp -Rc, copy-on-write) from "
+            f"`{a.swiftpm_cache}` to `{spm_dst}`; `{root / S.RUN_HOME_DIR / '.gitconfig'}` rewrites each one's "
+            "origin URL, with and without .git, to its copy.",
+            "- left out, the product's own split repos (they can hold commits later than the case): "
+            + (", ".join(f"`{n}`" for n in spm_moot) or "none"),
+            "- copied with no origin URL, so no rewrite (SwiftPM cannot reach them through the closed network): "
+            + (", ".join(f"`{p.name}`" for p in spm_bare) or "none"))
     sbx = (profile, root, run_tmp)
     tag = secrets.token_hex(3)
     wprobe = a.answers.resolve().parent / f".rr-write-probe-{tag}"
@@ -382,8 +473,9 @@ def _setup_and_run(a, case, forbidden, ml, rep: Report) -> int:
         done = [f.result() for f in futs]
         mk = mk_fut.result()
     rep.add("", "Probes, each run under the profile with the run's environment (no model). A refusal must show the "
-            f"sandbox's \"{DENIED}\"; xcrun's cache-write lines (from /usr/bin/swift and /usr/bin/make: its lookup "
-            "cache lives in the per-user temp folder, which the run may not write) are left out of the judgement:")
+            f"sandbox's \"{DENIED}\"; xcrun's cache-write lines (from /usr/bin/swift and /usr/bin/make; its lookup "
+            "cache lives in the per-user folder, which the run may write, so they are not expected) are left out of "
+            "the judgement:")
     for (name, _argv, want), res in zip(probes, done):
         ok = _judge(res, want)
         out = (res.stdout + res.stderr).strip()
@@ -413,23 +505,28 @@ def _setup_and_run(a, case, forbidden, ml, rep: Report) -> int:
     rep.h("10. Content scan")
     mcp = root / "mcp-empty.json"
     S.safe_write(mcp, (json.dumps({"mcpServers": {}}) + "\n").encode(), root)
+    # The SwiftPM cache copies under the run's HOME are scanned, not skipped like CARGO_HOME: copy_repositories leaves
+    # the product's moot-* repos out by folder name only, and no other check reads the repos it copies.
     shits = S.scan_for_shas(root, clone, forbidden, skip=[cargo_home])
     rep.add("Every run-root file outside the clone's checkout and the run's CARGO_HOME (third-party; its git "
-            "databases checked in step 5), plus `<clone>/.claude/`, scanned for every hex token of 7 to 40 digits "
-            f"that is a prefix of a forbidden SHA: {shits or 'no hit'}.")
+            "databases checked in step 5), plus `<clone>/.claude/`, scanned (the SwiftPM cache copies under the "
+            "run's HOME are included) for every hex token of 7 to 40 digits "
+            f"that is a prefix of a forbidden SHA: {shits or 'no hit'}."
+            + (" The warm template's build output in the clone is not scanned: the head's own tests made it."
+               if a.warm else ""))
     if shits:
         raise _Leak(f"forbidden SHA prefix in setup files: {shits}")
 
     # 11. fingerprint and model line
     rep.h("11. Fingerprint and model line")
-    harness = {"prompt_line": S.VERDICT_ONLY_LINE, "sandbox_profile": profile_text,
-               "disallowed_tools": ",".join(disallowed)}
+    harness = harness_texts(S.VERDICT_ONLY_LINE, profile_text, disallowed)
     fp = fingerprint(build.agent_file, build.copied, ml.model_field, ml.effort_field, harness)
     rep.add(f"Model line: model `{ml.model_field}`, effort `{ml.effort_field}`, env {ml.env or '{}'}, "
             f"effort label `{ml.effort_label}` (R5).",
             f"Fingerprint `{fp}` over the built agent file, {len(build.copied)} files "
             f"({', '.join(n for n, _ in file_names(build.agent_file, build.copied)[:3])}, ...), model, effort, and "
-            "the harness texts: the verdict-only line, the sandbox profile, the --disallowedTools list.")
+            "the harness texts: the verdict-only line, the sandbox profile, the swift shim (its template, before the "
+            "real swift's path is filled in), the --disallowedTools list.")
 
     # 12. command
     rep.h("12. Command")
@@ -450,7 +547,24 @@ def _setup_and_run(a, case, forbidden, ml, rep: Report) -> int:
     S.safe_write(root / "command.json", (json.dumps({
         "cwd": str(clone), "argv": shown, "env": S.redact(env),
         "added_at_launch": {"ANTHROPIC_AUTH_TOKEN": f"client_key of {S.ACCESS_FILE}"},
-        "cap_s": a.cap, "fingerprint": fp, "effort_label": ml.effort_label}, indent=1) + "\n").encode(), root)
+        "cap_s": a.cap, "fingerprint": fp, "effort_label": ml.effort_label,
+        # Not fingerprinted: tells a warm run's results from a cold run's (the template folder, or null).
+        "warm": str(a.warm) if a.warm else None}, indent=1) + "\n").encode(), root)
+
+    if a.prerun_save:
+        # The warm template: the zone's tests at head (both ports where the zone has them), under the run's sandbox
+        # and environment, no model and no token. Then the clone (without the installed .claude/) and CARGO_HOME move
+        # into the template folder; --warm runs copy them back to these same paths, so cargo and SwiftPM reuse the
+        # build.
+        rep.h("Prerun: warm template")
+        pargv = SB.sandbox_argv(profile, root, run_tmp, ["/bin/sh", "-c", warm.zone_test_command(case.zone)])
+        st = warm.prerun_save(a.prerun_save, pargv, clone, cargo_home, env, a.cap,
+                              {"case": case.id, "head": case.head, "zone": case.zone})
+        rep.add(f"Prerun (`{warm.zone_test_command(case.zone)}` in the clone, under the profile, cap {a.cap:.0f} s; "
+                f"no model): {st['status']}, exit {st['returncode']}, swift_rc {st['swift_rc']}, rust_rc "
+                f"{st['rust_rc']}, {st['elapsed_s']:.0f} s; template in `{a.prerun_save}` (clone, cargo-home, "
+                "prerun.log, status.json).")
+        return 0
 
     if not a.live:
         rep.add("", "Setup-only: the command was not run.")
@@ -458,7 +572,7 @@ def _setup_and_run(a, case, forbidden, ml, rep: Report) -> int:
 
     # Live: not to be used until Bob approves the case list.
     rep.h("13. Live run")
-    dfd = R.make_dir(S.RESULTS_BASE, root.name)
+    dfd = R.make_dir(S.RESULTS_BASE, res_name)
     try:
         R.write_new(dfd, "command.json", (root / "command.json").read_bytes())
         so = R.create(dfd, "stream.jsonl")

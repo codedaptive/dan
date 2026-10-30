@@ -1,11 +1,12 @@
 """The setup steps run.py drives (DESIGN.md "run.py"): run root, containment, agent build, SHA scan, referenced
 files, the verdict-only prompt, the would-be command and its environment.
 
-The setup process itself is not sandboxed: it reads team-moot, the product repo, ~/.cargo and this harness, and
-writes under the run root and the run's temp folder (both under the run base, /private/tmp by default), the --report
-file, and on --live the results folder (rr/results.py). Every file it writes from case or checkout data goes through
-safe_write: created new, under the run root, with no symlink on the way. The launched run is sandboxed
-(rr/sandbox.py).
+The setup process itself is not sandboxed: it reads team-moot, the product repo, ~/.cargo, this harness and, on
+--warm, the warm template, and writes under the run root and the run's temp folder (both under the run base,
+/private/tmp by default), the --report file, on --live the results folder (rr/results.py), and on --prerun-save the
+warm template folder (rr/warm.py, which makes that folder new and writes its prerun.log and status.json there). Every
+file it writes from case or checkout data under the run root goes through safe_write: created new, under the run
+root, with no symlink on the way. The launched run is sandboxed (rr/sandbox.py).
 """
 from __future__ import annotations
 
@@ -373,7 +374,9 @@ def scan_for_shas(run_root: Path, clone: Path, forbidden: list[str], skip=()) ->
     and the `skip` folders, plus everything under <clone>/.claude (the installed agent, rules, skills). The rest of
     the clone is not scanned: the setup puts no build output there (rr/cargohome.py), so it is the reviewed head's
     checkout and its .git, which the leak check covers, and any referenced file copied into it, which
-    copy_referenced checked for forbidden SHAs. run.py skips the run's CARGO_HOME: third-party sources, .crate archives and git databases, whose own checks are
+    copy_referenced checked for forbidden SHAs. The one exception is a --warm run (rr/warm.py): its clone also holds
+    the warm template's build output, made by the head's own tests in a make_clone of the head, so no later commit
+    is in it. run.py skips the run's CARGO_HOME: third-party sources, .crate archives and git databases, whose own checks are
     in run.py step 5 (each git database holds no forbidden SHA, and no file under git/ was modified at or after the
     review start)."""
     hits = []

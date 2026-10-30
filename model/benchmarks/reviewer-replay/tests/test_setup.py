@@ -384,7 +384,8 @@ FX_HASH = "0123456789abcdef"      # the hash part of a cargo artifact name
 class Fixture:
     """The fixture inputs; run() writes the case files with a given order text and runs run.py setup-only (--keep)
     with the production run base, /private/tmp, so the profile's run-folder parameters are exercised as in a real
-    run, and a stand-in cargo folder (`--cargo-cache`) holding a one-file registry.
+    run, a stand-in cargo folder (`--cargo-cache`) holding a one-file registry, and an empty stand-in SwiftPM
+    repository cache (`--swiftpm-cache`).
 
     The source repo is a cargo package whose Cargo.lock lists serde from the registry; the fix commit adds
     tests/serde.rs, an integration test cargo builds as debug/deps/serde-<hash>."""
@@ -403,6 +404,10 @@ class Fixture:
         self.cargo = tmp_path / "cargo"
         (self.cargo / "registry" / "index").mkdir(parents=True)
         (self.cargo / "registry" / "index" / "config.json").write_text("{}\n")
+        # An empty stand-in SwiftPM repository cache (`--swiftpm-cache`): the e2e setup must never copy the real
+        # ~/Library/Caches/org.swift.swiftpm.
+        self.swiftpm = tmp_path / "swiftpm-repositories"
+        self.swiftpm.mkdir()
 
         self.tc = tc = tmp_path / "team-claude"
         (tc / "agents").mkdir(parents=True)
@@ -423,6 +428,15 @@ class Fixture:
         self.rr = tmp_path / "rr"
         (self.rr / "cases" / "orders").mkdir(parents=True)
         (self.rr / "answers").mkdir()
+        # The profile grants writes in the per-user folder (/private/var/folders/<..>), and build_profile refuses
+        # an answers or cases folder that overlaps it. pytest's tmp_path sits there under a plain shell's TMPDIR,
+        # so say that here rather than letting run.py fail on it.
+        gc = subprocess.run(["/usr/bin/getconf", "DARWIN_USER_TEMP_DIR"], capture_output=True, text=True,
+                            timeout=10, check=True).stdout.strip()
+        user_dir = Path(os.path.realpath(os.path.join(gc, "..")))
+        rr_real = Path(os.path.realpath(self.rr))
+        assert not (rr_real == user_dir or user_dir in rr_real.parents), \
+            f"fixture folder {rr_real} is under the per-user folder {user_dir}: run under a TMPDIR outside /var/folders"
         self.made: list[Path] = []
 
     def _add_src(self, files: dict[str, str]) -> None:
@@ -472,7 +486,7 @@ class Fixture:
             "defects": [{"file": "file.txt", "lines": "1", "what": "w", "fix_commit": self.fix}]}}}))
         rep = self.tmp / "report.md"
         p = subprocess.run([sys.executable, str(RUN_PY), "--case", "fx-01", "--keep",
-                            "--cargo-cache", str(self.cargo),
+                            "--cargo-cache", str(self.cargo), "--swiftpm-cache", str(self.swiftpm),
                             "--cases", str(self.rr / "cases" / "cases.json"),
                             "--answers", str(self.rr / "answers" / "answers.json"),
                             "--team-claude", str(self.tc), "--team-moot", f"{tm}/", "--run-base", "/private/tmp",

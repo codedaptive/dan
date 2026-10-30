@@ -15,16 +15,24 @@ reviewer-replay/
     cases.py            load_cases, load_answers, load_pair, CaseFileError
     clone.py            make_clone, leak_check, has_object, reachable_count, tracked_files, commit_times
     timecap.py          run_capped, CapResult
-    fingerprint.py      fingerprint, file_names
+    fingerprint.py      fingerprint, file_names, harness_texts
     modelline.py        model_line, ModelLine, FIRST_ROUND
     rewrite.py          rewrite_paths
-    sandbox.py          build_profile, sandbox_argv, probe, read_allowed: the run's boundary (sandbox-exec):
-                        network, home reads, writes
+    sandbox.py          build_profile, sandbox_argv, probe, read_allowed, per_user_dir, ProfileOverlap, PTY_RULE:
+                        the run's boundary (sandbox-exec): network, home reads, writes, pseudo-terminals
+    swiftshim.py        SWIFT_SHIM, install, real_swift: the `swift` first on the run's PATH that adds
+                        --disable-sandbox (SwiftPM's sandbox-exec cannot nest) and --cache-path
+                        "$HOME/swiftpm-cache" to build, test, run and package
+    swiftpmcache.py     copy_repositories, gitconfig_text, install, left_out, without_rewrite, origin_urls: the
+                        run's copy of the SwiftPM repository cache (moot-* left out) and the ~/.gitconfig that
+                        points the cached package URLs at it
     cargohome.py        private_cargo_home, check_git_cache: the run's CARGO_HOME (the cargo registry and git caches)
                         and the check on its git caches
     results.py          make_dir, create, write_new: the live results folder, written by the parent only
     setup.py            run root, containment and safe_write, agent build and tools restriction, SHA scan,
                         referenced files, verdict-only prompt, run command, env, claude binary and auth env
+    warm.py             stable_root, zone_test_command, prerun_save, restore: warm builds (the fixed per-case run
+                        root, the pre-run that saves a warm template, its restore into a run)
   cases/
     cases.json          machine form the runner reads: briefs and setup facts, NO answers
     cases.md            the list Bob approves: each case, its SHAs, its kind, and its answer
@@ -37,14 +45,17 @@ reviewer-replay/
   reports/              setup-only run reports
 ```
 
-Runs never happen under `model/benchmarks/`. A run root is `/private/tmp/rr-<case id>-<run id>/`, outside
+Runs never happen under `model/benchmarks/`. A run root is `/private/tmp/rr-<case id>-<run id>/`
+(`/private/tmp/rr-<case id>/`, the stable root, with `--stable-root`, `--prerun-save` or `--warm`), outside
 `~/devlop` (the zone guard treats a `.git` under `~/devlop` as an outside worktree) and on the same APFS volume, so
 `cp -c` clones files copy-on-write. Nothing under `answers/` and nothing from `cases.md` is copied into a run root:
 the run gets the brief (rewritten) and its order snapshot (rewritten), and nothing else from this folder. A live run
 starts under `sandbox-exec` with the profile `rr/sandbox.py` builds: no outbound connection but TCP to the MiniLLM
 port, name lookup and unix sockets in its own folders; no read of the home folder (this folder included) but the
 toolchain, the claude binary and codeteam's zone make files; no read of `/private/tmp` outside its own folders; no
-write anywhere but its run root, its temp folder and device files (README.md "Run boundary").
+write anywhere but its run root, its temp folder, device files, the per-user folder `/private/var/folders/<..>`
+(Swift's build service and xcrun write there) and the pseudo-terminal devices `/dev/ptmx` and `/dev/ttysNNN` (the
+product's test watcher runs tests under a pseudo-terminal) (README.md "Run boundary").
 
 ## cases/cases.json
 
@@ -128,17 +139,31 @@ for fixes to existing behaviour).
 - `fingerprint(agent_file, extra_files, model, effort, harness=None) -> str`: sha256 hex of canonical JSON
   `{"agent": sha256(agent bytes), "files": sorted [[name, sha256]], "model": model, "effort": effort,
   "harness": sorted [[name, sha256(text)]]}`. Independent of the order of `extra_files` and `harness`; changes when
-  any byte of any file or harness text, the model, or the effort changes. run.py's harness texts: `prompt_line` (the
-  verdict-only line), `sandbox_profile` (the profile text, which holds no per-run path), `disallowed_tools`.
-- `build_profile(home=HOME, allowed_port=MINILLM_PORT, extra_deny=()) -> str` (rr/sandbox.py): the SBPL profile.
+  any byte of any file or harness text, the model, or the effort changes.
+  `harness_texts(prompt_line, sandbox_profile, disallowed, swift_shim=SWIFT_SHIM) -> dict`: run.py's harness texts,
+  named as round 1 named them: `prompt_line` (the verdict-only line), `sandbox_profile` (the profile text, which holds
+  no per-run path), `swift_shim` (the shim template, `@REAL@` unfilled, so where swift is installed does not count),
+  `disallowed_tools` (the list joined with commas).
+- `build_profile(home=HOME, allowed_port=MINILLM_PORT, extra_deny=(), user_dir=None) -> str` (rr/sandbox.py): the
+  SBPL profile.
   Layers, the last match winning: allow default; deny `network-outbound`, then allow `(remote tcp "*:<allowed_port>")`,
   the mDNSResponder socket and unix sockets under the parameters `RUN_ROOT` and `RUN_TMP`; deny every `file-write*`,
   then allow the device files (`DEVICE_WRITE_FILES`, `/dev/fd`); deny `file-read*` of `home`, `DENY_TREES`
   (`/private/tmp`) and `extra_deny`; allow `file-read*` of `HOME_READ_ALLOW` under `home` (`.rustup`, `.cargo/bin`,
   `.local/share/claude/versions`) and of codeteam's `zone/zone.mk`, `bin/zone-tool`, `bin/swift-test-xcode`,
   `zone/docs/`, and `file-read-metadata` of the folders from `home` down to them and of `/private/tmp`; allow
-  `file-read*` and `file-write*` of `RUN_ROOT` and `RUN_TMP`. Production passes home `/Users/bob` and port 8317; the
-  tests pass a stand-in home and an ephemeral port. Refuses a path holding `"` or `\`, and a port outside 1..65535.
+  `file-read*` and `file-write*` of `RUN_ROOT` and `RUN_TMP`; then, after a blank line, `(allow file-write* (subpath
+  "<user_dir>"))` and, last, `PTY_RULE`: `(allow file-read* file-write* file-ioctl (literal "/dev/ptmx") (regex
+  #"^/dev/ttys[0-9]+$"))` (openpty needs `/dev/ptmx` and the new `/dev/ttysNNN` read-write; reads and ioctl were
+  already allowed by the first layer and are named for byte parity). Both lines are byte for byte the ones round 1's
+  harness appends (the profile is fingerprinted), and the `;; 3.` comment line is round 1's as written. `user_dir` None
+  means `per_user_dir()`: the parent of `getconf DARWIN_USER_TEMP_DIR`, symlinks resolved, asked at the first call
+  and cached; `RuntimeError` when getconf fails, prints nothing or a relative path, or the result is not under
+  `/private/var/folders/`. Production passes home `/Users/bob` and port 8317; the tests pass a stand-in home, an
+  ephemeral port and a stand-in per-user folder beside the home. Refuses a path holding `"` or `\`, a port outside
+  1..65535, a relative `user_dir`, and (`ProfileOverlap`, a `ValueError`) a `user_dir` whose real path equals, holds
+  or lies inside the real path of any denied tree (home, `/private/tmp`, `extra_deny`): that grant would make the
+  answers, the cases or the home folder writable.
   `read_allowed(path, home=HOME, extra_deny=()) -> bool`: whether the profile lets the run read `path` (run folders
   aside). `sandbox_argv(profile, run_root, run_tmp, argv)` prefixes `sandbox-exec -f <profile> -D RUN_ROOT=...
   -D RUN_TMP=...`; `probe(profile, run_root, run_tmp, argv, ...)` runs one command under it.
@@ -147,8 +172,9 @@ for fixes to existing behaviour).
   followed); never `bin/` or `config.toml`. A `cargo_dir` holding neither leaves `dest` empty. `FileExistsError`
   when `dest` exists, or a copy's destination exists in any form (a symlink included). `check_git_cache(cargo_home, forbidden) -> GitCacheCheck`: per git database the
   reachable commit count, newest commit time and `leak_check` hits; the number of checkouts; the newest file
-  modification time under `git/` and its path. Nothing in rr/ copies build output (a cargo-target, DerivedData) into
-  a run: the run compiles cold (README.md "No build output").
+  modification time under `git/` and its path. Nothing in rr/ copies another tree's build output (a cargo-target,
+  DerivedData) into a run: the run compiles cold (README.md "No build output"), but for `restore` below, which
+  brings back the build output of the head's own tests from the case's warm template.
 - `commit_times(repo) -> [int]` (rr/clone.py): committer times of every commit `rev-list --all --reflog` lists.
 - `contained(path, run_root) -> Path` (rr/setup.py): the path resolved, or `SetupError` unless it is inside the
   resolved run root. `safe_write(path, data, root) -> Path`: creates `path` new with `data`; `SetupError` unless it is
@@ -162,6 +188,48 @@ for fixes to existing behaviour).
   `run_env(zone, model_env, run_root, run_tmp, home=HOME) -> dict`: see run.py step 9. `auth_env(access_file) ->
   {"ANTHROPIC_AUTH_TOKEN": ...}`: claude-home's client_key, for a live launch only. `claude_binary(link, home) ->
   Path`: the resolved target of `~/.local/bin/claude`, refused unless the profile lets the run read it.
+- `SWIFT_SHIM`, `install(root, env) -> Path`, `real_swift(path) -> str` (rr/swiftshim.py): SWIFT_SHIM is round 1's
+  shim text byte for byte (646 bytes, sha256 `e13cd75c35aa...`; fingerprinted): `swift build|test|run` and `swift
+  package` get `--disable-sandbox --cache-path "$HOME/swiftpm-cache"` after the subcommand (`$HOME` expanded when the
+  shim runs: the run's HOME), anything else is passed through. `install` writes it to
+  `<root>/shim/swift` (`safe_write`, mode 0755) with `@REAL@` replaced by `real_swift(env["PATH"])` (the first `swift`
+  on the run's PATH, `/usr/bin/swift` when none) and puts `<root>/shim` first on `env["PATH"]`. `ValueError` when the
+  real swift's path is relative or holds a character outside `[A-Za-z0-9/._+-]`: the template's `real=@REAL@` is
+  unquoted, and quoting it would change the fingerprinted text.
+- `copy_repositories(src, dst) -> [Path]` (rr/swiftpmcache.py): makes `dst` (with its parents; `FileExistsError`
+  when `dst` exists) and `cp -Rc`s into it each entry of `src`, sorted, that is a real folder (not a symlink) whose
+  name does not start with `moot-` (the product's own split repos, which can hold commits later than the case;
+  selection by name, as round 1's copy). A missing `src` gives an empty `dst`. Returns the copies; `SetupError` with
+  cp's stderr when a copy fails. `left_out(src) -> [str]`: the `moot-*` folder names it skips.
+  `gitconfig_text(repos_dir) -> str`: for each entry of `repos_dir`, sorted, whose `config` has a
+  `remote.origin.url` (read with `git config --file`, exit status not checked), `[url "file://<entry>"]` with
+  `insteadOf = <base>.git` and `insteadOf = <base>` (`<base>` the url without a trailing `.git`): round 1's text byte
+  for byte. `ValueError` when a url (as git unescapes it) or such an entry's path holds whitespace, a control
+  character, `"`, `\`, `#` or `;` (gitconfig injection, or a value cut short at a comment character), and when
+  `<base>` is empty (a url of just `.git`: an empty `insteadOf` would send every URL to that copy).
+  `origin_urls(repos_dir) -> [(Path, str)]`: each entry and its url (`""` for none), with only the newline git
+  appends cut off, so whitespace at either end of a quoted value is refused rather than trimmed away. `without_rewrite(copied, text)
+  -> [Path]`: the copies `text` has no section for.
+  `install(root, src) -> ([Path], str)`: `copy_repositories(src, <root>/home/swiftpm-cache/repositories)` (refused
+  when that folder resolves outside `root`), then writes `gitconfig_text` of it to `<root>/home/.gitconfig` through
+  `safe_write`; returns the copies and the text. `FileExistsError` from `copy_repositories` when the repositories
+  folder already exists.
+- `stable_root(run_base, case_id) -> Path` (rr/warm.py): makes and returns `<run_base>/rr-<case_id>`;
+  `SetupError` (from `check_run_root`, before anything is made) inside model/benchmarks or `~/devlop`,
+  `FileExistsError` when the path exists (another run of the case holds it). `zone_test_command(zone) -> str`: the
+  pre-run's shell string, `make --no-print-directory test-one DIR=<zone>; a=$?; if [ -d <zone>/rust ]; then make
+  --no-print-directory test-one DIR=<zone>/rust; b=$?; else b=0; fi; echo "prerun exit swift=$a rust=$b"` (`<zone>`
+  shell-quoted). `prerun_save(dst, argv, clone, cargo_home, env, cap_s, meta) -> dict`: makes `dst` (with its
+  parents; `FileExistsError` when it exists), runs `argv` once through `run_capped` (cwd `clone`, `env`, cap
+  `cap_s`) with stdout and stderr to `<dst>/prerun.log`, removes `<clone>/.claude`, renames `clone` to `<dst>/clone`
+  and `cargo_home` to `<dst>/cargo-home`, and writes `<dst>/status.json`: `status`, `returncode`, `elapsed_s`,
+  `swift_rc` and `rust_rc` (from the log's last `prerun exit swift=N rust=M` line, null when none) and the keys of
+  `meta` (case, head, zone); returns it. `restore(template, clone, cargo_home, case_id, head) -> dict`: reads
+  `<template>/status.json` (`SetupError` when missing, unreadable, or its case or head differs), `cp -Rpc`s
+  `<template>/clone` to `clone` and `<template>/cargo-home` to `cargo_home` (`FileExistsError` when either exists;
+  `SetupError` with cp's stderr when a copy fails), runs `git -c core.fsmonitor=false -c core.hooksPath=/dev/null -C
+  <clone> checkout HEAD -- .` and then `status --porcelain --untracked-files=no` with the same flags (`SetupError`
+  when either fails or the status is not empty); returns the status dict.
 - `make_dir(base, name) -> fd`, `create(dir_fd, name) -> fd`, `write_new(dir_fd, name, data)` (rr/results.py): the
   results folder made new (refused when it exists or `base` is not a real folder of this user) and each file in it
   created new relative to the folder's descriptor (O_CREAT|O_EXCL|O_NOFOLLOW); any refusal raises `ResultsError`.
@@ -191,19 +259,26 @@ for fixes to existing behaviour).
 ## run.py
 
 `run.py --case <id> [--model M --level L] [--agent-file F] [--cap S] [--keep] [--report PATH] [--live]
-[--cases F --answers F --team-claude D --team-moot P --run-base D --cargo-cache D]`
+[--stable-root] [--prerun-save DIR | --warm DIR]
+[--cases F --answers F --team-claude D --team-moot P --run-base D --cargo-cache D --swiftpm-cache D]`
 
-`--model`/`--level` default to the baseline, `gpt-6.1-sol` `xhigh`. The last six options default to this folder's
-case and answer files, team-moot's `team/claude`, `/Users/bob/devlop/team-moot/`, `/private/tmp` and `~/.cargo`;
-order snapshots resolve from the parent of the cases file's folder. The tests run a fixture case through them, with
-a stand-in cargo folder.
+`--prerun-save` with `--warm`, or with `--live`, exits 2 before anything is made.
+
+`--model`/`--level` default to the baseline, `gpt-6.1-sol` `xhigh`. The last seven options default to this folder's
+case and answer files, team-moot's `team/claude`, `/Users/bob/devlop/team-moot/`, `/private/tmp`, `~/.cargo` and
+`~/Library/Caches/org.swift.swiftpm/repositories`; order snapshots resolve from the parent of the cases file's
+folder. The tests run a fixture case through them, with a stand-in cargo folder and an empty stand-in SwiftPM
+repositories folder.
 
 Default is setup-only. In order, each file written from the case or the checkout goes through `safe_write` (created
 new, inside the run root, never through a symlink):
-1. load the case; make the run root, the run temp folder `<run base>/rrt-<6 hex>` (TMPDIR and CLAUDE_CODE_TMPDIR:
-   Claude Code on macOS ignores TMPDIR and wants a short folder for its sockets), `<run root>/claude-config`
-   (CLAUDE_CONFIG_DIR) and `<run root>/home` (HOME);
-2. `make_clone` at `head` into the path the brief's worktree maps to;
+1. load the case; make the run root (`new_run_root`, or `stable_root` when `--stable-root`, `--prerun-save` or
+   `--warm` is given; it is listed for clean-up only once made, so a root another run holds is never removed), the
+   run temp folder `<run base>/rrt-<6 hex>` (TMPDIR and CLAUDE_CODE_TMPDIR: Claude Code on macOS ignores TMPDIR and
+   wants a short folder for its sockets), `<run root>/claude-config` (CLAUDE_CONFIG_DIR) and `<run root>/home`
+   (HOME); name the live results folder `rr-<case id>-<UTC %Y%m%dT%H%M%SZ>-<6 hex>`;
+2. `make_clone` at `head` into the path the brief's worktree maps to; with `--warm`, `restore` of the template into
+   that path and `<run root>/cargo-home` instead. Either way the clone's HEAD must be `head` (exit 4 otherwise);
 3. `leak_check` against the answer's `later_commits` and `fix_commit`s (any hit aborts, exit 3);
 4. place the order snapshot at the rewritten `order_path`;
 5. build state: `private_cargo_home` at `<run root>/cargo-home` (CARGO_HOME; the registry and git caches of
@@ -211,7 +286,9 @@ new, inside the run root, never through a symlink):
    after `review_start`, aborts, exit 3). No build output is copied: no `cargo-target` and no `DerivedData` from any
    worktree, so the run compiles the product cold (third-party crates from the copied registry, offline). The step
    reports whether the clone holds either and refuses (exit 4) a clone with a top-level `cargo-target` or
-   `DerivedData` the reviewed head tracks nothing under;
+   `DerivedData` the reviewed head tracks nothing under. With `--warm` nothing is copied here (CARGO_HOME came back
+   with the clone in step 2), `check_git_cache` runs on the restored CARGO_HOME, the report names the template's
+   build output, and the untracked build-folder refusal is skipped;
 6. write the rewritten brief and the prompt: the brief verbatim, a blank line, `VERDICT_ONLY_LINE` (spec "Verdict
    only");
 7. build the agent file (the team-moot change-reviewer agent file with `model:`/`effort:` from `model_line` and
@@ -220,28 +297,46 @@ new, inside the run root, never through a symlink):
    agent the restricted tools name (test-runner at most);
 8. for each absolute path in the brief and order that maps under the run root and does not exist: copy the original
    when it is a regular file, modified before the case's `review_start`, with no forbidden SHA prefix in it; list
-   the rest as dangling warnings, and absolute paths outside the run root apart;
+   the rest as dangling warnings, and absolute paths outside the run root apart. A `--warm` run's referenced files
+   come with the template (the prerun's setup copied and checked them), so step 8 finds them already there;
 9. write the sandbox profile to `<run root>/sandbox.sb` (home `/Users/bob`, port 8317; the answers and cases folders
    added to its denied trees when the profile would otherwise let the run read them), resolve the claude binary, build
    the run's environment (`run_env`: KEEP_ENV `PATH`, `USER`, `LANG` with PATH cut to the folders the profile lets the
    run read; HOME, CARGO_HOME and CLAUDE_CONFIG_DIR in the run root; RUSTUP_HOME `~/.rustup`; CARGO_NET_OFFLINE=true;
    TMPDIR and CLAUDE_CODE_TMPDIR the run temp folder; ANTHROPIC_BASE_URL MiniLLM; the zone variables; the model
-   line's env; no token) and probe the profile with it, every probe from the clone, side by side: reading the answers
+   line's env; no token), install the swift shim in it (`swiftshim.install`: `<run root>/shim` first on PATH), copy
+   the SwiftPM repository cache and write the run's `.gitconfig` (`swiftpmcache.install(root, --swiftpm-cache)`; the
+   report gives the number of repos copied, the `moot-*` repos left out by name and the copies with no rewrite), and
+   probe the profile with it, every probe from the clone, side by side: reading the answers
    file, writing beside it, writing elsewhere in /private/tmp, writing in `~/.cargo/bin`, listing `~/.ssh`,
    `~/.config/gh`, `~/Library/Developer`, `~/Library/Caches`, and `curl http://127.0.0.1:4242/` fail with "Operation
    not permitted"; reading the brief and zone.mk, `curl http://minillm.local:8317/`, `cargo --version`,
    `rustc --version`, `swift --version`, `claude --version` succeed; `make zone-test-status` in the clone reaches
    zone-tool (a read, write or connection the profile let through aborts, exit 3; any other probe not as required
-   aborts, exit 4; xcrun's cache-write lines are left out of the judgement);
+   aborts, exit 4; xcrun's cache-write lines (not expected, because the profile lets the run write the per-user
+   folder) are left out of the judgement). A profile the builder refuses with `ProfileOverlap` (the per-user
+   folder overlaps the answers, the cases or the home folder) aborts, exit 3;
 10. write the empty MCP config and run `scan_for_shas` over the run root (outside the clone's checkout and the run's
-    CARGO_HOME) and `<clone>/.claude/` for every forbidden SHA prefix of 7 or more hex digits (any hit aborts, exit 3);
-11. fingerprint;
+    CARGO_HOME; the SwiftPM cache copies under the run's HOME included, because the `moot-*` filter is by folder
+    name only and no other check reads them; Designer-Model's run.py (round 1's copy since 04:14) skips
+    home/swiftpm-cache in this scan; this harness scans it) and `<clone>/.claude/` for
+    every forbidden SHA prefix of 7 or more hex digits (any hit aborts, exit 3); a warm clone's build output is not
+    scanned (the head's own tests made it);
+11. fingerprint, with `harness_texts` (the verdict-only line, the profile, the swift shim template, the
+    --disallowedTools list);
 12. print the command it would run (`sandbox-exec` with the profile and the RUN_ROOT and RUN_TMP parameters around the
     claude binary, `-p` with the prompt, `--agent change-reviewer`, stream-json output, strict empty MCP config,
     `--disallowedTools` for the Workflow tool and every other agent type, scrubbed environment) and record it in the
-    run root's `command.json`, with the token named as added at launch and never its value.
+    run root's `command.json`, with the token named as added at launch and never its value, and `warm`: the
+    template folder of a `--warm` run, else null (not fingerprinted).
 
-Setup-only stops there. `--live` makes `/private/tmp/rr-results/<run root name>/` new (`results.make_dir`), writes
+With `--prerun-save DIR` the run then does the pre-run and stops: `prerun_save(DIR, argv, clone, cargo_home, env,
+cap, {case, head, zone})` with `argv` the sandboxed `/bin/sh -c <zone_test_command(zone)>` (`sandbox_argv` with the
+profile, RUN_ROOT and RUN_TMP, the run's environment, no token, no model); the report gives the status, exit code,
+`swift_rc`, `rust_rc`, elapsed time and the template path; exit 0.
+
+Setup-only stops there. `--live` makes `/private/tmp/rr-results/rr-<case id>-<UTC time>-<6 hex>/` (named in step 1)
+new (`results.make_dir`), writes
 `command.json` there, opens `stream.jsonl` and `stderr.log` there itself and runs the command under `run_capped` with
 them as its stdout and stderr and the token added to its environment (`auth_env`), then writes `result.json` (exit 5
 when the status is not `normal`). The run cannot write the folder. It is not to be used until Bob approves the case
