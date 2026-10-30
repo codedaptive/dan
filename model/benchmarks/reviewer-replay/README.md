@@ -1,0 +1,252 @@
+# reviewer-replay
+
+The change-reviewer role-replay harness: each case is a past change-reviewer brief, run again on a fresh clone of the
+reviewed commit, and scored against what happened next. Spec:
+`/Users/bob/devlop/team-codeteam/design/Designer-Model/docs/SPEC-role-tuning.md`, sections "The first role:
+change-reviewer replay cases" (what a case is, how its answer is derived, "Verdict only"), "Calling the models"
+(model lines and the time cap) and "Rules" (answers out of reach, fingerprints, only normal runs count, no live
+team). Model lines follow ruling R5 (`docs/RULINGS.md`) and `ledger/reports/how-to-call-models-2026-10-29.md`. The
+file contract is [DESIGN.md](DESIGN.md).
+
+## Commands
+
+Run from the worktree root with Homebrew python (`/opt/homebrew/bin/python3`).
+
+Build the case list (read only on team-moot; see `extract.py --help`):
+
+```
+python3 model/benchmarks/reviewer-replay/extract.py candidates [--since 2026-10-28T18:19Z]
+python3 model/benchmarks/reviewer-replay/extract.py build --select answers/selection.json
+```
+
+`candidates` lists every change-reviewer review since the cutoff, with setup facts and a derived answer, into
+`answers/candidates.json`; `build` writes `cases/cases.json`, `cases/orders/<id>.md`, `answers/answers.json` and
+`cases/cases.md` from the hand-verified selection.
+
+Set up one case without calling a model (the default mode):
+
+```
+python3 model/benchmarks/reviewer-replay/run.py --case cr-13 --report model/benchmarks/reviewer-replay/reports/setup-only-cr-13.md
+```
+
+Options: `--model M --level L` (default `gpt-6.1-sol xhigh`, the baseline; `--level default` for the R5 default-only
+models), `--agent-file F` (an instruction variant to build from instead of team-moot's change-reviewer), `--cap S`
+(default 3600), `--keep` (leave the run root), and `--cases`, `--answers`, `--team-claude`, `--team-moot`,
+`--run-base`, `--cargo-cache` (the cargo folder whose `registry/` and `git/` are copied into the run's CARGO_HOME,
+default `~/.cargo`) to point the setup at other inputs (the tests use them for a fixture case). The setup makes
+`/private/tmp/rr-<case>-<run id>/` and a short temp folder `/private/tmp/rrt-<hex>/`, clones the reviewed head, runs
+the leak check, places the order, makes the run's own HOME and CARGO_HOME (the cargo registry and git caches copied
+in and checked; no build output is copied, so the run compiles the product cold), writes the rewritten brief and the
+verdict-only prompt, installs the agent with its rules, skills and test-runner, copies the files the brief names
+when that is safe, writes and probes the sandbox profile, scans for forbidden SHA prefixes, fingerprints the setup,
+prints the command a live run would start, and removes both folders. Exit 3 means a leak was found and the run
+aborted. `reports/setup-only-cr-13.md` is a full transcript of one setup.
+
+**`--live` is not to be used until Bob approves the case list** (`cases/cases.md`). It runs the printed command under
+the time cap. This process, not the run, makes `/private/tmp/rr-results/<run root name>/` new, writes
+`command.json` and `result.json`, and creates `stream.jsonl` and `stderr.log`, which it hands to the run as its stdout
+and stderr (rr/results.py). Only status `normal` counts as a run.
+
+## Verdict only
+
+The replayed reviewer returns PASS or FAIL with its findings and starts no coders (spec "Verdict only"). The prompt is
+the case brief verbatim, a blank line, and `VERDICT_ONLY_LINE` (rr/setup.py): "Return your verdict (PASS or FAIL) and
+your findings only. Do not start agents for rework; you may start test-runner." The line is in the fingerprint.
+Scoring reads only the final verdict and findings (DESIGN.md "Scoring").
+
+What enforces it, and what does not:
+- Enforced by the setup and checked in every setup: the built agent's `tools` names `Agent(test-runner)` and no other
+  agent (any other `Agent(...)` entry of the source, or a bare `Agent`, is removed and listed in the report), and only
+  test-runner's agent file is installed beside it.
+- Passed to Claude Code, not proven without a model call: that an agent run with `--agent` can spawn only the agent
+  types its `tools` names, and that `--disallowedTools Workflow,Agent(general-purpose),Agent(Explore),...` (the
+  built-in agent types and any other agent file the clone carries) holds under `--permission-mode bypassPermissions`.
+  A live run's transcript records every Agent call, so a breach is visible after the fact.
+
+## Run boundary
+
+Where the answers live: `answers/answers.json` (and `answers/candidates.json`, `answers/selection.json`,
+`cases/cases.md`). None of it is copied into a run root; a run gets the rewritten brief, the rewritten order snapshot
+and the referenced files that pass the checks below. Run roots are refused inside `model/benchmarks/` and `~/devlop`.
+
+**The sandbox.** A live run starts under `sandbox-exec -f <run root>/sandbox.sb` (rr/sandbox.py), which applies to
+the whole process tree it starts: claude, every Bash command and every subagent. The profile starts from
+`(allow default)` and then, the last matching rule winning:
+- **Network.** Denies every outbound connection, then allows TCP to port 8317 on any host (MiniLLM is
+  `minillm.local:8317`; SBPL takes only `*` or `localhost` as a host and refuses a literal address with "host must be
+  * or localhost"), the mDNSResponder socket `/private/var/run/mDNSResponder` (name lookup, `.local` names included),
+  and unix sockets inside the run root and run temp folder. Every other port, loopback included, is refused (the live
+  moot estate on `127.0.0.1:4242` among them); port 8317 is allowed on every host, localhost included. Unix sockets
+  outside the run folders (an ssh-agent socket) are refused, and so is every other remote host and port (GitHub,
+  crates.io).
+- **Writes.** Denies every write, then allows the device files a shell writes to (`/dev/null`, `/dev/zero`,
+  `/dev/tty`, `/dev/stdout`, `/dev/stderr`, `/dev/dtracehelper`, `/dev/fd/`) and, last, the run root and the run
+  temp folder (the parameters RUN_ROOT and RUN_TMP). Nothing else: not `~/.cargo`, not `~/Library`, not
+  `/private/var/folders`, not the results folder.
+- **Reads.** Denies the whole home folder `/Users/bob` (this harness and its answers, every worktree, ledger and
+  repo under `~/devlop`, `~/.claude`, `~/.ssh`, `~/.config`, `~/Library`, `~/.cargo`, the moot estates, everything),
+  all of `/private/tmp` (other run roots and results folders, Claude Code's shared `/private/tmp/claude-<uid>`), and
+  the answers and cases folders when they sit elsewhere. Then allows reads again of exactly `~/.rustup`
+  (RUSTUP_HOME), `~/.cargo/bin` (the rustup proxies), `~/.local/share/claude/versions` (the claude binary), and
+  codeteam's `zone/zone.mk`, `bin/zone-tool`, `bin/swift-test-xcode`, `zone/docs/` (what the clone's `make` reads
+  through `MAKEFILES`), plus stat (not listing) of the folders above them and of `/private/tmp`; and, last, the run
+  root and run temp folder.
+
+**The run's build state is its own.** HOME is `<run root>/home`, CARGO_HOME `<run root>/cargo-home`,
+CLAUDE_CONFIG_DIR `<run root>/claude-config`, TMPDIR and CLAUDE_CODE_TMPDIR the run temp folder; RUSTUP_HOME is
+`~/.rustup`, read only. The setup copies `~/.cargo/registry` and `~/.cargo/git` into the run's CARGO_HOME with
+`cp -Rc` (copy-on-write; over four cr-13 setups on 2026-10-30, 8.5 to 16.9 s for the 0.9 GiB registry and 4.9 to
+23.8 s for the 1.0 GiB git cache, by machine load), never `~/.cargo/bin` or
+`~/.cargo/config.toml`, and sets CARGO_NET_OFFLINE=true (the profile refuses crates.io anyway). `~/.cargo/git` holds
+git databases of the product's dry-run split repos (moot-core and others), so the setup checks each copied database
+for every forbidden SHA and refuses the run (exit 3) when a database holds one or any file under `git/` was modified
+at or after the review start (cargo's checkout folders name commits their database may no longer hold, so they are
+dated by file time, as the referenced files are). The run reads no shared build cache and writes none.
+
+**No build output: the run compiles cold.** The setup copies no `cargo-target` and no `DerivedData` into the clone,
+from any worktree, and refuses (exit 4) a clone with a top-level `cargo-target` or `DerivedData` the reviewed head
+tracks nothing under. The run builds
+everything it builds from nothing, in the clone: third-party crates from the sources in its CARGO_HOME, offline
+(CARGO_NET_OFFLINE=true), and the product's crates and Swift packages from the checkout. The reasons:
+- The worktrees that hold build output (the case's own, the lane's exchange worktree) built it after the reviewed
+  head, so it can carry the later fix compiled: test binaries, objects, dep-info naming the later sources. A
+  later-added test is named after its file (`tests/serde.rs` builds `debug/deps/serde-<hash>`), so no reading of the
+  head's names can tell it from a third-party crate's artifact.
+- Nothing in it would be reused. Cargo fingerprints a registry crate by the path of its source, which lies under the
+  run's own CARGO_HOME, so a copied third-party artifact compiles again ("Dirty itoa v1.0.18: the path to the source
+  changed", on a scratch crate, 2026-10-30); SwiftPM ties a build to its folder (codeteam zone/zone.mk:16-17).
+- The clone's `make warm` (codeteam zone/zone.mk:58-61) cannot bring one in either: the run's environment has no
+  CODETEAM_SWT or CODETEAM_EXCHANGE (the sources of zone.mk's WARM_FROM), and whatever source it is given, the
+  profile refuses reads of every worktree under the home folder.
+
+The cost is in "Known limits": a review spends part of its time cap compiling.
+
+**Results are written by the parent only.** The profile has no grant on `/private/tmp/rr-results/`. The parent makes
+the run's results folder new, opens `stream.jsonl` and `stderr.log` itself (O_CREAT|O_EXCL|O_NOFOLLOW, relative to a
+descriptor of the folder) and hands them to the run as its stdout and stderr, then writes `command.json` and
+`result.json` the same way: a name that exists, a symlink above all, is refused, never followed.
+
+**The model call.** The run does not start claude-home: claude-home reads `~/.config/cliproxy-home`, which the run
+may not read. The parent gives the claude binary the environment claude-home would: ANTHROPIC_BASE_URL (MiniLLM) and,
+at a live launch only, ANTHROPIC_AUTH_TOKEN read then from `~/.config/cliproxy-home/access.json`. The setup never
+writes the token: the report and `command.json` carry the environment without it. claude-home's `--settings` file
+holds only those env values (and an empty ANTHROPIC_API_KEY), so it is not passed.
+
+Every setup probes the profile with the run's environment, without a model (`reports/setup-only-cr-13.md`): reading
+the answers file, writing beside it, writing elsewhere in `/private/tmp`, writing in `~/.cargo/bin`, listing
+`~/.ssh`, `~/.config/gh`, `~/Library/Developer` and `~/Library/Caches`, and `curl http://127.0.0.1:4242/` must each
+fail with "Operation not permitted"; reading the brief and zone.mk, `curl http://minillm.local:8317/` (no token: any
+HTTP status proves the route), `cargo --version`, `rustc --version`, `swift --version`, `claude --version` and
+`make zone-test-status` in the clone must succeed. A probe that reads, writes or connects where it must not aborts
+the setup (exit 3); any other probe not as required aborts it (exit 4). `/usr/bin/swift` and `/usr/bin/make` are xcrun
+shims: xcrun cannot write its lookup cache in the per-user temp folder (`getconf DARWIN_USER_TEMP_DIR`, which it uses
+instead of TMPDIR) and prints "couldn't create cache file" lines, then works uncached.
+
+Not covered by the boundary:
+- Outside the home folder and `/private/tmp`, the machine stays readable: `/private/var/folders` (every process's
+  per-user temp and cache folders), `/Users/Shared`, `/Applications`, `/opt/homebrew`, `/usr/local` and system
+  paths. Nothing checks that no answer is there.
+- Mach and XPC services stay allowed (`allow default`). A process the run asks launchd to start (`launchctl`, `open`,
+  `osascript`, XPC services such as Xcode's build service) runs outside the sandbox, with Bob's full access.
+- Port 8317 is open on every host, not only MiniLLM's (SBPL cannot name a host). Everything MiniLLM itself serves is
+  reachable.
+- A live run's environment carries the auth token (as under claude-home): the model could print it into its
+  transcript.
+
+Not proven without a model call:
+- That a whole live review fits the profile: only the probes above have run under it. Claude Code's own needs
+  (ripgrep, its sockets, its non-model traffic such as update checks, which the profile refuses), a cargo build and
+  test of the product from the copied registry, and a SwiftPM build with HOME moved (a write SwiftPM still makes to
+  the real `~/Library` would be refused and fail the build, not leak) are untested. A refused path or connection shows
+  as "Operation not permitted" in the run's transcript or stderr. One check beyond the probes, by hand on
+  2026-10-30: under the built profile, `cargo run --offline` of a scratch crate with a registry dependency (itoa)
+  compiled and ran from a private CARGO_HOME.
+- That claude reaches MiniLLM from inside the sandbox: curl does; claude's own name lookup and macOS's Local Network
+  permission for it inside sandbox-exec are not proven.
+- A test in the clone that connects to a TCP port it opened itself is refused (only unix sockets in the run folders
+  connect); a product test that does this fails under the profile.
+
+**Git.** The clone is a `git init` plus `git fetch` of exactly the reviewed head over file:// (never `--local`,
+`--shared` or alternates), with FETCH_HEAD and reflogs removed and no remote, and `leak_check` fails the run if
+`git rev-list --all --reflog` or `git cat-file -e` finds any `later_commits` or `fix_commit` SHA.
+
+**Content.** Every run-root file outside the clone's checkout and the run's CARGO_HOME, and the installed `.claude/`,
+is scanned for every hex token of 7 to 40 digits that is a prefix of a forbidden SHA; a hit aborts (exit 3). The
+checkout itself is the reviewed head (the leak check covers it); the rest of the clone is its `.git` (the leak check
+again) and any referenced file copied into it (checked below), since the setup puts no build output there. The
+CARGO_HOME holds third-party sources and archives, and its git databases are checked by SHA and by file time
+(above).
+
+**Setup writes.** Every file the setup writes from case or checkout data (the order, the agent and its rules, skills
+and test-runner, the referenced files, the brief, the prompt, the profile) goes through `setup.safe_write`: created
+new (O_CREAT|O_EXCL|O_NOFOLLOW), lexically under the run root or the clone, refused when any folder on the way is a
+symlink, and checked by `contained()`. The checkout is the reviewed head, so it can track `.claude` or a folder in it
+as a symlink; the setup refuses rather than write through one.
+
+**Referenced files.** A path in the brief or order that maps under the run root and does not exist there is copied
+from its original only when the original is a regular file, last modified before the case's `review_start`, with no
+forbidden SHA prefix; anything else is listed as a dangling warning with the reason.
+
+**Moot.** No moot estate is reachable: the command uses `--strict-mcp-config` with an empty config, the estates'
+folders are under the denied home folder, and the profile refuses a connection to the estate's port.
+
+## Tests
+
+```
+/Users/bob/devlop/codeteam/bin/zone-tool test --key "one model/benchmarks" --cached --single --timeout 300 -- /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider model/benchmarks
+```
+
+The tests cover case and answer loading (including the real case files), the clone and leak check on a fixture repo,
+the time cap, the fingerprint, the R5 model lines, the path rewrite, the sandbox profile (real `sandbox-exec` probes:
+a TCP connect to a loopback port the test opened is refused, the allowed port connects and another is refused, a unix
+socket outside the run folders is refused; reads under a stand-in home are refused but for its allowlist,
+`~/.ssh`-like and `~/.config`-like stand-ins included, and the real `~/.ssh`, `~/.config/gh`, `~/Library/Developer`,
+`~/Library/Caches` cannot be listed; no write grant outside the run parameters and device files, read off the
+profile text with an s-expression reader; a stand-in `~/.cargo/bin` and the results folder are not writable; denied
+trees unreadable and unwritable, run root and zone.mk readable), the run's CARGO_HOME (registry and git only, no
+symlink followed) and its git cache check, containment and `safe_write`, the agent installation refusing a `.claude`
+symlink, the results folder refusing a planted symlink, SHA prefixes, the tools restriction, referenced files, the
+run environment, and run.py setup-only end to end on a fixture case with a stand-in `--cargo-cache` (one setup that
+succeeds; one with a `cargo-target` and a `DerivedData` in both the case worktree and the lane's exchange worktree,
+among them the later fix's test binary `debug/deps/serde-<hash>` named like the registry crate the head's Cargo.lock
+lists, after which the clone holds neither and no byte of them is in the run root; one whose order holds a 7-hex
+prefix of the fix commit and aborts with exit 3; all three skip when MiniLLM itself is down, since the setup's route
+probe needs it). Every test is under 5 s.
+
+## Known limits
+
+- **Results folder does not refuse a mismatched run.** The spec's rule that a results folder refuses a run whose
+  fingerprint or case set differs is not built: the fingerprint is recorded in `command.json` and `result.json`, and
+  nothing compares it. It is needed before a comparison round.
+- **No team hooks.** The team's hooks (zone guard and the rest) are not installed in the clone; the run uses only the
+  clone's project and local settings (`--setting-sources project,local`) and `--permission-mode bypassPermissions`.
+  A production change-reviewer runs under them.
+- **No user CLAUDE.md.** The run's CLAUDE_CONFIG_DIR is a fresh folder in the run root, so `~/.claude/CLAUDE.md` does
+  not load (a production reviewer may load it).
+- **LFS files stay pointers.** The clone has no LFS filter, so an LFS-tracked file is its pointer text.
+- **Unreachable heads are lost at gc.** A case whose `head_reachable` is false exists only as an unreferenced object
+  in `/Users/bob/devlop/.repos/mootx01-ee.git`; the source repo's next gc can remove it. Run such a case (or preserve
+  the object) before then.
+- **Not the team's build environment.** The run's environment is KEEP_ENV, the run's own HOME, CARGO_HOME and temp
+  folders, RUSTUP_HOME, CARGO_NET_OFFLINE, ANTHROPIC_BASE_URL and the zone variables (rr/setup.py `run_env`); it does
+  not carry team-moot's `MOOT_SWIFT_XCODE=1`, `ZONE_TEST_FLAGS`, `RUSTC_WRAPPER` (sccache) or `SCCACHE_CACHE_SIZE`
+  (codeteam `teams/moot.toml`), and the run's CARGO_HOME has no `config.toml` (Bob's names codeteam's sccache wrapper,
+  which the run cannot read). So the product's `scripts/moot-test` runs `swift test`, which builds into the package's
+  `.build` from nothing, where a team session would build through xcodebuild and Xcode's compile cache; and Rust
+  compiles every crate, third-party ones included, without sccache.
+- **A run compiles cold, inside its time cap.** No build output is copied in (see "No build output" above), so the
+  first `make zone-test` or `cargo test` the reviewer runs compiles what it needs from nothing, and that time counts
+  against the cap (default 3600 s); later builds in the same run reuse the run's own output. Not measured for this
+  harness (it would mean building the product). The team's records give the scale of a cold build in a team
+  worktree: 169.87 s for a filtered Swift test (product doc `docs/status/CODEX_ESTATE_ACCESSOR_LOCKDOWN_REPORT.md`),
+  1m51s for a Rust test build at load about 60 (team-moot `workcrews/tooling/ledger/orders/test-profile-opt-level.md`),
+  and more than 10 minutes for GeniusLocusKit's Rust port (team-moot
+  `workcrews/GeniusLocusKit/ledger/orders/install-key-custody-c.md`). Every model in a comparison pays this cost on
+  the same case, so it narrows the cap rather than favouring one model; a cold build long enough to reach the cap
+  ends the run as a timeout, which does not count.
+- **Dangling paths.** Paths in a brief that point at files the checks refuse (modified after the review started, not a
+  regular file, holding a forbidden SHA prefix, or gone) do not exist in the run root; each setup lists them as
+  warnings with the reason.
+- **YAML through Ruby.** Homebrew python has no PyYAML; the agent frontmatter is parsed and written with the system
+  Ruby's Psych (`/usr/bin/ruby`). The built frontmatter is re-parsed and checked equal to the source with only
+  `model:`, `effort:` and `tools` changed.
