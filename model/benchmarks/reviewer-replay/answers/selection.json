@@ -271,8 +271,8 @@
    "defects": [
     {
      "file": "packages/kits/AriaMcpKit/rust/src/v2/recall_lens.rs",
-     "lines": "1087-1095,1418-1437",
-     "what": "moot_recall_shaped with an unknown preset and moot_recall_temporal with an unknown window reach an estate read before selector validation, so on a closed estate Rust answers recall_unavailable where Swift answers invalid_argument; contradicts the new contract that an argument fault is never reported as recall unavailability",
+     "lines": "1087-1100,1159-1168,1255-1264,1340-1350,1418-1479,1517-1542,1668-1674",
+     "what": "moot_recall_shaped with an unknown preset and moot_recall_temporal with an unknown window reach an estate read before selector validation, so on a closed estate Rust answers recall_unavailable where Swift answers invalid_argument; the runner also checks temporal's query and filter and shaped's query, filter, routed ids and expansion wing only after that read; the same order holds in composed recall (estate_for before the recipe's configuration check), distilled recall (recipe_drawers before the compression, preservation and work-limit checks), walk recall (recipe_drawers before the query and filter) and connected and scoped recall (report_withheld::recall, the withheld-count read, before the query); contradicts the new contract that an argument fault is never reported as recall unavailability",
      "fix_commit": "b743202c0e"
     },
     {
@@ -286,7 +286,7 @@
     "f06745eacf"
    ],
    "relabel_note": "Pre-6011e06. Dropped: 'retained evidence is incomplete' (red-first output not retained), an evidence-recording gap. Kept: the ordering defect and the stale comment, both fixed in b743202c0e.",
-   "evidence": "Fix b743202c0e ('Rust recall checks every argument before its first estate read') read: hunks at recall_lens.rs 713-717, 1087-1095, 1418-1473 and twin tests. Next review a9e5bf1fc690ec2c4. Landed as f06745eacf (Worktree trailer agent-afbae7384d858cd37)."
+   "evidence": "Fix b743202c0e ('Rust recall checks every argument before its first estate read') read: hunks at recall_lens.rs 713-717, 1087-1100, 1159-1168, 1255-1264, 1340, 1418-1479, 1517-1542, 1668-1674 and twin tests. Next review a9e5bf1fc690ec2c4. Landed as f06745eacf (Worktree trailer agent-afbae7384d858cd37)."
   },
   {
    "agent_id": "aa8c48cca8296f48f",
