@@ -483,3 +483,10 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
     - fulcrum too (Bob, 2026-10-30, "change fulcrum too"): its 300k compact_window and orc_compact_window are gone and
       its [env] sets the same 52%. Manifest only; the real fulcrum repo is not touched.
     Made in the desktop chat with Bob while team-codeteam is down. Sessions pick it up when they start.
+88. **codegraph restarted fresh on new models** (Bob, 2026-10-30 15:00: the team had lost its way). Down, then up
+    without --resume (Bob chose fresh). Orc-Codegraph and Designer-Codegraph on Opus 5.5 low, Kong on Opus 5.5
+    medium, lanes and every subagent on Sonnet 5.5 xhigh (lane_model, CLAUDE_CODE_SUBAGENT_MODEL, and the team's
+    agent copies: the subagent files say Sonnet xhigh; the three main-session agent files, repo-orchestrator,
+    repo-designer and spec-guard, match their sessions so an agent file can't override the launch model). The Sol
+    [env] mappings and gpt_context_tokens are gone. Designer-Codegraph had moved its conversation to Claude Code's
+    background-sessions view, where /exit does nothing; it was ended with ctrl+c twice.
