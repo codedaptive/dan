@@ -480,5 +480,6 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
       percentage works without a window. (The docs say it applies only to sessions that compact before the model's
       limit; this build does apply it.)
     - Not taken: compact_window = 520000 (tokens). Committed first as f7223c6 and reverted here at Bob's word.
-    - fulcrum keeps its 300k compact_window (not running; never touched).
+    - fulcrum too (Bob, 2026-10-30, "change fulcrum too"): its 300k compact_window and orc_compact_window are gone and
+      its [env] sets the same 52%. Manifest only; the real fulcrum repo is not touched.
     Made in the desktop chat with Bob while team-codeteam is down. Sessions pick it up when they start.

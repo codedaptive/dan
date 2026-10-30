@@ -18,8 +18,7 @@ lane_coder = "bilby-zone-sonnet-5-5-high"
 lane_effort = "high"
 lane_permission_mode = "auto"
 orc_permission_mode = "bypassPermissions"
-compact_window = 300000
-orc_compact_window = 300000
+# Auto-compaction: 52% of the 1M window by percentage, in [env] (Bob, 2026-10-30; decision 88). Was 300k by tokens.
 lane_branch_prefix = "lane/"
 model = "claude-opus-5-5"
 effort = "high"
@@ -40,6 +39,7 @@ ref = "53c62ab074e7d47ff9b039ced0989ef2586ee601"
 moot-pin = "{root}/moot/current"
 
 [env]
+CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # compact at 52% of the 1M window; the window stays 1M (Bob, 2026-10-30; decision 88)
 MOOT_SWIFT_XCODE = "1"
 ZONE_TEST_FLAGS = "--cached --single --timeout 5400"
 # The moot pin is part of the code a test record covers: repinning makes records stale.
