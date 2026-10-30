@@ -1,9 +1,9 @@
 """Scoring a reviewer-replay run against the case's answer.
 
 Verdict rule (extract_verdict):
-  1. VERDICT_RE (copied from the harness's extract.py) matches: a verdict word containing FAIL or RESCOPE is FAIL,
-     one containing PASS (incl. "PASS WITH FINDINGS") is PASS, any other word ("NOT EXECUTABLE", "BLOCKED") is
-     UNKNOWN and steps 2-3 are not tried.
+  1. VERDICT_RE (in runs.py; copied from the harness's extract.py) matches: a verdict word containing FAIL or
+     RESCOPE is FAIL, one containing PASS (incl. "PASS WITH FINDINGS") is PASS, any other word ("NOT EXECUTABLE",
+     "BLOCKED") is UNKNOWN and steps 2-3 are not tried.
   2. Else the first case-insensitive occurrence of "verdict" anywhere in a line ("verdicts" included), followed by
      0 to 6 non-word characters: the rest of that line reading "not determined", "undetermined" or "none" is
      UNKNOWN; else FAIL/RESCOPE is FAIL, PASS is PASS; else step 3.
@@ -22,7 +22,7 @@ import re
 import statistics
 from dataclasses import dataclass, field
 
-from .runs import Run
+from .runs import VERDICT_RE, Run
 from .scorer import NO_SCORES, OutsideFinding, ScorerScore
 
 FINDINGS_RULE = (
@@ -78,11 +78,8 @@ VERDICT_SOURCE_RULE = (
     "disagreement is listed, as the evidence for revisiting this choice."
 )
 
-# Copied from model/benchmarks/reviewer-replay/extract.py:73 (VERDICT_RE), so the report reads a stated verdict
-# the way the harness does. Only VERDICT_RE is copied: the fallbacks below are this module's own (extract.py's
-# "any FAIL in the first 600 chars" fallback is not used). Not imported because reviewer-replay is another lane's
-# folder, not an importable package.
-VERDICT_RE = re.compile(r"VERDICT\W{0,6}([A-Z][A-Z \-]+)|\*\*Overall verdict:\s*([A-Z ]+)")
+# VERDICT_RE (step 1) lives in runs.py, which also uses it for the final_text fallback; the fallbacks below are
+# this module's own.
 # Fallback for a lower- or mixed-case "Verdict:" line, e.g. "**Verdict: not determined.**". \W{0,6} matches the
 # same gap VERDICT_RE allows (": **" and similar).
 VERDICT_LINE_RE = re.compile(r"verdict\W{0,6}(.*)$", re.I | re.M)
