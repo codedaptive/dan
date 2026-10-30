@@ -157,9 +157,31 @@ def cmd_say(team, rt, a):
         rt.herdr.notify(f"codeteam {team.product}: {kind} from {a.sender}", text[:300])
         print(f"{dt.datetime.now().strftime('%Y-%m-%d %H:%M')} | #{mid} | {a.sender} | {kind} {a.to} (for you) | {text}")
         return
+    sender = team.session(a.sender)
+    # Only the orchestrator messages everyone (Bob, 2026-10-30: sessions broadcast instead of talking to the one
+    # they meant, and every broadcast cost every awake session a turn). From anyone else, `all` goes to the
+    # orchestrator alone, who forwards it if it should go further.
+    if any(n.strip().lower() == "all" for n in a.to.split(",")) and not (sender and sender.key == "orc"):
+        orc = team.t.orc_name()
+        print(f"codeteam: only {orc} messages everyone; this goes to {orc} alone. "
+              f"To reach a session, name it: say ... <TYPE> <its name> \"<text>\"", file=sys.stderr)
+        a.to = orc
+    if a.to.strip().lower() == "all" and sender and sender.key == "orc":
+        # The orchestrator's `all`: every other session that is awake gets it; it starts no one (a broadcast
+        # waits for its session to be awake). Before 2026-10-30 v2 recorded it and delivered it to nobody.
+        ids = []
+        for s in team.sessions():
+            if s.key == "orc":
+                continue
+            mid = rt.store.add(a.channel, a.sender, kind, "all", s.key, text)
+            rt.store.mark(mid, "queued", "broadcast")
+            ids.append(mid)
+        team.mirror_to_channel_log(a.channel, a.sender, kind, "all", text)
+        print(f"{dt.datetime.now().strftime('%Y-%m-%d %H:%M')} | #{ids[0] if ids else '-'}..#{ids[-1] if ids else '-'} | "
+              f"{a.sender} | {kind} all -> every awake session | {text}")
+        return
     # TO may list several sessions (v1: `Nagatha,Kong`): one message each (found in the factory smoke run).
     names = [n.strip() for n in a.to.split(",") if n.strip()] or [a.to]
-    sender = team.session(a.sender)
     targets = []
     for n in names:
         if n.lower() == "codeteam":

@@ -495,3 +495,11 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
     Designer-Codeteam, Designer-Moot and Designer-Forge become <team>-designer. Display names, folders and mail
     addresses are unchanged. The one such pane open (codegraph's) was renamed in herdr before its loop restarted,
     so the loop found its running designer and started no second one; the others get the new name at their next start.
+90. **Only the orchestrator messages everyone** (Bob, 2026-10-30: sessions were broadcasting instead of talking to
+    the one they meant). Two paths carried "all": v2's `say` and v1's `codeteam say`, whose inbox copies v2 took in
+    as broadcasts and prompted to every awake staff session (moot's six "PUSHED all" copies of one push, each a
+    turn). Now an `all` from anyone else goes to the orchestrator alone, and the sender is told to name the session
+    it means. From the orchestrator, `all` reaches every other awake session and starts no one; before this, v2's
+    `say` recorded the orchestrator's `all` and delivered it to nobody. A list of named sessions stays allowed for
+    anyone. v1's own commands never address `all` (checked), so no protocol message is affected. Tested on the
+    halted codeteam team, test messages dropped.
