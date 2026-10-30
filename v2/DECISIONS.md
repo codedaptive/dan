@@ -463,3 +463,8 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
     Started with --resume: the three staff sessions picked up their Opus histories on Sol without an error. Made
     in this chat at Bob's request while team-codeteam (teams/'s owner) is halted. Not taken: fresh sessions (they
     would lose the orchestrator's context).
+87. **aimodel runs entirely on gpt-6.1-sol(xhigh)** (Bob, 2026-10-30), as codegraph (86): every session at xhigh,
+    gpt_context_tokens 1000000, the same [env] mappings. aimodel's agents are its own files: the Claude-pinned ones
+    now name Sol xhigh (the set before is in team/claude/agents-before-sol-2026-10-30/); the few already on Sol at
+    low, medium or high keep their lines, but CLAUDE_CODE_SUBAGENT_MODEL puts every subagent on Sol xhigh anyway.
+    Orc-Aimodel resumed with --resume.
