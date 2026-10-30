@@ -280,6 +280,14 @@ def classify(p):
         return "free"
     if not lane_copy(p):
         return "outside"
+    # The lane's scratchpad and ledger are its own whatever they hold: a git clone
+    # kept there (a benchmark checkout, a replayed repo) has a .git that
+    # worktree_root would take for a lane worktree and class outside. realpath
+    # here because not every caller resolves first (check_build_tool passes the
+    # hook's cwd): a symlink in the scratchpad must not make its target own.
+    real = os.path.realpath(p)
+    if any(real == str(LANE_DIR / d) or real.startswith(str(LANE_DIR / d) + "/") for d in ("scratchpad", "ledger")):
+        return "own"
     if "/.claude/" in p or p.endswith("/.claude"):
         return "own"
     rel = repo_rel(p)
