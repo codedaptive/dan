@@ -273,6 +273,16 @@ def in_zone_rel(rel):
     return rel == ZONE or rel.startswith(ZONE + "/") or any(matches(rel, x) for x in OWNS)
 
 
+def in_lane_scratch(p):
+    """True when p's real path is the lane's scratchpad/ or ledger/ or under them.
+    realpath because not every caller resolves first (check_build_tool passes the
+    hook's cwd): a symlink in the scratchpad must not stand for its target."""
+    if not LANE_DIR:
+        return False
+    real = os.path.realpath(p)
+    return any(real == str(LANE_DIR / d) or real.startswith(str(LANE_DIR / d) + "/") for d in ("scratchpad", "ledger"))
+
+
 def classify(p):
     """'free' (not a folder we guard), 'own' (the lane's ledger, scratchpad, records),
     'zone', or 'outside'."""
@@ -280,6 +290,12 @@ def classify(p):
         return "free"
     if not lane_copy(p):
         return "outside"
+    # The lane's scratchpad and ledger are its own whatever they hold: a git clone
+    # kept there (a benchmark checkout, a replayed repo) has a .git that
+    # worktree_root would take for a lane worktree and class outside. Commits and
+    # pushes from such a clone are refused in check_git (ruling R-1).
+    if in_lane_scratch(p):
+        return "own"
     if "/.claude/" in p or p.endswith("/.claude"):
         return "own"
     rel = repo_rel(p)
@@ -390,6 +406,19 @@ def strip_prefix(words):
             while i < len(words) and words[i].startswith("-"):
                 opt = words[i]
                 i += 1
+                if base == "env":
+                    # env's options that take a value. -C/--chdir moves the folder the
+                    # command runs in, -S/--split-string carries a command line; both go
+                    # back to check_segment under keys no shell variable can have.
+                    key = {"-C": " cwd", "--chdir": " cwd", "-S": " split", "--split-string": " split"}
+                    name, eq, val = opt.partition("=")
+                    if eq and name in key:
+                        envs[key[name]] = val
+                    elif opt in key and i < len(words):
+                        envs[key[opt]] = words[i]; i += 1
+                    elif opt in ("-u", "--unset", "-P") and i < len(words):
+                        i += 1
+                    continue
                 if base in ("nice", "timeout", "gtimeout") and opt in ("-n", "-s", "-k") and i < len(words):
                     i += 1
             if base in ("timeout", "gtimeout") and i < len(words) and re.fullmatch(r"[0-9.]+[smhd]?", words[i]):
@@ -532,15 +561,73 @@ def check_sed_perl(cmd, args, cwd):
         check_write(a, cwd, f"{cmd} -i on")
 
 
-def check_git(args, cwd):
+def check_git(args, cwd, envs=None):
     gcwd, i = cwd, 0
+    # Folders git may act on besides gcwd: --git-dir/--work-tree and GIT_DIR/GIT_WORK_TREE.
+    others = [v for k, v in (envs or {}).items() if k in ("GIT_DIR", "GIT_WORK_TREE")]
+    aliases = {}   # alias.NAME=VALUE from -c, which git applies before the clone's config
     while i < len(args) and args[i].startswith("-"):
-        if args[i] == "-C" and i + 1 < len(args):
+        a = args[i]
+        if a == "-C" and i + 1 < len(args):
             gcwd = None if "$" in args[i + 1] else resolve(args[i + 1], gcwd or SWT); i += 2; continue
-        if args[i] == "-c":
+        if a in ("--git-dir", "--work-tree") and i + 1 < len(args):
+            others.append(args[i + 1]); i += 2; continue
+        if a.startswith("--git-dir=") or a.startswith("--work-tree="):
+            others.append(a.split("=", 1)[1]); i += 1; continue
+        if a == "-c" and i + 1 < len(args):
+            k, _, v = args[i + 1].partition("=")
+            if k.lower().startswith("alias."):
+                aliases[k[6:].lower()] = v
+            i += 2; continue
+        if a in ("--namespace", "--exec-path", "--config-env", "--attr-source"):
             i += 2; continue
         i += 1
-    if i >= len(args) or args[i] not in ("add", "rm", "mv"):
+    if i >= len(args):
+        return
+    # Ruling R-1: a lane's work reaches exchange only from its worktree, through
+    # push-up. A clone in the lane's scratchpad or ledger is the lane's own to
+    # edit, so a commit or push from it would carry edits around the zone.
+    # Covered: -C, --git-dir/--work-tree, GIT_DIR/GIT_WORK_TREE set on the command
+    # or by `env` (with env -C), aliases from -c or the clone's config. Accepted
+    # fail-open, like the guard's other checks: a folder from a variable
+    # (`cd $S`, `-C "$S"`), an `export`ed GIT_DIR, git run through xargs or
+    # find -exec. Other ways to make or move commits (merge, cherry-pick,
+    # commit-tree, send-pack, a pull from the clone into the worktree) are
+    # outside R-1's text and not refused here.
+    where = [gcwd or SWT] + [resolve(o, gcwd or SWT) for o in others if "$" not in o]
+    if any(in_lane_scratch(w) for w in where):
+        sub = args[i]
+        if sub == "config":
+            # The hook sees `git config alias.ci commit && git ci` before the config
+            # exists, so the alias is refused where it is set.
+            rest = args[i + 1:]
+            for j, k in enumerate(rest):
+                if k.lower().startswith("alias.") and j + 1 < len(rest):
+                    aliases[k[6:].lower()] = rest[j + 1]
+                    sub = k[6:]
+                    break
+            else:
+                return
+        for _ in range(5):   # an alias may name another alias
+            if sub in ("commit", "push"):
+                deny(f"git {args[i]} from a repository in the lane's scratchpad or ledger (ruling R-1: "
+                     "work reaches exchange only from the lane's worktree, through push-up)")
+            exp = aliases.get(sub.lower())
+            if exp is None:
+                r = subprocess.run(["git", "-C", str(where[0]), "config", "--get", f"alias.{sub}"],
+                                   capture_output=True, text=True)
+                exp = r.stdout.strip() if r.returncode == 0 else None
+            if not exp:
+                break
+            if exp.startswith("!"):
+                deny(f"git alias `{sub}` runs a shell command in a repository in the lane's scratchpad or "
+                     "ledger (ruling R-1: no commit or push from there)")
+            try:
+                sub = shlex.split(exp)[0]
+            except (ValueError, IndexError):
+                break
+        return
+    if args[i] not in ("add", "rm", "mv"):
         return
     sub, rest = args[i], args[i + 1:]
     after_dd = rest[rest.index("--") + 1:] if "--" in rest else None
@@ -566,7 +653,14 @@ def check_segment(seg, cwd):
     for r in redirs:
         check_write(r, cwd, "writing")
     envs, words = strip_prefix(words)
+    if " split" in envs:   # env -S 'cmd args' [more args]: check the command it runs
+        check_command(" ".join([envs[" split"], *map(shlex.quote, words)]), envs.get(" cwd") and resolve(envs[" cwd"], cwd or SWT) or cwd)
+        return cwd
     if not words:
+        return cwd
+    if " cwd" in envs:     # env -C DIR cmd: cmd runs in DIR; the shell's own folder is unchanged
+        here = None if "$" in envs[" cwd"] else resolve(envs[" cwd"], cwd or SWT)
+        check_segment(words, here)
         return cwd
     cmd = os.path.basename(words[0])
     args = words[1:]
@@ -616,7 +710,7 @@ def check_segment(seg, cwd):
         for a in path_args(args):
             check_write(a, cwd, cmd)
     elif cmd == "git":
-        check_git(args, cwd)
+        check_git(args, cwd, envs)
     return cwd
 
 
