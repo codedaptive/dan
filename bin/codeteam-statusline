@@ -6,8 +6,9 @@
 # team hook), so every team gets it. Then adds "Effort: LEVEL", the session's current
 # effort (Claude Code's effort.level, so it follows /effort changes), and
 # "Questions: N", the number of open questions for the user. Open questions
-# are the "- " lines of QUESTIONS_FILE (the team's questions.md); each team's designer adds
-# and removes them.
+# are the "- " lines of QUESTIONS_FILE (the team's questions.md). The team's
+# designer adds and removes them; a team with no designer has its
+# orchestrator keep them (bin/codeteam's open_route).
 # Runs as a script: no tokens.
 q="${1:-}"
 input="$(cat)"
