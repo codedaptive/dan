@@ -131,6 +131,25 @@ class PlanTests(unittest.TestCase):
         acts = P(status={"a": "working", "b": "working"}, st=st, cap=1, swap_idle_min=1)
         self.assertFalse([x for x in acts if x[0] == "stop"])                   # never a working lane
 
+    def test_swap_passes_over_a_lane_held_in_a_subagent_view(self):
+        """A lane whose pane shows a subagent's view cannot take /exit: swap and over-cap pick another lane, idle exit skips it."""
+        sessions = S + [("c", "lane")]
+        view = {"view": "request-lead", "view_since": NOW - 40 * 60}
+        st = {"a": {"state_since": NOW - 40 * 60, **view}, "b": {"state_since": NOW - 25 * 60}}
+        acts = P(sessions=sessions, status={"a": "idle", "b": "idle", "c": "absent"},
+                 pending={"c": [(3, NOW - 10)]}, st=st, cap=2)
+        self.assertIn(("stop", "b", "swap"), acts)
+        self.assertFalse([x for x in acts if x[0] == "stop" and x[1] == "a"])
+        # over the cap: a idled longest but is held in a view, so b goes
+        acts = P(status={"a": "idle", "b": "idle"}, st=st, cap=1, swap_idle_min=1)
+        self.assertEqual([x for x in acts if x[0] == "stop"], [("stop", "b", "swap")])
+        # idle exit: not while held in a view; the same lane in its main view is ended
+        long_idle = {"a": {"state_since": NOW - 7 * 3600, **view}}
+        acts = P(status={"a": "idle"}, st=long_idle, idle_exit_min=360)
+        self.assertNotIn(("stop", "a", "idle"), acts)
+        acts = P(status={"a": "idle"}, st={"a": {"state_since": NOW - 7 * 3600}}, idle_exit_min=360)
+        self.assertIn(("stop", "a", "idle"), acts)
+
     def test_leaving_lane(self):
         st = {"a": {"state_since": NOW - 600, "stopping_at": NOW - 10},
               "b": {"state_since": NOW - 600}}
@@ -178,6 +197,7 @@ class FakeHerdr:
         self.prompts = []                   # (agent, text)
         self.refuse = None
         self.runs = []                      # (pane, command) typed by pane_run
+        self.notified = []                  # (title, body) of every notify to Bob
 
     def workspaces(self):
         return [{"workspace_id": "w1", "label": "fake"}]
@@ -202,7 +222,7 @@ class FakeHerdr:
         return {}
 
     def notify(self, *a, **k):
-        return None
+        self.notified.append(a)
 
     def agent_rename(self, *a):
         return {}
@@ -517,6 +537,44 @@ class LoopTests(unittest.TestCase):
         self.herdr.screen = SCREEN_SUBAGENT_VIEW
         self.assertFalse(self.rt.stop(self.team._sessions[0], self.team.state))
         self.assertNotIn(("a", "/exit"), self.herdr.prompts)
+
+    def test_hold_notifies_bob_only_with_mail_waiting(self):
+        """A view or draft hold tells Bob only when real (not ride-along) mail is waiting, and then once."""
+        self.team.draft_alert_min = 0
+        a, b = self.team._sessions
+        self.herdr.screen = SCREEN_SUBAGENT_VIEW
+        self.assertFalse(self.rt.stop(a, self.team.state))
+        self.assertEqual(self.herdr.notified, [])              # no mail: nothing to tell Bob
+        self.store.add("general", "codeteam", "NOTE", "Coord-a", "a", "patrol lines", ride=True)
+        self.assertFalse(self.rt.stop(a, self.team.state))
+        self.assertEqual(self.herdr.notified, [])              # a ride-along alone is not mail waiting
+        m = self.store.add("general", "Orc", "NOTE", "Coord-a", "a", "held one")
+        self.store.mark(m, "held", "agent_blocked")
+        self.assertFalse(self.rt.stop(a, self.team.state))
+        self.assertEqual(self.herdr.notified, [])              # held mail: leaving the view does not release it
+        self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "x")
+        self.assertFalse(self.rt.stop(a, self.team.state))
+        self.assertFalse(self.rt.stop(a, self.team.state))
+        self.assertEqual(len(self.herdr.notified), 1)          # once per episode
+        self.assertIn("Coord-a", " ".join(self.herdr.notified[0]))
+        # a draft: a fresh episode on b, which has no mail
+        self.herdr.screen = SCREEN_TYPED
+        self.assertFalse(self.rt.stop(b, self.team.state))
+        self.assertEqual(len(self.herdr.notified), 1)
+        # real mail for b arrives while its draft holds: Bob is told once
+        self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "y")
+        self.assertFalse(self.rt.stop(b, self.team.state))
+        self.assertEqual(len(self.herdr.notified), 2)
+        draft_note = " ".join(self.herdr.notified[1])
+        self.assertIn("Coord-b", draft_note)
+        self.assertIn("unsent text", draft_note)
+
+    def test_a_held_view_is_read_again_each_tick(self):
+        """A lane recorded as held in a subagent's view has its screen read each tick, mail or not, so the record clears."""
+        self.team.state = {"a": {"view": "request-lead", "view_since": time.time() - 60}}
+        self.herdr.screen = SCREEN_MAIN_VIEW
+        self.rt.tick()
+        self.assertIsNone(self.team.state["a"].get("view"))
 
     def test_held_mail_waits_for_a_change(self):
         """Held mail is not prompted again tick after tick: it goes back to the queue when the session's
