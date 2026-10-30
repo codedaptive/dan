@@ -37,5 +37,32 @@ expect 2 Edit "{\"file_path\":\"$O/scratchpad/pf-clone/src/a.py\"}" "a clone in 
 expect 2 Edit "{\"file_path\":\"$L/scratchpad/link/README\"}" "a symlink in the scratchpad does not make its target own"
 cwdrun() { echo "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"xcodebuild\"},\"cwd\":\"$L/scratchpad/link\"}" | /opt/homebrew/bin/python3 "$G" pretool >/dev/null 2>&1; echo $?; }
 got=$(cwdrun); if [ "$got" = 2 ]; then PASS=$((PASS+1)); echo "  PASS a build from a scratchpad symlink to the repo is refused"; else FAIL=$((FAIL+1)); echo "  FAIL a build from a scratchpad symlink to the repo is refused (exit $got, wanted 2)"; fi
+# R-1: no git commit or push from a repository under the lane's scratchpad/ or ledger/,
+# however git reaches it; everything else there stays own.
+C="$L/scratchpad/pf-clone2"; cp -R "$L/scratchpad/pf-clone" "$C"
+runin() { echo "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"$2\"},\"cwd\":\"$1\"}" | /opt/homebrew/bin/python3 "$G" pretool >/dev/null 2>&1; echo $?; }
+expectin() { got=$(runin "$2" "$3"); if [ "$got" = "$1" ]; then PASS=$((PASS+1)); echo "  PASS $4"; else FAIL=$((FAIL+1)); echo "  FAIL $4 (exit $got, wanted $1)"; fi; }
+expectin 2 "$W" "git -C $C commit -qam x" "git -C <scratchpad clone> commit is refused"
+expectin 2 "$W" "git -C $C push origin main" "git -C <scratchpad clone> push is refused"
+expectin 2 "$C" "git commit -qam x" "git commit with the hook's cwd in a scratchpad clone is refused"
+expectin 2 "$C/src" "git push" "git push from a folder inside a scratchpad clone is refused"
+expectin 2 "$W" "cd $C && git commit -qam x" "cd into a scratchpad clone, then git commit, is refused"
+expectin 2 "$W" "git --git-dir=$C/.git --work-tree=$C push" "git --git-dir=<scratchpad clone> push is refused"
+expectin 2 "$W" "GIT_DIR=$C/.git git push" "GIT_DIR=<scratchpad clone> git push is refused"
+expectin 2 "$W" "git -C $L/ledger/replay/clone push" "git push from a ledger clone is refused"
+expectin 2 "$W" "git -c user.name=t -C $C commit -m x" "git -c ... -C <scratchpad clone> commit is refused"
+expectin 2 "$W" "git -C $C -c alias.p=push p" "a -c alias for push in a scratchpad clone is refused"
+git -C "$C" config alias.ci commit
+expectin 2 "$C" "git ci -am x" "an alias for commit in the clone's config is refused"
+expectin 2 "$C" "git config alias.p2 push" "setting an alias for push in a scratchpad clone is refused"
+expectin 2 "$C" "git config alias.sh '!git push'" "setting a shell alias in a scratchpad clone is refused"
+expectin 2 "$W" "git --attr-source HEAD -C $C push" "an option value read as the subcommand does not hide a push"
+expectin 2 "$W" "env -C $C git push" "env -C <scratchpad clone> git push is refused"
+expectin 2 "$W" "env -u FOO GIT_DIR=$C/.git git push" "env -u FOO does not hide GIT_DIR"
+expectin 2 "$W" "env -S 'git -C $C push'" "env -S carrying a push is refused"
+expectin 0 "$C" "git config alias.st status && git st" "a harmless alias in a scratchpad clone is allowed"
+expectin 0 "$C" "git status && git add -A && git log -1" "other git commands in a scratchpad clone are allowed"
+expectin 0 "$W" "git commit -qm x" "git commit in the lane's worktree is allowed"
+expectin 0 "$W" "rm -rf $C" "rm of a scratchpad clone is still allowed"
 echo "  $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
