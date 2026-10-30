@@ -515,3 +515,15 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
       awaiting_turn when none is left), and exits 1 when any id was not dropped. Decision 53's drop (queued and held
       only, one `dropped` line for all) is replaced by this. Not taken: dropping a delivered message whose turn
       has run (the session already has it; dropping would only falsify the record), or a --force for it.
+87. **codeteam's zones get test records: zone.mk supplies `test-one` when the repo has no root Makefile** (Q-3; Kong's K-2
+    and K-7). zone.mk's zone-test and zone-test-one call the repo's `test-one`, and codeteam has none, so no codeteam
+    lane could get a test record: model-benchmarks' change-reviewers ran no tests and v2 pushed --untested.
+    - zone.mk defines `test-one DIR=<folder or file>` only when $(ZONE_ROOT) has no Makefile (codeteam and aimodel
+      today; every other team's repo has its own and is unchanged). It runs that folder's tests: pytest for Python tests,
+      the folder's `*.sh` tests for shell. `DIR=.` (the cli and zone lanes' path) means the lane's zone: each path in
+      CODETEAM_OWNS. A folder with no tests, such as the default ZONE_TEST's `<zone>/rust`, says so and passes.
+      tests/run.sh stays manual (decision 85: slow, it makes worktrees).
+    - Not taken: a per-lane `test =` in teams/codeteam.toml (forge's way; a manifest edit, which needs Bob, and
+      zone-test-one would still fail); a root Makefile in codeteam (in no lane's owns, also a manifest edit); a
+      zone-test-one fallback to ZONE_TEST (it would run the whole zone for one folder).
+    - Left for Bob: adding zone/tests/*.sh to the gate (the gate is in the manifest).
