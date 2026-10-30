@@ -2,10 +2,12 @@
 """agg.py: aggregates calls.pkl (from spend.py) by team, role, model, effort, activity,
 trigger, carry category, task and period. Writes spend.json and runs.pkl beside itself. Read-only on team files.
 
-Pricing: a call is priced from its transcript model name (MODEL_PRICE_KEY, via norm_model and price_key), falling
-back to spend.py's substring family. Rates for 12 of the 13 candidate models come from the "Per model" table of
-/Users/bob/devlop/team-codeteam/design/Designer-Model/ledger/reports/how-to-call-models-2026-10-29.md; the 13th,
-qwen3.8-flash, has no rate there and is counted in spend.json["unpriced"]. This is what
+Pricing: a call is priced from its transcript model name (MODEL_PRICE_KEY, via norm_model and price_key, all in
+prices.py), falling back to the substring family (prices.fam, recorded by spend.py). Input, output and cache-hit rates
+for all 13 candidate models come from the "Per model" table of
+/Users/bob/devlop/team-codeteam/design/Designer-Model/ledger/reports/how-to-call-models-2026-10-29.md; Sol's tier
+above 272k comes from teams/moot.toml:26-28; the cache-write slots are as described in prices.py. A call whose
+model has no price key (an unknown model) is counted in spend.json["unpriced"]. This is what
 /Users/bob/devlop/team-codeteam/design/Designer-Model/docs/SPEC-role-tuning.md section "Calling the models"
 (lines 99-112) requires: cost comes from transcript usage priced with that table; Claude Code's own costUSD is not
 used."""
@@ -13,35 +15,8 @@ import json, glob, os, re, sys, collections, pickle, statistics
 from datetime import datetime
 HERE = os.path.dirname(os.path.abspath(__file__))
 P = os.path.expanduser("~/.claude/projects")
-# PRICE tuples: $ per 1M tokens as (input, 5m cache write, 1h cache write, cache read, output).
-# The Claude rows (opus, sonnet, haiku) and sol/luna match the report's table of 2026-10-29 in input, output and
-# cache read; astra and fable are not candidates; their rates are not in the report.
-# The rows from "terra" on are the report's non-Claude candidates (how-to-call-models-2026-10-29.md, "Per model").
-# Non-Claude providers cache prefixes automatically and report no cache writes (report, "Token counts and caching"),
-# so their write counts are expected to be zero; the two write slots hold the input rate, so any write a transcript
-# does report is priced as input. None of them has a long-context tier in the report, so none is given one.
-PRICE = {"opus": (4, 5, 8, .20, 20), "sonnet": (2, 2.5, 4, .10, 10),
-         "haiku": (.10, .125, .20, .01, .50), "haiku_big": (.50, .625, 1.0, .05, 2.50),
-         "sol": (2, 2, 2, .10, 10), "astra": (10, 10, 10, 1, 50), "luna": (.10, .10, .10, .01, .50), "fable": (10, 12.5, 20, .25, 50),
-         "terra": (1, 1, 1, .05, 5),
-         "deepseek-flash": (.30, .30, .30, .006, 1.20),
-         "deepseek-v4-pro": (1.32, 1.32, 1.32, .044, 3.96),
-         "glm-5.3": (1.4, 1.4, 1.4, .26, 4.4),
-         "glm-5.3-flash": (.15, .15, .15, .03, .50),
-         "qwen3.8-max": (2, 2, 2, .25, 6),
-         "grok-4.7": (2, 2, 2, .5, 6)}
-# MiniLLM proxy name (as norm_model leaves it) -> PRICE key. The 13 candidates of SPEC-role-tuning.md, as named in
-# the report's "Per model" table, plus grok-4.7-build, the name grok-4.7 is served as (report, "Per model").
-# qwen3.8-flash -> None: it is "not in AA" in the report, so it is deliberately unpriced. main() counts its calls and
-# tokens in spend.json["unpriced"]; it is never priced at zero and never silently dropped.
-MODEL_PRICE_KEY = {"claude-opus-5-5": "opus", "claude-sonnet-5-5": "sonnet", "claude-haiku-5-5": "haiku",
-                   "gpt-6.1-sol": "sol", "gpt-6.1-terra": "terra", "gpt-6-luna": "luna",
-                   "deepseek-flash": "deepseek-flash", "deepseek-v4-pro": "deepseek-v4-pro",
-                   "glm-5.3": "glm-5.3", "glm-5.3-flash": "glm-5.3-flash",
-                   "qwen3.8-max": "qwen3.8-max", "qwen3.8-flash": None,
-                   "grok-4.7": "grok-4.7", "grok-4.7-build": "grok-4.7"}
-HAIKU_BIG = int(os.environ.get("HAIKU_BIG", "100000"))  # 10-25: Haiku 5.5 long-context rate above 100k prompt tokens; PRICE["haiku_big"] is 5x the base rate (fits the proxy's blended totals)
-SOL_BIG = int(os.environ.get("SOL_BIG", "272000"))      # 10-25: GPT-6.1 Sol: x2 input, x1.5 output above 272k (the report's Per model row gives 2x above 272k; the x1.5 output rate is not in the report)
+sys.path.insert(0, HERE)  # prices.py sits beside this file; -I and spec_from_file_location leave HERE off sys.path
+from prices import PRICE, MODEL_PRICE_KEY, HAIKU_BIG, norm_model, price_key, price
 def T(s): return datetime.fromisoformat(s).astimezone().timestamp()
 NOW = datetime.now().timestamp()
 PERIODS = [("A first cut", T("2026-10-18T16:57"), T("2026-10-19T23:42")),
@@ -57,27 +32,6 @@ PERIODS = [("A first cut", T("2026-10-18T16:57"), T("2026-10-19T23:42")),
            ("W v3b opus lead", T("2026-10-25T07:04"), NOW + 1)]
 def period(t): return next((n for n, a, b in PERIODS if a <= t < b), "?")
 PROXY_START = T("2026-10-19T15:09")
-
-def norm_model(model):
-    """Transcript model string -> MiniLLM proxy name: lowercase, trimmed, without a "[1m]" window suffix or a
-    trailing "(level)" effort suffix ("deepseek-flash(high)[1m]" -> "deepseek-flash"). Claude Code strips "[1m]"
-    before sending, so transcripts should not carry it; it is dropped anyway so an agent-file name also resolves."""
-    s = (model or "").strip().lower()
-    if s.endswith("[1m]"): s = s[:-4].rstrip()
-    s = re.sub(r"\([^()]*\)$", "", s).rstrip()
-    return s
-
-def price_key(fam, model):
-    """PRICE key for a call. The model name wins when it is a known candidate (the value may be None: a deliberately
-    unpriced model); otherwise spend.py's substring family, if PRICE has it; otherwise None (not priced)."""
-    m = norm_model(model)
-    if m in MODEL_PRICE_KEY: return MODEL_PRICE_KEY[m]
-    return fam if fam in PRICE else None
-
-def price(key, prompt):
-    if key == "haiku" and prompt > HAIKU_BIG: return PRICE["haiku_big"]
-    if key == "sol" and prompt > SOL_BIG: return (4, 4, 4, .20, 15)
-    return PRICE[key]
 
 # ---------- session map
 SID = {}
@@ -207,7 +161,7 @@ def main():
             seen.add(c["id"])
             pkey = price_key(c["fam"], c["model"])
             if pkey is None:
-                # No price for this model (qwen3.8-flash is "not in AA", or the model is unknown): count it in
+                # No price for this model (its name is not in MODEL_PRICE_KEY and its family is not in PRICE): count it in
                 # spend.json["unpriced"] so it stays visible, and keep it out of every usd total rather than
                 # pricing it at zero.
                 u = unpriced[norm_model(c["model"]) or "?"]
