@@ -45,6 +45,12 @@ scorer's `blind-key.csv`) is exit 2 with nothing written.
 
 - `<runs>/<run_id>/`: `result.json` {status, returncode, elapsed_s, fingerprint, case, effort_label},
   `stream.jsonl` (the `system`/`init` event's `model`; the final `result` event's `result` text and `num_turns`).
+  The run's text is the `result` text, except when that text is not empty and carries no verdict label
+  (`VERDICT_RE` does not match it), and some top-level `assistant` event (no `parent_tool_use_id`, or an empty one) has a text block
+  that does: then it is the last such block. A reviewer can end on a postscript written after a background task
+  ("The FAIL verdict is unchanged.") with the labelled review earlier. Subagent messages are never used, and an
+  empty or non-text `result` stays empty. This matches Designer-Model's `replay_collect.py`, except that it uses
+  this package's `VERDICT_RE`, so it agrees with the verdict rule below.
   Only `status == "normal"` runs with a result event are scored. Other statuses, normal runs with no result event,
   and runs whose case has no answer are listed as excluded with the reason; folders with no `result.json` are
   listed as running. The model label comes from the init event, not `modelUsage`, which also lists subagents.
@@ -77,7 +83,8 @@ scorer's `blind-key.csv`) is exit 2 with nothing written.
 
 ## Verdict rule
 
-1. The harness's `VERDICT_RE` (copied from `model/benchmarks/reviewer-replay/extract.py:73`) matches: a verdict
+1. The harness's `VERDICT_RE` (in `replay_report/runs.py`, copied from
+   `model/benchmarks/reviewer-replay/extract.py:73`) matches: a verdict
    word containing FAIL or RESCOPE is FAIL; PASS, including PASS WITH FINDINGS, is PASS; any other word (e.g.
    "NOT EXECUTABLE", "BLOCKED") is UNKNOWN, and steps 2-3 are not tried.
 2. Else the first case-insensitive occurrence of "verdict" anywhere in a line ("verdicts" included), followed by
