@@ -1,4 +1,5 @@
-"""prices.py: the zone's one price table and lookup, shared by spend.py (carry split) and agg.py (call cost).
+"""prices.py: the zone's one price table and lookup, shared by spend.py (carry split), agg.py (call cost),
+calibrate.py (run cost, through agg.price) and normcost2.py (call_usd).
 
 Input, output and cache-hit rates for the 13 candidates come from the "Per model" table of
 /Users/bob/devlop/team-codeteam/design/Designer-Model/ledger/reports/how-to-call-models-2026-10-29.md.
