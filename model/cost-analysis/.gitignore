@@ -5,3 +5,5 @@ __pycache__/
 normcost2.out
 calibration.csv
 effort-curve.txt
+replay-pricing.json
+replay-pricing.csv
