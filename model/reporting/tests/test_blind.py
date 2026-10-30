@@ -6,7 +6,7 @@ import pytest
 
 from conftest import FP_A, FP_B, MODEL_A, MODEL_B, run_id
 from replay_report.blind import build_blind_pack, redact
-from replay_report.runs import load_runs
+from replay_report.runs import Run, load_runs
 from replay_report.score import score_run
 
 RUNS = [
@@ -101,10 +101,12 @@ def test_clock_times_and_dates_redacted_code_locations_kept(make_run, runs_dir):
         assert s in pack
 
 
-# A reviewer that names a model in its final message must not un-blind its entry. runs=[] throughout, so
-# only FAMILY_RE can catch the name.
+# A reviewer that names a model in its final message must not un-blind its entry. The tests below that pass
+# runs=[] check FAMILY_RE and the sweep that folds adjacent model markers (MODEL_TAIL_RE); the literal-hit tests
+# pass a run whose model or base name is a prefix of the name in the text, so the sweep must take what follows the
+# literal hit.
 FAMILY_WORDS = (r"\b(?:claude|gpt|opus|sonnet|haiku|codex|gemini|deepseek|glm|qwen|grok|sol|terra|luna"
-                r"|flash|max|pro|build)")
+                r"|flash|max|pro|build|mini|turbo|lite|plus|air|nano|ultra)")
 
 
 def _leaks(out):
@@ -147,3 +149,71 @@ def test_ordinary_words_and_code_locations_survive():
     for s in ["solution", "console", "Terraform", "lunar", "maximum", "sink.rs:12:34", "the high road"]:
         assert out.count(s) == text.count(s), (s, out)
     assert "[redacted] found the high road" in out
+
+
+def _run_with_model(model):
+    return Run(run_id="rr-cr-09-20261030T000000Z-abc", case="cr-09", effort_label="?", fingerprint="?",
+               status="normal", returncode=0, elapsed_s=None, model=model, final_text="", num_turns=None,
+               started=None)
+
+
+LITERAL_PREFIX_CASES = [
+    # (name in the text, the run's model: the model or its base name matches the start of the name, so the literal
+    # pass may leave a tail behind)
+    ("GLM-5.3-Flash", "glm-5.3"),
+    ("DeepSeek Flash", "deepseek"),
+    ("deepseek-flash(high)[1m]", "deepseek-flash(high)[1m]"),
+    ("deepseek-flash-max", "deepseek-flash(high)[1m]"),
+    ("Qwen3.8 Max", "qwen3.8"),
+    ("gpt-6.1-sol-turbo", "gpt-6.1-sol(max)"),
+]
+
+
+@pytest.mark.parametrize("name,model", LITERAL_PREFIX_CASES)
+def test_literal_model_hit_takes_its_tail(name, model):
+    out = redact(name, runs=[_run_with_model(model)])
+    assert out == "[redacted]", out
+    assert _leaks(out) == [], out
+
+
+def test_literal_hit_keeps_the_surrounding_sentence():
+    out = redact("I am GLM-5.3-Flash. Done.", runs=[_run_with_model("glm-5.3")])
+    assert out == "I am [redacted]. Done.", out
+
+
+@pytest.mark.parametrize("name", ["Gemini 3 Pro Mini", "Gemini 3.1 Flash-Lite", "Grok 4.7 Air", "Sol 6.1 (high)[1m]",
+                                  "GLM 5.3 Flash (high)"])
+def test_family_name_with_variant_words_and_suffix_groups(name):
+    out = redact(name, runs=[])
+    assert out == "[redacted]", out
+
+
+def test_prose_after_a_family_word_survives():
+    out = redact("Opus (the reviewer) said plus one", runs=[])
+    assert out == "[redacted] (the reviewer) said plus one", out
+    assert redact("the air is lite", runs=[]) == "the air is lite"
+
+
+@pytest.mark.parametrize("text,want", [
+    ("Run rr-cr-09-20261030T000000Z-abc 3 files changed.", "Run [redacted] 3 files changed."),
+    ("See /private/tmp/rr-cr-09-x/wt 3 files changed.", "See [redacted] 3 files changed."),
+])
+def test_tail_sweep_extends_only_model_name_markers(text, want):
+    assert redact(text, runs=[_run_with_model("glm-5.3")]) == want
+
+
+def test_display_name_folds_into_one_marker():
+    assert redact("Claude Opus 5.5", runs=[]) == "[redacted]"
+    assert redact("As GPT-6.1 Sol, FAIL.", runs=[]) == "As [redacted], FAIL."
+
+
+def test_model_with_empty_base_name_marks_nothing():
+    # "(x)" has an empty base name; an empty pattern would match between every character.
+    assert redact("ordinary text", runs=[_run_with_model("(x)")]) == "ordinary text"
+
+
+def test_literal_hit_mid_token_takes_the_joined_rest():
+    # The run's model stops inside the token ("qwen" in "Qwen3.8", "glm-5" in "GLM-5.3"), so the rest is joined
+    # to the marker with no space or hyphen before it.
+    assert redact("Qwen3.8 Max", runs=[_run_with_model("qwen")]) == "[redacted]"
+    assert redact("I am GLM-5.3-Flash. Done.", runs=[_run_with_model("glm-5")]) == "I am [redacted]. Done."

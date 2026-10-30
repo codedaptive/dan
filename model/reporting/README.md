@@ -137,10 +137,18 @@ run id (same seed and runs, same pack). Each entry has the case, the extracted v
 these replaced by `[redacted]`: every run id (and any `rr-...<stamp>...` id) and stamp; every fingerprint and any
 8+ hex prefix of one; `/private/tmp/rr...` and `/tmp/rr...` paths; each run's model string and base name (the model
 without `(...)` and `[...]`); model family words `claude|gpt|opus|sonnet|haiku|codex|gemini|deepseek|glm|qwen|grok`
-with the suffix joined to them, and `sol|terra|luna` as whole words; after either, each following token set off by a
-space, tab or hyphen that is a version (starting with a digit or `v` + digit: "Grok 4.7", "DeepSeek V4", "Sol 6.1")
-or one of the variant words `flash|max|pro|build` ("Qwen3.8 Max", "GLM 5.3 Flash"). The variant words are taken only
-right after a family name, its version or another variant word; elsewhere ("the max value") they stay; effort
+with the suffix joined to them, and `sol|terra|luna` as whole words; after either, any run of tail elements: a token
+set off by a space, tab or hyphen that is a version (starting with a digit or `v` + digit: "Grok 4.7", "DeepSeek V4",
+"Sol 6.1") or one of the whole variant words `flash|max|pro|build|mini|turbo|lite|plus|air|nano|ultra` ("Qwen3.8
+Max", "Gemini 3.1 Flash-Lite"), or a suffix group `(...)` or `[...]` with no whitespace inside, joined or after one
+space or tab ("Sol 6.1 (high)[1m]"). The variant words are taken only in such a tail; elsewhere ("the max value",
+"the air is lite") they stay, and a paren group with spaces inside is prose ("Opus (the reviewer) said" keeps
+"(the reviewer) said"). The model-string and family passes write a private placeholder, not `[redacted]`; a sweep
+then folds each placeholder with the rest of its token joined to it (the same joined suffix a family word takes,
+so a full stop survives) and the tail elements and placeholders right after it into one, which becomes
+`[redacted]`. So a run model that is a prefix of the name in the text ("glm-5.3" in "GLM-5.3-Flash", "qwen" in
+"Qwen3.8 Max") leaves no "-Flash" or "3.8 Max", and "Claude Opus 5.5" is one `[redacted]`; a run id, path or
+fingerprint marker is never extended ("[redacted] 3 files" keeps " 3 files"); effort
 labels in context (`(<label>)`, `<label> effort`, `effort <label>`, `--effort <label>`), and labels that are not
 ordinary words (e.g. `xhigh`) everywhere; ISO timestamps and
 `YYYYMMDDTHHMMSSZ` stamps; wall-clock times (`02:29`, `02:29:05`) with an `MM-DD` date directly before one
