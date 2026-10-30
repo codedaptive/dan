@@ -1392,6 +1392,16 @@ AUTO_MODE_ENVIRONMENT = [
 ]
 
 
+def compaction_point(t, window):
+    """Where a session compacts, for the zone guard's handoff point: the window, scaled by the team's
+    CLAUDE_AUTOCOMPACT_PCT_OVERRIDE when its [env] sets one (Bob, 2026-10-30: compact at 52% of 1M)."""
+    try:
+        pct = float((getattr(t, "env", None) or {}).get("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE", ""))
+    except ValueError:
+        return window
+    return int(window * pct / 100) if 0 < pct < 100 else window
+
+
 def default_ctx_window(model):
     """The context window Claude Code uses for a session when codeteam sets no
     autoCompactWindow (2026-10-25). The zone guard prompts the handoff at 70% of it.
@@ -1487,6 +1497,7 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
     if gpt_ctx and str(model or "").lower().startswith("gpt-"):
         env += f"export CLAUDE_CODE_MAX_CONTEXT_TOKENS='{int(gpt_ctx)}'\n"
     ctx_window = t.compact_window_of(name) or (int(gpt_ctx) if gpt_ctx and str(model or "").lower().startswith("gpt-") else default_ctx_window(model))
+    ctx_window = compaction_point(t, ctx_window)
     env += f"export CODETEAM_CTX_WINDOW='{ctx_window}'\n"
     env += f'export PATH="{TOOL_DIR}/bin:$PATH"\n'
     if name in team_lanes:

@@ -32,10 +32,6 @@ gate = "/opt/homebrew/bin/python3 -m pytest -q v2/tests && /opt/homebrew/bin/pyt
 
 # Codeteam side. The orchestrator owns what no lane does: teams/ (the live manifests; changed only with Bob's
 # go-ahead), mcp.json, windows.toml and the root files.
-# Auto-compaction at 52% of the 1M window (Bob, 2026-10-30: the context is less effective once it is 40-60% full).
-# The model's window stays 1M; this only sets where compaction starts. Subagents inherit it. Sessions pick it up when they start.
-compact_window = 520000
-
 [[lanes]]
 name = "v2"
 path = "v2"
@@ -110,3 +106,6 @@ permission_mode = "bypassPermissions"
 # codeteam v2 (herdr) runs this team.
 [v2]
 herdr_session = "codeteam"
+
+[env]
+CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # compact at 52% of the 1M window; the window stays 1M (Bob, 2026-10-30; decision 88)

@@ -28,10 +28,6 @@ guard = "Kong"
 guard_per = "feature"
 branch_allow = ["unit/*"]
 
-# Auto-compaction at 52% of the 1M window (Bob, 2026-10-30: the context is less effective once it is 40-60% full).
-# The model's window stays 1M; this only sets where compaction starts. Subagents inherit it. Sessions pick it up when they start.
-compact_window = 520000
-
 [[assistants]]
 name = "Designer-Forge"
 role = "designer"
@@ -48,6 +44,7 @@ permission_mode = "auto"
 mootx01-ce-sdk = "~/devlop/mootx01-ce-sdk"
 
 [env]
+CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # compact at 52% of the 1M window; the window stays 1M (Bob, 2026-10-30; decision 88)
 # A package lane's zone tests. SwiftPM until the tooling lane's xcodebuild proof (ruling 8).
 ZONE_TEST = "cd $(ZONE) && swift test"
 ZONE_TEST_FLAGS = "--cached --single --timeout 5400"

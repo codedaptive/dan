@@ -50,10 +50,6 @@ sleep_clean = "make clean"
 start_lanes_in_batches = 10
 
 
-# Auto-compaction at 52% of the 1M window (Bob, 2026-10-30: the context is less effective once it is 40-60% full).
-# The model's window stays 1M; this only sets where compaction starts. Subagents inherit it. Sessions pick it up when they start.
-compact_window = 520000
-
 [[lanes]]
 glob = "packages/kits/*"
 role = "zone"
@@ -143,6 +139,7 @@ lanes = ["ConvergenceKit", "VaultKit", "LocusKit"]
 # Every team-moot session's shell (launch script exports), 2026-10-23.
 
 [env]
+CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # compact at 52% of the 1M window; the window stays 1M (Bob, 2026-10-30; decision 88)
 # Fork mode off (Bob, 2026-10-28; docs/design/subagent-waiting.md). Claude Code 2.1.232+ turns fork mode on by
 # default in interactive sessions: every Agent call starts in the background and the run_in_background option is
 # removed, so request leads and coders could not wait for their children inside their turn. With fork mode off,
