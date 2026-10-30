@@ -14,11 +14,13 @@ claude_source = "/Users/bob/devlop/team-codegraph/team/claude"
 orc_agent = "repo-orchestrator"
 lane_agent = "zone-coordinator"
 lane_coder = "zone-coordinator"
-model = "claude-opus-5-5"
-orc_model = "claude-opus-5-5"     # the repo orchestrator runs on Opus (Bob, 2026-10-27)
+model = "gpt-6.1-sol(xhigh)"   # 2026-10-30 (Bob): the whole team on Sol xhigh; Claude quota is out
+orc_model = "gpt-6.1-sol(xhigh)"
 effort = "xhigh"
-lane_model = "claude-opus-5-5"    # as moot's lanes
-lane_effort = "medium"
+# gpt-* through MiniLLM: Claude Code assumes 200k (and caps subagents) unless told the real window.
+gpt_context_tokens = 1000000
+lane_model = "gpt-6.1-sol(xhigh)"
+lane_effort = "xhigh"
 lane_permission_mode = "bypassPermissions"
 orc_permission_mode = "bypassPermissions"
 max_awake_lanes = 4
@@ -32,6 +34,13 @@ gate = "npx --no-install tsc --noEmit -p ."
 
 [env]
 DO_NOT_TRACK = "1"            # CodeGraph's telemetry off (mission: no code change needed)
+# 2026-10-30: nothing in this team may fall back to a Claude model (quota out): the opus/sonnet/haiku aliases,
+# Claude Code's own small background calls and every subagent all go to Sol.
+ANTHROPIC_DEFAULT_OPUS_MODEL = "gpt-6.1-sol(xhigh)"
+ANTHROPIC_DEFAULT_SONNET_MODEL = "gpt-6.1-sol(xhigh)"
+ANTHROPIC_DEFAULT_HAIKU_MODEL = "gpt-6.1-sol(xhigh)"
+ANTHROPIC_SMALL_FAST_MODEL = "gpt-6.1-sol(xhigh)"
+CLAUDE_CODE_SUBAGENT_MODEL = "gpt-6.1-sol(xhigh)"
 
 # Zones (Bob, 2026-10-29). Function lanes over the whole repo, walled to the paths they own. Paths nobody owns are
 # upstream's and read-only: src/extraction + codegraph-kernel, src/ui + src/ui-server + ui, src/installer,
@@ -69,7 +78,8 @@ job = "Fleet, outside the fork's code: packaging and the pinned version (1.6.2-s
 name = "Designer-Codegraph"
 role = "designer"
 agent = "repo-designer"
-effort = "medium"
+model = "gpt-6.1-sol(xhigh)"
+effort = "xhigh"
 job = "Designer: works with Bob on CodeGraph's design, the mission, specs and rulings; hands decisions to Orc-Codegraph in writing"
 tier = "design"
 permission_mode = "bypassPermissions"
@@ -77,7 +87,8 @@ permission_mode = "bypassPermissions"
 [[assistants]]
 name = "Kong"
 agent = "spec-guard"
-effort = "medium"
+model = "gpt-6.1-sol(xhigh)"
+effort = "xhigh"
 job = "Guard: reviews each exchange push against the mission and the zone's walls, and checks that a squash covers one feature, carries its Feature: trailer, and keeps edits to upstream files at hook-in points"
 tier = "exchange"
 permission_mode = "bypassPermissions"
