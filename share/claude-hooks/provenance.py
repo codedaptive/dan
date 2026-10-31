@@ -72,8 +72,10 @@ def main():
     if not gd: return 0
     p, recs = load(gd)
     if ev == "PreToolUse":
-        if not recs: return 0
         groups = []
+        if not recs:  # edited by Bash (sed, scripts) or nothing recorded: the committer is the writer
+            recs = [{"agent": agent or os.environ.get("CODETEAM_SESSION", "session"), "model": agent_model(agent, top),
+                     "effort": (d.get("effort") or {}).get("level", "")}]
         for r in recs:
             g = (r["agent"], r.get("model", ""), r.get("effort", ""))
             if g not in groups: groups.append(g)
@@ -83,6 +85,8 @@ def main():
         br = git(wd, "rev-parse", "--abbrev-ref", "HEAD")
         if br: tr += ["--trailer", f"Worktree: {br}"]
         add = " " + " ".join(shlex.quote(x) for x in tr)
+        # the model may not write its own provenance
+        cmd = re.sub(r"""\s--trailer[\s=]+(?:'(?:Agent|Model|Effort|Worktree)\s*[:=][^']*'|"(?:Agent|Model|Effort|Worktree)\s*[:=][^"]*"|(?:Agent|Model|Effort|Worktree)[:=]\S*)""", "", cmd, flags=re.I)
         new = re.sub(r"(\bgit\b(?:\s+(?:-C|-c)\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+commit\b)", lambda m: m.group(1) + add, cmd, count=1)
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": {**inp, "command": new}}}))
         return 0

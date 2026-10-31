@@ -615,6 +615,8 @@ Not taken: file-header comments naming the model (the model writes them, so it c
 churn diffs); instructions in agent files (not mechanical); a git commit-msg hook (doesn't know agent or effort,
 and `--no-verify` skips it); a Stop hook that blocks (adds turns and context).
 
-Limits: commits made outside Claude Code tools (a human, or codeteam's own git calls) get no trailers.
-Edits made by Bash (sed, scripts) aren't attributed to a file, but the commit still gets the committing agent's
-trailers only if that agent edited something with an edit tool.
+- Any Agent/Model/Effort/Worktree `--trailer` the model writes itself is removed from the command first.
+- When nothing was recorded (files edited by Bash, sed or scripts), the committing agent is stamped.
+
+Limits: commits made outside Claude Code tools (a human, or codeteam's own git calls) get no trailers. A model
+could still type "Agent: x" lines at the end of its `-m` message; ours are always present beside them.
