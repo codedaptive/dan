@@ -608,7 +608,16 @@ and security bugs come from.
   - PostToolUse Bash drops records for files that are committed.
 - `codeteam accept` copies each distinct Agent/Model/Effort set from the branch's unit commits onto the squash,
   next to `Request:` and `Worktree:`.
-- Tested: a real `claude -p --agent port-coder-1` session produced
+- Model is the one actually sent to the API: the latest `api-request` record in the agent's own transcript (subagents:
+  `<session>/subagents/agent-<agent_id>.jsonl`), written before the tools run. The agent file's `model:` is only the
+  fallback. The manifest's lane/orc models and a lead's per-call model override the agent file, so it can't be trusted.
+- The commit's directory is `git -C <dir>`, else the last `cd <dir>` before the commit, so a coder that runs
+  `cd <worktree> && git commit` gets that worktree's records and branch.
+- Registration is automatic: catalog v4 `generate.py --install` (and `all --install`) adds any missing effort-mode or
+  provenance hook to the team's settings.json, archiving it first. A rebuilt or new v4 team can't come up without it.
+- Tested live with claude-home: a lead (sonnet) started port-coder-1 (agent file: haiku) with model sonnet, in a
+  worktree, using `cd … && git -c … commit`; the commit got `Agent: port-coder-1 / Model: claude-sonnet-5-5 /
+  Effort: low / Worktree: worktree-u1`. Earlier: a real `claude -p --agent port-coder-1` session produced
   `Agent: port-coder-1 / Model: claude-haiku-5-5 / Effort: medium / Worktree: main`.
 
 Not taken: file-header comments naming the model (the model writes them, so it can skip or fake them, and they

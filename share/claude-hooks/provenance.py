@@ -35,6 +35,37 @@ def agent_model(agent, project):
             if m: return m.group(1)
     return ""
 
+def transcript_model(d):
+    """The model that actually answered, from the agent's own transcript: subagents write to
+    <session>/subagents/agent-<agent_id>.jsonl beside the session transcript."""
+    t = d.get("transcript_path") or ""
+    if d.get("agent_id") and t:
+        t = os.path.join(t[:-6] if t.endswith(".jsonl") else t, "subagents", f"agent-{d['agent_id']}.jsonl")
+    try:
+        with open(t, "rb") as fh:
+            fh.seek(0, 2); n = fh.tell(); fh.seek(max(0, n - 262144))
+            lines = fh.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return ""
+    # The latest API call's model (an `api-request` record, written before the tools run), else the latest reply's.
+    for l in reversed(lines):
+        if '"api-request"' not in l and '"assistant"' not in l: continue
+        try: r = json.loads(l)
+        except ValueError: continue
+        if r.get("type") == "api-request":
+            m = (r.get("params") or {}).get("model")
+        elif r.get("type") == "assistant":
+            m = (r.get("message") or {}).get("model")
+        else:
+            continue
+        if m and m != "<synthetic>": return m
+    return ""
+
+def who(d, agent, project):
+    return {"agent": agent or os.environ.get("CODETEAM_SESSION", "session"),
+            "model": transcript_model(d) or agent_model(agent, project),
+            "effort": (d.get("effort") or {}).get("level", "")}
+
 def load(gd):
     p = os.path.join(gd, "codeteam-provenance.jsonl")
     out = []
@@ -45,13 +76,22 @@ def load(gd):
     return p, out
 
 def commit_dir(cmd, cwd):
+    """The directory the commit runs in: `git -C <dir>`, else the last `cd <dir>` before it, else cwd."""
+    g = re.search(r"\bgit\b(?:\s+(?:-C|-c)\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+commit\b", cmd)
+    pre = cmd[:g.start()] if g else cmd
+    cds = re.findall(r"(?:^|[;&|(]\s*)cd\s+(\S+)", pre)
+    if cds:
+        cwd = os.path.join(cwd, os.path.expanduser(cds[-1].strip("'\"")))
+    return _git_c_dir(cmd, cwd)
+
+def _git_c_dir(cmd, cwd):
     m = re.search(r"\bgit\b(?:\s+(?:-c\s+\S+|--?[\w-]+(?:=\S+)?))*\s+-C\s+(\S+)(?:\s+(?:-c\s+\S+|--?[\w-]+(?:=\S+)?))*\s+commit\b", cmd)
     return os.path.join(cwd, os.path.expanduser(m.group(1).strip("'\""))) if m else cwd
 
 def main():
     d = json.load(sys.stdin)
     if os.environ.get("CODETEAM_PROVENANCE_DEBUG"):
-        open(os.environ["CODETEAM_PROVENANCE_DEBUG"], "a").write(json.dumps({k: d.get(k) for k in ("hook_event_name", "tool_name", "agent_type", "cwd")}) + "\n")
+        open(os.environ["CODETEAM_PROVENANCE_DEBUG"], "a").write(json.dumps({k: v for k, v in d.items() if k not in ("tool_input", "tool_response")}) + "\n")
     ev, tool = d.get("hook_event_name"), d.get("tool_name")
     inp = d.get("tool_input") or {}; cwd = d.get("cwd") or os.getcwd()
     agent = d.get("agent_type") or ""
@@ -61,8 +101,7 @@ def main():
         f = os.path.realpath(f if os.path.isabs(f) else os.path.join(cwd, f))
         gd, top = gitdir_of(f)
         if not gd: return 0
-        rec = {"f": os.path.relpath(f, top), "agent": agent or os.environ.get("CODETEAM_SESSION", "session"),
-               "model": agent_model(agent, top), "effort": (d.get("effort") or {}).get("level", "")}
+        rec = {"f": os.path.relpath(f, top), **who(d, agent, top)}
         with open(os.path.join(gd, "codeteam-provenance.jsonl"), "a") as fh:
             fh.write(json.dumps(rec) + "\n")
         return 0
@@ -74,8 +113,7 @@ def main():
     if ev == "PreToolUse":
         groups = []
         if not recs:  # edited by Bash (sed, scripts) or nothing recorded: the committer is the writer
-            recs = [{"agent": agent or os.environ.get("CODETEAM_SESSION", "session"), "model": agent_model(agent, top),
-                     "effort": (d.get("effort") or {}).get("level", "")}]
+            recs = [who(d, agent, top)]
         for r in recs:
             g = (r["agent"], r.get("model", ""), r.get("effort", ""))
             if g not in groups: groups.append(g)
