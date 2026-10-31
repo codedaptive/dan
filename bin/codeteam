@@ -1499,6 +1499,9 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
     ctx_window = t.compact_window_of(name) or (int(gpt_ctx) if gpt_ctx and str(model or "").lower().startswith("gpt-") else default_ctx_window(model))
     ctx_window = compaction_point(t, ctx_window)
     env += f"export CODETEAM_CTX_WINDOW='{ctx_window}'\n"
+    # The model and effort the session launched with, for the effort-mode hook (2026-10-31).
+    env += f"export CODETEAM_MODEL='{model or ''}'\n"
+    env += f"export CODETEAM_EFFORT='{t.effort_of(name) or ''}'\n"
     env += f'export PATH="{TOOL_DIR}/bin:$PATH"\n'
     if name in team_lanes:
         env += f"export CODETEAM_ZONE='{team_lanes[name].get('path', '')}'\n"

@@ -580,3 +580,14 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
     - bench gets a product role, bench-runner (runs one recorded benchmark step with smoke, receipts and caps), started
       by coordinators and leads.
     All three teams are halted; nothing runs until Bob starts them. Made in the desktop chat with Bob.
+97. **Effort modes for the designer and the orchestrator** (Bob, 2026-10-31: "implement only for designer and
+    orchestrator and the levels should be based on the Model"). share/claude-hooks/effort-mode.py, registered for
+    SessionStart, UserPromptSubmit and Stop in the v4 teams' settings (moot, forge, bench, fulcrum, tessera). It reads
+    team/claude/hooks/effort-ladders.json (catalog v4 effort/ladders.csv: role x model family x level -> mode and
+    text; Opus rows for repo-designer and repo-orchestrator so far). SessionStart gives the launch level's mode (new
+    CODETEAM_MODEL and CODETEAM_EFFORT in every session's environment, v1 and v2); UserPromptSubmit reminds the session
+    of its mode and tag; Stop sees the effort in use and, when it changed, holds the stop once and hands over the new
+    mode. Roles or model families with no ladder are left alone. Tested with claude-home on a scratch session: launch
+    low gave RD-chat with its [Mode: RD-chat] tag; running at high, the Stop hook switched it to RD-away.
+    - Not taken: rungs for dispatched agents (Bob: over-built; effort means different things on different models and
+      would confound auditions), automatic cascades (Bob sets the designer's and orchestrator's effort himself).
