@@ -7,10 +7,16 @@ base = "main"
 lane_branch_prefix = "lane/"
 worktree_root = "~/devlop/team-bench"
 claude_source = "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x/.claude"
-orc_agent = "skippy-orchestrate"
-lane_agent = "bilby-coordinate"
-lane_coder = "bilby-bench"        # 2026-10-24: the bench agent (agents/bilby-bench.md), as aimodel has bilby-lab
-model = "claude-opus-5-5"
+# Agent catalog v4 (2026-10-31): the v4 roles (product bench); the old skippy/bilby personas are in
+# team/claude/archive-before-v4-2026-10-31. Models: Bob's models.csv, Claude family only.
+orc_agent = "repo-orchestrator"
+lane_agent = "zone-coordinator"
+lane_coder = "zone-coordinator"
+model = "claude-sonnet-5-5"
+orc_model = "claude-sonnet-5-5"
+effort = "xhigh"
+lane_model = "claude-sonnet-5-5"
+lane_effort = "high"
 # Terminal profiles: orchestrator and assistants, lanes.
 leadership_profile = "Pro"
 workcrew_profile = "Pro"
@@ -30,6 +36,9 @@ MOOT_SWIFT_XCODE = "1"
 # make zone-test (codeteam zone.mk) for the harness zone: its own suite, through the test record
 # (a repeat on unchanged code answers from the record).
 ZONE_TEST = "make --no-print-directory -C harness-public test"
+# make zone-test-one: the harness's own test-one (the repo root has none). DIR is harness-public[/<suite>];
+# SWIFT_TEST_ARGS / CARGO_TEST_ARGS become its FILTER (and stay in the record's key).
+ZONE_TEST_ONE_CMD = "make --no-print-directory -C harness-public test-one DIR=$(or $(patsubst harness-public/%,%,$(filter harness-public/%,$(DIR))),.) FILTER=\"$(strip $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS))\""
 
 # The clone lives in the team folder. The two non-Git support folders stay at their
 # known locations in ~/devlop; the team folder and every session folder link to them.

@@ -11,17 +11,20 @@ integration = "integration"
 worktree_root = "~/devlop/team-fulcrum"
 # The team's .claude starts from team-moot's: the zone-guard hooks, the catalog's agents and rules.
 claude_source = "/Users/bob/devlop/team-moot/team/claude"
-orc_agent = "skippy-orchestrate"
-lane_agent = "bilby-coordinate"
+# Agent catalog v4 (2026-10-31): the v4 roles (product fulcrum); the old skippy/bilby personas are in
+# team/claude/archive-before-v4-2026-10-31. Models: Bob's models.csv, Claude family only.
+orc_agent = "repo-orchestrator"
+orc_model = "claude-sonnet-5-5"
+lane_agent = "zone-coordinator"
 lane_model = "claude-sonnet-5-5"
-lane_coder = "bilby-zone-sonnet-5-5-high"
+lane_coder = "zone-coordinator"
 lane_effort = "high"
 lane_permission_mode = "auto"
 orc_permission_mode = "bypassPermissions"
 # Auto-compaction: 52% of the 1M window by percentage, in [env] (Bob, 2026-10-30; decision 88). Was 300k by tokens.
 lane_branch_prefix = "lane/"
 model = "claude-opus-5-5"
-effort = "high"
+effort = "xhigh"   # the orchestrator's effort (orc_model Sonnet xhigh per the CSV); assistants set their own
 builder = "Nagatha"
 guard = "Kong"
 guard_per = "feature"
@@ -46,6 +49,9 @@ ZONE_TEST_FLAGS = "--cached --single --timeout 5400"
 ZONE_KEY_DIRS = "../moot-pin"
 # A package lane's zone tests (make zone-test): its package through xcodebuild and the cache.
 ZONE_TEST = "python3 /Users/bob/devlop/codeteam/bin/swift-test-xcode $(ZONE)"
+# make zone-test-one (the real repo's Makefile has no test-one and is never edited; catalog v4, 2026-10-31):
+# one package through swift-test-xcode, with SWIFT_TEST_ARGS (e.g. --filter X).
+ZONE_TEST_ONE_CMD = "python3 /Users/bob/devlop/codeteam/bin/swift-test-xcode $(DIR) $(SWIFT_TEST_ARGS)"
 
 [[lanes]]
 name = "FulcrumKit"
@@ -100,14 +106,18 @@ job = "Tooling: owns the build and developer tooling: scripts/, the Makefile and
 
 [[assistants]]
 name = "Kong"
-agent = "kong-opus-5-5-medium"
+agent = "spec-guard"   # catalog v4 (was kong-opus-5-5-medium)
+model = "claude-opus-5-5"
+effort = "medium"
 job = "Guard and auditor: reviews exchange pushes against the specs"
 tier = "exchange"
 permission_mode = "auto"
 
 [[assistants]]
 name = "Nagatha"
-agent = "nagatha-opus-5-5-medium"
+agent = "integration-builder"   # catalog v4 (was nagatha-opus-5-5-medium)
+model = "claude-opus-5-5"
+effort = "medium"
 job = "Builder: puts integration in order, promotes to develop"
 tier = "integration"
 permission_mode = "bypassPermissions"

@@ -6,7 +6,7 @@ base = "develop"
 exchange = "exchange"
 integration = "integration"
 worktree_root = "~/devlop/team-forge"
-# Seeded once from Forge's own Claude config; move to agent-catalog output when the team settles.
+# Seeded once from Forge's own Claude config. From 2026-10-31 team/claude comes from agent catalog v4 (product forge).
 claude_source = "/Users/bob/devlop/forge/.claude"
 orc_agent = "repo-orchestrator"   # 2026-10-27: the catalog role (was the local skippy-orchestrate persona); forge specifics are in rules/product.md
 lane_agent = "zone-coordinator"   # 2026-10-27: the catalog role (was bilby-coordinate)
@@ -45,8 +45,11 @@ mootx01-ce-sdk = "~/devlop/mootx01-ce-sdk"
 
 [env]
 CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # compact at 52% of the 1M window; the window stays 1M (Bob, 2026-10-30; decision 88)
-# A package lane's zone tests. SwiftPM until the tooling lane's xcodebuild proof (ruling 8).
-ZONE_TEST = "cd $(ZONE) && swift test"
+# A package lane's zone tests. SwiftPM until the tooling lane's xcodebuild proof (ruling 8). Estate opens stay ephemeral.
+ZONE_TEST = "cd $(ZONE) && MOOTX01_ESTATE_LIFETIME=ephemeral swift test"
+# make zone-test-one (Forge's Makefile has no test-one yet; catalog v4, 2026-10-31): a package DIR runs its own
+# swift test; a root-package zone runs the root package filtered to <Zone>Tests unless SWIFT_TEST_ARGS says otherwise.
+ZONE_TEST_ONE_CMD = "if [ -f $(DIR)/Package.swift ]; then cd $(DIR) && MOOTX01_ESTATE_LIFETIME=ephemeral swift test $(SWIFT_TEST_ARGS); else MOOTX01_ESTATE_LIFETIME=ephemeral swift test $(or $(SWIFT_TEST_ARGS),--filter $(notdir $(DIR))Tests); fi"
 ZONE_TEST_FLAGS = "--cached --single --timeout 5400"
 
 [[lanes]]
@@ -55,8 +58,8 @@ path = "Sources/ForgeCore"
 role = "zone"
 owns = ["Tests/ForgeCoreTests", "Sources/ForgeSpawnShim", "Workflows"]
 job = "ForgeCore: daemon, estate, dispatch, harness, fleet and MCP server logic; its tests; the spawn shim; the workflow templates it deploys."
-# In the root package: built and tested through the Makefile's zone targets (the tooling lane's first feature).
-test = "make --no-print-directory test-one DIR=$(ZONE)"
+# In the root package (the Makefile has no test-one yet: the tooling lane's first feature).
+test = "MOOTX01_ESTATE_LIFETIME=ephemeral swift test --filter ForgeCoreTests"
 
 [[lanes]]
 name = "ForgeApp"
@@ -71,7 +74,7 @@ owns = ["Sources/ForgeTerminalBridge", "Tests/ForgeTerminalBridgeTests",
         "Sources/ForgeDemoDaemonGate", "Sources/ForgeDemoFleetDeploy",
         "Sources/ForgeDemoDecomposer", "Plugins", "assets"]
 job = "ForgeApp: the GUI, the terminal bridge, and every executable front end (daemon, MCP servers, signals, tools, demo gates) with the command plugin."
-test = "make --no-print-directory test-one DIR=$(ZONE)"
+test = "MOOTX01_ESTATE_LIFETIME=ephemeral swift test --filter ForgeTerminalBridgeTests"
 
 [[lanes]]
 name = "AnvilKit"
@@ -101,9 +104,9 @@ permission_mode = "auto"
 
 [[assistants]]
 name = "Nagatha"
-agent = "integration-builder"   # 2026-10-27: the catalog role (roster v3 K4: sol-6.1-xhigh)
-model = "gpt-6.1-sol(xhigh)"
-effort = "xhigh"
+agent = "integration-builder"   # catalog v4 (2026-10-31): Claude family only, opus-medium (the CSV's fallback for its Sol seat)
+model = "claude-opus-5-5"
+effort = "medium"
 job = "Builder: puts integration in order, promotes to develop"
 tier = "integration"
 permission_mode = "bypassPermissions"

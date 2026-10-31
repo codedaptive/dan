@@ -556,3 +556,27 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
       rule; on hold with the CodeGraph work), team-codegraph and team-codeteam (still on the old catalog build while
       they finish their work), the old catalog itself (build/claude stays for them).
     Made in the desktop chat with Bob.
+96. **forge, bench and fulcrum on agent catalog v4** (Bob, 2026-10-31: "walk through converting these three ... save/archive
+    the old control files"). Each team's team/claude/agents now link to catalog v4's build for its product (forge 20
+    agents, bench 18, fulcrum 19); skills and rules are copies from that build. The old agents, skills, rules, settings,
+    commands, hooks and the manifest as it was are in each team's team/claude/archive-before-v4-2026-10-31/.
+    - **zone-test-one everywhere:** zone.mk gained ZONE_TEST_ONE_CMD (default: the repo's make test-one, d5ad33c);
+      none of the three repos has test-one, so each manifest sets the command in [env]: forge swift test per package
+      or the root package filtered to <Zone>Tests, with MOOTX01_ESTATE_LIFETIME=ephemeral (forge's lanes had called a
+      test-one that does not exist); bench the harness's own test-one with SWIFT_TEST_ARGS/CARGO_TEST_ARGS as its
+      FILTER; fulcrum codeteam's swift-test-xcode on the package. Not taken: editing the repos' Makefiles (fulcrum is
+      never touched; forge's and bench's are their lanes' work).
+    - **Manifests:** v4 agent names (repo-orchestrator, zone-coordinator, spec-guard, integration-builder) in place of
+      skippy-orchestrate, bilby-coordinate, bilby-bench, kong-opus-5-5-medium, nagatha-opus-5-5-medium; Bob's
+      models.csv in the Claude family: orchestrators Sonnet xhigh, lanes Sonnet high, Kong and Nagatha Opus medium
+      (forge's Nagatha was Sol xhigh). forge's ForgeCore and ForgeApp lane tests: swift test filtered to their test
+      targets.
+    - **fulcrum's CLAUDE.md is excluded for the team** (claudeMdExcludes in team-fulcrum's settings: the team's
+      worktrees and the base checkout): 25 KB of an older dispatch protocol that codeteam replaced, in a repo that is
+      never edited. Its product facts moved to catalog v4 products/fulcrum (product.md, fulcrum-architecture skill).
+      Not taken: leaving it loaded beside the v4 files.
+    - **Settings:** graft's five dead hook entries and mcp__graft__ removed from fulcrum's, bench's and moot's
+      settings.json (moot's was not copied first; its archive has a note listing exactly what went).
+    - bench gets a product role, bench-runner (runs one recorded benchmark step with smoke, receipts and caps), started
+      by coordinators and leads.
+    All three teams are halted; nothing runs until Bob starts them. Made in the desktop chat with Bob.
