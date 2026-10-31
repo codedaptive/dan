@@ -591,3 +591,30 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
     low gave RD-chat with its [Mode: RD-chat] tag; running at high, the Stop hook switched it to RD-away.
     - Not taken: rungs for dispatched agents (Bob: over-built; effort means different things on different models and
       would confound auditions), automatic cascades (Bob sets the designer's and orchestrator's effort himself).
+
+## 99. Provenance trailers on every agent commit (2026-10-31, Designer-Model, at Bob's request)
+
+Bob: "make sure it always happens and the models don't cheat." A mechanical ledger to judge, over time, where rework
+and security bugs come from.
+
+- `share/claude-hooks/provenance.py`, registered in the moot, forge, bench, fulcrum and tessera team settings
+  (each archived as `settings.json.before-provenance-2026-10-31`).
+  - PostToolUse Edit/Write/MultiEdit/NotebookEdit records file, agent, model (from the agent file), and effort
+    in `<gitdir>/codeteam-provenance.jsonl`. It prints nothing, so it adds nothing to context.
+  - PreToolUse Bash rewrites any `git … commit` (including `git -c … commit` and `git -C dir commit`) to add
+    `--trailer Agent/Model/Effort` for each distinct writer of the uncommitted files, plus `Worktree`.
+    It is applied by Claude Code before the command runs: the model doesn't write the trailers, can't
+    leave them out, and its own `--trailer` doesn't suppress ours. `--no-verify` doesn't affect it.
+  - PostToolUse Bash drops records for files that are committed.
+- `codeteam accept` copies each distinct Agent/Model/Effort set from the branch's unit commits onto the squash,
+  next to `Request:` and `Worktree:`.
+- Tested: a real `claude -p --agent port-coder-1` session produced
+  `Agent: port-coder-1 / Model: claude-haiku-5-5 / Effort: medium / Worktree: main`.
+
+Not taken: file-header comments naming the model (the model writes them, so it can skip or fake them, and they
+churn diffs); instructions in agent files (not mechanical); a git commit-msg hook (doesn't know agent or effort,
+and `--no-verify` skips it); a Stop hook that blocks (adds turns and context).
+
+Limits: commits made outside Claude Code tools (a human, or codeteam's own git calls) get no trailers.
+Edits made by Bash (sed, scripts) aren't attributed to a file, but the commit still gets the committing agent's
+trailers only if that agent edited something with an edit tool.

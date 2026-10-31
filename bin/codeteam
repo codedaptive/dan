@@ -2734,6 +2734,26 @@ def _in_lane(t, lb, branch, wid):
     return not changed or not (changed & names(lb, tip))
 
 
+def unit_provenance(lw, branch):
+    """The Agent/Model/Effort trailers that share/claude-hooks/provenance.py put on the branch's unit
+    commits, each distinct set once, so the squash keeps who wrote the request (Bob, 2026-10-31)."""
+    log = out(lw, "log", f"HEAD..refs/heads/{branch}", "--no-merges",
+              "--format=%x00%(trailers:key=Agent,key=Model,key=Effort,unfold)")
+    seen, lines = set(), []
+    for rec in log.split("\0"):
+        cur = {}
+        for l in rec.splitlines() + ["Agent: "]:
+            k, _, v = l.partition(": ")
+            if k == "Agent" and cur.get("Agent"):
+                key = (cur["Agent"], cur.get("Model", "unknown"), cur.get("Effort", "unknown"))
+                if key not in seen:
+                    seen.add(key); lines += [f"Agent: {key[0]}", f"Model: {key[1]}", f"Effort: {key[2]}"]
+                cur = {}
+            if k in ("Agent", "Model", "Effort") and v.strip():
+                cur[k] = v.strip()
+    return "".join(l + "\n" for l in lines)
+
+
 def cmd_accept(t: Team, args):
     """A lane's accept step (2026-10-24): squash a finished request worktree's branch into the
     lane's standing worktree and commit it with the trailers `Request: <feature>` and
@@ -2759,7 +2779,7 @@ def cmd_accept(t: Team, args):
     if not git(lw, "diff", "--cached", "--name-only").stdout.strip():
         sys.exit(f"nothing to accept: {b} is already on {t.prefix + args.lane}")
     body = (args.body.strip() + "\n\n") if args.body else ""
-    msg = f"{args.message.strip()}\n\n{body}Request: {f}\nWorktree: {wid}\n"
+    msg = f"{args.message.strip()}\n\n{body}Request: {f}\nWorktree: {wid}\n{unit_provenance(lw, b)}"
     with tempfile.NamedTemporaryFile("w", delete=False, suffix=".msg") as fh:
         fh.write(msg)
     try:
