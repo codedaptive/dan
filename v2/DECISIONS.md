@@ -545,3 +545,14 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
     plus a starting product.md (mission, charter, spec, test calls), team-layout.md, codeteam's hooks and the
     status-line metrics helper. Not set: moot as a pinned path dependency (the mission pins PersistenceKit, QueueKit
     and CorpusKit to a moot commit; Bob or the orchestrator picks the commit). Not started: HALTED until Bob says.
+95. **team-moot on agent catalog v4** (Bob, 2026-10-31: "let's get moot updated"). moot's team/claude/agents now
+    link to simple-machines-docs/shared/agent_catalog/v4/build/moot (24 agents); its skills (19, small, one per tool
+    or craft, plus moot's own: moot-ports, moot-docs, moot-house-style, moot-make, moot-memory) and rules (global,
+    product, team-layout; about 5 KB, was 48 KB) are copies from that build. The old agents, skills and rules are in
+    team/claude/archive-before-v4-2026-10-31/. Nagatha moves to claude-opus-5-5 medium (Claude family only; was
+    gpt-6.1-sol xhigh). Sessions get their skills built into their agent file (a session started with --agent
+    doesn't preload skills:). moot is HALTED; it takes effect when its sessions start.
+    - Not changed: codeteam's roles/*.md (the session role text, still with v1's watcher lines and no no-ceremony
+      rule; on hold with the CodeGraph work), team-codegraph and team-codeteam (still on the old catalog build while
+      they finish their work), the old catalog itself (build/claude stays for them).
+    Made in the desktop chat with Bob.

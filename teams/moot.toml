@@ -92,9 +92,9 @@ permission_mode = "auto"
 
 [[assistants]]
 name = "Nagatha"
-agent = "integration-builder"   # 2026-10-25 v3 K4: sol-6.1-xhigh
-model = "gpt-6.1-sol(xhigh)"
-effort = "xhigh"
+agent = "integration-builder"   # catalog v4 (2026-10-31): Claude family only, opus-medium (the CSV's fallback for its Sol seat)
+model = "claude-opus-5-5"
+effort = "medium"
 job = "Builder: puts integration in order, promotes to develop"
 tier = "integration"
 permission_mode = "bypassPermissions"
