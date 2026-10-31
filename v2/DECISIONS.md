@@ -535,3 +535,13 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
     settings.json lost its five graft hooks. All frontmatter and code fences checked; the folder before is
     team-aimodel/team/claude-before-degraft-2026-10-30/. The harness rule in role files (92) no longer names graft
     either. Subagents get the new files at their next start; Orc-Aimodel's own agent text at its next restart.
+94. **team-tessera set up, HALTED** (Bob, 2026-10-30: a new team for ~/devlop/tessera, the Rust rewrite of
+    CodeGraph; lanes extract, store, resolve, sync, server, tools, parity as he gave them). One crate with no src/
+    yet, so every lane is a function lane ("." with owns: its src/<module> and tests/<module>); the orchestrator
+    owns Cargo.toml, src/lib.rs and kernel/. Orc-Tessera and Designer-Tessera (repo-designer, the design tier,
+    i.e. the base checkout); no guard, as Bob listed none. Models from his models.csv as codegraph (Orc Sonnet xhigh,
+    lanes Sonnet high, designer Opus medium); lane cap 4. Gate: `cargo check --all-targets` once Cargo.toml exists.
+    The claude home has COPIES of the catalog's agents, rules and two skills (not links), for Bob to customize,
+    plus a starting product.md (mission, charter, spec, test calls), team-layout.md, codeteam's hooks and the
+    status-line metrics helper. Not set: moot as a pinned path dependency (the mission pins PersistenceKit, QueueKit
+    and CorpusKit to a moot commit; Bob or the orchestrator picks the commit). Not started: HALTED until Bob says.
