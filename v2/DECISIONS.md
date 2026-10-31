@@ -527,3 +527,11 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
       sessions (no CODETEAM_MANIFEST) are never touched. Tested on 14 cases.
     - Not taken: fencing it inside zone-guard.py (only lanes run it; the orchestrators and designers were the ones
       editing the catalog); asking in the catalog's templates (the harness itself, and every product's).
+93. **graft taken out of team-aimodel's agent files** (Bob, 2026-10-30: they were tripping over it). aimodel's
+    agents, skills, rules and commands are its own copies (team/claude), and 40 of them still told agents to use
+    graft and to stop when there was no graft graph. Each graft paragraph was replaced with plain search (`rg`,
+    `rg -nw` for a symbol's references, Read with line ranges), deleted where it only explained graft, and `graft`
+    was dropped from every skills list; nothing points at CodeGraph, which isn't wired in for this team. Its
+    settings.json lost its five graft hooks. All frontmatter and code fences checked; the folder before is
+    team-aimodel/team/claude-before-degraft-2026-10-30/. The harness rule in role files (92) no longer names graft
+    either. Subagents get the new files at their next start; Orc-Aimodel's own agent text at its next restart.

@@ -205,8 +205,8 @@ class Team:
 
 Your work is this team's product, in its repo, to its spec and rulings. The harness that runs the team is not
 yours: codeteam (~/devlop/codeteam), the agent catalog, role files and agent templates, the team's .claude
-settings, rules and hooks, Claude Code's and herdr's settings, other teams, and graft. Don't change it, propose
-changes to it, or ask about it. If a harness file seems wrong or missing, write one line in your status saying
+settings, rules and hooks, Claude Code's and herdr's settings, and other teams. Don't change it, propose changes
+to it, or ask about it. If a harness file seems wrong or missing, write one line in your status saying
 what, and carry on with the product. Only if it truly blocks the product, say so in one line to your
 orchestrator; Bob fixes the harness. Writes to it are refused by a hook.
 """
