@@ -648,3 +648,7 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
     worktrees' target/ became cargo-target/; cargo-target/ is in the repo's info/exclude (Bob's product notes already send
     tests through make). Running sessions get it at their next start. Not taken: editing tessera's
     Makefile (the team's file; the wrapper covers make and direct cargo alike).
+    Applied at once (Bob: fix it, no exceptions): tessera was taken down and Orc-Tessera, Designer-Tessera and the
+    four running lanes (resolve, server, sync, tools) restarted with --resume on the new environment; the six
+    target/ folders the old sessions had started again were removed. extract, parity and store start on it with
+    their next mail.
