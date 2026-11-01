@@ -652,3 +652,19 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
     four running lanes (resolve, server, sync, tools) restarted with --resume on the new environment; the six
     target/ folders the old sessions had started again were removed. extract, parity and store start on it with
     their next mail.
+100. **Tests run once** (Bob, 2026-11-01: "a test is run 1 time and not again unless something that touches it
+    changed"; "I just want the excessive testing to stop"). Found: the record cache existed, but (1) zone lanes
+    could run cargo test, swift test, xcodebuild test, make test-one, test-repeat and the runner's scripts, which
+    keep no record; (2) a record was keyed to the whole worktree, so any edit anywhere (a doc, CHANGELOG, a comment,
+    another package) made every record stale; (3) any subagent could run the whole zone suite. Now: `zone-tool test
+    --scope DIR` (passed by `make zone-test-one`) keys the record to the package holding DIR, the local packages it
+    depends on by path (Package.swift path:, Cargo.toml path =, followed through, and manifests one folder down),
+    ZONE_SCOPE_ALWAYS (default scripts), the files at the worktree top except .md, and ZONE_KEY_DIRS; no manifest
+    falls back to the whole worktree. A record answered for a changed tree is re-stamped so `covered` (push-up)
+    reads it. zone-guard refuses the other test routes in zone lanes, and `make zone-test` to a subagent
+    (agent_id set). Catalog v4 says the same (zone-tests, change-reviewer). tests/zone-tool-scope.sh; the
+    zone-guard self-test's expectations for make test-one and the runner scripts on the zone flipped to refused.
+    Not taken: stripping comments before hashing (a comment edit inside a package still makes its tests stale);
+    normalising filter text in the key (different filters select different tests); refusing test-times.py (the
+    timing tool for the 5-second rule). Known gap: a test that reads files outside its packages by relative path
+    is not re-run when they change; add those folders to ZONE_SCOPE_ALWAYS in the team's [env].

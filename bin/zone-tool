@@ -30,13 +30,10 @@ def top():
     return Path(git("rev-parse", "--show-toplevel").strip())
 
 
-def code_hash(root):
-    """Hash of the code as it stands: the tree that HEAD plus every staged and
-    unstaged change makes, and the untracked files. It is the content, not the
-    commit (2026-10-23): committing exactly the code a record passed used to
-    change HEAD, make the record stale and re-run the whole zone suite."""
+def snapshot(root):
+    """The code as it stands: the tree that HEAD plus every staged and unstaged change makes, and the
+    untracked files (it is the content, not the commit: 2026-10-23)."""
     import tempfile, shutil
-    h = hashlib.sha256()
     ignore = os.environ.get("ZONE_HASH_IGNORE", "Package.resolved").split()
     globs = [f":(glob)**/{g}" for g in ignore]
     idx = Path(git("rev-parse", "--git-path", "index", cwd=root).strip())
@@ -54,10 +51,73 @@ def code_hash(root):
         tree = run("write-tree")
         if tree.returncode != 0:
             raise SystemExit(f"zone-tool: git write-tree failed: {tree.stderr.strip()}")
-        h.update(tree.stdout.strip().encode())
     untracked = git("ls-files", "--others", "--exclude-standard", "-z", cwd=root).split("\0")
     skip = {RECORD, LEDGER, REVIEW_MARK, *ignore}
-    for rel in sorted(u for u in untracked if u and Path(u).name not in skip and not Path(u).name.startswith(".test-record")):
+    untracked = sorted(u for u in untracked if u and Path(u).name not in skip and not Path(u).name.startswith(".test-record"))
+    return tree.stdout.strip(), untracked
+
+
+def scope_dirs(root, d):
+    """What a test of DIR can touch (2026-11-01, Bob: a test runs once and not again unless something that
+    touches it changed): the package that holds DIR, every local package it depends on by path
+    (Package.swift `path: "..."`, Cargo.toml `path = "..."`, followed through each one, and the manifests one
+    folder down, so a Swift package's rust/ crate brings its own dependencies), plus ZONE_SCOPE_ALWAYS
+    (default `scripts`, the test runner). None means the whole worktree: no manifest found, or the
+    package is the repo itself."""
+    d = os.path.normpath(d or ".").strip("/")
+    if d in ("", "."):
+        return None
+    rroot = root.resolve()
+    p = (root / d).resolve()
+    while not ((p / "Package.swift").exists() or (p / "Cargo.toml").exists()):
+        if p == rroot or rroot not in p.parents:
+            return None
+        p = p.parent
+    if p == rroot:
+        return None
+    seen, todo = set(), [p]
+    while todo:
+        q = todo.pop()
+        try:
+            rel = str(q.resolve().relative_to(rroot))
+        except ValueError:
+            continue                        # outside the worktree: ZONE_KEY_DIRS covers pins
+        if rel in seen:
+            continue
+        seen.add(rel)
+        mans = [q / "Package.swift", q / "Cargo.toml"] + sorted(q.glob("*/Package.swift")) + sorted(q.glob("*/Cargo.toml"))
+        for man in mans:
+            if not man.is_file():
+                continue
+            for m in _re.finditer(r'\bpath\s*[:=]\s*"([^"]+)"', man.read_text(errors="replace")):
+                t = (man.parent / m.group(1)).resolve()
+                if t.is_file() or t.suffix in (".rs", ".swift"):
+                    continue
+                todo.append(t)
+    extra = [e.strip().strip("/") for e in os.environ.get("ZONE_SCOPE_ALWAYS", "scripts").split(":") if e.strip()]
+    return sorted(seen | set(extra))
+
+
+def code_hash(root, scope=None, snap=None):
+    """Hash of the code a record stands for. With no scope, the whole worktree. With a scope (scope_dirs), only
+    those folders, the files at the worktree top (not its .md files) and the untracked files under them: a
+    change anywhere else does not make the record stale."""
+    tree, untracked = snap or snapshot(root)
+    h = hashlib.sha256()
+    if scope is None:
+        h.update(tree.encode())
+        files = untracked
+    else:
+        for d in scope:
+            obj = subprocess.run(["git", "rev-parse", "-q", "--verify", f"{tree}:{d}"], cwd=root,
+                                 capture_output=True, text=True).stdout.strip()
+            h.update(f"{d}={obj or 'none'}\n".encode())
+        for line in git("ls-tree", tree, cwd=root).splitlines():
+            meta, name = line.split("\t", 1)
+            if meta.split()[1] == "blob" and not name.endswith(".md"):
+                h.update(f"{name}={meta.split()[2]}\n".encode())
+        files = [u for u in untracked if any(u.startswith(d + "/") for d in scope) or ("/" not in u and not u.endswith(".md"))]
+    for rel in files:
         p = root / rel
         if p.is_file():
             h.update(rel.encode())
@@ -70,6 +130,13 @@ def code_hash(root):
                                   capture_output=True, text=True).stdout.strip()
             h.update(f"{rel.strip()}={head}".encode())
     return h.hexdigest()
+
+
+def record_current(root, rec, snap, whole):
+    """A record stands for the code as it is now: same whole tree, or nothing in its scope changed."""
+    if rec.get("hash") == whole:
+        return True
+    return bool(rec.get("scope")) and rec.get("scope_hash") == code_hash(root, rec["scope"], snap)
 
 
 def now():
@@ -116,11 +183,14 @@ def cmd_test(args):
                then is answered from its record when the code still matches.
     --timeout  end the run, and every process under it, after SECONDS; recorded TIMEOUT
                (hung Rust tests held compile slots for 6 to 14 hours).
+    --scope    DIR: the record stands until something DIR's tests can touch changes (scope_dirs),
+               not until anything in the worktree changes; `make zone-test-one` passes its DIR.
     With no options it behaves as before: run, record, return the exit code."""
     import fcntl, signal
     cached = single = False
     timeout = 0
     key = ""
+    scope_arg = None
     it = iter(args)
     cmd = None
     for a in it:
@@ -130,6 +200,8 @@ def cmd_test(args):
             single = True
         elif a == "--timeout":
             timeout = int(next(it))
+        elif a == "--scope":
+            scope_arg = next(it)
         elif a == "--key":
             key = " ".join(next(it).split())
         elif a == "--":
@@ -148,11 +220,25 @@ def cmd_test(args):
         except BlockingIOError:
             print("zone-test: a run is already going in this worktree; waiting for its result", flush=True)
             fcntl.flock(lock, fcntl.LOCK_EX)
-    before = code_hash(root)
+    snap = snapshot(root)
+    before = code_hash(root, None, snap)
+    scope = scope_dirs(root, scope_arg) if scope_arg else None
+    sbefore = code_hash(root, scope, snap) if scope else None
     rec = read_record(root, key)
-    if (cached or single) and rec and rec.get("hash") == before and rec.get("result") in ("PASS", "FAIL"):
+    hit = rec and rec.get("result") in ("PASS", "FAIL") and (
+        rec.get("hash") == before or (scope and rec.get("scope") == scope and rec.get("scope_hash") == sbefore))
+    if (cached or single) and hit:
         when = dt.datetime.fromisoformat(rec["time"]).strftime("%H:%M")
-        print(f"zone-test: {rec['result']} at {when} already recorded for this exact code; not run again", flush=True)
+        if rec.get("hash") == before:
+            print(f"zone-test: {rec['result']} at {when} already recorded for this exact code; not run again", flush=True)
+        else:
+            # Nothing these tests can touch changed: the record stands for this tree too. Stamp it so
+            # `zone-tool covered` (push-up) and test-status read it as current.
+            rec["hash"] = before
+            rec["restamped"] = now().isoformat(timespec="seconds")
+            record_path(root, key).write_text(json.dumps(rec, indent=1) + "\n")
+            print(f"zone-test: {rec['result']} at {when} already recorded; nothing these tests touch has changed "
+                  f"since; not run again", flush=True)
         for l in (rec.get("counts") or []) + ([] if rec["result"] == "PASS" else ["--- last lines of that run ---"] + (rec.get("tail") or [])[-25:]):
             print(f"  {l}", flush=True)
         return rec.get("exit", 0 if rec["result"] == "PASS" else 1)
@@ -197,6 +283,8 @@ def cmd_test(args):
         "tail": list(tail)[-40:],
         "counts": [l for l in tail if COUNTS.search(l)][-6:],
         "hash": before,
+        "scope": scope,
+        "scope_hash": sbefore,
         "key": key,
         "command": " ".join(cmd),
         "result": result or ("PASS" if rc == 0 else "FAIL"),
@@ -217,13 +305,13 @@ def cmd_test_status(args):
     if not recs:
         print("no record: run make zone-test or make zone-test-one")
         return 2
-    cur = code_hash(root); current = []
+    snap = snapshot(root); cur = code_hash(root, None, snap); current = []
     for path in recs:
         try: rec = json.loads(path.read_text())
         except Exception: continue
         when = dt.datetime.fromisoformat(rec["time"]).strftime("%m-%d %H:%M")
         what = rec.get("key") or "zone suite"
-        fresh = rec.get("hash") == cur
+        fresh = record_current(root, rec, snap, cur)
         print(f"{rec['result']:7s} {when}  {'matches current code' if fresh else 'stale (code changed since)'}  {what}")
         for l in rec.get("counts") or []: print(f"          {l}")
         if fresh:
