@@ -16,10 +16,12 @@ lane_agent = "zone-coordinator"
 lane_coder = "zone-coordinator"
 # Bob's models.csv, as codegraph (decision 91): orchestrator Sonnet xhigh, lanes Sonnet high, designer Opus medium.
 model = "claude-sonnet-5-5"
-orc_model = "claude-sonnet-5-5"
-effort = "xhigh"
-lane_model = "claude-sonnet-5-5"
+orc_model = "claude-opus-5-5"   # blended baseline roster, Bob 2026-11-01: repo-orchestrator opus-5.5-xhigh
+effort = "xhigh"   # Orc (blended baseline roster, 2026-11-01); every assistant below sets its own effort
+lane_model = "gpt-6.1-sol(high)"   # blended baseline roster, Bob 2026-11-01: zone-coordinator sol-6.1-high via MiniLLM
 lane_effort = "high"
+# gpt-* sessions through MiniLLM: Claude Code assumes 200k otherwise; Sol/Terra windows are 1M (moot.toml note).
+gpt_context_tokens = 1000000
 lane_permission_mode = "bypassPermissions"
 orc_permission_mode = "bypassPermissions"
 max_awake_lanes = 4

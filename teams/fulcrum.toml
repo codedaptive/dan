@@ -14,17 +14,19 @@ claude_source = "/Users/bob/devlop/team-moot/team/claude"
 # Agent catalog v4 (2026-10-31): the v4 roles (product fulcrum); the old skippy/bilby personas are in
 # team/claude/archive-before-v4-2026-10-31. Models: Bob's models.csv, Claude family only.
 orc_agent = "repo-orchestrator"
-orc_model = "claude-sonnet-5-5"
+orc_model = "claude-opus-5-5"   # blended baseline roster, Bob 2026-11-01: repo-orchestrator opus-5.5-xhigh
 lane_agent = "zone-coordinator"
-lane_model = "claude-sonnet-5-5"
+lane_model = "gpt-6.1-sol(high)"   # blended baseline roster, Bob 2026-11-01: zone-coordinator sol-6.1-high via MiniLLM
 lane_coder = "zone-coordinator"
 lane_effort = "high"
+# gpt-* sessions through MiniLLM: Claude Code assumes 200k otherwise; Sol/Terra windows are 1M (moot.toml note).
+gpt_context_tokens = 1000000
 lane_permission_mode = "auto"
 orc_permission_mode = "bypassPermissions"
 # Auto-compaction: 52% of the 1M window by percentage, in [env] (Bob, 2026-10-30; decision 88). Was 300k by tokens.
 lane_branch_prefix = "lane/"
 model = "claude-opus-5-5"
-effort = "xhigh"   # the orchestrator's effort (orc_model Sonnet xhigh per the CSV); assistants set their own
+effort = "xhigh"   # Orc (blended baseline roster, 2026-11-01); every assistant below sets its own effort
 builder = "Nagatha"
 guard = "Kong"
 guard_per = "feature"
