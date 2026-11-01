@@ -30,6 +30,12 @@ gate = "test ! -f Cargo.toml || cargo check --all-targets"
 
 [env]
 CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # as every team (decision 88)
+# Rust build output, per worktree (2026-10-31: 30 worktrees' target/ folders reached 125 GB and filled the disk).
+# No incremental cache (the biggest part of a debug target/ and of no use to a worktree built a few times), and
+# line tables only for debug info (backtraces keep file and line). Set here, not in the crate: it is the harness's.
+CARGO_INCREMENTAL = "0"
+CARGO_PROFILE_DEV_DEBUG = "line-tables-only"
+CARGO_PROFILE_TEST_DEBUG = "line-tables-only"
 
 # The orchestrator owns what no lane does: the crate root (Cargo.toml, src/lib.rs), the kernel/ subtree and its
 # upstream updates, and the promotions into shared code the charter gives it.

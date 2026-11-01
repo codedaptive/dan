@@ -629,3 +629,11 @@ and `--no-verify` skips it); a Stop hook that blocks (adds turns and context).
 
 Limits: commits made outside Claude Code tools (a human, or codeteam's own git calls) get no trailers. A model
 could still type "Agent: x" lines at the end of its `-m` message; ours are always present beside them.
+95. **team-tessera's build output filled the disk** (Bob, 2026-10-31; the data volume was at 100%, 7 GB free).
+    Thirty worktrees each had their own Rust target/ (125 GB together), and tests had left 1714 fixture repos in
+    the scratchpads. Removed the target/ folders of the 20 unit and request worktrees with no process in them
+    (standing lane worktrees, integration and exchange kept); free space went from 7 to 60 GB. Tessera's [env] now
+    sets CARGO_INCREMENTAL=0 and line-tables-only debug info for dev and test builds, which cuts a debug target/
+    several times over; sessions get it at their next start. Orc-Tessera was told the tests leak fixtures (product
+    work). Not taken: one target/ shared by a lane's worktrees (parallel leads would wait on each other's builds and
+    rebuild the crate each switch); the settings in the crate's Cargo.toml (the team's file, not the harness's).
