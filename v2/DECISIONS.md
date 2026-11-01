@@ -645,6 +645,6 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
     Now, for any team that asks: CODETEAM_CARGO_TARGET=1 makes codeteam's cargo wrapper set CARGO_TARGET_DIR to
     <worktree>/cargo-target; CODETEAM_WARM=1 makes the worktree hook warm any lane's new worktree. Tessera sets
     both, plus RUSTC_WRAPPER (sccache-wt) and SCCACHE_CACHE_SIZE as moot; the standing, integration and exchange
-    worktrees' target/ became cargo-target/; cargo-target/ is in the repo's info/exclude; the product notes send
-    tests through make zone-test-one. Running sessions get it at their next start. Not taken: editing tessera's
+    worktrees' target/ became cargo-target/; cargo-target/ is in the repo's info/exclude (Bob's product notes already send
+    tests through make). Running sessions get it at their next start. Not taken: editing tessera's
     Makefile (the team's file; the wrapper covers make and direct cargo alike).
