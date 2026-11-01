@@ -45,7 +45,10 @@ mark = common / "worktree-hook"; mark.mkdir(exist_ok=True)
 # before it returns, the detached warm holds it until done, and codeteam-slot makes any build in that worktree
 # wait for it, so the lead's first build reuses the warm's work instead of racing it.
 zone = os.environ.get("CODETEAM_ZONE", "")
-if team and zone not in ("", ".") and os.environ.get("MOOT_SWIFT_XCODE") == "1":
+# Also any lane of a team that asks for it with CODETEAM_WARM=1, whole-repo lanes included (tessera, 2026-10-31:
+# its lanes are "." lanes, so no new worktree was ever warmed and each compiled from nothing).
+if team and ((zone not in ("", ".") and os.environ.get("MOOT_SWIFT_XCODE") == "1")
+             or os.environ.get("CODETEAM_WARM") == "1"):
     import fcntl
     log = dest.parent / f"warm-{name}.log"
     gd = subprocess.run(["git", "-C", str(dest), "rev-parse", "--path-format=absolute", "--git-dir"],

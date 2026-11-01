@@ -637,3 +637,14 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
     several times over; sessions get it at their next start. Orc-Tessera was told the tests leak fixtures (product
     work). Not taken: one target/ shared by a lane's worktrees (parallel leads would wait on each other's builds and
     rebuild the crate each switch); the settings in the crate's Cargo.toml (the team's file, not the harness's).
+96. **tessera gets moot's build setup, which its set-up (94) missed** (Bob, 2026-10-31: "we were supposed to have
+    set all that up"). Moot builds Rust into <worktree>/cargo-target (its Makefile exports CARGO_TARGET_DIR), a new
+    worktree gets a copy-on-write clone of it from `make warm` (the worktree hook), codeteam's sweep empties an idle
+    worktree's cargo-target, and sccache shares compiled crates machine-wide. Tessera had none of it: builds went to
+    target/, which warm and the sweep don't know, and its lanes are "." lanes, for which the hook never warmed.
+    Now, for any team that asks: CODETEAM_CARGO_TARGET=1 makes codeteam's cargo wrapper set CARGO_TARGET_DIR to
+    <worktree>/cargo-target; CODETEAM_WARM=1 makes the worktree hook warm any lane's new worktree. Tessera sets
+    both, plus RUSTC_WRAPPER (sccache-wt) and SCCACHE_CACHE_SIZE as moot; the standing, integration and exchange
+    worktrees' target/ became cargo-target/; cargo-target/ is in the repo's info/exclude; the product notes send
+    tests through make zone-test-one. Running sessions get it at their next start. Not taken: editing tessera's
+    Makefile (the team's file; the wrapper covers make and direct cargo alike).
