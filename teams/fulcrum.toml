@@ -107,6 +107,17 @@ owns = ["scripts", "Makefile", "Fulcrum.xcworkspace"]
 job = "Tooling: owns the build and developer tooling: scripts/, the Makefile and Fulcrum.xcworkspace."
 
 [[assistants]]
+name = "Designer-Fulcrum"
+role = "designer"
+agent = "repo-designer"   # Bob 2026-11-02: roster fill-in, Opus medium
+model = "claude-opus-5-5"
+effort = "medium"
+job = "Designer: works with Bob on design, specs and rulings; hands decisions to Orc-Fulcrum in writing"
+tier = "design"
+permission_mode = "bypassPermissions"
+
+
+[[assistants]]
 name = "Kong"
 agent = "spec-guard"   # catalog v4 (was kong-opus-5-5-medium)
 model = "claude-opus-5-5"
