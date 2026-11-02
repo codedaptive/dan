@@ -239,13 +239,21 @@ def owns_doc(rel):
 
 
 def untracked_root_file(p):
-    """A file of the lane's own at a worktree's top (status.md, notes) that git does not track."""
+    """A file of the lane's own at a worktree's top (status.md, notes) that git does not track,
+    even with case ignored: on APFS `PACKAGES/x` is the tracked `packages/x`, so a case variant
+    of a tracked top entry is never the lane's own (K-31; R-3: case is never folded to let a
+    path through). `:(icase,literal)` matches case-blind and takes the name as is (no glob)."""
     wt = worktree_root(p)
     if wt is None or not (wt / ".git").exists():
         return False
     top = os.path.relpath(p, wt).split(os.sep)[0]
     env = dict(os.environ, GIT_CEILING_DIRECTORIES=str(wt.parent))   # this worktree's git, never a parent's
-    r = subprocess.run(["git", "-C", str(wt), "ls-files", "--", top], capture_output=True, text=True, env=env)
+    # Any of these in the caller's environment would turn off or change the pathspec magic
+    # (GIT_LITERAL_PATHSPECS=1 makes `:(icase,literal)PACKAGES` match nothing: untracked, allowed).
+    for k in ("GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"):
+        env.pop(k, None)
+    r = subprocess.run(["git", "-C", str(wt), "ls-files", "--", f":(icase,literal){top}"],
+                       capture_output=True, text=True, env=env)
     return r.returncode == 0 and not r.stdout.strip()
 
 
@@ -282,8 +290,8 @@ def in_lane_scratch(p):
 
 
 def classify(p):
-    """'free' (not a folder we guard), 'own' (the lane's ledger, scratchpad, records),
-    'zone', or 'outside'."""
+    """'free' (not a folder we guard), 'own' (the lane's ledger, scratchpad, records, `.claude/`,
+    or an untracked file at a worktree's top), 'zone', or 'outside'."""
     if not protected(p):
         return "free"
     if not lane_copy(p):

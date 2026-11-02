@@ -37,5 +37,5 @@ may name the lane itself for such a path. A whole-repo lane with no other lane's
 
 Not in it, and still the guard's alone (classify's "own" rules): the lane's scratchpad and ledger, `/.claude/`
 and `.claude/`, `.ledger.md`, `cargo-target*`, `.test-record-*.json`, a path outside any worktree, and an untracked
-file at a worktree's top. They are worktree housekeeping, not what a push may change. Nor does it say what a push
-may change: it answers only who owns a path.
+file at a worktree's top (one that matches no tracked top entry even with case ignored). They are worktree
+housekeeping, not what a push may change. Nor does it say what a push may change: it answers only who owns a path.
