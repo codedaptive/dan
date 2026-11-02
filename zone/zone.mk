@@ -49,7 +49,9 @@ zone-test:
 
 # One package or a filter, through the same record and lock: a repeat on unchanged
 # code answers from its record. make zone-test-one DIR=<pkg> [SWIFT_TEST_ARGS=...] [CARGO_TEST_ARGS=...]
-# It runs the repo's test-one: the repo Makefile's, or zone.mk's own (below) in a repo with none.
+# --scope: the record stands until something DIR's tests can touch changes (Bob, 2026-11-01).
+# The default ZONE_TEST_ONE_CMD runs the repo's test-one: the repo Makefile's, or zone.mk's own (below)
+# in a repo with none; a team may set ZONE_TEST_ONE_CMD instead.
 # SWIFT_TEST_ARGS and CARGO_TEST_ARGS reach only a repo Makefile's test-one; zone.mk's own
 # ignores them (they still key the record).
 # The repo's own makefile, if it has one: empty means zone.mk supplies test-one (below).
@@ -63,9 +65,13 @@ ZONE_ROOT_MAKEFILE := $(wildcard $(ZONE_ROOT)/GNUmakefile $(ZONE_ROOT)/makefile 
 # is new, so it is stripped to single spaces ("one pkg owns=a:b").
 ZONE_TEST_ONE_KEY = $(if $(ZONE_ROOT_MAKEFILE),one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS),$(strip one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS) owns=$(CODETEAM_OWNS)))
 ZONE_TEST_ONE_FLAGS ?= --cached --single --timeout 5400
+# The command that tests one DIR: the repo's own `make test-one` by default. A team whose repo has no test-one (a Makefile without one, or a different way to test) sets
+# ZONE_TEST_ONE_CMD in its manifest's [env] (e.g. fulcrum: codeteam's swift-test-xcode on the package), so the
+# zone-test-one target, its record and its cache work the same everywhere (2026-10-31).
+ZONE_TEST_ONE_CMD ?= $(MAKE) --no-print-directory test-one DIR=$(DIR)
 zone-test-one:
 	@test -n "$(DIR)" || { echo "zone-test-one: set DIR"; exit 2; }
-	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(ZONE_TOOL) test --key "$(ZONE_TEST_ONE_KEY)" $(ZONE_TEST_ONE_FLAGS) -- $(MAKE) --no-print-directory test-one DIR=$(DIR)
+	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(ZONE_TOOL) test --key "$(ZONE_TEST_ONE_KEY)" --scope "$(DIR)" $(ZONE_TEST_ONE_FLAGS) -- sh -c '$(ZONE_TEST_ONE_CMD)'
 
 zone-test-status:
 	@cd $(ZONE_ROOT) && $(ZONE_TOOL) test-status
