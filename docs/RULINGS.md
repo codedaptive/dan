@@ -66,6 +66,12 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
 - Amended 2026-11-02 (S-7): another zone's reference docs (docs/reference/<ZONE>_*.md and its public copy, given to
   that zone by `owns_doc`) are that zone's area, so a whole-repo lane with walls may not change them; push-up names
   that lane. As built in walls-followups.
+- Amended 2026-11-02 (Q-6, S-8): a manifest's top-level `orchestrator_owns` list (empty by default; codeteam's is
+  `["teams", "mcp.json", "windows.toml"]`) is the orchestrator's area. Every lane, whole-repo or not, is refused
+  those paths, a case-only match included, by the guard and at push-up, and the refusal names the orchestrator.
+- Amended 2026-11-02 (Q-8): docs/internal/reference holds a zone's own docs as docs/reference does; `owns_doc` gives
+  its `<ZONE>_*` files to that zone, and the S-7 line applies to them. docs/specs is not a zone's: its specs are the
+  designer's, and a lane asks Designer-<Team> for a change there.
 
 ## R-4. codeteam's push gate runs the zone lane's shell tests (2026-11-02)
 
@@ -79,3 +85,39 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
   new gate line on integration and seen it pass, so the gate does not go red for every lane at once.
 - Not taken: running them only in the zone lane's own zone-test (other lanes' changes to bin/codeteam and share/
   break them too); adding tests/run.sh (minutes, and it touches git worktrees).
+
+## R-5. bin/codeteam puts Homebrew first on the PATH it gives every tool (2026-11-02)
+
+- Question: bin/codeteam:77 prepends `/usr/sbin:/usr/bin:/bin:/sbin:/opt/homebrew/bin` for cron, so every
+  `#!/usr/bin/env python3` tool it starts gets Apple's Python 3.9. zone-tool's 3.10 call broke the push gate from
+  04:08 to 04:49 on 2026-11-02 once R-4 made the gate run it (S-9). Fix each tool, or the line?
+- Ruling: the line. It stays a prepend (cron needs a PATH that does not depend on the caller), in the order the
+  launch scripts already use: `/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/usr/bin:/bin:/sbin`. zone-tool's own
+  re-run under Python 3.11+ is the orchestrator's call: drop it as redundant or keep it as a backstop. The gate
+  writes the python3 and git versions it ran with into each push-up record, so a Homebrew upgrade shows as a
+  change there, not as a failure (Bob #1002). No interpreter pin.
+- Why: one line fixes every tool codeteam starts, and the tools follow rules/product.md's one port (Python 3.11+,
+  Homebrew's python3). What it swaps, checked by Bob: python3 from 3.9 to Homebrew's 3.15; git from Apple's 2.54.0
+  to Homebrew's 2.53.0 (both fine); lsof unchanged (only /usr/sbin has it).
+- Done by: the cli lane (bin/codeteam:77 and its comment; the versions in the push-up record). Gate: a test that a
+  tool started by bin/codeteam under a bare cron-like PATH gets /opt/homebrew/bin's python3, failing against
+  today's line; a test that a push-up record names both versions; one full tests/run.sh pass for the git swap.
+  Proven per R-6.
+- Not taken: re-run guards tool by tool (each new tool can miss one); appending the system folders after the
+  caller's PATH instead of prepending (Designer-Codeteam's first suggestion: the caller's PATH would then decide
+  which python3 and git codeteam's tools get, and cron's is bare); pinning a versioned interpreter path (a hand
+  edit at every Python upgrade).
+
+## R-6. A gate change is proven by a real push-up through it (2026-11-02)
+
+- Question: R-4 asked the orchestrator to run the new gate line on integration and see it pass before it went
+  live. It passed by hand, under the orchestrator's own PATH, and then refused every codeteam push-up for 41
+  minutes under bin/codeteam's PATH (S-9). What counts as seeing a gate change pass?
+- Ruling: a change to a team's gate, or to anything the gate runs through (bin/codeteam's environment for its
+  subprocesses included), is proven only by a real `codeteam push-up` through the new gate on a throwaway team,
+  never by running the line by hand. The proof is quoted (the push-up's record) where the change is asked for.
+- Why: by hand runs the line under the wrong environment; the push-up is the only run that is the real one.
+- Done by: the orchestrator, from now on, for every gate edit; the cli lane writes the steps into
+  docs/ (a throwaway team: init, one lane, one in-zone commit, push-up through the new gate, remove the team).
+- Not taken: running the line by hand under a copied PATH (it copies today's environment, not tomorrow's); trying
+  it on a live team (rules/product.md: never test against a live team).
