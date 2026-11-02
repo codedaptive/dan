@@ -172,10 +172,13 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
 
 - Question: Bob, 2026-11-02: after 20 hours of fixes, each turning up the next finding, when is codeteam done?
 - Ruling: codeteam is done when all four hold:
-  1. #760 is gone in use: moot runs a full day with its lanes taking turns and no NOTE flood.
+  1. ~~#760 is gone in use: moot runs a full day with its lanes taking turns and no NOTE flood.~~ Withdrawn
+     (Bob, 2026-11-02): not Bob's condition; the team wrote it in. Codeteam is done without it.
   2. The merge gate is green on main (pytest v2/tests, py_compile, zone/tests, tests/run.sh).
-  3. Every halted team comes up on main with no fix by hand.
+  3. ~~Every halted team comes up on main with no fix by hand.~~ Withdrawn (Bob, 2026-11-02): same.
   4. No open Kong finding of severity 1 or 2.
+  Amended 2026-11-02: done is 2 and 4. Both hold. Codeteam is done. Nothing about "a day" or "no hand fixes" is a
+  condition anywhere; do not restate it.
   Until then the team works only on bugs: something broken, or a severity 1 or 2 finding. Everything else (a
   severity 3 finding, a "would be better", a new check or doc line) goes in team/backlog.md and waits there,
   to be batched into one feature bundle that Bob opens.
