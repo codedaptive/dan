@@ -4,8 +4,9 @@ zone-guard.py asks it before every edit. `codeteam push-up` asks it too (walls_r
 bin/codeteam, cli lane), by path import (`share/claude-hooks/lane_walls.py`), before a push
 goes up (ruling R-3), so the hook and the push give one answer.
 Pure stdlib. Importing it reads no environment and no file: the caller passes the lane's
-facts (lane, zone, owns, team.json's lanes, the zone-docs mapping) as arguments, or builds
-them with load_walls(), which reads the two JSON files it is pointed at, only when called.
+facts (lane, zone, owns, team.json's lanes, the zone-docs mapping, the manifest's
+orchestrator_owns) as arguments, or builds them with load_walls(), which reads the two JSON
+files and the manifest TOML it is pointed at, only when called.
 
 Paths are repo-relative, as git records them (`V2/x` is not inside `v2`). Case is never
 folded to let a path through; it is folded only to refuse more (see Walls.in_area and
@@ -15,6 +16,7 @@ import fnmatch
 import json
 import os
 import re
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping
@@ -22,7 +24,7 @@ from typing import Mapping
 ORCHESTRATOR = "orchestrator"
 LOCKFILES = frozenset({"Cargo.lock", "Package.resolved"})   # change with a zone's own builds, anywhere
 # A zone's SPEC, INTERFACE and their public copies live in these folders, named for the zone.
-OWNED_DOC_DIRS = ("docs/reference", "docs/_public/reference")
+OWNED_DOC_DIRS = ("docs/reference", "docs/_public/reference", "docs/internal/reference")
 
 
 def _norm(name):
@@ -44,12 +46,14 @@ def _area(entry):
 class Walls:
     """One lane's facts. `lanes` is team.json's "lanes" as is (an entry may lack "owns" or
     "path"; one that is not a dict is skipped); `zone_docs` is zone-docs.json (keys starting
-    "_" are comments)."""
+    "_" are comments); `orchestrator_owns` is the manifest's top-level list of paths the
+    orchestrator owns on every lane (S-8), matched as `owns` is; empty by default."""
     lane: str
     zone: str
     owns: tuple[str, ...]
     lanes: Mapping[str, Mapping]
     zone_docs: Mapping[str, str]
+    orchestrator_owns: tuple[str, ...] = ()
 
     def others(self):
         """[(lane, path or glob)] that the other lanes own: their zone folder and their `owns`."""
@@ -102,7 +106,7 @@ class Walls:
         return None if best is None else ("lane", stems[best])
 
     def owns_doc(self, rel):
-        """True for docs/reference/<ZONE>_*.md and its public copy: the file goes to the lane
+        """True for <ZONE>_*.md in docs/reference, docs/_public/reference or docs/internal/reference: the file goes to the lane
         whose zone name is the longest match (MOOTX01_APP_* to Mootx01-App, not mootx01).
         zone_docs is read first: a stem it lists (for a name that is not a lane's folder name)
         goes to the zone it names, ahead of the lane-name match."""
@@ -119,7 +123,12 @@ def refused_by(rel: str, walls: Walls) -> str | None:
     It returns the owner, not a bool, because push-up lists each refused path with the lane,
     or the orchestrator, that owns it; the guard needs only None against not None.
 
-    Allowed: a lockfile anywhere, a path in the lane's area, the lane's own reference docs. A
+    The orchestrator owns, ahead of every rule below (own area, own `owns`, own reference docs,
+    lockfiles), any path that matches an entry of walls.orchestrator_owns (S-8) the way `owns`
+    matches (the folder and what is under it, an exact file, or a glob), or matches one with
+    case folded on both sides. This holds for every lane: zoned, walled or whole-repo.
+
+    Otherwise allowed: a lockfile anywhere, a path in the lane's area, the lane's own reference docs. A
     walled lane's area does not include a reference doc named for another lane (S-7): that
     goes to the owner, found by rule a below.
     The owner of anything else, first that applies:
@@ -131,6 +140,8 @@ def refused_by(rel: str, walls: Walls) -> str | None:
       d. the orchestrator: no lane owns it.
     A walled lane (zone "." with other lanes' areas) is never its own owner: b and c skip it.
     A zoned lane may be named by c (`V2/x` for the lane whose zone is `v2`)."""
+    if any(_matches(rel, p) or _matches(rel.casefold(), p.casefold()) for p in walls.orchestrator_owns):
+        return ORCHESTRATOR
     claim = walls._doc_claim(rel)
     if os.path.basename(rel) in LOCKFILES or walls.owns_doc(rel):
         return None
@@ -156,11 +167,15 @@ def refused_by(rel: str, walls: Walls) -> str | None:
     return ORCHESTRATOR
 
 
-def load_walls(*, lane, zone, owns, team_json, codeteam_home) -> Walls:
+def load_walls(*, lane, zone, owns, team_json, codeteam_home, manifest=None) -> Walls:
     """Build a Walls from the files: team_json (path of team/team.json, or None) for the lanes,
     and <codeteam_home>/zone/zone-docs.json for the zone-docs mapping. A missing or unreadable
     team.json, or one without a "lanes" object, leaves just this lane at its zone: no other
     lane's area, and its own stem for owns_doc. A missing, unreadable or non-object zone-docs.json is {}.
+    manifest (path of the team's TOML, or None) gives the top-level `orchestrator_owns` list (S-8),
+    read with tomllib; entries are stripped of whitespace and "/", empties dropped, as `owns`. A
+    manifest of None, missing, unreadable (a folder too) or bad TOML, an absent key or one that is
+    not a list gives (): nothing changes for a team whose manifest does not set it.
     Called explicitly, never at import."""
     zone = str(zone).strip().strip("/")
     owns = tuple(x for x in (str(o).strip().strip("/") for o in owns) if x)
@@ -176,4 +191,13 @@ def load_walls(*, lane, zone, owns, team_json, codeteam_home) -> Walls:
             zone_docs = {}
     except (OSError, ValueError):
         zone_docs = {}
-    return Walls(lane=lane, zone=zone, owns=owns, lanes=lanes, zone_docs=zone_docs)
+    orch = ()
+    if manifest is not None:
+        try:
+            with open(manifest, "rb") as f:
+                raw = tomllib.load(f).get("orchestrator_owns")
+            if isinstance(raw, list):
+                orch = tuple(x for x in (str(o).strip().strip("/") for o in raw) if x)
+        except (OSError, ValueError):
+            orch = ()
+    return Walls(lane=lane, zone=zone, owns=owns, lanes=lanes, zone_docs=zone_docs, orchestrator_owns=orch)

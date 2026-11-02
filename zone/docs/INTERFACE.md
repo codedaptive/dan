@@ -10,29 +10,44 @@ owner, so the hook and the push give one answer. Import it by path: put
 `<CODETEAM_HOME>/share/claude-hooks` on `sys.path` and `import lane_walls` (the folder name has a hyphen, so it is
 not a package). Pure stdlib, Python 3.11. Importing it reads no environment and no file.
 
-- `Walls(lane, zone, owns, lanes, zone_docs)`: a frozen dataclass of one lane's facts. `lanes` is team.json's
+- `Walls(lane, zone, owns, lanes, zone_docs, orchestrator_owns=())`: a frozen dataclass of one lane's facts. `lanes` is team.json's
   `"lanes"` as is (an entry may lack `owns` or `path`; one that is not a dict is skipped); `zone_docs` is
-  `zone/zone-docs.json` (keys starting `_` are comments). Methods: `others()` is `[(lane, path or glob)]` that
+  `zone/zone-docs.json` (keys starting `_` are comments); `orchestrator_owns` (a tuple, the last field, default `()`, so an existing
+  `Walls(...)` construction keeps working) is the manifest's list of paths the orchestrator owns (settled S-8). Methods: `others()` is `[(lane, path or glob)]` that
   other lanes own (their zone folder, unless it is `""` or `"."`, and their `owns`); `walled()` is true for a
   whole-repo lane (zone `"."`) when `others()` is not empty; `in_area(rel)`; `owns_doc(rel)`.
-- `load_walls(*, lane, zone, owns, team_json, codeteam_home) -> Walls`: strips whitespace and `/` from `zone` and
+- `load_walls(*, lane, zone, owns, team_json, codeteam_home, manifest=None) -> Walls`: strips whitespace and `/` from `zone` and
   each `owns` entry (empties dropped), reads `team_json` (a path, or `None`) for the lanes and
   `<codeteam_home>/zone/zone-docs.json`. A team.json that is missing, unreadable, not JSON or without a `"lanes"`
   object gives `{lane: {"path": zone}}` (no other lane's area); a missing, unreadable or non-object zone-docs.json gives `{}`. Call it
-  explicitly; nothing runs at import.
-- `refused_by(rel, walls) -> str | None`: `rel` is repo-relative, as git records it. `None` means the lane may edit
-  it: a lockfile anywhere (`Cargo.lock`, `Package.resolved`), a path in `walls.in_area`, or the lane's own SPEC and
+  explicitly; nothing runs at import. `manifest` (a path, or `None`) is the team's manifest TOML (`teams/<team>.toml`,
+  the path in `CODETEAM_MANIFEST`); it is read with `tomllib`, only inside `load_walls`, for the top-level list
+  `orchestrator_owns` (settled S-8), whose entries get the same strip as `owns` (whitespace and `/`, empties
+  dropped). `None`, a missing or unreadable file (a folder too), bad TOML, an absent key, or a value that is not a
+  list gives `()`: a team whose manifest does not set the key changes nothing. A top-level key must come before the
+  first `[[lanes]]` table, or TOML puts it inside that table and it is not seen.
+- `refused_by(rel, walls) -> str | None`: `rel` is repo-relative, as git records it. First rule, ahead of every other
+  (lockfiles, the lane's own area and `owns`, its own SPEC and INTERFACE, S-7): a path that matches an entry of
+  `walls.orchestrator_owns` (the folder and what is under it, an exact file, or a glob, as `owns` matches) or matches
+  one with case folded on both sides returns `ORCHESTRATOR`, for every lane (zoned, walled or an unwalled `.` lane).
+  Otherwise `None` means the lane may edit it: a lockfile anywhere (`Cargo.lock`, `Package.resolved`), a path in `walls.in_area`, or the lane's own SPEC and
   INTERFACE (`walls.owns_doc`). One exception to `in_area` (settled S-7): for a walled lane, `refused_by` does not
-  take `in_area`'s word for a file in `docs/reference` or `docs/_public/reference` named for another lane, or listed in
+  take `in_area`'s word for a file in `docs/reference`, `docs/_public/reference` or `docs/internal/reference` named for another lane, or listed in
   `zone_docs` for another zone; it returns that doc's owner, as below (`in_area` itself still says True). Zoned lanes
   and an unwalled `.` lane are unchanged. Otherwise it returns the owner, so push-up can
-  list each refused path with its owner: for a file in `docs/reference` or `docs/_public/reference` whose name `zone_docs` lists, the lane whose
+  list each refused path with its owner: for a file in one of those three folders whose name `zone_docs` lists, the lane whose
   zone `zone_docs` names (`ORCHESTRATOR` when no lane has that zone); for one carrying a lane's zone name, that
   lane; else the first lane in team.json order whose area (zone folder and `owns`) matches,
   else the same match with case folded, else `ORCHESTRATOR` (no lane owns it). A walled lane is never its own
   owner. The guard needs only `None` against not `None`.
 - Constants: `ORCHESTRATOR` (`"orchestrator"`), `LOCKFILES`, `OWNED_DOC_DIRS`
-  (`("docs/reference", "docs/_public/reference")`).
+  (`("docs/reference", "docs/_public/reference", "docs/internal/reference")`): the folders where a zone's SPEC and
+  INTERFACE and their copies live, named for the zone.
+
+The guard (`zone-guard.py`) builds its `Walls` through `load_walls` and passes `manifest=manifest()`, which is
+`CODETEAM_MANIFEST` when set (both launchers export it), else `<codeteam home>/teams/<team>.toml`. Its `holds_zone`
+(staging a folder that holds the zone or its docs is fine) treats `docs`, each `OWNED_DOC_DIRS` folder and their
+parents (`docs/_public`, `docs/internal`) alike.
 
 Case: paths match exactly (`V2/x` is not inside `v2`, and a glob is matched with `fnmatchcase`). Case is folded
 only to refuse more: a walled lane's `in_area` refuses a case-only match of another lane's area, and `refused_by`

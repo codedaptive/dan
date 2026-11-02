@@ -5,3 +5,6 @@ One line per accepted change: date and one sentence.
 2026-11-02 The zone guard's ownership rule (zone folder, `owns`, other lanes' areas, reference docs, lockfiles) moved to `share/claude-hooks/lane_walls.py` so `codeteam push-up` can use the same rule (ruling R-3; the cli lane wires it in); a walled lane is now also refused a path that matches another lane's folder only in case.
 
 2026-11-02 The zone guard no longer counts a case variant of a tracked top entry (`PACKAGES/x` beside tracked `packages/`, `readme` beside `README`) as the lane's own untracked root file, so such edits are refused for walled and zoned lanes alike (K-31).
+
+2026-11-02 The manifest's top-level `orchestrator_owns` list (settled S-8) now names paths the orchestrator owns for every lane: `lane_walls.load_walls` takes `manifest=`, `Walls` carries `orchestrator_owns`, `refused_by` returns the orchestrator for a match ahead of every other rule, and the guard passes its manifest; `docs/internal/reference` joins `OWNED_DOC_DIRS` (Q-8), and the guard's `holds_zone` treats `docs/internal` as it does `docs/_public`.
+2026-11-02 `bin/zone-tool` re-runs itself under the first Python 3.11+ it finds when started on an older Python (the push gate and some shells put the system 3.9 first), the same way `bin/codeteam` does (ruling #931).

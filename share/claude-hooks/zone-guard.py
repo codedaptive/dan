@@ -19,8 +19,9 @@ one mode per hook event (argv[1]):
   start     SessionStart (startup, resume, compact). The zone brief.
   subagent  SubagentStart. The zone rule for every agent the lane starts.
 
-Which paths a lane may edit (its zone, `owns`, other lanes' areas, reference docs,
-lockfiles) is decided by lane_walls.py, which `codeteam push-up` shares (ruling R-3);
+Which paths a lane may edit (its zone, `owns`, other lanes' areas, the manifest's
+orchestrator_owns, reference docs in docs/reference, docs/_public/reference and
+docs/internal/reference, lockfiles) is decided by lane_walls.py, which `codeteam push-up` shares (ruling R-3);
 the guard keeps the rest (shell, make, git, worktree housekeeping).
 
 Fails open on its own errors (logged): a bug here must not stop the team.
@@ -100,7 +101,7 @@ def lane_rule():
     if _WALLS is None:
         _WALLS = load_walls(lane=LANE, zone=ZONE, owns=OWNS,
                             team_json=TEAM_ROOT / "team" / "team.json" if TEAM_ROOT else None,
-                            codeteam_home=CT_HOME)
+                            codeteam_home=CT_HOME, manifest=manifest())
     return _WALLS
 
 
@@ -234,7 +235,8 @@ def other_owned():
 
 
 def owns_doc(rel):
-    """True for docs/reference/<ZONE>_*.md and its public copy (the rule is lane_walls')."""
+    """True for <ZONE>_*.md in docs/reference, docs/_public/reference or docs/internal/reference
+    (the rule is lane_walls')."""
     return lane_rule().owns_doc(rel)
 
 
@@ -317,13 +319,18 @@ def classify(p):
     return "outside"
 
 
+_OWNED_DOC_PARENTS = tuple(dict.fromkeys(os.path.dirname(d) for d in OWNED_DOC_DIRS))
+
+
 def holds_zone(p):
-    """A folder that contains the zone or its docs (packages, apps, docs): staging it is fine."""
+    """A folder that contains the zone or its docs (packages, apps, docs): staging it is fine.
+    The docs folders are `docs`, each OWNED_DOC_DIRS folder and their parents (docs/_public,
+    docs/internal), so staging a parent behaves the same for every reference folder."""
     rel = repo_rel(p)
     if rel is None:
         return False
     rel = rel.rstrip("/")
-    return rel in ("", ".") or ZONE.startswith(rel + "/") or rel in ("docs", *OWNED_DOC_DIRS, "docs/_public")
+    return rel in ("", ".") or ZONE.startswith(rel + "/") or rel in ("docs", *OWNED_DOC_DIRS, *_OWNED_DOC_PARENTS)
 
 
 def check_write(path, cwd, how):
