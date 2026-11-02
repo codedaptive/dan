@@ -106,7 +106,10 @@ MCP_FILE = TOOL_DIR / "mcp.json"     # MCP servers every session gets
 # Environment every team's sessions get unless the manifest's [env] says otherwise (Bob, 2026-10-29: "an ALL
 # team repair"). CLAUDE_CODE_FORK_SUBAGENT=0: a subagent's own Agent calls run in the foreground, so a lead is
 # never stranded waiting on a background child (moot, 10-28; codegraph's leads got 160 async children without it).
-SESSION_ENV_DEFAULTS = {"CLAUDE_CODE_FORK_SUBAGENT": "0"}
+SESSION_ENV_DEFAULTS = {"CLAUDE_CODE_FORK_SUBAGENT": "0",
+                        # Bob, 2026-11-02: a build or test waiting its turn for a compile slot must not be killed by the
+                        # Bash tool's 10-minute default; 30 minutes covers the queue plus the run.
+                        "BASH_DEFAULT_TIMEOUT_MS": "1800000", "BASH_MAX_TIMEOUT_MS": "3600000"}
 WINDOWS_FILE = Path(os.environ.get("CODETEAM_WINDOWS", TOOL_DIR / "windows.toml"))
 # claude-home routes Claude and Codex models through the local MiniLLM proxy;
 # sessions use it when it is installed.
