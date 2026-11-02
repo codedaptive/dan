@@ -225,3 +225,58 @@ dead. What was seen:
 - Other teams: tessera 4,002 held lines, aimodel 13, codegraph 12, codeteam 27 (10-30); forge and bench none.
 
 Fixed by decision 106.
+
+## The deck (2026-11-02)
+
+The deck is `codeteam2 deck` (v2/codeteam2/deck/: app.py, collect.py, model.py, render.py; decisions 109-121).
+Request: Bob #1157; Orc-Codeteam REQUEST #1159. Spec: design/Designer-Codeteam/specs/SPEC-deck-2026-11-02.md; ruling S-15.
+
+Machine: this Mac, load averages 42-130 during the runs. Tree: unit/v2/deck (`git log` of that branch lists the commits;
+the code measured is named per result). Tests at 5d0f87c: `python3 -m pytest -q v2/tests` -> `208 passed, 16 subtests
+passed in 4.95s` (before the deck's tests: `89 passed`); `v2/tests/test_deck.py` -> `119 passed, 16 subtests passed in
+2.61s`, slowest 0.21 s.
+
+1. **`--json` over every team** (live manifests, read-only).
+   - First build: 19.4 s (`took_s 19.447`; CPU 1.76 s): `build_procs` ran a regex per process per worktree
+     (118,541 searches, 15.4 s). Fixed (substring prefilter; ps and herdr concurrently).
+   - At the final code: `collect(teams_dir="/Users/bob/devlop/codeteam/teams")` with
+     `CODETEAM_SLOT_DIR=/Users/bob/devlop/codeteam/run/slots`: 8 teams, 39 of 39 herdr agents listed, `took_s 1.092`,
+     1.50 s wall including imports, errors []. `codeteam2 deck --json` from the worktree reads the worktree's
+     teams/ (its tessera.toml predates Kong), 1.67 s wall.
+   - Slots show `?`: the zone lane's S-15 holder record is not on this branch yet (expected by S-15).
+2. **Each flag live, scratch team** `deckscratch` under workcrews/v2/scratchpad/deck/scratch, its own herdr
+   session `deckscratch`, real Claude Code sessions (Haiku): orc, alpha (bypass), beta (default permissions). No
+   loop ran there: a stand-in recorded herdr status and state_since into state.json every 2 s, as the loop does;
+   mail was added and held through the Store API, as `say` and the loop do. A poller ran collect() every 2 s.
+   - permission dialog: beta on a real Bash permission dialog; herdr blocked 15:59:17, deck `blocked` the same
+     refresh; the 2-min blocked alert at 16:01:18 (state_since 15:59:17 + 120 s).
+   - background agent while the parent's turn ended: alpha's turn ended about 15:59:12 with herdr working; deck
+     `between turns` at 15:59:14.
+   - silent subagent: Claude Code's Bash tool caps a foreground call at 600 s and then backgrounds it, writing a
+     transcript record, so one tool call cannot stay silent 13 min (two attempts were cut at 10 min). Run with the
+     deck's `stall_s` lowered to 480 and a 540 s sleep: last write 16:56:39, `stalled` and its alert at 17:04:40;
+     on the earlier code 16:12:12 -> 16:20:16; cleared when the tool result was written. The 12-min default is
+     unit-tested.
+   - mail to a blocked session: mail waiting 1 at once; marked held 15:59:44, `held` and its alert at 15:59:46;
+     dropping a held message cleared it within 4 s.
+   - 1 GB in a worktree's cargo-target, alert lowered to 0.5 GB, scanner every 30 s for the test: `build_output`
+     alert 38 s after the file was written (scan interval plus du).
+   - Observation: for one refresh right after a prompt is delivered, before its transcript shows the new turn,
+     `between turns` can show (seen twice, 2-6 s).
+3. **Spot check** (`scratchpad/deck/acc3.py`): context %, cost and mail waiting for orc, alpha and beta read
+   from their sources (last status-line record for the sid; COUNT over messages.db) against the deck: all three
+   match exactly (3%/3%/3%; $0.001940485, $0.010908095, $0.002034485; mail 0, 0, 1).
+4. **An hour beside the teams**: the curses deck over the live manifests in a 120x50 pty (`scratchpad/deck/acc4.py`),
+   `ps -o time,rss` at 1 min and 60 min.
+   - First build: 0:03.17 -> 2:50.75, 4.7% of a core; RSS 46.2 -> 67.5 MB. Over budget; fixed (decision 118).
+   - Final cadence code (7cdfa36; pruning added later changes memory only): 0:01.51 -> 1:01.09 over 59 min,
+     1.68% of one core; RSS 51.5 -> 67.2 MB. Budgets: under 2%, under 150 MB. 8 teams, 36-39 live sessions.
+   - The deck quits on `q` at once (exit 0).
+5. **Nothing changes a team** (`scratchpad/deck/acc5_snap.py`): sha256 of every file in the scratch team folder
+   (the deck's own v2/deck cache left out), the store's rows, and herdr's pane and agent records (status,
+   revision, state_change_seq, completion_seq), taken with no deck (A), 2 min later with no deck (B), and after
+   the real curses deck ran 2 min over the team (C). Every file's bytes, every row, every pane and agent record
+   identical A=B=C. The only difference in either window is the mtime of `messages.db-shm` (same bytes), in the
+   no-deck window too: SQLite readers (the fingerprint's own included) touch it.
+   - Live teams: the hour runs wrote only the deck's cache `team/v2/deck/disk.json` in the eight team folders
+     (the spec allows it); removed after.

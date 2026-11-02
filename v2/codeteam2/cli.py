@@ -402,6 +402,7 @@ def cmd_down(team, rt, a):
 
 
 def main(argv=None):
+    if (sys.argv[1:] if argv is None else list(argv))[:1] == ["deck"]: from .deck.app import main as deck; return deck((sys.argv[1:] if argv is None else list(argv))[1:])
     ap = argparse.ArgumentParser(prog="codeteam2", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
