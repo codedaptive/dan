@@ -57,3 +57,8 @@ Cron lines to add, per manifest:
 ```
 
 `bin/codeteam-rt` holds the process helpers (PID checks, precise kill) and its own test harness: `tests/runtime/`.
+
+## 4. Manifest keys the walls read
+
+- `orchestrator_owns`: a top-level list in the team manifest (`teams/<team>.toml`), before any `[[lanes]]` table. It names paths the orchestrator owns. Each entry matches as a lane's `owns` does (a folder and what is under it, an exact file, or a glob), and case-only. `refused_by` in `share/claude-hooks/lane_walls.py` refuses such a path for every lane, ahead of the lane's own area, `owns`, reference docs and the lockfile rule, and names the orchestrator. `load_walls(manifest=)` reads it; `zone-guard.py` passes `CODETEAM_MANIFEST`, and `codeteam push-up` passes the manifest it is given. Absent, unreadable or not a list: nothing is refused for it. Settled S-8.
+  - Example: `orchestrator_owns = ["teams"]`
