@@ -20,14 +20,27 @@ PASS=0; FAIL=0
 run() { echo "{\"tool_name\":\"$1\",\"tool_input\":$2,\"cwd\":\"$W\"}" | /opt/homebrew/bin/python3 "$G" pretool >/dev/null 2>&1; echo $?; }
 expect() { got=$(run "$2" "$3"); if [ "$got" = "$1" ]; then PASS=$((PASS+1)); echo "  PASS $4"; else FAIL=$((FAIL+1)); echo "  FAIL $4 (exit $got, wanted $1)"; fi; }
 expect 2 Bash '{"command":"make test-one DIR=packages/kits/BKit/rust"}' "another zone's tests are refused"
-expect 0 Bash '{"command":"make test-one DIR=packages/kits/AKit/rust CARGO_TEST_ARGS=\"--test x\""}' "the zone's own tests run"
+expect 2 Bash '{"command":"make test-one DIR=packages/kits/AKit/rust CARGO_TEST_ARGS=\"--test x\""}' "make test-one on the zone is refused: zone-test-one is the one route (2026-11-01)"
+expect 0 Bash '{"command":"make zone-test-one DIR=packages/kits/AKit/rust"}' "make zone-test-one on the zone runs"
+expect 2 Bash '{"command":"cargo test --manifest-path packages/kits/AKit/rust/Cargo.toml"}' "cargo test on the zone is refused"
+expect 2 Bash '{"command":"cd packages/kits/AKit && swift test --filter x"}' "swift test on the zone is refused"
+expect 2 Bash '{"command":"xcodebuild test -scheme AKit"}' "xcodebuild test is refused"
+expect 2 Bash '{"command":"make test-repeat DIR=packages/kits/AKit"}' "make test-repeat is refused"
+expect 2 Bash '{"command":"caffeinate -i make test-one DIR=packages/kits/AKit"}' "a wrapped make test-one is refused"
+expect 2 Bash '{"command":"bash -c \"cargo test\""}' "cargo test inside bash -c is refused"
+expect 0 Bash '{"command":"cd packages/kits/AKit && swift build"}' "swift build on the zone runs"
+expect 0 Bash '{"command":"make -n test-one DIR=packages/kits/AKit"}' "make -n test-one runs nothing and is allowed"
+expect 0 Bash '{"command":"make zone-test-status"}' "make zone-test-status runs"
 expect 0 Bash '{"command":"make zone-test 2>&1 | tail -5"}' "make zone-test runs"
 expect 2 Bash '{"command":"python3 scripts/moot-test-xcode.py packages/kits/BKit --list"}' "the xcodebuild test helper on another zone is refused"
-expect 0 Bash '{"command":"python3 scripts/moot-test-xcode.py packages/kits/AKit --filter x"}' "the xcodebuild test helper on the zone runs"
+expect 2 Bash '{"command":"python3 scripts/moot-test-xcode.py packages/kits/AKit --filter x"}' "the xcodebuild test helper on the zone is refused (no record)"
 expect 2 Bash '{"command":"cd packages/kits/BKit && python3 ../../../scripts/moot-test-xcode.py ."}' "the helper from inside another zone is refused"
 expect 2 Bash '{"command":"python3 scripts/test-times.py packages/kits/BKit/rust"}' "test-times.py on another zone is refused"
 expect 2 Bash '{"command":"python3 ~/devlop/codeteam/bin/swift-test-xcode packages/kits/BKit --filter x"}' "codeteam's swift-test-xcode on another zone is refused"
-expect 0 Bash '{"command":"python3 ~/devlop/codeteam/bin/swift-test-xcode packages/kits/AKit --filter x"}' "codeteam's swift-test-xcode on the zone runs"
+expect 2 Bash '{"command":"python3 ~/devlop/codeteam/bin/swift-test-xcode packages/kits/AKit --filter x"}' "codeteam's swift-test-xcode on the zone is refused (no record)"
+runa() { echo "{\"tool_name\":\"$1\",\"tool_input\":$2,\"cwd\":\"$W\",\"agent_id\":\"a1\"}" | /opt/homebrew/bin/python3 "$G" pretool >/dev/null 2>&1; echo $?; }
+got=$(runa Bash '{"command":"make zone-test"}'); if [ "$got" = 2 ]; then PASS=$((PASS+1)); echo "  PASS a subagent's make zone-test is refused"; else FAIL=$((FAIL+1)); echo "  FAIL a subagent's make zone-test is refused (exit $got)"; fi
+got=$(runa Bash '{"command":"make zone-test-one DIR=packages/kits/AKit"}'); if [ "$got" = 0 ]; then PASS=$((PASS+1)); echo "  PASS a subagent's make zone-test-one runs"; else FAIL=$((FAIL+1)); echo "  FAIL a subagent's make zone-test-one runs (exit $got)"; fi
 expect 2 Bash '{"command":"make zone-test ZONE=packages/kits/BKit"}' "zone-test pointed at another zone is refused"
 expect 2 Bash '{"command":"make build"}' "a whole-product target is refused"
 expect 2 Bash '{"command":"caffeinate -i make test-changed BASE=abc"}' "a wrapped whole-product target is refused"

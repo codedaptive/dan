@@ -8,12 +8,11 @@ worktree_root = "~/devlop/team-moot"
 claude_source = "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x/.claude"
 orc_agent = "repo-orchestrator"   # 2026-10-27: the catalog role (was the local skippy-orchestrate persona)
 lane_agent = "zone-coordinator"   # 2026-10-27: was the old bilby-coordinate persona
-lane_model = "claude-opus-5-5"   # 2026-10-28 23:4x Opus ceiling run (Bob): every seat but change-reviewer on Opus; was claude-sonnet-5-5 (models.xlsx)
+lane_model = "gpt-6.1-sol(high)"   # blended baseline roster, Bob 2026-11-01: zone-coordinator sol-6.1-high via MiniLLM
 lane_coder = "zone-coordinator"
 # 2026-10-25 roster v3 (decisions-2026-10-25.md D1): zone coordinators on sol-6.1-medium, fallback sonnet-5.5-high.
 # Direct mode: the model ID is real; alias mode will set lane_model = "zone-coordinator".
-lane_effort = "medium"   # Opus ceiling step medium; was high
-# Gates on codeteam's own commits (HK2): squash, push-up and promote run this first.
+lane_effort = "high"
 gate = "make check-gates BASE={target}"
 # Work-in-progress branches allowed beside the rule's fixed set (codeteam branch-audit, 2026-10-23).
 branch_allow = ["unit/*", "rebuild/*"]
@@ -31,11 +30,11 @@ gpt_context_tokens = 1000000
 # Orc-Moot, Designer-Moot and Kong, and 200k for the lanes.
 lane_branch_prefix = "lane/"
 # 2026-10-25 roster v3 (K1): Orc-Moot on sonnet-5.5-xhigh. Assistants set their own model and effort below.
-orc_model = "claude-opus-5-5"   # 2026-10-27 (Bob): the repo orchestrator runs on Opus
+orc_model = "claude-opus-5-5"   # blended baseline roster, Bob 2026-11-01: repo-orchestrator opus-5.5-xhigh
 model = "claude-opus-5-5"
 # (history) Orc-Moot and the assistants: high from 2026-10-23 (xhigh trial 10-19 to 10-22 cost 25% of spend
 # for sessions mostly reading and waiting; models-effort analysis). Designer-Moot: medium, Bob is in its loop.
-effort = "xhigh"   # Orc-Moot (K1); every assistant below sets its own effort
+effort = "xhigh"   # Orc (blended baseline roster, 2026-11-01); every assistant below sets its own effort
 # Terminal profiles: orchestrator and assistants, lanes.
 leadership_profile = "Homebrew"
 workcrew_profile = "Clear Dark"
@@ -92,8 +91,8 @@ permission_mode = "auto"
 
 [[assistants]]
 name = "Nagatha"
-agent = "integration-builder"   # 2026-10-25 v3 K4: sol-6.1-xhigh
-model = "claude-opus-5-5"   # Opus ceiling step medium; was gpt-6.1-sol(xhigh)
+agent = "integration-builder"   # catalog v4 (2026-10-31): Claude family only, opus-medium (the CSV's fallback for its Sol seat)
+model = "claude-opus-5-5"
 effort = "medium"
 job = "Builder: puts integration in order, promotes to develop"
 tier = "integration"
@@ -129,8 +128,8 @@ links = ["bench"]    # a direct channel to Orc-Bench
 # delivered feature against the other R-295 zones (SubstrateLib, PersistenceKit, QueueKit, CorpusKit). A zone picks
 # it up when its coordinator next starts.
 [lane_class.fold]
-model = "claude-opus-5-5"
-effort = "medium"
+model = "claude-sonnet-5-5"
+effort = "high"
 coder = "zone-coordinator-fold"
 lanes = ["ConvergenceKit", "VaultKit", "LocusKit"]
 
@@ -139,6 +138,7 @@ lanes = ["ConvergenceKit", "VaultKit", "LocusKit"]
 # Every team-moot session's shell (launch script exports), 2026-10-23.
 
 [env]
+CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # compact at 52% of the 1M window; the window stays 1M (Bob, 2026-10-30; decision 88)
 # Fork mode off (Bob, 2026-10-28; docs/design/subagent-waiting.md). Claude Code 2.1.232+ turns fork mode on by
 # default in interactive sessions: every Agent call starts in the background and the run_in_background option is
 # removed, so request leads and coders could not wait for their children inside their turn. With fork mode off,

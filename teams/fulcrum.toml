@@ -11,18 +11,22 @@ integration = "integration"
 worktree_root = "~/devlop/team-fulcrum"
 # The team's .claude starts from team-moot's: the zone-guard hooks, the catalog's agents and rules.
 claude_source = "/Users/bob/devlop/team-moot/team/claude"
-orc_agent = "skippy-orchestrate"
-lane_agent = "bilby-coordinate"
-lane_model = "claude-sonnet-5-5"
-lane_coder = "bilby-zone-sonnet-5-5-high"
+# Agent catalog v4 (2026-10-31): the v4 roles (product fulcrum); the old skippy/bilby personas are in
+# team/claude/archive-before-v4-2026-10-31. Models: Bob's models.csv, Claude family only.
+orc_agent = "repo-orchestrator"
+orc_model = "claude-opus-5-5"   # blended baseline roster, Bob 2026-11-01: repo-orchestrator opus-5.5-xhigh
+lane_agent = "zone-coordinator"
+lane_model = "gpt-6.1-sol(high)"   # blended baseline roster, Bob 2026-11-01: zone-coordinator sol-6.1-high via MiniLLM
+lane_coder = "zone-coordinator"
 lane_effort = "high"
+# gpt-* sessions through MiniLLM: Claude Code assumes 200k otherwise; Sol/Terra windows are 1M (moot.toml note).
+gpt_context_tokens = 1000000
 lane_permission_mode = "auto"
 orc_permission_mode = "bypassPermissions"
-compact_window = 300000
-orc_compact_window = 300000
+# Auto-compaction: 52% of the 1M window by percentage, in [env] (Bob, 2026-10-30; decision 88). Was 300k by tokens.
 lane_branch_prefix = "lane/"
 model = "claude-opus-5-5"
-effort = "high"
+effort = "xhigh"   # Orc (blended baseline roster, 2026-11-01); every assistant below sets its own effort
 builder = "Nagatha"
 guard = "Kong"
 guard_per = "feature"
@@ -40,12 +44,16 @@ ref = "53c62ab074e7d47ff9b039ced0989ef2586ee601"
 moot-pin = "{root}/moot/current"
 
 [env]
+CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # compact at 52% of the 1M window; the window stays 1M (Bob, 2026-10-30; decision 88)
 MOOT_SWIFT_XCODE = "1"
 ZONE_TEST_FLAGS = "--cached --single --timeout 5400"
 # The moot pin is part of the code a test record covers: repinning makes records stale.
 ZONE_KEY_DIRS = "../moot-pin"
 # A package lane's zone tests (make zone-test): its package through xcodebuild and the cache.
 ZONE_TEST = "python3 /Users/bob/devlop/codeteam/bin/swift-test-xcode $(ZONE)"
+# make zone-test-one (the real repo's Makefile has no test-one and is never edited; catalog v4, 2026-10-31):
+# one package through swift-test-xcode, with SWIFT_TEST_ARGS (e.g. --filter X).
+ZONE_TEST_ONE_CMD = "python3 /Users/bob/devlop/codeteam/bin/swift-test-xcode $(DIR) $(SWIFT_TEST_ARGS)"
 
 [[lanes]]
 name = "FulcrumKit"
@@ -100,14 +108,18 @@ job = "Tooling: owns the build and developer tooling: scripts/, the Makefile and
 
 [[assistants]]
 name = "Kong"
-agent = "kong-opus-5-5-medium"
+agent = "spec-guard"   # catalog v4 (was kong-opus-5-5-medium)
+model = "claude-opus-5-5"
+effort = "medium"
 job = "Guard and auditor: reviews exchange pushes against the specs"
 tier = "exchange"
 permission_mode = "auto"
 
 [[assistants]]
 name = "Nagatha"
-agent = "nagatha-opus-5-5-medium"
+agent = "integration-builder"   # catalog v4 (was nagatha-opus-5-5-medium)
+model = "claude-opus-5-5"
+effort = "medium"
 job = "Builder: puts integration in order, promotes to develop"
 tier = "integration"
 permission_mode = "bypassPermissions"

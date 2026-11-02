@@ -723,7 +723,7 @@ def ensure_branch(t, team, name, start):
     say_line(f"branch {name}: created from {start}")
 
 
-def ensure_worktree(t, team, path: Path, branch, start=None, repo=None):
+def ensure_worktree(t, team, path: Path, branch, start=None, repo=None) -> bool:
     """LIFTED (create_worktree): an existing worktree is reused, never
     recreated. Adapted: the path must belong to the repository, and a
     repo-wide prune runs only when git reports stale metadata for this
@@ -739,7 +739,7 @@ def ensure_worktree(t, team, path: Path, branch, start=None, repo=None):
         if head_branch(path) != branch:
             warn(f"{path} is on '{head_branch(path) or 'no branch'}', not {branch}")
         say_line(f"worktree {path.name}: reused")
-        return
+        return False
     path.parent.mkdir(parents=True, exist_ok=True)
     new_branch = None
     if branch_exists(repo, branch):
@@ -759,6 +759,29 @@ def ensure_worktree(t, team, path: Path, branch, start=None, repo=None):
         if repo == t.repo:
             guard_push(t, new_branch)
     say_line(f"worktree {path.name}: created on {branch}")
+    return True
+
+
+def pin_codegraph(path: Path):
+    """Pin a standing worktree (a tier checkout or a lane's standing worktree) in CodeGraph, so the
+    MCP servers that open it never idle-release it or evict it from their project cache (settled
+    S-34; request worktrees stay unpinned). `codeteam init` calls it only for a worktree it has just
+    created: the go-live step pinned the ones that already existed. Best effort: with no codegraph
+    CLI, a CLI that cannot be started, or a failed pin, init carries on with a warning."""
+    exe = shutil.which("codegraph")
+    if not exe:
+        warn(f"worktree {path.name}: not pinned in CodeGraph (no codegraph on PATH)")
+        return
+    try:
+        r = subprocess.run([exe, "project", "pin", str(path)], capture_output=True, text=True,
+                           env=dict(os.environ, DO_NOT_TRACK="1"))
+    except OSError as e:
+        warn(f"worktree {path.name}: codegraph could not be started to pin it: {e}")
+        return
+    if r.returncode:
+        warn(f"worktree {path.name}: codegraph project pin failed: {(r.stderr or r.stdout).strip()}")
+    else:
+        say_line(f"worktree {path.name}: pinned in CodeGraph")
 
 
 def backup(t, *branches):
@@ -909,6 +932,12 @@ def common_values(t):
         "status_file": t.home / "status.md",
         "target": t.target, "branch_rows": branch_rows(t),
         "review_note": (f" and asks {t.guard} to review it" if t.guard and t.guard_per == "push" else ""),
+        # The harness rule (decision 92): every team but codeteam, whose product is the harness.
+        "harness_rule": ("" if t.product == "codeteam" else
+                         "## Your work, and what is not yours\n\nYour work is this team's product. The harness (codeteam, the agent "
+                         "catalog, role and agent files, `.claude` settings, rules and hooks, herdr, other teams) is not: don't change "
+                         "it, propose changes to it, or ask about it; a hook refuses writes. One line in your status if something in it "
+                         f"seems wrong; one line to {t.orc_name()} only if it blocks the product."),
         "backup_note": ("Every branch codeteam moves is pushed to origin as a backup; "
                         f"`{t.base}` is pushed by whoever ships it." if t.backup else
                         "This team keeps its branches local."),
@@ -1013,12 +1042,10 @@ def folders_section(t, team, name):
                      f"`{t.cmd('retire')} {name} <feature>`.")
     steps += [f"Empty `{sp}`.",
               "Move finished items in `todo.md` and `issues.md` under `## Closed`, with the date.",
-              f"Move reports for promoted work into `{led / 'reports' / 'archive'}`.",
-              f"Post STATUS with the size of `{t.session_dir(name)}` (`du -sh`)."]
+              f"Move reports for promoted work into `{led / 'reports' / 'archive'}`."]
     steps_txt = "\n".join(f"{i}. {x}" for i, x in enumerate(steps, 1))
     return ("\n## Your folders\n\nWork only in these folders.\n\n| Folder | Use |\n|---|---|\n"
-            f"{table}\n\n## Housekeeping\n\nDo housekeeping when {t.orc_name()} asks, "
-            f"and after each push-up or finished job:\n\n{steps_txt}\n")
+            f"{table}\n\n## Housekeeping\n\nAfter each push-up or finished job, no message about it:\n\n{steps_txt}\n")
 
 
 SETTLED_HEADER = """# Settled by spec
@@ -1165,8 +1192,9 @@ def cmd_init(t: Team, args):
     if not t.lab:
         ensure_branch(t, team, t.integration, t.base)
         ensure_branch(t, team, t.exchange, t.integration)
-        ensure_worktree(t, team, t.int_wt(), branch=t.integration)
-        ensure_worktree(t, team, t.ex_wt(), branch=t.exchange)
+        for wt, branch in ((t.int_wt(), t.integration), (t.ex_wt(), t.exchange)):
+            if ensure_worktree(t, team, wt, branch=branch):
+                pin_codegraph(wt)
         backup(t, t.integration, t.exchange)
 
     # Tiers: one checkout each; each staff session gets its records folder there.
@@ -1184,8 +1212,9 @@ def cmd_init(t: Team, args):
     # workcrews/
     for n, r in team["lanes"].items():
         wt = lane_wt(t, n, r)
-        ensure_worktree(t, team, wt, branch=lane_branch(t, n, r),
-                        start=r["ref"] if r.get("ref") else t.target, repo=lane_repo(t, r))
+        if ensure_worktree(t, team, wt, branch=lane_branch(t, n, r),
+                           start=r["ref"] if r.get("ref") else t.target, repo=lane_repo(t, r)):
+            pin_codegraph(wt)
         cwd = lane_cwd(t, n, r)
         if r.get("workdir") and not cwd.exists():
             sys.exit(f"lane '{n}': workdir {cwd} does not exist")
@@ -1367,6 +1396,16 @@ AUTO_MODE_ENVIRONMENT = [
 ]
 
 
+def compaction_point(t, window):
+    """Where a session compacts, for the zone guard's handoff point: the window, scaled by the team's
+    CLAUDE_AUTOCOMPACT_PCT_OVERRIDE when its [env] sets one (Bob, 2026-10-30: compact at 52% of 1M)."""
+    try:
+        pct = float((getattr(t, "env", None) or {}).get("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE", ""))
+    except ValueError:
+        return window
+    return int(window * pct / 100) if 0 < pct < 100 else window
+
+
 def default_ctx_window(model):
     """The context window Claude Code uses for a session when codeteam sets no
     autoCompactWindow (2026-10-25). The zone guard prompts the handoff at 70% of it.
@@ -1462,7 +1501,11 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
     if gpt_ctx and str(model or "").lower().startswith("gpt-"):
         env += f"export CLAUDE_CODE_MAX_CONTEXT_TOKENS='{int(gpt_ctx)}'\n"
     ctx_window = t.compact_window_of(name) or (int(gpt_ctx) if gpt_ctx and str(model or "").lower().startswith("gpt-") else default_ctx_window(model))
+    ctx_window = compaction_point(t, ctx_window)
     env += f"export CODETEAM_CTX_WINDOW='{ctx_window}'\n"
+    # The model and effort the session launched with, for the effort-mode hook (2026-10-31).
+    env += f"export CODETEAM_MODEL='{model or ''}'\n"
+    env += f"export CODETEAM_EFFORT='{t.effort_of(name) or ''}'\n"
     env += f'export PATH="{TOOL_DIR}/bin:$PATH"\n'
     if name in team_lanes:
         env += f"export CODETEAM_ZONE='{team_lanes[name].get('path', '')}'\n"
@@ -2695,6 +2738,26 @@ def _in_lane(t, lb, branch, wid):
     return not changed or not (changed & names(lb, tip))
 
 
+def unit_provenance(lw, branch):
+    """The Agent/Model/Effort trailers that share/claude-hooks/provenance.py put on the branch's unit
+    commits, each distinct set once, so the squash keeps who wrote the request (Bob, 2026-10-31)."""
+    log = out(lw, "log", f"HEAD..refs/heads/{branch}", "--no-merges",
+              "--format=%x00%(trailers:key=Agent,key=Model,key=Effort,unfold)")
+    seen, lines = set(), []
+    for rec in log.split("\0"):
+        cur = {}
+        for l in rec.splitlines() + ["Agent: "]:
+            k, _, v = l.partition(": ")
+            if k == "Agent" and cur.get("Agent"):
+                key = (cur["Agent"], cur.get("Model", "unknown"), cur.get("Effort", "unknown"))
+                if key not in seen:
+                    seen.add(key); lines += [f"Agent: {key[0]}", f"Model: {key[1]}", f"Effort: {key[2]}"]
+                cur = {}
+            if k in ("Agent", "Model", "Effort") and v.strip():
+                cur[k] = v.strip()
+    return "".join(l + "\n" for l in lines)
+
+
 def cmd_accept(t: Team, args):
     """A lane's accept step (2026-10-24): squash a finished request worktree's branch into the
     lane's standing worktree and commit it with the trailers `Request: <feature>` and
@@ -2720,7 +2783,7 @@ def cmd_accept(t: Team, args):
     if not git(lw, "diff", "--cached", "--name-only").stdout.strip():
         sys.exit(f"nothing to accept: {b} is already on {t.prefix + args.lane}")
     body = (args.body.strip() + "\n\n") if args.body else ""
-    msg = f"{args.message.strip()}\n\n{body}Request: {f}\nWorktree: {wid}\n"
+    msg = f"{args.message.strip()}\n\n{body}Request: {f}\nWorktree: {wid}\n{unit_provenance(lw, b)}"
     with tempfile.NamedTemporaryFile("w", delete=False, suffix=".msg") as fh:
         fh.write(msg)
     try:

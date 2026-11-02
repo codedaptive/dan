@@ -7,11 +7,18 @@ base = "main"
 lane_branch_prefix = "lane/"
 worktree_root = "~/devlop/team-bench"
 claude_source = "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x/.claude"
-orc_agent = "skippy-orchestrate"
-lane_agent = "bilby-coordinate"
-lane_coder = "bilby-bench"        # 2026-10-24: the bench agent (agents/bilby-bench.md), as aimodel has bilby-lab
-model = "claude-opus-5-5"
-# Terminal profiles: orchestrator and assistants, lanes.
+# Agent catalog v4 (2026-10-31): the v4 roles (product bench); the old skippy/bilby personas are in
+# team/claude/archive-before-v4-2026-10-31. Models: Bob's models.csv, Claude family only.
+orc_agent = "repo-orchestrator"
+lane_agent = "zone-coordinator"
+lane_coder = "zone-coordinator"
+model = "claude-sonnet-5-5"
+orc_model = "claude-opus-5-5"   # blended baseline roster, Bob 2026-11-01: repo-orchestrator opus-5.5-xhigh
+effort = "xhigh"   # Orc (blended baseline roster, 2026-11-01); every assistant below sets its own effort
+lane_model = "gpt-6.1-sol(high)"   # blended baseline roster, Bob 2026-11-01: zone-coordinator sol-6.1-high via MiniLLM
+lane_effort = "high"
+# gpt-* sessions through MiniLLM: Claude Code assumes 200k otherwise; Sol/Terra windows are 1M (moot.toml note).
+gpt_context_tokens = 1000000
 leadership_profile = "Pro"
 workcrew_profile = "Pro"
 lane_permission_mode = "auto"
@@ -21,6 +28,7 @@ links = ["moot", "aimodel", "Backporter"]   # Backporter: Moot's external assist
 
 # The harness builds Moot from this pinned checkout.
 [env]
+CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # compact at 52% of the 1M window; the window stays 1M (Bob, 2026-10-30; decision 88)
 MOOT_CHECKOUT = "{root}/moot/current"
 # Read by MOOT's own scripts (scripts/moot-test, from exchange 5094776393 on): Swift through xcodebuild
 # with the shared compile cache. The harness Makefile still calls swift build/test directly; moving it
@@ -29,6 +37,9 @@ MOOT_SWIFT_XCODE = "1"
 # make zone-test (codeteam zone.mk) for the harness zone: its own suite, through the test record
 # (a repeat on unchanged code answers from the record).
 ZONE_TEST = "make --no-print-directory -C harness-public test"
+# make zone-test-one: the harness's own test-one (the repo root has none). DIR is harness-public[/<suite>];
+# SWIFT_TEST_ARGS / CARGO_TEST_ARGS become its FILTER (and stay in the record's key).
+ZONE_TEST_ONE_CMD = "make --no-print-directory -C harness-public test-one DIR=$(or $(patsubst harness-public/%,%,$(filter harness-public/%,$(DIR))),.) FILTER=\"$(strip $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS))\""
 
 # The clone lives in the team folder. The two non-Git support folders stay at their
 # known locations in ~/devlop; the team folder and every session folder link to them.
