@@ -121,3 +121,66 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
   docs/ (a throwaway team: init, one lane, one in-zone commit, push-up through the new gate, remove the team).
 - Not taken: running the line by hand under a copied PATH (it copies today's environment, not tomorrow's); trying
   it on a live team (rules/product.md: never test against a live team).
+
+## R-7. /opt/homebrew/bin is first in every PATH codeteam sets, after codeteam's own wrapper folders (2026-11-02)
+
+- Question: Bob, 2026-11-02, after R-5: "/opt/homebrew/bin should be first in any path we can control." R-5 fixed
+  bin/codeteam:78 only; bin/codeteam-rt:24 and bin/codeteam-throttle:8 still put the system folders first, and
+  the throttle's PATH has no Homebrew at all.
+- Ruling: every PATH codeteam sets or prepends puts /opt/homebrew/bin ahead of every system folder (/usr/local/bin,
+  /usr/bin, /bin, /usr/sbin, /sbin). The one exception: codeteam's own wrapper folders (codeteam's bin/, v2/bin/,
+  a team's TOOL_DIR/bin) stay ahead of Homebrew, because the cargo, swift, xcodebuild and sccache-wt wrappers work
+  only by shadowing the real tools.
+- Why: one python3 and one git everywhere codeteam starts a tool (R-5's reason, for every line, not one). What
+  Homebrew-first swaps, checked 2026-11-02: only git (and its four helpers), openssl, pip3 and python3 exist in
+  both /opt/homebrew/bin and a system folder; codeteam calls neither openssl nor pip3; Homebrew has no awk, sed,
+  grep, bash, make, lsof, sysctl or renice, so no shell script changes behaviour. The wrapper exception keeps a
+  future `brew install` of a wrapped tool from silently bypassing compile slots, cargo-target and sccache.
+- Done by:
+  - the zone lane: bin/codeteam-rt:24 to R-5's order (`/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/usr/bin:/bin:/sbin:`
+    + the caller's PATH); bin/codeteam-throttle:8 to the same list, with the comment saying why;
+  - the cli lane: a test in tests/run.sh that fails when any PATH a file in bin/, share/, zone/ or v2/ sets or
+    prepends puts a system folder ahead of /opt/homebrew/bin, failing against today's codeteam-rt and
+    codeteam-throttle (saved/ and tests' own deliberate fixtures excluded).
+  Already compliant, unchanged: bin/codeteam:78 and :1507/:1529, v2/codeteam2/team.py:402,
+  share/claude-hooks/worktree-create.py:12 and worktree-remove.py:7, v2/smoke/run.py:27.
+  Outside the repo (Bob's): a `PATH=` line of the same order at the top of his crontab.
+- Not taken: Homebrew ahead of codeteam's own wrappers (the literal reading; it would let Homebrew's tools bypass
+  the wrappers); fixing lines as each one breaks (the 04:08 outage was that).
+
+## R-8. Standing go for promotes; Bob's go only for manifests, team state and severe findings (2026-11-02)
+
+- Question: Bob, 2026-11-02 (#1064), after Q-4, Q-7, Q-10, Q-12 and Q-13: each promote waited on a question to him
+  even when Kong had cleared the set and the merge gate was green.
+- Ruling: the orchestrator promotes whenever Kong has cleared the set and the merge gate is green, without asking.
+  It restarts every loop whose code the promote changed (kill the team's `codeteam2 run`, then `ensure-loop`; no
+  session ends, and a halted team stays halted), then sends Bob one line: the tip, the features, the loops
+  restarted. Mechanical steps are done, not asked: READY lines, re-clears at a new tip, loop restarts, the
+  docs/RULINGS.md copies of rulings. Bob's go is still required for exactly three things:
+  1. editing teams/*.toml;
+  2. starting, halting or unhalting a team;
+  3. a Kong finding rated severity 1 or 2.
+  Q-13 was the last promote question.
+- Why: the questions added a wait to every deploy and changed nothing: each one came back "yes" once Kong and the
+  gate had spoken. The three exceptions are the steps that act on a live team or carry a severe finding.
+- Done by: the orchestrator, from Q-13 on. The cli lane copies this entry. Unchanged: R-6 (a gate change is still
+  proven by a real push-up before it promotes) and rules/product.md's restart rule (now done without asking).
+- Not taken: a go per promote (what this replaces); a go only for promotes that change the v2 loop (the restart
+  ends no session, and Bob ruled it mechanical).
+
+## R-9. Definition of done: finish the bugs, table the improvements (2026-11-02)
+
+- Question: Bob, 2026-11-02: after 20 hours of fixes, each turning up the next finding, when is codeteam done?
+- Ruling: codeteam is done when all four hold:
+  1. #760 is gone in use: moot runs a full day with its lanes taking turns and no NOTE flood.
+  2. The merge gate is green on main (pytest v2/tests, py_compile, zone/tests, tests/run.sh).
+  3. Every halted team comes up on main with no fix by hand.
+  4. No open Kong finding of severity 1 or 2.
+  Until then the team works only on bugs: something broken, or a severity 1 or 2 finding. Everything else (a
+  severity 3 finding, a "would be better", a new check or doc line) goes in team/backlog.md and waits there,
+  to be batched into one feature bundle that Bob opens.
+- Why: with no finish line, every finding became a question, a ruling and a fix; most of R-3 to R-8 were
+  follow-ons.
+- Done by: everyone. The orchestrator routes each new item to a lane or to the backlog, by this test; Kong rates
+  as before; Designer-Codeteam keeps team/backlog.md.
+- Not taken: fixing everything Kong finds (the loop this ends).
