@@ -19,6 +19,10 @@ one mode per hook event (argv[1]):
   start     SessionStart (startup, resume, compact). The zone brief.
   subagent  SubagentStart. The zone rule for every agent the lane starts.
 
+Which paths a lane may edit (its zone, `owns`, other lanes' areas, reference docs,
+lockfiles) is decided by lane_walls.py, which `codeteam push-up` is to share (ruling R-3);
+the guard keeps the rest (shell, make, git, worktree housekeeping).
+
 Fails open on its own errors (logged): a bug here must not stop the team.
 Hooks cost no tokens; only the text they add to a context does.
 """
@@ -30,6 +34,8 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+
+from lane_walls import OWNED_DOC_DIRS, load_walls, refused_by   # the ownership rule, shared with push-up
 
 HOME = Path.home()
 ZONE = os.environ.get("CODETEAM_ZONE", "").strip().strip("/")
@@ -57,7 +63,6 @@ LANE_TARGETS = {"help", "zone-test", "zone-test-one", "zone-test-status", "warm"
                 "test-shape", "test-times", "pg-up", "pg-down"}
 # Allowed only with the variable that scopes them to named packages.
 SCOPED_TARGETS = {"check-windows": "WINDOWS_PKGS"}
-LOCKFILES = {"Cargo.lock", "Package.resolved"}   # change with the zone's own builds
 
 
 def zone_targets():
@@ -67,8 +72,6 @@ def zone_targets():
         return set()
 
 
-# A zone's SPEC, INTERFACE and their public copies live in these folders, named for the zone.
-OWNED_DOC_DIRS = ("docs/reference", "docs/_public/reference")
 LOCKED_VARS = {"ZONE_TEST", "ZONE_ROOT", "ZONE_TOOL"}   # would let a zone target run anything
 WRAPPERS = {"env", "nice", "time", "timeout", "gtimeout", "nohup", "caffeinate", "command",
             "exec", "stdbuf", "chronic", "unbuffer"}
@@ -83,8 +86,22 @@ def active():
 def walls():
     """A whole-repo lane (zone ".") on a team where other lanes own folders (bench's
     benchmarking beside harness): it may run and build anything, and edits anything but
-    another lane's folders (Bob 2026-10-24)."""
-    return ZONE == "." and lane_session() and bool(other_owned())
+    another lane's folders (Bob 2026-10-24). A path that matches another lane's folder
+    only in case (`V2/x` for `v2`) is refused too."""
+    return ZONE == "." and lane_session() and lane_rule().walled()
+
+
+_WALLS = None
+
+
+def lane_rule():
+    """The lane's ownership facts (lane_walls.Walls), built on first use, never at import."""
+    global _WALLS
+    if _WALLS is None:
+        _WALLS = load_walls(lane=LANE, zone=ZONE, owns=OWNS,
+                            team_json=TEAM_ROOT / "team" / "team.json" if TEAM_ROOT else None,
+                            codeteam_home=CT_HOME)
+    return _WALLS
 
 
 def lane_session():
@@ -103,7 +120,7 @@ def log(result, why=""):
         pass
 
 
-# The zone-discipline rule's exception (ZONE-ONLY), which the guard allows (owns_doc). Left
+# The zone-discipline rule's exception (ZONE-ONLY), which the guard allows (lane_walls' owns_doc). Left
 # out of the notice, coders refused their own zone's SPEC and INTERFACE edits (2026-10-24).
 DOC_EXCEPTION = (", plus your zone's own SPEC and INTERFACE in `docs/reference` and their "
                  "`docs/_public` copies")
@@ -211,82 +228,32 @@ def worktree_root(p):
     return Path(m.group(1)) if m else None
 
 
-def norm(name):
-    return re.sub(r"[^A-Z0-9]", "", name.upper())
-
-
-_OWNERS = None
-
-
-def lane_stems():
-    """Every lane's zone name, normalised, with and without a Kit/Lib ending."""
-    global _OWNERS
-    if _OWNERS is None:
-        _OWNERS = {}
-        try:
-            lanes = json.loads((TEAM_ROOT / "team" / "team.json").read_text())["lanes"]
-        except (OSError, ValueError, KeyError, TypeError):
-            lanes = {LANE: {"path": ZONE}}
-        for n, r in lanes.items():
-            base = norm(os.path.basename(str(r.get("path", "")).rstrip("/")))
-            if base:
-                for stem in {base, re.sub(r"(KIT|LIB)$", "", base) or base}:
-                    _OWNERS.setdefault(stem, n)
-    return _OWNERS
-
-
-_OTHER = None
-
-
 def other_owned():
     """[(lane, path or glob)] that other lanes own: their zone folder and their `owns`."""
-    global _OTHER
-    if _OTHER is None:
-        _OTHER = []
-        try:
-            lanes = json.loads((TEAM_ROOT / "team" / "team.json").read_text())["lanes"]
-        except (OSError, ValueError, KeyError, TypeError):
-            lanes = {}
-        for n, r in lanes.items():
-            if n == LANE or not isinstance(r, dict):
-                continue
-            path = str(r.get("path", "")).strip("/")
-            for x in ([path] if path not in ("", ".") else []) + [str(o).strip("/") for o in r.get("owns", []) or []]:
-                _OTHER.append((n, x))
-    return _OTHER
-
-
-def matches(rel, pat):
-    import fnmatch
-    return rel == pat or rel.startswith(pat + "/") or fnmatch.fnmatch(rel, pat)
+    return lane_rule().others()
 
 
 def owns_doc(rel):
-    """True for docs/reference/<ZONE>_*.md and its public copy: the file goes to the
-    lane whose zone name is the longest match (MOOTX01_APP_* to Mootx01-App, not mootx01)."""
-    d, name = os.path.split(rel)
-    if d not in OWNED_DOC_DIRS:
-        return False
-    key = norm(name)
-    try:
-        extra = json.loads((CT_HOME / "zone" / "zone-docs.json").read_text())
-    except (OSError, ValueError):
-        extra = {}
-    for stem, zone in extra.items():
-        if not stem.startswith("_") and key.startswith(norm(stem)):
-            return zone.strip("/") == ZONE
-    best = max((s for s in lane_stems() if key.startswith(s)), key=len, default=None)
-    return best is not None and lane_stems()[best] == LANE
+    """True for docs/reference/<ZONE>_*.md and its public copy (the rule is lane_walls')."""
+    return lane_rule().owns_doc(rel)
 
 
 def untracked_root_file(p):
-    """A file of the lane's own at a worktree's top (status.md, notes) that git does not track."""
+    """A file of the lane's own at a worktree's top (status.md, notes) that git does not track,
+    even with case ignored: on APFS `PACKAGES/x` is the tracked `packages/x`, so a case variant
+    of a tracked top entry is never the lane's own (K-31; R-3: case is never folded to let a
+    path through). `:(icase,literal)` matches case-blind and takes the name as is (no glob)."""
     wt = worktree_root(p)
     if wt is None or not (wt / ".git").exists():
         return False
     top = os.path.relpath(p, wt).split(os.sep)[0]
     env = dict(os.environ, GIT_CEILING_DIRECTORIES=str(wt.parent))   # this worktree's git, never a parent's
-    r = subprocess.run(["git", "-C", str(wt), "ls-files", "--", top], capture_output=True, text=True, env=env)
+    # Any of these in the caller's environment would turn off or change the pathspec magic
+    # (GIT_LITERAL_PATHSPECS=1 makes `:(icase,literal)PACKAGES` match nothing: untracked, allowed).
+    for k in ("GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"):
+        env.pop(k, None)
+    r = subprocess.run(["git", "-C", str(wt), "ls-files", "--", f":(icase,literal){top}"],
+                       capture_output=True, text=True, env=env)
     return r.returncode == 0 and not r.stdout.strip()
 
 
@@ -309,9 +276,7 @@ def repo_rel(p):
 
 
 def in_zone_rel(rel):
-    if walls():
-        return not any(matches(rel, x) for _, x in other_owned())
-    return rel == ZONE or rel.startswith(ZONE + "/") or any(matches(rel, x) for x in OWNS)
+    return lane_rule().in_area(rel)
 
 
 def in_lane_scratch(p):
@@ -325,8 +290,8 @@ def in_lane_scratch(p):
 
 
 def classify(p):
-    """'free' (not a folder we guard), 'own' (the lane's ledger, scratchpad, records),
-    'zone', or 'outside'."""
+    """'free' (not a folder we guard), 'own' (the lane's ledger, scratchpad, records, `.claude/`,
+    or an untracked file at a worktree's top), 'zone', or 'outside'."""
     if not protected(p):
         return "free"
     if not lane_copy(p):
@@ -342,12 +307,10 @@ def classify(p):
     rel = repo_rel(p)
     if rel is None:
         return "own"
-    if in_zone_rel(rel) or owns_doc(rel):
+    if refused_by(rel, lane_rule()) is None:
         return "zone"
     if (rel.startswith(".claude/") or rel == ".ledger.md" or rel.startswith("cargo-target")
             or re.fullmatch(r"\.test-record-[0-9a-f]+\.json", rel)):
-        return "own"
-    if os.path.basename(rel) in LOCKFILES:
         return "own"
     if untracked_root_file(p):
         return "own"

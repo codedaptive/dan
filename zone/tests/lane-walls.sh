@@ -1,0 +1,341 @@
+#!/bin/bash
+# zone/tests/lane-walls.sh: the ownership rule the zone guard and push-up share, in
+# share/claude-hooks/lane_walls.py (REQUEST #834, ruling R-3). Table tests in one inline
+# python run with /opt/homebrew/bin/python3. The module is imported by path, so until it
+# exists every case fails, and each case reports the import error.
+# Cases: the constants and a frozen Walls; a zoned lane (in-zone, a sibling folder, owns
+# globs and folders, out-of-zone owners, the orchestrator, mixed case refused, own and
+# another zone's SPEC and INTERFACE, the longest stem, lockfiles); a walled lane (another
+# lane's folder refused with its owner, mixed case, bin/zone-tool allowed, its own owns not
+# counted, the owner never the lane itself); the '.' lane with no other area; walled(),
+# others(); load_walls (fallbacks, the zone-docs.json override, stripping, a team.json shaped
+# like team/team.json); and import reads no environment and no file.
+# No git, no network. The only files are in a mktemp dir that is removed on exit.
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+py=/opt/homebrew/bin/python3
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+# -I: the environment and this script's folder are not on the path. -B: no bytecode is written into share/.
+"$py" -I -B - "$root" "$tmp" <<'PY'
+import dataclasses
+import json
+import os
+import pathlib
+import subprocess
+import sys
+
+root, tmp = sys.argv[1], pathlib.Path(sys.argv[2])
+share = os.path.join(root, "share", "claude-hooks")
+sys.path.insert(0, share)
+
+ORC = "orchestrator"   # the owner the contract names when no lane owns a refused path
+try:
+    import lane_walls as _lw
+    _why = ""
+except Exception as e:   # no share/claude-hooks/lane_walls.py yet: every case below is red
+    _lw = None
+    _why = f"{type(e).__name__}: {e}"
+
+
+def mod():
+    if _lw is None:
+        raise ImportError(f"lane_walls is not importable ({_why})")
+    return _lw
+
+
+def W(**kw):
+    return mod().Walls(**kw)
+
+
+def refused(rel, w):
+    return mod().refused_by(rel, w)
+
+
+def load(**kw):
+    return mod().load_walls(**kw)
+
+
+# A copy of the shape of team/team.json: cli and zone are whole-repo lanes ('.') with owns;
+# v2 and the model lanes are zones. A fixture, so the test does not move with the live file.
+TEAM = {
+    "cli": {"path": ".", "owns": ["bin/codeteam", "roles", "tests", "docs", "README.md", "MANUAL-zones.md"]},
+    "zone": {"path": ".", "owns": ["zone", "share", "bin/zone-tool", "bin/cargo"]},
+    "v2": {"path": "v2", "owns": []},
+    "model-benchmarks": {"path": "model/benchmarks", "owns": []},
+    "model-reporting": {"path": "model/reporting", "owns": []},
+}
+ZONE_OWNS = tuple(TEAM["zone"]["owns"])
+CLI_OWNS = tuple(TEAM["cli"]["owns"])
+DOCS = {"AKit": {"path": "packages/kits/AKit", "owns": []},
+        "BKit": {"path": "packages/kits/BKit", "owns": []}}
+KIT = {"kit": {"path": "packages/kit", "owns": ["share/*.py", "bin/zone-tool"]},
+       "other": {"path": "packages/other", "owns": []}}
+MOOT = {"mootx01": {"path": "apps/mootx01", "owns": []},
+        "Mootx01-App": {"path": "apps/Mootx01-App", "owns": []}}
+INST = {"mootx01": {"path": "apps/mootx01", "owns": []},
+        "installer": {"path": "packages/installer", "owns": []}}
+SAME = {"zone": {"path": ".", "owns": ["bin/codeteam"]},
+        "cli": {"path": ".", "owns": ["bin/codeteam"]}}
+SOLO = {"solo": {"path": ".", "owns": []}, "other": {"path": ".", "owns": []}}
+OTH = {"zone": {"path": ".", "owns": ["zone", "share"]},
+       "cli": {"path": ".", "owns": ["bin/codeteam", "roles"]},
+       "v2": {"path": "v2", "owns": ["tools/v2-cli"]},
+       "model-benchmarks": {"path": "model/benchmarks", "owns": []}}
+BARE = {"zone": {"path": "zone", "owns": []}}
+
+EMPTY = tmp / "empty-home"
+EMPTY.mkdir()
+HOME = tmp / "home"
+(HOME / "zone").mkdir(parents=True)
+(HOME / "zone" / "zone-docs.json").write_text(
+    json.dumps({"_doc": "apps/mootx01", "INSTALLER": "apps/mootx01"}))
+TEAMF = tmp / "team.json"
+TEAMF.write_text(json.dumps({"lanes": TEAM}))
+INSTF = tmp / "inst-team.json"
+INSTF.write_text(json.dumps({"lanes": INST}))
+BAD = tmp / "bad.json"
+BAD.write_text("{not json")
+NOLANES = tmp / "nolanes.json"
+NOLANES.write_text(json.dumps({"product": "codeteam"}))
+MISSING = tmp / "missing.json"
+
+
+def ZL():   # team.json's zone lane: whole-repo, walled by cli and v2
+    return W(lane="zone", zone=".", owns=ZONE_OWNS, lanes=TEAM, zone_docs={})
+
+
+def V2():   # a zoned lane
+    return W(lane="v2", zone="v2", owns=(), lanes=TEAM, zone_docs={})
+
+
+def KITW():
+    return W(lane="kit", zone="packages/kit", owns=("share/*.py", "bin/zone-tool"), lanes=KIT, zone_docs={})
+
+
+def AK():
+    return W(lane="AKit", zone="packages/kits/AKit", owns=(), lanes=DOCS, zone_docs={})
+
+
+def MX():
+    return W(lane="mootx01", zone="apps/mootx01", owns=(), lanes=MOOT, zone_docs={})
+
+
+def MA():
+    return W(lane="Mootx01-App", zone="apps/Mootx01-App", owns=(), lanes=MOOT, zone_docs={})
+
+
+def teamw():
+    return load(lane="zone", zone=".", owns=list(ZONE_OWNS), team_json=TEAMF, codeteam_home=EMPTY)
+
+
+def fallback(team_json):
+    w = load(lane="AKit", zone="packages/kits/AKit", owns=[], team_json=team_json, codeteam_home=EMPTY)
+    return (w.others(), w.walled(), w.owns_doc("docs/reference/AKIT_SPEC.md"),
+            w.owns_doc("docs/reference/BKIT_SPEC.md"), refused("packages/kits/AKit/x.py", w))
+
+
+PASS = FAIL = 0
+
+
+def check(name, want, thunk):
+    global PASS, FAIL
+    try:
+        got = thunk()
+    except Exception as e:
+        got = f"raised {type(e).__name__}: {e}"
+    if got == want:
+        PASS += 1
+        print(f"  PASS {name}")
+    else:
+        FAIL += 1
+        print(f"  FAIL {name} (got {str(got)[:160]}, wanted {str(want)[:160]})")
+
+
+# ---- the module's constants and its data type
+check("lane_walls imports by path from share/claude-hooks", True, lambda: mod() is not None)
+check("ORCHESTRATOR is 'orchestrator'", ORC, lambda: mod().ORCHESTRATOR)
+check("LOCKFILES are Cargo.lock and Package.resolved", {"Cargo.lock", "Package.resolved"},
+      lambda: set(mod().LOCKFILES))
+check("OWNED_DOC_DIRS are docs/reference and docs/_public/reference",
+      ("docs/reference", "docs/_public/reference"), lambda: tuple(mod().OWNED_DOC_DIRS))
+
+
+def frozen():
+    w = W(lane="v2", zone="v2", owns=(), lanes=TEAM, zone_docs={})
+    try:
+        w.lane = "x"
+        immutable = False
+    except dataclasses.FrozenInstanceError:
+        immutable = True
+    return (immutable, tuple(f.name for f in dataclasses.fields(w)))
+
+
+check("Walls is a frozen dataclass: lane, zone, owns, lanes, zone_docs",
+      (True, ("lane", "zone", "owns", "lanes", "zone_docs")), frozen)
+
+# ---- a zoned lane (v2 in team.json)
+check("zoned: v2/codeteam2.py may be edited", None, lambda: refused("v2/codeteam2.py", V2()))
+check("zoned: the zone folder itself is in the lane's area", True, lambda: V2().in_area("v2"))
+check("zoned: v2x/y is a sibling folder, not the zone; no owner, so orchestrator",
+      (False, ORC), lambda: (V2().in_area("v2x/y"), refused("v2x/y", V2())))
+check("zoned: out of zone, model/benchmarks/x.py owned by model-benchmarks",
+      "model-benchmarks", lambda: refused("model/benchmarks/x.py", V2()))
+check("zoned: out of zone, docs/ROADMAP.md owned by cli", "cli",
+      lambda: refused("docs/ROADMAP.md", V2()))
+check("zoned: out of zone, nobody/x.txt has no owner, so orchestrator", ORC,
+      lambda: refused("nobody/x.txt", V2()))
+check("zoned: mixed case V2/x refused, owner v2", "v2", lambda: refused("V2/x", V2()))
+
+# ---- owns globs and folders for a zoned lane
+check("owns glob: share/a.py may be edited (owns share/*.py)", None,
+      lambda: refused("share/a.py", KITW()))
+check("owns glob: share/a.txt is outside the glob; no owner, so orchestrator", ORC,
+      lambda: refused("share/a.txt", KITW()))
+check("owns folder: bin/zone-tool/sub/x.sh may be edited (owns bin/zone-tool)", None,
+      lambda: refused("bin/zone-tool/sub/x.sh", KITW()))
+check("owns case: BIN/zone-tool refused for a zoned lane, owner kit", "kit",
+      lambda: refused("BIN/zone-tool", KITW()))
+
+# ---- reference docs: own, another zone's, outside the folders, unclaimed
+check("own SPEC in docs/reference and own INTERFACE in docs/_public/reference may be edited",
+      (True, True, None, None), lambda: (AK().owns_doc("docs/reference/AKIT_SPEC.md"),
+                                         AK().owns_doc("docs/_public/reference/AKit_INTERFACE.md"),
+                                         refused("docs/reference/AKIT_SPEC.md", AK()),
+                                         refused("docs/_public/reference/AKit_INTERFACE.md", AK())))
+check("another zone's SPEC (BKIT_SPEC.md) is not AKit's and is refused, owner BKit",
+      (False, "BKit"), lambda: (AK().owns_doc("docs/reference/BKIT_SPEC.md"),
+                                refused("docs/reference/BKIT_SPEC.md", AK())))
+check("another zone's INTERFACE in docs/_public/reference is refused, owner BKit", "BKit",
+      lambda: refused("docs/_public/reference/BKit_INTERFACE.md", AK()))
+check("a doc outside the two reference folders is no zone doc (owner orchestrator)",
+      (False, False, ORC), lambda: (AK().owns_doc("docs/other/AKIT_SPEC.md"),
+                                    AK().owns_doc("docs/reference/old/AKIT_SPEC.md"),
+                                    refused("docs/other/AKIT_SPEC.md", AK())))
+check("a reference doc no zone claims is refused, owner orchestrator", ORC,
+      lambda: refused("docs/reference/NOBODY_SPEC.md", AK()))
+check("longest stem: MOOTX01_APP_SPEC.md is Mootx01-App's, not mootx01's", (False, True),
+      lambda: (MX().owns_doc("docs/reference/MOOTX01_APP_SPEC.md"),
+               MA().owns_doc("docs/reference/MOOTX01_APP_SPEC.md")))
+check("longest stem: mootx01 refused MOOTX01_APP_SPEC.md, owner Mootx01-App", "Mootx01-App",
+      lambda: refused("docs/reference/MOOTX01_APP_SPEC.md", MX()))
+
+# ---- lockfiles: allowed inside, outside and in another lane's area
+check("lockfile: Cargo.lock inside, outside and in another lane's area may be edited",
+      (None, None, None), lambda: (refused("v2/sub/Cargo.lock", V2()), refused("Cargo.lock", V2()),
+                                   refused("model/benchmarks/Package.resolved", V2())))
+check("lockfile: Cargo.lock.bak is not a lockfile; no owner, so orchestrator", ORC,
+      lambda: refused("Cargo.lock.bak", V2()))
+
+# ---- a walled lane (zone '.' with other lanes' areas)
+check("walled: zone lane refuses v2/x, owner v2", "v2", lambda: refused("v2/x", ZL()))
+check("walled: zone lane refuses V2/x (case ignored), owner v2", "v2", lambda: refused("V2/x", ZL()))
+check("walled: zone lane may edit bin/zone-tool", (True, None),
+      lambda: (ZL().in_area("bin/zone-tool"), refused("bin/zone-tool", ZL())))
+check("walled: zone lane may edit v2x/y (a folder that only starts with v2)", None,
+      lambda: refused("v2x/y", ZL()))
+check("walled: zone lane may edit lib/unowned.rs (no lane owns it)", None,
+      lambda: refused("lib/unowned.rs", ZL()))
+check("walled: zone lane refuses bin/codeteam (cli owns it), owner cli", "cli",
+      lambda: refused("bin/codeteam", ZL()))
+check("walled: a walled lane's own owns do not matter (cli may edit bin/codeteam it owns)", None,
+      lambda: refused("bin/codeteam", W(lane="cli", zone=".", owns=CLI_OWNS, lanes=TEAM, zone_docs={})))
+check("walled: the owner is never the lane itself (zone and cli both list bin/codeteam), owner cli",
+      "cli", lambda: refused("bin/codeteam", W(lane="zone", zone=".", owns=("bin/codeteam",),
+                                               lanes=SAME, zone_docs={})))
+check("walled(): true for zone '.' when another lane has an area", True, lambda: ZL().walled())
+check("walled(): false for a zoned lane", False, lambda: V2().walled())
+
+
+def solo():
+    return W(lane="solo", zone=".", owns=(), lanes=SOLO, zone_docs={})
+
+
+check("'.' lane with no other lane's area: not walled, others() empty, may edit every path",
+      (False, [], None, None), lambda: (solo().walled(), solo().others(), refused("v2/x", solo()),
+                                        refused("bin/codeteam", solo())))
+check("others(): other lanes' zone paths and owns, not its own and not '.'",
+      sorted([("cli", "bin/codeteam"), ("cli", "roles"), ("model-benchmarks", "model/benchmarks"),
+              ("v2", "tools/v2-cli"), ("v2", "v2")]),
+      lambda: sorted(tuple(x) for x in W(lane="zone", zone=".", owns=("zone", "share"),
+                                         lanes=OTH, zone_docs={}).others()))
+check("zoned lane names itself on a case-only match: Zone/x from lane zone (path zone) -> zone",
+      "zone", lambda: refused("Zone/x", W(lane="zone", zone="zone", owns=(), lanes=BARE, zone_docs={})))
+
+# ---- load_walls: fallbacks, the zone-docs.json override, stripping, a team.json
+FB = ([], False, True, False, None)
+check("load_walls, team_json None: own stem works, no others", FB, lambda: fallback(None))
+check("load_walls, team_json missing: same fallback", FB, lambda: fallback(MISSING))
+check("load_walls, bad JSON: same fallback", FB, lambda: fallback(BAD))
+check("load_walls, no 'lanes' key: same fallback", FB, lambda: fallback(NOLANES))
+
+
+def mx_loaded():
+    return load(lane="mootx01", zone="apps/mootx01", owns=[], team_json=INSTF, codeteam_home=HOME)
+
+
+def ins_loaded():
+    return load(lane="installer", zone="packages/installer", owns=[], team_json=INSTF, codeteam_home=HOME)
+
+
+check("zone-docs.json: INSTALLER_SPEC.md is apps/mootx01's (owns_doc for mootx01)", True,
+      lambda: mx_loaded().owns_doc("docs/reference/INSTALLER_SPEC.md"))
+check("zone-docs.json: installer is refused INSTALLER_SPEC.md, owner mootx01", (False, "mootx01"),
+      lambda: (ins_loaded().owns_doc("docs/reference/INSTALLER_SPEC.md"),
+               refused("docs/reference/INSTALLER_SPEC.md", ins_loaded())))
+check("zone-docs.json: a key starting with _ is ignored (DOC_SPEC.md is not mootx01's)", False,
+      lambda: mx_loaded().owns_doc("docs/reference/DOC_SPEC.md"))
+check("load_walls strips '/' and whitespace from zone and owns", ("v2", ("bin/zone-tool", "share/*.py")),
+      lambda: (load(lane="v2", zone="/v2/ ", owns=[" bin/zone-tool/ ", "share/*.py/"],
+                    team_json=TEAMF, codeteam_home=EMPTY).zone,
+               tuple(load(lane="v2", zone="/v2/ ", owns=[" bin/zone-tool/ ", "share/*.py/"],
+                          team_json=TEAMF, codeteam_home=EMPTY).owns)))
+check("load_walls keeps team.json's lanes as they are", TEAM, lambda: teamw().lanes)
+check("load_walls on a team.json shaped like team/team.json: zone lane walled, bin/codeteam -> cli, "
+      "bin/zone-tool may be edited", (True, "cli", None),
+      lambda: (teamw().walled(), refused("bin/codeteam", teamw()), refused("bin/zone-tool", teamw())))
+
+# ---- import: no environment read and no file read at import
+TRAP = r'''
+import builtins, dataclasses, fnmatch, importlib.util, io, json, os, pathlib, re, sys, typing
+
+class Trap:
+    def __getattr__(self, name):
+        raise RuntimeError("reads the environment: " + name)
+    def __getitem__(self, key):
+        raise RuntimeError("reads the environment: " + str(key))
+    def __contains__(self, key):
+        raise RuntimeError("reads the environment")
+    def __iter__(self):
+        raise RuntimeError("reads the environment")
+    def __len__(self):
+        raise RuntimeError("reads the environment")
+
+def no_file(*a, **k):
+    raise RuntimeError("reads a file at import")
+
+os.environ = Trap()
+builtins.open = no_file
+io.open = no_file
+pathlib.Path.open = no_file
+pathlib.Path.read_text = no_file
+spec = importlib.util.spec_from_file_location("lane_walls", sys.argv[1])
+loaded = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(loaded)
+print("IMPORT-OK")
+'''
+
+
+def trapped():
+    r = subprocess.run([sys.executable, "-I", "-B", "-c", TRAP, os.path.join(share, "lane_walls.py")],
+                       capture_output=True, text=True, timeout=60)
+    if r.returncode == 0 and r.stdout.strip().endswith("IMPORT-OK"):
+        return "IMPORT-OK"
+    err = (r.stderr.strip().splitlines() or ["no output"])[-1]
+    return f"exit {r.returncode}: {err}"
+
+
+check("import reads no environment and no file", "IMPORT-OK", trapped)
+
+print(f"== lane-walls: {PASS} passed, {FAIL} failed")
+sys.exit(1 if FAIL else 0)
+PY
