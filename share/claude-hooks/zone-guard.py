@@ -20,7 +20,7 @@ one mode per hook event (argv[1]):
   subagent  SubagentStart. The zone rule for every agent the lane starts.
 
 Which paths a lane may edit (its zone, `owns`, other lanes' areas, reference docs,
-lockfiles) is decided by lane_walls.py, which `codeteam push-up` is to share (ruling R-3);
+lockfiles) is decided by lane_walls.py, which `codeteam push-up` shares (ruling R-3);
 the guard keeps the rest (shell, make, git, worktree housekeeping).
 
 Fails open on its own errors (logged): a bug here must not stop the team.
