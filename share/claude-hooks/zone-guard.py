@@ -15,7 +15,8 @@ one mode per hook event (argv[1]):
             its handoff (/prepare-for-compact) and posts the same as a message.
   stop      Stop. After the handoff ("Ready. Run /compact now."), has codeteam run
             /compact and then the resume line. After a push or a closed request
-            with no moot note filed, sends the session back to file it, once.
+            with no moot note filed, sends the session back to file it, once. A push
+            is a command that runs one (runs_push), not text that names it.
   start     SessionStart (startup, resume, compact). The zone brief.
   subagent  SubagentStart. The zone rule for every agent the lane starts.
 
@@ -737,6 +738,70 @@ def check_command(cmd, cwd):
         cwd = check_segment(seg, cwd)
 
 
+def git_subcommand(args):
+    """The git subcommand in args, after git's global options. Skips the same options check_git's loop
+    does (-C, -c, --git-dir, --work-tree and their =value forms, --namespace, --exec-path,
+    --config-env, --attr-source) but only to find the subcommand; it checks nothing."""
+    i = 0
+    while i < len(args) and args[i].startswith("-"):
+        a = args[i]
+        if a in ("-C", "--git-dir", "--work-tree", "-c") and i + 1 < len(args):
+            i += 2; continue
+        if a in ("--namespace", "--exec-path", "--config-env", "--attr-source"):
+            i += 2; continue
+        i += 1
+    return args[i] if i < len(args) else None
+
+
+SHELL_KEYWORDS = ("if", "then", "do", "else", "elif", "while", "until", "!")
+
+
+def runs_push(cmd):
+    """True when the command runs a push (git push, codeteam/codeteam2 push-up) or a ledger close
+    (zone-tool ledger close). A push counts only when a command runs one: naming push-up in text,
+    quotes, heredocs, -m messages or say lines does not (5 false stops, REQUEST #939). Each command
+    segment is looked at after shell keywords (then, do, ...), redirects, VAR= and wrappers (env,
+    timeout, ...) are dropped. It unwraps `env -S`, python running a script, bash/sh/zsh -c and
+    eval. Returns False when the command cannot be tokenised."""
+    try:
+        toks = tokens(cmd)
+    except ValueError:
+        return False
+    for seg in segments(toks):
+        words, _ = split_redirects(seg)
+        while words and words[0] in SHELL_KEYWORDS:
+            words = words[1:]
+        envs, words = strip_prefix(words)
+        if " split" in envs and runs_push(" ".join([envs[" split"], *map(shlex.quote, words)])):
+            return True
+        if not words:
+            continue
+        name, args = os.path.basename(words[0]), words[1:]
+        if name.startswith("python"):
+            script = next((j for j, a in enumerate(args) if not a.startswith("-")), None)
+            if script is None:
+                continue
+            name, args = os.path.basename(args[script]), args[script + 1:]
+        if name in ("bash", "sh", "zsh"):
+            for j, a in enumerate(args):
+                if re.fullmatch(r"-[a-z]*c[a-z]*", a) and j + 1 < len(args):
+                    if runs_push(args[j + 1]):
+                        return True
+                    break
+            continue
+        if name == "eval":
+            if runs_push(" ".join(args)):
+                return True
+            continue
+        if name == "git" and git_subcommand(args) == "push":
+            return True
+        if name in ("codeteam", "codeteam2") and next((a for a in args if not a.startswith("-")), None) == "push-up":
+            return True
+        if name == "zone-tool" and args[:2] == ["ledger", "close"]:
+            return True
+    return False
+
+
 def decide(name, inp, cwd):
     """None when allowed, else the reason."""
     try:
@@ -908,7 +973,8 @@ def mode_stop(d):
             subprocess.Popen([CT_BIN, "compact-now", manifest(), LANE, tr],
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
             return
-    # 2. Work went out this turn with no moot note after it: back once to file it.
+    # 2. Work went out this turn with no moot note after it: back once to file it. Work went out
+    # means a command that runs a push or a ledger close (runs_push), not text that names one.
     if d.get("stop_hook_active"):
         return
     pushed, filed_after = False, False
@@ -925,8 +991,7 @@ def mode_stop(d):
         for c in content if isinstance(content, list) else []:
             if not isinstance(c, dict) or c.get("type") != "tool_use":
                 continue
-            if c.get("name") == "Bash" and re.search(r"\bgit push\b|\bpush-up\b|zone-tool ledger close",
-                                                      (c.get("input") or {}).get("command", "")):
+            if c.get("name") == "Bash" and runs_push((c.get("input") or {}).get("command", "")):
                 pushed, filed_after = True, False
             elif "moot_file_memory" in c.get("name", "") or "moot_update_memory" in c.get("name", ""):
                 if pushed:
