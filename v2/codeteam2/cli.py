@@ -5,6 +5,8 @@
     codeteam2 say <manifest> <channel> <sender> <TYPE> <to> <text...>
                                             send a message (v1's signature, so role files keep working)
     codeteam2 watch <manifest> <name> [--now]   messages for a session that are not delivered yet
+    codeteam2 await <manifest> <lane> <feature>   record that the lane waits for a feature (v1's wait record);
+                                            push-up of that feature sends the lane a NOTE
     codeteam2 launch <manifest> <name...>   start sessions now (the loop also starts them for mail)
     codeteam2 sleep <manifest> <name>       end a session (/exit) when it is idle
     codeteam2 status <manifest>             every session's real state and its mail
@@ -24,6 +26,7 @@ import datetime as dt
 import os
 import sys
 import time
+from types import SimpleNamespace
 
 from .herdr import HerdrError
 from .scheduler import READY, Runtime, last_mids
@@ -255,6 +258,16 @@ def cmd_watch(team, rt, a):
               "no watcher is needed.")
 
 
+def cmd_await(team, rt, a):
+    """`await MANIFEST LANE FEATURE`: the line role files render from `{{cmd_await}} {{lane}} F`. It is v1's
+    wait record (the lane's awaits file, which v1's push-up reads in tell_waiting_lanes to NOTE the lane), so
+    it calls v1's cmd_await. The one-name form `await MANIFEST NAME` is the old watch alias, kept for any caller."""
+    if a.feature:
+        v1.cmd_await(team.t, SimpleNamespace(lane=a.name, feature=a.feature))
+    else:
+        cmd_watch(team, rt, a)
+
+
 def cmd_launch(team, rt, a):
     """Staff start now. A lane is started by the loop, so the lane cap holds: launch only asks
     for it (--now starts it regardless)."""
@@ -408,7 +421,10 @@ def main(argv=None):
         sp.add_argument(x)
     sp.add_argument("text", nargs="+")
     for name in ("watch", "await"):
-        sp = p(name); sp.add_argument("name"); sp.add_argument("--now", action="store_true")
+        sp = p(name); sp.add_argument("name")
+        if name == "await":
+            sp.add_argument("feature", nargs="?", default=None)
+        sp.add_argument("--now", action="store_true")
         sp.add_argument("--also", default=""); sp.add_argument("--timeout", default="")
     sp = p("launch"); sp.add_argument("targets", nargs="+"); sp.add_argument("--resume", action="store_true")
     sp.add_argument("--now", action="store_true")
@@ -427,7 +443,7 @@ def main(argv=None):
         a.channel, a.sender, a.type, a.to, a.text = "general", "codeteam", "NOTE", a.name, a.text or ["Carry on."]
         return cmd_say(team, rt, a)
     try:
-        {"up": cmd_up, "run": cmd_run, "say": cmd_say, "watch": cmd_watch, "await": cmd_watch,
+        {"up": cmd_up, "run": cmd_run, "say": cmd_say, "watch": cmd_watch, "await": cmd_await,
          "launch": cmd_launch, "sleep": cmd_sleep, "status": cmd_status, "compact-now": cmd_compact_now, "tail": cmd_tail,
          "down": cmd_down, "ensure-loop": cmd_ensure_loop, "drop": cmd_drop}[a.cmd](team, rt, a)
     except HerdrError as e:
