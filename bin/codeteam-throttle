@@ -4,8 +4,10 @@
 # Only priority changes; no process is stopped. On a machine with spare
 # cores (1-minute load below the core count) it does nothing, so builds
 # run at full speed when nothing competes with them.
-# cron runs with a short PATH; sysctl and renice live in /usr/sbin.
-PATH=/usr/sbin:/usr/bin:/bin:/sbin
+# cron runs with a short PATH and sysctl lives in /usr/sbin. Homebrew
+# comes before the system folders (ruling R-7); none of the tools below is in
+# /opt/homebrew/bin, so each resolves to the system copy.
+PATH=/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/usr/bin:/bin:/sbin
 CORES=$(sysctl -n hw.logicalcpu)
 LOAD=$(sysctl -n vm.loadavg | awk '{printf "%d", $2}')
 [ "$LOAD" -lt "$CORES" ] && exit 0

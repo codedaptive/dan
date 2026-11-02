@@ -20,8 +20,9 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-# cron runs with a short PATH; lsof lives in /usr/sbin.
-os.environ["PATH"] = "/usr/sbin:/usr/bin:/bin:/sbin:" + os.environ.get("PATH", "")
+# cron runs with a short PATH and lsof lives in /usr/sbin. Homebrew comes first
+# so every tool this starts gets one python3 and one git (R-5's order, ruling R-7).
+os.environ["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/usr/bin:/bin:/sbin:" + os.environ.get("PATH", "")
 
 HOUR = 3600
 COMPACT_AFTER = float(os.environ.get("CT_COMPACT_HOURS", "3")) * HOUR
