@@ -1,18 +1,21 @@
 #!/bin/bash
 # zone/tests/lane-walls.sh: the ownership rule the zone guard and push-up share, in
-# share/claude-hooks/lane_walls.py (REQUEST #834, ruling R-3). Table tests in one inline
-# python run with /opt/homebrew/bin/python3. The module is imported by path, so until it
-# exists every case fails, and each case reports the import error.
-# Cases: the constants and a frozen Walls; a zoned lane (in-zone, a sibling folder, owns
-# globs and folders, out-of-zone owners, the orchestrator, mixed case refused, own and
-# another zone's SPEC and INTERFACE, the longest stem, lockfiles); a walled lane (another
-# lane's folder refused with its owner, mixed case, bin/zone-tool allowed, its own owns not
-# counted, the owner never the lane itself, its reference docs: another lane's SPEC or
-# INTERFACE to that lane, a zone-docs zone to its lane or the orchestrator, unclaimed docs
-# and docs outside the reference folders still allowed); the '.' lane with no other area,
-# its docs too; walled(),
-# others(); load_walls (fallbacks, the zone-docs.json override, stripping, a team.json shaped
-# like team/team.json); and import reads no environment and no file.
+# share/claude-hooks/lane_walls.py (REQUEST #834, ruling R-3; orchestrator_owns, S-8, REQUEST
+# #922). Table tests in one inline python run with /opt/homebrew/bin/python3. The module is
+# imported by path, so until it exists every case fails, and each case reports the import error.
+# Cases: the constants (OWNED_DOC_DIRS now with docs/internal/reference) and a frozen Walls with
+# its orchestrator_owns field; a zoned lane (in-zone, a sibling folder, owns globs and folders,
+# out-of-zone owners, the orchestrator, mixed case refused, own and another zone's SPEC and
+# INTERFACE, the longest stem, lockfiles); a walled lane (another lane's folder refused with its
+# owner, mixed case, bin/zone-tool allowed, its own owns not counted, the owner never the lane
+# itself, its reference docs: another lane's SPEC or INTERFACE to that lane, a zone-docs zone to
+# its lane or the orchestrator, unclaimed docs and docs outside the reference folders still
+# allowed); the '.' lane with no other area, its docs too; walled(), others(); load_walls
+# (fallbacks, the zone-docs.json override, stripping, a team.json shaped like team/team.json);
+# orchestrator_owns from a manifest (missing, unreadable, bad TOML, absent key, non-list: empty;
+# stripped entries; folder, file, glob and case-only matches, ahead of the lane's area, owns, own
+# doc and lockfile, for zoned, walled and unwalled '.' lanes); docs/internal/reference (own SPEC
+# is the lane's, another's goes to its owner); and import reads no environment and no file.
 # No git, no network. The only files are in a mktemp dir that is removed on exit.
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 py=/opt/homebrew/bin/python3
@@ -159,8 +162,9 @@ check("lane_walls imports by path from share/claude-hooks", True, lambda: mod() 
 check("ORCHESTRATOR is 'orchestrator'", ORC, lambda: mod().ORCHESTRATOR)
 check("LOCKFILES are Cargo.lock and Package.resolved", {"Cargo.lock", "Package.resolved"},
       lambda: set(mod().LOCKFILES))
-check("OWNED_DOC_DIRS are docs/reference and docs/_public/reference",
-      ("docs/reference", "docs/_public/reference"), lambda: tuple(mod().OWNED_DOC_DIRS))
+check("OWNED_DOC_DIRS are docs/reference, docs/_public/reference and docs/internal/reference",
+      ("docs/reference", "docs/_public/reference", "docs/internal/reference"),
+      lambda: tuple(mod().OWNED_DOC_DIRS))
 
 
 def frozen():
@@ -173,8 +177,10 @@ def frozen():
     return (immutable, tuple(f.name for f in dataclasses.fields(w)))
 
 
-check("Walls is a frozen dataclass: lane, zone, owns, lanes, zone_docs",
-      (True, ("lane", "zone", "owns", "lanes", "zone_docs")), frozen)
+check("Walls is a frozen dataclass: lane, zone, owns, lanes, zone_docs, orchestrator_owns",
+      (True, ("lane", "zone", "owns", "lanes", "zone_docs", "orchestrator_owns")), frozen)
+check("Walls.orchestrator_owns defaults to () (a Walls built without it, as before)", (),
+      lambda: W(lane="v2", zone="v2", owns=(), lanes=TEAM, zone_docs={}).orchestrator_owns)
 
 # ---- a zoned lane (v2 in team.json)
 check("zoned: v2/codeteam2.py may be edited", None, lambda: refused("v2/codeteam2.py", V2()))
@@ -334,6 +340,127 @@ check("load_walls keeps team.json's lanes as they are", TEAM, lambda: teamw().la
 check("load_walls on a team.json shaped like team/team.json: zone lane walled, bin/codeteam -> cli, "
       "bin/zone-tool may be edited", (True, "cli", None),
       lambda: (teamw().walled(), refused("bin/codeteam", teamw()), refused("bin/zone-tool", teamw())))
+
+# ---- orchestrator_owns (S-8): a path the orchestrator owns is refused, ahead of every lane's rule
+def ORC_W(lane, zone, owns, lanes, orc):
+    return W(lane=lane, zone=zone, owns=tuple(owns), lanes=lanes, zone_docs={},
+             orchestrator_owns=tuple(orc))
+
+
+def ZLO(*orc):   # the walled zone lane (zone '.' beside TEAM's areas) with orchestrator_owns orc
+    return ORC_W("zone", ".", ZONE_OWNS, TEAM, orc)
+
+
+def VO(*orc):    # the zoned v2 lane (TEAM) with orchestrator_owns orc
+    return ORC_W("v2", "v2", (), TEAM, orc)
+
+
+def loaded(manifest):   # the walled zone lane built from the files, with manifest as its manifest
+    return load(lane="zone", zone=".", owns=list(ZONE_OWNS), team_json=TEAMF, codeteam_home=EMPTY,
+                manifest=manifest)
+
+
+def probe(w):   # the manifest's list, and four answers that must stay as they were without it
+    return (w.orchestrator_owns, refused("bin/codeteam", w), refused("share/x.py", w), refused("v2/x", w))
+
+
+UNCHANGED = ((), "cli", None, "v2")   # probe() of the walled zone lane with no orchestrator_owns
+
+ORC_TOML = tmp / "orc.toml"   # the key at top level, before the [[lanes]] table
+ORC_TOML.write_text('product = "codeteam"\n'
+                    'orchestrator_owns = ["share/claude-hooks", "docs/reference/ZONE_SPEC.md"]\n'
+                    '\n[[lanes]]\nname = "zone"\npath = "."\n')
+STRIP_TOML = tmp / "strip.toml"
+STRIP_TOML.write_text('orchestrator_owns = [" /share/x/ ", "", "   ", "docs/reference/ZONE_SPEC.md"]\n')
+NOKEY_TOML = tmp / "nokey.toml"
+NOKEY_TOML.write_text('product = "codeteam"\n\n[[lanes]]\nname = "zone"\npath = "."\n')
+NONLIST_TOML = tmp / "nonlist.toml"
+NONLIST_TOML.write_text('orchestrator_owns = "share/claude-hooks"\n')
+BADT = tmp / "bad-manifest.toml"
+BADT.write_text('orchestrator_owns = [\n')
+NOFILE_TOML = tmp / "no-such-manifest.toml"
+DIRM = tmp / "manifest-is-a-folder"
+DIRM.mkdir()
+
+check("load_walls with no manifest argument: orchestrator_owns is (), refused_by as before",
+      UNCHANGED, lambda: probe(teamw()))
+check("load_walls, manifest None: orchestrator_owns is (), refused_by as before",
+      UNCHANGED, lambda: probe(loaded(None)))
+check("load_walls, manifest path missing: orchestrator_owns is (), refused_by as before",
+      UNCHANGED, lambda: probe(loaded(NOFILE_TOML)))
+check("load_walls, manifest unreadable (a folder): orchestrator_owns is (), refused_by as before",
+      UNCHANGED, lambda: probe(loaded(DIRM)))
+check("load_walls, manifest bad TOML: orchestrator_owns is (), refused_by as before",
+      UNCHANGED, lambda: probe(loaded(BADT)))
+check("load_walls, manifest with no orchestrator_owns key: orchestrator_owns is (), refused_by as before",
+      UNCHANGED, lambda: probe(loaded(NOKEY_TOML)))
+check("load_walls, manifest with a non-list orchestrator_owns (a string): orchestrator_owns is (), "
+      "refused_by as before", UNCHANGED, lambda: probe(loaded(NONLIST_TOML)))
+check("load_walls reads the top-level orchestrator_owns list from the manifest, order kept",
+      ("share/claude-hooks", "docs/reference/ZONE_SPEC.md"), lambda: loaded(ORC_TOML).orchestrator_owns)
+check("load_walls strips whitespace and '/' from orchestrator_owns entries and drops empties",
+      ("share/x", "docs/reference/ZONE_SPEC.md"), lambda: loaded(STRIP_TOML).orchestrator_owns)
+check("manifest entry share/claude-hooks: share/claude-hooks/lane_walls.py is ORCHESTRATOR, from the file",
+      ORC, lambda: refused("share/claude-hooks/lane_walls.py", loaded(ORC_TOML)))
+
+# A folder entry (the folder and what is under it), an exact file and a glob, each ahead of the owner.
+check("orchestrator_owns folder: model/benchmarks/x.py is ORCHESTRATOR for zoned v2 (without it: model-benchmarks)",
+      (ORC, "model-benchmarks"),
+      lambda: (refused("model/benchmarks/x.py", VO("model/benchmarks")), refused("model/benchmarks/x.py", VO())))
+check("orchestrator_owns file: v2/DECISIONS.md is ORCHESTRATOR for zoned v2; its sibling .md.bak and the file without it stay v2's",
+      (ORC, None, None),
+      lambda: (refused("v2/DECISIONS.md", VO("v2/DECISIONS.md")),
+               refused("v2/DECISIONS.md.bak", VO("v2/DECISIONS.md")),
+               refused("v2/DECISIONS.md", VO())))
+check("orchestrator_owns glob: share/*.py is ORCHESTRATOR for the walled zone lane, share/a.txt stays the lane's",
+      (ORC, None), lambda: (refused("share/a.py", ZLO("share/*.py")), refused("share/a.txt", ZLO("share/*.py"))))
+
+# A case-only match (casefold on both sides) is ORCHESTRATOR too, for a walled and a zoned lane.
+check("orchestrator_owns case-only: SHARE/x is ORCHESTRATOR for entry share (walled zone lane), without it None",
+      (ORC, None), lambda: (refused("SHARE/x", ZLO("share")), refused("SHARE/x", ZLO())))
+check("orchestrator_owns case-only, zoned: v2/decisions.md is ORCHESTRATOR for entry V2/DECISIONS.md, without it None",
+      (ORC, None), lambda: (refused("v2/decisions.md", VO("V2/DECISIONS.md")), refused("v2/decisions.md", VO())))
+
+# Ahead of every other rule: the lane's own area, its owns, its own reference doc, the lockfile.
+check("ahead of own area: zone lane owns share, entry share/claude-hooks -> ORCHESTRATOR, without it None",
+      (ORC, None), lambda: (refused("share/claude-hooks/lane_walls.py", ZLO("share/claude-hooks")),
+                            refused("share/claude-hooks/lane_walls.py", ZLO())))
+check("ahead of own zone folder: zoned v2 with entry v2/codeteam2.py -> ORCHESTRATOR",
+      ORC, lambda: refused("v2/codeteam2.py", VO("v2/codeteam2.py")))
+check("ahead of own owns: zoned kit with entry bin/zone-tool -> ORCHESTRATOR for bin/zone-tool/sub/x.sh, without it None",
+      (ORC, None), lambda: (refused("bin/zone-tool/sub/x.sh", ORC_W("kit", "packages/kit", ("share/*.py", "bin/zone-tool"),
+                                                                  KIT, ("bin/zone-tool",))),
+                            refused("bin/zone-tool/sub/x.sh", KITW())))
+check("ahead of own reference doc: zone lane (zone 'zone') with entry docs/reference/ZONE_SPEC.md -> ORCHESTRATOR, without it None",
+      (ORC, None), lambda: (refused("docs/reference/ZONE_SPEC.md", ORC_W("zone", "zone", (), BARE, ("docs/reference/ZONE_SPEC.md",))),
+                            refused("docs/reference/ZONE_SPEC.md", ORC_W("zone", "zone", (), BARE, ()))))
+check("ahead of the lockfile rule: entry Cargo.lock -> ORCHESTRATOR for zoned v2; v2/sub/Cargo.lock and the lockfile without it stay allowed",
+      (ORC, None, None), lambda: (refused("Cargo.lock", VO("Cargo.lock")), refused("v2/sub/Cargo.lock", VO("Cargo.lock")),
+                                  refused("Cargo.lock", VO())))
+
+# The walled lane and the unwalled '.' lane with no other area.
+check("walled: entry model/benchmarks -> ORCHESTRATOR for model/benchmarks/x.py (without it: model-benchmarks)",
+      (ORC, "model-benchmarks"), lambda: (refused("model/benchmarks/x.py", ZLO("model/benchmarks")),
+                                          refused("model/benchmarks/x.py", ZLO())))
+check("unwalled '.' lane with no other lane's area: entry v2/x -> ORCHESTRATOR, without it None",
+      (ORC, None), lambda: (refused("v2/x", W(lane="solo", zone=".", owns=(), lanes=SOLO, zone_docs={},
+                                             orchestrator_owns=("v2/x",))),
+                            refused("v2/x", solo())))
+
+# docs/internal/reference (Q-8): an own SPEC is the lane's, another zone's goes to its owner.
+check("docs/internal/reference: AKit's own SPEC is AKit's (None), BKIT_SPEC.md is refused, owner BKit",
+      (True, None, False, "BKit"),
+      lambda: (AK().owns_doc("docs/internal/reference/AKIT_SPEC.md"),
+               refused("docs/internal/reference/AKIT_SPEC.md", AK()),
+               AK().owns_doc("docs/internal/reference/BKIT_SPEC.md"),
+               refused("docs/internal/reference/BKIT_SPEC.md", AK())))
+check("docs/internal/reference, walled lane: BKIT_SPEC.md is named for BKit, owner BKit (S-7)", "BKit",
+      lambda: refused("docs/internal/reference/BKIT_SPEC.md", WT()))
+check("docs/internal alone is no reference folder: the reference SPEC is AKit's, docs/internal/AKIT_SPEC.md "
+      "and docs/internal/other/AKIT_SPEC.md are no zone doc, owner orchestrator",
+      (True, False, False, ORC),
+      lambda: (AK().owns_doc("docs/internal/reference/AKIT_SPEC.md"), AK().owns_doc("docs/internal/AKIT_SPEC.md"),
+               AK().owns_doc("docs/internal/other/AKIT_SPEC.md"), refused("docs/internal/AKIT_SPEC.md", AK())))
 
 # ---- import: no environment read and no file read at import
 TRAP = r'''

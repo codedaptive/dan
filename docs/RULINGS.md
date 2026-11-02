@@ -63,6 +63,9 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
 - Not taken: (a) a warning only (it changes nothing at the gate); (b) an override flag (the route the check exists
   to close); (c) a list of owned paths of its own (a second answer to "what is this lane's"); (d) more patches to
   the guard alone (R-1 showed the routes outnumber the patches).
+- Amended 2026-11-02 (S-7): another zone's reference docs (docs/reference/<ZONE>_*.md and its public copy, given to
+  that zone by `owns_doc`) are that zone's area, so a whole-repo lane with walls may not change them; push-up names
+  that lane. As built in walls-followups.
 
 ## R-4. codeteam's push gate runs the zone lane's shell tests (2026-11-02)
 
