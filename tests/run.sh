@@ -463,13 +463,14 @@ echo "== push-up walls (R-3)"
 # wall_refused WORKTREE LANE FEATURE PRE-SHA LINE...: push-up must exit non-zero, print `push-up refused`, `Nothing was
 # pushed` and each LINE as `  LINE` (a LINE starting with - must NOT be listed), move neither exchange nor the lane (the
 # test's commit stays on the lane), and post nothing. The test's commit is then undone with reset --keep (never --hard).
-# WALLX adds push-up arguments (--untested).
+# WALLX adds push-up arguments (--untested); WALLM is the manifest push-up is given (moot.toml unless a check sets it, S-8).
 WALLX=""
+WALLM=moot.toml
 wall_refused() {
   local wt=$1 lane=$2 f=$3 pre=$4 c x0 l good=1
   shift 4
   c=$(git -C "$wt" rev-parse HEAD); x0=$(git -C repos/mootx01-ee.git rev-parse exchange)
-  $CT push-up moot.toml "$lane" -f "$f" -m "$f" $WALLX >"$T/wall.out" 2>&1 && good=0
+  $CT push-up "$WALLM" "$lane" -f "$f" -m "$f" $WALLX >"$T/wall.out" 2>&1 && good=0
   grep -q 'push-up refused' "$T/wall.out" && grep -q 'Nothing was pushed' "$T/wall.out" || good=0
   [ "$(git -C repos/mootx01-ee.git rev-parse exchange)" = "$x0" ] && [ "$(git -C "$wt" rev-parse HEAD)" = "$c" ] || good=0
   grep -q "pushed feature $f to" "$R/team/general.log" && good=0
@@ -554,26 +555,48 @@ fc_case broken-lane_walls
 fc_commit; rm -rf $FC/share/claude-hooks; mkdir -p $FC/share/claude-hooks
 fc_case absent-lane_walls
 rm -rf $FC
+# 9. orchestrator_owns (S-8): a path the manifest's top-level key lists is refused for every lane, as the orchestrator's, and
+# nothing moves. orc.toml is moot.toml with the key before its first table; moot.toml has no key.
+{ echo 'orchestrator_owns = ["teams"]'; cat moot.toml; } > orc.toml
+$CT pull-down moot.toml tooling >/dev/null 2>&1; P=$(git -C $TLW rev-parse HEAD)
+( cd $TLW && mkdir -p teams && echo a > teams/x.toml && G add teams/x.toml && G commit -qm 'tooling adds teams/x.toml' )
+WALLM=orc.toml
+check "push-up refuses a path the manifest's orchestrator_owns lists (teams/x.toml names the orchestrator)" "wall_refused $TLW tooling wr8o $P 'teams/x.toml: orchestrator (Orc-Moot)'"
+WALLM=moot.toml
+# The same path goes up under the manifest without the key. The commit is made again with other content: if a run's
+# push of "a" had reached exchange, the same content would leave nothing to commit.
+$CT pull-down moot.toml tooling >/dev/null 2>&1; P=$(git -C $TLW rev-parse HEAD)
+( cd $TLW && mkdir -p teams && echo b > teams/x.toml && G add teams/x.toml && G commit -qm 'tooling changes teams/x.toml' )
+check "push-up via moot.toml (no orchestrator_owns) takes teams/x.toml up to exchange" "$CT push-up moot.toml tooling -f wr8m -m wr8m >/dev/null 2>&1 && [ \"\$(git -C repos/mootx01-ee.git show exchange:teams/x.toml)\" = b ]"
+$CT pull-down moot.toml tooling >/dev/null 2>&1
+check "tooling's worktree tracks teams/ after its pull-down (the guard reads a folder only when git tracks it)" "git -C $TLW ls-files -- teams | grep -qx teams/x.toml"
 # TABLE: push-up's walls_refusals and zone-guard.py's pretool give one verdict per (lane, path), so the two rules cannot drift.
+# A row may name a manifest (its 7th argument): both read that manifest's orchestrator_owns (S-8); without one, neither reads it.
 # Left out on purpose: .claude/, .ledger.md, cargo-target*, .test-record-*.json, the lane's scratchpad and ledger, and any path
 # whose top folder or file is untracked in its worktree (the guard alone calls those the lane's own; untracked_root_file).
 # A case variant of a tracked top entry (Bench/h beside the tracked bench) is not untracked (K-31), so it has a row.
 GUARD="$(cd "$(dirname "$CT")/.." && pwd)/share/claude-hooks/zone-guard.py"
-WPY="import importlib.machinery as m, importlib.util as u, json, sys; l=m.SourceFileLoader('ct','$CT'); s=u.spec_from_loader('ct',l); ct=u.module_from_spec(s); l.exec_module(ct); tj='$R/team/team.json'; lanes=json.load(open(tj))['lanes']; print('refused' if ct.walls_refusals(tj, lanes, sys.argv[1], [sys.argv[2]]) else 'allowed')"
-push_verdict() { /opt/homebrew/bin/python3 -c "$WPY" "$1" "$2" 2>/dev/null || echo error; }
-guard_verdict() { # LANE ZONE OWNS SWT PATH: zone-guard.py's pretool verdict for an Edit of SWT/PATH, as its hook sees it
+WPY="import importlib.machinery as m, importlib.util as u, json, sys; l=m.SourceFileLoader('ct','$CT'); s=u.spec_from_loader('ct',l); ct=u.module_from_spec(s); l.exec_module(ct); tj='$R/team/team.json'; lanes=json.load(open(tj))['lanes']; kw={'manifest': sys.argv[3]} if len(sys.argv) > 3 else {}; print('refused' if ct.walls_refusals(tj, lanes, sys.argv[1], [sys.argv[2]], **kw) else 'allowed')"
+push_verdict() { # LANE PATH [MANIFEST]: push-up's walls_refusals verdict; MANIFEST goes as manifest= only when given
+  local a=("$1" "$2")
+  [ -n "$3" ] && a+=("$3")
+  /opt/homebrew/bin/python3 -c "$WPY" "${a[@]}" 2>/dev/null || echo error
+}
+guard_verdict() { # LANE ZONE OWNS SWT PATH [MANIFEST]: zone-guard.py's pretool verdict for an Edit of SWT/PATH, as its hook sees it
   (
     for v in $(compgen -e); do case "$v" in CODETEAM_*|CT_*) unset "$v";; esac; done
     export CODETEAM_ZONE="$2" CODETEAM_SESSION="$1" CODETEAM_SWT="$4" CODETEAM_HOME="$(cd "$(dirname "$CT")/.." && pwd)"
     if [ -n "$3" ]; then export CODETEAM_OWNS="$3"; fi
+    if [ -n "$6" ]; then export CODETEAM_MANIFEST="$6"; fi
     echo "{\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"$4/$5\"},\"cwd\":\"$4\"}" | /opt/homebrew/bin/python3 "$GUARD" pretool >/dev/null 2>&1
     case $? in 0) echo allowed ;; 2) echo refused ;; *) echo error ;; esac
   )
 }
-ROW() { # WANT LANE ZONE OWNS SWT PATH
-  local pv gv
-  pv=$(push_verdict "$2" "$6"); gv=$(guard_verdict "$2" "$3" "$4" "$5" "$6")
-  check "walls table: $2 $6 is $1 (push-up $pv, guard $gv)" "[ '$pv' = '$1' ] && [ '$gv' = '$1' ]"
+ROW() { # WANT LANE ZONE OWNS SWT PATH [MANIFEST]
+  local pv gv tag=""
+  pv=$(push_verdict "$2" "$6" "$7"); gv=$(guard_verdict "$2" "$3" "$4" "$5" "$6" "$7")
+  [ -n "$7" ] && tag=" with manifest ${7##*/}"
+  check "walls table: $2 $6 is $1$tag (push-up $pv, guard $gv)" "[ '$pv' = '$1' ] && [ '$gv' = '$1' ]"
 }
 ROW allowed AKit kits/AKit "" "$LW" kits/AKit/Sources/x.swift
 ROW refused AKit kits/AKit "" "$LW" kits/BKit/Sources/x.swift
@@ -597,6 +620,10 @@ check "walls table: push-up names AKit and BKit for tooling's docs/reference/AKI
 # a walled lane may edit any other path outside the other lanes' areas (folders and owns) (R-3)
 ROW allowed tooling . "README:bench" "$TLW" kits/BKit/Cargo.lock
 ROW allowed tooling . "README:bench" "$TLW" kits/CKit/q
+# S-8: the manifest's orchestrator_owns names teams/x.toml: push-up and the guard refuse it for the walled lane, as the
+# orchestrator's; the same path under a manifest without the key is allowed (the control).
+ROW refused tooling . "README:bench" "$TLW" teams/x.toml "$T/orc.toml"
+ROW allowed tooling . "README:bench" "$TLW" teams/x.toml "$T/moot.toml"
 
 mkdir -p $R/keep-me-data; echo precious > $R/keep-me-data/file
 echo "== teardown"

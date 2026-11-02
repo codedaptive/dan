@@ -62,7 +62,7 @@ expect 0 Edit '{"file_path":"/tmp/scratch.txt"}' "files outside the repos are no
 expect 0 Bash "{\"command\":\"echo note > $W/status.md\"}" "an untracked note at the worktree top is the lane's own"
 # The startup notice names the SPEC/INTERFACE exception the guard allows (ZB1, 2026-10-24)
 N=$(echo '{}' | /opt/homebrew/bin/python3 "$G" subagent 2>/dev/null)
-if echo "$N" | grep -q "your zone's own SPEC and INTERFACE in \`docs/reference\` and their \`docs/_public\` copies"; then PASS=$((PASS+1)); echo "  PASS the subagent notice names the SPEC and INTERFACE exception"; else FAIL=$((FAIL+1)); echo "  FAIL the subagent notice names the SPEC and INTERFACE exception"; fi
+if echo "$N" | grep -q "your zone's own SPEC and INTERFACE in \`docs/reference\` or \`docs/internal/reference\` and their \`docs/_public\` copies"; then PASS=$((PASS+1)); echo "  PASS the subagent notice names the SPEC and INTERFACE exception"; else FAIL=$((FAIL+1)); echo "  FAIL the subagent notice names the SPEC and INTERFACE exception"; fi
 CODETEAM_ZONE=. expect 0 Bash '{"command":"make build"}' "the tooling lane (zone .) is not guarded"
 # A whole-repo lane beside zone lanes (bench's benchmarking beside harness): it runs anything,
 # and edits anything but another lane's folders.
