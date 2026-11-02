@@ -709,3 +709,10 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
       REQUESTs Orc-Moot relayed as procedure; `skills/moot-use` (1,246 words, a copy of the plugin's own skill)
       is preloaded into every coordinator and lead; the zone AGENTS.md files (154k words across moot, 13k for
       PersistenceKit, 20k for EstateEncryption) are the largest thing any lane session loads and are product work.
+103. **team-codeteam on catalog v4, and the harness rule made conditional** (Bob, 2026-11-01, desktop chat, before
+    bringing the team up to fix #760). `v4/products/codeteam` (product.toml, rules/product.md from the old product
+    layer with the CodeGraph line updated, team-layout.md); installed with `generate.py codeteam --install`. The
+    role templates render the harness rule through `{{harness_rule}}` (bin/codeteam common_values), empty for
+    product codeteam, and generate.py replaces global rule 9 for codeteam with "the harness is your product". Found
+    while checking the render: the first cut of decision 101 put the rule in every template unconditionally, which
+    would have told codeteam's own agents not to touch codeteam.
