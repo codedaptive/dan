@@ -27,8 +27,8 @@ backup = true
 guard = "Kong"
 guard_per = "feature"
 branch_allow = ["unit/*"]
-# Every push-up, squash and promote: v2's unit tests, and v1 still parses (both seconds).
-gate = "/opt/homebrew/bin/python3 -m pytest -q v2/tests && /opt/homebrew/bin/python3 -m py_compile bin/codeteam"
+# Every push-up, squash and promote: v2's unit tests, v1 still parses, and each zone/tests/*.sh once (R-4; about 25 s).
+gate = "/opt/homebrew/bin/python3 -m pytest -q v2/tests && /opt/homebrew/bin/python3 -m py_compile bin/codeteam && for f in zone/tests/*.sh; do bash \"$f\" || exit 1; done"
 
 # Codeteam side. The orchestrator owns what no lane does: teams/ (the live manifests; changed only with Bob's
 # go-ahead), mcp.json, windows.toml and the root files.
