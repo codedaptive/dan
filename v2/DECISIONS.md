@@ -685,3 +685,27 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
     render at their next `up`.
     - Not taken: a manifest flag to opt teams in (every team is on v2 and halted or idle); keeping the role
       procedure beside the catalog's (three answers to one question was the drift).
+102. **Catalog v4 and team hooks, the same day** (Bob, 2026-11-01, desktop chat; simple-machines-docs commit after 7fa1372).
+    - Personas on every seat, `persona:` in each role's frontmatter and the H1 ("Bilby: request lead"): Skippy
+      (orchestrator, designer), Kong, Nagatha, Perkins, **Simms** (zone coordinators; Bob: the Only Sane Man),
+      **Bilby** (request lead; was bilby-coordinate), **bilby-submind** (coders; was bilby), Smythe (preflight;
+      smythe-map for port-mapper), **Frey** (test-writer, new), **Reed** (test-runner, new), Adams (change review;
+      adams-comments for comment-integrity), Kinsta, Newton. `routing.csv`'s persona column matches. Voice skills
+      (≤170 words, style only) on sessions and the lead only; leaves get the name. `voice-frey` and `voice-reed`
+      are new.
+    - `rules/crew.md`, generated per product from the roles' `crew:` lines (~420 words): every agent knows who is
+      who and what each hands back. Bob: the gen-2 transition lost this and the agents stopped knowing each other.
+    - `rules/global.md`: the precedence line (hook, rules, role file, agent file, skills; no file "outranks"), rule
+      7 is now the one message rule (moved out of codeteam-shared), rule 3 says a guard refusal is another lane's
+      work, rule 9 is the harness rule. Rebuilt and installed for moot, forge, bench, fulcrum, tessera (all halted).
+    - Team settings.json (moot, bench, fulcrum; forge partly; tessera had none): the gen-1 ddfactory hooks that
+      inject mission-era text or refuse on mission-era state are gone: inject-moot-state, build-context-pack,
+      assert-stance, enforce-write-scope, enforce-mcp-write-scope, enforce-gate-verdict, latch-gate-verdict,
+      advise-dispatch, save-pre-compact, verify-post-compact. Each file saved first as
+      `settings.json.before-gen1-hooks-<stamp>`. Kept: zone-guard, effort-mode, provenance, agent-effort-guard,
+      gate-push, enforce-make, enforce-house-style, enforce-no-general-purpose, enforce-pinned-model, the log-*
+      hooks, session-end-journal.
+    - Flagged, not changed: `enforce-pinned-model.py` is the source of the 10-27 "no effort or model field"
+      REQUESTs Orc-Moot relayed as procedure; `skills/moot-use` (1,246 words, a copy of the plugin's own skill)
+      is preloaded into every coordinator and lead; the zone AGENTS.md files (154k words across moot, 13k for
+      PersistenceKit, 20k for EstateEncryption) are the largest thing any lane session loads and are product work.
