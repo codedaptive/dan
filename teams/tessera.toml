@@ -4,6 +4,7 @@
 product = "tessera"
 repo = "/Users/bob/devlop/tessera"
 base = "main"
+guard = "Kong"   # Bob 2026-11-02
 exchange = "exchange"
 integration = "integration"
 lane_branch_prefix = "lane/"
@@ -90,6 +91,16 @@ name = "parity"
 path = "."
 owns = ["tests/parity"]
 job = "Parity: the Done test: both tools on mootx01-ce at a pinned commit, plus the scripted edits and worktrees on a throwaway clone, with the answers compared. Can start on day one: the harness against the TypeScript fork doesn't need Tessera yet."
+
+[[assistants]]
+name = "Kong"
+agent = "spec-guard"   # Bob 2026-11-02: roster fill-in, Opus medium
+model = "claude-opus-5-5"
+effort = "medium"
+job = "Guard and auditor: reviews exchange pushes against the mission, charter, spec and rulings"
+tier = "exchange"
+permission_mode = "bypassPermissions"
+
 
 [[assistants]]
 name = "Designer-Tessera"
