@@ -240,6 +240,7 @@ class FakeHerdr:
         self.refuse = None
         self.runs = []                      # (pane, command) typed by pane_run
         self.notified = []                  # (title, body) of every notify to Bob
+        self.seqs = {}                      # agent name -> its state_change_seq (default 1)
 
     def workspaces(self):
         return [{"workspace_id": "w1", "label": "fake"}]
@@ -250,7 +251,8 @@ class FakeHerdr:
     completions = {}
 
     def agents(self):
-        return [{"pane_id": f"p-{n}", "workspace_id": "w1", "name": n, "agent_status": s, "state_change_seq": 1,
+        return [{"pane_id": f"p-{n}", "workspace_id": "w1", "name": n, "agent_status": s,
+                 "state_change_seq": self.seqs.get(n, 1),
                  "completion_seq": self.completions.get(n), "terminal_id": f"t-{n}"}
                 for n, s in self.status.items() if s != "absent"]
 
@@ -365,6 +367,24 @@ SCREEN_MAIN_VIEW = (
 )
 
 
+def _record(kind, stamp, content=None, **extra):
+    """One Claude Code transcript record, with the fields transcript_state reads."""
+    r = {"type": kind, "timestamp": stamp, **extra}
+    if content is not None:
+        r["message"] = {"content": content}
+    return r
+
+
+def _jsonl(path, rows, mode="w"):
+    with open(path, mode) as f:
+        f.write("".join(json.dumps(r) + "\n" for r in rows))
+
+
+# A long typed prompt as Claude Code 2.1.307 records it: wrapped in a pasted_content tag.
+WRAPPED_PROMPT = ('<pasted_content id="189a"> [codeteam] 2 messages for you, oldest first:\n\n'
+                  '#1 REQUEST from Orc to Coord-a:\nfirst\n\n#2 NOTE from Kong to Coord-a:\nsecond\n</pasted_content>')
+
+
 class BetweenTurnsTests(unittest.TestCase):
     """A session herdr shows working because of a background agent it started, its own turn over, takes its
     mail (2026-10-29: coordinators with background leads were deaf for the leads' whole run)."""
@@ -404,6 +424,59 @@ class BetweenTurnsTests(unittest.TestCase):
                                 "message": {"content": "<local-command-stdout>Reconnected</local-command-stdout>"}}) + "\n")
         self.assertEqual(transcript_state(f.name)[0], "ended")
         os.unlink(f.name)
+
+    def test_transcript_state_counts_a_pasted_codeteam_prompt(self):
+        """A [codeteam] prompt Claude Code records wrapped in <pasted_content ...> is codeteam's prompt: its
+        timestamp is the prompt epoch, whether the content is a string or a list of text blocks."""
+        from codeteam2.scheduler import transcript_state
+        t0 = dt.datetime(2026, 11, 1, 10, 0, 0, tzinfo=dt.timezone.utc).timestamp()
+        t1 = dt.datetime(2026, 11, 1, 10, 10, 0, tzinfo=dt.timezone.utc).timestamp()
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "s.jsonl"
+            _jsonl(path, [_record("user", "2026-11-01T10:00:00Z", WRAPPED_PROMPT),
+                          _record("assistant", "2026-11-01T10:00:02Z", [{"type": "text", "text": "ok"}]),
+                          _record("system", "2026-11-01T10:00:03Z", subtype="turn_duration")])
+            self.assertEqual(transcript_state(str(path)), ("ended", t0))
+            _jsonl(path, [_record("user", "2026-11-01T10:10:00Z", [{"type": "text", "text": WRAPPED_PROMPT}]),
+                          _record("assistant", "2026-11-01T10:10:02Z", [{"type": "text", "text": "ok"}]),
+                          _record("system", "2026-11-01T10:10:03Z", subtype="turn_duration")], mode="a")
+            self.assertEqual(transcript_state(str(path)), ("ended", t1))
+
+    def test_task_notification_and_other_pasted_content_do_not_move_the_prompt(self):
+        """After a wrapped [codeteam] prompt, a task notification and a pasted_content that is not a [codeteam]
+        prompt are turns of their own but not codeteam's prompt: the prompt epoch stays at the wrapped one."""
+        from codeteam2.scheduler import transcript_state
+        t0 = dt.datetime(2026, 11, 1, 10, 0, 0, tzinfo=dt.timezone.utc).timestamp()
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "s.jsonl"
+            _jsonl(path, [_record("user", "2026-11-01T10:00:00Z", WRAPPED_PROMPT),
+                          _record("assistant", "2026-11-01T10:00:02Z", [{"type": "text", "text": "ok"}]),
+                          _record("system", "2026-11-01T10:00:03Z", subtype="turn_duration")])
+            self.assertEqual(transcript_state(str(path)), ("ended", t0))
+            _jsonl(path, [_record("user", "2026-11-01T10:05:00Z", "<task-notification>done</task-notification>")],
+                   mode="a")
+            self.assertEqual(transcript_state(str(path)), ("in-turn", t0))
+            pasted = '<pasted_content id="c3">\nthe build log: [codeteam] is only in here\n</pasted_content>'
+            _jsonl(path, [_record("user", "2026-11-01T10:06:00Z", pasted)], mode="a")
+            self.assertEqual(transcript_state(str(path)), ("in-turn", t0))
+
+    def test_between_turns_clears_awaiting_for_a_wrapped_prompt_that_ran(self):
+        """A delivered prompt that Claude Code recorded as <pasted_content ...> [codeteam] ran: the session's
+        awaiting_turn clears, and once its turn has ended it counts as between turns."""
+        t0 = dt.datetime(2026, 11, 1, 10, 0, 0, tzinfo=dt.timezone.utc).timestamp()
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "s-a.jsonl"
+            _jsonl(path, [_record("user", "2026-11-01T10:00:00Z", WRAPPED_PROMPT),
+                          _record("assistant", "2026-11-01T10:00:02Z", [{"type": "text", "text": "ok"}]),
+                          _record("system", "2026-11-01T10:00:03Z", subtype="turn_duration")])
+            store = Store(Path(d) / "m.db")
+            try:
+                rt = Runtime(FakeTeam(d, ["a"]), log=lambda *_: None, herdr=FakeHerdr({"a": "working"}), store=store)
+                rec = {"sid": "s-a", "transcript": str(path), "awaiting_turn": True, "delivered_at": t0}
+                self.assertTrue(rt.between_turns("a", rec, NOW))
+                self.assertFalse(rec["awaiting_turn"])
+            finally:
+                store.db.close()
 
 
 class ScreenTests(unittest.TestCase):
@@ -663,9 +736,36 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(len(self.herdr.prompts), 1)
         self.assertEqual(self.store.get(m)["state"], "delivered")
 
+    def episode_notes(self):
+        """The NOTEs to the orchestrator that a prompt started no turn."""
+        rows = self.store.db.execute("SELECT body FROM messages WHERE target='orc' AND kind='NOTE'").fetchall()
+        return [r["body"] for r in rows if "could not get" in r["body"]]
+
     def no_turn_notes(self, mid):
-        rows = self.store.db.execute("SELECT body FROM messages WHERE target='orc'").fetchall()
-        return [r["body"] for r in rows if f"could not get #{mid} " in r["body"]]
+        """The no-turn NOTEs that name message mid (one NOTE may name several: "#5 (REQUEST from Orc), #6 (...)")."""
+        return [b for b in self.episode_notes() if f"#{mid} (" in b]
+
+    def patch_clock(self):
+        """Patch the loop's clock; the one-item list it returns is the time, which the test advances. It starts an
+        hour ahead of the real clock, so mail the store stamps with real time is old enough to be prompted."""
+        from unittest import mock
+        from codeteam2 import scheduler
+        clock = [time.time() + 3600]
+        patcher = mock.patch.object(scheduler, "ts", lambda: clock[0])
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return clock
+
+    def stuck_bundle(self, clock, n=3):
+        """n messages to a, delivered as one prompt that starts no turn (the fake herdr runs none) three times:
+        the third no-turn prompt holds them and starts the episode. Returns their ids."""
+        from codeteam2 import scheduler
+        mids = [self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", f"task {i}") for i in range(n)]
+        for _ in range(3):
+            self.rt.tick()                                  # the bundle is prompted
+            clock[0] += scheduler.TURN_GRACE_S
+            self.rt.tick()                                  # no turn after the grace: put back, or held
+        return mids
 
     def test_no_turn_note_goes_once(self):
         s = self.team._sessions[0]
@@ -681,6 +781,212 @@ class LoopTests(unittest.TestCase):
         self.rt.redeliver(s, [m], {"a": {"last_mids": [m], "awaiting_turn": True}})
         self.assertEqual(self.store.get(m)["state"], "held")
         self.assertEqual(len(self.no_turn_notes(m)), 1)
+
+    def test_three_prompts_start_one_episode_with_one_note_and_one_notice(self):
+        """Messages held after their third no-turn prompt: one NOTE to the orchestrator naming them all, one
+        notice to Bob, and the session's episode starts."""
+        s = self.team._sessions[0]
+        m1 = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "x")
+        m2 = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "y")
+        for m in (m1, m2):
+            for _ in range(3):
+                self.store.mark(m, "delivered")
+        self.rt.redeliver(s, [m1, m2], self.team.state)
+        notes = self.episode_notes()
+        self.assertEqual(len(notes), 1, notes)
+        self.assertIn(f"#{m1} (", notes[0])
+        self.assertIn(f"#{m2} (", notes[0])
+        self.assertIn("three prompts started no turn", notes[0])
+        self.assertEqual({self.store.get(m)["state"] for m in (m1, m2)}, {"held"})
+        self.assertEqual(len(self.herdr.notified), 1)
+        self.assertTrue(self.team.state["a"].get("no_turn"))
+
+    def test_note_names_only_the_messages_it_newly_holds(self):
+        """A message already named in an earlier episode is not named again: the next episode's NOTE names only
+        the messages it newly holds."""
+        clock = self.patch_clock()
+        (m1,) = self.stuck_bundle(clock, n=1)
+        self.herdr.status["a"] = "working"
+        self.rt.tick()                                      # a status change ends the episode; m1 is queued again
+        m2 = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "second")
+        self.store.mark(m1, "delivered")
+        for _ in range(3):
+            self.store.mark(m2, "delivered")
+        self.rt.redeliver(self.team._sessions[0], [m1, m2], self.team.state)
+        notes = self.episode_notes()
+        self.assertEqual(len(notes), 2, notes)
+        self.assertIn(f"#{m2} (", notes[1])
+        self.assertNotIn(f"#{m1} (", notes[1])
+        self.assertEqual(len(self.herdr.notified), 2)
+
+    def test_episode_of_already_named_messages_is_silent(self):
+        """Messages already named in an earlier episode start a new episode with no NOTE and no notice to Bob."""
+        clock = self.patch_clock()
+        (m1,) = self.stuck_bundle(clock, n=1)
+        self.assertEqual(len(self.herdr.notified), 1)       # the first episode told Bob once
+        self.herdr.status["a"] = "working"
+        self.rt.tick()
+        self.store.mark(m1, "delivered")
+        self.rt.redeliver(self.team._sessions[0], [m1], self.team.state)
+        self.assertEqual(self.store.get(m1)["state"], "held")
+        self.assertEqual(len(self.episode_notes()), 1)
+        self.assertEqual(len(self.herdr.notified), 1)
+        self.assertTrue(self.team.state["a"].get("no_turn"))
+
+    def test_orchestrator_is_notified_without_a_note_to_itself(self):
+        """The orchestrator's own held prompt tells Bob once, and no NOTE goes to the orchestrator about itself."""
+        s = SimpleNamespace(key="orc", display="Orc-Fake", agent="orc", kind="staff")
+        m = self.store.add("general", "Coord-a", "REQUEST", "Orc-Fake", "orc", "x")
+        for _ in range(3):
+            self.store.mark(m, "delivered")
+        self.rt.redeliver(s, [m], self.team.state)
+        self.assertEqual(len(self.herdr.notified), 1)
+        self.assertEqual(self.episode_notes(), [])
+        self.assertEqual(self.store.get(m)["state"], "held")
+        self.assertTrue(self.team.state["orc"].get("no_turn"))
+
+    def test_no_episode_unless_a_message_is_held(self):
+        """A message under three tries is put back, and a dropped one (or one whose row changed after it was read)
+        is left alone: none of them starts an episode, a NOTE or a notice."""
+        from unittest import mock
+        s = self.team._sessions[0]
+        young = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "young")
+        self.store.mark(young, "delivered")
+        dropped = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "dropped")
+        for _ in range(3):
+            self.store.mark(dropped, "delivered")
+        self.store.mark(dropped, "dropped")
+        self.rt.redeliver(s, [young, dropped], self.team.state)
+        self.assertEqual(self.store.get(young)["state"], "queued")
+        self.assertEqual(self.store.get(dropped)["state"], "dropped")
+        raced = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "raced")
+        for _ in range(3):
+            self.store.mark(raced, "delivered")
+        stale = self.store.get(raced)                       # read as delivered ...
+        self.store.mark(raced, "dropped")                   # ... then dropped before redeliver writes
+        with mock.patch.object(self.store, "get", lambda mid, row=stale: row):
+            self.rt.redeliver(s, [raced], self.team.state)
+        self.assertEqual(self.store.get(raced)["state"], "dropped")
+        self.assertFalse(self.team.state["a"].get("no_turn"))
+        self.assertEqual(self.herdr.notified, [])
+        self.assertEqual(self.episode_notes(), [])
+
+    def test_held_recipient_gets_no_delivery_until_a_change(self):
+        """While its episode lasts nothing is prompted to the session, whatever mail arrives: the new mail waits
+        queued and the held mail stays in the store."""
+        clock = self.patch_clock()
+        mids = self.stuck_bundle(clock)
+        new = [self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", f"later {i}") for i in (1, 2)]
+        for _ in range(3):
+            clock[0] += 60
+            self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 3)
+        self.assertEqual({self.store.get(m)["state"] for m in mids}, {"held"})
+        self.assertEqual({self.store.get(m)["state"] for m in new}, {"queued"})
+        self.assertEqual({m["id"] for m in self.store.pending("a", held=True)}, set(mids + new))
+
+    def test_one_note_and_one_notice_across_many_ticks_and_messages(self):
+        """Three held messages and two more arriving during the episode, over ten ticks: one NOTE to the
+        orchestrator and one notice to Bob in all."""
+        clock = self.patch_clock()
+        self.stuck_bundle(clock)
+        for i in (1, 2):
+            self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", f"later {i}")
+        for _ in range(10):
+            clock[0] += 60
+            self.rt.tick()
+        self.assertEqual(len(self.episode_notes()), 1, self.episode_notes())
+        self.assertEqual(len(self.herdr.notified), 1)
+
+    def test_episode_ends_when_the_loop_restarts(self):
+        """A loop restart is a new Runtime's first sighting of the session: the episode ends, the held mail is
+        released, and it is prompted."""
+        clock = self.patch_clock()
+        mids = self.stuck_bundle(clock)
+        new = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "later")
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 3)
+        restarted = Runtime(self.team, log=lambda *_: None, herdr=self.herdr, store=self.store)
+        restarted.workspace = lambda create=True: "w1"
+        restarted.tick()
+        self.assertEqual(len(self.herdr.prompts), 4)
+        self.assertEqual({self.store.get(m)["state"] for m in mids + [new]}, {"delivered"})
+        self.assertFalse(self.team.state["a"].get("no_turn"))
+
+    def test_episode_ends_on_a_herdr_status_change(self):
+        """A change in the session's herdr status ends the episode: the held mail is released, and prompted once
+        the session is ready again."""
+        clock = self.patch_clock()
+        mids = self.stuck_bundle(clock)
+        new = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "later")
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 3)
+        self.herdr.status["a"] = "working"
+        self.rt.tick()
+        self.assertEqual({self.store.get(m)["state"] for m in mids}, {"queued"})
+        self.herdr.status["a"] = "idle"
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 4)
+        self.assertEqual({self.store.get(m)["state"] for m in mids + [new]}, {"delivered"})
+
+    def test_episode_ends_on_a_completed_turn(self):
+        """A turn completing on the session's terminal ends the episode: the held mail is released and prompted."""
+        self.herdr.completions = {"a": 0}
+        clock = self.patch_clock()
+        mids = self.stuck_bundle(clock)
+        new = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "later")
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 3)
+        self.herdr.completions = {"a": 1}
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 4)
+        self.assertEqual({self.store.get(m)["state"] for m in mids + [new]}, {"delivered"})
+
+    def test_episode_ends_when_the_state_change_seq_moves(self):
+        """herdr's state_change_seq moving from its value at the episode's start ends the episode."""
+        clock = self.patch_clock()
+        mids = self.stuck_bundle(clock)
+        new = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "later")
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 3)
+        self.herdr.seqs["a"] = 2
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 4)
+        self.assertEqual({self.store.get(m)["state"] for m in mids + [new]}, {"delivered"})
+
+    def test_a_seq_unknown_at_the_start_does_not_end_the_episode(self):
+        """The state_change_seq comparison runs only when both values are known: an episode that began with no
+        seq is not ended by a seq that shows up later."""
+        self.herdr.seqs["a"] = None
+        clock = self.patch_clock()
+        mids = self.stuck_bundle(clock)
+        new = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "later")
+        self.herdr.seqs["a"] = 5
+        self.rt.tick()
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 3)
+        self.assertEqual({self.store.get(m)["state"] for m in mids}, {"held"})
+        self.assertEqual(self.store.get(new)["state"], "queued")
+
+    def test_episode_ends_on_a_codeteam_prompt_later_in_the_transcript(self):
+        """A [codeteam] prompt written to the session's transcript after the episode began, here one wrapped as
+        Claude Code wraps it, ends the episode: the held mail is released and prompted."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / "s-a.jsonl"
+        _jsonl(path, [_record("user", "2026-11-01T10:00:00Z", "[codeteam] #1 an earlier prompt"),
+                      _record("assistant", "2026-11-01T10:00:02Z", [{"type": "text", "text": "ok"}]),
+                      _record("system", "2026-11-01T10:00:03Z", subtype="turn_duration")])
+        self.team.state["a"] = {"sid": "s-a", "transcript": str(path)}
+        clock = self.patch_clock()
+        mids = self.stuck_bundle(clock)
+        new = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "later")
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 3)
+        _jsonl(path, [_record("user", "2026-11-01T10:30:00Z", WRAPPED_PROMPT)], mode="a")
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 4)
+        self.assertEqual({self.store.get(m)["state"] for m in mids + [new]}, {"delivered"})
 
     def test_redeliver_leaves_a_dropped_message(self):
         s = self.team._sessions[0]

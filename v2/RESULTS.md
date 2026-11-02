@@ -202,3 +202,26 @@ Found and fixed during these runs:
 - With its mail in the first prompt, a lane once skipped its request lead and edited its own checkout (the
   orchestrator caught it). The first prompt now names the role's procedure; on the next factory run the lane
   went through a request lead.
+
+## BUG #760: mail re-typed into working sessions (2026-11-01)
+
+Bob's report: moot's lanes had "died": three prompts started no turn, then a NOTE to Orc-Moot on every retry.
+The diagnosis (Orc-Codeteam, `design/Orc-Codeteam/ledger/reports/bug760-diagnosis.md`) found the lanes were not
+dead. What was seen:
+
+- moot's loop log has 2,395 "no turn after 3 prompts; held" lines (the diagnosis's total). All of them were for
+  lanes herdr showed `working`, none idle: GeniusLocusKit 879, moot-mgr 774, ConvergenceKit 373, PersistenceKit
+  142, mootx01 83, Mootx01-App 66, CorpusKit 26, LocusKit 24, tooling 23, AriaMcpKit 2. These per-lane counts, as
+  the diagnosis lists them, sum to 2,392, not 2,395; the 3-line gap is in the diagnosis and was not
+  re-counted here.
+- Coord-GeniusLocusKit's transcript holds the bundle with #4186 as 116 `user` records (plus 85 `last-prompt`
+  and queue records). The loop delivered it at 01:34:54 and again about every 30 s after (codeteam2.log lines
+  9543, 9872, 9902, 9927, 9953, 9984, ...). Each copy ran as a real turn.
+- The cause: Claude Code 2.1.307 records a long typed prompt as `<pasted_content id="189a"> [codeteam] ...`.
+  `transcript_state()` counted only a user record whose text starts with `[codeteam]`, so the prompt never
+  registered: `last_prompt` did not move, `between_turns()` did not clear `awaiting_turn`, and the mail was
+  redelivered. From attempt 3 each message was marked held with its own NOTE, and held mail counts as pending,
+  so the next tick typed it again.
+- Other teams: tessera 4,002 held lines, aimodel 13, codegraph 12, codeteam 27 (10-30); forge and bench none.
+
+Fixed by decision 106.

@@ -12,7 +12,9 @@ team's folder and delivery is herdr's `agent prompt` (see scheduler.py).
 States: queued (waiting for its recipient to be ready), delivered (handed to the session),
 held (refused by the recipient, or prompted three times without starting a turn; it waits for a
 change: the loop releases it to queued when the recipient's herdr status changes, it completes a
-turn, or the loop starts, and a person can drop it), dropped (a person or codeteam gave up).
+turn, or the loop starts, or when the recipient's no-turn episode ends for another reason (its state_change_seq
+moves, or a [codeteam] prompt later in its transcript; DECISIONS 106), and a person can drop it), dropped (a
+person or codeteam gave up).
 
 flags is a bitmap of per-message facts (bit assignments below); a bit, once assigned, keeps its meaning.
 
@@ -48,7 +50,8 @@ RUNTIME = "RUNTIME"
 
 # flags bits. Assigned: bit 0. Never reuse a bit, never bit 63.
 # bit 0: the orchestrator has been told this message's prompts started no turn ("could not get #N").
-#        Set on the row so the NOTE goes once per message, across releases and loop restarts.
+#        Set on the row so a message is named in a NOTE once, across releases and loop restarts; an episode
+#        whose messages all carry it posts no NOTE (DECISIONS 106).
 FLAG_NO_TURN_NOTED = 1 << 0
 
 
