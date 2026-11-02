@@ -141,6 +141,60 @@ check "PATH puts Homebrew first in sessions" "grep -q 'export PATH=\"/opt/homebr
 check "assistants get the say command and [codeteam] delivery, no watcher" "grep -q 'say .*moot.toml Kong Kong <TYPE> <TO>' $R/team/roles/Kong.md && grep -q 'say .*moot.toml Backporter Backporter <TYPE> <TO>' $R/team/roles/Backporter.md && grep -q 'begin with .\[codeteam\]., delivered when your turn ends' $R/team/roles/Kong.md && grep -q 'begin with .\[codeteam\]., delivered when your turn ends' $R/team/roles/Backporter.md && grep -q 'Run no watcher' $R/team/roles/Kong.md && grep -q 'Run no watcher' $R/team/roles/Backporter.md"
 check "Backporter ships develop" "grep -q 'You push .develop. to GitHub' $R/team/roles/Backporter.md"
 check "roles re-renders a removed role file" "rm $R/team/roles/Kong.md && $CT roles moot.toml >/dev/null && [ -f $R/team/roles/Kong.md ]"
+# --- claude relink (S-11): a render re-runs provision_claude for every session dir, quietly. The team's claude home gets its
+#     skills after the session dirs were provisioned without them; a second render changes nothing and says nothing about links.
+RLT="$R/integration/mootx01-ee-develop-integration $R/exchange/mootx01-ee-integration-exchange"
+RLL="$R/workcrews/AKit/mootx01-ee-exchange-AKit/kits/AKit $R/workcrews/BKit/mootx01-ee-exchange-BKit/kits/BKit $R/workcrews/tooling/mootx01-ee-exchange-tooling $R/workcrews/bench/mootx01-ee-exchange-bench/bench"
+rl_none() { for d in "$@"; do { [ ! -e "$d/.claude/skills" ] && [ ! -L "$d/.claude/skills" ]; } || return 1; done; }
+rl_linked() { for d in "$@"; do [ "$(readlink "$d/.claude/skills")" = "$R/team/claude/skills" ] || return 1; done; }
+rl_snap() { for d in "$D" $RLT $RLL; do stat -f '%i %N %Y' "$d"/.claude/* "$d"/.claude/.gitignore 2>/dev/null; done | sort; }
+check "relink precondition: no .claude/skills in the tier checkouts or the lane cwds yet" "rl_none $RLT $RLL"
+mkdir -p $R/team/claude/skills
+$CT roles moot.toml > $T/relink1.out 2>&1
+check "relink: the integration and exchange checkouts get .claude/skills after one render" "rl_linked $RLT"
+check "relink: every lane's cwd (AKit, BKit, tooling, bench) gets .claude/skills after one render" "rl_linked $RLL"
+check "relink: a render that links says so (claude links:)" "grep -q 'claude links:' $T/relink1.out"
+check "relink: the base checkout's own .claude gets no skills and no .gitignore" "[ ! -e $D/.claude/skills ] && [ ! -L $D/.claude/skills ] && [ ! -e $D/.claude/.gitignore ]"
+RL_A=$(rl_snap)
+$CT roles moot.toml > $T/relink2.out 2>&1
+RL_B=$(rl_snap)
+check "relink: a second render changes no session's .claude entries" "[ -n \"\$RL_A\" ] && [ \"\$RL_A\" = \"\$RL_B\" ]"
+check "relink: a render with nothing to link prints nothing about links, kept or warnings" "! grep -qi 'claude\|link\|kept\|warn' $T/relink2.out"
+# own-home assistants: Broken's .claude is a dangling link (a warning, and the render goes on); Homer has an empty folder,
+# Porter a real .claude of its own, Ghost no folder at all; Homer2 has a claude home linked by hand, as design/Designer-Codeteam
+# is (agents a link to the team's claude agents, no .gitignore). Broken comes first, so Homer's links show the render went on.
+mkdir -p $T/homer $T/porter/.claude/agents
+mkdir -p $T/broken && ln -s $T/nowhere $T/broken/.claude
+mkdir -p $R/team/claude/agents $T/homer2/.claude && ln -s $R/team/claude/agents $T/homer2/.claude/agents
+{ cat moot.toml; cat <<EOT
+[[assistants]]
+name = "Broken"
+home = "$T/broken"
+[[assistants]]
+name = "Homer"
+home = "$T/homer"
+[[assistants]]
+name = "Porter"
+home = "$T/porter"
+[[assistants]]
+name = "Ghost"
+home = "$T/ghost"
+[[assistants]]
+name = "Homer2"
+home = "$T/homer2"
+EOT
+} > relink.toml
+check "relink: roles renders with five own-home assistants (exit 0)" "$CT roles relink.toml > $T/relink3.out 2>&1"
+check "relink: Homer, an own-home assistant, gets .claude/skills and agent-memory in its ledger" "[ \"\$(readlink $T/homer/.claude/skills)\" = '$R/team/claude/skills' ] && [ \"\$(readlink $T/homer/.claude/agent-memory)\" = '$R/design/Homer/ledger/memory' ]"
+check "relink: Porter's own .claude (a real agents folder, no .gitignore) is left alone" "[ -d $T/porter/.claude/agents ] && [ ! -L $T/porter/.claude/agents ] && [ ! -e $T/porter/.claude/skills ] && [ ! -L $T/porter/.claude/skills ] && [ ! -e $T/porter/.claude/.gitignore ]"
+check "relink: Ghost's home does not exist, so it is skipped and not created" "[ ! -e $T/ghost ] && [ ! -L $T/ghost ] && [ ! -e $R/design/Ghost ]"
+check "relink: Homer2, a hand-linked home, gets .claude/skills" "[ \"\$(readlink $T/homer2/.claude/skills)\" = '$R/team/claude/skills' ]"
+check "relink: Homer2's .claude gets a .gitignore of *" "[ \"\$(cat $T/homer2/.claude/.gitignore)\" = '*' ]"
+check "relink: Homer2's agents stays the link to the team's claude agents" "[ \"\$(readlink $T/homer2/.claude/agents)\" = '$R/team/claude/agents' ]"
+check "relink: a home whose .claude cannot be linked is named in a warning (Broken)" "grep -i 'warn' $T/relink3.out | grep -qi 'broken'"
+check "relink: roles writes no own-home assistant into team.json" "! grep -q 'Homer\|Porter\|Ghost\|Broken' $R/team/team.json"
+rm -rf $R/design/Homer $R/design/Porter $R/design/Ghost $R/design/Homer2 $R/design/Broken $R/team/roles/Homer.md $R/team/roles/Porter.md $R/team/roles/Ghost.md $R/team/roles/Homer2.md $R/team/roles/Broken.md $T/homer $T/porter $T/homer2 $T/broken
+$CT roles moot.toml >/dev/null
 check "branch-audit lists branches outside the rule and does not delete them" "n=\$(git -C repos/mootx01-ee.git for-each-ref refs/heads | wc -l); $CT branch-audit moot.toml >/dev/null 2>&1; rc=\$?; [ \$rc -le 1 ] && [ \"\$n\" = \"\$(git -C repos/mootx01-ee.git for-each-ref refs/heads | wc -l)\" ]"
 
 # --- landed branches go, here and on GitHub; unlanded work and other kinds stay (Bob's rule, 2026-10-23)
