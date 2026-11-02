@@ -204,8 +204,8 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
 
 45. **Typing guard: hold, not "never type".** v2 reads the session's screen before typing into it; while its input box
     holds text drawn at normal intensity (a person's unsent text), its mail and /exit wait, and Bob gets one herdr
-    notification if that lasts `draft_alert_min` (10). Claude Code's own faint suggestion in an empty box is not text.
-    It applies to every session, not only the orchestrator and designers.
+    notification if that lasts `draft_alert_min` (10) while real mail is queued for it. Claude Code's own faint
+    suggestion in an empty box is not text. It applies to every session, not only the orchestrator and designers.
     - Chosen without your answer: you had not picked between this and v1's rule; this is what I recommended.
     - Not chosen: never typing into the orchestrator and designers (v1's rule). They would need to fetch their mail
       themselves, which costs the watcher calls v2 removes.
@@ -592,7 +592,7 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
     - Not taken: rungs for dispatched agents (Bob: over-built; effort means different things on different models and
       would confound auditions), automatic cascades (Bob sets the designer's and orchestrator's effort himself).
 
-## 99. Provenance trailers on every agent commit (2026-10-31, Designer-Model, at Bob's request)
+99. **Provenance trailers on every agent commit** (2026-10-31, Designer-Model, at Bob's request).
 
 Bob: "make sure it always happens and the models don't cheat." A mechanical ledger to judge, over time, where rework
 and security bugs come from.
@@ -629,7 +629,8 @@ and `--no-verify` skips it); a Stop hook that blocks (adds turns and context).
 
 Limits: commits made outside Claude Code tools (a human, or codeteam's own git calls) get no trailers. A model
 could still type "Agent: x" lines at the end of its `-m` message; ours are always present beside them.
-95. **team-tessera's build output filled the disk** (Bob, 2026-10-31; the data volume was at 100%, 7 GB free).
+98. **team-tessera's build output filled the disk** (Bob, 2026-10-31; the data volume was at 100%, 7 GB free).
+    Numbered 95 until 2026-11-01 (ruling S-4); the 11-01 designer handoff's "95(b)" means this entry.
     Thirty worktrees each had their own Rust target/ (125 GB together), and tests had left 1714 fixture repos in
     the scratchpads. Removed the target/ folders of 11 unit and request worktrees with no process in them (2 busy ones kept)
     (standing lane worktrees, integration and exchange kept); free space went from 7 to 60 GB. Tessera's [env] now
@@ -637,7 +638,7 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
     several times over; sessions get it at their next start. Orc-Tessera was told the tests leak fixtures (product
     work). Not taken: one target/ shared by a lane's worktrees (parallel leads would wait on each other's builds and
     rebuild the crate each switch); the settings in the crate's Cargo.toml (the team's file, not the harness's).
-96. **tessera gets moot's build setup, which its set-up (94) missed** (Bob, 2026-10-31: "we were supposed to have
+107. **tessera gets moot's build setup, which its set-up (94) missed** (Bob, 2026-10-31: "we were supposed to have
     set all that up"). Moot builds Rust into <worktree>/cargo-target (its Makefile exports CARGO_TARGET_DIR), a new
     worktree gets a copy-on-write clone of it from `make warm` (the worktree hook), codeteam's sweep empties an idle
     worktree's cargo-target, and sccache shares compiled crates machine-wide. Tessera had none of it: builds went to
@@ -652,6 +653,8 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
     four running lanes (resolve, server, sync, tools) restarted with --resume on the new environment; the six
     target/ folders the old sessions had started again were removed. extract, parity and store start on it with
     their next mail.
+    Numbered 96 until 2026-11-01 (ruling S-4); commit 7aa5204's "decision 96" and the 11-01 designer handoff's
+    "96(b)" mean this entry.
 100. **Tests run once** (Bob, 2026-11-01: "a test is run 1 time and not again unless something that touches it
     changed"; "I just want the excessive testing to stop"). Found: the record cache existed, but (1) zone lanes
     could run cargo test, swift test, xcodebuild test, make test-one, test-repeat and the runner's scripts, which
@@ -716,3 +719,85 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
     product codeteam, and generate.py replaces global rule 9 for codeteam with "the harness is your product". Found
     while checking the render: the first cut of decision 101 put the rule in every template unconditionally, which
     would have told codeteam's own agents not to touch codeteam.
+104. **Delivery into a subagent's view, held mail, and drop** (request deliver-main-view; Orc-Codeteam #279, #286).
+    On 2026-10-29 23:19-23:22 #265 to Coord-model-benchmarks was prompted 9 times with no turn (codeteam2.log): its
+    pane showed the input box as `Message @request-lead…` and the agent list with `◯ main` and `⏺ request-lead`, so
+    each prompt went to the request lead's view, not the coordinator. Held, it was prompted again every tick with a
+    NOTE to the orchestrator each round, and `codeteam2 drop 265` printed `dropped` while changing nothing.
+    - **A subagent's view holds the mail; codeteam does not switch views.** `screen.agent_view` reads the ⏺/◯
+      markers of the agent list below the input box (`main` ◯: the ⏺ row is shown; the greyed rows are greyed by
+      colour, not SGR 2), or, with no list, the empty box's faint `Message @<name>…`. While it names an agent,
+      deliver and stop type nothing: the mail stays queued, attempts unchanged, awaiting_turn not set. Said once in
+      the log per episode, Bob notified once after draft_alert_min (as for a draft) and only when real mail (not
+      ride-along) is queued for the session, herdr's sidebar `hold` token reads `agent view`, `codeteam2 status`
+      notes it. One screen read serves the draft and the view check (`Runtime.screen_hold`); `typing_guard = false`
+      turns off the draft check only, the view check always runs.
+      Not taken: sending the key that returns to the main view. Which key Claude Code uses is not documented to us
+      and could not be tested against a live team; a wrong key types into a lead's conversation. Not taken:
+      counting held mail toward the notification. Leaving the view does not release held mail (a status change, a
+      completed turn or a loop start does), so the hold is not what keeps it waiting and the notice ("the mail
+      follows") would not be true of it.
+      A lane held in a subagent's view or by a draft at the cap (Kong K-14): the swap at the lane cap
+      (`max_awake_lanes`) and the over-cap pass skip a lane whose state records a subagent view (`screen_hold`'s
+      `view`) or a draft (`draft_since`) and take the next idle one; idle exit (`idle_exit_h`) skips it. The held
+      lane itself is still never sent /exit (`stop` returns False while `screen_hold` sees the view or the draft)
+      and keeps its slot while the hold lasts. Before plan, the tick re-reads the screen of every running session
+      recorded with a view or a draft, so the record clears when someone goes back to its main conversation or
+      sends or clears the text. What notices it: herdr's sidebar `hold` token (`agent view` or `typing`), the log
+      line once per episode, and Bob's notification after draft_alert_min when real mail is queued for it.
+      Drafts are passed over too (Orc-Codeteam #457, request hold-leftovers): a draft makes stop refuse just as a
+      view does, so an idle lane with a draft would be picked as the swap victim every tick and block every swap.
+      Not taken: (a) keep picking the oldest idle lane (K-14: a held oldest lane is picked every tick and blocks
+      every swap); (b) a time-based give-up on a held lane.
+    - **A session not running holds nothing** (request hold-leftovers). The view and draft records clear on every
+      tick the session is absent, so herdr's sidebar `hold` token and `codeteam2 status` stop showing them, and
+      `codeteam2 status` shows the TYPING and VIEW notes only for a session herdr shows running (its state file
+      may be stale while the loop is down). Not taken: clearing only on the change to absent (a state file saved
+      with the session already absent would keep it).
+    - **Held mail waits for a change.** `Store.pending()` returns queued mail only (`held=True` adds held rows, for
+      counts: patrol, `watch`, the sidebar). `Store.release(target, note)` puts a session's held rows back to queued;
+      the loop calls it when the session's herdr status changes or its completion_seq grows on the same terminal.
+      A refused delivery is held the same way: a refusal with no status change waits, and `codeteam2 drop` is the
+      person's way out. Not taken: a time-based retry; a `release` command (not asked).
+    - **Release also happens when the loop starts**: a session's first tick in a loop process (`Runtime.seen`)
+      releases its held mail, so mail held for a lane that stays absent is not stranded by a restart.
+    - **screen_hold fails open**: when the screen cannot be read (`screen()` is None) the mail is typed, as the
+      typing guard always did. Not taken: holding all mail on a herdr read failure.
+    - **Detection covers the two captured shapes only** (the agent list, or the empty box's `Message @<name>…`
+      placeholder); a subagent view showing neither is not recognised.
+    - **The "could not get #N" NOTE goes once per message.** The marker is on the store row: bit 0 of a new
+      `flags` bitmap column (FLAG_NO_TURN_NOTED), set when the message is held after three prompts. It survives
+      releases and loop restarts. Not taken: the state file (a person's drop and the loop both write it).
+    - **redeliver leaves a message whose state is not `delivered`** (a person dropped it while it awaited its turn):
+      no re-queue, no NOTE. This is what makes drop safe against the loop saving an older state file over
+      cmd_drop's edit. Not taken: locking the state file between cmd_drop and the loop (two writers; redeliver
+      checking the store row is enough).
+    - **drop says per id.** `Store.drop(mids, note, awaiting=())` drops queued, held, and delivered-but-awaiting
+      messages and returns `{mid: "dropped" | why not}`; a delivered message whose turn has run, an already dropped
+      one or an unknown id is left as it was. `codeteam2 drop` takes awaiting from the sessions' state
+      (`last_mids` with `awaiting_turn`), prints one line per id, removes the dropped ids from that state (clearing
+      awaiting_turn when none is left), and exits 1 when any id was not dropped. Decision 53's drop (queued and held
+      only, one `dropped` line for all) is replaced by this. Not taken: dropping a delivered message whose turn
+      has run (the session already has it; dropping would only falsify the record), or a --force for it.
+105. **codeteam's zones get test records: zone.mk supplies `test-one` when the repo has no root Makefile** (Q-3; Kong's K-2
+    and K-7). zone.mk's zone-test and zone-test-one call the repo's `test-one`, and codeteam has none, so no codeteam
+    lane could get a test record: model-benchmarks' change-reviewers ran no tests and v2 pushed --untested.
+    - zone.mk defines `test-one DIR=<folder or file>` only when $(ZONE_ROOT) has no Makefile (codeteam and aimodel
+      today; every other team's repo has its own and is unchanged). It runs that folder's tests: pytest for Python tests,
+      the folder's `*.sh` tests for shell. `DIR=.` (the cli and zone lanes' path) means the lane's zone: each path in
+      CODETEAM_OWNS. A folder with no tests, such as the default ZONE_TEST's `<zone>/rust`, says so and passes.
+      tests/run.sh stays manual (decision 85: slow, it makes worktrees).
+    - Not taken: a per-lane `test =` in teams/codeteam.toml (forge's way; a manifest edit, which needs Bob, and
+      zone-test-one would still fail); a root Makefile in codeteam (in no lane's owns, also a manifest edit); a
+      zone-test-one fallback to ZONE_TEST (it would run the whole zone for one folder).
+    - Left for Bob: adding zone/tests/*.sh to the gate (the gate is in the manifest).
+106. **A prompt Claude Code wraps as pasted content counts as codeteam's; a recipient whose prompts start no turn gets one NOTE and one notification per episode, and no delivery until its state changes** (BUG #760; Orc-Codeteam REQUEST #763, 2026-11-01).
+    - **Fix A: the wrapped prompt counts.** `transcript_state` counts a user record as codeteam's prompt when its text starts with `[codeteam]`, or with a `<pasted_content ...>` tag followed by `[codeteam]` (Claude Code 2.1.307 records a long typed prompt that way). Without it, on decision 83's between-turns path `last_prompt` never moved and `awaiting_turn` never cleared, so the same mail was re-typed into the working session every ~30 s, each copy a real turn. Task notifications still do not count.
+    - **Fix B: a no-turn episode (decision 15's shape).** After 3 prompts with no turn, the recipient enters a no-turn episode: its state records `no_turn`, holding herdr's `state_change_seq` and the transcript's last `[codeteam]` prompt at its start. The orchestrator gets one NOTE naming the newly held messages, and Bob one herdr notification, per episode; the orchestrator itself gets the notification only. No NOTE per message or per retry. While the episode lasts the loop delivers nothing to that recipient; its mail stays queued or held (nothing lost). The episode ends, and its held mail is released and delivery resumes, on: a loop restart (first sighting), a herdr status change, a completed turn (completion_seq), a change of herdr's `state_change_seq`, or a `[codeteam]` prompt later than the recorded one in its transcript.
+    - FLAG_NO_TURN_NOTED (decision 104) now keeps the NOTE and the notification from repeating for mail already named: an episode whose held mail was all named before is silent.
+    - Consequences:
+        - Released mail keeps attempts >= 3, so each change buys one prompt, then a new silent episode starts.
+        - A loop restart costs one prompt per stuck bundle.
+        - While in an episode the session's mail is not in the loop's pending set, so the lane cap swap and the idle exit may treat it as mail-free. If it goes absent, the status change ends the episode and its mail starts it again.
+        - A transcript record of the original prompt written late would end the episode at once. This is rare: the seq check runs at redeliver time.
+    - Not taken: (a) rate-limiting the per-message NOTE (still one per message, still retried every tick); (b) a time-based retry or give-up; (c) a `no_turn` parameter to `plan()` that blocks only deliver and redeliver (it changes plan's signature for the same effect); (d) keeping the episode in the store (a per-session fact; the state file already carries the session's records); (e) one NOTE per episode regardless of the flag (a loop restart with the same stuck mail would NOTE again).

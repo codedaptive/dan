@@ -31,6 +31,12 @@ def delivered(acts, key):
     return [a[2] for a in acts if a[0] == "deliver" and a[1] == key]
 
 
+def stops(acts, key):
+    # plan's stop actions carry a reason, ("stop", key, reason): match any reason, so a stop for
+    # any cause fails the check.
+    return [x for x in acts if x[0] == "stop" and x[1] == key]
+
+
 class PlanTests(unittest.TestCase):
     def test_deliver_only_when_ready(self):
         pend = {"a": [(1, NOW - 5)]}
@@ -119,10 +125,10 @@ class PlanTests(unittest.TestCase):
         self.assertNotIn(("start", "b"), acts)
         # not idle long enough: no swap
         acts = P(status={"a": "idle", "b": "absent"}, pending=pend, st={"a": {"state_since": NOW - 60}}, cap=1)
-        self.assertNotIn(("stop", "a"), acts)
-        # never swap a lane that has mail waiting, or one that is working
+        self.assertFalse(stops(acts, "a"))
+        # never swap a lane that is working
         acts = P(status={"a": "working", "b": "absent"}, pending=pend, st=st, cap=1)
-        self.assertNotIn(("stop", "a"), acts)
+        self.assertFalse(stops(acts, "a"))
 
     def test_over_cap_idle_lanes_go(self):
         st = {"a": {"state_since": NOW - 300}, "b": {"state_since": NOW - 600}}
@@ -131,12 +137,67 @@ class PlanTests(unittest.TestCase):
         acts = P(status={"a": "working", "b": "working"}, st=st, cap=1, swap_idle_min=1)
         self.assertFalse([x for x in acts if x[0] == "stop"])                   # never a working lane
 
+    def test_swap_passes_over_a_lane_held_in_a_subagent_view(self):
+        """A lane whose pane shows a subagent's view cannot take /exit: swap and over-cap pick another lane, idle exit skips it."""
+        sessions = S + [("c", "lane")]
+        view = {"view": "request-lead", "view_since": NOW - 40 * 60}
+        st = {"a": {"state_since": NOW - 40 * 60, **view}, "b": {"state_since": NOW - 25 * 60}}
+        acts = P(sessions=sessions, status={"a": "idle", "b": "idle", "c": "absent"},
+                 pending={"c": [(3, NOW - 10)]}, st=st, cap=2)
+        self.assertIn(("stop", "b", "swap"), acts)
+        self.assertFalse([x for x in acts if x[0] == "stop" and x[1] == "a"])
+        # over the cap: a idled longest but is held in a view, so b goes
+        acts = P(status={"a": "idle", "b": "idle"}, st=st, cap=1, swap_idle_min=1)
+        self.assertEqual([x for x in acts if x[0] == "stop"], [("stop", "b", "swap")])
+        # idle exit: not while held in a view; the same lane in its main view is ended
+        long_idle = {"a": {"state_since": NOW - 7 * 3600, **view}}
+        acts = P(status={"a": "idle"}, st=long_idle, idle_exit_min=360)
+        self.assertFalse(stops(acts, "a"))
+        acts = P(status={"a": "idle"}, st={"a": {"state_since": NOW - 7 * 3600}}, idle_exit_min=360)
+        self.assertIn(("stop", "a", "idle"), acts)
+
+    def test_swap_passes_over_a_lane_with_a_draft(self):
+        """A lane with unsent text in its input box cannot take /exit either: swap, over-cap and idle exit pass over it."""
+        sessions = S + [("c", "lane")]
+        draft = {"draft_since": NOW - 40 * 60}
+        st = {"a": {"state_since": NOW - 40 * 60, **draft}, "b": {"state_since": NOW - 25 * 60}}
+        acts = P(sessions=sessions, status={"a": "idle", "b": "idle", "c": "absent"},
+                 pending={"c": [(3, NOW - 10)]}, st=st, cap=2)
+        self.assertIn(("stop", "b", "swap"), acts)
+        self.assertFalse([x for x in acts if x[0] == "stop" and x[1] == "a"])
+        # over the cap: a idled longest but holds a draft, so b goes
+        acts = P(status={"a": "idle", "b": "idle"}, st=st, cap=1, swap_idle_min=1)
+        self.assertEqual([x for x in acts if x[0] == "stop"], [("stop", "b", "swap")])
+        # idle exit: not while a draft is in its input box
+        long_idle = {"a": {"state_since": NOW - 7 * 3600, **draft}}
+        acts = P(status={"a": "idle"}, st=long_idle, idle_exit_min=360)
+        self.assertFalse(stops(acts, "a"))
+
+    def test_swap_and_over_cap_pass_over_a_lane_on_hold(self):
+        """A lane the user put on hold stays as it is: the cap swap and the over-cap pass take another idle lane,
+        and when the only idle lane is on hold, nothing is stopped."""
+        sessions = S + [("c", "lane")]
+        st = {"a": {"state_since": NOW - 40 * 60}, "b": {"state_since": NOW - 25 * 60}}
+        # cap swap: a idled longest but is on hold, so b makes room for c
+        acts = P(sessions=sessions, status={"a": "idle", "b": "idle", "c": "absent"},
+                 pending={"c": [(3, NOW - 10)]}, st=st, cap=2, held={"a"})
+        self.assertIn(("stop", "b", "swap"), acts)
+        self.assertFalse([x for x in acts if x[0] == "stop" and x[1] == "a"])
+        # over the cap: a idled longest but is on hold, so b goes
+        acts = P(status={"a": "idle", "b": "idle"}, st=st, cap=1, swap_idle_min=1, held={"a"})
+        self.assertEqual([x for x in acts if x[0] == "stop"], [("stop", "b", "swap")])
+        # the only idle lane is on hold: no swap, b waits for a slot
+        acts = P(status={"a": "idle", "b": "absent"}, pending={"b": [(2, NOW - 10)]},
+                 st={"a": {"state_since": NOW - 40 * 60}}, cap=1, held={"a"})
+        self.assertFalse([x for x in acts if x[0] == "stop"])
+        self.assertNotIn(("start", "b"), acts)              # a on hold still holds its slot against the cap
+
     def test_leaving_lane(self):
         st = {"a": {"state_since": NOW - 600, "stopping_at": NOW - 10},
               "b": {"state_since": NOW - 600}}
         # a is leaving: it does not count against the cap, so b is not stopped as well
         acts = P(status={"a": "blocked", "b": "idle"}, st=st, cap=1, swap_idle_min=1)
-        self.assertNotIn(("stop", "b"), acts)
+        self.assertFalse(stops(acts, "b"))
         self.assertIn(("confirm_exit", "a"), acts)
         self.assertFalse([x for x in acts if x[0] == "alert"])
         st["a"]["exit_confirmed"] = True
@@ -178,6 +239,8 @@ class FakeHerdr:
         self.prompts = []                   # (agent, text)
         self.refuse = None
         self.runs = []                      # (pane, command) typed by pane_run
+        self.notified = []                  # (title, body) of every notify to Bob
+        self.seqs = {}                      # agent name -> its state_change_seq (default 1)
 
     def workspaces(self):
         return [{"workspace_id": "w1", "label": "fake"}]
@@ -188,7 +251,8 @@ class FakeHerdr:
     completions = {}
 
     def agents(self):
-        return [{"pane_id": f"p-{n}", "workspace_id": "w1", "name": n, "agent_status": s, "state_change_seq": 1,
+        return [{"pane_id": f"p-{n}", "workspace_id": "w1", "name": n, "agent_status": s,
+                 "state_change_seq": self.seqs.get(n, 1),
                  "completion_seq": self.completions.get(n), "terminal_id": f"t-{n}"}
                 for n, s in self.status.items() if s != "absent"]
 
@@ -199,10 +263,16 @@ class FakeHerdr:
         self.prompts.append((target, text))
 
     def pane_metadata(self, *a, **k):
+        # Every sidebar update, as (args, kwargs): tests read the tokens sent for a pane.
+        if self.metadata is None:
+            self.metadata = []
+        self.metadata.append((a, k))
         return {}
 
+    metadata = None
+
     def notify(self, *a, **k):
-        return None
+        self.notified.append(a)
 
     def agent_rename(self, *a):
         return {}
@@ -268,6 +338,52 @@ SCREEN_SUGGESTION = ("\x1b[0m\x1b[38;2;136;136;136m─────────�
 SCREEN_TYPED = SCREEN_SUGGESTION.replace("\x1b[2mSmoke task 4", "please also check the")
 SCREEN_EMPTY = SCREEN_SUGGESTION.replace("\x1b[2mSmoke task 4", "")
 
+# The bottom of a Claude Code screen with its agent list below the input box, trimmed from two captures
+# (2026-10-29, Coord-model-cost-analysis): the rules are shortened, the box, status and agent-list lines
+# are as captured, lines end \r\n as herdr sends them. The shown view's row is marked ⏺ (bold), the
+# others ◯ (greyed by colour, not SGR 2); `main` is the session's own conversation. In SCREEN_SUBAGENT_VIEW the pane shows
+# request-lead's view: anything typed there goes to that agent, not to the session.
+SCREEN_SUBAGENT_VIEW = (
+    ("\x1b[0m\x1b[38;2;8;145;178m────────────────────────────────────────\x1b[0m\x1b[38;2;0;0;0m\x1b[48;2;8;145;178m Lead reviewer-replay request \x1b[0m\x1b[38;2;8;145;178m─\x1b[0m\r\n")
+    + ("❯\xa0\x1b[0m\x1b[2mMessage @request-lead…\x1b[0m\r\n")
+    + ("\x1b[0m\x1b[38;2;8;145;178m────────────────────────────────────────\x1b[0m\r\n")
+    + ("  \x1b[0m\x1b[38;2;153;153;153m[Opus 5.5] 63k tok  $21.09  Effort: medium  Questions: 1\x1b[0m\r\n")
+    + ("  \x1b[0m\x1b[38;2;153;153;153m-- INSERT --\x1b[0m \x1b[0m\x1b[38;2;255;107;128m⏵⏵ bypass permissions on\x1b[0m\x1b[38;2;153;153;153m (shift+tab to cycle) · ← 23 agents\x1b[0m\r\n")
+    + ("\r\n")
+    + ("\x1b[0m\x1b[38;2;153;153;153m  ◯ main\x1b[0m\r\n")
+    + ("\x1b[0m\x1b[1m  ⏺ request-lead       Lead reviewer-replay request\x1b[0m" + " " * 147 + "\x1b[0m\x1b[1mwaiting\x1b[0m\r\n")
+    + ("\x1b[0m\x1b[38;2;153;153;153m  └ ◯ change-reviewer\x1b[0m  \x1b[0m\x1b[38;2;153;153;153mRe-review reviewer-replay round 2\x1b[0m" + " " * 126 + "\x1b[0m\x1b[38;2;153;153;153m6m 54s · ↓ 85.2k tokens\x1b[0m")
+)
+SCREEN_MAIN_VIEW = (
+    ("\x1b[0m\x1b[38;2;136;136;136m──────────────────────────────────────── Coord-model-cost-analysis ─\x1b[0m\r\n")
+    + ("❯\xa0\r\n")
+    + ("\x1b[0m\x1b[38;2;136;136;136m────────────────────────────────────────\x1b[0m\r\n")
+    + ("  \x1b[0m\x1b[38;2;153;153;153m[Opus 5.5] 163k tok  $25.99  Effort: medium  Questions: 1\x1b[0m\r\n")
+    + ("  \x1b[0m\x1b[38;2;153;153;153m-- INSERT --\x1b[0m \x1b[0m\x1b[38;2;255;107;128m⏵⏵ bypass permissions on\x1b[0m\x1b[38;2;153;153;153m (shift+tab to cycle) · ← 23 agents\x1b[0m\r\n")
+    + ("  \r\n")
+    + ("\x1b[0m\x1b[1m  ⏺ main\x1b[0m\r\n")
+    + ("\x1b[0m\x1b[38;2;153;153;153m  ◯ request-lead (+1)  Lead calibrate-candidates" + " " * 150 + "waiting\x1b[0m\r\n")
+    + ("\x1b[0m\x1b[38;2;153;153;153m  ◯ request-lead (+1)\x1b[0m  \x1b[0m\x1b[38;2;153;153;153mLead normcost-pushed\x1b[0m" + " " * 155 + "\x1b[0m\x1b[38;2;153;153;153mwaiting\x1b[0m")
+)
+
+
+def _record(kind, stamp, content=None, **extra):
+    """One Claude Code transcript record, with the fields transcript_state reads."""
+    r = {"type": kind, "timestamp": stamp, **extra}
+    if content is not None:
+        r["message"] = {"content": content}
+    return r
+
+
+def _jsonl(path, rows, mode="w"):
+    with open(path, mode) as f:
+        f.write("".join(json.dumps(r) + "\n" for r in rows))
+
+
+# A long typed prompt as Claude Code 2.1.307 records it: wrapped in a pasted_content tag.
+WRAPPED_PROMPT = ('<pasted_content id="189a"> [codeteam] 2 messages for you, oldest first:\n\n'
+                  '#1 REQUEST from Orc to Coord-a:\nfirst\n\n#2 NOTE from Kong to Coord-a:\nsecond\n</pasted_content>')
+
 
 class BetweenTurnsTests(unittest.TestCase):
     """A session herdr shows working because of a background agent it started, its own turn over, takes its
@@ -309,6 +425,59 @@ class BetweenTurnsTests(unittest.TestCase):
         self.assertEqual(transcript_state(f.name)[0], "ended")
         os.unlink(f.name)
 
+    def test_transcript_state_counts_a_pasted_codeteam_prompt(self):
+        """A [codeteam] prompt Claude Code records wrapped in <pasted_content ...> is codeteam's prompt: its
+        timestamp is the prompt epoch, whether the content is a string or a list of text blocks."""
+        from codeteam2.scheduler import transcript_state
+        t0 = dt.datetime(2026, 11, 1, 10, 0, 0, tzinfo=dt.timezone.utc).timestamp()
+        t1 = dt.datetime(2026, 11, 1, 10, 10, 0, tzinfo=dt.timezone.utc).timestamp()
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "s.jsonl"
+            _jsonl(path, [_record("user", "2026-11-01T10:00:00Z", WRAPPED_PROMPT),
+                          _record("assistant", "2026-11-01T10:00:02Z", [{"type": "text", "text": "ok"}]),
+                          _record("system", "2026-11-01T10:00:03Z", subtype="turn_duration")])
+            self.assertEqual(transcript_state(str(path)), ("ended", t0))
+            _jsonl(path, [_record("user", "2026-11-01T10:10:00Z", [{"type": "text", "text": WRAPPED_PROMPT}]),
+                          _record("assistant", "2026-11-01T10:10:02Z", [{"type": "text", "text": "ok"}]),
+                          _record("system", "2026-11-01T10:10:03Z", subtype="turn_duration")], mode="a")
+            self.assertEqual(transcript_state(str(path)), ("ended", t1))
+
+    def test_task_notification_and_other_pasted_content_do_not_move_the_prompt(self):
+        """After a wrapped [codeteam] prompt, a task notification and a pasted_content that is not a [codeteam]
+        prompt are turns of their own but not codeteam's prompt: the prompt epoch stays at the wrapped one."""
+        from codeteam2.scheduler import transcript_state
+        t0 = dt.datetime(2026, 11, 1, 10, 0, 0, tzinfo=dt.timezone.utc).timestamp()
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "s.jsonl"
+            _jsonl(path, [_record("user", "2026-11-01T10:00:00Z", WRAPPED_PROMPT),
+                          _record("assistant", "2026-11-01T10:00:02Z", [{"type": "text", "text": "ok"}]),
+                          _record("system", "2026-11-01T10:00:03Z", subtype="turn_duration")])
+            self.assertEqual(transcript_state(str(path)), ("ended", t0))
+            _jsonl(path, [_record("user", "2026-11-01T10:05:00Z", "<task-notification>done</task-notification>")],
+                   mode="a")
+            self.assertEqual(transcript_state(str(path)), ("in-turn", t0))
+            pasted = '<pasted_content id="c3">\nthe build log: [codeteam] is only in here\n</pasted_content>'
+            _jsonl(path, [_record("user", "2026-11-01T10:06:00Z", pasted)], mode="a")
+            self.assertEqual(transcript_state(str(path)), ("in-turn", t0))
+
+    def test_between_turns_clears_awaiting_for_a_wrapped_prompt_that_ran(self):
+        """A delivered prompt that Claude Code recorded as <pasted_content ...> [codeteam] ran: the session's
+        awaiting_turn clears, and once its turn has ended it counts as between turns."""
+        t0 = dt.datetime(2026, 11, 1, 10, 0, 0, tzinfo=dt.timezone.utc).timestamp()
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "s-a.jsonl"
+            _jsonl(path, [_record("user", "2026-11-01T10:00:00Z", WRAPPED_PROMPT),
+                          _record("assistant", "2026-11-01T10:00:02Z", [{"type": "text", "text": "ok"}]),
+                          _record("system", "2026-11-01T10:00:03Z", subtype="turn_duration")])
+            store = Store(Path(d) / "m.db")
+            try:
+                rt = Runtime(FakeTeam(d, ["a"]), log=lambda *_: None, herdr=FakeHerdr({"a": "working"}), store=store)
+                rec = {"sid": "s-a", "transcript": str(path), "awaiting_turn": True, "delivered_at": t0}
+                self.assertTrue(rt.between_turns("a", rec, NOW))
+                self.assertFalse(rec["awaiting_turn"])
+            finally:
+                store.db.close()
+
 
 class ScreenTests(unittest.TestCase):
     def test_draft(self):
@@ -325,6 +494,19 @@ class ScreenTests(unittest.TestCase):
         from codeteam2 import screen
         self.assertIn("API Error", screen.api_error("⏺ done\n  ⎿  API Error: 529 Overloaded\n"))
         self.assertIsNone(screen.api_error("⏺ We talked about a 429 earlier.\n"))
+
+    def test_agent_view(self):
+        from codeteam2 import screen
+        self.assertEqual(screen.agent_view(SCREEN_SUBAGENT_VIEW), "request-lead")
+        self.assertIsNone(screen.agent_view(SCREEN_MAIN_VIEW))
+        self.assertIsNone(screen.agent_view(SCREEN_SUGGESTION))           # no agent list, a faint suggestion
+        self.assertIsNone(screen.agent_view(SCREEN_TYPED))
+        # No agent list: Claude Code's faint `Message @<name>…` placeholder alone says whose view it is.
+        faint = SCREEN_SUGGESTION.replace("Smoke task 4", "Message @kong…")
+        self.assertEqual(screen.agent_view(faint), "kong")
+        # The same words at normal intensity are a person's draft, not a view.
+        typed = SCREEN_SUGGESTION.replace("\x1b[2mSmoke task 4", "Message @kong…")
+        self.assertIsNone(screen.agent_view(typed))
 
 
 class LoopTests(unittest.TestCase):
@@ -458,6 +640,417 @@ class LoopTests(unittest.TestCase):
         self.assertTrue(text.startswith("[codeteam] #"), text)
         self.assertIn("ANSWER Kong", text)
 
+    def test_no_typing_into_a_subagent_view(self):
+        """While the pane shows a subagent's view, a prompt would go to that agent, not the session: nothing
+        is typed, and the mail waits untouched for the main view."""
+        self.herdr.screen = SCREEN_SUBAGENT_VIEW
+        m = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "for the session, not its lead")
+        self.rt.tick()
+        self.assertEqual(self.herdr.prompts, [])
+        self.assertEqual(self.store.get(m)["state"], "queued")
+        self.assertEqual(self.store.get(m)["attempts"], 0)
+        self.assertFalse(self.team.state["a"].get("awaiting_turn"))
+        self.herdr.screen = SCREEN_MAIN_VIEW                   # someone went back to the main conversation
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 1)
+        self.assertEqual(self.store.get(m)["state"], "delivered")
+        # a subagent's view (where /exit would reach that agent, not the session): stop waits too
+        self.herdr.screen = SCREEN_SUBAGENT_VIEW
+        self.assertFalse(self.rt.stop(self.team._sessions[0], self.team.state))
+        self.assertNotIn(("a", "/exit"), self.herdr.prompts)
+
+    def test_hold_notifies_bob_only_with_mail_waiting(self):
+        """A view or draft hold tells Bob only when real (not ride-along) mail is waiting, and then once."""
+        self.team.draft_alert_min = 0
+        a, b = self.team._sessions
+        self.herdr.screen = SCREEN_SUBAGENT_VIEW
+        self.assertFalse(self.rt.stop(a, self.team.state))
+        self.assertEqual(self.herdr.notified, [])              # no mail: nothing to tell Bob
+        self.store.add("general", "codeteam", "NOTE", "Coord-a", "a", "patrol lines", ride=True)
+        self.assertFalse(self.rt.stop(a, self.team.state))
+        self.assertEqual(self.herdr.notified, [])              # a ride-along alone is not mail waiting
+        m = self.store.add("general", "Orc", "NOTE", "Coord-a", "a", "held one")
+        self.store.mark(m, "held", "agent_blocked")
+        self.assertFalse(self.rt.stop(a, self.team.state))
+        self.assertEqual(self.herdr.notified, [])              # held mail: leaving the view does not release it
+        self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "x")
+        self.assertFalse(self.rt.stop(a, self.team.state))
+        self.assertFalse(self.rt.stop(a, self.team.state))
+        self.assertEqual(len(self.herdr.notified), 1)          # once per episode
+        self.assertIn("Coord-a", " ".join(self.herdr.notified[0]))
+        # a draft: a fresh episode on b, which has no mail
+        self.herdr.screen = SCREEN_TYPED
+        self.assertFalse(self.rt.stop(b, self.team.state))
+        self.assertEqual(len(self.herdr.notified), 1)
+        # real mail for b arrives while its draft holds: Bob is told once
+        self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "y")
+        self.assertFalse(self.rt.stop(b, self.team.state))
+        self.assertEqual(len(self.herdr.notified), 2)
+        draft_note = " ".join(self.herdr.notified[1])
+        self.assertIn("Coord-b", draft_note)
+        self.assertIn("unsent text", draft_note)
+
+    def test_a_held_view_is_read_again_each_tick(self):
+        """A lane recorded as held in a subagent's view has its screen read each tick, mail or not, so the record clears."""
+        self.team.state = {"a": {"view": "request-lead", "view_since": time.time() - 60}}
+        self.herdr.screen = SCREEN_MAIN_VIEW
+        self.rt.tick()
+        self.assertIsNone(self.team.state["a"].get("view"))
+
+    def test_a_held_draft_is_read_again_each_tick(self):
+        """A lane recorded with a draft has its screen read each tick, mail or not, so the record clears when the draft goes."""
+        self.team.state = {"a": {"draft_since": time.time() - 60}}
+        self.herdr.screen = SCREEN_MAIN_VIEW
+        self.rt.tick()
+        self.assertFalse(self.team.state["a"].get("draft_since"))
+
+    def test_hold_clears_when_the_session_exits(self):
+        """A session not running holds nothing: its view and draft records clear on every tick (a state file that
+        already says absent too), and herdr's sidebar shows no hold for it."""
+        t = time.time()
+        self.herdr.status["a"] = "absent"                      # its pane is still there: the sidebar is updated
+        self.team.state = {"a": {"status": "absent", "view": "request-lead", "view_since": t - 60,
+                                 "view_alerted": True, "draft_since": t - 60, "draft_alerted": True}}
+        self.rt.tick()
+        rec = self.team.state["a"]
+        for f in ("view", "view_since", "view_alerted", "draft_since", "draft_alerted"):
+            self.assertFalse(rec.get(f), f)
+        sent = [k for a, k in (self.herdr.metadata or []) if a and a[0] == "p-a"]
+        self.assertTrue(sent)
+        self.assertEqual(sent[-1]["tokens"]["hold"], "")
+
+    def test_held_mail_waits_for_a_change(self):
+        """Held mail is not prompted again tick after tick: it goes back to the queue when the session's
+        herdr status changes (or it completes a turn)."""
+        self.rt.tick()                                         # a's status is known (idle) before the mail
+        m = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "x")
+        self.store.mark(m, "held", "agent_blocked")
+        self.rt.tick()
+        self.rt.tick()
+        self.assertEqual(self.herdr.prompts, [])
+        self.assertEqual(self.store.get(m)["state"], "held")
+        self.herdr.status["a"] = "working"
+        self.rt.tick()
+        self.herdr.status["a"] = "idle"
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 1)
+        self.assertEqual(self.store.get(m)["state"], "delivered")
+
+    def episode_notes(self):
+        """The NOTEs to the orchestrator that a prompt started no turn."""
+        rows = self.store.db.execute("SELECT body FROM messages WHERE target='orc' AND kind='NOTE'").fetchall()
+        return [r["body"] for r in rows if "could not get" in r["body"]]
+
+    def no_turn_notes(self, mid):
+        """The no-turn NOTEs that name message mid (one NOTE may name several: "#5 (REQUEST from Orc), #6 (...)")."""
+        return [b for b in self.episode_notes() if f"#{mid} (" in b]
+
+    def patch_clock(self):
+        """Patch the loop's clock; the one-item list it returns is the time, which the test advances. It starts an
+        hour ahead of the real clock, so mail the store stamps with real time is old enough to be prompted."""
+        from unittest import mock
+        from codeteam2 import scheduler
+        clock = [time.time() + 3600]
+        patcher = mock.patch.object(scheduler, "ts", lambda: clock[0])
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return clock
+
+    def stuck_bundle(self, clock, n=3):
+        """n messages to a, delivered as one prompt that starts no turn (the fake herdr runs none) three times:
+        the third no-turn prompt holds them and starts the episode. Returns their ids."""
+        from codeteam2 import scheduler
+        mids = [self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", f"task {i}") for i in range(n)]
+        for _ in range(3):
+            self.rt.tick()                                  # the bundle is prompted
+            clock[0] += scheduler.TURN_GRACE_S
+            self.rt.tick()                                  # no turn after the grace: put back, or held
+        return mids
+
+    def test_no_turn_note_goes_once(self):
+        s = self.team._sessions[0]
+        m = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "x")
+        for _ in range(3):
+            self.store.mark(m, "delivered")
+        self.rt.redeliver(s, [m], {"a": {"last_mids": [m], "awaiting_turn": True}})
+        self.assertEqual(self.store.get(m)["state"], "held")
+        self.assertEqual(len(self.no_turn_notes(m)), 1)
+        # released, prompted, and again no turn: held again, and orc is not told a second time
+        self.store.mark(m, "queued")
+        self.store.mark(m, "delivered")
+        self.rt.redeliver(s, [m], {"a": {"last_mids": [m], "awaiting_turn": True}})
+        self.assertEqual(self.store.get(m)["state"], "held")
+        self.assertEqual(len(self.no_turn_notes(m)), 1)
+
+    def test_three_prompts_start_one_episode_with_one_note_and_one_notice(self):
+        """Messages held after their third no-turn prompt: one NOTE to the orchestrator naming them all, one
+        notice to Bob, and the session's episode starts."""
+        s = self.team._sessions[0]
+        m1 = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "x")
+        m2 = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "y")
+        for m in (m1, m2):
+            for _ in range(3):
+                self.store.mark(m, "delivered")
+        self.rt.redeliver(s, [m1, m2], self.team.state)
+        notes = self.episode_notes()
+        self.assertEqual(len(notes), 1, notes)
+        self.assertIn(f"#{m1} (", notes[0])
+        self.assertIn(f"#{m2} (", notes[0])
+        self.assertIn("three prompts started no turn", notes[0])
+        self.assertEqual({self.store.get(m)["state"] for m in (m1, m2)}, {"held"})
+        self.assertEqual(len(self.herdr.notified), 1)
+        self.assertTrue(self.team.state["a"].get("no_turn"))
+
+    def test_note_names_only_the_messages_it_newly_holds(self):
+        """A message already named in an earlier episode is not named again: the next episode's NOTE names only
+        the messages it newly holds."""
+        clock = self.patch_clock()
+        (m1,) = self.stuck_bundle(clock, n=1)
+        self.herdr.status["a"] = "working"
+        self.rt.tick()                                      # a status change ends the episode; m1 is queued again
+        m2 = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "second")
+        self.store.mark(m1, "delivered")
+        for _ in range(3):
+            self.store.mark(m2, "delivered")
+        self.rt.redeliver(self.team._sessions[0], [m1, m2], self.team.state)
+        notes = self.episode_notes()
+        self.assertEqual(len(notes), 2, notes)
+        self.assertIn(f"#{m2} (", notes[1])
+        self.assertNotIn(f"#{m1} (", notes[1])
+        self.assertEqual(len(self.herdr.notified), 2)
+
+    def test_episode_of_already_named_messages_is_silent(self):
+        """Messages already named in an earlier episode start a new episode with no NOTE and no notice to Bob."""
+        clock = self.patch_clock()
+        (m1,) = self.stuck_bundle(clock, n=1)
+        self.assertEqual(len(self.herdr.notified), 1)       # the first episode told Bob once
+        self.herdr.status["a"] = "working"
+        self.rt.tick()
+        self.store.mark(m1, "delivered")
+        self.rt.redeliver(self.team._sessions[0], [m1], self.team.state)
+        self.assertEqual(self.store.get(m1)["state"], "held")
+        self.assertEqual(len(self.episode_notes()), 1)
+        self.assertEqual(len(self.herdr.notified), 1)
+        self.assertTrue(self.team.state["a"].get("no_turn"))
+
+    def test_orchestrator_is_notified_without_a_note_to_itself(self):
+        """The orchestrator's own held prompt tells Bob once, and no NOTE goes to the orchestrator about itself."""
+        s = SimpleNamespace(key="orc", display="Orc-Fake", agent="orc", kind="staff")
+        m = self.store.add("general", "Coord-a", "REQUEST", "Orc-Fake", "orc", "x")
+        for _ in range(3):
+            self.store.mark(m, "delivered")
+        self.rt.redeliver(s, [m], self.team.state)
+        self.assertEqual(len(self.herdr.notified), 1)
+        self.assertEqual(self.episode_notes(), [])
+        self.assertEqual(self.store.get(m)["state"], "held")
+        self.assertTrue(self.team.state["orc"].get("no_turn"))
+
+    def test_no_episode_unless_a_message_is_held(self):
+        """A message under three tries is put back, and a dropped one (or one whose row changed after it was read)
+        is left alone: none of them starts an episode, a NOTE or a notice."""
+        from unittest import mock
+        s = self.team._sessions[0]
+        young = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "young")
+        self.store.mark(young, "delivered")
+        dropped = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "dropped")
+        for _ in range(3):
+            self.store.mark(dropped, "delivered")
+        self.store.mark(dropped, "dropped")
+        self.rt.redeliver(s, [young, dropped], self.team.state)
+        self.assertEqual(self.store.get(young)["state"], "queued")
+        self.assertEqual(self.store.get(dropped)["state"], "dropped")
+        raced = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "raced")
+        for _ in range(3):
+            self.store.mark(raced, "delivered")
+        stale = self.store.get(raced)                       # read as delivered ...
+        self.store.mark(raced, "dropped")                   # ... then dropped before redeliver writes
+        with mock.patch.object(self.store, "get", lambda mid, row=stale: row):
+            self.rt.redeliver(s, [raced], self.team.state)
+        self.assertEqual(self.store.get(raced)["state"], "dropped")
+        self.assertFalse(self.team.state["a"].get("no_turn"))
+        self.assertEqual(self.herdr.notified, [])
+        self.assertEqual(self.episode_notes(), [])
+
+    def test_held_recipient_gets_no_delivery_until_a_change(self):
+        """While its episode lasts nothing is prompted to the session, whatever mail arrives: the new mail waits
+        queued and the held mail stays in the store."""
+        clock = self.patch_clock()
+        mids = self.stuck_bundle(clock)
+        new = [self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", f"later {i}") for i in (1, 2)]
+        for _ in range(3):
+            clock[0] += 60
+            self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 3)
+        self.assertEqual({self.store.get(m)["state"] for m in mids}, {"held"})
+        self.assertEqual({self.store.get(m)["state"] for m in new}, {"queued"})
+        self.assertEqual({m["id"] for m in self.store.pending("a", held=True)}, set(mids + new))
+
+    def test_one_note_and_one_notice_across_many_ticks_and_messages(self):
+        """Three held messages and two more arriving during the episode, over ten ticks: one NOTE to the
+        orchestrator and one notice to Bob in all."""
+        clock = self.patch_clock()
+        self.stuck_bundle(clock)
+        for i in (1, 2):
+            self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", f"later {i}")
+        for _ in range(10):
+            clock[0] += 60
+            self.rt.tick()
+        self.assertEqual(len(self.episode_notes()), 1, self.episode_notes())
+        self.assertEqual(len(self.herdr.notified), 1)
+
+    def test_episode_ends_when_the_loop_restarts(self):
+        """A loop restart is a new Runtime's first sighting of the session: the episode ends, the held mail is
+        released, and it is prompted."""
+        clock = self.patch_clock()
+        mids = self.stuck_bundle(clock)
+        new = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "later")
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 3)
+        restarted = Runtime(self.team, log=lambda *_: None, herdr=self.herdr, store=self.store)
+        restarted.workspace = lambda create=True: "w1"
+        restarted.tick()
+        self.assertEqual(len(self.herdr.prompts), 4)
+        self.assertEqual({self.store.get(m)["state"] for m in mids + [new]}, {"delivered"})
+        self.assertFalse(self.team.state["a"].get("no_turn"))
+
+    def test_episode_ends_on_a_herdr_status_change(self):
+        """A change in the session's herdr status ends the episode: the held mail is released, and prompted once
+        the session is ready again."""
+        clock = self.patch_clock()
+        mids = self.stuck_bundle(clock)
+        new = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "later")
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 3)
+        self.herdr.status["a"] = "working"
+        self.rt.tick()
+        self.assertEqual({self.store.get(m)["state"] for m in mids}, {"queued"})
+        self.herdr.status["a"] = "idle"
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 4)
+        self.assertEqual({self.store.get(m)["state"] for m in mids + [new]}, {"delivered"})
+
+    def test_episode_ends_on_a_completed_turn(self):
+        """A turn completing on the session's terminal ends the episode: the held mail is released and prompted."""
+        self.herdr.completions = {"a": 0}
+        clock = self.patch_clock()
+        mids = self.stuck_bundle(clock)
+        new = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "later")
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 3)
+        self.herdr.completions = {"a": 1}
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 4)
+        self.assertEqual({self.store.get(m)["state"] for m in mids + [new]}, {"delivered"})
+
+    def test_episode_ends_when_the_state_change_seq_moves(self):
+        """herdr's state_change_seq moving from its value at the episode's start ends the episode."""
+        clock = self.patch_clock()
+        mids = self.stuck_bundle(clock)
+        new = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "later")
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 3)
+        self.herdr.seqs["a"] = 2
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 4)
+        self.assertEqual({self.store.get(m)["state"] for m in mids + [new]}, {"delivered"})
+
+    def test_a_seq_unknown_at_the_start_does_not_end_the_episode(self):
+        """The state_change_seq comparison runs only when both values are known: an episode that began with no
+        seq is not ended by a seq that shows up later."""
+        self.herdr.seqs["a"] = None
+        clock = self.patch_clock()
+        mids = self.stuck_bundle(clock)
+        new = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "later")
+        self.herdr.seqs["a"] = 5
+        self.rt.tick()
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 3)
+        self.assertEqual({self.store.get(m)["state"] for m in mids}, {"held"})
+        self.assertEqual(self.store.get(new)["state"], "queued")
+
+    def test_episode_ends_on_a_codeteam_prompt_later_in_the_transcript(self):
+        """A [codeteam] prompt written to the session's transcript after the episode began, here one wrapped as
+        Claude Code wraps it, ends the episode: the held mail is released and prompted."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / "s-a.jsonl"
+        _jsonl(path, [_record("user", "2026-11-01T10:00:00Z", "[codeteam] #1 an earlier prompt"),
+                      _record("assistant", "2026-11-01T10:00:02Z", [{"type": "text", "text": "ok"}]),
+                      _record("system", "2026-11-01T10:00:03Z", subtype="turn_duration")])
+        self.team.state["a"] = {"sid": "s-a", "transcript": str(path)}
+        clock = self.patch_clock()
+        mids = self.stuck_bundle(clock)
+        new = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "later")
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 3)
+        _jsonl(path, [_record("user", "2026-11-01T10:30:00Z", WRAPPED_PROMPT)], mode="a")
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 4)
+        self.assertEqual({self.store.get(m)["state"] for m in mids + [new]}, {"delivered"})
+
+    def test_redeliver_leaves_a_dropped_message(self):
+        s = self.team._sessions[0]
+        m = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "x")
+        self.store.mark(m, "delivered")
+        self.store.mark(m, "dropped")
+        self.rt.redeliver(s, [m], {"a": {"last_mids": [m], "awaiting_turn": True}})
+        self.assertEqual(self.store.get(m)["state"], "dropped")
+        self.assertEqual(self.no_turn_notes(m), [])
+
+    def test_redeliver_does_not_resurrect_a_drop_after_its_read(self):
+        """redeliver reads the row as delivered, then another process drops it before redeliver writes:
+        the drop holds, and orc gets no NOTE."""
+        from unittest import mock
+        s = self.team._sessions[0]
+        for attempts in (1, 3):
+            m = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "x")
+            for _ in range(attempts):
+                self.store.mark(m, "delivered")
+            stale = self.store.get(m)
+            self.store.mark(m, "dropped")
+            with mock.patch.object(self.store, "get", lambda mid, row=stale: row):
+                self.rt.redeliver(s, [m], {"a": {"last_mids": [m], "awaiting_turn": True}})
+            self.assertEqual(self.store.get(m)["state"], "dropped", attempts)
+            self.assertEqual(self.no_turn_notes(m), [], attempts)
+
+    def test_held_mail_released_when_the_loop_starts(self):
+        """A loop start is a change: held mail for a lane that stays absent gets one more chance, and the
+        lane is started with it, instead of waiting for a status change that never comes."""
+        self.herdr.status["b"] = "absent"
+        m = self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "held before the restart")
+        self.store.mark(m, "held", "agent_blocked")
+        self.rt.tick()
+        self.assertIsNotNone(self.team.launched)
+        self.assertEqual(self.team.launched[0], "b")
+        self.assertIn("held before the restart", self.team.launched[1])
+        self.assertEqual(self.store.get(m)["state"], "delivered")
+
+    def test_loop_start_release_retried_after_it_fails(self):
+        """A loop-start release that raises (sqlite "database is locked") does not mark the session seen:
+        the next tick of the same Runtime releases the held mail and starts the absent lane with it."""
+        import sqlite3
+        from unittest import mock
+        self.herdr.status["b"] = "absent"
+        m = self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "held across a locked release")
+        self.store.mark(m, "held", "agent_blocked")
+        real, failed = self.store.release, []
+
+        def release(k, why):
+            if k == "b" and not failed:
+                failed.append(k)
+                raise sqlite3.OperationalError("database is locked")
+            return real(k, why)
+        with mock.patch.object(self.store, "release", release):
+            with self.assertRaises(sqlite3.OperationalError):
+                self.rt.tick()
+            self.assertEqual(self.store.get(m)["state"], "held")
+            self.rt.tick()
+        self.assertEqual(failed, ["b"])
+        self.assertIsNotNone(self.team.launched)
+        self.assertEqual(self.team.launched[0], "b")
+        self.assertIn("held across a locked release", self.team.launched[1])
+        self.assertEqual(self.store.get(m)["state"], "delivered")
+
 
 class RideAndExitPlanTests(unittest.TestCase):
     def test_ride_along_never_starts_or_wakes(self):
@@ -474,12 +1067,12 @@ class RideAndExitPlanTests(unittest.TestCase):
               "b": {"state_since": NOW - 3600}}
         acts = P(status={"a": "idle", "orc": "idle", "b": "idle"}, st=st, idle_exit_min=360, keep_awake={"orc"})
         self.assertIn(("stop", "a", "idle"), acts)
-        self.assertNotIn(("stop", "orc", "idle"), acts)               # the user talks to it
-        self.assertNotIn(("stop", "b"), acts)                 # idle only an hour
+        self.assertFalse(stops(acts, "orc"))                  # the user talks to it
+        self.assertFalse(stops(acts, "b"))                    # idle only an hour
         acts = P(status={"a": "idle"}, st=st, idle_exit_min=360, pending={"a": [(1, NOW, "NOTE", 0)]})
-        self.assertNotIn(("stop", "a"), acts)                 # mail waiting
-        self.assertNotIn(("stop", "a"), P(status={"a": "idle"}, st=st, idle_exit_min=0))
-        self.assertNotIn(("stop", "a"), P(status={"a": "idle"}, st=st, idle_exit_min=360, held={"a"}))
+        self.assertFalse(stops(acts, "a"))                    # mail waiting
+        self.assertFalse(stops(P(status={"a": "idle"}, st=st, idle_exit_min=0), "a"))
+        self.assertFalse(stops(P(status={"a": "idle"}, st=st, idle_exit_min=360, held={"a"}), "a"))
 
 
 class BackgroundWorkTests(unittest.TestCase):
@@ -661,13 +1254,139 @@ class StoreTests(unittest.TestCase):
             s.mark(a, "delivered")
             self.assertEqual([m["id"] for m in s.pending("a")], [b])
             s.mark(b, "held", "agent_blocked")
-            self.assertEqual([m["id"] for m in s.pending("a")], [b])
+            self.assertEqual([m["id"] for m in s.pending("a")], [])          # held: not the loop's to deliver
+            self.assertEqual([m["id"] for m in s.pending("a", held=True)], [b])
             self.assertEqual(s.get(a)["kind"], "REQUEST")
             self.assertEqual(s.counts()["a"], {"delivered": 1, "held": 1})
             self.assertEqual([m["id"] for m in s.after(0)], [a])     # runtime commands are not team messages
             log = (Path(d) / "messages.log").read_text()
             self.assertIn("do x", log)
             self.assertNotIn("/compact", log)
+
+    def test_drop_reports_per_id(self):
+        with tempfile.TemporaryDirectory() as d:
+            s = Store(Path(d) / "m.db")
+            q, h, aw, dl, gone = (s.add("general", "Orc", "NOTE", "Coord-a", "a", f"m{i}") for i in range(5))
+            s.mark(h, "held", "agent_blocked")
+            s.mark(aw, "delivered")             # delivered, its turn not yet seen: still droppable
+            s.mark(dl, "delivered")             # delivered and taken: it is the session's now
+            s.drop([gone], "earlier")
+            got = s.drop([q, h, aw, dl, gone, 9999], "by hand", awaiting={aw})
+            self.assertEqual({k: got[k] for k in (q, h, aw)}, {q: "dropped", h: "dropped", aw: "dropped"})
+            for mid in (dl, gone, 9999):
+                self.assertIsInstance(got[mid], str)
+                self.assertTrue(got[mid])
+                self.assertNotEqual(got[mid], "dropped", mid)
+            self.assertEqual(s.get(dl)["state"], "delivered")
+            self.assertEqual(s.get(gone)["note"], "earlier")    # an already dropped row is left as it was
+            self.assertEqual({s.get(x)["state"] for x in (q, h, aw, gone)}, {"dropped"})
+
+    def test_mark_only_from_leaves_a_changed_row(self):
+        """A write conditioned on the state the caller read does not overwrite a drop made since."""
+        with tempfile.TemporaryDirectory() as d:
+            s = Store(Path(d) / "m.db")
+            mid = s.add("general", "Orc", "NOTE", "Coord-a", "a", "x")
+            s.mark(mid, "delivered")
+            s.mark(mid, "dropped")
+            s.mark(mid, "queued", only_from="delivered")
+            self.assertEqual(s.get(mid)["state"], "dropped")
+
+
+class CliStatusTests(unittest.TestCase):
+    """`codeteam2 status` notes a hold only for a running session: the state file can be stale while the loop is down."""
+
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        self.team = FakeTeam(self.d.name, ["a", "b"])
+        self.team.halted = lambda: False
+        self.store = Store(Path(self.d.name) / "m.db")
+        self.rt = Runtime(self.team, log=lambda *_: None, herdr=FakeHerdr({"a": "absent", "b": "idle"}),
+                          store=self.store)
+
+    def tearDown(self):
+        self.store.db.close()
+        self.d.cleanup()
+
+    def test_status_shows_no_hold_for_a_session_not_running(self):
+        import contextlib
+        import io
+        from codeteam2.cli import cmd_status
+        t = time.time()
+        rec = {"view": "request-lead", "view_since": t - 120, "draft_since": t - 120}
+        self.team.state = {"a": dict(rec), "b": dict(rec)}
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cmd_status(self.team, self.rt, SimpleNamespace())
+        lines = {k: next(x for x in out.getvalue().splitlines() if f"Coord-{k} " in x) for k in ("a", "b")}
+        # the running session with the same record shows both notes: the gate, not a missing feature
+        self.assertIn("TYPING", lines["b"])
+        self.assertIn("VIEW", lines["b"])
+        self.assertNotIn("TYPING", lines["a"])
+        self.assertNotIn("VIEW", lines["a"])
+
+
+class CliDropTests(unittest.TestCase):
+    """`codeteam2 drop`: one line per id, a non-zero exit when any id was not dropped, and a dropped message
+    that was awaiting its turn leaves the session's state so the loop does not put it back."""
+
+    def setUp(self):
+        import copy
+        self.d = tempfile.TemporaryDirectory()
+        self.team = FakeTeam(self.d.name, ["a", "b"])
+        # cmd_drop must save what it changes: what it reads is a copy
+        self.team.load_state = lambda: copy.deepcopy(self.team.state)
+        self.store = Store(Path(self.d.name) / "m.db")
+        self.rt = Runtime(self.team, log=lambda *_: None, herdr=FakeHerdr({"a": "idle", "b": "working"}),
+                          store=self.store)
+
+    def tearDown(self):
+        self.store.db.close()
+        self.d.cleanup()
+
+    def drop(self, *ids):
+        import contextlib
+        import io
+        from codeteam2.cli import cmd_drop
+        out, code = io.StringIO(), None
+        with contextlib.redirect_stdout(out):
+            try:
+                cmd_drop(self.team, self.rt, SimpleNamespace(ids=[f"#{i}" for i in ids], note=""))
+            except SystemExit as e:
+                code = e.code
+        return out.getvalue(), code
+
+    def test_reports_each_id_and_fails_when_one_is_not_dropped(self):
+        q = self.store.add("general", "Orc", "NOTE", "Coord-a", "a", "waiting")
+        dl = self.store.add("general", "Orc", "NOTE", "Coord-a", "a", "taken")
+        self.store.mark(dl, "delivered")
+        out, code = self.drop(q, dl)
+        self.assertNotIn(code, (None, 0), out)
+        lines = out.splitlines()
+        self.assertEqual(len([ln for ln in lines if f"#{q}" in ln]), 1, out)
+        dl_lines = [ln for ln in lines if f"#{dl}" in ln]
+        self.assertEqual(len(dl_lines), 1, out)
+        self.assertRegex(dl_lines[0], r"(?i)\bnot\b|delivered|cannot|can't", out)
+        self.assertEqual(self.store.get(q)["state"], "dropped")
+        self.assertEqual(self.store.get(dl)["state"], "delivered")
+
+    def test_awaiting_message_leaves_the_session_state(self):
+        aw = self.store.add("general", "Orc", "NOTE", "Coord-a", "a", "prompted, no turn yet")
+        self.store.mark(aw, "delivered")
+        self.team.state = {"a": {"last_mids": [aw], "awaiting_turn": True}}
+        out, code = self.drop(aw)
+        self.assertIn(code, (None, 0), out)
+        self.assertEqual(self.store.get(aw)["state"], "dropped")
+        self.assertEqual(self.team.state["a"]["last_mids"], [])
+        self.assertFalse(self.team.state["a"]["awaiting_turn"])
+
+    def test_repeated_id_is_dropped_once(self):
+        q = self.store.add("general", "Orc", "NOTE", "Coord-a", "a", "waiting")
+        out, code = self.drop(q, q)
+        self.assertIn(code, (None, 0), out)
+        self.assertEqual(self.store.get(q)["state"], "dropped")
+        lines = [ln for ln in out.splitlines() if f"#{q}" in ln]
+        self.assertTrue(lines, out)
+        self.assertTrue(all("dropped (kept on record" in ln for ln in lines), out)
 
 
 if __name__ == "__main__":
