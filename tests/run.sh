@@ -424,7 +424,9 @@ $CT squash moot.toml AKit f10 -m f10 >/dev/null
 check "the PASS for the old tree does not cover the new one" "! $CT push-up rec.toml AKit -f f10 -m f10 >/dev/null 2>&1"
 check "--untested pushes and says why in the commit" "$CT push-up rec.toml AKit -f f10 -m f10 --untested 'docs only' >/dev/null 2>&1 && git -C repos/mootx01-ee.git log -1 --format=%B exchange | grep -q '^Untested: docs only'"
 check "teams without push_needs_record are unchanged" "! grep -q push_needs_record moot.toml"
-rm -f $LW/.test-record*.json
+# The records (.json and .log) and sleep's CLEANED are not the lane's to push: R-291 below commits with add -A,
+# and push-up refuses paths outside the walls (R-3).
+rm -f $LW/.test-record*.json $LW/.test-record*.log $LW/CLEANED
 
 echo "== integrate --picks (R-291)"
 TJ=$R/team/team.json
@@ -456,6 +458,145 @@ for w in orc Nagatha Kong; do $CT ready moot.toml $w integrate f11 >/dev/null; d
 check "the next set takes only the held commit" "$CT integrate moot.toml -m 'Set Q' f11 >/dev/null && git -C repos/mootx01-ee.git show integration:kits/AKit/p2 >/dev/null 2>&1 && [ \"\$(git -C repos/mootx01-ee.git log -1 --format=%B integration | sed -n '/^Squashes:/,\$p' | grep -c .)\" = 2 ] && [ \"\$(fx f11 \"r['state']\")\" = integration ] && [ \"\$(fx f11 \"r.get('integrated')\")\" = None ]"
 check "discard after completing keeps the earlier set's commit taken" "$CT discard moot.toml >/dev/null && [ \"\$(fx f11 \"r['state']\")\" = lanes ] && [ \"\$(fx f11 \"r['integrated']\")\" = \"['$F11A']\" ]"
 rm -f picks.txt stray.txt only12.txt
+
+echo "== push-up walls (R-3)"
+# wall_refused WORKTREE LANE FEATURE PRE-SHA LINE...: push-up must exit non-zero, print `push-up refused`, `Nothing was
+# pushed` and each LINE as `  LINE` (a LINE starting with - must NOT be listed), move neither exchange nor the lane (the
+# test's commit stays on the lane), and post nothing. The test's commit is then undone with reset --keep (never --hard).
+# WALLX adds push-up arguments (--untested).
+WALLX=""
+wall_refused() {
+  local wt=$1 lane=$2 f=$3 pre=$4 c x0 l good=1
+  shift 4
+  c=$(git -C "$wt" rev-parse HEAD); x0=$(git -C repos/mootx01-ee.git rev-parse exchange)
+  $CT push-up moot.toml "$lane" -f "$f" -m "$f" $WALLX >"$T/wall.out" 2>&1 && good=0
+  grep -q 'push-up refused' "$T/wall.out" && grep -q 'Nothing was pushed' "$T/wall.out" || good=0
+  [ "$(git -C repos/mootx01-ee.git rev-parse exchange)" = "$x0" ] && [ "$(git -C "$wt" rev-parse HEAD)" = "$c" ] || good=0
+  grep -q "pushed feature $f to" "$R/team/general.log" && good=0
+  for l in "$@"; do
+    case $l in
+      -*) grep -q "^  ${l#-}:" "$T/wall.out" && good=0 ;;
+      *) grep -qFx -- "  $l" "$T/wall.out" || good=0 ;;
+    esac
+  done
+  git -C "$wt" reset -q --keep "$pre"
+  [ $good = 1 ]
+}
+# The walls are the lane's: push-up refuses what the guard let through, and passes the zone's own work.
+$CT pull-down moot.toml AKit >/dev/null 2>&1
+( cd $LW && echo ga > kits/AKit/ga && G add kits/AKit/ga && G commit -qm 'A adds ga' )
+check "push-up goes up for an in-zone change (new file under kits/AKit)" "$CT push-up moot.toml AKit -f wa -m 'A ga' >/dev/null 2>&1 && git -C repos/mootx01-ee.git show exchange:kits/AKit/ga >/dev/null 2>&1"
+$CT pull-down moot.toml AKit >/dev/null 2>&1
+( cd $LW && mkdir -p docs/reference && echo spec > docs/reference/AKIT_SPEC.md && G add docs/reference/AKIT_SPEC.md && G commit -qm 'A reference doc' )
+check "push-up goes up for the zone's own reference doc (docs/reference/AKIT_SPEC.md)" "$CT push-up moot.toml AKit -f wb -m 'A spec' >/dev/null 2>&1 && git -C repos/mootx01-ee.git show exchange:docs/reference/AKIT_SPEC.md >/dev/null 2>&1"
+# 1. an out-of-zone file
+$CT pull-down moot.toml AKit >/dev/null 2>&1; P=$(git -C $LW rev-parse HEAD)
+( cd $LW && echo z > kits/BKit/z && G add kits/BKit/z && G commit -qm 'A adds BKit/z' )
+check "push-up refuses an out-of-zone file (kits/BKit/z names BKit)" "wall_refused $LW AKit wr1 $P 'kits/BKit/z: BKit'"
+# 2. a mixed-case path: recorded exactly through the index; APFS folds case on disk, so the file lands as kits/AKit/x
+$CT pull-down moot.toml AKit >/dev/null 2>&1; P=$(git -C $LW rev-parse HEAD)
+BLOB=$(echo x | git -C $LW hash-object -w --stdin)
+git -C $LW update-index --add --cacheinfo 100644,$BLOB,kits/akit/x
+echo x > $LW/kits/akit/x
+G -C $LW commit -qm 'A adds kits/akit/x'
+check "the commit records the path exactly (kits/akit/x)" "git -C $LW ls-tree -r --name-only HEAD | grep -qFx kits/akit/x"
+check "push-up refuses a mixed-case path (kits/akit/x names AKit, its own zone)" "wall_refused $LW AKit wr2 $P 'kits/akit/x: AKit'"
+# 3. a rename out of the zone: the new name is BKit's, the old name is AKit's and not listed
+$CT pull-down moot.toml AKit >/dev/null 2>&1; P=$(git -C $LW rev-parse HEAD)
+( cd $LW && G mv kits/AKit/ga kits/BKit/ga && G commit -qm 'A moves ga out of its zone' )
+check "push-up refuses a rename out of the zone (kits/BKit/ga names BKit; the old name is not listed)" "wall_refused $LW AKit wr3 $P 'kits/BKit/ga: BKit' '-kits/AKit/ga'"
+# 3b. a rename into the zone: the old name is BKit's and is counted
+$CT pull-down moot.toml AKit >/dev/null 2>&1; P=$(git -C $LW rev-parse HEAD)
+( cd $LW && G mv kits/BKit/b kits/AKit/b2 && G commit -qm 'A moves BKit/b into its zone' )
+check "push-up refuses a rename into the zone (the old name kits/BKit/b names BKit; the new name is not listed)" "wall_refused $LW AKit wr3b $P 'kits/BKit/b: BKit' '-kits/AKit/b2'"
+# 4. a deletion out of the zone
+$CT pull-down moot.toml AKit >/dev/null 2>&1; P=$(git -C $LW rev-parse HEAD)
+( cd $LW && G rm -q kits/BKit/q && G commit -qm 'A deletes BKit/q' )
+check "push-up refuses a deletion out of the zone (kits/BKit/q names BKit)" "wall_refused $LW AKit wr4 $P 'kits/BKit/q: BKit'"
+# 5. a path no lane owns: the orchestrator
+$CT pull-down moot.toml AKit >/dev/null 2>&1; P=$(git -C $LW rev-parse HEAD)
+( cd $LW && mkdir -p notes && echo x > notes/x && G add notes/x && G commit -qm 'A adds notes/x' )
+check "push-up refuses a path no lane owns (notes/x names the orchestrator)" "wall_refused $LW AKit wr5 $P 'notes/x: orchestrator (Orc-Moot)'"
+# 6. --untested is not an override
+$CT pull-down moot.toml AKit >/dev/null 2>&1; P=$(git -C $LW rev-parse HEAD)
+( cd $LW && echo z > kits/BKit/z6 && G add kits/BKit/z6 && G commit -qm 'A adds BKit/z6' )
+WALLX="--untested why"
+check "--untested does not bypass the walls (kits/BKit/z6 names BKit)" "wall_refused $LW AKit wr6 $P 'kits/BKit/z6: BKit'"
+WALLX=""
+# 7. a walled whole-repo lane (tooling): a case-folded path of another lane's folder
+$CT pull-down moot.toml tooling >/dev/null 2>&1
+TLW=$R/workcrews/tooling/mootx01-ee-exchange-tooling; P=$(git -C $TLW rev-parse HEAD)
+BLOB=$(echo x | git -C $TLW hash-object -w --stdin)
+git -C $TLW update-index --add --cacheinfo 100644,$BLOB,Bench/x
+echo x > $TLW/Bench/x
+G -C $TLW commit -qm 'tooling adds Bench/x'
+check "the tooling commit records Bench/x exactly" "git -C $TLW ls-tree -r --name-only HEAD | grep -qFx Bench/x"
+check "push-up refuses a walled lane's case-folded path (Bench/x names bench)" "wall_refused $TLW tooling wr7 $P 'Bench/x: bench'"
+check "tooling's worktree tracks docs/ after its pull-down (the guard reads a folder only when git tracks it)" "git -C $TLW ls-files -- docs | grep -q ."
+# 8. fail closed: push-up refuses and pushes nothing when lane_walls cannot be imported. The copy of bin/codeteam finds
+# its hooks beside itself (TOOL_DIR is $FC, the folder above the copy's bin/), so the copy's share/claude-hooks is the one that is broken.
+fc_commit() { ( cd $LW && echo fc > kits/AKit/fc && G add kits/AKit/fc && G commit -qm 'A adds fc' ); }
+fc_case() { # NAME: the copy's push-up of the lane's fc commit must refuse, move neither exchange nor the lane, and post nothing
+  local x0 h0 rc
+  x0=$(git -C repos/mootx01-ee.git rev-parse exchange); h0=$(git -C $LW rev-parse HEAD)
+  $FC/bin/codeteam push-up moot.toml AKit -f wfc -m wfc >$T/fc.out 2>&1; rc=$?
+  check "$1: push-up exits non-zero when lane_walls cannot be imported" "[ $rc -ne 0 ]"
+  check "$1: push-up says lane_walls unavailable and nothing was pushed" "grep -q 'lane_walls unavailable' $T/fc.out && grep -q 'nothing was pushed' $T/fc.out"
+  check "$1: exchange did not move" "[ \"\$(git -C repos/mootx01-ee.git rev-parse exchange)\" = '$x0' ]"
+  check "$1: the lane's commit stays where it was" "[ \"\$(git -C $LW rev-parse HEAD)\" = '$h0' ]"
+  check "$1: no push announced on General" "! grep -q 'pushed feature wfc to' $R/team/general.log"
+  git -C $LW reset -q --keep $P
+}
+$CT pull-down moot.toml AKit >/dev/null 2>&1; P=$(git -C $LW rev-parse HEAD)
+FC=$T/ctcopy; rm -rf $FC; mkdir -p $FC/bin $FC/share/claude-hooks; cp -p $CT $FC/bin/codeteam
+fc_commit; echo 'raise RuntimeError("broken for the test")' > $FC/share/claude-hooks/lane_walls.py
+fc_case broken-lane_walls
+fc_commit; rm -rf $FC/share/claude-hooks; mkdir -p $FC/share/claude-hooks
+fc_case absent-lane_walls
+rm -rf $FC
+# TABLE: push-up's walls_refusals and zone-guard.py's pretool give one verdict per (lane, path), so the two rules cannot drift.
+# Left out on purpose: .claude/, .ledger.md, cargo-target*, .test-record-*.json, the lane's scratchpad and ledger, and any path
+# whose top folder or file is untracked in its worktree (the guard alone calls those the lane's own; untracked_root_file).
+# A case variant of a tracked top entry (Bench/h beside the tracked bench) is not untracked (K-31), so it has a row.
+GUARD="$(cd "$(dirname "$CT")/.." && pwd)/share/claude-hooks/zone-guard.py"
+WPY="import importlib.machinery as m, importlib.util as u, json, sys; l=m.SourceFileLoader('ct','$CT'); s=u.spec_from_loader('ct',l); ct=u.module_from_spec(s); l.exec_module(ct); tj='$R/team/team.json'; lanes=json.load(open(tj))['lanes']; print('refused' if ct.walls_refusals(tj, lanes, sys.argv[1], [sys.argv[2]]) else 'allowed')"
+push_verdict() { /opt/homebrew/bin/python3 -c "$WPY" "$1" "$2" 2>/dev/null || echo error; }
+guard_verdict() { # LANE ZONE OWNS SWT PATH: zone-guard.py's pretool verdict for an Edit of SWT/PATH, as its hook sees it
+  (
+    for v in $(compgen -e); do case "$v" in CODETEAM_*|CT_*) unset "$v";; esac; done
+    export CODETEAM_ZONE="$2" CODETEAM_SESSION="$1" CODETEAM_SWT="$4" CODETEAM_HOME="$(cd "$(dirname "$CT")/.." && pwd)"
+    if [ -n "$3" ]; then export CODETEAM_OWNS="$3"; fi
+    echo "{\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"$4/$5\"},\"cwd\":\"$4\"}" | /opt/homebrew/bin/python3 "$GUARD" pretool >/dev/null 2>&1
+    case $? in 0) echo allowed ;; 2) echo refused ;; *) echo error ;; esac
+  )
+}
+ROW() { # WANT LANE ZONE OWNS SWT PATH
+  local pv gv
+  pv=$(push_verdict "$2" "$6"); gv=$(guard_verdict "$2" "$3" "$4" "$5" "$6")
+  check "walls table: $2 $6 is $1 (push-up $pv, guard $gv)" "[ '$pv' = '$1' ] && [ '$gv' = '$1' ]"
+}
+ROW allowed AKit kits/AKit "" "$LW" kits/AKit/Sources/x.swift
+ROW refused AKit kits/AKit "" "$LW" kits/BKit/Sources/x.swift
+ROW refused AKit kits/AKit "" "$LW" kits/akit/x
+ROW refused AKit kits/AKit "" "$LW" README
+ROW refused AKit kits/AKit "" "$LW" bench/h
+ROW allowed AKit kits/AKit "" "$LW" docs/reference/AKIT_SPEC.md
+ROW refused AKit kits/AKit "" "$LW" docs/reference/BKIT_SPEC.md
+ROW allowed AKit kits/AKit "" "$LW" kits/BKit/Cargo.lock
+ROW refused AKit kits/AKit "" "$LW" kits/CKit/q
+ROW allowed tooling . "README:bench" "$TLW" README
+ROW refused tooling . "README:bench" "$TLW" kits/AKit/a
+ROW refused tooling . "README:bench" "$TLW" kits/akit/x
+ROW refused tooling . "README:bench" "$TLW" bench/h
+ROW refused tooling . "README:bench" "$TLW" Bench/h
+# a reference doc named for another lane is that lane's, even for a walled lane (S-7); push-up names that lane
+ROW refused tooling . "README:bench" "$TLW" docs/reference/AKIT_SPEC.md
+ROW refused tooling . "README:bench" "$TLW" docs/reference/BKIT_SPEC.md
+WOWN="${WPY%print(*}r=ct.walls_refusals(tj, lanes, sys.argv[1], sys.argv[2:]); print(' '.join(f'{p}:{o}' for p, o in r))"
+check "walls table: push-up names AKit and BKit for tooling's docs/reference/AKIT_SPEC.md and BKIT_SPEC.md (S-7)" "[ \"\$(/opt/homebrew/bin/python3 -c \"\$WOWN\" tooling docs/reference/AKIT_SPEC.md docs/reference/BKIT_SPEC.md 2>&1)\" = 'docs/reference/AKIT_SPEC.md:AKit docs/reference/BKIT_SPEC.md:BKit' ]"
+# a walled lane may edit any other path outside the other lanes' areas (folders and owns) (R-3)
+ROW allowed tooling . "README:bench" "$TLW" kits/BKit/Cargo.lock
+ROW allowed tooling . "README:bench" "$TLW" kits/CKit/q
 
 mkdir -p $R/keep-me-data; echo precious > $R/keep-me-data/file
 echo "== teardown"

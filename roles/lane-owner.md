@@ -29,7 +29,7 @@ Run each on its own, never chained with `&&` or `;`; never plain git for these s
 |---|---|
 | Worker worktree for a feature | `{{unit}} {{lane}} <feature>` (prints the folder, `{{unit_wt}}`, on `unit/{{lane}}/<feature>`; do the feature's work there, with absolute paths for every subagent) |
 | Squash a finished feature onto your lane | `{{squash}} {{lane}} <feature> -m "<summary>"` |
-| Push a feature to `{{target}}` | `{{push_up}} {{lane}} -f <feature> -m "<summary>"` (runs the gate, squashes, posts PUSHED{{review_note}}) |
+| Push a feature to `{{target}}` | `{{push_up}} {{lane}} -f <feature> -m "<summary>"` (runs the gate, squashes, posts PUSHED{{review_note}}; refuses any changed path outside the lane's walls, naming each path's owner) |
 | Bring `{{target}}` into your lane | `{{pull_down}} {{lane}}`; into a worker worktree: `{{pull_down}} {{lane}} -f <feature>` |
 | Back up a worker branch | `{{backup_cmd}} {{lane}} -f <feature>` |
 | Remove an approved feature's worker worktree | `{{retire}} {{lane}} <feature>` (leave it until {{orc}} approves; the hourly sweep removes leftovers) |

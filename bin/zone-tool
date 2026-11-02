@@ -15,6 +15,7 @@ from pathlib import Path
 
 RECORD = ".test-record.json"
 LEDGER = ".ledger.md"
+LEDGER_CLOSED = ".ledger-closed"
 REVIEW_MARK = ".comment-review"
 # Test-count lines from swift test / xcodebuild / cargo test, kept in the record (2026-10-29).
 import re as _re
@@ -53,7 +54,8 @@ def snapshot(root):
         if tree.returncode != 0:
             raise SystemExit(f"zone-tool: git write-tree failed: {tree.stderr.strip()}")
     untracked = git("ls-files", "--others", "--exclude-standard", "-z", cwd=root).split("\0")
-    skip = {RECORD, LEDGER, REVIEW_MARK, *ignore}
+    # LEDGER_CLOSED too: a repo that tracks it or does not exclude it must not churn the hash on close.
+    skip = {RECORD, LEDGER, LEDGER_CLOSED, REVIEW_MARK, *ignore}
     untracked = sorted(u for u in untracked if u and Path(u).name not in skip and not Path(u).name.startswith(".test-record"))
     return tree.stdout.strip(), untracked
 
@@ -419,9 +421,6 @@ def cmd_changelog(args):
     return 0
 
 
-LEDGER_CLOSED = ".ledger-closed"
-
-
 def read_ledger(root):
     path = root / LEDGER
     rows = []
@@ -433,7 +432,30 @@ def read_ledger(root):
     return rows
 
 
+def exclude_ledger(root):
+    """Keep the ledger files out of `git add -A`: add /.ledger.md and /.ledger-closed to the common
+    info/exclude (shared by every linked worktree) when missing. Without it `git add -A` committed
+    them and push-up refuses them (Kong's push-up-walls note 1). Appends only; a failure warns."""
+    try:
+        path = Path(git("rev-parse", "--git-path", "info/exclude", cwd=root).strip())
+        if not path.is_absolute():
+            path = root / path
+        text = path.read_text() if path.exists() else ""
+        have = set(text.splitlines())
+        want = [f"/{n}" for n in (LEDGER, LEDGER_CLOSED) if f"/{n}" not in have]
+        if not want:
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a") as f:
+            if text and not text.endswith("\n"):
+                f.write("\n")
+            f.write("".join(w + "\n" for w in want))
+    except (OSError, subprocess.CalledProcessError) as e:
+        print(f"zone-tool: could not update info/exclude for the ledger files: {e}", file=sys.stderr)
+
+
 def write_ledger(root, rows):
+    exclude_ledger(root)
     (root / LEDGER).write_text("".join(f"{n} · {s} · {w}\n" for n, s, w in rows))
 
 
