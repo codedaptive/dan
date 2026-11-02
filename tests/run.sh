@@ -1,5 +1,5 @@
 #!/bin/bash
-# codeteam test suite. Runs entirely under ~/devlop/codeteam/scratchpad/tests.
+# codeteam test suite. Runs entirely under scratchpad/tests in the repo this script lives in.
 export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
 CT="$(cd "$(dirname "$0")/.." && pwd)/bin/codeteam"
 T="$(cd "$(dirname "$0")/.." && pwd)/scratchpad/tests"
@@ -138,7 +138,7 @@ check "no detach anywhere in the roles" "! grep -qi 'detach' $R/team/roles/*.md"
 check "Kong's spec authority names the designer" "grep -q 'from Bob, Designer-Test, Orc-Moot' $R/team/roles/Kong.md"
 check "READY deciders named" "grep -q 'Orc-Moot, Nagatha, Kong all post READY' $R/team/roles/Kong.md"
 check "PATH puts Homebrew first in sessions" "grep -q 'export PATH=\"/opt/homebrew/bin' $R/team/launch/AKit.sh"
-check "assistants get the watch command" "grep -q 'watch .*moot.toml Kong' $R/team/roles/Kong.md && grep -q 'watch .*Backporter' $R/team/roles/Backporter.md"
+check "assistants get the say command and [codeteam] delivery, no watcher" "grep -q 'say .*moot.toml Kong Kong <TYPE> <TO>' $R/team/roles/Kong.md && grep -q 'say .*moot.toml Backporter Backporter <TYPE> <TO>' $R/team/roles/Backporter.md && grep -q 'begin with .\[codeteam\]., delivered when your turn ends' $R/team/roles/Kong.md && grep -q 'begin with .\[codeteam\]., delivered when your turn ends' $R/team/roles/Backporter.md"
 check "Backporter ships develop" "grep -q 'You push .develop. to GitHub' $R/team/roles/Backporter.md"
 check "roles re-renders a removed role file" "rm $R/team/roles/Kong.md && $CT roles moot.toml >/dev/null && [ -f $R/team/roles/Kong.md ]"
 check "branch-audit lists branches outside the rule and does not delete them" "n=\$(git -C repos/mootx01-ee.git for-each-ref refs/heads | wc -l); $CT branch-audit moot.toml >/dev/null 2>&1; rc=\$?; [ \$rc -le 1 ] && [ \"\$n\" = \"\$(git -C repos/mootx01-ee.git for-each-ref refs/heads | wc -l)\" ]"
@@ -397,7 +397,7 @@ KSID=$(python3 -c "import json;print(json.load(open('$R/team/sessions.json'))['K
 check "the session runs inside its tab" "pgrep -f $KSID >/dev/null"
 check "mouse selection copies to the clipboard" "TM list-keys -T copy-mode | grep -q 'MouseDragEnd1Pane.*pbcopy'"
 $CT say moot.toml Kong Orc-Moot REQUEST Kong "nudge me" >/dev/null
-# nudge is retired (typed lines landed in the user's own typing); sessions read mail through their watcher.
+# nudge is retired (typed lines landed in the user's own typing); sessions run no watcher (decision 101); messages arrive as [codeteam] prompts when a turn ends.
 check "nudge types nothing into a session's tab" "[ -z \"\$($CT nudge moot.toml)\" ] && sleep 1 && ! TM capture-pane -p -t =T-Lead:Kong | grep -q 'Messages waiting'"
 check "nudge does not repeat for the same messages" "[ -z \"\$($CT nudge moot.toml)\" ]"
 check "roles tell sessions to end their turn" "grep -q 'end your turn' $R/team/roles/AKit.md && grep -q 'end your turn' $R/team/roles/Kong.md && ! grep -q 'Start your watch' $R/team/roles/orc.md"
