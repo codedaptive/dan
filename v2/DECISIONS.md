@@ -592,7 +592,7 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
     - Not taken: rungs for dispatched agents (Bob: over-built; effort means different things on different models and
       would confound auditions), automatic cascades (Bob sets the designer's and orchestrator's effort himself).
 
-## 99. Provenance trailers on every agent commit (2026-10-31, Designer-Model, at Bob's request)
+99. **Provenance trailers on every agent commit** (2026-10-31, Designer-Model, at Bob's request).
 
 Bob: "make sure it always happens and the models don't cheat." A mechanical ledger to judge, over time, where rework
 and security bugs come from.
@@ -629,7 +629,8 @@ and `--no-verify` skips it); a Stop hook that blocks (adds turns and context).
 
 Limits: commits made outside Claude Code tools (a human, or codeteam's own git calls) get no trailers. A model
 could still type "Agent: x" lines at the end of its `-m` message; ours are always present beside them.
-95. **team-tessera's build output filled the disk** (Bob, 2026-10-31; the data volume was at 100%, 7 GB free).
+98. **team-tessera's build output filled the disk** (Bob, 2026-10-31; the data volume was at 100%, 7 GB free).
+    Numbered 95 until 2026-11-01 (ruling S-4); the 11-01 designer handoff's "95(b)" means this entry.
     Thirty worktrees each had their own Rust target/ (125 GB together), and tests had left 1714 fixture repos in
     the scratchpads. Removed the target/ folders of 11 unit and request worktrees with no process in them (2 busy ones kept)
     (standing lane worktrees, integration and exchange kept); free space went from 7 to 60 GB. Tessera's [env] now
@@ -637,7 +638,7 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
     several times over; sessions get it at their next start. Orc-Tessera was told the tests leak fixtures (product
     work). Not taken: one target/ shared by a lane's worktrees (parallel leads would wait on each other's builds and
     rebuild the crate each switch); the settings in the crate's Cargo.toml (the team's file, not the harness's).
-96. **tessera gets moot's build setup, which its set-up (94) missed** (Bob, 2026-10-31: "we were supposed to have
+107. **tessera gets moot's build setup, which its set-up (94) missed** (Bob, 2026-10-31: "we were supposed to have
     set all that up"). Moot builds Rust into <worktree>/cargo-target (its Makefile exports CARGO_TARGET_DIR), a new
     worktree gets a copy-on-write clone of it from `make warm` (the worktree hook), codeteam's sweep empties an idle
     worktree's cargo-target, and sccache shares compiled crates machine-wide. Tessera had none of it: builds went to
@@ -652,6 +653,8 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
     four running lanes (resolve, server, sync, tools) restarted with --resume on the new environment; the six
     target/ folders the old sessions had started again were removed. extract, parity and store start on it with
     their next mail.
+    Numbered 96 until 2026-11-01 (ruling S-4); commit 7aa5204's "decision 96" and the 11-01 designer handoff's
+    "96(b)" mean this entry.
 100. **Tests run once** (Bob, 2026-11-01: "a test is run 1 time and not again unless something that touches it
     changed"; "I just want the excessive testing to stop"). Found: the record cache existed, but (1) zone lanes
     could run cargo test, swift test, xcodebuild test, make test-one, test-repeat and the runner's scripts, which
