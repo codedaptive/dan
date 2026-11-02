@@ -52,15 +52,18 @@ The guard (`zone-guard.py`) builds its `Walls` through `load_walls` and passes `
 parents (`docs/_public`, `docs/internal`) alike.
 
 For an unwalled whole-repo lane (zone `"."`, no other lane's area in team.json) the pretool hook also runs when the
-manifest's top-level `orchestrator_owns` is non-empty, and for that lane it refuses only writes: Edit, Write, MultiEdit,
-NotebookEdit, and the shell writes the guard parses (redirects, `tee`, `sed` or `perl -i`, `cp`, `mv`, `rsync`,
-`install`, `ln`, `ditto`, `rm`, `rmdir`, `touch`, `truncate`, `unlink`, `patch`), to a path that
-`walls.orchestrator_owned` matches inside the lane's own worktrees (a lane copy outside `~/devlop` and `~/dev_docs` too). The housekeeping
-exceptions of any lane (classify's "own" rules, listed under "Not in it" below) apply. Nothing
-else is refused for that lane: no zone fence, no test-route, make or build refusal. Git commands are not checked, so
-`git checkout`, `git restore`, `git rm` or `git mv` on such a path pass the guard; push-up's walls check still refuses
-the push. The refusal names the orchestrator (`Orc-<Product>`) and the manifest's `orchestrator_owns`. A manifest without
-the key makes the pretool hook return early for such a lane. Zoned and walled lanes are unchanged.
+manifest's top-level `orchestrator_owns` is non-empty, and for that lane it refuses two kinds of change to a path
+`walls.orchestrator_owned` matches, inside the lane's own worktrees under `~/devlop` or `~/dev_docs` (the folders the guard guards for every lane).
+The first is a write: Edit, Write, MultiEdit, NotebookEdit, and the shell writes the guard parses (redirects, `tee`, `sed`
+or `perl -i`, `cp`, `mv`, `rsync`, `install`, `ln`, `ditto`, `rm`, `rmdir`, `touch`, `truncate`, `unlink`, `patch`). The
+second is `git add`, `git rm` and `git mv`. The housekeeping exceptions of any lane (classify's "own" rules, listed under
+"Not in it" below) apply to both. For the git commands, the guard skips the pathspecs it skips for every lane: `.`, `:/`,
+`-A`, `:`-magic pathspecs, `$`-paths, a relative path after a `cd $VAR` (the folder is unknown), and folders that hold the zone or its docs (the repo root, `docs`, the reference
+folders and their parents). `git restore`, `git checkout`, `git commit`, `git push` and other subcommands are not checked
+for that lane, and the R-1 scratch-clone refusal does not apply to it. Push-up's walls check still refuses a push that
+changes such a path. Nothing else is refused for that lane: no zone fence, no test-route, make or build refusal. The
+refusal names the orchestrator (`Orc-<Product>`) and the manifest's `orchestrator_owns`. A manifest without the key makes
+the pretool hook return early for such a lane. Zoned and walled lanes are unchanged.
 
 Case: paths match exactly (`V2/x` is not inside `v2`, and a glob is matched with `fnmatchcase`). Case is folded
 only to refuse more: a walled lane's `in_area` refuses a case-only match of another lane's area, and `refused_by`

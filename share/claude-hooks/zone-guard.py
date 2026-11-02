@@ -11,15 +11,17 @@ everything below. A whole-repo lane (zone ".") with other lanes' folders to resp
 gets the git checks (the R-1 scratch-clone refusal, the paths of git add, rm and mv),
 the compaction and note hooks and the subagent rule. A whole-repo lane with no walls
 gets the compaction and note hooks, and its writes (edits and shell writes) in its own
-worktrees to the paths the team manifest's orchestrator_owns names are refused; no git
-check, no make, test or build check, no subagent rule. One script, one mode per hook
+worktrees to the paths the team manifest's orchestrator_owns names are refused, as are
+git add, rm and mv on them; no other git check (git restore, checkout, commit, push and the
+rest are not checked), no make, test or build check, no subagent rule. One script, one mode per hook
 event (argv[1]):
 
   pretool   PreToolUse on Edit|Write|MultiEdit|NotebookEdit|Bash. Refuses an edit,
             a shell write, a make target, a test or a build outside the zone
             (exit 2; the reason goes back to the agent). A walled lane is not
             refused the make, test or build; for an unwalled whole-repo lane only a
-            write to an orchestrator_owns path is refused, and git is not checked.
+            write to an orchestrator_owns path is refused (an edit, a shell write, git
+            add, rm or mv); its other git commands are not checked.
   context   PostToolUse. At 70% of the context window, tells the session to write
             its handoff (/prepare-for-compact) and posts the same as a message.
   stop      Stop. After the handoff ("Ready. Run /compact now."), has codeteam run
@@ -104,8 +106,9 @@ def walls():
 
 def orc_only():
     """An unwalled whole-repo lane (zone ".") on a team whose manifest sets orchestrator_owns:
-    it is refused only writes to those paths (R-3, S-8). No zone fence, test route, make or
-    build check and no git check applies to it."""
+    it is refused only writes to those paths (R-3, S-8): edits, shell writes and git add, rm
+    and mv. git restore, checkout, commit, push and other git subcommands are not checked, and
+    no zone fence, test route, make or build check applies to it."""
     return ZONE == "." and lane_session() and not lane_rule().walled() and bool(lane_rule().orchestrator_owns)
 
 
@@ -360,20 +363,24 @@ def orchestrator_owned_path(p):
     return rel is not None and lane_rule().orchestrator_owned(rel)
 
 
+def refuses_write(p):
+    """True when a write to p (resolved) is refused for this lane. An unwalled whole-repo lane
+    (orc_only) is refused only an orchestrator_owns path that classify calls "outside", so its
+    "own" carve-outs (scratchpad, ledger, .claude, untracked top files, ...) and its "free"
+    (outside ~/devlop and ~/dev_docs) hold as for any lane. Any other lane is refused what
+    classify calls "outside"."""
+    if orc_only():
+        return orchestrator_owned_path(p) and classify(p) == "outside"
+    return classify(p) == "outside"
+
+
 def check_write(path, cwd, how):
     if not path or path.startswith("-") or "$" in path or path in ("/dev/null", "/dev/stdout", "/dev/stderr"):
         return
     if cwd is None and not os.path.isabs(os.path.expanduser(path)):
         return   # after `cd $VAR` the folder is unknown
     p = resolve(path, cwd)
-    kind = classify(p)
-    if orc_only():
-        # Only an orchestrator_owns path in a lane copy is refused. classify's "own" carve-outs
-        # (scratchpad, ledger, .claude, untracked top files, ...) hold as for any lane. "free" (a lane
-        # copy outside ~/devlop and ~/dev_docs) does not excuse it: the manifest names the path.
-        if kind != "own" and orchestrator_owned_path(p):
-            deny(f"{how} `{p}`")
-    elif kind == "outside":
+    if refuses_write(p):
         deny(f"{how} `{p}`")
 
 
@@ -638,9 +645,10 @@ def check_git(args, cwd, envs=None):
     # (`cd $S`, `-C "$S"`), an `export`ed GIT_DIR, git run through xargs or
     # find -exec. Other ways to make or move commits (merge, cherry-pick,
     # commit-tree, send-pack, a pull from the clone into the worktree) are
-    # outside R-1's text and not refused here.
+    # outside R-1's text and not refused here. An unwalled whole-repo lane is not
+    # checked for R-1.
     where = [gcwd or SWT] + [resolve(o, gcwd or SWT) for o in others if "$" not in o]
-    if any(in_lane_scratch(w) for w in where):
+    if not orc_only() and any(in_lane_scratch(w) for w in where):
         sub = args[i]
         if sub == "config":
             # The hook sees `git config alias.ci commit && git ci` before the config
@@ -683,13 +691,15 @@ def check_git(args, cwd, envs=None):
         if gcwd is None and not os.path.isabs(a):
             continue
         p = resolve(a, gcwd)
+        # Only add, rm and mv reach this loop (the return above), so the two checks below
+        # never fire today; they matter only if restore or checkout is added to that list.
         if sub == "checkout" and after_dd is None and not os.path.exists(p):
             continue   # a branch, not a path
         if sub in ("restore", "checkout"):
             continue   # undoing a change to a committed state is always fine
         if not os.path.isfile(p) and holds_zone(p):
             continue
-        if classify(p) == "outside":
+        if refuses_write(p):
             deny(f"git {sub} on `{a}`")
 
 
@@ -756,7 +766,7 @@ def check_segment(seg, cwd):
     elif cmd in ("rm", "rmdir", "touch", "truncate", "unlink", "patch"):
         for a in path_args(args):
             check_write(a, cwd, cmd)
-    elif cmd == "git" and not orc_only():
+    elif cmd == "git":
         check_git(args, cwd, envs)
     return cwd
 
