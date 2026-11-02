@@ -4,13 +4,22 @@ agent it starts, works in its own zone and nowhere else. The whole repo is in th
 lane's worktree only so its zone can build; nothing outside the zone is the lane's
 to edit, build alone, test or run.
 
-Acts only when the launch script set CODETEAM_ZONE to a zone (not "."), so Orc, the
-assistants, the tooling lane and other teams pass straight through. One script,
-one mode per hook event (argv[1]):
+Acts for a lane session only (CODETEAM_SWT and CODETEAM_SESSION set), so Orc, the
+assistants and other teams pass straight through. A lane on a zone (not ".") gets
+everything below. A whole-repo lane (zone ".") with other lanes' folders to respect
+(a walled lane) may run and build anything; its edits and shell writes are walled, it
+gets the git checks (the R-1 scratch-clone refusal, the paths of git add, rm and mv),
+the compaction and note hooks and the subagent rule. A whole-repo lane with no walls
+gets the compaction and note hooks, and its writes (edits and shell writes) in its own
+worktrees to the paths the team manifest's orchestrator_owns names are refused; no git
+check, no make, test or build check, no subagent rule. One script, one mode per hook
+event (argv[1]):
 
   pretool   PreToolUse on Edit|Write|MultiEdit|NotebookEdit|Bash. Refuses an edit,
             a shell write, a make target, a test or a build outside the zone
-            (exit 2; the reason goes back to the agent).
+            (exit 2; the reason goes back to the agent). A walled lane is not
+            refused the make, test or build; for an unwalled whole-repo lane only a
+            write to an orchestrator_owns path is refused, and git is not checked.
   context   PostToolUse. At 70% of the context window, tells the session to write
             its handoff (/prepare-for-compact) and posts the same as a message.
   stop      Stop. After the handoff ("Ready. Run /compact now."), has codeteam run
@@ -91,6 +100,13 @@ def walls():
     another lane's folders (Bob 2026-10-24). A path that matches another lane's folder
     only in case (`V2/x` for `v2`) is refused too."""
     return ZONE == "." and lane_session() and lane_rule().walled()
+
+
+def orc_only():
+    """An unwalled whole-repo lane (zone ".") on a team whose manifest sets orchestrator_owns:
+    it is refused only writes to those paths (R-3, S-8). No zone fence, test route, make or
+    build check and no git check applies to it."""
+    return ZONE == "." and lane_session() and not lane_rule().walled() and bool(lane_rule().orchestrator_owns)
 
 
 _WALLS = None
@@ -337,13 +353,27 @@ def holds_zone(p):
     return rel in ("", ".") or ZONE.startswith(rel + "/") or rel in ("docs", *OWNED_DOC_DIRS, *_OWNED_DOC_PARENTS)
 
 
+def orchestrator_owned_path(p):
+    """True when p (resolved) is in a lane copy and its repo-relative path is one the manifest's
+    orchestrator_owns names. A path outside the lane's copies is never one."""
+    rel = repo_rel(p) if lane_copy(p) else None
+    return rel is not None and lane_rule().orchestrator_owned(rel)
+
+
 def check_write(path, cwd, how):
     if not path or path.startswith("-") or "$" in path or path in ("/dev/null", "/dev/stdout", "/dev/stderr"):
         return
     if cwd is None and not os.path.isabs(os.path.expanduser(path)):
         return   # after `cd $VAR` the folder is unknown
     p = resolve(path, cwd)
-    if classify(p) == "outside":
+    kind = classify(p)
+    if orc_only():
+        # Only an orchestrator_owns path in a lane copy is refused. classify's "own" carve-outs
+        # (scratchpad, ledger, .claude, untracked top files, ...) hold as for any lane. "free" (a lane
+        # copy outside ~/devlop and ~/dev_docs) does not excuse it: the manifest names the path.
+        if kind != "own" and orchestrator_owned_path(p):
+            deny(f"{how} `{p}`")
+    elif kind == "outside":
         deny(f"{how} `{p}`")
 
 
@@ -694,9 +724,9 @@ def check_segment(seg, cwd):
         check_test_route(words)
     if cmd == "eval":
         check_command(" ".join(args), cwd)
-    elif walls() and (cmd in ("make", "gmake", "cargo", "swift", "xcodebuild", "moot-test", *DIR_HELPERS)
-                      or words[0].endswith("/moot-test") or cmd.startswith("python")):
-        pass        # a whole-repo lane runs and builds anything; only its edits are walled
+    elif (walls() or orc_only()) and (cmd in ("make", "gmake", "cargo", "swift", "xcodebuild", "moot-test", *DIR_HELPERS)
+                                      or words[0].endswith("/moot-test") or cmd.startswith("python")):
+        pass        # a whole-repo lane runs and builds anything; only its writes are checked (walled: another lane's folders, orc_only: orchestrator_owns)
     elif cmd in ("make", "gmake"):
         check_make(args, cwd, envs)
     elif cmd in ("cargo", "swift", "xcodebuild"):
@@ -726,7 +756,7 @@ def check_segment(seg, cwd):
     elif cmd in ("rm", "rmdir", "touch", "truncate", "unlink", "patch"):
         for a in path_args(args):
             check_write(a, cwd, cmd)
-    elif cmd == "git":
+    elif cmd == "git" and not orc_only():
         check_git(args, cwd, envs)
     return cwd
 
@@ -829,6 +859,11 @@ def mode_pretool(d):
         sys.exit(2)
     if why:
         log("block", why)
+        if orc_only():
+            print(f"Zone guard: {why} belongs to the orchestrator ({ORC}): the team manifest's "
+                  f"orchestrator_owns names it ({LANE} lane). A change there goes to {ORC} as a NOTE "
+                  "naming the file and what it needs.", file=sys.stderr)
+            sys.exit(2)
         where = "in another lane's folder" if walls() else f"outside zone `{ZONE}`"
         print(f"Zone guard: {why} is {where} ({LANE} lane). " + rule_text(), file=sys.stderr)
         sys.exit(2)
@@ -1062,7 +1097,11 @@ def mode_subagent(d):
 
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
+    # walls() already builds lane_rule() (team.json, zone-docs.json, the manifest TOML, cached in
+    # _WALLS) for every "." lane session, so orc_only() adds no reads; on a manifest without
+    # orchestrator_owns it is False and the pretool hook returns early.
     if not (active() or (walls() and mode in ("pretool", "subagent"))
+            or (orc_only() and mode == "pretool")
             or (lane_session() and mode in ("context", "stop", "start"))):
         return
     try:

@@ -4,7 +4,8 @@ The public surface other zones may use.
 
 ## share/claude-hooks/lane_walls.py: what a lane may edit
 
-The one rule for "what may this lane edit". `share/claude-hooks/zone-guard.py` uses it for every edit.
+The one rule for "what may this lane edit". `share/claude-hooks/zone-guard.py` uses it for every edit by a zoned or walled
+lane (an unwalled `.` lane is checked only for orchestrator-owned paths, see the guard paragraph below).
 `codeteam push-up` uses it too (`walls_refusals` in bin/codeteam, ruling R-3), listing each refused path with its
 owner, so the hook and the push give one answer. Import it by path: put
 `<CODETEAM_HOME>/share/claude-hooks` on `sys.path` and `import lane_walls` (the folder name has a hyphen, so it is
@@ -15,7 +16,9 @@ not a package). Pure stdlib, Python 3.11. Importing it reads no environment and 
   `zone/zone-docs.json` (keys starting `_` are comments); `orchestrator_owns` (a tuple, the last field, default `()`, so an existing
   `Walls(...)` construction keeps working) is the manifest's list of paths the orchestrator owns (settled S-8). Methods: `others()` is `[(lane, path or glob)]` that
   other lanes own (their zone folder, unless it is `""` or `"."`, and their `owns`); `walled()` is true for a
-  whole-repo lane (zone `"."`) when `others()` is not empty; `in_area(rel)`; `owns_doc(rel)`.
+  whole-repo lane (zone `"."`) when `others()` is not empty; `orchestrator_owned(rel)` is true when `rel` matches an entry of
+  `orchestrator_owns` the way `owns` matches (the folder and what is under it, an exact file, or a glob), or matches one with
+  case folded on both sides; `in_area(rel)`; `owns_doc(rel)`.
 - `load_walls(*, lane, zone, owns, team_json, codeteam_home, manifest=None) -> Walls`: strips whitespace and `/` from `zone` and
   each `owns` entry (empties dropped), reads `team_json` (a path, or `None`) for the lanes and
   `<codeteam_home>/zone/zone-docs.json`. A team.json that is missing, unreadable, not JSON or without a `"lanes"`
@@ -27,9 +30,8 @@ not a package). Pure stdlib, Python 3.11. Importing it reads no environment and 
   list gives `()`: a team whose manifest does not set the key changes nothing. A top-level key must come before the
   first `[[lanes]]` table, or TOML puts it inside that table and it is not seen.
 - `refused_by(rel, walls) -> str | None`: `rel` is repo-relative, as git records it. First rule, ahead of every other
-  (lockfiles, the lane's own area and `owns`, its own SPEC and INTERFACE, S-7): a path that matches an entry of
-  `walls.orchestrator_owns` (the folder and what is under it, an exact file, or a glob, as `owns` matches) or matches
-  one with case folded on both sides returns `ORCHESTRATOR`, for every lane (zoned, walled or an unwalled `.` lane).
+  (lockfiles, the lane's own area and `owns`, its own SPEC and INTERFACE, S-7): when `walls.orchestrator_owned(rel)` is
+  true it returns `ORCHESTRATOR`, for every lane (zoned, walled or an unwalled `.` lane).
   Otherwise `None` means the lane may edit it: a lockfile anywhere (`Cargo.lock`, `Package.resolved`), a path in `walls.in_area`, or the lane's own SPEC and
   INTERFACE (`walls.owns_doc`). One exception to `in_area` (settled S-7): for a walled lane, `refused_by` does not
   take `in_area`'s word for a file in `docs/reference`, `docs/_public/reference` or `docs/internal/reference` named for another lane, or listed in
@@ -48,6 +50,17 @@ The guard (`zone-guard.py`) builds its `Walls` through `load_walls` and passes `
 `CODETEAM_MANIFEST` when set (both launchers export it), else `<codeteam home>/teams/<team>.toml`. Its `holds_zone`
 (staging a folder that holds the zone or its docs is fine) treats `docs`, each `OWNED_DOC_DIRS` folder and their
 parents (`docs/_public`, `docs/internal`) alike.
+
+For an unwalled whole-repo lane (zone `"."`, no other lane's area in team.json) the pretool hook also runs when the
+manifest's top-level `orchestrator_owns` is non-empty, and for that lane it refuses only writes: Edit, Write, MultiEdit,
+NotebookEdit, and the shell writes the guard parses (redirects, `tee`, `sed` or `perl -i`, `cp`, `mv`, `rsync`,
+`install`, `ln`, `ditto`, `rm`, `rmdir`, `touch`, `truncate`, `unlink`, `patch`), to a path that
+`walls.orchestrator_owned` matches inside the lane's own worktrees (a lane copy outside `~/devlop` and `~/dev_docs` too). The housekeeping
+exceptions of any lane (classify's "own" rules, listed under "Not in it" below) apply. Nothing
+else is refused for that lane: no zone fence, no test-route, make or build refusal. Git commands are not checked, so
+`git checkout`, `git restore`, `git rm` or `git mv` on such a path pass the guard; push-up's walls check still refuses
+the push. The refusal names the orchestrator (`Orc-<Product>`) and the manifest's `orchestrator_owns`. A manifest without
+the key makes the pretool hook return early for such a lane. Zoned and walled lanes are unchanged.
 
 Case: paths match exactly (`V2/x` is not inside `v2`, and a glob is matched with `fnmatchcase`). Case is folded
 only to refuse more: a walled lane's `in_area` refuses a case-only match of another lane's area, and `refused_by`
