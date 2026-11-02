@@ -9,7 +9,7 @@ The lane owns bin/codeteam, roles, tests, docs, README.md and MANUAL-zones.md. I
 
 - Paths compare exactly as git records them. `V2/x` is not inside `v2`.
 - A case-only match of another lane's area is refused.
-- The cli lane has path "." and other lanes own folders, so lane_walls treats it as walled (the zone lane is walled the same way). It may change any path outside the other lanes' areas, not only its owns list. The other areas are v2, zone's owns (zone/, share/, the zone bin/ tools) and the four model lane folders (model/research, model/benchmarks, model/cost-analysis, model/reporting). A change there is refused.
+- The cli lane has path "." and other lanes own folders, so lane_walls treats it as walled (the zone lane is walled the same way). It may change any path outside the other lanes' areas, not only its owns list. The other areas are v2, zone's owns (zone/, share/, the zone bin/ tools) and the four model lane folders (model/research, model/benchmarks, model/cost-analysis, model/reporting). A change there is refused, and so is a reference doc in docs/reference or docs/_public/reference named for another lane (by its zone name, or by a stem in zone/zone-docs.json): it is that lane's, or the orchestrator's when no lane has the zone (S-7).
 - One refused path stops the whole push. Nothing moves. The refusal lists each path with its owner: a lane, or the orchestrator.
 - There is no override flag. `--untested` does not skip the check.
 - The remedy is one NOTE to the orchestrator that names the files (global rule 3). The owning lane or the orchestrator makes the change.

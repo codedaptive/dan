@@ -533,10 +533,31 @@ G -C $TLW commit -qm 'tooling adds Bench/x'
 check "the tooling commit records Bench/x exactly" "git -C $TLW ls-tree -r --name-only HEAD | grep -qFx Bench/x"
 check "push-up refuses a walled lane's case-folded path (Bench/x names bench)" "wall_refused $TLW tooling wr7 $P 'Bench/x: bench'"
 check "tooling's worktree tracks docs/ after its pull-down (the guard reads a folder only when git tracks it)" "git -C $TLW ls-files -- docs | grep -q ."
+# 8. fail closed: push-up refuses and pushes nothing when lane_walls cannot be imported. The copy of bin/codeteam finds
+# its hooks beside itself (TOOL_DIR is $FC, the folder above the copy's bin/), so the copy's share/claude-hooks is the one that is broken.
+fc_commit() { ( cd $LW && echo fc > kits/AKit/fc && G add kits/AKit/fc && G commit -qm 'A adds fc' ); }
+fc_case() { # NAME: the copy's push-up of the lane's fc commit must refuse, move neither exchange nor the lane, and post nothing
+  local x0 h0 rc
+  x0=$(git -C repos/mootx01-ee.git rev-parse exchange); h0=$(git -C $LW rev-parse HEAD)
+  $FC/bin/codeteam push-up moot.toml AKit -f wfc -m wfc >$T/fc.out 2>&1; rc=$?
+  check "$1: push-up exits non-zero when lane_walls cannot be imported" "[ $rc -ne 0 ]"
+  check "$1: push-up says lane_walls unavailable and nothing was pushed" "grep -q 'lane_walls unavailable' $T/fc.out && grep -q 'nothing was pushed' $T/fc.out"
+  check "$1: exchange did not move" "[ \"\$(git -C repos/mootx01-ee.git rev-parse exchange)\" = '$x0' ]"
+  check "$1: the lane's commit stays where it was" "[ \"\$(git -C $LW rev-parse HEAD)\" = '$h0' ]"
+  check "$1: no push announced on General" "! grep -q 'pushed feature wfc to' $R/team/general.log"
+  git -C $LW reset -q --keep $P
+}
+$CT pull-down moot.toml AKit >/dev/null 2>&1; P=$(git -C $LW rev-parse HEAD)
+FC=$T/ctcopy; rm -rf $FC; mkdir -p $FC/bin $FC/share/claude-hooks; cp -p $CT $FC/bin/codeteam
+fc_commit; echo 'raise RuntimeError("broken for the test")' > $FC/share/claude-hooks/lane_walls.py
+fc_case broken-lane_walls
+fc_commit; rm -rf $FC/share/claude-hooks; mkdir -p $FC/share/claude-hooks
+fc_case absent-lane_walls
+rm -rf $FC
 # TABLE: push-up's walls_refusals and zone-guard.py's pretool give one verdict per (lane, path), so the two rules cannot drift.
 # Left out on purpose: .claude/, .ledger.md, cargo-target*, .test-record-*.json, the lane's scratchpad and ledger, and any path
 # whose top folder or file is untracked in its worktree (the guard alone calls those the lane's own; untracked_root_file).
-# Bench/h (tooling) is one of those: `Bench` is untracked, so the guard allows it while lane_walls refuses it (bench).
+# A case variant of a tracked top entry (Bench/h beside the tracked bench) is not untracked (K-31), so it has a row.
 GUARD="$(cd "$(dirname "$CT")/.." && pwd)/share/claude-hooks/zone-guard.py"
 WPY="import importlib.machinery as m, importlib.util as u, json, sys; l=m.SourceFileLoader('ct','$CT'); s=u.spec_from_loader('ct',l); ct=u.module_from_spec(s); l.exec_module(ct); tj='$R/team/team.json'; lanes=json.load(open(tj))['lanes']; print('refused' if ct.walls_refusals(tj, lanes, sys.argv[1], [sys.argv[2]]) else 'allowed')"
 push_verdict() { /opt/homebrew/bin/python3 -c "$WPY" "$1" "$2" 2>/dev/null || echo error; }
@@ -567,9 +588,13 @@ ROW allowed tooling . "README:bench" "$TLW" README
 ROW refused tooling . "README:bench" "$TLW" kits/AKit/a
 ROW refused tooling . "README:bench" "$TLW" kits/akit/x
 ROW refused tooling . "README:bench" "$TLW" bench/h
-# a walled lane may edit any path outside the other lanes' areas (folders and owns), its reference docs included (R-3)
-ROW allowed tooling . "README:bench" "$TLW" docs/reference/AKIT_SPEC.md
-ROW allowed tooling . "README:bench" "$TLW" docs/reference/BKIT_SPEC.md
+ROW refused tooling . "README:bench" "$TLW" Bench/h
+# a reference doc named for another lane is that lane's, even for a walled lane (S-7); push-up names that lane
+ROW refused tooling . "README:bench" "$TLW" docs/reference/AKIT_SPEC.md
+ROW refused tooling . "README:bench" "$TLW" docs/reference/BKIT_SPEC.md
+WOWN="${WPY%print(*}r=ct.walls_refusals(tj, lanes, sys.argv[1], sys.argv[2:]); print(' '.join(f'{p}:{o}' for p, o in r))"
+check "walls table: push-up names AKit and BKit for tooling's docs/reference/AKIT_SPEC.md and BKIT_SPEC.md (S-7)" "[ \"\$(/opt/homebrew/bin/python3 -c \"\$WOWN\" tooling docs/reference/AKIT_SPEC.md docs/reference/BKIT_SPEC.md 2>&1)\" = 'docs/reference/AKIT_SPEC.md:AKit docs/reference/BKIT_SPEC.md:BKit' ]"
+# a walled lane may edit any other path outside the other lanes' areas (folders and owns) (R-3)
 ROW allowed tooling . "README:bench" "$TLW" kits/BKit/Cargo.lock
 ROW allowed tooling . "README:bench" "$TLW" kits/CKit/q
 
