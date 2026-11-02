@@ -668,3 +668,20 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
     normalising filter text in the key (different filters select different tests); refusing test-times.py (the
     timing tool for the 5-second rule). Known gap: a test that reads files outside its packages by relative path
     is not re-run when they change; add those folders to ZONE_SCOPE_ALWAYS in the team's [env].
+101. **Role templates rewritten to mechanics only** (Bob, 2026-11-01, desktop chat; the gen-2 agent-file rewrite).
+    `roles/*.md` and `roles/assistants/*.md` now carry only what the harness knows: identity line with the persona
+    (Skippy, Simms for zone coordinators, Kong, Nagatha, Perkins), lane, paths, branch, channels, the exact
+    commands, the documents' locations, start and stop, the harness rule. Procedure, message etiquette and test
+    rules live in the agent catalog (v4) and its rules; each file states the precedence once: rules, then role
+    file, then agent file. Gone from the templates: the v1 watcher sentences (mail is `[codeteam]` prompts),
+    gauntlets, Codex as coder, "wake lanes in batches of ten", the orchestrator's first-task lane launch (decision
+    12), "carry requests between lanes / settle ordering" (10-28: Orc-Moot invented a TESTED-SLOT protocol and sent
+    1,593 messages in a day), `status.md` kept by hand through messages, moot's memory pair in every product's zone
+    file, the housekeeping STATUS with `du -sh` (bin/codeteam folders_section), the "outranks anything above"
+    clause. The orchestrator's file gained "What the harness does without you". codeteam2's REWRITES is empty and
+    its tests check the templates are v2-native. Rendered words for moot: orc 2,315 -> 1,612; a zone lane 1,633 ->
+    824. Previous templates: `saved/roles-before-2026-11-01/`; moot's previous rendered files:
+    `team-moot/team/roles-before-2026-11-01/`. moot re-rendered (halted; takes effect at next start). Other teams
+    render at their next `up`.
+    - Not taken: a manifest flag to opt teams in (every team is on v2 and halted or idle); keeping the role
+      procedure beside the catalog's (three answers to one question was the drift).
