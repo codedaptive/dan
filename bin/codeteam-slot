@@ -9,6 +9,10 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SLOTS = int(os.environ.get("CODETEAM_COMPILE_SLOTS", "4"))
+# Jobs per slot (Bob, 2026-11-02): a slot is one tool call, and each tool defaults to one job per core (18), so four
+# slots were 70+ compilers and the Mac ran out of memory (127 of 128 GB, 35 GB compressed) with half the CPU idle.
+# Every gated tool, warm builds included, gets this many parallel jobs unless the caller already set it.
+JOBS = int(os.environ.get("CODETEAM_JOBS_PER_SLOT", "4"))
 RUN = Path(os.environ.get("CODETEAM_SLOT_DIR", str(HERE.parent / "run" / "slots")))
 GATED = {
     "swift": {"build", "test", "run"},
@@ -121,9 +125,23 @@ def cargo_target():
             os.environ["CARGO_TARGET_DIR"] = os.path.join(top, "cargo-target")
 
 
+def with_jobs(name, args):
+    """The tool's own parallelism flag, added when the caller gave none."""
+    if name == "cargo":
+        os.environ.setdefault("CARGO_BUILD_JOBS", str(JOBS))
+        return args
+    if name == "swift" and args and args[0] in GATED["swift"] and not any(a == "-j" or a.startswith("-j") or a == "--jobs" for a in args):
+        return [args[0], "-j", str(JOBS), *args[1:]]
+    if name == "xcodebuild" and "-jobs" not in args:
+        return [*args, "-jobs", str(JOBS)]
+    return args
+
+
 def main():
     name, args = sys.argv[1], sys.argv[2:]
     tool = real_tool(name)
+    if gated(name, args):
+        args = with_jobs(name, args)
     if name == "cargo":
         cargo_target()
     if os.environ.get("CODETEAM_SLOT_HELD") or not gated(name, args):
