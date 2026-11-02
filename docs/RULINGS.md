@@ -66,11 +66,12 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
 
 ## R-4. codeteam's push gate runs the zone lane's shell tests (2026-11-02)
 
-- Question: Q-3 (the rest, after decision 87's zone-test-one): add zone/tests/*.sh to codeteam's gate, so the zone
+- Question: Q-3 (the rest, after decision 105's zone-test-one): add zone/tests/*.sh to codeteam's gate, so the zone
   lane's shell tests run at every push-up, squash and promote? Today's gate (teams/codeteam.toml:31) is
   `pytest -q v2/tests` and `py_compile bin/codeteam`.
 - Ruling: yes. The gate also runs each zone/tests/*.sh script once and fails if any fails.
-- Why: two scripts, seconds; the zone lane's guard and status-line changes are otherwise checked by no gate.
+- Why: three scripts, about 20 s (the whole gate took 23.5 s on integration, Orc-Codeteam 2026-11-02); the zone
+  lane's guard and status-line changes are otherwise checked by no gate.
 - Done by: the orchestrator, editing teams/codeteam.toml:31 (Bob's go-ahead is this ruling), after it has run the
   new gate line on integration and seen it pass, so the gate does not go red for every lane at once.
 - Not taken: running them only in the zone lane's own zone-test (other lanes' changes to bin/codeteam and share/
