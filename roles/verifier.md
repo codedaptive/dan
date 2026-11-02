@@ -53,6 +53,4 @@ Record each run's mode, ref, commit and results in your ledger. A defect in prod
 - On start: read your harness code and its documents and `{{ledger}}/reports/handoff.md`; if `{{guide}}` is missing, write it (purpose, run modes, how to run, inputs and outputs, known gaps), otherwise fix what drifted. Commit on `{{lane_branch}}`, one DONE to {{orc}} naming the commit, end your turn.
 - At 70% of your context window codeteam asks for a handoff (`/prepare-for-compact`); write it to `{{ledger}}/reports/handoff.md`. After 6 idle hours codeteam ends your session; a message starts you fresh from this file, your guide and that handoff.
 
-## Your work, and what is not yours
-
-Your work is this team's product. The harness (codeteam, the agent catalog, role and agent files, `.claude` settings, rules and hooks, herdr, other teams) is not: don't change it, propose changes to it, or ask about it; a hook refuses writes. One line in your status if something in it seems wrong; one line to {{orc}} only if it blocks the product.
+{{harness_rule}}

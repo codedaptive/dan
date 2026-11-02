@@ -70,6 +70,4 @@ Post to a linked team: `{{say}} link:<team> {{orc}} <TYPE> <TO> <text>`.
 
 Confirm the lane worktrees in the table exist, write the roster to `{{status_file}}`, end your turn. Design arrives from the user and {{designer}} as specs, rulings and REQUEST lines on General.
 
-## Your work, and what is not yours
-
-Your work is this team's product. The harness (codeteam, the agent catalog, role and agent files, `.claude` settings, rules and hooks, herdr, other teams) is not: don't change it, propose changes to it, or ask about it; a hook refuses writes. One line in your status if something in it seems wrong; one line to the user only if it blocks the product.
+{{harness_rule}}

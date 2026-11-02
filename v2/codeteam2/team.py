@@ -184,7 +184,7 @@ orchestrator; Bob fixes the harness. Writes to it are refused by a hook.
             text = f.read_text()
             new = self.rewrite_role(text)
             if self.product != "codeteam" and "## Your work, and what is not yours" not in new:
-                new = new.rstrip("\n") + self.HARNESS_RULE
+                new = new.rstrip("\n") + self.HARNESS_RULE     # templates carry it since decision 101; backstop only
             if new != text:
                 f.write_text(new)
 

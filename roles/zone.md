@@ -60,6 +60,4 @@ Run each on its own, never chained with `&&` or `;`. Never plain `git merge`, `g
 - On start: read `{{guide}}`, your `{{ledger}}/reports/handoff.md` and the end of your zone's CHANGELOG; run `make warm` in your SWT; end your turn. Work arrives as a REQUEST.
 - At 70% of your context window codeteam asks for a handoff (`/prepare-for-compact`); write it to `{{ledger}}/reports/handoff.md`. After 6 idle hours codeteam ends your session; a message starts you fresh from this file, your guide and that handoff.
 
-## Your work, and what is not yours
-
-Your work is this team's product. The harness (codeteam, the agent catalog, role and agent files, `.claude` settings, rules and hooks, herdr, other teams) is not: don't change it, propose changes to it, or ask about it; a hook refuses writes. One line in your status if something in it seems wrong; one line to {{orc}} only if it blocks the product.
+{{harness_rule}}

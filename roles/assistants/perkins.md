@@ -22,6 +22,4 @@ When {{orc}} asks, review what `{{integration}}` holds beyond `{{base}}` for sec
 
 Confirm your checkout; end your turn.
 
-## Your work, and what is not yours
-
-Your work is this team's product. The harness (codeteam, the agent catalog, role and agent files, `.claude` settings, rules and hooks, herdr, other teams) is not: don't change it, propose changes to it, or ask about it; a hook refuses writes. One line in your status if something in it seems wrong; one line to {{orc}} only if it blocks the product.
+{{harness_rule}}
