@@ -819,15 +819,19 @@ def backup(t, *branches):
             warn(f"backup push of {b} failed: {r.stderr.strip()[-200:]}")
 
 
-def link(dst: Path, src: Path):
+def link(dst: Path, src: Path, quiet=False) -> bool:
+    """Make dst a symlink to src. True when it made or replaced the link; False when it was already
+    right or a real file or folder is in place (that one is left alone, and warned about unless quiet)."""
     if dst.is_symlink():
         if Path(os.readlink(dst)) == src:
-            return
+            return False
         dst.unlink()
     elif dst.exists():
-        warn(f"{dst} is a real file or folder; left in place")
-        return
+        if not quiet:
+            warn(f"{dst} is a real file or folder; left in place")
+        return False
     dst.symlink_to(src)
+    return True
 
 
 def ours(claude_dir: Path) -> bool:
@@ -836,7 +840,17 @@ def ours(claude_dir: Path) -> bool:
     return gi.exists() and gi.read_text().strip() == "*"
 
 
-def provision_claude(t, launch_dir: Path, memory_dir: Path):
+def foreign_claude(d: Path) -> bool:
+    """A .claude folder that holds another product's own files: it exists, is not one codeteam made, and has
+    a real file or folder (not a link) among CLAUDE_ENTRIES. An own-home assistant's home can be another
+    product's checkout with its own agents/, hooks/ and skills/; a home codeteam linked by hand holds only
+    links, so it is not foreign and gets relinked."""
+    if not d.exists() or ours(d):
+        return False
+    return any((d / e).exists() and not (d / e).is_symlink() for e in CLAUDE_ENTRIES)
+
+
+def provision_claude(t, launch_dir: Path, memory_dir: Path, quiet=False) -> bool:
     """LIFTED idea (_provision_claude_dir):
 
     .claude/ is gitignored, so a fresh worktree checks out NONE of it --
@@ -848,25 +862,79 @@ def provision_claude(t, launch_dir: Path, memory_dir: Path):
     Adapted: entries link to the codeteam home, never to the product's
     base checkout. A checkout's own .claude (the base checkout's) is left
     exactly as it is.
+
+    Safe to run again: init, unit (a unit's worktree) and every render (relink_claude) run it, so a session
+    folder picks up entries added to the claude home later. True when anything changed (the folder,
+    the .gitignore, a link or the memory folder was made or replaced). quiet is the render's pass: it
+    says nothing about the base checkout's kept .claude, nor about a real file left in place.
     """
     d = launch_dir / ".claude"
+    changed = False
     # Only the base checkout keeps its own .claude untouched. A worktree codeteam
     # made can track files under .claude (PROJECT.md); it still gets the links.
     if launch_dir.resolve() == t.repo.resolve() and d.exists() and not ours(d):
-        say_line(f"{launch_dir.name}: its own .claude kept")
-        return
-    d.mkdir(parents=True, exist_ok=True)
+        if not quiet:
+            say_line(f"{launch_dir.name}: its own .claude kept")
+        return False
+    if not d.exists():
+        d.mkdir(parents=True)
+        changed = True
     # Keep this folder out of `git status` without touching the shared
     # repo's info/exclude, which every other worktree reads.
     gi = d / ".gitignore"
     if not gi.exists():
         gi.write_text("*\n")
+        changed = True
     for e in CLAUDE_ENTRIES:
         src = t.home / "claude" / e
         if src.exists():
-            link(d / e, src)
-    memory_dir.mkdir(parents=True, exist_ok=True)
-    link(d / "agent-memory", memory_dir)
+            changed |= link(d / e, src, quiet)
+    if not memory_dir.exists():
+        memory_dir.mkdir(parents=True)
+        changed = True
+    changed |= link(d / "agent-memory", memory_dir, quiet)
+    return changed
+
+
+def relink_claude(t, team):
+    """Run provision_claude, quietly, for every session folder that exists, so a render brings each one's
+    .claude in line with the claude home (an entry added to it later reaches sessions already started).
+    A folder that does not exist is skipped, never created: a render makes no worktrees. Prints one line
+    naming the folders it changed, and nothing when none changed. A folder whose .claude cannot be provisioned
+    (an OSError, such as a dangling link or a home that cannot be written) gets a warning naming its path and
+    the error, and the render goes on to the next folder.
+
+    Order, the first of a folder wins: the tier checkouts (the base checkout, where the orchestrator and
+    the design assistants work, then integration and exchange); each managed assistant with a home of its
+    own (init's own provisioning loops skip these; they are provisioned here), unless its home holds
+    another product's own .claude; each
+    lane's start folder. External assistants are never touched."""
+    seen, changed = set(), []
+
+    def run(d: Path, memory: Path):
+        if not d.is_dir() or d.resolve() in seen:
+            return
+        seen.add(d.resolve())
+        # One folder that cannot be provisioned (a .claude that is a dangling link, a home that cannot be
+        # written) must not abort the render: v2's scheduler reload renders through here and would drop the
+        # manifest change. Warn and go on; the folder stays in seen and is not counted as changed.
+        try:
+            if provision_claude(t, d, memory, quiet=True):
+                changed.append(d.name)
+        except OSError as e:
+            warn(f"claude links: could not update {d / '.claude'}: {e}")
+
+    for tier in t.tiers():
+        run(t.tier_wt(tier), t.tier_dir(tier) / "agent-memory")
+    for n in t.assistants:
+        if t.managed(n) and not t.tier_of(n):
+            home = t.assistant_home(n)
+            if not foreign_claude(home / ".claude"):
+                run(home, t.ledger(n) / "memory")
+    for n, r in team["lanes"].items():
+        run(lane_cwd(t, n, r), t.ledger(n) / "memory")
+    if changed:
+        say_line("claude links: updated in " + ", ".join(changed))
 
 
 def make_session_folders(t, name, channel=True):
@@ -1164,6 +1232,7 @@ def render_roles(t, team):
         for f in outd.glob("*.md"):
             f.write_text(f.read_text() + note)
     say_line(f"roles: rendered for orc, {len(t.assistants)} assistants, {len(lanes)} lanes")
+    relink_claude(t, team)     # last: the loop's reload and `codeteam2 up` render through here, so this is where old session folders get new claude-home entries
 
 
 # ---------------------------------------------------------------- init
@@ -1987,7 +2056,8 @@ def own_names(t, name):
 
 def cmd_roles(t: Team, args):
     """Re-render every session's role file from the templates. Sessions read
-    the new text at their next start or when told to re-read it."""
+    the new text at their next start or when told to re-read it. Also relinks each existing session
+    folder's .claude (relink_claude)."""
     render_roles(t, load_team(t))
 
 
