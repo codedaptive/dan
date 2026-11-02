@@ -15,7 +15,9 @@
 # orchestrator_owns from a manifest (missing, unreadable, bad TOML, absent key, non-list: empty;
 # stripped entries; folder, file, glob and case-only matches, ahead of the lane's area, owns, own
 # doc and lockfile, for zoned, walled and unwalled '.' lanes); docs/internal/reference (own SPEC
-# is the lane's, another's goes to its owner); and import reads no environment and no file.
+# is the lane's, another's goes to its owner); Walls.orchestrator_owned (a folder and what is under it,
+# an exact file, a glob, a case-only match, a non-match, no entries; REQUEST #1015); and import reads no
+# environment and no file.
 # No git, no network. The only files are in a mktemp dir that is removed on exit.
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 py=/opt/homebrew/bin/python3
@@ -461,6 +463,29 @@ check("docs/internal alone is no reference folder: the reference SPEC is AKit's,
       (True, False, False, ORC),
       lambda: (AK().owns_doc("docs/internal/reference/AKIT_SPEC.md"), AK().owns_doc("docs/internal/AKIT_SPEC.md"),
                AK().owns_doc("docs/internal/other/AKIT_SPEC.md"), refused("docs/internal/AKIT_SPEC.md", AK())))
+
+# ---- Walls.orchestrator_owned (REQUEST #1015, contract A): the answer the unwalled '.' lane's guard
+# uses. True when rel matches an entry of orchestrator_owns the way owns matches (the folder and what is
+# under it, an exact file, a glob), or matches with case folded on both sides. VO(*orc) is the zoned v2
+# lane (TEAM) with orchestrator_owns orc; the lane does not matter to this method.
+check("orchestrator_owned: folder entry teams covers teams/x.toml", True,
+      lambda: VO("teams").orchestrator_owned("teams/x.toml"))
+check("orchestrator_owned: folder entry teams covers the folder itself", True,
+      lambda: VO("teams").orchestrator_owned("teams"))
+check("orchestrator_owned: exact file entry v2/DECISIONS.md covers that file, not its .bak sibling",
+      (True, False), lambda: (VO("v2/DECISIONS.md").orchestrator_owned("v2/DECISIONS.md"),
+                              VO("v2/DECISIONS.md").orchestrator_owned("v2/DECISIONS.md.bak")))
+check("orchestrator_owned: glob share/*.py covers share/a.py, not share/a.txt",
+      (True, False), lambda: (VO("share/*.py").orchestrator_owned("share/a.py"),
+                              VO("share/*.py").orchestrator_owned("share/a.txt")))
+check("orchestrator_owned: non-match bin/foo is False for entry teams", False,
+      lambda: VO("teams").orchestrator_owned("bin/foo"))
+check("orchestrator_owned: teamsx/y is False for entry teams (a sibling folder that only starts with it)",
+      False, lambda: VO("teams").orchestrator_owned("teamsx/y"))
+check("orchestrator_owned: case-only match Teams/x.toml is True for entry teams", True,
+      lambda: VO("teams").orchestrator_owned("Teams/x.toml"))
+check("orchestrator_owned: no orchestrator_owns entries is False for every path", (False, False),
+      lambda: (VO().orchestrator_owned("teams/x.toml"), VO().orchestrator_owned("teams")))
 
 # ---- import: no environment read and no file read at import
 TRAP = r'''
