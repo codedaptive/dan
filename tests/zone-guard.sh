@@ -15,6 +15,10 @@ export GIT_CEILING_DIRECTORIES="$(dirname "$W")"
 [ -d "$W/.git" ] || { echo "  FAIL test repo not created"; exit 1; }
 git -C "$W" add -A && git -C "$W" -c user.email=t@t -c user.name=t commit -qm init
 echo '{"lanes": {"AKit": {"path": "packages/kits/AKit"}, "BKit": {"path": "packages/kits/BKit"}}}' > "$T/team-x/team/team.json"
+# Same result from a lane session as from a plain shell: clear every CODETEAM_* and CT_* the caller
+# exported (besides the three set below, the guard reads CODETEAM_OWNS, _HOME, _BIN, _MANIFEST, _CTX_WINDOW and CT_CTX_PREPARE; a
+# lane's CODETEAM_OWNS let "another zone's SPEC" through, and its _BIN/_MANIFEST aim post() at the live team).
+for v in $(compgen -e); do case "$v" in CODETEAM_*|CT_*) unset "$v";; esac; done
 export CODETEAM_ZONE=packages/kits/AKit CODETEAM_SESSION=AKit CODETEAM_SWT="$W"
 PASS=0; FAIL=0
 run() { echo "{\"tool_name\":\"$1\",\"tool_input\":$2,\"cwd\":\"$W\"}" | /opt/homebrew/bin/python3 "$G" pretool >/dev/null 2>&1; echo $?; }
