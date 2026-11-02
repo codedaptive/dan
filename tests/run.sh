@@ -264,6 +264,25 @@ rm -f $R/team/max-awake-lanes $R/workcrews/*/ledger/inbox/m-*.json
 kill $SP 2>/dev/null; wait $SP 2>/dev/null
 cp reg.save $R/team/registry.json
 
+# --- patrol: a past-queued row whose worktree is "-" takes its age from its work order's mtime.
+#     An order under a day old: active (never dead, never parked). An order a day or more old, or no order: parked.
+PLW=$R/workcrews/AKit/mootx01-ee-exchange-AKit
+PLD=$R/workcrews/AKit/ledger
+cat > $PLW/.ledger.md <<'EOL'
+fresh-req · lead · -
+old-req · lead · -
+noorder-req · lead · -
+EOL
+mkdir -p $PLD/orders
+echo '# fresh-req' > $PLD/orders/fresh-req.md
+echo '# old-req' > $PLD/orders/old-req.md
+touch -t $(date -v-2d +%Y%m%d%H%M) $PLD/orders/old-req.md
+check "patrol: a past-queued row with no worktree and a fresh order is active, not parked" "python3 -c \"$APIF; import time; t=ct.Team('$T/moot.toml'); team=ct.load_team(t); rows,active,dead,parked,queued=ct.lane_work(t,'AKit',team['lanes']['AKit'],time.time()); assert active==['fresh-req'] and dead==[] and parked==2, 'active=%r dead=%r parked=%r queued=%r rows=%r' % (active,dead,parked,queued,rows)\""
+PO=$($CT patrol moot.toml --dry-run)
+check "patrol: only rows whose order is a day old, or missing, are flagged parked" "echo \"\$PO\" | grep -qF 'AKit: 2 ledger row(s) past queued'"
+rm -f $PLW/.ledger.md $PLD/orders/fresh-req.md $PLD/orders/old-req.md
+rmdir $PLD/orders
+
 echo "== features"
 UA=$($CT unit moot.toml AKit f1 2>/dev/null)
 check "unit makes a feature worktree off the lane" "[ \"$UA\" = '$R/workcrews/AKit/mootx01-ee-AKit-f1' ] && [ \"\$(git -C $UA branch --show-current)\" = unit/AKit/f1 ]"

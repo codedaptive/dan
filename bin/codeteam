@@ -3429,8 +3429,17 @@ PATROL_IDLE_MIN = 20       # a coordinator quiet this long with open work is idl
 PATROL_DEAD_MIN = 60       # a lead worktree untouched this long, nobody inside, is dead
 
 
+def _order_age_min(t, n, name, now):
+    """Minutes since lane n's work order `name` was last written, or None when it is missing or unreadable."""
+    try:
+        return (now - (t.ledger(n) / "orders" / f"{name}.md").stat().st_mtime) / 60
+    except OSError:
+        return None
+
+
 def lane_work(t, n, r, now):
-    """The lane's ledger rows, split: (rows, active, dead, parked, queued)."""
+    """The lane's ledger rows, split: (rows, active, dead, parked, queued). active also holds a
+    past-queued row with no worktree whose order is under a day old."""
     rows = []
     led = lane_wt(t, n, r) / ".ledger.md"
     if led.exists():
@@ -3443,6 +3452,19 @@ def lane_work(t, n, r, now):
         if stage == "queued":
             continue
         ps = _lead_paths(t, n, [w for w in wts.split(",") if w and w != "-"])
+        if not ps:
+            # No worktree to judge, so never a DEAD LEAD. A lead just started is open work: active keeps
+            # done_quiet_min at None (so swap_out will not /exit the lane for its slot), keeps the patrol's
+            # IDLE WITH WORK quiet, and counts toward SERIAL's running leads. The order's mtime says when
+            # it was written, not that the lead is alive, so a lead that died soon after starting counts
+            # as active until its order is a day old. No order (missing, or named differently from the
+            # row): parked, as for an old row nobody closed.
+            age = _order_age_min(t, n, name, now)
+            if age is not None and age < 24 * 60:
+                active.append(name)
+            else:
+                parked += 1
+            continue
         ages = [(now - _last_activity(x)) / 60 for x in ps]
         if any(_someone_inside(x) for x in ps) or any(a < PATROL_DEAD_MIN for a in ages):
             active.append(name)
