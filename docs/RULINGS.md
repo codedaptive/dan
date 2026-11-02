@@ -187,3 +187,20 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
 - Done by: everyone. The orchestrator routes each new item to a lane or to the backlog, by this test; Kong rates
   as before; Designer-Codeteam keeps team/backlog.md.
 - Not taken: fixing everything Kong finds (the loop this ends).
+
+## R-10. One mission, then full stop (Bob, 2026-11-02)
+
+- Question: what does codeteam do when it comes up?
+- Ruling: one mission, then STOP.
+  1. The mission, one lane, in this order: push cli's runtime-harness-safe fix (branch
+     worktree-agent-a87e43f492aa7199e, 18f4dc5: finish comment integrity and change review, push); bin/codeteam
+     prepends Homebrew before /usr/local/bin (R-7); move tests/zone-guard.sh and tests/zone-mk.sh from the cli lane to
+     zone (teams/codeteam.toml edit: Bob's go is given here); CodeGraph MCP on for every team (decision 82); aimodel
+     onto catalog v4 roles.
+  2. Promote, publish, commit (R-8 standing go), one DONE line to Bob. Then every lane stops. No further work.
+  3. Anything found on the way goes on team/backlog.md and waits at least one day. Nothing from it is started
+     until Bob opens it. The backlog's earlier entries are closed as will-not-do.
+- Why: 20 hours of fixes each turning up the next finding. The system is done (R-9 amended); it runs now, and
+  breaks are collected for a day before anything is touched.
+- Done by: Orc-Codeteam routes the mission; Designer-Codeteam keeps the backlog; Kong rates as before.
+- Not taken: working the backlog down; measuring before running.
