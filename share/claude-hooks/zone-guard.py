@@ -123,9 +123,12 @@ def log(result, why=""):
 
 
 # The zone-discipline rule's exception (ZONE-ONLY), which the guard allows (lane_walls' owns_doc). Left
-# out of the notice, coders refused their own zone's SPEC and INTERFACE edits (2026-10-24).
-DOC_EXCEPTION = (", plus your zone's own SPEC and INTERFACE in `docs/reference` and their "
-                 "`docs/_public` copies")
+# out of the notice, coders refused their own zone's SPEC and INTERFACE edits (2026-10-24). It names
+# every OWNED_DOC_DIRS folder: docs/internal/reference joined docs/reference and docs/_public (Q-8);
+# tests/zone-guard.sh (cli's) pins this text too and is re-pinned to it (REQUEST #947). rule_text adds it
+# to the two zoned notices only, not to the walls() notice.
+DOC_EXCEPTION = (", plus your zone's own SPEC and INTERFACE in `docs/reference` or "
+                 "`docs/internal/reference` and their `docs/_public` copies")
 
 
 def rule_text():
