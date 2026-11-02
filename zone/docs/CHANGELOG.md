@@ -2,6 +2,8 @@
 
 One line per accepted change: date and one sentence.
 
+2026-11-02 `bin/codeteam-slot` writes a one-line JSON holder record (`{pid, team, session, worktree, tool, since}`) into the compile-slot file it takes, and `share/claude-hooks/worktree-create.py` writes the same into the worktree's warm lock once the detached warm starts, so the deck reads holders without lsof; best effort: a failed write never fails or blocks the build or warm (the slot writer's git lookup of the worktree is capped at 2 s and runs before it queues) (settled S-15, REQUEST #1160; tests `zone/tests/slot-record.sh`, `zone/tests/warm-lock-record.sh`).
+
 2026-11-02 The zone guard's ownership rule (zone folder, `owns`, other lanes' areas, reference docs, lockfiles) moved to `share/claude-hooks/lane_walls.py` so `codeteam push-up` can use the same rule (ruling R-3; the cli lane wires it in); a walled lane is now also refused a path that matches another lane's folder only in case.
 
 2026-11-02 The zone guard no longer counts a case variant of a tracked top entry (`PACKAGES/x` beside tracked `packages/`, `readme` beside `README`) as the lane's own untracked root file, so such edits are refused for walled and zoned lanes alike (K-31).
