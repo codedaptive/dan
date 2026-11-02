@@ -7,7 +7,10 @@
 # globs and folders, out-of-zone owners, the orchestrator, mixed case refused, own and
 # another zone's SPEC and INTERFACE, the longest stem, lockfiles); a walled lane (another
 # lane's folder refused with its owner, mixed case, bin/zone-tool allowed, its own owns not
-# counted, the owner never the lane itself); the '.' lane with no other area; walled(),
+# counted, the owner never the lane itself, its reference docs: another lane's SPEC or
+# INTERFACE to that lane, a zone-docs zone to its lane or the orchestrator, unclaimed docs
+# and docs outside the reference folders still allowed); the '.' lane with no other area,
+# its docs too; walled(),
 # others(); load_walls (fallbacks, the zone-docs.json override, stripping, a team.json shaped
 # like team/team.json); and import reads no environment and no file.
 # No git, no network. The only files are in a mktemp dir that is removed on exit.
@@ -260,6 +263,44 @@ check("others(): other lanes' zone paths and owns, not its own and not '.'",
                                          lanes=OTH, zone_docs={}).others()))
 check("zoned lane names itself on a case-only match: Zone/x from lane zone (path zone) -> zone",
       "zone", lambda: refused("Zone/x", W(lane="zone", zone="zone", owns=(), lanes=BARE, zone_docs={})))
+
+# ---- a walled lane's reference docs (S-7): a doc another lane is named for goes to that lane
+WD = {"tool": {"path": ".", "owns": ["share"]},
+      "AKit": {"path": "packages/kits/AKit", "owns": []},
+      "BKit": {"path": "packages/kits/BKit", "owns": []},
+      "mootx01": {"path": "apps/mootx01", "owns": []}}
+
+
+def WT(zone_docs=None):   # the walled lane 'tool': zone '.' beside AKit, BKit and mootx01's areas
+    return W(lane="tool", zone=".", owns=("share",), lanes=WD, zone_docs=dict(zone_docs or {}))
+
+
+def ZA():   # AKit zoned on the same fixture
+    return W(lane="AKit", zone="packages/kits/AKit", owns=(), lanes=WD, zone_docs={})
+
+
+check("walled: docs/reference/BKIT_SPEC.md is named for BKit, owner BKit", "BKit",
+      lambda: refused("docs/reference/BKIT_SPEC.md", WT()))
+check("walled: docs/_public/reference/BKit_INTERFACE.md is BKit's, owner BKit", "BKit",
+      lambda: refused("docs/_public/reference/BKit_INTERFACE.md", WT()))
+check("walled: zone-docs gives INSTALLER to apps/mootx01, so owner mootx01", "mootx01",
+      lambda: refused("docs/reference/INSTALLER_SPEC.md", WT({"INSTALLER": "apps/mootx01"})))
+check("walled: zone-docs gives GHOST to apps/ghost (no lane has it), so owner orchestrator", ORC,
+      lambda: refused("docs/reference/GHOST_SPEC.md", WT({"GHOST": "apps/ghost"})))
+check("walled: a reference doc no lane is named for is in the lane's area, None", None,
+      lambda: refused("docs/reference/NOBODY_SPEC.md", WT()))
+check("walled: docs/notes.md is outside the reference folders, None", None,
+      lambda: refused("docs/notes.md", WT()))
+check("walled: packages/kits/AKit/x.swift is AKit's folder, owner AKit", "AKit",
+      lambda: refused("packages/kits/AKit/x.swift", WT()))
+check("zoned AKit on the same fixture: own AKIT_SPEC.md None, BKIT_SPEC.md owner BKit",
+      (None, "BKit"), lambda: (refused("docs/reference/AKIT_SPEC.md", ZA()),
+                               refused("docs/reference/BKIT_SPEC.md", ZA())))
+# zone-docs names BKit's folder here, so a doc-claim check that ignored walls would not return None.
+check("unwalled '.' lane, no other area: BKIT_SPEC.md is None even with a zone-docs claim", None,
+      lambda: refused("docs/reference/BKIT_SPEC.md",
+                      W(lane="solo", zone=".", owns=(), lanes={"solo": {"path": "."}},
+                        zone_docs={"BKIT": "packages/kits/BKit"})))
 
 # ---- load_walls: fallbacks, the zone-docs.json override, stripping, a team.json
 FB = ([], False, True, False, None)
