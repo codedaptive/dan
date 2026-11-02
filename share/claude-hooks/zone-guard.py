@@ -1015,8 +1015,11 @@ def zone_brief(source):
             body = "\n".join(f.read_text(errors="ignore").splitlines()[:40]).strip()
             spec = f"What this zone is (the first lines of `{os.path.relpath(f, SWT)}`):\n{body[:2500]}"
             break
-    ref = Path(SWT) / "docs" / "reference"
-    docs = sorted(f"docs/reference/{f.name}" for f in ref.glob("*.md") if owns_doc(f"docs/reference/{f.name}")) if ref.is_dir() else []
+    docs = []
+    for sub in ("docs/reference", "docs/internal/reference"):
+        ref = Path(SWT) / sub
+        if ref.is_dir():
+            docs += sorted(f"{sub}/{f.name}" for f in ref.glob("*.md") if owns_doc(f"{sub}/{f.name}"))
     if docs:
         spec += ("\n\n" if spec else "") + "Your zone's SPEC and INTERFACE: " + ", ".join(f"`{d}`" for d in docs) + "."
     handoff = LANE_DIR / "ledger" / "reports" / "handoff.md"
