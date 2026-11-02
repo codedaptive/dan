@@ -20,7 +20,8 @@ Talking
 Features (a name chosen by the orchestrator; it travels with the work)
   codeteam unit      MANIFEST LANE FEATURE              worker worktree for FEATURE, off the lane
   codeteam squash    MANIFEST LANE FEATURE -m MESSAGE   worker -> lane
-  codeteam push-up   MANIFEST LANE -f FEATURE -m MESSAGE  lane -> exchange (lab: -> base)
+  codeteam push-up   MANIFEST LANE -f FEATURE -m MESSAGE  lane -> exchange (lab: -> base); refused if it
+                             changes a path outside the lane's walls (R-3)
   codeteam pull-down MANIFEST LANE [-f FEATURE]         exchange -> lane, or lane -> worker
   codeteam ready     MANIFEST NAME STEP FEATURE...      post READY for integrate or promote
   codeteam integrate MANIFEST -m MESSAGE FEATURE...     exchange -> integration
@@ -2351,8 +2352,44 @@ def warm_exchange(t, lane):
     say_line(f"{lane}: warming exchange ({zone}) in the background")
 
 
+def changed_paths(wt, tgt) -> list[str]:
+    """Every path the lane's work changes against `tgt`: what HEAD differs by from the merge base.
+    --no-renames: a rename is listed as its deletion and its addition, so both names are checked.
+    -z: the names exactly as git records them (no quoting, no stripping). Fails closed: a push whose
+    paths cannot be listed is refused, never let through unchecked."""
+    mb = git(wt, "merge-base", tgt, "HEAD", check=False)
+    base = mb.stdout.strip()
+    if mb.returncode or not base:
+        sys.exit(f"push-up refused: could not list the changed paths (git merge-base {tgt} HEAD failed in {wt}). Nothing was pushed.")
+    r = git(wt, "diff", "--no-renames", "--no-ext-diff", "--no-relative", "--name-only", "-z", base, "HEAD", check=False)
+    if r.returncode:
+        sys.exit(f"push-up refused: could not list the changed paths (git diff {base} HEAD failed in {wt}). Nothing was pushed.")
+    return [p for p in r.stdout.split("\0") if p]
+
+
+def walls_refusals(team_file, lanes, lane, paths) -> list[tuple[str, str]]:
+    """The (path, owner) pairs among `paths` that `lane` may not change (ruling R-3), in order.
+    The rule is share/claude-hooks/lane_walls.py, the one zone-guard.py uses; this keeps no list of
+    owned paths. The lane's facts are the ones the launch script gives the guard: its zone path,
+    its owns, and team/team.json. Fails closed when lane_walls cannot be imported."""
+    hooks = str(TOOL_DIR / "share" / "claude-hooks")
+    if hooks not in sys.path:
+        sys.path.append(hooks)
+    try:
+        import lane_walls
+    except Exception as e:
+        sys.exit(f"push-up refused: lane_walls unavailable at {hooks} ({e}). "
+                 "The walls check cannot run, so nothing was pushed.")
+    rec = lanes[lane]
+    walls = lane_walls.load_walls(lane=lane, zone=rec.get("path", ""), owns=rec.get("owns") or [],
+                                  team_json=team_file, codeteam_home=TOOL_DIR)
+    return [(p, owner) for p in paths if (owner := lane_walls.refused_by(p, walls)) is not None]
+
+
 def cmd_push_up(t: Team, args):
-    """Squash the lane's work for one feature into one commit on exchange (lab: base)."""
+    """Squash the lane's work for one feature into one commit on exchange (lab: base).
+    First the walls check (ruling R-3): a lane that changes a path outside its walls is refused
+    whole, --untested or not, with each path and its owner, before anything is written or posted."""
     team = load_team(t, write=True)
     f = check_feature(args.feature)
     wt = lane_worktree(t, team, args.lane)
@@ -2360,6 +2397,14 @@ def cmd_push_up(t: Team, args):
     tgt = t.target
     if out(wt, "rev-list", "--count", f"{tgt}..HEAD") == "0":
         sys.exit(f"nothing to push: the lane has no commits beyond {tgt}")
+    refused = walls_refusals(t.team_file, team["lanes"], args.lane, changed_paths(wt, tgt))
+    if refused:
+        import lane_walls
+        orc = t.orc_name()
+        lines = [f"  {p}: {f'orchestrator ({orc})' if o == lane_walls.ORCHESTRATOR else o}" for p, o in refused]
+        sys.exit("\n".join([f"push-up refused: lane {args.lane} changes paths outside its walls (ruling R-3):", *lines,
+                            "Nothing was pushed. Take those changes off the lane (there is no override). A change another "
+                            f"lane or the orchestrator owns goes to {orc} as one NOTE naming the files."]))
     if t.m.get("push_needs_record") and not args.untested:
         require_record(t, wt, args.lane)
     prior = team.get("features", {}).get(f)
@@ -4667,7 +4712,7 @@ def main():
     sp.add_argument("lane")
     sp.add_argument("-f", "--feature", required=True)
     sp.add_argument("-m", "--message", required=True)
-    sp.add_argument("--untested", default="", help="push without a test record; the reason goes in the commit as Untested:")
+    sp.add_argument("--untested", default="", help="push without a test record; the reason goes in the commit as Untested:. It does not skip the walls check")
     sp = p("pull-down")
     sp.add_argument("lane")
     sp.add_argument("-f", "--feature", default="")
