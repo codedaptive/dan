@@ -1,8 +1,8 @@
 """The one rule for "what may this lane edit" (REQUEST #834, ruling R-3).
 
-zone-guard.py asks it before every edit. `codeteam push-up` is to ask it too, by path import
-(`share/claude-hooks/lane_walls.py`), before a push goes up (ruling R-3; the cli lane wires
-that in), so the hook and the push give one answer.
+zone-guard.py asks it before every edit. `codeteam push-up` asks it too (walls_refusals in
+bin/codeteam, cli lane), by path import (`share/claude-hooks/lane_walls.py`), before a push
+goes up (ruling R-3), so the hook and the push give one answer.
 Pure stdlib. Importing it reads no environment and no file: the caller passes the lane's
 facts (lane, zone, owns, team.json's lanes, the zone-docs mapping) as arguments, or builds
 them with load_walls(), which reads the two JSON files it is pointed at, only when called.
@@ -119,7 +119,9 @@ def refused_by(rel: str, walls: Walls) -> str | None:
     It returns the owner, not a bool, because push-up lists each refused path with the lane,
     or the orchestrator, that owns it; the guard needs only None against not None.
 
-    Allowed: a lockfile anywhere, a path in the lane's area, the lane's own reference docs.
+    Allowed: a lockfile anywhere, a path in the lane's area, the lane's own reference docs. A
+    walled lane's area does not include a reference doc named for another lane (S-7): that
+    goes to the owner, found by rule a below.
     The owner of anything else, first that applies:
       a. a reference doc: the lane whose zone is the one zone_docs names for it (the
          orchestrator when no lane has that zone), else the lane whose zone name it carries;
@@ -129,9 +131,13 @@ def refused_by(rel: str, walls: Walls) -> str | None:
       d. the orchestrator: no lane owns it.
     A walled lane (zone "." with other lanes' areas) is never its own owner: b and c skip it.
     A zoned lane may be named by c (`V2/x` for the lane whose zone is `v2`)."""
-    if os.path.basename(rel) in LOCKFILES or walls.in_area(rel) or walls.owns_doc(rel):
-        return None
     claim = walls._doc_claim(rel)
+    if os.path.basename(rel) in LOCKFILES or walls.owns_doc(rel):
+        return None
+    # A walled lane's area is "everything but the others'", so in_area alone would let it into a
+    # reference doc named for another lane (S-7); a claimed doc goes to the claim's owner.
+    if walls.in_area(rel) and not (claim is not None and walls.walled()):
+        return None
     if claim is not None:
         kind, who = claim
         if kind == "lane":
