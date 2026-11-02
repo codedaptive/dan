@@ -4,13 +4,24 @@ agent it starts, works in its own zone and nowhere else. The whole repo is in th
 lane's worktree only so its zone can build; nothing outside the zone is the lane's
 to edit, build alone, test or run.
 
-Acts only when the launch script set CODETEAM_ZONE to a zone (not "."), so Orc, the
-assistants, the tooling lane and other teams pass straight through. One script,
-one mode per hook event (argv[1]):
+Acts for a lane session only (CODETEAM_SWT and CODETEAM_SESSION set), so Orc, the
+assistants and other teams pass straight through. A lane on a zone (not ".") gets
+everything below. A whole-repo lane (zone ".") with other lanes' folders to respect
+(a walled lane) may run and build anything; its edits and shell writes are walled, it
+gets the git checks (the R-1 scratch-clone refusal, the paths of git add, rm and mv),
+the compaction and note hooks and the subagent rule. A whole-repo lane with no walls
+gets the compaction and note hooks, and its writes (edits and shell writes) in its own
+worktrees to the paths the team manifest's orchestrator_owns names are refused, as are
+git add, rm and mv on them; no other git check (git restore, checkout, commit, push and the
+rest are not checked), no make, test or build check, no subagent rule. One script, one mode per hook
+event (argv[1]):
 
   pretool   PreToolUse on Edit|Write|MultiEdit|NotebookEdit|Bash. Refuses an edit,
             a shell write, a make target, a test or a build outside the zone
-            (exit 2; the reason goes back to the agent).
+            (exit 2; the reason goes back to the agent). A walled lane is not
+            refused the make, test or build; for an unwalled whole-repo lane only a
+            write to an orchestrator_owns path is refused (an edit, a shell write, git
+            add, rm or mv); its other git commands are not checked.
   context   PostToolUse. At 70% of the context window, tells the session to write
             its handoff (/prepare-for-compact) and posts the same as a message.
   stop      Stop. After the handoff ("Ready. Run /compact now."), has codeteam run
@@ -91,6 +102,14 @@ def walls():
     another lane's folders (Bob 2026-10-24). A path that matches another lane's folder
     only in case (`V2/x` for `v2`) is refused too."""
     return ZONE == "." and lane_session() and lane_rule().walled()
+
+
+def orc_only():
+    """An unwalled whole-repo lane (zone ".") on a team whose manifest sets orchestrator_owns:
+    it is refused only writes to those paths (R-3, S-8): edits, shell writes and git add, rm
+    and mv. git restore, checkout, commit, push and other git subcommands are not checked, and
+    no zone fence, test route, make or build check applies to it."""
+    return ZONE == "." and lane_session() and not lane_rule().walled() and bool(lane_rule().orchestrator_owns)
 
 
 _WALLS = None
@@ -337,13 +356,31 @@ def holds_zone(p):
     return rel in ("", ".") or ZONE.startswith(rel + "/") or rel in ("docs", *OWNED_DOC_DIRS, *_OWNED_DOC_PARENTS)
 
 
+def orchestrator_owned_path(p):
+    """True when p (resolved) is in a lane copy and its repo-relative path is one the manifest's
+    orchestrator_owns names. A path outside the lane's copies is never one."""
+    rel = repo_rel(p) if lane_copy(p) else None
+    return rel is not None and lane_rule().orchestrator_owned(rel)
+
+
+def refuses_write(p):
+    """True when a write to p (resolved) is refused for this lane. An unwalled whole-repo lane
+    (orc_only) is refused only an orchestrator_owns path that classify calls "outside", so its
+    "own" carve-outs (scratchpad, ledger, .claude, untracked top files, ...) and its "free"
+    (outside ~/devlop and ~/dev_docs) hold as for any lane. Any other lane is refused what
+    classify calls "outside"."""
+    if orc_only():
+        return orchestrator_owned_path(p) and classify(p) == "outside"
+    return classify(p) == "outside"
+
+
 def check_write(path, cwd, how):
     if not path or path.startswith("-") or "$" in path or path in ("/dev/null", "/dev/stdout", "/dev/stderr"):
         return
     if cwd is None and not os.path.isabs(os.path.expanduser(path)):
         return   # after `cd $VAR` the folder is unknown
     p = resolve(path, cwd)
-    if classify(p) == "outside":
+    if refuses_write(p):
         deny(f"{how} `{p}`")
 
 
@@ -608,9 +645,10 @@ def check_git(args, cwd, envs=None):
     # (`cd $S`, `-C "$S"`), an `export`ed GIT_DIR, git run through xargs or
     # find -exec. Other ways to make or move commits (merge, cherry-pick,
     # commit-tree, send-pack, a pull from the clone into the worktree) are
-    # outside R-1's text and not refused here.
+    # outside R-1's text and not refused here. An unwalled whole-repo lane is not
+    # checked for R-1.
     where = [gcwd or SWT] + [resolve(o, gcwd or SWT) for o in others if "$" not in o]
-    if any(in_lane_scratch(w) for w in where):
+    if not orc_only() and any(in_lane_scratch(w) for w in where):
         sub = args[i]
         if sub == "config":
             # The hook sees `git config alias.ci commit && git ci` before the config
@@ -653,13 +691,15 @@ def check_git(args, cwd, envs=None):
         if gcwd is None and not os.path.isabs(a):
             continue
         p = resolve(a, gcwd)
+        # Only add, rm and mv reach this loop (the return above), so the two checks below
+        # never fire today; they matter only if restore or checkout is added to that list.
         if sub == "checkout" and after_dd is None and not os.path.exists(p):
             continue   # a branch, not a path
         if sub in ("restore", "checkout"):
             continue   # undoing a change to a committed state is always fine
         if not os.path.isfile(p) and holds_zone(p):
             continue
-        if classify(p) == "outside":
+        if refuses_write(p):
             deny(f"git {sub} on `{a}`")
 
 
@@ -694,9 +734,9 @@ def check_segment(seg, cwd):
         check_test_route(words)
     if cmd == "eval":
         check_command(" ".join(args), cwd)
-    elif walls() and (cmd in ("make", "gmake", "cargo", "swift", "xcodebuild", "moot-test", *DIR_HELPERS)
-                      or words[0].endswith("/moot-test") or cmd.startswith("python")):
-        pass        # a whole-repo lane runs and builds anything; only its edits are walled
+    elif (walls() or orc_only()) and (cmd in ("make", "gmake", "cargo", "swift", "xcodebuild", "moot-test", *DIR_HELPERS)
+                                      or words[0].endswith("/moot-test") or cmd.startswith("python")):
+        pass        # a whole-repo lane runs and builds anything; only its writes are checked (walled: another lane's folders, orc_only: orchestrator_owns)
     elif cmd in ("make", "gmake"):
         check_make(args, cwd, envs)
     elif cmd in ("cargo", "swift", "xcodebuild"):
@@ -829,6 +869,11 @@ def mode_pretool(d):
         sys.exit(2)
     if why:
         log("block", why)
+        if orc_only():
+            print(f"Zone guard: {why} belongs to the orchestrator ({ORC}): the team manifest's "
+                  f"orchestrator_owns names it ({LANE} lane). A change there goes to {ORC} as a NOTE "
+                  "naming the file and what it needs.", file=sys.stderr)
+            sys.exit(2)
         where = "in another lane's folder" if walls() else f"outside zone `{ZONE}`"
         print(f"Zone guard: {why} is {where} ({LANE} lane). " + rule_text(), file=sys.stderr)
         sys.exit(2)
@@ -1062,7 +1107,11 @@ def mode_subagent(d):
 
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
+    # walls() already builds lane_rule() (team.json, zone-docs.json, the manifest TOML, cached in
+    # _WALLS) for every "." lane session, so orc_only() adds no reads; on a manifest without
+    # orchestrator_owns it is False and the pretool hook returns early.
     if not (active() or (walls() and mode in ("pretool", "subagent"))
+            or (orc_only() and mode == "pretool")
             or (lane_session() and mode in ("context", "stop", "start"))):
         return
     try:

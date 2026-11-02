@@ -47,7 +47,9 @@ class Walls:
     """One lane's facts. `lanes` is team.json's "lanes" as is (an entry may lack "owns" or
     "path"; one that is not a dict is skipped); `zone_docs` is zone-docs.json (keys starting
     "_" are comments); `orchestrator_owns` is the manifest's top-level list of paths the
-    orchestrator owns on every lane (S-8), matched as `owns` is; empty by default."""
+    orchestrator owns on every lane (S-8), matched as `owns` is; empty by default.
+    Methods: others, walled, in_area, owns_doc, and orchestrator_owned (is a path one the
+    orchestrator owns), which refused_by asks first."""
     lane: str
     zone: str
     owns: tuple[str, ...]
@@ -59,6 +61,12 @@ class Walls:
         """[(lane, path or glob)] that the other lanes own: their zone folder and their `owns`."""
         return [(n, x) for n, r in self.lanes.items()
                 if n != self.lane and isinstance(r, dict) for x in _area(r)]
+
+    def orchestrator_owned(self, rel):
+        """True when rel matches an entry of orchestrator_owns: the folder and what is under it,
+        an exact file or a glob, also with case folded on both sides (S-8). It holds for every
+        lane, whatever its zone, and reads nothing but this object."""
+        return any(_matches(rel, p) or _matches(rel.casefold(), p.casefold()) for p in self.orchestrator_owns)
 
     def walled(self):
         """A whole-repo lane (zone ".") on a team where other lanes own folders: it edits
@@ -126,7 +134,8 @@ def refused_by(rel: str, walls: Walls) -> str | None:
     The orchestrator owns, ahead of every rule below (own area, own `owns`, own reference docs,
     lockfiles), any path that matches an entry of walls.orchestrator_owns (S-8) the way `owns`
     matches (the folder and what is under it, an exact file, or a glob), or matches one with
-    case folded on both sides. This holds for every lane: zoned, walled or whole-repo.
+    case folded on both sides (Walls.orchestrator_owned). This holds for every lane: zoned,
+    walled or whole-repo.
 
     Otherwise allowed: a lockfile anywhere, a path in the lane's area, the lane's own reference docs. A
     walled lane's area does not include a reference doc named for another lane (S-7): that
@@ -140,7 +149,7 @@ def refused_by(rel: str, walls: Walls) -> str | None:
       d. the orchestrator: no lane owns it.
     A walled lane (zone "." with other lanes' areas) is never its own owner: b and c skip it.
     A zoned lane may be named by c (`V2/x` for the lane whose zone is `v2`)."""
-    if any(_matches(rel, p) or _matches(rel.casefold(), p.casefold()) for p in walls.orchestrator_owns):
+    if walls.orchestrator_owned(rel):
         return ORCHESTRATOR
     claim = walls._doc_claim(rel)
     if os.path.basename(rel) in LOCKFILES or walls.owns_doc(rel):
