@@ -147,11 +147,18 @@ def _git_env() -> dict:
     error on every replayed commit and the operation fails -- reported
     generically as "conflicts". That sent three approved tasks round the
     revalidation loop repeatedly.
+
+    Of /opt/homebrew/bin and /usr/local/bin, those that exist and are not
+    already on PATH are prepended as one block in that order, so Homebrew
+    comes first (R-7; R-5's order). A directory already on PATH stays where
+    it is.
     """
     env = dict(os.environ)
-    for d in ("/opt/homebrew/bin", "/usr/local/bin"):
-        if Path(d).is_dir() and d not in env.get("PATH", "").split(":"):
-            env["PATH"] = d + ":" + env.get("PATH", "")
+    parts = env.get("PATH", "").split(":")
+    missing = [d for d in ("/opt/homebrew/bin", "/usr/local/bin")
+               if Path(d).is_dir() and d not in parts]
+    if missing:
+        env["PATH"] = ":".join(missing) + ":" + env.get("PATH", "")
     return env
 
 

@@ -246,6 +246,10 @@ APIF="import importlib.machinery as m, importlib.util as u; l=m.SourceFileLoader
 check "an API-error stall is found" "python3 -c \"$APIF; r=ct.api_error_stall('$T/apierr.jsonl'); assert r and r[0]=='rate_limit'\""
 echo '{"type":"user","message":{"content":"resume"},"timestamp":"2026-10-24T13:40:00Z"}' >> $T/apierr.jsonl
 check "a later prompt clears the stall" "python3 -c \"$APIF; assert ct.api_error_stall('$T/apierr.jsonl') is None\""
+# R-7: git's PATH gets /opt/homebrew/bin ahead of /usr/local/bin, and /opt/homebrew/bin is not added twice. This Mac has
+# no /usr/local/bin, so the order is asserted with Path stubbed to say every directory exists; the last assertion then
+# restores Path and checks the real disk (both directories if /usr/local/bin exists, else /opt/homebrew/bin first).
+check "git's PATH puts /opt/homebrew/bin ahead of /usr/local/bin and adds neither twice (R-7)" "python3 -c \"$APIF; import os; real=ct.Path; ct.Path=lambda d: type('P',(),{'is_dir':lambda s:True})(); os.environ['PATH']='/usr/bin:/bin'; assert ct._git_env()['PATH'].startswith('/opt/homebrew/bin:/usr/local/bin:'); os.environ['PATH']='/opt/homebrew/bin:/usr/bin:/bin'; assert ct._git_env()['PATH'].split(':').count('/opt/homebrew/bin')==1; ct.Path=real; os.environ['PATH']='/usr/bin:/bin'; want='/opt/homebrew/bin:/usr/local/bin:' if os.path.isdir('/usr/local/bin') else '/opt/homebrew/bin:'; assert ct._git_env()['PATH'].startswith(want)\""
 
 # --- lane cap: at the cap, the done lane quiet longest makes room; first come, first served
 cp $R/team/registry.json reg.save 2>/dev/null || echo '{}' > reg.save
