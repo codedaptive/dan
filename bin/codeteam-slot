@@ -110,9 +110,22 @@ def wait_for_warm():
         os.close(fd)
 
 
+def cargo_target():
+    """A team that sets CODETEAM_CARGO_TARGET=1 builds Rust into <worktree>/cargo-target, the folder codeteam's
+    warm clones into new worktrees and its sweep empties when a worktree goes idle (2026-10-31: tessera's builds
+    went to target/, which neither knows, and 30 of them filled the disk). Set only when nothing chose one."""
+    if os.environ.get("CODETEAM_CARGO_TARGET") == "1" and not os.environ.get("CARGO_TARGET_DIR"):
+        import subprocess
+        top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
+        if top:
+            os.environ["CARGO_TARGET_DIR"] = os.path.join(top, "cargo-target")
+
+
 def main():
     name, args = sys.argv[1], sys.argv[2:]
     tool = real_tool(name)
+    if name == "cargo":
+        cargo_target()
     if os.environ.get("CODETEAM_SLOT_HELD") or not gated(name, args):
         os.execv(tool, [tool, *args])
     wait_for_warm()

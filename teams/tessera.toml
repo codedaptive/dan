@@ -1,0 +1,106 @@
+# codeteam manifest: team-tessera, a full Rust rewrite of CodeGraph (Bob, 2026-10-30).
+# Mission, charter and server spec: docs/ in the repo. One Rust crate; function lanes over the repo, each walled to
+# the module folders it owns (the crate's src/ does not exist yet, so every lane is "." with owns).
+product = "tessera"
+repo = "/Users/bob/devlop/tessera"
+base = "main"
+exchange = "exchange"
+integration = "integration"
+lane_branch_prefix = "lane/"
+worktree_root = "~/devlop/team-tessera"
+# The team's own claude home (team/claude): copies of the catalog's agents and rules for Bob to customize, the
+# team layout and product notes, and codeteam's shared hooks.
+claude_source = "/Users/bob/devlop/team-tessera/team/claude"
+orc_agent = "repo-orchestrator"
+lane_agent = "zone-coordinator"
+lane_coder = "zone-coordinator"
+# Bob's models.csv, as codegraph (decision 91): orchestrator Sonnet xhigh, lanes Sonnet high, designer Opus medium.
+model = "claude-sonnet-5-5"
+orc_model = "claude-opus-5-5"   # blended baseline roster, Bob 2026-11-01: repo-orchestrator opus-5.5-xhigh
+effort = "xhigh"   # Orc (blended baseline roster, 2026-11-01); every assistant below sets its own effort
+lane_model = "gpt-6.1-sol(high)"   # blended baseline roster, Bob 2026-11-01: zone-coordinator sol-6.1-high via MiniLLM
+lane_effort = "high"
+# gpt-* sessions through MiniLLM: Claude Code assumes 200k otherwise; Sol/Terra windows are 1M (moot.toml note).
+gpt_context_tokens = 1000000
+lane_permission_mode = "bypassPermissions"
+orc_permission_mode = "bypassPermissions"
+max_awake_lanes = 4
+backup = true
+branch_allow = ["unit/*"]
+# Every push-up, squash and promote: the crate type-checks (once it exists; through codeteam's cargo slots).
+gate = "test ! -f Cargo.toml || cargo check --all-targets"
+
+[env]
+CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # as every team (decision 88)
+# Rust build output, per worktree (2026-10-31: 30 worktrees' target/ folders reached 125 GB and filled the disk).
+# No incremental cache (the biggest part of a debug target/ and of no use to a worktree built a few times), and
+# line tables only for debug info (backtraces keep file and line). Set here, not in the crate: it is the harness's.
+CARGO_INCREMENTAL = "0"
+CARGO_PROFILE_DEV_DEBUG = "line-tables-only"
+CARGO_PROFILE_TEST_DEBUG = "line-tables-only"
+# moot's build setup, which tessera should have had from the start (2026-10-31): every cargo run builds into
+# <worktree>/cargo-target (codeteam's cargo wrapper sets CARGO_TARGET_DIR), a new worktree gets a copy-on-write
+# clone of its lane's cargo-target (make warm, run by the worktree hook), codeteam's sweep empties an idle
+# worktree's cargo-target, and compiled crates are shared machine-wide through sccache.
+CODETEAM_CARGO_TARGET = "1"
+CODETEAM_WARM = "1"
+RUSTC_WRAPPER = "/Users/bob/devlop/codeteam/bin/sccache-wt/sccache"
+SCCACHE_CACHE_SIZE = "200G"
+
+# The orchestrator owns what no lane does: the crate root (Cargo.toml, src/lib.rs), the kernel/ subtree and its
+# upstream updates, and the promotions into shared code the charter gives it.
+[[lanes]]
+name = "extract"
+path = "."
+owns = ["src/extract", "tests/extract"]
+job = "Extract: turning files into symbols and references: our Rust entry point to the kernel (it replaces the kernel's Node layer), scanning and hashing files, running the parse. Ports CodeGraph's src/extraction, minus the parsing the kernel already does."
+
+[[lanes]]
+name = "store"
+path = "."
+owns = ["src/store", "tests/store"]
+job = "Store: the SQLite database: the same schema as CodeGraph, queries, migrations, full-text search; built on PersistenceKit. Ports src/db."
+
+[[lanes]]
+name = "resolve"
+path = "."
+owns = ["src/resolve", "tests/resolve"]
+job = "Resolve: linking calls, imports and inheritance to their definitions, for every language and framework. Ports src/resolution, the biggest part (~81k lines)."
+
+[[lanes]]
+name = "sync"
+path = "."
+owns = ["src/sync", "tests/sync"]
+job = "Sync: keeping indexes current: the watcher, incremental sync, the builder queue (QueueKit), the worktree lifecycle (copying, registering, cleanup, pins, locks). Ports src/sync plus our host additions."
+
+[[lanes]]
+name = "server"
+path = "."
+owns = ["src/server", "src/cli", "tests/server", "tests/cli"]
+job = "Server: one MCP server per computer (rebuilt from AriaMcpKit to the charter), projectPath, focus, repo anchor, the hook, and the CLI. Ports src/mcp and src/bin."
+
+[[lanes]]
+name = "tools"
+path = "."
+owns = ["src/tools", "tests/tools"]
+job = "Tools: every tool's logic and output text: explore, node, search, callers, callees, impact, files, status, grep, blast, orphans, suspects, --fresh. Search uses CorpusKit. Ports src/graph, src/search, src/context and our query additions."
+
+[[lanes]]
+name = "parity"
+path = "."
+owns = ["tests/parity"]
+job = "Parity: the Done test: both tools on mootx01-ce at a pinned commit, plus the scripted edits and worktrees on a throwaway clone, with the answers compared. Can start on day one: the harness against the TypeScript fork doesn't need Tessera yet."
+
+[[assistants]]
+name = "Designer-Tessera"
+role = "designer"
+agent = "repo-designer"
+model = "claude-opus-5-5"
+effort = "medium"
+job = "Designer: works with Bob on Tessera's design, the mission, charter and spec, and rulings; hands decisions to Orc-Tessera in writing"
+tier = "design"
+permission_mode = "bypassPermissions"
+
+# codeteam v2 (herdr) runs this team. HALTED until Bob has customized the agent files.
+[v2]
+herdr_session = "codeteam"

@@ -106,3 +106,6 @@ permission_mode = "bypassPermissions"
 # codeteam v2 (herdr) runs this team.
 [v2]
 herdr_session = "codeteam"
+
+[env]
+CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # compact at 52% of the 1M window; the window stays 1M (Bob, 2026-10-30; decision 88)

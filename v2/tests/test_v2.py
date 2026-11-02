@@ -908,8 +908,7 @@ class LaunchParityTests(unittest.TestCase):
 
 
 class RoleRewriteTests(unittest.TestCase):
-    """v2 rewrites v1's watcher sentences in rendered role files: these tests fail loudly if v1's
-    templates change the sentence, instead of v2 silently leaving watchers in place."""
+    """The role templates must carry no v1 watcher instruction (mail is delivered as [codeteam] prompts)."""
 
     def templates(self):
         roles = Path(__file__).resolve().parent.parent.parent / "roles"
@@ -922,20 +921,12 @@ class RoleRewriteTests(unittest.TestCase):
             out[f.relative_to(roles).as_posix()] = text
         return out
 
-    def test_v1_templates_still_match(self):
+    def test_templates_are_v2_native(self):
+        """Since 2026-11-01 the templates say how mail arrives on v2 themselves; nothing is left for a rewrite."""
         from codeteam2.team import Team
-        tpl = self.templates()
-        for name in ("zone.md", "lane-owner.md", "verifier.md", "orchestrator.md", "assistant.md"):
-            self.assertRegex(tpl[name], Team.WATCHER, name)
-        self.assertRegex(tpl["orchestrator.md"], Team.ORC_VIEW)
-        for name in ("zone.md", "lane-owner.md"):
-            self.assertIn(Team.READ_NOW, tpl[name], name)
-
-    def test_every_rewrite_still_finds_its_sentence(self):
-        from codeteam2.team import Team
-        everything = "\n".join(self.templates().values())
-        for pat, _ in Team.REWRITES:
-            self.assertRegex(everything, pat, f"v1's templates no longer contain: {pat.pattern[:80]}")
+        self.assertEqual(Team.REWRITES, [])
+        for name, text in self.templates().items():
+            self.assertIn("[codeteam]", text, name)
 
     def test_no_watcher_instruction_left(self):
         from codeteam2.team import Team

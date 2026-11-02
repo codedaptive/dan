@@ -455,7 +455,268 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
       worktrees).
     - This chat stops editing ~/devlop/codeteam once the team is up; the handoff is in
       design/Designer-Codeteam/ledger/reports/handoff.md.
-86. **Delivery into a subagent's view, held mail, and drop** (request deliver-main-view; Orc-Codeteam #279, #286).
+86. **codegraph runs entirely on gpt-6.1-sol(xhigh)** (Bob, 2026-10-30: Claude quota is out). Every session (orc,
+    Designer-Codegraph, Kong, the four lanes) at effort xhigh with gpt_context_tokens 1000000. So that nothing falls
+    back to a Claude model: team-codegraph/team/claude/agents became copies of the catalog's agents with their model
+    lines set to Sol (the links are kept in agents-catalog-links-2026-10-30/ to put back), and the team's [env]
+    maps the opus/sonnet/haiku aliases, Claude Code's small background model and CLAUDE_CODE_SUBAGENT_MODEL to Sol.
+    Started with --resume: the three staff sessions picked up their Opus histories on Sol without an error. Made
+    in this chat at Bob's request while team-codeteam (teams/'s owner) is halted. Not taken: fresh sessions (they
+    would lose the orchestrator's context).
+87. **aimodel runs entirely on gpt-6.1-sol(xhigh)** (Bob, 2026-10-30), as codegraph (86): every session at xhigh,
+    gpt_context_tokens 1000000, the same [env] mappings. aimodel's agents are its own files: the Claude-pinned ones
+    now name Sol xhigh (the set before is in team/claude/agents-before-sol-2026-10-30/); the few already on Sol at
+    low, medium or high keep their lines, but CLAUDE_CODE_SUBAGENT_MODEL puts every subagent on Sol xhigh anyway.
+    Orc-Aimodel resumed with --resume.
+88. **Auto-compaction at 52% of the 1M window, set as a percentage** (Bob, 2026-10-30: "the context window is less
+    effective once it's 40-60% full on 1M so let's move the auto-compact to 52%, leave the windows at 1M"; then "don't
+    set it by tokens, set it by percentage"). moot, codegraph, aimodel, codeteam, bench and forge set
+    `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"` in [env]; the window is not set, so it stays 1M (Claude Code's docs: the
+    variable applies to main conversations and subagents). The zone guard's handoff point follows it: CODETEAM_CTX_WINDOW
+    is the window scaled by that percentage (bin/codeteam compaction_point, used by v1 and v2), so the handoff prompt
+    comes at 70% of the compaction point instead of 70% of 1M, which compaction would never reach.
+    - Checked on Claude Code 2.1.307 before setting it (claude -p --debug with the variable at 1, no window set): the
+      pre-request check reported `level=compact` with `thresholdSource=model-default` and started a compaction, so the
+      percentage works without a window. (The docs say it applies only to sessions that compact before the model's
+      limit; this build does apply it.)
+    - Not taken: compact_window = 520000 (tokens). Committed first as f7223c6 and reverted here at Bob's word.
+    - fulcrum too (Bob, 2026-10-30, "change fulcrum too"): its 300k compact_window and orc_compact_window are gone and
+      its [env] sets the same 52%. Manifest only; the real fulcrum repo is not touched.
+    Made in the desktop chat with Bob while team-codeteam is down. Sessions pick it up when they start.
+88a. **codegraph restarted fresh on new models** (Bob, 2026-10-30 15:00: the team had lost its way). Down, then up
+    without --resume (Bob chose fresh). Orc-Codegraph and Designer-Codegraph on Opus 5.5 low, Kong on Opus 5.5
+    medium, lanes and every subagent on Sonnet 5.5 xhigh (lane_model, CLAUDE_CODE_SUBAGENT_MODEL, and the team's
+    agent copies: the subagent files say Sonnet xhigh; the three main-session agent files, repo-orchestrator,
+    repo-designer and spec-guard, match their sessions so an agent file can't override the launch model). The Sol
+    [env] mappings and gpt_context_tokens are gone. Designer-Codegraph had moved its conversation to Claude Code's
+    background-sessions view, where /exit does nothing; it was ended with ctrl+c twice.
+89. **A session's herdr name doesn't repeat the team's name** (Bob, 2026-10-30: codegraph-designer, not
+    codegraph-designer-codegraph). agent_name drops a trailing "-<team>" from the key: Designer-Codegraph,
+    Designer-Codeteam, Designer-Moot and Designer-Forge become <team>-designer. Display names, folders and mail
+    addresses are unchanged. The one such pane open (codegraph's) was renamed in herdr before its loop restarted,
+    so the loop found its running designer and started no second one; the others get the new name at their next start.
+90. **Only the orchestrator messages everyone** (Bob, 2026-10-30: sessions were broadcasting instead of talking to
+    the one they meant). Two paths carried "all": v2's `say` and v1's `codeteam say`, whose inbox copies v2 took in
+    as broadcasts and prompted to every awake staff session (moot's six "PUSHED all" copies of one push, each a
+    turn). Now an `all` from anyone else goes to the orchestrator alone, and the sender is told to name the session
+    it means. From the orchestrator, `all` reaches every other awake session and starts no one; before this, v2's
+    `say` recorded the orchestrator's `all` and delivered it to nobody. A list of named sessions stays allowed for
+    anyone. v1's own commands never address `all` (checked), so no protocol message is affected. Tested on the
+    halted codeteam team, test messages dropped.
+91. **moot and codegraph back to Bob's models.csv; the Opus ceiling run is over** (Bob, 2026-10-30: "move everything back to the
+    csv"). teams/moot.toml: zone coordinators claude-sonnet-5-5 high (were Opus medium), lane_class.fold the same,
+    Nagatha gpt-6.1-sol(xhigh) (was Opus medium), Orc-Moot claude-sonnet-5-5 at xhigh (the csv; was Opus from 10-27).
+    The catalog's roster.md and routing.csv went back the same way (catalog commit after 2a84a60). moot is halted;
+    it takes effect as its sessions start.
+    - codegraph too (Bob, 2026-10-30, "change codegraph, they are also down"; it was on Opus low / Sonnet xhigh
+      since 15:00, 2ab2678): Orc Sonnet xhigh, lanes Sonnet high, Designer-Codegraph and Kong Opus medium;
+      CLAUDE_CODE_SUBAGENT_MODEL removed so subagents follow the catalog; team/claude/agents are the catalog links
+      again (the Sonnet copies kept in agents-sonnet-2026-10-30/). Takes effect as its sessions start.
+    - Not changed: aimodel stays on its all-Sol override (87) until Bob says.
+    (Numbered 91: another chat added 89 and 90 at the same time.)
+92. **Teams leave the harness alone** (Bob, 2026-10-30: teams were fighting the system, fixing what isn't theirs,
+    and asking him about catalog files). Three layers:
+    - A standing rule at the end of every rendered role file (every team but codeteam): the product is theirs; the
+      harness (codeteam, the catalog, role files and templates, .claude settings, rules and hooks, Claude Code's
+      and herdr's settings, other teams, graft) is not; don't change it, propose changes or ask; one status line
+      if it seems wrong; one line to the orchestrator only if it blocks the product. Sessions get it at their next
+      start; codegraph's running staff got it as a RULING.
+    - share/claude-hooks/harness-guard.py, a global PreToolUse hook (in ~/.claude/settings.json; the file before is
+      saved in saved/): any session codeteam started, except team-codeteam's, is refused Edit/Write to the harness,
+      and Bash commands that write and name a harness path (codeteam's own tools, say included, pass). Bob's own
+      sessions (no CODETEAM_MANIFEST) are never touched. Tested on 14 cases.
+    - Not taken: fencing it inside zone-guard.py (only lanes run it; the orchestrators and designers were the ones
+      editing the catalog); asking in the catalog's templates (the harness itself, and every product's).
+93. **graft taken out of team-aimodel's agent files** (Bob, 2026-10-30: they were tripping over it). aimodel's
+    agents, skills, rules and commands are its own copies (team/claude), and 40 of them still told agents to use
+    graft and to stop when there was no graft graph. Each graft paragraph was replaced with plain search (`rg`,
+    `rg -nw` for a symbol's references, Read with line ranges), deleted where it only explained graft, and `graft`
+    was dropped from every skills list; nothing points at CodeGraph, which isn't wired in for this team. Its
+    settings.json lost its five graft hooks. All frontmatter and code fences checked; the folder before is
+    team-aimodel/team/claude-before-degraft-2026-10-30/. The harness rule in role files (92) no longer names graft
+    either. Subagents get the new files at their next start; Orc-Aimodel's own agent text at its next restart.
+94. **team-tessera set up, HALTED** (Bob, 2026-10-30: a new team for ~/devlop/tessera, the Rust rewrite of
+    CodeGraph; lanes extract, store, resolve, sync, server, tools, parity as he gave them). One crate with no src/
+    yet, so every lane is a function lane ("." with owns: its src/<module> and tests/<module>); the orchestrator
+    owns Cargo.toml, src/lib.rs and kernel/. Orc-Tessera and Designer-Tessera (repo-designer, the design tier,
+    i.e. the base checkout); no guard, as Bob listed none. Models from his models.csv as codegraph (Orc Sonnet xhigh,
+    lanes Sonnet high, designer Opus medium); lane cap 4. Gate: `cargo check --all-targets` once Cargo.toml exists.
+    The claude home has COPIES of the catalog's agents, rules and two skills (not links), for Bob to customize,
+    plus a starting product.md (mission, charter, spec, test calls), team-layout.md, codeteam's hooks and the
+    status-line metrics helper. Not set: moot as a pinned path dependency (the mission pins PersistenceKit, QueueKit
+    and CorpusKit to a moot commit; Bob or the orchestrator picks the commit). Not started: HALTED until Bob says.
+95. **team-moot on agent catalog v4** (Bob, 2026-10-31: "let's get moot updated"). moot's team/claude/agents now
+    link to simple-machines-docs/shared/agent_catalog/v4/build/moot (24 agents); its skills (19, small, one per tool
+    or craft, plus moot's own: moot-ports, moot-docs, moot-house-style, moot-make, moot-memory) and rules (global,
+    product, team-layout; about 5 KB, was 48 KB) are copies from that build. The old agents, skills and rules are in
+    team/claude/archive-before-v4-2026-10-31/. Nagatha moves to claude-opus-5-5 medium (Claude family only; was
+    gpt-6.1-sol xhigh). Sessions get their skills built into their agent file (a session started with --agent
+    doesn't preload skills:). moot is HALTED; it takes effect when its sessions start.
+    - Not changed: codeteam's roles/*.md (the session role text, still with v1's watcher lines and no no-ceremony
+      rule; on hold with the CodeGraph work), team-codegraph and team-codeteam (still on the old catalog build while
+      they finish their work), the old catalog itself (build/claude stays for them).
+    Made in the desktop chat with Bob.
+96. **forge, bench and fulcrum on agent catalog v4** (Bob, 2026-10-31: "walk through converting these three ... save/archive
+    the old control files"). Each team's team/claude/agents now link to catalog v4's build for its product (forge 20
+    agents, bench 18, fulcrum 19); skills and rules are copies from that build. The old agents, skills, rules, settings,
+    commands, hooks and the manifest as it was are in each team's team/claude/archive-before-v4-2026-10-31/.
+    - **zone-test-one everywhere:** zone.mk gained ZONE_TEST_ONE_CMD (default: the repo's make test-one, d5ad33c);
+      none of the three repos has test-one, so each manifest sets the command in [env]: forge swift test per package
+      or the root package filtered to <Zone>Tests, with MOOTX01_ESTATE_LIFETIME=ephemeral (forge's lanes had called a
+      test-one that does not exist); bench the harness's own test-one with SWIFT_TEST_ARGS/CARGO_TEST_ARGS as its
+      FILTER; fulcrum codeteam's swift-test-xcode on the package. Not taken: editing the repos' Makefiles (fulcrum is
+      never touched; forge's and bench's are their lanes' work).
+    - **Manifests:** v4 agent names (repo-orchestrator, zone-coordinator, spec-guard, integration-builder) in place of
+      skippy-orchestrate, bilby-coordinate, bilby-bench, kong-opus-5-5-medium, nagatha-opus-5-5-medium; Bob's
+      models.csv in the Claude family: orchestrators Sonnet xhigh, lanes Sonnet high, Kong and Nagatha Opus medium
+      (forge's Nagatha was Sol xhigh). forge's ForgeCore and ForgeApp lane tests: swift test filtered to their test
+      targets.
+    - **fulcrum's CLAUDE.md is excluded for the team** (claudeMdExcludes in team-fulcrum's settings: the team's
+      worktrees and the base checkout): 25 KB of an older dispatch protocol that codeteam replaced, in a repo that is
+      never edited. Its product facts moved to catalog v4 products/fulcrum (product.md, fulcrum-architecture skill).
+      Not taken: leaving it loaded beside the v4 files.
+    - **Settings:** graft's five dead hook entries and mcp__graft__ removed from fulcrum's, bench's and moot's
+      settings.json (moot's was not copied first; its archive has a note listing exactly what went).
+    - bench gets a product role, bench-runner (runs one recorded benchmark step with smoke, receipts and caps), started
+      by coordinators and leads.
+    All three teams are halted; nothing runs until Bob starts them. Made in the desktop chat with Bob.
+97. **Effort modes for the designer and the orchestrator** (Bob, 2026-10-31: "implement only for designer and
+    orchestrator and the levels should be based on the Model"). share/claude-hooks/effort-mode.py, registered for
+    SessionStart, UserPromptSubmit and Stop in the v4 teams' settings (moot, forge, bench, fulcrum, tessera). It reads
+    team/claude/hooks/effort-ladders.json (catalog v4 effort/ladders.csv: role x model family x level -> mode and
+    text; Opus rows for repo-designer and repo-orchestrator so far). SessionStart gives the launch level's mode (new
+    CODETEAM_MODEL and CODETEAM_EFFORT in every session's environment, v1 and v2); UserPromptSubmit reminds the session
+    of its mode and tag; Stop sees the effort in use and, when it changed, holds the stop once and hands over the new
+    mode. Roles or model families with no ladder are left alone. Tested with claude-home on a scratch session: launch
+    low gave RD-chat with its [Mode: RD-chat] tag; running at high, the Stop hook switched it to RD-away.
+    - Not taken: rungs for dispatched agents (Bob: over-built; effort means different things on different models and
+      would confound auditions), automatic cascades (Bob sets the designer's and orchestrator's effort himself).
+
+## 99. Provenance trailers on every agent commit (2026-10-31, Designer-Model, at Bob's request)
+
+Bob: "make sure it always happens and the models don't cheat." A mechanical ledger to judge, over time, where rework
+and security bugs come from.
+
+- `share/claude-hooks/provenance.py`, registered in the moot, forge, bench, fulcrum and tessera team settings
+  (each archived as `settings.json.before-provenance-2026-10-31`).
+  - PostToolUse Edit/Write/MultiEdit/NotebookEdit records file, agent, model (from the agent file), and effort
+    in `<gitdir>/codeteam-provenance.jsonl`. It prints nothing, so it adds nothing to context.
+  - PreToolUse Bash rewrites any `git … commit` (including `git -c … commit` and `git -C dir commit`) to add
+    `--trailer Agent/Model/Effort` for each distinct writer of the uncommitted files, plus `Worktree`.
+    It is applied by Claude Code before the command runs: the model doesn't write the trailers, can't
+    leave them out, and its own `--trailer` doesn't suppress ours. `--no-verify` doesn't affect it.
+  - PostToolUse Bash drops records for files that are committed.
+- `codeteam accept` copies each distinct Agent/Model/Effort set from the branch's unit commits onto the squash,
+  next to `Request:` and `Worktree:`.
+- Model is the one actually sent to the API: the latest `api-request` record in the agent's own transcript (subagents:
+  `<session>/subagents/agent-<agent_id>.jsonl`), written before the tools run. The agent file's `model:` is only the
+  fallback. The manifest's lane/orc models and a lead's per-call model override the agent file, so it can't be trusted.
+- The commit's directory is `git -C <dir>`, else the last `cd <dir>` before the commit, so a coder that runs
+  `cd <worktree> && git commit` gets that worktree's records and branch.
+- Registration is automatic: catalog v4 `generate.py --install` (and `all --install`) adds any missing effort-mode or
+  provenance hook to the team's settings.json, archiving it first. A rebuilt or new v4 team can't come up without it.
+- Tested live with claude-home: a lead (sonnet) started port-coder-1 (agent file: haiku) with model sonnet, in a
+  worktree, using `cd … && git -c … commit`; the commit got `Agent: port-coder-1 / Model: claude-sonnet-5-5 /
+  Effort: low / Worktree: worktree-u1`. Earlier: a real `claude -p --agent port-coder-1` session produced
+  `Agent: port-coder-1 / Model: claude-haiku-5-5 / Effort: medium / Worktree: main`.
+
+Not taken: file-header comments naming the model (the model writes them, so it can skip or fake them, and they
+churn diffs); instructions in agent files (not mechanical); a git commit-msg hook (doesn't know agent or effort,
+and `--no-verify` skips it); a Stop hook that blocks (adds turns and context).
+
+- Any Agent/Model/Effort/Worktree `--trailer` the model writes itself is removed from the command first.
+- When nothing was recorded (files edited by Bash, sed or scripts), the committing agent is stamped.
+
+Limits: commits made outside Claude Code tools (a human, or codeteam's own git calls) get no trailers. A model
+could still type "Agent: x" lines at the end of its `-m` message; ours are always present beside them.
+95. **team-tessera's build output filled the disk** (Bob, 2026-10-31; the data volume was at 100%, 7 GB free).
+    Thirty worktrees each had their own Rust target/ (125 GB together), and tests had left 1714 fixture repos in
+    the scratchpads. Removed the target/ folders of 11 unit and request worktrees with no process in them (2 busy ones kept)
+    (standing lane worktrees, integration and exchange kept); free space went from 7 to 60 GB. Tessera's [env] now
+    sets CARGO_INCREMENTAL=0 and line-tables-only debug info for dev and test builds, which cuts a debug target/
+    several times over; sessions get it at their next start. Orc-Tessera was told the tests leak fixtures (product
+    work). Not taken: one target/ shared by a lane's worktrees (parallel leads would wait on each other's builds and
+    rebuild the crate each switch); the settings in the crate's Cargo.toml (the team's file, not the harness's).
+96. **tessera gets moot's build setup, which its set-up (94) missed** (Bob, 2026-10-31: "we were supposed to have
+    set all that up"). Moot builds Rust into <worktree>/cargo-target (its Makefile exports CARGO_TARGET_DIR), a new
+    worktree gets a copy-on-write clone of it from `make warm` (the worktree hook), codeteam's sweep empties an idle
+    worktree's cargo-target, and sccache shares compiled crates machine-wide. Tessera had none of it: builds went to
+    target/, which warm and the sweep don't know, and its lanes are "." lanes, for which the hook never warmed.
+    Now, for any team that asks: CODETEAM_CARGO_TARGET=1 makes codeteam's cargo wrapper set CARGO_TARGET_DIR to
+    <worktree>/cargo-target; CODETEAM_WARM=1 makes the worktree hook warm any lane's new worktree. Tessera sets
+    both, plus RUSTC_WRAPPER (sccache-wt) and SCCACHE_CACHE_SIZE as moot; the standing, integration and exchange
+    worktrees' target/ became cargo-target/; cargo-target/ is in the repo's info/exclude (Bob's product notes already send
+    tests through make). Running sessions get it at their next start. Not taken: editing tessera's
+    Makefile (the team's file; the wrapper covers make and direct cargo alike).
+    Applied at once (Bob: fix it, no exceptions): tessera was taken down and Orc-Tessera, Designer-Tessera and the
+    four running lanes (resolve, server, sync, tools) restarted with --resume on the new environment; the six
+    target/ folders the old sessions had started again were removed. extract, parity and store start on it with
+    their next mail.
+100. **Tests run once** (Bob, 2026-11-01: "a test is run 1 time and not again unless something that touches it
+    changed"; "I just want the excessive testing to stop"). Found: the record cache existed, but (1) zone lanes
+    could run cargo test, swift test, xcodebuild test, make test-one, test-repeat and the runner's scripts, which
+    keep no record; (2) a record was keyed to the whole worktree, so any edit anywhere (a doc, CHANGELOG, a comment,
+    another package) made every record stale; (3) any subagent could run the whole zone suite. Now: `zone-tool test
+    --scope DIR` (passed by `make zone-test-one`) keys the record to the package holding DIR, the local packages it
+    depends on by path (Package.swift path:, Cargo.toml path =, followed through, and manifests one folder down),
+    ZONE_SCOPE_ALWAYS (default scripts), the files at the worktree top except .md, and ZONE_KEY_DIRS; no manifest
+    falls back to the whole worktree. A record answered for a changed tree is re-stamped so `covered` (push-up)
+    reads it. zone-guard refuses the other test routes in zone lanes, and `make zone-test` to a subagent
+    (agent_id set). Catalog v4 says the same (zone-tests, change-reviewer). tests/zone-tool-scope.sh; the
+    zone-guard self-test's expectations for make test-one and the runner scripts on the zone flipped to refused.
+    Not taken: stripping comments before hashing (a comment edit inside a package still makes its tests stale);
+    normalising filter text in the key (different filters select different tests); refusing test-times.py (the
+    timing tool for the 5-second rule). Known gap: a test that reads files outside its packages by relative path
+    is not re-run when they change; add those folders to ZONE_SCOPE_ALWAYS in the team's [env].
+101. **Role templates rewritten to mechanics only** (Bob, 2026-11-01, desktop chat; the gen-2 agent-file rewrite).
+    `roles/*.md` and `roles/assistants/*.md` now carry only what the harness knows: identity line with the persona
+    (Skippy, Simms for zone coordinators, Kong, Nagatha, Perkins), lane, paths, branch, channels, the exact
+    commands, the documents' locations, start and stop, the harness rule. Procedure, message etiquette and test
+    rules live in the agent catalog (v4) and its rules; each file states the precedence once: rules, then role
+    file, then agent file. Gone from the templates: the v1 watcher sentences (mail is `[codeteam]` prompts),
+    gauntlets, Codex as coder, "wake lanes in batches of ten", the orchestrator's first-task lane launch (decision
+    12), "carry requests between lanes / settle ordering" (10-28: Orc-Moot invented a TESTED-SLOT protocol and sent
+    1,593 messages in a day), `status.md` kept by hand through messages, moot's memory pair in every product's zone
+    file, the housekeeping STATUS with `du -sh` (bin/codeteam folders_section), the "outranks anything above"
+    clause. The orchestrator's file gained "What the harness does without you". codeteam2's REWRITES is empty and
+    its tests check the templates are v2-native. Rendered words for moot: orc 2,315 -> 1,612; a zone lane 1,633 ->
+    824. Previous templates: `saved/roles-before-2026-11-01/`; moot's previous rendered files:
+    `team-moot/team/roles-before-2026-11-01/`. moot re-rendered (halted; takes effect at next start). Other teams
+    render at their next `up`.
+    - Not taken: a manifest flag to opt teams in (every team is on v2 and halted or idle); keeping the role
+      procedure beside the catalog's (three answers to one question was the drift).
+102. **Catalog v4 and team hooks, the same day** (Bob, 2026-11-01, desktop chat; simple-machines-docs commit after 7fa1372).
+    - Personas on every seat, `persona:` in each role's frontmatter and the H1 ("Bilby: request lead"): Skippy
+      (orchestrator, designer), Kong, Nagatha, Perkins, **Simms** (zone coordinators; Bob: the Only Sane Man),
+      **Bilby** (request lead; was bilby-coordinate), **bilby-submind** (coders; was bilby), Smythe (preflight;
+      smythe-map for port-mapper), **Frey** (test-writer, new), **Reed** (test-runner, new), Adams (change review;
+      adams-comments for comment-integrity), Kinsta, Newton. `routing.csv`'s persona column matches. Voice skills
+      (≤170 words, style only) on sessions and the lead only; leaves get the name. `voice-frey` and `voice-reed`
+      are new.
+    - `rules/crew.md`, generated per product from the roles' `crew:` lines (~420 words): every agent knows who is
+      who and what each hands back. Bob: the gen-2 transition lost this and the agents stopped knowing each other.
+    - `rules/global.md`: the precedence line (hook, rules, role file, agent file, skills; no file "outranks"), rule
+      7 is now the one message rule (moved out of codeteam-shared), rule 3 says a guard refusal is another lane's
+      work, rule 9 is the harness rule. Rebuilt and installed for moot, forge, bench, fulcrum, tessera (all halted).
+    - Team settings.json (moot, bench, fulcrum; forge partly; tessera had none): the gen-1 ddfactory hooks that
+      inject mission-era text or refuse on mission-era state are gone: inject-moot-state, build-context-pack,
+      assert-stance, enforce-write-scope, enforce-mcp-write-scope, enforce-gate-verdict, latch-gate-verdict,
+      advise-dispatch, save-pre-compact, verify-post-compact. Each file saved first as
+      `settings.json.before-gen1-hooks-<stamp>`. Kept: zone-guard, effort-mode, provenance, agent-effort-guard,
+      gate-push, enforce-make, enforce-house-style, enforce-no-general-purpose, enforce-pinned-model, the log-*
+      hooks, session-end-journal.
+    - Flagged, not changed: `enforce-pinned-model.py` is the source of the 10-27 "no effort or model field"
+      REQUESTs Orc-Moot relayed as procedure; `skills/moot-use` (1,246 words, a copy of the plugin's own skill)
+      is preloaded into every coordinator and lead; the zone AGENTS.md files (154k words across moot, 13k for
+      PersistenceKit, 20k for EstateEncryption) are the largest thing any lane session loads and are product work.
+103. **team-codeteam on catalog v4, and the harness rule made conditional** (Bob, 2026-11-01, desktop chat, before
+    bringing the team up to fix #760). `v4/products/codeteam` (product.toml, rules/product.md from the old product
+    layer with the CodeGraph line updated, team-layout.md); installed with `generate.py codeteam --install`. The
+    role templates render the harness rule through `{{harness_rule}}` (bin/codeteam common_values), empty for
+    product codeteam, and generate.py replaces global rule 9 for codeteam with "the harness is your product". Found
+    while checking the render: the first cut of decision 101 put the rule in every template unconditionally, which
+    would have told codeteam's own agents not to touch codeteam.
+104. **Delivery into a subagent's view, held mail, and drop** (request deliver-main-view; Orc-Codeteam #279, #286).
     On 2026-10-29 23:19-23:22 #265 to Coord-model-benchmarks was prompted 9 times with no turn (codeteam2.log): its
     pane showed the input box as `Message @request-lead…` and the agent list with `◯ main` and `⏺ request-lead`, so
     each prompt went to the request lead's view, not the coordinator. Held, it was prompted again every tick with a
@@ -515,7 +776,7 @@ what I did not choose, and why. The ones most worth your eyes are marked **REVIE
       awaiting_turn when none is left), and exits 1 when any id was not dropped. Decision 53's drop (queued and held
       only, one `dropped` line for all) is replaced by this. Not taken: dropping a delivered message whose turn
       has run (the session already has it; dropping would only falsify the record), or a --force for it.
-87. **codeteam's zones get test records: zone.mk supplies `test-one` when the repo has no root Makefile** (Q-3; Kong's K-2
+105. **codeteam's zones get test records: zone.mk supplies `test-one` when the repo has no root Makefile** (Q-3; Kong's K-2
     and K-7). zone.mk's zone-test and zone-test-one call the repo's `test-one`, and codeteam has none, so no codeteam
     lane could get a test record: model-benchmarks' change-reviewers ran no tests and v2 pushed --untested.
     - zone.mk defines `test-one DIR=<folder or file>` only when $(ZONE_ROOT) has no Makefile (codeteam and aimodel

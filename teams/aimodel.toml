@@ -10,12 +10,14 @@ claude_source = "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x/.cl
 orc_agent = "skippy-orchestrate"
 lane_agent = "bilby-coordinate"
 # 2026-10-25 roster v3 (K1): Orc-Aimodel on sonnet-5.5-xhigh. Lab lanes (bilby-lab) unchanged: not in the roster yet.
-orc_model = "claude-opus-5-5"   # 2026-10-27 (Bob): the orchestrator runs on Opus (K1 sonnet was an error)
+orc_model = "gpt-6.1-sol(xhigh)"   # 2026-10-30 (Bob): the whole team on Sol xhigh; Claude quota is out
 effort = "xhigh"
-model = "claude-opus-5-5"
+# gpt-* through MiniLLM: Claude Code assumes 200k (and caps subagents) unless told the real window.
+gpt_context_tokens = 1000000
+model = "gpt-6.1-sol(xhigh)"
 # Lanes on Sonnet high from 2026-10-20 (Claude quota until Friday 14:00); Orc-Aimodel stays on Opus.
-lane_model = "claude-sonnet-5-5"
-lane_effort = "high"
+lane_model = "gpt-6.1-sol(xhigh)"
+lane_effort = "xhigh"
 lane_coder = "bilby-lab"          # 2026-10-23: the lab agent (agents/bilby-lab.md), not moot's bilby-mid
 # Auto-compaction: Claude Code's default (Bob, 2026-10-25). Was 300k, after lanes compacted 35x a day at 200k.
 # Terminal profiles: orchestrator and assistants, lanes.
@@ -27,6 +29,13 @@ links = ["moot", "bench"]
 
 # Moot at integration, on branch pin/aimodel. Refresh with: codeteam repin aimodel.toml moot
 [env]
+CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # compact at 52% of the 1M window; the window stays 1M (Bob, 2026-10-30; decision 88)
+# 2026-10-30: nothing in this team may fall back to a Claude model (quota out).
+ANTHROPIC_DEFAULT_OPUS_MODEL = "gpt-6.1-sol(xhigh)"
+ANTHROPIC_DEFAULT_SONNET_MODEL = "gpt-6.1-sol(xhigh)"
+ANTHROPIC_DEFAULT_HAIKU_MODEL = "gpt-6.1-sol(xhigh)"
+ANTHROPIC_SMALL_FAST_MODEL = "gpt-6.1-sol(xhigh)"
+CLAUDE_CODE_SUBAGENT_MODEL = "gpt-6.1-sol(xhigh)"
 MOOT_CHECKOUT = "{root}/moot/current"
 # Builds of the pinned MOOT go through xcodebuild with the shared compile cache, never swift build
 # into the pin (moot's scripts/moot-test reads it; a pin older than exchange 5094776393 ignores it).
