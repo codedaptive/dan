@@ -73,8 +73,9 @@ import sys
 import tempfile
 import threading
 import time
-# cron runs with a bare PATH: lsof (in /usr/sbin) and git-lfs (in /opt/homebrew/bin) must resolve.
-os.environ["PATH"] = "/usr/sbin:/usr/bin:/bin:/sbin:/opt/homebrew/bin:" + os.environ.get("PATH", "")
+# cron runs with a bare PATH: lsof (in /usr/sbin) and git-lfs (in /opt/homebrew/bin) must still resolve. Homebrew
+# comes first so every tool codeteam starts, the gate included, gets Homebrew's python3 (3.11+) and git (S-10, R-5).
+os.environ["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/usr/bin:/bin:/sbin:" + os.environ.get("PATH", "")
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -578,6 +579,24 @@ def save_json(p: Path, data):
     tmp = p.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
     tmp.replace(p)
+
+
+def tool_version(name: str) -> str:
+    """'<first line of `name --version`> (<path>)' for the tool as resolved under this process's PATH (the PATH
+    the gate runs under); 'missing' when it is not on PATH, 'unknown (<path>)' when it will not report a version.
+    Never raises: push-up calls it after the branch has already moved on exchange."""
+    path = shutil.which(name)
+    if path is None:
+        return "missing"
+    try:
+        r = subprocess.run([path, "--version"], capture_output=True, text=True, errors="replace",
+                           timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return f"unknown ({path})"
+    lines = (r.stdout.strip() or r.stderr.strip()).splitlines()
+    if r.returncode != 0 or not lines:
+        return f"unknown ({path})"
+    return f"{lines[0].strip()} ({path})"
 
 
 _TEAM_LOCK = None
@@ -2427,6 +2446,10 @@ def cmd_push_up(t: Team, args):
     if args.lane not in rec["lanes"]:
         rec["lanes"].append(args.lane)
     rec["exchange"].append(new)
+    # R-5: the python3 and git the gate ran with are part of the record, so a Homebrew upgrade shows up as a
+    # change in the record, not as a failure.
+    rec.setdefault("tool_versions", []).append({"commit": new, "python3": tool_version("python3"),
+                                                "git": tool_version("git")})
     if t.lab:
         rec["state"] = t.base
     save_json(t.team_file, team)

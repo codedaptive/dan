@@ -625,6 +625,19 @@ ROW allowed tooling . "README:bench" "$TLW" kits/CKit/q
 ROW refused tooling . "README:bench" "$TLW" teams/x.toml "$T/orc.toml"
 ROW allowed tooling . "README:bench" "$TLW" teams/x.toml "$T/moot.toml"
 
+# --- gate PATH (R-5, R-6, S-10): a real push-up on this throwaway team, under cron's bare PATH, goes through a gate that
+#     asserts python3 resolves to Homebrew's at 3.11+. The gate asserts on `command -v`, not sys.executable: Homebrew's
+#     python3 is a symlink into the Cellar, so sys.executable never reads /opt/homebrew/bin/ and the check would stay red.
+$CT pull-down moot.toml AKit >/dev/null 2>&1
+( cd $LW && echo gp > kits/AKit/gate-path && G add kits/AKit/gate-path && G commit -qm 'A adds gate-path' )
+{ cat <<'EOG'
+gate = "test \"$(command -v python3)\" = /opt/homebrew/bin/python3 && python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'"
+EOG
+  cat moot.toml; } > gate.toml
+check "push-up under cron's bare PATH goes through a gate that wants Homebrew's python3 at 3.11+" "env PATH=/usr/bin:/bin $CT push-up gate.toml AKit -f gatepath -m gatepath >/dev/null 2>&1 && git -C repos/mootx01-ee.git show exchange:kits/AKit/gate-path >/dev/null 2>&1"
+# The push-up record names the python3 and git versions the gate ran with, as resolved under bin/codeteam's PATH (R-5, tool_versions).
+check "the push-up record names the python3 and git versions the gate ran with (R-5)" "python3 -c \"import json,sys;v=json.load(open('$TJ'))['features']['gatepath']['tool_versions'][-1];sys.exit(0 if 'Python 3.' in v['python3'] and '/opt/homebrew/bin/python3' in v['python3'] and 'git version' in v['git'] else 1)\""
+
 mkdir -p $R/keep-me-data; echo precious > $R/keep-me-data/file
 echo "== teardown"
 $CT teardown lab.toml >/dev/null; $CT teardown moot.toml >/dev/null
