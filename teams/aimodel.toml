@@ -7,8 +7,11 @@ base = "main"
 lane_branch_prefix = "lane/"
 worktree_root = "~/devlop/team-aimodel"
 claude_source = "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x/.claude"
-orc_agent = "skippy-orchestrate"
-lane_agent = "bilby-coordinate"
+# Agent catalog v4 (R-10 item 5, Bob 2026-11-02): the v4 roles, product aimodel, every seat Sol xhigh (decision 87);
+# lab runs go to the product role lab-runner. The old personas are in team/claude-archive/before-v4-2026-11-02 and,
+# until every session started before the switch has restarted, also beside the v4 links in team/claude/agents.
+orc_agent = "repo-orchestrator"
+lane_agent = "zone-coordinator"
 # 2026-10-25 roster v3 (K1): Orc-Aimodel on sonnet-5.5-xhigh. Lab lanes (bilby-lab) unchanged: not in the roster yet.
 orc_model = "gpt-6.1-sol(xhigh)"   # 2026-10-30 (Bob): the whole team on Sol xhigh; Claude quota is out
 effort = "xhigh"
@@ -18,7 +21,7 @@ model = "gpt-6.1-sol(xhigh)"
 # Lanes on Sonnet high from 2026-10-20 (Claude quota until Friday 14:00); Orc-Aimodel stays on Opus.
 lane_model = "gpt-6.1-sol(xhigh)"
 lane_effort = "xhigh"
-lane_coder = "bilby-lab"          # 2026-10-23: the lab agent (agents/bilby-lab.md), not moot's bilby-mid
+lane_coder = "zone-coordinator"   # catalog v4 (R-10 item 5); was bilby-lab (2026-10-23), whose runs are lab-runner's now
 # Auto-compaction: Claude Code's default (Bob, 2026-10-25). Was 300k, after lanes compacted 35x a day at 200k.
 # Terminal profiles: orchestrator and assistants, lanes.
 leadership_profile = "Ocean"
