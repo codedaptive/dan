@@ -204,3 +204,34 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
   breaks are collected for a day before anything is touched.
 - Done by: Orc-Codeteam routes the mission; Designer-Codeteam keeps the backlog; Kong rates as before.
 - Not taken: working the backlog down; measuring before running.
+
+## R-11. The deck opens R-10's pause for one feature (Bob, 2026-11-02)
+
+- **Question:** R-10 stopped every lane, and new work was to wait until Bob opened it. Request #1158 asks lanes v2 and zone to build the deck. Is that work open?
+- **Answer:** Yes. Bob opened it in chat on 2026-11-02 ("you can resume work"). The one feature `deck` is built to `specs/SPEC-deck-2026-11-02.md`:
+  - lane v2 builds `v2/codeteam2/deck/`, with its tests in `v2/tests/test_deck.py`, and adds one hook-in line in `cli.py`;
+  - lane zone adds the pid records for the compile slots and the warm lock.
+  - Acceptance runs on a scratch team only. Choices go in `v2/DECISIONS.md` and results in `v2/RESULTS.md`. The promote is under R-8.
+- **Reason:** the problems the deck shows were each found after the fact, by reading logs (spec §Why). The deck only reads, so it cannot change a team (spec §What it is, Acceptance 5).
+- **Not chosen:**
+  - Waiting out the day: Bob opened it himself.
+  - Reopening the Waiting list along with it: those items stay Waiting until Bob opens them.
+  - Any action in the deck: it is out of scope (spec §Not in this version).
+
+## R-12. The build queue replaces Waiting item 9 and opens zone and v2 for it (Bob, 2026-11-03)
+
+- **Question:** item 9, the wait for a compile slot counting against the Bash time limit, was held for design. What is the fix, and who builds it?
+- **Answer:** the build queue, to `specs/SPEC-build-queue-2026-11-03.md`:
+  - typed queues (full, post, pre, dev) share one CPU budget;
+  - jobs run outside the agent's shell; agents submit and wait in bounded steps (`zone-tool job submit/wait/status`);
+  - `codeteam-slot` asks the same runner.
+  - Lane zone builds it, zone.mk targets included (zone owns zone.mk; S-16), and records its choices in zone/docs/build-queue.md.
+  - Lane v2 replaces the deck's slot rows with the queue view (spec §What the deck shows), in the same feature and promote, so the Builds panel never goes blank.
+  - The catalog's class lines (one per role) and the zone-tests WAITING step are Designer-Codeteam's, written once zone/docs/INTERFACE.md shows the final verbs. Orc installs them after the promote, with Bob's go.
+  - The feature name is `build-queue`.
+  - Acceptance runs on a scratch team only, and the promote is under R-8. It feeds the deck's Builds panel.
+- **Reason:** the time limit is Claude Code's, not the slot's. Only moving the wait out of the timed call fixes it (waiting-review item 9).
+- **Not chosen:**
+  - Raising the Bash limit: it hides the problem (c443a7d stays as a backstop).
+  - Taking a slot before the timed call: it still holds one line for every kind of run.
+  - Leaving item 9 in Waiting: Bob opened it.
