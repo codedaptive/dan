@@ -7,7 +7,7 @@ lane ~/devlop/team-<x>/workcrews/<lane>/requests/<name>. Claude Code's default
 (<repo>/.claude/worktrees) put them inside the store: 88 worktrees, 118 GB on
 2026-10-21. Everything else: Claude Code's default place, <toplevel>/.claude/worktrees/<name>.
 Same branch name (worktree-<name>), from the session's HEAD. Prints only the path."""
-import json, os, subprocess, sys
+import json, os, subprocess, sys, time
 from pathlib import Path
 os.environ["PATH"] = "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin:" + os.environ.get("PATH", "")
 HOME = Path.home()
@@ -42,8 +42,9 @@ mark = common / "worktree-hook"; mark.mkdir(exist_ok=True)
 # It runs DETACHED (2026-10-29): run inside this hook it held the Agent call that made the worktree, so a
 # coordinator starting a lead was deaf to its mail for the whole warm, up to the 840 s timeout (106 of 107 lead
 # starts with a warm held the session over a minute; none without). The hook takes the worktree's warm lock
-# before it returns, the detached warm holds it until done, and codeteam-slot makes any build in that worktree
-# wait for it, so the lead's first build reuses the warm's work instead of racing it.
+# and writes the holder record into it (below) before it returns, the detached warm holds the lock until done,
+# and codeteam-slot makes any build in that worktree wait for it, so the lead's first build reuses the warm's
+# work instead of racing it.
 zone = os.environ.get("CODETEAM_ZONE", "")
 # Also any lane of a team that asks for it with CODETEAM_WARM=1, whole-repo lanes included (tessera, 2026-10-31:
 # its lanes are "." lanes, so no new worktree was ever warmed and each compiled from nothing).
@@ -65,9 +66,21 @@ if team and ((zone not in ("", ".") and os.environ.get("MOOT_SWIFT_XCODE") == "1
                 "    except Exception as e:\n"
                 "        rc = type(e).__name__\n"
                 "    print(f'warm ended: {rc}', file=f)\n")
-        subprocess.Popen([sys.executable, "-c", warm, str(dest), str(log)], pass_fds=(fd,), start_new_session=True,
-                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                         env=dict(os.environ, CODETEAM_WARMING="1"))
+        p = subprocess.Popen([sys.executable, "-c", warm, str(dest), str(log)], pass_fds=(fd,), start_new_session=True,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             env=dict(os.environ, CODETEAM_WARMING="1"))
+        # The holder record (S-15): the deck reads who holds this worktree's warm lock from the lock file itself,
+        # without lsof. It is written through the fd this hook already holds, after Popen so the pid is the
+        # warm wrapper's, and before the close so no second open or lock call is made. Best effort: a failed
+        # write must never fail or delay the hook or the warm, so it is swallowed and nothing clears the record.
+        try:
+            rec_team = next((part for part in dest.parts if part.startswith("team-")), None)
+            line = json.dumps({"pid": p.pid, "team": rec_team, "session": os.environ.get("CODETEAM_SESSION") or None,
+                               "worktree": str(dest), "tool": "warm", "since": int(time.time())}) + "\n"
+            os.ftruncate(fd, 0)
+            os.pwrite(fd, line.encode(), 0)
+        except Exception:
+            pass
         os.close(fd)        # the warm holds the lock now
     except OSError as e:
         sys.stderr.write(f"worktree-create: warm not started ({e}); the worktree is usable, unwarmed\n")

@@ -3,8 +3,10 @@
 session's PATH) run their build and test commands through here: a command
 takes one of CODETEAM_COMPILE_SLOTS slots (default 4), waits its turn in
 first-come order when all are taken, then runs the real tool. The slot is
-a file lock held by the running tool, so it frees itself when the tool exits."""
-import fcntl, os, sys, time
+a file lock held by the running tool, so it frees itself when the tool exits.
+The process that takes a slot also writes one JSON line into the slot file (who holds it, for which
+worktree), so the deck can read holders without lsof; the write is best effort (team/settled.md S-15)."""
+import fcntl, json, os, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -93,7 +95,8 @@ def take_slot():
 def wait_for_warm():
     """A worktree codeteam is still warming (worktree-create.py runs `make warm` detached and holds the worktree's
     warm lock until it ends): a build there waits for it, then reuses its work instead of racing it (2026-10-29).
-    The warm's own builds carry CODETEAM_WARMING and never wait."""
+    The warm's own builds carry CODETEAM_WARMING and never wait. It only takes the flock: the holder record the
+    hook writes into the lock file (settled S-15) is for the deck, and this never reads it."""
     if os.environ.get("CODETEAM_WARMING"):
         return
     import subprocess
@@ -125,6 +128,34 @@ def cargo_target():
             os.environ["CARGO_TARGET_DIR"] = os.path.join(top, "cargo-target")
 
 
+def build_worktree():
+    """The git top level of the build's folder, or None when it cannot be told. Never raises and gives up
+    after 2 seconds, because this runs on every gated build."""
+    import subprocess
+    try:
+        top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,
+                             timeout=2)
+        return top.stdout.strip() or None if top.returncode == 0 else None
+    except Exception:
+        return None
+
+
+def write_holder(fd, name, worktree):
+    """Writes the holder record (team/settled.md S-15) over the slot file's contents through the slot fd the
+    caller already holds: the deck reads it instead of running lsof. Best effort: the record is a courtesy to
+    the deck, so a failed write must never fail or block the build. The write itself is one truncate and one
+    pwrite on the fd; it adds no open, lock or wait. Nothing clears the record: the deck tells a stale
+    record from a live one by whether its pid is alive."""
+    try:
+        team = next((p for p in Path(worktree).parts if p.startswith("team-")), None) if worktree else None
+        record = {"pid": os.getpid(), "team": team, "session": os.environ.get("CODETEAM_SESSION") or None,
+                  "worktree": worktree, "tool": name, "since": int(time.time())}
+        os.ftruncate(fd, 0)
+        os.pwrite(fd, (json.dumps(record) + "\n").encode(), 0)
+    except Exception:
+        pass
+
+
 def with_jobs(name, args):
     """The tool's own parallelism flag, added when the caller gave none."""
     if name == "cargo":
@@ -147,6 +178,7 @@ def main():
     if os.environ.get("CODETEAM_SLOT_HELD") or not gated(name, args):
         os.execv(tool, [tool, *args])
     wait_for_warm()
+    worktree = build_worktree()     # before the queue, so the git call (2 s at most) runs while no slot is held
     (RUN / "queue").mkdir(parents=True, exist_ok=True)
     me = RUN / "queue" / f"{time.time_ns()}-{os.getpid()}"
     me.touch()
@@ -169,6 +201,7 @@ def main():
         me.unlink(missing_ok=True)
     if told is not None:
         print("A compile slot is free. Starting.", file=sys.stderr, flush=True)
+    write_holder(fd, name, worktree)
     os.environ["CODETEAM_SLOT_HELD"] = "1"
     os.execv(tool, [tool, *args])
 
