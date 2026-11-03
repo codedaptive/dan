@@ -82,3 +82,29 @@ Every `zone-tool ledger` write (add, stage, close, first) makes sure the repo's 
 every worktree reads. It appends only missing lines and never rewrites others. A failure to write it is a warning,
 not a failed ledger write. So `git add -A` never stages the ledger files, and push-up never refuses them. A file
 already tracked stays tracked. `zone-tool`'s test-record hash skips both files.
+
+## Holder records in the compile-slot files and the warm lock
+
+A holder writes one JSON object on one line, ending in a newline, over the lock file's contents (truncate, then write),
+right after it takes the lock:
+`{"pid": int, "team": str|null, "session": str|null, "worktree": str|null, "tool": str, "since": int}`.
+`since` is epoch seconds. `team` is the first `team-<x>` folder in the worktree's path, else null. `session` is
+`CODETEAM_SESSION`, else null (an empty value counts as null).
+
+- Compile slot `run/slots/slotN` (or `$CODETEAM_SLOT_DIR/slotN`): `bin/codeteam-slot` writes it through the slot's own fd
+  once a gated command has a slot, before it execs the tool. `pid` is the tool's, since execv keeps the pid. `tool` is the
+  wrapped tool's name (swift, cargo, xcodebuild). `worktree` is `git rev-parse --show-toplevel` of the build's folder,
+  looked up before the command queues for a slot; null when that fails. Ungated calls and nested calls
+  (`CODETEAM_SLOT_HELD`) take no slot and write nothing.
+- Warm lock `<git dir>/codeteam-warm.lock`: `share/claude-hooks/worktree-create.py` writes it through the held lock fd once
+  the detached warm has started. `pid` is the detached warm's (the `python -c` wrapper that runs `make warm`), `tool` is
+  `"warm"`, `worktree` is the new worktree.
+
+Best effort: any error building or writing a record is swallowed, and the build or warm goes on as it would without it.
+The one added wait is the slot writer's git lookup, capped at 2 s, which runs before the command queues, so never while
+it holds a slot. Nothing clears a record, so it outlives its holder. The flock stays the only truth for builders: `wait_for_warm` and
+`take_slot` never read the contents. A reader counts a record only while its `pid` is alive. The write is not atomic, so
+a reader can see an empty file or the previous holder's record for a moment; an empty, old-format or unreadable file
+means unknown. Readers never take, test or release either lock (settled S-15).
+
+Tests: `zone/tests/slot-record.sh`, `zone/tests/warm-lock-record.sh`.
