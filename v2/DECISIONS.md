@@ -879,3 +879,14 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
     - Alerts strip: when the screen height is known, at most `ALERT_ROWS` (6) alert lines are shown, and the strip stays at the bottom (render.py:16-17, 402, 431-433).
     - The live loop refreshes when `--interval` (2 s by default, app.py:41) has passed (app.py:146-151). Between refreshes it waits for a key for at most `POLL_S` (0.2 s, app.py:21-22, 155), and a key redraws at once (app.py:157-158). A refresh that raises is logged, and the last snapshot stays on screen (app.py:127-135).
     - Not taken: (a) dropping rows when narrow (spec: columns).
+97. **codegraph normalized, and an upstream-prs lane** (Bob, 2026-11-03). Orc-Codegraph was running upstream PR work
+    itself (request leads in workcrews/upstream-prs/_base, outside every lane's walls) on Sonnet xhigh: codegraph
+    had been left on the Oct 30 table when the blended roster reached the five v4 teams on Nov 1. Now: orchestrator
+    and designer Opus 5.5 xhigh, Kong Opus medium, lanes gpt-6.1-sol(high) with the 1M window (the v4 teams'
+    roster; codegraph has no v4 product yet, so its subagents keep their current agent files). A new function lane,
+    upstream-prs (owns docs/upstream; its lane folder is the existing workcrews/upstream-prs/, so its PR worktrees
+    there are inside its walls), coordinates our PRs to upstream (branches, restacks with proofs, pushes, bodies,
+    replies; code changes inside a PR are REQUESTs to the owning lane) and analyzes new upstream commits for
+    Orc-Codegraph's daily merge. Bob chose a lane over a ruling that kept PR mechanics with the orchestrator.
+    Designer-Codegraph restarted on its new model at once; the orchestrator keeps running until RS-3 is pushed and
+    handed over (a restart now would end its RS-3 lead), and starts on Opus at its next start.
