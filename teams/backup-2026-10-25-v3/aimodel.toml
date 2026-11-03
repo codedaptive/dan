@@ -1,0 +1,69 @@
+# codeteam manifest: the AI model lab, a lab supporting the Moot factory.
+# Folder layout and links are documented in ~/devlop/team-aimodel/README.md.
+product = "aimodel"
+mode = "lab"
+repo = "/Users/bob/devlop/team-aimodel/design/ai-model-lab-main"
+base = "main"
+lane_branch_prefix = "lane/"
+worktree_root = "~/devlop/team-aimodel"
+claude_source = "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x/.claude"
+orc_agent = "skippy-orchestrate"
+lane_agent = "bilby-coordinate"
+model = "claude-opus-5-5"
+# Lanes on Sonnet high from 2026-10-20 (Claude quota until Friday 14:00); Orc-Aimodel stays on Opus.
+lane_model = "claude-sonnet-5-5"
+lane_effort = "high"
+lane_coder = "bilby-lab"          # 2026-10-23: the lab agent (agents/bilby-lab.md), not moot's bilby-mid
+compact_window = 300000           # 2026-10-23: lanes compacted up to 35x a day at 200k
+orc_compact_window = 300000
+# Terminal profiles: orchestrator and assistants, lanes.
+leadership_profile = "Ocean"
+workcrew_profile = "Ocean"
+lane_permission_mode = "bypassPermissions"   # 2026-10-23: auto mode's classifier refused SSH and paid runs the lanes are there to do
+orc_permission_mode = "bypassPermissions"
+links = ["moot", "bench"]
+
+# Moot at integration, on branch pin/aimodel. Refresh with: codeteam repin aimodel.toml moot
+[env]
+MOOT_CHECKOUT = "{root}/moot/current"
+# Builds of the pinned MOOT go through xcodebuild with the shared compile cache, never swift build
+# into the pin (moot's scripts/moot-test reads it; a pin older than exchange 5094776393 ignores it).
+MOOT_SWIFT_XCODE = "1"
+
+# The clone lives in the team folder. The two non-Git support folders stay at their
+# known locations in ~/devlop (the lab's code names them by fixed path on both
+# machines); the team folder and every session folder link to them.
+[session_links]
+ai-model-lab-runs = "~/devlop/ai-model-lab-runs"
+ai-model-lab-scratchpad = "~/devlop/ai-model-lab-scratchpad"
+
+[root_links]
+ai-model-lab-runs = "~/devlop/ai-model-lab-runs"
+ai-model-lab-scratchpad = "~/devlop/ai-model-lab-scratchpad"
+
+[[pins]]
+name = "moot"
+repo = "/Users/bob/devlop/.repos/mootx01-ee.git"
+ref = "integration"
+
+# Lanes: function lanes over the whole repo.
+[[lanes]]
+name = "data"
+path = "."
+job = "Data: builds the training data and its labels."
+workdir = "~/devlop/ai-model-lab-runs/p1"
+
+[[lanes]]
+name = "training"
+path = "."
+job = "Training: trains the models mootai uses."
+
+[[lanes]]
+name = "testing"
+path = "."
+job = "Testing: tests the models and stress-tests mootai against the pinned Moot at moot/current. Refresh the pin with `codeteam repin` on this team's manifest before a run."
+
+[[lanes]]
+name = "research"
+path = "."
+job = "Research: explores new models as we learn of them."
