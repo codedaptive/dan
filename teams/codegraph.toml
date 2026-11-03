@@ -14,10 +14,12 @@ claude_source = "/Users/bob/devlop/team-codegraph/team/claude"
 orc_agent = "repo-orchestrator"
 lane_agent = "zone-coordinator"
 lane_coder = "zone-coordinator"
-model = "claude-sonnet-5-5"   # 2026-10-30 (Bob): back to his models.csv (decision 91); was Opus low / Sonnet xhigh from 15:00
-orc_model = "claude-sonnet-5-5"   # repo-orchestrator sonnet-5.5-xhigh
+model = "claude-opus-5-5"   # blended baseline roster (Bob, 2026-11-03: normalize codegraph with the v4 teams)
+orc_model = "claude-opus-5-5"   # repo-orchestrator opus-5.5-xhigh
 effort = "xhigh"
-lane_model = "claude-sonnet-5-5"   # zone-coordinator sonnet-5.5-high
+lane_model = "gpt-6.1-sol(high)"   # zone-coordinator sol-6.1-high via MiniLLM
+# gpt-* through MiniLLM: Claude Code assumes 200k (and caps subagents) unless told the real window.
+gpt_context_tokens = 1000000
 lane_effort = "high"
 lane_permission_mode = "bypassPermissions"
 orc_permission_mode = "bypassPermissions"
@@ -67,12 +69,18 @@ job = "Fleet, outside the fork's code: packaging and the pinned version (1.6.2-s
 # Bob, 2026-10-29: a designer, so Bob works in a quiet pane; every broadcast and lane report lands on Orc-Codegraph and
 # scrolls its pane. Forge's and moot's layout: the design checkout, shared with Orc-Codegraph (the codegraph CLI runs
 # from the global npm install, not from this checkout, so the base checkout is not live).
+[[lanes]]
+name = "upstream-prs"
+path = "."
+owns = ["docs/upstream"]
+job = "Upstream: (1) coordinates our pull requests to colbymchenry/codegraph: cuts pr/<feature> branches from upstream, cherry-picks each feature's squashes, does restacks with their tree and patch-id proofs, pushes, keeps PR bodies and replies current; a code change inside a PR is a REQUEST to the lane that owns that code (host, queries, resolution), whose commit this lane stacks; (2) analyzes new upstream commits: what changed, what conflicts with ours, what we need, and reports to Orc-Codegraph for the daily merge through integration. Its PR worktrees live under workcrews/upstream-prs/ (the _base checkout there is its). Reports go in docs/upstream/."
+
 [[assistants]]
 name = "Designer-Codegraph"
 role = "designer"
 agent = "repo-designer"
-model = "claude-opus-5-5"   # repo-designer opus-5.5-medium
-effort = "medium"
+model = "claude-opus-5-5"   # repo-designer opus-5.5-xhigh (blended roster)
+effort = "xhigh"
 job = "Designer: works with Bob on CodeGraph's design, the mission, specs and rulings; hands decisions to Orc-Codegraph in writing"
 tier = "design"
 permission_mode = "bypassPermissions"
