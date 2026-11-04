@@ -25,8 +25,11 @@
 #     once, then "A build share is free. Starting." when it is granted, and the tool runs.
 # 15. The runner codeteam-slot starts is never a descendant of the build: its ppid is 1, and killing the build's
 #     whole tree (the tool and its children) leaves the runner alive.
-# slow: 15 real codeteam-slot runs, each starting git, a python and a fake runner, plus the waits the checks prove (a 0.5 s grant delay, a 0.3 s
-# START_WAIT, runner stop and start between checks); 21 s on a machine at load 50+, the per-run process starts dominate.
+# 16. Kong F-1, env: a job the fallback claims when the runner never came alive has no env key (it is running, fallback true).
+# 17. Kong F-1, env: a queued slot job has env {} while the runner holds it (the runner drops env only when it starts the job).
+# 18. Kong F-1, env: a job the fallback claims after a stale heartbeat has no env key (it is running, fallback true).
+# slow: 18 real codeteam-slot runs, each starting git, a python and a fake runner, plus the waits the checks prove (a 0.5 s grant delay, a 0.3 s
+# START_WAIT, runner stop and start between checks); 22 s on a machine at load 50+, the per-run process starts dominate.
 set -u
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 py=/opt/homebrew/bin/python3
@@ -38,6 +41,13 @@ fail=0
 ok()  { echo "ok   $1"; }
 bad() { echo "FAIL $1: $2"; fail=1; }
 
+# tm_stub DIR EXIT: a stub tmutil in DIR that appends its argv to $tmp/tm.log and exits EXIT. Every PATH here puts a stub
+# ahead of /usr/bin, so no run touches the real Time Machine.
+tm_stub() {
+  printf '#!/bin/sh\necho "$*" >> "%s"\nexit %s\n' "$tmp/tm.log" "$2" > "$1/tmutil"
+  chmod +x "$1/tmutil"
+}
+
 proj="$tmp/team-x/proj"
 mkdir -p "$proj" "$tmp/stub" "$tmp/fake" "$tmp/bin" "$Q"
 chmod 700 "$Q"
@@ -46,6 +56,7 @@ gitdir="$(git -C "$proj" rev-parse --path-format=absolute --git-dir)"
 # The tool stand-in: its pid, the session flag, the jobs count, and its start time (epoch, from python).
 printf '#!/bin/sh\necho "pid=$$"\necho "held=${CODETEAM_SLOT_HELD:-unset}"\necho "jobs=${CARGO_BUILD_JOBS:-unset}"\necho "t=$(%s -c "import time; print(time.time())")"\nexit 7\n' "$py" > "$tmp/stub/cargo"
 chmod +x "$tmp/stub/cargo"
+tm_stub "$tmp/stub" 0
 # A dead runner: exits at once, never takes the lock.
 printf '#!/bin/sh\nexit 0\n' > "$tmp/fake/dead"
 chmod +x "$tmp/fake/dead"
@@ -148,6 +159,12 @@ fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)' "$Q/.runner.lock" 2>/dev/null || 
 job_field() {
   "$py" -I -c 'import json, sys
 print(json.dumps(json.load(open(sys.argv[1])).get(sys.argv[2], "<missing>")))' "$1" "$2" 2>/dev/null || echo "<unreadable>"
+}
+
+# job_has JOB_FILE KEY: True or False, whether the job file has KEY at all.
+job_has() {
+  "$py" -I -c 'import json, sys
+print(sys.argv[2] in json.load(open(sys.argv[1])))' "$1" "$2" 2>/dev/null || echo "<unreadable>"
 }
 
 # newest_job: the job file in Q with the latest submitted time, or nothing.
@@ -344,6 +361,7 @@ stop_runner
 mkdir -p "$tmp/stub2"
 printf '#!/bin/sh\necho "pid=$$"\nexec sleep 30\n' > "$tmp/stub2/cargo"
 chmod +x "$tmp/stub2/cargo"
+tm_stub "$tmp/stub2" 0
 set_ctl '{"hold":[],"delay":0}'
 : > "$tmp/fake/pids"
 (cd "$proj" && exec env -i $ENVBASE PATH="$tmp/stub2:$path" "$slot" cargo build) >"$tmp/c15.out" 2>"$tmp/c15.err" &
@@ -359,6 +377,44 @@ sleep 0.3
 if [ -n "$tool_pid" ] && [ -n "$runner" ] && [ "$ppid" = 1 ] && kill -0 "$runner" 2>/dev/null; then
   ok "the runner the build started has ppid 1 and survives a kill of the build's tree"
 else bad "the runner the build started has ppid 1 and survives a kill of the build's tree" "tool $tool_pid, runner [$runner], runner ppid [$ppid], alive $(kill -0 "${runner:-0}" 2>&1 && echo yes || echo no)"; fi
+
+# 16. Kong F-1, env: the runner never came alive, the fallback claims the job: the job has no env key.
+stop_runner
+EXTRA="CODETEAM_SESSION=s1 CODETEAM_BUILDQ=$tmp/fake/dead"
+slot_run "$tmp/c16.out" "$tmp/c16.err" "$proj" cargo build; rc=$?
+jf="$(newest_job)"
+if [ "$rc" = 7 ] && grep -q 'build queue unavailable' "$tmp/c16.err" && grep -q '^pid=' "$tmp/c16.out" \
+   && [ "$(job_field "$jf" state)" = '"running"' ] && [ "$(job_field "$jf" fallback)" = true ] \
+   && [ "$(job_has "$jf" env)" = False ]; then
+  ok "a fallback claim on a runner that never came alive drops the job's env key"
+else bad "a fallback claim on a runner that never came alive drops the job's env key" "exit $rc, job [$jf], has env $(job_has "$jf" env), state $(job_field "$jf" state), fallback $(job_field "$jf" fallback)"; fi
+
+# 17. Kong F-1, env: a queued slot job still has env {} while the runner holds it.
+stop_runner
+start_runner '{"hold":["*"],"delay":0}'
+EXTRA="CODETEAM_SESSION=s1"
+bounded 3 "$tmp/c17.out" "$tmp/c17.err" "$proj" env -i $ENVBASE $EXTRA "$slot" cargo build &
+b17=$!
+i=0; until [ "$(job_field "$(newest_job)" state)" = '"queued"' ] && [ "$(job_field "$(newest_job)" position)" = 1 ] || [ "$i" -gt 60 ]; do i=$((i + 1)); sleep 0.05; done
+jf="$(newest_job)"
+queued_env="$(job_field "$jf" env)"
+set_ctl '{"hold":[],"delay":0}'
+wait "$b17"; rc=$?
+if [ "$rc" = 7 ] && [ "$queued_env" = '{}' ]; then
+  ok "a queued slot job has env {} while the runner holds it"
+else bad "a queued slot job has env {} while the runner holds it" "exit $rc, job [$jf], queued env [$queued_env], stderr [$(cat "$tmp/c17.err")]"; fi
+
+# 18. Kong F-1, env: a stale heartbeat, the fallback claims the job: the job has no env key.
+stop_runner
+start_runner '{"hold":["*"],"beat":"stale"}'
+EXTRA="CODETEAM_SESSION=s1"
+slot_run "$tmp/c18.out" "$tmp/c18.err" "$proj" cargo build; rc=$?
+jf="$(newest_job)"
+if [ "$rc" = 7 ] && grep -q 'build queue unavailable' "$tmp/c18.err" && grep -q '^pid=' "$tmp/c18.out" \
+   && [ "$(job_field "$jf" state)" = '"running"' ] && [ "$(job_field "$jf" fallback)" = true ] \
+   && [ "$(job_has "$jf" env)" = False ]; then
+  ok "a fallback claim after a stale heartbeat drops the job's env key"
+else bad "a fallback claim after a stale heartbeat drops the job's env key" "exit $rc, job [$jf], has env $(job_has "$jf" env), state $(job_field "$jf" state), fallback $(job_field "$jf" fallback)"; fi
 
 stop_runner
 exit $fail

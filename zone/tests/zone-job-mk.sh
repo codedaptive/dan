@@ -2,8 +2,9 @@
 # zone/tests/zone-job-mk.sh: zone.mk's zone-test and zone-test-one submit to the build queue (#1189),
 # run through make, with the real zone.mk and this checkout's zone-tool, against a fake runner this
 # test writes (zone-job.sh checks the verbs themselves). Each check has its own scratch repo, queue
-# and runner, and the checks run side by side. No real runner, no live queue.
-# slow: six make runs, each with a submit, a runner and the job's own zone-tool test: 6 s wall at load 65 (2.8 s CPU).
+# and runner, and the checks run side by side. No real runner, no live queue; a stub tmutil first on the PATH
+# (zone/docs/TESTING.md), so no check reaches the real Time Machine.
+# slow: seven make runs, each with a submit, a runner and the job's own zone-tool test: 4 s wall (2.5 s CPU).
 # ZONE_MK may be set from outside to run these checks against another zone.mk.
 #  01 zone-test-one submits class dev; with ZONE_JOB_WAIT=0 make returns only once the job is done
 #     (the summary says PASS, and the job file reads done).
@@ -14,12 +15,13 @@
 #  05 a failing test with ZONE_JOB_WAIT=0: make fails with zone-tool's exit 1 and the summary says FAIL.
 #  06 no ZONE_JOB_WAIT given (its default, auto, with no shell limit set): make waits for the job and
 #     returns its result.
+#  07 Kong F-1, Time Machine: zone-test-one creates the queue Q, and the stub tmutil is called once, with argv "addexclusion <Q>".
 set -u
 unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES MAKEFILES CODETEAM_ZONE CODETEAM_OWNS DIR \
-      GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE ZONE ZONE_ROOT ZONE_TOOL ZONE_TEST ZONE_TEST_FLAGS
+      GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE ZONE ZONE_ROOT ZONE_TOOL ZONE_TEST ZONE_TEST_FLAGS \
+      CODETEAM_BUILDQ_TICKET CODETEAM_SLOT_HELD
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 ZONE_MK="${ZONE_MK:-$here/zone/zone.mk}"
-P=/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
 PY=/opt/homebrew/bin/python3
 tmp="$(mktemp -d /tmp/zone-job-mk.XXXXXX)"
 trap 'kill $(jobs -p) $(cat "$tmp"/c*/pids 2>/dev/null) 2>/dev/null; rm -rf "$tmp"' EXIT
@@ -27,7 +29,17 @@ export GIT_CEILING_DIRECTORIES="$tmp"
 mkdir -p "$tmp/home"
 res="$tmp/results"; mkdir -p "$res"
 FAKE="$tmp/fake-runner.py"
-NUMS="01 02 03 04 05 06"
+NUMS="01 02 03 04 05 06 07"
+# Time Machine stub (zone/docs/TESTING.md): a stub tmutil first on the PATH of every make and zone-tool call. It appends its argv to $TMUTIL_LOG and
+# exits 0, so no check reaches the real Time Machine.
+P="$tmp/stub:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+mkdir -p "$tmp/stub"
+cat > "$tmp/stub/tmutil" <<'SH'
+#!/bin/sh
+echo "$*" >> "$TMUTIL_LOG"
+exit 0
+SH
+chmod +x "$tmp/stub/tmutil"
 
 cat > "$FAKE" <<'PY'
 # Fake build-queue runner for zone-job-mk.sh. argv[1]: run (starts queued run jobs, one at a time, and
@@ -115,7 +127,7 @@ PY
 
 # make in this check's repo, through zone.mk, with this checkout's zone-tool and the check's queue and runner.
 mk() {
-  env -i PATH="$P" HOME="$tmp/home" TMPDIR="$tmp" GIT_CEILING_DIRECTORIES="$tmp" MAKEFILES="$ZONE_MK" \
+  env -i PATH="$P" HOME="$tmp/home" TMPDIR="$tmp" GIT_CEILING_DIRECTORIES="$tmp" MAKEFILES="$ZONE_MK" TMUTIL_LOG="$c/tmutil.log" \
     CODETEAM_HOME="$here" CODETEAM_ZONE=pkg CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ="$BQ" \
     CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=1 CODETEAM_BUILDQ_START_WAIT=10 CODETEAM_BUILDQ_STALE=2 \
     /usr/bin/make --no-print-directory -C "$R" "$@"
@@ -185,6 +197,12 @@ case_06() {
   run m mk zone-test-one DIR=pkg ZONE_TEST_ONE_CMD=true
   eq "make exit 0" "$rc" 0
   ck "the summary: zone-test: PASS (exit 0)" grep -q '^zone-test: PASS (exit 0)' "$c/m.out"
+}
+
+case_07() {
+  mkbq run
+  run m mk zone-test-one DIR=pkg ZONE_TEST_ONE_CMD=true ZONE_JOB_WAIT=0
+  eq "make creates the queue: one tmutil call, addexclusion <Q>" "$(cat "$c/tmutil.log" 2>/dev/null)" "addexclusion $Q"
 }
 
 mkdir -p "$tmp/template/pkg" && echo a > "$tmp/template/pkg/a.txt" \

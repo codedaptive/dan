@@ -1,12 +1,12 @@
 #!/bin/bash
-# slow: 17 scenarios run side by side, each with several Python and stub-process starts, jobs of 0.2 to 3 s and a one-second idle exit; it takes 8 to 10 s at load 70 to 76 (7.5 s of CPU)
+# slow: 21 scenarios run side by side, each with several Python and stub-process starts, jobs of 0.2 to 3 s and a one-second idle exit; it takes 6 s (8.1 s of CPU)
 # zone/tests/buildq-sched.sh: bin/codeteam-buildq decides which job starts, and in what order (contract sections
 # 1 to 3 and rulings 1, 2, 7, 8, 11, 12; SPEC-build-queue acceptance 3, 4 and 5). Each scenario is a folder under a
 # scratch dir with its own queue, load file, worktree and records. A job's tool is a stub that appends one marker
 # line when it starts, sleeps, writes its record and exits. The scenarios run side by side; each one drives the
 # runner (once, or in a loop until idle) and takes snapshots of its queue; then one checker reads the snapshots.
 # Nothing here reads ~/devlop/codeteam: every runner runs under env -i with CODETEAM_QUEUE_DIR set to its scratch queue.
-#  1. A finished run job's file has every S-16 field plus state, cost, estimated_start and position.
+#  1. A finished run job's file has every S-16 field but env, plus state, cost, estimated_start and position, and no env key.
 #  2. A finished run job reads done, exit 0 and result PASS from its record; no record existed at its start.
 #  3. The job's command runs once: one marker line.
 #  4. No temporary job file is left, and every job file parses.
@@ -57,6 +57,18 @@
 # 49. Once those jobs start, hold is null.
 # 50. A queue.toml with `classes = 3`, `budget = "x"` and `load_max = [1]` gives every key its default: the runner
 #     starts jobs on the default budget of 6, and a job file missing its keys is skipped and left as it was.
+# 51. A running run job has no env key (the runner drops it when the job starts).
+# 52. A running slot job has no env key.
+# 53. A run job whose tool cannot start is broken, with a reason and no env key.
+# 54. A run job whose child exits 0 with no fresh record is broken: "process gone without a fresh record".
+# 55. A child whose log has the already-recorded line, and whose record is older than its start, is done: answered,
+#     PASS from the record, no history line.
+# 56. A child whose log has the restamp line, and whose record is fresh, is done: answered, PASS, no history line.
+# 57. The runner that creates the queue folder runs tmutil addexclusion on it, exactly once, with the folder's path.
+# 58. A queue folder that already exists is not excluded again.
+# 59. A failing tmutil prints one stderr line naming the queue folder, and the runner still runs the jobs.
+# 60. Fifty finished job files and two queued dev jobs: one --once starts both queued jobs.
+# The stub tmutil (below) records its argv in $tmp/tmutil.log. No check reads the real Time Machine settings.
 set -u
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 runner="$here/bin/codeteam-buildq"
@@ -82,11 +94,12 @@ import sys
 import time
 
 PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
-S16 = ["ticket", "kind", "class", "key", "command", "worktree", "env", "team", "session", "submitted",
+S16 = ["ticket", "kind", "class", "key", "command", "worktree", "team", "session", "submitted",
        "started", "finished", "pid", "state", "record", "cost", "estimated_start", "warm_lock", "test_flags",
        "tool", "record_mtime", "exit", "result", "reason", "fallback", "position"]
 HEARTBEAT = ["pid", "beat", "budget", "used", "load", "load_max", "swap", "swap_max", "load_hold", "swap_hold"]
 SNAP = ""
+TM = ""
 
 
 def write_json(path, obj):
@@ -147,6 +160,28 @@ def many(prefix, count, sleep, cls):
                         "submitted": 1000 + i, "sleep": float(sleep)} for i in range(1, int(count) + 1)])
 
 
+def donejobs(sc, count):
+    """Writes count finished run jobs (F01, F02, ...) into scenario folder sc's queue, finished just now."""
+    q = os.path.join(sc, "run", "queue")
+    now = time.time()
+    for i in range(1, int(count) + 1):
+        t = "F%02d" % i
+        write_json(os.path.join(q, t + ".json"), {
+            "ticket": t, "kind": "run", "class": "dev", "key": "k-" + t, "command": ["x"], "worktree": sc,
+            "team": "team-a", "submitted": now - 100, "started": now - 90, "finished": now, "pid": None,
+            "state": "done", "exit": 0, "result": "PASS", "record": None, "reason": None, "fallback": False,
+        })
+
+
+def tm_lines():
+    """The argv lines the stub tmutil has recorded, one per call."""
+    try:
+        with open(TM) as f:
+            return f.read().splitlines()
+    except OSError:
+        return []
+
+
 def snap(name, sc, extra):
     """Writes the queue as the runner left it: jobs, file modes, heartbeat, markers, liveness of job pids."""
     q = os.path.join(sc, "run", "queue")
@@ -170,6 +205,8 @@ def snap(name, sc, extra):
         with open(os.path.join(md, t)) as f:
             marks[t] = f.read().splitlines()
     out["marks"] = marks
+    hist = os.path.join(sc, "run", "queue-history.jsonl")
+    out["history"] = [json.loads(line) for line in open(hist)] if os.path.exists(hist) else []
     out["alive"] = {t: alive(j.get("pid")) for t, j in out.get("jobs", {}).items()}
     out.update(dict(kv.split("=", 1) for kv in extra))
     dest = os.path.join(os.path.dirname(sc), "snap")
@@ -214,6 +251,7 @@ def c01():
     j = job(S("basic"), "T1")
     missing = [k for k in S16 if k not in j]
     need(not missing, "missing " + ", ".join(missing))
+    need("env" not in j, "the done job still has env")
 
 
 def c02():
@@ -498,6 +536,72 @@ def c50():
     need(job(s, "BAD") == {"ticket": "BAD"}, "the malformed job file became %r" % job(s, "BAD"))
 
 
+def c51():
+    j = job(S("env"), "R")
+    need(j["state"] == "running" and "env" not in j, "state %r, env present %r" % (j["state"], "env" in j))
+
+
+def c52():
+    j = job(S("env"), "S")
+    need(j["state"] == "running" and "env" not in j, "state %r, env present %r" % (j["state"], "env" in j))
+
+
+def c53():
+    j = job(S("env"), "B")
+    need(j["state"] == "broken" and "env" not in j and isinstance(j.get("reason"), str) and j["reason"],
+         "state %r, env present %r, reason %r" % (j["state"], "env" in j, j.get("reason")))
+
+
+def c54():
+    j = job(S("settle"), "SIL")
+    need(j["state"] == "broken" and "process gone without a fresh record" in (j.get("reason") or ""),
+         "state %r, reason %r" % (j["state"], j.get("reason")))
+
+
+def answered_from_record(s, t):
+    j = job(s, t)
+    need(j["state"] == "done" and j.get("answered") is True and j.get("result") == "PASS" and j.get("exit") == 0,
+         "state %r, answered %r, result %r, exit %r" % (j["state"], j.get("answered"), j.get("result"), j.get("exit")))
+    hist = [h for h in s["history"] if h.get("hkey") == "k-" + t]
+    need(not hist, "a history line was written: %r" % hist)
+
+
+def c55():
+    answered_from_record(S("settle"), "ANS")
+
+
+def c56():
+    answered_from_record(S("settle"), "RST")
+
+
+def c57():
+    want = "addexclusion " + os.path.join(os.path.dirname(SNAP), "mode", "run", "queue")
+    n = tm_lines().count(want)
+    need(n == 1, "%d calls with %r; tmutil lines %r" % (n, want, tm_lines()))
+
+
+def c58():
+    q = os.path.join(os.path.dirname(SNAP), "basic", "run", "queue")
+    hits = [line for line in tm_lines() if line.endswith(q)]
+    need(not hits, "tmutil was called for a queue folder that existed: %r" % hits)
+
+
+def c59():
+    q = os.path.join(os.path.dirname(SNAP), "fail", "run", "queue")
+    with open(os.path.join(os.path.dirname(SNAP), "fail", "tmutil.err")) as f:
+        err = f.read().splitlines()
+    need(len(err) == 1 and ("could not exclude %s from Time Machine" % q) in err[0], "stderr %r" % err)
+    s = S("fail")
+    need(job(s, "X1")["state"] == "done" and len(s["marks"].get("X1", [])) == 1,
+         "X1 %r, marker lines %r" % (job(s, "X1")["state"], s["marks"].get("X1")))
+
+
+def c60():
+    s = S("done50")
+    done = [t for t, j in s["jobs"].items() if j.get("state") == "done"]
+    need(running(s) == ["Q1", "Q2"] and len(done) == 50, "running %r, done %d" % (running(s), len(done)))
+
+
 CHECKS = [
     (1, "a finished run job has every S-16 field plus state, cost, estimated_start and position", c01),
     (2, "a finished run job reads done, exit 0, result PASS from its record; no record at its start", c02),
@@ -549,6 +653,16 @@ CHECKS = [
     (48, "a dev job held by swap has hold swap", c48),
     (49, "hold is null once the job starts", c49),
     (50, "a wrong-typed queue.toml gives defaults, and a job file missing its keys is skipped", c50),
+    (51, "a running run job has no env key", c51),
+    (52, "a running slot job has no env key", c52),
+    (53, "a run job whose tool cannot start is broken, with a reason and no env key", c53),
+    (54, "a child that exits 0 with no fresh record is broken: process gone without a fresh record", c54),
+    (55, "a child answering from an older record is done: answered, PASS, no history line", c55),
+    (56, "a child answering with a restamp is done: answered, PASS, no history line", c56),
+    (57, "the runner that creates the queue folder excludes it from Time Machine once: addexclusion <Q>", c57),
+    (58, "a queue folder that exists is not excluded again", c58),
+    (59, "a failing tmutil prints one stderr line naming the queue folder; the jobs still run", c59),
+    (60, "fifty finished job files and two queued dev jobs: one --once starts both", c60),
 ]
 
 
@@ -573,14 +687,37 @@ if __name__ == "__main__":
         print(many(*args))
     elif cmd == "snap":
         snap(args[0], args[1], args[2:])
+    elif cmd == "done":
+        donejobs(args[0], args[1])
     elif cmd == "reap":
         reap(args[0])
     elif cmd == "check":
         SNAP = args[0]
+        TM = args[1]
         sys.exit(check())
 PY
 
 mkdir -p "$tmp/stub"
+# Time Machine is never touched: a stub tmutil (first on PATH) records its argv in $tmp/tmutil.log and exits 0.
+cat > "$tmp/stub/tmutil" <<SH
+#!/bin/sh
+printf '%s\n' "\$*" >> "$tmp/tmutil.log"
+exit 0
+SH
+chmod +x "$tmp/stub/tmutil"
+# Tools for the child-exit checks: one writes nothing, one answers from an older record, one restamps its record.
+printf '#!/bin/sh\nexit 0\n' > "$tmp/stub/zone-silent"
+printf '#!/bin/sh\necho "zone-test: PASS at 12:00 already recorded for this exact code; not run again"\nexit 0\n' \
+  > "$tmp/stub/zone-answer-old"
+cat > "$tmp/stub/zone-restamp" <<'SH'
+#!/bin/sh
+while [ $# -gt 0 ] && [ "$1" != "--" ]; do shift; done
+[ $# -gt 0 ] && shift
+echo "zone-test: PASS at 12:00 already recorded; nothing these tests touch has changed since; not run again"
+printf '{"result": "PASS", "exit": 0, "cpu_seconds": 1, "seconds": 1}\n' > "$3"
+exit 0
+SH
+chmod +x "$tmp/stub/zone-silent" "$tmp/stub/zone-answer-old" "$tmp/stub/zone-restamp"
 # The job's tool: `test [flags] -- SECONDS MARK RECORD [EXIT]`. Its marker line is written when it starts: the
 # ticket the runner gave it, the held flag, FOO from the submitter's environment, cwd, pid and nice.
 cat > "$tmp/stub/zone-tool" <<'SH'
@@ -857,6 +994,52 @@ sc_cfg() {
   snap cfg "$sc"
 }
 
+sc_env() {
+  trap - EXIT
+  local sc="$tmp/env" live
+  newsc "$sc"
+  live="$( ( sleep 30 >/dev/null 2>&1 & echo $! ) )"
+  pyl mkjobs "$sc" "[{\"ticket\":\"R\",\"submitted\":1000,\"sleep\":3},{\"ticket\":\"B\",\"submitted\":1001,\"tool\":\"$sc/nonexistent\"},{\"ticket\":\"S\",\"kind\":\"slot\",\"tool\":\"cargo\",\"command\":[\"cargo\",\"build\"],\"key\":\"slot cargo\",\"record\":null,\"env\":{},\"submitted\":1002,\"pid\":$live}]"
+  once "$sc"
+  snap env "$sc"
+  kill "$live" 2>/dev/null
+}
+
+sc_settle() {
+  trap - EXIT
+  local sc="$tmp/settle"
+  newsc "$sc"
+  printf '{"result": "PASS", "exit": 0, "cpu_seconds": 1, "seconds": 1}\n' > "$sc/records/ANS.json"
+  printf '{"result": "PASS", "exit": 0, "cpu_seconds": 1, "seconds": 1}\n' > "$sc/records/RST.json"
+  pyl mkjobs "$sc" "[{\"ticket\":\"SIL\",\"tool\":\"$tmp/stub/zone-silent\",\"submitted\":1000},{\"ticket\":\"ANS\",\"tool\":\"$tmp/stub/zone-answer-old\",\"submitted\":1001},{\"ticket\":\"RST\",\"tool\":\"$tmp/stub/zone-restamp\",\"submitted\":1002}]"
+  loop "$sc"
+  snap settle "$sc"
+}
+
+sc_fail() {
+  trap - EXIT
+  local sc="$tmp/fail"
+  mkdir -p "$sc/wt" "$sc/marks" "$sc/records" "$sc/run"
+  printf '0.5\n0\n' > "$sc/load"
+  mkdir -p "$tmp/stubfail"
+  printf '#!/bin/sh\necho "refused" >&2\nexit 1\n' > "$tmp/stubfail/tmutil"
+  chmod +x "$tmp/stubfail/tmutil"
+  RUNENV="PATH=$tmp/stubfail:$path" once "$sc" 2> "$sc/tmutil.err"
+  pyl mkjobs "$sc" '[{"ticket":"X1","submitted":1000,"sleep":0.2}]'
+  RUNENV="PATH=$tmp/stubfail:$path" loop "$sc" 2> "$sc/loop.err"
+  snap fail "$sc"
+}
+
+sc_done50() {
+  trap - EXIT
+  local sc="$tmp/done50"
+  newsc "$sc"
+  pyl done "$sc" 50
+  pyl mkjobs "$sc" '[{"ticket":"Q1","team":"team-a","submitted":1000,"sleep":3},{"ticket":"Q2","team":"team-b","submitted":1001,"sleep":3}]'
+  once "$sc"
+  snap done50 "$sc"
+}
+
 sc_basic &
 sc_order &
 sc_cfg &
@@ -874,7 +1057,11 @@ sc_swap &
 sc_warm &
 sc_one &
 sc_mode &
+sc_env &
+sc_settle &
+sc_fail &
+sc_done50 &
 wait
 
-pyl check "$tmp/snap"
+pyl check "$tmp/snap" "$tmp/tmutil.log"
 exit $?

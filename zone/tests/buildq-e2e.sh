@@ -1,5 +1,5 @@
 #!/bin/bash
-# slow: each step waits out a real runner's one-second idle exit, and the jobs sleep 1 to 2 s, so the run takes about 8 s
+# slow: each step waits out a real runner's one-second idle exit, and the jobs sleep 1 to 2 s, so the run takes 13 s (2.4 s of CPU)
 # zone/tests/buildq-e2e.sh: the real runner, `zone-tool job` and codeteam-slot together, on a scratch git repo
 # (SPEC-build-queue acceptance 1, 2 and 7; contract sections 4 and 5). Every command runs under env -i with the stub
 # PATH and the scratch queue: no live queue or record is touched.
@@ -12,6 +12,8 @@
 #     tool runs with CODETEAM_SLOT_HELD=1 and exits 0.
 #  5. The same build inside a job (a run job whose command calls codeteam-slot) passes straight through: no slot job
 #     file is written, and the tool runs under the job's ticket.
+#  6. A run job the real runner starts has no env key while it runs, and none once it is done.
+# Time Machine is never touched: a stub tmutil (first on PATH) records its argv and exits 0.
 set -u
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 zt="$here/bin/zone-tool"
@@ -39,6 +41,13 @@ trap cleanup EXIT
 mkdir -p "$tmp/stub" "$tmp/slots" "$tmp/run/queue" "$repo"
 printf 'budget = 1\n' > "$tmp/run/queue.toml"
 printf '0.5\n0\n' > "$tmp/load"
+# The stub tmutil (first on PATH) records its argv and exits 0; no run touches the real Time Machine settings.
+cat > "$tmp/stub/tmutil" <<SH
+#!/bin/sh
+printf '%s\n' "\$*" >> "$tmp/tmutil.log"
+exit 0
+SH
+chmod +x "$tmp/stub/tmutil"
 # The stub cargo: records what ran, and the ticket it ran under.
 cat > "$tmp/stub/cargo" <<SH
 #!/bin/sh
@@ -63,6 +72,14 @@ for f in glob.glob(sys.argv[1] + "/*.json"):
         continue
     print(d.get("kind"), d.get("class"), d.get("ticket"))' "$tmp/run/queue"
 }
+# jf TICKET: prints the job file's state, then "env" when the file still has an env key (nothing if it has no file).
+jf() {
+  "$py" -I -c 'import json, sys
+d = json.load(open(sys.argv[1]))
+print(d.get("state"), "env" in d and "env" or "-")' "$tmp/run/queue/$1.json" 2>/dev/null
+}
+# in_state TICKET STATE: the job file is in STATE.
+in_state() { [ "$(jf "$1" | cut -d' ' -f1)" = "$2" ]; }
 # has TEXT FIXED: TEXT contains the fixed string FIXED.
 has() { printf '%s\n' "$1" | grep -qF "$2"; }
 # within SECS COMMAND...: retries COMMAND every 0.1 s until it succeeds or SECS have passed. The clock bounds it, not a
@@ -168,6 +185,19 @@ if [ -n "$t5" ] && [ "$rc5" = 0 ] && [ "$s_before" = "$s_after" ] && grep -qF "t
   ok "5 a build inside a job passes straight through, under the job's ticket"
 else
   bad "5 a build inside a job passes straight through, under the job's ticket" "job $t5, exit $rc5, output [$out5], slot jobs $s_before then $s_after"
+fi
+
+# 6. A real start: the job is running with no env key, and done with none.
+t6="$(ztool job submit --class dev --key e2e-six -- sh -c 'sleep 2; echo six')"
+within 5 in_state "$t6" running
+running_jf="$(jf "$t6")"
+out6="$(ztool job wait "$t6" --max 8)"
+rc6=$?
+done_jf="$(jf "$t6")"
+if [ "$running_jf" = "running -" ] && [ "$rc6" = 0 ] && [ "$done_jf" = "done -" ]; then
+  ok "6 a run job the real runner starts has no env key while running, and none when done"
+else
+  bad "6 a run job the real runner starts has no env key while running, and none when done" "running [$running_jf], wait exit $rc6, done [$done_jf], output [$out6]"
 fi
 
 exit $fail

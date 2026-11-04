@@ -1,5 +1,5 @@
 #!/bin/bash
-# slow: 10 scenarios run side by side, each with several Python and stub-process starts; some wait out a real job of 0.8 to 1 s, a runner's one-second idle exit or a dead pid made to age 0.3 s; it takes 7 to 8 s at load 70 to 76 (3.2 s of CPU)
+# slow: 12 scenarios run side by side, each with several Python and stub-process starts; some wait out a real job of 0.8 to 1 s, a runner's one-second idle exit or a dead pid made to age 0.3 s; it took 4 s at load 22 to 50 and 7 to 8 s at load 70 to 76 (3.6 s of CPU)
 # zone/tests/buildq-restart.sh: the runner can die and come back, and it settles every job it finds from the files
 # alone (contract section 3 reconcile, rulings 5, 9 and 10; SPEC-build-queue acceptance 6). Each scenario is a folder
 # under a scratch dir with its own queue. Running jobs are stub zone-tools (see buildq-sched.sh); a pid the scenario
@@ -25,6 +25,18 @@
 # 16. The same slot-timeout leaves a running slot job whose command has no test word alone.
 # 17. A slot-timeout on a build that is the runner's own parent (the runner was started by it) stops that build,
 #     and the runner lives on and finishes another running job done: the tree kill never reaches the runner.
+# 18. A slot-timeout stops a running slot job whose command is `xcodebuild test-without-building` (a word that begins
+#     with test).
+# 19. An adopted running job whose pid is gone without a record is broken: "process gone without a fresh record".
+# 20. An adopted job whose log has the already-recorded line, and whose record is older than its start, is done:
+#     answered, PASS from the record, no history line.
+# 21. An adopted job whose log has the restamp line, and whose record is fresh, is done: answered, no history line.
+# 22. An adopted running job has no env key after the restarted runner's first decision.
+# 23. An adopted job whose log has the already-recorded line only after other output (not zone-tool's own first
+#     line), with an older PASS record, is broken: process gone without a fresh record, not answered.
+# 24. An adopted job whose log has --single's wait line first and the already-recorded line second, with an older
+#     PASS record, is done: answered, PASS, no history line.
+# Time Machine is never touched: a stub tmutil (first on PATH) stands in for it, as in buildq-sched.sh.
 set -u
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 runner="$here/bin/codeteam-buildq"
@@ -128,6 +140,8 @@ def snap(name, sc, extra):
         with open(os.path.join(md, t)) as f:
             marks[t] = f.read().splitlines()
     out["marks"] = marks
+    hist = os.path.join(sc, "run", "queue-history.jsonl")
+    out["history"] = [json.loads(line) for line in open(hist)] if os.path.exists(hist) else []
     out["alive"] = {t: alive(j.get("pid")) for t, j in out.get("jobs", {}).items()}
     out.update(dict(kv.split("=", 1) for kv in extra))
     dest = os.path.join(os.path.dirname(sc), "snap")
@@ -272,6 +286,49 @@ def c17():
     need(job(s, "RJ")["state"] == "done" and job(s, "RJ")["exit"] == 0, "RJ %r" % job(s, "RJ")["state"])
 
 
+def c18():
+    s = S("r9")
+    j = job(s, "XT")
+    need(s["alive"]["XT"] is False and "slot-timeout" in (j.get("reason") or ""),
+         "alive %r, reason %r" % (s["alive"]["XT"], j.get("reason")))
+
+
+def c19():
+    j = job(S("r3"), "G1")
+    need("process gone without a fresh record" in (j.get("reason") or ""), "reason %r" % j.get("reason"))
+
+
+def answered_from_record(s, t):
+    j = job(s, t)
+    need(j["state"] == "done" and j.get("answered") is True and j.get("result") == "PASS" and j.get("exit") == 0,
+         "state %r, answered %r, result %r, exit %r" % (j["state"], j.get("answered"), j.get("result"), j.get("exit")))
+    hist = [h for h in s["history"] if h.get("hkey") == "k-" + t]
+    need(not hist, "a history line was written: %r" % hist)
+
+
+def c20():
+    answered_from_record(S("r12"), "AA")
+
+
+def c21():
+    answered_from_record(S("r12"), "AR")
+
+
+def c23():
+    j = job(S("r12"), "AX")
+    need(j["state"] == "broken" and not j.get("answered") and "without a fresh record" in (j.get("reason") or ""),
+         "state %r, answered %r, reason %r" % (j["state"], j.get("answered"), j.get("reason")))
+
+
+def c24():
+    answered_from_record(S("r12"), "AW")
+
+
+def c22():
+    j = job(S("r11"), "AE")
+    need(j["state"] == "running" and "env" not in j, "state %r, env present %r" % (j["state"], "env" in j))
+
+
 CHECKS = [
     (1, "a killed runner's running job is adopted: same pid, done with its record (PASS, exit 0)", c01),
     (2, "the queued jobs run after the restart", c02),
@@ -290,6 +347,13 @@ CHECKS = [
     (15, "slot-timeout stops a running test slot job (over slot-timeout)", c15),
     (16, "slot-timeout leaves a running slot job with no test word alone", c16),
     (17, "a slot-timeout on the build that started the runner stops it, not the runner", c17),
+    (18, "slot-timeout stops a running xcodebuild test-without-building job (a test word)", c18),
+    (19, "an adopted job whose pid is gone without a record is broken: without a fresh record", c19),
+    (20, "an adopted job answered from an older record is done: answered, PASS, no history line", c20),
+    (21, "an adopted job answered with a restamp is done: answered, PASS, no history line", c21),
+    (22, "an adopted running job has no env key after the first decision", c22),
+    (23, "an answered line after other output is not zone-tool's: broken, not answered", c23),
+    (24, "an answered line after --single's wait line is zone-tool's: done, answered", c24),
 ]
 
 
@@ -320,6 +384,13 @@ if __name__ == "__main__":
 PY
 
 mkdir -p "$tmp/stub" "$tmp/slot"
+# Time Machine is never touched: a stub tmutil (first on PATH) records its argv and exits 0.
+cat > "$tmp/stub/tmutil" <<SH
+#!/bin/sh
+printf '%s\n' "\$*" >> "$tmp/tmutil.log"
+exit 0
+SH
+chmod +x "$tmp/stub/tmutil"
 # The job's tool: `test [flags] -- SECONDS MARK RECORD [EXIT]`; it writes its marker line when it starts.
 cat > "$tmp/stub/zone-tool" <<'SH'
 #!/bin/sh
@@ -347,6 +418,7 @@ wait $c
 SH
 chmod +x "$tmp/stub/keep"
 cp "$tmp/stub/keep" "$tmp/slot/cargo"
+cp "$tmp/stub/keep" "$tmp/slot/xcodebuild"
 
 # rn SC ARGS: one runner on scenario SC's queue, under env -i. RUNENV holds extra VAR=VALUE words (a later
 # word wins); EXEC=exec makes the runner replace the calling subshell, so $! is its pid; RUNWRAP wraps it.
@@ -372,6 +444,7 @@ newsc() {
 dead_pid() { ( /usr/bin/true >/dev/null 2>&1 & echo $! ); sleep 0.3; }
 live_pid() { ( "$tmp/stub/keep" >/dev/null 2>&1 & echo $! ); }
 live_cargo() { ( "$tmp/slot/cargo" >/dev/null 2>&1 & echo $! ); }
+live_xcode() { ( "$tmp/slot/xcodebuild" >/dev/null 2>&1 & echo $! ); }
 # within SECS COMMAND...: retries COMMAND every 0.1 s until it succeeds or SECS have passed. The clock bounds it, not a
 # count: a sleep on a loaded machine can take several times its argument.
 within() {
@@ -495,17 +568,60 @@ sc_r8() {
 
 sc_r9() {
   trap - EXIT
-  local sc="$tmp/r9" ct cb now
+  local sc="$tmp/r9" ct cb xt now
   newsc "$sc"
   printf '1\n' > "$sc/run/slot-timeout"
   ct="$(live_cargo)"
   cb="$(live_cargo)"
+  xt="$(live_xcode)"
   now="$(date +%s)"
-  pyl mkjobs "$sc" "[{\"ticket\":\"CT\",$SLOT,\"state\":\"running\",\"started\":$((now - 60)),\"pid\":$ct,\"command\":[\"cargo\",\"test\",\"--no-run\"]},{\"ticket\":\"CB\",$SLOT,\"state\":\"running\",\"started\":$((now - 60)),\"pid\":$cb,$CARGO_BUILD}]"
+  pyl mkjobs "$sc" "[{\"ticket\":\"CT\",$SLOT,\"state\":\"running\",\"started\":$((now - 60)),\"pid\":$ct,\"command\":[\"cargo\",\"test\",\"--no-run\"]},{\"ticket\":\"CB\",$SLOT,\"state\":\"running\",\"started\":$((now - 60)),\"pid\":$cb,$CARGO_BUILD},{\"ticket\":\"XT\",\"kind\":\"slot\",\"class\":\"dev\",\"key\":\"slot xcodebuild\",\"tool\":\"xcodebuild\",\"record\":null,\"state\":\"running\",\"started\":$((now - 60)),\"submitted\":800,\"pid\":$xt,\"command\":[\"xcodebuild\",\"test-without-building\"]}]"
   once "$sc"
   within 1 gone "$ct"
+  within 3 gone "$xt"
   snap r9 "$sc"
   kill "$cb" 2>/dev/null
+}
+
+# An adopted run job whose pid is alive, and which carries env from the runner that started it: the first decision
+# drops it.
+sc_r11() {
+  trap - EXIT
+  local sc="$tmp/r11" lp now
+  newsc "$sc"
+  lp="$(live_pid)"
+  now="$(date +%s)"
+  pyl mkjobs "$sc" "[{\"ticket\":\"AE\",\"state\":\"running\",\"started\":$now,\"submitted\":800,\"pid\":$lp}]"
+  once "$sc"
+  snap r11 "$sc"
+  kill "$lp" 2>/dev/null
+}
+
+# Adopted run jobs whose pid is gone: AA's log has the already-recorded line and its record is older than its start;
+# AR's log has the restamp line and its record was rewritten after its start.
+sc_r12() {
+  trap - EXIT
+  local sc="$tmp/r12" dp now
+  newsc "$sc"
+  dp="$(dead_pid)"
+  now="$(date +%s)"
+  printf '{"result": "PASS", "exit": 0, "cpu_seconds": 1, "seconds": 1}\n' > "$sc/records/AA.json"
+  printf '{"result": "PASS", "exit": 0, "cpu_seconds": 1, "seconds": 1}\n' > "$sc/records/AR.json"
+  printf 'zone-test: PASS at 12:00 already recorded for this exact code; not run again\n' > "$sc/run/queue/AA.log"
+  printf 'zone-test: PASS at 12:00 already recorded; nothing these tests touch has changed since; not run again\n' \
+    > "$sc/run/queue/AR.log"
+  # AX: the answered line is not zone-tool's own: a crashed test printed it later in its output (or a nested
+  # `zone-tool job submit --cached` did), and an older PASS record exists. AW: --single waited for a run that was
+  # already going, which is zone-tool's own first line, and the answered line comes second.
+  printf '{"result": "PASS", "exit": 0, "cpu_seconds": 1, "seconds": 1}\n' > "$sc/records/AX.json"
+  printf '{"result": "PASS", "exit": 0, "cpu_seconds": 1, "seconds": 1}\n' > "$sc/records/AW.json"
+  printf 'some test output\nzone-test: PASS at 12:00 already recorded for this exact code; not run again\nTraceback (most recent call last):\n' \
+    > "$sc/run/queue/AX.log"
+  printf 'zone-test: a run is already going in this worktree; waiting for its result\nzone-test: PASS at 12:00 already recorded for this exact code; not run again\n' \
+    > "$sc/run/queue/AW.log"
+  pyl mkjobs "$sc" "[{\"ticket\":\"AA\",\"state\":\"running\",\"started\":900,\"submitted\":800,\"pid\":$dp,\"record_mtime\":$((now + 100))},{\"ticket\":\"AR\",\"state\":\"running\",\"started\":900,\"submitted\":800,\"pid\":$dp,\"record_mtime\":$((now - 100))},{\"ticket\":\"AX\",\"state\":\"running\",\"started\":900,\"submitted\":800,\"pid\":$dp,\"record_mtime\":$((now + 100))},{\"ticket\":\"AW\",\"state\":\"running\",\"started\":900,\"submitted\":800,\"pid\":$dp,\"record_mtime\":$((now + 100))}]"
+  once "$sc"
+  snap r12 "$sc"
 }
 
 # The build is the runner's parent: its stub starts a runner (once the scenario writes the go file), and the slot
@@ -537,6 +653,8 @@ sc_r7 &
 sc_r8 &
 sc_r9 &
 sc_r10 &
+sc_r11 &
+sc_r12 &
 wait
 
 pyl check "$tmp/snap"

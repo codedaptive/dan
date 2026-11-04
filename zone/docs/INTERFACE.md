@@ -89,8 +89,11 @@ Every test run and every gated build (`swift`, `cargo`, `xcodebuild` through `bi
 queue folder Q. One runner (`bin/codeteam-buildq`) decides which job starts; nothing else starts a queued job.
 Design, choices and acceptance results: `zone/docs/build-queue.md`.
 
-**Paths.** Q is `$CODETEAM_QUEUE_DIR`, else `<codeteam>/run/queue`, created 0700 (a run job holds the submitter's whole
-environment). `Q/..` is `<codeteam>/run`. The config is `$CODETEAM_QUEUE_CONF`, else `Q/../queue.toml`; it is read at
+**Paths.** Q is `$CODETEAM_QUEUE_DIR`, else `<codeteam>/run/queue`, created 0700 (a queued run job holds the submitter's
+whole environment). Whoever creates Q (the runner, `zone-tool`, `codeteam-slot`: the one whose mkdir made it) then runs
+`tmutil addexclusion <Q>` (the sticky form, found by name on PATH, 2 s cap), so Time Machine does not back up
+environments; a failure of any kind prints one stderr line, `<tool>: could not exclude <Q> from Time Machine (<why>)`,
+and never fails or delays the build. An existing Q is not excluded again. `Q/..` is `<codeteam>/run`. The config is `$CODETEAM_QUEUE_CONF`, else `Q/../queue.toml`; it is read at
 every decision, and a missing or unreadable file means the defaults.
 
 **What is in Q.** `Q/<ticket>.json` is a job; `Q/<ticket>.log` is a run job's output; every name starting with `.` is
@@ -116,7 +119,7 @@ once the runner marks it running.
 | `key` str | the record key (run); `"slot <tool>"` (slot) |
 | `command` [str] | argv: after `--` for a run job; `[tool, *args]` for a slot job |
 | `worktree` str or null | the git top level of the submitter's folder |
-| `env` {str: str} | run: the submitter's whole environment; slot: `{}` |
+| `env` {str: str} | run: the submitter's whole environment, **only while the job is `queued`**: the key is absent (not `{}`) once the job is `running`, `done` or `broken`. Every writer that moves a job out of `queued` removes it (the runner on start, on done and on broken; `zone-tool` and `codeteam-slot` in their fallback), and the runner removes it from any non-queued job it finds with one. Slot: `{}` while queued |
 | `team` str or null | the first `team-<x>` folder in `worktree` |
 | `session` str or null | `CODETEAM_SESSION`; empty is null |
 | `submitted`, `started`, `finished` | `started` and `finished` are null until they happen |
@@ -135,14 +138,23 @@ once the runner marks it running.
 | `result` str or null | the record's `result` (`PASS`, `FAIL`, `TIMEOUT`) |
 | `reason` str or null | why `broken`, `"fallback: ..."` when the submitter ran it itself, `"over slot-timeout"` |
 | `fallback` bool | the submitter ran it itself because the queue was unavailable |
+| `answered` bool | only on a `done` run job that `zone-tool test` answered from an existing record instead of running (`--cached` or `--single` found one): true. Its `result` and `exit` are that record's, and the history gets no line |
 | `stopped` float | only after a slot-timeout stop: when SIGTERM was sent (SIGKILL follows 10 s later) |
 
 States. A submitter writes `queued`. The runner marks `running` (a run job gets its `pid` a moment later), then `done`
 or `broken`. A submitter or `codeteam-slot` that cannot get a runner marks its own job `running` with `fallback: true`
 only while it is still `queued` (a compare-and-swap under `Q/.lock`), runs the work itself, and marks `done` at the end.
-`broken` means the job cannot finish: pid null while running, an adopted run job (one the restarted runner did not start) whose process is gone without a record newer than
-`record_mtime`, one still alive past its timeout plus 900 s, a queued slot job whose submitter is gone, or a start that
-failed. A restart settles every job from the files alone; none runs twice.
+`broken` means the job cannot finish: pid null while running; a run job, one the runner started or one it adopted after a
+restart, whose process is gone without a fresh record (the record's mtime not newer than `record_mtime`; reason
+`process gone without a fresh record`), whatever the exit code; an adopted run job still alive past its timeout plus 900 s;
+a queued slot job whose submitter is gone; or a start that failed. The one exception to the record rule is a job `zone-test`
+answered from an existing record: the runner reads the first line of the job's log (the second when the first is
+`--single`'s `zone-test: a run is already going in this worktree; waiting for its result`; no later line counts, so the
+test's own output cannot claim it), and that line matching
+`^zone-test: (PASS|FAIL|TIMEOUT) at \d\d:\d\d already recorded` (what `zone-tool test --cached` and `--single` print on a
+hit, an exact one or one that restamped the record), together with a record that exists and says PASS or FAIL, makes the
+job `done` with that record's result and exit, `answered: true`, and no history line. The line is checked first, so a
+restamped (fresh) record is answered too. A restart settles every job from the files alone; none runs twice.
 
 **Retention.** The runner removes a `done` or `broken` job and its `.log` once `finished` is older than `retention_hours`
 (24).
@@ -170,8 +182,10 @@ never signals itself or its ancestors, and does not descend through itself, when
 (0.9), `retention_hours` (24), `slot_cost` (1), and per class `[classes.<c>] guaranteed`, `ceiling` (0 means no ceiling):
 `full` 1/1, `post` 1/2, `pre` 1/2, `dev` 1/0. Each key is read on its own: a value of the wrong type or not finite
 (`budget = "x"`, `classes = 3`), or bad TOML, gives that key its default. A job file that is not JSON or lacks a key the
-runner indexes (`ticket`, `kind`, `class`, `state`, `key`, `command`, `submitted`; a run job also `tool`, `env`, `record`;
-a slot job `tool`) is skipped by the runner and left as it is.
+runner indexes (`ticket`, `kind`, `class`, `state`, `key`, `command`, `submitted`; a run job also `tool` and `record`, and
+`env` while it is queued; a slot job `tool`; and `ticket` must equal the file name) is skipped by the runner and left as it
+is. The runner lists and reads Q once per decision and keeps what it wrote in that snapshot, so a job submitted during a
+decision is seen at the next (one tick later).
 
 **`zone-tool job`** (run from inside a worktree):
 
@@ -189,7 +203,8 @@ a slot job `tool`) is skipped by the runner and left as it is.
   `queued`; a job the runner already started carries on as a wait). `--wait auto` waits `BASH_DEFAULT_TIMEOUT_MS` / 1000
   less 60 seconds when that variable is set (1740 in a codeteam session), at least 30, else 100.
 - `job wait <ticket> [--max SECONDS]` (default 540): exit 0 DONE (prints the job's log, then
-  `zone-test: <result> (exit N); record <path>`; a FAIL is still 0), 4 WAITING (`WAITING: queued, number N in class C,
+  `zone-test: <result> (exit N); record <path>`, or `zone-test: <result> (exit N); answered from record <path>` for an
+  `answered` job; a FAIL is still 0), 4 WAITING (`WAITING: queued, number N in class C,
   estimated start HH:MM` or `unknown`, with `, held: <hold>` added when `hold` is set, or `WAITING: running for M min`;
   then `WAITING: zone-tool job wait <ticket>`), 3 BROKEN (`BROKEN: <reason>`), 2 no such ticket. A wait that finds the
   runner dead starts it again; on a stale beat it prints `WAITING: the runner is not responding (last beat N s ago)` and

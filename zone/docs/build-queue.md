@@ -23,7 +23,12 @@ execs its tool.
   their guaranteed share. Over `swap_max` (0.9) no `dev` job starts. A job whose worktree is still being warmed (its
   `codeteam-warm.lock` is flock-held) is skipped until the warm ends.
 - **Restart.** The runner settles every job from the files alone: its own children by `Popen.poll`, adopted ones by pid and
-  the record's mtime. An adopted job whose process is gone without a record newer than `record_mtime` is `broken`; none runs twice.
+  the record's mtime. A run job (its own child or an adopted one) whose process is gone without a fresh record, newer
+  than `record_mtime`, is `broken` ("process gone without a fresh record"), whatever its exit code; none runs twice. The
+  one exception is a job `zone-test` answered from an existing record (choice 27): `done`, `answered: true`.
+- **The environment.** A queued run job carries the submitter's whole environment (`env`). The runner starts the child
+  with it and removes the key in the same write that marks the job `running`; every later state has no `env`.
+- **One read per decision.** A decision lists and reads Q once and updates that snapshot as it writes (choice 28).
 - **Fallback.** The queue never fails a build; each client falls back on exactly these, with one line on stderr:
   - `codeteam-slot`: any exception on the queue path; no runner (none alive after `CODETEAM_BUILDQ_START_WAIT`); a
     heartbeat older than `CODETEAM_BUILDQ_STALE` (60 s) while its job is still queued. It marks its job `running` with
@@ -40,7 +45,7 @@ execs its tool.
   exits at once), so the runner is a child of launchd (parent pid 1), never of a client: a tree kill of a build or of a
   submit, or a shell timeout, never reaches it. The runner also never signals itself or its ancestors (choice 22).
 
-Files: Q is `run/queue/` (0700); `run/queue.toml` (config, read at every decision), `run/queue-runner.json` (the runner's
+Files: Q is `run/queue/` (0700, excluded from Time Machine when it is created, choice 26); `run/queue.toml` (config, read at every decision), `run/queue-runner.json` (the runner's
 heartbeat and state), `run/queue-history.jsonl`, `run/slot-timeout`, `run/buildq.log`.
 
 ## Install (Bob, not run here)
@@ -74,7 +79,8 @@ Each says what was chosen and the options not taken. (`v2/DECISIONS.md` is v2's 
 2. **The runner's state is `Q/../queue-runner.json`, not a file in Q.** Then every `Q/*.json` is a job and a reader needs
    only the rule "skip names starting with `.`". Not taken: `Q/.runner.json` (a dot-file the deck would have to know), a
    field in each job file.
-3. **Files in Q are 0600, Q is 0700.** A run job holds the submitter's whole environment (any credentials in it too). Not taken:
+3. **Files in Q are 0600, Q is 0700.** A queued run job holds the submitter's whole environment (any credentials in it
+   too); choice 26 shortens how long, and keeps it out of backups. Not taken:
    0644 (any local user could read the sessions' environments), storing only the variables the job needs (the spec says
    the submitter's environment: TMPDIR, CARGO_TARGET_DIR, RUSTC_WRAPPER and the rest).
 4. **Fallback is a compare-and-swap.** A submitter or `codeteam-slot` that cannot get a runner marks its job `running`
@@ -122,7 +128,8 @@ Each says what was chosen and the options not taken. (`v2/DECISIONS.md` is v2's 
     Tunable in `queue.toml`.
 14. **The runner enforces the slot timeout.** `bin/codeteam`'s `reap_slots` reads slot files that no longer exist. The
     runner reads `Q/../slot-timeout` (the same file, the same format: line 1 seconds, further lines path prefixes, `#`
-    lines ignored) and stops a running slot job that is older, whose command has a `test` word and, when prefixes are
+    lines ignored) and stops a running slot job that is older, any word of whose command begins with `test` (`test`,
+    `test-without-building`, `tests/x`, as `reap_slots`' `" test" in " " + cmd` matched) and, when prefixes are
     given, whose worktree or command names one: SIGTERM to the pid and its descendants, SIGKILL 10 s later on a later
     decision (the runner never sleeps for it), reason `over slot-timeout`, never touching the runner itself (choice 22).
     `reap_slots` stays in `bin/codeteam` (cli's file) and does nothing. Not taken: editing `bin/codeteam` (not this
@@ -174,8 +181,67 @@ Each says what was chosen and the options not taken. (`v2/DECISIONS.md` is v2's 
     `WAITING: the runner is not responding (last beat N s ago)`, exit 4, and the agent decides. Not taken: `job wait`
     running the test (a wait that starts a build the submitter did not ask for), no fallback while waiting (a hung runner
     would hold every waiting `make`).
+26. **The submitter's environment lives only while the job is queued, and Q is kept out of Time Machine (Kong F-1).** The
+    job file holds `env` so the runner can start the child with it; the runner removes the key in the write that marks the
+    job `running` (run and slot), on `done` and on `broken`, and from any non-queued job it finds with one; `zone-tool`
+    and `codeteam-slot` remove it in their fallback. The key is absent, not `{}`, and the runner's `well_formed` needs it
+    only while queued, so an adopted running job never needs it. The child's env is read from the snapshot before that
+    write. Whoever creates Q runs `tmutil addexclusion <Q>` once (the sticky form: no `-p`, no sudo; 2 s cap; found on PATH;
+    any failure is one stderr line, `<tool>: could not exclude <Q> from Time Machine (<why>)`, each writer printing its own
+    name (`codeteam-buildq`, `zone-tool`, `codeteam-slot`), and nothing else);
+    an existing Q is not touched again, and only Q is excluded, not `run/`. Not taken: keeping `env` for the log's sake
+    (the record and the log hold what a reader needs; environments are credentials), a separate 0600 file per job for the
+    environment (a second file to write atomically and to clean up, the same exposure while the job is queued), `tmutil`
+    with `-p` or sudo (a fixed-path exclusion needs root and breaks when `run/` moves), excluding on every start (a
+    process spawn per decision), letting a failed `tmutil` fail the build (a backup setting is not a reason to lose a build).
+27. **A job answered from an existing record is `done`, and the runner knows from its log (Kong F-5).** A run job whose
+    process is gone without a fresh record is `broken` ("process gone without a fresh record"), own child or adopted, and
+    its exit code does not rescue it: a process that wrote no record has not run the test. The exception is `zone-tool
+    test --cached` or `--single` answering from a record that exists (it writes nothing, so the record is older than
+    `record_mtime`; a scope hit rewrites it, so it is fresh). `zone-tool test` prints
+    `zone-test: <PASS|FAIL|TIMEOUT> at HH:MM already recorded ...` as the first line of the job's log, or the second when
+    `--single` first printed `zone-test: a run is already going in this worktree; waiting for its result`. The runner reads
+    only those leading lines (the same words later in the log are the test's own output, or a nested
+    `zone-tool job submit --cached` running in-process, and would turn a crashed run with an older PASS record into a false
+    pass), checks them before it looks at freshness, and trusts the line only when the record exists and says PASS or FAIL.
+    The job is then `done`
+    with the record's `result` and `exit`, `answered: true`, and no history line (nothing ran, so its CPU and wall are not
+    a sample). Not taken: a new field in the record that `zone-tool test` writes (the record is `zone-tool`'s, a second
+    writer of a contract between the two tools), done for any exit 0 without a record (a crash before the record would
+    look like a pass), reading the record's `time` (an old record's time cannot tell a hit from a stale one).
+28. **A decision reads Q once (Kong risk 1).** The runner lists and reads every job file once per decision into a
+    snapshot, and every write it makes (a settle, a start, a pid, a cost, a stop, a forecast, a prune) updates the
+    snapshot in place with the job as written, so prune, settle, start and forecast do not each re-read Q. A write that
+    finds the job gone or no longer queued (a submitter took it) re-reads that one file and the snapshot takes what is there,
+    so the start loop cannot offer the same job again. A job submitted during a decision waits for the next tick. The
+    behaviour is unchanged; the table below is the cost. Not taken: a cache across decisions keyed on each file's mtime (a
+    stat per file per decision is most of a read, and a stale entry is a wrong decision), a notification from submitters
+    (a new channel, and a lost one stalls the queue).
+
+### One read per decision: timing
+
+One `codeteam-buildq --once` decision on a scratch queue of N finished slot job files (finished just now, so prune keeps
+them), under `env -i` with a stub `tmutil` on PATH, before (the runner at HEAD 2c93094, which listed and read Q again in each phase)
+and after, three runs each in a row. Load is `uptime`'s 1-minute figure at the start of the measurement. Driver
+`scratchpad/k5/time.py`, runs in `scratchpad/k5/before.txt` and `after.txt`.
+
+| files | before (s) | load | after (s) | load |
+|---|---|---|---|---|
+| 0 | 0.24, 0.11, 0.12 | 34.5 | 0.37, 0.13, 0.10 | 32.7 |
+| 1000 | 0.51, 0.62, 0.75 | 34.5 | 0.39, 0.24, 0.32 | 32.7 |
+| 3000 | 1.97, 1.60, 1.44 | 33.9 | 0.67, 0.51, 0.60 | 32.1 |
+
+At 3000 files a decision cost about 1.6 s before and about 0.6 s after (an earlier after run read 0.50, 0.28, 0.28 at load
+32.3). Runs within a row vary with the machine's load; the first run of the 0-file rows includes a cold interpreter. The floor with no files is the interpreter's start.
 
 ## Acceptance (spec items 1 to 8)
+
+Commits. Items 1 to 8 ran on 2026-11-03 from 15:01 to 15:23, after 3877d4a (14:47, the last of units A, B and C) and before 9294f53
+(15:31, submit leaves cost to the runner) and 414e792 (15:57, the double fork and `hold`), so they ran on 3877d4a, with the
+caveat that for items 1 to 7 9294f53's edit to `bin/zone-tool` (submit leaves `cost` null instead of presetting it) may already have
+been in the working tree. Item 8's new run still shows every dev job at cost 1, the preset `zone-tool` wrote before that edit. Kong re-ran items 2 to 7 on exchange 8e65b86 (after 414e792) with these
+drivers copied to its scratchpad, and they all passed (`exchange/Kong/ledger/reports/build-queue.md`, Part 2, Assessment 5);
+items 1 and 8 were not re-run. The R-6 proof ran on eaf8c4d (below). Nothing was re-run for this section.
 
 All on scratch dirs: `CODETEAM_QUEUE_DIR=<scratch>/run/queue`, a throwaway git repo per run, `env -i` with a PATH that has no
 codeteam bin, this worktree's `bin/zone-tool` and `bin/codeteam-buildq`, a scratch `queue.toml` with `load_max = 100000`

@@ -6,6 +6,8 @@
 # /nonexistent, so zone-test-one's job submit writes its job file in scratch, finds no runner, and runs
 # the test here in-process. ZONE_JOB_WAIT=0 makes make wait for it. The checks below
 # read the records and output, which are the same either way; zone-job.sh and zone-job-mk.sh test the queue.
+# Time Machine stub (zone/docs/TESTING.md): a stub tmutil first on PATH, so the queue's Time Machine exclusion never reaches the real one. This file
+# adds no check of the queue's own (the queue's checks are in zone-job.sh and zone-job-mk.sh).
 #  1. DIR=pkg (pytest passes): exit 0, record "one pkg owns=" PASS (repo A has no makefile, so keys end in owns=).
 #  2. DIR=shpkg (shpkg/tests/a.sh exits 0): record PASS.
 #  3. DIR=bad (pytest fails): non-zero exit, record FAIL, output names test_bad.
@@ -46,6 +48,15 @@ export PYTHONDONTWRITEBYTECODE=1
 py=/opt/homebrew/bin/python3
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
+# Time Machine stub (zone/docs/TESTING.md): a stub tmutil first on PATH, so the queue's Time Machine exclusion (Kong F-1) never reaches the real one.
+mkdir -p "$tmp/stub"
+cat > "$tmp/stub/tmutil" <<'SH'
+#!/bin/sh
+echo "$*" >> "$TMUTIL_LOG"
+exit 0
+SH
+chmod +x "$tmp/stub/tmutil"
+export PATH="$tmp/stub:$PATH" TMUTIL_LOG="$tmp/tmutil.log"
 export CODETEAM_QUEUE_DIR="$tmp/run/queue" CODETEAM_BUILDQ=/nonexistent ZONE_JOB_WAIT=0 \
        CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=1
 export GIT_CEILING_DIRECTORIES="$tmp"
