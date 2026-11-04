@@ -820,6 +820,7 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
     - A slot file that does not exist, in a slots folder that does exist, is `free` (collect.py:652). A slots folder that is missing gives `?` for all four slots (collect.py:659-660). When ps did not answer, an existing slot file is `?` (collect.py:642-643), but a missing slot file is still `free`.
     - A warm lock that is empty, old-format or unreadable is `?` while it is at most 840 s old (collect.py:684-685, `WARM_TIMEOUT_S` at collect.py:37). Older than that, it is not shown: the warm's own timeout is 840 s (share/claude-hooks/worktree-create.py:64), so nothing can still hold it.
     - The slots folder is `$CODETEAM_SLOT_DIR`, else `<codeteam>/run/slots` (collect.py:1109), as in bin/codeteam-slot:12.
+    - The compile-slot part is superseded by decision 129 (build-queue); the warm-lock part stands.
     - Not taken: (a) testing the flock (S-15: a test lock makes a builder skip or wait); (b) lsof (S-15, and the budget); (c) `?` for every old warm lock (every worktree ever warmed would show).
 112. **messages.db is opened `immutable=1` when it has no `-wal` file, and `mode=ro` when it has one** (Bob #1157; Orc-Codeteam REQUEST #1159, 2026-11-02).
     - `read_messages` (collect.py:358-374) picks `mode=ro&immutable=1` when there is no `-wal` file, and `mode=ro` when there is one (collect.py:365). A `mode=ro` open of a WAL database with no writer creates `-shm` and `-wal` files in the team folder, which acceptance 5 forbids. With a `-wal` file (a writer is open: the loop), `mode=ro` sees the committed rows.
@@ -863,6 +864,7 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
     - Build-process matches are remembered per (pid, args) until ps runs again (`Cache.proc_matches`, collect.py:105; `_procs` and `_line_matches`, collect.py:1064-1088).
     - A file is parsed again only when its stat changed: transcripts (collect.py:519-521), subagent tails (collect.py:553-554), meta.json (collect.py:576-578), state files (collect.py:997-999), the messages summary (collect.py:844-846), and the subagent folder listing (collect.py:622-623).
     - Cache entries unused for an hour are dropped (`Cache.prune`, collect.py:107-114, with `RECENT_END_S` at collect.py:39). The incremental log totals are not dropped (collect.py:89-93): a rebuild would read only 64 KB and turn a full count into a partial one.
+    - The slots' 5 s read is superseded by decision 128 (the job files, load and swap at 5 s).
     - Not taken: (a) everything every 2 s: measured 4.7% of a core over an hour (acceptance 4, first run).
 119. **The deck's log: `$CODETEAM_DECK_LOG`, else `~/Library/Logs/codeteam-deck.log`, errors only** (Bob #1157; Orc-Codeteam REQUEST #1159, 2026-11-02).
     - `_log` appends to `$CODETEAM_DECK_LOG` when it is set, else to `~/Library/Logs/codeteam-deck.log` (app.py:25-33). Only a refresh that raises is logged, with its traceback (`_refresh`, app.py:127-135).
@@ -879,7 +881,7 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
     - Alerts strip: when the screen height is known, at most `ALERT_ROWS` (6) alert lines are shown, and the strip stays at the bottom (render.py:16-17, 402, 431-433).
     - The live loop refreshes when `--interval` (2 s by default, app.py:41) has passed (app.py:146-151). Between refreshes it waits for a key for at most `POLL_S` (0.2 s, app.py:21-22, 155), and a key redraws at once (app.py:157-158). A refresh that raises is logged, and the last snapshot stays on screen (app.py:127-135).
     - Not taken: (a) dropping rows when narrow (spec: columns).
-97. **codegraph normalized, and an upstream-prs lane** (Bob, 2026-11-03). Orc-Codegraph was running upstream PR work
+122. **codegraph normalized, and an upstream-prs lane** (Bob, 2026-11-03). Orc-Codegraph was running upstream PR work
     itself (request leads in workcrews/upstream-prs/_base, outside every lane's walls) on Sonnet xhigh: codegraph
     had been left on the Oct 30 table when the blended roster reached the five v4 teams on Nov 1. Now: orchestrator
     and designer Opus 5.5 xhigh, Kong Opus medium, lanes gpt-6.1-sol(high) with the 1M window (the v4 teams'
@@ -890,3 +892,54 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
     Orc-Codegraph's daily merge. Bob chose a lane over a ruling that kept PR mechanics with the orchestrator.
     Designer-Codegraph restarted on its new model at once; the orchestrator keeps running until RS-3 is pushed and
     handed over (a restart now would end its RS-3 lead), and starts on Opus at its next start.
+    Numbered 97 until 2026-11-03 (ruling S-18); commit c237631's "(decision 97)" means this entry.
+123. **The Builds panel reads the build queue's job files: `read_queue` over `$CODETEAM_QUEUE_DIR`, else `<codeteam>/run/queue` (CT_HOME), and `queue.toml` in that folder's parent** (Bob #1185; Orc-Codeteam REQUEST #1194, 2026-11-03; S-16 in team/settled.md).
+    - collect's `queue_dir` parameter is the test override.
+    - The queue.toml path and its overrides are decision 130's.
+    - Not taken: (a) a second override for queue.toml (one knob; the spec keeps both under run/); (b) deriving the folder from CODETEAM_SLOT_DIR (the slots retire).
+124. **A job file is read through a field whitelist (`JOB_FIELDS`); `env` and `command` never reach the snapshot or the screen** (Bob #1185; Orc-Codeteam REQUEST #1194, 2026-11-03; S-16 in team/settled.md).
+    - A file that is unreadable, empty, half-written, not an object, or has an unknown state or class is counted as `unknown` (shown `unreadable N`), never a crash.
+    - Names starting with `.` are skipped as the runner's temporary file before its rename; only `*.json` is read.
+    - Names ending `.tmp` are skipped too (INTERFACE.md "What is in Q"); `kind`, `position` and `hold` are copied as well (decision 132).
+    - Not taken: (a) copying every field but env (a field zone adds later would reach the screen unreviewed); (b) showing the command (long, and it can carry paths and tokens).
+125. **Queue positions: within a class, oldest `submitted` first, ticket as the tiebreak, a job with no `submitted` last** (Bob #1185; Orc-Codeteam REQUEST #1194, 2026-11-03; S-16 in team/settled.md).
+    - `estimated_start` is shown as the file says. Round-robin by team stays the runner's rule.
+    - The ordering is superseded by decision 132 (the job file's `position`).
+    - Not taken: (a) copying the round-robin (two copies of the rule drift; the runner's `estimated_start` already reflects it); (b) ordering by `estimated_start` (null for some jobs).
+126. **Per-class waits over the last 24 h (`WAIT_WINDOW_S`): `started - submitted` for every job of the class that started inside the window, in any state (running included), as count, median and max** (Bob #1185; Orc-Codeteam REQUEST #1194, 2026-11-03; S-16 in team/settled.md).
+    - `broken_24h` counts broken jobs whose `finished` is inside the window. `done` jobs show only in the waits.
+    - The window is amended by decision 133 (retention_hours), and the count's field is `broken`, not `broken_24h`.
+    - Not taken: (a) finished jobs only (a long-running job's wait would be missing for hours); (b) the mean (one stuck job skews it).
+127. **`queue.toml` is read with tomllib in one assumed layout (`budget`; `[shares]` and `[ceilings]` per class; `[load_guard]` `load_max` or `load_per_core` x cores, and `swap_percent`)** (Bob #1185; Orc-Codeteam REQUEST #1194, 2026-11-03; S-16 in team/settled.md).
+    - Anything missing, malformed or wrong-typed shows `?`, and no spec default is filled in. The deck does not read `CODETEAM_BUILD_BUDGET` from its own environment.
+    - Open until zone writes the format into zone/docs/INTERFACE.md (phase 2): the variable naming the queue folder, queue.toml's place and keys, the runner's temporary-file name, and the job file's field names.
+    - Superseded by decision 130 (the INTERFACE.md layout, zone's defaults).
+    - Not taken: (a) the spec's defaults (a wrong number looks right; `?` is honest); (b) the deck's own environment (it is not the runner's).
+128. **Load and swap: `os.getloadavg()` (1-minute) and `sysctl -n vm.swapusage` (2 s timeout, `parse_swapusage`) at the 5 s cadence of the job files; either failing shows `?`** (Bob #1185; Orc-Codeteam REQUEST #1194, 2026-11-03; S-16 in team/settled.md).
+    - A guard is on when its value is over its queue.toml threshold.
+    - A running job whose pid is not in the deck's one ps is flagged `pid gone`; its file is left as it is.
+    - The panel stays hidden when the queue folder is missing and nothing else would show (live main has no run/queue until zone's runner is promoted).
+    - Superseded by decision 131 (the runner's state, S-19).
+    - Not taken: (a) vm_stat or memory pressure (the spec's guard is swap use); (b) marking a dead job broken (the runner's job; the deck only reads).
+129. **The compile-slot rows retire with the slot files (S-15, S-16): `SLOTS`, `_slot`, `read_slots` and collect's `slots_dir` are gone; `read_holder` stays for the warm lock, and the warm rows are unchanged** (Bob #1185; Orc-Codeteam REQUEST #1194, 2026-11-03; S-16 in team/settled.md).
+    - Not taken: (a) keeping slot rows beside the queue (S-16: one source).
+130. **queue.toml is read as zone/docs/INTERFACE.md gives it, and only for `[classes.<c>] guaranteed` and `ceiling` and `retention_hours`, with zone's defaults key by key.** (Orc-Codeteam REQUEST #1194, 2026-11-03; S-16 and S-19 in team/settled.md; zone/docs/INTERFACE.md "The build queue").
+    - `read_queue_config` mirrors the runner's `load_config` (bin/codeteam-buildq): each key on its own; a value `float()` cannot read, or that is not finite, gives that key its default; the deck also gives the default for a whole number too big for a float, where the runner's `num` raises OverflowError (a NOTE to zone); a missing, unreadable or malformed file gives every default. Defaults (`CLASS_SHARES`): full 1/1, post 1/2, pre 1/2, dev 1/0 (ceiling 0 means none); retention 24 h.
+    - The path is collect's `queue_conf`, else `$CODETEAM_QUEUE_CONF`, else `queue.toml` beside the queue folder; an empty variable counts as unset, as in the runner.
+    - The budget, load_max and swap_max keys are not read here: decision 131 takes them from the runner's state.
+    - This closes decision 127's open items: zone's push wrote the format into INTERFACE.md, and the variable naming the queue folder (`CODETEAM_QUEUE_DIR`) was as assumed.
+    - Not taken: (a) `?` for a missing key (the runner uses its default, so `?` would hide the share in force); (b) importing the runner's `load_config` (another lane's script, not a module the deck can depend on).
+131. **The budget in use and the guard state come from the runner's state, `queue-runner.json` beside the queue folder (S-19).** (Orc-Codeteam REQUEST #1194, 2026-11-03; S-16 and S-19 in team/settled.md; zone/docs/INTERFACE.md "The build queue").
+    - `read_runner` reads it read-only. live: its numbers and holds are shown. stale: `beat` older than `$CODETEAM_BUILDQ_STALE` (60 s), or its `pid` not in the deck's one ps. none: no file. `?`: unreadable or not the runner's shape. Only a live runner's numbers are copied; NaN or infinite numbers read as None.
+    - The header prints the numbers and words of `zone-tool job status`'s first line: `budget used/budget`, `load`, `swap` as a fraction, ` HOLD dev` and ` HOLD load`. With no live runner it says `no live runner` (and the last beat's age when there is one) and shows no numbers.
+    - The deck never takes or tests `Q/.runner.lock`. `zone-tool job status` calls a runner alive while it holds that lock, so a hung runner that still holds it shows numbers there and `no live runner` here.
+    - The deck reads no load or swap of its own: no `os.getloadavg`, no `sysctl`.
+    - A live runner alone makes the panel show; it stays hidden when the runner is not live and nothing else would show (live main before the runner is promoted).
+    - Not taken: (a) recomputing budget and guard from the load, the swap and queue.toml (a second copy of the runner's rules; S-19, zone's build-queue.md choice 23); (b) testing the runner lock (S-19: the deck locks nothing).
+132. **A queued job's number is its job file's `position`, the runner's start order (round-robin by team included).** (Orc-Codeteam REQUEST #1194, 2026-11-03; S-16 and S-19 in team/settled.md; zone/docs/INTERFACE.md "The build queue").
+    - Queued jobs are listed by `position`, a job with none last, then by `submitted` and ticket; a job with no position yet (submitted since the runner's last decision) shows `#?`.
+    - `kind` (run or slot) is shown on every job row, and a queued job's `hold` as `held warm|load|swap`; each class counts its held jobs.
+    - Not taken: (a) numbering by `submitted` (it disagrees with the runner whenever round-robin reorders a class).
+133. **The per-class waits cover the shorter of 24 h and queue.toml's `retention_hours`, and the row says which.** (Orc-Codeteam REQUEST #1194, 2026-11-03; S-16 and S-19 in team/settled.md; zone/docs/INTERFACE.md "The build queue").
+    - `waits Nh` names the window; the per-class `broken` count uses the same window.
+    - Not taken: (a) always 24 h (with a shorter retention the files for the rest of the day are already pruned, so the count would be short without saying so).

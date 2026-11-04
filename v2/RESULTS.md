@@ -280,3 +280,60 @@ passed in 4.95s` (before the deck's tests: `89 passed`); `v2/tests/test_deck.py`
    no-deck window too: SQLite readers (the fingerprint's own included) touch it.
    - Live teams: the hour runs wrote only the deck's cache `team/v2/deck/disk.json` in the eight team folders
      (the spec allows it); removed after.
+
+## The deck's build-queue view (2026-11-03)
+
+The deck's Builds panel (`codeteam2 deck`) read against zone's own build queue (`bin/codeteam-buildq`, started by
+`zone-tool job submit`) on a scratch queue. Request: Orc-Codeteam REQUEST #1194 (Bob #1185, R-12). Spec:
+design/Designer-Codeteam/specs/SPEC-build-queue-2026-11-03.md, "What the deck shows"; rulings S-16, S-19; decisions
+123-133. Zone's runner: exchange 8e65b86, merged via lane/v2 ae32d85. Record: workcrews/v2/scratchpad/bq-live-run.txt;
+drivers workcrews/v2/scratchpad/bq-live-tools/drive.py and deck.py.
+
+Machine: this Mac. Tree: workcrews/v2/codeteam-v2-build-queue, unit/v2/build-queue; the code measured is at e092d64.
+Gate there: `python3 -m pytest -q v2/tests` -> `312 passed, 49 subtests passed in 3.81s` (record bq-p2-full.txt),
+slowest 1.28 s.
+
+1. **Setup.** A scratch folder workcrews/v2/scratchpad/bq-live: run/queue, `queue.toml` with `budget = 2`, a load
+   file, a throwaway manifest `scratchq` and a throwaway git worktree under it. Zone's own `bin/codeteam-buildq` ran
+   with CODETEAM_QUEUE_DIR, CODETEAM_QUEUE_CONF, CODETEAM_BUILDQ_LOAD_FILE, CODETEAM_BUILDQ_TICK=0.2 and
+   CODETEAM_BUILDQ_IDLE_EXIT=6; SECRET_SCRATCH was set in the submitters' environment, and the submitters' env was
+   drive.py's ENV alone: those variables, PATH, HOME, CODETEAM_SESSION and SECRET_SCRATCH.
+   - The deck was read with the collect() call that `codeteam2 deck --json` makes, over the scratch teams folder, with
+     a stub herdr (deck.py). Neither the live manifests nor the live herdr server were read. The Builds panel was
+     rendered at 120 and 80 columns.
+   - The live run/queue, the live runner and every real team were never named.
+   - Six jobs, each `zone-tool job submit --class <class> --key <key> -- sh -c "sleep <s>"`: full, post, pre, dev x3
+     (dev2 and dev3 3 s, the rest 30 s). Tickets: `full 0 20261103-190345-d84612`, `post 0 20261103-190346-00c063`,
+     `pre 0 20261103-190346-1b2b05`, `dev1 0 20261103-190348-b7e044`, `dev2 0 20261103-190348-523e15`,
+     `dev3 0 20261103-190350-d265b3`.
+2. **A: four started on their guaranteed shares, two dev queued.**
+   - Status first line: `budget 7/2 load 1.0/36 swap 0.10/0.9`. Deck header line: `BUILDS  budget 7/2  load 1.0/36  swap 0.10/0.9`.
+   - The budget is 7/2 in both: the guaranteed shares start over the budget.
+   - Queued dev positions 1 (`523e15`) and 2 (`d265b3`) from the files match status's order.
+3. **B: load file 99, swap 0.95, both guards on.**
+   - Status first line: `budget 7/2 load 99.0/36 swap 0.95/0.9 HOLD dev HOLD load`.
+   - Deck header line: `BUILDS  budget 7/2  load 99.0/36  swap 0.95/0.9 HOLD dev HOLD load`.
+   - The deck shows `held load` on both queued dev jobs: `#1  run  team-codeteam  s-scratch  waiting 7s  start ?  held load`
+     and `#2  run  team-codeteam  s-scratch  waiting 6s  start ?  held load`.
+4. **C: every job done.**
+   - Status: `budget 0/2 load 1.0/36 swap 0.10/0.9`. Deck: `BUILDS  budget 0/2  load 1.0/36  swap 0.10/0.9`.
+   - The dev row shows `waits 24h 3: median 30s max 30s`, computed from the done files.
+5. **D: the runner idle-exited (CODETEAM_BUILDQ_IDLE_EXIT=6).**
+   - Status: `runner: not running`.
+   - Deck: `BUILDS  no live runner (last beat 7s ago)`; the runner state is `stale`, with no budget or load numbers.
+6. **env.** `'env' values in snapshot: False` at A, B, C and D.
+   - Files left in the scratch queue folder: `['.lock', '.runner.lock', '20261103-190345-d84612.json',
+     '20261103-190345-d84612.log', '20261103-190346-00c063.json', '20261103-190346-00c063.log',
+     '20261103-190346-1b2b05.json', '20261103-190346-1b2b05.log', '20261103-190348-523e15.json',
+     '20261103-190348-523e15.log', '20261103-190348-b7e044.json', '20261103-190348-b7e044.log',
+     '20261103-190350-d265b3.json', '20261103-190350-d265b3.log']`.
+7. **Seen and left as is.**
+   - (a) Every job's team is `team-codeteam`. Zone's rule takes the first `team-<x>` folder in the worktree path, and
+     the scratchpad sits under team-codeteam. This is a scratch-path effect, not a deck one.
+   - (b) `start ?` on every queued job: there is no history yet, so the runner's estimated_start is null.
+   - (c) beat_age_s was slightly negative at A, B and C (-0.118, -0.099 and -0.016 s): the runner beat after the
+     deck took its time. A live runner's header does not show the beat age, so nothing on screen changes.
+   - (d) The guard refused the commit, so the scratch repo had one staged file and no commit. Zone-tool needed only its
+     git top level.
+8. **Cleanup.** The runner exited by itself; no process with scratchpad/bq-live in its args afterwards. The scratch
+   folder was removed with `rm -r`.
