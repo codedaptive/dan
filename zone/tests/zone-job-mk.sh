@@ -109,8 +109,8 @@ running = None
 last_busy = time.time()
 while True:
     write(root / "queue-runner.json", {
-        "pid": os.getpid(), "beat": time.time(), "budget": 6, "used": 0, "load": 0.5,
-        "load_max": 36, "swap": 0.0, "swap_max": 0.9, "load_hold": False, "swap_hold": False})
+        "pid": os.getpid(), "beat": time.time(), "budget": 6, "used": 0,
+        "swap": 0.0, "swap_max": 0.9, "swap_hold": False})
     pending = queued()
     if mode == "run":
         if running is None and pending:

@@ -14,7 +14,7 @@
 #     "WAITING: zone-tool job wait <ticket>".
 #  04 submit --wait 1 on a queued job: exit 4, and its last line names a queued ticket.
 #  05 submit --single: an identical queued job answers with its ticket; another command gets its own.
-#  06 job status: a budget/load/swap header and one line for the queued job; job status <ticket> too.
+#  06 job status: a budget/swap header with no load in it, and one line for the queued job; job status <ticket> too.
 #  07 job status with no runner: "runner: not running", exit 0.
 #  08 job wait on a passing run: exit 0, the job's log, "zone-test: PASS (exit 0); record <path>".
 #  09 a failing run: job wait still exits 0 and the summary says "zone-test: FAIL (exit 1)".
@@ -156,8 +156,7 @@ beaten = False
 while True:
     state = {
         "pid": os.getpid(), "beat": 0 if mode in ("claim", "stale") else time.time(),
-        "budget": 6, "used": 0, "load": 0.5, "load_max": 36, "swap": 0.0, "swap_max": 0.9,
-        "load_hold": False, "swap_hold": False}
+        "budget": 6, "used": 0, "swap": 0.0, "swap_max": 0.9, "swap_hold": False}
     if mode == "nobeat":
         del state["beat"]
     if mode != "hang" or not beaten:
@@ -328,7 +327,8 @@ case_06() {
   tk=$(ticket "$c/s.out")
   run st zt job status
   eq "job status: exit 0" "$rc" 0
-  ck "header: budget, load and swap" grep -Eq '^budget [0-9]+/[0-9]+ load [0-9.]+/[0-9]+ swap [0-9.]+/[0-9.]+' <(head -n 1 "$c/st.out")
+  ck "header: budget and swap" grep -Eq '^budget [0-9]+/[0-9]+ swap [0-9.]+/[0-9.]+' <(head -n 1 "$c/st.out")
+  ck "header: no load" bash -c '! head -n 1 "$1" | grep -q load' _ "$c/st.out"
   eq "one line for the queued job, plus the header" "$(count "$c/st.out")" 2
   ck "the job's line: class, state, queued N s" grep -Eq "^$tk dev queued .*queued [0-9]+ s" "$c/st.out"
   run one zt job status "$tk"
