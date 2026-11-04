@@ -423,3 +423,17 @@ caad424 (the one commit after 2c93094 that carries it; build-queue.md names no c
 
 At 3000 files a decision cost about 1.6 s before and about 0.6 s after (an earlier after run read 0.50, 0.28, 0.28 at load
 32.3). Runs within a row vary with the machine's load; the first run of the 0-file rows includes a cold interpreter. The floor with no files is the interpreter's start.
+
+## The build queue without a load guard: zone's no-load-guard (2026-11-04)
+
+R-16 (Bob, 2026-11-04); decisions 186-192. Worktree workcrews/zone/codeteam-zone-no-load-guard, branch unit/zone/no-load-guard, base 3e6e662; exchange 2c828b3bae. Recorded by Orc-Codeteam from Coord-zone #1362.
+
+### (a) Red before, green after (each `make -C <wt> zone-test-one DIR=<x>`, class dev)
+
+- buildq-sched.sh on the old runner: `FAIL 9 ... heartbeat has load, load_max, load_hold`; `FAIL 33 load far over load_max never holds a dev start: AssertionError: D1 'queued', hold 'load'`; `FAIL 34 ... P1 'queued', hold 'load'`; `FAIL 47 ... holds {'D1': 'load', 'P1': 'load', 'F1': None}`; `FAIL 58 ... 'load_max': 10.0 ...`; 59 of 64 ok.
+- zone-job.sh on the old zone-tool: `FAIL 06 header: budget and swap`, `KeyError: 'load'` at the status print; `FAIL 29 no traceback`.
+- Final tree (b7ff175; 0d6d56c changes comment and doc lines only): buildq-sched.sh PASS 64/64, last script line `buildq-sched: all 64 checks ok`, 7 s wall, 7.2 s CPU at load 70.1; zone-job.sh PASS; zone-job-mk.sh PASS; buildq-restart.sh PASS 25/25; buildq-e2e.sh PASS 6/6; `DIR=zone` PASS, 21 passed, 0 failed.
+
+### (b) The buildq-sched.sh flake (Orc-Codeteam #1342)
+
+cli's failing run left no record or queue log: the push gate runs `for f in zone/tests/*.sh; do bash "$f" || exit 1; done` outside the queue (teams/codeteam.toml :31) and bin/codeteam :2364-2367 keeps only the last 15 lines of stdout then stderr. buildq-sched printed its 64 check lines at the end on stdout, so a FAIL below about check 50 never reached those 15 lines: that is why no case was printed. The load guard could not have caused it: every runner in the file is started with `CODETEAM_BUILDQ_LOAD_FILE`, `newsc` writes a valid file before any runner starts, no file is rewritten while a runner is live, and only sc_load set a low `load_max`; the real `os.getloadavg` was never read. The likely failing cases, under load 130-290, are the races listed in decision 192 (sc_order c11/c13/c14, sc_full c16, sc_est c32 when a 3 s job finished before the next decision's Python start; sc_warm c38 and sc_one c41/c43 on their 3 s bounds). Which one fired is not recoverable.
