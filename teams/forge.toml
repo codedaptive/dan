@@ -11,15 +11,15 @@ claude_source = "/Users/bob/devlop/forge/.claude"
 orc_agent = "repo-orchestrator"   # 2026-10-27: the catalog role (was the local skippy-orchestrate persona); forge specifics are in rules/product.md
 lane_agent = "zone-coordinator"   # 2026-10-27: the catalog role (was bilby-coordinate)
 lane_coder = "zone-coordinator"   # 2026-10-27: as moot
-lane_model = "gpt-6.1-sol(high)"   # blended baseline roster, Bob 2026-11-01: zone-coordinator sol-6.1-high via MiniLLM
-lane_effort = "high"
+lane_model = "claude-opus-5-5"   # roster blended 2026-11-03: zone-coordinator opus-5.5-medium (fallback sol-6.1-xhigh)
+lane_effort = "medium"
 lane_permission_mode = "auto"
 # Auto-compaction: Claude Code's default (Bob, 2026-10-25). Was 300k.
 orc_permission_mode = "bypassPermissions"
 lane_branch_prefix = "lane/"
 model = "claude-opus-5-5"
-orc_model = "claude-opus-5-5"   # blended baseline roster, Bob 2026-11-01: repo-orchestrator opus-5.5-xhigh
-effort = "xhigh"   # Orc (blended baseline roster, 2026-11-01); every assistant below sets its own effort
+orc_model = "claude-opus-5-5"   # roster blended 2026-11-03: repo-orchestrator opus-5.5-medium (fallback sol-6.1-xhigh)
+effort = "medium"   # Orc (roster blended 2026-11-03); every assistant below sets its own effort
 gpt_context_tokens = 1000000   # 2026-10-27: Nagatha runs on Sol (as moot)
 # No pushes to Forge's origin until Bob or Designer-Forge turns backup on.
 backup = false          # true once the cleanup is done (Bob 2026-10-24, lanes proposal ruling 7)
