@@ -4001,5 +4001,535 @@ class CacheRefreshTests(unittest.TestCase):
         self.assertEqual(self.summary(second), self.summary(first))
 
 
+def box_span(texts, title):
+    """(top row, bottom row, left column, right column) of the first box titled `title`."""
+    y, x0, x1 = find_box(texts, title)
+    for bottom in range(y + 1, len(texts)):
+        if texts[bottom][x0:x0 + 1] == "╰":
+            return y, bottom, x0, x1
+    raise AssertionError(f"the box {title!r} never closes:\n" + "\n".join(texts))
+
+
+def has_box(texts, title):
+    try:
+        find_box(texts, title)
+    except AssertionError:
+        return False
+    return True
+
+
+def quiet_messages():
+    """A team's messages with nothing in the log: its box is the from and to rows."""
+    return {"hourly": [0] * 24, "last_hour": 0, "top_senders": [], "top_recipients": [], "broadcasts_today": 0,
+            "queued": 0, "held": 0, "delivered_today": 0, "last": [], "by_target": {}, "max_id": 0}
+
+
+def plain_team(name, sessions, disk=None):
+    """An up team with `sessions` plain lane sessions: its box is 4 rows plus one per session."""
+    return {"name": name, "manifest": f"/m/{name}.toml", "home": f"/t/{name}/team", "root": f"/t/{name}",
+            "state": "up", "heartbeat_age_s": 5, "cap": 2, "running": sessions, "lanes_running": 0,
+            "mail_waiting": 0, "msgs_last_hour": 0, "free_gb": 300.0, "messages": quiet_messages(), "disk": disk,
+            "sessions": [render_session(name, f"k{n}", f"{name}-s{n}", "lane") for n in range(sessions)]}
+
+
+def plain_snapshot(teams, largest=()):
+    return {"version": 1, "at": NOW, "took_s": 0.1, "errors": [], "volume": {"free_gb": 300.0}, "teams": teams,
+            "builds": {"queue": render_empty_queue(), "warms": [], "largest": list(largest), "procs": {}},
+            "disk_at": NOW - 600, "alerts": []}
+
+
+class RenderMasonryTests(RenderCase):
+    """deck-fixes item 1: at 180 columns each team box goes at the foot of the shorter column, the left on a tie."""
+
+    def test_at_180_each_box_goes_under_the_shorter_column_and_under_180_one_column_is_unchanged(self):
+        # Box heights 10, 4, 4, 4 (4 is the shortest a team box can be): the left column takes the 10, and the
+        # right column, shorter until it reaches 12, takes the other three, as the contract's 10, 3, 3, 3 does.
+        snap = plain_snapshot([plain_team("tall", 6), plain_team("m2", 0), plain_team("m3", 0), plain_team("m4", 0)])
+        titles = ("tall · 6 sessions", "m2 · 0 sessions", "m3 · 0 sessions", "m4 · 0 sessions")
+        texts = self.texts(snap, 180)
+        self.assertEqual(broken_boxes(texts), [])
+        spans = [box_span(texts, title) for title in titles]
+        self.assertEqual([y1 - y0 + 1 for y0, y1, _, _ in spans], [10, 4, 4, 4], "\n".join(texts))
+        box_width = (180 - 54 - 1) // 2
+        self.assertEqual([x0 for _, _, x0, _ in spans], [0] + [box_width + 1] * 3, "\n".join(texts))
+        self.assertEqual(spans[1][0], spans[0][0], "\n".join(texts))
+        for above, below in zip(spans[1:], spans[2:]):
+            self.assertEqual(below[0], above[1] + 1, "no blank row between stacked boxes:\n" + "\n".join(texts))
+        for i, a in enumerate(spans):
+            for b in spans[i + 1:]:
+                apart = a[1] < b[0] or b[1] < a[0] or a[3] < b[2] or b[3] < a[2]
+                self.assertTrue(apart, f"{a} overlaps {b}:\n" + "\n".join(texts))
+        texts = self.texts(snap, 150)
+        spans = [box_span(texts, title) for title in titles]
+        self.assertEqual([(x0, x1) for _, _, x0, x1 in spans], [(0, 150 - 54 - 1)] * 4, "\n".join(texts))
+        for above, below in zip(spans, spans[1:]):
+            self.assertEqual(below[0], above[1] + 1, "\n".join(texts))
+
+
+class RenderBudgetUsedTests(RenderCase):
+    """deck-fixes item 2: the BUILDS used budget is the nearest whole number, halves up; the pips are as before."""
+
+    def budget_body(self, used):
+        snap = copy.deepcopy(self.snap)
+        snap["builds"] = {"queue": {**render_empty_queue(), "runner": render_runner(used=used, budget=6)},
+                          "warms": [], "largest": [], "procs": {}}
+        return next(body for body in box_bodies(self.texts(snap), "BUILDS · queue") if "budget" in body)
+
+    def test_the_used_budget_is_rounded_halves_up_and_a_missing_one_is_a_question_mark(self):
+        for used, shown, pips in ((5.00926, "5/6", 5), (3.5, "4/6", 4), (2.5, "3/6", 2), (None, "?/6", None)):
+            with self.subTest(used=used):
+                body = self.budget_body(used)
+                gauge = re.search(r"budget ([▰▱?]+) (\S+)   swap", body)
+                self.assertIsNotNone(gauge, body)
+                self.assertEqual(gauge[2], shown, body)
+                if pips is not None:
+                    self.assertEqual(gauge[1], "▰" * pips + "▱" * (6 - pips), body)
+
+
+DISK_TEAMS = ("moot", "codegraph", "aimodel", "forge", "bench", "codeteam", "fulcrum", "nagatha")
+DISK_PARTS = {"node_modules": 12.3, "target": 8.8, ".codegraph": 1.2, "scratchpad": 0.4}
+
+
+def disk_fleet_snapshot():
+    """The live shape of item 3: 8 up teams, each measured with 5 worktrees whose build parts wrap onto a second
+    row, and 3 sessions per team so the team column is taller than any screen; the cursor's team is moot."""
+    teams = []
+    for i, name in enumerate(DISK_TEAMS):
+        worktrees = [{"path": f"/t/{name}/{name[:5]}-wt{n}", "size_gb": 50.0 - n, "parts": dict(DISK_PARTS)}
+                     for n in range(5)]
+        teams.append(plain_team(name, 3, {"size_gb": 400.0 - 40 * i, "worktrees": worktrees}))
+    return plain_snapshot(teams, [{"path": "/t/moot/moot-wt0", "part": "node_modules", "size_gb": 12.3},
+                                  {"path": "/t/forge/forge-wt0", "part": "target", "size_gb": 8.8}])
+
+
+def disk_room(texts):
+    """The rows the screen leaves for DISK under the log box: from the row after the log's bottom border to the row
+    above the key line (the screen has no alerts)."""
+    return len(texts) - 1 - (box_span(texts, "log · ")[1] + 1)
+
+
+def disk_names(bodies):
+    """The team names of the DISK rows: the rows that start at the box's first column, other than `largest`."""
+    return [body.split()[0] for body in bodies if body and not body.startswith((" ", "largest"))]
+
+
+def disk_order_fixture():
+    """(teams, snapshot) for _disk: beta (200G, 2 one-row worktrees) listed before alpha (300G, 6 worktrees, the
+    first with every WRAP_PARTS so it wraps, the rest one row each), then gamma, not measured; 3 largest rows."""
+    def worktree(path, parts):
+        return {"path": path, "size_gb": 10.0, "parts": parts}
+
+    teams = [{"name": "beta", "disk": {"size_gb": 200.0, "worktrees": [worktree("/t/b/b-wt0", {"target": 3.0}),
+                                                                       worktree("/t/b/b-wt1", {"target": 2.0})]}},
+             {"name": "alpha", "disk": {"size_gb": 300.0, "worktrees": [worktree("/t/a/a-wt0", dict(WRAP_PARTS))] + [
+                 worktree(f"/t/a/a-wt{n}", {"target": 1.0}) for n in range(1, 6)]}},
+             {"name": "gamma", "disk": None}]
+    largest = [{"path": f"/t/a/a-wt{n}", "part": "target", "size_gb": 9.0 - n} for n in range(3)]
+    return teams, {"volume": {"free_gb": 300.0}, "builds": {"largest": largest}, "disk_at": NOW - 600}
+
+
+def cells(row):
+    """Each cell of a row as (character, colour), so two rows compare equal only in text and colour alike."""
+    return [(ch, colour) for text, colour in row for ch in text]
+
+
+class RenderDiskEveryTeamTests(RenderCase):
+    """deck-fixes item 3: DISK lists every team of the snapshot and, at a fixed height, fits the room left for it."""
+
+    def test_an_unmeasured_team_follows_the_measured_ones_as_not_measured_yet(self):
+        rows = self.rows()
+        box = self.box(rows, "DISK")
+        text = "\n".join(t for _, t, _ in box)
+        self.assertInOrder(text, "gamma", "95.0G", "alpha", "80.0G", "beta", "not measured yet")
+        row, line, x0 = self.line(box, "beta")
+        self.assertEqual(line.index("beta"), self.line(box, "gamma")[1].index("gamma"), text)
+        self.assertWord(colour_of(row, "not measured yet", x0), "dim", "not measured yet")
+        self.assertEqual(sorted(disk_blocks(box_bodies(self.texts(), "DISK"))), ["wt", "wt2"], text)
+
+    def test_disk_shows_every_team_as_not_measured_yet_when_none_is_measured(self):
+        snap = copy.deepcopy(self.snap)
+        for t in snap["teams"]:
+            t["disk"] = None
+        snap["builds"]["largest"] = []
+        snap["disk_at"] = None
+        texts = self.texts(snap)
+        self.assertTrue(has_box(texts, "DISK"), "\n".join(texts))
+        bodies = box_bodies(texts, "DISK")
+        self.assertEqual(disk_names(bodies), ["alpha", "beta", "gamma"], bodies)
+        self.assertEqual(len(bodies), 3, bodies)
+        self.assertEqual([b for b in bodies if "not measured yet" not in b], [], bodies)
+        self.assertInOrder(texts[find_box(texts, "DISK")[0]], "DISK", "300G free", "? ago")
+
+    def test_at_a_fixed_height_disk_fits_the_room_left_team_rows_last_and_without_one_every_worktree_shows(self):
+        snap = disk_fleet_snapshot()
+        whole = [f"{p} {DISK_PARTS[p]:.1f}G" for p in sorted(DISK_PARTS, key=lambda p: -DISK_PARTS[p])]
+        texts = self.texts(snap, 120, height=60)
+        self.assertTrue(has_box(texts, "DISK"), "\n".join(texts))
+        bodies = box_bodies(texts, "DISK")
+        self.assertEqual(disk_names(bodies), list(DISK_TEAMS), bodies)
+        self.assertEqual([b for b in bodies if re.search(r"\+\d", b)], [], "no +n on a DISK row")
+        self.assertEqual({tail: parts for tail, (_, parts) in disk_blocks(bodies).items() if parts != whole}, {},
+                         "a worktree is whole or left out")
+        # The room DISK has at each height, measured from the screen: the panels above it keep today's layout.
+        rooms = {}
+        for height in range(60, 20, -1):
+            texts = self.texts(snap, 120, height=height)
+            self.assertEqual(len(texts), height)
+            rooms[disk_room(texts)] = texts
+            if min(rooms) < 9:
+                break
+        # Ten rows hold the 8 team rows and the borders and nothing more; nine cannot hold them.
+        self.assertIn(10, rooms)
+        self.assertIn(9, rooms)
+        bodies = box_bodies(rooms[10], "DISK")
+        self.assertEqual(bodies, [b for b in bodies if not b.startswith(" ")], "no worktree rows")
+        self.assertEqual(disk_names(bodies), list(DISK_TEAMS), bodies)
+        self.assertEqual(len(bodies), len(DISK_TEAMS), bodies)
+        self.assertFalse(has_box(rooms[9], "DISK"), "\n".join(rooms[9]))
+        tails = {f"{name[:5]}-wt{n}" for name in DISK_TEAMS for n in range(5)}
+        blocks = disk_blocks(box_bodies(self.texts(snap, 120), "DISK"))
+        self.assertEqual(set(blocks), tails)
+        self.assertEqual({tail: parts for tail, (_, parts) in blocks.items() if parts != whole}, {})
+
+    def test_disk_takes_the_first_layout_that_fits_the_room_k_5_to_1_then_largest_cut_then_team_rows(self):
+        # alpha (300G) has 6 worktrees, a-wt0 wrapped over 5 rows and the rest one row each; beta (200G) has 2
+        # one-row worktrees; gamma is not measured. Rows with borders: k=5 19, k=4 18, k=3 17, k=2 16, k=1 14;
+        # then k=1 with 2, 1, 0 largest rows at 13, 12, 11; team rows only from 10 down to 5; nothing below.
+        teams, snap = disk_order_fixture()
+        alpha = [f"a-wt{n}" for n in range(5)]
+        beta = ["b-wt0", "b-wt1"]
+        wrapped = [f"{p} {WRAP_PARTS[p]:.1f}G" for p in sorted(WRAP_PARTS, key=lambda p: -WRAP_PARTS[p])]
+        largest = [f"largest {9.0 - n:.1f}G target a-wt{n}" for n in range(3)]
+        expected = {19: (5, 2, 3), 18: (4, 2, 3), 17: (3, 2, 3), 16: (2, 2, 3), 15: (1, 1, 3), 14: (1, 1, 3),
+                    13: (1, 1, 2), 12: (1, 1, 1), 11: (1, 1, 0), **{room: (0, 0, 0) for room in range(5, 11)}}
+        for room in [float("inf"), 40, 20, *range(19, -1, -1)]:
+            with self.subTest(room=room):
+                texts = [row_text(row) for row in self.r._disk(teams, snap, NOW, 53, room)]
+                if room < 5:
+                    self.assertEqual(texts, [])
+                    continue
+                k_alpha, k_beta, n_largest = expected.get(room, (5, 2, 3))
+                self.assertLessEqual(len(texts), room)
+                bodies = box_bodies(texts, "DISK")
+                self.assertEqual(disk_names(bodies), ["alpha", "beta", "gamma"], bodies)
+                blocks = disk_blocks(bodies)
+                self.assertEqual(list(blocks), alpha[:k_alpha] + beta[:k_beta], bodies)
+                if k_alpha:
+                    self.assertEqual(blocks["a-wt0"][1], wrapped, "a wrapped worktree keeps every part row")
+                self.assertEqual([b for b in bodies if b.startswith("largest")], largest[:n_largest], bodies)
+                self.assertEqual(len(texts), 3 + k_alpha + 4 * (k_alpha > 0) + k_beta + n_largest + 2, bodies)
+
+    def test_disk_fitting_its_room_leaves_the_focus_agents_builds_and_log_as_they_are_without_worktrees(self):
+        snap = disk_fleet_snapshot()
+        snap["builds"]["queue"] = render_queue()
+        snap["teams"][0]["sessions"][0]["agents"] = [render_agent("a1"), render_agent("a2", started=NOW - 300)]
+        bare = copy.deepcopy(snap)
+        for t in bare["teams"]:
+            t["disk"]["worktrees"] = []
+        shown = {}
+        for height in range(200, 49, -2):
+            with self.subTest(height=height):
+                rows, bare_rows = self.rows(snap, 120, height=height), self.rows(bare, 120, height=height)
+                texts = [row_text(row) for row in rows]
+                for title in ("Opus 5.5 · moot-s0", "BUILDS · queue", "log · moot", "DISK"):
+                    self.assertTrue(has_box(texts, title), f"{title}\n" + "\n".join(texts))
+                self.assertTrue([t for t in texts if "agents · 2 running" in t], "\n".join(texts))
+                log_bottom = box_span(texts, "log · ")[1]
+                self.assertEqual([cells(row) for row in rows[:log_bottom + 1]],
+                                 [cells(row) for row in bare_rows[:log_bottom + 1]])
+                # The team column beside DISK, down to the bare screen's key line (a screen ends where its
+                # columns end, so the bare one is shorter where DISK was the longer column).
+                end = min(len(rows), len(bare_rows)) - 1
+                self.assertEqual([cells(row)[:66] for row in rows[:end]],
+                                 [cells(row)[:66] for row in bare_rows[:end]])
+                shown[height] = len(disk_blocks(box_bodies(texts, "DISK")))
+        # Not vacuous: the worktree screens differ from the bare ones in DISK, all 40 worktrees at the tallest
+        # heights and fewer, then none, as the room shrinks.
+        self.assertEqual(shown[200], 40, shown)
+        self.assertIn(0, shown.values(), shown)
+        self.assertTrue([n for n in shown.values() if 0 < n < 40], shown)
+
+
+class RenderFleetTitleTests(RenderCase):
+    """deck-fixes item 5: the FLEET title counts teams in the singular for one."""
+
+    def test_one_team_is_1_team_and_three_are_3_teams(self):
+        texts = self.texts(team_filter="alpha")
+        top = texts[find_box(texts, "FLEET")[0]]
+        self.assertIn("FLEET · 1 team ", top)
+        self.assertNotIn("1 teams", top)
+        texts = self.texts()
+        self.assertIn("FLEET · 3 teams ", texts[find_box(texts, "FLEET")[0]])
+
+
+def broadcast_snapshot():
+    """The moot shape of item 6 on render_snapshot: alpha has 289 waiting, 287 of them broadcasts. Sess-A waits on
+    14, 12 of them broadcasts, its mail 5m old and its oldest message 2h30m; Sess-B waits on 12 broadcasts only."""
+    snap = render_snapshot()
+    alpha = a_team(snap, "alpha")
+    alpha.update(mail_waiting=289, broadcasts_waiting=287)
+    alpha["sessions"] = [
+        render_session("alpha", "sa", "Sess-A", "lane",
+                       mail={"waiting": 14, "broadcasts": 12, "held": 0, "delivered_today": 4,
+                             "oldest_mail_s": 300, "oldest_waiting_s": 9000}),
+        render_session("alpha", "sb", "Sess-B", "lane",
+                       mail={"waiting": 12, "broadcasts": 12, "held": 0, "delivered_today": 4,
+                             "oldest_mail_s": None, "oldest_waiting_s": 9000})]
+    return snap
+
+
+class RenderBroadcastTests(RenderCase):
+    """deck-fixes item 6, render half: undelivered broadcasts show as `◎n` apart from mail."""
+
+    def setUp(self):
+        super().setUp()
+        self.moot = broadcast_snapshot()
+
+    def test_fleet_shows_mail_without_the_broadcasts_and_the_broadcasts_as_a_ring(self):
+        fleet = self.box_text(self.rows(self.moot), "FLEET")
+        self.assertRegex(fleet, r"✉2(?!\d)")
+        self.assertIn("◎287", fleet)
+        self.assertNotIn("✉289", fleet)
+
+    def test_the_team_box_shows_mail_and_broadcasts_apart(self):
+        _, line, _ = self.line(self.box(self.rows(self.moot), "alpha · 2 sessions"), "lanes")
+        self.assertRegex(line, r"✉ 2(?!\d)")
+        self.assertInOrder(line, "lanes", "✉ 2", "◎ 287", "today")
+        self.assertNotIn("289", line)
+
+    def test_a_session_badge_is_its_mail_with_the_mail_age_or_else_its_broadcasts(self):
+        box = self.box(self.rows(self.moot), "alpha · 2 sessions")
+        _, line, _ = self.line(box, "Sess-A")
+        self.assertIn("✉2 5m", line)
+        _, line, _ = self.line(box, "Sess-B")
+        self.assertIn("◎12", line)
+        self.assertNotIn("✉", line)
+
+    def test_the_focus_box_shows_the_mail_count_and_the_broadcasts(self):
+        focus = self.box_text(self.rows(self.moot, cursor=1), "Opus 5.5 · Sess-B")
+        self.assertIn("✉ 0 waiting", focus)
+        self.assertIn("◎ 12 broadcasts", focus)
+
+    def test_a_snapshot_without_broadcast_fields_shows_no_ring(self):
+        for width in sorted({30, 80, 120, 180, *BUDGET_WIDTHS}):
+            for cursor in range(4):
+                with self.subTest(width=width, cursor=cursor):
+                    screen = self.screen(width=width, cursor=cursor)
+                    self.assertNotIn("◎", screen)
+
+    def test_the_moot_shape_keeps_every_row_within_the_width_and_every_box_whole(self):
+        for width in sorted({30, 80, 120, 180, *BUDGET_WIDTHS}):
+            for cursor in (0, 1):
+                with self.subTest(width=width, cursor=cursor):
+                    texts = self.texts(self.moot, width, cursor=cursor)
+                    self.assertEqual([t for t in texts if len(t) > width], [])
+                    self.assertEqual(broken_boxes(texts), [])
+                    self.assertIn("◎287", "\n".join(box_bodies(texts, "FLEET")))
+
+
+def status_row(sid, ts, used, cost, cwd):
+    """A status-line record of session sid with its context use and its cost so far, written from folder cwd."""
+    raw = {"session_id": sid, "cwd": str(cwd), "context_window": {"used_percentage": used,
+                                                                  "context_window_size": 1000000},
+           "cost": {"total_cost_usd": cost}, "model": {"id": "claude-opus"}}
+    return {"ts": iso(ts), "session_id": sid, "cwd": str(cwd), "raw": raw}
+
+
+def orc_team(root, repo_name="repo-tessa"):
+    """Team tessa with the orchestrator (sid-orc, launched in root/<repo_name>) and lane a (sid-a), both working in
+    herdr. Returns (the folders collect() reads, the team's v2 folder, the orchestrator's launch folder)."""
+    folders = {name: root / name for name in ("teams", "projects", "metrics")}
+    queue = root / "run" / "queue"
+    for folder in (*folders.values(), queue):
+        folder.mkdir(parents=True)
+    repo = root / repo_name
+    write_manifest(folders["teams"] / "tessa.toml", "tessa", root / "team-tessa", repo)
+    home = root / "team-tessa" / "team"
+    (home / "v2" / "launch").mkdir(parents=True)
+    (home / "team.json").write_text(json.dumps({"product": "tessa", "lanes": {"a": {"path": "."}}}))
+    (home / "v2" / "state.json").write_text(json.dumps({
+        "orc": {"status": "working", "state_since": NOW - 600, "sid": "sid-orc"},
+        "a": {"status": "working", "state_since": NOW - 600, "sid": "sid-a"}}))
+    (folders["projects"] / "-tessa").mkdir()
+    return ({"teams_dir": folders["teams"], "projects_dir": folders["projects"], "metrics_dir": folders["metrics"],
+             "queue_dir": queue}, home / "v2", repo)
+
+
+def orc_team_snapshot(collect, dirs):
+    herdr = ReadOnlyHerdr(
+        agents=[{"pane_id": "p-orc", "name": "tessa-orc", "agent_status": "working"},
+                {"pane_id": "p-a", "name": "tessa-a", "agent_status": "working"}],
+        panes=[{"pane_id": "p-orc", "label": "tessa-orc"}, {"pane_id": "p-a", "label": "tessa-a"}])
+    return collect.collect(now=NOW, herdr=herdr, ps_text="", **dirs)
+
+
+class SessionMetricsCwdTests(unittest.TestCase):
+    """A session's status-line record is also looked for in the log named for the folder its transcript's last
+    record names (DECISIONS 197): the orchestrator is launched in alpha-launch and has since moved to elsewhere."""
+
+    def setUp(self):
+        from codeteam2.deck import collect
+        self.c = collect
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.dirs, _, self.launch = orc_team(self.root, "alpha-launch")
+        self.elsewhere = self.root / "elsewhere"
+        self.metrics = self.dirs["metrics_dir"]
+
+    def transcript(self, last_cwd):
+        """The orchestrator's transcript: its first record written in the launch folder, its last in last_cwd
+        (no cwd at all when last_cwd is None)."""
+        last = {"type": "assistant", "timestamp": iso(NOW - 100),
+                "message": {"content": [{"type": "text", "text": "ok"}]}}
+        if last_cwd is not None:
+            last["cwd"] = str(last_cwd)
+        first = {"type": "user", "timestamp": iso(NOW - 200), "message": {"content": "[codeteam] hi"}}
+        if last_cwd is not None:
+            first["cwd"] = str(self.launch)
+        write_jsonl(self.dirs["projects_dir"] / "-tessa" / "sid-orc.jsonl", [first, last])
+
+    def orc(self):
+        team = orc_team_snapshot(self.c, self.dirs)["teams"][0]
+        return next(s for s in team["sessions"] if s["key"] == "orc")
+
+    def cells(self, row):
+        return (row.get("context") or {}).get("used_pct"), (row.get("cost") or {}).get("session_usd")
+
+    def test_a_record_only_in_the_log_of_the_transcripts_cwd_gives_the_context_and_cost(self):
+        write_jsonl(self.metrics / "alpha-launch.jsonl", [status_row("sid-other", NOW - 60, 77, 7.0, self.launch)])
+        write_jsonl(self.metrics / "elsewhere.jsonl", [status_row("sid-orc", NOW - 60, 19, 19.31, self.elsewhere)])
+        self.transcript(self.elsewhere)
+        self.assertEqual(self.cells(self.orc()), (19, 19.31))
+
+    def test_a_newer_record_in_the_transcripts_cwd_log_wins_over_an_older_one_in_the_launch_log(self):
+        write_jsonl(self.metrics / "alpha-launch.jsonl", [status_row("sid-orc", NOW - 600, 30, 5.0, self.launch)])
+        write_jsonl(self.metrics / "elsewhere.jsonl", [status_row("sid-orc", NOW - 60, 19, 19.31, self.elsewhere)])
+        self.transcript(self.elsewhere)
+        self.assertEqual(self.cells(self.orc()), (19, 19.31))
+
+    def test_a_transcript_without_a_cwd_takes_the_launch_logs_record_as_before(self):
+        # Passes on the old code too: it guards today's behaviour, which the change must keep.
+        write_jsonl(self.metrics / "alpha-launch.jsonl", [status_row("sid-orc", NOW - 600, 30, 5.0, self.launch)])
+        write_jsonl(self.metrics / "elsewhere.jsonl", [status_row("sid-orc", NOW - 60, 19, 19.31, self.elsewhere)])
+        self.transcript(None)
+        self.assertEqual(self.cells(self.orc()), (30, 5.0))
+
+    def seat(self, row):
+        return (row.get("cost") or {}).get("seat_today_usd")
+
+    def test_a_win_in_the_transcripts_cwd_log_counts_seat_cost_under_that_cwd(self):
+        # No .git anywhere: the cwd is its own root. 19.31 + 2.0 are under elsewhere; 100.0 is under the launch
+        # folder and would be the sum if the launch root were used.
+        write_jsonl(self.metrics / "elsewhere.jsonl", [
+            status_row("sid-orc", NOW - 60, 19, 19.31, self.elsewhere),
+            status_row("sid-x", NOW - 120, 5, 2.0, self.elsewhere / "sub"),
+            status_row("sid-y", NOW - 120, 5, 100.0, self.launch)])
+        self.transcript(self.elsewhere)
+        row = self.orc()
+        self.assertEqual(self.cells(row), (19, 19.31))
+        self.assertAlmostEqual(self.seat(row), 21.31)
+
+    def test_a_win_in_the_log_of_a_cwd_inside_a_worktree_counts_seat_cost_under_that_worktrees_root(self):
+        # The transcript's cwd is elsewhere/sub inside the worktree elsewhere: the record is in sub.jsonl and seat
+        # cost covers elsewhere (19.31 + 2.0), not only elsewhere/sub (19.31), nor the launch folder's 100.0.
+        (self.elsewhere / "sub").mkdir(parents=True)
+        (self.elsewhere / ".git").mkdir()
+        write_jsonl(self.metrics / "sub.jsonl", [
+            status_row("sid-orc", NOW - 60, 19, 19.31, self.elsewhere / "sub"),
+            status_row("sid-x", NOW - 120, 5, 2.0, self.elsewhere / "other"),
+            status_row("sid-y", NOW - 120, 5, 100.0, self.launch)])
+        self.transcript(self.elsewhere / "sub")
+        row = self.orc()
+        self.assertEqual(self.cells(row), (19, 19.31))
+        self.assertAlmostEqual(self.seat(row), 21.31)
+
+    def test_a_win_in_the_launch_log_counts_seat_cost_under_the_launch_folder(self):
+        # The launch log's record is newer, so it wins; 30.0 + 4.0 are under the launch folder, and 50.0 (under
+        # elsewhere) would be counted if the transcript cwd's root were used.
+        write_jsonl(self.metrics / "alpha-launch.jsonl", [
+            status_row("sid-orc", NOW - 60, 30, 30.0, self.launch),
+            status_row("sid-p", NOW - 120, 5, 4.0, self.launch / "sub"),
+            status_row("sid-q", NOW - 120, 5, 50.0, self.elsewhere)])
+        write_jsonl(self.metrics / "elsewhere.jsonl", [status_row("sid-orc", NOW - 600, 19, 19.31, self.elsewhere)])
+        self.transcript(self.elsewhere)
+        row = self.orc()
+        self.assertEqual(self.cells(row), (30, 30.0))
+        self.assertAlmostEqual(self.seat(row), 34.0)
+
+    def test_a_timestamp_tie_takes_the_launch_logs_record(self):
+        write_jsonl(self.metrics / "alpha-launch.jsonl", [status_row("sid-orc", NOW - 60, 30, 5.0, self.launch)])
+        write_jsonl(self.metrics / "elsewhere.jsonl", [status_row("sid-orc", NOW - 60, 19, 19.31, self.elsewhere)])
+        self.transcript(self.elsewhere)
+        self.assertEqual(self.cells(self.orc()), (30, 5.0))
+
+    def test_an_undated_record_in_the_launch_log_loses_to_a_dated_one_in_the_transcripts_cwd_log(self):
+        undated = status_row("sid-orc", NOW - 60, 30, 5.0, self.launch)
+        del undated["ts"]
+        write_jsonl(self.metrics / "alpha-launch.jsonl", [undated])
+        write_jsonl(self.metrics / "elsewhere.jsonl", [status_row("sid-orc", NOW - 600, 19, 19.31, self.elsewhere)])
+        self.transcript(self.elsewhere)
+        self.assertEqual(self.cells(self.orc()), (19, 19.31))
+
+
+class BroadcastCollectTests(unittest.TestCase):
+    """Waiting broadcasts (a RULING, or a message to `all` in any case) counted apart from mail (DECISIONS 198), in
+    the moot shape made small: a RULING to all fanned out to a, b and c (a's copy held), a NOTE to ALL for b, and
+    for the orchestrator a RULING 90 minutes old and two REQUESTs 30 and 20 minutes old. Every existing count
+    still covers every waiting message."""
+
+    def setUp(self):
+        from codeteam2.deck import collect
+        from codeteam2.store import Store
+        self.c = collect
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dirs, v2, _ = orc_team(Path(tmp.name))
+        self.db = v2 / "messages.db"
+        store = Store(self.db)
+
+        def put(ts, kind, recipient, target, state="queued"):
+            mid = store.add("general", "Orc-Tessa", kind, recipient, target, "a note")
+            store.db.execute("UPDATE messages SET ts=?, state=?, delivered_at=? WHERE id=?",
+                             (iso(ts), state, iso(ts) if state == "delivered" else None, mid))
+
+        put(NOW - 4 * HOUR, "RULING", "all", "c", state="delivered")
+        for target, state in (("a", "held"), ("b", "queued"), ("c", "queued")):
+            put(NOW - 3 * HOUR, "RULING", "all", target, state=state)
+        put(NOW - 2 * HOUR, "NOTE", "ALL", "b")
+        put(NOW - 90 * MIN, "RULING", "Orc-Tessa", "orc")
+        put(NOW - 30 * MIN, "REQUEST", "Orc-Tessa", "orc")
+        put(NOW - 20 * MIN, "REQUEST", "Orc-Tessa", "orc")
+        store.db.close()
+
+    def test_read_messages_counts_the_waiting_broadcasts_and_each_targets_oldest_mail(self):
+        m = self.c.read_messages(self.db, NOW)
+        self.assertEqual((m["queued"], m["held"]), (6, 1))
+        orc = m["by_target"]["orc"]
+        self.assertEqual(orc["waiting"], 3)
+        self.assertEqual(epoch(orc["oldest_waiting_ts"]), NOW - 90 * MIN)
+        self.assertEqual(m.get("broadcasts_waiting"), 5)
+        self.assertEqual(orc.get("broadcasts"), 1)
+        self.assertEqual(m["by_target"]["b"].get("broadcasts"), 2)
+        self.assertEqual(epoch(orc.get("oldest_mail_ts") or iso(0)), NOW - 30 * MIN)
+        self.assertIsNone(m["by_target"]["a"].get("oldest_mail_ts"))
+
+    def test_the_team_row_counts_the_broadcasts_apart_and_mail_waiting_stays_the_total(self):
+        team = orc_team_snapshot(self.c, self.dirs)["teams"][0]
+        self.assertEqual(team["mail_waiting"], 7)
+        self.assertEqual(team["messages"]["held"], 1)
+        self.assertEqual(team.get("broadcasts_waiting"), 5)
+
+    def test_a_sessions_mail_cell_gives_its_broadcasts_and_the_age_of_its_oldest_mail(self):
+        sessions = {s["key"]: s for s in orc_team_snapshot(self.c, self.dirs)["teams"][0]["sessions"]}
+        orc, lane = sessions["orc"]["mail"], sessions["a"]["mail"]
+        self.assertEqual((orc["waiting"], orc["held"], orc["oldest_waiting_s"]), (3, 0, 90 * MIN))
+        self.assertEqual((lane["waiting"], lane["held"]), (1, 1))
+        self.assertEqual(orc.get("broadcasts"), 1)
+        self.assertEqual(orc.get("oldest_mail_s"), 30 * MIN)
+        self.assertEqual(lane.get("broadcasts"), 1)
+        self.assertIsNone(lane.get("oldest_mail_s"))
+
+
 if __name__ == "__main__":
     unittest.main()
