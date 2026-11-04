@@ -8,11 +8,11 @@ worktree_root = "~/devlop/team-moot"
 claude_source = "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x/.claude"
 orc_agent = "repo-orchestrator"   # 2026-10-27: the catalog role (was the local skippy-orchestrate persona)
 lane_agent = "zone-coordinator"   # 2026-10-27: was the old bilby-coordinate persona
-lane_model = "gpt-6.1-sol(high)"   # blended baseline roster, Bob 2026-11-01: zone-coordinator sol-6.1-high via MiniLLM
+lane_model = "claude-opus-5-5"   # roster blended 2026-11-03: zone-coordinator opus-5.5-medium (fallback sol-6.1-xhigh)
 lane_coder = "zone-coordinator"
 # 2026-10-25 roster v3 (decisions-2026-10-25.md D1): zone coordinators on sol-6.1-medium, fallback sonnet-5.5-high.
 # Direct mode: the model ID is real; alias mode will set lane_model = "zone-coordinator".
-lane_effort = "high"
+lane_effort = "medium"
 gate = "make check-gates BASE={target}"
 # Work-in-progress branches allowed beside the rule's fixed set (codeteam branch-audit, 2026-10-23).
 branch_allow = ["unit/*", "rebuild/*"]
@@ -30,11 +30,11 @@ gpt_context_tokens = 1000000
 # Orc-Moot, Designer-Moot and Kong, and 200k for the lanes.
 lane_branch_prefix = "lane/"
 # 2026-10-25 roster v3 (K1): Orc-Moot on sonnet-5.5-xhigh. Assistants set their own model and effort below.
-orc_model = "claude-opus-5-5"   # blended baseline roster, Bob 2026-11-01: repo-orchestrator opus-5.5-xhigh
+orc_model = "claude-opus-5-5"   # roster blended 2026-11-03: repo-orchestrator opus-5.5-medium (fallback sol-6.1-xhigh)
 model = "claude-opus-5-5"
 # (history) Orc-Moot and the assistants: high from 2026-10-23 (xhigh trial 10-19 to 10-22 cost 25% of spend
 # for sessions mostly reading and waiting; models-effort analysis). Designer-Moot: medium, Bob is in its loop.
-effort = "xhigh"   # Orc (blended baseline roster, 2026-11-01); every assistant below sets its own effort
+effort = "medium"   # Orc (roster blended 2026-11-03); every assistant below sets its own effort
 # Terminal profiles: orchestrator and assistants, lanes.
 leadership_profile = "Homebrew"
 workcrew_profile = "Clear Dark"

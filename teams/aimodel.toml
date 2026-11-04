@@ -13,14 +13,14 @@ claude_source = "/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x/.cl
 orc_agent = "repo-orchestrator"
 lane_agent = "zone-coordinator"
 # 2026-10-25 roster v3 (K1): Orc-Aimodel on sonnet-5.5-xhigh. Lab lanes (bilby-lab) unchanged: not in the roster yet.
-orc_model = "gpt-6.1-sol(xhigh)"   # 2026-10-30 (Bob): the whole team on Sol xhigh; Claude quota is out
-effort = "xhigh"
+orc_model = "claude-opus-5-5"   # roster blended 2026-11-03: repo-orchestrator opus-5.5-medium (fallback sol-6.1-xhigh)
+effort = "medium"   # Orc (roster blended 2026-11-03); every assistant below sets its own effort
 # gpt-* through MiniLLM: Claude Code assumes 200k (and caps subagents) unless told the real window.
 gpt_context_tokens = 1000000
 model = "gpt-6.1-sol(xhigh)"
 # Lanes on Sonnet high from 2026-10-20 (Claude quota until Friday 14:00); Orc-Aimodel stays on Opus.
-lane_model = "gpt-6.1-sol(xhigh)"
-lane_effort = "xhigh"
+lane_model = "claude-opus-5-5"   # roster blended 2026-11-03: zone-coordinator opus-5.5-medium (fallback sol-6.1-xhigh)
+lane_effort = "medium"
 lane_coder = "zone-coordinator"   # catalog v4 (R-10 item 5); was bilby-lab (2026-10-23), whose runs are lab-runner's now
 # Auto-compaction: Claude Code's default (Bob, 2026-10-25). Was 300k, after lanes compacted 35x a day at 200k.
 # Terminal profiles: orchestrator and assistants, lanes.
