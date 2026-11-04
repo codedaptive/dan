@@ -404,7 +404,8 @@ def _top5(counts):
 
 
 def _new_target():
-    return {"waiting": 0, "held": 0, "delivered_today": 0, "oldest_waiting_ts": None}
+    return {"waiting": 0, "held": 0, "delivered_today": 0, "oldest_waiting_ts": None,
+            "broadcasts": 0, "oldest_mail_ts": None}
 
 
 def _count_window(db, now, midnight):
@@ -429,14 +430,21 @@ def _count_window(db, now, midnight):
 
 
 def _count_waiting(db, by_target):
-    """Queued and held messages of any age, added to by_target; returns the two totals."""
-    totals = {"queued": 0, "held": 0}
-    for ts, target, state in db.execute("SELECT ts, target, state FROM messages WHERE kind != ? "
-                                        "AND state IN ('queued', 'held') ORDER BY id", (RUNTIME,)):
+    """Count non-RUNTIME queued and held messages of any age in by_target and return totals including broadcasts.
+    Broadcasts are RULINGs or messages to all (case-insensitive); oldest_mail_ts excludes them."""
+    totals = {"queued": 0, "held": 0, "broadcasts_waiting": 0}
+    for ts, target, state, kind, recipient in db.execute(
+            "SELECT ts, target, state, kind, recipient FROM messages WHERE kind != ? "
+            "AND state IN ('queued', 'held') ORDER BY id", (RUNTIME,)):
         entry = by_target.setdefault(target, _new_target())
         entry["waiting"] += 1
         entry["held"] += state == "held"
         entry["oldest_waiting_ts"] = entry["oldest_waiting_ts"] or ts
+        broadcast = kind == "RULING" or recipient.lower() == "all"
+        entry["broadcasts"] += broadcast
+        totals["broadcasts_waiting"] += broadcast
+        if not broadcast:
+            entry["oldest_mail_ts"] = entry["oldest_mail_ts"] or ts
         totals[state] += 1
     return totals
 
@@ -536,7 +544,7 @@ def recent_tools(records, n=5):
 
 
 def _transcript_info(path, cache):
-    """The turn state and last tool calls from a transcript's tail, read again only when the file changed."""
+    """The turn state, last tool calls and last non-empty cwd from a transcript's tail, reread only on change."""
     try:
         st = os.stat(path)
     except OSError:
@@ -544,8 +552,11 @@ def _transcript_info(path, cache):
     sig = (st.st_mtime_ns, st.st_size)
     hit = cache.transcripts.get(path)
     if not hit or hit[0] != sig:
+        records = tail_records(path)
         info = {"state": transcript_state(path, tail=TAIL)[0], "mtime": st.st_mtime,
-                "tools": recent_tools(tail_records(path))}
+                "tools": recent_tools(records),
+                "cwd": next((r["cwd"] for r in reversed(records)
+                             if isinstance(r.get("cwd"), str) and r["cwd"]), None)}
         hit = cache.transcripts[path] = (sig, info)
     return hit[1]
 
@@ -1049,8 +1060,10 @@ def _mail_cell(messages, key, now):
         return None
     by = messages["by_target"].get(key, {})
     oldest = _epoch(by.get("oldest_waiting_ts"))
+    oldest_mail = _epoch(by.get("oldest_mail_ts"))
     return {"waiting": by.get("waiting", 0), "held": by.get("held", 0),
-            "delivered_today": by.get("delivered_today", 0), "oldest_waiting_s": None if oldest is None else now - oldest}
+            "delivered_today": by.get("delivered_today", 0), "oldest_waiting_s": None if oldest is None else now - oldest,
+            "broadcasts": by.get("broadcasts", 0), "oldest_mail_s": None if oldest_mail is None else now - oldest_mail}
 
 
 def _recent_index(messages):
@@ -1082,30 +1095,44 @@ def _idle_exit(tm, key, status, since, mail, now):
     return max(0.0, tm.t2.idle_exit_min * 60 - (now - since))
 
 
-def _find_metrics(ctx, s, root, sid):
-    """(log path, last record) for the session: the status-line log named for the session's folder, else the one
-    named for its worktree root."""
-    for name in dict.fromkeys(n for n in (os.path.basename(str(s.cwd)), os.path.basename(root or "")) if n):
+def _find_metrics(ctx, s, root, sid, cwd=None):
+    """(log path, newest record, seat root) from logs named for the launch folder and its worktree root, then
+    the transcript tail's last non-empty cwd and its worktree root when available. Duplicate basenames are read
+    once; the earlier candidate wins ties. A record without a timestamp loses to any dated record."""
+    folders = [(str(s.cwd), root or str(s.cwd)), (root, root or str(s.cwd))]
+    if cwd:
+        cwd_root = _worktree_root(ctx.cache, cwd) or cwd
+        folders.extend(((cwd, cwd_root), (cwd_root, cwd_root)))
+    candidates = {}
+    for folder, seat_root in folders:
+        if folder:
+            candidates.setdefault(Path(folder).name, seat_root)
+    records = []
+    for name, seat_root in candidates.items():
         log = ctx.metrics / f"{name}.jsonl"
         m = read_metrics(log, sid, ctx.cache)
         if m:
-            return log, m
-    return None, None
+            records.append((log, m, seat_root))
+    return max(records, key=lambda row: row[1]["ts"] if row[1]["ts"] is not None else float("-inf"),
+               default=(None, None, None))
 
 
 def _session_sources(ctx, s, rec, root):
     """What a session row takes from its files: the status-line record and seat cost, the transcript's turn state
     and tools, its compactions and its subagents."""
     sid = rec.get("sid")
-    log, m = _find_metrics(ctx, s, root, sid) if sid else (None, None)
+    log, m, seat_root = _find_metrics(ctx, s, root, sid) if sid else (None, None, None)
     path = _find_transcript(ctx, rec, m)
-    src = {"metrics": m, "info": _transcript_info(path, ctx.cache) if path else None,
+    info = _transcript_info(path, ctx.cache) if path else None
+    if sid and info and info["cwd"]:
+        log, m, seat_root = _find_metrics(ctx, s, root, sid, info["cwd"])
+    src = {"metrics": m, "info": info,
            "agents": read_subagents(Path(path).with_suffix(""), ctx.now, ctx.cache) if path else []}
     if m:
         # Compactions are rare and only counted, so the spec reads them every 30 s.
         src["compactions"] = ctx.cache.every(("compactions", path), ctx.now, 30,
                                              lambda: count_compactions(path, ctx.cache)) if path else (None, False)
-        src["seat_today_usd"] = seat_cost_today(log, ctx.now, ctx.cache, root or str(s.cwd))
+        src["seat_today_usd"] = seat_cost_today(log, ctx.now, ctx.cache, seat_root)
         src["seat_today_partial"] = ctx.cache.follow[("metrics", str(log))]["partial"]
     return src
 
@@ -1206,6 +1233,7 @@ def _v2_team(ctx, path, v1t, t2):
             **team_flags(v1t.home, ctx.now), "cap": t2.cap, "running": len(running),
             "lanes_running": sum(r["role"] == "lane" for r in running),
             "mail_waiting": messages and messages["queued"] + messages["held"],
+            "broadcasts_waiting": messages and messages["broadcasts_waiting"],
             "msgs_last_hour": messages and messages["last_hour"],
             "messages": messages and {k: v for k, v in messages.items() if k != "recent"},
             "disk": _state_file(ctx.cache, t2.dir / "deck" / "disk.json"), "sessions": rows}

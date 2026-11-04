@@ -437,3 +437,36 @@ R-16 (Bob, 2026-11-04); decisions 186-192. Worktree workcrews/zone/codeteam-zone
 ### (b) The buildq-sched.sh flake (Orc-Codeteam #1342)
 
 cli's failing run left no record or queue log: the push gate runs `for f in zone/tests/*.sh; do bash "$f" || exit 1; done` outside the queue (teams/codeteam.toml :31) and bin/codeteam :2364-2367 keeps only the last 15 lines of stdout then stderr. buildq-sched printed its 64 check lines at the end on stdout, so a FAIL below about check 50 never reached those 15 lines: that is why no case was printed. The load guard could not have caused it: every runner in the file is started with `CODETEAM_BUILDQ_LOAD_FILE`, `newsc` writes a valid file before any runner starts, no file is rewritten while a runner is live, and only sc_load set a low `load_max`; the real `os.getloadavg` was never read. The likely failing cases, under load 130-290, are the races listed in decision 192 (sc_order c11/c13/c14, sc_full c16, sc_est c32 when a 3 s job finished before the next decision's Python start; sc_warm c38 and sc_one c41/c43 on their 3 s bounds). Which one fired is not recoverable.
+
+## deck-fixes: DISK and missing session metrics (2026-11-04)
+
+Request: deck-fixes (Bob via Designer #1442, #1445, #1447); decisions 196-198. The live facts below are from the
+lead's read-only diagnosis on this Mac, recorded in workcrews/v2/ledger/reports/deck-fixes-plan.md (15:38, and
+15:4x for messages.db). No live team was read or written to reproduce them during implementation.
+
+- **(a) DISK did not fit.** With all 8 teams measured, up to 5 worktrees per team and their wrapped build parts,
+  the live snapshot's DISK box was 61 rows at 53 columns. A 60-row screen left about 20 rows for it. `_stack`
+  showed a dock box whole or not at all, so DISK disappeared once the readings filled it. Decision 196 lays it out
+  against the room left, keeping every team row before worktree and largest rows.
+- **(b) The first readings arrived one team at a time.** The scanner's first pass ran one `du` per team in turn;
+  moot's 413 GB took about 6 minutes (15:31-15:37). At Bob's look only codeteam had a `disk.json` (15:25, from an
+  earlier deck), and a team without one had no DISK row. `_follow_teams` followed every snapshot team and collect
+  read each team's `disk.json` on every refresh: the team set was not missing. A `deck codeteam` start or the `t`
+  filter deliberately showed one team. Decision 196 gives every snapshot team a row, `not measured yet` until
+  its first reading.
+- **(c) Designer-Moot's metrics were filed under its current folder.** Session
+  `6752b354-33f3-4115-a4ef-568ed3017623` launched in
+  `/Users/bob/devlop/team-moot/design/mootx01-ee-develop_1.1.x`. Its transcript, found through `state.json`, was
+  current and its tail named cwd `/Users/bob/devlop/team-moot/exchange/mootx01-ee-integration-exchange`.
+  The status-line writer files records under the current cwd's basename: this session's records were in
+  `mootx01-ee-integration-exchange.jsonl` (also `workcrews`, `ledger`, `reports`, `team`, ... logs), with context
+  19%, cost $19.31 and `workspace.project_dir` still the launch folder. `_find_metrics` tried only logs named for
+  the launch folder and its worktree root, missed the sid, and left every metric cell unknown. Decision 197 also
+  checks logs named for the transcript tail's last non-empty cwd and its worktree root; the newest candidate record
+  wins, with the winning log and associated root used for seat cost. Context and cost come only from that status-line
+  record, not transcript usage tokens.
+- **(d) Moot's `✉289` was mostly parked broadcasts.** The read-only `messages.db` check found 287 queued RULINGs
+  to `all` over 28 targets, plus 2 queued REQUESTs to one target. Decision 198 counts waiting broadcasts apart
+  (a RULING, or a message to `all` in any case) and shows them as dim `◎n`. The snapshot adds team
+  `broadcasts_waiting` and session mail `broadcasts` and `oldest_mail_s`; existing waiting totals, held counts
+  and oldest-waiting ages still cover queued and held non-RUNTIME mail and broadcasts. The mail age excludes broadcasts.
