@@ -272,6 +272,7 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
   - Holding it a day under R-10: that wait is for things the team finds, not for Bob's own requests (R-11, R-12).
   - New data or keys: outside SPEC-deck.
   - The first addendum's own look (boxed tables, 16 colours): Bob rejected it.
+- **Amended 2026-11-04 (second pass, Bob 15:3x-15:4x):** Bob's fixes after his first look (masonry tiling, rounded budget, DISK for every team, unreadable session values, `1 team`, `✉` mail apart from `◎` broadcasts) are the same feature. Items 3, 4 and 6 also change `collect.py`, and `--json` gains keys with none changed. Bob closed the deck with this pass ("finish up what we have and call it done").
 
 ## R-16. The build queue has no load guard (Bob, 2026-11-04)
 
