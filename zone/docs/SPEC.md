@@ -7,7 +7,8 @@ What this zone must do. Changes come from the user and the repo-orchestrator.
 - Every test run (`make zone-test`, `make zone-test-one`) and every gated build (`swift`, `cargo`, `xcodebuild`) goes
   through one runner, `bin/codeteam-buildq`, which shares a CPU budget between four classes (`full`, `post`, `pre`,
   `dev`): each has a guaranteed share and may borrow what is idle up to its ceiling, round-robin by team inside a class.
-  The swap guard holds dev starts when swap use exceeds `swap_max` (90% by default).
+  No load guard: load never holds a start (R-16). The swap guard holds dev starts when swap use exceeds `swap_max`
+  (90% by default).
 - A job is a file. A test run's submitter gets a ticket at once and waits in bounded steps (`zone-tool job submit`,
   `job wait`, `job status`), so a shell command's time limit never covers time in the queue, and killing the shell never
   stops the run. A gated build through `codeteam-slot` is a job file too, but it waits for its turn inside the caller's
