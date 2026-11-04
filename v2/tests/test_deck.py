@@ -26,6 +26,40 @@ NOW = dt.datetime(2026, 11, 2, 15, 0).astimezone().timestamp()
 MIN = 60
 HOUR = 3600
 SPARK_CHARS = " ▁▂▃▄▅▆▇█"
+# The build queue's environment knobs; a queue test clears them (clear_queue_env) so the shell never leaks in.
+QUEUE_ENV = ("CODETEAM_QUEUE_DIR", "CODETEAM_QUEUE_CONF", "CODETEAM_BUILD_BUDGET", "CODETEAM_BUILDQ_STALE",
+             "CODETEAM_BUILDQ_LOAD_FILE")
+# queue.toml in the layout zone/docs/INTERFACE.md gives. budget, load_max and swap_max are top-level keys the deck
+# must ignore: the runner's state carries them, not the config.
+QUEUE_TOML = """budget = 6
+load_max = 36
+swap_max = 0.9
+retention_hours = 24
+
+[classes.full]
+guaranteed = 1
+ceiling = 1
+
+[classes.post]
+guaranteed = 1
+ceiling = 2
+
+[classes.pre]
+guaranteed = 1
+ceiling = 2
+
+[classes.dev]
+guaranteed = 1
+ceiling = 0
+"""
+# What read_queue_config gives when queue.toml says nothing: zone's defaults (INTERFACE.md, "queue.toml").
+ZONE_DEFAULTS = {"retention_hours": 24,
+                 "classes": {"full": {"guaranteed": 1, "ceiling": 1}, "post": {"guaranteed": 1, "ceiling": 2},
+                             "pre": {"guaranteed": 1, "ceiling": 2}, "dev": {"guaranteed": 1, "ceiling": 0}}}
+# A ps listing in which the build queue's runner (pid 111) is alive.
+PS_RUNNER = "  111 00:10 codeteam-buildq\n"
+RUNNER_KEYS = {"state", "pid", "beat_age_s", "budget", "used", "load", "load_max", "swap", "swap_max", "load_hold",
+               "swap_hold"}
 
 
 def iso(ts):
@@ -38,6 +72,47 @@ def epoch(text):
 
 def write_jsonl(path, rows):
     path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+
+def job(ticket, cls="full", state="queued", **fields):
+    """A job file's contents: the runner's JSON fields, times in epoch seconds."""
+    return {"ticket": ticket, "class": cls, "state": state, **fields}
+
+
+def put_job(queue, name, row):
+    """Writes row as <name>.json under queue, as the runner does. The deck only reads it."""
+    queue.mkdir(parents=True, exist_ok=True)
+    path = queue / f"{name}.json"
+    path.write_text(json.dumps(row))
+    return path
+
+
+def tickets(rows):
+    return [r["ticket"] for r in rows]
+
+
+def queue_class(queue, name):
+    """The class row named name in a queue dict (builds["queue"] or read_queue's result)."""
+    return next(c for c in queue["classes"] if c["class"] == name)
+
+
+def clear_queue_env(test):
+    """Removes the build queue's environment knobs for the test's span (patch.dict restores os.environ after it)."""
+    patcher = patch.dict(os.environ)
+    patcher.start()
+    test.addCleanup(patcher.stop)
+    for key in QUEUE_ENV:
+        os.environ.pop(key, None)
+
+
+RUNNER_FIELDS = {"pid": 111, "beat": NOW - 5, "budget": 6, "used": 1.5, "load": 2.0, "load_max": 36, "swap": 0.1,
+                 "swap_max": 0.9, "load_hold": False, "swap_hold": False}
+
+
+def write_runner(path, **fields):
+    """queue-runner.json as the runner writes it (RUNNER_FIELDS, with the given fields replaced)."""
+    path.write_text(json.dumps({**RUNNER_FIELDS, **fields}))
+    return path
 
 
 def seed_messages(store):
@@ -400,7 +475,7 @@ class CollectTests(unittest.TestCase):
     def test_git_dir_is_none_without_git(self):
         self.assertIsNone(self.c.git_dir(self.root / "plain"))
 
-    def _holder_file(self, name="slot0", pid=4242, since=NOW - 90):
+    def _holder_file(self, name="codeteam-warm.lock", pid=4242, since=NOW - 90):
         path = self.root / name
         path.write_text(json.dumps({"pid": pid, "team": "tessa", "session": "Coord-a", "worktree": "/t/wt",
                                     "tool": "cargo", "since": int(since)}))
@@ -437,30 +512,6 @@ class CollectTests(unittest.TestCase):
         self.c.read_holder(path, {4242})
         self.c.read_holder(path, set())
         self.assertEqual((path.read_bytes(), path.stat().st_mtime_ns), before)
-
-    def test_read_slots_gives_four_slots_and_the_live_queue_oldest_first(self):
-        slots = self.root / "slots"
-        (slots / "queue").mkdir(parents=True)
-        holder = {"pid": 111, "team": "tessa", "session": "Coord-a", "worktree": "/t/wt", "tool": "cargo",
-                  "since": int(NOW - 30)}
-        (slots / "slot0").write_text(json.dumps(holder))
-        (slots / "slot1").write_text(json.dumps({**holder, "pid": 222}))     # pid 222 is dead
-        (slots / "slot2").write_text("")
-        (slots / "slot3").write_text("111 cargo build\n")                    # old format
-        (slots / "queue" / f"{int((NOW - 120) * 1e9)}-555").touch()
-        (slots / "queue" / f"{int((NOW - 10) * 1e9)}-666").touch()
-        (slots / "queue" / f"{int((NOW - 500) * 1e9)}-777").touch()         # pid 777 is dead
-        got = self.c.read_slots(slots, {111, 555, 666}, NOW)
-        self.assertEqual([s["slot"] for s in got["slots"]], [0, 1, 2, 3])
-        self.assertEqual([s["state"] for s in got["slots"]], ["held", "free", "?", "?"])
-        self.assertEqual(got["slots"][0]["for_s"], 30)
-        self.assertEqual([q["pid"] for q in got["queue"]], [555, 666])
-        self.assertEqual([round(q["waiting_s"]) for q in got["queue"]], [120, 10])
-
-    def test_a_missing_slots_dir_shows_question_marks(self):
-        got = self.c.read_slots(self.root / "nope", set(), NOW)
-        self.assertEqual([s["state"] for s in got["slots"]], ["?"] * 4)
-        self.assertEqual(got["queue"], [])
 
     def _worktree(self):
         wt = self.root / "wt"
@@ -501,6 +552,613 @@ class CollectTests(unittest.TestCase):
         self.assertEqual(self.c.read_warm(wt, set(), NOW)["state"], "?")
 
 
+class QueueReadTests(unittest.TestCase):
+    """read_job and read_queue over job files and a queue.toml written as fixtures. The deck only reads: a job file is
+    never changed, and one it cannot read is counted as unknown, never raised."""
+
+    def setUp(self):
+        from codeteam2.deck import collect
+        self.c = collect
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.queue = self.root / "run" / "queue"
+        self.config = self.root / "run" / "queue.toml"
+        self.queue.mkdir(parents=True)
+        self.config.write_text(QUEUE_TOML)
+        clear_queue_env(self)
+
+    def read(self, alive=frozenset({111})):
+        return self.c.read_queue(self.queue, self.config, alive, NOW)
+
+    def test_read_job_gives_each_of_the_four_states(self):
+        for state in ("queued", "running", "done", "broken"):
+            with self.subTest(state=state):
+                path = put_job(self.queue, "t1", job("t1", state=state))
+                self.assertEqual(self.c.read_job(path)["state"], state)
+
+    def test_read_job_gives_each_of_the_four_classes(self):
+        for cls in ("full", "post", "pre", "dev"):
+            with self.subTest(cls=cls):
+                path = put_job(self.queue, "t1", job("t1", cls=cls))
+                self.assertEqual(self.c.read_job(path)["class"], cls)
+
+    def test_read_job_keeps_the_listed_fields_and_never_env_or_command(self):
+        path = put_job(self.queue, "t1", job(
+            "t1", cls="post", state="running", kind="run", key="k1", worktree="/t/wt", team="tessa", session="Coord-a",
+            submitted=NOW - 300, started=NOW - 60, pid=111, cost=2.5, estimated_start=None,
+            env={"ZONE_TOKEN": "env-marker-4417"}, command="make zone-test-one DIR=cmd-marker-9021",
+            zone_extra="not listed"))
+        got = self.c.read_job(path)
+        self.assertEqual(
+            {k: got[k] for k in ("ticket", "class", "key", "worktree", "team", "session", "submitted", "started",
+                                 "pid", "state", "cost")},
+            {"ticket": "t1", "class": "post", "key": "k1", "worktree": "/t/wt", "team": "tessa", "session": "Coord-a",
+             "submitted": NOW - 300, "started": NOW - 60, "pid": 111, "state": "running", "cost": 2.5})
+        self.assertEqual(got.get("kind"), "run")
+        for absent in ("env", "command", "zone_extra"):
+            self.assertNotIn(absent, got)
+        self.assertNotIn("env-marker-4417", json.dumps(got))
+        self.assertNotIn("cmd-marker-9021", json.dumps(got))
+
+    def test_read_job_is_none_for_a_file_of_unknown_shape_or_unreadable_bytes(self):
+        texts = {"state.json": json.dumps(job("t1", state="stuck")).encode(),
+                 "class.json": json.dumps(job("t1", cls="gold")).encode(),
+                 "list.json": b"[1, 2]",
+                 "empty.json": b"",
+                 "half.json": b'{"ticket": "t1", "sta',
+                 "latin.json": b"\xff\xfe\x00{"}
+        for name, data in texts.items():
+            with self.subTest(name=name):
+                path = self.queue / name
+                path.write_bytes(data)
+                self.assertIsNone(self.c.read_job(path))
+        with self.subTest(name="x.json"):
+            (self.queue / "x.json").mkdir()
+            self.assertIsNone(self.c.read_job(self.queue / "x.json"))
+
+    def test_read_job_turns_a_non_numeric_time_or_cost_and_a_bool_or_string_pid_into_none(self):
+        for field, value in (("started", "soon"), ("submitted", True), ("cost", "2.5"), ("estimated_start", False),
+                             ("pid", True), ("pid", "4242")):
+            with self.subTest(field=field, value=value):
+                path = put_job(self.queue, "t1", job("t1", state="running", **{field: value}))
+                self.assertIsNone(self.c.read_job(path)[field])
+
+    def test_read_job_copies_position_hold_and_kind_and_gives_none_for_a_value_of_the_wrong_type(self):
+        got = self.c.read_job(put_job(self.queue, "t1", job("t1", position=2, hold="warm", kind="slot")))
+        self.assertEqual((got.get("position"), got.get("hold"), got.get("kind")), (2, "warm", "slot"))
+        for field, value in (("position", True), ("position", "2"), ("position", 1.5), ("hold", True),
+                             ("hold", ["warm"]), ("kind", 5)):
+            with self.subTest(field=field, value=value):
+                got = self.c.read_job(put_job(self.queue, "t1", job("t1", **{field: value})))
+                self.assertIsNone(got.get(field))
+
+    def test_read_job_takes_the_ticket_from_the_file_name_when_the_file_has_none_or_a_non_text_one(self):
+        path = self.queue / "t7.json"
+        for row in ({"class": "full", "state": "queued"}, {"ticket": 5, "class": "full", "state": "queued"}):
+            with self.subTest(row=row):
+                path.write_text(json.dumps(row))
+                self.assertEqual(self.c.read_job(path)["ticket"], "t7")
+
+    def test_queued_jobs_are_ordered_by_the_position_the_file_gives_and_it_is_passed_through(self):
+        put_job(self.queue, "t-late", job("t-late", submitted=NOW - 10, position=1))
+        put_job(self.queue, "t-early", job("t-early", submitted=NOW - 300, position=5))
+        queued = queue_class(self.read(), "full")["queued"]
+        self.assertEqual(tickets(queued), ["t-late", "t-early"])
+        self.assertEqual([q["position"] for q in queued], [1, 5])
+        self.assertEqual([q["waiting_s"] for q in queued], [10, 300])
+
+    def test_no_position_goes_after_the_positioned_then_submit_time_then_ticket(self):
+        put_job(self.queue, "p2", job("p2", submitted=None, position=2))
+        put_job(self.queue, "p1", job("p1", submitted=NOW - 10, position=1))
+        put_job(self.queue, "n-b", job("n-b", submitted=NOW - 50))
+        put_job(self.queue, "n-a", job("n-a", submitted=NOW - 50))
+        put_job(self.queue, "n-z", job("n-z", submitted=None))
+        queued = queue_class(self.read(), "full")["queued"]
+        self.assertEqual(tickets(queued), ["p1", "p2", "n-a", "n-b", "n-z"])
+        self.assertEqual([q["position"] for q in queued], [1, 2, None, None, None])
+        self.assertIsNone(queued[4]["waiting_s"])
+
+    def test_running_jobs_give_how_long_they_have_run_oldest_start_first(self):
+        put_job(self.queue, "r-new", job("r-new", state="running", started=NOW - 60, pid=111))
+        put_job(self.queue, "r-old", job("r-old", state="running", started=NOW - 600, pid=111))
+        put_job(self.queue, "r-none", job("r-none", state="running", pid=111))
+        running = queue_class(self.read(), "full")["running"]
+        self.assertEqual(tickets(running), ["r-old", "r-new", "r-none"])
+        self.assertEqual([r["running_s"] for r in running], [600, 60, None])
+
+    def test_a_running_job_whose_pid_is_not_alive_is_flagged_and_its_file_is_left_alone(self):
+        dead = put_job(self.queue, "r-dead", job("r-dead", state="running", started=NOW - 60, pid=4242))
+        put_job(self.queue, "r-live", job("r-live", state="running", started=NOW - 30, pid=111))
+        os.utime(dead, (NOW - 900, NOW - 900))
+        before = (dead.read_bytes(), dead.stat().st_mtime_ns)
+        running = {r["ticket"]: r for r in queue_class(self.read(alive={111}), "full")["running"]}
+        self.assertIs(running["r-dead"]["pid_alive"], False)
+        self.assertIs(running["r-live"]["pid_alive"], True)
+        self.assertEqual((dead.read_bytes(), dead.stat().st_mtime_ns), before)
+
+    def test_a_running_job_with_no_pid_is_not_alive(self):
+        put_job(self.queue, "r1", job("r1", state="running", started=NOW - 60))
+        self.assertIs(queue_class(self.read(), "full")["running"][0]["pid_alive"], False)
+
+    def test_pid_alive_is_none_when_the_process_list_is_unknown(self):
+        put_job(self.queue, "r1", job("r1", state="running", started=NOW - 60, pid=111))
+        self.assertIsNone(queue_class(self.read(alive=None), "full")["running"][0]["pid_alive"])
+
+    def test_estimated_start_is_shown_as_the_file_says_null_or_set(self):
+        put_job(self.queue, "q-null", job("q-null", submitted=NOW - 60, estimated_start=None))
+        put_job(self.queue, "q-set", job("q-set", submitted=NOW - 30, estimated_start=NOW + 300))
+        queued = {q["ticket"]: q for q in queue_class(self.read(), "full")["queued"]}
+        self.assertIsNone(queued["q-null"]["estimated_start"])
+        self.assertEqual(queued["q-set"]["estimated_start"], NOW + 300)
+
+    def test_the_classes_come_in_full_post_pre_dev_order_whatever_the_files_say(self):
+        put_job(self.queue, "d1", job("d1", cls="dev", submitted=NOW - 10))
+        put_job(self.queue, "p1", job("p1", cls="pre", submitted=NOW - 10))
+        got = self.read()
+        self.assertEqual([c["class"] for c in got["classes"]], ["full", "post", "pre", "dev"])
+        self.assertEqual(tickets(queue_class(got, "dev")["queued"]), ["d1"])
+
+    def test_each_class_takes_its_guaranteed_and_ceiling_from_queue_toml_and_a_dev_ceiling_of_zero_is_kept(self):
+        self.assertEqual([(c.get("guaranteed"), c.get("ceiling")) for c in self.read()["classes"]],
+                         [(1, 1), (1, 2), (1, 2), (1, 0)])
+
+    def test_unreadable_empty_and_half_written_files_count_as_unknown_and_temporary_lock_and_log_names_are_skipped(self):
+        put_job(self.queue, "t1", job("t1", submitted=NOW - 60))
+        put_job(self.queue, ".t9", job("t9", submitted=NOW - 60))      # a dotfile: skipped, not counted
+        (self.queue / ".t8.json.tmp").write_text("{")                  # the runner's temporary file: ignored
+        (self.queue / "t5.json.tmp").write_text("{")                   # a *.tmp name: ignored
+        (self.queue / ".lock").write_text("")
+        (self.queue / ".runner.lock").write_text("")
+        (self.queue / "x.log").write_text("a run job's output")         # not *.json: ignored
+        (self.queue / "empty.json").write_text("")
+        (self.queue / "half.json").write_text('{"ticket": "t2", "sta')
+        (self.queue / "latin.json").write_bytes(b"\xff\xfe\x00")
+        (self.queue / "list.json").write_text("[1, 2]")
+        (self.queue / "stuck.json").write_text(json.dumps(job("t3", state="stuck")))
+        (self.queue / "x.json").mkdir()
+        got = self.read()
+        self.assertEqual(got["unknown"], 6)
+        self.assertEqual(tickets(queue_class(got, "full")["queued"]), ["t1"])
+
+    def test_a_job_file_nested_too_deep_to_parse_is_unknown_and_never_raises(self):
+        (self.queue / "x.json").write_text("[" * 200000)
+        self.assertIsNone(self.c.read_job(self.queue / "x.json"))
+        self.assertEqual(self.read()["unknown"], 1)
+
+    def test_waits_count_only_jobs_started_in_the_last_24_hours(self):
+        put_job(self.queue, "d1", job("d1", state="done", submitted=NOW - 1000, started=NOW - 700,
+                                      finished=NOW - 650))
+        put_job(self.queue, "d2", job("d2", state="done", submitted=NOW - 2000, started=NOW - 1100,
+                                      finished=NOW - 1000))
+        put_job(self.queue, "d-old", job("d-old", state="done", submitted=NOW - 25 * HOUR - 600,
+                                         started=NOW - 25 * HOUR, finished=NOW - 25 * HOUR + 60))
+        full = queue_class(self.read(), "full")
+        self.assertEqual(full["waits"], {"n": 2, "median_s": 600, "max_s": 900, "window_h": 24})
+        self.assertEqual((full["running"], full["queued"]), ([], []))
+
+    def test_waits_are_kept_per_class(self):
+        put_job(self.queue, "p1", job("p1", cls="post", state="done", submitted=NOW - 160, started=NOW - 100))
+        got = self.read()
+        self.assertEqual(queue_class(got, "post")["waits"], {"n": 1, "median_s": 60, "max_s": 60, "window_h": 24})
+        self.assertEqual(queue_class(got, "full")["waits"]["n"], 0)
+
+    def test_a_class_with_no_waits_has_no_median_or_max(self):
+        self.assertEqual(queue_class(self.read(), "dev")["waits"],
+                         {"n": 0, "median_s": None, "max_s": None, "window_h": 24})
+
+    def test_a_running_job_counts_its_wait_once_it_has_started(self):
+        put_job(self.queue, "r1", job("r1", state="running", submitted=NOW - 400, started=NOW - 100, pid=111))
+        self.assertEqual(queue_class(self.read(), "full")["waits"]["median_s"], 300)
+
+    def test_broken_counts_the_broken_jobs_finished_inside_the_window(self):
+        put_job(self.queue, "b1", job("b1", state="broken", finished=NOW - 600))
+        put_job(self.queue, "b2", job("b2", state="broken", finished=NOW - 25 * HOUR))
+        self.assertEqual(queue_class(self.read(), "full")["broken"], 1)
+
+    def test_a_shorter_retention_narrows_the_waits_and_broken_window_and_says_so(self):
+        self.config.write_text("retention_hours = 6\n")
+        put_job(self.queue, "d-in", job("d-in", state="done", submitted=NOW - 2 * HOUR - 300,
+                                        started=NOW - 2 * HOUR, finished=NOW - 2 * HOUR + 60))
+        put_job(self.queue, "d-out", job("d-out", state="done", submitted=NOW - 10 * HOUR - 100,
+                                         started=NOW - 10 * HOUR, finished=NOW - 10 * HOUR + 60))
+        put_job(self.queue, "b-in", job("b-in", state="broken", finished=NOW - 5 * HOUR))
+        put_job(self.queue, "b-out", job("b-out", state="broken", finished=NOW - 7 * HOUR))
+        full = queue_class(self.read(), "full")
+        self.assertEqual(full["waits"], {"n": 1, "median_s": 300, "max_s": 300, "window_h": 6})
+        self.assertEqual(full["broken"], 1)
+
+    def test_held_counts_the_queued_jobs_of_each_class_by_their_hold(self):
+        put_job(self.queue, "q1", job("q1", submitted=NOW - 50, position=1, hold="warm"))
+        put_job(self.queue, "q2", job("q2", submitted=NOW - 40, position=2, hold="warm"))
+        put_job(self.queue, "q3", job("q3", submitted=NOW - 30, position=3, hold="load"))
+        put_job(self.queue, "q4", job("q4", submitted=NOW - 20, position=4, hold="swap"))
+        put_job(self.queue, "q5", job("q5", submitted=NOW - 10, position=5, hold=None))
+        put_job(self.queue, "p1", job("p1", cls="post", submitted=NOW - 10, position=1))
+        got = self.read()
+        self.assertEqual(queue_class(got, "full")["held"], {"warm": 2, "load": 1, "swap": 1})
+        self.assertEqual(queue_class(got, "post")["held"], {"warm": 0, "load": 0, "swap": 0})
+
+    def test_the_queue_carries_the_runner_state_from_the_runner_file_and_no_budget_in_use_or_guard_of_its_own(self):
+        write_runner(self.queue.parent / "queue-runner.json", budget=8, used=4.0)
+        got = self.read()
+        self.assertEqual(set(got), {"state", "unknown", "runner", "classes"})
+        self.assertEqual((got["runner"]["state"], got["runner"]["budget"], got["runner"]["used"]), ("live", 8, 4.0))
+
+    def test_with_no_runner_file_the_runner_is_none_and_queue_toml_gives_no_budget_for_it(self):
+        self.assertEqual(self.read()["runner"], {**{k: None for k in RUNNER_KEYS}, "state": "none"})
+
+    def test_an_existing_queue_folder_is_state_ok(self):
+        self.assertEqual(self.read()["state"], "ok")
+
+    def test_a_missing_queue_folder_is_state_question_mark_with_four_empty_classes(self):
+        got = self.c.read_queue(self.root / "nope", self.config, set(), NOW)
+        self.assertEqual(got["state"], "?")
+        self.assertEqual([(c["class"], c["running"], c["queued"]) for c in got["classes"]],
+                         [("full", [], []), ("post", [], []), ("pre", [], []), ("dev", [], [])])
+
+
+class QueueConfigTests(unittest.TestCase):
+    """read_queue_config mirrors the runner's load_config, key by key, with zone's defaults: a missing, malformed,
+    partial or wrong-typed queue.toml gives the default for what it does not say, and nothing raises."""
+
+    def setUp(self):
+        from codeteam2.deck import collect
+        self.c = collect
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / "queue.toml"
+        clear_queue_env(self)
+
+    def config(self, text):
+        self.path.write_text(text)
+        return self.c.read_queue_config(self.path)
+
+    def test_the_layout_is_read_as_interface_gives_it(self):
+        self.assertEqual(self.config(QUEUE_TOML), {
+            "retention_hours": 24,
+            "classes": {"full": {"guaranteed": 1, "ceiling": 1}, "post": {"guaranteed": 1, "ceiling": 2},
+                        "pre": {"guaranteed": 1, "ceiling": 2}, "dev": {"guaranteed": 1, "ceiling": 0}}})
+
+    def test_a_missing_queue_toml_gives_zone_defaults_key_by_key(self):
+        self.assertEqual(self.c.read_queue_config(self.path), ZONE_DEFAULTS)
+
+    def test_a_malformed_queue_toml_gives_zone_defaults(self):
+        self.assertEqual(self.config("retention_hours = [\n[classes\n"), ZONE_DEFAULTS)
+
+    def test_an_unreadable_queue_toml_gives_zone_defaults(self):
+        self.path.mkdir()
+        self.assertEqual(self.c.read_queue_config(self.path), ZONE_DEFAULTS)
+        self.path.rmdir()
+        self.path.write_bytes(b"\xff\xfe\x00")
+        self.assertEqual(self.c.read_queue_config(self.path), ZONE_DEFAULTS)
+
+    def test_only_retention_and_the_class_limits_are_kept_and_top_level_budget_load_and_swap_are_not_read(self):
+        cfg = self.config("budget = 99\nload_max = 3\nswap_max = 0.5\nslot_cost = 4\n")
+        self.assertEqual(set(cfg), {"retention_hours", "classes"})
+        self.assertEqual(cfg, ZONE_DEFAULTS)
+
+    def test_a_partial_queue_toml_gives_what_it_says_and_zone_defaults_for_the_rest(self):
+        self.assertEqual(self.config("retention_hours = 6\n[classes.pre]\nguaranteed = 2\n"), {
+            "retention_hours": 6,
+            "classes": {"full": {"guaranteed": 1, "ceiling": 1}, "post": {"guaranteed": 1, "ceiling": 2},
+                        "pre": {"guaranteed": 2, "ceiling": 2}, "dev": {"guaranteed": 1, "ceiling": 0}}})
+
+    def test_a_wrong_typed_value_gives_its_default_key_by_key(self):
+        self.assertEqual(self.config('retention_hours = "soon"\n[classes.full]\nguaranteed = "one"\n'
+                                     '[classes.post]\nceiling = [2]\n[classes.dev]\nceiling = "many"\n'),
+                         ZONE_DEFAULTS)
+
+    def test_a_numeric_string_is_read_as_the_runner_reads_it(self):
+        cfg = self.config('retention_hours = "6"\n[classes.pre]\nguaranteed = "2"\n')
+        self.assertEqual((cfg["retention_hours"], cfg["classes"]["pre"]["guaranteed"]), (6.0, 2))
+
+    def test_true_is_read_as_one_as_the_runner_reads_it(self):
+        self.assertEqual(self.config("retention_hours = true\n")["retention_hours"], 1.0)
+
+    def test_a_whole_number_too_big_for_a_float_gives_its_default(self):
+        big = "1" + "0" * 400
+        cfg = self.config(f"retention_hours = {big}\n[classes.post]\nceiling = {big}\n")
+        self.assertEqual((cfg["retention_hours"], cfg["classes"]["post"]["ceiling"]), (24, 2))
+
+    def test_a_nan_or_infinite_value_gives_its_default(self):
+        cfg = self.config("retention_hours = inf\n[classes.full]\nceiling = nan\n[classes.pre]\nguaranteed = -inf\n")
+        self.assertEqual(cfg, ZONE_DEFAULTS)
+
+    def test_non_table_classes_gives_the_class_defaults_and_keeps_the_retention(self):
+        self.assertEqual(self.config("retention_hours = 6\nclasses = 3\n"),
+                         {"retention_hours": 6, "classes": ZONE_DEFAULTS["classes"]})
+
+    def test_a_non_table_class_entry_gives_that_class_its_defaults(self):
+        cfg = self.config('[classes]\nfull = 3\npost = "x"\n[classes.pre]\nguaranteed = 2\n')
+        self.assertEqual(cfg["classes"], {"full": {"guaranteed": 1, "ceiling": 1},
+                                          "post": {"guaranteed": 1, "ceiling": 2},
+                                          "pre": {"guaranteed": 2, "ceiling": 2},
+                                          "dev": {"guaranteed": 1, "ceiling": 0}})
+
+
+class QueueRunnerTests(unittest.TestCase):
+    """read_runner over queue-runner.json: live, stale or none, and the files that read as "?". The deck only reads
+    the runner's state: no byte, mtime or folder entry changes, and no lock is taken or created."""
+
+    def setUp(self):
+        from codeteam2.deck import collect
+        self.c = collect
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.run = Path(tmp.name) / "run"
+        self.run.mkdir()
+        self.path = self.run / "queue-runner.json"
+        clear_queue_env(self)
+
+    def read(self, alive=frozenset({111}), now=NOW):
+        return self.c.read_runner(self.path, alive, now)
+
+    def assert_gives_no_numbers(self, got, beat_age_s):
+        """Every number and hold is None (the deck invents nothing); beat_age_s is what the beat gives."""
+        self.assertEqual({k: v for k, v in got.items() if k not in ("state", "pid")},
+                         {**{k: None for k in RUNNER_KEYS - {"state", "pid"}}, "beat_age_s": beat_age_s})
+
+    def test_a_fresh_beat_from_a_live_pid_is_live_and_gives_its_pid_numbers_and_holds(self):
+        write_runner(self.path)
+        self.assertEqual(self.read(), {"state": "live", "pid": 111, "beat_age_s": 5, "budget": 6, "used": 1.5,
+                                       "load": 2.0, "load_max": 36, "swap": 0.1, "swap_max": 0.9,
+                                       "load_hold": False, "swap_hold": False})
+
+    def test_a_beat_of_exactly_60_seconds_is_live_and_an_older_beat_is_stale(self):
+        write_runner(self.path, beat=NOW - 60)
+        self.assertEqual(self.read()["state"], "live")
+        write_runner(self.path, beat=NOW - 61)
+        self.assertEqual(self.read()["state"], "stale")
+
+    def test_codeteam_buildq_stale_sets_the_age_a_beat_may_reach(self):
+        write_runner(self.path, beat=NOW - 15)
+        self.assertEqual(self.read()["state"], "live")
+        with patch.dict(os.environ, {"CODETEAM_BUILDQ_STALE": "10"}):
+            self.assertEqual(self.read()["state"], "stale")
+
+    def test_a_pid_not_in_alive_pids_is_stale_even_with_a_fresh_beat(self):
+        write_runner(self.path)
+        self.assert_gives_no_numbers(self.read(alive={222}), beat_age_s=5)
+        self.assertEqual(self.read(alive={222})["state"], "stale")
+
+    def test_alive_pids_none_skips_the_pid_test(self):
+        write_runner(self.path, pid=4242)
+        self.assertEqual(self.read(alive=None)["state"], "live")
+
+    def test_a_stale_beat_gives_no_numbers_or_holds_but_the_beat_age(self):
+        write_runner(self.path, beat=NOW - 61)
+        got = self.read()
+        self.assertEqual(got["state"], "stale")
+        self.assert_gives_no_numbers(got, beat_age_s=61)
+
+    def test_no_runner_file_is_none_with_nothing_else(self):
+        self.assertEqual(self.read(), {**{k: None for k in RUNNER_KEYS}, "state": "none"})
+
+    def test_an_empty_half_written_list_or_string_beat_runner_file_is_question_mark(self):
+        for text in ("", '{"pid": 111, "beat": ', "[1, 2]", json.dumps({**RUNNER_FIELDS, "beat": "soon"})):
+            self.path.write_text(text)
+            got = self.read()
+            self.assertEqual(got["state"], "?", text)
+            self.assert_gives_no_numbers(got, beat_age_s=None)
+
+    def test_a_runner_file_that_cannot_be_read_is_question_mark(self):
+        self.path.mkdir()
+        self.assertEqual(self.read()["state"], "?")
+
+    def test_a_beat_that_is_nan_or_infinite_is_question_mark(self):
+        for beat in (float("nan"), float("inf")):
+            write_runner(self.path, beat=beat)
+            self.assertEqual(self.read()["state"], "?", beat)
+
+    def test_nan_and_infinite_numbers_read_as_none_and_the_rest_is_kept(self):
+        write_runner(self.path, budget=float("nan"), used=float("inf"), swap=float("-inf"))
+        got = self.read()
+        self.assertEqual((got["state"], got["budget"], got["used"], got["swap"]), ("live", None, None, None))
+        self.assertEqual((got["load"], got["load_max"], got["swap_max"]), (2.0, 36, 0.9))
+
+    def test_a_hold_that_is_not_a_bool_reads_as_none_and_a_bool_is_kept(self):
+        write_runner(self.path, load_hold="yes", swap_hold=1)
+        got = self.read()
+        self.assertEqual((got["load_hold"], got["swap_hold"]), (None, None))
+        write_runner(self.path, load_hold=True, swap_hold=False)
+        got = self.read()
+        self.assertIs(got["load_hold"], True)
+        self.assertIs(got["swap_hold"], False)
+
+    def test_reading_the_runner_changes_no_byte_mtime_or_entry_under_run_and_creates_no_lock(self):
+        write_runner(self.path)
+        queue = self.run / "queue"
+        queue.mkdir()
+        (queue / ".runner.lock").write_text("")
+        os.utime(self.path, (NOW - 900, NOW - 900))
+        before = self.run_listing()
+        self.read()
+        self.read(alive=None)
+        self.assertEqual(self.run_listing(), before)
+
+    def run_listing(self):
+        """Every path under run/ with its kind, bytes and mtime."""
+        return {p: (p.is_dir(), p.read_bytes() if p.is_file() else None, p.stat().st_mtime_ns)
+                for p in [self.run, *sorted(self.run.rglob("*"))]}
+
+
+class QueueCollectTests(unittest.TestCase):
+    """collect() over a fixture run/ folder: the snapshot's builds["queue"], the job fields that never reach the
+    snapshot, CODETEAM_QUEUE_DIR, and the deck writing nothing under run/."""
+
+    def setUp(self):
+        from codeteam2.deck import collect
+        self.c = collect
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.run = self.root / "run"
+        self.queue = self.run / "queue"
+        self.queue.mkdir(parents=True)
+        (self.run / "queue.toml").write_text(QUEUE_TOML)
+        self.teams = self.root / "teams"
+        self.projects = self.root / "projects"
+        self.metrics = self.root / "metrics"
+        for d in (self.teams, self.projects, self.metrics):
+            d.mkdir()
+        self.herdr = ReadOnlyHerdr(agents=[], panes=[])
+        clear_queue_env(self)
+
+    def snapshot(self, now=NOW, cache=None):
+        return self.c.collect(teams_dir=self.teams, now=now, herdr=self.herdr, ps_text=PS_RUNNER,
+                              queue_dir=self.queue, metrics_dir=self.metrics, projects_dir=self.projects, cache=cache)
+
+    def record_run(self):
+        """Every path under run/ with its kind, bytes and mtime: a write, a new file or a moved mtime shows here."""
+        return {p: (p.is_dir(), p.read_bytes() if p.is_file() else None, p.stat().st_mtime_ns)
+                for p in [self.run, *sorted(self.run.rglob("*"))]}
+
+    def test_collect_gives_the_queue_the_contract_shape(self):
+        put_job(self.queue, "r1", job("r1", state="running", started=NOW - 60, pid=111, cost=2.5, team="tessa"))
+        queue = self.snapshot()["builds"]["queue"]
+        self.assertEqual(set(queue), {"state", "unknown", "runner", "classes"})
+        self.assertEqual((queue["state"], queue["unknown"]), ("ok", 0))
+        self.assertEqual(set(queue["runner"]), RUNNER_KEYS)
+        self.assertEqual([c["class"] for c in queue["classes"]], ["full", "post", "pre", "dev"])
+        for c in queue["classes"]:
+            with self.subTest(cls=c["class"]):
+                self.assertEqual(set(c), {"class", "guaranteed", "ceiling", "held", "running", "queued", "waits",
+                                          "broken"})
+                self.assertEqual(set(c["waits"]), {"n", "median_s", "max_s", "window_h"})
+        running = queue_class(queue, "full")["running"][0]
+        self.assertTrue({"running_s", "pid_alive", "ticket", "team", "cost"} <= set(running), running)
+
+    def test_collect_gives_the_runner_its_numbers_and_the_budget_in_use_comes_from_it(self):
+        write_runner(self.run / "queue-runner.json", budget=8, used=4.0)
+        runner = self.snapshot()["builds"]["queue"]["runner"]
+        self.assertEqual((runner["state"], runner["budget"], runner["used"]), ("live", 8, 4.0))
+
+    def test_no_job_env_or_command_reaches_the_snapshot(self):
+        put_job(self.queue, "r1", job("r1", state="running", started=NOW - 60, pid=111,
+                                      env={"ZONE_TOKEN": "env-marker-4417"},
+                                      command="make zone-test-one DIR=cmd-marker-9021"))
+        snap = self.snapshot()
+        self.assertEqual(tickets(queue_class(snap["builds"]["queue"], "full")["running"]), ["r1"])
+        text = json.dumps(snap)
+        self.assertNotIn("env-marker-4417", text)
+        self.assertNotIn("cmd-marker-9021", text)
+
+    def test_builds_carries_the_queue_dict_and_no_slots_key(self):
+        builds = self.snapshot()["builds"]
+        self.assertNotIn("slots", builds)
+        self.assertIsInstance(builds["queue"], dict)
+
+    def test_collect_reads_the_codeteam_queue_dir_when_no_queue_dir_is_given(self):
+        put_job(self.queue, "env-job", job("env-job", state="running", started=NOW - 60, pid=111))
+        with patch.dict(os.environ, {"CODETEAM_QUEUE_DIR": str(self.queue)}):
+            snap = self.c.collect(teams_dir=self.teams, now=NOW, herdr=self.herdr, ps_text="",
+                                  metrics_dir=self.metrics, projects_dir=self.projects)
+        self.assertEqual(tickets(queue_class(snap["builds"]["queue"], "full")["running"]), ["env-job"])
+
+    def test_an_empty_codeteam_queue_dir_means_unset_and_the_run_queue_is_read(self):
+        put_job(self.queue, "run-job", job("run-job", state="running", started=NOW - 60, pid=111))
+        with patch("codeteam2.deck.collect.CT_HOME", self.root), patch.dict(os.environ, {"CODETEAM_QUEUE_DIR": ""}):
+            snap = self.c.collect(teams_dir=self.teams, now=NOW, herdr=self.herdr, ps_text=PS_RUNNER,
+                                  metrics_dir=self.metrics, projects_dir=self.projects)
+        self.assertEqual(tickets(queue_class(snap["builds"]["queue"], "full")["running"]), ["run-job"])
+
+    def test_codeteam_queue_conf_points_the_config_elsewhere(self):
+        elsewhere = self.root / "elsewhere.toml"
+        elsewhere.write_text("[classes.full]\nguaranteed = 1\nceiling = 5\n")
+        with patch.dict(os.environ, {"CODETEAM_QUEUE_CONF": str(elsewhere)}):
+            queue = self.snapshot()["builds"]["queue"]
+        self.assertEqual(queue_class(queue, "full")["ceiling"], 5)
+
+    def test_an_explicit_queue_conf_beats_codeteam_queue_conf(self):
+        explicit = self.root / "explicit.toml"
+        explicit.write_text("[classes.full]\nceiling = 3\n")
+        env_conf = self.root / "env.toml"
+        env_conf.write_text("[classes.full]\nceiling = 5\n")
+        with patch.dict(os.environ, {"CODETEAM_QUEUE_CONF": str(env_conf)}):
+            snap = self.c.collect(teams_dir=self.teams, now=NOW, herdr=self.herdr, ps_text=PS_RUNNER,
+                                  queue_dir=self.queue, queue_conf=explicit, metrics_dir=self.metrics,
+                                  projects_dir=self.projects)
+        self.assertEqual(queue_class(snap["builds"]["queue"], "full")["ceiling"], 3)
+
+    def test_an_empty_codeteam_queue_conf_means_unset_and_the_queue_toml_beside_the_queue_is_read(self):
+        (self.run / "queue.toml").write_text("[classes.full]\nguaranteed = 1\nceiling = 4\n")
+        with patch.dict(os.environ, {"CODETEAM_QUEUE_CONF": ""}):
+            queue = self.snapshot()["builds"]["queue"]
+        self.assertEqual(queue_class(queue, "full")["ceiling"], 4)
+
+    def test_collect_runs_no_sysctl(self):
+        calls = []
+
+        def refuse(argv, *args, **kwargs):
+            calls.append(argv)
+            raise FileNotFoundError(2, "not run in a test", argv[0])
+
+        with patch("codeteam2.deck.collect.subprocess.run", side_effect=refuse):
+            self.c.collect(teams_dir=self.teams, now=NOW, herdr=self.herdr, ps_text=PS_RUNNER,
+                           queue_dir=self.queue, metrics_dir=self.metrics, projects_dir=self.projects)
+        self.assertEqual([argv for argv in calls if "sysctl" in str(argv)], [])
+
+    def test_an_explicit_queue_dir_beats_codeteam_queue_dir(self):
+        other = self.root / "other" / "queue"
+        put_job(other, "other-job", job("other-job", state="running", started=NOW - 60, pid=111))
+        put_job(self.queue, "mine", job("mine", state="running", started=NOW - 60, pid=111))
+        with patch.dict(os.environ, {"CODETEAM_QUEUE_DIR": str(other)}):
+            snap = self.snapshot()
+        self.assertEqual(tickets(queue_class(snap["builds"]["queue"], "full")["running"]), ["mine"])
+
+    def test_collect_orders_the_queued_jobs_by_the_position_the_file_gives_and_no_position_last(self):
+        put_job(self.queue, "t-late", job("t-late", submitted=NOW - 10, position=1))
+        put_job(self.queue, "t-early", job("t-early", submitted=NOW - 300, position=5))
+        put_job(self.queue, "t-none", job("t-none", submitted=NOW - 600))
+        queued = queue_class(self.snapshot()["builds"]["queue"], "full")["queued"]
+        self.assertEqual(tickets(queued), ["t-late", "t-early", "t-none"])
+        self.assertEqual([q["position"] for q in queued], [1, 5, None])
+
+    def test_collect_narrows_the_waits_and_the_broken_count_to_a_shorter_retention(self):
+        (self.run / "queue.toml").write_text("retention_hours = 6\n")
+        put_job(self.queue, "d-in", job("d-in", state="done", submitted=NOW - 2 * HOUR - 300,
+                                        started=NOW - 2 * HOUR, finished=NOW - 2 * HOUR + 60))
+        put_job(self.queue, "d-out", job("d-out", state="done", submitted=NOW - 10 * HOUR - 100,
+                                         started=NOW - 10 * HOUR, finished=NOW - 10 * HOUR + 60))
+        put_job(self.queue, "b-out", job("b-out", state="broken", finished=NOW - 7 * HOUR))
+        full = queue_class(self.snapshot()["builds"]["queue"], "full")
+        self.assertEqual(full["waits"]["n"], 1)
+        self.assertEqual((full["waits"]["window_h"], full["broken"]), (6, 0))
+
+    def test_the_deck_never_writes_under_run(self):
+        put_job(self.queue, "r1", job("r1", state="running", started=NOW - 60, pid=4242, cost=1.0,
+                                      env={"K": "v"}))
+        put_job(self.queue, "q1", job("q1", submitted=NOW - 30))
+        put_job(self.queue, "d1", job("d1", state="done", submitted=NOW - 900, started=NOW - 600,
+                                      finished=NOW - 500))
+        (self.queue / "half.json").write_text('{"ticket": "t2", "sta')
+        (self.queue / ".runner.lock").write_text("")
+        write_runner(self.run / "queue-runner.json")
+        before = self.record_run()
+        cache = self.c.Cache()
+        first = self.snapshot(cache=cache)
+        self.snapshot(now=NOW + 5, cache=cache)
+        self.assertEqual(tickets(queue_class(first["builds"]["queue"], "full")["running"]), ["r1"])
+        self.assertEqual(self.record_run(), before)
+
+    def test_the_queue_view_and_the_runner_state_are_recomputed_every_5_seconds(self):
+        runner = self.run / "queue-runner.json"
+        write_runner(runner, used=1.0, budget=6)
+        put_job(self.queue, "q1", job("q1", submitted=NOW - 60))
+        cache = self.c.Cache()
+        first = self.snapshot(now=NOW, cache=cache)["builds"]["queue"]
+        self.assertEqual(tickets(queue_class(first, "full")["queued"]), ["q1"])
+        put_job(self.queue, "q2", job("q2", submitted=NOW - 30))
+        write_runner(runner, used=4.0, budget=8, beat=NOW + 2)
+        held = self.snapshot(now=NOW + 2, cache=cache)["builds"]["queue"]
+        self.assertEqual(tickets(queue_class(held, "full")["queued"]), ["q1"])
+        self.assertEqual((held["runner"]["used"], held["runner"]["budget"]), (1.0, 6))
+        due = self.snapshot(now=NOW + 5, cache=cache)["builds"]["queue"]
+        self.assertEqual(tickets(queue_class(due, "full")["queued"]), ["q1", "q2"])
+        self.assertEqual((due["runner"]["used"], due["runner"]["budget"]), (4.0, 8))
+
+
 class ModelTests(unittest.TestCase):
     """model.py: pure functions over plain dicts. Each flag has a fixture that raises it and one that does not."""
 
@@ -530,7 +1188,7 @@ class ModelTests(unittest.TestCase):
 
     def _snap(self, teams=(), free_gb=200.0):
         return {"version": 1, "at": NOW, "teams": list(teams), "volume": {"free_gb": free_gb},
-                "builds": {"slots": [], "queue": [], "warms": [], "largest": [], "procs": {}},
+                "builds": {"queue": {}, "warms": [], "largest": [], "procs": {}},
                 "disk_at": None, "alerts": []}
 
     def _kinds(self, snap, th=None):
@@ -715,6 +1373,68 @@ def render_messages():
             "max_id": 40}
 
 
+def render_job(ticket, cls, state, **fields):
+    """A job as read_queue gives it: the whitelisted fields, times in epoch seconds, kind run and no position or hold
+    unless the fields say so. A queued job carries position and waiting_s, a running one running_s and pid_alive; the
+    panel reads those, not the file."""
+    return {"ticket": ticket, "class": cls, "state": state, "kind": "run", "team": "alpha", "session": "Coord-b",
+            "worktree": f"/t/alpha/{ticket}", "submitted": NOW - 900, "started": None, "finished": None, "pid": None,
+            "cost": None, "estimated_start": None, "position": None, "hold": None, **fields}
+
+
+def render_class(name, ceiling, running=(), queued=(), n=0, median_s=None, max_s=None, broken=0, guaranteed=1,
+                 window_h=24):
+    """A class as read_queue gives it. held counts the queued jobs by their hold, as read_queue does."""
+    held = {hold: sum(1 for job in queued if job["hold"] == hold) for hold in ("warm", "load", "swap")}
+    return {"class": name, "guaranteed": guaranteed, "ceiling": ceiling, "running": list(running),
+            "queued": list(queued), "waits": {"n": n, "median_s": median_s, "max_s": max_s, "window_h": window_h},
+            "broken": broken, "held": held}
+
+
+def render_runner(**fields):
+    """A runner as read_runner gives it: live, with the budget in use, load and swap and the holds the runner reports.
+    The panel prints none of these numbers unless the runner is live."""
+    return {"state": "live", "pid": 111, "beat_age_s": 5, "budget": 6, "used": 3.0, "load": 12.34, "load_max": 36,
+            "swap": 0.5, "swap_max": 0.9, "load_hold": False, "swap_hold": True, **fields}
+
+
+def render_queue():
+    """builds["queue"] in read_queue's shape, with a live runner. full runs a job and has three waits in 24 h; post is
+    idle; pre has a broken job and no waits; dev has a ceiling of 0 and runs a slot job (pid gone) and a run whose cost
+    is not known. It queues three: a slot held for the warm, one with no estimated start, one with no position. One
+    unreadable file."""
+    running_full = render_job("f-run", "full", "running", kind="run", team="alpha", session="Coord-a",
+                              started=NOW - 600, pid=4242, cost=4.0, running_s=600, pid_alive=True)
+    running_slot = render_job("d-run", "dev", "running", kind="slot", started=NOW - 60, pid=9999, cost=1.0,
+                              running_s=60, pid_alive=False)
+    running_dev = render_job("d-run2", "dev", "running", session="Coord-c", started=NOW - 300, pid=5555,
+                             running_s=300, pid_alive=True)
+    queued_1 = render_job("d-q1", "dev", "queued", kind="slot", submitted=NOW - 200, estimated_start=NOW + 1800,
+                          position=1, waiting_s=200, hold="warm")
+    queued_2 = render_job("d-q2", "dev", "queued", session="Orc-Alpha", submitted=NOW - 100, position=2, waiting_s=100)
+    queued_3 = render_job("d-q3", "dev", "queued", session="Coord-c", submitted=NOW - 50, waiting_s=50)
+    return {"state": "ok", "unknown": 1, "runner": render_runner(),
+            "classes": [render_class("full", 1, [running_full], n=3, median_s=120.0, max_s=600.0),
+                        render_class("post", 2),
+                        render_class("pre", 2, broken=1),
+                        render_class("dev", 0, [running_slot, running_dev], [queued_1, queued_2, queued_3])]}
+
+
+def render_empty_queue():
+    """read_queue's shape with nothing in it: no jobs, no waits, no broken jobs, no unreadable file, and no runner."""
+    runner = {key: None for key in RUNNER_KEYS} | {"state": "none"}
+    return {"state": "ok", "unknown": 0, "runner": runner,
+            "classes": [render_class(name, 1) for name in ("full", "post", "pre", "dev")]}
+
+
+def row_text(row):
+    return "".join(text for text, _ in row)
+
+
+def colour_text(row, colour):
+    return "".join(text for text, c in row if c == colour)
+
+
 def render_snapshot():
     """Two teams. alpha is up with a blocked session, a held one, a subagent, a build and a long alert. beta is
     down, and its messages, disk and free space are None (failed sources)."""
@@ -733,10 +1453,7 @@ def render_snapshot():
             "heartbeat_age_s": None, "cap": None, "running": 0, "lanes_running": 0, "mail_waiting": None,
             "msgs_last_hour": None, "free_gb": None, "messages": None, "disk": None,
             "sessions": [render_session("beta", "kong", "Kong", "guard", status="?", since=None)]}
-    builds = {"slots": [{"slot": 0, "state": "held", "team": "alpha", "session": "Coord-a",
-                         "worktree": "/t/alpha/wt", "tool": "cargo", "since": NOW - 120, "for_s": 120},
-                        {"slot": 1, "state": "free"}, {"slot": 2, "state": "free"}, {"slot": 3, "state": "free"}],
-              "queue": [{"pid": 555, "since": NOW - 30, "waiting_s": 30}],
+    builds = {"queue": render_queue(),
               "warms": [{"state": "held", "worktree": "/t/alpha/wt2", "elapsed_s": 100}],
               "largest": [{"path": "/t/alpha/wt", "part": "cargo-target", "size_gb": 12.0}], "procs": {}}
     alerts = [{"key": "blocked:alpha:Coord-a", "kind": "blocked", "team": "alpha", "session": "Coord-a",
@@ -806,6 +1523,250 @@ class RenderTests(unittest.TestCase):
                 line = self.r.sparkline(counts)
                 self.assertEqual(len(line), len(counts))
                 self.assertTrue(set(line) <= set(SPARK_CHARS), line)
+
+
+class BuildsPanelTests(unittest.TestCase):
+    """render.py's Builds panel over the queue dict: the header from the runner's numbers, a row per active class, the
+    running and queued rows, env and command never on screen, and when the panel shows at all. _builds takes no width,
+    so its rows are unclipped here; the 120 and 80 column checks are in RenderTests."""
+
+    WARM = {"state": "held", "worktree": "/t/alpha/wt2", "elapsed_s": 100}
+    FIRST_QUEUED = ("    #1  slot  alpha  Coord-b  waiting 3m  start " + dt.datetime.fromtimestamp(NOW + 1800)
+                    .astimezone().strftime("%H:%M") + "  held warm  /t/alpha/d-q1")
+
+    def setUp(self):
+        from codeteam2.deck import render
+        self.r = render
+        self.queue = render_queue()
+
+    def panel(self, queue, warms=(), largest=()):
+        return self.r._builds({"queue": queue, "warms": list(warms), "largest": list(largest), "procs": {}})
+
+    def live(self, **fields):
+        """The empty queue with a live runner: the panel shows, with no job, wait or warm under it."""
+        return {**render_empty_queue(), "runner": render_runner(**fields)}
+
+    def row(self, rows, start):
+        """The one row whose text starts with start."""
+        found = [row for row in rows if row_text(row).startswith(start)]
+        self.assertEqual(len(found), 1, f"rows starting {start!r}: {[row_text(r) for r in rows]}")
+        return found[0]
+
+    def test_a_live_header_shows_the_runner_numbers_as_zone_tool_job_status_prints_them(self):
+        header = self.panel(self.live(used=3.0, budget=6, load=12.34, load_max=36, swap=0.5, swap_max=0.9,
+                                      load_hold=True, swap_hold=True))[0]
+        self.assertEqual(row_text(header), "BUILDS  budget 3/6  load 12.3/36  swap 0.50/0.9 HOLD dev HOLD load")
+        self.assertIn(" HOLD dev", colour_text(header, "yellow"))
+        self.assertIn(" HOLD load", colour_text(header, "yellow"))
+
+    def test_a_hold_word_shows_only_for_the_hold_that_is_set(self):
+        header = self.panel(self.live(load_hold=False, swap_hold=True))[0]
+        self.assertIn(" HOLD dev", colour_text(header, "yellow"))
+        self.assertNotIn("HOLD load", row_text(header))
+
+    def test_a_runner_number_that_is_none_prints_a_question_mark(self):
+        cases = {"used": ({"used": None}, "budget ?/6"),
+                 "budget": ({"budget": None}, "budget 3/?"),
+                 "load": ({"load": None}, "load ?/36"),
+                 "load max": ({"load_max": None}, "load 12.3/?"),
+                 "swap": ({"swap": None}, "swap ?/0.9"),
+                 "swap max": ({"swap_max": None}, "swap 0.50/?")}
+        for name, (changes, shown) in cases.items():
+            header = row_text(self.panel(self.live(**changes))[0])
+            self.assertIn(shown, header, name)
+
+    def test_a_live_runner_with_no_numbers_shows_question_marks_and_never_nan(self):
+        header = row_text(self.panel(self.live(used=None, budget=None, load=None, load_max=None, swap=None,
+                                               swap_max=None))[0])
+        self.assertEqual(header, "BUILDS  budget ?/?  load ?/?  swap ?/?")
+        self.assertNotIn("nan", header)
+
+    def test_a_stale_runner_says_so_in_yellow_with_its_age_and_no_numbers(self):
+        queue = {**render_empty_queue(), "runner": render_runner(state="stale", beat_age_s=125)}
+        header = self.panel(queue, warms=[self.WARM])[0]
+        self.assertEqual(row_text(header), "BUILDS  no live runner (last beat 2m ago)")
+        self.assertIn("no live runner (last beat 2m ago)", colour_text(header, "yellow"))
+
+    def test_a_runner_that_is_none_or_unreadable_says_no_live_runner_in_yellow(self):
+        for state in ("none", "?"):
+            queue = {**render_empty_queue(), "runner": render_runner(state=state)}
+            header = self.panel(queue, warms=[self.WARM])[0]
+            self.assertEqual(row_text(header), "BUILDS  no live runner", state)
+            self.assertIn("no live runner", colour_text(header, "yellow"), state)
+
+    def test_a_runner_that_is_not_live_alone_shows_no_panel(self):
+        for state in ("stale", "none", "?"):
+            queue = {**render_empty_queue(), "runner": render_runner(state=state)}
+            self.assertEqual(self.panel(queue), [], state)
+
+    def test_a_live_runner_alone_shows_the_panel(self):
+        rows = self.panel(self.live())
+        self.assertTrue(rows, "a live runner should show the panel")
+        self.assertTrue(row_text(rows[0]).startswith("BUILDS"), row_text(rows[0]))
+
+    def test_queue_question_mark_shows_on_the_header_only_when_the_panel_shows_for_another_reason(self):
+        header = self.panel({**render_empty_queue(), "state": "?"}, warms=[self.WARM])[0]
+        self.assertEqual(row_text(header), "BUILDS  no live runner  queue ?")
+        self.assertIn("queue ?", colour_text(header, "yellow"))
+        self.assertNotIn("queue ?", row_text(self.panel(render_empty_queue(), warms=[self.WARM])[0]))
+
+    def test_an_unreadable_file_alone_shows_the_panel_with_its_count_in_yellow(self):
+        rows = self.panel({**render_empty_queue(), "unknown": 1})
+        self.assertTrue(rows, "an unreadable file should show the panel")
+        self.assertEqual(row_text(rows[0]), "BUILDS  no live runner  unreadable 1")
+        self.assertIn("unreadable 1", colour_text(rows[0], "yellow"))
+
+    def test_a_class_row_shows_running_ceiling_guaranteed_queued_and_waits(self):
+        rows = self.panel(self.queue)
+        self.assertEqual(row_text(self.row(rows, "  full  ")),
+                         "  full  running 1/1  guaranteed 1  queued 0  waits 24h 3: median 2m max 10m")
+        self.assertEqual(row_text(self.row(rows, "  dev  ")), "  dev  running 2/-  guaranteed 1  queued 3  waits 24h 0")
+
+    def test_a_ceiling_of_zero_shows_a_dash_for_the_limit(self):
+        queued = render_job("p-q1", "post", "queued", position=1, waiting_s=30)
+        queue = {**render_empty_queue(), "classes": [render_class("post", 0, queued=[queued])]}
+        self.assertEqual(row_text(self.row(self.panel(queue), "  post  ")),
+                         "  post  running 0/-  guaranteed 1  queued 1  waits 24h 0")
+
+    def test_a_window_of_six_hours_is_named_in_the_waits_label(self):
+        queue = {**render_empty_queue(),
+                 "classes": [render_class("full", 1, n=3, median_s=120.0, max_s=600.0, window_h=6)]}
+        self.assertEqual(row_text(self.row(self.panel(queue), "  full  ")),
+                         "  full  running 0/1  guaranteed 1  queued 0  waits 6h 3: median 2m max 10m")
+
+    def test_an_empty_six_hour_window_prints_waits_6h_0(self):
+        queue = {**render_empty_queue(), "classes": [render_class("pre", 2, broken=1, window_h=6)]}
+        self.assertEqual(row_text(self.row(self.panel(queue), "  pre  ")),
+                         "  pre  running 0/2  guaranteed 1  queued 0  waits 6h 0  broken 1")
+
+    def test_a_class_with_no_waits_shows_waits_24h_0_and_no_median(self):
+        pre = row_text(self.row(self.panel(self.queue), "  pre  "))
+        self.assertEqual(pre, "  pre  running 0/2  guaranteed 1  queued 0  waits 24h 0  broken 1")
+        self.assertNotIn("median", pre)
+
+    def test_broken_jobs_in_24h_show_on_the_class_row_in_red(self):
+        rows = self.panel(self.queue)
+        self.assertEqual(colour_text(self.row(rows, "  pre  "), "red"), "  broken 1")
+        self.assertNotIn("broken", row_text(self.row(rows, "  full  ")))
+
+    def test_a_class_with_nothing_active_has_no_row(self):
+        texts = [row_text(row) for row in self.panel(self.queue)]
+        self.assertFalse([text for text in texts if text.startswith("  post")], texts)
+
+    def test_a_running_row_shows_kind_team_session_cost_running_for_and_worktree_last(self):
+        run = row_text(self.row(self.panel(self.queue), "    running  run  alpha  Coord-a"))
+        self.assertEqual(run, "    running  run  alpha  Coord-a  cost 4.0  10m  /t/alpha/f-run")
+
+    def test_a_slot_job_shows_its_kind_and_pid_gone(self):
+        run = row_text(self.row(self.panel(self.queue), "    running  slot  alpha  Coord-b"))
+        self.assertEqual(run, "    running  slot  alpha  Coord-b  cost 1.0  1m  pid gone  /t/alpha/d-run")
+
+    def test_a_cost_of_zero_prints_zero_and_an_unknown_cost_a_question_mark(self):
+        for cost, shown in ((0.0, "cost 0.0"), (None, "cost ?")):
+            running = render_job("f-run", "full", "running", team="alpha", session="Coord-a", started=NOW - 600,
+                                 pid=4242, cost=cost, running_s=600, pid_alive=True)
+            queue = {**render_empty_queue(), "classes": [render_class("full", 1, [running])]}
+            run = row_text(self.row(self.panel(queue), "    running  run  alpha  Coord-a"))
+            self.assertIn(shown, run, f"cost {cost!r}")
+
+    def test_a_job_with_no_kind_shows_a_question_mark(self):
+        running = render_job("f-run", "full", "running", kind=None, session="Coord-a", running_s=60)
+        queued = render_job("p-q1", "full", "queued", kind=None, position=1, waiting_s=30)
+        queue = {**render_empty_queue(), "classes": [render_class("full", 1, [running], [queued])]}
+        rows = self.panel(queue)
+        self.assertEqual(row_text(self.row(rows, "    running  ?  alpha  Coord-a")),
+                         "    running  ?  alpha  Coord-a  cost ?  1m  /t/alpha/f-run")
+        self.assertEqual(row_text(self.row(rows, "    #1  ")),
+                         "    #1  ?  alpha  Coord-b  waiting 30s  start ?  /t/alpha/p-q1")
+
+    def test_pid_gone_is_red_only_when_pid_alive_is_false(self):
+        rows = self.panel(self.queue)
+        self.assertEqual(colour_text(self.row(rows, "    running  slot  alpha  Coord-b"), "red"), "  pid gone")
+        self.assertNotIn("pid gone", row_text(self.row(rows, "    running  run  alpha  Coord-a")))
+        unknown = copy.deepcopy(self.queue)
+        queue_class(unknown, "dev")["running"][0]["pid_alive"] = None
+        self.assertNotIn("pid gone", row_text(self.row(self.panel(unknown), "    running  slot  alpha  Coord-b")))
+
+    def test_queued_rows_are_numbered_in_the_order_given_and_unnumbered_ones_show_a_question_mark(self):
+        rows = self.panel(self.queue)
+        first = self.row(rows, "    #1  ")
+        second = self.row(rows, "    #2  ")
+        third = self.row(rows, "    #?  ")
+        self.assertLess(rows.index(first), rows.index(second))
+        self.assertLess(rows.index(second), rows.index(third))
+
+    def test_a_queued_row_shows_its_kind_team_session_wait_and_start_clock(self):
+        rows = self.panel(self.queue)
+        self.assertEqual(row_text(self.row(rows, "    #1  ")), self.FIRST_QUEUED)
+        self.assertEqual(row_text(self.row(rows, "    #2  ")),
+                         "    #2  run  alpha  Orc-Alpha  waiting 1m  start ?  /t/alpha/d-q2")
+
+    def test_a_queued_job_with_no_position_shows_hash_question_mark(self):
+        self.assertEqual(row_text(self.row(self.panel(self.queue), "    #?  ")),
+                         "    #?  run  alpha  Coord-c  waiting 50s  start ?  /t/alpha/d-q3")
+
+    def test_a_queued_hold_shows_in_yellow_and_nothing_when_unset(self):
+        rows = self.panel(self.queue)
+        self.assertEqual(colour_text(self.row(rows, "    #1  "), "yellow"), "  held warm")
+        self.assertNotIn("held", row_text(self.row(rows, "    #2  ")))
+
+    def test_env_and_command_never_reach_the_screen_at_120_or_80_columns(self):
+        snap = render_snapshot()
+        jobs = [job for c in snap["builds"]["queue"]["classes"] for job in c["running"] + c["queued"]]
+        for job in jobs:
+            job.update(env={"ZONE_TOKEN": "env-marker-4417"}, command="make zone-test-one DIR=cmd-marker-9021")
+        for width in (120, 80):
+            text = "\n".join(row_text(row) for row in self.r.render(snap, width))
+            self.assertNotIn("env-marker-4417", text, f"width {width}")
+            self.assertNotIn("cmd-marker-9021", text, f"width {width}")
+
+    def test_the_panel_is_empty_when_nothing_is_active_whatever_the_queue_state(self):
+        for state in ("ok", "?"):
+            self.assertEqual(self.panel({**render_empty_queue(), "state": state}), [], f"state {state!r}")
+
+    def test_a_warm_or_a_largest_row_alone_shows_the_panel(self):
+        largest = {"path": "/t/alpha/wt", "part": "cargo-target", "size_gb": 12.0}
+        for kwargs in ({"warms": [self.WARM]}, {"largest": [largest]}):
+            rows = self.panel(render_empty_queue(), **kwargs)
+            self.assertTrue(rows, f"{list(kwargs)} should show the panel")
+            self.assertTrue(row_text(rows[0]).startswith("BUILDS"), list(kwargs))
+
+    def test_a_queue_in_the_old_list_shape_is_read_as_empty(self):
+        self.assertEqual(self.panel([{"pid": 555, "since": NOW - 30, "waiting_s": 30}]), [])
+
+    def test_a_queue_that_is_none_renders_as_empty(self):
+        self.assertEqual(self.panel(None), [])
+
+    def test_a_job_entry_that_is_not_a_dict_is_skipped_and_the_rest_still_render(self):
+        queue = copy.deepcopy(self.queue)
+        queue_class(queue, "full")["running"].insert(0, "junk")
+        queue_class(queue, "dev")["queued"].insert(0, 7)
+        rows = self.panel(queue)
+        self.assertEqual(row_text(self.row(rows, "    running  run  alpha  Coord-a")),
+                         "    running  run  alpha  Coord-a  cost 4.0  10m  /t/alpha/f-run")
+        self.assertEqual(row_text(self.row(rows, "    #1  ")), self.FIRST_QUEUED)
+        self.row(rows, "    #2  ")
+
+    def test_a_runner_that_is_not_a_dict_never_raises_and_the_rest_renders(self):
+        for runner in ("junk", None, [1, 2], 7):
+            rows = self.panel({**self.queue, "runner": runner})
+            self.assertEqual(row_text(self.row(rows, "    #1  ")), self.FIRST_QUEUED, repr(runner))
+
+    def test_a_class_that_is_not_a_dict_is_skipped_and_the_rest_still_render(self):
+        queue = {**self.queue, "classes": ["junk", None, *self.queue["classes"]]}
+        self.assertEqual(row_text(self.row(self.panel(queue), "  full  ")),
+                         "  full  running 1/1  guaranteed 1  queued 0  waits 24h 3: median 2m max 10m")
+
+    def test_no_slot_number_or_slots_word_appears_in_the_builds_panel(self):
+        text = "\n".join(row_text(row) for row in self.r._builds(render_snapshot()["builds"]))
+        for name in ("slot0", "slot1", "slot2", "slot3", "slots"):
+            self.assertNotIn(name, text)
+
+    def test_warm_and_largest_rows_keep_their_format(self):
+        rows = self.panel({}, warms=[self.WARM],
+                          largest=[{"path": "/t/alpha/wt", "part": "cargo-target", "size_gb": 12.0}])
+        self.assertEqual([row_text(row) for row in rows[1:]],
+                         ["  warm  held  1m  /t/alpha/wt2", "  largest  12.0G  cargo-target  /t/alpha/wt"])
 
 
 class FakeDeckHerdr(Herdr):
@@ -949,9 +1910,10 @@ class IntegrationTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
-        teams_dir, projects, metrics, slots = root / "teams", root / "projects", root / "metrics", root / "slots"
-        for d in (teams_dir, projects, metrics, slots):
-            d.mkdir()
+        teams_dir, projects, metrics = root / "teams", root / "projects", root / "metrics"
+        queue = root / "run" / "queue"
+        for d in (teams_dir, projects, metrics, queue):
+            d.mkdir(parents=True)
         repo = root / "repo-tessa"
         write_manifest(teams_dir / "tessa.toml", "tessa", root / "team-tessa", repo)
         write_manifest(teams_dir / "bramble.toml", "bramble", root / "team-bramble", root / "repo-bramble")
@@ -993,8 +1955,9 @@ class IntegrationTests(unittest.TestCase):
                     {"pane_id": "p-a", "workspace_id": "w1", "name": "tessa-a", "agent_status": "blocked"}],
             panes=[{"pane_id": "p-orc", "workspace_id": "w1", "label": "tessa-orc"},
                    {"pane_id": "p-a", "workspace_id": "w1", "label": "tessa-a"}])
-        self.snap = collect.collect(teams_dir=teams_dir, now=NOW, herdr=herdr, ps_text="", slots_dir=slots,
-                            metrics_dir=metrics, projects_dir=projects)
+        self.snap = collect.collect(teams_dir=teams_dir, now=NOW, herdr=herdr, ps_text="", queue_dir=queue,
+                                    metrics_dir=metrics,
+                                    projects_dir=projects)
 
     def _team(self, name):
         return next(t for t in self.snap["teams"] if t["name"] == name)
@@ -1075,9 +2038,10 @@ def disk_tree(root):
 def silent_lane_fixture(root, wt):
     """Team tessa with one working lane (session sid-a). Its one running subagent works in wt and last wrote 13
     minutes before NOW. Returns the folders collect() reads."""
-    folders = {name: root / name for name in ("teams", "projects", "metrics", "slots")}
-    for folder in folders.values():
-        folder.mkdir()
+    folders = {name: root / name for name in ("teams", "projects", "metrics")}
+    queue = root / "run" / "queue"
+    for folder in (*folders.values(), queue):
+        folder.mkdir(parents=True)
     write_manifest(folders["teams"] / "tessa.toml", "tessa", root / "team-tessa", root / "repo-tessa")
     home = root / "team-tessa" / "team"
     (home / "v2" / "launch").mkdir(parents=True)
@@ -1095,13 +2059,14 @@ def silent_lane_fixture(root, wt):
     write_jsonl(subs / "agent-s1.jsonl", [USER_TURN])
     os.utime(subs / "agent-s1.jsonl", (NOW - 13 * MIN, NOW - 13 * MIN))
     return {"teams_dir": folders["teams"], "projects_dir": folders["projects"],
-            "metrics_dir": folders["metrics"], "slots_dir": folders["slots"]}
+            "metrics_dir": folders["metrics"], "queue_dir": queue}
 
 
 def silent_lane_snapshot(collect, root, wt, ps_text=""):
     herdr = ReadOnlyHerdr(agents=[{"pane_id": "p-a", "name": "tessa-a", "agent_status": "working"}],
                           panes=[{"pane_id": "p-a", "label": "tessa-a"}])
-    return collect.collect(now=NOW, herdr=herdr, ps_text=ps_text, **silent_lane_fixture(root, wt))
+    return collect.collect(now=NOW, herdr=herdr, ps_text=ps_text,
+                           **silent_lane_fixture(root, wt))
 
 
 def lane_agent(snap):
@@ -1199,7 +2164,8 @@ class DiskScanTests(unittest.TestCase):
         (bramble_home / "team.json").write_text(json.dumps({"product": "bramble", "lanes": {}}))
         scanned = {"at": NOW, "teams": {"tessa": {"at": NOW, "size_gb": 9.0, "worktrees": []},
                                         "bramble": {"at": NOW, "size_gb": 4.0, "worktrees": []}}}
-        folders = dict(teams_dir=teams, now=NOW, herdr=ReadOnlyHerdr([], []), ps_text="", slots_dir=root / "slots",
+        folders = dict(teams_dir=teams, now=NOW, herdr=ReadOnlyHerdr([], []), ps_text="",
+                       queue_dir=root / "run" / "queue",
                        metrics_dir=root / "metrics", projects_dir=root / "projects")
         with_scan = {t["name"]: t for t in self.c.collect(**folders, disk=scanned)["teams"]}
         alone = {t["name"]: t for t in self.c.collect(**folders)["teams"]}
@@ -1316,7 +2282,8 @@ class NoGitTests(unittest.TestCase):
 
         with patch("subprocess.run", side_effect=refuse), patch("subprocess.Popen", side_effect=refuse), \
                 patch("subprocess.check_output", side_effect=refuse):
-            snap = self.c.collect(teams_dir=teams, now=NOW, herdr=herdr, ps_text="", slots_dir=root / "slots",
+            snap = self.c.collect(teams_dir=teams, now=NOW, herdr=herdr, ps_text="",
+                                  queue_dir=root / "run" / "queue",
                                   metrics_dir=root / "metrics", projects_dir=root / "projects")
         git_calls = [c for c in calls if c and os.path.basename(c[0]) == "git"]
         self.assertEqual(git_calls, [], calls)
@@ -1384,7 +2351,7 @@ class PsFailureTests(unittest.TestCase):
         team = {"name": "tessa", "state": "up", "heartbeat_age_s": 5, "cap": None, "lanes_running": 0,
                 "disk": None, "sessions": [sess]}
         snap = {"version": 1, "at": NOW, "teams": [team], "volume": {"free_gb": 200.0},
-                "builds": {"slots": [], "queue": [], "warms": [], "largest": [], "procs": None},
+                "builds": {"queue": {}, "warms": [], "largest": [], "procs": None},
                 "disk_at": None, "alerts": []}
         self.m.derive(snap, NOW, dict(self.m.THRESHOLDS))
         self.assertFalse(agent["flags"]["stalled"])
@@ -1410,9 +2377,9 @@ class CacheRefreshTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
         self.teams, self.projects = root / "teams", root / "projects"
-        self.metrics, self.slots = root / "metrics", root / "slots"
-        for d in (self.teams, self.projects, self.metrics, self.slots):
-            d.mkdir()
+        self.metrics, self.queue = root / "metrics", root / "run" / "queue"
+        for d in (self.teams, self.projects, self.metrics, self.queue):
+            d.mkdir(parents=True)
         self.wt = root / "wt-a"
         write_manifest(self.teams / "tessa.toml", "tessa", root / "team-tessa", root / "repo-tessa")
         self.home = root / "team-tessa" / "team"
@@ -1457,8 +2424,9 @@ class CacheRefreshTests(unittest.TestCase):
         herdr = ReadOnlyHerdr(
             agents=[{"pane_id": f"p-{k}", "name": f"tessa-{k}", "agent_status": "working"} for k in lanes],
             panes=[{"pane_id": f"p-{k}", "label": f"tessa-{k}"} for k in lanes])
-        return self.c.collect(teams_dir=self.teams, now=at, herdr=herdr, ps_text=ps_text, slots_dir=self.slots,
-                              metrics_dir=self.metrics, projects_dir=self.projects, cache=self.cache)
+        return self.c.collect(teams_dir=self.teams, now=at, herdr=herdr, ps_text=ps_text, queue_dir=self.queue,
+                              metrics_dir=self.metrics,
+                              projects_dir=self.projects, cache=self.cache)
 
     def row(self, snap, key="a"):
         return next(s for s in snap["teams"][0]["sessions"] if s["key"] == key)

@@ -820,6 +820,7 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
     - A slot file that does not exist, in a slots folder that does exist, is `free` (collect.py:652). A slots folder that is missing gives `?` for all four slots (collect.py:659-660). When ps did not answer, an existing slot file is `?` (collect.py:642-643), but a missing slot file is still `free`.
     - A warm lock that is empty, old-format or unreadable is `?` while it is at most 840 s old (collect.py:684-685, `WARM_TIMEOUT_S` at collect.py:37). Older than that, it is not shown: the warm's own timeout is 840 s (share/claude-hooks/worktree-create.py:64), so nothing can still hold it.
     - The slots folder is `$CODETEAM_SLOT_DIR`, else `<codeteam>/run/slots` (collect.py:1109), as in bin/codeteam-slot:12.
+    - The compile-slot part is superseded by decision 129 (build-queue); the warm-lock part stands.
     - Not taken: (a) testing the flock (S-15: a test lock makes a builder skip or wait); (b) lsof (S-15, and the budget); (c) `?` for every old warm lock (every worktree ever warmed would show).
 112. **messages.db is opened `immutable=1` when it has no `-wal` file, and `mode=ro` when it has one** (Bob #1157; Orc-Codeteam REQUEST #1159, 2026-11-02).
     - `read_messages` (collect.py:358-374) picks `mode=ro&immutable=1` when there is no `-wal` file, and `mode=ro` when there is one (collect.py:365). A `mode=ro` open of a WAL database with no writer creates `-shm` and `-wal` files in the team folder, which acceptance 5 forbids. With a `-wal` file (a writer is open: the loop), `mode=ro` sees the committed rows.
@@ -863,6 +864,7 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
     - Build-process matches are remembered per (pid, args) until ps runs again (`Cache.proc_matches`, collect.py:105; `_procs` and `_line_matches`, collect.py:1064-1088).
     - A file is parsed again only when its stat changed: transcripts (collect.py:519-521), subagent tails (collect.py:553-554), meta.json (collect.py:576-578), state files (collect.py:997-999), the messages summary (collect.py:844-846), and the subagent folder listing (collect.py:622-623).
     - Cache entries unused for an hour are dropped (`Cache.prune`, collect.py:107-114, with `RECENT_END_S` at collect.py:39). The incremental log totals are not dropped (collect.py:89-93): a rebuild would read only 64 KB and turn a full count into a partial one.
+    - The slots' 5 s read is superseded by decision 128 (the job files, load and swap at 5 s).
     - Not taken: (a) everything every 2 s: measured 4.7% of a core over an hour (acceptance 4, first run).
 119. **The deck's log: `$CODETEAM_DECK_LOG`, else `~/Library/Logs/codeteam-deck.log`, errors only** (Bob #1157; Orc-Codeteam REQUEST #1159, 2026-11-02).
     - `_log` appends to `$CODETEAM_DECK_LOG` when it is set, else to `~/Library/Logs/codeteam-deck.log` (app.py:25-33). Only a refresh that raises is logged, with its traceback (`_refresh`, app.py:127-135).
@@ -879,7 +881,7 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
     - Alerts strip: when the screen height is known, at most `ALERT_ROWS` (6) alert lines are shown, and the strip stays at the bottom (render.py:16-17, 402, 431-433).
     - The live loop refreshes when `--interval` (2 s by default, app.py:41) has passed (app.py:146-151). Between refreshes it waits for a key for at most `POLL_S` (0.2 s, app.py:21-22, 155), and a key redraws at once (app.py:157-158). A refresh that raises is logged, and the last snapshot stays on screen (app.py:127-135).
     - Not taken: (a) dropping rows when narrow (spec: columns).
-97. **codegraph normalized, and an upstream-prs lane** (Bob, 2026-11-03). Orc-Codegraph was running upstream PR work
+122. **codegraph normalized, and an upstream-prs lane** (Bob, 2026-11-03). Orc-Codegraph was running upstream PR work
     itself (request leads in workcrews/upstream-prs/_base, outside every lane's walls) on Sonnet xhigh: codegraph
     had been left on the Oct 30 table when the blended roster reached the five v4 teams on Nov 1. Now: orchestrator
     and designer Opus 5.5 xhigh, Kong Opus medium, lanes gpt-6.1-sol(high) with the 1M window (the v4 teams'
@@ -890,3 +892,135 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
     Orc-Codegraph's daily merge. Bob chose a lane over a ruling that kept PR mechanics with the orchestrator.
     Designer-Codegraph restarted on its new model at once; the orchestrator keeps running until RS-3 is pushed and
     handed over (a restart now would end its RS-3 lead), and starts on Opus at its next start.
+    Numbered 97 until 2026-11-03 (ruling S-18); commit c237631's "(decision 97)" means this entry.
+123. **The Builds panel reads the build queue's job files: `read_queue` over `$CODETEAM_QUEUE_DIR`, else `<codeteam>/run/queue` (CT_HOME), and `queue.toml` in that folder's parent** (Bob #1185; Orc-Codeteam REQUEST #1194, 2026-11-03; S-16 in team/settled.md).
+    - collect's `queue_dir` parameter is the test override.
+    - The queue.toml path and its overrides are decision 130's.
+    - Not taken: (a) a second override for queue.toml (one knob; the spec keeps both under run/); (b) deriving the folder from CODETEAM_SLOT_DIR (the slots retire).
+124. **A job file is read through a field whitelist (`JOB_FIELDS`); `env` and `command` never reach the snapshot or the screen** (Bob #1185; Orc-Codeteam REQUEST #1194, 2026-11-03; S-16 in team/settled.md).
+    - A file that is unreadable, empty, half-written, not an object, or has an unknown state or class is counted as `unknown` (shown `unreadable N`), never a crash.
+    - Names starting with `.` are skipped as the runner's temporary file before its rename; only `*.json` is read.
+    - Names ending `.tmp` are skipped too (INTERFACE.md "What is in Q"); `kind`, `position` and `hold` are copied as well (decision 132).
+    - Not taken: (a) copying every field but env (a field zone adds later would reach the screen unreviewed); (b) showing the command (long, and it can carry paths and tokens).
+125. **Queue positions: within a class, oldest `submitted` first, ticket as the tiebreak, a job with no `submitted` last** (Bob #1185; Orc-Codeteam REQUEST #1194, 2026-11-03; S-16 in team/settled.md).
+    - `estimated_start` is shown as the file says. Round-robin by team stays the runner's rule.
+    - The ordering is superseded by decision 132 (the job file's `position`).
+    - Not taken: (a) copying the round-robin (two copies of the rule drift; the runner's `estimated_start` already reflects it); (b) ordering by `estimated_start` (null for some jobs).
+126. **Per-class waits over the last 24 h (`WAIT_WINDOW_S`): `started - submitted` for every job of the class that started inside the window, in any state (running included), as count, median and max** (Bob #1185; Orc-Codeteam REQUEST #1194, 2026-11-03; S-16 in team/settled.md).
+    - `broken_24h` counts broken jobs whose `finished` is inside the window. `done` jobs show only in the waits.
+    - The window is amended by decision 133 (retention_hours), and the count's field is `broken`, not `broken_24h`.
+    - Not taken: (a) finished jobs only (a long-running job's wait would be missing for hours); (b) the mean (one stuck job skews it).
+127. **`queue.toml` is read with tomllib in one assumed layout (`budget`; `[shares]` and `[ceilings]` per class; `[load_guard]` `load_max` or `load_per_core` x cores, and `swap_percent`)** (Bob #1185; Orc-Codeteam REQUEST #1194, 2026-11-03; S-16 in team/settled.md).
+    - Anything missing, malformed or wrong-typed shows `?`, and no spec default is filled in. The deck does not read `CODETEAM_BUILD_BUDGET` from its own environment.
+    - Open until zone writes the format into zone/docs/INTERFACE.md (phase 2): the variable naming the queue folder, queue.toml's place and keys, the runner's temporary-file name, and the job file's field names.
+    - Superseded by decision 130 (the INTERFACE.md layout, zone's defaults).
+    - Not taken: (a) the spec's defaults (a wrong number looks right; `?` is honest); (b) the deck's own environment (it is not the runner's).
+128. **Load and swap: `os.getloadavg()` (1-minute) and `sysctl -n vm.swapusage` (2 s timeout, `parse_swapusage`) at the 5 s cadence of the job files; either failing shows `?`** (Bob #1185; Orc-Codeteam REQUEST #1194, 2026-11-03; S-16 in team/settled.md).
+    - A guard is on when its value is over its queue.toml threshold.
+    - A running job whose pid is not in the deck's one ps is flagged `pid gone`; its file is left as it is.
+    - The panel stays hidden when the queue folder is missing and nothing else would show (live main has no run/queue until zone's runner is promoted).
+    - Superseded by decision 131 (the runner's state, S-19).
+    - Not taken: (a) vm_stat or memory pressure (the spec's guard is swap use); (b) marking a dead job broken (the runner's job; the deck only reads).
+129. **The compile-slot rows retire with the slot files (S-15, S-16): `SLOTS`, `_slot`, `read_slots` and collect's `slots_dir` are gone; `read_holder` stays for the warm lock, and the warm rows are unchanged** (Bob #1185; Orc-Codeteam REQUEST #1194, 2026-11-03; S-16 in team/settled.md).
+    - Not taken: (a) keeping slot rows beside the queue (S-16: one source).
+130. **queue.toml is read as zone/docs/INTERFACE.md gives it, and only for `[classes.<c>] guaranteed` and `ceiling` and `retention_hours`, with zone's defaults key by key.** (Orc-Codeteam REQUEST #1194, 2026-11-03; S-16 and S-19 in team/settled.md; zone/docs/INTERFACE.md "The build queue").
+    - `read_queue_config` mirrors the runner's `load_config` (bin/codeteam-buildq): each key on its own; a value `float()` cannot read, or that is not finite, gives that key its default; the deck also gives the default for a whole number too big for a float, where the runner's `num` raises OverflowError (a NOTE to zone); a missing, unreadable or malformed file gives every default. Defaults (`CLASS_SHARES`): full 1/1, post 1/2, pre 1/2, dev 1/0 (ceiling 0 means none); retention 24 h.
+    - The path is collect's `queue_conf`, else `$CODETEAM_QUEUE_CONF`, else `queue.toml` beside the queue folder; an empty variable counts as unset, as in the runner.
+    - The budget, load_max and swap_max keys are not read here: decision 131 takes them from the runner's state.
+    - This closes decision 127's open items: zone's push wrote the format into INTERFACE.md, and the variable naming the queue folder (`CODETEAM_QUEUE_DIR`) was as assumed.
+    - Not taken: (a) `?` for a missing key (the runner uses its default, so `?` would hide the share in force); (b) importing the runner's `load_config` (another lane's script, not a module the deck can depend on).
+131. **The budget in use and the guard state come from the runner's state, `queue-runner.json` beside the queue folder (S-19).** (Orc-Codeteam REQUEST #1194, 2026-11-03; S-16 and S-19 in team/settled.md; zone/docs/INTERFACE.md "The build queue").
+    - `read_runner` reads it read-only. live: its numbers and holds are shown. stale: `beat` older than `$CODETEAM_BUILDQ_STALE` (60 s), or its `pid` not in the deck's one ps. none: no file. `?`: unreadable or not the runner's shape. Only a live runner's numbers are copied; NaN or infinite numbers read as None.
+    - The header prints the numbers and words of `zone-tool job status`'s first line: `budget used/budget`, `load`, `swap` as a fraction, ` HOLD dev` and ` HOLD load`. With no live runner it says `no live runner` (and the last beat's age when there is one) and shows no numbers.
+    - The deck never takes or tests `Q/.runner.lock`. `zone-tool job status` calls a runner alive while it holds that lock, so a hung runner that still holds it shows numbers there and `no live runner` here.
+    - The deck reads no load or swap of its own: no `os.getloadavg`, no `sysctl`.
+    - A live runner alone makes the panel show; it stays hidden when the runner is not live and nothing else would show (live main before the runner is promoted).
+    - Not taken: (a) recomputing budget and guard from the load, the swap and queue.toml (a second copy of the runner's rules; S-19, decision 156, which was zone's build-queue.md choice 23); (b) testing the runner lock (S-19: the deck locks nothing).
+132. **A queued job's number is its job file's `position`, the runner's start order (round-robin by team included).** (Orc-Codeteam REQUEST #1194, 2026-11-03; S-16 and S-19 in team/settled.md; zone/docs/INTERFACE.md "The build queue").
+    - Queued jobs are listed by `position`, a job with none last, then by `submitted` and ticket; a job with no position yet (submitted since the runner's last decision) shows `#?`.
+    - `kind` (run or slot) is shown on every job row, and a queued job's `hold` as `held warm|load|swap`; each class counts its held jobs.
+    - Not taken: (a) numbering by `submitted` (it disagrees with the runner whenever round-robin reorders a class).
+133. **The per-class waits cover the shorter of 24 h and queue.toml's `retention_hours`, and the row says which.** (Orc-Codeteam REQUEST #1194, 2026-11-03; S-16 and S-19 in team/settled.md; zone/docs/INTERFACE.md "The build queue").
+    - `waits Nh` names the window; the per-class `broken` count uses the same window.
+    - Not taken: (a) always 24 h (with a shorter retention the files for the rest of the day are already pruned, so the count would be short without saying so).
+134. **Where things live.** (Bob #1185; Orc-Codeteam REQUEST #1189, 2026-11-03; S-16 in team/settled.md.)
+    - Q is `$CODETEAM_QUEUE_DIR`, else `<codeteam>/run/queue`; the config is `$CODETEAM_QUEUE_CONF`, else `Q/../queue.toml`, read at every decision, a missing or unreadable file meaning defaults; the knobs are `CODETEAM_BUILDQ_TICK`, `_IDLE_EXIT`, `_LOAD_FILE`, `_START_WAIT`, `_STALE`, `CODETEAM_BUILDQ`, `CODETEAM_BUILD_BUDGET` (list in `INTERFACE.md`). Tests and acceptance runs set the queue folder and the runner's idle exit, so no test touches the live queue.
+    - Not taken: (a) a fixed path (a test could write the live queue); (b) config inside Q (a job reader would see it); (c) a restart to re-read the config (the spec says tuned without a restart).
+135. **The runner's state is `Q/../queue-runner.json`, not a file in Q.** (Bob #1185; Orc-Codeteam REQUEST #1189, 2026-11-03; S-16 in team/settled.md.)
+    - Then every `Q/*.json` is a job and a reader needs only the rule "skip names starting with `.`".
+    - Not taken: (a) `Q/.runner.json` (a dot-file the deck would have to know); (b) a field in each job file.
+136. **Files in Q are 0600, Q is 0700.** (Bob #1185; Orc-Codeteam REQUEST #1189, 2026-11-03; S-16 in team/settled.md; Bob Q-18 #1239 and #1242 for the environment.)
+    - A run job holds the submitter's whole environment (any credentials in it too) for the life of its file (spec; Bob Q-18).
+    - Not taken: (a) 0644 (any local user could read the sessions' environments); (b) storing only the variables the job needs (the spec says the submitter's environment: TMPDIR, CARGO_TARGET_DIR, RUSTC_WRAPPER and the rest).
+137. **Fallback is a compare-and-swap.** (Bob #1185; Orc-Codeteam REQUEST #1189, 2026-11-03; S-16 in team/settled.md.)
+    - A submitter or `codeteam-slot` that cannot get a runner marks its job `running` with `fallback: true` under `Q/.lock` only while the state is still `queued`. If the runner marked it first, the job is the runner's (`codeteam-slot` execs as its granted turn; `submit` carries on as a wait), so one job never runs twice.
+    - Not taken: (a) running the test regardless (possible double run); (b) deleting the job file (the deck would lose the run).
+138. **Nested submit runs in-process.** (Bob #1185; Orc-Codeteam REQUEST #1189, 2026-11-03; S-16 in team/settled.md.)
+    - With `CODETEAM_BUILDQ_TICKET` set (inside a running job), `zone-tool job submit` runs `zone-tool test` directly: no job file, no runner, as today.
+    - Not taken: (a) queueing from inside a job (a job holding a share would wait for a share, and deadlock at a budget of 1).
+139. **`submit --wait` exits 1 for any failing test, 0 for a pass, 4 waiting, 3 broken.** (Bob #1185; Orc-Codeteam REQUEST #1189, 2026-11-03; S-16 in team/settled.md.)
+    - `job wait` keeps 0, 4, 3 (a FAIL there is still 0, the record says FAIL).
+    - Not taken: (a) passing the test's own exit code through (a test exiting 3 or 4 would read as broken or waiting to a script).
+140. **`ZONE_JOB_WAIT` is `auto`, and 0 waits until done.** (Bob #1185; Orc-Codeteam REQUEST #1189, 2026-11-03; S-16 in team/settled.md.)
+    - `zone-tool` reads `--wait auto` as the session's own shell limit minus a minute: `BASH_DEFAULT_TIMEOUT_MS` / 1000 - 60 when that variable is set (codeteam sessions set 1800000, so 1740 s), never under 30 s; when it is not set, 100 s (Claude Code's default shell limit is 120 s). make then fails with `WAITING: zone-tool job wait <ticket>` (zone-tool's exit 4; make reports "Error 4") before the shell is cut off. Gates and scripts pass 0.
+    - Not taken: (a) a fixed 100 (a codeteam session can wait 29 minutes in one call, so agents would make needless round trips); (b) a fixed 1740 (a shell with the default limit would be cut off); (c) 540 s (the `job wait` default; over the default limit); (d) no wait at all (agents would always need a second call).
+141. **A full class takes its guaranteed share at once.** (Bob #1185; Orc-Codeteam REQUEST #1189, 2026-11-03; S-16 in team/settled.md.)
+    - The spec says "at the next finish"; the tests assume, and the runner does, that a class under its guaranteed share starts its next job as soon as it is submitted, even when the budget is over-committed. That satisfies the spec's wording (it starts no later than the next finish) and is what makes `post` and `full` unaffected by a pile of `dev` jobs.
+    - Not taken: (a) waiting for a finish (the guarantee would depend on timing).
+142. **`reserved_for_others`.** (Bob #1185; Orc-Codeteam REQUEST #1189, 2026-11-03; S-16 in team/settled.md.)
+    - A borrowed start must leave room for what other classes need: the sum, over the other classes that have a startable queued job and are under their guaranteed share, of the cost of that class's next job. Only startable classes count (not one held by load, swap or a warm), so a held class does not freeze the others.
+    - Not taken: (a) reserving every class's guaranteed share always (the spec says an idle share lends); (b) reserving nothing (a borrowed start could starve a guaranteed one).
+143. **Guaranteed starts may take `used` over the budget**, and `job status` shows it. (Bob #1185; Orc-Codeteam REQUEST #1189, 2026-11-03; S-16 in team/settled.md.)
+    - A `full` job with no history costs 4 even when the budget is smaller; history costs are clamped to 1 to the budget, wall is at least 1 s.
+    - Not taken: (a) refusing a guaranteed start that does not fit (a `full` job costing 4 would never start while 3 dev jobs run).
+144. **The load guard holds as the spec says, even with nothing running.** (Bob #1185; Orc-Codeteam REQUEST #1189, 2026-11-03; S-16 in team/settled.md.)
+    - Over `load_max` a `dev` or `pre` job waits, and so does a borrowed `full` or `post` start, with no "progress" rule. The cost: `load_max` is the spec's 2 x cores (36 on this Mac), and on 2026-11-03 the load was 40 to 70, so `dev` and `pre` jobs wait until the load falls. `full` and `post` under their guaranteed share are not held (both R-6 runs had `load_hold` true: the first, `scratchpad/acceptance/logs/r6.log`, at load 74.8; the recorded proof on eaf8c4d, `r6-eaf8c4d.log`, at 48.7).
+    - Not taken: (a) letting one job start when nothing runs (it would void the guard on a Mac that is busy with other things, which is exactly when it matters).
+145. **A warm in progress holds only its own job, and the class goes on.** (Bob #1185; Orc-Codeteam REQUEST #1189, 2026-11-03; S-16 in team/settled.md.)
+    - A queued job whose `warm_lock` is flock-held is skipped; the class's next startable job is offered instead. Inside a class a next job that does not fit the budget still waits (no backfill by smaller jobs: a big job is not starved by a stream of small ones).
+    - Not taken: (a) holding the whole class behind one worktree's warm.
+146. **`slot_cost` is 1.** (Bob #1185; Orc-Codeteam REQUEST #1189, 2026-11-03; S-16 in team/settled.md.)
+    - A build through `codeteam-slot` has no history (its key is `slot <tool>`), and the spec says a job with no record costs 1. With budget 6 and `CODETEAM_JOBS_PER_SLOT` 4, six concurrent builds run up to 24 compiler jobs, against 16 with four slots.
+    - Not taken: (a) a cost of 1.5 (matches the 16 compiler jobs of four slots; a guess with nothing behind it).
+147. **The runner enforces the slot timeout.** (Bob #1185; Orc-Codeteam REQUEST #1189, 2026-11-03; S-16 in team/settled.md; Kong #1229 for F-4.)
+    - `bin/codeteam`'s `reap_slots` reads slot files that no longer exist. The runner reads `Q/../slot-timeout` (the same file, the same format: line 1 seconds, further lines path prefixes, `#` lines ignored) and stops a running slot job that is older, any word of whose command begins with `test` (`test`, `test-without-building`, `tests/x`, as `reap_slots`' `" test" in " " + cmd` matched) and, when prefixes are given, whose worktree or command names one: SIGTERM to the pid and its descendants, SIGKILL 10 s later on a later decision (the runner never sleeps for it), reason `over slot-timeout`, never touching the runner itself (decision 155). `reap_slots` stays in `bin/codeteam` (cli's file) and does nothing.
+    - Not taken: (a) editing `bin/codeteam` (not this lane's file).
+148. **Stuck pids are marked, not killed.** (Bob #1185; Orc-Codeteam REQUEST #1189, 2026-11-03; S-16 in team/settled.md.)
+    - An adopted run job older than its `--timeout` plus 900 s is `broken` ("over its timeout"); a running slot job whose pid is alive but whose command no longer contains its tool is `done`.
+    - Not taken: (a) killing the pid (after a restart the pid could belong to another process).
+149. **The runner writes `position`.** (Bob #1185; Orc-Codeteam REQUEST #1189, 2026-11-03; S-16 in team/settled.md.)
+    - `position` (1-based place among the queued jobs of the same class, in start order; null once not queued) goes into every queued job file at each decision; `wait`, `status` and `codeteam-slot` read it.
+    - Not taken: (a) each reader recomputing the order (round-robin by team is the runner's rule, a second copy could disagree).
+150. **The runner lock is retried for 0.5 s.** (Bob #1185; Orc-Codeteam REQUEST #1189, 2026-11-03; S-16 in team/settled.md.)
+    - Clients probe `Q/.runner.lock` with a brief non-blocking flock to see whether a runner is alive; a runner starting during a probe would see the lock held and exit, leaving none. A real runner holds it for its whole life, so 0.5 s tells the two apart.
+    - Not taken: (a) a blocking wait (a second runner would pile up).
+151. **`--standby`.** (Bob #1185; Orc-Codeteam REQUEST #1189, 2026-11-03; S-16 in team/settled.md.)
+    - The launchd copy blocks on the lock instead of exiting, so it takes over from a submitter-started runner that dies, and launchd's KeepAlive never loops.
+    - Not taken: (a) KeepAlive on a runner that exits 0 when another holds the lock (launchd would restart it in a tight loop).
+152. **A fault in a decision does not stop the runner.** (Bob #1185; Orc-Codeteam REQUEST #1189, 2026-11-03; S-16 in team/settled.md.)
+    - It prints the traceback once to stderr (`run/buildq.log`) and tries again; the heartbeat is not written, so after 60 s a `codeteam-slot` or a `submit` whose job is still queued sees a stale runner and runs its work itself (decision 158), and `job wait` reports it.
+    - Not taken: (a) exiting (a persistent fault would restart-loop under launchd).
+153. **The runner alone prices a job.** (Bob #1185; Orc-Codeteam REQUEST #1189, 2026-11-03; S-16 in team/settled.md.)
+    - `zone-tool job submit` and `codeteam-slot` write `cost` as null, and the runner sets it the first time it sees the job queued (history median for run jobs, `slot_cost` for slot jobs) and keeps it.
+    - Not taken: (a) a provisional cost written at submit, which the runner would never replace, so run jobs would never be priced from `queue-history.jsonl`.
+154. **The runner is never a descendant of a client (R1).** (Bob #1185; Orc-Codeteam REQUEST #1189, 2026-11-03; S-16 in team/settled.md.)
+    - `zone-tool` and `codeteam-slot` start it with `/bin/sh -c '"$@" </dev/null >>"$LOG" 2>&1 &'` in its own session and wait for that shell, which exits at once, so the runner's parent is launchd (pid 1) before the client goes on.
+    - Not taken: (a) a plain detached `Popen` (the runner is then a child of the client; a build's tree kill, such as the slot timeout of decision 147 on a `swift test` that started it, or a shell timeout of the session, killed the runner and every job it had started).
+155. **The runner's tree kill never reaches itself (R2).** (Bob #1185; Orc-Codeteam REQUEST #1189, 2026-11-03; S-16 in team/settled.md.)
+    - `kill_tree` skips the runner's own pid and its ancestors and does not descend through the runner, whatever the job's tree looks like; the job's own pid is signaled even when it is the runner's ancestor (it is the process being stopped, and a signal to a parent does not reach its children). `zone/tests/buildq-restart.sh` check 17 starts a runner as a child of a timed-out build and shows the build stop, the runner live and another job finish done.
+    - Not taken: (a) trusting the double fork alone (a runner started by an older client, or by hand from a build's shell, can still be below a build); (b) refusing to time out a build that is an ancestor of the runner (it would never stop).
+156. **`hold` (R3).** (Bob #1185; Orc-Codeteam REQUEST #1189, 2026-11-03; S-16 in team/settled.md.)
+    - The runner writes why a queued job is not starting (`warm`, `load`, `swap`, null) into the job file at each decision, so `job wait` and `codeteam-slot` show it without recomputing the guards. A full or post job under its guaranteed share is never held by load.
+    - Not taken: (a) readers probing the warm lock and reading the load themselves (a second copy of the rules, and the lock probe is the runner's alone).
+157. **A malformed config or job file never stops the runner (R5).** (Bob #1185; Orc-Codeteam REQUEST #1189, 2026-11-03; S-16 in team/settled.md; Orc #1259 for the too-big number.)
+    - `queue.toml` is read key by key: a wrong-typed value (`budget = "x"`, `classes = 3`, `load_max = [1]`), a non-finite number, or bad TOML gives that key its default. A whole number too big for a float (a 400-digit integer; OverflowError, v2's finding, Orc #1259) also gives that key its default. A job file that is not JSON or lacks a key the runner indexes (`ticket`, `kind`, `class`, `state`, `key`, `command`, `submitted`, and for a run job `tool`, `env`, `record`) is skipped and left as it is.
+    - Not taken: (a) refusing to run until the file is fixed (a typo in a config would stop every build); (b) deleting an unreadable job (it may be a submitter's job being written by a newer client).
+158. **A waiting `submit --wait` falls back on a hung runner (R6).** (Bob #1185; Orc-Codeteam REQUEST #1189, 2026-11-03; S-16 in team/settled.md.)
+    - A heartbeat older than `CODETEAM_BUILDQ_STALE` while the lock is still held and the job is still `queued` makes `submit` run the test itself (the compare-and-swap of decision 137), so a hung runner cannot hold a `make zone-test` for good. `job wait` alone does not run tests: it reports `WAITING: the runner is not responding (last beat N s ago)`, exit 4, and the agent decides.
+    - Not taken: (a) `job wait` running the test (a wait that starts a build the submitter did not ask for); (b) no fallback while waiting (a hung runner would hold every waiting `make`).
+159. **A job answered from an existing record is `done`, and the runner knows from its log (Kong F-5).** (Kong #1229, F-5, in rework 1; Bob #1185 and S-16 in team/settled.md for the queue.)
+    - A run job whose process is gone without a fresh record is `broken` ("process gone without a fresh record"), own child or adopted, and its exit code does not rescue it: a process that wrote no record has not run the test. The exception is `zone-tool test --cached` or `--single` answering from a record that exists (it writes nothing, so the record is older than `record_mtime`; a scope hit rewrites it, so it is fresh). `zone-tool test` prints `zone-test: <PASS|FAIL|TIMEOUT> at HH:MM already recorded ...` as the first line of the job's log, or the second when `--single` first printed `zone-test: a run is already going in this worktree; waiting for its result`. The runner reads only those leading lines (the same words later in the log are the test's own output, or a nested `zone-tool job submit --cached` running in-process, and would turn a crashed run with an older PASS record into a false pass), checks them before it looks at freshness, and trusts the line only when the record exists and says PASS or FAIL. The job is then `done` with the record's `result` and `exit`, `answered: true`, and no history line (nothing ran, so its CPU and wall are not a sample).
+    - Not taken: (a) a new field in the record that `zone-tool test` writes (the record is `zone-tool`'s, a second writer of a contract between the two tools); (b) done for any exit 0 without a record (a crash before the record would look like a pass); (c) reading the record's `time` (an old record's time cannot tell a hit from a stale one).
+160. **A decision reads Q once (Kong risk 1).** (Kong #1229, risk 1, in rework 1; Bob #1185 and S-16 in team/settled.md for the queue.)
+    - The runner lists and reads every job file once per decision into a snapshot, and every write it makes (a settle, a start, a pid, a cost, a stop, a forecast, a prune) updates the snapshot in place with the job as written, so prune, settle, start and forecast do not each re-read Q. A write that finds the job gone or no longer queued (a submitter took it) re-reads that one file and the snapshot takes what is there, so the start loop cannot offer the same job again. A job submitted during a decision waits for the next tick. The behaviour is unchanged; the table under Results (c) is the cost.
+    - Not taken: (a) a cache across decisions keyed on each file's mtime (a stat per file per decision is most of a read, and a stale entry is a wrong decision); (b) a notification from submitters (a new channel, and a lost one stalls the queue).

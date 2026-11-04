@@ -1,0 +1,679 @@
+#!/usr/bin/env python3
+"""codeteam-buildq: the build queue's runner (settled S-16, SPEC-build-queue).
+
+One runner per queue folder (Q, default <codeteam>/run/queue). It decides which queued job file starts, starts
+`zone-tool test` for run jobs as detached children, marks slot jobs (codeteam-slot's builds) running so their
+waiting process execs its tool, and settles every job from the files alone, so it can die and come back at any
+time. Every read-modify-write of a job file holds flock(Q/.lock) and replaces the file atomically; the deck and the
+clients read only Q/*.json, so everything else in Q is a dot-file. A run job carries the submitter's environment
+(`env`) for its whole life, and the runner hands it to the child it starts. The runner's heartbeat is
+Q/../queue-runner.json. A decision lists and reads Q once.
+
+  codeteam-buildq [--once | --standby]
+    --once     one decision, then exit.
+    --standby  wait for the runner lock instead of exiting when another runner holds it (launchd's copy).
+"""
+from __future__ import annotations
+
+import fcntl
+import json
+import math
+import os
+import re
+import sys
+import time
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+
+if sys.version_info < (3, 11):
+    # tomllib needs Python 3.11+, and the system python3 is 3.9. Re-run under the first 3.11+
+    # found, before the runner lock is taken (the lock belongs to the process that keeps running).
+    import shutil as _sh
+    import subprocess
+    for _cand in ("/opt/homebrew/bin/python3", "python3.14", "python3.13", "python3.12", "python3.11",
+                  "/usr/local/bin/python3"):
+        _exe = _sh.which(_cand) or (_cand if Path(_cand).is_file() else None)
+        if _exe and os.path.realpath(_exe) != os.path.realpath(sys.executable):
+            _ok = subprocess.run([_exe, "-c", "import sys; sys.exit(sys.version_info < (3, 11))"]).returncode == 0
+            if _ok:
+                os.execv(_exe, [_exe, __file__, *sys.argv[1:]])
+    sys.exit("codeteam-buildq needs Python 3.11+, and none was found")
+
+import tomllib
+
+CLASSES = ("full", "post", "pre", "dev")          # start order: a class earlier here is offered a start first
+SHARES = {"full": (1, 1), "post": (1, 2), "pre": (1, 2), "dev": (1, 0)}   # (guaranteed, ceiling); ceiling 0 = none
+DEFAULT_BUDGET = 6
+DEFAULT_TIMEOUT = 5400                  # zone-tool test's own default; added to a child's flags when absent
+# A run job's own timeout is enforced by its zone-tool; a pid still alive this long after it is a stuck one.
+STUCK_GRACE = 900
+# A slot job told to stop gets SIGKILL after this long, on a later decision (the runner never sleeps for it).
+KILL_AFTER = 10
+# What `zone-tool test --cached/--single` prints when it answers from an existing record instead of running (an exact
+# hit, or a hit that restamped the record). It is zone-tool's own first line in the job's log, or its second when
+# --single printed its wait line first; the same words later in the log are the test's own output (a crashed run that
+# printed them, or a nested `zone-tool job submit --cached`), and prove nothing about this job.
+ANSWERED = re.compile(r"zone-test: (PASS|FAIL|TIMEOUT) at \d\d:\d\d already recorded")
+SINGLE_WAIT = "zone-test: a run is already going in this worktree; waiting for its result"
+LINE_BYTES = 512
+
+
+def median(values) -> float:
+    ordered = sorted(values)
+    mid = len(ordered) // 2
+    return ordered[mid] if len(ordered) % 2 else (ordered[mid - 1] + ordered[mid]) / 2
+
+
+def num(value, default: float) -> float:
+    """A config or flag value as a finite number; anything else (a non-numeric string, a table, nan, inf, an integer
+    too big for a float) is the default."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    return number if math.isfinite(number) else default
+
+
+def alive(pid) -> bool:
+    if not isinstance(pid, int) or pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        pass
+    return True
+
+
+def output(*cmd: str) -> str:
+    """A command's stdout. subprocess is imported here and in the start path, not at the top: it is the slowest
+    import, and a runner's first decision (is the job it adopted still alive?) needs none of it."""
+    import subprocess
+    return subprocess.run(cmd, capture_output=True, text=True).stdout
+
+
+def ps_command(pid: int) -> str:
+    return output("ps", "-ww", "-o", "command=", "-p", str(pid)).strip()
+
+
+def kill_tree(pid: int, sig: int) -> None:
+    """Signals a job's process and everything below it, children first, never the runner. A build the runner
+    is timing out may be the very process that once started it, so the walk skips the runner and its ancestors and
+    does not descend through the runner. The job's own pid is signaled even when it is such an ancestor: it is the
+    process being stopped, and a signal to a parent does not reach its children."""
+    me = os.getpid()
+    if pid == me:
+        return
+    parent_of = {}
+    for line in output("ps", "-A", "-o", "pid=,ppid=").splitlines():
+        child, parent = line.split()
+        parent_of[int(child)] = int(parent)
+    ancestors, p = set(), me
+    while parent_of.get(p, 0) > 0 and parent_of[p] not in ancestors:
+        p = parent_of[p]
+        ancestors.add(p)
+    kids: dict[int, list[int]] = {}
+    for child, parent in parent_of.items():
+        kids.setdefault(parent, []).append(child)
+    below, stack = [], [pid]
+    while stack:
+        for child in kids.get(stack.pop(), []):
+            if child != me:
+                stack.append(child)
+                if child not in ancestors:
+                    below.append(child)
+    for target in [*reversed(below), pid]:
+        try:
+            os.kill(target, sig)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+
+def read_json(path: Path):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def atomic_write(path: Path, obj, mode: int) -> None:
+    tmp = path.with_name(f".{path.name}.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    with os.fdopen(fd, "w") as f:
+        json.dump(obj, f)
+    os.replace(tmp, path)
+
+
+def warm_held(path) -> bool:
+    """True while another process holds flock on the worktree's warm lock: its warm is still running."""
+    if not path:
+        return False
+    try:
+        fd = os.open(path, os.O_RDONLY)
+    except OSError:
+        return False
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    finally:
+        os.close(fd)                                      # closing releases a lock this probe just took
+    return False
+
+
+def hkey(job: dict) -> str:
+    return job["key"] or "suite " + " ".join(job["command"])
+
+
+def record_mtime(path) -> float | None:
+    try:
+        return os.stat(path).st_mtime
+    except (OSError, TypeError):
+        return None
+
+
+def timeout_of(job: dict) -> float:
+    flags = job.get("test_flags") or []
+    if "--timeout" in flags and flags.index("--timeout") + 1 < len(flags):
+        return num(flags[flags.index("--timeout") + 1], DEFAULT_TIMEOUT)
+    return DEFAULT_TIMEOUT
+
+
+def round_robin(queued: list[dict], last_start: dict) -> list[dict]:
+    """The queued jobs of one class in start order: each pick is the oldest job of the team whose last start in the
+    class is least recent (a team with none is least recent; ties go to the team with the oldest submission), and
+    counts as that team's newest start for the picks after it."""
+    pending: dict = {}
+    for job in sorted(queued, key=lambda j: j["submitted"]):
+        pending.setdefault(job.get("team"), []).append(job)
+    last = dict(last_start)
+    virtual = max(last.values(), default=0)
+    order = []
+    while pending:
+        team = min(pending, key=lambda t: (last.get(t, -math.inf), pending[t][0]["submitted"]))
+        order.append(pending[team].pop(0))
+        if not pending[team]:
+            del pending[team]
+        virtual += 1
+        last[team] = virtual
+    return order
+
+
+@dataclass
+class Config:
+    budget: float
+    load_max: float
+    swap_max: float
+    retention_hours: float
+    slot_cost: float
+    shares: dict
+
+
+def load_config(path: Path) -> Config:
+    """queue.toml, each key on its own: a missing file, bad TOML, or a value of the wrong type gives that key its
+    default, so a typo in the config never stops the queue."""
+    try:
+        data = tomllib.loads(path.read_text())
+    except (OSError, ValueError):
+        data = {}
+    table = data.get("classes") if isinstance(data.get("classes"), dict) else {}
+    entries = {name: table.get(name) if isinstance(table.get(name), dict) else {} for name in SHARES}
+    shares = {name: (int(num(entries[name].get("guaranteed"), guaranteed)),
+                     int(num(entries[name].get("ceiling"), ceiling)))
+              for name, (guaranteed, ceiling) in SHARES.items()}
+    return Config(budget=num(data.get("budget"), num(os.environ.get("CODETEAM_BUILD_BUDGET"), DEFAULT_BUDGET)),
+                  load_max=num(data.get("load_max"), 2 * (os.cpu_count() or 1)),
+                  swap_max=num(data.get("swap_max"), 0.9),
+                  retention_hours=num(data.get("retention_hours"), 24),
+                  slot_cost=num(data.get("slot_cost"), 1),
+                  shares=shares)
+
+
+UNITS = {"K": 1 / 1024, "M": 1, "G": 1024, "T": 1024 * 1024}
+
+
+def swap_fraction() -> float:
+    try:
+        out = output("/usr/sbin/sysctl", "-n", "vm.swapusage")
+    except OSError:
+        return 0.0
+    size = {k: float(v) * UNITS[u] for k, v, u in re.findall(r"(total|used) = ([0-9.]+)([KMGT])", out)}
+    return size.get("used", 0.0) / size["total"] if size.get("total") else 0.0
+
+
+def read_load() -> tuple[float, float]:
+    """The 1-minute load and the swap used fraction; CODETEAM_BUILDQ_LOAD_FILE (line 1, line 2) stands in for both."""
+    path = os.environ.get("CODETEAM_BUILDQ_LOAD_FILE")
+    if path:
+        try:
+            words = Path(path).read_text().split()
+            return float(words[0]), float(words[1]) if len(words) > 1 else 0.0
+        except (OSError, ValueError, IndexError):
+            pass
+    return os.getloadavg()[0], swap_fraction()
+
+
+@dataclass
+class Guard:
+    load: float
+    load_max: float
+    swap: float
+    swap_max: float
+
+    @property
+    def load_hold(self) -> bool:
+        return self.load > self.load_max
+
+    @property
+    def swap_hold(self) -> bool:
+        return self.swap > self.swap_max
+
+    def hold(self, cls: str) -> str | None:
+        """Why a class may start nothing at all: load stops pre and dev, swap stops dev."""
+        if cls in ("pre", "dev") and self.load_hold:
+            return "load"
+        return "swap" if cls == "dev" and self.swap_hold else None
+
+
+REQUIRED = ("ticket", "kind", "class", "state", "key", "command", "submitted")
+
+
+def well_formed(job, name: str) -> bool:
+    """Whether a job file has what the runner reads with an index: the common keys, and the ones a start needs. A
+    run job needs `env` (the submitter's environment), `tool` and `record` in every state: its file keeps all three."""
+    if not isinstance(job, dict) or any(k not in job for k in REQUIRED):
+        return False
+    needs = ("tool", "env", "record") if job["kind"] == "run" else ("tool",)
+    return (job["ticket"] == name and isinstance(job["command"], list) and isinstance(job["key"], str)
+            and isinstance(job["submitted"], (int, float)) and all(k in job for k in needs))
+
+
+class Queue:
+    """The job files in Q. Readers skip dot-files (locks, temporary files); writers hold Q/.lock."""
+
+    def __init__(self, q: Path):
+        self.q = q
+
+    def read(self, ticket: str):
+        return read_json(self.q / f"{ticket}.json")
+
+    def all(self) -> list[dict]:
+        """Every well-formed job; a file that is not JSON, or lacks a key the runner indexes, is skipped."""
+        names = sorted(n for n in os.listdir(self.q) if n.endswith(".json") and not n.startswith("."))
+        jobs = ((n[:-len(".json")], self.read(n[:-len(".json")])) for n in names)
+        return [job for name, job in jobs if well_formed(job, name)]
+
+    def update(self, ticket: str, change: dict, expect: str | None = None) -> dict | None:
+        """Read the job fresh, apply change, write it, all under Q/.lock; None when the job is gone or no longer in
+        state `expect`."""
+        fd = os.open(self.q / ".lock", os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            job = self.read(ticket)
+            if job is None or (expect and job.get("state") != expect):
+                return None
+            job.update(change)
+            atomic_write(self.q / f"{ticket}.json", job, 0o600)
+            return job
+        finally:
+            os.close(fd)
+
+
+class History:
+    """Q/../queue-history.jsonl, read at most once after each change."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        self.rows: dict[str, list[dict]] | None = None
+
+    def recent(self, key: str) -> list[dict]:
+        if self.rows is None:
+            self.rows = {}
+            try:
+                lines = self.path.read_text().splitlines()
+            except OSError:
+                lines = []
+            for line in lines:
+                try:
+                    row = json.loads(line)
+                    float(row["cpu_seconds"]), float(row["wall_seconds"])
+                    self.rows.setdefault(row["hkey"], []).append(row)
+                except (ValueError, KeyError, TypeError):
+                    continue
+        return self.rows.get(key, [])[-5:]
+
+    def median_wall(self, key: str) -> float | None:
+        rows = self.recent(key)
+        return median(max(r["wall_seconds"], 1) for r in rows) if rows else None
+
+    def append(self, job: dict, record: dict, now: float) -> None:
+        cpu, wall = record.get("cpu_seconds"), record.get("seconds")
+        if not isinstance(cpu, (int, float)) or not isinstance(wall, (int, float)):
+            return
+        row = {"hkey": hkey(job), "class": job["class"], "cpu_seconds": cpu, "wall_seconds": wall, "finished": now}
+        with open(self.path, "a") as f:
+            f.write(json.dumps(row) + "\n")
+        self.rows = None
+
+
+class Runner:
+    def __init__(self, q: Path, conf: Path):
+        self.q = q
+        self.queue = Queue(q)
+        self.conf = conf
+        self.history = History(q.parent / "queue-history.jsonl")
+        self.children: dict[str, subprocess.Popen] = {}
+        self.jobs: dict[str, dict] = {}
+
+    def tick(self) -> bool:
+        """One decision: prune, settle, start, forecast, heartbeat. True while any job is queued or running.
+        Q is listed and read once, into `self.jobs`; every write below updates that snapshot in place, so a decision
+        costs one read of each job file however many phases it has. A job submitted meanwhile waits one tick."""
+        cfg = load_config(self.conf)
+        self.history = History(self.q.parent / "queue-history.jsonl")
+        self.jobs = {job["ticket"]: job for job in self.queue.all()}
+        self.prune(cfg)
+        self.reconcile()
+        load, swap = read_load()
+        guard = Guard(load, cfg.load_max, swap, cfg.swap_max)
+        self.price_queued(cfg)
+        self.start_jobs(cfg, guard)
+        self.refresh_queued(cfg, guard)
+        jobs = list(self.jobs.values())
+        self.write_heartbeat(cfg, guard, jobs)
+        return any(j.get("state") in ("queued", "running") for j in jobs)
+
+    def write(self, ticket: str, change: dict, expect: str | None = None) -> dict | None:
+        """One locked write of a job file, then the snapshot follows it. When the write finds the job gone or no
+        longer in `expect` (a submitter changed it), the file is read again and the snapshot takes what is there, or
+        forgets the ticket, so the loop that asked never sees the stale entry again. The written job, or None."""
+        written = self.queue.update(ticket, change, expect)
+        current = written or self.queue.read(ticket)
+        if well_formed(current, ticket):
+            self.jobs[ticket] = current
+        else:
+            self.jobs.pop(ticket, None)
+        return written
+
+    # prune and reconcile
+
+    def prune(self, cfg: Config) -> None:
+        cutoff = time.time() - cfg.retention_hours * 3600
+        for job in list(self.jobs.values()):
+            if job.get("state") in ("done", "broken") and (job.get("finished") or math.inf) < cutoff:
+                for ext in ("json", "log"):
+                    (self.q / f"{job['ticket']}.{ext}").unlink(missing_ok=True)
+                del self.jobs[job["ticket"]]
+
+    def settle(self, job: dict, state: str, **fields) -> None:
+        """Moves a job out of queued or running; its job file keeps its env."""
+        self.write(job["ticket"], {"state": state, "finished": time.time(), "position": None, "hold": None, **fields})
+
+    def reconcile(self) -> None:
+        for job in list(self.jobs.values()):
+            state, slot = job.get("state"), job.get("kind") == "slot"
+            if state == "queued" and slot and not alive(job.get("pid")):
+                self.settle(job, "broken", reason="submitter gone before start")
+            elif state == "running" and slot:
+                self.reconcile_slot(job)
+            elif state == "running":
+                self.reconcile_run(job)
+
+    def reconcile_run(self, job: dict) -> None:
+        pid, child = job.get("pid"), self.children.get(job["ticket"])
+        if pid is None:
+            return self.settle(job, "broken", reason="the runner stopped before it started this job")
+        if child is not None:
+            rc = child.poll()
+            if rc is not None:
+                del self.children[job["ticket"]]
+                self.finish_run(job, rc)
+        elif not alive(pid):
+            self.finish_run(job, None)
+        elif time.time() - (job.get("started") or 0) > timeout_of(job) + STUCK_GRACE:
+            self.settle(job, "broken", reason="over its timeout")
+
+    def answered(self, job: dict) -> bool:
+        """Whether `zone-test` answered this job from an existing record instead of running. The job's log says so in
+        its first line, or its second when the first is --single's wait line; nothing later counts."""
+        try:
+            with open(self.q / f"{job['ticket']}.log", errors="replace") as log:
+                line = log.readline(LINE_BYTES)
+                if line.rstrip("\n") == SINGLE_WAIT:
+                    line = log.readline(LINE_BYTES)
+        except OSError:
+            return False
+        return ANSWERED.match(line) is not None
+
+    def finish_run(self, job: dict, rc: int | None) -> None:
+        """A run job's process is over (rc is its exit code when the runner started it, None when it adopted it).
+        Done needs a record this run wrote: one newer than `record_mtime`, whose result and exit are the job's and
+        which the history learns from. A process that left no fresh record is broken, whatever its exit code. The one
+        exception is a job `zone-test` answered from an existing record (it is older, or restamped): done with that
+        record's result, flagged `answered`, and no history line, since nothing ran."""
+        record = read_json(Path(job["record"])) if job.get("record") else None
+        if isinstance(record, dict) and record.get("result") in ("PASS", "FAIL") and self.answered(job):
+            return self.settle(job, "done", exit=record.get("exit", rc), result=record["result"], answered=True)
+        mtime = record_mtime(job.get("record"))
+        if not isinstance(record, dict) or mtime is None or mtime <= (job.get("record_mtime") or -math.inf):
+            return self.settle(job, "broken", reason="process gone without a fresh record")
+        self.history.append(job, record, time.time())
+        self.settle(job, "done", exit=record.get("exit", rc), result=record.get("result"))
+
+    def reconcile_slot(self, job: dict) -> None:
+        pid = job.get("pid")
+        if not alive(pid) or job["tool"] not in ps_command(pid):
+            return self.settle(job, "done", exit=None)
+        self.enforce_slot_timeout(job)
+
+    def enforce_slot_timeout(self, job: dict) -> None:
+        """Stops a hung test: Q/../slot-timeout holds the limit in seconds on line 1 and optionally path prefixes
+        after it. A job is stopped when it is older than the limit, any word of its command begins with `test`
+        (`test`, `test-without-building`), and, with prefixes, its worktree starts with one or its command names
+        one."""
+        pid, now = job["pid"], time.time()
+        if job.get("stopped"):
+            if now - job["stopped"] >= KILL_AFTER:
+                kill_tree(pid, 9)
+            return
+        try:
+            lines = [l.strip() for l in (self.q.parent / "slot-timeout").read_text().splitlines()
+                     if l.strip() and not l.startswith("#")]
+            limit = float(lines[0])
+        except (OSError, ValueError, IndexError):
+            return
+        text = " ".join(job["command"])
+        under = any((job.get("worktree") or "").startswith(p) or p in text for p in lines[1:])
+        runs_test = any(word.startswith("test") for word in job["command"])
+        if now - job["started"] < limit or not runs_test or (lines[1:] and not under):
+            return
+        kill_tree(pid, 15)
+        self.write(job["ticket"], {"stopped": now, "reason": "over slot-timeout"})
+
+    # cost, order, start
+
+    def cost_of(self, job: dict, cfg: Config) -> float:
+        if job.get("kind") == "slot":
+            return cfg.slot_cost
+        rows = self.history.recent(hkey(job))
+        if not rows:
+            return 4 if job["class"] == "full" else 1
+        ratio = median(r["cpu_seconds"] / max(r["wall_seconds"], 1) for r in rows)
+        return max(1, min(cfg.budget, ratio))
+
+    def price_queued(self, cfg: Config) -> None:
+        for job in list(self.jobs.values()):
+            if job.get("state") == "queued" and job.get("cost") is None:
+                self.write(job["ticket"], {"cost": self.cost_of(job, cfg)}, expect="queued")
+
+    @staticmethod
+    def class_order(cls: str, jobs: list[dict]) -> list[dict]:
+        last: dict = {}
+        for j in jobs:
+            if j.get("class") == cls and j.get("started") is not None:
+                last[j.get("team")] = max(last.get(j.get("team"), 0), j["started"])
+        return round_robin([j for j in jobs if j.get("class") == cls and j.get("state") == "queued"], last)
+
+    def head(self, cls: str, jobs: list[dict], guard: Guard) -> dict | None:
+        """The class's next job: first in order that has a cost (a job submitted since this decision priced the queue
+        waits for the next one) and whose worktree is not still being warmed."""
+        if guard.hold(cls):
+            return None
+        order = self.class_order(cls, jobs)
+        return next((j for j in order if j.get("cost") is not None and not warm_held(j.get("warm_lock"))), None)
+
+    def next_job(self, cfg: Config, guard: Guard) -> dict | None:
+        jobs = list(self.jobs.values())
+        running = [j for j in jobs if j.get("state") == "running"]
+        used = sum(j.get("cost") or 0 for j in running)
+        count = Counter(j.get("class") for j in running)
+        heads = {cls: self.head(cls, jobs, guard) for cls in CLASSES}
+        for cls in CLASSES:
+            job = heads[cls]
+            if job is None:
+                continue
+            guaranteed, ceiling = cfg.shares[cls]
+            if count[cls] < guaranteed:
+                return job
+            # A class under its guaranteed share that has a startable job waiting keeps the room its next job needs.
+            reserved = sum(h["cost"] for o, h in heads.items() if o != cls and h and count[o] < cfg.shares[o][0])
+            if (not guard.load_hold and used + job["cost"] + reserved <= cfg.budget
+                    and (ceiling == 0 or count[cls] < ceiling)):
+                return job
+        return None
+
+    def start_jobs(self, cfg: Config, guard: Guard) -> None:
+        while (job := self.next_job(cfg, guard)) is not None:
+            self.start(job)
+
+    def start(self, job: dict) -> None:
+        """Marks a queued job running (its job file keeps its env), and for a run job starts `zone-tool test` with
+        that env."""
+        ticket, now = job["ticket"], time.time()
+        marked = {"state": "running", "started": now, "position": None, "hold": None}
+        if job.get("kind") == "slot":
+            self.write(ticket, marked, expect="queued")               # the waiting codeteam-slot execs its tool
+            return
+        marked |= {"pid": None, "record_mtime": record_mtime(job.get("record"))}
+        if self.write(ticket, marked, expect="queued") is None:
+            return                                                    # a submitter took the job (fallback)
+        import subprocess
+        try:
+            proc = self.spawn(job)
+        except (OSError, subprocess.SubprocessError) as e:
+            self.settle(job, "broken", reason=f"could not start: {e}")
+            return
+        self.children[ticket] = proc
+        self.write(ticket, {"pid": proc.pid})
+
+    def spawn(self, job: dict) -> subprocess.Popen:
+        flags = list(job.get("test_flags") or [])
+        if not any(f == "--timeout" or f.startswith("--timeout=") for f in flags):
+            flags += ["--timeout", str(DEFAULT_TIMEOUT)]
+        env = {**job["env"], "CODETEAM_SLOT_HELD": "1", "CODETEAM_BUILDQ_TICKET": job["ticket"]}
+        import subprocess
+        log = os.open(self.q / f"{job['ticket']}.log", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        try:
+            return subprocess.Popen([job["tool"], "test", *flags, "--", *job["command"]], cwd=job.get("worktree"),
+                                    env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                                    start_new_session=True, preexec_fn=lambda: os.setpriority(os.PRIO_PROCESS, 0, 5))
+        finally:
+            os.close(log)
+
+    # forecast and heartbeat
+
+    @staticmethod
+    def hold_of(job: dict, count: Counter, cfg: Config, guard: Guard) -> str | None:
+        """Why a queued job is not starting for a reason a reader should see: its worktree's warm is running, or
+        the load or swap guard holds its class (full and post under their guaranteed share are never held)."""
+        if warm_held(job.get("warm_lock")):
+            return "warm"
+        cls = job["class"]
+        if guard.load_hold and count[cls] >= cfg.shares[cls][0]:
+            return "load"
+        return guard.hold(cls)
+
+    def refresh_queued(self, cfg: Config, guard: Guard) -> None:
+        """Writes each queued job's place in its class, estimated start and hold: the n-th queued job in start
+        order gets the n-th predicted finish among the running jobs with history. A job that left the queue has
+        none of them."""
+        jobs = list(self.jobs.values())
+        finishes = sorted(j["started"] + wall for j in jobs if j.get("state") == "running" and j.get("started")
+                          and (wall := self.history.median_wall(hkey(j))) is not None)
+        count = Counter(j["class"] for j in jobs if j.get("state") == "running")
+        n = 0
+        for cls in CLASSES:
+            for place, job in enumerate(self.class_order(cls, jobs), 1):
+                forecast = {"position": place, "estimated_start": finishes[n] if n < len(finishes) else None,
+                            "hold": self.hold_of(job, count, cfg, guard)}
+                n += 1
+                if any(job.get(k) != v for k, v in forecast.items()):
+                    self.write(job["ticket"], forecast, expect="queued")
+        for job in jobs:
+            if job.get("state") != "queued" and (job.get("position") is not None or job.get("hold") is not None):
+                self.write(job["ticket"], {"position": None, "hold": None})
+
+    def write_heartbeat(self, cfg: Config, guard: Guard, jobs: list[dict]) -> None:
+        used = sum(j.get("cost") or 0 for j in jobs if j.get("state") == "running")
+        beat = {"pid": os.getpid(), "beat": time.time(), "budget": cfg.budget, "used": used, "load": guard.load,
+                "load_max": guard.load_max, "swap": guard.swap, "swap_max": guard.swap_max,
+                "load_hold": guard.load_hold, "swap_hold": guard.swap_hold}
+        atomic_write(self.q.parent / "queue-runner.json", beat, 0o644)
+
+
+def take_runner_lock(q: Path, wait: bool) -> int | None:
+    """The fd holding flock on Q/.runner.lock for the runner's whole life, or None when another runner has it."""
+    fd = os.open(q / ".runner.lock", os.O_RDWR | os.O_CREAT, 0o600)
+    # Clients (zone-tool, codeteam-slot) probe this lock with a brief LOCK_NB to see whether a runner is alive. A
+    # runner starting during such a probe would see the lock held and exit, leaving none; a real runner holds it for
+    # its whole life, so retrying for half a second tells the two apart.
+    deadline = time.monotonic() + 0.5
+    while True:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+            return fd
+        except BlockingIOError:
+            if time.monotonic() >= deadline:
+                os.close(fd)
+                return None
+            time.sleep(0.02)
+
+
+def main(argv: list[str]) -> int:
+    once, standby = "--once" in argv, "--standby" in argv
+    q = Path(os.environ.get("CODETEAM_QUEUE_DIR") or Path(__file__).resolve().parent.parent / "run" / "queue").absolute()
+    conf = Path(os.environ.get("CODETEAM_QUEUE_CONF") or q.parent / "queue.toml").absolute()
+    # A run job file holds the submitter's whole environment for its whole life, so no one else may read the folder.
+    q.mkdir(mode=0o700, parents=True, exist_ok=True)
+    q.chmod(0o700)
+    lock = take_runner_lock(q, standby)
+    if lock is None:
+        return 0
+    os.chdir("/")
+    runner = Runner(q, conf)
+    tick = num(os.environ.get("CODETEAM_BUILDQ_TICK"), 1.0)
+    idle_exit = num(os.environ.get("CODETEAM_BUILDQ_IDLE_EXIT"), 0)
+    busy_at, last_error = time.monotonic(), ""
+    while True:
+        try:
+            busy = runner.tick()
+        except Exception:
+            if once:
+                raise
+            # The heartbeat is not written, so clients see a stale runner and run their builds themselves.
+            import traceback
+            if (error := traceback.format_exc()) != last_error:
+                print(error, file=sys.stderr, flush=True)
+            last_error, busy = error, True
+        if once:
+            return 0
+        busy_at = time.monotonic() if busy else busy_at
+        if idle_exit and time.monotonic() - busy_at >= idle_exit:
+            return 0
+        time.sleep(tick)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

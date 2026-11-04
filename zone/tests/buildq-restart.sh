@@ -1,0 +1,671 @@
+#!/bin/bash
+# slow: 12 scenarios run side by side, each with several Python and stub-process starts; some wait out a real job of 0.8 to 1 s, a runner's one-second idle exit or a dead pid made to age 0.3 s; the last run took 4 s wall, 3.0 s of CPU, at load 38 on 18 CPUs
+# zone/tests/buildq-restart.sh: the runner can die and come back, and it settles every job it finds from the files
+# alone (contract section 3 reconcile, rulings 5, 9 and 10; SPEC-build-queue acceptance 6). Each scenario is a folder
+# under a scratch dir with its own queue. Running jobs are stub zone-tools (see buildq-sched.sh); a pid the scenario
+# needs dead is one that has exited and been reaped, and a live one is a stub that keeps its tool name on its command
+# line. The scenarios run side by side; then one checker reads the snapshots. Nothing here reads ~/devlop/codeteam:
+# every runner runs under env -i with CODETEAM_QUEUE_DIR set to its scratch queue.
+#  1. A runner killed mid-queue leaves its running job alive; the restart adopts it, and it finishes done with
+#     its record (PASS, exit 0), with the same pid.
+#  2. The queued jobs run after the restart.
+#  3. Each job's marker appears exactly once: no job runs twice.
+#  4. A running job with pid null is broken (the runner died between marking and spawning).
+#  5. A broken job with pid null is not started, and stays broken, on a later decision.
+#  6. A running job whose pid is gone without a record is broken.
+#  7. A running job whose pid is gone, with a record newer than its record_mtime, is done with the record's result and exit.
+#  8. A running job whose pid is gone, with a record older than its record_mtime, is broken.
+#  9. An adopted running job past its timeout plus 900 s is broken (over its timeout).
+# 10. A queued slot job whose pid is gone is broken.
+# 11. A queued slot job whose pid is alive is not broken.
+# 12. A running slot job whose pid is gone is done, with exit null.
+# 13. A finished job older than retention_hours is pruned, with its log.
+# 14. A finished job younger than retention_hours is kept, with its log.
+# 15. A slot-timeout stops a running slot job that runs a test (its pid goes, reason over slot-timeout).
+# 16. The same slot-timeout leaves a running slot job whose command has no test word alone.
+# 17. A slot-timeout on a build that is the runner's own parent (the runner was started by it) stops that build,
+#     and the runner lives on and finishes another running job done: the tree kill never reaches the runner.
+# 18. A slot-timeout stops a running slot job whose command is `xcodebuild test-without-building` (a word that begins
+#     with test).
+# 19. An adopted running job whose pid is gone without a record is broken: "process gone without a fresh record".
+# 20. An adopted job whose log has the already-recorded line, and whose record is older than its start, is done:
+#     answered, PASS from the record, no history line.
+# 21. An adopted job whose log has the restamp line, and whose record is fresh, is done: answered, no history line.
+# 22. Bob Q-18: env kept in every state. An adopted running job keeps its env, as submitted, after the restarted
+#     runner's first decision.
+# 23. An adopted job whose log has the already-recorded line only after other output (not zone-tool's own first
+#     line), with an older PASS record, is broken: process gone without a fresh record, not answered.
+# 24. An adopted job whose log has --single's wait line first and the already-recorded line second, with an older
+#     PASS record, is done: answered, PASS, no history line.
+# 25. Bob Q-18: an adopted job that then finishes keeps the env it was submitted with.
+# Time Machine is never touched: a stub tmutil (first on PATH) stands in for it, as in buildq-sched.sh.
+set -u
+here="$(cd "$(dirname "$0")/../.." && pwd)"
+runner="$here/bin/codeteam-buildq"
+py=/opt/homebrew/bin/python3
+tmp="$(cd "$(mktemp -d)" && pwd -P)"
+path="$tmp/stub:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+
+cleanup() {
+  pkill -f "$tmp/" 2>/dev/null
+  "$py" -I "$tmp/lib.py" reap "$tmp" 2>/dev/null
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+cat > "$tmp/lib.py" <<'PY'
+"""Helper for zone/tests/buildq-restart.sh: job files, snapshots of a queue, and the checks."""
+import glob
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+
+PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
+SUBMITTED_ENV = {"PATH": PATH, "FOO": "bar"}
+SNAP = ""
+
+
+def write_json(path, obj):
+    tmp = os.path.join(os.path.dirname(path), "." + os.path.basename(path) + ".tmp")
+    with open(tmp, "w") as f:
+        json.dump(obj, f)
+    os.replace(tmp, path)
+
+
+def read_json(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def mode(path):
+    return format(os.stat(path).st_mode & 0o777, "o")
+
+
+def alive(pid):
+    if not isinstance(pid, int):
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        pass
+    return True
+
+
+def mkjobs(sc, body):
+    """Writes run-job files for scenario folder sc from a JSON list; "sleep" is the stub's sleep."""
+    q = os.path.join(sc, "run", "queue")
+    os.makedirs(q, exist_ok=True)
+    for spec in json.loads(body):
+        t = spec["ticket"]
+        sleep = spec.pop("sleep", 3)
+        rec = os.path.join(sc, "records", t + ".json")
+        job = {
+            "ticket": t, "kind": "run", "class": "dev", "key": "k-" + t,
+            "command": [str(sleep), os.path.join(sc, "marks", t), rec],
+            "worktree": os.path.join(sc, "wt"), "env": dict(SUBMITTED_ENV),
+            "team": "team-a", "session": "s1", "submitted": 1000,
+            "started": None, "finished": None, "pid": None, "state": "queued",
+            "record": rec, "cost": None, "estimated_start": None, "warm_lock": None,
+            "test_flags": [], "tool": os.path.join(os.path.dirname(sc), "stub", "zone-tool"),
+            "record_mtime": None, "exit": None, "result": None, "reason": None, "fallback": False,
+        }
+        job.update(spec)
+        write_json(os.path.join(q, t + ".json"), job)
+
+
+def snap(name, sc, extra):
+    """Writes the queue as the runner left it: jobs, file modes, heartbeat, markers, liveness of job pids."""
+    q = os.path.join(sc, "run", "queue")
+    out = {"now": time.time(), "q_exists": os.path.isdir(q),
+           "hb": read_json(os.path.join(sc, "run", "queue-runner.json"))}
+    if out["q_exists"]:
+        names = sorted(os.listdir(q))
+        out["q_mode"] = mode(q)
+        out["files"] = {n: mode(os.path.join(q, n)) for n in names if os.path.isfile(os.path.join(q, n))}
+        jobs = {}
+        for n in names:
+            if n.startswith(".") or not n.endswith(".json"):
+                continue
+            body = read_json(os.path.join(q, n))
+            jobs[n[:-5]] = body if body is not None else {"unreadable": n}
+        out["jobs"] = jobs
+    marks = {}
+    md = os.path.join(sc, "marks")
+    for t in (os.listdir(md) if os.path.isdir(md) else []):
+        with open(os.path.join(md, t)) as f:
+            marks[t] = f.read().splitlines()
+    out["marks"] = marks
+    hist = os.path.join(sc, "run", "queue-history.jsonl")
+    out["history"] = [json.loads(line) for line in open(hist)] if os.path.exists(hist) else []
+    out["alive"] = {t: alive(j.get("pid")) for t, j in out.get("jobs", {}).items()}
+    out.update(dict(kv.split("=", 1) for kv in extra))
+    dest = os.path.join(os.path.dirname(sc), "snap")
+    os.makedirs(dest, exist_ok=True)
+    write_json(os.path.join(dest, name + ".json"), out)
+
+
+def reap(root):
+    """Stops any runner under root whose heartbeat still names a live codeteam-buildq process."""
+    for hb in glob.glob(os.path.join(root, "**", "queue-runner.json"), recursive=True):
+        pid = (read_json(hb) or {}).get("pid")
+        if alive(pid):
+            cmd = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True).stdout
+            if "codeteam-buildq" in cmd:
+                os.kill(pid, signal.SIGTERM)
+
+
+def S(name):
+    with open(os.path.join(SNAP, name + ".json")) as f:
+        return json.load(f)
+
+
+def need(cond, msg):
+    if not cond:
+        raise AssertionError(msg)
+
+
+def job(s, t):
+    return s["jobs"][t]
+
+
+def c01():
+    s = S("r1-end")
+    j = job(s, "J1")
+    k = job(S("r1-killed"), "J1")
+    need(j["state"] == "done" and j["exit"] == 0 and j["result"] == "PASS",
+         "state %r exit %r result %r" % (j["state"], j["exit"], j["result"]))
+    need(j["pid"] == k["pid"], "pid %r before the restart, %r after" % (k["pid"], j["pid"]))
+    need(os.path.exists(j["record"]), "no record at %r" % j["record"])
+
+
+def c02():
+    s = S("r1-end")
+    need(job(s, "J2")["state"] == "done" and job(s, "J3")["state"] == "done",
+         "J2 %r, J3 %r" % (job(s, "J2")["state"], job(s, "J3")["state"]))
+
+
+def c03():
+    s = S("r1-end")
+    counts = {t: len(s["marks"].get(t, [])) for t in ("J1", "J2", "J3")}
+    need(all(n == 1 for n in counts.values()), "marker lines %r" % counts)
+
+
+def c04():
+    s = S("r2-1")
+    j = job(s, "NP")
+    need(j["state"] == "broken" and isinstance(j["reason"], str) and j["reason"],
+         "state %r reason %r" % (j["state"], j["reason"]))
+    need(not s["marks"].get("NP"), "the job was started: %r" % s["marks"].get("NP"))
+
+
+def c05():
+    s = S("r2-2")
+    need(job(s, "NP")["state"] == "broken" and not s["marks"].get("NP"),
+         "state %r, marker %r" % (job(s, "NP")["state"], s["marks"].get("NP")))
+
+
+def c06():
+    j = job(S("r3"), "G1")
+    need(j["state"] == "broken" and isinstance(j["reason"], str) and j["reason"],
+         "state %r reason %r" % (j["state"], j["reason"]))
+
+
+def c07():
+    j = job(S("r4"), "FR")
+    need(j["state"] == "done" and j["result"] == "FAIL" and j["exit"] == 1,
+         "state %r result %r exit %r" % (j["state"], j["result"], j["exit"]))
+
+
+def c08():
+    j = job(S("r4"), "FS")
+    need(j["state"] == "broken", "state %r" % j["state"])
+
+
+def c09():
+    j = job(S("r5"), "OT")
+    need(j["state"] == "broken" and isinstance(j["reason"], str) and j["reason"],
+         "state %r reason %r" % (j["state"], j["reason"]))
+
+
+def c10():
+    j = job(S("r6"), "SD")
+    need(j["state"] == "broken" and isinstance(j["reason"], str) and j["reason"],
+         "state %r reason %r" % (j["state"], j["reason"]))
+
+
+def c11():
+    s = S("r6")
+    j = job(s, "SL")
+    need(s["hb"] is not None and j["state"] in ("queued", "running"),
+         "runner %r, state %r" % (s["hb"] is not None, j["state"]))
+
+
+def c12():
+    j = job(S("r7"), "SR")
+    need(j["state"] == "done" and j["exit"] is None, "state %r exit %r" % (j["state"], j["exit"]))
+
+
+def c13():
+    s = S("r8")
+    need("OLD" not in s["jobs"] and "OLD.log" not in s["files"],
+         "job %r, log %r" % ("OLD" in s["jobs"], "OLD.log" in s["files"]))
+
+
+def c14():
+    s = S("r8")
+    need(s["hb"] is not None and "YOUNG" in s["jobs"] and "YOUNG.log" in s["files"],
+         "runner %r, job %r, log %r" % (s["hb"] is not None, "YOUNG" in s["jobs"], "YOUNG.log" in s["files"]))
+
+
+def c15():
+    s = S("r9")
+    j = job(s, "CT")
+    need(s["alive"]["CT"] is False and "slot-timeout" in (j.get("reason") or ""),
+         "alive %r, reason %r" % (s["alive"]["CT"], j.get("reason")))
+
+
+def c16():
+    s = S("r9")
+    j = job(s, "CB")
+    need(s["hb"] is not None and s["alive"]["CB"] is True and j["state"] == "running",
+         "runner %r, alive %r, state %r" % (s["hb"] is not None, s["alive"]["CB"], j["state"]))
+
+
+def c17():
+    s = S("r10")
+    j = job(s, "HP")
+    need(s["alive"]["HP"] is False and "slot-timeout" in (j.get("reason") or ""),
+         "alive %r, reason %r" % (s["alive"]["HP"], j.get("reason")))
+    need(s["hb"] is not None and alive(s["hb"]["pid"]) and s["hb"]["pid"] == int(s["rpid"]),
+         "the runner %r is not alive, or is not the one the build started (%r)" % (s["hb"] and s["hb"]["pid"], s["rpid"]))
+    need(job(s, "RJ")["state"] == "done" and job(s, "RJ")["exit"] == 0, "RJ %r" % job(s, "RJ")["state"])
+
+
+def c18():
+    s = S("r9")
+    j = job(s, "XT")
+    need(s["alive"]["XT"] is False and "slot-timeout" in (j.get("reason") or ""),
+         "alive %r, reason %r" % (s["alive"]["XT"], j.get("reason")))
+
+
+def c19():
+    j = job(S("r3"), "G1")
+    need("process gone without a fresh record" in (j.get("reason") or ""), "reason %r" % j.get("reason"))
+
+
+def answered_from_record(s, t):
+    j = job(s, t)
+    need(j["state"] == "done" and j.get("answered") is True and j.get("result") == "PASS" and j.get("exit") == 0,
+         "state %r, answered %r, result %r, exit %r" % (j["state"], j.get("answered"), j.get("result"), j.get("exit")))
+    hist = [h for h in s["history"] if h.get("hkey") == "k-" + t]
+    need(not hist, "a history line was written: %r" % hist)
+
+
+def c20():
+    answered_from_record(S("r12"), "AA")
+
+
+def c21():
+    answered_from_record(S("r12"), "AR")
+
+
+def c23():
+    j = job(S("r12"), "AX")
+    need(j["state"] == "broken" and not j.get("answered") and "without a fresh record" in (j.get("reason") or ""),
+         "state %r, answered %r, reason %r" % (j["state"], j.get("answered"), j.get("reason")))
+
+
+def c24():
+    answered_from_record(S("r12"), "AW")
+
+
+def c22():
+    j = job(S("r11"), "AE")
+    need(j["state"] == "running" and j.get("env", "absent") == SUBMITTED_ENV,
+         "state %r, env %r" % (j["state"], j.get("env", "absent")))
+
+
+def c25():
+    j = job(S("r1-end"), "J1")
+    need(j["state"] == "done" and j.get("env", "absent") == SUBMITTED_ENV,
+         "state %r, env %r" % (j["state"], j.get("env", "absent")))
+
+
+CHECKS = [
+    (1, "a killed runner's running job is adopted: same pid, done with its record (PASS, exit 0)", c01),
+    (2, "the queued jobs run after the restart", c02),
+    (3, "each job's marker appears exactly once", c03),
+    (4, "a running job with pid null is broken", c04),
+    (5, "a broken job with pid null is not started on a later decision", c05),
+    (6, "a running job whose pid is gone without a record is broken", c06),
+    (7, "a running job whose pid is gone, with a record newer than its start, is done with the record's result", c07),
+    (8, "a running job whose pid is gone, with a record older than its start, is broken", c08),
+    (9, "an adopted job past its timeout plus 900 s is broken", c09),
+    (10, "a queued slot job whose pid is gone is broken", c10),
+    (11, "a queued slot job whose pid is alive is not broken", c11),
+    (12, "a running slot job whose pid is gone is done, exit null", c12),
+    (13, "a finished job older than retention_hours is pruned with its log", c13),
+    (14, "a finished job younger than retention_hours is kept with its log", c14),
+    (15, "slot-timeout stops a running test slot job (over slot-timeout)", c15),
+    (16, "slot-timeout leaves a running slot job with no test word alone", c16),
+    (17, "a slot-timeout on the build that started the runner stops it, not the runner", c17),
+    (18, "slot-timeout stops a running xcodebuild test-without-building job (a test word)", c18),
+    (19, "an adopted job whose pid is gone without a record is broken: without a fresh record", c19),
+    (20, "an adopted job answered from an older record is done: answered, PASS, no history line", c20),
+    (21, "an adopted job answered with a restamp is done: answered, PASS, no history line", c21),
+    (22, "an adopted running job keeps its env, as submitted, after the first decision", c22),
+    (23, "an answered line after other output is not zone-tool's: broken, not answered", c23),
+    (24, "an answered line after --single's wait line is zone-tool's: done, answered", c24),
+    (25, "an adopted job that then finishes keeps the env it was submitted with", c25),
+]
+
+
+def check():
+    bad = 0
+    for num, label, fn in CHECKS:
+        try:
+            fn()
+        except Exception as e:
+            bad += 1
+            print("FAIL %d %s: %s: %s" % (num, label, type(e).__name__, e))
+            continue
+        print("ok   %d %s" % (num, label))
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    cmd, args = sys.argv[1], sys.argv[2:]
+    if cmd == "mkjobs":
+        mkjobs(args[0], args[1])
+    elif cmd == "snap":
+        snap(args[0], args[1], args[2:])
+    elif cmd == "reap":
+        reap(args[0])
+    elif cmd == "check":
+        SNAP = args[0]
+        sys.exit(check())
+PY
+
+mkdir -p "$tmp/stub" "$tmp/slot"
+# Time Machine is never touched: a stub tmutil (first on PATH) records its argv and exits 0.
+cat > "$tmp/stub/tmutil" <<SH
+#!/bin/sh
+printf '%s\n' "\$*" >> "$tmp/tmutil.log"
+exit 0
+SH
+chmod +x "$tmp/stub/tmutil"
+# The job's tool: `test [flags] -- SECONDS MARK RECORD [EXIT]`; it writes its marker line when it starts.
+cat > "$tmp/stub/zone-tool" <<'SH'
+#!/bin/sh
+while [ $# -gt 0 ] && [ "$1" != "--" ]; do shift; done
+[ $# -gt 0 ] && shift
+secs=$1 mark=$2 rec=$3 code=${4:-0}
+echo "ticket=${CODETEAM_BUILDQ_TICKET:-unset} held=${CODETEAM_SLOT_HELD:-unset} foo=${FOO:-unset} cwd=$(pwd -P) pid=$$ nice=$(ps -o nice= -p $$ | tr -d ' ')" >> "$mark"
+sleep "$secs" &
+c=$!
+trap 'kill $c 2>/dev/null; exit 143' TERM INT
+wait $c
+result=PASS
+[ "$code" = 0 ] || result=FAIL
+printf '{"result": "%s", "exit": %s, "cpu_seconds": 0.5, "seconds": 1}\n' "$result" "$code" > "$rec"
+exit "$code"
+SH
+chmod +x "$tmp/stub/zone-tool"
+# A live process that keeps its tool's name on its command line: a stand-in for a running build or test.
+cat > "$tmp/stub/keep" <<'SH'
+#!/bin/sh
+sleep 30 &
+c=$!
+trap 'kill $c 2>/dev/null; exit 0' TERM INT
+wait $c
+SH
+chmod +x "$tmp/stub/keep"
+cp "$tmp/stub/keep" "$tmp/slot/cargo"
+cp "$tmp/stub/keep" "$tmp/slot/xcodebuild"
+
+# rn SC ARGS: one runner on scenario SC's queue, under env -i. RUNENV holds extra VAR=VALUE words (a later
+# word wins); EXEC=exec makes the runner replace the calling subshell, so $! is its pid; RUNWRAP wraps it.
+rn() {
+  local sc=$1
+  shift
+  ${RUNWRAP:-} ${EXEC:-} env -i PATH="$path" HOME="$tmp" CODETEAM_QUEUE_DIR="$sc/run/queue" \
+    CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=1 CODETEAM_BUILDQ_LOAD_FILE="$sc/load" \
+    ${RUNENV:-} "$runner" "$@"
+}
+once() { RUNWRAP="/usr/bin/timeout 10" rn "$1" --once; }
+loop() { RUNWRAP="/usr/bin/timeout 20" rn "$1"; }
+pyl() { "$py" -I "$tmp/lib.py" "$@"; }
+snap() { pyl snap "$@"; }
+# newsc SC: a scenario folder with its worktree, marker and record folders, and a quiet load file.
+newsc() {
+  mkdir -p "$1/wt" "$1/marks" "$1/records" "$1/run/queue"
+  printf '0.5\n0\n' > "$1/load"
+}
+# dead_pid / live_pid / live_cargo: a pid that has exited and been reaped, and two that are alive (orphans, so the
+# test's own shell does not reap them). Their output goes to /dev/null: a process that kept the pipe of this $( )
+# would hold the command substitution until it exits.
+dead_pid() { ( /usr/bin/true >/dev/null 2>&1 & echo $! ); sleep 0.3; }
+live_pid() { ( "$tmp/stub/keep" >/dev/null 2>&1 & echo $! ); }
+live_cargo() { ( "$tmp/slot/cargo" >/dev/null 2>&1 & echo $! ); }
+live_xcode() { ( "$tmp/slot/xcodebuild" >/dev/null 2>&1 & echo $! ); }
+# within SECS COMMAND...: retries COMMAND every 0.1 s until it succeeds or SECS have passed. The clock bounds it, not a
+# count: a sleep on a loaded machine can take several times its argument.
+within() {
+  local end=$(( $(date +%s) + $1 ))
+  shift
+  while ! "$@"; do
+    [ "$(date +%s)" -ge "$end" ] && return 1
+    sleep 0.1
+  done
+}
+# gone PID: PID has exited (an orphan, so it is reaped and kill -0 fails).
+gone() { ! kill -0 "$1" 2>/dev/null; }
+# exited PID: PID is no longer running (a zombie child counts as exited).
+exited() {
+  case "$(ps -o stat= -p "$1" 2>/dev/null)" in
+    ""|Z*) return 0 ;;
+  esac
+  return 1
+}
+# pid_or_exited FILE PID: the job file has a pid, or PID has exited.
+pid_or_exited() { grep -Eq '"pid": *[0-9]' "$1" 2>/dev/null || exited "$2"; }
+# A slot job's fields; the scenario adds ticket, state, pid, command and timing.
+SLOT='"kind":"slot","class":"dev","tool":"cargo","record":null,"env":{},"key":"slot cargo"'
+CARGO_BUILD='"command":["cargo","build"]'
+
+sc_r1() {
+  trap - EXIT
+  local sc="$tmp/r1" a
+  newsc "$sc"
+  pyl mkjobs "$sc" '[{"ticket":"J1","submitted":1000,"sleep":0.8},{"ticket":"J2","submitted":1001,"sleep":0.2},{"ticket":"J3","submitted":1002,"sleep":0.2}]'
+  ( EXEC=exec RUNENV="CODETEAM_BUILD_BUDGET=1 CODETEAM_BUILDQ_IDLE_EXIT=0" rn "$sc" >/dev/null 2>&1 ) &
+  a=$!
+  within 3 pid_or_exited "$sc/run/queue/J1.json" "$a"
+  kill -9 "$a" 2>/dev/null
+  wait "$a" 2>/dev/null
+  snap r1-killed "$sc"
+  RUNENV="CODETEAM_BUILD_BUDGET=1" loop "$sc"
+  snap r1-end "$sc"
+}
+
+sc_r2() {
+  trap - EXIT
+  local sc="$tmp/r2"
+  newsc "$sc"
+  pyl mkjobs "$sc" '[{"ticket":"NP","state":"running","started":900,"submitted":800,"pid":null}]'
+  once "$sc"
+  snap r2-1 "$sc"
+  once "$sc"
+  snap r2-2 "$sc"
+}
+
+sc_r3() {
+  trap - EXIT
+  local sc="$tmp/r3" dp
+  newsc "$sc"
+  dp="$(dead_pid)"
+  pyl mkjobs "$sc" "[{\"ticket\":\"G1\",\"state\":\"running\",\"started\":900,\"submitted\":800,\"pid\":$dp}]"
+  once "$sc"
+  snap r3 "$sc"
+}
+
+sc_r4() {
+  trap - EXIT
+  local sc="$tmp/r4" dp now
+  newsc "$sc"
+  dp="$(dead_pid)"
+  now="$(date +%s)"
+  printf '{"result": "FAIL", "exit": 1, "cpu_seconds": 2, "seconds": 3}\n' > "$sc/records/FR.json"
+  printf '{"result": "PASS", "exit": 0, "cpu_seconds": 2, "seconds": 3}\n' > "$sc/records/FS.json"
+  pyl mkjobs "$sc" "[{\"ticket\":\"FR\",\"state\":\"running\",\"started\":900,\"submitted\":800,\"pid\":$dp,\"record_mtime\":$((now - 100))},{\"ticket\":\"FS\",\"state\":\"running\",\"started\":900,\"submitted\":800,\"pid\":$dp,\"record_mtime\":$((now + 100))}]"
+  once "$sc"
+  snap r4 "$sc"
+}
+
+sc_r5() {
+  trap - EXIT
+  local sc="$tmp/r5" lp now
+  newsc "$sc"
+  lp="$(live_pid)"
+  now="$(date +%s)"
+  pyl mkjobs "$sc" "[{\"ticket\":\"OT\",\"state\":\"running\",\"started\":$((now - 2000)),\"submitted\":800,\"pid\":$lp,\"test_flags\":[\"--timeout\",\"5\"]}]"
+  once "$sc"
+  snap r5 "$sc"
+  kill "$lp" 2>/dev/null
+}
+
+sc_r6() {
+  trap - EXIT
+  local sc="$tmp/r6" dp lp
+  newsc "$sc"
+  dp="$(dead_pid)"
+  lp="$(live_pid)"
+  pyl mkjobs "$sc" "[{\"ticket\":\"SD\",$SLOT,$CARGO_BUILD,\"pid\":$dp},{\"ticket\":\"SL\",$SLOT,$CARGO_BUILD,\"pid\":$lp}]"
+  once "$sc"
+  snap r6 "$sc"
+  kill "$lp" 2>/dev/null
+}
+
+sc_r7() {
+  trap - EXIT
+  local sc="$tmp/r7" dp
+  newsc "$sc"
+  dp="$(dead_pid)"
+  pyl mkjobs "$sc" "[{\"ticket\":\"SR\",$SLOT,$CARGO_BUILD,\"state\":\"running\",\"started\":900,\"pid\":$dp}]"
+  once "$sc"
+  snap r7 "$sc"
+}
+
+sc_r8() {
+  trap - EXIT
+  local sc="$tmp/r8" now
+  newsc "$sc"
+  now="$(date +%s)"
+  printf 'retention_hours = 1\n' > "$sc/run/queue.toml"
+  pyl mkjobs "$sc" "[{\"ticket\":\"OLD\",\"state\":\"done\",\"exit\":0,\"result\":\"PASS\",\"submitted\":$((now - 7400)),\"started\":$((now - 7300)),\"finished\":$((now - 7200))},{\"ticket\":\"YOUNG\",\"state\":\"done\",\"exit\":0,\"result\":\"PASS\",\"submitted\":$((now - 130)),\"started\":$((now - 120)),\"finished\":$((now - 60))}]"
+  printf 'old output\n' > "$sc/run/queue/OLD.log"
+  printf 'young output\n' > "$sc/run/queue/YOUNG.log"
+  once "$sc"
+  snap r8 "$sc"
+}
+
+sc_r9() {
+  trap - EXIT
+  local sc="$tmp/r9" ct cb xt now
+  newsc "$sc"
+  printf '1\n' > "$sc/run/slot-timeout"
+  ct="$(live_cargo)"
+  cb="$(live_cargo)"
+  xt="$(live_xcode)"
+  now="$(date +%s)"
+  pyl mkjobs "$sc" "[{\"ticket\":\"CT\",$SLOT,\"state\":\"running\",\"started\":$((now - 60)),\"pid\":$ct,\"command\":[\"cargo\",\"test\",\"--no-run\"]},{\"ticket\":\"CB\",$SLOT,\"state\":\"running\",\"started\":$((now - 60)),\"pid\":$cb,$CARGO_BUILD},{\"ticket\":\"XT\",\"kind\":\"slot\",\"class\":\"dev\",\"key\":\"slot xcodebuild\",\"tool\":\"xcodebuild\",\"record\":null,\"state\":\"running\",\"started\":$((now - 60)),\"submitted\":800,\"pid\":$xt,\"command\":[\"xcodebuild\",\"test-without-building\"]}]"
+  once "$sc"
+  within 1 gone "$ct"
+  within 3 gone "$xt"
+  snap r9 "$sc"
+  kill "$cb" 2>/dev/null
+}
+
+# An adopted run job whose pid is alive: the first decision leaves its env as submitted.
+sc_r11() {
+  trap - EXIT
+  local sc="$tmp/r11" lp now
+  newsc "$sc"
+  lp="$(live_pid)"
+  now="$(date +%s)"
+  pyl mkjobs "$sc" "[{\"ticket\":\"AE\",\"state\":\"running\",\"started\":$now,\"submitted\":800,\"pid\":$lp}]"
+  once "$sc"
+  snap r11 "$sc"
+  kill "$lp" 2>/dev/null
+}
+
+# Adopted run jobs whose pid is gone: AA's log has the already-recorded line and its record is older than its start;
+# AR's log has the restamp line and its record was rewritten after its start.
+sc_r12() {
+  trap - EXIT
+  local sc="$tmp/r12" dp now
+  newsc "$sc"
+  dp="$(dead_pid)"
+  now="$(date +%s)"
+  printf '{"result": "PASS", "exit": 0, "cpu_seconds": 1, "seconds": 1}\n' > "$sc/records/AA.json"
+  printf '{"result": "PASS", "exit": 0, "cpu_seconds": 1, "seconds": 1}\n' > "$sc/records/AR.json"
+  printf 'zone-test: PASS at 12:00 already recorded for this exact code; not run again\n' > "$sc/run/queue/AA.log"
+  printf 'zone-test: PASS at 12:00 already recorded; nothing these tests touch has changed since; not run again\n' \
+    > "$sc/run/queue/AR.log"
+  # AX: the answered line is not zone-tool's own: a crashed test printed it later in its output (or a nested
+  # `zone-tool job submit --cached` did), and an older PASS record exists. AW: --single waited for a run that was
+  # already going, which is zone-tool's own first line, and the answered line comes second.
+  printf '{"result": "PASS", "exit": 0, "cpu_seconds": 1, "seconds": 1}\n' > "$sc/records/AX.json"
+  printf '{"result": "PASS", "exit": 0, "cpu_seconds": 1, "seconds": 1}\n' > "$sc/records/AW.json"
+  printf 'some test output\nzone-test: PASS at 12:00 already recorded for this exact code; not run again\nTraceback (most recent call last):\n' \
+    > "$sc/run/queue/AX.log"
+  printf 'zone-test: a run is already going in this worktree; waiting for its result\nzone-test: PASS at 12:00 already recorded for this exact code; not run again\n' \
+    > "$sc/run/queue/AW.log"
+  pyl mkjobs "$sc" "[{\"ticket\":\"AA\",\"state\":\"running\",\"started\":900,\"submitted\":800,\"pid\":$dp,\"record_mtime\":$((now + 100))},{\"ticket\":\"AR\",\"state\":\"running\",\"started\":900,\"submitted\":800,\"pid\":$dp,\"record_mtime\":$((now - 100))},{\"ticket\":\"AX\",\"state\":\"running\",\"started\":900,\"submitted\":800,\"pid\":$dp,\"record_mtime\":$((now + 100))},{\"ticket\":\"AW\",\"state\":\"running\",\"started\":900,\"submitted\":800,\"pid\":$dp,\"record_mtime\":$((now + 100))}]"
+  once "$sc"
+  snap r12 "$sc"
+}
+
+# The build is the runner's parent: its stub starts a runner (once the scenario writes the go file), and the slot
+# job names the stub's pid. The slot-timeout stops the stub; the runner and the job it runs must not notice.
+sc_r10() {
+  trap - EXIT
+  local sc="$tmp/r10" hp now
+  newsc "$sc"
+  printf '1\n' > "$sc/run/slot-timeout"
+  printf '#!/bin/sh\nwhile [ ! -e "%s" ]; do sleep 0.05; done\nenv -i PATH="%s" HOME="%s" CODETEAM_QUEUE_DIR="%s" CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=0 CODETEAM_BUILDQ_LOAD_FILE="%s" "%s" &\necho $! > "%s"\nwait\n' \
+    "$sc/go" "$path" "$tmp" "$sc/run/queue" "$sc/load" "$runner" "$sc/rpid" > "$sc/cargo-host"
+  chmod +x "$sc/cargo-host"
+  hp="$( ( "$sc/cargo-host" >/dev/null 2>&1 & echo $! ) )"
+  now="$(date +%s)"
+  pyl mkjobs "$sc" "[{\"ticket\":\"HP\",$SLOT,\"state\":\"running\",\"started\":$((now - 60)),\"pid\":$hp,\"command\":[\"cargo\",\"test\"]},{\"ticket\":\"RJ\",\"submitted\":1001,\"sleep\":1}]"
+  touch "$sc/go"
+  within 15 grep -q '"state": "done"' "$sc/run/queue/RJ.json"
+  within 3 gone "$hp"
+  snap r10 "$sc" rpid="$(cat "$sc/rpid" 2>/dev/null)"
+}
+
+sc_r1 &
+sc_r2 &
+sc_r3 &
+sc_r4 &
+sc_r5 &
+sc_r6 &
+sc_r7 &
+sc_r8 &
+sc_r9 &
+sc_r10 &
+sc_r11 &
+sc_r12 &
+wait
+
+pyl check "$tmp/snap"
+exit $?

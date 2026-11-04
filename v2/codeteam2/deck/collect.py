@@ -1,7 +1,8 @@
 """The deck's sources: every file, table and process list the dashboard shows, read into one snapshot dict.
 
-The deck only reads. Nothing here takes, tests or releases a flock or runs lsof or any git command (it runs `ps`,
-herdr's list commands and DiskScanner's `du`). The one thing written is DiskScanner's per-team cache
+The deck only reads. Nothing here takes, tests or releases a flock (the build queue runner's lock included) or runs
+lsof or any git command (it runs `ps`, herdr's list commands and DiskScanner's `du`). The build queue is read from
+its job files, queue.toml and queue-runner.json. The one thing written is DiskScanner's per-team cache
 `<team home>/v2/deck/disk.json` (via a .tmp file, creating only the `deck` folder). Every reader returns None, an
 empty value or "?" when its source fails, so one broken source never stops a refresh. The snapshot is plain JSON
 (str paths, epoch floats, ints, bools, None).
@@ -9,12 +10,15 @@ empty value or "?" when its source fails, so one broken source never stops a ref
 import contextlib
 import datetime as dt
 import json
+import math
 import os
 import re
 import sqlite3
+import statistics
 import subprocess
 import threading
 import time
+import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
@@ -29,9 +33,30 @@ from . import model
 # How much of a log or transcript a first read takes from the end: transcripts grow to many MB, so the deck never
 # reads one whole; 64 KB is enough for its latest records.
 TAIL = 65536
-# A compile slot is one of this many files, slot0..slot3: bin/codeteam-slot's default for CODETEAM_COMPILE_SLOTS
-# (the deck does not read that variable).
-SLOTS = 4
+# The build queue's classes in the order the panel lists them, and the states a job file can be in.
+QUEUE_CLASSES = ("full", "post", "pre", "dev")
+JOB_STATES = ("queued", "running", "done", "broken")
+# The fields copied from a job file into the snapshot. A whitelist: `env` (it can hold secrets) and `command` are
+# never copied, and a field the runner adds later reaches the screen only once it is listed here.
+JOB_FIELDS = ("ticket", "class", "key", "worktree", "team", "session", "submitted", "started", "finished", "pid",
+              "state", "cost", "estimated_start", "kind", "position", "hold")
+JOB_NUMBERS = ("submitted", "started", "finished", "cost", "estimated_start")
+JOB_INTS = ("pid", "position")
+JOB_TEXTS = ("kind", "hold")
+# Why a queued job is held back: its warm is running, or the load or swap guard is on.
+HOLDS = ("warm", "load", "swap")
+# Each class's (guaranteed, ceiling) when queue.toml says nothing: the defaults of zone/docs/INTERFACE.md
+# "queue.toml", copied from SHARES in bin/codeteam-buildq. A ceiling of 0 means none.
+CLASS_SHARES = {"full": (1, 1), "post": (1, 2), "pre": (1, 2), "dev": (1, 0)}
+RETENTION_HOURS = 24
+# The longest window of the per-class wait statistics and broken counts: the last day. queue.toml's
+# retention_hours narrows it, since the runner removes finished jobs older than that.
+WAIT_WINDOW_S = 86400
+# The numbers and holds read from the runner's state file, each None unless the runner is live; and how old its
+# beat may be before the runner counts as stale (the runner's own default of $CODETEAM_BUILDQ_STALE).
+RUNNER_NUMBERS = ("budget", "used", "load", "load_max", "swap", "swap_max")
+RUNNER_HOLDS = ("load_hold", "swap_hold")
+RUNNER_STALE_S = 60
 # The warm's own timeout (share/claude-hooks/worktree-create.py times it out at 840 s): a warm lock whose holder
 # record is unreadable and older than this cannot still be held.
 WARM_TIMEOUT_S = 840
@@ -631,7 +656,7 @@ def _meta_names(folder, cache):
 
 # ---------------------------------------------------------------------------------------------- locks
 def read_holder(path, alive_pids):
-    """The S-15 holder record of a compile slot or warm lock. held: one JSON object with an int pid in alive_pids;
+    """The S-15 holder record of a warm lock. held: one JSON object with an int pid in alive_pids;
     free: it parses and that pid is gone; ?: empty, another shape (the old format), unreadable, or alive_pids
     unknown (None). The file is only read: never opened for writing, never flocked."""
     try:
@@ -644,27 +669,6 @@ def read_holder(path, alive_pids):
     if pid not in alive_pids:
         return {"state": "free"}
     return {"state": "held", **{k: rec.get(k) for k in ("pid", "team", "session", "worktree", "tool", "since")}}
-
-
-def _slot(slots_dir, i, alive_pids, now):
-    path = Path(slots_dir) / f"slot{i}"
-    # A slot file is created when a build first takes the slot; none yet means it was never held.
-    holder = read_holder(path, alive_pids) if path.exists() else {"state": "free"}
-    since = holder.get("since")
-    return {"slot": i, **holder, "for_s": now - since if holder["state"] == "held" and since else None}
-
-
-def read_slots(slots_dir, alive_pids, now):
-    """The four compile slots and the live queue (files <ns>-<pid>, oldest first)."""
-    if not Path(slots_dir).is_dir():
-        return {"slots": [{"slot": i, "state": "?"} for i in range(SLOTS)], "queue": []}
-    queue = []
-    for f in (Path(slots_dir) / "queue").glob("*"):
-        stamp, _, pid = f.name.partition("-")
-        if stamp.isdigit() and pid.isdigit() and int(pid) in (alive_pids or ()):
-            queue.append({"pid": int(pid), "since": int(stamp) / 1e9, "waiting_s": now - int(stamp) / 1e9})
-    return {"slots": [_slot(slots_dir, i, alive_pids, now) for i in range(SLOTS)],
-            "queue": sorted(queue, key=lambda q: q["since"])}
 
 
 def read_warm(worktree, alive_pids, now):
@@ -684,6 +688,187 @@ def read_warm(worktree, alive_pids, now):
     if holder["state"] == "?" and age <= WARM_TIMEOUT_S:
         return {"state": "?", "worktree": str(worktree)}
     return None
+
+
+# ---------------------------------------------------------------------------------------------- build queue
+def _is_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _number(value):
+    return value if _is_number(value) else None
+
+
+def _finite(value):
+    """Whether value is a number that is not nan or infinite. json.loads accepts both, and a whole number too big
+    for a float is not finite for the arithmetic that follows."""
+    try:
+        return _is_number(value) and math.isfinite(float(value))
+    except OverflowError:
+        return False
+
+
+def _int(value):
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _text(value):
+    return value if isinstance(value, str) else None
+
+
+def _conf_num(value, default):
+    """The runner's `num` (bin/codeteam-buildq): value as a finite float, else default. A numeric string reads as a
+    number and true as 1.0, exactly as the runner reads queue.toml; a whole number too big for a float is the
+    default too."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    return number if math.isfinite(number) else default
+
+
+def read_job(path):
+    """A job file of the build queue as a dict of JOB_FIELDS (a field the file lacks is None), or None when the file
+    cannot be read or is not a job: not a JSON object, a state outside JOB_STATES or a class outside QUEUE_CLASSES.
+    The ticket is the file's name when the file gives none. A time or cost that is not a number, a pid or position
+    that is not an int and a kind or hold that is not text is None, so a row written oddly cannot fail a
+    calculation later. The file is only read."""
+    try:
+        data = json.loads(Path(path).read_text())
+    except (OSError, ValueError, RecursionError):  # RecursionError: a file nested too deep for the parser
+        return None
+    if not isinstance(data, dict) or data.get("state") not in JOB_STATES or data.get("class") not in QUEUE_CLASSES:
+        return None
+    job = {k: data.get(k) for k in JOB_FIELDS}
+    job.update({k: _number(job[k]) for k in JOB_NUMBERS})
+    job.update({k: _int(job[k]) for k in JOB_INTS})
+    job.update({k: _text(job[k]) for k in JOB_TEXTS})
+    if not isinstance(job["ticket"], str):
+        job["ticket"] = Path(path).name.removesuffix(".json")
+    return job
+
+
+def _table(data, name):
+    """data[name] when it is a table, else {} (a value of the wrong type says nothing)."""
+    table = data.get(name)
+    return table if isinstance(table, dict) else {}
+
+
+def read_queue_config(path):
+    """What the deck uses of queue.toml, each key read as the runner's load_config reads it with the same defaults
+    (a file that is missing, unreadable or not TOML, or a value of the wrong type, gives that key its default):
+    retention_hours, and each class's guaranteed and ceiling counts from its [classes.<name>] table. The budget and
+    the guards are not read here: they come from the runner's state (read_runner)."""
+    try:
+        data = tomllib.loads(Path(path).read_text())
+    except (OSError, ValueError, RecursionError):  # RecursionError: a file nested too deep for the parser
+        data = {}
+    classes = _table(data, "classes")
+    return {"retention_hours": _conf_num(data.get("retention_hours"), RETENTION_HOURS),
+            "classes": {name: {"guaranteed": int(_conf_num(_table(classes, name).get("guaranteed"), guaranteed)),
+                               "ceiling": int(_conf_num(_table(classes, name).get("ceiling"), ceiling))}
+                        for name, (guaranteed, ceiling) in CLASS_SHARES.items()}}
+
+
+def _runner(state, **fields):
+    return {"state": state, "pid": None, "beat_age_s": None,
+            **{k: None for k in RUNNER_NUMBERS + RUNNER_HOLDS}, **fields}
+
+
+def read_runner(path, alive_pids, now):
+    """The build queue runner as queue-runner.json shows it. state is "none" (no file), "?" (a file that cannot be
+    read, is not a JSON object or has no numeric beat), "stale" (the beat is older than $CODETEAM_BUILDQ_STALE
+    seconds, 60 by default, or its pid is not in alive_pids) or "live". Only a live runner gives its numbers
+    (finite ones; a hold only when it is a bool): of any other, the deck shows nothing it cannot vouch for. Only
+    reads: no lock of the runner's is taken or tested."""
+    try:
+        data = json.loads(Path(path).read_text())
+    except FileNotFoundError:
+        return _runner("none")
+    except (OSError, ValueError, RecursionError):
+        return _runner("?")
+    if not isinstance(data, dict) or not _finite(data.get("beat")):
+        return _runner("?")
+    pid, age = _int(data.get("pid")), now - data["beat"]
+    gone = alive_pids is not None and pid is not None and pid not in alive_pids
+    if age > _conf_num(os.environ.get("CODETEAM_BUILDQ_STALE"), RUNNER_STALE_S) or gone:
+        return _runner("stale", pid=pid, beat_age_s=age)
+    return _runner("live", pid=pid, beat_age_s=age,
+                   **{k: data[k] if _finite(data.get(k)) else None for k in RUNNER_NUMBERS},
+                   **{k: data[k] if isinstance(data.get(k), bool) else None for k in RUNNER_HOLDS})
+
+
+def _queue_jobs(queue_dir):
+    """(the readable jobs, the count of *.json files that are not jobs) in the queue folder; raises OSError when the
+    folder cannot be listed. Only *.json names are read: a name starting with a dot or ending .tmp (the runner's
+    temporary file before its rename), a lock and a log are skipped, not counted."""
+    jobs, unknown = [], 0
+    for f in sorted(Path(queue_dir).iterdir()):
+        if f.suffix != ".json" or f.name.startswith("."):
+            continue
+        job = read_job(f)
+        if job is None:
+            unknown += 1
+        else:
+            jobs.append(job)
+    return jobs, unknown
+
+
+def _since(now, then):
+    return None if then is None else now - then
+
+
+def _running_order(job):
+    """Running jobs oldest start first, those without a start last, the ticket breaking ties."""
+    return (job["started"] is None, job["started"] or 0, job["ticket"])
+
+
+def _waiting_order(job):
+    """Queued jobs as the runner numbered them: by the position in the file, then oldest submit, then ticket; a job
+    without either goes after those with it."""
+    return (job["position"] is None, job["position"] or 0, job["submitted"] is None, job["submitted"] or 0,
+            job["ticket"])
+
+
+def _waits(jobs, now, window_s):
+    """The wait statistics over jobs (of any state) that started inside the window."""
+    waits = [max(j["started"] - j["submitted"], 0) for j in jobs
+             if j["started"] is not None and j["submitted"] is not None and now - window_s <= j["started"] <= now]
+    return {"n": len(waits), "median_s": statistics.median(waits) if waits else None, "max_s": max(waits, default=None),
+            "window_h": window_s / 3600}
+
+
+def _queue_class(cls, jobs, config, alive_pids, now):
+    mine = [j for j in jobs if j["class"] == cls]
+    running = [{**j, "running_s": _since(now, j["started"]),
+                "pid_alive": None if alive_pids is None else j["pid"] in alive_pids}
+               for j in sorted((j for j in mine if j["state"] == "running"), key=_running_order)]
+    queued = [{**j, "waiting_s": _since(now, j["submitted"])}
+              for j in sorted((j for j in mine if j["state"] == "queued"), key=_waiting_order)]
+    # The runner removes finished jobs after retention_hours, so a retention shorter than a day leaves only that
+    # much of the day to count.
+    window_s = min(WAIT_WINDOW_S, config["retention_hours"] * 3600)
+    broken = [j for j in mine if j["state"] == "broken" and j["finished"] is not None
+              and now - window_s <= j["finished"] <= now]
+    return {"class": cls, **config["classes"][cls], "held": {h: sum(q["hold"] == h for q in queued) for h in HOLDS},
+            "running": running, "queued": queued, "waits": _waits(mine, now, window_s), "broken": len(broken)}
+
+
+def read_queue(queue_dir, config_path, alive_pids, now):
+    """The build queue for the snapshot: the runner's state (read_runner, from queue-runner.json beside the queue
+    folder) and its classes, each with its guaranteed and ceiling counts, its running and queued jobs, how many
+    queued jobs are held for each reason, wait statistics and broken count. state is "?" when queue_dir is not a
+    folder that can be read. A running job whose pid is not in alive_pids is flagged (pid_alive), never acted on.
+    Queued jobs are in the order of the position the runner wrote into each file. Only reads."""
+    config = read_queue_config(config_path)
+    try:
+        jobs, unknown = _queue_jobs(queue_dir)
+        state = "ok"
+    except OSError:
+        jobs, unknown, state = [], 0, "?"
+    return {"state": state, "unknown": unknown,
+            "runner": read_runner(Path(queue_dir).parent / "queue-runner.json", alive_pids, now),
+            "classes": [_queue_class(cls, jobs, config, alive_pids, now) for cls in QUEUE_CLASSES]}
 
 
 # ---------------------------------------------------------------------------------------------- disk
@@ -1055,9 +1240,9 @@ def _builds(ctx, teams, ps):
         w for w in (read_warm(wt, ctx.alive, ctx.now) for wt in warm_set) if w])
     build_dirs = ({"path": w["path"], "part": p, "size_gb": gb} for w in disk_worktrees
                   for p, gb in w.get("parts", {}).items() if p in model.BUILD_PARTS)
-    # Slots and their queue every 5 s, the spec's cadence, like the ps they are checked against.
-    slots = ctx.cache.every("slots", ctx.now, 5, lambda: read_slots(ctx.slots, ctx.alive, ctx.now))
-    return {**slots, "warms": warms, "largest": sorted(build_dirs, key=lambda b: -b["size_gb"])[:5],
+    # The queue and the runner's state every 5 s: the cadence of the ps their pids are checked against.
+    queue = ctx.cache.every("queue", ctx.now, 5, lambda: read_queue(ctx.queue, ctx.queue_conf, ctx.alive, ctx.now))
+    return {"queue": queue, "warms": warms, "largest": sorted(build_dirs, key=lambda b: -b["size_gb"])[:5],
             "procs": _procs(ctx.cache, ps, watched)}
 
 
@@ -1088,13 +1273,16 @@ def _line_matches(seen, pid, p, watched):
     return known
 
 
-def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, slots_dir=None,
-            metrics_dir=None, projects_dir=None, cache=None, thresholds=None, disk=None):
+def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, queue_dir=None,
+            queue_conf=None, metrics_dir=None, projects_dir=None, cache=None, thresholds=None, disk=None):
     """One snapshot of the named teams (all of teams_dir/*.toml when none are named) with model.derive's flags and
     alerts. Every directory defaults to the live one; tests over a fixture pass their own. disk is a
     DiskScanner.result(): its entry for a team replaces what the team's disk.json says (and gives a team with no
     v2 folder its disk). ps (when its 5 s interval is due), and the pane and agent lists of the default herdr session
-    (or of `herdr` when given), run in threads while the teams load; a team in another session fetches its own."""
+    (or of `herdr` when given), run in threads while the teams load; a team in another session fetches its own.
+    queue_dir is the build queue's folder (else $CODETEAM_QUEUE_DIR, else run/queue under CT_HOME) and queue_conf its
+    config (else $CODETEAM_QUEUE_CONF, else queue.toml in the folder's parent); the runner's state is read from
+    queue-runner.json in the folder's parent."""
     started = time.monotonic()
     now = time.time() if now is None else now
     cache = cache or Cache()
@@ -1106,7 +1294,8 @@ def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, slo
             projects=Path(projects_dir or Path.home() / ".claude" / "projects"), project_dirs=None,
             metrics=Path(metrics_dir or os.environ.get("CLAUDE_METRICS_DIR")
                          or Path.home() / "devlop" / "ddfactory" / "control" / "gauntlet" / "statusline"),
-            slots=Path(slots_dir or os.environ.get("CODETEAM_SLOT_DIR") or CT_HOME / "run" / "slots"))
+            queue=Path(queue_dir or os.environ.get("CODETEAM_QUEUE_DIR") or CT_HOME / "run" / "queue"))
+        ctx.queue_conf = Path(queue_conf or os.environ.get("CODETEAM_QUEUE_CONF") or ctx.queue.parent / "queue.toml")
         # ps every 5 s, the spec's cadence; a ps_text the caller gives is always the one parsed.
         ps_job = pool.submit(_read_ps, ps_text) if ps_text is not None else \
             ctx.cache.every("ps", now, 5, lambda: pool.submit(_read_ps, None))
