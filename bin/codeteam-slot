@@ -2,7 +2,7 @@
 """Build queue client. `swift`, `cargo` and `xcodebuild` in codeteam's bin (first on every session's PATH) run
 their build and test commands through here. A gated command writes a slot job file into the build queue
 (settled S-16), makes sure the queue's runner (bin/codeteam-buildq) is running, and waits until the runner marks
-the job running: that is its turn, and the runner decides it (class shares, load, a worktree still being warmed).
+the job running: that is its turn, and the runner decides it (class shares, swap, a worktree still being warmed).
 Then it sets CODETEAM_SLOT_HELD and execs the real tool, so the tool keeps this process's pid, which the job file
 names and the deck reads. A command that is not gated, or that already holds a turn (CODETEAM_SLOT_HELD, or
 CODETEAM_BUILDQ_TICKET inside a job the runner started), runs at once and writes nothing.

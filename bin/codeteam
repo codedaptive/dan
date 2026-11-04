@@ -171,16 +171,23 @@ def _git_env() -> dict:
     generically as "conflicts". That sent three approved tasks round the
     revalidation loop repeatedly.
 
-    Of /opt/homebrew/bin and /usr/local/bin, those that exist and are not
-    already on PATH are prepended as one block in that order, so Homebrew
-    comes first (R-7; R-5's order). A directory already on PATH stays where
-    it is.
+    Of /opt/homebrew/bin and /usr/local/bin, those that are directories and
+    are not on PATH are missing. With /opt/homebrew/bin already on PATH, the
+    missing ones go right after its first occurrence; otherwise they are
+    prepended as one block in that order, so Homebrew comes first (R-7;
+    S-14's Homebrew order). A directory already on PATH never moves, and
+    nothing is added twice.
     """
     env = dict(os.environ)
     parts = env.get("PATH", "").split(":")
     missing = [d for d in ("/opt/homebrew/bin", "/usr/local/bin")
                if Path(d).is_dir() and d not in parts]
-    if missing:
+    if not missing:
+        return env
+    if "/opt/homebrew/bin" in parts:
+        at = parts.index("/opt/homebrew/bin") + 1
+        env["PATH"] = ":".join(parts[:at] + missing + parts[at:])
+    else:
         env["PATH"] = ":".join(missing) + ":" + env.get("PATH", "")
     return env
 
@@ -812,13 +819,20 @@ def ensure_worktree(t, team, path: Path, branch, start=None, repo=None) -> bool:
     return True
 
 
+def _codegraph_exe():
+    """The codegraph CLI: CODETEAM_CODEGRAPH when set and non-empty, else the first codegraph on PATH. The override
+    exists because this file puts /opt/homebrew/bin first on PATH (above), so a test cannot shadow codegraph with a
+    PATH stub; it is the same pattern as CODETEAM_CLAUDE_JSON and CODETEAM_WINDOWS."""
+    return os.environ.get("CODETEAM_CODEGRAPH") or shutil.which("codegraph")
+
+
 def pin_codegraph(path: Path):
     """Pin a standing worktree (a tier checkout or a lane's standing worktree) in CodeGraph, so the
     MCP servers that open it never idle-release it or evict it from their project cache (settled
     S-34; request worktrees stay unpinned). `codeteam init` calls it only for a worktree it has just
     created: the go-live step pinned the ones that already existed. Best effort: with no codegraph
     CLI, a CLI that cannot be started, or a failed pin, init carries on with a warning."""
-    exe = shutil.which("codegraph")
+    exe = _codegraph_exe()
     if not exe:
         warn(f"worktree {path.name}: not pinned in CodeGraph (no codegraph on PATH)")
         return
@@ -832,6 +846,50 @@ def pin_codegraph(path: Path):
         warn(f"worktree {path.name}: codegraph project pin failed: {(r.stderr or r.stdout).strip()}")
     else:
         say_line(f"worktree {path.name}: pinned in CodeGraph")
+
+
+def unregister_codegraph(scopes, dry_run=False):
+    """Unregister from CodeGraph every registered root that is, or lies under, one of the folders in scopes.
+    The roots come from `project list --json` and each is removed exactly as listed, never a scope path blindly:
+    CodeGraph resolves an unindexed path up to an indexed ancestor, so a blind remove could unregister a parent
+    project. `project remove` does that resolution too, so a listed root with no index of its own under a
+    registered, indexed folder outside the scopes would still unregister that folder; no team layout today puts a
+    team's worktrees under one. Paths are compared resolved, since macOS /tmp and /var are symlinks. `project remove` deletes
+    nothing on disk. With dry_run the list (read only) says what would go. Best effort: with no CLI, a CLI that
+    cannot be started, a list that fails or is not JSON, or a failed remove, teardown carries on with a warning."""
+    exe = _codegraph_exe()
+    if not exe:
+        warn("CodeGraph: roots not unregistered (no codegraph on PATH)")
+        return
+    env = dict(os.environ, DO_NOT_TRACK="1")
+
+    def run(*args):
+        try:
+            r = subprocess.run([exe, "project", *args], capture_output=True, text=True, env=env)
+        except OSError as e:
+            warn(f"CodeGraph: codegraph could not be started: {e}")
+            return None
+        if r.returncode:
+            warn(f"CodeGraph: codegraph project {args[0]} failed: {(r.stderr or r.stdout).strip()}")
+            return None
+        return r
+
+    listed = run("list", "--json")
+    if not listed:
+        return
+    try:
+        entries = json.loads(listed.stdout)
+    except ValueError:
+        warn("CodeGraph: codegraph project list --json did not print JSON; roots not unregistered")
+        return
+    folders = [Path(s).resolve() for s in scopes]
+    for root in [e["root"] for e in entries if isinstance(e, dict) and "root" in e]:
+        if not any(Path(root).resolve().is_relative_to(f) for f in folders):
+            continue
+        if dry_run:
+            say_line(f"would unregister {root} from CodeGraph")
+        elif run("remove", root):
+            say_line(f"CodeGraph: unregistered {root}")
 
 
 def backup(t, *branches):
@@ -4769,18 +4827,24 @@ def cmd_teardown(t: Team, args):
     print(f"codeteam teardown {t.product}")
     print(f"  sessions: {len(sessions)}; worktrees: {len(worktrees)}; "
           f"branches: {', '.join(b['name'] for b in branches)}")
+    # CodeGraph roots to unregister: the team's created worktrees (init pinned the standing ones) and anything under
+    # workcrews/, where CodeGraph registered request worktrees on its own. Teardown deletes both, and a registered
+    # root whose folder is gone would linger in CodeGraph's project list.
+    codegraph_scopes = [*(w["path"] for w in worktrees), t.root / "workcrews"]
     if args.dry_run:
         for w in worktrees:
             say_line(f"would remove worktree {w['path']}")
         for b in branches:
             say_line(f"would delete branch {b['name']}")
         say_line(f"would remove {t.home}")
+        unregister_codegraph(codegraph_scopes, dry_run=True)
         return
     for n, s in sessions.items():
         sid = s.get("id", "")
         if sid and session_live(sid):
             subprocess.run(["pkill", "-TERM", "-f", sid])
             say_line(f"{n}: stopped" if wait_for_exit(sid) else f"{n}: STILL RUNNING")
+    unregister_codegraph(codegraph_scopes)
     for w in worktrees:
         if Path(w["path"]).exists():
             r = git(w["repo"], "worktree", "remove", "--force", w["path"], check=False)

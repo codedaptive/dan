@@ -119,7 +119,10 @@ Each entry holds the exchange commit, and `python3` and `git` as `<first line of
 under the PATH bin/codeteam gave the gate. Quote it with the push-up line: it shows which python3 the gate ran.
 
 **7. Remove the team, then the scratch folder.** `teardown` removes the team's worktrees, sessions and branches. It
-keeps the base checkout and the product repo, so the scratch folder itself is removed by hand:
+also unregisters the CodeGraph projects `init` pinned for the team's worktrees, and any project CodeGraph registered
+on its own under the team's `workcrews/`. It does that with `codegraph project remove`, which deletes nothing on disk,
+so no manual step is needed. It keeps the base checkout and the product repo, so the scratch folder itself is removed
+by hand:
 
     "$CT" teardown "$SCRATCH/gatedemo.toml" --dry-run
     "$CT" teardown "$SCRATCH/gatedemo.toml"

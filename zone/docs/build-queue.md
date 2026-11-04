@@ -20,9 +20,8 @@ execs its tool.
   may start when its class is under its guaranteed share, or when the budget has room for its cost plus what the other
   classes' waiting jobs reserve, and its class is under its ceiling. Inside a class the next job is the oldest of the team
   whose last start in that class is least recent (round-robin by team).
-- **Guards.** Over `load_max` (1-minute load; default 2 x CPU count, 36 here) only `full` and `post` start, and only under
-  their guaranteed share. Over `swap_max` (0.9) no `dev` job starts. A job whose worktree is still being warmed (its
-  `codeteam-warm.lock` is flock-held) is skipped until the warm ends.
+- **Guards.** Load never holds a start. Over `swap_max` (0.9) no `dev` job starts. A job whose worktree is still being
+  warmed (its `codeteam-warm.lock` is flock-held) is skipped until the warm ends.
 - **Restart.** The runner settles every job from the files alone: its own children by `Popen.poll`, adopted ones by pid and
   the record's mtime. A run job (its own child or an adopted one) whose process is gone without a fresh record, newer
   than `record_mtime`, is `broken` ("process gone without a fresh record"), whatever its exit code; none runs twice. The
@@ -40,7 +39,7 @@ execs its tool.
   - `zone-tool job wait`: never runs the test. It starts a runner that is gone, and on a stale heartbeat prints
     `WAITING: the runner is not responding (last beat N s ago)` and exits 4.
 - **Why a job waits.** The runner writes `hold` into every queued job file at each decision: `"warm"` (its worktree's
-  warm lock is held), `"load"` or `"swap"` (the guard holds its class), or null; null once the job is not queued.
+  warm lock is held), `"swap"` (the guard holds its class), or null; null once the job is not queued.
   `job wait` adds `, held: <hold>` to its WAITING line, and `codeteam-slot` says once that the worktree is being warmed.
 - **Starting the runner.** `zone-tool` and `codeteam-slot` start it through a double fork (a shell that backgrounds it and
   exits at once), so the runner is a child of launchd (parent pid 1), never of a client: a tree kill of a build or of a
