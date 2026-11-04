@@ -3,8 +3,8 @@
 render() returns rows of (text, colour-word) segments. At 120 columns the cursor's team scrolls beside a
 docked right column; narrower screens stack them. Some rows use _fit to budget required and optional fields,
 while mail, flags and worktree parts use _wrap. With a height, header, fleet, alerts and keys are pinned when
-space permits; the middle windows team rows and fits dock panels whole or omits them, trimming lists with
-`+n more`. Missing readings generally show `?`.
+space permits; the middle windows team rows, trims lists with `+n more`, and fits dock panels to the room.
+BUILDS and log stay whole or absent; DISK drops detail before its team rows. Missing readings generally show `?`.
 """
 import datetime as dt
 import math
@@ -252,6 +252,28 @@ def _lanes(t, cells):
     return _pips(lanes, cap, cells, colour) + _c(f" {_g(lanes)}/{_g(cap)}", colour if colour == "salmon" else "dim")
 
 
+def _mail_counts(cell, waiting_key="waiting", broadcasts_key="broadcasts"):
+    waiting, broadcasts = _num(cell.get(waiting_key)), _num(cell.get(broadcasts_key))
+    return (waiting - broadcasts if waiting is not None and broadcasts is not None else waiting), broadcasts
+
+
+def _mail_age(mail):
+    # Missing broadcast counts identify snapshots whose ages still cover every undelivered message.
+    if _num(mail.get("broadcasts")) is None:
+        return mail.get("oldest_waiting_s")
+    return mail.get("oldest_mail_s", mail.get("oldest_waiting_s"))
+
+
+def _fleet_mail(t, width):
+    mail, broadcasts = _mail_counts(t, "mail_waiting", "broadcasts_waiting")
+    up = t.get("state") == "up"
+    waiting = _c(f"✉{_g(mail)}", "amber" if mail is None or mail > 0 else "faint") if up or mail else []
+    ring = _c(f"{' ' if waiting else ''}◎{_g(broadcasts)}", "dim") if broadcasts and broadcasts > 0 else []
+    if not up:
+        return _fit([(waiting, 0), (ring, 0)], width) if waiting or ring else _c("loop off", "faint")
+    return _fit([(waiting, 0), (ring, 0), (_c(f" {_g(t.get('msgs_last_hour'))}/h", "dim"), 0)], width)
+
+
 def _fleet(teams, snap, width):
     order = sorted(teams, key=lambda t: (t.get("state") != "up", -(_num(t.get("running")) or 0)
                                         if t.get("state") == "up" else 0))
@@ -260,20 +282,18 @@ def _fleet(teams, snap, width):
     per_row = max(1, inner // cell_width)
     cells = []
     for t in order:
-        up, mail = t.get("state") == "up", _num(t.get("mail_waiting"))
+        up = t.get("state") == "up"
         name = _c("● " if up else "■ ", "green" if up else "salmon") + _c(t.get("name") or "?", "bold" if up else "dim")
         lanes = _lanes(t, 6) if up else _c(_team_state(t), "salmon")
-        waiting = _c(f"✉{_g(mail)}", "amber" if mail is None or mail > 0 else "faint")
-        mail_row = waiting + _c(f" {_g(t.get('msgs_last_hour'))}/h", "dim") if up else (
-            waiting if mail else _c("loop off", "faint"))
-        cells.append([_column(row, min(cell_width, inner)) for row in (name, lanes, mail_row)])
+        cells.append([_column(row, min(cell_width, inner))
+                      for row in (name, lanes, _fleet_mail(t, min(cell_width, inner) - 1))])
     rows = []
     for start in range(0, len(cells), per_row):
         rows += [sum((cell[i] for cell in cells[start:start + per_row]), []) for i in range(3)]
     late = [str(t.get("name") or "?") for t in teams if t.get("state") == "up"
             and (_num(t.get("heartbeat_age_s")) or 0) > HEARTBEAT_RED_S]
     right = _free(snap) + _c(" · loops ", "dim") + _c(", ".join(late) if late else "all beating", "salmon" if late else "green")
-    return _box(_c("FLEET", "bold") + _c(f" · {len(teams)} teams", "dim"), rows, width, right=right)
+    return _box(_c("FLEET", "bold") + _c(f" · {len(teams)} team{'s' if len(teams) != 1 else ''}", "dim"), rows, width, right=right)
 
 
 def _state(s, now):
@@ -306,6 +326,15 @@ def _flags(s):
     return parts
 
 
+def _waiting_badge(mail):
+    waiting, broadcasts = _mail_counts(mail)
+    if waiting and waiting > 0:
+        return _c(f" ✉{_g(waiting)} {_dur(_mail_age(mail))}", "amber")
+    if broadcasts and broadcasts > 0:
+        return _c(f" ◎{_g(broadcasts)}", "dim")
+    return []
+
+
 def _badge(s):
     """The first badge that applies, with its leading gap; ` child done ` is drawn as a chip."""
     f, m = s.get("flags") or {}, s.get("mail") or {}
@@ -319,8 +348,9 @@ def _badge(s):
         return _c(" typing", "amber")
     if s.get("api_error") or f.get("api_error"):
         return _c(" api error", "amber")
-    if m.get("waiting"):
-        return _c(f" ✉{_g(m.get('waiting'))} {_dur(m.get('oldest_waiting_s'))}", "amber")
+    badge = _waiting_badge(m)
+    if badge:
+        return badge
     if _num(s.get("idle_exit_in_s")) is not None:
         return _c(f" exit {_dur(s.get('idle_exit_in_s'))}", "faint")
     return []
@@ -343,9 +373,11 @@ def _team_box(t, now, current, width):
     ss, messages = t.get("sessions") or [], t.get("messages")
     costs = [_num((s.get("cost") or {}).get("session_usd")) for s in ss]
     known = [cost for cost in costs if cost is not None]
-    rows = [_lanes(t, 10) + _c(" lanes  ·  ", "dim")
-            + _c(f"✉ {_g(t.get('mail_waiting'))}", "amber" if t.get("mail_waiting") else "dim")
-            + _c("  ·  ", "faint") + _c(f"{_usd(sum(known) if known else None)} today", "coral")]
+    mail, broadcasts = _mail_counts(t, "mail_waiting", "broadcasts_waiting")
+    rows = [_fit([(_lanes(t, 10) + _c(" lanes  ·  ", "dim"), 0),
+                  (_c(f"✉ {_g(mail)}", "amber" if mail else "dim"), 0),
+                  (_c(f"  ·  ◎ {_g(broadcasts)}", "dim") if broadcasts and broadcasts > 0 else [], 0),
+                  (_c("  ·  ", "faint") + _c(f"{_usd(sum(known) if known else None)} today", "coral"), 0)], width - 4)]
     if isinstance(messages, dict):
         spark = sparkline(messages.get("hourly") or [])
         rows.append(_c("24h ", "dim") + [(glyph, "faint" if glyph == "·" else "blue") for glyph in spark]
@@ -369,10 +401,12 @@ def _halted(teams, width):
     for t in teams:
         if t.get("state") == "up":
             continue
-        beat, mail = _num(t.get("heartbeat_age_s")), _num(t.get("mail_waiting"))
+        beat = _num(t.get("heartbeat_age_s"))
+        mail, broadcasts = _mail_counts(t, "mail_waiting", "broadcasts_waiting")
         row = (_c("■ ", "salmon") + _column(_c(t.get("name") or "?", "dim"), NAME_CAP + 1) + _c(_team_state(t), "salmon")
                + _c(f" · loop off {_dur(beat) if beat is not None else 'never started'}", "faint"))
-        rows.append(row + (_c(f" · ✉ {_g(mail)} waiting", "amber") if mail else []))
+        rows.append(_fit([(row, 0), (_c(f" · ✉ {_g(mail)} waiting", "amber") if mail and mail > 0 else [], 0),
+                          (_c(f" · ◎ {_g(broadcasts)}", "dim") if broadcasts and broadcasts > 0 else [], 0)], width - 4))
     return _box(_c("halted", "dim bold"), rows, width) if rows else []
 
 
@@ -433,10 +467,13 @@ def _more(rows, room, keep=0):
 
 def _mail(s, width):
     mail = s.get("mail") or {}
-    oldest = mail.get("oldest_waiting_s")
-    parts = [_c(f"✉ {_g(mail.get('waiting'))}", "amber" if mail.get("waiting") else "dim") + _c(" waiting", "dim"),
-             _c(f"↓{_g(mail.get('delivered_today'))} today", "dim"),
-             _c(f"oldest {_dur(oldest) if oldest is not None else '–'}", "dim")]
+    waiting, broadcasts = _mail_counts(mail)
+    oldest = _mail_age(mail)
+    parts = [_c(f"✉ {_g(waiting)}", "amber" if waiting else "dim") + _c(" waiting", "dim")]
+    if broadcasts is not None:
+        parts.append(_c(f"◎ {_g(broadcasts)} broadcasts", "dim"))
+    parts += [_c(f"↓{_g(mail.get('delivered_today'))} today", "dim"),
+              _c(f"oldest {_dur(oldest) if oldest is not None else '–'}", "dim")]
     if mail.get("held"):
         parts.append(_c(f"held {_g(mail.get('held'))}", "salmon bold"))
     return _wrap(_c("mail ", "dim"), parts, width, " · ")
@@ -546,7 +583,8 @@ def _runner_part(runner):
         beat = f" (last beat {_dur(runner.get('beat_age_s'))} ago)" if runner.get("state") == "stale" else ""
         return _c(f"no live runner{beat}", "amber")
     used, budget, swap = _num(runner.get("used")), _num(runner.get("budget")), _num(runner.get("swap"))
-    row = (_c("budget ", "dim") + _pips(used, budget, 6, "green") + _c(f" {_g(used)}/{_g(budget)}", "bold")
+    row = (_c("budget ", "dim") + _pips(used, budget, 6, "green")
+           + _c(f" {_g(math.floor(used + 0.5) if used is not None else None)}/{_g(budget)}", "bold")
            + _c("   swap ", "dim"))
     if swap is None:
         return row + _c("?", "amber")
@@ -674,22 +712,45 @@ def _worktree_rows(w, body):
                  [_c(f"{p} {_gb(parts[p])}", colour) for p in present], body, "  ")
 
 
-def _disk(teams, snap, now, width):
-    teams = sorted([t for t in teams if isinstance(t.get("disk"), dict)],
-                   key=lambda t: -(_num(t["disk"].get("size_gb")) or 0))
-    largest = _dicts(_mapping(snap.get("builds")).get("largest"))
+def _disk_groups(teams, width):
+    measured = sorted([t for t in teams if isinstance(t.get("disk"), dict)],
+                      key=lambda t: -(_num(t["disk"].get("size_gb")) or 0))
+    order = measured + [t for t in teams if not isinstance(t.get("disk"), dict)]
+    top = max((_num(t["disk"].get("size_gb")) or 0 for t in measured), default=1) or 1
+    groups = []
+    for t in order:
+        disk = t.get("disk")
+        name = _column(_c(t.get("name") or "?", "bold"), NAME_CAP + 1)
+        if not isinstance(disk, dict):
+            groups.append((_fit([(name, 0), (_c("not measured yet", "dim"), 0)], width - 4), []))
+            continue
+        row = _fit([(name, 0), (_pips(disk.get("size_gb"), top, 12, "blue"), 0),
+                    (_c(f" {_gb(disk.get('size_gb')):>7}"), 0)], width - 4)
+        groups.append((row, [_worktree_rows(w, width - 4) for w in _dicts(disk.get("worktrees"))[:5]]))
+    return groups
+
+
+def _disk_rows(groups, largest, room):
+    # Keep every team. Try fewer whole worktrees per team before sacrificing any largest rows.
+    for k in range(5, 0, -1):
+        rows = sum(([name] + sum(worktrees[:k], []) for name, worktrees in groups), [])
+        if len(rows) + len(largest) + 2 <= room:
+            return rows + largest
+        if k == 1 and len(rows) + 2 <= room:
+            return rows + largest[:room - len(rows) - 2]
+    rows = [name for name, _ in groups]
+    return rows if len(rows) + 2 <= room else None
+
+
+def _disk(teams, snap, now, width, room=math.inf):
+    largest = [_c(f"largest {_gb(x.get('size_gb'))} {x.get('part') or '?'} {_tail(x.get('path'), PATH_CAP)}", "dim")
+               for x in _dicts(_mapping(snap.get("builds")).get("largest"))]
     if not teams and not largest:
         return []
-    top = max((_num(t["disk"].get("size_gb")) or 0 for t in teams), default=1) or 1
-    rows = []
-    for t in teams:
-        d = t["disk"]
-        rows.append(_column(_c(t.get("name") or "?", "bold"), NAME_CAP + 1) + _pips(d.get("size_gb"), top, 12, "blue")
-                    + _c(f" {_gb(d.get('size_gb')):>7}"))
-        rows += [row for w in _dicts(d.get("worktrees"))[:5] for row in _worktree_rows(w, width - 4)]
-    rows += [_c(f"largest {_gb(x.get('size_gb'))} {x.get('part') or '?'} {_tail(x.get('path'), PATH_CAP)}", "dim")
-             for x in largest]
-    at = _num(snap.get("disk_at"))
+    rows = _disk_rows(_disk_groups(teams, width), largest, room)
+    if rows is None:
+        return []
+    at = _num(snap.get("disk_at")) if any(isinstance(t.get("disk"), dict) for t in teams) else None
     right = _free(snap) + _c(f" · {_dur(now - at) if at is not None else '?'} ago", "dim")
     return _box(_c("DISK", "blue bold"), rows, width, right=right)
 
@@ -727,8 +788,10 @@ def _left(teams, current_team, current, now, width, two_across):
     boxes = [_team_box(t, now, current, box_width) for t in order]
     rows = []
     if two_across:
-        for i in range(0, len(boxes), 2):
-            rows += _join(boxes[i], boxes[i + 1] if i + 1 < len(boxes) else [], box_width, box_width)
+        columns = [[], []]
+        for box in boxes:
+            columns[0 if len(columns[0]) <= len(columns[1]) else 1] += box
+        rows = _join(columns[0], columns[1], box_width, box_width)
     else:
         rows = sum(boxes, [])
     rows += _halted(teams, width)
@@ -746,13 +809,15 @@ def _window(body, cursor_row, room):
 
 def _stack(panels, room=math.inf):
     """Panels in order within room rows. A (rows, gap, keep) panel with gap set gets a blank row above it when
-    something precedes it. A box (keep None) is whole or left out, so none is cut open, and the next panel is
-    still tried. An unboxed list (keep = its leading rows, the header) is cut by _more to the room left, and is
-    left out only when that room cannot hold its header and the `+n more` line."""
+    something precedes it. rows may be a function of the room left after that gap, letting DISK drop detail
+    before team rows. A rendered box (keep None) is placed whole or left out; the next panel is still tried.
+    An unboxed list (keep = its leading rows, the header) is cut by _more to the room left, and is left out only
+    when that room cannot hold its header and the `+n more` line."""
     out = []
     for rows, gap, keep in panels:
         gap = [[]] if gap and out and rows else []
         left = room - len(out) - len(gap)
+        rows = rows(left) if callable(rows) else rows
         rows = rows if keep is None else _more(rows, left, keep)
         if rows and len(rows) <= left:
             out += gap + rows
@@ -811,11 +876,12 @@ def render(snap: dict, width: int, *, cursor=0, expanded=None, all_agents=False,
     def focus(room):
         return _focus(session, team, now, right_width, is_expanded, room) if session is not None else []
 
-    # The agents list is unboxed: a short room cuts it below its header; the boxes are whole or absent.
+    # The agents list cuts below its header; BUILDS and log stay whole or absent. DISK fits the room left,
+    # dropping whole worktrees and largest rows before omitting the box if its team rows and borders cannot fit.
     dock = [(_agents(vis, now, cursor, all_agents, right_width, is_expanded), True, 1),
             (_build_box(_mapping(snap.get("builds")), right_width), True, None),
             (_messages(team, right_width) if team is not None else [], False, None),
-            (_disk(teams, snap, now, right_width), False, None)]
+            (lambda room: _disk(teams, snap, now, right_width, room), False, None)]
     if height is not None:
         top, bottom, key_rows = _pinned(header, fleet, alerts, keys, max(0, height), width)
         room = max(0, height - len(top) - len(bottom) - len(key_rows))
