@@ -258,3 +258,29 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
   - only Bob changes a spec.
 - **Reason:** Bob, 2026-11-03, after three overrides in one day: Q-16 tuned the spec's numbers; Q-18 deleted the job environment the spec keeps; Designer-Codeteam's class lines moved `pre` and `post` off the roles the spec names. All three are withdrawn.
 - **Not chosen:** treating a sev-1 finding as grounds to change the spec's behaviour. Severity is Bob's call (Q-18: "not a risk").
+
+## R-15. The deck gets a new look, to SPEC-deck-look (Bob, 2026-11-04)
+
+- **Question:** Bob, 2026-11-04 00:5x: "I saw the next deck. It's not as graphic as the sample I provided. It can be a lot better organized and made good looking." Is that work, and to what?
+- **Answer:** Yes. Feature `deck-look`, lane v2, built to `specs/SPEC-deck-look-2026-11-04.md` and its mockup (`specs/deck-flight-120.png`; in colour `deck-flight-120.ans`). Bob's sample is Claude Flightdeck (https://github.com/scasella/claude-flightdeck), and the look follows its design language:
+  - only the drawing changes (`v2/codeteam2/deck/render.py` and its tests); the snapshot, keys, budgets and read-only rule stay;
+  - every item SPEC-deck §Screen lists stays on screen, for each session or for the cursor's session in the focus box;
+  - three departures from SPEC-deck's text, which the sample asks for, are named in the addendum (256 colours, short session rows, a log that follows the cursor's team); Bob may veto any of them.
+  - The promote is under R-8.
+- **Reason:** Bob asked for it. The deck spec said what data to show but carried no picture, so the lane drew tables. The first addendum (00:57) guessed at the look and Bob rejected it ("you didn't come close"); this one follows his sample.
+- **Not chosen:**
+  - Holding it a day under R-10: that wait is for things the team finds, not for Bob's own requests (R-11, R-12).
+  - New data or keys: outside SPEC-deck.
+  - The first addendum's own look (boxed tables, 16 colours): Bob rejected it.
+
+## R-16. The build queue has no load guard (Bob, 2026-11-04)
+
+- **Question:** Q-19, 2026-11-04 01:2x. The build queue's load guard held every `dev` and `pre` start while the 1-minute load was over 36 (2 x cores). Load ran 48-68 with the CPU 54-60% idle, so 26 builds waited and the budget sat at 0/6. Raise the line, or what?
+- **Answer:** Remove the load guard. Bob: "stop blocking builds on load; the system will never be at a low load. I never asked for the load limiter."
+  - Load never holds a start.
+  - The swap guard (over 90% stops `dev`) stays.
+  - SPEC-build-queue :43-46, :94 and acceptance 5 are amended to say so, and SPEC-deck-look drops the load bar.
+- **Reason:** on this Mac the load average counts sleeping and waiting threads from about 40 sessions, so it never drops below the line. The guard stopped builds without protecting anything.
+- **Not chosen:**
+  - Raising the line to 72 (Designer's Q-19 and Orc's #1224 recommendation): it keeps a limiter Bob never asked for.
+  - A guard on idle CPU instead: same reason.
