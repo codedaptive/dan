@@ -16,4 +16,5 @@ What this zone must do. Changes come from the user and the repo-orchestrator.
 - The queue never fails a build: when it is unavailable (any fault, no runner, or a hung runner), the build or test runs
   where it was asked, and says so. A runner is never a child of a client, so killing a build's process tree cannot kill it.
 - A repeat on unchanged code is answered from its record without queueing.
-- Interface: `INTERFACE.md`. Design, choices and acceptance results: `build-queue.md`.
+- Interface: `INTERFACE.md`. How the queue works: `build-queue.md`. Its decisions are 134-160 in
+  `v2/DECISIONS.md`, and its acceptance results are in `v2/RESULTS.md` (Bob's orders #1243, point 3).

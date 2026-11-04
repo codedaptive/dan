@@ -337,3 +337,89 @@ slowest 1.28 s.
      git top level.
 8. **Cleanup.** The runner exited by itself; no process with scratchpad/bq-live in its args afterwards. The scratch
    folder was removed with `rm -r`.
+
+## The build queue: zone's runner, job verbs and codeteam-slot (2026-11-03)
+
+Zone's acceptance records, moved here from zone/docs/build-queue.md by Bob's orders (#1243 point 3) and added by
+Orc-Codeteam from workcrews/zone/ledger/reports/build-queue-records.md (rework 2, exchange 53012cdcbb). Request
+build-queue (#1189, Bob #1185, R-12); decisions 134-160. The `scratchpad/...` paths below resolve only in zone's
+unit worktree /Users/bob/devlop/team-codeteam/workcrews/zone/codeteam-zone-build-queue.
+
+### (a) Acceptance runs, spec items 1 to 8 (2026-11-03)
+
+Context: request build-queue (#1189, Bob #1185, R-12); spec `design/Designer-Codeteam/specs/SPEC-build-queue-2026-11-03.md`,
+acceptance items 1 to 8; rulings S-16 and S-19; the queue's decisions 134-160. Machine: this Mac. Tree: the zone unit
+worktree `/Users/bob/devlop/team-codeteam/workcrews/zone/codeteam-zone-build-queue`. Drivers in `scratchpad/acceptance/`
+(gitignored, in that worktree).
+
+Commits. Items 1 to 8 ran on 2026-11-03 from 15:01 to 15:23, after 3877d4a (14:47, the last of units A, B and C) and before 9294f53
+(15:31, submit leaves cost to the runner) and 414e792 (15:57, the double fork and `hold`), so they ran on 3877d4a, with the
+caveat that for items 1 to 7 9294f53's edit to `bin/zone-tool` (submit leaves `cost` null instead of presetting it) may already have
+been in the working tree. Item 8's new run still shows every dev job at cost 1, the preset `zone-tool` wrote before that edit. Kong re-ran items 2 to 7 on exchange 8e65b86 (after 414e792) with these
+drivers copied to its scratchpad, and they all passed (`exchange/Kong/ledger/reports/build-queue.md`, Part 2, Assessment 5);
+items 1 and 8 were not re-run. The R-6 proof ran on eaf8c4d (see (b)). Nothing was re-run for this section.
+
+All on scratch dirs: `CODETEAM_QUEUE_DIR=<scratch>/run/queue`, a throwaway git repo per run, `env -i` with a PATH that has no
+codeteam bin, this worktree's `bin/zone-tool` and `bin/codeteam-buildq`, a scratch `queue.toml` with `load_max = 100000`
+(except item 5), never a live team and never `~/devlop/codeteam/run`. The drivers are in `scratchpad/acceptance/`
+(gitignored): `lib.sh` (setup), `a1.sh`, `a2-7.sh`, `a6.sh`, `a8.sh`, `r6.sh`, with `pick-records.py`, `burn.py`,
+`table.py`; their logs are in `scratchpad/acceptance/logs/`. Every command is `bash scratchpad/acceptance/<driver>.sh`.
+Machine load (`uptime`) was 50 to 76 throughout.
+
+| # | Item | Command | Result | Load (uptime, 1 min) |
+|---|---|---|---|---|
+| 1 | A test behind a full queue never fails for time | `bash scratchpad/acceptance/a1.sh`: budget 1, ten `zone-tool job submit --class dev --key acc1-NN -- sleep 120`, then `zone-tool job wait <10th ticket> --max 60` in a loop | PASS. 19 waits answered `WAITING` (exit 4: `queued, number 9` falling to `number 1`, then `running for 0 min`, `running for 1 min`), the 20th answered DONE, exit 0, `zone-test: PASS (exit 0); record ...`. The ten jobs ran one at a time (starts at 2, 125, 248, 370, 492, 614, 736, 857, 979, 1100 s after submit; 122 s each, no overlap); the tenth's record says PASS, 120 s. Total 1222 s. Its estimated start was `unknown`: no history for ten distinct keys | start 51.1, end 52.1 |
+| 2 | Killing the submitting shell does not stop a job | `a2-7.sh`: `zone-tool job submit --key acc2 --wait 100 -- sh -c 'sleep 8; echo built'`, SIGKILL of the submitter and its subshell once the job was `running` | PASS. The job stayed `running` after the kill, finished `done` exit 0, and `job wait` printed `built` and `zone-test: PASS (exit 0)`; the record says PASS, 8 s | 49.9 to 50.5 |
+| 3 | Priority | `a2-7.sh`, budget 2: five dev jobs (`sleep 20`), then a post job (`sleep 5`), then a sixth dev job | PASS. Two dev jobs ran at once; the post job, submitted at 14 s, started at 14 s (its guaranteed share, with the budget full), before the three dev jobs that were already queued (they started at 24, 25 and 47 s) and before the newer sixth (47 s) | 51.5 to 61.1 |
+| 4 | Borrowing; a full job takes its share | `a2-7.sh`, budget 6: eight dev jobs (`sleep 15`), then a full job | PASS. Six dev jobs ran at once (dev has no ceiling); the full job, submitted at 20 s, started at 21 s, over the budget; the seventh dev job had started at 19 s when a share freed, the eighth waited until 28 s | 61.1 to 72.0 |
+| 5 | The load guard | `a2-7.sh`, `queue.toml` `load_max = 36`, `CODETEAM_BUILDQ_LOAD_FILE` with load 50 then 10: one dev job | PASS. At load 50 the job stayed `queued` with nothing running and `job status` read `budget 0/6 load 50.0/36 ... HOLD load`; when the file read 10 it started within a second and finished | 72.0 to 76.2 |
+| 6 | Restart | `a6.sh`: budget 2, six jobs of 8 s, each appending one line to its own marker file; the runner killed with SIGKILL while two ran; restarted as launchd does: `env -i PATH=<the plist's> python3 .../codeteam-buildq --standby` from `/` | PASS. `job status` read `runner: not running` after the kill; the standby runner adopted the two running jobs; all six ended `done`, exit 0; each marker file has exactly one line (none ran twice) | 50.5 to 59.1 |
+| 7 | A repeat is answered from its record | `a2-7.sh`: `zone-tool job submit --class dev --key acc7 --cached --wait 100 -- sh -c 'echo ran once'`, twice | PASS. The first ran (one job file, exit 0); the second printed `zone-test: PASS at 15:02 already recorded for this exact code; not run again`, exit 0, and the queue still held one job file | 50.7 to 51.5 |
+| 8 | Throughput no worse than the 4 slots | `a8.sh`: 30 recorded zone-test-one runs (`pick-records.py`: the newest 30 distinct keys starting `one ` with a wall time of 5 to 300 s, from `.test-record-*.json` under `~/devlop/team-*`, read-only; 363 CPU seconds over 2307 s of recorded wall time), each replayed by `burn.py <cpu> <wall>` (that CPU over that wall). Old: `bin/codeteam-slot` from e71f92f with a scratch `CODETEAM_SLOT_DIR` and a stub `cargo` that is the burner, 30 started at once. New: 30 `zone-tool job submit --class dev` at budget 6 | PASS. Old, 4 slots: **735 s**. New, budget 6: **495 s** (6 running at once at the peak; includes about 25 s spent submitting the 30). The new queue ran six at once because every dev job costs 1 (the minimum cost, and decision 153) | old: start 50.6, end 71.8; new: start 71.8, end 69.6 |
+
+Caveats. The load guard was raised (`load_max = 100000`) in every run but item 5: the Mac's own load of 50 to 76 is above the
+default 36 and would have held all `dev` starts (decision 144). Item 8's two runs were back to back on a Mac whose load rose
+from 51 to 72 meanwhile, so the ratio (495 / 735 = 0.67, close to 4 / 6) is the slot count, not a precise throughput.
+Item 8's new run submitted run jobs (`zone-tool job submit`), not slot jobs through the new `codeteam-slot`.
+
+### (b) R-6 proof: a gate through the queue (`docs/gate-change.md`, `bash scratchpad/acceptance/r6.sh`), 2026-11-03
+
+Context: request build-queue (#1189), spec acceptance step R-6 (`docs/gate-change.md`), decisions 134-160. Machine: this Mac.
+
+Steps 0 to 7 as written: `CT` is this worktree's `bin/codeteam`, a scratch folder, a throwaway team `gatedemo`, a seed with
+a passing test at `kits/AKit/tests/a.sh`. The manifest's gate is `make zone-test ZONE=kits/AKit ZONE_JOB_WAIT=0`; the
+push-up ran with `MAKEFILES=<worktree>/zone/zone.mk`, `CODETEAM_HOME=<worktree>`, `CODETEAM_QUEUE_DIR=<scratch>/run/queue`
+and `CODETEAM_BUILDQ_IDLE_EXIT=5`, under `env PATH=/usr/bin:/bin`. Run on commit eaf8c4d (the review rework: the runner
+started by a double fork, `ZONE_JOB_WAIT` default `auto`; the gate passes `ZONE_JOB_WAIT=0`) on 2026-11-03 at 16:00 (runner
+load reading 48.7); log `scratchpad/acceptance/logs/r6-eaf8c4d.log`.
+
+    pushed feature gate1 to exchange as abd1ccd39f
+    {'commit': 'abd1ccd39fde1338037dc66415b24cad5e6361ac', 'git': 'git version 2.53.0 (/opt/homebrew/bin/git)', 'python3': 'Python 3.15.0 (/opt/homebrew/bin/python3)'}
+
+The gate really went through the runner: the scratch queue held one job file, `kind` run, `class` full, `state` done, `exit` 0,
+`result` PASS, `fallback` false, whose log reads `test-one: run bash kits/AKit/tests/a.sh`, `a.sh: ok`, `test-one: 1 passed,
+0 failed`; the runner's `queue-runner.json` read `load` 48.7 with `load_hold` true, so the `full` job started under its
+guaranteed share while the guard held `dev`. The runner (pid 27304, started by the gate's `zone-tool`) had parent pid 1 while
+it ran (`ps -o pid=,ppid=` read `27304     1`), and exited by itself 5 s after the queue emptied. Teardown (step 7) removed
+the team. Pins: `codegraph project list | grep -c gatedemo` read 0 before init, 3 after it (the three worktrees of the
+throwaway team) and 0 after `codegraph project remove` of those three; the scratch folder was removed.
+
+### (c) Read-once timings: one decision reads Q once (decision 160, Risk 1), 2026-11-03
+
+Context: request build-queue (#1189), Risk 1 of Kong #1229, decision 160. Machine: this Mac.
+
+One `codeteam-buildq --once` decision on a scratch queue of N finished slot job files (finished just now, so prune keeps
+them), under `env -i` with a stub `tmutil` on PATH, before and after, three runs each in a row. Commits: before is the
+runner at HEAD 2c93094, which listed and read Q again in each phase; after is the runner with the snapshot, which is
+caad424 (the one commit after 2c93094 that carries it; build-queue.md names no commit for the "after" column). Load is
+`uptime`'s 1-minute figure at the start of the measurement. Driver `scratchpad/k5/time.py`, runs in `scratchpad/k5/before.txt` and `after.txt`
+(file times 2026-11-03 19:04 to 19:06).
+
+| files | before (s) | load | after (s) | load |
+|---|---|---|---|---|
+| 0 | 0.24, 0.11, 0.12 | 34.5 | 0.37, 0.13, 0.10 | 32.7 |
+| 1000 | 0.51, 0.62, 0.75 | 34.5 | 0.39, 0.24, 0.32 | 32.7 |
+| 3000 | 1.97, 1.60, 1.44 | 33.9 | 0.67, 0.51, 0.60 | 32.1 |
+
+At 3000 files a decision cost about 1.6 s before and about 0.6 s after (an earlier after run read 0.50, 0.28, 0.28 at load
+32.3). Runs within a row vary with the machine's load; the first run of the 0-file rows includes a cold interpreter. The floor with no files is the interpreter's start.
