@@ -43,8 +43,13 @@ expect 2 Bash '{"command":"python3 scripts/test-times.py packages/kits/BKit/rust
 expect 2 Bash '{"command":"python3 ~/devlop/codeteam/bin/swift-test-xcode packages/kits/BKit --filter x"}' "codeteam's swift-test-xcode on another zone is refused"
 expect 2 Bash '{"command":"python3 ~/devlop/codeteam/bin/swift-test-xcode packages/kits/AKit --filter x"}' "codeteam's swift-test-xcode on the zone is refused (no record)"
 runa() { echo "{\"tool_name\":\"$1\",\"tool_input\":$2,\"cwd\":\"$W\",\"agent_id\":\"a1\"}" | /opt/homebrew/bin/python3 "$G" pretool >/dev/null 2>&1; echo $?; }
+expecta() { got=$(runa "$2" "$3"); if [ "$got" = "$1" ]; then PASS=$((PASS+1)); echo "  PASS $4"; else FAIL=$((FAIL+1)); echo "  FAIL $4 (exit $got, wanted $1)"; fi; }
 got=$(runa Bash '{"command":"make zone-test"}'); if [ "$got" = 2 ]; then PASS=$((PASS+1)); echo "  PASS a subagent's make zone-test is refused"; else FAIL=$((FAIL+1)); echo "  FAIL a subagent's make zone-test is refused (exit $got)"; fi
 got=$(runa Bash '{"command":"make zone-test-one DIR=packages/kits/AKit"}'); if [ "$got" = 0 ]; then PASS=$((PASS+1)); echo "  PASS a subagent's make zone-test-one runs"; else FAIL=$((FAIL+1)); echo "  FAIL a subagent's make zone-test-one runs (exit $got)"; fi
+# The build-queue verbs (#1189): a subagent waits on and submits its own jobs.
+expect 0 Bash '{"command":"make zone-test-one DIR=packages/kits/AKit CLASS=post"}' "make zone-test-one with CLASS=post on the zone runs"
+expecta 0 Bash '{"command":"zone-tool job wait 20990101-000000-abcdef"}' "a subagent's zone-tool job wait runs"
+expecta 0 Bash '{"command":"zone-tool job submit --class dev -- true"}' "a subagent's zone-tool job submit runs"
 expect 2 Bash '{"command":"make zone-test ZONE=packages/kits/BKit"}' "zone-test pointed at another zone is refused"
 expect 2 Bash '{"command":"make build"}' "a whole-product target is refused"
 expect 2 Bash '{"command":"caffeinate -i make test-changed BASE=abc"}' "a wrapped whole-product target is refused"

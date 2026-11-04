@@ -1,3 +1,17 @@
 # SPEC
 
 What this zone must do. Changes come from the user and the repo-orchestrator.
+
+## The build queue (settled S-16, REQUEST #1189)
+
+- Every test run (`make zone-test`, `make zone-test-one`) and every gated build (`swift`, `cargo`, `xcodebuild`) goes
+  through one runner, `bin/codeteam-buildq`, which shares a CPU budget between four classes (`full`, `post`, `pre`,
+  `dev`): each has a guaranteed share and may borrow what is idle up to its ceiling, round-robin by team inside a class.
+  A load and swap guard holds starts while the machine is busy.
+- A job is a file; a submitter gets a ticket at once and waits in bounded steps (`zone-tool job submit`, `job wait`,
+  `job status`), so a shell command's time limit never covers time in the queue, and killing the shell never stops a build.
+- The runner can die and come back at any time and settle every job from the files; no job runs twice.
+- The queue never fails a build: when it is unavailable (any fault, no runner, or a hung runner), the build or test runs
+  where it was asked, and says so. A runner is never a child of a client, so killing a build's process tree cannot kill it.
+- A repeat on unchanged code is answered from its record without queueing.
+- Interface: `INTERFACE.md`. Design, choices and acceptance results: `build-queue.md`.

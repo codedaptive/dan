@@ -83,28 +83,154 @@ every worktree reads. It appends only missing lines and never rewrites others. A
 not a failed ledger write. So `git add -A` never stages the ledger files, and push-up never refuses them. A file
 already tracked stays tracked. `zone-tool`'s test-record hash skips both files.
 
-## Holder records in the compile-slot files and the warm lock
+## The build queue: job files, the runner's state, and `zone-tool job` (settled S-16)
 
-A holder writes one JSON object on one line, ending in a newline, over the lock file's contents (truncate, then write),
-right after it takes the lock:
-`{"pid": int, "team": str|null, "session": str|null, "worktree": str|null, "tool": str, "since": int}`.
-`since` is epoch seconds. `team` is the first `team-<x>` folder in the worktree's path, else null. `session` is
-`CODETEAM_SESSION`, else null (an empty value counts as null).
+Every test run and every gated build (`swift`, `cargo`, `xcodebuild` through `bin/codeteam-slot`) is one job file in the
+queue folder Q. One runner (`bin/codeteam-buildq`) decides which job starts; nothing else starts a queued job.
+Design, choices and acceptance results: `zone/docs/build-queue.md`.
 
-- Compile slot `run/slots/slotN` (or `$CODETEAM_SLOT_DIR/slotN`): `bin/codeteam-slot` writes it through the slot's own fd
-  once a gated command has a slot, before it execs the tool. `pid` is the tool's, since execv keeps the pid. `tool` is the
-  wrapped tool's name (swift, cargo, xcodebuild). `worktree` is `git rev-parse --show-toplevel` of the build's folder,
-  looked up before the command queues for a slot; null when that fails. Ungated calls and nested calls
-  (`CODETEAM_SLOT_HELD`) take no slot and write nothing.
-- Warm lock `<git dir>/codeteam-warm.lock`: `share/claude-hooks/worktree-create.py` writes it through the held lock fd once
-  the detached warm has started. `pid` is the detached warm's (the `python -c` wrapper that runs `make warm`), `tool` is
-  `"warm"`, `worktree` is the new worktree.
+**Paths.** Q is `$CODETEAM_QUEUE_DIR`, else `<codeteam>/run/queue`, created 0700 (a run job holds the submitter's whole
+environment). `Q/..` is `<codeteam>/run`. The config is `$CODETEAM_QUEUE_CONF`, else `Q/../queue.toml`; it is read at
+every decision, and a missing or unreadable file means the defaults.
 
-Best effort: any error building or writing a record is swallowed, and the build or warm goes on as it would without it.
-The one added wait is the slot writer's git lookup, capped at 2 s, which runs before the command queues, so never while
-it holds a slot. Nothing clears a record, so it outlives its holder. The flock stays the only truth for builders: `wait_for_warm` and
-`take_slot` never read the contents. A reader counts a record only while its `pid` is alive. The write is not atomic, so
-a reader can see an empty file or the previous holder's record for a moment; an empty, old-format or unreadable file
-means unknown. Readers never take, test or release either lock (settled S-15).
+**What is in Q.** `Q/<ticket>.json` is a job; `Q/<ticket>.log` is a run job's output; every name starting with `.` is
+private (`.lock`, `.runner.lock`, `.<ticket>.json.tmp`). A reader of Q (the deck, `zone-tool job status`, a waiter)
+reads only `*.json` and skips names starting with `.` and `*.tmp`. The ticket is `YYYYmmdd-HHMMSS-` plus 6 hex digits.
+Beside Q: `queue.toml` (config), `queue-runner.json` (the runner's state, below), `queue-history.jsonl` (one line per
+finished run job: `hkey`, `class`, `cpu_seconds`, `wall_seconds`, `finished`; `hkey` is the job's `key`, or
+`"suite " + " ".join(command)` when the key is empty), `slot-timeout`, `buildq.log` (what a submitter-started runner
+prints).
 
-Tests: `zone/tests/slot-record.sh`, `zone/tests/warm-lock-record.sh`.
+**Writing.** A job file is written atomically (a temporary `.<ticket>.json.tmp`, then `os.replace`), mode 0600. Every
+read-modify-write of a job file holds `flock(Q/.lock)` (LOCK_EX), briefly: never across a wait or a build. Readers take
+no lock. The runner holds `flock(Q/.runner.lock)` for its whole life: a free lock means no runner.
+
+**Job file.** Times are epoch seconds. A run job is `zone-tool test`; a slot job is a build that `codeteam-slot` will exec
+once the runner marks it running.
+
+| field | meaning |
+|---|---|
+| `ticket` str | the job's id |
+| `kind` | `"run"` or `"slot"` |
+| `class` | `"full"`, `"post"`, `"pre"`, `"dev"` |
+| `key` str | the record key (run); `"slot <tool>"` (slot) |
+| `command` [str] | argv: after `--` for a run job; `[tool, *args]` for a slot job |
+| `worktree` str or null | the git top level of the submitter's folder |
+| `env` {str: str} | run: the submitter's whole environment; slot: `{}` |
+| `team` str or null | the first `team-<x>` folder in `worktree` |
+| `session` str or null | `CODETEAM_SESSION`; empty is null |
+| `submitted`, `started`, `finished` | `started` and `finished` are null until they happen |
+| `pid` int or null | run: the `zone-tool test` child (null from marking to spawn); slot: the waiting `codeteam-slot` process, which execs the tool and keeps the pid |
+| `state` | `"queued"`, `"running"`, `"done"`, `"broken"` |
+| `record` str or null | run: absolute path of the record `zone-tool test` writes; slot: null |
+| `cost` float or null | CPU units against the budget; see build-queue.md |
+| `estimated_start` float or null | refreshed at each decision, for queued jobs |
+| `position` int or null | 1-based place among the queued jobs of the same class, in start order; null once not queued |
+| `hold` str or null | why a queued job is not starting, written at each decision: `"warm"` (its `warm_lock` is flock-held), `"load"` or `"swap"` (the guard holds its class); null otherwise and once not queued |
+| `warm_lock` str or null | `<git dir>/codeteam-warm.lock`; null when `CODETEAM_WARMING` is set. A held lock keeps the job queued |
+| `test_flags` [str] | run: the `zone-tool test` options (`--key`, `--salt`, `--scope`, `--timeout`, `--cached`, `--single`); slot: `[]` |
+| `tool` str | run: absolute path of the `zone-tool` that submitted; slot: the wrapped tool's name |
+| `record_mtime` float or null | run: the record's mtime just before the start (null if none); a record counts as this run's only when it is newer |
+| `exit` int or null | the process's exit; null for a slot job and for an adopted job that ended without one |
+| `result` str or null | the record's `result` (`PASS`, `FAIL`, `TIMEOUT`) |
+| `reason` str or null | why `broken`, `"fallback: ..."` when the submitter ran it itself, `"over slot-timeout"` |
+| `fallback` bool | the submitter ran it itself because the queue was unavailable |
+| `stopped` float | only after a slot-timeout stop: when SIGTERM was sent (SIGKILL follows 10 s later) |
+
+States. A submitter writes `queued`. The runner marks `running` (a run job gets its `pid` a moment later), then `done`
+or `broken`. A submitter or `codeteam-slot` that cannot get a runner marks its own job `running` with `fallback: true`
+only while it is still `queued` (a compare-and-swap under `Q/.lock`), runs the work itself, and marks `done` at the end.
+`broken` means the job cannot finish: pid null while running, an adopted run job (one the restarted runner did not start) whose process is gone without a record newer than
+`record_mtime`, one still alive past its timeout plus 900 s, a queued slot job whose submitter is gone, or a start that
+failed. A restart settles every job from the files alone; none runs twice.
+
+**Retention.** The runner removes a `done` or `broken` job and its `.log` once `finished` is older than `retention_hours`
+(24).
+
+**The runner's state: `Q/../queue-runner.json`** (not in Q, so every `Q/*.json` is a job). Rewritten
+atomically at every decision:
+`{"pid", "beat" (epoch), "budget", "used" (sum of running costs), "load", "load_max", "swap", "swap_max", "load_hold",
+"swap_hold"}`. A `beat` older than `CODETEAM_BUILDQ_STALE` (60 s) while the runner lock is held means a hung runner.
+What each client does with a hung or missing runner:
+
+- `codeteam-slot`: runs the build itself on any exception on the queue path, with no runner (none alive within
+  `CODETEAM_BUILDQ_START_WAIT`), or with a stale beat while its job is still queued.
+- `zone-tool job submit`: the same three, and the stale beat counts during `--wait` too, while the job is still queued.
+- `zone-tool job wait`: never runs the test; it starts a runner that is gone, and on a stale beat prints
+  `WAITING: the runner is not responding (last beat N s ago)` and exits 4.
+
+Each fallback is a compare-and-swap under `Q/.lock`: it marks the job `running` with `fallback: true` only while the job is
+still `queued`, and a job the runner already started is the runner's (it is never run twice).
+
+**Starting the runner.** `zone-tool` and `codeteam-slot` start `CODETEAM_BUILDQ` through a double fork, so the runner's
+parent is launchd (pid 1), never a client: killing a build's or a submit's process tree does not reach it. The runner
+never signals itself or its ancestors, and does not descend through itself, when it stops a job's tree (slot-timeout).
+
+**`queue.toml`** (all keys optional): `budget` (6; else `CODETEAM_BUILD_BUDGET`), `load_max` (2 x CPU count), `swap_max`
+(0.9), `retention_hours` (24), `slot_cost` (1), and per class `[classes.<c>] guaranteed`, `ceiling` (0 means no ceiling):
+`full` 1/1, `post` 1/2, `pre` 1/2, `dev` 1/0. Each key is read on its own: a value of the wrong type or not finite
+(`budget = "x"`, `classes = 3`), or bad TOML, gives that key its default. A job file that is not JSON or lacks a key the
+runner indexes (`ticket`, `kind`, `class`, `state`, `key`, `command`, `submitted`; a run job also `tool`, `env`, `record`;
+a slot job `tool`) is skipped by the runner and left as it is.
+
+**`zone-tool job`** (run from inside a worktree):
+
+- `job submit --class full|post|pre|dev [--wait SECONDS] [--key T] [--salt T] [--scope DIR] [--timeout S] [--cached]
+  [--single] -- <command>`: queues `zone-tool test` with those options (default class `dev`; an unknown class exits 2).
+  Without `--wait` it prints the ticket alone on one line and exits 0. With `--cached` or `--single`, a record that
+  answers is printed as `zone-tool test --cached` prints it, and no job is written (exit 0 without `--wait`; with it, 0 for
+  a PASS and 1 otherwise). With `--single`, a queued or running job with the same worktree, key, salt and command answers
+  with its ticket. `--wait S` then waits like `job wait`: exit 0 when the test passed, 1 when it ran and did not (never 3 or
+  4), 4 still waiting (last line `WAITING: zone-tool job wait <ticket>`), 3 broken; `--wait 0` waits with no limit.
+  Inside a running job (`CODETEAM_BUILDQ_TICKET` set) it runs `zone-tool test` in-process, with no job file. When the
+  queue is unavailable (any exception on the queue path, no runner, or a stale beat while the job is still queued,
+  during `--wait` too) it prints `zone-tool: build queue unavailable (<why>); running the test here` on stderr and runs
+  the test itself, after marking its job `running` with `fallback: true`, `started` and `record_mtime` (only while still
+  `queued`; a job the runner already started carries on as a wait). `--wait auto` waits `BASH_DEFAULT_TIMEOUT_MS` / 1000
+  less 60 seconds when that variable is set (1740 in a codeteam session), at least 30, else 100.
+- `job wait <ticket> [--max SECONDS]` (default 540): exit 0 DONE (prints the job's log, then
+  `zone-test: <result> (exit N); record <path>`; a FAIL is still 0), 4 WAITING (`WAITING: queued, number N in class C,
+  estimated start HH:MM` or `unknown`, with `, held: <hold>` added when `hold` is set, or `WAITING: running for M min`;
+  then `WAITING: zone-tool job wait <ticket>`), 3 BROKEN (`BROKEN: <reason>`), 2 no such ticket. A wait that finds the
+  runner dead starts it again; on a stale beat it prints `WAITING: the runner is not responding (last beat N s ago)` and
+  exits 4. It never runs the test.
+- `job status [<ticket>]`: exit 0. First line `budget <used>/<budget> load <l>/<max> swap <s>/<max>[ HOLD dev][ HOLD load]`
+  (`runner: not running` without a runner), then one line per queued and running job (with a ticket: that job in any
+  state): `<ticket> <class> <state> <team|-> <session|-> <worktree|-> cost=<c> <queued N s|running N s|done exit N|broken: why>`.
+
+**zone.mk.** `make zone-test` submits class `$(or $(CLASS),full)`, `make zone-test-one` class `$(or $(CLASS),dev)`, each with
+`--wait $(ZONE_JOB_WAIT)`. `ZONE_JOB_WAIT` is `auto` by default: the session's own shell limit minus a minute (1740 s
+where `BASH_DEFAULT_TIMEOUT_MS` is 1800000, never under 30 s), else 100 s for Claude Code's default 120 s limit. A job
+still waiting then makes make fail with zone-tool's exit 4 (make reports "Error 4") and print
+`WAITING: zone-tool job wait <ticket>`; `ZONE_JOB_WAIT=0` waits until the job is done (gates and scripts).
+
+**Environment knobs** (defaults are production): `CODETEAM_QUEUE_DIR`, `CODETEAM_QUEUE_CONF`, `CODETEAM_BUILD_BUDGET`
+(budget when `queue.toml` has none); `CODETEAM_BUILDQ_TICK` (seconds between decisions and polls, 1.0);
+`CODETEAM_BUILDQ_IDLE_EXIT` (seconds of an empty queue before the runner exits, 0 = never);
+`CODETEAM_BUILDQ_LOAD_FILE` (a file whose line 1 is the load and line 2 the swap fraction, read instead of the machine);
+`CODETEAM_BUILDQ_START_WAIT` (seconds a client waits for a runner it started, 10); `CODETEAM_BUILDQ_STALE` (60);
+`CODETEAM_BUILDQ` (the runner to start, `<bin>/codeteam-buildq`); `CODETEAM_JOBS_PER_SLOT` (compiler jobs per build, 4).
+
+**`bin/codeteam-slot`.** A gated command writes a slot job (class `dev`), makes sure a runner runs, waits until the job is
+`running`, sets `CODETEAM_SLOT_HELD=1` and execs the tool. A command that is not gated, or that has `CODETEAM_SLOT_HELD` or
+`CODETEAM_BUILDQ_TICKET` (inside a job), runs at once and writes nothing. While its job is queued it says once that the
+worktree is still being warmed when `hold` is `"warm"`. Any fault on the queue path, no runner, or a stale beat while the
+job is still queued runs the build at once and says so on stderr. It writes no slot lock files and reads neither `CODETEAM_COMPILE_SLOTS` nor `CODETEAM_SLOT_DIR`.
+
+## The warm lock's holder record (settled S-15)
+
+`share/claude-hooks/worktree-create.py` writes one JSON object on one line, ending in a newline, over the contents of
+`<git dir>/codeteam-warm.lock` (truncate, then write) through the held lock fd once the detached warm has started:
+`{"pid": int, "team": str|null, "session": str|null, "worktree": str|null, "tool": "warm", "since": int}`. `pid` is the
+detached warm's (the `python -c` wrapper that runs `make warm`), `since` is epoch seconds, `team` is the first `team-<x>`
+folder in the worktree's path, `session` is `CODETEAM_SESSION` (an empty value counts as null).
+
+Best effort: any error building or writing the record is swallowed, and the warm goes on as it would without it. Nothing
+clears the record, so it outlives its holder; a reader counts it only while its `pid` is alive. The write is not atomic,
+so a reader can see an empty file or the previous holder's record for a moment; an empty, old-format or unreadable file
+means unknown. The flock is the only truth: the runner probes it (try, release at once) to keep a job queued while its
+worktree is still being warmed, and readers never take, test or release it for any other reason.
+
+Tests: `zone/tests/buildq-sched.sh`, `buildq-restart.sh`, `buildq-plist.sh`, `buildq-e2e.sh` (the runner),
+`zone-job.sh`, `zone-job-mk.sh` (the verbs and make targets), `slot-queue.sh`, `slot-record.sh` (codeteam-slot),
+`warm-lock-record.sh` (the warm lock record).

@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
 """zone-tool: test record, warm build cache, docs, ledger and changelog for one zone, and
-test-one: the tests of one folder or file, for a repo with no Makefile (zone.mk's test-one).
+test-one: the tests of one folder or file, for a repo with no Makefile (zone.mk's test-one), and
+job: the build queue's client verbs (submit, wait, status; bin/codeteam-buildq is the runner).
 
 Run from inside the zone's worktree (standing or per-request)."""
+import contextlib
 import datetime as dt
+import fcntl
 import hashlib
 import json
 import os
 import platform
+import secrets
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 if sys.version_info < (3, 11):
@@ -187,6 +192,40 @@ def read_record(root, key=""):
     return json.loads(path.read_text()) if path.exists() else None
 
 
+def record_hit(root, key, salt, scope_arg):
+    """The record that answers a --cached or --single run, or None, with the hashes it was judged by (the run
+    stamps them into its own record): (hit, snap, before, scope, sbefore). A record answers when it is a finished
+    PASS or FAIL with this salt and either the same whole tree or, with a scope, the same scope and nothing in it
+    changed."""
+    snap = snapshot(root)
+    before = code_hash(root, None, snap)
+    scope = scope_dirs(root, scope_arg) if scope_arg else None
+    sbefore = code_hash(root, scope, snap) if scope else None
+    rec = read_record(root, key)
+    hit = rec and rec.get("result") in ("PASS", "FAIL") and rec.get("salt", "") == salt and (
+        rec.get("hash") == before or (scope and rec.get("scope") == scope and rec.get("scope_hash") == sbefore))
+    return (rec if hit else None), snap, before, scope, sbefore
+
+
+def answer_from_record(root, key, rec, before):
+    """Print what a record answering without a run says (and restamp it when it answers through its scope),
+    and return the exit code of the run it stands for."""
+    when = dt.datetime.fromisoformat(rec["time"]).strftime("%H:%M")
+    if rec.get("hash") == before:
+        print(f"zone-test: {rec['result']} at {when} already recorded for this exact code; not run again", flush=True)
+    else:
+        # Nothing these tests can touch changed: the record stands for this tree too. Stamp it so
+        # `zone-tool covered` (push-up) and test-status read it as current.
+        rec["hash"] = before
+        rec["restamped"] = now().isoformat(timespec="seconds")
+        record_path(root, key).write_text(json.dumps(rec, indent=1) + "\n")
+        print(f"zone-test: {rec['result']} at {when} already recorded; nothing these tests touch has changed "
+              f"since; not run again", flush=True)
+    for l in (rec.get("counts") or []) + ([] if rec["result"] == "PASS" else ["--- last lines of that run ---"] + (rec.get("tail") or [])[-25:]):
+        print(f"  {l}", flush=True)
+    return rec.get("exit", 0 if rec["result"] == "PASS" else 1)
+
+
 def cmd_test(args):
     """zone-tool test [--cached] [--single] [--timeout SECONDS] [--key TEXT] [--salt TEXT] [--scope DIR] -- <test command>
 
@@ -203,13 +242,13 @@ def cmd_test(args):
     --single   one run at a time per worktree; a second caller waits for the first,
                then is answered from its record when the code still matches.
     --timeout  end the run, and every process under it, after SECONDS; recorded TIMEOUT
-               (hung Rust tests held compile slots for 6 to 14 hours).
+               (hung Rust tests held build shares for 6 to 14 hours).
     --scope    DIR: the record stands until something DIR's tests can touch changes (scope_dirs),
                not until anything in the worktree changes; `make zone-test-one` passes its DIR.
                A hit through the scope alone restamps the record with the current whole-tree
                hash, and still needs the same salt.
     With no options it behaves as before: run, record, return the exit code."""
-    import fcntl, signal
+    import signal
     cached = single = False
     timeout = 0
     key = ""
@@ -246,28 +285,9 @@ def cmd_test(args):
         except BlockingIOError:
             print("zone-test: a run is already going in this worktree; waiting for its result", flush=True)
             fcntl.flock(lock, fcntl.LOCK_EX)
-    snap = snapshot(root)
-    before = code_hash(root, None, snap)
-    scope = scope_dirs(root, scope_arg) if scope_arg else None
-    sbefore = code_hash(root, scope, snap) if scope else None
-    rec = read_record(root, key)
-    hit = rec and rec.get("result") in ("PASS", "FAIL") and rec.get("salt", "") == salt and (
-        rec.get("hash") == before or (scope and rec.get("scope") == scope and rec.get("scope_hash") == sbefore))
+    hit, _, before, scope, sbefore = record_hit(root, key, salt, scope_arg)
     if (cached or single) and hit:
-        when = dt.datetime.fromisoformat(rec["time"]).strftime("%H:%M")
-        if rec.get("hash") == before:
-            print(f"zone-test: {rec['result']} at {when} already recorded for this exact code; not run again", flush=True)
-        else:
-            # Nothing these tests can touch changed: the record stands for this tree too. Stamp it so
-            # `zone-tool covered` (push-up) and test-status read it as current.
-            rec["hash"] = before
-            rec["restamped"] = now().isoformat(timespec="seconds")
-            record_path(root, key).write_text(json.dumps(rec, indent=1) + "\n")
-            print(f"zone-test: {rec['result']} at {when} already recorded; nothing these tests touch has changed "
-                  f"since; not run again", flush=True)
-        for l in (rec.get("counts") or []) + ([] if rec["result"] == "PASS" else ["--- last lines of that run ---"] + (rec.get("tail") or [])[-25:]):
-            print(f"  {l}", flush=True)
-        return rec.get("exit", 0 if rec["result"] == "PASS" else 1)
+        return answer_from_record(root, key, hit, before)
     start = now()
     # CPU seconds of the run (all its child processes) and the machine's load when it started, so test time can be
     # compared fairly whatever else the machine is doing (Bob, 2026-10-29). CPU time barely moves with load; wall does.
@@ -295,7 +315,7 @@ def cmd_test(args):
             kill_tree(proc.pid, signal.SIGKILL)
             proc.wait()
         rc, result = 124, "TIMEOUT"
-        print(f"zone-test: stopped after {timeout} s (TIMEOUT); the slot is free", file=sys.stderr, flush=True)
+        print(f"zone-test: stopped after {timeout} s (TIMEOUT)", file=sys.stderr, flush=True)
     except KeyboardInterrupt:
         kill_tree(proc.pid, signal.SIGTERM)
         raise
@@ -658,9 +678,395 @@ def cmd_test_one(args):
     return 1 if failed else 0
 
 
+# The build queue: `zone-tool job submit` hands a test run to the runner (bin/codeteam-buildq), which starts it
+# when its class's share and the machine allow. Every job is one file, Q/<ticket>.json; the submitter, the
+# waiters and the runner each change it only while holding Q/.lock, so none overwrites another's change.
+CLASSES = ("full", "post", "pre", "dev")
+TICKET = _re.compile(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{6}")
+HERE = Path(__file__).resolve().parent
+# What a reader needs of a job file: a file in Q that lacks any of these is not one of ours, and is skipped.
+JOB_KEYS = {"ticket", "kind", "class", "state", "submitted", "key", "command", "worktree", "test_flags", "record"}
+
+
+def queue_dir():
+    return Path(os.environ.get("CODETEAM_QUEUE_DIR") or HERE.parent / "run" / "queue")
+
+
+def env_seconds(name, default):
+    return float(os.environ.get(name) or default)
+
+
+@contextlib.contextmanager
+def queue_lock(q):
+    """Q/.lock for one read-modify-write of a job file, never across a wait or a build."""
+    fd = os.open(q / ".lock", os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+def read_job(q, ticket):
+    try:
+        job = json.loads((q / f"{ticket}.json").read_text())
+    except (OSError, ValueError):
+        return None
+    return job if isinstance(job, dict) and JOB_KEYS <= job.keys() else None
+
+
+def read_jobs(q):
+    """Every readable job, oldest first. Dot-files (the lock, the temp file of a write in flight) are not jobs."""
+    jobs = (read_job(q, p.stem) for p in q.glob("*.json") if not p.name.startswith("."))
+    return sorted((j for j in jobs if j), key=lambda j: j["submitted"])
+
+
+def write_job(q, job):
+    """Atomic (temp file, then rename), 0600: the job holds the submitter's whole environment."""
+    tmp = q / f".{job['ticket']}.json.tmp"
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        json.dump(job, f)
+    os.replace(tmp, q / f"{job['ticket']}.json")
+
+
+def update_job(q, ticket, when=None, **changes):
+    """Change a job under Q/.lock; with `when`, only while it is still in that state. The job, or None."""
+    with queue_lock(q):
+        job = read_job(q, ticket)
+        if job is None or (when and job["state"] != when):
+            return None
+        job.update(changes)
+        write_job(q, job)
+        return job
+
+
+def flag_value(flags, name):
+    return flags[flags.index(name) + 1] if name in flags else ""
+
+
+def runner_held(q):
+    """Whether a runner holds Q/.runner.lock for its life: a free lock means no runner."""
+    try:
+        fd = os.open(q / ".runner.lock", os.O_RDWR)
+    except FileNotFoundError:
+        return False
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    finally:
+        os.close(fd)
+    return False
+
+
+def read_runner_state(q):
+    try:
+        state = json.loads((q.parent / "queue-runner.json").read_text())
+    except (OSError, ValueError):
+        return None
+    return state if isinstance(state, dict) else None
+
+
+def beat_age(q):
+    """Seconds since the runner's last heartbeat; None when it has written none."""
+    beat = (read_runner_state(q) or {}).get("beat")
+    return time.time() - beat if isinstance(beat, (int, float)) else None
+
+
+def start_runner(q):
+    """Start the runner so that it is nobody's descendant: sh starts it in the background and exits at once, and
+    init takes the runner over. A runner left as a child of zone-tool would die with it when something kills
+    the submitter's process tree, and every team's running jobs with it. None, or why it could not start."""
+    exe = os.environ.get("CODETEAM_BUILDQ") or str(HERE / "codeteam-buildq")
+    if not os.access(exe, os.X_OK):
+        return f"cannot start the runner: {exe} is not an executable file"
+    env = dict(os.environ, CODETEAM_QUEUE_DIR=str(q), CODETEAM_BUILDQ_LOG=str(q.parent / "buildq.log"))
+    try:
+        subprocess.Popen(["/bin/sh", "-c", '"$@" </dev/null >>"$CODETEAM_BUILDQ_LOG" 2>&1 &', "sh", exe],
+                         cwd="/", env=env, start_new_session=True).wait()
+    except OSError as e:
+        return f"cannot start the runner: {e}"
+    return None
+
+
+def ensure_runner(q):
+    """Start the runner when nobody holds its lock, then wait up to CODETEAM_BUILDQ_START_WAIT for one that
+    holds the lock and has beaten within CODETEAM_BUILDQ_STALE seconds. None when one is up, else why not."""
+    if not runner_held(q) and (why := start_runner(q)):
+        return why
+    stale = env_seconds("CODETEAM_BUILDQ_STALE", 60)
+    deadline = time.time() + env_seconds("CODETEAM_BUILDQ_START_WAIT", 10)
+    while True:
+        age = beat_age(q)
+        if runner_held(q) and age is not None and age <= stale:
+            return None
+        if time.time() >= deadline:
+            return "the runner is not alive"
+        time.sleep(env_seconds("CODETEAM_BUILDQ_TICK", 1))
+
+
+def usage_error(msg):
+    print(msg, file=sys.stderr)
+    raise SystemExit(2)
+
+
+def wait_seconds(text):
+    """The seconds of --wait. `auto` is the caller's shell limit (BASH_DEFAULT_TIMEOUT_MS) less a minute, at
+    least 30 s, so a wait that has not ended returns its WAITING line before the shell kills it; with no limit
+    known, 100 s, under Claude Code's default shell limit of 120 s."""
+    if text != "auto":
+        return float(text)
+    try:
+        return max(30.0, float(os.environ["BASH_DEFAULT_TIMEOUT_MS"]) / 1000 - 60)
+    except (KeyError, ValueError):
+        return 100.0
+
+
+def parse_submit(args):
+    """The options of `job submit`: its own (class, wait) and the zone-tool test options it passes on, kept in
+    the order given."""
+    o = {"class": "dev", "wait": None, "flags": [], "key": "", "salt": "", "scope": None, "cached": False,
+         "single": False, "cmd": None}
+    it = iter(args)
+    try:
+        for a in it:
+            if a == "--class":
+                o["class"] = next(it)
+            elif a == "--wait":
+                o["wait"] = wait_seconds(next(it))
+            elif a in ("--cached", "--single"):
+                o["flags"].append(a)
+                o[a[2:]] = True
+            elif a in ("--key", "--salt", "--scope", "--timeout"):
+                v = next(it)
+                o["flags"] += [a, v]
+                o[a[2:]] = " ".join(v.split()) if a == "--key" else v
+            elif a == "--":
+                o["cmd"] = list(it)
+            else:
+                usage_error(f"zone-tool job submit: unknown option {a}")
+    except (StopIteration, ValueError):
+        usage_error("zone-tool job submit: an option is missing its value")
+    if not o["cmd"] or o["class"] not in CLASSES:
+        usage_error("usage: zone-tool job submit --class full|post|pre|dev [--wait SECONDS|auto] [--key T] [--salt T] "
+                    "[--scope DIR] [--timeout S] [--cached] [--single] -- <command>")
+    return o
+
+
+def new_job(root, o):
+    return {
+        "ticket": f"{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(3)}",
+        "kind": "run", "class": o["class"], "key": o["key"], "command": o["cmd"],
+        "worktree": str(root), "env": dict(os.environ),
+        "team": next((part for part in root.parts if part.startswith("team-")), None),
+        "session": os.environ.get("CODETEAM_SESSION") or None,
+        "submitted": time.time(), "started": None, "finished": None, "pid": None, "state": "queued",
+        "record": str(record_path(root, o["key"])), "cost": None,
+        "estimated_start": None, "position": None,
+        "warm_lock": None if os.environ.get("CODETEAM_WARMING") else str(git_dir(root) / "codeteam-warm.lock"),
+        "test_flags": o["flags"], "tool": str(Path(__file__).resolve()), "record_mtime": None,
+        "exit": None, "result": None, "reason": None, "fallback": False,
+    }
+
+
+def enqueue(q, job, single):
+    """Write the job and return (ticket, True); with single, an identical job (worktree, key, salt and command)
+    still queued or running answers instead: (its ticket, False)."""
+    q.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with queue_lock(q):
+        if single:
+            for j in read_jobs(q):
+                if (j["kind"] == "run" and j["state"] in ("queued", "running") and j["worktree"] == job["worktree"]
+                        and j["key"] == job["key"] and j["command"] == job["command"]
+                        and flag_value(j["test_flags"], "--salt") == flag_value(job["test_flags"], "--salt")):
+                    return j["ticket"], False
+        write_job(q, job)
+    return job["ticket"], True
+
+
+def run_here(q, ticket, why, test_args):
+    """The queue cannot serve the job, so the test runs in this process as `zone-tool test` does: a queue that
+    fails never fails the build."""
+    print(f"zone-tool: build queue unavailable ({why}); running the test here", file=sys.stderr, flush=True)
+    rc = cmd_test(test_args)
+    if ticket:
+        with contextlib.suppress(Exception):
+            update_job(q, ticket, state="done", exit=rc, finished=time.time())
+    return rc
+
+
+def claim_fallback(q, ticket, why, record):
+    """Mark the job running here (fallback: true, this process's pid, the record's mtime before the run) so the
+    runner leaves it alone, but only while it is still queued. False when the runner started it first: that run
+    is the job's. True otherwise, also when the queue cannot be reached: the test then runs here anyway."""
+    try:
+        with queue_lock(q):
+            job = read_job(q, ticket)
+            if job is None:
+                return True
+            if job["state"] != "queued":
+                return False
+            job.update(state="running", fallback=True, reason=f"fallback: {why}", pid=os.getpid(),
+                       started=time.time(), record_mtime=os.path.getmtime(record) if os.path.exists(record) else None)
+            write_job(q, job)
+    except Exception:
+        pass
+    return True
+
+
+def print_done(q, job):
+    with contextlib.suppress(FileNotFoundError):
+        log = (q / f"{job['ticket']}.log").read_text(errors="replace")
+        sys.stdout.write(log if log.endswith("\n") or not log else log + "\n")
+    code = job.get("exit")
+    print(f"zone-test: {job.get('result') or ('PASS' if code == 0 else 'FAIL')} (exit {code}); record {job['record']}")
+
+
+def print_waiting(q, job):
+    if job["state"] == "queued":
+        ahead = sum(1 for j in read_jobs(q) if j["state"] == "queued" and j["class"] == job["class"]
+                    and j["submitted"] < job["submitted"])
+        at = time.strftime("%H:%M", time.localtime(job["estimated_start"])) if job.get("estimated_start") else "unknown"
+        held = f", held: {job['hold']}" if job.get("hold") else ""
+        print(f"WAITING: queued, number {job.get('position') or ahead + 1} in class {job['class']}, "
+              f"estimated start {at}{held}")
+    else:
+        print(f"WAITING: running for {int((time.time() - job['started']) / 60)} min")
+    print(f"WAITING: zone-tool job wait {job['ticket']}")
+
+
+def wait_job(q, ticket, max_s, runs_here=False):
+    """Poll the job every CODETEAM_BUILDQ_TICK until it is done or broken, or max_s seconds pass (0: no limit).
+    Returns (exit code, job): 0 done (its log, then a summary line, are printed), 4 still waiting, 3 broken,
+    2 no such job. A runner found dead meanwhile is started again, so a wait never hangs on one. A runner that
+    holds its lock but has stopped beating (hung) while the job is still queued returns (None, job) when
+    runs_here, so the submitter can run the test itself; otherwise it prints that and returns 4."""
+    deadline = time.time() + max_s if max_s else None
+    stale = env_seconds("CODETEAM_BUILDQ_STALE", 60)
+    while True:
+        job = read_job(q, ticket)
+        if job is None:
+            print(f"zone-tool: no such job {ticket}", file=sys.stderr)
+            return 2, None
+        if job["state"] == "done":
+            print_done(q, job)
+            return 0, job
+        if job["state"] == "broken":
+            print(f"BROKEN: {job.get('reason')}")
+            return 3, job
+        age = beat_age(q)
+        if job["state"] == "queued" and age is not None and age > stale and runner_held(q):
+            if runs_here:
+                return None, job
+            print(f"WAITING: the runner is not responding (last beat {int(age)} s ago)")
+            print(f"WAITING: zone-tool job wait {ticket}")
+            return 4, job
+        if deadline and time.time() >= deadline:
+            print_waiting(q, job)
+            return 4, job
+        if not runner_held(q):
+            ensure_runner(q)
+        time.sleep(env_seconds("CODETEAM_BUILDQ_TICK", 1))
+
+
+def cmd_job_submit(args):
+    """zone-tool job submit --class C [--wait SECONDS|auto] [--key T] [--salt T] [--scope DIR] [--timeout S]
+    [--cached] [--single] -- <command>
+
+    Queue `zone-tool test` with these options for the class C. Prints the ticket and returns; with --wait waits
+    like `job wait` (0: no limit; auto: wait_seconds) and exits 0 when the test passed, 1 when it ran and did
+    not, 4 still waiting, 3 broken. When the runner stops beating while the job is queued, the test runs here.
+    A record that answers --cached or --single is printed as `zone-tool test` prints it, with no job.
+    Inside a running job (CODETEAM_BUILDQ_TICKET) the test just runs here."""
+    o = parse_submit(args)
+    test_args = [*o["flags"], "--", *o["cmd"]]
+    if os.environ.get("CODETEAM_BUILDQ_TICKET"):
+        return cmd_test(test_args)
+    root = top()
+    if o["cached"] or o["single"]:
+        hit, _, before, _, _ = record_hit(root, o["key"], o["salt"], o["scope"])
+        if hit:
+            answer_from_record(root, o["key"], hit, before)
+            return (0 if hit["result"] == "PASS" else 1) if o["wait"] is not None else 0
+    q = queue_dir()
+    record = str(record_path(root, o["key"]))
+    ticket = why = None
+    try:
+        ticket, written = enqueue(q, new_job(root, o), o["single"])
+        why = ensure_runner(q) if written else None
+    except Exception as e:
+        why = f"the queue failed: {type(e).__name__}: {e}"
+    if why:
+        runner_took_it = ticket and not claim_fallback(q, ticket, why, record)
+        if not runner_took_it:
+            return run_here(q, ticket, why, test_args)
+    if o["wait"] is None:
+        print(ticket)
+        return 0
+    code, job = wait_job(q, ticket, o["wait"], runs_here=True)
+    while code is None:
+        if claim_fallback(q, ticket, "the runner is not responding", record):
+            return run_here(q, ticket, "the runner is not responding", test_args)
+        code, job = wait_job(q, ticket, o["wait"], runs_here=True)
+    return code or (0 if job.get("exit") == 0 else 1)
+
+
+def cmd_job_wait(args):
+    """zone-tool job wait <ticket> [--max SECONDS]  (default 540)
+
+    Exit 0 done: the job's output, then `zone-test: <result> (exit N); record <path>` (a FAIL is still exit 0);
+    4 still waiting (the last line is the command to wait on again); 3 broken; 2 no such job."""
+    if not args or not TICKET.fullmatch(args[0]) or len(args) not in (1, 3) or args[1:2] not in ([], ["--max"]):
+        usage_error("usage: zone-tool job wait <ticket> [--max SECONDS]")
+    return wait_job(queue_dir(), args[0], float(args[2]) if len(args) == 3 else 540)[0]
+
+
+def job_detail(j):
+    if j["state"] == "queued":
+        return f"queued {int(time.time() - j['submitted'])} s"
+    if j["state"] == "running":
+        return f"running {int(time.time() - j['started'])} s"
+    if j["state"] == "done":
+        return f"done exit {'-' if j.get('exit') is None else j['exit']}"
+    return f"broken: {j.get('reason')}"
+
+
+def job_line(j):
+    cost = "-" if j.get("cost") is None else f"{j['cost']:g}"
+    return (f"{j['ticket']} {j['class']} {j['state']} {j.get('team') or '-'} {j.get('session') or '-'} "
+            f"{j.get('worktree') or '-'} cost={cost} {job_detail(j)}")
+
+
+def cmd_job_status(args):
+    """zone-tool job status [<ticket>]: the runner's budget, load and swap, then a line for each queued and
+    running job (with a ticket: that job in any state)."""
+    q = queue_dir()
+    st = read_runner_state(q)
+    if st is None or not runner_held(q):
+        print("runner: not running")
+    else:
+        print(f"budget {st['used']:g}/{st['budget']:g} load {st['load']:.1f}/{st['load_max']:g} "
+              f"swap {st['swap']:.2f}/{st['swap_max']:g}"
+              + (" HOLD dev" if st["swap_hold"] else "") + (" HOLD load" if st["load_hold"] else ""))
+    jobs = read_jobs(q)
+    for j in [j for j in jobs if j["ticket"] in args] if args else [j for j in jobs if j["state"] in ("queued", "running")]:
+        print(job_line(j))
+    return 0
+
+
+JOB_VERBS = {"submit": cmd_job_submit, "wait": cmd_job_wait, "status": cmd_job_status}
+
+
+def cmd_job(args):
+    if not args or args[0] not in JOB_VERBS:
+        usage_error("usage: zone-tool job " + " | ".join(JOB_VERBS))
+    return JOB_VERBS[args[0]](args[1:])
+
+
 COMMANDS = {
     "test": cmd_test,
     "test-one": cmd_test_one,
+    "job": cmd_job,
     "test-status": cmd_test_status,
     "covered": cmd_covered,
     "warm": cmd_warm,

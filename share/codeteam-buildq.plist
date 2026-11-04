@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  launchd job that keeps the build queue's runner (bin/codeteam-buildq) alive on this Mac. It runs the runner in
+  standby mode: it waits for the queue's runner lock, so it never fights a runner that zone-tool or codeteam-slot
+  started, and it takes over when that runner dies. launchd does not expand the tilde, so every path is absolute.
+
+  Install (Bob only, once; the live checkout must have this file on main):
+    cp /Users/bob/devlop/codeteam/share/codeteam-buildq.plist ~/Library/LaunchAgents/com.codeteam.buildq.plist
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.codeteam.buildq.plist
+  Remove:
+    launchctl bootout gui/$(id -u)/com.codeteam.buildq
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.codeteam.buildq</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/python3</string>
+    <string>/Users/bob/devlop/codeteam/bin/codeteam-buildq</string>
+    <string>--standby</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/Users/bob/devlop/codeteam/run/buildq.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/bob/devlop/codeteam/run/buildq.log</string>
+</dict>
+</plist>
