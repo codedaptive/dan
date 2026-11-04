@@ -2554,7 +2554,26 @@ def cmd_push_up(t: Team, args):
 
 
 def cmd_sweep_accepted(t: Team, args):
-    sweep_landed_worktrees(t, load_team(t), args.dry_run, only_lane=args.lane)
+    """One at a time per team (2026-11-04): every push-up and approve starts one in the background, and an
+    `xargs codeteam approve` over a set of features started 220 at once (load 416, herdr unreachable). A sweep
+    that finds one running leaves a mark and exits; the running one sweeps again while a mark is there."""
+    if args.dry_run:
+        sweep_landed_worktrees(t, load_team(t), True, only_lane=args.lane)
+        return
+    import fcntl
+    lock_path = registry_file(t).parent / "sweep-accepted.lock"
+    again = registry_file(t).parent / "sweep-accepted.again"
+    fd = open(lock_path, "a")
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        again.touch()
+        return
+    while True:
+        again.unlink(missing_ok=True)
+        sweep_landed_worktrees(t, load_team(t), False, only_lane="")
+        if not again.exists():
+            break
 
 
 def cmd_pull_down(t: Team, args):
