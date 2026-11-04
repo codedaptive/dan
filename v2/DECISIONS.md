@@ -935,7 +935,7 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
     - The deck never takes or tests `Q/.runner.lock`. `zone-tool job status` calls a runner alive while it holds that lock, so a hung runner that still holds it shows numbers there and `no live runner` here.
     - The deck reads no load or swap of its own: no `os.getloadavg`, no `sysctl`.
     - A live runner alone makes the panel show; it stays hidden when the runner is not live and nothing else would show (live main before the runner is promoted).
-    - Not taken: (a) recomputing budget and guard from the load, the swap and queue.toml (a second copy of the runner's rules; S-19, zone's build-queue.md choice 23); (b) testing the runner lock (S-19: the deck locks nothing).
+    - Not taken: (a) recomputing budget and guard from the load, the swap and queue.toml (a second copy of the runner's rules; S-19, decision 156, which was zone's build-queue.md choice 23); (b) testing the runner lock (S-19: the deck locks nothing).
 132. **A queued job's number is its job file's `position`, the runner's start order (round-robin by team included).** (Orc-Codeteam REQUEST #1194, 2026-11-03; S-16 and S-19 in team/settled.md; zone/docs/INTERFACE.md "The build queue").
     - Queued jobs are listed by `position`, a job with none last, then by `submitted` and ticket; a job with no position yet (submitted since the runner's last decision) shows `#?`.
     - `kind` (run or slot) is shown on every job row, and a queued job's `hold` as `held warm|load|swap`; each class counts its held jobs.
