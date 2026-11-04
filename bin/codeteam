@@ -86,8 +86,24 @@ from pathlib import Path
 # A hard cap as well (2026-11-03): after Bob moved to a remote location, five loops' `ls-remote` sat in ssh for
 # 2 h 14 min, keepalives notwithstanding (stuck before the session was up), and every team went deaf. No git ssh
 # call from codeteam lives past 5 minutes; backups retry hourly.
-os.environ.setdefault("GIT_SSH_COMMAND", "/usr/bin/timeout 300 ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 "
-                                         "-o ServerAliveCountMax=4 -o BatchMode=yes")
+# Forced, not setdefault (2026-11-04): the herdr server's environment still carried the old value from before the
+# cap, every pane inherited it, and five loops hung again at a passphrase prompt. Anyone's own value without
+# BatchMode is replaced too: a loop must never wait at a prompt.
+_ssh = os.environ.get("GIT_SSH_COMMAND", "")
+if "BatchMode=yes" not in _ssh or "timeout" not in _ssh:
+    os.environ["GIT_SSH_COMMAND"] = ("/usr/bin/timeout 300 ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 "
+                                     "-o ServerAliveCountMax=4 -o BatchMode=yes")
+# The ssh agent: a herdr pane's SSH_AUTH_SOCK is herdr's forward of the attached terminal's agent, which goes dead
+# ("herdr.sock.unavailable") when no terminal is attached, and ssh then falls back to the locked key file. Use the
+# Mac's own agent (launchd's, which holds the key through the keychain) whenever the herdr one is in place.
+if "herdr" in os.environ.get("SSH_AUTH_SOCK", ""):
+    try:
+        _sock = subprocess.run(["launchctl", "getenv", "SSH_AUTH_SOCK"], capture_output=True, text=True,
+                               timeout=5).stdout.strip()
+        if _sock:
+            os.environ["SSH_AUTH_SOCK"] = _sock
+    except Exception:
+        pass
 
 if sys.version_info < (3, 11):
     # Sessions often get the system Python 3.9 first on PATH. Re-run under the

@@ -398,6 +398,12 @@ orchestrator; Bob fixes the harness. Writes to it are refused by a hook.
                  "[ \"$(cat .claude/.gitignore 2>/dev/null)\" = '*' ] && rm -f .claude/settings.local.json",
                  f"mkdir -p {shlex.quote(str(t.scratchpad(s.key)))} {shlex.quote(str(t.ledger(s.key) / 'memory' / 'auto'))}"]
         lines += [f"export {k}={shlex.quote(str(v))}" for k, v in env.items()]
+        # The Mac's own ssh agent, not herdr's forward of an attached terminal's, which dies when no terminal is
+        # attached; and git over ssh never waits at a prompt (2026-11-04: loops and pushes hung at a passphrase).
+        lines += ['case "${SSH_AUTH_SOCK:-}" in *herdr*|"") s=$(launchctl getenv SSH_AUTH_SOCK 2>/dev/null); '
+                  '[ -n "$s" ] && export SSH_AUTH_SOCK="$s";; esac',
+                  "export GIT_SSH_COMMAND='/usr/bin/timeout 300 ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 "
+                  "-o ServerAliveCountMax=4 -o BatchMode=yes'"]
         # codeteam's bin first, as v1 does: its swift, cargo and xcodebuild go through codeteam-slot to the build
         # queue (a `dev` slot job; zone/docs/INTERFACE.md).
         lines += [f'export PATH="{CT_HOME}/bin:{V2_DIR}/bin:/opt/homebrew/bin:$HOME/.local/bin:$PATH"',
