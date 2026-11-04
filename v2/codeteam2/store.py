@@ -1,8 +1,8 @@
 """The message store: every message between sessions, durable and searchable.
 
 The interface the rest of codeteam2 uses is the Store's public methods: add, get, pending, mark,
-release, drop, recent, after, counts. A QueueKit-backed store (moot) replaces this class by offering the same
-methods; nothing else reads the database directly.
+settle_held, release, drop, recent, after, counts. A QueueKit-backed store (moot) replaces this class by
+offering the same methods; nothing else reads the database directly.
 
 Shaped like a QueueKit item (id, queue, sender, recipient, kind, body, state, timestamps)
 so the transport can move to moot (QueueKit items delivered by MCP push, once moot supports
@@ -10,11 +10,12 @@ push) without the rest of codeteam v2 changing. Until then the store is a SQLite
 team's folder and delivery is herdr's `agent prompt` (see scheduler.py).
 
 States: queued (waiting for its recipient to be ready), delivered (handed to the session),
-held (refused by the recipient, or prompted three times without starting a turn; it waits for a
-change: the loop releases it to queued when the recipient's herdr status changes, it completes a
-turn, or the loop starts, or when the recipient's no-turn episode ends for another reason (its state_change_seq
-moves, or a [codeteam] prompt later in its transcript; DECISIONS 106), and a person can drop it), dropped (a
-person or codeteam gave up).
+held (refused by the recipient, or prompted three times without starting a turn; it waits for a change),
+dropped (a person or codeteam gave up).
+Held mail returns to queued when the recipient's herdr status changes, it completes a turn, the loop
+starts, or its no-turn episode ends when state_change_seq moves (DECISIONS 106). If a later [codeteam]
+prompt in its transcript ends the episode, held messages its headers name are settled as delivered without
+another attempt; only the rest are released (DECISIONS 193). A person can drop held mail.
 
 flags is a bitmap of per-message facts (bit assignments below); a bit, once assigned, keeps its meaning.
 
@@ -22,6 +23,7 @@ A ride-along message (ride = 1) never starts or wakes its recipient: it waits an
 next prompt that delivers something else (codeteam's own reports, such as patrol's; the spend
 analysis, 2026-10-25: report stalls without waking the orchestrator each time).
 """
+from collections.abc import Iterable
 import datetime as dt
 import sqlite3
 from pathlib import Path
@@ -95,7 +97,7 @@ class Store:
 
     def pending(self, target=None, held=False):
         """Messages not yet delivered, oldest first: queued ones (the loop's to deliver), and with held=True
-        held ones too (for counting what waits; held mail waits for release)."""
+        held ones too (for counting what waits and settling mail named by a prompt that ran)."""
         q = "SELECT * FROM messages WHERE state IN ('queued','held')" if held else \
             "SELECT * FROM messages WHERE state='queued'"
         args = ()
@@ -121,6 +123,16 @@ class Store:
             sql, vals = ("UPDATE messages SET state=?, attempts=attempts+1, note=?, flags=flags|?",
                          [state, note, flags])
         return self.db.execute(sql + where, (*vals, *args)).rowcount > 0
+
+    def settle_held(self, target: str, mids: Iterable[int], note: str) -> list[int]:
+        """Mark the target's held rows among mids delivered and return their ids in ascending order.
+        Set delivered_at and note without incrementing attempts: the prompt has already been counted."""
+        settled = []
+        for mid in sorted(mids):
+            if self.db.execute("UPDATE messages SET state='delivered', delivered_at=?, note=? "
+                               "WHERE id=? AND target=? AND state='held'", (now(), note, mid, target)).rowcount:
+                settled.append(mid)
+        return settled
 
     def release(self, target, note):
         """Put a session's held messages back in the queue (something changed for it); their ids, oldest first."""

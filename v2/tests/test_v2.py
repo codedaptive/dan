@@ -970,7 +970,26 @@ class LoopTests(unittest.TestCase):
 
     def test_episode_ends_on_a_codeteam_prompt_later_in_the_transcript(self):
         """A [codeteam] prompt written to the session's transcript after the episode began, here one wrapped as
-        Claude Code wraps it, ends the episode: the held mail is released and prompted."""
+        Claude Code wraps it, ends the episode. The held message whose header that prompt carries exactly (#1
+        REQUEST from Orc to Coord-a) has run and is settled; the others (#2's header there names another kind
+        and sender) are released and prompted with the mail that waited queued."""
+        path = self.episode_transcript()
+        clock = self.patch_clock()
+        mids = self.stuck_bundle(clock)
+        self.assertEqual(mids, [1, 2, 3])                   # WRAPPED_PROMPT contains headers for ids 1 and 2
+        new = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "later")
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 3)
+        attempts = self.store.get(mids[0])["attempts"]
+        _jsonl(path, [_record("user", "2026-11-01T10:30:00Z", WRAPPED_PROMPT)], mode="a")
+        self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 4)
+        self.assertEqual(self.prompt_ids(self.herdr.prompts[3][1]), [mids[1], mids[2], new])
+        self.assertEqual(self.store.get(mids[0])["attempts"], attempts)
+        self.assertEqual({self.store.get(m)["state"] for m in mids + [new]}, {"delivered"})
+
+    def episode_transcript(self):
+        """A transcript for session a whose last [codeteam] prompt ran before the episode; its path."""
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         path = Path(tmp.name) / "s-a.jsonl"
@@ -978,15 +997,111 @@ class LoopTests(unittest.TestCase):
                       _record("assistant", "2026-11-01T10:00:02Z", [{"type": "text", "text": "ok"}]),
                       _record("system", "2026-11-01T10:00:03Z", subtype="turn_duration")])
         self.team.state["a"] = {"sid": "s-a", "transcript": str(path)}
+        return path
+
+    @staticmethod
+    def prompt_ids(text):
+        """The message ids a prompt's headers name, in order."""
+        import re
+        return [int(i) for i in re.findall(r"(?:^|\[codeteam\] )#(\d+) \w+ from \S+ to \S+:", text, re.M)]
+
+    def test_prompt_that_ran_settles_its_held_mail(self):
+        """The bundle's own prompt shows up in the transcript after the episode began (Claude Code had queued it
+        and then ran it): its held messages are delivered with their attempts as they were and are not prompted
+        again; another held message of the session, which that prompt does not carry, is released and prompted."""
+        path = self.episode_transcript()
         clock = self.patch_clock()
         mids = self.stuck_bundle(clock)
-        new = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "later")
+        ran = self.herdr.prompts[-1][1]
+        extra = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "not in that prompt")
+        self.store.mark(extra, "held", "agent_blocked")
+        attempts = {m: self.store.get(m)["attempts"] for m in mids}
+        _jsonl(path, [_record("user", "2026-11-01T10:30:00Z", ran)], mode="a")
+        n = len(self.herdr.prompts)
+        self.rt.tick()
+        from codeteam2 import scheduler
+        clock[0] += scheduler.TURN_GRACE_S
+        self.rt.tick()
+        self.assertEqual({m: self.store.get(m)["state"] for m in mids}, {m: "delivered" for m in mids})
+        self.assertEqual({m: self.store.get(m)["attempts"] for m in mids}, attempts)
+        later = [i for _, text in self.herdr.prompts[n:] for i in self.prompt_ids(text)]
+        self.assertFalse(set(mids) & set(later), later)
+        self.assertIn(extra, later)
+        self.assertFalse(self.team.state["a"].get("no_turn"))
+
+    def test_an_id_quoted_in_a_body_is_not_settled(self):
+        """Only a header at a line start or right after "[codeteam] " names a message: held X's body quoting
+        held Y's header mid-line leaves Y to be released and prompted, while X is settled."""
+        path = self.episode_transcript()
+        s = self.team._sessions[0]
+        self.rt.tick()                                      # a is seen: the next tick is no loop start
+        y = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "the earlier ask")
+        x = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a",
+                           f"re #{y} REQUEST from Orc to Coord-a: done as asked")
+        self.store.mark(y, "held", "agent_blocked")
+        for _ in range(3):
+            self.store.mark(x, "delivered")
+        self.rt.redeliver(s, [x], self.team.state)
+        self.assertEqual({self.store.get(m)["state"] for m in (x, y)}, {"held"})
+        attempts = self.store.get(x)["attempts"]
+        _jsonl(path, [_record("user", "2026-11-01T10:30:00Z", self.rt.message_text(s, self.store.get(x)))],
+               mode="a")
+        n = len(self.herdr.prompts)
+        self.rt.tick()
+        self.assertEqual(self.store.get(x)["state"], "delivered")
+        self.assertEqual(self.store.get(x)["attempts"], attempts)
+        self.assertEqual([i for _, text in self.herdr.prompts[n:] for i in self.prompt_ids(text)], [y])
+        self.assertEqual(self.store.get(y)["state"], "delivered")
+
+    def test_a_header_with_another_kind_or_sender_is_not_settled(self):
+        """A header names a held row only when id, kind, sender and recipient all match it: in the prompt that
+        ran, #1's header matches and #1 is settled; #2's names another kind and #3's another sender, so those
+        two are released and prompted."""
+        path = self.episode_transcript()
+        clock = self.patch_clock()
+        m1, m2, m3 = self.stuck_bundle(clock)
+        ran = (self.herdr.prompts[-1][1]
+               .replace(f"#{m2} REQUEST from Orc to Coord-a:", f"#{m2} NOTE from Orc to Coord-a:")
+               .replace(f"#{m3} REQUEST from Orc to Coord-a:", f"#{m3} REQUEST from Kong to Coord-a:"))
+        self.assertEqual(self.prompt_ids(ran), [m1, m2, m3])
+        attempts = self.store.get(m1)["attempts"]
+        _jsonl(path, [_record("user", "2026-11-01T10:30:00Z", ran)], mode="a")
+        n = len(self.herdr.prompts)
+        self.rt.tick()
+        self.assertEqual(self.store.get(m1)["attempts"], attempts)
+        self.assertEqual([i for _, text in self.herdr.prompts[n:] for i in self.prompt_ids(text)], [m2, m3])
+        self.assertEqual({self.store.get(m)["state"] for m in (m1, m2, m3)}, {"delivered"})
+
+    def test_a_single_message_prompt_that_ran_settles_it(self):
+        """The one-message prompt shape, "[codeteam] #N KIND from S to R:", names its message: it is settled
+        and nothing is prompted."""
+        path = self.episode_transcript()
+        clock = self.patch_clock()
+        (m,) = self.stuck_bundle(clock, n=1)
+        ran = self.herdr.prompts[-1][1]
+        self.assertTrue(ran.startswith(f"[codeteam] #{m} REQUEST from Orc to Coord-a:\n"), ran)
+        attempts = self.store.get(m)["attempts"]
+        _jsonl(path, [_record("user", "2026-11-01T10:30:00Z", ran)], mode="a")
         self.rt.tick()
         self.assertEqual(len(self.herdr.prompts), 3)
-        _jsonl(path, [_record("user", "2026-11-01T10:30:00Z", WRAPPED_PROMPT)], mode="a")
+        self.assertEqual(self.store.get(m)["state"], "delivered")
+        self.assertEqual(self.store.get(m)["attempts"], attempts)
+        self.assertFalse(self.team.state["a"].get("no_turn"))
+
+    def test_a_status_change_releases_all_held_mail_whatever_the_transcript(self):
+        """A herdr status change is checked before the transcript: it ends the episode and releases every held
+        message, those the transcript's later prompt names too, and all are prompted once the session is ready."""
+        path = self.episode_transcript()
+        clock = self.patch_clock()
+        mids = self.stuck_bundle(clock)
+        _jsonl(path, [_record("user", "2026-11-01T10:30:00Z", self.herdr.prompts[-1][1])], mode="a")
+        self.herdr.status["a"] = "working"
+        self.rt.tick()
+        self.assertEqual({self.store.get(m)["state"] for m in mids}, {"queued"})
+        self.herdr.status["a"] = "idle"
         self.rt.tick()
         self.assertEqual(len(self.herdr.prompts), 4)
-        self.assertEqual({self.store.get(m)["state"] for m in mids + [new]}, {"delivered"})
+        self.assertEqual(self.prompt_ids(self.herdr.prompts[3][1]), mids)
 
     def test_redeliver_leaves_a_dropped_message(self):
         s = self.team._sessions[0]
@@ -1290,6 +1405,26 @@ class StoreTests(unittest.TestCase):
             s.mark(mid, "dropped")
             s.mark(mid, "queued", only_from="delivered")
             self.assertEqual(s.get(mid)["state"], "dropped")
+
+    def test_settle_held_delivers_only_the_targets_held_rows(self):
+        """settle_held moves the target's held rows among the ids to delivered (delivered_at set, attempts as they
+        were) and returns their ids in ascending order; a queued row, another target's held row and an unknown id are left."""
+        with tempfile.TemporaryDirectory() as d:
+            s = Store(Path(d) / "m.db")
+            h1, h2, queued = (s.add("general", "Orc", "NOTE", "Coord-a", "a", f"m{i}") for i in range(3))
+            other = s.add("general", "Orc", "NOTE", "Coord-b", "b", "theirs")
+            for mid in (h1, h2, other):
+                s.mark(mid, "held", "no turn after 3 prompts")
+            before = {mid: dict(s.get(mid)) for mid in (h1, h2, queued, other)}
+            self.assertEqual(s.settle_held("a", [h2, queued, other, 9999, h1], "settled: its prompt ran"), [h1, h2])
+            for mid in (h1, h2):
+                row = s.get(mid)
+                self.assertEqual(row["state"], "delivered")
+                self.assertIsNotNone(row["delivered_at"])
+                self.assertEqual(row["attempts"], before[mid]["attempts"])
+            self.assertEqual(dict(s.get(queued)), before[queued])
+            self.assertEqual(dict(s.get(other)), before[other])
+            self.assertIsNone(s.get(9999))
 
 
 class CliStatusTests(unittest.TestCase):
