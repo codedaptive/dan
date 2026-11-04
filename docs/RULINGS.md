@@ -235,3 +235,26 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
   - Raising the Bash limit: it hides the problem (c443a7d stays as a backstop).
   - Taking a slot before the timed call: it still holds one line for every kind of run.
   - Leaving item 9 in Waiting: Bob opened it.
+
+## R-13. Bookkeeping edits to teams/*.toml need no question to Bob (Bob, 2026-11-03)
+
+- **Question:** product.md and R-8 keep every teams/*.toml edit for Bob's go. Do edits that only describe work already promoted (Q-17) need it?
+- **Answer:** No. Orc-Codeteam makes them under R-8's standing go, in or right after the promote they follow:
+  - naming a new file in a lane's `owns`;
+  - a lane's job line;
+  - comments.
+  - Anything that changes how a team runs (lanes, models, caps, sessions, start, halt, unhalt) still needs Bob.
+- **Reason:** Bob, asked Q-17's three bookkeeping lines: "I don't care." They change nothing a team does.
+- **Not chosen:**
+  - Asking Bob each time: it fills his queue with edits he does not need to see.
+  - Dropping the manifest rule entirely: lanes, models and caps change a live team.
+
+## R-14. The spec is law (Bob, 2026-11-03)
+
+- **Question:** when a finding, a measurement or a fit to the crew suggests something other than the spec, does the team change course?
+- **Answer:** No. The spec is always right. Lanes, the guard, the orchestrator and the designer build exactly what it says:
+  - a finding that conflicts with it does not change the build;
+  - a gap it leaves open is filled in its own direction, never against it;
+  - only Bob changes a spec.
+- **Reason:** Bob, 2026-11-03, after three overrides in one day: Q-16 tuned the spec's numbers; Q-18 deleted the job environment the spec keeps; Designer-Codeteam's class lines moved `pre` and `post` off the roles the spec names. All three are withdrawn.
+- **Not chosen:** treating a sev-1 finding as grounds to change the spec's behaviour. Severity is Bob's call (Q-18: "not a risk").
