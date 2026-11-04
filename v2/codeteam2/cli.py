@@ -26,6 +26,7 @@ import datetime as dt
 import os
 import sys
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 from .herdr import HerdrError
@@ -403,6 +404,58 @@ def cmd_down(team, rt, a):
         print(f"workspace {ws} closed")
 
 
+def cmd_halt(team, rt, a):
+    """Shut the team down and keep it down (Bob, 2026-11-04: one command for it): write team/HALTED, send every
+    session /exit, answer Claude Code's "Background work is running" with "Exit and stop tasks", and after
+    --grace seconds interrupt a session still mid-turn (Esc, then /exit). Waits up to --wait seconds and says
+    who is left. `codeteam2 unhalt` undoes it."""
+    from types import SimpleNamespace
+    halted = team.t.home / "HALTED"
+    halted.write_text(a.reason or f"Halted by Bob {dt.datetime.now():%Y-%m-%d %H:%M} (codeteam2 halt). "
+                      "Remove this file, or run codeteam2 unhalt, to let the team start again.\n")
+    print(f"{team.product}: HALTED ({halted})")
+    cmd_down(team, rt, SimpleNamespace(close=False))
+    start, nudged = time.time(), set()
+    while True:
+        ws = rt.workspace(create=False)
+        obs = rt.observe(ws) if ws else {}
+        left = [s for s in team.sessions() if obs.get(s.key, ("absent",))[0] != "absent"]
+        if not left:
+            print(f"{team.product}: every session has exited")
+            return
+        if time.time() - start > a.wait:
+            print(f"{team.product}: still running after {a.wait} s: "
+                  + ", ".join(f"{s.display} ({obs[s.key][0]})" for s in left))
+            sys.exit(1)
+        for s in left:
+            try:
+                screen = rt.herdr.agent_read(s.agent, lines=15)
+            except Exception:
+                screen = ""
+            if "Exit and stop tasks" in screen:
+                rt.herdr.agent_send_keys(s.agent, "enter")
+                print(f"{s.display}: background work stopped, exiting")
+            elif obs[s.key][0] == "working" and time.time() - start > a.grace and s.key not in nudged:
+                nudged.add(s.key)
+                rt.herdr.agent_send_keys(s.agent, "esc")
+                time.sleep(1)
+                try:
+                    rt.herdr.agent_prompt(s.agent, "/exit")
+                except Exception:
+                    pass
+                print(f"{s.display}: interrupted mid-turn, exiting")
+        time.sleep(5)
+
+
+def cmd_unhalt(team, rt, a):
+    """Bring a halted team back: remove team/HALTED and start its standing sessions where they left off
+    (codeteam2 up --resume). Lanes start as mail reaches them."""
+    from types import SimpleNamespace
+    (team.t.home / "HALTED").unlink(missing_ok=True)
+    print(f"{team.product}: unhalted")
+    cmd_up(team, rt, SimpleNamespace(if_was_up=False, loop_only=False, targets=a.targets, resume=True, no_loop=False))
+
+
 def main(argv=None):
     if (sys.argv[1:] if argv is None else list(argv))[:1] == ["deck"]: from .deck.app import main as deck; return deck((sys.argv[1:] if argv is None else list(argv))[1:])
     ap = argparse.ArgumentParser(prog="codeteam2", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -437,9 +490,17 @@ def main(argv=None):
     sp = p("compact-now"); sp.add_argument("name"); sp.add_argument("transcript", nargs="?", default="")
     sp = p("nudge"); sp.add_argument("name"); sp.add_argument("text", nargs="*")
     sp = p("down"); sp.add_argument("--close", action="store_true")
+    sp = p("halt"); sp.add_argument("--wait", type=int, default=180); sp.add_argument("--grace", type=int, default=60)
+    sp.add_argument("--reason", default="")
+    sp = p("unhalt"); sp.add_argument("targets", nargs="*")
     p("ensure-loop")
     sp = p("drop"); sp.add_argument("ids", nargs="+"); sp.add_argument("--note", default="")
     a = ap.parse_args(argv)
+    m = Path(a.manifest)
+    if not m.exists() and not m.suffix:      # a team's name (codegraph) for teams/codegraph.toml
+        named = Path(__file__).resolve().parents[2] / "teams" / f"{a.manifest}.toml"
+        if named.exists():
+            a.manifest = str(named)
     team = Team(a.manifest)
     rt = Runtime(team, log=logger(team))
     if a.cmd == "nudge":     # v1's nudge: a NOTE that is delivered like any message
@@ -448,7 +509,8 @@ def main(argv=None):
     try:
         {"up": cmd_up, "run": cmd_run, "say": cmd_say, "watch": cmd_watch, "await": cmd_await,
          "launch": cmd_launch, "sleep": cmd_sleep, "status": cmd_status, "compact-now": cmd_compact_now, "tail": cmd_tail,
-         "down": cmd_down, "ensure-loop": cmd_ensure_loop, "drop": cmd_drop}[a.cmd](team, rt, a)
+         "down": cmd_down, "ensure-loop": cmd_ensure_loop, "drop": cmd_drop,
+         "halt": cmd_halt, "unhalt": cmd_unhalt}[a.cmd](team, rt, a)
     except HerdrError as e:
         sys.exit(f"herdr: {e}")
 
