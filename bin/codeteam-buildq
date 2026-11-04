@@ -204,7 +204,6 @@ def round_robin(queued: list[dict], last_start: dict) -> list[dict]:
 @dataclass
 class Config:
     budget: float
-    load_max: float
     swap_max: float
     retention_hours: float
     slot_cost: float
@@ -224,7 +223,6 @@ def load_config(path: Path) -> Config:
                      int(num(entries[name].get("ceiling"), ceiling)))
               for name, (guaranteed, ceiling) in SHARES.items()}
     return Config(budget=num(data.get("budget"), num(os.environ.get("CODETEAM_BUILD_BUDGET"), DEFAULT_BUDGET)),
-                  load_max=num(data.get("load_max"), 2 * (os.cpu_count() or 1)),
                   swap_max=num(data.get("swap_max"), 0.9),
                   retention_hours=num(data.get("retention_hours"), 24),
                   slot_cost=num(data.get("slot_cost"), 1),
@@ -243,37 +241,31 @@ def swap_fraction() -> float:
     return size.get("used", 0.0) / size["total"] if size.get("total") else 0.0
 
 
-def read_load() -> tuple[float, float]:
-    """The 1-minute load and the swap used fraction; CODETEAM_BUILDQ_LOAD_FILE (line 1, line 2) stands in for both."""
+def read_swap() -> float:
+    """The swap used fraction. CODETEAM_BUILDQ_LOAD_FILE stands in for the machine: its second whitespace-separated
+    word is the fraction, 0.0 when absent; its first word is ignored. An unreadable file or a fraction that is not a
+    number falls back to swap_fraction()."""
     path = os.environ.get("CODETEAM_BUILDQ_LOAD_FILE")
     if path:
         try:
             words = Path(path).read_text().split()
-            return float(words[0]), float(words[1]) if len(words) > 1 else 0.0
-        except (OSError, ValueError, IndexError):
+            return float(words[1]) if len(words) > 1 else 0.0
+        except (OSError, ValueError):
             pass
-    return os.getloadavg()[0], swap_fraction()
+    return swap_fraction()
 
 
 @dataclass
 class Guard:
-    load: float
-    load_max: float
     swap: float
     swap_max: float
-
-    @property
-    def load_hold(self) -> bool:
-        return self.load > self.load_max
 
     @property
     def swap_hold(self) -> bool:
         return self.swap > self.swap_max
 
     def hold(self, cls: str) -> str | None:
-        """Why a class may start nothing at all: load stops pre and dev, swap stops dev."""
-        if cls in ("pre", "dev") and self.load_hold:
-            return "load"
+        """Why a class may start nothing at all: swap stops dev."""
         return "swap" if cls == "dev" and self.swap_hold else None
 
 
@@ -376,8 +368,7 @@ class Runner:
         self.jobs = {job["ticket"]: job for job in self.queue.all()}
         self.prune(cfg)
         self.reconcile()
-        load, swap = read_load()
-        guard = Guard(load, cfg.load_max, swap, cfg.swap_max)
+        guard = Guard(read_swap(), cfg.swap_max)
         self.price_queued(cfg)
         self.start_jobs(cfg, guard)
         self.refresh_queued(cfg, guard)
@@ -539,7 +530,7 @@ class Runner:
                 return job
             # A class under its guaranteed share that has a startable job waiting keeps the room its next job needs.
             reserved = sum(h["cost"] for o, h in heads.items() if o != cls and h and count[o] < cfg.shares[o][0])
-            if (not guard.load_hold and used + job["cost"] + reserved <= cfg.budget
+            if (used + job["cost"] + reserved <= cfg.budget
                     and (ceiling == 0 or count[cls] < ceiling)):
                 return job
         return None
@@ -585,15 +576,12 @@ class Runner:
     # forecast and heartbeat
 
     @staticmethod
-    def hold_of(job: dict, count: Counter, cfg: Config, guard: Guard) -> str | None:
+    def hold_of(job: dict, guard: Guard) -> str | None:
         """Why a queued job is not starting for a reason a reader should see: its worktree's warm is running, or
-        the load or swap guard holds its class (full and post under their guaranteed share are never held)."""
+        the swap guard holds its class."""
         if warm_held(job.get("warm_lock")):
             return "warm"
-        cls = job["class"]
-        if guard.load_hold and count[cls] >= cfg.shares[cls][0]:
-            return "load"
-        return guard.hold(cls)
+        return guard.hold(job["class"])
 
     def refresh_queued(self, cfg: Config, guard: Guard) -> None:
         """Writes each queued job's place in its class, estimated start and hold: the n-th queued job in start
@@ -602,12 +590,11 @@ class Runner:
         jobs = list(self.jobs.values())
         finishes = sorted(j["started"] + wall for j in jobs if j.get("state") == "running" and j.get("started")
                           and (wall := self.history.median_wall(hkey(j))) is not None)
-        count = Counter(j["class"] for j in jobs if j.get("state") == "running")
         n = 0
         for cls in CLASSES:
             for place, job in enumerate(self.class_order(cls, jobs), 1):
                 forecast = {"position": place, "estimated_start": finishes[n] if n < len(finishes) else None,
-                            "hold": self.hold_of(job, count, cfg, guard)}
+                            "hold": self.hold_of(job, guard)}
                 n += 1
                 if any(job.get(k) != v for k, v in forecast.items()):
                     self.write(job["ticket"], forecast, expect="queued")
@@ -617,9 +604,8 @@ class Runner:
 
     def write_heartbeat(self, cfg: Config, guard: Guard, jobs: list[dict]) -> None:
         used = sum(j.get("cost") or 0 for j in jobs if j.get("state") == "running")
-        beat = {"pid": os.getpid(), "beat": time.time(), "budget": cfg.budget, "used": used, "load": guard.load,
-                "load_max": guard.load_max, "swap": guard.swap, "swap_max": guard.swap_max,
-                "load_hold": guard.load_hold, "swap_hold": guard.swap_hold}
+        beat = {"pid": os.getpid(), "beat": time.time(), "budget": cfg.budget, "used": used,
+                "swap": guard.swap, "swap_max": guard.swap_max, "swap_hold": guard.swap_hold}
         atomic_write(self.q.parent / "queue-runner.json", beat, 0o644)
 
 

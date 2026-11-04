@@ -126,7 +126,7 @@ once the runner marks it running.
 | `cost` float or null | CPU units against the budget; see build-queue.md |
 | `estimated_start` float or null | refreshed at each decision, for queued jobs |
 | `position` int or null | 1-based place among the queued jobs of the same class, in start order; null once not queued |
-| `hold` str or null | why a queued job is not starting, written at each decision: `"warm"` (its `warm_lock` is flock-held), `"load"` or `"swap"` (the guard holds its class); null otherwise and once not queued |
+| `hold` str or null | why a queued job is not starting, written at each decision: `"warm"` (its `warm_lock` is flock-held) or `"swap"` (the guard holds its class); null otherwise and once not queued |
 | `warm_lock` str or null | `<git dir>/codeteam-warm.lock`; null when `CODETEAM_WARMING` is set. A held lock keeps the job queued |
 | `test_flags` [str] | run: the `zone-tool test` options (`--key`, `--salt`, `--scope`, `--timeout`, `--cached`, `--single`); slot: `[]` |
 | `tool` str | run: absolute path of the `zone-tool` that submitted; slot: the wrapped tool's name |
@@ -158,8 +158,7 @@ restamped (fresh) record is answered too. A restart settles every job from the f
 
 **The runner's state: `Q/../queue-runner.json`** (not in Q, so every `Q/*.json` is a job). Rewritten
 atomically at every decision:
-`{"pid", "beat" (epoch), "budget", "used" (sum of running costs), "load", "load_max", "swap", "swap_max", "load_hold",
-"swap_hold"}`. A `beat` older than `CODETEAM_BUILDQ_STALE` (60 s) while the runner lock is held means a hung runner.
+`{"pid", "beat" (epoch), "budget", "used" (sum of running costs), "swap", "swap_max", "swap_hold"}`. A `beat` older than `CODETEAM_BUILDQ_STALE` (60 s) while the runner lock is held means a hung runner.
 What each client does with a hung or missing runner:
 
 - `codeteam-slot`: runs the build itself on any exception on the queue path, with no runner (none alive within
@@ -175,8 +174,8 @@ still `queued`, and a job the runner already started is the runner's (it is neve
 parent is launchd (pid 1), never a client: killing a build's or a submit's process tree does not reach it. The runner
 never signals itself or its ancestors, and does not descend through itself, when it stops a job's tree (slot-timeout).
 
-**`queue.toml`** (all keys optional): `budget` (6; else `CODETEAM_BUILD_BUDGET`), `load_max` (2 x CPU count), `swap_max`
-(0.9), `retention_hours` (24), `slot_cost` (1), and per class `[classes.<c>] guaranteed`, `ceiling` (0 means no ceiling):
+**`queue.toml`** (all keys optional; unknown keys such as `load_max` are ignored): `budget` (6; else `CODETEAM_BUILD_BUDGET`),
+`swap_max` (0.9), `retention_hours` (24), `slot_cost` (1), and per class `[classes.<c>] guaranteed`, `ceiling` (0 means no ceiling):
 `full` 1/1, `post` 1/2, `pre` 1/2, `dev` 1/0. Each key is read on its own: a value of the wrong type or not finite
 (`budget = "x"`, `classes = 3`), a whole number too big for a float (a 400-digit integer), or bad TOML, gives that key its
 default. A job file that is not JSON or lacks a key the
@@ -207,7 +206,7 @@ decision is seen at the next (one tick later).
   then `WAITING: zone-tool job wait <ticket>`), 3 BROKEN (`BROKEN: <reason>`), 2 no such ticket. A wait that finds the
   runner dead starts it again; on a stale beat it prints `WAITING: the runner is not responding (last beat N s ago)` and
   exits 4. It never runs the test.
-- `job status [<ticket>]`: exit 0. First line `budget <used>/<budget> load <l>/<max> swap <s>/<max>[ HOLD dev][ HOLD load]`
+- `job status [<ticket>]`: exit 0. First line `budget <used>/<budget> swap <s>/<max>[ HOLD dev]`
   (`runner: not running` without a runner), then one line per queued and running job (with a ticket: that job in any
   state): `<ticket> <class> <state> <team|-> <session|-> <worktree|-> cost=<c> <queued N s|running N s|done exit N|broken: why>`.
 
@@ -220,7 +219,7 @@ still waiting then makes make fail with zone-tool's exit 4 (make reports "Error 
 **Environment knobs** (defaults are production): `CODETEAM_QUEUE_DIR`, `CODETEAM_QUEUE_CONF`, `CODETEAM_BUILD_BUDGET`
 (budget when `queue.toml` has none); `CODETEAM_BUILDQ_TICK` (seconds between decisions and polls, 1.0);
 `CODETEAM_BUILDQ_IDLE_EXIT` (seconds of an empty queue before the runner exits, 0 = never);
-`CODETEAM_BUILDQ_LOAD_FILE` (a file whose line 1 is the load and line 2 the swap fraction, read instead of the machine);
+`CODETEAM_BUILDQ_LOAD_FILE` (a file whose second whitespace-separated word is the swap fraction, read instead of the machine; the first word is ignored; a missing second word gives 0.0, and an unreadable file or invalid fraction falls back to the machine);
 `CODETEAM_BUILDQ_START_WAIT` (seconds a client waits for a runner it started, 10); `CODETEAM_BUILDQ_STALE` (60);
 `CODETEAM_BUILDQ` (the runner to start, `<bin>/codeteam-buildq`); `CODETEAM_JOBS_PER_SLOT` (compiler jobs per build, 4).
 
