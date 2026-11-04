@@ -1030,3 +1030,85 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
 162. **`CODETEAM_CODEGRAPH` names the codegraph CLI for tests.** (Waiting item 8, as decision 161; recorded by Orc-Codeteam from Coord-cli #1340.)
     - `_codegraph_exe` uses `CODETEAM_CODEGRAPH` when it is set and not empty, else the first codegraph on PATH. tests/run.sh points it at a stub with a scratch state folder, so no test touches the real CodeGraph registry.
     - Not taken: (a) a PATH stub (bin/codeteam puts /opt/homebrew/bin first on PATH, R-5 and R-7, so a stub cannot shadow the real codegraph); the override follows CODETEAM_CLAUDE_JSON and CODETEAM_WINDOWS.
+
+163. **The deck's look follows SPEC-deck-look and its preview.** (Bob #1157 via R-15 and R-16; Orc-Codeteam REQUEST #1314 and #1333, 2026-11-04; SPEC-deck-look-2026-11-04.md)
+    - The spec was rewritten at 01:45, after Flightdeck; its preview is deck-flight-120. R-15 covers the three departures, and R-16 the missing load reading.
+    - Decisions 114, 118-121, 123 and 132 cite render.py lines and display text of the drawing before R-15; render.py's text governs (1-160 are not edited).
+    - Not taken: (a) the first addendum's boxed tables (Bob rejected it); (b) an app.py change for pinning or colour (render already gets height; draw is in render).
+164. **Colours are words with a palette name and optional `bold`.** (Bob #1157 via R-15 and R-16; Orc-Codeteam REQUEST #1314 and #1333, 2026-11-04; SPEC-deck-look-2026-11-04.md)
+    - `palette(colours)` maps them to xterm-256 numbers, or to the 16-colour fallback when `curses.COLORS` < 256; the greys fall back to A_DIM.
+    - Not taken: (a) tuples of attributes; (b) separate 16- and 256-colour renderers (one row list, two maps).
+165. **The cursor stays an index into `visible()`.** (Bob #1157 via R-15 and R-16; Orc-Codeteam REQUEST #1314 and #1333, 2026-11-04; SPEC-deck-look-2026-11-04.md)
+    - app.py is unchanged, so j/k walk teams in snapshot order while the cursor's team box is drawn first; the boxes reorder when the cursor crosses into another team.
+    - Not taken: (a) reordering `visible()` to the screen order (app.py's cursor reset and ids depend on it).
+166. **A team box is drawn for every team that is up or has sessions.** (Bob #1157 via R-15 and R-16; Orc-Codeteam REQUEST #1314 and #1333, 2026-11-04; SPEC-deck-look-2026-11-04.md)
+    - Every visible session (and the cursor) has a row; the halted box lists every team that is not up.
+    - Not taken: (a) boxes for up teams only (a down team's sessions and the cursor on them would be off screen).
+167. **The header, legend and FLEET are pinned at the top.** (Bob #1157 via R-15 and R-16; Orc-Codeteam REQUEST #1314 and #1333, 2026-11-04; SPEC-deck-look-2026-11-04.md)
+    - With a height, ALERTS (<= `ALERT_ROWS`) and the key line are pinned at the bottom when space permits; in two columns only the left scrolls and the right is docked. The shortening order is alerts, fleet rows, legend.
+    - Not taken: (a) scrolling the right column with the left (the spec docks it).
+168. **Column and fleet widths follow the available screen width.** (Bob #1157 via R-15 and R-16; Orc-Codeteam REQUEST #1314 and #1333, 2026-11-04; SPEC-deck-look-2026-11-04.md)
+    - The right column is 53 wide, left = width - 54; team boxes go two across at >= 180, and under 120 there is one column. Fleet cells are max(14, inner // n) wide, wrapping.
+    - Not taken: (a) a fixed 66-column left at 180+ (two boxes do not fit in 132).
+169. **Session rows show one badge in spec priority.** (Bob #1157 via R-15 and R-16; Orc-Codeteam REQUEST #1314 and #1333, 2026-11-04; SPEC-deck-look-2026-11-04.md)
+    - `held n` follows blocked and `api error` follows typing; the focus box spells out child done, blocked, typing, api error and exit flags, and shows held mail separately. Context colours follow the mock (amber 50-79, salmon >= 80).
+    - Not taken: (a) several badges per row (the rows stop being short, departure 2); (b) the mock's priority without held and api error (two SPEC-deck flags would show only in the focus box).
+170. **Expanded detail follows the cursor in the focus box and agents.** (Bob #1157 via R-15 and R-16; Orc-Codeteam REQUEST #1314 and #1333, 2026-11-04; SPEC-deck-look-2026-11-04.md)
+    - `⏎` (cursor id in `expanded`) shows recent tools and messages under the focus box and the agents' type, tokens and last write; other expanded ids have no effect while the cursor is elsewhere.
+    - Not taken: (a) inline detail under each expanded row (the spec puts detail in the one box).
+171. **BUILDS keeps the queue facts the old panel showed.** (Bob #1157 via R-15 and R-16; Orc-Codeteam REQUEST #1314 and #1333, 2026-11-04; SPEC-deck-look-2026-11-04.md)
+    - `_builds` shows running jobs (pid gone, cost, worktree), queued jobs (position, wait, start, hold), waits per class, broken per class and no live runner; the box caption shows unreadable and queue ? when applicable. There is no load reading (R-16; load fields are never read). DISK shows the largest build folders (the spec).
+    - Not taken: (a) only the three longest running jobs, as the mock (drops queue facts SPEC-deck shows).
+172. **DISK keeps each team's worktrees and build-part sizes.** (Bob #1157 via R-15 and R-16; Orc-Codeteam REQUEST #1314 and #1333, 2026-11-04; SPEC-deck-look-2026-11-04.md)
+    - Up to 5 worktrees appear under the spec's team bar, with present `BUILD_PARTS` entries and their sizes largest first (SPEC-deck §Screen 6). Parts that do not share a row continue on rows under the worktree without a `+n`; an item wider than the box body less 2 is cut with `…`. The worktree prefix itself can be clipped on very narrow screens. The red line `BUILD_RED_GB` = 10 equals model's default `build_out_alert_gb` (render imports nothing from model).
+    - Not taken: (a) only each team's largest worktree, as the mock (drops SPEC-deck's five worktrees and their build-part sizes); (b) `+n` for left-out parts (it names neither the parts nor their sizes).
+173. **The log row keeps the recipient SPEC-deck lists.** (Bob #1157 via R-15 and R-16; Orc-Codeteam REQUEST #1314 and #1333, 2026-11-04; SPEC-deck-look-2026-11-04.md)
+    - The row is `HH:MM:SS sender → recipient KIND text`, with names cut to 11 and the text getting what is left (preflight RED, pass 2). The sender colour is the role of the team's session with that name, dim when none matches.
+    - Sparkline zero is `·` (faint), as Flightdeck. The header drops the refresh time (not a SPEC-deck item).
+    - Not taken: (a) dropping the recipient as the mock does; (b) a second line per message (20 rows for 10 messages).
+174. **draw writes rows at full width.** (Bob #1157 via R-15 and R-16; Orc-Codeteam REQUEST #1314 and #1333, 2026-11-04; SPEC-deck-look-2026-11-04.md)
+    - The pure `_placements` skips only the bottom-right cell.
+    - Not taken: (a) clipping every row to width - 1 (the old draw; it cuts every right border).
+175. **The 120-column golden records the whole plain-text canvas.** (Bob #1157 via R-15 and R-16; Orc-Codeteam REQUEST #1314 and #1333, 2026-11-04; SPEC-deck-look-2026-11-04.md)
+    - `v2/tests/deck_golden_120.txt` is `render_snapshot()` at 120, cursor 0, whole canvas, plain text with trailing spaces; a look change updates it in the same commit (spec Tests).
+    - Not taken: (a) a colour (.ans) golden (the spec asks for plain text; colours are tested by word); (b) a golden generated at test time (it would compare render with itself).
+176. **FLEET's `loops all beating` counts only up teams.** (Bob #1157 via R-15 and R-16; Orc-Codeteam REQUEST #1314 and #1333, 2026-11-04; SPEC-deck-look-2026-11-04.md)
+    - A halted or down team's old heartbeat is not named (its loop is off by design, and model's heartbeat alert reads up teams only).
+    - Not taken: (a) naming every team over 60 s (a halted team would make the fleet say trouble forever).
+177. **An agents row gives up description and swimlane width before cutting badges.** (Bob #1157 via R-15 and R-16; Orc-Codeteam REQUEST #1314 and #1333, 2026-11-04; SPEC-deck-look-2026-11-04.md)
+    - On a row with a badge the description gives up width first (down to 10 cells), then the swimlane (down to 8); if the row still exceeds the column, padding clips its end with `…`. The 53-column dock cannot hold a 22-cell description, a 16-cell lane, the timer and ` waits on finished child `.
+    - The description and lane reductions are computed once for the displayed agents group from its widest badges plus session suffix, then applied to every row so all lanes share one axis (R3). Where even the floors cannot hold a row's badges, that row's end is cut.
+    - Not taken: (a) a second line for the badges (more rows per agent; the spec keeps one row each); (b) cutting the badge (the flag is the point of the row).
+178. **The focus box stays on screen when the room holds it.** (Bob #1157 via R-15 and R-16; Orc-Codeteam REQUEST #1314 and #1333, 2026-11-04; SPEC-deck-look-2026-11-04.md; change review rework 1)
+    - With a height at >= 120, the focus box is at the top of the dock. Under 120, the middle puts the whole focus box first, then the team-box stack windowed on the cursor row, then as much of the remaining dock as fits. Without a height, the one-column order remains the left stack followed by the dock (R1).
+    - Not taken: (a) a scroll key for the dock (the spec adds no keys); (b) shrinking every dock panel to a share of the room (boxes of one row each read as noise).
+179. **Focus flags and held mail wrap instead of clipping.** (Bob #1157 via R-15 and R-16; Orc-Codeteam REQUEST #1314 and #1333, 2026-11-04; SPEC-deck-look-2026-11-04.md; change review rework 1)
+    - The `flags` line continues its flag words on as many lines as needed, indented under the first word; the mail line wraps too when held makes it too long (R2).
+    - Not taken: (a) one flag per line always (most sessions have none or one); (b) clipping (loses flags SPEC-deck lists).
+180. **Build job rows put urgent status before timing and the worktree.** (Bob #1157 via R-15 and R-16; Orc-Codeteam REQUEST #1314 and #1333, 2026-11-04; SPEC-deck-look-2026-11-04.md; change review rework 1)
+    - A queued row puts its hold immediately after `team · session`, before waiting and start; a running row keeps `pid gone` immediately after `team · session`. The optional worktree tail stays last and has the lowest retention priority (R4).
+    - Not taken: (a) widening the dock (the spec fixes 53 at 120); (b) wrapping job rows (twice the rows for a long queue).
+181. **Fixed-width rows budget space for required fields before optional fields.** (Bob #1157 via R-15 and R-16; Orc-Codeteam REQUEST #1314 and #1333, 2026-11-04; SPEC-deck-look-2026-11-04.md; change review rework 2)
+    - Required fields are retained, but can be clipped at the row end if they exceed its width; selected names and path tails are capped with `…`. Optional fields show whole or are omitted, and a field after an omitted one is still tried. Box bodies are 49 cells in the dock, 62 in a team box at 120, `(width-54-1)//2 - 4` in a team box at >= 180, and width - 4 in one column.
+    - Running jobs require `●`, team (cap 8), ` · `, session (cap 10), `pid gone` when applicable, and timer. Optional fields display as kind, cost, worktree tail (cap 10), giving way in reverse order. Queued jobs require position, team and session at the same caps, hold when set, and wait; optional start then worktree tail (cap 10) display in that order, with the tail giving way first.
+    - Waits rows require every field. Box right captions beat titles: titles are cut with `…` down to 8 cells before captions are cut. In the focus title the name gives way before the model; focus effort and role are required, team optional. Session-row badges, age, pips, percentage and cost are required; the name column shrinks to a 12-cell floor to fit the badge.
+    - Halted rows require the name (cap 10), state, loop-off age or `never started`, and waiting mail. DISK worktree rows require path tail (cap 14), size and build parts, largest first; parts wrap onto continuation rows through an opt-in field-layout mode, while other rows retain their one-row contract.
+    - The header requires CODETEAM DECK, UP, HALTED, ALERTS, team filter and source errors; the clock and LANES WORKING are optional, the latter giving way first. Under 120, the last field may be cut with `…` when the required fields cannot all fit.
+    - The widths come from the box a row sits in, not from the screen: `_builds(builds)` (a fixed signature, no width) returns every field, and the BUILDS box lays its rows out against its own body, so a job row drops its optional fields at 49 cells in the dock and keeps them in a wider one-column box.
+    - Not taken: (a) per-screen computed widths (`_builds` takes no width); (b) wrapping rows in general (job rows stay single-line; DISK parts, focus mail and flags opt in to wrapping); (c) cutting optional fields mid-way (half a number reads as a wrong number).
+182. **The middle region preserves the cursor window before the focus and dock.** (Bob #1157 via R-15 and R-16; Orc-Codeteam REQUEST #1314 and #1333, 2026-11-04; SPEC-deck-look-2026-11-04.md; change review rework 2)
+    - With a height under 120, reserve `k = min(room, 3)` rows for the cursor and neighbours, then show the focus base whole or not at all, expanded detail trimmed with a final `+n more`, and the rest of the dock as room allows. The cursor row stays visible whenever the middle has at least one row.
+    - At >= 120 the dock shows the focus base whole or absent, then trimmed detail with `+n more`, then the remaining dock as room allows. A box is never cut open; boxes that do not fit whole are omitted, except team boxes windowed by rows.
+    - Under 120 the team window gets its `k` rows plus whatever the focus box and the rest of the dock leave, so on a short narrow screen the window can be three rows.
+    - Not taken: (a) letting the focus box win over the cursor row (the cursor can vanish); (b) cutting a box open (a box without its bottom reads as broken).
+183. **Queue and waits rows use compact time labels.** (Bob #1157 via R-15 and R-16; Orc-Codeteam REQUEST #1314 and #1333, 2026-11-04; SPEC-deck-look-2026-11-04.md; change review rework 2)
+    - A queued job says `wait <dur>`; the waits row says `med <dur>` and `max <dur>`, leaving more room for values in the 49-cell dock body.
+    - Not taken: (a) `waiting` and `median` (the worst-case row does not fit 49 cells).
+184. **The same field layout covers the deck's other fixed-width rows.** (Bob #1157 via R-15 and R-16; Orc-Codeteam REQUEST #1314 and #1333, 2026-11-04; SPEC-deck-look-2026-11-04.md; change review rework 2)
+    - The warm and largest rows' path tails are required and capped at 14 (`PATH_CAP`); the alert row's team column is capped at 10 with a gap.
+    - Legend, key-line and class-chip items, and the log's `from` and `to` entries, are each shown whole or left out; the log's entries are separated by two spaces, so a left-out first entry leaves no stray `·`.
+    - A badge carries its own leading gap.
+    - Not taken: (a) a cap per row written out by hand (the same clipping bug comes back in the next row written); (b) cutting list items mid-name (a cut name reads as another session).
+185. **Cut lists end with a count of rows not shown.** (Bob #1157 via R-15 and R-16; Orc-Codeteam REQUEST #1314 and #1333, 2026-11-04; SPEC-deck-look-2026-11-04.md; change review rework 3)
+    - A cut list ends `+n more` in dim, where n is the number of rows not shown. One shared helper serves focus detail and `_stack` for unboxed lists. The agents list is dropped if fewer than 2 rows remain after any preceding gap; boxes stay whole or absent.
+    - Not taken: (a) dropping the agents list whole (a session's subagents vanish); (b) shrinking the BUILDS, log and DISK boxes to make room (boxes are whole or absent).
