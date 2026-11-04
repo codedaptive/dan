@@ -1,25 +1,29 @@
 #!/usr/bin/env python3
-"""Compile slots. `swift`, `cargo` and `xcodebuild` in codeteam's bin (first on every
-session's PATH) run their build and test commands through here: a command
-takes one of CODETEAM_COMPILE_SLOTS slots (default 4), waits its turn in
-first-come order when all are taken, then runs the real tool. The slot is
-a file lock held by the running tool, so it frees itself when the tool exits.
-The process that takes a slot also writes one JSON line into the slot file (who holds it, for which
-worktree), so the deck can read holders without lsof; the write is best effort (team/settled.md S-15)."""
-import fcntl, json, os, sys, time
+"""Build queue client. `swift`, `cargo` and `xcodebuild` in codeteam's bin (first on every session's PATH) run
+their build and test commands through here. A gated command writes a slot job file into the build queue
+(settled S-16), makes sure the queue's runner (bin/codeteam-buildq) is running, and waits until the runner marks
+the job running: that is its turn, and the runner decides it (class shares, load, a worktree still being warmed).
+Then it sets CODETEAM_SLOT_HELD and execs the real tool, so the tool keeps this process's pid, which the job file
+names and the deck reads. A command that is not gated, or that already holds a turn (CODETEAM_SLOT_HELD, or
+CODETEAM_BUILDQ_TICKET inside a job the runner started), runs at once and writes nothing.
+The queue never blocks a build for good: if its folder is unwritable, the runner cannot be started or has gone
+quiet, or anything on the queue path raises, the build runs now and says why on stderr."""
+import contextlib, fcntl, json, os, secrets, subprocess, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SLOTS = int(os.environ.get("CODETEAM_COMPILE_SLOTS", "4"))
-# Jobs per slot (Bob, 2026-11-02): a slot is one tool call, and each tool defaults to one job per core (18), so four
-# slots were 70+ compilers and the Mac ran out of memory (127 of 128 GB, 35 GB compressed) with half the CPU idle.
-# Every gated tool, warm builds included, gets this many parallel jobs unless the caller already set it.
+# Jobs per build (Bob, 2026-11-02): a build is one tool call, and each tool defaults to one job per core (18), so four
+# concurrent builds were 70+ compilers and the Mac ran out of memory (127 of 128 GB, 35 GB compressed) with half the CPU
+# idle. Every gated tool, warm builds included, gets this many parallel jobs unless the caller already set it.
 JOBS = int(os.environ.get("CODETEAM_JOBS_PER_SLOT", "4"))
-RUN = Path(os.environ.get("CODETEAM_SLOT_DIR", str(HERE.parent / "run" / "slots")))
 GATED = {
     "swift": {"build", "test", "run"},
     "cargo": {"build", "b", "test", "t", "check", "c", "run", "r", "clippy", "bench"},
 }
+
+
+class QueueUnavailable(Exception):
+    """The queue cannot give this build a turn; the message is the reason printed to the user."""
 
 
 def real_tool(name):
@@ -54,75 +58,11 @@ def subcommand(name, args):
     return ""
 
 
-def alive(pid):
-    try:
-        os.kill(pid, 0)
-        return True
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-
-
-def queue_position(me):
-    """1-based place among live waiters, oldest first."""
-    waiters = []
-    for f in (RUN / "queue").glob("*"):
-        try:
-            stamp, pid = f.name.split("-")
-            if alive(int(pid)):
-                waiters.append((int(stamp), int(pid), f))
-            else:
-                f.unlink(missing_ok=True)
-        except ValueError:
-            continue
-    waiters.sort()
-    return 1 + [w[2] for w in waiters].index(me)
-
-
-def take_slot():
-    for i in range(SLOTS):
-        fd = os.open(RUN / f"slot{i}", os.O_CREAT | os.O_RDWR, 0o644)
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            os.set_inheritable(fd, True)
-            return fd
-        except BlockingIOError:
-            os.close(fd)
-    return None
-
-
-def wait_for_warm():
-    """A worktree codeteam is still warming (worktree-create.py runs `make warm` detached and holds the worktree's
-    warm lock until it ends): a build there waits for it, then reuses its work instead of racing it (2026-10-29).
-    The warm's own builds carry CODETEAM_WARMING and never wait. It only takes the flock: the holder record the
-    hook writes into the lock file (settled S-15) is for the deck, and this never reads it."""
-    if os.environ.get("CODETEAM_WARMING"):
-        return
-    import subprocess
-    gd = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-dir"], capture_output=True, text=True).stdout.strip()
-    lock = Path(gd) / "codeteam-warm.lock" if gd else None
-    if not lock or not lock.exists():
-        return
-    fd = os.open(lock, os.O_RDWR)
-    try:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            print("This worktree is still being warmed (codeteam's make warm, started when it was created). "
-                  "Waiting for it; this build then reuses its work.", file=sys.stderr, flush=True)
-            fcntl.flock(fd, fcntl.LOCK_EX)
-            print("Warm finished. Starting.", file=sys.stderr, flush=True)
-    finally:
-        os.close(fd)
-
-
 def cargo_target():
     """A team that sets CODETEAM_CARGO_TARGET=1 builds Rust into <worktree>/cargo-target, the folder codeteam's
     warm clones into new worktrees and its sweep empties when a worktree goes idle (2026-10-31: tessera's builds
     went to target/, which neither knows, and 30 of them filled the disk). Set only when nothing chose one."""
     if os.environ.get("CODETEAM_CARGO_TARGET") == "1" and not os.environ.get("CARGO_TARGET_DIR"):
-        import subprocess
         top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
         if top:
             os.environ["CARGO_TARGET_DIR"] = os.path.join(top, "cargo-target")
@@ -131,7 +71,6 @@ def cargo_target():
 def build_worktree():
     """The git top level of the build's folder, or None when it cannot be told. Never raises and gives up
     after 2 seconds, because this runs on every gated build."""
-    import subprocess
     try:
         top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,
                              timeout=2)
@@ -140,20 +79,158 @@ def build_worktree():
         return None
 
 
-def write_holder(fd, name, worktree):
-    """Writes the holder record (team/settled.md S-15) over the slot file's contents through the slot fd the
-    caller already holds: the deck reads it instead of running lsof. Best effort: the record is a courtesy to
-    the deck, so a failed write must never fail or block the build. The write itself is one truncate and one
-    pwrite on the fd; it adds no open, lock or wait. Nothing clears the record: the deck tells a stale
-    record from a live one by whether its pid is alive."""
+def queue_dir():
+    return Path(os.environ.get("CODETEAM_QUEUE_DIR") or HERE.parent / "run" / "queue")
+
+
+@contextlib.contextmanager
+def queue_lock(q):
+    """Q/.lock, held only for one read-modify-write of a job file, never across a wait or a build: the runner
+    takes the same lock for its own edits."""
+    fd = os.open(str(q / ".lock"), os.O_CREAT | os.O_RDWR, 0o600)
     try:
-        team = next((p for p in Path(worktree).parts if p.startswith("team-")), None) if worktree else None
-        record = {"pid": os.getpid(), "team": team, "session": os.environ.get("CODETEAM_SESSION") or None,
-                  "worktree": worktree, "tool": name, "since": int(time.time())}
-        os.ftruncate(fd, 0)
-        os.pwrite(fd, (json.dumps(record) + "\n").encode(), 0)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+def store_job(q, ticket, job):
+    """Writes the job file whole and atomically, 0600 like every file in Q: a run job in the same folder
+    holds its submitter's whole environment. The caller holds queue_lock."""
+    tmp = q / f".{ticket}.json.tmp"
+    with os.fdopen(os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+        json.dump(job, f)
+    os.replace(str(tmp), str(q / f"{ticket}.json"))
+
+
+def warm_lock():
+    """The worktree's warm lock file when it exists, for the runner to hold the build until the warm that holds it
+    ends. The warm's own builds (CODETEAM_WARMING) never wait for themselves. Never raises: it runs on every
+    gated build."""
+    if os.environ.get("CODETEAM_WARMING"):
+        return None
+    try:
+        gd = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-dir"], capture_output=True,
+                            text=True, timeout=2)
+        lock = Path(gd.stdout.strip()) / "codeteam-warm.lock"
+        return str(lock) if gd.returncode == 0 and gd.stdout.strip() and lock.exists() else None
     except Exception:
-        pass
+        return None
+
+
+def write_job(q, name, args):
+    worktree = build_worktree()
+    ticket = time.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(3)
+    job = {"ticket": ticket, "kind": "slot", "class": "dev", "key": f"slot {name}", "command": [name, *args],
+           "worktree": worktree, "env": {}, "session": os.environ.get("CODETEAM_SESSION") or None,
+           "team": next((p for p in Path(worktree).parts if p.startswith("team-")), None) if worktree else None,
+           "submitted": time.time(), "started": None, "finished": None, "pid": os.getpid(), "state": "queued",
+           "record": None, "cost": None, "estimated_start": None, "warm_lock": warm_lock(), "test_flags": [],
+           "tool": name, "record_mtime": None, "exit": None, "result": None, "reason": None, "fallback": False,
+           "position": None}
+    q.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with queue_lock(q):
+        store_job(q, ticket, job)
+    return q / f"{ticket}.json"
+
+
+def runner_alive(q):
+    """The runner holds Q/.runner.lock for its whole life, so a lock this probe can take means none runs."""
+    fd = os.open(str(q / ".runner.lock"), os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    finally:
+        os.close(fd)
+    return False
+
+
+def ensure_runner(q):
+    """Starts the runner when none holds the lock and waits for it to come alive. Returns the time before which
+    an old heartbeat file means only that the runner has not written its first beat yet."""
+    if runner_alive(q):
+        return 0.0
+    runner = os.environ.get("CODETEAM_BUILDQ") or str(HERE / "codeteam-buildq")
+    # Started through a shell that backgrounds it and exits, so the runner is reparented to init at once. A runner
+    # that stayed this process's child would be a child of the build tool this process becomes, and a kill of that
+    # build's tree (a slot timeout) would take the runner and every team's running jobs with it.
+    subprocess.Popen(["/bin/sh", "-c", '"$@" </dev/null >>"$CODETEAM_BUILDQ_LOG" 2>&1 &', "sh", runner], cwd="/",
+                     env=dict(os.environ, CODETEAM_BUILDQ_LOG=str(q.parent / "buildq.log")), start_new_session=True).wait()
+    wait = float(os.environ.get("CODETEAM_BUILDQ_START_WAIT", "10"))
+    deadline = time.time() + wait
+    while time.time() < deadline:
+        if runner_alive(q):
+            return deadline
+        time.sleep(0.02)
+    raise QueueUnavailable(f"the runner did not come alive within {wait:g} s")
+
+
+def heartbeat_age(q):
+    try:
+        return time.time() - json.loads((q.parent / "queue-runner.json").read_text())["beat"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return float("inf")
+
+
+def wait_in_queue(q, jf, quiet_until):
+    """Polls the job file until the runner marks it running. The runner writes the job's place among the queued
+    dev jobs (a place of 1 is next in line and says nothing) and a hold of "warm" while the worktree's warm runs."""
+    tick = float(os.environ.get("CODETEAM_BUILDQ_TICK", "1.0"))
+    stale = float(os.environ.get("CODETEAM_BUILDQ_STALE", "60"))
+    told, warned = None, False
+    while True:
+        job = json.loads(jf.read_text())
+        if job["state"] == "running":
+            os.chmod(str(jf), 0o600)    # the runner writes job files 0600 too; this keeps the file private whatever wrote it
+            break
+        if job["state"] != "queued":
+            raise QueueUnavailable(f"the runner ended the job ({job['state']})")
+        if job.get("hold") == "warm" and not warned:
+            print("This worktree is still being warmed (codeteam's make warm, started when it was created). "
+                  "Waiting for it; this build then reuses its work.", file=sys.stderr, flush=True)
+            warned = True
+        place = job.get("position")
+        if place and place > 1 and place != told:
+            print(f"The build queue is full: you are number {place} among dev jobs.", file=sys.stderr, flush=True)
+            told = place
+        if time.time() > quiet_until and heartbeat_age(q) > stale:
+            raise QueueUnavailable(f"the runner has been quiet for over {stale:g} s")
+        time.sleep(tick)
+    if told is not None or warned:
+        print("A build share is free. Starting.", file=sys.stderr, flush=True)
+
+
+def claim_fallback(q, jf, why):
+    """Compare-and-swap under the queue lock: this build takes its own turn only while the runner has not granted
+    one. Returns the state the job was in before, so a caller finding "running" runs as the granted turn."""
+    with queue_lock(q):
+        job = json.loads(jf.read_text())
+        before = job["state"]
+        if before == "queued":
+            job.update(state="running", started=time.time(), fallback=True, reason=f"fallback: {why}", position=None)
+            store_job(q, job["ticket"], job)
+        return before
+
+
+def wait_for_turn(name, args):
+    q = queue_dir()
+    jf = None
+    try:
+        jf = write_job(q, name, args)
+        wait_in_queue(q, jf, ensure_runner(q))
+    except Exception as e:
+        why = str(e) if isinstance(e, QueueUnavailable) else f"{type(e).__name__}: {e}"
+        granted = False
+        if jf:
+            try:
+                granted = claim_fallback(q, jf, why) == "running"
+            except Exception:
+                pass
+        if not granted:
+            print(f"codeteam-slot: build queue unavailable ({why}); running the build now", file=sys.stderr,
+                  flush=True)
 
 
 def with_jobs(name, args):
@@ -175,33 +252,9 @@ def main():
         args = with_jobs(name, args)
     if name == "cargo":
         cargo_target()
-    if os.environ.get("CODETEAM_SLOT_HELD") or not gated(name, args):
+    if os.environ.get("CODETEAM_SLOT_HELD") or os.environ.get("CODETEAM_BUILDQ_TICKET") or not gated(name, args):
         os.execv(tool, [tool, *args])
-    wait_for_warm()
-    worktree = build_worktree()     # before the queue, so the git call (2 s at most) runs while no slot is held
-    (RUN / "queue").mkdir(parents=True, exist_ok=True)
-    me = RUN / "queue" / f"{time.time_ns()}-{os.getpid()}"
-    me.touch()
-    told, fd = None, None
-    try:
-        while fd is None:
-            pos = queue_position(me)
-            if pos <= SLOTS:
-                fd = take_slot()
-            if fd is None:
-                place = pos
-                if place != told:
-                    words = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight"]
-                    n = words[SLOTS] if SLOTS < len(words) else str(SLOTS)
-                    print(f"The {n} active compile slots are full. You are number {place} in the queue.",
-                          file=sys.stderr, flush=True)
-                    told = place
-                time.sleep(2)
-    finally:
-        me.unlink(missing_ok=True)
-    if told is not None:
-        print("A compile slot is free. Starting.", file=sys.stderr, flush=True)
-    write_holder(fd, name, worktree)
+    wait_for_turn(name, args)
     os.environ["CODETEAM_SLOT_HELD"] = "1"
     os.execv(tool, [tool, *args])
 

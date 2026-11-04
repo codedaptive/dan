@@ -21,9 +21,19 @@ WARM_FROM   ?= $(or $(CODETEAM_SWT),$(EXCHANGE))
 # (BUILD-REBUILD 2.2/2.3, 2026-10-23).
 WARM_DIRS   ?= cargo-target
 # The code index (CodeGraph) follows each worktree by itself: no warm step (graft retired 2026-10-29).
-# zone-test options (zone-tool test --help): empty runs as before. Planned default:
-# --cached --single --timeout 5400. Override one run with `make zone-test ZONE_TEST_FLAGS=`.
+# zone-test options (zone-tool test --help): empty runs as before. Override one run with
+# `make zone-test ZONE_TEST_FLAGS=...`.
 ZONE_TEST_FLAGS ?=
+# Both targets submit their run to the build queue (zone-tool job submit): the runner starts it when its
+# class has a share free and the machine is not busy. CLASS picks the class (full, post, pre, dev); each
+# target has its own default, below. ZONE_JOB_WAIT is how long make waits for the result, in seconds; a
+# job still waiting then makes the recipe fail with zone-tool's exit 4 (make reports "Error 4") and print the
+# `zone-tool job wait <ticket>` that continues the wait. The wait must end before the caller's shell kills
+# make, so `auto` (the default) takes the shell limit from BASH_DEFAULT_TIMEOUT_MS (codeteam sessions set it
+# to 30 minutes) less a minute, and 100 s when it is unset (Claude Code's own limit is 120 s). A number of
+# seconds sets it; 0 waits until the job is done (gates and scripts).
+CLASS ?=
+ZONE_JOB_WAIT ?= auto
 
 .PHONY: zone-test zone-test-one zone-test-status warm
 
@@ -45,10 +55,12 @@ ZONE_TEST_SALT = $(if $(ZONE_ROOT_MAKEFILE),,--salt "owns=$(CODETEAM_OWNS)")
 
 zone-test:
 	@test -n "$(ZONE)" || { echo "zone-test: set CODETEAM_ZONE"; exit 2; }
-	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(ZONE_TOOL) test $(ZONE_TEST_SALT) $(ZONE_TEST_FLAGS) -- sh -c '$(ZONE_TEST)'
+	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(ZONE_TOOL) job submit --class $(or $(CLASS),full) --wait $(ZONE_JOB_WAIT) $(ZONE_TEST_SALT) $(ZONE_TEST_FLAGS) -- sh -c '$(ZONE_TEST)'
 
 # One package or a filter, through the same record and lock: a repeat on unchanged
-# code answers from its record. make zone-test-one DIR=<pkg> [SWIFT_TEST_ARGS=...] [CARGO_TEST_ARGS=...]
+# code answers from its record. make zone-test-one DIR=<pkg> [SWIFT_TEST_ARGS=...] [CARGO_TEST_ARGS=...] [CLASS=...]
+# Class dev by default (the first class to hold back when the machine is busy); CLASS=pre or CLASS=post
+# queues the run in that class instead.
 # --scope: the record stands until something DIR's tests can touch changes (Bob, 2026-11-01).
 # The default ZONE_TEST_ONE_CMD runs the repo's test-one: the repo Makefile's, or zone.mk's own (below)
 # in a repo with none; a team may set ZONE_TEST_ONE_CMD instead.
@@ -71,7 +83,7 @@ ZONE_TEST_ONE_FLAGS ?= --cached --single --timeout 5400
 ZONE_TEST_ONE_CMD ?= $(MAKE) --no-print-directory test-one DIR=$(DIR)
 zone-test-one:
 	@test -n "$(DIR)" || { echo "zone-test-one: set DIR"; exit 2; }
-	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(ZONE_TOOL) test --key "$(ZONE_TEST_ONE_KEY)" --scope "$(DIR)" $(ZONE_TEST_ONE_FLAGS) -- sh -c '$(ZONE_TEST_ONE_CMD)'
+	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(ZONE_TOOL) job submit --class $(or $(CLASS),dev) --wait $(ZONE_JOB_WAIT) --key "$(ZONE_TEST_ONE_KEY)" --scope "$(DIR)" $(ZONE_TEST_ONE_FLAGS) -- sh -c '$(ZONE_TEST_ONE_CMD)'
 
 zone-test-status:
 	@cd $(ZONE_ROOT) && $(ZONE_TOOL) test-status

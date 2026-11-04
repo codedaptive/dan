@@ -6,6 +6,28 @@ supplies `test-one`, which finds the Python and shell tests described below; `DI
 `CODETEAM_OWNS`; an owned file runs only if it is a test by name, and with `CODETEAM_OWNS` empty `DIR=.` is refused.
 In a repo with its own Makefile, that Makefile's `test-one` decides.
 
+Both targets go through the build queue (`zone/docs/build-queue.md`): the run is a job the runner starts when its class
+has a share free, and make waits `ZONE_JOB_WAIT` seconds for it (default `auto`: the session's shell limit minus a minute,
+1740 s where `BASH_DEFAULT_TIMEOUT_MS` is 1800000, else 100 s; `INTERFACE.md` has the rule). A
+job still queued or running then makes the recipe fail with zone-tool's exit 4 (make reports "Error 4") and print, as its last line,
+`WAITING: zone-tool job wait <ticket>`. That is not a test failure: run that one line (`zone-tool job wait <ticket>
+--max 540`, exit 0 and the record when done, 4 and the same line while waiting) until it answers. `ZONE_JOB_WAIT=0`
+waits until the job is done (gates and scripts); `CLASS=full|post|pre|dev` picks the class (`zone-test-one` defaults to
+`dev`, `zone-test` to `full`). A repeat on unchanged code is answered from its record without queueing. Make succeeds for a
+PASS and fails ("Error 1") for a test that ran and failed. If the queue is unavailable, the test runs in the foreground and stderr says so.
+
+The queue's own tests are shell scripts under `zone/tests/`, each with its own scratch queue, runner (or a fake one) and
+repo, and none touches `run/queue`. Nothing on the queue path (the runner, `zone-tool job`, `codeteam-slot`) calls `tmutil`: every test that runs the runner, `zone-tool` or `codeteam-slot` puts a stub `tmutil` first on the
+PATH it gives them, as a guard, so no test can reach the real one.
+`buildq-sched.sh` (order, budget, cost, load, swap, warm lock, the `hold` field, modes, a malformed config or job file,
+`env` kept in every state, a too-big number in queue.toml, a child that leaves no fresh record or answers from a record,
+fifty finished files), `buildq-restart.sh` (a dead runner, adopted and broken jobs, pruning, slot-timeout including
+`test-without-building`, a timeout on a build that started the runner, adopted jobs answered from a record, `env` kept in every
+state), `buildq-plist.sh` (the launchd
+file), `buildq-e2e.sh` (the real runner with `zone-tool job` and `codeteam-slot`), `zone-job.sh` and `zone-job-mk.sh`
+(the verbs and the make targets), `slot-queue.sh` and `slot-record.sh` (`codeteam-slot`), `warm-lock-record.sh` (the
+warm lock record). They carry `# slow:` reasons where they wait out real jobs or runner exits.
+
 ## Swift
 
 - Framework: Swift Testing (kits and libs), XCTest (GUI)

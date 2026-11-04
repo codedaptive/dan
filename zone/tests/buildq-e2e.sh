@@ -1,0 +1,207 @@
+#!/bin/bash
+# slow: each step waits out a real runner's one-second idle exit, and the jobs sleep 1 to 2 s, so the last run took 14 s wall, 2.5 s of CPU, at load 37 on 18 CPUs
+# zone/tests/buildq-e2e.sh: the real runner, `zone-tool job` and codeteam-slot together, on a scratch git repo
+# (SPEC-build-queue acceptance 1, 2 and 7; contract sections 4 and 5). Every command runs under env -i with the stub
+# PATH and the scratch queue: no live queue or record is touched.
+#  1. (acceptance 1) budget 1: a `job wait --max 1` loop on the second of two short jobs gets WAITING (4) while it is
+#     queued, then DONE (0) with the record's summary line and the job's output.
+#  2. (acceptance 2) the submitter, killed while it waits, leaves its job running: the job finishes with a PASS record.
+#  3. (acceptance 7) a repeat on unchanged code, `job submit --cached`, prints what `zone-tool test --cached` prints,
+#     exits 0 and writes no job file.
+#  4. A gated `cargo build` through codeteam-slot outside a job writes a slot job file (kind slot, class dev), and the
+#     tool runs with CODETEAM_SLOT_HELD=1 and exits 0.
+#  5. The same build inside a job (a run job whose command calls codeteam-slot) passes straight through: no slot job
+#     file is written, and the tool runs under the job's ticket.
+#  6. Bob Q-18: a run job the real runner starts keeps its env while it runs and once it is done.
+# Time Machine is never touched: a stub tmutil (first on PATH) records its argv and exits 0.
+set -u
+here="$(cd "$(dirname "$0")/../.." && pwd)"
+zt="$here/bin/zone-tool"
+slot="$here/bin/codeteam-slot"
+runner="$here/bin/codeteam-buildq"
+py=/opt/homebrew/bin/python3
+tmp="$(cd "$(mktemp -d)" && pwd -P)"
+repo="$tmp/repo"
+path="$tmp/stub:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+fail=0
+ok()  { echo "ok   $1"; }
+bad() { echo "FAIL $1: $2"; fail=1; }
+
+cleanup() {
+  pkill -f "$tmp/" 2>/dev/null
+  "$py" -I -c 'import json, os, signal, sys
+try:
+    os.kill(json.load(open(sys.argv[1]))["pid"], signal.SIGTERM)
+except Exception:
+    pass' "$tmp/run/queue-runner.json" 2>/dev/null
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+mkdir -p "$tmp/stub" "$tmp/slots" "$tmp/run/queue" "$repo"
+printf 'budget = 1\n' > "$tmp/run/queue.toml"
+printf '0.5\n0\n' > "$tmp/load"
+# The stub tmutil (first on PATH) records its argv and exits 0; no run touches the real Time Machine settings.
+cat > "$tmp/stub/tmutil" <<SH
+#!/bin/sh
+printf '%s\n' "\$*" >> "$tmp/tmutil.log"
+exit 0
+SH
+chmod +x "$tmp/stub/tmutil"
+# The stub cargo: records what ran, and the ticket it ran under.
+cat > "$tmp/stub/cargo" <<SH
+#!/bin/sh
+echo "cargo ran held=\${CODETEAM_SLOT_HELD:-unset} ticket=\${CODETEAM_BUILDQ_TICKET:-unset}" >> "$tmp/cargo.mark"
+SH
+chmod +x "$tmp/stub/cargo"
+
+# The environment every command here runs in: the stub PATH, the scratch queue, a 0.05 s tick and a
+# one-second idle exit for the runner, and the scratch load file.
+ENVLIST="PATH=$path HOME=$tmp CODETEAM_SESSION=s-e2e CODETEAM_QUEUE_DIR=$tmp/run/queue CODETEAM_BUILDQ=$runner CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=1 CODETEAM_BUILDQ_LOAD_FILE=$tmp/load CODETEAM_SLOT_DIR=$tmp/slots GIT_AUTHOR_NAME=frey GIT_AUTHOR_EMAIL=frey@example.invalid GIT_COMMITTER_NAME=frey GIT_COMMITTER_EMAIL=frey@example.invalid"
+# ztool ARGS: zone-tool in the scratch repo. EXEC=exec makes it replace the calling subshell, so $! is its pid.
+ztool() { ${EXEC:-} env -i $ENVLIST "$zt" "$@"; }
+slotrun() { env -i $ENVLIST "$slot" "$@"; }
+g() { env -i PATH="$path" HOME="$tmp" GIT_AUTHOR_NAME=frey GIT_AUTHOR_EMAIL=frey@example.invalid GIT_COMMITTER_NAME=frey GIT_COMMITTER_EMAIL=frey@example.invalid git -C "$repo" "$@"; }
+# jobsum: one line per job file in the scratch queue: kind, class, ticket.
+jobsum() {
+  "$py" -I -c 'import glob, json, sys
+for f in glob.glob(sys.argv[1] + "/*.json"):
+    try:
+        d = json.load(open(f))
+    except ValueError:
+        continue
+    print(d.get("kind"), d.get("class"), d.get("ticket"))' "$tmp/run/queue"
+}
+# jf TICKET: prints the job file's state, then its env as JSON with sorted keys ("-" when the file has no env key).
+jf() {
+  "$py" -I -c 'import json, sys
+d = json.load(open(sys.argv[1]))
+print(d.get("state"), json.dumps(d["env"], sort_keys=True) if "env" in d else "-")' "$tmp/run/queue/$1.json" 2>/dev/null
+}
+# in_state TICKET STATE: the job file is in STATE.
+in_state() { [ "$(jf "$1" | cut -d' ' -f1)" = "$2" ]; }
+# has TEXT FIXED: TEXT contains the fixed string FIXED.
+has() { printf '%s\n' "$1" | grep -qF "$2"; }
+# within SECS COMMAND...: retries COMMAND every 0.1 s until it succeeds or SECS have passed. The clock bounds it, not a
+# count: a sleep on a loaded machine can take several times its argument.
+within() {
+  local end=$(( $(date +%s) + $1 ))
+  shift
+  while ! "$@"; do
+    [ "$(date +%s)" -ge "$end" ] && return 1
+    sleep 0.1
+  done
+}
+# exited PID: PID is no longer running (a zombie child counts as exited).
+exited() {
+  case "$(ps -o stat= -p "$1" 2>/dev/null)" in
+    ""|Z*) return 0 ;;
+  esac
+  return 1
+}
+# findticket: sets t3 to the ticket of the job file whose key is e2e-two, once one exists.
+findticket() {
+  local f
+  f="$(grep -lF 'e2e-two' "$tmp"/run/queue/*.json 2>/dev/null | head -1)"
+  [ -n "$f" ] && t3="$(basename "$f" .json)"
+  [ -n "${t3:-}" ]
+}
+# ticket_or_exited: the submitter has made its job file, or it has exited.
+ticket_or_exited() { findticket || exited "$sub"; }
+
+cd "$repo" || exit 1
+g init -q
+printf 'hello\n' > "$repo/a.txt"
+g add a.txt
+g commit -q -m init
+
+# 1. Two short jobs on budget 1: the second waits behind the first, and a wait loop of --max 1 sees WAITING, then DONE.
+ztool job submit --class dev --key e2e-one-a -- sh -c 'sleep 1.2; echo first' >/dev/null
+t2="$(ztool job submit --class dev --key e2e-one-b -- sh -c 'sleep 0.2; echo second')"
+codes=""
+out=""
+rc=""
+i=0
+while [ "$i" -lt 12 ]; do
+  out="$(ztool job wait "$t2" --max 1)"
+  rc=$?
+  codes="$codes $rc"
+  [ "$rc" = 4 ] || break
+  i=$((i + 1))
+done
+case "$codes" in
+  *" 4"*) waited=yes ;;
+  *) waited=no ;;
+esac
+if [ "$waited" = yes ] && [ "$rc" = 0 ] && has "$out" "zone-test: PASS (exit 0); record " && has "$out" second; then
+  ok "1 job wait --max loop: WAITING (4) while queued, then DONE (0) with the record and output"
+else
+  bad "1 job wait --max loop: WAITING (4) while queued, then DONE (0) with the record and output" "codes [$codes], last output [$out]"
+fi
+
+# 2. The submitter is killed while it waits; the job still runs and records PASS.
+( EXEC=exec ztool job submit --class dev --key e2e-two --wait 0 -- sh -c 'sleep 1; echo survived' ) > "$tmp/e2.out" 2>&1 &
+sub=$!
+t3=""
+within 5 ticket_or_exited
+kill -9 "$sub" 2>/dev/null
+wait "$sub" 2>/dev/null
+out="$(ztool job wait "$t3" --max 8)"
+rc=$?
+if [ -n "$t3" ] && [ "$rc" = 0 ] && has "$out" survived && has "$out" "zone-test: PASS (exit 0); record "; then
+  ok "2 the job survives its submitter being killed: DONE with the PASS record and output"
+else
+  bad "2 the job survives its submitter being killed: DONE with the PASS record and output" "ticket [$t3], exit $rc, output [$out]"
+fi
+
+# 3. A repeat on unchanged code is answered at submit time: the same text as zone-tool test --cached, no job file.
+n1="$(ls "$tmp/run/queue" | wc -l | tr -d ' ')"
+cached="$(ztool job submit --cached --key e2e-two -- sh -c 'sleep 1; echo survived')"
+crc=$?
+direct="$(ztool test --cached --key e2e-two -- sh -c 'sleep 1; echo survived')"
+n2="$(ls "$tmp/run/queue" | wc -l | tr -d ' ')"
+if [ "$crc" = 0 ] && [ -n "$cached" ] && [ "$cached" = "$direct" ] && [ "$n1" = "$n2" ]; then
+  ok "3 a repeat on unchanged code is answered at submit time with no job file"
+else
+  bad "3 a repeat on unchanged code is answered at submit time with no job file" "exit $crc, submit [$cached], test --cached [$direct], job files $n1 then $n2"
+fi
+
+# 4. A gated cargo build outside a job takes a slot job: the job file is kind slot, class dev, and the tool runs held.
+slotrun cargo build
+rc4=$?
+if [ "$rc4" = 0 ] && grep -qF 'cargo ran held=1' "$tmp/cargo.mark" && jobsum | grep -q '^slot dev '; then
+  ok "4 a gated cargo build outside a job gets a slot job (dev) and runs held"
+else
+  bad "4 a gated cargo build outside a job gets a slot job (dev) and runs held" "exit $rc4, slot jobs [$(jobsum | grep '^slot ')]"
+fi
+
+# 5. The same build inside a run job passes straight through: no new slot job, and it runs under the job's ticket.
+s_before="$(jobsum | grep -c '^slot ')"
+t5="$(ztool job submit --class dev --key e2e-nested -- sh -c "$slot cargo build")"
+out5="$(ztool job wait "$t5" --max 8)"
+rc5=$?
+s_after="$(jobsum | grep -c '^slot ')"
+if [ -n "$t5" ] && [ "$rc5" = 0 ] && [ "$s_before" = "$s_after" ] && grep -qF "ticket=$t5" "$tmp/cargo.mark"; then
+  ok "5 a build inside a job passes straight through, under the job's ticket"
+else
+  bad "5 a build inside a job passes straight through, under the job's ticket" "job $t5, exit $rc5, output [$out5], slot jobs $s_before then $s_after"
+fi
+
+# 6. A real start: the job keeps its env while it runs and once it is done, the same env both times, with the
+#    session zone-tool was given (ENVLIST sets CODETEAM_SESSION=s-e2e).
+t6="$(ztool job submit --class dev --key e2e-six -- sh -c 'sleep 2; echo six')"
+within 5 in_state "$t6" running
+running_jf="$(jf "$t6")"
+out6="$(ztool job wait "$t6" --max 8)"
+rc6=$?
+done_jf="$(jf "$t6")"
+renv="${running_jf#running }"
+denv="${done_jf#done }"
+if [ "${running_jf%% *}" = running ] && [ "${done_jf%% *}" = done ] && [ "$renv" != - ] && [ "$renv" = "$denv" ] \
+  && has "$renv" '"CODETEAM_SESSION": "s-e2e"' && [ "$rc6" = 0 ]; then
+  ok "6 a run job the real runner starts keeps its env while running and once done, the same env both times"
+else
+  bad "6 a run job the real runner starts keeps its env while running and once done, the same env both times" "running [$running_jf], wait exit $rc6, done [$done_jf], output [$out6]"
+fi
+
+exit $fail

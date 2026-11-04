@@ -351,22 +351,107 @@ def _messages(teams, width):
     return [_c("MESSAGES", "bold")] + rows if rows else []
 
 
+def _val(x):
+    """A snapshot number as printed, or `?` when it is not one."""
+    return "?" if _num(x) is None else str(x)
+
+
+def _fixed(x, places):
+    return "?" if _num(x) is None else f"{x:.{places}f}"
+
+
+def _text(x):
+    """A snapshot field as printed; only None is `?`, so a 0 or an empty name shows as it is."""
+    return "?" if x is None else str(x)
+
+
+def _dicts(items):
+    """The dict entries of a list; anything else (a missing key, a wrong type, a junk entry) gives nothing."""
+    return [x for x in items if isinstance(x, dict)] if isinstance(items, list) else []
+
+
+def _g(x):
+    """A snapshot number in `:g` form (3.0 prints 3), the way `zone-tool job status` prints budget and limits; `?` when
+    it is not a number."""
+    return "?" if _num(x) is None else f"{x:g}"
+
+
+def _waits(c):
+    waits = c.get("waits")
+    return waits if isinstance(waits, dict) else {}
+
+
+def _active(c):
+    return bool(_dicts(c.get("running")) or _dicts(c.get("queued")) or _num(_waits(c).get("n")) or _num(c.get("broken")))
+
+
+def _hold(word, held, reading):
+    """` HOLD <word>` in yellow while the runner reports that hold. A hold needs its reading: with the number
+    unknown the header claims nothing about it."""
+    return _c(f" HOLD {word}", "yellow") if held is True and _num(reading) is not None else []
+
+
+def _runner_part(runner):
+    """The runner's part of the header. The numbers and words are the first line of `zone-tool job status`; a runner
+    that is not live gets no numbers, since collect reports none for it."""
+    if runner.get("state") != "live":
+        beat = f" (last beat {_dur(runner.get('beat_age_s'))} ago)" if runner.get("state") == "stale" else ""
+        return _c(f"  no live runner{beat}", "yellow")
+    return (_c(f"  budget {_g(runner.get('used'))}/{_g(runner.get('budget'))}"
+               f"  load {_fixed(runner.get('load'), 1)}/{_g(runner.get('load_max'))}"
+               f"  swap {_fixed(runner.get('swap'), 2)}/{_g(runner.get('swap_max'))}")
+            + _hold("dev", runner.get("swap_hold"), runner.get("swap"))
+            + _hold("load", runner.get("load_hold"), runner.get("load")))
+
+
+def _queue_header(queue, runner, unknown):
+    row = _c("BUILDS", "bold") + _runner_part(runner)
+    # `queue ?` rides on a panel that shows for another reason: a deck on a checkout with no queue folder stays quiet.
+    row += _c("  queue ?", "yellow") if queue.get("state") == "?" else []
+    return row + (_c(f"  unreadable {_count(unknown)}", "yellow") if unknown else [])
+
+
+def _running_row(job):
+    # The worktree is last so the width clip drops it first.
+    return (_c(f"    running  {_text(job.get('kind'))}  {_text(job.get('team'))}  {_text(job.get('session'))}  "
+               f"cost {_fixed(job.get('cost'), 1)}  {_dur(job.get('running_s'))}")
+            + (_c("  pid gone", "red") if job.get("pid_alive") is False else [])
+            + _c(f"  {_text(job.get('worktree'))}"))
+
+
+def _queued_row(job):
+    return (_c(f"    #{_text(job.get('position'))}  {_text(job.get('kind'))}  {_text(job.get('team'))}  "
+               f"{_text(job.get('session'))}  waiting {_dur(job.get('waiting_s'))}  "
+               f"start {_clock(job.get('estimated_start'))}")
+            + (_c(f"  held {job['hold']}", "yellow") if job.get("hold") else [])
+            + _c(f"  {_text(job.get('worktree'))}"))
+
+
+def _class_rows(c):
+    """A class's summary row, then its running jobs and its queued jobs in the order collect gave them."""
+    running, queued, waits = _dicts(c.get("running")), _dicts(c.get("queued")), _waits(c)
+    n = _num(waits.get("n")) or 0
+    span = f": median {_dur(waits.get('median_s'))} max {_dur(waits.get('max_s'))}" if n > 0 else ""
+    ceiling = "-" if c.get("ceiling") == 0 else _val(c.get("ceiling"))
+    row = _c(f"  {_text(c.get('class'))}  running {len(running)}/{ceiling}  guaranteed {_val(c.get('guaranteed'))}  "
+             f"queued {len(queued)}  waits {_g(waits.get('window_h'))}h {_count(n)}{span}")
+    broken = _num(c.get("broken")) or 0
+    row += _c(f"  broken {_count(broken)}", "red") if broken > 0 else []
+    return [row] + [_running_row(j) for j in running] + [_queued_row(j) for j in queued]
+
+
 def _builds(builds):
-    slots, queue = builds.get("slots") or [], builds.get("queue") or []
+    queue = builds.get("queue")
+    queue = queue if isinstance(queue, dict) else {}
+    runner = queue.get("runner") if isinstance(queue.get("runner"), dict) else {}
+    classes = [c for c in _dicts(queue.get("classes")) if _active(c)]
+    unknown = _num(queue.get("unknown")) or 0
     warms, largest = builds.get("warms") or [], builds.get("largest") or []
-    busy = [x for x in slots if x.get("state") != "free"]
-    if not (busy or queue or warms or largest):
+    if not (classes or unknown or runner.get("state") == "live" or warms or largest):
         return []
-    held = sum(1 for x in slots if x.get("state") == "held")
-    rows = [_c("BUILDS", "bold") + _c(f"  slots {held}/{len(slots)} held  queue {len(queue)}")]
-    for x in busy:
-        if x.get("state") == "held":
-            rows.append(_c(f"  slot{x.get('slot')}  {x.get('team') or '?'}  {x.get('session') or '?'}  {x.get('tool') or '?'}  "
-                           f"{_dur(x.get('for_s'))}  {x.get('worktree') or '?'}"))
-        else:
-            rows.append(_c(f"  slot{x.get('slot')}  ") + _unknown())
-    if queue:
-        rows.append(_c("  queue  " + "  ".join(f"pid {q.get('pid')} {_dur(q.get('waiting_s'))}" for q in queue)))
+    rows = [_queue_header(queue, runner, unknown)]
+    for c in classes:
+        rows += _class_rows(c)
     rows += [_c(f"  warm  {w.get('state') or '?'}  {_dur(w.get('elapsed_s'))}  {w.get('worktree') or '?'}") for w in warms]
     rows += [_c(f"  largest  {_gb(x.get('size_gb'))}  {x.get('part') or '?'}  {x.get('path') or '?'}", "dim") for x in largest]
     return rows

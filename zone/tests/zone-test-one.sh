@@ -2,6 +2,12 @@
 # zone/tests/zone-test-one.sh: zone.mk's test-one fallback and zone-tool test-one, in a
 # scratch repo with no Makefile, where zone.mk arrives only through MAKEFILES (as codeteam
 # loads it), and in a scratch repo whose own Makefile defines test-one.
+# The build queue (#1189) stays out of it: CODETEAM_QUEUE_DIR is scratch and CODETEAM_BUILDQ is
+# /nonexistent, so zone-test-one's job submit writes its job file in scratch, finds no runner, and runs
+# the test here in-process. ZONE_JOB_WAIT=0 makes make wait for it. The checks below
+# read the records and output, which are the same either way; zone-job.sh and zone-job-mk.sh test the queue.
+# Time Machine guard (zone/docs/TESTING.md): a stub tmutil first on PATH, so no check reaches the real Time Machine. This file
+# adds no check of the queue's own (the queue's checks are in zone-job.sh and zone-job-mk.sh).
 #  1. DIR=pkg (pytest passes): exit 0, record "one pkg owns=" PASS (repo A has no makefile, so keys end in owns=).
 #  2. DIR=shpkg (shpkg/tests/a.sh exits 0): record PASS.
 #  3. DIR=bad (pytest fails): non-zero exit, record FAIL, output names test_bad.
@@ -23,15 +29,16 @@
 #     environment, unchanged code: OWNS=pkg passes, pkg:bad runs again and fails naming
 #     test_bad, empty is refused naming CODETEAM_OWNS (no replayed PASS); each run writes
 #     .test-record.json (the suite record, not a keyed one) with salt "owns=<CODETEAM_OWNS>".
-# The outer session's make and zone variables are cleared first, so the live checkout's
-# zone.mk (MAKEFILES) and an outer DIR in MAKEFLAGS cannot leak into the scratch runs.
+# The outer session's make, zone and queue variables are cleared first, so the live checkout's
+# zone.mk (MAKEFILES), an outer DIR in MAKEFLAGS, and a job's own queue variables (CODETEAM_BUILDQ_TICKET,
+# CODETEAM_SLOT_HELD) cannot leak into the scratch runs.
 # ZONE_MK may be set from outside to run these checks against another zone.mk.
 # Over 5 s: each of the 22 checks is its own make -> zone-tool (a Python start plus a git
 # hash of the repo) -> make -> pytest or bash chain, so each record check sees its own
 # record; about 4 s of CPU in all, more wall time when the machine is loaded.
 set -u
 unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES DIR MAKEFILES CODETEAM_ZONE CODETEAM_OWNS \
-      ZONE ZONE_ROOT ZONE_TOOL ZONE_TEST ZONE_TEST_FLAGS
+      ZONE ZONE_ROOT ZONE_TOOL ZONE_TEST ZONE_TEST_FLAGS CODETEAM_BUILDQ_TICKET CODETEAM_SLOT_HELD
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 ZONE_MK="${ZONE_MK:-$here/zone/zone.mk}"
 export CODETEAM_HOME="$here"
@@ -41,6 +48,17 @@ export PYTHONDONTWRITEBYTECODE=1
 py=/opt/homebrew/bin/python3
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
+# Time Machine guard (zone/docs/TESTING.md): a stub tmutil first on PATH, so no check reaches the real Time Machine.
+mkdir -p "$tmp/stub"
+cat > "$tmp/stub/tmutil" <<'SH'
+#!/bin/sh
+echo "$*" >> "$TMUTIL_LOG"
+exit 0
+SH
+chmod +x "$tmp/stub/tmutil"
+export PATH="$tmp/stub:$PATH" TMUTIL_LOG="$tmp/tmutil.log"
+export CODETEAM_QUEUE_DIR="$tmp/run/queue" CODETEAM_BUILDQ=/nonexistent ZONE_JOB_WAIT=0 \
+       CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=1
 export GIT_CEILING_DIRECTORIES="$tmp"
 mk="$tmp/markers"; mkdir -p "$mk"   # markers live outside the repos: not part of the code hash
 fail=0

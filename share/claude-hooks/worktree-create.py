@@ -43,8 +43,8 @@ mark = common / "worktree-hook"; mark.mkdir(exist_ok=True)
 # coordinator starting a lead was deaf to its mail for the whole warm, up to the 840 s timeout (106 of 107 lead
 # starts with a warm held the session over a minute; none without). The hook takes the worktree's warm lock
 # and writes the holder record into it (below) before it returns, the detached warm holds the lock until done,
-# and codeteam-slot makes any build in that worktree wait for it, so the lead's first build reuses the warm's
-# work instead of racing it.
+# and the build queue's runner holds any build job of that worktree until the lock is free (codeteam-slot names
+# the lock in its job file), so the lead's first build reuses the warm's work instead of racing it.
 zone = os.environ.get("CODETEAM_ZONE", "")
 # Also any lane of a team that asks for it with CODETEAM_WARM=1, whole-repo lanes included (tessera, 2026-10-31:
 # its lanes are "." lanes, so no new worktree was ever warmed and each compiled from nothing).
