@@ -129,7 +129,12 @@ MCP_FILE = TOOL_DIR / "mcp.json"     # MCP servers every session gets
 SESSION_ENV_DEFAULTS = {"CLAUDE_CODE_FORK_SUBAGENT": "0",
                         # Bob, 2026-11-02: a build or test waiting its turn for a compile slot must not be killed by the
                         # Bash tool's 10-minute default; 30 minutes covers the queue plus the run.
-                        "BASH_DEFAULT_TIMEOUT_MS": "1800000", "BASH_MAX_TIMEOUT_MS": "3600000"}
+                        "BASH_DEFAULT_TIMEOUT_MS": "1800000", "BASH_MAX_TIMEOUT_MS": "3600000",
+                        # 2026-11-04: render fullscreen whatever happened before. Claude Code turns fullscreen off
+                        # machine-wide after two sessions crash before their first 10 s (the overload of 11-03/04
+                        # did that), and every later session came up in the classic renderer; this is honoured
+                        # regardless and isn't counted.
+                        "CLAUDE_CODE_NO_FLICKER": "1"}
 WINDOWS_FILE = Path(os.environ.get("CODETEAM_WINDOWS", TOOL_DIR / "windows.toml"))
 # claude-home routes Claude and Codex models through the local MiniLLM proxy;
 # sessions use it when it is installed.

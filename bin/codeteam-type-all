@@ -48,6 +48,8 @@ def main():
     ap.add_argument("--teams", default="")
     ap.add_argument("--wait", type=float, default=20, help="minutes to keep trying busy sessions")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--idle-only", action="store_true",
+                    help="skip sessions with background agents running (for commands that relaunch, like /tui)")
     a = ap.parse_args()
     names = {x.strip() for x in a.teams.split(",") if x.strip()}
     teams = team_list(names)
@@ -70,7 +72,8 @@ def main():
                 if status == "absent" or key in done:
                     continue
                 rec = st.get(s.key, {})
-                ready = status in READY or (status == "working" and rt.between_turns(s.key, dict(rec), time.time()))
+                ready = status in READY or (not a.idle_only and status == "working"
+                                            and rt.between_turns(s.key, dict(rec), time.time()))
                 text = rt.screen(s) if ready else None
                 hold = text and (screen_mod.agent_view(text) or screen_mod.draft(text))   # a subagent's view, or typing
                 if not ready or hold:
