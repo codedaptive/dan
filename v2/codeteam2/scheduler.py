@@ -23,7 +23,8 @@ facts instead of guesses:
   when the session's herdr status changes, it completes a turn, or the loop starts. Three prompts without a
   turn also open the session's no-turn episode: the orchestrator gets one NOTE naming the messages newly held
   and Bob one notice, and nothing is prompted to that session until the episode ends (those changes, herdr's
-  state_change_seq moving, or a [codeteam] prompt later in its transcript; DECISIONS 106);
+  state_change_seq moving, or a [codeteam] prompt later in its transcript; DECISIONS 106). When that prompt ends
+  the episode, held messages its headers name are delivered; only the rest return to the queue (DECISIONS 193);
 - a session started for mail gets that mail in its first prompt;
 - ride-along messages (codeteam's own reports, such as patrol's) never start or wake anyone: they
   go with the next prompt that delivers real mail;
@@ -32,6 +33,7 @@ facts instead of guesses:
 - v1's patrol checks run every patrol_min; a turn that ends on an API error is reported once.
 `plan()` holds the scheduling rules as a pure function, so they are tested without herdr.
 """
+from collections.abc import Mapping
 import datetime as dt
 import fcntl
 import os
@@ -86,44 +88,88 @@ def _codeteam_prompt(text):
 
 
 def transcript_state(path, tail=400_000):
-    """("ended" | "in-turn" | "?", epoch of the last [codeteam] prompt in the session or None), from the end of a
-    Claude Code transcript. A turn has ended when its last record is the end-of-turn system record. A prompt is
-    codeteam's when its text starts with "[codeteam]", bare or inside the `<pasted_content ...>` tag Claude Code
-    wraps a long typed prompt in (see _codeteam_prompt)."""
-    import json
+    """Turn state and last [codeteam] prompt epoch (or None), scanned from the transcript tail."""
+    return _transcript_scan(path, tail)[:2]
+
+
+def _tail_lines(path, tail):
+    """Read decoded lines from the transcript tail, or None when the file cannot be read."""
     try:
         size = os.path.getsize(path)
         with open(path, "rb") as f:
             f.seek(max(0, size - tail))
-            lines = f.read().decode("utf-8", "ignore").splitlines()
+            return f.read().decode("utf-8", "ignore").splitlines()
     except OSError:
-        return "?", None
-    state, prompt = None, None
+        return None
+
+
+def _record_state(r):
+    """A relevant system, user or assistant record's turn state; local commands also count as ended."""
+    t = r.get("type")
+    if t == "system" and r.get("subtype") in ("turn_duration", "stop_hook_summary"):
+        return "ended"
+    if t == "user" and _local_command(r):
+        return "ended"         # a slash command run by hand (/mcp): it starts no turn
+    if t in ("user", "assistant"):
+        return "in-turn"
+    return None
+
+
+def _record_prompt(r):
+    """Return a [codeteam] user prompt's epoch and text, or None when it is not such a prompt.
+    An invalid or missing timestamp gives epoch 0. Text blocks are joined with spaces. _codeteam_prompt
+    recognizes bare and pasted prompts so their text can identify held mail."""
+    if r.get("type") != "user":
+        return None
+    c = (r.get("message") or {}).get("content")
+    text = c if isinstance(c, str) else " ".join(b.get("text", "") for b in c if isinstance(b, dict)) \
+        if isinstance(c, list) else ""
+    if not _codeteam_prompt(text):
+        return None
+    try:
+        prompt = dt.datetime.fromisoformat(r["timestamp"].replace("Z", "+00:00")).timestamp()
+    except (KeyError, ValueError):
+        prompt = 0.0
+    return prompt, text
+
+
+def _transcript_scan(path, tail=400_000):
+    """Scan the transcript tail for turn state and the last [codeteam] prompt's epoch and text.
+    The latest relevant record determines state; missing prompt fields are None."""
+    import json
+    lines = _tail_lines(path, tail)
+    if lines is None:
+        return "?", None, None
+    state, prompt, prompt_text = None, None, None
     for line in reversed(lines):
         try:
             r = json.loads(line)
         except ValueError:
             continue
-        t = r.get("type")
         if state is None:
-            if t == "system" and r.get("subtype") in ("turn_duration", "stop_hook_summary"):
-                state = "ended"
-            elif t == "user" and _local_command(r):
-                state = "ended"         # a slash command run by hand (/mcp): it starts no turn
-            elif t in ("user", "assistant"):
-                state = "in-turn"
-        if prompt is None and t == "user":
-            c = (r.get("message") or {}).get("content")
-            text = c if isinstance(c, str) else " ".join(b.get("text", "") for b in c if isinstance(b, dict)) \
-                if isinstance(c, list) else ""
-            if _codeteam_prompt(text):      # codeteam's prompts, wrapped or not; not a task notification
-                try:
-                    prompt = dt.datetime.fromisoformat(r["timestamp"].replace("Z", "+00:00")).timestamp()
-                except (KeyError, ValueError):
-                    prompt = 0.0
+            state = _record_state(r)
+        if prompt is None:
+            found = _record_prompt(r)
+            if found is not None:
+                prompt, prompt_text = found
         if state is not None and prompt is not None:
             break
-    return state or "?", prompt
+    return state or "?", prompt, prompt_text
+
+
+def prompt_header(m: Mapping[str, object]) -> str:
+    """Format the header shared by outgoing bundles and held-message matching."""
+    return f"#{m['id']} {m['kind']} from {m['sender']} to {m['recipient']}:"
+
+
+def prompt_names(text: str, m: Mapping[str, object]) -> bool:
+    """Match the exact message header at a line start, optionally after `[codeteam] `, in bare or pasted text.
+    Mid-line citations do not match; a body line copying the header does (DECISIONS 193)."""
+    text = text.lstrip()
+    pasted = PASTED_OPEN.match(text)
+    if pasted:
+        text = text[pasted.end():]
+    return re.search(r"^(?:\[codeteam\] )?" + re.escape(prompt_header(m)), text, re.MULTILINE) is not None
 
 
 def _kind(item):
@@ -567,7 +613,7 @@ class Runtime:
         senders = {m["sender"] for m in msgs}
         to = senders.pop() if len(senders) == 1 else "<to>"
         say = f"{CODETEAM2} say {self.team.t.manifest} general {s.display} ANSWER {to}"
-        parts = [f"#{m['id']} {m['kind']} from {m['sender']} to {m['recipient']}:\n{m['body']}" for m in msgs]
+        parts = [f"{prompt_header(m)}\n{m['body']}" for m in msgs]
         head = "[codeteam] " + ("" if len(msgs) == 1 else f"{len(msgs)} messages for you, oldest first:\n\n")
         return head + "\n\n".join(parts) + f"\n(Reply or report with: {say} \"<text>\")"
 
@@ -716,10 +762,11 @@ class Runtime:
             # (this process's first sighting of it: held mail gets one more chance, so none is stranded by a
             # restart), its herdr status, a turn completed on the same terminal, and, for an open episode, its
             # state_change_seq moving from the recorded one (compared only when both are known) or a [codeteam]
-            # prompt in its transcript later than the recorded one (read only for an open episode). Then the held
-            # mail goes back in the queue and delivery to it resumes.
-            # A session counts as seen only once its release has returned: a release that raises (sqlite
-            # "database is locked"; run() logs the tick error and carries on) is retried on the next tick,
+            # prompt in its transcript later than the recorded one (read only for an open episode). If that
+            # prompt ends the episode, held mail its headers name is delivered; the rest goes back in the queue
+            # (DECISIONS 193). Every other ending releases all held mail, and delivery resumes.
+            # A session counts as seen only once settlement and release have returned: a release that raises
+            # (sqlite "database is locked"; run() logs the tick error and carries on) is retried on the next tick,
             # so held mail for a lane whose status never changes is not stranded, and the episode is cleared
             # only after the release.
             turned = done_n is not None and done_before is not None and done_n > done_before
@@ -732,10 +779,17 @@ class Runtime:
                     why = f"state_change_seq {episode['seq']} -> {seq}"
                 else:
                     p = self.transcript(rec)
-                    prompt = transcript_state(p)[1] if p else None
+                    _, prompt, prompt_text = _transcript_scan(p) if p else ("?", None, None)
                     if prompt is not None and (episode.get("prompt") is None or prompt > episode["prompt"]):
                         why = "a [codeteam] prompt ran in its transcript"
             if why:
+                if why == "a [codeteam] prompt ran in its transcript":
+                    named = [m["id"] for m in self.store.pending(k, held=True)
+                             if m["state"] == "held" and prompt_names(prompt_text, m)]
+                    if named:
+                        settled = self.store.settle_held(k, named, "delivered: its prompt ran in the transcript")
+                        self.log(f"{k}: {', '.join('#%d' % m for m in settled)} delivered by the prompt that ran "
+                                 "in its transcript")
                 back = self.store.release(k, f"released: {why}")
                 if back:
                     self.log(f"{k}: {why}; held {', '.join('#%d' % m for m in back)} back in the queue")
