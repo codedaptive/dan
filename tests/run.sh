@@ -11,6 +11,28 @@ export GIT_CEILING_DIRECTORIES="$T"
 export CODETEAM_CLAUDE_JSON="$T/claude.json"; echo '{}' > "$CODETEAM_CLAUDE_JSON"
 # Window groups come from a test file, never from codeteam's own windows.toml.
 export CODETEAM_WINDOWS="$T/no-windows.toml"
+# CodeGraph: init pins worktrees and teardown unregisters them. codegraph honours CODEGRAPH_STATE_DIR, so even the real
+# CLI reads and writes this folder, never ~/.codegraph. CODETEAM_CODEGRAPH points codeteam at a stub that keeps a plain
+# registry file here. A PATH stub would lose: bin/codeteam puts /opt/homebrew/bin first on PATH.
+export CODEGRAPH_STATE_DIR="$T/codegraph-state" CODETEAM_CODEGRAPH="$T/codegraph-stub"
+cat > "$CODETEAM_CODEGRAPH" <<'EOS'
+#!/bin/bash
+# codegraph stand-in: one absolute path per line in codegraph-registry, beside this script.
+D=$(cd "$(dirname "$0")" && pwd)
+REG="$D/codegraph-registry"
+echo "$*" >> "$D/codegraph-calls"
+case "$1 $2" in
+  "project pin") grep -qxF -- "$3" "$REG" 2>/dev/null || echo "$3" >> "$REG" ;;
+  "project remove") if [ -f "$REG" ]; then grep -vxF -- "$3" "$REG" > "$REG.tmp"; mv "$REG.tmp" "$REG"; fi ;;
+  "project list")
+    out=""
+    if [ -f "$REG" ]; then while IFS= read -r p; do out="$out${out:+, }{\"root\": \"$p\"}"; done < "$REG"; fi
+    echo "[$out]" ;;
+esac
+exit 0
+EOS
+chmod +x "$CODETEAM_CODEGRAPH"
+reg_has() { grep -qxF -- "$1" "$T/codegraph-registry"; }
 PASS=0; FAIL=0
 ok()  { PASS=$((PASS+1)); echo "  PASS $1"; }
 bad() { FAIL=$((FAIL+1)); echo "  FAIL $1"; }
@@ -92,6 +114,7 @@ EOT
 ls_() { ls "$1" | tr '\n' ' '; }
 echo "== layout"
 check "init" "$CT init moot.toml --all-lanes >/dev/null"
+check "init pins the team's new standing worktrees in CodeGraph (the two tier checkouts and the lanes)" "reg_has $R/integration/mootx01-ee-develop-integration && reg_has $R/exchange/mootx01-ee-integration-exchange && reg_has $R/workcrews/AKit/mootx01-ee-exchange-AKit && reg_has $R/workcrews/BKit/mootx01-ee-exchange-BKit && reg_has $R/workcrews/tooling/mootx01-ee-exchange-tooling && reg_has $R/workcrews/bench/mootx01-ee-exchange-bench"
 check "top level: design, integration, exchange, workcrews, team, the pin, the restart file" "[ \"\$(ls_ $R)\" = 'design exchange integration prodpin restart-orchestrator.command team workcrews ' ]"
 check "design: the develop checkout (its own .claude kept) and the two sessions' records" "[ \"\$(ls_ $R/design)\" = 'Designer-Test Orc-Moot mootx01-ee-develop ' ]"
 check "integration: its checkout, Nagatha and Perkins" "[ \"\$(ls_ $R/integration)\" = 'Nagatha Perkins agent-memory mootx01-ee-develop-integration ' ]"
@@ -246,10 +269,16 @@ APIF="import importlib.machinery as m, importlib.util as u; l=m.SourceFileLoader
 check "an API-error stall is found" "python3 -c \"$APIF; r=ct.api_error_stall('$T/apierr.jsonl'); assert r and r[0]=='rate_limit'\""
 echo '{"type":"user","message":{"content":"resume"},"timestamp":"2026-10-24T13:40:00Z"}' >> $T/apierr.jsonl
 check "a later prompt clears the stall" "python3 -c \"$APIF; assert ct.api_error_stall('$T/apierr.jsonl') is None\""
-# R-7: git's PATH gets /opt/homebrew/bin ahead of /usr/local/bin, and /opt/homebrew/bin is not added twice. This Mac has
-# no /usr/local/bin, so the order is asserted with Path stubbed to say every directory exists; the last assertion then
-# restores Path and checks the real disk (both directories if /usr/local/bin exists, else /opt/homebrew/bin first).
-check "git's PATH puts /opt/homebrew/bin ahead of /usr/local/bin and adds neither twice (R-7)" "python3 -c \"$APIF; import os; real=ct.Path; ct.Path=lambda d: type('P',(),{'is_dir':lambda s:True})(); os.environ['PATH']='/usr/bin:/bin'; assert ct._git_env()['PATH'].startswith('/opt/homebrew/bin:/usr/local/bin:'); os.environ['PATH']='/opt/homebrew/bin:/usr/bin:/bin'; assert ct._git_env()['PATH'].split(':').count('/opt/homebrew/bin')==1; ct.Path=real; os.environ['PATH']='/usr/bin:/bin'; want='/opt/homebrew/bin:/usr/local/bin:' if os.path.isdir('/usr/local/bin') else '/opt/homebrew/bin:'; assert ct._git_env()['PATH'].startswith(want)\""
+# R-7: git's PATH gets /opt/homebrew/bin ahead of /usr/local/bin, and neither directory is added twice. This Mac
+# has no /usr/local/bin, so gitpath() stubs Path to say every directory exists and sets PATH to its argument. Each exact
+# result also has each directory once, and Homebrew ahead of /usr/local/bin unless the caller put /usr/local/bin first.
+gitpath() { python3 -c "$APIF; import os, sys; ct.Path=lambda d: type('P',(),{'is_dir':lambda s:True})(); os.environ['PATH']=sys.argv[1]; print(ct._git_env()['PATH'])" "$1"; }
+check "git's PATH, neither directory on it: Homebrew, then /usr/local/bin, go first as one block (R-7)" "[ \"\$(gitpath /usr/bin:/bin)\" = '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin' ]"
+check "git's PATH, Homebrew already on it: /usr/local/bin goes right after it and Homebrew stays where it is" "[ \"\$(gitpath /usr/bin:/opt/homebrew/bin:/bin)\" = '/usr/bin:/opt/homebrew/bin:/usr/local/bin:/bin' ]"
+check "git's PATH, /usr/local/bin already on it: Homebrew goes ahead of it and /usr/local/bin does not move" "[ \"\$(gitpath /usr/local/bin:/usr/bin)\" = '/opt/homebrew/bin:/usr/local/bin:/usr/bin' ]"
+check "git's PATH, both on it in Homebrew-first order: unchanged" "[ \"\$(gitpath /opt/homebrew/bin:/usr/local/bin:/usr/bin)\" = '/opt/homebrew/bin:/usr/local/bin:/usr/bin' ]"
+check "git's PATH, both on it in /usr/local/bin-first order: unchanged, a directory already on PATH never moves" "[ \"\$(gitpath /usr/local/bin:/opt/homebrew/bin:/usr/bin)\" = '/usr/local/bin:/opt/homebrew/bin:/usr/bin' ]"
+check "git's PATH on the real disk: Homebrew first, and /usr/local/bin after it if it exists" "python3 -c \"$APIF; import os; os.environ['PATH']='/usr/bin:/bin'; want='/opt/homebrew/bin:/usr/local/bin:' if os.path.isdir('/usr/local/bin') else '/opt/homebrew/bin:'; assert ct._git_env()['PATH'].startswith(want)\""
 
 # --- lane cap: at the cap, the done lane quiet longest makes room; first come, first served
 cp $R/team/registry.json reg.save 2>/dev/null || echo '{}' > reg.save
@@ -717,7 +746,16 @@ check "the push-up record names the python3 and git versions the gate ran with (
 
 mkdir -p $R/keep-me-data; echo precious > $R/keep-me-data/file
 echo "== teardown"
+# CodeGraph: a request worktree CodeGraph registered itself under the team's workcrews, and a project outside every team.
+echo "$R/workcrews/requests/agent-req1" >> "$T/codegraph-registry"
+echo "$T/outside-project" >> "$T/codegraph-registry"
+cp "$T/codegraph-registry" "$T/registry.before"
+check "teardown --dry-run says it would unregister a team root and changes no registration" "$CT teardown moot.toml --dry-run | grep -qF 'would unregister $R/integration/mootx01-ee-develop-integration' && cmp -s '$T/codegraph-registry' '$T/registry.before'"
+check "the lab's lane worktree is registered in CodeGraph before teardown (lab init pinned it)" "reg_has $LR/workcrews/training/kgf-model-lab-main-training"
 $CT teardown lab.toml >/dev/null; $CT teardown moot.toml >/dev/null
+check "teardown unregisters every CodeGraph root under the moot team (its worktrees and workcrews)" "! grep -qF -- '$R/' '$T/codegraph-registry'"
+check "teardown unregisters every CodeGraph root under the lab team" "! grep -qF -- '$LR/' '$T/codegraph-registry'"
+check "teardown leaves a project outside every team registered" "reg_has $T/outside-project"
 check "codeteam folders removed" "[ ! -e $R/restart-orchestrator.command ] && [ ! -d $R/team ] && [ ! -d $R/workcrews ] && [ ! -d $R/integration ] && [ ! -d $R/exchange ] && [ ! -d $R/prodpin ] && [ ! -d $R/design/Orc-Moot ] && [ ! -d $LR/team ]"
 check "the develop checkout survives teardown" "[ \"\$(ls_ $R/design)\" = 'mootx01-ee-develop ' ] && [ -f $D/README ]"
 check "the lab clone survives teardown" "[ -f $LR/design/kgf-model-lab-main/t ]"
