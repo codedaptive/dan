@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """codeteam-rt: session runtime. Mail watcher, session registry, hourly idle
-tick, minutely wake check, and worktree sweep. Spends no tokens: cron and the
-sessions' own background watchers run it.
+tick, worktree sweep, and the process helpers bin/codeteam loads. Spends no
+tokens: cron and the sessions' own background watchers run it.
 
 Mail: each session has <mail>/inbox, <mail>/outbox, <mail>/done. A message is
 <name>.md in inbox; its reply is outbox/<name>.md; handled messages move to done/.
@@ -29,7 +29,6 @@ COMPACT_AFTER = float(os.environ.get("CT_COMPACT_HOURS", "3")) * HOUR
 EXIT_AFTER = float(os.environ.get("CT_EXIT_HOURS", "6")) * HOUR
 EXIT_WAIT = float(os.environ.get("CT_EXIT_WAIT", "15"))
 KILL_WAIT = float(os.environ.get("CT_KILL_WAIT", "15"))
-NUDGE_EVERY = 600
 IDLE_CHECK = "_idle-check-"
 COMPACT_MARKERS = ('"compact_boundary"', '"isCompactSummary":true', '"isCompactSummary": true')
 
@@ -218,7 +217,7 @@ def compact_count(e):
     return sum(text.count(m) for m in COMPACT_MARKERS)
 
 
-# ---------- sleep / wake ----------
+# ---------- sleep ----------
 
 def make_target(swt, target):
     if swt and Path(swt).is_dir():
@@ -251,7 +250,11 @@ def cmd_register(args):
 
 
 def cmd_tick(args):
-    """Hourly. 3 h idle: /compact. 6 h idle: /exit, then ask, then a precise kill. Asleep: make clean."""
+    """Check awake sessions: record compact attempts or request an idle reply before a precise kill.
+
+    The default thresholds are 3 and 6 hours; type_line is a no-op. Clean a session's
+    worktree when it is put to sleep, not on subsequent ticks while it is asleep.
+    """
     with registry(args) as reg:
         for name, e in sorted(reg["sessions"].items()):
             if e.get("state") != "awake":
@@ -306,40 +309,6 @@ def cmd_tick(args):
                     type_line(e["target"], "/compact")
                 except Exception as ex:  # noqa: BLE001
                     log(f"{name}: typing failed: {ex}")
-    return 0
-
-
-def watcher_running(inbox):
-    r = subprocess.run(["ps", "-eo", "args="], capture_output=True, text=True)
-    needle = f"watch {inbox}"
-    return any("codeteam-rt" in line and needle in line for line in r.stdout.splitlines())
-
-
-def cmd_wake(args):
-    """Each minute. Launch asleep sessions with mail (make warm first). Nudge awake ones whose watcher is down."""
-    to_launch = []
-    with registry(args) as reg:
-        for name, e in sorted(reg["sessions"].items()):
-            waiting = unanswered(e["mail"])
-            if e.get("state") == "asleep":
-                if waiting and e.get("launch"):
-                    to_launch.append((name, e.get("swt"), e["launch"]))
-                continue
-            if not waiting or not alive(e.get("pid")):
-                continue
-            inbox = str(mail_dirs(e["mail"])[0])
-            if watcher_running(inbox) or now() - e.get("nudged_at", 0) < NUDGE_EVERY:
-                continue
-            try:
-                type_line(e["target"], f"Messages waiting in {inbox}: handle them, then re-arm your watcher.")
-                e["nudged_at"] = now()
-                log(f"{name}: watcher down, nudged")
-            except Exception as ex:  # noqa: BLE001
-                log(f"{name}: nudge failed: {ex}")
-    for name, swt, launch in to_launch:
-        make_target(swt, "warm")
-        log(f"{name}: launching: {launch}")
-        subprocess.run(launch, shell=True)
     return 0
 
 
@@ -417,11 +386,11 @@ def main():
     r.add_argument("--pid", type=int, required=True)
     for k in ("--swt", "--transcript", "--match"):
         r.add_argument(k)
-    sub.add_parser("tick"); sub.add_parser("wake"); sub.add_parser("status")
+    sub.add_parser("tick"); sub.add_parser("status")
     sw = sub.add_parser("sweep"); sw.add_argument("swt"); sw.add_argument("--mail")
     args = ap.parse_args()
     return {"watch": cmd_watch, "send": cmd_send, "register": cmd_register, "tick": cmd_tick,
-            "wake": cmd_wake, "sweep": cmd_sweep, "status": cmd_status}[args.cmd](args)
+            "sweep": cmd_sweep, "status": cmd_status}[args.cmd](args)
 
 
 if __name__ == "__main__":
