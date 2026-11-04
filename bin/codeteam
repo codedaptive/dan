@@ -83,7 +83,11 @@ from pathlib import Path
 # Git over SSH never hangs a loop: a connection that does not open in 20 s, or goes silent for a minute, fails
 # (2026-10-29: after a reboot, an ls-remote opened before the network was up hung the codegraph and aimodel loops
 # for five minutes). Only set when nobody chose their own.
-os.environ.setdefault("GIT_SSH_COMMAND", "ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4")
+# A hard cap as well (2026-11-03): after Bob moved to a remote location, five loops' `ls-remote` sat in ssh for
+# 2 h 14 min, keepalives notwithstanding (stuck before the session was up), and every team went deaf. No git ssh
+# call from codeteam lives past 5 minutes; backups retry hourly.
+os.environ.setdefault("GIT_SSH_COMMAND", "/usr/bin/timeout 300 ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 "
+                                         "-o ServerAliveCountMax=4 -o BatchMode=yes")
 
 if sys.version_info < (3, 11):
     # Sessions often get the system Python 3.9 first on PATH. Re-run under the
