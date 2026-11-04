@@ -881,8 +881,16 @@ def mode_pretool(d):
 
 # ---------------------------------------------------------------- context and compaction
 
+def staff_session():
+    """An orchestrator, designer or guard session codeteam started (no lane worktree): it gets the compaction
+    prompt and the /compact after its handoff too (Bob, 2026-11-04: every agent refocuses before compacting)."""
+    return bool(LANE) and not SWT and bool(os.environ.get("CODETEAM_MANIFEST"))
+
+
 def state_file():
-    return LANE_DIR / "ledger" / "ctx-state.json"
+    if LANE_DIR:
+        return LANE_DIR / "ledger" / "ctx-state.json"
+    return CT_HOME / "run" / "ctx" / f"{Path(os.environ.get('CODETEAM_MANIFEST', 'x')).stem}-{LANE}.json"
 
 
 def load_state():
@@ -967,9 +975,11 @@ def mode_context(d):
     save_state(s)
     hhmm = time.strftime("%H:%M")
     text = (f"Context check ({hhmm}): your context is at {pct}% of its {window // 1000}k window and "
-            "compacts on its own at 100%. Finish the step you are on, start no new one, then write your "
-            "handoff: read and follow .claude/commands/prepare-for-compact.md now. When you end with "
-            "'Ready. Run /compact now.', codeteam runs /compact and then tells you to resume.")
+            "compacts on its own at 100%. Finish the step you are on and start no new one. Then, in this "
+            "order (Bob, 2026-11-04): first /refocus (read and follow .claude/skills/refocus/SKILL.md: the "
+            "four-part report as your whole message), then /prepare-for-compact (read and follow "
+            ".claude/commands/prepare-for-compact.md: the handoff). When you end with 'Ready. Run /compact now.', "
+            "codeteam runs /compact, keeping the Refocus report and the handoff, and then tells you to resume.")
     # Not posted as an inbox message (2026-10-23): unread mail makes codeteam's wake relaunch a
     # sleeping lane, which is how team-aimodel's lanes came back after Bob had stopped them.
     log("prepare", f"{pct}% of {window}")
@@ -1023,7 +1033,7 @@ def mode_stop(d):
             return
     # 2. Work went out this turn with no moot note after it: back once to file it. Work went out
     # means a command that runs a push or a ledger close (runs_push), not text that names one.
-    if d.get("stop_hook_active"):
+    if d.get("stop_hook_active") or not lane_session():
         return
     pushed, filed_after = False, False
     for line in lines:
@@ -1077,7 +1087,8 @@ def zone_brief(source):
              "chain and its place in the product. The repo is checked out whole only so the zone can build.",
              rule_text(), spec, hand,
              "Notes: keep the moot memory chain as your role file directs: a moot memory pair for every request "
-             "you close, and your handoff before a compaction (codeteam prompts you at 70% of the window)."]
+             "you close, and before a compaction /refocus then /prepare-for-compact (codeteam prompts you at 70% of the "
+             "compaction window)."]
     if source == "compact":
         parts.append("You have just compacted. Before anything else, do steps 1-3 of "
                      ".claude/commands/recover-from-compact.md (find your handoff, walk back if needed, check "
@@ -1112,7 +1123,8 @@ def main():
     # orchestrator_owns it is False and the pretool hook returns early.
     if not (active() or (walls() and mode in ("pretool", "subagent"))
             or (orc_only() and mode == "pretool")
-            or (lane_session() and mode in ("context", "stop", "start"))):
+            or (lane_session() and mode in ("context", "stop", "start"))
+            or (staff_session() and mode in ("context", "stop"))):
         return
     try:
         d = json.load(sys.stdin)
