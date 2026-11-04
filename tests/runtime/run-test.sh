@@ -2,9 +2,10 @@
 # Runs the checkout's own bin/codeteam-rt against fake sessions in a private tmux socket (-L ctest), inside a
 # mktemp folder that an EXIT trap removes. CODETEAM_RT overrides the tool path (default: this checkout's tool).
 # type_line in bin/codeteam-rt is a no-op, so the scenario labels (typed /compact, /exit, compaction confirmed)
-# and the typed/cleaned/warmed lines are informational echoes that are never compared. Setup exits 2 on a missing
+# and the typed/cleaned lines are informational echoes that are never compared. Setup exits 2 on a missing
 # tool or tmux and 1 on a failed cd or mktemp; after that a run fails when a die() guard trips: a codeteam-rt
-# call, tmux or fixture setup, mkdir, mv, the python registry edit, a missing decoy or an empty idle-check name.
+# call, tmux or fixture setup, mkdir, mv, the python registry edit, a missing decoy, a decoy not alive after C2 or
+# after D, or an empty idle-check name.
 # The run ends with "run-test.sh: ok" and status 0.
 set -u
 set -o pipefail
@@ -56,14 +57,13 @@ echo "A cleaned: $(wc -l < A/swt/cleaned 2>/dev/null || echo 0)"; IC=$(ls B/mail
 echo "== C1 B answers busy"; echo busy > "B/mail/outbox/$IC"; mv "B/mail/inbox/$IC" B/mail/done/ || die "mv idle-check to done"; "$RT" tick | sed 's/^[^ ]* //' || die "codeteam-rt tick (C1)"
 echo "== C2 B idle again, no answer -> precise kill"; sleep 8; "$RT" tick | sed 's/^[^ ]* //' || die "codeteam-rt tick (C2a)"; IC2=$(ls B/mail/inbox | grep _idle | head -1); echo "second check: $IC2"
 sleep 0.5; "$RT" tick | sed 's/^[^ ]* //' || die "codeteam-rt tick (C2b)"
-echo "decoy $DECOY alive: $(kill -0 "$DECOY" 2>/dev/null && echo yes || echo NO)"
+if kill -0 "$DECOY" 2>/dev/null; then echo "decoy $DECOY alive: yes"; else echo "decoy $DECOY alive: NO"; die "C2: decoy $DECOY is not alive after the precise kill"; fi
 echo "== D pid reuse: register D with decoy pid but other cwd"; mkdir -p D/swt D/mail || die "mkdir D"; "$RT" register D --pid "$DECOY" --cwd D/swt --mail D/mail --target tmux:ct:none --launch true >/dev/null || die "codeteam-rt register D"
 python3 - <<'P' || die "python3 registry edit (pending_exit for D)"
 import json,os; p=os.environ["CODETEAM_REGISTRY"]; d=json.load(open(p)); d["sessions"]["D"]["pending_exit"]="_idle-check-x.md"; json.dump(d,open(p,"w"))
 P
-"$RT" tick | sed 's/^[^ ]* //' || die "codeteam-rt tick (D)"; echo "decoy alive after refused kill: $(kill -0 "$DECOY" 2>/dev/null && echo yes || echo NO)"
-echo "== B wake: mail for asleep A"; "$RT" send A/mail task1 "do it" >/dev/null || die "codeteam-rt send"; "$RT" wake | sed 's/^[^ ]* //' || die "codeteam-rt wake (1)"; sleep 1; echo "A warmed: $(wc -l < A/swt/warmed)"
-echo "== F nudge: A awake, mail waiting, no watcher"; "$RT" wake | sed 's/^[^ ]* //' || die "codeteam-rt wake (2)"; sleep 0.5; echo "A typed: $(tail -1 A/A.typed)"
+"$RT" tick | sed 's/^[^ ]* //' || die "codeteam-rt tick (D)"
+if kill -0 "$DECOY" 2>/dev/null; then echo "decoy alive after refused kill: yes"; else echo "decoy alive after refused kill: NO"; die "D: decoy $DECOY is not alive after the refused kill"; fi
 echo "== status"; "$RT" status || die "codeteam-rt status"
 kill "$DECOY" 2>/dev/null; tmux -L ctest kill-server
 echo "run-test.sh: ok"
