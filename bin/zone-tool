@@ -722,22 +722,19 @@ def read_jobs(q):
 
 
 def write_job(q, job):
-    """Atomic (temp file, then rename), 0600: a queued job holds the submitter's whole environment."""
+    """Atomic (temp file, then rename), 0600: the job holds the submitter's whole environment."""
     tmp = q / f".{job['ticket']}.json.tmp"
     with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
         json.dump(job, f)
     os.replace(tmp, q / f"{job['ticket']}.json")
 
 
-def update_job(q, ticket, when=None, drop=(), **changes):
-    """Change a job under Q/.lock; with `when`, only while it is still in that state; `drop` names keys to
-    remove. The job, or None."""
+def update_job(q, ticket, when=None, **changes):
+    """Change a job under Q/.lock; with `when`, only while it is still in that state. The job, or None."""
     with queue_lock(q):
         job = read_job(q, ticket)
         if job is None or (when and job["state"] != when):
             return None
-        for key in drop:
-            job.pop(key, None)
         job.update(changes)
         write_job(q, job)
         return job
@@ -872,26 +869,10 @@ def new_job(root, o):
     }
 
 
-def exclude_from_time_machine(q):
-    """Keep the queue, which churns and holds submitters' environments, out of Time Machine backups. Run only
-    by whoever creates it. The 2 s cap and the swallowed errors keep a failing tmutil from failing or delaying
-    the test: it costs one stderr line."""
-    try:
-        r = subprocess.run(["tmutil", "addexclusion", str(q)], capture_output=True, text=True, timeout=2)
-        why = None if r.returncode == 0 else " ".join((r.stderr or r.stdout or f"exit {r.returncode}").split())
-    except Exception as e:
-        why = f"{type(e).__name__}: {e}"
-    if why:
-        print(f"zone-tool: could not exclude {q} from Time Machine ({why})", file=sys.stderr, flush=True)
-
-
 def enqueue(q, job, single):
     """Write the job and return (ticket, True); with single, an identical job (worktree, key, salt and command)
     still queued or running answers instead: (its ticket, False)."""
-    created = not q.exists()
     q.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if created:
-        exclude_from_time_machine(q)
     with queue_lock(q):
         if single:
             for j in read_jobs(q):
@@ -910,15 +891,14 @@ def run_here(q, ticket, why, test_args):
     rc = cmd_test(test_args)
     if ticket:
         with contextlib.suppress(Exception):
-            update_job(q, ticket, drop=("env",), state="done", exit=rc, finished=time.time())
+            update_job(q, ticket, state="done", exit=rc, finished=time.time())
     return rc
 
 
 def claim_fallback(q, ticket, why, record):
     """Mark the job running here (fallback: true, this process's pid, the record's mtime before the run) so the
-    runner leaves it alone, and drop its env (kept only while queued), but only while it is still queued. False
-    when the runner started it first: that run is the job's. True otherwise, also when the queue cannot be
-    reached: the test then runs here anyway."""
+    runner leaves it alone, but only while it is still queued. False when the runner started it first: that run
+    is the job's. True otherwise, also when the queue cannot be reached: the test then runs here anyway."""
     try:
         with queue_lock(q):
             job = read_job(q, ticket)
@@ -926,7 +906,6 @@ def claim_fallback(q, ticket, why, record):
                 return True
             if job["state"] != "queued":
                 return False
-            job.pop("env", None)
             job.update(state="running", fallback=True, reason=f"fallback: {why}", pid=os.getpid(),
                        started=time.time(), record_mtime=os.path.getmtime(record) if os.path.exists(record) else None)
             write_job(q, job)

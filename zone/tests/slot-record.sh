@@ -5,8 +5,8 @@
 # the build's folder and CODETEAM_SESSION. A fake runner (never the live one) grants the job at once.
 #  1. A gated `cargo build` from a team-x worktree writes Q/<ticket>.json: kind "slot", class "dev", pid
 #     the tool's, team "team-x", session "s1", worktree the git top level, tool "cargo", command
-#     ["cargo","build"], key "slot cargo", env {} (written at submit; the fake runner never drops env, so
-#     the granted job keeps it here; the runner's drop on start is its own), submitted now, file mode 0600.
+#     ["cargo","build"], key "slot cargo", env {} (written at submit, and kept once the fake runner grants
+#     the job), submitted now, file mode 0600.
 #     The tool runs with its output and exit 7.
 #  2. CODETEAM_SESSION unset: session null.
 #  3. A gated build from a folder outside any git repo: worktree and team null. Exit 7.
@@ -14,15 +14,13 @@
 #  5. An ungated `cargo --version` writes no job file and exits 7.
 #  6. CODETEAM_SLOT_HELD=1 on a gated build: no job file, exit 7, the tool sees CODETEAM_SLOT_HELD.
 #  7. CODETEAM_BUILDQ_TICKET=x on a gated build: no job file, exit 7, the tool runs.
-#  8. Kong F-1, Time Machine: a gated build that creates Q (no Q before) runs `tmutil addexclusion <Q>` once, with exactly that argv.
-#  9. Kong F-1, Time Machine: a gated build on an existing Q runs no tmutil.
-# 10. Kong F-1, Time Machine: a tmutil that exits 1: one stderr line "codeteam-slot: could not exclude <Q> from Time Machine (...)",
-#     the build still runs, exit 7.
+#  8. Time Machine: a gated build that creates Q (no Q before) makes no tmutil call, and Q is created 0700.
+#  9. Time Machine: a gated build on an existing Q makes no tmutil call.
 # Checks 5 to 7 guard that a call which needs no turn (ungated, or already holding one) writes no job.
-# Checks 8 to 10 run with no runner (CODETEAM_BUILDQ=/nonexistent): the build falls back at once, and only Q's
+# Checks 8 and 9 run with no runner (CODETEAM_BUILDQ=/nonexistent): the build falls back at once, and only Q's
 # creation is under test. Every PATH here starts with a stub tmutil (zone/docs/TESTING.md): no run reaches the real Time Machine.
-# slow: 10 real codeteam-slot runs, each restarting a fake runner (checks 1 to 7) or none (8 to 10, a 0.3 s START_WAIT),
-# and starting git and a python; 9 s on a machine at load 50+.
+# slow: 9 real codeteam-slot runs, each restarting a fake runner (checks 1 to 7) or none (8 and 9, a 0.3 s START_WAIT),
+# and starting git and a python; the last run took 5 s wall, 1.8 s of CPU, at load 40 on 18 CPUs.
 set -u
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 slot="$here/bin/codeteam-slot"
@@ -203,30 +201,20 @@ slot_bare() {
     "$slot" cargo build >"$1" 2>"$2")
 }
 
-# 8. Kong F-1, Time Machine: the build creates Q, so it runs tmutil addexclusion <Q> once.
+# 8. Time Machine: the build creates Q, and makes no tmutil call.
 if [ -n "$runner_pid" ]; then kill "$runner_pid" 2>/dev/null; wait "$runner_pid" 2>/dev/null; runner_pid=""; fi
 rm -rf "$tmp/run" "$tmp/tm.log"
 slot_bare "$tmp/c8.out" "$tmp/c8.err"; rc=$?
-if [ "$rc" = 7 ] && [ -d "$Q" ] && [ "$(cat "$tmp/tm.log" 2>/dev/null)" = "addexclusion $Q" ]; then
-  ok "creating Q runs tmutil addexclusion <Q> once, exact argv, exit 7"
-else bad "creating Q runs tmutil addexclusion <Q> once, exact argv, exit 7" "exit $rc, tm.log [$(cat "$tmp/tm.log" 2>/dev/null)], stderr [$(cat "$tmp/c8.err")]"; fi
+mode="$("$py" -I -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777))' "$Q" 2>/dev/null)"
+if [ "$rc" = 7 ] && [ "$mode" = 0o700 ] && [ ! -e "$tmp/tm.log" ]; then
+  ok "a gated build that creates Q makes no tmutil call, exit 7, Q is 0700"
+else bad "a gated build that creates Q makes no tmutil call, exit 7, Q is 0700" "exit $rc, Q mode [$mode], tm.log [$(cat "$tmp/tm.log" 2>/dev/null)], stderr [$(cat "$tmp/c8.err")]"; fi
 
-# 9. Kong F-1, Time Machine: Q exists already, so the build runs no tmutil.
+# 9. Time Machine: Q exists already; the build makes no tmutil call.
 rm -f "$tmp/tm.log"
 slot_bare "$tmp/c9.out" "$tmp/c9.err"; rc=$?
 if [ "$rc" = 7 ] && [ ! -e "$tmp/tm.log" ]; then
-  ok "an existing Q is not excluded again: no tmutil call, exit 7"
-else bad "an existing Q is not excluded again: no tmutil call, exit 7" "exit $rc, tm.log [$(cat "$tmp/tm.log" 2>/dev/null)]"; fi
-
-# 10. Kong F-1, Time Machine: tmutil fails: one stderr line says so, and the build still runs.
-rm -rf "$tmp/run"
-tm_stub "$tmp/stub" 1
-slot_bare "$tmp/c10.out" "$tmp/c10.err"; rc=$?
-tm_stub "$tmp/stub" 0
-if [ "$rc" = 7 ] && [ "$(grep -c 'could not exclude' "$tmp/c10.err")" = 1 ] \
-   && grep -qF "codeteam-slot: could not exclude $Q from Time Machine (" "$tmp/c10.err" \
-   && grep -q '^pid=' "$tmp/c10.out"; then
-  ok "a failing tmutil prints one could-not-exclude line, and the build runs, exit 7"
-else bad "a failing tmutil prints one could-not-exclude line, and the build runs, exit 7" "exit $rc, stderr [$(cat "$tmp/c10.err")], stdout [$(cat "$tmp/c10.out")]"; fi
+  ok "an existing Q gets no tmutil call, exit 7"
+else bad "an existing Q gets no tmutil call, exit 7" "exit $rc, tm.log [$(cat "$tmp/tm.log" 2>/dev/null)]"; fi
 
 exit $fail

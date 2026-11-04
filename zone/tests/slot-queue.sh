@@ -25,11 +25,11 @@
 #     once, then "A build share is free. Starting." when it is granted, and the tool runs.
 # 15. The runner codeteam-slot starts is never a descendant of the build: its ppid is 1, and killing the build's
 #     whole tree (the tool and its children) leaves the runner alive.
-# 16. Kong F-1, env: a job the fallback claims when the runner never came alive has no env key (it is running, fallback true).
-# 17. Kong F-1, env: a queued slot job has env {} while the runner holds it (the runner drops env only when it starts the job).
-# 18. Kong F-1, env: a job the fallback claims after a stale heartbeat has no env key (it is running, fallback true).
+# 16. Bob Q-18, env: a job the fallback claims when the runner never came alive keeps env {} (it is running, fallback true).
+# 17. Bob Q-18, env: a queued slot job has env {} while the runner holds it.
+# 18. Bob Q-18, env: a job the fallback claims after a stale heartbeat keeps env {} (it is running, fallback true).
 # slow: 18 real codeteam-slot runs, each starting git, a python and a fake runner, plus the waits the checks prove (a 0.5 s grant delay, a 0.3 s
-# START_WAIT, runner stop and start between checks); 22 s on a machine at load 50+, the per-run process starts dominate.
+# START_WAIT, runner stop and start between checks); the last run took 14 s wall, 4.5 s of CPU, at load 42 on 18 CPUs.
 set -u
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 py=/opt/homebrew/bin/python3
@@ -159,12 +159,6 @@ fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)' "$Q/.runner.lock" 2>/dev/null || 
 job_field() {
   "$py" -I -c 'import json, sys
 print(json.dumps(json.load(open(sys.argv[1])).get(sys.argv[2], "<missing>")))' "$1" "$2" 2>/dev/null || echo "<unreadable>"
-}
-
-# job_has JOB_FILE KEY: True or False, whether the job file has KEY at all.
-job_has() {
-  "$py" -I -c 'import json, sys
-print(sys.argv[2] in json.load(open(sys.argv[1])))' "$1" "$2" 2>/dev/null || echo "<unreadable>"
 }
 
 # newest_job: the job file in Q with the latest submitted time, or nothing.
@@ -378,18 +372,18 @@ if [ -n "$tool_pid" ] && [ -n "$runner" ] && [ "$ppid" = 1 ] && kill -0 "$runner
   ok "the runner the build started has ppid 1 and survives a kill of the build's tree"
 else bad "the runner the build started has ppid 1 and survives a kill of the build's tree" "tool $tool_pid, runner [$runner], runner ppid [$ppid], alive $(kill -0 "${runner:-0}" 2>&1 && echo yes || echo no)"; fi
 
-# 16. Kong F-1, env: the runner never came alive, the fallback claims the job: the job has no env key.
+# 16. Bob Q-18, env: the runner never came alive, the fallback claims the job: the job keeps env {}.
 stop_runner
 EXTRA="CODETEAM_SESSION=s1 CODETEAM_BUILDQ=$tmp/fake/dead"
 slot_run "$tmp/c16.out" "$tmp/c16.err" "$proj" cargo build; rc=$?
 jf="$(newest_job)"
 if [ "$rc" = 7 ] && grep -q 'build queue unavailable' "$tmp/c16.err" && grep -q '^pid=' "$tmp/c16.out" \
    && [ "$(job_field "$jf" state)" = '"running"' ] && [ "$(job_field "$jf" fallback)" = true ] \
-   && [ "$(job_has "$jf" env)" = False ]; then
-  ok "a fallback claim on a runner that never came alive drops the job's env key"
-else bad "a fallback claim on a runner that never came alive drops the job's env key" "exit $rc, job [$jf], has env $(job_has "$jf" env), state $(job_field "$jf" state), fallback $(job_field "$jf" fallback)"; fi
+   && [ "$(job_field "$jf" env)" = '{}' ]; then
+  ok "a fallback claim on a runner that never came alive keeps the job's env {}"
+else bad "a fallback claim on a runner that never came alive keeps the job's env {}" "exit $rc, job [$jf], env $(job_field "$jf" env), state $(job_field "$jf" state), fallback $(job_field "$jf" fallback)"; fi
 
-# 17. Kong F-1, env: a queued slot job still has env {} while the runner holds it.
+# 17. Bob Q-18, env: a queued slot job still has env {} while the runner holds it.
 stop_runner
 start_runner '{"hold":["*"],"delay":0}'
 EXTRA="CODETEAM_SESSION=s1"
@@ -404,7 +398,7 @@ if [ "$rc" = 7 ] && [ "$queued_env" = '{}' ]; then
   ok "a queued slot job has env {} while the runner holds it"
 else bad "a queued slot job has env {} while the runner holds it" "exit $rc, job [$jf], queued env [$queued_env], stderr [$(cat "$tmp/c17.err")]"; fi
 
-# 18. Kong F-1, env: a stale heartbeat, the fallback claims the job: the job has no env key.
+# 18. Bob Q-18, env: a stale heartbeat, the fallback claims the job: the job keeps env {}.
 stop_runner
 start_runner '{"hold":["*"],"beat":"stale"}'
 EXTRA="CODETEAM_SESSION=s1"
@@ -412,9 +406,9 @@ slot_run "$tmp/c18.out" "$tmp/c18.err" "$proj" cargo build; rc=$?
 jf="$(newest_job)"
 if [ "$rc" = 7 ] && grep -q 'build queue unavailable' "$tmp/c18.err" && grep -q '^pid=' "$tmp/c18.out" \
    && [ "$(job_field "$jf" state)" = '"running"' ] && [ "$(job_field "$jf" fallback)" = true ] \
-   && [ "$(job_has "$jf" env)" = False ]; then
-  ok "a fallback claim after a stale heartbeat drops the job's env key"
-else bad "a fallback claim after a stale heartbeat drops the job's env key" "exit $rc, job [$jf], has env $(job_has "$jf" env), state $(job_field "$jf" state), fallback $(job_field "$jf" fallback)"; fi
+   && [ "$(job_field "$jf" env)" = '{}' ]; then
+  ok "a fallback claim after a stale heartbeat keeps the job's env {}"
+else bad "a fallback claim after a stale heartbeat keeps the job's env {}" "exit $rc, job [$jf], env $(job_field "$jf" env), state $(job_field "$jf" state), fallback $(job_field "$jf" fallback)"; fi
 
 stop_runner
 exit $fail

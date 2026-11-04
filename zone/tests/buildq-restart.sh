@@ -1,5 +1,5 @@
 #!/bin/bash
-# slow: 12 scenarios run side by side, each with several Python and stub-process starts; some wait out a real job of 0.8 to 1 s, a runner's one-second idle exit or a dead pid made to age 0.3 s; it took 4 s at load 22 to 50 and 7 to 8 s at load 70 to 76 (3.6 s of CPU)
+# slow: 12 scenarios run side by side, each with several Python and stub-process starts; some wait out a real job of 0.8 to 1 s, a runner's one-second idle exit or a dead pid made to age 0.3 s; the last run took 4 s wall, 3.0 s of CPU, at load 38 on 18 CPUs
 # zone/tests/buildq-restart.sh: the runner can die and come back, and it settles every job it finds from the files
 # alone (contract section 3 reconcile, rulings 5, 9 and 10; SPEC-build-queue acceptance 6). Each scenario is a folder
 # under a scratch dir with its own queue. Running jobs are stub zone-tools (see buildq-sched.sh); a pid the scenario
@@ -31,11 +31,13 @@
 # 20. An adopted job whose log has the already-recorded line, and whose record is older than its start, is done:
 #     answered, PASS from the record, no history line.
 # 21. An adopted job whose log has the restamp line, and whose record is fresh, is done: answered, no history line.
-# 22. An adopted running job has no env key after the restarted runner's first decision.
+# 22. Bob Q-18: env kept in every state. An adopted running job keeps its env, as submitted, after the restarted
+#     runner's first decision.
 # 23. An adopted job whose log has the already-recorded line only after other output (not zone-tool's own first
 #     line), with an older PASS record, is broken: process gone without a fresh record, not answered.
 # 24. An adopted job whose log has --single's wait line first and the already-recorded line second, with an older
 #     PASS record, is done: answered, PASS, no history line.
+# 25. Bob Q-18: an adopted job that then finishes keeps the env it was submitted with.
 # Time Machine is never touched: a stub tmutil (first on PATH) stands in for it, as in buildq-sched.sh.
 set -u
 here="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -62,6 +64,7 @@ import sys
 import time
 
 PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
+SUBMITTED_ENV = {"PATH": PATH, "FOO": "bar"}
 SNAP = ""
 
 
@@ -107,7 +110,7 @@ def mkjobs(sc, body):
         job = {
             "ticket": t, "kind": "run", "class": "dev", "key": "k-" + t,
             "command": [str(sleep), os.path.join(sc, "marks", t), rec],
-            "worktree": os.path.join(sc, "wt"), "env": {"PATH": PATH, "FOO": "bar"},
+            "worktree": os.path.join(sc, "wt"), "env": dict(SUBMITTED_ENV),
             "team": "team-a", "session": "s1", "submitted": 1000,
             "started": None, "finished": None, "pid": None, "state": "queued",
             "record": rec, "cost": None, "estimated_start": None, "warm_lock": None,
@@ -326,7 +329,14 @@ def c24():
 
 def c22():
     j = job(S("r11"), "AE")
-    need(j["state"] == "running" and "env" not in j, "state %r, env present %r" % (j["state"], "env" in j))
+    need(j["state"] == "running" and j.get("env", "absent") == SUBMITTED_ENV,
+         "state %r, env %r" % (j["state"], j.get("env", "absent")))
+
+
+def c25():
+    j = job(S("r1-end"), "J1")
+    need(j["state"] == "done" and j.get("env", "absent") == SUBMITTED_ENV,
+         "state %r, env %r" % (j["state"], j.get("env", "absent")))
 
 
 CHECKS = [
@@ -351,9 +361,10 @@ CHECKS = [
     (19, "an adopted job whose pid is gone without a record is broken: without a fresh record", c19),
     (20, "an adopted job answered from an older record is done: answered, PASS, no history line", c20),
     (21, "an adopted job answered with a restamp is done: answered, PASS, no history line", c21),
-    (22, "an adopted running job has no env key after the first decision", c22),
+    (22, "an adopted running job keeps its env, as submitted, after the first decision", c22),
     (23, "an answered line after other output is not zone-tool's: broken, not answered", c23),
     (24, "an answered line after --single's wait line is zone-tool's: done, answered", c24),
+    (25, "an adopted job that then finishes keeps the env it was submitted with", c25),
 ]
 
 
@@ -583,8 +594,7 @@ sc_r9() {
   kill "$cb" 2>/dev/null
 }
 
-# An adopted run job whose pid is alive, and which carries env from the runner that started it: the first decision
-# drops it.
+# An adopted run job whose pid is alive: the first decision leaves its env as submitted.
 sc_r11() {
   trap - EXIT
   local sc="$tmp/r11" lp now

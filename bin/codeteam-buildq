@@ -6,7 +6,7 @@ One runner per queue folder (Q, default <codeteam>/run/queue). It decides which 
 waiting process execs its tool, and settles every job from the files alone, so it can die and come back at any
 time. Every read-modify-write of a job file holds flock(Q/.lock) and replaces the file atomically; the deck and the
 clients read only Q/*.json, so everything else in Q is a dot-file. A run job carries the submitter's environment
-(`env`) only while it is queued; the runner removes it when the job starts or settles. The runner's heartbeat is
+(`env`) for its whole life, and the runner hands it to the child it starts. The runner's heartbeat is
 Q/../queue-runner.json. A decision lists and reads Q once.
 
   codeteam-buildq [--once | --standby]
@@ -66,10 +66,11 @@ def median(values) -> float:
 
 
 def num(value, default: float) -> float:
-    """A config or flag value as a finite number; anything else (a non-numeric string, a table, nan, inf) is the default."""
+    """A config or flag value as a finite number; anything else (a non-numeric string, a table, nan, inf, an integer
+    too big for a float) is the default."""
     try:
         number = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
     return number if math.isfinite(number) else default
 
@@ -281,12 +282,10 @@ REQUIRED = ("ticket", "kind", "class", "state", "key", "command", "submitted")
 
 def well_formed(job, name: str) -> bool:
     """Whether a job file has what the runner reads with an index: the common keys, and the ones a start needs. A
-    run job carries `env` (the submitter's environment) only while it is queued: a start needs it, nothing later does."""
+    run job needs `env` (the submitter's environment), `tool` and `record` in every state: its file keeps all three."""
     if not isinstance(job, dict) or any(k not in job for k in REQUIRED):
         return False
-    needs = ("tool", "record") if job["kind"] == "run" else ("tool",)
-    if job["kind"] == "run" and job["state"] == "queued":
-        needs += ("env",)
+    needs = ("tool", "env", "record") if job["kind"] == "run" else ("tool",)
     return (job["ticket"] == name and isinstance(job["command"], list) and isinstance(job["key"], str)
             and isinstance(job["submitted"], (int, float)) and all(k in job for k in needs))
 
@@ -306,9 +305,9 @@ class Queue:
         jobs = ((n[:-len(".json")], self.read(n[:-len(".json")])) for n in names)
         return [job for name, job in jobs if well_formed(job, name)]
 
-    def update(self, ticket: str, change: dict, expect: str | None = None, drop: tuple = ()) -> dict | None:
-        """Read the job fresh, apply change, remove the keys in `drop`, write it, all under Q/.lock; None when the
-        job is gone or no longer in state `expect`."""
+    def update(self, ticket: str, change: dict, expect: str | None = None) -> dict | None:
+        """Read the job fresh, apply change, write it, all under Q/.lock; None when the job is gone or no longer in
+        state `expect`."""
         fd = os.open(self.q / ".lock", os.O_RDWR | os.O_CREAT, 0o600)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX)
@@ -316,8 +315,6 @@ class Queue:
             if job is None or (expect and job.get("state") != expect):
                 return None
             job.update(change)
-            for key in drop:
-                job.pop(key, None)
             atomic_write(self.q / f"{ticket}.json", job, 0o600)
             return job
         finally:
@@ -388,11 +385,11 @@ class Runner:
         self.write_heartbeat(cfg, guard, jobs)
         return any(j.get("state") in ("queued", "running") for j in jobs)
 
-    def write(self, ticket: str, change: dict, expect: str | None = None, drop: tuple = ()) -> dict | None:
+    def write(self, ticket: str, change: dict, expect: str | None = None) -> dict | None:
         """One locked write of a job file, then the snapshot follows it. When the write finds the job gone or no
         longer in `expect` (a submitter changed it), the file is read again and the snapshot takes what is there, or
         forgets the ticket, so the loop that asked never sees the stale entry again. The written job, or None."""
-        written = self.queue.update(ticket, change, expect, drop)
+        written = self.queue.update(ticket, change, expect)
         current = written or self.queue.read(ticket)
         if well_formed(current, ticket):
             self.jobs[ticket] = current
@@ -411,16 +408,12 @@ class Runner:
                 del self.jobs[job["ticket"]]
 
     def settle(self, job: dict, state: str, **fields) -> None:
-        """Moves a job out of queued or running. Its env goes with it: the submitter's whole environment is kept
-        only until the job has started."""
-        self.write(job["ticket"], {"state": state, "finished": time.time(), "position": None, "hold": None, **fields},
-                   drop=("env",))
+        """Moves a job out of queued or running; its job file keeps its env."""
+        self.write(job["ticket"], {"state": state, "finished": time.time(), "position": None, "hold": None, **fields})
 
     def reconcile(self) -> None:
         for job in list(self.jobs.values()):
             state, slot = job.get("state"), job.get("kind") == "slot"
-            if state == "running" and "env" in job:
-                self.write(job["ticket"], {}, drop=("env",))         # a running job that still carries one
             if state == "queued" and slot and not alive(job.get("pid")):
                 self.settle(job, "broken", reason="submitter gone before start")
             elif state == "running" and slot:
@@ -556,31 +549,30 @@ class Runner:
             self.start(job)
 
     def start(self, job: dict) -> None:
-        """Marks a queued job running (its env removed: the write that starts it is the last that needs it), and for
-        a run job starts `zone-tool test`. The env the child gets is read from the snapshot before that write
-        replaces the entry with the job as written."""
-        ticket, now, env = job["ticket"], time.time(), job.get("env")
+        """Marks a queued job running (its job file keeps its env), and for a run job starts `zone-tool test` with
+        that env."""
+        ticket, now = job["ticket"], time.time()
         marked = {"state": "running", "started": now, "position": None, "hold": None}
         if job.get("kind") == "slot":
-            self.write(ticket, marked, expect="queued", drop=("env",))   # the waiting codeteam-slot execs its tool
+            self.write(ticket, marked, expect="queued")               # the waiting codeteam-slot execs its tool
             return
         marked |= {"pid": None, "record_mtime": record_mtime(job.get("record"))}
-        if self.write(ticket, marked, expect="queued", drop=("env",)) is None:
-            return                                                       # a submitter took the job (fallback)
+        if self.write(ticket, marked, expect="queued") is None:
+            return                                                    # a submitter took the job (fallback)
         import subprocess
         try:
-            proc = self.spawn(job, env)
+            proc = self.spawn(job)
         except (OSError, subprocess.SubprocessError) as e:
             self.settle(job, "broken", reason=f"could not start: {e}")
             return
         self.children[ticket] = proc
         self.write(ticket, {"pid": proc.pid})
 
-    def spawn(self, job: dict, submitter_env: dict) -> subprocess.Popen:
+    def spawn(self, job: dict) -> subprocess.Popen:
         flags = list(job.get("test_flags") or [])
         if not any(f == "--timeout" or f.startswith("--timeout=") for f in flags):
             flags += ["--timeout", str(DEFAULT_TIMEOUT)]
-        env = {**submitter_env, "CODETEAM_SLOT_HELD": "1", "CODETEAM_BUILDQ_TICKET": job["ticket"]}
+        env = {**job["env"], "CODETEAM_SLOT_HELD": "1", "CODETEAM_BUILDQ_TICKET": job["ticket"]}
         import subprocess
         log = os.open(self.q / f"{job['ticket']}.log", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
         try:
@@ -606,7 +598,7 @@ class Runner:
     def refresh_queued(self, cfg: Config, guard: Guard) -> None:
         """Writes each queued job's place in its class, estimated start and hold: the n-th queued job in start
         order gets the n-th predicted finish among the running jobs with history. A job that left the queue has
-        none of them, and no env."""
+        none of them."""
         jobs = list(self.jobs.values())
         finishes = sorted(j["started"] + wall for j in jobs if j.get("state") == "running" and j.get("started")
                           and (wall := self.history.median_wall(hkey(j))) is not None)
@@ -620,9 +612,8 @@ class Runner:
                 if any(job.get(k) != v for k, v in forecast.items()):
                     self.write(job["ticket"], forecast, expect="queued")
         for job in jobs:
-            if job.get("state") != "queued" and (job.get("position") is not None or job.get("hold") is not None
-                                                 or "env" in job):
-                self.write(job["ticket"], {"position": None, "hold": None}, drop=("env",))
+            if job.get("state") != "queued" and (job.get("position") is not None or job.get("hold") is not None):
+                self.write(job["ticket"], {"position": None, "hold": None})
 
     def write_heartbeat(self, cfg: Config, guard: Guard, jobs: list[dict]) -> None:
         used = sum(j.get("cost") or 0 for j in jobs if j.get("state") == "running")
@@ -630,31 +621,6 @@ class Runner:
                 "load_max": guard.load_max, "swap": guard.swap, "swap_max": guard.swap_max,
                 "load_hold": guard.load_hold, "swap_hold": guard.swap_hold}
         atomic_write(self.q.parent / "queue-runner.json", beat, 0o644)
-
-
-def make_queue_folder(q: Path) -> bool:
-    """Creates Q (and its parents) and makes it 0700; True when this call created it. A queued run job file holds the
-    submitter's whole environment until the job starts, so no one else may read the folder."""
-    try:
-        q.mkdir(mode=0o700, parents=True)
-        created = True
-    except FileExistsError:
-        created = False
-    q.chmod(0o700)
-    return created
-
-
-def exclude_from_backup(q: Path) -> None:
-    """Keeps Time Machine from copying Q (`tmutil addexclusion`, the sticky form: the exclusion follows the folder).
-    A failure of any kind costs one stderr line and nothing else; tmutil gets 2 s."""
-    import subprocess
-    try:
-        done = subprocess.run(["tmutil", "addexclusion", str(q)], capture_output=True, text=True, timeout=2)
-        why = "" if done.returncode == 0 else (done.stderr.strip() or f"exit {done.returncode}")
-    except Exception as e:                  # tmutil missing, timed out, or refused to start
-        why = str(e) or type(e).__name__
-    if why:
-        print(f"codeteam-buildq: could not exclude {q} from Time Machine ({why.splitlines()[0]})", file=sys.stderr)
 
 
 def take_runner_lock(q: Path, wait: bool) -> int | None:
@@ -679,8 +645,9 @@ def main(argv: list[str]) -> int:
     once, standby = "--once" in argv, "--standby" in argv
     q = Path(os.environ.get("CODETEAM_QUEUE_DIR") or Path(__file__).resolve().parent.parent / "run" / "queue").absolute()
     conf = Path(os.environ.get("CODETEAM_QUEUE_CONF") or q.parent / "queue.toml").absolute()
-    if make_queue_folder(q):
-        exclude_from_backup(q)
+    # A run job file holds the submitter's whole environment for its whole life, so no one else may read the folder.
+    q.mkdir(mode=0o700, parents=True, exist_ok=True)
+    q.chmod(0o700)
     lock = take_runner_lock(q, standby)
     if lock is None:
         return 0

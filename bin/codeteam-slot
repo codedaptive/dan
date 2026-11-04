@@ -96,7 +96,7 @@ def queue_lock(q):
 
 
 def store_job(q, ticket, job):
-    """Writes the job file whole and atomically, 0600 like every file in Q: a queued run job in the same folder
+    """Writes the job file whole and atomically, 0600 like every file in Q: a run job in the same folder
     holds its submitter's whole environment. The caller holds queue_lock."""
     tmp = q / f".{ticket}.json.tmp"
     with os.fdopen(os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
@@ -119,18 +119,6 @@ def warm_lock():
         return None
 
 
-def exclude_from_backup(q):
-    """Keeps the new queue folder out of Time Machine: its job files come and go every few seconds. Never raises
-    and gives up after 2 seconds, so a missing or hung tmutil cannot hold up the build."""
-    try:
-        r = subprocess.run(["tmutil", "addexclusion", str(q)], capture_output=True, text=True, timeout=2)
-        why = (r.stderr.strip() or f"exit {r.returncode}") if r.returncode else None
-    except Exception as e:
-        why = f"{type(e).__name__}: {e}"
-    if why:
-        print(f"codeteam-slot: could not exclude {q} from Time Machine ({why})", file=sys.stderr, flush=True)
-
-
 def write_job(q, name, args):
     worktree = build_worktree()
     ticket = time.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(3)
@@ -141,10 +129,7 @@ def write_job(q, name, args):
            "record": None, "cost": None, "estimated_start": None, "warm_lock": warm_lock(), "test_flags": [],
            "tool": name, "record_mtime": None, "exit": None, "result": None, "reason": None, "fallback": False,
            "position": None}
-    created = not q.exists()
     q.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if created:
-        exclude_from_backup(q)
     with queue_lock(q):
         store_job(q, ticket, job)
     return q / f"{ticket}.json"
@@ -225,7 +210,6 @@ def claim_fallback(q, jf, why):
         before = job["state"]
         if before == "queued":
             job.update(state="running", started=time.time(), fallback=True, reason=f"fallback: {why}", position=None)
-            job.pop("env", None)
             store_job(q, job["ticket"], job)
         return before
 

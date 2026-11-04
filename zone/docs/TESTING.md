@@ -17,13 +17,13 @@ waits until the job is done (gates and scripts); `CLASS=full|post|pre|dev` picks
 PASS and fails ("Error 1") for a test that ran and failed. If the queue is unavailable, the test runs in the foreground and stderr says so.
 
 The queue's own tests are shell scripts under `zone/tests/`, each with its own scratch queue, runner (or a fake one) and
-repo, and none touches `run/queue`. None touches Time Machine either: every test that runs the runner, `zone-tool` or
-`codeteam-slot` puts a stub `tmutil` first on the PATH it gives them, and no test may resolve `/usr/bin/tmutil`.
+repo, and none touches `run/queue`. Nothing on the queue path (the runner, `zone-tool job`, `codeteam-slot`) calls `tmutil`: every test that runs the runner, `zone-tool` or `codeteam-slot` puts a stub `tmutil` first on the
+PATH it gives them, as a guard, so no test can reach the real one.
 `buildq-sched.sh` (order, budget, cost, load, swap, warm lock, the `hold` field, modes, a malformed config or job file,
-no `env` once a job starts, a child that leaves no fresh record or answers from a record, the Time Machine exclusion of a
-new queue folder, fifty finished files), `buildq-restart.sh` (a dead runner, adopted and broken jobs, pruning,
-slot-timeout including `test-without-building`, a timeout on a build that started the runner, adopted jobs answered from a
-record, `env` removed from an adopted job), `buildq-plist.sh` (the launchd
+`env` kept in every state, a too-big number in queue.toml, a child that leaves no fresh record or answers from a record,
+fifty finished files), `buildq-restart.sh` (a dead runner, adopted and broken jobs, pruning, slot-timeout including
+`test-without-building`, a timeout on a build that started the runner, adopted jobs answered from a record, `env` kept in every
+state), `buildq-plist.sh` (the launchd
 file), `buildq-e2e.sh` (the real runner with `zone-tool job` and `codeteam-slot`), `zone-job.sh` and `zone-job-mk.sh`
 (the verbs and the make targets), `slot-queue.sh` and `slot-record.sh` (`codeteam-slot`), `warm-lock-record.sh` (the
 warm lock record). They carry `# slow:` reasons where they wait out real jobs or runner exits.

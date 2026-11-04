@@ -1,12 +1,12 @@
 #!/bin/bash
-# slow: 21 scenarios run side by side, each with several Python and stub-process starts, jobs of 0.2 to 3 s and a one-second idle exit; it takes 6 s (8.1 s of CPU)
+# slow: 23 scenarios run side by side, each with several Python and stub-process starts, jobs of 0.2 to 3 s and a one-second idle exit; the last run took 8 s wall, 8.7 s of CPU, at load 36 on 18 CPUs
 # zone/tests/buildq-sched.sh: bin/codeteam-buildq decides which job starts, and in what order (contract sections
 # 1 to 3 and rulings 1, 2, 7, 8, 11, 12; SPEC-build-queue acceptance 3, 4 and 5). Each scenario is a folder under a
 # scratch dir with its own queue, load file, worktree and records. A job's tool is a stub that appends one marker
 # line when it starts, sleeps, writes its record and exits. The scenarios run side by side; each one drives the
 # runner (once, or in a loop until idle) and takes snapshots of its queue; then one checker reads the snapshots.
 # Nothing here reads ~/devlop/codeteam: every runner runs under env -i with CODETEAM_QUEUE_DIR set to its scratch queue.
-#  1. A finished run job's file has every S-16 field but env, plus state, cost, estimated_start and position, and no env key.
+#  1. A finished run job's file has every S-16 field, env included, and its env is the one it was submitted with.
 #  2. A finished run job reads done, exit 0 and result PASS from its record; no record existed at its start.
 #  3. The job's command runs once: one marker line.
 #  4. No temporary job file is left, and every job file parses.
@@ -57,18 +57,22 @@
 # 49. Once those jobs start, hold is null.
 # 50. A queue.toml with `classes = 3`, `budget = "x"` and `load_max = [1]` gives every key its default: the runner
 #     starts jobs on the default budget of 6, and a job file missing its keys is skipped and left as it was.
-# 51. A running run job has no env key (the runner drops it when the job starts).
-# 52. A running slot job has no env key.
-# 53. A run job whose tool cannot start is broken, with a reason and no env key.
-# 54. A run job whose child exits 0 with no fresh record is broken: "process gone without a fresh record".
-# 55. A child whose log has the already-recorded line, and whose record is older than its start, is done: answered,
+# 51. Bob Q-18: env kept in every state. A running run job keeps env, the submitter's environment as submitted.
+# 52. Bob Q-18: a running slot job keeps its env, the {} that codeteam-slot wrote.
+# 53. Bob Q-18: a run job whose tool cannot start is broken, with a reason and its env kept.
+# 54. A running run job with no env is skipped by the runner and left byte-for-byte as it was written.
+# 55. A done run job with no env is skipped and left byte-for-byte: the runner does not prune it.
+# 56. A broken run job with no env is skipped and left byte-for-byte: the runner does not prune it.
+# 57. A 400-digit integer budget in queue.toml does not stop the runner: exit 0, the queued job starts.
+# 58. The same budget gives the heartbeat the default budget of 6; load_max = 10 in the same file still applies.
+# 59. A 400-digit guaranteed share for dev gives dev its default: at budget 1, one dev job runs and the second waits.
+# 60. A run job whose child exits 0 with no fresh record is broken: "process gone without a fresh record".
+# 61. A child whose log has the already-recorded line, and whose record is older than its start, is done: answered,
 #     PASS from the record, no history line.
-# 56. A child whose log has the restamp line, and whose record is fresh, is done: answered, PASS, no history line.
-# 57. The runner that creates the queue folder runs tmutil addexclusion on it, exactly once, with the folder's path.
-# 58. A queue folder that already exists is not excluded again.
-# 59. A failing tmutil prints one stderr line naming the queue folder, and the runner still runs the jobs.
-# 60. Fifty finished job files and two queued dev jobs: one --once starts both queued jobs.
-# The stub tmutil (below) records its argv in $tmp/tmutil.log. No check reads the real Time Machine settings.
+# 62. A child whose log has the restamp line, and whose record is fresh, is done: answered, PASS, no history line.
+# 63. The runner makes no tmutil call, including the one that creates the queue folder (the stub's log stays empty).
+# 64. Fifty finished job files and two queued dev jobs: one --once starts both queued jobs.
+# The stub tmutil (below) records its argv in $tmp/tmutil.log; check 63 reads that log. No check reaches the real Time Machine.
 set -u
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 runner="$here/bin/codeteam-buildq"
@@ -94,10 +98,11 @@ import sys
 import time
 
 PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
-S16 = ["ticket", "kind", "class", "key", "command", "worktree", "team", "session", "submitted",
+S16 = ["ticket", "kind", "class", "key", "command", "worktree", "env", "team", "session", "submitted",
        "started", "finished", "pid", "state", "record", "cost", "estimated_start", "warm_lock", "test_flags",
        "tool", "record_mtime", "exit", "result", "reason", "fallback", "position"]
 HEARTBEAT = ["pid", "beat", "budget", "used", "load", "load_max", "swap", "swap_max", "load_hold", "swap_hold"]
+SUBMITTED_ENV = {"PATH": PATH, "FOO": "bar"}
 SNAP = ""
 TM = ""
 
@@ -134,17 +139,19 @@ def alive(pid):
 
 
 def mkjobs(sc, body):
-    """Writes run-job files for scenario folder sc from a JSON list; "sleep" is the stub's sleep."""
+    """Writes run-job files for scenario folder sc from a JSON list; "sleep" is the stub's sleep, and "noenv" drops
+    the job's env key."""
     q = os.path.join(sc, "run", "queue")
     os.makedirs(q, exist_ok=True)
     for spec in json.loads(body):
         t = spec["ticket"]
         sleep = spec.pop("sleep", 3)
+        noenv = spec.pop("noenv", False)
         rec = os.path.join(sc, "records", t + ".json")
         job = {
             "ticket": t, "kind": "run", "class": "dev", "key": "k-" + t,
             "command": [str(sleep), os.path.join(sc, "marks", t), rec],
-            "worktree": os.path.join(sc, "wt"), "env": {"PATH": PATH, "FOO": "bar"},
+            "worktree": os.path.join(sc, "wt"), "env": dict(SUBMITTED_ENV),
             "team": "team-a", "session": "s1", "submitted": 1000,
             "started": None, "finished": None, "pid": None, "state": "queued",
             "record": rec, "cost": None, "estimated_start": None, "warm_lock": None,
@@ -152,6 +159,8 @@ def mkjobs(sc, body):
             "record_mtime": None, "exit": None, "result": None, "reason": None, "fallback": False,
         }
         job.update(spec)
+        if noenv:
+            del job["env"]
         write_json(os.path.join(q, t + ".json"), job)
 
 
@@ -251,7 +260,7 @@ def c01():
     j = job(S("basic"), "T1")
     missing = [k for k in S16 if k not in j]
     need(not missing, "missing " + ", ".join(missing))
-    need("env" not in j, "the done job still has env")
+    need(j["env"] == SUBMITTED_ENV, "env %r" % j["env"])
 
 
 def c02():
@@ -538,21 +547,68 @@ def c50():
 
 def c51():
     j = job(S("env"), "R")
-    need(j["state"] == "running" and "env" not in j, "state %r, env present %r" % (j["state"], "env" in j))
+    need(j["state"] == "running" and j.get("env", "absent") == SUBMITTED_ENV,
+         "state %r, env %r" % (j["state"], j.get("env", "absent")))
 
 
 def c52():
     j = job(S("env"), "S")
-    need(j["state"] == "running" and "env" not in j, "state %r, env present %r" % (j["state"], "env" in j))
+    need(j["state"] == "running" and j.get("env", "absent") == {},
+         "state %r, env %r" % (j["state"], j.get("env", "absent")))
 
 
 def c53():
     j = job(S("env"), "B")
-    need(j["state"] == "broken" and "env" not in j and isinstance(j.get("reason"), str) and j["reason"],
-         "state %r, env present %r, reason %r" % (j["state"], "env" in j, j.get("reason")))
+    need(j["state"] == "broken" and j.get("env", "absent") == SUBMITTED_ENV
+         and isinstance(j.get("reason"), str) and j["reason"],
+         "state %r, env %r, reason %r" % (j["state"], j.get("env", "absent"), j.get("reason")))
+
+
+def untouched(t):
+    """Job file t of the noenv scenario is byte-for-byte as written, and the runner ran (it wrote its heartbeat)."""
+    need(S("noenv")["hb"] is not None, "the runner wrote no heartbeat")
+    sc = os.path.join(os.path.dirname(SNAP), "noenv")
+    with open(os.path.join(sc, "before", t + ".json"), "rb") as f:
+        before = f.read()
+    try:
+        with open(os.path.join(sc, "run", "queue", t + ".json"), "rb") as f:
+            after = f.read()
+    except OSError:
+        after = None
+    need(after == before, "%s.json was %s" % (t, "removed" if after is None else "changed"))
 
 
 def c54():
+    untouched("NR")
+
+
+def c55():
+    untouched("ND")
+
+
+def c56():
+    untouched("NB")
+
+
+def c57():
+    s = S("bigbudget")
+    need(s["brc"] == "0", "runner exit %r" % s["brc"])
+    need(isinstance(s["hb"], dict), "no queue-runner.json beside the queue")
+    need(running(s) == ["D1"], "running %r" % running(s))
+
+
+def c58():
+    hb = S("bigbudget")["hb"]
+    need(isinstance(hb, dict) and hb.get("budget") == 6 and hb.get("load_max") == 10, "heartbeat %r" % (hb,))
+
+
+def c59():
+    s = S("bigclass")
+    need(s["brc"] == "0", "runner exit %r" % s["brc"])
+    need(running(s) == ["D1"], "running %r, D2 %r" % (running(s), job(s, "D2")["state"]))
+
+
+def c60():
     j = job(S("settle"), "SIL")
     need(j["state"] == "broken" and "process gone without a fresh record" in (j.get("reason") or ""),
          "state %r, reason %r" % (j["state"], j.get("reason")))
@@ -566,44 +622,27 @@ def answered_from_record(s, t):
     need(not hist, "a history line was written: %r" % hist)
 
 
-def c55():
+def c61():
     answered_from_record(S("settle"), "ANS")
 
 
-def c56():
+def c62():
     answered_from_record(S("settle"), "RST")
 
 
-def c57():
-    want = "addexclusion " + os.path.join(os.path.dirname(SNAP), "mode", "run", "queue")
-    n = tm_lines().count(want)
-    need(n == 1, "%d calls with %r; tmutil lines %r" % (n, want, tm_lines()))
+def c63():
+    need(S("mode-1")["q_exists"] is True, "the runner did not create the queue folder")
+    need(not tm_lines(), "tmutil was called: %r" % tm_lines())
 
 
-def c58():
-    q = os.path.join(os.path.dirname(SNAP), "basic", "run", "queue")
-    hits = [line for line in tm_lines() if line.endswith(q)]
-    need(not hits, "tmutil was called for a queue folder that existed: %r" % hits)
-
-
-def c59():
-    q = os.path.join(os.path.dirname(SNAP), "fail", "run", "queue")
-    with open(os.path.join(os.path.dirname(SNAP), "fail", "tmutil.err")) as f:
-        err = f.read().splitlines()
-    need(len(err) == 1 and ("could not exclude %s from Time Machine" % q) in err[0], "stderr %r" % err)
-    s = S("fail")
-    need(job(s, "X1")["state"] == "done" and len(s["marks"].get("X1", [])) == 1,
-         "X1 %r, marker lines %r" % (job(s, "X1")["state"], s["marks"].get("X1")))
-
-
-def c60():
+def c64():
     s = S("done50")
     done = [t for t, j in s["jobs"].items() if j.get("state") == "done"]
     need(running(s) == ["Q1", "Q2"] and len(done) == 50, "running %r, done %d" % (running(s), len(done)))
 
 
 CHECKS = [
-    (1, "a finished run job has every S-16 field plus state, cost, estimated_start and position", c01),
+    (1, "a finished run job has every S-16 field, env included, and env as submitted", c01),
     (2, "a finished run job reads done, exit 0, result PASS from its record; no record at its start", c02),
     (3, "the job's command runs once: one marker line", c03),
     (4, "no temporary job file is left and every job file parses", c04),
@@ -653,16 +692,20 @@ CHECKS = [
     (48, "a dev job held by swap has hold swap", c48),
     (49, "hold is null once the job starts", c49),
     (50, "a wrong-typed queue.toml gives defaults, and a job file missing its keys is skipped", c50),
-    (51, "a running run job has no env key", c51),
-    (52, "a running slot job has no env key", c52),
-    (53, "a run job whose tool cannot start is broken, with a reason and no env key", c53),
-    (54, "a child that exits 0 with no fresh record is broken: process gone without a fresh record", c54),
-    (55, "a child answering from an older record is done: answered, PASS, no history line", c55),
-    (56, "a child answering with a restamp is done: answered, PASS, no history line", c56),
-    (57, "the runner that creates the queue folder excludes it from Time Machine once: addexclusion <Q>", c57),
-    (58, "a queue folder that exists is not excluded again", c58),
-    (59, "a failing tmutil prints one stderr line naming the queue folder; the jobs still run", c59),
-    (60, "fifty finished job files and two queued dev jobs: one --once starts both", c60),
+    (51, "a running run job keeps env, as submitted", c51),
+    (52, "a running slot job keeps its env ({})", c52),
+    (53, "a run job whose tool cannot start is broken, with a reason and its env kept", c53),
+    (54, "a running run job with no env is skipped and left byte-for-byte", c54),
+    (55, "a done run job with no env is skipped and left byte-for-byte", c55),
+    (56, "a broken run job with no env is skipped and left byte-for-byte", c56),
+    (57, "a 400-digit budget does not stop the runner: exit 0, the queued job starts", c57),
+    (58, "a 400-digit budget gives the heartbeat budget 6; load_max still applies", c58),
+    (59, "a 400-digit guaranteed share gives dev its default: one dev job starts at budget 1", c59),
+    (60, "a child that exits 0 with no fresh record is broken: process gone without a fresh record", c60),
+    (61, "a child answering from an older record is done: answered, PASS, no history line", c61),
+    (62, "a child answering with a restamp is done: answered, PASS, no history line", c62),
+    (63, "the runner makes no tmutil call, including the one that creates the queue folder", c63),
+    (64, "fifty finished job files and two queued dev jobs: one --once starts both", c64),
 ]
 
 
@@ -1016,18 +1059,38 @@ sc_settle() {
   snap settle "$sc"
 }
 
-sc_fail() {
+sc_noenv() {
   trap - EXIT
-  local sc="$tmp/fail"
-  mkdir -p "$sc/wt" "$sc/marks" "$sc/records" "$sc/run"
-  printf '0.5\n0\n' > "$sc/load"
-  mkdir -p "$tmp/stubfail"
-  printf '#!/bin/sh\necho "refused" >&2\nexit 1\n' > "$tmp/stubfail/tmutil"
-  chmod +x "$tmp/stubfail/tmutil"
-  RUNENV="PATH=$tmp/stubfail:$path" once "$sc" 2> "$sc/tmutil.err"
-  pyl mkjobs "$sc" '[{"ticket":"X1","submitted":1000,"sleep":0.2}]'
-  RUNENV="PATH=$tmp/stubfail:$path" loop "$sc" 2> "$sc/loop.err"
-  snap fail "$sc"
+  local sc="$tmp/noenv" t
+  newsc "$sc"
+  mkdir -p "$sc/before"
+  printf 'retention_hours = 1\n' > "$sc/run/queue.toml"
+  pyl mkjobs "$sc" '[{"ticket":"NR","state":"running","pid":null,"started":900,"submitted":800,"noenv":true},{"ticket":"ND","state":"done","exit":0,"result":"PASS","started":1,"finished":1,"submitted":1,"noenv":true},{"ticket":"NB","state":"broken","reason":"x","started":1,"finished":1,"submitted":1,"noenv":true}]'
+  for t in NR ND NB; do cp "$sc/run/queue/$t.json" "$sc/before/$t.json"; done
+  once "$sc"
+  snap noenv "$sc"
+}
+
+sc_bigbudget() {
+  trap - EXIT
+  local sc="$tmp/bigbudget" brc
+  newsc "$sc"
+  printf 'budget = 1%s\nload_max = 10\n' "$(printf '%0399d' 0)" > "$sc/run/queue.toml"
+  pyl mkjobs "$sc" "$(pyl many D 1 3 dev)"
+  once "$sc"
+  brc=$?
+  snap bigbudget "$sc" brc="$brc"
+}
+
+sc_bigclass() {
+  trap - EXIT
+  local sc="$tmp/bigclass" brc
+  newsc "$sc"
+  printf '[classes.dev]\nguaranteed = 1%s\n' "$(printf '%0399d' 0)" > "$sc/run/queue.toml"
+  pyl mkjobs "$sc" "$(pyl many D 2 3 dev)"
+  RUNENV="CODETEAM_BUILD_BUDGET=1" once "$sc"
+  brc=$?
+  snap bigclass "$sc" brc="$brc"
 }
 
 sc_done50() {
@@ -1059,7 +1122,9 @@ sc_one &
 sc_mode &
 sc_env &
 sc_settle &
-sc_fail &
+sc_noenv &
+sc_bigbudget &
+sc_bigclass &
 sc_done50 &
 wait
 

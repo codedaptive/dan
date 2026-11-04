@@ -87,13 +87,10 @@ already tracked stays tracked. `zone-tool`'s test-record hash skips both files.
 
 Every test run and every gated build (`swift`, `cargo`, `xcodebuild` through `bin/codeteam-slot`) is one job file in the
 queue folder Q. One runner (`bin/codeteam-buildq`) decides which job starts; nothing else starts a queued job.
-Design, choices and acceptance results: `zone/docs/build-queue.md`.
+Design: `zone/docs/build-queue.md`; decisions 134-160 in v2/DECISIONS.md, results in v2/RESULTS.md.
 
-**Paths.** Q is `$CODETEAM_QUEUE_DIR`, else `<codeteam>/run/queue`, created 0700 (a queued run job holds the submitter's
-whole environment). Whoever creates Q (the runner, `zone-tool`, `codeteam-slot`: the one whose mkdir made it) then runs
-`tmutil addexclusion <Q>` (the sticky form, found by name on PATH, 2 s cap), so Time Machine does not back up
-environments; a failure of any kind prints one stderr line, `<tool>: could not exclude <Q> from Time Machine (<why>)`,
-and never fails or delays the build. An existing Q is not excluded again. `Q/..` is `<codeteam>/run`. The config is `$CODETEAM_QUEUE_CONF`, else `Q/../queue.toml`; it is read at
+**Paths.** Q is `$CODETEAM_QUEUE_DIR`, else `<codeteam>/run/queue`, created 0700 because a run job holds the submitter's
+whole environment. `Q/..` is `<codeteam>/run`. The config is `$CODETEAM_QUEUE_CONF`, else `Q/../queue.toml`; it is read at
 every decision, and a missing or unreadable file means the defaults.
 
 **What is in Q.** `Q/<ticket>.json` is a job; `Q/<ticket>.log` is a run job's output; every name starting with `.` is
@@ -119,7 +116,7 @@ once the runner marks it running.
 | `key` str | the record key (run); `"slot <tool>"` (slot) |
 | `command` [str] | argv: after `--` for a run job; `[tool, *args]` for a slot job |
 | `worktree` str or null | the git top level of the submitter's folder |
-| `env` {str: str} | run: the submitter's whole environment, **only while the job is `queued`**: the key is absent (not `{}`) once the job is `running`, `done` or `broken`. Every writer that moves a job out of `queued` removes it (the runner on start, on done and on broken; `zone-tool` and `codeteam-slot` in their fallback), and the runner removes it from any non-queued job it finds with one. Slot: `{}` while queued |
+| `env` {str: str} | run: the submitter's whole environment, kept in every state (queued, running, done, broken), adopted and fallback jobs included, so a job can be re-run exactly (Bob, Q-18); slot: `{}`. The deck never shows it (S-16) |
 | `team` str or null | the first `team-<x>` folder in `worktree` |
 | `session` str or null | `CODETEAM_SESSION`; empty is null |
 | `submitted`, `started`, `finished` | `started` and `finished` are null until they happen |
@@ -181,9 +178,10 @@ never signals itself or its ancestors, and does not descend through itself, when
 **`queue.toml`** (all keys optional): `budget` (6; else `CODETEAM_BUILD_BUDGET`), `load_max` (2 x CPU count), `swap_max`
 (0.9), `retention_hours` (24), `slot_cost` (1), and per class `[classes.<c>] guaranteed`, `ceiling` (0 means no ceiling):
 `full` 1/1, `post` 1/2, `pre` 1/2, `dev` 1/0. Each key is read on its own: a value of the wrong type or not finite
-(`budget = "x"`, `classes = 3`), or bad TOML, gives that key its default. A job file that is not JSON or lacks a key the
-runner indexes (`ticket`, `kind`, `class`, `state`, `key`, `command`, `submitted`; a run job also `tool` and `record`, and
-`env` while it is queued; a slot job `tool`; and `ticket` must equal the file name) is skipped by the runner and left as it
+(`budget = "x"`, `classes = 3`), a whole number too big for a float (a 400-digit integer), or bad TOML, gives that key its
+default. A job file that is not JSON or lacks a key the
+runner indexes (`ticket`, `kind`, `class`, `state`, `key`, `command`, `submitted`; a run job also `tool`, `env` and `record`,
+in every state; a slot job `tool`; and `ticket` must equal the file name) is skipped by the runner and left as it
 is. The runner lists and reads Q once per decision and keeps what it wrote in that snapshot, so a job submitted during a
 decision is seen at the next (one tick later).
 

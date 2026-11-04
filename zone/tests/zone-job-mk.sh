@@ -4,7 +4,7 @@
 # test writes (zone-job.sh checks the verbs themselves). Each check has its own scratch repo, queue
 # and runner, and the checks run side by side. No real runner, no live queue; a stub tmutil first on the PATH
 # (zone/docs/TESTING.md), so no check reaches the real Time Machine.
-# slow: seven make runs, each with a submit, a runner and the job's own zone-tool test: 4 s wall (2.5 s CPU).
+# slow: seven make runs, each with a submit, a runner and the job's own zone-tool test: the last run took 5 s wall, 2.7 s of CPU, at load 42 on 18 CPUs.
 # ZONE_MK may be set from outside to run these checks against another zone.mk.
 #  01 zone-test-one submits class dev; with ZONE_JOB_WAIT=0 make returns only once the job is done
 #     (the summary says PASS, and the job file reads done).
@@ -15,7 +15,7 @@
 #  05 a failing test with ZONE_JOB_WAIT=0: make fails with zone-tool's exit 1 and the summary says FAIL.
 #  06 no ZONE_JOB_WAIT given (its default, auto, with no shell limit set): make waits for the job and
 #     returns its result.
-#  07 Kong F-1, Time Machine: zone-test-one creates the queue Q, and the stub tmutil is called once, with argv "addexclusion <Q>".
+#  07 Time Machine: zone-test-one creates the queue Q and makes no tmutil call.
 set -u
 unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES MAKEFILES CODETEAM_ZONE CODETEAM_OWNS DIR \
       GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE ZONE ZONE_ROOT ZONE_TOOL ZONE_TEST ZONE_TEST_FLAGS \
@@ -202,7 +202,9 @@ case_06() {
 case_07() {
   mkbq run
   run m mk zone-test-one DIR=pkg ZONE_TEST_ONE_CMD=true ZONE_JOB_WAIT=0
-  eq "make creates the queue: one tmutil call, addexclusion <Q>" "$(cat "$c/tmutil.log" 2>/dev/null)" "addexclusion $Q"
+  eq "make exit 0" "$rc" 0
+  ck "make creates the queue Q" [ -d "$Q" ]
+  ck "no tmutil call" [ ! -e "$c/tmutil.log" ]
 }
 
 mkdir -p "$tmp/template/pkg" && echo a > "$tmp/template/pkg/a.txt" \

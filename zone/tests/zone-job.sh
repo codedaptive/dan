@@ -6,7 +6,7 @@
 # Machine. zone-job-mk.sh checks the make targets.
 # slow: about 85 zone-tool runs, each about 0.15 s of Python and git start-up, and checks 30 and 31 wait on
 # a clock (a heartbeat has to age past one second). Side by side they still take the CPU the machine gives
-# them: 16 s wall (14.1 s CPU) over all 36 checks.
+# them: the last run took 18 s wall, 13.4 s of CPU, at load 39 on 18 CPUs, over all 35 checks.
 #  01 submit prints one ticket line; Q/<ticket>.json has the contract's fields (state queued), mode
 #     0600; a runner it finds with a free lock is started.
 #  02 submit --class bogus: exit 2, no job file.
@@ -31,8 +31,8 @@
 #  19 CODETEAM_BUILDQ_TICKET set (a nested submit): the test runs here, exit = the test's exit, no job
 #     file, no runner started.
 #  20 no runner (CODETEAM_BUILDQ=/nonexistent): stderr "build queue unavailable", the test runs here
-#     with its own exit, and any job file ends done with fallback true. Kong F-1, env: the job file has no env key
-#     once claimed (the test's own command reads it while it runs) and none once done.
+#     with its own exit, and any job file ends done with fallback true. Bob Q-18, env: the job file keeps the
+#     submitter's env once claimed (the test's own command reads it while it runs) and once done.
 #  21 a stale heartbeat (a runner holds the lock and does not beat): the same as 20, the env check included.
 #  22 fallback compare-and-swap: a runner that already marked the job running runs it; the submitter
 #     does not run it again (exit 0, one run, fallback false).
@@ -52,11 +52,9 @@
 #     wait line, exit 4.
 #  32 --wait auto: the seconds are BASH_DEFAULT_TIMEOUT_MS/1000 less 60 (at least 30), else 100; submit
 #     accepts it. The arithmetic is read from zone-tool's own wait_seconds, since a real wait is over 30 s.
-#  33 Kong F-1, Time Machine: a submit that creates the queue Q calls the stub tmutil once, with argv "addexclusion <Q>".
-#  34 Kong F-1, Time Machine: a submit into an existing Q makes no tmutil call.
-#  35 Kong F-1, Time Machine: a failing tmutil prints one stderr line "could not exclude <Q> from Time Machine"; the test still
-#     runs with its own exit (0), and the job is not a fallback (fallback false, reason null).
-#  36 Kong F-5: a done job with answered true: job wait exits 0 and its summary line is "zone-test: PASS (exit 0);
+#  33 Time Machine: a submit that creates the queue Q makes no tmutil call, and Q is created 0700.
+#  34 Time Machine: a submit into an existing Q makes no tmutil call.
+#  35 a done job with answered true: job wait exits 0 and its summary line is "zone-test: PASS (exit 0);
 #     answered from record <record>".
 set -u
 unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES MAKEFILES CODETEAM_ZONE CODETEAM_OWNS DIR \
@@ -71,15 +69,15 @@ export GIT_CEILING_DIRECTORIES="$tmp"
 mkdir -p "$tmp/home"
 res="$tmp/results"; mkdir -p "$res"
 FAKE="$tmp/fake-runner.py"
-NUMS="01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36"
-# Time Machine stub (zone/docs/TESTING.md): a stub tmutil first on the PATH of every zone-tool call. It appends its argv to $TMUTIL_LOG and exits
-# $TMUTIL_RC (default 0), so no check reaches the real Time Machine.
+NUMS="01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35"
+# Time Machine guard (zone/docs/TESTING.md): a stub tmutil first on the PATH of every zone-tool call. It appends its argv to $TMUTIL_LOG and
+# exits 0, so no check reaches the real Time Machine. A check that finds the log non-empty has seen a tmutil call.
 P="$tmp/stub:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 mkdir -p "$tmp/stub"
 cat > "$tmp/stub/tmutil" <<'SH'
 #!/bin/sh
 echo "$*" >> "$TMUTIL_LOG"
-exit "${TMUTIL_RC:-0}"
+exit 0
 SH
 chmod +x "$tmp/stub/tmutil"
 
@@ -228,17 +226,18 @@ count() { [ -e "$1" ] && wc -l < "$1" | tr -d ' ' || echo 0; }
 lastline() { tail -n 1 "$1"; }
 jset()  { "$PY" -I -c 'import json,sys; d=json.load(open(sys.argv[1])); d[sys.argv[2]]=sys.argv[3]; json.dump(d,open(sys.argv[1],"w"))' "$@"; }
 jget()  { "$PY" -I -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$@"; }
-# a job done with a PASS and answered: true (Kong F-5), as a run that zone-tool test answered from its record leaves it
+# a job done with a PASS and answered: true, as a run that zone-tool test answered from its record leaves it
 jdone() { "$PY" -I -c 'import json,sys,time; p=sys.argv[1]; d=json.load(open(p)); d.update(state="done", exit=0, result="PASS", finished=time.time(), answered=True); json.dump(d,open(p,"w"))' "$1"; }
 mtime() { "$PY" -I -c 'import os,sys; print(os.path.getmtime(sys.argv[1]))' "$1"; }
-# Kong F-1, env: a fallback job has no env key once claimed (the test's command, run in-process after the claim, copied the
-# job file to $c/claimed.json) and none once done. $1 is the job file.
+pmode() { "$PY" -I -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777))' "$1"; }
+# Bob Q-18, env: a fallback job keeps the submitter's env in every state: once claimed (the test's command, run in-process
+# after the claim, copied the job file to $c/claimed.json) and once done. $1 is the job file; $P is the submitter's PATH.
 k1()    {
-  jcheck "$c/claimed.json" <<'CHECKS'
-claimed (running, fallback): no env key :: d["state"] == "running" and d["fallback"] is True and "env" not in d
+  jcheck "$c/claimed.json" "$P" <<'CHECKS'
+claimed (running, fallback): env kept :: d["state"] == "running" and d["fallback"] is True and d["env"].get("CODETEAM_SESSION") == "S1" and d["env"].get("PATH") == a[0]
 CHECKS
-  jcheck "$1" <<'CHECKS'
-done: no env key :: d["state"] == "done" and "env" not in d
+  jcheck "$1" "$P" <<'CHECKS'
+done: env kept :: d["state"] == "done" and d["env"].get("CODETEAM_SESSION") == "S1" and d["env"].get("PATH") == a[0]
 CHECKS
 }
 # wait_seconds as zone-tool reads it: the module loaded (not run) under env -i plus ZX, `--wait` text $1.
@@ -595,7 +594,8 @@ case_32() {
 case_33() {
   mkbq never
   run s zt job submit -- true
-  eq "submit that creates the queue: one tmutil call, addexclusion <Q>" "$(cat "$c/tmutil.log" 2>/dev/null)" "addexclusion $Q"
+  ck "the submit created Q, 0700" [ "$(pmode "$Q")" = 0o700 ]
+  ck "no tmutil call" [ ! -e "$c/tmutil.log" ]
 }
 
 case_34() {
@@ -607,17 +607,6 @@ case_34() {
 }
 
 case_35() {
-  mkbq run
-  ZX="TMUTIL_RC=1"
-  runse w zt job submit --wait 30 -- sh -c "echo x >> $c/mark"
-  eq "a failing tmutil: the test's exit 0 still" "$rc" 0
-  eq "stderr has one could-not-exclude line for Q" "$(grep -c "could not exclude $Q from Time Machine" "$c/w.err")" 1
-  eq "the test ran once" "$(count "$c/mark")" 1
-  set -- "$Q"/*.json
-  ck "not a fallback: fallback false, no reason" jx "$1" 'd["fallback"] is False and d["reason"] is None'
-}
-
-case_36() {
   mkbq never
   run s zt job submit -- true
   tk=$(ticket "$c/s.out"); j="$Q/$tk.json"
