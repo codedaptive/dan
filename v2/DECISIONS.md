@@ -1041,9 +1041,9 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
 165. **The cursor stays an index into `visible()`.** (Bob #1157 via R-15 and R-16; Orc-Codeteam REQUEST #1314 and #1333, 2026-11-04; SPEC-deck-look-2026-11-04.md)
     - app.py is unchanged, so j/k walk teams in snapshot order while the cursor's team box is drawn first; the boxes reorder when the cursor crosses into another team.
     - Not taken: (a) reordering `visible()` to the screen order (app.py's cursor reset and ids depend on it).
-166. **A team box is drawn for every team that is up or has sessions.** (Bob #1157 via R-15 and R-16; Orc-Codeteam REQUEST #1314 and #1333, 2026-11-04; SPEC-deck-look-2026-11-04.md)
-    - Every visible session (and the cursor) has a row; the halted box lists every team that is not up.
-    - Not taken: (a) boxes for up teams only (a down team's sessions and the cursor on them would be off screen).
+166. **A team box is drawn for every team that is up or has sessions, except a HALTED team.** (Bob #1157 via R-15 and R-16; Bob's Q-21 answer #1409; Orc-Codeteam REQUEST #1314, #1333 and #1410, 2026-11-04; SPEC-deck-look-2026-11-04.md)
+    - A down (not HALTED) team with sessions keeps its box with its state shown. A HALTED team gets no team box even when sessions remain; it has a line in the halted box, and `visible()` leaves out its sessions, so the cursor, the agents list and the focus box never land on them. The halted box lists every team that is not up.
+    - Not taken: (a) boxes for up teams only (a down team's sessions and the cursor on them would be off screen); (b) a box for a HALTED team with sessions (Bob's Q-21 answer: a halted team never gets a box).
 167. **The header, legend and FLEET are pinned at the top.** (Bob #1157 via R-15 and R-16; Orc-Codeteam REQUEST #1314 and #1333, 2026-11-04; SPEC-deck-look-2026-11-04.md)
     - With a height, ALERTS (<= `ALERT_ROWS`) and the key line are pinned at the bottom when space permits; in two columns only the left scrolls and the right is docked. The shortening order is alerts, fleet rows, legend.
     - Not taken: (a) scrolling the right column with the left (the spec docks it).

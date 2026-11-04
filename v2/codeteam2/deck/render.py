@@ -204,8 +204,10 @@ def _teams(snap, team_filter):
 
 
 def visible(snap: dict, team_filter: str | None = None) -> list:
-    """(id, team, session) in snapshot order; the application's cursor indexes this order."""
-    return [(f"{t.get('name')}/{s.get('key')}", t, s) for t in _teams(snap, team_filter) for s in t.get("sessions") or []]
+    """(id, team, session) in snapshot order for the cursor, excluding HALTED teams so it cannot select
+    a session without a team box."""
+    return [(f"{t.get('name')}/{s.get('key')}", t, s) for t in _teams(snap, team_filter)
+            if t.get("state") != "HALTED" for s in t.get("sessions") or []]
 
 
 def _listed(items, width, gap="   "):
@@ -719,7 +721,7 @@ def _join(left, right, left_width, right_width):
 
 
 def _left(teams, current_team, current, now, width, two_across):
-    order = [t for t in teams if t.get("state") == "up" or t.get("sessions")]
+    order = [t for t in teams if t.get("state") != "HALTED" and (t.get("state") == "up" or t.get("sessions"))]
     order.sort(key=lambda t: t is not current_team)
     box_width = (width - 1) // 2 if two_across else width
     boxes = [_team_box(t, now, current, box_width) for t in order]
