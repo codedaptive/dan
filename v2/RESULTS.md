@@ -471,11 +471,63 @@ lead's read-only diagnosis on this Mac, recorded in workcrews/v2/ledger/reports/
   `broadcasts_waiting` and session mail `broadcasts` and `oldest_mail_s`; existing waiting totals, held counts
   and oldest-waiting ages still cover queued and held non-RUNTIME mail and broadcasts. The mail age excludes broadcasts.
 
+## deck-motion: Acceptance 4 with motion on (2026-11-04)
+
+Machine: Apple M5 Max, 18 logical CPUs, 128 GiB RAM, macOS 27.2 arm64; Homebrew Python 3.15.0.
+Tree: unit/v2/deck-motion, tip `888a71a554fc3368958da782dc7618b422394d81`. Concurrent uncommitted edits
+in the four deck Python files and test_deck_turns.py were comment/docstring-only in the inspected diff.
+Run: 19:28:26.959 to 20:28:27.044 local time (UTC-06:00). Load averages (1/5/15 min) at launch:
+65.84 / 71.93 / 74.21; at the final samples: 67.40 / 68.54 / 72.46.
+
+- **Estate and path:** two parallel 120x50 ptys, `TERM=xterm-256color`, normal `app.main()` curses path,
+  default 2 s refresh; A with motion enabled at 6 fps, B with `--no-motion`. Each synthetic estate has 8
+  throwaway teams, 60 sessions (54 working, 6 idle), 20 running subagents, manifests, state.json, transcripts
+  initially over 64 KB, status-line logs, messages.db stores and worktree folders. B uses the same generated
+  layout and workload with its own absolute paths. **Herdr is stubbed**: only pane/agent lists are answered;
+  no herdr server or session was contacted. Collect, model, render, motion and the disk scanner are real;
+  teams, metrics, projects, queue/config and disk caches all resolve inside the synthetic estate. No live
+  team was used. The driver sent `j`, `k`, `a` after 10 s and `q` at the end.
+- **Feed:** a separate, unmeasured writer fed both estates every 2 s (1,801 ticks, 0 through 1,800): new
+  transcript turns with tool calls/results and output-token usage for all sessions, a compaction every 120
+  ticks, moving context/cost status-line records, current subagent transcripts and heartbeats, and new mail
+  to each team's orchestrator. Message ids only grow. The collector's once-per-minute audits (59 per run)
+  retained 8 teams / 60 sessions / 54 working / 20 agents, saw advancing mail ids and changing context
+  targets, and recorded no errors; neither driver produced a deck error log. Both estates have 8 disk caches.
+- **Measure:** `ps -o time,rss -p <pid>` at the shared start plus 60 s and 3,600 s. CPU share is
+  `100 * (CPU60 - CPU1) / actual elapsed wall seconds`; RSS below is ps's KiB (1,024 bytes).
+
+| Run | PID | CPU at 1 min | RSS at 1 min (KiB) | CPU at 60 min | RSS at 60 min (KiB) | Sample elapsed (s) | One-core share | RSS at 60 min (MB, decimal) | Exit after q |
+|---|---:|---|---:|---|---:|---:|---:|---:|---:|
+| Motion on, A | 37366 | 0:02.38 | 42,320 | 2:30.23 | 54,976 | 3,539.968 | 4.1766% | 56.2954 | 0 |
+| --no-motion, B | 37370 | 0:02.05 | 41,600 | 2:13.10 | 54,656 | 3,539.969 | 3.7020% | 55.9677 | 0 |
+
+Motion-on minus no-motion: **0.4746 percentage points of one core**, 16.80 additional CPU seconds between
+samples, and 320 KiB (0.32768 MB) additional RSS at 60 min. This is the paired-run difference, not an isolated
+measurement of individual effects. The writer also exited 0.
+
+**Verdict: FAIL Acceptance 4's CPU budget.** Motion on is 4.1766%, above the required under 2% of one core;
+the no-motion control is also over at 3.7020%. **PASS RSS:** motion on is 56.2954 MB, under 150 MB (control
+55.9677 MB). **64 KB tail retained:** `collect.TAIL = 65536` (collect.py:35), recorded by both drivers;
+no product code or tests were changed for this measure. Stopped after recording the over-budget result;
+no frame-rate or effect changes were made.
+
+Under R-17 as amended (Bob, 2026-11-04 night; Designer RULING #1517), the CPU figure is measured and recorded,
+never a gate: the 4.1766% and 3.7020% above are the record, not a failure of the feature.
+
+Scripts and receipts are under `/Users/bob/devlop/team-codeteam/workcrews/v2/scratchpad/deck-motion/`:
+`measure.py` (paired ptys and ps samples), `driver.py` (normal app path and directory redirection), `writer.py`
+(estate builder/feed), `verify.py` (audit summary), and `wait_result.py` (event-driven wait). Inputs and command
+lines: `inputs.json`, `running.json`, and each estate's `driver-config.json`; figures: `samples.jsonl` and
+`results.json`; feed/audit evidence: `writer-ticks.jsonl`, `verification.json`, and each estate's
+`collect-audit.jsonl`. Estates: `estate/A/` and `estate/B/`. Reproduce in a fresh scratch directory with
+copies of the scripts using `/opt/homebrew/bin/python3 <scratch>/measure.py --code <worktree> --scratch <scratch>`.
+
 ## deck-collect-cost: the no-motion deck at 60 sessions (2026-11-04/05)
 
-S-26 (Orc-Codeteam ANSWER #1514): bring the `--no-motion` deck under 1.5% of one core on deck-motion's
-60-session feed, RSS under 150 MB, with the `--json` snapshot and SPEC-deck's read rules unchanged. **Not reached:
-1.85%.** It goes to Bob as the order says.
+The work made the `--no-motion` deck cheaper on deck-motion's 60-session feed, with the `--json` snapshot and
+SPEC-deck's read rules unchanged. Under R-17 as amended (Bob, Designer RULING #1517; S-27, S-29), which replaced
+S-26, CPU is measured and recorded, never a gate: the measure, **1.85% of one core, RSS 114 MB**, is the record,
+with no target and nothing for Bob.
 
 - **Setup.** The measure driver from deck-motion, copied to `workcrews/v2/ledger/reports/deck-cost-driver/`
   (`measure.py`, `driver.py`, `writer.py`; `profile.py` and `callees.py` added). A synthetic estate: 8 throwaway
@@ -534,3 +586,58 @@ S-26 (Orc-Codeteam ANSWER #1514): bring the `--no-motion` deck under 1.5% of one
   - The `--json` snapshot is held by `test_json_snapshot_golden_and_warm_cache_after_appends` against
     `v2/tests/deck_snapshot_golden.json`, made from the base code, plus the seeded equivalence tests.
 - **Tests.** `make zone-test-one DIR=v2/tests` passed: 444 passed and 1242 subtests (base: 432 and 425).
+
+## deck-motion merged with deck-collect-cost: motion on and off (2026-11-05)
+
+Machine: Apple M5 Max, 18 logical CPUs, 128 GiB RAM, macOS 27.2 arm64; Homebrew Python 3.15.0.
+Tree: unit/v2/deck-motion, tip `3512136c8823be5c0317bd61084531cda48d2030`, including deck-collect-cost,
+at `/Users/bob/devlop/team-codeteam/workcrews/v2/codeteam-v2-deck-motion`; clean before and after the hour.
+Run: 01:45:52.948 to 02:45:53.115 local time (UTC-06:00). Load averages (1/5/15 min) at launch:
+72.10 / 76.12 / 80.93; at the final samples: 80.99 / 81.51 / 83.00.
+
+- **Estate and path:** two parallel 120x50 ptys under one load, `TERM=xterm-256color`, the normal
+  `app.main()` curses path and default 2 s refresh; A with motion enabled at 6 fps, B with `--no-motion`.
+  Each separate synthetic estate has 8 throwaway teams, 60 sessions (54 working, 6 idle), 20 running
+  subagents, manifests, state.json, transcripts initially over 64 KB, status-line logs, messages.db stores
+  and worktree folders. **Herdr is stubbed** for pane/agent lists; no server or live session was contacted.
+  Collect, model, render, motion and the disk scanner are real; teams, metrics, projects, queue/config,
+  disk caches and error logs are redirected inside the scratch estates. No live team was used or changed.
+  The driver sent `j`, `k`, `a` after 10 s and `q` at the end; both runs recorded `TAIL = 65536`.
+- **Feed:** one separate, unmeasured writer fed both estates every 2 s (1,801 ticks, 0 through 1,800):
+  transcript turns with tool calls/results and output-token usage for all sessions, a compaction every
+  120 ticks, moving context/cost status-line records, current subagent transcripts and heartbeats, and
+  new, undelivered mail to each team's orchestrator. Each run's 59 collector audits retained 8 teams /
+  60 sessions / 54 working / 20 agents, with advancing mail ids and changing context targets, and no
+  errors. Neither estate produced a deck error log; both have 8 disk caches.
+- **Measure:** `ps -o time,rss -p <pid>` at the shared start plus 60 s and 3,600 s. CPU share is
+  `100 * (CPU3600 - CPU60) / actual elapsed wall seconds`; RSS below is ps's KiB (1,024 bytes).
+
+| Run | PID | CPU at 60 s | RSS at 60 s (KiB) | CPU at 3600 s | RSS at 3600 s (KiB) | Sample elapsed (s) | One-core share | RSS at 3600 s (MB, decimal) | Exit after q |
+|---|---:|---|---:|---|---:|---:|---:|---:|---:|
+| Motion on, A | 58034 | 0:01.57 | 73,552 | 1:38.97 | 106,848 | 3,540.077 | 2.7514% | 109.4124 | 0 |
+| --no-motion, B | 58035 | 0:01.31 | 73,136 | 1:22.18 | 107,120 | 3,540.074 | 2.2844% | 109.6909 | 0 |
+
+Motion-on minus no-motion: **0.4669 percentage points of one core**, 16.53 additional CPU seconds between
+samples; motion-on RSS at 3600 s is 272 KiB (0.278528 MB) lower. This is the paired-run difference, not an
+isolated measurement of individual effects. The writer also exited 0.
+
+Compared with the earlier records, the merged deck's 2.75% / 2.28% (motion on / off) is below deck-motion's
+4.18% / 3.70% before the merge, while its no-motion figure is above deck-collect-cost's 1.85%; those earlier
+runs had different machine loads, so this is a comparison of records, not a controlled cross-run attribution.
+
+**Recorded, not gated, under R-17 as amended (Bob, Designer RULING #1517): CPU is measured and recorded,
+never a gate; there is no budget verdict.** No product code or tests were changed for this measure.
+
+Scripts: unchanged copies of `measure.py`, `driver.py` and `writer.py` from
+`/Users/bob/devlop/team-codeteam/workcrews/v2/ledger/reports/deck-cost-driver/`, plus its `verify.py` and
+`wait_result.py`, under `/Users/bob/devlop/team-codeteam/workcrews/v2/scratchpad/deck-motion-merged/`.
+Command (default labels `motion no-motion`, default offsets 60 s and 3600 s; no `--compare`):
+
+```sh
+env PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 /Users/bob/devlop/team-codeteam/workcrews/v2/scratchpad/deck-motion-merged/measure.py --code /Users/bob/devlop/team-codeteam/workcrews/v2/codeteam-v2-deck-motion --scratch /Users/bob/devlop/team-codeteam/workcrews/v2/scratchpad/deck-motion-merged
+```
+
+Outputs in that scratch folder: `inputs.json`, `running.json`, `samples.jsonl`, `results.json`,
+`measure-process.log`, `writer-process.log`, `writer-ticks.jsonl`, `verification.json`, and
+`motion-terminal.bin` / `no-motion-terminal.bin`; each of `estate/A/` and `estate/B/` contains
+`driver-config.json`, `driver-phases.json` and `collect-audit.jsonl` alongside its generated estate.

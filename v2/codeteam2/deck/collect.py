@@ -121,7 +121,7 @@ class Cache:
         # would come back as a smaller, partial count. It holds a few numbers per transcript and one record per
         # session id per status-line log.
         self.follow = {}            # (kind, path) -> offset of the next unread byte, "partial", the reader's totals
-        self.transcripts = _Kept(self)       # path -> ((inode, mtime_ns, size), {state, mtime, tools, cwd}, window)
+        self.transcripts = _Kept(self)       # path -> ((inode, mtime_ns, size), _transcript_info's dict, window)
         self.subagents = _Kept(self)         # agent jsonl -> ((inode, mtime_ns, size), last_state, tokens, window)
         self.metas = _Kept(self)             # agent meta.json path -> ((mtime_ns, size), parsed object)
         self.listings = _Kept(self)          # subagents folder -> (folder mtime_ns, its agent-*.meta.json names)
@@ -467,7 +467,8 @@ def _summarise_messages(db, now, counts=None, waiting=None):
     return {"hourly": counts["hourly"], "last_hour": counts["hourly"][23], "top_senders": _top5(counts["senders"]),
             "top_recipients": _top5(counts["recipients"]), "broadcasts_today": counts["broadcasts"], **waiting,
             "delivered_today": counts["delivered"],
-            "last": [{k: r[k] for k in ("id", "ts", "sender", "kind", "recipient", "text")} for r in recent[:10]],
+            "last": [{k: r[k] for k in ("id", "ts", "sender", "kind", "recipient", "target", "text")}
+                     for r in recent[:10]],
             "recent": recent, "by_target": counts["by_target"],
             "max_id": db.execute("SELECT COALESCE(MAX(id), 0) FROM messages").fetchone()[0]}
 
@@ -744,9 +745,12 @@ def count_compactions(path, cache=None):
         records = _read_new(state, path)
     except OSError:
         return 0, True
-    state["count"] = state.get("count", 0) + sum(
-        r.get("type") == "system" and r.get("subtype") == "compact_boundary" for r in records)
+    state["count"] = state.get("count", 0) + sum(_compaction(r) for r in records)
     return state["count"], state["partial"]
+
+
+def _compaction(rec):
+    return rec.get("type") == "system" and rec.get("subtype") == "compact_boundary"
 
 
 def _message(rec):
@@ -867,8 +871,75 @@ def _tail_window(path, st, window=None):
             "records": records, "state": state}
 
 
+def recent_trace(records, n=12):
+    """The names of the last n tools the assistant records called, oldest first. The default 12 bounds the
+    focus box's one-line trace while keeping recent activity visible."""
+    return [call["name"] for call in recent_tools(records, n)]
+
+
+def _starts_turn(rec):
+    """Whether a record opens a turn: a user record with anything beside tool results (a prompt, or text sent along
+    with them). Tool results alone are user records inside the turn whose tool calls they answer, and so are
+    isMeta records: Claude Code writes one mid-turn when a skill loads, carrying the skill's text."""
+    blocks = _blocks(rec)
+    return (rec.get("type") == "user" and not rec.get("isMeta")
+            and not (blocks and all(b.get("type") == "tool_result" for b in blocks)))
+
+
+def _count_reply(turn, message, seen):
+    """Adds an assistant message's output tokens to its turn and makes its context the turn's, once per message id:
+    Claude Code writes each content block of a reply as a record of its own, each with the whole reply's usage."""
+    usage = message.get("usage")
+    if not usage or message.get("id") in seen:
+        return
+    seen.add(message.get("id"))
+    turn["output"] += usage.get("output_tokens") or 0
+    turn["context"] = sum(usage.get(k) or 0
+                          for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+
+
+def turn_stats(records):
+    """The turns in the records, oldest first, each {"output": tokens, "context": tokens}, with a compaction as
+    {"compacted": True} where it fell; the last 12 entries bound the focus sparkline to recent activity. A turn is
+    listed from its first assistant record, so a
+    prompt nothing answered (a compaction's summary, a local command) adds none, and the records before the first
+    prompt are the turn the tail began inside, its earlier output unseen. Context is input + cache read + cache
+    creation of the turn's last usage, 0 while it has none. Replies of model <synthetic> are passed over: Claude Code
+    writes one on an API error with all-zero usage, which would read as an emptied context and a turn of no output,
+    so a turn they alone answered is not listed."""
+    entries, seen, turn = [], set(), None
+    for rec in records:
+        if _compaction(rec):
+            entries.append({"compacted": True})
+            turn = None
+        elif _starts_turn(rec):
+            turn = None
+        elif rec.get("type") == "assistant" and _message(rec).get("model") != "<synthetic>":
+            if turn is None:
+                turn = {"output": 0, "context": 0}
+                entries.append(turn)
+            _count_reply(turn, _message(rec), seen)
+    return entries[-12:]
+
+
+def turns_left(turns, window):
+    """About how many more turns fit in the context window: the room left over the mean context growth per turn
+    across up to the last 5 turns since the last compaction, rounded down, at least 0. None with fewer than 2 such
+    turns, a growth of 0 or less, or no window."""
+    contexts = []       # newest first
+    for t in reversed(turns):
+        if "compacted" in t or len(contexts) == 5:
+            break
+        contexts.append(t["context"])
+    if window is None or len(contexts) < 2 or contexts[0] <= contexts[-1]:
+        return None
+    # The mean growth is (newest - oldest) / steps; multiplying through keeps it in integers, so the floor is exact.
+    return max(0, (window - contexts[0]) * (len(contexts) - 1) // (contexts[0] - contexts[-1]))
+
+
 def _transcript_info(path, cache):
-    """The turn state, last tool calls and last non-empty cwd from a transcript's incremental tail window."""
+    """The turn state, last tool calls, tool trace, per-turn tokens (turn_stats) and last non-empty cwd from a
+    transcript's incremental tail window."""
     try:
         st = os.stat(path)
     except OSError:
@@ -879,7 +950,7 @@ def _transcript_info(path, cache):
         window = _tail_window(path, st, hit[2] if hit else None)
         records = window["records"]
         info = {"state": window["state"], "mtime": st.st_mtime,
-                "tools": recent_tools(records),
+                "tools": recent_tools(records), "trace": recent_trace(records), "turns": turn_stats(records),
                 "cwd": next((r["cwd"] for r in reversed(records)
                              if isinstance(r.get("cwd"), str) and r["cwd"]), None)}
         hit = cache.transcripts[path] = (sig, info, window)
@@ -1449,8 +1520,8 @@ def _find_metrics(ctx, s, root, sid, cwd=None):
 
 
 def _session_sources(ctx, s, rec, root):
-    """What a session row takes from its files: the status-line record and seat cost, the transcript's turn state
-    and tools, its compactions and its subagents."""
+    """What a session row takes from its files: the status-line record and seat cost, the transcript's turn state,
+    tools, tool trace and per-turn tokens, its compactions and its subagents."""
     sid = rec.get("sid")
     log, m, seat_root = _find_metrics(ctx, s, root, sid) if sid else (None, None, None)
     path = _find_transcript(ctx, rec, m)
@@ -1487,6 +1558,14 @@ def _metric_cells(src, now):
                      "seat_today_partial": src["seat_today_partial"]}}
 
 
+def _turn_cells(info, metrics):
+    """Output tokens per turn (a compaction as {"compacted": True}) and the turns-left estimate against the
+    status-line record's window."""
+    turns = info["turns"] if info else []
+    return {"turns": [t if "compacted" in t else t["output"] for t in turns],
+            "turns_left": turns_left(turns, metrics["window"] if metrics else None)}
+
+
 def _session_row(ctx, tm, s, rec, status, since):
     sid = rec.get("sid")
     root = _worktree_root(ctx.cache, str(s.cwd))
@@ -1503,7 +1582,9 @@ def _session_row(ctx, tm, s, rec, status, since):
             **_metric_cells(src, ctx.now), "mail": mail, "draft_since": rec.get("draft_since"),
             "api_error": rec.get("api_error"),
             "idle_exit_in_s": _idle_exit(tm, s.key, status, since, mail, ctx.now),
-            "recent": {"tools": info["tools"] if info else [], "messages": _recent_messages(tm.messages, tm.recent, s)},
+            "recent": {"tools": info["tools"] if info else [], "trace": info["trace"] if info else [],
+                       "messages": _recent_messages(tm.messages, tm.recent, s)},
+            **_turn_cells(info, src["metrics"]),
             # Copies: model.derive writes each agent's flags into its dict, and src is reused by later snapshots.
             "agents": [dict(a) for a in src["agents"]]}
 

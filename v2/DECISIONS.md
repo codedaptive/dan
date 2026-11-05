@@ -1167,6 +1167,42 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
     - The lane cap may sleep a lane whose only open rows wait (push-up's NOTE wakes it). IDLE WITH WORK still fires for other queued rows of the same lane. Once push-up clears the feature from awaits.txt, the row is judged by its worktree and order as before. The return shape is unchanged, so v2's patrol needs no edit.
     - Item 15 in the same feature removes `reap_slots` (decision 147: the build-queue runner enforces `run/slot-timeout`; the reaper walked `run/slots/slot*`, which no longer exist).
     - Not taken: (a) treating every row of a lane with a non-empty awaits file as waiting, which would hide a real dead lead next to the waiting row; (b) counting the row as active, which makes SERIAL report a waiting lane as "1 lead running" and keeps it awake holding a slot (preflight RED, coordinator ruling); (c) matching the row name to the awaited feature, since the row waits on another lane's feature. A feature named like a stage word (`waiting`) could match by accident; accepted.
+200. **Motion overlays restyle only the animated cells of the last render.** (SPEC-deck-motion-2026-11-04 §A, 2026-11-04.)
+    - Layout runs on data refresh and keys, never on frames. Per-cell comparisons avoid repainting an entire lane when only its head moves.
+    - Not taken: rendering each frame (measured at 1.7 ms for 27 sessions, about 2% of a core at six fps before collection).
+201. **The frame rate is six fps.** (As decision 200.)
+    - Six is readable within the frame budget; it gives way to four if Acceptance 4's whole-deck measure requires it.
+    - Not taken: eight fps (less headroom for collection); accepting the frame-only guard as the whole-deck budget measure.
+    - Under R-17 as amended (#1517) CPU is measured and recorded, never a gate, so the whole-deck measure (RESULTS.md, deck-motion: Acceptance 4) did not change the frame rate.
+202. **Motion is off with `--no-motion`, non-empty `NO_MOTION`, or `TERM=dumb`.** (As decision 200.)
+    - `--pane` passes the flag to the deck command it launches; `--json` is unaffected.
+    - Not taken: enabling terminal effects unconditionally or changing the JSON snapshot for a presentation switch.
+203. **Animated segments carry `~` colour words.** (As decision 200.)
+    - Several effects can share a segment. Stripping every tag gives the still render; flash overrides pulse colour while ease and moving heads still advance.
+    - Not taken: a separate layout pass to rediscover animated positions, or one exclusive effect per segment.
+204. **New mail means an id above that team's previous-refresh `max_id`.** (As decision 200.)
+    - Nothing flashes for a team absent from the previous snapshot. Each arriving message flashes for two seconds from its first sighting, independent of the refresh interval.
+    - The row that flashes is the message's resolved `target` session, so each `messages.last` item gains a `target` key (R-17: `--json` may gain keys, none changed); the recipient text (`all`, a comma list) is matched only when an item has no target.
+    - Not taken: restarting the flash at every refresh or ending it at the next refresh (short intervals would erase the signal).
+205. **Gauges ease linearly over four frames, in fill and number, in the target's colours.** (As decision 200.)
+    - Frame zero shows the last shown value; frame four shows the target. New keys show their target immediately; empty pips, bar spaces and edges stay faint.
+    - Not taken: easing colour, easing a new gauge from zero, or advancing ease only during full draws.
+206. **Context heat thresholds are 30%, 40% and 50%.** (SPEC-deck-motion-2026-11-04 §B1, 2026-11-04.)
+    - Green, amber, orange and salmon apply everywhere context is shown. Orange is xterm 215, yellow on a 16-colour terminal.
+    - Not taken: independent heat thresholds for focus and summary bars.
+207. **Eighth-block bars keep their inner cell counts and add two edges.** (SPEC-deck-motion-2026-11-04 §B2, 2026-11-04.)
+    - Context rows, focus, budget, swap and disk have 6, 10, 6, 5 and 12 inner cells respectively. Lanes keep count-against-cap pips.
+    - Not taken: taking edge cells out of the inner resolution, or converting lane counts into fractional bars.
+208. **The tool trace keeps the last twelve tool names, oldest first.** (SPEC-deck-motion-2026-11-04 §B3, 2026-11-04.)
+    - The oldest names give way to width with a leading ellipsis; expanded tool detail stays available.
+    - Not taken: newest-first execution order or a second transcript read for the trace.
+209. **A turn starts at a user record that is not only tool results.** (SPEC-deck-motion-2026-11-04 §B4, 2026-11-04.)
+    - Output tokens count each assistant message id once. The last twelve entries include compaction markers, read from the existing transcript tail.
+    - A user record marked isMeta (a skill loading mid-turn) continues the turn; `<synthetic>` assistant records (API errors, all-zero usage) add no output and are never a turn's context.
+    - Not taken: counting tool-result continuations as new turns, or duplicate assistant records as new output.
+210. **Turns left uses the mean context growth per turn over up to five turns since compaction.** (SPEC-deck-motion-2026-11-04 §B5, 2026-11-04.)
+    - Growth is (newest - oldest context) / steps over those turns; the estimate is floor((window - context now) / growth), at least zero; fewer than two turns, non-positive growth or a missing window gives no estimate.
+    - Not taken: an auto-compact threshold below the window (none is recorded to read), or growth spanning a compaction.
 211. **Transcript and unfinished-subagent tails are incremental 64 KB windows.** (Orc-Codeteam ANSWER #1514; S-26; deck-collect-cost profile, 2026-11-04.)
     - The base profile puts 1.45 of collect's 2.45% of one core in re-parsing the same tails: `_transcript_info` parses and scans the tail twice, and `_agent_tail` parses it for every growing unfinished agent. Each cache entry keeps complete-line records and state verdicts with their line-start offsets, the read offset, and at most TAIL plus one raw bytes. The preceding byte distinguishes a whole first line from a cut fragment.
     - When the window can be extended, it reads appended bytes plus up to 32 bytes before the read offset to check for a rewrite, and parses records only for newly completed lines; rebuilding parses the retained complete lines. Records whose line starts before size - TAIL are dropped, while a line starting exactly there stays. Under the append-only assumption, the records match `tail_records(path)`: bad and non-object records are skipped, an unfinished last line waits, and a cut first-line fragment is never a whole record even if part parses as JSON. `tail_records`, `_read_new`, compaction counting and metrics following are unchanged.

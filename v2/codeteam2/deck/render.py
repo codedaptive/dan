@@ -5,11 +5,16 @@ docked right column; narrower screens stack them. Some rows use _fit to budget r
 while mail, flags and worktree parts use _wrap. With a height, header, fleet, alerts and keys are pinned when
 space permits; the middle windows team rows, trims lists with `+n more`, and fits dock panels to the room.
 BUILDS and log stay whole or absent; DISK drops detail before its team rows. Missing readings generally show `?`.
+With motion on, animated segments carry extra colour words starting with `~` (pulse, sweep, flow, flash, ease);
+the texts are the same either way, and draw() ignores those words.
 """
 import datetime as dt
+import functools
 import math
 
 SPARK = "▁▂▃▄▅▆▇█"
+# The partial cell of an eighth-block bar, one to seven eighths.
+EIGHTHS = "▏▎▍▌▋▊▉"
 # Display thresholds match model's defaults; threshold overrides affect alerts, not these gauges.
 HEARTBEAT_RED_S = 60
 DISK_RED_GB = 50
@@ -24,7 +29,8 @@ KIND = {"REQUEST": "amber", "ANSWER": "blue", "DONE": "green", "PUSHED": "green"
         "NOTE": "purple", "BUG": "salmon", "RULING": "coral"}
 # Xterm 256-colour indices approximate Flightdeck's pastel roles and muted borders.
 PALETTE = {"coral": 173, "purple": 183, "teal": 80, "blue": 111, "green": 114, "sky": 117,
-           "amber": 221, "salmon": 210, "dim": 243, "edge": 241, "faint": 238}
+           "amber": 221, "salmon": 210, "dim": 243, "edge": 241, "faint": 238, "orange": 215,
+           "pulse2": 72, "pulse3": 65}
 # Name caps fit this queued-job example's required fields into the dock's 49-cell body:
 # `#21 ` + team 8 + ` · ` + session 10 + `  held warm` + `  wait 23h59m` = 49. A job's worktree tail is optional
 # and gets the same 10 as the session, so a wider box shows it before a narrow one shows nothing.
@@ -34,8 +40,9 @@ TEAM_CAP, SESSION_CAP, JOB_TAIL_CAP = 8, 10, 10
 PATH_CAP = 14
 # Halted and alert rows give a team name 10 cells, as the mock's team column.
 NAME_CAP = 10
-# A session row's cells other than its name and badge: cursor 1, glyph 2, age 8, pips 6, percent 4, cost 8.
-SESSION_FIXED = 29
+# A session row's cells other than its name and badge: cursor 1, glyph 2, age 8, context bar 8 (6 cells between
+# two edges), percent 4, cost 8.
+SESSION_FIXED = 31
 # The name column is the spec's 20-wide name plus a gap; it gives way to badges down to a 12-cell name,
 # which leaves room for 11 characters before the `…`.
 NAME_COLUMN, NAME_FLOOR = 21, 12
@@ -191,12 +198,35 @@ def _box(title, rows, width, colour="edge", right=None):
     return [top] + body + [_c("╰" + "─" * max(0, width - 2) + "╯", colour)]
 
 
-def _pips(value, maximum, cells, colour):
-    # Compact six-cell gauges fit summary rows; ten- and twelve-cell gauges give detail more resolution.
+def _tag(row, word):
+    """row with word added after each non-empty segment's colour; word None leaves the row as it is. Empty
+    segments (a fitted row's zero-width padding) stay untagged, since they sit at the next field's column."""
+    if not word:
+        return row
+    return [(text, (f"{colour} {word}" if colour else word) if text else colour) for text, colour in row]
+
+
+def _ease(motion, key):
+    return f"~ease:{key}" if motion else None
+
+
+def _pips(value, maximum, cells, colour, tag=None):
+    # Lanes only: a count against its cap as segment pips scaled to cells, six in a fleet cell and ten in a team
+    # box. An unreadable gauge is `?` and carries no tag, since there is no value to ease.
     if _num(value) is None or _num(maximum) is None or maximum <= 0:
         return _c("?", "amber")
     on = 0 if value <= 0 else max(1, min(cells, round(value / maximum * cells)))
-    return _c("▰" * on, colour) + _c("▱" * (cells - on), "faint")
+    return _tag(_c("▰" * on, colour) + _c("▱" * (cells - on), "faint"), tag)
+
+
+def _bar(value, maximum, cells, colour, tag=None):
+    """`▕` + cells eighth-block cells + `▏`: cells * 8 steps, any value above zero at least one eighth. The fill is
+    in colour, the spaces and edges faint; `?` amber (untagged) when unreadable."""
+    if _num(value) is None or _num(maximum) is None or maximum <= 0:
+        return _c("?", "amber")
+    full, part = divmod(0 if value <= 0 else max(1, min(cells * 8, round(value / maximum * cells * 8))), 8)
+    fill = "█" * full + (EIGHTHS[part - 1] if part else "")
+    return _tag(_c("▕", "faint") + _c(fill, colour) + _c(" " * (cells - len(fill)) + "▏", "faint"), tag)
 
 
 def _teams(snap, team_filter):
@@ -246,10 +276,10 @@ def _team_state(t):
     return "halted" if t.get("state") == "HALTED" else t.get("state") or "?"
 
 
-def _lanes(t, cells):
+def _lanes(t, cells, tag):
     lanes, cap = _num(t.get("lanes_running")), _num(t.get("cap"))
     colour = "salmon" if lanes is not None and cap is not None and lanes > cap else "blue"
-    return _pips(lanes, cap, cells, colour) + _c(f" {_g(lanes)}/{_g(cap)}", colour if colour == "salmon" else "dim")
+    return _pips(lanes, cap, cells, colour, tag) + _c(f" {_g(lanes)}/{_g(cap)}", colour if colour == "salmon" else "dim")
 
 
 def _mail_counts(cell, waiting_key="waiting", broadcasts_key="broadcasts"):
@@ -274,7 +304,7 @@ def _fleet_mail(t, width):
     return _fit([(waiting, 0), (ring, 0), (_c(f" {_g(t.get('msgs_last_hour'))}/h", "dim"), 0)], width)
 
 
-def _fleet(teams, snap, width):
+def _fleet(teams, snap, width, motion):
     order = sorted(teams, key=lambda t: (t.get("state") != "up", -(_num(t.get("running")) or 0)
                                         if t.get("state") == "up" else 0))
     inner = max(1, width - 4)
@@ -284,7 +314,7 @@ def _fleet(teams, snap, width):
     for t in order:
         up = t.get("state") == "up"
         name = _c("● " if up else "■ ", "green" if up else "salmon") + _c(t.get("name") or "?", "bold" if up else "dim")
-        lanes = _lanes(t, 6) if up else _c(_team_state(t), "salmon")
+        lanes = _lanes(t, 6, _ease(motion, f"lanes:{t.get('name')}:fleet")) if up else _c(_team_state(t), "salmon")
         cells.append([_column(row, min(cell_width, inner))
                       for row in (name, lanes, _fleet_mail(t, min(cell_width, inner) - 1))])
     rows = []
@@ -357,24 +387,49 @@ def _badge(s):
 
 
 def _ctx_colour(p):
-    return "amber" if p is None or 50 <= p < 80 else "salmon" if p >= 80 else "green"
+    """Context heats up at 30%, 40% and 50% to make rising fill visible (SPEC-deck-motion §B1);
+    an unknown fill is amber."""
+    if p is None:
+        return "amber"
+    return "green" if p < 30 else "amber" if p < 40 else "orange" if p < 50 else "salmon"
 
 
-def _session_row(s, now, current, name_width, badge):
-    glyph, _, colour, age = _state(s, now)
+def _pulse(word, motion):
+    return "~pulse" if motion and word == "working" else None
+
+
+def _flash_ids(t, flash):
+    """{match: newest id} over the team's logged messages that are in flash. A message with a `target` (the session
+    key its recipient resolved to; the recipient itself can be `all` or a comma list) matches ("key", target); one
+    without matches ("any", recipient), a session's name or key. A target naming no session matches no row."""
+    ids = {}
+    for x in _dicts(_mapping(t.get("messages")).get("last")) if flash else ():
+        match, mid = ("key", x["target"]) if "target" in x else ("any", x.get("recipient")), x.get("id")
+        if match[1] and (t.get("name"), mid) in flash:
+            ids[match] = max(ids.get(match, mid), mid)
+    return ids
+
+
+def _session_row(s, now, current, name_width, badge, gauge, motion):
+    """gauge is the row's ease key stem, `row:<team>/<key>:ctx`."""
+    glyph, word, colour, age = _state(s, now)
     pct = _num((s.get("context") or {}).get("used_pct"))
     name = _c(s.get("name") or s.get("key") or "?", ROLE.get(s.get("role"), "dim") + (" bold" if current else ""))
-    return (_c("▸" if current else " ", "coral bold") + _c(glyph + " ", colour) + _column(name, name_width)
-            + _c(f"{age:>6}  ", "dim") + _pips(pct, 100, 6, _ctx_colour(pct))
-            + _c(f"{_g(pct):>3}%", _ctx_colour(pct)) + _c(f"{_usd((s.get('cost') or {}).get('session_usd')):>8}") + badge)
+    percent = _c(f"{_g(pct):>3}%", _ctx_colour(pct))
+    return (_c("▸" if current else " ", "coral bold") + _tag(_c(glyph + " ", colour), _pulse(word, motion))
+            + _column(name, name_width) + _c(f"{age:>6}  ", "dim")
+            + _bar(pct, 100, 6, _ctx_colour(pct), _ease(motion, gauge))
+            + (_tag(percent, _ease(motion, gauge + ":n")) if pct is not None else percent)
+            + _c(f"{_usd((s.get('cost') or {}).get('session_usd')):>8}") + badge)
 
 
-def _team_box(t, now, current, width):
+def _team_box(t, now, current, width, motion, flash):
     ss, messages = t.get("sessions") or [], t.get("messages")
+    name = t.get("name") or "?"
     costs = [_num((s.get("cost") or {}).get("session_usd")) for s in ss]
     known = [cost for cost in costs if cost is not None]
     mail, broadcasts = _mail_counts(t, "mail_waiting", "broadcasts_waiting")
-    rows = [_fit([(_lanes(t, 10) + _c(" lanes  ·  ", "dim"), 0),
+    rows = [_fit([(_lanes(t, 10, _ease(motion, f"lanes:{name}:box")) + _c(" lanes  ·  ", "dim"), 0),
                   (_c(f"✉ {_g(mail)}", "amber" if mail else "dim"), 0),
                   (_c(f"  ·  ◎ {_g(broadcasts)}", "dim") if broadcasts and broadcasts > 0 else [], 0),
                   (_c("  ·  ", "faint") + _c(f"{_usd(sum(known) if known else None)} today", "coral"), 0)], width - 4)]
@@ -388,11 +443,18 @@ def _team_box(t, now, current, width):
     # One name column per box keeps the ages aligned; it narrows so the widest badge shows whole.
     widest = max(map(_len, badges), default=0)
     name_width = max(NAME_FLOOR + 1, min(NAME_COLUMN, width - 4 - SESSION_FIXED - widest))
-    rows += [_session_row(s, now, s is current, name_width, badge) for s, badge in zip(ss, badges)]
+    flashed = _flash_ids(t, flash)
+    for s, badge in zip(ss, badges):
+        row = _session_row(s, now, s is current, name_width, badge, f"row:{name}/{s.get('key')}:ctx", motion)
+        matches = (("key", s.get("key")), ("any", s.get("name")), ("any", s.get("key")))
+        ids = [flashed[m] for m in matches if m in flashed]
+        # Padded here whether it flashes or not: the flash then covers the row's closing `…`, and motion on and
+        # off keep the same segments.
+        rows.append(_tag(_pad(row, width - 4), f"~flash:{name}:{max(ids)}" if ids else None))
     beat = _num(t.get("heartbeat_age_s"))
     right = (_c("● up", "green") + _c(" · loop ", "dim")
              + _c(_dur(beat), "amber" if beat is None else "salmon" if beat > HEARTBEAT_RED_S else "dim")) if t.get("state") == "up" else _c(_team_state(t), "salmon")
-    title = _c(t.get("name") or "?", "bold") + _c(f" · {len(ss)} session{'s' if len(ss) != 1 else ''}", "dim")
+    title = _c(name, "bold") + _c(f" · {len(ss)} session{'s' if len(ss) != 1 else ''}", "dim")
     return _box(title, rows, width, "blue" if any(s is current for s in ss) else "edge", right)
 
 
@@ -419,12 +481,15 @@ def _model(s):
     return model[:12]
 
 
-def _focus_context(s):
+def _focus_context(s, gauge, motion):
+    """gauge is the box's ease key stem, `focus:<team>/<key>:ctx`."""
     ctx = s.get("context") or {}
     pct, window = _num(ctx.get("used_pct")), _num(ctx.get("window"))
     tokens = "?" if pct is None or window is None else f"{window * pct / 100000:.0f}"
     win = "?" if window is None else f"{window / 1e6:.1f}"
-    return (_c("ctx ", "dim") + _pips(pct, 100, 10, _ctx_colour(pct)) + _c(f" {_g(pct)}%", "bold")
+    percent = _c(f" {_g(pct)}%", f"{_ctx_colour(pct)} bold")
+    return (_c("ctx ", "dim") + _bar(pct, 100, 10, _ctx_colour(pct), _ease(motion, gauge))
+            + (_tag(percent, _ease(motion, gauge + ":n")) if pct is not None else percent)
             + _c(f" {tokens}k/{win}M  ⟲{_g(ctx.get('compactions'))}{'+' if ctx.get('compactions_partial') else ''}", "dim"))
 
 
@@ -437,6 +502,39 @@ def _cache(s):
     hit = _num(cache.get("hit_ratio"))
     return (_c("cache ", "dim") + _c("◆ warm", "purple")
             + _c(f" {_dur(cache.get('expires_in_s'))} left · hit {'?' if hit is None else f'{hit * 100:.0f}'}%", "dim"))
+
+
+def _tools(s, width):
+    """`tools read → edit → bash`: the trace's names (else the recent tools'), oldest first; the oldest give way
+    only as far as width needs, behind `… → `."""
+    recent = s.get("recent") or {}
+    trace = recent.get("trace")
+    names = [str(n).lower() for n in trace] if isinstance(trace, list) else [
+        str(t.get("name") or "?").lower() for t in _dicts(recent.get("tools"))]
+    if not names:
+        return _c("tools –", "dim")
+    lead = "tools "
+    while len(names) > 1 and len(lead) + len(" → ".join(names)) > width:
+        lead, names = "tools … → ", names[1:]
+    return _c(lead, "dim") + _c(" → ".join(names))
+
+
+def _turns(s, width):
+    """`turns ▁▂▃▅↓▁▃  ~24 turns left`: output tokens per turn scaled to the largest shown, `↓` for a compaction,
+    the newest kept when width is short; turns left coloured by how few remain, left out without an estimate."""
+    turns, left = s.get("turns"), _num(s.get("turns_left"))
+    tail = [] if left is None else _c(f"  ~{left:.0f} turns left", "green" if left > 30 else "amber" if left > 15
+                                      else "orange" if left > 5 else "salmon")
+    if not isinstance(turns, list):
+        return _c("turns ", "dim") + _c("?", "amber") + tail
+    shown = [x for x in turns if _num(x) is not None or isinstance(x, dict) and x.get("compacted")]
+    shown = shown[-max(1, width - 6 - _len(tail)):]
+    if not shown:
+        return _c("turns –", "dim") + tail
+    top = max((_num(x) or 0 for x in shown), default=0)
+    glyphs = [("↓", "sky") if isinstance(x, dict) else
+              (SPARK[min(7, int(x / top * 7.999)) if top > 0 and x > 0 else 0], "blue") for x in shown]
+    return _c("turns ", "dim") + glyphs + tail
 
 
 def _wrap(prefix, parts, width, separator=" "):
@@ -488,10 +586,11 @@ def _detail(s):
     return rows or [_c("nothing recent", "dim")]
 
 
-def _focus(s, t, now, width, expanded, room=math.inf):
+def _focus(s, t, now, width, expanded, room, motion):
     """The cursor's session in one box of at most room rows, or [] when its facts alone do not fit; the
     expanded detail gives way first, its last kept line counting the rest."""
     glyph, word, colour, age = _state(s, now)
+    gauge = f"focus:{t.get('name')}/{s.get('key')}:ctx"
     effort = s.get("effort") or "?"
     level = {"low": 1, "medium": 2, "high": 3, "xhigh": 4, "max": 5}.get(effort, 0)
     cost = s.get("cost") or {}
@@ -500,10 +599,10 @@ def _focus(s, t, now, width, expanded, room=math.inf):
                    + _c(f" {effort}", "coral bold") + _c("   role ", "dim")
                    + _c(s.get("role") or "?", ROLE.get(s.get("role"), "dim")), 0),
                   (_c(f" · {t.get('name') or '?'}", "dim"), 1)], width - 4),
-            _focus_context(s),
+            _focus_context(s, gauge, motion),
             _c(_usd(cost.get("session_usd")), "bold") + _c(" session   ", "dim")
             + _c(_usd(cost.get("seat_today_usd")) + ("+" if cost.get("seat_today_partial") else ""), "bold")
-            + _c(" seat today", "dim"), _cache(s)]
+            + _c(" seat today", "dim"), _cache(s), _tools(s, width - 4), _turns(s, width - 4)]
     rows += _mail(s, width - 4)
     rows += _wrap(_c("flags ", "dim"), flags or [_c("none", "dim")], width - 4)
     spare = room - len(rows) - 2
@@ -511,17 +610,17 @@ def _focus(s, t, now, width, expanded, room=math.inf):
         return []
     detail = _more(_detail(s), spare) if expanded else []
     return _box(_c(f"{_model(s)} · {s.get('name') or s.get('key') or '?'}", "coral bold"), rows + detail, width,
-                "coral", _c(f"{glyph} {word}", colour) + _c(f" {age}", "dim"))
+                "coral", _tag(_c(f"{glyph} {word}", colour), _pulse(word, motion)) + _c(f" {age}", "dim"))
 
 
-def _lane(a, t0, now, cells, colour):
+def _lane(a, t0, now, cells, colour, tag):
     start, last = _num(a.get("started")), _num(a.get("last_write"))
     if start is None or last is None:
         return _c("?", "amber")
     span = max(1, now - t0)
     x0 = max(0, min(cells - 1, int((start - t0) / span * cells)))
     x1 = max(x0 + 1, min(cells, int((last - t0) / span * cells) + 1))
-    return _c("·" * x0, "faint") + _c("━" * (x1 - x0), colour) + _c("·" * (cells - x1), "faint")
+    return _c("·" * x0, "faint") + _tag(_c("━" * (x1 - x0), colour), tag) + _c("·" * (cells - x1), "faint")
 
 
 def _agent_badges(a, now):
@@ -545,15 +644,16 @@ def _agent_tail(s, a, now, all_agents):
     return tail + (_c(f" {s.get('name') or '?'}", "dim") if all_agents else [])
 
 
-def _agent_row(a, i, t0, now, label_width, lane_width, tail):
+def _agent_row(a, i, t0, now, label_width, lane_width, tail, motion):
     flags = a.get("flags") or {}
     glyph, colour = ("✓", "green") if a.get("finished") else ("■", "salmon") if flags.get("stalled") else ("●", "blue")
     indent = "  " * max(0, int(_num(a.get("depth")) or 1) - 1)
     label = _pad(_c(f"{indent}{i}: {a.get('description') or a.get('type') or '?'}"), label_width)
-    return _c(glyph + " ", colour) + label + _c(" ") + _lane(a, t0, now, lane_width, colour) + tail
+    flow = "~flow" if motion and glyph == "●" else None
+    return _c(glyph + " ", colour) + label + _c(" ") + _lane(a, t0, now, lane_width, colour, flow) + tail
 
 
-def _agents(vis, now, cursor, all_agents, width, expanded):
+def _agents(vis, now, cursor, all_agents, width, expanded, motion):
     chosen = vis if all_agents else vis[cursor:cursor + 1]
     pairs = sorted([(s, a) for _, _, s in chosen for a in _dicts(s.get("agents"))], key=lambda p: _num(p[1].get("started")) or 0)
     if not pairs:
@@ -570,7 +670,7 @@ def _agents(vis, now, cursor, all_agents, width, expanded):
     label_width = max(10, min(22, width - widest - 19))
     lane_width = max(8, min(16, width - label_width - widest - 3))
     for i, ((_, a), tail) in enumerate(zip(pairs, tails), 1):
-        rows.append(_agent_row(a, i, t0, now, label_width, lane_width, tail))
+        rows.append(_agent_row(a, i, t0, now, label_width, lane_width, tail, motion))
         if expanded:
             last = _num(a.get("last_write"))
             rows.append(_c(f"  {a.get('type') or '?'} · {_count(a.get('tokens'))} tokens · last write "
@@ -578,17 +678,18 @@ def _agents(vis, now, cursor, all_agents, width, expanded):
     return rows
 
 
-def _runner_part(runner):
+def _runner_part(runner, motion):
     if runner.get("state") != "live":
         beat = f" (last beat {_dur(runner.get('beat_age_s'))} ago)" if runner.get("state") == "stale" else ""
         return _c(f"no live runner{beat}", "amber")
     used, budget, swap = _num(runner.get("used")), _num(runner.get("budget")), _num(runner.get("swap"))
-    row = (_c("budget ", "dim") + _pips(used, budget, 6, "green")
-           + _c(f" {_g(math.floor(used + 0.5) if used is not None else None)}/{_g(budget)}", "bold")
-           + _c("   swap ", "dim"))
+    count = _c(f" {_g(math.floor(used + 0.5) if used is not None else None)}/{_g(budget)}", "bold")
+    row = (_c("budget ", "dim") + _bar(used, budget, 6, "green", _ease(motion, "builds:budget"))
+           + (_tag(count, _ease(motion, "builds:budget:n")) if used is not None else count) + _c("   swap ", "dim"))
     if swap is None:
         return row + _c("?", "amber")
-    return row + _pips(swap, 1, 5, "salmon" if runner.get("swap_hold") is True else "green") + _c(f" {swap * 100:.0f}%", "dim")
+    return (row + _bar(swap, 1, 5, "salmon" if runner.get("swap_hold") is True else "green", _ease(motion, "builds:swap"))
+            + _tag(_c(f" {swap * 100:.0f}%", "dim"), _ease(motion, "builds:swap:n")))
 
 
 def _job_name(job):
@@ -634,7 +735,7 @@ def _class_rows(classes):
     return rows
 
 
-def _build_rows(builds, body):
+def _build_rows(builds, body, motion=False):
     """BUILDS body rows laid out against body cells; [] when nothing is active."""
     builds = _mapping(builds)
     queue = _mapping(builds.get("queue"))
@@ -644,10 +745,12 @@ def _build_rows(builds, body):
     active = any((_num(_mapping(c.get("waits")).get("n")) or 0) > 0 for c in classes)
     if not (running or queued or broken or active or queue.get("unknown") or runner.get("state") == "live" or warms):
         return []
-    strip = _c("█" * len(running), "green") + _c("█" * max(0, int(broken)), "salmon") + _c("█" * len(queued), "faint")
+    sweep = "~sweep" if motion and running else None
+    strip = (_tag(_c("█" * len(running), "green"), sweep) + _c("█" * max(0, int(broken)), "salmon")
+             + _c("█" * len(queued), "faint"))
     rows = [_clip(strip, body) if body < _len(strip) else strip,
             _c(f"■ {len(running)} running", "green") + _c(f"   ■ {len(queued)} queued", "dim")
-            + _c(f"   × {broken:g} broken", "salmon" if broken else "dim"), _runner_part(runner)]
+            + _c(f"   × {broken:g} broken", "salmon" if broken else "dim"), _runner_part(runner, motion)]
     chips = [_c(c.get("class") or "?", "teal bold")
              + _c(f" {len(_dicts(c.get('running')))}/{'∞' if c.get('ceiling') == 0 else _g(c.get('ceiling'))}", "dim")
              for c in classes]
@@ -666,8 +769,8 @@ def _builds(builds: dict) -> list[Row]:
     return _build_rows(builds, math.inf)
 
 
-def _build_box(builds, width):
-    rows = _build_rows(builds, width - 4)
+def _build_box(builds, width, motion):
+    rows = _build_rows(builds, width - 4, motion)
     if not rows:
         return []
     queue = _mapping(builds.get("queue"))
@@ -680,7 +783,7 @@ def _build_box(builds, width):
     return _box(_c("BUILDS · queue", "green bold"), rows, width, "green", right)
 
 
-def _messages(t, width):
+def _messages(t, width, flash):
     if t.get("state") == "v1":
         return []
     m = t.get("messages")
@@ -691,9 +794,12 @@ def _messages(t, width):
     rows = []
     for x in _dicts(m.get("last"))[:10]:
         sender, recipient, kind = x.get("sender") or "?", x.get("recipient") or "?", x.get("kind") or "?"
-        rows.append(_c(_clock(x.get("ts"), True), "faint") + _c(" ") + _pad(_c(sender, roles.get(sender, "dim")), 11)
-                    + _c(" → ", "dim") + _pad(_c(recipient, roles.get(recipient, "dim")), 11) + _c(" ")
-                    + _pad(_c(kind, KIND.get(kind, "dim") + " bold"), 7) + _c(f" {x.get('text') or ''}", "dim"))
+        row = (_c(_clock(x.get("ts"), True), "faint") + _c(" ") + _pad(_c(sender, roles.get(sender, "dim")), 11)
+               + _c(" → ", "dim") + _pad(_c(recipient, roles.get(recipient, "dim")), 11) + _c(" ")
+               + _pad(_c(kind, KIND.get(kind, "dim") + " bold"), 7) + _c(f" {x.get('text') or ''}", "dim"))
+        lit = flash and (t.get("name"), x.get("id")) in flash
+        # Padded here whether it flashes or not, as the session rows are (_team_box).
+        rows.append(_tag(_pad(row, width - 4), f"~flash:{t.get('name')}:{x.get('id')}" if lit else None))
     for label, key in (("from", "top_senders"), ("to", "top_recipients")):
         top = [_c(f"{name} {n}", "dim") for name, n in (m.get(key) or [])[:5]]
         rows.append(_c(f"{label} ", "dim") + (_listed(top, width - 4 - len(label) - 1, "  ") if top else _c("–", "dim")))
@@ -712,7 +818,7 @@ def _worktree_rows(w, body):
                  [_c(f"{p} {_gb(parts[p])}", colour) for p in present], body, "  ")
 
 
-def _disk_groups(teams, width):
+def _disk_groups(teams, width, motion):
     measured = sorted([t for t in teams if isinstance(t.get("disk"), dict)],
                       key=lambda t: -(_num(t["disk"].get("size_gb")) or 0))
     order = measured + [t for t in teams if not isinstance(t.get("disk"), dict)]
@@ -724,7 +830,7 @@ def _disk_groups(teams, width):
         if not isinstance(disk, dict):
             groups.append((_fit([(name, 0), (_c("not measured yet", "dim"), 0)], width - 4), []))
             continue
-        row = _fit([(name, 0), (_pips(disk.get("size_gb"), top, 12, "blue"), 0),
+        row = _fit([(name, 0), (_bar(disk.get("size_gb"), top, 12, "blue", _ease(motion, f"disk:{t.get('name')}")), 0),
                     (_c(f" {_gb(disk.get('size_gb')):>7}"), 0)], width - 4)
         groups.append((row, [_worktree_rows(w, width - 4) for w in _dicts(disk.get("worktrees"))[:5]]))
     return groups
@@ -742,12 +848,12 @@ def _disk_rows(groups, largest, room):
     return rows if len(rows) + 2 <= room else None
 
 
-def _disk(teams, snap, now, width, room=math.inf):
+def _disk(teams, snap, now, width, room=math.inf, motion=False):
     largest = [_c(f"largest {_gb(x.get('size_gb'))} {x.get('part') or '?'} {_tail(x.get('path'), PATH_CAP)}", "dim")
                for x in _dicts(_mapping(snap.get("builds")).get("largest"))]
     if not teams and not largest:
         return []
-    rows = _disk_rows(_disk_groups(teams, width), largest, room)
+    rows = _disk_rows(_disk_groups(teams, width, motion), largest, room)
     if rows is None:
         return []
     at = _num(snap.get("disk_at")) if any(isinstance(t.get("disk"), dict) for t in teams) else None
@@ -781,11 +887,11 @@ def _join(left, right, left_width, right_width):
             + _pad(right[i] if i < len(right) else [], right_width) for i in range(max(len(left), len(right)))]
 
 
-def _left(teams, current_team, current, now, width, two_across):
+def _left(teams, current_team, current, now, width, two_across, motion, flash):
     order = [t for t in teams if t.get("state") != "HALTED" and (t.get("state") == "up" or t.get("sessions"))]
     order.sort(key=lambda t: t is not current_team)
     box_width = (width - 1) // 2 if two_across else width
-    boxes = [_team_box(t, now, current, box_width) for t in order]
+    boxes = [_team_box(t, now, current, box_width, motion, flash) for t in order]
     rows = []
     if two_across:
         columns = [[], []]
@@ -855,33 +961,35 @@ def _pinned(header, fleet, alerts, keys, height, width):
 
 
 def render(snap: dict, width: int, *, cursor=0, expanded=None, all_agents=False, team_filter=None,
-           alert_log=None, height=None) -> list[Row]:
+           alert_log=None, height=None, motion=False, flash=None) -> list[Row]:
     """Boxed canvas, at most width columns. At a fixed height, pin fleet and alerts around the middle and fill
     it as _middle says. Without a height, one-column screens show the whole team stack followed by focus and
-    the remaining dock panels."""
+    the remaining dock panels. motion adds the `~` tags; flash, a set of (team, message id), lights those log
+    lines and their recipients' rows, and only with motion."""
     snap = snap or {}
     width = max(0, width)
+    flash = flash if motion else None
     now = _num(snap.get("at")) or 0
     teams, vis = _teams(snap, team_filter), visible(snap, team_filter)
     cursor = max(0, min(cursor, len(vis) - 1))
     sid, team, session = vis[cursor] if vis else (None, None, None)
     is_expanded = sid is not None and sid in (expanded or ())
     alerts = _dicts(snap.get("alerts") if alert_log is None else alert_log)
-    header, fleet, keys = _header(snap, teams, alerts, width, team_filter), _fleet(teams, snap, width), _keys(width)
+    header, fleet, keys = _header(snap, teams, alerts, width, team_filter), _fleet(teams, snap, width, motion), _keys(width)
     # A 53-column dock plus one separator leaves 66 columns for teams at width 120;
     # wider screens give the additional space to the team boxes.
     left_width, right_width = (width - 54, 53) if width >= 120 else (width, width)
-    left = _left(teams, team, session, now, left_width, width >= 180)
+    left = _left(teams, team, session, now, left_width, width >= 180, motion, flash)
 
     def focus(room):
-        return _focus(session, team, now, right_width, is_expanded, room) if session is not None else []
+        return _focus(session, team, now, right_width, is_expanded, room, motion) if session is not None else []
 
     # The agents list cuts below its header; BUILDS and log stay whole or absent. DISK fits the room left,
     # dropping whole worktrees and largest rows before omitting the box if its team rows and borders cannot fit.
-    dock = [(_agents(vis, now, cursor, all_agents, right_width, is_expanded), True, 1),
-            (_build_box(_mapping(snap.get("builds")), right_width), True, None),
-            (_messages(team, right_width) if team is not None else [], False, None),
-            (lambda room: _disk(teams, snap, now, right_width, room), False, None)]
+    dock = [(_agents(vis, now, cursor, all_agents, right_width, is_expanded, motion), True, 1),
+            (_build_box(_mapping(snap.get("builds")), right_width, motion), True, None),
+            (_messages(team, right_width, flash) if team is not None else [], False, None),
+            (lambda room: _disk(teams, snap, now, right_width, room, motion), False, None)]
     if height is not None:
         top, bottom, key_rows = _pinned(header, fleet, alerts, keys, max(0, height), width)
         room = max(0, height - len(top) - len(bottom) - len(key_rows))
@@ -899,7 +1007,8 @@ def palette(colours: int) -> dict[str, int]:
     import curses
     return {"coral": curses.COLOR_RED, "purple": curses.COLOR_MAGENTA, "teal": curses.COLOR_CYAN,
             "blue": curses.COLOR_BLUE, "green": curses.COLOR_GREEN, "sky": curses.COLOR_CYAN,
-            "amber": curses.COLOR_YELLOW, "salmon": curses.COLOR_RED, "dim": -1, "edge": -1, "faint": -1}
+            "amber": curses.COLOR_YELLOW, "salmon": curses.COLOR_RED, "dim": -1, "edge": -1, "faint": -1,
+            "orange": curses.COLOR_YELLOW, "pulse2": curses.COLOR_GREEN, "pulse3": -1}
 
 
 def _placements(rows: list[Row], height: int, width: int) -> list[tuple[int, int, str, str | None]]:
@@ -914,7 +1023,10 @@ def _placements(rows: list[Row], height: int, width: int) -> list[tuple[int, int
     return out
 
 
+@functools.cache
 def _colour_attrs(curses):
+    """{colour word: curses attr}, set up once per process: draw runs on every refresh and key, and the frame
+    loop reuses the same attrs."""
     curses.start_color()
     curses.use_default_colors()
     attrs = {}
@@ -929,7 +1041,8 @@ def _colour_attrs(curses):
 
 
 def draw(stdscr, rows: list[Row]) -> None:
-    """Draw full-width rows with the terminal's palette, skipping only its bottom-right cell."""
+    """Draw full-width rows with the terminal's palette, skipping only its bottom-right cell. Motion's `~` words
+    are not colours and are skipped, so tagged rows draw as their still frame."""
     import curses
     attrs = _colour_attrs(curses)
     height, width = stdscr.getmaxyx()
@@ -937,6 +1050,7 @@ def draw(stdscr, rows: list[Row]) -> None:
     for y, x, text, colour in _placements(rows, height, width):
         attr = curses.A_NORMAL
         for word in (colour or "").split():
-            attr |= attrs[word]
+            if not word.startswith("~"):
+                attr |= attrs[word]
         stdscr.addstr(y, x, text, attr)
     stdscr.refresh()

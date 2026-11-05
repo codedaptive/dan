@@ -164,6 +164,7 @@
             "kind": "REQUEST",
             "recipient": "Coord-a",
             "sender": "Orc-Tessa",
+            "target": "a",
             "text": "check the dialog",
             "ts": "2026-11-02T14:59:00-06:00"
           }
@@ -266,13 +267,16 @@
                 "ts": "2026-11-02T14:59:00-06:00"
               }
             ],
-            "tools": []
+            "tools": [],
+            "trace": []
           },
           "role": "lane",
           "sid": "sid-a",
           "team": "tessa",
           "transcript_mtime": 1793653190.0,
           "transcript_state": "in-turn",
+          "turns": [],
+          "turns_left": null,
           "worktree": null
         }
       ],

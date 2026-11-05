@@ -2212,11 +2212,11 @@ class RenderTeamBoxTests(RenderCase):
             self.assertLess(text.index(glyph), text.index("Orc-Alpha"), status)
             self.assertWord(colour_of(row, glyph, x0), colour, status)
 
-    def test_the_context_pips_are_green_amber_or_salmon(self):
+    def test_the_context_bar_takes_the_heat_colour(self):
         box = self.box(self.rows(), "alpha · 3 sessions")
-        for name, colour in (("Orc-Alpha", "green"), ("Coord-b", "amber"), ("Coord-a", "salmon")):
+        for name, colour in (("Orc-Alpha", "orange"), ("Coord-b", "salmon"), ("Coord-a", "salmon")):
             row, text, x0 = self.line(box, name)
-            self.assertWord(colour_of(row, "▰", x0), colour, name)
+            self.assertWord(colour_of(row, "█", x0), colour, name)
 
     def test_one_badge_the_first_that_applies(self):
         def child_done(s):
@@ -2698,7 +2698,7 @@ class RenderDiskTests(RenderCase):
         box = self.box(self.rows(), "DISK")
         text = "\n".join(t for _, t, _ in box)
         self.assertInOrder(text, "gamma", "95.0G", "alpha", "80.0G")
-        self.assertIn("▰" * 12, self.line(box, "gamma")[1])
+        self.assertIn("▕" + "█" * 12 + "▏", self.line(box, "gamma")[1])
 
     def test_worktrees_with_their_parts_and_build_output_over_the_line_is_salmon(self):
         box = self.box(self.rows(), "DISK")
@@ -3239,8 +3239,8 @@ class BuildsPanelTests(RenderCase):
     def test_a_live_runner_shows_budget_and_swap_and_no_load_reading(self):
         rows = self.panel(self.queue)
         row = row_text(self.row(rows, "budget"))
-        self.assertIn("budget ▰▰▰▱▱▱ 3/6", row)
-        self.assertRegex(row, r"swap [▰▱]{5} 50%")
+        self.assertIn("budget ▕███   ▏ 3/6", row)
+        self.assertIn("swap ▕██▌  ▏ 50%", row)
         self.assertNotIn("load", self.text(rows).lower())
 
     def test_a_runner_number_that_is_none_prints_a_question_mark_and_never_nan(self):
@@ -3253,7 +3253,7 @@ class BuildsPanelTests(RenderCase):
         self.assertIn("swap ?", row)
         self.assertNotIn("nan", row)
 
-    def test_the_swap_pips_are_salmon_only_while_the_swap_hold_is_set_and_swap_is_known(self):
+    def test_the_swap_bar_is_salmon_only_while_the_swap_hold_is_set_and_swap_is_known(self):
         def salmon_after_swap(**fields):
             row = self.row(self.panel(self.live(**fields)), "budget")
             at = row_text(row).index("swap")
@@ -4494,7 +4494,8 @@ class RenderMasonryTests(RenderCase):
 
 
 class RenderBudgetUsedTests(RenderCase):
-    """deck-fixes item 2: the BUILDS used budget is the nearest whole number, halves up; the pips are as before."""
+    """deck-fixes item 2: the BUILDS used budget is the nearest whole number, halves up; its gauge is a six-cell
+    eighth-block bar of the unrounded value (deck-motion B2)."""
 
     def budget_body(self, used):
         snap = copy.deepcopy(self.snap)
@@ -4503,14 +4504,15 @@ class RenderBudgetUsedTests(RenderCase):
         return next(body for body in box_bodies(self.texts(snap), "BUILDS · queue") if "budget" in body)
 
     def test_the_used_budget_is_rounded_halves_up_and_a_missing_one_is_a_question_mark(self):
-        for used, shown, pips in ((5.00926, "5/6", 5), (3.5, "4/6", 4), (2.5, "3/6", 2), (None, "?/6", None)):
+        # 6 cells are 48 eighths: 5.00926/6 is 40, 3.5/6 is 28, 2.5/6 is 20.
+        for used, shown, bar in ((5.00926, "5/6", "█████ "), (3.5, "4/6", "███▌  "), (2.5, "3/6", "██▌   "),
+                                 (None, "?/6", None)):
             with self.subTest(used=used):
                 body = self.budget_body(used)
-                gauge = re.search(r"budget ([▰▱?]+) (\S+)   swap", body)
+                gauge = re.search(r"budget (\?|▕.{6}▏) (\S+)   swap", body)
                 self.assertIsNotNone(gauge, body)
                 self.assertEqual(gauge[2], shown, body)
-                if pips is not None:
-                    self.assertEqual(gauge[1], "▰" * pips + "▱" * (6 - pips), body)
+                self.assertEqual(gauge[1], "?" if bar is None else f"▕{bar}▏", body)
 
 
 DISK_TEAMS = ("moot", "codegraph", "aimodel", "forge", "bench", "codeteam", "fulcrum", "nagatha")
@@ -4654,7 +4656,8 @@ class RenderDiskEveryTeamTests(RenderCase):
         for t in bare["teams"]:
             t["disk"]["worktrees"] = []
         shown = {}
-        for height in range(200, 49, -2):
+        # The floor of 52 leaves DISK room under the focus box's tools and turns rows (deck-motion B3-B5).
+        for height in range(200, 51, -2):
             with self.subTest(height=height):
                 rows, bare_rows = self.rows(snap, 120, height=height), self.rows(bare, 120, height=height)
                 texts = [row_text(row) for row in rows]
