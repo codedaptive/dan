@@ -285,3 +285,10 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
 - **Not chosen:**
   - Raising the line to 72 (Designer's Q-19 and Orc's #1224 recommendation): it keeps a limiter Bob never asked for.
   - A guard on idle CPU instead: same reason.
+
+## R-17. The deck gets motion and finer gauges, to SPEC-deck-motion (Bob, 2026-11-04)
+
+- **Question:** Bob, 17:3x, after seeing ideas lifted from claude-tui and claude-code-statusline: "We can do animation. They help." and "The deck will move to forge as a terminal screen so I'm approving a round of improvements." What is the round?
+- **Answer:** Feature `deck-motion`, lane v2, built to `specs/SPEC-deck-motion-2026-11-04.md`: motion that shows something true (working sessions breathe, running builds sweep, new mail flashes, gauges ease, live swimlanes flow; `--no-motion` draws still) and finer gauges (context colour heats with its fill, eighth-block bars, a one-line tool trace, a per-turn sparkline with compactions, turns until compaction). SPEC-deck's budgets stand. `--json` may gain keys, none changed. Promote under R-8.
+- **Reason:** Bob lifted SPEC-deck-look's "no animation" and approved a round before the deck moves to Forge.
+- **Not chosen:** the pace notch bar (no daily allowance exists to measure against); decoration with no data (matrix rain, shimmer, companions); relaxing the CPU budget (Bob's).
