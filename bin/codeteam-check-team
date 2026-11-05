@@ -1,0 +1,136 @@
+#!/opt/homebrew/bin/python3
+"""codeteam-check-team <team> [<team>...]: check a team's setup against docs/new-team.md, read-only.
+
+Prints one line per check, PASS / FIX / INFO, and exits 1 if anything needs fixing. It changes nothing and never
+writes into a product repo. Written 2026-11-05 after tessera's setup missed the build settings, a clean target,
+the whole-zone test rows and more; run it before unhalting a new team, and after any change to the harness.
+"""
+import json
+import os
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+HOME = Path.home()
+CT = HOME / "devlop" / "codeteam"
+CATALOG = HOME / "dev_docs" / "simple-machines-docs" / "shared" / "agent_catalog" / "v4"
+bad = 0
+
+
+def say(ok, what, hint=""):
+    global bad
+    tag = {True: "PASS", False: "FIX ", None: "INFO"}[ok]
+    if ok is False:
+        bad += 1
+    print(f"  {tag} {what}" + (f"  -> {hint}" if hint and ok is not True else ""))
+
+
+def git(repo, *a):
+    return subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True, timeout=30).stdout.strip()
+
+
+def has_file(repo, name):
+    out = git(repo, "ls-files", f"*{name}", name)
+    return bool(out)
+
+
+def check(team):
+    mpath = CT / "teams" / f"{team}.toml"
+    print(f"== {team}")
+    if not mpath.exists():
+        say(False, f"manifest {mpath}")
+        return
+    m = tomllib.loads(mpath.read_text())
+    env = m.get("env", {})
+    repo = Path(m["repo"]).expanduser()
+    root = Path(os.path.expanduser(m.get("worktree_root") or f"~/devlop/team-{team}"))
+    home = root / "team"
+    rust, swift = has_file(repo, "Cargo.toml"), has_file(repo, "Package.swift")
+    say(None, f"repo {repo} ({'rust ' if rust else ''}{'swift' if swift else ''}".strip() + ")")
+
+    # remotes
+    for line in git(repo, "remote", "-v").splitlines():
+        url = line.split()[1]
+        if "github" in url:
+            say(url.startswith("https://"), f"remote {line.split()[0]} {url}", "use https://github.com/... (gh)")
+            break
+
+    # build settings
+    if rust:
+        for k, v in (("CODETEAM_CARGO_TARGET", "1"), ("CODETEAM_WARM", "1"), ("CARGO_INCREMENTAL", "1"),
+                     ("CARGO_PROFILE_DEV_DEBUG", "line-tables-only"), ("CARGO_PROFILE_TEST_DEBUG", "line-tables-only"),
+                     ("CARGO_PROFILE_RELEASE_LTO", "false"), ("CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "16")):
+            say(env.get(k) == v, f"[env] {k} = {v}", f"set it in teams/{team}.toml")
+        say(str(env.get("RUSTC_WRAPPER", "")).endswith("sccache-wt/sccache"), "[env] RUSTC_WRAPPER = sccache-wt",
+            "codeteam/bin/sccache-wt/sccache")
+    if swift:
+        xc = env.get("MOOT_SWIFT_XCODE") == "1" or "swift-test-xcode" in str(env.get("ZONE_TEST_ONE_CMD", ""))
+        say(xc, "Swift builds through Xcode's compile cache (MOOT_SWIFT_XCODE=1 / swift-test-xcode)",
+            "plain `swift test` rebuilds every package in every worktree")
+        say(env.get("MOOT_SWIFT_XCODE") == "1" or env.get("CODETEAM_WARM") == "1",
+            "new worktrees are warmed (MOOT_SWIFT_XCODE=1 or CODETEAM_WARM=1)")
+    say(bool(env.get("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE")), "[env] CLAUDE_AUTOCOMPACT_PCT_OVERRIDE")
+
+    # build output ignored
+    common = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir") or repo / ".git")
+    ignored = (repo / ".gitignore").read_text() if (repo / ".gitignore").exists() else ""
+    ignored += (common / "info" / "exclude").read_text() if (common / "info" / "exclude").exists() else ""
+    for d in (["cargo-target"] if rust else []) + ([".build"] if swift else []):
+        say(d in ignored, f"{d}/ ignored by git", "add it to the repo's info/exclude")
+
+    # make targets (codeteam's zone.mk is loaded through MAKEFILES)
+    mk = dict(os.environ, MAKEFILES=str(CT / "zone" / "zone.mk"), CODETEAM_HOME=str(CT))
+    for tgt, extra in (("zone-test-one", ["DIR=."]), ("zone-test-status", []), ("zone-clean", []), ("warm", [])):
+        r = subprocess.run(["make", "-n", "-C", str(repo), tgt, *extra], env=mk, capture_output=True, text=True,
+                           timeout=30)
+        say(r.returncode == 0 or "No rule" not in r.stderr, f"make {tgt}", (r.stderr.strip().splitlines() or [""])[-1][:100])
+    r = subprocess.run(["make", "-n", "-C", str(repo), "check"], env=mk, capture_output=True, text=True, timeout=30)
+    say(True if "No rule" not in r.stderr else None, "make check (the quick type-check)",
+        "none: the push gate is the manifest's `gate`")
+
+    # agents from the catalog
+    prod = CATALOG / "products" / team
+    say((prod / "product.toml").exists(), f"catalog product products/{team}")
+    pmd = prod / "rules" / "product.md"
+    text = pmd.read_text() if pmd.exists() else ""
+    say("Test calls" in text, "product.md has a Test calls table")
+    say("whole zone" in text.lower(), "product.md has a whole-zone row", "one call per port for a whole zone")
+    agents = home / "claude" / "agents"
+    first = next(iter(sorted(agents.glob("*.md"))), None) if agents.exists() else None
+    link = os.readlink(first) if first and first.is_symlink() else ""
+    say(f"v4/build/{team}" in link, "team/claude/agents link to the v4 build", f"generate.py {team} --install")
+    skills = home / "claude" / "skills"
+    for sk in ("refocus", "zone-tests", "codegraph"):
+        say((skills / sk / "SKILL.md").exists(), f"skill {sk} installed")
+    say((home / "claude" / "hooks" / "capture-metrics.sh").exists(), "hooks/capture-metrics.sh (status line)")
+    say((home / "claude" / "commands" / "prepare-for-compact.md").exists(), "commands/prepare-for-compact.md")
+    if (home / "claude" / "skills" / "codegraph" / "SKILL.md").exists():
+        same = (home / "claude" / "skills" / "codegraph" / "SKILL.md").read_bytes() == \
+               (CATALOG / "skills" / "codegraph" / "SKILL.md").read_bytes()
+        say(same, "codegraph skill matches the catalog", f"generate.py {team} --install")
+
+    # MCP
+    mcp = repo / ".mcp.json"
+    if mcp.exists():
+        say("graft" not in mcp.read_text(), "repo .mcp.json has no graft", "remove the stray .mcp.json")
+    v2 = m.get("v2", {})
+    say(None, f"mcp_extra: {v2.get('mcp_extra') or 'none'}")
+
+    # staff
+    roles = [a.get("role") for a in m.get("assistants", [])]
+    say("designer" in roles, "a designer", "add an assistant with role = \"designer\"")
+    say(None, f"orchestrator {m.get('orc_model')}, lanes {m.get('lane_model')}")
+
+    # plugin and halt
+    plug = HOME / ".config" / "herdr" / "plugins" / "config" / "codeteam.v2" / "teams.toml"
+    say(f"teams/{team}.toml" in (plug.read_text() if plug.exists() else ""), "herdr plugin lists the team")
+    say(None, "HALTED" if (home / "HALTED").exists() else "not halted")
+
+
+for t in sys.argv[1:] or [p.stem for p in sorted((CT / "teams").glob("*.toml"))]:
+    try:
+        check(t)
+    except Exception as e:
+        say(False, f"check failed: {type(e).__name__}: {e}")
+sys.exit(1 if bad else 0)

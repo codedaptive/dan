@@ -71,6 +71,8 @@ The product's Makefile (or codeteam's zone.mk defaults) must have, before lanes 
   port for a whole zone; a filter only for a handful.
 - `make zone-test`: the full suite, the orchestrator's merge gate.
 - `make warm`: what codeteam's worktree hook runs.
+- `make zone-clean`: removes the worktree's build output (codeteam's zone.mk gives it to every team; a product
+  Makefile may add its own `clean`).
 
 Write the exact commands, per port, in the product notes' "Test calls" table, including a **whole zone** row.
 
@@ -107,5 +109,7 @@ Write the exact commands, per port, in the product notes' "Test calls" table, in
 
 ## 11. Before unhalting
 
-One request end to end on a throwaway feature: a lead in its own worktree, warm in seconds, tests through
+Run `codeteam-check-team <name>`: it checks every step above that a machine can check (build settings, ignores,
+make targets, the catalog install, skills, hooks, MCP, a designer, the plugin) and lists what to fix. Then one
+request end to end on a throwaway feature: a lead in its own worktree, warm in seconds, tests through
 `zone-test-one`, accept, push-up, Kong's review. Then remove `team/HALTED` and `codeteam2 up`.
