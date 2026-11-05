@@ -8,20 +8,22 @@
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ alpha · 3 sessions ────────────────────────── ● up · loop 5s ─╮ ╭─ Opus 5.5 · Orc-Alpha ──────────── ◐ between 10m ─╮
 │ ▰▰▰▰▰▱▱▱▱▱ 1/2 lanes  ·  ✉ 2  ·  $9.60 today                   │ │ effort ▮▮▮▯▯ high   role orc · alpha              │
-│ 24h ·▂▄▆█·▂▄▆█·▂▄▆█·▂▄▆█·▂▄▆  7/h                              │ │ ctx ▰▰▰▰▱▱▱▱▱▱ 42% 420k/1.0M  ⟲2                  │
-│ ▸◐ Orc-Alpha               10m  ▰▰▰▱▱▱ 42%   $3.20             │ │ $3.20 session   $10.10 seat today                 │
-│  ■ Coord-a                  3m  ▰▰▰▰▰▱ 85%   $3.20 blocked     │ │ cache ◆ warm 20m left · hit 90%                   │
-│  ○ Coord-b                  1m  ▰▰▰▰▱▱ 60%   $3.20 typing      │ │ mail ✉ 0 waiting · ↓4 today · oldest –            │
-╰────────────────────────────────────────────────────────────────╯ │ flags none                                        │
-╭─ beta · 1 session ────────────────────────────────────── down ─╮ ╰───────────────────────────────────────────────────╯
-│ ? 0/? lanes  ·  ✉ ?  ·  $? today                               │                                                      
-│ 24h ?                                                          │ ╭─ BUILDS · queue ────────── 6 jobs · unreadable 1 ─╮
-│  ? Kong                      ?  ?  ?%      $?                  │ │ ███████                                           │
-╰────────────────────────────────────────────────────────────────╯ │ ■ 3 running   ■ 3 queued   × 1 broken             │
-╭─ halted ───────────────────────────────────────────────────────╮ │ budget ▰▰▰▱▱▱ 3/6   swap ▰▰▱▱▱ 50%                │
-│ ■ beta       down · loop off never started                     │ │ full 1/1  post 0/2  pre 0/2  dev 2/∞              │
-│ ■ gamma      halted · loop off 2h14m · ✉ 3 waiting             │ │ ● alpha · Coord-a  10:00  run  cost 4.0  f-run    │
-╰────────────────────────────────────────────────────────────────╯ │ ● alpha · Coord-c  5:00  run  cost ?  d-run2      │
+│ 24h ·▂▄▆█·▂▄▆█·▂▄▆█·▂▄▆█·▂▄▆  7/h                              │ │ ctx ▕████▎     ▏ 42% 420k/1.0M  ⟲2                │
+│ ▸◐ Orc-Alpha               10m  ▕██▌   ▏ 42%   $3.20           │ │ $3.20 session   $10.10 seat today                 │
+│  ■ Coord-a                  3m  ▕█████▏▏ 85%   $3.20 blocked   │ │ cache ◆ warm 20m left · hit 90%                   │
+│  ○ Coord-b                  1m  ▕███▋  ▏ 60%   $3.20 typing    │ │ tools read                                        │
+╰────────────────────────────────────────────────────────────────╯ │ turns ?                                           │
+╭─ beta · 1 session ────────────────────────────────────── down ─╮ │ mail ✉ 0 waiting · ↓4 today · oldest –            │
+│ ? 0/? lanes  ·  ✉ ?  ·  $? today                               │ │ flags none                                        │
+│ 24h ?                                                          │ ╰───────────────────────────────────────────────────╯
+│  ? Kong                      ?  ?  ?%      $?                  │                                                      
+╰────────────────────────────────────────────────────────────────╯ ╭─ BUILDS · queue ────────── 6 jobs · unreadable 1 ─╮
+╭─ halted ───────────────────────────────────────────────────────╮ │ ███████                                           │
+│ ■ beta       down · loop off never started                     │ │ ■ 3 running   ■ 3 queued   × 1 broken             │
+│ ■ gamma      halted · loop off 2h14m · ✉ 3 waiting             │ │ budget ▕███   ▏ 3/6   swap ▕██▌  ▏ 50%            │
+╰────────────────────────────────────────────────────────────────╯ │ full 1/1  post 0/2  pre 0/2  dev 2/∞              │
+                                                                   │ ● alpha · Coord-a  10:00  run  cost 4.0  f-run    │
+                                                                   │ ● alpha · Coord-c  5:00  run  cost ?  d-run2      │
                                                                    │ ● alpha · Coord-b  pid gone  1:00  slot  cost 1.0 │
                                                                    │ #1 alpha · Coord-b  held warm  wait 3m  d-q1      │
                                                                    │ #2 alpha · Orc-Alpha  wait 1m  start ?  d-q2      │
@@ -37,8 +39,8 @@
                                                                    │ to Coord-a 4                                      │
                                                                    ╰───────────────────────────────────────────────────╯
                                                                    ╭─ DISK ────────────────────── 300G free · 10m ago ─╮
-                                                                   │ gamma      ▰▰▰▰▰▰▰▰▰▰▰▰   95.0G                   │
-                                                                   │ alpha      ▰▰▰▰▰▰▰▰▰▰▱▱   80.0G                   │
+                                                                   │ gamma      ▕████████████▏   95.0G                 │
+                                                                   │ alpha      ▕██████████▏ ▏   80.0G                 │
                                                                    │   wt 40.0G  cargo-target 12.0G                    │
                                                                    │   wt2 6.0G  target 2.0G                           │
                                                                    │ beta       not measured yet                       │
