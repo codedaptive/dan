@@ -31,7 +31,7 @@ Run each on its own, never chained with `&&` or `;`. Never plain `git merge`, `g
 | Bring `{{target}}` into your lane | `{{pull_down}} {{lane}}` |
 | Push a feature to `{{target}}` | `{{push_up}} {{lane}} -f <feature> -m "<summary>"` (runs the gate, squashes, posts PUSHED{{review_note}}; refuses any changed path outside the lane's walls, naming each path's owner; refuses without a green record for exactly this tree; `--untested "<why>"` when there are no tests to run) |
 | Remove a finished request's worktree and branch | `{{remove_worktree}} {{lane}} <branch>` |
-| Wait on another lane's feature F | `{{cmd_await}} {{lane}} F`, then end your turn; codeteam wakes you when F is pushed |
+| Wait on another lane's feature F | `{{cmd_await}} {{lane}} F` and stage your ledger row naming F (`zone-tool ledger stage <row> "waiting F"`; a bare `waiting` reads as dead to the patrol), then end your turn; codeteam wakes you when F is pushed |
 | Ledger and zone tools | `zone-tool ledger`, `zone-tool backlog`, `make zone-test-status`, `make warm` |
 
 ## Messages

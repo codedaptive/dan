@@ -33,7 +33,7 @@ Run each on its own, never chained with `&&` or `;`; never plain git for these s
 | Bring `{{target}}` into your lane | `{{pull_down}} {{lane}}`; into a worker worktree: `{{pull_down}} {{lane}} -f <feature>` |
 | Back up a worker branch | `{{backup_cmd}} {{lane}} -f <feature>` |
 | Remove an approved feature's worker worktree | `{{retire}} {{lane}} <feature>` (leave it until {{orc}} approves; the hourly sweep removes leftovers) |
-| Wait on another lane's feature F | `{{cmd_await}} {{lane}} F`, then end your turn; codeteam wakes you when F is pushed |
+| Wait on another lane's feature F | `{{cmd_await}} {{lane}} F` and stage your ledger row naming F (`zone-tool ledger stage <row> "waiting F"`; a bare `waiting` reads as dead to the patrol), then end your turn; codeteam wakes you when F is pushed |
 
 ## Messages
 
