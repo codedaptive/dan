@@ -35,7 +35,7 @@ CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # as every team (decision 88)
 # Rust build output, per worktree (2026-10-31: 30 worktrees' target/ folders reached 125 GB and filled the disk).
 # No incremental cache (the biggest part of a debug target/ and of no use to a worktree built a few times), and
 # line tables only for debug info (backtraces keep file and line). Set here, not in the crate: it is the harness's.
-CARGO_INCREMENTAL = "0"
+CARGO_INCREMENTAL = "1"   # 2026-11-04 (Bob: builds too slow): incremental back on; 0 (decision 95) made every test rebuild the whole crate from scratch
 CARGO_PROFILE_DEV_DEBUG = "line-tables-only"
 CARGO_PROFILE_TEST_DEBUG = "line-tables-only"
 # moot's build setup, which tessera should have had from the start (2026-10-31): every cargo run builds into
