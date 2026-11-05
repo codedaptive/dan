@@ -4228,6 +4228,9 @@ def sweep_orphan_worktrees(t: Team, team, dry_run: bool):
 
 BUILD_DIRS = ("cargo-target", ".build")
 BUILD_IDLE_HOURS = 6
+# Request and unit worktrees' build output goes after 2 h idle (2026-11-05: tessera's 12 request worktrees held
+# 10-14 GB each, 220 GB in all, with incremental builds on). Standing worktrees keep theirs: warm clones it.
+REQUEST_BUILD_IDLE_HOURS = 2
 
 
 def _worktrees(repo: Path):
@@ -4621,7 +4624,7 @@ def _remove_wt(t, rp, why, dry_run, drop_branch=False, branch="") -> int:
     return 0
 
 
-def sweep_builds_and_units(t: Team, team, dry_run: bool):
+def sweep_builds_and_units(t: Team, team, dry_run: bool, builds_only: bool = False):
     """Remove unit worktrees idle for BUILD_IDLE_HOURS whose branch is in their
     lane's standing worktree, and build output in worktrees idle for BUILD_IDLE_HOURS. Standing worktrees,
     snapshots and worktrees a process is working in are left as they are."""
@@ -4646,7 +4649,7 @@ def sweep_builds_and_units(t: Team, team, dry_run: bool):
             if _someone_inside(path):
                 continue
             # A unit worktree in a lane folder whose branch is in the lane's standing worktree.
-            if lane and branch and not locked and "/.claude/worktrees/" not in rp and not _unit_open(team, branch):
+            if not builds_only and lane and branch and not locked and "/.claude/worktrees/" not in rp and not _unit_open(team, branch):
                 swt = str(lane_wt(t, lane, team["lanes"][lane]))
                 merged = subprocess.run(["git", "-C", swt, "merge-base", "--is-ancestor", branch, "HEAD"]).returncode == 0
                 clean = not subprocess.run(["git", "-C", rp, "status", "--porcelain", "--untracked-files=no"],
@@ -4664,7 +4667,7 @@ def sweep_builds_and_units(t: Team, team, dry_run: bool):
                         say_line(f"{lane}: removed merged unit worktree {path.name}")
                     continue
             # Build output in an idle worktree.
-            if _last_activity(path) < cutoff:
+            if _last_activity(path) < time.time() - REQUEST_BUILD_IDLE_HOURS * 3600:
                 for d in _build_dirs(path):
                     say_line(f"{lane or 'request'}: {'would clear' if dry_run else 'cleared'} {d.relative_to(path)} in {path.name}")
                     if not dry_run:
@@ -4965,6 +4968,10 @@ def main():
     # (2026-10-23): sweep removes worktrees and branches, patrol and tick post and type.
     if a.cmd in ("wake", "tick", "patrol", "sweep", "sweep-accepted", "sweep-branches", "rotate") and \
             not getattr(a, "dry_run", False) and (registry_file(t).parent / "HALTED").exists():
+        if a.cmd == "sweep":
+            # A halted team's idle build output still goes (2026-11-05: halting tessera would have kept 220 GB);
+            # nothing else of the sweep runs: no worktree or branch is removed while it is halted.
+            sweep_builds_and_units(t, load_team(t), False, builds_only=True)
         return         # a halted team: no cron job acts (a --dry-run only reads, so it still runs)
     # A team running on codeteam v2 has its runtime in herdr: `codeteam2 up` writes team/v2/up and
     # `codeteam2 down` removes it. v1's runtime jobs leave that team alone; its process jobs (sweep,

@@ -111,7 +111,14 @@ endif
 # runs it in the exchange worktree after a zone's push lands, so exchange's cargo-target
 # and the compile cache hold the newest exchange code (BUILD-REBUILD 2.3, 2026-10-23).
 WARM_BUILD ?= 1
-.PHONY: warm-build
+.PHONY: warm-build zone-clean
+
+# zone-clean: remove this worktree's build output (cargo-target, target, .build, node_modules' build caches are
+# left). Everything removed is rebuilt on the next build, or cloned again by `make warm`. A product Makefile that
+# has its own `clean` keeps it; this one is codeteam's, for every team (Bob, 2026-11-05: tessera had none).
+CLEAN_DIRS ?= cargo-target target .build
+zone-clean:
+	@cd $(ZONE_ROOT) && for d in $(CLEAN_DIRS); do if [ -d "$$d" ]; then du -sh "$$d" | sed 's/^/removing /'; rm -rf "$$d"; fi; done; echo "zone-clean: done"
 warm:
 	@test -n "$(WARM_FROM)" || { echo "warm: set CODETEAM_SWT or CODETEAM_EXCHANGE"; exit 2; }
 	@cd $(ZONE_ROOT) && for d in $(WARM_DIRS); do $(ZONE_TOOL) warm --from $(WARM_FROM) --target $$d; done
