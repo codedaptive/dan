@@ -338,6 +338,11 @@ orchestrator; Bob fixes the harness. Writes to it are refused by a hook.
         flags += ["--settings", json.dumps(self.launch_settings(s.key, display))]
         if v1.MCP_FILE.exists() and self.cfg.get("mcp", True):
             flags += ["--mcp-config", str(v1.MCP_FILE)]
+            # `[v2] mcp_extra`: more MCP servers for this team only (Bob, 2026-11-04: artificial-analysis is
+            # team-codeteam's, not every session's). A path, or a list of paths; ~ is expanded.
+            extra = self.cfg.get("mcp_extra") or []
+            for x in ([extra] if isinstance(extra, str) else extra):
+                flags += ["--mcp-config", os.path.expanduser(str(x))]
         flags += ["--add-dir", str(t.lane_dir(s.key) if s.kind == "lane" else t.root)]
         flags += ["--name", display, "--append-system-prompt-file", str(role)]
         handoff = t.ledger(s.key) / "reports" / "handoff.md"

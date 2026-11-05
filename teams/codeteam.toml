@@ -110,6 +110,8 @@ permission_mode = "bypassPermissions"
 
 # codeteam v2 (herdr) runs this team.
 [v2]
+# artificial-analysis for the model side (it reads AA_API_KEY from the environment); no other team loads it.
+mcp_extra = "~/.config/codeteam/mcp-codeteam.json"
 herdr_session = "codeteam"
 
 [env]
