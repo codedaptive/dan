@@ -250,6 +250,18 @@ def record_hit(root, key, salt, scope_arg):
     rec = read_record(root, key)
     hit = rec and rec.get("result") in ("PASS", "FAIL") and rec.get("salt", "") == salt and (
         rec.get("hash") == before or (scope and rec.get("scope") == scope and rec.get("scope_hash") == sbefore))
+    # A record made before ports were split (2026-11-04) has the same scope without the "!rust" exclusions. It still
+    # answers when nothing in that wider scope changed, and is restamped with the new scope (else every record on the
+    # machine would miss once and every lane rerun its whole set, which happened within the hour).
+    if not hit and rec and scope and rec.get("result") in ("PASS", "FAIL") and rec.get("salt", "") == salt:
+        old_scope = rec.get("scope") or []
+        wide = {e.split("!")[0] for e in scope}
+        # the record's own (older, wider) scope covers the new one, and nothing in it changed
+        if old_scope and not any("!" in e for e in old_scope) and wide <= set(old_scope) \
+                and rec.get("scope_hash") == code_hash(root, old_scope, snap):
+            rec["scope"], rec["scope_hash"] = scope, sbefore
+            record_path(root, key).write_text(json.dumps(rec, indent=1) + "\n")
+            hit = True
     return (rec if hit else None), snap, before, scope, sbefore
 
 
