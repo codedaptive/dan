@@ -96,6 +96,32 @@ def scope_dirs(root, d):
         p = p.parent
     if p == rroot:
         return None
+    # A Swift package's own Rust port (a child folder with a Cargo.toml and no Package.swift that no Swift source or
+    # test names) is the other port, not something Swift tests can touch: a Rust-only commit leaves the Swift records
+    # current (Bob, 2026-11-04: the full Swift set was rerun after every Rust commit). It is written into the scope as
+    # "<package>!<child>" so code_hash leaves it out, and its manifest is not followed. Applied to every Swift package
+    # on the walk; a Rust test's scope (DIR inside the crate) is unchanged.
+    swift_root = (p / "Package.swift").exists()
+    excl = {}
+
+    def rust_ports(q):
+        if not (swift_root and (q / "Package.swift").exists()):
+            return []
+        out = []
+        for child in sorted(c for c in q.iterdir() if c.is_dir() and (c / "Cargo.toml").exists()
+                            and not (c / "Package.swift").exists()):
+            pat = _re.compile(rf"(^|[^\w./-]|\.\./){_re.escape(child.name)}/")
+            named = False
+            for f in [*q.glob("Sources/**/*.swift"), *q.glob("Tests/**/*.swift")]:
+                for line in f.read_text(errors="replace").splitlines():
+                    if not line.lstrip().startswith("//") and pat.search(line):
+                        named = True
+                        break
+                if named:
+                    break
+            if not named:
+                out.append(child.name)
+        return out
     seen, todo = set(), [p]
     while todo:
         q = todo.pop()
@@ -106,7 +132,11 @@ def scope_dirs(root, d):
         if rel in seen:
             continue
         seen.add(rel)
-        mans = [q / "Package.swift", q / "Cargo.toml"] + sorted(q.glob("*/Package.swift")) + sorted(q.glob("*/Cargo.toml"))
+        ports = rust_ports(q)
+        if ports:
+            excl[rel] = ports
+        mans = [q / "Package.swift", q / "Cargo.toml"] + sorted(q.glob("*/Package.swift")) + sorted(
+            m for m in q.glob("*/Cargo.toml") if m.parent.name not in ports)
         for man in mans:
             if not man.is_file():
                 continue
@@ -116,7 +146,7 @@ def scope_dirs(root, d):
                     continue
                 todo.append(t)
     extra = [e.strip().strip("/") for e in os.environ.get("ZONE_SCOPE_ALWAYS", "scripts").split(":") if e.strip()]
-    return sorted(seen | set(extra))
+    return [f"{d}!{'!'.join(excl[d])}" if d in excl else d for d in sorted(seen | set(extra))]
 
 
 def code_hash(root, scope=None, snap=None):
@@ -129,7 +159,17 @@ def code_hash(root, scope=None, snap=None):
         h.update(tree.encode())
         files = untracked
     else:
-        for d in scope:
+        for entry in scope:
+            d, *skip = entry.split("!")
+            if skip:
+                # the folder's entries one by one, leaving out the excluded children (a Swift package's Rust port)
+                listing = subprocess.run(["git", "ls-tree", f"{tree}:{d}"], cwd=root, capture_output=True,
+                                         text=True).stdout
+                for line in listing.splitlines():
+                    meta, name = line.split("\t", 1)
+                    if name not in skip:
+                        h.update(f"{d}/{name}={meta.split()[2]}\n".encode())
+                continue
             obj = subprocess.run(["git", "rev-parse", "-q", "--verify", f"{tree}:{d}"], cwd=root,
                                  capture_output=True, text=True).stdout.strip()
             h.update(f"{d}={obj or 'none'}\n".encode())
@@ -137,7 +177,13 @@ def code_hash(root, scope=None, snap=None):
             meta, name = line.split("\t", 1)
             if meta.split()[1] == "blob" and not name.endswith(".md"):
                 h.update(f"{name}={meta.split()[2]}\n".encode())
-        files = [u for u in untracked if any(u.startswith(d + "/") for d in scope) or ("/" not in u and not u.endswith(".md"))]
+        def in_scope(u):
+            for entry in scope:
+                d, *skip = entry.split("!")
+                if u.startswith(d + "/") and not any(u.startswith(f"{d}/{c}/") for c in skip):
+                    return True
+            return "/" not in u and not u.endswith(".md")
+        files = [u for u in untracked if in_scope(u)]
     for rel in files:
         p = root / rel
         if p.is_file():

@@ -37,7 +37,11 @@ echo top2 > README.md;            t "a top-level .md changed: not run again" cac
 echo new > pk/C/new.swift;        t "an untracked file elsewhere: not run again" cached pk/A
 "$PY" "$ZT" covered >/dev/null 2>&1 && echo "  PASS covered reads the restamped record as current" || { echo "  FAIL covered after a restamp"; fail=1; }
 echo b2 > pk/B/b.swift;           t "a Swift path dependency changed: runs" ran pk/A
-echo d2 > pk/D/d.rs;              t "a dependency of the package's rust/ crate changed: runs" ran pk/A
+# A Swift package's own rust/ port is the other port (Bob, 2026-11-04): Rust-only changes leave the Swift record.
+echo d2 > pk/D/d.rs;              t "a dependency of the package's rust/ crate changed: Swift not run again" cached pk/A
+echo r > pk/A/rust/lib.rs;        t "a file in the package's own rust/ port: Swift not run again" cached pk/A
+t "the rust/ port's own record: first run" ran pk/A/rust
+echo d3 > pk/D/d.rs;              t "the rust/ port's dependency changed: Rust runs" ran pk/A/rust
 echo a2 > pk/A/a.swift;           t "the package itself changed: runs" ran pk/A
 echo n > pk/A/new.swift;          t "an untracked file in the package: runs" ran pk/A
 echo run2 > scripts/run;          t "the test runner (scripts) changed: runs" ran pk/A
