@@ -4,19 +4,24 @@ from a fixture snapshot, the `deck` subcommand and its --pane, and collect() ove
 Every path is a tempdir fixture, herdr is a fake and ps is text: no live team, no herdr, no git, no network.
 The deck modules are imported inside each class's setUp, so a class whose module is missing fails on its own.
 """
+import builtins
 import contextlib
 import copy
 import datetime as dt
+import gc
 import io
 import json
 import os
+import random
 import re
 import subprocess
 import sys
 import tempfile
 import time
+import tracemalloc
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -249,6 +254,160 @@ class CollectTests(unittest.TestCase):
         self.c.transcript_path(rec, self.root / "projects")
         self.assertEqual(rec, {"sid": "s1"})
 
+    def test_incremental_messages_match_full_summary_through_changes_and_replacements(self):
+        from codeteam2.store import Store
+
+        path = self.root / "messages.db"
+        store = Store(path)
+        self.addCleanup(lambda: store.db.close())
+        midnight = dt.datetime.fromtimestamp(NOW).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+        ctx = SimpleNamespace(now=midnight + 2 * HOUR, cache=self.c.Cache())
+        old = store.add("general", "sender", "REQUEST", "person", "old", "old waiting")
+        store.db.execute("UPDATE messages SET ts=?, state='held' WHERE id=?", (iso(ctx.now - 72 * HOUR), old))
+        offset = store.add("general", "sender", "REQUEST", "person", "offset", "offset waiting")
+        offset_text = dt.datetime.fromtimestamp(ctx.now - 23 * HOUR, dt.timezone(-dt.timedelta(hours=23))) \
+            .isoformat(timespec="seconds")
+        store.db.execute("UPDATE messages SET ts=?, delivered_at=?, state='queued' WHERE id=?",
+                         (offset_text, offset_text, offset))
+        since = dt.datetime.fromtimestamp(min(midnight, ctx.now - 86400) - 3 * HOUR).strftime("%Y-%m-%dT%H:%M:%S")
+        self.assertLess(offset_text, since)
+        result = self.c._messages(ctx, path)
+        self.assertEqual(result, self.c.read_messages(path, ctx.now))
+        self.assertEqual((result["held"], result["queued"], sum(result["hourly"])), (1, 1, 0))
+        store.db.execute("UPDATE messages SET state='dropped' WHERE id=?", (old,))
+        ctx.now += MIN
+        result = self.c._messages(ctx, path)
+        self.assertEqual(result, self.c.read_messages(path, ctx.now))
+        self.assertNotIn("old", result["by_target"])
+
+        returning = store.add("general", "sender", "REQUEST", "person", "returning", "clock rewind")
+        store.db.execute("UPDATE messages SET ts=?, delivered_at=?, state='delivered' WHERE id=?",
+                         (iso(midnight - 25 * HOUR), iso(midnight - 25 * HOUR), returning))
+        self.assertEqual(self.c._messages(ctx, path), self.c.read_messages(path, ctx.now))
+        ctx.now = midnight - 2 * HOUR
+        result = self.c._messages(ctx, path)
+        self.assertEqual(result, self.c.read_messages(path, ctx.now))
+        self.assertGreaterEqual(sum(result["hourly"]), 1)
+
+        ctx.now = NOW - 10 * HOUR
+        rng = random.Random(52733)
+        ids = []
+        for step in range(320):
+            ctx.now += -4 * HOUR if step == 150 else 11 * MIN
+            if step % 2 == 0 or not ids:
+                kind = ("RUNTIME", "RULING", "REQUEST", "NOTE")[step % 8 // 2]
+                mid = store.add("general", rng.choice(("alpha", "beta", "gamma")), kind,
+                                rng.choice(("all", "ALL", "All", "person")),
+                                rng.choice(("a", "b", "c")), f"message {step}\n  body")
+                ids.append(mid)
+                timestamp = ctx.now + rng.choice((-30 * HOUR, -27 * HOUR, -24 * HOUR, -HOUR, 0, HOUR))
+                if step == 2:
+                    text = "not-a-time"
+                elif step % 4 == 0:
+                    text = dt.datetime.fromtimestamp(timestamp, dt.timezone(dt.timedelta(hours=5, minutes=30))) \
+                        .isoformat(timespec="seconds")
+                else:
+                    text = iso(timestamp)
+                store.db.execute("UPDATE messages SET ts=? WHERE id=?", (text, mid))
+            else:
+                mid = rng.choice(ids)
+                action = step % 10
+                if action == 1:
+                    store.mark(mid, "held")
+                elif action == 3:
+                    store.mark(mid, "queued")
+                elif action == 5:
+                    store.mark(mid, "dropped")
+                elif action == 7:
+                    store.db.execute("UPDATE messages SET state='delivered', delivered_at=? WHERE id=?",
+                                     (iso(ctx.now - rng.randrange(0, 30 * HOUR)), mid))
+                else:
+                    store.db.execute("UPDATE messages SET state='delivered', delivered_at=NULL, ts=? WHERE id=?",
+                                     (iso(ctx.now - rng.randrange(0, 30 * HOUR)), mid))
+            self.assertEqual(self.c._messages(ctx, path), self.c.read_messages(path, ctx.now), f"step {step}")
+
+        store.db.close()
+        for step, count in (("replaced", 8), ("rows vanished", 1)):
+            replacement = self.root / f"{count}.db"
+            other = Store(replacement)
+            for i in range(count):
+                other.add("general", "replacement", "REQUEST", "all", "a", f"replacement {i}")
+            other.db.close()
+            os.replace(replacement, path)
+            ctx.now += MIN
+            self.assertEqual(self.c._messages(ctx, path), self.c.read_messages(path, ctx.now), step)
+
+    def _assert_message_cache_memory(self, old_count, recent_count, limit):
+        from codeteam2.store import Store
+
+        path = self.root / "memory.db"
+        store = Store(path)
+        old, recent = iso(NOW - 72 * HOUR), iso(NOW - HOUR)
+        store.db.execute("BEGIN")
+        store.db.executemany(
+            "INSERT INTO messages (ts, channel, sender, kind, recipient, target, body, state, delivered_at) "
+            "VALUES (?, 'general', 'sender', 'REQUEST', 'person', 'target', 'body', 'delivered', ?)",
+            [(old, old)] * old_count + [(recent, recent)] * recent_count)
+        store.db.execute("COMMIT")
+        store.db.close()
+        ctx = SimpleNamespace(now=NOW, cache=self.c.Cache())
+
+        # Separate tracing runs count the same returned summary in each; subtracting the oracle's retained
+        # allocations isolates the cache overhead, including rows held beyond the newest 200.
+        gc.collect()
+        tracemalloc.start()
+        try:
+            expected = self.c.read_messages(path, NOW)
+            gc.collect()
+            baseline = tracemalloc.get_traced_memory()[0]
+        finally:
+            tracemalloc.stop()
+        gc.collect()
+        tracemalloc.start()
+        try:
+            result = self.c._messages(ctx, path)
+            gc.collect()
+            retained = tracemalloc.get_traced_memory()[0]
+        finally:
+            tracemalloc.stop()
+        self.assertEqual(result, expected)
+        self.assertLess(retained - baseline, limit,
+                        f"cache beyond summary: {retained - baseline} bytes; retained={retained}, "
+                        f"baseline={baseline}, limit={limit}, old={old_count}, recent={recent_count}")
+
+    def test_incremental_messages_cache_does_not_retain_old_delivered_rows(self):
+        self._assert_message_cache_memory(5000, 20, 200_000)
+
+    def test_incremental_messages_cache_is_compact_for_in_window_rows(self):
+        self._assert_message_cache_memory(0, 2000, 2000 * 600)
+
+    def test_incremental_messages_parse_only_changed_rows_after_insert(self):
+        from codeteam2.store import Store
+
+        path = self.root / "messages.db"
+        store = Store(path)
+        self.addCleanup(store.db.close)
+        for i in range(500):
+            store.add("general", "sender", "REQUEST", "recipient", "target", f"message {i}")
+        store.db.execute("UPDATE messages SET ts=?", (iso(NOW - HOUR),))
+        ctx = SimpleNamespace(now=NOW, cache=self.c.Cache())
+        self.c._messages(ctx, path)
+        store.add("general", "sender", "REQUEST", "recipient", "target", "new message")
+        ctx.now += MIN
+        with patch.object(self.c, "_epoch", wraps=self.c._epoch) as parse:
+            result = self.c._messages(ctx, path)
+        self.assertLessEqual(parse.call_count, 20)
+        self.assertEqual(result, self.c.read_messages(path, ctx.now))
+
+    def test_incremental_messages_reuse_same_object_without_opening_unchanged_db(self):
+        path, _, _ = self._mail()
+        ctx = SimpleNamespace(now=NOW, cache=self.c.Cache())
+        first = self.c._messages(ctx, path)
+        ctx.now += 1
+        with patch.object(self.c.sqlite3, "connect", side_effect=AssertionError("database opened")):
+            second = self.c._messages(ctx, path)
+        self.assertIs(second, first)
+
     def test_messages_hourly_counts_the_last_24_hours_oldest_first(self):
         path, _, _ = self._mail()
         m = self.c.read_messages(path, NOW)
@@ -396,6 +555,54 @@ class CollectTests(unittest.TestCase):
         names = [t["name"] for t in self.c.recent_tools(rows, n=5)]
         self.assertEqual(len(names), 5)
         self.assertEqual(sorted(names), ["t2", "t3", "t4", "t5", "t6"])
+
+    def test_recent_tools_matches_full_walk_for_seeded_records_and_limits(self):
+        rng = random.Random(7129)
+        keys = ("command", "file_path", "description", "pattern")
+        for _ in range(100):
+            records = []
+            for i in range(rng.randrange(30)):
+                blocks = []
+                for j in range(rng.randrange(6)):
+                    given = {key: rng.choice(("", f"{key}-{i}-{j}" * 8, 42))
+                             for key in keys if rng.choice((True, False))}
+                    blocks.append(rng.choice((None, "not a block", {"type": "text"},
+                                              {"type": "tool_use", "name": f"t{i}-{j}", "input": given},
+                                              {"type": "tool_use", "name": f"empty{i}-{j}"})))
+                content = rng.choice((blocks, blocks, "not a list", None))
+                records.append({"type": rng.choice(("assistant", "assistant", "user", "system")),
+                                "message": {"content": content}})
+            calls = []
+            for rec in records:
+                content = rec["message"]["content"]
+                for block in content if rec["type"] == "assistant" and isinstance(content, list) else ():
+                    if isinstance(block, dict) and block.get("type") == "tool_use":
+                        given = block.get("input") or {}
+                        calls.append({"name": block.get("name"), "summary": next(
+                            (str(given[k])[:60] for k in keys if given.get(k)), "")})
+            for n in (-3, -1, 0, 1, 2, 5, 12, 50):
+                with self.subTest(n=n):
+                    self.assertEqual(self.c.recent_tools(records, n), calls[-n:])
+
+    def test_recent_tools_stops_before_older_records_and_blocks(self):
+        # A full walk reaches these sentinels even if it slices the same last two calls afterward.
+        class Unvisited(dict):
+            def get(self, key, default=None):
+                raise AssertionError(f"visited older item: {key}")
+
+        expected = [{"name": "Read", "summary": "/tmp/a"}, {"name": "Bash", "summary": "pwd"}]
+        records = [Unvisited(type="assistant"), self._tool("Read", {"file_path": "/tmp/a"}),
+                   self._tool("Bash", {"command": "pwd"})]
+        with self.subTest(boundary="record"):
+            self.assertEqual(self.c.recent_tools(records, 2), expected)
+
+        records = [{"type": "assistant", "message": {"content": [
+            Unvisited(type="tool_use"),
+            {"type": "tool_use", "name": "Read", "input": {"file_path": "/tmp/a"}},
+            {"type": "tool_use", "name": "Bash", "input": {"command": "pwd"}},
+        ]}}]
+        with self.subTest(boundary="block"):
+            self.assertEqual(self.c.recent_tools(records, 2), expected)
 
     def test_recent_tools_summary_is_the_first_60_characters_of_its_input(self):
         rows = [self._tool("Bash", {"command": "c" * 100}), self._tool("Read", {"file_path": "/a/b.py"}),
@@ -3906,6 +4113,226 @@ class CacheRefreshTests(unittest.TestCase):
 
     def subagent(self, snap, agent_id="s1"):
         return next(a for a in self.row(snap)["agents"] if a["id"] == agent_id)
+
+    def test_unchanged_transcript_cwd_reads_each_metrics_candidate_once(self):
+        launch = Path(self.row(self.refresh(NOW))["cwd"])
+        write_jsonl(self.transcript, [{**USER_TURN, "cwd": str(launch)}])
+        self.touch(self.transcript, NOW + 1)
+        write_jsonl(self.metrics / f"{launch.name}.jsonl", [metrics_row("sid-a", NOW, 1.25, launch)])
+        with patch.object(self.c, "read_metrics", wraps=self.c.read_metrics) as read_metrics:
+            row = self.row(self.refresh(NOW + 5))
+        self.assertEqual(row["cost"]["session_usd"], 1.25)
+        self.assertEqual(read_metrics.call_count, 1)
+
+    def test_tail_window_matches_fresh_cache_with_short_underlying_reads(self):
+        real_open, real_pread = builtins.open, os.pread
+        reads = []
+        transcript = self.transcript
+
+        class ShortRaw(io.RawIOBase):
+            def __init__(self, raw):
+                self.raw = raw
+
+            def readable(self):
+                return True
+
+            def seekable(self):
+                return True
+
+            def seek(self, offset, whence=0):
+                return self.raw.seek(offset, whence)
+
+            def tell(self):
+                return self.raw.tell()
+
+            def readinto(self, buf):
+                reads.append("buffered")
+                return self.raw.readinto(memoryview(buf)[:7])
+
+            def close(self):
+                self.raw.close()
+                super().close()
+
+        def short_open(file, mode="r", *args, **kwargs):
+            if str(file) == str(transcript) and mode == "rb":
+                return io.BufferedReader(ShortRaw(real_open(file, mode, buffering=0)))
+            return real_open(file, mode, *args, **kwargs)
+
+        def short_pread(fd, size, offset):
+            reads.append("pread")
+            return real_pread(fd, min(size, 7), offset)
+
+        tool = {"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "name": "Read", "input": {"file_path": "/first"}}]}}
+        write_jsonl(transcript, [USER_TURN, tool])
+        self.touch(transcript, NOW - 1)
+        for step in range(3):
+            if step == 1:
+                append_text(transcript, json.dumps({"type": "system", "subtype": "turn_duration"}) + "\n")
+                self.touch(transcript, NOW + 1)
+            elif step == 2:
+                write_jsonl(transcript, [{**USER_TURN, "message": {"content": "rebuilt"}}])
+                self.touch(transcript, NOW + 2)
+            reads.clear()
+            with patch("builtins.open", side_effect=short_open), patch.object(os, "pread", side_effect=short_pread):
+                warm = self.row(self.refresh(NOW + 5 * step))
+            self.assertTrue(reads, "the transcript window did not use a capped read")
+            cache, self.cache = self.cache, self.c.Cache()
+            try:
+                fresh = self.row(self.refresh(NOW + 5 * step))
+            finally:
+                self.cache = cache
+            with self.subTest(step=step):
+                self.assertEqual(warm, fresh)
+
+    def test_appended_turn_is_collected_without_whole_tail_rereads(self):
+        agent_path = self.subs / "agent-s1.jsonl"
+        ended = {"type": "system", "subtype": "turn_duration"}
+        write_jsonl(self.transcript, [USER_TURN, ended])
+        write_jsonl(agent_path, [{"type": "assistant", "message": {"content": [], "usage": {"input_tokens": 1}}}])
+        self.touch(self.transcript, NOW - 1)
+        self.touch(agent_path, NOW - 1)
+        before = self.row(self.refresh(NOW))
+        self.assertEqual(before["transcript_state"], "ended")
+        self.assertEqual(before["agents"][0]["last_state"], "ended")
+        turn = {"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "name": "Read", "input": {"file_path": "/new"}}],
+            "usage": {"input_tokens": 7, "output_tokens": 3}}}
+        for path in (self.transcript, agent_path):
+            append_text(path, json.dumps(turn) + "\n")
+            self.touch(path, NOW + 1)
+        with patch.object(self.c, "tail_records", side_effect=AssertionError("whole tail reread")), \
+             patch("codeteam2.scheduler._tail_lines", side_effect=AssertionError("state reread")):
+            snap = self.refresh(NOW + 5)
+        row = next((s for s in snap["teams"][0]["sessions"] if s["key"] == "a"), {})
+        self.assertEqual(row.get("transcript_state"), "in-turn", snap["teams"][0])
+        self.assertEqual(row["recent"]["tools"], [{"name": "Read", "summary": "/new"}])
+        self.assertEqual((row["agents"][0]["last_state"], row["agents"][0]["tokens"]), ("in-turn", 10))
+
+    def test_incremental_tails_match_fresh_cache_and_oracles(self):
+        from codeteam2.scheduler import transcript_state
+
+        agent_path = self.subs / "agent-s1.jsonl"
+        tool = {"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "name": "Read", "input": {"file_path": "/one"}}],
+            "usage": {"input_tokens": 12, "cache_read_input_tokens": 3, "output_tokens": 2}}}
+        initial = json.dumps({"type": "user", "message": {"content": "x" * (self.c.TAIL + 50)}}) + "\n"
+        for path in (self.transcript, agent_path):
+            path.write_text(initial + json.dumps(tool) + "\n")
+            self.touch(path, NOW - 1)
+
+        def values(snap):
+            row = self.row(snap)
+            return (row["transcript_state"], row["recent"]["tools"],
+                    [(a["last_state"], a["tokens"]) for a in row["agents"]])
+
+        def check(at):
+            warm = values(self.refresh(at))
+            cache, self.cache = self.cache, self.c.Cache()
+            try:
+                fresh = values(self.refresh(at))
+            finally:
+                self.cache = cache
+            records = self.c.tail_records(agent_path)
+            turns = [r for r in records if r.get("type") in ("user", "assistant")]
+            last = turns[-1] if turns else {}
+            content = (last.get("message") or {}).get("content") or []
+            state = "?" if not turns else "ended" if last["type"] == "assistant" and not any(
+                isinstance(b, dict) and b.get("type") == "tool_use" for b in content) else "in-turn"
+            usage = next(((r.get("message") or {}).get("usage") for r in reversed(turns)
+                          if r["type"] == "assistant" and (r.get("message") or {}).get("usage")), None)
+            tokens = None if usage is None else sum(usage.get(k) or 0 for k in
+                ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens"))
+            oracle = (transcript_state(self.transcript, tail=self.c.TAIL)[0],
+                      self.c.recent_tools(self.c.tail_records(self.transcript)), [(state, tokens)])
+            self.assertEqual(warm, fresh)
+            self.assertEqual(warm, oracle)
+
+        check(NOW)
+        user = {"type": "user", "cwd": str(self.wt), "message": {"content": "café"}}
+        partial = json.dumps({"type": "system", "subtype": "turn_duration"})
+        appends = [json.dumps(tool) + "\n", json.dumps(user, ensure_ascii=False) + "\n",
+                   json.dumps({"type": "system", "subtype": "turn_duration"}) + "\n",
+                   json.dumps(BOUNDARY) + "\n", json.dumps({"type": "user", "message": {"content": "a b"}},
+                   ensure_ascii=False) + "\n", "not json\n", partial, "\n",
+                   json.dumps({"type": "user", "message": {"content": "z" * (self.c.TAIL + 1)}}) + "\n"]
+        for i, text in enumerate(appends, 1):
+            for path in (self.transcript, agent_path):
+                append_text(path, text)
+                self.touch(path, NOW + i)
+            with self.subTest(append=i):
+                check(NOW + 5 * i)
+
+        at = NOW + 5 * len(appends)
+        for text in (json.dumps(USER_TURN) + "\n", json.dumps(tool) + "\n" + "x" * 100 + "\n"):
+            at += 5
+            for path in (self.transcript, agent_path):
+                path.write_text(text)
+                self.touch(path, at)
+            with self.subTest(rewrite=at):
+                check(at)
+
+        # A same-size, same-mtime rename must still be noticed via inode. An in-place rewrite
+        # preserving both size and the bytes before the offset is deliberately not detectable.
+        for path in (self.transcript, agent_path):
+            st = path.stat()
+            replacement = path.with_suffix(".replacement")
+            content = path.read_text().replace('"Read"', '"Edit"')
+            self.assertEqual(len(content.encode()), st.st_size)
+            replacement.write_text(content)
+            os.utime(replacement, ns=(st.st_atime_ns, st.st_mtime_ns))
+            os.replace(replacement, path)
+        with self.subTest(replacement=True):
+            check(at + 5)
+
+    def test_json_snapshot_golden_and_warm_cache_after_appends(self):
+        clear_queue_env(self)
+        # The host's free disk would raise disk_low (under model.THRESHOLDS["disk_red_gb"]) into the alerts; a fixed
+        # 100 GB keeps the snapshot independent of the machine. test_disk_low_alert_is_raised_under_50_gb_free
+        # covers the alert itself.
+        free_gb = patch.object(self.c, "_free_gb", return_value=100.0)
+        free_gb.start()
+        self.addCleanup(free_gb.stop)
+        agent_path = self.subs / "agent-s1.jsonl"
+        mid = self.store.add("general", "Orc-Tessa", "REQUEST", "Coord-a", "a", "check the dialog")
+        self.store.db.execute("UPDATE messages SET ts=? WHERE id=?", (iso(NOW - 60), mid))
+        write_jsonl(self.transcript, [{**USER_TURN, "cwd": str(self.wt)}])
+        write_jsonl(self.metrics / "wt-a.jsonl", [metrics_row("sid-a", NOW - 30, 1.25, self.wt)])
+        self.touch(self.transcript, NOW - 10)
+        self.touch(agent_path, NOW - 20)
+        snap = self.refresh(NOW, ps_text="  PID ELAPSED ARGS\n")
+        # Only volatile values are normalised: temp root is random, took_s is elapsed wall time,
+        # free_gb is host disk space, and started is the filesystem's creation time.
+        def normalised(snapshot):
+            snapshot = copy.deepcopy(snapshot)
+            snapshot["took_s"] = 0
+            snapshot["volume"]["free_gb"] = None
+            for team in snapshot["teams"]:
+                team["free_gb"] = None
+                for session in team["sessions"]:
+                    for agent in session["agents"]:
+                        agent["started"] = None
+            return json.dumps(snapshot, sort_keys=True).replace(str(self.teams.parent), "<root>")
+
+        golden = Path(__file__).with_name("deck_snapshot_golden.json")
+        # Regenerate deliberately with DECK_REGENERATE_GOLDEN=1 on the recorded test command.
+        if os.environ.get("DECK_REGENERATE_GOLDEN") == "1":
+            golden.write_text(json.dumps(json.loads(normalised(snap)), sort_keys=True, indent=2) + "\n")
+        self.assertEqual(normalised(snap), json.dumps(json.loads(golden.read_text()), sort_keys=True))
+        self.assertIsNotNone(self.row(snap)["cost"])
+        self.assertEqual(len(self.row(snap)["agents"]), 1)
+        self.assertEqual(self.row(snap)["mail"]["waiting"], 1)
+        turn = {"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "name": "Read", "input": {"file_path": "/new"}}],
+            "usage": {"input_tokens": 4}}}
+        for path in (self.transcript, agent_path):
+            append_text(path, json.dumps(turn) + "\n")
+            self.touch(path, NOW + 1)
+        warm = self.refresh(NOW + 5, ps_text="  PID ELAPSED ARGS\n")
+        self.cache = self.c.Cache()
+        fresh = self.refresh(NOW + 5, ps_text="  PID ELAPSED ARGS\n")
+        warm["took_s"] = fresh["took_s"] = 0
+        self.assertEqual(warm, fresh)
 
     def test_an_unchanged_refresh_two_seconds_later_gives_the_same_values(self):
         first = self.row(self.refresh(NOW))

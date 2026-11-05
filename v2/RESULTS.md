@@ -470,3 +470,67 @@ lead's read-only diagnosis on this Mac, recorded in workcrews/v2/ledger/reports/
   (a RULING, or a message to `all` in any case) and shows them as dim `◎n`. The snapshot adds team
   `broadcasts_waiting` and session mail `broadcasts` and `oldest_mail_s`; existing waiting totals, held counts
   and oldest-waiting ages still cover queued and held non-RUNTIME mail and broadcasts. The mail age excludes broadcasts.
+
+## deck-collect-cost: the no-motion deck at 60 sessions (2026-11-04/05)
+
+S-26 (Orc-Codeteam ANSWER #1514): bring the `--no-motion` deck under 1.5% of one core on deck-motion's
+60-session feed, RSS under 150 MB, with the `--json` snapshot and SPEC-deck's read rules unchanged. **Not reached:
+1.85%.** It goes to Bob as the order says.
+
+- **Setup.** The measure driver from deck-motion, copied to `workcrews/v2/ledger/reports/deck-cost-driver/`
+  (`measure.py`, `driver.py`, `writer.py`; `profile.py` and `callees.py` added). A synthetic estate: 8 throwaway
+  teams, 60 sessions, 54 working, 20 subagents running, herdr stubbed. Every transcript is fed a new turn every 2 s,
+  and each orc gets one mail every 2 s, which is never delivered. The real `app.main` path runs in a 120x50 pty for
+  one hour, with CPU taken from `ps` at 60 s and 3600 s. No live team was touched. Machine: Apple M5 Max, 18 CPUs,
+  128 GB.
+- **Final measure: base and tip side by side under one load** (`measure.py --compare`; one writer feeds both
+  estates). Load averages were 59.2/62.1/69.5 at the start and 54.2/61.6/64.2 at the end.
+
+  | Tree | CPU, share of one core | RSS at 60 min | collect | render | draw | other |
+  |---|---|---|---|---|---|---|
+  | base 8b42207 | 3.30% | 55.8 MB | 2.95 | 0.10 | 0.04 | 0.21 |
+  | tip 0ef008f | 1.85% | 114.0 MB (83 MB at 60 s) | 1.34 | 0.11 | 0.05 | 0.35 |
+
+  - The phase columns are main-thread CPU from the driver's timers. "other" is the rest of the process: ps runs in
+    a pool thread, plus the pool, the disk thread and the curses wait loop.
+  - The base measured alone an hour earlier gave 3.27% (RSS 57.7 MB; load 73.8/69.8/67.3 -> 65.7/69.2/72.2).
+- **The profile** (`profile.py`, collect plus render.render in-process, thread CPU inclusive, % of one core).
+  - On the base, collect was 2.45 and render.render 0.10.
+  - Within collect, the transcript tails took 1.29: `tail_records` parsed the whole 64 KB, and
+    `scheduler.transcript_state` read and scanned it again on every change. The subagent tails took 0.17, the
+    status-line follow 0.22, ps 0.15 and messages.db 0.14. The rest was under 0.1 each.
+  - The messages.db summary grows over the hour: at 1501 rows `read_messages` took 6.9 ms, which for 8 teams every
+    5 s is 1.1% of one core.
+- **What was tried, in order** (decisions 211-214):
+  1. Transcript and subagent tails kept as incremental 64 KB windows, with the turn state taken from the window
+     (211-212). In-process collect went from 2.45 to 1.55; a 6-minute real-deck run gave 1.72%.
+  2. The messages.db summary kept incrementally (213).
+     - The first design, a treap of row bitsets, measured 1.98% over the hour. It kept every row ever written,
+       with O(n^2) bits: RSS went from 78 to 136 MB in the hour, and 19.8 MB were held for 5000 old rows. It was
+       replaced.
+     - The kept design holds only the rows that can count (those in the window or waiting) as compact tuples. Its
+       margin corrections are exact and the waiting counts are incremental. A recompute takes 2.1 ms at 1800 rows
+       (the old path took 8.0 ms), with the C-level change-detection fetch as its floor.
+  3. Three exact cuts (214): `recent_tools` stops after n calls, newest first; the second status-line pass runs
+     only when the transcript's cwd adds a log; the tail windows read with `pread` and slice their records.
+  - **Not taken:**
+    - Reading less often than the spec's cadence.
+    - `/bin/ps` instead of `ps`: 3.95 vs 4.04 ms, no gain; the cost is decoding 567 KB.
+    - Reusing the messages.db URI by inode: not exact when a symlinked parent is retargeted.
+    - An `_epoch` memo alone: it saved 17%.
+    - GC tuning: GC was 0.07.
+- **What the 1.85% is now.**
+  - The records actually appended every 2 s to 60 transcripts and 20 subagents, parsed: `_tail_window` about 0.26.
+  - The status-line follow, about 0.19.
+  - ps every 5 s: about 0.16, mostly decoding.
+  - The messages change-detection fetch: about 0.15-0.3, growing with the held rows.
+  - Building 60 rows every 2 s, team flags, render and draw.
+  - No single remaining item is above about 0.3.
+- **The spec's rules are unchanged.**
+  - Read-only.
+  - The 64 KB tail: first reads and rebuilds read at most TAIL+1 bytes; later reads take only the appended bytes.
+  - ps every 5 s, the session sources every 5 s, state.json every refresh, messages.db every 5 s, recomputed each
+    minute regardless.
+  - The `--json` snapshot is held by `test_json_snapshot_golden_and_warm_cache_after_appends` against
+    `v2/tests/deck_snapshot_golden.json`, made from the base code, plus the seeded equivalence tests.
+- **Tests.** `make zone-test-one DIR=v2/tests` passed: 444 passed and 1242 subtests (base: 432 and 425).

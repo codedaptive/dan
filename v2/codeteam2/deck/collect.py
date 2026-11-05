@@ -16,22 +16,25 @@ import re
 import sqlite3
 import statistics
 import subprocess
+import sys
 import threading
 import time
 import tomllib
+from bisect import bisect_left, bisect_right, insort
 from concurrent.futures import ThreadPoolExecutor
+from itertools import islice
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import quote
 
 from ..herdr import Herdr
-from ..scheduler import transcript_state
+from ..scheduler import _record_state
 from ..store import RUNTIME
 from ..team import CT_HOME, Team, v1
 from . import model
 
-# How much of a log or transcript a first read takes from the end: transcripts grow to many MB, so the deck never
-# reads one whole; 64 KB is enough for its latest records.
+# How much of a log or transcript a first read takes from the end: transcripts grow to many MB, so the deck
+# limits initial reads to 64 KB, enough for its latest records.
 TAIL = 65536
 # The build queue's classes in the order the panel lists them, and the states a job file can be in.
 QUEUE_CLASSES = ("full", "post", "pre", "dev")
@@ -106,8 +109,10 @@ class _Kept(dict):
 
 class Cache:
     """What the deck keeps between refreshes so each refresh reads little: byte offsets and running totals of the
-    logs it follows, what a changed file last said, Team objects per manifest mtime, and each source's last run
-    (Cache.every), which sets how often it is read again. A fresh Cache reads every source once."""
+    logs it follows, incremental transcript and subagent tail windows, what a changed file last said, Team objects
+    per manifest mtime, and each source's last run (Cache.every), which sets its cadence. A fresh Cache reads every
+    source once. Tail windows hold complete-line records and state verdicts by byte offset, plus the read offset
+    and tail bytes for unfinished lines and the append-only rewrite check."""
 
     def __init__(self):
         self.clock = 0.0            # the `now` of the refresh in progress: when a _Kept key was last used
@@ -116,12 +121,12 @@ class Cache:
         # would come back as a smaller, partial count. It holds a few numbers per transcript and one record per
         # session id per status-line log.
         self.follow = {}            # (kind, path) -> offset of the next unread byte, "partial", the reader's totals
-        self.transcripts = _Kept(self)       # transcript path -> ((mtime_ns, size), {state, mtime, tools})
-        self.subagents = _Kept(self)         # agent jsonl path -> ((mtime_ns, size), last_state, tokens)
+        self.transcripts = _Kept(self)       # path -> ((inode, mtime_ns, size), {state, mtime, tools, cwd}, window)
+        self.subagents = _Kept(self)         # agent jsonl -> ((inode, mtime_ns, size), last_state, tokens, window)
         self.metas = _Kept(self)             # agent meta.json path -> ((mtime_ns, size), parsed object)
         self.listings = _Kept(self)          # subagents folder -> (folder mtime_ns, its agent-*.meta.json names)
         self.teams = _Kept(self)             # manifest path -> {"mtime", "v1", "t2", "sessions"}
-        self.mail = _Kept(self)              # messages.db path -> (stat of the db, its -wal and the minute, summary)
+        self.mail = _Kept(self)              # messages.db path -> (db/wal/minute key, value, window/waiting row indexes)
         self.states = _Kept(self)            # state.json or disk.json path -> ((mtime_ns, size), read_state's value)
         self.runs = _Kept(self)              # source key -> (time of its last run, its value)
         self.transcript_paths = _Kept(self)  # session id -> its transcript path
@@ -449,9 +454,10 @@ def _count_waiting(db, by_target):
     return totals
 
 
-def _summarise_messages(db, now):
-    counts = _count_window(db, now, _local_midnight(now))
-    waiting = _count_waiting(db, counts["by_target"])
+def _summarise_messages(db, now, counts=None, waiting=None):
+    if counts is None:
+        counts = _count_window(db, now, _local_midnight(now))
+        waiting = _count_waiting(db, counts["by_target"])
     # The newest 200 serve each session's "recent messages"; the snapshot's own list keeps the newest 10.
     recent = [{"id": i, "ts": ts, "sender": sender, "kind": kind, "recipient": recipient, "target": target,
                "text": " ".join(body.split())[:80]}
@@ -464,6 +470,228 @@ def _summarise_messages(db, now):
             "last": [{k: r[k] for k in ("id", "ts", "sender", "kind", "recipient", "text")} for r in recent[:10]],
             "recent": recent, "by_target": counts["by_target"],
             "max_id": db.execute("SELECT COALESCE(MAX(id), 0) FROM messages").fetchone()[0]}
+
+
+def _mail_change(index, entry, adding):
+    if entry is None:
+        return
+    if adding:
+        insort(index, entry)
+    else:
+        del index[bisect_left(index, entry)]
+
+
+def _mail_group_change(groups, order, key, mid, adding):
+    ids = groups.setdefault(key, [])
+    if ids:
+        _mail_change(order, (ids[0], key), False)
+    _mail_change(ids, mid, adding)
+    if ids:
+        _mail_change(order, (ids[0], key), True)
+    else:
+        del groups[key]
+
+
+class _MailSummary:
+    """Retain non-RUNTIME rows in the SQL text window or waiting, with shared sorted epoch/group entries.
+    Sender, recipient, target and non-RUNTIME kind-only edits are not detected; Store does not make them.
+    A change into or out of RUNTIME changes the fetched ids when the row otherwise qualifies."""
+
+    def __init__(self, inode):
+        self.inode = inode
+        self.fetched = []
+        self.rows = {}
+        self.epochs, self.deliveries, self.texts = [], [], []
+        self.senders, self.recipients, self.targets = {}, {}, {}
+        self.all_recipients = []
+        self.midnight = None
+        self.delivered_order, self.waiting_order = [], []
+        self.waiting, self.waiting_ids, self.mail_ids = {}, {}, {}
+        self.waiting_totals = {"queued": 0, "held": 0, "broadcasts_waiting": 0}
+        self.rulings = set()
+
+    def _toggle(self, row, adding):
+        detector, sender, recipient, target, stamp, delivery = row
+        mid, ts, state, delivered_at = detector
+        for index, entry in ((self.epochs, stamp), (self.deliveries, delivery),
+                             (self.texts, (max(ts, delivered_at or ""), mid))):
+            _mail_change(index, entry, adding)
+        for groups, key, entry in ((self.senders, sender, stamp), (self.recipients, recipient, stamp)):
+            if entry is None:
+                continue
+            index = groups.setdefault(key, [])
+            _mail_change(index, entry, adding)
+            if not index:
+                del groups[key]
+        if recipient.lower() == "all":
+            _mail_change(self.all_recipients, stamp, adding)
+        self._delivery_change(row, adding)
+        if state in ("queued", "held"):
+            self._waiting_change(mid, state, target, mid in self.rulings or recipient.lower() == "all", adding)
+        if not adding:
+            self.rulings.discard(mid)
+
+    def _delivery_change(self, row, adding):
+        detector, _, _, target, _, delivery = row
+        if delivery is not None and delivery[0] >= self.midnight:
+            _mail_group_change(self.targets, self.delivered_order, target, detector[0], adding)
+
+    def _waiting_change(self, mid, state, target, broadcast, adding):
+        if target not in self.waiting:
+            self.waiting[target] = _new_target()
+        entry = self.waiting[target]
+        step = 1 if adding else -1
+        entry["waiting"] += step
+        entry["held"] += (state == "held") * step
+        entry["broadcasts"] += broadcast * step
+        self.waiting_totals[state] += step
+        self.waiting_totals["broadcasts_waiting"] += broadcast * step
+        _mail_group_change(self.waiting_ids, self.waiting_order, target, mid, adding)
+        if not broadcast:
+            ids = self.mail_ids.setdefault(target, [])
+            _mail_change(ids, mid, adding)
+            if not ids:
+                del self.mail_ids[target]
+        if not entry["waiting"]:
+            del self.waiting[target]
+
+    def _set_midnight(self, midnight):
+        # Only a local-midnight change needs a delivery recount, including when the clock moves back.
+        if self.midnight == midnight:
+            return
+        self.midnight = midnight
+        self.targets, self.delivered_order = {}, []
+        for row in self.rows.values():
+            self._delivery_change(row, True)
+
+    def update(self, db, since, midnight):
+        self._set_midnight(midnight)
+        fetched = db.execute(
+            "SELECT id, ts, state, delivered_at FROM messages WHERE kind != ? "
+            "AND (ts >= ? OR delivered_at >= ? OR state IN ('queued','held')) ORDER BY id",
+            (RUNTIME, since, since)).fetchall()
+        # Keep the canonical detector tuples: retaining the new equal fetch as well would double those rows.
+        if fetched == self.fetched:
+            return
+        start = bisect_left(self.fetched, (fetched[0][0],)) if fetched else len(self.fetched)
+        retained = len(self.fetched) - start
+        if fetched[:retained] == self.fetched[start:]:
+            for detector in self.fetched[:start]:
+                self._toggle(self.rows.pop(detector[0]), False)
+            changed = fetched[retained:]
+            self.fetched = self.fetched[start:]
+            for detector in changed:
+                self.fetched.append(self._replace(db, detector))
+            return
+        ids = {r[0] for r in fetched}
+        for mid in self.rows.keys() - ids:
+            self._toggle(self.rows.pop(mid), False)
+        for i, detector in enumerate(fetched):
+            if self.rows.get(detector[0], (None,))[0] != detector:
+                self._replace(db, detector)
+            fetched[i] = self.rows[detector[0]][0]
+        self.fetched = fetched
+
+    def _replace(self, db, detector):
+        mid, ts, state, delivered_at = detector
+        if mid in self.rows:
+            self._toggle(self.rows[mid], False)
+        sender, kind, recipient, target = db.execute(
+            "SELECT sender, kind, recipient, target FROM messages WHERE id = ?", (mid,)).fetchone()
+        # Repeated labels share strings; equal send/delivery times share both text and epoch entries.
+        detector = (mid, ts, sys.intern(state), ts if delivered_at == ts else delivered_at)
+        epoch = _epoch(ts)
+        stamp = (epoch, mid) if epoch is not None else None
+        delivery = None
+        if state == "delivered":
+            delivered = (_epoch(delivered_at) if delivered_at else epoch) or 0
+            delivery = stamp if delivered == epoch else (delivered, mid)
+        row = (detector, sys.intern(sender), sys.intern(recipient), sys.intern(target), stamp, delivery)
+        self.rows[mid] = row
+        if state in ("queued", "held") and kind == "RULING":
+            self.rulings.add(mid)
+        self._toggle(row, True)
+        return detector
+
+    def _window_counts(self, now, midnight):
+        hourly, previous = [], 0
+        for hour in range(1, 25):
+            # Strict epoch cutoffs put future rows in the newest bucket, just like max(now - t, 0).
+            count = len(self.epochs) - bisect_right(self.epochs, (now - hour * 3600, math.inf))
+            hourly.append(count - previous)
+            previous = count
+        return {"hourly": hourly[::-1],
+                "senders": {k: len(v) - bisect_left(v, (midnight,)) for k, v in self.senders.items()},
+                "recipients": {k: len(v) - bisect_left(v, (midnight,)) for k, v in self.recipients.items()},
+                "broadcasts": len(self.all_recipients) - bisect_left(self.all_recipients, (midnight,)),
+                "delivered": len(self.deliveries) - bisect_left(self.deliveries, (midnight,)),
+                "by_target": {k: {**_new_target(), "delivered_today": len(self.targets[k])}
+                              for _, k in self.delivered_order}}
+
+    def _exclude_margin(self, counts, now, midnight, since):
+        # Epoch tests alone can include rows outside the oracle's independent SQL text margin.
+        # Only waiting rows can be below since in this fetch, so correct all groups in one waiting-bounded walk.
+        for _, mid in self.texts[:bisect_left(self.texts, (since,))]:
+            _, sender, recipient, target, stamp, delivery = self.rows[mid]
+            if stamp is not None:
+                t = stamp[0]
+                if now - t < 86400:
+                    counts["hourly"][23 - int(max(now - t, 0) // 3600)] -= 1
+                if t >= midnight:
+                    counts["senders"][sender] -= 1
+                    counts["recipients"][recipient] -= 1
+                    counts["broadcasts"] -= recipient.lower() == "all"
+            if delivery is not None and delivery[0] >= midnight:
+                counts["delivered"] -= 1
+                counts["by_target"][target]["delivered_today"] -= 1
+
+    def _oldest(self, ids):
+        # The oracle's `oldest or ts` picks the first nonempty timestamp, or the last empty one.
+        ts = None
+        for mid in ids:
+            ts = self.rows[mid][0][1]
+            if ts:
+                break
+        return ts
+
+    def _waiting_counts(self, by_target):
+        # Emit delivered targets by first qualifying id, then waiting-only targets by first waiting id.
+        # This matches the oracle's two passes when its unordered window query scans in id order; --json keeps it.
+        for _, target in self.waiting_order:
+            entry = dict(self.waiting[target])
+            entry["oldest_waiting_ts"] = self._oldest(self.waiting_ids[target])
+            entry["oldest_mail_ts"] = self._oldest(self.mail_ids.get(target, ()))
+            if target in by_target:
+                entry["delivered_today"] = by_target[target]["delivered_today"]
+            by_target[target] = entry
+        return dict(self.waiting_totals)
+
+    def counts(self, now, midnight, since):
+        counts = self._window_counts(now, midnight)
+        self._exclude_margin(counts, now, midnight, since)
+        for key in ("senders", "recipients"):
+            counts[key] = {k: n for k, n in counts[key].items() if n}
+        counts["by_target"] = {k: v for k, v in counts["by_target"].items() if v["delivered_today"]}
+        return counts, self._waiting_counts(counts["by_target"])
+
+
+def _incremental_messages(path, now, previous):
+    if not path.exists():
+        return None, None
+    mode = "mode=ro" if Path(f"{path}-wal").exists() else "mode=ro&immutable=1"
+    try:
+        db = sqlite3.connect(f"file:{quote(str(path.resolve()))}?{mode}", uri=True, timeout=1)
+        try:
+            inode = path.stat().st_ino
+            summary = previous if previous and previous.inode == inode else _MailSummary(inode)
+            midnight = _local_midnight(now)
+            since = dt.datetime.fromtimestamp(min(midnight, now - 86400) - 3 * 3600).strftime("%Y-%m-%dT%H:%M:%S")
+            summary.update(db, since, midnight)
+            return _summarise_messages(db, now, *summary.counts(now, midnight, since)), summary
+        finally:
+            db.close()
+    except sqlite3.Error:
+        return None, None
 
 
 # ---------------------------------------------------------------------------------------------- metrics, transcripts
@@ -531,33 +759,130 @@ def _blocks(rec):
     return [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
 
 
-def recent_tools(records, n=5):
-    """The last n tool calls of the assistant records: name, and the first 60 characters of what it was given."""
+def recent_tools(records: list[dict], n: int = 5) -> list[dict]:
+    """Tool calls in record/block order, with name and an input summary of up to 60 characters. Positive n stops a
+    newest-first walk after n calls; n <= 0 walks all calls and applies the slice [-n:]."""
+    walk = reversed if n > 0 else iter
+    blocks = (block for rec in walk(records) if rec.get("type") == "assistant"
+              for block in walk(_blocks(rec)) if block.get("type") == "tool_use")
     calls = []
-    for rec in records:
-        for block in _blocks(rec) if rec.get("type") == "assistant" else ():
-            if block.get("type") == "tool_use":
-                given = block.get("input") or {}
-                calls.append({"name": block.get("name"), "summary": next(
-                    (str(given[k])[:60] for k in ("command", "file_path", "description", "pattern") if given.get(k)), "")})
-    return calls[-n:]
+    for block in islice(blocks, n) if n > 0 else blocks:
+        given = block.get("input") or {}
+        calls.append({"name": block.get("name"), "summary": next(
+            (str(given[k])[:60] for k in ("command", "file_path", "description", "pattern") if given.get(k)), "")})
+    return calls[::-1] if n > 0 else calls[-n:]
+
+
+def _pread(fd, size, offset):
+    """Read size bytes at offset, or through EOF; a short nonempty pread is not EOF."""
+    chunks = []
+    while size:
+        chunk = os.pread(fd, size, offset)
+        if not chunk:
+            break
+        chunks.append(chunk)
+        offset += len(chunk)
+        size -= len(chunk)
+    return b"".join(chunks)
+
+
+def _window_bytes(path, st, window):
+    """(tail bytes including their preceding byte, reset): read appends with raw fd I/O unless rebuilding."""
+    reset = (not window or window["inode"] != st.st_ino or st.st_size < window["offset"]
+             or st.st_size - window["offset"] > TAIL)
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        if not reset:
+            # Transcripts are append-only; checking up to 32 bytes is a cheap guard against rewrites near the
+            # read offset, not arbitrary earlier edits. Keep one byte before TAIL to recognise a whole first line.
+            check = window["data"][-32:]
+            reset = _pread(fd, len(check), window["offset"] - len(check)) != check
+            if not reset:
+                return (window["data"] + _pread(fd, st.st_size - window["offset"], window["offset"]))[-(TAIL + 1):], False
+        start = max(0, st.st_size - TAIL - 1)
+        return _pread(fd, st.st_size - start, start), True
+    finally:
+        os.close(fd)
+
+
+def _line_state(raw, records=()):
+    """The newest scheduler verdict among decoded splitlines pieces, including unfinished or cut lines."""
+    pieces = raw.decode("utf-8", "ignore").splitlines()
+    # A normal UTF-8 object has already been parsed for the records window. BOMs and UTF-16/32 byte JSON do not
+    # have the same meaning to json.loads after UTF-8 decoding; Unicode separators can split an object apart.
+    if len(pieces) == 1 and records and pieces[0].lstrip().startswith("{") and "\x00" not in pieces[0]:
+        return _record_state(records[0])
+    for piece in reversed(pieces):
+        try:
+            rec = json.loads(piece)
+        except ValueError:
+            continue
+        if isinstance(rec, dict):
+            state = _record_state(rec)
+            if state is not None:
+                return state
+    return None
+
+
+def _window_lines(data, base, cutoff, window):
+    """Keep whole lines and their flat records by slicing off expired prefixes, then parse newly completed lines."""
+    # The byte before the window belongs only to the boundary check. A cut fragment can supply scheduler state,
+    # but is never a whole record, even if part of it parses as an object.
+    begin = (data.find(b"\n") + 1 or len(data)) if cutoff else 0
+    end = data.rfind(b"\n") + 1
+    lines, records = [], []
+    if window:
+        drop_lines = drop_records = 0
+        for offset, parsed, _ in window["lines"]:
+            if offset >= cutoff:
+                break
+            drop_lines += 1
+            drop_records += len(parsed)
+        lines = window["lines"][drop_lines:]
+        records = window["records"][drop_records:]
+    start = max(begin, window["next"] - base) if window else begin
+    offset = base + start
+    for raw in data[start:end].split(b"\n")[:-1]:
+        parsed = _parse_lines(raw)
+        lines.append((offset, parsed, _line_state(raw, parsed)))
+        records.extend(parsed)
+        offset += len(raw) + 1
+    return begin, end, lines, records
+
+
+def _tail_window(path, st, window=None):
+    """Extend or rebuild a TAIL records/state window; an unreadable tail has no records and state '?'."""
+    try:
+        data, reset = _window_bytes(path, st, window)
+    except OSError:
+        return {"inode": None, "offset": st.st_size, "data": b"", "next": st.st_size,
+                "lines": [], "records": [], "state": "?"}
+    base = st.st_size - len(data)
+    cutoff = max(0, st.st_size - TAIL)
+    begin, end, lines, records = _window_lines(data, base, cutoff, None if reset else window)
+    state = (_line_state(data[max(end, cutoff - base):])
+             or next((state for _, _, state in reversed(lines) if state is not None), None)
+             or _line_state(data[cutoff - base:min(begin, end)]) or "?")
+    return {"inode": st.st_ino, "offset": st.st_size, "data": data, "next": base + end, "lines": lines,
+            "records": records, "state": state}
 
 
 def _transcript_info(path, cache):
-    """The turn state, last tool calls and last non-empty cwd from a transcript's tail, reread only on change."""
+    """The turn state, last tool calls and last non-empty cwd from a transcript's incremental tail window."""
     try:
         st = os.stat(path)
     except OSError:
         return None
-    sig = (st.st_mtime_ns, st.st_size)
+    sig = (st.st_ino, st.st_mtime_ns, st.st_size)
     hit = cache.transcripts.get(path)
     if not hit or hit[0] != sig:
-        records = tail_records(path)
-        info = {"state": transcript_state(path, tail=TAIL)[0], "mtime": st.st_mtime,
+        window = _tail_window(path, st, hit[2] if hit else None)
+        records = window["records"]
+        info = {"state": window["state"], "mtime": st.st_mtime,
                 "tools": recent_tools(records),
                 "cwd": next((r["cwd"] for r in reversed(records)
                              if isinstance(r.get("cwd"), str) and r["cwd"]), None)}
-        hit = cache.transcripts[path] = (sig, info)
+        hit = cache.transcripts[path] = (sig, info, window)
     return hit[1]
 
 
@@ -585,11 +910,12 @@ def _find_transcript(ctx, rec, metrics):
 
 # ---------------------------------------------------------------------------------------------- subagents
 def _agent_tail(jsonl, st, cache):
-    """(last_state, tokens) from an unfinished agent's transcript tail, read again only when it changed."""
-    sig = (st.st_mtime_ns, st.st_size)
+    """(last_state, tokens) from an unfinished agent's incremental transcript tail window."""
+    sig = (st.st_ino, st.st_mtime_ns, st.st_size)
     hit = cache.subagents.get(str(jsonl))
     if not hit or hit[0] != sig:
-        records = tail_records(jsonl)
+        window = _tail_window(jsonl, st, hit[3] if hit else None)
+        records = window["records"]
         turns = [r for r in records if r.get("type") in ("user", "assistant")]
         if not turns:
             state = "?"
@@ -601,7 +927,7 @@ def _agent_tail(jsonl, st, cache):
                       if r["type"] == "assistant" and _message(r).get("usage")), None)
         keys = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens")
         tokens = None if usage is None else sum(usage.get(k) or 0 for k in keys)
-        hit = cache.subagents[str(jsonl)] = (sig, state, tokens)
+        hit = cache.subagents[str(jsonl)] = (sig, state, tokens, window)
     return hit[1], hit[2]
 
 
@@ -1035,12 +1361,13 @@ def _sig(path):
 
 
 def _messages(ctx, db_path):
-    """read_messages, reused while neither the db nor its -wal changed; recomputed each minute regardless, because
-    the hourly buckets and "today" move with the clock."""
+    """Reuse the window/waiting summary while db/WAL stats and the minute are unchanged; recompute as time moves
+    the hourly buckets, "today" and the SQL window."""
     sig = (_sig(db_path), _sig(f"{db_path}-wal"), int(ctx.now // 60))
     hit = ctx.cache.mail.get(str(db_path))
     if not hit or hit[0] != sig:
-        hit = ctx.cache.mail[str(db_path)] = (sig, read_messages(db_path, ctx.now))
+        value, summary = _incremental_messages(Path(db_path), ctx.now, hit[2] if hit else None)
+        hit = ctx.cache.mail[str(db_path)] = (sig, value, summary)
     return hit[1]
 
 
@@ -1095,10 +1422,8 @@ def _idle_exit(tm, key, status, since, mail, now):
     return max(0.0, tm.t2.idle_exit_min * 60 - (now - since))
 
 
-def _find_metrics(ctx, s, root, sid, cwd=None):
-    """(log path, newest record, seat root) from logs named for the launch folder and its worktree root, then
-    the transcript tail's last non-empty cwd and its worktree root when available. Duplicate basenames are read
-    once; the earlier candidate wins ties. A record without a timestamp loses to any dated record."""
+def _metrics_candidates(ctx, s, root, cwd=None):
+    """Log basenames mapped to seat roots, launch folders before transcript cwd folders; the first name wins."""
     folders = [(str(s.cwd), root or str(s.cwd)), (root, root or str(s.cwd))]
     if cwd:
         cwd_root = _worktree_root(ctx.cache, cwd) or cwd
@@ -1107,8 +1432,14 @@ def _find_metrics(ctx, s, root, sid, cwd=None):
     for folder, seat_root in folders:
         if folder:
             candidates.setdefault(Path(folder).name, seat_root)
+    return candidates
+
+
+def _find_metrics(ctx, s, root, sid, cwd=None):
+    """(log path, newest record, seat root) from launch and transcript-cwd candidates. Duplicate basenames are read
+    once; the earlier candidate wins ties. A record without a timestamp loses to any dated record."""
     records = []
-    for name, seat_root in candidates.items():
+    for name, seat_root in _metrics_candidates(ctx, s, root, cwd).items():
         log = ctx.metrics / f"{name}.jsonl"
         m = read_metrics(log, sid, ctx.cache)
         if m:
@@ -1125,7 +1456,9 @@ def _session_sources(ctx, s, rec, root):
     path = _find_transcript(ctx, rec, m)
     info = _transcript_info(path, ctx.cache) if path else None
     if sid and info and info["cwd"]:
-        log, m, seat_root = _find_metrics(ctx, s, root, sid, info["cwd"])
+        # With stable files, the first pass is also the answer unless cwd adds a new log basename.
+        if _metrics_candidates(ctx, s, root, info["cwd"]).keys() - _metrics_candidates(ctx, s, root).keys():
+            log, m, seat_root = _find_metrics(ctx, s, root, sid, info["cwd"])
     src = {"metrics": m, "info": info,
            "agents": read_subagents(Path(path).with_suffix(""), ctx.now, ctx.cache) if path else []}
     if m:
@@ -1157,8 +1490,9 @@ def _metric_cells(src, now):
 def _session_row(ctx, tm, s, rec, status, since):
     sid = rec.get("sid")
     root = _worktree_root(ctx.cache, str(s.cwd))
-    # Transcript state, status-line metrics and subagents are read every 5 s (the spec's cadence), per session
-    # and session id, so a new sid is read at once; herdr's status and state.json's fields are this refresh's.
+    # Refresh transcript state, status-line metrics and subagents every 5 s (the spec's cadence), per session
+    # and session id; unchanged tails are cached and a new sid is checked at once. Herdr's status and state.json
+    # fields are this refresh's.
     src = ctx.cache.every(("session", tm.t2.product, s.key, sid), ctx.now, 5,
                           lambda: _session_sources(ctx, s, rec, root))
     info = src["info"]
@@ -1216,7 +1550,7 @@ def _state_file(cache, path):
 def _v2_team(ctx, path, v1t, t2):
     # state.json every refresh (the spec's 2 s), parsed only when it changed.
     state = _state_file(ctx.cache, t2.dir / "state.json") or {}
-    # messages.db every 5 s, the spec's cadence; _messages itself skips a db that has not changed this minute.
+    # Check messages.db every 5 s, the spec's cadence; _messages reuses the summary while db/WAL stats and minute match.
     messages = ctx.cache.every(("messages", str(t2.dir)), ctx.now, 5, lambda: _messages(ctx, t2.dir / "messages.db"))
     sessions, keep_awake = _team_sessions(ctx.cache, path, t2)
     tm = SimpleNamespace(t2=t2, messages=messages, recent=_recent_index(messages), keep_awake=keep_awake)
