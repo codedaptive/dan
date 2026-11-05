@@ -53,6 +53,14 @@ RUSTC_WRAPPER = "/Users/bob/devlop/codeteam/bin/sccache-wt/sccache"
 SCCACHE_CACHE_SIZE = "200G"
 
 # The orchestrator owns what no lane does: the crate root (Cargo.toml, src/lib.rs), the kernel/ subtree and its
+# The parsing kernel never changes (Bob, 2026-11-04), so its vendored grammars are compiled once: a read-only
+# checkout of this repo at a fixed path, which the grammar crate's path dependency points at, so every worktree's
+# cargo sees the same path and reuses the compiled grammars from its warm clone. Refresh: codeteam repin tessera.toml kernel.
+[[pins]]
+name = "kernel"
+repo = "/Users/bob/devlop/tessera"
+ref = "main"
+
 # upstream updates, and the promotions into shared code the charter gives it.
 [[lanes]]
 name = "extract"
