@@ -181,6 +181,16 @@ def timeout_of(job: dict) -> float:
     return DEFAULT_TIMEOUT
 
 
+def job_port(j: dict) -> str | None:
+    """The port a zone-test-one job builds (its key is "one <DIR> ..."): rust for a DIR inside a rust crate, else
+    swift. None for any other job, which is never held back for sharing a worktree."""
+    key = j.get("key") or ""
+    if not key.startswith("one "):
+        return None
+    d = key.split()[1] if len(key.split()) > 1 else ""
+    return "rust" if "/rust" in d else "swift"
+
+
 def round_robin(queued: list[dict], last_start: dict) -> list[dict]:
     """The queued jobs of one class in start order: each pick is the oldest job of the team whose last start in the
     class is least recent (a team with none is least recent; ties go to the team with the oldest submission), and
@@ -513,7 +523,13 @@ class Runner:
         if guard.hold(cls):
             return None
         order = self.class_order(cls, jobs)
-        return next((j for j in order if j.get("cost") is not None and not warm_held(j.get("warm_lock"))), None)
+        # One build at a time per worktree and port (2026-11-04: GeniusLocusKit submitted 16 Swift groups at once,
+        # they started together in one worktree, and xcodebuild failed on its locked build database). A queued job
+        # waits while a job for the same worktree and port runs; jobs in other worktrees or the other port go ahead.
+        busy = {(j.get("worktree"), job_port(j)) for j in jobs
+                if j.get("state") == "running" and job_port(j)}
+        return next((j for j in order if j.get("cost") is not None and not warm_held(j.get("warm_lock"))
+                     and (not job_port(j) or (j.get("worktree"), job_port(j)) not in busy)), None)
 
     def next_job(self, cfg: Config, guard: Guard) -> dict | None:
         jobs = list(self.jobs.values())

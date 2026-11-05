@@ -35,9 +35,14 @@ CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # as every team (decision 88)
 # Rust build output, per worktree (2026-10-31: 30 worktrees' target/ folders reached 125 GB and filled the disk).
 # No incremental cache (the biggest part of a debug target/ and of no use to a worktree built a few times), and
 # line tables only for debug info (backtraces keep file and line). Set here, not in the crate: it is the harness's.
-CARGO_INCREMENTAL = "0"
+CARGO_INCREMENTAL = "1"   # 2026-11-04 (Bob: builds too slow): incremental back on; 0 (decision 95) made every test rebuild the whole crate from scratch
 CARGO_PROFILE_DEV_DEBUG = "line-tables-only"
 CARGO_PROFILE_TEST_DEBUG = "line-tables-only"
+# 2026-11-04 (Bob): --release is for final performance testing only. In team sessions a release build is a
+# quick one (no LTO, 16 codegen units); the shipping and final-performance build keeps Cargo.toml's settings
+# (run it with these two unset).
+CARGO_PROFILE_RELEASE_LTO = "false"
+CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "16"
 # moot's build setup, which tessera should have had from the start (2026-10-31): every cargo run builds into
 # <worktree>/cargo-target (codeteam's cargo wrapper sets CARGO_TARGET_DIR), a new worktree gets a copy-on-write
 # clone of its lane's cargo-target (make warm, run by the worktree hook), codeteam's sweep empties an idle
@@ -48,6 +53,14 @@ RUSTC_WRAPPER = "/Users/bob/devlop/codeteam/bin/sccache-wt/sccache"
 SCCACHE_CACHE_SIZE = "200G"
 
 # The orchestrator owns what no lane does: the crate root (Cargo.toml, src/lib.rs), the kernel/ subtree and its
+# The parsing kernel never changes (Bob, 2026-11-04), so its vendored grammars are compiled once: a read-only
+# checkout of this repo at a fixed path, which the grammar crate's path dependency points at, so every worktree's
+# cargo sees the same path and reuses the compiled grammars from its warm clone. Refresh: codeteam repin tessera.toml kernel.
+[[pins]]
+name = "kernel"
+repo = "/Users/bob/devlop/tessera"
+ref = "main"
+
 # upstream updates, and the promotions into shared code the charter gives it.
 [[lanes]]
 name = "extract"
