@@ -316,6 +316,26 @@ check "patrol: only rows whose order is a day old, or missing, are flagged parke
 rm -f $PLW/.ledger.md $PLD/orders/fresh-req.md $PLD/orders/old-req.md
 rmdir $PLD/orders
 
+# --- patrol: a non-queued row with an awaited feature as a stage token is not active, dead or parked.
+#     Its lead worktree is untouched 2 h (dead on its own); an await on another feature, or none, leaves it dead.
+echo 'wait-req · waiting f9 · agent-wtest' > $PLW/.ledger.md
+mkdir -p $R/workcrews/AKit/requests/agent-wtest
+touch -t $(date -v-2H +%Y%m%d%H%M) $R/workcrews/AKit/requests/agent-wtest/.git
+AWF=$PLD/awaits.txt
+[ -e $AWF ] && cp $AWF $T/awaits.save
+LW="python3 -c \"$APIF; import time; t=ct.Team('$T/moot.toml'); team=ct.load_team(t); rows,active,dead,parked,queued=ct.lane_work(t,'AKit',team['lanes']['AKit'],time.time())"
+echo f9 > $AWF
+check "patrol: a row waiting on an awaited feature is not active, dead or parked" "$LW; assert active==[] and dead==[] and parked==0 and queued==[], 'active=%r dead=%r parked=%r queued=%r rows=%r' % (active,dead,parked,queued,rows)\""
+PW=$($CT patrol moot.toml --dry-run)
+check "patrol: a row waiting on an awaited feature is never a DEAD LEAD" "! echo \"\$PW\" | grep -qF 'DEAD LEAD on wait-req'"
+echo f8 > $AWF
+check "patrol: an await on another feature leaves the row dead" "$LW; assert dead==['wait-req'], 'active=%r dead=%r parked=%r queued=%r' % (active,dead,parked,queued)\""
+: > $AWF
+check "patrol: an await cleared by push-up leaves the row dead" "$LW; assert dead==['wait-req'], 'active=%r dead=%r parked=%r queued=%r' % (active,dead,parked,queued)\""
+rm -f $PLW/.ledger.md $R/workcrews/AKit/requests/agent-wtest/.git $AWF
+rmdir $R/workcrews/AKit/requests/agent-wtest
+[ -e $T/awaits.save ] && mv $T/awaits.save $AWF
+
 echo "== features"
 UA=$($CT unit moot.toml AKit f1 2>/dev/null)
 check "unit makes a feature worktree off the lane" "[ \"$UA\" = '$R/workcrews/AKit/mootx01-ee-AKit-f1' ] && [ \"\$(git -C $UA branch --show-current)\" = unit/AKit/f1 ]"

@@ -127,7 +127,7 @@ MCP_FILE = TOOL_DIR / "mcp.json"     # MCP servers every session gets
 # team repair"). CLAUDE_CODE_FORK_SUBAGENT=0: a subagent's own Agent calls run in the foreground, so a lead is
 # never stranded waiting on a background child (moot, 10-28; codegraph's leads got 160 async children without it).
 SESSION_ENV_DEFAULTS = {"CLAUDE_CODE_FORK_SUBAGENT": "0",
-                        # Bob, 2026-11-02: a build or test waiting its turn for a compile slot must not be killed by the
+                        # Bob, 2026-11-02: a build or test waiting its turn in the build queue must not be killed by the
                         # Bash tool's 10-minute default; 30 minutes covers the queue plus the run.
                         "BASH_DEFAULT_TIMEOUT_MS": "1800000", "BASH_MAX_TIMEOUT_MS": "3600000",
                         # 2026-11-04: render fullscreen whatever happened before. Claude Code turns fullscreen off
@@ -3251,6 +3251,14 @@ def await_file(t, lane):
     return t.ledger(lane) / "awaits.txt"
 
 
+def awaited(t: Team, n: str) -> set[str]:
+    """Read features recorded by cmd_await and cleared by tell_waiting_lanes; missing or unreadable means none."""
+    try:
+        return set(await_file(t, n).read_text().split())
+    except OSError:
+        return set()
+
+
 def cmd_await(t: Team, args):
     """Record that a lane waits for a feature; push-up of that feature sends
     the lane a NOTE, and the nudge wakes it."""
@@ -3538,7 +3546,7 @@ def put_to_sleep(t, team, n, e, how):
 
 
 PATROL_IDLE_MIN = 20       # a coordinator quiet this long with open work is idle with work
-PATROL_DEAD_MIN = 60       # a lead worktree untouched this long, nobody inside, is dead
+PATROL_DEAD_MIN = 60       # minimum quiet age for a judged worktree to count as dead, if nobody is inside
 
 
 def _order_age_min(t, n, name, now):
@@ -3551,7 +3559,10 @@ def _order_age_min(t, n, name, now):
 
 def lane_work(t, n, r, now):
     """The lane's ledger rows, split: (rows, active, dead, parked, queued). active also holds a
-    past-queued row with no worktree whose order is under a day old."""
+    past-queued row with no worktree whose order is under a day old. A non-queued row with
+    an awaited feature as a [A-Za-z0-9._-]+ stage token is skipped before worktree judgment:
+    it is neither active, dead, parked nor queued. Both patrols use these classifications.
+    Once push-up clears the feature, the row is judged by its worktree and order."""
     rows = []
     led = lane_wt(t, n, r) / ".ledger.md"
     if led.exists():
@@ -3560,8 +3571,11 @@ def lane_work(t, n, r, now):
             if len(parts) == 3:
                 rows.append(parts)
     active, dead, parked = [], [], 0
+    waits = awaited(t, n)
     for name, stage, wts in rows:
         if stage == "queued":
+            continue
+        if waits.intersection(re.findall(r"[A-Za-z0-9._-]+", stage)):
             continue
         ps = _lead_paths(t, n, [w for w in wts.split(",") if w and w != "-"])
         if not ps:
@@ -3599,7 +3613,8 @@ SWAP_IDLE_MIN = float(os.environ.get("CT_SWAP_IDLE_MIN", PATROL_IDLE_MIN))
 def done_quiet_min(t, team, n, e, now):
     """Minutes a lane has been done and quiet, or None while it has anything to do:
     a running or died lead, queued work, unread mail, or activity in the last
-    SWAP_IDLE_MIN minutes. Only such a lane may be put to sleep to free a slot."""
+    SWAP_IDLE_MIN minutes. Await-matching rows do not block sleep; once the other conditions
+    are met, push-up's NOTE can wake the lane when the feature is ready."""
     if n not in team["lanes"] or e.get("state") != "awake" or e.get("pending_exit"):
         return None
     if not _rt().alive(e.get("pid")) or waiting_files(t, n):
@@ -3761,67 +3776,6 @@ def cmd_tick(t: Team, args):
                 fresh[n] = e
 
 
-def reap_slots():
-    """Compile slots have no lease: a hung test kept one for 14 hours (2026-10-22).
-    When run/slot-timeout holds a number of seconds, a slot holder older than that is
-    stopped, with everything under it. No file: nothing happens. Machine-wide, so any
-    team's wake may run it; it is idempotent."""
-    import fcntl, signal
-    run = TOOL_DIR / "run"
-    conf = run / "slot-timeout"
-    if not conf.exists():
-        return
-    # Line 1: seconds. Further lines: path prefixes; only a holder working under one of
-    # them is stopped (team-aimodel's long `swift run` jobs are not tests and not ours).
-    lines = [l.strip() for l in conf.read_text().splitlines() if l.strip() and not l.startswith("#")]
-    try:
-        limit = int(lines[0])
-    except (ValueError, IndexError):
-        return
-    scopes = lines[1:]
-    gate = open(run / "slot-reap.lock", "a")
-    try:
-        fcntl.flock(gate, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        return
-    def tree(pid, sig):
-        for k in subprocess.run(["pgrep", "-P", str(pid)], capture_output=True, text=True).stdout.split():
-            tree(int(k), sig)
-        try:
-            os.kill(pid, sig)
-        except ProcessLookupError:
-            pass
-    for slot in sorted((run / "slots").glob("slot*")):
-        pids = [int(x) for x in subprocess.run(["lsof", "-t", str(slot)], capture_output=True, text=True).stdout.split()]
-        ages = {}
-        for pid in pids:
-            r = subprocess.run(["ps", "-o", "etime=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
-            if not r:
-                continue
-            d, _, hms = r.rpartition("-")
-            parts = [int(x) for x in hms.split(":")]
-            while len(parts) < 3:
-                parts.insert(0, 0)
-            ages[pid] = (int(d) if d else 0) * 86400 + parts[0] * 3600 + parts[1] * 60 + parts[2]
-        if not ages:
-            continue
-        holder = max(ages, key=ages.get)
-        if ages[holder] < limit:
-            continue
-        cmd = subprocess.run(["ps", "-o", "command=", "-p", str(holder)], capture_output=True, text=True).stdout.strip()
-        if " test" not in f" {cmd}":
-            continue
-        if scopes:
-            cwd = subprocess.run(["lsof", "-a", "-p", str(holder), "-d", "cwd", "-Fn"], capture_output=True, text=True).stdout
-            cwd = next((l[1:] for l in cwd.splitlines() if l.startswith("n")), "")
-            if not any(cwd.startswith(sc) or sc in cmd for sc in scopes):
-                continue
-        tree(holder, signal.SIGTERM)
-        time.sleep(10)
-        tree(holder, signal.SIGKILL)
-        say_line(f"slot {slot.name}: stopped pid {holder} after {ages[holder] // 60} min ({cmd[:120]})")
-
-
 # ---------------------------------------------------------------- API-error resume
 # A session whose last turn ended on an API error (a 429 from the proxy: "all credentials
 # ... cooling down", an overload) sits at its prompt for good: nothing in Claude Code
@@ -3916,8 +3870,6 @@ def cmd_wake(t: Team, args):
     # a second wake reading the registry meanwhile saw lanes the first had not
     # reached yet as asleep and launched them again (2026-10-20: QueueKit x3,
     # SubstrateTypes x2), and its stale save erased the pids launch recorded.
-    if not getattr(args, "plan", False):
-        reap_slots()
     lock = cron_lock(t, wait=False)
     if lock is None:
         return
