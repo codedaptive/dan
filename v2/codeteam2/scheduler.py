@@ -482,7 +482,7 @@ class Runtime:
         except (HerdrError, AttributeError):
             return None
 
-    def screen_hold(self, s: Session, st):
+    def screen_hold(self, s: Session, st, esc_ok=False):
         """Why nothing may be typed into the session now, from one read of its screen, or None:
         "agent view" while its pane shows a subagent's view (a prompt would reach that agent, not the session:
         Coord-model-benchmarks, 2026-10-29), "typing" while someone has unsent text in its input box (Bob,
@@ -503,6 +503,21 @@ class Runtime:
                 mail.append(any(not m["ride"] for m in self.store.pending(s.key)))
             return mail[0]
         text = self.screen(s)
+        if text and screen_mod.task_list_focused(text) and esc_ok:
+            # The keyboard is in the background-tasks list (someone pressed ↓ past the box). A prompt typed now is
+            # lost: Esc gives the keyboard back to the input box (the session's own turn has ended, so Esc
+            # interrupts nothing), and the mail goes on the next tick.
+            rec = st.setdefault(s.key, {})
+            try:
+                self.herdr.agent_send_keys(s.agent, "esc")
+                if not rec.get("tasklist_noted"):
+                    self.log(f"{s.display}: keyboard was in its background-tasks list; Esc back to the input box")
+                rec["tasklist_noted"] = True
+            except HerdrError as e:
+                self.log(f"{s.display}: Esc out of its tasks list: {e}")
+            return "task list"
+        if not (text and screen_mod.task_list_focused(text)):
+            st.setdefault(s.key, {})["tasklist_noted"] = False
         view = screen_mod.agent_view(text) if text else None
         d = screen_mod.draft(text) if text and getattr(self.team, "typing_guard", True) else None
         rec = st.setdefault(s.key, {})
@@ -541,7 +556,7 @@ class Runtime:
         draft until the tick clears the record (its screen read, or the session no longer running; DECISIONS 104).
         reason: "asked" (sleep, down) stops background work too; "idle" and "swap" leave a session that has
         background work running (see confirm_exit)."""
-        if self.screen_hold(s, st):
+        if self.screen_hold(s, st, esc_ok=True):
             return False
         try:
             self.herdr.agent_prompt(s.agent, "/exit")
@@ -622,7 +637,7 @@ class Runtime:
         msgs = [m for m in (self.store.get(x) for x in mids) if m]
         if not msgs:
             return
-        if self.screen_hold(s, st):
+        if self.screen_hold(s, st, esc_ok=True):
             return                  # someone types into it, or it shows a subagent's view: stays queued, tried next tick
         try:
             self.transport.deliver(s.agent, self.message_text(s, msgs))

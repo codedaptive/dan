@@ -1598,3 +1598,20 @@ class CliAwaitTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TaskListFocusTests(unittest.TestCase):
+    """The background-tasks list's selected row ("❯ ⏺ main") is not the input box (tessera parity, 2026-11-05)."""
+
+    def test_selected_task_row_is_not_a_draft(self):
+        from codeteam2 import screen
+        rule = "\x1b[0m\x1b[38;2;136;136;136m" + "─" * 40 + "\x1b[0m"
+        box = "\x1b[0m\x1b[38;2;153;153;153m❯\xa0\x1b[0m\x1b[2mPress up to edit queued messages\x1b[0m"
+        focused = "\n".join([rule, box, rule, "  -- INSERT -- ↑/↓ to select", "", "\x1b[0m\x1b[1m❯ ⏺ main\x1b[0m",
+                             "  ◯ request-lead  lead   4h"])
+        self.assertEqual(screen.draft(focused), "")
+        self.assertTrue(screen.task_list_focused(focused))
+        self.assertIsNone(screen.agent_view(focused))
+        normal = focused.replace("\x1b[1m❯ ⏺ main", "  ⏺ main")
+        self.assertFalse(screen.task_list_focused(normal))
+        self.assertEqual(screen.draft(normal.replace("\x1b[2mPress up to edit queued messages", "hi")), "hi")

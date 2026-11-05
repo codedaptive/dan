@@ -22,7 +22,11 @@ RULE_CHARS = set("─━—- ")
 # One row of the agent list below the input box: `  ⏺ main`, `  ◯ request-lead (+1)  Lead ...`, and a
 # child row `  └ ◯ change-reviewer ...`. The rows not shown are greyed by colour, not by SGR 2, so the
 # marker, not the intensity, says which agent's view the pane shows.
-AGENT_ROW = re.compile(r"^\s*(?:└\s*)?([⏺◯])\s+(\S+)")
+AGENT_ROW = re.compile(r"^\s*(?:❯\s*)?(?:└\s*)?([⏺◯])\s+(\S+)")
+# A row of the background-tasks list with the selection marker on it: keyboard focus is in that list, not in the
+# input box (Claude Code shows "↑/↓ to select"). Text typed now goes nowhere useful (tessera parity, 2026-11-05:
+# "❯ ⏺ main" was read as a draft and its mail held 14 hours).
+TASK_ROW_SELECTED = re.compile(r"^\s*❯\s*(?:└\s*)?[⏺◯]\s+\S")
 # The empty input box's faint placeholder in an agent's view.
 VIEW_PLACEHOLDER = re.compile(r"^Message @(\S+?)…")
 
@@ -63,11 +67,17 @@ def typed_text(line):
 
 
 def _input_line(plains):
-    """The index of the input box's ❯ line (the last one on screen), or None."""
+    """The index of the input box's ❯ line, or None: the last ❯ line that is not a selected row of the
+    background-tasks list (that list has its own ❯ marker when it has the keyboard)."""
     for i in range(len(plains) - 1, -1, -1):
-        if plains[i].lstrip().startswith(PROMPT):
+        if plains[i].lstrip().startswith(PROMPT) and not TASK_ROW_SELECTED.match(plains[i]):
             return i
     return None
+
+
+def task_list_focused(ansi_screen):
+    """True when the keyboard is in the background-tasks list below the input box, not in the box."""
+    return any(TASK_ROW_SELECTED.match(plain(x)) for x in ansi_screen.splitlines())
 
 
 def draft(ansi_screen):
