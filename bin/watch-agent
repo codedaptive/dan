@@ -9,7 +9,7 @@ wait cost 5.8M across 13 turns of doing nothing.
 This blocks INSIDE one tool call. One call for the whole wait, one context
 re-read instead of thirteen.
 
-    watch-agent.py <agent-id> [--stall 12] [--max 540]
+    watch-agent.py <agent-id> [--stall 12] [--max SECONDS]   (default: the Bash limit less a minute)
 
 Exit codes, so the caller can branch without parsing:
 
@@ -168,14 +168,24 @@ def build_running(cwd):
     return False
 
 
+def default_max():
+    """Seconds --max blocks by default: the session's Bash limit less a minute (codeteam sets 30 minutes since
+    2026-11-02), at least 30; 540 s, under Claude Code's old 10-minute ceiling, when no limit is set (Bob,
+    2026-11-05: fewer re-waits, and each re-wait is a turn that re-reads the waiting agent's context)."""
+    try:
+        return max(30, int(os.environ["BASH_DEFAULT_TIMEOUT_MS"]) // 1000 - 60)
+    except (KeyError, ValueError):
+        return 540
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("agent_id")
     ap.add_argument("--stall", type=int, default=12,
                     help="minutes of transcript silence before considering a stall")
-    ap.add_argument("--max", type=int, default=540,
-                    help="seconds to block before returning TIMEOUT; set just "
-                         "under the Bash tool ceiling")
+    ap.add_argument("--max", type=int, default=default_max(),
+                    help="seconds to block before returning TIMEOUT (default: the Bash "
+                         "limit less a minute, else 540)")
     ap.add_argument("--interval", type=int, default=20)
     a = ap.parse_args()
 
@@ -226,4 +236,5 @@ def main():
         time.sleep(a.interval)
 
 
-main()
+if __name__ == "__main__":   # importable, so tests/wait-defaults.sh can read default_max()
+    main()

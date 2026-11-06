@@ -12,7 +12,7 @@ Written 2026-10-28, after leads in team-moot were forced to hand back mid-wave a
 |---|---|---|
 | A subagent: request lead, coder, pre-flight, reviewer, specialist | Agent with `run_in_background: false` | The call blocks and returns the child's report. |
 | A long-running session: orchestrator, zone coordinator | Agent with the flag left out, so the lead runs in the background | Claude Code tells the session when the lead finishes, and the session stays free for its mail in the meantime. |
-| Anyone whose Agent call still returns "Async agent launched" | (fallback) | `watch-agent <agent-id> --max 540` inside the same turn; call it again on exit 4. |
+| Anyone whose Agent call still returns "Async agent launched" | (fallback) | `watch-agent <agent-id>` (default: the Bash limit less a minute; 540 s before 2026-11-05) inside the same turn; call it again on exit 4. |
 
 **Every subagent:** never end your turn while something you started is still running. Call `SubagentHandback` once, when the work is done or truly blocked. A `[handback-send-enforce]` reminder is not an order to return.
 

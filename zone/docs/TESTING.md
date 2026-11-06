@@ -10,8 +10,8 @@ Both targets go through the build queue (`zone/docs/build-queue.md`): the run is
 has a share free, and make waits `ZONE_JOB_WAIT` seconds for it (default `auto`: the session's shell limit minus a minute,
 1740 s where `BASH_DEFAULT_TIMEOUT_MS` is 1800000, else 100 s; `INTERFACE.md` has the rule). A
 job still queued or running then makes the recipe fail with zone-tool's exit 4 (make reports "Error 4") and print, as its last line,
-`WAITING: zone-tool job wait <ticket>`. That is not a test failure: run that one line (`zone-tool job wait <ticket>
---max 540`, exit 0 and the record when done, 4 and the same line while waiting) until it answers. `ZONE_JOB_WAIT=0`
+`WAITING: zone-tool job wait <ticket>`. That is not a test failure: run that one line (`zone-tool job wait <ticket>`, which
+blocks for the same shell limit less a minute; exit 0 and the record when done, 4 and the same line while waiting) until it answers. `ZONE_JOB_WAIT=0`
 waits until the job is done (gates and scripts); `CLASS=full|post|pre|dev` picks the class (`zone-test-one` defaults to
 `dev`, `zone-test` to `full`). A repeat on unchanged code is answered from its record without queueing. Make succeeds for a
 PASS and fails ("Error 1") for a test that ran and failed. If the queue is unavailable, the test runs in the foreground and stderr says so.

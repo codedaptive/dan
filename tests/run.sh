@@ -790,5 +790,7 @@ ZG="$(cd "$(dirname "$CT")/.." && pwd)/tests/zone-guard.sh"
 check "zone guard self-test (tests/zone-guard.sh)" "bash '$ZG' >/dev/null 2>&1"
 ZS="$(cd "$(dirname "$CT")/.." && pwd)/tests/zone-tool-scope.sh"
 check "zone-tool scoped records (tests/zone-tool-scope.sh)" "bash '$ZS' >/dev/null 2>&1"
+WD="$(cd "$(dirname "$CT")/.." && pwd)/tests/wait-defaults.sh"
+check "job wait and watch-agent default to the Bash limit (tests/wait-defaults.sh)" "bash '$WD' >/dev/null 2>&1"
 echo "== $PASS passed, $FAIL failed"
 [ $FAIL = 0 ]
