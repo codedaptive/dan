@@ -28,5 +28,8 @@ for wt in "$@"; do
     })().catch(e => { console.log(`${wt}: seed failed: ${e.message}`); process.exit(1); });
   ' "$CG_DIR" "$wt" || rc=1
   /opt/homebrew/bin/codegraph project pin "$wt" >/dev/null 2>&1 || true
+  # The index is rebuilt from a sibling in a second: keep it out of Time Machine (Bob, 2026-11-06; 220 indexes of
+  # ~800 MB each were being copied in full on every change).
+  [ -d "$wt/.codegraph" ] && /usr/bin/tmutil addexclusion "$wt/.codegraph" >/dev/null 2>&1 || true
 done
 exit $rc
