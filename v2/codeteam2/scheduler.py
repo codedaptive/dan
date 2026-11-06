@@ -222,6 +222,12 @@ def bundle(items, now, gather_s):
             break
         head.append(it)
     reals = real(head)
+    if not reals and len(head) < len(items):
+        # Only ride-alongs before a runtime command: they cannot go alone, so the command goes next and they wait
+        # for a real message after it. Without this the command was never first and nothing was ever delivered
+        # again (aimodel's orchestrator, 2026-11-06: 124 messages stuck for 3 h behind a /compact queued after
+        # 19 patrol notes).
+        return (items[len(head)][0],)
     if not reals or now - reals[0][1] < gather_s:
         return ()
     # The real messages first (they are the reason for the wake), then ride-alongs, up to the cap.

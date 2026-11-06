@@ -385,6 +385,20 @@ WRAPPED_PROMPT = ('<pasted_content id="189a"> [codeteam] 2 messages for you, old
                   '#1 REQUEST from Orc to Coord-a:\nfirst\n\n#2 NOTE from Kong to Coord-a:\nsecond\n</pasted_content>')
 
 
+class BundleRideAlongTests(unittest.TestCase):
+    def test_ride_alongs_before_a_runtime_command_do_not_block_it(self):
+        """Ride-alongs alone before a runtime command: the command goes next (2026-11-06, aimodel's orc stuck 3 h)."""
+        items = [(1, NOW - 900, "REQUEST", 1), (2, NOW - 800, "REQUEST", 1), (3, NOW - 700, "RUNTIME", 0),
+                 (4, NOW - 600, "NOTE", 0)]
+        self.assertEqual(bundle(items, NOW, 0), (3,))
+        # after it, the real message goes and the ride-alongs ride with it
+        self.assertEqual(bundle([items[0], items[1], items[3]], NOW, 0), (4, 1, 2))
+
+    def test_a_real_message_before_a_runtime_command_still_goes_first(self):
+        items = [(1, NOW - 900, "REQUEST", 1), (2, NOW - 800, "NOTE", 0), (3, NOW - 700, "RUNTIME", 0)]
+        self.assertEqual(bundle(items, NOW, 0), (2, 1))
+
+
 class BetweenTurnsTests(unittest.TestCase):
     """A session herdr shows working because of a background agent it started, its own turn over, takes its
     mail (2026-10-29: coordinators with background leads were deaf for the leads' whole run)."""
