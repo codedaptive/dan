@@ -84,4 +84,12 @@ if team and ((zone not in ("", ".") and os.environ.get("MOOT_SWIFT_XCODE") == "1
         os.close(fd)        # the warm holds the lock now
     except OSError as e:
         sys.stderr.write(f"worktree-create: warm not started ({e}); the worktree is usable, unwarmed\n")
+# A CodeGraph index from the start, seeded from the nearest sibling worktree (about a second; Bob, 2026-11-06:
+# worktrees without one sent their agents back to grep). Best effort: CodeGraph also seeds on the first query.
+if team:
+    try:
+        subprocess.run([str(Path(__file__).resolve().parents[2] / "bin" / "codeteam-seed-index"), str(dest)],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
 print(dest)

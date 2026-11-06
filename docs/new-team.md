@@ -63,6 +63,13 @@ product depends on it through a fixed path: a `[[pins]]` checkout codeteam keeps
 Every worktree then sees the same path and reuses the compiled result. Built from a path inside each worktree, it
 recompiles in every worktree (tessera: five C grammars in every request).
 
+## 5a. A CodeGraph index in every worktree
+
+`codeteam init` pins each standing worktree in CodeGraph and seeds its index from a sibling that has one
+(`codeteam-seed-index`, about a second); the worktree hook does the same for request worktrees. A worktree with no
+index sends its agents back to grep (moot, 2026-11-06: 28 of 41 lane worktrees had none). The first index in a new
+repo is built once, by the first query in its base checkout.
+
 ## 6. Make targets the agents use
 
 The product's Makefile (or codeteam's zone.mk defaults) must have, before lanes start:

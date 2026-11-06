@@ -851,6 +851,20 @@ def pin_codegraph(path: Path):
         warn(f"worktree {path.name}: codegraph project pin failed: {(r.stderr or r.stdout).strip()}")
     else:
         say_line(f"worktree {path.name}: pinned in CodeGraph")
+    seed_codegraph(path)
+
+
+def seed_codegraph(path: Path):
+    """Give a worktree a CodeGraph index now, seeded from its nearest sibling that has one (bin/codeteam-seed-index,
+    about a second). CodeGraph seeds only on the first query in a worktree, and skips a pinned project that has no
+    index, so 28 of moot's 41 lane worktrees never had one (Bob, 2026-11-06). Best effort."""
+    tool = TOOL_DIR / "bin" / "codeteam-seed-index"
+    try:
+        r = subprocess.run([str(tool), str(path)], capture_output=True, text=True, timeout=120,
+                           env=dict(os.environ, DO_NOT_TRACK="1"))
+        say_line((r.stdout or r.stderr).strip() or f"worktree {path.name}: codegraph seed rc {r.returncode}")
+    except (OSError, subprocess.TimeoutExpired) as e:
+        warn(f"worktree {path.name}: codegraph seed: {e}")
 
 
 def unregister_codegraph(scopes, dry_run=False):

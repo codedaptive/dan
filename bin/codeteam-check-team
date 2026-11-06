@@ -110,6 +110,14 @@ def check(team):
                (CATALOG / "skills" / "codegraph" / "SKILL.md").read_bytes()
         say(same, "codegraph skill matches the catalog", f"generate.py {team} --install")
 
+    # CodeGraph index in every standing worktree (2026-11-06: 28 of moot's 41 had none)
+    import re as _re
+    std = _re.compile(rf"^{_re.escape(str(root))}/(workcrews/[^/]+/[^/]+-exchange-[^/]+|exchange/[^/]+|integration/[^/]+)$")
+    missing = [p for p in [Path(l.split()[0]) for l in git(repo, "worktree", "list").splitlines() if l.split()]
+               if std.match(str(p)) and not (p / ".codegraph" / "codegraph.db").exists()]
+    say(not missing, f"every standing worktree has a CodeGraph index",
+        f"{len(missing)} without: codeteam-seed-index " + " ".join(str(p) for p in missing[:3]))
+
     # MCP
     mcp = repo / ".mcp.json"
     if mcp.exists():
