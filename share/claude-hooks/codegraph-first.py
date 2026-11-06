@@ -158,6 +158,21 @@ def segments(cmd):
     return res
 
 
+def worktree_of(cwd, cmd):
+    """The git root the agent is working in, for the suggested commands (a leading `cd <dir>` counts)."""
+    import subprocess
+    here = cwd
+    m = re.match(r"\s*cd\s+(\"[^\"]+\"|'[^']+'|[^\s;&|]+)", cmd)
+    if m:
+        d = os.path.expanduser(m.group(1).strip("\"'"))
+        here = d if os.path.isabs(d) else os.path.join(cwd, d)
+    try:
+        r = subprocess.run(["git", "-C", here, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=3)
+        return r.stdout.strip() or "<your worktree>"
+    except Exception:
+        return "<your worktree>"
+
+
 def log(kind, d, pattern):
     if os.environ.get("CODEGRAPH_FIRST_TEST"):
         return
@@ -187,15 +202,19 @@ def main():
             pat = examine(words, piped)
             if pat:
                 log("stopped", d, pat)
-                name = re.sub(r"\\b|\\<|\\>|\^|\$", "", pat).rstrip("(\\")
+                m = DEFN.match(pat.strip())
+                name = m.group(4) if m else re.sub(r"\\b|\\<|\\>|\^|\$", "", pat).rstrip("(\\")
+                if not m and len([x for x in re.split(r"\\?\|", name) if x]) > 1:
+                    name = [x for x in re.split(r"\\?\|", name) if x][0]
                 last = name.split("::")[-1].split(".")[-1]
+                wt = worktree_of(cwd, cmd)
                 print(f"CodeGraph first: `{os.path.basename(words[0])}` for `{pat}` is a text search for a code symbol. "
                       f"Ask CodeGraph, which answers with the enclosing symbol, real call edges and the source, so no "
                       f"file reads follow:\n"
-                      f"  every occurrence, grouped by the symbol it sits in: codegraph grep '{name}' -p <your worktree>"
+                      f"  every occurrence, grouped by the symbol it sits in: codegraph grep '{name}' -p {wt}"
                       f"  (MCP: mcp__codegraph__codegraph_grep)\n"
-                      f"  who calls it: codegraph callers {last} -p <your worktree>  (MCP: codegraph_callers)\n"
-                      f"  its source, callers and callees: codegraph node {last} -p <your worktree>  (MCP: codegraph_node)\n"
+                      f"  who calls it: codegraph callers {last} -p {wt}  (MCP: codegraph_callers)\n"
+                      f"  its source, callers and callees: codegraph node {last} -p {wt}  (MCP: codegraph_node)\n"
                       f"If you have asked CodeGraph and still need this text search (a string, a generated file, something "
                       f"the index cannot see), run the same command with `# {MARK}: <why>` at the end. rg for docs, "
                       f"config, logs and prose needs no marker.", file=sys.stderr)
