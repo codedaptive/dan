@@ -35,7 +35,7 @@ ZONE_TEST_FLAGS ?=
 CLASS ?=
 ZONE_JOB_WAIT ?= auto
 
-.PHONY: zone-test zone-test-one zone-test-status warm
+.PHONY: zone-test zone-test-one zone-test-status zone-check warm
 
 # A recipe line that names $(MAKE) runs even under make -n, -t or -q, so without this
 # guard `make -n zone-test-one` would run zone-tool, whose inner make only prints and
@@ -84,6 +84,11 @@ ZONE_TEST_ONE_CMD ?= $(MAKE) --no-print-directory test-one DIR=$(DIR)
 zone-test-one:
 	@test -n "$(DIR)" || { echo "zone-test-one: set DIR"; exit 2; }
 	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(ZONE_TOOL) job submit --class $(or $(CLASS),dev) --wait $(ZONE_JOB_WAIT) --key "$(ZONE_TEST_ONE_KEY)" --scope "$(DIR)" $(ZONE_TEST_ONE_FLAGS) -- sh -c '$(ZONE_TEST_ONE_CMD)'
+
+# zone-check: the type-check zone-tool runs before every test run (the product's `make check`, or the manifest's
+# ZONE_CHECK_CMD); a test run on code that fails it is refused (Bob, 2026-11-06). Run it after each batch of edits.
+zone-check:
+	@cd $(ZONE_ROOT) && $(ZONE_TOOL) check $(DIR)
 
 zone-test-status:
 	@cd $(ZONE_ROOT) && $(ZONE_TOOL) test-status
