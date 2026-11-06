@@ -50,7 +50,10 @@ from .transport import PromptTransport, Refused
 
 READY = ("idle", "done")
 START_GRACE_S = 120          # a session started this recently is not started again
-TURN_GRACE_S = 25            # after a delivery, wait this long for the turn to show before the next
+TURN_GRACE_S = 50            # after a delivery, wait this long for the turn to show before the next.
+                             # Claude Code writes a prompt to the transcript only after its UserPromptSubmit
+                             # hooks finish, and they may take their whole 30 s timeout (2026-11-06: codegraph
+                             # prompt-hook under load; 25 s here put back prompts that were running)
 STOP_GRACE_S = 90            # after /exit, the lane counts as leaving for this long
 GATHER_S = 30                # a message waits this long for others to join its prompt (bounded)
 WARM_S = 240                 # a session whose turn ended this recently is prompted at once: its prompt
@@ -90,6 +93,24 @@ def _codeteam_prompt(text):
 def transcript_state(path, tail=400_000):
     """Turn state and last [codeteam] prompt epoch (or None), scanned from the transcript tail."""
     return _transcript_scan(path, tail)[:2]
+
+
+def last_enqueue(path, tail=400_000):
+    """The epoch of the transcript's last queue-operation enqueue record, or None. Claude Code writes one the
+    moment a prompt typed during a turn joins its queue (the prompt itself is written only when it runs), so
+    it shows a delivered prompt was taken in (2026-11-06: PersistenceKit's #10011 was queued behind a six-minute
+    turn, then typed twice more)."""
+    import json
+    for line in reversed(_tail_lines(path, tail) or []):
+        if '"queue-operation"' not in line or '"enqueue"' not in line:
+            continue
+        try:
+            r = json.loads(line)
+            if r.get("type") == "queue-operation" and r.get("operation") == "enqueue":
+                return dt.datetime.fromisoformat(r["timestamp"].replace("Z", "+00:00")).timestamp()
+        except (ValueError, KeyError, AttributeError):
+            continue
+    return None
 
 
 def _tail_lines(path, tail):
@@ -617,6 +638,10 @@ class Runtime:
         state, last_prompt = transcript_state(p)
         if rec.get("awaiting_turn") and last_prompt and last_prompt >= (rec.get("delivered_at") or 0) - 2:
             rec["awaiting_turn"] = False         # the delivered prompt is in its transcript: it ran
+        if rec.get("awaiting_turn"):
+            enq = last_enqueue(p)
+            if enq and enq >= (rec.get("delivered_at") or 0) - 2:
+                rec["awaiting_turn"] = False     # it joined Claude Code's queue: it runs when the turn ends
         return state == "ended"
 
     def message_text(self, s: Session, msgs):

@@ -460,6 +460,37 @@ class BetweenTurnsTests(unittest.TestCase):
             _jsonl(path, [_record("user", "2026-11-01T10:06:00Z", pasted)], mode="a")
             self.assertEqual(transcript_state(str(path)), ("in-turn", t0))
 
+    def test_between_turns_clears_awaiting_for_a_queued_prompt(self):
+        """A prompt typed during a turn joins Claude Code's queue: an enqueue record after the delivery clears
+        awaiting_turn, so the prompt is not typed again when the turn ends (2026-11-06, #10011 three times). An
+        enqueue from before the delivery does not."""
+        t0 = dt.datetime(2026, 11, 6, 8, 25, 21, tzinfo=dt.timezone.utc).timestamp()
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "s-a.jsonl"
+            _jsonl(path, [_record("user", "2026-11-06T08:00:00Z", "[codeteam] #1 NOTE from Orc to a:\nold"),
+                          _record("system", "2026-11-06T08:03:02Z", subtype="turn_duration"),
+                          {"type": "queue-operation", "operation": "enqueue", "timestamp": "2026-11-06T08:10:00Z"}])
+            store = Store(Path(d) / "m.db")
+            try:
+                rt = Runtime(FakeTeam(d, ["a"]), log=lambda *_: None, herdr=FakeHerdr({"a": "working"}), store=store)
+                rec = {"sid": "s-a", "transcript": str(path), "awaiting_turn": True, "delivered_at": t0}
+                rt.between_turns("a", rec, NOW)
+                self.assertTrue(rec["awaiting_turn"])          # the old enqueue is not this prompt
+                _jsonl(path, [{"type": "queue-operation", "operation": "enqueue",
+                               "timestamp": "2026-11-06T08:25:21.209Z"}], mode="a")
+                rt.between_turns("a", rec, NOW)
+                self.assertFalse(rec["awaiting_turn"])
+            finally:
+                store.db.close()
+
+    def test_turn_grace_outlasts_a_prompt_hook_timeout(self):
+        """Claude Code writes a prompt only after its UserPromptSubmit hooks, which may run their 30 s timeout."""
+        from codeteam2 import scheduler
+        self.assertGreater(scheduler.TURN_GRACE_S, 30)
+        st = {"a": {"awaiting_turn": True, "delivered_at": NOW - 31, "last_mids": [4]}}
+        self.assertFalse([x for x in P(status={"a": "working"}, pending={}, st=st, between_turns={"a"})
+                          if x[0] == "redeliver"])
+
     def test_between_turns_clears_awaiting_for_a_wrapped_prompt_that_ran(self):
         """A delivered prompt that Claude Code recorded as <pasted_content ...> [codeteam] ran: the session's
         awaiting_turn clears, and once its turn has ended it counts as between turns."""
