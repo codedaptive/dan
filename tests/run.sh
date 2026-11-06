@@ -792,5 +792,7 @@ ZS="$(cd "$(dirname "$CT")/.." && pwd)/tests/zone-tool-scope.sh"
 check "zone-tool scoped records (tests/zone-tool-scope.sh)" "bash '$ZS' >/dev/null 2>&1"
 WD="$(cd "$(dirname "$CT")/.." && pwd)/tests/wait-defaults.sh"
 check "job wait and watch-agent default to the Bash limit (tests/wait-defaults.sh)" "bash '$WD' >/dev/null 2>&1"
+CF="$(cd "$(dirname "$CT")/.." && pwd)/tests/codegraph-first.sh"
+check "a code-symbol rg/grep asks CodeGraph first (tests/codegraph-first.sh)" "bash '$CF' >/dev/null 2>&1"
 echo "== $PASS passed, $FAIL failed"
 [ $FAIL = 0 ]
