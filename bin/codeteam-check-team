@@ -78,6 +78,8 @@ def check(team):
     ignored += (common / "info" / "exclude").read_text() if (common / "info" / "exclude").exists() else ""
     for d in (["cargo-target"] if rust else []) + ([".build"] if swift else []):
         say(d in ignored, f"{d}/ ignored by git", "add it to the repo's info/exclude")
+    rec = subprocess.run(["git", "-C", str(repo), "check-ignore", "-q", ".test-record-x.json"]).returncode == 0
+    say(rec, ".test-record-* (zone-tool records) ignored by git", "add /.test-record-* to the repo's info/exclude")
 
     # make targets (codeteam's zone.mk is loaded through MAKEFILES)
     mk = dict(os.environ, MAKEFILES=str(CT / "zone" / "zone.mk"), CODETEAM_HOME=str(CT))
