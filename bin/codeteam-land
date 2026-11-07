@@ -259,6 +259,95 @@ def _paths(obj):
         for v in obj:
             yield from _paths(v)
 
+
+# ---------------------------------------------------------------- the API delta (h, done properly; Bob, 2026-11-07)
+# A work order's public API change, from its diff and CodeGraph, never from raw text alone: declarations on removed
+# lines that no longer exist in the zone are removed (one found elsewhere in the zone moved); a changed declaration
+# line of a symbol that still exists is a changed signature; a declaration on an added line that the base lacks is
+# added. Nothing here refuses: the delta sets the version bump (docs pass), drives the interface notice, and goes to
+# Kong with the review request.
+
+DECL = {
+    ".swift": re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:public|open)\s+(?:(?:final|static|class|override|mutating|nonmutating|convenience|required|indirect|nonisolated|dynamic|lazy|weak|unowned)\s+)*"
+                         r"(func|var|let|class|struct|enum|protocol|typealias|actor|init|subscript|case)\b\s*([A-Za-z_][A-Za-z0-9_]*)?"),
+    ".rs": re.compile(r"^\s*pub\s+(?:(?:async|const|unsafe|extern\s+\"[^\"]*\")\s+)*(fn|struct|enum|trait|type|const|static|mod|union)\s+([A-Za-z_][A-Za-z0-9_]*)"),
+}
+
+
+def _decls(lines, ext):
+    rx = DECL.get(ext)
+    out = []
+    for ln in lines:
+        m = rx.match(ln) if rx else None
+        if m:
+            out.append((m.group(1), m.group(2) or m.group(1), ln.strip()))
+    return out
+
+
+def _decl_pattern(kind, name):
+    """POSIX ERE for `<kind> <name>` as whole words (git grep -E has no \\b or \\s)."""
+    w = "[^A-Za-z0-9_]"
+    return f"(^|{w}){kind}[[:space:]]+{re.escape(name)}({w}|$)"
+
+
+def api_delta(team, rec):
+    """{"removed": [...], "changed": [...], "added": [...]} of public declarations in the work order's own zone."""
+    tree, base = rec["tree"], team.integration
+    removed, added, changed = [], [], []
+    diff = out(tree, "diff", "-U0", f"{base}...HEAD")
+    cur, minus, plus = None, {}, {}
+    for line in diff.splitlines():
+        if line.startswith("+++ "):
+            cur = line[6:] if line.startswith("+++ b/") else None
+        elif line.startswith("--- "):
+            pass
+        elif cur and line.startswith("-") and not line.startswith("---"):
+            minus.setdefault(cur, []).append(line[1:])
+        elif cur and line.startswith("+") and not line.startswith("+++"):
+            plus.setdefault(cur, []).append(line[1:])
+    zone_dirs = team.zones.get(rec["zone"], ["."])
+    in_zone = lambda f: any(d in (".", "") or f.startswith(d + "/") for d in zone_dirs)
+    test = lambda f: any(m in f for m in TEST_MARKS)
+
+    def exists_in_zone(kind, name):
+        """CodeGraph first (the tree's index, with the lead's edits); grep as the fallback when it cannot answer."""
+        if team.c("codegraph", True) and shutil.which("codegraph"):
+            try:
+                r = subprocess.run(["codegraph", "query", name, "-p", tree, "-j", "-l", "50"], capture_output=True,
+                                   text=True, timeout=60)
+                hits = [h for h in _paths(json.loads(r.stdout)) if in_zone(h)]
+                if r.returncode == 0:
+                    return bool(hits)
+            except (subprocess.TimeoutExpired, ValueError):
+                pass
+        r = git(tree, "grep", "-l", "-E", _decl_pattern(kind, name), "--", *zone_dirs, check=False)
+        return bool(r.stdout.strip())
+
+    for f in sorted(set(minus) | set(plus)):
+        ext = os.path.splitext(f)[1]
+        if ext not in DECL or not in_zone(f) or test(f):
+            continue
+        gone = {(k, n): t for k, n, t in _decls(minus.get(f, []), ext)}
+        new = {(k, n): t for k, n, t in _decls(plus.get(f, []), ext)}
+        for (k, n), t in gone.items():
+            if (k, n) in new:
+                if new[(k, n)] != t:
+                    changed.append(f"{k} {n} ({f})")
+            elif not exists_in_zone(k, n):
+                removed.append(f"{k} {n} ({f})")
+        for (k, n), t in new.items():
+            if (k, n) in gone:
+                continue
+            base_has = git(tree, "grep", "-q", "-E", _decl_pattern(k, n), base, "--", *zone_dirs,
+                           check=False).returncode == 0
+            if not base_has:
+                added.append(f"{k} {n} ({f})")
+    # a declaration removed from one file of the zone and added in another has moved
+    key = lambda x: x.split(" (")[0]
+    moved = {key(x) for x in removed} & {key(x) for x in added}
+    return {"removed": [x for x in removed if key(x) not in moved], "changed": changed,
+            "added": [x for x in added if key(x) not in moved]}
+
 # ---------------------------------------------------------------- work order trees
 
 def root_links(team, tree):
@@ -351,13 +440,18 @@ def cmd_land(team, a):
         if not files:
             die(f"{rec['wo']}: nothing to land: no change against {team.integration}")
         if rec["zone"] != "orc":
-            outside = [f for f in files if zone_of_file(team, f) != rec["zone"]]
+            own_docs = set(zone_docs(team, rec["tree"], rec["zone"]))   # a zone keeps its SPEC and INTERFACE in step
+            outside = [f for f in files if zone_of_file(team, f) != rec["zone"] and f not in own_docs]
             if outside:
                 die(f"{rec['wo']}: changes files outside zone {rec['zone']} (walls):\n  " + "\n  ".join(outside) +
                     "\nThose go to their zone as a work order of its own, paired with --with.")
         rec["files"] = files
         rec["reach"] = reach(team, rec["tree"], files)
         rec["interface"] = interface_changes(team, rec)
+        try:
+            rec["api"] = api_delta(team, rec)
+        except Exception as e:                       # informational: never stops a landing
+            rec["api"] = {"removed": [], "changed": [], "added": [], "error": f"{type(e).__name__}: {e}"}
         for sym, zones in rec["interface"].items():
             for z in zones:
                 team.notify(f"Coord-{z}", "NOTE", f"Interface change coming from zone {rec['zone']} ({rec['wo']}): {sym}. "
@@ -376,8 +470,12 @@ def cmd_land(team, a):
 def request_review(team, rec):
     guard = team.c("kong", team.m.get("guard", "Kong"))
     diff_cmd = f"git -C {rec['tree']} diff {team.integration}...{rec['tip']}"
+    api = rec.get("api") or {}
+    api_txt = "; ".join(f"{k}: {', '.join(v[:6])}" for k, v in api.items() if v and k != "error")
     team.notify(guard, "REQUEST",
                 f"Landing review {rec['wo']} (zone {rec['zone']}; reaches {', '.join(rec['reach'])}). Diff: {diff_cmd}. "
+                + (f"Public API: {api_txt}. " if api_txt else "")
+                + 
                 f"Answer: codeteam-land {team.manifest} verdict {rec['wo']} land|back --reason <text>")
 
 
@@ -629,7 +727,9 @@ def land_batch(team, units, skip_review=False):
     if not stacked:
         return results
     zones_of = lambda upto: sorted({z for _, _, recs in stacked[:upto] for r in recs for z in r["reach"]})
-    ok, lines = gate(team, lt, zones_of(len(stacked)))
+    only_docs = all(f.endswith(tuple(team.c("docs_only_suffixes", [".md"]))) for _, _, recs in stacked
+                    for r in recs for f in r.get("files", []))
+    ok, lines = (True, ["docs only: no build, no tests"]) if only_docs else gate(team, lt, zones_of(len(stacked)))
     if ok:
         finish(team, lt, base, stacked, marks, lines, skip_review)
         for _, _, recs in stacked:
@@ -685,6 +785,17 @@ def finish(team, lt, base, stacked, marks, lines, skip_review):
             team.wo_file(r["wo"]).rename(team.wo_file(r["wo"]).with_suffix(".landed.json"))
             prev = mark
         p.unlink(missing_ok=True)
+    for (p, e, recs) in stacked:
+        for r in recs:
+            if r["wo"].startswith("docs-"):
+                continue
+            row = next((json.loads(l) for l in reversed((team.dir / "landed.log").read_text().splitlines())
+                        if l.strip() and r["wo"] in json.loads(l).get("wos", []) and json.loads(l).get("hash")), None)
+            if row:
+                try:
+                    docs_pass(team, row, r)
+                except Exception as ex:             # bookkeeping never undoes a landing
+                    team.log({"time": now(), "wos": [r["wo"]], "docs_pass_error": f"{type(ex).__name__}: {ex}"})
     reached = sorted({z for _, _, recs in stacked for r in recs for z in r["reach"]})
     landed = [r["wo"] for _, _, recs in stacked for r in recs]
     for z in reached:
@@ -760,6 +871,140 @@ def cmd_full_suite(team, a):
     ok, lines = gate(team, os.getcwd(), sorted(team.zones), cls="full")
     print("\n".join(lines))
     sys.exit(0 if ok else 1)
+
+
+# ---------------------------------------------------------------- the docs pass after landing (a and e; Bob, 2026-11-07)
+# Bookkeeping, never a gate. After a work order lands: every governed document it changed (front matter `version:`
+# whose first word is a number) that it did not bump itself gets its bump, date and changelog entry; the zone's
+# SPEC and INTERFACE get one too when its public API changed (removed or changed: MAJOR, added: MINOR), the two at
+# one shared version (moot VERSIONING § 5 rule 6). The entry is Kong's changelog line for the work order, else its
+# title, plus the API delta. File references the work order added to Markdown are checked for the file only (no line
+# numbers); a missing one is reported to the zone. The result lands as its own docs-only work order.
+
+FRONT_VERSION = re.compile(r"^version:\s*v?(\d+)(?:\.(\d+))?(?:\.(\d+))?", re.M)
+FILE_REF = re.compile(r"(?<![\w/.-])((?:[\w.-]+/)*[\w.-]+\.(?:swift|rs|py|ts|js|md|toml|json|ya?ml|sh|c|h|m|mm|sql))(?::\d+(?:-\d+)?)?")
+
+
+def _version(text):
+    if not text.startswith("---"):
+        return None
+    head = text.split("\n---", 1)[0]
+    m = FRONT_VERSION.search(head)
+    return tuple(int(x or 0) for x in m.groups()) if m else None
+
+
+def _bump(v, level):
+    return (v[0] + 1, 0, 0) if level == "major" else (v[0], v[1] + 1, 0) if level == "minor" else (v[0], v[1], v[2] + 1)
+
+
+def _set_front(text, ver, date):
+    head, rest = text.split("\n---", 1)
+    head = re.sub(r"^version:.*$", f"version: {'.'.join(map(str, ver))}", head, count=1, flags=re.M)
+    head = re.sub(r"^date:.*$", f"date: {date}", head, count=1, flags=re.M) if re.search(r"^date:", head, re.M) \
+        else head + f"\ndate: {date}"
+    return head + "\n---" + rest
+
+
+def _add_entry(text, ver, date, entry):
+    block = f"### {'.'.join(map(str, ver))} -- {date}\n\n{entry.strip()}\n\n"
+    m = re.search(r"^## Changelog[^\n]*\n+", text, re.M)
+    if m:
+        return text[:m.end()] + block + text[m.end():]
+    return text.rstrip("\n") + "\n\n## Changelog\n\n" + block
+
+
+def zone_docs(team, tree, zone):
+    """The zone's SPEC and INTERFACE: <ZONE>_SPEC.md and <ZONE>_INTERFACE.md (zone name upper-cased, dashes
+    dropped) anywhere outside docs/_public, the published copies the repo rebuilds."""
+    stem = zone.replace("-", "").upper()
+    names = {f"{stem}_SPEC.md", f"{stem}_INTERFACE.md"}
+    return [f for f in out(tree, "ls-files").splitlines()
+            if os.path.basename(f) in names and not f.startswith("docs/_public/")]
+
+
+def docs_pass(team, row, rec):
+    """After one landing: bump what needs it and report broken file references. Returns the docs work order, or None."""
+    cfg = team.cfg.get("docs") or {}
+    if not cfg.get("enabled"):
+        return None
+    landed, prev = row["hash"], row["range"].split("..")[0]
+    files = [f for f in out(team.repo, "diff", "--name-only", prev, landed).splitlines() if f]
+    api = rec.get("api") or {}
+    level_api = "major" if api.get("removed") or api.get("changed") else "minor" if api.get("added") else None
+    today = dt.date.today().isoformat()
+    guard = team.c("kong", team.m.get("guard", "Kong"))
+    guard_ledger = team.c("guard_ledger", None) or next(
+        (str(d) for d in (team.root / "exchange" / guard / "ledger", team.root / "design" / guard / "ledger") if d.exists()), None)
+    kong_line = ""
+    if guard_ledger and Path(os.path.expanduser(guard_ledger), "changelog", f"{rec['wo']}.md").exists():
+        kong_line = Path(os.path.expanduser(guard_ledger), "changelog", f"{rec['wo']}.md").read_text().strip()
+    title = out(team.repo, "log", "-1", "--format=%s", landed)
+    api_txt = "; ".join(f"{k.capitalize()}: {', '.join(v)}" for k, v in api.items() if v and k != "error")
+    entry = (kong_line or title) + (f"\n\n{api_txt}." if api_txt else "")
+    todo = {}                                       # path -> level
+    for f in files:
+        if not f.endswith(".md") or f.startswith("docs/_public/"):
+            continue
+        new_t = git(team.repo, "show", f"{landed}:{f}", check=False).stdout
+        old_t = git(team.repo, "show", f"{prev}:{f}", check=False).stdout
+        nv, ov = _version(new_t), _version(old_t)
+        if nv and ov and nv == ov:
+            todo[f] = "patch"                       # changed without its bump
+    zd = zone_docs(team, team.repo, rec["zone"]) if level_api else []
+    for f in zd:
+        todo[f] = level_api
+    # broken file references on the Markdown lines it added (file only, no line numbers)
+    tracked = out(team.repo, "ls-tree", "-r", "--name-only", landed).splitlines()
+    names = {}
+    for t_ in tracked:
+        names.setdefault(os.path.basename(t_), []).append(t_)
+    broken = []
+    for line in out(team.repo, "diff", "-U0", prev, landed, "--", "*.md").splitlines():
+        if line.startswith("+") and not line.startswith("+++"):
+            for ref in FILE_REF.findall(line):
+                if ref in tracked or (("/" not in ref) and ref in names) or any(t_.endswith("/" + ref) for t_ in tracked):
+                    continue
+                broken.append(ref)
+    if broken:
+        team.notify(f"Coord-{rec['zone']}", "NOTE", f"{rec['wo']} landed with Markdown naming files that do not exist: "
+                    f"{', '.join(sorted(set(broken))[:12])}. A file name or path is enough; fix them in your next work order.")
+    if not todo:
+        return None
+    wo = f"docs-{rec['wo']}"
+    cmd_wo_cut(team, argparse_ns(zone="orc", wo=wo, staff_as_orc=True))
+    dwo = team.wo(wo)
+    tree = Path(dwo["tree"])
+    # a kit's SPEC and INTERFACE share one version: both move to the higher of the two, bumped
+    shared = [f for f in zd if f in todo]
+    if len(shared) > 1:
+        vers = [_version((tree / f).read_text()) for f in shared]
+        top = _bump(max(v for v in vers if v), level_api)
+        for f in shared:
+            t_ = (tree / f).read_text()
+            (tree / f).write_text(_add_entry(_set_front(t_, top, today), top, today, entry))
+            todo.pop(f)
+    for f, level in todo.items():
+        t_ = (tree / f).read_text()
+        v = _version(t_)
+        if not v:
+            continue
+        nv = _bump(v, level)
+        (tree / f).write_text(_add_entry(_set_front(t_, nv, today), nv, today, entry))
+    after = cfg.get("after")                        # the repo's own rebuild of published copies (moot: make public-docs)
+    if after:
+        subprocess.run(after, shell=True, cwd=tree, env=team_env(team), capture_output=True, text=True)
+    git(tree, "add", "-A")
+    if not out(tree, "status", "--porcelain"):
+        return None
+    env = dict(os.environ, GIT_AUTHOR_NAME="codeteam-land", GIT_COMMITTER_NAME="codeteam-land",
+               GIT_AUTHOR_EMAIL="codeteam@local", GIT_COMMITTER_EMAIL="codeteam@local")
+    git(tree, "commit", "-q", "-m", f"docs: versions and changelogs for {rec['wo']}", env=env)
+    cmd_land(team, argparse_ns(wo=wo, with_=[], untested=False))
+    cmd_verdict(team, argparse_ns(wo=wo, verdict="land", reason="docs pass after landing (bookkeeping)"))
+    team.notify(team.c("kong", team.m.get("guard", "Kong")), "NOTE",
+                f"Docs pass for {rec['wo']}: {', '.join(sorted(set(shared) | set(todo)))} bumped "
+                f"({level_api or 'patch'}), entry from your changelog line. Correct it if the bump is wrong.")
+    return wo
 
 
 def cmd_queue_run(team, a):

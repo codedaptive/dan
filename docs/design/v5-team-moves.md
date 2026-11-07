@@ -14,3 +14,10 @@ From `codeteam-land <manifest> migrate plan` on each real repo (read-only). Ever
 | fulcrum | factory | even | none | 0 of 9 | none | local | the real fulcrum repo: Bob's go before anything is run on it |
 | aimodel | lab | (base is integration) | n/a | 1 of 4 (training) | 6 requests + v1 unit worktrees | local | running |
 | bench | lab | (base is integration) | n/a | 0 of 3 | none | local | halted |
+
+## moot, on its move day (Bob, 2026-11-07)
+
+After `enabled = true`, codeteam lands one `orc` work order in moot: `scripts/push-checks.py` drops checks a, e and h
+(replaced by the docs pass and the API delta) and runs b, c and d over the changed files only; the published-docs and
+agent-memory checks run once, in the landing gate, not again in `.githooks/pre-commit` and `check-gates.sh`. Then
+`[land] gates` lists only the scoped b, c, d.

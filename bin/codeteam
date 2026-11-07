@@ -1133,15 +1133,31 @@ def common_values(t):
         "target": t.target, "branch_rows": branch_rows(t),
         "review_note": (f" and asks {t.guard} to review it" if t.guard and t.guard_per == "push" else ""),
         # The harness rule (decision 92): every team but codeteam, whose product is the harness.
-        "harness_rule": ("" if t.product == "codeteam" else
-                         "## Your work, and what is not yours\n\nYour work is this team's product. The harness (codeteam, the agent "
-                         "catalog, role and agent files, `.claude` settings, rules and hooks, herdr, other teams) is not: don't change "
-                         "it, propose changes to it, or ask about it; a hook refuses writes. One line in your status if something in it "
-                         f"seems wrong; one line to {t.orc_name()} only if it blocks the product."),
+        # The process rule (decisions 92, 231; Bob 2026-11-07): process is team codeteam's, everywhere, and comes to
+        # Bob through it. codeteam's own orchestrator gets the other half: bring each request to Bob before any work.
+        "harness_rule": (PROCESS_RULE_CODETEAM if t.product == "codeteam" else PROCESS_RULE.format(
+            orc=t.orc_name(), say=f"{TOOL_DIR / 'v2' / 'bin' / 'codeteam2'} say {TOOL_DIR / 'teams' / 'codeteam.toml'} general")),
         "backup_note": ("Every branch codeteam moves is pushed to origin as a backup; "
                         f"`{t.base}` is pushed by whoever ships it." if t.backup else
                         "This team keeps its branches local."),
     }
+
+
+PROCESS_RULE = (
+    "## Your work, and what is not yours\n\n"
+    "Your work is this team's product. How work is built, tested, gated, committed, pushed and landed is process, and "
+    "process is team codeteam's: the harness (codeteam, the agent catalog, role and agent files, `.claude` settings, "
+    "rules and hooks, herdr) and also any process machinery inside your repo (git hooks, gate and push-check scripts, "
+    "test-runner wrappers, Makefile guard targets). Never build or change process yourself, and never write a ruling "
+    "that adds a mechanical check. When something in the process is slow, wrong or missing, {orc} sends team codeteam "
+    "one REQUEST with the problem, the evidence and what it costs: `{say} {orc} REQUEST Orc-Codeteam \"<text>\"`. "
+    "Team codeteam brings it to Bob, who decides. Lanes tell {orc}; then carry on with the product.")
+
+PROCESS_RULE_CODETEAM = (
+    "## Requests from other teams\n\n"
+    "Other teams' orchestrators send you process requests (build, test, gate, commit, push, landing). Each one goes "
+    "to Bob for a decision before any work: put it to him with the problem, the evidence, the cost and your "
+    "recommendation. Never implement one he has not approved, and never let a team build process in its own repo.")
 
 
 def deciders(t):

@@ -168,6 +168,15 @@ keep_awake = ["Backporter"]   # never ended for being idle, like the orchestrato
 [land]
 enabled = false
 kong = "Kong"
+# Bob, 2026-11-07: push-checks (15 min of whole-repo scans) is not part of landing. Until moot scopes checks b, c and d
+# to the changed files, the landing gate runs no repo gate; a, e and h are replaced by the docs pass and the API delta.
+gates = ""
+
+# The docs pass after each landing: version, date and changelog for governed docs the work order changed without
+# bumping, and the zone's SPEC and INTERFACE when its public API changed; then the published copies are rebuilt.
+[land.docs]
+enabled = true
+after = "make --no-print-directory public-docs"
 
 # The full suite on integration's tip, on alphallm, after each landing (spec §7). Its own clone, not the shared one.
 [land.alphallm]
