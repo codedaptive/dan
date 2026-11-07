@@ -1,7 +1,7 @@
 # Moving each team to branch flow v5 (2026-11-06)
 
 From `codeteam-land <manifest> migrate plan` on each real repo (read-only). Every team: halt landings, `migrate check`
-(green full suite on exchange's tip), `adopt`, `lanes`, `requests`, `retire`, then `[land] enabled = true`,
+(green full suite on exchange's tip), `adopt`, `lanes`, `requests`, `reverts`, `retire`, then `[land] enabled = true`,
 `install-hook`, `alpha-install`, `service install`, re-render roles, restart the loop. Lab teams skip check and adopt.
 
 | Team | Kind | Exchange vs integration | Must be on exchange before adopt | Lanes with unpushed work | Work in progress | Full-suite tier | Special |
