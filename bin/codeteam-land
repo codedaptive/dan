@@ -743,6 +743,8 @@ REMOTE_CHECK = r"""#!/bin/sh
 # codeteam land-check (installed by codeteam-land alpha-install): full suite on one integration hash.
 # usage: land-check <hash> <suite command> <timeout_s> <toolchain-fingerprint-command>
 h=$1; suite=$2; limit=$3; fp_cmd=$4; want=$5
+# ssh runs this with a bare PATH: rustup's toolchain first (it shadows Homebrew's rust), then Homebrew.
+export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 got=$(sh -c "$fp_cmd" 2>&1 | shasum | cut -c1-16)
 if [ "$got" != "$want" ]; then
   printf '{"hash":"%s","result":"toolchain","detail":"toolchain differs from the main Mac (%s != %s): %s"}\n' \
@@ -774,7 +776,10 @@ def toolchain_cmd(a):
 
 
 def toolchain_fp(a):
-    r = subprocess.run(toolchain_cmd(a), shell=True, capture_output=True, text=True)
+    # The same PATH order land-check uses on alphallm: rustup's toolchain, then Homebrew.
+    path = f"{Path.home() / '.cargo' / 'bin'}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+    r = subprocess.run(toolchain_cmd(a), shell=True, capture_output=True, text=True,
+                       env=dict(os.environ, PATH=path + ":" + os.environ.get("PATH", "")))
     import hashlib
     return hashlib.sha1((r.stdout + r.stderr).encode()).hexdigest()[:16]
 
