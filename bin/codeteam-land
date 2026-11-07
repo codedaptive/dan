@@ -34,6 +34,9 @@ import tomllib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+# Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
+os.environ["PATH"] = ":".join(dict.fromkeys([str(Path.home() / ".cargo" / "bin"), "/opt/homebrew/bin",
+                                             *os.environ.get("PATH", "/usr/bin:/bin").split(":"), "/usr/bin", "/bin"]))
 TRAILER = "Landed-By: codeteam land-one"
 WARM_DIRS = ("cargo-target", "target", ".build")
 KEEP_ON_CLEAN = (*WARM_DIRS, ".codegraph")
@@ -806,7 +809,9 @@ def cmd_alpha_install(team, args):
 def alpha_check(team, a, h):
     """Run the full suite on alphallm for hash h; the result dict (also appended to results.jsonl)."""
     dest = a["path"] if a.get("local") else f"{a['host']}:{a['path']}"
-    push = git(team.repo, "push", "-q", "--force", dest, f"{h}:refs/codeteam/check/{h[:12]}", check=False)
+    # --no-verify: a transport to codeteam's own check clone, not a push of the product (its pre-push gates and LFS
+    # upload are for GitHub).
+    push = git(team.repo, "push", "-q", "--force", "--no-verify", dest, f"{h}:refs/codeteam/check/{h[:12]}", check=False)
     if push.returncode:
         res = {"hash": h, "result": "error", "detail": f"push to {a['host']} failed: {push.stderr.strip()[:300]}"}
     else:

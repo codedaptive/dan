@@ -162,3 +162,17 @@ SCCACHE_CACHE_SIZE = "200G"
 warm_s = 3300   # 2026-10-27: sessions have the 1h prompt cache, so one idle under 55 min is still warm (default 240 assumed 5m)
 herdr_session = "codeteam"
 keep_awake = ["Backporter"]   # never ended for being idle, like the orchestrator and the designer
+
+# Branch flow v5 (Bob, 2026-11-06; docs/design/SPEC-branch-flow-v5.md). Not enabled yet: `enabled = true` switches
+# the team from push-up to codeteam-land, after `codeteam-land ... migrate`.
+[land]
+enabled = false
+kong = "Kong"
+
+# The full suite on integration's tip, on alphallm, after each landing (spec §7). Its own clone, not the shared one.
+[land.alphallm]
+host = "alphaLLM"
+path = "~/devlop/landing/mootx01-ee"
+suite = "MOOT_SWIFT_XCODE=1 make test-unit"
+toolchain = ["xcodebuild -version", "rustc --version", "cargo --version", "swift --version 2>&1 | head -1"]
+timeout_s = 21600
