@@ -1,6 +1,7 @@
 # codeteam manifest: team-tessera, a full Rust rewrite of CodeGraph (Bob, 2026-10-30).
-# Mission, charter and server spec: docs/ in the repo. One Rust crate; function lanes over the repo, each walled to
-# the module folders it owns (the crate's src/ does not exist yet, so every lane is "." with owns).
+# Mission, charter and server spec: docs/ in the repo. A Cargo workspace (R-22, 2026-11-05): each lane owns the crates
+# of its code (the crate map in docs/RULINGS.md R-22); the orchestrator owns shared, kernel, kernel-grammars, cli, the
+# binary crate and the workspace root. Integration tests of five lanes live in crates/tessera/tests/<lane>.
 product = "tessera"
 repo = "/Users/bob/devlop/tessera"
 base = "main"
@@ -65,43 +66,43 @@ ref = "main"
 [[lanes]]
 name = "extract"
 path = "."
-owns = ["src/extract", "tests/extract"]
+owns = ["crates/source-files", "crates/extract-base", "crates/extract-preparse", "crates/extract-erlang", "crates/extract"]
 job = "Extract: turning files into symbols and references: our Rust entry point to the kernel (it replaces the kernel's Node layer), scanning and hashing files, running the parse. Ports CodeGraph's src/extraction, minus the parsing the kernel already does."
 
 [[lanes]]
 name = "store"
 path = "."
-owns = ["src/store", "tests/store"]
+owns = ["crates/store"]
 job = "Store: the SQLite database: the same schema as CodeGraph, queries, migrations, full-text search; built on PersistenceKit. Ports src/db."
 
 [[lanes]]
 name = "resolve"
 path = "."
-owns = ["src/resolve", "tests/resolve"]
+owns = ["crates/strip-comments", "crates/resolve-base", "crates/resolve", "crates/tessera/tests/resolve"]
 job = "Resolve: linking calls, imports and inheritance to their definitions, for every language and framework. Ports src/resolution, the biggest part (~81k lines)."
 
 [[lanes]]
 name = "sync"
 path = "."
-owns = ["src/sync", "tests/sync"]
+owns = ["crates/repo-state", "crates/watcher", "crates/index", "crates/watch-sync", "crates/builder", "crates/builder-process", "crates/tessera/tests/sync"]
 job = "Sync: keeping indexes current: the watcher, incremental sync, the builder queue (QueueKit), the worktree lifecycle (copying, registering, cleanup, pins, locks). Ports src/sync plus our host additions."
 
 [[lanes]]
 name = "server"
 path = "."
-owns = ["src/server", "src/cli", "tests/server", "tests/cli"]
+owns = ["crates/host-lock", "crates/server-core", "crates/server-host", "crates/cli-support", "crates/cli-index", "crates/cli-nav", "crates/cli-host", "crates/cli-botlink", "crates/tessera/tests/server", "crates/tessera/tests/cli"]
 job = "Server: one MCP server per computer (rebuilt from AriaMcpKit to the charter), projectPath, focus, repo anchor, the hook, and the CLI. Ports src/mcp and src/bin."
 
 [[lanes]]
 name = "tools"
 path = "."
-owns = ["src/tools", "tests/tools"]
+owns = ["crates/search", "crates/graph", "crates/tool-support", "crates/tool-explore", "crates/tool-grep", "crates/tool-node", "crates/tool-nav", "crates/tool-status", "crates/tessera/tests/tools"]
 job = "Tools: every tool's logic and output text: explore, node, search, callers, callees, impact, files, status, grep, blast, orphans, suspects, --fresh. Search uses CorpusKit. Ports src/graph, src/search, src/context and our query additions."
 
 [[lanes]]
 name = "parity"
 path = "."
-owns = ["tests/parity"]
+owns = ["crates/tessera/tests/parity"]
 job = "Parity: the Done test: both tools on mootx01-ce at a pinned commit, plus the scripted edits and worktrees on a throwaway clone, with the answers compared. Can start on day one: the harness against the TypeScript fork doesn't need Tessera yet."
 
 [[assistants]]
@@ -134,4 +135,6 @@ herdr_session = "codeteam"
 # Mac (`full-suite`, class full), the default tier.
 [land]
 enabled = false
+# A crate's tests are its lib (DIR=crates/<crate>) and its integration targets (DIR=crates/<crate>/tests).
+test = "make --no-print-directory zone-test-one DIR={dir} CLASS={cls} && { [ ! -d {dir}/tests ] || make --no-print-directory zone-test-one DIR={dir}/tests CLASS={cls}; }"
 

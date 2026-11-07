@@ -261,6 +261,17 @@ def _paths(obj):
 
 # ---------------------------------------------------------------- work order trees
 
+def root_links(team, tree):
+    """The manifest's [root_links] beside a tree (forge's Package.swift finds the CE SDK at ../mootx01-ce-sdk), as v1
+    puts them beside every worktree."""
+    parent = Path(tree).parent
+    for name, target in (team.m.get("root_links") or {}).items():
+        link = parent / name
+        if not link.exists() and not link.is_symlink():
+            parent.mkdir(parents=True, exist_ok=True)
+            link.symlink_to(os.path.expanduser(target))
+
+
 def warm_clone(src, dest):
     for d in WARM_DIRS:
         s = Path(src) / d
@@ -278,6 +289,7 @@ def cmd_wo_cut(team, a):
         die(f"work order {wo} exists")
     path = team.root / "wo" / zone / wo
     branch = f"wo/{zone}/{wo}"
+    root_links(team, path)
     git(team.repo, "worktree", "add", "-q", "-b", branch, str(path), team.integration)
     if team.landing.exists():
         warm_clone(team.landing, path)
@@ -455,6 +467,7 @@ def landing_tree(team):
     holders = integration_holders(team)
     if [h for h in holders if Path(h).resolve() != team.repo]:
         die(f"{team.integration} is checked out in {', '.join(holders)}; only the landing tool moves it (spec v5 §2)")
+    root_links(team, lt)
     if not lt.exists():
         git(team.repo, "worktree", "add", "-q", "-B", "land/tree", str(lt), team.integration)
     git(lt, "merge", "--abort", check=False)
@@ -544,6 +557,7 @@ def team_env(team):
     env.update({k: os.path.expanduser(str(v)) for k, v in team.m.get("env", {}).items()})
     env.update({"MAKEFILES": str(HERE.parent / "zone" / "zone.mk"), "CODETEAM_HOME": str(HERE.parent),
                 "ZONE_TEST_ONE_FLAGS": "--timeout 5400", "ZONE_TEST_FLAGS": "--timeout 5400",
+                "ZONE_JOB_WAIT": "0",           # the gate waits for its queued tests however long (0: no limit)
                 "ZONE_CHECK": "0", "CODETEAM_LANDING": "1", "CODETEAM_MANIFEST": str(team.manifest)})
     return env
 
@@ -891,6 +905,7 @@ def cmd_alpha_install(team, args):
     if a.get("local"):                               # a clone on this machine (tests, and teams without alphallm)
         if not Path(a["path"], ".git").exists():
             git(team.repo, "clone", "-q", "--shared", "--no-checkout", str(team.repo), a["path"])
+        root_links(team, a["path"])
         tmp = Path(a["path"], ".git", "land-check.new")      # a new file, then a rename: a running check keeps
         tmp.write_text(REMOTE_CHECK)                          # reading the old one (sh reads scripts as it goes)
         os.replace(tmp, Path(a["path"], ".git", "land-check"))
