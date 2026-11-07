@@ -38,7 +38,7 @@ HERE = Path(__file__).resolve().parent
 os.environ["PATH"] = ":".join(dict.fromkeys([str(Path.home() / ".cargo" / "bin"), "/opt/homebrew/bin",
                                              *os.environ.get("PATH", "/usr/bin:/bin").split(":"), "/usr/bin", "/bin"]))
 TRAILER = "Landed-By: codeteam land-one"
-WARM_DIRS = ("cargo-target", "target", ".build")
+WARM_DIRS = ("cargo-target", "target", ".build", "node_modules")
 KEEP_ON_CLEAN = (*WARM_DIRS, ".codegraph")
 CONFLICT, GATE, BACK, REFUSED = 2, 3, 4, 5
 
@@ -280,6 +280,10 @@ def cmd_wo_cut(team, a):
     git(team.repo, "worktree", "add", "-q", "-b", branch, str(path), team.integration)
     if team.landing.exists():
         warm_clone(team.landing, path)
+        lt_mark = Path(out(team.landing, "rev-parse", "--path-format=absolute", "--git-dir")) / "codeteam-prepared"
+        if lt_mark.exists():            # its prepared folders came with the clone: same lockfile, same state
+            shutil.copy(lt_mark, Path(out(path, "rev-parse", "--path-format=absolute", "--git-dir")) / "codeteam-prepared")
+    prepare(team, path)
     seed = HERE / "codeteam-seed-index"
     if seed.exists() and team.c("seed_index", True):
         subprocess.run([str(seed), str(path)], capture_output=True, timeout=120)
@@ -456,7 +460,26 @@ def landing_tree(team):
     git(lt, "checkout", "-q", "-B", "land/tree", team.integration)
     git(lt, "reset", "-q", "--hard", team.integration)
     git(lt, "clean", "-q", "-fdx", *[x for k in KEEP_ON_CLEAN for x in ("-e", k)])
+    prepare(team, lt)
     return lt
+
+
+def prepare(team, tree):
+    """[land].prepare (e.g. `npm ci --prefer-offline --no-audit`): run in the tree when [land].prepare_key (a
+    lockfile; default package-lock.json) changed since it last ran there, or nothing it makes exists yet."""
+    cmd = team.c("prepare", None)
+    if not cmd:
+        return
+    key = Path(tree) / team.c("prepare_key", "package-lock.json")
+    import hashlib
+    digest = hashlib.sha256(key.read_bytes()).hexdigest() if key.exists() else "none"
+    mark = Path(out(tree, "rev-parse", "--path-format=absolute", "--git-dir")) / "codeteam-prepared"
+    if mark.exists() and mark.read_text().strip() == digest:
+        return
+    r = subprocess.run(cmd, shell=True, cwd=tree, capture_output=True, text=True, env=team_env(team))
+    if r.returncode:
+        die(f"prepare failed in {tree}: {(r.stdout + r.stderr).strip()[-500:]}", 1)
+    mark.write_text(digest + "\n")
 
 
 def squash(team, lt, rec):
@@ -490,7 +513,9 @@ def gate(team, lt, zones, cls="land"):
              for z in zones for d in team.zones[z]]
     gates = team.c("gates", None)
     if gates is None and run(lt, "make", "-n", "check-gates", check=False).returncode == 0:
-        gates = "make --no-print-directory check-gates"
+        gates = "make --no-print-directory check-gates BASE={integration}"
+    if gates:
+        gates = gates.replace("{integration}", team.integration).replace("{target}", team.integration)
     after = [("repo gates", gates)] if gates else []
     env = team_env(team)
     # The type check first and alone; then every reached zone's tests at once (the build queue decides how many run;
@@ -807,7 +832,7 @@ if [ "$got" != "$want" ]; then
     "$h" "$got" "$want" "$(sh -c "$fp_cmd" 2>&1 | tr '\n"' ' _' | cut -c1-300)"
   exit 2
 fi
-git checkout -q --detach "$h" && git clean -q -fdx -e cargo-target -e target -e .build -e .codegraph || {
+git checkout -q --detach "$h" && git clean -q -fdx -e cargo-target -e target -e .build -e .codegraph -e node_modules || {
   printf '{"hash":"%s","result":"error","detail":"checkout failed"}\n' "$h"; exit 2; }
 t0=$(date +%s)
 log=$(mktemp)
@@ -825,7 +850,7 @@ def alpha_cfg(team):
     """The full-suite tier: [land.alphallm] (moot: a second machine) or [land.validate] (every other team: a clone on
     this machine, `local = true`, its suite run at the build queue's `full` class)."""
     a = team.cfg.get("alphallm") or team.cfg.get("validate") or {}
-    if not a and team.c("enabled", False):
+    if not a and "land" in team.m:
         # A landing team with no tier named: the whole gate over every zone, in a clone of its own on this machine,
         # at the build queue's `full` class (spec v5 §7 without a second machine).
         a = {"local": True, "path": str(team.dir / "validate"), "toolchain": ["true"],
@@ -882,7 +907,8 @@ def alpha_check(team, a, h):
     if push.returncode:
         res = {"hash": h, "result": "error", "detail": f"push to {a['host']} failed: {push.stderr.strip()[:300]}"}
     else:
-        cmd = (f"cd {a['path']} && ~/bin/land-check {h} {shlex.quote(a['suite'])} {int(a.get('timeout_s', 14400))} "
+        suite = a["suite"].replace("{zones}", " ".join(shlex.quote(d) for ds in team.zones.values() for d in ds))
+        cmd = (f"cd {a['path']} && ~/bin/land-check {h} {shlex.quote(suite)} {int(a.get('timeout_s', 14400))} "
                f"{shlex.quote(toolchain_cmd(a))} {toolchain_fp(a)}")
         try:
             if a.get("local"):

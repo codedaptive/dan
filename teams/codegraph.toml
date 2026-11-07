@@ -97,3 +97,18 @@ permission_mode = "bypassPermissions"
 # codeteam v2 (herdr) runs this team. Not started until Bob says so.
 [v2]
 herdr_session = "codeteam"
+
+
+# Branch flow v5 (Bob, 2026-11-06; docs/design/SPEC-branch-flow-v5.md). Not enabled yet: `enabled = true` switches
+# the team from push-up to codeteam-land, after `codeteam-land ... migrate`. The full suite runs in a clone on this
+# Mac (`full-suite`, class full), the default tier.
+[land]
+enabled = false
+check = "npx --no-install tsc --noEmit -p ."
+prepare = "npm ci --prefer-offline --no-audit --no-fund"   # node_modules in the landing tree and new trees (v2 symlinked a lane's)
+
+[land.validate]
+local = true
+path = "~/devlop/team-codegraph/land/validate"
+suite = "npm ci --prefer-offline --no-audit --no-fund && /opt/homebrew/bin/python3 /Users/bob/devlop/codeteam/bin/codeteam-land /Users/bob/devlop/codeteam/teams/codegraph.toml full-suite"
+toolchain = ["true"]

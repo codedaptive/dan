@@ -127,3 +127,11 @@ permission_mode = "bypassPermissions"
 # codeteam v2 (herdr) runs this team. HALTED until Bob has customized the agent files.
 [v2]
 herdr_session = "codeteam"
+
+
+# Branch flow v5 (Bob, 2026-11-06; docs/design/SPEC-branch-flow-v5.md). Not enabled yet: `enabled = true` switches
+# the team from push-up to codeteam-land, after `codeteam-land ... migrate`. The full suite runs in a clone on this
+# Mac (`full-suite`, class full), the default tier.
+[land]
+enabled = false
+

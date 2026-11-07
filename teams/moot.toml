@@ -173,6 +173,8 @@ kong = "Kong"
 [land.alphallm]
 host = "alphaLLM"
 path = "~/devlop/landing/mootx01-ee"
-suite = "MOOT_SWIFT_XCODE=1 make test-unit"
+# Every zone's tests, carrying on past a failure, so one run lists every failing zone (moot-test unit stops at the
+# first failing package). {zones} is every zone folder from the lanes above.
+suite = '''export MOOT_SWIFT_XCODE=1; f=""; for z in {zones}; do for d in $(scripts/zone-test-dirs "$z" 2>/dev/null || echo "$z"); do make --no-print-directory test-one DIR="$d" || f="$f $d"; done; done; if [ -n "$f" ]; then echo "FAILED ZONES:$f"; exit 1; fi'''
 toolchain = ["xcodebuild -version", "rustc --version", "cargo --version", "swift --version 2>&1 | head -1"]
 timeout_s = 21600
