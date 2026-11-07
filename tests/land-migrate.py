@@ -60,6 +60,10 @@ sh(f"git worktree add -q -b worktree-agent-1 {RQ} lane/A")
 IW = ROOT / "integration/repo-main-integration"
 (IW / "CHANGELOG").write_text("only on integration\n")
 sh("git add -A && git -c user.email=t@t -c user.name=t commit -qm 'changelog on integration'", cwd=IW)
+# an unfinished item that reached exchange and was taken off it before the move (moot R-343)
+(EX / "A" / "extra").write_text("unfinished\n"); sh("git add -A && git -c user.email=t@t -c user.name=t commit -qm 'unfinished thing'", cwd=EX)
+UNF = sh("git rev-parse HEAD", cwd=EX).stdout.strip()
+sh(f"git -c user.email=t@t -c user.name=t revert --no-edit {UNF} && git -c user.email=t@t -c user.name=t commit -q --amend -m 'revert(A): take {UNF[:10]} off exchange before the v5 move'", cwd=EX)
 sh(f"git clone -q {REPO} {ALPHA}", cwd=W)
 (W / "team.toml").write_text(f'''repo = "{REPO}"
 integration = "integration"
@@ -121,6 +125,12 @@ t("lane B's unpushed work becomes a work order tree; lane A gets none", r.return
 tree_b = Path(json.loads(wo_b.read_text())["tree"])
 t("that tree holds exactly the unpushed change on top of integration",
   sh("git diff --name-only integration HEAD", cwd=tree_b).stdout.split() == ["B/notes"])
+r = land("migrate", "reverts")
+rl = ROOT / "land" / "wo" / f"v2-reland-A-{UNF[:8]}.json"
+t("reverts brings each item taken off exchange back as a work order in progress, unlanded", r.returncode == 0 and
+  rl.exists() and (Path(json.loads(rl.read_text())["tree"]) / "A" / "extra").exists() and
+  sh("git show integration:A/extra", check=False).returncode != 0, r.stdout + r.stderr)
+t("its zone is told", "unfinished as it was" in (W / "notify.log").read_text())
 t("requests registers the request worktree as a work order", "registered 1" in land("migrate", "requests").stdout)
 t("the request pulls from integration cleanly (wo-pull)", land("wo-pull", "agent-1").returncode == 0)
 (LB / "B" / "value").write_text("stashed\n"); sh("git -c user.email=t@t -c user.name=t stash -q", cwd=LB)

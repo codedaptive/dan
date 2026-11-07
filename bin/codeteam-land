@@ -1418,6 +1418,23 @@ def unpushed(team, ex, branch):
     return [f for f in out(team.repo, "diff", "--name-only", base, branch).splitlines() if f]
 
 
+REVERT_SUBJECT = re.compile(r"^revert\((?P<zone>[^)]+)\): take (?P<sha>[0-9a-f]{7,40}) off exchange")
+
+
+def exchange_reverts(team, ex):
+    """[(revert sha, zone, reverted sha)] for the commits on exchange, not on integration before adopt (or anywhere
+    on exchange's first-parent line after it), that took unfinished work off exchange before the move (moot R-343:
+    subject `revert(<zone>): take <sha> off exchange ...`; [land] revert_pattern overrides)."""
+    rx = re.compile(team.c("revert_pattern", REVERT_SUBJECT.pattern))
+    out_ = []
+    for line in out(team.repo, "log", "--first-parent", "--format=%H %s", ex, "-n", "400").splitlines():
+        sha, subj = line.split(" ", 1)
+        m = rx.match(subj)
+        if m:
+            out_.append((sha, m["zone"], m["sha"]))
+    return out_
+
+
 def archive_stashes(team):
     """Every stash (the repository's one stash list, shared by its worktrees) kept as refs/archive/v2/stash/<n>
     before anything is retired: nothing in progress is lost (Bob, 2026-11-07). The stash list itself is left."""
@@ -1460,6 +1477,10 @@ def cmd_migrate(team, a):
               if out(w["path"], "status", "--porcelain", "--untracked-files=no")]
         for w in dl:
             print(f"  has uncommitted changes (a human decides): {w['path']}")
+        rv = exchange_reverts(team, ex)
+        print(f"\nunfinished work reverted off exchange, back as work orders (reverts step): {len(rv)}")
+        for sha, zone, orig in rv:
+            print(f"  {zone}: {orig[:10]} (reverted in {sha[:10]})")
         stashes = [l for l in out(team.repo, "stash", "list", "--format=%gd").splitlines() if l]
         print(f"\nstashes kept as archived branches at retire: {len(stashes)}")
         if kinds["other"]:
@@ -1533,6 +1554,28 @@ def cmd_migrate(team, a):
         print(f"registered {n} request worktree(s) as work orders; each pulls from {team.integration} (wo-pull); "
               f"{done} already on {team.integration} (retired at the retire step)")
         return
+    if a.step == "reverts":
+        bad, n = [], 0
+        for sha, zone, orig in exchange_reverts(team, ex):
+            wo = f"v2-reland-{zone}-{orig[:8]}"
+            if team.wo_file(wo).exists() or team.wo_file(wo).with_suffix(".landed.json").exists():
+                continue
+            cmd_wo_cut(team, argparse_ns(zone=zone if zone in team.zones else "orc", wo=wo, staff_as_orc=True))
+            rec = team.wo(wo)
+            env = dict(os.environ, GIT_AUTHOR_NAME="codeteam-land", GIT_COMMITTER_NAME="codeteam-land",
+                       GIT_AUTHOR_EMAIL="codeteam@local", GIT_COMMITTER_EMAIL="codeteam@local")
+            r = git(rec["tree"], "revert", "--no-edit", sha, check=False, env=env)
+            if r.returncode:
+                bad.append(f"{wo}: re-applying {orig[:10]} conflicts; the tree is left mid-revert for its lead")
+            else:
+                n += 1
+            team.notify(f"Coord-{zone}", "NOTE", f"{wo}: the work taken off exchange before the v5 move ({orig[:10]}) "
+                        f"is back in a work order tree, {rec['tree']}, unfinished as it was. Finish it there and land it "
+                        f"(codeteam-land land {wo}).")
+        print(f"{n} reverted item(s) back as work orders in progress")
+        for b in bad:
+            print(b)
+        sys.exit(REFUSED if bad else 0)
     if a.step == "retire":
         n = archive_stashes(team)
         if n:
@@ -1681,7 +1724,8 @@ def main(argv):
     p = sp.add_parser("promote"); p.add_argument("hash", nargs="?")
     p = sp.add_parser("service"); p.add_argument("action", choices=("install", "remove", "status"))
     sp.add_parser("full-suite")
-    p = sp.add_parser("migrate"); p.add_argument("step", choices=("plan", "check", "adopt", "lanes", "requests", "retire"))
+    p = sp.add_parser("migrate"); p.add_argument("step", choices=("plan", "check", "adopt", "lanes", "requests", "reverts",
+                                                                   "retire"))
     p.add_argument("--only", nargs="+", choices=("lane", "exchange", "integration", "done"))
     p.add_argument("--force-unchecked", action="store_true")
     a = ap.parse_args(argv)
