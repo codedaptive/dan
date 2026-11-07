@@ -22,6 +22,24 @@ if not top:
     sys.exit(f"worktree-create: {cwd} is not in a git worktree")
 common = Path(g("rev-parse", "--path-format=absolute", "--git-common-dir"))
 team = str(common).startswith(str(HOME / "devlop/.repos")) or str(Path(top).resolve()).startswith(str(HOME / "devlop")) and "/team-" in top
+# Branch flow v5 (Bob, 2026-11-06): a team whose manifest has [land] enabled = true cuts every work order tree
+# from integration's tip with codeteam-land, never from the session's own tree.
+manifest = os.environ.get("CODETEAM_MANIFEST", "")
+if team and manifest and os.path.exists(manifest):
+    import tomllib
+    try:
+        landing = (tomllib.load(open(manifest, "rb")).get("land") or {}).get("enabled")
+    except (OSError, ValueError):
+        landing = False
+    if landing:
+        zone = os.environ.get("CODETEAM_SESSION") or "orc"
+        r = subprocess.run([str(Path(__file__).resolve().parents[2] / "bin" / "codeteam-land"), manifest, "wo-cut",
+                            zone, name], capture_output=True, text=True)
+        if r.returncode:
+            sys.stderr.write(r.stderr)
+            sys.exit(f"worktree-create: codeteam-land wo-cut {zone} {name} failed")
+        print(r.stdout.strip().splitlines()[-1])
+        sys.exit(0)
 # A lead already in <lane>/requests/<x> spawning its own worktree agent: its sibling,
 # <lane>/requests/<name>, not <lane>/requests/requests/<name> (seen 2026-10-22).
 base = Path(top).parent

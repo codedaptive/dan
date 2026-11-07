@@ -94,6 +94,7 @@ check = "sh check.sh"
 test = "sh run-tests.sh {{zone}}"
 gates = ""
 seed_index = false
+interface = false
 notify = "echo {{kind}} {{to}} {{text}} >> {W / 'notify.log'}"
 ''')
 os.environ["GATE_LOG"] = str(W / "gate.log")

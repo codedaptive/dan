@@ -2583,10 +2583,19 @@ def walls_refusals(team_file, lanes, lane, paths, manifest=None) -> list[tuple[s
     return [(p, owner) for p in paths if (owner := lane_walls.refused_by(p, walls)) is not None]
 
 
+def refuse_if_landing(t, what):
+    """A team on branch flow v5 (manifest [land] enabled = true) lands with codeteam-land; v2's moves are off
+    (Bob, 2026-11-06; spec v5 §11 step 1)."""
+    if (t.m.get("land") or {}).get("enabled"):
+        sys.exit(f"{what} is off for this team: it lands with codeteam-land (spec v5). Queue a finished work order "
+                 f"with: codeteam-land {t.manifest} land <work order>")
+
+
 def cmd_push_up(t: Team, args):
     """Squash the lane's work for one feature into one commit on exchange (lab: base).
     First the walls check (ruling R-3): a lane that changes a path outside its walls is refused
     whole, --untested or not, with each path and its owner, before anything is written or posted."""
+    refuse_if_landing(t, "push-up")
     team = load_team(t, write=True)
     f = check_feature(args.feature)
     wt = lane_worktree(t, team, args.lane)
@@ -2671,6 +2680,7 @@ def cmd_sweep_accepted(t: Team, args):
 
 def cmd_pull_down(t: Team, args):
     """exchange (lab: base) -> lane; or, with -f, lane -> worker."""
+    refuse_if_landing(t, "pull-down")
     team = load_team(t)
     if args.feature:
         wt = unit_worktree(t, team, args.lane, check_feature(args.feature))
@@ -2781,6 +2791,7 @@ def cmd_ready(t: Team, args):
 
 def cmd_integrate(t: Team, args):
     """Squash a settled set of features from exchange into one commit on integration."""
+    refuse_if_landing(t, "integrate")
     team = load_team(t, write=True)
     iw, ew = tier_worktree(t, "integration"), tier_worktree(t, "exchange")
     require_clean(iw)

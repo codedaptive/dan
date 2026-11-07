@@ -42,8 +42,10 @@ if sys.version_info < (3, 11):
 
 import tomllib
 
-CLASSES = ("full", "post", "pre", "dev")          # start order: a class earlier here is offered a start first
-SHARES = {"full": (1, 1), "post": (1, 2), "pre": (1, 2), "dev": (1, 0)}   # (guaranteed, ceiling); ceiling 0 = none
+# "land": the landing gate's tests (codeteam-land, spec v5 §4): offered a start before every other class, with a
+# guaranteed share; leads' own runs wait behind it (Bob, 2026-11-06).
+CLASSES = ("land", "full", "post", "pre", "dev")  # start order: a class earlier here is offered a start first
+SHARES = {"land": (2, 0), "full": (1, 1), "post": (1, 2), "pre": (1, 2), "dev": (1, 0)}   # (guaranteed, ceiling); 0 = none
 DEFAULT_BUDGET = 6
 DEFAULT_TIMEOUT = 5400                  # zone-tool test's own default; added to a child's flags when absent
 # A run job's own timeout is enforced by its zone-tool; a pid still alive this long after it is a stuck one.
@@ -500,7 +502,7 @@ class Runner:
             return cfg.slot_cost
         rows = self.history.recent(hkey(job))
         if not rows:
-            return 4 if job["class"] == "full" else 1
+            return 4 if job["class"] in ("full", "land") else 1
         ratio = median(r["cpu_seconds"] / max(r["wall_seconds"], 1) for r in rows)
         return max(1, min(cfg.budget, ratio))
 

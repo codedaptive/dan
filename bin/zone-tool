@@ -739,7 +739,7 @@ def cmd_test_one(args):
 # The build queue: `zone-tool job submit` hands a test run to the runner (bin/codeteam-buildq), which starts it
 # when its class's share and the machine allow. Every job is one file, Q/<ticket>.json; the submitter, the
 # waiters and the runner each change it only while holding Q/.lock, so none overwrites another's change.
-CLASSES = ("full", "post", "pre", "dev")
+CLASSES = ("land", "full", "post", "pre", "dev")
 TICKET = _re.compile(r"[0-9]{8}-[0-9]{6}-[0-9a-f]{6}")
 HERE = Path(__file__).resolve().parent
 # What a reader needs of a job file: a file in Q that lacks any of these is not one of ours, and is skipped.
@@ -906,7 +906,7 @@ def parse_submit(args):
     except (StopIteration, ValueError):
         usage_error("zone-tool job submit: an option is missing its value")
     if not o["cmd"] or o["class"] not in CLASSES:
-        usage_error("usage: zone-tool job submit --class full|post|pre|dev [--wait SECONDS|auto] [--key T] [--salt T] "
+        usage_error("usage: zone-tool job submit --class land|full|post|pre|dev [--wait SECONDS|auto] [--key T] [--salt T] "
                     "[--scope DIR] [--timeout S] [--cached] [--single] -- <command>")
     return o
 
