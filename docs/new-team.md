@@ -114,9 +114,22 @@ Write the exact commands, per port, in the product notes' "Test calls" table, in
 - The harness rule is in every role file (codeteam adds it); Bob's specs are fixed (clarify, never change).
 - Models from the roster (the manifest's `orc_model`, `lane_model` and the product's `[models]`).
 
+## 10a. Branch flow v5: every team lands (Bob, 2026-11-06)
+
+A new team starts on branch flow v5 (`docs/design/SPEC-branch-flow-v5.md`), never on exchange and push-up:
+
+- The manifest has `[land] enabled = true`, the zones, and a full-suite tier: `[land.validate]` with `local = true`,
+  `path = "<worktree_root>/land/validate"` and the repo's whole suite as `suite` (moot alone uses alphallm,
+  `[land.alphallm]`).
+- `codeteam-land <manifest> install-hook` (integration and base change only by landing), `alpha-install` (the
+  validation clone), `service install` (the standing queue runner).
+- No standing lane worktrees: coordinators work in `workcrews/<lane>`; every lead's tree is cut from integration.
+- The orchestrator's and designer's own edits land as `orc` work orders.
+
 ## 11. Before unhalting
 
 Run `codeteam-check-team <name>`: it checks every step above that a machine can check (build settings, ignores,
-make targets, the catalog install, skills, hooks, MCP, a designer, the plugin) and lists what to fix. Then one
-request end to end on a throwaway feature: a lead in its own worktree, warm in seconds, tests through
-`zone-test-one`, accept, push-up, Kong's review. Then remove `team/HALTED` and `codeteam2 up`.
+make targets, the catalog install, skills, hooks, MCP, a designer, the plugin, the v5 hook, queue runner and
+full-suite tier) and lists what to fix. Then one work order end to end on a throwaway change: a lead in its own tree
+cut from integration, warm in seconds, `codeteam-land land`, the gate, Kong's verdict, the landing, the full suite
+green. Then remove `team/HALTED` and `codeteam2 up`.

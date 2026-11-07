@@ -530,6 +530,8 @@ class Team:
     def assistant_cwd(self, name) -> Path:
         if not self.managed(name) or not self.tier_of(name):
             return self.assistant_home(name)
+        if (self.m.get("land") or {}).get("enabled") and self.tier_of(name) in ("exchange", "integration"):
+            return self.session_dir(name)      # v5: those checkouts are retired; Kong reads diffs by command
         return self.tier_wt(self.tier_of(name))
 
     def session_dir(self, name):
@@ -1206,7 +1208,10 @@ def landing_promotion(t):
             f"3. Kong down (told after 30 min): `{L} land-one <wo> --skip-review`; the gate still runs and the log says so.\n"
             f"4. alphallm runs the full suite after each landing. A red result is bisected and the culprit reverted as "
             f"a landing of its own; you and the user are told.\n"
-            f"5. Promote: `{L} promote` takes the newest hash alphallm passed to `{t.base}`, and nothing else.")
+            f"5. Promote: `{L} promote` takes the newest hash the full suite passed to `{t.base}`, and nothing else.\n"
+            f"6. Your own edits and the designer's (docs, rulings, specs) land like any change: `{L} wo-cut orc <name>`, "
+            f"edit and commit in that tree, `{L} land <name>`. Nobody commits on `{t.base}` or `{t.integration}` "
+            "directly; the guard refuses it.")
 
 
 def promotion_text(t):
@@ -1238,11 +1243,16 @@ def folders_section(t, team, name):
     tier = t.tier_of(name)
     if not tier and name in t.assistants:
         rows.append((t.assistant_home(name), "Your checkout: your own home."))
+    elif tier and landing(t) and tier in ("exchange", "integration"):
+        rows.append((t.session_dir(name), "Your folder. There is no exchange or integration checkout (spec v5): "
+                                          "read a work order's diff with the command its REQUEST gives."))
     elif tier:
         others = [t.display(x) for x in t.staff() if x != name and t.tier_of(x) == tier]
         shared = f" Shared with {', '.join(others)}." if others else ""
         rows.append((t.tier_wt(tier), f"Your checkout, on `{t.tier_branch(tier)}`.{shared}"))
-        if tier == "design" and (name == "orc" or t.assistants.get(name, {}).get("role") == "designer"):
+        if tier == "design" and (name == "orc" or t.assistants.get(name, {}).get("role") == "designer") and landing(t):
+            rows.append((t.root / "wo", "Every work order tree; yours to read, and `orc` ones to work in"))
+        elif tier == "design" and (name == "orc" or t.assistants.get(name, {}).get("role") == "designer"):
             for low in t.tiers()[1:]:
                 rows.append((t.tier_wt(low), f"The `{t.tier_branch(low)}` checkout; yours to work in when needed"))
             rows.append((t.root / "workcrews", "Every lane and worker checkout; yours to work in when needed"))
@@ -1330,13 +1340,19 @@ def render_roles(t, team):
         if not tpl.exists():
             tpl = ROLES_DIR / "assistant.md"
         tier = t.tier_of(n)
+        extra = ""
+        if landing(t) and a.get("role") == "designer":
+            L = f"codeteam-land {t.manifest}"
+            extra = (f"\n\n## Committing (spec v5)\n\nYour documents land like any change: `{L} wo-cut orc <name>`, "
+                     f"edit and commit in that tree, `{L} land <name>`. Nobody commits on `{t.base}` or "
+                     f"`{t.integration}` directly; the guard refuses it.\n")
         (outd / f"{n}.md").write_text(render(tpl.read_text(), {
             **common, "name": n, "job": a.get("job", ""),
             "cwd": t.assistant_cwd(n), "channel": t.assistant_channel(n),
             "assistant_link_rows": "\n".join(
                 f"| `{o}` | `{t.assistant_link_channel(n, o)}` | `{t.cmd('say')} link:{o} {n} <TYPE> <TO> <text>` |"
                 for o in t.assistant_links(n)) or "| - | - | - |",
-            "branch": t.tier_branch(tier) if tier else "its own"}))
+            "branch": t.tier_branch(tier) if tier else "its own"}) + extra)
     for n, r in lanes.items():
         role = r["role"]
         tpl = ROLES_DIR / ("lane-owner.md" if role == "owner" else f"{role}.md")
@@ -4436,9 +4452,16 @@ def sweep_landed_worktrees(t: Team, team, dry_run: bool, only_lane: str = ""):
     def lane_head(n):
         return subprocess.run(["git", "-C", str(lane_wt(t, n, team["lanes"][n])), "rev-parse", "HEAD"],
                               capture_output=True, text=True).stdout.strip()
+    land_trees = set()
+    if landing(t):              # v5: a registered work order tree goes when it lands (codeteam-land), not here
+        for f in (t.root / "land" / "wo").glob("*.json"):
+            try:
+                land_trees.add(str(Path(json.loads(f.read_text())["tree"]).resolve()))
+            except (OSError, ValueError, KeyError):
+                pass
     def removable(tr):
         path = Path(tr.get("worktree", "")); rp = str(path.resolve()) if path.is_dir() else ""
-        if not rp or rp in standing or tr.get("locked"):
+        if not rp or rp in standing or rp in land_trees or tr.get("locked"):
             return None
         branch = str(tr.get("branch", "")).removeprefix("refs/heads/")
         if branch.startswith(("snap/", "pin/", "lane/")):

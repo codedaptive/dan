@@ -132,6 +132,24 @@ def check(team):
     say("designer" in roles, "a designer", "add an assistant with role = \"designer\"")
     say(None, f"orchestrator {m.get('orc_model')}, lanes {m.get('lane_model')}")
 
+    # branch flow v5 (Bob, 2026-11-06): a team with [land] enabled lands with codeteam-land
+    land = m.get("land") or {}
+    if land.get("enabled"):
+        hook = git(repo, "config", "--get", "hook.codeteam-land.command")
+        say(bool(hook) and Path(hook).exists(), "v5: the landing guard hook is installed", "codeteam-land <m> install-hook")
+        r = subprocess.run(["launchctl", "print", f"gui/{os.getuid()}/com.bob.codeteam-land.{team}"],
+                           capture_output=True, text=True)
+        say(r.returncode == 0, "v5: queue-run runs (launchd)", "codeteam-land <m> service install")
+        say(bool(land.get("alphallm") or land.get("validate")), "v5: a full-suite tier ([land.alphallm] or [land.validate])")
+        integ = land.get("integration") or (m.get("base") if m.get("mode") == "lab" else m.get("integration", "integration"))
+        holders = [l for l in git(repo, "worktree", "list", "--porcelain").split("\n\n") if f"branch refs/heads/{integ}" in l]
+        say(all(f"worktree {repo}" in h for h in holders), f"v5: {integ} is checked out nowhere but the base checkout")
+        standing = [l for l in git(repo, "worktree", "list", "--porcelain").splitlines()
+                    if l.startswith("branch refs/heads/" + m.get("lane_branch_prefix", "lane/"))]
+        say(not standing, "v5: no standing lane worktrees", "codeteam-land <m> migrate retire")
+    else:
+        say(None, "branch flow: v2 (push-up)")
+
     # plugin and halt
     plug = HOME / ".config" / "herdr" / "plugins" / "config" / "codeteam.v2" / "teams.toml"
     say(f"teams/{team}.toml" in (plug.read_text() if plug.exists() else ""), "herdr plugin lists the team")

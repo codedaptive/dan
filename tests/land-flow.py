@@ -190,7 +190,10 @@ r = sh("git update-ref refs/heads/integration main", check=False)
 t("a direct move of integration is refused by the hook", r.returncode != 0 and integ("A/value") == "16", r.stderr)
 r = sh("git branch -f integration main", check=False)
 t("so is git branch -f", r.returncode != 0 and integ("A/value") == "16")
-t("an ordinary commit elsewhere is not slowed or refused", sh("git commit -q --allow-empty -m x", check=False).returncode == 0)
+t("base (main) is guarded too: a direct commit on it is refused", sh("git -c user.email=t@t -c user.name=t commit -q --allow-empty -m direct",
+                                                                    check=False).returncode != 0)
+t("an ordinary commit in a work order tree is not refused",
+  sh("git -c user.email=t@t -c user.name=t commit -q --allow-empty -m x", cwd=cut("C", "plain"), check=False).returncode == 0)
 r = land("revert", "w4"); kong("revert-w4"); land("queue-run", "--once")
 t("revert lands as a landing of its own and restores the value", integ("B/value") == "14" and integ("A/value") == "16",
   (r.stdout, r.stderr, integ("B/value")))

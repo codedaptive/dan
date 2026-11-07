@@ -83,7 +83,11 @@ class Team:
         m = tomllib.loads(self.manifest.read_text())
         self.m = m
         self.repo = Path(os.path.expanduser(m["repo"])).resolve()
-        self.integration = m.get("integration", "integration")
+        # A lab team (mode = "lab": lanes push straight to base) lands on base itself: base is its integration.
+        self.lab = m.get("mode") == "lab"
+        self.integration = (m.get("land") or {}).get("integration") or (m.get("base", "main") if self.lab
+                                                                       else m.get("integration", "integration"))
+        self.exchange = m.get("exchange") or (self.integration if self.lab else "exchange")
         name = self.manifest.stem
         self.root = Path(os.path.expanduser(m.get("worktree_root") or f"~/devlop/team-{name}")).resolve()
         self.cfg = m.get("land", {})
@@ -416,12 +420,36 @@ class Lock:
         fcntl.flock(self.f, fcntl.LOCK_UN)
 
 
+def integration_holders(team):
+    """Worktrees that have integration checked out (a lab team's base checkout may: it is on base)."""
+    paths, cur = [], None
+    for line in out(team.repo, "worktree", "list", "--porcelain").splitlines():
+        if line.startswith("worktree "):
+            cur = line[9:]
+        elif line == f"branch refs/heads/{team.integration}":
+            paths.append(cur)
+    return paths
+
+
+def move_integration(team, tip, base):
+    """Integration to tip. Where the base checkout has it checked out (a lab team), a fast-forward merge there
+    keeps that checkout in step; anywhere else a plain ref update (no tree has it checked out)."""
+    if any(Path(h).resolve() == team.repo for h in integration_holders(team)):
+        r = git(team.repo, "merge", "--ff-only", "-q", tip, check=False)
+        if r.returncode:
+            die(f"{team.integration} is checked out in {team.repo} and could not fast-forward (uncommitted changes in "
+                f"the same files?): {r.stderr.strip()[:300]}", 1)
+    else:
+        git(team.repo, "update-ref", f"refs/heads/{team.integration}", tip, base)
+
+
 def landing_tree(team):
     """The one landing tree, on branch land/tree, reset to integration's tip with everything but the build caches
     removed (so no record survives from an earlier landing)."""
     lt = team.landing
-    if f"branch refs/heads/{team.integration}\n" in out(team.repo, "worktree", "list", "--porcelain") + "\n":
-        die(f"{team.integration} is checked out in a worktree; only the landing tool moves it (spec v5 §2)")
+    holders = integration_holders(team)
+    if [h for h in holders if Path(h).resolve() != team.repo]:
+        die(f"{team.integration} is checked out in {', '.join(holders)}; only the landing tool moves it (spec v5 §2)")
     if not lt.exists():
         git(team.repo, "worktree", "add", "-q", "-B", "land/tree", str(lt), team.integration)
     git(lt, "merge", "--abort", check=False)
@@ -447,7 +475,7 @@ def squash(team, lt, rec):
     return True
 
 
-def gate(team, lt, zones):
+def gate(team, lt, zones, cls="land"):
     """The gate on the landing tree as it is: the whole-repo type check, every reached zone's tests, the repo's own
     gates. Returns (ok, lines)."""
     lines = []
@@ -457,18 +485,14 @@ def gate(team, lt, zones):
         check = default_check(lt)
     if check:
         steps.append(("type check", check))
-    tmpl = team.c("test", "make --no-print-directory zone-test-one DIR={dir} CLASS=land")
-    tests = [(f"tests {z} ({d})", tmpl.format(dir=shlex.quote(d), zone=shlex.quote(z)))
+    tmpl = team.c("test", "make --no-print-directory zone-test-one DIR={dir} CLASS={cls}")
+    tests = [(f"tests {z} ({d})", tmpl.format(dir=shlex.quote(d), zone=shlex.quote(z), cls=cls))
              for z in zones for d in team.zones[z]]
     gates = team.c("gates", None)
     if gates is None and run(lt, "make", "-n", "check-gates", check=False).returncode == 0:
         gates = "make --no-print-directory check-gates"
     after = [("repo gates", gates)] if gates else []
-    env = dict(os.environ)
-    env.update({k: os.path.expanduser(str(v)) for k, v in team.m.get("env", {}).items()})
-    env.update({"MAKEFILES": str(HERE.parent / "zone" / "zone.mk"), "CODETEAM_HOME": str(HERE.parent),
-                "ZONE_TEST_ONE_FLAGS": "--timeout 5400", "ZONE_TEST_FLAGS": "--timeout 5400",
-                "ZONE_CHECK": "0", "CODETEAM_LANDING": "1", "CODETEAM_MANIFEST": str(team.manifest)})
+    env = team_env(team)
     # The type check first and alone; then every reached zone's tests at once (the build queue decides how many run;
     # one build per worktree and port, so a zone's ports still queue behind each other); then the repo's gates.
     for group in (steps, tests, after):
@@ -485,6 +509,17 @@ def gate(team, lt, zones):
         if failed:
             return False, lines
     return True, lines
+
+
+def team_env(team):
+    """The environment the gate and the local full suite run in: the team's [env], codeteam's zone.mk, no record
+    answers, and zone-tool's guards standing aside (the tool runs its own type check)."""
+    env = dict(os.environ)
+    env.update({k: os.path.expanduser(str(v)) for k, v in team.m.get("env", {}).items()})
+    env.update({"MAKEFILES": str(HERE.parent / "zone" / "zone.mk"), "CODETEAM_HOME": str(HERE.parent),
+                "ZONE_TEST_ONE_FLAGS": "--timeout 5400", "ZONE_TEST_FLAGS": "--timeout 5400",
+                "ZONE_CHECK": "0", "CODETEAM_LANDING": "1", "CODETEAM_MANIFEST": str(team.manifest)})
+    return env
 
 
 def default_check(lt):
@@ -595,7 +630,7 @@ def finish(team, lt, base, stacked, marks, lines, skip_review):
     """Integration moves to the landing tree's tip (the hook admits it: every commit carries the trailer). Each work
     order is recorded with its own commit; its tree goes."""
     tip = marks[-1]
-    git(team.repo, "update-ref", f"refs/heads/{team.integration}", tip, base)
+    move_integration(team, tip, base)
     prev = base
     for (p, e, recs), mark in zip(stacked, marks):
         for r in recs:
@@ -615,7 +650,7 @@ def finish(team, lt, base, stacked, marks, lines, skip_review):
     for z in reached:
         team.notify(f"Coord-{z}", "NOTE", f"Landed on {team.integration} at {tip[:10]}: {', '.join(landed)}. "
                                           "It reaches your zone: pull (wo-pull) when ready.")
-    if team.cfg.get("alphallm"):
+    if alpha_cfg(team):
         (team.dir / "alpha-latest").write_text(tip + "\n")
         subprocess.Popen([sys.executable, __file__, str(team.manifest), "alpha-run"], stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, start_new_session=True)
@@ -674,9 +709,27 @@ def clean_idle(team):
             team.save_wo(rec)
 
 
+def halted(team):
+    return (team.root / "team" / "HALTED").exists()
+
+
+
+def cmd_full_suite(team, a):
+    """The whole suite in the current tree: the type check, every zone's tests (class `full`), the repo's gates.
+    The default full-suite tier for a team without alphallm."""
+    ok, lines = gate(team, os.getcwd(), sorted(team.zones), cls="full")
+    print("\n".join(lines))
+    sys.exit(0 if ok else 1)
+
+
 def cmd_queue_run(team, a):
     last_house = last_clean = 0
     while True:
+        if halted(team):                 # a halted team lands nothing (Bob's halt stops the machinery too)
+            if a.once:
+                return
+            time.sleep(30)
+            continue
         if a.once or time.time() - last_house > 60:
             last_house = time.time()
             kong_late(team)
@@ -768,7 +821,18 @@ rm -f "$log"
 
 
 def alpha_cfg(team):
-    a = team.cfg.get("alphallm") or {}
+    """The full-suite tier: [land.alphallm] (moot: a second machine) or [land.validate] (every other team: a clone on
+    this machine, `local = true`, its suite run at the build queue's `full` class)."""
+    a = team.cfg.get("alphallm") or team.cfg.get("validate") or {}
+    if not a and team.c("enabled", False):
+        # A landing team with no tier named: the whole gate over every zone, in a clone of its own on this machine,
+        # at the build queue's `full` class (spec v5 §7 without a second machine).
+        a = {"local": True, "path": str(team.dir / "validate"), "toolchain": ["true"],
+             "suite": f"{sys.executable} {Path(__file__).resolve()} {team.manifest} full-suite"}
+    if a.get("local") and not a.get("host"):
+        a = {**a, "host": "local"}
+    if a.get("local") and a.get("path"):
+        a = {**a, "path": os.path.expanduser(a["path"])}
     if not a.get("host") or not a.get("path") or not a.get("suite"):
         return None
     return a
@@ -794,7 +858,9 @@ def ssh(a, cmd, timeout=None):
 
 def cmd_alpha_install(team, args):
     a = alpha_cfg(team) or die("no [land.alphallm] host, path and suite in the manifest")
-    if a.get("local"):                               # tests: the "host" is a second clone on this machine
+    if a.get("local"):                               # a clone on this machine (tests, and teams without alphallm)
+        if not Path(a["path"], ".git").exists():
+            git(team.repo, "clone", "-q", "--shared", "--no-checkout", str(team.repo), a["path"])
         Path(a["path"], ".git", "land-check").write_text(REMOTE_CHECK)
         print(f"installed land-check in {a['path']}")
         return
@@ -821,7 +887,7 @@ def alpha_check(team, a, h):
             if a.get("local"):
                 cmd = cmd.replace("~/bin/land-check", "sh .git/land-check", 1)
                 r = subprocess.run(cmd, shell=True, capture_output=True, text=True,
-                                   env=dict(os.environ, **a.get("remote_env", {})), timeout=int(a.get("timeout_s", 14400)))
+                                   env=dict(team_env(team), **a.get("remote_env", {})), timeout=int(a.get("timeout_s", 14400)))
             else:
                 r = ssh(a, cmd, timeout=int(a.get("timeout_s", 14400)) + 600)
             line = (r.stdout.strip().splitlines() or [""])[-1]
@@ -946,6 +1012,11 @@ def cmd_promote(team, args):
         die(f"the base checkout {team.repo} has uncommitted changes")
     git(team.repo, "merge", "--ff-only", "-q", h)
     team.log({"time": now(), "promote": h, "to": base})
+    msg = f"{base} promoted to {h[:10]} (green on the full suite)."
+    team.notify(team.c("orchestrator", "orc"), "PUSHED", msg)
+    for name, a in (team.m.get("assistants") and {x.get("name"): x for x in team.m["assistants"]} or {}).items():
+        if (a.get("role") or name or "").lower() == "backporter":
+            team.notify(name, "PUSHED", msg + " Ship it: your EE checks on the new tip, then push it to GitHub.")
     print(f"promoted {h[:10]} to {base}")
 
 
@@ -953,7 +1024,7 @@ def cmd_promote(team, args):
 
 def v2_layout(team):
     """What a v2 team has: the exchange branch, the lane branches, and every worktree sorted by its v2 role."""
-    ex = team.m.get("exchange", "exchange")
+    ex = team.exchange
     prefix = team.m.get("lane_branch_prefix", "lane/")
     wts, cur = [], {}
     for line in out(team.repo, "worktree", "list", "--porcelain").splitlines() + [""]:
@@ -968,6 +1039,9 @@ def v2_layout(team):
     root = str(team.root) + "/"
     kinds = {"exchange": [], "integration": [], "lane": [], "request": [], "other": []}
     for w in wts:
+        if Path(w["path"]).resolve() == team.repo:
+            kinds["other"].append(w)             # the base checkout: never retired
+            continue
         rel = w["path"][len(root):] if w["path"].startswith(root) else None
         b = w.get("branch", "")
         if b == ex:
@@ -976,8 +1050,8 @@ def v2_layout(team):
             kinds["integration"].append(w)
         elif b.startswith(prefix) and rel and rel.startswith("workcrews/"):
             kinds["lane"].append(w)
-        elif rel and "/requests/" in rel:
-            w["zone"] = rel.split("/")[1]
+        elif rel and ("/requests/" in rel or (rel.startswith("workcrews/") and b.startswith("unit/"))):
+            w["zone"] = rel.split("/")[1]       # a lead's request worktree, or a v1 unit worktree
             kinds["request"].append(w)
         elif rel and (rel.startswith("land/") or rel.startswith("wo/")):
             continue
@@ -1006,8 +1080,9 @@ def cmd_migrate(team, a):
               f"{out(team.repo, 'rev-list', '--count', f'{team.integration}..{ex}')} commits on exchange not on integration; "
               f"{out(team.repo, 'rev-list', '--count', f'{ex}..{team.integration}')} on integration not on exchange")
         print(f"step 2 (full suite on exchange's tip): {green[-1]['result'] if green else 'not run'}")
-        for c in out(team.repo, "rev-list", "--no-merges", f"{ex}..{team.integration}").split():
-            print(f"  on integration, not on exchange (put it on exchange before adopt): "
+        for c in dict.fromkeys(out(team.repo, "rev-list", "--no-merges", f"{ex}..{team.integration}").split() +
+                               out(team.repo, "rev-list", "--no-merges", f"{ex}..{team.m.get('base', 'main')}").split()):
+            print(f"  on integration or base, not on exchange (put it on exchange before adopt): "
                   f"{out(team.repo, 'log', '-1', '--format=%h %s', c)}")
         print(f"\nlanes with finished, unpushed work (step 4: each becomes a work order tree):")
         n = 0
@@ -1038,7 +1113,9 @@ def cmd_migrate(team, a):
             die("--force-unchecked is for the throwaway dry run only (CODETEAM_LAND_DRYRUN=1)")
         if not (a.force_unchecked or any(r["hash"] == ex_tip and r["result"] == "pass" for r in results(team))):
             die(f"exchange's tip {ex_tip[:10]} has no passing full-suite run (migrate check); it is not adopted")
-        behind = out(team.repo, "rev-list", "--no-merges", f"{ex}..{team.integration}").split()
+        base_ref = team.m.get("base", "main")
+        behind = list(dict.fromkeys(out(team.repo, "rev-list", "--no-merges", f"{ex}..{team.integration}").split() +
+                                    out(team.repo, "rev-list", "--no-merges", f"{ex}..{base_ref}").split()))
         ex_tree = out(team.repo, "rev-parse", f"{ex}^{{tree}}")
 
         def already_on_exchange(c):   # merging it into exchange changes nothing
@@ -1046,7 +1123,7 @@ def cmd_migrate(team, a):
             return r.returncode == 0 and r.stdout.split()[0] == ex_tree
         lost = [c for c in behind if not already_on_exchange(c)]
         if lost:
-            die(f"integration has {len(lost)} commit(s) exchange lacks; adopting would drop them:\n  " +
+            die(f"integration or {base_ref} has {len(lost)} commit(s) exchange lacks; adopting would drop them:\n  " +
                 "\n  ".join(out(team.repo, "log", "-1", "--format=%h %s", c) for c in lost) +
                 f"\nPut them on {ex} first (cherry-pick in the exchange worktree), then check and adopt.")
         if kinds["integration"]:
@@ -1080,20 +1157,27 @@ def cmd_migrate(team, a):
             print(b)
         sys.exit(REFUSED if bad else 0)
     if a.step == "requests":
-        n = 0
+        n = done = 0
         for w in kinds["request"]:
             wo = Path(w["path"]).name
             if team.wo_file(wo).exists() or not w.get("branch"):
                 continue
+            if not unpushed(team, team.integration, w["branch"]) and \
+                    not out(w["path"], "status", "--porcelain", "--untracked-files=no"):
+                done += 1                    # its work is already on integration: retired, not registered
+                continue
             team.save_wo({"wo": wo, "zone": w["zone"], "tree": w["path"], "branch": w["branch"], "cut": now(),
                           "migrated": "v2 request worktree", "base": out(w["path"], "merge-base", "HEAD", team.integration)})
             n += 1
-        print(f"registered {n} request worktree(s) as work orders; each pulls from {team.integration} (wo-pull)")
+        print(f"registered {n} request worktree(s) as work orders; each pulls from {team.integration} (wo-pull); "
+              f"{done} already on {team.integration} (retired at the retire step)")
         return
     if a.step == "retire":
-        only = set(a.only or ["lane", "exchange", "integration"])
+        only = set(a.only or ["lane", "exchange", "integration", "done"])
+        kinds["done"] = [w for w in kinds["request"] if w.get("branch") and not team.wo_file(Path(w["path"]).name).exists()
+                         and not unpushed(team, team.integration, w["branch"])]
         left = []
-        for kind in ("lane", "exchange", "integration"):
+        for kind in ("lane", "exchange", "integration", "done"):
             if kind not in only:
                 continue
             for w in kinds[kind]:
@@ -1108,43 +1192,103 @@ def cmd_migrate(team, a):
         print("retired; branches archived under refs/archive/v2/")
         sys.exit(REFUSED if left else 0)
 
+
+# ---------------------------------------------------------------- the standing queue runner (launchd)
+
+def plist_path(team):
+    return Path.home() / "Library" / "LaunchAgents" / f"com.bob.codeteam-land.{team.manifest.stem}.plist"
+
+
+def cmd_service(team, a):
+    """install: a launchd job that keeps `queue-run` going for this team (restarted if it dies; idle while the team
+    is halted); remove; status."""
+    label = f"com.bob.codeteam-land.{team.manifest.stem}"
+    p = plist_path(team)
+    uid = os.getuid()
+    if a.action == "install":
+        log = team.dir / "queue-run.log"
+        p.write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>{label}</string>
+  <key>ProgramArguments</key><array>
+    <string>{sys.executable}</string><string>{Path(__file__).resolve()}</string>
+    <string>{team.manifest}</string><string>queue-run</string></array>
+  <key>EnvironmentVariables</key><dict>
+    <key>PATH</key><string>{Path.home() / '.cargo' / 'bin'}:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>KeepAlive</key><true/>
+  <key>RunAtLoad</key><true/>
+  <key>ProcessType</key><string>Background</string>
+  <key>StandardOutPath</key><string>{log}</string>
+  <key>StandardErrorPath</key><string>{log}</string>
+</dict></plist>
+""")
+        subprocess.run(["launchctl", "bootout", f"gui/{uid}/{label}"], capture_output=True)
+        r = subprocess.run(["launchctl", "bootstrap", f"gui/{uid}", str(p)], capture_output=True, text=True)
+        if r.returncode:
+            die(f"launchctl bootstrap failed: {r.stderr.strip()}", 1)
+        print(f"installed {label}: queue-run for {team.manifest.stem}, log {log}")
+    elif a.action == "remove":
+        subprocess.run(["launchctl", "bootout", f"gui/{uid}/{label}"], capture_output=True)
+        p.unlink(missing_ok=True)
+        print(f"removed {label}")
+    else:
+        r = subprocess.run(["launchctl", "print", f"gui/{uid}/{label}"], capture_output=True, text=True)
+        state = next((l.strip() for l in r.stdout.splitlines() if l.strip().startswith("state =")), "not loaded")
+        print(f"{label}: {state}{' (team halted: idle)' if halted(team) else ''}")
+
 # ---------------------------------------------------------------- the hook
 
 HOOK = r'''#!/bin/sh
-# codeteam-land (Bob, 2026-11-06): integration changes only by a landing. Fires on every ref update in every
-# worktree: anything that is not refs/heads/INTEGRATION returns at once.
+# codeteam-land (Bob, 2026-11-06; spec v5): the guarded branches (integration, and base where promote moves it)
+# change only by a landing. Installed as a config hook (hook.codeteam-land.*), so it runs even where a repo sets
+# core.hooksPath. Fires on every ref update in every worktree: anything else returns at once.
 [ "$1" = "prepared" ] || exit 0
 input=$(cat)
-case "$input" in *refs/heads/INTEGRATION*) ;; *) exit 0;; esac
+case "$input" in GUARD_CASE) ;; *) exit 0;; esac
 echo "$input" | while read -r old new ref; do
-  [ "$ref" = "refs/heads/INTEGRATION" ] || continue
-  case "$new" in 0000000000000000000000000000000000000000) echo "integration cannot be deleted" >&2; exit 1;; esac
+  case " GUARDED " in *" $ref "*) ;; *) continue;; esac
+  case "$new" in 0000000000000000000000000000000000000000) echo "$ref cannot be deleted" >&2; exit 1;; esac
   # A caller that gives no expected old value shows zeros here: read the ref itself (not yet moved in "prepared").
   case "$old" in 0000000000000000000000000000000000000000)
-    old=$(git rev-parse -q --verify "refs/heads/INTEGRATION") || continue;; esac
+    old=$(git rev-parse -q --verify "$ref") || continue;; esac
   adopt="$(git rev-parse --git-common-dir)/codeteam-adopt"
   [ -f "$adopt" ] && [ "$(cat "$adopt")" = "$new" ] && continue      # codeteam-land migrate adopt (spec §11 step 3)
   git merge-base --is-ancestor "$old" "$new" || {
-    echo "refused: integration only moves forward, by a landing (spec v5)." >&2; exit 1; }
+    echo "refused: $ref only moves forward, by a landing (spec v5)." >&2; exit 1; }
   for c in $(git rev-list --first-parent "$old..$new"); do
-    git log -1 --format=%B "$c" | grep -qx "Landed-By: codeteam land-one" || {
-      echo "refused: $c is not a landing. integration changes only through codeteam-land (spec v5)." >&2; exit 1; }
+    git log -1 --format=%B "$c" | grep -qx "Landed-By: codeteam land-one" && continue
+    case " ALLOWED " in *" $(git log -1 --format=%cn "$c") "*) continue;; esac
+    echo "refused: $c is not a landing. $ref changes only through codeteam-land (spec v5)." >&2; exit 1
   done
 done
 '''
 
 
+def guarded_refs(team):
+    refs = [f"refs/heads/{team.integration}"]
+    base = team.m.get("base", "main")
+    if team.c("guard_base", True) and base != team.integration:
+        refs.append(f"refs/heads/{base}")
+    return refs
+
+
 def cmd_install_hook(team, a):
     common = Path(out(team.repo, "rev-parse", "--path-format=absolute", "--git-common-dir"))
-    hooks = git(team.repo, "config", "--get", "core.hooksPath", check=False).stdout.strip()
-    hd = Path(hooks).expanduser() if hooks else common / "hooks"
-    hd.mkdir(parents=True, exist_ok=True)
-    h = hd / "reference-transaction"
-    if h.exists() and "codeteam-land" not in h.read_text():
-        die(f"{h} exists and is not codeteam's; chain it by hand")
-    h.write_text(HOOK.replace("INTEGRATION", team.integration))
+    h = common / "codeteam-land-guard"
+    refs = guarded_refs(team)
+    allowed = " ".join(team.c("allow_committers", []))
+    text = (HOOK.replace("GUARD_CASE", "|".join(f"*{r}*" for r in refs))
+            .replace("GUARDED", " ".join(refs)).replace("ALLOWED", allowed))
+    h.write_text(text)
     h.chmod(0o755)
-    print(f"installed {h}")
+    git(team.repo, "config", "--local", "hook.codeteam-land.event", "reference-transaction")
+    git(team.repo, "config", "--local", "hook.codeteam-land.command", str(h))
+    old = common / "hooks" / "reference-transaction"
+    if old.exists() and "codeteam-land" in old.read_text():
+        old.unlink()                                  # the first version's file hook
+    print(f"installed {h} (config hook) guarding {', '.join(refs)}" + (f"; direct commits allowed for: {allowed}" if allowed else ""))
 
 
 # ---------------------------------------------------------------- main
@@ -1171,15 +1315,18 @@ def main(argv):
     sp.add_parser("alpha-install"); sp.add_parser("alpha-run")
     p = sp.add_parser("alpha-bisect"); p.add_argument("hash")
     p = sp.add_parser("promote"); p.add_argument("hash", nargs="?")
+    p = sp.add_parser("service"); p.add_argument("action", choices=("install", "remove", "status"))
+    sp.add_parser("full-suite")
     p = sp.add_parser("migrate"); p.add_argument("step", choices=("plan", "check", "adopt", "lanes", "requests", "retire"))
-    p.add_argument("--only", nargs="+", choices=("lane", "exchange", "integration"))
+    p.add_argument("--only", nargs="+", choices=("lane", "exchange", "integration", "done"))
     p.add_argument("--force-unchecked", action="store_true")
     a = ap.parse_args(argv)
     team = Team(a.manifest, create=not (a.cmd == "migrate" and a.step == "plan"))
     {"wo-cut": cmd_wo_cut, "wo-pull": cmd_wo_pull, "land": cmd_land, "verdict": cmd_verdict, "queue": cmd_queue,
      "queue-run": cmd_queue_run, "land-one": cmd_land_one, "land-hold": cmd_land_hold, "land-next": cmd_land_next,
      "revert": cmd_revert, "install-hook": cmd_install_hook, "alpha-install": cmd_alpha_install,
-     "alpha-run": cmd_alpha_run, "alpha-bisect": cmd_alpha_bisect, "promote": cmd_promote, "migrate": cmd_migrate}[a.cmd](team, a)
+     "alpha-run": cmd_alpha_run, "alpha-bisect": cmd_alpha_bisect, "promote": cmd_promote, "migrate": cmd_migrate, "service": cmd_service,
+     "full-suite": cmd_full_suite}[a.cmd](team, a)
 
 
 if __name__ == "__main__":

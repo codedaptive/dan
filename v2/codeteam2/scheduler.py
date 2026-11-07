@@ -986,6 +986,8 @@ class Runtime:
         for b in heads:
             if b.startswith("pin/"):
                 continue        # another team's read-only pin of this repo: theirs, not this team's work
+            if b.startswith("land/"):
+                continue        # codeteam-land's landing tree: reset to integration for every landing
             if b.startswith("worktree-"):
                 continue        # a request lead's branch: its work reaches GitHub through the lane once accepted,
                                 # and Time Machine holds it meanwhile (WB1, Bob 2026-10-28: these piled up on GitHub)
