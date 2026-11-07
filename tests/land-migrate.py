@@ -123,7 +123,10 @@ t("that tree holds exactly the unpushed change on top of integration",
   sh("git diff --name-only integration HEAD", cwd=tree_b).stdout.split() == ["B/notes"])
 t("requests registers the request worktree as a work order", "registered 1" in land("migrate", "requests").stdout)
 t("the request pulls from integration cleanly (wo-pull)", land("wo-pull", "agent-1").returncode == 0)
+(LB / "B" / "value").write_text("stashed\n"); sh("git -c user.email=t@t -c user.name=t stash -q", cwd=LB)
+t("plan counts the stashes", "stashes kept as archived branches at retire: 1" in land("migrate", "plan").stdout)
 r = land("migrate", "retire")
+t("retire keeps every stash as an archived ref first", sh("git rev-parse -q --verify refs/archive/v2/stash/0", check=False).returncode == 0, r.stdout)
 t("retire removes the lane and exchange worktrees and archives their branches", r.returncode == 0 and
   not LA.exists() and not EX.exists() and sh("git rev-parse -q --verify refs/archive/v2/lane/B", check=False).returncode == 0)
 land("verdict", "v2-B", "land", "--reason", "migrated", env={"CODETEAM_SESSION": "Kong"})

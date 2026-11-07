@@ -1418,6 +1418,16 @@ def unpushed(team, ex, branch):
     return [f for f in out(team.repo, "diff", "--name-only", base, branch).splitlines() if f]
 
 
+def archive_stashes(team):
+    """Every stash (the repository's one stash list, shared by its worktrees) kept as refs/archive/v2/stash/<n>
+    before anything is retired: nothing in progress is lost (Bob, 2026-11-07). The stash list itself is left."""
+    n = 0
+    for i, sha in enumerate(out(team.repo, "stash", "list", "--format=%H").splitlines()):
+        git(team.repo, "update-ref", f"refs/archive/v2/stash/{i}", sha)
+        n += 1
+    return n
+
+
 def cmd_migrate(team, a):
     ex, prefix, kinds, lanes = v2_layout(team)
     common = Path(out(team.repo, "rev-parse", "--path-format=absolute", "--git-common-dir"))
@@ -1450,6 +1460,8 @@ def cmd_migrate(team, a):
               if out(w["path"], "status", "--porcelain", "--untracked-files=no")]
         for w in dl:
             print(f"  has uncommitted changes (a human decides): {w['path']}")
+        stashes = [l for l in out(team.repo, "stash", "list", "--format=%gd").splitlines() if l]
+        print(f"\nstashes kept as archived branches at retire: {len(stashes)}")
         if kinds["other"]:
             print(f"\nleft alone ({len(kinds['other'])}): " + ", ".join(w["path"] for w in kinds["other"][:8]))
         return
@@ -1522,6 +1534,9 @@ def cmd_migrate(team, a):
               f"{done} already on {team.integration} (retired at the retire step)")
         return
     if a.step == "retire":
+        n = archive_stashes(team)
+        if n:
+            print(f"kept {n} stash(es) as refs/archive/v2/stash/<n>")
         only = set(a.only or ["lane", "exchange", "integration", "done"])
         kinds["done"] = [w for w in kinds["request"] if w.get("branch") and not team.wo_file(Path(w["path"]).name).exists()
                          and not unpushed(team, team.integration, w["branch"])]
