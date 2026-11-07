@@ -16,16 +16,11 @@ name = str(data.get("name") or "").strip().replace("/", "-")
 cwd = data.get("cwd") or os.getcwd()
 if not name:
     sys.exit("worktree-create: no name in the hook input")
-g = lambda *a: subprocess.run(["git", "-C", cwd, *a], capture_output=True, text=True).stdout.strip()
-top = g("rev-parse", "--show-toplevel")
-if not top:
-    sys.exit(f"worktree-create: {cwd} is not in a git worktree")
-common = Path(g("rev-parse", "--path-format=absolute", "--git-common-dir"))
-team = str(common).startswith(str(HOME / "devlop/.repos")) or str(Path(top).resolve()).startswith(str(HOME / "devlop")) and "/team-" in top
 # Branch flow v5 (Bob, 2026-11-06): a team whose manifest has [land] enabled = true cuts every work order tree
-# from integration's tip with codeteam-land, never from the session's own tree.
+# from integration's tip with codeteam-land, never from the session's own tree. Before the git checks: a v5
+# coordinator works in its zone folder, which is not a checkout.
 manifest = os.environ.get("CODETEAM_MANIFEST", "")
-if team and manifest and os.path.exists(manifest):
+if manifest and os.path.exists(manifest):
     import tomllib
     try:
         landing = (tomllib.load(open(manifest, "rb")).get("land") or {}).get("enabled")
@@ -34,12 +29,18 @@ if team and manifest and os.path.exists(manifest):
     if landing:
         zone = os.environ.get("CODETEAM_SESSION") or "orc"
         r = subprocess.run([str(Path(__file__).resolve().parents[2] / "bin" / "codeteam-land"), manifest, "wo-cut",
-                            zone, name], capture_output=True, text=True)
+                            zone, name, "--staff-as-orc"], capture_output=True, text=True)
         if r.returncode:
             sys.stderr.write(r.stderr)
             sys.exit(f"worktree-create: codeteam-land wo-cut {zone} {name} failed")
         print(r.stdout.strip().splitlines()[-1])
         sys.exit(0)
+g = lambda *a: subprocess.run(["git", "-C", cwd, *a], capture_output=True, text=True).stdout.strip()
+top = g("rev-parse", "--show-toplevel")
+if not top:
+    sys.exit(f"worktree-create: {cwd} is not in a git worktree")
+common = Path(g("rev-parse", "--path-format=absolute", "--git-common-dir"))
+team = str(common).startswith(str(HOME / "devlop/.repos")) or str(Path(top).resolve()).startswith(str(HOME / "devlop")) and "/team-" in top
 # A lead already in <lane>/requests/<x> spawning its own worktree agent: its sibling,
 # <lane>/requests/<name>, not <lane>/requests/requests/<name> (seen 2026-10-22).
 base = Path(top).parent

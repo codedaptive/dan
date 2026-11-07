@@ -752,6 +752,8 @@ def lane_wt(t, name, rec) -> Path:
 
 
 def lane_cwd(t, name, rec) -> Path:
+    if landing(t) and not rec.get("ref"):
+        return t.root / "workcrews" / name      # v5: no standing worktree; work order trees come from integration
     if rec.get("workdir"):
         return Path(rec["workdir"]).expanduser()
     wt = lane_wt(t, name, rec)
@@ -1104,6 +1106,7 @@ def common_values(t):
         "integration_worktree": "" if t.lab else t.int_wt(),
         "exchange_worktree": "" if t.lab else t.ex_wt(),
         "push_up": t.cmd("push-up"), "pull_down": t.cmd("pull-down"),
+        "land": f"{TOOL_DIR / 'bin' / 'codeteam-land'} {t.manifest}",
         "unit": t.cmd("unit"), "squash": t.cmd("squash"), "ready": t.cmd("ready"),
         "integrate": t.cmd("integrate"), "promote": t.cmd("promote"),
         "discard": t.cmd("discard"), "approve": t.cmd("approve"), "retire": t.cmd("retire"), "accept": t.cmd("accept"), "remove_worktree": t.cmd("remove-worktree"),
@@ -1181,7 +1184,34 @@ def branch_rows(t, lane_branch="Lane branches"):
             f"| `unit/<lane>/<feature>` | One per worker and feature, cut from its lane |")
 
 
+def landing(t):
+    """Branch flow v5 (Bob, 2026-11-06): the team lands with codeteam-land."""
+    return bool((t.m.get("land") or {}).get("enabled"))
+
+
+LAND_ORC_BULLETS = (
+    "- Work lands one work order at a time through `{land} queue-run`: the tool merges, gates (the whole-repo type "
+    "check, every zone the change reaches, the repo's gates) and lands, and Kong reviews each diff. You do not "
+    "sequence or hold landings unless you choose to (`land-next`, `land-hold`).\n"
+    "- A zone that needs another zone's change asks you; you send it to the owning zone as a work order. When it "
+    "lands the waiting zone is told and pulls it. No zone ever takes another's unfinished work.")
+
+
+def landing_promotion(t):
+    L = f"codeteam-land {t.manifest}"
+    return (f"Every change reaches `{t.integration}` only by landing (spec v5).\n\n"
+            f"1. Queue and order: `{L} queue`, `{L} land-next <wo>`, `{L} land-hold <wo>`.\n"
+            f"2. A work order that bounces with call sites in other zones (an interface change): open a work order in "
+            f"each affected zone for its part, and have the set queued together: `{L} land <wo> --with <wo2> ...`.\n"
+            f"3. Kong down (told after 30 min): `{L} land-one <wo> --skip-review`; the gate still runs and the log says so.\n"
+            f"4. alphallm runs the full suite after each landing. A red result is bisected and the culprit reverted as "
+            f"a landing of its own; you and the user are told.\n"
+            f"5. Promote: `{L} promote` takes the newest hash alphallm passed to `{t.base}`, and nothing else.")
+
+
 def promotion_text(t):
+    if landing(t):
+        return landing_promotion(t)
     if t.lab:
         return (f"This team is a lab. Lanes squash each feature straight onto `{t.base}` with "
                 "push-up; there is no integration step. You name the features, coordinate "
@@ -1216,6 +1246,9 @@ def folders_section(t, team, name):
             for low in t.tiers()[1:]:
                 rows.append((t.tier_wt(low), f"The `{t.tier_branch(low)}` checkout; yours to work in when needed"))
             rows.append((t.root / "workcrews", "Every lane and worker checkout; yours to work in when needed"))
+    elif landing(t) and not team["lanes"][name].get("ref"):
+        rows.append((t.root / "wo" / name, "Your work order trees, one per work order, cut from "
+                                            f"`{t.integration}` by codeteam when a lead starts; deleted when it lands."))
     else:
         r = team["lanes"][name]
         rows.append((lane_wt(t, name, r), f"Your lane worktree on `{lane_branch(t, name, r)}`. "
@@ -1232,7 +1265,7 @@ def folders_section(t, team, name):
     rows.append((sp, "Temporary files. `TMPDIR` points here. Excluded from Time Machine."))
     table = "\n".join(f"| `{p_}` | {u} |" for p_, u in rows)
     steps = []
-    if name in team["lanes"] and not team["lanes"][name].get("ref"):
+    if name in team["lanes"] and not team["lanes"][name].get("ref") and not landing(t):
         steps.append(f"When {t.orc_name()} approves a feature, remove its worker worktree with "
                      f"`{t.cmd('retire')} {name} <feature>`.")
     steps += [f"Empty `{sp}`.",
@@ -1240,7 +1273,8 @@ def folders_section(t, team, name):
               f"Move reports for promoted work into `{led / 'reports' / 'archive'}`."]
     steps_txt = "\n".join(f"{i}. {x}" for i, x in enumerate(steps, 1))
     return ("\n## Your folders\n\nWork only in these folders.\n\n| Folder | Use |\n|---|---|\n"
-            f"{table}\n\n## Housekeeping\n\nAfter each push-up or finished job, no message about it:\n\n{steps_txt}\n")
+            f"{table}\n\n## Housekeeping\n\nAfter each {'landing' if landing(t) else 'push-up'} or finished job, "
+            f"no message about it:\n\n{steps_txt}\n")
 
 
 SETTLED_HEADER = """# Settled by spec
@@ -1283,9 +1317,16 @@ def render_roles(t, team):
             f"{t.batch} lanes in the table, wait until each of them posts DONE on its channel, "
             f"then start the next {t.batch}.\n5. When every lane has posted DONE, report the set to the user."
             if t.batch else "4. Wait for each lane's DONE on its first task, and report the set to the user.")})
+    if landing(t):
+        orc = re.sub(r"- `push-up` runs the gate.*?\n- A lane that needs another lane's push runs `await`; codeteam wakes it\. You do not relay pushes\.",
+                     LAND_ORC_BULLETS.format(land=f"codeteam-land {t.manifest}").replace("\\", "\\\\"), orc, flags=re.S)
+        orc = orc.replace(f"- When every push of a feature is on `{t.exchange}`, one REQUEST to {t.guard or t.orc_name()} naming "
+                          "the feature and its lanes.\n", "")
     (outd / "orc.md").write_text(orc)
     for n, a in t.assistants.items():
         tpl = ROLES_DIR / "assistants" / f"{a.get('role', n).lower()}.md"
+        if landing(t) and (ROLES_DIR / "assistants" / f"{a.get('role', n).lower()}-land.md").exists():
+            tpl = ROLES_DIR / "assistants" / f"{a.get('role', n).lower()}-land.md"
         if not tpl.exists():
             tpl = ROLES_DIR / "assistant.md"
         tier = t.tier_of(n)
@@ -1299,6 +1340,8 @@ def render_roles(t, team):
     for n, r in lanes.items():
         role = r["role"]
         tpl = ROLES_DIR / ("lane-owner.md" if role == "owner" else f"{role}.md")
+        if landing(t) and not r.get("ref"):
+            tpl = ROLES_DIR / "zone-land.md"        # v5: every lane, zone or owner, lands the same way
         if not tpl.exists():
             sys.exit(f"lane '{n}': no role template {tpl}")
         pinned = bool(r.get("ref"))

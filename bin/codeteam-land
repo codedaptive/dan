@@ -262,6 +262,8 @@ def warm_clone(src, dest):
 
 def cmd_wo_cut(team, a):
     zone, wo = a.zone, a.wo
+    if getattr(a, "staff_as_orc", False) and zone not in team.zones:
+        zone = "orc"                    # a staff session's work order (designer, Kong): the orchestrator's walls
     if zone not in team.zones and zone != "orc":
         die(f"unknown zone {zone}; zones: {', '.join(sorted(team.zones))}")
     if team.wo_file(wo).exists():
@@ -1143,6 +1145,7 @@ def main(argv):
     ap.add_argument("manifest")
     sp = ap.add_subparsers(dest="cmd", required=True)
     p = sp.add_parser("wo-cut"); p.add_argument("zone"); p.add_argument("wo")
+    p.add_argument("--staff-as-orc", action="store_true")
     p = sp.add_parser("wo-pull"); p.add_argument("wo")
     p = sp.add_parser("land"); p.add_argument("wo"); p.add_argument("--with", dest="with_", nargs="+")
     p.add_argument("--untested", action="store_true")
