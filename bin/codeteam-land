@@ -813,7 +813,8 @@ t0=$(date +%s)
 log=$(mktemp)
 if command -v timeout >/dev/null; then T="timeout $limit"; else T=""; fi
 $T sh -c "$suite" > "$log" 2>&1; rc=$?
-tail_=$(tail -40 "$log" | tr '\n"\\' '|_/' | cut -c1-4000)
+tail_=$(tail -60 "$log" | tr '\n"\\' '|_/' | tr -d '\000-\037' | cut -c1-6000)
+mkdir -p "$HOME/land-check-logs" && cp "$log" "$HOME/land-check-logs/$h.log"     # the whole log stays on this machine
 if [ $rc -eq 0 ]; then r=pass; else r=fail; fi
 printf '{"hash":"%s","result":"%s","seconds":%s,"tail":"%s"}\n' "$h" "$r" "$(( $(date +%s) - t0 ))" "$tail_"
 rm -f "$log"
@@ -891,7 +892,7 @@ def alpha_check(team, a, h):
             else:
                 r = ssh(a, cmd, timeout=int(a.get("timeout_s", 14400)) + 600)
             line = (r.stdout.strip().splitlines() or [""])[-1]
-            res = json.loads(line) if line.startswith("{") else {"hash": h, "result": "error",
+            res = json.loads(line, strict=False) if line.startswith("{") else {"hash": h, "result": "error",
                                                                   "detail": (r.stdout + r.stderr)[-300:]}
         except subprocess.TimeoutExpired:
             res = {"hash": h, "result": "error", "detail": "ssh timed out"}
