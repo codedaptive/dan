@@ -244,6 +244,8 @@ def main():
         f"COMPILATION_CACHE_LIMIT_SIZE={CAS_LIMIT}",
         "SWIFT_ENABLE_PREFIX_MAPPING=YES", "CLANG_ENABLE_PREFIX_MAPPING=YES",
         "SWIFT_ENABLE_EXPLICIT_MODULES=YES",
+        # Plain DWARF: no dSYM bundle per test bundle (Bob, 2026-11-07); debug info is the same, the extra step goes.
+        "DEBUG_INFORMATION_FORMAT=dwarf",
         # Library code gets the mappings; test bundles do not. A test that finds a fixture
         # beside its own source (URL(fileURLWithPath: #filePath), 206 test files) needs its
         # real path, and the mapping would compile in /^src/... instead. So each zone's own
@@ -267,6 +269,10 @@ def main():
             "-skipPackagePluginValidation", "-onlyUsePackageVersionsFromResolvedFile"]
     if parallel:
         base += ["-parallel-testing-enabled", parallel]
+    # Compile threads: the build queue's share for this job (codeteam-buildq sets CODETEAM_BUILD_JOBS), so builds
+    # running together do not each take every core (Bob, 2026-11-07).
+    if os.environ.get("CODETEAM_BUILD_JOBS", "").isdigit():
+        base += ["-jobs", os.environ["CODETEAM_BUILD_JOBS"]]
     if ASAN:
         base += ["-enableAddressSanitizer", "YES"]
     env = dict(os.environ)

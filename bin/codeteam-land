@@ -25,6 +25,7 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -824,6 +825,8 @@ REMOTE_CHECK = r"""#!/bin/sh
 # codeteam land-check (installed by codeteam-land alpha-install): full suite on one integration hash.
 # usage: land-check <hash> <suite command> <timeout_s> <toolchain-fingerprint-command>
 h=$1; suite=$2; limit=$3; fp_cmd=$4; want=$5
+# Slow-compile survey (Bob, 2026-11-07): Swift warns for each function or expression over the limit, in the log.
+[ -f "$HOME/land-slow.xcconfig" ] && export XCODE_XCCONFIG_FILE="$HOME/land-slow.xcconfig"
 # ssh runs this with a bare PATH: rustup's toolchain first (it shadows Homebrew's rust), then Homebrew.
 export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 got=$(sh -c "$fp_cmd" 2>&1 | shasum | cut -c1-16)
@@ -832,7 +835,8 @@ if [ "$got" != "$want" ]; then
     "$h" "$got" "$want" "$(sh -c "$fp_cmd" 2>&1 | tr '\n"' ' _' | cut -c1-300)"
   exit 2
 fi
-git checkout -q --detach "$h" && git clean -q -fdx -e cargo-target -e target -e .build -e .codegraph -e node_modules || {
+keep=""; for k in $LAND_KEEP; do keep="$keep -e $k"; done     # untracked inputs a suite needs (model weights)
+git checkout -q --detach "$h" && git clean -q -fdx -e cargo-target -e target -e .build -e .codegraph -e node_modules $keep || {
   printf '{"hash":"%s","result":"error","detail":"checkout failed"}\n' "$h"; exit 2; }
 t0=$(date +%s)
 log=$(mktemp)
@@ -887,14 +891,24 @@ def cmd_alpha_install(team, args):
     if a.get("local"):                               # a clone on this machine (tests, and teams without alphallm)
         if not Path(a["path"], ".git").exists():
             git(team.repo, "clone", "-q", "--shared", "--no-checkout", str(team.repo), a["path"])
-        Path(a["path"], ".git", "land-check").write_text(REMOTE_CHECK)
+        tmp = Path(a["path"], ".git", "land-check.new")      # a new file, then a rename: a running check keeps
+        tmp.write_text(REMOTE_CHECK)                          # reading the old one (sh reads scripts as it goes)
+        os.replace(tmp, Path(a["path"], ".git", "land-check"))
         print(f"installed land-check in {a['path']}")
         return
     r = subprocess.run(["ssh", "-o", "BatchMode=yes", a["host"],
-                        f"mkdir -p ~/bin && cat > ~/bin/land-check && chmod +x ~/bin/land-check && cd {a['path']} "
+                        f"mkdir -p ~/bin && cat > ~/bin/land-check.new && chmod +x ~/bin/land-check.new && "
+                        f"mv ~/bin/land-check.new ~/bin/land-check && cd {a['path']} "
                         "&& git rev-parse --git-dir"], input=REMOTE_CHECK, capture_output=True, text=True, timeout=60)
     if r.returncode:
         die(f"alpha-install failed: {r.stderr.strip()}")
+    ms = int(a.get("slow_ms", 0))
+    conf = (f"OTHER_SWIFT_FLAGS = $(inherited) -Xfrontend -warn-long-function-bodies={ms} "
+            f"-Xfrontend -warn-long-expression-type-checking={ms}\n") if ms else ""
+    subprocess.run(["ssh", "-o", "BatchMode=yes", a["host"],
+                    "cat > ~/land-slow.xcconfig.new && mv ~/land-slow.xcconfig.new ~/land-slow.xcconfig" if ms
+                    else "rm -f ~/land-slow.xcconfig"], input=conf, text=True,
+                   capture_output=True, timeout=60)
     print(f"installed ~/bin/land-check on {a['host']}; clone {a['path']} ok")
 
 
@@ -908,7 +922,9 @@ def alpha_check(team, a, h):
         res = {"hash": h, "result": "error", "detail": f"push to {a['host']} failed: {push.stderr.strip()[:300]}"}
     else:
         suite = a["suite"].replace("{zones}", " ".join(shlex.quote(d) for ds in team.zones.values() for d in ds))
-        cmd = (f"cd {a['path']} && ~/bin/land-check {h} {shlex.quote(suite)} {int(a.get('timeout_s', 14400))} "
+        keep = " ".join(a.get("keep", []))
+        cmd = (f"cd {a['path']} && LAND_KEEP={shlex.quote(keep)} ~/bin/land-check {h} {shlex.quote(suite)} "
+               f"{int(a.get('timeout_s', 14400))} "
                f"{shlex.quote(toolchain_cmd(a))} {toolchain_fp(a)}")
         try:
             if a.get("local"):
@@ -923,9 +939,55 @@ def alpha_check(team, a, h):
         except subprocess.TimeoutExpired:
             res = {"hash": h, "result": "error", "detail": "ssh timed out"}
     res["time"] = now()
+    if not a.get("local") and int(a.get("slow_ms", 0)) and res.get("result") in ("pass", "fail"):
+        try:
+            slow_report(team, a, h)
+        except Exception as e:                     # a report is never worth losing the result over
+            res["slow_report_error"] = f"{type(e).__name__}: {e}"
     with open(team.dir / "results.jsonl", "a") as f:
         f.write(json.dumps(res) + "\n")
     return res
+
+
+
+SLOW_RE = re.compile(r"^(?P<path>[^:\s]+\.swift):(?P<line>\d+):(?P<col>\d+): warning: (?P<what>.+?) took (?P<ms>\d+)ms to type-check")
+
+
+def slow_report(team, a, h):
+    """The slow-compile survey of one full build on alphallm: every Swift function or expression over [land.alphallm]
+    slow_ms, from the run's log; written to <team>/land/slow-compile.md (worst first, one row per site) and, when
+    sites are new since the last report, a NOTE to the orchestrator. Code to review for compile speed, not failures."""
+    r = ssh(a, f"grep -h 'ms to type-check' ~/land-check-logs/{h}.log 2>/dev/null | sort -u", timeout=300)
+    sites = {}
+    root = a["path"].rstrip("/").replace("~", "")
+    for line in r.stdout.splitlines():
+        m = SLOW_RE.match(line.strip())
+        if not m:
+            continue
+        path = m["path"]
+        for cut in ("/^src/", "/landing/mootx01-ee/", root + "/"):
+            if cut in path:
+                path = path.split(cut, 1)[1]
+                break
+        key = (path, int(m["line"]), m["what"])
+        sites[key] = max(sites.get(key, 0), int(m["ms"]))
+    old_p = team.dir / "slow-compile.json"
+    old = {tuple(x[:3]) for x in json.loads(old_p.read_text())} if old_p.exists() else set()
+    rows = sorted(([*k, v] for k, v in sites.items()), key=lambda x: -x[3])
+    old_p.write_text(json.dumps(rows) + "\n")
+    lines = [f"# Slow to compile: Swift code over {a.get('slow_ms')} ms to type-check",
+             f"", f"Full build of integration {h[:10]} on alphallm, {now()}. Review these for compile speed (spec: "
+             "Bob, 2026-11-07); they are not failures.", "", "| ms | Zone | Where | What |", "|---|---|---|---|"]
+    for path, ln, what, ms in rows:
+        lines.append(f"| {ms} | {zone_of_file(team, path) or '-'} | `{path}:{ln}` | {what} |")
+    (team.dir / "slow-compile.md").write_text("\n".join(lines) + "\n")
+    new = [r_ for r_ in rows if tuple(r_[:3]) not in old]
+    if new:
+        top = "; ".join(f"{p}:{l} {w} {m}ms" for p, l, w, m in new[:5])
+        team.notify(team.c("orchestrator", "orc"), "NOTE",
+                    f"Slow-compile survey (alphallm full build {h[:10]}): {len(new)} new Swift site(s) over "
+                    f"{a.get('slow_ms')} ms to type-check, {len(rows)} in all. Worst new: {top}. Report: "
+                    f"{team.dir / 'slow-compile.md'}. Route each to its zone as review work when it suits.")
 
 
 def cmd_alpha_run(team, args):

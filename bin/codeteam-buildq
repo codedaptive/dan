@@ -582,6 +582,10 @@ class Runner:
         if not any(f == "--timeout" or f.startswith("--timeout=") for f in flags):
             flags += ["--timeout", str(DEFAULT_TIMEOUT)]
         env = {**job["env"], "CODETEAM_SLOT_HELD": "1", "CODETEAM_BUILDQ_TICKET": job["ticket"]}
+        # The job's share of the machine as compile threads (Bob, 2026-11-07): one build started one thread per core,
+        # and a few at once ran the load to 150-200 on 18 cores. Its cost units out of the budget, times the cores.
+        budget = max(1.0, float(load_config(self.conf).budget))
+        env["CODETEAM_BUILD_JOBS"] = str(max(2, math.ceil(float(job.get("cost") or 1) * (os.cpu_count() or 8) / budget)))
         import subprocess
         log = os.open(self.q / f"{job['ticket']}.log", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
         try:
