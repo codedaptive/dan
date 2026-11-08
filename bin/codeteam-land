@@ -1895,18 +1895,28 @@ def guarded_refs(team):
     return refs
 
 
-UNION_LOGS = ("DECISIONS.md", "CHANGELOG.md", "RULINGS.md", "*_CHANGELOG.md")
+UNION_LOGS = ("DECISIONS.md", "CHANGELOG.md", "*_CHANGELOG.md")   # not RULINGS.md (R-21: a duplicate ruling number must clash)
+UNION_MARK = "# codeteam: append-only logs merge by union"
 
 
 def install_union_logs(common):
     """Append-only logs merge by union in every worktree (info/ is shared), so two work orders that each add an entry
-    never clash (Bob, 2026-11-08: codeteam's decisions log bounced six landings in a morning)."""
+    never clash (Bob, 2026-11-08: codeteam's decisions log bounced six landings in a morning). The block is rewritten
+    each time, so a change to UNION_LOGS reaches teams that have the old list."""
     f = common / "info" / "attributes"
     f.parent.mkdir(parents=True, exist_ok=True)
-    text = f.read_text() if f.exists() else ""
-    if "codeteam: append-only logs" not in text:
-        f.write_text(text + "# codeteam: append-only logs merge by union, so two work orders adding entries never clash\n"
-                     + "".join(f"{p} merge=union\n" for p in UNION_LOGS))
+    lines = (f.read_text() if f.exists() else "").splitlines()
+    keep, skip = [], False
+    for line in lines:
+        if line.startswith(UNION_MARK):
+            skip = True
+            continue
+        if skip and line.endswith(" merge=union"):
+            continue
+        skip = False
+        keep.append(line)
+    f.write_text("".join(x + "\n" for x in keep) + UNION_MARK + ", so two work orders adding entries never clash\n"
+                 + "".join(f"{p} merge=union\n" for p in UNION_LOGS))
 
 
 def cmd_install_hook(team, a):
