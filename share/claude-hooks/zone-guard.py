@@ -88,6 +88,9 @@ def zone_targets():
 
 
 LOCKED_VARS = {"ZONE_TEST", "ZONE_ROOT", "ZONE_TOOL"}   # would let a zone target run anything
+MAKE_PRINT_ONLY = {"-n", "--dry-run", "--just-print", "--recon", "-p", "--print-data-base", "-q", "--question"}
+MAKE_ARG_OPTIONS = {"-f", "--file", "--makefile", "-o", "-W", "-I", "--include-dir"}
+MAKE_VAR_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\+?[:?]?=(.*)$")
 WRAPPERS = {"env", "nice", "time", "timeout", "gtimeout", "nohup", "caffeinate", "command",
             "exec", "stdbuf", "chronic", "unbuffer"}
 SEPARATORS = {";", "&&", "||", "|", "&", "|&", ";;", "(", ")", "{", "}", "!", ";&", "&;"}
@@ -495,45 +498,77 @@ def strip_prefix(words):
 
 # ---------------------------------------------------------------- the checks
 
-def check_make(args, cwd, envs):
+def make_start_dir(args: list[str], cwd: str | None) -> str | None:
+    """Use the lane worktree for unknown cwd unless a directory option is present."""
     if cwd is None and not any(a == "-C" or a.startswith("-C") or a.startswith("--directory") for a in args):
         cwd = SWT   # unknown folder: judge it as the lane's own worktree
-    mdir, vars_, targets, i = cwd, dict(envs), [], 0
+    return cwd
+
+
+def make_dir_arg(args: list[str], i: int) -> tuple[str | None, int]:
+    """Return the directory and words consumed, or (None, 0) if no form matches."""
+    a = args[i]
+    if a in ("-C", "--directory") and i + 1 < len(args):
+        return args[i + 1], 2
+    if a.startswith("--directory="):
+        return a.split("=", 1)[1], 1
+    if a.startswith("-C") and len(a) > 2:
+        return a[2:], 1
+    return None, 0
+
+
+def make_option_width(args: list[str], i: int) -> int:
+    """Return the option's word count, or zero, so arguments are not treated as targets."""
+    a = args[i]
+    if a in MAKE_ARG_OPTIONS and i + 1 < len(args):
+        return 2
+    if a in ("-j", "-l") and i + 1 < len(args) and args[i + 1].isdigit():
+        return 2
+    if a.startswith("-"):
+        return 1
+    return 0
+
+
+def parse_make_args(args: list[str], cwd: str | None, envs: dict[str, str]) -> tuple[str | None, dict[str, str], list[str]] | None:
+    """Return directory, variables and targets, or None for a recognized print-only flag.
+
+    Resolve successive directory options against the directory reached so far.
+    """
+    mdir, vars_, targets, i = make_start_dir(args, cwd), dict(envs), [], 0
     while i < len(args):
         a = args[i]
-        if a in ("-C", "--directory") and i + 1 < len(args):
-            mdir = resolve(args[i + 1], mdir); i += 2; continue
-        if a.startswith("--directory="):
-            mdir = resolve(a.split("=", 1)[1], mdir); i += 1; continue
-        if a.startswith("-C") and len(a) > 2:
-            mdir = resolve(a[2:], mdir); i += 1; continue
-        if a in ("-n", "--dry-run", "--just-print", "--recon", "-p", "--print-data-base", "-q", "--question"):
-            return   # prints, runs nothing
-        if a in ("-f", "--file", "--makefile", "-o", "-W", "-I", "--include-dir") and i + 1 < len(args):
-            i += 2; continue
-        if a in ("-j", "-l") and i + 1 < len(args) and args[i + 1].isdigit():
-            i += 2; continue
-        if a.startswith("-"):
-            i += 1; continue
-        m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\+?[:?]?=(.*)$", a)
+        folder, taken = make_dir_arg(args, i)
+        if taken:
+            mdir = resolve(folder, mdir); i += taken; continue
+        if a in MAKE_PRINT_ONLY:
+            return None   # taken as print-only and not judged, though -p still runs the targets
+        width = make_option_width(args, i)
+        if width:
+            i += width; continue
+        m = MAKE_VAR_RE.match(a)
         if m:
             vars_[m.group(1)] = m.group(2); i += 1; continue
         targets.append(a); i += 1
-    if not protected(mdir):
-        return
-    if not lane_copy(mdir):
-        deny(f"make in `{mdir}` (not one of this lane's worktrees)")
+    return mdir, vars_, targets
+
+
+def check_make_vars(vars_: dict[str, str]) -> None:
     for k in LOCKED_VARS:
         if k in vars_:
             deny(f"make with {k}= (it would let a zone target run other code)")
     if "ZONE" in vars_ and vars_["ZONE"].strip().strip("/") != ZONE:
         deny(f"make ZONE={vars_['ZONE']}")
-    root = str(worktree_root(mdir) or mdir)
-    rel_m = repo_rel(mdir)
+
+
+def check_make_dir(vars_: dict[str, str], mdir: str | None, root: str, rel_m: str | None) -> bool:
+    """Check DIR against lane boundaries; return True for a DIR containing '$'.
+
+    True makes the caller skip the own-Makefile and target checks as well.
+    """
     if "DIR" in vars_:
         d = vars_["DIR"].strip().rstrip("/") or "."
         if "$" in d:
-            return
+            return True
         if os.path.isabs(os.path.expanduser(d)):
             if classify(resolve(d, root)) == "outside":
                 deny(f"make DIR={d}")
@@ -542,6 +577,23 @@ def check_make(args, cwd, envs):
             rel = os.path.relpath(resolve(d, base), root)
             if not in_zone_rel(rel):
                 deny(f"make DIR={d}")
+    return False
+
+
+def check_make(args: list[str], cwd: str | None, envs: dict[str, str]) -> None:
+    parsed = parse_make_args(args, cwd, envs)
+    if parsed is None:
+        return
+    mdir, vars_, targets = parsed
+    if not protected(mdir):
+        return
+    if not lane_copy(mdir):
+        deny(f"make in `{mdir}` (not one of this lane's worktrees)")
+    check_make_vars(vars_)
+    root = str(worktree_root(mdir) or mdir)
+    rel_m = repo_rel(mdir)
+    if check_make_dir(vars_, mdir, root, rel_m):
+        return
     if rel_m and in_zone_rel(rel_m) and (Path(mdir) / "Makefile").exists():
         return   # the zone's own Makefile
     check_make_targets(targets, vars_)
