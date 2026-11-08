@@ -1,5 +1,5 @@
 #!/bin/bash
-# slow: each step waits out a real runner's one-second idle exit, and the jobs sleep 1 to 2 s, so the last run took 14 s wall, 2.5 s of CPU, at load 37 on 18 CPUs
+# slow: real runner startup, job waits and polling, and short jobs sleeping up to 1.2 s add up across the cases
 # zone/tests/buildq-e2e.sh: the real runner, `zone-tool job` and codeteam-slot together, on a scratch git repo
 # (SPEC-build-queue acceptance 1, 2 and 7; contract sections 4 and 5). Every command runs under env -i with the stub
 # PATH and the scratch queue: no live queue or record is touched.
@@ -12,7 +12,7 @@
 #     tool runs with CODETEAM_SLOT_HELD=1 and exits 0.
 #  5. The same build inside a job (a run job whose command calls codeteam-slot) passes straight through: no slot job
 #     file is written, and the tool runs under the job's ticket.
-#  6. Bob Q-18: a run job the real runner starts keeps its env while it runs and once it is done.
+#  6. Bob Q-18: sample a gate-held run job's env while running, release it, then compare its env once done.
 # Time Machine is never touched: a stub tmutil (first on PATH) records its argv and exits 0.
 set -u
 here="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -187,21 +187,27 @@ else
   bad "5 a build inside a job passes straight through, under the job's ticket" "job $t5, exit $rc5, output [$out5], slot jobs $s_before then $s_after"
 fi
 
-# 6. A real start: the job keeps its env while it runs and once it is done, the same env both times, with the
-#    session zone-tool was given (ENVLIST sets CODETEAM_SESSION=s-e2e).
-t6="$(ztool job submit --class dev --key e2e-six -- sh -c 'sleep 2; echo six')"
-within 5 in_state "$t6" running
-running_jf="$(jf "$t6")"
-out6="$(ztool job wait "$t6" --max 8)"
-rc6=$?
-done_jf="$(jf "$t6")"
-renv="${running_jf#running }"
-denv="${done_jf#done }"
-if [ "${running_jf%% *}" = running ] && [ "${done_jf%% *}" = done ] && [ "$renv" != - ] && [ "$renv" = "$denv" ] \
-  && has "$renv" '"CODETEAM_SESSION": "s-e2e"' && [ "$rc6" = 0 ]; then
-  ok "6 a run job the real runner starts keeps its env while running and once done, the same env both times"
+# 6. A gate holds the job running for the env sample; release it before waiting for done and comparing the env,
+#    including the session zone-tool was given (ENVLIST sets CODETEAM_SESSION=s-e2e).
+#    Allow up to 120 s each for the running state and completion, to accommodate heavy load.
+t6="$(ztool job submit --class dev --key e2e-six -- sh -c "while [ ! -e '$tmp/gate6' ]; do sleep 0.05; done; echo six")"
+if ! within 120 in_state "$t6" running; then
+  bad "6 a run job the real runner starts keeps its env while running and once done, the same env both times" "the job never reached running within 120 s (state [$(jf "$t6")])"
+  touch "$tmp/gate6"
 else
-  bad "6 a run job the real runner starts keeps its env while running and once done, the same env both times" "running [$running_jf], wait exit $rc6, done [$done_jf], output [$out6]"
+  running_jf="$(jf "$t6")"
+  touch "$tmp/gate6"
+  out6="$(ztool job wait "$t6" --max 120)"
+  rc6=$?
+  done_jf="$(jf "$t6")"
+  renv="${running_jf#running }"
+  denv="${done_jf#done }"
+  if [ "${running_jf%% *}" = running ] && [ "${done_jf%% *}" = done ] && [ "$renv" != - ] && [ "$renv" = "$denv" ] \
+    && has "$renv" '"CODETEAM_SESSION": "s-e2e"' && [ "$rc6" = 0 ]; then
+    ok "6 a run job the real runner starts keeps its env while running and once done, the same env both times"
+  else
+    bad "6 a run job the real runner starts keeps its env while running and once done, the same env both times" "running [$running_jf], wait exit $rc6, done [$done_jf], output [$out6]"
+  fi
 fi
 
 exit $fail
