@@ -293,3 +293,15 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
 - **Reason:** Bob lifted SPEC-deck-look's "no animation" and approved a round before the deck moves to Forge.
 - **Not chosen:** the pace notch bar (no daily allowance exists to measure against); decoration with no data (matrix rain, shimmer, companions); relaxing the CPU budget (Bob's).
 - **Amended 2026-11-04 night (Bob):** the CPU budget is measured and recorded, never a gate: "do not let the build fail for arbitrary reasons that includes that 1.5% threshold". deck-motion pushes now; the 1.5% target of deck-collect-cost is dropped.
+
+## R-18. After the v5 move-over: codeteam's rules and workflow stand; the pre-shutdown test-only hardlines are lifted (Bob, 2026-11-08)
+
+- **Question:** After the v5 move-over (2026-11-08), which rules still stand? Teams are still holding work under orders made before the shutdown. For example, moot's R-345 puts product work behind the test fixes, so Mootx01-App's k787 waits (moot #11145). Do the rulings of the v2 flow still bind?
+- **Answer:** Bob, 2026-11-08 05:4x: "the only rules that stand now are follow the codeteam rules other preshutdown hardlines about fixing tests only are lifted; you must work in the work flow for codeteam."
+  - What stands: the codeteam rules every team installs (`team/claude/rules/`: global, crew, product, team layout) and the codeteam workflow, branch flow v5 (`~/devlop/codeteam/docs/design/SPEC-branch-flow-v5.md`): work orders in wo trees, landings through `codeteam-land`, Kong's review of each landing.
+  - What is lifted: every pre-shutdown hardline that limits a team to test fixes only, such as moot's R-345 ordering of product work behind the test re-lands. Product work and test work go ahead together, as work orders.
+  - Where an older ruling (here or a team's own) conflicts with v5, v5 wins. An older ruling's words for the v2 flow (exchange, push-up, pull-down, integrate, READY) are read as their v5 counterparts or as gone.
+- **Reason:** Bob's word, given after the move-over. The hardlines were stopgaps for the v2 flow's broken tests. v5's gate tests every landing, so they now hold work back for nothing.
+- **Not chosen:**
+  - Reviewing and amending every older ruling one by one before work resumes: Bob's line already settles it.
+  - Keeping the test-only orders until each team's tests are green: Bob lifted them.
