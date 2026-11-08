@@ -20,6 +20,7 @@ State: git refs (wo/<zone>/<wo>, land/tree, refs/landed/<wo>), <root>/land/{queu
 """
 import datetime as dt
 import fcntl
+import fnmatch
 import glob
 import importlib.machinery
 import importlib.util
@@ -192,6 +193,11 @@ def reach(team, tree, files):
     closures = {z: [s.split("!")[0] for d in dirs for s in (zt.scope_dirs(root, d) or ["."])]
                 for z, dirs in team.zones.items()}
     hit = set()
+    # Contract files (spec v5 §4): a schema, file format, config key or wire protocol listed in [land.contracts] with
+    # its consumers; a diff touching one runs every consumer's tests, whatever the path reach finds.
+    for pat, consumers in (team.cfg.get("contracts") or {}).items():
+        if any(f == pat or fnmatch.fnmatch(f, pat) for f in files):
+            hit.update(z for z in consumers if z in team.zones)
     for f in files:
         found = False
         for z, cl in closures.items():
@@ -1350,8 +1356,15 @@ def alpha_check(team, a, h):
         try:
             if a.get("local"):
                 cmd = cmd.replace("~/bin/land-check", "sh .git/land-check", 1)
-                r = subprocess.run(cmd, shell=True, capture_output=True, text=True,
-                                   env=dict(team_env(team), **a.get("remote_env", {})), timeout=int(a.get("timeout_s", 14400)))
+                # One local full suite at a time on this Mac, across every team: several at once turned timing tests red
+                # (2026-11-08) and took the machine the leads and the gates use (Fable's review of v5.1).
+                lockf = HERE.parent / "run" / "full-suite-local.lock"
+                lockf.parent.mkdir(parents=True, exist_ok=True)
+                with open(lockf, "a") as lk:
+                    fcntl.flock(lk, fcntl.LOCK_EX)
+                    r = subprocess.run(cmd, shell=True, capture_output=True, text=True,
+                                       env=dict(team_env(team), **a.get("remote_env", {})),
+                                       timeout=int(a.get("timeout_s", 14400)))
             else:
                 r = ssh(a, cmd, timeout=int(a.get("timeout_s", 14400)) + 600)
             line = (r.stdout.strip().splitlines() or [""])[-1]
