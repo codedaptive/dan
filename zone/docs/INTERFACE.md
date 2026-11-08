@@ -216,6 +216,24 @@ where `BASH_DEFAULT_TIMEOUT_MS` is 1800000, never under 30 s), else 100 s for Cl
 still waiting then makes make fail with zone-tool's exit 4 (make reports "Error 4") and print
 `WAITING: zone-tool job wait <ticket>`; `ZONE_JOB_WAIT=0` waits until the job is done (gates and scripts).
 
+**zone-check.** `make zone-check DIR=<path>` runs `zone-tool check <DIR>`, the type-check also used by the test
+submission guard. The guard skips it for joined jobs, build-queue tickets and landings, as well as recorded answers.
+It uses the manifest's `ZONE_CHECK_CMD` if set, else the product Makefile's `check` target if present, else no check.
+`ZONE_CHECK=0` turns it off.
+
+With `ZONE_CHECK_CMD`, DIR's paths are separate arguments: the command runs as
+`sh -c '<ZONE_CHECK_CMD> "$@"' zone-check <paths...>`. `ZONE_CHECK_CMD` must accept a list of path arguments after
+it; `bin/py-syntax-check` takes paths. Paths are never pasted into the command string. A `DIR` resolving to the repo
+root (`.` or `./`) means the lane's owned paths: each `CODETEAM_OWNS` entry glob-expanded from the root, as for
+`test-one`. With no non-empty `CODETEAM_OWNS` entries the command gets no arguments; `bin/py-syntax-check` then checks
+the whole repo. When non-empty entries match nothing, the check is clean without running. Any other `DIR` is passed as
+given. The `make check` fallback gets no argument, since make would treat it as a target; it sees `DIR` through the
+environment. The command or Makefile determines what is actually checked.
+
+The latest result is stored in the worktree's git dir (`codeteam-test-guards.json`), keyed by tree hash and normalized
+`DIR`, plus `CODETEAM_OWNS` at the root. Only a clean result is reused; a check for another key replaces it. As with
+every zone target, `DIR` values containing whitespace or `;` are not supported.
+
 **Environment knobs** (defaults are production): `CODETEAM_QUEUE_DIR`, `CODETEAM_QUEUE_CONF`, `CODETEAM_BUILD_BUDGET`
 (budget when `queue.toml` has none); `CODETEAM_BUILDQ_TICK` (seconds between decisions and polls, 1.0);
 `CODETEAM_BUILDQ_IDLE_EXIT` (seconds of an empty queue before the runner exits, 0 = never);
