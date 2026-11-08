@@ -1,5 +1,22 @@
 # Rulings
 
+**Reading these rulings under branch flow v5 (added 2026-11-08; R-18, R-19).** Rulings R-1 to R-17 were written for
+the v2 flow. Under R-18, v5 wins wherever they conflict (`docs/design/SPEC-branch-flow-v5.md`; as built,
+`docs/design/SPEC-branch-flow-v5.1.md`). Read their v2 words as follows:
+
+| v2 word | v5 reading |
+|---|---|
+| feature | work order |
+| lane branch, `unit/<lane>/<feature>`, standing lane worktree | the work order's tree, `<team>/wo/<lane>/<name>`, cut from integration's tip |
+| push-up, push to exchange, PUSHED | the coordinator queues a landing: `codeteam-land land <wo>` |
+| exchange | gone: work reaches another zone only through integration, by a landing |
+| pull-down | the coordinator's `wo-pull`: integration merged into the work order's tree |
+| integrate, READY integrate | the landing: the gate runs on the batch, Kong's verdict is read, and one squash per work order goes onto integration |
+| promote, READY promote | `codeteam-land promote`, which moves base only to a hash the team's full-suite tier marked green (alphallm for moot, a local clone for every other team; v5.1 §8) |
+| `--untested`, a lead's test record as evidence | gone: only the landing gate's runs count |
+
+A ruling whose only subject is a v2 mechanism with no v5 counterpart stands as history.
+
 Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered. Kept by Designer-Codeteam.
 
 ## R-1. A lane's scratchpad is its own, but nothing is pushed or committed from a clone kept there (2026-10-29)
@@ -305,3 +322,35 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
 - **Not chosen:**
   - Reviewing and amending every older ruling one by one before work resumes: Bob's line already settles it.
   - Keeping the test-only orders until each team's tests are green: Bob lifted them.
+
+## R-19. The creator's fixes for the problems write-up (creator, relayed by Bob, 2026-11-08)
+
+- **Question:** Of the 22 problems in `design/Designer-Codeteam/ledger/reports/codeteam-problems-2026-11-08.md`, which get fixed, how, in what order, and by whom? Bob had held every codeteam redesign until codeteam's creator answered (05:4x).
+- **Answer:** The creator's answer, relayed by Bob at 05:5x. These are small fixes inside codeteam, made by the creator, in this order:
+  1. **One source for lane folders (problem 2).** Each rebuild of a team's role files rewrites `team.json`'s lane folders from the manifest. The guard and the session launch keep reading `team.json`. `codeteam init` is never needed for this.
+  2. **One route between teams (problems 11, 14).**
+     - A message a team addresses to `codeteam` in its own store is forwarded by its loop to codeteam's store, and answers go back the same way.
+     - One line in every role text says so, along with the questions format (one `- ` line per question).
+  3. **Landing repairs (problems 6, 7).**
+     - `land-cancel <wo>` takes an entry out of the queue.
+     - `wo-retire <wo>` closes a single work order.
+     - Bisect reruns the suspect's parent before blaming it, and never blames a docs-only landing.
+  4. **Toolchain check (problem 8).** Both sides hash the same stream. Forge's "checkout failed" was a rewritten `Package.resolved`, not DerivedData; the creator fixed it on 11-08.
+  5. **Watchdog (problem 15).** A launchd job outside the loop tells Bob when a team's loop heartbeat is more than 10 minutes old.
+  6. **Hook test harness (problem 3).** It clears every `CODETEAM_*` variable by default.
+  7. **Codegraph's manifest (problem 10, Q-26).** Codegraph never moved to v5. Its suite still has one real failure, so `[land] enabled = false` is right. The creator corrects DECISIONS 238's wording.
+- **Left as is:**
+  - CodeGraph in wo trees (problem 4) needs its own design. The creator brings it to Bob separately; #1621 stays parked.
+  - Disk (problem 17) is mostly a matter of retiring trees promptly, which `wo-retire` and the idle cleaner cover.
+  - The rulings and role texts that still use v2 words (problem 18) belong to each team's orchestrator, as a docs work order.
+- **Settles:**
+  - Q-24: fix 4.
+  - Q-25: fix 3, `wo-retire`. Moot's SynapseKit tree and codeteam's zone-tool-any-python wait for it.
+  - Q-26: codegraph stays on its current flow, and the manifest is unchanged.
+  - Q-23.1 and Q-23.2 are not covered and stay with Bob.
+- **Reason:** These are the creator's answer to the write-up, which Bob asked for before any redesign.
+- **Not chosen (by the creator):**
+  - A fix for CodeGraph in wo trees now (it needs its own design).
+  - A disk-specific mechanism.
+  - Codeteam rewriting other teams' rulings.
+  - Codeteam's lanes do not build these fixes, so that their work does not overlap the creator's.
