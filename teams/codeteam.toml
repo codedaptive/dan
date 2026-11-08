@@ -125,5 +125,4 @@ CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # compact at 52% of the 1M window; the 
 [land]
 enabled = true   # switched on at the v5 move-over, 2026-11-08
 check = "/Users/bob/devlop/codeteam/bin/py-syntax-check"
-allow_committers = ["codeteam"]
 gates = "/opt/homebrew/bin/python3 -m pytest -q v2/tests && /opt/homebrew/bin/python3 -m py_compile bin/codeteam && for f in zone/tests/*.sh; do bash \"$f\" || exit 1; done"   # the v2 push gate: v2's tests, bin/codeteam compiles, zone/tests   # the builder commits the harness on main directly (Bob, 2026-11-07)
