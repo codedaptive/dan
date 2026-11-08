@@ -378,7 +378,10 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
 - **Reason:** These are Bob's answers, given through the creator. Option 1 is v5's own rule (nothing reaches integration except by a landing) and Bob's R-18.
 - **Not chosen:** Q-27 option 2, a promote that merges.
 
-## R-21. The rulings register does not merge by union (Designer-Codeteam, 2026-11-08)
+## R-21. The rulings register does not merge by union (Designer-Codeteam; confirmed by Bob, 2026-11-08)
+
+- **Confirmed by Bob (Q-29, 2026-11-08):** R-21 is Bob's ruling. The register holds Bob's rulings only; the
+  designer's own calls go in team/settled.md as S-entries.
 
 - **Question:** Kong's F-2 on union-logs, through Orc #1847. union-logs makes `DECISIONS.md`, `CHANGELOG.md`,
   `RULINGS.md` and `*_CHANGELOG.md` merge by union, and a union merge never conflicts. When two work orders edit the
