@@ -27,7 +27,7 @@ max_awake_lanes = 4
 backup = true
 guard = "Kong"
 guard_per = "feature"
-branch_allow = ["unit/*", "pr/*"]
+branch_allow = ["unit/*", "pr/*", "upstream"]   # upstream: the fork's never-edited mirror of upstream main (R-20, Q-23.2)
 # Every push-up, squash and promote type-checks the tree (cheap). The full suite (npx vitest run) is the merge gate,
 # run once by the orchestrator at promote and after the daily upstream merge, not per push (machine load).
 gate = "npx --no-install tsc --noEmit -p ."
