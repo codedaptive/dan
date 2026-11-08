@@ -81,7 +81,10 @@ job = "Testing: tests the models and stress-tests mootai against the pinned Moot
 # change reaches all four '.' lanes, so the lab's test suite sits on this one lane and runs once per landing.
 # It runs under the lab's interpreter (the Makefile's LAB_PYTHON; product.md "Test calls"): zone-tool's pytest on
 # Homebrew python3 has no numpy/torch, so 26 test files failed collection (Orc-Aimodel #1919).
-test = "${LAB_PYTHON:-/Users/bob/devlop/coreai-torch/.venv/bin/python} -m unittest discover -s tests -t ."
+# One process per test file, as the lab runs them (`python -m unittest tests.test_x`): in one process the job
+# packages' modules named `common` shadow each other and torch state leaks, 344 errors (Orc-Aimodel #2067; D256).
+# MOOT_CHECKOUT is set here because the gate passes [env]'s '{root}' through unexpanded.
+test = 'py=${LAB_PYTHON:-/Users/bob/devlop/coreai-torch/.venv/bin/python}; export MOOT_CHECKOUT=/Users/bob/devlop/team-aimodel/moot/current; rc=0; for f in tests/test_*.py; do m=$(basename "$f" .py); "$py" -m unittest "tests.$m" || { echo "FAIL tests.$m"; rc=1; }; done; exit $rc'
 
 [[lanes]]
 name = "research"
