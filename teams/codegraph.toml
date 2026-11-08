@@ -110,5 +110,5 @@ prepare = "npm ci --prefer-offline --no-audit --no-fund"   # node_modules in the
 [land.validate]
 local = true
 path = "~/devlop/team-codegraph/land/validate"
-suite = "npm ci --prefer-offline --no-audit --no-fund && /opt/homebrew/bin/python3 /Users/bob/devlop/codeteam/bin/codeteam-land /Users/bob/devlop/codeteam/teams/codegraph.toml full-suite"
+suite = "npm ci --prefer-offline --no-audit --no-fund && npx --no-install tsc --noEmit -p . && npx --no-install vitest run"   # the whole suite is vitest's; zone folders cover only __tests__/extensions
 toolchain = ["true"]

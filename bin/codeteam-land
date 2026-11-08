@@ -620,9 +620,7 @@ def gate(team, lt, zones, cls="land"):
         check = default_check(lt)
     if check:
         steps.append(("type check", check))
-    tmpl = team.c("test", "make --no-print-directory zone-test-one DIR={dir} CLASS={cls}")
-    tests = [(f"tests {z} ({d})", tmpl.format(dir=shlex.quote(d), zone=shlex.quote(z), cls=cls))
-             for z in zones for d in team.zones[z]]
+    tests = [step for z in zones for step in zone_tests(team, lt, z, cls)]
     gates = team.c("gates", None)
     if gates is None and run(lt, "make", "-n", "check-gates", check=False).returncode == 0:
         gates = "make --no-print-directory check-gates BASE={integration}"
@@ -648,6 +646,39 @@ def gate(team, lt, zones, cls="land"):
     return True, lines
 
 
+def lane_rec(team, zone):
+    for lane in team.m.get("lanes", []):
+        if (lane.get("name") or os.path.basename(lane.get("path", ""))) == zone:
+            return lane
+    return {}
+
+
+def zone_tests(team, tree, zone, cls):
+    """A zone's test steps: its lane's own `test` command when the manifest gives one (forge), run through the build
+    queue; otherwise one zone-test-one per folder of the zone that is a test root (a package, a crate, a tests folder,
+    or the zone's own path). Owned files and plain folders (Makefile, scripts/, Hooks/) are walls, not tests: the type
+    check covers them. (2026-11-08: forge's tooling lane owns ten such paths, and each was run as a test.)"""
+    lane = lane_rec(team, zone)
+    if lane.get("test"):
+        key = f"lane {zone}"
+        cmd = (f"{HERE / 'zone-tool'} job submit --class {cls} --wait 0 --key {shlex.quote(key)} -- "
+               f"sh -c {shlex.quote(lane['test'])}")
+        return [(f"tests {zone} (its lane's test)", cmd)]
+    tmpl = team.c("test", "make --no-print-directory zone-test-one DIR={dir} CLASS={cls}")
+    path_lane = (lane.get("path", ".").strip("/") or ".") != "." or "glob" in lane
+    steps = []
+    for d in team.zones.get(zone, []):
+        p = Path(tree) / d
+        if not p.is_dir():
+            continue
+        root = any((p / m).exists() for m in ("Package.swift", "Cargo.toml", "pyproject.toml", "tests", "Tests")) \
+            or any(f"/{t}/" in f"/{d}/" for t in ("tests", "Tests", "__tests__"))
+        if path_lane or root:
+            cmd = tmpl.replace("{dir}", shlex.quote(d)).replace("{zone}", shlex.quote(zone)).replace("{cls}", cls)
+            steps.append((f"tests {zone} ({d})", cmd))      # plain replace: templates hold shell braces (tessera)
+    return steps
+
+
 def team_env(team):
     """The environment the gate and the local full suite run in: the team's [env], codeteam's zone.mk, no record
     answers, and zone-tool's guards standing aside (the tool runs its own type check)."""
@@ -657,6 +688,12 @@ def team_env(team):
                 "ZONE_TEST_ONE_FLAGS": "--timeout 5400", "ZONE_TEST_FLAGS": "--timeout 5400",
                 "ZONE_JOB_WAIT": "0",           # the gate waits for its queued tests however long (0: no limit)
                 "ZONE_CHECK": "0", "CODETEAM_LANDING": "1", "CODETEAM_MANIFEST": str(team.manifest)})
+    if "TMPDIR" not in team.m.get("env", {}):     # like an agent's scratchpad: tests may refuse /var/folders
+        tmp = team.dir / "tmp"
+        if not tmp.is_dir():
+            tmp.mkdir(parents=True, exist_ok=True)
+            subprocess.run(["tmutil", "addexclusion", str(tmp)], capture_output=True)
+        env["TMPDIR"] = f"{tmp}/"
     return env
 
 
@@ -1494,7 +1531,18 @@ def cmd_migrate(team, a):
         if a.force_unchecked and os.environ.get("CODETEAM_LAND_DRYRUN") != "1":
             die("--force-unchecked is for the throwaway dry run only (CODETEAM_LAND_DRYRUN=1)")
         known = None
-        if not (a.force_unchecked or any(r["hash"] == ex_tip and r["result"] == "pass" for r in results(team))):
+        docs_sfx = tuple(team.c("docs_only_suffixes", [".md"]))
+
+        def docs_since_pass():      # the gate's own rule: a docs-only change runs no build and no tests
+            for r in reversed(results(team)):
+                if r["result"] == "pass" and r["hash"] != ex_tip and \
+                        git(team.repo, "merge-base", "--is-ancestor", r["hash"], ex_tip, check=False).returncode == 0:
+                    files = out(team.repo, "diff", "--name-only", r["hash"], ex_tip).split()
+                    if files and all(f.endswith(docs_sfx) for f in files):
+                        return r["hash"]
+            return None
+        if not (a.force_unchecked or any(r["hash"] == ex_tip and r["result"] == "pass" for r in results(team))
+                or docs_since_pass()):
             red = next((r for r in reversed(results(team)) if r["hash"] == ex_tip and r["result"] == "fail"), None)
             failing = sorted(set(re.findall(r"FAILED ZONES:([^|]*)", (red or {}).get("tail", ""))[-1].split())) \
                 if red and "FAILED ZONES:" in red.get("tail", "") else []

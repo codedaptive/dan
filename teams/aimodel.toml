@@ -98,3 +98,8 @@ permission_mode = "bypassPermissions"
 # While it is up (team/v2/up), v1's wake, tick and patrol leave it alone; sweep and rotate still run.
 [v2]
 herdr_session = "codeteam"
+
+# Branch flow v5 (Bob, 2026-11-06; docs/design/SPEC-branch-flow-v5.md), switched on 2026-11-08 at the move-over.
+# A lab team: main is its integration. The full suite runs in a clone on this Mac (full-suite, class full).
+[land]
+enabled = true
