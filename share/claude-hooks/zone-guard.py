@@ -68,14 +68,16 @@ PRODUCT = TEAM_ROOT.name.removeprefix("team-") if TEAM_ROOT else "moot"
 ORC = f"Orc-{PRODUCT[:1].upper()}{PRODUCT[1:]}"
 MOOT = PRODUCT == "moot"
 
-# make targets a lane may run at the repo root. Everything else there (build, test,
-# test-*, build-*, gates) is a whole-product target: Nagatha's and tooling's.
+# Unconditionally listed lane targets at the repo root; scoped targets and the
+# zone's configured targets are checked separately before other targets are refused.
 LANE_TARGETS = {"help", "zone-test", "zone-test-one", "zone-test-status", "warm",
                 "test-one", "test-one-no-features", "test-repeat", "build-one",
                 "public-docs", "check-public-docs", "pg-status", "list", "clippy-one",
                 "test-shape", "test-times", "pg-up", "pg-down"}
-# Allowed only with the variable that scopes them to named packages.
-SCOPED_TARGETS = {"check-windows": "WINDOWS_PKGS"}
+# These targets require the named variable; DIR is also checked against the zone.
+# zone-tool check defaults DIR to "." and passes it through the environment;
+# a check command may ignore DIR, so naming a path does not guarantee its scope.
+SCOPED_TARGETS = {"check-windows": "WINDOWS_PKGS", "zone-check": "DIR"}
 
 
 def zone_targets():
@@ -542,16 +544,24 @@ def check_make(args, cwd, envs):
                 deny(f"make DIR={d}")
     if rel_m and in_zone_rel(rel_m) and (Path(mdir) / "Makefile").exists():
         return   # the zone's own Makefile
+    check_make_targets(targets, vars_)
+
+
+def check_make_targets(targets: list[str], vars_: dict[str, str]) -> None:
+    """Refuse unscoped targets and whole-product targets unavailable to the lane."""
     for tgt in targets or ["help"]:
         if tgt.startswith("$"):
             continue
-        if tgt in SCOPED_TARGETS and SCOPED_TARGETS[tgt] in vars_:
+        if tgt in SCOPED_TARGETS:
+            var = SCOPED_TARGETS[tgt]
+            if var not in vars_:
+                deny(f"make {tgt} without {var}= (it would reach the whole product; give {var}=<a path in your zone>)")
             continue
         if tgt in zone_targets():
             continue
         if tgt not in LANE_TARGETS:
             deny(f"make target `{tgt}` (a whole-product target; lanes run make zone-test, "
-                 "zone-test-one, zone-test-status, warm, test-one DIR=<zone>)")
+                 "zone-test-one, zone-test-status, zone-check DIR=<zone>, warm, test-one DIR=<zone>)")
 
 
 def check_build_tool(words, cwd):
