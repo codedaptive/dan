@@ -121,7 +121,8 @@ A new team starts on branch flow v5 (`docs/design/SPEC-branch-flow-v5.md`; as bu
 - The manifest has `[land] enabled = true`, the zones, and a full-suite tier: `[land.validate]` with `local = true`,
   `path = "<worktree_root>/land/validate"` and the repo's whole suite as `suite` (moot alone uses alphallm,
   `[land.alphallm]`).
-- `codeteam-land <manifest> install-hook` (integration and base change only by landing), `alpha-install` (the
+- `codeteam-land <manifest> install-hook` (integration and base change only by landing; the append-only logs merge
+  by union, v5.1 §5), `alpha-install` (the
   validation clone), `service install` (the standing queue runner).
 - No standing lane worktrees: coordinators work in `workcrews/<lane>`; every lead's tree is cut from integration.
 - The orchestrator's and designer's own edits land as `orc` work orders.

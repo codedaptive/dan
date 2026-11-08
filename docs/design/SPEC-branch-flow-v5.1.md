@@ -89,6 +89,10 @@ A gate step past `[land] step_timeout_s` (7200) is killed and fails the gate (D2
 Never in the gate: the full suite (Bob, 2026-11-07: a full build is too slow for the gate), a lead's records,
 `--untested`. A4's record closure is not built: no record answers in the gate.
 
+Outside the gate, zone-tool's FAIL hold (after a whole-zone FAIL, a whole rerun waits for a passing run of the
+failing tests) also clears on a passing run of a narrower DIR that the failing run's record names: a test file, for
+a Makefile that refuses filters (D247; R-20 as clarified by S-38).
+
 ## 5. Reach, walls and interface
 
 - **Zones** come from the manifest's lanes: a path lane is its `path` plus its `owns`; a lane with `path = "."` is its
@@ -106,6 +110,10 @@ Never in the gate: the full suite (Bob, 2026-11-07: a full build is too slow for
   `reference-transaction` hook), so it runs where a repo sets `core.hooksPath`. It admits a move of integration only
   forward and only of landings, and a move of base only by `promote`; `[land] allow_committers` names direct
   committers (none on any team since D249). `install-hook` writes it (D225).
+  - `install-hook` also writes `<pattern> merge=union` for the append-only logs named in `UNION_LOGS`
+    (`bin/codeteam-land`) to `<git common dir>/info/attributes`, so `wo-pull` and the landing's `merge --squash`
+    keep both sides' new entries without a conflict (union-logs). A union merge never warns: two work orders that
+    reuse an entry number both land.
   - Config hooks need git 2.54+. An older git runs no hook, so the guard does not apply to it, and
     `codeteam-check-team` checks every git on the PATH (D247).
   - git's own `pack-refs`, `gc` or `maintenance` may delete a loose guarded ref when `packed-refs` holds it at the
