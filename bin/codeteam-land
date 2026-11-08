@@ -60,12 +60,38 @@ def run(cwd, *args, check=True, env=None):
     return r
 
 
+def spawn(cmd, env=None):
+    """A notice: started and not waited for (problem 24, 2026-11-08: a `codeteam2 say` past its 60 s timeout at load 80
+    killed the queue runner on three teams)."""
+    try:
+        subprocess.Popen(cmd, shell=True, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError as e:
+        print(f"notice not sent ({e}): {cmd[:200]}", file=sys.stderr)
+
+
 def git(cwd, *args, check=True, env=None):
     return run(cwd, "git", *args, check=check, env=env)
 
 
 def out(cwd, *args):
     return git(cwd, *args).stdout.strip()
+
+
+# ssh never prompts and never waits forever: the queue runner runs under launchd, where a push to alphallm sat 6 h
+# (moot, 2026-11-08). The same rule as bin/codeteam (83d84d8).
+_ssh = os.environ.get("GIT_SSH_COMMAND", "")
+if "BatchMode=yes" not in _ssh or "timeout" not in _ssh:
+    os.environ["GIT_SSH_COMMAND"] = ("/usr/bin/timeout 900 ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 "
+                                     "-o ServerAliveCountMax=4 -o BatchMode=yes")
+if not os.environ.get("SSH_AUTH_SOCK") or "herdr" in os.environ.get("SSH_AUTH_SOCK", ""):
+    try:
+        _sock = subprocess.run(["launchctl", "getenv", "SSH_AUTH_SOCK"], capture_output=True, text=True,
+                               timeout=5).stdout.strip()
+        if _sock:
+            os.environ["SSH_AUTH_SOCK"] = _sock
+    except Exception:
+        pass
 
 
 def zone_tool():
@@ -136,7 +162,7 @@ class Team:
         tmpl = self.c("notify", f"{HERE.parent / 'v2' / 'bin' / 'codeteam2'} say {shlex.quote(str(self.manifest))} "
                                 "general codeteam {kind} {to} {text}")
         cmd = tmpl.format(to=shlex.quote(to), kind=kind, text=shlex.quote(text))
-        subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=60)
+        spawn(cmd)
 
     def log(self, row):
         with open(self.dir / "landed.log", "a") as f:
@@ -443,7 +469,9 @@ def cmd_land(team, a):
             die(f"{rec['wo']}: nothing to land: no change against {team.integration}")
         if rec["zone"] != "orc":
             own_docs = set(zone_docs(team, rec["tree"], rec["zone"]))   # a zone keeps its SPEC and INTERFACE in step
-            outside = [f for f in files if zone_of_file(team, f) != rec["zone"] and f not in own_docs]
+            walls = guard_walls(team, rec["zone"])                       # its reference docs, _public twins too
+            outside = [f for f in files if zone_of_file(team, f) != rec["zone"] and f not in own_docs
+                       and not (walls and walls.owns_doc(f))]
             if outside:
                 die(f"{rec['wo']}: changes files outside zone {rec['zone']} (walls):\n  " + "\n  ".join(outside) +
                     "\nThose go to their zone as a work order of its own, paired with --with.")
@@ -670,6 +698,8 @@ def zone_tests(team, tree, zone, cls):
     path_lane = (lane.get("path", ".").strip("/") or ".") != "." or "glob" in lane
     steps = []
     for d in team.zones.get(zone, []):
+        if d.strip("/") in ("", "."):
+            continue                    # a whole-repo zone: no test folder of its own (v5.1 §4; problem 28, aimodel)
         p = Path(tree) / d
         if not p.is_dir():
             continue
@@ -851,11 +881,11 @@ def tell_bob(team, title, body):
     """A herdr notice for Bob ([land].bob_notify overrides: a command with {title} and {body})."""
     tmpl = team.c("bob_notify", None)
     if tmpl:
-        subprocess.run(tmpl.format(title=shlex.quote(title), body=shlex.quote(body)), shell=True, capture_output=True)
+        spawn(tmpl.format(title=shlex.quote(title), body=shlex.quote(body)))
         return
     env = dict(os.environ, HERDR_SESSION=team.m.get("v2", {}).get("herdr_session", "codeteam"))
-    subprocess.run(["herdr", "notification", "show", title, "--body", body, "--sound", "request"], env=env,
-                   capture_output=True, timeout=30)
+    spawn(" ".join(shlex.quote(x) for x in ["herdr", "notification", "show", title, "--body", body, "--sound", "request"]),
+          env=env)
 
 
 def kong_late(team):
@@ -887,11 +917,15 @@ def clean_idle(team):
         if rec.get("cleaned") or not tree.is_dir():
             continue
         last = float(out(tree, "log", "-1", "--format=%ct") or 0)
-        try:
-            newest = max((p.stat().st_mtime for p in tree.rglob("*") if p.is_file()
-                          and not any(x in p.parts for x in (".git", *WARM_DIRS, ".codegraph"))), default=0)
-        except OSError:
-            newest = time.time()
+        # Newest edit: the files git sees as changed (ignored build output excluded), never a walk of the tree
+        # (problem 27, 2026-11-08: moot's migrated request trees took 3 h 20 min to walk and held every landing).
+        newest = 0.0
+        st = git(tree, "status", "--porcelain", "--untracked-files=all", check=False)
+        for line in st.stdout.splitlines()[:5000]:
+            try:
+                newest = max(newest, (tree / line[3:].split(" -> ")[-1].strip('"')).stat().st_mtime)
+            except OSError:
+                newest = time.time()
         if time.time() - max(last, newest) > limit and any((tree / d).exists() for d in WARM_DIRS):
             env = dict(os.environ, MAKEFILES=str(HERE.parent / "zone" / "zone.mk"), CODETEAM_HOME=str(HERE.parent))
             subprocess.run(["make", "--no-print-directory", "zone-clean"], cwd=tree, env=env, capture_output=True)
@@ -952,13 +986,37 @@ def _add_entry(text, ver, date, entry):
     return text.rstrip("\n") + "\n\n## Changelog\n\n" + block
 
 
+def guard_walls(team, zone):
+    """The zone guard's own walls for a zone (share/claude-hooks/lane_walls.py), so landing and the guard give a
+    reference doc to the same zone (problem 26, 2026-11-08: ARIA_MCP_SERVER_SPEC.md was aria-mcp-server's to the guard
+    and nobody's to landing). None when they cannot be read."""
+    hooks = str(HERE.parent / "share" / "claude-hooks")
+    if hooks not in sys.path:
+        sys.path.append(hooks)
+    try:
+        import lane_walls
+        lane = lane_rec(team, zone)
+        return lane_walls.load_walls(lane=zone, zone=lane.get("path", ""), owns=lane.get("owns") or [],
+                                     team_json=team.root / "team" / "team.json", codeteam_home=HERE.parent,
+                                     manifest=team.manifest)
+    except Exception:
+        return None
+
+
 def zone_docs(team, tree, zone):
-    """The zone's SPEC and INTERFACE: <ZONE>_SPEC.md and <ZONE>_INTERFACE.md (zone name upper-cased, dashes
-    dropped) anywhere outside docs/_public, the published copies the repo rebuilds."""
+    """The zone's SPEC and INTERFACE outside docs/_public (the published copies the repo rebuilds): the guard's
+    reference docs for the zone named *_SPEC.md or *_INTERFACE.md, and <ZONE>_SPEC.md / <ZONE>_INTERFACE.md anywhere."""
+    walls = guard_walls(team, zone)
     stem = zone.replace("-", "").upper()
     names = {f"{stem}_SPEC.md", f"{stem}_INTERFACE.md"}
-    return [f for f in out(tree, "ls-files").splitlines()
-            if os.path.basename(f) in names and not f.startswith("docs/_public/")]
+    found = []
+    for f in out(tree, "ls-files").splitlines():
+        if f.startswith("docs/_public/"):
+            continue
+        b = os.path.basename(f)
+        if b in names or (walls and b.endswith(("_SPEC.md", "_INTERFACE.md")) and walls.owns_doc(f)):
+            found.append(f)
+    return found
 
 
 def docs_pass(team, row, rec):
