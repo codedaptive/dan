@@ -50,7 +50,10 @@ from .transport import PromptTransport, Refused
 
 READY = ("idle", "done")
 START_GRACE_S = 120          # a session started this recently is not started again
-TURN_GRACE_S = 25            # after a delivery, wait this long for the turn to show before the next
+TURN_GRACE_S = 50            # after a delivery, wait this long for the turn to show before the next.
+                             # Claude Code writes a prompt to the transcript only after its UserPromptSubmit
+                             # hooks finish, and they may take their whole 30 s timeout (2026-11-06: codegraph
+                             # prompt-hook under load; 25 s here put back prompts that were running)
 STOP_GRACE_S = 90            # after /exit, the lane counts as leaving for this long
 GATHER_S = 30                # a message waits this long for others to join its prompt (bounded)
 WARM_S = 240                 # a session whose turn ended this recently is prompted at once: its prompt
@@ -90,6 +93,24 @@ def _codeteam_prompt(text):
 def transcript_state(path, tail=400_000):
     """Turn state and last [codeteam] prompt epoch (or None), scanned from the transcript tail."""
     return _transcript_scan(path, tail)[:2]
+
+
+def last_enqueue(path, tail=400_000):
+    """The epoch of the transcript's last queue-operation enqueue record, or None. Claude Code writes one the
+    moment a prompt typed during a turn joins its queue (the prompt itself is written only when it runs), so
+    it shows a delivered prompt was taken in (2026-11-06: PersistenceKit's #10011 was queued behind a six-minute
+    turn, then typed twice more)."""
+    import json
+    for line in reversed(_tail_lines(path, tail) or []):
+        if '"queue-operation"' not in line or '"enqueue"' not in line:
+            continue
+        try:
+            r = json.loads(line)
+            if r.get("type") == "queue-operation" and r.get("operation") == "enqueue":
+                return dt.datetime.fromisoformat(r["timestamp"].replace("Z", "+00:00")).timestamp()
+        except (ValueError, KeyError, AttributeError):
+            continue
+    return None
 
 
 def _tail_lines(path, tail):
@@ -201,6 +222,12 @@ def bundle(items, now, gather_s):
             break
         head.append(it)
     reals = real(head)
+    if not reals and len(head) < len(items):
+        # Only ride-alongs before a runtime command: they cannot go alone, so the command goes next and they wait
+        # for a real message after it. Without this the command was never first and nothing was ever delivered
+        # again (aimodel's orchestrator, 2026-11-06: 124 messages stuck for 3 h behind a /compact queued after
+        # 19 patrol notes).
+        return (items[len(head)][0],)
     if not reals or now - reals[0][1] < gather_s:
         return ()
     # The real messages first (they are the reason for the wake), then ride-alongs, up to the cap.
@@ -482,7 +509,7 @@ class Runtime:
         except (HerdrError, AttributeError):
             return None
 
-    def screen_hold(self, s: Session, st):
+    def screen_hold(self, s: Session, st, esc_ok=False):
         """Why nothing may be typed into the session now, from one read of its screen, or None:
         "agent view" while its pane shows a subagent's view (a prompt would reach that agent, not the session:
         Coord-model-benchmarks, 2026-10-29), "typing" while someone has unsent text in its input box (Bob,
@@ -503,6 +530,21 @@ class Runtime:
                 mail.append(any(not m["ride"] for m in self.store.pending(s.key)))
             return mail[0]
         text = self.screen(s)
+        if text and screen_mod.task_list_focused(text) and esc_ok:
+            # The keyboard is in the background-tasks list (someone pressed ↓ past the box). A prompt typed now is
+            # lost: Esc gives the keyboard back to the input box (the session's own turn has ended, so Esc
+            # interrupts nothing), and the mail goes on the next tick.
+            rec = st.setdefault(s.key, {})
+            try:
+                self.herdr.agent_send_keys(s.agent, "esc")
+                if not rec.get("tasklist_noted"):
+                    self.log(f"{s.display}: keyboard was in its background-tasks list; Esc back to the input box")
+                rec["tasklist_noted"] = True
+            except HerdrError as e:
+                self.log(f"{s.display}: Esc out of its tasks list: {e}")
+            return "task list"
+        if not (text and screen_mod.task_list_focused(text)):
+            st.setdefault(s.key, {})["tasklist_noted"] = False
         view = screen_mod.agent_view(text) if text else None
         d = screen_mod.draft(text) if text and getattr(self.team, "typing_guard", True) else None
         rec = st.setdefault(s.key, {})
@@ -541,7 +583,7 @@ class Runtime:
         draft until the tick clears the record (its screen read, or the session no longer running; DECISIONS 104).
         reason: "asked" (sleep, down) stops background work too; "idle" and "swap" leave a session that has
         background work running (see confirm_exit)."""
-        if self.screen_hold(s, st):
+        if self.screen_hold(s, st, esc_ok=True):
             return False
         try:
             self.herdr.agent_prompt(s.agent, "/exit")
@@ -602,6 +644,10 @@ class Runtime:
         state, last_prompt = transcript_state(p)
         if rec.get("awaiting_turn") and last_prompt and last_prompt >= (rec.get("delivered_at") or 0) - 2:
             rec["awaiting_turn"] = False         # the delivered prompt is in its transcript: it ran
+        if rec.get("awaiting_turn"):
+            enq = last_enqueue(p)
+            if enq and enq >= (rec.get("delivered_at") or 0) - 2:
+                rec["awaiting_turn"] = False     # it joined Claude Code's queue: it runs when the turn ends
         return state == "ended"
 
     def message_text(self, s: Session, msgs):
@@ -622,7 +668,7 @@ class Runtime:
         msgs = [m for m in (self.store.get(x) for x in mids) if m]
         if not msgs:
             return
-        if self.screen_hold(s, st):
+        if self.screen_hold(s, st, esc_ok=True):
             return                  # someone types into it, or it shows a subagent's view: stays queued, tried next tick
         try:
             self.transport.deliver(s.agent, self.message_text(s, msgs))
@@ -940,6 +986,8 @@ class Runtime:
         for b in heads:
             if b.startswith("pin/"):
                 continue        # another team's read-only pin of this repo: theirs, not this team's work
+            if b.startswith("land/"):
+                continue        # codeteam-land's landing tree: reset to integration for every landing
             if b.startswith("worktree-"):
                 continue        # a request lead's branch: its work reaches GitHub through the lane once accepted,
                                 # and Time Machine holds it meanwhile (WB1, Bob 2026-10-28: these piled up on GitHub)

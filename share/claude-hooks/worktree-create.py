@@ -16,6 +16,25 @@ name = str(data.get("name") or "").strip().replace("/", "-")
 cwd = data.get("cwd") or os.getcwd()
 if not name:
     sys.exit("worktree-create: no name in the hook input")
+# Branch flow v5 (Bob, 2026-11-06): a team whose manifest has [land] enabled = true cuts every work order tree
+# from integration's tip with codeteam-land, never from the session's own tree. Before the git checks: a v5
+# coordinator works in its zone folder, which is not a checkout.
+manifest = os.environ.get("CODETEAM_MANIFEST", "")
+if manifest and os.path.exists(manifest):
+    import tomllib
+    try:
+        landing = (tomllib.load(open(manifest, "rb")).get("land") or {}).get("enabled")
+    except (OSError, ValueError):
+        landing = False
+    if landing:
+        zone = os.environ.get("CODETEAM_SESSION") or "orc"
+        r = subprocess.run([str(Path(__file__).resolve().parents[2] / "bin" / "codeteam-land"), manifest, "wo-cut",
+                            zone, name, "--staff-as-orc"], capture_output=True, text=True)
+        if r.returncode:
+            sys.stderr.write(r.stderr)
+            sys.exit(f"worktree-create: codeteam-land wo-cut {zone} {name} failed")
+        print(r.stdout.strip().splitlines()[-1])
+        sys.exit(0)
 g = lambda *a: subprocess.run(["git", "-C", cwd, *a], capture_output=True, text=True).stdout.strip()
 top = g("rev-parse", "--show-toplevel")
 if not top:
@@ -84,4 +103,12 @@ if team and ((zone not in ("", ".") and os.environ.get("MOOT_SWIFT_XCODE") == "1
         os.close(fd)        # the warm holds the lock now
     except OSError as e:
         sys.stderr.write(f"worktree-create: warm not started ({e}); the worktree is usable, unwarmed\n")
+# A CodeGraph index from the start, seeded from the nearest sibling worktree (about a second; Bob, 2026-11-06:
+# worktrees without one sent their agents back to grep). Best effort: CodeGraph also seeds on the first query.
+if team:
+    try:
+        subprocess.run([str(Path(__file__).resolve().parents[2] / "bin" / "codeteam-seed-index"), str(dest)],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
 print(dest)

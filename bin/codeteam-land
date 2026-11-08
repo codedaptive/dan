@@ -1,0 +1,1756 @@
+#!/opt/homebrew/bin/python3
+"""codeteam-land: branch flow v5, phase 1 (Bob, 2026-11-06; docs/design/SPEC-branch-flow-v5.md).
+
+Two rules. A zone never receives work that has not landed: work reaches another zone only through integration.
+Nothing counts as tested unless this tool tested it: a lead's own runs are for the lead and are never read here.
+
+  codeteam-land MANIFEST wo-cut ZONE WO          a work order tree from integration's tip (warm build clone)
+  codeteam-land MANIFEST wo-pull WO              merge integration into the work order tree (exit 2: conflict)
+  codeteam-land MANIFEST land WO [--with WO...]  queue it (pulls integration first; exit 2: conflict)
+  codeteam-land MANIFEST verdict WO land|back [--reason TEXT]   Kong's answer
+  codeteam-land MANIFEST queue                   what waits, since when, review state
+  codeteam-land MANIFEST queue-run [--once]      land batches until stopped
+  codeteam-land MANIFEST land-one WO [--skip-review]   land one entry now (--skip-review: orchestrator only)
+  codeteam-land MANIFEST land-hold WO | land-next WO
+  codeteam-land MANIFEST revert WO               revert a landed work order, as a landing of its own
+  codeteam-land MANIFEST install-hook            the reference-transaction hook guarding integration
+
+Exit codes: 0 done; 2 conflict; 3 gate failed; 4 Kong sent it back; 5 refused (usage, walls, identity).
+State: git refs (wo/<zone>/<wo>, land/tree, refs/landed/<wo>), <root>/land/{queue,reviews,wo}/, landed.log.
+"""
+import datetime as dt
+import fcntl
+import glob
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+import tomllib
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+# Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
+os.environ["PATH"] = ":".join(dict.fromkeys([str(Path.home() / ".cargo" / "bin"), "/opt/homebrew/bin",
+                                             *os.environ.get("PATH", "/usr/bin:/bin").split(":"), "/usr/bin", "/bin"]))
+TRAILER = "Landed-By: codeteam land-one"
+WARM_DIRS = ("cargo-target", "target", ".build", "node_modules")
+KEEP_ON_CLEAN = (*WARM_DIRS, ".codegraph")
+CONFLICT, GATE, BACK, REFUSED = 2, 3, 4, 5
+
+
+def die(msg, code=REFUSED):
+    print(msg, file=sys.stderr)
+    sys.exit(code)
+
+
+def now():
+    return dt.datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def run(cwd, *args, check=True, env=None):
+    r = subprocess.run(list(args), cwd=cwd, capture_output=True, text=True, env=env)
+    if check and r.returncode:
+        die(f"{' '.join(args)} failed in {cwd}:\n{r.stdout}{r.stderr}", 1)
+    return r
+
+
+def git(cwd, *args, check=True, env=None):
+    return run(cwd, "git", *args, check=check, env=env)
+
+
+def out(cwd, *args):
+    return git(cwd, *args).stdout.strip()
+
+
+def zone_tool():
+    loader = importlib.machinery.SourceFileLoader("zone_tool", str(HERE / "zone-tool"))
+    spec = importlib.util.spec_from_loader("zone_tool", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+class Team:
+    """What this tool needs from a codeteam manifest: the repo, the integration branch, the zones and [land]."""
+
+    def __init__(self, manifest, create=True):
+        self.manifest = Path(manifest).resolve()
+        m = tomllib.loads(self.manifest.read_text())
+        self.m = m
+        self.repo = Path(os.path.expanduser(m["repo"])).resolve()
+        # A lab team (mode = "lab": lanes push straight to base) lands on base itself: base is its integration.
+        self.lab = m.get("mode") == "lab"
+        self.integration = (m.get("land") or {}).get("integration") or (m.get("base", "main") if self.lab
+                                                                       else m.get("integration", "integration"))
+        self.exchange = m.get("exchange") or (self.integration if self.lab else "exchange")
+        name = self.manifest.stem
+        self.root = Path(os.path.expanduser(m.get("worktree_root") or f"~/devlop/team-{name}")).resolve()
+        self.cfg = m.get("land", {})
+        self.dir = self.root / "land"
+        for d in ("queue", "reviews", "wo") if create else ():
+            (self.dir / d).mkdir(parents=True, exist_ok=True)
+        self.landing = self.root / "land" / "landing-tree"
+        self.zones = self._zones()
+
+    def _zones(self):
+        """zone name -> the folders it owns, relative to the repo."""
+        zones = {}
+        for lane in self.m.get("lanes", []):
+            if "glob" in lane:
+                for p in sorted(glob.glob(str(self.repo / lane["glob"]))):
+                    if os.path.isdir(p):
+                        zones[os.path.basename(p)] = [os.path.relpath(p, self.repo)]
+                continue
+            path = lane.get("path", ".").strip("/") or "."
+            name = lane.get("name") or os.path.basename(path)
+            zones[name] = [o.strip("/") for o in lane["owns"]] if path == "." and lane.get("owns") else [path]
+        return zones
+
+    def c(self, key, default):
+        return self.cfg.get(key, default)
+
+    def wo_file(self, wo):
+        return self.dir / "wo" / f"{wo}.json"
+
+    def wo(self, wo):
+        p = self.wo_file(wo)
+        if not p.exists():
+            die(f"unknown work order {wo}")
+        return json.loads(p.read_text())
+
+    def save_wo(self, rec):
+        p = self.wo_file(rec["wo"])
+        p.write_text(json.dumps(rec, indent=1) + "\n")
+
+    def notify(self, to, kind, text):
+        """A message to a session (Kong, a zone's coordinator, the orchestrator). [land].notify is a command
+        template with {to}, {kind} and {text}; the default is codeteam2 say."""
+        tmpl = self.c("notify", f"{HERE.parent / 'v2' / 'bin' / 'codeteam2'} say {shlex.quote(str(self.manifest))} "
+                                "general codeteam {kind} {to} {text}")
+        cmd = tmpl.format(to=shlex.quote(to), kind=kind, text=shlex.quote(text))
+        subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=60)
+
+    def log(self, row):
+        with open(self.dir / "landed.log", "a") as f:
+            f.write(json.dumps(row) + "\n")
+
+
+# ---------------------------------------------------------------- reach
+
+def changed_files(tree, base, head="HEAD"):
+    return [f for f in out(tree, "diff", "--name-only", f"{base}...{head}").splitlines() if f]
+
+
+def zone_of_file(team, f):
+    for z, dirs in team.zones.items():
+        if any(d in (".", "") or f == d or f.startswith(d + "/") for d in dirs):
+            return z
+    return None
+
+
+def reach(team, tree, files):
+    """The zones whose tests the change reaches: every zone whose package closure (its own folders and every package
+    it depends on by path, followed through: zone-tool's scope) contains a changed file. A file in no zone's closure
+    (a new top-level file, a script, config) reaches every zone."""
+    zt = zone_tool()
+    root = Path(tree)
+    closures = {z: [s.split("!")[0] for d in dirs for s in (zt.scope_dirs(root, d) or ["."])]
+                for z, dirs in team.zones.items()}
+    hit = set()
+    for f in files:
+        found = False
+        for z, cl in closures.items():
+            if any(c in (".", "") or f == c or f.startswith(c + "/") for c in cl):
+                hit.add(z)
+                found = True
+        if not found:
+            return sorted(team.zones)
+    return sorted(hit)
+
+
+
+# ---------------------------------------------------------------- interface changes (A1)
+
+DECL_KINDS = {"function", "method", "struct", "class", "protocol", "trait", "enum", "interface", "type_alias",
+              "typealias", "constant", "constructor", "property", "field", "extension", "impl"}
+TEST_MARKS = ("/tests/", "/Tests/", "_tests.", "_test.", "Tests.swift", "/test/")
+
+
+def plus_lines(changed):
+    """{path: set of new-side line numbers added or changed} from codegraph blast's `changed`."""
+    out_ = {}
+    for c in changed:
+        out_[c["path"]] = {l["n"] for h in c.get("hunks", []) for l in h.get("lines", []) if l.get("n") and l["sign"] == "+"}
+    return out_
+
+
+def declaration_changed(seed, plus, read):
+    """True when a line of the seed's declaration changed: from its first line to the line that opens its body
+    (`{`, a trailing `:` or `=`), at most 8 lines. Body-only edits are not interface changes (A1)."""
+    try:
+        start = int(seed["span"].split("-")[0].lstrip("L"))
+    except (KeyError, ValueError):
+        return False
+    lines = read(seed["path"])
+    decl = []
+    for n in range(start, min(start + 8, len(lines) + 1)):
+        decl.append(n)
+        text = lines[n - 1].rstrip()
+        if "{" in text or text.endswith(":") or text.endswith("=") or text.endswith(";"):
+            break
+    return bool(set(decl) & plus.get(seed["path"], set()))
+
+
+def interface_changes(team, rec):
+    """{symbol: [zones outside rec's zone that call it]} for symbols whose declaration changed. Best effort: without
+    CodeGraph (or past its time limit) it is empty and the gate alone decides."""
+    if not team.c("interface", True) or not shutil.which("codegraph"):
+        return {}
+    tree = rec["tree"]
+    try:
+        r = subprocess.run(["codegraph", "blast", "-b", team.integration, "-f", "json", "-p", tree],
+                           capture_output=True, text=True, timeout=int(team.c("interface_timeout_s", 180)))
+        blast = json.loads(r.stdout)
+    except (subprocess.TimeoutExpired, ValueError):
+        return {}
+    plus = plus_lines(blast.get("changed", []))
+    cache = {}
+
+    def read(path):
+        if path not in cache:
+            try:
+                cache[path] = (Path(tree) / path).read_text(errors="replace").splitlines()
+            except OSError:
+                cache[path] = []
+        return cache[path]
+
+    found = {}
+    for seed in blast.get("seeds", []):
+        if seed.get("kind") not in DECL_KINDS or seed.get("wholeFile") or any(m in seed["path"] for m in TEST_MARKS):
+            continue
+        if not declaration_changed(seed, plus, read):
+            continue
+        try:
+            c = subprocess.run(["codegraph", "callers", seed["name"], "-f", seed["path"], "-p", tree, "-j", "-l", "200"],
+                               capture_output=True, text=True, timeout=60)
+            paths = set(_paths(json.loads(c.stdout)))
+        except (subprocess.TimeoutExpired, ValueError):
+            continue
+        zones = sorted({z for z in (zone_of_file(team, x) for x in paths) if z and z != rec["zone"]})
+        if zones:
+            found[f"{seed['name']} ({seed['path']}:{seed['span']})"] = zones
+    return found
+
+
+def _paths(obj):
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k in ("path", "file", "filePath") and isinstance(v, str):
+                yield v
+            else:
+                yield from _paths(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            yield from _paths(v)
+
+
+# ---------------------------------------------------------------- the API delta (h, done properly; Bob, 2026-11-07)
+# A work order's public API change, from its diff and CodeGraph, never from raw text alone: declarations on removed
+# lines that no longer exist in the zone are removed (one found elsewhere in the zone moved); a changed declaration
+# line of a symbol that still exists is a changed signature; a declaration on an added line that the base lacks is
+# added. Nothing here refuses: the delta sets the version bump (docs pass), drives the interface notice, and goes to
+# Kong with the review request.
+
+DECL = {
+    ".swift": re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:public|open)\s+(?:(?:final|static|class|override|mutating|nonmutating|convenience|required|indirect|nonisolated|dynamic|lazy|weak|unowned)\s+)*"
+                         r"(func|var|let|class|struct|enum|protocol|typealias|actor|init|subscript|case)\b\s*([A-Za-z_][A-Za-z0-9_]*)?"),
+    ".rs": re.compile(r"^\s*pub\s+(?:(?:async|const|unsafe|extern\s+\"[^\"]*\")\s+)*(fn|struct|enum|trait|type|const|static|mod|union)\s+([A-Za-z_][A-Za-z0-9_]*)"),
+}
+
+
+def _decls(lines, ext):
+    rx = DECL.get(ext)
+    out = []
+    for ln in lines:
+        m = rx.match(ln) if rx else None
+        if m:
+            out.append((m.group(1), m.group(2) or m.group(1), ln.strip()))
+    return out
+
+
+def _decl_pattern(kind, name):
+    """POSIX ERE for `<kind> <name>` as whole words (git grep -E has no \\b or \\s)."""
+    w = "[^A-Za-z0-9_]"
+    return f"(^|{w}){kind}[[:space:]]+{re.escape(name)}({w}|$)"
+
+
+def api_delta(team, rec):
+    """{"removed": [...], "changed": [...], "added": [...]} of public declarations in the work order's own zone."""
+    tree, base = rec["tree"], team.integration
+    removed, added, changed = [], [], []
+    diff = out(tree, "diff", "-U0", f"{base}...HEAD")
+    cur, minus, plus = None, {}, {}
+    for line in diff.splitlines():
+        if line.startswith("+++ "):
+            cur = line[6:] if line.startswith("+++ b/") else None
+        elif line.startswith("--- "):
+            pass
+        elif cur and line.startswith("-") and not line.startswith("---"):
+            minus.setdefault(cur, []).append(line[1:])
+        elif cur and line.startswith("+") and not line.startswith("+++"):
+            plus.setdefault(cur, []).append(line[1:])
+    zone_dirs = team.zones.get(rec["zone"], ["."])
+    in_zone = lambda f: any(d in (".", "") or f.startswith(d + "/") for d in zone_dirs)
+    test = lambda f: any(m in f for m in TEST_MARKS)
+
+    def exists_in_zone(kind, name):
+        """CodeGraph first (the tree's index, with the lead's edits); grep as the fallback when it cannot answer."""
+        if team.c("codegraph", True) and shutil.which("codegraph"):
+            try:
+                r = subprocess.run(["codegraph", "query", name, "-p", tree, "-j", "-l", "50"], capture_output=True,
+                                   text=True, timeout=60)
+                hits = [h for h in _paths(json.loads(r.stdout)) if in_zone(h)]
+                if r.returncode == 0:
+                    return bool(hits)
+            except (subprocess.TimeoutExpired, ValueError):
+                pass
+        r = git(tree, "grep", "-l", "-E", _decl_pattern(kind, name), "--", *zone_dirs, check=False)
+        return bool(r.stdout.strip())
+
+    for f in sorted(set(minus) | set(plus)):
+        ext = os.path.splitext(f)[1]
+        if ext not in DECL or not in_zone(f) or test(f):
+            continue
+        gone = {(k, n): t for k, n, t in _decls(minus.get(f, []), ext)}
+        new = {(k, n): t for k, n, t in _decls(plus.get(f, []), ext)}
+        for (k, n), t in gone.items():
+            if (k, n) in new:
+                if new[(k, n)] != t:
+                    changed.append(f"{k} {n} ({f})")
+            elif not exists_in_zone(k, n):
+                removed.append(f"{k} {n} ({f})")
+        for (k, n), t in new.items():
+            if (k, n) in gone:
+                continue
+            base_has = git(tree, "grep", "-q", "-E", _decl_pattern(k, n), base, "--", *zone_dirs,
+                           check=False).returncode == 0
+            if not base_has:
+                added.append(f"{k} {n} ({f})")
+    # a declaration removed from one file of the zone and added in another has moved
+    key = lambda x: x.split(" (")[0]
+    moved = {key(x) for x in removed} & {key(x) for x in added}
+    return {"removed": [x for x in removed if key(x) not in moved], "changed": changed,
+            "added": [x for x in added if key(x) not in moved]}
+
+# ---------------------------------------------------------------- work order trees
+
+def root_links(team, tree):
+    """The manifest's [root_links] beside a tree (forge's Package.swift finds the CE SDK at ../mootx01-ce-sdk), as v1
+    puts them beside every worktree."""
+    parent = Path(tree).parent
+    for name, target in (team.m.get("root_links") or {}).items():
+        link = parent / name
+        if not link.exists() and not link.is_symlink():
+            parent.mkdir(parents=True, exist_ok=True)
+            link.symlink_to(os.path.expanduser(target))
+
+
+def warm_clone(src, dest):
+    for d in WARM_DIRS:
+        s = Path(src) / d
+        if s.is_dir() and not (Path(dest) / d).exists():
+            subprocess.run(["cp", "-c", "-R", str(s), str(Path(dest) / d)], capture_output=True)
+
+
+def cmd_wo_cut(team, a):
+    zone, wo = a.zone, a.wo
+    if getattr(a, "staff_as_orc", False) and zone not in team.zones:
+        zone = "orc"                    # a staff session's work order (designer, Kong): the orchestrator's walls
+    if zone not in team.zones and zone != "orc":
+        die(f"unknown zone {zone}; zones: {', '.join(sorted(team.zones))}")
+    if team.wo_file(wo).exists():
+        die(f"work order {wo} exists")
+    path = team.root / "wo" / zone / wo
+    branch = f"wo/{zone}/{wo}"
+    root_links(team, path)
+    git(team.repo, "worktree", "add", "-q", "-b", branch, str(path), team.integration)
+    if team.landing.exists():
+        warm_clone(team.landing, path)
+        lt_mark = Path(out(team.landing, "rev-parse", "--path-format=absolute", "--git-dir")) / "codeteam-prepared"
+        if lt_mark.exists():            # its prepared folders came with the clone: same lockfile, same state
+            shutil.copy(lt_mark, Path(out(path, "rev-parse", "--path-format=absolute", "--git-dir")) / "codeteam-prepared")
+    prepare(team, path)
+    seed = HERE / "codeteam-seed-index"
+    if seed.exists() and team.c("seed_index", True):
+        subprocess.run([str(seed), str(path)], capture_output=True, timeout=120)
+    team.save_wo({"wo": wo, "zone": zone, "tree": str(path), "branch": branch, "cut": now(),
+                  "base": out(team.repo, "rev-parse", team.integration)})
+    print(path)
+
+
+def cmd_wo_pull(team, a):
+    sys.exit(wo_pull(team, team.wo(a.wo)))
+
+
+def wo_pull(team, rec):
+    tree = rec["tree"]
+    if out(tree, "status", "--porcelain", "--untracked-files=no"):
+        die(f"{rec['wo']}: the tree has uncommitted changes; commit them first")
+    r = git(tree, "merge", "--no-edit", "-q", team.integration, check=False)
+    if r.returncode:
+        files = out(tree, "diff", "--name-only", "--diff-filter=U")
+        print(f"{rec['wo']}: merging {team.integration} conflicts in:\n{files}\n"
+              "Resolve them in the work order tree and commit, then queue it again.")
+        return CONFLICT
+    return 0
+
+
+# ---------------------------------------------------------------- queue
+
+def entries(team):
+    return sorted(p for p in (team.dir / "queue").iterdir() if p.suffix == ".json")
+
+
+def entry_path(team, wo):
+    for p in entries(team):
+        if wo in json.loads(p.read_text())["wos"]:
+            return p
+    return None
+
+
+def cmd_land(team, a):
+    if a.untested:
+        die("there is no --untested: the landing tool tests every landing")
+    wos = [a.wo, *(a.with_ or [])]
+    recs = [team.wo(w) for w in wos]
+    for w in wos:
+        if entry_path(team, w):
+            die(f"{w} is already queued")
+    for rec in recs:
+        if wo_pull(team, rec):
+            sys.exit(CONFLICT)
+    for rec in recs:
+        files = changed_files(rec["tree"], team.integration)
+        if not files:
+            die(f"{rec['wo']}: nothing to land: no change against {team.integration}")
+        if rec["zone"] != "orc":
+            own_docs = set(zone_docs(team, rec["tree"], rec["zone"]))   # a zone keeps its SPEC and INTERFACE in step
+            outside = [f for f in files if zone_of_file(team, f) != rec["zone"] and f not in own_docs]
+            if outside:
+                die(f"{rec['wo']}: changes files outside zone {rec['zone']} (walls):\n  " + "\n  ".join(outside) +
+                    "\nThose go to their zone as a work order of its own, paired with --with.")
+        rec["files"] = files
+        rec["reach"] = reach(team, rec["tree"], files)
+        rec["interface"] = interface_changes(team, rec)
+        try:
+            rec["api"] = api_delta(team, rec)
+        except Exception as e:                       # informational: never stops a landing
+            rec["api"] = {"removed": [], "changed": [], "added": [], "error": f"{type(e).__name__}: {e}"}
+        for sym, zones in rec["interface"].items():
+            for z in zones:
+                team.notify(f"Coord-{z}", "NOTE", f"Interface change coming from zone {rec['zone']} ({rec['wo']}): {sym}. "
+                                                  "Do not add callers to the old form; your work continues.")
+        rec["tip"] = out(rec["tree"], "rev-parse", "HEAD")
+        rec["queued"] = now()
+        team.save_wo(rec)
+        (team.dir / "reviews" / f"{rec['wo']}.json").unlink(missing_ok=True)
+        request_review(team, rec)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    entry = {"wos": wos, "queued": now(), "state": "waiting"}
+    (team.dir / "queue" / f"{stamp}-{a.wo}.json").write_text(json.dumps(entry, indent=1) + "\n")
+    print(f"queued {', '.join(wos)}; reach: {', '.join(sorted({z for r in recs for z in r['reach']}))}")
+
+
+def request_review(team, rec):
+    guard = team.c("kong", team.m.get("guard", "Kong"))
+    diff_cmd = f"git -C {rec['tree']} diff {team.integration}...{rec['tip']}"
+    api = rec.get("api") or {}
+    api_txt = "; ".join(f"{k}: {', '.join(v[:6])}" for k, v in api.items() if v and k != "error")
+    team.notify(guard, "REQUEST",
+                f"Landing review {rec['wo']} (zone {rec['zone']}; reaches {', '.join(rec['reach'])}). Diff: {diff_cmd}. "
+                + (f"Public API: {api_txt}. " if api_txt else "")
+                + 
+                f"Answer: codeteam-land {team.manifest} verdict {rec['wo']} land|back --reason <text>")
+
+
+def review(team, wo):
+    p = team.dir / "reviews" / f"{wo}.json"
+    return json.loads(p.read_text()) if p.exists() else None
+
+
+def cmd_verdict(team, a):
+    rec = team.wo(a.wo)
+    v = {"verdict": a.verdict, "reason": a.reason or "", "time": now(),
+         "base": out(team.repo, "rev-parse", team.integration), "tip": rec.get("tip"),
+         "by": os.environ.get("CODETEAM_SESSION", "?")}
+    (team.dir / "reviews" / f"{a.wo}.json").write_text(json.dumps(v, indent=1) + "\n")
+    print(f"{a.wo}: {a.verdict}")
+
+
+def cmd_queue(team, a):
+    es = entries(team)
+    if not es:
+        print("queue empty")
+    for p in es:
+        e = json.loads(p.read_text())
+        states = []
+        for w in e["wos"]:
+            r = review(team, w)
+            states.append(f"{w}:{r['verdict'] if r else 'review pending'}")
+        print(f"{p.stem}  {'HELD ' if e.get('hold') else ''}{e['queued']}  {'  '.join(states)}")
+
+
+def cmd_land_hold(team, a):
+    p = entry_path(team, a.wo) or die(f"{a.wo} is not queued")
+    e = json.loads(p.read_text())
+    e["hold"] = not e.get("hold")
+    p.write_text(json.dumps(e, indent=1) + "\n")
+    print(f"{a.wo}: {'held' if e['hold'] else 'released'}")
+
+
+def cmd_land_next(team, a):
+    p = entry_path(team, a.wo) or die(f"{a.wo} is not queued")
+    # Queue order is filename order and stamps start with the year; "0-<decreasing>" sorts first, latest first.
+    p.rename(p.with_name(f"0-{10**13 - int(time.time() * 1000):013d}-{a.wo}.json"))
+    print(f"{a.wo}: moved to the front")
+
+
+# ---------------------------------------------------------------- landing
+
+class Lock:
+    def __init__(self, team):
+        self.f = open(team.dir / "lock", "w")
+
+    def __enter__(self):
+        fcntl.flock(self.f, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *exc):
+        fcntl.flock(self.f, fcntl.LOCK_UN)
+
+
+def integration_holders(team):
+    """Worktrees that have integration checked out (a lab team's base checkout may: it is on base)."""
+    paths, cur = [], None
+    for line in out(team.repo, "worktree", "list", "--porcelain").splitlines():
+        if line.startswith("worktree "):
+            cur = line[9:]
+        elif line == f"branch refs/heads/{team.integration}":
+            paths.append(cur)
+    return paths
+
+
+def move_integration(team, tip, base):
+    """Integration to tip. Where the base checkout has it checked out (a lab team), a fast-forward merge there
+    keeps that checkout in step; anywhere else a plain ref update (no tree has it checked out)."""
+    if any(Path(h).resolve() == team.repo for h in integration_holders(team)):
+        r = git(team.repo, "merge", "--ff-only", "-q", tip, check=False)
+        if r.returncode:
+            die(f"{team.integration} is checked out in {team.repo} and could not fast-forward (uncommitted changes in "
+                f"the same files?): {r.stderr.strip()[:300]}", 1)
+    else:
+        git(team.repo, "update-ref", f"refs/heads/{team.integration}", tip, base)
+
+
+def landing_tree(team):
+    """The one landing tree, on branch land/tree, reset to integration's tip with everything but the build caches
+    removed (so no record survives from an earlier landing)."""
+    lt = team.landing
+    holders = integration_holders(team)
+    if [h for h in holders if Path(h).resolve() != team.repo]:
+        die(f"{team.integration} is checked out in {', '.join(holders)}; only the landing tool moves it (spec v5 §2)")
+    root_links(team, lt)
+    if not lt.exists():
+        git(team.repo, "worktree", "add", "-q", "-B", "land/tree", str(lt), team.integration)
+    git(lt, "merge", "--abort", check=False)
+    git(lt, "checkout", "-q", "-B", "land/tree", team.integration)
+    git(lt, "reset", "-q", "--hard", team.integration)
+    git(lt, "clean", "-q", "-fdx", *[x for k in KEEP_ON_CLEAN for x in ("-e", k)])
+    prepare(team, lt)
+    return lt
+
+
+def prepare(team, tree):
+    """[land].prepare (e.g. `npm ci --prefer-offline --no-audit`): run in the tree when [land].prepare_key (a
+    lockfile; default package-lock.json) changed since it last ran there, or nothing it makes exists yet."""
+    cmd = team.c("prepare", None)
+    if not cmd:
+        return
+    key = Path(tree) / team.c("prepare_key", "package-lock.json")
+    import hashlib
+    digest = hashlib.sha256(key.read_bytes()).hexdigest() if key.exists() else "none"
+    mark = Path(out(tree, "rev-parse", "--path-format=absolute", "--git-dir")) / "codeteam-prepared"
+    if mark.exists() and mark.read_text().strip() == digest:
+        return
+    r = subprocess.run(cmd, shell=True, cwd=tree, capture_output=True, text=True, env=team_env(team))
+    if r.returncode:
+        die(f"prepare failed in {tree}: {(r.stdout + r.stderr).strip()[-500:]}", 1)
+    mark.write_text(digest + "\n")
+
+
+def squash(team, lt, rec):
+    """One squashed commit of the work order onto the landing tree; False on conflict."""
+    r = git(lt, "merge", "--squash", "-q", rec["tip"], check=False)
+    if r.returncode:
+        git(lt, "reset", "-q", "--hard", "HEAD")
+        return False
+    if not out(lt, "status", "--porcelain"):
+        return True                                     # already on integration: nothing to add
+    logtxt = out(lt, "log", "--format=%h %s", f"{team.integration}..{rec['tip']}")
+    msg = (f"{rec['wo']} ({rec['zone']})\n\n{logtxt}\n\nWork-Order: {rec['wo']}\nZone: {rec['zone']}\n{TRAILER}\n")
+    env = dict(os.environ, GIT_AUTHOR_NAME="codeteam-land", GIT_COMMITTER_NAME="codeteam-land",
+               GIT_AUTHOR_EMAIL="codeteam@local", GIT_COMMITTER_EMAIL="codeteam@local")
+    git(lt, "commit", "-q", "-m", msg, env=env)
+    return True
+
+
+def gate(team, lt, zones, cls="land"):
+    """The gate on the landing tree as it is: the whole-repo type check, every reached zone's tests, the repo's own
+    gates. Returns (ok, lines)."""
+    lines = []
+    steps = []
+    check = team.c("check", None)
+    if check is None:
+        check = default_check(lt)
+    if check:
+        steps.append(("type check", check))
+    tmpl = team.c("test", "make --no-print-directory zone-test-one DIR={dir} CLASS={cls}")
+    tests = [(f"tests {z} ({d})", tmpl.format(dir=shlex.quote(d), zone=shlex.quote(z), cls=cls))
+             for z in zones for d in team.zones[z]]
+    gates = team.c("gates", None)
+    if gates is None and run(lt, "make", "-n", "check-gates", check=False).returncode == 0:
+        gates = "make --no-print-directory check-gates BASE={integration}"
+    if gates:
+        gates = gates.replace("{integration}", team.integration).replace("{target}", team.integration)
+    after = [("repo gates", gates)] if gates else []
+    env = team_env(team)
+    # The type check first and alone; then every reached zone's tests at once (the build queue decides how many run;
+    # one build per worktree and port, so a zone's ports still queue behind each other); then the repo's gates.
+    for group in (steps, tests, after):
+        t0 = time.time()
+        procs = [(name, subprocess.Popen(cmd, shell=True, cwd=lt, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                         text=True, env=env)) for name, cmd in group]
+        failed = False
+        for name, pr in procs:
+            text = pr.communicate()[0] or ""
+            lines.append(f"{'PASS' if pr.returncode == 0 else 'FAIL'} {name} ({time.time() - t0:.0f} s)")
+            if pr.returncode:
+                failed = True
+                lines += [f"  | {x}" for x in text.strip().splitlines()[-30:]]
+        if failed:
+            return False, lines
+    return True, lines
+
+
+def team_env(team):
+    """The environment the gate and the local full suite run in: the team's [env], codeteam's zone.mk, no record
+    answers, and zone-tool's guards standing aside (the tool runs its own type check)."""
+    env = dict(os.environ)
+    env.update({k: os.path.expanduser(str(v)) for k, v in team.m.get("env", {}).items()})
+    env.update({"MAKEFILES": str(HERE.parent / "zone" / "zone.mk"), "CODETEAM_HOME": str(HERE.parent),
+                "ZONE_TEST_ONE_FLAGS": "--timeout 5400", "ZONE_TEST_FLAGS": "--timeout 5400",
+                "ZONE_JOB_WAIT": "0",           # the gate waits for its queued tests however long (0: no limit)
+                "ZONE_CHECK": "0", "CODETEAM_LANDING": "1", "CODETEAM_MANIFEST": str(team.manifest)})
+    return env
+
+
+def default_check(lt):
+    p = Path(lt)
+    if run(lt, "make", "-n", "check", check=False).returncode == 0:
+        return "make --no-print-directory check"
+    if (p / "Cargo.toml").exists():
+        return "cargo check --workspace --all-targets"
+    if (p / "Package.swift").exists():
+        return "swift build --build-tests"
+    if list(p.glob("**/*.py"))[:1]:
+        return f"{HERE / 'py-syntax-check'}"
+    return ""
+
+
+def ready_units(team, skip_review=False):
+    """Queue entries ready to land, in order: not held, every review in and saying land (or skipped)."""
+    units = []
+    for p in entries(team):
+        e = json.loads(p.read_text())
+        if e.get("hold"):
+            continue
+        recs = [team.wo(w) for w in e["wos"]]
+        verdicts = [review(team, w) for w in e["wos"]]
+        if not skip_review and not all(v and v["verdict"] == "land" for v in verdicts):
+            continue
+        units.append((p, e, recs))
+    return units
+
+
+def stale_review(team, lt_base, rec, v):
+    """Kong reviewed against an older integration; true when integration moved since on files this change touches."""
+    if not v or not v.get("base"):
+        return False
+    moved = set(out(team.repo, "diff", "--name-only", v["base"], lt_base).splitlines())
+    return bool(moved & set(rec.get("files", [])))
+
+
+def land_batch(team, units, skip_review=False):
+    """Stack the units on the landing tree, gate once, bisect on failure. Returns {wo: exit code}."""
+    results = {}
+    lt = landing_tree(team)
+    base = out(lt, "rev-parse", "HEAD")
+    stacked, marks = [], []
+    for p, e, recs in units:
+        stale = [r["wo"] for r in recs if not skip_review and stale_review(team, base, r, review(team, r["wo"]))]
+        if stale:
+            for w in stale:
+                (team.dir / "reviews" / f"{w}.json").unlink(missing_ok=True)
+                request_review(team, team.wo(w))
+            continue
+        before = out(lt, "rev-parse", "HEAD")
+        ok_all = True
+        for r in recs:
+            if not squash(team, lt, r):
+                ok_all = False
+                break
+            r["landed_commit"] = out(lt, "rev-parse", "HEAD")
+        if not ok_all:
+            git(lt, "reset", "-q", "--hard", before)
+            for r in recs:
+                results[r["wo"]] = CONFLICT
+            bounce(team, p, recs, CONFLICT, [f"merging onto {team.integration} conflicts; run wo-pull and resolve"])
+            continue
+        stacked.append((p, e, recs))
+        marks.append(out(lt, "rev-parse", "HEAD"))
+    if not stacked:
+        return results
+    zones_of = lambda upto: sorted({z for _, _, recs in stacked[:upto] for r in recs for z in r["reach"]})
+    only_docs = all(f.endswith(tuple(team.c("docs_only_suffixes", [".md"]))) for _, _, recs in stacked
+                    for r in recs for f in r.get("files", []))
+    ok, lines = (True, ["docs only: no build, no tests"]) if only_docs else gate(team, lt, zones_of(len(stacked)))
+    if ok:
+        finish(team, lt, base, stacked, marks, lines, skip_review)
+        for _, _, recs in stacked:
+            for r in recs:
+                results[r["wo"]] = 0
+        return results
+    # Bisect: the first prefix of the stack that fails names the culprit unit.
+    lo, hi = 0, len(stacked) - 1                       # the unit at hi fails with everything before it
+    fail_lines = lines
+    while lo < hi:
+        mid = (lo + hi) // 2
+        git(lt, "reset", "-q", "--hard", marks[mid])
+        okm, lm = gate(team, lt, zones_of(mid + 1))
+        if okm:
+            lo = mid + 1
+        else:
+            hi, fail_lines = mid, lm
+    p, e, recs = stacked[lo]
+    for r in recs:
+        results[r["wo"]] = GATE
+    bounce(team, p, recs, GATE, fail_lines)
+    rest = [u for i, u in enumerate(stacked) if i != lo]
+    if rest:
+        results.update(land_batch(team, rest, skip_review))
+    return results
+
+
+def bounce(team, p, recs, code, lines):
+    p.unlink(missing_ok=True)
+    what = {CONFLICT: "conflict", GATE: "the gate failed", BACK: "Kong sent it back"}[code]
+    for r in recs:
+        (Path(team.dir) / "wo" / f"{r['wo']}.bounce.txt").write_text("\n".join(lines) + "\n")
+        team.notify(f"Coord-{r['zone']}", "NOTE", f"{r['wo']} did not land: {what}. " + " / ".join(lines[:12]))
+        team.log({"time": now(), "wos": [r["wo"]], "result": what})
+
+
+def finish(team, lt, base, stacked, marks, lines, skip_review):
+    """Integration moves to the landing tree's tip (the hook admits it: every commit carries the trailer). Each work
+    order is recorded with its own commit; its tree goes."""
+    tip = marks[-1]
+    move_integration(team, tip, base)
+    prev = base
+    for (p, e, recs), mark in zip(stacked, marks):
+        for r in recs:
+            mark = r.get("landed_commit", mark)
+            git(team.repo, "update-ref", f"refs/landed/{r['wo']}", r["tip"])
+            v = review(team, r["wo"])
+            state = "skipped" if skip_review and not (v and v["verdict"] == "land") else "kong"
+            team.log({"time": now(), "wos": [r["wo"]], "zone": r["zone"], "hash": mark,
+                      "range": f"{prev}..{mark}", "review": state, "gate": lines, "alphallm": None})
+            git(team.repo, "worktree", "remove", "--force", r["tree"], check=False)
+            git(team.repo, "branch", "-D", r["branch"], check=False)
+            team.wo_file(r["wo"]).rename(team.wo_file(r["wo"]).with_suffix(".landed.json"))
+            prev = mark
+        p.unlink(missing_ok=True)
+    for (p, e, recs) in stacked:
+        for r in recs:
+            if r["wo"].startswith("docs-"):
+                continue
+            row = next((json.loads(l) for l in reversed((team.dir / "landed.log").read_text().splitlines())
+                        if l.strip() and r["wo"] in json.loads(l).get("wos", []) and json.loads(l).get("hash")), None)
+            if row:
+                try:
+                    docs_pass(team, row, r)
+                except Exception as ex:             # bookkeeping never undoes a landing
+                    team.log({"time": now(), "wos": [r["wo"]], "docs_pass_error": f"{type(ex).__name__}: {ex}"})
+    reached = sorted({z for _, _, recs in stacked for r in recs for z in r["reach"]})
+    landed = [r["wo"] for _, _, recs in stacked for r in recs]
+    for z in reached:
+        team.notify(f"Coord-{z}", "NOTE", f"Landed on {team.integration} at {tip[:10]}: {', '.join(landed)}. "
+                                          "It reaches your zone: pull (wo-pull) when ready.")
+    if alpha_cfg(team):
+        (team.dir / "alpha-latest").write_text(tip + "\n")
+        subprocess.Popen([sys.executable, __file__, str(team.manifest), "alpha-run"], stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    print(f"landed {', '.join(landed)} at {tip[:10]}")
+
+
+def tell_bob(team, title, body):
+    """A herdr notice for Bob ([land].bob_notify overrides: a command with {title} and {body})."""
+    tmpl = team.c("bob_notify", None)
+    if tmpl:
+        subprocess.run(tmpl.format(title=shlex.quote(title), body=shlex.quote(body)), shell=True, capture_output=True)
+        return
+    env = dict(os.environ, HERDR_SESSION=team.m.get("v2", {}).get("herdr_session", "codeteam"))
+    subprocess.run(["herdr", "notification", "show", title, "--body", body, "--sound", "request"], env=env,
+                   capture_output=True, timeout=30)
+
+
+def kong_late(team):
+    """Past [land].review_timeout_min (30) with no verdict: the orchestrator and Bob are told, once per entry."""
+    limit = float(team.c("review_timeout_min", 30)) * 60
+    for p in entries(team):
+        e = json.loads(p.read_text())
+        if e.get("late_told") or e.get("hold"):
+            continue
+        waiting = [w for w in e["wos"] if not review(team, w)]
+        age = time.time() - dt.datetime.fromisoformat(e["queued"]).timestamp()
+        if waiting and age > limit:
+            msg = f"Kong has not answered on {', '.join(waiting)} for {age / 60:.0f} min; the queue lands what is reviewed."
+            team.notify(team.c("orchestrator", "orc"), "NOTE", msg + " If Kong is down: land-one --skip-review.")
+            tell_bob(team, f"codeteam {team.manifest.stem}: landing review late", msg)
+            e["late_told"] = now()
+            p.write_text(json.dumps(e, indent=1) + "\n")
+
+
+def clean_idle(team):
+    """A work order tree with no commit and no edit for [land].idle_hours (6) gets `make zone-clean` once; it builds
+    again through the caches when its lead comes back."""
+    limit = float(team.c("idle_hours", 6)) * 3600
+    for f in (team.dir / "wo").glob("*.json"):
+        if f.name.endswith(".landed.json"):
+            continue
+        rec = json.loads(f.read_text())
+        tree = Path(rec["tree"])
+        if rec.get("cleaned") or not tree.is_dir():
+            continue
+        last = float(out(tree, "log", "-1", "--format=%ct") or 0)
+        try:
+            newest = max((p.stat().st_mtime for p in tree.rglob("*") if p.is_file()
+                          and not any(x in p.parts for x in (".git", *WARM_DIRS, ".codegraph"))), default=0)
+        except OSError:
+            newest = time.time()
+        if time.time() - max(last, newest) > limit and any((tree / d).exists() for d in WARM_DIRS):
+            env = dict(os.environ, MAKEFILES=str(HERE.parent / "zone" / "zone.mk"), CODETEAM_HOME=str(HERE.parent))
+            subprocess.run(["make", "--no-print-directory", "zone-clean"], cwd=tree, env=env, capture_output=True)
+            rec["cleaned"] = now()
+            team.save_wo(rec)
+
+
+def halted(team):
+    return (team.root / "team" / "HALTED").exists()
+
+
+
+def cmd_full_suite(team, a):
+    """The whole suite in the current tree: the type check, every zone's tests (class `full`), the repo's gates.
+    The default full-suite tier for a team without alphallm."""
+    ok, lines = gate(team, os.getcwd(), sorted(team.zones), cls="full")
+    print("\n".join(lines))
+    sys.exit(0 if ok else 1)
+
+
+# ---------------------------------------------------------------- the docs pass after landing (a and e; Bob, 2026-11-07)
+# Bookkeeping, never a gate. After a work order lands: every governed document it changed (front matter `version:`
+# whose first word is a number) that it did not bump itself gets its bump, date and changelog entry; the zone's
+# SPEC and INTERFACE get one too when its public API changed (removed or changed: MAJOR, added: MINOR), the two at
+# one shared version (moot VERSIONING § 5 rule 6). The entry is Kong's changelog line for the work order, else its
+# title, plus the API delta. File references the work order added to Markdown are checked for the file only (no line
+# numbers); a missing one is reported to the zone. The result lands as its own docs-only work order.
+
+FRONT_VERSION = re.compile(r"^version:\s*v?(\d+)(?:\.(\d+))?(?:\.(\d+))?", re.M)
+FILE_REF = re.compile(r"(?<![\w/.-])((?:[\w.-]+/)*[\w.-]+\.(?:swift|rs|py|ts|js|md|toml|json|ya?ml|sh|c|h|m|mm|sql))(?::\d+(?:-\d+)?)?")
+
+
+def _version(text):
+    if not text.startswith("---"):
+        return None
+    head = text.split("\n---", 1)[0]
+    m = FRONT_VERSION.search(head)
+    return tuple(int(x or 0) for x in m.groups()) if m else None
+
+
+def _bump(v, level):
+    return (v[0] + 1, 0, 0) if level == "major" else (v[0], v[1] + 1, 0) if level == "minor" else (v[0], v[1], v[2] + 1)
+
+
+def _set_front(text, ver, date):
+    head, rest = text.split("\n---", 1)
+    head = re.sub(r"^version:.*$", f"version: {'.'.join(map(str, ver))}", head, count=1, flags=re.M)
+    head = re.sub(r"^date:.*$", f"date: {date}", head, count=1, flags=re.M) if re.search(r"^date:", head, re.M) \
+        else head + f"\ndate: {date}"
+    return head + "\n---" + rest
+
+
+def _add_entry(text, ver, date, entry):
+    block = f"### {'.'.join(map(str, ver))} -- {date}\n\n{entry.strip()}\n\n"
+    m = re.search(r"^## Changelog[^\n]*\n+", text, re.M)
+    if m:
+        return text[:m.end()] + block + text[m.end():]
+    return text.rstrip("\n") + "\n\n## Changelog\n\n" + block
+
+
+def zone_docs(team, tree, zone):
+    """The zone's SPEC and INTERFACE: <ZONE>_SPEC.md and <ZONE>_INTERFACE.md (zone name upper-cased, dashes
+    dropped) anywhere outside docs/_public, the published copies the repo rebuilds."""
+    stem = zone.replace("-", "").upper()
+    names = {f"{stem}_SPEC.md", f"{stem}_INTERFACE.md"}
+    return [f for f in out(tree, "ls-files").splitlines()
+            if os.path.basename(f) in names and not f.startswith("docs/_public/")]
+
+
+def docs_pass(team, row, rec):
+    """After one landing: bump what needs it and report broken file references. Returns the docs work order, or None."""
+    cfg = team.cfg.get("docs") or {}
+    if not cfg.get("enabled"):
+        return None
+    landed, prev = row["hash"], row["range"].split("..")[0]
+    files = [f for f in out(team.repo, "diff", "--name-only", prev, landed).splitlines() if f]
+    api = rec.get("api") or {}
+    level_api = "major" if api.get("removed") or api.get("changed") else "minor" if api.get("added") else None
+    today = dt.date.today().isoformat()
+    guard = team.c("kong", team.m.get("guard", "Kong"))
+    guard_ledger = team.c("guard_ledger", None) or next(
+        (str(d) for d in (team.root / "exchange" / guard / "ledger", team.root / "design" / guard / "ledger") if d.exists()), None)
+    kong_line = ""
+    if guard_ledger and Path(os.path.expanduser(guard_ledger), "changelog", f"{rec['wo']}.md").exists():
+        kong_line = Path(os.path.expanduser(guard_ledger), "changelog", f"{rec['wo']}.md").read_text().strip()
+    title = out(team.repo, "log", "-1", "--format=%s", landed)
+    api_txt = "; ".join(f"{k.capitalize()}: {', '.join(v)}" for k, v in api.items() if v and k != "error")
+    entry = (kong_line or title) + (f"\n\n{api_txt}." if api_txt else "")
+    todo = {}                                       # path -> level
+    for f in files:
+        if not f.endswith(".md") or f.startswith("docs/_public/"):
+            continue
+        new_t = git(team.repo, "show", f"{landed}:{f}", check=False).stdout
+        old_t = git(team.repo, "show", f"{prev}:{f}", check=False).stdout
+        nv, ov = _version(new_t), _version(old_t)
+        if nv and ov and nv == ov:
+            todo[f] = "patch"                       # changed without its bump
+    zd = zone_docs(team, team.repo, rec["zone"]) if level_api else []
+    for f in zd:
+        todo[f] = level_api
+    # broken file references on the Markdown lines it added (file only, no line numbers)
+    tracked = out(team.repo, "ls-tree", "-r", "--name-only", landed).splitlines()
+    names = {}
+    for t_ in tracked:
+        names.setdefault(os.path.basename(t_), []).append(t_)
+    broken = []
+    for line in out(team.repo, "diff", "-U0", prev, landed, "--", "*.md").splitlines():
+        if line.startswith("+") and not line.startswith("+++"):
+            for ref in FILE_REF.findall(line):
+                if ref in tracked or (("/" not in ref) and ref in names) or any(t_.endswith("/" + ref) for t_ in tracked):
+                    continue
+                broken.append(ref)
+    if broken:
+        team.notify(f"Coord-{rec['zone']}", "NOTE", f"{rec['wo']} landed with Markdown naming files that do not exist: "
+                    f"{', '.join(sorted(set(broken))[:12])}. A file name or path is enough; fix them in your next work order.")
+    if not todo:
+        return None
+    wo = f"docs-{rec['wo']}"
+    cmd_wo_cut(team, argparse_ns(zone="orc", wo=wo, staff_as_orc=True))
+    dwo = team.wo(wo)
+    tree = Path(dwo["tree"])
+    # a kit's SPEC and INTERFACE share one version: both move to the higher of the two, bumped
+    shared = [f for f in zd if f in todo]
+    if len(shared) > 1:
+        vers = [_version((tree / f).read_text()) for f in shared]
+        top = _bump(max(v for v in vers if v), level_api)
+        for f in shared:
+            t_ = (tree / f).read_text()
+            (tree / f).write_text(_add_entry(_set_front(t_, top, today), top, today, entry))
+            todo.pop(f)
+    for f, level in todo.items():
+        t_ = (tree / f).read_text()
+        v = _version(t_)
+        if not v:
+            continue
+        nv = _bump(v, level)
+        (tree / f).write_text(_add_entry(_set_front(t_, nv, today), nv, today, entry))
+    after = cfg.get("after")                        # the repo's own rebuild of published copies (moot: make public-docs)
+    if after:
+        subprocess.run(after, shell=True, cwd=tree, env=team_env(team), capture_output=True, text=True)
+    git(tree, "add", "-A")
+    if not out(tree, "status", "--porcelain"):
+        return None
+    env = dict(os.environ, GIT_AUTHOR_NAME="codeteam-land", GIT_COMMITTER_NAME="codeteam-land",
+               GIT_AUTHOR_EMAIL="codeteam@local", GIT_COMMITTER_EMAIL="codeteam@local")
+    git(tree, "commit", "-q", "-m", f"docs: versions and changelogs for {rec['wo']}", env=env)
+    cmd_land(team, argparse_ns(wo=wo, with_=[], untested=False))
+    cmd_verdict(team, argparse_ns(wo=wo, verdict="land", reason="docs pass after landing (bookkeeping)"))
+    team.notify(team.c("kong", team.m.get("guard", "Kong")), "NOTE",
+                f"Docs pass for {rec['wo']}: {', '.join(sorted(set(shared) | set(todo)))} bumped "
+                f"({level_api or 'patch'}), entry from your changelog line. Correct it if the bump is wrong.")
+    return wo
+
+
+def cmd_queue_run(team, a):
+    last_house = last_clean = 0
+    while True:
+        if halted(team):                 # a halted team lands nothing (Bob's halt stops the machinery too)
+            if a.once:
+                return
+            time.sleep(30)
+            continue
+        if a.once or time.time() - last_house > 60:
+            last_house = time.time()
+            kong_late(team)
+            results_watch(team)
+        if not a.once and time.time() - last_clean > 3600:
+            last_clean = time.time()
+            clean_idle(team)
+        with Lock(team):
+            for p in entries(team):
+                e = json.loads(p.read_text())
+                backs = [(w, review(team, w)) for w in e["wos"]]
+                backs = [(w, v) for w, v in backs if v and v["verdict"] == "back"]
+                if backs:
+                    bounce(team, p, [team.wo(w) for w in e["wos"]], BACK, [f"Kong on {w}: {v['reason']}" for w, v in backs])
+            units = ready_units(team)[: int(team.c("batch_max", 8))]
+            if units:
+                land_batch(team, units)
+        if a.once:
+            return
+        time.sleep(int(team.c("poll_s", 15)))
+
+
+def cmd_land_one(team, a):
+    if a.skip_review and os.environ.get("CODETEAM_SESSION") != "orc":
+        die("--skip-review is the orchestrator's only (CODETEAM_SESSION=orc)")
+    p = entry_path(team, a.wo) or die(f"{a.wo} is not queued")
+    e = json.loads(p.read_text())
+    recs = [team.wo(w) for w in e["wos"]]
+    if not a.skip_review:
+        for w in e["wos"]:
+            v = review(team, w)
+            if v and v["verdict"] == "back":
+                bounce(team, p, recs, BACK, [f"Kong: {v['reason']}"])
+                sys.exit(BACK)
+            if not v:
+                die(f"{w}: Kong has not answered; wait, or --skip-review as the orchestrator")
+    with Lock(team):
+        res = land_batch(team, [(p, e, recs)], skip_review=a.skip_review)
+    sys.exit(max(res.values()) if res else 0)
+
+
+def cmd_revert(team, a):
+    rows = [json.loads(l) for l in (team.dir / "landed.log").read_text().splitlines() if l.strip()]
+    row = next((r for r in reversed(rows) if a.wo in r.get("wos", []) and r.get("hash")), None) or \
+        die(f"{a.wo} has not landed")
+    rwo = f"revert-{a.wo}"
+    cmd_wo_cut(team, argparse_ns(zone=row.get("zone", "orc"), wo=rwo))
+    rec = team.wo(rwo)
+    first, last = row["range"].split("..")
+    git(rec["tree"], "revert", "--no-edit", f"{first}..{last}")
+    cmd_land(team, argparse_ns(wo=rwo, with_=[], untested=False))
+
+
+def argparse_ns(**kw):
+    import types
+    return types.SimpleNamespace(**kw)
+
+
+
+# ---------------------------------------------------------------- integration validation on alphallm (spec §7)
+#
+# [land.alphallm] host = "alphaLLM", path = "~/devlop/<clone>", suite = "<full-suite command>",
+# toolchain = ["xcodebuild -version", "rustc --version", ...], timeout_s = 14400. The main Mac pushes the hash into the
+# clone (refs/codeteam/check/<hash>) and runs land-check there over ssh; one JSON line comes back into results.jsonl.
+
+REMOTE_CHECK = r"""#!/bin/sh
+# codeteam land-check (installed by codeteam-land alpha-install): full suite on one integration hash.
+# usage: land-check <hash> <suite command> <timeout_s> <toolchain-fingerprint-command>
+h=$1; suite=$2; limit=$3; fp_cmd=$4; want=$5
+# Slow-compile survey (Bob, 2026-11-07): Swift warns for each function or expression over the limit, in the log.
+[ -f "$HOME/land-slow.xcconfig" ] && export XCODE_XCCONFIG_FILE="$HOME/land-slow.xcconfig"
+# ssh runs this with a bare PATH: rustup's toolchain first (it shadows Homebrew's rust), then Homebrew.
+export PATH="$HOME/.cargo/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+got=$(sh -c "$fp_cmd" 2>&1 | shasum | cut -c1-16)
+if [ "$got" != "$want" ]; then
+  printf '{"hash":"%s","result":"toolchain","detail":"toolchain differs from the main Mac (%s != %s): %s"}\n' \
+    "$h" "$got" "$want" "$(sh -c "$fp_cmd" 2>&1 | tr '\n"' ' _' | cut -c1-300)"
+  exit 2
+fi
+keep=""; for k in $LAND_KEEP; do keep="$keep -e $k"; done     # untracked inputs a suite needs (model weights)
+git checkout -q --detach "$h" && git clean -q -fdx -e cargo-target -e target -e .build -e .codegraph -e node_modules $keep || {
+  printf '{"hash":"%s","result":"error","detail":"checkout failed"}\n' "$h"; exit 2; }
+t0=$(date +%s)
+log=$(mktemp)
+if command -v timeout >/dev/null; then T="timeout $limit"; else T=""; fi
+$T sh -c "$suite" > "$log" 2>&1; rc=$?
+tail_=$(tail -60 "$log" | tr '\n"\\' '|_/' | tr -d '\000-\037' | cut -c1-6000)
+mkdir -p "$HOME/land-check-logs" && cp "$log" "$HOME/land-check-logs/$h.log"     # the whole log stays on this machine
+if [ $rc -eq 0 ]; then r=pass; else r=fail; fi
+printf '{"hash":"%s","result":"%s","seconds":%s,"tail":"%s"}\n' "$h" "$r" "$(( $(date +%s) - t0 ))" "$tail_"
+rm -f "$log"
+"""
+
+
+def alpha_cfg(team):
+    """The full-suite tier: [land.alphallm] (moot: a second machine) or [land.validate] (every other team: a clone on
+    this machine, `local = true`, its suite run at the build queue's `full` class)."""
+    a = team.cfg.get("alphallm") or team.cfg.get("validate") or {}
+    if not a and "land" in team.m:
+        # A landing team with no tier named: the whole gate over every zone, in a clone of its own on this machine,
+        # at the build queue's `full` class (spec v5 §7 without a second machine).
+        a = {"local": True, "path": str(team.dir / "validate"), "toolchain": ["true"],
+             "suite": f"{sys.executable} {Path(__file__).resolve()} {team.manifest} full-suite"}
+    if a.get("local") and not a.get("host"):
+        a = {**a, "host": "local"}
+    if a.get("local") and a.get("path"):
+        a = {**a, "path": os.path.expanduser(a["path"])}
+    if not a.get("host") or not a.get("path") or not a.get("suite"):
+        return None
+    return a
+
+
+def toolchain_cmd(a):
+    return "; ".join(a.get("toolchain", ["xcodebuild -version", "rustc --version", "python3 --version"]))
+
+
+def toolchain_fp(a):
+    # The same PATH order land-check uses on alphallm: rustup's toolchain, then Homebrew.
+    path = f"{Path.home() / '.cargo' / 'bin'}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+    r = subprocess.run(toolchain_cmd(a), shell=True, capture_output=True, text=True,
+                       env=dict(os.environ, PATH=path + ":" + os.environ.get("PATH", "")))
+    import hashlib
+    return hashlib.sha1((r.stdout + r.stderr).encode()).hexdigest()[:16]
+
+
+def ssh(a, cmd, timeout=None):
+    return subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", "-o", "ServerAliveInterval=30",
+                           a["host"], cmd], capture_output=True, text=True, timeout=timeout)
+
+
+def cmd_alpha_install(team, args):
+    a = alpha_cfg(team) or die("no [land.alphallm] host, path and suite in the manifest")
+    if a.get("local"):                               # a clone on this machine (tests, and teams without alphallm)
+        if not Path(a["path"], ".git").exists():
+            git(team.repo, "clone", "-q", "--shared", "--no-checkout", str(team.repo), a["path"])
+        root_links(team, a["path"])
+        tmp = Path(a["path"], ".git", "land-check.new")      # a new file, then a rename: a running check keeps
+        tmp.write_text(REMOTE_CHECK)                          # reading the old one (sh reads scripts as it goes)
+        os.replace(tmp, Path(a["path"], ".git", "land-check"))
+        print(f"installed land-check in {a['path']}")
+        return
+    r = subprocess.run(["ssh", "-o", "BatchMode=yes", a["host"],
+                        f"mkdir -p ~/bin && cat > ~/bin/land-check.new && chmod +x ~/bin/land-check.new && "
+                        f"mv ~/bin/land-check.new ~/bin/land-check && cd {a['path']} "
+                        "&& git rev-parse --git-dir"], input=REMOTE_CHECK, capture_output=True, text=True, timeout=60)
+    if r.returncode:
+        die(f"alpha-install failed: {r.stderr.strip()}")
+    ms = int(a.get("slow_ms", 0))
+    conf = (f"OTHER_SWIFT_FLAGS = $(inherited) -Xfrontend -warn-long-function-bodies={ms} "
+            f"-Xfrontend -warn-long-expression-type-checking={ms}\n") if ms else ""
+    subprocess.run(["ssh", "-o", "BatchMode=yes", a["host"],
+                    "cat > ~/land-slow.xcconfig.new && mv ~/land-slow.xcconfig.new ~/land-slow.xcconfig" if ms
+                    else "rm -f ~/land-slow.xcconfig"], input=conf, text=True,
+                   capture_output=True, timeout=60)
+    print(f"installed ~/bin/land-check on {a['host']}; clone {a['path']} ok")
+
+
+def alpha_check(team, a, h):
+    """Run the full suite on alphallm for hash h; the result dict (also appended to results.jsonl)."""
+    dest = a["path"] if a.get("local") else f"{a['host']}:{a['path']}"
+    # --no-verify: a transport to codeteam's own check clone, not a push of the product (its pre-push gates and LFS
+    # upload are for GitHub).
+    push = git(team.repo, "push", "-q", "--force", "--no-verify", dest, f"{h}:refs/codeteam/check/{h[:12]}", check=False)
+    if push.returncode:
+        res = {"hash": h, "result": "error", "detail": f"push to {a['host']} failed: {push.stderr.strip()[:300]}"}
+    else:
+        suite = a["suite"].replace("{zones}", " ".join(shlex.quote(d) for ds in team.zones.values() for d in ds))
+        keep = " ".join(a.get("keep", []))
+        cmd = (f"cd {a['path']} && LAND_KEEP={shlex.quote(keep)} ~/bin/land-check {h} {shlex.quote(suite)} "
+               f"{int(a.get('timeout_s', 14400))} "
+               f"{shlex.quote(toolchain_cmd(a))} {toolchain_fp(a)}")
+        try:
+            if a.get("local"):
+                cmd = cmd.replace("~/bin/land-check", "sh .git/land-check", 1)
+                r = subprocess.run(cmd, shell=True, capture_output=True, text=True,
+                                   env=dict(team_env(team), **a.get("remote_env", {})), timeout=int(a.get("timeout_s", 14400)))
+            else:
+                r = ssh(a, cmd, timeout=int(a.get("timeout_s", 14400)) + 600)
+            line = (r.stdout.strip().splitlines() or [""])[-1]
+            res = json.loads(line, strict=False) if line.startswith("{") else {"hash": h, "result": "error",
+                                                                  "detail": (r.stdout + r.stderr)[-300:]}
+        except subprocess.TimeoutExpired:
+            res = {"hash": h, "result": "error", "detail": "ssh timed out"}
+    res["time"] = now()
+    if not a.get("local") and int(a.get("slow_ms", 0)) and res.get("result") in ("pass", "fail"):
+        try:
+            slow_report(team, a, h)
+        except Exception as e:                     # a report is never worth losing the result over
+            res["slow_report_error"] = f"{type(e).__name__}: {e}"
+    with open(team.dir / "results.jsonl", "a") as f:
+        f.write(json.dumps(res) + "\n")
+    return res
+
+
+
+SLOW_RE = re.compile(r"^(?P<path>[^:\s]+\.swift):(?P<line>\d+):(?P<col>\d+): warning: (?P<what>.+?) took (?P<ms>\d+)ms to type-check")
+
+
+def slow_report(team, a, h):
+    """The slow-compile survey of one full build on alphallm: every Swift function or expression over [land.alphallm]
+    slow_ms, from the run's log; written to <team>/land/slow-compile.md (worst first, one row per site) and, when
+    sites are new since the last report, a NOTE to the orchestrator. Code to review for compile speed, not failures."""
+    r = ssh(a, f"grep -h 'ms to type-check' ~/land-check-logs/{h}.log 2>/dev/null | sort -u", timeout=300)
+    sites = {}
+    root = a["path"].rstrip("/").replace("~", "")
+    for line in r.stdout.splitlines():
+        m = SLOW_RE.match(line.strip())
+        if not m:
+            continue
+        path = m["path"]
+        for cut in ("/^src/", "/landing/mootx01-ee/", root + "/"):
+            if cut in path:
+                path = path.split(cut, 1)[1]
+                break
+        key = (path, int(m["line"]), m["what"])
+        sites[key] = max(sites.get(key, 0), int(m["ms"]))
+    old_p = team.dir / "slow-compile.json"
+    old = {tuple(x[:3]) for x in json.loads(old_p.read_text())} if old_p.exists() else set()
+    rows = sorted(([*k, v] for k, v in sites.items()), key=lambda x: -x[3])
+    old_p.write_text(json.dumps(rows) + "\n")
+    lines = [f"# Slow to compile: Swift code over {a.get('slow_ms')} ms to type-check",
+             f"", f"Full build of integration {h[:10]} on alphallm, {now()}. Review these for compile speed (spec: "
+             "Bob, 2026-11-07); they are not failures.", "", "| ms | Zone | Where | What |", "|---|---|---|---|"]
+    for path, ln, what, ms in rows:
+        lines.append(f"| {ms} | {zone_of_file(team, path) or '-'} | `{path}:{ln}` | {what} |")
+    (team.dir / "slow-compile.md").write_text("\n".join(lines) + "\n")
+    new = [r_ for r_ in rows if tuple(r_[:3]) not in old]
+    if new:
+        top = "; ".join(f"{p}:{l} {w} {m}ms" for p, l, w, m in new[:5])
+        team.notify(team.c("orchestrator", "orc"), "NOTE",
+                    f"Slow-compile survey (alphallm full build {h[:10]}): {len(new)} new Swift site(s) over "
+                    f"{a.get('slow_ms')} ms to type-check, {len(rows)} in all. Worst new: {top}. Report: "
+                    f"{team.dir / 'slow-compile.md'}. Route each to its zone as review work when it suits.")
+
+
+def cmd_alpha_run(team, args):
+    """Fire-and-forget after a landing: check the newest landed hash; hashes landed meanwhile are skipped."""
+    a = alpha_cfg(team)
+    if not a:
+        return
+    lock = open(team.dir / "alpha.lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return                                  # the running one picks the newest hash up when it finishes
+    done = set()
+    while True:
+        latest = (team.dir / "alpha-latest").read_text().strip() if (team.dir / "alpha-latest").exists() else ""
+        if not latest or latest in done or latest in checked(team):
+            return
+        done.add(latest)
+        alpha_check(team, a, latest)
+
+
+def checked(team):
+    p = team.dir / "results.jsonl"
+    return {json.loads(l)["hash"] for l in p.read_text().splitlines() if l.strip()} if p.exists() else set()
+
+
+def results(team):
+    p = team.dir / "results.jsonl"
+    return [json.loads(l) for l in p.read_text().splitlines() if l.strip()] if p.exists() else []
+
+
+def landings(team):
+    """Landed work orders in landing order: [(hash, wo, zone)]."""
+    p = team.dir / "landed.log"
+    rows = [json.loads(l) for l in p.read_text().splitlines() if l.strip()] if p.exists() else []
+    return [(r["hash"], r["wos"][0], r.get("zone")) for r in rows if r.get("hash")]
+
+
+def results_watch(team):
+    """Each new alphallm result once: pass marks the hash green (promotable); fail starts the bisect; a toolchain
+    or error result is told to the orchestrator and Bob and marks nothing."""
+    seen_p = team.dir / "results.seen"
+    seen = int(seen_p.read_text() or 0) if seen_p.exists() else 0
+    rows = results(team)
+    for res in rows[seen:]:
+        if res.get("bisect"):
+            continue
+        if res["result"] == "pass":
+            with open(team.dir / "green", "a") as f:
+                f.write(res["hash"] + "\n")
+        elif res["result"] == "fail":
+            team.notify(team.c("orchestrator", "orc"), "NOTE",
+                        f"alphallm: integration {res['hash'][:10]} fails the full suite; bisecting the landings since the last green")
+            tell_bob(team, f"codeteam {team.manifest.stem}: integration red", f"{res['hash'][:10]} fails on alphallm; bisecting")
+            subprocess.Popen([sys.executable, __file__, str(team.manifest), "alpha-bisect", res["hash"]],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        else:
+            msg = f"alphallm could not check {res['hash'][:10]}: {res.get('detail', res['result'])}"
+            team.notify(team.c("orchestrator", "orc"), "NOTE", msg)
+            tell_bob(team, f"codeteam {team.manifest.stem}: alphallm check not run", msg)
+    seen_p.write_text(str(len(rows)))
+
+
+def greens(team):
+    p = team.dir / "green"
+    return [l.strip() for l in p.read_text().splitlines() if l.strip()] if p.exists() else []
+
+
+def cmd_alpha_bisect(team, args):
+    """The landing that turned integration red: bisect the landings after the last green up to the red hash, each
+    checked on alphallm; the culprit is reverted as a landing of its own and its zone told."""
+    a = alpha_cfg(team) or die("no alphallm")
+    seq = landings(team)
+    hashes = [h for h, _, _ in seq]
+    if args.hash not in hashes:
+        die(f"{args.hash} is not a landing")
+    good = set(greens(team))
+    hi = hashes.index(args.hash)
+    lo = max((i for i, h in enumerate(hashes[:hi]) if h in good), default=-1)
+    cand = list(range(lo + 1, hi + 1))           # the culprit is one of these; hashes[hi] is red
+    while len(cand) > 1:
+        mid = cand[len(cand) // 2 - 1]
+        res = alpha_check(team, a, hashes[mid]) | {"bisect": True}
+        if res["result"] == "pass":
+            cand = [i for i in cand if i > mid]
+        elif res["result"] == "fail":
+            cand = [i for i in cand if i <= mid]
+        else:
+            die(f"bisect stopped: {res.get('detail')}", 1)
+    h, wo, zone = seq[cand[0]]
+    team.notify(f"Coord-{zone}", "NOTE", f"{wo} broke integration's full suite (alphallm, first red at {h[:10]}); "
+                                         "it is being reverted as a landing. Fix it in a new work order.")
+    team.notify(team.c("orchestrator", "orc"), "NOTE", f"alphallm bisect: {wo} ({h[:10]}) broke the full suite; reverting it")
+    cmd_revert(team, argparse_ns(wo=wo))
+    p = entry_path(team, f"revert-{wo}")
+    if p:                                          # a revert of a red landing does not wait for Kong
+        cmd_verdict(team, argparse_ns(wo=f"revert-{wo}", verdict="land", reason="alphallm bisect"))
+
+
+def cmd_promote(team, args):
+    """integration -> main: the newest green hash that is on integration (or the one given, if green)."""
+    g = greens(team)
+    h = args.hash or next((x for x in reversed(g) if git(team.repo, "merge-base", "--is-ancestor", x, team.integration,
+                                                          check=False).returncode == 0), None)
+    if not h or h not in g:
+        die(f"{h or 'nothing'} is not green on alphallm; promote takes only a green hash")
+    base = team.m.get("base", "main")
+    if out(team.repo, "rev-parse", "--abbrev-ref", "HEAD") != base:
+        die(f"the base checkout {team.repo} is not on {base}")
+    if out(team.repo, "status", "--porcelain", "--untracked-files=no"):
+        die(f"the base checkout {team.repo} has uncommitted changes")
+    git(team.repo, "merge", "--ff-only", "-q", h)
+    team.log({"time": now(), "promote": h, "to": base})
+    msg = f"{base} promoted to {h[:10]} (green on the full suite)."
+    team.notify(team.c("orchestrator", "orc"), "PUSHED", msg)
+    for name, a in (team.m.get("assistants") and {x.get("name"): x for x in team.m["assistants"]} or {}).items():
+        if (a.get("role") or name or "").lower() == "backporter":
+            team.notify(name, "PUSHED", msg + " Ship it: your EE checks on the new tip, then push it to GitHub.")
+    print(f"promoted {h[:10]} to {base}")
+
+
+# ---------------------------------------------------------------- moving a v2 team over (spec §11)
+
+def v2_layout(team):
+    """What a v2 team has: the exchange branch, the lane branches, and every worktree sorted by its v2 role."""
+    ex = team.exchange
+    prefix = team.m.get("lane_branch_prefix", "lane/")
+    wts, cur = [], {}
+    for line in out(team.repo, "worktree", "list", "--porcelain").splitlines() + [""]:
+        if not line:
+            if cur:
+                wts.append(cur)
+            cur = {}
+        elif line.startswith("worktree "):
+            cur["path"] = line[9:]
+        elif line.startswith("branch "):
+            cur["branch"] = line[7:].replace("refs/heads/", "", 1)
+    root = str(team.root) + "/"
+    kinds = {"exchange": [], "integration": [], "lane": [], "request": [], "other": []}
+    for w in wts:
+        if Path(w["path"]).resolve() == team.repo:
+            kinds["other"].append(w)             # the base checkout: never retired
+            continue
+        rel = w["path"][len(root):] if w["path"].startswith(root) else None
+        b = w.get("branch", "")
+        if b == ex:
+            kinds["exchange"].append(w)
+        elif b == team.integration:
+            kinds["integration"].append(w)
+        elif b.startswith(prefix) and rel and rel.startswith("workcrews/"):
+            kinds["lane"].append(w)
+        elif rel and ("/requests/" in rel or (rel.startswith("workcrews/") and b.startswith("unit/"))):
+            w["zone"] = rel.split("/")[1]       # a lead's request worktree, or a v1 unit worktree
+            kinds["request"].append(w)
+        elif rel and (rel.startswith("land/") or rel.startswith("wo/")):
+            continue
+        else:
+            kinds["other"].append(w)
+    lanes = [b[len(prefix):] for b in out(team.repo, "for-each-ref", "--format=%(refname:short)",
+                                           f"refs/heads/{prefix}").splitlines() if b]
+    return ex, prefix, kinds, lanes
+
+
+def unpushed(team, ex, branch):
+    """Files a v2 lane branch changes that are not on exchange: the lane's diff since its last merge with exchange
+    (push-up squashed its earlier commits onto exchange and merged exchange back, so those are not counted)."""
+    base = out(team.repo, "merge-base", ex, branch)
+    return [f for f in out(team.repo, "diff", "--name-only", base, branch).splitlines() if f]
+
+
+REVERT_SUBJECT = re.compile(r"^revert\((?P<zone>[^)]+)\): take (?P<sha>[0-9a-f]{7,40}) off exchange")
+
+
+def exchange_reverts(team, ex):
+    """[(revert sha, zone, reverted sha)] for the commits on exchange, not on integration before adopt (or anywhere
+    on exchange's first-parent line after it), that took unfinished work off exchange before the move (moot R-343:
+    subject `revert(<zone>): take <sha> off exchange ...`; [land] revert_pattern overrides)."""
+    rx = re.compile(team.c("revert_pattern", REVERT_SUBJECT.pattern))
+    out_ = []
+    for line in out(team.repo, "log", "--first-parent", "--format=%H %s", ex, "-n", "400").splitlines():
+        sha, subj = line.split(" ", 1)
+        m = rx.match(subj)
+        if m:
+            out_.append((sha, m["zone"], m["sha"]))
+    return out_
+
+
+def archive_stashes(team):
+    """Every stash (the repository's one stash list, shared by its worktrees) kept as refs/archive/v2/stash/<n>
+    before anything is retired: nothing in progress is lost (Bob, 2026-11-07). The stash list itself is left."""
+    n = 0
+    for i, sha in enumerate(out(team.repo, "stash", "list", "--format=%H").splitlines()):
+        git(team.repo, "update-ref", f"refs/archive/v2/stash/{i}", sha)
+        n += 1
+    return n
+
+
+def cmd_migrate(team, a):
+    ex, prefix, kinds, lanes = v2_layout(team)
+    common = Path(out(team.repo, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    ex_tip = out(team.repo, "rev-parse", ex)
+    if a.step == "plan":
+        it = out(team.repo, "rev-parse", team.integration)
+        green = [r for r in results(team) if r["hash"] == ex_tip]
+        print(f"exchange {ex} at {ex_tip[:10]}; integration at {it[:10]}; "
+              f"{out(team.repo, 'rev-list', '--count', f'{team.integration}..{ex}')} commits on exchange not on integration; "
+              f"{out(team.repo, 'rev-list', '--count', f'{ex}..{team.integration}')} on integration not on exchange")
+        print(f"step 2 (full suite on exchange's tip): {green[-1]['result'] if green else 'not run'}")
+        for c in dict.fromkeys(out(team.repo, "rev-list", "--no-merges", f"{ex}..{team.integration}").split() +
+                               out(team.repo, "rev-list", "--no-merges", f"{ex}..{team.m.get('base', 'main')}").split()):
+            print(f"  on integration or base, not on exchange (put it on exchange before adopt): "
+                  f"{out(team.repo, 'log', '-1', '--format=%h %s', c)}")
+        print(f"\nlanes with finished, unpushed work (step 4: each becomes a work order tree):")
+        n = 0
+        for lane in lanes:
+            files = unpushed(team, ex, prefix + lane)
+            if files:
+                n += 1
+                print(f"  {lane}: {len(files)} file(s)")
+        print(f"  ({n} of {len(lanes)} lanes)")
+        print(f"\nrequest worktrees (step 5: registered as work orders in progress): {len(kinds['request'])}")
+        dirty = [w for w in kinds["request"] if out(w["path"], "status", "--porcelain", "--untracked-files=no")]
+        print(f"  with uncommitted changes: {len(dirty)}")
+        print(f"\nretired at step 6: {len(kinds['lane'])} standing lane worktrees, {len(kinds['exchange'])} exchange, "
+              f"{len(kinds['integration'])} integration worktree(s); their branches kept under refs/archive/v2/")
+        dl = [w for w in kinds["lane"] + kinds["exchange"] + kinds["integration"]
+              if out(w["path"], "status", "--porcelain", "--untracked-files=no")]
+        for w in dl:
+            print(f"  has uncommitted changes (a human decides): {w['path']}")
+        rv = exchange_reverts(team, ex)
+        print(f"\nunfinished work reverted off exchange, back as work orders (reverts step): {len(rv)}")
+        for sha, zone, orig in rv:
+            print(f"  {zone}: {orig[:10]} (reverted in {sha[:10]})")
+        stashes = [l for l in out(team.repo, "stash", "list", "--format=%gd").splitlines() if l]
+        print(f"\nstashes kept as archived branches at retire: {len(stashes)}")
+        if kinds["other"]:
+            print(f"\nleft alone ({len(kinds['other'])}): " + ", ".join(w["path"] for w in kinds["other"][:8]))
+        return
+    if a.step == "check":
+        r = alpha_check(team, alpha_cfg(team) or die("no [land.alphallm] in the manifest"), ex_tip)
+        print(json.dumps(r))
+        sys.exit(0 if r["result"] == "pass" else 1)
+    if a.step == "adopt":
+        if a.force_unchecked and os.environ.get("CODETEAM_LAND_DRYRUN") != "1":
+            die("--force-unchecked is for the throwaway dry run only (CODETEAM_LAND_DRYRUN=1)")
+        known = None
+        if not (a.force_unchecked or any(r["hash"] == ex_tip and r["result"] == "pass" for r in results(team))):
+            red = next((r for r in reversed(results(team)) if r["hash"] == ex_tip and r["result"] == "fail"), None)
+            failing = sorted(set(re.findall(r"FAILED ZONES:([^|]*)", (red or {}).get("tail", ""))[-1].split())) \
+                if red and "FAILED ZONES:" in red.get("tail", "") else []
+            allowed = set(a.known_failing or [])
+            if not (red and failing and allowed and set(failing) <= allowed):
+                die(f"exchange's tip {ex_tip[:10]} has no passing full-suite run (migrate check)"
+                    + (f"; failing: {' '.join(failing)}" if failing else "")
+                    + ("; --known-failing must name every failing zone" if allowed else "") + "; it is not adopted")
+            known = failing                          # Bob's named exception: adopted red, never marked green
+        base_ref = team.m.get("base", "main")
+        behind = list(dict.fromkeys(out(team.repo, "rev-list", "--no-merges", f"{ex}..{team.integration}").split() +
+                                    out(team.repo, "rev-list", "--no-merges", f"{ex}..{base_ref}").split()))
+        ex_tree = out(team.repo, "rev-parse", f"{ex}^{{tree}}")
+
+        def already_on_exchange(c):   # merging it into exchange changes nothing
+            r = git(team.repo, "merge-tree", "--write-tree", ex, c, check=False)
+            return r.returncode == 0 and r.stdout.split()[0] == ex_tree
+        lost = [c for c in behind if not already_on_exchange(c)]
+        if lost:
+            die(f"integration or {base_ref} has {len(lost)} commit(s) exchange lacks; adopting would drop them:\n  " +
+                "\n  ".join(out(team.repo, "log", "-1", "--format=%h %s", c) for c in lost) +
+                f"\nPut them on {ex} first (cherry-pick in the exchange worktree), then check and adopt.")
+        if kinds["integration"]:
+            die("integration is checked out in " + ", ".join(w["path"] for w in kinds["integration"]) +
+                ": retire that worktree first (migrate retire --only integration)")
+        (common / "codeteam-adopt").write_text(ex_tip + "\n")
+        try:
+            git(team.repo, "update-ref", f"refs/heads/{team.integration}", ex_tip)
+        finally:
+            (common / "codeteam-adopt").unlink(missing_ok=True)
+        if not a.force_unchecked and not known:
+            with open(team.dir / "green", "a") as f:
+                f.write(ex_tip + "\n")
+        team.log({"time": now(), "adopt": ex_tip, "from": ex, "checked": not a.force_unchecked,
+                  "known_failing": known, "reason": a.reason})
+        if known:
+            print(f"adopted with known failures (not green; promote waits for a green run): {' '.join(known)}")
+        print(f"integration is now {ex}'s tip {ex_tip[:10]}")
+        return
+    if a.step == "lanes":
+        bad = []
+        for lane in lanes:
+            if not unpushed(team, ex, prefix + lane):
+                continue
+            wo = f"v2-{lane.replace('/', '-')}"
+            if team.wo_file(wo).exists():
+                continue
+            zone = lane if lane in team.zones else "orc"
+            cmd_wo_cut(team, argparse_ns(zone=zone, wo=wo))
+            rec = team.wo(wo)
+            r = git(rec["tree"], "merge", "--no-edit", "-q", f"{prefix}{lane}", check=False)
+            if r.returncode:
+                bad.append(f"{wo}: conflicts in {', '.join(out(rec['tree'], 'diff', '--name-only', '--diff-filter=U').split())}")
+        for b in bad:
+            print(b)
+        sys.exit(REFUSED if bad else 0)
+    if a.step == "requests":
+        n = done = 0
+        for w in kinds["request"]:
+            wo = Path(w["path"]).name
+            if team.wo_file(wo).exists() or not w.get("branch"):
+                continue
+            if not unpushed(team, team.integration, w["branch"]) and \
+                    not out(w["path"], "status", "--porcelain", "--untracked-files=no"):
+                done += 1                    # its work is already on integration: retired, not registered
+                continue
+            team.save_wo({"wo": wo, "zone": w["zone"], "tree": w["path"], "branch": w["branch"], "cut": now(),
+                          "migrated": "v2 request worktree", "base": out(w["path"], "merge-base", "HEAD", team.integration)})
+            n += 1
+        print(f"registered {n} request worktree(s) as work orders; each pulls from {team.integration} (wo-pull); "
+              f"{done} already on {team.integration} (retired at the retire step)")
+        return
+    if a.step == "reverts":
+        bad, n = [], 0
+        for sha, zone, orig in exchange_reverts(team, ex):
+            wo = f"v2-reland-{zone}-{orig[:8]}"
+            if team.wo_file(wo).exists() or team.wo_file(wo).with_suffix(".landed.json").exists():
+                continue
+            cmd_wo_cut(team, argparse_ns(zone=zone if zone in team.zones else "orc", wo=wo, staff_as_orc=True))
+            rec = team.wo(wo)
+            env = dict(os.environ, GIT_AUTHOR_NAME="codeteam-land", GIT_COMMITTER_NAME="codeteam-land",
+                       GIT_AUTHOR_EMAIL="codeteam@local", GIT_COMMITTER_EMAIL="codeteam@local")
+            r = git(rec["tree"], "revert", "--no-edit", sha, check=False, env=env)
+            if r.returncode:
+                bad.append(f"{wo}: re-applying {orig[:10]} conflicts; the tree is left mid-revert for its lead")
+            else:
+                n += 1
+            team.notify(f"Coord-{zone}", "NOTE", f"{wo}: the work taken off exchange before the v5 move ({orig[:10]}) "
+                        f"is back in a work order tree, {rec['tree']}, unfinished as it was. Finish it there and land it "
+                        f"(codeteam-land land {wo}).")
+        print(f"{n} reverted item(s) back as work orders in progress")
+        for b in bad:
+            print(b)
+        sys.exit(REFUSED if bad else 0)
+    if a.step == "retire":
+        n = archive_stashes(team)
+        if n:
+            print(f"kept {n} stash(es) as refs/archive/v2/stash/<n>")
+        only = set(a.only or ["lane", "exchange", "integration", "done"])
+        kinds["done"] = [w for w in kinds["request"] if w.get("branch") and not team.wo_file(Path(w["path"]).name).exists()
+                         and not unpushed(team, team.integration, w["branch"])]
+        left = []
+        for kind in ("lane", "exchange", "integration", "done"):
+            if kind not in only:
+                continue
+            for w in kinds[kind]:
+                if out(w["path"], "status", "--porcelain", "--untracked-files=no"):
+                    left.append(w["path"])
+                    continue
+                git(team.repo, "worktree", "remove", "--force", w["path"], check=False)
+        for b in [ex, *[prefix + l for l in lanes]]:
+            git(team.repo, "update-ref", f"refs/archive/v2/{b}", b, check=False)
+        for p in left:
+            print(f"kept (uncommitted changes; a human decides): {p}")
+        print("retired; branches archived under refs/archive/v2/")
+        sys.exit(REFUSED if left else 0)
+
+
+# ---------------------------------------------------------------- the standing queue runner (launchd)
+
+def plist_path(team):
+    return Path.home() / "Library" / "LaunchAgents" / f"com.bob.codeteam-land.{team.manifest.stem}.plist"
+
+
+def cmd_service(team, a):
+    """install: a launchd job that keeps `queue-run` going for this team (restarted if it dies; idle while the team
+    is halted); remove; status."""
+    label = f"com.bob.codeteam-land.{team.manifest.stem}"
+    p = plist_path(team)
+    uid = os.getuid()
+    if a.action == "install":
+        log = team.dir / "queue-run.log"
+        p.write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>{label}</string>
+  <key>ProgramArguments</key><array>
+    <string>{sys.executable}</string><string>{Path(__file__).resolve()}</string>
+    <string>{team.manifest}</string><string>queue-run</string></array>
+  <key>EnvironmentVariables</key><dict>
+    <key>PATH</key><string>{Path.home() / '.cargo' / 'bin'}:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>KeepAlive</key><true/>
+  <key>RunAtLoad</key><true/>
+  <key>ProcessType</key><string>Background</string>
+  <key>StandardOutPath</key><string>{log}</string>
+  <key>StandardErrorPath</key><string>{log}</string>
+</dict></plist>
+""")
+        subprocess.run(["launchctl", "bootout", f"gui/{uid}/{label}"], capture_output=True)
+        r = subprocess.run(["launchctl", "bootstrap", f"gui/{uid}", str(p)], capture_output=True, text=True)
+        if r.returncode:
+            die(f"launchctl bootstrap failed: {r.stderr.strip()}", 1)
+        print(f"installed {label}: queue-run for {team.manifest.stem}, log {log}")
+    elif a.action == "remove":
+        subprocess.run(["launchctl", "bootout", f"gui/{uid}/{label}"], capture_output=True)
+        p.unlink(missing_ok=True)
+        print(f"removed {label}")
+    else:
+        r = subprocess.run(["launchctl", "print", f"gui/{uid}/{label}"], capture_output=True, text=True)
+        state = next((l.strip() for l in r.stdout.splitlines() if l.strip().startswith("state =")), "not loaded")
+        print(f"{label}: {state}{' (team halted: idle)' if halted(team) else ''}")
+
+# ---------------------------------------------------------------- the hook
+
+HOOK = r'''#!/bin/sh
+# codeteam-land (Bob, 2026-11-06; spec v5): the guarded branches (integration, and base where promote moves it)
+# change only by a landing. Installed as a config hook (hook.codeteam-land.*), so it runs even where a repo sets
+# core.hooksPath. Fires on every ref update in every worktree: anything else returns at once.
+[ "$1" = "prepared" ] || exit 0
+input=$(cat)
+case "$input" in GUARD_CASE) ;; *) exit 0;; esac
+echo "$input" | while read -r old new ref; do
+  case " GUARDED " in *" $ref "*) ;; *) continue;; esac
+  case "$new" in 0000000000000000000000000000000000000000) echo "$ref cannot be deleted" >&2; exit 1;; esac
+  # A caller that gives no expected old value shows zeros here: read the ref itself (not yet moved in "prepared").
+  case "$old" in 0000000000000000000000000000000000000000)
+    old=$(git rev-parse -q --verify "$ref") || continue;; esac
+  adopt="$(git rev-parse --git-common-dir)/codeteam-adopt"
+  [ -f "$adopt" ] && [ "$(cat "$adopt")" = "$new" ] && continue      # codeteam-land migrate adopt (spec §11 step 3)
+  git merge-base --is-ancestor "$old" "$new" || {
+    echo "refused: $ref only moves forward, by a landing (spec v5)." >&2; exit 1; }
+  for c in $(git rev-list --first-parent "$old..$new"); do
+    git log -1 --format=%B "$c" | grep -qx "Landed-By: codeteam land-one" && continue
+    case " ALLOWED " in *" $(git log -1 --format=%cn "$c") "*) continue;; esac
+    echo "refused: $c is not a landing. $ref changes only through codeteam-land (spec v5)." >&2; exit 1
+  done
+done
+'''
+
+
+def guarded_refs(team):
+    refs = [f"refs/heads/{team.integration}"]
+    base = team.m.get("base", "main")
+    if team.c("guard_base", True) and base != team.integration:
+        refs.append(f"refs/heads/{base}")
+    return refs
+
+
+def cmd_install_hook(team, a):
+    common = Path(out(team.repo, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    h = common / "codeteam-land-guard"
+    refs = guarded_refs(team)
+    allowed = " ".join(team.c("allow_committers", []))
+    text = (HOOK.replace("GUARD_CASE", "|".join(f"*{r}*" for r in refs))
+            .replace("GUARDED", " ".join(refs)).replace("ALLOWED", allowed))
+    h.write_text(text)
+    h.chmod(0o755)
+    git(team.repo, "config", "--local", "hook.codeteam-land.event", "reference-transaction")
+    git(team.repo, "config", "--local", "hook.codeteam-land.command", str(h))
+    old = common / "hooks" / "reference-transaction"
+    if old.exists() and "codeteam-land" in old.read_text():
+        old.unlink()                                  # the first version's file hook
+    print(f"installed {h} (config hook) guarding {', '.join(refs)}" + (f"; direct commits allowed for: {allowed}" if allowed else ""))
+
+
+# ---------------------------------------------------------------- main
+
+def main(argv):
+    import argparse
+    ap = argparse.ArgumentParser(prog="codeteam-land")
+    ap.add_argument("manifest")
+    sp = ap.add_subparsers(dest="cmd", required=True)
+    p = sp.add_parser("wo-cut"); p.add_argument("zone"); p.add_argument("wo")
+    p.add_argument("--staff-as-orc", action="store_true")
+    p = sp.add_parser("wo-pull"); p.add_argument("wo")
+    p = sp.add_parser("land"); p.add_argument("wo"); p.add_argument("--with", dest="with_", nargs="+")
+    p.add_argument("--untested", action="store_true")
+    p = sp.add_parser("verdict"); p.add_argument("wo"); p.add_argument("verdict", choices=("land", "back"))
+    p.add_argument("--reason")
+    sp.add_parser("queue")
+    p = sp.add_parser("queue-run"); p.add_argument("--once", action="store_true")
+    p = sp.add_parser("land-one"); p.add_argument("wo"); p.add_argument("--skip-review", action="store_true")
+    p = sp.add_parser("land-hold"); p.add_argument("wo")
+    p = sp.add_parser("land-next"); p.add_argument("wo")
+    p = sp.add_parser("revert"); p.add_argument("wo")
+    sp.add_parser("install-hook")
+    sp.add_parser("alpha-install"); sp.add_parser("alpha-run")
+    p = sp.add_parser("alpha-bisect"); p.add_argument("hash")
+    p = sp.add_parser("promote"); p.add_argument("hash", nargs="?")
+    p = sp.add_parser("service"); p.add_argument("action", choices=("install", "remove", "status"))
+    sp.add_parser("full-suite")
+    p = sp.add_parser("migrate"); p.add_argument("step", choices=("plan", "check", "adopt", "lanes", "requests", "reverts",
+                                                                   "retire"))
+    p.add_argument("--only", nargs="+", choices=("lane", "exchange", "integration", "done"))
+    p.add_argument("--force-unchecked", action="store_true")
+    p.add_argument("--known-failing", nargs="+", help="adopt: zones Bob accepts as red at the move (each gets a work order)")
+    p.add_argument("--reason", default=None)
+    a = ap.parse_args(argv)
+    team = Team(a.manifest, create=not (a.cmd == "migrate" and a.step == "plan"))
+    {"wo-cut": cmd_wo_cut, "wo-pull": cmd_wo_pull, "land": cmd_land, "verdict": cmd_verdict, "queue": cmd_queue,
+     "queue-run": cmd_queue_run, "land-one": cmd_land_one, "land-hold": cmd_land_hold, "land-next": cmd_land_next,
+     "revert": cmd_revert, "install-hook": cmd_install_hook, "alpha-install": cmd_alpha_install,
+     "alpha-run": cmd_alpha_run, "alpha-bisect": cmd_alpha_bisect, "promote": cmd_promote, "migrate": cmd_migrate, "service": cmd_service,
+     "full-suite": cmd_full_suite}[a.cmd](team, a)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

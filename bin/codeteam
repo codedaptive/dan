@@ -530,6 +530,8 @@ class Team:
     def assistant_cwd(self, name) -> Path:
         if not self.managed(name) or not self.tier_of(name):
             return self.assistant_home(name)
+        if (self.m.get("land") or {}).get("enabled") and self.tier_of(name) in ("exchange", "integration"):
+            return self.session_dir(name)      # v5: those checkouts are retired; Kong reads diffs by command
         return self.tier_wt(self.tier_of(name))
 
     def session_dir(self, name):
@@ -752,6 +754,8 @@ def lane_wt(t, name, rec) -> Path:
 
 
 def lane_cwd(t, name, rec) -> Path:
+    if landing(t) and not rec.get("ref"):
+        return t.root / "workcrews" / name      # v5: no standing worktree; work order trees come from integration
     if rec.get("workdir"):
         return Path(rec["workdir"]).expanduser()
     wt = lane_wt(t, name, rec)
@@ -851,6 +855,20 @@ def pin_codegraph(path: Path):
         warn(f"worktree {path.name}: codegraph project pin failed: {(r.stderr or r.stdout).strip()}")
     else:
         say_line(f"worktree {path.name}: pinned in CodeGraph")
+    seed_codegraph(path)
+
+
+def seed_codegraph(path: Path):
+    """Give a worktree a CodeGraph index now, seeded from its nearest sibling that has one (bin/codeteam-seed-index,
+    about a second). CodeGraph seeds only on the first query in a worktree, and skips a pinned project that has no
+    index, so 28 of moot's 41 lane worktrees never had one (Bob, 2026-11-06). Best effort."""
+    tool = TOOL_DIR / "bin" / "codeteam-seed-index"
+    try:
+        r = subprocess.run([str(tool), str(path)], capture_output=True, text=True, timeout=120,
+                           env=dict(os.environ, DO_NOT_TRACK="1"))
+        say_line((r.stdout or r.stderr).strip() or f"worktree {path.name}: codegraph seed rc {r.returncode}")
+    except (OSError, subprocess.TimeoutExpired) as e:
+        warn(f"worktree {path.name}: codegraph seed: {e}")
 
 
 def unregister_codegraph(scopes, dry_run=False):
@@ -1090,6 +1108,7 @@ def common_values(t):
         "integration_worktree": "" if t.lab else t.int_wt(),
         "exchange_worktree": "" if t.lab else t.ex_wt(),
         "push_up": t.cmd("push-up"), "pull_down": t.cmd("pull-down"),
+        "land": f"{TOOL_DIR / 'bin' / 'codeteam-land'} {t.manifest}",
         "unit": t.cmd("unit"), "squash": t.cmd("squash"), "ready": t.cmd("ready"),
         "integrate": t.cmd("integrate"), "promote": t.cmd("promote"),
         "discard": t.cmd("discard"), "approve": t.cmd("approve"), "retire": t.cmd("retire"), "accept": t.cmd("accept"), "remove_worktree": t.cmd("remove-worktree"),
@@ -1114,15 +1133,31 @@ def common_values(t):
         "target": t.target, "branch_rows": branch_rows(t),
         "review_note": (f" and asks {t.guard} to review it" if t.guard and t.guard_per == "push" else ""),
         # The harness rule (decision 92): every team but codeteam, whose product is the harness.
-        "harness_rule": ("" if t.product == "codeteam" else
-                         "## Your work, and what is not yours\n\nYour work is this team's product. The harness (codeteam, the agent "
-                         "catalog, role and agent files, `.claude` settings, rules and hooks, herdr, other teams) is not: don't change "
-                         "it, propose changes to it, or ask about it; a hook refuses writes. One line in your status if something in it "
-                         f"seems wrong; one line to {t.orc_name()} only if it blocks the product."),
+        # The process rule (decisions 92, 231; Bob 2026-11-07): process is team codeteam's, everywhere, and comes to
+        # Bob through it. codeteam's own orchestrator gets the other half: bring each request to Bob before any work.
+        "harness_rule": (PROCESS_RULE_CODETEAM if t.product == "codeteam" else PROCESS_RULE.format(
+            orc=t.orc_name(), say=f"{TOOL_DIR / 'v2' / 'bin' / 'codeteam2'} say {TOOL_DIR / 'teams' / 'codeteam.toml'} general")),
         "backup_note": ("Every branch codeteam moves is pushed to origin as a backup; "
                         f"`{t.base}` is pushed by whoever ships it." if t.backup else
                         "This team keeps its branches local."),
     }
+
+
+PROCESS_RULE = (
+    "## Your work, and what is not yours\n\n"
+    "Your work is this team's product. How work is built, tested, gated, committed, pushed and landed is process, and "
+    "process is team codeteam's: the harness (codeteam, the agent catalog, role and agent files, `.claude` settings, "
+    "rules and hooks, herdr) and also any process machinery inside your repo (git hooks, gate and push-check scripts, "
+    "test-runner wrappers, Makefile guard targets). Never build or change process yourself, and never write a ruling "
+    "that adds a mechanical check. When something in the process is slow, wrong or missing, {orc} sends team codeteam "
+    "one REQUEST with the problem, the evidence and what it costs: `{say} {orc} REQUEST Orc-Codeteam \"<text>\"`. "
+    "Team codeteam brings it to Bob, who decides. Lanes tell {orc}; then carry on with the product.")
+
+PROCESS_RULE_CODETEAM = (
+    "## Requests from other teams\n\n"
+    "Other teams' orchestrators send you process requests (build, test, gate, commit, push, landing). Each one goes "
+    "to Bob for a decision before any work: put it to him with the problem, the evidence, the cost and your "
+    "recommendation. Never implement one he has not approved, and never let a team build process in its own repo.")
 
 
 def deciders(t):
@@ -1167,7 +1202,37 @@ def branch_rows(t, lane_branch="Lane branches"):
             f"| `unit/<lane>/<feature>` | One per worker and feature, cut from its lane |")
 
 
+def landing(t):
+    """Branch flow v5 (Bob, 2026-11-06): the team lands with codeteam-land."""
+    return bool((t.m.get("land") or {}).get("enabled"))
+
+
+LAND_ORC_BULLETS = (
+    "- Work lands one work order at a time through `{land} queue-run`: the tool merges, gates (the whole-repo type "
+    "check, every zone the change reaches, the repo's gates) and lands, and Kong reviews each diff. You do not "
+    "sequence or hold landings unless you choose to (`land-next`, `land-hold`).\n"
+    "- A zone that needs another zone's change asks you; you send it to the owning zone as a work order. When it "
+    "lands the waiting zone is told and pulls it. No zone ever takes another's unfinished work.")
+
+
+def landing_promotion(t):
+    L = f"codeteam-land {t.manifest}"
+    return (f"Every change reaches `{t.integration}` only by landing (spec v5).\n\n"
+            f"1. Queue and order: `{L} queue`, `{L} land-next <wo>`, `{L} land-hold <wo>`.\n"
+            f"2. A work order that bounces with call sites in other zones (an interface change): open a work order in "
+            f"each affected zone for its part, and have the set queued together: `{L} land <wo> --with <wo2> ...`.\n"
+            f"3. Kong down (told after 30 min): `{L} land-one <wo> --skip-review`; the gate still runs and the log says so.\n"
+            f"4. alphallm runs the full suite after each landing. A red result is bisected and the culprit reverted as "
+            f"a landing of its own; you and the user are told.\n"
+            f"5. Promote: `{L} promote` takes the newest hash the full suite passed to `{t.base}`, and nothing else.\n"
+            f"6. Your own edits and the designer's (docs, rulings, specs) land like any change: `{L} wo-cut orc <name>`, "
+            f"edit and commit in that tree, `{L} land <name>`. Nobody commits on `{t.base}` or `{t.integration}` "
+            "directly; the guard refuses it.")
+
+
 def promotion_text(t):
+    if landing(t):
+        return landing_promotion(t)
     if t.lab:
         return (f"This team is a lab. Lanes squash each feature straight onto `{t.base}` with "
                 "push-up; there is no integration step. You name the features, coordinate "
@@ -1194,14 +1259,22 @@ def folders_section(t, team, name):
     tier = t.tier_of(name)
     if not tier and name in t.assistants:
         rows.append((t.assistant_home(name), "Your checkout: your own home."))
+    elif tier and landing(t) and tier in ("exchange", "integration"):
+        rows.append((t.session_dir(name), "Your folder. There is no exchange or integration checkout (spec v5): "
+                                          "read a work order's diff with the command its REQUEST gives."))
     elif tier:
         others = [t.display(x) for x in t.staff() if x != name and t.tier_of(x) == tier]
         shared = f" Shared with {', '.join(others)}." if others else ""
         rows.append((t.tier_wt(tier), f"Your checkout, on `{t.tier_branch(tier)}`.{shared}"))
-        if tier == "design" and (name == "orc" or t.assistants.get(name, {}).get("role") == "designer"):
+        if tier == "design" and (name == "orc" or t.assistants.get(name, {}).get("role") == "designer") and landing(t):
+            rows.append((t.root / "wo", "Every work order tree; yours to read, and `orc` ones to work in"))
+        elif tier == "design" and (name == "orc" or t.assistants.get(name, {}).get("role") == "designer"):
             for low in t.tiers()[1:]:
                 rows.append((t.tier_wt(low), f"The `{t.tier_branch(low)}` checkout; yours to work in when needed"))
             rows.append((t.root / "workcrews", "Every lane and worker checkout; yours to work in when needed"))
+    elif landing(t) and not team["lanes"][name].get("ref"):
+        rows.append((t.root / "wo" / name, "Your work order trees, one per work order, cut from "
+                                            f"`{t.integration}` by codeteam when a lead starts; deleted when it lands."))
     else:
         r = team["lanes"][name]
         rows.append((lane_wt(t, name, r), f"Your lane worktree on `{lane_branch(t, name, r)}`. "
@@ -1218,7 +1291,7 @@ def folders_section(t, team, name):
     rows.append((sp, "Temporary files. `TMPDIR` points here. Excluded from Time Machine."))
     table = "\n".join(f"| `{p_}` | {u} |" for p_, u in rows)
     steps = []
-    if name in team["lanes"] and not team["lanes"][name].get("ref"):
+    if name in team["lanes"] and not team["lanes"][name].get("ref") and not landing(t):
         steps.append(f"When {t.orc_name()} approves a feature, remove its worker worktree with "
                      f"`{t.cmd('retire')} {name} <feature>`.")
     steps += [f"Empty `{sp}`.",
@@ -1226,7 +1299,8 @@ def folders_section(t, team, name):
               f"Move reports for promoted work into `{led / 'reports' / 'archive'}`."]
     steps_txt = "\n".join(f"{i}. {x}" for i, x in enumerate(steps, 1))
     return ("\n## Your folders\n\nWork only in these folders.\n\n| Folder | Use |\n|---|---|\n"
-            f"{table}\n\n## Housekeeping\n\nAfter each push-up or finished job, no message about it:\n\n{steps_txt}\n")
+            f"{table}\n\n## Housekeeping\n\nAfter each {'landing' if landing(t) else 'push-up'} or finished job, "
+            f"no message about it:\n\n{steps_txt}\n")
 
 
 SETTLED_HEADER = """# Settled by spec
@@ -1269,22 +1343,37 @@ def render_roles(t, team):
             f"{t.batch} lanes in the table, wait until each of them posts DONE on its channel, "
             f"then start the next {t.batch}.\n5. When every lane has posted DONE, report the set to the user."
             if t.batch else "4. Wait for each lane's DONE on its first task, and report the set to the user.")})
+    if landing(t):
+        orc = re.sub(r"- `push-up` runs the gate.*?\n- A lane that needs another lane's push runs `await`; codeteam wakes it\. You do not relay pushes\.",
+                     LAND_ORC_BULLETS.format(land=f"codeteam-land {t.manifest}").replace("\\", "\\\\"), orc, flags=re.S)
+        orc = orc.replace(f"- When every push of a feature is on `{t.exchange}`, one REQUEST to {t.guard or t.orc_name()} naming "
+                          "the feature and its lanes.\n", "")
     (outd / "orc.md").write_text(orc)
     for n, a in t.assistants.items():
         tpl = ROLES_DIR / "assistants" / f"{a.get('role', n).lower()}.md"
+        if landing(t) and (ROLES_DIR / "assistants" / f"{a.get('role', n).lower()}-land.md").exists():
+            tpl = ROLES_DIR / "assistants" / f"{a.get('role', n).lower()}-land.md"
         if not tpl.exists():
             tpl = ROLES_DIR / "assistant.md"
         tier = t.tier_of(n)
+        extra = ""
+        if landing(t) and a.get("role") == "designer":
+            L = f"codeteam-land {t.manifest}"
+            extra = (f"\n\n## Committing (spec v5)\n\nYour documents land like any change: `{L} wo-cut orc <name>`, "
+                     f"edit and commit in that tree, `{L} land <name>`. Nobody commits on `{t.base}` or "
+                     f"`{t.integration}` directly; the guard refuses it.\n")
         (outd / f"{n}.md").write_text(render(tpl.read_text(), {
             **common, "name": n, "job": a.get("job", ""),
             "cwd": t.assistant_cwd(n), "channel": t.assistant_channel(n),
             "assistant_link_rows": "\n".join(
                 f"| `{o}` | `{t.assistant_link_channel(n, o)}` | `{t.cmd('say')} link:{o} {n} <TYPE> <TO> <text>` |"
                 for o in t.assistant_links(n)) or "| - | - | - |",
-            "branch": t.tier_branch(tier) if tier else "its own"}))
+            "branch": t.tier_branch(tier) if tier else "its own"}) + extra)
     for n, r in lanes.items():
         role = r["role"]
         tpl = ROLES_DIR / ("lane-owner.md" if role == "owner" else f"{role}.md")
+        if landing(t) and not r.get("ref"):
+            tpl = ROLES_DIR / "zone-land.md"        # v5: every lane, zone or owner, lands the same way
         if not tpl.exists():
             sys.exit(f"lane '{n}': no role template {tpl}")
         pinned = bool(r.get("ref"))
@@ -2569,10 +2658,19 @@ def walls_refusals(team_file, lanes, lane, paths, manifest=None) -> list[tuple[s
     return [(p, owner) for p in paths if (owner := lane_walls.refused_by(p, walls)) is not None]
 
 
+def refuse_if_landing(t, what):
+    """A team on branch flow v5 (manifest [land] enabled = true) lands with codeteam-land; v2's moves are off
+    (Bob, 2026-11-06; spec v5 §11 step 1)."""
+    if (t.m.get("land") or {}).get("enabled"):
+        sys.exit(f"{what} is off for this team: it lands with codeteam-land (spec v5). Queue a finished work order "
+                 f"with: codeteam-land {t.manifest} land <work order>")
+
+
 def cmd_push_up(t: Team, args):
     """Squash the lane's work for one feature into one commit on exchange (lab: base).
     First the walls check (ruling R-3): a lane that changes a path outside its walls is refused
     whole, --untested or not, with each path and its owner, before anything is written or posted."""
+    refuse_if_landing(t, "push-up")
     team = load_team(t, write=True)
     f = check_feature(args.feature)
     wt = lane_worktree(t, team, args.lane)
@@ -2657,6 +2755,7 @@ def cmd_sweep_accepted(t: Team, args):
 
 def cmd_pull_down(t: Team, args):
     """exchange (lab: base) -> lane; or, with -f, lane -> worker."""
+    refuse_if_landing(t, "pull-down")
     team = load_team(t)
     if args.feature:
         wt = unit_worktree(t, team, args.lane, check_feature(args.feature))
@@ -2767,6 +2866,7 @@ def cmd_ready(t: Team, args):
 
 def cmd_integrate(t: Team, args):
     """Squash a settled set of features from exchange into one commit on integration."""
+    refuse_if_landing(t, "integrate")
     team = load_team(t, write=True)
     iw, ew = tier_worktree(t, "integration"), tier_worktree(t, "exchange")
     require_clean(iw)
@@ -4228,6 +4328,9 @@ def sweep_orphan_worktrees(t: Team, team, dry_run: bool):
 
 BUILD_DIRS = ("cargo-target", ".build")
 BUILD_IDLE_HOURS = 6
+# Request and unit worktrees' build output goes after 2 h idle (2026-11-05: tessera's 12 request worktrees held
+# 10-14 GB each, 220 GB in all, with incremental builds on). Standing worktrees keep theirs: warm clones it.
+REQUEST_BUILD_IDLE_HOURS = 2
 
 
 def _worktrees(repo: Path):
@@ -4365,9 +4468,16 @@ def sweep_landed_worktrees(t: Team, team, dry_run: bool, only_lane: str = ""):
     def lane_head(n):
         return subprocess.run(["git", "-C", str(lane_wt(t, n, team["lanes"][n])), "rev-parse", "HEAD"],
                               capture_output=True, text=True).stdout.strip()
+    land_trees = set()
+    if landing(t):              # v5: a registered work order tree goes when it lands (codeteam-land), not here
+        for f in (t.root / "land" / "wo").glob("*.json"):
+            try:
+                land_trees.add(str(Path(json.loads(f.read_text())["tree"]).resolve()))
+            except (OSError, ValueError, KeyError):
+                pass
     def removable(tr):
         path = Path(tr.get("worktree", "")); rp = str(path.resolve()) if path.is_dir() else ""
-        if not rp or rp in standing or tr.get("locked"):
+        if not rp or rp in standing or rp in land_trees or tr.get("locked"):
             return None
         branch = str(tr.get("branch", "")).removeprefix("refs/heads/")
         if branch.startswith(("snap/", "pin/", "lane/")):
@@ -4621,7 +4731,7 @@ def _remove_wt(t, rp, why, dry_run, drop_branch=False, branch="") -> int:
     return 0
 
 
-def sweep_builds_and_units(t: Team, team, dry_run: bool):
+def sweep_builds_and_units(t: Team, team, dry_run: bool, builds_only: bool = False):
     """Remove unit worktrees idle for BUILD_IDLE_HOURS whose branch is in their
     lane's standing worktree, and build output in worktrees idle for BUILD_IDLE_HOURS. Standing worktrees,
     snapshots and worktrees a process is working in are left as they are."""
@@ -4646,7 +4756,7 @@ def sweep_builds_and_units(t: Team, team, dry_run: bool):
             if _someone_inside(path):
                 continue
             # A unit worktree in a lane folder whose branch is in the lane's standing worktree.
-            if lane and branch and not locked and "/.claude/worktrees/" not in rp and not _unit_open(team, branch):
+            if not builds_only and lane and branch and not locked and "/.claude/worktrees/" not in rp and not _unit_open(team, branch):
                 swt = str(lane_wt(t, lane, team["lanes"][lane]))
                 merged = subprocess.run(["git", "-C", swt, "merge-base", "--is-ancestor", branch, "HEAD"]).returncode == 0
                 clean = not subprocess.run(["git", "-C", rp, "status", "--porcelain", "--untracked-files=no"],
@@ -4664,7 +4774,7 @@ def sweep_builds_and_units(t: Team, team, dry_run: bool):
                         say_line(f"{lane}: removed merged unit worktree {path.name}")
                     continue
             # Build output in an idle worktree.
-            if _last_activity(path) < cutoff:
+            if _last_activity(path) < time.time() - REQUEST_BUILD_IDLE_HOURS * 3600:
                 for d in _build_dirs(path):
                     say_line(f"{lane or 'request'}: {'would clear' if dry_run else 'cleared'} {d.relative_to(path)} in {path.name}")
                     if not dry_run:
@@ -4965,6 +5075,10 @@ def main():
     # (2026-10-23): sweep removes worktrees and branches, patrol and tick post and type.
     if a.cmd in ("wake", "tick", "patrol", "sweep", "sweep-accepted", "sweep-branches", "rotate") and \
             not getattr(a, "dry_run", False) and (registry_file(t).parent / "HALTED").exists():
+        if a.cmd == "sweep":
+            # A halted team's idle build output still goes (2026-11-05: halting tessera would have kept 220 GB);
+            # nothing else of the sweep runs: no worktree or branch is removed while it is halted.
+            sweep_builds_and_units(t, load_team(t), False, builds_only=True)
         return         # a halted team: no cron job acts (a --dry-run only reads, so it still runs)
     # A team running on codeteam v2 has its runtime in herdr: `codeteam2 up` writes team/v2/up and
     # `codeteam2 down` removes it. v1's runtime jobs leave that team alone; its process jobs (sweep,

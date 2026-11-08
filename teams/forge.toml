@@ -46,10 +46,13 @@ mootx01-ce-sdk = "~/devlop/mootx01-ce-sdk"
 [env]
 CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # compact at 52% of the 1M window; the window stays 1M (Bob, 2026-10-30; decision 88)
 # A package lane's zone tests. SwiftPM until the tooling lane's xcodebuild proof (ruling 8). Estate opens stay ephemeral.
-ZONE_TEST = "cd $(ZONE) && MOOTX01_ESTATE_LIFETIME=ephemeral swift test"
-# make zone-test-one (Forge's Makefile has no test-one yet; catalog v4, 2026-10-31): a package DIR runs its own
-# swift test; a root-package zone runs the root package filtered to <Zone>Tests unless SWIFT_TEST_ARGS says otherwise.
-ZONE_TEST_ONE_CMD = "if [ -f $(DIR)/Package.swift ]; then cd $(DIR) && MOOTX01_ESTATE_LIFETIME=ephemeral swift test $(SWIFT_TEST_ARGS); else MOOTX01_ESTATE_LIFETIME=ephemeral swift test $(or $(SWIFT_TEST_ARGS),--filter $(notdir $(DIR))Tests); fi"
+# 2026-11-05 (Bob: forge to normal practice): Swift through Xcode's compile cache, as moot and fulcrum, so a library
+# compiled in any worktree is reused by all and new worktrees are warmed. Was plain `swift test` (ruling 8, SwiftPM
+# until the tooling lane's xcodebuild proof). A package zone is its own package; a root-package zone (Sources/<X>)
+# runs the root package filtered to its tests. Tests still get MOOTX01_ESTATE_LIFETIME=ephemeral.
+MOOT_SWIFT_XCODE = "1"
+ZONE_TEST = "MOOTX01_ESTATE_LIFETIME=ephemeral python3 /Users/bob/devlop/codeteam/bin/swift-test-xcode $(if $(wildcard $(ZONE)/Package.swift),$(ZONE),. --filter $(notdir $(ZONE))Tests)"
+ZONE_TEST_ONE_CMD = "if [ -f $(DIR)/Package.swift ]; then MOOTX01_ESTATE_LIFETIME=ephemeral python3 /Users/bob/devlop/codeteam/bin/swift-test-xcode $(DIR) $(SWIFT_TEST_ARGS); else MOOTX01_ESTATE_LIFETIME=ephemeral python3 /Users/bob/devlop/codeteam/bin/swift-test-xcode . $(or $(SWIFT_TEST_ARGS),--filter $(notdir $(DIR))Tests); fi"
 ZONE_TEST_FLAGS = "--cached --single --timeout 5400"
 
 [[lanes]]
@@ -59,7 +62,7 @@ role = "zone"
 owns = ["Tests/ForgeCoreTests", "Sources/ForgeSpawnShim", "Workflows"]
 job = "ForgeCore: daemon, estate, dispatch, harness, fleet and MCP server logic; its tests; the spawn shim; the workflow templates it deploys."
 # In the root package (the Makefile has no test-one yet: the tooling lane's first feature).
-test = "MOOTX01_ESTATE_LIFETIME=ephemeral swift test --filter ForgeCoreTests"
+test = "MOOTX01_ESTATE_LIFETIME=ephemeral python3 /Users/bob/devlop/codeteam/bin/swift-test-xcode . --filter ForgeCoreTests"   # 2026-11-05: through Xcode's compile cache (was swift test)
 
 [[lanes]]
 name = "ForgeApp"
@@ -74,7 +77,7 @@ owns = ["Sources/ForgeTerminalBridge", "Tests/ForgeTerminalBridgeTests",
         "Sources/ForgeDemoDaemonGate", "Sources/ForgeDemoFleetDeploy",
         "Sources/ForgeDemoDecomposer", "Plugins", "assets"]
 job = "ForgeApp: the GUI, the terminal bridge, and every executable front end (daemon, MCP servers, signals, tools, demo gates) with the command plugin."
-test = "MOOTX01_ESTATE_LIFETIME=ephemeral swift test --filter ForgeTerminalBridgeTests"
+test = "MOOTX01_ESTATE_LIFETIME=ephemeral python3 /Users/bob/devlop/codeteam/bin/swift-test-xcode . --filter ForgeTerminalBridgeTests"   # 2026-11-05: through Xcode's compile cache (was swift test)
 
 [[lanes]]
 name = "AnvilKit"
@@ -115,3 +118,11 @@ permission_mode = "bypassPermissions"
 # While it is up (team/v2/up), v1's wake, tick and patrol leave it alone; sweep and rotate still run.
 [v2]
 herdr_session = "codeteam"
+
+
+# Branch flow v5 (Bob, 2026-11-06; docs/design/SPEC-branch-flow-v5.md). Not enabled yet: `enabled = true` switches
+# the team from push-up to codeteam-land, after `codeteam-land ... migrate`. The full suite runs in a clone on this
+# Mac (`full-suite`, class full), the default tier.
+[land]
+enabled = false
+check = ""        # Swift: the zones' Xcode test builds are the type check

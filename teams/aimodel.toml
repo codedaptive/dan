@@ -32,6 +32,7 @@ links = ["moot", "bench"]
 
 # Moot at integration, on branch pin/aimodel. Refresh with: codeteam repin aimodel.toml moot
 [env]
+ZONE_CHECK_CMD = "/Users/bob/devlop/codeteam/bin/py-syntax-check"   # the type-check zone-tool runs before a test run (Bob, 2026-11-06)
 CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # compact at 52% of the 1M window; the window stays 1M (Bob, 2026-10-30; decision 88)
 # 2026-10-30: nothing in this team may fall back to a Claude model (quota out).
 ANTHROPIC_DEFAULT_OPUS_MODEL = "gpt-6.1-sol(xhigh)"

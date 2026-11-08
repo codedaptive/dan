@@ -162,3 +162,33 @@ SCCACHE_CACHE_SIZE = "200G"
 warm_s = 3300   # 2026-10-27: sessions have the 1h prompt cache, so one idle under 55 min is still warm (default 240 assumed 5m)
 herdr_session = "codeteam"
 keep_awake = ["Backporter"]   # never ended for being idle, like the orchestrator and the designer
+
+# Branch flow v5 (Bob, 2026-11-06; docs/design/SPEC-branch-flow-v5.md). Not enabled yet: `enabled = true` switches
+# the team from push-up to codeteam-land, after `codeteam-land ... migrate`.
+[land]
+enabled = false
+kong = "Kong"
+# Bob, 2026-11-07: push-checks (15 min of whole-repo scans) is not part of landing. Until moot scopes checks b, c and d
+# to the changed files, the landing gate runs no repo gate; a, e and h are replaced by the docs pass and the API delta.
+gates = ""
+
+# The docs pass after each landing: version, date and changelog for governed docs the work order changed without
+# bumping, and the zone's SPEC and INTERFACE when its public API changed; then the published copies are rebuilt.
+[land.docs]
+enabled = true
+after = "make --no-print-directory public-docs"
+
+# The full suite on integration's tip, on alphallm, after each landing (spec §7). Its own clone, not the shared one.
+[land.alphallm]
+host = "alphaLLM"
+path = "~/devlop/landing/mootx01-ee"
+# Every zone's tests, carrying on past a failure, so one run lists every failing zone (moot-test unit stops at the
+# first failing package). {zones} is every zone folder from the lanes above.
+suite = '''export MOOT_SWIFT_XCODE=1; f=""; for z in {zones}; do [ -d "$z" ] || continue; for d in $(scripts/zone-test-dirs "$z" 2>/dev/null || echo "$z"); do [ -f "$d/Package.swift" ] || [ -f "$d/Cargo.toml" ] || [ -f "$d/pyproject.toml" ] || [ -d "$d/tests" ] || [ -d "$d/Tests" ] || continue; make --no-print-directory test-one DIR="$d" || f="$f $d"; done; done; if [ -n "$f" ]; then echo "FAILED ZONES:$f"; exit 1; fi'''
+toolchain = ["xcodebuild -version", "rustc --version", "cargo --version", "swift --version 2>&1 | head -1"]
+timeout_s = 21600
+# Slow-compile survey on every full build (Bob, 2026-11-07): Swift functions and expressions over this many ms to
+# type-check go to land/slow-compile.md, for review.
+slow_ms = 100
+# Untracked inputs the suite needs, kept across checks: tools/neural-embed/fetch-model.sh run once there.
+keep = ["tools/neural-embed/models"]

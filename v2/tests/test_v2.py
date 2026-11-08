@@ -385,6 +385,20 @@ WRAPPED_PROMPT = ('<pasted_content id="189a"> [codeteam] 2 messages for you, old
                   '#1 REQUEST from Orc to Coord-a:\nfirst\n\n#2 NOTE from Kong to Coord-a:\nsecond\n</pasted_content>')
 
 
+class BundleRideAlongTests(unittest.TestCase):
+    def test_ride_alongs_before_a_runtime_command_do_not_block_it(self):
+        """Ride-alongs alone before a runtime command: the command goes next (2026-11-06, aimodel's orc stuck 3 h)."""
+        items = [(1, NOW - 900, "REQUEST", 1), (2, NOW - 800, "REQUEST", 1), (3, NOW - 700, "RUNTIME", 0),
+                 (4, NOW - 600, "NOTE", 0)]
+        self.assertEqual(bundle(items, NOW, 0), (3,))
+        # after it, the real message goes and the ride-alongs ride with it
+        self.assertEqual(bundle([items[0], items[1], items[3]], NOW, 0), (4, 1, 2))
+
+    def test_a_real_message_before_a_runtime_command_still_goes_first(self):
+        items = [(1, NOW - 900, "REQUEST", 1), (2, NOW - 800, "NOTE", 0), (3, NOW - 700, "RUNTIME", 0)]
+        self.assertEqual(bundle(items, NOW, 0), (2, 1))
+
+
 class BetweenTurnsTests(unittest.TestCase):
     """A session herdr shows working because of a background agent it started, its own turn over, takes its
     mail (2026-10-29: coordinators with background leads were deaf for the leads' whole run)."""
@@ -459,6 +473,37 @@ class BetweenTurnsTests(unittest.TestCase):
             pasted = '<pasted_content id="c3">\nthe build log: [codeteam] is only in here\n</pasted_content>'
             _jsonl(path, [_record("user", "2026-11-01T10:06:00Z", pasted)], mode="a")
             self.assertEqual(transcript_state(str(path)), ("in-turn", t0))
+
+    def test_between_turns_clears_awaiting_for_a_queued_prompt(self):
+        """A prompt typed during a turn joins Claude Code's queue: an enqueue record after the delivery clears
+        awaiting_turn, so the prompt is not typed again when the turn ends (2026-11-06, #10011 three times). An
+        enqueue from before the delivery does not."""
+        t0 = dt.datetime(2026, 11, 6, 8, 25, 21, tzinfo=dt.timezone.utc).timestamp()
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "s-a.jsonl"
+            _jsonl(path, [_record("user", "2026-11-06T08:00:00Z", "[codeteam] #1 NOTE from Orc to a:\nold"),
+                          _record("system", "2026-11-06T08:03:02Z", subtype="turn_duration"),
+                          {"type": "queue-operation", "operation": "enqueue", "timestamp": "2026-11-06T08:10:00Z"}])
+            store = Store(Path(d) / "m.db")
+            try:
+                rt = Runtime(FakeTeam(d, ["a"]), log=lambda *_: None, herdr=FakeHerdr({"a": "working"}), store=store)
+                rec = {"sid": "s-a", "transcript": str(path), "awaiting_turn": True, "delivered_at": t0}
+                rt.between_turns("a", rec, NOW)
+                self.assertTrue(rec["awaiting_turn"])          # the old enqueue is not this prompt
+                _jsonl(path, [{"type": "queue-operation", "operation": "enqueue",
+                               "timestamp": "2026-11-06T08:25:21.209Z"}], mode="a")
+                rt.between_turns("a", rec, NOW)
+                self.assertFalse(rec["awaiting_turn"])
+            finally:
+                store.db.close()
+
+    def test_turn_grace_outlasts_a_prompt_hook_timeout(self):
+        """Claude Code writes a prompt only after its UserPromptSubmit hooks, which may run their 30 s timeout."""
+        from codeteam2 import scheduler
+        self.assertGreater(scheduler.TURN_GRACE_S, 30)
+        st = {"a": {"awaiting_turn": True, "delivered_at": NOW - 31, "last_mids": [4]}}
+        self.assertFalse([x for x in P(status={"a": "working"}, pending={}, st=st, between_turns={"a"})
+                          if x[0] == "redeliver"])
 
     def test_between_turns_clears_awaiting_for_a_wrapped_prompt_that_ran(self):
         """A delivered prompt that Claude Code recorded as <pasted_content ...> [codeteam] ran: the session's
@@ -1598,3 +1643,20 @@ class CliAwaitTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TaskListFocusTests(unittest.TestCase):
+    """The background-tasks list's selected row ("❯ ⏺ main") is not the input box (tessera parity, 2026-11-05)."""
+
+    def test_selected_task_row_is_not_a_draft(self):
+        from codeteam2 import screen
+        rule = "\x1b[0m\x1b[38;2;136;136;136m" + "─" * 40 + "\x1b[0m"
+        box = "\x1b[0m\x1b[38;2;153;153;153m❯\xa0\x1b[0m\x1b[2mPress up to edit queued messages\x1b[0m"
+        focused = "\n".join([rule, box, rule, "  -- INSERT -- ↑/↓ to select", "", "\x1b[0m\x1b[1m❯ ⏺ main\x1b[0m",
+                             "  ◯ request-lead  lead   4h"])
+        self.assertEqual(screen.draft(focused), "")
+        self.assertTrue(screen.task_list_focused(focused))
+        self.assertIsNone(screen.agent_view(focused))
+        normal = focused.replace("\x1b[1m❯ ⏺ main", "  ⏺ main")
+        self.assertFalse(screen.task_list_focused(normal))
+        self.assertEqual(screen.draft(normal.replace("\x1b[2mPress up to edit queued messages", "hi")), "hi")
