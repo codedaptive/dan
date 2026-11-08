@@ -678,7 +678,8 @@ class CollectTests(unittest.TestCase):
         wt.mkdir()
         real = self.root / "main" / ".git" / "worktrees" / "wt2"
         (wt / ".git").write_text(f"gitdir: {real}\n")
-        self.assertEqual(Path(self.c.git_dir(wt)), real)
+        # git_dir resolves symlinks (macOS temp folders live under /private/var): compare resolved paths
+        self.assertEqual(Path(self.c.git_dir(wt)).resolve(), real.resolve())
 
     def test_git_dir_is_none_without_git(self):
         self.assertIsNone(self.c.git_dir(self.root / "plain"))
