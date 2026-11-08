@@ -136,5 +136,7 @@ herdr_session = "codeteam"
 [land]
 enabled = true   # switched on at the v5 move-over, 2026-11-08
 # A crate's tests are its lib (DIR=crates/<crate>) and its integration targets (DIR=crates/<crate>/tests).
-test = "make --no-print-directory zone-test-one DIR={dir} CLASS={cls} && { [ ! -d {dir}/tests ] || make --no-print-directory zone-test-one DIR={dir}/tests CLASS={cls}; }"
+# One crate at a time (2026-11-08): the gate's crates all build in the landing tree's one target folder, and 15 cargo
+# runs at once there deadlocked on cargo's build-folder and package-cache locks (tessera stalled 10:21-14:05).
+test = "/usr/bin/lockf -k .cargo-gate.lock sh -c 'make --no-print-directory zone-test-one DIR={dir} CLASS={cls} && { [ ! -d {dir}/tests ] || make --no-print-directory zone-test-one DIR={dir}/tests CLASS={cls}; }'"
 
