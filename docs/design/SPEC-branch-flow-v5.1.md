@@ -9,7 +9,7 @@ Two rules, unchanged.
 **Nothing counts as tested unless the landing tool tested it.** A lead's own test runs are for the lead.
 
 Program: `bin/codeteam-land <manifest> <command>`. Tests: `tests/land-flow.py`, `land-alpha.py`, `land-migrate.py`,
-`land-lab.py`, `land-docs.py`, `land-fixes.py`, `land-fixes-b.py`, `land-fixes-c.py`, `tests/zone-tool-guards.sh`. Operational record: `docs/design/v5-team-moves.md`.
+`land-lab.py`, `land-docs.py`, `land-fixes.py`, `land-fixes-b.py`, `land-fixes-c.py`, `land-contracts.py`, `tests/zone-tool-guards.sh`. Operational record: `docs/design/v5-team-moves.md`.
 
 ## 1. Team kinds
 
@@ -71,7 +71,7 @@ for its queued tests however long), and `TMPDIR=<root>/land/tmp/` like an agent'
 | Step | What |
 |---|---|
 | type check | `[land] check` (`""` turns it off), else the repo's `make check`, else `cargo check --workspace --all-targets`, `swift build --build-tests` or `bin/py-syntax-check`, by what the repo is |
-| reached zones' tests | every zone whose reach contains a changed file (§5), each by `zone_tests` below, through the build queue's `land` class (first, guaranteed share 2) |
+| reached zones' tests | every zone whose reach contains a changed file, and every consumer of a changed contract file (§5), each by `zone_tests` below, through the build queue's `land` class (first, guaranteed share 2) |
 | repo gates | `[land] gates`, else `make check-gates BASE=<integration>` when the repo has it; `""` turns them off (moot, until push-checks is scoped; codeteam, whose repo gate only repeated the zone tests, D249) |
 | docs only | a batch whose files all end in `docs_only_suffixes` (`.md`) runs no build and no tests |
 
@@ -101,6 +101,10 @@ a Makefile that refuses filters (D247; R-20 as clarified by S-38).
   guard give a doc to the same zone (D231, D246).
 - **Reach (phase 1):** a zone's folders plus every package they depend on by path (Cargo `path =`, `[patch]`,
   Package.swift `path:`), followed through, plus `scripts/`. A changed file in no closure runs every zone.
+- **Contract files** (v5 §4): `[land.contracts]` maps a repo-relative path or glob to the zones that consume it
+  (`"<path or glob>" = ["<zone>", ...]`). A changed file equal to a key, or matching it by `fnmatch` (where `*` also
+  crosses `/`), adds those zones to the reach, whatever the path reach finds. A consumer that is not one of the team's
+  lanes is ignored. The owner needs no entry, since path reach already runs it. Tests: `tests/land-contracts.py`.
 - **Interface notice (A1):** a changed declaration with callers outside the zone (CodeGraph blast plus a
   declaration-line test) marks the work order interface; the affected zones get one notice. Phase 1 pairs the fixes by
   hand with `land --with`. Arbitration is phase 2, not built.
@@ -153,6 +157,11 @@ After each landing the newest tip is checked in the team's full-suite tier, and 
 - land-check refuses on a toolchain mismatch (the `toolchain` commands' fingerprint, both sides, each hashed as one
   stream of stdout and stderr together, D247).
 - It checks out with `-f`, cleans keeping build caches, `.codegraph`, `node_modules` and `keep`, and runs the suite.
+- Only one local full suite runs at a time on this Mac, across every team. Each local check holds
+  `run/full-suite-local.lock` in the codeteam checkout that runs it for the whole run, whether it was started by the
+  results watcher, by bisect or by `migrate check`. Several suites at once turned timing tests red and took the machine
+  the leads and gates use. The wait for the lock has no limit, and `timeout_s` counts from the start of the run.
+  alphallm checks take no lock.
 - It appends a row to `land/results.jsonl` and keeps the whole log in `~/land-check-logs/<hash>.log`.
 - Results watcher (in `queue-run`): pass marks the hash green (`land/green`); fail starts `alpha-bisect`, which
   reverts the culprit as an approved landing and tells its zone, the orchestrator and Bob; any other result
@@ -232,7 +241,8 @@ A new team starts on v5 (`docs/new-team.md` §10a): no migrate.
 `docs_only_suffixes`, `step_timeout_s`, `allow_committers`, `guard_base`, `guard_ledger`, `revert_pattern`, `kong`, `orchestrator`,
 `notify`, `bob_notify`.
 `[land.docs]`: `enabled`, `after`.  `[land.validate]` / `[land.alphallm]`: `local`, `host`, `path`, `suite`,
-`toolchain`, `keep`, `slow_ms`, `remote_env`, `timeout_s`.
+`toolchain`, `keep`, `slow_ms`, `remote_env`, `timeout_s`.  `[land.contracts]`: `"<path or glob>" = ["<zone>", ...]`
+(§5).
 Lanes: `path`, `owns`, `test`. Elsewhere: `[root_links]`, `[env]`, `mode`, `base`.
 
 ## 13. Open items (from `team-codeteam/design/Designer-Codeteam/ledger/reports/codeteam-problems-2026-11-08.md`)
