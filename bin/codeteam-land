@@ -1549,6 +1549,10 @@ def cmd_migrate(team, a):
             red = next((r for r in reversed(results(team)) if r["hash"] == ex_tip and r["result"] == "fail"), None)
             failing = sorted(set(re.findall(r"FAILED ZONES:([^|]*)", (red or {}).get("tail", ""))[-1].split())) \
                 if red and "FAILED ZONES:" in red.get("tail", "") else []
+            log = Path.home() / "land-check-logs" / f"{ex_tip}.log"
+            if red and not failing and log.exists():     # a suite with no zone summary (codegraph's vitest): its test files
+                plain = re.sub(r"\x1b\[[0-9;]*m", "", log.read_text(errors="replace"))
+                failing = sorted(set(re.findall(r"FAIL\s+(?:\w+\s+)?(\S+?\.(?:test|spec)\.[cm]?[jt]sx?)\b", plain)))
             allowed = set(a.known_failing or [])
             if not (red and failing and allowed and set(failing) <= allowed):
                 die(f"exchange's tip {ex_tip[:10]} has no passing full-suite run (migrate check)"
