@@ -724,8 +724,13 @@ def cmd_test_one(args):
     for s in skipped:
         print(f"skipped {s}: run.sh is a manual runner")
     py = os.environ.get("ZONE_PYTHON") or "/opt/homebrew/bin/python3"
+    # A test never acts on the live team (problem 3, 2026-11-08: a hook test inherited CODETEAM_MANIFEST and cut real
+    # work order trees in codeteam's repo): every CODETEAM_* and HERDR_* the session carries is dropped, except where
+    # codeteam lives and the build queue's own.
+    keep = ("CODETEAM_HOME", "CODETEAM_BUILD_JOBS", "CODETEAM_BUILDQ_TICKET", "CODETEAM_LANDING")
     env = {k: v for k, v in os.environ.items()
-           if k not in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES", "DIR")}
+           if k not in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES", "DIR")
+           and (k in keep or not k.startswith(("CODETEAM_", "HERDR_")))}
     passed, failed = 0, []
     for kind, rel in runs:
         # -p no:cacheprovider: no .pytest_cache folder in the worktree.

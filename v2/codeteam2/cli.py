@@ -156,6 +156,36 @@ def cmd_drop(team, rt, a):
         sys.exit(1)
 
 
+def other_team(team, name, kind):
+    """The manifest of another team when a message names it: `Orc-<Product>` (any kind), or `codeteam` / `Orc-Codeteam`
+    with a REQUEST from a product team (process requests go to team codeteam, Bob's 11-07 rule). None otherwise.
+    Problem 11 (2026-11-08): such mail stayed in the sender's own store, where nobody read it."""
+    low = name.strip().lower()
+    if low == "codeteam":
+        prod = "codeteam" if kind == "REQUEST" else None
+    elif low.startswith("orc-"):
+        prod = low[4:]
+    else:
+        prod = None
+    if not prod or prod == str(team.product).lower():
+        return None
+    m = Path(team.manifest).parent / f"{prod}.toml"
+    return m if m.exists() else None
+
+
+def forward(team, rt, a, kind, name, manifest, text):
+    """Hand the message to the other team's own store (its orchestrator), and record it here as forwarded."""
+    import subprocess
+    r = subprocess.run([str(CODETEAM2), "say", str(manifest), "general", a.sender, kind, "orc",
+                        f"[from team {team.product}] {text}"], capture_output=True, text=True, timeout=120)
+    mid = rt.store.add(a.channel, a.sender, kind, name, "codeteam", text)
+    rt.store.mark(mid, "delivered", f"forwarded to {manifest.stem}" if r.returncode == 0 else
+                  f"forward to {manifest.stem} failed: {(r.stderr or r.stdout).strip()[:200]}")
+    team.mirror_to_channel_log(a.channel, a.sender, kind, name, text)
+    print(f"{dt.datetime.now().strftime('%Y-%m-%d %H:%M')} | #{mid} | {a.sender} | {kind} {name} -> team "
+          f"{manifest.stem}{'' if r.returncode == 0 else ' (FAILED)'} | {text}")
+
+
 def cmd_say(team, rt, a):
     kind = a.type.upper()
     if kind not in TYPES and kind != RUNTIME:
@@ -212,6 +242,13 @@ def cmd_say(team, rt, a):
     # TO may list several sessions (v1: `Nagatha,Kong`): one message each (found in the factory smoke run).
     names = [n.strip() for n in a.to.split(",") if n.strip()] or [a.to]
     targets = []
+    for n in list(names):
+        m = other_team(team, n, kind)
+        if m:
+            forward(team, rt, a, kind, n, m, text)
+            names.remove(n)
+    if not names:
+        return
     for n in names:
         if n.lower() == "codeteam":
             continue            # an answer to codeteam itself (an idle check): recorded, delivered to no session
