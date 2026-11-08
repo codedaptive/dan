@@ -377,3 +377,27 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
   - A new problem: the guard hook aborts git's automatic `pack-refs` on main ("refs/heads/main cannot be deleted"), so loose refs never pack.
 - **Reason:** These are Bob's answers, given through the creator. Option 1 is v5's own rule (nothing reaches integration except by a landing) and Bob's R-18.
 - **Not chosen:** Q-27 option 2, a promote that merges.
+
+## R-21. The rulings register does not merge by union (Designer-Codeteam, 2026-11-08)
+
+- **Question:** Kong's F-2 on union-logs, through Orc #1847. union-logs makes `DECISIONS.md`, `CHANGELOG.md`,
+  `RULINGS.md` and `*_CHANGELOG.md` merge by union, and a union merge never conflicts. When two work orders edit the
+  same or neighbouring lines, both keep their whole hunks. When two take the same entry number, both land. Neither
+  case gives a warning; Kong reproduced it with the landing's own `merge --squash`. Should `docs/RULINGS.md` be on
+  that list?
+- **Answer:** No. `RULINGS.md` leaves the union list. `DECISIONS.md` and the changelogs stay on it.
+- **Reason:**
+  - The register is a governing document, read as one voice.
+  - It takes amendments in the middle (R-15's second pass, R-17's night amendment, R-20's S-38 clarification). That
+    is the edit a union merge duplicates.
+  - It has one source: Designer-Codeteam's ruling texts, copied by cli one at a time. So it rarely conflicts, and
+    when it does, someone has to read it.
+  - The append-only logs that bounced landings (six bounces on `DECISIONS.md` in one morning) are what union is for.
+- **Not chosen:**
+  - Union for every log: Kong's probe shows silent duplicates.
+  - No union at all: union fixes the `DECISIONS.md` bounces, which Bob approved.
+- **For the creator, its own call (union-logs is its work):**
+  - A landing check that refuses a log with a duplicate entry number. Union removes the conflict that used to catch
+    colliding D-numbers (problems write-up, item 19).
+  - Kong's F-3(b): the installed block is recognised by its marker only. Taking `RULINGS.md` out of `UNION_LOGS` will
+    not reach a repo that already has the block unless `install-hook` rewrites the block.
