@@ -88,7 +88,7 @@ def zone_targets():
 
 
 LOCKED_VARS = {"ZONE_TEST", "ZONE_ROOT", "ZONE_TOOL"}   # would let a zone target run anything
-MAKE_PRINT_ONLY = {"-n", "--dry-run", "--just-print", "--recon", "-p", "--print-data-base", "-q", "--question"}
+MAKE_PRINT_ONLY = {"-n", "--dry-run", "--just-print", "--recon", "-q", "--question"}
 MAKE_ARG_OPTIONS = {"-f", "--file", "--makefile", "-o", "-W", "-I", "--include-dir"}
 MAKE_VAR_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\+?[:?]?=(.*)$")
 WRAPPERS = {"env", "nice", "time", "timeout", "gtimeout", "nohup", "caffeinate", "command",
@@ -541,7 +541,7 @@ def parse_make_args(args: list[str], cwd: str | None, envs: dict[str, str]) -> t
         if taken:
             mdir = resolve(folder, mdir); i += taken; continue
         if a in MAKE_PRINT_ONLY:
-            return None   # taken as print-only and not judged, though -p still runs the targets
+            return None   # skip make checks for recognized dry-run and question flags
         width = make_option_width(args, i)
         if width:
             i += width; continue
