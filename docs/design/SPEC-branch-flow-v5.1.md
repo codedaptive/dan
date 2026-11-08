@@ -2,14 +2,14 @@
 
 What `codeteam-land` does today, on the eight teams. It replaces nothing in v5's rules. It writes down everything
 built after the 11-06 spec (`SPEC-branch-flow-v5.md`, amendments A1-A6), which so far lived only in DECISIONS
-216-250, the code and its tests. Where this text and the 11-06 spec differ, this text describes the code.
+216-255, the code and its tests. Where this text and the 11-06 spec differ, this text describes the code.
 
 Two rules, unchanged.
 **A zone never receives work that has not landed.** The only way work reaches another zone is through integration.
 **Nothing counts as tested unless the landing tool tested it.** A lead's own test runs are for the lead.
 
 Program: `bin/codeteam-land <manifest> <command>`. Tests: `tests/land-flow.py`, `land-alpha.py`, `land-migrate.py`,
-`land-lab.py`, `land-docs.py`, `land-fixes.py`, `land-fixes-b.py`, `land-fixes-c.py`, `land-contracts.py`, `tests/zone-tool-guards.sh`. Operational record: `docs/design/v5-team-moves.md`.
+`land-lab.py`, `land-docs.py`, `land-fixes.py`, `land-fixes-b.py`, `land-fixes-c.py`, `land-fixes-d.py`, `land-contracts.py`, `tests/zone-tool-guards.sh`. Operational record: `docs/design/v5-team-moves.md`.
 
 ## 1. Team kinds
 
@@ -53,12 +53,12 @@ fulcrum is not moved (Bob: later).
 | 1 | `wo-cut <zone> <wo>`: the tree from integration's tip; a record in `land/wo/<wo>.json` | lead (through the hook) |
 | 2 | The work. The lead tests as it likes; those runs are not evidence | lead, coders |
 | 3 | `wo-pull <wo>` when the zone wants integration's newer landings: a merge, never a rebase | coordinator |
-| 4 | `land <wo> [--with <wo2>...]`: integration merged in first (a conflict returns at once); the walls checked (a file outside the zone refuses with the list; such a file goes to its zone as a work order of its own, paired with `--with`); the reach recorded; the API delta and interface notice (§6); Kong gets one review request | coordinator, tool |
+| 4 | `land <wo> [--with <wo2>...]`: integration merged in first (a conflict returns at once); the walls checked (a file outside the work order's own zone refuses with the list, whatever other zones also cover it, D253; such a file goes to its zone as a work order of its own, paired with `--with`); the reach recorded; the API delta and interface notice (§6); Kong gets one review request | coordinator, tool |
 | 5 | `verdict <wo> land|back --reason` | Kong |
 | 6 | Its turn in the queue: the batch is stacked in the landing tree, one squash per work order, in queue order | tool |
 | 7 | The gate (§4), once on the batch | tool |
 | 8 | Pass: each squash goes onto integration with `Landed-By: codeteam land-one`, `refs/landed/<wo>`, a row in `landed.log`. Kong re-reviews only when integration moved on its files since the review | tool |
-| 9 | The docs pass (§7) when the work order changed governed docs; the full suite on the new tip (§8); every open tree in a reached zone told | tool |
+| 9 | The docs pass (§7) when the work order changed governed docs; the full suite on the new tip (§8); each reached zone that has a work order open is told, and no other (D253) | tool |
 
 Exit codes: 2 conflict, 3 gate failed, 4 bounced back by Kong, 5 refused (walls, missing review, guard).
 
@@ -70,9 +70,10 @@ for its queued tests however long), and `TMPDIR=<root>/land/tmp/` like an agent'
 
 | Step | What |
 |---|---|
+| numbered entries | first, docs-only batches too: a number that heads two entries of any `DECISIONS.md` (`249. **`) or `RULINGS.md` (`## R-12.`) in the landing tree, outside `_public` and build folders, fails the batch (R-21, D253, D255) |
 | type check | `[land] check` (`""` turns it off), else the repo's `make check`, else `cargo check --workspace --all-targets`, `swift build --build-tests` or `bin/py-syntax-check`, by what the repo is |
 | reached zones' tests | every zone whose reach contains a changed file, and every consumer of a changed contract file (§5), each by `zone_tests` below, through the build queue's `land` class (first, guaranteed share 2) |
-| repo gates | `[land] gates`, else `make check-gates BASE=<integration>` when the repo has it; `""` turns them off (moot, until push-checks is scoped; codeteam, whose repo gate only repeated the zone tests, D249) |
+| repo gates | `[land] gates`, else `make check-gates BASE=<integration>` when the repo has it; `""` turns them off (codeteam, whose repo gate only repeated the zone tests, D249). moot's is `scripts/push-checks.py --checks bcd` (Bob, D254): checks b, c and d; a, e and h are the docs pass and the API delta (D231); f and g stay off |
 | docs only | a batch whose files all end in `docs_only_suffixes` (`.md`) runs no build and no tests |
 
 `zone_tests(zone)` (D238):
@@ -86,12 +87,24 @@ for its queued tests however long), and `TMPDIR=<root>/land/tmp/` like an agent'
 
 A gate step past `[land] step_timeout_s` (7200) is killed and fails the gate (D247).
 
+A step that exits non-zero still passes when its output names zone-test records and all of them passed: PASS in the
+output and in each record file, with only blank lines after the last record. A step killed at `step_timeout_s` never
+passes this way. This is the fix for codegraph's gate, which at load ~100 marked zones FAIL whose test runs had each
+ended PASS with a record (D253, D255).
+
 Never in the gate: the full suite (Bob, 2026-11-07: a full build is too slow for the gate), a lead's records,
 `--untested`. A4's record closure is not built: no record answers in the gate.
 
-Outside the gate, zone-tool's FAIL hold (after a whole-zone FAIL, a whole rerun waits for a passing run of the
-failing tests) also clears on a passing run of a narrower DIR that the failing run's record names: a test file, for
-a Makefile that refuses filters (D247; R-20 as clarified by S-38).
+Outside the gate, zone-tool's FAIL hold works like this: after a whole-zone FAIL, a whole rerun waits for a passing
+run of the failing tests. Since the failure, any one of three passes clears the hold (R-20 as clarified by S-38; D247,
+D253):
+- a filtered run of the same DIR;
+- a narrower DIR that the failing run's last lines name as a whole path token (a test file, for a Makefile that refuses
+  filters);
+- an unfiltered run of a wider DIR.
+
+A DIR that is one test file is not a whole run. Work order trees (`/wo/`) share request trees' cap on whole runs per
+DIR (`ZONE_WHOLE_BUDGET`, 4, plus grants).
 
 ## 5. Reach, walls and interface
 
@@ -106,8 +119,8 @@ a Makefile that refuses filters (D247; R-20 as clarified by S-38).
   crosses `/`), adds those zones to the reach, whatever the path reach finds. A consumer that is not one of the team's
   lanes is ignored. The owner needs no entry, since path reach already runs it. Tests: `tests/land-contracts.py`.
 - **Interface notice (A1):** a changed declaration with callers outside the zone (CodeGraph blast plus a
-  declaration-line test) marks the work order interface; the affected zones get one notice. Phase 1 pairs the fixes by
-  hand with `land --with`. Arbitration is phase 2, not built.
+  declaration-line test) marks the work order interface; each affected zone is told once per work order and symbol,
+  so a re-land does not repeat it (D253). Phase 1 pairs the fixes by hand with `land --with`. Arbitration is phase 2, not built.
 - **team.json:** the zone guard and each launch read a lane's walls from `team/team.json`. Every role render copies
   the manifest's path, owns, job, test, role and guide into the lanes already there, so the two do not drift (D247).
 - **The guard** is a config hook (`hook.codeteam-land.*` → `<git common dir>/codeteam-land-guard`, a
@@ -116,8 +129,10 @@ a Makefile that refuses filters (D247; R-20 as clarified by S-38).
   committers (none on any team since D249). `install-hook` writes it (D225).
   - `install-hook` also writes `<pattern> merge=union` for the append-only logs named in `UNION_LOGS`
     (`bin/codeteam-land`) to `<git common dir>/info/attributes`, so `wo-pull` and the landing's `merge --squash`
-    keep both sides' new entries without a conflict (union-logs). A union merge never warns: two work orders that
-    reuse an entry number both land.
+    keep both sides' new entries without a conflict (union-logs). The block runs from a start marker to an end
+    marker. `install-hook` rewrites only codeteam's own lines in it and keeps a team's own rules (D253).
+  - A union merge never warns, so two work orders that reuse an entry number merge cleanly. The gate's numbered-entry
+    check (§4) then refuses the batch that would land the second (D253, D255).
   - Config hooks need git 2.54+. An older git runs no hook, so the guard does not apply to it, and
     `codeteam-check-team` checks every git on the PATH (D247).
   - git's own `pack-refs`, `gc` or `maintenance` may delete a loose guarded ref when `packed-refs` holds it at the
@@ -166,6 +181,8 @@ After each landing the newest tip is checked in the team's full-suite tier, and 
 - Results watcher (in `queue-run`): pass marks the hash green (`land/green`); fail starts `alpha-bisect`, which
   reverts the culprit as an approved landing and tells its zone, the orchestrator and Bob; any other result
   (toolchain, error) is told and marks nothing. On its first run after a move it counts passes only (D242).
+- A red result is not bisected and reverts nothing when, as the watcher reads it, the machine's 1-minute load is over
+  `[land] bisect_max_load` (40). The orchestrator is told, and the next landing's run decides (D253).
 - Bisect reverts nothing, and tells the orchestrator, when the culprit is docs-only, when it passes on a second run
   (flaky), or when its parent was never green and fails too (an older failure) (D247).
 - moot's suite runs every zone's test roots, carries on past a failure, and ends with `FAILED ZONES:`. Zones absent
@@ -213,8 +230,11 @@ cost); Orc-Codeteam brings it to Bob before any work (D231).
 
 Mail between teams (D248): `codeteam2 say` hands a message that names another team to that team's own store. That
 means `Orc-<Product>` of any kind, and `codeteam` or `Orc-Codeteam` with a REQUEST from a product team. It reaches that
-team's orchestrator prefixed `[from team <product>]` and is recorded in the sender's store as forwarded. An ANSWER to
-`codeteam` stays in the sender's store.
+team's orchestrator prefixed `[from team <product>]` and is recorded in the sender's store as forwarded.
+
+Mail to `codeteam` or `creator` that is not forwarded is for the builder (the creator). It goes to `~/devlop/team-codeteam/creator-inbox.log`
+with a herdr notice for Bob, except an ANSWER from a session that is not a designer and does not mention the creator
+(the patrol's answers and idle checks). That ANSWER stays recorded in the sender's store (D253).
 
 ## 11. Moving a team (`migrate`)
 
@@ -238,7 +258,7 @@ A new team starts on v5 (`docs/new-team.md` §10a): no migrate.
 
 `[land]`: `enabled`, `integration`, `check`, `gates`, `test`, `prepare`, `prepare_key`, `batch_max`, `poll_s`,
 `review_timeout_min`, `idle_hours`, `interface`, `interface_timeout_s`, `codegraph`, `seed_index`,
-`docs_only_suffixes`, `step_timeout_s`, `allow_committers`, `guard_base`, `guard_ledger`, `revert_pattern`, `kong`, `orchestrator`,
+`docs_only_suffixes`, `step_timeout_s`, `bisect_max_load`, `allow_committers`, `guard_base`, `guard_ledger`, `revert_pattern`, `kong`, `orchestrator`,
 `notify`, `bob_notify`.
 `[land.docs]`: `enabled`, `after`.  `[land.validate]` / `[land.alphallm]`: `local`, `host`, `path`, `suite`,
 `toolchain`, `keep`, `slow_ms`, `remote_env`, `timeout_s`.  `[land.contracts]`: `"<path or glob>" = ["<zone>", ...]`
@@ -250,7 +270,7 @@ Lanes: `path`, `owns`, `test`. Elsewhere: `[root_links]`, `[env]`, `mode`, `base
 | # | Item | State |
 |---|---|---|
 | 1 | Walls had two sources: the guard and each launch read `team/team.json`, which nothing kept in step with the manifest | fixed: every render copies the manifest's lanes into team.json (D247) |
-| 2 | Messages a team addressed to `codeteam` stayed in its own store | fixed: `say` hands mail that names another team to that team's store (§10, D248) |
+| 2 | Messages a team addressed to `codeteam` stayed in its own store | fixed: `say` hands mail that names another team to that team's store (§10, D248); mail for the builder goes to its own inbox (§10, D253) |
 | 3 | No `land-cancel` for a queued entry; no `wo-retire` for one work order | built (§9, D247) |
 | 4 | Bisect blamed without rerunning, including docs-only landings | fixed (§8, D247) |
 | 5 | `promote` only fast-forwarded, and the builder committed on codeteam's main | decided (Q-27): the builder lands as `orc` work orders (D245); D249 was Bob's one exception |
@@ -262,7 +282,7 @@ Lanes: `path`, `owns`, `test`. Elsewhere: `[root_links]`, `[env]`, `mode`, `base
 | 11 | Phase 2 (arbitration) and A4 (record closure) | not built |
 | 12 | A slow notice killed the runner; the idle check walked whole trees (3 h 20 min on moot); an alphallm push hung 6 h; a whole-repo zone was tested at `DIR=.` (aimodel refused every landing); landing refused a zone's own reference docs | fixed (§2, §4, §5, §8, §9, D246) |
 | 13 | Homebrew git 2.53, first on every PATH, ran no config hook, so the guard did not apply to it | Homebrew git is 2.56; `codeteam-check-team` checks every git (§5, D247) |
-| 14 | Landing runners ran at background priority and starved at load 80-120 | `ProcessType Standard` (§9, D250) |
+| 14 | Landing runners ran at background priority and starved at load 80-120 | `ProcessType Standard` (§9, D250). launchd reads it only at bootstrap, so a kickstart restart left five runners at background priority; all seven have run at standard since D254 |
 
 ## 14. Decisions taken after 11-06 (flip any)
 
@@ -280,3 +300,7 @@ Lanes: `path`, `owns`, `test`. Elsewhere: `[root_links]`, `[env]`, `mode`, `base
 | full suite never in the gate | full suite per landing | 234 |
 | the builder lands as `orc` work orders, and promote fast-forwards | promote merges | 245 |
 | codeteam's gate has no repo gate (`gates = ""`): the zone tests already run what v2's push gate ran | the push gate as a second, serial pass | 249 |
+| a gate step whose zone-test records all passed is a pass, whatever the client's exit (never a timed-out step) | the step's exit alone | 253, 255 |
+| no bisect and no revert of a red full suite above `bisect_max_load` (40) | bisect every red run | 253 |
+| a number heading two entries of a DECISIONS.md or RULINGS.md fails the gate, docs-only batches too | union keeps both, silently | 253, 255 |
+| moot's repo gate is push-checks b, c and d (Bob) | none until scoped (Bob, 11-07); b-d with f and g | 254 |
