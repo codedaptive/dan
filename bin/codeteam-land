@@ -1327,24 +1327,25 @@ def results_watch(team):
     """Each new alphallm result once: pass marks the hash green (promotable); fail starts the bisect; a toolchain
     or error result is told to the orchestrator and Bob and marks nothing."""
     seen_p = team.dir / "results.seen"
-    seen = int(seen_p.read_text() or 0) if seen_p.exists() else 0
+    first = not seen_p.exists()     # the runs before the move (migrate check): passes count, old reds are history
+    seen = int(seen_p.read_text() or 0) if not first else 0
     rows = results(team)
     for res in rows[seen:]:
-        if res.get("bisect"):
+        if res.get("bisect") or (first and res["result"] != "pass"):
             continue
         if res["result"] == "pass":
             with open(team.dir / "green", "a") as f:
                 f.write(res["hash"] + "\n")
         elif res["result"] == "fail":
             team.notify(team.c("orchestrator", "orc"), "NOTE",
-                        f"alphallm: integration {res['hash'][:10]} fails the full suite; bisecting the landings since the last green")
-            tell_bob(team, f"codeteam {team.manifest.stem}: integration red", f"{res['hash'][:10]} fails on alphallm; bisecting")
+                        f"full suite: integration {res['hash'][:10]} fails; bisecting the landings since the last green")
+            tell_bob(team, f"codeteam {team.manifest.stem}: integration red", f"{res['hash'][:10]} fails the full suite; bisecting")
             subprocess.Popen([sys.executable, __file__, str(team.manifest), "alpha-bisect", res["hash"]],
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         else:
-            msg = f"alphallm could not check {res['hash'][:10]}: {res.get('detail', res['result'])}"
+            msg = f"the full suite could not run on {res['hash'][:10]}: {res.get('detail', res['result'])}"
             team.notify(team.c("orchestrator", "orc"), "NOTE", msg)
-            tell_bob(team, f"codeteam {team.manifest.stem}: alphallm check not run", msg)
+            tell_bob(team, f"codeteam {team.manifest.stem}: full-suite check not run", msg)
     seen_p.write_text(str(len(rows)))
 
 
@@ -1375,9 +1376,9 @@ def cmd_alpha_bisect(team, args):
         else:
             die(f"bisect stopped: {res.get('detail')}", 1)
     h, wo, zone = seq[cand[0]]
-    team.notify(f"Coord-{zone}", "NOTE", f"{wo} broke integration's full suite (alphallm, first red at {h[:10]}); "
+    team.notify(f"Coord-{zone}", "NOTE", f"{wo} broke integration's full suite (first red at {h[:10]}); "
                                          "it is being reverted as a landing. Fix it in a new work order.")
-    team.notify(team.c("orchestrator", "orc"), "NOTE", f"alphallm bisect: {wo} ({h[:10]}) broke the full suite; reverting it")
+    team.notify(team.c("orchestrator", "orc"), "NOTE", f"full-suite bisect: {wo} ({h[:10]}) broke the full suite; reverting it")
     cmd_revert(team, argparse_ns(wo=wo))
     p = entry_path(team, f"revert-{wo}")
     if p:                                          # a revert of a red landing does not wait for Kong

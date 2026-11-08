@@ -157,7 +157,7 @@ last = next((x for x in reversed(results()) if x["hash"] == tip), {})
 t("a toolchain mismatch refuses the run and says why", last.get("result") == "toolchain" and
   "toolchain differs" in last.get("detail", ""), last)
 land("queue-run", "--once")
-t("and the orchestrator and Bob are told it was not run", "could not check" in notes())
+t("and the orchestrator and Bob are told it was not run", "could not run on" in notes())
 (W / "team.toml").write_text(MANIFEST)
 
 print("== Kong late")
