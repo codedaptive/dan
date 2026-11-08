@@ -109,11 +109,14 @@ sh("git -c user.email=t@t -c user.name=t cherry-pick integration", cwd=EX)
 t("adopt refuses before exchange's tip has passed the full suite", land("migrate", "adopt").returncode == 5)
 t("--force-unchecked is refused outside the dry run", land("migrate", "adopt", "--force-unchecked").returncode == 5)
 t("check runs the full suite on exchange's tip", land("migrate", "check").returncode == 0)
+(EX / "notes.md").write_text("a docs-only commit after the passing run\n")   # the gate's rule: docs only, no suite
+sh("git add -A && git -c user.email=t@t -c user.name=t commit -qm 'notes after the check'", cwd=EX)
 t("adopt refuses while integration is checked out", land("migrate", "adopt").returncode == 5)
 t("retire --only integration removes that worktree", land("migrate", "retire", "--only", "integration").returncode == 0 and
   not (ROOT / "integration/repo-main-integration").exists())
 r = land("migrate", "adopt")
-t("adopt moves integration to exchange's tip through the hook", r.returncode == 0 and
+t("adopt moves integration to exchange's tip through the hook (docs only since its passing run; a\n"
+  "  non-docs commit since the run was refused above)", r.returncode == 0 and
   sh("git rev-parse integration").stdout == sh("git rev-parse exchange").stdout, r.stderr)
 t("the hook still refuses any other move", sh("git update-ref refs/heads/integration main", check=False).returncode != 0)
 

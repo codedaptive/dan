@@ -688,6 +688,12 @@ def team_env(team):
                 "ZONE_TEST_ONE_FLAGS": "--timeout 5400", "ZONE_TEST_FLAGS": "--timeout 5400",
                 "ZONE_JOB_WAIT": "0",           # the gate waits for its queued tests however long (0: no limit)
                 "ZONE_CHECK": "0", "CODETEAM_LANDING": "1", "CODETEAM_MANIFEST": str(team.manifest)})
+    if "TMPDIR" not in team.m.get("env", {}):     # like an agent's scratchpad: tests may refuse /var/folders
+        tmp = team.dir / "tmp"
+        if not tmp.is_dir():
+            tmp.mkdir(parents=True, exist_ok=True)
+            subprocess.run(["tmutil", "addexclusion", str(tmp)], capture_output=True)
+        env["TMPDIR"] = f"{tmp}/"
     return env
 
 
@@ -1525,7 +1531,18 @@ def cmd_migrate(team, a):
         if a.force_unchecked and os.environ.get("CODETEAM_LAND_DRYRUN") != "1":
             die("--force-unchecked is for the throwaway dry run only (CODETEAM_LAND_DRYRUN=1)")
         known = None
-        if not (a.force_unchecked or any(r["hash"] == ex_tip and r["result"] == "pass" for r in results(team))):
+        docs_sfx = tuple(team.c("docs_only_suffixes", [".md"]))
+
+        def docs_since_pass():      # the gate's own rule: a docs-only change runs no build and no tests
+            for r in reversed(results(team)):
+                if r["result"] == "pass" and r["hash"] != ex_tip and \
+                        git(team.repo, "merge-base", "--is-ancestor", r["hash"], ex_tip, check=False).returncode == 0:
+                    files = out(team.repo, "diff", "--name-only", r["hash"], ex_tip).split()
+                    if files and all(f.endswith(docs_sfx) for f in files):
+                        return r["hash"]
+            return None
+        if not (a.force_unchecked or any(r["hash"] == ex_tip and r["result"] == "pass" for r in results(team))
+                or docs_since_pass()):
             red = next((r for r in reversed(results(team)) if r["hash"] == ex_tip and r["result"] == "fail"), None)
             failing = sorted(set(re.findall(r"FAILED ZONES:([^|]*)", (red or {}).get("tail", ""))[-1].split())) \
                 if red and "FAILED ZONES:" in red.get("tail", "") else []
