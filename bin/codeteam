@@ -1042,6 +1042,9 @@ def relink_claude(t, team):
             home = t.assistant_home(n)
             if not foreign_claude(home / ".claude"):
                 run(home, t.ledger(n) / "memory")
+        elif t.managed(n) and t.assistant_cwd(n) != t.tier_wt(t.tier_of(n)):
+            # v5: exchange and integration staff work in their session folder (those checkouts are retired)
+            run(t.assistant_cwd(n), t.tier_dir(t.tier_of(n)) / "agent-memory")
     for n, r in team["lanes"].items():
         run(lane_cwd(t, n, r), t.ledger(n) / "memory")
     if changed:

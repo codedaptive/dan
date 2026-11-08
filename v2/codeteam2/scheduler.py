@@ -480,6 +480,14 @@ class Runtime:
 
     # ------------------------------------------------------------------ actions
     def start(self, s: Session, st, resume=False):
+        # Trust again at each start, not only at `up`: a session already running rewrites ~/.claude.json from its
+        # own copy and can drop an entry `up` made, and the new session then stops on the trust dialog (2026-11-08).
+        approve = getattr(self.team, "approve_dirs", None)
+        if approve:
+            try:
+                approve()
+            except (OSError, ValueError) as e:
+                self.log(f"trust: {e}")
         ws = self.workspace()
         pane = self.ensure_pane(s, ws)
         sid = st.get(s.key, {}).get("sid") if resume else None
