@@ -77,6 +77,9 @@ job = "Training: trains the models mootai uses."
 name = "testing"
 path = "."
 job = "Testing: tests the models and stress-tests mootai against the pinned Moot at moot/current. Refresh the pin with `codeteam repin` on this team's manifest before a run."
+# The gate's test for this team (2026-11-08, the creator's fix 28): a whole-repo lane runs no zone tests, and every
+# change reaches all four '.' lanes, so the lab's test suite sits on this one lane and runs once per landing.
+test = "make --no-print-directory test-one DIR=tests"
 
 [[lanes]]
 name = "research"
