@@ -127,5 +127,5 @@ herdr_session = "codeteam"
 # the team from push-up to codeteam-land, after `codeteam-land ... migrate`. The full suite runs in a clone on this
 # Mac (`full-suite`, class full), the default tier.
 [land]
-enabled = false
+enabled = true   # switched on at the v5 move-over, 2026-11-08
 check = ""        # Swift: the zones' Xcode test builds are the type check
