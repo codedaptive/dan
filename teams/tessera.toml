@@ -134,7 +134,7 @@ herdr_session = "codeteam"
 # the team from push-up to codeteam-land, after `codeteam-land ... migrate`. The full suite runs in a clone on this
 # Mac (`full-suite`, class full), the default tier.
 [land]
-enabled = false
+enabled = true   # switched on at the v5 move-over, 2026-11-08
 # A crate's tests are its lib (DIR=crates/<crate>) and its integration targets (DIR=crates/<crate>/tests).
 test = "make --no-print-directory zone-test-one DIR={dir} CLASS={cls} && { [ ! -d {dir}/tests ] || make --no-print-directory zone-test-one DIR={dir}/tests CLASS={cls}; }"
 

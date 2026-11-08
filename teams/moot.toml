@@ -166,7 +166,7 @@ keep_awake = ["Backporter"]   # never ended for being idle, like the orchestrato
 # Branch flow v5 (Bob, 2026-11-06; docs/design/SPEC-branch-flow-v5.md). Not enabled yet: `enabled = true` switches
 # the team from push-up to codeteam-land, after `codeteam-land ... migrate`.
 [land]
-enabled = false
+enabled = true   # switched on at the v5 move-over, 2026-11-08
 kong = "Kong"
 # Bob, 2026-11-07: push-checks (15 min of whole-repo scans) is not part of landing. Until moot scopes checks b, c and d
 # to the changed files, the landing gate runs no repo gate; a, e and h are replaced by the docs pass and the API delta.
