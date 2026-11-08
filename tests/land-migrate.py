@@ -77,6 +77,7 @@ path = "A"
 name = "B"
 path = "B"
 [land]
+bisect_max_load = 100000   # the test machine's load is no reason to skip bisect here
 check = ""
 test = "true"
 gates = ""

@@ -186,6 +186,23 @@ def forward(team, rt, a, kind, name, manifest, text):
           f"{manifest.stem}{'' if r.returncode == 0 else ' (FAILED)'} | {text}")
 
 
+CREATOR_INBOX = Path.home() / "devlop" / "team-codeteam" / "creator-inbox.log"
+
+
+def for_creator(a, kind, name, text):
+    """A message to `codeteam` or `creator` that is meant for codeteam's builder (the creator): every kind but the
+    patrol's answers. It goes to one inbox file and a notice for Bob (2026-11-08: Orc-Codeteam sent the creator 25
+    messages that reached no one). True when it was taken."""
+    if name.strip().lower() not in ("codeteam", "creator") or a.sender == "codeteam":
+        return False
+    if kind == "ANSWER" and not a.sender.startswith("Designer-") and "creator" not in text.lower():
+        return False                # an answer to a patrol line or an idle check: recorded as before
+    CREATOR_INBOX.parent.mkdir(parents=True, exist_ok=True)
+    with open(CREATOR_INBOX, "a") as f:
+        f.write(f"{dt.datetime.now().strftime('%Y-%m-%d %H:%M')} | {a.sender} | {kind} | {' '.join(text.split())}\n")
+    return True
+
+
 def cmd_say(team, rt, a):
     kind = a.type.upper()
     if kind not in TYPES and kind != RUNTIME:
@@ -250,6 +267,14 @@ def cmd_say(team, rt, a):
     if not names:
         return
     for n in names:
+        if for_creator(a, kind, n, text):
+            mid = rt.store.add(a.channel, a.sender, kind, n, "codeteam", text)
+            rt.store.mark(mid, "delivered", f"for the creator: {CREATOR_INBOX}")
+            team.mirror_to_channel_log(a.channel, a.sender, kind, n, text)
+            rt.herdr.notify(f"codeteam {team.product}: {kind} for the creator from {a.sender}", text[:300])
+            print(f"{dt.datetime.now().strftime('%Y-%m-%d %H:%M')} | #{mid} | {a.sender} | {kind} {n} -> the creator's "
+                  f"inbox ({CREATOR_INBOX}) | {text}")
+            continue
         if n.lower() == "codeteam":
             continue            # an answer to codeteam itself (an idle check): recorded, delivered to no session
         s = team.resolve_recipient(n, a.channel)

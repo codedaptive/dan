@@ -108,6 +108,7 @@ cut("C", "c1"); edit("c1", "C/value", "3")
 t("land queues and pulls integration first", land("land", "a1").returncode == 0 and land("land", "c1").returncode == 0)
 t("nothing lands before Kong answers", (land("queue-run", "--once"), integ("A/value"))[1] == "1")
 kong("a1"); kong("c1")
+cut("B", "b-open")                 # B has a work order open, so it is told; a zone with none is not (#1900)
 before = len(gate_runs())
 land("queue-run", "--once")
 runs = gate_runs()[before:]
@@ -119,7 +120,7 @@ t("one squashed commit per work order, in order", [r["wos"] for r in log if r.ge
 t("each commit carries the trailer", "Landed-By: codeteam land-one" in sh("git log -1 --format=%B integration").stdout)
 t("the work order tree is deleted; history kept under refs/landed", not (W / "team" / "wo" / "A" / "a1").exists() and
   sh("git rev-parse -q --verify refs/landed/a1", check=False).returncode == 0)
-t("zones the change reached were told", "Coord-B" in (W / "notify.log").read_text())
+t("zones the change reached with a work order open were told", "Coord-B" in (W / "notify.log").read_text())
 
 print("== reach")
 cut("C", "c2"); edit("c2", "C/value", "4"); land("land", "c2"); kong("c2")

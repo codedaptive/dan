@@ -1168,8 +1168,9 @@ def guard_run(root, key, tree_hash, joined):
         ]))
     if d is None:
         return None
-    whole = not filters
-    in_request = "/requests/" in str(root)
+    # A DIR that is one test file is already the narrow run (#1854): only a folder is a whole run.
+    whole = not filters and (root / d).is_dir()
+    in_request = "/requests/" in str(root) or "/wo/" in str(root)        # v5 work order trees get the budget too
     if whole:
         rec = read_record(root, key)
         if rec and rec.get("result") == "FAIL":
@@ -1183,10 +1184,13 @@ def guard_run(root, key, tree_hash, joined):
                 k2 = _key_parts(r2.get("key") or "")
                 # a filtered run of DIR, or a run of a narrower DIR inside it (one test file: Q-23.1, codegraph's
                 # Makefile refuses filters), counts as the failing tests run on their own
-                # ...only a narrower DIR the failing run named (its test file in the record's last lines; Kong F-4)
+                # S-38: a filtered pass of DIR; a pass of a narrower DIR the failing run named (a whole path token of its
+                # last lines, not a substring: 'zone' is not 'bin/zone-tool'); or a whole pass of a wider DIR
+                named = set(_re.findall(r"[\w./-]+", "\n".join(rec.get("tail") or [])))
                 narrower = bool(k2[1]) and k2[1] != d and (d in (".", "") or k2[1].startswith(d.rstrip("/") + "/")) \
-                    and k2[1] in "\n".join(rec.get("tail") or [])
-                if ((k2[1] == d and k2[2]) or narrower) and r2.get("result") == "PASS" and \
+                    and k2[1] in named
+                wider = bool(k2[1]) and not k2[2] and k2[1] != d and (k2[1] in (".", "") or d.startswith(k2[1].rstrip("/") + "/"))
+                if ((k2[1] == d and k2[2]) or narrower or wider) and r2.get("result") == "PASS" and \
                         dt.datetime.fromisoformat(r2["time"]) > since:
                     passed = True
                     break

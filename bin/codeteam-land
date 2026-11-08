@@ -177,6 +177,12 @@ def changed_files(tree, base, head="HEAD"):
     return [f for f in out(tree, "diff", "--name-only", f"{base}...{head}").splitlines() if f]
 
 
+def in_zone(team, f, zone):
+    """True when the zone's own folders (path and owns) cover f. A file can be in several zones (whole-repo lanes):
+    the walls ask about the landing's own zone, never the first match (Orc-Aimodel #1880: only data could land)."""
+    return any(d in (".", "") or f == d or f.startswith(d + "/") for d in team.zones.get(zone, []))
+
+
 def zone_of_file(team, f):
     for z, dirs in team.zones.items():
         if any(d in (".", "") or f == d or f.startswith(d + "/") for d in dirs):
@@ -477,7 +483,7 @@ def cmd_land(team, a):
         if rec["zone"] != "orc":
             own_docs = set(zone_docs(team, rec["tree"], rec["zone"]))   # a zone keeps its SPEC and INTERFACE in step
             walls = guard_walls(team, rec["zone"])                       # its reference docs, _public twins too
-            outside = [f for f in files if zone_of_file(team, f) != rec["zone"] and f not in own_docs
+            outside = [f for f in files if not in_zone(team, f, rec["zone"]) and f not in own_docs
                        and not (walls and walls.owns_doc(f))]
             if outside:
                 die(f"{rec['wo']}: changes files outside zone {rec['zone']} (walls):\n  " + "\n  ".join(outside) +
@@ -489,10 +495,15 @@ def cmd_land(team, a):
             rec["api"] = api_delta(team, rec)
         except Exception as e:                       # informational: never stops a landing
             rec["api"] = {"removed": [], "changed": [], "added": [], "error": f"{type(e).__name__}: {e}"}
+        told = set(rec.get("interface_told", []))
         for sym, zones in rec["interface"].items():
             for z in zones:
+                if f"{sym}|{z}" in told:
+                    continue                            # once per work order and symbol (#1796: four times per re-land)
+                told.add(f"{sym}|{z}")
                 team.notify(f"Coord-{z}", "NOTE", f"Interface change coming from zone {rec['zone']} ({rec['wo']}): {sym}. "
                                                   "Do not add callers to the old form; your work continues.")
+        rec["interface_told"] = sorted(told)
         rec["tip"] = out(rec["tree"], "rev-parse", "HEAD")
         rec["queued"] = now()
         team.save_wo(rec)
@@ -699,6 +710,40 @@ def squash(team, lt, rec):
     return True
 
 
+def duplicate_rulings(tree):
+    """Ruling numbers that head two entries of a RULINGS.md (R-21: the register is not union-merged, and a number is
+    never used twice). An entry is a Markdown heading that starts with its number: '## R-12. ...'."""
+    found = []
+    for f in Path(tree).glob("**/RULINGS.md"):
+        if any(x in f.parts for x in (".git", "node_modules", "target", ".build", "_public")):
+            continue
+        try:
+            nums = re.findall(r"^#+\s*\**R-(\d+)\b", f.read_text(errors="replace"), re.M)
+        except OSError:
+            continue
+        found += [f"R-{n} ({f.relative_to(tree)})" for n in sorted({n for n in nums if nums.count(n) > 1}, key=int)]
+    return found
+
+
+def records_pass(text):
+    """True when the step's output names zone-test records and every one of them is a PASS (#1981: codegraph's gate
+    marked three zones FAIL whose zone-test runs each ended PASS with a record, at load ~100)."""
+    recs = re.findall(r"zone-test: (PASS|FAIL) \(exit \d+\); record (\S+\.json)", text)
+    if not recs or any(r != "PASS" for r, _ in recs):
+        return False
+    # Nothing may have failed after the last record (Kong F-1: an `A && B` step whose B died before its record).
+    after = text[text.rfind("; record "):].split("\n", 1)[1] if "\n" in text[text.rfind("; record "):] else ""
+    if re.search(r"(?i)\berror\b|\*\*\*|traceback|\bFAIL\b|timed out|killed", after):
+        return False
+    for _, path in recs:
+        try:
+            if json.loads(Path(path).read_text()).get("result") != "PASS":
+                return False
+        except (OSError, ValueError):
+            return False
+    return True
+
+
 def gate(team, lt, zones, cls="land"):
     """The gate on the landing tree as it is: the whole-repo type check, every reached zone's tests, the repo's own
     gates. Returns (ok, lines)."""
@@ -719,6 +764,9 @@ def gate(team, lt, zones, cls="land"):
     env = team_env(team)
     # The type check first and alone; then every reached zone's tests at once (the build queue decides how many run;
     # one build per worktree and port, so a zone's ports still queue behind each other); then the repo's gates.
+    dup = duplicate_rulings(lt)
+    if dup:
+        return False, [f"FAIL rulings register: ruling number used twice: {', '.join(dup)} (R-21)"]
     limit = float(team.c("step_timeout_s", 7200))   # a hung step fails the gate (codeteam's v2 tests deadlocked 26 min)
     for group in (steps, tests, after):
         t0 = time.time()
@@ -726,15 +774,21 @@ def gate(team, lt, zones, cls="land"):
                                          text=True, env=env, start_new_session=True)) for name, cmd in group]
         failed = False
         for name, pr in procs:
+            timed_out = False
             try:
                 text = pr.communicate(timeout=max(1.0, limit - (time.time() - t0)))[0] or ""
             except subprocess.TimeoutExpired:
+                timed_out = True
                 try:
                     os.killpg(pr.pid, signal.SIGKILL)
                 except OSError:
                     pass
                 text = (pr.communicate()[0] or "") + f"\ntimed out after {limit:.0f} s ([land] step_timeout_s)"
                 pr.returncode = pr.returncode or 124
+            if pr.returncode and not timed_out and records_pass(text):
+                lines.append(f"PASS {name} ({time.time() - t0:.0f} s; exit {pr.returncode}, but every zone-test record "
+                             "it names passed)")
+                continue
             lines.append(f"{'PASS' if pr.returncode == 0 else 'FAIL'} {name} ({time.time() - t0:.0f} s)")
             if pr.returncode:
                 failed = True
@@ -935,7 +989,16 @@ def finish(team, lt, base, stacked, marks, lines, skip_review):
                     team.log({"time": now(), "wos": [r["wo"]], "docs_pass_error": f"{type(ex).__name__}: {ex}"})
     reached = sorted({z for _, _, recs in stacked for r in recs for z in r["reach"]})
     landed = [r["wo"] for _, _, recs in stacked for r in recs]
+    open_zones = set()
+    for f in (team.dir / "wo").glob("*.json"):
+        if not f.name.endswith((".landed.json", ".retired.json")):
+            try:
+                open_zones.add(json.loads(f.read_text()).get("zone"))
+            except ValueError:
+                pass
     for z in reached:
+        if z not in open_zones:
+            continue                    # nothing open to pull into (#1900: nine notices to an idle zone)
         team.notify(f"Coord-{z}", "NOTE", f"Landed on {team.integration} at {tip[:10]}: {', '.join(landed)}. "
                                           "It reaches your zone: pull (wo-pull) when ready.")
     if alpha_cfg(team):
@@ -1473,6 +1536,11 @@ def results_watch(team):
         if res["result"] == "pass":
             with open(team.dir / "green", "a") as f:
                 f.write(res["hash"] + "\n")
+        elif res["result"] == "fail" and os.getloadavg()[0] > float(team.c("bisect_max_load", 40)):
+            # A red run on a machine this loaded is no evidence against a landing (#1983: codegraph's run collapsed at
+            # load ~100, 119 of 778 files reached). Nothing is bisected or reverted; the next landing's run tells.
+            team.notify(team.c("orchestrator", "orc"), "NOTE",
+                        f"full suite: {res['hash'][:10]} red at load {os.getloadavg()[0]:.0f}: not bisected; the next run tells")
         elif res["result"] == "fail":
             team.notify(team.c("orchestrator", "orc"), "NOTE",
                         f"full suite: integration {res['hash'][:10]} fails; bisecting the landings since the last green")
@@ -1910,6 +1978,7 @@ def guarded_refs(team):
 
 UNION_LOGS = ("DECISIONS.md", "CHANGELOG.md", "*_CHANGELOG.md")   # not RULINGS.md (R-21: a duplicate ruling number must clash)
 UNION_MARK = "# codeteam: append-only logs merge by union"
+UNION_END = "# codeteam: end of append-only logs"
 
 
 def install_union_logs(common):
@@ -1918,18 +1987,22 @@ def install_union_logs(common):
     each time, so a change to UNION_LOGS reaches teams that have the old list."""
     f = common / "info" / "attributes"
     f.parent.mkdir(parents=True, exist_ok=True)
+    ours = {f"{p} merge=union" for p in (*UNION_LOGS, "RULINGS.md")}   # every pattern codeteam ever wrote
     lines = (f.read_text() if f.exists() else "").splitlines()
-    keep, skip = [], False
+    keep, inside = [], False
     for line in lines:
         if line.startswith(UNION_MARK):
-            skip = True
+            inside = True
             continue
-        if skip and line.endswith(" merge=union"):
+        if line.startswith(UNION_END):
+            inside = False
             continue
-        skip = False
+        if inside and line in ours:
+            continue                    # codeteam's own line: rewritten below; anything else in the file stays (#1891)
+        inside = inside and line in ours
         keep.append(line)
     f.write_text("".join(x + "\n" for x in keep) + UNION_MARK + ", so two work orders adding entries never clash\n"
-                 + "".join(f"{p} merge=union\n" for p in UNION_LOGS))
+                 + "".join(f"{p} merge=union\n" for p in UNION_LOGS) + UNION_END + "\n")
 
 
 def cmd_install_hook(team, a):

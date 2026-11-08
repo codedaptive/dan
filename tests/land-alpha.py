@@ -84,6 +84,7 @@ worktree_root = "{W / 'team'}"
 name = "A"
 path = "A"
 [land]
+bisect_max_load = 100000   # the test machine's load is no reason to skip bisect here
 check = ""
 test = "true"
 gates = ""
