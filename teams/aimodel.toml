@@ -77,14 +77,8 @@ job = "Training: trains the models mootai uses."
 name = "testing"
 path = "."
 job = "Testing: tests the models and stress-tests mootai against the pinned Moot at moot/current. Refresh the pin with `codeteam repin` on this team's manifest before a run."
-# The gate's test for this team (2026-11-08, the creator's fix 28): a whole-repo lane runs no zone tests, and every
-# change reaches all four '.' lanes, so the lab's test suite sits on this one lane and runs once per landing.
-# It runs under the lab's interpreter (the Makefile's LAB_PYTHON; product.md "Test calls"): zone-tool's pytest on
-# Homebrew python3 has no numpy/torch, so 26 test files failed collection (Orc-Aimodel #1919).
-# One process per test file, as the lab runs them (`python -m unittest tests.test_x`): in one process the job
-# packages' modules named `common` shadow each other and torch state leaks, 344 errors (Orc-Aimodel #2067; D256).
-# MOOT_CHECKOUT is set here because the gate passes [env]'s '{root}' through unexpanded.
-test = 'py=${LAB_PYTHON:-/Users/bob/devlop/coreai-torch/.venv/bin/python}; export MOOT_CHECKOUT=/Users/bob/devlop/team-aimodel/moot/current; rc=0; for f in tests/test_*.py; do m=$(basename "$f" .py); "$py" -m unittest "tests.$m" || { echo "FAIL tests.$m"; rc=1; }; done; exit $rc'
+# No lane test here (2026-11-08): the lab's whole unittest suite (4,302 tests, 63 min) is the full suite, and the full
+# suite never runs in the gate (Bob; spec v5.1 §4). It runs after each landing in the validation clone ([land.validate]).
 
 [[lanes]]
 name = "research"
@@ -111,3 +105,13 @@ herdr_session = "codeteam"
 # A lab team: main is its integration. The full suite runs in a clone on this Mac (full-suite, class full).
 [land]
 enabled = true
+
+# The full suite after each landing, in a clone on this Mac (spec v5.1 §8), under the lab's interpreter.
+# One process per test file, as the lab runs them (`python -m unittest tests.test_x`): in one process the job packages'
+# modules named `common` shadow each other and torch state leaks, 344 errors (Orc-Aimodel #2067; D256).
+[land.validate]
+local = true
+path = "~/devlop/team-aimodel/land/validate"
+suite = 'py=${LAB_PYTHON:-/Users/bob/devlop/coreai-torch/.venv/bin/python}; rc=0; for f in tests/test_*.py; do m=$(basename "$f" .py); "$py" -m unittest "tests.$m" || { echo "FAIL tests.$m"; rc=1; }; done; exit $rc'
+toolchain = ["${LAB_PYTHON:-/Users/bob/devlop/coreai-torch/.venv/bin/python} -m pip freeze"]
+timeout_s = 14400

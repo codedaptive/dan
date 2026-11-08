@@ -842,7 +842,10 @@ def team_env(team):
     """The environment the gate and the local full suite run in: the team's [env], codeteam's zone.mk, no record
     answers, and zone-tool's guards standing aside (the tool runs its own type check)."""
     env = dict(os.environ)
-    env.update({k: os.path.expanduser(str(v)) for k, v in team.m.get("env", {}).items()})
+    # {root} and {home} as v1 expands them for sessions (aimodel's MOOT_CHECKOUT = "{root}/moot/current" reached its
+    # gate unexpanded, and 344 tests errored on the literal path)
+    env.update({k: os.path.expanduser(str(v).replace("{root}", str(team.root)).replace("{home}", str(team.root / "team")))
+                for k, v in team.m.get("env", {}).items()})
     env.update({"MAKEFILES": str(HERE.parent / "zone" / "zone.mk"), "CODETEAM_HOME": str(HERE.parent),
                 "ZONE_TEST_ONE_FLAGS": "--timeout 5400", "ZONE_TEST_FLAGS": "--timeout 5400",
                 "ZONE_JOB_WAIT": "0",           # the gate waits for its queued tests however long (0: no limit)
