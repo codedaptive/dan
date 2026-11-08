@@ -79,7 +79,9 @@ path = "."
 job = "Testing: tests the models and stress-tests mootai against the pinned Moot at moot/current. Refresh the pin with `codeteam repin` on this team's manifest before a run."
 # The gate's test for this team (2026-11-08, the creator's fix 28): a whole-repo lane runs no zone tests, and every
 # change reaches all four '.' lanes, so the lab's test suite sits on this one lane and runs once per landing.
-test = "make --no-print-directory test-one DIR=tests"
+# It runs under the lab's interpreter (the Makefile's LAB_PYTHON; product.md "Test calls"): zone-tool's pytest on
+# Homebrew python3 has no numpy/torch, so 26 test files failed collection (Orc-Aimodel #1919).
+test = "${LAB_PYTHON:-/Users/bob/devlop/coreai-torch/.venv/bin/python} -m unittest discover -s tests -t ."
 
 [[lanes]]
 name = "research"
