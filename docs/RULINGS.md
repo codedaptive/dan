@@ -354,3 +354,26 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
   - A disk-specific mechanism.
   - Codeteam rewriting other teams' rulings.
   - Codeteam's lanes do not build these fixes, so that their work does not overlap the creator's.
+
+## R-20. Q-23.1, Q-23.2 and Q-27 answered: the builder lands like everyone else (the creator, with Bob's go, 2026-11-08)
+
+- **Question:** Three questions from team/questions.md.
+  - Q-23.1: Codegraph's Makefile refuses filtered runs, so the 11-06 test guard's FAIL hold could never clear for it. May a passing run clear it?
+  - Q-23.2: May codegraph's `upstream` mirror branch pass branch-audit?
+  - Q-27: Promote only fast-forwards, yet the builder committed straight to codeteam's main. Which way should changes reach main?
+- **Answer:** The creator answered, with Bob's go (codeteam #1653, 06:2x):
+  - **Q-23.1, yes.** A passing run of the same DIR, whole or filtered, clears its FAIL hold. The creator builds it as an `orc` work order.
+    - Clarified (S-38, Designer-Codeteam, 2026-11-08). The hold clears when a later passing run covered the tests
+      that failed. That is a whole or filtered run of the same DIR; a whole run of a wider DIR containing it; or a
+      run of a narrower DIR that is a test file, or a folder holding one, that failed in that run. The last is the
+      filtered run for a Makefile that refuses filters. A narrower DIR that names no failing test clears nothing.
+  - **Q-23.2, yes.** Orc-Codeteam adds `"upstream"` to `branch_allow` in `teams/codegraph.toml`.
+  - **Q-27, option 1.** From now on the creator makes no direct commits on main. Its changes are `orc` work orders: they land through the gate and Kong's review, and reach main by `promote` (DECISIONS 245).
+    - The switch: main merged integration (438ea44, merge f57caea), and integration moves once to main's tip under the land lock.
+    - After that, `promote` fast-forwards again and nobody merges by hand.
+- **Also reported (the creator, same message):**
+  - Codegraph is on v5 (D244), which settles Q-26 the other way from R-19: codegraph moved after all. It was adopted with ten upstream timing test files named as known-failing (they fail at load 80-90). It is not green, so its promote waits for a green run.
+  - Fulcrum is the only team not on v5 (Bob: later).
+  - A new problem: the guard hook aborts git's automatic `pack-refs` on main ("refs/heads/main cannot be deleted"), so loose refs never pack.
+- **Reason:** These are Bob's answers, given through the creator. Option 1 is v5's own rule (nothing reaches integration except by a landing) and Bob's R-18.
+- **Not chosen:** Q-27 option 2, a promote that merges.
