@@ -60,5 +60,5 @@ absolute under `/Users/bob/devlop/codeteam`. After the promote:
 Remove with `launchctl bootout gui/$(id -u)/com.codeteam.buildq`. Without it the queue still works: the first submit starts
 a runner (double fork, so its parent is launchd; cwd `/`; log `run/buildq.log`), and a waiter finding it dead starts another.
 
-Copy nothing else: `run/slot-timeout` stays where it is, because Q's parent is `run`. `reap_slots` in `bin/codeteam` goes inert
-with the slot files; the runner enforces the same file (decision 147 in v2/DECISIONS.md).
+Copy nothing else: `run/slot-timeout` stays where it is, because Q's parent is `run`. The runner enforces that file (decision
+147 in v2/DECISIONS.md); `reap_slots` was removed from `bin/codeteam` (patrol-await, decision 199 in v2/DECISIONS.md).

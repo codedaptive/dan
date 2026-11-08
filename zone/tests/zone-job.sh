@@ -3,10 +3,11 @@
 # zone-tool itself against a fake runner this test writes. No real runner and no live queue: every
 # check has its own scratch repo, queue and runner, and the checks run side by side. zone-tool runs
 # under env -i with a stub PATH, and a stub tmutil first on that PATH (zone/docs/TESTING.md): no check reaches the real Time
-# Machine. zone-job-mk.sh checks the make targets.
-# slow: about 85 zone-tool runs, each about 0.15 s of Python and git start-up, and checks 30 and 31 wait on
-# a clock (a heartbeat has to age past one second). Side by side they still take the CPU the machine gives
-# them: the last run took 18 s wall, 13.4 s of CPU, at load 39 on 18 CPUs, over all 35 checks.
+# Machine. zone-job-mk.sh checks the make targets. ZONE_JOB_RUNNER_DELAY delays fake runners to expose
+# startup races; the EXIT trap prints a case summary on stderr.
+# slow: about 85 zone-tool runs pay Python and git start-up; runner readiness and check 31's stale-beat
+# signal are event waits, and check 30 synchronizes state reads through a FIFO. A measured plain
+# run took 17 s wall, 12.1 s CPU, at load 64.1 on 18 CPUs, over all 35 checks.
 #  01 submit prints one ticket line; Q/<ticket>.json has the contract's fields (state queued), mode
 #     0600; a runner it finds with a free lock is started.
 #  02 submit --class bogus: exit 2, no job file.
@@ -46,10 +47,10 @@
 #  27 the fallback marks its job with started and record_mtime (the record's mtime before the in-process run).
 #  28 a queue-runner.json with no beat (a runner holding the lock): the same fallback as 20, the env check included.
 #  29 a foreign file in the queue ({} as Q/x.json): submit --wait still runs the job; status skips the file.
-#  30 submit --wait on a runner that holds the lock and stops beating, job still queued: the test runs here
-#     with the stderr line, its job file ends done, fallback true.
-#  31 job wait alone on such a runner: "WAITING: the runner is not responding (last beat N s ago)", then the
-#     wait line, exit 4.
+#  30 submit --wait reads a fresh state from a lock-holding runner's FIFO, then stale states: a watchdog checks
+#     for a blocked read; the test runs here with stderr naming the unresponsive runner, and ends done, fallback true, exit 8.
+#  31 submit prints a ticket while the runner beats fresh; a signal makes it publish a stale beat and stop.
+#     job wait alone prints "WAITING: the runner is not responding (last beat N s ago)", then the wait line, exit 4.
 #  32 --wait auto: the seconds are BASH_DEFAULT_TIMEOUT_MS/1000 less 60 (at least 30), else 100; submit
 #     accepts it. The arithmetic is read from zone-tool's own wait_seconds, since a real wait is over 30 s.
 #  33 Time Machine: a submit that creates the queue Q makes no tmutil call, and Q is created 0700.
@@ -64,7 +65,24 @@ ZT="$here/bin/zone-tool"
 PY=/opt/homebrew/bin/python3
 # /tmp, not TMPDIR: a session's TMPDIR can sit under a team-<x> folder, and a job records the first one of those.
 tmp="$(mktemp -d /tmp/zone-job.XXXXXX)"
-trap 'kill $(jobs -p) $(cat "$tmp"/c*/pids 2>/dev/null) 2>/dev/null; rm -rf "$tmp"' EXIT
+stage="setup"
+summary=""
+cleanup() {
+  local rc=$?
+  trap - EXIT
+  kill $(jobs -p) $(cat "$tmp"/c*/pids 2>/dev/null) 2>/dev/null
+  if [ -z "$summary" ]; then
+    summary="zone-job: FAIL: no check summary ($stage, exit $rc)"
+  fi
+  rm -rf "$tmp"
+  printf '%s\n' "$summary" >&2
+  exit "$rc"
+}
+trap cleanup EXIT
+# Delay startup to reproduce races between a submitter and its fake runner.
+if [ -n "${ZONE_JOB_RUNNER_DELAY:-}" ]; then
+  printf 'info: fake runners start %s s late (ZONE_JOB_RUNNER_DELAY)\n' "$ZONE_JOB_RUNNER_DELAY"
+fi
 export GIT_CEILING_DIRECTORIES="$tmp"
 mkdir -p "$tmp/home"
 res="$tmp/results"; mkdir -p "$res"
@@ -87,7 +105,9 @@ cat > "$FAKE" <<'PY'
 # claim: as run, but its heartbeat is stale from the start (a runner that claims late).
 # never: a fresh heartbeat and no starts. break: marks each queued job broken.
 # stale: a stale heartbeat and no starts.
-# hang: one fresh heartbeat, then none (a runner that hangs), and no starts.
+# fifo-hang: serve one fresh state read, then stale reads through a FIFO; no starts.
+# hold-hang: beat fresh until the case creates hang, publish a stale beat and hung, then stop beating; no starts.
+# Both hang modes age the beat by 1000 s to exceed STALE without waiting for real time to pass.
 # nobeat: a state file with no beat in it, and no starts.
 import fcntl, json, os, subprocess, sys, time
 from pathlib import Path
@@ -153,15 +173,33 @@ def finish(p, child):
 running = None
 last_busy = time.time()
 beaten = False
+hung = False
+if mode == "fifo-hang":
+    os.mkfifo(root / "queue-runner.json", 0o600)
 while True:
     state = {
         "pid": os.getpid(), "beat": 0 if mode in ("claim", "stale") else time.time(),
         "budget": 6, "used": 0, "swap": 0.0, "swap_max": 0.9, "swap_hold": False}
     if mode == "nobeat":
         del state["beat"]
-    if mode != "hang" or not beaten:
-        write(root / "queue-runner.json", state)
+    if mode == "fifo-hang":
+        try:
+            with (root / "queue-runner.json").open("w") as pipe:
+                # Compute freshness after the reader arrives, not before the blocking open.
+                state["beat"] = time.time() - (1000 if beaten else 0)
+                if beaten:
+                    (root.parent / "hung").touch()
+                json.dump(state, pipe)
+        except BrokenPipeError:
+            pass
         beaten = True
+    elif not hung:
+        hung = mode == "hold-hang" and (root.parent / "hang").exists()
+        if hung:
+            state["beat"] = time.time() - 1000
+        write(root / "queue-runner.json", state)
+        if hung:
+            (root.parent / "hung").touch()
     pending = queued()
     if mode == "break":
         for p in pending:
@@ -172,7 +210,7 @@ while True:
         elif running is not None and running[1].poll() is not None:
             finish(*running)
             running = None
-    if running is not None or pending or mode in ("never", "stale", "hang", "nobeat"):
+    if running is not None or pending or mode in ("never", "stale", "fifo-hang", "hold-hang", "nobeat"):
         last_busy = time.time()
     elif idle_exit and time.time() - last_busy >= idle_exit:
         break
@@ -207,13 +245,29 @@ zt() {
 }
 # A runner of this check: a wrapper that records its pid and that it started, then runs FAKE in mode $1.
 mkbq() {
-  printf '#!/bin/sh\necho $$ >> %s\n: > %s\nexec %s -I %s %s\n' "$c/pids" "$c/started" "$PY" "$FAKE" "$1" > "$BQ"
+  printf '#!/bin/sh\necho $$ >> %s\n: > %s\n' "$c/pids" "$c/started" > "$BQ"
+  # The delay sleeps in the background so the wrapper's trap stops it when the check kills the wrapper's pid.
+  if [ -n "${ZONE_JOB_RUNNER_DELAY:-}" ]; then
+    printf '/bin/sleep %q &\nd=$!\ntrap "kill $d 2>/dev/null; exit 143" TERM INT\nwait "$d"\ntrap - TERM INT\n' \
+      "$ZONE_JOB_RUNNER_DELAY" >> "$BQ"
+  fi
+  printf 'exec %s -I %s %s\n' "$PY" "$FAKE" "$1" >> "$BQ"
   chmod +x "$BQ"
 }
-start_runner() {  # the runner in the background, then wait until it has written its state file
+# Wait for a runner's file event, allowing loaded machines two minutes without delaying a ready event.
+wait_file() {
+  "$PY" -I -c 'import sys,time; from pathlib import Path
+p = Path(sys.argv[1])
+deadline = time.monotonic() + 120
+while not p.exists():
+    if time.monotonic() >= deadline:
+        sys.exit(1)
+    time.sleep(0.05)
+' "$1"
+}
+start_runner() {  # start in the background, then wait for its first state file (even a stale or beatless one)
   CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=1 "$BQ" > /dev/null 2>&1 &
-  for _ in $(seq 1 60); do [ -e "$Q/../queue-runner.json" ] && return 0; sleep 0.05; done
-  return 1
+  wait_file "$Q/../queue-runner.json"
 }
 run()   { local n=$1; shift; "$@" > "$c/$n.out" 2>&1; rc=$?; }
 runse() { local n=$1; shift; "$@" > "$c/$n.out" 2> "$c/$n.err"; rc=$?; }
@@ -557,23 +611,35 @@ case_29() {
 }
 
 case_30() {
-  mkbq hang
-  ZX="CODETEAM_BUILDQ_START_WAIT=2 CODETEAM_BUILDQ_STALE=1"
-  runse s zt job submit --wait 30 -- sh -c "cat $Q/*.json > $c/claimed.json; echo hang-here; exit 8"
+  mkbq fifo-hang
+  ZX="CODETEAM_BUILDQ_START_WAIT=120 CODETEAM_BUILDQ_STALE=30"
+  # Export the submitter helper so the foreground watchdog also bounds a blocked FIFO read.
+  export -f zt
+  export P tmp c Q BQ ZX PY ZT
+  runse s /usr/bin/timeout 120 /bin/bash -c 'zt "$@"' _ job submit --wait 30 -- sh -c "cat $Q/*.json > $c/claimed.json; echo hang-here; exit 8"
+  ck "the submit hung on the runner state FIFO (exit 124)" [ "$rc" -ne 124 ]
   eq "hung runner: exit is the test's" "$rc" 8
   ck "stderr: build queue unavailable" grep -q 'build queue unavailable' "$c/s.err"
+  ck "stderr: runner not responding, not runner not alive" bash -c 'grep -q "the runner is not responding" "$1" && ! grep -q "the runner is not alive" "$1"' _ "$c/s.err"
   ck "the test ran here" grep -q '^hang-here$' "$c/s.out"
   set -- "$Q"/*.json
   ck "its job file ends done, fallback true, exit 8" jx "$1" 'd["state"] == "done" and d["fallback"] is True and d["exit"] == 8'
   k1 "$1"
+  ck "the runner served a stale beat" [ -e "$c/hung" ]
 }
 
 case_31() {
-  mkbq hang
-  ZX="CODETEAM_BUILDQ_START_WAIT=2 CODETEAM_BUILDQ_STALE=1"
+  mkbq hold-hang
+  ZX="CODETEAM_BUILDQ_START_WAIT=120 CODETEAM_BUILDQ_STALE=30"
   run s zt job submit -- true
   tk=$(ticket "$c/s.out")
-  sleep 1.5   # the beat has to age past STALE
+  if [ "$tk" = none ]; then
+    echo "FAIL $cn submit printed a ticket: got [$(cat "$c/s.out")]" >> "$res/$cn"
+    return
+  fi
+  echo "ok   $cn submit printed a ticket" >> "$res/$cn"
+  touch "$c/hang"
+  ck "the runner published its stale beat" wait_file "$c/hung"
   run w zt job wait "$tk" --max 5
   eq "job wait on a hung runner: exit 4" "$rc" 4
   ck "WAITING: the runner is not responding (last beat N s ago)" grep -Eq '^WAITING: the runner is not responding \(last beat [0-9]+ s ago\)$' "$c/w.out"
@@ -619,16 +685,32 @@ case_35() {
 mkdir -p "$tmp/template/pkg" && echo a > "$tmp/template/pkg/a.txt" && echo r > "$tmp/template/README" \
   && git -C "$tmp/template" init -q && git -C "$tmp/template" add -A \
   && git -C "$tmp/template" -c user.email=t@t -c user.name=t commit -qm init
+stage="checks running"
 for n in $NUMS; do launch "$n" "case_$n"; done
 wait
 
+stage="collecting results"
 fail=0
+failed=""
+checks=0
 for n in $NUMS; do
-  if [ ! -s "$res/$n" ]; then echo "FAIL case $n printed no result"; fail=1; continue; fi
+  checks=$((checks + 1))
+  if [ ! -s "$res/$n" ]; then
+    echo "FAIL case $n printed no result"
+    fail=1
+    failed="$failed $n"
+    continue
+  fi
   cat "$res/$n"
   if grep -q '^FAIL' "$res/$n"; then
     fail=1
+    failed="$failed $n"
     tail -n 3 "$tmp/c$n"/*.out "$tmp/c$n"/*.err 2>/dev/null | sed 's/^/      /'
   fi
 done
+if [ "$fail" -eq 0 ]; then
+  summary="zone-job: all $checks checks ok"
+else
+  summary="zone-job: FAIL:$failed"
+fi
 exit $fail

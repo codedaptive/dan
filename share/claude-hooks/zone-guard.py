@@ -236,8 +236,11 @@ def protected(p):
 
 
 def worktree_root(p):
-    """The nearest folder above p with a .git entry, inside a lane copy; for a
-    request worktree already removed, its folder by position."""
+    """The nearest folder at or above p with a .git entry, stopping before LANE_DIR or
+    TEAM_ROOT if encountered; otherwise recognize a standing, request, work-order or
+    .claude/worktrees tree by position, even if absent, or return None. SWT must be the
+    standing workcrews/<lane>/<swt> worktree, including for a subagent in a work-order
+    tree, so TEAM_ROOT is the team folder."""
     cur = Path(p)
     for a in [cur, *cur.parents]:
         if LANE_DIR and str(a) in (str(LANE_DIR), str(TEAM_ROOT)):
@@ -248,6 +251,9 @@ def worktree_root(p):
         m = re.match(re.escape(str(LANE_DIR)) + r"/(requests/[^/]+|" + re.escape(Path(SWT).name) + r")(/|$)", str(p))
         if m:
             return LANE_DIR / m.group(1)
+        m = re.match(r"(" + re.escape(str(TEAM_ROOT)) + r"/wo/" + re.escape(LANE) + r"/[^/]+)(/|$)", str(p)) if LANE else None
+        if m:
+            return Path(m.group(1))
     m = re.match(r"(.*/\.claude/worktrees/[^/]+)(/|$)", str(p))
     return Path(m.group(1)) if m else None
 
@@ -283,11 +289,16 @@ def untracked_root_file(p):
 
 
 def lane_copy(p):
-    """True for the lane's own folder and for request worktrees in the shared store."""
+    """True for the lane folder and descendants, TEAM_ROOT/wo/<lane>/<name> and
+    descendants, and paths under TEAM_ROOT containing /.claude/worktrees/. SWT must
+    be the standing workcrews/<lane>/<swt> worktree even for a subagent in a
+    work-order tree, so TEAM_ROOT is the team folder."""
     if not LANE_DIR:
         return False
     lane = str(LANE_DIR)
     if p == lane or p.startswith(lane + "/"):
+        return True
+    if LANE and TEAM_ROOT and re.match(re.escape(str(TEAM_ROOT)) + r"/wo/" + re.escape(LANE) + r"/[^/]+(/|$)", p):
         return True
     return bool(TEAM_ROOT) and p.startswith(str(TEAM_ROOT) + "/") and "/.claude/worktrees/" in p
 
