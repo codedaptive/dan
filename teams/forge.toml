@@ -62,7 +62,10 @@ role = "zone"
 owns = ["Tests/ForgeCoreTests", "Sources/ForgeSpawnShim", "Workflows"]
 job = "ForgeCore: daemon, estate, dispatch, harness, fleet and MCP server logic; its tests; the spawn shim; the workflow templates it deploys."
 # In the root package (the Makefile has no test-one yet: the tooling lane's first feature).
-test = "MOOTX01_ESTATE_LIFETIME=ephemeral python3 /Users/bob/devlop/codeteam/bin/swift-test-xcode . --filter ForgeCoreTests"   # 2026-11-05: through Xcode's compile cache (was swift test)
+# Plain swift test again (2026-11-08, decision 239): through swift-test-xcode, ForgeCore's library finds Workflows/ and
+# bench-1 by #filePath (compiled as /^src/... by the cache's path mapping) and its PTY tests take the cwd as the repo
+# (xcodebuild's is not), so 15 tests failed for the route, not the code.
+test = "MOOTX01_ESTATE_LIFETIME=ephemeral swift test --filter ForgeCoreTests"
 
 [[lanes]]
 name = "ForgeApp"
