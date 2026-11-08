@@ -1176,13 +1176,19 @@ def guard_run(root, key, tree_hash, joined):
                 except (OSError, ValueError):
                     continue
                 k2 = _key_parts(r2.get("key") or "")
-                if k2[1] == d and k2[2] and r2.get("result") == "PASS" and \
+                # a filtered run of DIR, or a run of a narrower DIR inside it (one test file: Q-23.1, codegraph's
+                # Makefile refuses filters), counts as the failing tests run on their own
+                # ...only a narrower DIR the failing run named (its test file in the record's last lines; Kong F-4)
+                narrower = bool(k2[1]) and k2[1] != d and (d in (".", "") or k2[1].startswith(d.rstrip("/") + "/")) \
+                    and k2[1] in "\n".join(rec.get("tail") or [])
+                if ((k2[1] == d and k2[2]) or narrower) and r2.get("result") == "PASS" and \
                         dt.datetime.fromisoformat(r2["time"]) > since:
                     passed = True
                     break
             if not passed:
                 return ("\n".join([
-                    f"zone-test: REFUSED: the last whole run of {d} FAILED, and no filtered run of the failing tests",
+                    f"zone-test: REFUSED: the last whole run of {d} FAILED, and no run of just the failing tests (a filter,",
+                    "  or DIR narrowed to their test file)",
                     "  has passed since. Do not rerun the whole zone to find out whether your fix worked: fix every",
                     "  failure that record lists in one round, run `make check` clean, then run ONLY the failing tests",
                     "  (zone-test-one with a filter, the product layer's form). When they pass, the whole zone runs once.",

@@ -27,6 +27,7 @@ import json
 import os
 import re
 import shlex
+import signal
 import shutil
 import subprocess
 import sys
@@ -544,6 +545,58 @@ def cmd_land_hold(team, a):
     print(f"{a.wo}: {'held' if e['hold'] else 'released'}")
 
 
+def cmd_land_cancel(team, a):
+    """Take a waiting entry out of the queue (problem 6). Under the lock, so never out from under a running batch. Its
+    work order stays, unlanded; its zone is told."""
+    with Lock(team):
+        p = entry_path(team, a.wo) or die(f"{a.wo} is not queued")
+        e = json.loads(p.read_text())
+        p.unlink()
+    for w in e["wos"]:
+        rec = team.wo(w)
+        rec.pop("queued", None)
+        team.save_wo(rec)
+        team.notify(f"Coord-{rec['zone']}", "NOTE", f"{w} was taken out of the landing queue"
+                    + (f": {a.reason}" if a.reason else "") + ". Its tree is as it was; queue it again with land.")
+    print(f"cancelled: {', '.join(e['wos'])}")
+
+
+def cmd_wo_retire(team, a):
+    """Close one work order (problem 7): its tree removed, its branch kept as refs/archive/wo/<wo>, its record kept as
+    <wo>.retired.json. Refused while queued, and for a tree with uncommitted changes unless --force."""
+    rec = team.wo(a.wo)
+    if entry_path(team, a.wo):
+        die(f"{a.wo} is queued: land-cancel it first")
+    tree = Path(rec["tree"])
+    if tree.is_dir():
+        dirty = out(tree, "status", "--porcelain", "--untracked-files=normal")   # a new file never added is work too
+        if dirty and not a.force:
+            die(f"{a.wo}: uncommitted changes in {tree}; commit them, or --force to drop them:\n{dirty[:800]}")
+        merging = Path(out(tree, "rev-parse", "--path-format=absolute", "--git-dir"))
+        for f in ("MERGE_HEAD", "REVERT_HEAD", "CHERRY_PICK_HEAD"):
+            if (merging / f).exists():
+                git(tree, {"MERGE_HEAD": "merge", "REVERT_HEAD": "revert", "CHERRY_PICK_HEAD": "cherry-pick"}[f],
+                    "--abort", check=False)
+    branch = rec.get("branch") or f"wo/{rec['zone']}/{a.wo}"
+    tip = git(team.repo, "rev-parse", "-q", "--verify", f"refs/heads/{branch}", check=False).stdout.strip()
+    if tip:
+        git(team.repo, "update-ref", f"refs/archive/wo/{a.wo}", tip)
+    if tree.is_dir():
+        # --force for git only on ours: git's own refusal backs the check up (Kong F-1: untracked files were dropped)
+        r = git(team.repo, "worktree", "remove", *(["--force", "--force"] if a.force else []), str(tree), check=False)
+        if r.returncode:
+            die(f"{a.wo}: git would not remove {tree}: {r.stderr.strip()[:400]}")
+    git(team.repo, "worktree", "prune", check=False)
+    if tip:
+        git(team.repo, "branch", "-D", branch, check=False)
+    rec["retired"] = now()
+    if a.reason:
+        rec["retired_reason"] = a.reason
+    team.wo_file(a.wo).with_suffix(".retired.json").write_text(json.dumps(rec, indent=1) + "\n")
+    team.wo_file(a.wo).unlink()
+    print(f"retired {a.wo}" + (f" (branch kept as refs/archive/wo/{a.wo})" if tip else ""))
+
+
 def cmd_land_next(team, a):
     p = entry_path(team, a.wo) or die(f"{a.wo} is not queued")
     # Queue order is filename order and stamps start with the year; "0-<decreasing>" sorts first, latest first.
@@ -660,13 +713,22 @@ def gate(team, lt, zones, cls="land"):
     env = team_env(team)
     # The type check first and alone; then every reached zone's tests at once (the build queue decides how many run;
     # one build per worktree and port, so a zone's ports still queue behind each other); then the repo's gates.
+    limit = float(team.c("step_timeout_s", 7200))   # a hung step fails the gate (codeteam's v2 tests deadlocked 26 min)
     for group in (steps, tests, after):
         t0 = time.time()
         procs = [(name, subprocess.Popen(cmd, shell=True, cwd=lt, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                         text=True, env=env)) for name, cmd in group]
+                                         text=True, env=env, start_new_session=True)) for name, cmd in group]
         failed = False
         for name, pr in procs:
-            text = pr.communicate()[0] or ""
+            try:
+                text = pr.communicate(timeout=max(1.0, limit - (time.time() - t0)))[0] or ""
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(pr.pid, signal.SIGKILL)
+                except OSError:
+                    pass
+                text = (pr.communicate()[0] or "") + f"\ntimed out after {limit:.0f} s ([land] step_timeout_s)"
+                pr.returncode = pr.returncode or 124
             lines.append(f"{'PASS' if pr.returncode == 0 else 'FAIL'} {name} ({time.time() - t0:.0f} s)")
             if pr.returncode:
                 failed = True
@@ -1231,10 +1293,12 @@ def toolchain_cmd(a):
 def toolchain_fp(a):
     # The same PATH order land-check uses on alphallm: rustup's toolchain, then Homebrew.
     path = f"{Path.home() / '.cargo' / 'bin'}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-    r = subprocess.run(toolchain_cmd(a), shell=True, capture_output=True, text=True,
+    # One stream, stderr into stdout, as land-check hashes `sh -c "$fp_cmd" 2>&1` (problem 8: stdout then stderr
+    # never matched a tool that writes to both, such as swift --version).
+    r = subprocess.run(["sh", "-c", toolchain_cmd(a)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                        env=dict(os.environ, PATH=path + ":" + os.environ.get("PATH", "")))
     import hashlib
-    return hashlib.sha1((r.stdout + r.stderr).encode()).hexdigest()[:16]
+    return hashlib.sha1(r.stdout).hexdigest()[:16]
 
 
 def ssh(a, cmd, timeout=None):
@@ -1436,6 +1500,24 @@ def cmd_alpha_bisect(team, args):
         else:
             die(f"bisect stopped: {res.get('detail')}", 1)
     h, wo, zone = seq[cand[0]]
+    parent = hashes[cand[0] - 1] if cand[0] > 0 else out(team.repo, "rev-parse", f"{h}^")
+    docs = tuple(team.c("docs_only_suffixes", [".md"]))
+    files = out(team.repo, "diff", "--name-only", f"{h}^", h).split()
+    orc = team.c("orchestrator", "orc")
+    if files and all(f.endswith(docs) for f in files):
+        team.notify(orc, "NOTE", f"full-suite bisect stopped at {wo} ({h[:10]}), a docs-only landing: not blamed and "
+                                 "not reverted. The failure is older or flaky; the next landing's run tells.")
+        return
+    again = alpha_check(team, a, h) | {"bisect": True}
+    if again["result"] == "pass":
+        team.notify(orc, "NOTE", f"full-suite bisect: {wo} ({h[:10]}) passed when run again: flaky, not reverted.")
+        return
+    if parent not in good:
+        before = alpha_check(team, a, parent) | {"bisect": True}
+        if before["result"] != "pass":
+            team.notify(orc, "NOTE", f"full-suite bisect: {h[:10]}'s parent {parent[:10]} fails too: the failure is "
+                                     f"older than {wo}, which is not reverted.")
+            return
     team.notify(f"Coord-{zone}", "NOTE", f"{wo} broke integration's full suite (first red at {h[:10]}); "
                                          "it is being reverted as a landing. Fix it in a new work order.")
     team.notify(team.c("orchestrator", "orc"), "NOTE", f"full-suite bisect: {wo} ({h[:10]}) broke the full suite; reverting it")
@@ -1782,7 +1864,13 @@ input=$(cat)
 case "$input" in GUARD_CASE) ;; *) exit 0;; esac
 echo "$input" | while read -r old new ref; do
   case " GUARDED " in *" $ref "*) ;; *) continue;; esac
-  case "$new" in 0000000000000000000000000000000000000000) echo "$ref cannot be deleted" >&2; exit 1;; esac
+  case "$new" in 0000000000000000000000000000000000000000)
+    # git pack-refs (auto gc) deletes the loose ref after writing it into packed-refs: the ref itself stays.
+    # Only git's own packing, and only when packed-refs holds the ref at the same value (Kong F-2).
+    case "$(ps -o args= -p $PPID 2>/dev/null)" in
+      "git pack-refs"*|*"/git pack-refs"*|"git gc"*|*"/git gc"*|"git maintenance"*|*"/git maintenance"*)
+        grep -qs "^$old $ref\$" "$(git rev-parse --git-common-dir)/packed-refs" && continue;; esac
+    echo "$ref cannot be deleted" >&2; exit 1;; esac
   # A caller that gives no expected old value shows zeros here: read the ref itself (not yet moved in "prepared").
   case "$old" in 0000000000000000000000000000000000000000)
     old=$(git rev-parse -q --verify "$ref") || continue;; esac
@@ -1843,6 +1931,9 @@ def main(argv):
     p = sp.add_parser("land-one"); p.add_argument("wo"); p.add_argument("--skip-review", action="store_true")
     p = sp.add_parser("land-hold"); p.add_argument("wo")
     p = sp.add_parser("land-next"); p.add_argument("wo")
+    p = sp.add_parser("land-cancel"); p.add_argument("wo"); p.add_argument("--reason", default=None)
+    p = sp.add_parser("wo-retire"); p.add_argument("wo"); p.add_argument("--force", action="store_true")
+    p.add_argument("--reason", default=None)
     p = sp.add_parser("revert"); p.add_argument("wo")
     sp.add_parser("install-hook")
     sp.add_parser("alpha-install"); sp.add_parser("alpha-run")
@@ -1860,6 +1951,7 @@ def main(argv):
     team = Team(a.manifest, create=not (a.cmd == "migrate" and a.step == "plan"))
     {"wo-cut": cmd_wo_cut, "wo-pull": cmd_wo_pull, "land": cmd_land, "verdict": cmd_verdict, "queue": cmd_queue,
      "queue-run": cmd_queue_run, "land-one": cmd_land_one, "land-hold": cmd_land_hold, "land-next": cmd_land_next,
+     "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire,
      "revert": cmd_revert, "install-hook": cmd_install_hook, "alpha-install": cmd_alpha_install,
      "alpha-run": cmd_alpha_run, "alpha-bisect": cmd_alpha_bisect, "promote": cmd_promote, "migrate": cmd_migrate, "service": cmd_service,
      "full-suite": cmd_full_suite}[a.cmd](team, a)
