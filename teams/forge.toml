@@ -1,131 +1,135 @@
-# codeteam manifest: Forge. Created 2026-10-21. Lanes 2026-10-24 (Bob, from Designer-Forge's proposal).
+# codeteam manifest: Forge v2 (Bob, 2026-11-08). Mission: ~/dev_docs/forge-design/MISSION-forge-v2-2026-11-08.md.
+# Restructured in place on develop (1-TO-CODETEAM-restructure-forge.md): one Swift package per zone under Packages/,
+# the root package is the forge-daemon executable only. v1 (2026-10-21 to 2026-11-08) is in git history.
+# Branch flow v5 from the start: no exchange, no standing lane worktrees; every lead's tree is cut from integration.
 product = "forge"
-# The base checkout stays where it is for now; design/forge-develop links to it.
 repo = "/Users/bob/devlop/forge"
 base = "develop"
-exchange = "exchange"
 integration = "integration"
 worktree_root = "~/devlop/team-forge"
-# Seeded once from Forge's own Claude config. From 2026-10-31 team/claude comes from agent catalog v4 (product forge).
-claude_source = "/Users/bob/devlop/forge/.claude"
-orc_agent = "repo-orchestrator"   # 2026-10-27: the catalog role (was the local skippy-orchestrate persona); forge specifics are in rules/product.md
-lane_agent = "zone-coordinator"   # 2026-10-27: the catalog role (was bilby-coordinate)
-lane_coder = "zone-coordinator"   # 2026-10-27: as moot
-lane_model = "claude-opus-5-5"   # roster blended 2026-11-03: zone-coordinator opus-5.5-medium (fallback sol-6.1-xhigh)
+# The team's own claude home: catalog v4's product forge (generate.py forge --install ~/devlop/team-forge).
+claude_source = "/Users/bob/devlop/team-forge/team/claude"
+orc_agent = "repo-orchestrator"
+lane_agent = "zone-coordinator"
+lane_coder = "zone-coordinator"
+model = "claude-opus-5-5"
+orc_model = "claude-opus-5-5"   # roster blended 2026-11-03: repo-orchestrator opus-5.5-medium
+effort = "medium"
+lane_model = "claude-opus-5-5"   # roster blended 2026-11-03: zone-coordinator opus-5.5-medium
 lane_effort = "medium"
 lane_permission_mode = "auto"
-# Auto-compaction: Claude Code's default (Bob, 2026-10-25). Was 300k.
 orc_permission_mode = "bypassPermissions"
+gpt_context_tokens = 1000000
 lane_branch_prefix = "lane/"
-model = "claude-opus-5-5"
-orc_model = "claude-opus-5-5"   # roster blended 2026-11-03: repo-orchestrator opus-5.5-medium (fallback sol-6.1-xhigh)
-effort = "medium"   # Orc (roster blended 2026-11-03); every assistant below sets its own effort
-gpt_context_tokens = 1000000   # 2026-10-27: Nagatha runs on Sol (as moot)
-# No pushes to Forge's origin until Bob or Designer-Forge turns backup on.
-backup = false          # true once the cleanup is done (Bob 2026-10-24, lanes proposal ruling 7)
+# No pushes to Forge's origin until Bob says (restructure §3).
+backup = false
 builder = "Nagatha"
 guard = "Kong"
-guard_per = "feature"
-branch_allow = ["unit/*"]
+# The orchestrator owns the root: the daemon's package and executable, the Makefile, scripts and docs (RULINGS.md).
+orchestrator_owns = ["Package.swift", "Package.resolved", "Makefile", "Sources/forge-daemon", "scripts", "docs",
+                     "README.md", "CLAUDE.md", "AGENTS.md", ".gitignore"]
 
 [[assistants]]
 name = "Designer-Forge"
 role = "designer"
-agent = "repo-designer"   # 2026-10-27: the catalog role (roster: opus-5.5-medium)
+agent = "repo-designer"
 effort = "medium"
-job = "Designer: works with Bob on Forge's design, the repo cleanup and the workcrews; hands decisions to Orc-Forge in writing"
+job = "Designer: owns the Forge v2 mission with Bob; turns the slice spec into the lanes' work orders, one lane at a time; rulings in docs/RULINGS.md"
 tier = "design"
 permission_mode = "auto"
 
-# Lanes (Bob 2026-10-24: Designer-Forge's proposal, docs/drafts/FORGE_TEAM_LANES_PROPOSAL.md, rulings 1-2, 4-9;
-# ruling 3 not taken: ObservationKit stays, held by CodeGraphKit, until the specs are reviewed).
-# Package.swift finds the CE SDK at ../mootx01-ce-sdk: codeteam puts the link beside every worktree.
-[root_links]
-mootx01-ce-sdk = "~/devlop/mootx01-ce-sdk"
-
-[env]
-CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # compact at 52% of the 1M window; the window stays 1M (Bob, 2026-10-30; decision 88)
-# A package lane's zone tests. SwiftPM until the tooling lane's xcodebuild proof (ruling 8). Estate opens stay ephemeral.
-# 2026-11-05 (Bob: forge to normal practice): Swift through Xcode's compile cache, as moot and fulcrum, so a library
-# compiled in any worktree is reused by all and new worktrees are warmed. Was plain `swift test` (ruling 8, SwiftPM
-# until the tooling lane's xcodebuild proof). A package zone is its own package; a root-package zone (Sources/<X>)
-# runs the root package filtered to its tests. Tests still get MOOTX01_ESTATE_LIFETIME=ephemeral.
-MOOT_SWIFT_XCODE = "1"
-ZONE_TEST = "MOOTX01_ESTATE_LIFETIME=ephemeral python3 /Users/bob/devlop/codeteam/bin/swift-test-xcode $(if $(wildcard $(ZONE)/Package.swift),$(ZONE),. --filter $(notdir $(ZONE))Tests)"
-ZONE_TEST_ONE_CMD = "if [ -f $(DIR)/Package.swift ]; then MOOTX01_ESTATE_LIFETIME=ephemeral python3 /Users/bob/devlop/codeteam/bin/swift-test-xcode $(DIR) $(SWIFT_TEST_ARGS); else MOOTX01_ESTATE_LIFETIME=ephemeral python3 /Users/bob/devlop/codeteam/bin/swift-test-xcode . $(or $(SWIFT_TEST_ARGS),--filter $(notdir $(DIR))Tests); fi"
-ZONE_TEST_FLAGS = "--cached --single --timeout 5400"
-
-[[lanes]]
-name = "ForgeCore"
-path = "Sources/ForgeCore"
-role = "zone"
-owns = ["Tests/ForgeCoreTests", "Sources/ForgeSpawnShim", "Workflows"]
-job = "ForgeCore: daemon, estate, dispatch, harness, fleet and MCP server logic; its tests; the spawn shim; the workflow templates it deploys."
-# In the root package (the Makefile has no test-one yet: the tooling lane's first feature).
-# Plain swift test again (2026-11-08, decision 239): through swift-test-xcode, ForgeCore's library finds Workflows/ and
-# bench-1 by #filePath (compiled as /^src/... by the cache's path mapping) and its PTY tests take the cwd as the repo
-# (xcodebuild's is not), so 15 tests failed for the route, not the code.
-test = "MOOTX01_ESTATE_LIFETIME=ephemeral swift test --filter ForgeCoreTests"
-
-[[lanes]]
-name = "ForgeApp"
-path = "Sources/ForgeApp"
-role = "zone"
-owns = ["Sources/ForgeTerminalBridge", "Tests/ForgeTerminalBridgeTests",
-        "Sources/ForgeDaemon", "Sources/ForgeEstateMCP", "Sources/ForgeForemanMCP",
-        "Sources/ForgeOutsideMCP", "Sources/ForgeAuthoringMCP",
-        "Sources/ForgeDoneSignal", "Sources/ForgeCheckpointSignal",
-        "Sources/ForgeFleetTool", "Sources/ForgeWorkflowsTool",
-        "Sources/ForgeDemoPairedDispatch", "Sources/ForgeDemoEstateThesis",
-        "Sources/ForgeDemoDaemonGate", "Sources/ForgeDemoFleetDeploy",
-        "Sources/ForgeDemoDecomposer", "Plugins", "assets"]
-job = "ForgeApp: the GUI, the terminal bridge, and every executable front end (daemon, MCP servers, signals, tools, demo gates) with the command plugin."
-test = "MOOTX01_ESTATE_LIFETIME=ephemeral python3 /Users/bob/devlop/codeteam/bin/swift-test-xcode . --filter ForgeTerminalBridgeTests"   # 2026-11-05: through Xcode's compile cache (was swift test)
-
-[[lanes]]
-name = "AnvilKit"
-path = "Packages/AnvilKit"
-role = "zone"
-
-[[lanes]]
-name = "CodeGraphKit"
-path = "Packages/CodeGraphKit"
-role = "zone"
-owns = ["Packages/ObservationKit"]
-
-[[lanes]]
-name = "tooling"
-path = "."
-owns = ["Makefile", "Package.swift", "scripts", "tools", "Hooks", "Agents",
-        "Skills", "Rules", "Frameworks", ".gitignore", ".ignore"]
-job = "Tooling: the Makefile and its zone targets, the root manifest, scripts, tools, the build route, and the framework masters."
-
 [[assistants]]
 name = "Kong"
-agent = "spec-guard"   # 2026-10-27: the catalog role (roster: opus-5.5-medium)
+agent = "spec-guard"
 effort = "medium"
-job = "Guard and auditor: reviews exchange pushes against the specs"
+job = "Guard: reviews every landing against the mission's Layout dependency rule, the markdown rule, the no-link rule and the small-files charter"
 tier = "exchange"
 permission_mode = "auto"
 
 [[assistants]]
 name = "Nagatha"
-agent = "integration-builder"   # catalog v4 (2026-10-31): Claude family only, opus-medium (the CSV's fallback for its Sol seat)
+agent = "integration-builder"
 model = "claude-opus-5-5"
 effort = "medium"
-job = "Builder: puts integration in order, promotes to develop"
+job = "Builder: make test in the landing tree for every landing; make slice-1 only when Designer-Forge asks"
 tier = "integration"
 permission_mode = "bypassPermissions"
 
-# codeteam v2 (herdr) runs this team from 2026-10-25: `v2/bin/codeteam2 up teams/forge.toml`.
-# While it is up (team/v2/up), v1's wake, tick and patrol leave it alone; sweep and rotate still run.
+[env]
+CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # compact at 52% of the 1M window (Bob, 2026-10-30; decision 88)
+MOOT_SWIFT_XCODE = "1"                   # Swift through Xcode's compile cache (codeteam's swift-test-xcode), as on 2026-11-05
+MOOTX01_ESTATE_LIFETIME = "ephemeral"
+CODETEAM_WARM = "1"
+ZONE_TEST_FLAGS = "--cached --single --timeout 5400"
+
+# Lanes: one per package (restructure §4). The dependency rule is in each Package.swift; Kong fails a new edge.
+[[lanes]]
+name = "eventlog"
+path = "Packages/Eventlog"
+role = "zone"
+job = "eventlog: pure orchestrator, event sink (events, projections, receipt, outbox in one transaction), effect worker, event-family registry, upcasters, replay"
+
+[[lanes]]
+name = "process"
+path = "Packages/Process"
+role = "zone"
+job = "process: work orders, walls as one function, landing queue (serial, batch, bisect, --with), gate, records keyed on code hash and closure, rulings register, mail, neighbour supervisor"
+
+[[lanes]]
+name = "harness"
+path = "Packages/Harness"
+role = "zone"
+owns = ["Packages/AnvilKit"]
+job = "harness: the bundle model (agents, skills, hooks, rules, settings, MCP loadout, ladders), versions with provenance per atom, AnvilKit, deploy to a tree, read-only import of the codeteam catalog"
+
+[[lanes]]
+name = "learning"
+path = "Packages/Learning"
+role = "zone"
+owns = ["lab"]
+job = "learning: analyzers; lab/ Python prototypes over the event store"
+
+[[lanes]]
+name = "sandbox"
+path = "Packages/Sandbox"
+role = "zone"
+job = "sandbox: provision from a recorded job, one input changed, fork at checkpoint, rerun x3, diff, budget cap, proposal with evidence"
+
+[[lanes]]
+name = "t3client"
+path = "Packages/T3Client"
+role = "zone"
+job = "t3client: pairing, protocol pin, Swift types for the pinned contract subset, dispatch, subscription, projection fetch, event translation; replay fixtures only"
+
+[[lanes]]
+name = "tessera-client"
+path = "Packages/TesseraClient"
+role = "zone"
+job = "tessera-client: closure, impact, interface change, walls from code; manifest-path fallback; replay fixtures only"
+
+[[lanes]]
+name = "moot-client"
+path = "Packages/MootClient"
+role = "zone"
+job = "moot-client: file, recall, journal, datasets; wing and room layout; replay fixtures only"
+
+[[lanes]]
+name = "surface"
+path = "Packages/Surface"
+role = "zone"
+job = "surface: the forge CLI (log, why, order, land, queue, sandbox)"
+
 [v2]
 herdr_session = "codeteam"
+cap = 4
 
-
-# Branch flow v5 (Bob, 2026-11-06; docs/design/SPEC-branch-flow-v5.md). Not enabled yet: `enabled = true` switches
-# the team from push-up to codeteam-land, after `codeteam-land ... migrate`. The full suite runs in a clone on this
-# Mac (`full-suite`, class full), the default tier.
+# Branch flow v5 from the start (docs/new-team.md 10a). The gate's type check is `make check`.
 [land]
-enabled = true   # switched on at the v5 move-over, 2026-11-08
-check = ""        # Swift: the zones' Xcode test builds are the type check
+enabled = true
+
+[land.validate]
+local = true
+path = "~/devlop/team-forge/land/validate"
+suite = "make test"
+toolchain = ["xcodebuild -version"]   # local tier: same Mac; swift --version splits stdout and stderr differently in land-check
+timeout_s = 14400

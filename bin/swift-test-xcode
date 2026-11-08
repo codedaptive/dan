@@ -49,6 +49,7 @@ def say(msg):
 
 
 BUILD_ONLY = False
+NO_TESTS = False      # a package with no test target: --build-only builds it (a root package of executables only)
 ASAN = False
 
 
@@ -164,9 +165,14 @@ def moot_scheme(pkg, dd):
         known = json.loads(cache.read_text())
     except (OSError, ValueError):
         known = {}
+    global NO_TESTS
     name = known.get(key)
     path = pkg / ".swiftpm" / "xcode" / "xcshareddata" / "xcschemes"
     if name and (path / f"{name}.xcscheme").exists():
+        NO_TESTS = known.get(key + ":no-tests", False)
+        if NO_TESTS and BUILD_ONLY is not True:
+            say(f"{pkg.name} has no test target")
+            sys.exit(FALLBACK)
         return name
     r = subprocess.run(["swift", "package", "dump-package"], cwd=pkg, capture_output=True, text=True)
     if r.returncode:
@@ -175,9 +181,10 @@ def moot_scheme(pkg, dd):
     d = json.loads(r.stdout)
     targets = [t for t in d.get("targets", []) if t.get("type") in ("regular", "executable", "test")]
     tests = [t["name"] for t in targets if t["type"] == "test"]
-    if not tests:
+    if not tests and BUILD_ONLY is not True:
         say(f"{pkg.name} has no test target")
         sys.exit(FALLBACK)
+    NO_TESTS = not tests      # --build-only on a package of executables (forge v2's root, 2026-11-08): a plain build
     name = f"MootTest-{d.get('name', pkg.name)}"
     builds = "\n".join(
         f'         <BuildActionEntry buildForTesting = "YES" buildForRunning = "{"NO" if t["type"] == "test" else "YES"}" '
@@ -190,6 +197,7 @@ def moot_scheme(pkg, dd):
     path.mkdir(parents=True, exist_ok=True)
     (path / f"{name}.xcscheme").write_text(SCHEME_XML.format(builds=builds, tests=testables))
     known[key] = name
+    known[key + ":no-tests"] = NO_TESTS
     dd.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps(known))
     return name
@@ -287,7 +295,7 @@ def main():
     say(f"xcodebuild test, scheme {scheme}, compile cache {CAS}" + (f", traits {' '.join(conds)}" if conds else ""))
     if BUILD_ONLY:
         # --list keeps stdout for the identifiers alone; the build's own output goes to stderr.
-        rc = subprocess.run(base + ["build-for-testing"] + settings, cwd=pkg, env=env,
+        rc = subprocess.run(base + ["build" if NO_TESTS else "build-for-testing"] + settings, cwd=pkg, env=env,
                             stdout=sys.stderr if BUILD_ONLY == "list" else None).returncode
         if rc or BUILD_ONLY != "list":
             return rc

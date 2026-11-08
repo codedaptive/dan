@@ -109,7 +109,9 @@ class Team:
                 continue
             path = lane.get("path", ".").strip("/") or "."
             name = lane.get("name") or os.path.basename(path)
-            zones[name] = [o.strip("/") for o in lane["owns"]] if path == "." and lane.get("owns") else [path]
+            owns = [o.strip("/") for o in lane.get("owns", [])]
+            # a path lane's owns are its zone too (forge v2: harness owns Packages/AnvilKit, learning owns lab)
+            zones[name] = owns if path == "." and owns else [path] + [o for o in owns if o != path]
         return zones
 
     def c(self, key, default):
@@ -1132,7 +1134,7 @@ if [ "$got" != "$want" ]; then
   exit 2
 fi
 keep=""; for k in $LAND_KEEP; do keep="$keep -e $k"; done     # untracked inputs a suite needs (model weights)
-git checkout -q --detach "$h" && git clean -q -fdx -e cargo-target -e target -e .build -e .codegraph -e node_modules $keep || {
+git checkout -q -f --detach "$h" && git clean -q -fdx -e cargo-target -e target -e .build -e .codegraph -e node_modules $keep || {
   printf '{"hash":"%s","result":"error","detail":"checkout failed"}\n' "$h"; exit 2; }
 t0=$(date +%s)
 log=$(mktemp)
