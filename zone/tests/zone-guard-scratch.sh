@@ -1,18 +1,24 @@
 #!/bin/bash
 # zone/tests/zone-guard-scratch.sh: everything under a lane's own scratchpad/ and
-# ledger/ is the lane's own, even inside a git clone kept there (a clone's .git
-# made worktree_root take it for a lane worktree, so writes there were refused).
+# ledger/ is the lane's own, even inside a git clone kept there: the scratch
+# carve-out takes precedence over worktree detection.
 # Runs zone-guard.py's pretool mode on a throwaway team folder inside ~/devlop,
 # so the guard applies; the folder is removed on exit.
-# Over 5 s (about 6.5 s): each of the 28 checks starts a fresh python3 for the guard,
+# slow: about 6.5 s; each of the 28 checks starts a fresh python3 for the guard,
 # which runs git itself, and setup git-inits and commits four repositories. No sleeps.
+# Keep HOME real: the guard's PROTECTED is HOME/devlop; its ~/.claude/audit append is intentional.
+# No inherited session or Git/Python setting may aim the guard at the live team.
+for v in $(compgen -e); do case "$v" in CODETEAM_*|CT_*|GIT_*) unset "$v";; esac; done
+unset PYTHONPATH PYTHONHOME
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 G="$root/share/claude-hooks/zone-guard.py"
 T="$root/scratchpad/zone-guard-scratch-test-$$"
 trap 'rm -rf "$T"' EXIT
 rm -rf "$T"
 L="$T/team-x/workcrews/AKit"; W="$L/repo-AKit"; O="$T/team-x/workcrews/BKit"
-mkdir -p "$T/team-x/team" "$W/packages/kits/AKit" "$O/scratchpad"
+mkdir -p "$T/team-x/team" "$W/packages/kits/AKit" "$O/scratchpad" "$T/ct-home"
+export CODETEAM_HOME="$T/ct-home" CODETEAM_BIN=/usr/bin/false
 export GIT_CEILING_DIRECTORIES="$T"
 git -C "$W" init -q
 # A tracked file at the repo top, outside the zone (untracked top files are the lane's own).

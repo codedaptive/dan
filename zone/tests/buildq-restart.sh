@@ -1,13 +1,15 @@
 #!/bin/bash
-# slow: 12 scenarios run side by side, each with several Python and stub-process starts; some wait out a real job of 0.8 to 1 s, a runner's one-second idle exit or a dead pid made to age 0.3 s; the last run took 4 s wall, 3.0 s of CPU, at load 38 on 18 CPUs
+# slow: 12 parallel scenarios wait for process exec/exit, runner decisions, a held job release, short jobs and a one-second idle exit; a knob run with BUILDQ_RESTART_PS_DELAY=10 took 53 s wall, 4.4 s CPU, load 65.3 on 18 CPUs
 # zone/tests/buildq-restart.sh: the runner can die and come back, and it settles every job it finds from the files
 # alone (contract section 3 reconcile, rulings 5, 9 and 10; SPEC-build-queue acceptance 6). Each scenario is a folder
 # under a scratch dir with its own queue. Running jobs are stub zone-tools (see buildq-sched.sh); a pid the scenario
 # needs dead is one that has exited and been reaped, and a live one is a stub that keeps its tool name on its command
 # line. The scenarios run side by side; then one checker reads the snapshots. Nothing here reads ~/devlop/codeteam:
-# every runner runs under env -i with CODETEAM_QUEUE_DIR set to its scratch queue.
-#  1. A runner killed mid-queue leaves its running job alive; the restart adopts it, and it finishes done with
-#     its record (PASS, exit 0), with the same pid.
+# every runner runs under env -i with CODETEAM_QUEUE_DIR set to its scratch queue. BUILDQ_RESTART_PS_DELAY
+# delays only the runners' ps calls for load-race reproduction. Snapshots record safety-bound outcomes, checked
+# before job assertions; the EXIT trap prints a check summary on stderr.
+#  1. A runner killed mid-queue leaves its held job alive; the restart adopts it before release, and it finishes
+#     done with its record (PASS, exit 0), with the same pid.
 #  2. The queued jobs run after the restart.
 #  3. Each job's marker appears exactly once: no job runs twice.
 #  4. A running job with pid null is broken (the runner died between marking and spawning).
@@ -28,7 +30,7 @@
 # 18. A slot-timeout stops a running slot job whose command is `xcodebuild test-without-building` (a word that begins
 #     with test).
 # 19. An adopted running job whose pid is gone without a record is broken: "process gone without a fresh record".
-# 20. An adopted job whose log has the already-recorded line, and whose record is older than its start, is done:
+# 20. An adopted job whose log has the already-recorded line, and whose record is older than record_mtime, is done:
 #     answered, PASS from the record, no history line.
 # 21. An adopted job whose log has the restamp line, and whose record is fresh, is done: answered, no history line.
 # 22. Bob Q-18: env kept in every state. An adopted running job keeps its env, as submitted, after the restarted
@@ -46,10 +48,22 @@ py=/opt/homebrew/bin/python3
 tmp="$(cd "$(mktemp -d)" && pwd -P)"
 path="$tmp/stub:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
+stage="scenarios running"
 cleanup() {
+  local rc=$? summary
+  trap - EXIT
   pkill -f "$tmp/" 2>/dev/null
   "$py" -I "$tmp/lib.py" reap "$tmp" 2>/dev/null
+  wait 2>/dev/null
+  if [ -f "$tmp/summary" ]; then
+    summary="$(cat "$tmp/summary")"
+  else
+    summary="buildq-restart: FAIL: no check summary ($stage, exit $rc)"
+    rc=1
+  fi
   rm -rf "$tmp"
+  printf '%s\n' "$summary" >&2
+  exit "$rc"
 }
 trap cleanup EXIT
 
@@ -100,7 +114,7 @@ def alive(pid):
 
 
 def mkjobs(sc, body):
-    """Writes run-job files for scenario folder sc from a JSON list; "sleep" is the stub's sleep."""
+    """Writes run-job files; "sleep" is a duration or "hold" until release/<ticket> exists."""
     q = os.path.join(sc, "run", "queue")
     os.makedirs(q, exist_ok=True)
     for spec in json.loads(body):
@@ -117,6 +131,8 @@ def mkjobs(sc, body):
             "test_flags": [], "tool": os.path.join(os.path.dirname(sc), "stub", "zone-tool"),
             "record_mtime": None, "exit": None, "result": None, "reason": None, "fallback": False,
         }
+        if sleep == "hold":
+            job["command"].append(os.path.join(sc, "release", t))
         job.update(spec)
         write_json(os.path.join(q, t + ".json"), job)
 
@@ -157,14 +173,23 @@ def reap(root):
     for hb in glob.glob(os.path.join(root, "**", "queue-runner.json"), recursive=True):
         pid = (read_json(hb) or {}).get("pid")
         if alive(pid):
-            cmd = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True).stdout
+            cmd = subprocess.run(["/bin/ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True).stdout
             if "codeteam-buildq" in cmd:
                 os.kill(pid, signal.SIGTERM)
 
 
 def S(name):
     with open(os.path.join(SNAP, name + ".json")) as f:
-        return json.load(f)
+        s = json.load(f)
+    scenario = name.split("-")[0]
+    if "runner_rc" in s:
+        rc = s["runner_rc"]
+        need(rc == "0", "%s's %s runner %s (exit %s) before deciding" %
+             (scenario, s["runner_mode"], "timed out" if rc == "124" else "failed", rc))
+    for bound, outcome in s.items():
+        if bound.endswith("_wait"):
+            need(outcome == "ok", "%s's %s bound timed out before its event" % (scenario, bound))
+    return s
 
 
 def need(cond, msg):
@@ -369,15 +394,19 @@ CHECKS = [
 
 
 def check():
-    bad = 0
+    bad = []
     for num, label, fn in CHECKS:
         try:
             fn()
         except Exception as e:
-            bad += 1
+            bad.append("%d %s" % (num, label))
             print("FAIL %d %s: %s: %s" % (num, label, type(e).__name__, e))
             continue
         print("ok   %d %s" % (num, label))
+    summary = ("buildq-restart: %d of %d checks failed: %s" % (len(bad), len(CHECKS), "; ".join(bad))
+               if bad else "buildq-restart: all %d checks ok" % len(CHECKS))
+    with open(os.path.join(os.path.dirname(SNAP), "summary"), "w") as f:
+        f.write(summary + "\n")
     return 1 if bad else 0
 
 
@@ -395,6 +424,14 @@ if __name__ == "__main__":
 PY
 
 mkdir -p "$tmp/stub" "$tmp/slot"
+# Exercise the load-bound race by delaying the runners' ps calls. The delay sleeps in the background so the
+# stub's trap stops it when cleanup's pkill reaches the stub: no sleep outlives it.
+if [ "${BUILDQ_RESTART_PS_DELAY+x}" ]; then
+  printf '#!/bin/sh\n/bin/sleep %s &\nc=$!\ntrap "kill $c 2>/dev/null; exit 143" TERM INT\nwait "$c"\nexec /bin/ps "$@"\n' \
+    "$BUILDQ_RESTART_PS_DELAY" > "$tmp/stub/ps"
+  chmod +x "$tmp/stub/ps"
+  printf "info: runners' ps delayed %s s (BUILDQ_RESTART_PS_DELAY)\n" "$BUILDQ_RESTART_PS_DELAY"
+fi
 # Time Machine is never touched: a stub tmutil (first on PATH) records its argv and exits 0.
 cat > "$tmp/stub/tmutil" <<SH
 #!/bin/sh
@@ -402,30 +439,45 @@ printf '%s\n' "\$*" >> "$tmp/tmutil.log"
 exit 0
 SH
 chmod +x "$tmp/stub/tmutil"
-# The job's tool: `test [flags] -- SECONDS MARK RECORD [EXIT]`; it writes its marker line when it starts.
+# The job's tool: `test [flags] -- SECONDS MARK RECORD [EXIT]`, or `-- hold MARK RECORD RELEASE`.
+# It marks its start, waits for the duration or release file, then writes its record.
 cat > "$tmp/stub/zone-tool" <<'SH'
 #!/bin/sh
 while [ $# -gt 0 ] && [ "$1" != "--" ]; do shift; done
 [ $# -gt 0 ] && shift
-secs=$1 mark=$2 rec=$3 code=${4:-0}
-echo "ticket=${CODETEAM_BUILDQ_TICKET:-unset} held=${CODETEAM_SLOT_HELD:-unset} foo=${FOO:-unset} cwd=$(pwd -P) pid=$$ nice=$(ps -o nice= -p $$ | tr -d ' ')" >> "$mark"
-sleep "$secs" &
-c=$!
-trap 'kill $c 2>/dev/null; exit 143' TERM INT
-wait $c
+secs=$1 mark=$2 rec=$3 code=0
+c=
+trap '[ -z "$c" ] || { kill "$c" 2>/dev/null; wait "$c" 2>/dev/null; }; exit 143' TERM INT
+echo "ticket=${CODETEAM_BUILDQ_TICKET:-unset} held=${CODETEAM_SLOT_HELD:-unset} foo=${FOO:-unset} cwd=$(pwd -P) pid=$$ nice=$(/bin/ps -o nice= -p $$ | tr -d ' ')" >> "$mark"
+if [ "$secs" = hold ]; then
+  while [ ! -e "$4" ]; do
+    sleep 0.05 &
+    c=$!
+    wait "$c"
+  done
+else
+  code=${4:-0}
+  sleep "$secs" &
+  c=$!
+  wait "$c"
+fi
 result=PASS
 [ "$code" = 0 ] || result=FAIL
 printf '{"result": "%s", "exit": %s, "cpu_seconds": 0.5, "seconds": 1}\n' "$result" "$code" > "$rec"
 exit "$code"
 SH
 chmod +x "$tmp/stub/zone-tool"
-# A live process that keeps its tool's name on its command line: a stand-in for a running build or test.
+# A build/test stand-in stays alive until signaled. Its trap stops and reaps the current sleep,
+# including when cleanup finds the stub by its scratch path; no child sleep outlives the stub.
 cat > "$tmp/stub/keep" <<'SH'
 #!/bin/sh
-sleep 30 &
-c=$!
-trap 'kill $c 2>/dev/null; exit 0' TERM INT
-wait $c
+c=
+trap '[ -z "$c" ] || { kill "$c" 2>/dev/null; wait "$c" 2>/dev/null; }; exit 0' TERM INT
+while :; do
+  sleep 120 &
+  c=$!
+  wait "$c"
+done
 SH
 chmod +x "$tmp/stub/keep"
 cp "$tmp/stub/keep" "$tmp/slot/cargo"
@@ -433,6 +485,7 @@ cp "$tmp/stub/keep" "$tmp/slot/xcodebuild"
 
 # rn SC ARGS: one runner on scenario SC's queue, under env -i. RUNENV holds extra VAR=VALUE words (a later
 # word wins); EXEC=exec makes the runner replace the calling subshell, so $! is its pid; RUNWRAP wraps it.
+# once/loop use 120 s safety caps, return on runner exit, and retain its mode and exit code for snap.
 rn() {
   local sc=$1
   shift
@@ -440,29 +493,56 @@ rn() {
     CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=1 CODETEAM_BUILDQ_LOAD_FILE="$sc/load" \
     ${RUNENV:-} "$runner" "$@"
 }
-once() { RUNWRAP="/usr/bin/timeout 10" rn "$1" --once; }
-loop() { RUNWRAP="/usr/bin/timeout 20" rn "$1"; }
+once() {
+  RUNWRAP="/usr/bin/timeout 120" rn "$1" --once
+  runner_rc=$? runner_mode=--once
+  return "$runner_rc"
+}
+loop() {
+  RUNWRAP="/usr/bin/timeout 120" rn "$1"
+  runner_rc=$? runner_mode=loop
+  return "$runner_rc"
+}
 pyl() { "$py" -I "$tmp/lib.py" "$@"; }
-snap() { pyl snap "$@"; }
-# newsc SC: a scenario folder with its worktree, marker and record folders, and a quiet load file.
+snap() {
+  if [ "${runner_rc+x}" ]; then
+    pyl snap "$@" runner_rc="$runner_rc" runner_mode="$runner_mode"
+  else
+    pyl snap "$@"
+  fi
+}
+# newsc SC: a scenario folder with its worktree, marker, record and release folders, and a quiet load file.
 newsc() {
-  mkdir -p "$1/wt" "$1/marks" "$1/records" "$1/run/queue"
+  mkdir -p "$1/wt" "$1/marks" "$1/records" "$1/release" "$1/run/queue"
   printf '0.5\n0\n' > "$1/load"
 }
-# dead_pid / live_pid / live_cargo: a pid that has exited and been reaped, and two that are alive (orphans, so the
-# test's own shell does not reap them). Their output goes to /dev/null: a process that kept the pipe of this $( )
-# would hold the command substitution until it exits.
-dead_pid() { ( /usr/bin/true >/dev/null 2>&1 & echo $! ); sleep 0.3; }
-live_pid() { ( "$tmp/stub/keep" >/dev/null 2>&1 & echo $! ); }
-live_cargo() { ( "$tmp/slot/cargo" >/dev/null 2>&1 & echo $! ); }
-live_xcode() { ( "$tmp/slot/xcodebuild" >/dev/null 2>&1 & echo $! ); }
-# within SECS COMMAND...: retries COMMAND every 0.1 s until it succeeds or SECS have passed. The clock bounds it, not a
-# count: a sleep on a loaded machine can take several times its argument.
+# dead_pid prints a reaped orphan pid and its exit-wait outcome, not an age-based guess.
+dead_pid() {
+  local pid
+  pid="$( ( /usr/bin/true >/dev/null 2>&1 & echo $! ) )"
+  within 120 gone "$pid"
+  printf '%s %s\n' "$pid" "$wait_outcome"
+}
+# live_pid TOOL NAME prints an orphan pid and its exec-wait outcome. keep, cargo and xcodebuild
+# must be visible to ps before a runner sees their jobs. Redirecting the child also closes the $( ) pipe.
+live_pid() {
+  local pid
+  pid="$( ( "$1" >/dev/null 2>&1 & echo $! ) )"
+  within 120 named "$pid" "$2"
+  printf '%s %s\n' "$pid" "$wait_outcome"
+}
+named() { [[ "$(/bin/ps -o command= -p "$1" 2>/dev/null)" == *"$2"* ]]; }
+# within SECS COMMAND... polls an event every 0.1 s and returns immediately on success. All callers
+# allow at least 120 s as a stuck-event safety net and snapshot wait_outcome (ok/timeout).
 within() {
   local end=$(( $(date +%s) + $1 ))
   shift
+  wait_outcome=ok
   while ! "$@"; do
-    [ "$(date +%s)" -ge "$end" ] && return 1
+    if [ "$(date +%s)" -ge "$end" ]; then
+      wait_outcome=timeout
+      return 1
+    fi
     sleep 0.1
   done
 }
@@ -470,7 +550,7 @@ within() {
 gone() { ! kill -0 "$1" 2>/dev/null; }
 # exited PID: PID is no longer running (a zombie child counts as exited).
 exited() {
-  case "$(ps -o stat= -p "$1" 2>/dev/null)" in
+  case "$(/bin/ps -o stat= -p "$1" 2>/dev/null)" in
     ""|Z*) return 0 ;;
   esac
   return 1
@@ -483,17 +563,26 @@ CARGO_BUILD='"command":["cargo","build"]'
 
 sc_r1() {
   trap - EXIT
-  local sc="$tmp/r1" a
+  local sc="$tmp/r1" a b pid_wait adopt_wait
   newsc "$sc"
-  pyl mkjobs "$sc" '[{"ticket":"J1","submitted":1000,"sleep":0.8},{"ticket":"J2","submitted":1001,"sleep":0.2},{"ticket":"J3","submitted":1002,"sleep":0.2}]'
+  pyl mkjobs "$sc" '[{"ticket":"J1","submitted":1000,"sleep":"hold"},{"ticket":"J2","submitted":1001,"sleep":0.2},{"ticket":"J3","submitted":1002,"sleep":0.2}]'
   ( EXEC=exec RUNENV="CODETEAM_BUILD_BUDGET=1 CODETEAM_BUILDQ_IDLE_EXIT=0" rn "$sc" >/dev/null 2>&1 ) &
   a=$!
-  within 3 pid_or_exited "$sc/run/queue/J1.json" "$a"
+  within 120 pid_or_exited "$sc/run/queue/J1.json" "$a"
+  pid_wait=$wait_outcome
   kill -9 "$a" 2>/dev/null
   wait "$a" 2>/dev/null
-  snap r1-killed "$sc"
-  RUNENV="CODETEAM_BUILD_BUDGET=1" loop "$sc"
-  snap r1-end "$sc"
+  snap r1-killed "$sc" pid_wait="$pid_wait"
+  # A new heartbeat follows the restart's first complete decision, while J1 is still held.
+  rm -f "$sc/run/queue-runner.json"
+  RUNENV="CODETEAM_BUILD_BUDGET=1" loop "$sc" &
+  b=$!
+  within 120 test -e "$sc/run/queue-runner.json"
+  adopt_wait=$wait_outcome
+  touch "$sc/release/J1"
+  wait "$b"
+  runner_rc=$? runner_mode=loop
+  snap r1-end "$sc" pid_wait="$pid_wait" adopt_wait="$adopt_wait"
 }
 
 sc_r2() {
@@ -511,34 +600,34 @@ sc_r3() {
   trap - EXIT
   local sc="$tmp/r3" dp
   newsc "$sc"
-  dp="$(dead_pid)"
+  read -r dp dead_wait <<< "$(dead_pid)"
   pyl mkjobs "$sc" "[{\"ticket\":\"G1\",\"state\":\"running\",\"started\":900,\"submitted\":800,\"pid\":$dp}]"
   once "$sc"
-  snap r3 "$sc"
+  snap r3 "$sc" dead_wait="$dead_wait"
 }
 
 sc_r4() {
   trap - EXIT
   local sc="$tmp/r4" dp now
   newsc "$sc"
-  dp="$(dead_pid)"
+  read -r dp dead_wait <<< "$(dead_pid)"
   now="$(date +%s)"
   printf '{"result": "FAIL", "exit": 1, "cpu_seconds": 2, "seconds": 3}\n' > "$sc/records/FR.json"
   printf '{"result": "PASS", "exit": 0, "cpu_seconds": 2, "seconds": 3}\n' > "$sc/records/FS.json"
   pyl mkjobs "$sc" "[{\"ticket\":\"FR\",\"state\":\"running\",\"started\":900,\"submitted\":800,\"pid\":$dp,\"record_mtime\":$((now - 100))},{\"ticket\":\"FS\",\"state\":\"running\",\"started\":900,\"submitted\":800,\"pid\":$dp,\"record_mtime\":$((now + 100))}]"
   once "$sc"
-  snap r4 "$sc"
+  snap r4 "$sc" dead_wait="$dead_wait"
 }
 
 sc_r5() {
   trap - EXIT
   local sc="$tmp/r5" lp now
   newsc "$sc"
-  lp="$(live_pid)"
+  read -r lp keep_exec_wait <<< "$(live_pid "$tmp/stub/keep" keep)"
   now="$(date +%s)"
   pyl mkjobs "$sc" "[{\"ticket\":\"OT\",\"state\":\"running\",\"started\":$((now - 2000)),\"submitted\":800,\"pid\":$lp,\"test_flags\":[\"--timeout\",\"5\"]}]"
   once "$sc"
-  snap r5 "$sc"
+  snap r5 "$sc" keep_exec_wait="$keep_exec_wait"
   kill "$lp" 2>/dev/null
 }
 
@@ -546,11 +635,11 @@ sc_r6() {
   trap - EXIT
   local sc="$tmp/r6" dp lp
   newsc "$sc"
-  dp="$(dead_pid)"
-  lp="$(live_pid)"
+  read -r dp dead_wait <<< "$(dead_pid)"
+  read -r lp keep_exec_wait <<< "$(live_pid "$tmp/stub/keep" keep)"
   pyl mkjobs "$sc" "[{\"ticket\":\"SD\",$SLOT,$CARGO_BUILD,\"pid\":$dp},{\"ticket\":\"SL\",$SLOT,$CARGO_BUILD,\"pid\":$lp}]"
   once "$sc"
-  snap r6 "$sc"
+  snap r6 "$sc" dead_wait="$dead_wait" keep_exec_wait="$keep_exec_wait"
   kill "$lp" 2>/dev/null
 }
 
@@ -558,10 +647,10 @@ sc_r7() {
   trap - EXIT
   local sc="$tmp/r7" dp
   newsc "$sc"
-  dp="$(dead_pid)"
+  read -r dp dead_wait <<< "$(dead_pid)"
   pyl mkjobs "$sc" "[{\"ticket\":\"SR\",$SLOT,$CARGO_BUILD,\"state\":\"running\",\"started\":900,\"pid\":$dp}]"
   once "$sc"
-  snap r7 "$sc"
+  snap r7 "$sc" dead_wait="$dead_wait"
 }
 
 sc_r8() {
@@ -582,15 +671,17 @@ sc_r9() {
   local sc="$tmp/r9" ct cb xt now
   newsc "$sc"
   printf '1\n' > "$sc/run/slot-timeout"
-  ct="$(live_cargo)"
-  cb="$(live_cargo)"
-  xt="$(live_xcode)"
+  read -r ct ct_exec_wait <<< "$(live_pid "$tmp/slot/cargo" cargo)"
+  read -r cb cb_exec_wait <<< "$(live_pid "$tmp/slot/cargo" cargo)"
+  read -r xt xt_exec_wait <<< "$(live_pid "$tmp/slot/xcodebuild" xcodebuild)"
   now="$(date +%s)"
   pyl mkjobs "$sc" "[{\"ticket\":\"CT\",$SLOT,\"state\":\"running\",\"started\":$((now - 60)),\"pid\":$ct,\"command\":[\"cargo\",\"test\",\"--no-run\"]},{\"ticket\":\"CB\",$SLOT,\"state\":\"running\",\"started\":$((now - 60)),\"pid\":$cb,$CARGO_BUILD},{\"ticket\":\"XT\",\"kind\":\"slot\",\"class\":\"dev\",\"key\":\"slot xcodebuild\",\"tool\":\"xcodebuild\",\"record\":null,\"state\":\"running\",\"started\":$((now - 60)),\"submitted\":800,\"pid\":$xt,\"command\":[\"xcodebuild\",\"test-without-building\"]}]"
   once "$sc"
-  within 1 gone "$ct"
-  within 3 gone "$xt"
-  snap r9 "$sc"
+  within 120 gone "$ct"
+  ct_gone_wait=$wait_outcome
+  within 120 gone "$xt"
+  snap r9 "$sc" ct_exec_wait="$ct_exec_wait" cb_exec_wait="$cb_exec_wait" xt_exec_wait="$xt_exec_wait" \
+    ct_gone_wait="$ct_gone_wait" xt_gone_wait="$wait_outcome"
   kill "$cb" 2>/dev/null
 }
 
@@ -599,21 +690,21 @@ sc_r11() {
   trap - EXIT
   local sc="$tmp/r11" lp now
   newsc "$sc"
-  lp="$(live_pid)"
+  read -r lp keep_exec_wait <<< "$(live_pid "$tmp/stub/keep" keep)"
   now="$(date +%s)"
   pyl mkjobs "$sc" "[{\"ticket\":\"AE\",\"state\":\"running\",\"started\":$now,\"submitted\":800,\"pid\":$lp}]"
   once "$sc"
-  snap r11 "$sc"
+  snap r11 "$sc" keep_exec_wait="$keep_exec_wait"
   kill "$lp" 2>/dev/null
 }
 
-# Adopted run jobs whose pid is gone: AA's log has the already-recorded line and its record is older than its start;
-# AR's log has the restamp line and its record was rewritten after its start.
+# Adopted run jobs whose pid is gone: AA's log has the already-recorded line and its record predates record_mtime;
+# AR's log has the restamp line and its record is newer than record_mtime.
 sc_r12() {
   trap - EXIT
   local sc="$tmp/r12" dp now
   newsc "$sc"
-  dp="$(dead_pid)"
+  read -r dp dead_wait <<< "$(dead_pid)"
   now="$(date +%s)"
   printf '{"result": "PASS", "exit": 0, "cpu_seconds": 1, "seconds": 1}\n' > "$sc/records/AA.json"
   printf '{"result": "PASS", "exit": 0, "cpu_seconds": 1, "seconds": 1}\n' > "$sc/records/AR.json"
@@ -631,7 +722,7 @@ sc_r12() {
     > "$sc/run/queue/AW.log"
   pyl mkjobs "$sc" "[{\"ticket\":\"AA\",\"state\":\"running\",\"started\":900,\"submitted\":800,\"pid\":$dp,\"record_mtime\":$((now + 100))},{\"ticket\":\"AR\",\"state\":\"running\",\"started\":900,\"submitted\":800,\"pid\":$dp,\"record_mtime\":$((now - 100))},{\"ticket\":\"AX\",\"state\":\"running\",\"started\":900,\"submitted\":800,\"pid\":$dp,\"record_mtime\":$((now + 100))},{\"ticket\":\"AW\",\"state\":\"running\",\"started\":900,\"submitted\":800,\"pid\":$dp,\"record_mtime\":$((now + 100))}]"
   once "$sc"
-  snap r12 "$sc"
+  snap r12 "$sc" dead_wait="$dead_wait"
 }
 
 # The build is the runner's parent: its stub starts a runner (once the scenario writes the go file), and the slot
@@ -644,13 +735,15 @@ sc_r10() {
   printf '#!/bin/sh\nwhile [ ! -e "%s" ]; do sleep 0.05; done\nenv -i PATH="%s" HOME="%s" CODETEAM_QUEUE_DIR="%s" CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=0 CODETEAM_BUILDQ_LOAD_FILE="%s" "%s" &\necho $! > "%s"\nwait\n' \
     "$sc/go" "$path" "$tmp" "$sc/run/queue" "$sc/load" "$runner" "$sc/rpid" > "$sc/cargo-host"
   chmod +x "$sc/cargo-host"
-  hp="$( ( "$sc/cargo-host" >/dev/null 2>&1 & echo $! ) )"
+  read -r hp host_exec_wait <<< "$(live_pid "$sc/cargo-host" cargo-host)"
   now="$(date +%s)"
   pyl mkjobs "$sc" "[{\"ticket\":\"HP\",$SLOT,\"state\":\"running\",\"started\":$((now - 60)),\"pid\":$hp,\"command\":[\"cargo\",\"test\"]},{\"ticket\":\"RJ\",\"submitted\":1001,\"sleep\":1}]"
   touch "$sc/go"
-  within 15 grep -q '"state": "done"' "$sc/run/queue/RJ.json"
-  within 3 gone "$hp"
-  snap r10 "$sc" rpid="$(cat "$sc/rpid" 2>/dev/null)"
+  within 120 grep -q '"state": "done"' "$sc/run/queue/RJ.json"
+  rj_done_wait=$wait_outcome
+  within 120 gone "$hp"
+  snap r10 "$sc" rpid="$(cat "$sc/rpid" 2>/dev/null)" host_exec_wait="$host_exec_wait" \
+    rj_done_wait="$rj_done_wait" host_gone_wait="$wait_outcome"
 }
 
 sc_r1 &
@@ -667,5 +760,6 @@ sc_r11 &
 sc_r12 &
 wait
 
+stage=checking
 pyl check "$tmp/snap"
 exit $?
