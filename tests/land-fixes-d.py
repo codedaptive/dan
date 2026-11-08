@@ -43,6 +43,8 @@ rec.write_text(json.dumps({"result": "FAIL"}))
 t("a record that says FAIL does not", not cl.records_pass(out))
 t("output naming no record does not", not cl.records_pass("FAIL something\n"))
 rec.write_text(json.dumps({"result": "PASS"}))
+t("a step with any output after its last record does not (Kong F-4)",
+  not cl.records_pass(out + "some later command's silent output\n"))
 t("a step that failed after its last record does not (Kong F-1)",
   not cl.records_pass(out + "make: *** [zone-test-one] Error 2\n"))
 
@@ -52,6 +54,12 @@ print("== a duplicate ruling number fails the gate (R-21)")
 t("distinct numbers pass", cl.duplicate_rulings(W) == [], cl.duplicate_rulings(W))
 (W / "docs" / "RULINGS.md").write_text("# Rulings\n\n## R-1. one\n\n## R-2. two\n\n## R-2. again\n")
 t("a number used twice is named", any("R-2" in x for x in cl.duplicate_rulings(W)), cl.duplicate_rulings(W))
+(W / "docs" / "RULINGS.md").write_text("## R-1. one\n")
+(W / "v2").mkdir()
+(W / "v2" / "DECISIONS.md").write_text("248. **a** x\n249. **b** y\n249. **c** z\n")
+t("a decision number used twice is named (Kong F-2)", any(x.startswith("249") for x in cl.duplicate_rulings(W)),
+  cl.duplicate_rulings(W))
+(W / "v2" / "DECISIONS.md").write_text("248. **a** x\n")
 
 print("== the union-log block keeps a team's own rules (#1891)")
 common = W / "git"

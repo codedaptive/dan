@@ -168,8 +168,8 @@ keep_awake = ["Backporter"]   # never ended for being idle, like the orchestrato
 [land]
 enabled = true   # switched on at the v5 move-over, 2026-11-08
 kong = "Kong"
-# Bob, 2026-11-07: push-checks (15 min of whole-repo scans) is not part of landing. Until moot scopes checks b, c and d
-# to the changed files, the landing gate runs no repo gate; a, e and h are replaced by the docs pass and the API delta.
+# Bob, 2026-11-07: push-checks out of landing; 2026-11-08 (D254): b, c and d back; a, e, h are the docs pass and the API
+# delta; f, g off.
 gates = "python3 scripts/push-checks.py --base {integration} --checks bcd"   # Bob, 2026-11-08: b, c, d back (shared-file leaks, public docs in step, raw SQLite opens; ~1 min); a, e, h are the docs pass and the API delta, f and g stay off (the API-change report replaces them)
 
 # The docs pass after each landing: version, date and changelog for governed docs the work order changed without

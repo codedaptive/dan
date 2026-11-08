@@ -714,6 +714,14 @@ def duplicate_rulings(tree):
     """Ruling numbers that head two entries of a RULINGS.md (R-21: the register is not union-merged, and a number is
     never used twice). An entry is a Markdown heading that starts with its number: '## R-12. ...'."""
     found = []
+    for f in Path(tree).glob("**/DECISIONS.md"):       # the union-merged decision logs: '249. **...' entries (Kong F-2)
+        if any(x in f.parts for x in (".git", "node_modules", "target", ".build", "_public")):
+            continue
+        try:
+            nums = re.findall(r"^(\d+)\. \*\*", f.read_text(errors="replace"), re.M)
+        except OSError:
+            continue
+        found += [f"{n} ({f.relative_to(tree)})" for n in sorted({n for n in nums if nums.count(n) > 1}, key=int)]
     for f in Path(tree).glob("**/RULINGS.md"):
         if any(x in f.parts for x in (".git", "node_modules", "target", ".build", "_public")):
             continue
@@ -733,8 +741,8 @@ def records_pass(text):
         return False
     # Nothing may have failed after the last record (Kong F-1: an `A && B` step whose B died before its record).
     after = text[text.rfind("; record "):].split("\n", 1)[1] if "\n" in text[text.rfind("; record "):] else ""
-    if re.search(r"(?i)\berror\b|\*\*\*|traceback|\bFAIL\b|timed out|killed", after):
-        return False
+    if after.strip():
+        return False                    # only blank lines may follow the last record (Kong F-4)
     for _, path in recs:
         try:
             if json.loads(Path(path).read_text()).get("result") != "PASS":
@@ -764,9 +772,6 @@ def gate(team, lt, zones, cls="land"):
     env = team_env(team)
     # The type check first and alone; then every reached zone's tests at once (the build queue decides how many run;
     # one build per worktree and port, so a zone's ports still queue behind each other); then the repo's gates.
-    dup = duplicate_rulings(lt)
-    if dup:
-        return False, [f"FAIL rulings register: ruling number used twice: {', '.join(dup)} (R-21)"]
     limit = float(team.c("step_timeout_s", 7200))   # a hung step fails the gate (codeteam's v2 tests deadlocked 26 min)
     for group in (steps, tests, after):
         t0 = time.time()
@@ -920,7 +925,11 @@ def land_batch(team, units, skip_review=False):
     zones_of = lambda upto: sorted({z for _, _, recs in stacked[:upto] for r in recs for z in r["reach"]})
     only_docs = all(f.endswith(tuple(team.c("docs_only_suffixes", [".md"]))) for _, _, recs in stacked
                     for r in recs for f in r.get("files", []))
-    ok, lines = (True, ["docs only: no build, no tests"]) if only_docs else gate(team, lt, zones_of(len(stacked)))
+    dup = duplicate_rulings(lt)
+    if dup:                             # docs-only batches too (Kong F-2): a register is docs
+        ok, lines = False, [f"FAIL numbered entry used twice: {', '.join(dup)} (R-21)"]
+    else:
+        ok, lines = (True, ["docs only: no build, no tests"]) if only_docs else gate(team, lt, zones_of(len(stacked)))
     if ok:
         finish(team, lt, base, stacked, marks, lines, skip_review)
         for _, _, recs in stacked:
