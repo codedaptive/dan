@@ -1,5 +1,7 @@
 # SPEC: branch flow v5 (2026-11-06). Approved with amendments A1-A6; phase 1 in build
 
+**As built: see `SPEC-branch-flow-v5.1.md` (2026-11-08).** This text is the approved 11-06 design; v5.1 records what the code does now.
+
 Supersedes v3 and v4.
 
 Two rules.

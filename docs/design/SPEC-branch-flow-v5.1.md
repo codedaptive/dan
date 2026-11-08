@@ -1,0 +1,230 @@
+# SPEC: branch flow v5.1, as built (2026-11-08)
+
+What `codeteam-land` does today, on the eight teams. It replaces nothing in v5's rules. It writes down everything
+built after the 11-06 spec (`SPEC-branch-flow-v5.md`, amendments A1-A6), which so far lived only in DECISIONS
+216-243, the code and its tests. Where this text and the 11-06 spec differ, this text describes the code.
+
+Two rules, unchanged.
+**A zone never receives work that has not landed.** The only way work reaches another zone is through integration.
+**Nothing counts as tested unless the landing tool tested it.** A lead's own test runs are for the lead.
+
+Program: `bin/codeteam-land <manifest> <command>`. Tests: `tests/land-flow.py`, `land-alpha.py`, `land-migrate.py`,
+`land-lab.py`, `land-docs.py`, `tests/zone-tool-guards.sh`. Operational record: `docs/design/v5-team-moves.md`.
+
+## 1. Team kinds
+
+| Kind | Manifest | Integration | Base |
+|---|---|---|---|
+| factory | default | `integration` (or `[land] integration`) | `base` (main, develop, develop/1.1.x); moves only by `promote` |
+| lab | `mode = "lab"` | the base branch itself | the same; a landing fast-forwards the base checkout in place |
+
+A lab landing keeps the orchestrator's uncommitted edits in other files of the base checkout (D225).
+
+State on 2026-11-08: aimodel and bench (lab); codeteam, forge, moot, tessera (factory) on v5. codegraph stays on v2
+(`[land] enabled = false`): its full suite still has one real failure. fulcrum is not moved (Bob's answer pending).
+
+## 2. Trees and folders
+
+```
+<repo>                       base checkout: the orchestrator's and designer's; never a lead's tree
+<root>/wo/<zone>/<wo>        a work order tree, branch wo/<zone>/<wo>, cut from integration's tip
+<root>/land/landing-tree     one per repo; checked out to integration's tip for each batch, under the lock
+<root>/land/validate         the full-suite clone (local tier); alphallm has its own for moot
+<root>/workcrews/<lane>      a coordinator's zone folder: ledger and notes, no code, not a checkout
+<root>/exchange/Kong         Kong's session folder;   <root>/integration/Nagatha  Nagatha's (no checkouts)
+```
+
+- No exchange, no standing lane worktrees (`codeteam-check-team` checks both).
+- `wo-cut` adds the worktree, clones the warm cache from the landing tree with `cp -c` (`cargo-target`, `target`,
+  `.build`, `node_modules`), runs `[land] prepare` when its key file changed (codegraph: `npm ci`, keyed on
+  `package-lock.json`), makes the manifest's `[root_links]` beside it, and seeds its CodeGraph index (D219, D227, D229).
+- Swift builds are not copied (SwiftPM ties a build to its folder): they warm through Xcode's compile cache
+  (`MOOT_SWIFT_XCODE=1`, `bin/swift-test-xcode`). forge: cut 2 s, warm 22 s (D243).
+- The WorktreeCreate hook cuts a lead's tree with `wo-cut` before any git check. A staff session's tree
+  (`--staff-as-orc`) gets the orchestrator's walls (D221).
+- A work order tree with no commit and no edit for `idle_hours` (6) gets `make zone-clean` once (D220).
+
+## 3. Life of a work order
+
+| # | Step | Who |
+|---|---|---|
+| 1 | `wo-cut <zone> <wo>`: the tree from integration's tip; a record in `land/wo/<wo>.json` | lead (through the hook) |
+| 2 | The work. The lead tests as it likes; those runs are not evidence | lead, coders |
+| 3 | `wo-pull <wo>` when the zone wants integration's newer landings: a merge, never a rebase | coordinator |
+| 4 | `land <wo> [--with <wo2>...]`: integration merged in first (a conflict returns at once); the walls checked (a file outside the zone refuses with the list; such a file goes to its zone as a work order of its own, paired with `--with`); the reach recorded; the API delta and interface notice (§6); Kong gets one review request | coordinator, tool |
+| 5 | `verdict <wo> land|back --reason` | Kong |
+| 6 | Its turn in the queue: the batch is stacked in the landing tree, one squash per work order, in queue order | tool |
+| 7 | The gate (§4), once on the batch | tool |
+| 8 | Pass: each squash goes onto integration with `Landed-By: codeteam land-one`, `refs/landed/<wo>`, a row in `landed.log`. Kong re-reviews only when integration moved on its files since the review | tool |
+| 9 | The docs pass (§7) when the work order changed governed docs; the full suite on the new tip (§8); every open tree in a reached zone told | tool |
+
+Exit codes: 2 conflict, 3 gate failed, 4 bounced back by Kong, 5 refused (walls, missing review, guard).
+
+## 4. The gate
+
+Runs in the landing tree on the merged batch. The environment is the team's (`team_env`): its `[env]`, codeteam's
+`zone.mk`, `CODETEAM_LANDING=1` (zone-tool's guards stand aside), `ZONE_CHECK=0`, `ZONE_JOB_WAIT=0` (the gate waits
+for its queued tests however long), and `TMPDIR=<root>/land/tmp/` like an agent's scratchpad (D239).
+
+| Step | What |
+|---|---|
+| type check | `[land] check` (`""` turns it off), else the repo's `make check`, else `cargo check --workspace --all-targets`, `swift build --build-tests` or `bin/py-syntax-check`, by what the repo is |
+| reached zones' tests | every zone whose reach contains a changed file (§5), each by `zone_tests` below, through the build queue's `land` class (first, guaranteed share 2) |
+| repo gates | `[land] gates`, else `make check-gates BASE=<integration>` when the repo has it; `""` turns them off (moot, until push-checks is scoped) |
+| docs only | a batch whose files all end in `docs_only_suffixes` (`.md`) runs no build and no tests |
+
+`zone_tests(zone)` (D238):
+- a lane with its own `test` runs that, once;
+- else `[land] test` (default `make --no-print-directory zone-test-one DIR={dir} CLASS={cls}`) per folder: every folder
+  of a path lane (its `path` plus its `owns`, D243); for an `owns`-only lane (`path = "."`), only owned folders that
+  are test roots (a package manifest, or a `tests`, `Tests` or `__tests__` folder);
+- `{dir}`, `{zone}`, `{cls}` are filled by plain replacement, so shell braces in a template survive;
+- a zone with no test folder runs nothing.
+
+Never in the gate: the full suite (Bob, 2026-11-07: a full build is too slow for the gate), a lead's records,
+`--untested`. A4's record closure is not built: no record answers in the gate.
+
+## 5. Reach, walls and interface
+
+- **Zones** come from the manifest's lanes: a path lane is its `path` plus its `owns`; a lane with `path = "."` is its
+  `owns`. A lane's own `<ZONE>_SPEC.md` and `<ZONE>_INTERFACE.md` are inside its walls (D231).
+- **Reach (phase 1):** a zone's folders plus every package they depend on by path (Cargo `path =`, `[patch]`,
+  Package.swift `path:`), followed through, plus `scripts/`. A changed file in no closure runs every zone.
+- **Interface notice (A1):** a changed declaration with callers outside the zone (CodeGraph blast plus a
+  declaration-line test) marks the work order interface; the affected zones get one notice. Phase 1 pairs the fixes by
+  hand with `land --with`. Arbitration is phase 2, not built.
+- **The guard** is a config hook (`hook.codeteam-land.*` → `<git common dir>/codeteam-land-guard`, a
+  `reference-transaction` hook), so it runs where a repo sets `core.hooksPath`. It admits a move of integration only
+  forward and only of landings, and a move of base only by `promote`; `[land] allow_committers` names direct
+  committers (codeteam's repo: `codeteam`). `install-hook` writes it (D225).
+
+## 6. The API delta (at queue time)
+
+Declarations on removed lines that no longer exist in the zone (CodeGraph query, `git grep -E` fallback with POSIX
+classes), changed declaration lines, and declarations the base lacks; a declaration moved within the zone is
+neither. It sets the docs bump (§7), rides Kong's review request, and never refuses (D231).
+
+## 7. The docs pass (after landing)
+
+`[land.docs] enabled = true`. Bookkeeping, never a gate (D231):
+- every governed doc (front matter `version:`) a work order changed without bumping gets PATCH;
+- the zone's SPEC and INTERFACE get MAJOR (API removed or changed) or MINOR (added), at one shared version;
+- date, and a changelog entry newest first (Kong's line or the title, plus the API delta);
+- `[land.docs] after` rebuilds published copies (moot: `make public-docs`);
+- the result lands as its own docs-only work order;
+- file references added to Markdown are checked for the file only (no line numbers); a missing one is told to the zone.
+
+## 8. The full suite, off the gate
+
+After each landing the newest tip is checked in the team's full-suite tier, and nothing waits for it.
+
+| Tier | Manifest | Where |
+|---|---|---|
+| alphallm (moot only) | `[land.alphallm]` host, path, suite, toolchain, keep, slow_ms, timeout_s | a clone of its own on alphallm, `~/bin/land-check` |
+| local (everyone else) | `[land.validate] local = true`, path, suite, toolchain, timeout_s; or nothing (default: `<root>/land/validate` running `codeteam-land <m> full-suite`) | a clone on this Mac, `.git/land-check` |
+
+- `alpha-install` makes the clone and installs land-check (by rename, so a running check keeps its copy).
+- The hash is pushed `--no-verify` to `refs/codeteam/check/<hash>` (a transport, not a product push).
+- land-check refuses on a toolchain mismatch (the `toolchain` commands' fingerprint, both sides).
+- It checks out with `-f`, cleans keeping build caches, `.codegraph`, `node_modules` and `keep`, and runs the suite.
+- It appends a row to `land/results.jsonl` and keeps the whole log in `~/land-check-logs/<hash>.log`.
+- Results watcher (in `queue-run`): pass marks the hash green (`land/green`); fail starts `alpha-bisect`, which
+  reverts the culprit as an approved landing and tells its zone, the orchestrator and Bob; any other result
+  (toolchain, error) is told and marks nothing. On its first run after a move it counts passes only (D242).
+- moot's suite runs every zone's test roots, carries on past a failure, and ends with `FAILED ZONES:`. Zones absent
+  on the commit and folders with no test root are skipped (D228, D235).
+- Slow-compile survey (alphallm): `slow_ms` warnings collected into `team-moot/land/slow-compile.md`; new sites are
+  told to Orc-Moot (D228).
+- `promote <hash>` moves base to a green hash only, by fast-forward (§12, open item 5).
+
+## 9. The queue
+
+| Rule | |
+|---|---|
+| one per repo | `land/queue/<timestamp>-<wo>.json`; `queue` lists it |
+| runner | `queue-run` under launchd (`service install`: `com.bob.codeteam-land.<team>`, KeepAlive); polls every `poll_s` (15); lands nothing while `team/HALTED` exists |
+| serial | one batch holds `land/lock` from stacking to landing |
+| batch (A3) | every waiting entry whose review is in, up to `batch_max` (8), gated once; a failed batch is bisected to the first failing entry, which is bounced; the rest are gated again |
+| `--with` (A6) | a set lands together or not at all |
+| order | by file name; `land-next <wo>` moves one to the front, `land-hold <wo>` parks one |
+| bounce | back to its lead with the record; queued again, it goes to the back |
+| Kong late | past `review_timeout_min` (30) the orchestrator and Bob are told once; the queue moves on |
+| Kong down | `land-one <wo> --skip-review`, the orchestrator's identity only; the gate still runs |
+| revert | `revert <wo>`: a work order with the landing reverted, landed like any other |
+
+## 10. Who does what
+
+| Who | v5 job | Role text |
+|---|---|---|
+| lead | one work order in its own tree | the catalog's request-lead (started by the coordinator) |
+| coordinator | the zone's work orders, from `workcrews/<lane>`: starts a lead per work order, queues it with `land`, pulls with `wo-pull`; the landing gate is its lane receipt, it runs none of its own | `roles/zone-land.md` |
+| Kong | `verdict` on every work order; in its session folder | `roles/assistants/kong-land.md` |
+| Nagatha | when the orchestrator asks: the changelogs (their only writer, from Kong's lines), then `promote` | `nagatha-land.md` |
+| Perkins (moot) | as Nagatha's partner | `perkins-land.md` |
+| orchestrator | routes; its own and the designer's edits land as `orc` work orders; `land-next`, `land-hold`, `--skip-review` | `LAND_ORC_BULLETS`, `landing_promotion` in `bin/codeteam` |
+
+v1/v2 `push-up`, `pull-down` and `integrate` refuse for a team with `[land] enabled = true`. No rendered v5 role
+file names push-up or pull-down; v2 teams' role files are unchanged (D221). Receipts by level (D234): request check
+by coders and leads; the landing gate is the lane receipt; the background full suite is the integration receipt.
+
+Process is team codeteam's. A team that needs a process change sends Orc-Codeteam one REQUEST (problem, evidence,
+cost); Orc-Codeteam brings it to Bob before any work (D231).
+
+## 11. Moving a team (`migrate`)
+
+Order: halt, `plan`, `check`, (retire the integration worktree), `adopt`, `lanes`, `requests`, `reverts`, `retire`,
+then `[land] enabled = true`, `install-hook`, `alpha-install`, `service install`, render the roles,
+`codeteam-check-team`. Script: `~/devlop/scratch/move-team.sh <team> [known-failing zones]`.
+
+| Step | What |
+|---|---|
+| `plan` | read-only counts: exchange vs integration, unpushed lane work, request worktrees, reverts, stashes |
+| `check` | the full suite on exchange's tip, in the team's tier |
+| `adopt` | integration := exchange's tip. Refuses when integration or base has a commit exchange lacks (merging it in must change nothing), and when the tip has no passing run. A tip whose only changes since a passing ancestor are docs counts as checked (D240). `--known-failing <zones> --reason` adopts a red run whose FAILED ZONES are all named, never marked green (D236) |
+| `lanes` | a lane's diff since its last merge with exchange becomes `v2-<lane>`, cut from integration with the lane merged in; a conflict is left mid-merge for its lead and the step refuses once; a rerun skips existing work orders |
+| `requests` | each v2 request worktree with work not on integration is registered as a work order in place; the rest are retired |
+| `reverts` | each `revert(<zone>): take <sha> off exchange` becomes `v2-reland-<zone>-<sha>`, the revert reverted, unlanded; conflicts left mid-revert (D233) |
+| `retire` | every stash kept as `refs/archive/v2/stash/<n>`; lane and exchange worktrees removed (dirty ones kept and listed); branches archived under `refs/archive/v2/` (D232) |
+
+A new team starts on v5 (`docs/new-team.md` §10a): no migrate.
+
+## 12. Manifest reference
+
+`[land]`: `enabled`, `integration`, `check`, `gates`, `test`, `prepare`, `prepare_key`, `batch_max`, `poll_s`,
+`review_timeout_min`, `idle_hours`, `interface`, `interface_timeout_s`, `codegraph`, `seed_index`,
+`docs_only_suffixes`, `allow_committers`, `guard_base`, `guard_ledger`, `revert_pattern`, `kong`, `orchestrator`,
+`notify`, `bob_notify`.
+`[land.docs]`: `enabled`, `after`.  `[land.validate]` / `[land.alphallm]`: `local`, `host`, `path`, `suite`,
+`toolchain`, `keep`, `slow_ms`, `remote_env`, `timeout_s`.
+Lanes: `path`, `owns`, `test`. Elsewhere: `[root_links]`, `[env]`, `mode`, `base`.
+
+## 13. Open items (from `team-codeteam/design/Designer-Codeteam/ledger/reports/codeteam-problems-2026-11-08.md`)
+
+| # | Item | State |
+|---|---|---|
+| 1 | Walls have two sources: the guard and each launch read `team/team.json`, which nothing keeps in step with the manifest (tessera stopped; codeteam's cli drifted) | fixed by hand per team; proposed: every render rewrites team.json's lanes from the manifest |
+| 2 | Messages a team addresses to `codeteam` stay in its own store | proposed: the sender's loop forwards them; one documented route both ways |
+| 3 | No `land-cancel` for a queued entry; no `wo-retire` for one work order | proposed |
+| 4 | Bisect blames without rerunning, including docs-only landings | proposed: rerun the suspect's parent once; never blame docs-only |
+| 5 | `promote` only fast-forwards, and the builder commits on codeteam's main | Bob's decision: the builder lands as `orc` work orders (recommended), or promote merges |
+| 6 | The toolchain fingerprint is hashed two ways (stdout+stderr vs the `2>&1` stream) | proposed: one stream both sides; forge's tier uses `xcodebuild -version` only meanwhile |
+| 7 | CodeGraph does not serve work order trees (coordinators start in a folder that is not a repo) | needs its own design |
+| 8 | A dead loop reports nothing | proposed: a watchdog outside the loop |
+| 9 | Hook tests can reach the live team | proposed: the harness clears every `CODETEAM_*` variable |
+| 10 | Disk: warm clones grow per tree | `idle_hours` cleanup; `wo-retire` |
+| 11 | Phase 2 (arbitration) and A4 (record closure) | not built |
+
+## 14. Decisions taken after 11-06 (flip any)
+
+| Decision | Alternative not taken | D |
+|---|---|---|
+| every team moves to v5; only moot uses alphallm, the rest a local clone | alphallm for all | 225 |
+| lab teams: base is integration, landed in place | a separate integration branch | 225 |
+| the guard is a config hook, guards base too, with named direct committers | a `.git/hooks` file (moot's hooksPath skips it) | 225 |
+| the docs pass and API delta replace moot's push-checks a, e, h; docs-only landings run nothing | keep them in the gate | 231 |
+| the gate runs each zone's test roots, a lane's own `test` when it has one | the template on every owned path | 238 |
+| the gate's TMPDIR is the team's, like an agent's | the system's /var/folders | 239 |
+| adopt accepts docs-only since a passing run; `--known-failing` only for named zones, never green | any red adopt; recheck after every docs commit | 236, 240 |
+| a path lane's owns are its zone | owns only for `path = "."` lanes | 243 |
+| the results watcher's first run counts passes only | replay every recorded run | 242 |
+| full suite never in the gate | full suite per landing | 234 |

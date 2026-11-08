@@ -116,7 +116,7 @@ Write the exact commands, per port, in the product notes' "Test calls" table, in
 
 ## 10a. Branch flow v5: every team lands (Bob, 2026-11-06)
 
-A new team starts on branch flow v5 (`docs/design/SPEC-branch-flow-v5.md`), never on exchange and push-up:
+A new team starts on branch flow v5 (`docs/design/SPEC-branch-flow-v5.md`; as built: `SPEC-branch-flow-v5.1.md`), never on exchange and push-up:
 
 - The manifest has `[land] enabled = true`, the zones, and a full-suite tier: `[land.validate]` with `local = true`,
   `path = "<worktree_root>/land/validate"` and the repo's whole suite as `suite` (moot alone uses alphallm,
