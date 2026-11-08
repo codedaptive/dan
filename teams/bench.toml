@@ -106,4 +106,5 @@ herdr_session = "codeteam"
 # Mac (`full-suite`, class full), the default tier.
 [land]
 enabled = true   # switched on 2026-11-08 at the move-over
-check = ""        # Rust and Python zones; the zones' own tests compile them
+# check: the default (a Python syntax check of the repo; cargo check where a Cargo.toml is at the root): every landing
+# compiles, also in a zone with no test folder (spec-vs-built review, 2026-11-08)
