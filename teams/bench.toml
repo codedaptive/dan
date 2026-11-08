@@ -108,3 +108,22 @@ herdr_session = "codeteam"
 enabled = true   # switched on 2026-11-08 at the move-over
 # check: the default (a Python syntax check of the repo; cargo check where a Cargo.toml is at the root): every landing
 # compiles, also in a zone with no test folder (spec-vs-built review, 2026-11-08)
+
+# Contract files (spec v5 §4; v5.1 §5): a change to one also runs its consumer zones' tests. From team-bench/design/Designer-Bench/ledger/reports/bench-contracts-2026-11-08.md (#1964); D257.
+[land.contracts]
+"docs-public/docs/specs/RESULTS_SPEC_*.csv" = ["harness"]
+"docs-public/docs/SEED_FORMAT.md" = ["harness"]
+"docs-public/docs/ESTATE_CONTRACT.md" = ["harness"]
+"docs-public/docs/BENCHMARK_ESTATES.md" = ["harness"]
+"docs-public/docs/BENCHMARK_PROTOCOL.md" = ["harness"]
+"docs-public/docs/specs/*_PROTOCOL.md" = ["harness"]
+"docs-public/docs/BENCHMARK_METHOD.md" = ["harness", "benchmarking"]
+"docs-public/docs/BENCHMARK_RUN_BOOK.md" = ["benchmarking", "artifactMaintenance"]
+"docs-public/docs/JUDGE_PHASE.md" = ["benchmarking"]
+"scripts/judge*" = ["benchmarking"]
+"harness-public/scripts/work-root.py" = ["benchmarking"]
+"harness-public/fixtures/lme_fixture_rg.json" = ["benchmarking"]
+"harness-public/Sources/mcp-benchmarker/ConvoMemSpecProtocol.swift" = ["benchmarking"]
+"configs/door/*.json" = ["benchmarking"]
+"configs/lane-weights/*.json" = ["benchmarking"]
+"debug-subsets/*.txt" = ["benchmarking"]

@@ -140,3 +140,27 @@ enabled = true   # switched on at the v5 move-over, 2026-11-08
 # runs at once there deadlocked on cargo's build-folder and package-cache locks (tessera stalled 10:21-14:05).
 test = "/usr/bin/lockf -k .cargo-gate.lock sh -c 'make --no-print-directory zone-test-one DIR={dir} CLASS={cls} && { [ ! -d {dir}/tests ] || make --no-print-directory zone-test-one DIR={dir}/tests CLASS={cls}; }'"
 
+# Contract files (spec v5 §4; v5.1 §5): a change to one also runs its consumer zones' tests. From team-tessera/design/Designer-Tessera/ledger/reports/land-contracts.md (#1959); D257.
+[land.contracts]
+"crates/store/src/schema/**" = ["sync", "tools", "resolve", "server", "orc", "parity"]
+"crates/builder/src/builder/builder_request*.rs" = ["server"]
+"crates/builder/src/builder/builder_reply.rs" = ["server"]
+"crates/builder/src/builder/builder_to_server*.rs" = ["server"]
+"crates/builder/src/builder/builder_push.rs" = ["server"]
+"crates/server-core/src/protocol/**" = ["tools", "orc", "parity"]
+"crates/shared/src/node.rs" = ["extract", "resolve", "store", "sync", "tools", "server", "parity"]
+"crates/shared/src/node_kind.rs" = ["extract", "resolve", "store", "sync", "tools", "server", "parity"]
+"crates/shared/src/edge.rs" = ["extract", "resolve", "store", "sync", "tools", "server", "parity"]
+"crates/shared/src/edge_kind.rs" = ["extract", "resolve", "store", "sync", "tools", "server", "parity"]
+"crates/shared/src/reference_kind.rs" = ["extract", "resolve", "store", "sync", "tools", "server", "parity"]
+"crates/shared/src/file_record.rs" = ["extract", "resolve", "store", "sync", "tools", "server", "parity"]
+"crates/shared/src/unresolved_reference.rs" = ["extract", "resolve", "store", "sync", "tools", "server", "parity"]
+"crates/shared/src/language.rs" = ["extract", "resolve", "store", "sync", "tools", "server", "parity"]
+"crates/shared/src/visibility.rs" = ["extract", "resolve", "store", "sync", "tools", "server", "parity"]
+"crates/shared/src/provenance.rs" = ["extract", "resolve", "store", "sync", "tools", "server", "parity"]
+"crates/shared/src/extraction_result.rs" = ["extract", "resolve", "store", "sync", "tools", "server", "parity"]
+"crates/shared/src/extraction_error.rs" = ["extract", "resolve", "store", "sync", "tools", "server", "parity"]
+"crates/host-lock/**" = ["sync"]
+"crates/kernel/**" = ["extract", "tools", "parity"]
+"kernel/**" = ["extract", "tools", "parity"]
+

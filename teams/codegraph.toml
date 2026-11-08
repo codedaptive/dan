@@ -107,6 +107,18 @@ enabled = true   # switched on at the v5 move-over, 2026-11-08
 check = "npx --no-install tsc --noEmit -p ."
 prepare = "npm ci --prefer-offline --no-audit --no-fund"   # node_modules in the landing tree and new trees (v2 symlinked a lane's)
 
+# Contract files (spec v5 §4; v5.1 §5): a change to one also runs its consumer zones' tests. From team-codegraph/design/Designer-Codegraph/ledger/reports/land-contracts.md (#1965); D257.
+[land.contracts]
+"src/extensions/host/api.ts" = ["queries", "resolution"]
+"src/extensions/host/registry.ts" = ["queries", "resolution"]
+"src/mcp/tools.ts" = ["queries", "resolution"]
+"src/bin/codegraph.ts" = ["queries", "resolution"]
+"src/extensions/host/server/tool-call.ts" = ["queries"]
+"src/extensions/host/server/session-scope.ts" = ["queries"]
+"src/db/schema.sql" = ["host", "queries", "resolution"]
+"src/db/migrations.ts" = ["host", "queries", "resolution"]
+"src/types.ts" = ["queries", "resolution"]
+
 [land.validate]
 local = true
 path = "~/devlop/team-codegraph/land/validate"

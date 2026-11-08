@@ -1318,3 +1318,14 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
     - pytest with --forked or xdist: these aren't in the lab venv, and pytest isn't how the lab runs its tests.
     - Fixing the `common` shadowing in the lab: that is aimodel's code and a larger change; the gate should run the tests as the lab does.
     - Waiting for the creator's `{root}` fix before landing: four landings are held now.
+257. **Contract files entered for five teams, 2026-11-08.** (Orc-Codeteam, on spec v5 §4 and v5.1 §5 (Bob's spec), once spec-gaps made `[land.contracts]` live in main ce62eb9. Each team's designer or orchestrator sent its list.) The entries are as written, owner zone left out:
+    - codeteam: `bin/codeteam` = [zone, v2] (Designer-Codeteam #1952).
+    - tessera: 21 entries (#1959). The shared-model row is one entry per file, and kernel is two globs.
+    - bench: 16 (#1964).
+    - codegraph: 9 (#1965).
+    - moot: 19 (#1966), without the three whole-tree scans its designer recommends leaving to the full suite.
+
+  A consumer that is not one of the team's lanes is ignored by the gate (v5.1 §5), so tessera's `orc` entries have no effect today. aimodel has none (#1956). Forge's eight wait for eventlog-2 to reach forge's integration (#1963). Not chosen:
+    - Five work orders, one per team: one batch of manifest data costs one gate run instead of five.
+    - Dropping consumers that aren't lanes: the lists are kept as their owners wrote them.
+    - Adding moot's tripwire scans: they would put MootProductIdentity and LocusKit (about 3,500 tests) into nearly every moot landing.
