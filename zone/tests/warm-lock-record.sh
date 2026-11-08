@@ -8,11 +8,12 @@
 # 3. A failed write (os.ftruncate and os.pwrite raise OSError) is swallowed: the hook exits 0, prints the
 #    worktree, and the warm still runs to "warm ended: 0".
 # 4. CODETEAM_WARM unset: no warm and no record; the hook exits 0 and prints the worktree.
+# 5. Scratch-repo snapshot comparisons report run-named additions, not unrelated additions.
 # slow: detached warms wait for release and their logs; each wait has a 120-second bound.
 # The scratch lane's stub `warm` writes its make's parent pid immediately, then holds for a release file.
 # Holding on the event, rather than sleeping, keeps it alive during the pid checks under load; nothing builds.
 # Session, Git and Python settings are cleared and HOME and Git config are isolated. Live-repo checks
-# detect matching per-run names and all added refs/worktrees; printed worktree paths are checked under scratch.
+# detect only per-run names: other lanes cut trees concurrently; printed worktree paths are checked under scratch.
 set -u
 for v in $(compgen -e); do
   case "$v" in CODETEAM_*|CT_*|GIT_*) unset "$v";; esac
@@ -88,21 +89,49 @@ call_hook() {
     env "$@" "$hook" > "$tmp/out$number" 2> "$tmp/err$number"
 }
 
-# Read-only toward the real repo: only team-codeteam cuts trees there, so an unrelated addition needs
-# a concurrent cut during these few seconds; the FAIL names every addition. Removals are not ours.
-# Check both commands independently so a failed Git read cannot look like an empty snapshot.
+# Check Git reads independently so a failed read cannot produce an empty snapshot.
+snapshot_repo() {
+  local repo="$1" prefix="$2" refs worktrees status=0
+  rm -f "$prefix-ref" "$prefix-worktree"
+  if refs="$(git -C "$repo" for-each-ref --format='%(refname)')"; then
+    printf '%s' "$refs" | LC_ALL=C sort > "$prefix-ref"
+  else
+    status=1
+  fi
+  if worktrees="$(git -C "$repo" worktree list --porcelain)"; then
+    printf '%s' "$worktrees" | awk '/^worktree / {sub(/^worktree /, ""); print}' | LC_ALL=C sort > "$prefix-worktree"
+  else
+    status=1
+  fi
+  return "$status"
+}
+
+# Print additions whose refname contains $id, or whose worktree's last path component contains $id.
+run_additions() {
+  local line name
+  while IFS= read -r line; do
+    name="$line"
+    [ "$1" = worktree ] && name="${line##*/}"
+    case "$name" in *"$id"*) printf '%s\n' "$line" ;; esac
+  done < <(LC_ALL=C comm -13 "$2" "$3")
+  return 0
+}
+
+# Read-only toward the real repo: check only names for this run, because other lanes cut trees there
+# concurrently. A worktree matches by its last path component, not by its parent folders.
+# Missing snapshot files fail separately so a failed Git read cannot look like an empty snapshot.
 live_snapshot() {
-  local stage="$1" refs worktrees
-  if refs="$(git -C /Users/bob/devlop/codeteam for-each-ref --format='%(refname)')"; then
-    printf '%s\n' "$refs" | LC_ALL=C sort > "$tmp/live-ref-$stage"
-    expect "$stage: live repo: no ref named for this run" "$(printf '%s\n' "$refs" | grep -F "$id" || true)" ""
+  local stage="$1" prefix="$tmp/live-$1"
+  snapshot_repo /Users/bob/devlop/codeteam "$prefix" || true
+  if [ -f "$prefix-ref" ]; then
+    expect "$stage: live repo: git for-each-ref succeeds" succeeded succeeded
+    expect "$stage: live repo: no ref named for this run" "$(run_additions ref /dev/null "$prefix-ref")" ""
   else
     expect "$stage: live repo: git for-each-ref succeeds" failed succeeded
   fi
-  if worktrees="$(git -C /Users/bob/devlop/codeteam worktree list --porcelain)"; then
-    printf '%s\n' "$worktrees" > "$tmp/live-porcelain-$stage"
-    printf '%s\n' "$worktrees" | awk '/^worktree / {sub(/^worktree /, ""); print}' | LC_ALL=C sort > "$tmp/live-worktree-$stage"
-    expect "$stage: live repo: no worktree named for this run" "$(printf '%s\n' "$worktrees" | grep -F "$id" || true)" ""
+  if [ -f "$prefix-worktree" ]; then
+    expect "$stage: live repo: git worktree list succeeds" succeeded succeeded
+    expect "$stage: live repo: no worktree named for this run" "$(run_additions worktree /dev/null "$prefix-worktree")" ""
   else
     expect "$stage: live repo: git worktree list succeeds" failed succeeded
   fi
@@ -198,10 +227,10 @@ touch "$PROBE/$id-w4.release"
 call_hook "$id-w5" 5 -u CODETEAM_WARM CODETEAM_SESSION=s1; rc5=$?
 live_snapshot after
 for kind in ref worktree; do
-  if [ -f "$tmp/live-$kind-before" ] && [ -f "$tmp/live-$kind-after" ]; then
+  if [ -f "$tmp/live-before-$kind" ] && [ -f "$tmp/live-after-$kind" ]; then
     while IFS= read -r added; do
-      expect "live repo: $kind added during the run: $added" added absent
-    done < <(LC_ALL=C comm -13 "$tmp/live-$kind-before" "$tmp/live-$kind-after")
+      expect "live repo: $kind named for this run added during the run: $added" added absent
+    done < <(run_additions "$kind" "$tmp/live-before-$kind" "$tmp/live-after-$kind")
   fi
 done
 
@@ -236,6 +265,22 @@ expect "check 4: hook prints the worktree" "$([ -d "$dest5" ] && echo yes)" yes
 under_tmp "check 4" "$dest5"
 expect "check 4: no lock record" "$([ -s "$(gitdir_of "$dest5")/codeteam-warm.lock" ] && echo written || echo none)" none
 expect "check 4: no warm log" "$([ -e "$(dirname "$dest5")/warm-$id-w5.log" ] && echo started || echo none)" none
+
+# Check 5: compare scratch snapshots with run-named and unrelated additions to test the filter.
+mkdir -p "$tmp/fake-repo" "$tmp/fake-wt"
+git -C "$tmp/fake-repo" init -q && git -C "$tmp/fake-repo" commit -q --allow-empty -m scratch \
+  || { echo "FAIL setup: fake repo"; exit 1; }
+snapshot_repo "$tmp/fake-repo" "$tmp/fake-before"; fake_before_rc=$?
+expect "check 5: before snapshot succeeds" "$fake_before_rc" 0
+git -C "$tmp/fake-repo" worktree add -q -b wo/cli/agent-unrelated "$tmp/fake-wt/agent-unrelated" && \
+  git -C "$tmp/fake-repo" worktree add -q -b "wo/zone/$id-leak" "$tmp/fake-wt/$id-leak" \
+  || { echo "FAIL setup: fake worktrees"; exit 1; }
+snapshot_repo "$tmp/fake-repo" "$tmp/fake-after"; fake_after_rc=$?
+expect "check 5: after snapshot succeeds" "$fake_after_rc" 0
+expect "check 5: an unrelated added ref is ignored, the run's is reported" \
+  "$(run_additions ref "$tmp/fake-before-ref" "$tmp/fake-after-ref")" "refs/heads/wo/zone/$id-leak"
+expect "check 5: an unrelated added worktree is ignored, the run's is reported" \
+  "$(run_additions worktree "$tmp/fake-before-worktree" "$tmp/fake-after-worktree")" "$tmp/fake-wt/$id-leak"
 
 if [ "$fail" -ne 0 ]; then
   printf 'warm-lock-record: FAIL: %s\n' "${failed_checks[@]}" >&2
