@@ -1493,8 +1493,17 @@ def cmd_migrate(team, a):
     if a.step == "adopt":
         if a.force_unchecked and os.environ.get("CODETEAM_LAND_DRYRUN") != "1":
             die("--force-unchecked is for the throwaway dry run only (CODETEAM_LAND_DRYRUN=1)")
+        known = None
         if not (a.force_unchecked or any(r["hash"] == ex_tip and r["result"] == "pass" for r in results(team))):
-            die(f"exchange's tip {ex_tip[:10]} has no passing full-suite run (migrate check); it is not adopted")
+            red = next((r for r in reversed(results(team)) if r["hash"] == ex_tip and r["result"] == "fail"), None)
+            failing = sorted(set(re.findall(r"FAILED ZONES:([^|]*)", (red or {}).get("tail", ""))[-1].split())) \
+                if red and "FAILED ZONES:" in red.get("tail", "") else []
+            allowed = set(a.known_failing or [])
+            if not (red and failing and allowed and set(failing) <= allowed):
+                die(f"exchange's tip {ex_tip[:10]} has no passing full-suite run (migrate check)"
+                    + (f"; failing: {' '.join(failing)}" if failing else "")
+                    + ("; --known-failing must name every failing zone" if allowed else "") + "; it is not adopted")
+            known = failing                          # Bob's named exception: adopted red, never marked green
         base_ref = team.m.get("base", "main")
         behind = list(dict.fromkeys(out(team.repo, "rev-list", "--no-merges", f"{ex}..{team.integration}").split() +
                                     out(team.repo, "rev-list", "--no-merges", f"{ex}..{base_ref}").split()))
@@ -1516,9 +1525,13 @@ def cmd_migrate(team, a):
             git(team.repo, "update-ref", f"refs/heads/{team.integration}", ex_tip)
         finally:
             (common / "codeteam-adopt").unlink(missing_ok=True)
-        with open(team.dir / "green", "a") as f:
-            f.write(ex_tip + "\n") if not a.force_unchecked else None
-        team.log({"time": now(), "adopt": ex_tip, "from": ex, "checked": not a.force_unchecked})
+        if not a.force_unchecked and not known:
+            with open(team.dir / "green", "a") as f:
+                f.write(ex_tip + "\n")
+        team.log({"time": now(), "adopt": ex_tip, "from": ex, "checked": not a.force_unchecked,
+                  "known_failing": known, "reason": a.reason})
+        if known:
+            print(f"adopted with known failures (not green; promote waits for a green run): {' '.join(known)}")
         print(f"integration is now {ex}'s tip {ex_tip[:10]}")
         return
     if a.step == "lanes":
@@ -1728,6 +1741,8 @@ def main(argv):
                                                                    "retire"))
     p.add_argument("--only", nargs="+", choices=("lane", "exchange", "integration", "done"))
     p.add_argument("--force-unchecked", action="store_true")
+    p.add_argument("--known-failing", nargs="+", help="adopt: zones Bob accepts as red at the move (each gets a work order)")
+    p.add_argument("--reason", default=None)
     a = ap.parse_args(argv)
     team = Team(a.manifest, create=not (a.cmd == "migrate" and a.step == "plan"))
     {"wo-cut": cmd_wo_cut, "wo-pull": cmd_wo_pull, "land": cmd_land, "verdict": cmd_verdict, "queue": cmd_queue,
