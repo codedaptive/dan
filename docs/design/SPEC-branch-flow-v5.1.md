@@ -87,7 +87,9 @@ Never in the gate: the full suite (Bob, 2026-11-07: a full build is too slow for
 ## 5. Reach, walls and interface
 
 - **Zones** come from the manifest's lanes: a path lane is its `path` plus its `owns`; a lane with `path = "."` is its
-  `owns`. A lane's own `<ZONE>_SPEC.md` and `<ZONE>_INTERFACE.md` are inside its walls (D231).
+  `owns`. A lane's reference docs are inside its walls: its own `<ZONE>_SPEC.md` and `<ZONE>_INTERFACE.md`, and every
+  reference doc the zone guard gives it (`lane_walls` `owns_doc`, `docs/_public` twins included), so landing and the
+  guard give a doc to the same zone (D231, D246).
 - **Reach (phase 1):** a zone's folders plus every package they depend on by path (Cargo `path =`, `[patch]`,
   Package.swift `path:`), followed through, plus `scripts/`. A changed file in no closure runs every zone.
 - **Interface notice (A1):** a changed declaration with callers outside the zone (CodeGraph blast plus a
@@ -108,7 +110,9 @@ neither. It sets the docs bump (§7), rides Kong's review request, and never ref
 
 `[land.docs] enabled = true`. Bookkeeping, never a gate (D231):
 - every governed doc (front matter `version:`) a work order changed without bumping gets PATCH;
-- the zone's SPEC and INTERFACE get MAJOR (API removed or changed) or MINOR (added), at one shared version;
+- the zone's SPEC and INTERFACE (its `<ZONE>_SPEC.md` and `<ZONE>_INTERFACE.md`, and the `*_SPEC.md` and
+  `*_INTERFACE.md` the zone guard gives it outside `docs/_public`; D246) get MAJOR (API removed or changed) or MINOR
+  (added), at one shared version;
 - date, and a changelog entry newest first (Kong's line or the title, plus the API delta);
 - `[land.docs] after` rebuilds published copies (moot: `make public-docs`);
 - the result lands as its own docs-only work order;
