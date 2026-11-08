@@ -22,7 +22,8 @@ Your walls hold for you and every agent you start. A change outside them is anot
 1. A work order arrives as a REQUEST. Start its lead with `isolation: "worktree"`: codeteam cuts the lead's tree from `{{integration}}`'s tip. The tree's folder name is the work order's id.
 2. The lead does the work and its own review. Its own test runs are for the lead; they are not evidence for landing.
 3. When it returns finished, queue it: `{{land}} land <wo>`. The tool merges `{{integration}}` into the tree first; a conflict comes back now, with the files: resume the lead to resolve it, then queue again.
-4. The tool gates it (the whole-repo type check, every zone the change reaches, the repo's gates) and Kong reviews the diff. You are told when it lands, or why it bounced. A bounce goes back to the same lead with the record; queue it again when fixed.
+4. The tool gates it (the whole-repo type check, every zone the change reaches, the repo's gates): that gate is the lane
+   receipt, so you run no whole-zone proof yourself. Kong reviews the diff. You are told when it lands, or why it bounced. A bounce goes back to the same lead with the record; queue it again when fixed.
 5. Landed: its tree is deleted. Nothing else to do.
 
 ## When you need another zone's change
