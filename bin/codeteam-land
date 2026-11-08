@@ -1895,8 +1895,23 @@ def guarded_refs(team):
     return refs
 
 
+UNION_LOGS = ("DECISIONS.md", "CHANGELOG.md", "RULINGS.md", "*_CHANGELOG.md")
+
+
+def install_union_logs(common):
+    """Append-only logs merge by union in every worktree (info/ is shared), so two work orders that each add an entry
+    never clash (Bob, 2026-11-08: codeteam's decisions log bounced six landings in a morning)."""
+    f = common / "info" / "attributes"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    text = f.read_text() if f.exists() else ""
+    if "codeteam: append-only logs" not in text:
+        f.write_text(text + "# codeteam: append-only logs merge by union, so two work orders adding entries never clash\n"
+                     + "".join(f"{p} merge=union\n" for p in UNION_LOGS))
+
+
 def cmd_install_hook(team, a):
     common = Path(out(team.repo, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    install_union_logs(common)
     h = common / "codeteam-land-guard"
     refs = guarded_refs(team)
     allowed = " ".join(team.c("allow_committers", []))

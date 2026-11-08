@@ -1,0 +1,17 @@
+#!/opt/homebrew/bin/python3 -u
+"""install-hook makes append-only logs merge by union in every worktree (2026-11-08). A throwaway repo."""
+import os, subprocess, sys, tempfile
+from pathlib import Path
+LAND = str(Path(__file__).resolve().parents[1] / "bin" / "codeteam-land")
+W = Path(tempfile.mkdtemp(prefix="land-union-")); R = W / "repo"; R.mkdir()
+def sh(c, cwd=R): return subprocess.run(c, shell=True, cwd=cwd, capture_output=True, text=True)
+sh("git init -q -b main && printf 'a\\n' > DECISIONS.md && git add -A && git -c user.email=t@t -c user.name=t commit -qm i && git branch integration")
+(W / "team.toml").write_text(f'repo = "{R}"\nintegration = "integration"\nworktree_root = "{W / "team"}"\n[[lanes]]\nname = "A"\npath = "A"\n[land]\ncheck = ""\n')
+subprocess.run([LAND, str(W / "team.toml"), "install-hook"], capture_output=True, env={k: v for k, v in os.environ.items() if not k.startswith("CODETEAM_")})
+sh(f"git worktree add -q -b x {W / 'x'} main")
+sh("echo b >> DECISIONS.md && git -c user.email=t@t -c user.name=t commit -qam b", cwd=W / "x")
+sh("git checkout -q -b y && echo c >> DECISIONS.md && git -c user.email=t@t -c user.name=t commit -qam c")
+r = sh("git -c user.email=t@t -c user.name=t merge -q --no-edit x")
+ok = r.returncode == 0 and (R / "DECISIONS.md").read_text().split() == ["a", "c", "b"]
+print(("  PASS " if ok else "  FAIL ") + "two entries added at the end in two worktrees merge without a clash", "" if ok else r.stdout + r.stderr)
+print("all passed" if ok else "1 failed"); sys.exit(0 if ok else 1)
