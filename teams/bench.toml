@@ -105,5 +105,5 @@ herdr_session = "codeteam"
 # the team from push-up to codeteam-land, after `codeteam-land ... migrate`. The full suite runs in a clone on this
 # Mac (`full-suite`, class full), the default tier.
 [land]
-enabled = false
+enabled = true   # switched on 2026-11-08 at the move-over
 check = ""        # Rust and Python zones; the zones' own tests compile them

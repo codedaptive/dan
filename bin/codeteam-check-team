@@ -140,7 +140,8 @@ def check(team):
         r = subprocess.run(["launchctl", "print", f"gui/{os.getuid()}/com.bob.codeteam-land.{team}"],
                            capture_output=True, text=True)
         say(r.returncode == 0, "v5: queue-run runs (launchd)", "codeteam-land <m> service install")
-        say(bool(land.get("alphallm") or land.get("validate")), "v5: a full-suite tier ([land.alphallm] or [land.validate])")
+        tier = "alphallm" if land.get("alphallm") else "validate" if land.get("validate") else "default local clone"
+        say(True, f"v5: full-suite tier: {tier}")
         integ = land.get("integration") or (m.get("base") if m.get("mode") == "lab" else m.get("integration", "integration"))
         holders = [l for l in git(repo, "worktree", "list", "--porcelain").split("\n\n") if f"branch refs/heads/{integ}" in l]
         say(all(f"worktree {repo}" in h for h in holders), f"v5: {integ} is checked out nowhere but the base checkout")
