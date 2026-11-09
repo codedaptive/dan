@@ -2279,8 +2279,9 @@ def landings(team):
 
 
 def results_watch(team):
-    """Each new alphallm result once: pass marks the hash green (promotable); fail starts the bisect; a toolchain
-    or error result is told to the orchestrator and Bob and marks nothing."""
+    """Each new alphallm result once: pass marks the hash green (promotable) and clears the
+    told mark; fail asks the orchestrator for a fix, once per set of failing lines, and undoes nothing (D280); a
+    toolchain or error result is told to the orchestrator and Bob and marks nothing."""
     seen_p = team.dir / "results.seen"
     first = not seen_p.exists()     # the runs before the move (migrate check): passes count, old reds are history
     seen = int(seen_p.read_text() or 0) if not first else 0
@@ -2291,17 +2292,12 @@ def results_watch(team):
         if res["result"] == "pass":
             with open(team.dir / "green", "a") as f:
                 f.write(res["hash"] + "\n")
-        elif res["result"] == "fail" and os.getloadavg()[0] > float(team.c("bisect_max_load", 40)):
-            # A red run on a machine this loaded is no evidence against a landing (#1983: codegraph's run collapsed at
-            # load ~100, 119 of 778 files reached). Nothing is bisected or reverted; the next landing's run tells.
-            team.notify(team.c("orchestrator", "orc"), "NOTE",
-                        f"full suite: {res['hash'][:10]} red at load {os.getloadavg()[0]:.0f}: not bisected; the next run tells")
+            (team.dir / "fail-forward.json").unlink(missing_ok=True)    # the next failure is told again (Kong F-3)
         elif res["result"] == "fail":
-            team.notify(team.c("orchestrator", "orc"), "NOTE",
-                        f"full suite: integration {res['hash'][:10]} fails; bisecting the landings since the last green")
-            tell_bob(team, f"codeteam {team.manifest.stem}: integration red", f"{res['hash'][:10]} fails the full suite; bisecting")
-            subprocess.Popen([sys.executable, __file__, str(team.manifest), "alpha-bisect", res["hash"]],
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            # Integration is private to the team: nothing that landed is undone. A failing full run becomes work to
+            # fix forward (Bob, 2026-11-09: "we don't roll back the slow code; it stays and a new mission is
+            # dispatched to fix it"). Told once per set of failing lines, so a run that fails the same way again is quiet.
+            fail_forward(team, res)
         else:
             msg = f"the full suite could not run on {res['hash'][:10]}: {res.get('detail', res['result'])}"
             team.notify(team.c("orchestrator", "orc"), "NOTE", msg)
@@ -2312,6 +2308,40 @@ def results_watch(team):
 def greens(team):
     p = team.dir / "green"
     return [l.strip() for l in p.read_text().splitlines() if l.strip()] if p.exists() else []
+
+
+def fail_forward(team, res):
+    """A failing full run on integration: one REQUEST to the orchestrator naming what failed and the work orders that
+    landed since the last passing run, to dispatch as a fix to the zones that own them. Nothing is undone."""
+    tail = (res.get("tail") or "").replace(" | ", "\n").splitlines()
+    failing = [x.strip() for x in tail if re.search(r"FAIL|failed|Error", x)][-8:] or [f"(no failing line in the run's last lines; run {res['hash'][:10]})"]
+    mark = team.dir / "fail-forward.json"
+    try:
+        told = json.loads(mark.read_text())
+    except (OSError, ValueError):
+        told = {}
+    if told.get("failing") == failing:
+        return
+    greens_ = greens(team)
+    last_green = greens_[-1] if greens_ else None
+    since = []
+    for line in (team.dir / "landed.log").read_text().splitlines() if (team.dir / "landed.log").exists() else []:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        h = row.get("hash")
+        if not h or (last_green and git(team.repo, "merge-base", "--is-ancestor", h, last_green,
+                                        check=False).returncode == 0):
+            continue
+        if git(team.repo, "merge-base", "--is-ancestor", h, res["hash"], check=False).returncode == 0:
+            since += [f"{w} (zone {row.get('zone')})" for w in row.get("wos", [])]
+    team.notify(team.c("orchestrator", "orc"), "REQUEST",
+                f"The full test run on integration {res['hash'][:10]} fails. Nothing is undone: dispatch a fix to the "
+                f"zone that owns it. Failing: {' / '.join(failing) or 'see ' + str(team.dir / 'results.jsonl')}. "
+                f"Landed since the last passing run{' ' + last_green[:10] if last_green else ''}: "
+                f"{', '.join(since[-20:]) or 'none recorded'}.")
+    mark.write_text(json.dumps({"hash": res["hash"], "failing": failing, "time": now()}, indent=1) + "\n")
 
 
 def cmd_alpha_bisect(team, args):

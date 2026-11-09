@@ -82,7 +82,6 @@ test = "true"
 gates = ""
 notify = "echo {{kind}} {{to}} {{text}} >> {W / 'notify.log'}"
 bob_notify = "true"
-bisect_max_load = 100000
 ''')
 land("install-hook")
 

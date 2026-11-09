@@ -84,7 +84,6 @@ worktree_root = "{W / 'team'}"
 name = "A"
 path = "A"
 [land]
-bisect_max_load = 100000   # the test machine's load is no reason to skip bisect here
 check = ""
 test = "true"
 gates = ""
@@ -118,19 +117,33 @@ t("promote takes the green hash to main", r.returncode == 0 and sh("git show mai
 r = land("promote", sh("git rev-parse integration~0").stdout.strip() + "0")
 t("promote refuses a hash that is not green", r.returncode == 5)
 
-print("== red: bisect and revert")
+print("== red: nothing is undone; the orchestrator is asked for a fix")
 wo("A", "r1", "A/value", "4"); land("queue-run", "--once")
 wait_for(lambda: len(results()) >= 2)
 land("queue-run", "--once")
 wo("A", "bad", "A/value", "60"); land("queue-run", "--once")
 t("a landing that breaks the full suite comes back red",
   wait_for(lambda: any(x["result"] == "fail" for x in results())), results())
-land("queue-run", "--once")                    # results-watch starts the bisect in the background
-t("the bisect names the culprit and queues its revert, already approved",
-  wait_for(lambda: "revert-bad:land" in land("queue").stdout, 300), land("queue").stdout)
-land("queue-run", "--once")
-t("the revert lands: integration is back to the last good value", integ("A/value") == "4", integ("A/value"))
-t("the culprit's zone and Bob were told", "bad broke integration" in notes() and "BOB" in notes())
+land("queue-run", "--once")                    # results-watch reads the red result
+t("nothing is reverted: the failing landing stays on integration", integ("A/value") == "60" and
+  "revert-bad" not in land("queue").stdout, (integ("A/value"), land("queue").stdout))
+t("the orchestrator is asked to dispatch a fix, naming the work order", wait_for(
+  lambda: "REQUEST" in notes() and "Nothing is undone" in notes() and "bad (zone A)" in notes(), 30), notes()[-600:])
+import importlib.machinery as _m, importlib.util as _u
+_ld = _m.SourceFileLoader("clw", LAND); _sp = _u.spec_from_loader("clw", _ld); clw = _u.module_from_spec(_sp)
+sys.modules["clw"] = clw; _ld.exec_module(clw)
+_team = clw.Team(str(W / "team.toml"))
+_sent = []
+_team.notify = lambda to, kind, text: _sent.append(text)
+_res = {"hash": sh("git rev-parse integration").stdout.strip(), "result": "fail", "tail": "FAIL tests A | x failed"}
+(LAND_DIR / "fail-forward.json").unlink(missing_ok=True)
+clw.fail_forward(_team, _res); clw.fail_forward(_team, _res)
+t("the same failure is asked for once", len(_sent) == 1, _sent)
+(LAND_DIR / "fail-forward.json").unlink()          # what a passing run does (results_watch)
+clw.fail_forward(_team, _res)
+t("after a passing run clears the mark, the same failure is asked for again (Kong F-3)", len(_sent) == 2, _sent)
+clw.fail_forward(_team, dict(_res, tail="nothing recognisable"))
+t("a failing run with no failing line in its last lines still sends a request", len(_sent) == 3, _sent)
 
 print("== toolchain")
 
@@ -165,7 +178,7 @@ print("== Kong late")
 wo("A", "late", "A/value", "5", review=False)
 time.sleep(4)
 land("queue-run", "--once")
-t("a review past the time limit is told to the orchestrator and Bob", "Kong has not answered on late" in notes())
+t("a review past the time limit is told to the orchestrator and Bob", "has not answered on late" in notes())
 
 print("== interface rule (A1)")
 loader = importlib.machinery.SourceFileLoader("cl", LAND)
