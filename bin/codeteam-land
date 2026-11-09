@@ -12,6 +12,8 @@ Nothing counts as tested unless this tool tested it: a lead's own runs are for t
   codeteam-land MANIFEST queue-run [--once]      land batches until stopped
   codeteam-land MANIFEST land-one WO [--skip-review]   land one entry now (--skip-review: orchestrator only)
   codeteam-land MANIFEST land-hold WO | land-next WO
+  codeteam-land MANIFEST fixes-base WO [--off]   the fix for a red integration: lands while the queue is stopped
+  codeteam-land MANIFEST base-clear              forget a red integration recorded by mistake
   codeteam-land MANIFEST revert WO               revert a landed work order, as a landing of its own
   codeteam-land MANIFEST install-hook            the reference-transaction hook guarding integration
 
@@ -542,6 +544,9 @@ def cmd_verdict(team, a):
 
 
 def cmd_queue(team, a):
+    red = base_red(team)
+    if red:
+        print(f"{team.integration} RED at {red['hash'][:10]} since {red['since']}: only fixes-base work orders land")
     es = entries(team)
     if not es:
         print("queue empty")
@@ -875,11 +880,14 @@ def default_check(lt):
 def ready_units(team, skip_review=False):
     """Queue entries ready to land, in order: not held, every review in and saying land (or skipped)."""
     units = []
+    red = base_red(team)
     for p in entries(team):
         e = json.loads(p.read_text())
         if e.get("hold"):
             continue
         recs = [team.wo(w) for w in e["wos"]]
+        if red and not any(r.get("fixes_base") for r in recs):
+            continue                    # integration itself is red: only its fix lands (base_red)
         verdicts = [review(team, w) for w in e["wos"]]
         if not skip_review and not all(v and v["verdict"] == "land" for v in verdicts):
             continue
@@ -892,6 +900,9 @@ def stale_review(team, lt_base, rec, v):
     if not v or not v.get("base"):
         return False
     moved = set(out(team.repo, "diff", "--name-only", v["base"], lt_base).splitlines())
+    # The append-only logs merge by union (install_union_logs): every work order appends to v2/DECISIONS.md, so one
+    # landing made every waiting review stale and Kong reviewed each again (2026-11-08: three reviews reset at 19:33).
+    moved = {f for f in moved if not any(fnmatch.fnmatch(Path(f).name, g) for g in UNION_LOGS)}
     return bool(moved & set(rec.get("files", [])))
 
 
@@ -939,6 +950,10 @@ def land_batch(team, units, skip_review=False):
             for r in recs:
                 results[r["wo"]] = 0
         return results
+    first = next((x for x in lines if x.startswith("FAIL ")), "")
+    if (not dup and not only_docs and first.startswith(("FAIL type check", "FAIL repo gates"))
+            and not any(r.get("fixes_base") for _, _, recs in stacked for r in recs) and check_base(team, lt, base)):
+        return results                  # integration was red before this batch: it stays queued, nobody is blamed
     # Bisect: the first prefix of the stack that fails names the culprit unit.
     lo, hi = 0, len(stacked) - 1                       # the unit at hi fails with everything before it
     fail_lines = lines
@@ -958,6 +973,91 @@ def land_batch(team, units, skip_review=False):
     if rest:
         results.update(land_batch(team, rest, skip_review))
     return results
+
+
+def base_red(team):
+    """The record of integration's own failure, while integration is still at the hash that failed; else None.
+    Bob, 2026-11-08: moot's integration failed its own type check, so every code landing failed all day and each
+    lead was told it was theirs."""
+    try:
+        d = json.loads((team.dir / "base-red.json").read_text())
+    except (OSError, ValueError):
+        return None
+    return d if d.get("hash") == out(team.repo, "rev-parse", team.integration) else None
+
+
+def check_base(team, lt, base):
+    """After a batch fails the type check or the repo gates: the same whole-repo steps on integration alone (no zone
+    tests). True when integration fails them too. Then the queue stops for everything but work orders marked as the
+    fix (`fixes-base WO`), and the orchestrator is told once per integration hash. Moving integration (the fix
+    landing) clears it."""
+    known = base_red(team)
+    if known and known["hash"] == base:
+        return True
+    okf = team.dir / "base-ok"                    # one check per integration hash, green or red
+    if okf.exists() and okf.read_text().strip() == base:
+        return False
+    git(lt, "reset", "-q", "--hard", base)
+    ok, lines = gate(team, lt, [])
+    if ok:
+        okf.write_text(base + "\n")
+        return False
+    if any("timed out after" in x for x in lines):
+        return False                    # a step killed under load says nothing about integration (Kong base-red F-1)
+    (team.dir / "base-red.json").write_text(json.dumps({"hash": base, "since": now(), "lines": lines}, indent=1) + "\n")
+    team.log({"time": now(), "base_red": base, "gate": lines[:30]})
+    team.notify(team.c("orchestrator", "orc"), "NOTE",
+                f"{team.integration} at {base[:10]} fails on its own, before any queued work: " + " / ".join(lines[:12]) +
+                f". The queue is stopped: nothing lands but a work order marked as the fix "
+                f"(codeteam-land {team.manifest} fixes-base WO; its builds go ahead of dev in the build queue). "
+                "Queued work stays queued and is not failed. A landing that moves integration clears this.")
+    return True
+
+
+def mark_class(tree, cls):
+    """The build queue class for a work order tree's own builds (zone-tool job submit and codeteam-slot read it
+    from the tree's git dir), and its queued dev jobs moved to it. None removes the mark."""
+    gd = Path(out(tree, "rev-parse", "--path-format=absolute", "--git-dir"))
+    f = gd / "codeteam-class"
+    if cls is None:
+        f.unlink(missing_ok=True)
+        return 0
+    f.write_text(cls + "\n")
+    q = Path(os.environ.get("CODETEAM_QUEUE_DIR") or HERE.parent / "run" / "queue")
+    moved = 0
+    for jf in q.glob("*.json"):
+        try:
+            j = json.loads(jf.read_text())
+        except (OSError, ValueError):
+            continue
+        if j.get("state") == "queued" and j.get("class") == "dev" and j.get("worktree") and \
+                Path(j["worktree"]).resolve() == Path(tree).resolve():
+            j["class"] = cls
+            tmp = jf.with_name(f".{jf.name}.tmp")
+            tmp.write_text(json.dumps(j))
+            os.replace(tmp, jf)
+            moved += 1
+    return moved
+
+
+def cmd_base_clear(team, a):
+    """Forget a red integration recorded by mistake (the orchestrator's call): the queue runs again, and the next
+    failing batch checks integration afresh."""
+    (team.dir / "base-red.json").unlink(missing_ok=True)
+    print(f"{team.integration}: not marked red")
+
+
+def cmd_fixes_base(team, a):
+    """Mark a work order as the fix for a red integration (or --off): it may land while the queue is stopped, and
+    its tree's builds run in class pre, ahead of every dev build."""
+    rec = team.wo(a.wo)
+    rec["fixes_base"] = not a.off
+    team.save_wo(rec)
+    moved = mark_class(rec["tree"], None if a.off else "pre") if Path(rec["tree"]).is_dir() else 0
+    red = base_red(team)
+    print(f"{a.wo}: {'not ' if a.off else ''}the fix for a red {team.integration}"
+          + (f"; {moved} queued builds moved ahead" if moved else "")
+          + ("" if red or a.off else f" ({team.integration} is not red now)"))
 
 
 def bounce(team, p, recs, code, lines):
@@ -2054,6 +2154,8 @@ def main(argv):
     p = sp.add_parser("land-one"); p.add_argument("wo"); p.add_argument("--skip-review", action="store_true")
     p = sp.add_parser("land-hold"); p.add_argument("wo")
     p = sp.add_parser("land-next"); p.add_argument("wo")
+    p = sp.add_parser("fixes-base"); p.add_argument("wo"); p.add_argument("--off", action="store_true")
+    sp.add_parser("base-clear")
     p = sp.add_parser("land-cancel"); p.add_argument("wo"); p.add_argument("--reason", default=None)
     p = sp.add_parser("wo-retire"); p.add_argument("wo"); p.add_argument("--force", action="store_true")
     p.add_argument("--reason", default=None)
@@ -2073,7 +2175,7 @@ def main(argv):
     a = ap.parse_args(argv)
     team = Team(a.manifest, create=not (a.cmd == "migrate" and a.step == "plan"))
     {"wo-cut": cmd_wo_cut, "wo-pull": cmd_wo_pull, "land": cmd_land, "verdict": cmd_verdict, "queue": cmd_queue,
-     "queue-run": cmd_queue_run, "land-one": cmd_land_one, "land-hold": cmd_land_hold, "land-next": cmd_land_next,
+     "queue-run": cmd_queue_run, "land-one": cmd_land_one, "land-hold": cmd_land_hold, "land-next": cmd_land_next, "fixes-base": cmd_fixes_base, "base-clear": cmd_base_clear,
      "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire,
      "revert": cmd_revert, "install-hook": cmd_install_hook, "alpha-install": cmd_alpha_install,
      "alpha-run": cmd_alpha_run, "alpha-bisect": cmd_alpha_bisect, "promote": cmd_promote, "migrate": cmd_migrate, "service": cmd_service,
