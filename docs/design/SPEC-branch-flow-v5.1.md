@@ -1,4 +1,4 @@
-# SPEC: branch flow v5.1, as built (2026-11-08)
+# SPEC: branch flow v5.1, as built (2026-11-08, through D272 on 2026-11-09)
 
 What `codeteam-land` does today, on the eight teams. It replaces one of v5's rules, by Bob's decision: a work order waits for Kong's verdict only when it is one of
 the blocking kinds in §4 (review after landing, D272). Otherwise it replaces nothing in v5's rules. It writes down everything
@@ -61,7 +61,7 @@ fulcrum is not moved (Bob: later).
 | 1 | `wo-cut <zone> <wo>`: the tree from integration's tip; a record in `land/wo/<wo>.json` | lead (through the hook) |
 | 2 | The work. The lead tests as it likes; those runs are not evidence | lead, coders |
 | 3 | `wo-pull <wo>` when the zone wants integration's newer landings: a merge, never a rebase | coordinator |
-| 4 | `land <wo> [--with <wo2>...]`: integration merged in first (a conflict returns at once); the walls checked (a file outside the work order's own zone refuses with the list, whatever other zones also cover it, D253; such a file goes to its zone as a work order of its own, paired with `--with`); the reach recorded; the API delta and interface notice (§6); the work order is marked blocking or not (§4, Review). A blocking one sends Kong one review request, and a security path sends Perkins one too where the team has him; `land` prints why it waits. `--feature <name>` tags its feature, and `--fixes <id>` names the findings it fixes | coordinator, tool |
+| 4 | `land <wo> [--with <wo2>...]`: integration merged in first (a conflict returns at once); the walls checked (a file outside the work order's own zone refuses with the list, whatever other zones also cover it, D253; such a file goes to its zone as a work order of its own, paired with `--with`); the reach recorded; the API delta and interface notice (§6); the work order is marked blocking or not (§4, Review). A blocking one sends Kong one review request, and a security path sends Perkins one too where the team has Perkins; `land` prints why it waits. `--feature <name>` tags its feature, and `--fixes <id>` names the findings it fixes | coordinator, tool |
 | 5 | `verdict <wo> land|back --reason`, for a blocking work order only | Kong (and Perkins, `CODETEAM_SESSION=Perkins`) |
 | 6 | Its turn in the queue: the batch is stacked in the landing tree, one squash per work order, in queue order | tool |
 | 7 | The gate (§4), once on the batch | tool |
@@ -137,7 +137,7 @@ Bob approved review after landing, with five conditions (D272; interface: `docs/
   REQUEST per set of features started together, naming each feature, round, work order (zone, hash, reviewed before
   landing or landed on the gate) and its findings file. Nagatha's adds `layers --feature` and `results.jsonl`; Kong's
   asks for the changelog lines. A round whose work orders Kong all cleared before landing is marked reviewed by Kong
-  and not sent to him.
+  and not sent to Kong.
 - **Findings.** `land/findings/<feature>.json`, written only through the commands (§9). Every finding names landed work
   orders of its feature (`--wo`, required). Each new one sends the orchestrator a `FIX-FORWARD <id> | zone ...`
   REQUEST; it goes to `Coord-<zone>` as a work order, never to a lead, and lands with `land <wo> --fixes <id>`, which
