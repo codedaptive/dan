@@ -1,15 +1,16 @@
 # SPEC: branch flow v5.1, as built (2026-11-08)
 
-What `codeteam-land` does today, on the eight teams. It replaces nothing in v5's rules. It writes down everything
+What `codeteam-land` does today, on the eight teams. It replaces one of v5's rules, by Bob's decision: a work order waits for Kong's verdict only when it is one of
+the blocking kinds in §4 (review after landing, D272). Otherwise it replaces nothing in v5's rules. It writes down everything
 built after the 11-06 spec (`SPEC-branch-flow-v5.md`, amendments A1-A6), which so far lived only in DECISIONS
-216-267, the code and its tests. Where this text and the 11-06 spec differ, this text describes the code.
+216-272, the code and its tests. Where this text and the 11-06 spec differ, this text describes the code.
 
 Two rules, unchanged.
 **A zone never receives work that has not landed.** The only way work reaches another zone is through integration.
 **Nothing counts as tested unless the landing tool tested it.** A lead's own test runs are for the lead.
 
 Program: `bin/codeteam-land <manifest> <command>`. Tests: `tests/land-flow.py`, `land-alpha.py`, `land-migrate.py`,
-`land-lab.py`, `land-docs.py`, `land-fixes.py`, `land-fixes-b.py`, `land-fixes-c.py`, `land-fixes-d.py`, `land-contracts.py`, `land-env.py`, `land-base-red.py`, `tests/zone-tool-guards.sh`. Operational record: `docs/design/v5-team-moves.md`.
+`land-lab.py`, `land-docs.py`, `land-fixes.py`, `land-fixes-b.py`, `land-fixes-c.py`, `land-fixes-d.py`, `land-contracts.py`, `land-env.py`, `land-base-red.py`, `review-after-landing.py`, `tests/zone-tool-guards.sh`. Operational record: `docs/design/v5-team-moves.md`.
 
 ## 1. Team kinds
 
@@ -60,12 +61,12 @@ fulcrum is not moved (Bob: later).
 | 1 | `wo-cut <zone> <wo>`: the tree from integration's tip; a record in `land/wo/<wo>.json` | lead (through the hook) |
 | 2 | The work. The lead tests as it likes; those runs are not evidence | lead, coders |
 | 3 | `wo-pull <wo>` when the zone wants integration's newer landings: a merge, never a rebase | coordinator |
-| 4 | `land <wo> [--with <wo2>...]`: integration merged in first (a conflict returns at once); the walls checked (a file outside the work order's own zone refuses with the list, whatever other zones also cover it, D253; such a file goes to its zone as a work order of its own, paired with `--with`); the reach recorded; the API delta and interface notice (§6); Kong gets one review request | coordinator, tool |
-| 5 | `verdict <wo> land|back --reason` | Kong |
+| 4 | `land <wo> [--with <wo2>...]`: integration merged in first (a conflict returns at once); the walls checked (a file outside the work order's own zone refuses with the list, whatever other zones also cover it, D253; such a file goes to its zone as a work order of its own, paired with `--with`); the reach recorded; the API delta and interface notice (§6); the work order is marked blocking or not (§4, Review). A blocking one sends Kong one review request, and a security path sends Perkins one too where the team has him; `land` prints why it waits. `--feature <name>` tags its feature, and `--fixes <id>` names the findings it fixes | coordinator, tool |
+| 5 | `verdict <wo> land|back --reason`, for a blocking work order only | Kong (and Perkins, `CODETEAM_SESSION=Perkins`) |
 | 6 | Its turn in the queue: the batch is stacked in the landing tree, one squash per work order, in queue order | tool |
 | 7 | The gate (§4), once on the batch | tool |
-| 8 | Pass: each squash goes onto integration with `Landed-By: codeteam land-one`, `refs/landed/<wo>`, a row in `landed.log`. Kong re-reviews only when integration moved on its files since the review, not counting the append-only logs in `UNION_LOGS` (D263) | tool |
-| 9 | The docs pass (§7) when the work order changed governed docs; the full suite on the new tip (§8); each reached zone that has a work order open is told, and no other (D253) | tool |
+| 8 | Pass: each squash goes onto integration with `Landed-By: codeteam land-one`, `refs/landed/<wo>`, a row in `landed.log`. For a blocking work order, Kong re-reviews only when integration moved on its files since the review, not counting the append-only logs in `UNION_LOGS` (D263) | tool |
+| 9 | The docs pass (§7) when the work order changed governed docs; the full suite on the new tip (§8); each reached zone that has a work order open is told, and no other (D253); the findings it fixes are closed; it joins its feature, and a feature now complete is sent for review after landing (§4) | tool |
 
 Exit codes: 2 conflict, 3 gate failed, 4 bounced back by Kong, 5 refused (walls, missing review, guard).
 
@@ -114,6 +115,42 @@ D253):
 A DIR that is one test file is not a whole run. Work order trees (`/wo/`) share request trees' cap on whole runs per
 DIR (`ZONE_WHOLE_BUDGET`, 4, plus grants).
 
+### Review: before or after landing (D272)
+
+Bob approved review after landing, with five conditions (D272; interface: `docs/design/review-after-landing.md`).
+- **Blocking.** A work order lands on the gate alone unless it is blocking: it changes a file that is not a document,
+  and either the interface or API check could not run (no CodeGraph index, a timeout, no answer), or it has an
+  interface change (§5), public API removed or changed (§6), a contract file (§5), a security path or a data format
+  or migration path. A blocking one needs Kong's `land`, and for a security path Perkins's too
+  (`reviews/<wo>.<who>.json`). A documents-only work order never blocks.
+- Path matches are case-insensitive globs on the changed files that are not documents. Security: `*crypt*`,
+  `*keychain*`, `*/auth/*`, `*secret*`, `*sandbox*`, `*permission*`, `*credential*`, `*entitlements*`,
+  `*/security/*`, `*codesign*`. Formats: `*migration*`, `*migrate*`, `*schema*`, `*.sql`, `*.proto`, `*/wire/*`,
+  `*fileformat*`, `*/formats/*`. A team adds its own in `[land.review_after] security` / `formats`.
+- Forward only: a work order queued before this went live has no `review` field and still needs Kong's verdict.
+- **Features.** A work order's feature is its tag (`wo-tag <wo> --feature <name>`, or `land --feature`); an untagged
+  one is a feature of one, reviewed as soon as it lands. A tagged feature is reviewed when none of its work orders is
+  open and either `feature-done <name>` was said or its last landing is `feature_wait_hours` (4) old; the runner checks
+  every minute. A work order landing after its feature's review starts the next round. Docs and revert work orders
+  join no feature.
+- **Owners.** Kong always; Perkins and Nagatha where the team has them (`[land.review_after] owners`). Each gets one
+  REQUEST per set of features started together, naming each feature, round, work order (zone, hash, reviewed before
+  landing or landed on the gate) and its findings file. Nagatha's adds `layers --feature` and `results.jsonl`; Kong's
+  asks for the changelog lines. A round whose work orders Kong all cleared before landing is marked reviewed by Kong
+  and not sent to him.
+- **Findings.** `land/findings/<feature>.json`, written only through the commands (§9). Every finding names landed work
+  orders of its feature (`--wo`, required). Each new one sends the orchestrator a `FIX-FORWARD <id> | zone ...`
+  REQUEST; it goes to `Coord-<zone>` as a work order, never to a lead, and lands with `land <wo> --fixes <id>`, which
+  closes the finding. One that is not real the orchestrator drops (`finding-drop <id> --reason`).
+- **Layers.** `[layers] order`, lowest first (moot: `packages/libs`, `packages/kits`, `packages/apple`, `apps`).
+  `layers` lists each path dependency (Package.swift `.package(path:)`, Cargo `path =`) that points to a higher layer,
+  exit 1 when there is one; `--feature` lists only those the feature's round introduced. Nagatha files each as a
+  `layer` finding.
+- **Landed first time.** `first-time` reports, per landed work order (not `docs-` or `revert-`), whether it landed
+  with no gate failure and no review sent back, then had no finding (not dropped) and no revert within
+  `first_time_days` (7); `pending` until then. `landed.log` rows carry `feature`, `blocking`, `fixes`, and `review`
+  `after` for one landed on the gate.
+
 ## 5. Reach, walls and interface
 
 - **Zones** come from the manifest's lanes: a path lane is its `path` plus its `owns`; a lane with `path = "."` is its
@@ -151,7 +188,8 @@ DIR (`ZONE_WHOLE_BUDGET`, 4, plus grants).
 
 Declarations on removed lines that no longer exist in the zone (CodeGraph query, `git grep -E` fallback with POSIX
 classes), changed declaration lines, and declarations the base lacks; a declaration moved within the zone is
-neither. It sets the docs bump (§7), rides Kong's review request, and never refuses (D231).
+neither. It sets the docs bump (§7), rides Kong's review request when there is one, and never refuses by itself; removed or changed API, or an API check
+that could not run, makes the work order blocking (§4) (D231).
 
 ## 7. The docs pass (after landing)
 
@@ -160,7 +198,9 @@ neither. It sets the docs bump (§7), rides Kong's review request, and never ref
 - the zone's SPEC and INTERFACE (its `<ZONE>_SPEC.md` and `<ZONE>_INTERFACE.md`, and the `*_SPEC.md` and
   `*_INTERFACE.md` the zone guard gives it outside `docs/_public`; D246) get MAJOR (API removed or changed) or MINOR
   (added), at one shared version;
-- date, and a changelog entry newest first (Kong's line or the title, plus the API delta);
+- date, and a changelog entry newest first (Kong's line for a work order reviewed before landing; the title for one landed on the gate, with Kong's line
+  added under it at `reviewed` as one docs work order `docs-kong-<feature>-<round>`, which a failed queue leaves to be
+  retired and cut again at the next `reviewed`; plus the API delta);
 - `[land.docs] after` rebuilds published copies (moot: `make public-docs`);
 - the result lands as its own docs-only work order;
 - file references added to Markdown are checked for the file only (no line numbers); a missing one is told to the zone.
@@ -207,15 +247,18 @@ After each landing the newest tip is checked in the team's full-suite tier, and 
 | runner | `queue-run` under launchd (`service install`: `com.bob.codeteam-land.<team>`, KeepAlive, ProcessType Standard, D250); polls every `poll_s` (15); lands nothing while `team/HALTED` exists |
 | notices | to zones, the orchestrator and Bob: started and not waited for, so a slow one never stops the runner (D246) |
 | serial | one batch holds `land/lock` from stacking to landing |
-| batch (A3) | every waiting entry whose review is in, up to `batch_max` (8), gated once; a failed batch is bisected to the first failing entry, which is bounced; the rest are gated again. Not while integration itself is red (next row) |
+| batch (A3) | every waiting entry that needs no review before landing, or whose review is in, up to `batch_max` (8), gated once; a failed batch is bisected to the first failing entry, which is bounced; the rest are gated again. Not while integration itself is red (next row) |
 | red integration | when a batch's first failing step is the type check or the repo gates, those steps run on integration alone, once per integration hash (`land/base-ok` keeps a green one). This does not apply to a docs-only batch, a duplicate-number failure, or a batch holding the fix. If integration fails too, and not by a timeout, the batch stays queued and nobody is blamed. `land/base-red.json` records the failure, the orchestrator is told once, `queue` shows RED, and only entries holding a work order marked `fixes-base` land. Moving integration clears it. Not covered: a red found only by zone tests, which are not rerun on integration alone (D263) |
 | fix | `fixes-base <wo> [--off]`: the work order lands while integration is red. Its tree's builds run in build-queue class `pre`, ahead of every `dev` build: `codeteam-class` in its git dir is read by zone-tool `job submit` and codeteam-slot, and its queued dev jobs are moved (D263) |
 | base-clear | `base-clear` forgets a red recorded by mistake; the next failing batch checks integration again (D263) |
 | `--with` (A6) | a set lands together or not at all |
 | order | by file name; `land-next <wo>` moves one to the front, `land-hold <wo>` parks one |
 | bounce | back to its lead with the record; queued again, it goes to the back |
-| Kong late | past `review_timeout_min` (30) the orchestrator and Bob are told once; the queue moves on |
+| Kong late | past `review_timeout_min` (30) with a blocking work order unanswered, the orchestrator and Bob are told once; the queue moves on |
 | Kong down | `land-one <wo> --skip-review`, the orchestrator's identity only; the gate still runs |
+| features | `wo-tag <wo> --feature <name> [--fixes <id>]`, `land <wo> --feature <name> [--fixes <id>]`, `feature-done <name>` (§4, Review) |
+| findings | `finding <feature> --wo <wo> [--wo ...] --zone --where <file:line> --severity 1\|2\|3 --kind spec\|architecture\|boundary\|layer\|security\|test\|comment\|other --what [--belongs]`, or `--same-as <id>`; `findings [<feature>] [--open] [--zone <zone>] [--json]`; `finding-drop <id> --reason`; `reviewed <feature>`; each run with `CODETEAM_SESSION` set |
+| reports | `first-time [--days N] [--since <iso>] [--json]`; `layers [--ref <ref>] [--feature <feature>] [--json]` |
 | revert | `revert <wo>`: a work order with the landing reverted, landed like any other |
 | cancel | `land-cancel <wo> [--reason]`: out of the queue, under the lock; the work order stays and its zone is told (D247) |
 | retire | `wo-retire <wo> [--force] [--reason]`: the tree removed, the branch kept as `refs/archive/wo/<wo>`, the record as `<wo>.retired.json`; refused while queued, and for a tree with uncommitted changes (untracked files included) unless `--force` (D247) |
@@ -226,11 +269,11 @@ After each landing the newest tip is checked in the team's full-suite tier, and 
 | Who | v5 job | Role text |
 |---|---|---|
 | lead | one work order in its own tree | the catalog's request-lead (started by the coordinator) |
-| coordinator | the zone's work orders, from `workcrews/<lane>`: starts a lead per work order, queues it with `land`, pulls with `wo-pull`; the landing gate is its lane receipt, it runs none of its own | `roles/zone-land.md` |
-| Kong | `verdict` on every work order; in its session folder | `roles/assistants/kong-land.md` |
-| Nagatha | when the orchestrator asks: the changelogs (their only writer, from Kong's lines), then `promote` | `nagatha-land.md` |
-| Perkins (moot) | as Nagatha's partner | `perkins-land.md` |
-| orchestrator | routes; its own and the designer's edits land as `orc` work orders; `land-next`, `land-hold`, `--skip-review` | `LAND_ORC_BULLETS`, `landing_promotion` in `bin/codeteam` |
+| coordinator | the zone's work orders, from `workcrews/<lane>`: starts a lead per work order, queues it with `land`, pulls with `wo-pull`; the landing gate is its lane receipt, it runs none of its own; tags features (`--feature`), says `feature-done`, lists its zone's open findings (`findings --open --zone`), queues fix-forwards with `--fixes` | `roles/zone-land.md` |
+| Kong | `verdict` on blocking work orders (§4); reviews each feature after it lands, files findings, writes the changelog lines, runs `reviewed`; in its session folder | `roles/assistants/kong-land.md` |
+| Nagatha | reviews each feature after it lands, with `layers --feature` and the full-suite results; when the orchestrator asks: the changelogs (their only writer, from Kong's lines), then `promote` | `nagatha-land.md` |
+| Perkins (moot) | `verdict` with Kong on a security path; reviews each feature after it lands; as Nagatha's partner | `perkins-land.md` |
+| orchestrator | routes, each FIX-FORWARD to `Coord-<zone>`; `finding-drop`; its own and the designer's edits land as `orc` work orders; `land-next`, `land-hold`, `--skip-review` | `LAND_ORC_BULLETS`, `landing_promotion` in `bin/codeteam` |
 
 v1/v2 `push-up`, `pull-down` and `integrate` refuse for a team with `[land] enabled = true`. No rendered v5 role
 file names push-up or pull-down; v2 teams' role files are unchanged (D221). Receipts by level (D234): request check
@@ -273,7 +316,8 @@ A new team starts on v5 (`docs/new-team.md` §10a): no migrate.
 `notify`, `bob_notify`.
 `[land.docs]`: `enabled`, `after`.  `[land.validate]` / `[land.alphallm]`: `local`, `host`, `path`, `suite`,
 `toolchain`, `keep`, `slow_ms`, `remote_env`, `timeout_s`.  `[land.contracts]`: `"<path or glob>" = ["<zone>", ...]`
-(§5).
+(§5).  `[land.review_after]`: `enabled` (true), `first_time_days` (7), `feature_wait_hours` (4), `security`, `formats`,
+`owners`, `perkins` (§4, Review).  `[layers]`: `order`.
 Lanes: `path`, `owns`, `test`. Elsewhere: `[root_links]`, `[env]`, `mode`, `base`.
 
 ## 13. Open items (from `team-codeteam/design/Designer-Codeteam/ledger/reports/codeteam-problems-2026-11-08.md`)
@@ -294,6 +338,8 @@ Lanes: `path`, `owns`, `test`. Elsewhere: `[root_links]`, `[env]`, `mode`, `base
 | 12 | A slow notice killed the runner; the idle check walked whole trees (3 h 20 min on moot); an alphallm push hung 6 h; a whole-repo zone was tested at `DIR=.` (aimodel refused every landing); landing refused a zone's own reference docs | fixed (§2, §4, §5, §8, §9, D246) |
 | 13 | Homebrew git 2.53, first on every PATH, ran no config hook, so the guard did not apply to it | Homebrew git is 2.56; `codeteam-check-team` checks every git (§5, D247) |
 | 14 | Landing runners ran at background priority and starved at load 80-120 | `ProcessType Standard` (§9, D250). launchd reads it only at bootstrap, so a kickstart restart left five runners at background priority; all seven have run at standard since D254 |
+| 15 | forge's work order trees have no CodeGraph index, so every forge code work order is blocking (its interface check cannot run; same root as item 7) | open |
+| 16 | Teams with no Perkins (aimodel, bench, codegraph, codeteam, tessera) get no security review after landing; a security path waits for Kong alone | open |
 
 ## 14. Decisions taken after 11-06 (flip any)
 
@@ -318,3 +364,6 @@ Lanes: `path`, `owns`, `test`. Elsewhere: `[root_links]`, `[env]`, `mode`, `base
 | a red integration stops its queue, blames nobody, and lets only its fix land (Bob) | hold the queue by hand; bisect against integration on every failure; tell Bob too | 263 |
 | a review is not stale when only an append-only log moved | every landing resets every waiting review | 263 |
 | below 150 GB of free disk the watchdog removes the build output of work order trees idle 30 minutes | a lower `idle_hours` alone; one shared target per lane | 267 |
+| a work order lands on the gate alone; Kong, Perkins and Nagatha review each feature after it lands and file fix-forward findings (Bob, five conditions) | Kong's verdict before every landing (v5) | 272 |
+| blocking before landing: interface or API change, a check that could not run, a contract file, a security path, a data format or migration | review everything after landing | 272 |
+| an untagged work order is a feature of one; a tagged feature waits for `feature-done` or 4 h after its last landing | a feature named at wo-cut (the worktree hook has none) | 272 |
