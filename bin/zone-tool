@@ -3,7 +3,7 @@
 test-one: the tests of one folder or file, for a repo with no Makefile (zone.mk's test-one), and
 job: the build queue's client verbs (submit, wait, status; bin/codeteam-buildq is the runner).
 
-Run from inside the zone's worktree (standing or per-request)."""
+Run from inside the zone's worktree (standing or per-request), or its folder for ledger/backlog."""
 import contextlib
 import datetime as dt
 import fcntl
@@ -48,6 +48,14 @@ def git(*args, cwd="."):
 
 def top():
     return Path(git("rev-parse", "--show-toplevel").strip())
+
+
+def ledger_root() -> Path:
+    # Use the checkout root, or the current folder outside a checkout (such as a v5 zone folder).
+    try:
+        return top()
+    except subprocess.CalledProcessError:
+        return Path.cwd()
 
 
 def snapshot(root):
@@ -535,10 +543,15 @@ def read_ledger(root):
 
 
 def exclude_ledger(root):
-    """Keep the ledger files out of `git add -A`: add /.ledger.md and /.ledger-closed to the common
-    info/exclude (shared by every linked worktree) when missing. Without it `git add -A` committed
-    them and push-up refuses them (Kong's push-up-walls note 1). Appends only; a failure warns."""
+    """Append missing /.ledger.md and /.ledger-closed entries to the common info/exclude (shared
+    by every linked worktree), so `git add -A` does not stage them for push-up to refuse.
+    Outside a work tree, return quietly without writing; update failures warn."""
     try:
+        try:
+            if git("rev-parse", "--is-inside-work-tree", cwd=root).strip() != "true":
+                return
+        except subprocess.CalledProcessError:
+            return
         path = Path(git("rev-parse", "--git-path", "info/exclude", cwd=root).strip())
         if not path.is_absolute():
             path = root / path
@@ -562,7 +575,7 @@ def write_ledger(root, rows):
 
 
 def cmd_ledger(args):
-    root = top()
+    root = ledger_root()
     rows = read_ledger(root)
     if not args:
         for r in rows:
@@ -603,7 +616,7 @@ def cmd_ledger(args):
 
 
 def cmd_backlog(args):
-    root = top()
+    root = ledger_root()
     zone = args[0] if args else root.name
     rows = read_ledger(root)
     if not rows:

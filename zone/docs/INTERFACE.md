@@ -77,11 +77,14 @@ housekeeping, not what a push may change. Nor does it say what a push may change
 
 ## bin/zone-tool ledger: the ledger files are git-excluded
 
-Every `zone-tool ledger` write (add, stage, close, first) makes sure the repo's shared `info/exclude` holds
-`/.ledger.md` and `/.ledger-closed`. That file is the common dir's (`git rev-parse --git-path info/exclude`), which
-every worktree reads. It appends only missing lines and never rewrites others. A failure to write it is a warning,
-not a failed ledger write. So `git add -A` never stages the ledger files, and push-up never refuses them. A file
-already tracked stays tracked. `zone-tool`'s test-record hash skips both files.
+The ledger lives at git top inside a checkout, else in the current folder (such as a v5 zone folder).
+Outside a checkout, nothing is excluded and there is no exclude warning.
+
+In a checkout, every `zone-tool ledger` write (add, stage, close, first) adds missing `/.ledger.md` and
+`/.ledger-closed` lines to the shared `info/exclude` (`git rev-parse --git-path info/exclude`), which every
+worktree reads. It never rewrites other lines. An update failure warns but does not fail the ledger write. The
+entries keep untracked ledger files out of `git add -A`, so push-up does not refuse them. A file already tracked
+stays tracked. `zone-tool`'s test-record hash skips both files.
 
 ## The build queue: job files, the runner's state, and `zone-tool job` (settled S-16)
 
