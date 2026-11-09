@@ -1,16 +1,16 @@
-# SPEC: branch flow v5.1, as built (2026-11-08, through D272 on 2026-11-09)
+# SPEC: branch flow v5.1, as built (2026-11-08, through D277 on 2026-11-09)
 
 What `codeteam-land` does today, on the eight teams. It replaces one of v5's rules, by Bob's decision: a work order waits for Kong's verdict only when it is one of
 the blocking kinds in §4 (review after landing, D272). Otherwise it replaces nothing in v5's rules. It writes down everything
 built after the 11-06 spec (`SPEC-branch-flow-v5.md`, amendments A1-A6), which so far lived only in DECISIONS
-216-272, the code and its tests. Where this text and the 11-06 spec differ, this text describes the code.
+216-277, the code and its tests. Where this text and the 11-06 spec differ, this text describes the code.
 
 Two rules, unchanged.
 **A zone never receives work that has not landed.** The only way work reaches another zone is through integration.
 **Nothing counts as tested unless the landing tool tested it.** A lead's own test runs are for the lead.
 
 Program: `bin/codeteam-land <manifest> <command>`. Tests: `tests/land-flow.py`, `land-alpha.py`, `land-migrate.py`,
-`land-lab.py`, `land-docs.py`, `land-fixes.py`, `land-fixes-b.py`, `land-fixes-c.py`, `land-fixes-d.py`, `land-contracts.py`, `land-env.py`, `land-base-red.py`, `review-after-landing.py`, `tests/zone-tool-guards.sh`. Operational record: `docs/design/v5-team-moves.md`.
+`land-lab.py`, `land-docs.py`, `land-fixes.py`, `land-fixes-b.py`, `land-fixes-c.py`, `land-fixes-d.py`, `land-contracts.py`, `land-env.py`, `land-base-red.py`, `review-after-landing.py`, `land-reach-direct.py`, `tests/zone-tool-guards.sh`. Operational record: `docs/design/v5-team-moves.md`.
 
 ## 1. Team kinds
 
@@ -157,8 +157,13 @@ Bob approved review after landing, with five conditions (D272; interface: `docs/
   `owns`. A lane's reference docs are inside its walls: its own `<ZONE>_SPEC.md` and `<ZONE>_INTERFACE.md`, and every
   reference doc the zone guard gives it (`lane_walls` `owns_doc`, `docs/_public` twins included), so landing and the
   guard give a doc to the same zone (D231, D246).
-- **Reach (phase 1):** a zone's folders plus every package they depend on by path (Cargo `path =`, `[patch]`,
-  Package.swift `path:`), followed through, plus `scripts/`. A changed file in no closure runs every zone.
+- **Reach (phase 1):** the zones that hold a changed file, plus every zone whose package depends on one of them
+  directly by path (Cargo `path =`, `[patch]`, Package.swift `path:`), plus `scripts/`. Dependencies are not followed
+  further: change X, and B which calls X is tested, but not A which calls B (Bob, D277). A zone folder with no
+  manifest but packages one folder down takes those packages' scopes. A zone with no manifest anywhere is reached by
+  every change, and a zone with nothing in the tree is not reached. A changed file in no zone's scope runs every zone
+  that has something in the tree. `[land] reach = "chain"` restores the old rule (every path dependency followed
+  through). zone-tool's record staleness still uses the full chain. Tests: `tests/land-reach-direct.py`.
 - **Contract files** (v5 §4): `[land.contracts]` maps a repo-relative path or glob to the zones that consume it
   (`"<path or glob>" = ["<zone>", ...]`). A changed file equal to a key, or matching it by `fnmatch` (where `*` also
   crosses `/`), adds those zones to the reach, whatever the path reach finds. A consumer that is not one of the team's
@@ -312,7 +317,7 @@ A new team starts on v5 (`docs/new-team.md` §10a): no migrate.
 
 `[land]`: `enabled`, `integration`, `check`, `gates`, `test`, `prepare`, `prepare_key`, `batch_max`, `poll_s`,
 `review_timeout_min`, `idle_hours`, `interface`, `interface_timeout_s`, `codegraph`, `seed_index`,
-`docs_only_suffixes`, `step_timeout_s`, `bisect_max_load`, `allow_committers`, `guard_base`, `guard_ledger`, `revert_pattern`, `kong`, `orchestrator`,
+`docs_only_suffixes`, `step_timeout_s`, `reach` (`direct`, or `chain`: §5), `bisect_max_load`, `allow_committers`, `guard_base`, `guard_ledger`, `revert_pattern`, `kong`, `orchestrator`,
 `notify`, `bob_notify`.
 `[land.docs]`: `enabled`, `after`.  `[land.validate]` / `[land.alphallm]`: `local`, `host`, `path`, `suite`,
 `toolchain`, `keep`, `slow_ms`, `remote_env`, `timeout_s`.  `[land.contracts]`: `"<path or glob>" = ["<zone>", ...]`
@@ -367,3 +372,4 @@ Lanes: `path`, `owns`, `test`. Elsewhere: `[root_links]`, `[env]`, `mode`, `base
 | a work order lands on the gate alone; Kong, Perkins and Nagatha review each feature after it lands and file fix-forward findings (Bob, five conditions) | Kong's verdict before every landing (v5) | 272 |
 | blocking before landing: interface or API change, a check that could not run, a contract file, a security path, a data format or migration | review everything after landing | 272 |
 | an untagged work order is a feature of one; a tagged feature waits for `feature-done` or 4 h after its last landing | a feature named at wo-cut (the worktree hook has none) | 272 |
+| the gate tests the changed zones and their direct dependents only (Bob) | every path dependency followed through; CodeGraph callers per file | 277 |
