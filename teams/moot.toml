@@ -231,3 +231,8 @@ timeout_s = 21600
 slow_ms = 100
 # Untracked inputs the suite needs, kept across checks: tools/neural-embed/fetch-model.sh run once there.
 keep = ["tools/neural-embed/models"]
+
+# SDK layers, lowest first (Bob's review-after-landing brief, 2026-11-09): a package never depends on one in a higher
+# layer; `codeteam-land teams/moot.toml layers` lists every path dependency that does (Nagatha, after landing).
+[layers]
+order = ["packages/libs", "packages/kits", "packages/apple", "apps"]
