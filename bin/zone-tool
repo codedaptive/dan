@@ -86,13 +86,14 @@ def snapshot(root):
     return tree.stdout.strip(), untracked
 
 
-def scope_dirs(root, d):
+def scope_dirs(root, d, depth=None):
     """What a test of DIR can touch (2026-11-01, Bob: a test runs once and not again unless something that
     touches it changed): the package that holds DIR, every local package it depends on by path
     (Package.swift `path: "..."`, Cargo.toml `path = "..."`, followed through each one, and the manifests one
     folder down, so a Swift package's rust/ crate brings its own dependencies), plus ZONE_SCOPE_ALWAYS
     (default `scripts`, the test runner). None means the whole worktree: no manifest found, or the
-    package is the repo itself."""
+    package is the repo itself. depth=1: the package's direct path dependencies only, not followed through (the
+    landing gate's reach, Bob 2026-11-09: change X and B calls X, test X and B, not A, which calls B)."""
     d = os.path.normpath(d or ".").strip("/")
     if d in ("", "."):
         return None
@@ -130,9 +131,9 @@ def scope_dirs(root, d):
             if not named:
                 out.append(child.name)
         return out
-    seen, todo = set(), [p]
+    seen, todo = set(), [(p, 0)]
     while todo:
-        q = todo.pop()
+        q, level = todo.pop()
         try:
             rel = str(q.resolve().relative_to(rroot))
         except ValueError:
@@ -140,6 +141,8 @@ def scope_dirs(root, d):
         if rel in seen:
             continue
         seen.add(rel)
+        if depth is not None and level >= depth:
+            continue                        # a direct dependency: in the scope, its own dependencies not
         ports = rust_ports(q)
         if ports:
             excl[rel] = ports
@@ -152,7 +155,7 @@ def scope_dirs(root, d):
                 t = (man.parent / m.group(1)).resolve()
                 if t.is_file() or t.suffix in (".rs", ".swift"):
                     continue
-                todo.append(t)
+                todo.append((t, level + 1))
     extra = [e.strip().strip("/") for e in os.environ.get("ZONE_SCOPE_ALWAYS", "scripts").split(":") if e.strip()]
     return [f"{d}!{'!'.join(excl[d])}" if d in excl else d for d in sorted(seen | set(extra))]
 

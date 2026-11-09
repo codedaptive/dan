@@ -193,13 +193,32 @@ def zone_of_file(team, f):
 
 
 def reach(team, tree, files):
-    """The zones whose tests the change reaches: every zone whose package closure (its own folders and every package
-    it depends on by path, followed through: zone-tool's scope) contains a changed file. A file in no zone's closure
-    (a new top-level file, a script, config) reaches every zone."""
+    """The zones whose tests the change reaches: the zones that hold a changed file, and every zone whose package
+    depends on one of them directly by path (Bob, 2026-11-09: change X and B calls X, test X and B, not A, which
+    calls B; zone-tool's scope at depth 1). A zone with no package manifest (scope: the whole tree) is reached by
+    every change, as before. A file in no zone's scope (a new top-level file, a script, config) reaches every zone.
+    [land] reach = "chain" restores the old rule (every package followed through)."""
     zt = zone_tool()
     root = Path(tree)
-    closures = {z: [s.split("!")[0] for d in dirs for s in (zt.scope_dirs(root, d) or ["."])]
-                for z, dirs in team.zones.items()}
+    depth = None if team.c("reach", "direct") == "chain" else 1
+
+    def scope(d):
+        """A zone folder's scope. Not in this tree: nothing to test. No manifest at the folder but packages one
+        folder down (a Rust-only lib's rust/, an app's rust-bench/ and swift-bench/): the folder and each of
+        those packages' scopes. No manifest at all: the whole tree."""
+        p = root / d
+        if d not in (".", "") and not p.exists():
+            return []
+        sc = zt.scope_dirs(root, d, depth=depth)
+        if sc is not None:
+            return sc
+        kids = sorted(c.name for c in p.iterdir() if c.is_dir() and ((c / "Package.swift").exists()
+                                                                     or (c / "Cargo.toml").exists())) \
+            if d not in (".", "") and p.is_dir() else []
+        if not kids:
+            return ["."]
+        return [d] + [x for k in kids for x in (zt.scope_dirs(root, f"{d}/{k}", depth=depth) or [])]
+    closures = {z: [s.split("!")[0] for d in dirs for s in scope(d)] for z, dirs in team.zones.items()}
     hit = set()
     # Contract files (spec v5 §4): a schema, file format, config key or wire protocol listed in [land.contracts] with
     # its consumers; a diff touching one runs every consumer's tests, whatever the path reach finds.
@@ -213,7 +232,7 @@ def reach(team, tree, files):
                 hit.add(z)
                 found = True
         if not found:
-            return sorted(team.zones)
+            return sorted(z for z, cl in closures.items() if cl)    # not a zone with nothing in this tree
     return sorted(hit)
 
 
