@@ -641,3 +641,36 @@ Outputs in that scratch folder: `inputs.json`, `running.json`, `samples.jsonl`, 
 `measure-process.log`, `writer-process.log`, `writer-ticks.jsonl`, `verification.json`, and
 `motion-terminal.bin` / `no-motion-terminal.bin`; each of `estate/A/` and `estate/B/` contains
 `driver-config.json`, `driver-phases.json` and `collect-audit.jsonl` alongside its generated estate.
+
+## herdr-autostart-staff: the plugin's startup hook after the 2026-11-09 restart (2026-11-09)
+
+What happened (read-only, live): `HERDR_SESSION=codeteam herdr plugin log` holds one record for codeteam.v2:
+event `startup`, command `/bin/sh run.sh startup`, started 13:11:04 (the launchd-started server's start, herdr-server.log
+19:11:04Z), finished 13:13:36, status `failed`, exit 1. Its stdout shows forge's `up` (Orc, Designer, Kong and Nagatha
+resumed, loop running); its stderr is `subprocess.TimeoutExpired` from `ct2(... capture=True)` on
+`up .../teams/moot.toml --resume --if-was-up` "timed out after 120 seconds". aimodel, bench, codegraph, codeteam and
+tessera were never tried. So herdr did run the hook for a server started as a launchd job, and launchd's environment
+and cwd were good enough for forge's `up`. The hook's output was only in herdr's in-memory plugin log. moot's
+codeteam2.log shows its `up` starting staff from 13:12:33 until it was killed.
+
+Verification of the fix (scratch, no herdr server touched): two throwaway teams in herdr session `bilby-scratch`
+under /tmp/bilby-autostart/scratch, both autostart: `bilbybroken` (a manifest with no `repo`, so its `up` fails at once)
+then `bilbyscratch` (valid, never up). The worktree's `v2/plugin/run.sh startup` ran from the plugin folder with the
+variables herdr gives a startup hook (HERDR_PLUGIN_EVENT=startup, HERDR_SOCKET_PATH .../sessions/bilby-scratch/herdr.sock,
+scratch HERDR_PLUGIN_CONFIG_DIR and HERDR_PLUGIN_STATE_DIR) and CODETEAM_HERDR_BIN=HERDR_BIN_PATH=/usr/bin/false:
+
+```
+2026-11-09 14:04:53 herdr session bilby-scratch: 2 autostart teams
+2026-11-09 14:04:53 bilbybroken: failed (exit 1): manifest /private/tmp/bilby-autostart/scratch/broken.toml is missing 'repo'
+2026-11-09 14:04:54 bilbyscratch: ok: bilbyscratch: was not up; left down
+exit=1
+```
+
+The same lines were in `$HERDR_PLUGIN_STATE_DIR/startup.log`. The same run through main's plugin (unchanged code)
+printed both teams but exited 0 and wrote no log. Continuation after a simulated timeout is covered by
+`PluginTests.test_startup_goes_on_after_a_team_times_out`; it does not wait for a real timeout. A real autostart through a scratch herdr server was not run:
+the plugin registry is global (`herdr plugin list`: codeteam.v2 linked to ~/devlop/codeteam/v2/plugin, main), so a scratch
+server runs main's hook, and re-linking it to this worktree would change it for every live team. The live check comes
+at the next herdr server start after a promote: `herdr plugin log list --plugin codeteam.v2` and `$HERDR_PLUGIN_STATE_DIR/startup.log` should name every
+autostart team. No state folder for codeteam.v2 existed on 2026-11-09 (only plugins/config/codeteam.v2); herdr
+creates it, so its path is read from the hook's environment, not assumed.

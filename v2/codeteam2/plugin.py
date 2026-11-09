@@ -3,13 +3,14 @@
 herdr runs these through plugin/run.sh (see plugin/herdr-plugin.toml). Each one is an ordinary
 codeteam2 command underneath; the plugin only works out which team it is about and where to show
 it. The core (`codeteam2 <verb> <manifest>`) runs without the plugin, and the plugin adds:
-- startup: when herdr's server starts, teams that were up come back (`up --resume --if-was-up`),
-  for teams whose entry in the plugin's teams.toml says autostart = true;
+- startup: when herdr's server starts, try `up --resume --if-was-up` for each team here whose
+  entry in the plugin's teams.toml says autostart = true; print each outcome and try to append it
+  to the startup log;
 - a board, a message tail, a "say" prompt and the questions file, in herdr popups;
 - wake and sleep for the session in the focused pane.
 
-herdr plugins are global to the user and run for every herdr session, so every entry point first
-checks that it is in a herdr session one of its teams uses, and otherwise does nothing.
+herdr plugins are global to the user and run for every herdr session, so team actions select only
+teams using the current herdr session; startup also logs when there are no autostart teams here.
 
 The plugin's config is HERDR_PLUGIN_CONFIG_DIR/teams.toml:
 
@@ -30,8 +31,11 @@ from pathlib import Path
 V2_DIR = Path(__file__).resolve().parent.parent
 CODETEAM2 = V2_DIR / "bin" / "codeteam2"
 PLUGIN_ID = "codeteam.v2"
+# A team's up starts staff one after another; moot's timed out after 120 s on 2026-11-09.
+# Fifteen minutes bounds a hung up; herdr puts no limit on a startup hook.
+STARTUP_UP_TIMEOUT_S = 900
 EXAMPLE_CONFIG = '''# Teams the codeteam herdr plugin manages (codeteam v2).
-# autostart: when herdr's server starts, bring the team back if it was up (codeteam2 up --resume).
+# autostart: on server start, try codeteam2 up --resume --if-was-up for this team.
 #
 # [[team]]
 # manifest = "~/devlop/codeteam/teams/forge.toml"
@@ -166,10 +170,10 @@ def notify(title, body=""):
     subprocess.run([herdr_bin(), "notification", "show", title, "--body", body], capture_output=True, timeout=15)
 
 
-def ct2(*args, capture=False):
+def ct2(*args: str | Path, capture: bool = False, timeout: float = 120) -> subprocess.CompletedProcess:
     cmd = [sys.executable, str(CODETEAM2), *map(str, args)]
     if capture:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
     return subprocess.run(cmd)
 
 
@@ -189,13 +193,39 @@ def cbreak():
     return lambda: termios.tcsetattr(fd, termios.TCSADRAIN, old)
 
 
+def _startup_line(log: Path, message: str) -> None:
+    line = f"{time.strftime('%Y-%m-%d %H:%M:%S')} {' | '.join(message.splitlines())}"
+    print(line, flush=True)
+    try:
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with log.open("a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except OSError:
+        pass
+
+
 # ---------------------------------------------------------------------- entry points
-def cmd_startup(_):
-    """herdr's server started: bring back the teams that were up (autostart only)."""
-    for mf, product, auto in teams_here():
-        if auto:
-            r = ct2("up", mf, "--resume", "--if-was-up", capture=True)
-            print(f"{product}: {(r.stdout or r.stderr).strip()[-400:]}")
+def cmd_startup(_: object) -> int:
+    """Try each local autostart team's up in order; print outcomes and return 1 if any failed."""
+    teams = [(mf, product) for mf, product, auto in teams_here() if auto]
+    state_dir = os.environ.get("HERDR_PLUGIN_STATE_DIR")
+    log = Path(state_dir) / "startup.log" if state_dir else Path.home() / ".local/state/codeteam2/plugin-startup.log"
+    _startup_line(log, f"herdr session {herdr_session_name()}: {len(teams)} autostart teams")
+    failed = False
+    for mf, product in teams:
+        try:
+            r = ct2("up", mf, "--resume", "--if-was-up", capture=True, timeout=STARTUP_UP_TIMEOUT_S)
+        except Exception as exc:
+            failed = True
+            _startup_line(log, f"{product}: failed: {exc}")
+            continue
+        tail = (r.stdout or r.stderr).strip()[-400:]
+        if r.returncode != 0:
+            failed = True
+            _startup_line(log, f"{product}: failed (exit {r.returncode}): {tail}")
+        else:
+            _startup_line(log, f"{product}: ok: {tail}")
+    return int(failed)
 
 
 def cmd_open(a):
@@ -300,11 +330,11 @@ COMMANDS = {"startup": cmd_startup, "open": cmd_open, "board": cmd_board, "tail"
             "questions": cmd_questions, "wake": cmd_wake, "sleep": cmd_sleep}
 
 
-def main(argv):
+def main(argv: list[str]) -> int | None:
     import argparse
     ap = argparse.ArgumentParser(prog="codeteam2 plugin", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=sorted(COMMANDS))
     ap.add_argument("rest", nargs="*")
     a = ap.parse_args(argv)
-    COMMANDS[a.cmd](a)
+    return COMMANDS[a.cmd](a)

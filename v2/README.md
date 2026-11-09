@@ -22,7 +22,7 @@ as a library) and replaces the runtime with herdr:
 | Stuck agents | patrol, after the fact | blocked longer than `blocked_alert_min`: a NOTE to the orchestrator and a herdr notification, once; an API error ending a turn: reported once |
 | Patrol (idle/asleep lanes with work, dead leads, serial leads, branches) | cron every 30 min, a REQUEST that wakes the orchestrator | v1's same checks from the loop every `patrol_min`; findings ride along with the orchestrator's next prompt and show on the board, never waking it |
 | Rate limits | typed resume lines after a backoff | Claude Code's own unattended retry mode (`CLAUDE_CODE_RETRY_WATCHDOG`) |
-| Crash and reboot | cron, PID registry | v1's cron `wake` runs `codeteam2 ensure-loop` every minute: it starts herdr's server and the loop if they are down; the plugin's startup hook brings back teams that were up |
+| Crash and reboot | cron, PID registry | v1's cron `wake` runs `codeteam2 ensure-loop` every minute for an up team: it starts herdr's server and the loop if they are down; the plugin's startup hook tries to bring back configured autostart teams that were up |
 | Compaction | `codeteam compact-now` typing /compact | the hook queues `/compact` and the resume line; the loop types each when idle |
 
 ## Running a team on v2 (runbook)
@@ -119,8 +119,11 @@ $EDITOR "$(herdr plugin config-dir codeteam.v2)/teams.toml"  # the teams it mana
 ```toml
 [[team]]
 manifest = "~/devlop/codeteam/teams/forge.toml"
-autostart = true      # when herdr's server starts, bring the team back if it was up
+autostart = true      # on herdr server start, try to bring the team back if it was up
 ```
+
+Startup runs each autostart team's `up` in turn for the current herdr session, allowing each 15 minutes; it continues after failures and exits 1 if any team failed.
+Results are printed to herdr's plugin log (`herdr plugin log list --plugin codeteam.v2`) and appended to `$HERDR_PLUGIN_STATE_DIR/startup.log` when writable. If that environment variable is unset, the file defaults to `~/.local/state/codeteam2/plugin-startup.log`.
 
 | Action | What it does |
 |---|---|

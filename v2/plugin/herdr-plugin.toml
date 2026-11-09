@@ -8,7 +8,7 @@ min_herdr_version = "0.9.5"
 description = "Run codeteam teams on herdr: team board, messages, wake and sleep, and teams back after a restart"
 platforms = ["macos"]
 
-# When herdr's server starts: teams that were up come back (autostart teams only).
+# When herdr's server starts, try to bring back autostart teams that were up.
 [[startup]]
 command = ["/bin/sh", "run.sh", "startup"]
 
