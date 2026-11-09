@@ -53,6 +53,14 @@ start_lanes_in_batches = 10
 glob = "packages/kits/*"
 role = "zone"
 
+# R-311 (Bob, 2026-11-02, SQ1): PersistenceKit's walls extend to packages/libs/SQLCipher; it owns the package (S-264).
+# The libs glob still lists SQLCipher as a lane of its own, never staffed.
+[[lanes]]
+name = "PersistenceKit"
+path = "packages/kits/PersistenceKit"
+owns = ["packages/libs/SQLCipher"]
+role = "zone"
+
 [[lanes]]
 glob = "packages/libs/*"
 role = "zone"
@@ -173,6 +181,9 @@ keep_awake = ["Backporter"]   # never ended for being idle, like the orchestrato
 # the team from push-up to codeteam-land, after `codeteam-land ... migrate`.
 [land]
 enabled = true   # switched on at the v5 move-over, 2026-11-08
+# A change to a core kit reaches 15 zones, whose Swift tests build one after another in the one landing tree;
+# two hours ended every such gate with no test failing (2026-11-09). Six hours, until the gate's builds are faster.
+step_timeout_s = 21600
 kong = "Kong"
 # Bob, 2026-11-07: push-checks out of landing; 2026-11-08 (D254): b, c and d back; a, e, h are the docs pass and the API
 # delta; f, g off.
