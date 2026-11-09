@@ -245,12 +245,15 @@ UNITS = {"K": 1 / 1024, "M": 1, "G": 1024, "T": 1024 * 1024}
 
 
 def swap_fraction() -> float:
+    """How much of memory is in real use, 0 to 1: 1 less macOS's free percentage (kern.memorystatus_level), which counts
+    file cache and other memory the system takes back at once as free. Swap used is no signal (Bob, 2026-11-08: the
+    guard held dev at 90% swap used while 90% of RAM was free, mostly cached files; swap stays allocated after the
+    pressure is gone). The name stays for the queue file and the deck."""
     try:
-        out = output("/usr/sbin/sysctl", "-n", "vm.swapusage")
-    except OSError:
+        level = float(output("/usr/sbin/sysctl", "-n", "kern.memorystatus_level").strip())
+    except (OSError, ValueError):
         return 0.0
-    size = {k: float(v) * UNITS[u] for k, v, u in re.findall(r"(total|used) = ([0-9.]+)([KMGT])", out)}
-    return size.get("used", 0.0) / size["total"] if size.get("total") else 0.0
+    return max(0.0, min(1.0, 1 - level / 100))
 
 
 def read_swap() -> float:
