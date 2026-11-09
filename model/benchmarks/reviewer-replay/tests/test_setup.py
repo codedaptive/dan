@@ -5,12 +5,14 @@ SHAs and later files, containment refuses a path that resolves out of the run ro
 to write through a symlink in the checkout, the results folder refuses a planted symlink, forbidden SHAs are found by
 any 7+ hex prefix, the tools restriction leaves Agent(test-runner) only, referenced files are copied only when safe,
 the prompt ends with the verdict-only line, the run's environment keeps its build state in the run root and carries
-no token.
+no token, and the run-PATH tool check reports missing tools after resolving relative entries against the clone and
+sandbox filtering.
 
 End to end: run.py on a fixture case (tiny source repo, fixture team agent folder, fixture case and answer files, a
 stand-in cargo folder for --cargo-cache, run base under /private/tmp). One run succeeds and its would-be command
 carries the sandbox and the tool restriction; one runs with build output in both worktrees a run could take it from
 and leaves none of it in the run; one has a 7-hex prefix of the fix commit in its order and aborts with exit 3.
+The fixture skips up front if required tools are absent from the filtered PATH or MiniLLM is unreachable.
 """
 import json
 import os
@@ -26,6 +28,13 @@ from rr import sandbox as SB
 from rr import setup as S
 
 RUN_PY = Path(__file__).resolve().parent.parent / "run.py"
+# cargo and rustc serve the setup's toolchain probes; python3 serves zone-tool, which the clone's
+# make zone-test-status runs through env python3.
+RUN_PATH_TOOLS = ("cargo", "rustc", "python3")
+# Stand-ins for the run root and clone Fixture.run gets (run root under /private/tmp, clone
+# team-moot/workcrews/L/requests/agent-x in it): same depth below /, which is all a `..` PATH entry depends on.
+FIXTURE_RUN_ROOT = Path("/private/tmp/rr-fx-01-x")
+FIXTURE_CLONE = FIXTURE_RUN_ROOT / "team-moot" / "workcrews" / "L" / "requests" / "agent-x"
 
 
 def _files(root: Path) -> set[str]:
@@ -236,6 +245,95 @@ def test_run_env_keeps_build_state_in_the_run(tmp_path, monkeypatch):
     assert env["ANTHROPIC_BASE_URL"] == SB.MINILLM_URL
     assert "ANTHROPIC_AUTH_TOKEN" not in env and "SSH_AUTH_SOCK" not in env
     assert env["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] == "500000"
+
+
+def test_missing_run_tools_when_path_is_unset(monkeypatch):
+    monkeypatch.delenv("PATH", raising=False)
+    assert _missing_run_tools() == ["cargo", "rustc", "python3"]
+
+
+def test_missing_run_tools_when_all_are_available(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    tools = home / ".cargo" / "bin"
+    tools.mkdir(parents=True)
+    for name in ("cargo", "rustc", "python3"):
+        stub = tools / name
+        stub.write_text("#!/bin/sh\n")
+        stub.chmod(0o755)
+    assert SB.read_allowed(tools, home) is True
+    monkeypatch.setenv("PATH", str(tools))
+    assert _missing_run_tools(home=home) == []
+
+
+def test_missing_run_tools_reports_only_missing_tool(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    tools = home / ".cargo" / "bin"
+    tools.mkdir(parents=True)
+    for name in ("cargo", "python3"):
+        stub = tools / name
+        stub.write_text("#!/bin/sh\n")
+        stub.chmod(0o755)
+    assert SB.read_allowed(tools, home) is True
+    monkeypatch.setenv("PATH", str(tools))
+    assert _missing_run_tools(home=home) == ["rustc"]
+
+
+def test_missing_run_tools_excludes_sandbox_denied_path(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    tools = home / "private" / "bin"
+    tools.mkdir(parents=True)
+    for name in ("cargo", "rustc", "python3"):
+        stub = tools / name
+        stub.write_text("#!/bin/sh\n")
+        stub.chmod(0o755)
+    assert SB.read_allowed(tools, home) is False
+    monkeypatch.setenv("PATH", str(tools))
+    assert _missing_run_tools(home=home) == ["cargo", "rustc", "python3"]
+
+
+def _run_layout(tmp_path: Path, tools: Path) -> tuple[Path, Path, Path, Path]:
+    """A fake home, a run root and a clone at the fixture's depth below the run root, under tmp_path, and stubs of
+    all RUN_PATH_TOOLS in `tools` (relative to tmp_path). The run root sits in the home's readable .rustup tree so
+    read_allowed passes for it wherever tmp_path is (layer 4 denies /private/tmp whole)."""
+    base = tmp_path.resolve()
+    home = base / "home"
+    run_root = home / ".rustup" / "rr-fx-01-x"
+    clone = run_root / "team-moot" / "workcrews" / "L" / "requests" / "agent-x"
+    clone.mkdir(parents=True)
+    (base / tools).mkdir(parents=True)
+    for name in RUN_PATH_TOOLS:
+        stub = base / tools / name
+        stub.write_text("#!/bin/sh\n")
+        stub.chmod(0o755)
+    return home, run_root, clone, base / tools
+
+
+def test_missing_run_tools_finds_tools_through_parent_entry(tmp_path, monkeypatch):
+    home, run_root, clone, tools = _run_layout(tmp_path, Path("home/.cargo/bin"))
+    entry = os.path.relpath(tools, clone)
+    assert entry.startswith("../") and not tools.is_relative_to(run_root)
+    assert SB.read_allowed(tools, home) is True
+    monkeypatch.setenv("PATH", entry)
+    assert _missing_run_tools(home=home, clone=clone, run_root=run_root) == []
+
+
+def test_missing_run_tools_drops_entry_inside_run_root(tmp_path, monkeypatch):
+    home, run_root, clone, tools = _run_layout(tmp_path, Path("home/.rustup/rr-fx-01-x/shim/bin"))
+    entry = os.path.relpath(tools, clone)
+    assert tools.is_relative_to(run_root) and not tools.is_relative_to(clone)
+    assert SB.read_allowed(tools, home) is True
+    monkeypatch.setenv("PATH", entry)
+    assert _missing_run_tools(home=home, clone=clone, run_root=run_root) == ["cargo", "rustc", "python3"]
+
+
+def test_missing_run_tools_drops_relative_entry_into_denied_tree(tmp_path, monkeypatch):
+    home, run_root, clone, tools = _run_layout(tmp_path, Path("home/private/bin"))
+    entry = os.path.relpath(tools, clone)
+    assert SB.read_allowed(tools, home) is False
+    monkeypatch.setenv("PATH", entry)
+    # run_env checks only the raw entry, so the relative entry reaches the helper.
+    assert S.run_env("packages/kits/K", {}, Path("run-root"), Path("run-tmp"), home)["PATH"] == entry
+    assert _missing_run_tools(home=home, clone=clone, run_root=run_root) == ["cargo", "rustc", "python3"]
 
 
 def test_auth_env_reads_client_key(tmp_path):
@@ -503,6 +601,25 @@ class Fixture:
         return next(p for p in self.made if p.name.startswith("rr-fx-01-"))
 
 
+def _missing_run_tools(home: Path = SB.HOME, clone: Path = FIXTURE_CLONE,
+                       run_root: Path = FIXTURE_RUN_ROOT) -> list[str]:
+    """The RUN_PATH_TOOLS not found on the run's PATH (this process's PATH as run_env filters it) as the probes in
+    `clone` would resolve it, so the fixture can skip before the setup's probes fail on them. Limit: an entry the
+    sandbox refuses counts as holding no tools; execvp stopping at that refusal before a later entry is not
+    modelled."""
+    path = S.run_env("packages/kits/K", {}, Path("run-root"), Path("run-tmp"), home).get("PATH", "")
+    # The probes run with cwd=clone, so execvp, env and make resolve a relative entry against the clone. A resolved
+    # entry in the run root supplies none of these tools at probe time, and one the sandbox refuses supplies none to
+    # the run (run_env checks only the raw entry).
+    resolved = (entry if entry.startswith("/") else os.path.realpath(os.path.join(clone, entry))
+                for entry in path.split(":") if entry)
+    path = ":".join(entry for entry in resolved
+                    if not Path(entry).is_relative_to(run_root) and SB.read_allowed(entry, home))
+    if not path:
+        return list(RUN_PATH_TOOLS)
+    return [tool for tool in RUN_PATH_TOOLS if shutil.which(tool, path=path) is None]
+
+
 def _minillm_up() -> bool:
     """Whether MiniLLM answers at all (outside any sandbox): the setup's route probe needs it. Asked with curl, as
     the probe does: macOS's Local Network privacy refuses LAN connects from Homebrew python ("No route to host")
@@ -535,6 +652,10 @@ def _assert_profile_is_template_with_ttys(sb: str, template: str) -> None:
 
 @pytest.fixture
 def fixture_case(tmp_path):
+    missing = _missing_run_tools()
+    if missing:
+        pytest.skip(f"Missing tools: {', '.join(missing)}; the run's PATH is this process's PATH as rr.setup.run_env "
+                    "filters it; the setup's toolchain and make probes need them")
     if not _minillm_up():
         pytest.skip("MiniLLM (minillm.local:8317) is not reachable from this machine; the setup's route probe needs it")
     fx = Fixture(tmp_path)
