@@ -125,8 +125,13 @@ def _tail_lines(path, tail):
 
 
 def _record_state(r):
-    """A relevant system, user or assistant record's turn state; local commands also count as ended."""
+    """A relevant system, user or assistant record's turn state; local commands also count as ended.
+    A user record with isCompactSummary true returns None: a compaction summary is not a turn. A scan
+    can therefore use an earlier relevant record, whether it indicates an ended or an in-progress turn.
+    """
     t = r.get("type")
+    if t == "user" and r.get("isCompactSummary") is True:
+        return None
     if t == "system" and r.get("subtype") in ("turn_duration", "stop_hook_summary"):
         return "ended"
     if t == "user" and _local_command(r):
@@ -641,21 +646,23 @@ class Runtime:
         return None
 
     def between_turns(self, k, rec, now):
-        """True when the session's own turn has ended though herdr shows it working: the last record of its
-        transcript is Claude Code's end-of-turn record (turn_duration or stop_hook_summary). A background agent
-        it started keeps herdr at working for that agent's whole run, which held its mail (2026-10-29: Coord-host
-        and Coord-queries working for an hour with their turns ended). After a delivery, the session counts as
-        between turns only once its transcript shows no prompt since: the prompt has not started a turn."""
+        """True when the transcript's last relevant record says the session's own turn has ended.
+        Records with no _record_state verdict are skipped, including compaction summaries. A background agent
+        can keep herdr at working after the session's turn has ended, so transcript state can permit delivery.
+        When awaiting_turn, the last [codeteam] prompt or last enqueue with a nonzero epoch at least
+        delivered_at minus two seconds clears the flag; this tolerance allows for delivery timing differences.
+        The return value depends only on transcript state. plan applies the awaiting_turn hold to deliveries.
+        """
         p = self.transcript(rec)
         if not p:
             return False
         state, last_prompt = transcript_state(p)
         if rec.get("awaiting_turn") and last_prompt and last_prompt >= (rec.get("delivered_at") or 0) - 2:
-            rec["awaiting_turn"] = False         # the delivered prompt is in its transcript: it ran
+            rec["awaiting_turn"] = False         # a recent [codeteam] prompt appears in the transcript
         if rec.get("awaiting_turn"):
             enq = last_enqueue(p)
             if enq and enq >= (rec.get("delivered_at") or 0) - 2:
-                rec["awaiting_turn"] = False     # it joined Claude Code's queue: it runs when the turn ends
+                rec["awaiting_turn"] = False     # a recent enqueue indicates a prompt joined Claude Code's queue
         return state == "ended"
 
     def message_text(self, s: Session, msgs):

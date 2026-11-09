@@ -474,6 +474,63 @@ class BetweenTurnsTests(unittest.TestCase):
             _jsonl(path, [_record("user", "2026-11-01T10:06:00Z", pasted)], mode="a")
             self.assertEqual(transcript_state(str(path)), ("in-turn", t0))
 
+    def test_idle_compaction_after_the_turn_keeps_it_between_turns(self):
+        """An idle compaction summary leaves the preceding ended state visible to between_turns (the tail of
+        aimodel's Coord-training on 2026-11-08, whose mail was held 11 h while its background lead ran)."""
+        from codeteam2.scheduler import transcript_state
+        t0 = dt.datetime(2026, 11, 8, 10, 0, tzinfo=dt.timezone.utc).timestamp()
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "s-a.jsonl"
+            _jsonl(path, [
+                _record("user", "2026-11-08T10:00:00Z", WRAPPED_PROMPT),
+                _record("assistant", "2026-11-08T10:00:02Z", [{"type": "text", "text": "Done"}]),
+                _record("system", "2026-11-08T10:00:03Z", subtype="stop_hook_summary"),
+                _record("system", "2026-11-08T10:00:04Z", subtype="turn_duration", pendingBackgroundAgentCount=1),
+                *[{"type": kind} for kind in ("last-prompt", "custom-title", "agent-name", "agent-setting",
+                                              "mode", "permission-mode", "atis-latch")],
+                _record("system", "2026-11-08T10:05:00Z", subtype="compact_boundary",
+                        content="Conversation compacted", compactMetadata={"trigger": "auto"}),
+                {"type": "user", "timestamp": "2026-11-08T10:05:01Z", "isCompactSummary": True,
+                 "isVisibleInTranscriptOnly": True, "message": {"role": "user", "content":
+                 "This session is being continued from a previous conversation that ran out of context."}},
+                *[{"type": "attachment", "attachment": {"type": kind}}
+                  for kind in ("directory", "file", "reminder")],
+                _record("system", "2026-11-08T10:05:02Z", subtype="informational",
+                        content="Compacted while idle, before the prompt cache expired"),
+                {"type": "last-prompt"}, {"type": "permission-mode"},
+                {"type": "queue-operation", "operation": "enqueue", "timestamp": "2026-11-08T10:06:00Z"},
+                {"type": "queue-operation", "operation": "remove", "timestamp": "2026-11-08T10:06:01Z"},
+                {"type": "queue-operation", "operation": "enqueue", "timestamp": "2026-11-08T10:07:00Z"},
+                {"type": "queue-operation", "operation": "remove", "timestamp": "2026-11-08T10:07:01Z"},
+            ])
+            self.assertEqual(transcript_state(str(path)), ("ended", t0))
+            store = Store(Path(d) / "m.db")
+            try:
+                rt = Runtime(FakeTeam(d, ["a"]), log=lambda *_: None, herdr=FakeHerdr({"a": "working"}), store=store)
+                rec = {"sid": "s-a", "transcript": str(path), "awaiting_turn": False, "delivered_at": t0}
+                self.assertTrue(rt.between_turns("a", rec, NOW))
+            finally:
+                store.db.close()
+
+    def test_compaction_inside_a_turn_stays_in_turn(self):
+        """A compaction summary after a tool result leaves the transcript in-turn."""
+        from codeteam2.scheduler import transcript_state
+        t0 = dt.datetime(2026, 11, 8, 10, 0, tzinfo=dt.timezone.utc).timestamp()
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "s-a.jsonl"
+            _jsonl(path, [
+                _record("user", "2026-11-08T10:00:00Z", WRAPPED_PROMPT),
+                _record("assistant", "2026-11-08T10:00:01Z",
+                        [{"type": "tool_use", "id": "tool-1", "name": "Read", "input": {}}]),
+                _record("user", "2026-11-08T10:00:02Z",
+                        [{"type": "tool_result", "tool_use_id": "tool-1", "content": "result"}]),
+                _record("system", "2026-11-08T10:00:03Z", subtype="compact_boundary",
+                        content="Conversation compacted", compactMetadata={"trigger": "auto"}),
+                {"type": "user", "timestamp": "2026-11-08T10:00:04Z", "isCompactSummary": True,
+                 "isVisibleInTranscriptOnly": True, "message": {"role": "user", "content": "Summary"}},
+            ])
+            self.assertEqual(transcript_state(str(path)), ("in-turn", t0))
+
     def test_between_turns_clears_awaiting_for_a_queued_prompt(self):
         """A prompt typed during a turn joins Claude Code's queue: an enqueue record after the delivery clears
         awaiting_turn, so the prompt is not typed again when the turn ends (2026-11-06, #10011 three times). An
