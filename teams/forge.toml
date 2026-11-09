@@ -151,3 +151,4 @@ timeout_s = 14400
 # Contract 10 (#2382): the bundle files process (bundle-v1) and sandbox (bundle-v2) deploy and read.
 "Packages/Harness/Sources/Harness/Bundles/**" = ["process", "sandbox"]
 "Packages/Harness/Sources/Harness/BundleManifest.swift" = ["process", "sandbox"]
+"Packages/Harness/Sources/Harness/BundleAtomKind.swift" = ["process", "sandbox"]   # #2385, Kong sev 3
