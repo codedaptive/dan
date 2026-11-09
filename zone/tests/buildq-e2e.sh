@@ -1,13 +1,14 @@
 #!/bin/bash
-# slow: real runner startup, job waits and polling, and short jobs sleeping up to 1.2 s add up across the cases
+# slow: real runner startup, gate-held jobs and polling with 120 s bounds for heavy load add up across the cases
 # zone/tests/buildq-e2e.sh: the real runner, `zone-tool job` and codeteam-slot together, on a scratch git repo
-# (SPEC-build-queue acceptance 1, 2 and 7; contract sections 4 and 5). Every command runs under env -i with the stub
-# PATH and the scratch queue: no live queue or record is touched.
-#  1. (acceptance 1) budget 1: a `job wait --max 1` loop on the second of two short jobs gets WAITING (4) while it is
-#     queued, then DONE (0) with the record's summary line and the job's output.
-#  2. (acceptance 2) the submitter, killed while it waits, leaves its job running: the job finishes with a PASS record.
-#  3. (acceptance 7) a repeat on unchanged code, `job submit --cached`, prints what `zone-tool test --cached` prints,
-#     exits 0 and writes no job file.
+# (SPEC-build-queue acceptance 1, 2 and 7; contract sections 4 and 5). The zone-tool and slot commands run under
+# env -i with the stub PATH and scratch queue, so they do not touch a live queue or record.
+#  1. (acceptance 1) budget 1: hold job 1 on a gate until `job wait --max 1` sees WAITING (4) with job 2 queued;
+#     release the gate, then see DONE (0) with the record and output. Submission, running and completion allow 120 s each.
+#  2. (acceptance 2) gate the job, find its ticket within 120 s, kill its waiting submitter, then release the gate
+#     and wait up to 120 s for the job's PASS record.
+#  3. (acceptance 7) after case 2 passes, `job submit --cached` repeats its command and matches the nonempty output
+#     of `zone-tool test --cached`, exits 0 and leaves the queue entry count unchanged.
 #  4. A gated `cargo build` through codeteam-slot outside a job writes a slot job file (kind slot, class dev), and the
 #     tool runs with CODETEAM_SLOT_HELD=1 and exits 0.
 #  5. The same build inside a job (a run job whose command calls codeteam-slot) passes straight through: no slot job
@@ -115,55 +116,98 @@ printf 'hello\n' > "$repo/a.txt"
 g add a.txt
 g commit -q -m init
 
-# 1. Two short jobs on budget 1: the second waits behind the first, and a wait loop of --max 1 sees WAITING, then DONE.
-ztool job submit --class dev --key e2e-one-a -- sh -c 'sleep 1.2; echo first' >/dev/null
-t2="$(ztool job submit --class dev --key e2e-one-b -- sh -c 'sleep 0.2; echo second')"
-codes=""
-out=""
-rc=""
-i=0
-while [ "$i" -lt 12 ]; do
-  out="$(ztool job wait "$t2" --max 1)"
-  rc=$?
-  codes="$codes $rc"
-  [ "$rc" = 4 ] || break
-  i=$((i + 1))
-done
-case "$codes" in
-  *" 4"*) waited=yes ;;
-  *) waited=no ;;
-esac
-if [ "$waited" = yes ] && [ "$rc" = 0 ] && has "$out" "zone-test: PASS (exit 0); record " && has "$out" second; then
-  ok "1 job wait --max loop: WAITING (4) while queued, then DONE (0) with the record and output"
+# 1. Budget 1 holds job 2 queued behind gated job 1. Submission, running and WAITING then DONE each allow 120 s.
+# These gated submits allow 120 s for runner startup under load. Submit job 1 in the background so fallback
+# execution in the submitter cannot prevent the test from releasing its gate.
+startwait="$ENVLIST CODETEAM_BUILDQ_START_WAIT=120"
+( ENVLIST="$startwait" EXEC=exec ztool job submit --class dev --key e2e-one-a -- sh -c "while [ ! -e '$tmp/gate1' ]; do sleep 0.05; done; echo first" ) > "$tmp/e1.out" 2>&1 &
+sub1=$!
+if ! within 120 exited "$sub1"; then
+  touch "$tmp/gate1"
+  bad "1 job wait --max loop: WAITING (4) while queued, then DONE (0) with the record and output" "job 1's submit did not return within 120 s; the runner never came alive and the submitter is running the job itself"
 else
-  bad "1 job wait --max loop: WAITING (4) while queued, then DONE (0) with the record and output" "codes [$codes], last output [$out]"
+  wait "$sub1"
+  t1="$(cat "$tmp/e1.out")"
+  if [ -z "$t1" ] || [ ! -f "$tmp/run/queue/$t1.json" ]; then
+    bad "1 job wait --max loop: WAITING (4) while queued, then DONE (0) with the record and output" "job 1's submit returned no valid ticket with a job file (output [$t1])"
+  elif ! within 120 in_state "$t1" running; then
+    bad "1 job wait --max loop: WAITING (4) while queued, then DONE (0) with the record and output" "job 1 never reached running within 120 s (state [$(jf "$t1")])"
+  else
+    t2="$(ztool job submit --class dev --key e2e-one-b -- sh -c 'echo second')"
+    codes=""
+    out=""
+    rc=""
+    waited=no
+    end=$(( $(date +%s) + 120 ))
+    while [ "$(date +%s)" -lt "$end" ]; do
+      out="$(ztool job wait "$t2" --max 1)"
+      rc=$?
+      codes="$codes $rc"
+      [ "$rc" = 4 ] || break
+      if [ "$waited" = no ]; then
+        in_state "$t2" queued || break
+        waited=yes
+        touch "$tmp/gate1"
+      fi
+    done
+    missing=""
+    [ "$waited" = yes ] || missing="$missing no WAITING (4) with job 2 queued;"
+    [ "$rc" = 0 ] || missing="$missing no DONE (0) within 120 s;"
+    has "$out" "zone-test: PASS (exit 0); record " || missing="$missing no PASS record summary;"
+    has "$out" second || missing="$missing no second in output;"
+    if [ -z "$missing" ]; then
+      ok "1 job wait --max loop: WAITING (4) while queued, then DONE (0) with the record and output"
+    else
+      bad "1 job wait --max loop: WAITING (4) while queued, then DONE (0) with the record and output" "$missing codes [$codes], last output [$out]"
+    fi
+  fi
 fi
+touch "$tmp/gate1"
 
-# 2. The submitter is killed while it waits; the job still runs and records PASS.
-( EXEC=exec ztool job submit --class dev --key e2e-two --wait 0 -- sh -c 'sleep 1; echo survived' ) > "$tmp/e2.out" 2>&1 &
+# 2. Gate the job until its waiting submitter is killed. Allow 120 s each for the ticket and completion under load.
+case2_cmd="while [ ! -e '$tmp/gate2' ]; do sleep 0.05; done; echo survived"
+case2_ready=no
+case2_ok=no
+( ENVLIST="$startwait" EXEC=exec ztool job submit --class dev --key e2e-two --wait 0 -- sh -c "$case2_cmd" ) > "$tmp/e2.out" 2>&1 &
 sub=$!
 t3=""
-within 5 ticket_or_exited
+if within 120 ticket_or_exited; then
+  if findticket && ! exited "$sub"; then
+    case2_ready=yes
+  else
+    bad "2 the job survives its submitter being killed: DONE with the PASS record and output" "submitter exited before it was killed (ticket [$t3], output [$(cat "$tmp/e2.out")])"
+  fi
+else
+  bad "2 the job survives its submitter being killed: DONE with the PASS record and output" "no ticket within 120 s (output [$(cat "$tmp/e2.out")])"
+fi
 kill -9 "$sub" 2>/dev/null
 wait "$sub" 2>/dev/null
-out="$(ztool job wait "$t3" --max 8)"
-rc=$?
-if [ -n "$t3" ] && [ "$rc" = 0 ] && has "$out" survived && has "$out" "zone-test: PASS (exit 0); record "; then
-  ok "2 the job survives its submitter being killed: DONE with the PASS record and output"
-else
-  bad "2 the job survives its submitter being killed: DONE with the PASS record and output" "ticket [$t3], exit $rc, output [$out]"
+touch "$tmp/gate2"
+if [ "$case2_ready" = yes ]; then
+  out="$(ztool job wait "$t3" --max 120)"
+  rc=$?
+  if [ "$rc" = 0 ] && has "$out" survived && has "$out" "zone-test: PASS (exit 0); record "; then
+    ok "2 the job survives its submitter being killed: DONE with the PASS record and output"
+    case2_ok=yes
+  else
+    bad "2 the job survives its submitter being killed: DONE with the PASS record and output" "ticket [$t3], exit $rc, output [$out]"
+  fi
 fi
 
-# 3. A repeat on unchanged code is answered at submit time: the same text as zone-tool test --cached, no job file.
-n1="$(ls "$tmp/run/queue" | wc -l | tr -d ' ')"
-cached="$(ztool job submit --cached --key e2e-two -- sh -c 'sleep 1; echo survived')"
-crc=$?
-direct="$(ztool test --cached --key e2e-two -- sh -c 'sleep 1; echo survived')"
-n2="$(ls "$tmp/run/queue" | wc -l | tr -d ' ')"
-if [ "$crc" = 0 ] && [ -n "$cached" ] && [ "$cached" = "$direct" ] && [ "$n1" = "$n2" ]; then
-  ok "3 a repeat on unchanged code is answered at submit time with no job file"
+# 3. Only after case 2 passes, repeat its command: compare cached output and the queue entry count.
+if [ "$case2_ok" = yes ]; then
+  n1="$(ls "$tmp/run/queue" | wc -l | tr -d ' ')"
+  cached="$(ztool job submit --cached --key e2e-two -- sh -c "$case2_cmd")"
+  crc=$?
+  direct="$(ztool test --cached --key e2e-two -- sh -c "$case2_cmd")"
+  n2="$(ls "$tmp/run/queue" | wc -l | tr -d ' ')"
+  if [ "$crc" = 0 ] && [ -n "$cached" ] && [ "$cached" = "$direct" ] && [ "$n1" = "$n2" ]; then
+    ok "3 a repeat on unchanged code is answered at submit time with no job file"
+  else
+    bad "3 a repeat on unchanged code is answered at submit time with no job file" "exit $crc, submit [$cached], test --cached [$direct], job files $n1 then $n2"
+  fi
 else
-  bad "3 a repeat on unchanged code is answered at submit time with no job file" "exit $crc, submit [$cached], test --cached [$direct], job files $n1 then $n2"
+  bad "3 a repeat on unchanged code is answered at submit time with no job file" "not run: case 2 left no PASS record for e2e-two (see case 2)"
 fi
 
 # 4. A gated cargo build outside a job takes a slot job: the job file is kind slot, class dev, and the tool runs held.
@@ -178,7 +222,7 @@ fi
 # 5. The same build inside a run job passes straight through: no new slot job, and it runs under the job's ticket.
 s_before="$(jobsum | grep -c '^slot ')"
 t5="$(ztool job submit --class dev --key e2e-nested -- sh -c "$slot cargo build")"
-out5="$(ztool job wait "$t5" --max 8)"
+out5="$(ztool job wait "$t5" --max 120)"
 rc5=$?
 s_after="$(jobsum | grep -c '^slot ')"
 if [ -n "$t5" ] && [ "$rc5" = 0 ] && [ "$s_before" = "$s_after" ] && grep -qF "ticket=$t5" "$tmp/cargo.mark"; then
