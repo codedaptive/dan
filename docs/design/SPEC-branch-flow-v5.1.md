@@ -151,6 +151,29 @@ Bob approved review after landing, with five conditions (D272; interface: `docs/
   `first_time_days` (7); `pending` until then. `landed.log` rows carry `feature`, `blocking`, `fixes`, and `review`
   `after` for one landed on the gate.
 
+### Three kinds of test (Bob, D281: decided, not built yet)
+
+Brief: `team-codeteam/briefs/brief-three-kinds-of-test-2026-11-09.md`. Until the test command's group parameter
+lands, the gate runs every test of a reached zone, as the table above says. This part states the rule being built.
+- **Unit:** checks one small piece of code in isolation and gives the same answer every run. It makes no network
+  call, uses no real database or live service, depends on no other test, no timing, no sleep and no machine load, and
+  runs in milliseconds. Coders write them. **Integration:** several units or a real dependency working together;
+  Nagatha writes them. **Validation:** performance or accuracy; the repo orchestrator writes them. A test proves an
+  outcome and never measures speed. A test that cannot pass on a busy machine is in the wrong group.
+- Every test package has three groups, `unit`, `integration` and `validation`. The test command takes the group as a
+  parameter, `unit` by default.
+- **The landing check runs the unit group only**, as do a coder's own runs. Nothing in the other two groups holds up
+  a landing.
+- Integration and validation run on the quiet machine: AlphaMini once Bob says it is ready, and until then where
+  they run today. For now both run each night and before a promotion.
+- A failing integration or validation run is fixed forward, as a failing full run is (§8, D280): a work order to the
+  zone that owns it, and nothing that landed is undone.
+- A test in the wrong group is moved when it is seen, as a small patch with the work that found it. The move is not
+  a failure and blocks nothing.
+- Taken out once this is in: moot's 6-hour `step_timeout_s` (D269), codegraph's known-failing test list, and the
+  `slow:` comment as a way to keep a slow test in the unit run. The timed check at landing (D275's slow-tests) is
+  withdrawn.
+
 ## 5. Reach, walls and interface
 
 - **Zones** come from the manifest's lanes: a path lane is its `path` plus its `owns`; a lane with `path = "."` is its
@@ -348,6 +371,7 @@ Lanes: `path`, `owns`, `test`. Elsewhere: `[root_links]`, `[env]`, `mode`, `base
 | 14 | Landing runners ran at background priority and starved at load 80-120 | `ProcessType Standard` (§9, D250). launchd reads it only at bootstrap, so a kickstart restart left five runners at background priority; all seven have run at standard since D254 |
 | 15 | forge's work order trees have no CodeGraph index, so every forge code work order is blocking (its interface check cannot run; same root as item 7) | open |
 | 16 | Teams with no Perkins (aimodel, bench, codegraph, codeteam, tessera) get no security review after landing; a security path waits for Kong alone | open |
+| 17 | Three kinds of test: the group parameter, the gate's unit-only run, the quiet-machine runs and the one pass over each repo's tests (§4) | decided (D281), not built |
 
 ## 14. Decisions taken after 11-06 (flip any)
 
@@ -376,3 +400,4 @@ Lanes: `path`, `owns`, `test`. Elsewhere: `[root_links]`, `[env]`, `mode`, `base
 | blocking before landing: interface or API change, a check that could not run, a contract file, a security path, a data format or migration | review everything after landing | 272 |
 | an untagged work order is a feature of one; a tagged feature waits for `feature-done` or 4 h after its last landing | a feature named at wo-cut (the worktree hook has none) | 272 |
 | the gate tests the changed zones and their direct dependents only (Bob) | every path dependency followed through; CodeGraph callers per file | 277 |
+| three kinds of test; the landing check runs the unit group only; integration and validation off the working machine, fixed forward (Bob) | every test of a reached zone in the gate; a timed check for slow tests at landing (D275, withdrawn) | 281 |
