@@ -5,7 +5,10 @@ working or stuck) and keeps its process: the manifest format, the worktrees, the
 zone guard and the git flow. So it loads codeteam v1 as a library for everything that is not
 runtime, and points the runtime commands in every role file at codeteam2.
 """
+from collections.abc import Iterator
+from contextlib import contextmanager
 import datetime as dt
+import fcntl
 import importlib.machinery
 import importlib.util
 import json
@@ -23,6 +26,34 @@ CODETEAM2 = V2_DIR / "bin" / "codeteam2"
 # The runtime verbs v2 owns. Everything else (unit, squash, push-up, integrate, promote,
 # approve, retire, snapshot, drop, sweep, backup, ...) stays codeteam v1's.
 RUNTIME_VERBS = {"say", "watch", "await", "launch", "sleep", "status", "nudge", "compact-now"}
+
+
+START_FIELDS = ("sid", "starting_at", "awaiting_turn", "alerted", "wake_requested", "first_turn_seen",
+                "last_mid", "last_mids", "startup_mids", "start_completion", "start_term")
+
+
+def merge_starts(st: dict, disk: dict) -> list[str]:
+    """Copy present START_FIELDS from newer disk starts and later disk wakes into st; return changed keys.
+
+    A disk wake is copied only if later than both the snapshot's wake and its (possibly merged) start.
+    """
+    merged = []
+    for key, saved in disk.items():
+        if not isinstance(saved, dict) or not isinstance(st.get(key, {}), dict):
+            continue
+        rec = st.get(key, {})
+        changed = False
+        if (saved.get("starting_at") or 0) > (rec.get("starting_at") or 0):
+            rec = st.setdefault(key, {})
+            rec.update({field: saved[field] for field in START_FIELDS if field in saved})
+            changed = True
+        wake = saved.get("wake_requested") or 0
+        if wake > max(rec.get("wake_requested") or 0, rec.get("starting_at") or 0):
+            st.setdefault(key, {})["wake_requested"] = wake
+            changed = True
+        if changed:
+            merged.append(key)
+    return merged
 
 
 def load_v1():
@@ -218,16 +249,44 @@ Lanes tell their orchestrator, then carry on with the product. Writes to the har
     def state_path(self):
         return self.dir / "state.json"
 
-    def load_state(self):
+    def _read_state(self) -> dict:
+        """Read state without locking; the caller must hold state_lock."""
         try:
             return json.loads(self.state_path().read_text())
         except (OSError, ValueError):
             return {}
 
-    def save_state(self, st):
-        tmp = self.state_path().with_suffix(".tmp")
+    def load_state(self) -> dict:
+        # Wait for an in-progress start's two writes so readers cannot save its intermediate record.
+        with self.state_lock():
+            return self._read_state()
+
+    @contextmanager
+    def state_lock(self) -> Iterator[None]:
+        # Lock a separate, stable inode: replacing state.json must not replace the lock itself.
+        with (self.dir / "state.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(lock, fcntl.LOCK_UN)
+
+    def _write_state(self, st: dict) -> None:
+        # Separate temp names keep processes from clobbering each other's staged writes.
+        tmp = self.state_path().with_name(f"state.json.{os.getpid()}.tmp")
         tmp.write_text(json.dumps(st, indent=1, sort_keys=True))
         tmp.replace(self.state_path())
+
+    def save_state(self, st: dict) -> None:
+        with self.state_lock():
+            merge_starts(st, self._read_state())
+            self._write_state(st)
+
+    def update_state(self, key: str, fields: dict) -> None:
+        with self.state_lock():
+            st = self._read_state()
+            st.setdefault(key, {}).update(fields)
+            self._write_state(st)
 
     def session_env(self, key):
         """`[v2.session_env.<session>]`: environment for one session only, added after the team's [env]

@@ -93,7 +93,6 @@ def cmd_up(team, rt, a):
             rt.start(s, st, resume=a.resume and bool(st.get(s.key, {}).get("sid")))
         else:
             log(f"{s.display}: already running ({obs[s.key][0]})")
-    team.save_state(st)
     if not a.no_loop:
         pane, new = rt.ensure_daemon_pane(ws)
         if new or not rt.loop_alive():
@@ -353,11 +352,10 @@ def cmd_launch(team, rt, a):
             print(f"{s.display}: already running")
             continue
         if s.kind == "lane" and not a.now:
-            st.setdefault(s.key, {})["wake_requested"] = time.time()
+            team.update_state(s.key, {"wake_requested": time.time()})
             print(f"{s.display}: asked for; the loop starts it within the lane cap ({team.cap})")
             continue
         rt.start(s, st, resume=a.resume and bool(st.get(s.key, {}).get("sid")))
-    team.save_state(st)
 
 
 def cmd_sleep(team, rt, a):

@@ -49,7 +49,7 @@ from .team import CODETEAM2, Session, Team
 from .transport import PromptTransport, Refused
 
 READY = ("idle", "done")
-START_GRACE_S = 120          # a session started this recently is not started again
+START_GRACE_S = 120          # allow a recorded start time for the session to appear before retry or mail recovery
 TURN_GRACE_S = 50            # after a delivery, wait this long for the turn to show before the next.
                              # Claude Code writes a prompt to the transcript only after its UserPromptSubmit
                              # hooks finish, and they may take their whole 30 s timeout (2026-11-06: codegraph
@@ -519,36 +519,50 @@ class Runtime:
         return out
 
     # ------------------------------------------------------------------ actions
-    def start(self, s: Session, st, resume=False):
-        # Trust again at each start, not only at `up`: a session already running rewrites ~/.claude.json from its
-        # own copy and can drop an entry `up` made, and the new session then stops on the trust dialog (2026-11-08).
+    def start(self, s: Session, st, resume=False) -> bool:
+        # Refresh trust at each start: running sessions can rewrite ~/.claude.json and drop another
+        # process's entry, leaving a new session at the trust dialog.
         approve = getattr(self.team, "approve_dirs", None)
         if approve:
             try:
                 approve()
             except (OSError, ValueError) as e:
                 self.log(f"trust: {e}")
-        ws = self.workspace()
-        pane = self.ensure_pane(s, ws)
-        sid = st.get(s.key, {}).get("sid") if resume else None
-        # The mail it is started for goes in its first prompt: one turn instead of a startup turn and
-        # then a mail turn (2026-10-25). Runtime commands never go there.
-        mail = []
-        if getattr(self.team, "mail_in_first_prompt", True):
-            mail = [m for m in self.store.pending(s.key) if m["kind"] != RUNTIME][:BUNDLE_MAX]
-        script, sid = self.team.write_launch_script(s, resume_sid=sid,
-                                                    mail=self.message_text(s, mail) if mail else None)
-        self.herdr.pane_run(pane, f"bash {script}")
-        for m in mail:
-            self.store.mark(m["id"], "delivered", "in the first prompt")
-        rec = st.setdefault(s.key, {})
-        rec.update({"sid": sid, "starting_at": ts(), "awaiting_turn": False, "alerted": False, "wake_requested": None,
-                    "first_turn_seen": False, "last_mid": None, "last_mids": [], "startup_mids": [m["id"] for m in mail],
-                    # herdr counts completed turns per terminal: one more than now proves the first turn
-                    # ran, even a turn too short to be seen as working between two polls (restart test, 10-25).
-                    "start_completion": rec.get("completion_seq") or 0, "start_term": rec.get("completion_term")})
-        self.log(f"start {s.display} in {pane}{' (resume)' if resume else ''}"
-                 + (f" with {', '.join('#%d' % m['id'] for m in mail)} in its first prompt" if mail else ""))
+        with self.team.state_lock():
+            fresh = self.team._read_state()
+            prev = fresh.get(s.key, {}).get("starting_at") or 0
+            if ts() - prev < START_GRACE_S:
+                self.log(f"{s.display}: started {int(ts()-prev)}s ago; not started again")
+                return False
+            # Pane setup can take several herdr calls; an interruption there must not leave a start record.
+            pane = self.ensure_pane(s, self.workspace())
+            # Record candidates before claiming them so a later tick can recover mail marked delivered
+            # if the start is killed. Only claimed non-runtime mail goes in the first prompt, saving a turn.
+            # A staff start killed after this record but before pane_run stays down through the grace period;
+            # after that, mail or an up can bring it back.
+            mail = []
+            if getattr(self.team, "mail_in_first_prompt", True):
+                mail = [m for m in self.store.pending(s.key) if m["kind"] != RUNTIME][:BUNDLE_MAX]
+            starting_at = ts()
+            fresh.setdefault(s.key, {}).update({"starting_at": starting_at, "startup_mids": [m["id"] for m in mail]})
+            self.team._write_state(fresh)
+            mail = [m for m in mail if self.store.mark(m["id"], "delivered", "in the first prompt", only_from="queued")]
+            script, sid = self.team.write_launch_script(
+                s, resume_sid=st.get(s.key, {}).get("sid") if resume else None,
+                mail=self.message_text(s, mail) if mail else None)
+            rec = {"sid": sid, "starting_at": starting_at, "awaiting_turn": False, "alerted": False,
+                   "wake_requested": None, "first_turn_seen": False, "last_mid": None, "last_mids": [],
+                   "startup_mids": [m["id"] for m in mail],
+                   # Completed turns are counted per terminal; a larger count proves the first turn ran.
+                   "start_completion": st.get(s.key, {}).get("completion_seq") or 0,
+                   "start_term": st.get(s.key, {}).get("completion_term")}
+            fresh[s.key].update(rec)
+            self.team._write_state(fresh)
+            self.herdr.pane_run(pane, f"bash {script}")
+            st.setdefault(s.key, {}).update(rec)
+            self.log(f"start {s.display} in {pane}{' (resume)' if resume else ''}"
+                     + (f" with {', '.join('#%d' % m['id'] for m in mail)} in its first prompt" if mail else ""))
+            return True
 
     def screen(self, s: Session):
         """The session's visible screen with its colours, or None if herdr can't read it."""
@@ -867,6 +881,30 @@ class Runtime:
                 self.log(f"v1 inbox -> #{mid} {msg.get('type')} from {msg.get('from')} for {s.display}")
 
     # ------------------------------------------------------------------ the loop
+    def _close_exited_pane(self, key: str, rec: dict, status: str, pane: str | None, now: float) -> None:
+        # Recheck under the start lock so a stale tick cannot close a newer start's pane.
+        with self.team.state_lock():
+            if self.team._read_state().get(key, {}).get("starting_at") != rec.get("starting_at"):
+                return
+            rec["close_pane_at"] = None
+            if status != "absent" or not pane or (rec.get("starting_at") or 0) >= now - START_GRACE_S:
+                return
+            try:
+                self.herdr.pane_close(pane)
+                self.log(f"{key}: closed its pane {pane} after it exited")
+            except HerdrError as e:
+                self.log(f"{key}: close pane {pane}: {e}")
+
+    def _put_back_startup_mail(self, key: str, rec: dict) -> None:
+        # Recheck under the start lock so a stale tick cannot reclaim mail from a newer start.
+        with self.team.state_lock():
+            if self.team._read_state().get(key, {}).get("starting_at") != rec.get("starting_at"):
+                return
+            for mid in rec["startup_mids"]:
+                self.store.mark(mid, "queued", "its first prompt never ran; put back", only_from="delivered")
+            self.log(f"{key}: did not come up; {len(rec['startup_mids'])} message(s) from its first prompt put back")
+            rec["startup_mids"] = []
+
     def tick(self):
         ws = self.workspace()
         obs = self.observe(ws)
@@ -959,22 +997,12 @@ class Runtime:
                 rec.update({"view": None, "view_since": None, "view_alerted": False,
                             "draft_since": None, "draft_alerted": False})
             if rec.get("close_pane_at") and now >= rec["close_pane_at"]:
-                rec["close_pane_at"] = None
-                pane = obs[k][1]
-                if s == "absent" and pane and (rec.get("starting_at") or 0) < now - START_GRACE_S:
-                    try:
-                        self.herdr.pane_close(pane)
-                        self.log(f"{k}: closed its pane {pane} after it exited")
-                    except HerdrError as e:
-                        self.log(f"{k}: close pane {pane}: {e}")
+                self._close_exited_pane(k, rec, s, obs[k][1], now)
                 if was == "working" and s in READY:
                     self.check_api_error(k, rec)
-            # Mail put in a first prompt that never ran (the session did not come up): put it back.
+            # Recover delivered first-prompt mail only when no newer start owns it; dropped mail stays dropped.
             if rec.get("startup_mids") and s == "absent" and now - (rec.get("starting_at") or 0) >= START_GRACE_S:
-                for mid in rec["startup_mids"]:
-                    self.store.mark(mid, "queued", "its first prompt never ran; put back")
-                self.log(f"{k}: did not come up; {len(rec['startup_mids'])} message(s) from its first prompt put back")
-                rec["startup_mids"] = []
+                self._put_back_startup_mail(k, rec)
         self.ingest_v1_inboxes()
         pending = {}
         waiting_n = {}              # every message waiting per session, held too: for herdr's sidebar

@@ -1,5 +1,6 @@
 """codeteam v2 unit tests: the loop's rules (plan), the loop itself against a fake herdr, and the
 message store. No herdr needed."""
+import contextlib
 import datetime as dt
 import json
 import os
@@ -13,6 +14,7 @@ from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2.scheduler import BUNDLE_MAX, Runtime, bundle, plan  # noqa: E402
 from codeteam2.store import RUNTIME, Store  # noqa: E402
+from codeteam2.team import Team  # noqa: E402
 from codeteam2.transport import Refused  # noqa: E402
 
 NOW = 1_000_000.0
@@ -314,8 +316,20 @@ class FakeTeam:
     def load_state(self):
         return self.state
 
+    def _read_state(self):
+        return self.state
+
     def save_state(self, st):
         self.state = st
+
+    def state_lock(self):
+        return contextlib.nullcontext()
+
+    def _write_state(self, st):
+        self.state = st
+
+    def update_state(self, key, fields):
+        self.state.setdefault(key, {}).update(fields)
 
     def session(self, name):
         return next((s for s in self._sessions if name in (s.key, s.display, s.agent)), None)
@@ -328,6 +342,193 @@ class FakeTeam:
     def write_launch_script(self, s, resume_sid=None, mail=None):
         self.launched = (s.key, mail)
         return self.dir / "launch.sh", "sid-1"
+
+
+class DiskTeam(Team, FakeTeam):
+    """Real state-file operations, with session and launch setup kept in memory."""
+
+    __init__ = FakeTeam.__init__
+    sessions = FakeTeam.sessions
+    session = FakeTeam.session
+    held = FakeTeam.held
+    write_launch_script = FakeTeam.write_launch_script
+    cap = 16
+
+    def keep_awake(self):
+        return set()
+
+
+class KilledStartTests(unittest.TestCase):
+    def setUp(self):
+        from codeteam2 import cli
+        self.d = tempfile.TemporaryDirectory()
+        self.addCleanup(self.d.cleanup)
+        self.team = DiskTeam(self.d.name, ["a", "b"])
+        self.team.render_roles = lambda: None
+        self.team.approve_dirs = lambda: 0
+        self.team.halted = lambda: False
+        for s in self.team.sessions():
+            s.kind = "staff"
+        self.herdr = FakeHerdr({"a": "absent", "b": "absent"})
+        self.herdr.ensure_server = lambda _: False
+        self.store = Store(Path(self.d.name) / "m.db")
+        self.addCleanup(self.store.db.close)
+        self.logs = []
+        self.rt = Runtime(self.team, log=self.logs.append, herdr=self.herdr, store=self.store)
+        self.rt.workspace = lambda create=True: "w1"
+        self.cmd_up = cli.cmd_up
+        self.args = SimpleNamespace(if_was_up=False, loop_only=False, targets=[], resume=False, no_loop=True)
+
+    def test_killed_start_reader_sees_complete_record(self):
+        import threading
+        mid = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first prompt")
+        snapshots = []
+        finished = threading.Event()
+        write_script = self.team.write_launch_script
+
+        def read_state():
+            snapshots.append(self.team.load_state())
+            finished.set()
+
+        reader = threading.Thread(target=read_state)
+
+        def start_reader(*args, **kwargs):
+            reader.start()
+            finished.wait(0.25)
+            return write_script(*args, **kwargs)
+
+        self.team.write_launch_script = start_reader
+        self.rt.start(self.team.session("a"), self.team.load_state())
+        reader.join(timeout=2)
+        self.assertFalse(reader.is_alive())
+        self.assertEqual(snapshots[0].get("a", {}).get("sid"), "sid-1")
+        self.assertEqual(snapshots[0]["a"].get("startup_mids"), [mid])
+        self.assertEqual(self.store.get(mid)["state"], "delivered")
+
+    def test_killed_start_during_pane_setup_allows_retry(self):
+        from unittest import mock
+        session = self.team.session("a")
+        with mock.patch.object(self.rt, "ensure_pane", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                self.rt.start(session, self.team.load_state())
+        self.assertFalse(self.team.load_state().get("a", {}).get("starting_at"))
+        self.assertTrue(self.rt.start(session, self.team.load_state()))
+        self.assertEqual([pane for pane, _ in self.herdr.runs], ["p-a"])
+
+    def test_killed_start_up_persists_first_staff(self):
+        def run(pane, command):
+            if pane == "p-b":
+                raise KeyboardInterrupt()
+            self.herdr.runs.append((pane, command))
+
+        self.herdr.pane_run = run
+        with self.assertRaises(KeyboardInterrupt):
+            self.cmd_up(self.team, self.rt, self.args)
+        record = self.team.load_state().get("a", {})
+        self.assertTrue(record.get("starting_at"))
+        self.assertEqual(record.get("sid"), "sid-1")
+
+    def test_killed_start_with_mail_is_recovered(self):
+        from unittest import mock
+        from codeteam2 import scheduler
+        mid = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first prompt")
+        self.herdr.pane_run = lambda *_: (_ for _ in ()).throw(KeyboardInterrupt())
+        with self.assertRaises(KeyboardInterrupt):
+            self.rt.start(self.team.session("a"), self.team.load_state())
+        record = self.team.load_state().get("a", {})
+        self.assertTrue(record.get("starting_at"))
+        self.assertEqual(record.get("startup_mids"), [mid])
+        self.assertEqual(self.store.get(mid)["state"], "delivered")
+        (self.team.dir / "down").write_text("down")
+        with mock.patch.object(scheduler, "ts", return_value=record["starting_at"] + scheduler.START_GRACE_S + 1):
+            self.rt.tick()
+        self.assertEqual(self.store.get(mid)["state"], "queued")
+
+    def test_killed_start_later_up_refuses_recent_start(self):
+        self.team.save_state({"a": {"starting_at": time.time() - 10, "sid": "sid-existing"}})
+        self.args.targets = ["a"]
+        self.cmd_up(self.team, self.rt, self.args)
+        self.assertEqual(self.herdr.runs, [])
+        self.assertTrue(any("Coord-a: started" in line and "not started again" in line for line in self.logs))
+
+    def test_killed_start_stale_tick_does_not_overwrite_start(self):
+        newer = {"starting_at": time.time(), "sid": "sid-other", "startup_mids": []}
+        self.rt.backup = lambda st, now: self.team.save_state({"a": newer.copy()})
+        self.rt.tick()
+        self.assertEqual(self.team.load_state().get("a", {}).get("sid"), "sid-other")
+        self.assertEqual(self.team.load_state()["a"]["starting_at"], newer["starting_at"])
+        self.assertEqual(self.herdr.runs, [])
+
+    def test_killed_start_real_team_save_preserves_newer_start_and_wake(self):
+        from codeteam2.team import Team
+        team = object.__new__(Team)
+        team.dir = Path(self.d.name)
+        team.save_state({"a": {"sid": "new", "starting_at": 200, "startup_mids": [7], "wake_requested": 300}})
+        team.save_state({"a": {"sid": "old", "starting_at": 100, "startup_mids": [3], "wake_requested": 150,
+                               "status": "absent"}})
+        rec = team.load_state()["a"]
+        self.assertEqual((rec.get("sid"), rec.get("starting_at"), rec.get("startup_mids"),
+                          rec.get("wake_requested"), rec.get("status")), ("new", 200, [7], 300, "absent"))
+
+    def test_killed_start_gap_wake_only_merge(self):
+        from codeteam2.team import Team
+        team = object.__new__(Team)
+        team.dir = Path(self.d.name)
+        team.save_state({"a": {"starting_at": 100, "wake_requested": 200}})
+        team.save_state({"a": {"starting_at": 100, "wake_requested": 120}})
+        self.assertEqual(team.load_state()["a"]["wake_requested"], 200)
+
+    def test_killed_start_gap_launch_keeps_concurrent_other_record(self):
+        from codeteam2.cli import cmd_launch
+        self.team.session("a").kind = "lane"
+        observe = self.rt.observe
+        newer = {"sid": "other-process", "starting_at": time.time()}
+
+        def observe_with_start(ws):
+            obs = observe(ws)
+            self.team.save_state({"b": newer.copy()})
+            return obs
+
+        self.rt.observe = observe_with_start
+        cmd_launch(self.team, self.rt, SimpleNamespace(targets=["a"], now=False, resume=False))
+        disk = self.team.load_state()
+        self.assertEqual(disk.get("b", {}).get("sid"), "other-process")
+        self.assertTrue(disk.get("a", {}).get("wake_requested"))
+        self.assertEqual(self.herdr.runs, [])
+
+    def test_killed_start_gap_stale_tick_does_not_close_new_start_pane(self):
+        now = time.time()
+        self.team.save_state({"a": {"status": "absent", "starting_at": now - 1000,
+                                    "close_pane_at": now - 1, "sid": "old"}})
+        load = self.team.load_state
+        first = [True]
+
+        def load_then_start():
+            st = load()
+            if first[0]:
+                first[0] = False
+                self.team.save_state({"a": {"starting_at": now, "sid": "new"}})
+            return st
+
+        self.team.load_state = load_then_start
+        self.rt.tick()
+        self.assertFalse(self.herdr.closed)
+        self.assertEqual(load()["a"]["sid"], "new")
+
+    def test_killed_start_dropped_mail_not_in_prompt_or_record(self):
+        mid = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "dropped task")
+        pending = self.store.pending
+
+        def drop_after_read(*args, **kwargs):
+            messages = pending(*args, **kwargs)
+            self.store.mark(mid, "dropped", "dropped before delivery")
+            return messages
+
+        self.store.pending = drop_after_read
+        self.rt.start(self.team.session("a"), self.team.load_state())
+        self.assertNotIn("dropped task", self.team.launched[1] or "")
+        self.assertNotIn(mid, self.team.load_state().get("a", {}).get("startup_mids", []))
+        self.assertEqual(self.store.get(mid)["state"], "dropped")
 
 
 # A Claude Code screen's bottom, as herdr returns it with --format ansi (captured from the smoke team).

@@ -674,3 +674,46 @@ server runs main's hook, and re-linking it to this worktree would change it for 
 at the next herdr server start after a promote: `herdr plugin log list --plugin codeteam.v2` and `$HERDR_PLUGIN_STATE_DIR/startup.log` should name every
 autostart team. No state folder for codeteam.v2 existed on 2026-11-09 (only plugins/config/codeteam.v2); herdr
 creates it, so its path is read from the hook's environment, not assumed.
+
+## up-killed-staff: a killed `up` and what the loop sees (2026-11-09)
+
+What happened on moot (read-only): `team-moot/team/v2/codeteam2.log` lines 11527-11538 show six staff starts at 13:12:33-13:13:34. The plugin's startup hook killed `up --resume --if-was-up` at 120 s (D275). Its log shows the hook ran 13:11:04-13:13:36, exited 1 and raised `TimeoutExpired` after 120 s. `ensure-loop` started the loop at 13:11:04. The first tick's "all absent" state line came at 13:13:54; every other first tick in that log since 11-06 took 1-4 s. The tick observed at 13:11:05 and ran 2m49s: `state_since` was 13:11:05.155 (1794251465.155) on 17 lanes, the tick's `now` taken right after observe. The next tick at 13:14:26 saw the staff present. Pane labels and herdr presence were not at fault. state.json still had `starting_at` 2026-11-08 04:10:06 on orc, Designer-Moot, Nagatha, Perkins, Kong and Backporter. `up` saved state only at its end; the loop's whole-snapshot save would also have overwritten the starts. Without `starting_at`, `START_GRACE_S` did not cover them. The loop could start a booting claude again on mail before herdr showed it, and a later `up` had no grace check. Either could type `bash launch.sh` into its pane and mark first-prompt mail delivered to a prompt nothing runs. No duplicate happened on 11-09 itself.
+
+Scratch check: a throwaway team `bilbykill`, from `v2/smoke/run.py`'s factory manifest (orc, Kong, Nagatha and two lanes), ran in its own herdr session `bilbykill`, built in ~/devlop/sandbox. `CODETEAM_CLAUDE_BIN` was a stub that stays running (no model spend), `CODETEAM_CLAUDE_JSON` a scratch file, and `CODETEAM_CODEGRAPH=/usr/bin/false`. A driver ran `codeteam2 up`, SIGKILLed it right after its first `start` line, then showed state.json, `Runtime.observe` (the loop's view), one `run --once`, mail for the started session and another `run --once`, then a second `up --no-loop`. Three runs, trimmed:
+
+Before (base a52484a):
+```
+up killed (SIGKILL) 2.2s after it began, right after its first start line
+log: 17:13:50 start Orc-Bilbykill in w1:p1
+after the kill: state.json orc: starting_at=None sid=-
+observe after the kill: {'orc': ('absent', 'w1:p1'), 'Kong': ('absent', None), 'Nagatha': ('absent', None)}
+loop tick (mail for orc): start Orc-Bilbykill in w1:p1 with #1, #2 in its first prompt
+second up: start Orc-Bilbykill in w1:p1 / start Kong in w1:p2 / start Nagatha in w1:p3
+```
+
+Fix, first commit (a631b3d):
+```
+up killed (SIGKILL) 2.5s after it began, right after its first start line
+log: 17:15:45 start Orc-Bilbykill in w2:p1
+after the kill: state.json orc: starting_at=17:15:43 sid=0677a284; Kong: starting_at=17:15:45 sid=a1ba29f1
+observe after the kill: {'orc': ('absent', 'w2:p1'), 'Kong': ('absent', None), 'Nagatha': ('absent', None)}
+loop tick (mail for orc): state: ... orc=absent   (no start)
+second up: Orc-Bilbykill: started 10s ago; not started again / Kong: started 9s ago; not started again / start Nagatha in w2:p2
+stub claude processes per session: {'orc': 1}
+```
+
+Final (9e69456):
+```
+up killed (SIGKILL) 1.2s after it began, right after its first start line
+log: 17:21:26 start Orc-Bilbykill in w3:p1
+after the kill: state.json orc: starting_at=17:21:26 sid=0aecd571; Kong, Nagatha: none
+observe after the kill: {'orc': ('idle', 'w3:p1'), 'Kong': ('absent', None), 'Nagatha': ('absent', None)}
+loop tick (mail for orc): state: ... orc=idle   (no start)
+second up: Orc-Bilbykill: already running (idle) / start Kong in w3:p2 / start Nagatha in w3:p3
+```
+
+Reading: before, a killed `up` left no record. herdr had the pane but did not yet show the stub as an agent, the window a booting claude is in. The loop started orc again on mail, typing into its pane with #1, #2 in a first prompt nothing ran; the second `up` did the same. With a631b3d the record survives and neither the loop nor the second `up` starts orc again. That run also caught Kong killed between its record and `pane_run` (herdr's pane calls); 9e69456 labels the pane before writing the record. With 9e69456, a kill during the pane calls leaves no record and the second `up` starts Kong. Whether herdr showed the stub as an agent within 4 s varied: absent twice, idle once.
+
+Unit tests: the 10 `-k killed_start` tests in `v2/tests/test_v2.py` (`KilledStartTests`).
+
+Cleanup: the scratch herdr server stopped, its launchd job was booted out, and its plist, lock and ~/.config/herdr/sessions/bilbykill removed. No live team, loop or server was touched. The sandbox folders ~/devlop/sandbox/bilbykill-project, ~/devlop/sandbox/bilbykill-origin.git and ~/devlop/sandbox/team-bilbykill are left: the zone guard refuses deleting outside v2, so the coordinator can remove them.
