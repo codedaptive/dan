@@ -753,13 +753,22 @@ def lane_wt(t, name, rec) -> Path:
     return t.lane_dir(name) / f"{t.repo_name}-{short(t.target)}-{name}"
 
 
+def _zone_folder_lane(t, rec) -> bool:
+    return landing(t) and not rec.get("ref")
+
+
 def lane_cwd(t, name, rec) -> Path:
-    if landing(t) and not rec.get("ref"):
-        return t.root / "workcrews" / name      # v5: no standing worktree; work order trees come from integration
+    if _zone_folder_lane(t, rec):
+        return t.lane_dir(name)      # v5: no standing worktree; work order trees come from integration
     if rec.get("workdir"):
         return Path(rec["workdir"]).expanduser()
     wt = lane_wt(t, name, rec)
     return wt if rec["path"] == "." else wt / rec["path"]
+
+
+def lane_ledger_dir(t, name, rec) -> Path:
+    """Use the zone folder for v5 lanes without a ref, which have no standing worktree; otherwise use the lane worktree."""
+    return t.lane_dir(name) if _zone_folder_lane(t, rec) else lane_wt(t, name, rec)
 
 
 # ---------------------------------------------------------------- worktrees
@@ -3695,7 +3704,7 @@ def lane_work(t, n, r, now):
     it is neither active, dead, parked nor queued. Both patrols use these classifications.
     Once push-up clears the feature, the row is judged by its worktree and order."""
     rows = []
-    led = lane_wt(t, n, r) / ".ledger.md"
+    led = lane_ledger_dir(t, n, r) / ".ledger.md"
     if led.exists():
         for line in led.read_text(errors="ignore").splitlines():
             parts = [x.strip() for x in line.split("·")]
@@ -4569,7 +4578,8 @@ def sweep_closed_requests(t, team, dry_run, only_lane, tiers) -> int:
     for n, r in team["lanes"].items():
         if only_lane and n != only_lane:
             continue
-        swt = lane_wt(t, n, r); f = swt / ".ledger-closed"
+        swt = lane_wt(t, n, r)
+        f = lane_ledger_dir(t, n, r) / ".ledger-closed"
         if not f.exists():
             continue
         keep = []
@@ -4660,9 +4670,8 @@ def _ledger_rows_for(t, team, feature):
     """(lane, worktree ids) from every lane ledger row, open or closed, named after the feature."""
     out_ = []
     for n, r in team["lanes"].items():
-        swt = lane_wt(t, n, r)
         for name, col in ((".ledger.md", 2), (".ledger-closed", 1)):
-            f = swt / name
+            f = lane_ledger_dir(t, n, r) / name
             if not f.exists():
                 continue
             for line in f.read_text(errors="ignore").splitlines():
@@ -4823,8 +4832,8 @@ def cmd_sweep(t: Team, args):
     gitc = lambda cwd, *a: subprocess.run(["git", "-C", cwd, *a], capture_output=True, text=True)
     lanes = {n: str(lane_wt(t, n, r)) for n, r in team["lanes"].items() if not r.get("ref")}
     ledgers = {}
-    for n, swt in lanes.items():
-        f = Path(swt) / ".ledger.md"
+    for n in lanes:
+        f = lane_ledger_dir(t, n, team["lanes"][n]) / ".ledger.md"
         ledgers[n] = f.read_text() if f.exists() else ""
     trees, cur = [], {}
     for line in gitc(str(t.repo), "worktree", "list", "--porcelain").stdout.splitlines() + [""]:

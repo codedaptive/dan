@@ -336,6 +336,27 @@ rm -f $PLW/.ledger.md $R/workcrews/AKit/requests/agent-wtest/.git $AWF
 rmdir $R/workcrews/AKit/requests/agent-wtest
 [ -e $T/awaits.save ] && mv $T/awaits.save $AWF
 
+# --- patrol reads the v5 zone-folder ledger and the v1 worktree ledger; feature lookup reads the v5 ledger.
+cat > $R/workcrews/AKit/.ledger.md <<'EOL'
+v5-req · lead · agent-v5x
+EOL
+echo 'v1-req · lead · -' > $PLW/.ledger.md
+check "patrol ledger: v5 lane_work reads the zone folder" "python3 -c \"$APIF; import time; t=ct.Team('$T/moot.toml'); t.m['land']={'enabled': True}; team=ct.load_team(t); rows,*_=ct.lane_work(t,'AKit',team['lanes']['AKit'],time.time()); assert ['v5-req','lead','agent-v5x'] in rows, rows\""
+check "patrol ledger: v5 feature lookup reads the zone folder" "python3 -c \"$APIF; t=ct.Team('$T/moot.toml'); t.m['land']={'enabled': True}; team=ct.load_team(t); rows=ct._ledger_rows_for(t,team,'v5-req'); assert ('AKit',['agent-v5x']) in rows, rows\""
+check "patrol ledger: helper selects v5 zone and v1 worktree" "python3 -c \"$APIF; t=ct.Team('$T/moot.toml'); rec=ct.load_team(t)['lanes']['AKit']; t.m['land']={'enabled': True}; assert ct.lane_ledger_dir(t,'AKit',rec)==t.lane_dir('AKit'); t.m['land']={'enabled': False}; assert ct.lane_ledger_dir(t,'AKit',rec)==ct.lane_wt(t,'AKit',rec)\""
+check "patrol ledger: v1 lane_work reads only the worktree" "python3 -c \"$APIF; import time; t=ct.Team('$T/moot.toml'); t.m['land']={'enabled': False}; team=ct.load_team(t); rows,*_=ct.lane_work(t,'AKit',team['lanes']['AKit'],time.time()); assert rows==[['v1-req','lead','-']], rows\""
+check "patrol ledger: v5 lane with a ref uses its worktree" "python3 -c \"$APIF; t=ct.Team('$T/moot.toml'); t.m['land']={'enabled': True}; team=ct.load_team(t); rec=dict(team['lanes']['AKit']); rec['ref']='x'; assert ct.lane_ledger_dir(t,'AKit',rec)==ct.lane_wt(t,'AKit',rec)\""
+printf 'v5-closed · agent-v5c · done\njunk\n' > $R/workcrews/AKit/.ledger-closed
+printf 'v1-junk\n' > $PLW/.ledger-closed
+check "patrol ledger: v5 feature lookup reads closed rows in the zone folder" "python3 -c \"$APIF; t=ct.Team('$T/moot.toml'); t.m['land']={'enabled': True}; team=ct.load_team(t); rows=ct._ledger_rows_for(t,team,'v5-closed'); assert ('AKit',['agent-v5c']) in rows, rows\""
+check "patrol ledger: v5 closed sweep rewrites the zone ledger and leaves the v1 ledger untouched" "python3 -c \"$APIF; t=ct.Team('$T/moot.toml'); t.m['land']={'enabled': True}; team=ct.load_team(t); ct.sweep_closed_requests(t,team,False,'AKit',[(t.exchange,t.exchange),(t.integration,t.integration),(t.base,t.base)]); assert (t.lane_dir('AKit')/'.ledger-closed').read_text()=='v5-closed · agent-v5c · done\\n'; assert (ct.lane_wt(t,'AKit',team['lanes']['AKit'])/'.ledger-closed').read_text()=='v1-junk\\n'\""
+echo 'v5-sweep · lead · agent-v5s' >> $R/workcrews/AKit/.ledger.md
+git -C $PLW worktree add -q -b worktree-agent-v5s $PLW/.claude/worktrees/agent-v5s HEAD
+check "patrol ledger: v5 sweep reports a zone-ledger worktree to its lane" "python3 -c \"$APIF; import contextlib,io,types; t=ct.Team('$T/moot.toml'); t.m['land']={'enabled': True}; out=io.StringIO(); exec('with contextlib.redirect_stdout(out):\\n ct.cmd_sweep(t,types.SimpleNamespace(dry_run=True))'); assert 'AKit: would report agent-v5s' in out.getvalue(), out.getvalue()\""
+git -C $PLW worktree remove -f $PLW/.claude/worktrees/agent-v5s
+git -C $PLW branch -D worktree-agent-v5s
+rm -f $R/workcrews/AKit/.ledger.md $PLW/.ledger.md $R/workcrews/AKit/.ledger-closed $PLW/.ledger-closed
+
 echo "== features"
 UA=$($CT unit moot.toml AKit f1 2>/dev/null)
 check "unit makes a feature worktree off the lane" "[ \"$UA\" = '$R/workcrews/AKit/mootx01-ee-AKit-f1' ] && [ \"\$(git -C $UA branch --show-current)\" = unit/AKit/f1 ]"
