@@ -29,8 +29,8 @@ reviewer-replay/
     cargohome.py        private_cargo_home, check_git_cache: the run's CARGO_HOME (the cargo registry and git caches)
                         and the check on its git caches
     results.py          make_dir, create, write_new, read_file: the live results folder, managed by the parent only
-    ptyrefused.py       find_in_text, find_in_stream, outcome, result_record, PTY_REFUSED, PTY_UNCHECKED,
-                        EXIT_PTY_REFUSED: classify pseudo-terminal failures in tool output
+    ptyrefused.py       find_in_text, find_in_stream, find_in_log, outcome, result_record, PTY_REFUSED, PTY_UNCHECKED,
+                        EXIT_PTY_REFUSED: classify pseudo-terminal failures in tool and process output
     setup.py            run root, containment and safe_write, agent build and tools restriction, SHA scan,
                         referenced files, verdict-only prompt, run command, env, claude binary and auth env
     warm.py             stable_root, zone_test_command, prerun_save, restore: warm builds (the fixed per-case run
@@ -175,8 +175,12 @@ for fixes to existing behaviour).
   model cost; a fresh run has its own results folder and the marked run remains visible and excluded. A machine truly
   out of ptys prints the same sign, also not the model's doing. A recorded traceback printed in tool output is marked
   too: it earns a re-run mark and exclusion, never a pass. Tool results in stream lines that are not valid JSON of the
-  expected shape are not read. `user_dir` None means `per_user_dir()`: the parent of `getconf
-  DARWIN_USER_TEMP_DIR`, symlinks resolved, asked at the first call and cached; `RuntimeError` when getconf fails,
+  expected shape are not read. The warm pre-run uses the same classifier on its process log: a match marks the
+  template `pty-refused` and `--warm` refuses it. A partial build could otherwise spend the warm run's time cap
+  compiling and be scored as a model timeout. The pre-run is not retried in place: the profile denies the same
+  numbers, the kernel picks the next free one, the clone and CARGO_HOME have already moved into the template after
+  its tests, and an existing template folder is never overwritten. `user_dir` None means `per_user_dir()`: the parent
+  of `getconf DARWIN_USER_TEMP_DIR`, symlinks resolved, asked at the first call and cached; `RuntimeError` when getconf fails,
   prints nothing or a relative path, or the result is not under `/private/var/folders/`. Production passes home
   `/Users/bob` and port 8317; the tests pass a stand-in home, an ephemeral port and a stand-in per-user folder beside
   the home. Refuses a path holding `"` or `\`, a port outside 1..65535, a relative `user_dir`, a tty that does not
@@ -261,13 +265,20 @@ for fixes to existing behaviour).
   shell-quoted). `prerun_save(dst, argv, clone, cargo_home, env, cap_s, meta) -> dict`: makes `dst` (with its
   parents; `FileExistsError` when it exists), runs `argv` once through `run_capped` (cwd `clone`, `env`, cap
   `cap_s`) with stdout and stderr to `<dst>/prerun.log`, removes `<clone>/.claude`, renames `clone` to `<dst>/clone`
-  and `cargo_home` to `<dst>/cargo-home`, and writes `<dst>/status.json`: `status`, `returncode`, `elapsed_s`,
-  `swift_rc` and `rust_rc` (from the log's last `prerun exit swift=N rust=M` line, null when none) and the keys of
-  `meta` (case, head, zone); returns it. `restore(template, clone, cargo_home, case_id, head, *, run_root,
-  run_root_id, survivor_writable) -> dict` (all three keyword-only and required: guard inputs get no default):
-  reads `<template>/status.json` (`SetupError` when missing, unreadable, or its case or head differs), makes
-  `clone`, `cargo_home` and `run_root` absolute (`os.path.abspath`; relative paths are accepted). The run root is
-  never resolved (a survivor's grant covers its name); only the run base is: `base_real =
+  and `cargo_home` to `<dst>/cargo-home`, and writes `<dst>/status.json`: `status`, `cap_status`, `returncode`,
+  `elapsed_s`, `swift_rc`, `rust_rc`, `pty_refused` and the keys of `meta` (case, head, zone); returns it. The return
+  codes come from the log's last `prerun exit swift=N rust=M` line, or are null when none. `find_in_log(data: bytes)
+  -> list[str]` (rr/ptyrefused.py) decodes the raw process log as UTF-8 with replacement and applies `find_in_text`,
+  keeping the first five distinct hits. The log is entirely process output: no model runs in the pre-run. A match sets
+  `status` to `pty-refused` and `pty_refused` to the evidence; `cap_status` records how the capped process ended. An
+  unreadable log fails closed with `status` `pty-unchecked` and `pty_refused`, `swift_rc` and `rust_rc` null.
+  Otherwise `status` is the cap status and `pty_refused` is `[]`. `restore(template, clone, cargo_home, case_id, head,
+  *, run_root, run_root_id, survivor_writable) -> dict` (all three keyword-only and required: guard inputs get no default):
+  reads `<template>/status.json` (`SetupError` when missing, unreadable, or its case or head differs). Before copying,
+  it refuses `pty-refused` and `pty-unchecked` with `SetupError`, naming the status and evidence and asking for
+  `--prerun-save` with a fresh setup into a new folder (run.py exits 4). A template without pty keys is accepted
+  subject to the other checks. It makes `clone`, `cargo_home` and `run_root` absolute (`os.path.abspath`; relative
+  paths are accepted). The run root is never resolved (a survivor's grant covers its name); only the run base is: `base_real =
   realpath(dirname(abspath(run_root)))`. It refuses (`SetupError`) a `clone` or `cargo_home` not strictly inside the
   run root (lexically, under its absolute spelling or under `base_real/<name>`) and a staging parent `base_real` equal
   to or inside `base_real/<name>` or any `survivor_writable` folder (realpath'd); opens the run root as `<name>`
@@ -398,8 +409,11 @@ new, inside the run root, never through a symlink):
 
 With `--prerun-save DIR` the run then does the pre-run and stops: `prerun_save(DIR, argv, clone, cargo_home, env,
 cap, {case, head, zone})` with `argv` the sandboxed `/bin/sh -c <zone_test_command(zone)>` (`sandbox_argv` with the
-profile, RUN_ROOT and RUN_TMP, the run's environment, no token, no model); the report gives the status, exit code,
-`swift_rc`, `rust_rc`, elapsed time and the template path; exit 0.
+profile, RUN_ROOT and RUN_TMP, the run's environment, no token, no model); the report gives the status, evidence,
+exit code, `swift_rc`, `rust_rc`, elapsed time and the template path. `run._prerun_outcome(st, rep) -> int` reports
+and returns exit 6 for `pty-refused`, exit 5 for `pty-unchecked` (the log could not be read back), and exit 0 for
+other statuses. A match can indicate a layer 9 K-22 failure or a machine out of ptys; even a recorded traceback
+marks the template, and `--warm` refuses it.
 
 Setup-only stops there. `--live` makes `/private/tmp/rr-results/rr-<case id>-<UTC time>-<6 hex>/` (named in step 1)
 new (`results.make_dir`), writes

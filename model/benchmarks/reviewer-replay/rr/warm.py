@@ -28,7 +28,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import gitsafe
+from . import gitsafe, ptyrefused
 from . import setup as S
 from .timecap import run_capped
 
@@ -96,9 +96,12 @@ def zone_test_command(zone: str) -> str:
 def prerun_save(dst, argv, clone, cargo_home, env, cap_s: float, meta: dict) -> dict:
     """Run `argv` once (run_capped, cwd the clone, `env`, cap `cap_s`) with its output in `<dst>/prerun.log`, then
     make `dst` the case's warm template: remove `<clone>/.claude` (the agent setup installs its own on each run),
-    move the clone to `<dst>/clone` and `cargo_home` to `<dst>/cargo-home`, and write `<dst>/status.json`: status,
-    returncode and elapsed_s of the run, swift_rc and rust_rc from the log's last "prerun exit" line (None when it
-    has none, as after a timeout), and `meta` (case, head, zone). Returns that dict.
+    move the clone to `<dst>/clone` and `cargo_home` to `<dst>/cargo-home`, and write `<dst>/status.json`: status
+    (pty-refused when the log has anchored evidence), cap_status (the capped process's status), returncode,
+    elapsed_s, swift_rc and rust_rc from the log's last "prerun exit" line (None when it has none, as after a
+    timeout), pty_refused (the evidence list), and `meta` (case, head, zone). Returns that dict. An OSError reading
+    the log back fails closed: status is pty-unchecked, pty_refused and both test exit codes are None, and
+    status.json is still written.
 
     `dst` is made here: FileExistsError when it exists, so a template is never written over. The moves are renames,
     so `dst` must be on the run root's volume (the APFS volume cp -c needs anyway)."""
@@ -111,10 +114,23 @@ def prerun_save(dst, argv, clone, cargo_home, env, cap_s: float, meta: dict) -> 
     shutil.rmtree(clone / ".claude", ignore_errors=True)
     os.rename(clone, dst / CLONE_DIR)
     os.rename(cargo_home, dst / CARGO_DIR)
-    found = _EXIT_LINE.findall(log.read_bytes())
-    swift_rc, rust_rc = (int(found[-1][0]), int(found[-1][1])) if found else (None, None)
-    status = {"status": res.status, "returncode": res.returncode, "elapsed_s": res.elapsed_s,
-              "swift_rc": swift_rc, "rust_rc": rust_rc, **meta}
+    # Mark rather than retry: the same profile denies the same terminal numbers, and both trees have already
+    # moved into the template after its tests ran. A template folder is never written over.
+    try:
+        data = log.read_bytes()
+    except OSError:
+        run_status = ptyrefused.PTY_UNCHECKED
+        evidence = None
+        swift_rc, rust_rc = None, None
+    else:
+        # No model runs in a prerun: the entire log is the sandboxed tests' stdout and stderr, hence process evidence.
+        evidence = ptyrefused.find_in_log(data)
+        run_status = ptyrefused.outcome(res.status, evidence)
+        found = _EXIT_LINE.findall(data)
+        swift_rc, rust_rc = (int(found[-1][0]), int(found[-1][1])) if found else (None, None)
+    status = {"status": run_status, "cap_status": res.status, "returncode": res.returncode,
+              "elapsed_s": res.elapsed_s, "swift_rc": swift_rc, "rust_rc": rust_rc,
+              "pty_refused": evidence, **meta}
     (dst / STATUS_FILE).write_text(json.dumps(status) + "\n")
     return status
 
@@ -310,9 +326,10 @@ def restore(template, clone, cargo_home, case_id: str, head: str, *, run_root, r
     named. `clone`, `cargo_home` and `run_root` may be relative; they are made absolute first.
 
     Refused (SetupError) before anything is copied when `<template>/status.json` is missing or unreadable, or names
-    another case or head; when `clone` or `cargo_home` is not inside the run root; when the staging parent (the run
-    base, resolved) equals or lies inside the run root or a `survivor_writable` folder; when the run root is a
-    symlink, not a folder, or not the folder `run_root_id` names (_open_root). FileExistsError when `clone` or
+    another case or head, or has status pty-refused or pty-unchecked; when `clone` or `cargo_home` is not inside the
+    run root; when the staging parent (the run base, resolved) equals or lies inside the run root or a
+    `survivor_writable` folder; when the run root is a symlink, not a folder, or not the folder `run_root_id` names
+    (_open_root). FileExistsError when `clone` or
     `cargo_home` exists. After the copy: when the staged clone or the staged cargo-home is not a real folder by lstat
     (cp copies a template symlink as the link). Then, all on the staged clone: when its .git is not a real folder or
     holds a commondir entry or a symlink (_check_git_dir, before any git command); when the reset, the index check or
@@ -337,6 +354,10 @@ def restore(template, clone, cargo_home, case_id: str, head: str, *, run_root, r
     if status.get("case") != case_id or status.get("head") != head:
         raise S.SetupError(f"warm template {template} was saved for case {status.get('case')!r} at head "
                            f"{status.get('head')!r}, not {case_id!r} at {head!r}")
+    if status.get("status") in (ptyrefused.PTY_REFUSED, ptyrefused.PTY_UNCHECKED):
+        raise S.SetupError(f"warm template {template}: status {status['status']}, recorded pty_refused evidence "
+                           f"{status.get('pty_refused')!r}; the template is not used. Re-run --prerun-save "
+                           "with a fresh setup into a new folder.")
     clone_parts = _parts_under(clone, run_root, root_lex)
     cargo_parts = _parts_under(cargo_home, run_root, root_lex)
     # The staging parent is the run base: the same filesystem as the run root (so _place's rename is atomic) and

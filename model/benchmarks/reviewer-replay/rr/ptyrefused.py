@@ -1,6 +1,7 @@
-"""Mark tool output matching a pseudo-terminal open failure for exclusion from scoring.
+"""Mark output matching a pseudo-terminal open failure for exclusion from scoring or warm restore.
 
-Only tool output is evidence: assistant text and final answers may merely discuss a refusal. A nearby pty.py
+In a live run only tool output is evidence: assistant text and final answers may merely discuss a refusal.
+In a model-free warm pre-run the whole process log is evidence. A nearby pty.py
 frame or openpty source line anchors the exception. Layer 9's reused terminal number (K-22) is a known cause;
 a machine genuinely out of ptys prints the same sign. The recorded-traceback gap remains: a run that prints a
 recorded traceback in tool output is marked too. The mark excludes scoring and asks for a fresh run, never a pass.
@@ -73,6 +74,11 @@ def find_in_stream(data: bytes) -> list[str]:
                     if len(evidence) == 5:
                         return evidence
     return evidence
+
+
+def find_in_log(data: bytes) -> list[str]:
+    """Read raw process output as UTF-8 with replacement, keeping the first five distinct evidence strings."""
+    return list(dict.fromkeys(find_in_text(data.decode("utf-8", errors="replace"))))[:5]
 
 
 def outcome(cap_status: str, evidence: list[str]) -> str:

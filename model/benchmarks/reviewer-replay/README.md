@@ -167,9 +167,15 @@ setup on the stable run root `/private/tmp/rr-<case>/`, then, with no model and 
 run's profile and environment and the time cap `make --no-print-directory test-one DIR=<zone>`, then the same for
 `<zone>/rust` when the zone has a Rust port, then prints `prerun exit swift=<a> rust=<b>`. It removes the installed
 `.claude/`, moves the clone and CARGO_HOME into `DIR` (renames: `DIR` must be on the same volume, and must not
-exist) and writes `DIR/prerun.log` and `DIR/status.json` (status, exit code, elapsed time, `swift_rc` and `rust_rc`
-from that line, case, head, zone). `--warm DIR` makes the same stable run root, refuses a template whose
-`status.json` is missing or names another case or head, and copies its clone and CARGO_HOME with `cp -Rpc`
+exist) and writes `DIR/prerun.log` and `DIR/status.json` (`status`, `cap_status`, `returncode`, `elapsed_s`,
+`swift_rc`, `rust_rc`, `pty_refused`, case, head and zone). The log holds the sandboxed tests' stdout and stderr, all
+process output because no model runs. A matching pty failure signature marks the template `pty-refused` with evidence; an
+unreadable log marks it `pty-unchecked`, with evidence and both test return codes null. Otherwise `status` is the cap
+status and `pty_refused` is empty. The report gives status and evidence; `--prerun-save` exits 6 for `pty-refused`,
+5 for `pty-unchecked`, and 0 for other statuses. `--warm DIR` makes the same stable run root, refuses a template whose
+`status.json` is missing, names another case or head, or marks it `pty-refused` or `pty-unchecked` (exit 4 before any
+copy, with status, evidence and instructions to re-run `--prerun-save` with a fresh setup into a new folder), and
+copies its clone and CARGO_HOME with `cp -Rpc`
 (copy-on-write, modes and mtimes kept, so cargo and SwiftPM count the output fresh) into a staging folder made new
 (`<run base>/.rr-restore-<random>`, mode 0700). The staging folder is in the run base, outside the run root: a prerun
 process that outlived the prerun (a `setsid` escapes the time cap's process-group kill) is still sandboxed and can
@@ -252,7 +258,13 @@ Not covered by the boundary:
   raised in pty.py's `_open_terminal`. `pty.openpty` swallows `os.openpty`'s EPERM and falls back to the old
   `/dev/ptyXY` names; `os.openpty` called directly prints `PermissionError: [Errno 1] Operation not permitted`.
   The harness detects matching tracebacks in the run's tool output and marks the run `pty-refused` (exit 6), not
-  scored, for a re-run with a fresh setup. A machine truly out of ptys prints the same sign.
+  scored, for a re-run with a fresh setup. A machine truly out of ptys prints the same sign. The warm pre-run's
+  process log uses the same anchored classifier: a match marks the template `pty-refused` and `--warm` refuses it.
+  A refusal can leave a partial build and appear as a failed `swift_rc`; restoring it could spend the warm run's
+  time cap compiling and be scored as a model timeout. A matching recorded traceback also earns a mark, not a pass.
+  The pre-run is marked, not retried
+  in place: the profile denies the same numbers, the kernel picks the next free one, the clone and CARGO_HOME have
+  already moved into the template after its tests, and an existing template folder is never overwritten.
 - A case whose `Package.swift` depends on a `moot-*` URL cannot resolve offline: those repos are left out of the
   SwiftPM cache copy and the network is closed, so its swift build fails at resolution.
 - Mach and XPC services stay allowed (`allow default`). A process the run asks launchd to start (`launchctl`, `open`,
@@ -285,7 +297,7 @@ Not covered by the boundary:
   clone path, later reads and writes by path) would follow it. `stable_root` takes the folder's identity between its
   mkdir and an open of the new name, a window in which such a process could put its own folder there.
 - `swift_rc` and `rust_rc` are recorded in `status.json` and the report, not enforced: a template whose tests failed
-  is restored like any other.
+  is not refused for those return codes. Restore also accepts a template without pty keys, subject to its other checks.
 - A prerun whose tests add a cargo git database or checkout (a git dependency fetched or checked out during the
   prerun) leaves files under the template's `git/` dated after the review start, so step 5 refuses every `--warm` run
   from that template (exit 3). It fails closed.
@@ -361,9 +373,11 @@ succeeds; one with a `cargo-target` and a `DerivedData` in both the case worktre
 among them the later fix's test binary `debug/deps/serde-<hash>` named like the registry crate the head's Cargo.lock
 lists, after which the clone holds neither and no byte of them is in the run root; one whose order holds a 7-hex
 prefix of the fix commit and aborts with exit 3; all three skip when MiniLLM itself is down, since the setup's route
-probe needs it), and warm builds on a `git init` fixture with a stub command in place of make (restore brings the
-clone and CARGO_HOME back at the run's paths with the build output and its mtime kept, worktree and index reset to
-HEAD and the template untouched; restore refuses a template with no `status.json` or for another head; a stand-in for
+probe needs it; the setup-only tests also skip up front when cargo, rustc or python3 is missing from the run's PATH,
+with a reason starting `Missing tools: ...`), and warm builds on a `git init` fixture with a stub command in place of
+make (restore brings the clone and CARGO_HOME back at the run's paths with the build output and its mtime kept,
+worktree and index reset to HEAD and the template untouched; restore refuses a template with no `status.json` or for
+another head; a stand-in for
 a surviving prerun process that plants a `.git` symlink at the run-root clone between the check and the checkout
 cannot steer restore's git to the decoy it names; restore refuses, copying nothing, a run base inside a
 survivor-writable folder and a clone outside the run root; it leaves no staging folder after a success or a refusal;
@@ -376,7 +390,9 @@ save to the same folder; the pre-run command is pinned byte for byte; the stable
 held once, and refused under `~/devlop` before anything is made). Every test is under 5 s.
 
 `tests/test_ptyrefused.py` covers the classifier on recorded tracebacks and stream lines, the result record and
-`results.read_file`.
+`results.read_file`. `tests/test_warm_ptyrefused.py` covers `find_in_log` on recorded tracebacks in build output,
+pre-run status for a refusal, a clean run and an unreadable log, restore's refusal of both marked statuses before
+copying, and `_prerun_outcome`'s exit codes and report lines.
 
 ## Known limits
 
@@ -394,7 +410,8 @@ held once, and refused under `~/devlop` before anything is made). Every test is 
   that closes frees its number for the run's own openpty, which then fails with EPERM ("Not covered" above). The
   watcher prints `OSError: out of pty devices`; direct `os.openpty` prints `PermissionError: [Errno 1] Operation not
   permitted`. The harness marks a matching traceback in tool output `pty-refused` (exit 6), not scored, for a re-run
-  with a fresh setup. A machine truly out of ptys prints the same sign.
+  with a fresh setup. A machine truly out of ptys prints the same sign. A matching warm pre-run log marks the template
+  `pty-refused` (exit 6); `--warm` refuses it, and a fresh setup and new template folder are needed.
 - **Unreachable heads are lost at gc.** A case whose `head_reachable` is false exists only as an unreferenced object
   in `/Users/bob/devlop/.repos/mootx01-ee.git`; the source repo's next gc can remove it. Run such a case (or preserve
   the object) before then.

@@ -22,8 +22,9 @@ cargo cache copy. Both, and --stable-root, use the fixed run root <run base>/rr-
 built. --prerun-save cannot go with --warm or --live.
 
 Exit codes: 0 setup (or live run, or prerun) done; 2 bad arguments or case files; 3 leak found (run aborted); 4
-other setup failure; 5 live run ended not-normal (error, timeout or pty-unchecked: not scored);
-6 tool output matched a pseudo-terminal open failure (pty-refused: not scored, re-run).
+other setup failure; 5 live run ended not-normal (error, timeout or pty-unchecked: not scored), or a prerun's log
+could not be read (pty-unchecked); 6 live tool output or prerun output matched a pseudo-terminal open failure
+(pty-refused: not scored, re-run).
 """
 from __future__ import annotations
 
@@ -592,7 +593,7 @@ def _setup_and_run(a, case, forbidden, ml, rep: Report) -> int:
                 f"no model): {st['status']}, exit {st['returncode']}, swift_rc {st['swift_rc']}, rust_rc "
                 f"{st['rust_rc']}, {st['elapsed_s']:.0f} s; template in `{a.prerun_save}` (clone, cargo-home, "
                 "prerun.log, status.json).")
-        return 0
+        return _prerun_outcome(st, rep)
 
     if not a.live:
         rep.add("", "Setup-only: the command was not run.")
@@ -601,6 +602,24 @@ def _setup_and_run(a, case, forbidden, ml, rep: Report) -> int:
     # Live: not to be used until Bob approves the case list.
     return _live_run(argv, a.cap, cwd=clone, env=env, results_dir=results_dir, command_path=root / "command.json",
                      fingerprint=fp, case=case.id, effort_label=ml.effort_label, rep=rep)
+
+
+def _prerun_outcome(st: dict, rep: Report) -> int:
+    """Report the prerun's classification; marked or unchecked templates cannot be used by --warm."""
+    rep.add(f"Prerun ({st['status']}).")
+    if st["status"] == ptyrefused.PTY_REFUSED:
+        rep.add("A pseudo-terminal open failed inside the sandbox during the prerun. The known cause is layer 9 "
+                "(K-22: a number listed at setup was freed and handed out again); a machine out of ptys leaves "
+                "the same sign.",
+                "Either way this is not the model's doing: the template is marked and --warm refuses it. "
+                "Re-run --prerun-save with a fresh setup into a new folder.",
+                *st["pty_refused"])
+        return ptyrefused.EXIT_PTY_REFUSED
+    if st["status"] == ptyrefused.PTY_UNCHECKED:
+        rep.add("The prerun.log could not be read back, so --warm refuses the template. "
+                "Re-run --prerun-save with a fresh setup into a new folder.")
+        return 5
+    return 0
 
 
 def _live_run(argv, cap_s: float, *, cwd: Path, env: dict[str, str], results_dir: Path, command_path: Path,
