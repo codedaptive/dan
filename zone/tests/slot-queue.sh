@@ -7,8 +7,9 @@
 #     `started`, and the job waited for the delay the fake applies.
 #  2. A job behind another (position 2): stderr says "The build queue is full" with its place (number 2),
 #     then "A build share is free. Starting." when it is granted. A job at position 1 prints no "full".
-#  3. No runner running: codeteam-slot starts CODETEAM_BUILDQ, which takes the lock, and the build runs.
-#  4. A held warm lock does not hold the build: the tool runs at once (no wait on the warm lock).
+#  3. No runner running: codeteam-slot starts a runner slow to come alive (over the 0.3 s START_WAIT),
+#     waits for it to take the lock, and the build runs.
+#  4. A held warm lock does not hold the build: the tool runs within the bound while the lock is held.
 #  5. warm_lock is <git dir>/codeteam-warm.lock when that file exists; null when CODETEAM_WARMING=1.
 #  6. CODETEAM_JOBS_PER_SLOT=3 sets CARGO_BUILD_JOBS=3; unset, it is 4.
 #  7. CODETEAM_BUILDQ=/nonexistent, no runner: stderr "build queue unavailable", the tool runs with exit 7,
@@ -28,8 +29,9 @@
 # 16. Bob Q-18, env: a job the fallback claims when the runner never came alive keeps env {} (it is running, fallback true).
 # 17. Bob Q-18, env: a queued slot job has env {} while the runner holds it.
 # 18. Bob Q-18, env: a job the fallback claims after a stale heartbeat keeps env {} (it is running, fallback true).
-# slow: 18 real codeteam-slot runs, each starting git, a python and a fake runner, plus the waits the checks prove (a 0.5 s grant delay, a 0.3 s
-# START_WAIT, runner stop and start between checks); the last run took 14 s wall, 4.5 s of CPU, at load 42 on 18 CPUs.
+# slow: real codeteam-slot runs start subprocesses, and checks include deliberate waits (a 0.5 s grant delay,
+# a 0.3 s START_WAIT, a 1 s slow start in case 3, and runner stops and starts). Load can extend runtime;
+# generous deadlines limit waits without making successful runs wait for the full bounds.
 set -u
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 py=/opt/homebrew/bin/python3
@@ -130,27 +132,37 @@ while True:
 PY
 chmod +x "$tmp/fake/runner"
 
+# A runner that takes longer than ENVBASE's 0.3 s START_WAIT to come alive.
+# Record its pid before sleeping so stop_runner can kill it during the delay.
+cat > "$tmp/fake/slow" <<'SH'
+#!/bin/sh
+echo "$$" >> "$FAKE_PIDS"
+sleep 1
+exec "$(dirname "$0")/runner"
+SH
+chmod +x "$tmp/fake/slow"
+
 # set_ctl JSON: the fake's control file, replaced atomically.
 set_ctl() { printf '%s' "$1" > "$tmp/fake/ctl.tmp" && mv "$tmp/fake/ctl.tmp" "$tmp/fake/ctl"; }
 
-# start_runner JSON: the fake runner starts with that control, and the test waits for its heartbeat.
+# start_runner JSON: start the fake with that control and poll for its heartbeat until the deadline.
 start_runner() {
   set_ctl "$1"
   env CODETEAM_QUEUE_DIR="$Q" FAKE_CTL="$tmp/fake/ctl" FAKE_PIDS="$tmp/fake/pids" FAKE_MARK="$tmp/fake/mark" \
     "$tmp/fake/runner" >/dev/null 2>&1 &
-  local i=0
-  until [ -s "$tmp/run/queue-runner.json" ] || [ "$i" -gt 60 ]; do i=$((i + 1)); sleep 0.05; done
+  local end=$((SECONDS + 60))
+  until [ -s "$tmp/run/queue-runner.json" ] || [ "$SECONDS" -ge "$end" ]; do sleep 0.05; done
 }
 
-# stop_runner: kills every fake runner and waits until the lock is free.
+# stop_runner: signal recorded fake runners and poll for a free lock until the deadline.
 stop_runner() {
   for p in $(cat "$tmp/fake/pids" 2>/dev/null); do kill "$p" 2>/dev/null; done
   : > "$tmp/fake/pids"
-  local i=0
+  local end=$((SECONDS + 60))
   until "$py" -I -c 'import fcntl, sys
 f = open(sys.argv[1], "a+")
-fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)' "$Q/.runner.lock" 2>/dev/null || [ "$i" -gt 40 ]; do
-    i=$((i + 1)); sleep 0.05
+fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)' "$Q/.runner.lock" 2>/dev/null || [ "$SECONDS" -ge "$end" ]; do
+    sleep 0.05
   done
   rm -f "$tmp/run/queue-runner.json"
 }
@@ -168,13 +180,19 @@ jobs = [(json.load(open(p)).get("submitted") or 0, p) for p in glob.glob(sys.arg
 print(max(jobs)[1] if jobs else "")' "$Q" 2>/dev/null
 }
 
-# bounded SECONDS OUT ERR DIR CMD...: runs CMD in DIR with its output in OUT and ERR; killed after SECONDS.
+# Outer bounds and event polls use generous wall-clock deadlines so load is far less likely to fail a check.
+# Bounded runs and event polls check for process exit or the event between sleeps.
+# Keep the short timings the checks need: START_WAIT 0.3 s (8, 16), STALE 2 s (9, 10, 18),
+# the 0.5 s grant delay (1), and the fake runner's 0.5 s lock retry (a loser must not acquire it later unrecorded).
+# bounded SECONDS OUT ERR DIR CMD...: run CMD in DIR with output in OUT and ERR; signal it if still alive
+# when the deadline is reached. Bash SECONDS has one-second resolution; checks can also be delayed by load.
 bounded() {
-  local secs="$1" out="$2" err="$3" dir="$4" i=0
+  local secs="$1" out="$2" err="$3" dir="$4"
   shift 4
+  local end=$((SECONDS + secs))
   (cd "$dir" && exec "$@") >"$out" 2>"$err" &
   local pid=$!
-  while kill -0 "$pid" 2>/dev/null && [ "$i" -lt $((secs * 20)) ]; do i=$((i + 1)); sleep 0.05; done
+  while kill -0 "$pid" 2>/dev/null && [ "$SECONDS" -lt "$end" ]; do sleep 0.05; done
   if kill -0 "$pid" 2>/dev/null; then kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; return 124; fi
   wait "$pid"
 }
@@ -185,7 +203,7 @@ EXTRA=""
 slot_run() {
   local out="$1" err="$2" dir="$3"
   shift 3
-  bounded 2 "$out" "$err" "$dir" env -i $ENVBASE $EXTRA "$slot" "$@"
+  bounded 120 "$out" "$err" "$dir" env -i $ENVBASE $EXTRA "$slot" "$@"
 }
 
 slot="$tmp/bin/codeteam-slot"
@@ -210,9 +228,9 @@ else bad "the tool starts after the runner grants the job (not before)" "exit $r
 set_ctl '{"hold":["*"],"delay":0}'
 printf '%s' '{"ticket":"seeded-a","kind":"slot","class":"dev","state":"queued","submitted":1,"pid":1,"team":"team-y","session":null,"worktree":null,"tool":"cargo","command":["cargo","build"],"key":"slot cargo","env":{},"record":null,"test_flags":[],"warm_lock":null,"reason":null,"cost":1,"exit":null,"result":null,"record_mtime":null,"finished":null,"started":null,"estimated_start":null,"position":1,"fallback":false}' > "$Q/seeded-a.json"
 EXTRA="CODETEAM_SESSION=s1"
-bounded 3 "$tmp/c2.out" "$tmp/c2.err" "$proj" env -i $ENVBASE "$slot" cargo build &
+bounded 120 "$tmp/c2.out" "$tmp/c2.err" "$proj" env -i $ENVBASE "$slot" cargo build &
 b2=$!
-i=0; until grep -q 'queue is full' "$tmp/c2.err" 2>/dev/null || [ "$i" -gt 60 ]; do i=$((i + 1)); sleep 0.05; done
+end=$((SECONDS + 60)); until grep -q 'queue is full' "$tmp/c2.err" 2>/dev/null || [ "$SECONDS" -ge "$end" ]; do sleep 0.05; done
 set_ctl '{"hold":[],"delay":0}'
 wait "$b2"; rc=$?
 if [ "$rc" = 7 ] && grep -q 'The build queue is full.*number 2' "$tmp/c2.err" \
@@ -221,16 +239,18 @@ if [ "$rc" = 7 ] && grep -q 'The build queue is full.*number 2' "$tmp/c2.err" \
 else bad "position 2 prints the full message with its place, then the free message, then runs" "exit $rc, stderr [$(cat "$tmp/c2.err")]"; fi
 rm -f "$Q/seeded-a.json"    # the later checks read only the job files their own runs wrote
 
-# 3. No runner running: codeteam-slot starts CODETEAM_BUILDQ.
+# 3. No runner running: codeteam-slot starts the slow CODETEAM_BUILDQ wrapper.
 stop_runner
 : > "$tmp/fake/mark"
-EXTRA=""
-slot_run "$tmp/c3.out" "$tmp/c3.err" "$proj" cargo build; rc=$?
+EXTRA="CODETEAM_BUILDQ=$tmp/fake/slow"
+# Allow 120 s for startup under load ~150; ensure_runner returns when it detects the runner's lock.
+# Bound the whole run at 150 s to leave time for the build after startup.
+bounded 150 "$tmp/c3.out" "$tmp/c3.err" "$proj" env -i $ENVBASE $EXTRA CODETEAM_BUILDQ_START_WAIT=120 "$slot" cargo build; rc=$?
 if [ "$rc" = 7 ] && grep -q '^started$' "$tmp/fake/mark" && grep -q '^pid=' "$tmp/c3.out"; then
   ok "no runner running: codeteam-slot starts the runner and the build runs"
 else bad "no runner running: codeteam-slot starts the runner and the build runs" "exit $rc, mark [$(cat "$tmp/fake/mark" 2>/dev/null)], stderr [$(cat "$tmp/c3.err")]"; fi
 
-# 4. A held warm lock does not hold the build.
+# 4. A held warm lock does not hold the build. Keep the holder alive beyond the run's bound.
 stop_runner
 start_runner '{"hold":[],"delay":0}'
 : > "$gitdir/codeteam-warm.lock"
@@ -238,9 +258,9 @@ start_runner '{"hold":[],"delay":0}'
 f = open(sys.argv[1], "a+")
 fcntl.flock(f, fcntl.LOCK_EX)
 print("held", flush=True)
-time.sleep(30)' "$gitdir/codeteam-warm.lock" >"$tmp/holder.out" 2>&1 &
+time.sleep(600)' "$gitdir/codeteam-warm.lock" >"$tmp/holder.out" 2>&1 &
 echo $! > "$tmp/fake/holder"
-i=0; until grep -q '^held' "$tmp/holder.out" 2>/dev/null || [ "$i" -gt 60 ]; do i=$((i + 1)); sleep 0.05; done
+end=$((SECONDS + 60)); until grep -q '^held' "$tmp/holder.out" 2>/dev/null || [ "$SECONDS" -ge "$end" ]; do sleep 0.05; done
 EXTRA=""
 slot_run "$tmp/c4.out" "$tmp/c4.err" "$proj" cargo build; rc=$?
 if [ "$rc" = 7 ] && grep -q '^pid=' "$tmp/c4.out"; then
@@ -322,7 +342,7 @@ else bad "unwritable Q: build queue unavailable, the tool runs, exit 7, no job f
 # 12. Python 3.9: the copy runs under /usr/bin/python3, and the file parses at feature_version (3, 9).
 start_runner '{"hold":[],"delay":0}'
 EXTRA="CODETEAM_SESSION=s1"
-bounded 2 "$tmp/c12.out" "$tmp/c12.err" "$proj" env -i $ENVBASE /usr/bin/python3 "$slot" cargo build; rc=$?
+bounded 120 "$tmp/c12.out" "$tmp/c12.err" "$proj" env -i $ENVBASE /usr/bin/python3 "$slot" cargo build; rc=$?
 jf="$(newest_job)"
 parse="$(/usr/bin/python3 -c 'import ast, sys
 ast.parse(open(sys.argv[1]).read(), feature_version=(3, 9))
@@ -339,9 +359,9 @@ else bad "no run/slots folder is created" "$tmp/run/slots exists"; fi
 stop_runner
 start_runner '{"hold":["*"],"warm":true}'
 EXTRA="CODETEAM_SESSION=s1"
-bounded 3 "$tmp/c14.out" "$tmp/c14.err" "$proj" env -i $ENVBASE $EXTRA "$slot" cargo build &
+bounded 120 "$tmp/c14.out" "$tmp/c14.err" "$proj" env -i $ENVBASE $EXTRA "$slot" cargo build &
 b14=$!
-i=0; until grep -q 'still being warmed' "$tmp/c14.err" 2>/dev/null || [ "$i" -gt 60 ]; do i=$((i + 1)); sleep 0.05; done
+end=$((SECONDS + 60)); until grep -q 'still being warmed' "$tmp/c14.err" 2>/dev/null || [ "$SECONDS" -ge "$end" ]; do sleep 0.05; done
 sleep 0.3
 set_ctl '{"hold":[],"delay":0}'
 wait "$b14"; rc=$?
@@ -353,19 +373,26 @@ else bad "hold warm: the warm message once, then the start message, then the too
 # 15. The runner codeteam-slot starts is not the build's descendant. The tool is a long sleep with the tool's pid.
 stop_runner
 mkdir -p "$tmp/stub2"
-printf '#!/bin/sh\necho "pid=$$"\nexec sleep 30\n' > "$tmp/stub2/cargo"
+printf '#!/bin/sh\necho "pid=$$"\nexec sleep 600\n' > "$tmp/stub2/cargo"
 chmod +x "$tmp/stub2/cargo"
 tm_stub "$tmp/stub2" 0
 set_ctl '{"hold":[],"delay":0}'
 : > "$tmp/fake/pids"
-(cd "$proj" && exec env -i $ENVBASE PATH="$tmp/stub2:$path" "$slot" cargo build) >"$tmp/c15.out" 2>"$tmp/c15.err" &
+(cd "$proj" && exec env -i $ENVBASE CODETEAM_BUILDQ_START_WAIT=120 PATH="$tmp/stub2:$path" "$slot" cargo build) >"$tmp/c15.out" 2>"$tmp/c15.err" &
 b15=$!
-i=0; until grep -q '^pid=' "$tmp/c15.out" 2>/dev/null && [ -s "$tmp/fake/pids" ] || [ "$i" -gt 100 ]; do i=$((i + 1)); sleep 0.05; done
+# 150 s: the run's 120 s START_WAIT plus time for the grant and the tool's pid line.
+end=$((SECONDS + 150)); until grep -q '^pid=' "$tmp/c15.out" 2>/dev/null && [ -s "$tmp/fake/pids" ] || [ "$SECONDS" -ge "$end" ]; do sleep 0.05; done
 tool_pid="$(sed -n 's/^pid=//p' "$tmp/c15.out")"
 runner="$(head -n 1 "$tmp/fake/pids")"
 ppid="$(ps -o ppid= -p "${runner:-0}" 2>/dev/null | tr -d ' ')"
-pkill -P "$tool_pid" 2>/dev/null
-kill "$tool_pid" 2>/dev/null
+if [ -n "$tool_pid" ]; then
+  pkill -P "$tool_pid" 2>/dev/null
+  kill "$tool_pid" 2>/dev/null
+else
+  # No tool pid arrived: signal the background run and its direct children so waiting need not outlast the stub.
+  pkill -P "$b15" 2>/dev/null
+  kill "$b15" 2>/dev/null
+fi
 wait "$b15" 2>/dev/null
 sleep 0.3
 if [ -n "$tool_pid" ] && [ -n "$runner" ] && [ "$ppid" = 1 ] && kill -0 "$runner" 2>/dev/null; then
@@ -387,9 +414,9 @@ else bad "a fallback claim on a runner that never came alive keeps the job's env
 stop_runner
 start_runner '{"hold":["*"],"delay":0}'
 EXTRA="CODETEAM_SESSION=s1"
-bounded 3 "$tmp/c17.out" "$tmp/c17.err" "$proj" env -i $ENVBASE $EXTRA "$slot" cargo build &
+bounded 120 "$tmp/c17.out" "$tmp/c17.err" "$proj" env -i $ENVBASE $EXTRA "$slot" cargo build &
 b17=$!
-i=0; until [ "$(job_field "$(newest_job)" state)" = '"queued"' ] && [ "$(job_field "$(newest_job)" position)" = 1 ] || [ "$i" -gt 60 ]; do i=$((i + 1)); sleep 0.05; done
+end=$((SECONDS + 60)); until [ "$(job_field "$(newest_job)" state)" = '"queued"' ] && [ "$(job_field "$(newest_job)" position)" = 1 ] || [ "$SECONDS" -ge "$end" ]; do sleep 0.05; done
 jf="$(newest_job)"
 queued_env="$(job_field "$jf" env)"
 set_ctl '{"hold":[],"delay":0}'
