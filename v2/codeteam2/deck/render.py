@@ -733,7 +733,7 @@ def _class_rows(classes):
 
 
 def _build_rows(builds, body, motion=False):
-    """BUILDS body rows laid out against body cells; [] unless running or queued jobs, waits, unknown files,
+    """BUILDS body rows laid out against body cells; [] unless running or queued jobs, waits,
     a live runner or warms exist."""
     builds = _mapping(builds)
     queue = _mapping(builds.get("queue"))
@@ -741,7 +741,7 @@ def _build_rows(builds, body, motion=False):
     classes, running, queued = _queue_jobs(queue)
     warms = _dicts(builds.get("warms"))
     active = any((_num(_mapping(c.get("waits")).get("n")) or 0) > 0 for c in classes)
-    if not (running or queued or active or queue.get("unknown") or runner.get("state") == "live" or warms):
+    if not (running or queued or active or runner.get("state") == "live" or warms):
         return []
     sweep = "~sweep" if motion and running else None
     strip = _tag(_c("█" * len(running), "green"), sweep) + _c("█" * len(queued), "faint")

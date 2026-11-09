@@ -3324,8 +3324,8 @@ class BuildsPanelTests(RenderCase):
                     text = "\n".join(t for _, t, _ in self.title(render_snapshot()["builds"], width))
                     self.assertNotIn(word, text.lower())
 
-    def test_an_unreadable_file_alone_shows_the_box(self):
-        self.assertTrue(self.panel({**render_empty_queue(), "unknown": 1}))
+    def test_an_unreadable_file_alone_shows_no_box(self):
+        self.assertEqual(self.panel({**render_empty_queue(), "unknown": 1}), [])
 
     def test_queue_question_mark_shows_on_the_title_only_when_the_box_shows_for_another_reason(self):
         empty = {**render_empty_queue(), "state": "?"}
