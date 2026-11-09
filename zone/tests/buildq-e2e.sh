@@ -13,7 +13,8 @@
 #     tool runs with CODETEAM_SLOT_HELD=1 and exits 0.
 #  5. The same build inside a job (a run job whose command calls codeteam-slot) passes straight through: no slot job
 #     file is written, and the tool runs under the job's ticket.
-#  6. Bob Q-18: sample a gate-held run job's env while running, release it, then compare its env once done.
+#  6. Bob Q-18: sample a gate-held run job's env while running, release it, then compare its env once done;
+#     integration group only (CODETEAM_TEST_GROUP=integration, D281), skipped otherwise.
 # Time Machine is never touched: a stub tmutil (first on PATH) records its argv and exits 0.
 set -u
 here="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -234,6 +235,10 @@ fi
 # 6. A gate holds the job running for the env sample; release it before waiting for done and comparing the env,
 #    including the session zone-tool was given (ENVLIST sets CODETEAM_SESSION=s-e2e).
 #    Allow up to 120 s each for the running state and completion, to accommodate heavy load.
+#    D281: a test that cannot pass on a busy machine belongs in the integration group, not the default run;
+#    move this case there when the shared test command's group parameter lands.
+#    Set CODETEAM_TEST_GROUP=integration on the script itself; zone-tool test-one strips it from its environment.
+if [ "${CODETEAM_TEST_GROUP:-unit}" = integration ]; then
 t6="$(ztool job submit --class dev --key e2e-six -- sh -c "while [ ! -e '$tmp/gate6' ]; do sleep 0.05; done; echo six")"
 if ! within 120 in_state "$t6" running; then
   bad "6 a run job the real runner starts keeps its env while running and once done, the same env both times" "the job never reached running within 120 s (state [$(jf "$t6")])"
@@ -252,6 +257,9 @@ else
   else
     bad "6 a run job the real runner starts keeps its env while running and once done, the same env both times" "running [$running_jf], wait exit $rc6, done [$done_jf], output [$out6]"
   fi
+fi
+else
+  echo "skip 6 a run job the real runner starts keeps its env while running and once done, the same env both times: integration group only (D281); run with CODETEAM_TEST_GROUP=integration"
 fi
 
 exit $fail

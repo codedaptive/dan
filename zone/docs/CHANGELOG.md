@@ -2,6 +2,8 @@
 
 One line per accepted change: date and one sentence.
 
+2026-11-09 Case 6 of `buildq-e2e.sh` runs only with `CODETEAM_TEST_GROUP=integration` set on the script and prints a skip line otherwise, until the group parameter lands (Orc #2635, D281; test `zone/tests/buildq-e2e.sh`).
+
 2026-11-08 The zone guard recognizes the lane's `wo/<lane>/<name>` work-order trees and resolves absent trees by position so zone walls still apply (Orc #1597/#1599; test `zone/tests/zone-guard-wo-trees.sh`).
 
 2026-11-03 `bin/codeteam-rt` no longer has a `wake` command (cmd_wake, its watcher_running and NUDGE_EVERY are gone); `codeteam wake` (cron) and the v2 plugin's wake are separate and unchanged, and bin/codeteam's _rt() helpers stay (REQUEST #1263; test `zone/tests/rt-no-wake.sh`).
