@@ -1,0 +1,218 @@
+"""Tests for launching the herdr server without contacting launchd or herdr."""
+import fcntl
+import os
+import plistlib
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from collections import deque
+from pathlib import Path
+from unittest.mock import call, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from codeteam2 import herdr  # noqa: E402
+
+
+class FakeCommands:
+    def __init__(self, statuses=(), print_stdout="", bootstrap_returncode=0):
+        self.statuses = deque(statuses)
+        self.print_stdout = print_stdout
+        self.bootstrap_returncode = bootstrap_returncode
+        self.calls = []
+        self.status_called = threading.Event()
+        self.running = threading.Event()
+
+    def __call__(self, argv, **kwargs):
+        self.calls.append(list(argv))
+        if argv == [herdr.HERDR_BIN, "status", "server"]:
+            self.status_called.set()
+            running = self.statuses.popleft() if self.statuses else self.running.is_set()
+            return subprocess.CompletedProcess(argv, 0, "status: running" if running else "status: stopped", "")
+        if argv[:2] == ["launchctl", "print"]:
+            return subprocess.CompletedProcess(argv, 0, self.print_stdout, "")
+        if argv[:2] == ["launchctl", "bootout"]:
+            return subprocess.CompletedProcess(argv, 0, "", "")
+        if argv[:2] == ["launchctl", "bootstrap"]:
+            return subprocess.CompletedProcess(argv, self.bootstrap_returncode, "", "bootstrap failed")
+        raise AssertionError(f"unexpected subprocess: {argv!r}")
+
+    @property
+    def launchctl_calls(self):
+        return [argv for argv in self.calls if argv[0] == "launchctl"]
+
+
+class TestHerdrLaunchd(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.launchd_dir = Path(self.temp.name) / "nested" / "launchd"
+        self.label = "com.bob.codeteam2.herdr.a_5fb"
+        self.target = f"gui/{os.getuid()}/{self.label}"
+        self.plist = self.launchd_dir / f"{self.label}.plist"
+        self.commands = FakeCommands()
+        self.addCleanup(patch.stopall)
+        patch.object(herdr, "LAUNCHD_DIR", self.launchd_dir, create=True).start()
+        patch.object(herdr.subprocess, "run", side_effect=self.commands).start()
+        patch.object(herdr.subprocess, "Popen", side_effect=AssertionError("Popen must not be called")).start()
+        self.sleep = patch.object(herdr.time, "sleep").start()
+        patch.dict(os.environ, {"HERDR_SOCKET_PATH": "/tmp/must-not-leak"}).start()
+        self.client = herdr.Herdr("a_b")
+
+    def assert_launch(self, logfile):
+        self.commands.statuses.extend([False, False, True])
+        self.assertTrue(self.client.ensure_server(logfile=logfile))
+        self.assertEqual(self.commands.launchctl_calls, [
+            ["launchctl", "print", self.target],
+            ["launchctl", "bootout", self.target],
+            ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(self.plist)],
+        ])
+        with self.plist.open("rb") as stream:
+            config = plistlib.load(stream)
+        self.assertEqual(config["Label"], self.label)
+        self.assertEqual(config["ProgramArguments"], [herdr.HERDR_BIN, "server", "--session", "a_b"])
+        env = config["EnvironmentVariables"]
+        self.assertEqual(env["HERDR_SESSION"], "a_b")
+        self.assertNotIn("HERDR_SOCKET_PATH", env)
+        self.assertTrue(env["PATH"].startswith(f"/opt/homebrew/bin:{os.path.expanduser('~/.local/bin')}:"))
+        self.assertEqual(config["StandardInPath"], "/dev/null")
+        self.assertEqual(config["StandardOutPath"], logfile or "/dev/null")
+        self.assertEqual(config["StandardErrorPath"], logfile or "/dev/null")
+        self.assertEqual(config["WorkingDirectory"], str(Path.home()))
+        self.assertIs(config["RunAtLoad"], True)
+        self.assertNotIn("KeepAlive", config)
+        self.sleep.assert_called_once_with(0.2)
+
+    def test_launch_with_logfile(self):
+        self.assert_launch(str(Path(self.temp.name) / "herdr.log"))
+
+    def test_launch_without_logfile(self):
+        self.assert_launch(None)
+
+    def test_plist_permissions_ignore_umask(self):
+        self.commands.statuses.extend([False, False, True])
+        previous_umask = os.umask(0o022)
+        try:
+            self.assertTrue(self.client.ensure_server())
+        finally:
+            os.umask(previous_umask)
+        self.assertEqual(stat.S_IMODE(self.plist.stat().st_mode), 0o600)
+
+    def test_existing_launchd_directory_is_private(self):
+        self.launchd_dir.mkdir(parents=True, mode=0o755)
+        self.launchd_dir.chmod(0o755)
+        self.commands.statuses.extend([False, False, True])
+        self.assertTrue(self.client.ensure_server())
+        self.assertEqual(stat.S_IMODE(self.launchd_dir.stat().st_mode), 0o700)
+
+    def test_working_directory_uses_home_at_call_time(self):
+        self.commands.statuses.extend([False, False, True])
+        home = Path(self.temp.name) / "changed-home"
+        with patch.object(herdr.Path, "home", return_value=home):
+            self.assertTrue(self.client.ensure_server())
+        with self.plist.open("rb") as stream:
+            config = plistlib.load(stream)
+        self.assertEqual(config["WorkingDirectory"], str(home))
+
+    def test_launch_succeeds_when_getcwd_fails(self):
+        self.commands.statuses.extend([False, False, True])
+        with patch.object(herdr.os, "getcwd", side_effect=FileNotFoundError("cwd removed")) as getcwd:
+            try:
+                started = self.client.ensure_server()
+            except FileNotFoundError:
+                self.fail("ensure_server must not need the caller's working directory")
+        self.assertTrue(started)
+        getcwd.assert_not_called()
+        self.assertIn(["launchctl", "bootstrap", f"gui/{os.getuid()}", str(self.plist)],
+                      self.commands.launchctl_calls)
+
+    def test_already_running_skips_launchctl(self):
+        self.commands.statuses.append(True)
+        self.assertFalse(self.client.ensure_server())
+        self.assertEqual(self.commands.launchctl_calls, [])
+        self.sleep.assert_not_called()
+
+    def test_restart_after_exit_bootstraps_again(self):
+        self.commands.statuses.extend([False, False, True, False, False, True])
+        self.commands.print_stdout = "state = not running\n"
+        self.assertTrue(self.client.ensure_server())
+        self.assertTrue(self.client.ensure_server())
+        one_launch = [
+            ["launchctl", "print", self.target],
+            ["launchctl", "bootout", self.target],
+            ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(self.plist)],
+        ]
+        self.assertEqual(self.commands.launchctl_calls, one_launch * 2)
+
+    def test_leftover_job_with_pid_is_allowed_to_start(self):
+        self.commands.statuses.extend([False, False, False, True])
+        self.commands.print_stdout = "state = running\n    pid = 4242\n"
+        self.assertTrue(self.client.ensure_server())
+        self.assertEqual(self.commands.launchctl_calls, [["launchctl", "print", self.target]])
+        self.assertEqual(self.sleep.call_args_list, [call(0.2), call(0.2)])
+
+    def test_bootstrap_failure_raises_server_start(self):
+        self.commands.bootstrap_returncode = 5
+        with self.assertRaises(herdr.HerdrError) as raised:
+            self.client.ensure_server()
+        self.assertEqual(raised.exception.code, "server_start")
+        self.assertEqual(self.commands.launchctl_calls[-1],
+                         ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(self.plist)])
+        self.sleep.assert_not_called()
+
+    def test_timeout_after_fifty_polls(self):
+        with self.assertRaises(herdr.HerdrError) as raised:
+            self.client.ensure_server()
+        self.assertEqual(raised.exception.code, "server_start")
+        self.assertEqual(self.sleep.call_args_list, [call(0.2)] * 50)
+        self.assertEqual(self.commands.calls.count([herdr.HERDR_BIN, "status", "server"]), 52)
+        self.assertEqual(self.commands.launchctl_calls[-1],
+                         ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(self.plist)])
+
+    def test_rechecks_status_after_waiting_for_lock(self):
+        self.launchd_dir.mkdir(parents=True)
+        result = []
+        errors = []
+
+        def ensure():
+            try:
+                result.append(self.client.ensure_server())
+            except Exception as exc:
+                errors.append(exc)
+
+        with (self.launchd_dir / f"{self.label}.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            thread = threading.Thread(target=ensure)
+            thread.start()
+            try:
+                self.assertTrue(self.commands.status_called.wait(1), "initial status was not checked")
+                thread.join(0.2)
+                self.assertTrue(thread.is_alive(), f"did not wait for lock: {errors!r}")
+                self.assertEqual(self.commands.launchctl_calls, [])
+                self.commands.running.set()
+            finally:
+                fcntl.flock(lock, fcntl.LOCK_UN)
+                thread.join(1)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(errors, [])
+        self.assertEqual(result, [False])
+        self.assertEqual(self.commands.launchctl_calls, [])
+
+
+class TestLaunchdLabel(unittest.TestCase):
+    def test_examples_and_distinct_labels(self):
+        prefix = "com.bob.codeteam2.herdr."
+        examples = {
+            "codeteam": "codeteam",
+            "a_b": "a_5fb",
+            "a b": "a_20b",
+            "a/b": "a_2fb",
+            "a_20b": "a_5f20b",
+            "AZaz09.-": "AZaz09.-",
+            "é": "_c3_a9",
+        }
+        labels = [herdr.launchd_label(session) for session in examples]
+        self.assertEqual(labels, [prefix + suffix for suffix in examples.values()])
+        self.assertEqual(len(labels), len(set(labels)))

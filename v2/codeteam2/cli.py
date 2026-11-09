@@ -110,8 +110,8 @@ def cmd_run(team, rt, a):
 
 def cmd_ensure_loop(team, rt, a):
     """For cron (v1's wake calls it every minute for a team on v2): if the team is up, make sure herdr's
-    server and the team's loop are running. After a reboot this starts the server, whose startup hook
-    (the plugin) brings back the teams that were up."""
+    server and the team's loop are running. After a reboot, starting the server needs Bob's login
+    session (launchd's gui/<uid> domain); its startup hook (the plugin) brings back the teams that were up."""
     if not (team.dir / "up").exists() or (team.dir / "down").exists():
         return
     log = logger(team)

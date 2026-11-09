@@ -33,9 +33,10 @@ V2=~/devlop/codeteam/v2
 $V2/bin/codeteam2 up teams/<team>.toml --loop-only   # the loop only; sessions start when mail comes
 #    or: $V2/bin/codeteam2 up teams/<team>.toml       # and start the staff now
 # 2. From then on v1's cron leaves the team's runtime alone (wake, tick, patrol skip it while
-#    team/v2/up exists) and its wake keeps herdr's server and the loop running. sweep and rotate still run.
-# 3. To come back by itself after a reboot with its staff resumed, list it in the plugin's teams.toml
-#    with autostart = true (see "The herdr plugin" below).
+#    team/v2/up exists) and its wake keeps herdr's server and the loop running once Bob is logged in
+#    (launchd's gui/<uid> domain). sweep and rotate still run.
+# 3. To come back after Bob logs in following a reboot with its staff resumed, list it in the plugin's
+#    teams.toml with autostart = true (see "The herdr plugin" below).
 # 4. Back to v1:
 $V2/bin/codeteam2 down teams/<team>.toml             # ends the sessions; v1's cron takes over again
 ```
