@@ -214,10 +214,42 @@ def claim_fallback(q, jf, why):
         return before
 
 
+def same_build_running(q, name, args):
+    """A live slot job in this worktree running the same command, or None. A lead whose shell gave up after its 30-min
+    limit runs the same `cargo check` again, and the first one is still building (2026-11-08: the same command three
+    times in one tessera tree, 30 minutes apart, each waiting on the others' cargo lock)."""
+    worktree, cmd = build_worktree(), [name, *args]
+    for f in q.glob("*.json"):
+        try:
+            j = json.loads(f.read_text())
+        except (OSError, ValueError):
+            continue
+        if j.get("kind") == "slot" and j.get("state") in ("queued", "running") and j.get("worktree") == worktree \
+                and j.get("command") == cmd and j.get("pid") and j["pid"] != os.getpid():
+            try:
+                os.kill(int(j["pid"]), 0)
+                return j
+            except (OSError, ValueError):
+                continue
+    return None
+
+
+def wait_for_same_build(q, name, args):
+    """Wait while the same build already runs in this tree; then this one runs on its output (fast, incremental)."""
+    told = False
+    while (j := same_build_running(q, name, args)) is not None:
+        if not told:
+            print(f"codeteam-slot: the same {name} is already building in this tree (job {j.get('ticket')}); "
+                  "waiting for it instead of starting it twice", file=sys.stderr, flush=True)
+            told = True
+        time.sleep(5)
+
+
 def wait_for_turn(name, args):
     q = queue_dir()
     jf = None
     try:
+        wait_for_same_build(q, name, args)
         jf = write_job(q, name, args)
         wait_in_queue(q, jf, ensure_runner(q))
     except Exception as e:
