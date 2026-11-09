@@ -2,14 +2,14 @@
 
 What `codeteam-land` does today, on the eight teams. It replaces nothing in v5's rules. It writes down everything
 built after the 11-06 spec (`SPEC-branch-flow-v5.md`, amendments A1-A6), which so far lived only in DECISIONS
-216-255, the code and its tests. Where this text and the 11-06 spec differ, this text describes the code.
+216-263, the code and its tests. Where this text and the 11-06 spec differ, this text describes the code.
 
 Two rules, unchanged.
 **A zone never receives work that has not landed.** The only way work reaches another zone is through integration.
 **Nothing counts as tested unless the landing tool tested it.** A lead's own test runs are for the lead.
 
 Program: `bin/codeteam-land <manifest> <command>`. Tests: `tests/land-flow.py`, `land-alpha.py`, `land-migrate.py`,
-`land-lab.py`, `land-docs.py`, `land-fixes.py`, `land-fixes-b.py`, `land-fixes-c.py`, `land-fixes-d.py`, `land-contracts.py`, `tests/zone-tool-guards.sh`. Operational record: `docs/design/v5-team-moves.md`.
+`land-lab.py`, `land-docs.py`, `land-fixes.py`, `land-fixes-b.py`, `land-fixes-c.py`, `land-fixes-d.py`, `land-contracts.py`, `land-env.py`, `land-base-red.py`, `tests/zone-tool-guards.sh`. Operational record: `docs/design/v5-team-moves.md`.
 
 ## 1. Team kinds
 
@@ -57,16 +57,17 @@ fulcrum is not moved (Bob: later).
 | 5 | `verdict <wo> land|back --reason` | Kong |
 | 6 | Its turn in the queue: the batch is stacked in the landing tree, one squash per work order, in queue order | tool |
 | 7 | The gate (§4), once on the batch | tool |
-| 8 | Pass: each squash goes onto integration with `Landed-By: codeteam land-one`, `refs/landed/<wo>`, a row in `landed.log`. Kong re-reviews only when integration moved on its files since the review | tool |
+| 8 | Pass: each squash goes onto integration with `Landed-By: codeteam land-one`, `refs/landed/<wo>`, a row in `landed.log`. Kong re-reviews only when integration moved on its files since the review, not counting the append-only logs in `UNION_LOGS` (D263) | tool |
 | 9 | The docs pass (§7) when the work order changed governed docs; the full suite on the new tip (§8); each reached zone that has a work order open is told, and no other (D253) | tool |
 
 Exit codes: 2 conflict, 3 gate failed, 4 bounced back by Kong, 5 refused (walls, missing review, guard).
 
 ## 4. The gate
 
-Runs in the landing tree on the merged batch. The environment is the team's (`team_env`): its `[env]`, codeteam's
-`zone.mk`, `CODETEAM_LANDING=1` (zone-tool's guards stand aside), `ZONE_CHECK=0`, `ZONE_JOB_WAIT=0` (the gate waits
-for its queued tests however long), and `TMPDIR=<root>/land/tmp/` like an agent's scratchpad (D239).
+Runs in the landing tree on the merged batch. The environment is the team's (`team_env`): its `[env]` (`{root}` and
+`{home}` expanded as v1 expands them, to the team root and `<root>/team`, D262), codeteam's `zone.mk`,
+`CODETEAM_LANDING=1` (zone-tool's guards stand aside), `ZONE_CHECK=0`, `ZONE_JOB_WAIT=0` (the gate waits for its
+queued tests however long), and `TMPDIR=<root>/land/tmp/` like an agent's scratchpad (D239).
 
 | Step | What |
 |---|---|
@@ -199,7 +200,10 @@ After each landing the newest tip is checked in the team's full-suite tier, and 
 | runner | `queue-run` under launchd (`service install`: `com.bob.codeteam-land.<team>`, KeepAlive, ProcessType Standard, D250); polls every `poll_s` (15); lands nothing while `team/HALTED` exists |
 | notices | to zones, the orchestrator and Bob: started and not waited for, so a slow one never stops the runner (D246) |
 | serial | one batch holds `land/lock` from stacking to landing |
-| batch (A3) | every waiting entry whose review is in, up to `batch_max` (8), gated once; a failed batch is bisected to the first failing entry, which is bounced; the rest are gated again |
+| batch (A3) | every waiting entry whose review is in, up to `batch_max` (8), gated once; a failed batch is bisected to the first failing entry, which is bounced; the rest are gated again. Not while integration itself is red (next row) |
+| red integration | when a batch's first failing step is the type check or the repo gates, those steps run on integration alone, once per integration hash (`land/base-ok` keeps a green one). This does not apply to a docs-only batch, a duplicate-number failure, or a batch holding the fix. If integration fails too, and not by a timeout, the batch stays queued and nobody is blamed. `land/base-red.json` records the failure, the orchestrator is told once, `queue` shows RED, and only entries holding a work order marked `fixes-base` land. Moving integration clears it. Not covered: a red found only by zone tests, which are not rerun on integration alone (D263) |
+| fix | `fixes-base <wo> [--off]`: the work order lands while integration is red. Its tree's builds run in build-queue class `pre`, ahead of every `dev` build: `codeteam-class` in its git dir is read by zone-tool `job submit` and codeteam-slot, and its queued dev jobs are moved (D263) |
+| base-clear | `base-clear` forgets a red recorded by mistake; the next failing batch checks integration again (D263) |
 | `--with` (A6) | a set lands together or not at all |
 | order | by file name; `land-next <wo>` moves one to the front, `land-hold <wo>` parks one |
 | bounce | back to its lead with the record; queued again, it goes to the back |
@@ -208,7 +212,7 @@ After each landing the newest tip is checked in the team's full-suite tier, and 
 | revert | `revert <wo>`: a work order with the landing reverted, landed like any other |
 | cancel | `land-cancel <wo> [--reason]`: out of the queue, under the lock; the work order stays and its zone is told (D247) |
 | retire | `wo-retire <wo> [--force] [--reason]`: the tree removed, the branch kept as `refs/archive/wo/<wo>`, the record as `<wo>.retired.json`; refused while queued, and for a tree with uncommitted changes (untracked files included) unless `--force` (D247) |
-| watchdog | `bin/codeteam-watchdog`, under launchd every 5 minutes, outside every loop (`codeteam-watchdog install`): for each team that is up, a loop heartbeat older than 10 minutes, or a queue runner launchd shows as not running, is told to Bob once per episode; a missing loop is started again (D248) |
+| watchdog | `bin/codeteam-watchdog`, under launchd every 5 minutes, outside every loop (`codeteam-watchdog install`): for each team that is up, a loop heartbeat older than 10 minutes, or a queue runner launchd shows as not running, is told to Bob once per episode; a missing loop is started again (D248). It also sweeps the build queue. A queued slot job (cargo, swift, xcodebuild) whose process is gone is cancelled. Where the same build runs more than once in one tree, all but the newest are stopped, but only a process still running the job's tool. Test jobs are left alone. Each removal goes in `run/watchdog.log`, and more than three in one sweep are told to Bob (D260) |
 
 ## 10. Who does what
 
@@ -304,3 +308,5 @@ Lanes: `path`, `owns`, `test`. Elsewhere: `[root_links]`, `[env]`, `mode`, `base
 | no bisect and no revert of a red full suite above `bisect_max_load` (40) | bisect every red run | 253 |
 | a number heading two entries of a DECISIONS.md or RULINGS.md fails the gate, docs-only batches too | union keeps both, silently | 253, 255 |
 | moot's repo gate is push-checks b, c and d (Bob) | none until scoped (Bob, 11-07); b-d with f and g | 254 |
+| a red integration stops its queue, blames nobody, and lets only its fix land (Bob) | hold the queue by hand; bisect against integration on every failure; tell Bob too | 263 |
+| a review is not stale when only an append-only log moved | every landing resets every waiting review | 263 |
