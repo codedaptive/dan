@@ -92,6 +92,7 @@ job = "Tooling: owns the developer and release tooling: tools/, the Makefile, di
 name = "Designer-Moot"
 role = "designer"
 agent = "repo-designer"   # 2026-10-27: the catalog role (Opus medium); was no agent file
+model = "claude-fable-5-2"   # Bob 2026-11-09 (D278)
 effort = "medium"
 job = "Designer: works with Bob on design, specs and rulings; hands decisions to Orc-Moot in writing"
 tier = "design"

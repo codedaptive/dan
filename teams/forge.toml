@@ -33,6 +33,7 @@ orchestrator_owns = ["Package.swift", "Package.resolved", "Makefile", "Sources/f
 name = "Designer-Forge"
 role = "designer"
 agent = "repo-designer"
+model = "claude-fable-5-2"   # Bob 2026-11-09 (D278)
 effort = "medium"
 job = "Designer: owns the Forge v2 mission with Bob; turns the slice spec into the lanes' work orders, one lane at a time; rulings in docs/RULINGS.md"
 tier = "design"
