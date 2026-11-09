@@ -32,6 +32,12 @@ branch_allow = ["unit/*"]
 gate = "test ! -f Cargo.toml || cargo check --all-targets"
 
 [env]
+# OpenSSL never changes here: one build, shared by every tree (Bob, 2026-11-08). openssl-sys's `vendored` feature
+# builds OpenSSL from source in each target folder; with OPENSSL_NO_VENDOR it links this prebuilt copy of the same
+# version instead (3.6.3, openssl-src 300.6.1+3.6.3, static, arm64; checked: SQLCipher 4.5.3 runs on it).
+OPENSSL_NO_VENDOR = "1"
+OPENSSL_DIR = "~/devlop/prebuilt/openssl-3.6.3"
+OPENSSL_STATIC = "1"
 CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # as every team (decision 88)
 # Rust build output, per worktree (2026-10-31: 30 worktrees' target/ folders reached 125 GB and filled the disk).
 # No incremental cache (the biggest part of a debug target/ and of no use to a worktree built a few times), and

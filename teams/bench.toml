@@ -27,6 +27,12 @@ links = ["moot", "aimodel", "Backporter"]   # Backporter: Moot's external assist
 
 # The harness builds Moot from this pinned checkout.
 [env]
+# OpenSSL never changes here: one build, shared by every tree (Bob, 2026-11-08). openssl-sys's `vendored` feature
+# builds OpenSSL from source in each target folder; with OPENSSL_NO_VENDOR it links this prebuilt copy of the same
+# version instead (3.6.3, openssl-src 300.6.1+3.6.3, static, arm64; checked: SQLCipher 4.5.3 runs on it).
+OPENSSL_NO_VENDOR = "1"
+OPENSSL_DIR = "~/devlop/prebuilt/openssl-3.6.3"
+OPENSSL_STATIC = "1"
 CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # compact at 52% of the 1M window; the window stays 1M (Bob, 2026-10-30; decision 88)
 MOOT_CHECKOUT = "{root}/moot/current"
 # Read by MOOT's own scripts (scripts/moot-test, from exchange 5094776393 on): Swift through xcodebuild
