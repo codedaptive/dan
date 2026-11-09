@@ -1,9 +1,9 @@
-# SPEC: branch flow v5.1, as built (2026-11-08, through D277 on 2026-11-09)
+# SPEC: branch flow v5.1, as built (2026-11-08, through D280 on 2026-11-09)
 
 What `codeteam-land` does today, on the eight teams. It replaces one of v5's rules, by Bob's decision: a work order waits for Kong's verdict only when it is one of
 the blocking kinds in §4 (review after landing, D272). Otherwise it replaces nothing in v5's rules. It writes down everything
 built after the 11-06 spec (`SPEC-branch-flow-v5.md`, amendments A1-A6), which so far lived only in DECISIONS
-216-277, the code and its tests. Where this text and the 11-06 spec differ, this text describes the code.
+216-280, the code and its tests. Where this text and the 11-06 spec differ, this text describes the code.
 
 Two rules, unchanged.
 **A zone never receives work that has not landed.** The only way work reaches another zone is through integration.
@@ -227,22 +227,25 @@ After each landing the newest tip is checked in the team's full-suite tier, and 
 - It checks out with `-f`, cleans keeping build caches, `.codegraph`, `node_modules` and `keep`, and runs the suite.
 - Only one local full suite runs at a time on this Mac, across every team. Each local check holds
   `run/full-suite-local.lock` in the codeteam checkout that runs it for the whole run, whether it was started by the
-  results watcher, by bisect or by `migrate check`. Several suites at once turned timing tests red and took the machine
+  results watcher, by a bisect or by `migrate check`. Several suites at once turned timing tests red and took the machine
   the leads and gates use. The wait for the lock has no limit, and `timeout_s` counts from the start of the run.
   alphallm checks take no lock.
 - It appends a row to `land/results.jsonl` and keeps the whole log in `~/land-check-logs/<hash>.log`.
-- Results watcher (in `queue-run`): pass marks the hash green (`land/green`); fail starts `alpha-bisect`, which
-  reverts the culprit as an approved landing and tells its zone, the orchestrator and Bob; any other result
-  (toolchain, error) is told and marks nothing. On its first run after a move it counts passes only (D242).
-- A red result is not bisected and reverts nothing when, as the watcher reads it, the machine's 1-minute load is over
-  `[land] bisect_max_load` (40). The orchestrator is told, and the next landing's run decides (D253).
-- Bisect reverts nothing, and tells the orchestrator, when the culprit is docs-only, when it passes on a second run
-  (flaky), or when its parent was never green and fails too (an older failure) (D247).
+- Results watcher (in `queue-run`): pass marks the hash green (`land/green`). A fail is fixed forward (Bob, D280):
+  nothing is searched, bisected or reverted automatically, whatever the machine's load. The orchestrator gets one
+  REQUEST naming the failing lines and the work orders landed since the last passing run, to dispatch a fix to the
+  zone that owns it. A run that fails with the same lines again is not told again (`land/fail-forward.json`); a pass
+  clears that mark. Any other result (toolchain, error) is told to the orchestrator and Bob and marks nothing. On its
+  first run after a move the watcher counts passes only (D242).
+- `alpha-bisect <hash>` and `revert <wo>` stay as commands a person runs. A bisect run by hand reverts nothing, and
+  tells the orchestrator, when the culprit is docs-only, when it passes on a second run (flaky), or when its parent
+  was never green and fails too (an older failure) (D247).
 - moot's suite runs every zone's test roots, carries on past a failure, and ends with `FAILED ZONES:`. Zones absent
   on the commit and folders with no test root are skipped (D228, D235).
 - Slow-compile survey (alphallm): `slow_ms` warnings collected into `team-moot/land/slow-compile.md`; new sites are
   told to Orc-Moot (D228).
-- `promote <hash>` moves base to a green hash only, by fast-forward (§12, open item 5).
+- `promote <hash>` moves base to a green hash only, by fast-forward (§12, open item 5), so a failing run is never
+  published.
 
 ## 9. The queue
 
@@ -317,7 +320,7 @@ A new team starts on v5 (`docs/new-team.md` §10a): no migrate.
 
 `[land]`: `enabled`, `integration`, `check`, `gates`, `test`, `prepare`, `prepare_key`, `batch_max`, `poll_s`,
 `review_timeout_min`, `idle_hours`, `interface`, `interface_timeout_s`, `codegraph`, `seed_index`,
-`docs_only_suffixes`, `step_timeout_s`, `reach` (`direct`, or `chain`: §5), `bisect_max_load`, `allow_committers`, `guard_base`, `guard_ledger`, `revert_pattern`, `kong`, `orchestrator`,
+`docs_only_suffixes`, `step_timeout_s`, `reach` (`direct`, or `chain`: §5), `allow_committers`, `guard_base`, `guard_ledger`, `revert_pattern`, `kong`, `orchestrator`,
 `notify`, `bob_notify`.
 `[land.docs]`: `enabled`, `after`.  `[land.validate]` / `[land.alphallm]`: `local`, `host`, `path`, `suite`,
 `toolchain`, `keep`, `slow_ms`, `remote_env`, `timeout_s`.  `[land.contracts]`: `"<path or glob>" = ["<zone>", ...]`
@@ -332,7 +335,7 @@ Lanes: `path`, `owns`, `test`. Elsewhere: `[root_links]`, `[env]`, `mode`, `base
 | 1 | Walls had two sources: the guard and each launch read `team/team.json`, which nothing kept in step with the manifest | fixed: every render copies the manifest's lanes into team.json (D247) |
 | 2 | Messages a team addressed to `codeteam` stayed in its own store | fixed: `say` hands mail that names another team to that team's store (§10, D248); mail for the builder goes to its own inbox (§10, D253) |
 | 3 | No `land-cancel` for a queued entry; no `wo-retire` for one work order | built (§9, D247) |
-| 4 | Bisect blamed without rerunning, including docs-only landings | fixed (§8, D247) |
+| 4 | Bisect blamed without rerunning, including docs-only landings | fixed (§8, D247); the automatic bisect is gone since D280 |
 | 5 | `promote` only fast-forwarded, and the builder committed on codeteam's main | decided (Q-27): the builder lands as `orc` work orders (D245); D249 was Bob's one exception |
 | 6 | The toolchain fingerprint was hashed two ways (stdout+stderr vs the `2>&1` stream) | fixed: one stream both sides (§8, D247) |
 | 7 | CodeGraph does not serve work order trees (coordinators start in a folder that is not a repo) | needs its own design |
@@ -363,7 +366,7 @@ Lanes: `path`, `owns`, `test`. Elsewhere: `[root_links]`, `[env]`, `mode`, `base
 | the builder lands as `orc` work orders, and promote fast-forwards | promote merges | 245 |
 | codeteam's gate has no repo gate (`gates = ""`): the zone tests already run what v2's push gate ran | the push gate as a second, serial pass | 249 |
 | a gate step whose zone-test records all passed is a pass, whatever the client's exit (never a timed-out step) | the step's exit alone | 253, 255 |
-| no bisect and no revert of a red full suite above `bisect_max_load` (40) | bisect every red run | 253 |
+| a failing full run on integration is fixed forward: no automatic bisect or revert, no load check (Bob) | bisect and revert the culprit (v5); hold above load 40 (D253) | 280 |
 | a number heading two entries of a DECISIONS.md or RULINGS.md fails the gate, docs-only batches too | union keeps both, silently | 253, 255 |
 | moot's repo gate is push-checks b, c and d (Bob) | none until scoped (Bob, 11-07); b-d with f and g | 254 |
 | a red integration stops its queue, blames nobody, and lets only its fix land (Bob) | hold the queue by hand; bisect against integration on every failure; tell Bob too | 263 |
