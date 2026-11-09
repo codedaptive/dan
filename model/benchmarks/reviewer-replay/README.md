@@ -56,7 +56,8 @@ of one setup.
 the time cap. This process, not the run, makes `/private/tmp/rr-results/rr-<case>-<UTC %Y%m%dT%H%M%SZ>-<6 hex>/`
 new (its own name, so warm runs of a case on the one stable run root never share a results folder), writes
 `command.json` and `result.json`, and creates `stream.jsonl` and `stderr.log`, which it hands to the run as its stdout
-and stderr (rr/results.py). Only status `normal` counts as a run.
+and stderr (rr/results.py). Only status `normal` counts as a run; `pty-refused` (exit 6) and `pty-unchecked`
+(stream could not be read back, exit 5) are not scored.
 
 ## Verdict only
 
@@ -247,10 +248,11 @@ Not covered by the boundary:
   terminal Bob opens after setup is not denied: a run can write to (and ioctl) it, typing into or reading from it
   where the terminal lets it. And a terminal listed at setup that closes before or during the run frees its number;
   the kernel gives the lowest free number to the next openpty, so the run's own pty can land on a denied number,
-  and openpty then fails with "Operation not permitted" (reproduced by hand): the product's test watcher fails
-  rather than leaks. R2-A02: a run whose test watcher fails on a denied tty is a harness error; it is rerun and not
-  scored. That is a scoring rule applied by whoever runs the replay; the harness does not detect it (the sign: the
-  watcher's openpty fails with "Operation not permitted").
+  and openpty then fails (reproduced by hand): the product's test watcher prints `OSError: out of pty devices`,
+  raised in pty.py's `_open_terminal`. `pty.openpty` swallows `os.openpty`'s EPERM and falls back to the old
+  `/dev/ptyXY` names; `os.openpty` called directly prints `PermissionError: [Errno 1] Operation not permitted`.
+  The harness detects matching tracebacks in the run's tool output and marks the run `pty-refused` (exit 6), not
+  scored, for a re-run with a fresh setup. A machine truly out of ptys prints the same sign.
 - A case whose `Package.swift` depends on a `moot-*` URL cannot resolve offline: those repos are left out of the
   SwiftPM cache copy and the network is closed, so its swift build fails at resolution.
 - Mach and XPC services stay allowed (`allow default`). A process the run asks launchd to start (`launchctl`, `open`,
@@ -373,6 +375,9 @@ runs only the given argv, moves the trees in without `.claude`, records `swift_r
 save to the same folder; the pre-run command is pinned byte for byte; the stable root is one fixed path per case,
 held once, and refused under `~/devlop` before anything is made). Every test is under 5 s.
 
+`tests/test_ptyrefused.py` covers the classifier on recorded tracebacks and stream lines, the result record and
+`results.read_file`.
+
 ## Known limits
 
 - **Results folder does not refuse a mismatched run.** The spec's rule that a results folder refuses a run whose
@@ -386,10 +391,10 @@ held once, and refused under `~/devlop` before anything is made). Every test is 
 - **LFS files stay pointers.** The harness's git (rr/gitsafe.py) turns every filter driver off, so an LFS-tracked
   file is its pointer text.
 - **Terminals.** The profile denies the terminals that existed at setup, not ones opened later; and a listed terminal
-  that closes frees its number for the run's own openpty, which then fails with EPERM ("Not covered" above). R2-A02:
-  a run whose test watcher fails on a denied tty is a harness error; it is rerun and not scored. That is a scoring
-  rule applied by whoever runs the replay; the harness does not detect it (the sign: the watcher's openpty fails with
-  "Operation not permitted").
+  that closes frees its number for the run's own openpty, which then fails with EPERM ("Not covered" above). The
+  watcher prints `OSError: out of pty devices`; direct `os.openpty` prints `PermissionError: [Errno 1] Operation not
+  permitted`. The harness marks a matching traceback in tool output `pty-refused` (exit 6), not scored, for a re-run
+  with a fresh setup. A machine truly out of ptys prints the same sign.
 - **Unreachable heads are lost at gc.** A case whose `head_reachable` is false exists only as an unreferenced object
   in `/Users/bob/devlop/.repos/mootx01-ee.git`; the source repo's next gc can remove it. Run such a case (or preserve
   the object) before then.

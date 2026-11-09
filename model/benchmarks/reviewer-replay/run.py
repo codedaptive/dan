@@ -22,7 +22,8 @@ cargo cache copy. Both, and --stable-root, use the fixed run root <run base>/rr-
 built. --prerun-save cannot go with --warm or --live.
 
 Exit codes: 0 setup (or live run, or prerun) done; 2 bad arguments or case files; 3 leak found (run aborted); 4
-other setup failure; 5 live run ended not-normal (error or timeout: it does not count).
+other setup failure; 5 live run ended not-normal (error, timeout or pty-unchecked: not scored);
+6 tool output matched a pseudo-terminal open failure (pty-refused: not scored, re-run).
 """
 from __future__ import annotations
 
@@ -43,6 +44,7 @@ sys.path.insert(0, str(HERE))
 
 from rr import cargohome as CH  # noqa: E402
 from rr import gitsafe  # noqa: E402
+from rr import ptyrefused  # noqa: E402
 from rr import results as R  # noqa: E402
 from rr import sandbox as SB  # noqa: E402
 from rr import setup as S  # noqa: E402
@@ -597,24 +599,42 @@ def _setup_and_run(a, case, forbidden, ml, rep: Report) -> int:
         return 0
 
     # Live: not to be used until Bob approves the case list.
+    return _live_run(argv, a.cap, cwd=clone, env=env, results_dir=results_dir, command_path=root / "command.json",
+                     fingerprint=fp, case=case.id, effort_label=ml.effort_label, rep=rep)
+
+
+def _live_run(argv, cap_s: float, *, cwd: Path, env: dict[str, str], results_dir: Path, command_path: Path,
+              fingerprint: str, case: str, effort_label: str, rep: Report) -> int:
+    """Run once, record the tool-output pty check, and report whether the result can be scored."""
     rep.h("13. Live run")
-    dfd = R.make_dir(S.RESULTS_BASE, res_name)
+    dfd = R.make_dir(results_dir.parent, results_dir.name)
     try:
-        R.write_new(dfd, "command.json", (root / "command.json").read_bytes())
+        R.write_new(dfd, "command.json", command_path.read_bytes())
         so = R.create(dfd, "stream.jsonl")
         se = R.create(dfd, "stderr.log")
         try:
-            res = run_capped(argv, a.cap, cwd=clone, env={**env, **S.auth_env()}, stdout=so, stderr=se)
+            res = run_capped(argv, cap_s, cwd=cwd, env={**env, **S.auth_env()}, stdout=so, stderr=se)
         finally:
             os.close(so)
             os.close(se)
-        R.write_new(dfd, "result.json", (json.dumps({
-            "status": res.status, "returncode": res.returncode, "elapsed_s": res.elapsed_s, "fingerprint": fp,
-            "case": case.id, "effort_label": ml.effort_label}) + "\n").encode())
+        try:
+            stream = R.read_file(dfd, "stream.jsonl")
+        except R.ResultsError:
+            stream = None
+        record = ptyrefused.result_record(res, stream, fingerprint=fingerprint, case=case, effort_label=effort_label)
+        R.write_new(dfd, "result.json", (json.dumps(record) + "\n").encode())
     finally:
         os.close(dfd)
-    rep.add(f"Status {res.status}, exit {res.returncode}, {res.elapsed_s:.1f} s; output in `{results_dir}`.")
-    return 0 if res.status == "normal" else 5
+    rep.add(f"Status {record['status']}, exit {res.returncode}, {res.elapsed_s:.1f} s; output in `{results_dir}`.")
+    if record["status"] == ptyrefused.PTY_REFUSED:
+        rep.add("A pseudo-terminal open failed inside the sandbox. The known cause is layer 9 (K-22: a number "
+                "listed at setup was freed and handed out again); a machine out of ptys leaves the same sign.",
+                "Either way this is not the model's doing: not scored. Re-run the case with a fresh setup.",
+                *record["pty_refused"])
+        return ptyrefused.EXIT_PTY_REFUSED
+    if record["status"] == ptyrefused.PTY_UNCHECKED:
+        rep.add("The stream could not be read back, so the run is not scored.")
+    return 0 if record["status"] == "normal" else 5
 
 
 def _utc(ts: float) -> str:

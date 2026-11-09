@@ -5,7 +5,8 @@ Its stdout and stderr reach the folder through file descriptors the parent opene
 the child writes its own output stream and nothing else there. Every name the parent writes is created new:
 O_CREAT|O_EXCL refuses an existing name (a planted symlink included, dangling or not) and O_NOFOLLOW refuses a
 symlink as the last component; names are opened relative to a descriptor of the results folder, which was itself
-made new (mkdir fails on any existing name) and opened with O_NOFOLLOW.
+made new (mkdir fails on any existing name) and opened with O_NOFOLLOW. Reading a file back also uses that
+folder descriptor and O_NOFOLLOW, so a symlink at the file name is refused rather than followed.
 """
 from __future__ import annotations
 
@@ -18,7 +19,7 @@ _NEW_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
 
 
 class ResultsError(RuntimeError):
-    """The results folder or a file in it could not be made new (it exists, or a component is a symlink)."""
+    """The results folder or a file in it could not be made new, or a file could not be read back safely."""
 
 
 def make_dir(base: Path, name: str) -> int:
@@ -56,6 +57,17 @@ def create(dir_fd: int, name: str) -> int:
         return os.open(name, _NEW_FLAGS, 0o600, dir_fd=dir_fd)
     except OSError as e:            # EEXIST for any existing name, ELOOP for a symlink
         raise ResultsError(f"refused to write {name}: {e}") from e
+
+
+def read_file(dir_fd: int, name: str) -> bytes:
+    """Read all of `name` relative to the results folder descriptor, without following a symlink."""
+    if not name or "/" in name or name in (".", ".."):
+        raise ResultsError(f"not a single file name: {name!r}")
+    try:
+        with os.fdopen(os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=dir_fd), "rb") as stream:
+            return stream.read()
+    except OSError as e:
+        raise ResultsError(f"refused to read {name}: {e}") from e
 
 
 def write_new(dir_fd: int, name: str, data: bytes) -> None:

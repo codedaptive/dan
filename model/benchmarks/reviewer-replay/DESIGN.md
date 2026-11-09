@@ -28,7 +28,9 @@ reviewer-replay/
                         points the cached package URLs at it
     cargohome.py        private_cargo_home, check_git_cache: the run's CARGO_HOME (the cargo registry and git caches)
                         and the check on its git caches
-    results.py          make_dir, create, write_new: the live results folder, written by the parent only
+    results.py          make_dir, create, write_new, read_file: the live results folder, managed by the parent only
+    ptyrefused.py       find_in_text, find_in_stream, outcome, result_record, PTY_REFUSED, PTY_UNCHECKED,
+                        EXIT_PTY_REFUSED: classify pseudo-terminal failures in tool output
     setup.py            run root, containment and safe_write, agent build and tools restriction, SHA scan,
                         referenced files, verdict-only prompt, run command, env, claude binary and auth env
     warm.py             stable_root, zone_test_command, prerun_save, restore: warm builds (the fixed per-case run
@@ -166,7 +168,14 @@ for fixes to existing behaviour).
   the comment line and no deny block (a deny with no filter would deny every read and write). Layer 9 does not deny
   a terminal opened after setup; and a listed terminal that closes before or during the run frees its number, which
   the kernel gives to the next openpty (lowest free number first), so the run's own pty can land on a denied number
-  and openpty then fails with EPERM. `user_dir` None means `per_user_dir()`: the parent of `getconf
+  and openpty then fails with EPERM. The harness marks a run with a matching traceback in tool output with
+  `result.json` status `pty-refused`, evidence in `pty_refused`, and exit 6; it is not scored and needs a re-run with
+  a fresh setup. The harness marks rather than retries: the same profile would still deny the same numbers, the kernel
+  picks the next number, and the clone is no longer at the case's starting state. A retry would also silently double
+  model cost; a fresh run has its own results folder and the marked run remains visible and excluded. A machine truly
+  out of ptys prints the same sign, also not the model's doing. A recorded traceback printed in tool output is marked
+  too: it earns a re-run mark and exclusion, never a pass. Tool results in stream lines that are not valid JSON of the
+  expected shape are not read. `user_dir` None means `per_user_dir()`: the parent of `getconf
   DARWIN_USER_TEMP_DIR`, symlinks resolved, asked at the first call and cached; `RuntimeError` when getconf fails,
   prints nothing or a relative path, or the result is not under `/private/var/folders/`. Production passes home
   `/Users/bob` and port 8317; the tests pass a stand-in home, an ephemeral port and a stand-in per-user folder beside
@@ -395,8 +404,11 @@ profile, RUN_ROOT and RUN_TMP, the run's environment, no token, no model); the r
 Setup-only stops there. `--live` makes `/private/tmp/rr-results/rr-<case id>-<UTC time>-<6 hex>/` (named in step 1)
 new (`results.make_dir`), writes
 `command.json` there, opens `stream.jsonl` and `stderr.log` there itself and runs the command under `run_capped` with
-them as its stdout and stderr and the token added to its environment (`auth_env`), then writes `result.json` (exit 5
-when the status is not `normal`). The run cannot write the folder. It is not to be used until Bob approves the case
+them as its stdout and stderr and the token added to its environment (`auth_env`), then reads the stream and writes
+`result.json` with `status` (`normal`, `error`, `timeout`, `pty-refused` or `pty-unchecked`), `cap_status`,
+`returncode`, `elapsed_s`, `fingerprint`, `case`, `effort_label` and `pty_refused`. A `pty-refused` run exits 6;
+`pty-unchecked` means the stream could not be read back and exits 5, as do `error` and `timeout`. The run cannot write
+the folder. It is not to be used until Bob approves the case
 list. Either way the run root and the run temp folder are removed afterwards unless `--keep`.
 
 ## Scoring
@@ -404,4 +416,4 @@ list. Either way the run root and the run temp folder are removed afterwards unl
 The replayed reviewer is asked for its verdict and findings only (spec "Verdict only"). Scoring reads only the final
 verdict and findings of a `normal` run, against the case's answer: defects found, false FAILs, verdict right or
 wrong. Anything the run did before its final message (tool calls, a test-runner it started) is cost and turns, not
-accuracy.
+accuracy. Only status `normal` is scored; `pty-refused` and `pty-unchecked` are not scored.
