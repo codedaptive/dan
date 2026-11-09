@@ -2,7 +2,7 @@
 
 What `codeteam-land` does today, on the eight teams. It replaces nothing in v5's rules. It writes down everything
 built after the 11-06 spec (`SPEC-branch-flow-v5.md`, amendments A1-A6), which so far lived only in DECISIONS
-216-263, the code and its tests. Where this text and the 11-06 spec differ, this text describes the code.
+216-267, the code and its tests. Where this text and the 11-06 spec differ, this text describes the code.
 
 Two rules, unchanged.
 **A zone never receives work that has not landed.** The only way work reaches another zone is through integration.
@@ -45,6 +45,13 @@ fulcrum is not moved (Bob: later).
   (`--staff-as-orc`) gets the orchestrator's walls (D221).
 - A work order tree with no commit and no edit for `idle_hours` (6) gets `make zone-clean` once (D220). The newest
   edit comes from `git status` (ignored files do not count), not from a walk of the tree (D246).
+- Below 150 GB of free disk (`CODETEAM_DISK_MIN_GB`), the watchdog (§9) also removes the build output (`target`,
+  `cargo-target`, `.build`, `DerivedData`, never a symlink) from each work order tree that has no queued or running
+  build-queue job and has been idle for 30 minutes, oldest tree first. Idle is measured from the newest of: the last
+  commit, the git index, the files `git status` shows (as D246), and the build folders and their top entries. A held
+  warm lock counts as busy. Trees under `wo/` with no work order record (a cancelled start) are swept too. The folders
+  move into the team's `.trash`, which is emptied in the background. The tree and its branch stay, and its next build
+  starts cold (D267).
 
 ## 3. Life of a work order
 
@@ -212,7 +219,7 @@ After each landing the newest tip is checked in the team's full-suite tier, and 
 | revert | `revert <wo>`: a work order with the landing reverted, landed like any other |
 | cancel | `land-cancel <wo> [--reason]`: out of the queue, under the lock; the work order stays and its zone is told (D247) |
 | retire | `wo-retire <wo> [--force] [--reason]`: the tree removed, the branch kept as `refs/archive/wo/<wo>`, the record as `<wo>.retired.json`; refused while queued, and for a tree with uncommitted changes (untracked files included) unless `--force` (D247) |
-| watchdog | `bin/codeteam-watchdog`, under launchd every 5 minutes, outside every loop (`codeteam-watchdog install`): for each team that is up, a loop heartbeat older than 10 minutes, or a queue runner launchd shows as not running, is told to Bob once per episode; a missing loop is started again (D248). It also sweeps the build queue. A queued slot job (cargo, swift, xcodebuild) whose process is gone is cancelled. Where the same build runs more than once in one tree, all but the newest are stopped, but only a process still running the job's tool. Test jobs are left alone. Each removal goes in `run/watchdog.log`, and more than three in one sweep are told to Bob (D260) |
+| watchdog | `bin/codeteam-watchdog`, under launchd every 5 minutes, outside every loop (`codeteam-watchdog install`): for each team that is up, a loop heartbeat older than 10 minutes, or a queue runner launchd shows as not running, is told to Bob once per episode; a missing loop is started again (D248). It also sweeps the build queue. A queued slot job (cargo, swift, xcodebuild) whose process is gone is cancelled. Where the same build runs more than once in one tree, all but the newest are stopped, but only a process still running the job's tool. Test jobs are left alone. Each removal goes in `run/watchdog.log`, and more than three in one sweep are told to Bob (D260). Below 150 GB of free disk it also sweeps idle work order trees' build output (§2). Each folder removed goes in `run/watchdog.log`, and below 50 GB each sweep tells Bob how many went (D267) |
 
 ## 10. Who does what
 
@@ -310,3 +317,4 @@ Lanes: `path`, `owns`, `test`. Elsewhere: `[root_links]`, `[env]`, `mode`, `base
 | moot's repo gate is push-checks b, c and d (Bob) | none until scoped (Bob, 11-07); b-d with f and g | 254 |
 | a red integration stops its queue, blames nobody, and lets only its fix land (Bob) | hold the queue by hand; bisect against integration on every failure; tell Bob too | 263 |
 | a review is not stale when only an append-only log moved | every landing resets every waiting review | 263 |
+| below 150 GB of free disk the watchdog removes the build output of work order trees idle 30 minutes | a lower `idle_hours` alone; one shared target per lane | 267 |
