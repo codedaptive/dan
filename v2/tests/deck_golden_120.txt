@@ -17,9 +17,9 @@
 │ ? 0/? lanes  ·  ✉ ?  ·  $? today                               │ │ flags none                                        │
 │ 24h ?                                                          │ ╰───────────────────────────────────────────────────╯
 │  ? Kong                      ?  ?  ?%      $?                  │                                                      
-╰────────────────────────────────────────────────────────────────╯ ╭─ BUILDS · queue ────────── 6 jobs · unreadable 1 ─╮
-╭─ halted ───────────────────────────────────────────────────────╮ │ ███████                                           │
-│ ■ beta       down · loop off never started                     │ │ ■ 3 running   ■ 3 queued   × 1 broken             │
+╰────────────────────────────────────────────────────────────────╯ ╭─ BUILDS · queue ───────────────────────── 6 jobs ─╮
+╭─ halted ───────────────────────────────────────────────────────╮ │ ██████                                            │
+│ ■ beta       down · loop off never started                     │ │ ■ 3 running   ■ 3 queued                          │
 │ ■ gamma      halted · loop off 2h14m · ✉ 3 waiting             │ │ budget ▕███   ▏ 3/6   swap ▕██▌  ▏ 50%            │
 ╰────────────────────────────────────────────────────────────────╯ │ full 1/1  post 0/2  pre 0/2  dev 2/∞              │
                                                                    │ ● alpha · Coord-a  10:00  run  cost 4.0  f-run    │
@@ -29,7 +29,6 @@
                                                                    │ #2 alpha · Orc-Alpha  wait 1m  start ?  d-q2      │
                                                                    │ #? alpha · Coord-c  wait 50s  start ?  d-q3       │
                                                                    │ waits 24h · full · 3 · med 2m · max 10m           │
-                                                                   │ × pre broken 1                                    │
                                                                    │ warm held 1m wt2                                  │
                                                                    ╰───────────────────────────────────────────────────╯
                                                                    ╭─ log · alpha ──────── ↓9 held 2 queued 2 bcast 1 ─╮

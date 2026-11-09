@@ -3220,22 +3220,21 @@ class BuildsPanelTests(RenderCase):
         rows = self.rows(snap, width)
         return self.box(rows, "BUILDS · queue")
 
-    def test_the_strip_is_running_then_broken_then_queued(self):
+    def test_strip_is_running_then_queued_without_broken(self):
         strip = self.panel(self.queue)[0]
-        self.assertEqual(row_text(strip), "█" * 7)
-        colours = [colour_at(strip, n) for n in range(7)]
-        self.assertEqual([has(c, "green") for c in colours], [True] * 3 + [False] * 4)
-        self.assertTrue(has(colours[3], "salmon"), colours)
-        self.assertEqual([has(c, "faint") for c in colours[4:]], [True] * 3)
+        self.assertEqual(row_text(strip), "█" * 6)
+        colours = [colour_at(strip, n) for n in range(6)]
+        self.assertEqual([has(c, "green") for c in colours], [True] * 3 + [False] * 3)
+        self.assertEqual([has(c, "faint") for c in colours], [False] * 3 + [True] * 3)
+        self.assertFalse(any(has(c, "salmon") for c in colours))
 
-    def test_the_counts_row_and_broken_salmon_only_above_zero(self):
-        row = self.row(self.panel(self.queue), "running")
-        self.assertInOrder(row_text(row), "■ 3 running", "■ 3 queued", "× 1 broken")
-        self.assertWord(colour_of(row, "broken"), "salmon", "broken")
-        queue = copy.deepcopy(self.queue)
-        queue_class(queue, "pre")["broken"] = 0
-        row = self.row(self.panel(queue), "× 0 broken")
-        self.assertFalse(has(colour_of(row, "broken"), "salmon"))
+    def test_counts_row_omits_any_broken_count(self):
+        for broken in (1, 0, 7):
+            with self.subTest(broken=broken):
+                queue = copy.deepcopy(self.queue)
+                queue_class(queue, "pre")["broken"] = broken
+                row = self.row(self.panel(queue), "running")
+                self.assertEqual(row_text(row), "■ 3 running   ■ 3 queued")
 
     def test_a_live_runner_shows_budget_and_swap_and_no_load_reading(self):
         rows = self.panel(self.queue)
@@ -3301,11 +3300,29 @@ class BuildsPanelTests(RenderCase):
     def test_a_live_runner_alone_shows_the_box(self):
         self.assertIn("budget", self.text(self.panel(self.live())))
 
-    def test_the_title_counts_the_jobs_and_the_unreadable_files(self):
-        row, text, x0 = self.title(render_snapshot()["builds"])[0]
-        self.assertInOrder(text, "BUILDS · queue", "6 jobs", "unreadable 1")
-        self.assertWord(colour_of(row, "unreadable 1", x0), "amber", "unreadable")
-        self.assertWord(colour_at(row, x0), "green", "border")
+    def test_title_counts_jobs_without_unreadable(self):
+        for unknown in (1, 0, 7):
+            for state in ("ok", "?"):
+                with self.subTest(unknown=unknown, state=state):
+                    builds = render_snapshot()["builds"]
+                    builds["queue"].update(unknown=unknown, state=state)
+                    row, text, x0 = self.title(builds)[0]
+                    self.assertInOrder(text, "BUILDS · queue", "6 jobs")
+                    self.assertWord(colour_at(row, x0), "green", "border")
+                    self.assertEqual("queue ?" in text, state == "?")
+                    self.assertNotIn("unreadable", text)
+
+    def test_broken_jobs_alone_show_no_box(self):
+        queue = render_empty_queue()
+        queue_class(queue, "pre")["broken"] = 1
+        self.assertEqual(self.panel(queue), [])
+
+    def test_neither_broken_nor_unreadable_appears_in_the_box_at_80_or_120(self):
+        for width in (80, 120):
+            for word in ("broken", "unreadable"):
+                with self.subTest(width=width, word=word):
+                    text = "\n".join(t for _, t, _ in self.title(render_snapshot()["builds"], width))
+                    self.assertNotIn(word, text.lower())
 
     def test_an_unreadable_file_alone_shows_the_box(self):
         self.assertTrue(self.panel({**render_empty_queue(), "unknown": 1}))
@@ -3390,10 +3407,8 @@ class BuildsPanelTests(RenderCase):
         self.assertIn("waits 6h · full · 3 · med 2m · max 10m", text)
         self.assertNotIn("· pre ·", text)
 
-    def test_broken_jobs_per_class_are_salmon(self):
-        row = self.row(self.panel(self.queue), "× pre broken 1")
-        self.assertWord(colour_of(row, "× pre broken 1"), "salmon", "broken")
-        self.assertNotIn("full broken", self.text(self.panel(self.queue)))
+    def test_no_broken_jobs_per_class_row(self):
+        self.assertNotIn("× pre broken 1", self.text(self.panel(self.queue)))
 
     def test_warm_rows(self):
         row = self.row(self.panel({}, warms=[self.WARM]), "warm held")

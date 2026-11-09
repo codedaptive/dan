@@ -719,8 +719,7 @@ def _queue_jobs(queue):
     classes = _dicts(queue.get("classes"))
     running = [j for c in classes for j in _dicts(c.get("running"))]
     queued = [j for c in classes for j in _dicts(c.get("queued"))]
-    broken = sum(_num(c.get("broken")) or 0 for c in classes)
-    return classes, running, queued, broken
+    return classes, running, queued
 
 
 def _class_rows(classes):
@@ -730,27 +729,25 @@ def _class_rows(classes):
         if (_num(waits.get("n")) or 0) > 0:
             rows.append(_c(f"waits {_g(waits.get('window_h'))}h · {c.get('class') or '?'} · {_g(waits.get('n'))} · "
                            f"med {_dur(waits.get('median_s'))} · max {_dur(waits.get('max_s'))}", "dim"))
-        if (_num(c.get("broken")) or 0) > 0:
-            rows.append(_c(f"× {c.get('class') or '?'} broken {_g(c.get('broken'))}", "salmon"))
     return rows
 
 
 def _build_rows(builds, body, motion=False):
-    """BUILDS body rows laid out against body cells; [] when nothing is active."""
+    """BUILDS body rows laid out against body cells; [] unless running or queued jobs, waits, unknown files,
+    a live runner or warms exist."""
     builds = _mapping(builds)
     queue = _mapping(builds.get("queue"))
     runner = _mapping(queue.get("runner"))
-    classes, running, queued, broken = _queue_jobs(queue)
+    classes, running, queued = _queue_jobs(queue)
     warms = _dicts(builds.get("warms"))
     active = any((_num(_mapping(c.get("waits")).get("n")) or 0) > 0 for c in classes)
-    if not (running or queued or broken or active or queue.get("unknown") or runner.get("state") == "live" or warms):
+    if not (running or queued or active or queue.get("unknown") or runner.get("state") == "live" or warms):
         return []
     sweep = "~sweep" if motion and running else None
-    strip = (_tag(_c("█" * len(running), "green"), sweep) + _c("█" * max(0, int(broken)), "salmon")
-             + _c("█" * len(queued), "faint"))
+    strip = _tag(_c("█" * len(running), "green"), sweep) + _c("█" * len(queued), "faint")
     rows = [_clip(strip, body) if body < _len(strip) else strip,
-            _c(f"■ {len(running)} running", "green") + _c(f"   ■ {len(queued)} queued", "dim")
-            + _c(f"   × {broken:g} broken", "salmon" if broken else "dim"), _runner_part(runner, motion)]
+            _c(f"■ {len(running)} running", "green") + _c(f"   ■ {len(queued)} queued", "dim"),
+            _runner_part(runner, motion)]
     chips = [_c(c.get("class") or "?", "teal bold")
              + _c(f" {len(_dicts(c.get('running')))}/{'∞' if c.get('ceiling') == 0 else _g(c.get('ceiling'))}", "dim")
              for c in classes]
@@ -764,8 +761,8 @@ def _build_rows(builds, body, motion=False):
 
 
 def _builds(builds: dict) -> list[Row]:
-    """BUILDS body rows with every field (no width; the box lays them out against its body). Ignores malformed
-    queue entries and never reads runner load fields."""
+    """BUILDS body rows for running and queued jobs, runner, class limits, waits and warms (no width;
+    the box lays them out against its body). Ignores malformed queue entries and never reads runner load fields."""
     return _build_rows(builds, math.inf)
 
 
@@ -774,10 +771,8 @@ def _build_box(builds, width, motion):
     if not rows:
         return []
     queue = _mapping(builds.get("queue"))
-    _, running, queued, _ = _queue_jobs(queue)
+    _, running, queued = _queue_jobs(queue)
     right = _c(f"{len(running) + len(queued)} jobs", "dim")
-    if queue.get("unknown"):
-        right += _c(f" · unreadable {_g(queue.get('unknown'))}", "amber")
     if queue.get("state") == "?":
         right += _c(" · queue ?", "amber")
     return _box(_c("BUILDS · queue", "green bold"), rows, width, "green", right)
