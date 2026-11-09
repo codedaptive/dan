@@ -6,6 +6,7 @@ older than 10 minutes, or a landing queue runner (codeteam-land queue-run) that 
 to Bob once per episode (a herdr notice), and a missing loop is started again (codeteam2 ensure-loop)."""
 import json
 import os
+import shlex
 import signal
 import subprocess
 import sys
@@ -17,6 +18,12 @@ HERE = Path(__file__).resolve().parent
 TEAMS = HERE.parent / "teams"
 STATE = HERE.parent / "run" / "watchdog.json"
 STALE_S = 600
+# Disk (Bob, 2026-11-09: the disk reached 99% full; tessera's work order trees held 18-28 GB of build output each, and
+# moot's gate died with "No space left on device"). Below DISK_MIN_GB free, the build output of work order trees idle
+# DISK_IDLE_S is removed, oldest first; it is rebuilt (through sccache and the compile caches) when its lead returns.
+DISK_MIN_GB = 150
+DISK_IDLE_S = 1800
+BUILD_DIRS = ("target", "cargo-target", ".build", "DerivedData")
 LABEL = "com.bob.codeteam-watchdog"
 
 
@@ -87,6 +94,125 @@ def sweep_queue(q=None):
     return done
 
 
+def warm_held(lock):
+    """True while someone holds the flock on a warm lock file."""
+    import fcntl
+    try:
+        fd = os.open(str(lock), os.O_RDONLY)
+    except OSError:
+        return False
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return False
+    except OSError:
+        return True
+    finally:
+        os.close(fd)
+
+
+def free_gb(path=None):
+    st = os.statvfs(str(path or Path.home()))
+    return st.f_bavail * st.f_frsize / 1e9
+
+
+def last_active(tree, dirs):
+    """The newest of: the last commit, the index (git add, checkout), the files git sees as changed (as D246's idle
+    check), and each build folder and its top entries (a build writes there). Never a walk of the tree. A held warm
+    lock (the worktree hook's detached warm build) counts as now."""
+    times = []
+    st = subprocess.run(["git", "-C", str(tree), "status", "--porcelain", "--untracked-files=all"], capture_output=True,
+                        text=True)
+    for line in st.stdout.splitlines()[:5000]:
+        try:
+            times.append((tree / line[3:].split(" -> ")[-1].strip('"')).stat().st_mtime)
+        except OSError:
+            pass
+    r = subprocess.run(["git", "-C", str(tree), "log", "-1", "--format=%ct"], capture_output=True, text=True)
+    if r.stdout.strip():
+        times.append(float(r.stdout.strip()))
+    gd = subprocess.run(["git", "-C", str(tree), "rev-parse", "--path-format=absolute", "--git-dir"],
+                        capture_output=True, text=True).stdout.strip()
+    for p in [Path(gd) / "index"] if gd else []:
+        try:
+            times.append(p.stat().st_mtime)
+        except OSError:
+            pass
+    if gd and warm_held(Path(gd) / "codeteam-warm.lock"):
+        times.append(time.time())
+    for d in dirs:
+        for p in [d, *list(d.iterdir())[:200]]:
+            try:
+                times.append(p.lstat().st_mtime)
+            except OSError:
+                pass
+    return max(times or [0])
+
+
+def sweep_disk(teams=None, q=None, min_gb=None, idle_s=None, free=None):
+    """When free disk is below min_gb: the build output of every work order tree with no queued or running build and
+    nothing touched for idle_s is moved to its team's .trash and removed in the background, oldest tree first.
+    Returns the lines it logged."""
+    min_gb = float(os.environ.get("CODETEAM_DISK_MIN_GB", DISK_MIN_GB)) if min_gb is None else min_gb
+    idle_s = DISK_IDLE_S if idle_s is None else idle_s
+    have = (free or free_gb)()
+    if have >= min_gb:
+        return []
+    q = Path(q or os.environ.get("CODETEAM_QUEUE_DIR") or HERE.parent / "run" / "queue")
+    busy = set()
+    for f in q.glob("*.json"):
+        try:
+            j = json.loads(f.read_text())
+        except (OSError, ValueError):
+            continue
+        if j.get("state") in ("queued", "running") and j.get("worktree"):
+            busy.add(os.path.realpath(j["worktree"]))
+    found = []
+    for m in sorted(Path(teams or TEAMS).glob("*.toml")):
+        try:
+            cfg = tomllib.loads(m.read_text())
+        except (OSError, ValueError):
+            continue
+        root = Path(os.path.expanduser(cfg.get("worktree_root") or f"~/devlop/team-{m.stem}"))
+        trees = set()
+        for f in (root / "land" / "wo").glob("*.json"):
+            if f.name.endswith((".landed.json", ".retired.json")):
+                continue
+            try:
+                trees.add(Path(json.loads(f.read_text())["tree"]))
+            except (OSError, ValueError, KeyError):
+                continue
+        # and trees with no record: cancelled WorktreeCreate starts (Orc-Codeteam #2360: 19-27 GB each in tessera)
+        trees |= {p for p in (root / "wo").glob("*/*") if p.is_dir() and (p / ".git").exists()}
+        for tree in sorted(trees):
+            dirs = [tree / d for d in BUILD_DIRS if (tree / d).is_dir() and not (tree / d).is_symlink()]
+            if not dirs or os.path.realpath(tree) in busy:
+                continue
+            last = last_active(tree, dirs)
+            if time.time() - last >= idle_s:
+                found.append((last, root, tree, dirs))
+    done = []
+    for last, root, tree, dirs in sorted(found, key=lambda x: x[0]):
+        trash = root / ".trash"
+        trash.mkdir(exist_ok=True)
+        for d in dirs:
+            dest = trash / f"{time.strftime('%Y%m%d-%H%M%S')}-{tree.name}-{d.name.lstrip('.')}"
+            try:
+                d.rename(dest)
+            except OSError:
+                continue
+            done.append(f"removed {d} (idle {(time.time() - last) / 3600:.1f} h)")
+    for root in {x[1] for x in found}:
+        if (root / ".trash").is_dir():
+            subprocess.Popen(["sh", "-c", f"rm -rf {shlex.quote(str(root / '.trash'))}/*"], stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+    stamp = time.strftime('%Y-%m-%d %H:%M:%S')
+    for line in done:
+        print(f"{stamp} disk ({have:.0f} GB free): {line}", flush=True)
+    if have < min_gb / 3:
+        notify("codeteam watchdog: disk", f"{have:.0f} GB free; {len(done)} idle build folders removed")
+    return done
+
+
 def check():
     try:
         state = json.loads(STATE.read_text())
@@ -123,6 +249,7 @@ def check():
     STATE.parent.mkdir(parents=True, exist_ok=True)
     STATE.write_text(json.dumps(seen))
     sweep_queue()
+    sweep_disk()
 
 
 def install():

@@ -43,8 +43,12 @@ CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # as every team (decision 88)
 # No incremental cache (the biggest part of a debug target/ and of no use to a worktree built a few times), and
 # line tables only for debug info (backtraces keep file and line). Set here, not in the crate: it is the harness's.
 CARGO_INCREMENTAL = "1"   # 2026-11-04 (Bob: builds too slow): incremental back on; 0 (decision 95) made every test rebuild the whole crate from scratch
-CARGO_PROFILE_DEV_DEBUG = "line-tables-only"
-CARGO_PROFILE_TEST_DEBUG = "line-tables-only"
+# No debug info in dev and test builds (2026-11-09, Bob: "540 GB of disk for a tiny code base"): on macOS rustc keeps
+# every object file of a binary that has debug info (split-debuginfo unpacked), 200,000 .o files and 5 GB per work
+# order tree, and debug info makes every rlib, test binary and incremental session bigger. A panic still names its file
+# and line (that comes from the panic location, not debug info); only a debugger's line stepping is lost.
+CARGO_PROFILE_DEV_DEBUG = "0"
+CARGO_PROFILE_TEST_DEBUG = "0"
 # 2026-11-04 (Bob): --release is for final performance testing only. In team sessions a release build is a
 # quick one (no LTO, 16 codegen units); the shipping and final-performance build keeps Cargo.toml's settings
 # (run it with these two unset).

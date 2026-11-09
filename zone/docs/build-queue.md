@@ -10,7 +10,8 @@ The decisions made without Bob are decisions 134-160 in v2/DECISIONS.md, and the
 One runner, `bin/codeteam-buildq`, decides which build or test starts. Every `make zone-test`, `make zone-test-one`
 (through `zone-tool job submit`) and every gated `swift`, `cargo` or `xcodebuild` call (through `bin/codeteam-slot`) is a
 job file in `run/queue/`. A submitter gets a ticket at once and waits in bounded steps, so a shell command's time limit
-never covers time in the queue. The runner starts a run job as a detached `zone-tool test` (own session, `nice 5`, the
+never covers time in the queue. The runner starts a run job as a detached `zone-tool test` (own session, its class's nice: `land` 0, `full` 2, `pre` and `post` 5, `dev` 10, never below
+the runner's own; the
 submitter's environment, its output to `Q/<ticket>.log`), and marks a slot job `running` so the waiting `codeteam-slot`
 execs its tool.
 

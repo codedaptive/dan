@@ -47,6 +47,8 @@ import tomllib
 CLASSES = ("land", "full", "post", "pre", "dev")  # start order: a class earlier here is offered a start first
 SHARES = {"land": (2, 0), "full": (1, 1), "post": (1, 2), "pre": (1, 2), "dev": (1, 0)}   # (guaranteed, ceiling); 0 = none
 DEFAULT_BUDGET = 6
+# Scheduling priority by class (nice): the gate first, leads' own builds last (2026-11-09).
+CLASS_NICE = {"land": 0, "full": 2, "post": 5, "pre": 5, "dev": 10}
 DEFAULT_TIMEOUT = 5400                  # zone-tool test's own default; added to a child's flags when absent
 # A run job's own timeout is enforced by its zone-tool; a pid still alive this long after it is a stuck one.
 STUCK_GRACE = 900
@@ -220,6 +222,7 @@ class Config:
     retention_hours: float
     slot_cost: float
     shares: dict
+    land_jobs: float = 6
 
 
 def load_config(path: Path) -> Config:
@@ -238,7 +241,8 @@ def load_config(path: Path) -> Config:
                   swap_max=num(data.get("swap_max"), 0.9),
                   retention_hours=num(data.get("retention_hours"), 24),
                   slot_cost=num(data.get("slot_cost"), 1),
-                  shares=shares)
+                  shares=shares,
+                  land_jobs=num(data.get("land_jobs"), 6))
 
 
 UNITS = {"K": 1 / 1024, "M": 1, "G": 1024, "T": 1024 * 1024}
@@ -587,14 +591,23 @@ class Runner:
         env = {**job["env"], "CODETEAM_SLOT_HELD": "1", "CODETEAM_BUILDQ_TICKET": job["ticket"]}
         # The job's share of the machine as compile threads (Bob, 2026-11-07): one build started one thread per core,
         # and a few at once ran the load to 150-200 on 18 cores. Its cost units out of the budget, times the cores.
-        budget = max(1.0, float(load_config(self.conf).budget))
-        env["CODETEAM_BUILD_JOBS"] = str(max(2, math.ceil(float(job.get("cost") or 1) * (os.cpu_count() or 8) / budget)))
+        cfg = load_config(self.conf)
+        budget = max(1.0, float(cfg.budget))
+        jobs = max(2, math.ceil(float(job.get("cost") or 1) * (os.cpu_count() or 8) / budget))
+        # The landing gate's tests are what every team waits on (Bob, 2026-11-09: moot's gate ran two hours at two
+        # compile threads a build and timed out): a land job gets at least land_jobs threads, and runs at normal
+        # priority while leads' own builds yield the CPU to it.
+        if job.get("class") == "land":
+            jobs = max(jobs, int(cfg.land_jobs))
+        env["CODETEAM_BUILD_JOBS"] = str(jobs)
+        # never below the runner's own: a process that is not root cannot lower its nice (Kong disk-and-gate F-5)
+        nice = max(CLASS_NICE.get(job.get("class"), 5), os.getpriority(os.PRIO_PROCESS, 0))
         import subprocess
         log = os.open(self.q / f"{job['ticket']}.log", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
         try:
             return subprocess.Popen([job["tool"], "test", *flags, "--", *job["command"]], cwd=job.get("worktree"),
                                     env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
-                                    start_new_session=True, preexec_fn=lambda: os.setpriority(os.PRIO_PROCESS, 0, 5))
+                                    start_new_session=True, preexec_fn=lambda: os.setpriority(os.PRIO_PROCESS, 0, nice))
         finally:
             os.close(log)
 

@@ -11,7 +11,7 @@
 #  3. The job's command runs once: one marker line.
 #  4. No temporary job file is left, and every job file parses.
 #  5. The child sees CODETEAM_SLOT_HELD=1, CODETEAM_BUILDQ_TICKET=<ticket> and the submitter's own environment.
-#  6. The child runs at nice 5.
+#  6. The child of a dev job runs at nice 10 (the class's nice: land 0, full 2, pre/post 5, dev 10).
 #  7. The child's pid is the job's pid.
 #  8. The child's working directory is the job's worktree.
 #  9. queue-runner.json is beside the queue, has the contract's fields and a current beat, and has no load fields.
@@ -302,7 +302,7 @@ def c05():
 
 def c06():
     m = marker(S("basic"), "T1")
-    need(m.get("nice") == "5", "nice %r" % m.get("nice"))
+    need(m.get("nice") == "10", "nice %r" % m.get("nice"))
 
 
 def c07():
@@ -666,7 +666,7 @@ CHECKS = [
     (3, "the job's command runs once: one marker line", c03),
     (4, "no temporary job file is left and every job file parses", c04),
     (5, "the child sees CODETEAM_SLOT_HELD=1, CODETEAM_BUILDQ_TICKET and the submitter's environment", c05),
-    (6, "the child runs at nice 5", c06),
+    (6, "the child of a dev job runs at nice 10", c06),
     (7, "the child's pid is the job's pid", c07),
     (8, "the child's working directory is the job's worktree", c08),
     (9, "queue-runner.json is the heartbeat beside the queue, with its fields and a current beat", c09),
