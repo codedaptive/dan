@@ -133,3 +133,18 @@ path = "~/devlop/team-forge/land/validate"
 suite = "make test"
 toolchain = ["xcodebuild -version"]   # local tier: same Mac; swift --version splits stdout and stderr differently in land-check
 timeout_s = 14400
+
+# Contract files (spec v5 §4; v5.1 §5): a change to one also runs its consumer zones' tests. From
+# team-forge/design/Designer-Forge/ledger/reports/forge-contracts.md (#1963), live once eventlog-2 landed (#2372); D257.
+# "orc" (the daemon) is not a lane, so the gate ignores it; the root package's tests run through surface's closure.
+[land.contracts]
+"Packages/Eventlog/Sources/Eventlog/StoreSchema.swift" = ["learning"]
+"Packages/Eventlog/Sources/Eventlog/Event.swift" = ["learning"]
+"Packages/Eventlog/Sources/Eventlog/StoredEvent.swift" = ["learning"]
+"Packages/Eventlog/Sources/Eventlog/EnvelopeRules.swift" = ["learning"]
+"Packages/Eventlog/Sources/Eventlog/EventKind.swift" = ["learning"]
+"Packages/Eventlog/Sources/Eventlog/WireFrame.swift" = ["surface", "orc"]
+"Packages/Eventlog/Sources/Eventlog/SocketEndpoint.swift" = ["surface", "orc"]
+"Packages/Eventlog/Sources/Eventlog/CommandSocketServer.swift" = ["surface", "orc"]
+# Contract 9 (#2374): the forge-replay@1 capture format all three adapters read.
+"Packages/T3Client/Sources/T3Client/Replay*.swift" = ["t3client", "tessera-client", "moot-client"]
