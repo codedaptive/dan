@@ -372,27 +372,29 @@ def test_existing_ttys_lists_only_ttys_digits(tmp_path):
 
 
 def test_existing_tty_denied_new_pty_allowed(run_dirs):
-    # Proves K-22: a tty that existed when the profile was built (here one this test opened before building it) cannot
-    # be opened read-write, read-only or write-only by the run (each mode its own sandboxed attempt), while a pty the
-    # run opens itself still works under that profile.
-    m, s = os.openpty()
+    # Proves K-22: the held tty is denied in all three open modes, while the run can open a different new pty.
+    # Deny only the held tty: another process closing a listed tty frees its number, and the kernel gives the
+    # lowest free number to the next openpty, so a whole-system list can deny the run's own new pty by chance.
+    # Holding this tty open keeps its number from being reused throughout the test.
+    try:
+        m, s = os.openpty()
+    except OSError as e:
+        pytest.skip(f"no pty available outside the sandbox: {e}")
     try:
         name = os.ttyname(s)
-        # Looked up rather than called directly, so on a builder with no tty list (no existing_ttys, no `ttys`
-        # parameter: a profile without layer 9) this test still builds a profile and fails at its refusal assertion,
-        # because the open goes through, not at an AttributeError or TypeError.
+        # getattr and the signature check let a builder without layer 9 reach the refusal assertion rather than
+        # fail on a missing existing_ttys function or ttys parameter.
         lister = getattr(SB, "existing_ttys", None)
-        ttys = lister() if lister else []
         if lister:
-            assert name in ttys, (name, ttys)
+            assert name in lister(), f"held tty {name!r} is missing from existing_ttys()"
         with_ttys = "ttys" in inspect.signature(SB.build_profile).parameters
-        prof = SB.build_profile(ttys=ttys) if with_ttys else SB.build_profile()
+        prof = SB.build_profile(ttys=[name]) if with_ttys else SB.build_profile()
         for mode in ("O_RDWR", "O_RDONLY", "O_WRONLY"):
             res = _sbx(run_dirs, prof, PY, "-I", "-c", OPEN_TTY, name, mode)
             assert res.returncode == 1 and "refused: Operation not permitted" in res.stdout, (mode, res)
         new = _sbx(run_dirs, prof, PY, "-I", "-c", OPENPTY)
         assert new.returncode == 0 and new.stdout.startswith("/dev/ttys"), new
-        assert new.stdout.strip() not in ttys, (new.stdout, ttys)
+        assert new.stdout.strip() != name, (new.stdout, name)
     finally:
         os.close(s)
         os.close(m)
