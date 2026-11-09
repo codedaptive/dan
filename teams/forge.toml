@@ -148,3 +148,6 @@ timeout_s = 14400
 "Packages/Eventlog/Sources/Eventlog/CommandSocketServer.swift" = ["surface", "orc"]
 # Contract 9 (#2374): the forge-replay@1 capture format all three adapters read.
 "Packages/T3Client/Sources/T3Client/Replay*.swift" = ["t3client", "tessera-client", "moot-client"]
+# Contract 10 (#2382): the bundle files process (bundle-v1) and sandbox (bundle-v2) deploy and read.
+"Packages/Harness/Sources/Harness/Bundles/**" = ["process", "sandbox"]
+"Packages/Harness/Sources/Harness/BundleManifest.swift" = ["process", "sandbox"]
