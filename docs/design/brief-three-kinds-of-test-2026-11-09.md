@@ -64,7 +64,7 @@ busy machine is in the wrong group.
 
 - The 6-hour limit on moot's landing check, and codegraph's list of "known failing" test files (the creator's).
 - The `// slow: <reason>` comment as a way to keep a slow test in the unit run (826 in moot).
-- The check for slow tests at landing that another session began (work order slow-tests, decision 275): withdrawn.
+- The check for slow tests at landing that another session began (work order slow-tests): withdrawn.
 
 ## 7. Settled by Bob, 2026-11-09
 
@@ -75,5 +75,5 @@ busy machine is in the wrong group.
 3. **When integration and validation run:** both each night and before a promotion, for now. To be revisited.
 4. **First kit for the pass:** GeniusLocusKit (the creator's pick: it has the slowest tests, 1,856 in one package).
 
-Also settled: the unfinished check for slow tests at landing (work order slow-tests, decision 275) is withdrawn.
+Also settled: the unfinished check for slow tests at landing (work order slow-tests) is withdrawn.
 This brief replaces it. Its changes are kept in `~/devlop/scratch/withdrawn/slow-tests-2026-11-09.patch`.
