@@ -1,9 +1,9 @@
-# SPEC: branch flow v5.1, as built (2026-11-08, through D280 on 2026-11-09)
+# SPEC: branch flow v5.1, as built (2026-11-08, through D281 on 2026-11-09)
 
 What `codeteam-land` does today, on the eight teams. It replaces one of v5's rules, by Bob's decision: a work order waits for Kong's verdict only when it is one of
 the blocking kinds in §4 (review after landing, D272). Otherwise it replaces nothing in v5's rules. It writes down everything
 built after the 11-06 spec (`SPEC-branch-flow-v5.md`, amendments A1-A6), which so far lived only in DECISIONS
-216-280, the code and its tests. Where this text and the 11-06 spec differ, this text describes the code.
+216-281, the code and its tests. Where this text and the 11-06 spec differ, this text describes the code.
 
 Two rules, unchanged.
 **A zone never receives work that has not landed.** The only way work reaches another zone is through integration.
@@ -153,7 +153,7 @@ Bob approved review after landing, with five conditions (D272; interface: `docs/
 
 ### Three kinds of test (Bob, D281: decided, not built yet)
 
-Brief: `team-codeteam/briefs/brief-three-kinds-of-test-2026-11-09.md`. Until the test command's group parameter
+Brief: `docs/design/brief-three-kinds-of-test-2026-11-09.md`. Until the test command's group parameter
 lands, the gate runs every test of a reached zone, as the table above says. This part states the rule being built.
 - **Unit:** checks one small piece of code in isolation and gives the same answer every run. It makes no network
   call, uses no real database or live service, depends on no other test, no timing, no sleep and no machine load, and
@@ -171,7 +171,7 @@ lands, the gate runs every test of a reached zone, as the table above says. This
 - A test in the wrong group is moved when it is seen, as a small patch with the work that found it. The move is not
   a failure and blocks nothing.
 - Taken out once this is in: moot's 6-hour `step_timeout_s` (D269), codegraph's known-failing test list, and the
-  `slow:` comment as a way to keep a slow test in the unit run. The timed check at landing (D275's slow-tests) is
+  `slow:` comment as a way to keep a slow test in the unit run. The timed check at landing (work order slow-tests) is
   withdrawn.
 
 ## 5. Reach, walls and interface
@@ -400,4 +400,4 @@ Lanes: `path`, `owns`, `test`. Elsewhere: `[root_links]`, `[env]`, `mode`, `base
 | blocking before landing: interface or API change, a check that could not run, a contract file, a security path, a data format or migration | review everything after landing | 272 |
 | an untagged work order is a feature of one; a tagged feature waits for `feature-done` or 4 h after its last landing | a feature named at wo-cut (the worktree hook has none) | 272 |
 | the gate tests the changed zones and their direct dependents only (Bob) | every path dependency followed through; CodeGraph callers per file | 277 |
-| three kinds of test; the landing check runs the unit group only; integration and validation off the working machine, fixed forward (Bob) | every test of a reached zone in the gate; a timed check for slow tests at landing (D275, withdrawn) | 281 |
+| three kinds of test; the landing check runs the unit group only; integration and validation off the working machine, fixed forward (Bob) | every test of a reached zone in the gate; a timed check for slow tests at landing (work order slow-tests, withdrawn) | 281 |
