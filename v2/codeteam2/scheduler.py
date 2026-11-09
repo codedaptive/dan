@@ -1135,7 +1135,10 @@ class Runtime:
                 if (line, repr(acts)) != last:
                     self.log(f"state: {line}" + (f" | actions: {acts}" if acts else ""))
                     last = (line, repr(acts))
-                (self.team.dir / "heartbeat").write_text(str(int(ts())))
+                # Replace after writing so readers don't see truncation; the new mtime lets the watchdog track freshness.
+                tmp = self.team.dir / "heartbeat.tmp"
+                tmp.write_text(str(int(ts())))
+                tmp.replace(self.team.dir / "heartbeat")
             except Exception as e:      # the loop keeps going; the error is logged
                 self.log(f"tick error: {type(e).__name__}: {e}\n{traceback.format_exc(limit=3)}")
             if once:

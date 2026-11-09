@@ -381,8 +381,11 @@ def cmd_status(team, rt, a):
     counts = rt.store.counts()
     st = team.load_state()
     now = time.time()
-    hb = team.dir / "heartbeat"
-    age = (now - int(hb.read_text())) if hb.exists() else None
+    # A non-atomic writer or damaged file can leave no valid timestamp; omit the beat in that case.
+    try:
+        age = now - int((team.dir / "heartbeat").read_text().strip())
+    except (OSError, ValueError):
+        age = None
     print(f"codeteam2 {team.product}: herdr session {team.herdr_session}, workspace {ws or '-'}, "
           f"loop {'alive' if rt.loop_alive() else 'NOT RUNNING'}"
           f"{f' (beat {int(age)}s ago)' if age is not None else ''}, lane cap {team.cap}"

@@ -1473,7 +1473,7 @@ class StoreTests(unittest.TestCase):
 
 
 class CliStatusTests(unittest.TestCase):
-    """`codeteam2 status` notes a hold only for a running session: the state file can be stale while the loop is down."""
+    """Status shows valid heartbeats and notes holds only for running sessions; state can be stale while down."""
 
     def setUp(self):
         self.d = tempfile.TemporaryDirectory()
@@ -1486,6 +1486,68 @@ class CliStatusTests(unittest.TestCase):
     def tearDown(self):
         self.store.db.close()
         self.d.cleanup()
+
+    def test_status_heartbeat_empty_is_absent(self):
+        import contextlib
+        import io
+        from codeteam2.cli import cmd_status
+        (self.team.dir / "heartbeat").write_text("")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            try:
+                cmd_status(self.team, self.rt, SimpleNamespace())
+            except (ValueError, OSError) as e:
+                self.fail(f"cmd_status raised {type(e).__name__}: {e}")
+        self.assertNotIn("(beat ", out.getvalue().splitlines()[0])
+
+    def test_status_heartbeat_whitespace_is_absent(self):
+        import contextlib
+        import io
+        from codeteam2.cli import cmd_status
+        (self.team.dir / "heartbeat").write_text(" \t\n")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            try:
+                cmd_status(self.team, self.rt, SimpleNamespace())
+            except (ValueError, OSError) as e:
+                self.fail(f"cmd_status raised {type(e).__name__}: {e}")
+        self.assertNotIn("(beat ", out.getvalue().splitlines()[0])
+
+    def test_status_heartbeat_garbage_is_absent(self):
+        import contextlib
+        import io
+        from codeteam2.cli import cmd_status
+        (self.team.dir / "heartbeat").write_text("12ab\n")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            try:
+                cmd_status(self.team, self.rt, SimpleNamespace())
+            except (ValueError, OSError) as e:
+                self.fail(f"cmd_status raised {type(e).__name__}: {e}")
+        self.assertNotIn("(beat ", out.getvalue().splitlines()[0])
+
+    def test_status_heartbeat_unreadable_is_absent(self):
+        import contextlib
+        import io
+        from codeteam2.cli import cmd_status
+        (self.team.dir / "heartbeat").mkdir()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            try:
+                cmd_status(self.team, self.rt, SimpleNamespace())
+            except (ValueError, OSError) as e:
+                self.fail(f"cmd_status raised {type(e).__name__}: {e}")
+        self.assertNotIn("(beat ", out.getvalue().splitlines()[0])
+
+    def test_status_heartbeat_valid_is_shown(self):
+        import contextlib
+        import io
+        from codeteam2.cli import cmd_status
+        (self.team.dir / "heartbeat").write_text(str(int(time.time()) - 5))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cmd_status(self.team, self.rt, SimpleNamespace())
+        self.assertRegex(out.getvalue().splitlines()[0], r"\(beat \d+s ago\)")
 
     def test_status_shows_no_hold_for_a_session_not_running(self):
         import contextlib
