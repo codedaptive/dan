@@ -218,6 +218,35 @@ check "relink: a home whose .claude cannot be linked is named in a warning (Brok
 check "relink: roles writes no own-home assistant into team.json" "! grep -q 'Homer\|Porter\|Ghost\|Broken' $R/team/team.json"
 rm -rf $R/design/Homer $R/design/Porter $R/design/Ghost $R/design/Homer2 $R/design/Broken $R/team/roles/Homer.md $R/team/roles/Porter.md $R/team/roles/Ghost.md $R/team/roles/Homer2.md $R/team/roles/Broken.md $T/homer $T/porter $T/homer2 $T/broken
 $CT roles moot.toml >/dev/null
+
+# --- model coordinator role, with and without branch flow v5
+{ cat moot.toml; cat <<EOT
+[[assistants]]
+name = "Coord-Judge"
+role = "model-coordinator"
+tier = "design"
+job = "Judge model: distinguish calibrated verdicts"
+EOT
+} > mc.toml
+check "model-coordinator: roles renders the manifest" "$CT roles mc.toml >/dev/null"
+check "model-coordinator: plain render has no unreplaced placeholders" "[ -f $R/team/roles/Coord-Judge.md ] && ! grep -qF '{{' $R/team/roles/Coord-Judge.md"
+check "model-coordinator: the ledger is the Medium-term records folder" "grep -qF 'Your ledger is the folder labeled \"Medium-term records\" in \"Your folders\"' $R/team/roles/Coord-Judge.md && grep -qF '| Medium-term records: ' $R/team/roles/Coord-Judge.md"
+check "model-coordinator: keeps status.md and plan.md in its ledger" "grep -qF 'Keep \`status.md\` (what is decided, what is running, what is next, what waits on Bob) and \`plan.md\` in that folder.' $R/team/roles/Coord-Judge.md"
+check "model-coordinator: on start reads its job and ledger, creates what is missing, ends its turn" "grep -qxF 'Read your job and your ledger (\`status.md\`, \`plan.md\`); create either one that is missing, then end your turn.' $R/team/roles/Coord-Judge.md"
+check "model-coordinator: names the designer" "grep -qF 'Designer-Test' $R/team/roles/Coord-Judge.md"
+check "model-coordinator: names the orchestrator" "grep -qF 'Orc-Moot' $R/team/roles/Coord-Judge.md"
+check "model-coordinator: carries the manifest job" "grep -qF 'Judge model: distinguish calibrated verdicts' $R/team/roles/Coord-Judge.md"
+check "model-coordinator: never edits code, cuts work orders or starts host jobs" "grep -qF 'You never edit code, cut work orders or start host jobs.' $R/team/roles/Coord-Judge.md"
+check "model-coordinator: never messages Bob; questions go through the designer" "grep -qF 'Questions for Bob go through Designer-Test. You never message Bob.' $R/team/roles/Coord-Judge.md"
+check "model-coordinator: settles what the documents answer before asking" "grep -qF 'Settle what the documents answer first' $R/team/roles/Coord-Judge.md"
+check "model-coordinator: requests to the orchestrator are complete" "grep -qF 'Requests to Orc-Moot are complete: what, inputs, done when' $R/team/roles/Coord-Judge.md"
+check "model-coordinator: the designer sets the order when two models want one host" "grep -qF 'When two models want the same host, Designer-Test sets the order.' $R/team/roles/Coord-Judge.md"
+rm -f $R/team/roles/Coord-Judge.md
+check "model-coordinator: v5 render succeeds" "python3 -c \"import importlib.machinery as m, importlib.util as u; l=m.SourceFileLoader('ct','$CT'); s=u.spec_from_loader('ct',l); ct=u.module_from_spec(s); l.exec_module(ct); t=ct.Team('$T/mc.toml'); t.m['land']={'enabled': True}; ct.render_roles(t, ct.load_team(t))\" >/dev/null"
+check "model-coordinator: v5 render has no unreplaced placeholders" "[ -f $R/team/roles/Coord-Judge.md ] && ! grep -qF '{{' $R/team/roles/Coord-Judge.md"
+check "model-coordinator: v5 render uses the model-coordinator template" "grep -qxF '# codeteam model coordinator: Coord-Judge' $R/team/roles/Coord-Judge.md"
+rm -rf $R/design/Coord-Judge $R/team/roles/Coord-Judge.md $T/mc.toml
+$CT roles moot.toml >/dev/null
 check "branch-audit lists branches outside the rule and does not delete them" "n=\$(git -C repos/mootx01-ee.git for-each-ref refs/heads | wc -l); $CT branch-audit moot.toml >/dev/null 2>&1; rc=\$?; [ \$rc -le 1 ] && [ \"\$n\" = \"\$(git -C repos/mootx01-ee.git for-each-ref refs/heads | wc -l)\" ]"
 
 # --- landed branches go, here and on GitHub; unlanded work and other kinds stay (Bob's rule, 2026-10-23)
