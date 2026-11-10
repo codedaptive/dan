@@ -1739,7 +1739,7 @@ def record_stage5_review(team: Team, wo: str, guard: str) -> dict:
     with ReviewsLock(team):
         p = team.dir / "reviews" / f"{safe(wo)}.json"
         if not p.exists():
-            die(f"{wo} is not waiting for Stage 5 review (codeteam-land {team.manifest} reviews)")
+            die(f"{wo} is not waiting for Stage 5 review (no {p})")
         row = json.loads(p.read_text())
         row.update(state=review_state(ids), by=guard, time=now(), findings=ids)
         p.write_text(json.dumps(row, indent=1) + "\n")

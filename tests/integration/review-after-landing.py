@@ -110,7 +110,7 @@ kn = [line for line in n.splitlines() if "REQUEST Kong Stage 5 review" in line]
 t("Kong gets one Stage 5 request for w1's own changes",
   len(kn) == 1 and "w1" in kn[0] and "refs/landed/w1" in kn[0] and " show " not in kn[0], kn)
 t("Nagatha's request names the layer check", "layers" in n.split("REQUEST Nagatha", 1)[-1].split("\n")[0])
-t("no per-work-order landing review was asked", "Landing review w1" not in n)
+t("no review before landing was asked (v5.1's 'Landing review')", "Landing review w1" not in n)
 
 print("== a tagged feature is reviewed when its last work order lands")
 wo("f1", "A/f1.py", tag=("--feature", "feat-x"))
