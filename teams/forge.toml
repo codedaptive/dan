@@ -42,7 +42,8 @@ permission_mode = "auto"
 [[assistants]]
 name = "Kong"
 agent = "spec-guard"
-effort = "medium"
+model = "claude-haiku-5-5"   # spec-guard haiku-5.5-high, fallback sol-6.1-high (Bob, 2026-11-10: Kong replay bench, 28 cases)
+effort = "high"
 job = "Guard: reviews every landing against the mission's Layout dependency rule, the markdown rule, the no-link rule and the small-files charter"
 tier = "exchange"
 permission_mode = "auto"

@@ -119,8 +119,8 @@ permission_mode = "bypassPermissions"
 [[assistants]]
 name = "Kong"
 agent = "spec-guard"   # catalog v4 (was kong-opus-5-5-medium)
-model = "claude-opus-5-5"
-effort = "medium"
+model = "claude-haiku-5-5"   # spec-guard haiku-5.5-high, fallback sol-6.1-high (Bob, 2026-11-10: Kong replay bench, 28 cases)
+effort = "high"
 job = "Guard and auditor: reviews exchange pushes against the specs"
 tier = "exchange"
 permission_mode = "auto"
