@@ -75,7 +75,11 @@ ZONE_ROOT_MAKEFILE := $(wildcard $(ZONE_ROOT)/GNUmakefile $(ZONE_ROOT)/makefile 
 # spellings of the root (., ./, an absolute path). A repo with its own makefile keeps the
 # key without it, byte for byte, so the records it already has still match; the other branch
 # is new, so it is stripped to single spaces ("one pkg owns=a:b").
-ZONE_TEST_ONE_KEY = $(if $(ZONE_ROOT_MAKEFILE),one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS),$(strip one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS) owns=$(CODETEAM_OWNS)))
+# GROUP (unit, integration, validation; Bob, 2026-11-09, decision 281): the repo's test-one reads it (default unit) and
+# runs that group of DIR's tests. A group other than unit is part of the record's key, so a unit record never answers
+# for an integration or validation run; a unit run's key is as it always was.
+ZONE_TEST_GROUP_KEY = $(if $(filter-out unit,$(GROUP)), group=$(GROUP))
+ZONE_TEST_ONE_KEY = $(if $(ZONE_ROOT_MAKEFILE),one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS),$(strip one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS) owns=$(CODETEAM_OWNS)))$(ZONE_TEST_GROUP_KEY)
 ZONE_TEST_ONE_FLAGS ?= --cached --single --timeout 5400
 # The command that tests one DIR: the repo's own `make test-one` by default. A team whose repo has no test-one (a Makefile without one, or a different way to test) sets
 # ZONE_TEST_ONE_CMD in its manifest's [env] (e.g. fulcrum: codeteam's swift-test-xcode on the package), so the

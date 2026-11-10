@@ -19,6 +19,55 @@ TEXT = ("PATROL (codeteam, riding along): act on each line. IDLE WITH WORK or AS
         "work's get pushed. Lines: ")
 
 
+STALL_MIN = 60          # a work order tree with work in it, untouched this long, with its coordinator asleep or idle
+WAKES = ("STALLED WORK ORDER", "ASLEEP WITH WORK", "IDLE WITH WORK", "DEAD LEAD")   # findings that wake the orchestrator
+
+
+def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_min=STALL_MIN):
+    """Branch flow v5 (Bob, 2026-11-09: forge sat all day with eventlog's rework untouched since 07:30, its coordinator
+    asleep and the orchestrator idle, and nothing said so). One line per open work order that holds work (a commit of
+    its own), is not queued for landing, has not changed for stall_min minutes, and whose
+    zone's coordinator is asleep, or idle idle_min minutes, with no mail waiting. The line carries no changing number,
+    so it is new once."""
+    import json
+    import subprocess
+    from pathlib import Path
+    out = []
+    for f in sorted(Path(land_dir, "wo").glob("*.json")):
+        if f.name.endswith((".landed.json", ".retired.json", ".bounce.txt")):
+            continue
+        try:
+            rec = json.loads(f.read_text())
+            tree, zone, wo = Path(rec["tree"]), rec["zone"], rec["wo"]
+        except (OSError, ValueError, KeyError):
+            continue
+        if rec.get("queued") or not tree.is_dir() or zone == "orc" or wo.startswith(("docs-", "revert-")):
+            continue
+        s = status.get(zone, "absent")
+        quiet = (now - (st.get(zone, {}).get("state_since") or now)) / 60
+        if pending.get(zone) or not (s == "absent" or (s in READY and quiet >= idle_min)):
+            continue
+
+        def git(*a):
+            return subprocess.run(["git", "-C", str(tree), *a], capture_output=True, text=True, timeout=20).stdout
+        # Cheap on purpose (this runs inside the loop's tick, over every open tree): two small git calls, never a walk
+        # of the tree. Work = a commit of its own; the time of its last commit is when it last moved (the index file's
+        # time is no measure: any `git status` rewrites it).
+        try:
+            base = rec.get("base") or ""
+            own = git("rev-list", "--count", f"{base}..HEAD").strip() if base else "0"
+            if own in ("", "0"):
+                continue                    # no commit of its own: held on purpose, or left by a cancelled start
+            times = [float(git("log", "-1", "--format=%ct").strip() or 0)]
+        except (OSError, ValueError, subprocess.SubprocessError):
+            continue
+        if now - max(times) >= stall_min * 60:
+            out.append(f"{zone}: STALLED WORK ORDER {wo}, work in its tree ({tree}) and nothing changed for over "
+                       f"{stall_min} min; its coordinator is {'asleep' if s == 'absent' else 'idle'} with no mail. "
+                       "Send the lane its next step.")
+    return out
+
+
 def findings(team, status, st, store, now=None):
     """The patrol lines for a v2 team. status: key -> herdr state; st: the loop's state per session."""
     from .team import v1
@@ -46,6 +95,11 @@ def findings(team, status, st, store, now=None):
             flags.append(f"{n}: {parked} ledger row(s) past queued with no live lead for a day or more; close or requeue them")
         if not awake and queued and not pending.get(n):
             flags.append(f"{n}: ASLEEP WITH WORK, {len(queued)} queued and no mail to wake it")
+    try:
+        if (t.root / "land" / "wo").is_dir():
+            flags += stalled_work_orders(t.root / "land", status, st, pending, now, idle_min)
+    except Exception:      # a patrol never fails on one check
+        pass
     try:
         el, er, um, *_ = v1.branch_leftovers(t, tj)
         if el or er or um:

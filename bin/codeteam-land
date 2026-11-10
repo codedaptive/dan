@@ -534,6 +534,32 @@ def entries(team):
     return sorted(p for p in (team.dir / "queue").iterdir() if p.suffix == ".json")
 
 
+def prune_queue(team):
+    """Queue entries that can no longer land. Every work order of the entry already landed (land-next renamed an entry
+    while it was landing and the copy stayed: codegraph, 2026-11-09, where queue-run then died on it at every start):
+    the entry is removed. A work order with no record: the entry is moved to land/queue-stale/ and the orchestrator is
+    told. Never raises."""
+    for p in entries(team):
+        try:
+            wos = json.loads(p.read_text())["wos"]
+            if all(team.wo_file(w).exists() for w in wos):
+                continue
+            if all((team.dir / "wo" / f"{w}.landed.json").exists() for w in wos):
+                p.unlink(missing_ok=True)
+                continue
+        except (OSError, ValueError, KeyError, TypeError):
+            wos = ["(unreadable entry)"]
+        try:
+            stale = team.dir / "queue-stale"
+            stale.mkdir(exist_ok=True)
+            p.rename(stale / p.name)
+            team.notify(team.c("orchestrator", "orc"), "NOTE",
+                        f"A landing queue entry named work orders with no record ({', '.join(map(str, wos))}); it is moved "
+                        f"to {stale / p.name} and the queue goes on. Queue the work order again with land if it is real.")
+        except OSError:
+            pass
+
+
 def entry_path(team, wo):
     for p in entries(team):
         if wo in json.loads(p.read_text())["wos"]:
@@ -653,6 +679,7 @@ def cmd_queue(team, a):
     red = base_red(team)
     if red:
         print(f"{team.integration} RED at {red['hash'][:10]} since {red['since']}: only fixes-base work orders land")
+    prune_queue(team)
     es = entries(team)
     if not es:
         print("queue empty")
@@ -727,6 +754,8 @@ def cmd_wo_retire(team, a):
 
 
 def cmd_land_next(team, a):
+    if not team.wo_file(a.wo).exists():
+        die(f"{a.wo} has landed or has no record: nothing to move")
     p = entry_path(team, a.wo) or die(f"{a.wo} is not queued")
     # Queue order is filename order and stamps start with the year; "0-<decreasing>" sorts first, latest first.
     p.rename(p.with_name(f"0-{10**13 - int(time.time() * 1000):013d}-{a.wo}.json"))
@@ -996,9 +1025,12 @@ def zone_tests(team, tree, zone, cls):
     tmpl = team.c("test", "make --no-print-directory zone-test-one DIR={dir} CLASS={cls}")
     path_lane = (lane.get("path", ".").strip("/") or ".") != "." or "glob" in lane
     steps = []
+    skip = team.c("skip_tests", [])     # folders of integration or validation tests: not run at landing (D281)
     for d in team.zones.get(zone, []):
         if d.strip("/") in ("", "."):
             continue                    # a whole-repo zone: no test folder of its own (v5.1 §4; problem 28, aimodel)
+        if any(fnmatch.fnmatch(d.strip("/"), g.strip("/")) for g in skip):
+            continue
         p = Path(tree) / d
         if not p.is_dir():
             continue
@@ -1018,6 +1050,7 @@ def team_env(team):
     # gate unexpanded, and 344 tests errored on the literal path)
     env.update({k: os.path.expanduser(str(v).replace("{root}", str(team.root)).replace("{home}", str(team.root / "team")))
                 for k, v in team.m.get("env", {}).items()})
+    env["GROUP"] = "unit"               # the landing check runs unit tests only (Bob, 2026-11-09; decision 281)
     env.update({"MAKEFILES": str(HERE.parent / "zone" / "zone.mk"), "CODETEAM_HOME": str(HERE.parent),
                 "ZONE_TEST_ONE_FLAGS": "--timeout 5400", "ZONE_TEST_FLAGS": "--timeout 5400",
                 "ZONE_JOB_WAIT": "0",           # the gate waits for its queued tests however long (0: no limit)
@@ -2056,6 +2089,7 @@ def cmd_queue_run(team, a):
             continue
         if a.once or time.time() - last_house > 60:
             last_house = time.time()
+            prune_queue(team)
             kong_late(team)
             try:
                 features_due(team)
@@ -2065,6 +2099,7 @@ def cmd_queue_run(team, a):
         if not a.once and time.time() - last_clean > 3600:
             last_clean = time.time()
             clean_idle(team)
+        prune_queue(team)
         with Lock(team):
             for p in entries(team):
                 e = json.loads(p.read_text())
@@ -2820,6 +2855,10 @@ echo "$input" | while read -r old new ref; do
   [ -f "$adopt" ] && [ "$(cat "$adopt")" = "$new" ] && continue      # codeteam-land migrate adopt (spec §11 step 3)
   git merge-base --is-ancestor "$old" "$new" || {
     echo "refused: $ref only moves forward, by a landing (spec v5)." >&2; exit 1; }
+  # The base branch moves to any commit already on integration (a promote): integration's history is what the landing
+  # rule guards, and it may hold commits adopted at the move to v5 (codegraph's first promote, 2026-11-09, was refused
+  # on its adopted base).
+  case "$ref" in INTEG_REF) ;; *) git merge-base --is-ancestor "$new" "INTEG_REF" && continue;; esac
   for c in $(git rev-list --first-parent "$old..$new"); do
     git log -1 --format=%B "$c" | grep -qx "Landed-By: codeteam land-one" && continue
     case " ALLOWED " in *" $(git log -1 --format=%cn "$c") "*) continue;; esac
@@ -2873,7 +2912,8 @@ def cmd_install_hook(team, a):
     refs = guarded_refs(team)
     allowed = " ".join(team.c("allow_committers", []))
     text = (HOOK.replace("GUARD_CASE", "|".join(f"*{r}*" for r in refs))
-            .replace("GUARDED", " ".join(refs)).replace("ALLOWED", allowed))
+            .replace("GUARDED", " ".join(refs)).replace("ALLOWED", allowed)
+            .replace("INTEG_REF", f"refs/heads/{team.integration}"))
     h.write_text(text)
     h.chmod(0o755)
     git(team.repo, "config", "--local", "hook.codeteam-land.event", "reference-transaction")

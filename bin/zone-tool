@@ -1113,7 +1113,7 @@ def _key_parts(key):
     w = key.split()
     if len(w) < 2 or w[0] != "one":
         return None, None, []
-    return w[0], w[1], [x for x in w[2:] if not x.startswith("owns=")]
+    return w[0], w[1], [x for x in w[2:] if not x.startswith(("owns=", "group="))]
 
 
 def _check_paths(root, d):

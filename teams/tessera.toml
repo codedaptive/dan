@@ -155,10 +155,12 @@ herdr_session = "codeteam"
 # Mac (`full-suite`, class full), the default tier.
 [land]
 enabled = true   # switched on at the v5 move-over, 2026-11-08
-# A crate's tests are its lib (DIR=crates/<crate>) and its integration targets (DIR=crates/<crate>/tests).
+# The landing check runs each crate's unit tests (DIR=crates/<crate>, GROUP=unit). A crate's tests/ folder holds its
+# integration targets (Orc-Tessera #6572; decision 281): those are not run at landing (skip_tests).
 # One crate at a time (2026-11-08): the gate's crates all build in the landing tree's one target folder, and 15 cargo
 # runs at once there deadlocked on cargo's build-folder and package-cache locks (tessera stalled 10:21-14:05).
-test = "/usr/bin/lockf -k .cargo-gate.lock sh -c 'make --no-print-directory zone-test-one DIR={dir} CLASS={cls} && { [ ! -d {dir}/tests ] || make --no-print-directory zone-test-one DIR={dir}/tests CLASS={cls}; }'"
+test = "/usr/bin/lockf -k .cargo-gate.lock make --no-print-directory zone-test-one DIR={dir} CLASS={cls}"
+skip_tests = ["crates/*/tests", "crates/*/tests/*"]
 
 # Contract files (spec v5 §4; v5.1 §5): a change to one also runs its consumer zones' tests. From team-tessera/design/Designer-Tessera/ledger/reports/land-contracts.md (#1959); D257.
 [land.contracts]
