@@ -4,7 +4,8 @@
 A zone receives other zones' work through integration. Current unit records satisfy the zone unit check;
 non-docs-only sets compile, run repo unit tests, then run integration tests combined in the first work order tree
 before they queue. The runner lands one checked entry at a time, merging its members in order before moving
-integration once.
+integration once. Stage 7 restarts changed loops and requests runner exits between whole stage jobs when this
+program's own checkout is promoted; a build-queue program change sends a NOTE pending the S-55 ruling.
 
   codeteam-land MANIFEST wo-cut ZONE WO          a work order tree from integration's tip (warm build clone)
   codeteam-land MANIFEST wo-pull WO              merge integration into the work order tree (exit 2: conflict)
@@ -35,6 +36,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -2682,12 +2684,21 @@ def cmd_recheck_run(team: Team, a) -> None:
             print("a recheck runner is already running")
             return
         while True:
+            if runner_restart(team, "recheck-run"):
+                return
             index = None
+            job = None
             if not halted(team):
                 rows = read_recheck(team)
                 index = pending_recheck(rows)
                 if index is not None:
-                    recheck_one(team, rows[index])
+                    if runner_restart(team, "recheck-run"):
+                        return
+                    rec = rows[index]
+                    job = (time.time(), lambda: f"Stage 4 recheck of {rec['wo']} at M {rec['M'][:10]}")
+                    recheck_one(team, rec)
+            if runner_restart(team, "recheck-run", job):
+                return
             if a.once:
                 return
             if index is None:
@@ -2713,23 +2724,37 @@ def queue_maintenance(team: Team, once: bool, last_house: float, last_clean: flo
 
 
 def advance_queue(team: Team) -> bool:
-    """Land at most one ready entry under Lock; refusal and an idle queue both need a poll."""
+    """Land at most one ready entry under Lock, retaining its identity for the runner's restart notice."""
     prune_queue(team)
     with Lock(team):
+        if (team.dir / "restart" / "queue-run.json").exists():
+            return False
         ready = next((p for p in entries(team) if not json.loads(p.read_text()).get("hold")), None)
-        return bool(ready and land_entry(team, ready) != REFUSED)
+        if ready is None:
+            return False
+        rec = json.loads(ready.read_text())
+        # land_entry consumes the queue file, so retain its contents until the boundary check.
+        team._restart_job = (time.time(), lambda: f"Stage 3 landing of {rec['wo']}")
+        return land_entry(team, ready) != REFUSED
 
 
 def cmd_queue_run(team, a):
     last_house = last_clean = 0
     while True:
+        if runner_restart(team, "queue-run"):
+            return
         if halted(team):                 # a halted team lands nothing (Bob's halt stops the machinery too)
             if a.once:
                 return
             time.sleep(30)
             continue
         last_house, last_clean = queue_maintenance(team, a.once, last_house, last_clean)
+        if runner_restart(team, "queue-run"):
+            return
+        team._restart_job = None
         advanced = advance_queue(team)
+        if runner_restart(team, "queue-run", team._restart_job):
+            return
         if a.once:
             return
         if advanced:
@@ -3251,6 +3276,15 @@ def validate_one(team: Team, a: dict, C: str) -> dict:
     return row
 
 
+def promote_validated(team: Team, C: str, row: dict) -> None:
+    if not stage6_passed([row], C) or open_fixes(team):
+        return
+    try:
+        stage7(team, C)
+    except SystemExit as ex:
+        print(f"Stage 7 refused at {C[:10]}: {ex}", file=sys.stderr)
+
+
 def cmd_validate_run(team: Team, a) -> dict | None:
     with (team.dir / "validate-run.lock").open("w") as lock:
         try:
@@ -3259,17 +3293,21 @@ def cmd_validate_run(team: Team, a) -> dict | None:
             print("a validation runner is already running")
             return None
         while True:
+            if runner_restart(team, "validate-run"):
+                return None
             row = None
+            job = None
             if not halted(team):
                 C = stage6_target(team)
                 tier = alpha_cfg(team)
                 if tier and validate_due(validation_rows(team), C, time.time(), float(team.c("validate_retry_min", 60)) * 60):
+                    if runner_restart(team, "validate-run"):
+                        return None
+                    job = (time.time(), lambda: f"Stage 6 validation at {C[:10]}")
                     row = validate_one(team, tier, C)
-                    if stage6_passed([row], C) and not open_fixes(team):
-                        try:
-                            stage7(team, C)
-                        except SystemExit as ex:
-                            print(f"Stage 7 refused at {C[:10]}: {ex}", file=sys.stderr)
+                    promote_validated(team, C, row)
+            if runner_restart(team, "validate-run", job):
+                return row
             if a.once:
                 return row
             time.sleep(float(team.c("validate_poll_s", 60)))
@@ -3344,8 +3382,104 @@ def stage7(team: Team, C: str) -> str:
         die(f"the base checkout {team.repo} could not move to {C[:10]}: {(r.stderr or r.stdout).strip()[-400:]}")
     team.log({"time": now(), "promote": C, "to": base})
     promoted_notices(team, C, base)
+    if own_checkout(team):
+        after_promote(team, old, C)
     print(f"promoted {C[:10]} to {base}")
     return C
+
+
+def restart_targets(files: Iterable[str]) -> dict[str, bool]:
+    files = set(files)
+    return {"loops": "bin/codeteam" in files or any(path.startswith(("v2/codeteam2/", "v2/bin/")) for path in files),
+            "runners": "bin/codeteam-land" in files,
+            "buildq": bool(files & {"bin/codeteam-buildq", "share/codeteam_hang.py"})}
+
+
+def own_checkout(team: Team) -> bool:
+    return team.repo.resolve() == HERE.parent.resolve()
+
+
+def loop_processes() -> dict[Path, list[int]]:
+    """Identify only codeteam2 run processes, not their session processes or shell parents."""
+    processes = {}
+    pattern = re.compile(r"\s*(\d+)\s+(?:(?:\S*/)?python[\d.]*(?:\s+-\S+)*\s+)?"
+                         r"(?:\S*/)?codeteam2\s+run\s+(.+?)\s*")
+    listing = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True, check=True)
+    for line in listing.stdout.splitlines():
+        if match := pattern.fullmatch(line):
+            manifest = Path(match[2]).expanduser().resolve()
+            processes.setdefault(manifest, []).append(int(match[1]))
+    return processes
+
+
+def restart_loops(teams: list[Team], tip: str) -> None:
+    processes = loop_processes()
+    for target in teams:
+        pids = processes.get(target.manifest, [])
+        if not pids:
+            continue
+        for pid in pids:
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+        # ensure-loop returns early while the old loop holds run.lock; wait for its exit, not a fixed delay.
+        lock_path = (target.root if "worktree_root" in target.m else
+                     Path.home() / "devlop" / f"{target.m['product']}-team") / "team" / "v2" / "run.lock"
+        if lock_path.exists():
+            with lock_path.open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                fcntl.flock(lock, fcntl.LOCK_UN)
+        subprocess.run([str(HERE.parent / "v2" / "bin" / "codeteam2"), "ensure-loop", str(target.manifest)], check=True)
+        target.notify(target.c("orchestrator", "orc"), "NOTE",
+                      f"Restarted codeteam2 loop for {target.manifest.stem} at {tip[:10]}; no session ended.")
+
+
+def request_runner_restarts(teams: list[Team], tip: str) -> None:
+    request = {"requested": now(), "requested_ts": time.time(), "tip": tip}
+    for target in teams:
+        if "land" not in target.m:
+            continue
+        directory = target.dir / "restart"
+        directory.mkdir(parents=True, exist_ok=True)
+        for command in ("queue-run", "recheck-run", "validate-run"):
+            path = directory / f"{command}.json"
+            # Readers see a whole request even when they finish a job during this write.
+            temporary = path.with_suffix(".tmp")
+            temporary.write_text(json.dumps(request) + "\n")
+            temporary.replace(path)
+
+
+def after_promote(team: Team, old: str, new: str) -> None:
+    if not own_checkout(team):
+        return
+    files = out(team.repo, "diff", "--name-only", old, new).splitlines()
+    targets = restart_targets(files)
+    teams = [Team(path, create=False) for path in sorted((HERE.parent / "teams").glob("*.toml"))]
+    if targets["runners"]:
+        request_runner_restarts(teams, new)
+    if targets["loops"]:
+        restart_loops(teams, new)
+    if targets["buildq"]:
+        changed = ", ".join(path for path in files if path in ("bin/codeteam-buildq", "share/codeteam_hang.py"))
+        team.notify(team.c("orchestrator", "orc"), "NOTE",
+                    f"The build queue's programs changed at {new[:10]} ({changed}); its Stage 7 restart waits for "
+                    "the S-55 ruling: restart it by hand when it has no Stage 2, 4 or 6 job running (S-54).")
+
+
+def runner_restart(team: Team, command: str, job: tuple[float, Callable[[], str]] | None = None) -> bool:
+    """At a whole-stage boundary, consume a request and let launchd's KeepAlive load the new program."""
+    path = team.dir / "restart" / f"{command}.json"
+    if not path.exists():
+        return False
+    request = json.loads(path.read_text())
+    waited = job[1]() if job is not None and job[0] < request["requested_ts"] else "it had no job running"
+    runner = {"queue-run": "land", "recheck-run": "recheck", "validate-run": "validate"}[command]
+    team.notify(team.c("orchestrator", "orc"), "NOTE",
+                f"Restarted com.bob.codeteam-{runner}.{team.manifest.stem} for {team.m.get('base', 'main')} "
+                f"{request['tip'][:10]}; waited for: {waited}")
+    path.unlink()
+    return True
 
 
 def promoted_notices(team: Team, C: str, base: str) -> None:
@@ -3661,7 +3795,7 @@ def service_plist(team: Team, label: str, subcommand: str, log: Path) -> str:
 def cmd_service(team: Team, a) -> None:
     """Install, remove or report the queue-run, recheck-run and validate-run launchd jobs.
 
-    Both restart on exit and idle while the team is halted.
+    All restart on exit and idle while the team is halted; Stage 7 restart requests exit between whole stage jobs.
     """
     uid = os.getuid()
     for label, subcommand, path, log in service_jobs(team):

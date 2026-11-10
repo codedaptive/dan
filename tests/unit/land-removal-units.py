@@ -57,7 +57,7 @@ def test_queue_skips_held_entries_and_needs_no_review() -> None:
 
 
 def test_queue_runner_merges_one_entry_at_a_time_until_idle() -> None:
-    team = SimpleNamespace(c=lambda key, default: default)
+    team = SimpleNamespace(c=lambda key, default: default, dir=Path(tempfile.mkdtemp()))   # no restart marker
     first, second = Mock(), Mock()
     first.read_text.return_value = second.read_text.return_value = '{}'
     with contextlib.ExitStack() as stack:
@@ -424,7 +424,7 @@ def test_prune_unchecked_entries_ignores_notification_failure() -> None:
 
 
 def test_queue_runner_polls_after_refused_entry() -> None:
-    team = SimpleNamespace(c=lambda key, default: default)
+    team = SimpleNamespace(c=lambda key, default: default, dir=Path(tempfile.mkdtemp()))   # no restart marker
     entry = Mock()
     entry.read_text.return_value = '{"wos": ["old"], "queued": "queued-time", "state": "waiting"}'
     with contextlib.ExitStack() as stack:
