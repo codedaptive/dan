@@ -4,8 +4,12 @@
 #  1. plutil -lint passes.
 #  2. KeepAlive is true.
 #  3. ProgramArguments: the interpreter and the runner are absolute paths, and the last argument is --standby.
-#  4. WorkingDirectory is /.
+#  4. WorkingDirectory is absent (launchd defaults to /).
 #  5. No string value in the plist contains ~ (launchd does not expand it).
+#  6. Label is com.bob.codeteam-buildq.
+#  7. EnvironmentVariables.PATH is /Users/bob/.cargo/bin:/opt/homebrew/bin:/Users/bob/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin.
+#  8. EnvironmentVariables.HOME is /Users/bob.
+#  9. ProcessType is Interactive.
 set -u
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 plist="$here/share/codeteam-buildq.plist"
@@ -41,8 +45,13 @@ checks = [
     (2, "KeepAlive is true", d.get("KeepAlive") is True),
     (3, "ProgramArguments: absolute interpreter and runner, last argument --standby",
      len(args) >= 3 and args[0].startswith("/") and args[1].startswith("/") and args[-1] == "--standby"),
-    (4, "WorkingDirectory is /", d.get("WorkingDirectory") == "/"),
+    (4, "WorkingDirectory is absent", "WorkingDirectory" not in d),
     (5, "no string value contains ~", bool(d) and not any("~" in s for s in strings(d))),
+    (6, "Label is com.bob.codeteam-buildq", d.get("Label") == "com.bob.codeteam-buildq"),
+    (7, "EnvironmentVariables.PATH matches", d.get("EnvironmentVariables", {}).get("PATH") ==
+     "/Users/bob/.cargo/bin:/opt/homebrew/bin:/Users/bob/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin"),
+    (8, "EnvironmentVariables.HOME is /Users/bob", d.get("EnvironmentVariables", {}).get("HOME") == "/Users/bob"),
+    (9, "ProcessType is Interactive", d.get("ProcessType") == "Interactive"),
 ]
 bad = 0
 for num, label, good in checks:

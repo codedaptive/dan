@@ -58,13 +58,12 @@ heartbeat and state), `run/queue-history.jsonl`, `run/slot-timeout`, `run/buildq
 
 The installed job is `com.bob.codeteam-buildq`, at `~/Library/LaunchAgents/com.bob.codeteam-buildq.plist`.
 It runs `/Users/bob/devlop/codeteam/bin/codeteam-buildq --standby` with KeepAlive; standby waits for the runner lock.
-Bob installs it with:
+Bob installs or updates it using the instructions in `share/codeteam-buildq.plist`; updating a loaded job first
+unloads it, stopping the runner.
 
-    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.bob.codeteam-buildq.plist
-
-The repo's `share/codeteam-buildq.plist` carries the label `com.codeteam.buildq` and differs from the installed file;
-it is not the installed job's current plist. Without the installed job, a start reports that it is not loaded and a
-build or test falls back to running locally. A waiter finding the runner dead attempts to start it again.
+The repo's `share/codeteam-buildq.plist` matches the installed job: the same label, keys and values;
+`plutil -convert json` of the two files gives the same dict. Without the installed job, a start reports that it is not
+loaded and a build or test falls back to running locally. A waiter finding the runner dead attempts to start it again.
 
 Copy nothing else: `run/slot-timeout` stays where it is, because Q's parent is `run`. The runner enforces that file (decision
 147 in v2/DECISIONS.md); `reap_slots` was removed from `bin/codeteam` (patrol-await, decision 199 in v2/DECISIONS.md).
