@@ -1284,13 +1284,17 @@ LAND_ORC_BULLETS = (
 
 def landing_promotion(t):
     L = f"codeteam-land {t.manifest}"
-    return (f"Every change reaches `{t.integration}` only by landing (spec v5).\n\n"
+    return (f"Every change reaches `{t.integration}` only by landing (spec v5.2).\n\n"
             f"1. Queue and order: `{L} queue`, `{L} land-next <wo>`, `{L} land-hold <wo>`.\n"
             f"2. A work order that bounces with call sites in other zones (an interface change): open a work order in "
             f"each affected zone for its part, and have the set queued together: `{L} land <wo> --with <wo2> ...`.\n"
-            f"3. alphallm runs the full suite after each landing. A red result is bisected and the culprit reverted as "
-            f"a landing of its own; you and the user are told.\n"
-            f"4. Promote: `{L} promote` takes the newest hash the full suite passed to `{t.base}`, and nothing else.\n"
+            f"3. After landing: overlapping landings are rechecked (Stage 4), Kong reviews each landed work order "
+            f"on its own, in landing order (Stage 5), and `{L} validate-run` validates the newest integration "
+            f"commit whose landings are all reviewed, on the build box (Stage 6). A newly failing validation test "
+            f"opens a fix work order for its zone; nothing is reverted for it.\n"
+            f"4. Promote: Stage 7 moves `{t.base}` by itself to the newest commit that passed Stage 6 while no fix "
+            f"work order is open, and restarts what that changed. `{L} promote [HASH]` runs Stage 7 now, under the "
+            f"same conditions; it refuses with its reason and has no override.\n"
             f"5. Your own edits and the designer's (docs, rulings, specs) land like any change: `{L} wo-cut orc <name>`, "
             f"edit and commit in that tree, `{L} land <name>`. Nobody commits on `{t.base}` or `{t.integration}` "
             "directly; the guard refuses it.")
