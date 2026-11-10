@@ -19,7 +19,9 @@ from codeteam2 import herdr  # noqa: E402
 
 
 class FakeCommands:
-    def __init__(self, statuses=(), print_stdout="", loaded_after_bootout=0, bootstrap_returncodes=()):
+    def __init__(self, statuses=(), print_stdout="", loaded_after_bootout=0, bootstrap_returncodes=(),
+                 bootstrap_stderr=None):
+        self.bootstrap_stderr = bootstrap_stderr
         self.statuses = deque(statuses)
         self.print_stdout = print_stdout
         self.loaded_after_bootout = loaded_after_bootout
@@ -56,7 +58,10 @@ class FakeCommands:
             rc = self.bootstrap_returncodes.popleft() if self.bootstrap_returncodes else 0
             if rc == 0:
                 self.booted_out = False
-            return subprocess.CompletedProcess(argv, rc, "", f" bootstrap failure {self.bootstrap_attempts} \n")
+            stderr = self.bootstrap_stderr
+            if stderr is None:
+                stderr = f" bootstrap failure {self.bootstrap_attempts} \n"
+            return subprocess.CompletedProcess(argv, rc, "", stderr)
         raise AssertionError(f"unexpected subprocess: {argv!r}")
 
     @property
@@ -259,6 +264,19 @@ class TestHerdrLaunchd(unittest.TestCase):
             self.client.ensure_server()
         self.assertEqual(raised.exception.message, "bootstrap failure 2")
         self.assertEqual(raised.exception.code, "server_start")
+        self.assertEqual(self.commands.launchctl_calls.count(
+            ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(self.plist)]), 2)
+        self.assertEqual(self.sleep.call_args_list, [call(2.0)])
+        self.assertEqual(self.commands.calls.count([herdr.HERDR_BIN, "status", "server"]), 2)
+
+    def test_bootstrap_retry_failure_with_empty_stderr_stops_before_readiness(self):
+        self.commands.bootstrap_returncodes.extend([5, 7])
+        self.commands.bootstrap_stderr = " \n\t"
+        self.commands.statuses.extend([False, False, True])
+        with self.assertRaises(herdr.HerdrError) as raised:
+            self.client.ensure_server()
+        self.assertEqual(raised.exception.code, "server_start")
+        self.assertEqual(raised.exception.message, "")
         self.assertEqual(self.commands.launchctl_calls.count(
             ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(self.plist)]), 2)
         self.assertEqual(self.sleep.call_args_list, [call(2.0)])
