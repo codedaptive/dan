@@ -17,6 +17,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from collections.abc import Callable
 
 if sys.version_info < (3, 11):
     # The push gate and some shells put the system Python 3.9 first on PATH, and zone-tool uses 3.10+ APIs
@@ -30,6 +31,9 @@ if sys.version_info < (3, 11):
             if _ok:
                 os.execv(_exe, [_exe, __file__, *sys.argv[1:]])
     sys.exit("zone-tool needs Python 3.11+, and none was found")
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "share"))
+import codeteam_hang
 
 # launchd owns this job so the runner is outside every client's process tree.
 BUILDQ_LABEL = "com.bob.codeteam-buildq"
@@ -49,6 +53,7 @@ OUT_OF_SPACE = ("no space left on device", "database or disk is full", "out of s
 OUT_OF_SPACE_RE = _re.compile("|".join(map(_re.escape, OUT_OF_SPACE)), _re.I)
 DOCS = ["SPEC.md", "INTERFACE.md", "TESTING.md", "APPLIED_ADRS.md", "CHANGELOG.md"]
 SKELETON = Path(__file__).resolve().parent.parent / "zone" / "docs"
+SINGLE_WAIT = "zone-test: a run is already going in this worktree; waiting for its result"
 
 
 def git(*args, cwd="."):
@@ -258,6 +263,38 @@ def read_record(root, key=""):
     return json.loads(path.read_text()) if path.exists() else None
 
 
+def test_group() -> str:
+    return os.environ.get("CODETEAM_TEST_GROUP", "").strip() or "unit"
+
+
+def commit_state(root: Path) -> tuple[str | None, bool]:
+    """Judge start-of-run cleanliness independently of the code hash's exclusions."""
+    try:
+        commit = git("rev-parse", "--verify", "HEAD^{commit}", cwd=root).strip()
+    except subprocess.CalledProcessError:
+        return None, False
+    tracked = git("status", "--porcelain", "--untracked-files=no", cwd=root)
+    untracked = git("ls-files", "--others", "--exclude-standard", "-z", cwd=root).split("\0")
+    skip = {RECORD, LEDGER, LEDGER_CLOSED, REVIEW_MARK}
+    return commit, not tracked and not any(
+        u and Path(u).name not in skip and not Path(u).name.startswith(".test-record") for u in untracked)
+
+
+
+def append_commit_record(root: Path, key: str, rec: dict, answered: bool = False) -> None:
+    if rec["commit"] is None:
+        return
+    entry = {field: rec[field] for field in ("commit", "clean", "group", "result", "time")}
+    entry.update(key=key, exit=rec.get("exit", 0 if rec["result"] == "PASS" else 1),
+                 record=record_path(root, key).name)
+    if answered:
+        entry["answered"] = True
+    # Different keys can finish together; keep their JSON lines separate in this worktree's private log.
+    with (git_dir(root) / "zone-test-commits.jsonl").open("a") as log:
+        fcntl.flock(log, fcntl.LOCK_EX)
+        log.write(json.dumps(entry) + "\n")
+
+
 def record_hit(root, key, salt, scope_arg):
     """The record that answers a --cached or --single run, or None, with the hashes it was judged by (the run
     stamps them into its own record): (hit, snap, before, scope, sbefore). A record answers when it is a finished
@@ -286,8 +323,12 @@ def record_hit(root, key, salt, scope_arg):
 
 
 def answer_from_record(root, key, rec, before):
-    """Print what a record answering without a run says (and restamp it when it answers through its scope),
-    and return the exit code of the run it stands for."""
+    """Print and restamp a matching record; log its answer at this commit only for a clean tree and matching group."""
+    commit, clean = commit_state(root)
+    group = test_group()
+    if clean and rec.get("group", "unit") == group:
+        append_commit_record(root, key, rec | {"commit": commit, "clean": clean, "group": group,
+                                             "time": now().isoformat(timespec="seconds")}, answered=True)
     when = dt.datetime.fromisoformat(rec["time"]).strftime("%H:%M")
     if rec.get("hash") == before:
         print(f"zone-test: {rec['result']} at {when} already recorded for this exact code; not run again", flush=True)
@@ -302,6 +343,37 @@ def answer_from_record(root, key, rec, before):
     for l in (rec.get("counts") or []) + ([] if rec["result"] == "PASS" else ["--- last lines of that run ---"] + (rec.get("tail") or [])[-25:]):
         print(f"  {l}", flush=True)
     return rec.get("exit", 0 if rec["result"] == "PASS" else 1)
+
+
+def hang_wait(proc: subprocess.Popen, watch: codeteam_hang.HangWatch, clock: Callable[[], float],
+              sample: Callable[[], dict[int, float] | None], poll: float) -> tuple[int | None, str | None]:
+    """Wait for completion or a hang decision, without an absolute runtime limit."""
+    while True:
+        try:
+            return proc.wait(timeout=poll), None
+        except subprocess.TimeoutExpired:
+            t = clock()
+            watch.sample(t, sample())
+            reason = watch.hung(t)
+            if reason is not None:
+                return None, reason
+
+
+def wait_for_lock(try_lock: Callable[[], bool], clock: Callable[[], float],
+                  sleep: Callable[[float], None], say: Callable[[str], None],
+                  every: float, poll: float) -> None:
+    """Acquire the lock, with wait output scheduled every interval while blocked."""
+    if try_lock():
+        return
+    say(SINGLE_WAIT)
+    last_said = clock()
+    while True:
+        sleep(poll)
+        if try_lock():
+            return
+        if clock() - last_said >= every:
+            say(SINGLE_WAIT)
+            last_said = clock()
 
 
 def cmd_test(args):
@@ -319,55 +391,59 @@ def cmd_test(args):
                63% of suite runs repeated an unchanged tree within the hour).
     --single   one run at a time per worktree and key; a second caller waits for the first,
                then is answered only by a matching PASS or FAIL record with the same salt.
-    --timeout  end the run, and every process under it, after SECONDS; recorded TIMEOUT
-               (hung Rust tests held build shares for 6 to 14 hours).
-               A nonzero run whose output matches an OUT_OF_SPACE phrase is BROKEN unless it timed out;
-               neither TIMEOUT nor BROKEN answers --cached or --single.
+    --timeout  accepted as --timeout SECONDS or --timeout=SECONDS and ignored; no effect since v5.2.
+               CODETEAM_HANG_WINDOW (default 600 s) and CODETEAM_HANG_CPU_PCT (default 1) govern
+               HUNG: no output and tree CPU below the threshold over a whole window. There is
+               no absolute runtime limit. A nonzero run matching an OUT_OF_SPACE phrase is BROKEN unless
+               it is HUNG; neither HUNG nor BROKEN answers --cached or --single.
     --scope    DIR: the record stands until something DIR's tests can touch changes (scope_dirs),
                not until anything in the worktree changes; `make zone-test-one` passes its DIR.
                A hit through the scope alone restamps the record with the current whole-tree
                hash, and still needs the same salt.
     With no options: run, record, return the exit code."""
     import signal
-    cached = single = False
-    timeout = 0
-    key = ""
-    salt = ""
-    scope_arg = None
-    it = iter(args)
-    cmd = None
-    for a in it:
-        if a == "--cached":
-            cached = True
-        elif a == "--single":
-            single = True
-        elif a == "--timeout":
-            timeout = int(next(it))
-        elif a == "--scope":
-            scope_arg = next(it)
-        elif a == "--key":
-            key = " ".join(next(it).split())
-        elif a == "--salt":
-            salt = next(it)
-        elif a == "--":
-            cmd = list(it)
-            break
-        else:
-            sys.exit(f"zone-tool test: unknown option {a}")
+    def options():
+        values = {"--cached": False, "--single": False, "--key": "", "--salt": "", "--scope": None}
+        it = iter(args)
+        for a in it:
+            if a in ("--cached", "--single"):
+                values[a] = True
+            elif a == "--timeout":
+                next(it)
+            elif a.startswith("--timeout="):
+                continue
+            elif a in values:
+                values[a] = next(it)
+            elif a == "--":
+                return values, list(it)
+            else:
+                sys.exit(f"zone-tool test: unknown option {a}")
+        return values, None
+
+    opts, cmd = options()
     if not cmd:
         sys.exit("usage: zone-tool test [--cached] [--single] [--timeout SECONDS] [--key TEXT] [--salt TEXT] [--scope DIR] -- <test command>")
+    cached, single = opts["--cached"], opts["--single"]
+    key, salt, scope_arg = " ".join(opts["--key"].split()), opts["--salt"], opts["--scope"]
     root = top()
     lock = None
     if single:
         lock = open(git_dir(root) / (f"zone-test-{record_path(root, key).stem[13:]}.lock" if key else "zone-test.lock"), "a")
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            print("zone-test: a run is already going in this worktree; waiting for its result", flush=True)
-            fcntl.flock(lock, fcntl.LOCK_EX)
+        def try_lock() -> bool:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return True
+            except BlockingIOError:
+                return False
+        # Waiting is not testing: schedule output eight times per runner backstop window.
+        every = codeteam_hang.settings(os.environ)[0] / 4
+        wait_for_lock(try_lock, time.monotonic, time.sleep, lambda line: print(line, flush=True),
+                      every, min(1.0, every))
     hit, _, before, scope, sbefore = record_hit(root, key, salt, scope_arg)
     if (cached or single) and hit:
         return answer_from_record(root, key, hit, before)
+    commit, clean = commit_state(root)
+    group = test_group()
     start = now()
     # CPU seconds of the run (all its child processes) and the machine's load when it started, so test time can be
     # compared fairly whatever else the machine is doing (Bob, 2026-10-29). CPU time barely moves with load; wall does.
@@ -378,12 +454,16 @@ def cmd_test(args):
     import collections, threading
     log_path = record_path(root, key).with_suffix(".log")
     tail = collections.deque(maxlen=80)
+    window, cpu_pct = codeteam_hang.settings(os.environ)
+    watch = codeteam_hang.HangWatch(window, cpu_pct, time.monotonic())
+    poll = min(10, max(0.05, window / 20))
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=1, text=True, errors="replace")
     logf = open(log_path, "w")
     out_of_space = None
     def pump():
         nonlocal out_of_space
         for line in proc.stdout:
+            watch.output(time.monotonic())
             if out_of_space is None:
                 stripped = line.strip()
                 m = OUT_OF_SPACE_RE.search(stripped)
@@ -393,27 +473,32 @@ def cmd_test(args):
                     out_of_space = stripped[lo:lo + 200]
             sys.stdout.write(line); sys.stdout.flush(); logf.write(line); tail.append(line.rstrip("\n"))
     pumper = threading.Thread(target=pump, daemon=True); pumper.start()
-    result = None
-    try:
-        rc = proc.wait(timeout=timeout or None)
-    except subprocess.TimeoutExpired:
-        kill_tree(proc.pid, signal.SIGTERM)
+    def run_result():
         try:
-            proc.wait(timeout=15)
-        except subprocess.TimeoutExpired:
-            kill_tree(proc.pid, signal.SIGKILL)
-            proc.wait()
-        rc, result = 124, "TIMEOUT"
-        print(f"zone-test: stopped after {timeout} s (TIMEOUT)", file=sys.stderr, flush=True)
-    except KeyboardInterrupt:
-        kill_tree(proc.pid, signal.SIGTERM)
-        raise
-    pumper.join(timeout=10); logf.close()
-    reason = None
-    if result is None and rc != 0 and out_of_space is not None:
-        result = "BROKEN"
-        reason = f"out of space: {out_of_space}"
-        print(f"zone-test: BROKEN (out of space): {out_of_space}", flush=True)
+            rc, reason = hang_wait(proc, watch, time.monotonic,
+                                   lambda: codeteam_hang.tree_cpu(proc.pid), poll)
+            if reason is not None:
+                kill_tree(proc.pid, signal.SIGTERM)
+                try:
+                    proc.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    kill_tree(proc.pid, signal.SIGKILL)
+                    proc.wait()
+                rc = 124
+                print(f"zone-test: HUNG: {reason}; stopped the run and every process under it",
+                      file=sys.stderr, flush=True)
+        except KeyboardInterrupt:
+            kill_tree(proc.pid, signal.SIGTERM)
+            raise
+        pumper.join(timeout=10); logf.close()
+        if reason is not None:
+            return rc, "HUNG", reason
+        if rc != 0 and out_of_space is not None:
+            print(f"zone-test: BROKEN (out of space): {out_of_space}", flush=True)
+            return rc, "BROKEN", f"out of space: {out_of_space}"
+        return rc, "PASS" if rc == 0 else "FAIL", None
+
+    rc, result, reason = run_result()
     ru1 = resource.getrusage(resource.RUSAGE_CHILDREN)
     record = {
         "cpu_seconds": round((ru1.ru_utime - ru0.ru_utime) + (ru1.ru_stime - ru0.ru_stime), 1),
@@ -423,25 +508,74 @@ def cmd_test(args):
         "tail": list(tail)[-40:],
         "counts": [l for l in tail if COUNTS.search(l)][-6:],
         "hash": before,
+        "commit": commit,
+        "clean": clean,
+        "group": group,
         "scope": scope,
         "scope_hash": sbefore,
         "key": key,
         "salt": salt,
         "command": " ".join(cmd),
-        "result": result or ("PASS" if rc == 0 else "FAIL"),
+        "result": result,
         "reason": reason,
         "exit": rc,
         "time": start.isoformat(timespec="seconds"),
         "seconds": round((now() - start).total_seconds()),
     }
     record_path(root, key).write_text(json.dumps(record, indent=1) + "\n")
+    append_commit_record(root, key, record)
     return rc
+
+
+def latest_commit_records(root: Path, commit: str, key: str | None) -> list[tuple[int, dict]]:
+    """File order, not timestamps, decides the newest eligible result for each key."""
+    try:
+        lines = (git_dir(root) / "zone-test-commits.jsonl").read_text().splitlines()
+    except FileNotFoundError:
+        return []
+    latest = {}
+    for position, line in enumerate(lines):
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue  # a line cut short by a crash mid-write says nothing about any run
+        if not isinstance(rec, dict):
+            continue
+        if rec.get("commit") == commit and rec.get("clean") is True and rec.get("group") == "unit" \
+                and (key is None or rec.get("key") == key):
+            latest[rec.get("key", "")] = (position, rec)
+    return list(latest.values())
+
+
+def commit_record_options(args: list[str]) -> tuple[str, str | None]:
+    if len(args) not in (1, 3) or args[1:2] not in ([], ["--key"]) or args[0].startswith("-"):
+        usage_error("usage: zone-tool commit-record <commit> [--key K]")
+    return args[0], " ".join(args[2].split()) if len(args) == 3 else None
+
+
+def cmd_commit_record(args: list[str]) -> int:
+    """zone-tool commit-record <commit> [--key K]: look up clean unit results, newest per key."""
+    revision, key = commit_record_options(args)
+    root = top()
+    try:
+        commit = git("rev-parse", "--verify", f"{revision}^{{commit}}", cwd=root).strip()
+    except subprocess.CalledProcessError:
+        print(f"none: no clean unit-group record at {revision}")
+        return 2
+    latest = latest_commit_records(root, commit, key)
+    if not latest:
+        print(f"none: no clean unit-group record at {commit}")
+        return 2
+    failures = [entry for entry in latest if entry[1]["result"] != "PASS"]
+    _, rec = max(failures or latest, key=lambda entry: entry[0])
+    print(f"{rec['result']} {rec['time']} commit={commit} key={rec['key'] or 'zone suite'} record={rec['record']}")
+    return 1 if failures else 0
 
 
 def cmd_test_status(args):
     """Every test record in this worktree (the zone suite's and each keyed run's): result, time, whether it matches
     the current code, its counts, and for a current non-PASS its last lines. Exit 0 all current PASS,
-    1 any current non-PASS (FAIL, TIMEOUT, BROKEN), 2 none current."""
+    1 any current non-PASS (FAIL, HUNG, TIMEOUT, BROKEN), 2 none current."""
     root = top()
     recs = sorted(root.glob(".test-record*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
     if not recs:
@@ -956,7 +1090,7 @@ def parse_submit(args):
     o = {"class": "dev", "wait": None, "flags": [], "key": "", "salt": "", "scope": None, "cached": False,
          "single": False, "cmd": None}
     it = iter(args)
-    try:
+    def collect():
         for a in it:
             if a == "--class":
                 o["class"] = next(it)
@@ -965,7 +1099,11 @@ def parse_submit(args):
             elif a in ("--cached", "--single"):
                 o["flags"].append(a)
                 o[a[2:]] = True
-            elif a in ("--key", "--salt", "--scope", "--timeout"):
+            elif a.startswith("--timeout="):
+                o["flags"].append(a)
+            elif a == "--timeout":
+                o["flags"] += [a, next(it)]
+            elif a in ("--key", "--salt", "--scope"):
                 v = next(it)
                 o["flags"] += [a, v]
                 o[a[2:]] = " ".join(v.split()) if a == "--key" else v
@@ -973,6 +1111,8 @@ def parse_submit(args):
                 o["cmd"] = list(it)
             else:
                 usage_error(f"zone-tool job submit: unknown option {a}")
+    try:
+        collect()
     except (StopIteration, ValueError):
         usage_error("zone-tool job submit: an option is missing its value")
     if not o["cmd"] or o["class"] not in CLASSES:
@@ -1344,7 +1484,8 @@ def cmd_job_submit(args):
     like `job wait` (0: no limit; auto: wait_seconds) and exits 0 when the test passed, 1 when it ran and did
     not, 4 still waiting, 3 broken. When the runner stops beating while the job is queued, the test runs here.
     A record that answers --cached or --single is printed as `zone-tool test` prints it, with no job.
-    Inside a running job (CODETEAM_BUILDQ_TICKET) the test just runs here."""
+    Inside a running job (CODETEAM_BUILDQ_TICKET) the test just runs here.
+    --timeout S and --timeout=S pass through unchanged and have no effect since v5.2."""
     o = parse_submit(args)
     test_args = [*o["flags"], "--", *o["cmd"]]
     if os.environ.get("CODETEAM_BUILDQ_TICKET"):
@@ -1469,6 +1610,7 @@ COMMANDS = {
     "grant": cmd_grant,
     "check": cmd_check,
     "test-status": cmd_test_status,
+    "commit-record": cmd_commit_record,
     "covered": cmd_covered,
     "warm": cmd_warm,
     "init-docs": cmd_init_docs,

@@ -1,5 +1,5 @@
 #!/bin/bash
-# slow: 12 parallel scenarios wait for process exec/exit, runner decisions, a held job release, short jobs and a one-second idle exit; a knob run with BUILDQ_RESTART_PS_DELAY=10 took 53 s wall, 4.4 s CPU, load 65.3 on 18 CPUs
+# Nine parallel scenarios cover restart, settlement and pruning, using scratch processes and queues.
 # zone/tests/buildq-restart.sh: the runner can die and come back, and it settles every job it finds from the files
 # alone (contract section 3 reconcile, rulings 5, 9 and 10; SPEC-build-queue acceptance 6). Each scenario is a folder
 # under a scratch dir with its own queue. Running jobs are stub zone-tools (see buildq-sched.sh); a pid the scenario
@@ -17,18 +17,11 @@
 #  6. A running job whose pid is gone without a record is broken.
 #  7. A running job whose pid is gone, with a record newer than its record_mtime, is done with the record's result and exit.
 #  8. A running job whose pid is gone, with a record older than its record_mtime, is broken.
-#  9. An adopted running job past its timeout plus 900 s is broken (over its timeout).
 # 10. A queued slot job whose pid is gone is broken.
 # 11. A queued slot job whose pid is alive is not broken.
 # 12. A running slot job whose pid is gone is done, with exit null.
 # 13. A finished job older than retention_hours is pruned, with its log.
 # 14. A finished job younger than retention_hours is kept, with its log.
-# 15. A slot-timeout stops a running slot job that runs a test (its pid goes, reason over slot-timeout).
-# 16. The same slot-timeout leaves a running slot job whose command has no test word alone.
-# 17. A slot-timeout on a build that is the runner's own parent (the runner was started by it) stops that build,
-#     and the runner lives on and finishes another running job done: the tree kill never reaches the runner.
-# 18. A slot-timeout stops a running slot job whose command is `xcodebuild test-without-building` (a word that begins
-#     with test).
 # 19. An adopted running job whose pid is gone without a record is broken: "process gone without a fresh record".
 # 20. An adopted job whose log has the already-recorded line, and whose record is older than record_mtime, is done:
 #     answered, PASS from the record, no history line.
@@ -254,12 +247,6 @@ def c08():
     need(j["state"] == "broken", "state %r" % j["state"])
 
 
-def c09():
-    j = job(S("r5"), "OT")
-    need(j["state"] == "broken" and isinstance(j["reason"], str) and j["reason"],
-         "state %r reason %r" % (j["state"], j["reason"]))
-
-
 def c10():
     j = job(S("r6"), "SD")
     need(j["state"] == "broken" and isinstance(j["reason"], str) and j["reason"],
@@ -288,37 +275,6 @@ def c14():
     s = S("r8")
     need(s["hb"] is not None and "YOUNG" in s["jobs"] and "YOUNG.log" in s["files"],
          "runner %r, job %r, log %r" % (s["hb"] is not None, "YOUNG" in s["jobs"], "YOUNG.log" in s["files"]))
-
-
-def c15():
-    s = S("r9")
-    j = job(s, "CT")
-    need(s["alive"]["CT"] is False and "slot-timeout" in (j.get("reason") or ""),
-         "alive %r, reason %r" % (s["alive"]["CT"], j.get("reason")))
-
-
-def c16():
-    s = S("r9")
-    j = job(s, "CB")
-    need(s["hb"] is not None and s["alive"]["CB"] is True and j["state"] == "running",
-         "runner %r, alive %r, state %r" % (s["hb"] is not None, s["alive"]["CB"], j["state"]))
-
-
-def c17():
-    s = S("r10")
-    j = job(s, "HP")
-    need(s["alive"]["HP"] is False and "slot-timeout" in (j.get("reason") or ""),
-         "alive %r, reason %r" % (s["alive"]["HP"], j.get("reason")))
-    need(s["hb"] is not None and alive(s["hb"]["pid"]) and s["hb"]["pid"] == int(s["rpid"]),
-         "the runner %r is not alive, or is not the one the build started (%r)" % (s["hb"] and s["hb"]["pid"], s["rpid"]))
-    need(job(s, "RJ")["state"] == "done" and job(s, "RJ")["exit"] == 0, "RJ %r" % job(s, "RJ")["state"])
-
-
-def c18():
-    s = S("r9")
-    j = job(s, "XT")
-    need(s["alive"]["XT"] is False and "slot-timeout" in (j.get("reason") or ""),
-         "alive %r, reason %r" % (s["alive"]["XT"], j.get("reason")))
 
 
 def c19():
@@ -373,16 +329,11 @@ CHECKS = [
     (6, "a running job whose pid is gone without a record is broken", c06),
     (7, "a running job whose pid is gone, with a record newer than its start, is done with the record's result", c07),
     (8, "a running job whose pid is gone, with a record older than its start, is broken", c08),
-    (9, "an adopted job past its timeout plus 900 s is broken", c09),
     (10, "a queued slot job whose pid is gone is broken", c10),
     (11, "a queued slot job whose pid is alive is not broken", c11),
     (12, "a running slot job whose pid is gone is done, exit null", c12),
     (13, "a finished job older than retention_hours is pruned with its log", c13),
     (14, "a finished job younger than retention_hours is kept with its log", c14),
-    (15, "slot-timeout stops a running test slot job (over slot-timeout)", c15),
-    (16, "slot-timeout leaves a running slot job with no test word alone", c16),
-    (17, "a slot-timeout on the build that started the runner stops it, not the runner", c17),
-    (18, "slot-timeout stops a running xcodebuild test-without-building job (a test word)", c18),
     (19, "an adopted job whose pid is gone without a record is broken: without a fresh record", c19),
     (20, "an adopted job answered from an older record is done: answered, PASS, no history line", c20),
     (21, "an adopted job answered with a restamp is done: answered, PASS, no history line", c21),
@@ -423,7 +374,7 @@ if __name__ == "__main__":
         sys.exit(check())
 PY
 
-mkdir -p "$tmp/stub" "$tmp/slot"
+mkdir -p "$tmp/stub"
 # Exercise the load-bound race by delaying the runners' ps calls. The delay sleeps in the background so the
 # stub's trap stops it when cleanup's pkill reaches the stub: no sleep outlives it.
 if [ "${BUILDQ_RESTART_PS_DELAY+x}" ]; then
@@ -480,8 +431,6 @@ while :; do
 done
 SH
 chmod +x "$tmp/stub/keep"
-cp "$tmp/stub/keep" "$tmp/slot/cargo"
-cp "$tmp/stub/keep" "$tmp/slot/xcodebuild"
 
 # rn SC ARGS: one runner on scenario SC's queue, under env -i. RUNENV holds extra VAR=VALUE words (a later
 # word wins); EXEC=exec makes the runner replace the calling subshell, so $! is its pid; RUNWRAP wraps it.
@@ -523,8 +472,8 @@ dead_pid() {
   within 120 gone "$pid"
   printf '%s %s\n' "$pid" "$wait_outcome"
 }
-# live_pid TOOL NAME prints an orphan pid and its exec-wait outcome. keep, cargo and xcodebuild
-# must be visible to ps before a runner sees their jobs. Redirecting the child also closes the $( ) pipe.
+# live_pid TOOL NAME prints an orphan pid and its exec-wait outcome. The tool name must be visible to ps
+# before a runner sees its job. Redirecting the child also closes the $( ) pipe.
 live_pid() {
   local pid
   pid="$( ( "$1" >/dev/null 2>&1 & echo $! ) )"
@@ -619,18 +568,6 @@ sc_r4() {
   snap r4 "$sc" dead_wait="$dead_wait"
 }
 
-sc_r5() {
-  trap - EXIT
-  local sc="$tmp/r5" lp now
-  newsc "$sc"
-  read -r lp keep_exec_wait <<< "$(live_pid "$tmp/stub/keep" keep)"
-  now="$(date +%s)"
-  pyl mkjobs "$sc" "[{\"ticket\":\"OT\",\"state\":\"running\",\"started\":$((now - 2000)),\"submitted\":800,\"pid\":$lp,\"test_flags\":[\"--timeout\",\"5\"]}]"
-  once "$sc"
-  snap r5 "$sc" keep_exec_wait="$keep_exec_wait"
-  kill "$lp" 2>/dev/null
-}
-
 sc_r6() {
   trap - EXIT
   local sc="$tmp/r6" dp lp
@@ -664,25 +601,6 @@ sc_r8() {
   printf 'young output\n' > "$sc/run/queue/YOUNG.log"
   once "$sc"
   snap r8 "$sc"
-}
-
-sc_r9() {
-  trap - EXIT
-  local sc="$tmp/r9" ct cb xt now
-  newsc "$sc"
-  printf '1\n' > "$sc/run/slot-timeout"
-  read -r ct ct_exec_wait <<< "$(live_pid "$tmp/slot/cargo" cargo)"
-  read -r cb cb_exec_wait <<< "$(live_pid "$tmp/slot/cargo" cargo)"
-  read -r xt xt_exec_wait <<< "$(live_pid "$tmp/slot/xcodebuild" xcodebuild)"
-  now="$(date +%s)"
-  pyl mkjobs "$sc" "[{\"ticket\":\"CT\",$SLOT,\"state\":\"running\",\"started\":$((now - 60)),\"pid\":$ct,\"command\":[\"cargo\",\"test\",\"--no-run\"]},{\"ticket\":\"CB\",$SLOT,\"state\":\"running\",\"started\":$((now - 60)),\"pid\":$cb,$CARGO_BUILD},{\"ticket\":\"XT\",\"kind\":\"slot\",\"class\":\"dev\",\"key\":\"slot xcodebuild\",\"tool\":\"xcodebuild\",\"record\":null,\"state\":\"running\",\"started\":$((now - 60)),\"submitted\":800,\"pid\":$xt,\"command\":[\"xcodebuild\",\"test-without-building\"]}]"
-  once "$sc"
-  within 120 gone "$ct"
-  ct_gone_wait=$wait_outcome
-  within 120 gone "$xt"
-  snap r9 "$sc" ct_exec_wait="$ct_exec_wait" cb_exec_wait="$cb_exec_wait" xt_exec_wait="$xt_exec_wait" \
-    ct_gone_wait="$ct_gone_wait" xt_gone_wait="$wait_outcome"
-  kill "$cb" 2>/dev/null
 }
 
 # An adopted run job whose pid is alive: the first decision leaves its env as submitted.
@@ -725,37 +643,13 @@ sc_r12() {
   snap r12 "$sc" dead_wait="$dead_wait"
 }
 
-# The build is the runner's parent: its stub starts a runner (once the scenario writes the go file), and the slot
-# job names the stub's pid. The slot-timeout stops the stub; the runner and the job it runs must not notice.
-sc_r10() {
-  trap - EXIT
-  local sc="$tmp/r10" hp now
-  newsc "$sc"
-  printf '1\n' > "$sc/run/slot-timeout"
-  printf '#!/bin/sh\nwhile [ ! -e "%s" ]; do sleep 0.05; done\nenv -i PATH="%s" HOME="%s" CODETEAM_QUEUE_DIR="%s" CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=0 CODETEAM_BUILDQ_LOAD_FILE="%s" "%s" &\necho $! > "%s"\nwait\n' \
-    "$sc/go" "$path" "$tmp" "$sc/run/queue" "$sc/load" "$runner" "$sc/rpid" > "$sc/cargo-host"
-  chmod +x "$sc/cargo-host"
-  read -r hp host_exec_wait <<< "$(live_pid "$sc/cargo-host" cargo-host)"
-  now="$(date +%s)"
-  pyl mkjobs "$sc" "[{\"ticket\":\"HP\",$SLOT,\"state\":\"running\",\"started\":$((now - 60)),\"pid\":$hp,\"command\":[\"cargo\",\"test\"]},{\"ticket\":\"RJ\",\"submitted\":1001,\"sleep\":1}]"
-  touch "$sc/go"
-  within 120 grep -q '"state": "done"' "$sc/run/queue/RJ.json"
-  rj_done_wait=$wait_outcome
-  within 120 gone "$hp"
-  snap r10 "$sc" rpid="$(cat "$sc/rpid" 2>/dev/null)" host_exec_wait="$host_exec_wait" \
-    rj_done_wait="$rj_done_wait" host_gone_wait="$wait_outcome"
-}
-
 sc_r1 &
 sc_r2 &
 sc_r3 &
 sc_r4 &
-sc_r5 &
 sc_r6 &
 sc_r7 &
 sc_r8 &
-sc_r9 &
-sc_r10 &
 sc_r11 &
 sc_r12 &
 wait

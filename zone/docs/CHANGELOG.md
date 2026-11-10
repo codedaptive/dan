@@ -2,6 +2,9 @@
 
 One line per accepted change: date and one sentence.
 
+2026-11-10 `codeteam-buildq` backs run jobs with the silent, low-CPU hang rule over twice the shared window, preserves hung reasons through settlement, and never kills slot jobs whose output it cannot see (Orc #3279, v5.2 part 3; test `zone/tests/test_buildq_hang.py`).
+2026-11-10 `zone-tool test` records commit, start-of-run cleanliness and group, logs completed runs and eligible cached answers in the worktree's git directory, and `zone-tool commit-record` looks up clean unit proof by commit and optional key (Orc #3279, v5.2 part 2; test `zone/tests/test_commit_record.py`).
+2026-11-10 `zone-tool test` records HUNG only after a silent, low-CPU tree window, accepts and ignores `--timeout`, and shares configurable hang settings (Orc #3279, v5.2 part 1; test `zone/tests/test_hang_rule.py`).
 2026-11-10 `job_port` caches only manifest-discovered Rust and Swift ports so a long-lived runner sees folders and packages created after a miss (Orc #3150, Kong flow-two#2; test `zone/tests/test_flow_two.py`, the zone copy of `tests/flow-two.py`).
 2026-11-10 Zone's unit run also skips the remaining real-wait cases, which run only with CODETEAM_TEST_GROUP=integration: `buildq-e2e.sh` cases 1-5 (the real runner), `slot-record.sh` cases 1-4 (a fake runner process; cases 5-7 now run with none) and `zone-test-enospc.sh` case 5 (a real 1 s timeout); TESTING.md lists every integration-only case (Orc #2879, ruling #2734, D281; tests zone/tests/buildq-e2e.sh, slot-record.sh, zone-test-enospc.sh).
 2026-11-09 Zone's unit run skips the cases that wait on a real runner, process, clock or detached warm, which run only with CODETEAM_TEST_GROUP=integration: all of zone-test-one.sh, warm-lock-record.sh checks 1-3 and slot-queue.sh's runner cases (Orc #2879, ruling #2734, D281/D285; tests zone/tests/zone-test-one.sh, warm-lock-record.sh, slot-queue.sh).

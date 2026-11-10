@@ -1,6 +1,6 @@
 # Branch flow v5.2: work, landing, testing, review, promotion
 
-Status: draft, agreed with Bob 2026-11-10. Not built.
+Status: draft, agreed with Bob 2026-11-10. Not built. Amended 2026-11-10 (Bob): Stage 7's restart after a promote.
 Replaces the landing and testing sections of SPEC-branch-flow-v5.1 (§4 the check before a merge, §8 the full test run, and the review rules). Worktree cutting, warm clones and disk cleanup stay as in v5.1 §2.
 
 ## Test groups
@@ -86,6 +86,19 @@ No review happens before landing. Integration is private to us; nothing reaches 
 **Who:** the validation runner, automatically.
 
 When a commit passes Stage 6 with no new failure and no open fix work order, move the team's base branch (moot: `develop/1.1.x`) to that commit.
+
+### Restart after a promote (amendment, Bob 2026-11-10)
+
+codeteam's base is `main`, which every team runs. After a promote, Stage 7 restarts what runs the code the promote changed: the team loops whose code changed, as R-8 has it, and the landing runners, recheck runners, validation runners and the build queue whose programs changed (S-53).
+
+1. Stage 7 restarts a landing runner, recheck runner, validation runner or the build queue only when that one has no Stage 2, Stage 4 or Stage 6 job running.
+2. If one is running, Stage 7 waits for that job to finish, then restarts it.
+   - Clarification (S-55): while its restart is pending, that runner or the build queue starts no new Stage 2, Stage 4
+     or Stage 6 job. Those jobs wait in the queue, and start once it has restarted. Without this, a busy queue keeps
+     starting new jobs and step 1 is never true (Kong spec-v52-stage7-restart#1).
+3. Each restart is posted on General with the runner's name and the job it waited for (every job, when it waited for more than one).
+
+Reason: on 11-10 the builder's scripts restarted runners in the middle of a check. That left test jobs with no owner and a stale lock on the full run. codeteam promotes its own main, so Stage 7 restarts its own runners and the build queue that aimodel shares.
 
 ## Removed from v5.1
 
