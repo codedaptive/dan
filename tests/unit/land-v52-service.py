@@ -6,6 +6,7 @@ import importlib.util
 import io
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -60,7 +61,26 @@ def make_team(root):
 
 
 def test_imports_launchd_from_own_checkout():
-    assert Path(cl.codeteam_launchd.__file__).resolve() == ROOT / "share" / "codeteam_launchd.py"
+    with tempfile.TemporaryDirectory() as tmp:
+        share = Path(tmp) / "share"
+        share.mkdir()
+        (share / "codeteam_launchd.py").write_text("DECOY = True\n")
+        cwd = os.getcwd()
+        try:
+            os.chdir(tmp)
+            with (patch.dict(sys.modules), patch.object(sys, "path", list(sys.path)),
+                  patch.object(sys, "path_importer_cache", {})):
+                sys.modules.pop("codeteam_launchd", None)
+                loader = importlib.machinery.SourceFileLoader(
+                    "cl_service_checkout_test", str(ROOT / "bin" / "codeteam-land"))
+                spec = importlib.util.spec_from_loader(loader.name, loader)
+                module = importlib.util.module_from_spec(spec)
+                with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", stderr="", returncode=0)):
+                    loader.exec_module(module)
+                assert Path(module.codeteam_launchd.__file__).resolve() == ROOT / "share" / "codeteam_launchd.py"
+                assert not hasattr(module.codeteam_launchd, "DECOY")
+        finally:
+            os.chdir(cwd)
 
 
 def test_launchd_reinstall_delegates_to_shared_module():

@@ -5,7 +5,9 @@ import contextlib
 import importlib.machinery
 import importlib.util
 import io
+import os
 from pathlib import Path
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -64,10 +66,24 @@ class WatchdogInstallTests(unittest.TestCase):
         self.plist = Path("/tmp/watchdog-test.plist")
 
     def test_imports_launchd_from_own_checkout(self):
-        self.assertEqual(
-            Path(self.watchdog.codeteam_launchd.__file__).resolve(),
-            SCRIPT.parents[1] / "share" / "codeteam_launchd.py",
-        )
+        with tempfile.TemporaryDirectory() as tmp:
+            share = Path(tmp) / "share"
+            share.mkdir()
+            (share / "codeteam_launchd.py").write_text("DECOY = True\n")
+            cwd = os.getcwd()
+            try:
+                os.chdir(tmp)
+                with (patch.dict(sys.modules), patch.object(sys, "path", list(sys.path)),
+                      patch.object(sys, "path_importer_cache", {})):
+                    sys.modules.pop("codeteam_launchd", None)
+                    module = load_watchdog()
+                    self.assertEqual(
+                        Path(module.codeteam_launchd.__file__).resolve(),
+                        SCRIPT.parents[1] / "share" / "codeteam_launchd.py",
+                    )
+                    self.assertFalse(hasattr(module.codeteam_launchd, "DECOY"))
+            finally:
+                os.chdir(cwd)
 
     def test_reinstall_forwards_arguments_and_returns_reason(self):
         fake = FakeLaunchctl()
