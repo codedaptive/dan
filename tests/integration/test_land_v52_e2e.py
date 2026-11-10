@@ -110,6 +110,10 @@ bob_notify = "true"
         env["GATE_LOG"] = str(self.w / "gate.log")
         # Stage 6's land-check keeps its log under $HOME/land-check-logs: keep it here.
         env["HOME"] = str(self.w / "home")
+        # With no ~/.gitconfig under that HOME, git 2.56 refuses the set merge without an identity.
+        for k, v in (("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@t"), ("GIT_COMMITTER_NAME", "t"),
+                     ("GIT_COMMITTER_EMAIL", "t@t")):
+            env.setdefault(k, v)
         if session:
             env["CODETEAM_SESSION"] = session        # finding, reviewed and promote say who asks
         return subprocess.run([LAND, str(self.w / "team.toml"), *args], capture_output=True, text=True, env=env)
