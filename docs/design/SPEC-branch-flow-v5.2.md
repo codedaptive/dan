@@ -1,6 +1,6 @@
 # Branch flow v5.2: work, landing, testing, review, promotion
 
-Status: draft, agreed with Bob 2026-11-10. Not built. Amended 2026-11-10 (Bob): Stage 7's restart after a promote; Stage 6 step 1, open fix work orders no longer stop validation (R-24).
+Status: draft, agreed with Bob 2026-11-10. Built 2026-11-10, Stages 2 to 7 (v2/DECISIONS.md 315, 317 and 319 to 325); R-24's amendment is work order v52-r24. Amended 2026-11-10 (Bob): Stage 7's restart after a promote; Stage 6 step 1, open fix work orders no longer stop validation (R-24).
 Replaces the landing and testing sections of SPEC-branch-flow-v5.1 (§4 the check before a merge, §8 the full test run, and the review rules). Worktree cutting, warm clones and disk cleanup stay as in v5.1 §2.
 
 ## Test groups
