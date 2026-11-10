@@ -243,20 +243,36 @@ class FakeHerdr:
         self.runs = []                      # (pane, command) typed by pane_run
         self.notified = []                  # (title, body) of every notify to Bob
         self.seqs = {}                      # agent name -> its state_change_seq (default 1)
+        self.list_calls = 0
+        self.get_calls = []
+        self.pane_calls = []
 
     def workspaces(self):
         return [{"workspace_id": "w1", "label": "fake"}]
 
     def panes(self, ws=None):
+        self.pane_calls.append(ws)
         return [{"pane_id": f"p-{n}", "label": n, "tab_id": "t1"} for n in self.status]
 
     completions = {}
 
-    def agents(self):
+    def _agent_rows(self):
         return [{"pane_id": f"p-{n}", "workspace_id": "w1", "name": n, "agent_status": s,
                  "state_change_seq": self.seqs.get(n, 1),
                  "completion_seq": self.completions.get(n), "terminal_id": f"t-{n}"}
                 for n, s in self.status.items() if s != "absent"]
+
+    def agents(self):
+        self.list_calls += 1
+        return self._agent_rows()
+
+    def agent_get(self, target):
+        from codeteam2.herdr import HerdrError
+        self.get_calls.append(target)
+        for row in self._agent_rows():
+            if row["pane_id"] == target:
+                return row
+        raise HerdrError("agent_not_found")
 
     def agent_prompt(self, target, text, **_):
         from codeteam2.herdr import HerdrError
@@ -356,6 +372,241 @@ class DiskTeam(Team, FakeTeam):
 
     def keep_awake(self):
         return set()
+
+
+class ObservationFreshnessTests(unittest.TestCase):
+    def setUp(self):
+        from unittest.mock import patch
+        from itertools import count
+        from codeteam2 import scheduler
+        self.d = tempfile.TemporaryDirectory()
+        self.addCleanup(self.d.cleanup)
+        self.team = DiskTeam(self.d.name, ["a", "b"])
+        self.team.halted = lambda: False
+        self.herdr = FakeHerdr({"a": "idle", "b": "idle", "other-team": "working"})
+        self.store = Store(Path(self.d.name) / "m.db")
+        self.addCleanup(self.store.db.close)
+        self.rt = Runtime(self.team, log=lambda *_: None, herdr=self.herdr, store=self.store)
+        self.rt.workspace = lambda create=True: "w1"
+        clock = count(2000000000)
+        self.now = lambda: float(next(clock))
+        self.clock_patch = patch.object(scheduler, "ts", self.now)
+        self.clock_patch.start()
+        self.addCleanup(self.clock_patch.stop)
+        self.monotonic_patch = patch.object(scheduler.time, "monotonic", self.now)
+        self.monotonic_patch.start()
+        self.addCleanup(self.monotonic_patch.stop)
+
+    def test_observe_only_gets_own_labelled_agents(self):
+        panes = self.herdr.panes
+        def measured_panes(ws):
+            return [dict(p, workspace_id=ws, terminal_id="term_x", agent="claude", agent_status="idle")
+                    for p in panes(ws)]
+        self.herdr.panes = measured_panes
+        result = self.rt.observe("w1")
+        self.assertEqual(self.herdr.list_calls, 0)
+        self.assertEqual(self.herdr.pane_calls, ["w1"])
+        self.assertEqual(self.herdr.get_calls, ["p-a", "p-b"])
+        self.assertEqual(result["a"], ("idle", "p-a", 1, None, "t-a"))
+
+    def test_observe_skips_measured_bare_pane(self):
+        self.herdr.panes = lambda ws: [
+            {"workspace_id": "w1", "pane_id": "p-a", "tab_id": "w1:t1", "terminal_id": "term_x",
+             "label": "a", "agent_status": "unknown"}]
+        self.herdr.status["a"] = "absent"
+        result = self.rt.observe("w1")
+        self.assertEqual(self.herdr.list_calls, 0)
+        self.assertEqual(self.herdr.get_calls, [])
+        self.assertEqual(result["a"], ("absent", "p-a", None))
+
+    def test_observe_gets_legacy_pane_without_agent_keys(self):
+        result = self.rt.observe("w1")
+        self.assertIn("p-a", self.herdr.get_calls)
+        self.assertEqual(result["a"], ("idle", "p-a", 1, None, "t-a"))
+
+    def test_observe_agent_not_found_is_absent(self):
+        self.herdr.status["a"] = "absent"
+        result = self.rt.observe("w1")
+        self.assertIn("p-a", self.herdr.get_calls)
+        self.assertEqual(result["a"], ("absent", "p-a", None))
+
+    def test_observe_other_agent_error_propagates(self):
+        from codeteam2.herdr import HerdrError
+        def fail(target):
+            raise HerdrError("server_error")
+        self.herdr.agent_get = fail
+        with self.assertRaises(HerdrError) as raised:
+            self.rt.observe("w1")
+        self.assertEqual(raised.exception.code, "server_error")
+
+    def test_observe_renames_one_then_rereads_and_next_call_renames_second(self):
+        names = {"p-a": "old-a", "p-b": "old-b"}
+        renames = []
+        rows = self.herdr._agent_rows
+        self.herdr._agent_rows = lambda: [dict(row, name=names.get(row["pane_id"], row["name"])) for row in rows()]
+        original_get = self.herdr.agent_get
+        def get(target):
+            return dict(original_get(target), name=names[target], state_change_seq=len(renames) + 1)
+        def rename(target, name):
+            renames.append((target, name))
+            names[target] = name
+        self.herdr.agent_get = get
+        self.herdr.agent_rename = rename
+        result = self.rt.observe("w1")
+        self.assertEqual(renames, [("p-a", "a")])
+        self.assertEqual(self.herdr.pane_calls, ["w1", "w1"])
+        self.assertEqual(self.herdr.get_calls, ["p-a", "p-b", "p-a", "p-b"])
+        self.assertEqual(result["a"][2], 2)
+        self.rt.observe("w1")
+        self.assertEqual(renames, [("p-a", "a"), ("p-b", "b")])
+
+    def test_observe_rereads_after_failed_rename(self):
+        from codeteam2.herdr import HerdrError
+        original_get = self.herdr.agent_get
+        self.herdr.agent_get = lambda target: dict(original_get(target), name="wrong")
+        def fail(target, name):
+            raise HerdrError("rename_failed")
+        self.herdr.agent_rename = fail
+        self.rt.observe("w1")
+        self.assertEqual(self.herdr.pane_calls, ["w1", "w1"])
+        self.assertEqual(self.herdr.get_calls, ["p-a", "p-b", "p-a", "p-b"])
+
+    def test_obs_at_precedes_final_read_after_rename(self):
+        reads = []
+        panes = self.herdr.panes
+        def read(ws):
+            reads.append(self.now())
+            return panes(ws)
+        self.herdr.panes = read
+        original_get = self.herdr.agent_get
+        self.herdr.agent_get = lambda target: dict(original_get(target), name="wrong")
+        self.rt.observe("w1")
+        self.assertEqual(len(reads), 2)
+        self.assertLess(reads[0], self.rt.obs_at)
+        self.assertLess(self.rt.obs_at, reads[1])
+
+    def track_actions(self):
+        self.herdr.last_action = 0.0
+        for name in ("agent_prompt", "pane_run", "pane_close", "pane_rename", "agent_rename"):
+            original = getattr(self.herdr, name)
+            def action(*args, _original=original, **kwargs):
+                result = _original(*args, **kwargs)
+                self.herdr.last_action = self.now()
+                return result
+            setattr(self.herdr, name, action)
+
+    def test_tick_delivers_one_then_other_on_next_observation(self):
+        from unittest.mock import patch
+        self.track_actions()
+        a = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first")
+        b = self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "second")
+        with patch("codeteam2.scheduler.plan", side_effect=[[("deliver", "a", (a,)), ("deliver", "b", (b,))],
+                                                            [("deliver", "b", (b,))]]):
+            self.rt.tick()
+            self.assertEqual([p[0] for p in self.herdr.prompts], ["a"])
+            self.rt.tick()
+        self.assertEqual([p[0] for p in self.herdr.prompts], ["a", "b"])
+
+    def test_tick_defers_second_delivery_when_wall_clock_steps_backward(self):
+        from unittest.mock import patch
+        from codeteam2 import herdr, scheduler
+
+        wall = [1_000_000.0]
+        monotonic = [100.0]
+        client = herdr.Herdr("scratch")
+        self.herdr.last_action = client.last_action
+        prompt = self.herdr.agent_prompt
+
+        def command(argv, **kwargs):
+            wall[0] = 996_400.0
+            monotonic[0] += 1.0
+            return SimpleNamespace(returncode=0, stdout='{"result": {}}', stderr="")
+
+        def acting_prompt(target, text, **kwargs):
+            client.run("agent", "prompt", target, text)
+            self.herdr.last_action = client.last_action
+            prompt(target, text, **kwargs)
+
+        self.herdr.agent_prompt = acting_prompt
+        a = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first")
+        b = self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "second")
+        with (patch.object(scheduler, "ts", lambda: wall[0]),
+              patch.object(herdr.time, "time", lambda: wall[0]),
+              patch.object(scheduler.time, "monotonic", lambda: monotonic[0]),
+              patch.object(herdr.subprocess, "run", side_effect=command),
+              patch.object(scheduler, "plan", side_effect=[
+                  [("deliver", "a", (a,)), ("deliver", "b", (b,))],
+                  [("deliver", "b", (b,))]])):
+            self.rt.tick()
+            self.assertEqual([p[0] for p in self.herdr.prompts], ["a"])
+            monotonic[0] = 102.0
+            self.rt.tick()
+        self.assertEqual([p[0] for p in self.herdr.prompts], ["a", "b"])
+
+    def test_tick_close_waits_behind_earlier_close(self):
+        self.track_actions()
+        self.herdr.status.update(a="absent", b="absent")
+        self.team.save_state({"a": {"status": "absent", "close_pane_at": 1},
+                              "b": {"status": "absent", "close_pane_at": 1}})
+        self.rt.tick()
+        self.assertEqual(self.herdr.closed, ["p-a"])
+        self.assertEqual(self.team.load_state()["b"]["close_pane_at"], 1)
+        self.rt.tick()
+        self.assertEqual(self.herdr.closed, ["p-a", "p-b"])
+
+    def test_tick_alert_runs_after_action_but_later_delivery_waits(self):
+        from unittest.mock import patch
+        self.track_actions()
+        calls = []
+        def deliver(s, ids, st):
+            calls.append(("deliver", s.key))
+            self.herdr.agent_prompt(s.agent, "message")
+        self.rt.deliver = deliver
+        self.rt.alert = lambda s, minutes, st: calls.append(("alert", s.key))
+        with patch("codeteam2.scheduler.plan", return_value=[("deliver", "a", (1,)), ("alert", "a", 3),
+                                                            ("deliver", "b", (2,))]):
+            self.rt.tick()
+        self.assertEqual(calls, [("deliver", "a"), ("alert", "a")])
+
+    def test_tick_without_last_action_runs_all_deliveries(self):
+        from unittest.mock import patch
+        a = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first")
+        b = self.store.add("general", "Orc", "REQUEST", "Coord-b", "b", "second")
+        with patch("codeteam2.scheduler.plan", return_value=[("deliver", "a", (a,)), ("deliver", "b", (b,))]):
+            self.rt.tick()
+        self.assertEqual([p[0] for p in self.herdr.prompts], ["a", "b"])
+
+    def test_tick_noop_delivery_does_not_hold_next_action(self):
+        from unittest.mock import patch
+        self.track_actions()
+        calls = []
+        def deliver(s, ids, st):
+            calls.append(s.key)
+            if s.key == "b":
+                self.herdr.agent_prompt(s.agent, "message")
+        self.rt.deliver = deliver
+        with patch("codeteam2.scheduler.plan", return_value=[("deliver", "a", (1,)), ("deliver", "b", (2,))]):
+            self.rt.tick()
+        self.assertEqual(calls, ["a", "b"])
+        self.assertEqual([p[0] for p in self.herdr.prompts], ["b"])
+
+    def test_start_uses_fresh_labelled_pane_after_ensure(self):
+        def ensure(session, ws):
+            self.herdr.panes = lambda workspace: [{"pane_id": "new-pane", "label": "a", "tab_id": "t1"}]
+            return "old-pane"
+        self.rt.ensure_pane = ensure
+        self.rt.start(self.team.session("a"), {})
+        self.assertEqual([pane for pane, _ in self.herdr.runs], ["new-pane"])
+
+    def test_start_missing_label_raises_without_typing(self):
+        from codeteam2.herdr import HerdrError
+        def ensure(session, ws):
+            self.herdr.panes = lambda workspace: []
+            return "old-pane"
+        self.rt.ensure_pane = ensure
+        with self.assertRaises(HerdrError):
+            self.rt.start(self.team.session("a"), {})
+        self.assertEqual(self.herdr.runs, [])
 
 
 class KilledStartTests(unittest.TestCase):

@@ -18,6 +18,12 @@ from pathlib import Path
 HERDR_BIN = os.environ.get("CODETEAM_HERDR_BIN") or shutil.which("herdr") or "/opt/homebrew/bin/herdr"
 # Outside LaunchAgents so these plists are not automatically loaded at login.
 LAUNCHD_DIR = Path.home() / ".local/state/codeteam2/launchd"
+# Display-only commands join reads here because they change no list a loop reads.
+_NON_ACTIONS = frozenset({
+    ("pane", "list"), ("agent", "list"), ("workspace", "list"), ("tab", "list"),
+    ("pane", "read"), ("agent", "read"), ("agent", "get"),
+    ("notification", "show"), ("pane", "report-metadata"),
+})
 
 
 def launchd_label(session: str) -> str:
@@ -39,6 +45,7 @@ class Herdr:
     def __init__(self, session="codeteam", log=None):
         self.session = session
         self.log = log or (lambda *_: None)
+        self.last_action = 0.0
 
     # ------------------------------------------------------------------ plumbing
     def _env(self):
@@ -48,8 +55,12 @@ class Herdr:
 
     def run(self, *args, timeout=60, raw=False):
         """Run one herdr command. JSON commands return their `result`; raw ones their text."""
-        r = subprocess.run([HERDR_BIN, *map(str, args)], capture_output=True, text=True,
-                           env=self._env(), timeout=timeout)
+        try:
+            r = subprocess.run([HERDR_BIN, *map(str, args)], capture_output=True, text=True,
+                               env=self._env(), timeout=timeout)
+        finally:
+            if args[:1] != ("status",) and args[:2] not in _NON_ACTIONS:
+                self.last_action = time.monotonic()
         if raw:
             if r.returncode:
                 raise HerdrError("exit", (r.stderr or r.stdout).strip()[:500])
@@ -187,6 +198,9 @@ class Herdr:
     # ------------------------------------------------------------------ agents
     def agents(self):
         return self.run("agent", "list").get("agents", [])
+
+    def agent_get(self, target: str) -> dict:
+        return self.run("agent", "get", target).get("agent", {})
 
     def agent_rename(self, target, name):
         return self.run("agent", "rename", target, name)

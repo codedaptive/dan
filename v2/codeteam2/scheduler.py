@@ -423,6 +423,7 @@ class Runtime:
         self.herdr = herdr or Herdr(team.herdr_session)
         self.store = store or Store(team.dir / "messages.db", team.dir / "messages.log")
         self.transport = transport or PromptTransport(self.herdr)
+        self.obs_at = 0.0
         # Sessions this loop has observed at least once. A session's first tick in this process releases its
         # held mail (a loop start is a change), whether or not the state file remembers an earlier status.
         self.seen = set()
@@ -495,28 +496,54 @@ class Runtime:
         return pane, True
 
     # ------------------------------------------------------------------ state
-    def observe(self, ws):
-        """key -> (status, pane_id). status is herdr's agent_status, or absent."""
+    def _read_observation(self, ws):
         panes = self.panes_by_label(ws)
-        agents = {a["pane_id"]: a for a in self.herdr.agents() if a.get("workspace_id") == ws}
         out = {}
+        rename = None
         for s in self.team.sessions():
             p = panes.get(s.agent)
             if not p:
                 out[s.key] = ("absent", None, None)
                 continue
-            a = agents.get(p["pane_id"])
-            if not a:
+            if "agent_status" in p and "agent" not in p:
                 out[s.key] = ("absent", p["pane_id"], None)
                 continue
-            if a.get("name") != s.agent:
-                try:
-                    self.herdr.agent_rename(p["pane_id"], s.agent)
-                except HerdrError as e:
-                    self.log(f"rename {s.key}: {e}")
+            try:
+                a = self.herdr.agent_get(p["pane_id"])
+            except HerdrError as e:
+                if e.code != "agent_not_found":
+                    raise
+                out[s.key] = ("absent", p["pane_id"], None)
+                continue
+            if rename is None and a.get("name") != s.agent:
+                rename = (s, p["pane_id"])
             out[s.key] = (a.get("agent_status", "unknown"), p["pane_id"], a.get("state_change_seq"),
                           a.get("completion_seq"), a.get("terminal_id") or p.get("terminal_id"))
+        return out, rename
+
+    def observe(self, ws):
+        """Read only this team's labelled agents, rereading after at most one rename.
+
+        Map keys to (status, pane, state_change_seq, completion_seq, terminal_id), or
+        ("absent", pane_or_none, None). obs_at precedes the final pane and agent reads.
+        """
+        self.obs_at = time.monotonic()
+        out, rename = self._read_observation(ws)
+        if rename is not None:
+            s, pane = rename
+            try:
+                self.herdr.agent_rename(pane, s.agent)
+            except HerdrError as e:
+                self.log(f"rename {s.key}: {e}")
+            self.obs_at = time.monotonic()
+            out, _ = self._read_observation(ws)
         return out
+
+    def _waits(self):
+        # True when this client acted at or after its last observation: the next acting step waits for a fresh one.
+        # Both stamps are monotonic so a wall-clock step cannot put an action before its observation.
+        la = getattr(self.herdr, "last_action", None)
+        return la is not None and la >= self.obs_at
 
     # ------------------------------------------------------------------ actions
     def start(self, s: Session, st, resume=False) -> bool:
@@ -535,7 +562,8 @@ class Runtime:
                 self.log(f"{s.display}: started {int(ts()-prev)}s ago; not started again")
                 return False
             # Pane setup can take several herdr calls; an interruption there must not leave a start record.
-            pane = self.ensure_pane(s, self.workspace())
+            ws = self.workspace()
+            pane = self.ensure_pane(s, ws)
             # Record candidates before claiming them so a later tick can recover mail marked delivered
             # if the start is killed. Only claimed non-runtime mail goes in the first prompt, saving a turn.
             # A staff start killed after this record but before pane_run stays down through the grace period;
@@ -558,6 +586,9 @@ class Runtime:
                    "start_term": st.get(s.key, {}).get("completion_term")}
             fresh[s.key].update(rec)
             self.team._write_state(fresh)
+            pane = self.panes_by_label(ws).get(s.agent, {}).get("pane_id")
+            if not pane:
+                raise HerdrError("pane", f"no pane labelled {s.agent} after setup")
             self.herdr.pane_run(pane, f"bash {script}")
             st.setdefault(s.key, {}).update(rec)
             self.log(f"start {s.display} in {pane}{' (resume)' if resume else ''}"
@@ -996,7 +1027,7 @@ class Runtime:
                 # (DECISIONS 104).
                 rec.update({"view": None, "view_since": None, "view_alerted": False,
                             "draft_since": None, "draft_alerted": False})
-            if rec.get("close_pane_at") and now >= rec["close_pane_at"]:
+            if rec.get("close_pane_at") and now >= rec["close_pane_at"] and not self._waits():
                 self._close_exited_pane(k, rec, s, obs[k][1], now)
                 if was == "working" and s in READY:
                     self.check_api_error(k, rec)
@@ -1048,7 +1079,11 @@ class Runtime:
             # /exit: plugin smoke run, 2026-10-25), or the user halted it (team/HALTED): start and type
             # nothing. Mail is still taken in and patrol still records; nothing reaches a session.
             acts = [a for a in acts if a[0] in ("confirm_exit", "alert")]
+        waited = 0
         for a in acts:
+            if a[0] != "alert" and self._waits():
+                waited += 1
+                continue
             s = sessions[a[1]]
             try:
                 if a[0] == "start":
@@ -1065,6 +1100,8 @@ class Runtime:
                     self.redeliver(s, a[2], st)
             except HerdrError as e:
                 self.log(f"{a[0]} {s.display}: {e}")
+        if waited:
+            self.log(f"{waited} action(s) wait for the next tick: this loop acted after its last observation")
         if not ((self.team.dir / "down").exists() or getattr(self.team, "halted", lambda: False)()):
             try:
                 self.refresh_idle(status, pending, st, now, held, sessions)

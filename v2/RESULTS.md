@@ -717,3 +717,32 @@ Reading: before, a killed `up` left no record. herdr had the pane but did not ye
 Unit tests: the 10 `-k killed_start` tests in `v2/tests/test_v2.py` (`KilledStartTests`).
 
 Cleanup: the scratch herdr server stopped, its launchd job was booted out, and its plist, lock and ~/.config/herdr/sessions/bilbykill removed. No live team, loop or server was touched. The sandbox folders ~/devlop/sandbox/bilbykill-project, ~/devlop/sandbox/bilbykill-origin.git and ~/devlop/sandbox/team-bilbykill are left: the zone guard refuses deleting outside v2, so the coordinator can remove them.
+
+## herdr-list-share: herdr list calls per second, before and after (2026-11-09)
+
+Setup: A scratch herdr server, session `bilby-lists` (launchd job com.bob.codeteam2.herdr.bilby-lists, started by `Herdr.ensure_server`), reached only with HERDR_SOCKET_PATH unset. 7 workspaces `team0`..`team6` of 7 panes each, labelled `team<i>-s<j>`, plus 2 bare workspaces: 51 panes, 49 agents. Each agent pane ran a stub `claude`: a small C program that draws an idle Claude-like screen and sleeps (no model, no cost). herdr detected 49 agents, all idle. In three workspaces (21 panes) the stub was replaced by one that redraws a spinner line every 50 ms. Each agent was first renamed to its pane label, so neither version spent the run renaming.
+
+Driver (a temporary script removed after the run): 7 processes, each a real `Runtime` from the code under test with a stand-in team whose sessions are its workspace's 7 labels, running `workspace()` then `observe()` every poll_s = 2 s (every list call a quiet tick makes), started 0.3 s apart; and one process calling the real deck `collect()` every 30 s (Bob's deck runs at `--interval 30`) with its default herdr session set to the scratch one. `CODETEAM_HERDR_BIN` pointed at a wrapper that logged each call's verb, then ran herdr. 120 s per run. Before: v2 and bin exported from 4fc9ff3 (the base); after: commit 049b9df.
+
+| per second | before (4fc9ff3) | after (049b9df) |
+|---|---:|---:|
+| agent list | 2.79 | 0.03 (the deck) |
+| agent get | 0 | 14.61 |
+| pane list | 2.79 | 2.12 |
+| workspace list | 2.76 | 2.09 |
+| all herdr calls | 8.35 | 18.85 |
+| agents visited by list handlers (calls x agents each visits) | 137 | 16 |
+
+Raw counts: before 347 agent list, 347 pane list, 343 workspace list in 124 s; after 1827 agent get, 265 pane list, 261 workspace list, 4 agent list in 125 s.
+
+Second pair, run later at load average about 400 (`uptime`: 396.36 317.33 253.78), on the final code 42df704 (049b9df plus the monotonic clock; the same calls): before 109 agent list, 109 pane list, 105 workspace list in 160 s (2.02 calls/s); after 819 agent get, 121 pane list, 117 workspace list, 4 agent list in 139 s (7.61 calls/s). Per loop tick, in every run: before 3 calls, one `agent list` visiting all 49 agents; after 9 calls, 7 `agent get` visiting one agent each (1827/261 and 819/117 both give 7.0 gets per workspace list). Calls per second track how fast the loops cycle, and that was set by the machine's load: the loops cycled in about 2.5 s (before) and 3.4 s (after) in the first pair, and 10.7 s (before) and 8.3 s (after) in the second.
+
+After at poll_s = 6 (the stopgap teams ran for part of the day; the change does not depend on it), final code, same load window as the second pair: 392 agent get, 60 pane list, 56 workspace list, 4 agent list in 148 s (3.46 calls/s); still 7 gets per tick.
+
+Per-call server cost, measured separately (the server's CPU from `ps` over N calls of one command; `ps` counts in 10 ms steps). Idle panes, 40 calls each: agent list 3.75 ms, pane list (all) 3.75, pane list --workspace (7 panes) 2.00, agent get 1.00, api snapshot 5.00, workspace list 1.00, and 0.50 with no calls. With 21 busy panes, 100 calls each: every command came out between 14 and 17.5 ms, with 3.3 ms per 50 ms idle slice (about 24 ms of background CPU per second): the busy panes' own drawing hid the differences. Wall time per call, 60 interleaved rounds, did not separate the commands either (workspace list median 197 ms, p25 74 ms, p75 346 ms, on a loaded machine).
+
+Reading: the measured loops ask herdr only for their own agents, and agent visits per second fall by about 88%. The price is more, smaller calls: 9 per loop tick instead of 3. Cycle times moved with the machine's load in both directions, so these runs show no cycle cost from the change. `api snapshot` returns the whole session (agents, panes, tabs, workspaces) in one call; a shared snapshot would have been fewer calls, but every loop would hold every team's agents.
+
+Not measured: the live server's own profile after the change (that is a live check, after promotion); real codeteam2 loops with full ticks (the driver ran the list part of a tick).
+
+Cleanup: the scratch server was stopped (`herdr server stop`), its launchd job com.bob.codeteam2.herdr.bilby-lists booted out, and its plist and lock in ~/.local/state/codeteam2/launchd, ~/.config/herdr/sessions/bilby-lists and the rig's folder /tmp/bilby-lists removed; `pgrep -fl bilby-lists` then found nothing. No live team, loop or server was touched.
