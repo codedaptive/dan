@@ -9,10 +9,10 @@ the v2 flow. Under R-18, v5 wins wherever they conflict (`docs/design/SPEC-branc
 | feature | work order |
 | lane branch, `unit/<lane>/<feature>`, standing lane worktree | the work order's tree, `<team>/wo/<lane>/<name>`, cut from integration's tip |
 | push-up, push to exchange, PUSHED | the coordinator queues a landing: `codeteam-land land <wo>` |
-| exchange | gone: work reaches another zone only through integration, by a landing |
+| exchange | gone: work reaches another zone only through `integration`: a landing puts it on `landing`, and a promote brings it into `integration` |
 | pull-down | the coordinator's `wo-pull`: integration merged into the work order's tree |
-| integrate, READY integrate | the landing: the gate runs on the batch, Kong's verdict is read, and one squash per work order goes onto integration |
-| promote, READY promote | Stage 7: the validation runner promotes by itself, and `codeteam-land promote` runs Stage 7 now; base moves only to a commit whose Stage 6 run (`validate-run`, `land/validation-results.jsonl`) passed every test with no open fix work order (R-22; SPEC-branch-flow-v5.2) |
+| integrate, READY integrate | the landing: Stage 2 checks the work order, Kong reviews it before it lands (Stage 3), and Stage 4 merges it onto `landing` |
+| promote, READY promote | Stage 7: the validation runner promotes by itself, and `codeteam-land promote` runs Stage 7 now; base moves only to a `landing` commit whose Stage 6 run (`validate-run`, `land/validation-results.jsonl`) passed every test, with every test failure at or before it fixed at or before it (SPEC-branch-flow-v5.4 Stage 7; R-22 as v5.4 replaced it) |
 | `--untested`, a lead's test record as evidence | gone: only the landing gate's runs count |
 
 A ruling whose only subject is a v2 mechanism with no v5 counterpart stands as history.
@@ -436,6 +436,10 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
 - **Follow-up (Bob, 2026-11-10, with Q-47):** "On 761b0b1: the plan is accepted. Orc lists the open findings before
   every promote until the promote check lands in v52-stage5." Orc's plan (#3467): R-22's promote check and its test
   go in v52-stage5, and Stage 7's refusal test goes in Stages 6 and 7.
+- **Superseded by SPEC-branch-flow-v5.4 (Bob, 2026-11-10), from the landing of v54-land and v54-docs:** "only by
+  Stage 7" stands, and so does "No promotion by hand under R-8 skips that rule". Its "only when no fix work order is
+  open" is replaced by v5.4 Stage 7: base moves only to a `landing` commit C that passed Stage 6, with every recheck or
+  validation failure at or before C fixed at or before C. A fix work order for a review finding never holds promotion.
 
 ## R-23. Anything in v5.2's "Removed from v5.1" table is approved by the spec (Bob, 2026-11-10)
 
@@ -483,6 +487,10 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
   - S-61 is replaced. S-52's "Not chosen: Orc's (a)" is now Bob's choice.
 - **Done by:** Orc-Codeteam: one small orc work order for the code and its test. Designer-Codeteam: the spec line,
   this entry and the settled ledger.
+- **Superseded by SPEC-branch-flow-v5.4 (Bob, 2026-11-10), from the landing of v54-land and v54-docs:** v5.4 Stage
+  6 keeps this ruling's rule that open fixes do not stop validation, on `landing`: it takes the newest `landing` commit
+  whose rechecks are all finished. Item 2's "Only Stage 7 waits for every fix to close before it promotes" is replaced
+  by v5.4 Stage 7 (see R-22).
 
 ## R-25. v5.4: review skips by the tool's record, Perkins only with a list, the move-over backlog reviewed per zone (Bob, 2026-11-10)
 
