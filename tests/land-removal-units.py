@@ -1,5 +1,5 @@
 #!/opt/homebrew/bin/python3 -u
-"""Isolated landing decisions: no review prerequisite, one entry per pass, and unlimited waits."""
+"""Isolated landing decisions: checked entries, no review prerequisite, and unlimited waits."""
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -19,18 +19,14 @@ cl = importlib.util.module_from_spec(spec)
 loader.exec_module(cl)
 
 
-def test_gate_waits_for_every_job_without_a_limit() -> None:
-    team = SimpleNamespace(c=lambda key, default: {"check": "check", "gates": "gates",
-                                                  "step_timeout_s": 1, "tests_timeout_s": 1}.get(key, default),
-                           integration="integration")
+def test_runner_waits_for_every_job_without_a_limit() -> None:
     jobs = [Mock(returncode=0), Mock(returncode=1), Mock(returncode=0)]
     jobs[0].communicate.return_value = ("checked",)
     jobs[1].communicate.return_value = ("wrong answer",)
     jobs[2].communicate.return_value = ("tested",)
-    with patch.object(cl, "team_env", return_value={}), patch.object(cl, "zone_tests", return_value=[
-            ("tests A", "a"), ("tests B", "b")]), patch.object(cl.subprocess, "Popen", side_effect=jobs) as start, \
+    with patch.object(cl.subprocess, "Popen", side_effect=jobs) as start, \
             patch.object(cl.time, "time", return_value=100):
-        ok, lines = cl.gate(team, Path("tree"), ["A"])
+        ok, lines = cl.run_steps(Path("tree"), [("type check", "check"), ("tests A", "a"), ("tests B", "b")], {})
     assert ok is False
     assert lines == ["PASS type check (0 s)", "FAIL tests A (0 s)", "  | wrong answer", "PASS tests B (0 s)"]
     assert [call.args[0] for call in start.call_args_list] == ["check", "a", "b"]
@@ -46,30 +42,38 @@ def test_queue_skips_held_entries_and_needs_no_review() -> None:
         (directory / "queue").mkdir()
         for filename, wo, hold in (("03-new.json", "new", False), ("01-held.json", "held", True),
                                    ("02-old.json", "old", False)):
-            (directory / "queue" / filename).write_text(json.dumps({"wos": [wo], "hold": hold}))
-        team = SimpleNamespace(dir=directory, wo=lambda wo: {"wo": wo})
-        assert [entry[1]["wos"] for entry in cl.ready_units(team)] == [["old"], ["new"]]
+            (directory / "queue" / filename).write_text(json.dumps({"wo": wo, "wos": [wo], "hold": hold}))
+        team = SimpleNamespace(dir=directory)
+        with contextlib.ExitStack() as stack:
+            for name in ("prune_queue", "features_due", "results_watch", "clean_idle"):
+                stack.enter_context(patch.object(cl, name))
+            stack.enter_context(patch.object(cl, "halted", return_value=False))
+            stack.enter_context(patch.object(cl, "Lock", side_effect=lambda team: contextlib.nullcontext()))
+            land = stack.enter_context(patch.object(cl, "land_entry"))
+            cl.cmd_queue_run(team, SimpleNamespace(once=True))
+            land.assert_called_once_with(team, directory / "queue" / "02-old.json")
 
 
-def test_queue_runner_checks_one_entry_per_call_until_idle() -> None:
+def test_queue_runner_merges_one_entry_at_a_time_until_idle() -> None:
     team = SimpleNamespace(c=lambda key, default: default)
-    first, second = ("old", {}, []), ("new", {}, [])
+    first, second = Mock(), Mock()
+    first.read_text.return_value = second.read_text.return_value = '{}'
     with contextlib.ExitStack() as stack:
         for name in ("prune_queue", "features_due", "results_watch", "clean_idle"):
             stack.enter_context(patch.object(cl, name))
         stack.enter_context(patch.object(cl, "halted", return_value=False))
         stack.enter_context(patch.object(cl, "Lock", side_effect=lambda team: contextlib.nullcontext()))
-        stack.enter_context(patch.object(cl, "ready_units", side_effect=[[first, second], [second], []]))
+        stack.enter_context(patch.object(cl, "entries", side_effect=[[first, second], [second], []]))
         stack.enter_context(patch.object(cl.time, "time", return_value=100))
         idle = stack.enter_context(patch.object(cl.time, "sleep", side_effect=RuntimeError("idle")))
-        land = stack.enter_context(patch.object(cl, "land_batch"))
+        land = stack.enter_context(patch.object(cl, "land_entry"))
         try:
             cl.cmd_queue_run(team, SimpleNamespace(once=False))
         except RuntimeError as exc:
             assert str(exc) == "idle"
         else:
             raise AssertionError("runner did not reach its idle poll")
-        assert [call.args[1] for call in land.call_args_list] == [[first], [second]]
+        assert [call.args[1] for call in land.call_args_list] == [first, second]
         idle.assert_called_once_with(15)
 
 
@@ -78,20 +82,22 @@ def test_public_api_and_security_changes_queue_without_review() -> None:
         directory = Path(tmp)
         (directory / "queue").mkdir()
         rec = {"wo": "api", "zone": "orc", "tree": "tree"}
-        team = SimpleNamespace(dir=directory, integration="integration", wo=lambda wo: rec,
-                               save_wo=Mock(), notify=Mock())
+        team = SimpleNamespace(dir=directory, repo=Path("repo"), integration="integration", wo=lambda wo: rec,
+                               zones={}, c=lambda key, default: default, save_wo=Mock(), notify=Mock())
         with contextlib.ExitStack() as stack:
-            collaborators = {"entry_path": None, "wo_pull": 0, "changed_files": ["A/auth/store.rs"],
-                             "reach": ["A", "B"], "interface_changes": {"open": ["B"]},
+            collaborators = {"entry_path": None, "check_work_order": ["A/auth/store.rs"], "current_units": True,
+                             "changed_files": ["A/auth/store.rs"], "reach": ["A", "B"],
+                             "check_integration": ["A", "B"], "interface_changes": {"open": ["B"]},
                              "api_delta": {"removed": ["fn open"], "changed": [], "added": []},
-                             "out": "tip", "now": "queued-time", "tag_wo": None}
+                             "out": "tip", "now": "queued-time", "tag_wo": None,
+                             "git": SimpleNamespace(returncode=0)}
             for name, result in collaborators.items():
                 stack.enter_context(patch.object(cl, name, return_value=result))
             stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
             cl.cmd_land(team, SimpleNamespace(wo="api", with_=[], untested=False))
         entry = json.loads(next((directory / "queue").iterdir()).read_text())
-        assert entry == {"wos": ["api"], "queued": "queued-time", "state": "waiting"}
-        assert rec["tip"] == "tip"
+        assert entry == {"wos": ["api"], "wo": "api", "tip": "tip", "base": "tip", "zones": ["A", "B"],
+                         "queued": "queued-time", "state": "waiting"}
         assert rec["api"]["removed"] == ["fn open"]
         assert not {"blocking", "perkins", "review"} & rec.keys()
         assert [call.args[1] for call in team.notify.call_args_list] == ["NOTE"]
@@ -110,7 +116,7 @@ def test_feature_records_review_after() -> None:
 
 
 def test_team_environment_does_not_inherit_test_time_limits() -> None:
-    team = SimpleNamespace(root=Path("root"), dir=Path("land"), manifest=Path("team.toml"),
+    team = SimpleNamespace(root=Path("root"), dir=Path("land"), manifest=Path("team.toml"), cfg={},
                            m={"env": {"TMPDIR": "scratch"}})
     with patch.dict(os.environ, {"ZONE_TEST_FLAGS": "--timeout 1", "ZONE_TEST_ONE_FLAGS": "--timeout 2"}, clear=True):
         env = cl.team_env(team)
@@ -135,9 +141,33 @@ def test_alpha_suite_has_no_runtime_limit() -> None:
                                          "~/bin/land-check hash tests 'echo toolchain' fp")
 
 
-for test in (test_alpha_suite_has_no_runtime_limit, test_gate_waits_for_every_job_without_a_limit, test_queue_skips_held_entries_and_needs_no_review,
-             test_queue_runner_checks_one_entry_per_call_until_idle, test_public_api_and_security_changes_queue_without_review,
-             test_feature_records_review_after, test_team_environment_does_not_inherit_test_time_limits):
+def test_hung_job_fails_even_with_a_success_exit() -> None:
+    job = Mock(returncode=0)
+    job.communicate.return_value = ("progress\nzone-test: HUNG\n",)
+    with patch.object(cl.subprocess, "Popen", return_value=job), patch.object(cl.time, "time", return_value=0):
+        ok, lines = cl.run_steps("tree", [("tests A", "test")], {})
+    assert ok is False
+    assert lines == ["HUNG tests A (0 s)", "  | progress", "  | zone-test: HUNG"]
+
+
+def test_current_unit_evidence_ignores_group_and_stale_records() -> None:
+    records = [{"result": "PASS", "current": True, "key": "one A"},
+               {"result": "HUNG", "current": False, "key": "one A"},
+               {"result": "FAIL", "current": True, "key": "one A test-group=integration"}]
+    assert cl.unit_record_passes(records, lambda rec: rec["current"]) is True
+    assert cl.unit_record_passes([{"result": "HUNG", "current": True}], lambda rec: rec["current"]) is False
+
+
+def test_docs_overlap_does_not_require_recheck() -> None:
+    assert cl.overlapping({"a": ["src/a"]}, [("guide", ["src/a/guide.md"]), ("sibling", ["src/ab/x.py"])],
+                          ["a"], [".md"]) == []
+
+
+for test in (test_alpha_suite_has_no_runtime_limit, test_runner_waits_for_every_job_without_a_limit,
+             test_queue_skips_held_entries_and_needs_no_review, test_queue_runner_merges_one_entry_at_a_time_until_idle,
+             test_public_api_and_security_changes_queue_without_review, test_feature_records_review_after,
+             test_team_environment_does_not_inherit_test_time_limits, test_hung_job_fails_even_with_a_success_exit,
+             test_current_unit_evidence_ignores_group_and_stale_records, test_docs_overlap_does_not_require_recheck):
     test()
     print(f"  PASS {test.__name__}")
 print("all passed")

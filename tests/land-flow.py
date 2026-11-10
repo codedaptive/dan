@@ -1,6 +1,8 @@
 #!/opt/homebrew/bin/python3 -u
 """test-flow for codeteam-land (branch flow v5, phase 1). A throwaway repo with three zones, C depends on B, B on A
 (Cargo path dependencies, which is what the reach closure follows). Nothing outside a temp folder is touched."""
+import importlib.machinery
+import importlib.util
 import json
 import os
 import subprocess
@@ -67,7 +69,7 @@ for z, dep in (("A", None), ("B", "A"), ("C", "B")):
 (REPO / "check.sh").write_text("! grep -rq SYNTAX A B C\n")
 # a zone's test: its own value is a number, and every value it depends on is below 100
 (REPO / "run-tests.sh").write_text(
-    'echo "$1" >> "$GATE_LOG"\n'
+    'echo "$1 $CODETEAM_TEST_GROUP" >> "$GATE_LOG"\n'
     'case "$1" in A) deps="A";; B) deps="A B";; C) deps="A B C";; esac\n'
     'for d in $deps; do v=$(cat $d/value); case "$v" in *[!0-9]*|"") exit 1;; esac; [ "$v" -lt 100 ] || exit 1; done\n')
 sh("git init -q -b main && git add -A && git -c user.email=t@t -c user.name=t commit -qm init && git branch integration")
@@ -100,50 +102,71 @@ assert r.returncode == 0, r.stderr
 print("== landing")
 cut("A", "a1"); edit("a1", "A/value", "2")
 cut("C", "c1"); edit("c1", "C/value", "3")
-t("land queues and pulls integration first", land("land", "a1").returncode == 0 and land("land", "c1").returncode == 0)
+before = len(gate_runs())
+r = land("land", "a1")
+t("land checks A's units and A and its direct dependent B's integration tests before queueing",
+  r.returncode == 0 and sorted(gate_runs()[before:]) == ["A integration", "A unit", "B integration"], r.stdout + r.stderr)
+before = len(gate_runs())
+r = land("land", "c1")
+t("land checks C's units and integration tests only", r.returncode == 0 and
+  gate_runs()[before:] == ["C unit", "C integration"], r.stdout + r.stderr)
 cut("B", "b-open")                 # B has a work order open, so it is told; a zone with none is not (#1900)
 before = len(gate_runs())
 land("queue-run", "--once")
-runs = gate_runs()[before:]
 t("one pass lands the oldest entry only", integ("A/value") == "2" and integ("C/value") == "1", land("queue").stdout)
-t("the first entry tests A and its direct dependent B", sorted(runs) == ["A", "B"], runs)
-before = len(gate_runs())
+t("the landing runner runs no tests", gate_runs()[before:] == [], gate_runs()[before:])
 land("queue-run", "--once")
-t("the next pass lands C and tests C only", integ("C/value") == "3" and gate_runs()[before:] == ["C"], gate_runs()[before:])
+t("the next pass lands C without repeating its tests", integ("C/value") == "3" and gate_runs()[before:] == [], gate_runs()[before:])
 log = [json.loads(l) for l in (W / "team" / "land" / "landed.log").read_text().splitlines()]
-t("one squashed commit per work order, in order", [r["wos"] for r in log if r.get("hash")] == [["a1"], ["c1"]] and
-  sh("git log --format=%s integration -2").stdout.split("\n")[:2] == ["c1 (C)", "a1 (A)"])
+t("one landing merge commit per work order, in order", [r["wos"] for r in log if r.get("hash")] == [["a1"], ["c1"]] and
+  sh("git log --first-parent --format=%s integration -2").stdout.split("\n")[:2] == ["c1 (C)", "a1 (A)"])
 t("each commit carries the trailer", "Landed-By: codeteam land-one" in sh("git log -1 --format=%B integration").stdout)
 t("the work order tree is deleted; history kept under refs/landed", not (W / "team" / "wo" / "A" / "a1").exists() and
   sh("git rev-parse -q --verify refs/landed/a1", check=False).returncode == 0)
 t("zones the change reached with a work order open were told", "Coord-B" in (W / "notify.log").read_text())
 
 print("== reach")
-cut("C", "c2"); edit("c2", "C/value", "4"); land("land", "c2")
-before = len(gate_runs()); land("queue-run", "--once")
-t("a change in C runs C only", gate_runs()[before:] == ["C"], gate_runs()[before:])
+cut("C", "c2"); edit("c2", "C/value", "4")
+before = len(gate_runs()); land("land", "c2"); land("queue-run", "--once")
+t("a change in C runs C only", gate_runs()[before:] == ["C unit", "C integration"], gate_runs()[before:])
 
-print("== the gate")
+print("== the integration check")
+loader = importlib.machinery.SourceFileLoader("cl", LAND)
+spec = importlib.util.spec_from_loader("cl", loader)
+cl = importlib.util.module_from_spec(spec)
+loader.exec_module(cl)
+zt = cl.zone_tool()
+
+
+def unit_record(tree):
+    (tree / ".test-record-x.json").write_text(json.dumps({"result": "PASS", "hash": zt.code_hash(tree)}))
+
+
 cut("A", "bad"); tree = edit("bad", "A/value", "200")
-(tree / ".test-record-x.json").write_text('{"result": "PASS"}')
-land("land", "bad")
-r = land("land-one", "bad")
-t("a work order that breaks another zone does not land (exit 3)", r.returncode == 3 and integ("A/value") == "2", r.returncode)
-t("a lead's PASS record in its tree changes nothing", integ("A/value") == "2")
+unit_record(tree)
+before = len(gate_runs())
+r = land("land", "bad")
+t("a work order that breaks integration tests does not queue (exit 3)", r.returncode == 3 and
+  integ("A/value") == "2" and "bad" not in land("queue").stdout, r.stdout + r.stderr)
+t("a lead's current PASS record satisfies only the unit step", sorted(gate_runs()[before:]) == ["A integration", "B integration"],
+  gate_runs()[before:])
 t("--untested is refused", land("land", "bad", "--untested").returncode == 5)
-cut("B", "syn"); edit("syn", "B/value", "SYNTAX"); land("land", "syn")
-t("the whole-repo type check runs first", land("land-one", "syn").returncode == 3 and
-  "type check" in (W / "team" / "land" / "wo" / "syn.bounce.txt").read_text())
+cut("B", "syn"); tree = edit("syn", "B/value", "SYNTAX"); unit_record(tree)
+r = land("land", "syn")
+t("the whole-repo type check fails before queueing", r.returncode == 3 and "FAIL type check" in r.stdout and
+  "syn" not in land("queue").stdout, r.stdout + r.stderr)
 
 print("== entries are checked separately")
+submissions = {}
 for wo, z, v in (("b1", "B", "5"), ("b2", "A", "300"), ("b3", "C", "6")):
-    cut(z, wo); edit(wo, f"{z}/value", v); land("land", wo)
+    cut(z, wo); edit(wo, f"{z}/value", v); submissions[wo] = land("land", wo)
 land("queue-run", "--once")
 land("queue-run", "--once")
 land("queue-run", "--once")
 t("separate passes with a broken middle entry land the other two in order", integ("B/value") == "5" and integ("C/value") == "6"
   and integ("A/value") == "2", (integ("A/value"), integ("B/value"), integ("C/value")))
-t("the broken one is bounced to its zone", (W / "team" / "land" / "wo" / "b2.bounce.txt").exists())
+t("the broken one fails its unit check and stays unqueued", submissions["b2"].returncode == 3 and
+  "FAIL tests A" in submissions["b2"].stdout and "b2" not in land("queue").stdout, submissions["b2"].stdout)
 
 print("== conflicts")
 cut("A", "x1"); cut("A", "x2")
@@ -172,11 +195,12 @@ r = land("land-one", "d1")
 t("land-one lands without a review and records after", r.returncode == 0 and integ("B/value") == "14" and
   json.loads((W / "team" / "land" / "landed.log").read_text().splitlines()[-1])["review"] == "after", r.stderr)
 cut("A", "w1"); cut("B", "w2"); edit("w1", "A/value", "15"); edit("w2", "B/value", "400")
-land("land", "w1", "--with", "w2"); land("queue-run", "--once")
-t("--with: one fails, neither lands", integ("A/value") == "11" and integ("B/value") == "14")
+r = land("land", "w1", "--with", "w2")
+t("--with is refused without queueing either work order", r.returncode == 5 and "not in branch flow v5.2" in r.stderr and
+  "w1" not in land("queue").stdout and "w2" not in land("queue").stdout, r.stdout + r.stderr)
 cut("A", "w3"); cut("B", "w4"); edit("w3", "A/value", "16"); edit("w4", "B/value", "17")
-land("land", "w3", "--with", "w4"); land("queue-run", "--once")
-t("--with: both pass, both land", integ("A/value") == "16" and integ("B/value") == "17")
+land("land", "w3"); land("land", "w4"); land("queue-run", "--once"); land("queue-run", "--once")
+t("independent checked entries both land", integ("A/value") == "16" and integ("B/value") == "17")
 r = sh("git update-ref refs/heads/integration main", check=False)
 t("a direct move of integration is refused by the hook", r.returncode != 0 and integ("A/value") == "16", r.stderr)
 r = sh("git branch -f integration main", check=False)

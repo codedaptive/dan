@@ -184,11 +184,11 @@ t("Kong's line is the entry when he has written one", "add: write() joins the pu
 t("the documents keep no Changelog section; the old entries moved to the file",
   "## Changelog" not in main(SPEC) and "Earlier entries, moved from A_SPEC.md" in log and "Old entry." in log, main(SPEC)[-200:])
 t("the stamp is one docs work order on integration, and main is at it",
-  sh("git log --format=%s integration").stdout.count("docs-stamp-") == 1
+  sh("git log --first-parent --format=%s integration").stdout.count("docs-stamp-") == 1
   and sh("git rev-parse main").stdout == sh("git rev-parse integration").stdout)
 t("nothing is left pending", pending() == [], pending())
 r = land("promote")
-t("a second promote with nothing owed makes no stamp", sh("git log --format=%s integration").stdout.count("docs-stamp-") == 1, r.stdout + r.stderr)
+t("a second promote with nothing owed makes no stamp", sh("git log --first-parent --format=%s integration").stdout.count("docs-stamp-") == 1, r.stdout + r.stderr)
 wo("guide2", {GUIDE: main(GUIDE).replace("And the guide again.", "A later change.")})
 run_queue()
 with open(ROOT / "land" / "green", "a") as f:

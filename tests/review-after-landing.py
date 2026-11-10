@@ -1,5 +1,5 @@
 #!/opt/homebrew/bin/python3 -u
-"""Review after landing (Bob, 2026-11-09): a work order lands on the gate; a feature is reviewed once after it lands;
+"""Review after landing (Bob, 2026-11-09): a work order is checked before queueing; a feature is reviewed once after it lands;
 findings name work orders and come back as fix-forward requests. A
 throwaway repo, a stand-in codegraph."""
 import json
@@ -92,9 +92,9 @@ bob_notify = "true"
 ''')
 land("install-hook")
 
-print("== an ordinary work order lands on the gate and is reviewed after")
+print("== an ordinary work order is checked, landed and reviewed after")
 r = wo("w1", "A/v.py", "2\n")
-t("land says it lands on the gate", "lands on the gate" in r.stdout, r.stdout + r.stderr)
+t("land reports the passing integration check", r.returncode == 0 and "integration check passed" in r.stdout, r.stdout + r.stderr)
 run()
 t("it landed with no verdict", landed("w1"), land("queue").stdout)
 row = [json.loads(x) for x in (ROOT / "land" / "landed.log").read_text().splitlines() if '"hash"' in x][-1]
@@ -171,7 +171,7 @@ run()
 (ROOT / "land" / "docs" / "w1.json").write_text(json.dumps({"wo": "w1", "entry": "w1", "kong": False, "files": ["A/SPEC.md"]}))
 (W / "ledger" / "changelog" / "w1.md").write_text("Kong: w1 sets v to 2.")
 r = land("reviewed", "w1", session="Kong")
-t("reviewed by Kong queues a docs work order", "docs-kong-w1-1" in r.stdout, r.stdout + r.stderr)
+t("reviewed by Kong lands a docs work order", "docs-kong-w1-1" in r.stdout and landed("docs-kong-w1-1"), r.stdout + r.stderr)
 run()
 spec = subprocess.run(["git", "show", "integration:A/SPEC.md"], cwd=REPO, capture_output=True, text=True).stdout
 t("the changelog entry now carries Kong's line under the title", "w1\n\nKong: w1 sets v to 2." in spec, spec)
