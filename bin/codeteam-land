@@ -1,9 +1,10 @@
 #!/opt/homebrew/bin/python3
 """codeteam-land: work order queue, landing checks and review after landing.
 
-A zone receives other zones' work through integration. Current unit records satisfy the unit check;
-non-docs-only sets run integration tests combined in the first work order tree before they queue. The runner lands
-one checked entry at a time, merging its members in order before moving integration once.
+A zone receives other zones' work through integration. Current unit records satisfy the zone unit check;
+non-docs-only sets compile, run repo unit tests, then run integration tests combined in the first work order tree
+before they queue. The runner lands one checked entry at a time, merging its members in order before moving
+integration once.
 
   codeteam-land MANIFEST wo-cut ZONE WO          a work order tree from integration's tip (warm build clone)
   codeteam-land MANIFEST wo-pull WO              merge integration into the work order tree (exit 2: conflict)
@@ -795,23 +796,31 @@ def compile_steps(team: Team, tree: str | Path, zones: Iterable[str]) -> list[tu
     return steps
 
 
-def repo_integration_steps(tree: str | Path, folder: str, cls: str, zone_tool: str) -> list[tuple[str, str]]:
+def repo_test_steps(tree: str | Path, folder: str, group: str, cls: str, zone_tool: str) -> list[tuple[str, str]]:
     path = Path(tree) / folder
     if not path.is_dir():
         return []
-    scripts = sorted(p.name for p in [*path.glob("*.py"), *path.glob("*.sh")] if p.is_file())
-    if not scripts:
+    scripts = sorted(p.name for p in [*path.glob("*.py"), *path.glob("*.sh")]
+                     if p.is_file() and p.name not in ("conftest.py", "__init__.py"))
+    pytest_files = {name for name in scripts
+                    if fnmatch.fnmatch(name, "test_*.py") or fnmatch.fnmatch(name, "*_test.py")}
+    commands = [f"python3 -m pytest -q {shlex.quote(folder)}"] if pytest_files else []
+    commands.extend(f"{'python3' if name.endswith('.py') else 'sh'} {shlex.quote(str(Path(folder) / name))}"
+                    for name in scripts if name not in pytest_files)
+    if not commands:
         return []
-    if any(fnmatch.fnmatch(name, "test_*.py") or fnmatch.fnmatch(name, "*_test.py") for name in scripts):
-        inner = f"python3 -m pytest -q {shlex.quote(folder)}"
-    else:
-        inner = " && ".join(f"{'python3' if name.endswith('.py') else 'sh'} {shlex.quote(str(Path(folder) / name))}"
-                            for name in scripts)
-    return [(f"integration tests ({folder})", f"{shlex.quote(zone_tool)} job submit --class {cls} --wait 0 --key "
-             f"{shlex.quote(f'repo {folder} test-group=integration')} -- sh -c {shlex.quote(inner)}")]
+    # Keep running after a failure so one folder's record covers every runnable test.
+    inner = "rc=0; " + "; ".join(f"{command} || rc=1" for command in commands) + "; exit $rc"
+    return [(f"{group} tests ({folder})", f"{shlex.quote(zone_tool)} job submit --class {cls} --wait 0 --key "
+             f"{shlex.quote(f'repo {folder} test-group={group}')} -- sh -c {shlex.quote(inner)}")]
+
+
+def repo_integration_steps(tree: str | Path, folder: str, cls: str, zone_tool: str) -> list[tuple[str, str]]:
+    return repo_test_steps(tree, folder, "integration", cls, zone_tool)
 
 
 def check_integration(team: Team, rec: dict, only_docs: bool) -> list[str]:
+    """Stage 2: check ruling numbers, then compile, repo units and integration tests for non-docs sets."""
     dup = duplicate_rulings(rec["tree"])
     if dup:
         die(f"FAIL numbered entry used twice: {', '.join(dup)} (R-21)", GATE)
@@ -823,6 +832,12 @@ def check_integration(team: Team, rec: dict, only_docs: bool) -> list[str]:
     print("\n".join(lines))
     if not ok:
         sys.exit(GATE)
+    steps = repo_test_steps(rec["tree"], team.c("unit_tests", "tests/unit"), "unit", "land", str(HERE / "zone-tool"))
+    if steps:
+        ok, lines = run_steps(rec["tree"], steps, team_env(team, "unit"))
+        print("\n".join(lines))
+        if not ok:
+            sys.exit(GATE)
     tests = [step for z in zones for step in zone_tests(team, rec["tree"], z, "land", group="integration")]
     tests.extend(repo_integration_steps(rec["tree"], team.c("integration_tests", "tests/integration"),
                                         "land", str(HERE / "zone-tool")))
@@ -1945,13 +1960,15 @@ def halted(team):
 
 
 def cmd_full_suite(team, a):
-    """Run configured compile steps and repo gates, then every zone's unit tests and repo integration tests
+    """Run configured compile steps and repo gates, then zone and repo unit tests, then repo integration tests
     (class `full`), each batch only if the previous one passed. The default tier without alphallm."""
     tree = Path.cwd()
     ok, lines = run_steps(tree, compile_steps(team, tree, sorted(team.zones)), team_env(team, "unit"), concurrent=False)
     if ok:
         tested, test_lines = run_steps(tree, [step for z in sorted(team.zones)
-                                            for step in zone_tests(team, tree, z, "full")], team_env(team, "unit"))
+                                            for step in zone_tests(team, tree, z, "full")]
+                                      + repo_test_steps(tree, team.c("unit_tests", "tests/unit"), "unit", "full",
+                                                        str(HERE / "zone-tool")), team_env(team, "unit"))
         ok = tested
         lines.extend(test_lines)
     if ok:
