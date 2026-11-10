@@ -346,7 +346,7 @@ def test_stage5_record_takes_precedence_over_precut_feature_round():
                 patch.object(cl, "kong_changelog") as changelog, patch.object(cl, "now", return_value="review-time"):
             run_reviewed(team, "feat")
         assert (review(team, "feat")["state"], review(team, "feat")["by"]) == ("reviewed", "Kong")
-        changelog.assert_called_once_with(team, "feat", ["feat"])
+        changelog.assert_not_called()
         assert cl.load_feature(team, "feat")["rounds"] == rounds
 
 

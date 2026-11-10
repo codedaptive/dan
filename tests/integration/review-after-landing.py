@@ -172,24 +172,16 @@ land("finding-drop", pid, "--reason", "not real")
 ft = {x["wo"]: x for x in json.loads(land("first-time", "--json").stdout)}
 t("a dropped finding does not count (pending again)", ft["f1"]["first_time"] == "pending", ft["f1"])
 
-print("== Kong's changelog line is added after the review (condition 4)")
-(REPO / "A" / "SPEC.md")
-(ROOT / "land" / "docs").mkdir(exist_ok=True)
-docs_tree = Path(land("wo-cut", "A", "d0").stdout.strip())
-(docs_tree / "A" / "SPEC.md").write_text("# spec\n\n## Changelog\n\n### 1.0.1 -- today\n\nw1\n\n")
-sh("git add -A && git -c user.email=t@t -c user.name=l commit -qm d0", cwd=docs_tree)
-land("land", "d0")
-run()
-(ROOT / "land" / "docs" / "w1.json").write_text(json.dumps({"wo": "w1", "entry": "w1", "kong": False, "files": ["A/SPEC.md"]}))
+print("== Kong records his review and changelog line")
 (W / "ledger" / "changelog" / "w1.md").write_text("Kong: w1 sets v to 2.")
 r = land("reviewed", "w1", session="Kong")
-t("reviewed by Kong lands a docs work order", "docs-kong-w1" in r.stdout and landed("docs-kong-w1"), r.stdout + r.stderr)
 review_path = ROOT / "land" / "reviews" / "w1.json"
 review = json.loads(review_path.read_text()) if review_path.exists() else {}
-t("Kong's Stage 5 review is recorded", review.get("state") == "reviewed" and review.get("by") == "Kong", review)
-run()
-spec = subprocess.run(["git", "show", "integration:A/SPEC.md"], cwd=REPO, capture_output=True, text=True).stdout
-t("the changelog entry now carries Kong's line under the title", "w1\n\nKong: w1 sets v to 2." in spec, spec)
+t("Kong's Stage 5 review is recorded", r.returncode == 0 and review.get("state") == "reviewed" and review.get("by") == "Kong", review)
+t("review creates no docs-kong work order", not (ROOT / "land" / "wo" / "docs-kong-w1.json").exists()
+  and not landed("docs-kong-w1"), r.stdout + r.stderr)
+t("review says the changelog line is the promotion entry",
+  r.stdout.strip().endswith("; your changelog line is the entry when a promotion stamps its documents"), r.stdout + r.stderr)
 
 print("== the layer check")
 def lay(name, files):

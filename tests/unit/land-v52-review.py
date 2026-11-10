@@ -66,7 +66,7 @@ def call_reviewed(team, wo):
             cl.main([str(team.manifest), "reviewed", wo])
         except SystemExit as exc:
             raise AssertionError(f"Kong's review of {wo} was refused: {exc}") from exc
-    changelog.assert_called_once_with(team, wo, [wo])
+    changelog.assert_not_called()
 
 
 def test_review_order_and_outstanding():
@@ -140,7 +140,7 @@ def test_handoff_set_outstanding_and_next_request():
 
 
 def test_stage5_error_does_not_skip_feature_rounds():
-    team = SimpleNamespace(cfg={"review_after": {"enabled": True}}, log=Mock())
+    team = SimpleNamespace(cfg={"review_after": {"enabled": True}}, log=Mock(), manifest=Path("team.toml"))
     record = {"wo": "api", "zone": "A", "landed_commit": "landed-hash"}
     with patch.object(cl, "hand_to_review", side_effect=ValueError("handoff failed")), \
             patch.object(cl, "load_feature", return_value={"feature": "api", "landed": []}), \
