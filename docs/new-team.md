@@ -76,7 +76,7 @@ The product's Makefile (or codeteam's zone.mk defaults) must have, before lanes 
 - `make check`: a type-check, the push gate, in seconds.
 - `make zone-test-one DIR=<package>`: one package's tests, through the build queue, with a record. One call per
   port for a whole zone; a filter only for a handful.
-- `make zone-test`: the full suite, the orchestrator's merge gate.
+- `make zone-test`: the zone's whole suite (its `ZONE_TEST`), through the build queue at the `full` class by default.
 - `make warm`: what codeteam's worktree hook runs.
 - `make zone-clean`: removes the worktree's build output (codeteam's zone.mk gives it to every team; a product
   Makefile may add its own `clean`).
@@ -123,7 +123,7 @@ A new team starts on branch flow v5 (`docs/design/SPEC-branch-flow-v5.md`; as bu
   Moot uses `[land.alphallm]` for a remote tier.
 - `codeteam-land <manifest> install-hook` (integration and base change only by landing; the append-only logs merge
   by union, v5.1 §5), `alpha-install` (the
-  validation clone), `service install` (the standing queue runner).
+  validation clone), `service install` (the queue, recheck and validation runners: `queue-run`, `recheck-run`, `validate-run`).
 - No standing lane worktrees: coordinators work in `workcrews/<lane>`; every lead's tree is cut from integration.
 - The orchestrator's and designer's own edits land as `orc` work orders.
 
