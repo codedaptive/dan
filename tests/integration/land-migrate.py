@@ -30,7 +30,7 @@ def t(label, cond, detail=""):
 
 def land(*args, env=None):
     e = dict(os.environ)
-    # A landing starts alpha-run, whose land-check keeps its log under $HOME/land-check-logs: keep it here.
+    # Migrate's validation tier keeps its land-check log under HOME; keep it inside the fixture.
     e["HOME"] = str(W / "home")
     e.update(env or {})
     return subprocess.run([LAND, str(W / "team.toml"), *args], capture_output=True, text=True, env=e)
@@ -108,9 +108,9 @@ r = land("migrate", "adopt")
 t("adopt refuses when integration has a commit exchange lacks, and names it", r.returncode == 5 and
   "changelog on integration" in r.stderr, r.stderr)
 sh("git -c user.email=t@t -c user.name=t cherry-pick integration", cwd=EX)
-t("adopt refuses before exchange's tip has passed the full suite", land("migrate", "adopt").returncode == 5)
+t("adopt refuses before exchange's tip has passed the validation tier", land("migrate", "adopt").returncode == 5)
 t("--force-unchecked is refused outside the dry run", land("migrate", "adopt", "--force-unchecked").returncode == 5)
-t("check runs the full suite on exchange's tip", land("migrate", "check").returncode == 0)
+t("check runs the validation tier on exchange's tip", land("migrate", "check").returncode == 0)
 (EX / "notes.md").write_text("a docs-only commit after the passing run\n")   # the gate's rule: docs only, no suite
 sh("git add -A && git -c user.email=t@t -c user.name=t commit -qm 'notes after the check'", cwd=EX)
 t("adopt refuses while integration is checked out", land("migrate", "adopt").returncode == 5)

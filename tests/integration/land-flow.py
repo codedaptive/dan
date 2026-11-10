@@ -31,7 +31,7 @@ def t(label, cond, detail=""):
 
 def land(*args, env=None):
     e = dict(os.environ)
-    # A landing starts alpha-run, whose land-check keeps its log under $HOME/land-check-logs: keep it here.
+    # Keep child processes' home-scoped logs and state inside the fixture.
     e["HOME"] = str(W / "home")
     e.update(env or {})
     e.pop("CODETEAM_SESSION", None) if not (env and "CODETEAM_SESSION" in env) else None
