@@ -110,7 +110,8 @@ the whole process tree it starts: claude, every Bash command and every subagent.
   the answers and cases folders when they sit elsewhere. Then allows reads again of exactly `~/.rustup`
   (RUSTUP_HOME), `~/.cargo/bin` (the rustup proxies), `~/.local/share/claude/versions` (the claude binary), and
   codeteam's `zone/zone.mk`, `bin/zone-tool`, `bin/swift-test-xcode`, `zone/docs/` (what the clone's `make` reads
-  through `MAKEFILES`), plus stat (not listing) of the folders above them and of `/private/tmp`; and the run root and
+  through `MAKEFILES`), and `share/codeteam_hang.py` (imported by `zone-tool`), plus listing of `share/` and stat
+  (not listing) of the other folders above them and of `/private/tmp`; and the run root and
   run temp folder. The pseudo-terminal rule also names reads of `/dev/ptmx` and `/dev/ttys*`, which the first allow
   already gave; the terminals that existed at setup are unreadable (the last rule).
 
