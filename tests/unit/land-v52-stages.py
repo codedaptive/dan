@@ -77,7 +77,7 @@ case("docs only mixed files", lambda: cl.docs_only(["a.md", "src/a.py"], [".md",
 case("docs only empty files", lambda: cl.docs_only([], [".md"]), False)
 case("queue entry", lambda: cl.queue_entry("wo-2", "tip123", "base456", ["z", "a"], "now"),
      {"wos": ["wo-2"], "wo": "wo-2", "tip": "tip123", "base": "base456", "zones": ["a", "z"],
-      "queued": "now", "state": "waiting"})
+      "queued": "now", "state": "waiting", "review": "pending"})
 case("landing message", lambda: cl.landing_message("wo-2", "a", "one\ntwo"),
      "wo-2 (a)\n\none\ntwo\n\nWork-Order: wo-2\nZone: a\nLanded-By: codeteam land-one\n")
 

@@ -1,6 +1,12 @@
 #!/opt/homebrew/bin/python3 -u
 """codeteam-land: the API delta (h), the docs pass after landing (a), file references (e) and docs-only landings
 (Bob, 2026-11-07). A throwaway repo with one zone, A, holding Swift and Rust sources and a SPEC and INTERFACE."""
+import contextlib
+import importlib.machinery
+import importlib.util
+import io
+import shlex
+from unittest.mock import patch
 import datetime as dt
 import json
 import os
@@ -14,6 +20,10 @@ W = Path(tempfile.mkdtemp(prefix="land-docs-"))
 REPO, ROOT = W / "repo", W / "team"
 TODAY = dt.date.today().isoformat()
 fails = 0
+loader = importlib.machinery.SourceFileLoader("cl_docs", LAND)
+spec = importlib.util.spec_from_loader(loader.name, loader)
+cl = importlib.util.module_from_spec(spec)
+loader.exec_module(cl)
 
 
 def sh(cmd, cwd=REPO, check=True):
@@ -38,7 +48,14 @@ def land(*args, env=None):
                  ("GIT_COMMITTER_EMAIL", "t@t")):
         e.setdefault(k, v)
     e.update(env or {})
-    return subprocess.run([LAND, str(W / "team.toml"), *args], capture_output=True, text=True, env=e)
+    result = subprocess.run([LAND, str(W / "team.toml"), *args], capture_output=True, text=True, env=e)
+    if args[0] == "land" and result.returncode == 0:
+        row = json.loads((ROOT / "land" / "reviews" / f"{args[1]}.json").read_text())
+        for reviewer in row["reviewers"]:
+            verdict = subprocess.run([LAND, str(W / "team.toml"), "reviewed", args[1]], capture_output=True, text=True,
+                                     env=dict(e, CODETEAM_SESSION=reviewer))
+            assert verdict.returncode == 0, verdict.stdout + verdict.stderr
+    return result
 
 
 def doc(version, body="Text."):
@@ -46,6 +63,8 @@ def doc(version, body="Text."):
 
 
 def wo(name, edits, msg=None):
+    if sh("git rev-parse landing").stdout != sh("git rev-parse integration").stdout:
+        promote(stamp=False)
     tree = Path(land("wo-cut", "A", name).stdout.strip())
     for path, text in edits.items():
         (tree / path).parent.mkdir(parents=True, exist_ok=True)
@@ -60,7 +79,7 @@ def wo(name, edits, msg=None):
 
 
 def front(path):
-    text = sh(f"git show integration:{path}").stdout
+    text = sh(f"git show landing:{path}").stdout
     head = text.split("\n---", 1)[0]
     return {k.strip(): v.strip() for k, v in (l.split(":", 1) for l in head.splitlines()[1:] if ":" in l)}, text
 
@@ -68,6 +87,24 @@ def front(path):
 def run_queue(times=3):
     for _ in range(times):
         land("queue-run", "--once")
+
+
+def promote(stamp=True):
+    team = cl.Team(W / "team.toml")
+    team.cfg["docs"]["enabled"] = stamp
+    tip = sh("git rev-parse landing").stdout.strip()
+    with (ROOT / "land" / "validation-results.jsonl").open("a") as file:
+        file.write(json.dumps({"commit": tip, "result": "pass", "tests": []}) + "\n")
+    output, errors = io.StringIO(), io.StringIO()
+    # The code submits without waiting; the fixture drives the captured submission after Stage 7 returns.
+    with patch.object(cl, "spawn") as started, contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+        cl.stage7(team, tip)
+    for call in started.call_args_list:
+        command = shlex.split(call.args[0])
+        if "land" in command and command[-1].startswith("docs-stamp-"):
+            result = subprocess.run(command, capture_output=True, text=True)
+            assert result.returncode == 0, result.stdout + result.stderr
+    return subprocess.CompletedProcess(["promote"], 0, output.getvalue(), errors.getvalue())
 
 
 SWIFT = "public func open() {}\npublic func keep() {}\nfunc helper() {}\n"
@@ -80,7 +117,7 @@ for path, text in {"A/Sources/a.swift": SWIFT, "A/Sources/b.swift": "public func
                    "B/Package.swift": '.package(path: "../A")\n'}.items():
     (REPO / path).parent.mkdir(parents=True, exist_ok=True)
     (REPO / path).write_text(text)
-sh("git init -q -b main && git add -A && git -c user.email=t@t -c user.name=t commit -qm init && git branch integration")
+sh("git init -q -b main && git add -A && git -c user.email=t@t -c user.name=t commit -qm init && git branch integration && git branch landing")
 (W / "team.toml").write_text(f'''repo = "{REPO}"
 integration = "integration"
 worktree_root = "{ROOT}"
@@ -163,7 +200,7 @@ t("a Doc-Level line naming a document wins for it", level("perpath", OTHER) == "
 wo("flag", {OTHER: doc("1.0.0", "Other changed again.")})
 run_queue()
 t("land --doc-level records the same", level("flag", OTHER) == "minor", pending())
-wo("late", {"A/docs/third.md": doc("1.0.0", "Changed.")}, msg="Third: a late line\n\nDoc-Level: A/docs/third.md major")
+wo("late", {"A/docs/third.md": doc("1.0.0", "Changed."), "A/docs/new-at-promote.md": doc("1.0.0")}, msg="Third: a late line\n\nDoc-Level: A/docs/third.md major")
 run_queue()
 pf = ROOT / "land" / "docs-pending.jsonl"
 pf.write_text("".join(l + "\n" for l in pf.read_text().splitlines() if '"wo": "late"' not in l))
@@ -171,44 +208,46 @@ pf.write_text("".join(l + "\n" for l in pf.read_text().splitlines() if '"wo": "l
 print("== at promote: one stamp")
 (W / "ledger" / "changelog").mkdir(parents=True)
 (W / "ledger" / "changelog" / "add.md").write_text("- 2026-11-10 — add: write() joins the public API.\n")
-# The first promotion stamps on integration; only a passing validation of that stamp lets it reach main.
+# A stamp is submitted from proven integration, lands separately, and reaches base at the next promote.
 for _ in range(2):
     with (ROOT / "land" / "validation-results.jsonl").open("a") as f:
-        f.write(json.dumps({"time": "now", "commit": sh("git rev-parse integration").stdout.strip(),
+        f.write(json.dumps({"time": "now", "commit": sh("git rev-parse landing").stdout.strip(),
                             "result": "pass", "seconds": 1,
                             "tests": [{"name": "suite", "result": "pass", "seconds": 1}]}) + "\n")
-    r = land("promote")
+    r = promote()
+    run_queue()
 t("promote stamps and promotes", r.returncode == 0 and "promoted" in r.stdout, r.stdout + r.stderr)
 main = lambda f: sh(f"git show main:{f}").stdout
 ver = lambda f: main(f).split("version: ", 1)[1].splitlines()[0]
 t("SPEC and INTERFACE go to one MAJOR from the versions at the last promotion, once (1.2.0 and 1.3.0 -> 2.0.0)",
   ver(SPEC) == "2.0.0" == ver(IFACE), (ver(SPEC), ver(IFACE)))
 t("their date is today", f"date: {TODAY}" in main(SPEC))
-t("a document already at the number its stated level gives is left (3.0.0, set by hand; MAJOR stated)", ver(GUIDE) == "3.0.0", ver(GUIDE))
+t("a stated MAJOR is applied to the version at the preceding promotion (3.0.0 -> 4.0.0)", ver(GUIDE) == "4.0.0", ver(GUIDE))
 t("a level stated by a work order with no recorded row (landed before the tool) is honoured (1.0.0 -> 2.0.0)",
   ver("A/docs/third.md") == "2.0.0", ver("A/docs/third.md"))
-t("a document that is new since the last promotion keeps the version it came with", ver(OTHER) == "1.0.0", ver(OTHER))
+t("a document that is new since the last promotion keeps the version it came with", ver("A/docs/new-at-promote.md") == "1.0.0", ver("A/docs/new-at-promote.md"))
 log = main("docs/reference/A_CHANGELOG.md")
 t("the zone's changelog file has one heading for the promotion with each work order's entry",
   log.count(f"## 2.0.0 -- {TODAY}") == 1 and "- ifaceonly: Interface: say what open returns" in log and "- rm: " in log, log[-600:])
 t("Kong's line is the entry when he has written one", "add: write() joins the public API." in log and "- add: add" not in log, log[-600:])
 t("the documents keep no Changelog section; the old entries moved to the file",
   "## Changelog" not in main(SPEC) and "Earlier entries, moved from A_SPEC.md" in log and "Old entry." in log, main(SPEC)[-200:])
-t("the stamp is one docs work order on integration, and main is at it",
+t("the stamp lands separately and a later promotion copies it to integration and main",
   sh("git log --first-parent --format=%s integration").stdout.count("docs-stamp-") == 1
   and sh("git rev-parse main").stdout == sh("git rev-parse integration").stdout)
 t("nothing is left pending", pending() == [], pending())
-r = land("promote")
+r = promote()
 t("a second promote with nothing owed makes no stamp", sh("git log --first-parent --format=%s integration").stdout.count("docs-stamp-") == 1, r.stdout + r.stderr)
 wo("guide2", {GUIDE: main(GUIDE).replace("And the guide again.", "A later change.")})
 run_queue()
 for _ in range(2):
     with (ROOT / "land" / "validation-results.jsonl").open("a") as f:
-        f.write(json.dumps({"time": "now", "commit": sh("git rev-parse integration").stdout.strip(),
+        f.write(json.dumps({"time": "now", "commit": sh("git rev-parse landing").stdout.strip(),
                             "result": "pass", "seconds": 1,
                             "tests": [{"name": "suite", "result": "pass", "seconds": 1}]}) + "\n")
-    land("promote")
-t("the next promotion bumps from the version at the last one (3.0.0 -> 3.0.1)", ver(GUIDE) == "3.0.1", ver(GUIDE))
+    promote()
+    run_queue()
+t("the next promotion bumps from the version at the last one (4.0.0 -> 4.0.1)", ver(GUIDE) == "4.0.1", ver(GUIDE))
 dep = ROOT / "workcrews" / "B" / "ledger" / "reports" / "dependency-changes.md"
 t("a zone that depends on the changed SPEC or INTERFACE and has no open work order gets a line in its ledger",
   dep.exists() and "A changed docs/reference/A_INTERFACE.md" in dep.read_text() and "ifaceonly" in dep.read_text(),

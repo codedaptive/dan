@@ -1,5 +1,5 @@
 #!/opt/homebrew/bin/python3 -u
-"""Review after landing (Bob, 2026-11-09): a work order is checked before queueing; a feature is reviewed once after it lands;
+"""Review before landing; Nagatha writes feature tests after landing;
 findings name work orders and come back as fix-forward requests. A
 throwaway repo, a stand-in codegraph."""
 import json
@@ -67,13 +67,26 @@ def landed(name):
 
 
 def run():
-    land("queue-run", "--once")
+    for p in (ROOT / "land" / "queue").glob("*.json"):
+        for wo in json.loads(p.read_text())["wos"]:
+            row = json.loads((ROOT / "land" / "reviews" / f"{wo}.json").read_text())
+            for reviewer, state in row["reviewers"].items():
+                if state == "pending":
+                    result = land("reviewed", wo, session=reviewer)
+                    assert result.returncode == 0, result.stdout + result.stderr
+    result = land("queue-run", "--once")
+    assert result.returncode == 0, result.stdout + result.stderr
+    tip = sh("git rev-parse landing").stdout.strip()
+    with (ROOT / "land" / "validation-results.jsonl").open("a") as file:
+        file.write(json.dumps({"commit": tip, "result": "pass", "tests": []}) + "\n")
+    result = land("promote", tip)
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 REPO.mkdir()
 (REPO / "A").mkdir()
 (REPO / "A" / "v.py").write_text("1\n")
-sh("git init -q -b main && git add -A && git -c user.email=t@t -c user.name=t commit -qm init && git branch integration")
+sh("git init -q -b main && git add -A && git -c user.email=t@t -c user.name=t commit -qm init && git branch integration && git branch landing")
 (W / "ledger" / "changelog").mkdir(parents=True)
 (W / "team.toml").write_text(f'''repo = "{REPO}"
 integration = "integration"
@@ -90,6 +103,7 @@ name = "Nagatha"
 order = ["A/libs", "A/kits"]
 [land]
 check = ""
+seed_index = false
 test = "true"
 gates = ""
 guard_ledger = "{W / 'ledger'}"
@@ -98,23 +112,26 @@ bob_notify = "true"
 ''')
 land("install-hook")
 
-print("== an ordinary work order is checked, landed and reviewed after")
+print("== an ordinary work order is checked and reviewed before landing")
 r = wo("w1", "A/v.py", "2\n")
-t("land reports the passing integration check", r.returncode == 0 and "integration check passed" in r.stdout, r.stdout + r.stderr)
+t("land reports the passing integration check", r.returncode == 0 and "Stage 2 passed" in r.stdout, r.stdout + r.stderr)
+land("queue-run", "--once")
+t("a pending verdict keeps it off landing", not landed("w1"), land("queue").stdout)
 run()
-t("it landed with no verdict", landed("w1"), land("queue").stdout)
+t("it lands after the clean Stage 3 verdict", landed("w1"), land("queue").stdout)
 row = [json.loads(x) for x in (ROOT / "land" / "landed.log").read_text().splitlines() if '"hash"' in x][-1]
-t("landed.log records review after and its feature (itself)",
-  row["review"] == "after" and row["feature"] == "w1", row)
+t("landed.log records review before and its feature (itself)",
+  row["review"] == "before" and row["feature"] == "w1", row)
 n = notes()
-t("Perkins and Nagatha are asked for the feature round, not Kong",
-  all(f"REQUEST {o} Review after landing" in n and "feature w1 round 1" in n for o in ("Perkins", "Nagatha"))
+t("Nagatha alone is asked for the feature round",
+  "REQUEST Nagatha Review after landing" in n and "feature w1 round 1" in n
+  and "REQUEST Perkins Review after landing" not in n
   and "REQUEST Kong Review after landing" not in n, n[-600:])
-kn = [line for line in n.splitlines() if "REQUEST Kong Stage 5 review" in line]
-t("Kong gets one Stage 5 request for w1's own changes",
-  len(kn) == 1 and "w1" in kn[0] and "refs/landed/w1" in kn[0] and " show " not in kn[0], kn)
+kn = [line for line in n.splitlines() if "REQUEST Kong Stage 3 review" in line]
+t("Kong gets one Stage 3 request for w1's own changes",
+  len(kn) == 1 and "w1" in kn[0] and "--not refs/heads/landing refs/heads/integration" in kn[0] and " show " not in kn[0], kn)
 t("Nagatha's request names the layer check", "layers" in n.split("REQUEST Nagatha", 1)[-1].split("\n")[0])
-t("no review before landing was asked (v5.1's 'Landing review')", "Landing review w1" not in n)
+t("security review is not requested without security_paths", "REQUEST Perkins Stage 3" not in n)
 
 print("== a tagged feature is reviewed when its last work order lands")
 wo("f1", "A/f1.py", tag=("--feature", "feat-x"))
@@ -181,11 +198,10 @@ print("== Kong records his review and changelog line")
 r = land("reviewed", "w1", session="Kong")
 review_path = ROOT / "land" / "reviews" / "w1.json"
 review = json.loads(review_path.read_text()) if review_path.exists() else {}
-t("Kong's Stage 5 review is recorded", r.returncode == 0 and review.get("state") == "reviewed" and review.get("by") == "Kong", review)
+t("Kong's Stage 3 review remains recorded; a duplicate is refused", r.returncode == 5 and review.get("state") == "land" and review.get("reviewers") == {"Kong": "pass"}, review)
 t("review creates no docs-kong work order", not (ROOT / "land" / "wo" / "docs-kong-w1.json").exists()
   and not landed("docs-kong-w1"), r.stdout + r.stderr)
-t("review says the changelog line is the promotion entry",
-  r.stdout.strip().endswith("; your changelog line is the entry when a promotion stamps its documents"), r.stdout + r.stderr)
+t("the duplicate verdict names Stage 3 and does not requeue", "Stage 3" in r.stderr and land("queue").stdout.strip() == "queue empty", r.stdout + r.stderr)
 
 print("== the layer check")
 def lay(name, files):

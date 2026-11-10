@@ -1,5 +1,5 @@
 #!/opt/homebrew/bin/python3 -u
-"""Isolated landing decisions: checked entries, no review prerequisite, and unlimited waits."""
+"""Isolated landing decisions: reviewed entries, prelanding review, and unlimited waits."""
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -39,16 +39,16 @@ def test_runner_waits_for_every_job_without_a_limit() -> None:
         job.terminate.assert_not_called()
 
 
-def test_queue_skips_held_entries_and_needs_no_review() -> None:
+def test_queue_skips_held_and_pending_entries() -> None:
     with tempfile.TemporaryDirectory(prefix="land-ready-unit-") as tmp:
         directory = Path(tmp)
         (directory / "queue").mkdir()
-        for filename, wo, hold in (("03-new.json", "new", False), ("01-held.json", "held", True),
+        for filename, wo, hold in (("00-pending.json", "pending", False), ("03-new.json", "new", False), ("01-held.json", "held", True),
                                    ("02-old.json", "old", False)):
-            (directory / "queue" / filename).write_text(json.dumps({"wo": wo, "wos": [wo], "hold": hold}))
+            (directory / "queue" / filename).write_text(json.dumps({"wo": wo, "wos": [wo], "hold": hold, "review": "pending" if wo == "pending" else "land"}))
         team = SimpleNamespace(dir=directory, repo=Path("repo"))
         with contextlib.ExitStack() as stack:
-            for name in ("prune_queue", "features_due", "reviews_due", "clean_idle"):
+            for name in ("prune_queue", "features_due", "clean_idle"):
                 stack.enter_context(patch.object(cl, name))
             watch = stack.enter_context(patch.object(cl, "results_watch", create=True))
             stack.enter_context(patch.object(cl, "halted", return_value=False))
@@ -62,9 +62,9 @@ def test_queue_skips_held_entries_and_needs_no_review() -> None:
 def test_queue_runner_merges_one_entry_at_a_time_until_idle() -> None:
     team = SimpleNamespace(c=lambda key, default: default, dir=Path(tempfile.mkdtemp()), repo=Path("repo"))   # no restart marker
     first, second = Mock(), Mock()
-    first.read_text.return_value = second.read_text.return_value = '{}'
+    first.read_text.return_value = second.read_text.return_value = '{"review": "land"}'
     with contextlib.ExitStack() as stack:
-        for name in ("prune_queue", "features_due", "reviews_due", "clean_idle"):
+        for name in ("prune_queue", "features_due", "clean_idle"):
             stack.enter_context(patch.object(cl, name))
         stack.enter_context(patch.object(cl, "results_watch", create=True))
         stack.enter_context(patch.object(cl, "halted", return_value=False))
@@ -83,31 +83,33 @@ def test_queue_runner_merges_one_entry_at_a_time_until_idle() -> None:
         idle.assert_called_once_with(15)
 
 
-def test_public_api_and_security_changes_queue_without_review() -> None:
+def test_public_api_and_security_changes_queue_for_review() -> None:
     with tempfile.TemporaryDirectory(prefix="land-submit-unit-") as tmp:
         directory = Path(tmp)
         (directory / "queue").mkdir()
+        (directory / "reviews").mkdir()
         rec = {"wo": "api", "zone": "orc", "tree": "tree"}
-        team = SimpleNamespace(dir=directory, repo=Path("repo"), integration="integration", wo=lambda wo: rec,
-                               zones={}, c=lambda key, default: default, save_wo=Mock(), notify=Mock())
+        team = SimpleNamespace(dir=directory, repo=Path("repo"), integration="integration", landing="landing", m={"assistants": [{"name": "Perkins"}]}, cfg={}, manifest=Path("team.toml"), wo=lambda wo: rec,
+                               zones={}, c=lambda key, default: ["A/auth/*"] if key == "security_paths" else default, save_wo=Mock(), notify=Mock())
         with contextlib.ExitStack() as stack:
             collaborators = {"entry_path": None, "check_work_order": ["A/auth/store.rs"], "current_units": True,
                              "changed_files": ["A/auth/store.rs"], "reach": ["A", "B"],
                              "check_integration": ["A", "B"], "interface_changes": {"open": ["B"]},
                              "api_delta": {"removed": ["fn open"], "changed": [], "added": []},
-                             "out": "tip", "now": "queued-time", "tag_wo": None,
+                             "now": "queued-time", "tag_wo": None,
                              "git": SimpleNamespace(returncode=0)}
             for name, result in collaborators.items():
                 stack.enter_context(patch.object(cl, name, return_value=result))
+            stack.enter_context(patch.object(cl, "out", side_effect=lambda repo, *a: "A/auth/store.rs" if a[0] == "diff-tree" else "tip"))
             stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
             cl.cmd_land(team, SimpleNamespace(wo="api", with_=[], untested=False))
         entry = json.loads(next((directory / "queue").iterdir()).read_text())
         assert entry == {"wos": ["api"], "wo": "api", "tip": "tip", "base": "tip", "zones": ["A", "B"],
-                         "queued": "queued-time", "state": "waiting"}
+                         "queued": "queued-time", "state": "waiting", "review": "pending"}
         assert rec["api"]["removed"] == ["fn open"]
         assert not {"blocking", "perkins", "review"} & rec.keys()
-        assert [call.args[1] for call in team.notify.call_args_list] == ["NOTE"]
-        assert team.notify.call_args.args[0] == "Coord-B"
+        assert [call.args[1] for call in team.notify.call_args_list] == ["NOTE", "REQUEST", "REQUEST"]
+        assert [call.args[0] for call in team.notify.call_args_list] == ["Coord-B", "Kong", "Perkins"]
 
 
 def test_feature_records_review_after() -> None:
@@ -115,10 +117,10 @@ def test_feature_records_review_after() -> None:
     rec = {"wo": "api", "zone": "A", "landed_commit": "landed-hash"}
     with patch.object(cl, "load_feature", return_value={"feature": "api", "landed": []}), \
             patch.object(cl, "save_feature") as save, patch.object(cl, "features_due"), \
-            patch.object(cl, "now", return_value="landed-time"), patch.object(cl, "hand_to_review"):
+            patch.object(cl, "now", return_value="landed-time"):
         cl.after_landing(team, [rec])
     assert save.call_args.args[1]["landed"] == [{"wo": "api", "zone": "A", "hash": "landed-hash",
-                                                "time": "landed-time", "review": "after"}]
+                                                "time": "landed-time", "review": "before"}]
 
 
 def test_team_environment_does_not_inherit_test_time_limits() -> None:
@@ -220,11 +222,11 @@ def test_landing_consumes_entry_before_failed_cleanup_and_finishes() -> None:
     with tempfile.TemporaryDirectory(prefix="land-cleanup-unit-") as tmp:
         directory = Path(tmp)
         entry_path = directory / "entry.json"
-        entry_path.write_text(json.dumps({"wo": "work", "tip": "checked-tip", "base": "base", "zones": ["A"]}))
+        entry_path.write_text(json.dumps({"wo": "work", "tip": "checked-tip", "base": "base", "zones": ["A"], "review": "land"}))
         record_path = directory / "work.json"
         record_path.write_text("{}")
         rec = {"wo": "work", "zone": "A", "tree": "tree", "branch": "wo/A/work"}
-        team = SimpleNamespace(repo=Path("repo"), dir=directory, integration="integration", zones={"A": ["A"]},
+        team = SimpleNamespace(repo=Path("repo"), dir=directory, integration="integration", landing="landing", lab=False, zones={"A": ["A"]},
                                wo=lambda wo: rec, wo_file=lambda wo: record_path, save_wo=Mock(), log=Mock(),
                                c=lambda key, default: default)
         calls = []
@@ -243,11 +245,12 @@ def test_landing_consumes_entry_before_failed_cleanup_and_finishes() -> None:
 
         def move(team, tip, old):
             assert entry_path.exists()
-            assert (tip, old) == ("landed-merge", "old-integration")
+            assert (tip, old) == ("landed-merge", "old-landing")
+            return True
 
         with patch.object(cl, "integration_holders", return_value=[]), \
-                patch.object(cl, "out", side_effect=["old-integration", "own commits"]), \
-                patch.object(cl, "git", side_effect=git), patch.object(cl, "move_integration", side_effect=move), \
+                patch.object(cl, "out", side_effect=["old-landing", "own commits"]), \
+                patch.object(cl, "git", side_effect=git), patch.object(cl, "move_landing", side_effect=move), \
                 patch.object(cl, "intervening_landings", return_value=[]), \
                 patch.object(cl, "landing_bookkeeping") as bookkeeping, \
                 patch.object(cl, "now", return_value="landed-time"), contextlib.redirect_stdout(io.StringIO()):
@@ -288,10 +291,10 @@ def test_current_units_requires_all_scheduled_records() -> None:
 
 
 def test_entry_current_requires_all_stage_two_fields() -> None:
-    checked = {"wo": "work", "tip": "tip", "base": "base", "zones": []}
+    checked = {"wo": "work", "tip": "tip", "base": "base", "zones": [], "review": "land"}
     assert cl.entry_current(checked) is True
     assert cl.entry_current({"wos": ["work"], "queued": "queued-time", "state": "waiting"}) is False
-    for missing in ("wo", "tip", "base", "zones"):
+    for missing in ("wo", "tip", "base", "zones", "review"):
         assert cl.entry_current({key: value for key, value in checked.items() if key != missing}) is False, missing
 
 
@@ -307,7 +310,7 @@ def test_prune_moves_unchecked_entries_and_sends_one_note() -> None:
             (directory / "queue" / filename).write_text(json.dumps(
                 {"wos": [wo], "queued": "queued-time", "state": "waiting"}))
         current = directory / "queue" / "03-checked.json"
-        current.write_text(json.dumps({"wos": ["checked"], "wo": "checked", "tip": "tip", "base": "base", "zones": []}))
+        current.write_text(json.dumps({"wos": ["checked"], "wo": "checked", "tip": "tip", "base": "base", "zones": [], "review": "land"}))
         team = SimpleNamespace(dir=directory, wo_file=lambda wo: directory / "wo" / f"{wo}.json",
                                c=lambda key, default=None: default, notify=Mock())
         cl.prune_queue(team)
@@ -317,8 +320,8 @@ def test_prune_moves_unchecked_entries_and_sends_one_note() -> None:
         recipient, kind, text = team.notify.call_args.args
         assert (recipient, kind) == ("orc", "NOTE")
         assert "old-a" in text and "old-b" in text
-        assert "run `land` again" in text and "Stage 2" in text and "integration check" in text
-        assert "never ran" in text and str(directory / "queue-stale") in text
+        assert "run `land` again" in text and "Stage 2" in text and "Stage 3" in text
+        assert "no current record" in text and str(directory / "queue-stale") in text
 
 
 def test_land_entry_refuses_unchecked_entry_before_record_or_git() -> None:
@@ -336,7 +339,7 @@ def test_land_entry_refuses_unchecked_entry_before_record_or_git() -> None:
         git.assert_not_called()
         assert not entry.exists()
         assert (directory / "queue-stale" / "old.json").is_file()
-        assert stderr.getvalue() == "old.json: a queue entry from before v5.2 (no wo/tip/base/zones); run land again for old\n"
+        assert stderr.getvalue() == "old.json: a queue entry without current Stage 2/3 records; run land again for old\n"
 
 
 def test_land_entry_refuses_even_when_set_aside_fails() -> None:
@@ -351,7 +354,7 @@ def test_land_entry_refuses_even_when_set_aside_fails() -> None:
         with patch.object(cl, "git", side_effect=AssertionError("must not use git")) as git, \
                 contextlib.redirect_stderr(stderr):
             assert cl.land_entry(team, entry) == 5
-        assert "before v5.2" in stderr.getvalue()
+        assert "without current Stage 2/3 records" in stderr.getvalue()
         assert entry.is_file()
         assert (directory / "queue-stale").read_text() == "blocked"
         team.wo.assert_not_called()
@@ -393,11 +396,11 @@ def test_queue_runner_prunes_unchecked_entry_before_checked_entry() -> None:
         (directory / "queue" / "01-old.json").write_text(json.dumps(
             {"wos": ["old"], "queued": "queued-time", "state": "waiting"}))
         current = directory / "queue" / "02-new.json"
-        current.write_text(json.dumps({"wos": ["new"], "wo": "new", "tip": "tip", "base": "base", "zones": []}))
+        current.write_text(json.dumps({"wos": ["new"], "wo": "new", "tip": "tip", "base": "base", "zones": [], "review": "land"}))
         team = SimpleNamespace(dir=directory, wo_file=lambda wo: directory / "wo" / f"{wo}.json",
                                c=lambda key, default=None: default, notify=Mock(), repo=Path("repo"))
         with contextlib.ExitStack() as stack:
-            for name in ("features_due", "reviews_due", "clean_idle"):
+            for name in ("features_due", "clean_idle"):
                 stack.enter_context(patch.object(cl, name))
             stack.enter_context(patch.object(cl, "results_watch", create=True))
             stack.enter_context(patch.object(cl, "halted", return_value=False))
@@ -429,9 +432,9 @@ def test_prune_unchecked_entries_ignores_notification_failure() -> None:
 def test_queue_runner_polls_after_refused_entry() -> None:
     team = SimpleNamespace(c=lambda key, default: default, dir=Path(tempfile.mkdtemp()), repo=Path("repo"))   # no restart marker
     entry = Mock()
-    entry.read_text.return_value = '{"wos": ["old"], "queued": "queued-time", "state": "waiting"}'
+    entry.read_text.return_value = '{"wos": ["old"], "queued": "queued-time", "state": "waiting", "review": "land"}'
     with contextlib.ExitStack() as stack:
-        for name in ("prune_queue", "features_due", "reviews_due", "clean_idle"):
+        for name in ("prune_queue", "features_due", "clean_idle"):
             stack.enter_context(patch.object(cl, name))
         stack.enter_context(patch.object(cl, "results_watch", create=True))
         stack.enter_context(patch.object(cl, "halted", return_value=False))
@@ -453,8 +456,8 @@ def test_queue_runner_polls_after_refused_entry() -> None:
 
 failed = 0
 for test in (test_alpha_suite_has_no_runtime_limit, test_runner_waits_for_every_job_without_a_limit,
-             test_queue_skips_held_entries_and_needs_no_review, test_queue_runner_merges_one_entry_at_a_time_until_idle,
-             test_public_api_and_security_changes_queue_without_review, test_feature_records_review_after,
+             test_queue_skips_held_and_pending_entries, test_queue_runner_merges_one_entry_at_a_time_until_idle,
+             test_public_api_and_security_changes_queue_for_review, test_feature_records_review_after,
              test_team_environment_does_not_inherit_test_time_limits, test_hung_job_fails_even_with_a_success_exit,
              test_units_pass_requires_all_zero_codes, test_manifest_environment_keeps_both_explicit_test_flags,
              test_revert_mainline_is_used_only_for_two_parents, test_lane_record_keys,

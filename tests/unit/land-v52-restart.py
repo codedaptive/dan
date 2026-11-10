@@ -118,10 +118,12 @@ def test_other_checkout_is_not_own():
 def stage7_setup(team, already=False):
     def git(repo, *args, **kwargs):
         if args[:2] == ("merge-base", "--is-ancestor"):
-            return SimpleNamespace(returncode=0 if args[-1] == "integration" or already else 1, stdout="", stderr="")
+            return SimpleNamespace(returncode=0 if args[-1] == "landing" or args[-2] == args[-1] or already else 1, stdout="", stderr="")
         return SimpleNamespace(returncode=0, stdout="", stderr="")
     def out(repo, *args):
-        return "main" if args[:2] == ("rev-parse", "--abbrev-ref") else OLD
+        if args[:2] == ("rev-parse", "--abbrev-ref"): return "main"
+        if args[0] == "diff": return ""
+        return TIP if already else OLD
     return git, out
 
 
@@ -520,7 +522,7 @@ def runner_waited_case(command, requested_ts, expected):
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp))
         entry = team.dir / "queue" / "feature.json"
-        entry.write_text(json.dumps({"wo": "feature", "wos": ["feature"], "tip": TIP, "base": OLD, "zones": []}))
+        entry.write_text(json.dumps({"wo": "feature", "wos": ["feature"], "tip": TIP, "base": OLD, "zones": [], "review": "land"}))
         def job(*args):
             marker(team, command, requested_ts)
             if command == "validate-run":
@@ -555,7 +557,7 @@ for command in RUNNERS:
         runner_no_marker_case(command)
     no_marker_test.__name__ = f"test_{name}_without_marker_continues"
     globals()[no_marker_test.__name__] = no_marker_test
-    waited = {"queue-run": "Stage 3 landing of feature", "recheck-run": "Stage 4 recheck of feature at M 0123456789",
+    waited = {"queue-run": "Stage 4 landing of feature", "recheck-run": "Stage 5 recheck of feature at M 0123456789",
               "validate-run": "Stage 6 validation at 0123456789"}[command]
     for requested_ts, expected, suffix in ((101, waited, "waited"), (99, "it had no job running", "not_waited")):
         def waited_test(command=command, requested_ts=requested_ts, expected=expected):
