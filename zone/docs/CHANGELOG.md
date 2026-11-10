@@ -2,6 +2,7 @@
 
 One line per accepted change: date and one sentence.
 
+2026-11-10 `share/codeteam_launchd.py` holds the bounded launchd bootout wait (up to 100 prints 0.2 s apart, none after the last) and the one bootstrap retry after 2 s, as separately callable steps and a combined `reinstall`, for bin/codeteam-land, bin/codeteam-watchdog and v2's herdr to switch to; no caller uses it yet (Orc #3650, D327/D328; test `zone/tests/test_launchd.py`).
 2026-11-10 `zone-test-enospc.sh` case 5 captures and checks the nested HUNG stderr marker without leaking it into Stage 2's output (Orc #3464, v5.2).
 2026-11-10 Zone tests that run nested make, zone-tool or queue children keep GROUP and CODETEAM_TEST_GROUP from those children (`export -n`), so a Stage 2 integration run's children write their records under their own keys (Orc #3400, v5.2).
 2026-11-10 `zone-tool job submit` and `codeteam-slot` no longer read `codeteam-class` from the tree's git dir: a submitted job's class is the `--class` asked for and a slot job's class is `dev` (Orc #3351, v5.2; test `zone/tests/test_drop_tree_class.py`).
