@@ -109,7 +109,7 @@ def test_feature_records_review_after() -> None:
     rec = {"wo": "api", "zone": "A", "landed_commit": "landed-hash"}
     with patch.object(cl, "load_feature", return_value={"feature": "api", "landed": []}), \
             patch.object(cl, "save_feature") as save, patch.object(cl, "features_due"), \
-            patch.object(cl, "now", return_value="landed-time"):
+            patch.object(cl, "now", return_value="landed-time"), patch.object(cl, "hand_to_review"):
         cl.after_landing(team, [rec])
     assert save.call_args.args[1]["landed"] == [{"wo": "api", "zone": "A", "hash": "landed-hash",
                                                 "time": "landed-time", "review": "after"}]
