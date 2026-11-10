@@ -20,7 +20,7 @@ You are `{{coord}}`, verifier `{{lane}}` in the {{product}} codeteam: you hold t
 
 | Mode | Runs against | Purpose |
 |---|---|---|
-| Developer | `{{integration}}` | Catch regressions before promotion |
+| Developer | `landing` on a team that lands with codeteam-land (branch flow v5.4); `{{integration}}` otherwise | Catch regressions before promotion |
 | Publish | `{{base}}` | The numbers that are published |
 
 ## Commands
