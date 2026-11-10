@@ -1,7 +1,8 @@
 #!/opt/homebrew/bin/python3
 """codeteam-watchdog: outside every loop, so a dead or stuck loop is seen (problem 15: on 11-04 a loop hung 4 h at an
 ssh prompt and the patrol, which runs inside the loop, saw nothing). Run by launchd every 5 minutes
-(`codeteam-watchdog install`). For each team that is up (team/v2/up, no team/v2/down, no team/HALTED): a loop heartbeat
+(`codeteam-watchdog install`, which waits for unload before reinstalling and exits non-zero on failure).
+For each team that is up (team/v2/up, no team/v2/down, no team/HALTED): a loop heartbeat
 older than 10 minutes, or a landing queue, recheck or validation runner that launchd shows as not running, is told
 to Bob once per episode (a herdr notice), and a missing loop is started again (codeteam2 ensure-loop)."""
 import json
@@ -262,6 +263,29 @@ def check():
     sweep_disk()
 
 
+def launchd_reinstall(label: str, plist: Path, uid: int, run=None, sleep=None,
+                      wait_s: float = 20.0, poll_s: float = 0.2, retry_s: float = 2.0) -> str | None:
+    run = run or subprocess.run
+    sleep = sleep or time.sleep
+    # Bootout is asynchronous; an immediate bootstrap fails with "5: Input/output error" (seen 2026-11-10).
+    run(["launchctl", "bootout", f"gui/{uid}/{label}"], capture_output=True)
+    polls = round(wait_s / poll_s)
+    for attempt in range(polls):
+        if run(["launchctl", "print", f"gui/{uid}/{label}"], capture_output=True).returncode:
+            break
+        if attempt + 1 < polls:
+            sleep(poll_s)
+    else:
+        return f"still loaded {wait_s:g} s after bootout; not reinstalled"
+    result = run(["launchctl", "bootstrap", f"gui/{uid}", str(plist)], capture_output=True, text=True)
+    if result.returncode:
+        sleep(retry_s)
+        result = run(["launchctl", "bootstrap", f"gui/{uid}", str(plist)], capture_output=True, text=True)
+    if result.returncode:
+        return f"launchctl bootstrap failed: {result.stderr.strip()}"
+    return None
+
+
 def install():
     plist = Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist"
     log = HERE.parent / "run" / "watchdog.log"
@@ -277,10 +301,11 @@ def install():
 <key>EnvironmentVariables</key><dict><key>PATH</key><string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string></dict>
 </dict></plist>
 """)
-    uid = os.getuid()
-    subprocess.run(["launchctl", "bootout", f"gui/{uid}/{LABEL}"], capture_output=True)
-    r = subprocess.run(["launchctl", "bootstrap", f"gui/{uid}", str(plist)], capture_output=True, text=True)
-    print(f"installed {LABEL}" if r.returncode == 0 else f"launchctl bootstrap failed: {r.stderr.strip()}")
+    reason = launchd_reinstall(LABEL, plist, os.getuid())
+    if reason is not None:
+        print(f"{LABEL} not installed: {reason}", file=sys.stderr)
+        sys.exit(1)
+    print(f"installed {LABEL}")
 
 
 if __name__ == "__main__":
