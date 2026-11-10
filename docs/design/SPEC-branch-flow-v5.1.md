@@ -94,10 +94,15 @@ queued tests however long), and `TMPDIR=<root>/land/tmp/` like an agent's scratc
 - a zone with no test folder runs nothing; so does a lane with `path = "."` and no `owns` (the whole repo), whose
   gate is then the type check and the repo gates (D246).
 
-A gate step past `[land] step_timeout_s` (7200) is killed and fails the gate (D247).
+The type check and each repo gate are bounded by `[land] step_timeout_s` (7200); a step past it is killed and fails
+the gate (D247). The zones' tests share `[land] tests_timeout_s` (900, all zones together). A zone's test run that a
+time limit ends (that limit, zone-tool's TIMEOUT or its idle watch) with no failing test recorded is UNFINISHED, not
+FAIL: the landing goes on without it, its tree's leftover build-queue jobs are cancelled, and the orchestrator is told
+once a day per set of zones to move those tests to the integration or validation group. A test that gave a wrong
+answer still fails (D285).
 
 A step that exits non-zero still passes when its output names zone-test records and all of them passed: PASS in the
-output and in each record file, with only blank lines after the last record. A step killed at `step_timeout_s` never
+output and in each record file, with only blank lines after the last record. A step killed at a time limit never
 passes this way. This is the fix for codegraph's gate, which at load ~100 marked zones FAIL whose test runs had each
 ended PASS with a record (D253, D255).
 
@@ -343,7 +348,7 @@ A new team starts on v5 (`docs/new-team.md` §10a): no migrate.
 
 `[land]`: `enabled`, `integration`, `check`, `gates`, `test`, `prepare`, `prepare_key`, `batch_max`, `poll_s`,
 `review_timeout_min`, `idle_hours`, `interface`, `interface_timeout_s`, `codegraph`, `seed_index`,
-`docs_only_suffixes`, `step_timeout_s`, `reach` (`direct`, or `chain`: §5), `allow_committers`, `guard_base`, `guard_ledger`, `revert_pattern`, `kong`, `orchestrator`,
+`docs_only_suffixes`, `step_timeout_s`, `tests_timeout_s`, `reach` (`direct`, or `chain`: §5), `allow_committers`, `guard_base`, `guard_ledger`, `revert_pattern`, `kong`, `orchestrator`,
 `notify`, `bob_notify`.
 `[land.docs]`: `enabled`, `after`.  `[land.validate]` / `[land.alphallm]`: `local`, `host`, `path`, `suite`,
 `toolchain`, `keep`, `slow_ms`, `remote_env`, `timeout_s`.  `[land.contracts]`: `"<path or glob>" = ["<zone>", ...]`
@@ -401,3 +406,4 @@ Lanes: `path`, `owns`, `test`. Elsewhere: `[root_links]`, `[env]`, `mode`, `base
 | an untagged work order is a feature of one; a tagged feature waits for `feature-done` or 4 h after its last landing | a feature named at wo-cut (the worktree hook has none) | 272 |
 | the gate tests the changed zones and their direct dependents only (Bob) | every path dependency followed through; CodeGraph callers per file | 277 |
 | three kinds of test; the landing check runs the unit group only; integration and validation off the working machine, fixed forward (Bob) | every test of a reached zone in the gate; a timed check for slow tests at landing (work order slow-tests, withdrawn) | 281 |
+| a zone's test run ended by a time limit with no failing test is unfinished, not a failure; the zones' tests get 15 minutes in all (Bob) | a slow test fails the gate and goes back to a coder; judging by the machine's load | 285 |
