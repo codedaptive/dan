@@ -146,11 +146,11 @@ def log(result, why=""):
         pass
 
 
-# The zone-discipline rule's exception (ZONE-ONLY), which the guard allows (lane_walls' owns_doc). Left
-# out of the notice, coders refused their own zone's SPEC and INTERFACE edits (2026-10-24). It names
-# every OWNED_DOC_DIRS folder: docs/internal/reference joined docs/reference and docs/_public (Q-8);
-# tests/zone-guard.sh (cli's) pins this text too and is re-pinned to it (REQUEST #947). rule_text adds it
-# to the two zoned notices only, not to the walls() notice.
+# The zoned notices name the documentation exception so agents know they may edit
+# their zone's own SPEC and INTERFACE. lane_walls.owns_doc enforces the exception;
+# rule_text omits it from the whole-repo walls notice. tests/zone-guard.sh (also pinned by the cli
+# lane), zone/tests/zone-guard-doc-exception.sh and zone/tests/zone-guard-moot-owns.sh pin this
+# phrase: a change to it is a change to all three.
 DOC_EXCEPTION = (", plus your zone's own SPEC and INTERFACE in `docs/reference` or "
                  "`docs/internal/reference` and their `docs/_public` copies")
 
@@ -168,9 +168,11 @@ def rule_text():
                 "only what is there" + DOC_EXCEPTION + ". When other code needs a change, say so in your report (the lane sends "
                 f"{ORC} a NOTE naming the file and what it needs): its own lane does that work. "
                 "A guard refuses edits, builds and tests outside the zone.")
-    return (f"You work for the {LANE} lane, in zone `{ZONE}`, and nowhere else. "
-            f"Edit only files under `{ZONE}`" + DOC_EXCEPTION + ". Build and test only through your zone's targets "
-            f"(make zone-test, make zone-test-one DIR={ZONE}[/...], make test-one DIR={ZONE}[/...]). "
+    # The guard allows the owns paths too, so the notice must name them beside the zone.
+    dirs = " or ".join(f"DIR={x}[/...]" for x in [ZONE, *OWNS])
+    return (f"You work for the {LANE} lane, in zone {own}, and nowhere else. "
+            f"Edit only files under {own}" + DOC_EXCEPTION + ". Build and test only through your zone's targets "
+            f"(make zone-test, make zone-test-one {dirs}, make test-one {dirs}). "
             "Other zones' code compiles as your dependencies; you never edit it, test it, run its "
             "tests or build it on its own. When other code needs a change or a re-test, say so in "
             f"your report (the lane sends {ORC} a NOTE naming the file and what it needs): its own "
