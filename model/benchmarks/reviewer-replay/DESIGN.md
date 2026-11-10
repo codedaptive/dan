@@ -155,7 +155,8 @@ for fixes to existing behaviour).
   run folders, the per-user T and C folders and the pty devices again); deny `file-read*` of `home`, `DENY_TREES`
   (`/private/tmp`) and `extra_deny`; allow `file-read*` of `HOME_READ_ALLOW` under `home` (`.rustup`, `.cargo/bin`,
   `.local/share/claude/versions`) and of codeteam's `zone/zone.mk`, `bin/zone-tool`, `bin/swift-test-xcode`,
-  `zone/docs/`, and `file-read-metadata` of the folders from `home` down to them and of `/private/tmp`; allow
+  `zone/docs/`, and `share/codeteam_hang.py` (imported by `zone-tool`); allow listing of `share/` and
+  `file-read-metadata` of the other folders from `home` down to them and of `/private/tmp`; allow
   `file-read*` and `file-write*` of `RUN_ROOT` and `RUN_TMP`; then a `;; 7.` comment line, `(allow file-write*
   (subpath "<user_dir>/T") (subpath "<user_dir>/C"))` (Swift's build service and xcrun write only there; `xcrun
   --show-sdk-path` and `swift --version` work with only T and C writable, K-23), directly followed by `PTY_RULE`:
