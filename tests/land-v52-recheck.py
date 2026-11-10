@@ -10,6 +10,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
@@ -162,10 +163,21 @@ def test_recheck_steps_only_type_check_and_integration():
 
 def test_step_results_outcome_tail_and_per_step_time():
     first, second = Mock(returncode=1), Mock(returncode=0)
-    first.communicate.return_value = ("\n".join(f"line {i}" for i in range(35)),)
-    second.communicate.return_value = ("ok",)
+    clock = threading.local()
+    starts = iter([10, 12])
+    main_thread = threading.current_thread()
+
+    def now():
+        return next(starts) if threading.current_thread() is main_thread else clock.end
+
+    def communicate(end, text):
+        clock.end = end
+        return (text,)
+
+    first.communicate.side_effect = lambda: communicate(15, "\n".join(f"line {i}" for i in range(35)))
+    second.communicate.side_effect = lambda: communicate(17, "ok")
     with patch.object(cl.subprocess, "Popen", side_effect=[first, second]), \
-            patch.object(cl.time, "time", side_effect=[10, 12, 15, 17]), \
+            patch.object(cl.time, "time", side_effect=now), \
             patch.object(cl, "records_pass", return_value=False):
         results = cl.step_results("tree", [("first", "a"), ("second", "b")], {})
     assert [r["outcome"] for r in results] == ["FAIL", "PASS"]
@@ -267,6 +279,84 @@ def test_recheck_one_orc_notifies_orchestrator():
         assert team.notify.call_args.args[0:2] == ("Skippy", "REQUEST")
 
 
+def test_recheck_checkout_failure_leaves_row_pending():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        row = {"M": "merge", "wo": "work", "overlapping": [], "zones": ["A"]}
+        (team.dir / "recheck.jsonl").write_text(json.dumps(row) + "\n")
+        with patch.object(cl, "git", side_effect=SystemExit(1)):
+            try:
+                cl.recheck_one(team, row)
+            except SystemExit as exc:
+                assert exc.code == 1
+            else:
+                raise AssertionError("checkout failure did not stop the recheck")
+        assert cl.read_recheck(team) == [row]
+        assert "done" not in cl.read_recheck(team)[0]
+        assert not (team.dir / "integration-results.jsonl").exists()
+
+
+def test_recheck_findings_exception_keeps_result_and_marks_done():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        team.log = Mock()
+        row = {"M": "merge", "wo": "work", "overlapping": [], "zones": ["A"]}
+        (team.dir / "recheck.jsonl").write_text(json.dumps(row) + "\n")
+        (team.dir / "wo" / "work.landed.json").write_text(json.dumps({"wo": "work", "zone": "A"}))
+        with patch.object(cl, "itest_checkout", return_value=team.dir / "itest"), \
+                patch.object(cl, "recheck_steps", return_value=([], [])), \
+                patch.object(cl, "step_results", return_value=[]), \
+                patch.object(cl, "apply_recheck_findings", side_effect=ValueError("bad finding")), \
+                patch.object(cl, "after_landing"), patch.object(cl, "now", return_value="now"):
+            result = cl.recheck_one(team, row)
+        assert [json.loads(line) for line in (team.dir / "integration-results.jsonl").read_text().splitlines()] == [
+            {"time": "now", "M": "merge", "wo": "work", "overlapping": [], "zones": ["A"], "tests": []}]
+        assert result["M"] == "merge"
+        team.log.assert_called_once_with({"time": "now", "wos": ["work"], "recheck_findings_error": "ValueError: bad finding"})
+        assert cl.read_recheck(team) == [{**row, "done": "now"}]
+
+
+def test_recheck_after_landing_holds_land_lock():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        row = {"M": "merge", "wo": "work", "overlapping": [], "zones": ["A"]}
+        (team.dir / "recheck.jsonl").write_text(json.dumps(row) + "\n")
+        (team.dir / "wo" / "work.landed.json").write_text(json.dumps({"wo": "work", "zone": "A"}))
+        blocked = []
+
+        def check_lock(team, recs):
+            with (team.dir / "lock").open("a") as lock:
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    blocked.append(True)
+                else:
+                    blocked.append(False)
+                    fcntl.flock(lock, fcntl.LOCK_UN)
+
+        with patch.object(cl, "itest_checkout", return_value=team.dir / "itest"), \
+                patch.object(cl, "recheck_steps", return_value=([], [])), \
+                patch.object(cl, "step_results", return_value=[]), \
+                patch.object(cl, "apply_recheck_findings"), \
+                patch.object(cl, "after_landing", side_effect=check_lock) as after, \
+                patch.object(cl, "now", return_value="now"):
+            cl.recheck_one(team, row)
+        assert cl.read_recheck(team) == [{**row, "done": "now"}]
+        assert after.call_count == 1
+        assert blocked == [True], "after_landing ran without the landing lock"
+
+
+def test_recheck_runner_halted_does_not_process_pending():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        row = {"M": "pending"}
+        (team.dir / "recheck.jsonl").write_text(json.dumps(row) + "\n")
+        with patch.object(cl, "halted", return_value=True), patch.object(cl, "recheck_one") as one:
+            cl.cmd_recheck_run(team, SimpleNamespace(once=True))
+        one.assert_not_called()
+        assert cl.read_recheck(team) == [row]
+
+
 def test_recheck_runner_once_and_empty():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
@@ -284,15 +374,20 @@ def test_recheck_runner_once_and_empty():
 def test_recheck_runner_held_lock():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
+        (team.dir / "recheck.jsonl").write_text('{"M":"pending"}\n')
+        output = io.StringIO()
         with (team.dir / "recheck-run.lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            with patch.object(cl, "recheck_one", create=True) as one:
+            with patch.object(cl, "halted", return_value=False), \
+                    patch.object(cl, "recheck_one") as one, contextlib.redirect_stdout(output):
                 try:
                     result = cl.cmd_recheck_run(team, SimpleNamespace(once=True))
                 except SystemExit as exc:
                     result = exc.code
                 assert result in (None, 0)
                 one.assert_not_called()
+        assert "already running" in output.getvalue()
+        assert cl.read_recheck(team) == [{"M": "pending"}]
 
 
 def test_service_jobs_and_plists():
@@ -325,6 +420,21 @@ def test_service_install_remove_both():
             assert any(x.endswith("/com.bob.codeteam-land.sample") for x in bootouts)
             assert any(x.endswith("/com.bob.codeteam-recheck.sample") for x in bootouts)
             assert list(agents.iterdir()) == []
+
+
+def test_service_status_reports_both_jobs():
+    with tempfile.TemporaryDirectory() as tmp, patch.object(Path, "home", return_value=Path(tmp)):
+        team = make_team(Path(tmp))
+        output = io.StringIO()
+        with patch.object(cl.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout="state = running\n")) as run, \
+                patch.object(cl, "halted", return_value=False), contextlib.redirect_stdout(output):
+            cl.cmd_service(team, SimpleNamespace(action="status"))
+        assert output.getvalue().splitlines() == ["com.bob.codeteam-land.sample: state = running",
+                                                  "com.bob.codeteam-recheck.sample: state = running"]
+        assert len(run.call_args_list) == 2
+        assert [c.args[0][-1].rsplit("/", 1)[-1] for c in run.call_args_list] == [
+            "com.bob.codeteam-land.sample", "com.bob.codeteam-recheck.sample"]
+        assert all(c.args[0][:2] == ["launchctl", "print"] for c in run.call_args_list)
 
 
 def test_parser_recheck_run():

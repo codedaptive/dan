@@ -2092,15 +2092,19 @@ def read_recheck(team: Team) -> list[dict]:
     return rows
 
 
+def _mark_recheck_done_unlocked(team: Team, index: int, when: str) -> None:
+    """Write completion while the caller holds Lock(team), preserving rows appended by landing."""
+    rows = read_recheck(team)
+    rows[index]["done"] = when
+    path = team.dir / "recheck.jsonl"
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    os.replace(tmp, path)
+
+
 def mark_recheck_done(team: Team, index: int, when: str) -> None:
-    # Landing appends under this same lock; reread so a completion never drops newer landings.
     with Lock(team):
-        rows = read_recheck(team)
-        rows[index]["done"] = when
-        path = team.dir / "recheck.jsonl"
-        tmp = path.with_name(f".{path.name}.tmp")
-        tmp.write_text("".join(json.dumps(row) + "\n" for row in rows))
-        os.replace(tmp, path)
+        _mark_recheck_done_unlocked(team, index, when)
 
 
 def itest_checkout(team: Team, M: str) -> Path:
@@ -2190,9 +2194,11 @@ def recheck_one(team: Team, row: dict) -> dict:
     except Exception as ex:
         team.log({"time": now(), "wos": [row["wo"]], "recheck_findings_error": f"{type(ex).__name__}: {ex}"})
     try:
-        mark_recheck_done(team, read_recheck(team).index(row), when)
-        # --fixes was consumed at landing; review must not close a newly reopened test finding.
-        after_landing(team, [{key: value for key, value in landed_rec(team, row["wo"]).items() if key != "fixes"}])
+        # Stage 3 also updates feature files under this lock; completion and review share its critical section.
+        with Lock(team):
+            _mark_recheck_done_unlocked(team, read_recheck(team).index(row), when)
+            # Landing already closed this work order's --fixes; do not rewrite their closed time and fixed_by.
+            after_landing(team, [{key: value for key, value in landed_rec(team, row["wo"]).items() if key != "fixes"}])
     except Exception as ex:
         team.log({"time": now(), "wos": [row["wo"]], "recheck_bookkeeping_error": f"{type(ex).__name__}: {ex}"})
     return result
