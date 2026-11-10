@@ -7,6 +7,8 @@ supplies `test-one`, which finds the Python and shell tests described below; `DI
 In a repo with its own Makefile, that Makefile's `test-one` decides.
 With zone.mk's `test-one`, run a group with `CODETEAM_TEST_GROUP=integration make zone-test-one DIR=<path>`; the group
 reaches the tests through the build queue and `test-one`. Non-unit groups have separate records; unset and `unit` share one.
+The record key includes `SWIFT_TEST_ARGS`, `CARGO_TEST_ARGS`, `PYTEST_ARGS` and `PYTEST_ADDOPTS`; see
+`INTERFACE.md` for collision limits and which arguments reach the tests.
 
 Both targets go through the build queue (`zone/docs/build-queue.md`): the run is a job the runner starts when its class
 has a share free, and make waits `ZONE_JOB_WAIT` seconds for it (default `auto`: the session's shell limit minus a minute,

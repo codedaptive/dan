@@ -58,14 +58,17 @@ zone-test:
 	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(ZONE_TOOL) job submit --class $(or $(CLASS),full) --wait $(ZONE_JOB_WAIT) $(ZONE_TEST_SALT) $(ZONE_TEST_FLAGS) -- sh -c '$(ZONE_TEST)'
 
 # One package or a filter, through the same record and lock: a repeat on unchanged
-# code answers from its record. make zone-test-one DIR=<pkg> [SWIFT_TEST_ARGS=...] [CARGO_TEST_ARGS=...] [CLASS=...]
+# code answers from its record. make zone-test-one DIR=<pkg> [SWIFT_TEST_ARGS=...] [CARGO_TEST_ARGS=...] [PYTEST_ARGS=...] [CLASS=...]
 # Class dev by default (the first class to hold back when the machine is busy); CLASS=pre or CLASS=post
 # queues the run in that class instead.
 # --scope: the record stands until something DIR's tests can touch changes (Bob, 2026-11-01).
 # The default ZONE_TEST_ONE_CMD runs the repo's test-one: the repo Makefile's, or zone.mk's own (below)
 # in a repo with none; a team may set ZONE_TEST_ONE_CMD instead.
-# SWIFT_TEST_ARGS and CARGO_TEST_ARGS reach only a repo Makefile's test-one; zone.mk's own
-# ignores them (they still key the record).
+# SWIFT_TEST_ARGS, CARGO_TEST_ARGS and PYTEST_ARGS reach only a repo Makefile's test-one
+# (moot's moot-test reads PYTEST_ARGS). zone.mk's own uses zone-tool test-one, which passes
+# none of them to pytest; they still key the record. Exported PYTEST_ADDOPTS reaches zone.mk's
+# pytest; a repo Makefile controls whether it reaches pytest there. Keying it distinguishes
+# narrowed runs subject to the collision limits below.
 # The repo's own makefile, if it has one: empty means zone.mk supplies test-one (below).
 ZONE_ROOT_MAKEFILE := $(wildcard $(ZONE_ROOT)/GNUmakefile $(ZONE_ROOT)/makefile $(ZONE_ROOT)/Makefile)
 # In a repo with no makefile, zone.mk's test-one runs the paths in CODETEAM_OWNS when DIR is
@@ -81,15 +84,22 @@ ZONE_ROOT_MAKEFILE := $(wildcard $(ZONE_ROOT)/GNUmakefile $(ZONE_ROOT)/makefile 
 # the key so a unit record never answers for an integration run; unset or unit keeps the existing key
 # so no record is invalidated.
 ZONE_TEST_GROUP_KEY = $(if $(filter-out unit,$(GROUP)), group=$(GROUP))$(if $(filter-out unit,$(CODETEAM_TEST_GROUP)), test-group=$(CODETEAM_TEST_GROUP))
-ZONE_TEST_ONE_KEY = $(if $(ZONE_ROOT_MAKEFILE),one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS),$(strip one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS) owns=$(CODETEAM_OWNS)))$(ZONE_TEST_GROUP_KEY)
+# Unset, empty or whitespace-only values add nothing, keeping the key byte for byte. Labels distinguish pytest terms
+# from the unlabelled SWIFT/CARGO terms. Accepted limits: a value containing a label word can
+# still collide, and zone-tool job submit collapses whitespace in --key, so values differing
+# only in inner whitespace share a record.
+ZONE_TEST_ARGS_KEY = $(if $(strip $(PYTEST_ARGS)), pytest=$(strip $(PYTEST_ARGS)))$(if $(strip $(PYTEST_ADDOPTS)), pytest-addopts=$(strip $(PYTEST_ADDOPTS)))
+ZONE_TEST_ONE_KEY = $(if $(ZONE_ROOT_MAKEFILE),one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS),$(strip one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS) owns=$(CODETEAM_OWNS)))$(ZONE_TEST_ARGS_KEY)$(ZONE_TEST_GROUP_KEY)
 ZONE_TEST_ONE_FLAGS ?= --cached --single --timeout 5400
 # The command that tests one DIR: the repo's own `make test-one` by default. A team whose repo has no test-one (a Makefile without one, or a different way to test) sets
 # ZONE_TEST_ONE_CMD in its manifest's [env] (e.g. fulcrum: codeteam's swift-test-xcode on the package), so the
 # zone-test-one target, its record and its cache work the same everywhere (2026-10-31).
 ZONE_TEST_ONE_CMD ?= $(MAKE) --no-print-directory test-one DIR=$(DIR)
+# Single-quote the key, escaping embedded quotes: quotes, backticks and $(...) in values
+# must reach zone-tool literally rather than be interpreted by the shell.
 zone-test-one:
 	@test -n "$(DIR)" || { echo "zone-test-one: set DIR"; exit 2; }
-	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(ZONE_TOOL) job submit --class $(or $(CLASS),dev) --wait $(ZONE_JOB_WAIT) --key "$(ZONE_TEST_ONE_KEY)" --scope "$(DIR)" $(ZONE_TEST_ONE_FLAGS) -- sh -c '$(ZONE_TEST_ONE_CMD)'
+	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(ZONE_TOOL) job submit --class $(or $(CLASS),dev) --wait $(ZONE_JOB_WAIT) --key '$(subst ','\'',$(ZONE_TEST_ONE_KEY))' --scope "$(DIR)" $(ZONE_TEST_ONE_FLAGS) -- sh -c '$(ZONE_TEST_ONE_CMD)'
 
 # zone-check: the type-check zone-tool runs before every test run (the product's `make check`, or the manifest's
 # ZONE_CHECK_CMD); a test run on code that fails it is refused (Bob, 2026-11-06). Run it after each batch of edits.
