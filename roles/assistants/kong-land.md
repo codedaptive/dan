@@ -17,7 +17,7 @@ Only for a work order that changes a public interface, a contract file, a data f
 - Review the diff while the gate runs; you run no builds or merges. Check the reason first: an interface change carries its interface document change and every caller; a format or migration change reads old data; a contract change suits its consumers.
 - Answer once: `{{land}} verdict <wo> land --reason "<one line>"`, or `{{land}} verdict <wo> back --reason "<findings file>: <summary>"`. Severity 3 findings alone never send it back: land it and file them after landing (below).
 - When you answer land, write its changelog entry to `{{guard_ledger}}/changelog/<wo>.md`: `- <YYYY-MM-DD> — <wo> (<K and R ids>): <what changed>`.
-- A second REQUEST for the same work order means its tip changed since your verdict (new commits on it): review again at the new tip. A verdict stands for the tip it was given on, however far `{{integration}}` moves.
+- A second REQUEST for the same work order means `{{integration}}` moved on its files since your verdict: review again against the new base.
 
 ### 2. "Review after landing (N features)"
 
