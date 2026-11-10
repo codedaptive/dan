@@ -1,0 +1,252 @@
+"""Integration (D281): branch flow v5.2's Stages 2 and 3 end to end (decision 315), on throwaway repos and teams.
+Each case builds its own repo with path lanes, a team manifest whose notices go to a file, and runs the real
+bin/codeteam-land: `land` (Stage 2) and `queue-run --once` (Stage 3).
+  1. Two work orders change the same line; both pass Stage 2. At Stage 3 the second conflicts: it is not landed,
+     leaves the queue, its zone is told with the file named, and the conflict is logged.
+  2. Two work orders change different files of one zone; the second's checked zone was changed by the first after
+     its base, so Stage 3 lands it and writes one recheck line naming both.
+  3. A lane whose test hangs, run through a throwaway build queue (real runner, fake launchctl): Stage 2 exits 3,
+     the run is recorded HUNG, and nothing is queued.
+  4. A docs-only work order runs no tests at Stage 2 and lands at Stage 3.
+  5. A v5.1 queue entry ({wos, queued, state}) ahead of a v5.2 entry: one `queue-run --once` moves the old entry to
+     land/queue-stale/, tells the orchestrator once, and lands the next entry without raising (Kong F-1).
+Joins: codeteam-land's Stage 2 and 3 with git, zone-tool, the build queue runner and the hang rule.
+Skipped unless CODETEAM_TEST_GROUP=integration. Nothing outside a temp folder is touched; no live team is told."""
+import json
+import os
+import signal
+import subprocess
+import time
+from pathlib import Path
+
+import pytest
+
+pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+                                reason="integration group only (D281); run with CODETEAM_TEST_GROUP=integration")
+
+HOME = Path(__file__).resolve().parents[2]
+LAND = str(HOME / "bin" / "codeteam-land")
+GATE = 3
+
+
+def sh(cmd, cwd):
+    r = subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True)
+    assert r.returncode == 0, f"setup failed: {cmd}\n{r.stdout}{r.stderr}"
+    return r.stdout
+
+
+class Throwaway:
+    """A repo with path lanes A and B (and any extra lane lines), a team manifest, and the landing tool on it."""
+
+    def __init__(self, w: Path, lanes_extra: str = "", env_extra: str = ""):
+        self.w, self.repo = w, w / "repo"
+        self.repo.mkdir()
+        for z in ("A", "B"):
+            (self.repo / z).mkdir()
+            (self.repo / z / "value").write_text("1\n")
+            (self.repo / z / "other").write_text("1\n")
+        (self.repo / "run-tests.sh").write_text('echo "$1 $CODETEAM_TEST_GROUP" >> "$GATE_LOG"\n')
+        sh("git init -q -b main && git add -A && git -c user.email=t@t -c user.name=t commit -qm init "
+           "&& git branch integration", self.repo)
+        (w / "tmp").mkdir()
+        (w / "team.toml").write_text(f'''repo = "{self.repo}"
+integration = "integration"
+worktree_root = "{w / 'team'}"
+guard = "Kong"
+[[lanes]]
+name = "A"
+path = "A"
+[[lanes]]
+name = "B"
+path = "B"
+{lanes_extra}
+[env]
+CODETEAM_OWNS = ""
+GATE_LOG = "{w / 'gate.log'}"
+TMPDIR = "{w / 'tmp'}/"
+{env_extra}
+[land]
+check = "true"
+test = "sh run-tests.sh {{zone}}"
+gates = ""
+seed_index = false
+interface = false
+notify = "echo {{kind}} {{to}} {{text}} >> {w / 'notify.log'}"
+bob_notify = "true"
+''')
+
+    def land(self, *args):
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("CODETEAM_", "HERDR_"))}
+        env["GATE_LOG"] = str(self.w / "gate.log")
+        return subprocess.run([LAND, str(self.w / "team.toml"), *args], capture_output=True, text=True, env=env)
+
+    def cut(self, zone, wo):
+        r = self.land("wo-cut", zone, wo)
+        assert r.returncode == 0, r.stdout + r.stderr
+        return Path(r.stdout.strip())
+
+    def edit(self, wo, path, text):
+        tree = Path(self.wo(wo)["tree"])
+        (tree / path).parent.mkdir(parents=True, exist_ok=True)
+        (tree / path).write_text(text + "\n")
+        sh(f"git add -A && git -c user.email=t@t -c user.name=lead commit -qm {wo}", tree)
+        return tree
+
+    def wo(self, wo):
+        return json.loads((self.w / "team" / "land" / "wo" / f"{wo}.json").read_text())
+
+    def integ(self, path):
+        return sh(f"git show integration:{path}", self.repo).strip()
+
+    def queued(self):
+        return sorted(p.name for p in (self.w / "team" / "land" / "queue").glob("*.json"))
+
+    def gate_runs(self):
+        p = self.w / "gate.log"
+        return p.read_text().splitlines() if p.exists() else []
+
+    def notices(self, settle=3.0):
+        """Notices are started and not waited for: let them arrive, then read them."""
+        p = self.w / "notify.log"
+        deadline = time.monotonic() + settle
+        while time.monotonic() < deadline:
+            time.sleep(0.2)
+        return p.read_text().splitlines() if p.exists() else []
+
+    def landed_log(self):
+        p = self.w / "team" / "land" / "landed.log"
+        return [json.loads(line) for line in p.read_text().splitlines()] if p.exists() else []
+
+
+@pytest.fixture
+def team(tmp_path):
+    return Throwaway(tmp_path)
+
+
+def test_a_conflict_at_stage_3_goes_back_to_the_zone(team):
+    team.cut("A", "x1")
+    team.cut("A", "x2")
+    team.edit("x1", "A/value", "7")
+    team.edit("x2", "A/value", "8")
+    for wo in ("x1", "x2"):                       # both pass Stage 2 against the same integration
+        r = team.land("land", wo)
+        assert r.returncode == 0, r.stdout + r.stderr
+    assert len(team.queued()) == 2
+    first = team.land("queue-run", "--once")
+    second = team.land("queue-run", "--once")
+    assert "Traceback" not in first.stderr + second.stderr, first.stderr + second.stderr
+    assert team.integ("A/value") == "7"
+    assert team.queued() == []
+    assert "conflict in A/value" in second.stdout
+    bounce = team.w / "team" / "land" / "wo" / "x2.bounce.txt"
+    assert bounce.read_text().split() == ["A/value"]
+    assert "queued" not in team.wo("x2")
+    assert [r for r in team.landed_log() if r.get("result") == "conflict"] and \
+        [r["wos"] for r in team.landed_log() if r.get("result") == "conflict"] == [["x2"]]
+    told = [line for line in team.notices() if line.startswith("NOTE Coord-A ") and "x2 did not land" in line]
+    assert len(told) == 1 and "A/value" in told[0], team.notices(0)
+
+
+def test_a_real_overlap_writes_one_recheck_line(team):
+    team.cut("A", "o1")
+    team.cut("A", "o2")
+    team.edit("o1", "A/value", "2")
+    team.edit("o2", "A/other", "3")               # the same zone, another file: no conflict
+    for wo in ("o1", "o2"):
+        r = team.land("land", wo)
+        assert r.returncode == 0, r.stdout + r.stderr
+    team.land("queue-run", "--once")
+    r = team.land("queue-run", "--once")
+    assert r.returncode == 0 and "Traceback" not in r.stderr, r.stdout + r.stderr
+    assert (team.integ("A/value"), team.integ("A/other")) == ("2", "3")
+    rows = [json.loads(line) for line in (team.w / "team" / "land" / "recheck.jsonl").read_text().splitlines()]
+    tip = sh("git rev-parse integration", team.repo).strip()
+    assert len(rows) == 1
+    assert (rows[0]["M"], rows[0]["wo"], rows[0]["overlapping"]) == (tip, "o2", ["o1"])
+    assert "A" in rows[0]["zones"]
+    landed = [r for r in team.landed_log() if r.get("hash")]
+    assert [(r["wos"], r["recheck"]) for r in landed] == [(["o1"], False), (["o2"], True)]
+
+
+@pytest.fixture
+def queued_team(tmp_path):
+    """A team with lane H whose own test is a silent sleep, run through a throwaway build queue: its runner is the
+    real bin/codeteam-buildq, started by zone/tests/fake-launchctl, never the live launchd job."""
+    stub = tmp_path / "stub"
+    stub.mkdir()
+    (stub / "tmutil").write_text("#!/bin/sh\nexit 0\n")   # the runner never touches the real Time Machine settings
+    (stub / "tmutil").chmod(0o755)
+    (tmp_path / "run" / "queue").mkdir(parents=True)
+    (tmp_path / "run" / "queue.toml").write_text("budget = 1\n")
+    (tmp_path / "load").write_text("0.5\n0\n")
+    (tmp_path / "slots").mkdir()
+    env = {
+        "PATH": f"{stub}:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+        "CODETEAM_QUEUE_DIR": tmp_path / "run" / "queue",
+        "CODETEAM_BUILDQ_LAUNCH": HOME / "zone" / "tests" / "fake-launchctl",
+        "CODETEAM_BUILDQ": HOME / "bin" / "codeteam-buildq",
+        "CODETEAM_BUILDQ_TICK": "0.05",
+        "CODETEAM_BUILDQ_IDLE_EXIT": "1",
+        "CODETEAM_BUILDQ_LOAD_FILE": tmp_path / "load",
+        "CODETEAM_SLOT_DIR": tmp_path / "slots",
+        "CODETEAM_HANG_WINDOW": "2",
+        "CODETEAM_HANG_CPU_PCT": "1",
+    }
+    lane = '[[lanes]]\nname = "H"\npath = "H"\ntest = "sleep 300"\n'
+    t = Throwaway(tmp_path, lanes_extra=lane, env_extra="".join(f'{k} = "{v}"\n' for k, v in env.items()))
+    (t.repo / "H").mkdir()
+    (t.repo / "H" / "value").write_text("1\n")
+    sh("git add -A && git -c user.email=t@t -c user.name=t commit -qm H && git branch -f integration main", t.repo)
+    yield t
+    try:
+        pid = json.loads((tmp_path / "run" / "queue-runner.json").read_text())["pid"]
+        os.kill(pid, signal.SIGTERM)
+    except (OSError, ValueError, KeyError):
+        pass
+
+
+def test_a_hung_test_through_the_build_queue_fails_stage_2_with_exit_3(queued_team):
+    t = queued_team
+    t.cut("H", "h1")
+    tree = t.edit("h1", "H/value", "2")
+    r = t.land("land", "h1")
+    assert r.returncode == GATE, (r.returncode, r.stdout, r.stderr)
+    assert t.queued() == []
+    jobs = [json.loads(p.read_text()) for p in (t.w / "run" / "queue").glob("*.json")]
+    assert jobs and all(j["kind"] == "run" for j in jobs), jobs   # it ran through the queue, not here
+    records = [json.loads(p.read_text()) for p in tree.glob(".test-record*.json")]
+    assert records and all(rec["result"] == "HUNG" and rec["exit"] == 124 for rec in records), records
+
+
+def test_a_docs_only_work_order_runs_no_tests_and_lands(team):
+    team.cut("A", "d1")
+    team.edit("d1", "A/README.md", "# A")
+    before = team.gate_runs()
+    r = team.land("land", "d1")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert team.gate_runs() == before
+    assert len(team.queued()) == 1
+    r = team.land("queue-run", "--once")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert team.integ("A/README.md") == "# A"
+    assert team.queued() == []
+
+
+def test_a_v51_entry_is_set_aside_once_and_the_next_entry_lands(team):
+    team.cut("A", "old1")
+    team.edit("old1", "A/value", "5")
+    old = team.w / "team" / "land" / "queue" / "20000101-000000-old1.json"   # sorts ahead of any v5.2 entry
+    old.write_text(json.dumps({"wos": ["old1"], "queued": "2026-11-09T00:00:00-06:00", "state": "waiting"}))
+    team.cut("B", "new1")
+    team.edit("new1", "B/value", "6")
+    r = team.land("land", "new1")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert team.queued()[0] == old.name
+    r = team.land("queue-run", "--once")
+    assert "Traceback" not in r.stderr, r.stderr
+    assert (team.w / "team" / "land" / "queue-stale" / old.name).exists()
+    assert team.queued() == []
+    assert team.integ("B/value") == "6"
+    assert team.integ("A/value") == "1"
+    told = [line for line in team.notices() if line.startswith("NOTE orc ")]
+    assert len(told) == 1 and "old1" in told[0], team.notices(0)
