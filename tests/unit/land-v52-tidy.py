@@ -14,6 +14,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+# Restart markers and stage admissions live beside the queue; keep them out of the checkout.
+os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
+
 ROOT = Path(__file__).resolve().parents[2]
 loader = importlib.machinery.SourceFileLoader("cl_tidy", str(ROOT / "bin" / "codeteam-land"))
 spec = importlib.util.spec_from_loader(loader.name, loader)
@@ -163,6 +166,15 @@ def test_live_stages_removes_dead_admissions():
         (stages / "dead.json").write_text(json.dumps({"pid": 11, "stage": "Stage 4", "name": "recheck of b", "started": 1}))
         assert cl.live_stages(rdir, alive=lambda pid: pid == 10) == ["Stage 2 check of a"]
         assert not (stages / "dead.json").exists() and (stages / "live.json").exists()
+
+
+def test_team_env_unit_group_and_no_group():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        env = cl.team_env(team)
+        assert env.get("GROUP") == "unit"
+        assert env.get("CODETEAM_TEST_GROUP") == "unit"
+        assert "GROUP" not in cl.team_env(team, group=None)
 
 
 def test_team_environment_marks_landing_jobs():
