@@ -173,8 +173,10 @@ def test_e_validate_suite_batches_zone_and_repo_validation():
     assert zones.call_args_list == [call(team, tree, "A", "full", group="validation"),
                                     call(team, tree, "B", "full", group="validation")]
     repo.assert_called_once_with(tree, "custom/validation", "validation", "full", str(ROOT / "bin" / "zone-tool"))
-    run.assert_called_once_with(tree, [("zone A", "run A"), ("zone B", "run B"),
-                                      ("repo validation", "run validation")], {"group": "validation"})
+    run.assert_called_once()
+    assert run.call_args.args == (tree, [("zone A", "run A"), ("zone B", "run B"),
+                                         ("repo validation", "run validation")], {"group": "validation"})
+    assert callable(run.call_args.kwargs.get("on_result"))     # each step's line is printed as it finishes (F1)
 
 
 def test_f_recheck_never_requests_repo_unit_group():

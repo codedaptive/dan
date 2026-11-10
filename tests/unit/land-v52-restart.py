@@ -150,15 +150,19 @@ def test_after_promote_other_checkout_does_nothing():
         assert not (team.dir / "restart").exists()
 
 
-def test_after_promote_writes_runner_markers_for_enabled_teams():
+def test_after_promote_writes_runner_markers_for_installed_services():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         team = team_at(root, "first")
         second = team_at(root, "second")
         disabled = team_at(root, "disabled", land=False)
-        with patch.object(cl, "HERE", root / "repo" / "bin"), \
+        with patch.object(cl, "HERE", root / "repo" / "bin"), patch.object(Path, "home", return_value=root), \
                 patch.object(cl, "out", return_value="bin/codeteam-land\n"), \
                 patch.object(cl.subprocess, "run") as run, patch.object(cl.os, "kill") as kill:
+            for target in (team, second):
+                for _, _, plist, _ in cl.service_jobs(target):
+                    plist.parent.mkdir(parents=True, exist_ok=True)
+                    plist.touch()
             # Manifests are discovered under the checkout, not beside it.
             (root / "repo" / "teams").symlink_to(root / "teams", target_is_directory=True)
             cl.after_promote(team, OLD, TIP)
@@ -169,6 +173,25 @@ def test_after_promote_writes_runner_markers_for_enabled_teams():
                 assert isinstance(data["requested_ts"], (int, float))
         assert not (disabled.dir / "restart").exists()
         assert not run.called and not kill.called
+
+
+def test_request_runner_restarts_marks_only_runners_with_plists():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        installed = team_at(root, "installed")
+        uninstalled = team_at(root, "uninstalled")
+        with patch.object(Path, "home", return_value=root):
+            plist = root / "Library" / "LaunchAgents" / "com.bob.codeteam-land.installed.plist"
+            plist.parent.mkdir(parents=True)
+            plist.touch()
+            cl.request_runner_restarts([installed, uninstalled], TIP)
+        request = json.loads((installed.dir / "restart" / "queue-run.json").read_text())
+        assert request["tip"] == "0123456789abcdef0123"
+        assert not (installed.dir / "restart" / "recheck-run.json").exists()
+        assert not (installed.dir / "restart" / "validate-run.json").exists()
+        assert not (uninstalled.dir / "restart").exists()
+        assert cl.runner_restart(uninstalled, "queue-run") is False
+        uninstalled.notify.assert_not_called()
 
 
 def test_after_promote_buildq_only_posts_held_note():
@@ -214,6 +237,77 @@ def test_after_promote_restarts_only_running_loop_and_posts():
         assert events.index(kills[0]) < events.index(starts[0])
         assert notify.call_count == 1
         assert "running" in str(notify.call_args) and "0123456789" in str(notify.call_args)
+
+
+def test_restart_loops_ensure_loop_failure_logs_note_and_continues():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        failed = team_at(root, "failed")
+        healthy = team_at(root, "healthy")
+        with patch.object(cl, "loop_processes", return_value={failed.manifest: [123], healthy.manifest: [456]}), \
+                patch.object(cl.os, "kill") as kill, \
+                patch.object(cl.subprocess, "run", side_effect=[
+                    subprocess.CalledProcessError(2, ["fake", "ensure-loop"]), SimpleNamespace(returncode=0)]) as run, \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            cl.restart_loops([failed, healthy], TIP)
+        assert [call.args for call in kill.call_args_list] == [(123, signal.SIGTERM), (456, signal.SIGTERM)]
+        assert [call.args[0][-1] for call in run.call_args_list] == [str(failed.manifest), str(healthy.manifest)]
+        failed.notify.assert_called_once()
+        recipient, kind, text = failed.notify.call_args.args
+        assert (recipient, kind) == ("Skippy", "NOTE")
+        assert "Could not restart codeteam2 loop for failed at 0123456789: ensure-loop failed:" in text
+        assert "exit status 2" in text
+        assert err.getvalue() == text + "\n"
+        healthy.notify.assert_called_once_with("Skippy", "NOTE",
+            "Restarted codeteam2 loop for healthy at 0123456789; no session ended.")
+
+
+def test_restart_loops_lock_timeout_logs_note_and_continues():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        stuck = team_at(root, "stuck")
+        healthy = team_at(root, "healthy")
+        lock = stuck.root / "team" / "v2" / "run.lock"
+        lock.parent.mkdir(parents=True)
+        lock.touch()
+        with patch.object(cl, "loop_processes", return_value={stuck.manifest: [123], healthy.manifest: [456]}), \
+                patch.object(cl.os, "kill"), patch.object(cl.fcntl, "flock", side_effect=BlockingIOError) as flock, \
+                patch.object(cl.time, "monotonic", side_effect=[0, 1, 30]), patch.object(cl.time, "sleep") as sleep, \
+                patch.object(cl.subprocess, "run", return_value=SimpleNamespace(returncode=0)) as run, \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            cl.restart_loops([stuck, healthy], TIP)
+        assert [call.args[1] for call in flock.call_args_list] == [
+            cl.fcntl.LOCK_EX | cl.fcntl.LOCK_NB, cl.fcntl.LOCK_EX | cl.fcntl.LOCK_NB]
+        sleep.assert_called_once_with(0.1)
+        run.assert_called_once()
+        assert run.call_args.args[0][-1] == str(healthy.manifest)
+        stuck.notify.assert_called_once_with("Skippy", "NOTE",
+            "Could not restart codeteam2 loop for stuck at 0123456789: run.lock still held after 30 s.")
+        assert err.getvalue() == "Could not restart codeteam2 loop for stuck at 0123456789: run.lock still held after 30 s.\n"
+        healthy.notify.assert_called_once_with("Skippy", "NOTE",
+            "Restarted codeteam2 loop for healthy at 0123456789; no session ended.")
+
+
+def test_restart_loops_waits_for_lock_release_before_ensure_loop():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = team_at(Path(tmp))
+        lock = team.root / "team" / "v2" / "run.lock"
+        lock.parent.mkdir(parents=True)
+        lock.touch()
+        events = []
+        def flock(file, operation):
+            events.append(operation)
+            if len(events) == 1:
+                raise BlockingIOError
+        with patch.object(cl, "loop_processes", return_value={team.manifest: [123]}), \
+                patch.object(cl.os, "kill"), patch.object(cl.fcntl, "flock", side_effect=flock), \
+                patch.object(cl.time, "monotonic", side_effect=[0, 1]), patch.object(cl.time, "sleep"), \
+                patch.object(cl.subprocess, "run", side_effect=lambda *args, **kwargs: events.append("ensure-loop")):
+            cl.restart_loops([team], TIP)
+        assert events == [cl.fcntl.LOCK_EX | cl.fcntl.LOCK_NB, cl.fcntl.LOCK_EX | cl.fcntl.LOCK_NB,
+                          cl.fcntl.LOCK_UN, "ensure-loop"]
+        team.notify.assert_called_once_with("Skippy", "NOTE",
+            "Restarted codeteam2 loop for sample at 0123456789; no session ended.")
 
 
 RUNNERS = {"queue-run": ("cmd_queue_run", "land"), "recheck-run": ("cmd_recheck_run", "recheck"),

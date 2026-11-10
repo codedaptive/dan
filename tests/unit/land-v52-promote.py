@@ -90,11 +90,11 @@ def test_stage7_names_every_open_fix_before_git():
                 patch.object(cl, "git") as git, contextlib.redirect_stderr(io.StringIO()) as err:
             try:
                 cl.stage7(team, C)
-            except SystemExit as exc:
-                assert exc.code != 0
+            except cl.PromotionRefused as exc:
+                assert "feat#1" in str(exc) and "other#2" in str(exc)
             else:
                 raise AssertionError("Stage 7 accepted open fixes")
-        assert "feat#1" in err.getvalue() and "other#2" in err.getvalue()
+        assert err.getvalue() == ""
         git.assert_not_called()
 
 
@@ -105,8 +105,8 @@ def test_stage7_refuses_without_passing_validation():
         with patch.object(cl, "git") as git, contextlib.redirect_stderr(io.StringIO()):
             try:
                 cl.stage7(team, C)
-            except SystemExit as exc:
-                assert exc.code != 0
+            except cl.PromotionRefused as exc:
+                assert str(exc) == "0123456789abcdef has no passing Stage 6 validation; every test must pass"
             else:
                 raise AssertionError("Stage 7 accepted failing validation")
         git.assert_not_called()
@@ -121,11 +121,11 @@ def test_stage7_refuses_commit_not_on_integration():
                 contextlib.redirect_stderr(io.StringIO()) as err:
             try:
                 cl.stage7(team, C)
-            except SystemExit as exc:
-                assert exc.code != 0
+            except cl.PromotionRefused as exc:
+                assert str(exc) == "0123456789 is not on integration"
             else:
                 raise AssertionError("Stage 7 accepted a commit outside integration")
-        assert "integration" in err.getvalue()
+        assert err.getvalue() == ""
         assert not any(call.args[1:2] == ("merge",) for call in git.call_args_list)
         stamp.assert_not_called()
         team.notify.assert_not_called()
@@ -140,11 +140,11 @@ def test_stage7_refuses_checkout_not_on_base_branch():
                 contextlib.redirect_stderr(io.StringIO()) as err:
             try:
                 cl.stage7(team, C)
-            except SystemExit as exc:
-                assert exc.code != 0
+            except cl.PromotionRefused as exc:
+                assert "is not on main" in str(exc)
             else:
                 raise AssertionError("Stage 7 accepted a checkout outside the base branch")
-        assert "main" in err.getvalue()
+        assert err.getvalue() == ""
         assert not any(call.args[1:2] == ("merge",) for call in git.call_args_list)
         stamp.assert_not_called()
         team.notify.assert_not_called()
@@ -294,11 +294,37 @@ def test_validate_run_does_not_promote_when_fix_open_after_comparison():
 def test_validate_run_logs_stage7_refusal_and_returns():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp))
-        promote = Mock(side_effect=SystemExit("promotion refused for test"))
+        promote = Mock(side_effect=cl.PromotionRefused("promotion refused for test"))
         with contextlib.redirect_stderr(io.StringIO()) as err:
             result = run_validation(team, row(), [], promote)
         promote.assert_called_once_with(team, C)
-        assert result["commit"] == C and "promotion refused for test" in err.getvalue()
+        assert result["commit"] == "0123456789abcdef"
+        assert err.getvalue() == "Stage 7 refused at 0123456789: promotion refused for test\n"
+        assert ": 5" not in err.getvalue()
+
+
+def test_validate_run_logs_real_stage7_refusal_reason_once():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = team_at(Path(tmp))
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            result = run_validation(team, row(), [], Mock(wraps=cl.stage7))
+        assert result["commit"] == "0123456789abcdef"
+        assert err.getvalue() == ("Stage 7 refused at 0123456789: "
+                                  "0123456789abcdef has no passing Stage 6 validation; every test must pass\n")
+
+
+def test_cmd_promote_reports_refusal_reason_once_with_exit_five():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = team_at(Path(tmp))
+        with contextlib.redirect_stderr(io.StringIO()) as err, patch.object(cl, "git") as git:
+            try:
+                cl.cmd_promote(team, SimpleNamespace(hash=C))
+            except SystemExit as exc:
+                assert exc.code == 5
+            else:
+                raise AssertionError("promote accepted an unvalidated commit")
+        assert err.getvalue() == "0123456789abcdef has no passing Stage 6 validation; every test must pass\n"
+        git.assert_not_called()
 
 
 def test_r22_stage7_refuses_then_promotes_when_finding_closed():
@@ -313,8 +339,8 @@ def test_r22_stage7_refuses_then_promotes_when_finding_closed():
                 contextlib.redirect_stderr(io.StringIO()):
             try:
                 cl.stage7(team, C)
-            except SystemExit as exc:
-                assert exc.code != 0
+            except cl.PromotionRefused as exc:
+                assert "feat#1" in str(exc)
             else:
                 raise AssertionError("Stage 7 promoted with an open finding")
             git.assert_not_called()

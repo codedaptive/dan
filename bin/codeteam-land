@@ -16,6 +16,7 @@ program's own checkout is promoted; a build-queue program change sends a NOTE pe
   codeteam-land MANIFEST validate-run [--once]   validate the newest reviewed commit, then run Stage 7 on a pass
   codeteam-land MANIFEST validate-suite          run every zone's and the repo's validation tests
   codeteam-land MANIFEST promote [HASH]          run Stage 7 now; defaults to the newest passing validation commit
+  codeteam-land MANIFEST alpha-bisect HASH       find and confirm a bad landing with validation probes, then revert it
   codeteam-land MANIFEST land-one WO             merge one checked entry now
   codeteam-land MANIFEST land-hold WO | land-next WO
   codeteam-land MANIFEST revert WO               revert a landed work order, as a landing of its own
@@ -43,7 +44,7 @@ import time
 import tomllib
 from pathlib import Path
 from collections.abc import Callable, Iterable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 HERE = Path(__file__).resolve().parent
 # Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
@@ -1158,7 +1159,7 @@ def step_outcome(rc: int, text: str) -> str:
 
 
 def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, str], *,
-                 concurrent: bool = True) -> list[dict]:
+                 concurrent: bool = True, on_result: Callable[[dict], None] | None = None) -> list[dict]:
     """Run every step, concurrently by default, and time each through its output closing."""
     if not steps:
         return []
@@ -1176,23 +1177,35 @@ def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, 
     # Compile batches run serially: zone-tool check saves one guard file per tree with a fixed temp name,
     # so two checks in the same tree race.
     if not concurrent:
-        return [finish(proc) for proc in procs]
+        results = []
+        for proc in procs:
+            result = finish(proc)
+            if on_result is not None:
+                on_result(result)
+            results.append(result)
+        return results
     procs = list(procs)
     # A slow first step must not delay reading or timing the other steps.
     with ThreadPoolExecutor(max_workers=len(procs)) as pool:
-        return list(pool.map(finish, procs))
+        futures = [pool.submit(finish, proc) for proc in procs]
+        for future in as_completed(futures):
+            if on_result is not None:
+                on_result(future.result())
+        return [future.result() for future in futures]
+
+
+def step_lines(result: dict) -> list[str]:
+    lines = [f"{result['outcome']} {result['name']} ({result['seconds']:.0f} s)"]
+    if result["outcome"] != "PASS":
+        lines.extend(f"  | {line}" for line in result["tail"])
+    return lines
 
 
 def run_steps(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, str], *,
-              concurrent: bool = True) -> tuple[bool, list[str]]:
+              concurrent: bool = True, on_result: Callable[[dict], None] | None = None) -> tuple[bool, list[str]]:
     """Run every step without a time limit, concurrently by default; exit 124 or a final HUNG verdict fails the batch."""
-    results = step_results(tree, steps, env, concurrent=concurrent)
-    lines = []
-    for result in results:
-        lines.append(f"{result['outcome']} {result['name']} ({result['seconds']:.0f} s)")
-        if result["outcome"] != "PASS":
-            lines += [f"  | {line}" for line in result["tail"]]
-    return all(result["outcome"] == "PASS" for result in results), lines
+    results = step_results(tree, steps, env, concurrent=concurrent, on_result=on_result)
+    return all(result["outcome"] == "PASS" for result in results), [line for result in results for line in step_lines(result)]
 
 
 def lane_rec(team, zone):
@@ -2161,8 +2174,9 @@ def cmd_validate_suite(team: Team, a) -> None:
              for step in zone_tests(team, tree, zone, "full", group="validation")]
     steps.extend(repo_test_steps(tree, team.c("validation_tests", "tests/validation"), "validation", "full",
                                  str(HERE / "zone-tool")))
-    ok, lines = run_steps(tree, steps, team_env(team, "validation"))
-    print("\n".join(lines))
+    # Flush completed steps while other jobs wait in the build queue, so land-check sees progress.
+    ok, _ = run_steps(tree, steps, team_env(team, "validation"),
+                      on_result=lambda result: print("\n".join(step_lines(result)), flush=True))
     sys.exit(0 if ok else 1)
 
 
@@ -3159,6 +3173,8 @@ def team_validation_tests(res: dict, open_names: list[str]) -> list[dict]:
 
 
 def validation_zone(team: Team, name: str) -> str:
+    if name in team.zones:
+        return name
     if match := re.fullmatch(r"tests (.+) \(.+\)", name):
         return match[1]
     if name == "suite" or name == team.c("validation_tests", "tests/validation") or name.startswith("validation tests ("):
@@ -3281,7 +3297,7 @@ def promote_validated(team: Team, C: str, row: dict) -> None:
         return
     try:
         stage7(team, C)
-    except SystemExit as ex:
+    except PromotionRefused as ex:
         print(f"Stage 7 refused at {C[:10]}: {ex}", file=sys.stderr)
 
 
@@ -3335,16 +3351,78 @@ def latest_passing(rows: list[dict]) -> str | None:
     return None
 
 
+def landings(team: Team) -> list[tuple[str, str, str | None]]:
+    """Landed work orders in landing order: [(hash, wo, zone)]."""
+    p = team.dir / "landed.log"
+    rows = [json.loads(line) for line in p.read_text().splitlines() if line.strip()] if p.exists() else []
+    return [(row["hash"], row["wos"][0], row.get("zone")) for row in rows if row.get("hash")]
+
+
+def bisect_landing(team: Team, a: dict, hashes: list[str], good: set[str], bad: str) -> int:
+    if bad not in hashes:
+        die(f"{bad} is not a landing")
+    hi = hashes.index(bad)
+    lo = max((i for i, h in enumerate(hashes[:hi]) if h in good), default=-1)
+    cand = list(range(lo + 1, hi + 1))  # The culprit is after the last pass and at or before bad.
+    while len(cand) > 1:
+        mid = cand[len(cand) // 2 - 1]
+        res = check_at(team, a, hashes[mid], "validation")
+        if res["result"] == "pass":
+            cand = [i for i in cand if i > mid]
+        elif res["result"] == "fail":
+            cand = [i for i in cand if i <= mid]
+        else:
+            die(f"bisect stopped: {res.get('detail')}", 1)
+    return cand[0]
+
+
+def cmd_alpha_bisect(team: Team, args) -> None:
+    """Probe validation without recording Stage 6 runs; revert the first bad landing after confirming it."""
+    a = alpha_cfg(team) or die("no alphallm")
+    seq = landings(team)
+    hashes = [h for h, _, _ in seq]
+    rows = validation_rows(team)
+    good = {row["commit"] for row in rows if stage6_passed(rows, row["commit"])}
+    index = bisect_landing(team, a, hashes, good, args.hash)
+    h, wo, zone = seq[index]
+    parent = hashes[index - 1] if index > 0 else out(team.repo, "rev-parse", f"{h}^")
+    docs = tuple(team.c("docs_only_suffixes", [".md"]))
+    files = out(team.repo, "diff", "--name-only", f"{h}^", h).split()
+    orc = team.c("orchestrator", "orc")
+    if files and all(f.endswith(docs) for f in files):
+        team.notify(orc, "NOTE", f"validation bisect stopped at {wo} ({h[:10]}), a docs-only landing: not blamed and "
+                                 "not reverted. The failure is older or flaky; the next landing's run tells.")
+        return
+    again = check_at(team, a, h, "validation")
+    if again["result"] == "pass":
+        team.notify(orc, "NOTE", f"validation bisect: {wo} ({h[:10]}) passed when run again: flaky, not reverted.")
+        return
+    if parent not in good:
+        before = check_at(team, a, parent, "validation")
+        if before["result"] != "pass":
+            team.notify(orc, "NOTE", f"validation bisect: {h[:10]}'s parent {parent[:10]} fails too: the failure is "
+                                     f"older than {wo}, which is not reverted.")
+            return
+    team.notify(f"Coord-{zone}", "NOTE", f"{wo} broke integration's validation suite (first red at {h[:10]}); "
+                                         "it is being reverted as a landing. Fix it in a new work order.")
+    team.notify(orc, "NOTE", f"validation bisect: {wo} ({h[:10]}) broke the validation suite; reverting it")
+    cmd_revert(team, argparse_ns(wo=wo))
+
+
 def open_fixes(team: Team) -> list[str]:
     """Open findings of every severity, for Stage 6 selection and the Stage 7 gate."""
     return open_fix_ids(all_findings(team))
 
 
+class PromotionRefused(Exception):
+    """A Stage 7 refusal reason for the runner to log or the CLI to report."""
+
+
 def refuse_open_fixes(team: Team) -> None:
     fixes = open_fixes(team)
     if fixes:
-        die(f"R-22: no promote while findings are open: {', '.join(fixes)}. "
-            "Close them by landing a work order with land --fixes <id>, or finding-drop <id> --reason <why>.")
+        raise PromotionRefused(f"R-22: no promote while findings are open: {', '.join(fixes)}. "
+                               "Close them by landing a work order with land --fixes <id>, or finding-drop <id> --reason <why>.")
 
 
 def promotion_stamp(team: Team, h: str, base: str) -> None:
@@ -3366,12 +3444,12 @@ def promotion_stamp(team: Team, h: str, base: str) -> None:
 def stage7(team: Team, C: str) -> str:
     refuse_open_fixes(team)
     if not stage6_passed(validation_rows(team), C):
-        die(f"{C} has no passing Stage 6 validation; every test must pass")
+        raise PromotionRefused(f"{C} has no passing Stage 6 validation; every test must pass")
     if git(team.repo, "merge-base", "--is-ancestor", C, team.integration, check=False).returncode:
-        die(f"{C[:10]} is not on {team.integration}")
+        raise PromotionRefused(f"{C[:10]} is not on {team.integration}")
     base = team.m.get("base", "main")
     if out(team.repo, "rev-parse", "--abbrev-ref", "HEAD") != base:
-        die(f"the base checkout {team.repo} is not on {base}")
+        raise PromotionRefused(f"the base checkout {team.repo} is not on {base}")
     old = out(team.repo, "rev-parse", "HEAD")
     if git(team.repo, "merge-base", "--is-ancestor", C, old, check=False).returncode == 0:
         return old
@@ -3379,7 +3457,7 @@ def stage7(team: Team, C: str) -> str:
     # Git refuses only edits the fast-forward would overwrite, naming the files to preserve.
     r = git(team.repo, "merge", "--ff-only", "-q", C, check=False)
     if r.returncode:
-        die(f"the base checkout {team.repo} could not move to {C[:10]}: {(r.stderr or r.stdout).strip()[-400:]}")
+        raise PromotionRefused(f"the base checkout {team.repo} could not move to {C[:10]}: {(r.stderr or r.stdout).strip()[-400:]}")
     team.log({"time": now(), "promote": C, "to": base})
     promoted_notices(team, C, base)
     if own_checkout(team):
@@ -3412,6 +3490,26 @@ def loop_processes() -> dict[Path, list[int]]:
     return processes
 
 
+def wait_loop_exit(target: Team) -> bool:
+    lock_path = (target.root if "worktree_root" in target.m else
+                 Path.home() / "devlop" / f"{target.m['product']}-team") / "team" / "v2" / "run.lock"
+    if not lock_path.exists():
+        return True
+    # Promotion has already moved the base; a stuck loop must not hold up all other restarts.
+    deadline = time.monotonic() + 30
+    with lock_path.open("a") as lock:
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(lock, fcntl.LOCK_UN)
+                return True
+            except BlockingIOError:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return False
+                time.sleep(min(0.1, remaining))
+
+
 def restart_loops(teams: list[Team], tip: str) -> None:
     processes = loop_processes()
     for target in teams:
@@ -3423,14 +3521,18 @@ def restart_loops(teams: list[Team], tip: str) -> None:
                 os.kill(pid, signal.SIGTERM)
             except ProcessLookupError:
                 pass
-        # ensure-loop returns early while the old loop holds run.lock; wait for its exit, not a fixed delay.
-        lock_path = (target.root if "worktree_root" in target.m else
-                     Path.home() / "devlop" / f"{target.m['product']}-team") / "team" / "v2" / "run.lock"
-        if lock_path.exists():
-            with lock_path.open("a") as lock:
-                fcntl.flock(lock, fcntl.LOCK_EX)
-                fcntl.flock(lock, fcntl.LOCK_UN)
-        subprocess.run([str(HERE.parent / "v2" / "bin" / "codeteam2"), "ensure-loop", str(target.manifest)], check=True)
+        if not wait_loop_exit(target):
+            msg = f"Could not restart codeteam2 loop for {target.manifest.stem} at {tip[:10]}: run.lock still held after 30 s."
+            print(msg, file=sys.stderr)
+            target.notify(target.c("orchestrator", "orc"), "NOTE", msg)
+            continue
+        try:
+            subprocess.run([str(HERE.parent / "v2" / "bin" / "codeteam2"), "ensure-loop", str(target.manifest)], check=True)
+        except (subprocess.CalledProcessError, OSError) as ex:
+            msg = f"Could not restart codeteam2 loop for {target.manifest.stem} at {tip[:10]}: ensure-loop failed: {ex}"
+            print(msg, file=sys.stderr)
+            target.notify(target.c("orchestrator", "orc"), "NOTE", msg)
+            continue
         target.notify(target.c("orchestrator", "orc"), "NOTE",
                       f"Restarted codeteam2 loop for {target.manifest.stem} at {tip[:10]}; no session ended.")
 
@@ -3441,8 +3543,10 @@ def request_runner_restarts(teams: list[Team], tip: str) -> None:
         if "land" not in target.m:
             continue
         directory = target.dir / "restart"
-        directory.mkdir(parents=True, exist_ok=True)
-        for command in ("queue-run", "recheck-run", "validate-run"):
+        for _, command, plist, _ in service_jobs(target):
+            if not plist.exists():
+                continue
+            directory.mkdir(parents=True, exist_ok=True)
             path = directory / f"{command}.json"
             # Readers see a whole request even when they finish a job during this write.
             temporary = path.with_suffix(".tmp")
@@ -3492,11 +3596,14 @@ def promoted_notices(team: Team, C: str, base: str) -> None:
 
 def cmd_promote(team: Team, args) -> str:
     """Run Stage 7 now, defaulting to the newest commit with passing Stage 6 validation; no override."""
-    refuse_open_fixes(team)
-    C = args.hash or latest_passing(validation_rows(team))
-    if C is None:
-        die("nothing has passing Stage 6 validation")
-    return stage7(team, C)
+    try:
+        refuse_open_fixes(team)
+        C = args.hash or latest_passing(validation_rows(team))
+        if C is None:
+            raise PromotionRefused("nothing has passing Stage 6 validation")
+        return stage7(team, C)
+    except PromotionRefused as ex:
+        die(str(ex))
 
 
 # ---------------------------------------------------------------- moving a v2 team over (spec §11)
@@ -3952,6 +4059,7 @@ def main(argv):
     p = sp.add_parser("revert"); p.add_argument("wo")
     sp.add_parser("install-hook")
     sp.add_parser("alpha-install")
+    p = sp.add_parser("alpha-bisect"); p.add_argument("hash")
     p = sp.add_parser("promote"); p.add_argument("hash", nargs="?")
     p = sp.add_parser("service"); p.add_argument("action", choices=("install", "remove", "status"))
     sp.add_parser("validate-suite")
@@ -3969,6 +4077,7 @@ def main(argv):
      "first-time": cmd_first_time, "layers": cmd_layers,
      "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire,
      "revert": cmd_revert, "install-hook": cmd_install_hook, "alpha-install": cmd_alpha_install,
+     "alpha-bisect": cmd_alpha_bisect,
      "validate-run": cmd_validate_run, "promote": cmd_promote, "migrate": cmd_migrate, "service": cmd_service,
      "validate-suite": cmd_validate_suite}[a.cmd](team, a)
 

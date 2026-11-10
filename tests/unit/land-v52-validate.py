@@ -8,6 +8,7 @@ import json
 import subprocess
 import tempfile
 import traceback
+from concurrent.futures import Future
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -102,6 +103,72 @@ def test_validate_suite_selects_validation_steps_without_compile():
         compile_steps.assert_not_called()
 
 
+def test_validate_suite_flushes_each_completion_and_preserves_summary():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        clock = [10]
+        events = []
+        pending = []
+        summaries = []
+        run_steps = cl.run_steps
+
+        class Output(io.StringIO):
+            def flush(self):
+                events.append(("flush", self.getvalue()))
+
+        def submit(finish, job):
+            future = Future()
+            pending.append((future, finish, job))
+            return future
+
+        def completed(futures):
+            assert futures == [job[0] for job in pending]
+            for index in (1, 2, 0):
+                future, finish, job = pending[index]
+                future.set_result(finish(job))
+                yield future
+
+        def process(command, **kwargs):
+            end, code, text = {"a": (17, 0, "ok"), "b": (12, 1, "bad"),
+                               "repo": (14, 124, "stalled")}[command]
+            def communicate():
+                clock[0] = end
+                events.append(("finished", command))
+                return (text,)
+            return SimpleNamespace(returncode=code, communicate=communicate)
+
+        def capture_summary(*args, **kwargs):
+            result = run_steps(*args, **kwargs)
+            summaries.append(result)
+            return result
+
+        output = Output()
+        with patch.object(cl, "zone_tests", side_effect=lambda t, tree, z, cls, group: [(z, z)]), \
+                patch.object(cl, "repo_test_steps", return_value=[("repo", "repo")]), \
+                patch.object(cl, "team_env", return_value={}), \
+                patch.object(cl.subprocess, "Popen", side_effect=process), \
+                patch.object(cl, "ThreadPoolExecutor") as executor, \
+                patch.object(cl, "as_completed", side_effect=completed), \
+                patch.object(cl.time, "time", side_effect=lambda: clock[0]), \
+                patch.object(cl, "run_steps", side_effect=capture_summary), \
+                contextlib.redirect_stdout(output):
+            executor.return_value.__enter__.return_value.submit.side_effect = submit
+            try:
+                cl.cmd_validate_suite(team, SimpleNamespace())
+            except SystemExit as ex:
+                assert ex.code == 1
+            else:
+                raise AssertionError("a failed validation suite must exit nonzero")
+        assert events == [
+            ("finished", "b"), ("flush", "FAIL b (2 s)\n  | bad\n"),
+            ("finished", "repo"), ("flush", "FAIL b (2 s)\n  | bad\nHUNG repo (4 s)\n  | stalled\n"),
+            ("finished", "a"),
+            ("flush", "FAIL b (2 s)\n  | bad\nHUNG repo (4 s)\n  | stalled\nPASS a (7 s)\n")]
+        assert summaries == [(False, ["PASS a (7 s)", "FAIL b (2 s)", "  | bad",
+                                     "HUNG repo (4 s)", "  | stalled"])]
+        assert output.getvalue() == "FAIL b (2 s)\n  | bad\nHUNG repo (4 s)\n  | stalled\nPASS a (7 s)\n"
+
+
 def test_remote_group_and_hang_settings_and_hung_result():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
@@ -175,6 +242,14 @@ def test_validation_zone_resolves_step_and_path():
         assert cl.validation_zone(team, "tests/validation") == "orc"
 
 
+def test_validation_zone_routes_bare_zone_name_to_its_owner():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        assert cl.validation_zone(team, "a") == "a"
+        assert cl.validation_zone(team, "b") == "b"
+        assert cl.validation_zone(team, "unknown") == "orc"
+
+
 def test_df_free_gib_uses_available_kib():
     df = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/disk 209715200 104857600 78643200 58% /\n"
     assert cl.df_free_gib(df) == 75.0
@@ -231,8 +306,113 @@ def test_alpha_run_cli_removed():
     assert_cli_rejects("alpha-run")
 
 
-def test_alpha_bisect_cli_removed():
-    assert_cli_rejects("alpha-bisect")
+def test_alpha_bisect_cli_accepts_hash_and_dispatches():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        with patch.object(cl, "Team", return_value=team), patch.object(cl, "cmd_alpha_bisect") as bisect:
+            cl.main([str(team.manifest), "alpha-bisect", "red"])
+        bisect.assert_called_once()
+        assert bisect.call_args.args[0] is team
+        assert bisect.call_args.args[1].hash == "red"
+
+
+def bisect_team(root):
+    team = make_team(root)
+    (team.dir / "landed.log").write_text(
+        '{"hash":"good","wos":["first"],"zone":"a"}\n'
+        '{"promote":"good","to":"main"}\n'
+        '{"hash":"middle","wos":["culprit"],"zone":"b"}\n'
+        '{"hash":"red","wos":["last"],"zone":"a"}\n')
+    (team.dir / "validation-results.jsonl").write_text(
+        '{"commit":"good","result":"pass","tests":[{"name":"suite","result":"pass"}]}\n')
+    # Stale full-run evidence must not make middle a good commit.
+    (team.dir / "results.jsonl").write_text('{"hash":"middle","result":"pass"}\n')
+    (team.dir / "green").write_text("middle\n")
+    return team
+
+
+def test_alpha_bisect_finds_culprit_from_validation_and_probes_write_no_rows():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = bisect_team(Path(tmp))
+        a = {"local": True}
+        before = {name: (team.dir / name).read_bytes() for name in ("validation-results.jsonl", "results.jsonl")}
+        with patch.object(cl, "alpha_cfg", return_value=a), \
+                patch.object(cl, "check_at", return_value={"result": "fail"}) as probe, \
+                patch.object(cl, "out", return_value="src/b/code.py"), patch.object(cl, "cmd_revert") as revert:
+            cl.cmd_alpha_bisect(team, SimpleNamespace(hash="red"))
+        assert [call.args for call in probe.call_args_list] == [
+            (team, a, "middle", "validation"), (team, a, "middle", "validation")]
+        assert all(not call.kwargs for call in probe.call_args_list)
+        revert.assert_called_once()
+        assert revert.call_args.args[0] is team and revert.call_args.args[1].wo == "culprit"
+        assert [call.args[:2] for call in team.notify.call_args_list] == [("Coord-b", "NOTE"), ("Skippy", "NOTE")]
+        assert "reverted as a landing" in team.notify.call_args_list[0].args[2]
+        assert (team.dir / "validation-results.jsonl").read_bytes() == before["validation-results.jsonl"]
+        assert (team.dir / "results.jsonl").read_bytes() == before["results.jsonl"]
+
+
+def test_alpha_bisect_docs_only_landing_is_not_blamed():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = bisect_team(Path(tmp))
+        with patch.object(cl, "alpha_cfg", return_value={"local": True}), \
+                patch.object(cl, "check_at", return_value={"result": "fail"}) as probe, \
+                patch.object(cl, "out", return_value="docs/guide.md"), patch.object(cl, "cmd_revert") as revert:
+            cl.cmd_alpha_bisect(team, SimpleNamespace(hash="red"))
+        assert probe.call_count == 1
+        revert.assert_not_called()
+        assert team.notify.call_args.args[:2] == ("Skippy", "NOTE")
+        assert "docs-only landing: not blamed and not reverted" in team.notify.call_args.args[2]
+
+
+def test_alpha_bisect_flaky_confirmation_is_not_reverted():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = bisect_team(Path(tmp))
+        with patch.object(cl, "alpha_cfg", return_value={"local": True}), \
+                patch.object(cl, "check_at", side_effect=[{"result": "fail"}, {"result": "pass"}]), \
+                patch.object(cl, "out", return_value="src/b/code.py"), patch.object(cl, "cmd_revert") as revert:
+            cl.cmd_alpha_bisect(team, SimpleNamespace(hash="red"))
+        revert.assert_not_called()
+        assert "passed when run again: flaky, not reverted" in team.notify.call_args.args[2]
+
+
+def test_alpha_bisect_checks_unvalidated_parent_before_revert():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = bisect_team(Path(tmp))
+        with patch.object(cl, "alpha_cfg", return_value={"local": True}), \
+                patch.object(cl, "check_at", side_effect=[{"result": "pass"}, {"result": "fail"}, {"result": "pass"}]) as probe, \
+                patch.object(cl, "out", return_value="src/a/code.py"), patch.object(cl, "cmd_revert") as revert:
+            cl.cmd_alpha_bisect(team, SimpleNamespace(hash="red"))
+        assert [call.args[2:] for call in probe.call_args_list] == [
+            ("middle", "validation"), ("red", "validation"), ("middle", "validation")]
+        revert.assert_called_once()
+        assert revert.call_args.args[1].wo == "last"
+
+
+def test_alpha_bisect_failing_parent_is_not_reverted():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = bisect_team(Path(tmp))
+        with patch.object(cl, "alpha_cfg", return_value={"local": True}), \
+                patch.object(cl, "check_at", side_effect=[{"result": "pass"}, {"result": "fail"}, {"result": "fail"}]), \
+                patch.object(cl, "out", return_value="src/a/code.py"), patch.object(cl, "cmd_revert") as revert:
+            cl.cmd_alpha_bisect(team, SimpleNamespace(hash="red"))
+        revert.assert_not_called()
+        assert "parent middle fails too" in team.notify.call_args.args[2]
+        assert "not reverted" in team.notify.call_args.args[2]
+
+
+def test_alpha_bisect_uses_latest_validation_row_for_good_commits():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = bisect_team(Path(tmp))
+        with (team.dir / "validation-results.jsonl").open("a") as file:
+            file.write('{"commit":"good","result":"fail","tests":[]}\n')
+        with patch.object(cl, "alpha_cfg", return_value={"local": True}), \
+                patch.object(cl, "check_at", side_effect=[{"result": "pass"}, {"result": "fail"},
+                                                        {"result": "fail"}, {"result": "pass"}]) as probe, \
+                patch.object(cl, "out", return_value="src/b/code.py"), patch.object(cl, "cmd_revert") as revert:
+            cl.cmd_alpha_bisect(team, SimpleNamespace(hash="red"))
+        assert [call.args[2] for call in probe.call_args_list] == ["good", "middle", "middle", "good"]
+        revert.assert_called_once()
+        assert revert.call_args.args[1].wo == "culprit"
 
 
 def test_stage6_target_nothing_reviewed():
