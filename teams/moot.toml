@@ -109,8 +109,9 @@ permission_mode = "bypassPermissions"
 
 [[assistants]]
 name = "Perkins"
-agent = "security-reviewer"   # 2026-10-25 v3 K3: opus-5.5-medium
-effort = "medium"
+agent = "security-reviewer"
+model = "claude-haiku-5-5"   # security-reviewer haiku-5.5-high, fallback opus-5.5-high (Bob, 2026-11-10: security replay bench, 34 planted defects)
+effort = "high"
 job = "Security gate: reviews integration"
 tier = "integration"
 permission_mode = "auto"
