@@ -93,7 +93,7 @@ agent = "integration-builder"   # Bob, 2026-11-09 (decision 281): every team has
 model = "claude-opus-5-5"
 effort = "medium"
 job = "Builder: owns the shared build files and the integration tests, reviews each feature after it lands, and promotes when the orchestrator asks"
-tier = "integration"
+tier = "design"                # a lab team has only the design tier (bin/codeteam:363); "integration" stopped its loop
 permission_mode = "bypassPermissions"
 
 [[assistants]]
