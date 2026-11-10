@@ -84,6 +84,10 @@ def test_targets_hang_helper():
     targets("share/codeteam_hang.py", {"loops": False, "runners": False, "buildq": True})
 
 
+def test_targets_launchd_module():
+    targets("share/codeteam_launchd.py", {"loops": True, "runners": True, "buildq": False})
+
+
 def test_targets_docs():
     targets("docs/readme.md", {"loops": False, "runners": False, "buildq": False})
 

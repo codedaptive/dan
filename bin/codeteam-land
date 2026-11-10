@@ -53,6 +53,10 @@ from functools import cache
 from itertools import count
 
 HERE = Path(__file__).resolve().parent
+# Import the shared module next to this script, not one from the working directory.
+sys.path.insert(0, str(HERE.parent / "share"))
+import codeteam_launchd
+
 # Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
 os.environ["PATH"] = ":".join(dict.fromkeys([str(Path.home() / ".cargo" / "bin"), "/opt/homebrew/bin",
                                              *os.environ.get("PATH", "/usr/bin:/bin").split(":"), "/usr/bin", "/bin"]))
@@ -3853,8 +3857,9 @@ def drive_buildq_restart(team: Team) -> None:
 
 def restart_targets(files: Iterable[str]) -> dict[str, bool]:
     files = set(files)
-    return {"loops": "bin/codeteam" in files or any(path.startswith(("v2/codeteam2/", "v2/bin/")) for path in files),
-            "runners": "bin/codeteam-land" in files,
+    return {"loops": bool(files & {"bin/codeteam", "share/codeteam_launchd.py"}) or
+                     any(path.startswith(("v2/codeteam2/", "v2/bin/")) for path in files),
+            "runners": bool(files & {"bin/codeteam-land", "share/codeteam_launchd.py"}),
             "buildq": bool(files & {"bin/codeteam-buildq", "share/codeteam_hang.py"})}
 
 
@@ -4297,26 +4302,7 @@ def service_plist(team: Team, label: str, subcommand: str, log: Path) -> str:
 
 def launchd_reinstall(label: str, plist: Path, uid: int, run=None, sleep=None,
                       wait_s: float = 20.0, poll_s: float = 0.2, retry_s: float = 2.0) -> str | None:
-    run = run or subprocess.run
-    sleep = sleep or time.sleep
-    run(["launchctl", "bootout", f"gui/{uid}/{label}"], capture_output=True)
-    # bootout is asynchronous: bootstrapping before unload finishes can fail with "5: Input/output error"
-    # (seen 2026-11-10 on aimodel).
-    polls = round(wait_s / poll_s)
-    for attempt in range(polls):
-        if run(["launchctl", "print", f"gui/{uid}/{label}"], capture_output=True).returncode:
-            break
-        if attempt < polls - 1:
-            sleep(poll_s)
-    else:
-        return f"still loaded {wait_s:g} s after bootout; not reinstalled"
-    r = run(["launchctl", "bootstrap", f"gui/{uid}", str(plist)], capture_output=True, text=True)
-    if r.returncode:
-        sleep(retry_s)
-        r = run(["launchctl", "bootstrap", f"gui/{uid}", str(plist)], capture_output=True, text=True)
-    if r.returncode:
-        return f"launchctl bootstrap failed: {r.stderr.strip()}"
-    return None
+    return codeteam_launchd.reinstall(label, plist, uid, run=run, sleep=sleep, wait_s=wait_s, poll_s=poll_s, retry_s=retry_s).reason
 
 
 def cmd_service(team: Team, a) -> None:

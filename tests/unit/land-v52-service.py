@@ -59,6 +59,23 @@ def make_team(root):
     return cl.Team(str(manifest))
 
 
+def test_imports_launchd_from_own_checkout():
+    assert Path(cl.codeteam_launchd.__file__).resolve() == ROOT / "share" / "codeteam_launchd.py"
+
+
+def test_launchd_reinstall_delegates_to_shared_module():
+    fake = FakeLaunchctl()
+    run, sleep = fake.run, fake.sleep
+    plist = Path("/tmp/sample.plist")
+    result = cl.codeteam_launchd.ReinstallResult(False, "fake reason from shared module")
+    with patch.object(cl.codeteam_launchd, "reinstall", return_value=result) as reinstall:
+        reason = cl.launchd_reinstall("sample", plist, 501, run=run, sleep=sleep,
+                                      wait_s=3.0, poll_s=0.5, retry_s=1.5)
+    assert reason == "fake reason from shared module"
+    reinstall.assert_called_once_with("sample", plist, 501, run=run, sleep=sleep,
+                                      wait_s=3.0, poll_s=0.5, retry_s=1.5)
+
+
 def test_waits_for_bootout_before_bootstrap():
     fake = FakeLaunchctl(loaded={"com.bob.codeteam-land.sample": 2})
     result = cl.launchd_reinstall("com.bob.codeteam-land.sample", Path("/tmp/sample.plist"), 501,
