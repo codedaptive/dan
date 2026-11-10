@@ -46,6 +46,8 @@ class FakeLaunchctl:
         if argv[1] == "bootout":
             return SimpleNamespace(returncode=1, stderr="not loaded", stdout="")
         if argv[1] == "print":
+            # An unbounded poll fails here instead of hanging the test.
+            assert sum(c[0][1] == "print" for c in self.calls) <= 300, "print polling did not stop at the bound"
             return SimpleNamespace(returncode=next(self.prints, self.default_print), stderr="", stdout="")
         if argv[1] == "bootstrap":
             rc, stderr = next(self.bootstraps, (0, ""))
