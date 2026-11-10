@@ -12,8 +12,9 @@ integration once.
   codeteam-land MANIFEST queue                   what waits and since when
   codeteam-land MANIFEST queue-run [--once]      land oldest unheld entries, one at a time
   codeteam-land MANIFEST recheck-run [--once]    recheck overlapping landings in landing order
-  codeteam-land MANIFEST validate-run [--once]   validate the newest reviewed integration commit
+  codeteam-land MANIFEST validate-run [--once]   validate the newest reviewed commit, then run Stage 7 on a pass
   codeteam-land MANIFEST validate-suite          run every zone's and the repo's validation tests
+  codeteam-land MANIFEST promote [HASH]          run Stage 7 now; defaults to the newest passing validation commit
   codeteam-land MANIFEST land-one WO             merge one checked entry now
   codeteam-land MANIFEST land-hold WO | land-next WO
   codeteam-land MANIFEST revert WO               revert a landed work order, as a landing of its own
@@ -3264,6 +3265,11 @@ def cmd_validate_run(team: Team, a) -> dict | None:
                 tier = alpha_cfg(team)
                 if tier and validate_due(validation_rows(team), C, time.time(), float(team.c("validate_retry_min", 60)) * 60):
                     row = validate_one(team, tier, C)
+                    if stage6_passed([row], C) and not open_fixes(team):
+                        try:
+                            stage7(team, C)
+                        except SystemExit as ex:
+                            print(f"Stage 7 refused at {C[:10]}: {ex}", file=sys.stderr)
             if a.once:
                 return row
             time.sleep(float(team.c("validate_poll_s", 60)))
@@ -3274,70 +3280,89 @@ def results(team):
     return [json.loads(l) for l in p.read_text().splitlines() if l.strip()] if p.exists() else []
 
 
-def greens(team):
-    p = team.dir / "green"
-    return [l.strip() for l in p.read_text().splitlines() if l.strip()] if p.exists() else []
+def stage6_passed(rows: list[dict], C: str) -> bool:
+    row = next((row for row in reversed(rows) if row["commit"] == C), None)
+    return row is not None and row["result"] == "pass" and all(test["result"] == "pass" for test in row["tests"])
+
+
+def latest_passing(rows: list[dict]) -> str | None:
+    seen = set()
+    for row in reversed(rows):
+        C = row["commit"]
+        if C in seen:
+            continue
+        seen.add(C)
+        if stage6_passed([row], C):
+            return C
+    return None
 
 
 def open_fixes(team: Team) -> list[str]:
-    """Open findings of every severity, for promotion and the planned Stage 7 gate."""
+    """Open findings of every severity, for Stage 6 selection and the Stage 7 gate."""
     return open_fix_ids(all_findings(team))
 
 
-def promotion_hash(team: Team, requested: str | None) -> str:
-    """Select a passing integration hash and check that the base checkout can be promoted."""
-    g = greens(team)
-    h = requested or next((x for x in reversed(g) if git(team.repo, "merge-base", "--is-ancestor", x,
-                                                       team.integration, check=False).returncode == 0), None)
-    if not h or h not in g:
-        die(f"{h or 'nothing'} has no passing full run; promote takes a hash whose full run passed")
-    if git(team.repo, "merge-base", "--is-ancestor", h, team.integration, check=False).returncode:
-        die(f"{h[:10]} is not on {team.integration}")
-    base = team.m.get("base", "main")
-    if out(team.repo, "rev-parse", "--abbrev-ref", "HEAD") != base:
-        die(f"the base checkout {team.repo} is not on {base}")
-    return h
-
-
-def promotion_stamp(team: Team, h: str, base: str) -> tuple[str, str]:
-    # Versions, dates and changelog entries are stamped here, once per promotion (Bob, 2026-11-09). The stamp lands on
-    # integration's tip. It is promoted with h when nothing but documents landed after h; otherwise h is promoted as
-    # asked and the stamp reaches the base with the next promotion: a promotion never waits for it.
-    note = ""
-    try:
-        stamp = stamp_docs(team, h, base)
-    except SystemExit as ex:
-        stamp, note = None, f" The document stamp could not be made ({ex}); promoted without it."
-    if stamp:
-        suffixes = tuple(team.c("docs_only_suffixes", [".md"]))
-        if all(f.endswith(suffixes) for f in out(team.repo, "diff", "--name-only", h, stamp).splitlines()):
-            h = stamp
-        else:
-            note = (f" Document versions for this promotion are stamped on {team.integration} at {stamp[:10]}, after "
-                    "later landings; they reach the base with the next promotion.")
-    return h, note
-
-
-def cmd_promote(team, args):
-    """With no open fixes, promote a passing integration hash, defaulting to the newest green hash."""
+def refuse_open_fixes(team: Team) -> None:
     fixes = open_fixes(team)
     if fixes:
         die(f"R-22: no promote while findings are open: {', '.join(fixes)}. "
             "Close them by landing a work order with land --fixes <id>, or finding-drop <id> --reason <why>.")
+
+
+def promotion_stamp(team: Team, h: str, base: str) -> None:
+    """Stamp versions, dates and changelogs on integration without changing Stage 7's validated target.
+
+    The stamp reaches the base only after Stage 6 passes on a commit containing it (R-22).
+    A stamp failure does not stop promotion of the validated commit.
+    """
+    try:
+        stamp = stamp_docs(team, h, base)
+    except SystemExit as ex:
+        print(f"The document stamp could not be made ({ex}); promoting without it.", file=sys.stderr)
+        return
+    if stamp:
+        print(f"Document versions stamped on {team.integration} at {stamp[:10]}; "
+              "they reach the base after passing Stage 6.", file=sys.stderr)
+
+
+def stage7(team: Team, C: str) -> str:
+    refuse_open_fixes(team)
+    if not stage6_passed(validation_rows(team), C):
+        die(f"{C} has no passing Stage 6 validation; every test must pass")
+    if git(team.repo, "merge-base", "--is-ancestor", C, team.integration, check=False).returncode:
+        die(f"{C[:10]} is not on {team.integration}")
     base = team.m.get("base", "main")
-    h, note = promotion_stamp(team, promotion_hash(team, args.hash), base)
-    # Uncommitted edits in the base checkout (a designer's documents) stop the promote only when it would overwrite
-    # them: git decides, and its message names the files.
-    r = git(team.repo, "merge", "--ff-only", "-q", h, check=False)
+    if out(team.repo, "rev-parse", "--abbrev-ref", "HEAD") != base:
+        die(f"the base checkout {team.repo} is not on {base}")
+    old = out(team.repo, "rev-parse", "HEAD")
+    if git(team.repo, "merge-base", "--is-ancestor", C, old, check=False).returncode == 0:
+        return old
+    promotion_stamp(team, C, base)
+    # Git refuses only edits the fast-forward would overwrite, naming the files to preserve.
+    r = git(team.repo, "merge", "--ff-only", "-q", C, check=False)
     if r.returncode:
-        die(f"the base checkout {team.repo} could not move to {h[:10]}: {(r.stderr or r.stdout).strip()[-400:]}")
-    team.log({"time": now(), "promote": h, "to": base})
-    msg = f"{base} promoted to {h[:10]} (its full run passed)." + note
+        die(f"the base checkout {team.repo} could not move to {C[:10]}: {(r.stderr or r.stdout).strip()[-400:]}")
+    team.log({"time": now(), "promote": C, "to": base})
+    promoted_notices(team, C, base)
+    print(f"promoted {C[:10]} to {base}")
+    return C
+
+
+def promoted_notices(team: Team, C: str, base: str) -> None:
+    msg = f"{base} promoted to {C[:10]} (Stage 6 passed at {C[:10]})."
     team.notify(team.c("orchestrator", "orc"), "PUSHED", msg)
     for a in team.m.get("assistants") or []:
         if (a.get("role") or a.get("name") or "").lower() == "backporter":
             team.notify(a.get("name"), "PUSHED", msg + " Ship it: your EE checks on the new tip, then push it to GitHub.")
-    print(f"promoted {h[:10]} to {base}")
+
+
+def cmd_promote(team: Team, args) -> str:
+    """Run Stage 7 now, defaulting to the newest commit with passing Stage 6 validation; no override."""
+    refuse_open_fixes(team)
+    C = args.hash or latest_passing(validation_rows(team))
+    if C is None:
+        die("nothing has passing Stage 6 validation")
+    return stage7(team, C)
 
 
 # ---------------------------------------------------------------- moving a v2 team over (spec §11)

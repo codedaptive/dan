@@ -167,8 +167,13 @@ pf.write_text("".join(l + "\n" for l in pf.read_text().splitlines() if '"wo": "l
 print("== at promote: one stamp")
 (W / "ledger" / "changelog").mkdir(parents=True)
 (W / "ledger" / "changelog" / "add.md").write_text("- 2026-11-10 — add: write() joins the public API.\n")
-(ROOT / "land" / "green").write_text(sh("git rev-parse integration").stdout)
-r = land("promote")
+# The first promotion stamps on integration; only a passing validation of that stamp lets it reach main.
+for _ in range(2):
+    with (ROOT / "land" / "validation-results.jsonl").open("a") as f:
+        f.write(json.dumps({"time": "now", "commit": sh("git rev-parse integration").stdout.strip(),
+                            "result": "pass", "seconds": 1,
+                            "tests": [{"name": "suite", "result": "pass", "seconds": 1}]}) + "\n")
+    r = land("promote")
 t("promote stamps and promotes", r.returncode == 0 and "promoted" in r.stdout, r.stdout + r.stderr)
 main = lambda f: sh(f"git show main:{f}").stdout
 ver = lambda f: main(f).split("version: ", 1)[1].splitlines()[0]
@@ -193,9 +198,12 @@ r = land("promote")
 t("a second promote with nothing owed makes no stamp", sh("git log --first-parent --format=%s integration").stdout.count("docs-stamp-") == 1, r.stdout + r.stderr)
 wo("guide2", {GUIDE: main(GUIDE).replace("And the guide again.", "A later change.")})
 run_queue()
-with open(ROOT / "land" / "green", "a") as f:
-    f.write(sh("git rev-parse integration").stdout)
-land("promote")
+for _ in range(2):
+    with (ROOT / "land" / "validation-results.jsonl").open("a") as f:
+        f.write(json.dumps({"time": "now", "commit": sh("git rev-parse integration").stdout.strip(),
+                            "result": "pass", "seconds": 1,
+                            "tests": [{"name": "suite", "result": "pass", "seconds": 1}]}) + "\n")
+    land("promote")
 t("the next promotion bumps from the version at the last one (3.0.0 -> 3.0.1)", ver(GUIDE) == "3.0.1", ver(GUIDE))
 dep = ROOT / "workcrews" / "B" / "ledger" / "reports" / "dependency-changes.md"
 t("a zone that depends on the changed SPEC or INTERFACE and has no open work order gets a line in its ledger",
