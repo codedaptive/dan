@@ -83,6 +83,15 @@ role = "zone"
 job = "Model reporting: the reports Bob reads, one-off and recurring, built from the other model lanes' results."
 
 [[assistants]]
+name = "Nagatha"
+agent = "integration-builder"   # Bob, 2026-11-09 (decision 281): every team has a Nagatha; she writes the integration tests
+model = "claude-opus-5-5"
+effort = "medium"
+job = "Builder: owns the shared build files and the integration tests, reviews each feature after it lands, and promotes when the orchestrator asks"
+tier = "integration"
+permission_mode = "bypassPermissions"
+
+[[assistants]]
 name = "Designer-Codeteam"
 role = "designer"
 agent = "repo-designer"
