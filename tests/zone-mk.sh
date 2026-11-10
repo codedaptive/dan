@@ -5,6 +5,9 @@ set -u
 # A session exports MAKEFILES (the live zone.mk), which make would read before the include below.
 # A caller's CLASS (a runner's own class) would pick the class checks 15 to 17 read.
 unset MAKEFILES CLASS
+# Stage 2 (v5.2) sets GROUP and CODETEAM_TEST_GROUP: children must not inherit them or their record keys change.
+# export -n keeps the outer values available to this script without exporting them.
+export -n GROUP CODETEAM_TEST_GROUP
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 cat > "$W/zone-tool" <<'T'

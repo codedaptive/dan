@@ -35,6 +35,9 @@
 # a 0.3 s START_WAIT, a 1 s slow start in case 3, and runner stops and starts). Load can extend runtime;
 # generous deadlines limit waits without making successful runs wait for the full bounds.
 set -u
+# Stage 2 (v5.2) sets GROUP and CODETEAM_TEST_GROUP: children must not inherit them or their record keys change.
+# export -n keeps the outer values available to this script without exporting them.
+export -n GROUP CODETEAM_TEST_GROUP
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 py=/opt/homebrew/bin/python3
 tmp="$(cd "$(mktemp -d)" && pwd -P)"

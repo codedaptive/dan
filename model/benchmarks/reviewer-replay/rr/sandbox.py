@@ -23,8 +23,9 @@ the profile is written in layers:
   5. reads allowed again: under the home folder only what a run needs (HOME_READ_ALLOW: the rustup toolchains, the
      rustup proxies in ~/.cargo/bin, the claude binaries), the codeteam files the clone's make reads (MAKEFILES=
      zone.mk runs bin/zone-tool; zone.mk falls back to bin/swift-test-xcode; zone-tool's `docs` reads zone/docs),
-     and the metadata (stat, not listing or content) of the folders above them and of /private/tmp, so a path
-     lookup, a shell's `cd` or Path.resolve() can walk to them and to the run folders;
+     plus listing of share/ for zone-tool's codeteam_hang import, and metadata (stat, not listing or content) of
+     the other folders above them and of /private/tmp, so a path lookup, a shell's `cd` or Path.resolve() can walk
+     to them and to the run folders;
   6. this run's root and its temp folder, read and write (parameters, so the profile text is the same for every run
      and can be fingerprinted). The build state a run writes (HOME, CARGO_HOME, TMPDIR) is inside these two folders;
      the results folder is written by the parent only (rr/results.py);
@@ -82,11 +83,15 @@ DENY_TREES: tuple[Path, ...] = (TMP,)
 # into this folder and refuses any other target).
 HOME_READ_ALLOW: tuple[str, ...] = (".rustup", ".cargo/bin", ".local/share/claude/versions")
 
-# Read allowed again (layer 5): the files the clone's make reads from codeteam.
+# Read allowed again (layer 5): the paths the clone's make needs from codeteam.
 CODETEAM_FILES: tuple[Path, ...] = (
     CODETEAM_HOME / "zone" / "zone.mk",
     CODETEAM_HOME / "bin" / "zone-tool",
     CODETEAM_HOME / "bin" / "swift-test-xcode",
+    # file-read* on the folder literal lets Python list share/'s names to find zone-tool's codeteam_hang import,
+    # not read its other files.
+    CODETEAM_HOME / "share",
+    CODETEAM_HOME / "share" / "codeteam_hang.py",
 )
 CODETEAM_TREES: tuple[Path, ...] = (CODETEAM_HOME / "zone" / "docs",)
 

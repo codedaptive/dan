@@ -35,6 +35,9 @@
 # 25. Bob Q-18: an adopted job that then finishes keeps the env it was submitted with.
 # Time Machine is never touched: a stub tmutil (first on PATH) stands in for it, as in buildq-sched.sh.
 set -u
+# Stage 2 (v5.2) sets GROUP and CODETEAM_TEST_GROUP: children must not inherit them or their record keys change.
+# export -n keeps the outer values available to this script without exporting them.
+export -n GROUP CODETEAM_TEST_GROUP
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 runner="$here/bin/codeteam-buildq"
 py=/opt/homebrew/bin/python3

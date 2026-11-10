@@ -13,6 +13,9 @@
 # Failure messages mask the out-of-space phrases, so a failing check reads as FAIL,
 # not as an out-of-space run, to the zone-tool run that runs this test.
 set -u
+# Stage 2 (v5.2) sets GROUP and CODETEAM_TEST_GROUP: children must not inherit them or their record keys change.
+# export -n keeps the outer values available to this script without exporting them.
+export -n GROUP CODETEAM_TEST_GROUP
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 py=/opt/homebrew/bin/python3
 tmp="$(cd "$(mktemp -d)" && pwd -P)"

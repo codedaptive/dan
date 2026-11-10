@@ -29,9 +29,9 @@
 #     environment, unchanged code: OWNS=pkg passes, pkg:bad runs again and fails naming
 #     test_bad, empty is refused naming CODETEAM_OWNS (no replayed PASS); each run writes
 #     .test-record.json (the suite record, not a keyed one) with salt "owns=<CODETEAM_OWNS>".
-# The outer session's make, zone and queue variables are cleared first, so the live checkout's
-# zone.mk (MAKEFILES), an outer DIR in MAKEFLAGS, and a job's own queue variables (CODETEAM_BUILDQ_TICKET,
-# CODETEAM_SLOT_HELD) cannot leak into the scratch runs.
+# The outer session's make, zone and queue variables are cleared first, and group variables are kept from
+# children, so the live checkout's zone.mk (MAKEFILES), an outer DIR in MAKEFLAGS, a job's own queue variables
+# (CODETEAM_BUILDQ_TICKET, CODETEAM_SLOT_HELD) and outer group keys cannot leak into the scratch runs.
 # ZONE_MK may be set from outside to run these checks against another zone.mk.
 # Over 5 s in the integration group: each nested make -> zone-tool -> pytest or bash
 # chain starts Python and hashes the repo so each record check sees its own record;
@@ -46,6 +46,9 @@ if [ "${CODETEAM_TEST_GROUP:-unit}" != integration ]; then
 fi
 unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES DIR MAKEFILES CODETEAM_ZONE CODETEAM_OWNS \
       ZONE ZONE_ROOT ZONE_TOOL ZONE_TEST ZONE_TEST_FLAGS CODETEAM_BUILDQ_TICKET CODETEAM_SLOT_HELD
+# Stage 2 (v5.2) sets GROUP and CODETEAM_TEST_GROUP: children must not inherit them or their record keys change.
+# export -n keeps the outer values available to this script without exporting them.
+export -n GROUP CODETEAM_TEST_GROUP
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 ZONE_MK="${ZONE_MK:-$here/zone/zone.mk}"
 export CODETEAM_HOME="$here"

@@ -2,6 +2,7 @@
 
 One line per accepted change: date and one sentence.
 
+2026-11-10 Zone tests that run nested make, zone-tool or queue children keep GROUP and CODETEAM_TEST_GROUP from those children (`export -n`), so a Stage 2 integration run's children write their records under their own keys (Orc #3400, v5.2).
 2026-11-10 `zone-tool job submit` and `codeteam-slot` no longer read `codeteam-class` from the tree's git dir: a submitted job's class is the `--class` asked for and a slot job's class is `dev` (Orc #3351, v5.2; test `zone/tests/test_drop_tree_class.py`).
 2026-11-10 `codeteam-buildq` backs run jobs with the silent, low-CPU hang rule over twice the shared window, preserves hung reasons through settlement, and never kills slot jobs whose output it cannot see (Orc #3279, v5.2 part 3; test `zone/tests/test_buildq_hang.py`).
 2026-11-10 `zone-tool test` records commit, start-of-run cleanliness and group, logs completed runs and eligible cached answers in the worktree's git directory, and `zone-tool commit-record` looks up clean unit proof by commit and optional key (Orc #3279, v5.2 part 2; test `zone/tests/test_commit_record.py`).

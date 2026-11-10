@@ -24,6 +24,9 @@
 # Checks 8 and 9 run with no runner (CODETEAM_BUILDQ=/nonexistent): the build falls back at once, and only Q's
 # creation is under test. Every PATH here starts with a stub tmutil (zone/docs/TESTING.md): no run reaches the real Time Machine.
 set -u
+# Stage 2 (v5.2) sets GROUP and CODETEAM_TEST_GROUP: children must not inherit them or their record keys change.
+# export -n keeps the outer values available to this script without exporting them.
+export -n GROUP CODETEAM_TEST_GROUP
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 slot="$here/bin/codeteam-slot"
 py=/opt/homebrew/bin/python3
