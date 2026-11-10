@@ -137,13 +137,14 @@ loader = importlib.machinery.SourceFileLoader("cl", LAND)
 spec = importlib.util.spec_from_loader("cl", loader)
 cl = importlib.util.module_from_spec(spec)
 loader.exec_module(cl)
-zt = cl.zone_tool()
-
-
 def unit_record(tree, folder):
     # This throwaway repo has no Makefile: zone.mk includes the empty owns term in each folder's unit key.
-    (tree / ".test-record-x.json").write_text(json.dumps({"result": "PASS", "hash": zt.code_hash(tree),
-                                                        "key": f"one {folder} owns="}))
+    git_dir = Path(sh("git rev-parse --path-format=absolute --git-dir", cwd=tree).stdout.strip())
+    commit = sh("git rev-parse HEAD", cwd=tree).stdout.strip()
+    row = {"commit": commit, "clean": True, "group": "unit", "key": f"one {folder} owns=",
+           "result": "PASS", "exit": 0, "time": "2026-11-10T00:00:00+00:00", "record": "x.json"}
+    with (git_dir / "zone-test-commits.jsonl").open("a") as f:
+        f.write(json.dumps(row) + "\n")
 
 
 cut("A", "bad"); tree = edit("bad", "A/value", "200")

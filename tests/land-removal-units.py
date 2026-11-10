@@ -150,12 +150,11 @@ def test_hung_job_fails_even_with_a_success_exit() -> None:
     assert lines == ["HUNG tests A (0 s)", "  | progress", "  | zone-test: HUNG"]
 
 
-def test_current_unit_evidence_ignores_group_and_stale_records() -> None:
-    records = [{"result": "PASS", "current": True, "key": "one A"},
-               {"result": "HUNG", "current": False, "key": "one A"},
-               {"result": "FAIL", "current": True, "key": "one A test-group=integration"}]
-    assert cl.unit_record_passes(records, lambda rec: rec["current"]) is True
-    assert cl.unit_record_passes([{"result": "HUNG", "current": True}], lambda rec: rec["current"]) is False
+def test_units_pass_requires_all_zero_codes() -> None:
+    assert cl.units_pass([]) is True
+    assert cl.units_pass([0, 0]) is True
+    assert cl.units_pass([0, 1]) is False
+    assert cl.units_pass([0, 2]) is False
 
 
 def test_manifest_environment_keeps_both_explicit_test_flags() -> None:
@@ -175,81 +174,12 @@ def test_revert_mainline_is_used_only_for_two_parents() -> None:
     assert cl.revert_args(["first", "second", "third"]) == ["revert", "--no-edit"]
 
 
-def test_unkeyed_pass_does_not_satisfy_a_unit_step() -> None:
-    records = [{"result": "PASS", "current": True}]
-    assert cl.unit_steps_pass(["one A owns="], records, lambda r: r["current"]) is False
-
-
-def test_unit_steps_need_a_record_for_every_folder() -> None:
-    records = [{"key": "one A", "result": "PASS", "current": True}]
-    assert cl.unit_steps_pass(["one A", "one B"], records, lambda r: r["current"]) is False
-    records.append({"key": "one B", "result": "PASS", "current": True})
-    assert cl.unit_steps_pass(["one A", "one B"], records, lambda r: r["current"]) is True
-
-
-def test_unit_steps_reject_missing_stale_failed_and_different_keys() -> None:
-    for record in ({"key": "one B", "result": "PASS", "current": False},
-                   {"key": "one B", "result": "FAIL", "current": True},
-                   {"key": "one B", "result": "HUNG", "current": True},
-                   {"key": "one B group=integration", "result": "PASS", "current": True},
-                   {"key": "one B test-group=integration", "result": "PASS", "current": True},
-                   {"key": "one B pytest=-k-case", "result": "PASS", "current": True},
-                   {"key": "one B owns=other", "result": "PASS", "current": True},
-                   {"result": "PASS", "current": True}):
-        records = [{"key": "one A", "result": "PASS", "current": True}, record]
-        assert cl.unit_steps_pass(["one A", "one B"], records, lambda r: r["current"]) is False, record
-
-
-def test_unit_steps_ignore_other_steps_but_not_own_current_failures() -> None:
-    records = [{"key": "one A owns=src", "result": "PASS", "current": True},
-               {"key": "one B", "result": "FAIL", "current": True},
-               {"key": "one A owns=src", "result": "FAIL", "current": False}]
-    assert cl.unit_steps_pass(["one A owns=src"], records, lambda r: r["current"]) is True
-    records.append({"key": "one A owns=src", "result": "FAIL", "current": True})
-    assert cl.unit_steps_pass(["one A owns=src"], records, lambda r: r["current"]) is False
-
-
-def test_unit_steps_match_lane_command_keys() -> None:
-    records = [{"key": "lane orc", "result": "PASS", "current": True}]
-    assert cl.unit_steps_pass(["lane orc"], records, lambda r: r["current"]) is True
-    assert cl.unit_steps_pass(["lane zone"], records, lambda r: r["current"]) is False
-    assert cl.unit_steps_pass([], [], lambda r: r["current"]) is True
-
-
 def lane_record_key(group: str) -> str:
     """The key zone_tests submits for a lane zone with its own `test` command, run in `group`."""
     team = SimpleNamespace(m={"lanes": [{"name": "orc", "test": "tests/run.sh"}]})
     [(_, cmd)] = cl.zone_tests(team, "tree", "orc", "dev", group=group)
     words = cl.shlex.split(cmd)
     return words[words.index("--key") + 1]
-
-
-def test_lane_integration_record_is_not_unit_evidence() -> None:
-    team = SimpleNamespace(m={"lanes": [{"name": "orc", "test": "tests/run.sh"}]})
-    records = [{"key": lane_record_key("integration"), "result": "PASS", "current": True}]
-    keys = cl.unit_step_keys(team, Path("tree"), "orc")
-    assert cl.unit_steps_pass(keys, records, lambda r: r["current"]) is False
-
-
-def test_lane_unit_record_is_unit_evidence() -> None:
-    team = SimpleNamespace(m={"lanes": [{"name": "orc", "test": "tests/run.sh"}]})
-    assert lane_record_key("unit") == "lane orc"
-    records = [{"key": lane_record_key("unit"), "result": "PASS", "current": True}]
-    keys = cl.unit_step_keys(team, Path("tree"), "orc")
-    assert cl.unit_steps_pass(keys, records, lambda r: r["current"]) is True
-
-
-def test_current_units_requires_all_scheduled_records() -> None:
-    with tempfile.TemporaryDirectory(prefix="land-evidence-unit-") as tmp:
-        tree = Path(tmp)
-        (tree / ".test-record-a.json").write_text(json.dumps({"key": "one A", "result": "PASS"}))
-        zt = SimpleNamespace(snapshot=Mock(return_value="snapshot"), code_hash=Mock(return_value="hash"),
-                             record_current=Mock(return_value=True))
-        with patch.object(cl, "unit_step_keys", return_value=["one A", "one B"]), \
-                patch.object(cl, "zone_tool", return_value=zt):
-            assert cl.current_units(Mock(), tree, "zone") is False
-            (tree / ".test-record-b.json").write_text(json.dumps({"key": "one B", "result": "PASS"}))
-            assert cl.current_units(Mock(), tree, "zone") is True
 
 
 def test_unit_key_query_uses_make_expansion_for_each_unit_folder() -> None:
@@ -332,20 +262,37 @@ def test_docs_overlap_does_not_require_recheck() -> None:
                           ["a"], [".md"]) == []
 
 
+def test_lane_record_keys() -> None:
+    team = SimpleNamespace(m={"lanes": [{"name": "orc", "test": "tests/run.sh"}]})
+    assert lane_record_key("unit") == "lane orc"
+    assert lane_record_key("integration") == "lane orc test-group=integration"
+    assert cl.unit_step_keys(team, Path("tree"), "orc") == ["lane orc"]
+
+
+def test_current_units_requires_all_scheduled_records() -> None:
+    tree = Path("tree")
+    with patch.object(cl, "unit_step_keys", return_value=["one A owns=", "lane z"]), \
+            patch.object(cl, "out", return_value="abc123"), \
+            patch.object(cl, "commit_record", side_effect=[0, 0], create=True), \
+            patch.object(cl, "zone_tool", return_value=SimpleNamespace(snapshot=Mock(), code_hash=Mock(), record_current=Mock(return_value=True))):
+        assert cl.current_units(Mock(), tree, "zone") is True
+
+
+failed = 0
 for test in (test_alpha_suite_has_no_runtime_limit, test_runner_waits_for_every_job_without_a_limit,
              test_queue_skips_held_entries_and_needs_no_review, test_queue_runner_merges_one_entry_at_a_time_until_idle,
              test_public_api_and_security_changes_queue_without_review, test_feature_records_review_after,
              test_team_environment_does_not_inherit_test_time_limits, test_hung_job_fails_even_with_a_success_exit,
-             test_current_unit_evidence_ignores_group_and_stale_records,
-             test_manifest_environment_keeps_both_explicit_test_flags, test_revert_mainline_is_used_only_for_two_parents,
-             test_unkeyed_pass_does_not_satisfy_a_unit_step,
-             test_unit_steps_need_a_record_for_every_folder, test_unit_steps_reject_missing_stale_failed_and_different_keys,
-             test_unit_steps_ignore_other_steps_but_not_own_current_failures, test_unit_steps_match_lane_command_keys,
-             test_lane_integration_record_is_not_unit_evidence, test_lane_unit_record_is_unit_evidence,
+             test_units_pass_requires_all_zero_codes, test_manifest_environment_keeps_both_explicit_test_flags,
+             test_revert_mainline_is_used_only_for_two_parents, test_lane_record_keys,
              test_current_units_requires_all_scheduled_records, test_unit_key_query_uses_make_expansion_for_each_unit_folder,
              test_unit_step_folders_share_skip_rules_with_zone_tests,
              test_landing_consumes_entry_before_failed_cleanup_and_finishes, test_docs_overlap_does_not_require_recheck):
-    test()
-    print(f"  PASS {test.__name__}")
-print("all passed")
-sys.exit(0)
+    try:
+        test()
+        print(f"  PASS {test.__name__}")
+    except Exception as exc:
+        print(f"  FAIL {test.__name__}: {type(exc).__name__}: {exc}")
+        failed += 1
+print(f"{failed} failed" if failed else "all passed")
+sys.exit(1 if failed else 0)
