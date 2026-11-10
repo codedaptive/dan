@@ -3,6 +3,7 @@
 # 6; settled S-16). A fake runner (never the live one) holds Q/.runner.lock, keeps a heartbeat in
 # run/queue-runner.json and grants slot jobs as the test's control file says. codeteam-slot runs from a copy
 # in a scratch folder, so anything it writes beside itself lands in the scratch folder.
+# Runner starts requested by codeteam-slot go through fake-launchctl, never the live launchd job.
 #  1. The build does not start until the runner marks its job running: the tool starts after the job's
 #     `started`, and the job waited for the delay the fake applies.
 #  2. A job behind another (position 2): stderr says "The build queue is full" with its place (number 2),
@@ -198,7 +199,7 @@ bounded() {
 }
 
 # slot_run OUT ERR DIR ARGS...: codeteam-slot in DIR with the stub PATH; EXTRA (set by the check) adds variables.
-ENVBASE="PATH=$path HOME=$HOME GIT_CEILING_DIRECTORIES=$tmp CODETEAM_QUEUE_DIR=$Q CODETEAM_BUILDQ=$tmp/fake/runner CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_START_WAIT=0.3 CODETEAM_BUILDQ_STALE=2 FAKE_CTL=$tmp/fake/ctl FAKE_PIDS=$tmp/fake/pids FAKE_MARK=$tmp/fake/mark"
+ENVBASE="PATH=$path HOME=$HOME GIT_CEILING_DIRECTORIES=$tmp CODETEAM_QUEUE_DIR=$Q CODETEAM_BUILDQ_LAUNCH=$here/zone/tests/fake-launchctl CODETEAM_BUILDQ=$tmp/fake/runner CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_START_WAIT=0.3 CODETEAM_BUILDQ_STALE=2 FAKE_CTL=$tmp/fake/ctl FAKE_PIDS=$tmp/fake/pids FAKE_MARK=$tmp/fake/mark"
 EXTRA=""
 slot_run() {
   local out="$1" err="$2" dir="$3"

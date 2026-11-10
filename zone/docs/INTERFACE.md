@@ -111,8 +111,7 @@ private (`.lock`, `.runner.lock`, `.<ticket>.json.tmp`). A reader of Q (the deck
 reads only `*.json` and skips names starting with `.` and `*.tmp`. The ticket is `YYYYmmdd-HHMMSS-` plus 6 hex digits.
 Beside Q: `queue.toml` (config), `queue-runner.json` (the runner's state, below), `queue-history.jsonl` (one line per
 finished run job: `hkey`, `class`, `cpu_seconds`, `wall_seconds`, `finished`; `hkey` is the job's `key`, or
-`"suite " + " ".join(command)` when the key is empty), `slot-timeout`, `buildq.log` (what a submitter-started runner
-prints).
+`"suite " + " ".join(command)` when the key is empty), `slot-timeout`, `buildq.log` (the runner log).
 
 **Writing.** A job file is written atomically (a temporary `.<ticket>.json.tmp`, then `os.replace`), mode 0600. Every
 read-modify-write of a job file holds `flock(Q/.lock)` (LOCK_EX), briefly: never across a wait or a build. Readers take
@@ -183,9 +182,24 @@ What each client does with a hung or missing runner:
 Each fallback is a compare-and-swap under `Q/.lock`: it marks the job `running` with `fallback: true` only while the job is
 still `queued`, and a job the runner already started is the runner's (it is never run twice).
 
-**Starting the runner.** `zone-tool` and `codeteam-slot` start `CODETEAM_BUILDQ` through a double fork, so the runner's
-parent is launchd (pid 1), never a client: killing a build's or a submit's process tree does not reach it. The runner
-never signals itself or its ancestors, and does not descend through itself, when it stops a job's tree (slot-timeout).
+**Starting the runner.** When no runner holds the queue lock, the clients request a start. For the live queue,
+`zone-tool` and `codeteam-slot` run `/bin/launchctl kickstart gui/<uid>/com.bob.codeteam-buildq`. launchd starts the
+runner in its own scheduling context, outside the client's process tree and throttled context (Q-31, swift-host-slowdown).
+`zone-tool` waits for the lock and a fresh heartbeat; `codeteam-slot` waits for the lock. The runner never signals itself
+or its ancestors, and does not descend through itself, when it stops a job's tree (slot-timeout).
+
+Without `CODETEAM_BUILDQ_LAUNCH`, kickstart is sent only if the queue's realpath is `BUILDQ_LIVE_QUEUE`,
+`/Users/bob/devlop/codeteam/run/queue`, the queue served by the installed job. For any other queue, including a worktree's
+default or a scratch `CODETEAM_QUEUE_DIR`, nothing is started; the reason names both queues and `CODETEAM_BUILDQ_LAUNCH`.
+A submitter falls back to running the build or test with `build queue unavailable` on stderr; `job wait` does not run it.
+
+`CODETEAM_BUILDQ_LAUNCH` selects a program in place of `/bin/launchctl` for any queue, with the same `kickstart
+gui/<uid>/com.bob.codeteam-buildq` arguments and `CODETEAM_QUEUE_DIR` and `CODETEAM_BUILDQ_LOG` in its environment.
+The test seam `zone/tests/fake-launchctl` starts `$CODETEAM_BUILDQ` (default `<repo>/bin/codeteam-buildq`) in the
+background, or exits 113 with `Could not find service` if it is not executable. Only the fake reads `CODETEAM_BUILDQ`.
+A not-loaded job (exit 113 or `Could not find service`) reports `build-queue runner job com.bob.codeteam-buildq is not
+loaded in launchd (...); Bob installs it: launchctl bootstrap gui/<uid> ~/Library/LaunchAgents/com.bob.codeteam-buildq.plist`.
+Another exit reports `cannot start the runner: <command> exited <rc>: <output>`.
 
 **`queue.toml`** (all keys optional; unknown keys such as `load_max` are ignored): `budget` (6; else `CODETEAM_BUILD_BUDGET`),
 `swap_max` (0.9), `retention_hours` (24), `slot_cost` (1), `land_jobs` (6: a `land` job's least
@@ -253,7 +267,8 @@ every zone target, `DIR` values containing whitespace or `;` are not supported.
 `CODETEAM_BUILDQ_IDLE_EXIT` (seconds of an empty queue before the runner exits, 0 = never);
 `CODETEAM_BUILDQ_LOAD_FILE` (a file whose second whitespace-separated word is the swap fraction, read instead of the machine; the first word is ignored; a missing second word gives 0.0, and an unreadable file or invalid fraction falls back to the machine);
 `CODETEAM_BUILDQ_START_WAIT` (seconds a client waits for a runner it started, 10); `CODETEAM_BUILDQ_STALE` (60);
-`CODETEAM_BUILDQ` (the runner to start, `<bin>/codeteam-buildq`); `CODETEAM_JOBS_PER_SLOT` (compiler jobs per build, 4).
+`CODETEAM_BUILDQ_LAUNCH` (launchctl substitute for any queue); `CODETEAM_BUILDQ` (runner used only by the test fake,
+default `<repo>/bin/codeteam-buildq`); `CODETEAM_JOBS_PER_SLOT` (compiler jobs per build, 4).
 
 **`bin/codeteam-slot`.** A gated command writes a slot job (class `dev`), makes sure a runner runs, waits until the job is
 `running`, sets `CODETEAM_SLOT_HELD=1` and execs the tool. A command that is not gated, or that has `CODETEAM_SLOT_HELD` or
@@ -275,6 +290,6 @@ so a reader can see an empty file or the previous holder's record for a moment; 
 means unknown. The flock is the only truth: the runner probes it (try, release at once) to keep a job queued while its
 worktree is still being warmed, and readers never take, test or release it for any other reason.
 
-Tests: `zone/tests/buildq-sched.sh`, `buildq-restart.sh`, `buildq-plist.sh`, `buildq-e2e.sh` (the runner),
+Tests: `zone/tests/test_buildq_launch.py` (kickstart, queue guard, override and errors), `zone/tests/buildq-sched.sh`, `buildq-restart.sh`, `buildq-plist.sh`, `buildq-e2e.sh` (the runner),
 `zone-job.sh`, `zone-job-mk.sh` (the verbs and make targets), `slot-queue.sh`, `slot-record.sh` (codeteam-slot),
 `warm-lock-record.sh` (the warm lock record).

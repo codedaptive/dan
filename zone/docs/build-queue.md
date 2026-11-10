@@ -42,24 +42,29 @@ execs its tool.
 - **Why a job waits.** The runner writes `hold` into every queued job file at each decision: `"warm"` (its worktree's
   warm lock is held), `"swap"` (the guard holds its class), or null; null once the job is not queued.
   `job wait` adds `, held: <hold>` to its WAITING line, and `codeteam-slot` says once that the worktree is being warmed.
-- **Starting the runner.** `zone-tool` and `codeteam-slot` start it through a double fork (a shell that backgrounds it and
-  exits at once), so the runner is a child of launchd (parent pid 1), never of a client: a tree kill of a build or of a
-  submit, or a shell timeout, never reaches it. The runner also never signals itself or its ancestors (decision 155 in v2/DECISIONS.md).
+- **Starting the runner.** When no runner holds the queue lock, the clients request a start. For the live queue they run
+  `/bin/launchctl kickstart gui/<uid>/com.bob.codeteam-buildq`. launchd starts the runner outside the client's process tree
+  and throttled scheduling context (Q-31, swift-host-slowdown). `zone-tool` waits for the lock and a fresh heartbeat;
+  `codeteam-slot` waits for the lock. The runner never signals itself or its ancestors (decision 155 in v2/DECISIONS.md).
+  Without `CODETEAM_BUILDQ_LAUNCH`, the clients send kickstart only for the realpath of `BUILDQ_LIVE_QUEUE`,
+  `/Users/bob/devlop/codeteam/run/queue`; for other queues they start nothing and name both queues and the override in the
+  reason. Submitters fall back with `build queue unavailable` on stderr; `job wait` does not run the test. The override
+  selects a launchctl substitute for any queue; see `INTERFACE.md` for the test seam and errors.
 
 Files: Q is `run/queue/` (0700, its files 0600); `run/queue.toml` (config, read at every decision), `run/queue-runner.json` (the runner's
 heartbeat and state), `run/queue-history.jsonl`, `run/slot-timeout`, `run/buildq.log`.
 
 ## Install (Bob, not run here)
 
-The plist `share/codeteam-buildq.plist` keeps a runner in standby for launchd (`--standby`: it waits for the runner lock,
-so it never fights a runner that `zone-tool` or `codeteam-slot` started, and takes over when that one dies). Its paths are
-absolute under `/Users/bob/devlop/codeteam`. After the promote:
+The installed job is `com.bob.codeteam-buildq`, at `~/Library/LaunchAgents/com.bob.codeteam-buildq.plist`.
+It runs `/Users/bob/devlop/codeteam/bin/codeteam-buildq --standby` with KeepAlive; standby waits for the runner lock.
+Bob installs it with:
 
-    cp /Users/bob/devlop/codeteam/share/codeteam-buildq.plist ~/Library/LaunchAgents/com.codeteam.buildq.plist
-    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.codeteam.buildq.plist
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.bob.codeteam-buildq.plist
 
-Remove with `launchctl bootout gui/$(id -u)/com.codeteam.buildq`. Without it the queue still works: the first submit starts
-a runner (double fork, so its parent is launchd; cwd `/`; log `run/buildq.log`), and a waiter finding it dead starts another.
+The repo's `share/codeteam-buildq.plist` carries the label `com.codeteam.buildq` and differs from the installed file;
+it is not the installed job's current plist. Without the installed job, a start reports that it is not loaded and a
+build or test falls back to running locally. A waiter finding the runner dead attempts to start it again.
 
 Copy nothing else: `run/slot-timeout` stays where it is, because Q's parent is `run`. The runner enforces that file (decision
 147 in v2/DECISIONS.md); `reap_slots` was removed from `bin/codeteam` (patrol-await, decision 199 in v2/DECISIONS.md).

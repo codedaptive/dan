@@ -16,8 +16,12 @@ waits until the job is done (gates and scripts); `CLASS=full|post|pre|dev` picks
 `dev`, `zone-test` to `full`). A repeat on unchanged code is answered from its record without queueing. Make succeeds for a
 PASS and fails ("Error 1") for a test that ran and failed. If the queue is unavailable, the test runs in the foreground and stderr says so.
 
-The queue's own tests are shell scripts under `zone/tests/`, each with its own scratch queue, runner (or a fake one) and
-repo, and none touches `run/queue`. Nothing on the queue path (the runner, `zone-tool job`, `codeteam-slot`) calls `tmutil`: every test that runs the runner, `zone-tool` or `codeteam-slot` puts a stub `tmutil` first on the
+The queue's shell tests under `zone/tests/` use scratch queues, runners (or fake ones) and repos; they do not touch the
+live `run/queue`. `zone/tests/test_buildq_launch.py` is a pytest unit test of both clients' exact kickstart command,
+the live-queue, other-queue and override branches, and the not-loaded and other-failure messages. Tests that start scratch
+runners set `CODETEAM_BUILDQ_LAUNCH` to `zone/tests/fake-launchctl`, which receives the kickstart arguments and starts
+`$CODETEAM_BUILDQ` in the background (default `<repo>/bin/codeteam-buildq`), or exits 113 with `Could not find service`
+when it is not executable. Nothing on the queue path (the runner, `zone-tool job`, `codeteam-slot`) calls `tmutil`: every test that runs the runner, `zone-tool` or `codeteam-slot` puts a stub `tmutil` first on the
 PATH it gives them, as a guard, so no test can reach the real one.
 `buildq-sched.sh` (order, budget, cost, load, swap, warm lock, the `hold` field, modes, a malformed config or job file,
 `env` kept in every state, a too-big number in queue.toml, a child that leaves no fresh record or answers from a record,
@@ -25,8 +29,9 @@ fifty finished files), `buildq-restart.sh` (a dead runner, adopted and broken jo
 `test-without-building`, a timeout on a build that started the runner, adopted jobs answered from a record, `env` kept in every
 state), `buildq-plist.sh` (the launchd
 file), `buildq-e2e.sh` (the real runner with `zone-tool job` and `codeteam-slot`), `zone-job.sh` and `zone-job-mk.sh`
-(the verbs and the make targets), `slot-queue.sh` and `slot-record.sh` (`codeteam-slot`), `warm-lock-record.sh` (the
-warm lock record). They carry `# slow:` reasons where they wait out real jobs or runner exits.
+(the verbs and the make targets; `zone-job.sh` case 30 runs only with `CODETEAM_TEST_GROUP=integration`),
+`slot-queue.sh` and `slot-record.sh` (`codeteam-slot`), `warm-lock-record.sh` (the warm lock record). They carry
+`# slow:` reasons where they wait out real jobs or runner exits.
 For race reproduction, `BUILDQ_RESTART_PS_DELAY` delays runner `ps` calls in `buildq-restart.sh`; `ZONE_JOB_RUNNER_DELAY` delays fake runner startup in `zone-job.sh`; `WARM_LOCK_HOOK_DELAY` delays the seed-index call after warm launch in `warm-lock-record.sh` (all in seconds). The warm-lock test clears inherited `CODETEAM_*` and other session settings, isolates HOME and Git config, and checks for its per-run names in the live repo.
 
 ## Swift

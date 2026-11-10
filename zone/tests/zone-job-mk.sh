@@ -1,7 +1,7 @@
 #!/bin/bash
 # zone/tests/zone-job-mk.sh: zone.mk's zone-test and zone-test-one submit to the build queue (#1189),
 # run through make, with the real zone.mk and this checkout's zone-tool, against a fake runner this
-# test writes (zone-job.sh checks the verbs themselves). Each check has its own scratch repo, queue
+# test writes, started through fake-launchctl (zone-job.sh checks the verbs themselves). Each check has its own scratch repo, queue
 # and runner, and the checks run side by side. No real runner, no live queue; a stub tmutil first on the PATH
 # (zone/docs/TESTING.md), so no check reaches the real Time Machine.
 # slow: seven make runs, each with a submit, a runner and the job's own zone-tool test: the last run took 5 s wall, 2.7 s of CPU, at load 42 on 18 CPUs.
@@ -128,7 +128,7 @@ PY
 # make in this check's repo, through zone.mk, with this checkout's zone-tool and the check's queue and runner.
 mk() {
   env -i PATH="$P" HOME="$tmp/home" TMPDIR="$tmp" GIT_CEILING_DIRECTORIES="$tmp" MAKEFILES="$ZONE_MK" TMUTIL_LOG="$c/tmutil.log" \
-    CODETEAM_HOME="$here" CODETEAM_ZONE=pkg CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ="$BQ" \
+    CODETEAM_HOME="$here" CODETEAM_ZONE=pkg CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ="$BQ" CODETEAM_BUILDQ_LAUNCH="$here/zone/tests/fake-launchctl" \
     CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=1 CODETEAM_BUILDQ_START_WAIT=10 CODETEAM_BUILDQ_STALE=2 \
     /usr/bin/make --no-print-directory -C "$R" "$@"
 }

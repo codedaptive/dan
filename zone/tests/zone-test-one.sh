@@ -3,7 +3,7 @@
 # scratch repo with no Makefile, where zone.mk arrives only through MAKEFILES (as codeteam
 # loads it), and in a scratch repo whose own Makefile defines test-one.
 # The build queue (#1189) stays out of it: CODETEAM_QUEUE_DIR is scratch and CODETEAM_BUILDQ is
-# /nonexistent, so zone-test-one's job submit writes its job file in scratch, finds no runner, and runs
+# /nonexistent; fake-launchctl reports no service, so job submit writes its job file in scratch and runs
 # the test here in-process. ZONE_JOB_WAIT=0 makes make wait for it. The checks below
 # read the records and output, which are the same either way; zone-job.sh and zone-job-mk.sh test the queue.
 # Time Machine guard (zone/docs/TESTING.md): a stub tmutil first on PATH, so no check reaches the real Time Machine. This file
@@ -57,7 +57,7 @@ exit 0
 SH
 chmod +x "$tmp/stub/tmutil"
 export PATH="$tmp/stub:$PATH" TMUTIL_LOG="$tmp/tmutil.log"
-export CODETEAM_QUEUE_DIR="$tmp/run/queue" CODETEAM_BUILDQ=/nonexistent ZONE_JOB_WAIT=0 \
+export CODETEAM_QUEUE_DIR="$tmp/run/queue" CODETEAM_BUILDQ=/nonexistent CODETEAM_BUILDQ_LAUNCH="$here/zone/tests/fake-launchctl" ZONE_JOB_WAIT=0 \
        CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=1
 export GIT_CEILING_DIRECTORIES="$tmp"
 mk="$tmp/markers"; mkdir -p "$mk"   # markers live outside the repos: not part of the code hash

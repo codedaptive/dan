@@ -2,7 +2,7 @@
 # slow: real runner startup, gate-held jobs and polling with 120 s bounds for heavy load add up across the cases
 # zone/tests/buildq-e2e.sh: the real runner, `zone-tool job` and codeteam-slot together, on a scratch git repo
 # (SPEC-build-queue acceptance 1, 2 and 7; contract sections 4 and 5). The zone-tool and slot commands run under
-# env -i with the stub PATH and scratch queue, so they do not touch a live queue or record.
+# env -i with the stub PATH and scratch queue; fake-launchctl starts the scratch runner, never the live job.
 #  1. (acceptance 1) budget 1: hold job 1 on a gate until `job wait --max 1` sees WAITING (4) with job 2 queued;
 #     release the gate, then see DONE (0) with the record and output. Submission, running and completion allow 120 s each.
 #  2. (acceptance 2) gate the job, find its ticket within 120 s, kill its waiting submitter, then release the gate
@@ -59,7 +59,7 @@ chmod +x "$tmp/stub/cargo"
 
 # The environment every command here runs in: the stub PATH, the scratch queue, a 0.05 s tick and a
 # one-second idle exit for the runner, and the scratch load file.
-ENVLIST="PATH=$path HOME=$tmp CODETEAM_SESSION=s-e2e CODETEAM_QUEUE_DIR=$tmp/run/queue CODETEAM_BUILDQ=$runner CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=1 CODETEAM_BUILDQ_LOAD_FILE=$tmp/load CODETEAM_SLOT_DIR=$tmp/slots GIT_AUTHOR_NAME=frey GIT_AUTHOR_EMAIL=frey@example.invalid GIT_COMMITTER_NAME=frey GIT_COMMITTER_EMAIL=frey@example.invalid"
+ENVLIST="PATH=$path HOME=$tmp CODETEAM_SESSION=s-e2e CODETEAM_QUEUE_DIR=$tmp/run/queue CODETEAM_BUILDQ_LAUNCH=$here/zone/tests/fake-launchctl CODETEAM_BUILDQ=$runner CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=1 CODETEAM_BUILDQ_LOAD_FILE=$tmp/load CODETEAM_SLOT_DIR=$tmp/slots GIT_AUTHOR_NAME=frey GIT_AUTHOR_EMAIL=frey@example.invalid GIT_COMMITTER_NAME=frey GIT_COMMITTER_EMAIL=frey@example.invalid"
 # ztool ARGS: zone-tool in the scratch repo. EXEC=exec makes it replace the calling subshell, so $! is its pid.
 ztool() { ${EXEC:-} env -i $ENVLIST "$zt" "$@"; }
 slotrun() { env -i $ENVLIST "$slot" "$@"; }

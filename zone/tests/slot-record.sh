@@ -2,7 +2,8 @@
 # zone/tests/slot-record.sh: bin/codeteam-slot submits a slot job (kind "slot", class "dev") to the build
 # queue (contract section 5; settled S-16). The job file is the
 # record the deck reads: its pid is the tool's (execv keeps it), its worktree, team and session come from
-# the build's folder and CODETEAM_SESSION. A fake runner (never the live one) grants the job at once.
+# the build's folder and CODETEAM_SESSION. A prestarted fake runner grants the job at once;
+# any runner start requested by codeteam-slot goes through fake-launchctl, never the live launchd job.
 #  1. A gated `cargo build` from a team-x worktree writes Q/<ticket>.json: kind "slot", class "dev", pid
 #     the tool's, team "team-x", session "s1", worktree the git top level, tool "cargo", command
 #     ["cargo","build"], key "slot cargo", env {} (written at submit, and kept once the fake runner grants
@@ -107,7 +108,7 @@ start_runner() {
 # 1. A gated build from a team-x worktree.
 rm -rf "$tmp/run"; mkdir -p "$Q"; chmod 700 "$Q"
 start_runner
-(cd "$proj" && env -i PATH="$path" HOME="$HOME" GIT_CEILING_DIRECTORIES="$tmp" CODETEAM_QUEUE_DIR="$Q" \
+(cd "$proj" && env -i PATH="$path" HOME="$HOME" GIT_CEILING_DIRECTORIES="$tmp" CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ_LAUNCH="$here/zone/tests/fake-launchctl" \
   CODETEAM_BUILDQ_TICK=0.05 CODETEAM_SESSION=s1 \
   "$slot" cargo build >"$tmp/c1.out" 2>"$tmp/c1.err")
 rc=$?
@@ -134,7 +135,7 @@ fi
 # 2. CODETEAM_SESSION unset: session null.
 rm -rf "$tmp/run"; mkdir -p "$Q"; chmod 700 "$Q"
 start_runner
-(cd "$proj" && env -i PATH="$path" HOME="$HOME" GIT_CEILING_DIRECTORIES="$tmp" CODETEAM_QUEUE_DIR="$Q" \
+(cd "$proj" && env -i PATH="$path" HOME="$HOME" GIT_CEILING_DIRECTORIES="$tmp" CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ_LAUNCH="$here/zone/tests/fake-launchctl" \
   CODETEAM_BUILDQ_TICK=0.05 "$slot" cargo build >"$tmp/c2.out" 2>"$tmp/c2.err")
 rc=$?
 jf="$(job_file)"
@@ -145,7 +146,7 @@ else bad "CODETEAM_SESSION unset: session is null" "exit $rc, job [$jf], session
 # 3. A folder outside any git repo: worktree and team null.
 rm -rf "$tmp/run"; mkdir -p "$Q"; chmod 700 "$Q"
 start_runner
-(cd "$plain" && env -i PATH="$path" HOME="$HOME" GIT_CEILING_DIRECTORIES="$tmp" CODETEAM_QUEUE_DIR="$Q" \
+(cd "$plain" && env -i PATH="$path" HOME="$HOME" GIT_CEILING_DIRECTORIES="$tmp" CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ_LAUNCH="$here/zone/tests/fake-launchctl" \
   CODETEAM_BUILDQ_TICK=0.05 CODETEAM_SESSION=s1 "$slot" cargo build >"$tmp/c3.out" 2>"$tmp/c3.err")
 rc=$?
 jf="$(job_file)"
@@ -156,7 +157,7 @@ else bad "cwd outside git: worktree and team null, exit 7" "exit $rc, job [$jf]"
 # 4. A git that fails, in a real repo: worktree and team null.
 rm -rf "$tmp/run"; mkdir -p "$Q"; chmod 700 "$Q"
 start_runner
-(cd "$proj" && env -i PATH="$tmp/gitstub:$path" HOME="$HOME" GIT_CEILING_DIRECTORIES="$tmp" CODETEAM_QUEUE_DIR="$Q" \
+(cd "$proj" && env -i PATH="$tmp/gitstub:$path" HOME="$HOME" GIT_CEILING_DIRECTORIES="$tmp" CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ_LAUNCH="$here/zone/tests/fake-launchctl" \
   CODETEAM_BUILDQ_TICK=0.05 CODETEAM_SESSION=s1 "$slot" cargo build >"$tmp/c4.out" 2>"$tmp/c4.err")
 rc=$?
 jf="$(job_file)"
@@ -167,7 +168,7 @@ else bad "failing git: worktree and team null, exit 7" "exit $rc, job [$jf]"; fi
 # 5. Ungated cargo --version: no job file, exit 7.
 rm -rf "$tmp/run"; mkdir -p "$Q"; chmod 700 "$Q"
 start_runner
-(cd "$proj" && env -i PATH="$path" HOME="$HOME" GIT_CEILING_DIRECTORIES="$tmp" CODETEAM_QUEUE_DIR="$Q" \
+(cd "$proj" && env -i PATH="$path" HOME="$HOME" GIT_CEILING_DIRECTORIES="$tmp" CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ_LAUNCH="$here/zone/tests/fake-launchctl" \
   CODETEAM_BUILDQ_TICK=0.05 CODETEAM_SESSION=s1 "$slot" cargo --version >"$tmp/c5.out" 2>"$tmp/c5.err")
 rc=$?
 if [ "$rc" = 7 ] && [ -z "$(job_file)" ]; then ok "ungated cargo --version writes no job, exit 7"
@@ -176,7 +177,7 @@ else bad "ungated cargo --version writes no job, exit 7" "exit $rc, jobs [$(ls "
 # 6. CODETEAM_SLOT_HELD=1 on a gated build: no job file, the tool sees the flag.
 rm -rf "$tmp/run"; mkdir -p "$Q"; chmod 700 "$Q"
 start_runner
-(cd "$proj" && env -i PATH="$path" HOME="$HOME" GIT_CEILING_DIRECTORIES="$tmp" CODETEAM_QUEUE_DIR="$Q" \
+(cd "$proj" && env -i PATH="$path" HOME="$HOME" GIT_CEILING_DIRECTORIES="$tmp" CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ_LAUNCH="$here/zone/tests/fake-launchctl" \
   CODETEAM_BUILDQ_TICK=0.05 CODETEAM_SESSION=s1 CODETEAM_SLOT_HELD=1 "$slot" cargo build >"$tmp/c6.out" 2>"$tmp/c6.err")
 rc=$?
 if [ "$rc" = 7 ] && [ -z "$(job_file)" ] && grep -q '^held=1$' "$tmp/c6.out"; then
@@ -186,7 +187,7 @@ else bad "CODETEAM_SLOT_HELD=1 passes straight through: no job, exit 7" "exit $r
 # 7. CODETEAM_BUILDQ_TICKET=x on a gated build: no job file, the tool runs.
 rm -rf "$tmp/run"; mkdir -p "$Q"; chmod 700 "$Q"
 start_runner
-(cd "$proj" && env -i PATH="$path" HOME="$HOME" GIT_CEILING_DIRECTORIES="$tmp" CODETEAM_QUEUE_DIR="$Q" \
+(cd "$proj" && env -i PATH="$path" HOME="$HOME" GIT_CEILING_DIRECTORIES="$tmp" CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ_LAUNCH="$here/zone/tests/fake-launchctl" \
   CODETEAM_BUILDQ_TICK=0.05 CODETEAM_SESSION=s1 CODETEAM_BUILDQ_TICKET=x "$slot" cargo build >"$tmp/c7.out" 2>"$tmp/c7.err")
 rc=$?
 if [ "$rc" = 7 ] && [ -z "$(job_file)" ] && grep -q '^ticket=x$' "$tmp/c7.out"; then
@@ -196,7 +197,7 @@ else bad "CODETEAM_BUILDQ_TICKET set passes straight through: no job, exit 7" "e
 # slot_bare OUT ERR: a gated cargo build from the team-x worktree with no runner (CODETEAM_BUILDQ=/nonexistent), so the
 # build falls back at once; the only thing it does to Q is create it, when Q is absent.
 slot_bare() {
-  (cd "$proj" && env -i PATH="$path" HOME="$HOME" GIT_CEILING_DIRECTORIES="$tmp" CODETEAM_QUEUE_DIR="$Q" \
+  (cd "$proj" && env -i PATH="$path" HOME="$HOME" GIT_CEILING_DIRECTORIES="$tmp" CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ_LAUNCH="$here/zone/tests/fake-launchctl" \
     CODETEAM_BUILDQ=/nonexistent CODETEAM_BUILDQ_START_WAIT=0.3 CODETEAM_BUILDQ_TICK=0.05 CODETEAM_SESSION=s1 \
     "$slot" cargo build >"$1" 2>"$2")
 }

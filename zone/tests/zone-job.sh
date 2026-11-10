@@ -1,6 +1,6 @@
 #!/bin/bash
 # zone/tests/zone-job.sh: zone-tool job submit, wait and status (the build queue, #1189), run through
-# zone-tool itself against a fake runner this test writes. No real runner and no live queue: every
+# zone-tool itself against a fake runner this test writes and starts through fake-launchctl. No real runner and no live queue: every
 # check has its own scratch repo, queue and runner, and the checks run side by side. zone-tool runs
 # under env -i with a stub PATH, and a stub tmutil first on that PATH (zone/docs/TESTING.md): no check reaches the real Time
 # Machine. zone-job-mk.sh checks the make targets. ZONE_JOB_RUNNER_DELAY delays fake runners to expose
@@ -49,6 +49,7 @@
 #  29 a foreign file in the queue ({} as Q/x.json): submit --wait still runs the job; status skips the file.
 #  30 submit --wait reads a fresh state from a lock-holding runner's FIFO, then stale states: a watchdog checks
 #     for a blocked read; the test runs here with stderr naming the unresponsive runner, and ends done, fallback true, exit 8.
+#     Integration group only (CODETEAM_TEST_GROUP=integration, D281), skipped otherwise.
 #  31 submit prints a ticket while the runner beats fresh; a signal makes it publish a stale beat and stop.
 #     job wait alone prints "WAITING: the runner is not responding (last beat N s ago)", then the wait line, exit 4.
 #  32 --wait auto: the seconds are BASH_DEFAULT_TIMEOUT_MS/1000 less 60 (at least 30), else 100; submit
@@ -239,7 +240,7 @@ PY
 # zone-tool as a submitter runs it: env -i, a stub PATH, this check's queue and runner. ZX adds variables.
 zt() {
   env -i PATH="$P" HOME="$tmp/home" TMPDIR="$tmp" GIT_CEILING_DIRECTORIES="$tmp" TMUTIL_LOG="$c/tmutil.log" \
-    CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ="$BQ" CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=1 \
+    CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ="$BQ" CODETEAM_BUILDQ_LAUNCH="$here/zone/tests/fake-launchctl" CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=1 \
     CODETEAM_BUILDQ_START_WAIT=10 CODETEAM_BUILDQ_STALE=2 CODETEAM_SESSION=S1 $ZX \
     "$PY" "$ZT" "$@"
 }
@@ -611,11 +612,19 @@ case_29() {
 }
 
 case_30() {
+  # Ruling #2734 / D281: this case waits on a real runner process and a FIFO under a 120 s bound, so it is an
+  # integration test. zone-tool test-one drops every CODETEAM_* variable (cmd_test_one), so until the shared test
+  # command has a group parameter (D281) it runs only when called directly:
+  #   CODETEAM_TEST_GROUP=integration bash zone/tests/zone-job.sh
+  if [ "${CODETEAM_TEST_GROUP:-unit}" != integration ]; then
+    echo "skip $cn the hung-runner FIFO read: integration group only (D281); run with CODETEAM_TEST_GROUP=integration" >> "$res/$cn"
+    return
+  fi
   mkbq fifo-hang
   ZX="CODETEAM_BUILDQ_START_WAIT=120 CODETEAM_BUILDQ_STALE=30"
   # Export the submitter helper so the foreground watchdog also bounds a blocked FIFO read.
   export -f zt
-  export P tmp c Q BQ ZX PY ZT
+  export P tmp c Q BQ ZX PY ZT here
   runse s /usr/bin/timeout 120 /bin/bash -c 'zt "$@"' _ job submit --wait 30 -- sh -c "cat $Q/*.json > $c/claimed.json; echo hang-here; exit 8"
   ck "the submit hung on the runner state FIFO (exit 124)" [ "$rc" -ne 124 ]
   eq "hung runner: exit is the test's" "$rc" 8
