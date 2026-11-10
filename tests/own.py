@@ -1,7 +1,7 @@
 #!/opt/homebrew/bin/python3 -u
-"""codeteam-own accepts ssh, optionally under timeout, and codeteam-land starts its ssh through it. The network
- effect was measured in a launchd job (decision 305); here: command validation, status, stdio, TERM forwarding,
- timeout, and that the tool uses it."""
+"""Check the command rule's cases and pinning to /usr/bin/ssh through command() and a fake libc.
+A harness that rebinds own.SSH checks a stub's status, stdio, TERM forwarding and timeout; other checks cover
+refusals and codeteam-land's use of the wrapper. The network effect was measured in a launchd job (decision 305)."""
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -36,7 +36,10 @@ refused = getattr(own, "refused", None)
 cases = [
     ("allows ssh with arguments", ["ssh", "h", "true"], None),
     ("allows an absolute ssh path", ["/usr/bin/ssh", "h"], None),
-    ("allows an arbitrary path ending in ssh", ["/tmp/x/ssh"], None),
+    ("refuses an arbitrary path ending in ssh", ["/tmp/x/ssh"], "/tmp/x/ssh"),
+    ("refuses a relative ssh path", ["./ssh"], "./ssh"),
+    ("refuses a Homebrew ssh path", ["/opt/homebrew/bin/ssh"], "/opt/homebrew/bin/ssh"),
+    ("refuses timeout wrapping an arbitrary ssh path", ["/usr/bin/timeout", "5", "/tmp/x/ssh"], "/tmp/x/ssh"),
     ("allows timeout wrapping ssh", ["/usr/bin/timeout", "900", "ssh", "-o", "BatchMode=yes", "h"], None),
     ("allows timeout wrapping an absolute ssh path", ["/usr/bin/timeout", "30", "/usr/bin/ssh", "h"], None),
     ("refuses a non-ssh program", ["/bin/sh", "-c", "x"], "/bin/sh"),
@@ -58,6 +61,27 @@ for label, argv, expected in cases:
         t(label, result is None, result)
     else:
         t(label, isinstance(result, str) and bool(result) and expected in result, result)
+
+with patch.object(own, "SSH", "/test/ssh", create=True):
+    accepted = refused(["/test/ssh", "h"])
+    result = refused(["/usr/bin/ssh", "h"])
+    t("refused rejects the old SSH path after SSH changes",
+      accepted is None and isinstance(result, str) and "/usr/bin/ssh" in result, (accepted, result))
+
+command = getattr(own, "command", None)
+for label, argv, expected in (
+    ("command pins bare ssh", ["ssh", "h", "true"], ["/usr/bin/ssh", "h", "true"]),
+    ("command preserves absolute ssh", ["/usr/bin/ssh", "h"], ["/usr/bin/ssh", "h"]),
+    ("command pins ssh under timeout", ["/usr/bin/timeout", "900", "ssh", "-o", "BatchMode=yes", "h"],
+     ["/usr/bin/timeout", "900", "/usr/bin/ssh", "-o", "BatchMode=yes", "h"]),
+):
+    result = command(argv) if command is not None else None
+    t(label, result == expected, result if command is not None else "command API is missing")
+
+with patch.object(own, "SSH", "/test/ssh", create=True):
+    result = command(["ssh", "h"]) if command is not None else None
+    t("command reads SSH at call time", result == ["/test/ssh", "h"],
+      result if command is not None else "command API is missing")
 
 for duration in ("0", "1", "900", "1.5", "1s", "2m", "3h", "4d", "0.25s"):
     result = refused(["/usr/bin/timeout", duration, "ssh"])
@@ -106,13 +130,71 @@ esac
 """)
     stub.chmod(0o755)
     stubenv = dict(os.environ, PATH=str(stubdir) + os.pathsep + os.environ.get("PATH", ""))
-    r = subprocess.run([OWN, "ssh", "stdio"], input="in\n", capture_output=True, text=True, env=stubenv)
+
+    class FakeLibc:
+        def __init__(self):
+            self.spawned = []
+            self.searched = []
+
+        def responsibility_spawnattrs_setdisclaim(self, attr, flag):
+            return 0
+
+        def posix_spawnattr_init(self, attr):
+            return 0
+
+        def posix_spawn(self, pid, path, actions, attr, args, env):
+            self.spawned.append((path, list(args)))
+            return 2
+
+        def posix_spawnp(self, pid, path, actions, attr, args, env):
+            self.searched.append((path, list(args)))
+            return 2
+
+    for label, argv, expected_path, expected_args in (
+        ("main pins ssh despite a PATH stub", ["ssh", "h"], b"/usr/bin/ssh", [b"/usr/bin/ssh", b"h", None]),
+        ("main pins ssh under timeout despite a PATH stub", ["/usr/bin/timeout", "900", "ssh", "-o", "BatchMode=yes", "h"],
+         b"/usr/bin/timeout", [b"/usr/bin/timeout", b"900", b"/usr/bin/ssh", b"-o", b"BatchMode=yes", b"h", None]),
+    ):
+        libc = FakeLibc()
+        stderr = io.StringIO()
+        with patch.dict(os.environ, stubenv), patch.object(own.ctypes.util, "find_library", return_value="libc"), \
+             patch.object(own.ctypes, "CDLL", return_value=libc), contextlib.redirect_stderr(stderr):
+            code = own.main(argv)
+        t(label, code == 127 and libc.spawned == [(expected_path, expected_args)] and not libc.searched
+          and os.fsencode(stub) not in expected_args and os.fsencode(stub) != expected_path
+          and os.fsdecode(expected_path) in stderr.getvalue(), (code, libc.spawned, libc.searched, stderr.getvalue()))
+
+    class ExecCalled(Exception):
+        pass
+
+    with patch.object(own.ctypes.util, "find_library", return_value="libc"), \
+         patch.object(own.ctypes, "CDLL", side_effect=OSError("unavailable")), \
+         patch.object(own.os, "execv", side_effect=ExecCalled) as execute, \
+         patch.object(own.os, "execvp", side_effect=ExecCalled) as search:
+        try:
+            own.main(["ssh", "h"])
+        except ExecCalled:
+            pass
+        t("fallback executes absolute ssh without PATH", execute.call_args_list == [(("/usr/bin/ssh", ["/usr/bin/ssh", "h"]), {})]
+          and not search.called, (execute.call_args_list, search.call_args_list))
+
+    harness = """import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader('own', %r)
+spec = importlib.util.spec_from_loader('own', loader)
+own = importlib.util.module_from_spec(spec)
+loader.exec_module(own)
+own.SSH = sys.argv[1]
+sys.exit(own.main(sys.argv[2:]))
+""" % OWN
+    r = subprocess.run([sys.executable, "-c", harness, str(stub), "ssh", "stdio"], input="in\n", capture_output=True, text=True, env=stubenv)
     t("the command's status, stdin, stdout and stderr pass through", (r.returncode, r.stdout, r.stderr) == (7, "in\n", "err\n"), r)
-    r = subprocess.run([OWN, str(stub), "stdio"], input="in\n", capture_output=True, text=True, env=stubenv)
+    r = subprocess.run([sys.executable, "-c", harness, str(stub), str(stub), "stdio"], input="in\n", capture_output=True, text=True, env=stubenv)
     t("an absolute ssh path passes status and stdio through", (r.returncode, r.stdout, r.stderr) == (7, "in\n", "err\n"), r)
-    r = subprocess.run([OWN, "/no/such/dir/ssh"], capture_output=True, text=True, env=stubenv)
+    r = subprocess.run([sys.executable, "-c", harness, "/no/such/dir/ssh", "ssh"], capture_output=True, text=True, env=stubenv)
     t("a command that cannot start is exit 127 with its name", r.returncode == 127 and "/no/such/dir/ssh" in r.stderr, r)
-    p = subprocess.Popen([OWN, "ssh", "term"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=stubenv)
+    r = subprocess.run([OWN, "/no/such/dir/ssh"], capture_output=True, text=True, env=stubenv)
+    t("a non-approved missing ssh path is refused", r.returncode == 2 and "/no/such/dir/ssh" in r.stderr, r)
+    p = subprocess.Popen([sys.executable, "-c", harness, str(stub), "ssh", "term"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=stubenv)
     try:
         t("the ssh stub is ready for TERM", p.stdout.readline() == "ready\n")
         p.send_signal(signal.SIGTERM)
@@ -123,7 +205,7 @@ esac
             p.wait(timeout=10)
         p.stdout.close()
         p.stderr.close()
-    r = subprocess.run([OWN, "/usr/bin/timeout", "1", "ssh", "timeout"], capture_output=True, env=stubenv)
+    r = subprocess.run([sys.executable, "-c", harness, str(stub), "/usr/bin/timeout", "1", "ssh", "timeout"], capture_output=True, env=stubenv)
     t("a time limit inside it ends the command (exit 124)", r.returncode == 124, r.returncode)
 
     marker = stubdir / "marker"
