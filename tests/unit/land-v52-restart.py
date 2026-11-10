@@ -239,17 +239,44 @@ def test_after_promote_restarts_only_running_loop_and_posts():
         assert "running" in str(notify.call_args) and "0123456789" in str(notify.call_args)
 
 
+def test_after_promote_ps_failure_notes_and_still_writes_runner_markers():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        team = team_at(root)
+        (team.repo / "teams").symlink_to(root / "teams", target_is_directory=True)
+        calls = []
+        def run(args, **kwargs):
+            calls.append(list(map(str, args)))
+            raise subprocess.CalledProcessError(1, args)
+        with patch.object(cl, "HERE", team.repo / "bin"), patch.object(Path, "home", return_value=root), \
+                patch.object(cl, "out", return_value="v2/codeteam2/x.py\nbin/codeteam-land\n"), \
+                patch.object(cl.subprocess, "run", side_effect=run), patch.object(cl.os, "kill") as kill, \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            for _, _, plist, _ in cl.service_jobs(team):
+                plist.parent.mkdir(parents=True, exist_ok=True)
+                plist.touch()
+            cl.after_promote(team, OLD, TIP)
+        assert calls == [["ps", "-axo", "pid=,command="]]
+        assert not kill.called
+        for cmd in ("queue-run", "recheck-run", "validate-run"):
+            assert json.loads((team.dir / "restart" / f"{cmd}.json").read_text())["tip"] == TIP
+        team.notify.assert_called_once()
+        recipient, kind, text = team.notify.call_args.args
+        assert (recipient, kind) == ("Skippy", "NOTE")
+        assert text.startswith("codeteam2 loops not restarted at 0123456789: listing the processes with ps failed:")
+        assert err.getvalue() == text + "\n"
+
+
 def test_restart_loops_ensure_loop_failure_logs_note_and_continues():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         failed = team_at(root, "failed")
         healthy = team_at(root, "healthy")
-        with patch.object(cl, "loop_processes", return_value={failed.manifest: [123], healthy.manifest: [456]}), \
-                patch.object(cl.os, "kill") as kill, \
+        with patch.object(cl.os, "kill") as kill, \
                 patch.object(cl.subprocess, "run", side_effect=[
                     subprocess.CalledProcessError(2, ["fake", "ensure-loop"]), SimpleNamespace(returncode=0)]) as run, \
                 contextlib.redirect_stderr(io.StringIO()) as err:
-            cl.restart_loops([failed, healthy], TIP)
+            cl.restart_loops([failed, healthy], TIP, {failed.manifest: [123], healthy.manifest: [456]})
         assert [call.args for call in kill.call_args_list] == [(123, signal.SIGTERM), (456, signal.SIGTERM)]
         assert [call.args[0][-1] for call in run.call_args_list] == [str(failed.manifest), str(healthy.manifest)]
         failed.notify.assert_called_once()
@@ -270,12 +297,11 @@ def test_restart_loops_lock_timeout_logs_note_and_continues():
         lock = stuck.root / "team" / "v2" / "run.lock"
         lock.parent.mkdir(parents=True)
         lock.touch()
-        with patch.object(cl, "loop_processes", return_value={stuck.manifest: [123], healthy.manifest: [456]}), \
-                patch.object(cl.os, "kill"), patch.object(cl.fcntl, "flock", side_effect=BlockingIOError) as flock, \
+        with patch.object(cl.os, "kill"), patch.object(cl.fcntl, "flock", side_effect=BlockingIOError) as flock, \
                 patch.object(cl.time, "monotonic", side_effect=[0, 1, 30]), patch.object(cl.time, "sleep") as sleep, \
                 patch.object(cl.subprocess, "run", return_value=SimpleNamespace(returncode=0)) as run, \
                 contextlib.redirect_stderr(io.StringIO()) as err:
-            cl.restart_loops([stuck, healthy], TIP)
+            cl.restart_loops([stuck, healthy], TIP, {stuck.manifest: [123], healthy.manifest: [456]})
         assert [call.args[1] for call in flock.call_args_list] == [
             cl.fcntl.LOCK_EX | cl.fcntl.LOCK_NB, cl.fcntl.LOCK_EX | cl.fcntl.LOCK_NB]
         sleep.assert_called_once_with(0.1)
@@ -299,11 +325,10 @@ def test_restart_loops_waits_for_lock_release_before_ensure_loop():
             events.append(operation)
             if len(events) == 1:
                 raise BlockingIOError
-        with patch.object(cl, "loop_processes", return_value={team.manifest: [123]}), \
-                patch.object(cl.os, "kill"), patch.object(cl.fcntl, "flock", side_effect=flock), \
+        with patch.object(cl.os, "kill"), patch.object(cl.fcntl, "flock", side_effect=flock), \
                 patch.object(cl.time, "monotonic", side_effect=[0, 1]), patch.object(cl.time, "sleep"), \
                 patch.object(cl.subprocess, "run", side_effect=lambda *args, **kwargs: events.append("ensure-loop")):
-            cl.restart_loops([team], TIP)
+            cl.restart_loops([team], TIP, {team.manifest: [123]})
         assert events == [cl.fcntl.LOCK_EX | cl.fcntl.LOCK_NB, cl.fcntl.LOCK_EX | cl.fcntl.LOCK_NB,
                           cl.fcntl.LOCK_UN, "ensure-loop"]
         team.notify.assert_called_once_with("Skippy", "NOTE",

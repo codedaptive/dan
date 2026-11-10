@@ -16,7 +16,7 @@ program's own checkout is promoted; a build-queue program change sends a NOTE pe
   codeteam-land MANIFEST validate-run [--once]   validate the newest reviewed commit, then run Stage 7 on a pass
   codeteam-land MANIFEST validate-suite          run every zone's and the repo's validation tests
   codeteam-land MANIFEST promote [HASH]          run Stage 7 now; defaults to the newest passing validation commit
-  codeteam-land MANIFEST alpha-bisect HASH       find and confirm a bad landing with validation probes, then revert it
+  codeteam-land MANIFEST alpha-bisect HASH       find and confirm a bad landing with validation probes and report it
   codeteam-land MANIFEST land-one WO             merge one checked entry now
   codeteam-land MANIFEST land-hold WO | land-next WO
   codeteam-land MANIFEST revert WO               revert a landed work order, as a landing of its own
@@ -40,6 +40,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 import tomllib
 from pathlib import Path
@@ -2174,10 +2175,43 @@ def cmd_validate_suite(team: Team, a) -> None:
              for step in zone_tests(team, tree, zone, "full", group="validation")]
     steps.extend(repo_test_steps(tree, team.c("validation_tests", "tests/validation"), "validation", "full",
                                  str(HERE / "zone-tool")))
-    # Flush completed steps while other jobs wait in the build queue, so land-check sees progress.
-    ok, _ = run_steps(tree, steps, team_env(team, "validation"),
-                      on_result=lambda result: print("\n".join(step_lines(result)), flush=True))
+    window = float(os.environ.get("CODETEAM_HANG_WINDOW", "600"))
+    ok = run_with_heartbeat(tree, steps, team_env(team, "validation"), window / 4, threading.Event())
     sys.exit(0 if ok else 1)
+
+
+def run_with_heartbeat(tree: Path, steps: list[tuple[str, str]], env: dict[str, str], interval: float,
+                       stop: threading.Event) -> bool:
+    """Run the steps, flushing each one's summary as it ends and a `waiting:` line every interval while any is pending.
+
+    land-check kills the suite when its log stops growing for CODETEAM_HANG_WINDOW and its process tree is idle. A
+    step's `zone-tool job submit --wait 0` prints nothing until its job ends, and the job runs in the build queue's
+    process tree, not the suite's, so a long queued or running step would look hung without the heartbeat. Its lines
+    start with `waiting:` and so never match validation_tests' step pattern."""
+    pending = [name for name, _ in steps]
+    lock = threading.Lock()
+
+    def finished(result: dict) -> None:
+        with lock:
+            pending.remove(result["name"])
+            print("\n".join(step_lines(result)), flush=True)
+
+    def beat() -> None:
+        started = time.monotonic()
+        while not stop.wait(interval):
+            with lock:
+                if not pending:
+                    return
+                print(f"waiting: {', '.join(pending)} ({time.monotonic() - started:.0f} s)", flush=True)
+
+    heartbeat = threading.Thread(target=beat, daemon=True)
+    heartbeat.start()
+    try:
+        ok, _ = run_steps(tree, steps, env, on_result=finished)
+    finally:
+        stop.set()
+        heartbeat.join()
+    return ok
 
 
 # ---------------------------------------------------------------- the docs pass after landing (a and e; Bob, 2026-11-07)
@@ -3377,7 +3411,9 @@ def bisect_landing(team: Team, a: dict, hashes: list[str], good: set[str], bad: 
 
 
 def cmd_alpha_bisect(team: Team, args) -> None:
-    """Probe validation without recording Stage 6 runs; revert the first bad landing after confirming it."""
+    """Probe validation without recording Stage 6 runs; report the first bad landing after confirming it.
+
+    A bisect is run by hand and reverts nothing (SPEC-branch-flow-v5.1, alpha-bisect and revert)."""
     a = alpha_cfg(team) or die("no alphallm")
     seq = landings(team)
     hashes = [h for h, _, _ in seq]
@@ -3403,10 +3439,10 @@ def cmd_alpha_bisect(team: Team, args) -> None:
             team.notify(orc, "NOTE", f"validation bisect: {h[:10]}'s parent {parent[:10]} fails too: the failure is "
                                      f"older than {wo}, which is not reverted.")
             return
-    team.notify(f"Coord-{zone}", "NOTE", f"{wo} broke integration's validation suite (first red at {h[:10]}); "
-                                         "it is being reverted as a landing. Fix it in a new work order.")
-    team.notify(orc, "NOTE", f"validation bisect: {wo} ({h[:10]}) broke the validation suite; reverting it")
-    cmd_revert(team, argparse_ns(wo=wo))
+    team.notify(orc, "NOTE", f"validation bisect: {wo} (landed at {h[:10]}, zone {zone}) broke the validation suite.")
+    team.notify(f"Coord-{zone}", "NOTE", f"validation bisect: {wo} (landed at {h[:10]}) broke integration's "
+                                         "validation suite.")
+    print(f"culprit: {wo} at {h[:10]} (zone {zone})")
 
 
 def open_fixes(team: Team) -> list[str]:
@@ -3510,8 +3546,7 @@ def wait_loop_exit(target: Team) -> bool:
                 time.sleep(min(0.1, remaining))
 
 
-def restart_loops(teams: list[Team], tip: str) -> None:
-    processes = loop_processes()
+def restart_loops(teams: list[Team], tip: str, processes: dict[Path, list[int]]) -> None:
     for target in teams:
         pids = processes.get(target.manifest, [])
         if not pids:
@@ -3563,7 +3598,15 @@ def after_promote(team: Team, old: str, new: str) -> None:
     if targets["runners"]:
         request_runner_restarts(teams, new)
     if targets["loops"]:
-        restart_loops(teams, new)
+        # The base has already moved: a failed process listing is reported, never raised past the promote.
+        try:
+            processes = loop_processes()
+        except (subprocess.CalledProcessError, OSError) as ex:
+            msg = f"codeteam2 loops not restarted at {new[:10]}: listing the processes with ps failed: {ex}"
+            print(msg, file=sys.stderr)
+            team.notify(team.c("orchestrator", "orc"), "NOTE", msg)
+        else:
+            restart_loops(teams, new, processes)
     if targets["buildq"]:
         changed = ", ".join(path for path in files if path in ("bin/codeteam-buildq", "share/codeteam_hang.py"))
         team.notify(team.c("orchestrator", "orc"), "NOTE",

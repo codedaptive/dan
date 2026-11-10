@@ -5,8 +5,11 @@ import importlib.machinery
 import importlib.util
 import io
 import json
+import queue
+import re
 import subprocess
 import tempfile
+import threading
 import traceback
 from concurrent.futures import Future
 from pathlib import Path
@@ -167,6 +170,97 @@ def test_validate_suite_flushes_each_completion_and_preserves_summary():
         assert summaries == [(False, ["PASS a (7 s)", "FAIL b (2 s)", "  | bad",
                                      "HUNG repo (4 s)", "  | stalled"])]
         assert output.getvalue() == "FAIL b (2 s)\n  | bad\nHUNG repo (4 s)\n  | stalled\nPASS a (7 s)\n"
+
+
+def test_validate_suite_heartbeat_every_quarter_window_while_steps_pending():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        clock = [100]
+        flushed = queue.Queue()
+        ticks = queue.Queue()
+        waits = []
+        releases = {"a": threading.Event(), "repo": threading.Event()}
+        started = queue.Queue()
+        exits = []
+
+        class Output(io.StringIO):
+            def flush(self):
+                flushed.put(self.getvalue())
+
+        class FakeStop:
+            """Each wait returns when the test ticks it, after moving the fake clock by the interval asked for."""
+            stopped = False
+
+            def wait(self, timeout):
+                waits.append(timeout)
+                ticks.get()
+                clock[0] += timeout
+                return self.stopped
+
+            def set(self):
+                self.stopped = True
+                ticks.put(None)
+
+        def process(command, **kwargs):
+            started.put(command)
+
+            def communicate():
+                releases[command].wait()
+                return ("ok",)
+            return SimpleNamespace(returncode=0, communicate=communicate)
+
+        real = cl.run_with_heartbeat
+
+        def suite():
+            try:
+                cl.cmd_validate_suite(team, SimpleNamespace())
+            except SystemExit as ex:
+                exits.append(ex.code)
+
+        def step(event=None):
+            if event is not None:
+                event.set()
+            return flushed.get(timeout=10)       # a guard against a broken heartbeat; never reached when it works
+
+        output = Output()
+        with patch.dict(cl.os.environ, {"CODETEAM_HANG_WINDOW": "8"}), \
+                patch.object(cl, "zone_tests", side_effect=lambda t, tree, z, cls, group: [("tests a (src/a)", "a")] if z == "a" else []), \
+                patch.object(cl, "repo_test_steps", return_value=[("validation tests (tests/validation)", "repo")]), \
+                patch.object(cl, "team_env", return_value={}), \
+                patch.object(cl.subprocess, "Popen", side_effect=process), \
+                patch.object(cl.time, "time", side_effect=lambda: clock[0]), \
+                patch.object(cl.time, "monotonic", side_effect=lambda: clock[0]), \
+                patch.object(cl, "run_with_heartbeat",
+                             side_effect=lambda tree, steps, env, interval, stop: real(tree, steps, env, interval, FakeStop())), \
+                contextlib.redirect_stdout(output):
+            worker = threading.Thread(target=suite)
+            worker.start()
+            # Both steps start at clock 100 before the first tick moves it.
+            assert sorted([started.get(timeout=10), started.get(timeout=10)]) == ["a", "repo"]
+            ticks.put(None)
+            first = step()
+            ticks.put(None)
+            second = step()
+            after_repo = step(releases["repo"])
+            ticks.put(None)
+            third = step()
+            last = step(releases["a"])
+            worker.join()
+        both = "waiting: tests a (src/a), validation tests (tests/validation)"
+        assert first == f"{both} (2 s)\n"
+        assert second == f"{both} (2 s)\n{both} (4 s)\n"
+        assert after_repo == second + "PASS validation tests (tests/validation) (4 s)\n"
+        assert third == after_repo + "waiting: tests a (src/a) (6 s)\n"
+        assert last == third + "PASS tests a (src/a) (6 s)\n"
+        assert output.getvalue() == last
+        assert flushed.empty()
+        assert waits == [2, 2, 2, 2]
+        assert exits == [0]
+        assert not any(re.fullmatch(r"(PASS|FAIL|HUNG) (.+) \((\d+) s\)", line)
+                       for line in output.getvalue().splitlines() if line.startswith("waiting:"))
+        assert cl.validation_tests({"result": "pass", "seconds": 6}, output.getvalue(), []) == [
+            {"name": "validation tests (tests/validation)", "result": "pass", "seconds": 4},
+            {"name": "tests a (src/a)", "result": "pass", "seconds": 6}]
 
 
 def test_remote_group_and_hang_settings_and_hung_result():
@@ -338,15 +432,17 @@ def test_alpha_bisect_finds_culprit_from_validation_and_probes_write_no_rows():
         before = {name: (team.dir / name).read_bytes() for name in ("validation-results.jsonl", "results.jsonl")}
         with patch.object(cl, "alpha_cfg", return_value=a), \
                 patch.object(cl, "check_at", return_value={"result": "fail"}) as probe, \
-                patch.object(cl, "out", return_value="src/b/code.py"), patch.object(cl, "cmd_revert") as revert:
+                patch.object(cl, "out", return_value="src/b/code.py"), patch.object(cl, "cmd_revert") as revert, \
+                contextlib.redirect_stdout(io.StringIO()) as output:
             cl.cmd_alpha_bisect(team, SimpleNamespace(hash="red"))
         assert [call.args for call in probe.call_args_list] == [
             (team, a, "middle", "validation"), (team, a, "middle", "validation")]
         assert all(not call.kwargs for call in probe.call_args_list)
-        revert.assert_called_once()
-        assert revert.call_args.args[0] is team and revert.call_args.args[1].wo == "culprit"
-        assert [call.args[:2] for call in team.notify.call_args_list] == [("Coord-b", "NOTE"), ("Skippy", "NOTE")]
-        assert "reverted as a landing" in team.notify.call_args_list[0].args[2]
+        revert.assert_not_called()
+        assert [call.args for call in team.notify.call_args_list] == [
+            ("Skippy", "NOTE", "validation bisect: culprit (landed at middle, zone b) broke the validation suite."),
+            ("Coord-b", "NOTE", "validation bisect: culprit (landed at middle) broke integration's validation suite.")]
+        assert output.getvalue() == "culprit: culprit at middle (zone b)\n"
         assert (team.dir / "validation-results.jsonl").read_bytes() == before["validation-results.jsonl"]
         assert (team.dir / "results.jsonl").read_bytes() == before["results.jsonl"]
 
@@ -375,17 +471,19 @@ def test_alpha_bisect_flaky_confirmation_is_not_reverted():
         assert "passed when run again: flaky, not reverted" in team.notify.call_args.args[2]
 
 
-def test_alpha_bisect_checks_unvalidated_parent_before_revert():
+def test_alpha_bisect_checks_unvalidated_parent_before_reporting():
     with tempfile.TemporaryDirectory() as tmp:
         team = bisect_team(Path(tmp))
         with patch.object(cl, "alpha_cfg", return_value={"local": True}), \
                 patch.object(cl, "check_at", side_effect=[{"result": "pass"}, {"result": "fail"}, {"result": "pass"}]) as probe, \
-                patch.object(cl, "out", return_value="src/a/code.py"), patch.object(cl, "cmd_revert") as revert:
+                patch.object(cl, "out", return_value="src/a/code.py"), patch.object(cl, "cmd_revert") as revert, \
+                contextlib.redirect_stdout(io.StringIO()):
             cl.cmd_alpha_bisect(team, SimpleNamespace(hash="red"))
         assert [call.args[2:] for call in probe.call_args_list] == [
             ("middle", "validation"), ("red", "validation"), ("middle", "validation")]
-        revert.assert_called_once()
-        assert revert.call_args.args[1].wo == "last"
+        revert.assert_not_called()
+        assert [call.args[:2] for call in team.notify.call_args_list] == [("Skippy", "NOTE"), ("Coord-a", "NOTE")]
+        assert team.notify.call_args_list[0].args[2] == "validation bisect: last (landed at red, zone a) broke the validation suite."
 
 
 def test_alpha_bisect_failing_parent_is_not_reverted():
@@ -408,11 +506,13 @@ def test_alpha_bisect_uses_latest_validation_row_for_good_commits():
         with patch.object(cl, "alpha_cfg", return_value={"local": True}), \
                 patch.object(cl, "check_at", side_effect=[{"result": "pass"}, {"result": "fail"},
                                                         {"result": "fail"}, {"result": "pass"}]) as probe, \
-                patch.object(cl, "out", return_value="src/b/code.py"), patch.object(cl, "cmd_revert") as revert:
+                patch.object(cl, "out", return_value="src/b/code.py"), patch.object(cl, "cmd_revert") as revert, \
+                contextlib.redirect_stdout(io.StringIO()):
             cl.cmd_alpha_bisect(team, SimpleNamespace(hash="red"))
         assert [call.args[2] for call in probe.call_args_list] == ["good", "middle", "middle", "good"]
-        revert.assert_called_once()
-        assert revert.call_args.args[1].wo == "culprit"
+        revert.assert_not_called()
+        assert team.notify.call_args_list[0].args == (
+            "Skippy", "NOTE", "validation bisect: culprit (landed at middle, zone b) broke the validation suite.")
 
 
 def test_stage6_target_nothing_reviewed():
