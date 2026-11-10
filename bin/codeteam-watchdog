@@ -1,7 +1,7 @@
 #!/opt/homebrew/bin/python3
 """codeteam-watchdog: outside every loop, so a dead or stuck loop is seen (problem 15: on 11-04 a loop hung 4 h at an
 ssh prompt and the patrol, which runs inside the loop, saw nothing). Run by launchd every 5 minutes
-(`codeteam-watchdog install`, which waits for unload before reinstalling and exits non-zero on failure).
+(`codeteam-watchdog install`, which polls after bootout before reinstalling and exits non-zero on failure).
 For each team that is up (team/v2/up, no team/v2/down, no team/HALTED): a loop heartbeat
 older than 10 minutes, or a landing queue, recheck or validation runner that launchd shows as not running, is told
 to Bob once per episode (a herdr notice), and a missing loop is started again (codeteam2 ensure-loop)."""
@@ -267,7 +267,7 @@ def launchd_reinstall(label: str, plist: Path, uid: int, run=None, sleep=None,
                       wait_s: float = 20.0, poll_s: float = 0.2, retry_s: float = 2.0) -> str | None:
     run = run or subprocess.run
     sleep = sleep or time.sleep
-    # Bootout is asynchronous; an immediate bootstrap fails with "5: Input/output error" (seen 2026-11-10).
+    # Bootout is asynchronous; an immediate bootstrap can fail with "5: Input/output error" (seen 2026-11-10).
     run(["launchctl", "bootout", f"gui/{uid}/{label}"], capture_output=True)
     polls = round(wait_s / poll_s)
     for attempt in range(polls):

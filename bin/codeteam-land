@@ -4294,7 +4294,7 @@ def launchd_reinstall(label: str, plist: Path, uid: int, run=None, sleep=None,
     run = run or subprocess.run
     sleep = sleep or time.sleep
     run(["launchctl", "bootout", f"gui/{uid}/{label}"], capture_output=True)
-    # bootout is asynchronous: bootstrapping before unload finishes fails with "5: Input/output error"
+    # bootout is asynchronous: bootstrapping before unload finishes can fail with "5: Input/output error"
     # (seen 2026-11-10 on aimodel).
     polls = round(wait_s / poll_s)
     for attempt in range(polls):
@@ -4316,7 +4316,7 @@ def launchd_reinstall(label: str, plist: Path, uid: int, run=None, sleep=None,
 def cmd_service(team: Team, a) -> None:
     """Install, remove or report the queue-run, recheck-run and validate-run launchd jobs.
 
-    Install waits for each bootout to finish and tries every job, exiting non-zero naming any not installed.
+    Install polls after each bootout and continues after reported failures, naming them and exiting non-zero.
     All restart on exit and idle while the team is halted; Stage 7 restart requests exit between whole stage jobs.
     """
     uid = os.getuid()
