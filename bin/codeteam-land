@@ -12,6 +12,8 @@ integration once.
   codeteam-land MANIFEST queue                   what waits and since when
   codeteam-land MANIFEST queue-run [--once]      land oldest unheld entries, one at a time
   codeteam-land MANIFEST recheck-run [--once]    recheck overlapping landings in landing order
+  codeteam-land MANIFEST validate-run [--once]   validate the newest reviewed integration commit
+  codeteam-land MANIFEST validate-suite          run every zone's and the repo's validation tests
   codeteam-land MANIFEST land-one WO             merge one checked entry now
   codeteam-land MANIFEST land-hold WO | land-next WO
   codeteam-land MANIFEST revert WO               revert a landed work order, as a landing of its own
@@ -37,7 +39,7 @@ import sys
 import time
 import tomllib
 from pathlib import Path
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = Path(__file__).resolve().parent
@@ -1569,8 +1571,8 @@ def notify_owners(team, started):
     for o in owners(team):
         extra = ""
         if o == "Nagatha":
-            extra = (f" Layer check: codeteam-land {m} layers --feature <feature>. Full-suite results by hash: "
-                     f"{team.dir / 'results.jsonl'}.")
+            extra = (f" Layer check: codeteam-land {m} layers --feature <feature>. Validation results by commit: "
+                     f"{team.dir / 'validation-results.jsonl'}.")
         team.notify(o, "REQUEST", text(started) + extra)
 
 
@@ -1987,10 +1989,6 @@ def landed_notices(team: Team, rec: dict, tip: str) -> None:
         if z in open_zones:
             team.notify(f"Coord-{z}", "NOTE", f"Landed on {team.integration} at {tip[:10]}: {rec['wo']}. "
                                               "It reaches your zone: pull (wo-pull) when ready.")
-    if alpha_cfg(team):
-        (team.dir / "alpha-latest").write_text(tip + "\n")
-        subprocess.Popen([sys.executable, __file__, str(team.manifest), "alpha-run"], stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 def member_bookkeeping(team: Team, rec: dict, row: dict) -> None:
@@ -2153,23 +2151,14 @@ def halted(team):
     return (team.root / "team" / "HALTED").exists()
 
 
-def cmd_full_suite(team, a):
-    """Run configured compile steps and repo gates, then zone and repo unit tests, then repo integration tests
-    (class `full`), each batch only if the previous one passed. The default tier without alphallm."""
+def cmd_validate_suite(team: Team, a) -> None:
+    """Run zone and repo validation tests at class full, without a separate compile batch."""
     tree = Path.cwd()
-    ok, lines = run_steps(tree, compile_steps(team, tree, sorted(team.zones)), team_env(team, "unit"), concurrent=False)
-    if ok:
-        tested, test_lines = run_steps(tree, [step for z in sorted(team.zones)
-                                            for step in zone_tests(team, tree, z, "full")]
-                                      + repo_test_steps(tree, team.c("unit_tests", "tests/unit"), "unit", "full",
-                                                        str(HERE / "zone-tool")), team_env(team, "unit"))
-        ok = tested
-        lines.extend(test_lines)
-    if ok:
-        ok, test_lines = run_steps(tree, repo_integration_steps(tree, team.c("integration_tests", "tests/integration"),
-                                                              "full", str(HERE / "zone-tool")),
-                                   team_env(team, "integration"))
-        lines.extend(test_lines)
+    steps = [step for zone in sorted(team.zones)
+             for step in zone_tests(team, tree, zone, "full", group="validation")]
+    steps.extend(repo_test_steps(tree, team.c("validation_tests", "tests/validation"), "validation", "full",
+                                 str(HERE / "zone-tool")))
+    ok, lines = run_steps(tree, steps, team_env(team, "validation"))
     print("\n".join(lines))
     sys.exit(0 if ok else 1)
 
@@ -2625,7 +2614,7 @@ def apply_recheck_findings(team: Team, row: dict, rec: dict, tests: list[dict], 
     # The lookup and creation share the findings lock so another writer cannot allocate the same id.
     with FindingsLock(team):
         changes = recheck_findings(tests, [fix for fix in all_findings(team)
-                                          if fix["state"] == "open" and "test" in fix])
+                                          if fix["state"] == "open" and "test" in fix and fix.get("by") != "validation"])
         for name in changes["open"]:
             open_recheck_finding(team, row, rec, next(test for test in tests if test["name"] == name), when)
         for fid in changes["add"]:
@@ -2716,7 +2705,6 @@ def queue_maintenance(team: Team, once: bool, last_house: float, last_clean: flo
             reviews_due(team)
         except Exception as ex:
             print(f"reviews_due: {type(ex).__name__}: {ex}", file=sys.stderr, flush=True)
-        results_watch(team)
     if not once and time.time() - last_clean > 3600:
         last_clean = time.time()
         clean_idle(team)
@@ -2778,14 +2766,14 @@ def argparse_ns(**kw):
     return types.SimpleNamespace(**kw)
 
 
-# ---------------------------------------------------------------- integration validation on alphallm (spec §7)
+# ---------------------------------------------------------------- Stage 6 validation in a permanent clone
 #
-# [land.alphallm] host = "alphaLLM", path = "~/devlop/<clone>", suite = "<full-suite command>",
-# toolchain = ["xcodebuild -version", "rustc --version", ...]. The main Mac pushes the hash into the
-# clone (refs/codeteam/check/<hash>) and runs land-check there over ssh; one JSON line comes back into results.jsonl.
+# [land.alphallm] host, path, suite and toolchain select a remote tier; [land.validate] selects a local tier.
+# Push the commit into refs/codeteam/check/<hash> and run land-check there. Stage 6 records per-test outcomes
+# in validation-results.jsonl; migrate check keeps its own results.jsonl rows.
 
 REMOTE_CHECK = r"""#!/bin/sh
-# codeteam land-check (installed by codeteam-land alpha-install): full suite on one integration hash.
+# codeteam land-check (installed by codeteam-land alpha-install): validation on one integration hash.
 # usage: land-check <hash> <suite command> <toolchain-fingerprint-command> <expected fingerprint>
 h=$1; suite=$2; fp_cmd=$3; want=$4
 # Slow-compile survey (Bob, 2026-11-07): Swift warns for each function or expression over the limit, in the log.
@@ -2799,28 +2787,93 @@ if [ "$got" != "$want" ]; then
   exit 2
 fi
 keep=""; for k in $LAND_KEEP; do keep="$keep -e $k"; done     # untracked inputs a suite needs (model weights)
-git checkout -q -f --detach "$h" && git clean -q -fdx -e cargo-target -e target -e .build -e .codegraph -e node_modules $keep || {
+git checkout -q -f --detach "$h" && git clean -q -fd -e cargo-target -e target -e .build -e .codegraph -e node_modules $keep || {
   printf '{"hash":"%s","result":"error","detail":"checkout failed"}\n' "$h"; exit 2; }
 t0=$(date +%s)
-log=$(mktemp)
-sh -c "$suite" > "$log" 2>&1; rc=$?
+mkdir -p "$HOME/land-check-logs"
+log="$HOME/land-check-logs/$h.log"
+hung=$(mktemp)
+sh -c "$suite" > "$log" 2>&1 & pid=$!
+python3 - "$pid" "$log" "$hung" <<'PY' &
+import collections
+import os
+import signal
+import subprocess
+import sys
+import time
+
+pid = int(sys.argv[1])
+window = float(os.environ.get("CODETEAM_HANG_WINDOW", "600"))
+pct = float(os.environ.get("CODETEAM_HANG_CPU_PCT", "1"))
+
+def snapshot():
+    rows = {}
+    for line in subprocess.check_output(["ps", "-axo", "pid=,ppid=,time="], text=True).splitlines():
+        child, parent, cpu = line.split()
+        days, sep, clock = cpu.rpartition("-")
+        seconds = 0.0
+        for part in (clock if sep else cpu).split(":"):
+            seconds = seconds * 60 + float(part)
+        rows[int(child)] = (int(parent), seconds + (int(days) * 86400 if sep else 0))
+    tree = {pid}
+    while True:
+        children = {child for child, (parent, _) in rows.items() if parent in tree}
+        if children <= tree:
+            return {child: rows[child][1] for child in tree if child in rows}
+        tree.update(children)
+
+last_cpu = snapshot()
+total = sum(last_cpu.values())
+started = changed = time.monotonic()
+size = os.path.getsize(sys.argv[2])
+samples = collections.deque([(started, total)])
+while pid in last_cpu:
+    time.sleep(15)
+    cpu = snapshot()
+    if pid not in cpu:
+        break
+    total += sum(max(0, seconds - last_cpu.get(child, 0)) for child, seconds in cpu.items())
+    last_cpu = cpu
+    tick = time.monotonic()
+    grown = os.path.getsize(sys.argv[2])
+    if grown != size:
+        size, changed = grown, tick
+    samples.append((tick, total))
+    while len(samples) > 1 and samples[1][0] <= tick - window:
+        samples.popleft()
+    elapsed = tick - samples[0][0]
+    if tick - changed < window or elapsed < window or total - samples[0][1] >= elapsed * pct / 100:
+        continue
+    # Mark before killing so the waiting shell can distinguish a hang from another failure.
+    with open(sys.argv[3], "w") as mark:
+        mark.write("hung")
+    for child in [child for child in cpu if child != pid] + [pid]:
+        try:
+            os.kill(child, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    break
+PY
+watcher=$!
+wait "$pid"; rc=$?
+kill "$watcher" 2>/dev/null
+wait "$watcher" 2>/dev/null
 tail_=$(tail -60 "$log" | tr '\n"\\' '|_/' | tr -d '\000-\037' | cut -c1-6000)
-mkdir -p "$HOME/land-check-logs" && cp "$log" "$HOME/land-check-logs/$h.log"     # the whole log stays on this machine
-if [ $rc -eq 0 ]; then r=pass; else r=fail; fi
+if [ -s "$hung" ]; then r=hung; elif [ $rc -eq 0 ]; then r=pass; else r=fail; fi
 printf '{"hash":"%s","result":"%s","seconds":%s,"tail":"%s"}\n' "$h" "$r" "$(( $(date +%s) - t0 ))" "$tail_"
-rm -f "$log"
+rm -f "$hung"
 """
 
 
 def alpha_cfg(team):
-    """The full-suite tier: [land.alphallm] (moot: a second machine) or [land.validate] (every other team: a clone on
-    this machine, `local = true`, its suite run at the build queue's `full` class)."""
+    """The validation tier: [land.alphallm] remotely or [land.validate] locally, defaulting to a local validation suite
+    at the build queue's full class."""
     a = team.cfg.get("alphallm") or team.cfg.get("validate") or {}
     if not a and "land" in team.m:
-        # A landing team with no tier named: the whole gate over every zone, in a clone of its own on this machine,
-        # at the build queue's `full` class (spec v5 §7 without a second machine).
-        a = {"local": True, "path": str(team.dir / "validate"), "toolchain": ["true"],
-             "suite": f"{sys.executable} {Path(__file__).resolve()} {team.manifest} full-suite"}
+        # Keep validation separate from the work order and recheck trees so later landings cannot change its inputs.
+        a = {"local": True, "path": str(team.dir / "validate"), "toolchain": ["true"], "steps": True,
+             "suite": f"{shlex.quote(sys.executable)} {shlex.quote(str(Path(__file__).resolve()))} "
+                      f"{shlex.quote(str(team.manifest))} validate-suite"}
     if a.get("local") and not a.get("host"):
         a = {**a, "host": "local"}
     if a.get("local") and a.get("path"):
@@ -2846,7 +2899,7 @@ def toolchain_fp(a):
 
 
 def ssh(a, cmd, timeout=None, input=None):
-    """One command on the full-run machine. The time limit is /usr/bin/timeout's, inside codeteam-own, so ssh itself is
+    """One command on the validation machine. The time limit is /usr/bin/timeout's, inside codeteam-own, so ssh itself is
     ended at the limit; the caller's own limit, a little longer, is only a backstop."""
     limit = ["/usr/bin/timeout", str(int(timeout))] if timeout else []
     return subprocess.run([OWN, *limit, "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", "-o",
@@ -2919,20 +2972,24 @@ def cmd_alpha_install(team, args):
     print(f"installed ~/bin/land-check on {a['host']}; clone {a['path']} ok")
 
 
-def run_land_check(team: Team, a: dict, h: str) -> dict:
+def clone_shell_path(path: str) -> str:
+    # Remote manifests use ~/...; quote the suffix without suppressing the remote home's expansion.
+    return '"$HOME"/' + shlex.quote(path[2:]) if path.startswith("~/") else shlex.quote(path)
+
+
+def run_land_check(team: Team, a: dict, h: str, group: str) -> dict:
     """Run the installed land-check and decode its final result line."""
     suite = a["suite"].replace("{zones}", " ".join(shlex.quote(d) for ds in team.zones.values() for d in ds))
     keep = " ".join(a.get("keep", []))
-    # The full run is where integration tests run; enable tests that skip outside integration so they are not
-    # missed, while leaving GROUP to the suite to choose its groups.
-    cmd = (f"cd {a['path']} && LAND_KEEP={shlex.quote(keep)} CODETEAM_TEST_GROUP=integration "
-           f"~/bin/land-check {h} {shlex.quote(suite)} "
+    # ssh does not inherit the local team environment: pass the hang rule and selected group explicitly.
+    settings = " ".join(f"{key}={shlex.quote(value)}" for key, value in hang_settings(team.cfg).items())
+    cmd = (f"cd {clone_shell_path(a['path'])} && LAND_KEEP={shlex.quote(keep)} CODETEAM_TEST_GROUP={shlex.quote(group)} "
+           f"{'' if a.get('local') else settings + ' '}~/bin/land-check {h} {shlex.quote(suite)} "
            f"{shlex.quote(toolchain_cmd(a))} {toolchain_fp(a)}")
     if a.get("local"):
         cmd = cmd.replace("~/bin/land-check", "sh .git/land-check", 1)
-        # Share one local full-suite slot across teams: concurrent suites can make timing tests fail and
-        # consume the machine needed by leads and gates.
-        lockf = HERE.parent / "run" / "full-suite-local.lock"
+        # Validation measures performance: serialize local suites so they do not compete with one another.
+        lockf = HERE.parent / "run" / "validation-local.lock"
         lockf.parent.mkdir(parents=True, exist_ok=True)
         with open(lockf, "a") as lk:
             fcntl.flock(lk, fcntl.LOCK_EX)
@@ -2946,8 +3003,8 @@ def run_land_check(team: Team, a: dict, h: str) -> dict:
                                                               or ("ssh timed out" if r.returncode == 124 else "")}
 
 
-def alpha_check(team, a, h):
-    """Push h, ensure land-check is current, and run the configured suite; record failures or the result in results.jsonl."""
+def check_at(team: Team, a: dict, h: str, group: str, before: Callable | None = None) -> dict:
+    """Push h, ensure land-check is current, then run the tier; the caller owns recording the result."""
     dest = a["path"] if a.get("local") else f"{a['host']}:{a['path']}"
     # --no-verify: a transport to codeteam's own check clone, not a push of the product (its pre-push gates and LFS
     # upload are for GitHub).
@@ -2957,15 +3014,18 @@ def alpha_check(team, a, h):
     elif (detail := ensure_land_check(team, a)) is not None:
         res = {"hash": h, "result": "toolchain", "detail": detail}
     else:
-        res = run_land_check(team, a, h)
-    res["time"] = now()
-    if not a.get("local") and int(a.get("slow_ms", 0)) and res.get("result") in ("pass", "fail"):
-        try:
-            slow_report(team, a, h)
-        except Exception as e:                     # a report is never worth losing the result over
-            res["slow_report_error"] = f"{type(e).__name__}: {e}"
-    with open(team.dir / "results.jsonl", "a") as f:
-        f.write(json.dumps(res) + "\n")
+        disk = before(team, a) if before else None
+        res = run_land_check(team, a, h, group)
+        if disk is not None:
+            res["disk"] = disk
+    return res | {"time": now()}
+
+
+def alpha_check(team: Team, a: dict, h: str) -> dict:
+    """Migrate's check uses the validation tier but appends only its own results.jsonl row."""
+    res = check_at(team, a, h, "validation")
+    with (team.dir / "results.jsonl").open("a") as file:
+        file.write(json.dumps(res) + "\n")
     return res
 
 
@@ -2973,7 +3033,7 @@ SLOW_RE = re.compile(r"^(?P<path>[^:\s]+\.swift):(?P<line>\d+):(?P<col>\d+): war
 
 
 def slow_report(team, a, h):
-    """The slow-compile survey of one full build on alphallm: every Swift function or expression over [land.alphallm]
+    """The slow-compile survey of one validation run on alphallm: every Swift function or expression over [land.alphallm]
     slow_ms, from the run's log; written to <team>/land/slow-compile.md (worst first, one row per site) and, when
     sites are new since the last report, a NOTE to the orchestrator. Code to review for compile speed, not failures."""
     r = ssh(a, f"grep -h 'ms to type-check' ~/land-check-logs/{h}.log 2>/dev/null | sort -u", timeout=300)
@@ -2995,7 +3055,7 @@ def slow_report(team, a, h):
     rows = sorted(([*k, v] for k, v in sites.items()), key=lambda x: -x[3])
     old_p.write_text(json.dumps(rows) + "\n")
     lines = [f"# Slow to compile: Swift code over {a.get('slow_ms')} ms to type-check",
-             f"", f"Full build of integration {h[:10]} on alphallm, {now()}. Review these for compile speed (spec: "
+             f"", f"Validation of integration {h[:10]} on alphallm, {now()}. Review these for compile speed (spec: "
              "Bob, 2026-11-07); they are not failures.", "", "| ms | Zone | Where | What |", "|---|---|---|---|"]
     for path, ln, what, ms in rows:
         lines.append(f"| {ms} | {zone_of_file(team, path) or '-'} | `{path}:{ln}` | {what} |")
@@ -3004,33 +3064,209 @@ def slow_report(team, a, h):
     if new:
         top = "; ".join(f"{p}:{l} {w} {m}ms" for p, l, w, m in new[:5])
         team.notify(team.c("orchestrator", "orc"), "NOTE",
-                    f"Slow-compile survey (alphallm full build {h[:10]}): {len(new)} new Swift site(s) over "
+                    f"Slow-compile survey (alphallm validation {h[:10]}): {len(new)} new Swift site(s) over "
                     f"{a.get('slow_ms')} ms to type-check, {len(rows)} in all. Worst new: {top}. Report: "
                     f"{team.dir / 'slow-compile.md'}. Route each to its zone as review work when it suits.")
 
 
-def cmd_alpha_run(team, args):
-    """Fire-and-forget after a landing: check the newest landed hash; hashes landed meanwhile are skipped."""
-    a = alpha_cfg(team)
-    if not a:
-        return
-    lock = open(team.dir / "alpha.lock", "w")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        return                                  # the running one picks the newest hash up when it finishes
-    done = set()
-    while True:
-        latest = (team.dir / "alpha-latest").read_text().strip() if (team.dir / "alpha-latest").exists() else ""
-        if not latest or latest in done or latest in checked(team):
-            return
-        done.add(latest)
-        alpha_check(team, a, latest)
+def validation_commit(candidates: list[str], unreviewed: Callable[[str], list[str]]) -> str | None:
+    return next((commit for commit in candidates if not unreviewed(commit)), None)
 
 
-def checked(team):
-    p = team.dir / "results.jsonl"
-    return {json.loads(l)["hash"] for l in p.read_text().splitlines() if l.strip()} if p.exists() else set()
+def validation_rows(team: Team) -> list[dict]:
+    path = team.dir / "validation-results.jsonl"
+    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()] if path.exists() else []
+
+
+def last_validated(rows: list[dict]) -> str | None:
+    return next((row["commit"] for row in reversed(rows) if row["result"] in ("pass", "fail", "hung")), None)
+
+
+def stage6_target(team: Team) -> str | None:
+    if open_fixes(team) or pending_recheck(read_recheck(team)) is not None:
+        return None
+    last = last_validated(validation_rows(team))
+
+    def candidates():
+        for commit in out(team.repo, "rev-list", "--first-parent", team.integration).splitlines():
+            yield commit
+            if commit == last:
+                return
+
+    return validation_commit(candidates(), lambda commit: unreviewed_up_to(team, commit))
+
+
+def validate_due(rows: list[dict], target: str | None, now_ts: float, retry_s: float) -> bool:
+    if target is None or target == last_validated(rows):
+        return False
+    latest = next((row for row in reversed(rows) if row["commit"] == target), None)
+    return not (latest and latest["result"] in ("error", "toolchain")
+                and now_ts - dt.datetime.fromisoformat(latest["time"]).timestamp() < retry_s)
+
+
+def validation_tests(res: dict, steps_log: str | None, open_names: list[str]) -> list[dict]:
+    suite = {"name": "suite", "result": res["result"], "seconds": res.get("seconds")}
+    if steps_log is not None:
+        tests = [{"name": match[2], "result": match[1].lower(), "seconds": float(match[3])}
+                 for line in steps_log.splitlines()
+                 if (match := re.fullmatch(r"(PASS|FAIL|HUNG) (.+) \((\d+) s\)", line))]
+        if res["result"] in ("fail", "hung") and not any(test["result"] == res["result"] for test in tests):
+            tests.append(suite)
+        return tests
+    return team_validation_tests(res, open_names)
+
+
+def team_validation_tests(res: dict, open_names: list[str]) -> list[dict]:
+    """A team's suite names failing zones or modules; a pass also clears its open test names."""
+    suite = {"name": "suite", "result": res["result"], "seconds": res.get("seconds")}
+    if res["result"] == "pass":
+        return [suite, *({"name": name, "result": "pass", "seconds": None} for name in open_names)]
+    failed = re.findall(r"(?:^|[|\n])\s*FAILED (?:ZONES|MODULES):([^|\n]*)", res.get("tail", ""))
+    if res["result"] in ("fail", "hung") and failed:
+        names = list(dict.fromkeys(failed[-1].split()))
+        tests = [{"name": name, "result": "fail", "seconds": None} for name in names]
+        tests.extend({"name": name, "result": "pass", "seconds": None} for name in open_names if name not in names)
+        if res["result"] == "hung":
+            tests.append(suite)
+        return tests
+    return [suite]
+
+
+def validation_zone(team: Team, name: str) -> str:
+    if match := re.fullmatch(r"tests (.+) \(.+\)", name):
+        return match[1]
+    if name == "suite" or name == team.c("validation_tests", "tests/validation") or name.startswith("validation tests ("):
+        return "orc"
+    if zone := zone_of_file(team, name):
+        return zone
+    return zone_of_file(team, name.replace(".", "/") + ".py") or "orc"
+
+
+def open_validation_finding(team: Team, C: str, test: dict, when: str) -> None:
+    """Allocate and route one failure while the caller holds FindingsLock."""
+    items = load_findings(team, "validation")
+    fid = f"validation#{len(items) + 1}"
+    zone = validation_zone(team, test["name"])
+    what = f"{test['name']} {'hangs' if test['result'] == 'hung' else 'fails'} in validation at C {C[:10]}"
+    items.append({"id": fid, "time": when, "by": "validation", "also": [], "feature": "validation", "wos": [],
+                  "zone": zone, "where": test["name"], "severity": 2, "kind": "test", "what": what,
+                  "belongs": "", "state": "open", "fixed_by": None, "closed": None, "reason": None,
+                  "test": test["name"], "commits": [C]})
+    save_findings(team, "validation", items)
+    team.notify(team.c("orchestrator", "orc") if zone == "orc" else f"Coord-{zone}", "REQUEST",
+                f"FIX-FORWARD {fid} | zone {zone} | test {test['name']} | C {C[:10]} | {what}. "
+                f"Route as a work order; it lands with codeteam-land {team.manifest} land <wo> --fixes {fid}")
+
+
+def apply_validation_findings(team: Team, C: str, tests: list[dict], when: str) -> None:
+    with FindingsLock(team):
+        changes = recheck_findings(tests, [fix for fix in all_findings(team)
+                                          if fix["state"] == "open" and fix.get("by") == "validation"])
+        for name in changes["open"]:
+            open_validation_finding(team, C, next(test for test in tests if test["name"] == name), when)
+        for fid in changes["add"]:
+            feature = fid.rsplit("#", 1)[0]
+            items = load_findings(team, feature)
+            commits = next(item for item in items if item["id"] == fid)["commits"]
+            if C not in commits:
+                commits.append(C)
+                save_findings(team, feature, items)
+    # update_finding acquires its own lock.
+    for fid in changes["close"]:
+        update_finding(team, fid, state="closed", closed=when, fixed_by=None,
+                       reason=f"passes in validation at C {C[:10]}")
+
+
+# Above aimodel's 35 GiB replay stop, with room for one validation build's growth.
+DISK_FLOOR_GIB = 60
+
+
+def df_free_gib(text: str) -> float | None:
+    for line in text.splitlines()[1:]:
+        columns = line.split()
+        if len(columns) >= 6:
+            try:
+                return int(columns[3]) / (1024 * 1024)
+            except ValueError:
+                return None
+    return None
+
+
+def floor_clean_command(path: str, keep: list[str]) -> str:
+    excludes = " ".join(shlex.quote(f":!{entry}") for entry in [".codegraph", *keep])
+    return f"cd {clone_shell_path(path)} && git clean -q -f -d -X -- . {excludes}"
+
+
+def disk_check(team: Team, a: dict) -> dict:
+    df = ssh(a, f"df -Pk {clone_shell_path(a['path'])}")
+    free = df_free_gib(df.stdout)
+    if df.returncode or free is None:
+        return {"error": df.stderr.strip() or "unreadable df output"}
+    floor = a.get("disk_floor_gib", DISK_FLOOR_GIB)
+    disk = {"free_gib": free, "floor_gib": floor, "cleaned": False}
+    if free >= floor:
+        return disk
+    clean = ssh(a, floor_clean_command(a["path"], a.get("keep", [])))
+    if clean.returncode:
+        return disk | {"error": clean.stderr.strip() or "disk-floor clean failed"}
+    disk["cleaned"] = True
+    df = ssh(a, f"df -Pk {clone_shell_path(a['path'])}")
+    after = df_free_gib(df.stdout)
+    if df.returncode or after is None:
+        return disk | {"error": df.stderr.strip() or "unreadable df output after cleaning"}
+    return disk | {"free_after_gib": after}
+
+
+def validation_test_rows(team: Team, a: dict, C: str, res: dict) -> list[dict]:
+    if res["result"] not in ("pass", "fail", "hung"):
+        return []
+    steps_log = None
+    if a.get("local") and a.get("steps"):
+        log = Path.home() / "land-check-logs" / f"{C}.log"
+        steps_log = log.read_text() if log.exists() else ""
+    return validation_tests(res, steps_log,
+                            list(dict.fromkeys(fix["test"] for fix in all_findings(team)
+                                               if fix["state"] == "open" and fix.get("by") == "validation")))
+
+
+def validate_one(team: Team, a: dict, C: str) -> dict:
+    res = check_at(team, a, C, "validation", disk_check if not a.get("local") else None)
+    if not a.get("local") and int(a.get("slow_ms", 0)) and res["result"] in ("pass", "fail"):
+        try:
+            slow_report(team, a, C)
+        except Exception as ex:  # A survey must not lose the validation result.
+            res["slow_report_error"] = f"{type(ex).__name__}: {ex}"
+    tests = validation_test_rows(team, a, C, res)
+    row = {"time": res["time"], "commit": C, "result": res["result"], "seconds": res.get("seconds"), "tests": tests}
+    row.update({key: res[key] for key in ("detail", "disk", "slow_report_error") if key in res})
+    with (team.dir / "validation-results.jsonl").open("a") as file:
+        file.write(json.dumps(row) + "\n")
+    if res["result"] in ("error", "toolchain"):
+        msg = f"validation could not run on {C[:10]}: {res.get('detail', res['result'])}"
+        team.notify(team.c("orchestrator", "orc"), "NOTE", msg)
+        tell_bob(team, f"codeteam {team.manifest.stem}: validation check not run", msg)
+    else:
+        apply_validation_findings(team, C, tests, row["time"])
+    return row
+
+
+def cmd_validate_run(team: Team, a) -> dict | None:
+    with (team.dir / "validate-run.lock").open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("a validation runner is already running")
+            return None
+        while True:
+            row = None
+            if not halted(team):
+                C = stage6_target(team)
+                tier = alpha_cfg(team)
+                if tier and validate_due(validation_rows(team), C, time.time(), float(team.c("validate_retry_min", 60)) * 60):
+                    row = validate_one(team, tier, C)
+            if a.once:
+                return row
+            time.sleep(float(team.c("validate_poll_s", 60)))
 
 
 def results(team):
@@ -3038,123 +3274,9 @@ def results(team):
     return [json.loads(l) for l in p.read_text().splitlines() if l.strip()] if p.exists() else []
 
 
-def landings(team):
-    """Landed work orders in landing order: [(hash, wo, zone)]."""
-    p = team.dir / "landed.log"
-    rows = [json.loads(l) for l in p.read_text().splitlines() if l.strip()] if p.exists() else []
-    return [(r["hash"], r["wos"][0], r.get("zone")) for r in rows if r.get("hash")]
-
-
-def results_watch(team):
-    """Each new alphallm result once: pass marks the hash green (promotable) and clears the
-    told mark; fail asks the orchestrator for a fix, once per set of failing lines, and undoes nothing (D280); a
-    toolchain or error result is told to the orchestrator and Bob and marks nothing."""
-    seen_p = team.dir / "results.seen"
-    first = not seen_p.exists()     # the runs before the move (migrate check): passes count, old reds are history
-    seen = int(seen_p.read_text() or 0) if not first else 0
-    rows = results(team)
-    for res in rows[seen:]:
-        if res.get("bisect") or (first and res["result"] != "pass"):
-            continue
-        if res["result"] == "pass":
-            with open(team.dir / "green", "a") as f:
-                f.write(res["hash"] + "\n")
-            (team.dir / "fail-forward.json").unlink(missing_ok=True)    # the next failure is told again (Kong F-3)
-        elif res["result"] == "fail":
-            # Integration is private to the team: nothing that landed is undone. A failing full run becomes work to
-            # fix forward (Bob, 2026-11-09: "we don't roll back the slow code; it stays and a new mission is
-            # dispatched to fix it"). Told once per set of failing lines, so a run that fails the same way again is quiet.
-            fail_forward(team, res)
-        else:
-            msg = f"the full suite could not run on {res['hash'][:10]}: {res.get('detail', res['result'])}"
-            team.notify(team.c("orchestrator", "orc"), "NOTE", msg)
-            tell_bob(team, f"codeteam {team.manifest.stem}: full-suite check not run", msg)
-    seen_p.write_text(str(len(rows)))
-
-
 def greens(team):
     p = team.dir / "green"
     return [l.strip() for l in p.read_text().splitlines() if l.strip()] if p.exists() else []
-
-
-def fail_forward(team, res):
-    """A failing full run on integration: one REQUEST to the orchestrator naming what failed and the work orders that
-    landed since the last passing run, to dispatch as a fix to the zones that own them. Nothing is undone."""
-    tail = (res.get("tail") or "").replace(" | ", "\n").splitlines()
-    failing = [x.strip() for x in tail if re.search(r"FAIL|failed|Error", x)][-8:] or [f"(no failing line in the run's last lines; run {res['hash'][:10]})"]
-    mark = team.dir / "fail-forward.json"
-    try:
-        told = json.loads(mark.read_text())
-    except (OSError, ValueError):
-        told = {}
-    if told.get("failing") == failing:
-        return
-    greens_ = greens(team)
-    last_green = greens_[-1] if greens_ else None
-    since = []
-    for line in (team.dir / "landed.log").read_text().splitlines() if (team.dir / "landed.log").exists() else []:
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        h = row.get("hash")
-        if not h or (last_green and git(team.repo, "merge-base", "--is-ancestor", h, last_green,
-                                        check=False).returncode == 0):
-            continue
-        if git(team.repo, "merge-base", "--is-ancestor", h, res["hash"], check=False).returncode == 0:
-            since += [f"{w} (zone {row.get('zone')})" for w in row.get("wos", [])]
-    team.notify(team.c("orchestrator", "orc"), "REQUEST",
-                f"The full test run on integration {res['hash'][:10]} fails. Nothing is undone: dispatch a fix to the "
-                f"zone that owns it. Failing: {' / '.join(failing) or 'see ' + str(team.dir / 'results.jsonl')}. "
-                f"Landed since the last passing run{' ' + last_green[:10] if last_green else ''}: "
-                f"{', '.join(since[-20:]) or 'none recorded'}.")
-    mark.write_text(json.dumps({"hash": res["hash"], "failing": failing, "time": now()}, indent=1) + "\n")
-
-
-def cmd_alpha_bisect(team, args):
-    """The landing that turned integration red: bisect the landings after the last green up to the red hash, each
-    checked on alphallm; the culprit is reverted as a landing of its own and its zone told."""
-    a = alpha_cfg(team) or die("no alphallm")
-    seq = landings(team)
-    hashes = [h for h, _, _ in seq]
-    if args.hash not in hashes:
-        die(f"{args.hash} is not a landing")
-    good = set(greens(team))
-    hi = hashes.index(args.hash)
-    lo = max((i for i, h in enumerate(hashes[:hi]) if h in good), default=-1)
-    cand = list(range(lo + 1, hi + 1))           # the culprit is one of these; hashes[hi] is red
-    while len(cand) > 1:
-        mid = cand[len(cand) // 2 - 1]
-        res = alpha_check(team, a, hashes[mid]) | {"bisect": True}
-        if res["result"] == "pass":
-            cand = [i for i in cand if i > mid]
-        elif res["result"] == "fail":
-            cand = [i for i in cand if i <= mid]
-        else:
-            die(f"bisect stopped: {res.get('detail')}", 1)
-    h, wo, zone = seq[cand[0]]
-    parent = hashes[cand[0] - 1] if cand[0] > 0 else out(team.repo, "rev-parse", f"{h}^")
-    docs = tuple(team.c("docs_only_suffixes", [".md"]))
-    files = out(team.repo, "diff", "--name-only", f"{h}^", h).split()
-    orc = team.c("orchestrator", "orc")
-    if files and all(f.endswith(docs) for f in files):
-        team.notify(orc, "NOTE", f"full-suite bisect stopped at {wo} ({h[:10]}), a docs-only landing: not blamed and "
-                                 "not reverted. The failure is older or flaky; the next landing's run tells.")
-        return
-    again = alpha_check(team, a, h) | {"bisect": True}
-    if again["result"] == "pass":
-        team.notify(orc, "NOTE", f"full-suite bisect: {wo} ({h[:10]}) passed when run again: flaky, not reverted.")
-        return
-    if parent not in good:
-        before = alpha_check(team, a, parent) | {"bisect": True}
-        if before["result"] != "pass":
-            team.notify(orc, "NOTE", f"full-suite bisect: {h[:10]}'s parent {parent[:10]} fails too: the failure is "
-                                     f"older than {wo}, which is not reverted.")
-            return
-    team.notify(f"Coord-{zone}", "NOTE", f"{wo} broke integration's full suite (first red at {h[:10]}); "
-                                         "it is being reverted as a landing. Fix it in a new work order.")
-    team.notify(team.c("orchestrator", "orc"), "NOTE", f"full-suite bisect: {wo} ({h[:10]}) broke the full suite; reverting it")
-    cmd_revert(team, argparse_ns(wo=wo))
 
 
 def open_fixes(team: Team) -> list[str]:
@@ -3304,7 +3426,7 @@ def cmd_migrate(team, a):
         print(f"exchange {ex} at {ex_tip[:10]}; integration at {it[:10]}; "
               f"{out(team.repo, 'rev-list', '--count', f'{team.integration}..{ex}')} commits on exchange not on integration; "
               f"{out(team.repo, 'rev-list', '--count', f'{ex}..{team.integration}')} on integration not on exchange")
-        print(f"step 2 (full suite on exchange's tip): {green[-1]['result'] if green else 'not run'}")
+        print(f"step 2 (validation tier on exchange's tip): {green[-1]['result'] if green else 'not run'}")
         for c in dict.fromkeys(out(team.repo, "rev-list", "--no-merges", f"{ex}..{team.integration}").split() +
                                out(team.repo, "rev-list", "--no-merges", f"{ex}..{team.m.get('base', 'main')}").split()):
             print(f"  on integration or base, not on exchange (put it on exchange before adopt): "
@@ -3364,7 +3486,7 @@ def cmd_migrate(team, a):
                 failing = sorted(set(re.findall(r"FAIL\s+(?:\w+\s+)?(\S+?\.(?:test|spec)\.[cm]?[jt]sx?)\b", plain)))
             allowed = set(a.known_failing or [])
             if not (red and failing and allowed and set(failing) <= allowed):
-                die(f"exchange's tip {ex_tip[:10]} has no passing full-suite run (migrate check)"
+                die(f"exchange's tip {ex_tip[:10]} has no passing validation-tier run (migrate check)"
                     + (f"; failing: {' '.join(failing)}" if failing else "")
                     + ("; --known-failing must name every failing zone" if allowed else "") + "; it is not adopted")
             known = failing                          # Bob's named exception: adopted red, never marked green
@@ -3487,7 +3609,8 @@ def service_jobs(team: Team) -> list[tuple[str, str, Path, Path]]:
     return [(f"{prefix}.{team.manifest.stem}", subcommand,
              plist_path(team).with_name(f"{prefix}.{team.manifest.stem}.plist"), team.dir / f"{subcommand}.log")
             for prefix, subcommand in (("com.bob.codeteam-land", "queue-run"),
-                                       ("com.bob.codeteam-recheck", "recheck-run"))]
+                                       ("com.bob.codeteam-recheck", "recheck-run"),
+                                       ("com.bob.codeteam-validate", "validate-run"))]
 
 
 def service_plist(team: Team, label: str, subcommand: str, log: Path) -> str:
@@ -3511,7 +3634,7 @@ def service_plist(team: Team, label: str, subcommand: str, log: Path) -> str:
 
 
 def cmd_service(team: Team, a) -> None:
-    """Install, remove or report both launchd jobs: queue-run and recheck-run.
+    """Install, remove or report the queue-run, recheck-run and validate-run launchd jobs.
 
     Both restart on exit and idle while the team is halted.
     """
@@ -3645,6 +3768,7 @@ def main(argv):
     sp.add_parser("queue")
     p = sp.add_parser("queue-run"); p.add_argument("--once", action="store_true")
     p = sp.add_parser("recheck-run"); p.add_argument("--once", action="store_true")
+    p = sp.add_parser("validate-run"); p.add_argument("--once", action="store_true")
     p = sp.add_parser("land-one"); p.add_argument("wo")
     p = sp.add_parser("land-hold"); p.add_argument("wo")
     p = sp.add_parser("land-next"); p.add_argument("wo")
@@ -3668,11 +3792,10 @@ def main(argv):
     p.add_argument("--reason", default=None)
     p = sp.add_parser("revert"); p.add_argument("wo")
     sp.add_parser("install-hook")
-    sp.add_parser("alpha-install"); sp.add_parser("alpha-run")
-    p = sp.add_parser("alpha-bisect"); p.add_argument("hash")
+    sp.add_parser("alpha-install")
     p = sp.add_parser("promote"); p.add_argument("hash", nargs="?")
     p = sp.add_parser("service"); p.add_argument("action", choices=("install", "remove", "status"))
-    sp.add_parser("full-suite")
+    sp.add_parser("validate-suite")
     p = sp.add_parser("migrate"); p.add_argument("step", choices=("plan", "check", "adopt", "lanes", "requests", "reverts",
                                                                    "retire"))
     p.add_argument("--only", nargs="+", choices=("lane", "exchange", "integration", "done"))
@@ -3687,8 +3810,8 @@ def main(argv):
      "first-time": cmd_first_time, "layers": cmd_layers,
      "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire,
      "revert": cmd_revert, "install-hook": cmd_install_hook, "alpha-install": cmd_alpha_install,
-     "alpha-run": cmd_alpha_run, "alpha-bisect": cmd_alpha_bisect, "promote": cmd_promote, "migrate": cmd_migrate, "service": cmd_service,
-     "full-suite": cmd_full_suite}[a.cmd](team, a)
+     "validate-run": cmd_validate_run, "promote": cmd_promote, "migrate": cmd_migrate, "service": cmd_service,
+     "validate-suite": cmd_validate_suite}[a.cmd](team, a)
 
 
 if __name__ == "__main__":

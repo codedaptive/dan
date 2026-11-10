@@ -426,34 +426,36 @@ def test_service_jobs_and_plists():
         team = make_team(Path(tmp))
         jobs = cl.service_jobs(team)
         assert jobs == [("com.bob.codeteam-land.sample", "queue-run", Path(tmp) / "Library/LaunchAgents/com.bob.codeteam-land.sample.plist", team.dir / "queue-run.log"),
-                        ("com.bob.codeteam-recheck.sample", "recheck-run", Path(tmp) / "Library/LaunchAgents/com.bob.codeteam-recheck.sample.plist", team.dir / "recheck-run.log")]
+                        ("com.bob.codeteam-recheck.sample", "recheck-run", Path(tmp) / "Library/LaunchAgents/com.bob.codeteam-recheck.sample.plist", team.dir / "recheck-run.log"),
+                        ("com.bob.codeteam-validate.sample", "validate-run", Path(tmp) / "Library/LaunchAgents/com.bob.codeteam-validate.sample.plist", team.dir / "validate-run.log")]
         for label, subcommand, _, log in jobs:
             text = cl.service_plist(team, label, subcommand, log)
             for value in (label, subcommand, "KeepAlive", "RunAtLoad", "ProcessType", "Interactive"):
                 assert value in text
 
 
-def test_service_install_remove_both():
+def test_service_install_remove_all_three():
     with tempfile.TemporaryDirectory() as tmp, patch.object(Path, "home", return_value=Path(tmp)):
         team = make_team(Path(tmp))
         agents = Path(tmp) / "Library/LaunchAgents"
         agents.mkdir(parents=True)
         with patch.object(cl.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout="", stderr="")) as run:
             cl.cmd_service(team, SimpleNamespace(action="install"))
-            assert sorted(p.name for p in agents.iterdir()) == ["com.bob.codeteam-land.sample.plist", "com.bob.codeteam-recheck.sample.plist"]
+            assert sorted(p.name for p in agents.iterdir()) == ["com.bob.codeteam-land.sample.plist", "com.bob.codeteam-recheck.sample.plist", "com.bob.codeteam-validate.sample.plist"]
             bootstrap = [c.args[0] for c in run.call_args_list if c.args[0][1] == "bootstrap"]
-            assert len(bootstrap) == 2
-            assert {Path(c[-1]).name for c in bootstrap} == {"com.bob.codeteam-land.sample.plist", "com.bob.codeteam-recheck.sample.plist"}
+            assert len(bootstrap) == 3
+            assert {Path(c[-1]).name for c in bootstrap} == {"com.bob.codeteam-land.sample.plist", "com.bob.codeteam-recheck.sample.plist", "com.bob.codeteam-validate.sample.plist"}
             run.reset_mock()
             cl.cmd_service(team, SimpleNamespace(action="remove"))
             bootouts = [c.args[0][-1] for c in run.call_args_list if c.args[0][1] == "bootout"]
-            assert len(bootouts) == 2
+            assert len(bootouts) == 3
             assert any(x.endswith("/com.bob.codeteam-land.sample") for x in bootouts)
             assert any(x.endswith("/com.bob.codeteam-recheck.sample") for x in bootouts)
+            assert any(x.endswith("/com.bob.codeteam-validate.sample") for x in bootouts)
             assert list(agents.iterdir()) == []
 
 
-def test_service_status_reports_both_jobs():
+def test_service_status_reports_all_three_jobs():
     with tempfile.TemporaryDirectory() as tmp, patch.object(Path, "home", return_value=Path(tmp)):
         team = make_team(Path(tmp))
         output = io.StringIO()
@@ -461,10 +463,11 @@ def test_service_status_reports_both_jobs():
                 patch.object(cl, "halted", return_value=False), contextlib.redirect_stdout(output):
             cl.cmd_service(team, SimpleNamespace(action="status"))
         assert output.getvalue().splitlines() == ["com.bob.codeteam-land.sample: state = running",
-                                                  "com.bob.codeteam-recheck.sample: state = running"]
-        assert len(run.call_args_list) == 2
+                                                  "com.bob.codeteam-recheck.sample: state = running",
+                                                  "com.bob.codeteam-validate.sample: state = running"]
+        assert len(run.call_args_list) == 3
         assert [c.args[0][-1].rsplit("/", 1)[-1] for c in run.call_args_list] == [
-            "com.bob.codeteam-land.sample", "com.bob.codeteam-recheck.sample"]
+            "com.bob.codeteam-land.sample", "com.bob.codeteam-recheck.sample", "com.bob.codeteam-validate.sample"]
         assert all(c.args[0][:2] == ["launchctl", "print"] for c in run.call_args_list)
 
 
@@ -480,7 +483,8 @@ def test_parser_recheck_run():
 
 
 failed = 0
-for test in [v for k, v in list(globals().items()) if k.startswith("test_") and callable(v)]:
+for test in [v for k, v in list(globals().items()) if k.startswith("test_") and callable(v)
+             and (len(sys.argv) == 1 or k in sys.argv[1:])]:
     try:
         test()
         print(f"  PASS {test.__name__}")

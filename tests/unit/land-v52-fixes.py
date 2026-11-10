@@ -217,9 +217,9 @@ def test_local_stale_install_failure_never_runs_script():
                 patch.object(cl, "HERE", Path(tmp) / "bin"), \
                 patch.object(cl, "ensure_land_check", return_value="stale: write denied; alpha-install", create=True), \
                 patch.object(cl.subprocess, "run") as run, patch.object(cl, "now", return_value="now"):
-            result = cl.alpha_check(team, a, "hash")
+            result = cl.check_at(team, a, "hash", "validation")
         assert result == {"hash": "hash", "result": "toolchain", "detail": "stale: write denied; alpha-install", "time": "now"}
-        assert [json.loads(line) for line in (team.dir / "results.jsonl").read_text().splitlines()] == [result]
+        assert not (team.dir / "results.jsonl").exists()
         run.assert_not_called()
 
 
@@ -234,7 +234,7 @@ def test_current_remote_digest_before_run_does_not_install():
                 patch.object(cl, "toolchain_fp", return_value="fp"), \
                 patch.object(cl, "install_land_check", create=True) as install, \
                 patch.object(cl, "ssh", side_effect=replies) as ssh:
-            result = cl.alpha_check(team, a, "hash")
+            result = cl.check_at(team, a, "hash", "validation")
         assert result["result"] == "pass"
         install.assert_not_called()
         assert ssh.call_args_list[0] == call(a, "shasum -a 256 ~/bin/land-check 2>/dev/null | cut -c1-64", timeout=60)
@@ -253,7 +253,7 @@ def test_remote_stale_install_success_runs_current_script():
         with patch.object(cl, "git", return_value=SimpleNamespace(returncode=0)), \
                 patch.object(cl, "toolchain_fp", return_value="fp"), \
                 patch.object(cl, "ssh", side_effect=replies) as ssh:
-            result = cl.alpha_check(team, a, "hash")
+            result = cl.check_at(team, a, "hash", "validation")
         assert result["result"] == "pass"
         assert len(ssh.call_args_list) == 4
         assert "cat > ~/bin/land-check.new" in ssh.call_args_list[1].args[1]
@@ -269,10 +269,10 @@ def test_remote_stale_install_failure_records_toolchain_without_running():
                    SimpleNamespace(stdout="", returncode=255, stderr="ssh: connect to host alpha port 22: No route to host")]
         with patch.object(cl, "git", return_value=SimpleNamespace(returncode=0)), \
                 patch.object(cl, "ssh", side_effect=replies) as ssh, patch.object(cl, "now", return_value="now"):
-            result = cl.alpha_check(team, a, "hash")
+            result = cl.check_at(team, a, "hash", "validation")
         assert result["hash"] == "hash" and result["result"] == "toolchain" and result["time"] == "now"
         assert all(s in result["detail"] for s in ("stale", "No route to host", "alpha-install"))
-        assert [json.loads(line) for line in (team.dir / "results.jsonl").read_text().splitlines()] == [result]
+        assert not (team.dir / "results.jsonl").exists()
         assert all("land-check hash" not in c.args[1] for c in ssh.call_args_list)
 
 
@@ -300,7 +300,8 @@ def test_alpha_install_reports_install_error():
 
 
 failed = 0
-for test in [v for k, v in list(globals().items()) if k.startswith("test_") and callable(v)]:
+for test in [v for k, v in list(globals().items()) if k.startswith("test_") and callable(v)
+             and (len(sys.argv) == 1 or k in sys.argv[1:])]:
     try:
         test()
         print(f"  PASS {test.__name__}")

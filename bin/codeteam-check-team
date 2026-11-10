@@ -41,7 +41,7 @@ def runner_checks(team: str, running: Callable[[str], bool]) -> list[tuple[bool,
     return [
         (running(f"com.bob.codeteam-{runner}.{team}"), f"v5: {command} runs (launchd)",
          "codeteam-land <m> service install")
-        for runner, command in (("land", "queue-run"), ("recheck", "recheck-run"))
+        for runner, command in (("land", "queue-run"), ("recheck", "recheck-run"), ("validate", "validate-run"))
     ]
 
 
@@ -161,7 +161,7 @@ def check(team):
                 capture_output=True, text=True).returncode == 0):
             say(*row)
         tier = "alphallm" if land.get("alphallm") else "validate" if land.get("validate") else "default local clone"
-        say(True, f"v5: full-suite tier: {tier}")
+        say(True, f"v5: validation tier: {tier}")
         integ = land.get("integration") or (m.get("base") if m.get("mode") == "lab" else m.get("integration", "integration"))
         holders = [l for l in git(repo, "worktree", "list", "--porcelain").split("\n\n") if f"branch refs/heads/{integ}" in l]
         say(all(f"worktree {repo}" in h for h in holders), f"v5: {integ} is checked out nowhere but the base checkout")
