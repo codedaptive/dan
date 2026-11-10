@@ -53,7 +53,7 @@ Post to a linked team: `{{say}} link:<team> {{orc}} <TYPE> <TO> <text>`.
 |---|---|
 | Rulings | `{{rulings}}` |
 | Settled by spec | `{{settled}}` |
-| Open questions for the user | `{{questions}}` (the status bar shows the oldest; never put them in messages) |
+| Open questions for the user | `{{questions}}`: the designer's, written only with `{{question}}` (you send a question to the designer; notices, reports and things that wait never go in it; never put questions in messages) |
 | Team state | `{{status_file}}` |
 
 ## Where you work

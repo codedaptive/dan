@@ -5,10 +5,12 @@
 # from codeteam's own share/claude-hooks/capture-metrics.sh (a copy of moot's
 # team hook), so every team gets it. Then adds "Effort: LEVEL", the session's current
 # effort (Claude Code's effort.level, so it follows /effort changes), and
-# "Questions: N", the number of open questions for the user. Open questions
-# are the "- " lines of QUESTIONS_FILE (the team's questions.md). The team's
-# designer adds and removes them; a team with no designer has its
-# orchestrator keep them (bin/codeteam's open_route).
+# "Questions: N", exactly the number of questions the user owes an answer to
+# (Bob, 2026-11-09: "the status bar is LAW"). Those are the lines of
+# QUESTIONS_FILE (the team's questions.md) that codeteam-question wrote
+# ("- ID | ..."): a problem, options and a pick. Any other "- " line is not a
+# question and is not counted; it is shown as "+M not in question form" until
+# the team's designer takes it out (codeteam-question MANIFEST check).
 # Runs as a script: no tokens.
 q="${1:-}"
 input="$(cat)"
@@ -25,9 +27,11 @@ if [ -n "$effort" ]; then
     line="${line:+$line  }Effort: ${effort}"
 fi
 if [ -n "$q" ] && [ -f "$q" ]; then
-    count="$(grep -c '^- ' "$q")"
-    if [ "$count" -gt 0 ]; then
+    count="$(grep -c -E '^- [A-Za-z0-9._-]+ \| ' "$q")"
+    other=$(( $(grep -c '^- ' "$q") - count ))
+    if [ "$count" -gt 0 ] || [ "$other" -gt 0 ]; then
         line="${line:+$line  }Questions: ${count}"
+        [ "$other" -gt 0 ] && line="$line (+${other} not in question form)"
     fi
 fi
 printf '%s\n' "$line"

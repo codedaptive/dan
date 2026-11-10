@@ -1188,6 +1188,7 @@ def common_values(t):
         "designer_channel": (t.assistant_channel(t.designers()[0]) if t.designers() else t.general),
         "rulings": t.rulings, "deciders": ", ".join(deciders(t)),
         "questions": t.home / "questions.md",
+        "question": f"{TOOL_DIR / 'bin' / 'codeteam-question'} {t.manifest}",
         "settled": t.home / "settled.md",
         "open_route": (f"send it to {t.designers()[0]} as a REQUEST on `{t.assistant_channel(t.designers()[0])}`, with the "
                        "coordinator's checks, your own and your recommendation" if t.designers() else
