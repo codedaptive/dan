@@ -297,8 +297,8 @@ def reach(team, tree, files):
     """The zones whose tests the change reaches: the zones that hold a changed file, and every zone whose package
     depends on one of them directly by path (Bob, 2026-11-09: change X and B calls X, test X and B, not A, which
     calls B; zone-tool's scope at depth 1). A zone with no package manifest (scope: the whole tree) is reached by
-    every change, as before. A file in no zone's scope (a new top-level file, a script, config) reaches every zone.
-    [land] reach = "chain" restores the old rule (every package followed through)."""
+    every change. A file in no zone's scope (a new top-level file, a script, config) reaches every zone.
+    [land] reach = "chain" follows every package through the dependency chain."""
     zt = zone_tool()
     root = Path(tree)
     depth = None if team.c("reach", "direct") == "chain" else 1
@@ -2401,8 +2401,8 @@ def docs_pass(team, row, rec):
     and dates and writes the changelog entries once (stamp_docs). The level is the one the work order states
     (stated_levels); a document whose version the work order set by hand is left to it; otherwise the tool judges:
     MAJOR for removed or changed public declarations and MINOR for added ones on the zone's SPEC and INTERFACE, PATCH
-    for a governed document that changed. A zone's SPEC and INTERFACE move together. Also here: dependent zones are
-    told (tell_dependents), and Markdown naming files that do not exist is reported. Returns the row, or None."""
+    for a governed document that changed. A zone's SPEC and INTERFACE move together. Also here: dependency changes
+    are recorded for dependent zones (tell_dependents), and missing Markdown file references are reported. Returns the row, or None."""
     landed, prev = row["hash"], row["range"].split("..")[0]
     files = [f for f in out(team.repo, "diff", "--name-only", prev, landed).splitlines() if f]
     zd = zone_docs(team, team.repo, rec["zone"])
@@ -2798,7 +2798,7 @@ def complete_recheck(team: Team, row: dict, when: str) -> None:
 def recheck_one(team: Team, row: dict) -> dict:
     """Recheck the set at its final landing commit and route findings through its first member. If compilation
     passes, run the listed zones' and repo integration tests. Record and notify a checkout failure without test
-    findings; either path completes the row and registers feature test-writing work.
+    findings; either path attempts to complete the row and, except for move-over rechecks, register feature test-writing work.
     """
     try:
         tree = itest_checkout(team, row["M"])
@@ -4409,8 +4409,9 @@ def cmd_service(team: Team, a) -> None:
 
 HOOK = r'''#!/bin/sh
 # codeteam-land: landing holds reviewed work; integration copies the proven base.
-# Only the landing tool moves guarded branches. Installed as a config hook (hook.codeteam-land.*), so it runs even where a repo sets
-# core.hooksPath. Fires on every ref update in every worktree: anything else returns at once.
+# For non-lab teams, the tool marker guards against manual moves; it is not authentication. The config hook
+# (hook.codeteam-land.*) runs even where a repo sets core.hooksPath. It checks prepared
+# ref transactions in every worktree and ignores transactions without a guarded ref.
 [ "$1" = "prepared" ] || exit 0
 input=$(cat)
 case "$input" in GUARD_CASE) ;; *) exit 0;; esac

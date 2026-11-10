@@ -1,5 +1,5 @@
 #!/opt/homebrew/bin/python3 -u
-"""Isolated Stage 5 review and promotion contracts."""
+"""Isolated Stage 3 review, feature-round and finding contracts."""
 import contextlib
 import importlib.machinery
 import importlib.util
