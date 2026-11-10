@@ -135,12 +135,14 @@ class Checks(unittest.TestCase):
                 patch.object(cl, "compile_steps", return_value=[]), \
                 patch.object(cl, "zone_tests", side_effect=[[('tests A', 'run A')], [('tests B', 'run B')]]), \
                 patch.object(cl, "repo_integration_steps", return_value=[('integration tests (tests/integration)', 'run repo')], create=True) as repo, \
+                patch.object(cl, "repo_test_steps", return_value=[('unit tests (tests/unit)', 'run units')], create=True), \
                 patch.object(cl, "team_env", side_effect=lambda t, group: {"CODETEAM_TEST_GROUP": group}), \
                 patch.object(cl, "run_steps", return_value=(True, [])) as run:
             self.assertEqual(cl.check_integration(obj, rec, False), ["A", "B"])
         repo.assert_called_once_with("tree", "tests/integration", "land", str(ROOT / "bin" / "zone-tool"))
         self.assertEqual(run.call_args_list, [
             call("tree", [], {"CODETEAM_TEST_GROUP": "integration"}, concurrent=False),
+            call("tree", [('unit tests (tests/unit)', 'run units')], {"CODETEAM_TEST_GROUP": "unit"}),
             call("tree", [('tests A', 'run A'), ('tests B', 'run B'),
                           ('integration tests (tests/integration)', 'run repo')],
                  {"CODETEAM_TEST_GROUP": "integration"}),
@@ -157,14 +159,14 @@ class RepoIntegration(unittest.TestCase):
             (Path(tmp) / "suite").mkdir()
             self.assertEqual(cl.repo_integration_steps(tmp, "suite", "land", "/zt"), [])
 
-    def test_pytest_file_takes_precedence(self):
+    def test_pytest_file_and_script_both_run(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp) / "suite"
             folder.mkdir()
             (folder / "test_one.py").touch()
             (folder / "run.sh").touch()
             self.assertEqual(cl.repo_integration_steps(tmp, "suite", "land", "/zt"),
-                [("integration tests (suite)", "/zt job submit --class land --wait 0 --key 'repo suite test-group=integration' -- sh -c 'python3 -m pytest -q suite'")])
+                [("integration tests (suite)", "/zt job submit --class land --wait 0 --key 'repo suite test-group=integration' -- sh -c 'rc=0; python3 -m pytest -q suite || rc=1; sh suite/run.sh || rc=1; exit $rc'")])
 
     def test_scripts_sorted_chain_and_full_class(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -173,7 +175,7 @@ class RepoIntegration(unittest.TestCase):
             (folder / "z.sh").touch()
             (folder / "a.py").touch()
             self.assertEqual(cl.repo_integration_steps(tmp, "suite", "full", "/zt"),
-                [("integration tests (suite)", "/zt job submit --class full --wait 0 --key 'repo suite test-group=integration' -- sh -c 'python3 suite/a.py && sh suite/z.sh'")])
+                [("integration tests (suite)", "/zt job submit --class full --wait 0 --key 'repo suite test-group=integration' -- sh -c 'rc=0; python3 suite/a.py || rc=1; sh suite/z.sh || rc=1; exit $rc'")])
 
     def test_full_suite_repo_failure_sets_exit_and_integration_environment(self):
         obj = team()
