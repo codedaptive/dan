@@ -153,4 +153,3 @@ path = "~/devlop/team-aimodel/land/validate"
 # The failing modules are listed again on the last line: results.jsonl keeps only the output's tail (Orc-Aimodel #2271).
 suite = 'py=${LAB_PYTHON:-/Users/bob/devlop/coreai-torch/.venv/bin/python}; failed=""; for f in tests/test_*.py; do m=$(basename "$f" .py); "$py" -m unittest "tests.$m" || { echo "FAIL tests.$m"; failed="$failed tests.$m"; }; done; if [ -n "$failed" ]; then echo "FAILED MODULES:$failed"; exit 1; fi'
 toolchain = ["${LAB_PYTHON:-/Users/bob/devlop/coreai-torch/.venv/bin/python} -m pip freeze"]
-timeout_s = 14400
