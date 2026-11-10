@@ -140,11 +140,11 @@ def test_runner_once_advances_past_failed_checkout():
                 patch.object(cl, "apply_recheck_findings"), patch.object(cl, "after_landing"), \
                 patch.object(cl, "now", return_value="now"):
             cl.cmd_recheck_run(team, SimpleNamespace(once=True))
-            assert cl.read_recheck(team) == [{**rows[0], "done": "now"}, rows[1]]
+            assert cl.read_recheck(team) == [{**rows[0], "done": "now", "stage5": True}, rows[1]]
             first_result = json.loads((team.dir / "integration-results.jsonl").read_text())
             assert first_result.get("checkout") == "failed"
             cl.cmd_recheck_run(team, SimpleNamespace(once=True))
-        assert cl.read_recheck(team) == [{**rows[0], "done": "now"}, {**rows[1], "done": "now"}]
+        assert cl.read_recheck(team) == [{**rows[0], "done": "now", "stage5": True}, {**rows[1], "done": "now", "stage5": True}]
 
 
 def test_land_check_digest_is_sha256_of_script():

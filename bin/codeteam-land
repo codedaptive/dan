@@ -1414,15 +1414,35 @@ def open_fix_ids(findings: Iterable[dict]) -> list[str]:
 
 
 def reviewable_row(row: dict, cutover: str | None, commit: str, is_ancestor) -> bool:
-    """A complete landing row is an ancestor of the target but not of the cut-over, if set."""
+    """A target's landing needs review unless it precedes the cut-over without a recheck."""
     if not row.get("hash") or not row.get("wos"):
         return False
-    return is_ancestor(row["hash"], commit) and not (cutover and is_ancestor(row["hash"], cutover))
+    return is_ancestor(row["hash"], commit) and (bool(row.get("recheck")) or not (
+        cutover and is_ancestor(row["hash"], cutover)))
 
 
-def unreviewed_landed(rows, reviews: dict[str, dict], cutover: str | None, commit: str, is_ancestor) -> list[str]:
-    return list(dict.fromkeys(wo for row in rows if reviewable_row(row, cutover, commit, is_ancestor)
-                             for wo in row["wos"] if not reviews.get(wo, {}).get("state", "").startswith("reviewed")))
+def unreviewed_landed(rows, reviews: dict[str, dict], cutover: str | None, commit: str, is_ancestor,
+                      settled: set[str] | frozenset[str] = frozenset()) -> list[str]:
+    pending = []
+    for row in rows:
+        if not reviewable_row(row, cutover, commit, is_ancestor):
+            continue
+        before_cut = cutover and is_ancestor(row["hash"], cutover)
+        for wo in row["wos"]:
+            state = reviews[wo].get("state", "") if wo in reviews else "reviewed" if before_cut and wo in settled else "pending"
+            if not state.startswith("reviewed"):
+                pending.append(wo)
+    return list(dict.fromkeys(pending))
+
+
+def rechecked_landings(rows: Iterable[dict]) -> set[str]:
+    return {wo for row in rows if row.get("hash") and row.get("wos") and row.get("recheck") for wo in row["wos"]}
+
+
+def rechecks_settled(recheck_rows: Iterable[dict]) -> set[str]:
+    # Completion without Stage 5 already handed the members to a guard feature round.
+    return {wo for row in recheck_rows if "done" in row and "stage5" not in row and "bad" not in row
+            for wo in row.get("set") or [row["wo"]]}
 
 
 class ReviewsLock:
@@ -1450,22 +1470,34 @@ def ensure_cutover(team: Team, at: str | None = None) -> str:
         return commit
 
 
+def is_stage5_record(r: dict) -> bool:
+    return {"wo", "seq", "state"}.issubset(r)
+
+
 def review_records(team: Team) -> dict[str, dict]:
     """Read Stage 5 records while the caller holds ReviewsLock."""
+    # v5.1 verdicts share this directory but do not track Stage 5 eligibility.
     return {r["wo"]: r for p in sorted((team.dir / "reviews").glob("*.json"))
-            if p.name not in ("request.json", "cutover.json") for r in [json.loads(p.read_text())]}
+            if p.name not in ("request.json", "cutover.json") for r in [json.loads(p.read_text())]
+            if is_stage5_record(r)}
 
 
-def automatic_review_reason(team: Team, rec: dict, cut: str) -> str | None:
-    if git(team.repo, "merge-base", "--is-ancestor", rec["landed_commit"], cut, check=False).returncode == 0:
+def automatic_review_reason(team: Team, rec: dict, cut: str, rechecked: bool = False) -> str | None:
+    if not rechecked and git(team.repo, "merge-base", "--is-ancestor", rec["landed_commit"], cut, check=False).returncode == 0:
         return f"landed before the Stage 5 cut-over {cut[:10]}"
     return no_review_reason(rec["wo"])
+
+
+def read_landing_rows(team: Team) -> list[dict]:
+    p = team.dir / "landed.log"
+    return [json.loads(line) for line in p.read_text().splitlines() if line.strip()] if p.exists() else []
 
 
 def hand_to_review(team: Team, recs: list[dict]) -> None:
     # A first handoff can beat queue housekeeping: its earliest landing must follow the cut-over.
     first = min(recs, key=lambda r: r.get("landed_at") or "")
     cut = ensure_cutover(team, at=f"{first['landed_commit']}^1")
+    rechecked = rechecked_landings(read_landing_rows(team))
     with ReviewsLock(team):
         records = review_records(team)
         seq = max((r["seq"] for r in records.values()), default=0)
@@ -1473,7 +1505,7 @@ def hand_to_review(team: Team, recs: list[dict]) -> None:
             wo = rec["wo"]
             if wo in records:
                 continue
-            reason = automatic_review_reason(team, rec, cut)
+            reason = automatic_review_reason(team, rec, cut, rechecked=wo in rechecked)
             seq += 1
             row = {"wo": wo, "zone": rec["zone"], "feature": feature_of(rec),
                    "landed_commit": rec["landed_commit"], "base": rec.get("landed_base"),
@@ -1482,7 +1514,10 @@ def hand_to_review(team: Team, recs: list[dict]) -> None:
                    "time": now() if reason else None, "findings": []}
             if reason:
                 row["reason"] = reason
-            (team.dir / "reviews" / f"{safe(wo)}.json").write_text(json.dumps(row, indent=1) + "\n")
+            p = team.dir / "reviews" / f"{safe(wo)}.json"
+            if p.exists():
+                row["v51"] = json.loads(p.read_text())
+            p.write_text(json.dumps(row, indent=1) + "\n")
             records[wo] = row
     reviews_due(team)
 
@@ -1507,12 +1542,12 @@ def reviews_due(team: Team) -> list[str]:
 
 def unreviewed_up_to(team: Team, commit: str) -> list[str]:
     cut = ensure_cutover(team)
-    p = team.dir / "landed.log"
-    rows = [json.loads(line) for line in p.read_text().splitlines() if line.strip()] if p.exists() else []
+    rows = read_landing_rows(team)
     with ReviewsLock(team):
         return unreviewed_landed(rows, review_records(team), cut, commit,
                                 lambda a, b: git(team.repo, "merge-base", "--is-ancestor", a, b,
-                                                 check=False).returncode == 0)
+                                                 check=False).returncode == 0,
+                                settled=rechecks_settled(read_recheck(team)))
 
 
 def after_landing(team, recs):
@@ -1762,28 +1797,60 @@ def record_stage5_review(team: Team, wo: str, guard: str) -> dict:
            and (f["by"] == guard or guard in f["also"])]
     with ReviewsLock(team):
         p = team.dir / "reviews" / f"{safe(wo)}.json"
-        if not p.exists():
+        row = json.loads(p.read_text()) if p.exists() else {}
+        if not is_stage5_record(row):
             die(f"{wo} is not waiting for Stage 5 review (no {p})")
-        row = json.loads(p.read_text())
         row.update(state=review_state(ids), by=guard, time=now(), findings=ids)
         p.write_text(json.dumps(row, indent=1) + "\n")
         return row
 
 
+def pre_cutover_round(fr: dict, cut_time: str) -> dict | None:
+    rounds = []
+    for rnd in fr["rounds"]:
+        try:
+            when = dt.datetime.fromisoformat(rnd.get("time"))
+            if when < dt.datetime.fromisoformat(cut_time):
+                rounds.append((when, rnd))
+        except (ValueError, TypeError):
+            continue
+    return max(rounds, key=lambda item: item[0])[1] if rounds else None
+
+
+def guard_reviewed(team: Team, name: str, guard: str) -> None:
+    ensure_cutover(team)
+    with ReviewsLock(team):
+        p = team.dir / "reviews" / f"{safe(name)}.json"
+        stage5 = is_stage5_record(json.loads(p.read_text())) if p.exists() else False
+        if not stage5:
+            cut_time = json.loads((team.dir / "reviews" / "cutover.json").read_text())["time"]
+    if not stage5:
+        fr = load_feature(team, name)
+        rnd = pre_cutover_round(fr, cut_time)
+        if rnd is not None:
+            rnd["reviewed"][guard] = now()
+            save_feature(team, fr)
+            docs_wo = kong_changelog(team, f"{name}-{rnd['n']}", rnd["wos"])
+            print(f"feature {name} round {rnd['n']}: reviewed by {guard}"
+                  + (f"; your changelog lines go in with {docs_wo}" if docs_wo else ""))
+            return
+    row = record_stage5_review(team, name, guard)
+    # Changelog landing re-enters Stage 5, so no ReviewsLock may be held here.
+    docs_wo = kong_changelog(team, name, [name])
+    reviews_due(team)
+    msg = f"{name}: {row['state']} by {guard}"
+    if row["findings"]:
+        msg += f" ({', '.join(row['findings'])})"
+    if docs_wo:
+        msg += f"; your changelog lines go in with {docs_wo}"
+    print(msg)
+
+
 def cmd_reviewed(team, a):
-    """The guard finishes one Stage 5 work order; other owners finish a feature's latest round."""
+    """The guard finishes a Stage 5 work order or a pre-cut-over feature round; other owners finish the latest round."""
     me = os.environ.get("CODETEAM_SESSION") or die("set CODETEAM_SESSION to your session name")
     if me == team.c("kong", team.m.get("guard", "Kong")):
-        row = record_stage5_review(team, a.feature, me)
-        # Changelog landing re-enters Stage 5, so no ReviewsLock may be held here.
-        docs_wo = kong_changelog(team, a.feature, [a.feature])
-        reviews_due(team)
-        msg = f"{a.feature}: {row['state']} by {me}"
-        if row["findings"]:
-            msg += f" ({', '.join(row['findings'])})"
-        if docs_wo:
-            msg += f"; your changelog lines go in with {docs_wo}"
-        print(msg)
+        guard_reviewed(team, a.feature, me)
         return
     fr = load_feature(team, a.feature)
     if not fr["rounds"]:
@@ -2579,10 +2646,13 @@ def read_recheck(team: Team) -> list[dict]:
     return rows
 
 
-def _mark_recheck_done_unlocked(team: Team, index: int, when: str) -> None:
+def _mark_recheck_done_unlocked(team: Team, index: int, when: str, stage5: bool = False) -> None:
     """Write completion while the caller holds Lock(team), preserving rows appended by landing."""
     rows = read_recheck(team)
     rows[index]["done"] = when
+    if stage5:
+        # Stage 5 handoffs cannot use completion alone as evidence of a guard feature round.
+        rows[index]["stage5"] = True
     path = team.dir / "recheck.jsonl"
     tmp = path.with_name(f".{path.name}.tmp")
     tmp.write_text("".join(json.dumps(row) + "\n" for row in rows))
@@ -2683,7 +2753,7 @@ def complete_recheck(team: Team, row: dict, when: str) -> None:
     try:
         # Stage 3 also updates feature files under this lock; completion and review share its critical section.
         with Lock(team):
-            _mark_recheck_done_unlocked(team, read_recheck(team).index(row), when)
+            _mark_recheck_done_unlocked(team, read_recheck(team).index(row), when, stage5=True)
             # Landing already closed each member's --fixes; do not rewrite their closed time and fixed_by.
             after_landing(team, [{key: value for key, value in landed_rec(team, wo).items() if key != "fixes"}
                                  for wo in row.get("set") or [row["wo"]]])
@@ -4069,7 +4139,7 @@ def main(argv):
     p = sp.add_parser("wo-cut"); p.add_argument("zone"); p.add_argument("wo")
     p.add_argument("--staff-as-orc", action="store_true")
     p = sp.add_parser("wo-pull"); p.add_argument("wo")
-    p = sp.add_parser("land"); p.add_argument("wo"); p.add_argument("--with", dest="with_", nargs="+")
+    p = sp.add_parser("land"); p.add_argument("wo"); p.add_argument("--with", dest="with_", action="extend", nargs="+")
     p.add_argument("--feature"); p.add_argument("--fixes", action="append")
     p.add_argument("--doc-level", dest="doc_level", choices=LEVELS, help="the version level of the documents it changes")
     p.add_argument("--doc", help="with --doc-level: that document only (a repo path)")
