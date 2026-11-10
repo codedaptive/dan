@@ -29,8 +29,11 @@ def t(label, cond, detail=""):
 
 
 def land(*args, env=None):
-    return subprocess.run([LAND, str(W / "team.toml"), *args], capture_output=True, text=True,
-                          env=dict(os.environ, **(env or {})))
+    e = dict(os.environ)
+    # A landing starts alpha-run, whose land-check keeps its log under $HOME/land-check-logs: keep it here.
+    e["HOME"] = str(W / "home")
+    e.update(env or {})
+    return subprocess.run([LAND, str(W / "team.toml"), *args], capture_output=True, text=True, env=e)
 
 
 C = "git -c user.email=t@t -c user.name=t commit -qam"

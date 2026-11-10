@@ -38,6 +38,8 @@ MODE = W / "cg-mode"
 
 def land(*args, session="orc"):
     e = {k: v for k, v in os.environ.items() if not k.startswith("CODETEAM_")}
+    # A landing starts alpha-run, whose land-check keeps its log under $HOME/land-check-logs: keep it here.
+    e["HOME"] = str(W / "home")
     e.update(CODETEAM_SESSION=session, PATH=f"{BIN}:{os.environ['PATH']}", CG_MODE=str(MODE), CODETEAM_CODEGRAPH=str(BIN / "codegraph"))
     return subprocess.run([LAND, str(W / "team.toml"), *args], capture_output=True, text=True, env=e)
 
