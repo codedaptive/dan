@@ -30,6 +30,13 @@ Repo test folders (decision 321):
  13. A tests/integration folder mixing a pytest file and plain scripts, one of which fails: Stage 2 fails with exit 3
      on that step, and the scripts after the failing one still ran.
  14. A repo with tests/unit: Stage 2 runs it, through a throwaway build queue, under the unit group.
+Stage 5, Kong's review of each landed work order (decision 322, R-22):
+ 15. o1 lands and Kong is asked; o2 waits for its recheck while o3 lands after it. Once the recheck hands o2 over and
+     Kong says `reviewed o1`, the next REQUEST names o2 before o3, in landing order.
+ 16. A team whose first Stage 5 hand-off comes from a recheck: the cut-over lands just before that landing, so its
+     work order is asked for, not passed as "landed before the cut-over".
+ 17. `promote` refuses while a finding is open, naming it, and leaves main where it was; with the finding dropped the
+     same promote moves main to the passing hash.
 Joins: codeteam-land's Stages 2 to 4 and the full run with git, zone-tool, land-check, the build queue runner and
 the hang rule.
 Skipped unless CODETEAM_TEST_GROUP=integration. Nothing outside a temp folder is touched (HOME is the temp folder's);
@@ -97,11 +104,13 @@ notify = "echo {{kind}} {{to}} {{text}} >> {w / 'notify.log'}"
 bob_notify = "true"
 ''')
 
-    def land(self, *args):
+    def land(self, *args, session=None):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("CODETEAM_", "HERDR_"))}
         env["GATE_LOG"] = str(self.w / "gate.log")
         # A landing starts alpha-run, whose land-check keeps its log under $HOME/land-check-logs: keep it here.
         env["HOME"] = str(self.w / "home")
+        if session:
+            env["CODETEAM_SESSION"] = session        # finding, reviewed and promote say who asks
         return subprocess.run([LAND, str(self.w / "team.toml"), *args], capture_output=True, text=True, env=env)
 
     def cut(self, zone, wo):
@@ -545,3 +554,87 @@ def test_stage_2_runs_the_repo_unit_tests_under_the_unit_group(queued_plain_team
     assert "PASS unit tests (tests/unit)" in r.stdout, r.stdout
     assert [line for line in t.gate_runs() if line.startswith("repo-unit")] == ["repo-unit unit"], t.gate_runs()
     assert len(t.queued()) == 1
+
+
+# ---------------------------------------------------------------- Stage 5 (decision 322, R-22)
+
+def kong_requests(team):
+    return [line for line in team.notices() if line.startswith("REQUEST Kong ")]
+
+
+def test_a_landing_delayed_by_its_recheck_is_asked_for_in_landing_order(team):
+    landed_with_recheck(team)                           # o1 landed and Kong was asked; o2 waits for its recheck
+    team.cut("B", "o3")
+    team.edit("o3", "B/value", "3")
+    r = team.land("land", "o3")
+    assert r.returncode == 0, r.stdout + r.stderr
+    team.land("queue-run", "--once")
+    reviews = team.w / "team" / "land" / "reviews"
+    assert json.loads((reviews / "o3.json").read_text())["state"] == "pending"
+    assert not (reviews / "o2.json").exists()           # not handed over before its recheck
+    r = team.land("recheck-run", "--once")
+    assert r.returncode == 0 and "Traceback" not in r.stderr, r.stdout + r.stderr
+    assert json.loads((reviews / "o2.json").read_text())["state"] == "pending"
+    asked = kong_requests(team)
+    assert len(asked) == 1 and " o1 " in asked[0], asked  # o1's REQUEST is still open: nothing more yet
+    r = team.land("reviewed", "o1", session="Kong")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert json.loads((reviews / "o1.json").read_text())["state"] == "reviewed"
+    asked = kong_requests(team)
+    nxt = [line for line in asked if " o1 " not in line]   # notices are not waited for: their lines may swap
+    assert len(asked) == 2 and len(nxt) == 1, asked
+    assert "1. o2 " in nxt[0] and "2. o3 " in nxt[0] and nxt[0].index("1. o2 ") < nxt[0].index("2. o3 "), nxt[0]
+
+
+def test_the_first_stage_5_hand_off_from_a_recheck_cuts_over_before_that_landing(team):
+    landed_with_recheck(team)
+    land = team.w / "team" / "land"
+    sh(f"rm -r {land / 'reviews'}", team.w)            # as on a team whose landings came before Stage 5
+    o2 = [row for row in team.landed_log() if row.get("wos") == ["o2"] and row.get("hash")][0]
+    told_before = len(kong_requests(team))
+    r = team.land("recheck-run", "--once")                # the first Stage 5 hand-off: no queue-run pass before it
+    assert r.returncode == 0 and "Traceback" not in r.stderr, r.stdout + r.stderr
+    cut = json.loads((land / "reviews" / "cutover.json").read_text())["commit"]
+    assert cut == sh(f"git rev-parse {o2['hash']}^1", team.repo).strip() == o2["range"].split("..")[0]
+    review = json.loads((land / "reviews" / "o2.json").read_text())
+    assert review["state"] == "pending", review
+    assert not (land / "reviews" / "o1.json").exists()   # o1 landed before the cut-over: not Stage 5's
+    asked = kong_requests(team)[told_before:]
+    assert len(asked) == 1 and " o2 " in asked[0], asked
+
+
+def test_promote_refuses_while_a_finding_is_open(tmp_path):
+    t = Throwaway(tmp_path)
+    with open(tmp_path / "team.toml", "a") as f:
+        f.write(f'[land.validate]\nlocal = true\npath = "{tmp_path / "validate"}"\nsuite = "true"\n'
+                'toolchain = ["true"]\n')
+    r = t.land("alpha-install")                           # the validate clone the full run uses
+    assert r.returncode == 0, r.stdout + r.stderr
+    t.cut("A", "p1")
+    t.edit("p1", "A/value", "4")
+    r = t.land("land", "p1")
+    assert r.returncode == 0, r.stdout + r.stderr
+    t.land("queue-run", "--once")
+    h = sh("git rev-parse integration", t.repo).strip()
+    results = t.w / "team" / "land" / "results.jsonl"
+    deadline = time.monotonic() + 120                     # the landing started alpha-run; it holds alpha.lock
+    while not (results.exists() and h in results.read_text()) and time.monotonic() < deadline:
+        time.sleep(0.5)
+    assert [(json.loads(line)["hash"], json.loads(line)["result"]) for line in results.read_text().splitlines()] \
+        == [(h, "pass")]
+    t.land("queue-run", "--once")                        # its housekeeping marks the passing run green
+    assert h in (t.w / "team" / "land" / "green").read_text().split()
+    r = t.land("finding", "p1", "--wo", "p1", "--zone", "A", "--where", "A/value:1", "--severity", "3",
+               "--kind", "test", "--what", "an open finding", session="Nagatha")
+    assert r.returncode == 0, r.stdout + r.stderr
+    fid = r.stdout.strip().splitlines()[-1]
+    main = sh("git rev-parse main", t.repo).strip()
+    r = t.land("promote", session="orc")
+    assert r.returncode != 0, r.stdout + r.stderr
+    assert "R-22" in r.stderr and fid in r.stderr, r.stderr
+    assert sh("git rev-parse main", t.repo).strip() == main
+    r = t.land("finding-drop", fid, "--reason", "settled in the test", session="orc")
+    assert r.returncode == 0, r.stdout + r.stderr
+    r = t.land("promote", session="orc")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert sh("git rev-parse main", t.repo).strip() == h
