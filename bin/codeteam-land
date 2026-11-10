@@ -1125,11 +1125,11 @@ def records_pass(text):
 
 
 def step_outcome(rc: int, text: str) -> str:
-    # Nested zone-tool stderr can leak into the output, so use the last recognized verdict as the outer
-    # verdict rather than treating an earlier nested HUNG as decisive.
+    # Nested zone-tool stderr can leak into the output, so use the last recognized HUNG, PASS, FAIL or BROKEN
+    # verdict as the outer verdict rather than treating an earlier nested HUNG as decisive.
     last_verdict = None
     for line in text.splitlines():
-        verdict = re.match(r"zone-test: (HUNG(?=$|:| \()|(?:PASS|FAIL)(?=$|[ :(]))", line.strip())
+        verdict = re.match(r"zone-test: (HUNG(?=$|:| \()|(?:PASS|FAIL|BROKEN)(?=$|[ :(]))", line.strip())
         if verdict:
             last_verdict = verdict[1]
     if rc == 124 or last_verdict == "HUNG":
@@ -2448,7 +2448,8 @@ def recheck_one(team: Team, row: dict) -> dict:
     try:
         tree = itest_checkout(team, row["M"])
     except CheckoutFailed as ex:
-        result = integration_result(row, [], now()) | {"checkout": "failed", "error": ex.error}
+        result = integration_result(row, [], now()) | {"checkout": "failed", "error": ex.error,
+                                                       "set": row.get("set") or [row["wo"]]}
     else:
         compile, tests = recheck_steps(team, tree, row["zones"])
         env = team_env(team, "integration")

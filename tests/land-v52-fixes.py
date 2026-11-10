@@ -45,6 +45,16 @@ def test_nested_hung_followed_by_fail():
         assert cl.step_outcome(1, HUNG + "\n" + FAIL) == "FAIL"
 
 
+def test_nested_hung_followed_by_broken():
+    with patch.object(cl, "records_pass", return_value=False):
+        assert cl.step_outcome(1, HUNG + "\nzone-test: BROKEN (exit 1); record /r.json") == "FAIL"
+
+
+def test_brokenish_is_not_a_broken_verdict():
+    with patch.object(cl, "records_pass", return_value=False):
+        assert cl.step_outcome(1, HUNG + "\nzone-test: BROKENISH") == "HUNG"
+
+
 def test_pass_followed_by_hung():
     with patch.object(cl, "records_pass", return_value=False):
         assert cl.step_outcome(1, PASS + "\n" + HUNG) == "HUNG"
@@ -230,6 +240,25 @@ def test_current_remote_digest_before_run_does_not_install():
         assert ssh.call_args_list[0] == call(a, "shasum -a 256 ~/bin/land-check 2>/dev/null | cut -c1-64", timeout=60)
         assert len(ssh.call_args_list) == 2
         assert "land-check hash" in ssh.call_args_list[1].args[1]
+
+
+def test_remote_stale_install_success_runs_current_script():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        a = {"host": "alpha", "path": "clone", "suite": "tests", "toolchain": ["echo toolchain"]}
+        replies = [SimpleNamespace(stdout="old\n", returncode=0, stderr=""),
+                   SimpleNamespace(stdout=".git\n", returncode=0, stderr=""),
+                   SimpleNamespace(stdout="", returncode=0, stderr=""),
+                   SimpleNamespace(stdout='{"hash":"hash","result":"pass"}', returncode=0, stderr="")]
+        with patch.object(cl, "git", return_value=SimpleNamespace(returncode=0)), \
+                patch.object(cl, "toolchain_fp", return_value="fp"), \
+                patch.object(cl, "ssh", side_effect=replies) as ssh:
+            result = cl.alpha_check(team, a, "hash")
+        assert result["result"] == "pass"
+        assert len(ssh.call_args_list) == 4
+        assert "cat > ~/bin/land-check.new" in ssh.call_args_list[1].args[1]
+        assert ssh.call_args_list[1].kwargs == {"timeout": 60, "input": cl.REMOTE_CHECK}
+        assert "~/bin/land-check hash" in ssh.call_args_list[-1].args[1]
 
 
 def test_remote_stale_install_failure_records_toolchain_without_running():

@@ -313,8 +313,8 @@ def test_recheck_checkout_failure_records_notifies_completes_and_hands_off_set()
                 patch.object(cl, "step_results") as steps, patch.object(cl, "apply_recheck_findings") as findings, \
                 patch.object(cl, "after_landing") as after, patch.object(cl, "now", return_value="now"):
             result = cl.recheck_one(team, row)
-        expected = {"time": "now", "M": "0123456789abcdef", "wo": "work-a", "overlapping": ["prior"],
-                    "zones": ["A"], "tests": [], "checkout": "failed", "error": "checkout refused"}
+        expected = {"time": "now", "M": "0123456789abcdef", "wo": "work-a", "set": ["work-a", "work-b"],
+                    "overlapping": ["prior"], "zones": ["A"], "tests": [], "checkout": "failed", "error": "checkout refused"}
         assert result == expected
         assert [json.loads(line) for line in (team.dir / "integration-results.jsonl").read_text().splitlines()] == [expected]
         assert cl.read_recheck(team) == [{**row, "done": "now"}]
