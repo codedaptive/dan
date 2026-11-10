@@ -12,7 +12,7 @@ import tempfile
 import time
 from pathlib import Path
 
-HOME = Path(__file__).resolve().parents[1]
+HOME = Path(__file__).resolve().parents[2]
 LAND = str(HOME / "bin" / "codeteam-land")
 ld = importlib.machinery.SourceFileLoader("cl", LAND)
 sp = importlib.util.spec_from_loader("cl", ld)

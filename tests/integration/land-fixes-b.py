@@ -12,7 +12,7 @@ import tempfile
 import time
 from pathlib import Path
 
-BIN = Path(__file__).resolve().parents[1] / "bin"
+BIN = Path(__file__).resolve().parents[2] / "bin"
 LAND = str(BIN / "codeteam-land")
 
 

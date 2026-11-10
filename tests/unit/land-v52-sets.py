@@ -12,7 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, call, mock_open, patch
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 loader = importlib.machinery.SourceFileLoader("cl_sets", str(ROOT / "bin" / "codeteam-land"))
 spec = importlib.util.spec_from_loader("cl_sets", loader)
 cl = importlib.util.module_from_spec(spec)

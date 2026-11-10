@@ -12,7 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-HOME = Path(__file__).resolve().parents[1]
+HOME = Path(__file__).resolve().parents[2]
 loader = importlib.machinery.SourceFileLoader("cl", str(HOME / "bin" / "codeteam-land"))
 spec = importlib.util.spec_from_loader("cl", loader)
 cl = importlib.util.module_from_spec(spec)

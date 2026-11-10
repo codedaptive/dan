@@ -2,7 +2,7 @@
 """install-hook makes append-only logs merge by union in every worktree (2026-11-08). A throwaway repo."""
 import os, subprocess, sys, tempfile
 from pathlib import Path
-LAND = str(Path(__file__).resolve().parents[1] / "bin" / "codeteam-land")
+LAND = str(Path(__file__).resolve().parents[2] / "bin" / "codeteam-land")
 W = Path(tempfile.mkdtemp(prefix="land-union-")); R = W / "repo"; R.mkdir()
 def sh(c, cwd=R): return subprocess.run(c, shell=True, cwd=cwd, capture_output=True, text=True)
 sh("git init -q -b main && printf 'a\\n' > DECISIONS.md && git add -A && git -c user.email=t@t -c user.name=t commit -qm i && git branch integration")

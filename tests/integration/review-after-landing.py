@@ -10,7 +10,7 @@ import tempfile
 import time
 from pathlib import Path
 
-LAND = str(Path(__file__).resolve().parents[1] / "bin" / "codeteam-land")
+LAND = str(Path(__file__).resolve().parents[2] / "bin" / "codeteam-land")
 W = Path(tempfile.mkdtemp(prefix="review-after-"))
 REPO, ROOT, BIN = W / "repo", W / "team", W / "bin"
 fails = 0

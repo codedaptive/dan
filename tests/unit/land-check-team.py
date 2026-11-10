@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / "bin" / "codeteam-check-team"
+SCRIPT = Path(__file__).resolve().parents[2] / "bin" / "codeteam-check-team"
 
 
 def load_checker():
