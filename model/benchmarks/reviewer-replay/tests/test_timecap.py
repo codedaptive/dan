@@ -22,10 +22,23 @@ def _gone(pid: int, within_s: float = 2.0) -> bool:
     while time.monotonic() < deadline:
         try:
             os.kill(pid, 0)
-        except ProcessLookupError:
+        except (ProcessLookupError, PermissionError):
+            # PermissionError may mean the PID was reused by another user's process.
             return True
         time.sleep(0.05)
     return False
+
+
+def test_gone_on_permission_error(monkeypatch):
+    def fake_kill(pid, sig):
+        raise PermissionError
+    monkeypatch.setattr(os, "kill", fake_kill)
+    monkeypatch.setattr(time, "monotonic", lambda: 0.0)  # Keep the deadline ahead of the clock.
+    try:
+        gone = _gone(12345, within_s=0.1)
+    except PermissionError:
+        gone = None  # the error escaped _gone
+    assert gone is True
 
 
 @_integration_only
