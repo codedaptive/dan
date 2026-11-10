@@ -66,7 +66,7 @@ Post to a linked team: `{{say}} link:<team> {{orc}} <TYPE> <TO> <text>`.
 |---|---|
 {{branch_rows}}
 
-On a team that lands with codeteam-land (branch flow v5.4, `docs/design/SPEC-branch-flow-v5.4.md`): `{{base}}` holds proven code and moves only at Stage 7, by fast-forward; `{{integration}}` is a copy of `{{base}}`, fast-forwarded right after it moves, and every work order tree is cut from it; `landing` holds work that has landed and is not yet proven, and moves only at Stage 4. Kong reviews each work order before it lands (Stage 3) and sends findings back to its zone's coordinator. Stage 7 promotes on test results only and tells only the coordinators whose open work orders the promote reaches. Nobody commits on any of the three directly; the guard refuses it.
+On a team that lands with codeteam-land (branch flow v5.4, `docs/design/SPEC-branch-flow-v5.4.md`): `{{base}}` holds proven code and moves only at Stage 7, by fast-forward; `{{integration}}` is a copy of `{{base}}`, fast-forwarded right after it moves, and every work order tree is cut from it; `landing` holds work that has landed and is not yet proven, and moves only at Stage 4. Kong reviews each work order before it lands (Stage 3) and sends findings back to its zone's coordinator. Stage 7 promotes on test results only and tells only the coordinators whose open work orders the promote reaches. Only the landing tool moves the three; nobody commits on them directly.
 
 ## Start
 
