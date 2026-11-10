@@ -2454,20 +2454,36 @@ def cmd_alpha_bisect(team, args):
 
 
 def cmd_promote(team, args):
-    """integration -> main: the newest green hash that is on integration (or the one given, if green)."""
+    """integration -> main: the newest hash on integration whose full run passed (or the one given, if its run
+    passed). With --accept REASON the orchestrator promotes a hash whose full run did not pass, or has not run
+    (default: integration's tip), and the reason is recorded: tests that are in the wrong group, not failures of the
+    release, never hold a release (Bob, 2026-11-09, codegraph's sm.14: four such tests refused the promote)."""
     g = greens(team)
-    h = args.hash or next((x for x in reversed(g) if git(team.repo, "merge-base", "--is-ancestor", x, team.integration,
-                                                          check=False).returncode == 0), None)
-    if not h or h not in g:
-        die(f"{h or 'nothing'} is not green on alphallm; promote takes only a green hash")
+    accept = getattr(args, "accept", None)
+    if accept:
+        if os.environ.get("CODETEAM_SESSION") != "orc":
+            die("--accept is the orchestrator's only (CODETEAM_SESSION=orc)")
+        h = out(team.repo, "rev-parse", args.hash or team.integration)
+        if git(team.repo, "merge-base", "--is-ancestor", h, team.integration, check=False).returncode:
+            die(f"{h[:10]} is not on {team.integration}")
+    else:
+        h = args.hash or next((x for x in reversed(g) if git(team.repo, "merge-base", "--is-ancestor", x,
+                                                              team.integration, check=False).returncode == 0), None)
+        if not h or h not in g:
+            die(f"{h or 'nothing'} has no passing full run; promote takes a hash whose full run passed, or, as the "
+                f"orchestrator, one you accept: promote [hash] --accept \"<why its run's failures are not the "
+                f"release's>\"")
     base = team.m.get("base", "main")
     if out(team.repo, "rev-parse", "--abbrev-ref", "HEAD") != base:
         die(f"the base checkout {team.repo} is not on {base}")
-    if out(team.repo, "status", "--porcelain", "--untracked-files=no"):
-        die(f"the base checkout {team.repo} has uncommitted changes")
-    git(team.repo, "merge", "--ff-only", "-q", h)
-    team.log({"time": now(), "promote": h, "to": base})
-    msg = f"{base} promoted to {h[:10]} (green on the full suite)."
+    # Uncommitted edits in the base checkout (a designer's documents) stop the promote only when it would overwrite
+    # them: git decides, and its message names the files.
+    r = git(team.repo, "merge", "--ff-only", "-q", h, check=False)
+    if r.returncode:
+        die(f"the base checkout {team.repo} could not move to {h[:10]}: {(r.stderr or r.stdout).strip()[-400:]}")
+    team.log({"time": now(), "promote": h, "to": base, **({"accepted": accept} if accept else {})})
+    msg = f"{base} promoted to {h[:10]} " + (f"(accepted by the orchestrator: {accept})." if accept
+                                             else "(its full run passed).")
     team.notify(team.c("orchestrator", "orc"), "PUSHED", msg)
     for name, a in (team.m.get("assistants") and {x.get("name"): x for x in team.m["assistants"]} or {}).items():
         if (a.get("role") or name or "").lower() == "backporter":
@@ -2912,7 +2928,7 @@ def main(argv):
     sp.add_parser("install-hook")
     sp.add_parser("alpha-install"); sp.add_parser("alpha-run")
     p = sp.add_parser("alpha-bisect"); p.add_argument("hash")
-    p = sp.add_parser("promote"); p.add_argument("hash", nargs="?")
+    p = sp.add_parser("promote"); p.add_argument("hash", nargs="?"); p.add_argument("--accept", metavar="REASON")
     p = sp.add_parser("service"); p.add_argument("action", choices=("install", "remove", "status"))
     sp.add_parser("full-suite")
     p = sp.add_parser("migrate"); p.add_argument("step", choices=("plan", "check", "adopt", "lanes", "requests", "reverts",

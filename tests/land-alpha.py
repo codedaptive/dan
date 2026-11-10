@@ -129,6 +129,18 @@ t("nothing is reverted: the failing landing stays on integration", integ("A/valu
   "revert-bad" not in land("queue").stdout, (integ("A/value"), land("queue").stdout))
 t("the orchestrator is asked to dispatch a fix, naming the work order", wait_for(
   lambda: "REQUEST" in notes() and "Nothing is undone" in notes() and "bad (zone A)" in notes(), 30), notes()[-600:])
+tip_bad = sh("git rev-parse integration").stdout.strip()
+r = land("promote", tip_bad)
+t("promote still refuses a hash whose full run failed, and names --accept", r.returncode == 5 and "--accept" in r.stderr, r.stderr)
+r = land("promote", tip_bad, "--accept", "wrong-group tests")
+t("--accept is the orchestrator's only", r.returncode == 5 and "orchestrator" in r.stderr, r.stderr)
+(REPO / "notes.txt").write_text("a designer's uncommitted note\n")
+sh("git add notes.txt")
+r = land("promote", "--accept", "the failing tests are wrong-group tests", env={"CODETEAM_SESSION": "orc"})
+t("the orchestrator's --accept promotes integration's tip, past an unrelated uncommitted file",
+  r.returncode == 0 and sh("git rev-parse main").stdout.strip() == tip_bad, r.stdout + r.stderr)
+sh("git rm -q --cached notes.txt"); (REPO / "notes.txt").unlink()
+t("the acceptance and its reason are recorded", '"accepted": "the failing tests are wrong-group tests"' in (LAND_DIR / "landed.log").read_text())
 import importlib.machinery as _m, importlib.util as _u
 _ld = _m.SourceFileLoader("clw", LAND); _sp = _u.spec_from_loader("clw", _ld); clw = _u.module_from_spec(_sp)
 sys.modules["clw"] = clw; _ld.exec_module(clw)
