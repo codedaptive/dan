@@ -340,6 +340,136 @@ def test_restart_loops_waits_for_lock_release_before_ensure_loop():
             "Restarted codeteam2 loop for sample at 0123456789; no session ended.")
 
 
+def test_loop_processes_homebrew_framework_python():
+    listing = ("  372 /opt/homebrew/Cellar/python@3.15/3.15.0_1/Frameworks/Python.framework/Versions/3.15/"
+               "Resources/Python.app/Contents/MacOS/Python /Users/bob/devlop/codeteam/v2/bin/codeteam2 run "
+               "/Users/bob/devlop/codeteam/teams/codeteam.toml\n")
+    with patch.object(cl.subprocess, "run", return_value=SimpleNamespace(stdout=listing)):
+        assert cl.loop_processes() == {Path("/Users/bob/devlop/codeteam/teams/codeteam.toml").resolve(): [372]}
+
+
+def test_loop_processes_usr_bin_python3():
+    with patch.object(cl.subprocess, "run", return_value=SimpleNamespace(
+            stdout="  373 /usr/bin/python3 /x/v2/bin/codeteam2 run /m/a.toml\n")):
+        assert cl.loop_processes() == {Path("/m/a.toml").resolve(): [373]}
+
+
+def test_loop_processes_python315():
+    with patch.object(cl.subprocess, "run", return_value=SimpleNamespace(
+            stdout="  374 python3.15 /x/v2/bin/codeteam2 run /m/a.toml\n")):
+        assert cl.loop_processes() == {Path("/m/a.toml").resolve(): [374]}
+
+
+def test_loop_processes_python_flags():
+    with patch.object(cl.subprocess, "run", return_value=SimpleNamespace(
+            stdout="  375 python3 -u /x/v2/bin/codeteam2 run /m/a.toml\n")):
+        assert cl.loop_processes() == {Path("/m/a.toml").resolve(): [375]}
+
+
+def test_loop_processes_direct_script():
+    with patch.object(cl.subprocess, "run", return_value=SimpleNamespace(
+            stdout="  376 /x/v2/bin/codeteam2 run /m/a.toml\n")):
+        assert cl.loop_processes() == {Path("/m/a.toml").resolve(): [376]}
+
+
+def test_loop_processes_relative_manifest():
+    with tempfile.TemporaryDirectory() as tmp:
+        previous = Path.cwd()
+        try:
+            os.chdir(tmp)
+            with patch.object(cl.subprocess, "run", return_value=SimpleNamespace(
+                    stdout="  377 python3 /x/v2/bin/codeteam2 run teams/a.toml\n")):
+                assert cl.loop_processes() == {(Path(tmp) / "teams/a.toml").resolve(): [377]}
+        finally:
+            os.chdir(previous)
+
+
+def test_loop_processes_ignores_session():
+    with patch.object(cl.subprocess, "run", return_value=SimpleNamespace(
+            stdout="  900 claude --session example codeteam2 run /m/a.toml\n")):
+        assert cl.loop_processes() == {}
+
+
+def test_loop_processes_ignores_shell_wrapper():
+    with patch.object(cl.subprocess, "run", return_value=SimpleNamespace(
+            stdout="  901 /bin/zsh -c /x/v2/bin/codeteam2 run /m/a.toml\n")):
+        assert cl.loop_processes() == {}
+
+
+def test_loop_processes_ignores_quoted_shell_wrapper():
+    with patch.object(cl.subprocess, "run", return_value=SimpleNamespace(
+            stdout="  903 zsh -c 'cd /x && python3 codeteam2 run /m/a.toml'\n")):
+        assert cl.loop_processes() == {}
+
+
+def test_loop_processes_ignores_grep():
+    with patch.object(cl.subprocess, "run", return_value=SimpleNamespace(stdout="  902 grep codeteam2 run\n")):
+        assert cl.loop_processes() == {}
+
+
+def test_loop_processes_groups_mixed_listing():
+    listing = ("  372 /opt/homebrew/Cellar/python@3.15/3.15.0_1/Frameworks/Python.framework/Versions/3.15/"
+               "Resources/Python.app/Contents/MacOS/Python /Users/bob/devlop/codeteam/v2/bin/codeteam2 run "
+               "/Users/bob/devlop/codeteam/teams/codeteam.toml\n"
+               "  378 python3 /x/v2/bin/codeteam2 run /Users/bob/devlop/codeteam/teams/codeteam.toml\n"
+               "  900 claude --session example codeteam2 run /m/a.toml\n"
+               "  901 /bin/zsh -c /x/v2/bin/codeteam2 run /m/a.toml\n"
+               "  903 zsh -c 'cd /x && python3 codeteam2 run /m/a.toml'\n"
+               "  902 grep codeteam2 run\n")
+    with patch.object(cl.subprocess, "run", return_value=SimpleNamespace(stdout=listing)):
+        assert cl.loop_processes() == {Path("/Users/bob/devlop/codeteam/teams/codeteam.toml").resolve(): [372, 378]}
+
+
+def assert_after_promote_no_loop_note(listing):
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        team = team_at(root)
+        (team.repo / "teams").symlink_to(root / "teams", target_is_directory=True)
+        with patch.object(cl, "HERE", team.repo / "bin"), \
+                patch.object(cl, "out", return_value="v2/codeteam2/x.py\n"), \
+                patch.object(cl.subprocess, "run", return_value=SimpleNamespace(stdout=listing, stderr="", returncode=0)) as run, \
+                patch.object(cl.os, "kill") as kill, patch.object(cl.Team, "notify") as others, \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            cl.after_promote(team, OLD, TIP)
+        # The NOTE goes through the promoting team; the teams/ manifests' own Team objects send nothing.
+        others.assert_not_called()
+        assert team.notify.call_count == 1
+        recipient, kind, text = team.notify.call_args.args
+        assert err.getvalue() == text + "\n"
+        assert (recipient, kind) == ("Skippy", "NOTE")
+        assert text == ("codeteam2 loops not restarted at 0123456789: ps listed no codeteam2 run loop for any team; "
+                        "check the loops and restart them by hand")
+        kill.assert_not_called()
+        assert not any("ensure-loop" in call.args[0] for call in run.call_args_list)
+
+
+def test_after_promote_notes_when_no_loop_found():
+    assert_after_promote_no_loop_note("  101 /usr/bin/other-process\n")
+
+
+def test_after_promote_notes_when_only_unrelated_manifest_loop_found():
+    assert_after_promote_no_loop_note("  102 python3 /x/v2/bin/codeteam2 run /elsewhere/x.toml\n")
+
+
+def test_after_promote_running_and_down_team_only_notifies_restart():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        team = team_at(root, "running")
+        idle = team_at(root, "idle")
+        (team.repo / "teams").symlink_to(root / "teams", target_is_directory=True)
+        listing = f"  123 python3 /x/v2/bin/codeteam2 run {team.manifest}\n"
+        with patch.object(cl, "HERE", team.repo / "bin"), \
+                patch.object(cl, "out", return_value="v2/codeteam2/x.py\n"), \
+                patch.object(cl.subprocess, "run", return_value=SimpleNamespace(stdout=listing, stderr="", returncode=0)) as run, \
+                patch.object(cl.os, "kill") as kill, patch.object(cl.Team, "notify") as notify:
+            cl.after_promote(team, OLD, TIP)
+        notify.assert_called_once_with("Skippy", "NOTE",
+            "Restarted codeteam2 loop for running at 0123456789; no session ended.")
+        kill.assert_called_once_with(123, signal.SIGTERM)
+        starts = [call.args[0] for call in run.call_args_list if "ensure-loop" in call.args[0]]
+        assert len(starts) == 1 and str(team.manifest) in starts[0] and str(idle.manifest) not in starts[0]
+
+
 RUNNERS = {"queue-run": ("cmd_queue_run", "land"), "recheck-run": ("cmd_recheck_run", "recheck"),
            "validate-run": ("cmd_validate_run", "validate")}
 
