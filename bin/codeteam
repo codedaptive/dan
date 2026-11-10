@@ -1332,7 +1332,11 @@ def landing_promotion(t):
             "now under the same conditions; it refuses with its reason and has no override.\n"
             f"6. Your own edits and the designer's (docs, rulings, specs) land like any change: `{L} wo-cut orc <name>`, "
             f"edit and commit in that tree, `{L} land <name>`. Nobody commits on `{t.base}`, `{t.integration}` or "
-            f"`{landing_branch(t)}` directly; the guard refuses it.")
+            f"`{landing_branch(t)}` directly; the guard refuses it.\n"
+            f"7. Move-over, once per team (not lab teams): `{L} migrate-v54` renames the old `{t.integration}` "
+            f"branch to `{landing_branch(t)}` by pointer, installs the hook, sets `{t.integration}` to `{t.base}`, "
+            f"queues one recheck of every zone at `{landing_branch(t)}`'s tip and asks Kong for one backlog review per "
+            "zone. From then on, Stages 6 and 7 take only that tip or commits after it.")
 
 
 def promotion_text(t):
@@ -3095,7 +3099,8 @@ def read_picks(t, path):
 def cmd_promote(t: Team, args):
     """Squash integration into one commit on base; merge it down the line. Refuse landing-enabled teams."""
     refuse_if_landing(t, "promote",
-                      f"Promote with: codeteam-land {t.manifest} promote (it refuses while any finding is open, R-22)")
+                      f"Promote with: codeteam-land {t.manifest} promote (Stage 7 now: it takes the newest landing commit "
+                      "that passed Stage 6, with every test failure at or before it fixed at or before it)")
     team = load_team(t, write=True)
     iw, ew = tier_worktree(t, "integration"), tier_worktree(t, "exchange")
     require_clean(iw)
