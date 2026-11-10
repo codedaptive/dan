@@ -721,6 +721,17 @@ def test_setup_only_copies_no_build_output(fixture_case):
     assert "no `cargo-target`, no `DerivedData`" in report
 
 
+# This test runs the whole setup, including the sandbox-exec `swift --version` toolchain
+# probe. Under D281 and Bob's ruling #2729 it belongs in integration, not the default
+# run; set CODETEAM_TEST_GROUP=integration
+# on the pytest command to run it.
+_integration_only = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+    reason="integration group only (D281); run with CODETEAM_TEST_GROUP=integration",
+)
+
+
+@_integration_only
 def test_setup_only_forbidden_prefix_in_order_aborts(fixture_case):
     prefix = fixture_case.fix[:7]
     rc, report = fixture_case.run(f"# Order\n\nThe fix landed as {prefix}.\n")
