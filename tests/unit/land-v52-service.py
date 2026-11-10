@@ -6,6 +6,7 @@ import importlib.util
 import io
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -57,6 +58,42 @@ def make_team(root):
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{root / "team"}"\n'
                         '[land]\norchestrator = "Skippy"\n')
     return cl.Team(str(manifest))
+
+
+def test_imports_launchd_from_own_checkout():
+    with tempfile.TemporaryDirectory() as tmp:
+        share = Path(tmp) / "share"
+        share.mkdir()
+        (share / "codeteam_launchd.py").write_text("DECOY = True\n")
+        cwd = os.getcwd()
+        try:
+            os.chdir(tmp)
+            with (patch.dict(sys.modules), patch.object(sys, "path", list(sys.path)),
+                  patch.object(sys, "path_importer_cache", {})):
+                sys.modules.pop("codeteam_launchd", None)
+                loader = importlib.machinery.SourceFileLoader(
+                    "cl_service_checkout_test", str(ROOT / "bin" / "codeteam-land"))
+                spec = importlib.util.spec_from_loader(loader.name, loader)
+                module = importlib.util.module_from_spec(spec)
+                with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", stderr="", returncode=0)):
+                    loader.exec_module(module)
+                assert Path(module.codeteam_launchd.__file__).resolve() == ROOT / "share" / "codeteam_launchd.py"
+                assert not hasattr(module.codeteam_launchd, "DECOY")
+        finally:
+            os.chdir(cwd)
+
+
+def test_launchd_reinstall_delegates_to_shared_module():
+    fake = FakeLaunchctl()
+    run, sleep = fake.run, fake.sleep
+    plist = Path("/tmp/sample.plist")
+    result = cl.codeteam_launchd.ReinstallResult(False, "fake reason from shared module")
+    with patch.object(cl.codeteam_launchd, "reinstall", return_value=result) as reinstall:
+        reason = cl.launchd_reinstall("sample", plist, 501, run=run, sleep=sleep,
+                                      wait_s=3.0, poll_s=0.5, retry_s=1.5)
+    assert reason == "fake reason from shared module"
+    reinstall.assert_called_once_with("sample", plist, 501, run=run, sleep=sleep,
+                                      wait_s=3.0, poll_s=0.5, retry_s=1.5)
 
 
 def test_waits_for_bootout_before_bootstrap():
