@@ -78,8 +78,8 @@ job = "Training: trains the models mootai uses. Copy each DONE, NOTE or report a
 name = "testing"
 path = "."
 job = "Testing: tests the models and stress-tests mootai against the pinned Moot at moot/current. Refresh the pin with `codeteam repin` on this team's manifest before a run. Copy each DONE, NOTE or report about a model to that model's coordinator (Model-Finders, Model-Extractor, Model-Judge)."
-# No lane test here (2026-11-08): the lab's whole unittest suite (4,302 tests, 63 min) is the full suite, and the full
-# suite never runs in the gate (Bob; spec v5.1 §4). It runs after each landing in the validation clone ([land.validate]).
+# No lane test here (2026-11-08): the lab's whole unittest suite (4,302 tests, 63 min) never runs in a landing check
+# (Bob). It is the team's Stage 6 validation suite, run in the validation clone ([land.validate]; spec v5.2).
 
 [[lanes]]
 name = "research"
@@ -140,16 +140,17 @@ permission_mode = "bypassPermissions"
 herdr_session = "codeteam"
 
 # Branch flow v5 (Bob, 2026-11-06; docs/design/SPEC-branch-flow-v5.md), switched on 2026-11-08 at the move-over.
-# A lab team: main is its integration. The full suite runs in a clone on this Mac (full-suite, class full).
+# A lab team: main is its integration. Stage 6 validation runs in a clone on this Mac (validate-run; spec v5.2).
 [land]
 enabled = true
 
-# The full suite after each landing, in a clone on this Mac (spec v5.1 §8), under the lab's interpreter.
+# Stage 6 validation (spec v5.2), in a clone on this Mac, under the lab's interpreter.
 # One process per test file, as the lab runs them (`python -m unittest tests.test_x`): in one process the job packages'
 # modules named `common` shadow each other and torch state leaks, 344 errors (Orc-Aimodel #2067; D256).
 [land.validate]
 local = true
 path = "~/devlop/team-aimodel/land/validate"
-# The failing modules are listed again on the last line: results.jsonl keeps only the output's tail (Orc-Aimodel #2271).
+# The failing modules are listed again on the last line, which Stage 6 reads as its per-test result (FAILED MODULES:,
+# D323; Orc-Aimodel #2271).
 suite = 'py=${LAB_PYTHON:-/Users/bob/devlop/coreai-torch/.venv/bin/python}; failed=""; for f in tests/test_*.py; do m=$(basename "$f" .py); "$py" -m unittest "tests.$m" || { echo "FAIL tests.$m"; failed="$failed tests.$m"; }; done; if [ -n "$failed" ]; then echo "FAILED MODULES:$failed"; exit 1; fi'
 toolchain = ["${LAB_PYTHON:-/Users/bob/devlop/coreai-torch/.venv/bin/python} -m pip freeze"]

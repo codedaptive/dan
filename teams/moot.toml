@@ -216,7 +216,7 @@ gates = "python3 scripts/push-checks.py --base {integration} --checks bcd"   # B
 enabled = true
 after = "make --no-print-directory public-docs"
 
-# The full suite on integration's tip, on alphallm, after each landing (spec §7). Its own clone, not the shared one.
+# Stage 6 validation on alphallm (spec v5.2), in its own clone, not the shared one.
 [land.alphallm]
 host = "alphaLLM"
 path = "~/devlop/landing/mootx01-ee"

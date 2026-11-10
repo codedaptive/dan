@@ -117,8 +117,8 @@ herdr_session = "codeteam"
 
 
 # Branch flow v5 (Bob, 2026-11-06; docs/design/SPEC-branch-flow-v5.md). Not enabled yet: `enabled = true` switches
-# the team from push-up to codeteam-land, after `codeteam-land ... migrate`. The full suite runs in a clone on this
-# Mac (`full-suite`, class full), the default tier.
+# the team from push-up to codeteam-land, after `codeteam-land ... migrate`. Stage 6 validation runs in a clone on
+# this Mac (`validate-run`), the default tier (spec v5.2).
 [land]
 enabled = true   # switched on 2026-11-08 at the move-over
 # check: the default (a Python syntax check of the repo; cargo check where a Cargo.toml is at the root): every landing
