@@ -56,7 +56,8 @@ reverts) and those landed before the Stage 5 cut-over as reviewed; it does not s
 Perkins and Nagatha receive one `REQUEST` per owner per landing batch, from `codeteam`, beginning
 `Review after landing (N features): `, then for each feature: `feature <name> round <n>: <wo> (zone <zone>, <hash>,
 reviewed before landing|landed on the gate); ...; findings file <path>`, then the commands below. Diff of one work
-order: `git -C <repo> show <hash>`. Nagatha's also names the layer check and the full-suite results file.
+order: `git -C <repo> log --no-merges -p <base>..refs/landed/<wo>`. Nagatha's also names the layer check and the
+full-suite results file.
 
 Feature owners: Perkins and Nagatha where the team has them as assistants. Today: moot has both; forge and
 fulcrum have Nagatha; aimodel, bench, codegraph, codeteam and tessera have neither.
@@ -91,14 +92,17 @@ of that feature. `finding` prints the id.
 
 ## 5. The fix-forward REQUEST
 
-A new finding sends one `REQUEST` from `codeteam` to the orchestrator, exactly:
+A new finding sends one `REQUEST` from `codeteam`. A guard (Kong) finding goes to `Coord-<zone>`, or to the
+orchestrator when the zone is `orc`, with route text `Route as a work order`. A finding from another reviewer
+(Perkins or Nagatha) goes to the orchestrator, with route text `Route to Coord-<zone> as a work order`:
 
 ```
-FIX-FORWARD <id> | zone <zone> | work orders <wo>, <wo2> | sev <n> <kind> | <where>: <what> | belongs: <belongs> | from <owner>. Route to Coord-<zone> as a work order; it lands with codeteam-land M land <wo> --fixes <id>. Not real: codeteam-land M finding-drop <id> --reason <why>.
+FIX-FORWARD <id> | zone <zone> | work orders <wo>, <wo2> | sev <n> <kind> | <where>: <what> | belongs: <belongs> | from <owner>. <route>; it lands with codeteam-land M land <wo> --fixes <id>. Not real: codeteam-land M finding-drop <id> --reason <why>.
 ```
 
-(`| belongs: …` is left out when not given.) The orchestrator sends it to `Coord-<zone>`, never to a lead. The
-coordinator dispatches it as any work order and queues it with `--fixes <id>`; its landing closes the finding.
+(`| belongs: …` is left out when not given.) For findings the orchestrator receives, the orchestrator sends them to
+`Coord-<zone>`, never to a lead. The coordinator dispatches it as any work order and queues it with `--fixes <id>`;
+its landing closes the finding.
 
 ## 6. Versions, dates and changelog entries (Bob's condition 4; changed 2026-11-10, decision 307)
 

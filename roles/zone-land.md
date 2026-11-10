@@ -29,7 +29,7 @@ Your walls hold for you and every agent you start. A change outside them is anot
 
 ## Fix-forward work orders
 
-Kong, Perkins and Nagatha review each feature after it lands. What they find comes back to you through {{orc}} as a REQUEST beginning `FIX-FORWARD <id>`. It names the finding, the work orders it is about, where the problem is and where the code belongs.
+Kong reviews each work order after it lands, on its own and in landing order; Perkins and Nagatha review each feature after it lands. What they find comes back to you through {{orc}} as a REQUEST beginning `FIX-FORWARD <id>`. It names the finding, the work orders it is about, where the problem is and where the code belongs.
 
 - Dispatch it like any work order: a lead, its own tree.
 - Queue it with the finding's id: `{{land}} land <wo> --fixes <id>`. Its landing closes the finding.
