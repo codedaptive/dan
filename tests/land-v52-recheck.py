@@ -150,7 +150,7 @@ def test_itest_checkout_missing():
         team = make_team(Path(tmp))
         with patch.object(cl, "git", return_value=SimpleNamespace(returncode=0)) as git:
             assert cl.itest_checkout(team, "merge1") == team.dir / "itest"
-        git.assert_called_once_with(team.repo, "worktree", "add", "--detach", str(team.dir / "itest"), "merge1")
+        git.assert_called_once_with(team.repo, "worktree", "add", "--detach", str(team.dir / "itest"), "merge1", check=False)
 
 
 def test_itest_checkout_present_keeps_outputs():
@@ -161,7 +161,7 @@ def test_itest_checkout_present_keeps_outputs():
         (tree / "build-output").write_text("keep")
         with patch.object(cl, "git", return_value=SimpleNamespace(returncode=0)) as git:
             assert cl.itest_checkout(team, "merge2") == tree
-        git.assert_called_once_with(tree, "checkout", "-q", "--detach", "merge2")
+        git.assert_called_once_with(tree, "checkout", "-q", "--detach", "merge2", check=False)
         assert (tree / "build-output").read_text() == "keep"
 
 
@@ -295,21 +295,36 @@ def test_recheck_one_orc_notifies_orchestrator():
         assert team.notify.call_args.args[0:2] == ("Skippy", "REQUEST")
 
 
-def test_recheck_checkout_failure_leaves_row_pending():
+def test_recheck_checkout_failure_records_notifies_completes_and_hands_off_set():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
-        row = {"M": "merge", "wo": "work", "overlapping": [], "zones": ["A"]}
+        row = {"M": "0123456789abcdef", "wo": "work-a", "set": ["work-a", "work-b"],
+               "overlapping": ["prior"], "zones": ["A"]}
+        recs = [{"wo": "work-a", "zone": "A"}, {"wo": "work-b", "zone": "B"}]
+        for rec in recs:
+            (team.dir / "wo" / f"{rec['wo']}.landed.json").write_text(json.dumps(rec))
         (team.dir / "recheck.jsonl").write_text(json.dumps(row) + "\n")
-        with patch.object(cl, "git", side_effect=SystemExit(1)):
-            try:
-                cl.recheck_one(team, row)
-            except SystemExit as exc:
-                assert exc.code == 1
-            else:
-                raise AssertionError("checkout failure did not stop the recheck")
-        assert cl.read_recheck(team) == [row]
-        assert "done" not in cl.read_recheck(team)[0]
-        assert not (team.dir / "integration-results.jsonl").exists()
+        def failed_git(*args, **kwargs):
+            if kwargs.get("check", True):
+                raise SystemExit(1)
+            return SimpleNamespace(returncode=1, stderr="  checkout refused  ")
+
+        with patch.object(cl, "git", side_effect=failed_git), \
+                patch.object(cl, "step_results") as steps, patch.object(cl, "apply_recheck_findings") as findings, \
+                patch.object(cl, "after_landing") as after, patch.object(cl, "now", return_value="now"):
+            result = cl.recheck_one(team, row)
+        expected = {"time": "now", "M": "0123456789abcdef", "wo": "work-a", "overlapping": ["prior"],
+                    "zones": ["A"], "tests": [], "checkout": "failed", "error": "checkout refused"}
+        assert result == expected
+        assert [json.loads(line) for line in (team.dir / "integration-results.jsonl").read_text().splitlines()] == [expected]
+        assert cl.read_recheck(team) == [{**row, "done": "now"}]
+        team.notify.assert_called_once()
+        to, kind, text = team.notify.call_args.args
+        assert (to, kind) == ("Skippy", "NOTE")
+        assert all(s in text for s in ("0123456789", "work-a", "work-b", "checkout refused"))
+        after.assert_called_once_with(team, recs)
+        steps.assert_not_called()
+        findings.assert_not_called()
 
 
 def test_recheck_findings_exception_keeps_result_and_marks_done():
