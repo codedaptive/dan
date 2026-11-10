@@ -146,6 +146,7 @@ permission_mode = "bypassPermissions"
 
 # codeteam v2 (herdr) runs this team. HALTED until Bob has customized the agent files.
 [v2]
+poll_s = 6                  # interim, Bob Q-37 (S-42): until v2 herdr-list-share lands, then back to the default 2
 herdr_session = "codeteam"
 
 

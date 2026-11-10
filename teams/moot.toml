@@ -174,6 +174,7 @@ SCCACHE_CACHE_SIZE = "200G"
 # codeteam v2 (herdr) runs this team from 2026-10-27: `v2/bin/codeteam2 up teams/<team>.toml`.
 # While it is up (team/v2/up), v1's wake, tick and patrol leave it alone; sweep and rotate still run.
 [v2]
+poll_s = 6                  # interim, Bob Q-37 (S-42): until v2 herdr-list-share lands, then back to the default 2
 warm_s = 3300   # 2026-10-27: sessions have the 1h prompt cache, so one idle under 55 min is still warm (default 240 assumed 5m)
 herdr_session = "codeteam"
 keep_awake = ["Backporter"]   # never ended for being idle, like the orchestrator and the designer
