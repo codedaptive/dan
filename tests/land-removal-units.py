@@ -254,7 +254,7 @@ def test_landing_consumes_entry_before_failed_cleanup_and_finishes() -> None:
             {"time": "landed-time", "wos": ["work"], "cleanup_error": "worktree remove --force tree", "detail": "cleanup refused"},
             {"time": "landed-time", "wos": ["work"], "cleanup_error": "branch -D wo/A/work", "detail": "cleanup refused"}]
         assert rows[2]["hash"] == "landed-merge"
-        bookkeeping.assert_called_once_with(team, rec, rows[2])
+        bookkeeping.assert_called_once_with(team, [rec], [rows[2]])
 
 
 def test_docs_overlap_does_not_require_recheck() -> None:

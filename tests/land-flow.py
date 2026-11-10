@@ -66,7 +66,7 @@ for z, dep in (("A", None), ("B", "A"), ("C", "B")):
                                          (f'[dependencies]\n{dep.lower()} = {{ path = "../{dep}" }}\n' if dep else ""))
     (REPO / z / "value").write_text("1\n")
 (REPO / "C" / "notes").write_text("1\n2\n3\n4\n5\n")
-(REPO / "check.sh").write_text("! grep -rq SYNTAX A B C\n")
+(REPO / "type-check.sh").write_text("! grep -rq SYNTAX A B C\n")
 # a zone's test: its own value is a number, and every value it depends on is below 100
 (REPO / "run-tests.sh").write_text(
     'echo "$1 $CODETEAM_TEST_GROUP" >> "$GATE_LOG"\n'
@@ -89,7 +89,7 @@ path = "C"
 [env]
 CODETEAM_OWNS = ""
 [land]
-check = "sh check.sh"
+check = "sh type-check.sh"
 test = "sh run-tests.sh {{zone}}"
 gates = ""
 seed_index = false
@@ -199,10 +199,13 @@ cut("B", "d1"); edit("d1", "B/value", "14"); land("land", "d1")
 r = land("land-one", "d1")
 t("land-one lands without a review and records after", r.returncode == 0 and integ("B/value") == "14" and
   json.loads((W / "team" / "land" / "landed.log").read_text().splitlines()[-1])["review"] == "after", r.stderr)
-cut("A", "w1"); cut("B", "w2"); edit("w1", "A/value", "15"); edit("w2", "B/value", "400")
+cut("A", "w1"); cut("B", "w2"); edit("w1", "A/value", "15"); edit("w2", "B/value", "13")
 r = land("land", "w1", "--with", "w2")
-t("--with is refused without queueing either work order", r.returncode == 5 and "not in branch flow v5.2" in r.stderr and
-  "w1" not in land("queue").stdout and "w2" not in land("queue").stdout, r.stdout + r.stderr)
+queued = [json.loads(p.read_text()) for p in (W / "team" / "land" / "queue").glob("*.json")]
+t("--with queues both work orders as one entry", r.returncode == 0 and len(queued) == 1 and
+  queued[0]["wos"] == ["w1", "w2"], r.stdout + r.stderr)
+if queued:
+    land("land-cancel", "w1")
 cut("A", "w3"); cut("B", "w4"); edit("w3", "A/value", "16"); edit("w4", "B/value", "17")
 land("land", "w3"); land("land", "w4"); land("queue-run", "--once"); land("queue-run", "--once")
 t("independent checked entries both land", integ("A/value") == "16" and integ("B/value") == "17")
