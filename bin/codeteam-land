@@ -202,6 +202,11 @@ def unit_record_passes(records: list[dict], is_current: Callable[[dict], bool]) 
     return bool(current) and all(r.get("result") == "PASS" for r in current)
 
 
+def unit_steps_pass(keys: Iterable[str], records: list[dict], is_current: Callable[[dict], bool]) -> bool:
+    """Every scheduled step needs its own passing evidence; a sibling folder cannot cover it."""
+    return all(unit_record_passes([r for r in records if r.get("key", "") == key], is_current) for key in keys)
+
+
 def queue_entry(wo: str, tip: str, base: str, zones: Iterable[str], queued: str) -> dict:
     return {"wos": [wo], "wo": wo, "tip": tip, "base": base, "zones": sorted(zones),
             "queued": queued, "state": "waiting"}
@@ -640,7 +645,30 @@ def check_work_order(team: Team, rec: dict) -> list[str]:
     return files
 
 
-def current_units(tree: Path) -> bool:
+def unit_step_keys(team: Team, tree: Path, zone: str) -> list[str] | None:
+    if lane_rec(team, zone).get("test"):
+        return [f"lane {zone}"]
+    keys = []
+    for folder in test_folders(team, tree, zone, "unit"):
+        # Ask make for its expanded key, including repo overrides. A stdin makefile works with macOS make 3.81.
+        result = subprocess.run(
+            ["make", "--no-print-directory", "-s",
+             *next((["-f", name] for name in ("GNUmakefile", "makefile", "Makefile") if (tree / name).is_file()), []),
+             "-f", "-", f"DIR={folder}", "codeteam-unit-key"], cwd=tree, capture_output=True, text=True,
+            input="codeteam-unit-key:\n\t@$(info CODETEAM-UNIT-KEY=$(strip $(ZONE_TEST_ONE_KEY))):\n",
+            env=team_env(team, "unit"))
+        key = next((line.removeprefix("CODETEAM-UNIT-KEY=") for line in result.stdout.splitlines()
+                    if line.startswith("CODETEAM-UNIT-KEY=")), "")
+        if result.returncode or not key:
+            return None                 # no known key can establish evidence; run the zone's unit steps
+        keys.append(key)
+    return keys
+
+
+def current_units(team: Team, tree: Path, zone: str) -> bool:
+    keys = unit_step_keys(team, tree, zone)
+    if keys is None:
+        return False
     zt = zone_tool()
     snap = zt.snapshot(tree)
     whole = zt.code_hash(tree, snap=snap)
@@ -650,7 +678,7 @@ def current_units(tree: Path) -> bool:
             records.append(json.loads(p.read_text()))
         except (OSError, ValueError):
             continue                    # an interrupted record cannot establish a passing check
-    return unit_record_passes(records, lambda rec: zt.record_current(tree, rec, snap, whole))
+    return unit_steps_pass(keys, records, lambda rec: zt.record_current(tree, rec, snap, whole))
 
 
 def test_units(team: Team, rec: dict) -> None:
@@ -727,7 +755,7 @@ def cmd_land(team, a):
         die(f"{a.wo} is already queued")
     rec = team.wo(a.wo)
     only_docs = docs_only(check_work_order(team, rec), team.c("docs_only_suffixes", [".md"]))
-    if not only_docs and not current_units(Path(rec["tree"])):
+    if not only_docs and not current_units(team, Path(rec["tree"]), rec["zone"]):
         test_units(team, rec)
     before = out(rec["tree"], "rev-parse", "HEAD")
     base = out(team.repo, "rev-parse", team.integration)
@@ -991,19 +1019,25 @@ def zone_tests(team, tree, zone, cls, group="unit"):
                f"sh -c {shlex.quote(lane['test'])}")
         return [(f"tests {zone} (its lane's test)", cmd)]
     tmpl = team.c("test", "make --no-print-directory zone-test-one DIR={dir} CLASS={cls}")
-    path_lane = (lane.get("path", ".").strip("/") or ".") != "." or "glob" in lane
     steps = []
-    skip = team.c("skip_tests", []) if group == "unit" else []   # integration folders participate in Stage 2
-    for d in team.zones.get(zone, []):
-        if test_folder(tree, d, path_lane) and not any(fnmatch.fnmatch(d.strip("/"), g.strip("/")) for g in skip):
-            cmd = tmpl.replace("{dir}", shlex.quote(d)).replace("{zone}", shlex.quote(zone)).replace("{cls}", cls)
-            steps.append((f"tests {zone} ({d})", cmd))      # plain replace: templates hold shell braces (tessera)
+    for d in test_folders(team, tree, zone, group):
+        cmd = tmpl.replace("{dir}", shlex.quote(d)).replace("{zone}", shlex.quote(zone)).replace("{cls}", cls)
+        steps.append((f"tests {zone} ({d})", cmd))          # plain replace: templates hold shell braces (tessera)
     return steps
+
+
+def test_folders(team: Team, tree: str | Path, zone: str, group: str) -> list[str]:
+    lane = lane_rec(team, zone)
+    path_lane = (lane.get("path", ".").strip("/") or ".") != "." or "glob" in lane
+    skip = team.c("skip_tests", []) if group == "unit" else []   # integration folders participate in Stage 2
+    return [d for d in team.zones.get(zone, []) if test_folder(tree, d, path_lane)
+            and not any(fnmatch.fnmatch(d.strip("/"), g.strip("/")) for g in skip)]
 
 
 def team_env(team, group="unit"):
     """The team environment, explicit test group and build-queue hang settings. None leaves the suite to choose its group."""
-    env = {k: v for k, v in os.environ.items() if k not in ("ZONE_TEST_ONE_FLAGS", "ZONE_TEST_FLAGS")}
+    # Set and empty defeats make's ?= timeout/cache defaults; a team's explicit [env] flags still take precedence.
+    env = dict(os.environ, ZONE_TEST_ONE_FLAGS="", ZONE_TEST_FLAGS="")
     # {root} and {home} as v1 expands them for sessions (aimodel's MOOT_CHECKOUT = "{root}/moot/current" reached its
     # gate unexpanded, and 344 tests errored on the literal path)
     env.update({k: os.path.expanduser(str(v).replace("{root}", str(team.root)).replace("{home}", str(team.root / "team")))
@@ -1573,6 +1607,14 @@ def landing_bookkeeping(team: Team, rec: dict, row: dict) -> None:
     landed_notices(team, rec, row["hash"])
 
 
+def cleanup_landing(team: Team, rec: dict) -> None:
+    for args in (("worktree", "remove", "--force", rec["tree"]), ("branch", "-D", rec["branch"])):
+        result = git(team.repo, *args, check=False)
+        if result.returncode:
+            team.log({"time": now(), "wos": [rec["wo"]], "cleanup_error": " ".join(args),
+                      "detail": result.stdout + result.stderr})
+
+
 def land_entry(team: Team, p: Path) -> int:
     """Stage 3, under Lock: merge the checked tip without a worktree, then enqueue recheck on overlap or start review."""
     entry = json.loads(p.read_text())
@@ -1594,13 +1636,12 @@ def land_entry(team: Team, p: Path) -> int:
               landing_message(rec["wo"], rec["zone"], out(team.repo, "log", "--format=%h %s",
                               f"{entry['base']}..{entry['tip']}")), env=env).stdout.strip()
     move_integration(team, tip, old)
+    p.unlink()                          # integration has moved: no later cleanup error may queue this tip again
     git(team.repo, "update-ref", f"refs/landed/{rec['wo']}", entry["tip"])
-    git(team.repo, "worktree", "remove", "--force", rec["tree"])
-    git(team.repo, "branch", "-D", rec["branch"])
+    cleanup_landing(team, rec)
     rec["landed_commit"] = tip
     team.save_wo(rec)
     team.wo_file(rec["wo"]).rename(team.wo_file(rec["wo"]).with_suffix(".landed.json"))
-    p.unlink()
     overlaps = overlapping(team.zones, intervening_landings(team, entry["base"], old), entry["zones"],
                            team.c("docs_only_suffixes", [".md"]))
     if overlaps:
@@ -2057,14 +2098,20 @@ def cmd_land_one(team, a):
     sys.exit(res)
 
 
+def revert_args(parents: list[str]) -> list[str]:
+    return ["revert", *(["-m", "1"] if len(parents) == 2 else []), "--no-edit"]
+
+
 def cmd_revert(team, a):
     rows = [json.loads(l) for l in (team.dir / "landed.log").read_text().splitlines() if l.strip()]
     row = next((r for r in reversed(rows) if a.wo in r.get("wos", []) and r.get("hash")), None) or \
         die(f"{a.wo} has not landed")
+    # Inspect before cutting the tree: a squash landing needs no mainline, a two-parent merge needs parent 1.
+    args = revert_args(out(team.repo, "rev-list", "--parents", "-n1", row["hash"]).split()[1:])
     rwo = f"revert-{a.wo}"
     cmd_wo_cut(team, argparse_ns(zone=row.get("zone", "orc"), wo=rwo))
     rec = team.wo(rwo)
-    git(rec["tree"], "revert", "-m", "1", "--no-edit", row["hash"])
+    git(rec["tree"], *args, row["hash"])
     cmd_land(team, argparse_ns(wo=rwo, with_=[], untested=False))
 
 

@@ -50,8 +50,8 @@ refused("promote --accept refused", ["promote", "abc", "--accept", "reason"])
 
 with patch.dict(os.environ, {}, clear=True):
     env = cl.team_env(team)
-t("default environment omits ZONE_TEST_ONE_FLAGS", "ZONE_TEST_ONE_FLAGS" not in env, repr(env.get("ZONE_TEST_ONE_FLAGS")))
-t("default environment omits ZONE_TEST_FLAGS", "ZONE_TEST_FLAGS" not in env, repr(env.get("ZONE_TEST_FLAGS")))
+t("default environment omits ZONE_TEST_ONE_FLAGS", env.get("ZONE_TEST_ONE_FLAGS") == "", repr(env.get("ZONE_TEST_ONE_FLAGS")))
+t("default environment omits ZONE_TEST_FLAGS", env.get("ZONE_TEST_FLAGS") == "", repr(env.get("ZONE_TEST_FLAGS")))
 t("Team has no landing attribute", not hasattr(team, "landing"), repr(getattr(team, "landing", None)))
 
 (W / "custom.toml").write_text(f'repo = "{W / "repo"}"\nworktree_root = "{W / "root"}"\n'

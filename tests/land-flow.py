@@ -86,6 +86,8 @@ path = "B"
 [[lanes]]
 name = "C"
 path = "C"
+[env]
+CODETEAM_OWNS = ""
 [land]
 check = "sh check.sh"
 test = "sh run-tests.sh {{zone}}"
@@ -138,12 +140,14 @@ loader.exec_module(cl)
 zt = cl.zone_tool()
 
 
-def unit_record(tree):
-    (tree / ".test-record-x.json").write_text(json.dumps({"result": "PASS", "hash": zt.code_hash(tree)}))
+def unit_record(tree, folder):
+    # This throwaway repo has no Makefile: zone.mk includes the empty owns term in each folder's unit key.
+    (tree / ".test-record-x.json").write_text(json.dumps({"result": "PASS", "hash": zt.code_hash(tree),
+                                                        "key": f"one {folder} owns="}))
 
 
 cut("A", "bad"); tree = edit("bad", "A/value", "200")
-unit_record(tree)
+unit_record(tree, "A")
 before = len(gate_runs())
 r = land("land", "bad")
 t("a work order that breaks integration tests does not queue (exit 3)", r.returncode == 3 and
@@ -151,7 +155,7 @@ t("a work order that breaks integration tests does not queue (exit 3)", r.return
 t("a lead's current PASS record satisfies only the unit step", sorted(gate_runs()[before:]) == ["A integration", "B integration"],
   gate_runs()[before:])
 t("--untested is refused", land("land", "bad", "--untested").returncode == 5)
-cut("B", "syn"); tree = edit("syn", "B/value", "SYNTAX"); unit_record(tree)
+cut("B", "syn"); tree = edit("syn", "B/value", "SYNTAX"); unit_record(tree, "B")
 r = land("land", "syn")
 t("the whole-repo type check fails before queueing", r.returncode == 3 and "FAIL type check" in r.stdout and
   "syn" not in land("queue").stdout, r.stdout + r.stderr)

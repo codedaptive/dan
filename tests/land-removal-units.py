@@ -120,8 +120,8 @@ def test_team_environment_does_not_inherit_test_time_limits() -> None:
                            m={"env": {"TMPDIR": "scratch"}})
     with patch.dict(os.environ, {"ZONE_TEST_FLAGS": "--timeout 1", "ZONE_TEST_ONE_FLAGS": "--timeout 2"}, clear=True):
         env = cl.team_env(team)
-    assert "ZONE_TEST_FLAGS" not in env
-    assert "ZONE_TEST_ONE_FLAGS" not in env
+    assert env["ZONE_TEST_FLAGS"] == ""
+    assert env["ZONE_TEST_ONE_FLAGS"] == ""
     assert env["GROUP"] == "unit"
     assert env["CODETEAM_TEST_GROUP"] == "unit"
     assert env["ZONE_JOB_WAIT"] == "0"
@@ -158,6 +158,152 @@ def test_current_unit_evidence_ignores_group_and_stale_records() -> None:
     assert cl.unit_record_passes([{"result": "HUNG", "current": True}], lambda rec: rec["current"]) is False
 
 
+def test_manifest_environment_keeps_both_explicit_test_flags() -> None:
+    team = SimpleNamespace(root=Path("root"), dir=Path("land"), manifest=Path("team.toml"), cfg={},
+                           m={"env": {"TMPDIR": "scratch", "ZONE_TEST_ONE_FLAGS": "custom-one",
+                                      "ZONE_TEST_FLAGS": "custom-all"}})
+    with patch.dict(os.environ, {"ZONE_TEST_FLAGS": "--timeout 1", "ZONE_TEST_ONE_FLAGS": "--timeout 2"}, clear=True):
+        env = cl.team_env(team)
+    assert env["ZONE_TEST_ONE_FLAGS"] == "custom-one"
+    assert env["ZONE_TEST_FLAGS"] == "custom-all"
+
+
+def test_revert_mainline_is_used_only_for_two_parents() -> None:
+    assert cl.revert_args(["base"]) == ["revert", "--no-edit"]
+    assert cl.revert_args(["integration", "checked-tip"]) == ["revert", "-m", "1", "--no-edit"]
+    assert cl.revert_args([]) == ["revert", "--no-edit"]
+    assert cl.revert_args(["first", "second", "third"]) == ["revert", "--no-edit"]
+
+
+def test_unkeyed_pass_does_not_satisfy_a_unit_step() -> None:
+    records = [{"result": "PASS", "current": True}]
+    assert cl.unit_steps_pass(["one A owns="], records, lambda r: r["current"]) is False
+
+
+def test_unit_steps_need_a_record_for_every_folder() -> None:
+    records = [{"key": "one A", "result": "PASS", "current": True}]
+    assert cl.unit_steps_pass(["one A", "one B"], records, lambda r: r["current"]) is False
+    records.append({"key": "one B", "result": "PASS", "current": True})
+    assert cl.unit_steps_pass(["one A", "one B"], records, lambda r: r["current"]) is True
+
+
+def test_unit_steps_reject_missing_stale_failed_and_different_keys() -> None:
+    for record in ({"key": "one B", "result": "PASS", "current": False},
+                   {"key": "one B", "result": "FAIL", "current": True},
+                   {"key": "one B", "result": "HUNG", "current": True},
+                   {"key": "one B group=integration", "result": "PASS", "current": True},
+                   {"key": "one B test-group=integration", "result": "PASS", "current": True},
+                   {"key": "one B pytest=-k-case", "result": "PASS", "current": True},
+                   {"key": "one B owns=other", "result": "PASS", "current": True},
+                   {"result": "PASS", "current": True}):
+        records = [{"key": "one A", "result": "PASS", "current": True}, record]
+        assert cl.unit_steps_pass(["one A", "one B"], records, lambda r: r["current"]) is False, record
+
+
+def test_unit_steps_ignore_other_steps_but_not_own_current_failures() -> None:
+    records = [{"key": "one A owns=src", "result": "PASS", "current": True},
+               {"key": "one B", "result": "FAIL", "current": True},
+               {"key": "one A owns=src", "result": "FAIL", "current": False}]
+    assert cl.unit_steps_pass(["one A owns=src"], records, lambda r: r["current"]) is True
+    records.append({"key": "one A owns=src", "result": "FAIL", "current": True})
+    assert cl.unit_steps_pass(["one A owns=src"], records, lambda r: r["current"]) is False
+
+
+def test_unit_steps_match_lane_command_keys() -> None:
+    records = [{"key": "lane orc", "result": "PASS", "current": True}]
+    assert cl.unit_steps_pass(["lane orc"], records, lambda r: r["current"]) is True
+    assert cl.unit_steps_pass(["lane zone"], records, lambda r: r["current"]) is False
+    assert cl.unit_steps_pass([], [], lambda r: r["current"]) is True
+
+
+def test_current_units_requires_all_scheduled_records() -> None:
+    with tempfile.TemporaryDirectory(prefix="land-evidence-unit-") as tmp:
+        tree = Path(tmp)
+        (tree / ".test-record-a.json").write_text(json.dumps({"key": "one A", "result": "PASS"}))
+        zt = SimpleNamespace(snapshot=Mock(return_value="snapshot"), code_hash=Mock(return_value="hash"),
+                             record_current=Mock(return_value=True))
+        with patch.object(cl, "unit_step_keys", return_value=["one A", "one B"]), \
+                patch.object(cl, "zone_tool", return_value=zt):
+            assert cl.current_units(Mock(), tree, "zone") is False
+            (tree / ".test-record-b.json").write_text(json.dumps({"key": "one B", "result": "PASS"}))
+            assert cl.current_units(Mock(), tree, "zone") is True
+
+
+def test_unit_key_query_uses_make_expansion_for_each_unit_folder() -> None:
+    team = SimpleNamespace(m={})
+    with patch.object(cl, "test_folders", return_value=["A", "B"]) as folders, \
+            patch.object(cl, "team_env", return_value={"GROUP": "unit"}), \
+            patch.object(cl.subprocess, "run", side_effect=[
+                SimpleNamespace(returncode=0, stdout="CODETEAM-UNIT-KEY=one A owns=src\n"),
+                SimpleNamespace(returncode=1, stdout="")]) as make:
+        assert cl.unit_step_keys(team, Path("tree"), "zone") is None
+    folders.assert_called_once_with(team, Path("tree"), "zone", "unit")
+    assert [call.args[0][-2] for call in make.call_args_list] == ["DIR=A", "DIR=B"]
+    for call in make.call_args_list:
+        assert call.args[0][3:5] == ["-f", "-"]
+        assert call.kwargs["input"] == "codeteam-unit-key:\n\t@$(info CODETEAM-UNIT-KEY=$(strip $(ZONE_TEST_ONE_KEY))):\n"
+        assert call.kwargs["env"] == {"GROUP": "unit"}
+        assert call.kwargs["cwd"] == Path("tree")
+
+
+def test_unit_step_folders_share_skip_rules_with_zone_tests() -> None:
+    team = SimpleNamespace(m={"lanes": [{"name": "zone", "path": "A"}]}, zones={"zone": ["A", "B", "notes"]},
+                           c=lambda key, default: ["B"] if key == "skip_tests" else default)
+    with patch.object(cl, "test_folder", side_effect=lambda tree, folder, lane: folder != "notes"):
+        assert cl.test_folders(team, "tree", "zone", "unit") == ["A"]
+        assert cl.zone_tests(team, "tree", "zone", "dev") == [
+            ("tests zone (A)", "make --no-print-directory zone-test-one DIR=A CLASS=dev")]
+        assert cl.test_folders(team, "tree", "zone", "integration") == ["A", "B"]
+
+
+def test_landing_consumes_entry_before_failed_cleanup_and_finishes() -> None:
+    with tempfile.TemporaryDirectory(prefix="land-cleanup-unit-") as tmp:
+        directory = Path(tmp)
+        entry_path = directory / "entry.json"
+        entry_path.write_text(json.dumps({"wo": "work", "tip": "checked-tip", "base": "base", "zones": ["A"]}))
+        record_path = directory / "work.json"
+        record_path.write_text("{}")
+        rec = {"wo": "work", "zone": "A", "tree": "tree", "branch": "wo/A/work"}
+        team = SimpleNamespace(repo=Path("repo"), dir=directory, integration="integration", zones={"A": ["A"]},
+                               wo=lambda wo: rec, wo_file=lambda wo: record_path, save_wo=Mock(), log=Mock(),
+                               c=lambda key, default: default)
+        calls = []
+
+        def git(repo, *args, **kwargs):
+            calls.append(args)
+            if args[0] == "merge-tree":
+                return SimpleNamespace(returncode=0, stdout="merged-tree\n")
+            if args[0] == "commit-tree":
+                return SimpleNamespace(returncode=0, stdout="landed-merge\n")
+            assert not entry_path.exists(), "a moved integration must consume its entry before cleanup"
+            if args[0] in ("worktree", "branch"):
+                assert kwargs == {"check": False}
+                return SimpleNamespace(returncode=1, stdout="", stderr="cleanup refused")
+            return SimpleNamespace(returncode=0)
+
+        def move(team, tip, old):
+            assert entry_path.exists()
+            assert (tip, old) == ("landed-merge", "old-integration")
+
+        with patch.object(cl, "integration_holders", return_value=[]), \
+                patch.object(cl, "out", side_effect=["old-integration", "own commits"]), \
+                patch.object(cl, "git", side_effect=git), patch.object(cl, "move_integration", side_effect=move), \
+                patch.object(cl, "intervening_landings", return_value=[]), \
+                patch.object(cl, "landing_bookkeeping") as bookkeeping, \
+                patch.object(cl, "now", return_value="landed-time"), contextlib.redirect_stdout(io.StringIO()):
+            assert cl.land_entry(team, entry_path) == 0
+        assert not entry_path.exists()
+        assert record_path.with_suffix(".landed.json").exists()
+        assert rec["landed_commit"] == "landed-merge"
+        assert calls[-2:] == [("worktree", "remove", "--force", "tree"), ("branch", "-D", "wo/A/work")]
+        rows = [call.args[0] for call in team.log.call_args_list]
+        assert rows[:2] == [
+            {"time": "landed-time", "wos": ["work"], "cleanup_error": "worktree remove --force tree", "detail": "cleanup refused"},
+            {"time": "landed-time", "wos": ["work"], "cleanup_error": "branch -D wo/A/work", "detail": "cleanup refused"}]
+        assert rows[2]["hash"] == "landed-merge"
+        bookkeeping.assert_called_once_with(team, rec, rows[2])
+
+
 def test_docs_overlap_does_not_require_recheck() -> None:
     assert cl.overlapping({"a": ["src/a"]}, [("guide", ["src/a/guide.md"]), ("sibling", ["src/ab/x.py"])],
                           ["a"], [".md"]) == []
@@ -167,7 +313,14 @@ for test in (test_alpha_suite_has_no_runtime_limit, test_runner_waits_for_every_
              test_queue_skips_held_entries_and_needs_no_review, test_queue_runner_merges_one_entry_at_a_time_until_idle,
              test_public_api_and_security_changes_queue_without_review, test_feature_records_review_after,
              test_team_environment_does_not_inherit_test_time_limits, test_hung_job_fails_even_with_a_success_exit,
-             test_current_unit_evidence_ignores_group_and_stale_records, test_docs_overlap_does_not_require_recheck):
+             test_current_unit_evidence_ignores_group_and_stale_records,
+             test_manifest_environment_keeps_both_explicit_test_flags, test_revert_mainline_is_used_only_for_two_parents,
+             test_unkeyed_pass_does_not_satisfy_a_unit_step,
+             test_unit_steps_need_a_record_for_every_folder, test_unit_steps_reject_missing_stale_failed_and_different_keys,
+             test_unit_steps_ignore_other_steps_but_not_own_current_failures, test_unit_steps_match_lane_command_keys,
+             test_current_units_requires_all_scheduled_records, test_unit_key_query_uses_make_expansion_for_each_unit_folder,
+             test_unit_step_folders_share_skip_rules_with_zone_tests,
+             test_landing_consumes_entry_before_failed_cleanup_and_finishes, test_docs_overlap_does_not_require_recheck):
     test()
     print(f"  PASS {test.__name__}")
 print("all passed")
