@@ -1287,7 +1287,8 @@ def landing_branch(t: Team) -> str:
 LAND_ORC_BULLETS = (
     "- Work lands one work order at a time through `{land} queue-run` (v5.4): before it lands, the tool checks it "
     "(Stage 2: the whole-repo type check, every zone the change reaches, the repo's gates) and Kong reviews the "
-    "work order's own commits (Stage 3). Findings go back to the zone's coordinator and nothing lands; reviewed "
+    "work order's own commits (Stage 3; a work order the tool makes itself skips review, by the tool's record). "
+    "Findings go back to the zone's coordinator and nothing lands; reviewed "
     "work orders are merged onto the landing branch (Stage 4). You do not sequence or hold landings unless you "
     "choose to (`land-next`, `land-hold`).\n"
     "- A zone that needs another zone's change asks you; you send it to the owning zone as a work order. When "
