@@ -48,6 +48,18 @@ def test_environment_hang_window():
     assert "CODETEAM_HANG_MIN" not in env
 
 
+def test_explicit_env_hang_settings_are_kept():
+    team = SimpleNamespace(root=Path("root"), dir=Path("land"), manifest=Path("team.toml"), cfg={"hang_min": 7},
+                           m={"env": {"CODETEAM_HANG_WINDOW": "2", "CODETEAM_HANG_CPU_PCT": "4"}})
+    with patch.dict(os.environ, {"CODETEAM_HANG_WINDOW": "900"}, clear=True):
+        env = cl.team_env(team, "unit")
+    assert (env["CODETEAM_HANG_WINDOW"], env["CODETEAM_HANG_CPU_PCT"]) == ("2", "4")
+    team.m = {"env": {"CODETEAM_HANG_CPU_PCT": "4"}}
+    with patch.dict(os.environ, {"CODETEAM_HANG_WINDOW": "900"}, clear=True):
+        env = cl.team_env(team, "unit")
+    assert (env["CODETEAM_HANG_WINDOW"], env["CODETEAM_HANG_CPU_PCT"]) == ("420", "4")
+
+
 def test_hung_full_line_with_failure():
     with patch.object(cl, "records_pass", return_value=False):
         assert cl.step_outcome(1, "zone-test: HUNG: no output for 600 s; stopped the run and every process under it") == "HUNG"

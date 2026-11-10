@@ -589,29 +589,62 @@ def entries(team):
     return sorted(p for p in (team.dir / "queue").iterdir() if p.suffix == ".json")
 
 
-def prune_queue(team):
-    """Queue entries that can no longer land. Every work order of the entry already landed (land-next renamed an entry
-    while it was landing and the copy stayed: codegraph, 2026-11-09, where queue-run then died on it at every start):
-    the entry is removed. A work order with no record: the entry is moved to land/queue-stale/ and the orchestrator is
-    told. Never raises."""
-    for p in entries(team):
+def entry_current(e: dict) -> bool:
+    """Check for the fields queue_entry writes after Stage 2 and Stage 3 needs; this checks presence, not values."""
+    return all(key in e for key in ("wo", "tip", "base", "zones"))
+
+
+def set_aside_entry(team: Team, p: Path) -> bool:
+    """Try to move an entry to queue-stale; return False if the filesystem operation fails."""
+    try:
+        stale = team.dir / "queue-stale"
+        stale.mkdir(exist_ok=True)
+        p.rename(stale / p.name)
+        return True
+    except OSError:
+        return False
+
+
+def prune_entry(team: Team, p: Path) -> list[str]:
+    """Prune one entry; return work orders of an unchecked entry only if it was moved aside."""
+    try:
+        entry = json.loads(p.read_text())
+        wos = entry["wos"]
+        if all(team.wo_file(w).exists() for w in wos):
+            if entry_current(entry):
+                return []
+            if set_aside_entry(team, p):
+                return wos
+            return []
+        if all((team.dir / "wo" / f"{w}.landed.json").exists() for w in wos):
+            p.unlink(missing_ok=True)
+            return []
+    except (OSError, ValueError, KeyError, TypeError):
+        wos = ["(unreadable entry)"]
+    if set_aside_entry(team, p):
         try:
-            wos = json.loads(p.read_text())["wos"]
-            if all(team.wo_file(w).exists() for w in wos):
-                continue
-            if all((team.dir / "wo" / f"{w}.landed.json").exists() for w in wos):
-                p.unlink(missing_ok=True)
-                continue
-        except (OSError, ValueError, KeyError, TypeError):
-            wos = ["(unreadable entry)"]
-        try:
-            stale = team.dir / "queue-stale"
-            stale.mkdir(exist_ok=True)
-            p.rename(stale / p.name)
             team.notify(team.c("orchestrator", "orc"), "NOTE",
                         f"A landing queue entry named work orders with no record ({', '.join(map(str, wos))}); it is moved "
-                        f"to {stale / p.name} and the queue goes on. Queue the work order again with land if it is real.")
+                        f"to {team.dir / 'queue-stale' / p.name} and the queue goes on. Queue the work order again with land if it is real.")
         except OSError:
+            pass
+    return []
+
+
+def prune_queue(team):
+    """Try to remove landed-only entries and set aside entries with missing records or unchecked tips.
+    A copy left when land-next renames an entry during landing can otherwise stop queue-run on every pass.
+    Try to notify the orchestrator about missing records and send one note for unchecked entries moved aside.
+    If an unchecked entry cannot be moved, it stays queued and queue-run refuses it on each pass."""
+    unchecked = []
+    for p in entries(team):
+        unchecked.extend(prune_entry(team, p))
+    if unchecked:
+        try:
+            team.notify(team.c("orchestrator", "orc"), "NOTE",
+                        f"Work orders {', '.join(map(str, unchecked))} must each run `land` again because Stage 2 "
+                        f"(the integration check) never ran for their entries. The entries were moved to {team.dir / 'queue-stale'}.")
+        except Exception:
             pass
 
 
@@ -1054,9 +1087,11 @@ def team_env(team, group="unit"):
     env = dict(os.environ, ZONE_TEST_ONE_FLAGS="", ZONE_TEST_FLAGS="")
     # {root} and {home} as v1 expands them for sessions (aimodel's MOOT_CHECKOUT = "{root}/moot/current" reached its
     # gate unexpanded, and 344 tests errored on the literal path)
+    explicit = team.m.get("env", {})
     env.update({k: os.path.expanduser(str(v).replace("{root}", str(team.root)).replace("{home}", str(team.root / "team")))
-                for k, v in team.m.get("env", {}).items()})
-    env.update(hang_settings(team.cfg))
+                for k, v in explicit.items()})
+    # [land]'s hang_min and hang_cpu_pct replace an inherited value but not one the team's [env] names itself.
+    env.update({k: v for k, v in hang_settings(team.cfg).items() if k not in explicit})
     if group:
         env["GROUP"] = env["CODETEAM_TEST_GROUP"] = group
     else:
@@ -1630,8 +1665,14 @@ def cleanup_landing(team: Team, rec: dict) -> None:
 
 
 def land_entry(team: Team, p: Path) -> int:
-    """Stage 3, under Lock: merge the checked tip without a worktree, then enqueue recheck on overlap or start review."""
+    """Stage 3, under Lock: refuse an entry missing Stage 2 fields with REFUSED and no git operations.
+    Otherwise merge the tip without a worktree; after landing, enqueue recheck on overlap or start review."""
     entry = json.loads(p.read_text())
+    if not entry_current(entry):
+        set_aside_entry(team, p)
+        print(f"{p.name}: a queue entry from before v5.2 (no wo/tip/base/zones); "
+              f"run land again for {', '.join(map(str, entry.get('wos') or []))}", file=sys.stderr)
+        return REFUSED
     rec = team.wo(entry["wo"])
     holders = integration_holders(team)
     if any(Path(h).resolve() != team.repo for h in holders):
@@ -2247,16 +2288,17 @@ def cmd_queue_run(team, a):
         with Lock(team):
             ready = next((p for p in entries(team) if not json.loads(p.read_text()).get("hold")), None)
             if ready:
-                land_entry(team, ready)
+                res = land_entry(team, ready)
         if a.once:
             return
-        if ready:
+        if ready and res != REFUSED:
             continue
         time.sleep(int(team.c("poll_s", 15)))
 
 
 def cmd_land_one(team, a):
     with Lock(team):
+        prune_queue(team)
         p = entry_path(team, a.wo) or die(f"{a.wo} is not queued")
         res = land_entry(team, p)
     sys.exit(res)

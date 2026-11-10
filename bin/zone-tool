@@ -1085,8 +1085,7 @@ def wait_seconds(text):
 
 
 def parse_submit(args):
-    """The options of `job submit`: its own (class, wait) and the zone-tool test options it passes on, kept in
-    the order given."""
+    """Parse `job submit` options, keeping the forwarded zone-tool test flags in the order given."""
     o = {"class": "dev", "wait": None, "flags": [], "key": "", "salt": "", "scope": None, "cached": False,
          "single": False, "cmd": None}
     it = iter(args)
@@ -1118,22 +1117,7 @@ def parse_submit(args):
     if not o["cmd"] or o["class"] not in CLASSES:
         usage_error("usage: zone-tool job submit --class land|full|post|pre|dev [--wait SECONDS|auto] [--key T] [--salt T] "
                     "[--scope DIR] [--timeout S] [--cached] [--single] -- <command>")
-    o["class"] = tree_class(o["class"])
     return o
-
-def tree_class(default="dev"):
-    """The build class the work order tree asks for (codeteam-land fixes-base writes codeteam-class in the tree's git
-    dir: the fix for a red integration builds ahead of dev). Only a dev request is raised; never raises."""
-    if default != "dev":
-        return default
-    try:
-        gd = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-dir"], capture_output=True, text=True,
-                            timeout=2)
-        c = (Path(gd.stdout.strip()) / "codeteam-class").read_text().strip() if gd.returncode == 0 else ""
-        return c if c in ("land", "full", "post", "pre") else default
-    except Exception:
-        return default
-
 
 
 def new_job(root, o):

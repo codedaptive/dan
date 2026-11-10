@@ -180,7 +180,7 @@ once the runner marks it running.
 |---|---|
 | `ticket` str | the job's id |
 | `kind` | `"run"` or `"slot"` |
-| `class` | `"full"`, `"post"`, `"pre"`, `"dev"` |
+| `class` | `"land"`, `"full"`, `"post"`, `"pre"`, `"dev"` |
 | `key` str | the record key (run); `"slot <tool>"` (slot) |
 | `command` [str] | argv: after `--` for a run job; `[tool, *args]` for a slot job |
 | `worktree` str or null | the git top level of the submitter's folder |
@@ -282,8 +282,8 @@ decision is seen at the next (one tick later).
 
 **`zone-tool job`** (run from inside a worktree):
 
-- `job submit --class full|post|pre|dev [--wait SECONDS] [--key T] [--salt T] [--scope DIR] [--timeout S] [--cached]
-  [--single] -- <command>`: queues `zone-tool test` with those options (default class `dev`; an unknown class exits 2).
+- `job submit [--class land|full|post|pre|dev] [--wait SECONDS|auto] [--key T] [--salt T] [--scope DIR] [--timeout S] [--cached]
+  [--single] -- <command>`: queues `zone-tool test` with those options (class as requested, default `dev`; an unknown class exits 2).
   Without `--wait` it prints the ticket alone on one line and exits 0. With `--cached` or `--single`, a record that
   answers is printed as `zone-tool test --cached` prints it, and no job is written (exit 0 without `--wait`; with it, 0 for
   a PASS and 1 otherwise). With `--single`, a queued or running job with the same worktree, key, salt and command answers

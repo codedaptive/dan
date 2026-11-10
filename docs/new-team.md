@@ -132,5 +132,6 @@ A new team starts on branch flow v5 (`docs/design/SPEC-branch-flow-v5.md`; as bu
 Run `codeteam-check-team <name>`: it checks every step above that a machine can check (build settings, ignores,
 make targets, the catalog install, skills, hooks, MCP, a designer, the plugin, the v5 hook, queue runner and
 full-suite tier) and lists what to fix. Then one work order end to end on a throwaway change: a lead in its own tree
-cut from integration, warm in seconds, `codeteam-land land`, the gate, Kong's verdict, the landing, the full suite
-green. Then remove `team/HALTED` and `codeteam2 up`.
+cut from integration, warm in seconds, units green (Stage 1), `codeteam-land land` (Stage 2 integration check in the
+tree), the landing runner's merge (Stage 3), review after landing, the full suite green. Then remove `team/HALTED` and
+`codeteam2 up`.
