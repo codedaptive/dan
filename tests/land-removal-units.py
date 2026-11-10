@@ -132,6 +132,7 @@ def test_alpha_suite_has_no_runtime_limit() -> None:
         team = SimpleNamespace(repo=Path("repo"), dir=Path(tmp), zones={})
         config = {"host": "alpha", "path": "clone", "suite": "tests", "toolchain": ["echo toolchain"]}
         with patch.object(cl, "git", return_value=SimpleNamespace(returncode=0)), \
+                patch.object(cl, "ensure_land_check", return_value=None, create=True), \
                 patch.object(cl, "toolchain_fp", return_value="fp"), \
                 patch.object(cl, "ssh", return_value=SimpleNamespace(stdout='{"hash":"hash","result":"pass"}')) as ssh:
             result = cl.alpha_check(team, config, "hash")
