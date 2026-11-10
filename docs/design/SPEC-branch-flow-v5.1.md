@@ -1,4 +1,4 @@
-# SPEC: branch flow v5.1, as built (2026-11-08, through D307 on 2026-11-10)
+# SPEC: branch flow v5.1, as built (2026-11-08, through D308 on 2026-11-10)
 
 What `codeteam-land` does today, on the eight teams. It replaces one of v5's rules, by Bob's decision: a work order waits for Kong's verdict only when it is one of
 the blocking kinds in §4 (review after landing, D272). Otherwise it replaces nothing in v5's rules. It writes down everything
@@ -65,7 +65,7 @@ fulcrum is not moved (Bob: later).
 | 5 | `verdict <wo> land|back --reason`, for a blocking work order only | Kong (and Perkins, `CODETEAM_SESSION=Perkins`) |
 | 6 | Its turn in the queue: the batch is stacked in the landing tree, one squash per work order, in queue order | tool |
 | 7 | The gate (§4), once on the batch | tool |
-| 8 | Pass: each squash goes onto integration with `Landed-By: codeteam land-one`, `refs/landed/<wo>`, a row in `landed.log`. For a blocking work order, a verdict stands while the work order's tip is the one reviewed, however far integration has moved; Kong re-reviews only a changed tip, and a change that no longer merges is sent back as a conflict (D302) | tool |
+| 8 | Pass: each squash goes onto integration with `Landed-By: codeteam land-one`, `refs/landed/<wo>`, a row in `landed.log`. For a blocking work order, Kong re-reviews only when integration moved on its files since the review, not counting the append-only logs in `UNION_LOGS` (D263; D302 withdrawn by D308) | tool |
 | 9 | The level each governed document the work order changed is owed is recorded (§7; nothing is written to the repo); the full suite on the new tip (§8); each reached zone that has a work order open is told, and no other (D253); the findings it fixes are closed; it joins its feature, and a feature now complete is sent for review after landing (§4) | tool |
 
 Exit codes: 2 conflict, 3 gate failed, 4 bounced back by Kong, 5 refused (walls, missing review, guard).
@@ -442,7 +442,7 @@ Lanes: `path`, `owns`, `test`. Elsewhere: `[root_links]`, `[env]`, `mode`, `base
 | a number heading two entries of a DECISIONS.md or RULINGS.md fails the gate, docs-only batches too | union keeps both, silently | 253, 255 |
 | moot's repo gate is push-checks b, c and d (Bob) | none until scoped (Bob, 11-07); b-d with f and g | 254 |
 | a red integration stops its queue, blames nobody, and lets only its fix land (Bob) | hold the queue by hand; bisect against integration on every failure; tell Bob too | 263 |
-| a review is not stale when only an append-only log moved | every landing resets every waiting review | 263 (replaced by 302) |
+| a review is not stale when only an append-only log moved | every landing resets every waiting review | 263 (restored by 308) |
 | below 150 GB of free disk the watchdog removes the build output of work order trees idle 30 minutes | a lower `idle_hours` alone; one shared target per lane | 267 |
 | a work order lands on the gate alone; Kong, Perkins and Nagatha review each feature after it lands and file fix-forward findings (Bob, five conditions) | Kong's verdict before every landing (v5) | 272 |
 | blocking before landing: interface or API change, a check that could not run, a contract file, a security path, a data format or migration | review everything after landing | 272 |
@@ -454,5 +454,5 @@ Lanes: `path`, `owns`, `test`. Elsewhere: `[root_links]`, `[env]`, `mode`, `base
 | the base branch may move to any commit already on integration; a queue entry that cannot land is removed or set aside and never stops the queue; the landing check asks for the unit group and `skip_tests` names folders that are no landing step | every commit on the way to base a landing; the runner dying on such an entry | 288 |
 | every codeteam launchd job, the landing runners among them, is `ProcessType Interactive` (Bob's lead, measured) | Standard (D250, D254); Standard with LegacyTimers | 294 |
 | `zone-tool test-one` passes `CODETEAM_TEST_GROUP` to the tests, and a non-unit value has its own record key and retry-guard group | one key term for both `GROUP` and `CODETEAM_TEST_GROUP`; mapping `GROUP` onto it in zone.mk; keeping every `CODETEAM_*` in test children | 299 |
-| a verdict stands while the work order's tip is the one reviewed, however far integration has moved (Bob: moot must catch up) | a verdict goes stale when integration moves on the order's files (D263) | 302 |
+| withdrawn (D308, Bob on Q-42; S-49): D302's verdict that stood for the reviewed tip. Back to D263: a verdict goes stale when integration moves on the order's files, append-only logs aside | keeping D302; a narrower rule for blocking files only (not wanted) | 308 |
 | document versions, dates and changelog entries are stamped once at `promote` from the levels landings recorded; the work order states its level (`Doc-Level`) | a docs work order after every landing (D304) | 307 |
