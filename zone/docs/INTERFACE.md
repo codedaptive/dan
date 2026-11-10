@@ -93,8 +93,64 @@ These fields belong to the test record, not the queue job:
 
 | field | meaning |
 |---|---|
-| `result` str | `PASS` (exit 0), `FAIL` (nonzero exit without an out-of-space match), `TIMEOUT` (time limit reached), or `BROKEN` (nonzero exit and output containing, case-insensitively, `no space left on device`, `database or disk is full`, or `out of space`, without a timeout). Only `PASS` and `FAIL` can answer `--cached` or `--single` |
-| `reason` str or null | `BROKEN`: `out of space: <first matching output line>`, stripped, cut to at most 200 characters around the matched phrase; null for other results. This is distinct from the queue job's `reason` |
+| `commit` str or null | Full HEAD commit SHA at the start of the run; null when there is no HEAD |
+| `clean` bool | At the start of the run, HEAD exists, no tracked path has staged or unstaged changes against HEAD, and there are no untracked non-ignored files except bookkeeping names `.test-record.json`, `.ledger.md`, `.ledger-closed`, `.comment-review` and names starting `.test-record`. `ZONE_HASH_IGNORE` does not exempt tracked changes or untracked files from this check |
+| `group` str | `CODETEAM_TEST_GROUP`, stripped; unset or empty means `unit` |
+| `result` str | `PASS` (exit 0), `FAIL` (nonzero exit without an out-of-space match), `HUNG` (the hang rule stopped the tree, exit 124), or `BROKEN` (nonzero exit and output containing, case-insensitively, `no space left on device`, `database or disk is full`, or `out of space`, unless HUNG). Only `PASS` and `FAIL` can answer `--cached` or `--single`; `test-status` treats every current non-PASS, including records with `TIMEOUT`, as a failure |
+| `reason` str or null | `HUNG`: a `hung:` reason naming silent seconds, CPU seconds and the threshold; `BROKEN`: `out of space: <first matching output line>`, stripped, cut to at most 200 characters around the matched phrase; null for other results. This is distinct from the queue job's `reason` |
+
+`--timeout N` and `--timeout=N` are accepted and ignored, with no effect since v5.2. There is no absolute runtime
+limit. The hang rule requires both no output line for at least the whole window and CPU used by the root and
+its descendants below the CPU threshold over that trailing window. HUNG takes precedence over an out-of-space
+signature. The tree receives TERM, then KILL if the root has not exited within 15 seconds. Stderr says
+`zone-test: HUNG: <reason>; stopped the run and every process under it`.
+
+The shared settings are `CODETEAM_HANG_WINDOW` (seconds, default `600`) and `CODETEAM_HANG_CPU_PCT` (percent of one CPU,
+default `1`). A missing, non-numeric, non-finite or non-positive value uses that setting's default. Both settings
+reach zone-tool under the runner through the submitted job's `env`.
+
+While `--single` waits for another run's lock, it prints
+`zone-test: a run is already going in this worktree; waiting for its result` at once, with repeats scheduled every
+`CODETEAM_HANG_WINDOW / 4` seconds using the job's environment settings. Waiting for the lock is not testing;
+these lines provide output for the runner's hang backstop while the caller waits.
+
+CPU samples include each live process's own and reaped-children CPU, so workers that start and exit between samples
+still count. A failed process listing, missing root or failed per-pid CPU read makes the sample unknown; an unknown
+sample in the trailing window prevents a hang decision, so a tree whose descendants keep exiting may be judged only
+once a whole window of known samples passes. No sample in the trailing window also prevents a hang decision: no evidence is not evidence of idleness. Output lines and CPU at or above the threshold prevent a hang decision;
+quieter or lower-CPU work can be judged hung. A descendant reparented out of the tree by a double fork to launchd
+takes its CPU with it, so that work is not observed.
+
+## bin/zone-tool commit-record: clean unit proof for a commit
+
+Usage: `zone-tool commit-record <commit> [--key K]`.
+
+Every finished `test` run with a commit appends one JSON line to
+`<git_dir(root)>/zone-test-commits.jsonl`, in this worktree's own git directory, not in the working tree or the
+common git directory of linked worktrees. Each line has `commit`, `clean`, `group`, `key`, `result`, `exit`, `time`
+and `record` (the record's file name). Results include PASS, FAIL, HUNG and BROKEN.
+
+A matching cached or single-run record also appends a line with `answered: true` when the tree is clean now and the
+record's group (missing means `unit`) equals the current group. This applies both to `test` and to `job submit`'s
+record-hit path. The line names the current commit and answer time, but carries the answering record's result and
+exit; the original run's commit, cleanliness and group fields in the record are not rewritten. The snapshot used
+for the existing cache lookup is reused. Cached answers, scope hits, `test-status` and `covered` keep their existing
+outputs and exits.
+
+The lookup resolves `<commit>` with `git rev-parse --verify <commit>^{commit}` and keeps log lines at that full SHA
+with `clean: true` and `group: "unit"`. With `--key K`, only that key counts; K is normalized as for `test --key`
+(`" ".join(K.split())`). File order decides the newest eligible line per key, not timestamps.
+
+- Exit 0 when every key's newest line is PASS; print the newest PASS.
+- Exit 1 when any key's newest line is non-PASS; print the newest non-PASS among those lines.
+- Both use one line: `<result> <time> commit=<sha> key=<key or "zone suite"> record=<file>`.
+- Exit 2 when no eligible line exists, or the commit does not resolve; print
+  `none: no clean unit-group record at <sha or the given text>`.
+- Bad usage exits 2 with `usage: zone-tool commit-record <commit> [--key K]` on stderr.
+
+Without `--key`, any key counts, including a filtered run. For proof of the zone's unit run, land must pass that
+run's key: zone-test-one's normalized `one <DIR> ...` key, or the zone suite's empty key (`--key ""`). A passing
+filtered run alone is not proof of the whole zone's unit run.
 
 ## The build queue: job files, the runner's state, and `zone-tool job` (settled S-16)
 
@@ -111,13 +167,13 @@ private (`.lock`, `.runner.lock`, `.<ticket>.json.tmp`). A reader of Q (the deck
 reads only `*.json` and skips names starting with `.` and `*.tmp`. The ticket is `YYYYmmdd-HHMMSS-` plus 6 hex digits.
 Beside Q: `queue.toml` (config), `queue-runner.json` (the runner's state, below), `queue-history.jsonl` (one line per
 finished run job: `hkey`, `class`, `cpu_seconds`, `wall_seconds`, `finished`; `hkey` is the job's `key`, or
-`"suite " + " ".join(command)` when the key is empty), `slot-timeout`, `buildq.log` (the runner log).
+`"suite " + " ".join(command)` when the key is empty), `buildq.log` (the runner log).
 
 **Writing.** A job file is written atomically (a temporary `.<ticket>.json.tmp`, then `os.replace`), mode 0600. Every
 read-modify-write of a job file holds `flock(Q/.lock)` (LOCK_EX), briefly: never across a wait or a build. Readers take
 no lock. The runner holds `flock(Q/.runner.lock)` for its whole life: a free lock means no runner.
 
-**Job file.** Times are epoch seconds. A run job is `zone-tool test`; a slot job is a build that `codeteam-slot` will exec
+**Job file.** Times are epoch seconds except `stopped`, which uses monotonic seconds for signal escalation. A run job is `zone-tool test`; a slot job is a build that `codeteam-slot` will exec
 once the runner marks it running.
 
 | field | meaning |
@@ -144,26 +200,37 @@ once the runner marks it running.
 | `tool` str | run: absolute path of the `zone-tool` that submitted; slot: the wrapped tool's name |
 | `record_mtime` float or null | run: the record's mtime just before the start (null if none); a record counts as this run's only when it is newer |
 | `exit` int or null | the process's exit; null for a slot job and for an adopted job that ended without one |
-| `result` str or null | the record's `result` (`PASS`, `FAIL`, `TIMEOUT`, `BROKEN`). `BROKEN` denotes an out-of-space phrase match as described above; it never answers `--cached` |
-| `reason` str or null | why `broken`, `"fallback: ..."` when the submitter ran it itself, `"over slot-timeout"` |
+| `result` str or null | the record's `result` (`PASS`, `FAIL`, `HUNG`, `BROKEN`; existing `TIMEOUT` records still read). `BROKEN` denotes an out-of-space phrase match as described above; it never answers `--cached` |
+| `reason` str or null | why `broken`, `"fallback: ..."` when the submitter ran it itself, or `"hung: ..."` for a run job the backstop stopped |
 | `fallback` bool | the submitter ran it itself because the queue was unavailable |
 | `answered` bool | only on a `done` run job that `zone-tool test` answered from an existing record instead of running (`--cached` or `--single` found one): true. Its `result` and `exit` are that record's, and the history gets no line |
-| `stopped` float | only after a slot-timeout stop: when SIGTERM was sent (SIGKILL follows 10 s later) |
+| `stopped` float | only after a hung run job's stop: monotonic seconds when SIGTERM was sent (SIGKILL follows on a later decision at least 10 s later) |
 
 States. A submitter writes `queued`. The runner marks `running` (a run job gets its `pid` a moment later), then `done`
 or `broken`. A submitter or `codeteam-slot` that cannot get a runner marks its own job `running` with `fallback: true`
 only while it is still `queued` (a compare-and-swap under `Q/.lock`), runs the work itself, and marks `done` at the end.
 `broken` means the job cannot finish: pid null while running; a run job, one the runner started or one it adopted after a
 restart, whose process is gone without a fresh record (the record's mtime not newer than `record_mtime`; reason
-`process gone without a fresh record`), whatever the exit code; an adopted run job still alive past its timeout plus 900 s;
+`process gone without a fresh record`), whatever the exit code; a run job stopped by the hang backstop whose process is gone (with its `hung:` reason);
 a queued slot job whose submitter is gone; or a start that failed. The one exception to the record rule is a job `zone-test`
-answered from an existing record: the runner reads the first line of the job's log (the second when the first is
-`--single`'s `zone-test: a run is already going in this worktree; waiting for its result`; no later line counts, so the
-test's own output cannot claim it), and that line matching
+answered from an existing record: the runner skips any number of leading
+`--single` wait lines (`zone-test: a run is already going in this worktree; waiting for its result`) in the job's log,
+with each read capped at 512 characters. The first other line decides; no later line counts, so the test's own
+output cannot claim it. That line matching
 `^zone-test: (PASS|FAIL|TIMEOUT) at \d\d:\d\d already recorded` (what `zone-tool test --cached` and `--single` print on a
 hit, an exact one or one that restamped the record), together with a record that exists and says PASS or FAIL, makes the
 job `done` with that record's result and exit, `answered: true`, and no history line. The line is checked first, so a
-restamped (fresh) record is answered too. A restart settles every job from the files alone; none runs twice.
+restamped (fresh) record is answered too. A run job stopped by the backstop stays broken even if a record exists.
+A restart settles every job from the files alone; none runs twice.
+
+**Hang backstop.** The runner judges a run job using the shared hang settings from the job's submitted `env` only,
+the environment handed to the child; the runner's own environment does not supply missing settings.
+Each ticket's in-memory watch starts at its first observation and uses twice `CODETEAM_HANG_WINDOW`, so
+zone-tool's own watchdog gets the first chance to record HUNG. Log size growth counts as output; CPU sampling uses
+one process table per decision for all running run jobs, excluding the runner and its subtree. Only a silent,
+low-CPU window stops a run job, with TERM then KILL after 10 seconds on a later decision. A restarted runner starts
+a fresh watch window. Slot jobs are never killed: their output is not visible to the runner, so it cannot prove
+silence under the full hang rule. A slot job settles done only when its pid is gone or no longer runs its tool.
 
 **Retention.** The runner removes a `done` or `broken` job and its `.log` once `finished` is older than `retention_hours`
 (24).
@@ -186,7 +253,8 @@ still `queued`, and a job the runner already started is the runner's (it is neve
 `zone-tool` and `codeteam-slot` run `/bin/launchctl kickstart gui/<uid>/com.bob.codeteam-buildq`. launchd starts the
 runner in its own scheduling context, outside the client's process tree and throttled context (Q-31, swift-host-slowdown).
 `zone-tool` waits for the lock and a fresh heartbeat; `codeteam-slot` waits for the lock. The runner never signals itself
-or its ancestors, and does not descend through itself, when it stops a job's tree (slot-timeout).
+or its intermediate ancestors, and does not descend through itself, when it stops a hung run job's tree. The job's
+own pid is signaled even if it is an ancestor; a signal to a parent does not reach its children.
 
 Without `CODETEAM_BUILDQ_LAUNCH`, kickstart is sent only if the queue's realpath is `BUILDQ_LIVE_QUEUE`,
 `/Users/bob/devlop/codeteam/run/queue`, the queue served by the installed job. For any other queue, including a worktree's

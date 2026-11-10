@@ -21,7 +21,15 @@ waits until the job is done (gates and scripts); `CLASS=full|post|pre|dev` picks
 PASS and fails ("Error 1") for a test that ran and failed. If the queue is unavailable, the test runs in the foreground and stderr says so.
 
 The queue's shell tests under `zone/tests/` use scratch queues, runners (or fake ones) and repos; they do not touch the
-live `run/queue`. `zone/tests/test_buildq_launch.py` is a pytest unit test of both clients' exact kickstart command,
+live `run/queue`. `zone/tests/test_hang_rule.py` checks the hang window, output, strict CPU threshold, unknown samples,
+short-lived workers, settings, CPU-time parsing, tree exclusions and the wait loop with fake processes, clocks and
+CPU readers; it makes no real waits. `zone/tests/test_commit_record.py` checks clean-commit unit proof, dirty tracked
+and untracked files, failed results, per-key newest results, group filtering and cached answers at a new commit;
+these unit cases use scratch git repos and stub test commands, with no real waits (v52-zone Ruling 1).
+`zone/tests/test_buildq_hang.py` checks the run-job backstop's doubled window, busy CPU, log growth, unknown samples,
+fresh watches after restart, slot jobs never being killed and spawn not adding a time limit, using fake CPU samples
+and signals with no real clock waits.
+`zone/tests/test_buildq_launch.py` is a pytest unit test of both clients' exact kickstart command,
 the live-queue, other-queue and override branches, and the not-loaded and other-failure messages. Tests that start scratch
 runners set `CODETEAM_BUILDQ_LAUNCH` to `zone/tests/fake-launchctl`, which receives the kickstart arguments and starts
 `$CODETEAM_BUILDQ` in the background (default `<repo>/bin/codeteam-buildq`), or exits 113 with `Could not find service`
@@ -29,13 +37,12 @@ when it is not executable. Nothing on the queue path (the runner, `zone-tool job
 PATH it gives them, as a guard, so no test can reach the real one.
 `buildq-sched.sh` (order, budget, cost, load, swap, warm lock, the `hold` field, modes, a malformed config or job file,
 `env` kept in every state, a too-big number in queue.toml, a child that leaves no fresh record or answers from a record,
-fifty finished files), `buildq-restart.sh` (a dead runner, adopted and broken jobs, pruning, slot-timeout including
-`test-without-building`, a timeout on a build that started the runner, adopted jobs answered from a record, `env` kept in every
-state), `buildq-plist.sh` (the launchd
+fifty finished files), `buildq-restart.sh` (20 checks across nine scenarios: a dead runner, adopted and broken jobs,
+slot liveness, pruning, adopted jobs answered from a record and `env` kept in every state), `buildq-plist.sh` (the launchd
 file), `buildq-e2e.sh` (the real runner with `zone-tool job` and `codeteam-slot`), `zone-job.sh` and `zone-job-mk.sh`
 (the verbs and the make targets), `slot-queue.sh` and `slot-record.sh` (`codeteam-slot`), `warm-lock-record.sh` (the warm lock record).
 
-Integration group. The following cases run only with `CODETEAM_TEST_GROUP=integration` (D281), because they wait on a runner, process, clock or detached warm, or depend on a case that does: `buildq-e2e.sh` cases 1-6, `slot-record.sh` cases 1-4, `zone-test-enospc.sh` case 5, `slot-queue.sh` cases 1-6, 8-10, 12 and 14-18, `warm-lock-record.sh` checks 1-3, `zone-job.sh` case 30, and all of `zone-test-one.sh`. The unit run prints a `skip` line for each listed case or check, except `zone-test-one.sh`, which prints one for the whole file. Run one file with `CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/<file>`.
+Integration group. The following cases run only with `CODETEAM_TEST_GROUP=integration` (D281), because they wait on a runner, process, clock or detached warm, or depend on a case that does: `buildq-e2e.sh` cases 1-6, `slot-record.sh` cases 1-4, `zone-test-enospc.sh` case 5 (HUNG wins over an out-of-space signature with a silent sleeping child), `slot-queue.sh` cases 1-6, 8-10, 12 and 14-18, `warm-lock-record.sh` checks 1-3, `zone-job.sh` case 30, and all of `zone-test-one.sh`. The unit run prints a `skip` line for each listed case or check, except `zone-test-one.sh`, which prints one for the whole file. Run one file with `CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/<file>`.
 
 For race reproduction, `BUILDQ_RESTART_PS_DELAY` delays runner `ps` calls in `buildq-restart.sh`; `ZONE_JOB_RUNNER_DELAY` delays fake runner startup in `zone-job.sh`; `WARM_LOCK_HOOK_DELAY` delays the seed-index call after warm launch in `warm-lock-record.sh` (all in seconds). The warm-lock test clears inherited `CODETEAM_*` and other session settings, isolates HOME and Git config, and checks for its per-run names in the live repo.
 

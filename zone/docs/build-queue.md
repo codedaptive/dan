@@ -1,6 +1,6 @@
 # The build queue (settled S-16, REQUEST #1189)
 
-Spec: `design/Designer-Codeteam/specs/SPEC-build-queue-2026-11-03.md`. The interface (job file, verbs, exit codes,
+Spec: `team-codeteam/design/Designer-Codeteam/specs/SPEC-build-queue-2026-11-03.md` (outside this repo). The interface (job file, verbs, exit codes,
 environment knobs) is in `INTERFACE.md`; this file holds the lane's working notes: what the queue is and how to install it.
 
 The decisions made without Bob are decisions 134-160 in v2/DECISIONS.md, and the acceptance results, the R-6 proof and the read-once timings are in v2/RESULTS.md (build queue).
@@ -9,15 +9,15 @@ The decisions made without Bob are decisions 134-160 in v2/DECISIONS.md, and the
 
 One runner, `bin/codeteam-buildq`, decides which build or test starts. Every `make zone-test`, `make zone-test-one`
 (through `zone-tool job submit`) and every gated `swift`, `cargo` or `xcodebuild` call (through `bin/codeteam-slot`) is a
-job file in `run/queue/`. A submitter gets a ticket at once and waits in bounded steps, so a shell command's time limit
-never covers time in the queue. The runner starts a run job as a detached `zone-tool test` (own session, its class's nice: `land` 0, `full` 2, `pre` and `post` 5, `dev` 10, never below
+job file in `run/queue/`. A submitter gets a ticket at once and waits in bounded steps, so it can stop waiting while the
+job remains queued or running. The runner starts a run job as a detached `zone-tool test` (own session, its class's nice: `land` 0, `full` 2, `pre` and `post` 5, `dev` 10, never below
 the runner's own; the
 submitter's environment, its output to `Q/<ticket>.log`), and marks a slot job `running` so the waiting `codeteam-slot`
 execs its tool.
 
 - **Budget.** CPU units, 6 by default. A job's cost is its expected CPU share (cpu seconds over wall seconds of its last
   5 runs, 1 to the budget; 1 with no history, 4 for a `full` job; `slot_cost` (1) for a slot job).
-- **Classes**, in start order: `full` (guaranteed 1, ceiling 1), `post` (1, 2), `pre` (1, 2), `dev` (1, no ceiling). A job
+- **Classes**, in start order: `land` (guaranteed 2, no ceiling), `full` (1, 1), `post` (1, 2), `pre` (1, 2), `dev` (1, no ceiling). A job
   may start when its class is under its guaranteed share, or when the budget has room for its cost plus what the other
   classes' waiting jobs reserve, and its class is under its ceiling. Inside a class the next job is the oldest of the team
   whose last start in that class is least recent (round-robin by team).
@@ -26,7 +26,15 @@ execs its tool.
 - **Restart.** The runner settles every job from the files alone: its own children by `Popen.poll`, adopted ones by pid and
   the record's mtime. A run job (its own child or an adopted one) whose process is gone without a fresh record, newer
   than `record_mtime`, is `broken` ("process gone without a fresh record"), whatever its exit code; none runs twice. The
-  one exception is a job `zone-test` answered from an existing record (decision 159 in v2/DECISIONS.md): `done`, `answered: true`.
+  exception to the fresh-record rule is a job `zone-test` answered from an existing record (decision 159 in v2/DECISIONS.md): `done`, `answered: true`.
+  A run job stopped by the runner's hang backstop settles `broken` with its `hung:` reason when its process is gone.
+- **Hang backstop.** The runner judges a run job using the shared `CODETEAM_HANG_WINDOW` and `CODETEAM_HANG_CPU_PCT`
+  settings from the job's submitted `env` only, the environment handed to the child; the runner's own environment
+  does not supply missing settings. The runner requires both no growth in the job's log
+  and tree CPU below the threshold over twice the configured window, giving zone-tool's own watchdog the first
+  chance to write HUNG. Each ticket's watch starts at its first observation; a restart starts a fresh window.
+  One process table is shared by the run jobs at each decision, excluding the runner and its subtree from CPU.
+  A hung tree gets TERM, then KILL after 10 seconds on a later decision if still alive.
 - **The environment.** A run job carries the submitter's whole environment (`env`) for the life of its file, in every
   state (queued, running, done or broken). The runner starts the child with it.
 - **One read per decision.** A decision lists and reads Q once and updates that snapshot as it writes (decision 160 in v2/DECISIONS.md).
@@ -45,14 +53,21 @@ execs its tool.
 - **Starting the runner.** When no runner holds the queue lock, the clients request a start. For the live queue they run
   `/bin/launchctl kickstart gui/<uid>/com.bob.codeteam-buildq`. launchd starts the runner outside the client's process tree
   and throttled scheduling context (Q-31, swift-host-slowdown). `zone-tool` waits for the lock and a fresh heartbeat;
-  `codeteam-slot` waits for the lock. The runner never signals itself or its ancestors (decision 155 in v2/DECISIONS.md).
+  `codeteam-slot` waits for the lock. The tree walk never signals the runner or its intermediate ancestors and does
+  not descend through the runner. The job's own pid is signaled even if it is an ancestor, since a signal to a parent
+  does not reach its children (decision 155 in v2/DECISIONS.md).
   Without `CODETEAM_BUILDQ_LAUNCH`, the clients send kickstart only for the realpath of `BUILDQ_LIVE_QUEUE`,
   `/Users/bob/devlop/codeteam/run/queue`; for other queues they start nothing and name both queues and the override in the
   reason. Submitters fall back with `build queue unavailable` on stderr; `job wait` does not run the test. The override
   selects a launchctl substitute for any queue; see `INTERFACE.md` for the test seam and errors.
 
 Files: Q is `run/queue/` (0700, its files 0600); `run/queue.toml` (config, read at every decision), `run/queue-runner.json` (the runner's
-heartbeat and state), `run/queue-history.jsonl`, `run/slot-timeout`, `run/buildq.log`.
+heartbeat and state), `run/queue-history.jsonl`, `run/buildq.log`.
+
+**Known limit.** The runner cannot see a slot job's output because `codeteam-slot` execs the tool on the caller's
+own stdout. Under the spec's rule (no output AND under 1% CPU), the runner therefore never kills a slot job. A hung
+direct `swift test` or `cargo test` holds its slot until someone stops it. Zone-tool runs, which Stage 1 and land's
+jobs use, are under the full rule in zone-tool and the runner's backstop on run jobs.
 
 ## Install (Bob, not run here)
 
@@ -64,6 +79,3 @@ unloads it, stopping the runner.
 The repo's `share/codeteam-buildq.plist` matches the installed job: the same label, keys and values;
 `plutil -convert json` of the two files gives the same dict. Without the installed job, a start reports that it is not
 loaded and a build or test falls back to running locally. A waiter finding the runner dead attempts to start it again.
-
-Copy nothing else: `run/slot-timeout` stays where it is, because Q's parent is `run`. The runner enforces that file (decision
-147 in v2/DECISIONS.md); `reap_slots` was removed from `bin/codeteam` (patrol-await, decision 199 in v2/DECISIONS.md).
