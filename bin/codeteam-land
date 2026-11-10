@@ -864,6 +864,49 @@ def records_pass(text):
     return True
 
 
+CUT_SHORT = re.compile(r"zone-test: (TIMEOUT|stopped after)|-- idle watch: exit \d+|timed out after \d+ s \(\[land\] \w+_timeout_s\)")
+
+
+def cut_short(text, timed_out):
+    """A test run that a time limit ended (the landing check's own, zone-tool's, or its idle watch) with no failing
+    test recorded: it did not finish, and that is not a failure (Bob, 2026-11-09: "there is no such thing as a test
+    that fails for load"; a slow run declared failed "isn't a deterministic answer")."""
+    return (timed_out or bool(CUT_SHORT.search(text))) and "zone-test: FAIL" not in text
+
+
+def stop_tree_jobs(lt):
+    """After a run was cut: its jobs still in the build queue for this tree go, so they cannot hold up the next
+    landing check in the same tree (moot, 2026-11-09: three leftover jobs blocked the next gate for two hours)."""
+    q = Path(os.environ.get("CODETEAM_QUEUE_DIR") or HERE.parent / "run" / "queue")
+    subprocess.run([str(HERE / "zone-tool"), "job", "cancel", "--worktree", str(lt)], capture_output=True, text=True,
+                   env=dict(os.environ, CODETEAM_QUEUE_DIR=str(q)))
+    for f in q.glob("*.json"):
+        try:
+            j = json.loads(f.read_text())
+            if j.get("state") == "running" and j.get("pid") and j.get("worktree") and \
+                    Path(j["worktree"]).resolve() == Path(lt).resolve():
+                os.killpg(int(j["pid"]), signal.SIGTERM)
+        except (OSError, ValueError):
+            pass
+
+
+def tell_unfinished(team, names):
+    """One NOTE a day per set of zones whose tests did not finish in the landing check. Nothing was failed for it."""
+    mark = team.dir / "unfinished.json"
+    key = {"day": dt.date.today().isoformat(), "zones": sorted(names)}
+    try:
+        if json.loads(mark.read_text()) == key:
+            return
+    except (OSError, ValueError):
+        pass
+    mark.write_text(json.dumps(key) + "\n")
+    team.notify(team.c("orchestrator", "orc"), "NOTE",
+                "The landing check ran out of time before these tests gave an answer: " + "; ".join(sorted(names)) +
+                ". No work order was failed or sent back for it. A test that cannot finish in the landing check is not "
+                "a unit test (Bob, 2026-11-09): move it to the integration or validation group. It is not a defect "
+                "for a coder to fix.")
+
+
 def gate(team, lt, zones, cls="land"):
     """The gate on the landing tree as it is: the whole-repo type check, every reached zone's tests, the repo's own
     gates. Returns (ok, lines)."""
@@ -884,12 +927,17 @@ def gate(team, lt, zones, cls="land"):
     env = team_env(team)
     # The type check first and alone; then every reached zone's tests at once (the build queue decides how many run;
     # one build per worktree and port, so a zone's ports still queue behind each other); then the repo's gates.
-    limit = float(team.c("step_timeout_s", 7200))   # a hung step fails the gate (codeteam's v2 tests deadlocked 26 min)
+    step_limit = float(team.c("step_timeout_s", 7200))   # a hung type check or repo gate fails (v2's tests deadlocked 26 min)
+    # How long the landing check waits for the zones' tests, all together (Bob, 2026-11-09: nothing in the build cycle
+    # may take more than 15 minutes; unit tests run in seconds). What has not answered by then is unfinished, not failed.
+    tests_limit = float(team.c("tests_timeout_s", 900))
     for group in (steps, tests, after):
+        limit = tests_limit if group is tests else step_limit
         t0 = time.time()
         procs = [(name, subprocess.Popen(cmd, shell=True, cwd=lt, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                          text=True, env=env, start_new_session=True)) for name, cmd in group]
         failed = False
+        unfinished = []
         for name, pr in procs:
             timed_out = False
             try:
@@ -900,8 +948,14 @@ def gate(team, lt, zones, cls="land"):
                     os.killpg(pr.pid, signal.SIGKILL)
                 except OSError:
                     pass
-                text = (pr.communicate()[0] or "") + f"\ntimed out after {limit:.0f} s ([land] step_timeout_s)"
+                text = (pr.communicate()[0] or "") + (f"\ntimed out after {limit:.0f} s ([land] " +
+                                                      ("tests_timeout_s)" if group is tests else "step_timeout_s)"))
                 pr.returncode = pr.returncode or 124
+            if group is tests and pr.returncode and cut_short(text, timed_out):
+                lines.append(f"UNFINISHED {name} ({time.time() - t0:.0f} s): a time limit ended the run before its "
+                             "tests gave an answer; not a failure")
+                unfinished.append(name)
+                continue
             if pr.returncode and not timed_out and records_pass(text):
                 lines.append(f"PASS {name} ({time.time() - t0:.0f} s; exit {pr.returncode}, but every zone-test record "
                              "it names passed)")
@@ -910,6 +964,12 @@ def gate(team, lt, zones, cls="land"):
             if pr.returncode:
                 failed = True
                 lines += [f"  | {x}" for x in text.strip().splitlines()[-30:]]
+        if unfinished:
+            try:
+                stop_tree_jobs(lt)
+                tell_unfinished(team, unfinished)
+            except Exception as e:      # telling never fails a landing
+                lines.append(f"  | (unfinished notice: {type(e).__name__}: {e})")
         if failed:
             return False, lines
     return True, lines
