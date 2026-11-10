@@ -18,9 +18,9 @@ Landing sets (decision 319, S-57):
   8. A repo with tests/integration: Stage 2 runs it, through a throwaway build queue, under the integration group.
   9. A set reaching zones A and B compiles both in the first member's tree, one after the other: both checks pass
      and neither fails on zone-tool's guard file.
-Full run and Stage 4 recovery (decision 320):
- 10. A local validate clone whose installed land-check is the v5.1 copy (five arguments): `alpha-run` reinstalls
-     it from this codeteam-land and the full run passes, where the stale copy recorded "toolchain".
+Stage 6 and Stage 4 recovery (decisions 320, 323):
+ 10. A local validate clone whose installed land-check is the v5.1 copy (five arguments): `validate-run --once`
+     reinstalls it from this codeteam-land and the Stage 6 run passes, where the stale copy recorded "toolchain".
  11. A reused land/itest worktree with a tracked file a test changed and an untracked file where M has one:
      `recheck-run --once` recovers with the forced checkout, runs the recheck at M, and untracked build output stays.
  12. Both checkouts fail (index.lock held): the result is recorded with checkout "failed", the orchestrator is told
@@ -35,9 +35,10 @@ Stage 5, Kong's review of each landed work order (decision 322, R-22):
      Kong says `reviewed o1`, the next REQUEST names o2 before o3, in landing order.
  16. A team whose first Stage 5 hand-off comes from a recheck: the cut-over lands just before that landing, so its
      work order is asked for, not passed as "landed before the cut-over".
- 17. `promote` refuses while a finding is open, naming it, and leaves main where it was; with the finding dropped the
-     same promote moves main to the passing hash.
-Joins: codeteam-land's Stages 2 to 4 and the full run with git, zone-tool, land-check, the build queue runner and
+ 17. With a finding open, Stage 6 validates nothing and `promote` refuses, naming it (R-22); main stays where it
+     was. With the finding dropped, `promote` still refuses until Stage 6 has passed, and one `validate-run --once`
+     validates the reviewed landing and Stage 7 moves main to it (decision 323).
+Joins: codeteam-land's Stages 2 to 7 with git, zone-tool, land-check, the build queue runner and
 the hang rule.
 Skipped unless CODETEAM_TEST_GROUP=integration. Nothing outside a temp folder is touched (HOME is the temp folder's);
 no live team is told."""
@@ -107,8 +108,12 @@ bob_notify = "true"
     def land(self, *args, session=None):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("CODETEAM_", "HERDR_"))}
         env["GATE_LOG"] = str(self.w / "gate.log")
-        # A landing starts alpha-run, whose land-check keeps its log under $HOME/land-check-logs: keep it here.
+        # Stage 6's land-check keeps its log under $HOME/land-check-logs: keep it here.
         env["HOME"] = str(self.w / "home")
+        # With no ~/.gitconfig under that HOME, git 2.56 refuses the set merge without an identity.
+        for k, v in (("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@t"), ("GIT_COMMITTER_NAME", "t"),
+                     ("GIT_COMMITTER_EMAIL", "t@t")):
+            env.setdefault(k, v)
         if session:
             env["CODETEAM_SESSION"] = session        # finding, reviewed and promote say who asks
         return subprocess.run([LAND, str(self.w / "team.toml"), *args], capture_output=True, text=True, env=env)
@@ -415,9 +420,9 @@ def test_a_set_reaching_two_zones_compiles_both_in_one_tree(tmp_path):
     assert len(t.queued()) == 1
 
 
-# ---------------------------------------------------------------- full run and Stage 4 recovery (decision 320)
+# ---------------------------------------------------------------- Stage 6 and Stage 4 recovery (decisions 320, 323)
 
-def test_a_stale_land_check_is_reinstalled_before_the_full_run(tmp_path):
+def test_a_stale_land_check_is_reinstalled_before_the_stage6_run(tmp_path):
     t = Throwaway(tmp_path)
     clone = tmp_path / "validate"
     with open(tmp_path / "team.toml", "a") as f:
@@ -429,12 +434,11 @@ def test_a_stale_land_check_is_reinstalled_before_the_full_run(tmp_path):
     v52 = "h=$1; suite=$2; fp_cmd=$3; want=$4"
     assert v52 in fresh
     installed.write_text(fresh.replace(v52, "h=$1; suite=$2; limit=$3; fp_cmd=$4; want=$5"))   # the Nov 8 copies
-    h = sh("git rev-parse integration", t.repo).strip()
-    (t.w / "team" / "land" / "alpha-latest").write_text(h + "\n")
-    r = t.land("alpha-run")
+    h = sh("git rev-parse integration", t.repo).strip()     # nothing has landed: the tip is the reviewed commit
+    r = t.land("validate-run", "--once")
     assert r.returncode == 0 and "Traceback" not in r.stderr, r.stdout + r.stderr
-    rows = [json.loads(line) for line in (t.w / "team" / "land" / "results.jsonl").read_text().splitlines()]
-    assert [(row["hash"], row["result"]) for row in rows] == [(h, "pass")], rows
+    rows = [json.loads(line) for line in (t.w / "team" / "land" / "validation-results.jsonl").read_text().splitlines()]
+    assert [(row["commit"], row["result"]) for row in rows] == [(h, "pass")], rows
     assert installed.read_text() == fresh
 
 
@@ -608,7 +612,7 @@ def test_promote_refuses_while_a_finding_is_open(tmp_path):
     with open(tmp_path / "team.toml", "a") as f:
         f.write(f'[land.validate]\nlocal = true\npath = "{tmp_path / "validate"}"\nsuite = "true"\n'
                 'toolchain = ["true"]\n')
-    r = t.land("alpha-install")                           # the validate clone the full run uses
+    r = t.land("alpha-install")                           # the validate clone Stage 6 uses
     assert r.returncode == 0, r.stdout + r.stderr
     t.cut("A", "p1")
     t.edit("p1", "A/value", "4")
@@ -616,25 +620,29 @@ def test_promote_refuses_while_a_finding_is_open(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     t.land("queue-run", "--once")
     h = sh("git rev-parse integration", t.repo).strip()
-    results = t.w / "team" / "land" / "results.jsonl"
-    deadline = time.monotonic() + 120                     # the landing started alpha-run; it holds alpha.lock
-    while not (results.exists() and h in results.read_text()) and time.monotonic() < deadline:
-        time.sleep(0.5)
-    assert [(json.loads(line)["hash"], json.loads(line)["result"]) for line in results.read_text().splitlines()] \
-        == [(h, "pass")]
-    t.land("queue-run", "--once")                        # its housekeeping marks the passing run green
-    assert h in (t.w / "team" / "land" / "green").read_text().split()
+    r = t.land("reviewed", "p1", session="Kong")         # Stage 6 validates only what Stage 5 has reviewed
+    assert r.returncode == 0, r.stdout + r.stderr
     r = t.land("finding", "p1", "--wo", "p1", "--zone", "A", "--where", "A/value:1", "--severity", "3",
                "--kind", "test", "--what", "an open finding", session="Nagatha")
     assert r.returncode == 0, r.stdout + r.stderr
     fid = r.stdout.strip().splitlines()[-1]
     main = sh("git rev-parse main", t.repo).strip()
+    assert main != h
+    validation = t.w / "team" / "land" / "validation-results.jsonl"
+    r = t.land("validate-run", "--once")
+    assert r.returncode == 0 and "Traceback" not in r.stderr, r.stdout + r.stderr
+    assert not validation.exists() or not validation.read_text().strip()   # an open finding holds Stage 6
     r = t.land("promote", session="orc")
     assert r.returncode != 0, r.stdout + r.stderr
     assert "R-22" in r.stderr and fid in r.stderr, r.stderr
     assert sh("git rev-parse main", t.repo).strip() == main
     r = t.land("finding-drop", fid, "--reason", "settled in the test", session="orc")
     assert r.returncode == 0, r.stdout + r.stderr
-    r = t.land("promote", session="orc")
-    assert r.returncode == 0, r.stdout + r.stderr
+    r = t.land("promote", session="orc")                  # no passing Stage 6 run yet: Stage 7 has nothing to take
+    assert r.returncode != 0 and "Stage 6" in r.stderr, r.stdout + r.stderr
+    assert sh("git rev-parse main", t.repo).strip() == main
+    r = t.land("validate-run", "--once")                  # Stage 6 passes at h, and Stage 7 runs on the pass
+    assert r.returncode == 0 and "Traceback" not in r.stderr, r.stdout + r.stderr
+    rows = [json.loads(line) for line in validation.read_text().splitlines()]
+    assert [(row["commit"], row["result"]) for row in rows] == [(h, "pass")], rows
     assert sh("git rev-parse main", t.repo).strip() == h
