@@ -269,6 +269,19 @@ def test_recheck_one_open_add_close():
             assert cl.find_finding(team, "feature#1")["reason"] == "verified"
 
 
+def test_recheck_close_records_full_closing_commit():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        finding = {"id": "feat#1", "state": "open", "by": "recheck", "test": "a", "Ms": ["11111111111111111111"]}
+        (team.dir / "findings").mkdir(exist_ok=True)
+        cl.save_findings(team, "feat", [finding])
+        cl.apply_recheck_findings(team, {"M": "abcdef0123456789abcd"}, {}, [{"name": "a", "result": "pass"}], "t2")
+        finding = cl.find_finding(team, "feat#1")
+        assert finding.get("closed_at") == "abcdef0123456789abcd"
+        assert (finding["state"], finding["closed"], finding["fixed_by"], finding["reason"]) == (
+            "closed", "t2", None, "passes at M abcdef0123")
+
+
 def test_recheck_one_compile_failure_skips_tests():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))

@@ -49,6 +49,7 @@ from pathlib import Path
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager, nullcontext
+from functools import cache
 from itertools import count
 
 HERE = Path(__file__).resolve().parent
@@ -2825,7 +2826,8 @@ def apply_recheck_findings(team: Team, row: dict, rec: dict, tests: list[dict], 
                 save_findings(team, feature, items)
     # update_finding takes its own lock; do not nest it under FindingsLock.
     for fid in changes["close"]:
-        update_finding(team, fid, state="closed", closed=when, fixed_by=None, reason=f"passes at M {row['M'][:10]}")
+        update_finding(team, fid, state="closed", closed=when, fixed_by=None, closed_at=row["M"],
+                       reason=f"passes at M {row['M'][:10]}")
 
 
 def complete_recheck(team: Team, row: dict, when: str) -> None:
@@ -3314,7 +3316,7 @@ def last_validated(rows: list[dict]) -> str | None:
 
 
 def stage6_target(team: Team) -> str | None:
-    if open_fixes(team) or pending_recheck(read_recheck(team)) is not None:
+    if pending_recheck(read_recheck(team)) is not None:
         return None
     last = last_validated(validation_rows(team))
 
@@ -3406,7 +3408,7 @@ def apply_validation_findings(team: Team, C: str, tests: list[dict], when: str) 
                 save_findings(team, feature, items)
     # update_finding acquires its own lock.
     for fid in changes["close"]:
-        update_finding(team, fid, state="closed", closed=when, fixed_by=None,
+        update_finding(team, fid, state="closed", closed=when, fixed_by=None, closed_at=C,
                        reason=f"passes in validation at C {C[:10]}")
 
 
@@ -3553,6 +3555,13 @@ def latest_passing(rows: list[dict]) -> str | None:
     return None
 
 
+def landed_hashes(team: Team) -> dict[str, str]:
+    """Map every member of a landed set to its landing commit."""
+    path = team.dir / "landed.log"
+    rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()] if path.exists() else []
+    return {wo: row["hash"] for row in rows if row.get("hash") for wo in row["wos"]}
+
+
 def landings(team: Team) -> list[tuple[str, str, str | None]]:
     """Landed work orders in landing order: [(hash, wo, zone)]."""
     p = team.dir / "landed.log"
@@ -3614,7 +3623,7 @@ def cmd_alpha_bisect(team: Team, args) -> None:
 
 
 def open_fixes(team: Team) -> list[str]:
-    """Open findings of every severity, for Stage 6 selection and the Stage 7 gate."""
+    """Open findings of every severity, for the Stage 7 gate only."""
     return open_fix_ids(all_findings(team))
 
 
@@ -3627,6 +3636,43 @@ def refuse_open_fixes(team: Team) -> None:
     if fixes:
         raise PromotionRefused(f"R-22: no promote while findings are open: {', '.join(fixes)}. "
                                "Close them by landing a work order with land --fixes <id>, or finding-drop <id> --reason <why>.")
+
+
+def closing_commit(finding: dict, landed: dict[str, str]) -> str | None:
+    if finding.get("fixed_by"):
+        return landed.get(finding["fixed_by"])
+    if finding.get("closed_at"):
+        return finding["closed_at"]
+    if match := re.match(r"passes (?:in validation at C|at M) ([0-9a-fA-F]+)\b", finding.get("reason") or ""):
+        return match[1]
+    return None
+
+
+def predates_fixes(C: str, findings: Iterable[dict], landed: dict[str, str],
+                  is_ancestor: Callable[[str, str], bool]) -> list[str]:
+    blocked = []
+    for finding in findings:
+        if finding["state"] != "closed":
+            continue
+        closing = closing_commit(finding, landed)
+        if closing is not None and is_ancestor(closing, C):
+            continue
+        # An unknown work-order landing cannot prove its defect is absent from C.
+        if (any(wo not in landed or is_ancestor(landed[wo], C) for wo in finding.get("wos", []))
+                or any(is_ancestor(commit, C) for commit in finding.get("commits", []) + finding.get("Ms", []))):
+            blocked.append(finding["id"])
+    return blocked
+
+
+def ancestry(team: Team) -> Callable[[str, str], bool]:
+    @cache
+    def is_ancestor(a: str, b: str) -> bool:
+        result = git(team.repo, "merge-base", "--is-ancestor", a, b, check=False)
+        if result.returncode not in (0, 1):
+            raise PromotionRefused(f"cannot determine git ancestry of {a} and {b} (exit {result.returncode})")
+        return result.returncode == 0
+
+    return is_ancestor
 
 
 def promotion_stamp(team: Team, h: str, base: str) -> None:
@@ -3649,6 +3695,9 @@ def stage7(team: Team, C: str) -> str:
     refuse_open_fixes(team)
     if not stage6_passed(validation_rows(team), C):
         raise PromotionRefused(f"{C} has no passing Stage 6 validation; every test must pass")
+    if blocked := predates_fixes(C, all_findings(team), landed_hashes(team), ancestry(team)):
+        raise PromotionRefused(f"R-24: {C} predates the closing commit of findings: {', '.join(blocked)}. "
+                               "Promote a later commit once it passes Stage 6.")
     if git(team.repo, "merge-base", "--is-ancestor", C, team.integration, check=False).returncode:
         raise PromotionRefused(f"{C[:10]} is not on {team.integration}")
     base = team.m.get("base", "main")
