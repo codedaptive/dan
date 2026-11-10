@@ -12,7 +12,7 @@ if str(ROOT) not in sys.path:
 
 # Mark cases that start processes, wait on real time, or open network sockets as integration tests so the default
 # group avoids those external dependencies. The marker skips them unless CODETEAM_TEST_GROUP=integration is in
-# pytest's environment; zone-tool test-one strips that variable from its environment.
+# pytest's environment; zone-tool test-one passes that variable through to the tests it runs.
 _integration_only = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
     reason="integration group only (D281); run with CODETEAM_TEST_GROUP=integration",

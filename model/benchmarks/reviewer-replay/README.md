@@ -351,7 +351,7 @@ folders are under the denied home folder, and the profile refuses a connection t
 ```
 
 With `CODETEAM_TEST_GROUP` unset, the command runs the default unit group. To include integration cases, set
-`CODETEAM_TEST_GROUP=integration` in pytest's environment; `zone-tool test-one` strips that variable from its environment.
+`CODETEAM_TEST_GROUP=integration` in pytest's environment; `zone-tool test-one` passes that variable through to the tests it runs.
 
 Across both groups, the tests cover case and answer loading (including the real case files), the clone and leak check on a fixture repo,
 the time cap, the fingerprint, the R5 model lines, the path rewrite, the sandbox profile (real `sandbox-exec` probes:
