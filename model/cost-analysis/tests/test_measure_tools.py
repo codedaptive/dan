@@ -13,6 +13,12 @@ import sys
 
 import pytest
 
+# Real processes belong in the integration group.
+integration = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP") != "integration",
+    reason="integration: real process; set CODETEAM_TEST_GROUP=integration",
+)
+
 ZONE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORKTREE = os.path.dirname(os.path.dirname(ZONE))
 CALIBRATE = os.path.join(ZONE, "calibrate.py")
@@ -70,6 +76,7 @@ def test_call_usd_unpriced_model_is_none(normcost2):
     assert normcost2.call_usd("mystery-model-9", {"input_tokens": 1_000_000}) is None
 
 
+@integration
 def test_isolated_import_from_any_cwd_writes_no_output(tmp_path):
     # Importing calibrate reads slices.csv (load_slices at import); the import must not write normcost2.out.
     # -I drops cwd and PYTHON* env from sys.path; HOME=tmp_path means no transcripts exist to scan.
@@ -119,6 +126,7 @@ def test_calibrate_load_slices_has_open_rework_row(calibrate):
     assert rows[0][2] == 1e18
 
 
+@integration
 @pytest.mark.parametrize("name,ignored", [
     ("normcost2.out", True),
     ("calibration.csv", True),

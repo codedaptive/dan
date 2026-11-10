@@ -17,6 +17,12 @@ import time
 
 import pytest
 
+# The real clock belongs in the integration group.
+integration = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP") != "integration",
+    reason="integration: real clock; set CODETEAM_TEST_GROUP=integration",
+)
+
 ZONE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NORMCOST2 = os.path.join(ZONE, "normcost2.py")
 C_NAME = "C full Opus (23:34-07:55)"
@@ -368,6 +374,7 @@ def test_v10_d_end_from_env(nc):
     assert nc.d_end({"NORMCOST2_D_END": "2026-10-29T23:10"}) == nc.T("2026-10-29T23:10")
 
 
+@integration
 def test_v10_d_end_defaults_to_now(nc):
     assert abs(nc.d_end({}) - time.time()) < 5
 

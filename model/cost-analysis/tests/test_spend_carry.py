@@ -17,6 +17,12 @@ import sys
 
 import pytest
 
+# Real processes belong in the integration group.
+integration = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP") != "integration",
+    reason="integration: real process; set CODETEAM_TEST_GROUP=integration",
+)
+
 ZONE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SPEND_PATH = os.path.join(ZONE, "spend.py")
 AGG_PATH = os.path.join(ZONE, "agg.py")
@@ -114,6 +120,7 @@ def test_fam_lives_in_prices():
     assert prices.fam("deepseek-flash") is None
 
 
+@integration
 def test_modules_load_in_isolated_mode(tmp_path):
     # -I drops the script's directory and cwd from sys.path, so each module must add its own
     # directory before it imports prices.
