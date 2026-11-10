@@ -1501,7 +1501,12 @@ def after_landing(team, recs):
     for r in recs:
         for fid in r.get("fixes") or []:
             update_finding(team, fid, state="closed", fixed_by=r["wo"], closed=now())
-    hand_to_review(team, recs)
+    # Stage 5 bookkeeping must not stop feature rounds.
+    try:
+        hand_to_review(team, recs)
+    except Exception as ex:
+        team.log({"time": now(), "wos": [r["wo"] for r in recs],
+                  "review_handoff_error": f"{type(ex).__name__}: {ex}"})
     if not ra(team)["enabled"]:
         return
     for r in recs:

@@ -86,10 +86,31 @@ def test_own_changes_and_request_text():
     items = [{"wo": "w1", "zone": "A", "feature": "feat", "landed_commit": "0123456789abcdef", "base": "base"}]
     text = cl.review_request_text("manifest", "/repo", items)
     for part in ("Stage 5 review, in landing order (1 work order)", "1. w1 (zone A, feature feat, landed 0123456789)",
-                 "log --no-merges -p base..refs/landed/w1", "finding", "--wo", "--zone",
-                 "changelog/<wo>.md", "reviewed <wo>"):
+                 "log --no-merges -p base..refs/landed/w1",
+                 "codeteam-land manifest finding <feature> --wo <wo> --zone <zone> --where <file:line> "
+                 "--severity 1|2|3 --kind <kind> --what <text> [--belongs <where it belongs>]",
+                 "changelog/<wo>.md", "codeteam-land manifest reviewed <wo>"):
         assert part in text, part
     assert " show " not in text
+
+
+def test_first_handoff_records_cutover_before_its_landing():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        ancestry = {("parent-hash", "parent-hash")}
+
+        def git(repo, command, flag, ancestor, descendant, check):
+            assert repo == team.repo and command == "merge-base" and flag == "--is-ancestor" and check is False
+            return SimpleNamespace(returncode=0 if (ancestor, descendant) in ancestry else 1)
+
+        def out(repo, command, revision):
+            assert repo == team.repo and command == "rev-parse" and revision == "w1-hash^1"
+            return "parent-hash"
+
+        with patch.object(cl, "git", side_effect=git), patch.object(cl, "out", side_effect=out):
+            cl.hand_to_review(team, [rec("w1", "2026-01-01")])
+        assert json.loads((team.dir / "reviews" / "cutover.json").read_text())["commit"] == "parent-hash"
+        assert (review(team, "w1")["state"], review(team, "w1")["by"]) == ("pending", None)
 
 
 def test_handoff_set_outstanding_and_next_request():
@@ -116,6 +137,20 @@ def test_handoff_set_outstanding_and_next_request():
             assert json.loads((team.dir / "reviews" / "request.json").read_text())["wos"] == ["w3"]
             cl.hand_to_review(team, [rec("w1", "2026-01-01")])
             assert review(team, "w1")["state"] == "reviewed"
+
+
+def test_stage5_error_does_not_skip_feature_rounds():
+    team = SimpleNamespace(cfg={"review_after": {"enabled": True}}, log=Mock())
+    record = {"wo": "api", "zone": "A", "landed_commit": "landed-hash"}
+    with patch.object(cl, "hand_to_review", side_effect=ValueError("handoff failed")), \
+            patch.object(cl, "load_feature", return_value={"feature": "api", "landed": []}), \
+            patch.object(cl, "save_feature") as save, patch.object(cl, "features_due") as due, \
+            patch.object(cl, "now", return_value="landed-time"):
+        cl.after_landing(team, [record])
+    assert save.call_args.args[1]["landed"] == [{"wo": "api", "zone": "A", "hash": "landed-hash",
+                                                 "time": "landed-time", "review": "after"}]
+    due.assert_called_once_with(team)
+    assert "review_handoff_error" in team.log.call_args.args[0]
 
 
 def test_after_landing_hands_off_when_feature_reviews_disabled():
