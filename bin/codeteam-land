@@ -5,8 +5,8 @@ A zone receives other zones' work through integration. Current unit records sati
 non-docs-only sets compile, run repo unit tests, then run integration tests combined in the first work order tree
 before they queue. The runner lands one checked entry at a time, merging its members in order before moving
 integration once. Stage 7 restarts changed loops and requests runner exits between whole stage jobs when this
-program's own checkout is promoted. Build-queue restarts hold new Stage 2, 4 and local 6 runs until admitted runs
-and their queued jobs finish.
+program's own checkout is promoted. A pending build-queue restart holds new Stage 2, 4 and local 6 runs while
+admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, while Stage 4 and local 6 skip ticks.
 
   codeteam-land MANIFEST wo-cut ZONE WO          a work order tree from integration's tip (warm build clone)
   codeteam-land MANIFEST wo-pull WO              merge integration into the work order tree (exit 2: conflict)
@@ -940,7 +940,7 @@ def check_combined_members(team: Team, members: list[tuple[dict, bool]], base: s
 def cmd_land(team, a):
     """Stage 2: check each member's units, merge integration once, check the combined set and queue its own tips.
 
-    An all-docs set skips unit, compile and integration tests; duplicate ruling numbers are still checked.
+    A pending build-queue restart delays admission. All-docs sets skip tests but still check duplicate rulings.
     The first branch keeps only its own work and integration, not the other members' commits.
     """
     if a.untested:
@@ -1603,7 +1603,7 @@ def cmd_handoff(team: Team, a) -> None:
 
 
 def after_landing(team, recs):
-    """Close fixed findings and hand off to Stage 5; if enabled, record features and start eligible rounds."""
+    """Close fixed findings; attempt Stage 5 hand-off and, if enabled, record features and start eligible rounds."""
     for r in recs:
         for fid in r.get("fixes") or []:
             update_finding(team, fid, state="closed", fixed_by=r["wo"], closed=now())
@@ -1972,7 +1972,7 @@ def apply_kong_lines(tree: Path, edits: list[tuple]) -> None:
 
 
 def kong_changelog(team, name, wos):
-    """Queue a docs work order for available Kong lines whose docs-pass entries can be updated."""
+    """For a pre-cut-over feature round, queue a docs work order for available Kong lines with docs-pass entries."""
     edits = kong_changelog_edits(team, wos)
     if not edits:
         return None
