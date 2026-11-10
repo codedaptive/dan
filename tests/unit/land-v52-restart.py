@@ -437,9 +437,8 @@ def assert_after_promote_no_loop_note(listing):
         recipient, kind, text = team.notify.call_args.args
         assert err.getvalue() == text + "\n"
         assert (recipient, kind) == ("Skippy", "NOTE")
-        assert "0123456789" in text and "codeteam2 loop" in text
-        assert ("no codeteam2 loop" in text.lower() or "no running codeteam2 loop" in text.lower()
-                or "not found" in text.lower() or "not restarted" in text.lower())
+        assert text == ("codeteam2 loops not restarted at 0123456789: ps listed no codeteam2 run loop for any team; "
+                        "check the loops and restart them by hand")
         kill.assert_not_called()
         assert not any("ensure-loop" in call.args[0] for call in run.call_args_list)
 
