@@ -70,7 +70,6 @@ local = true
 path = "{W / 'validate'}"
 suite = "test $(cat A/value) -lt 50"
 toolchain = ["echo same"]
-timeout_s = 60
 ''')
 land("install-hook")
 t("alpha-install for a local validate tier creates its clone", land("alpha-install").returncode == 0 and
@@ -81,7 +80,7 @@ print("== a lab team lands on base, in its base checkout")
 tree = Path(land("wo-cut", "A", "w1").stdout.strip())
 (tree / "A" / "value").write_text("2\n")
 sh("git add -A && git -c user.email=t@t -c user.name=l commit -qm w1", cwd=tree)
-land("land", "w1"); land("verdict", "w1", "land", env={"CODETEAM_SESSION": "Kong"})
+land("land", "w1")
 land("queue-run", "--once")
 t("main moved by fast-forward and the base checkout's files follow", sh("git show main:A/value").stdout.strip() == "2"
   and (REPO / "A" / "value").read_text().strip() == "2", sh("git log --oneline -2").stdout)

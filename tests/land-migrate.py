@@ -90,7 +90,6 @@ host = "local"
 path = "{ALPHA}"
 suite = "true"
 toolchain = ["echo same"]
-timeout_s = 60
 ''')
 land("install-hook"); land("alpha-install")
 
@@ -142,8 +141,7 @@ r = land("migrate", "retire")
 t("retire keeps every stash as an archived ref first", sh("git rev-parse -q --verify refs/archive/v2/stash/0", check=False).returncode == 0, r.stdout)
 t("retire removes the lane and exchange worktrees and archives their branches", r.returncode == 0 and
   not LA.exists() and not EX.exists() and sh("git rev-parse -q --verify refs/archive/v2/lane/B", check=False).returncode == 0)
-land("verdict", "v2-B", "land", "--reason", "migrated", env={"CODETEAM_SESSION": "Kong"})
-land("land", "v2-B"); land("verdict", "v2-B", "land", env={"CODETEAM_SESSION": "Kong"})
+land("land", "v2-B")
 land("queue-run", "--once")
 t("the migrated work order lands like any other", sh("git show integration:B/notes", check=False).stdout.strip() == "unpushed")
 
