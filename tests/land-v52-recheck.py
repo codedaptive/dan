@@ -167,9 +167,13 @@ def test_itest_checkout_present_keeps_outputs():
 
 def test_recheck_steps_only_type_check_and_integration():
     team, tree = Mock(), Path("tree")
-    with patch.object(cl, "compile_steps", return_value=[("type check", "check"), ("repo gates", "gates")]), \
-            patch.object(cl, "zone_tests", side_effect=[[('tests A', 'a')], [('tests B', 'b')]]) as tests:
-        assert cl.recheck_steps(team, tree, ["A", "B"]) == ([('type check', 'check')], [('tests A', 'a'), ('tests B', 'b')])
+    team.c.side_effect = lambda key, default: default
+    with patch.object(cl, "compile_steps", return_value=[("compile A (a)", "check"), ("repo gates", "gates")]) as compile_, \
+            patch.object(cl, "zone_tests", side_effect=[[('tests A', 'a')], [('tests B', 'b')]]) as tests, \
+            patch.object(cl, "repo_integration_steps", return_value=[('integration tests (tests/integration)', 'repo')], create=True):
+        assert cl.recheck_steps(team, tree, ["A", "B"]) == ([('compile A (a)', 'check')],
+            [('tests A', 'a'), ('tests B', 'b'), ('integration tests (tests/integration)', 'repo')])
+    compile_.assert_called_once_with(team, tree, ["A", "B"])
     assert tests.call_args_list == [call(team, tree, "A", "land", group="integration"), call(team, tree, "B", "land", group="integration")]
 
 

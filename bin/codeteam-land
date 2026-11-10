@@ -2,11 +2,12 @@
 """codeteam-land: work order queue, landing checks and review after landing.
 
 A zone receives other zones' work through integration. Current unit records satisfy the unit check;
-integration tests run in the work order tree before it queues. The runner merges one checked tip at a time.
+integration tests run with each set combined in its first work order tree before it queues. The runner lands
+one checked entry at a time, merging its members in order before moving integration once.
 
   codeteam-land MANIFEST wo-cut ZONE WO          a work order tree from integration's tip (warm build clone)
   codeteam-land MANIFEST wo-pull WO              merge integration into the work order tree (exit 2: conflict)
-  codeteam-land MANIFEST land WO                 check against integration, then queue the tested tip
+  codeteam-land MANIFEST land WO [--with WO2 ...] check against integration, then queue the tested set
   codeteam-land MANIFEST queue                   what waits and since when
   codeteam-land MANIFEST queue-run [--once]      land oldest unheld entries, one at a time
   codeteam-land MANIFEST recheck-run [--once]    recheck overlapping landings in landing order
@@ -203,9 +204,36 @@ def units_pass(codes: Iterable[int]) -> bool:
     return all(code == 0 for code in codes)
 
 
-def queue_entry(wo: str, tip: str, base: str, zones: Iterable[str], queued: str) -> dict:
-    return {"wos": [wo], "wo": wo, "tip": tip, "base": base, "zones": sorted(zones),
-            "queued": queued, "state": "waiting"}
+def queue_entry(wo: str, tip: str, base: str, zones: Iterable[str], queued: str,
+                members: list[tuple[str, str]] | None = None) -> dict:
+    entry = {"wos": [wo], "wo": wo, "tip": tip, "base": base, "zones": sorted(zones),
+             "queued": queued, "state": "waiting"}
+    if members is not None and len(members) > 1:
+        entry.update(wos=[w for w, _ in members], tips=[[w, t] for w, t in members])
+    return entry
+
+
+def entry_members(entry: dict) -> list[tuple[str, str]]:
+    return [(w, t) for w, t in entry["tips"]] if "tips" in entry else [(entry["wo"], entry["tip"])]
+
+
+def units_to_rerun(zone_dirs: dict[str, list[str]], members: list[tuple[str, list[str]]]) -> list[str]:
+    zones = []
+    for zone, files in members:
+        if zone not in zones and touches_zone(zone_dirs, files, zone):
+            zones.append(zone)
+    return zones
+
+
+def merge_chain(old: str, members: list[tuple[str, str]], merge_one) -> tuple[list[tuple[str, str]], list[str], str | None]:
+    commits = []
+    for wo, tip in members:
+        commit, files = merge_one(old, wo, tip)
+        if commit is None:
+            return [], files, wo
+        commits.append((wo, commit))
+        old = commit
+    return commits, [], None
 
 
 def landing_message(wo: str, zone: str, log_text: str) -> str:
@@ -635,7 +663,8 @@ def prune_queue(team):
     """Try to remove landed-only entries and set aside entries with missing records or unchecked tips.
     A copy left when land-next renames an entry during landing can otherwise stop queue-run on every pass.
     Try to notify the orchestrator about missing records and send one note for unchecked entries moved aside.
-    If an unchecked entry cannot be moved, it stays queued and queue-run refuses it on each pass."""
+    If an unchecked entry cannot be moved, the queue stops behind it: queue-run takes the oldest unheld entry,
+    land_entry refuses it, and every pass takes the same entry again."""
     unchecked = []
     for p in entries(team):
         unchecked.extend(prune_entry(team, p))
@@ -721,13 +750,41 @@ def test_units(team: Team, rec: dict) -> None:
         sys.exit(GATE)
 
 
-def compile_steps(team: Team, tree: str | Path) -> list[tuple[str, str]]:
+def make_has_check(returncode: int, stderr: str) -> bool:
+    return returncode == 0 or "No rule to make target" not in stderr
+
+
+def has_zone_check(check_cmd: str, make_check: bool) -> bool:
+    return bool(check_cmd) or make_check
+
+
+def zone_check_steps(zone_dirs: dict[str, list[str]], zones: Iterable[str], zone_tool: str,
+                     check_cmd: str) -> list[tuple[str, str]]:
+    steps, emitted = [], set()
+    for zone in zones:
+        for folder in zone_dirs.get(zone, []):
+            if folder in emitted:
+                continue
+            emitted.add(folder)
+            steps.append((f"compile {zone} ({folder})",
+                          f"ZONE_CHECK=1 ZONE_CHECK_CMD={shlex.quote(check_cmd)} "
+                          f"{shlex.quote(zone_tool)} check {shlex.quote(folder)}"))
+    return steps
+
+
+def compile_steps(team: Team, tree: str | Path, zones: Iterable[str]) -> list[tuple[str, str]]:
     steps = []
     check = team.c("check", None)
-    if check is None:
-        check = default_check(tree)
-    if check:
-        steps.append(("type check", check))
+    if check != "":
+        check_cmd = os.path.expanduser(str(team.m.get("env", {}).get("ZONE_CHECK_CMD", ""))
+                                       .replace("{root}", str(team.root)).replace("{home}", str(team.root / "team")))
+        dry = run(tree, "make", "-n", "--no-print-directory", "check", check=False)
+        if has_zone_check(check_cmd, make_has_check(dry.returncode, dry.stderr)):
+            steps.extend(zone_check_steps(team.zones, zones, str(HERE / "zone-tool"), check_cmd))
+        else:
+            check = default_check(tree) if check is None else check
+            if check:
+                steps.append(("type check", check))
     gates = team.c("gates", None)
     if gates is None and run(tree, "make", "-n", "check-gates", check=False).returncode == 0:
         gates = "make --no-print-directory check-gates BASE={integration}"
@@ -736,19 +793,38 @@ def compile_steps(team: Team, tree: str | Path) -> list[tuple[str, str]]:
     return steps
 
 
+def repo_integration_steps(tree: str | Path, folder: str, cls: str, zone_tool: str) -> list[tuple[str, str]]:
+    path = Path(tree) / folder
+    if not path.is_dir():
+        return []
+    scripts = sorted(p.name for p in [*path.glob("*.py"), *path.glob("*.sh")] if p.is_file())
+    if not scripts:
+        return []
+    if any(fnmatch.fnmatch(name, "test_*.py") or fnmatch.fnmatch(name, "*_test.py") for name in scripts):
+        inner = f"python3 -m pytest -q {shlex.quote(folder)}"
+    else:
+        inner = " && ".join(f"{'python3' if name.endswith('.py') else 'sh'} {shlex.quote(str(Path(folder) / name))}"
+                            for name in scripts)
+    return [(f"integration tests ({folder})", f"{shlex.quote(zone_tool)} job submit --class {cls} --wait 0 --key "
+             f"{shlex.quote(f'repo {folder} test-group=integration')} -- sh -c {shlex.quote(inner)}")]
+
+
 def check_integration(team: Team, rec: dict, only_docs: bool) -> list[str]:
     dup = duplicate_rulings(rec["tree"])
     if dup:
         die(f"FAIL numbered entry used twice: {', '.join(dup)} (R-21)", GATE)
     if only_docs:
         return []
-    ok, lines = run_steps(rec["tree"], compile_steps(team, rec["tree"]), team_env(team, "integration"))
+    zones = reach(team, rec["tree"], rec["files"])
+    ok, lines = run_steps(rec["tree"], compile_steps(team, rec["tree"], zones), team_env(team, "integration"),
+                          concurrent=False)
     print("\n".join(lines))
     if not ok:
         sys.exit(GATE)
-    zones = reach(team, rec["tree"], rec["files"])
-    ok, lines = run_steps(rec["tree"], [step for z in zones for step in
-                          zone_tests(team, rec["tree"], z, "land", group="integration")], team_env(team, "integration"))
+    tests = [step for z in zones for step in zone_tests(team, rec["tree"], z, "land", group="integration")]
+    tests.extend(repo_integration_steps(rec["tree"], team.c("integration_tests", "tests/integration"),
+                                        "land", str(HERE / "zone-tool")))
+    ok, lines = run_steps(rec["tree"], tests, team_env(team, "integration"))
     print("\n".join(lines))
     if not ok:
         sys.exit(GATE)
@@ -775,42 +851,88 @@ def queue_notices(team: Team, rec: dict, a) -> None:
         rec.setdefault("doc_level", []).append({"level": a.doc_level, "doc": getattr(a, "doc", None)})
 
 
-def cmd_land(team, a):
-    """Stage 2: check unit evidence, merge integration, rerun units if its changes touch the zone, then check and queue.
+def checked_members(team: Team, names: list[str]) -> list[tuple[dict, bool]]:
+    if len(set(names)) != len(names):
+        die("a work order occurs more than once in the landing set")
+    for wo in names:
+        if entry_path(team, wo):
+            die(f"{wo} is already queued")
+    members = []
+    for wo in names:
+        rec = team.wo(wo)
+        only_docs = docs_only(check_work_order(team, rec), team.c("docs_only_suffixes", [".md"]))
+        if not only_docs and not current_units(team, Path(rec["tree"]), rec["zone"]):
+            test_units(team, rec)
+        members.append((rec, only_docs))
+    return members
 
-    Docs-only changes skip unit, compile and integration tests; duplicate ruling numbers are still checked.
-    """
-    if a.untested:
-        die("there is no --untested: the landing tool tests every landing")
-    if a.with_:
-        die("--with is not in branch flow v5.2")
-    if entry_path(team, a.wo):
-        die(f"{a.wo} is already queued")
-    rec = team.wo(a.wo)
-    only_docs = docs_only(check_work_order(team, rec), team.c("docs_only_suffixes", [".md"]))
-    if not only_docs and not current_units(team, Path(rec["tree"]), rec["zone"]):
-        test_units(team, rec)
+
+def merge_checked_base(team: Team, rec: dict, base: str, only_docs: bool) -> None:
     before = out(rec["tree"], "rev-parse", "HEAD")
-    base = out(team.repo, "rev-parse", team.integration)
     merged = git(rec["tree"], "merge", "--no-edit", base, check=False)
     if merged.returncode:
-        print(f"{a.wo}: merging {team.integration} conflicts in:\n"
+        print(f"{rec['wo']}: merging {team.integration} conflicts in:\n"
               f"{out(rec['tree'], 'diff', '--name-only', '--diff-filter=U')}\nResolve and commit, then run land again.")
         sys.exit(CONFLICT)
-    rec["base"] = base
     if not only_docs and touches_zone(team.zones,
             out(rec["tree"], "diff", "--name-only", before, "HEAD").splitlines(), rec["zone"]):
         test_units(team, rec)
-    rec["files"] = changed_files(rec["tree"], base)
-    rec["zones"] = check_integration(team, rec, only_docs)
-    rec["reach"] = reach(team, rec["tree"], rec["files"])
-    rec["tip"] = out(rec["tree"], "rev-parse", "HEAD")
-    rec["queued"] = now()
-    queue_notices(team, rec, a)
-    team.save_wo(rec)
-    entry = queue_entry(a.wo, rec["tip"], base, rec["zones"], rec["queued"])
+
+
+def merge_set_tips(tree: str | Path, members: list[tuple[dict, bool]]) -> None:
+    git(tree, "checkout", "-q", "--detach", members[0][0]["tip"])
+    for rec, _ in members[1:]:
+        merged = git(tree, "merge", "--no-edit", rec["tip"], check=False)
+        if merged.returncode:
+            files = out(tree, "diff", "--name-only", "--diff-filter=U")
+            git(tree, "merge", "--abort")
+            print(f"{rec['wo']}: combining the landing set conflicts in:\n{files}")
+            sys.exit(CONFLICT)
+
+
+def check_combined_members(team: Team, members: list[tuple[dict, bool]], base: str) -> tuple[list[str], list[str]]:
+    first = members[0][0]
+    tree = first["tree"]
+    is_set = len(members) > 1
+    try:
+        if is_set:
+            merge_set_tips(tree, members)
+            rerun = units_to_rerun(team.zones, [(rec["zone"], out(tree, "diff", "--name-only", rec["tip"], "HEAD")
+                                                .splitlines()) for rec, docs in members if not docs])
+            for zone in rerun:
+                test_units(team, dict(first, zone=zone))
+        combined = dict(first, files=changed_files(tree, base))
+        zones = check_integration(team, combined, all(docs for _, docs in members))
+        return zones, reach(team, tree, combined["files"])
+    finally:
+        if is_set:
+            git(tree, "checkout", "-q", first["branch"])
+
+
+def cmd_land(team, a):
+    """Stage 2: check each member's units, merge integration once, check the combined set and queue its own tips.
+
+    An all-docs set skips unit, compile and integration tests; duplicate ruling numbers are still checked.
+    The first branch keeps only its own work and integration, not the other members' commits.
+    """
+    if a.untested:
+        die("there is no --untested: the landing tool tests every landing")
+    names = [a.wo, *(a.with_ or [])]
+    members = checked_members(team, names)
+    base = out(team.repo, "rev-parse", team.integration)
+    merge_checked_base(team, members[0][0], base, members[0][1])
+    for rec, _ in members:
+        rec.update(base=base, tip=out(rec["tree"], "rev-parse", "HEAD"), files=changed_files(rec["tree"], base))
+    zones, reached = check_combined_members(team, members, base)
+    queued = now()
+    for rec, _ in members:
+        rec.update(zones=zones, reach=reached, queued=queued, set=names)
+        queue_notices(team, rec, a)
+        team.save_wo(rec)
+    first = members[0][0]
+    entry = queue_entry(a.wo, first["tip"], base, zones, queued, [(rec["wo"], rec["tip"]) for rec, _ in members])
     (team.dir / "queue" / f"{time.strftime('%Y%m%d-%H%M%S')}-{a.wo}.json").write_text(json.dumps(entry, indent=1) + "\n")
-    print(f"queued {a.wo}; reach: {', '.join(rec['reach'])}; integration check passed; reviewed after landing")
+    print(f"queued {', '.join(names)}; reach: {', '.join(reached)}; integration check passed; reviewed after landing")
 
 
 def cmd_queue(team, a):
@@ -1007,13 +1129,14 @@ def step_outcome(rc: int, text: str) -> str:
     return "PASS" if rc == 0 or records_pass(text) else "FAIL"
 
 
-def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, str]) -> list[dict]:
-    """Start all steps, then drain outputs concurrently and time each through its output closing."""
+def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, str], *,
+                 concurrent: bool = True) -> list[dict]:
+    """Run every step, concurrently by default, and time each through its output closing."""
     if not steps:
         return []
-    procs = [(name, time.time(), subprocess.Popen(cmd, shell=True, cwd=tree, stdout=subprocess.PIPE,
+    procs = ((name, time.time(), subprocess.Popen(cmd, shell=True, cwd=tree, stdout=subprocess.PIPE,
                                                 stderr=subprocess.STDOUT, text=True, env=env,
-                                                start_new_session=True)) for name, cmd in steps]
+                                                start_new_session=True)) for name, cmd in steps)
 
     def finish(job):
         name, started, pr = job
@@ -1022,14 +1145,20 @@ def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, 
         return {"name": name, "outcome": step_outcome(pr.returncode, text), "seconds": seconds,
                 "tail": text.splitlines()[-30:]}
 
+    # Compile batches run serially: zone-tool check saves one guard file per tree with a fixed temp name,
+    # so two checks in the same tree race.
+    if not concurrent:
+        return [finish(proc) for proc in procs]
+    procs = list(procs)
     # A slow first step must not delay reading or timing the other steps.
     with ThreadPoolExecutor(max_workers=len(procs)) as pool:
         return list(pool.map(finish, procs))
 
 
-def run_steps(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, str]) -> tuple[bool, list[str]]:
-    """Wait without a time limit; bare or reason-bearing zone-test: HUNG lines fail the batch."""
-    results = step_results(tree, steps, env)
+def run_steps(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, str], *,
+              concurrent: bool = True) -> tuple[bool, list[str]]:
+    """Run every step without a time limit, concurrently by default; zone-test: HUNG lines fail the batch."""
+    results = step_results(tree, steps, env, concurrent=concurrent)
     lines = []
     for result in results:
         lines.append(f"{result['outcome']} {result['name']} ({result['seconds']:.0f} s)")
@@ -1590,15 +1719,16 @@ def cmd_layers(team, a):
     sys.exit(1 if found else 0)
 
 
-def landing_conflict(team: Team, p: Path, rec: dict, files: list[str]) -> int:
+def landing_conflict(team: Team, p: Path, recs: list[dict], files: list[str]) -> int:
     p.unlink()
-    rec.pop("queued", None)
-    team.save_wo(rec)
-    (team.dir / "wo" / f"{rec['wo']}.bounce.txt").write_text("\n".join(files) + "\n")
-    team.notify(f"Coord-{rec['zone']}", "NOTE", f"{rec['wo']} did not land: conflict in " + ", ".join(files) +
-                ". Resolve in the work order tree, then run land again.")
-    team.log({"time": now(), "wos": [rec["wo"]], "result": "conflict"})
-    print(f"{rec['wo']}: conflict in " + ", ".join(files))
+    for rec in recs:
+        rec.pop("queued", None)
+        team.save_wo(rec)
+        (team.dir / "wo" / f"{rec['wo']}.bounce.txt").write_text("\n".join(files) + "\n")
+        team.notify(f"Coord-{rec['zone']}", "NOTE", f"{rec['wo']} did not land: conflict in " + ", ".join(files) +
+                    ". Resolve in the work order tree, then run land again.")
+    team.log({"time": now(), "wos": [rec["wo"] for rec in recs], "result": "conflict"})
+    print(f"{', '.join(rec['wo'] for rec in recs)}: conflict in " + ", ".join(files))
     return CONFLICT
 
 
@@ -1638,22 +1768,32 @@ def landed_notices(team: Team, rec: dict, tip: str) -> None:
                          stderr=subprocess.DEVNULL, start_new_session=True)
 
 
-def landing_bookkeeping(team: Team, rec: dict, row: dict) -> None:
+def member_bookkeeping(team: Team, rec: dict, row: dict) -> None:
     # A bookkeeping error is recorded, not a reason to undo code that has landed.
     if not rec["wo"].startswith("docs-"):
         try:
             docs_pass(team, row, rec)
         except Exception as ex:
             team.log({"time": now(), "wos": [rec["wo"]], "docs_pass_error": f"{type(ex).__name__}: {ex}"})
-    try:
-        if row["recheck"]:
+    if row["recheck"]:
+        try:
             for fid in rec.get("fixes") or []:
                 update_finding(team, fid, state="closed", fixed_by=rec["wo"], closed=now())
-        else:
-            after_landing(team, [rec])
-    except Exception as ex:
-        team.log({"time": now(), "after_landing_error": f"{type(ex).__name__}: {ex}"})
-    landed_notices(team, rec, row["hash"])
+        except Exception as ex:
+            team.log({"time": now(), "after_landing_error": f"{type(ex).__name__}: {ex}"})
+
+
+def landing_bookkeeping(team: Team, recs: list[dict], rows: list[dict]) -> None:
+    for rec, row in zip(recs, rows):
+        member_bookkeeping(team, rec, row)
+    if not rows[0]["recheck"]:
+        try:
+            # Register every member before feature completion can start a review round.
+            after_landing(team, recs)
+        except Exception as ex:
+            team.log({"time": now(), "after_landing_error": f"{type(ex).__name__}: {ex}"})
+    for rec, row in zip(recs, rows):
+        landed_notices(team, rec, row["hash"])
 
 
 def cleanup_landing(team: Team, rec: dict) -> None:
@@ -1664,50 +1804,81 @@ def cleanup_landing(team: Team, rec: dict) -> None:
                       "detail": result.stdout + result.stderr})
 
 
+def merge_landing_member(team: Team, base: str, old: str, rec: dict, tip: str) -> tuple[str | None, list[str]]:
+    merged = git(team.repo, "merge-tree", "--write-tree", "--name-only", old, tip, check=False)
+    if merged.returncode == 1:
+        # merge-tree separates the tree and conflict paths from its explanatory messages with a blank line.
+        return None, merged.stdout.split("\n\n", 1)[0].splitlines()[1:]
+    if merged.returncode:
+        die(f"merge-tree failed: {merged.stdout}{merged.stderr}", 1)
+    env = dict(os.environ, GIT_AUTHOR_NAME="codeteam-land", GIT_COMMITTER_NAME="codeteam-land",
+               GIT_AUTHOR_EMAIL="codeteam@local", GIT_COMMITTER_EMAIL="codeteam@local")
+    commit = git(team.repo, "commit-tree", merged.stdout.splitlines()[0], "-p", old, "-p", tip, "-m",
+                 landing_message(rec["wo"], rec["zone"], out(team.repo, "log", "--format=%h %s",
+                                 f"{base}..{tip}")), env=env).stdout.strip()
+    return commit, []
+
+
+def landing_recheck(team: Team, entry: dict, old: str, tip: str) -> bool:
+    overlaps = overlapping(team.zones, intervening_landings(team, entry["base"], old), entry["zones"],
+                           team.c("docs_only_suffixes", [".md"]))
+    if not overlaps:
+        return False
+    row = recheck_row(tip, entry["wo"], overlaps, entry["zones"], now())
+    if len(entry_members(entry)) > 1:
+        row["set"] = [wo for wo, _ in entry_members(entry)]
+    with open(team.dir / "recheck.jsonl", "a") as f:
+        f.write(json.dumps(row) + "\n")
+    return True
+
+
+def record_landing_members(team: Team, entry: dict, old: str, recs: dict[str, dict],
+                           commits: list[tuple[str, str]], recheck: bool) -> list[dict]:
+    rows = []
+    tips = dict(entry_members(entry))
+    for wo, commit in commits:
+        rec = recs[wo]
+        git(team.repo, "update-ref", f"refs/landed/{wo}", tips[wo])
+        cleanup_landing(team, rec)
+        rec["landed_commit"] = commit
+        team.save_wo(rec)
+        team.wo_file(wo).rename(team.wo_file(wo).with_suffix(".landed.json"))
+        row = {"time": now(), "wos": [wo], "zone": rec["zone"], "hash": commit, "range": f"{old}..{commit}",
+               "base": entry["base"], "zones": entry["zones"], "recheck": recheck, "review": "after",
+               "feature": feature_of(rec), "fixes": rec.get("fixes") or []}
+        team.log(row)
+        rows.append(row)
+        old = commit
+        print(f"landed {wo} at {commit[:10]}")
+    return rows
+
+
 def land_entry(team: Team, p: Path) -> int:
     """Stage 3, under Lock: refuse an entry missing Stage 2 fields with REFUSED and no git operations.
-    Otherwise merge the tip without a worktree; after landing, enqueue recheck on overlap or start review."""
+    Merge its members in order without worktrees or checks between them, then move integration once.
+    A conflict bounces the whole set; a landed set gets one overlap recheck or one grouped review handoff.
+    """
     entry = json.loads(p.read_text())
     if not entry_current(entry):
         set_aside_entry(team, p)
         print(f"{p.name}: a queue entry from before v5.2 (no wo/tip/base/zones); "
               f"run land again for {', '.join(map(str, entry.get('wos') or []))}", file=sys.stderr)
         return REFUSED
-    rec = team.wo(entry["wo"])
+    members = entry_members(entry)
+    recs = {wo: team.wo(wo) for wo, _ in members}
     holders = integration_holders(team)
     if any(Path(h).resolve() != team.repo for h in holders):
         die(f"{team.integration} is checked out in {', '.join(holders)}; only the landing tool moves it")
     old = out(team.repo, "rev-parse", team.integration)
-    merged = git(team.repo, "merge-tree", "--write-tree", "--name-only", old, entry["tip"], check=False)
-    if merged.returncode == 1:
-        # merge-tree separates the tree and conflict paths from its explanatory messages with a blank line.
-        files = merged.stdout.split("\n\n", 1)[0].splitlines()[1:]
-        return landing_conflict(team, p, rec, files)
-    if merged.returncode:
-        die(f"merge-tree failed: {merged.stdout}{merged.stderr}", 1)
-    env = dict(os.environ, GIT_AUTHOR_NAME="codeteam-land", GIT_COMMITTER_NAME="codeteam-land",
-               GIT_AUTHOR_EMAIL="codeteam@local", GIT_COMMITTER_EMAIL="codeteam@local")
-    tip = git(team.repo, "commit-tree", merged.stdout.splitlines()[0], "-p", old, "-p", entry["tip"], "-m",
-              landing_message(rec["wo"], rec["zone"], out(team.repo, "log", "--format=%h %s",
-                              f"{entry['base']}..{entry['tip']}")), env=env).stdout.strip()
-    move_integration(team, tip, old)
-    p.unlink()                          # integration has moved: no later cleanup error may queue this tip again
-    git(team.repo, "update-ref", f"refs/landed/{rec['wo']}", entry["tip"])
-    cleanup_landing(team, rec)
-    rec["landed_commit"] = tip
-    team.save_wo(rec)
-    team.wo_file(rec["wo"]).rename(team.wo_file(rec["wo"]).with_suffix(".landed.json"))
-    overlaps = overlapping(team.zones, intervening_landings(team, entry["base"], old), entry["zones"],
-                           team.c("docs_only_suffixes", [".md"]))
-    if overlaps:
-        with open(team.dir / "recheck.jsonl", "a") as f:
-            f.write(json.dumps(recheck_row(tip, rec["wo"], overlaps, entry["zones"], now())) + "\n")
-    row = {"time": now(), "wos": [rec["wo"]], "zone": rec["zone"], "hash": tip, "range": f"{old}..{tip}",
-           "base": entry["base"], "zones": entry["zones"], "recheck": bool(overlaps), "review": "after",
-           "feature": feature_of(rec), "fixes": rec.get("fixes") or []}
-    team.log(row)
-    landing_bookkeeping(team, rec, row)
-    print(f"landed {rec['wo']} at {tip[:10]}")
+    commits, files, conflict = merge_chain(old, members,
+        lambda cur, wo, tip: merge_landing_member(team, entry["base"], cur, recs[wo], tip))
+    if conflict is not None:
+        return landing_conflict(team, p, list(recs.values()), files)
+    move_integration(team, commits[-1][1], old)
+    p.unlink()                          # integration has moved: no later cleanup error may queue these tips again
+    recheck = landing_recheck(team, entry, old, commits[-1][1])
+    rows = record_landing_members(team, entry, old, recs, commits, recheck)
+    landing_bookkeeping(team, list(recs.values()), rows)
     return 0
 
 
@@ -1755,14 +1926,19 @@ def halted(team):
 
 
 def cmd_full_suite(team, a):
-    """The whole suite in the current tree: the type check, every zone's tests (class `full`), the repo's gates.
-    The default full-suite tier for a team without alphallm."""
+    """The whole suite in the current tree: compile every zone and run repo gates, then every zone's unit tests
+    and the repo integration tests (class `full`). The default full-suite tier for a team without alphallm."""
     tree = Path.cwd()
-    ok, lines = run_steps(tree, compile_steps(team, tree), team_env(team, "unit"))
+    ok, lines = run_steps(tree, compile_steps(team, tree, sorted(team.zones)), team_env(team, "unit"), concurrent=False)
     if ok:
         tested, test_lines = run_steps(tree, [step for z in sorted(team.zones)
                                             for step in zone_tests(team, tree, z, "full")], team_env(team, "unit"))
         ok = tested
+        lines.extend(test_lines)
+    if ok:
+        ok, test_lines = run_steps(tree, repo_integration_steps(tree, team.c("integration_tests", "tests/integration"),
+                                                              "full", str(HERE / "zone-tool")),
+                                   team_env(team, "integration"))
         lines.extend(test_lines)
     print("\n".join(lines))
     sys.exit(0 if ok else 1)
@@ -2159,8 +2335,10 @@ def itest_checkout(team: Team, M: str) -> Path:
 
 def recheck_steps(team: Team, tree: Path, zones: Iterable[str]) -> tuple[list, list]:
     # Repo gates compare to the moving integration branch, not this recheck's fixed M.
-    return ([step for step in compile_steps(team, tree) if step[0] == "type check"],
-            [step for zone in zones for step in zone_tests(team, tree, zone, "land", group="integration")])
+    zones = list(zones)
+    return ([step for step in compile_steps(team, tree, zones) if step[0] != "repo gates"],
+            [step for zone in zones for step in zone_tests(team, tree, zone, "land", group="integration")]
+            + repo_integration_steps(tree, team.c("integration_tests", "tests/integration"), "land", str(HERE / "zone-tool")))
 
 
 def integration_result(row: dict, results: list[dict], when: str) -> dict:
@@ -2220,10 +2398,13 @@ def apply_recheck_findings(team: Team, row: dict, rec: dict, tests: list[dict], 
 
 
 def recheck_one(team: Team, row: dict) -> dict:
+    """Recheck the set at its final landing commit, route findings through its first member, and hand every member
+    to review together. The listed zones and repo integration tests run against this fixed commit.
+    """
     tree = itest_checkout(team, row["M"])
     compile, tests = recheck_steps(team, tree, row["zones"])
     env = team_env(team, "integration")
-    results = step_results(tree, compile, env)
+    results = step_results(tree, compile, env, concurrent=False)
     if all(result["outcome"] == "PASS" for result in results):
         results.extend(step_results(tree, tests, env))
     when = now()
@@ -2238,8 +2419,9 @@ def recheck_one(team: Team, row: dict) -> dict:
         # Stage 3 also updates feature files under this lock; completion and review share its critical section.
         with Lock(team):
             _mark_recheck_done_unlocked(team, read_recheck(team).index(row), when)
-            # Landing already closed this work order's --fixes; do not rewrite their closed time and fixed_by.
-            after_landing(team, [{key: value for key, value in landed_rec(team, row["wo"]).items() if key != "fixes"}])
+            # Landing already closed each member's --fixes; do not rewrite their closed time and fixed_by.
+            after_landing(team, [{key: value for key, value in landed_rec(team, wo).items() if key != "fixes"}
+                                 for wo in row.get("set") or [row["wo"]]])
     except Exception as ex:
         team.log({"time": now(), "wos": [row["wo"]], "recheck_bookkeeping_error": f"{type(ex).__name__}: {ex}"})
     return result
