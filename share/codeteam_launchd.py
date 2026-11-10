@@ -26,7 +26,7 @@ def _launchctl(argv, run, timeout):
 
 def wait_for_bootout(target: str, *, run=None, sleep=None, polls: int = POLLS,
                      poll_s: float = POLL_S, timeout: float | None = None) -> bool:
-    """Poll until the job is gone, sleeping only between prints."""
+    """Treat a non-zero print as unloaded; sleep only between prints."""
     run = run or subprocess.run
     sleep = sleep or time.sleep
     for attempt in range(polls):
@@ -55,7 +55,7 @@ def bootstrap(domain: str, plist, *, run=None, sleep=None, retry_s: float = RETR
 def reinstall(label: str, plist, uid: int, *, run=None, sleep=None,
               wait_s: float = 20.0, poll_s: float = POLL_S, retry_s: float = RETRY_S,
               timeout: float | None = None) -> ReinstallResult:
-    """Boot out and reload a job, withholding bootstrap if unloading never completes."""
+    """Boot out and reload a job, withholding bootstrap if no print returns non-zero."""
     run = run or subprocess.run
     sleep = sleep or time.sleep
     target = f"gui/{uid}/{label}"

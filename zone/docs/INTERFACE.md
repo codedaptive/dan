@@ -82,8 +82,8 @@ Import by path: put `<CODETEAM_HOME>/share` on `sys.path` and `import codeteam_l
 
 - Constants: `POLLS = 100`, `POLL_S = 0.2`, `RETRY_S = 2.0`.
 - `wait_for_bootout(target, *, run=None, sleep=None, polls=POLLS, poll_s=POLL_S, timeout=None) -> bool`:
-  runs `launchctl print` on `target` up to `polls` times; True at the first non-zero return code (gone), False when
-  still loaded. It sleeps `poll_s` between prints, never after the last: gone at once means one print and no sleep;
+  runs `launchctl print` on `target` up to `polls` times; True at the first non-zero return code (treated as unloaded),
+  False if no print returns non-zero. It sleeps `poll_s` between prints, never after the last: a non-zero first print means one print and no sleep;
   the default bound is 100 prints and 99 sleeps, about 19.8 s of sleep plus launchctl's run time.
 - `bootstrap(domain, plist, *, run=None, sleep=None, retry_s=RETRY_S, timeout=None) -> str | None`:
   None on success; a non-zero return code gets one retry after `retry_s`. A second failure returns that attempt's
@@ -93,7 +93,7 @@ Import by path: put `<CODETEAM_HOME>/share` on `sys.path` and `import codeteam_l
   `gui/<uid> <plist>`. Still loaded: `ReinstallResult(False, "still loaded 20 s after bootout; not reinstalled")`
   at the default wait, and no bootstrap. Bootstrap failed twice: `ReinstallResult(False, "launchctl bootstrap failed: <stderr>")`.
   Else `ReinstallResult(True)`.
-- `ReinstallResult` is a frozen dataclass `(installed: bool, reason: str | None = None)`; reason is None exactly when installed.
+- `ReinstallResult` is a frozen dataclass `(installed: bool, reason: str | None = None)`; results returned by `reinstall` have reason None on success and a string on failure.
 
 Every launchctl call passes `capture_output=True`, `text=True`, and `timeout` only when one is given. `run` and
 `sleep` default to `subprocess.run` and `time.sleep` looked up at call time, so a caller's test patching those modules
