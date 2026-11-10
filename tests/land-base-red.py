@@ -163,9 +163,9 @@ c1 = sh("git rev-parse HEAD", cwd=R2).stdout.strip()
 sh("git -c user.email=t@t -c user.name=t commit -qam b", cwd=R2)
 c2 = sh("git rev-parse HEAD", cwd=R2).stdout.strip()
 ns = SimpleNamespace(repo=R2)
-t("a review stands when integration moved on a file the work order touches (same tip)",
-  not cl.stale_review(ns, c2, {"files": ["B/y"], "tip": "t1"}, {"base": c1, "tip": "t1"}))
-t("a review of another tip does not stand", cl.stale_review(ns, c2, {"files": ["B/y"], "tip": "t2"}, {"base": c1, "tip": "t1"}))
+t("a review is not stale when only an append-only log it touches moved",
+  not cl.stale_review(ns, c2, {"files": ["v2/DECISIONS.md", "A/value"]}, {"base": c1}))
+t("a review is stale when a file it touches moved", cl.stale_review(ns, c2, {"files": ["B/y"]}, {"base": c1}))
 
 print(f"\n{'all passed' if not fails else f'{fails} failed'}  ({W})")
 sys.exit(1 if fails else 0)

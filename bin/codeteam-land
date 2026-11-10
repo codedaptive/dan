@@ -1124,12 +1124,14 @@ def ready_units(team, skip_review=False):
 
 
 def stale_review(team, lt_base, rec, v):
-    """A verdict stands for the tip it was given on, however far integration has moved since: true only when the work
-    order's tip is no longer the one reviewed. Until 2026-11-10 a verdict also went stale when integration moved on a
-    file the work order touches; with moot landing 24 at a time its oldest reviewed orders lost their verdict at every
-    landing and never landed (Orc-Codeteam, moot #12188: one order re-reviewed twice at the same tip). A change that no
-    longer merges is sent back as a conflict by the landing itself, and the feature is reviewed again after it lands."""
-    return bool(v and v.get("tip") and rec.get("tip") and v["tip"] != rec["tip"])
+    """Kong reviewed against an older integration; true when integration moved since on files this change touches."""
+    if not v or not v.get("base"):
+        return False
+    moved = set(out(team.repo, "diff", "--name-only", v["base"], lt_base).splitlines())
+    # The append-only logs merge by union (install_union_logs): every work order appends to v2/DECISIONS.md, so one
+    # landing made every waiting review stale and Kong reviewed each again (2026-11-08: three reviews reset at 19:33).
+    moved = {f for f in moved if not any(fnmatch.fnmatch(Path(f).name, g) for g in UNION_LOGS)}
+    return bool(moved & set(rec.get("files", [])))
 
 
 def land_batch(team, units, skip_review=False):
