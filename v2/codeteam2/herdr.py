@@ -120,7 +120,7 @@ class Herdr:
             target = f"{domain}/{label}"
             job = subprocess.run(["launchctl", "print", target], capture_output=True, text=True, timeout=15)
             if not re.search(r"^\s*pid\s*=\s*\d+\s*$", job.stdout, re.MULTILINE):
-                # A job without a pid can remain after the server exits; clear it before bootstrap.
+                # A job without a pid can remain after exit; request bootout and wait before bootstrap.
                 subprocess.run(["launchctl", "bootout", target], capture_output=True, text=True, timeout=15)
                 _wait_for_bootout(target)
                 env = self._env()
@@ -157,6 +157,7 @@ class Herdr:
                 result = subprocess.run(["launchctl", "bootstrap", domain, str(plist)],
                                         capture_output=True, text=True, timeout=15)
                 if result.returncode:
+                    # Give launchd a moment before one retry of a failed bootstrap.
                     time.sleep(_BOOTSTRAP_RETRY_S)
                     result = subprocess.run(["launchctl", "bootstrap", domain, str(plist)],
                                             capture_output=True, text=True, timeout=15)
