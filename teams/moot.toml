@@ -185,6 +185,9 @@ enabled = true   # switched on at the v5 move-over, 2026-11-08
 # A change to a core kit reaches 15 zones, whose Swift tests build one after another in the one landing tree;
 # two hours ended every such gate with no test failing (2026-11-09). Six hours, until the gate's builds are faster.
 step_timeout_s = 21600
+# moot catches up before other repos start (Bob, 2026-11-09 21:2x): 43 work orders waited and a landing took about 20
+# minutes for at most 8 of them. 24 at a time until the backlog is gone.
+batch_max = 24
 kong = "Kong"
 # Bob, 2026-11-07: push-checks out of landing; 2026-11-08 (D254): b, c and d back; a, e, h are the docs pass and the API
 # delta; f, g off.
