@@ -164,8 +164,9 @@ CLAUDE_CODE_FORK_SUBAGENT = "0"
 # Swift tests through xcodebuild with Xcode's compile cache (scripts/moot-test-xcode.py):
 # a library compiled in any worktree is not compiled again. BUILD-REBUILD 2.2, 2026-10-23.
 MOOT_SWIFT_XCODE = "1"
-# zone-test answers a repeat on unchanged code from its record, runs one at a time, stops at 90 min.
-ZONE_TEST_FLAGS = "--cached --single --timeout 5400"
+# zone-test answers a repeat on unchanged code from its record and runs one at a time. No time limit: the hang rule
+# stops a silent run (v5.2, D314; R-23 removed --timeout 5400).
+ZONE_TEST_FLAGS = "--cached --single"
 # Compiled crates are shared machine-wide through sccache (team-moot only; team-aimodel unchanged).
 RUSTC_WRAPPER = "/Users/bob/devlop/codeteam/bin/sccache-wt/sccache"
 # (the wrapper drops CARGO_TARGET_DIR, which sccache would hash per worktree)
@@ -182,12 +183,6 @@ keep_awake = ["Backporter"]   # never ended for being idle, like the orchestrato
 # the team from push-up to codeteam-land, after `codeteam-land ... migrate`.
 [land]
 enabled = true   # switched on at the v5 move-over, 2026-11-08
-# A change to a core kit reaches 15 zones, whose Swift tests build one after another in the one landing tree;
-# two hours ended every such gate with no test failing (2026-11-09). Six hours, until the gate's builds are faster.
-step_timeout_s = 21600
-# moot catches up before other repos start (Bob, 2026-11-09 21:2x): 43 work orders waited and a landing took about 20
-# minutes for at most 8 of them. 24 at a time until the backlog is gone.
-batch_max = 24
 kong = "Kong"
 # Bob, 2026-11-07: push-checks out of landing; 2026-11-08 (D254): b, c and d back; a, e, h are the docs pass and the API
 # delta; f, g off.
@@ -229,7 +224,6 @@ path = "~/devlop/landing/mootx01-ee"
 # first failing package). {zones} is every zone folder from the lanes above.
 suite = '''export MOOT_SWIFT_XCODE=1; f=""; for z in {zones}; do [ -d "$z" ] || continue; for d in $(scripts/zone-test-dirs "$z" 2>/dev/null || echo "$z"); do [ -f "$d/Package.swift" ] || [ -f "$d/Cargo.toml" ] || [ -f "$d/pyproject.toml" ] || [ -d "$d/tests" ] || [ -d "$d/Tests" ] || continue; make --no-print-directory test-one DIR="$d" || f="$f $d"; done; done; if [ -n "$f" ]; then echo "FAILED ZONES:$f"; exit 1; fi'''
 toolchain = ["xcodebuild -version", "rustc --version", "cargo --version", "swift --version 2>&1 | head -1"]
-timeout_s = 21600
 # Slow-compile survey on every full build (Bob, 2026-11-07): Swift functions and expressions over this many ms to
 # type-check go to land/slow-compile.md, for review.
 slow_ms = 100

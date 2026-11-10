@@ -61,7 +61,7 @@ CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # compact at 52% of the 1M window (Bob,
 MOOT_SWIFT_XCODE = "1"                   # Swift through Xcode's compile cache (codeteam's swift-test-xcode), as on 2026-11-05
 MOOTX01_ESTATE_LIFETIME = "ephemeral"
 CODETEAM_WARM = "1"
-ZONE_TEST_FLAGS = "--cached --single --timeout 5400"
+ZONE_TEST_FLAGS = "--cached --single"
 
 # Lanes: one per package (restructure §4). The dependency rule is in each Package.swift; Kong fails a new edge.
 [[lanes]]
@@ -133,7 +133,6 @@ local = true
 path = "~/devlop/team-forge/land/validate"
 suite = "make test"
 toolchain = ["xcodebuild -version"]   # local tier: same Mac; swift --version splits stdout and stderr differently in land-check
-timeout_s = 14400
 
 # Contract files (spec v5 §4; v5.1 §5): a change to one also runs its consumer zones' tests. From
 # team-forge/design/Designer-Forge/ledger/reports/forge-contracts.md (#1963), live once eventlog-2 landed (#2372); D257.

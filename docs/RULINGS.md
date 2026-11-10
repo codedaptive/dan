@@ -457,4 +457,7 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
     covers.
   - Every other manifest edit still needs Bob's go.
   - fulcrum's manifest still needs Bob's go for everything.
+  - The full run's `timeout_s` (`[land.alphallm]` or `[land.validate]`: moot.toml:232, aimodel.toml:156,
+    forge.toml:136) counts under the table's row "Time limits on test runs". It goes in the same work order, which
+    closes agent-a702ade43f45970bd#1 (S-59 in team/settled.md; Kong rulings-r23#1). Nothing reads it any more.
 - **Done by:** Orc-Codeteam: one orc work order, landed with `--fixes v52-zone#2 --fixes agent-a702ade43f45970bd#1`.
