@@ -136,7 +136,9 @@ CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # compact at 52% of the 1M window; the 
 [land]
 enabled = true   # switched on at the v5 move-over, 2026-11-08
 check = "/Users/bob/devlop/codeteam/bin/py-syntax-check"
-gates = ""   # none (Bob, 2026-11-08): the old v2 push gate re-ran every zone's tests one by one, about an hour a landing; the gate already runs each reached zone's tests (D249)
+# No test gate here (Bob, 2026-11-08, D249: the old v2 push gate re-ran every zone's tests, about an hour a landing).
+# One check of seconds: every teams/*.toml of the landing tree loads, so a manifest that cannot load never lands.
+gates = "bin/codeteam-check-manifests"
 
 # Contract files (spec v5 §4; v5.1 §5): a change to one also runs its consumer zones' tests. From Designer-Codeteam #1952; D257.
 [land.contracts]

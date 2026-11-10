@@ -503,14 +503,23 @@ def cmd_wo_cut(team, a):
         if lt_mark.exists():            # its prepared folders came with the clone: same lockfile, same state
             shutil.copy(lt_mark, Path(out(path, "rev-parse", "--path-format=absolute", "--git-dir")) / "codeteam-prepared")
     prepare(team, path)
+    # The record first: a step after it that fails or is killed leaves a work order that can be retired, not a tree
+    # nobody knows (moot, 2026-11-09: the index step ran past 120 s twice and left two unregistered AriaMcpKit trees).
+    team.save_wo({"wo": wo, "zone": zone, "tree": str(path), "branch": branch, "cut": now(),
+                  "base": out(team.repo, "rev-parse", team.integration)})
     seed = HERE / "codeteam-seed-index"
     if seed.exists() and team.c("seed_index", True):
-        subprocess.run([str(seed), str(path)], capture_output=True, timeout=120)
+        # The CodeGraph index is copied in the background when it takes more than a moment: wo-cut runs inside Claude
+        # Code's WorktreeCreate hook, which gives up on a slow one ('Hook cancelled', tessera 2026-11-09).
+        pr = subprocess.Popen([str(seed), str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              start_new_session=True)
+        try:
+            pr.wait(timeout=float(team.c("seed_wait_s", 20)))
+        except subprocess.TimeoutExpired:
+            pass
     _, refused = link_team_skills(path, team.root / "team" / "claude" / "skills")
     if refused:
         print(f"team skills not linked (the repo's .gitignore would show them): {', '.join(refused)}", file=sys.stderr)
-    team.save_wo({"wo": wo, "zone": zone, "tree": str(path), "branch": branch, "cut": now(),
-                  "base": out(team.repo, "rev-parse", team.integration)})
     print(path)
 
 
@@ -723,10 +732,21 @@ def cmd_land_cancel(team, a):
 def cmd_wo_retire(team, a):
     """Close one work order (problem 7): its tree removed, its branch kept as refs/archive/wo/<wo>, its record kept as
     <wo>.retired.json. Refused while queued, and for a tree with uncommitted changes unless --force."""
+    if not team.wo_file(a.wo).exists():
+        # A tree with no record (a wo-cut that died before writing it): found by its folder, wo/<zone>/<wo>.
+        found = [p for p in (team.root / "wo").glob(f"*/{a.wo}") if p.is_dir()]
+        if len(found) != 1:
+            die(f"unknown work order {a.wo}")
+        team.save_wo({"wo": a.wo, "zone": found[0].parent.name, "tree": str(found[0]),
+                      "branch": f"wo/{found[0].parent.name}/{a.wo}", "unregistered": True})
     rec = team.wo(a.wo)
     if entry_path(team, a.wo):
         die(f"{a.wo} is queued: land-cancel it first")
     tree = Path(rec["tree"])
+    if tree.is_dir() and not (tree / ".git").exists():      # never became a git worktree: only a folder to remove
+        if not a.force:
+            die(f"{a.wo}: {tree} is not a git worktree; --force removes the folder")
+        shutil.rmtree(tree)
     if tree.is_dir():
         dirty = out(tree, "status", "--porcelain", "--untracked-files=normal")   # a new file never added is work too
         if dirty and not a.force:
@@ -1045,15 +1065,19 @@ def zone_tests(team, tree, zone, cls):
     return steps
 
 
-def team_env(team):
+def team_env(team, group="unit"):
     """The environment the gate and the local full suite run in: the team's [env], codeteam's zone.mk, no record
-    answers, and zone-tool's guards standing aside (the tool runs its own type check)."""
+    answers, and zone-tool's guards standing aside (the tool runs its own type check). group: the test group asked
+    for, as GROUP and CODETEAM_TEST_GROUP (the landing check: unit); None sets neither."""
     env = dict(os.environ)
     # {root} and {home} as v1 expands them for sessions (aimodel's MOOT_CHECKOUT = "{root}/moot/current" reached its
     # gate unexpanded, and 344 tests errored on the literal path)
     env.update({k: os.path.expanduser(str(v).replace("{root}", str(team.root)).replace("{home}", str(team.root / "team")))
                 for k, v in team.m.get("env", {}).items()})
-    env["GROUP"] = "unit"               # the landing check runs unit tests only (Bob, 2026-11-09; decision 281)
+    if group:                           # the landing check runs unit tests only (Bob, 2026-11-09; decision 281)
+        env["GROUP"] = env["CODETEAM_TEST_GROUP"] = group
+    else:
+        env.pop("GROUP", None)
     env.update({"MAKEFILES": str(HERE.parent / "zone" / "zone.mk"), "CODETEAM_HOME": str(HERE.parent),
                 "ZONE_TEST_ONE_FLAGS": "--timeout 5400", "ZONE_TEST_FLAGS": "--timeout 5400",
                 "ZONE_JOB_WAIT": "0",           # the gate waits for its queued tests however long (0: no limit)
@@ -2283,7 +2307,11 @@ def alpha_check(team, a, h):
     else:
         suite = a["suite"].replace("{zones}", " ".join(shlex.quote(d) for ds in team.zones.values() for d in ds))
         keep = " ".join(a.get("keep", []))
-        cmd = (f"cd {a['path']} && LAND_KEEP={shlex.quote(keep)} ~/bin/land-check {h} {shlex.quote(suite)} "
+        # The full run is where the integration group runs (decision 281; Kong, 2026-11-09: tests moved out of the
+        # unit run ran nowhere). The suite decides which groups it runs; CODETEAM_TEST_GROUP=integration lets the tests
+        # that skip themselves outside that group run, and GROUP is left to the suite.
+        cmd = (f"cd {a['path']} && LAND_KEEP={shlex.quote(keep)} CODETEAM_TEST_GROUP=integration "
+               f"~/bin/land-check {h} {shlex.quote(suite)} "
                f"{int(a.get('timeout_s', 14400))} "
                f"{shlex.quote(toolchain_cmd(a))} {toolchain_fp(a)}")
         try:
@@ -2296,7 +2324,7 @@ def alpha_check(team, a, h):
                 with open(lockf, "a") as lk:
                     fcntl.flock(lk, fcntl.LOCK_EX)
                     r = subprocess.run(cmd, shell=True, capture_output=True, text=True,
-                                       env=dict(team_env(team), **a.get("remote_env", {})),
+                                       env=dict(team_env(team, group=None), **a.get("remote_env", {})),
                                        timeout=int(a.get("timeout_s", 14400)))
             else:
                 r = ssh(a, cmd, timeout=int(a.get("timeout_s", 14400)) + 600)
