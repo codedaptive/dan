@@ -483,3 +483,31 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
   - S-61 is replaced. S-52's "Not chosen: Orc's (a)" is now Bob's choice.
 - **Done by:** Orc-Codeteam: one small orc work order for the code and its test. Designer-Codeteam: the spec line,
   this entry and the settled ledger.
+
+## R-25. v5.4: review skips by the tool's record, Perkins only with a list, the move-over backlog reviewed per zone (Bob, 2026-11-10)
+
+- **Question:** Designer-Codeteam's S-62 (v5.4 backstop rulings A1 to A8,
+  design/Designer-Codeteam/ledger/reports/v54-backstop.md). Do they create loops or busywork?
+- **Ruling (Bob's words):** "Changes to S-62:"
+  1. "A7: a work order the landing tool creates itself skips review, identified by the tool's own record and commit
+     trailer, not by its name. A name can be copied; the record can't. Everything else is reviewed."
+  2. "A5: no [land].security_paths list means Perkins reviews nothing before landing. A team that wants him sets the
+     list. moot's list comes to Bob when moot moves."
+  3. "A4: the review backlog at move-over is done per zone, not per work order. Kong reviews each zone's whole diff
+     between base and landing once. His findings become fix work orders, which follow Stage 3 like any other."
+  4. "Re-review after findings covers only the new commits, as the spec says. Kong doesn't re-review what he already
+     passed."
+  5. "A1, A2, A3, A6 and A8 stand."
+- **Why (Bob):**
+  - A7 as S-62 had it is a known loop. Every document stamp the tool makes would need Kong. D304 records Kong
+    refusing those stamps, with every refusal costing moot a fix-forward.
+  - A5's default is busywork: every work order on a team with Perkins would wait on two reviews.
+  - A4 per work order is heavy: hundreds of reviews before moot can move.
+- **Changes:**
+  - S-62's A7 is reversed: tool-made work orders skip Stage 3, but only by the tool's record and trailer.
+  - A5's default is reversed: no list means no Perkins review.
+  - A4's refusal per landed work order is replaced by one Kong review per zone of base..landing at the move.
+  - A4's second part stands, and item 4 confirms it: work orders open at the move are reviewed only on their commits
+    not already on `landing`.
+  - The v5.4 spec corrections for A4 and A5 change to match. They land in v5.4 work order 2.
+- **Done by:** Orc-Codeteam, in v54-land and v54-docs. Designer-Codeteam: this entry, S-62 and the backstop report.
