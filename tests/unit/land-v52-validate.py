@@ -50,12 +50,14 @@ def test_validation_commit_none_when_all_unreviewed():
     assert cl.validation_commit(["new", "old"], lambda c: ["w"]) is None
 
 
-def test_stage6_target_refuses_open_fix():
+def test_stage6_target_runs_with_fix_open():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
-        with patch.object(cl, "open_fixes", return_value=[{"id": "f#1"}]), patch.object(cl, "git") as git:
-            assert cl.stage6_target(team) is None
-            git.assert_not_called()
+        with patch.object(cl, "open_fixes", return_value=["f#1"]), \
+                patch.object(cl, "read_recheck", return_value=[]), \
+                patch.object(cl, "out", return_value="abcdef0123456789\nolder\n"), \
+                patch.object(cl, "unreviewed_up_to", return_value=[]):
+            assert cl.stage6_target(team) == "abcdef0123456789"
 
 
 def test_stage6_target_refuses_pending_recheck():
@@ -593,6 +595,17 @@ def test_validation_findings_open_add_close_and_route():
         item = json.loads(path.read_text())[0]
         assert item["state"] == "closed"
         assert item["reason"] == "passes in validation at C cccccccccc"
+
+
+def test_validation_close_records_full_closing_commit():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        cl.apply_validation_findings(team, "11111111111111111111", [{"name": "a", "result": "fail"}], "t1")
+        cl.apply_validation_findings(team, "abcdef0123456789abcd", [{"name": "a", "result": "pass"}], "t2")
+        finding = cl.find_finding(team, "validation#1")
+        assert finding.get("closed_at") == "abcdef0123456789abcd"
+        assert (finding["state"], finding["closed"], finding["fixed_by"], finding["reason"]) == (
+            "closed", "t2", None, "passes in validation at C abcdef0123")
 
 
 def test_validation_findings_orc_routes_to_orchestrator():
