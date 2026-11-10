@@ -1,16 +1,16 @@
-# SPEC: branch flow v5.1, as built (2026-11-08, through D287 on 2026-11-09)
+# SPEC: branch flow v5.1, as built (2026-11-08, through D299 on 2026-11-09)
 
 What `codeteam-land` does today, on the eight teams. It replaces one of v5's rules, by Bob's decision: a work order waits for Kong's verdict only when it is one of
 the blocking kinds in §4 (review after landing, D272). Otherwise it replaces nothing in v5's rules. It writes down everything
 built after the 11-06 spec (`SPEC-branch-flow-v5.md`, amendments A1-A6), which so far lived only in DECISIONS
-216-287, the code and its tests. Where this text and the 11-06 spec differ, this text describes the code.
+216-299, the code and its tests. Where this text and the 11-06 spec differ, this text describes the code.
 
 Two rules, unchanged.
 **A zone never receives work that has not landed.** The only way work reaches another zone is through integration.
 **Nothing counts as tested unless the landing tool tested it.** A lead's own test runs are for the lead.
 
 Program: `bin/codeteam-land <manifest> <command>`. Tests: `tests/land-flow.py`, `land-alpha.py`, `land-migrate.py`,
-`land-lab.py`, `land-docs.py`, `land-fixes.py`, `land-fixes-b.py`, `land-fixes-c.py`, `land-fixes-d.py`, `land-contracts.py`, `land-env.py`, `land-base-red.py`, `review-after-landing.py`, `land-reach-direct.py`, `tests/zone-tool-guards.sh`. Operational record: `docs/design/v5-team-moves.md`.
+`land-lab.py`, `land-docs.py`, `land-fixes.py`, `land-fixes-b.py`, `land-fixes-c.py`, `land-fixes-d.py`, `land-contracts.py`, `land-env.py`, `land-base-red.py`, `review-after-landing.py`, `land-reach-direct.py`, `land-unfinished.py`, `land-unblock.py`, `tests/zone-tool-guards.sh`, `zone/tests/zone-test-group.sh`. Operational record: `docs/design/v5-team-moves.md`.
 
 ## 1. Team kinds
 
@@ -74,14 +74,15 @@ Exit codes: 2 conflict, 3 gate failed, 4 bounced back by Kong, 5 refused (walls,
 
 Runs in the landing tree on the merged batch. The environment is the team's (`team_env`): its `[env]` (`{root}` and
 `{home}` expanded as v1 expands them, to the team root and `<root>/team`, D262), codeteam's `zone.mk`,
-`CODETEAM_LANDING=1` (zone-tool's guards stand aside), `ZONE_CHECK=0`, `ZONE_JOB_WAIT=0` (the gate waits for its
-queued tests however long), and `TMPDIR=<root>/land/tmp/` like an agent's scratchpad (D239).
+`CODETEAM_LANDING=1` (zone-tool's guards stand aside), `ZONE_CHECK=0`, `ZONE_JOB_WAIT=0` (make puts no limit
+of its own on the wait for a queued test; the gate's limits are below), `GROUP=unit` (the unit group only, D288), and
+`TMPDIR=<root>/land/tmp/` like an agent's scratchpad (D239).
 
 | Step | What |
 |---|---|
 | numbered entries | first, docs-only batches too: a number that heads two entries of any `DECISIONS.md` (`249. **`) or `RULINGS.md` (`## R-12.`) in the landing tree, outside `_public` and build folders, fails the batch (R-21, D253, D255) |
 | type check | `[land] check` (`""` turns it off), else the repo's `make check`, else `cargo check --workspace --all-targets`, `swift build --build-tests` or `bin/py-syntax-check`, by what the repo is |
-| reached zones' tests | every zone whose reach contains a changed file, and every consumer of a changed contract file (§5), each by `zone_tests` below, through the build queue's `land` class (first, guaranteed share 2) |
+| reached zones' tests | every zone whose reach contains a changed file, and every consumer of a changed contract file (§5), each by `zone_tests` below, through the build queue's `land` class (first, guaranteed share 2); the unit group only (Three kinds of test, below; D288) |
 | repo gates | `[land] gates`, else `make check-gates BASE=<integration>` when the repo has it; `""` turns them off (codeteam, whose repo gate only repeated the zone tests, D249). moot's is `scripts/push-checks.py --checks bcd` (Bob, D254): checks b, c and d; a, e and h are the docs pass and the API delta (D231); f and g stay off |
 | docs only | a batch whose files all end in `docs_only_suffixes` (`.md`) runs no build and no tests |
 
@@ -90,6 +91,8 @@ queued tests however long), and `TMPDIR=<root>/land/tmp/` like an agent's scratc
 - else `[land] test` (default `make --no-print-directory zone-test-one DIR={dir} CLASS={cls}`) per folder: every folder
   of a path lane (its `path` plus its `owns`, D243); for an `owns`-only lane (`path = "."`), only owned folders that
   are test roots (a package manifest, or a `tests`, `Tests` or `__tests__` folder);
+- a folder that matches a glob in `[land] skip_tests` is no step: it holds integration or validation tests (tessera:
+  `crates/*/tests` and `crates/*/tests/*`; D288);
 - `{dir}`, `{zone}`, `{cls}` are filled by plain replacement, so shell braces in a template survive;
 - a zone with no test folder runs nothing; so does a lane with `path = "."` and no `owns` (the whole repo), whose
   gate is then the type check and the repo gates (D246).
@@ -156,28 +159,41 @@ Bob approved review after landing, with five conditions (D272; interface: `docs/
   `first_time_days` (7); `pending` until then. `landed.log` rows carry `feature`, `blocking`, `fixes`, and `review`
   `after` for one landed on the gate.
 
-### Three kinds of test (Bob, D281: decided, not built yet)
+### Three kinds of test (Bob, D281; the landing check's part is built, D288 and D299)
 
-Brief: `docs/design/brief-three-kinds-of-test-2026-11-09.md`. Until the test command's group parameter
-lands, the gate runs every test of a reached zone, as the table above says. This part states the rule being built.
+Brief: `docs/design/brief-three-kinds-of-test-2026-11-09.md`. Built: the group parameter, the landing check's
+unit-only run and the records per group. Not built: anything that runs the other two groups (below).
 - **Unit:** checks one small piece of code in isolation and gives the same answer every run. It makes no network
   call, uses no real database or live service, depends on no other test, no timing, no sleep and no machine load, and
   runs in milliseconds. Coders write them. **Integration:** several units or a real dependency working together;
   Nagatha writes them. **Validation:** performance or accuracy; the repo orchestrator writes them. A test proves an
   outcome and never measures speed. A test that cannot pass on a busy machine is in the wrong group.
 - Every test package has three groups, `unit`, `integration` and `validation`. The test command takes the group as a
-  parameter, `unit` by default.
-- **The landing check runs the unit group only**, as do a coder's own runs. Nothing in the other two groups holds up
-  a landing.
-- Integration and validation run on the quiet machine: AlphaMini once Bob says it is ready, and until then where
-  they run today. For now both run each night and before a promotion.
+  parameter, `unit` by default. There are two spellings, kept apart on purpose (D299):
+  - `GROUP=<group>` for a repo whose own Makefile has `test-one`, which reads it;
+  - `CODETEAM_TEST_GROUP=<group>` for a repo that uses zone.mk's `test-one` (codeteam), which does not hand `GROUP`
+    to tests. `zone-tool test-one` passes it through to the tests while it still drops every other `CODETEAM_*` and
+    `HERDR_*` setting: it names a group of tests, not a team, so it cannot point a test at a live team. Unset or
+    `unit` is the unit group.
+- **The landing check runs the unit group only** (D288): `GROUP=unit` is in the gate's environment, and the gate
+  never sets `CODETEAM_TEST_GROUP`. `[land] skip_tests` takes whole folders of integration or validation tests out
+  of the landing steps. A coder's own runs are unit runs too. Nothing in the other two groups holds up a landing.
+- **Records per group.** A group other than unit is part of the `zone-test-one` record's key (` group=<group>` for
+  `GROUP`, ` test-group=<group>` for `CODETEAM_TEST_GROUP`), so a unit record never answers for another group's run.
+  A unit run's key is as it was, so no existing record is lost. zone-tool's whole-run retry guard (the FAIL hold,
+  above) counts a later pass only from the same groups (D288, D299).
+- **Not built: the runs of the integration and validation groups.** Bob settled both each night and before a
+  promotion, on the quiet machine (AlphaMini) once he says it is ready. No codeteam program starts either group
+  today; they run when someone runs them by hand (`GROUP=integration make zone-test-one DIR=<path>`, or
+  `CODETEAM_TEST_GROUP=integration` in codeteam). The local full suite does not run them either: it is the same
+  check as the gate, in the same environment (§8).
 - A failing integration or validation run is fixed forward, as a failing full run is (§8, D280): a work order to the
   zone that owns it, and nothing that landed is undone.
 - A test in the wrong group is moved when it is seen, as a small patch with the work that found it. The move is not
   a failure and blocks nothing.
-- Taken out once this is in: moot's 6-hour `step_timeout_s` (D269), codegraph's known-failing test list, and the
-  `slow:` comment as a way to keep a slow test in the unit run. The timed check at landing (work order slow-tests) is
-  withdrawn.
+- Still to be taken out: moot's 6-hour `step_timeout_s` (D269; still in `teams/moot.toml`, and since D285 it bounds
+  only the type check and the repo gates), codegraph's known-failing test list, and the `slow:` comment as a way to
+  keep a slow test in the unit run. The timed check at landing (work order slow-tests) is withdrawn.
 
 ## 5. Reach, walls and interface
 
@@ -203,8 +219,11 @@ lands, the gate runs every test of a reached zone, as the table above says. This
   the manifest's path, owns, job, test, role and guide into the lanes already there, so the two do not drift (D247).
 - **The guard** is a config hook (`hook.codeteam-land.*` → `<git common dir>/codeteam-land-guard`, a
   `reference-transaction` hook), so it runs where a repo sets `core.hooksPath`. It admits a move of integration only
-  forward and only of landings, and a move of base only by `promote`; `[land] allow_committers` names direct
-  committers (none on any team since D249). `install-hook` writes it (D225).
+  forward and only of landings. The base branch moves only forward too, to any commit already on integration (a
+  `promote`), whether or not every commit on the way is a landing: integration's history may hold commits adopted at
+  the move to v5, and codegraph's first promote was refused on one (D288). A commit that is not on integration is
+  still refused on base. `[land] allow_committers` names direct committers (none on any team since D249).
+  `install-hook` writes it (D225).
   - `install-hook` also writes `<pattern> merge=union` for the append-only logs named in `UNION_LOGS`
     (`bin/codeteam-land`) to `<git common dir>/info/attributes`, so `wo-pull` and the landing's `merge --squash`
     keep both sides' new entries without a conflict (union-logs). The block runs from a start marker to an end
@@ -247,6 +266,13 @@ After each landing the newest tip is checked in the team's full-suite tier, and 
 | alphallm (moot only) | `[land.alphallm]` host, path, suite, toolchain, keep, slow_ms, timeout_s | a clone of its own on alphallm, `~/bin/land-check` |
 | local (everyone else) | `[land.validate] local = true`, path, suite, toolchain, timeout_s; or nothing (default: `<root>/land/validate` running `codeteam-land <m> full-suite`) | a clone on this Mac, `.git/land-check` |
 
+- The local full suite (`codeteam-land <m> full-suite`) is the gate's own check (§4) run on every zone, in
+  build-queue class `full`, in the gate's environment. So it runs the unit group only, leaves out `skip_tests`
+  folders, gives all the zones' tests `tests_timeout_s` (900) together, and counts a zone's run that a time limit
+  ended as UNFINISHED, not failed (D285, D288). A run with unfinished zones and no failing step is recorded as
+  `pass` and marks the hash green: on 2026-11-09 codeteam's `9e89d3d` was recorded `pass`, and is in `land/green`,
+  with five of its seven zones unfinished. The integration and validation groups are in no full run (§4). moot's
+  alphallm suite is moot's own command and is not this check.
 - `alpha-install` makes the clone and installs land-check (by rename, so a running check keeps its copy).
 - The hash is pushed `--no-verify` to `refs/codeteam/check/<hash>` (a transport, not a product push). ssh runs in
   BatchMode with a timeout, so a push cannot hang (D246).
@@ -284,7 +310,8 @@ After each landing the newest tip is checked in the team's full-suite tier, and 
 | Rule | |
 |---|---|
 | one per repo | `land/queue/<timestamp>-<wo>.json`; `queue` lists it |
-| runner | `queue-run` under launchd (`service install`: `com.bob.codeteam-land.<team>`, KeepAlive, ProcessType Standard, D250); polls every `poll_s` (15); lands nothing while `team/HALTED` exists |
+| runner | `queue-run` under launchd (`service install`: `com.bob.codeteam-land.<team>`, KeepAlive, ProcessType Interactive: D294, which found that Standard, D250's choice, runs a job and everything it starts at priority 20 with coalesced timers); polls every `poll_s` (15); lands nothing while `team/HALTED` exists |
+| entries that cannot land | on each pass the runner, and `queue` when it lists, removes an entry whose work orders have all landed (a copy left when `land-next` renamed an entry while it was landing made codegraph's runner die at every start), and moves an entry naming a work order with no record, or an unreadable one, to `land/queue-stale/`, telling the orchestrator; neither stops the queue (D288) |
 | notices | to zones, the orchestrator and Bob: started and not waited for, so a slow one never stops the runner (D246) |
 | serial | one batch holds `land/lock` from stacking to landing |
 | batch (A3) | every waiting entry that needs no review before landing, or whose review is in, up to `batch_max` (8), gated once; a failed batch is bisected to the first failing entry, which is bounced; the rest are gated again. Not while integration itself is red (next row) |
@@ -292,7 +319,7 @@ After each landing the newest tip is checked in the team's full-suite tier, and 
 | fix | `fixes-base <wo> [--off]`: the work order lands while integration is red. Its tree's builds run in build-queue class `pre`, ahead of every `dev` build: `codeteam-class` in its git dir is read by zone-tool `job submit` and codeteam-slot, and its queued dev jobs are moved (D263) |
 | base-clear | `base-clear` forgets a red recorded by mistake; the next failing batch checks integration again (D263) |
 | `--with` (A6) | a set lands together or not at all |
-| order | by file name; `land-next <wo>` moves one to the front, `land-hold <wo>` parks one |
+| order | by file name; `land-next <wo>` moves one to the front (refused for a work order that has landed or has no record, D288), `land-hold <wo>` parks one |
 | bounce | back to its lead with the record; queued again, it goes to the back |
 | Kong late | past `review_timeout_min` (30) with a blocking work order unanswered, the orchestrator and Bob are told once; the queue moves on |
 | Kong down | `land-one <wo> --skip-review`, the orchestrator's identity only; the gate still runs |
@@ -352,7 +379,7 @@ A new team starts on v5 (`docs/new-team.md` §10a): no migrate.
 
 `[land]`: `enabled`, `integration`, `check`, `gates`, `test`, `prepare`, `prepare_key`, `batch_max`, `poll_s`,
 `review_timeout_min`, `idle_hours`, `interface`, `interface_timeout_s`, `codegraph`, `seed_index`,
-`docs_only_suffixes`, `step_timeout_s`, `tests_timeout_s`, `reach` (`direct`, or `chain`: §5), `allow_committers`, `guard_base`, `guard_ledger`, `revert_pattern`, `kong`, `orchestrator`,
+`docs_only_suffixes`, `step_timeout_s`, `tests_timeout_s`, `skip_tests` (globs of folders, §4), `reach` (`direct`, or `chain`: §5), `allow_committers`, `guard_base`, `guard_ledger`, `revert_pattern`, `kong`, `orchestrator`,
 `notify`, `bob_notify`.
 `[land.docs]`: `enabled`, `after`.  `[land.validate]` / `[land.alphallm]`: `local`, `host`, `path`, `suite`,
 `toolchain`, `keep`, `slow_ms`, `remote_env`, `timeout_s`.  `[land.contracts]`: `"<path or glob>" = ["<zone>", ...]`
@@ -372,15 +399,15 @@ Lanes: `path`, `owns`, `test`. Elsewhere: `[root_links]`, `[env]`, `mode`, `base
 | 6 | The toolchain fingerprint was hashed two ways (stdout+stderr vs the `2>&1` stream) | fixed: one stream both sides (§8, D247) |
 | 7 | CodeGraph does not serve work order trees (coordinators start in a folder that is not a repo) | needs its own design |
 | 8 | A dead loop reported nothing | fixed: `codeteam-watchdog` outside every loop (§9, D248) |
-| 9 | Hook tests could reach the live team | fixed: `zone-tool test-one` runs a folder's tests without the session's `CODETEAM_*` and `HERDR_*` settings, except `CODETEAM_HOME` and the build queue's own (D248) |
+| 9 | Hook tests could reach the live team | fixed: `zone-tool test-one` runs a folder's tests without the session's `CODETEAM_*` and `HERDR_*` settings, except `CODETEAM_HOME`, the build queue's own, `CODETEAM_LANDING` and `CODETEAM_TEST_GROUP` (D248, D299) |
 | 10 | Disk: warm clones grow per tree | `idle_hours` cleanup; `wo-retire` |
 | 11 | Phase 2 (arbitration) and A4 (record closure) | not built |
 | 12 | A slow notice killed the runner; the idle check walked whole trees (3 h 20 min on moot); an alphallm push hung 6 h; a whole-repo zone was tested at `DIR=.` (aimodel refused every landing); landing refused a zone's own reference docs | fixed (§2, §4, §5, §8, §9, D246) |
 | 13 | Homebrew git 2.53, first on every PATH, ran no config hook, so the guard did not apply to it | Homebrew git is 2.56; `codeteam-check-team` checks every git (§5, D247) |
-| 14 | Landing runners ran at background priority and starved at load 80-120 | `ProcessType Standard` (§9, D250). launchd reads it only at bootstrap, so a kickstart restart left five runners at background priority; all seven have run at standard since D254 |
+| 14 | Landing runners ran at background priority and starved at load 80-120 | `ProcessType Standard` (§9, D250). launchd reads it only at bootstrap, so a kickstart restart left five runners at background priority; all seven ran at standard from D254. Standard was itself too slow (priority 20, coalesced timers): every codeteam launchd job is `ProcessType Interactive` since D294 (§9) |
 | 15 | forge's work order trees have no CodeGraph index, so every forge code work order is blocking (its interface check cannot run; same root as item 7) | open |
 | 16 | Teams with no Perkins (aimodel, bench, codegraph, codeteam, tessera) get no security review after landing; a security path waits for Kong alone | open |
-| 17 | Three kinds of test: the group parameter, the gate's unit-only run, the quiet-machine runs and the one pass over each repo's tests (§4) | decided (D281), not built |
+| 17 | Three kinds of test: the group parameter, the gate's unit-only run, the quiet-machine runs and the one pass over each repo's tests (§4) | built: the group parameter, the gate's unit-only run, records per group (D288, D299). Not built: any run of the integration and validation groups (nightly, before a promotion, the quiet machine). The local full suite runs the unit group only and passes with unfinished zones (§8). The pass over each repo's tests has begun in codeteam (unit-run splits for two model zones landed 2026-11-09); the other repos are not checked here |
 
 ## 14. Decisions taken after 11-06 (flip any)
 
@@ -412,3 +439,6 @@ Lanes: `path`, `owns`, `test`. Elsewhere: `[root_links]`, `[env]`, `mode`, `base
 | three kinds of test; the landing check runs the unit group only; integration and validation off the working machine, fixed forward (Bob) | every test of a reached zone in the gate; a timed check for slow tests at landing (work order slow-tests, withdrawn) | 281 |
 | a zone's test run ended by a time limit with no failing test is unfinished, not a failure; the zones' tests get 15 minutes in all (Bob) | a slow test fails the gate and goes back to a coder; judging by the machine's load | 285 |
 | the orchestrator may promote a hash whose full run did not pass, with `--accept "<reason>"` recorded in landed.log and the PUSHED notice; uncommitted base edits refuse only when git would overwrite them (Bob) | promote with no reason asked; the tool judging the kind of failure | 287 |
+| the base branch may move to any commit already on integration; a queue entry that cannot land is removed or set aside and never stops the queue; the landing check asks for the unit group and `skip_tests` names folders that are no landing step | every commit on the way to base a landing; the runner dying on such an entry | 288 |
+| every codeteam launchd job, the landing runners among them, is `ProcessType Interactive` (Bob's lead, measured) | Standard (D250, D254); Standard with LegacyTimers | 294 |
+| `zone-tool test-one` passes `CODETEAM_TEST_GROUP` to the tests, and a non-unit value has its own record key and retry-guard group | one key term for both `GROUP` and `CODETEAM_TEST_GROUP`; mapping `GROUP` onto it in zone.mk; keeping every `CODETEAM_*` in test children | 299 |
