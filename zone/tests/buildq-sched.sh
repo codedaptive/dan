@@ -74,6 +74,9 @@
 # 64. Fifty finished job files and two queued dev jobs: one --once starts both queued jobs.
 # The stub tmutil (below) records its argv in $tmp/tmutil.log; check 63 reads that log. No check reaches the real Time Machine.
 set -u
+# Stage 2 (v5.2) sets GROUP and CODETEAM_TEST_GROUP: children must not inherit them or their record keys change.
+# export -n keeps the outer values available to this script without exporting them.
+export -n GROUP CODETEAM_TEST_GROUP
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 runner="$here/bin/codeteam-buildq"
 py=/opt/homebrew/bin/python3

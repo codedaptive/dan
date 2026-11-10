@@ -17,6 +17,9 @@
 # Run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/buildq-e2e.sh.
 # Time Machine is never touched: a stub tmutil (first on PATH) records its argv and exits 0.
 set -u
+# Stage 2 (v5.2) sets GROUP and CODETEAM_TEST_GROUP: children must not inherit them or their record keys change.
+# export -n keeps the outer values available to this script without exporting them.
+export -n GROUP CODETEAM_TEST_GROUP
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 zt="$here/bin/zone-tool"
 slot="$here/bin/codeteam-slot"
