@@ -15,13 +15,16 @@
 # Every zone-tool run is in a scratch repo under mktemp -d in $TMPDIR, removed on exit. Each run
 # first checks that its git top is inside that scratch tree, so the real worktree and the live
 # checkout (whose common dir this test must never touch) are never a cwd for zone-tool.
-# The outer session's git and make variables are cleared first, as zone-test-one.sh does.
+# The outer session's git and make variables are cleared first, and group variables are kept from children.
 set -u
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY \
       GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_PREFIX GIT_CEILING_DIRECTORIES \
       GIT_CONFIG GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM
 unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES DIR MAKEFILES CODETEAM_ZONE CODETEAM_OWNS \
       ZONE ZONE_ROOT ZONE_TOOL ZONE_TEST ZONE_TEST_FLAGS
+# Stage 2 (v5.2) sets GROUP and CODETEAM_TEST_GROUP: children must not inherit them or their record keys change.
+# export -n keeps the outer values available to this script without exporting them.
+export -n GROUP CODETEAM_TEST_GROUP
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 tool="$here/bin/zone-tool"
 export CODETEAM_HOME="$here"

@@ -16,6 +16,9 @@
 # Session, Git and Python settings are cleared and HOME and Git config are isolated. Live-repo checks
 # detect only per-run names: other lanes cut trees concurrently; printed worktree paths are checked under scratch.
 set -u
+# Stage 2 (v5.2) sets GROUP and CODETEAM_TEST_GROUP: children must not inherit them or their record keys change.
+# export -n keeps the outer values available to this script without exporting them.
+export -n GROUP CODETEAM_TEST_GROUP
 # Preserve the test group before isolation clears every CODETEAM_* variable.
 group="${CODETEAM_TEST_GROUP:-unit}"
 for v in $(compgen -e); do
