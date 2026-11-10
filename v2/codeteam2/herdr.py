@@ -131,6 +131,11 @@ class Herdr:
                             "StandardErrorPath": logfile or "/dev/null",
                             "WorkingDirectory": str(Path.home()),
                             "RunAtLoad": True,
+                            # launchd's default class (no ProcessType, or Standard) runs a job and everything it
+                            # starts at priority 20 with late timers; Interactive runs it like an app. Measured on
+                            # this Mac, 2026-11-09: a 5 ms sleep took 18 ms under Standard and 6 ms under Interactive,
+                            # and herdr's interface, unusable all afternoon, answered at once after the change.
+                            "ProcessType": "Interactive",
                         }, stream)
                     os.replace(temporary, plist)
                 finally:

@@ -82,6 +82,7 @@ class TestHerdrLaunchd(unittest.TestCase):
         self.assertEqual(config["StandardErrorPath"], logfile or "/dev/null")
         self.assertEqual(config["WorkingDirectory"], str(Path.home()))
         self.assertIs(config["RunAtLoad"], True)
+        self.assertEqual(config["ProcessType"], "Interactive")     # never launchd's default class (2026-11-09)
         self.assertNotIn("KeepAlive", config)
         self.sleep.assert_called_once_with(0.2)
 
