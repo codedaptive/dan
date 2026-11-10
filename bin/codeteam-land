@@ -645,9 +645,15 @@ def check_work_order(team: Team, rec: dict) -> list[str]:
     return files
 
 
+def lane_test_key(zone: str, group: str) -> str:
+    """The record key of a lane's own test command. A group other than unit adds zone.mk's ` test-group=<group>`
+    word (ZONE_TEST_GROUP_KEY), so an integration run is a group record that never counts as unit evidence."""
+    return f"lane {zone}" + (f" test-group={group}" if group != "unit" else "")
+
+
 def unit_step_keys(team: Team, tree: Path, zone: str) -> list[str] | None:
     if lane_rec(team, zone).get("test"):
-        return [f"lane {zone}"]
+        return [lane_test_key(zone, "unit")]
     keys = []
     for folder in test_folders(team, tree, zone, "unit"):
         # Ask make for its expanded key, including repo overrides. A stdin makefile works with macOS make 3.81.
@@ -1014,8 +1020,7 @@ def zone_tests(team, tree, zone, cls, group="unit"):
     check covers them. (2026-11-08: forge's tooling lane owns ten such paths, and each was run as a test.)"""
     lane = lane_rec(team, zone)
     if lane.get("test"):
-        key = f"lane {zone}"
-        cmd = (f"{HERE / 'zone-tool'} job submit --class {cls} --wait 0 --key {shlex.quote(key)} -- "
+        cmd = (f"{HERE / 'zone-tool'} job submit --class {cls} --wait 0 --key {shlex.quote(lane_test_key(zone, group))} -- "
                f"sh -c {shlex.quote(lane['test'])}")
         return [(f"tests {zone} (its lane's test)", cmd)]
     tmpl = team.c("test", "make --no-print-directory zone-test-one DIR={dir} CLASS={cls}")

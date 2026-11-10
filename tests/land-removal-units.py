@@ -216,6 +216,29 @@ def test_unit_steps_match_lane_command_keys() -> None:
     assert cl.unit_steps_pass([], [], lambda r: r["current"]) is True
 
 
+def lane_record_key(group: str) -> str:
+    """The key zone_tests submits for a lane zone with its own `test` command, run in `group`."""
+    team = SimpleNamespace(m={"lanes": [{"name": "orc", "test": "tests/run.sh"}]})
+    [(_, cmd)] = cl.zone_tests(team, "tree", "orc", "dev", group=group)
+    words = cl.shlex.split(cmd)
+    return words[words.index("--key") + 1]
+
+
+def test_lane_integration_record_is_not_unit_evidence() -> None:
+    team = SimpleNamespace(m={"lanes": [{"name": "orc", "test": "tests/run.sh"}]})
+    records = [{"key": lane_record_key("integration"), "result": "PASS", "current": True}]
+    keys = cl.unit_step_keys(team, Path("tree"), "orc")
+    assert cl.unit_steps_pass(keys, records, lambda r: r["current"]) is False
+
+
+def test_lane_unit_record_is_unit_evidence() -> None:
+    team = SimpleNamespace(m={"lanes": [{"name": "orc", "test": "tests/run.sh"}]})
+    assert lane_record_key("unit") == "lane orc"
+    records = [{"key": lane_record_key("unit"), "result": "PASS", "current": True}]
+    keys = cl.unit_step_keys(team, Path("tree"), "orc")
+    assert cl.unit_steps_pass(keys, records, lambda r: r["current"]) is True
+
+
 def test_current_units_requires_all_scheduled_records() -> None:
     with tempfile.TemporaryDirectory(prefix="land-evidence-unit-") as tmp:
         tree = Path(tmp)
@@ -318,6 +341,7 @@ for test in (test_alpha_suite_has_no_runtime_limit, test_runner_waits_for_every_
              test_unkeyed_pass_does_not_satisfy_a_unit_step,
              test_unit_steps_need_a_record_for_every_folder, test_unit_steps_reject_missing_stale_failed_and_different_keys,
              test_unit_steps_ignore_other_steps_but_not_own_current_failures, test_unit_steps_match_lane_command_keys,
+             test_lane_integration_record_is_not_unit_evidence, test_lane_unit_record_is_unit_evidence,
              test_current_units_requires_all_scheduled_records, test_unit_key_query_uses_make_expansion_for_each_unit_folder,
              test_unit_step_folders_share_skip_rules_with_zone_tests,
              test_landing_consumes_entry_before_failed_cleanup_and_finishes, test_docs_overlap_does_not_require_recheck):
