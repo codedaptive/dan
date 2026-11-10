@@ -9,6 +9,7 @@ integration tests run in the work order tree before it queues. The runner merges
   codeteam-land MANIFEST land WO                 check against integration, then queue the tested tip
   codeteam-land MANIFEST queue                   what waits and since when
   codeteam-land MANIFEST queue-run [--once]      land oldest unheld entries, one at a time
+  codeteam-land MANIFEST recheck-run [--once]    recheck overlapping landings in landing order
   codeteam-land MANIFEST land-one WO             merge one checked entry now
   codeteam-land MANIFEST land-hold WO | land-next WO
   codeteam-land MANIFEST revert WO               revert a landed work order, as a landing of its own
@@ -33,7 +34,8 @@ import sys
 import time
 import tomllib
 from pathlib import Path
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 
 HERE = Path(__file__).resolve().parent
 # Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
@@ -192,19 +194,13 @@ def docs_only(files: list[str], suffixes: Iterable[str]) -> bool:
 
 
 def hang_settings(cfg: dict) -> dict[str, str]:
-    return {"CODETEAM_HANG_MIN": str(cfg.get("hang_min", 10)),
-            "CODETEAM_HANG_CPU_PCT": str(cfg.get("hang_cpu_pct", 1))}
+    return {"CODETEAM_HANG_WINDOW": format(cfg.get("hang_min", 10) * 60, "g"),
+            "CODETEAM_HANG_CPU_PCT": format(cfg.get("hang_cpu_pct", 1), "g")}
 
 
-def unit_record_passes(records: list[dict], is_current: Callable[[dict], bool]) -> bool:
-    current = [r for r in records if not any(w.startswith(("group=", "test-group="))
-                                           for w in r.get("key", "").split()) and is_current(r)]
-    return bool(current) and all(r.get("result") == "PASS" for r in current)
-
-
-def unit_steps_pass(keys: Iterable[str], records: list[dict], is_current: Callable[[dict], bool]) -> bool:
-    """Every scheduled step needs its own passing evidence; a sibling folder cannot cover it."""
-    return all(unit_record_passes([r for r in records if r.get("key", "") == key], is_current) for key in keys)
+def units_pass(codes: Iterable[int]) -> bool:
+    """Every scheduled unit step needs a passing commit record; no steps need no evidence."""
+    return all(code == 0 for code in codes)
 
 
 def queue_entry(wo: str, tip: str, base: str, zones: Iterable[str], queued: str) -> dict:
@@ -704,20 +700,18 @@ def unit_step_keys(team: Team, tree: Path, zone: str) -> list[str] | None:
     return keys
 
 
+def commit_record(tree: str | Path, commit: str, key: str) -> int:
+    """Ask zone-tool for the newest clean unit evidence at this exact commit and key."""
+    return subprocess.run([HERE / "zone-tool", "commit-record", commit, "--key", key],
+                          cwd=tree, capture_output=True, text=True).returncode
+
+
 def current_units(team: Team, tree: Path, zone: str) -> bool:
     keys = unit_step_keys(team, tree, zone)
     if keys is None:
         return False
-    zt = zone_tool()
-    snap = zt.snapshot(tree)
-    whole = zt.code_hash(tree, snap=snap)
-    records = []
-    for p in sorted(tree.glob(".test-record*.json")):
-        try:
-            records.append(json.loads(p.read_text()))
-        except (OSError, ValueError):
-            continue                    # an interrupted record cannot establish a passing check
-    return unit_steps_pass(keys, records, lambda rec: zt.record_current(tree, rec, snap, whole))
+    commit = out(tree, "rev-parse", "HEAD")
+    return units_pass(commit_record(tree, commit, key) for key in keys)
 
 
 def test_units(team: Team, rec: dict) -> None:
@@ -1007,26 +1001,41 @@ def records_pass(text):
 
 
 def step_outcome(rc: int, text: str) -> str:
-    if any(line.strip() == "zone-test: HUNG" for line in text.splitlines()):
+    if any(line.strip() == "zone-test: HUNG" or line.strip().startswith("zone-test: HUNG:")
+           for line in text.splitlines()):
         return "HUNG"
     return "PASS" if rc == 0 or records_pass(text) else "FAIL"
 
 
-def run_steps(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, str]) -> tuple[bool, list[str]]:
-    """Wait without a time limit; classify the build queue's zone-test: HUNG marker as a failure."""
-    t0 = time.time()
-    procs = [(name, subprocess.Popen(cmd, shell=True, cwd=tree, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                     text=True, env=env, start_new_session=True)) for name, cmd in steps]
-    lines = []
-    failed = False
-    for name, pr in procs:
+def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, str]) -> list[dict]:
+    """Start all steps, then drain outputs concurrently and time each through its output closing."""
+    if not steps:
+        return []
+    procs = [(name, time.time(), subprocess.Popen(cmd, shell=True, cwd=tree, stdout=subprocess.PIPE,
+                                                stderr=subprocess.STDOUT, text=True, env=env,
+                                                start_new_session=True)) for name, cmd in steps]
+
+    def finish(job):
+        name, started, pr = job
         text = pr.communicate()[0] or ""
-        outcome = step_outcome(pr.returncode, text)
-        lines.append(f"{outcome} {name} ({time.time() - t0:.0f} s)")
-        if outcome != "PASS":
-            failed = True
-            lines += [f"  | {x}" for x in text.strip().splitlines()[-30:]]
-    return not failed, lines
+        seconds = time.time() - started
+        return {"name": name, "outcome": step_outcome(pr.returncode, text), "seconds": seconds,
+                "tail": text.splitlines()[-30:]}
+
+    # A slow first step must not delay reading or timing the other steps.
+    with ThreadPoolExecutor(max_workers=len(procs)) as pool:
+        return list(pool.map(finish, procs))
+
+
+def run_steps(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, str]) -> tuple[bool, list[str]]:
+    """Wait without a time limit; bare or reason-bearing zone-test: HUNG lines fail the batch."""
+    results = step_results(tree, steps, env)
+    lines = []
+    for result in results:
+        lines.append(f"{result['outcome']} {result['name']} ({result['seconds']:.0f} s)")
+        if result["outcome"] != "PASS":
+            lines += [f"  | {line}" for line in result["tail"]]
+    return all(result["outcome"] == "PASS" for result in results), lines
 
 
 def lane_rec(team, zone):
@@ -1078,9 +1087,11 @@ def team_env(team, group="unit"):
     env = dict(os.environ, ZONE_TEST_ONE_FLAGS="", ZONE_TEST_FLAGS="")
     # {root} and {home} as v1 expands them for sessions (aimodel's MOOT_CHECKOUT = "{root}/moot/current" reached its
     # gate unexpanded, and 344 tests errored on the literal path)
+    explicit = team.m.get("env", {})
     env.update({k: os.path.expanduser(str(v).replace("{root}", str(team.root)).replace("{home}", str(team.root / "team")))
-                for k, v in team.m.get("env", {}).items()})
-    env.update(hang_settings(team.cfg))
+                for k, v in explicit.items()})
+    # [land]'s hang_min and hang_cpu_pct replace an inherited value but not one the team's [env] names itself.
+    env.update({k: v for k, v in hang_settings(team.cfg).items() if k not in explicit})
     if group:
         env["GROUP"] = env["CODETEAM_TEST_GROUP"] = group
     else:
@@ -2104,6 +2115,156 @@ def stamp_docs(team, h, base):
     return tip
 
 
+# ---------------------------------------------------------------- recheck overlapping landings
+
+
+def pending_recheck(rows: list[dict]) -> int | None:
+    return next((i for i, row in enumerate(rows) if "done" not in row), None)
+
+
+def read_recheck(team: Team) -> list[dict]:
+    path = team.dir / "recheck.jsonl"
+    rows = []
+    for line in path.read_text().splitlines() if path.exists() else []:
+        try:
+            rows.append(json.loads(line))
+        except ValueError:
+            rows.append({"bad": line, "done": "unreadable"})
+    return rows
+
+
+def _mark_recheck_done_unlocked(team: Team, index: int, when: str) -> None:
+    """Write completion while the caller holds Lock(team), preserving rows appended by landing."""
+    rows = read_recheck(team)
+    rows[index]["done"] = when
+    path = team.dir / "recheck.jsonl"
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    os.replace(tmp, path)
+
+
+def mark_recheck_done(team: Team, index: int, when: str) -> None:
+    with Lock(team):
+        _mark_recheck_done_unlocked(team, index, when)
+
+
+def itest_checkout(team: Team, M: str) -> Path:
+    tree = team.dir / "itest"
+    if tree.exists():
+        git(tree, "checkout", "-q", "--detach", M)
+    else:
+        git(team.repo, "worktree", "add", "--detach", str(tree), M)
+    return tree
+
+
+def recheck_steps(team: Team, tree: Path, zones: Iterable[str]) -> tuple[list, list]:
+    # Repo gates compare to the moving integration branch, not this recheck's fixed M.
+    return ([step for step in compile_steps(team, tree) if step[0] == "type check"],
+            [step for zone in zones for step in zone_tests(team, tree, zone, "land", group="integration")])
+
+
+def integration_result(row: dict, results: list[dict], when: str) -> dict:
+    return {"time": when, "M": row["M"], "wo": row["wo"], "overlapping": row["overlapping"], "zones": row["zones"],
+            "tests": [{"name": result["name"], "result": result["outcome"].lower(),
+                       "seconds": round(result["seconds"], 1)} for result in results]}
+
+
+def recheck_findings(tests: list[dict], open_fixes: list[dict]) -> dict:
+    changes = {"open": [], "add": [], "close": []}
+    for test in tests:
+        fixes = [fix["id"] for fix in open_fixes if fix["test"] == test["name"]]
+        if test["result"] == "pass":
+            changes["close"].extend(fixes)
+        elif fixes:
+            changes["add"].extend(fixes)
+        else:
+            changes["open"].append(test["name"])
+    return {key: list(dict.fromkeys(values)) for key, values in changes.items()}
+
+
+def open_recheck_finding(team: Team, row: dict, rec: dict, test: dict, when: str) -> None:
+    """Create and route one test finding while the caller holds FindingsLock."""
+    feature = feature_of(rec)
+    items = load_findings(team, feature)
+    fid = f"{feature}#{len(items) + 1}"
+    wos = [row["wo"], *row["overlapping"]]
+    what = (f"{test['name']} {'hangs' if test['result'] == 'hung' else 'fails'} at M {row['M'][:10]} "
+            f"after an overlapping landing; overlapping work orders: {', '.join(row['overlapping'])}")
+    items.append({"id": fid, "time": when, "by": "recheck", "also": [], "feature": feature, "wos": wos,
+                  "zone": rec["zone"], "where": test["name"], "severity": 2, "kind": "test", "what": what,
+                  "belongs": "", "state": "open", "fixed_by": None, "closed": None, "reason": None,
+                  "test": test["name"], "Ms": [row["M"]]})
+    save_findings(team, feature, items)
+    team.notify(team.c("orchestrator", "orc") if rec["zone"] == "orc" else f"Coord-{rec['zone']}", "REQUEST",
+                f"FIX-FORWARD {fid} | zone {rec['zone']} | test {test['name']} | M {row['M'][:10]} | "
+                f"work orders {', '.join(wos)} | {what}. Route as a work order; it lands with "
+                f"codeteam-land {team.manifest} land <wo> --fixes {fid}")
+
+
+def apply_recheck_findings(team: Team, row: dict, rec: dict, tests: list[dict], when: str) -> None:
+    # The lookup and creation share the findings lock so another writer cannot allocate the same id.
+    with FindingsLock(team):
+        changes = recheck_findings(tests, [fix for fix in all_findings(team)
+                                          if fix["state"] == "open" and "test" in fix])
+        for name in changes["open"]:
+            open_recheck_finding(team, row, rec, next(test for test in tests if test["name"] == name), when)
+        for fid in changes["add"]:
+            if row["M"] not in find_finding(team, fid)["Ms"]:
+                feature = fid.rsplit("#", 1)[0]
+                items = load_findings(team, feature)
+                next(item for item in items if item["id"] == fid)["Ms"].append(row["M"])
+                save_findings(team, feature, items)
+    # update_finding takes its own lock; do not nest it under FindingsLock.
+    for fid in changes["close"]:
+        update_finding(team, fid, state="closed", closed=when, fixed_by=None, reason=f"passes at M {row['M'][:10]}")
+
+
+def recheck_one(team: Team, row: dict) -> dict:
+    tree = itest_checkout(team, row["M"])
+    compile, tests = recheck_steps(team, tree, row["zones"])
+    env = team_env(team, "integration")
+    results = step_results(tree, compile, env)
+    if all(result["outcome"] == "PASS" for result in results):
+        results.extend(step_results(tree, tests, env))
+    when = now()
+    result = integration_result(row, results, when)
+    with (team.dir / "integration-results.jsonl").open("a") as file:
+        file.write(json.dumps(result) + "\n")
+    try:
+        apply_recheck_findings(team, row, landed_rec(team, row["wo"]), result["tests"], when)
+    except Exception as ex:
+        team.log({"time": now(), "wos": [row["wo"]], "recheck_findings_error": f"{type(ex).__name__}: {ex}"})
+    try:
+        # Stage 3 also updates feature files under this lock; completion and review share its critical section.
+        with Lock(team):
+            _mark_recheck_done_unlocked(team, read_recheck(team).index(row), when)
+            # Landing already closed this work order's --fixes; do not rewrite their closed time and fixed_by.
+            after_landing(team, [{key: value for key, value in landed_rec(team, row["wo"]).items() if key != "fixes"}])
+    except Exception as ex:
+        team.log({"time": now(), "wos": [row["wo"]], "recheck_bookkeeping_error": f"{type(ex).__name__}: {ex}"})
+    return result
+
+
+def cmd_recheck_run(team: Team, a) -> None:
+    with (team.dir / "recheck-run.lock").open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("a recheck runner is already running")
+            return
+        while True:
+            index = None
+            if not halted(team):
+                rows = read_recheck(team)
+                index = pending_recheck(rows)
+                if index is not None:
+                    recheck_one(team, rows[index])
+            if a.once:
+                return
+            if index is None:
+                time.sleep(int(team.c("poll_s", 15)))
+
+
 def cmd_queue_run(team, a):
     last_house = last_clean = 0
     while True:
@@ -2797,27 +2958,27 @@ def cmd_migrate(team, a):
         sys.exit(REFUSED if left else 0)
 
 
-# ---------------------------------------------------------------- the standing queue runner (launchd)
+# ---------------------------------------------------------------- the standing queue and recheck runners (launchd)
 
 def plist_path(team):
     return Path.home() / "Library" / "LaunchAgents" / f"com.bob.codeteam-land.{team.manifest.stem}.plist"
 
 
-def cmd_service(team, a):
-    """install: a launchd job that keeps `queue-run` going for this team (restarted if it dies; idle while the team
-    is halted); remove; status."""
-    label = f"com.bob.codeteam-land.{team.manifest.stem}"
-    p = plist_path(team)
-    uid = os.getuid()
-    if a.action == "install":
-        log = team.dir / "queue-run.log"
-        p.write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
+def service_jobs(team: Team) -> list[tuple[str, str, Path, Path]]:
+    return [(f"{prefix}.{team.manifest.stem}", subcommand,
+             plist_path(team).with_name(f"{prefix}.{team.manifest.stem}.plist"), team.dir / f"{subcommand}.log")
+            for prefix, subcommand in (("com.bob.codeteam-land", "queue-run"),
+                                       ("com.bob.codeteam-recheck", "recheck-run"))]
+
+
+def service_plist(team: Team, label: str, subcommand: str, log: Path) -> str:
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>{label}</string>
   <key>ProgramArguments</key><array>
     <string>{sys.executable}</string><string>{Path(__file__).resolve()}</string>
-    <string>{team.manifest}</string><string>queue-run</string></array>
+    <string>{team.manifest}</string><string>{subcommand}</string></array>
   <key>EnvironmentVariables</key><dict>
     <key>PATH</key><string>{Path.home() / '.cargo' / 'bin'}:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>
@@ -2827,20 +2988,31 @@ def cmd_service(team, a):
   <key>StandardOutPath</key><string>{log}</string>
   <key>StandardErrorPath</key><string>{log}</string>
 </dict></plist>
-""")
-        subprocess.run(["launchctl", "bootout", f"gui/{uid}/{label}"], capture_output=True)
-        r = subprocess.run(["launchctl", "bootstrap", f"gui/{uid}", str(p)], capture_output=True, text=True)
-        if r.returncode:
-            die(f"launchctl bootstrap failed: {r.stderr.strip()}", 1)
-        print(f"installed {label}: queue-run for {team.manifest.stem}, log {log}")
-    elif a.action == "remove":
-        subprocess.run(["launchctl", "bootout", f"gui/{uid}/{label}"], capture_output=True)
-        p.unlink(missing_ok=True)
-        print(f"removed {label}")
-    else:
-        r = subprocess.run(["launchctl", "print", f"gui/{uid}/{label}"], capture_output=True, text=True)
-        state = next((l.strip() for l in r.stdout.splitlines() if l.strip().startswith("state =")), "not loaded")
-        print(f"{label}: {state}{' (team halted: idle)' if halted(team) else ''}")
+"""
+
+
+def cmd_service(team: Team, a) -> None:
+    """Install, remove or report both launchd jobs: queue-run and recheck-run.
+
+    Both restart on exit and idle while the team is halted.
+    """
+    uid = os.getuid()
+    for label, subcommand, path, log in service_jobs(team):
+        if a.action == "install":
+            path.write_text(service_plist(team, label, subcommand, log))
+            subprocess.run(["launchctl", "bootout", f"gui/{uid}/{label}"], capture_output=True)
+            r = subprocess.run(["launchctl", "bootstrap", f"gui/{uid}", str(path)], capture_output=True, text=True)
+            if r.returncode:
+                die(f"launchctl bootstrap failed: {r.stderr.strip()}", 1)
+            print(f"installed {label}: {subcommand} for {team.manifest.stem}, log {log}")
+        elif a.action == "remove":
+            subprocess.run(["launchctl", "bootout", f"gui/{uid}/{label}"], capture_output=True)
+            path.unlink(missing_ok=True)
+            print(f"removed {label}")
+        else:
+            r = subprocess.run(["launchctl", "print", f"gui/{uid}/{label}"], capture_output=True, text=True)
+            state = next((l.strip() for l in r.stdout.splitlines() if l.strip().startswith("state =")), "not loaded")
+            print(f"{label}: {state}{' (team halted: idle)' if halted(team) else ''}")
 
 # ---------------------------------------------------------------- the hook
 
@@ -2953,6 +3125,7 @@ def main(argv):
     p.add_argument("--untested", action="store_true")
     sp.add_parser("queue")
     p = sp.add_parser("queue-run"); p.add_argument("--once", action="store_true")
+    p = sp.add_parser("recheck-run"); p.add_argument("--once", action="store_true")
     p = sp.add_parser("land-one"); p.add_argument("wo")
     p = sp.add_parser("land-hold"); p.add_argument("wo")
     p = sp.add_parser("land-next"); p.add_argument("wo")
@@ -2990,7 +3163,7 @@ def main(argv):
     a = ap.parse_args(argv)
     team = Team(a.manifest, create=not (a.cmd == "migrate" and a.step == "plan"))
     {"wo-cut": cmd_wo_cut, "wo-pull": cmd_wo_pull, "land": cmd_land, "queue": cmd_queue,
-     "queue-run": cmd_queue_run, "land-one": cmd_land_one, "land-hold": cmd_land_hold, "land-next": cmd_land_next, "wo-tag": cmd_wo_tag, "feature-done": cmd_feature_done,
+     "queue-run": cmd_queue_run, "recheck-run": cmd_recheck_run, "land-one": cmd_land_one, "land-hold": cmd_land_hold, "land-next": cmd_land_next, "wo-tag": cmd_wo_tag, "feature-done": cmd_feature_done,
      "finding": cmd_finding, "findings": cmd_findings, "finding-drop": cmd_finding_drop, "reviewed": cmd_reviewed,
      "first-time": cmd_first_time, "layers": cmd_layers,
      "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire,
