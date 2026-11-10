@@ -103,8 +103,12 @@ row = [json.loads(x) for x in (ROOT / "land" / "landed.log").read_text().splitli
 t("landed.log records review after and its feature (itself)",
   row["review"] == "after" and row["feature"] == "w1", row)
 n = notes()
-t("Kong, Perkins and Nagatha are each asked to review feature w1 after landing",
-  all(f"REQUEST {o} Review after landing" in n and "feature w1 round 1" in n for o in ("Kong", "Perkins", "Nagatha")), n[-600:])
+t("Perkins and Nagatha are asked for the feature round, not Kong",
+  all(f"REQUEST {o} Review after landing" in n and "feature w1 round 1" in n for o in ("Perkins", "Nagatha"))
+  and "REQUEST Kong Review after landing" not in n, n[-600:])
+kn = [line for line in n.splitlines() if "REQUEST Kong Stage 5 review" in line]
+t("Kong gets one Stage 5 request for w1's own changes",
+  len(kn) == 1 and "w1" in kn[0] and "refs/landed/w1" in kn[0] and " show " not in kn[0], kn)
 t("Nagatha's request names the layer check", "layers" in n.split("REQUEST Nagatha", 1)[-1].split("\n")[0])
 t("no per-work-order landing review was asked", "Landing review w1" not in n)
 
@@ -138,13 +142,18 @@ r = land("finding", "feat-x", "--wo", "f1", "--wo", "f2", "--zone", "A", "--wher
 fid = r.stdout.strip()
 t("a good finding gets an id", fid == "feat-x#1", r.stdout + r.stderr)
 n = notes()
-t("one FIX-FORWARD REQUEST to the orchestrator names the zone and both work orders",
-  n.count(f"REQUEST orc FIX-FORWARD {fid}") == 1 and "zone A" in n and "work orders f1, f2" in n, n[-500:])
+t("one FIX-FORWARD REQUEST to Coord-A names the zone and both work orders",
+  n.count(f"REQUEST Coord-A FIX-FORWARD {fid}") == 1 and "zone A" in n and "work orders f1, f2" in n, n[-500:])
 r = land("finding", "feat-x", "--same-as", fid, session="Perkins")
 n2 = notes()
 t("--same-as adds Perkins to it with no second request", "agrees" in r.stdout and n2.count("FIX-FORWARD") == 1)
 f = json.loads((ROOT / "land" / "findings" / "feat-x.json").read_text())[0]
 t("the findings file holds the entry", f["wos"] == ["f1", "f2"] and f["also"] == ["Perkins"] and f["state"] == "open", f)
+r = land("finding", "feat-x", "--wo", "f1", "--zone", "A", "--where", "A/f1.py:1", "--severity", "2",
+         "--kind", "security", "--what", "another issue", session="Perkins")
+pid = r.stdout.strip()
+n = notes()
+t("Perkins finding goes to the orchestrator", pid == "feat-x#2" and n.count(f"REQUEST orc FIX-FORWARD {pid}") == 1, n[-500:])
 
 print("== a fix-forward closes its finding when it lands")
 wo("fix1", "A/f1.py", "fixed\n", tag=("--fixes", fid))
@@ -154,11 +163,12 @@ t("the finding is closed, fixed by fix1", f["state"] == "closed" and f["fixed_by
 
 print("== landed first time")
 ft = {x["wo"]: x for x in json.loads(land("first-time", "--json").stdout)}
-t("f1 drew a finding: not first time", ft["f1"]["first_time"] == "no" and ft["f1"]["findings"] == [fid], ft.get("f1"))
+t("f1 drew findings: not first time", ft["f1"]["first_time"] == "no" and ft["f1"]["findings"] == [fid, pid], ft.get("f1"))
 t("w1 is pending until its days pass", ft["w1"]["first_time"] == "pending", ft.get("w1"))
 ft0 = {x["wo"]: x for x in json.loads(land("first-time", "--json", "--days", "0").stdout)}
 t("with 0 days w1 is yes (its window has passed)", ft0["w1"]["first_time"] == "yes", ft0["w1"])
 land("finding-drop", fid, "--reason", "not real")
+land("finding-drop", pid, "--reason", "not real")
 ft = {x["wo"]: x for x in json.loads(land("first-time", "--json").stdout)}
 t("a dropped finding does not count (pending again)", ft["f1"]["first_time"] == "pending", ft["f1"])
 
@@ -173,7 +183,10 @@ run()
 (ROOT / "land" / "docs" / "w1.json").write_text(json.dumps({"wo": "w1", "entry": "w1", "kong": False, "files": ["A/SPEC.md"]}))
 (W / "ledger" / "changelog" / "w1.md").write_text("Kong: w1 sets v to 2.")
 r = land("reviewed", "w1", session="Kong")
-t("reviewed by Kong lands a docs work order", "docs-kong-w1-1" in r.stdout and landed("docs-kong-w1-1"), r.stdout + r.stderr)
+t("reviewed by Kong lands a docs work order", "docs-kong-w1" in r.stdout and landed("docs-kong-w1"), r.stdout + r.stderr)
+review_path = ROOT / "land" / "reviews" / "w1.json"
+review = json.loads(review_path.read_text()) if review_path.exists() else {}
+t("Kong's Stage 5 review is recorded", review.get("state") == "reviewed" and review.get("by") == "Kong", review)
 run()
 spec = subprocess.run(["git", "show", "integration:A/SPEC.md"], cwd=REPO, capture_output=True, text=True).stdout
 t("the changelog entry now carries Kong's line under the title", "w1\n\nKong: w1 sets v to 2." in spec, spec)
