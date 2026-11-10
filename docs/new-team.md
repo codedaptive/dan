@@ -118,9 +118,9 @@ Write the exact commands, per port, in the product notes' "Test calls" table, in
 
 A new team starts on branch flow v5 (`docs/design/SPEC-branch-flow-v5.md`; as built: `SPEC-branch-flow-v5.1.md`), never on exchange and push-up:
 
-- The manifest has `[land] enabled = true`, the zones, and a full-suite tier: `[land.validate]` with `local = true`,
-  `path = "<worktree_root>/land/validate"` and the repo's whole suite as `suite` (moot alone uses alphallm,
-  `[land.alphallm]`).
+- The manifest has `[land] enabled = true` and the zones. Stage 6's validation tier defaults to a local `validate-suite`
+  in `<worktree_root>/land/validate`; `[land.validate]` (`local = true`, `path`, `suite`) sets a team's own local tier.
+  Moot uses `[land.alphallm]` for a remote tier.
 - `codeteam-land <manifest> install-hook` (integration and base change only by landing; the append-only logs merge
   by union, v5.1 §5), `alpha-install` (the
   validation clone), `service install` (the standing queue runner).
@@ -130,8 +130,9 @@ A new team starts on branch flow v5 (`docs/design/SPEC-branch-flow-v5.md`; as bu
 ## 11. Before unhalting
 
 Run `codeteam-check-team <name>`: it checks every step above that a machine can check (build settings, ignores,
-make targets, the catalog install, skills, hooks, MCP, a designer, the plugin, the v5 hook, queue runner and
-full-suite tier) and lists what to fix. Then one work order end to end on a throwaway change: a lead in its own tree
-cut from integration, warm in seconds, units green (Stage 1), `codeteam-land land` (Stage 2 integration check in the
-tree), the landing runner's merge (Stage 3), review after landing, the full suite green. Then remove `team/HALTED` and
+make targets, the catalog install, skills, hooks, MCP, a designer, the plugin, the v5 hook, queue, recheck and
+validation runners and the validation tier) and lists what to fix. Then one work order end to end on a throwaway change:
+a lead in its own tree cut from integration, warm in seconds, units green (Stage 1), `codeteam-land land` (Stage 2
+integration check in the tree), the landing runner's merge (Stage 3), review after landing, Stage 6's `validate-run`
+passing on the new tip (its row in `land/validation-results.jsonl`), and Stage 7 promoting it. Then remove `team/HALTED` and
 `codeteam2 up`.

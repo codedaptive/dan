@@ -57,7 +57,7 @@ Perkins and Nagatha receive one `REQUEST` per owner per landing batch, from `cod
 `Review after landing (N features): `, then for each feature: `feature <name> round <n>: <wo> (zone <zone>, <hash>,
 passed integration check); ...; findings file <path>`, then the commands below. Diff of one work
 order: `git -C <repo> log --no-merges -p <base>..refs/landed/<wo>`. Nagatha's also names the layer check and the
-full-suite results file.
+validation results by commit (`land/validation-results.jsonl`).
 
 Feature owners: Perkins and Nagatha where the team has them as assistants. Today: moot has both; forge and
 fulcrum have Nagatha; aimodel, bench, codegraph, codeteam and tessera have neither.
@@ -119,8 +119,9 @@ each governed document is owed (`land/docs-pending.jsonl`), and `promote` stamps
   date is today; each work order's entry is appended to `<STEM>_CHANGELOG.md` beside the document (one file for a
   zone's SPEC and INTERFACE; merged by union), and a `## Changelog` section still in a document moves there. The entry
   is Kong's line (`<Kong's ledger>/changelog/<wo>.md`) when he has written it, else the work order's first commit
-  subject. The stamp lands at once (documents only) and is promoted with the hash asked for when nothing but documents
-  landed after it; otherwise it reaches the base with the next promotion. A promotion never waits for it.
+  subject. The stamp lands on integration (documents only); Stage 7 still promotes the validated commit, never the stamp
+  in its place. The stamp reaches the base with a later Stage 7 once Stage 6 passes on a commit containing it. A promotion
+  never waits for it, and a failed stamp does not stop it.
 - **Dependent zones.** After a landing that changed a zone's SPEC or INTERFACE, each zone that depends on it and has no
   open work order gets one line in `<its ledger>/reports/dependency-changes.md` (zones with an open work order are told
   by the landing notice). No message is sent.
