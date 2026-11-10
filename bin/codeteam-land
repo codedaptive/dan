@@ -14,7 +14,7 @@ integration tests run in the work order tree before it queues. The runner merges
   codeteam-land MANIFEST revert WO               revert a landed work order, as a landing of its own
   codeteam-land MANIFEST install-hook            the reference-transaction hook guarding integration
 
-Exit codes: 0 done; 2 conflict; 3 compile/test failed or hung; 5 refused (usage, walls, identity).
+Exit codes: 0 done; 1 command failure; 2 conflict or argument error; 3 check failed or hung; 5 refused.
 State: git refs (wo/<zone>/<wo>, refs/landed/<wo>), <root>/land/{queue,reviews,wo}/, landed.log.
 """
 import datetime as dt
@@ -715,7 +715,10 @@ def queue_notices(team: Team, rec: dict, a) -> None:
 
 
 def cmd_land(team, a):
-    """Stage 2: unit evidence, merge B, recheck changed units, compile and test, then queue the exact tip."""
+    """Stage 2: check unit evidence, merge integration, rerun units if its changes touch the zone, then check and queue.
+
+    Docs-only changes skip unit, compile and integration tests; duplicate ruling numbers are still checked.
+    """
     if a.untested:
         die("there is no --untested: the landing tool tests every landing")
     if a.with_:
@@ -943,7 +946,7 @@ def step_outcome(rc: int, text: str) -> str:
 
 
 def run_steps(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, str]) -> tuple[bool, list[str]]:
-    """Wait for every submitted job without a time limit; the build queue alone applies the hang rule."""
+    """Wait without a time limit; classify the build queue's zone-test: HUNG marker as a failure."""
     t0 = time.time()
     procs = [(name, subprocess.Popen(cmd, shell=True, cwd=tree, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                      text=True, env=env, start_new_session=True)) for name, cmd in steps]
@@ -1407,7 +1410,7 @@ def kong_changelog(team, feature, rnd):
 
 
 def cmd_first_time(team, a):
-    """First time: no gate failure, finding or revert within N days of landing; pending until then."""
+    """Report prior recorded gate failures and findings or reverts within N days of landing; otherwise wait N days."""
     days = a.days if a.days is not None else ra(team)["first_time_days"]
     rows = [json.loads(l) for l in (team.dir / "landed.log").read_text().splitlines() if l.strip()]
     finds = list(all_findings(team))
@@ -1571,7 +1574,7 @@ def landing_bookkeeping(team: Team, rec: dict, row: dict) -> None:
 
 
 def land_entry(team: Team, p: Path) -> int:
-    """Stage 3, under Lock: merge the checked tip without a worktree, then review or enqueue recheck."""
+    """Stage 3, under Lock: merge the checked tip without a worktree, then enqueue recheck on overlap or start review."""
     entry = json.loads(p.read_text())
     rec = team.wo(entry["wo"])
     holders = integration_holders(team)
@@ -1670,12 +1673,9 @@ def cmd_full_suite(team, a):
 
 
 # ---------------------------------------------------------------- the docs pass after landing (a and e; Bob, 2026-11-07)
-# Bookkeeping, never a gate. After a work order lands: every governed document it changed (front matter `version:`
-# whose first word is a number) that it did not bump itself gets its bump, date and changelog entry; the zone's
-# SPEC and INTERFACE get one too when its public API changed (removed or changed: MAJOR, added: MINOR), the two at
-# one shared version (moot VERSIONING § 5 rule 6). The entry is Kong's changelog line for the work order, else its
-# title, plus the API delta. File references the work order added to Markdown are checked for the file only (no line
-# numbers); a missing one is reported to the zone. The result lands as its own docs-only work order.
+# Bookkeeping, never a gate. After landing, record pending document levels and report missing file references in added
+# Markdown; promotion stamps versions, dates and changelog entries in a docs-only work order. The zone's SPEC and
+# INTERFACE move together; public API removals or changes imply MAJOR, and additions imply MINOR.
 
 FRONT_VERSION = re.compile(r"^version:\s*v?(\d+)(?:\.(\d+))?(?:\.(\d+))?", re.M)
 FILE_REF = re.compile(r"(?<![\w/.-])((?:[\w.-]+/)*[\w.-]+\.(?:swift|rs|py|ts|js|md|toml|json|ya?ml|sh|c|h|m|mm|sql))(?![\w-])(?::\d+(?:-\d+)?)?")
