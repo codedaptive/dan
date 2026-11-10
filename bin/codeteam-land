@@ -1924,7 +1924,10 @@ def cmd_full_suite(team, a):
 # numbers); a missing one is reported to the zone. The result lands as its own docs-only work order.
 
 FRONT_VERSION = re.compile(r"^version:\s*v?(\d+)(?:\.(\d+))?(?:\.(\d+))?", re.M)
-FILE_REF = re.compile(r"(?<![\w/.-])((?:[\w.-]+/)*[\w.-]+\.(?:swift|rs|py|ts|js|md|toml|json|ya?ml|sh|c|h|m|mm|sql))(?::\d+(?:-\d+)?)?")
+FILE_REF = re.compile(r"(?<![\w/.-])((?:[\w.-]+/)*[\w.-]+\.(?:swift|rs|py|ts|js|md|toml|json|ya?ml|sh|c|h|m|mm|sql))(?![\w-])(?::\d+(?:-\d+)?)?")
+# (?![\w-]) after the extension: `AuditGate.contentID` is not a file AuditGate.c, nor `Substrate.mutate` Substrate.m,
+# nor `[package.metadata.moot-test]` package.metadata.m (moot #12584: every zone documenting Swift API was told so).
+LEVELS = ("patch", "minor", "major")
 
 
 def _version(text):
@@ -2004,7 +2007,11 @@ def docs_pass(team, row, rec):
     kong_line = ""
     if guard_ledger and Path(os.path.expanduser(guard_ledger), "changelog", f"{rec['wo']}.md").exists():
         kong_line = Path(os.path.expanduser(guard_ledger), "changelog", f"{rec['wo']}.md").read_text().strip()
-    title = out(team.repo, "log", "-1", "--format=%s", landed)
+    # The entry when Kong has not written his line yet (the order landed before its review): what the work order's own
+    # first commit says, not the landing commit's subject, which is only the work order's id (moot Kong #12796).
+    own = [x for x in out(team.repo, "log", "--no-merges", "--format=%s", f"{prev}..{rec['tip']}").splitlines() if x.strip()] \
+        if rec.get("tip") else []
+    title = own[-1] if own else out(team.repo, "log", "-1", "--format=%s", landed)
     api_txt = "; ".join(f"{k.capitalize()}: {', '.join(v)}" for k, v in api.items() if v and k != "error")
     entry = (kong_line or title) + (f"\n\n{api_txt}." if api_txt else "")
     todo = {}                                       # path -> level
@@ -2016,9 +2023,20 @@ def docs_pass(team, row, rec):
         nv, ov = _version(new_t), _version(old_t)
         if nv and ov and nv == ov:
             todo[f] = "patch"                       # changed without its bump
-    zd = zone_docs(team, team.repo, rec["zone"]) if level_api else []
-    for f in zd:
-        todo[f] = level_api
+    zd = zone_docs(team, team.repo, rec["zone"])
+    if level_api:
+        for f in zd:
+            todo[f] = level_api
+
+    def ver(ref, f):
+        return _version(git(team.repo, "show", f"{ref}:{f}", check=False).stdout)
+    if any(ver(landed, f) and ver(prev, f) and ver(landed, f) != ver(prev, f) for f in zd):
+        for f in zd:                    # the work order took its own version for its zone's documents: left alone
+            todo.pop(f, None)           # (moot #12619: 8.1.0 went to 8.2.0, a 3.0.3 to 4.0.0 against a ruling)
+    elif any(f in todo for f in zd):
+        level = max((todo[f] for f in zd if f in todo), key=LEVELS.index)
+        for f in zd:                    # a zone's SPEC and INTERFACE carry one version: both move, or neither
+            todo[f] = level
     # broken file references on the Markdown lines it added (file only, no line numbers)
     tracked = out(team.repo, "ls-tree", "-r", "--name-only", landed).splitlines()
     names = {}
@@ -2044,7 +2062,7 @@ def docs_pass(team, row, rec):
     shared = [f for f in zd if f in todo]
     if len(shared) > 1:
         vers = [_version((tree / f).read_text()) for f in shared]
-        top = _bump(max(v for v in vers if v), level_api)
+        top = _bump(max(v for v in vers if v), max((todo[f] for f in shared), key=LEVELS.index))
         for f in shared:
             t_ = (tree / f).read_text()
             (tree / f).write_text(_add_entry(_set_front(t_, top, today), top, today, entry))

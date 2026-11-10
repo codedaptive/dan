@@ -39,7 +39,7 @@ def doc(version, body="Text."):
     return f"---\nversion: {version}\nstatus: active\ndate: 2026-01-01\ndescription: x\n---\n\n# Doc\n\n{body}\n\n## Changelog\n\n### {version} -- 2026-01-01\n\nOld entry.\n"
 
 
-def wo(name, edits, review=True):
+def wo(name, edits, review=True, msg=None):
     tree = Path(land("wo-cut", "A", name).stdout.strip())
     for path, text in edits.items():
         (tree / path).parent.mkdir(parents=True, exist_ok=True)
@@ -47,7 +47,7 @@ def wo(name, edits, review=True):
             (tree / path).unlink()
         else:
             (tree / path).write_text(text)
-    sh(f"git add -A && git -c user.email=t@t -c user.name=l commit -qm {name}", cwd=tree)
+    sh(f"git add -A && git -c user.email=t@t -c user.name=l commit -qm '{msg or name}'", cwd=tree)
     r = land("land", name)
     if review:
         land("verdict", name, "land", "--reason", "ok", env={"CODETEAM_SESSION": "Kong"})
@@ -140,10 +140,36 @@ run_queue()
 iface, _ = front("docs/reference/A_INTERFACE.md")
 t("an addition bumps the zone's docs MINOR", iface.get("version") == "2.1.0", iface)
 
+print("== one version for a zone's documents; an order's own version stands (2026-11-10)")
+spec0 = front("docs/reference/A_SPEC.md")[0]["version"]
+_, iface_text = front("docs/reference/A_INTERFACE.md")
+wo("ifaceonly", {"docs/reference/A_INTERFACE.md": iface_text.replace("# Doc", "# Doc\n\nOne more line.", 1)},
+   msg="Interface: say what open returns")
+run_queue()
+spec, spec_text = front("docs/reference/A_SPEC.md")
+iface, iface_text = front("docs/reference/A_INTERFACE.md")
+t("an INTERFACE changed without its bump moves SPEC and INTERFACE together to one PATCH",
+  spec.get("version") == iface.get("version") != spec0 and spec["version"].split(".")[:2] == spec0.split(".")[:2], (spec0, spec, iface))
+t("the entry is the work order's own commit subject, not its id",
+  "Interface: say what open returns" in iface_text and "\nifaceonly" not in iface_text.split("## Changelog")[1][:200], iface_text[-300:])
+major = str(int(spec["version"].split(".")[0]) + 1) + ".0.0"
+bump = lambda text: text.replace(f"version: {spec['version']}", f"version: {major}", 1)
+wo("ownver", {"docs/reference/A_SPEC.md": bump(spec_text), "docs/reference/A_INTERFACE.md": bump(iface_text),
+              "A/Sources/a.swift": "public func newThing() {}\n"}, msg="Add newThing, 3.0.0 by the order")
+run_queue()
+spec, _ = front("docs/reference/A_SPEC.md")
+iface, _ = front("docs/reference/A_INTERFACE.md")
+t("an order that set its zone's version itself is not bumped again", spec.get("version") == major == iface.get("version"), (spec, iface))
+
 print("== file references (e)")
 wo("refs", {"A/notes.md": "# Notes, ungoverned\nSee a.swift and A/Sources/b.swift:400, and A/Sources/gone.swift:12.\n"})
 run_queue()
 line = next((l for l in reversed(notes().splitlines()) if "naming files that do not exist" in l), "")
+n_notes = notes().count("naming files that do not exist")
+wo("swiftnames", {"A/notes.md": "# Notes\n`AuditGate.contentID`, `Substrate.mutate` and `[package.metadata.moot-test]`.\n"})
+run_queue()
+t("Swift member names and a TOML table name are not read as missing files",
+  notes().count("naming files that do not exist") == n_notes, notes()[-300:])
 t("a missing file is reported to the zone; a file name, or a path with any line number, is enough",
   "gone.swift" in line and "b.swift" not in line and "a.swift" not in line.replace("gone.swift", ""), line)
 
