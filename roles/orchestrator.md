@@ -64,7 +64,7 @@ Post to a linked team: `{{say}} link:<team> {{orc}} <TYPE> <TO> <text>`.
 
 | Branch | Meaning |
 |---|---|
-{{branch_rows}}
+{{branch_rows}}{{landing_note}}
 
 ## Start
 
