@@ -1,7 +1,7 @@
 # Branch flow v5.4: branches, work, landing, testing, review, promotion
 
-Status: agreed with Bob 2026-11-10. Being built (Orc-Codeteam #3666, brief `team-codeteam/briefs/brief-v54-branch-layout-2026-11-10.md`).
-Replaces SPEC-branch-flow-v5.2. Worktree cutting, warm clones and disk cleanup stay as in v5.1 §2, except where §3 below says where worktrees are cut from.
+Status: agreed with Bob 2026-11-10. Built by Orc-Codeteam's work orders v54-land and v54-docs, landed together (#3666, brief `team-codeteam/briefs/brief-v54-branch-layout-2026-11-10.md`).
+Replaces SPEC-branch-flow-v5.2. Worktree cutting, warm clones and disk cleanup stay as in v5.1 §2, except where §2 and Stage 1 below say where worktrees are cut from.
 
 ## 1. Principle
 
@@ -69,7 +69,7 @@ A verdict covers the work order's own commits. It does not expire when `landing`
 
 1. Take the oldest reviewed queue entry.
 2. Merge the work order's tip into the current `landing` with git.
-3. Conflict: send it back to the coder with the files and the landed work orders it conflicts with. The coder never merges `landing`: the work order waits until that work is promoted, then merges `integration` (Stage 2 step 3), resolves the conflict and runs `land` again.
+3. Conflict: send it back to the coder with the files and the landed work orders it conflicts with. The coder never merges `landing`: the work order waits until that work is promoted, then runs `land` again, and the conflict shows when Stage 2 merges `integration` (steps 2 and 3).
 4. No conflict: move `landing` to the merge commit, M, only if `landing` has not moved meanwhile. Delete the worktree. Record the landing, with Stage 2's step results, in `landed.log`.
 5. Work orders on `landing` that are not in the `integration` commit the work order merged (by ancestry, not by time) changed the zones Stage 2 tested: add M to `land/recheck.jsonl` with the zones. Otherwise nothing more.
 
@@ -105,7 +105,7 @@ A verdict covers the work order's own commits. It does not expire when `landing`
 3. Fast-forward `integration` to base.
 4. Tell the coordinator of every open work order whose zone, or a direct dependency of it, changed between the old and new `integration`: what was promoted, which of its zones it changes, and "merge integration at your next stopping point". No one else is told.
 
-No findings list is consulted. Review findings never reach `landing` (Stage 3), so only test failures can hold promotion, and those are broken code.
+No findings list is consulted. Review findings on new work never reach `landing` (Stage 3). Findings on work already there, from the move-over review (Moving a team over, step 4) or Nagatha's rounds after landing, become fix work orders and never hold promotion. So only test failures can hold promotion, and those are broken code.
 
 ### Restart after a promote
 
