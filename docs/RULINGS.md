@@ -12,7 +12,7 @@ the v2 flow. Under R-18, v5 wins wherever they conflict (`docs/design/SPEC-branc
 | exchange | gone: work reaches another zone only through integration, by a landing |
 | pull-down | the coordinator's `wo-pull`: integration merged into the work order's tree |
 | integrate, READY integrate | the landing: the gate runs on the batch, Kong's verdict is read, and one squash per work order goes onto integration |
-| promote, READY promote | `codeteam-land promote`, which moves base only to a hash the team's full-suite tier marked green (alphallm for moot, a local clone for every other team; v5.1 §8) |
+| promote, READY promote | Stage 7: the validation runner promotes by itself, and `codeteam-land promote` runs Stage 7 now; base moves only to a commit whose Stage 6 run (`validate-run`, `land/validation-results.jsonl`) passed every test with no open fix work order (R-22; SPEC-branch-flow-v5.2) |
 | `--untested`, a lead's test record as evidence | gone: only the landing gate's runs count |
 
 A ruling whose only subject is a v2 mechanism with no v5 counterpart stands as history.
