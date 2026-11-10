@@ -113,7 +113,6 @@ permission_mode = "bypassPermissions"
 
 
 [v2]
-poll_s = 30                 # Bob, 2026-11-09 19:5x: herdr unusable (10 s to echo a key); was 6 (Q-37). Until v2 herdr-list-share lands, then back to the default 2
 herdr_session = "codeteam"
 
 

@@ -121,7 +121,6 @@ permission_mode = "bypassPermissions"
 
 # codeteam v2 (herdr) runs this team.
 [v2]
-poll_s = 30                 # Bob, 2026-11-09 19:5x: herdr unusable (10 s to echo a key); was 6 (Q-37). Until v2 herdr-list-share lands, then back to the default 2
 # artificial-analysis for the model side (it reads AA_API_KEY from the environment); no other team loads it.
 mcp_extra = "~/.config/codeteam/mcp-codeteam.json"
 herdr_session = "codeteam"
