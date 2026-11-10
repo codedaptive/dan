@@ -1070,28 +1070,29 @@ def provision_claude(t, launch_dir: Path, memory_dir: Path, quiet=False) -> bool
 
 
 def relink_claude(t, team):
-    """Run provision_claude, quietly, for every session folder that exists, so a render brings each one's
-    .claude in line with the claude home (an entry added to it later reaches sessions already started).
-    A folder that does not exist is skipped, never created: a render makes no worktrees. Prints one line
-    naming the folders it changed, and nothing when none changed. A folder whose .claude cannot be provisioned
-    (an OSError, such as a dangling link or a home that cannot be written) gets a warning naming its path and
-    the error, and the render goes on to the next folder.
+    """Quietly provision eligible session folders so renders pick up entries added to the claude home.
+    Missing folders are skipped except v5 session folders: managed exchange- or integration-tier assistants'
+    folders on a land-enabled team. Init makes those only for the assistants it sees, so render creates one
+    for an assistant added after init; it creates no worktrees.
+    Print one line naming folders whose provisioning changed something, or none when nothing changed.
+    On an OSError creating a folder or provisioning .claude, warn with the .claude path and error and continue.
 
-    Order, the first of a folder wins: the tier checkouts (the base checkout, where the orchestrator and
-    the design assistants work, then integration and exchange); each managed assistant with a home of its
-    own (init's own provisioning loops skip these; they are provisioned here), unless its home holds
-    another product's own .claude; each
-    lane's start folder. External assistants are never touched."""
+    Order, the first of a folder wins: tier checkouts (design, then integration and exchange for non-lab
+    teams); managed assistants in manifest order, using their own homes unless those hold another product's
+    .claude, or their v5 session folders when different from their tier checkout; then lane start folders.
+    Init's own provisioning loops skip own-home assistants. External assistants are never touched."""
     seen, changed = set(), []
 
-    def run(d: Path, memory: Path):
-        if not d.is_dir() or d.resolve() in seen:
+    def run(d: Path, memory: Path, *, create=False):
+        if (not create and not d.is_dir()) or d.resolve() in seen:
             return
         seen.add(d.resolve())
-        # One folder that cannot be provisioned (a .claude that is a dangling link, a home that cannot be
-        # written) must not abort the render: v2's scheduler reload renders through here and would drop the
-        # manifest change. Warn and go on; the folder stays in seen and is not counted as changed.
+        # A folder that cannot be created or provisioned must not abort the render: v2's scheduler reload
+        # renders through here and would drop the manifest change. Warn and go on; the folder stays in seen
+        # and is not counted as changed, even if provisioning changed something before the error.
         try:
+            if create and not d.exists():
+                d.mkdir(parents=True)
             if provision_claude(t, d, memory, quiet=True):
                 changed.append(d.name)
         except OSError as e:
@@ -1106,7 +1107,7 @@ def relink_claude(t, team):
                 run(home, t.ledger(n) / "memory")
         elif t.managed(n) and t.assistant_cwd(n) != t.tier_wt(t.tier_of(n)):
             # v5: exchange and integration staff work in their session folder (those checkouts are retired)
-            run(t.assistant_cwd(n), t.tier_dir(t.tier_of(n)) / "agent-memory")
+            run(t.assistant_cwd(n), t.tier_dir(t.tier_of(n)) / "agent-memory", create=True)
     for n, r in team["lanes"].items():
         run(lane_cwd(t, n, r), t.ledger(n) / "memory")
     if changed:
@@ -2332,8 +2333,8 @@ def own_names(t, name):
 
 def cmd_roles(t: Team, args):
     """Re-render every session's role file from the templates. Sessions read
-    the new text at their next start or when told to re-read it. Also relinks each existing session
-    folder's .claude (relink_claude)."""
+    the new text at their next start or when told to re-read it. Also provisions eligible existing
+    folders' .claude and creates missing managed assistants' v5 session folders (relink_claude)."""
     render_roles(t, load_team(t))
 
 
