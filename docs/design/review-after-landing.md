@@ -55,7 +55,7 @@ reverts) and those landed before the Stage 5 cut-over as reviewed; it does not s
 
 Perkins and Nagatha receive one `REQUEST` per owner per landing batch, from `codeteam`, beginning
 `Review after landing (N features): `, then for each feature: `feature <name> round <n>: <wo> (zone <zone>, <hash>,
-reviewed before landing|landed on the gate); ...; findings file <path>`, then the commands below. Diff of one work
+passed integration check); ...; findings file <path>`, then the commands below. Diff of one work
 order: `git -C <repo> log --no-merges -p <base>..refs/landed/<wo>`. Nagatha's also names the layer check and the
 full-suite results file.
 
