@@ -2752,12 +2752,13 @@ def walls_refusals(team_file, lanes, lane, paths, manifest=None) -> list[tuple[s
     return [(p, owner) for p in paths if (owner := lane_walls.refused_by(p, walls)) is not None]
 
 
-def refuse_if_landing(t, what):
-    """A team on branch flow v5 (manifest [land] enabled = true) lands with codeteam-land; v2's moves are off
-    (Bob, 2026-11-06; spec v5 §11 step 1)."""
+def refuse_if_landing(t: Team, what: str, then: str | None = None) -> None:
+    """A team on branch flow v5 (manifest [land] enabled = true) lands with codeteam-land; v2's moves are off.
+    The optional second sentence directs promote to codeteam-land's promote rather than land (spec v5 §11)."""
     if (t.m.get("land") or {}).get("enabled"):
-        sys.exit(f"{what} is off for this team: it lands with codeteam-land (spec v5). Queue a finished work order "
-                 f"with: codeteam-land {t.manifest} land <work order>")
+        if then is None:
+            then = f"Queue a finished work order with: codeteam-land {t.manifest} land <work order>"
+        sys.exit(f"{what} is off for this team: it lands with codeteam-land (spec v5). {then}")
 
 
 def cmd_push_up(t: Team, args):
@@ -3053,7 +3054,9 @@ def read_picks(t, path):
 
 
 def cmd_promote(t: Team, args):
-    """Squash integration into one commit on base; merge it down the line."""
+    """Squash integration into one commit on base; merge it down the line. Refuse landing-enabled teams."""
+    refuse_if_landing(t, "promote",
+                      f"Promote with: codeteam-land {t.manifest} promote (it refuses while any finding is open, R-22)")
     team = load_team(t, write=True)
     iw, ew = tier_worktree(t, "integration"), tier_worktree(t, "exchange")
     require_clean(iw)
