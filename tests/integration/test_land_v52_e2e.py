@@ -35,9 +35,14 @@ Stage 5, Kong's review of each landed work order (decision 322, R-22):
      Kong says `reviewed o1`, the next REQUEST names o2 before o3, in landing order.
  16. A team whose first Stage 5 hand-off comes from a recheck: the cut-over lands just before that landing, so its
      work order is asked for, not passed as "landed before the cut-over".
- 17. With a finding open, Stage 6 validates nothing and `promote` refuses, naming it (R-22); main stays where it
-     was. With the finding dropped, `promote` still refuses until Stage 6 has passed, and one `validate-run --once`
-     validates the reviewed landing and Stage 7 moves main to it (decision 323).
+ 17. With a Stage 5 finding open on p1, Stage 6 still validates p1's commit C and it passes, but Stage 7 does not
+     promote it, and `promote` refuses, naming the finding (R-22, R-24). The fix p2 lands with --fixes at C2,
+     closing the finding: C passed while the fix was open and still holds the defect, so
+     `promote` refuses C bare and with C named. Once C2 is reviewed, one `validate-run --once` passes C2 and Stage 7
+     moves main to C2 (decision 326).
+ 18. A validation test that fails at C1 opens one fix (validation#1) and main stays; still failing at C2, it adds C2
+     to that fix and opens no other; passing at C3, that run closes the fix and Stage 7 moves main to C3 in the same
+     `validate-run --once` (R-24, decision 326).
 Joins: codeteam-land's Stages 2 to 7 with git, zone-tool, land-check, the build queue runner and
 the hang rule.
 Skipped unless CODETEAM_TEST_GROUP=integration. Nothing outside a temp folder is touched (HOME is the temp folder's);
@@ -607,7 +612,7 @@ def test_the_first_stage_5_hand_off_from_a_recheck_cuts_over_before_that_landing
     assert len(asked) == 1 and " o2 " in asked[0], asked
 
 
-def test_promote_refuses_while_a_finding_is_open(tmp_path):
+def test_stage6_runs_while_a_finding_is_open_and_stage7_promotes_only_after_its_fix(tmp_path):
     t = Throwaway(tmp_path)
     with open(tmp_path / "team.toml", "a") as f:
         f.write(f'[land.validate]\nlocal = true\npath = "{tmp_path / "validate"}"\nsuite = "true"\n'
@@ -619,7 +624,7 @@ def test_promote_refuses_while_a_finding_is_open(tmp_path):
     r = t.land("land", "p1")
     assert r.returncode == 0, r.stdout + r.stderr
     t.land("queue-run", "--once")
-    h = sh("git rev-parse integration", t.repo).strip()
+    c = sh("git rev-parse integration", t.repo).strip()
     r = t.land("reviewed", "p1", session="Kong")         # Stage 6 validates only what Stage 5 has reviewed
     assert r.returncode == 0, r.stdout + r.stderr
     r = t.land("finding", "p1", "--wo", "p1", "--zone", "A", "--where", "A/value:1", "--severity", "3",
@@ -627,22 +632,82 @@ def test_promote_refuses_while_a_finding_is_open(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     fid = r.stdout.strip().splitlines()[-1]
     main = sh("git rev-parse main", t.repo).strip()
-    assert main != h
+    assert main != c
     validation = t.w / "team" / "land" / "validation-results.jsonl"
-    r = t.land("validate-run", "--once")
+
+    def validated():
+        lines = validation.read_text().splitlines() if validation.exists() else []
+        return [(row["commit"], row["result"]) for row in map(json.loads, lines)]
+
+    r = t.land("validate-run", "--once")                  # R-24: an open finding no longer holds Stage 6
     assert r.returncode == 0 and "Traceback" not in r.stderr, r.stdout + r.stderr
-    assert not validation.exists() or not validation.read_text().strip()   # an open finding holds Stage 6
+    assert validated() == [(c, "pass")]
+    assert sh("git rev-parse main", t.repo).strip() == main   # Stage 7 waits for the fix
     r = t.land("promote", session="orc")
     assert r.returncode != 0, r.stdout + r.stderr
     assert "R-22" in r.stderr and fid in r.stderr, r.stderr
     assert sh("git rev-parse main", t.repo).strip() == main
-    r = t.land("finding-drop", fid, "--reason", "settled in the test", session="orc")
+    t.cut("A", "p2")
+    t.edit("p2", "A/value", "5")
+    r = t.land("land", "p2", "--fixes", fid)
     assert r.returncode == 0, r.stdout + r.stderr
-    r = t.land("promote", session="orc")                  # no passing Stage 6 run yet: Stage 7 has nothing to take
-    assert r.returncode != 0 and "Stage 6" in r.stderr, r.stdout + r.stderr
+    t.land("queue-run", "--once")
+    c2 = sh("git rev-parse integration", t.repo).strip()
+    assert c2 != c
+    r = t.land("findings", "p1", "--open")
+    assert fid not in r.stdout, r.stdout                  # the fix's landing closed it
+    r = t.land("promote", session="orc")                  # C passed with the fix open; C2 has not passed Stage 6
+    assert r.returncode != 0, r.stdout + r.stderr
+    r = t.land("promote", c, session="orc")               # nor with C named: it holds the defect, not its fix
+    assert r.returncode != 0, r.stdout + r.stderr
     assert sh("git rev-parse main", t.repo).strip() == main
-    r = t.land("validate-run", "--once")                  # Stage 6 passes at h, and Stage 7 runs on the pass
+    r = t.land("reviewed", "p2", session="Kong")
+    assert r.returncode == 0, r.stdout + r.stderr
+    r = t.land("validate-run", "--once")                  # Stage 6 passes at C2, and Stage 7 runs on the pass
     assert r.returncode == 0 and "Traceback" not in r.stderr, r.stdout + r.stderr
-    rows = [json.loads(line) for line in validation.read_text().splitlines()]
-    assert [(row["commit"], row["result"]) for row in rows] == [(h, "pass")], rows
-    assert sh("git rev-parse main", t.repo).strip() == h
+    assert validated() == [(c, "pass"), (c2, "pass")]
+    assert sh("git rev-parse main", t.repo).strip() == c2
+
+
+def test_a_validation_fix_gathers_failing_commits_and_closes_on_the_pass_that_promotes(tmp_path):
+    t = Throwaway(tmp_path)
+    with open(tmp_path / "team.toml", "a") as f:       # the suite fails at any commit whose A/value is "bad"
+        f.write(f'[land.validate]\nlocal = true\npath = "{tmp_path / "validate"}"\n'
+                """suite = 'test "$(cat A/value)" != bad'\ntoolchain = ["true"]\n""")
+    r = t.land("alpha-install")
+    assert r.returncode == 0, r.stdout + r.stderr
+    main = sh("git rev-parse main", t.repo).strip()
+    validation = t.w / "team" / "land" / "validation-results.jsonl"
+    fixes = t.w / "team" / "land" / "findings" / "validation.json"
+
+    def land_reviewed(wo, path, text):
+        t.cut(path.split("/")[0], wo)
+        t.edit(wo, path, text)
+        r = t.land("land", wo)
+        assert r.returncode == 0, r.stdout + r.stderr
+        t.land("queue-run", "--once")
+        r = t.land("reviewed", wo, session="Kong")
+        assert r.returncode == 0, r.stdout + r.stderr
+        r = t.land("validate-run", "--once")
+        assert r.returncode == 0 and "Traceback" not in r.stderr, r.stdout + r.stderr
+        return sh("git rev-parse integration", t.repo).strip()
+
+    def last_row():
+        row = json.loads(validation.read_text().splitlines()[-1])
+        return row["commit"], row["result"]
+
+    c1 = land_reviewed("q1", "A/value", "bad")
+    assert last_row() == (c1, "fail")
+    items = json.loads(fixes.read_text())
+    assert [(i["id"], i["state"], i["commits"]) for i in items] == [("validation#1", "open", [c1])], items
+    assert sh("git rev-parse main", t.repo).strip() == main
+    c2 = land_reviewed("q2", "B/value", "2")              # A/value is still "bad"
+    assert last_row() == (c2, "fail")
+    items = json.loads(fixes.read_text())
+    assert [(i["id"], i["state"], i["commits"]) for i in items] == [("validation#1", "open", [c1, c2])], items
+    assert sh("git rev-parse main", t.repo).strip() == main
+    c3 = land_reviewed("q3", "A/value", "good")           # no --fixes: the passing run is what closes it
+    assert last_row() == (c3, "pass")
+    items = json.loads(fixes.read_text())
+    assert [(i["id"], i["state"]) for i in items] == [("validation#1", "closed")], items
+    assert sh("git rev-parse main", t.repo).strip() == c3
