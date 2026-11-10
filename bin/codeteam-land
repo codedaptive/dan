@@ -1720,14 +1720,24 @@ def cmd_layers(team, a):
     sys.exit(1 if found else 0)
 
 
-def landing_conflict(team: Team, p: Path, recs: list[dict], files: list[str]) -> int:
+def landing_conflict(team: Team, p: Path, recs: list[dict], files: list[str], conflicting_wo: str) -> int:
+    """Send every member back, but give conflict files and resolution instructions only to the conflicting member.
+    Other members' notices and bounce files identify that member and ask to queue the set again once it is resolved.
+    """
     p.unlink()
     for rec in recs:
         rec.pop("queued", None)
         team.save_wo(rec)
-        (team.dir / "wo" / f"{rec['wo']}.bounce.txt").write_text("\n".join(files) + "\n")
-        team.notify(f"Coord-{rec['zone']}", "NOTE", f"{rec['wo']} did not land: conflict in " + ", ".join(files) +
+        bounce = team.dir / "wo" / f"{rec['wo']}.bounce.txt"
+        if rec["wo"] == conflicting_wo:
+            bounce.write_text("\n".join(files) + "\n")
+            text = (f"{rec['wo']} did not land: conflict in " + ", ".join(files) +
                     ". Resolve in the work order tree, then run land again.")
+        else:
+            text = (f"{rec['wo']} did not land: the set was sent back because {conflicting_wo} conflicted. "
+                    f"Once {conflicting_wo} is resolved, run land again with the set.")
+            bounce.write_text(text + "\n")
+        team.notify(f"Coord-{rec['zone']}", "NOTE", text)
     team.log({"time": now(), "wos": [rec["wo"] for rec in recs], "result": "conflict"})
     print(f"{', '.join(rec['wo'] for rec in recs)}: conflict in " + ", ".join(files))
     return CONFLICT
@@ -1857,7 +1867,8 @@ def record_landing_members(team: Team, entry: dict, old: str, recs: dict[str, di
 def land_entry(team: Team, p: Path) -> int:
     """Stage 3, under Lock: refuse an entry missing Stage 2 fields with REFUSED and no git operations.
     Merge its members in order without worktrees or checks between them, then move integration once.
-    A conflict bounces the whole set; a landed set gets one overlap recheck or one grouped review handoff.
+    A conflict bounces the whole set and asks only the conflicting member to resolve files.
+    A landed set gets one overlap recheck or one grouped review handoff.
     """
     entry = json.loads(p.read_text())
     if not entry_current(entry):
@@ -1874,7 +1885,7 @@ def land_entry(team: Team, p: Path) -> int:
     commits, files, conflict = merge_chain(old, members,
         lambda cur, wo, tip: merge_landing_member(team, entry["base"], cur, recs[wo], tip))
     if conflict is not None:
-        return landing_conflict(team, p, list(recs.values()), files)
+        return landing_conflict(team, p, list(recs.values()), files, conflict)
     move_integration(team, commits[-1][1], old)
     p.unlink()                          # integration has moved: no later cleanup error may queue these tips again
     recheck = landing_recheck(team, entry, old, commits[-1][1])

@@ -270,6 +270,73 @@ class Sets(unittest.TestCase):
         after.assert_called_once_with(obj, [{"wo": "one", "zone": "A"}, {"wo": "two", "zone": "B"}])
 
 
+class StageTwoSet(unittest.TestCase):
+    def setUp(self):
+        self.obj = team()
+        self.records = {
+            "w1": {"wo": "w1", "zone": "A", "tree": "tree1", "branch": "wo/A/w1"},
+            "w2": {"wo": "w2", "zone": "B", "tree": "tree2", "branch": "wo/B/w2"},
+        }
+        self.obj.wo.side_effect = lambda name: self.records[name]
+        self.queue_file = self.obj.dir.__truediv__.return_value.__truediv__.return_value
+        self.args = SimpleNamespace(wo="w1", with_=["w2"], untested=False)
+        self.conflict = False
+        self.changed_for_second = False
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(patch.object(cl, "entry_path", return_value=None))
+        stack.enter_context(patch.object(cl, "check_work_order", side_effect=lambda t, r: ["a/x.py"] if r["wo"] == "w1" else ["b/x.py"]))
+        stack.enter_context(patch.object(cl, "current_units", return_value=True))
+        self.units = stack.enter_context(patch.object(cl, "test_units"))
+        stack.enter_context(patch.object(cl, "changed_files", side_effect=lambda tree, base: ["a/x.py"] if tree == "tree1" else ["b/x.py"]))
+        stack.enter_context(patch.object(cl, "check_integration", return_value=["A", "B"]))
+        stack.enter_context(patch.object(cl, "reach", return_value=["A", "B"]))
+        stack.enter_context(patch.object(cl, "queue_notices"))
+        stack.enter_context(patch.object(cl, "now", return_value="now"))
+        stack.enter_context(patch.object(cl, "out", side_effect=self.fake_out))
+        self.git = stack.enter_context(patch.object(cl, "git", side_effect=self.fake_git))
+
+    def fake_out(self, tree, *args):
+        if args[0] == "rev-parse":
+            return "BASE" if tree == self.obj.repo else {"tree1": "T1", "tree2": "T2"}[tree]
+        if args == ("diff", "--name-only", "--diff-filter=U"):
+            return "b/conflict.py"
+        if args == ("diff", "--name-only", "T2", "HEAD") and self.changed_for_second:
+            return "b/merged.py"
+        return ""
+
+    def fake_git(self, tree, *args, **kwargs):
+        failed = self.conflict and args == ("merge", "--no-edit", "T2")
+        return SimpleNamespace(returncode=1 if failed else 0, stdout="", stderr="")
+
+    def test_set_queues_one_entry_with_each_members_tip_and_set(self):
+        cl.cmd_land(self.obj, self.args)
+        self.queue_file.write_text.assert_called_once()
+        entry = json.loads(self.queue_file.write_text.call_args.args[0])
+        self.assertEqual(entry["wos"], ["w1", "w2"])
+        self.assertEqual(entry["tips"], [["w1", "T1"], ["w2", "T2"]])
+        self.assertEqual([c.args[0]["set"] for c in self.obj.save_wo.call_args_list],
+                         [["w1", "w2"], ["w1", "w2"]])
+
+    def test_second_merge_conflict_aborts_restores_branch_and_does_not_queue(self):
+        self.conflict = True
+        with self.assertRaises(SystemExit) as ex:
+            cl.cmd_land(self.obj, self.args)
+        self.assertEqual(ex.exception.code, 2)
+        self.assertIn(call("tree1", "merge", "--abort"), self.git.call_args_list)
+        tree_calls = [c for c in self.git.call_args_list if c.args[0] == "tree1"]
+        self.assertEqual(tree_calls[-1], call("tree1", "checkout", "-q", "wo/A/w1"))
+        self.queue_file.write_text.assert_not_called()
+
+    def test_combined_change_to_second_zone_reruns_its_units_in_first_tree(self):
+        self.changed_for_second = True
+        cl.cmd_land(self.obj, self.args)
+        self.units.assert_called_once()
+        self.assertEqual(self.units.call_args.args[0], self.obj)
+        self.assertEqual(self.units.call_args.args[1]["zone"], "B")
+        self.assertEqual(self.units.call_args.args[1]["tree"], "tree1")
+
+
 class LandingSet(unittest.TestCase):
     def setUp(self):
         self.obj = team()
@@ -333,6 +400,23 @@ class LandingSet(unittest.TestCase):
         self.assertEqual(self.obj.notify.call_count, 2)
         self.assertEqual(self.obj.log.call_args.args[0]["wos"], ["one", "two"])
         self.assertEqual(self.obj.log.call_args.args[0]["result"], "conflict")
+
+    def test_conflict_notice_identifies_responsible_member_only(self):
+        result, _, move, _, _ = self.run_entry(conflict=True)
+        self.assertEqual(result, 2)
+        move.assert_not_called()
+        self.assertNotIn("queued", self.records["one"])
+        self.assertNotIn("queued", self.records["two"])
+        self.p.unlink.assert_called_once()
+        notices = {c.args[0]: c.args[2] for c in self.obj.notify.call_args_list if c.args[1] == "NOTE"}
+        self.assertEqual(set(notices), {"Coord-A", "Coord-B"})
+        self.assertIn("b/file", notices["Coord-B"])
+        self.assertIn("Resolve", notices["Coord-B"])
+        self.assertNotIn("b/file", notices["Coord-A"])
+        self.assertNotIn("Resolve", notices["Coord-A"])
+        self.assertIn("two", notices["Coord-A"])
+        self.assertIn("set", notices["Coord-A"].lower())
+        self.assertIn("conflict", notices["Coord-A"].lower())
 
 
 if __name__ == "__main__":
