@@ -1,5 +1,11 @@
 # SPEC: branch flow v5.1, as built (2026-11-08, through D308 on 2026-11-10)
 
+**Superseded in part, 2026-11-10.** Its landing, testing and review sections are replaced by
+`SPEC-branch-flow-v5.2.md`, which is built (decisions 314 to 327) and live on main. Those are §4 the check before a
+merge, §8 the full test run, and the review rules (v5.2, line 4), together with what v5.2's "Removed from v5.1" table
+lists. Worktree cutting, warm clones and disk cleanup still stand as in §2. This file stays as the record of v5.1 as
+built. Where it and v5.2 differ, v5.2 describes the code.
+
 What `codeteam-land` does today, on the eight teams. It replaces one of v5's rules, by Bob's decision: a work order waits for Kong's verdict only when it is one of
 the blocking kinds in §4 (review after landing, D272). Otherwise it replaces nothing in v5's rules. It writes down everything
 built after the 11-06 spec (`SPEC-branch-flow-v5.md`, amendments A1-A6), which so far lived only in DECISIONS
@@ -9,8 +15,8 @@ Two rules, unchanged.
 **A zone never receives work that has not landed.** The only way work reaches another zone is through integration.
 **Nothing counts as tested unless the landing tool tested it.** A lead's own test runs are for the lead.
 
-Program: `bin/codeteam-land <manifest> <command>`. Tests: `tests/land-flow.py`, `land-alpha.py`, `land-migrate.py`,
-`land-lab.py`, `land-docs.py`, `land-fixes.py`, `land-fixes-b.py`, `land-fixes-c.py`, `land-fixes-d.py`, `land-contracts.py`, `land-env.py`, `land-base-red.py`, `review-after-landing.py`, `land-reach-direct.py`, `land-unfinished.py`, `land-unblock.py`, `tests/zone-tool-guards.sh`, `zone/tests/zone-test-group.sh`. Operational record: `docs/design/v5-team-moves.md`.
+Program: `bin/codeteam-land <manifest> <command>`. Tests, at their paths since D321: `tests/integration/land-flow.py`, `land-alpha.py`, `land-migrate.py`,
+`land-lab.py`, `land-docs.py`, `land-fixes.py`, `land-fixes-b.py`, `land-fixes-c.py`, `land-contracts.py`, `land-env.py`, `review-after-landing.py`, `land-unblock.py`; `tests/unit/land-fixes-d.py`, `land-reach-direct.py`; `tests/zone-tool-guards.sh`, `zone/tests/zone-test-group.sh`. `land-base-red.py` and `land-unfinished.py` were removed with the code they tested (D315). Operational record: `docs/design/v5-team-moves.md`.
 
 ## 1. Team kinds
 
@@ -207,11 +213,11 @@ unit-only run and the records per group. Not built: anything that runs the other
   manifest but packages one folder down takes those packages' scopes. A zone with no manifest anywhere is reached by
   every change, and a zone with nothing in the tree is not reached. A changed file in no zone's scope runs every zone
   that has something in the tree. `[land] reach = "chain"` restores the old rule (every path dependency followed
-  through). zone-tool's record staleness still uses the full chain. Tests: `tests/land-reach-direct.py`.
+  through). zone-tool's record staleness still uses the full chain. Tests: `tests/unit/land-reach-direct.py`.
 - **Contract files** (v5 §4): `[land.contracts]` maps a repo-relative path or glob to the zones that consume it
   (`"<path or glob>" = ["<zone>", ...]`). A changed file equal to a key, or matching it by `fnmatch` (where `*` also
   crosses `/`), adds those zones to the reach, whatever the path reach finds. A consumer that is not one of the team's
-  lanes is ignored. The owner needs no entry, since path reach already runs it. Tests: `tests/land-contracts.py`.
+  lanes is ignored. The owner needs no entry, since path reach already runs it. Tests: `tests/integration/land-contracts.py`.
 - **Interface notice (A1):** a changed declaration with callers outside the zone (CodeGraph blast plus a
   declaration-line test) marks the work order interface; each affected zone is told once per work order and symbol,
   so a re-land does not repeat it (D253). Phase 1 pairs the fixes by hand with `land --with`. Arbitration is phase 2, not built.
