@@ -136,7 +136,7 @@ permission_mode = "bypassPermissions"
 
 # While it is up (team/v2/up), v1's wake, tick and patrol leave it alone; sweep and rotate still run.
 [v2]
-poll_s = 6                  # interim, Bob Q-37 (S-42): until v2 herdr-list-share lands, then back to the default 2
+poll_s = 30                 # Bob, 2026-11-09 19:5x: herdr unusable (10 s to echo a key); was 6 (Q-37). Until v2 herdr-list-share lands, then back to the default 2
 herdr_session = "codeteam"
 
 # Branch flow v5 (Bob, 2026-11-06; docs/design/SPEC-branch-flow-v5.md), switched on 2026-11-08 at the move-over.
