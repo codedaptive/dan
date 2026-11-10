@@ -372,6 +372,29 @@ def test_landing_record_carries_base_and_landed_at():
         assert landed["landed_at"] == "landed-time"
 
 
+def test_unreviewed_up_to_reads_landed_log_and_records():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        cutover(team)
+        rows = [{"hash": "old", "wos": ["old-wo"]},
+                {"hash": "reviewed", "wos": ["reviewed-wo"]},
+                {"hash": "pending", "wos": ["pending-wo"]}]
+        (team.dir / "landed.log").write_text("".join(json.dumps(row) + "\n" for row in rows))
+        save_review(team, "old-wo")
+        save_review(team, "reviewed-wo", "reviewed")
+        save_review(team, "pending-wo")
+        ancestry = {("old", "cut"), ("old", "C"), ("reviewed", "C"), ("pending", "C")}
+
+        def git(repo, command, flag, ancestor, descendant, check):
+            assert repo == team.repo and command == "merge-base" and flag == "--is-ancestor" and check is False
+            return SimpleNamespace(returncode=0 if (ancestor, descendant) in ancestry else 1)
+
+        with patch.object(cl, "git", side_effect=git):
+            assert cl.unreviewed_up_to(team, "C") == ["pending-wo"]
+            save_review(team, "pending-wo", "reviewed")
+            assert cl.unreviewed_up_to(team, "C") == []
+
+
 def test_open_fixes_reads_all_finding_files():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
