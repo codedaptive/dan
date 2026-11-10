@@ -1,6 +1,6 @@
 # Branch flow v5.2: work, landing, testing, review, promotion
 
-Status: draft, agreed with Bob 2026-11-10. Not built. Amended 2026-11-10 (Bob): Stage 7's restart after a promote.
+Status: draft, agreed with Bob 2026-11-10. Not built. Amended 2026-11-10 (Bob): Stage 7's restart after a promote; Stage 6 step 1, open fix work orders no longer stop validation (R-24).
 Replaces the landing and testing sections of SPEC-branch-flow-v5.1 (§4 the check before a merge, §8 the full test run, and the review rules). Worktree cutting, warm clones and disk cleanup stay as in v5.1 §2.
 
 ## Test groups
@@ -76,7 +76,9 @@ No review happens before landing. Integration is private to us; nothing reaches 
 
 **Who:** the validation runner. **Where:** the build box, in its own permanent clone.
 
-1. Take the newest `integration` commit where every landed work order up to it is reviewed, no recheck line is open, and no fix work order is open.
+1. Take the newest `integration` commit where every landed work order up to it is reviewed and no recheck is open.
+   - Amendment (Bob 2026-11-10, R-24): open fix work orders no longer stop validation. Only Stage 7 waits for every
+     fix to close before it promotes.
 2. Run the validation tests under the hang rule.
 3. Write the result to `land/validation-results.jsonl`.
 4. Compare each test with the previous run. Newly failing: open one fix work order for the owning zone. Already failing with one open: add the commit to it. Now passing: close it.

@@ -461,3 +461,25 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
     forge.toml:136) counts under the table's row "Time limits on test runs". It goes in the same work order, which
     closes agent-a702ade43f45970bd#1 (S-59 in team/settled.md; Kong rulings-r23#1). Nothing reads it any more.
 - **Done by:** Orc-Codeteam: one orc work order, landed with `--fixes v52-zone#2 --fixes agent-a702ade43f45970bd#1`.
+
+## R-24. Open fix work orders no longer stop Stage 6; only Stage 7 waits for them (Bob, 2026-11-10)
+
+- **Question:** gap 5 of Bob's stage-by-stage check, from Kong agent-aa40f88d95f1b8100#1 (S-61 in team/settled.md).
+  Stage 6 step 1 runs only on a commit with no open fix work order. That makes step 4's "already failing with one
+  open" and "now passing: close it" unreachable. Should Bob delete those two cases, or take Orc's option (a) from
+  S-52?
+- **Ruling (Bob's words):**
+  1. "Orc's option (a). Stage 6 step 1 becomes 'take the newest integration commit where every landed work order up
+     to it is reviewed and no recheck is open'."
+  2. "Open fix work orders no longer stop validation. Only Stage 7 waits for every fix to close before it promotes."
+  3. "Step 4 stays as written: 'already failing with one open' and 'now passing: close it' now apply."
+  4. "S-61 is replaced by this. S-52's original sentence (Stage 6 step 4 closes a fix whose test passes) is correct
+     again, so withdraw the correction line."
+  5. "Orc makes the change as one small work order, with a test showing that Stage 6 runs while a fix is open and
+     that Stage 7 still refuses to promote."
+- **Changes:**
+  - `docs/design/SPEC-branch-flow-v5.2.md` Stage 6 step 1 takes Bob's text, with an amendment line under it.
+  - Stage 7 and R-22 are unchanged: nothing is promoted while a fix work order is open.
+  - S-61 is replaced. S-52's "Not chosen: Orc's (a)" is now Bob's choice.
+- **Done by:** Orc-Codeteam: one small orc work order for the code and its test. Designer-Codeteam: the spec line,
+  this entry and the settled ledger.
