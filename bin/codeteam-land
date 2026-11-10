@@ -3865,7 +3865,7 @@ def own_checkout(team: Team) -> bool:
 def loop_processes() -> dict[Path, list[int]]:
     """Identify only codeteam2 run processes, not their session processes or shell parents."""
     processes = {}
-    pattern = re.compile(r"\s*(\d+)\s+(?:(?:\S*/)?python[\d.]*(?:\s+-\S+)*\s+)?"
+    pattern = re.compile(r"\s*(\d+)\s+(?:(?:\S*/)?[Pp]ython[\d.]*(?:\s+-\S+)*\s+)?"
                          r"(?:\S*/)?codeteam2\s+run\s+(.+?)\s*")
     listing = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True, check=True)
     for line in listing.stdout.splitlines():
@@ -3955,6 +3955,12 @@ def after_promote(team: Team, old: str, new: str) -> None:
             print(msg, file=sys.stderr)
             team.notify(team.c("orchestrator", "orc"), "NOTE", msg)
         else:
+            # No loops for any team can mean the listing missed them (framework Python, 2026-11-10).
+            if not any(processes.get(t.manifest) for t in teams):
+                msg = (f"codeteam2 loops not restarted at {new[:10]}: ps listed no codeteam2 run loop for any team; "
+                       "check the loops and restart them by hand")
+                print(msg, file=sys.stderr)
+                team.notify(team.c("orchestrator", "orc"), "NOTE", msg)
             restart_loops(teams, new, processes)
     if targets["buildq"]:
         request_buildq_restart(buildq_dir(), new, [path for path in files
