@@ -12,6 +12,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from conftest import integration_only  # noqa: E402
 from codeteam2.scheduler import BUNDLE_MAX, Runtime, bundle, plan  # noqa: E402
 from codeteam2.store import RUNTIME, Store  # noqa: E402
 from codeteam2.team import Team  # noqa: E402
@@ -863,6 +865,8 @@ class KilledStartTests(unittest.TestCase):
         self.cmd_up = cli.cmd_up
         self.args = SimpleNamespace(if_was_up=False, loop_only=False, targets=[], resume=False, no_loop=True)
 
+    # integration: a real thread and timed waits on the real clock (wait 0.25 s, join 2 s)
+    @integration_only
     def test_killed_start_reader_sees_complete_record(self):
         import threading
         mid = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first prompt")
@@ -2151,6 +2155,8 @@ class PluginTests(unittest.TestCase):
 
 
 class EntryPointTests(unittest.TestCase):
+    # integration: runs bin/codeteam2 as a real process
+    @integration_only
     def test_plugin_exit_status_reaches_the_shell(self):
         import subprocess
         with tempfile.TemporaryDirectory() as d:
@@ -2169,6 +2175,8 @@ class EntryPointTests(unittest.TestCase):
                                     capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
 
+    # integration: probes /usr/bin/python3 and, when it is pre-3.11, runs bin/codeteam2 as a real process
+    @integration_only
     def test_runs_as_codeteam2_under_an_old_python(self):
         """With macOS's python3 (3.9) first on PATH, codeteam2 must re-run itself under a current Python,
         not end up running v1 (restart test, 2026-10-26)."""

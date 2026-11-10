@@ -10,6 +10,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from conftest import integration_only  # noqa: E402
 from codeteam2 import patrol, scheduler  # noqa: E402
 
 G = ["git", "-c", "user.email=t@t", "-c", "user.name=t"]
@@ -42,6 +44,8 @@ class StalledTest(unittest.TestCase):
     def lines(self, status=None, st=None, pending=None):
         return patrol.stalled_work_orders(self.land, status or {}, st or {}, pending or {}, self.now)
 
+    # integration: tree() runs real git processes
+    @integration_only
     def test_work_untouched_with_coordinator_asleep_is_flagged(self):
         self.tree("rework")
         out = self.lines()
@@ -49,10 +53,14 @@ class StalledTest(unittest.TestCase):
         self.assertIn("eventlog: STALLED WORK ORDER rework", out[0])
         self.assertIn("asleep", out[0])
 
+    # integration: tree() runs real git processes
+    @integration_only
     def test_a_commit_with_uncommitted_edits_counts(self):
         self.tree("edits", commits=1, dirty=True)
         self.assertEqual(len(self.lines()), 1)
 
+    # integration: tree() runs real git processes
+    @integration_only
     def test_not_flagged(self):
         self.tree("empty", commits=0)                       # held on purpose, or a cancelled start
         self.tree("fresh", zone="a", age_min=10)            # changed ten minutes ago
@@ -61,11 +69,15 @@ class StalledTest(unittest.TestCase):
         self.tree("mail", zone="d")                         # mail is waiting for its coordinator
         self.assertEqual(self.lines(status={"c": "working"}, pending={"d": 1}), [])
 
+    # integration: tree() runs real git processes
+    @integration_only
     def test_idle_coordinator_counts_after_twenty_minutes(self):
         self.tree("rework")
         self.assertEqual(self.lines(status={"eventlog": "idle"}, st={"eventlog": {"state_since": self.now - 300}}), [])
         self.assertEqual(len(self.lines(status={"eventlog": "idle"}, st={"eventlog": {"state_since": self.now - 3600}})), 1)
 
+    # integration: tree() runs real git processes
+    @integration_only
     def test_line_is_the_same_each_time(self):
         self.tree("rework")
         a = self.lines()

@@ -20,6 +20,7 @@ import pytest
 V2 = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(V2))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from conftest import integration_only  # noqa: E402
 from test_deck import (FakeDeckHerdr, NOW, queue_class, render_agent, render_job,  # noqa: E402
                        render_messages, render_queue, render_session, render_snapshot)
 
@@ -101,6 +102,8 @@ class MotionTests(unittest.TestCase):
     def frame_at(self, rows, t, state=None):
         return self.m.frame(rows, t, self.m.State() if state is None else state)
 
+    # integration: starts a real Python child process
+    @integration_only
     def test_importing_motion_does_not_import_curses(self):
         code = "import sys; import codeteam2.deck.motion; print('curses' in sys.modules)"
         out = subprocess.run([sys.executable, "-c", code], cwd=V2, capture_output=True, text=True, timeout=30)

@@ -13,6 +13,8 @@ from pathlib import Path
 from unittest.mock import call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from conftest import integration_only  # noqa: E402
 from codeteam2 import herdr  # noqa: E402
 
 
@@ -172,6 +174,8 @@ class TestHerdrLaunchd(unittest.TestCase):
         self.assertEqual(self.commands.launchctl_calls[-1],
                          ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(self.plist)])
 
+    # integration: a real thread on a real flock, judged by timed joins on the real clock
+    @integration_only
     def test_rechecks_status_after_waiting_for_lock(self):
         self.launchd_dir.mkdir(parents=True)
         result = []
