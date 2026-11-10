@@ -455,7 +455,10 @@ def test_service_install_remove_all_three():
         team = make_team(Path(tmp))
         agents = Path(tmp) / "Library/LaunchAgents"
         agents.mkdir(parents=True)
-        with patch.object(cl.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout="", stderr="")) as run:
+        def launchctl(argv, **kwargs):
+            return SimpleNamespace(returncode=113 if argv[1] == "print" else 0, stdout="", stderr="")
+
+        with patch.object(cl.subprocess, "run", side_effect=launchctl) as run, patch.object(cl.time, "sleep"):
             cl.cmd_service(team, SimpleNamespace(action="install"))
             assert sorted(p.name for p in agents.iterdir()) == ["com.bob.codeteam-land.sample.plist", "com.bob.codeteam-recheck.sample.plist", "com.bob.codeteam-validate.sample.plist"]
             bootstrap = [c.args[0] for c in run.call_args_list if c.args[0][1] == "bootstrap"]
