@@ -83,7 +83,7 @@ A team needs a `[v2]` table in its manifest; every key is optional:
 | `patrol_min` | 30 | v1's patrol checks (0: off) |
 | `mail_in_first_prompt` | true | a session started for mail gets it in its first prompt |
 | `retry_watchdog` | true | Claude Code's unattended retry mode for 429/529 and usage limits |
-| `poll_s` | 2 | seconds between the loop's looks at herdr |
+| `poll_s` | 2 | seconds the loop normally pauses between iterations; after deferring a planned action, it pauses for the shorter of 1 s and `poll_s`, at most 10 times in a row before one `poll_s` pause |
 | `resume` | false | lanes the loop starts resume their last conversation instead of starting fresh |
 | `lane_model`, `staff_model`, `agent`, `mcp` | manifest's | overrides for v2 sessions (`agent = ""`: no --agent) |
 

@@ -63,6 +63,9 @@ LEAD_TAB = "orc"             # the orchestrator and designers' tab
 STAFF_TAB = "staff"          # the other standing sessions and the loop
 READY_STABLE_S = 12          # ready and quiet this long, well after its start: a session's first turn has run
 PANE_CLOSE_DELAY_S = 5    # after a stopped session exits, before its bare-shell pane is closed
+REACT_S = 1.0                # cap the pause after a deferred planned action to re-observe sooner without spinning
+REACT_MAX = 10               # a failing acting call also stamps Herdr.last_action: repeated deferral could
+                             # otherwise re-tick indefinitely; after this many quick pauses, sleep poll_s once
 
 
 def ts():
@@ -424,6 +427,7 @@ class Runtime:
         self.store = store or Store(team.dir / "messages.db", team.dir / "messages.log")
         self.transport = transport or PromptTransport(self.herdr)
         self.obs_at = 0.0
+        self.waited = 0
         # Sessions this loop has observed at least once. A session's first tick in this process releases its
         # held mail (a loop start is a change), whether or not the state file remembers an earlier status.
         self.seen = set()
@@ -937,6 +941,7 @@ class Runtime:
             rec["startup_mids"] = []
 
     def tick(self):
+        self.waited = 0
         ws = self.workspace()
         obs = self.observe(ws)
         st = self.team.load_state()
@@ -1100,8 +1105,9 @@ class Runtime:
                     self.redeliver(s, a[2], st)
             except HerdrError as e:
                 self.log(f"{a[0]} {s.display}: {e}")
+        self.waited = waited
         if waited:
-            self.log(f"{waited} action(s) wait for the next tick: this loop acted after its last observation")
+            self.log(f"{waited} action(s) wait for a fresh observation: this loop acted after its last observation")
         if not ((self.team.dir / "down").exists() or getattr(self.team, "halted", lambda: False)()):
             try:
                 self.refresh_idle(status, pending, st, now, held, sessions)
@@ -1285,8 +1291,10 @@ class Runtime:
         self.herdr.ensure_server(str(self.team.dir / "herdr-server.log"))
         last = None
         seen_mtime = self.manifest_mtime()
+        quick = 0
         while True:
             try:
+                self.waited = 0
                 # The manifest changed (an agent, a model, a window): read it again and re-render the role
                 # files, so the next session started gets it. The loop read it once before (2026-10-27:
                 # moot's new agents sat unused in a loop started three hours earlier).
@@ -1308,4 +1316,9 @@ class Runtime:
                 self.log(f"tick error: {type(e).__name__}: {e}\n{traceback.format_exc(limit=3)}")
             if once:
                 return
-            time.sleep(self.team.poll_s)
+            if self.waited > 0 and quick < REACT_MAX:
+                quick += 1
+                time.sleep(min(REACT_S, self.team.poll_s))
+            else:
+                quick = 0
+                time.sleep(self.team.poll_s)
