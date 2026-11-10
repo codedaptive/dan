@@ -975,7 +975,7 @@ def step_outcome(rc: int, text: str) -> str:
 
 
 def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, str]) -> list[dict]:
-    """Start all steps, drain each output concurrently, and measure each step's own completion."""
+    """Start all steps, then drain outputs concurrently and time each through its output closing."""
     if not steps:
         return []
     procs = [(name, time.time(), subprocess.Popen(cmd, shell=True, cwd=tree, stdout=subprocess.PIPE,
