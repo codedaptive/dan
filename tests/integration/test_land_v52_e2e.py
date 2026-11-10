@@ -18,8 +18,17 @@ Landing sets (decision 319, S-57):
   8. A repo with tests/integration: Stage 2 runs it, through a throwaway build queue, under the integration group.
   9. A set reaching zones A and B compiles both in the first member's tree, one after the other: both checks pass
      and neither fails on zone-tool's guard file.
-Joins: codeteam-land's Stage 2 and 3 with git, zone-tool, the build queue runner and the hang rule.
-Skipped unless CODETEAM_TEST_GROUP=integration. Nothing outside a temp folder is touched; no live team is told."""
+Full run and Stage 4 recovery (decision 320):
+ 10. A local validate clone whose installed land-check is the v5.1 copy (five arguments): `alpha-run` reinstalls
+     it from this codeteam-land and the full run passes, where the stale copy recorded "toolchain".
+ 11. A reused land/itest worktree with a tracked file a test changed and an untracked file where M has one:
+     `recheck-run --once` recovers with the forced checkout, runs the recheck at M, and untracked build output stays.
+ 12. Both checkouts fail (index.lock held): the result is recorded with checkout "failed", the orchestrator is told
+     once, the row is marked done, and the work order goes to review.
+Joins: codeteam-land's Stages 2 to 4 and the full run with git, zone-tool, land-check, the build queue runner and
+the hang rule.
+Skipped unless CODETEAM_TEST_GROUP=integration. Nothing outside a temp folder is touched (HOME is the temp folder's);
+no live team is told."""
 import json
 import os
 import signal
@@ -86,6 +95,8 @@ bob_notify = "true"
     def land(self, *args):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("CODETEAM_", "HERDR_"))}
         env["GATE_LOG"] = str(self.w / "gate.log")
+        # A landing starts alpha-run, whose land-check keeps its log under $HOME/land-check-logs: keep it here.
+        env["HOME"] = str(self.w / "home")
         return subprocess.run([LAND, str(self.w / "team.toml"), *args], capture_output=True, text=True, env=env)
 
     def cut(self, zone, wo):
@@ -388,3 +399,96 @@ def test_a_set_reaching_two_zones_compiles_both_in_one_tree(tmp_path):
     assert "Traceback" not in out and "codeteam-test-guards" not in out, out
     assert sorted(line for line in t.gate_runs() if line.startswith("check")) == ["check A", "check B"], t.gate_runs()
     assert len(t.queued()) == 1
+
+
+# ---------------------------------------------------------------- full run and Stage 4 recovery (decision 320)
+
+def test_a_stale_land_check_is_reinstalled_before_the_full_run(tmp_path):
+    t = Throwaway(tmp_path)
+    clone = tmp_path / "validate"
+    with open(tmp_path / "team.toml", "a") as f:
+        f.write(f'[land.validate]\nlocal = true\npath = "{clone}"\nsuite = "true"\ntoolchain = ["true"]\n')
+    r = t.land("alpha-install")
+    assert r.returncode == 0, r.stdout + r.stderr
+    installed = clone / ".git" / "land-check"
+    fresh = installed.read_text()
+    v52 = "h=$1; suite=$2; fp_cmd=$3; want=$4"
+    assert v52 in fresh
+    installed.write_text(fresh.replace(v52, "h=$1; suite=$2; limit=$3; fp_cmd=$4; want=$5"))   # the Nov 8 copies
+    h = sh("git rev-parse integration", t.repo).strip()
+    (t.w / "team" / "land" / "alpha-latest").write_text(h + "\n")
+    r = t.land("alpha-run")
+    assert r.returncode == 0 and "Traceback" not in r.stderr, r.stdout + r.stderr
+    rows = [json.loads(line) for line in (t.w / "team" / "land" / "results.jsonl").read_text().splitlines()]
+    assert [(row["hash"], row["result"]) for row in rows] == [(h, "pass")], rows
+    assert installed.read_text() == fresh
+
+
+def landed_with_recheck(team):
+    """o1 changes A/value and o2 adds A/new; o2 lands after o1 with one recheck row at M, integration's tip."""
+    base = sh("git rev-parse integration", team.repo).strip()
+    team.cut("A", "o1")
+    team.cut("A", "o2")
+    team.edit("o1", "A/value", "2")
+    team.edit("o2", "A/new", "from o2")
+    for wo in ("o1", "o2"):
+        r = team.land("land", wo)
+        assert r.returncode == 0, r.stdout + r.stderr
+    team.land("queue-run", "--once")
+    team.land("queue-run", "--once")
+    M = sh("git rev-parse integration", team.repo).strip()
+    rows = [json.loads(line) for line in (team.w / "team" / "land" / "recheck.jsonl").read_text().splitlines()]
+    assert [(row["M"], row["wo"]) for row in rows] == [(M, "o2")] and "done" not in rows[0]
+    itest = team.w / "team" / "land" / "itest"
+    sh(f"git worktree add -q --detach {itest} {base}", team.repo)     # an earlier recheck's tree, reused
+    return M, itest
+
+
+def recheck_state(team):
+    land = team.w / "team" / "land"
+    rows = [json.loads(line) for line in (land / "recheck.jsonl").read_text().splitlines()]
+    results = [json.loads(line) for line in (land / "integration-results.jsonl").read_text().splitlines()]
+    feature = json.loads((land / "features" / "o2.json").read_text())
+    return rows, results, feature
+
+
+def test_a_dirty_itest_tree_is_recovered_by_the_forced_checkout(team):
+    M, itest = landed_with_recheck(team)
+    (itest / "A" / "value").write_text("a test wrote here\n")          # tracked, changed by a test
+    (itest / "A" / "new").write_text("left by a test\n")                # untracked, where M has a file
+    (itest / "build").mkdir()
+    (itest / "build" / "out.o").write_text("warm\n")                    # untracked build output
+    before = len(team.gate_runs())
+    r = team.land("recheck-run", "--once")
+    assert r.returncode == 0 and "Traceback" not in r.stderr, r.stdout + r.stderr
+    assert sh("git rev-parse HEAD", itest).strip() == M
+    assert ((itest / "A" / "value").read_text(), (itest / "A" / "new").read_text()) == ("2\n", "from o2\n")
+    assert (itest / "build" / "out.o").read_text() == "warm\n"
+    assert "A integration" in team.gate_runs()[before:], team.gate_runs()    # the recheck ran zone A's tests
+    rows, results, feature = recheck_state(team)
+    assert "done" in rows[0]
+    assert len(results) == 1 and "checkout" not in results[0], results
+    assert feature["rounds"], feature                                      # handed to review
+
+
+def test_a_checkout_that_cannot_be_forced_is_recorded_and_goes_to_review(team):
+    M, itest = landed_with_recheck(team)
+    (itest / "A" / "value").write_text("a test wrote here\n")
+    lock = team.repo / ".git" / "worktrees" / "itest" / "index.lock"
+    lock.write_text("")                                                   # git cannot write the index at all
+    before = len(team.gate_runs())
+    r = team.land("recheck-run", "--once")
+    assert r.returncode == 0 and "Traceback" not in r.stderr, r.stdout + r.stderr
+    assert sh("git rev-parse HEAD", itest).strip() != M
+    rows, results, feature = recheck_state(team)
+    assert "done" in rows[0]
+    assert len(results) == 1, results
+    assert (results[0]["checkout"], results[0]["set"]) == ("failed", ["o2"]) and "index.lock" in results[0]["error"]
+    assert team.gate_runs()[before:] == []                                # no test ran at a commit not checked out
+    assert feature["rounds"], feature
+    told = team.notices()
+    assert len([line for line in told if line.startswith("NOTE orc ") and "Recheck checkout failed" in line
+                and M[:10] in line]) == 1, told
+    assert [line for line in told if line.startswith("REQUEST ") and "o2" in line], told
+    r = team.land("recheck-run", "--once")                                # done: not tried again
+    assert len(recheck_state(team)[1]) == 1
