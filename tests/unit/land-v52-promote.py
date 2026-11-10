@@ -197,7 +197,7 @@ def test_stage7_base_already_at_or_past_commit_does_nothing():
             team.notify.assert_not_called()
 
 
-def test_cmd_promote_default_uses_latest_passing():
+def test_cmd_promote_default_uses_newest_passing():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp))
         save_rows(team, [row(commit="old"), row(), row(commit="bad", result="fail")])
