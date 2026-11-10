@@ -236,12 +236,6 @@ def test_finding_accepts_landed_record_without_feature_review():
                 raise AssertionError(f"landed work order was refused: {exc}") from exc
         assert cl.find_finding(team, "feat#1")["state"] == "open"
 
-def test_open_fix_ids_all_severities_and_states():
-    rows = [{"id": "f#1", "severity": 1, "state": "open"}, {"id": "f#2", "severity": 2, "state": "open"},
-            {"id": "f#3", "severity": 3, "state": "open"}, {"id": "f#4", "severity": 1, "state": "closed"},
-            {"id": "f#5", "severity": 3, "state": "dropped"}]
-    assert cl.open_fix_ids(rows) == ["f#1", "f#2", "f#3"]
-
 def test_landing_record_carries_base_and_landed_at():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
@@ -253,15 +247,6 @@ def test_landing_record_carries_base_and_landed_at():
         landed = json.loads((team.dir / "wo" / "w1.landed.json").read_text())
         assert landed["landed_base"] == "base"
         assert landed["landed_at"] == "landed-time"
-
-def test_open_fixes_reads_all_finding_files():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = make_team(Path(tmp))
-        (team.dir / "findings").mkdir()
-        (team.dir / "findings" / "a.json").write_text(json.dumps([{"id": "a#1", "state": "open", "severity": 1}]))
-        (team.dir / "findings" / "b.json").write_text(json.dumps([{"id": "b#1", "state": "closed", "severity": 2},
-                                                                  {"id": "b#2", "state": "open", "severity": 3}]))
-        assert cl.open_fixes(team) == ["a#1", "b#2"]
 
 failed = 0
 for test in [v for k, v in list(globals().items()) if k.startswith("test_") and callable(v)]:

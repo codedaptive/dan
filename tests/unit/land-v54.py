@@ -197,6 +197,21 @@ def test_promote_integration_equals_base_and_only_reached_lanes_told():
                    for call in team.notify.call_args_list if call.args[0].startswith("Coord-"))
 
 
+def test_stage7_completes_when_document_stamp_fails():
+    for error in (SystemExit("stamp exited"), ValueError("stamp invalid")):
+        with tempfile.TemporaryDirectory() as tmp:
+            team = team_at(Path(tmp)); refs = Refs()
+            with promoting(team, refs), patch.object(cl, "stamp_docs", side_effect=error), \
+                    contextlib.redirect_stderr(io.StringIO()) as stderr:
+                assert cl.stage7(team, "C") == "C"
+            assert refs.refs["main"] == refs.refs["integration"] == "C"
+            assert not (team.dir / "promote.json").exists()
+            notes = [call.args for call in team.notify.call_args_list if call.args[1] == "NOTE"]
+            assert len(notes) == 1 and notes[0][:2] == ("Skippy", "NOTE")
+            assert "C" in notes[0][2] and str(error) in notes[0][2]
+            assert "C" in stderr.getvalue() and str(error) in stderr.getvalue()
+
+
 def test_a1_overlap_by_ancestry_not_time():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp)); work(team); p = review(team)
@@ -255,22 +270,31 @@ def test_a5_perkins_only_with_security_paths():
 
 def test_a6_docs_stamp_queued_on_landing_without_waiting():
     with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp)); team.cfg["docs"] = {"enabled": True}
+        team = team_at(Path(tmp)); team.cfg.update(docs={"enabled": True}, seed_index=False)
         (team.dir / "docs-pending.jsonl").write_text(json.dumps({"wo": "w", "hash": "M", "time": "now", "docs": {"A.md": "minor"}, "entry": "change"}) + "\n")
-        cut_bases = []; messages = []
-        def cut(t, a):
-            cut_bases.append(t.integration)
-            rec = work(t, a.wo, "orc")
-            Path(rec["tree"], "A.md").write_text("---\nversion: 1.0.0\n---\n# A\n")
+        refs = {"integration": "1111111111111111111111111111111111111111",
+                "landing": "2222222222222222222222222222222222222222",
+                "B": "0000000000000000000000000000000000000001"}
+        heads = {}; cut_bases = []; messages = []
         def git(repo, *args, **kw):
+            if args[:2] == ("worktree", "add"):
+                tree = Path(args[-2]); tree.mkdir(parents=True)
+                heads[tree] = refs[args[-1].removeprefix("refs/heads/")]
+                cut_bases.append(heads[tree])
+                (tree / "A.md").write_text("---\nversion: 1.0.0\n---\n# A\n")
             if args[0] == "commit":
                 messages.append(args[args.index("-m") + 1])
+                heads[Path(repo)] = "3333333333333333333333333333333333333333"
             return SimpleNamespace(returncode=0, stdout="---\nversion: 1.0.0\n---\n# A\n" if args[0] == "show" else "", stderr="")
-        with patch.object(cl, "cmd_wo_cut", side_effect=cut), patch.object(cl, "git", side_effect=git), \
-                patch.object(cl, "out", side_effect=lambda repo, *a: "dirty" if a[0] == "status" else "C"), \
+        def out(repo, *args):
+            if args[0] == "status": return "dirty"
+            if args == ("rev-parse", "HEAD"): return heads[Path(repo)]
+            return refs[args[-1].removeprefix("refs/heads/")]
+        with patch.object(cl, "git", side_effect=git), patch.object(cl, "out", side_effect=out), \
                 patch.object(cl, "spawn") as spawn, patch.object(cl, "cmd_land") as land, patch.object(cl, "land_entry") as immediate:
             assert cl.stamp_docs(team, "C", "B") == "docs-stamp-C"
-        assert cut_bases == ["integration"]
+        assert cut_bases == ["1111111111111111111111111111111111111111"]
+        assert team.wo("docs-stamp-C")["base"] == "1111111111111111111111111111111111111111"
         assert team.wo("docs-stamp-C")["made_by"] == "codeteam-land"
         assert messages[0].endswith("\n\nMade-By: codeteam-land")
         assert "land docs-stamp-C" in spawn.call_args.args[0]

@@ -49,8 +49,10 @@ def make_team(root):
 def test_stage6_target_runs_with_fix_open():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
-        with patch.object(cl, "open_fixes", return_value=["f#1"]), \
-                patch.object(cl, "read_recheck", return_value=[]), \
+        with cl.FindingsLock(team):
+            cl.save_findings(team, "validation", [{"id": "validation#1", "state": "open", "test": "a",
+                                                   "by": "validation", "commits": ["older"]}])
+        with patch.object(cl, "read_recheck", return_value=[]), \
                 patch.object(cl, "out", return_value="abcdef0123456789\nolder\n"):
             assert cl.stage6_target(team) == "abcdef0123456789"
 
@@ -58,7 +60,7 @@ def test_stage6_target_runs_with_fix_open():
 def test_stage6_target_refuses_pending_recheck():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
-        with patch.object(cl, "open_fixes", return_value=[]), patch.object(cl, "read_recheck", return_value=[{"M": "x"}]), patch.object(cl, "git") as git:
+        with patch.object(cl, "read_recheck", return_value=[{"M": "x"}]), patch.object(cl, "git") as git:
             assert cl.stage6_target(team) is None
             git.assert_not_called()
 

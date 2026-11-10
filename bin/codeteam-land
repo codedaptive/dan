@@ -1433,10 +1433,6 @@ def unreviewed(fr):
     return [x for x in fr["landed"] if x["wo"] not in done]
 
 
-def open_fix_ids(findings: Iterable[dict]) -> list[str]:
-    return [f["id"] for f in findings if f["state"] == "open"]
-
-
 def review_records(team: Team) -> dict[str, dict]:
     return {r["wo"]: r for p in sorted((team.dir / "reviews").glob("*.json"))
             for r in [json.loads(p.read_text())] if r.get("stage") == 3}
@@ -3490,18 +3486,6 @@ def stage6_passed(rows: list[dict], C: str) -> bool:
     return row is not None and row["result"] == "pass" and all(test["result"] == "pass" for test in row["tests"])
 
 
-def latest_passing(rows: list[dict]) -> str | None:
-    seen = set()
-    for row in reversed(rows):
-        C = row["commit"]
-        if C in seen:
-            continue
-        seen.add(C)
-        if stage6_passed([row], C):
-            return C
-    return None
-
-
 def landed_hashes(team: Team) -> dict[str, str]:
     """Map every member of a landed set to its landing commit."""
     path = team.dir / "landed.log"
@@ -3569,11 +3553,6 @@ def cmd_alpha_bisect(team: Team, args) -> None:
     print(f"culprit: {wo} at {h[:10]} (zone {zone})")
 
 
-def open_fixes(team: Team) -> list[str]:
-    """Open findings of every severity, for reporting."""
-    return open_fix_ids(all_findings(team))
-
-
 class PromotionRefused(Exception):
     """A Stage 7 refusal reason for the runner to log or the CLI to report."""
 
@@ -3602,12 +3581,14 @@ def ancestry(team: Team) -> Callable[[str, str], bool]:
 
 
 def promotion_stamp(team: Team, h: str, base: str) -> None:
-    """Queue a stamp from proven integration; its commit reaches base only with a later promotion."""
+    """Queue a later stamp; a stamp failure is reported without holding the proven promotion."""
     try:
         stamp = stamp_docs(team, h, base)
-    except SystemExit as ex:
-        print(f"The document stamp could not be made ({ex}); promotion is recorded for retry.", file=sys.stderr)
-        raise
+    except (SystemExit, Exception) as ex:
+        message = f"Document stamp failed for {h}: {type(ex).__name__}: {ex}; promoted without a stamp."
+        print(message, file=sys.stderr)
+        team.notify(team.c("orchestrator", "orc"), "NOTE", message)
+        return
     if stamp:
         print(f"Document stamp {stamp} queued for landing; it reaches base with a later promotion.", file=sys.stderr)
 

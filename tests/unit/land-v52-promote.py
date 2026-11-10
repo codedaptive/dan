@@ -80,13 +80,6 @@ def test_stage6_passed_rejects_missing_commit():
     assert cl.stage6_passed([row(commit="other")], C) is False
 
 
-def test_latest_passing_uses_newest_valid_commit_row():
-    rows = [row(commit="old"), row(commit="bad"), row(commit="bad", result="fail"), row(commit="new")]
-    assert cl.latest_passing(rows) == "new"
-    assert cl.latest_passing(rows[:-1]) == "old"
-    assert cl.latest_passing([row(result="hung")]) is None
-
-
 def test_stage7_names_every_unfixed_test_failure_before_git():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp)); save_rows(team, [row()])
@@ -250,11 +243,10 @@ def test_greens_api_removed():
     assert not hasattr(cl, "greens"), "obsolete green promotion input remains"
 
 
-def run_validation(team, result, fixes, stage7):
+def run_validation(team, result, stage7):
     with patch.object(cl, "halted", return_value=False), patch.object(cl, "stage6_target", return_value=C), \
             patch.object(cl, "alpha_cfg", return_value={"local": True}), patch.object(cl, "validate_due", return_value=True), \
-            patch.object(cl, "validate_one", return_value=result), patch.object(cl, "open_fixes", return_value=fixes), \
-            patch.object(cl, "stage7", stage7, create=True):
+            patch.object(cl, "validate_one", return_value=result), patch.object(cl, "stage7", stage7, create=True):
         return cl.cmd_validate_run(team, SimpleNamespace(once=True))
 
 
@@ -262,7 +254,7 @@ def test_validate_run_promotes_passing_commit():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp))
         promote = Mock()
-        run_validation(team, row(), [], promote)
+        run_validation(team, row(), promote)
         promote.assert_called_once_with(team, C)
 
 
@@ -270,7 +262,7 @@ def test_validate_run_does_not_promote_failing_test_row():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp))
         promote = Mock()
-        run_validation(team, row(tests=[{"name": "suite", "result": "fail"}]), [], promote)
+        run_validation(team, row(tests=[{"name": "suite", "result": "fail"}]), promote)
         promote.assert_not_called()
 
 
@@ -278,7 +270,7 @@ def test_validate_run_does_not_promote_failing_run():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp))
         promote = Mock()
-        run_validation(team, row(result="fail"), [], promote)
+        run_validation(team, row(result="fail"), promote)
         promote.assert_not_called()
 
 
@@ -286,7 +278,8 @@ def test_validate_run_consults_stage7_even_with_review_findings_open():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp))
         promote = Mock()
-        run_validation(team, row(), ["feat#1"], promote)
+        save_finding(team, "feat", {"id": "feat#1", "state": "open", "wos": ["w1"]})
+        run_validation(team, row(), promote)
         promote.assert_called_once_with(team, C)
 
 
@@ -295,7 +288,7 @@ def test_validate_run_logs_stage7_refusal_and_returns():
         team = team_at(Path(tmp))
         promote = Mock(side_effect=cl.PromotionRefused("promotion refused for test"))
         with contextlib.redirect_stderr(io.StringIO()) as err:
-            result = run_validation(team, row(), [], promote)
+            result = run_validation(team, row(), promote)
         promote.assert_called_once_with(team, C)
         assert result["commit"] == "0123456789abcdef"
         assert err.getvalue() == "Stage 7 refused at 0123456789: promotion refused for test\n"
@@ -306,7 +299,7 @@ def test_validate_run_logs_real_stage7_refusal_reason_once():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp))
         with contextlib.redirect_stderr(io.StringIO()) as err:
-            result = run_validation(team, row(), [], Mock(wraps=cl.stage7))
+            result = run_validation(team, row(), Mock(wraps=cl.stage7))
         assert result["commit"] == "0123456789abcdef"
         assert err.getvalue() == ("Stage 7 refused at 0123456789: "
                                   "0123456789abcdef has no passing Stage 6 validation; every test must pass\n")
