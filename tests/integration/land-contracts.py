@@ -2,7 +2,7 @@
 """Contract files (spec v5 §4): a file listed in [land.contracts] reaches its consumer zones. A throwaway repo."""
 import importlib.machinery, importlib.util, subprocess, sys, tempfile
 from pathlib import Path
-LAND = str(Path(__file__).resolve().parents[1] / "bin" / "codeteam-land")
+LAND = str(Path(__file__).resolve().parents[2] / "bin" / "codeteam-land")
 ld = importlib.machinery.SourceFileLoader("cl", LAND); sp = importlib.util.spec_from_loader("cl", ld)
 cl = importlib.util.module_from_spec(sp); ld.exec_module(cl)
 W = Path(tempfile.mkdtemp(prefix="land-contracts-")); R = W / "repo"

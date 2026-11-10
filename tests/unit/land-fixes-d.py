@@ -11,7 +11,7 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
-HOME = Path(__file__).resolve().parents[1]
+HOME = Path(__file__).resolve().parents[2]
 ld = importlib.machinery.SourceFileLoader("cl", str(HOME / "bin" / "codeteam-land"))
 sp = importlib.util.spec_from_loader("cl", ld)
 cl = importlib.util.module_from_spec(sp)

@@ -9,7 +9,7 @@ import tempfile
 import time
 from pathlib import Path
 
-LAND = str(Path(__file__).resolve().parents[1] / "bin" / "codeteam-land")
+LAND = str(Path(__file__).resolve().parents[2] / "bin" / "codeteam-land")
 W = Path(tempfile.mkdtemp(prefix="land-lab-"))
 REPO, ROOT = W / "repo", W / "team"
 fails = 0
@@ -30,6 +30,8 @@ def t(label, cond, detail=""):
 
 def land(*args, env=None):
     e = {k: v for k, v in os.environ.items() if k != "CODETEAM_SESSION"}
+    # A landing starts alpha-run, whose land-check keeps its log under $HOME/land-check-logs: keep it here.
+    e["HOME"] = str(W / "home")
     e.update(env or {})
     return subprocess.run([LAND, str(W / "team.toml"), *args], capture_output=True, text=True, env=e)
 

@@ -12,7 +12,7 @@ import tempfile
 import time
 from pathlib import Path
 
-HOME = Path(__file__).resolve().parents[1]
+HOME = Path(__file__).resolve().parents[2]
 LAND = str(HOME / "bin" / "codeteam-land")
 ld = importlib.machinery.SourceFileLoader("cl", LAND)
 sp = importlib.util.spec_from_loader("cl", ld)
@@ -40,6 +40,8 @@ def sh(cmd, cwd=REPO, check=True):
 
 def land(*args, session="orc"):
     e = {k: v for k, v in os.environ.items() if not k.startswith("CODETEAM_")}
+    # A landing starts alpha-run, whose land-check keeps its log under $HOME/land-check-logs: keep it here.
+    e["HOME"] = str(W / "home")
     e["CODETEAM_SESSION"] = session
     return subprocess.run([LAND, str(W / "team.toml"), *args], capture_output=True, text=True, env=e)
 

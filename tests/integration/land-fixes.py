@@ -9,7 +9,7 @@ import tempfile
 import time
 from pathlib import Path
 
-LAND = str(Path(__file__).resolve().parents[1] / "bin" / "codeteam-land")
+LAND = str(Path(__file__).resolve().parents[2] / "bin" / "codeteam-land")
 loader = importlib.machinery.SourceFileLoader("cl", LAND)
 spec = importlib.util.spec_from_loader("cl", loader)
 cl = importlib.util.module_from_spec(spec)
