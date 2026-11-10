@@ -50,14 +50,14 @@ def save_rows(team, rows):
 
 def git_before_base(repo, *args, **kwargs):
     if args[:2] == ("merge-base", "--is-ancestor"):
-        return SimpleNamespace(returncode=0 if args[-1] == "integration" else 1, stdout="", stderr="")
+        return SimpleNamespace(returncode=0 if args[-1] == "landing" or args[-2:] == ("base-old", "base-old") else 1, stdout="", stderr="")
     return SimpleNamespace(returncode=0, stdout="", stderr="")
 
 
 def fake_out(repo, *args, **kwargs):
     if args[:2] == ("rev-parse", "--abbrev-ref"):
         return "main"
-    return "base-old"
+    return "" if args[0] == "diff" else "base-old"
 
 
 def test_stage6_passed_newest_row_for_commit_decides():
@@ -87,18 +87,13 @@ def test_latest_passing_uses_newest_valid_commit_row():
     assert cl.latest_passing([row(result="hung")]) is None
 
 
-def test_stage7_names_every_open_fix_before_git():
+def test_stage7_names_every_unfixed_test_failure_before_git():
     with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp))
-        with patch.object(cl, "open_fixes", return_value=["feat#1", "other#2"]), \
-                patch.object(cl, "git") as git, contextlib.redirect_stderr(io.StringIO()) as err:
-            try:
-                cl.stage7(team, C)
-            except cl.PromotionRefused as exc:
-                assert "feat#1" in str(exc) and "other#2" in str(exc)
-            else:
-                raise AssertionError("Stage 7 accepted open fixes")
-        assert err.getvalue() == ""
+        team = team_at(Path(tmp)); save_rows(team, [row()])
+        with patch.object(cl, "unfixed_failures", return_value=["feat#1", "other#2"]), patch.object(cl, "git") as git:
+            try: cl.stage7(team, C)
+            except cl.PromotionRefused as exc: assert "feat#1" in str(exc) and "other#2" in str(exc)
+            else: raise AssertionError("Stage 7 accepted unfixed test failures")
         git.assert_not_called()
 
 
@@ -116,7 +111,7 @@ def test_stage7_refuses_without_passing_validation():
         git.assert_not_called()
 
 
-def test_stage7_refuses_commit_not_on_integration():
+def test_stage7_refuses_commit_not_on_landing():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp))
         save_rows(team, [row()])
@@ -126,7 +121,7 @@ def test_stage7_refuses_commit_not_on_integration():
             try:
                 cl.stage7(team, C)
             except cl.PromotionRefused as exc:
-                assert str(exc) == "0123456789 is not on integration"
+                assert str(exc) == "0123456789 is not on landing"
             else:
                 raise AssertionError("Stage 7 accepted a commit outside integration")
         assert err.getvalue() == ""
@@ -176,7 +171,7 @@ def test_stage7_stamps_but_promotes_validated_commit():
                 patch.object(cl, "stamp_docs", return_value=STAMP) as stamp, \
                 contextlib.redirect_stdout(io.StringIO()):
             assert cl.stage7(team, C) == C
-        stamp.assert_called_once_with(team, C, "main")
+        stamp.assert_called_once_with(team, C, "base-old")
         merges = [call.args for call in git.call_args_list if len(call.args) > 1 and call.args[1] == "merge"]
         assert len(merges) == 1 and merges[0][-1] == C and "--ff-only" in merges[0]
         assert STAMP not in merges[0]
@@ -287,12 +282,12 @@ def test_validate_run_does_not_promote_failing_run():
         promote.assert_not_called()
 
 
-def test_validate_run_does_not_promote_when_fix_open_after_comparison():
+def test_validate_run_consults_stage7_even_with_review_findings_open():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp))
         promote = Mock()
         run_validation(team, row(), ["feat#1"], promote)
-        promote.assert_not_called()
+        promote.assert_called_once_with(team, C)
 
 
 def test_validate_run_logs_stage7_refusal_and_returns():
@@ -331,26 +326,14 @@ def test_cmd_promote_reports_refusal_reason_once_with_exit_five():
         git.assert_not_called()
 
 
-def test_r22_stage7_refuses_then_promotes_when_finding_closed():
+def test_stage7_review_finding_never_blocks_promotion():
     with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp))
-        save_rows(team, [row()])
-        (team.dir / "findings").mkdir()
-        finding = team.dir / "findings" / "feat.json"
-        finding.write_text(json.dumps([{"id": "feat#1", "state": "open", "severity": 2}]))
+        team = team_at(Path(tmp)); save_rows(team, [row()])
+        save_finding(team, "feat", {"id": "feat#1", "state": "open", "severity": 2})
         with patch.object(cl, "git", side_effect=git_before_base) as git, patch.object(cl, "out", side_effect=fake_out), \
-                patch.object(cl, "stamp_docs", return_value=None), contextlib.redirect_stdout(io.StringIO()), \
-                contextlib.redirect_stderr(io.StringIO()):
-            try:
-                cl.stage7(team, C)
-            except cl.PromotionRefused as exc:
-                assert "feat#1" in str(exc)
-            else:
-                raise AssertionError("Stage 7 promoted with an open finding")
-            git.assert_not_called()
-            finding.write_text(json.dumps([{"id": "feat#1", "state": "closed", "severity": 2}]))
+                patch.object(cl, "stamp_docs", return_value=None), contextlib.redirect_stdout(io.StringIO()):
             assert cl.stage7(team, C) == C
-        assert any(call.args[1:2] == ("merge",) and call.args[-1] == C for call in git.call_args_list)
+        assert any(call.args[1:2] == ("merge",) for call in git.call_args_list)
 
 
 C0 = "1111111111111111111111111111111111111111"
@@ -392,51 +375,51 @@ def test_closing_commit_parses_legacy_recheck_reason():
     assert cl.closing_commit({"reason": "other"}, {}) is None
 
 
-def test_predates_fixes_stage5_fix_lands_after_candidate():
-    finding = {"id": "feat#1", "state": "closed", "wos": ["w1"], "fixed_by": "w2"}
-    assert cl.predates_fixes(C, [finding], {"w1": H1, "w2": C2}, chain_ancestor) == ["feat#1"]
+def test_unfixed_failures_stage5_fix_lands_after_candidate():
+    finding = {"id": "feat#1", "state": "closed", "test": "a", "Ms": [H1], "wos": ["w1"], "fixed_by": "w2"}
+    assert cl.unfixed_failures(C, [finding], {"w1": H1, "w2": C2}, chain_ancestor) == ["feat#1"]
 
 
-def test_predates_fixes_stage5_fix_in_candidate():
-    finding = {"id": "feat#1", "state": "closed", "wos": ["w1"], "fixed_by": "w2"}
-    assert cl.predates_fixes(C, [finding], {"w1": C0, "w2": H1}, chain_ancestor) == []
+def test_unfixed_failures_stage5_fix_in_candidate():
+    finding = {"id": "feat#1", "state": "closed", "test": "a", "Ms": [H1], "wos": ["w1"], "fixed_by": "w2"}
+    assert cl.unfixed_failures(C, [finding], {"w1": C0, "w2": H1}, chain_ancestor) == []
 
 
-def test_predates_fixes_defect_work_order_after_candidate():
-    finding = {"id": "feat#1", "state": "closed", "wos": ["w1"], "fixed_by": "w2"}
-    assert cl.predates_fixes(C, [finding], {"w1": C2, "w2": C2}, chain_ancestor) == []
+def test_unfixed_failures_test_failure_after_candidate():
+    finding = {"id": "feat#1", "test": "a", "state": "closed", "Ms": [C2], "fixed_by": "w2"}
+    assert cl.unfixed_failures(C, [finding], {"w2": C2}, chain_ancestor) == []
 
 
-def test_predates_fixes_validation_closed_by_candidate():
-    finding = {"id": "validation#1", "state": "closed", "commits": [C0], "closed_at": C}
-    assert cl.predates_fixes(C, [finding], {}, chain_ancestor) == []
+def test_unfixed_failures_validation_closed_by_candidate():
+    finding = {"id": "validation#1", "state": "closed", "test": "a", "commits": [C0], "closed_at": C}
+    assert cl.unfixed_failures(C, [finding], {}, chain_ancestor) == []
 
 
-def test_predates_fixes_validation_closed_later():
-    finding = {"id": "validation#1", "state": "closed", "commits": [C0], "closed_at": C2}
-    assert cl.predates_fixes(C, [finding], {}, chain_ancestor) == ["validation#1"]
+def test_unfixed_failures_validation_closed_later():
+    finding = {"id": "validation#1", "state": "closed", "test": "a", "commits": [C0], "closed_at": C2}
+    assert cl.unfixed_failures(C, [finding], {}, chain_ancestor) == ["validation#1"]
 
 
-def test_predates_fixes_recheck_closed_later():
-    finding = {"id": "feat#2", "state": "closed", "Ms": [H1], "closed_at": C2}
-    assert cl.predates_fixes(C, [finding], {}, chain_ancestor) == ["feat#2"]
+def test_unfixed_failures_recheck_closed_later():
+    finding = {"id": "feat#2", "state": "closed", "test": "a", "Ms": [H1], "closed_at": C2}
+    assert cl.unfixed_failures(C, [finding], {}, chain_ancestor) == ["feat#2"]
 
 
-def test_predates_fixes_excludes_open_dropped_and_without_defect_evidence():
+def test_unfixed_failures_excludes_open_dropped_and_without_defect_evidence():
     findings = [{"id": "open#1", "state": "open", "wos": ["w1"]},
                 {"id": "drop#1", "state": "dropped", "wos": ["w1"]},
                 {"id": "empty#1", "state": "closed"}]
-    assert cl.predates_fixes(C, findings, {"w1": H1}, chain_ancestor) == []
+    assert cl.unfixed_failures(C, findings, {"w1": H1}, chain_ancestor) == []
 
 
-def test_predates_fixes_unknown_fix_landing_blocks():
-    finding = {"id": "feat#1", "state": "closed", "wos": ["w1"], "fixed_by": "missing"}
-    assert cl.predates_fixes(C, [finding], {"w1": H1}, chain_ancestor) == ["feat#1"]
+def test_unfixed_failures_unknown_fix_landing_blocks():
+    finding = {"id": "feat#1", "test": "a", "Ms": [H1], "state": "closed", "wos": ["w1"], "fixed_by": "missing"}
+    assert cl.unfixed_failures(C, [finding], {"w1": H1}, chain_ancestor) == ["feat#1"]
 
 
-def test_predates_fixes_unknown_defect_landing_blocks():
+def test_unfixed_failures_review_without_test_evidence_does_not_block():
     finding = {"id": "feat#1", "state": "closed", "wos": ["missing"], "closed_at": C2}
-    assert cl.predates_fixes(C, [finding], {}, chain_ancestor) == ["feat#1"]
+    assert cl.unfixed_failures(C, [finding], {}, chain_ancestor) == []
 
 
 def test_ancestry_git_error_refuses_promotion():
@@ -478,7 +461,8 @@ def tick_out(repo, *args, **kwargs):
 def tick_git(repo, *args, **kwargs):
     if args[:2] == ("merge-base", "--is-ancestor"):
         a, b = args[-2:]
-        if b == "integration":
+        if a == b: return SimpleNamespace(returncode=0, stdout="", stderr="")
+        if b == "landing":
             return SimpleNamespace(returncode=0, stdout="", stderr="")
         return SimpleNamespace(returncode=0 if chain_ancestor(a, b) else 1, stdout="", stderr="")
     return SimpleNamespace(returncode=0, stdout="", stderr="")
@@ -489,14 +473,14 @@ def run_real_tick(team, result, git):
             patch.object(cl, "drive_buildq_restart"), patch.object(cl, "runner_restart", return_value=False), \
             patch.object(cl, "alpha_cfg", return_value={"host": "fake", "path": "/fake", "suite": "suite"}), \
             patch.object(cl, "validate_due", return_value=True), patch.object(cl, "read_recheck", return_value=[]), \
-            patch.object(cl, "unreviewed_up_to", return_value=[]), patch.object(cl, "out", side_effect=tick_out), \
+            patch.object(cl, "out", side_effect=tick_out), \
             patch.object(cl, "check_at", return_value=result), patch.object(cl, "git", git), \
             patch.object(cl, "stamp_docs", return_value=None), \
             contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
         cl.cmd_validate_run(team, SimpleNamespace(once=True))
 
 
-def test_runner_validates_with_stage5_finding_open_without_merging():
+def test_runner_validates_and_promotes_with_review_finding_open():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp))
         save_finding(team, "feat", {"id": "feat#1", "state": "open", "wos": ["w1"]})
@@ -504,7 +488,7 @@ def test_runner_validates_with_stage5_finding_open_without_merging():
         git = Mock(side_effect=tick_git)
         run_real_tick(team, {"result": "pass", "time": "2026-01-01T00:00:00+00:00", "seconds": 1}, git)
         assert [r["commit"] for r in cl.validation_rows(team)] == [C]
-        assert not any(call.args[1:2] == ("merge",) for call in git.call_args_list)
+        assert any(call.args[1:2] == ("merge",) for call in git.call_args_list)
 
 
 def test_runner_closes_validation_finding_and_promotes_same_tick():
@@ -537,7 +521,7 @@ def test_r24_hazard_refuses_old_commit_then_promotes_fixed_commit():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp))
         save_rows(team, [row()])
-        save_finding(team, "feat", {"id": "feat#1", "state": "closed", "wos": ["w1"], "fixed_by": "w2"})
+        save_finding(team, "feat", {"id": "feat#1", "state": "closed", "test": "a", "Ms": [H1], "wos": ["w1"], "fixed_by": "w2"})
         (team.dir / "landed.log").write_text(json.dumps({"hash": H1, "wos": ["w1"]}) + "\n" +
                                                json.dumps({"hash": C2, "wos": ["w2"]}) + "\n")
         with patch.object(cl, "git", side_effect=tick_git) as git, patch.object(cl, "out", side_effect=fake_out), \
@@ -546,7 +530,7 @@ def test_r24_hazard_refuses_old_commit_then_promotes_fixed_commit():
             try:
                 cl.stage7(team, C)
             except cl.PromotionRefused as exc:
-                assert str(exc).startswith("R-24:") and "feat#1" in str(exc)
+                assert "test failures not fixed at or before" in str(exc) and "feat#1" in str(exc)
             else:
                 raise AssertionError("Stage 7 promoted a commit predating its fix")
             assert not any(call.args[1:2] == ("merge",) for call in git.call_args_list)

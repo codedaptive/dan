@@ -39,7 +39,23 @@ def land(*args, env=None):
         e.setdefault(k, v)
     e.update(env or {})
     e.pop("CODETEAM_SESSION", None) if not (env and "CODETEAM_SESSION" in env) else None
-    return subprocess.run([LAND, str(W / "team.toml"), *args], capture_output=True, text=True, env=e)
+    result = subprocess.run([LAND, str(W / "team.toml"), *args], capture_output=True, text=True, env=e)
+    if args[0] == "land" and result.returncode == 0:
+        entry = next(json.loads(p.read_text()) for p in (W / "team" / "land" / "queue").glob("*.json")
+                     if args[1] in json.loads(p.read_text())["wos"])
+        for wo in entry["wos"]:
+            row = json.loads((W / "team" / "land" / "reviews" / f"{wo}.json").read_text())
+            for reviewer in row["reviewers"]:
+                verdict = subprocess.run([LAND, str(W / "team.toml"), "reviewed", wo], capture_output=True, text=True,
+                                         env=dict(e, CODETEAM_SESSION=reviewer))
+                assert verdict.returncode == 0, verdict.stdout + verdict.stderr
+    if args[0] in ("queue-run", "land-one") and result.returncode == 0:
+        tip = sh("git rev-parse landing").stdout.strip()
+        with (W / "team" / "land" / "validation-results.jsonl").open("a") as file:
+            file.write(json.dumps({"commit": tip, "result": "pass", "tests": []}) + "\n")
+        promoted = subprocess.run([LAND, str(W / "team.toml"), "promote", tip], capture_output=True, text=True, env=e)
+        assert promoted.returncode == 0, promoted.stdout + promoted.stderr
+    return result
 
 
 def gate_runs():
@@ -79,7 +95,7 @@ for z, dep in (("A", None), ("B", "A"), ("C", "B")):
     'echo "$1 $CODETEAM_TEST_GROUP" >> "$GATE_LOG"\n'
     'case "$1" in A) deps="A";; B) deps="A B";; C) deps="A B C";; esac\n'
     'for d in $deps; do v=$(cat $d/value); case "$v" in *[!0-9]*|"") exit 1;; esac; [ "$v" -lt 100 ] || exit 1; done\n')
-sh("git init -q -b main && git add -A && git -c user.email=t@t -c user.name=t commit -qm init && git branch integration")
+sh("git init -q -b main && git add -A && git -c user.email=t@t -c user.name=t commit -qm init && git branch integration && git branch landing")
 (W / "team.toml").write_text(f'''repo = "{REPO}"
 integration = "integration"
 worktree_root = "{W / 'team'}"
@@ -132,7 +148,7 @@ t("one landing merge commit per work order, in order", [r["wos"] for r in log if
 t("each commit carries the trailer", "Landed-By: codeteam land-one" in sh("git log -1 --format=%B integration").stdout)
 t("the work order tree is deleted; history kept under refs/landed", not (W / "team" / "wo" / "A" / "a1").exists() and
   sh("git rev-parse -q --verify refs/landed/a1", check=False).returncode == 0)
-t("zones the change reached with a work order open were told", "Coord-B" in (W / "notify.log").read_text())
+t("zones reached with open work orders were told at promotion", "Coord-B" in (W / "notify.log").read_text())
 
 print("== reach")
 cut("C", "c2"); edit("c2", "C/value", "4")
@@ -204,8 +220,8 @@ t("nonconflicting edits to the same file merge", integ("C/notes").splitlines() =
 print("== land-one, --with, hook, revert")
 cut("B", "d1"); edit("d1", "B/value", "14"); land("land", "d1")
 r = land("land-one", "d1")
-t("land-one lands without a review and records after", r.returncode == 0 and integ("B/value") == "14" and
-  json.loads((W / "team" / "land" / "landed.log").read_text().splitlines()[-1])["review"] == "after", r.stderr)
+t("land-one lands the reviewed tip and records review before", r.returncode == 0 and integ("B/value") == "14" and
+  [json.loads(line) for line in (W / "team" / "land" / "landed.log").read_text().splitlines() if json.loads(line).get("hash")][-1]["review"] == "before", r.stderr)
 cut("A", "w1"); cut("B", "w2"); edit("w1", "A/value", "15"); edit("w2", "B/value", "13")
 r = land("land", "w1", "--with", "w2")
 queued = [json.loads(p.read_text()) for p in (W / "team" / "land" / "queue").glob("*.json")]
@@ -216,9 +232,9 @@ if queued:
 cut("A", "w3"); cut("B", "w4"); edit("w3", "A/value", "16"); edit("w4", "B/value", "17")
 land("land", "w3"); land("land", "w4"); land("queue-run", "--once"); land("queue-run", "--once")
 t("independent checked entries both land", integ("A/value") == "16" and integ("B/value") == "17")
-r = sh("git update-ref refs/heads/integration main", check=False)
+r = sh("git update-ref refs/heads/integration main^", check=False)
 t("a direct move of integration is refused by the hook", r.returncode != 0 and integ("A/value") == "16", r.stderr)
-r = sh("git branch -f integration main", check=False)
+r = sh("git branch -f integration main^", check=False)
 t("so is git branch -f", r.returncode != 0 and integ("A/value") == "16")
 t("base (main) is guarded too: a direct commit on it is refused", sh("git -c user.email=t@t -c user.name=t commit -q --allow-empty -m direct",
                                                                     check=False).returncode != 0)

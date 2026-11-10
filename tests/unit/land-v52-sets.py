@@ -10,7 +10,7 @@ import unittest
 from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock, Mock, call, mock_open, patch
+from unittest.mock import ANY, MagicMock, Mock, call, mock_open, patch
 
 # Restart markers and stage admissions live beside the queue; keep them out of the checkout.
 os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
@@ -32,8 +32,12 @@ def team(cfg=None, env=None):
     obj.root = Path("/team")
     obj.repo = Path("/repo")
     obj.integration = "integration"
+    obj.landing = "landing"
+    obj.lab = False
     obj.manifest = Path("/team.toml")
-    obj.dir = MagicMock()
+    obj.dir = Path(tempfile.mkdtemp(prefix="land-set-unit-"))
+    for name in ("queue", "reviews", "wo"):
+        (obj.dir / name).mkdir()
     return obj
 
 
@@ -128,7 +132,7 @@ class Checks(unittest.TestCase):
         self.assertEqual(exit_.exception.code, 3)
         self.assertEqual(events, ["start first", "finish first", "start second", "finish second"])
         self.assertEqual(output.getvalue(), "FAIL compile A (a) (3 s)\n  | bad\nPASS compile B (b) (4 s)\n")
-        run.assert_called_once_with("tree", steps, {}, concurrent=False)
+        run.assert_called_once_with("tree", steps, {}, concurrent=False, on_result=ANY)
 
     def test_check_integration_runs_repo_step_after_zone_tests_with_integration_env(self):
         obj = team()
@@ -144,11 +148,11 @@ class Checks(unittest.TestCase):
             self.assertEqual(cl.check_integration(obj, rec, False), ["A", "B"])
         repo.assert_called_once_with("tree", "tests/integration", "land", str(ROOT / "bin" / "zone-tool"))
         self.assertEqual(run.call_args_list, [
-            call("tree", [], {"CODETEAM_TEST_GROUP": "integration"}, concurrent=False),
-            call("tree", [('unit tests (tests/unit)', 'run units')], {"CODETEAM_TEST_GROUP": "unit"}),
+            call("tree", [], {"CODETEAM_TEST_GROUP": "integration"}, concurrent=False, on_result=ANY),
+            call("tree", [('unit tests (tests/unit)', 'run units')], {"CODETEAM_TEST_GROUP": "unit"}, concurrent=True, on_result=ANY),
             call("tree", [('tests A', 'run A'), ('tests B', 'run B'),
                           ('integration tests (tests/integration)', 'run repo')],
-                 {"CODETEAM_TEST_GROUP": "integration"}),
+                 {"CODETEAM_TEST_GROUP": "integration"}, concurrent=True, on_result=ANY),
         ])
 
 
@@ -198,12 +202,12 @@ class Sets(unittest.TestCase):
     def test_queue_entry_one_member_preserves_shape(self):
         self.assertEqual(cl.queue_entry("one", "t1", "base", ["B", "A"], "now", [("one", "t1")]),
             {"wos": ["one"], "wo": "one", "tip": "t1", "base": "base", "zones": ["A", "B"],
-             "queued": "now", "state": "waiting"})
+             "queued": "now", "state": "waiting", "review": "pending"})
 
     def test_queue_entry_set_shape(self):
         self.assertEqual(cl.queue_entry("one", "t1", "base", ["B", "A"], "now", [("one", "t1"), ("two", "t2")]),
             {"wos": ["one", "two"], "wo": "one", "tip": "t1", "tips": [["one", "t1"], ["two", "t2"]],
-             "base": "base", "zones": ["A", "B"], "queued": "now", "state": "waiting"})
+             "base": "base", "zones": ["A", "B"], "queued": "now", "state": "waiting", "review": "pending"})
 
     def test_entry_members_both_shapes(self):
         self.assertEqual(cl.entry_members({"wo": "one", "tip": "t1"}), [("one", "t1")])
@@ -284,7 +288,7 @@ class StageTwoSet(unittest.TestCase):
             "w2": {"wo": "w2", "zone": "B", "tree": "tree2", "branch": "wo/B/w2"},
         }
         self.obj.wo.side_effect = lambda name: self.records[name]
-        self.queue_file = self.obj.dir.__truediv__.return_value.__truediv__.return_value
+        self.queue_file = self.obj.dir / "queue" / "20000101-000000-w1.json"
         self.args = SimpleNamespace(wo="w1", with_=["w2"], untested=False)
         self.conflict = False
         self.changed_for_second = False
@@ -299,6 +303,8 @@ class StageTwoSet(unittest.TestCase):
         stack.enter_context(patch.object(cl, "reach", return_value=["A", "B"]))
         stack.enter_context(patch.object(cl, "queue_notices"))
         stack.enter_context(patch.object(cl, "now", return_value="now"))
+        stack.enter_context(patch.object(cl.time, "strftime", return_value="20000101-000000"))
+        stack.enter_context(patch.object(cl, "stage3_record", side_effect=lambda t, r: {"wo": r["wo"], "state": "land", "reviewers": {}, "seen": {}}))
         stack.enter_context(patch.object(cl, "out", side_effect=self.fake_out))
         self.git = stack.enter_context(patch.object(cl, "git", side_effect=self.fake_git))
 
@@ -317,12 +323,12 @@ class StageTwoSet(unittest.TestCase):
 
     def test_set_queues_one_entry_with_each_members_tip_and_set(self):
         cl.cmd_land(self.obj, self.args)
-        self.queue_file.write_text.assert_called_once()
-        entry = json.loads(self.queue_file.write_text.call_args.args[0])
+        self.assertTrue(self.queue_file.is_file())
+        entry = json.loads(self.queue_file.read_text())
         self.assertEqual(entry["wos"], ["w1", "w2"])
         self.assertEqual(entry["tips"], [["w1", "T1"], ["w2", "T2"]])
-        self.assertEqual([c.args[0]["set"] for c in self.obj.save_wo.call_args_list],
-                         [["w1", "w2"], ["w1", "w2"]])
+        self.assertEqual([r["set"] for r in self.records.values()], [["w1", "w2"], ["w1", "w2"]])
+        self.assertEqual(entry["review"], "land")
 
     def test_second_merge_conflict_aborts_restores_branch_and_does_not_queue(self):
         self.conflict = True
@@ -332,7 +338,7 @@ class StageTwoSet(unittest.TestCase):
         self.assertIn(call("tree1", "merge", "--abort"), self.git.call_args_list)
         tree_calls = [c for c in self.git.call_args_list if c.args[0] == "tree1"]
         self.assertEqual(tree_calls[-1], call("tree1", "checkout", "-q", "wo/A/w1"))
-        self.queue_file.write_text.assert_not_called()
+        self.assertFalse(self.queue_file.exists())
 
     def test_combined_change_to_second_zone_reruns_its_units_in_first_tree(self):
         self.changed_for_second = True
@@ -351,7 +357,7 @@ class LandingSet(unittest.TestCase):
         self.obj.wo.side_effect = lambda w: self.records[w]
         self.p = MagicMock()
         self.p.read_text.return_value = json.dumps({"wos": ["one", "two"], "wo": "one", "tip": "t1",
-            "tips": [["one", "t1"], ["two", "t2"]], "base": "base", "zones": ["A", "B"]})
+            "tips": [["one", "t1"], ["two", "t2"]], "base": "base", "zones": ["A", "B"], "review": "land"})
 
     def run_entry(self, conflict=False, overlap=False):
         def fake_git(repo, *args, **kwargs):
@@ -366,11 +372,10 @@ class LandingSet(unittest.TestCase):
             stack.enter_context(patch.object(cl, "integration_holders", return_value=[]))
             stack.enter_context(patch.object(cl, "out", side_effect=lambda repo, *args: "old" if args[0] == "rev-parse" else "log"))
             git = stack.enter_context(patch.object(cl, "git", side_effect=fake_git))
-            move = stack.enter_context(patch.object(cl, "move_integration"))
+            move = stack.enter_context(patch.object(cl, "move_landing", return_value=True))
             stack.enter_context(patch.object(cl, "cleanup_landing"))
             stack.enter_context(patch.object(cl, "intervening_landings", return_value=[("prior", ["a/x"])] if overlap else []))
             stack.enter_context(patch.object(cl, "docs_pass"))
-            stack.enter_context(patch.object(cl, "landed_notices"))
             after = stack.enter_context(patch.object(cl, "after_landing"))
             files = stack.enter_context(patch("builtins.open", mock_open()))
             result = cl.land_entry(self.obj, self.p)
@@ -417,9 +422,11 @@ class LandingSet(unittest.TestCase):
         notices = {c.args[0]: c.args[2] for c in self.obj.notify.call_args_list if c.args[1] == "NOTE"}
         self.assertEqual(set(notices), {"Coord-A", "Coord-B"})
         self.assertIn("b/file", notices["Coord-B"])
-        self.assertIn("Resolve", notices["Coord-B"])
+        self.assertIn("resolve", notices["Coord-B"])
+        self.assertIn("not merge landing", notices["Coord-B"])
+        self.assertIn("promoted", notices["Coord-B"])
         self.assertNotIn("b/file", notices["Coord-A"])
-        self.assertNotIn("Resolve", notices["Coord-A"])
+        self.assertNotIn("resolve in", notices["Coord-A"])
         self.assertIn("two", notices["Coord-A"])
         self.assertIn("set", notices["Coord-A"].lower())
         self.assertIn("conflict", notices["Coord-A"].lower())

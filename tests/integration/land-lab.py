@@ -77,6 +77,8 @@ tree = Path(land("wo-cut", "A", "w1").stdout.strip())
 (tree / "A" / "value").write_text("2\n")
 sh("git add -A && git -c user.email=t@t -c user.name=l commit -qm w1", cwd=tree)
 land("land", "w1")
+r = land("reviewed", "w1", env={"CODETEAM_SESSION": "Kong"})
+assert r.returncode == 0, r.stdout + r.stderr
 land("queue-run", "--once")
 t("main moved by fast-forward and the base checkout's files follow", sh("git show main:A/value").stdout.strip() == "2"
   and (REPO / "A" / "value").read_text().strip() == "2", sh("git log --oneline -2").stdout)
@@ -85,8 +87,6 @@ t("a direct move of main is refused by the hook", sh("git -c user.email=t@t -c u
                                                       check=False).returncode != 0)
 
 print("== the local validation suite")
-r = land("reviewed", "w1", env={"CODETEAM_SESSION": "Kong"})
-assert r.returncode == 0, r.stdout + r.stderr
 r = land("validate-run", "--once")
 rows = [json.loads(line) for line in (ROOT / "land" / "validation-results.jsonl").read_text().splitlines()]
 t("the reviewed landing is checked in the local clone and passes", r.returncode == 0 and len(rows) == 1
