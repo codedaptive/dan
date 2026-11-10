@@ -55,7 +55,7 @@ If X changes, B calls X, and A calls B: run X's tests and B's tests, not A's.
 
 ## Stage 3: Review before landing
 
-**Who:** Kong. On teams with Perkins, Perkins also, for work orders that change security-relevant files. Several reviews may run at once. **Where:** the work order's own commits, `integration..tip`.
+**Who:** Kong. On teams with Perkins, Perkins also, for work orders that change security-relevant files. Several reviews may run at once. Security-relevant files are the globs in `[land].security_paths`. With no list, Perkins reviews nothing before landing. **Where:** the work order's own commits, `integration..tip`.
 
 1. Review the work order's own commits.
 2. No findings: record the verdict "land" against the tip. The work order joins the landing queue.
@@ -69,9 +69,9 @@ A verdict covers the work order's own commits. It does not expire when `landing`
 
 1. Take the oldest reviewed queue entry.
 2. Merge the work order's tip into the current `landing` with git.
-3. Conflict: send it back to the coder with the files.
+3. Conflict: send it back to the coder with the files and the landed work orders it conflicts with. The coder never merges `landing`: the work order waits until that work is promoted, then merges `integration` (Stage 2 step 3), resolves the conflict and runs `land` again.
 4. No conflict: move `landing` to the merge commit, M, only if `landing` has not moved meanwhile. Delete the worktree. Record the landing, with Stage 2's step results, in `landed.log`.
-5. Work orders that landed on `landing` since the work order merged `integration` changed the zones Stage 2 tested: add M to `land/recheck.jsonl` with the zones. Otherwise nothing more.
+5. Work orders on `landing` that are not in the `integration` commit the work order merged (by ancestry, not by time) changed the zones Stage 2 tested: add M to `land/recheck.jsonl` with the zones. Otherwise nothing more.
 
 ## Stage 5: Recheck
 
@@ -100,6 +100,7 @@ A verdict covers the work order's own commits. It does not expire when `landing`
 1. Take the newest `landing` commit C where:
    - Stage 6 passed on C; and
    - every recheck or validation failure at or before C was fixed by a commit at or before C.
+   A failure is fixed at the commit that closed it: the landing of the work order that names it with `--fixes`, or the commit whose recheck or validation passed the test. 'At or before C' means C or an ancestor of C.
 2. Fast-forward base to C.
 3. Fast-forward `integration` to base.
 4. Tell the coordinator of every open work order whose zone, or a direct dependency of it, changed between the old and new `integration`: what was promoted, which of its zones it changes, and "merge integration at your next stopping point". No one else is told.
@@ -121,6 +122,8 @@ One command per team:
 1. Rename the team's current `integration` branch to `landing`. Records keep their hashes.
 2. Create `integration` at base.
 3. Queue one recheck of every zone at `landing`'s tip, so nothing promotes before every zone's integration tests have run on it once.
+4. Kong reviews each zone's whole diff between base and `landing` once, in place of a review per landed work order. His findings become fix work orders, which follow Stage 3 like any other.
+5. Work orders open at the move were cut from what is now `landing`. Stage 3 reviews only their commits not already on `landing`.
 
 Order: codeteam first; moot when Bob restarts it; then the other teams on v5. Not fulcrum.
 
