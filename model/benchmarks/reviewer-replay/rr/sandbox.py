@@ -82,11 +82,14 @@ DENY_TREES: tuple[Path, ...] = (TMP,)
 # into this folder and refuses any other target).
 HOME_READ_ALLOW: tuple[str, ...] = (".rustup", ".cargo/bin", ".local/share/claude/versions")
 
-# Read allowed again (layer 5): the files the clone's make reads from codeteam.
+# Read allowed again (layer 5): the paths the clone's make needs from codeteam.
 CODETEAM_FILES: tuple[Path, ...] = (
     CODETEAM_HOME / "zone" / "zone.mk",
     CODETEAM_HOME / "bin" / "zone-tool",
     CODETEAM_HOME / "bin" / "swift-test-xcode",
+    # file-read* on the folder literal lets Python list share/'s names to find zone-tool's codeteam_hang import, not read its other files.
+    CODETEAM_HOME / "share",
+    CODETEAM_HOME / "share" / "codeteam_hang.py",
 )
 CODETEAM_TREES: tuple[Path, ...] = (CODETEAM_HOME / "zone" / "docs",)
 
