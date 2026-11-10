@@ -185,16 +185,16 @@ def timeout_of(job: dict) -> float:
     return DEFAULT_TIMEOUT
 
 
-_PORTS: dict = {}
+_PORTS: dict = {}  # Cache only Cargo.toml/Package.swift walk results; recheck misses as folders and packages can appear.
 
 
 def job_port(j: dict) -> str | None:
-    """The port a zone-test-one job builds (its key is "one <DIR> ..."): rust when DIR is in a Rust crate, swift when
-    it is in a Swift package; a queued job waits while a job of the same port runs in the same worktree (one Xcode
-    build database, one cargo target folder). None for any other job, and for a DIR in neither kind of package (Python,
-    shell and TypeScript tests share no build folder): those are never held back for sharing a worktree. Before
-    2026-11-10 every DIR without "/rust" counted as swift, so codeteam's seven zones ran one after another in its
-    landing tree and its landing check ran out its 15 minutes waiting (Orc-Codeteam #2956)."""
+    """Return the port for a zone-test-one job (key "one <DIR> ..."), or None for other jobs.
+
+    A DIR containing "/rust" is rust; otherwise a missing worktree or DIR falls back to swift. For an existing DIR,
+    walk up to the worktree root for Cargo.toml or Package.swift; return rust or swift for the first found, else None.
+    Jobs with the same port in the same worktree wait for each other to avoid sharing a build database or target folder.
+    """
     key = j.get("key") or ""
     if not key.startswith("one "):
         return None
@@ -212,12 +212,14 @@ def job_port(j: dict) -> str | None:
         while p.exists() and port is None:
             if (p / "Cargo.toml").exists():
                 port = "rust"
+                _PORTS[at] = port
             elif (p / "Package.swift").exists():
                 port = "swift"
+                _PORTS[at] = port
             if p == root or root not in p.parents:
                 break
             p = p.parent
-        _PORTS[at] = port
+        return port
     return _PORTS[at]
 
 
