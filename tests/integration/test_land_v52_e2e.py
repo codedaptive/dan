@@ -10,8 +10,25 @@ bin/codeteam-land: `land` (Stage 2) and `queue-run --once` (Stage 3).
   4. A docs-only work order runs no tests at Stage 2 and lands at Stage 3.
   5. A v5.1 queue entry ({wos, queued, state}) ahead of a v5.2 entry: one `queue-run --once` moves the old entry to
      land/queue-stale/, tells the orchestrator once, and lands the next entry without raising (Kong F-1).
-Joins: codeteam-land's Stage 2 and 3 with git, zone-tool, the build queue runner and the hang rule.
-Skipped unless CODETEAM_TEST_GROUP=integration. Nothing outside a temp folder is touched; no live team is told."""
+Landing sets (decision 319, S-57):
+  6. Two work orders in zones A and B, each failing the integration group without the other: alone each fails
+     Stage 2; with --with they pass as one queue entry, and one `queue-run --once` lands both with refs/landed refs.
+  7. A set whose second member conflicts at Stage 3 (another landing changed its file first) bounces every member,
+     names the conflicting one, and leaves integration where it was.
+  8. A repo with tests/integration: Stage 2 runs it, through a throwaway build queue, under the integration group.
+  9. A set reaching zones A and B compiles both in the first member's tree, one after the other: both checks pass
+     and neither fails on zone-tool's guard file.
+Full run and Stage 4 recovery (decision 320):
+ 10. A local validate clone whose installed land-check is the v5.1 copy (five arguments): `alpha-run` reinstalls
+     it from this codeteam-land and the full run passes, where the stale copy recorded "toolchain".
+ 11. A reused land/itest worktree with a tracked file a test changed and an untracked file where M has one:
+     `recheck-run --once` recovers with the forced checkout, runs the recheck at M, and untracked build output stays.
+ 12. Both checkouts fail (index.lock held): the result is recorded with checkout "failed", the orchestrator is told
+     once, the row is marked done, and the work order goes to review.
+Joins: codeteam-land's Stages 2 to 4 and the full run with git, zone-tool, land-check, the build queue runner and
+the hang rule.
+Skipped unless CODETEAM_TEST_GROUP=integration. Nothing outside a temp folder is touched (HOME is the temp folder's);
+no live team is told."""
 import json
 import os
 import signal
@@ -78,6 +95,8 @@ bob_notify = "true"
     def land(self, *args):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("CODETEAM_", "HERDR_"))}
         env["GATE_LOG"] = str(self.w / "gate.log")
+        # A landing starts alpha-run, whose land-check keeps its log under $HOME/land-check-logs: keep it here.
+        env["HOME"] = str(self.w / "home")
         return subprocess.run([LAND, str(self.w / "team.toml"), *args], capture_output=True, text=True, env=env)
 
     def cut(self, zone, wo):
@@ -168,10 +187,9 @@ def test_a_real_overlap_writes_one_recheck_line(team):
     assert [(r["wos"], r["recheck"]) for r in landed] == [(["o1"], False), (["o2"], True)]
 
 
-@pytest.fixture
-def queued_team(tmp_path):
-    """A team with lane H whose own test is a silent sleep, run through a throwaway build queue: its runner is the
-    real bin/codeteam-buildq, started by zone/tests/fake-launchctl, never the live launchd job."""
+def queue_env(tmp_path):
+    """[env] lines for a throwaway build queue: its runner is the real bin/codeteam-buildq, started by
+    zone/tests/fake-launchctl, never the live launchd job."""
     stub = tmp_path / "stub"
     stub.mkdir()
     (stub / "tmutil").write_text("#!/bin/sh\nexit 0\n")   # the runner never touches the real Time Machine settings
@@ -192,17 +210,32 @@ def queued_team(tmp_path):
         "CODETEAM_HANG_WINDOW": "2",
         "CODETEAM_HANG_CPU_PCT": "1",
     }
-    lane = '[[lanes]]\nname = "H"\npath = "H"\ntest = "sleep 300"\n'
-    t = Throwaway(tmp_path, lanes_extra=lane, env_extra="".join(f'{k} = "{v}"\n' for k, v in env.items()))
-    (t.repo / "H").mkdir()
-    (t.repo / "H" / "value").write_text("1\n")
-    sh("git add -A && git -c user.email=t@t -c user.name=t commit -qm H && git branch -f integration main", t.repo)
-    yield t
+    return "".join(f'{k} = "{v}"\n' for k, v in env.items())
+
+
+def stop_queue(tmp_path):
     try:
         pid = json.loads((tmp_path / "run" / "queue-runner.json").read_text())["pid"]
         os.kill(pid, signal.SIGTERM)
     except (OSError, ValueError, KeyError):
         pass
+
+
+def commit_main(t, msg):
+    """Commit the throwaway repo's new files on main and start integration there again (before any wo-cut)."""
+    sh(f"git add -A && git -c user.email=t@t -c user.name=t commit -qm {msg} && git branch -f integration main", t.repo)
+
+
+@pytest.fixture
+def queued_team(tmp_path):
+    """A team with lane H whose own test is a silent sleep, run through a throwaway build queue."""
+    lane = '[[lanes]]\nname = "H"\npath = "H"\ntest = "sleep 300"\n'
+    t = Throwaway(tmp_path, lanes_extra=lane, env_extra=queue_env(tmp_path))
+    (t.repo / "H").mkdir()
+    (t.repo / "H" / "value").write_text("1\n")
+    commit_main(t, "H")
+    yield t
+    stop_queue(tmp_path)
 
 
 def test_a_hung_test_through_the_build_queue_fails_stage_2_with_exit_3(queued_team):
@@ -250,3 +283,212 @@ def test_a_v51_entry_is_set_aside_once_and_the_next_entry_lands(team):
     assert team.integ("A/value") == "1"
     told = [line for line in team.notices() if line.startswith("NOTE orc ")]
     assert len(told) == 1 and "old1" in told[0], team.notices(0)
+
+
+# ---------------------------------------------------------------- landing sets (decision 319)
+
+COUPLED = """echo "$1 $CODETEAM_TEST_GROUP" >> "$GATE_LOG"
+if [ "$CODETEAM_TEST_GROUP" = integration ] && [ "$(cat A/value)" != "$(cat B/value)" ]; then
+  echo "A/value and B/value differ"; exit 1
+fi
+"""
+
+
+def test_a_set_that_only_works_together_lands_as_one_entry(team):
+    (team.repo / "run-tests.sh").write_text(COUPLED)      # units pass alone; the integration group needs both
+    commit_main(team, "coupled")
+    base = sh("git rev-parse integration", team.repo).strip()
+    team.cut("A", "a1")
+    team.cut("B", "b1")
+    trees = {"a1": team.edit("a1", "A/value", "2"), "b1": team.edit("b1", "B/value", "2")}
+    tips = {wo: sh("git rev-parse HEAD", tree).strip() for wo, tree in trees.items()}
+    for wo in ("a1", "b1"):                               # each alone breaks the integration group
+        r = team.land("land", wo)
+        assert r.returncode == GATE, (wo, r.returncode, r.stdout, r.stderr)
+        assert "A/value and B/value differ" in r.stdout, r.stdout
+    assert team.queued() == []
+    r = team.land("land", "a1", "--with", "b1")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert len(team.queued()) == 1
+    entry = json.loads((team.w / "team" / "land" / "queue" / team.queued()[0]).read_text())
+    assert [wo for wo, _ in entry["tips"]] == ["a1", "b1"]
+    r = team.land("queue-run", "--once")
+    assert r.returncode == 0 and "Traceback" not in r.stderr, r.stdout + r.stderr
+    assert team.queued() == []
+    assert (team.integ("A/value"), team.integ("B/value")) == ("2", "2")
+    for wo in ("a1", "b1"):
+        assert sh(f"git rev-parse refs/landed/{wo}", team.repo).strip() == tips[wo]
+    landed = [row for row in team.landed_log() if row.get("hash")]
+    assert [row["wos"] for row in landed] == [["a1"], ["b1"]]
+    assert landed[0]["range"].split("..")[0] == base       # the first member merges onto the set's base
+    assert landed[1]["range"].split("..")[0] == landed[0]["hash"]
+    assert landed[1]["hash"] == sh("git rev-parse integration", team.repo).strip()
+
+
+def test_a_set_whose_second_member_conflicts_bounces_every_member(team):
+    team.cut("A", "s1")
+    team.cut("B", "s2")
+    team.cut("B", "c1")
+    team.edit("s1", "A/value", "3")
+    team.edit("s2", "B/value", "3")
+    team.edit("c1", "B/value", "9")
+    r = team.land("land", "c1")
+    assert r.returncode == 0, r.stdout + r.stderr
+    r = team.land("land", "s1", "--with", "s2")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert len(team.queued()) == 2
+    r = team.land("queue-run", "--once")                  # c1 lands first and changes B/value
+    assert team.integ("B/value") == "9", r.stdout + r.stderr
+    before = sh("git rev-parse integration", team.repo).strip()
+    r = team.land("queue-run", "--once")
+    assert "Traceback" not in r.stderr, r.stderr
+    assert sh("git rev-parse integration", team.repo).strip() == before
+    assert (team.integ("A/value"), team.integ("B/value")) == ("1", "9")
+    assert team.queued() == []
+    for wo in ("s1", "s2"):
+        assert subprocess.run(["git", "rev-parse", "--verify", "-q", f"refs/landed/{wo}"], cwd=team.repo,
+                              capture_output=True).returncode != 0
+        assert "queued" not in team.wo(wo)
+    bounces = team.w / "team" / "land" / "wo"
+    assert (bounces / "s2.bounce.txt").read_text().split() == ["B/value"]
+    assert "s2" in (bounces / "s1.bounce.txt").read_text()
+    assert [row["wos"] for row in team.landed_log() if row.get("result") == "conflict"] == [["s1", "s2"]]
+    told = team.notices()
+    assert [line for line in told if line.startswith("NOTE Coord-A ") and "s1 did not land" in line and "s2" in line], told
+    assert [line for line in told if line.startswith("NOTE Coord-B ") and "s2 did not land" in line
+            and "B/value" in line], told
+
+
+@pytest.fixture
+def repo_itest_team(tmp_path):
+    """A team whose repo has tests/integration/check.sh, which logs the group it ran under; the step goes through
+    a throwaway build queue."""
+    t = Throwaway(tmp_path, env_extra=queue_env(tmp_path))
+    (t.repo / "tests" / "integration").mkdir(parents=True)
+    (t.repo / "tests" / "integration" / "check.sh").write_text(
+        'echo "repo-integration ${CODETEAM_TEST_GROUP:-none}" >> "$GATE_LOG"\n')
+    commit_main(t, "itest")
+    yield t
+    stop_queue(tmp_path)
+
+
+def test_stage_2_runs_the_repo_integration_tests_under_the_integration_group(repo_itest_team):
+    t = repo_itest_team
+    t.cut("A", "i1")
+    t.edit("i1", "A/value", "4")
+    r = t.land("land", "i1")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "PASS integration tests (tests/integration)" in r.stdout, r.stdout
+    assert [line for line in t.gate_runs() if line.startswith("repo-integration")] == \
+        ["repo-integration integration"], t.gate_runs()
+    assert len(t.queued()) == 1
+
+
+def test_a_set_reaching_two_zones_compiles_both_in_one_tree(tmp_path):
+    check = tmp_path / "check.sh"
+    check.write_text('sleep 1; echo "check $*" >> "$GATE_LOG"\n')   # long enough that two at once would overlap
+    t = Throwaway(tmp_path, env_extra=f'ZONE_CHECK_CMD = "sh {check}"\n')
+    t.cut("A", "k1")
+    t.cut("B", "k2")
+    t.edit("k1", "A/value", "5")
+    t.edit("k2", "B/value", "5")
+    r = t.land("land", "k1", "--with", "k2")
+    out = r.stdout + r.stderr
+    assert r.returncode == 0, out
+    assert "PASS compile A (A)" in out and "PASS compile B (B)" in out, out
+    assert "Traceback" not in out and "codeteam-test-guards" not in out, out
+    assert sorted(line for line in t.gate_runs() if line.startswith("check")) == ["check A", "check B"], t.gate_runs()
+    assert len(t.queued()) == 1
+
+
+# ---------------------------------------------------------------- full run and Stage 4 recovery (decision 320)
+
+def test_a_stale_land_check_is_reinstalled_before_the_full_run(tmp_path):
+    t = Throwaway(tmp_path)
+    clone = tmp_path / "validate"
+    with open(tmp_path / "team.toml", "a") as f:
+        f.write(f'[land.validate]\nlocal = true\npath = "{clone}"\nsuite = "true"\ntoolchain = ["true"]\n')
+    r = t.land("alpha-install")
+    assert r.returncode == 0, r.stdout + r.stderr
+    installed = clone / ".git" / "land-check"
+    fresh = installed.read_text()
+    v52 = "h=$1; suite=$2; fp_cmd=$3; want=$4"
+    assert v52 in fresh
+    installed.write_text(fresh.replace(v52, "h=$1; suite=$2; limit=$3; fp_cmd=$4; want=$5"))   # the Nov 8 copies
+    h = sh("git rev-parse integration", t.repo).strip()
+    (t.w / "team" / "land" / "alpha-latest").write_text(h + "\n")
+    r = t.land("alpha-run")
+    assert r.returncode == 0 and "Traceback" not in r.stderr, r.stdout + r.stderr
+    rows = [json.loads(line) for line in (t.w / "team" / "land" / "results.jsonl").read_text().splitlines()]
+    assert [(row["hash"], row["result"]) for row in rows] == [(h, "pass")], rows
+    assert installed.read_text() == fresh
+
+
+def landed_with_recheck(team):
+    """o1 changes A/value and o2 adds A/new; o2 lands after o1 with one recheck row at M, integration's tip."""
+    base = sh("git rev-parse integration", team.repo).strip()
+    team.cut("A", "o1")
+    team.cut("A", "o2")
+    team.edit("o1", "A/value", "2")
+    team.edit("o2", "A/new", "from o2")
+    for wo in ("o1", "o2"):
+        r = team.land("land", wo)
+        assert r.returncode == 0, r.stdout + r.stderr
+    team.land("queue-run", "--once")
+    team.land("queue-run", "--once")
+    M = sh("git rev-parse integration", team.repo).strip()
+    rows = [json.loads(line) for line in (team.w / "team" / "land" / "recheck.jsonl").read_text().splitlines()]
+    assert [(row["M"], row["wo"]) for row in rows] == [(M, "o2")] and "done" not in rows[0]
+    itest = team.w / "team" / "land" / "itest"
+    sh(f"git worktree add -q --detach {itest} {base}", team.repo)     # an earlier recheck's tree, reused
+    return M, itest
+
+
+def recheck_state(team):
+    land = team.w / "team" / "land"
+    rows = [json.loads(line) for line in (land / "recheck.jsonl").read_text().splitlines()]
+    results = [json.loads(line) for line in (land / "integration-results.jsonl").read_text().splitlines()]
+    feature = json.loads((land / "features" / "o2.json").read_text())
+    return rows, results, feature
+
+
+def test_a_dirty_itest_tree_is_recovered_by_the_forced_checkout(team):
+    M, itest = landed_with_recheck(team)
+    (itest / "A" / "value").write_text("a test wrote here\n")          # tracked, changed by a test
+    (itest / "A" / "new").write_text("left by a test\n")                # untracked, where M has a file
+    (itest / "build").mkdir()
+    (itest / "build" / "out.o").write_text("warm\n")                    # untracked build output
+    before = len(team.gate_runs())
+    r = team.land("recheck-run", "--once")
+    assert r.returncode == 0 and "Traceback" not in r.stderr, r.stdout + r.stderr
+    assert sh("git rev-parse HEAD", itest).strip() == M
+    assert ((itest / "A" / "value").read_text(), (itest / "A" / "new").read_text()) == ("2\n", "from o2\n")
+    assert (itest / "build" / "out.o").read_text() == "warm\n"
+    assert "A integration" in team.gate_runs()[before:], team.gate_runs()    # the recheck ran zone A's tests
+    rows, results, feature = recheck_state(team)
+    assert "done" in rows[0]
+    assert len(results) == 1 and "checkout" not in results[0], results
+    assert feature["rounds"], feature                                      # handed to review
+
+
+def test_a_checkout_that_cannot_be_forced_is_recorded_and_goes_to_review(team):
+    M, itest = landed_with_recheck(team)
+    (itest / "A" / "value").write_text("a test wrote here\n")
+    lock = team.repo / ".git" / "worktrees" / "itest" / "index.lock"
+    lock.write_text("")                                                   # git cannot write the index at all
+    before = len(team.gate_runs())
+    r = team.land("recheck-run", "--once")
+    assert r.returncode == 0 and "Traceback" not in r.stderr, r.stdout + r.stderr
+    assert sh("git rev-parse HEAD", itest).strip() != M
+    rows, results, feature = recheck_state(team)
+    assert "done" in rows[0]
+    assert len(results) == 1, results
+    assert (results[0]["checkout"], results[0]["set"]) == ("failed", ["o2"]) and "index.lock" in results[0]["error"]
+    assert team.gate_runs()[before:] == []                                # no test ran at a commit not checked out
+    assert feature["rounds"], feature
+    told = team.notices()
+    assert len([line for line in told if line.startswith("NOTE orc ") and "Recheck checkout failed" in line
+                and M[:10] in line]) == 1, told
+    assert [line for line in told if line.startswith("REQUEST ") and "o2" in line], told
+    r = team.land("recheck-run", "--once")                                # done: not tried again
+    assert len(recheck_state(team)[1]) == 1
