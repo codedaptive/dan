@@ -1,0 +1,101 @@
+# Branch flow v5.2: work, landing, testing, review, promotion
+
+Status: draft, agreed with Bob 2026-11-10. Not built.
+Replaces the landing and testing sections of SPEC-branch-flow-v5.1 (§4 the check before a merge, §8 the full test run, and the review rules). Worktree cutting, warm clones and disk cleanup stay as in v5.1 §2.
+
+## Test groups
+
+| Group | Reaches | Written by | Runs in |
+|---|---|---|---|
+| Unit | One zone only. Isolated, deterministic, milliseconds | The coder | Stage 1 |
+| Integration | The edited zone and its direct dependents | Nagatha | Stages 2 and 4 |
+| Validation | Performance and accuracy | The repo's orchestrator | Stage 6 |
+
+## Hang rule (value proposed, not yet approved)
+
+A test with no output and under 1% CPU for 10 minutes is killed and recorded as hung. Hung counts as a failure. Nothing else is ever killed: no time limit applies to a test that is making progress.
+
+## Stage 1: Work
+
+**Who:** the coder (lead, with subagents). **Where:** the work order's own worktree, cut from `integration` by `wo-cut`.
+
+1. Write the code and its unit tests.
+2. Run the zone's unit tests with `zone-tool test` (unit group). zone-tool records the result against the commit.
+3. Repeat until they pass on the final commit. Every subagent has finished.
+4. Run `codeteam-land land <wo>`. That starts Stage 2.
+
+## Stage 2: Integration check before landing
+
+**Who:** the `land` command. Its test jobs go through the build queue. **Where:** the same worktree, with a warm build.
+
+1. Look up zone-tool's record for the final commit. No passing unit-test record: run the zone's unit tests now.
+2. Merge the current `integration` into the work order. Record that integration commit as B.
+3. Conflict: print the files and exit 2. The coder resolves it and runs `land` again.
+4. The merge brought changes into the zone's own files: run the zone's unit tests again. They fail: print the failures and exit 3.
+5. Compile the zone and its direct dependents.
+6. Run the integration tests that connect to the edited zone: the zone's own, and its direct dependents'.
+7. Apply the hang rule.
+8. Compile fails, a test fails, or a test hangs: print the failures and exit 3. The coder fixes it and runs `land` again.
+9. All pass: write the queue entry: work order, tip commit, B, and the zones whose integration tests ran. Exit 0.
+
+## Stage 3: Landing
+
+**Who:** the team's landing runner (`com.bob.codeteam-land.<team>`), one queue entry at a time. **Where:** no worktree. It only moves the `integration` pointer.
+
+1. Take the oldest queue entry.
+2. Merge the work order's tip into the current `integration` with git.
+3. Conflict (possible only if integration moved since B): send it back to the coder with the files. The coder resolves it and runs `land` again.
+4. No conflict: move `integration` to the merge commit, M. Delete the worktree.
+5. List the commits that landed between B and M.
+   - None of them changed the zones tested in Stage 2: Stage 2's result holds for M. Send the work order to Stage 5.
+   - Any of them changed those zones: add M to `land/recheck.jsonl` with this work order, the overlapping work orders and the zones. The work order is landed either way and is never sent back.
+
+## Stage 4: Recheck after an overlapping landing
+
+**Who:** the recheck runner, a launchd job per team. **Where:** `team-<name>/land/itest`, a permanent worktree whose build output is never deleted.
+
+1. Take the oldest line in `recheck.jsonl`.
+2. Check out M in `itest`. Later landings do not touch this folder.
+3. Compile the listed zones and run the same integration tests Stage 2 ran, under the hang rule.
+4. Write the result to `land/integration-results.jsonl`: M, the work orders, and per test: pass, fail or hung, plus seconds.
+5. All pass: send the work order to Stage 5.
+6. A test fails or hangs: open one fix work order for the landed work order's zone, naming the test, M and the overlapping work orders. If a fix work order is already open for that test, add M to it instead. The work order still goes to Stage 5.
+7. A test with an open fix work order now passes: close it.
+
+## Stage 5: Review
+
+**Who:** Kong, in landing order. **Where:** the work order's own changes, from `refs/landed/<wo>`.
+
+1. Review the work order's own commits.
+2. No findings: record "reviewed" in `land/reviews/<wo>.json`.
+3. Findings: open one fix work order per finding for the owning zone, then record "reviewed, fixes open".
+
+No review happens before landing. Integration is private to us; nothing reaches `develop` without passing this stage.
+
+## Stage 6: Validation
+
+**Who:** the validation runner. **Where:** the build box, in its own permanent clone.
+
+1. Take the newest `integration` commit where every landed work order up to it is reviewed, no recheck line is open, and no fix work order is open.
+2. Run the validation tests under the hang rule.
+3. Write the result to `land/validation-results.jsonl`.
+4. Compare each test with the previous run. Newly failing: open one fix work order for the owning zone. Already failing with one open: add the commit to it. Now passing: close it.
+
+## Stage 7: Promotion
+
+**Who:** the validation runner, automatically.
+
+When a commit passes Stage 6 with no new failure and no open fix work order, move the team's base branch (moot: `develop/1.1.x`) to that commit.
+
+## Removed from v5.1
+
+| Removed | Where it lived |
+|---|---|
+| The shared landing tree, reset and wiped before every batch | `landing_tree()` |
+| Batches of work orders checked together, and bisecting a failed batch | `land_batch()`, `[land] batch_max` (moot: 24, D296) |
+| Every reached zone's tests run inside the landing check | `gate()`, `zone_tests()` |
+| Stopping the queue when integration fails on its own | `check_base()`, `base-red.json` (D263) |
+| Reviews before landing, and re-requesting a review when integration moved | `blocking_reasons()`, `stale_review()` (D302, D308) |
+| "A test run ended by a time limit is unfinished, not failed" | D285 |
+| Promotion by written reason without a passing run | D287 |
+| Time limits on test runs: 6 hours, 90 minutes, 15 minutes | `step_timeout_s` (D269), `--timeout 5400`, `tests_timeout_s` |
