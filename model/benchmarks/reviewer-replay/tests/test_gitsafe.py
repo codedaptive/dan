@@ -22,6 +22,7 @@ from pathlib import Path
 
 import pytest
 
+from conftest import _integration_only
 from rr import clone as C
 from rr import setup as S
 from rr import swiftpmcache as SPC
@@ -136,6 +137,7 @@ def _template(tmp_path: Path, env: dict, evil: Evil | None = None, driver: str =
 
 # ---- behaviour: the harness's checkouts run no hook, filter or fsmonitor ---------------------------------------
 
+@_integration_only
 def test_make_clone_runs_no_global_hook_filter_or_fsmonitor(tmp_path, monkeypatch):
     # Proves item 2 for make_clone: with a global config naming a hooks folder (post-checkout), a filter driver the
     # source's committed .gitattributes routes a.txt through, an attributes file routing b.txt through it, and an
@@ -160,6 +162,7 @@ def test_make_clone_runs_no_global_hook_filter_or_fsmonitor(tmp_path, monkeypatc
     assert (dest / "b.txt").read_bytes() == b"beta\n"
 
 
+@_integration_only
 def test_restore_runs_no_template_filter_hook_or_fsmonitor(tmp_path, monkeypatch):
     # Proves item 2 for warm.restore: a template whose .git/config defines a filter (smudge, clean, required),
     # .git/info/attributes routes every file through it, .git/hooks has a post-checkout and core.fsmonitor names a
@@ -178,6 +181,7 @@ def test_restore_runs_no_template_filter_hook_or_fsmonitor(tmp_path, monkeypatch
     assert (root / "clone" / "b.txt").read_bytes() == b"b head\n"
 
 
+@_integration_only
 def test_argv_refuses_filter_name_with_equals(tmp_path, monkeypatch):
     # Proves gitsafe.argv refuses a repo whose config defines a filter driver named with "=" (here "x=y"): git splits
     # `-c filter.x=y.smudge=` at its first "=", so no override can turn that driver off. Refused before any git
@@ -198,6 +202,7 @@ def test_argv_refuses_filter_name_with_equals(tmp_path, monkeypatch):
     assert evil.markers() == []
 
 
+@_integration_only
 def test_restore_refuses_template_with_filter_name_with_equals(tmp_path, monkeypatch):
     # Proves warm.restore refuses a template whose .git/config defines a filter driver "x=y" that .git/info/attributes
     # routes every file through: gitsafe's ValueError surfaces from the reset (restore does not catch it), and the
@@ -262,6 +267,7 @@ def _submodule_template(tmp_path: Path, env: dict, evil: Evil) -> tuple[Path, st
     return tpl, head
 
 
+@_integration_only
 def test_restore_runs_no_submodule_filter_in_status(tmp_path, monkeypatch):
     # Proves (security blocker) warm.restore's status does not recurse into a submodule whose own config defines a
     # filter: with sub/s.txt's mtime moved, a recursing status would run the submodule's clean filter to compare it.
@@ -277,6 +283,7 @@ def test_restore_runs_no_submodule_filter_in_status(tmp_path, monkeypatch):
     assert err is None, err
 
 
+@_integration_only
 def test_restore_checkout_ignores_submodule_recurse_in_template_config(tmp_path, monkeypatch):
     # Proves warm.restore's checkout does not recurse into a submodule even when the template's .git/config sets
     # submodule.recurse=true: the submodule's s.txt, changed in the template, would be checked out through the
@@ -294,6 +301,7 @@ def test_restore_checkout_ignores_submodule_recurse_in_template_config(tmp_path,
     assert "m-smudge" not in evil.markers(), (evil.markers(), err)
 
 
+@_integration_only
 def test_restore_core_worktree_writes_nothing_outside(tmp_path, monkeypatch):
     # Proves (security finding) a template .git/config core.worktree naming a folder outside the clone cannot move
     # restore's checkout there: the outside folder stays empty, whether restore resets in place or refuses.
@@ -324,6 +332,7 @@ def _victim(tmp_path: Path, env: dict) -> Path:
     return v
 
 
+@_integration_only
 @pytest.mark.parametrize("kind", ["gitfile", "symlink"])
 def test_restore_refuses_clone_git_pointing_elsewhere(tmp_path, monkeypatch, kind):
     # Proves warm.restore refuses a template clone whose .git is not a real folder (a `gitdir:` file or a symlink,
@@ -348,6 +357,7 @@ def test_restore_refuses_clone_git_pointing_elsewhere(tmp_path, monkeypatch, kin
     assert err is not None
 
 
+@_integration_only
 def test_restore_refuses_clone_git_with_commondir(tmp_path, monkeypatch):
     # Proves warm.restore refuses a template clone whose real .git folder holds a `commondir` naming another repo's
     # .git (git takes config, refs and objects from there, --git-dir or not) with SetupError, before any git command:
@@ -387,6 +397,7 @@ def _snapshot(p: Path) -> dict:
     return {str(f.relative_to(p)) if f != p else ".": (f.read_bytes(), f.stat().st_mtime_ns) for f in files}
 
 
+@_integration_only
 @pytest.mark.parametrize("entry", ["index", "config", "HEAD", "refs"])
 def test_restore_refuses_symlink_inside_clone_git(tmp_path, monkeypatch, entry):
     # Proves (security blocker) warm.restore refuses a template clone whose .git is a real folder but holds a symlink
@@ -423,6 +434,7 @@ def test_restore_refuses_symlink_inside_clone_git(tmp_path, monkeypatch, entry):
     assert err is not None
 
 
+@_integration_only
 def test_restore_ignores_replace_refs(tmp_path, monkeypatch):
     # Proves (security finding) warm.restore resets the tracked files to HEAD's own blobs even when the template's
     # .git holds refs/replace/<head> naming a commit with other content: git would otherwise check out and compare
@@ -450,6 +462,7 @@ def test_restore_ignores_replace_refs(tmp_path, monkeypatch):
     assert err is None, err
 
 
+@_integration_only
 def test_restore_with_relative_destinations(tmp_path, monkeypatch):
     # Proves (R2-A08) warm.restore works with a clone and CARGO_HOME given as paths relative to the current folder:
     # the template lands there and the tracked files are reset to HEAD, as with absolute paths (a relative
@@ -470,6 +483,7 @@ def test_restore_with_relative_destinations(tmp_path, monkeypatch):
     assert (tmp_path / "out" / "cargo-home" / "registry").is_dir()
 
 
+@_integration_only
 @pytest.mark.parametrize("path", ["newsub", " ", "\t"], ids=["newsub", "space", "tab"])
 def test_restore_refuses_new_gitlink_in_index(tmp_path, monkeypatch, path):
     # Proves (R2-A09, R2-A10) warm.restore refuses a template whose index holds a gitlink HEAD does not have (staged
@@ -488,6 +502,7 @@ def test_restore_refuses_new_gitlink_in_index(tmp_path, monkeypatch, path):
     assert err is not None, git(tmp_path / "root" / "clone", "ls-files", "-s", env=env)
 
 
+@_integration_only
 def test_filter_names_none_ignores_repo_at_cwd(tmp_path, monkeypatch):
     # Proves (R2-A04) gitsafe.filter_names(None) reads global and system config only: run from inside a repo whose
     # .git/config defines filter.local, it lists the global driver and not "local", and argv(None, ...) carries no
@@ -535,6 +550,7 @@ def _contains_run(argv: list[str], run: tuple) -> bool:
     return any(tuple(argv[i:i + n]) == run for i in range(len(argv) - n + 1))
 
 
+@_integration_only
 def test_every_harness_git_call_carries_safe_flags(tmp_path, monkeypatch):
     # Proves every git command make_clone, leak_check, warm.restore and swiftpmcache.origin_urls run goes through
     # PATH's `git` with the safe flags, in order: a stub first on PATH records each invocation, each step makes at
@@ -622,6 +638,7 @@ def _overrides(names) -> list[str]:
     return out
 
 
+@_integration_only
 def test_argv_safe_flags_filter_overrides_and_no_dash_c_without_repo(tmp_path, monkeypatch):
     # Proves gitsafe.argv's shape: GIT, SAFE_FLAGS, an emptying override per filter driver configured in any scope
     # (each name once, here two in the repo's config and one in the global config), then -C repo and the args;

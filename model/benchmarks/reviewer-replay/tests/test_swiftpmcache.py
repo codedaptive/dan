@@ -3,11 +3,13 @@ the machine's SwiftPM repository cache in the run's HOME, and the run's ~/.gitco
 (with and without .git) to its local copy. The product's own split repos (moot-*) are left out of the copy.
 
 Every test works on a stand-in cache under pytest's tmp_path, never the real ~/Library/Caches/org.swift.swiftpm.
+The cases that run cp or git (copying a cache, reading its origin URLs) are in the integration group.
 """
 from pathlib import Path
 
 import pytest
 
+from conftest import _integration_only
 from rr import swiftpmcache as SPC
 
 
@@ -34,6 +36,7 @@ def stand_in_cache(tmp_path):
     return src, outside
 
 
+@_integration_only
 def test_copy_takes_third_party_dirs_only(tmp_path, stand_in_cache):
     # Proves only plain third-party folders are copied (content included): no moot-*, no symlink, no plain file.
     src, _outside = stand_in_cache
@@ -52,6 +55,7 @@ def test_copy_from_missing_src_makes_empty_dst(tmp_path):
     assert dst.is_dir() and not any(dst.iterdir())
 
 
+@_integration_only
 def test_gitconfig_text_rewrites_both_url_forms(tmp_path):
     # Proves each cached repo with an origin url gets one [url "file://..."] block with the .git and bare forms, in
     # sorted order, and a repo without a config gets none.
@@ -66,6 +70,7 @@ def test_gitconfig_text_rewrites_both_url_forms(tmp_path):
     assert SPC.gitconfig_text(repos) == want
 
 
+@_integration_only
 @pytest.mark.parametrize("url", [
     '"https://github.com/a/b\\".git"',   # an escaped quote: git reads the url as https://github.com/a/b".git
     "https://github.com/a/b\\n.git",     # an escaped newline: git reads a newline into the url
@@ -78,14 +83,16 @@ def test_gitconfig_text_refuses_unsafe_url(tmp_path, url):
         SPC.gitconfig_text(repos)
 
 
-def test_gitconfig_text_refuses_path_with_space(tmp_path):
+def test_gitconfig_text_refuses_path_with_space(tmp_path, monkeypatch):
     # Proves a cached repo whose path holds whitespace raises ValueError rather than emit a broken section header.
     repos = tmp_path / "repositories"
-    _repo(repos / "sp ace", "https://github.com/a/b.git")
+    repo = _repo(repos / "sp ace", "https://github.com/a/b.git")
+    monkeypatch.setattr(SPC, "origin_urls", lambda _repos: [(repo, "https://github.com/a/b.git")])
     with pytest.raises(ValueError):
         SPC.gitconfig_text(repos)
 
 
+@_integration_only
 @pytest.mark.parametrize("url", [
     '"https://github.com/a/b.git\\n"',   # a quoted escaped newline at the end: git returns it as a real trailing newline
     '"  https://github.com/a/b.git"',    # leading spaces kept by the quotes
@@ -99,15 +106,17 @@ def test_gitconfig_text_refuses_url_whitespace_at_the_ends(tmp_path, url):
         SPC.gitconfig_text(repos)
 
 
-def test_gitconfig_text_refuses_url_with_empty_base(tmp_path):
+def test_gitconfig_text_refuses_url_with_empty_base(tmp_path, monkeypatch):
     # Proves a url that is just ".git" raises ValueError rather than emit an empty insteadOf, which would rewrite
-    # every URL to this one copy.
+    # every URL to this one copy. The plain URL needs no git decoding.
     repos = tmp_path / "repositories"
-    _repo(repos / "bad-1", ".git")
+    repo = _repo(repos / "bad-1", ".git")
+    monkeypatch.setattr(SPC, "origin_urls", lambda _repos: [(repo, ".git")])
     with pytest.raises(ValueError):
         SPC.gitconfig_text(repos)
 
 
+@_integration_only
 def test_install_writes_gitconfig_for_the_copies(tmp_path, stand_in_cache):
     # Proves install copies into root/home/swiftpm-cache/repositories and writes root/home/.gitconfig for those copies.
     src, _outside = stand_in_cache

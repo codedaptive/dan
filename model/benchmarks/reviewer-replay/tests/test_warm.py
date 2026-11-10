@@ -3,8 +3,8 @@
 A warm template is a clone and a CARGO_HOME saved after one pre-run of the zone's tests (prerun_save); a later run
 restores the template at the same paths it was built at (restore) so the build output stays valid, resets the
 tracked files to HEAD, and refuses a template made for another case or commit. stable_root gives the fixed
-per-case run root those same paths need. Fixtures are tiny: a `git init` repo in tmp_path and a stub argv in place
-of the make command; nothing here builds, clones a real repo or runs a model.
+per-case run root those same paths need. Integration fixtures use a `git init` repo in tmp_path and a stub argv in
+place of the make command; nothing here builds, clones a real repo or runs a model.
 """
 import json
 import os
@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+from conftest import _integration_only
 from rr import setup as S
 from rr import timecap as T
 from rr import warm as W
@@ -66,6 +67,19 @@ def template(tmp_path):
     return tpl, head
 
 
+@pytest.fixture
+def guard_template(tmp_path, monkeypatch):
+    """A status-only stand-in for guards that must refuse before copying or running git."""
+    tpl = tmp_path / "template"
+    tpl.mkdir()
+    head = "a" * 40
+    (tpl / "status.json").write_text(json.dumps(
+        {"status": "normal", "returncode": 0, "case": "fx-01", "head": head, "zone": "apps/x"}))
+    monkeypatch.setattr(W, "_copy", lambda *_: pytest.fail("restore must refuse before copying"))
+    return tpl, head
+
+
+@_integration_only
 def test_restore_puts_template_at_same_paths_and_resets_tracked_files(template, tmp_path):
     # Proves --warm's gate: the clone and CARGO_HOME come back at the run's paths with build output and its mtime
     # kept, tracked files (worktree and index) reset to HEAD, and the template itself left as it was.
@@ -89,9 +103,9 @@ def test_restore_puts_template_at_same_paths_and_resets_tracked_files(template, 
     assert int((tpl / "clone" / ".build" / "out.o").stat().st_mtime) == OUT_MTIME
 
 
-def test_restore_refuses_template_without_status_or_for_another_head(template, tmp_path):
+def test_restore_refuses_template_without_status_or_for_another_head(guard_template, tmp_path):
     # Proves restore refuses a template it cannot vouch for: no status.json, or one saved at a different commit.
-    tpl, head = template
+    tpl, head = guard_template
     rid1 = mkroot(tmp_path / "r1")
     with pytest.raises(S.SetupError):
         W.restore(tpl, tmp_path / "r1" / "w" / "clone", tmp_path / "r1" / "cargo-home", "fx-01", "0" * 40,
@@ -103,6 +117,7 @@ def test_restore_refuses_template_without_status_or_for_another_head(template, t
                   run_root=tmp_path / "r2", run_root_id=rid2, survivor_writable=())
 
 
+@_integration_only
 def test_restore_survivor_planting_git_symlink_after_check_is_not_used(template, tmp_path, monkeypatch):
     # Proves restore's git commands cannot be redirected by a prerun process that outlived the prerun (setsid, still
     # sandboxed, so it can still write the run root). The wrapper stands in for that survivor: on restore's first git
@@ -180,11 +195,11 @@ def _staging_left(base: Path) -> list[str]:
     return sorted(p.name for p in base.iterdir() if p.name.startswith(W.STAGING_PREFIX))
 
 
-def test_restore_refuses_staging_parent_a_survivor_can_write_and_clone_outside_run_root(template, tmp_path):
+def test_restore_refuses_staging_parent_a_survivor_can_write_and_clone_outside_run_root(guard_template, tmp_path):
     # Proves restore's two placement guards refuse before anything is copied: a run base (the staging parent) that
     # equals, or lies inside, a folder named in survivor_writable; and a clone that is not inside run_root. In each
     # case nothing is made at the destinations and no staging folder is left in the run base.
-    tpl, head = template
+    tpl, head = guard_template
     root = tmp_path / "root"
     rid = mkroot(root)
     clone = root / "w" / "clone"
@@ -202,6 +217,7 @@ def test_restore_refuses_staging_parent_a_survivor_can_write_and_clone_outside_r
     assert _staging_left(tmp_path) == []
 
 
+@_integration_only
 def test_restore_leaves_no_staging_folder_on_success_or_refusal(template, tmp_path):
     # Proves restore removes its staging folder: after a restore that succeeds, nothing named .rr-restore-* is left
     # in the run base; after one refused in staging (the template's .git holds a symlink, which _check_git_dir
@@ -224,6 +240,7 @@ def test_restore_leaves_no_staging_folder_on_success_or_refusal(template, tmp_pa
     assert not os.path.lexists(root2 / "w" / "clone") and not os.path.lexists(root2 / "cargo-home")
 
 
+@_integration_only
 def test_restore_refuses_symlink_at_intermediate_clone_component(template, tmp_path):
     # Proves the move into the run root does not follow a symlink on the way: `<root>/w`, a symlink to a folder
     # outside the run root made before restore, is refused (SetupError), the folder it names stays empty, and the
@@ -241,13 +258,13 @@ def test_restore_refuses_symlink_at_intermediate_clone_component(template, tmp_p
     assert _staging_left(tmp_path) == []
 
 
-def test_restore_refuses_run_root_swapped_for_symlink(template, tmp_path):
+def test_restore_refuses_run_root_swapped_for_symlink(guard_template, tmp_path):
     # Proves restore does not follow a run root a survivor swapped for a symlink after it was made: the survivor's
     # grant covers the run root's own name, so it can move the root aside and put a symlink to any folder in its
     # place. Tried with the clone as run.py gives it, resolved by S.contained (so it already lies in the symlink's
     # target), and spelled under the run root as given. Restore refuses both, the target stays empty, and no staging
     # folder is left in the run base.
-    tpl, head = template
+    tpl, head = guard_template
     root = tmp_path / "root"
     rid = mkroot(root)
     os.rename(root, tmp_path / "root.aside")
@@ -262,6 +279,7 @@ def test_restore_refuses_run_root_swapped_for_symlink(template, tmp_path):
         assert _staging_left(tmp_path) == []
 
 
+@_integration_only
 def test_restore_refuses_template_clone_that_is_a_symlink(template, tmp_path):
     # Proves restore does not check or check out through a template clone that is a symlink (a prerun could swap its
     # clone folder for one before prerun_save's rename): cp copies the link itself into staging, and restore refuses
@@ -282,6 +300,7 @@ def test_restore_refuses_template_clone_that_is_a_symlink(template, tmp_path):
     assert _staging_left(tmp_path) == []
 
 
+@_integration_only
 def test_restore_refuses_template_cargo_home_that_is_a_symlink(template, tmp_path):
     # Proves the same for the template's cargo-home: a symlink there is refused in staging, so restore never renames
     # a link into the run root as CARGO_HOME. The folder it names is untouched, nothing is placed at the clone or
@@ -306,11 +325,11 @@ def test_restore_refuses_template_cargo_home_that_is_a_symlink(template, tmp_pat
     assert _staging_left(tmp_path) == []
 
 
-def test_restore_refuses_run_root_replaced_by_new_folder(template, tmp_path):
+def test_restore_refuses_run_root_replaced_by_new_folder(guard_template, tmp_path):
     # Proves restore checks the run root is the folder stable_root made: moved aside and replaced by a fresh real
     # folder of the same name (what a survivor's grant on the name allows), it is refused as an identity mismatch
     # before anything is copied; nothing is placed in either folder and no staging folder is left.
-    tpl, head = template
+    tpl, head = guard_template
     root = tmp_path / "root"
     rid = mkroot(root)
     aside = tmp_path / "root.aside"
@@ -323,6 +342,7 @@ def test_restore_refuses_run_root_replaced_by_new_folder(template, tmp_path):
     assert _staging_left(tmp_path) == []
 
 
+@_integration_only
 def test_prerun_save_runs_only_argv_and_saves_template(tmp_path, monkeypatch):
     # Proves --prerun-save's gate: the one command run is the given argv (no claude, no model), its output lands in
     # the template's clone with .claude removed, clone and CARGO_HOME are moved in, and status.json records the

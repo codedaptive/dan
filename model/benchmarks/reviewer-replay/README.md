@@ -350,7 +350,10 @@ folders are under the denied home folder, and the profile refuses a connection t
 /Users/bob/devlop/codeteam/bin/zone-tool test --key "one model/benchmarks" --cached --single --timeout 300 -- /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider model/benchmarks
 ```
 
-The tests cover case and answer loading (including the real case files), the clone and leak check on a fixture repo,
+With `CODETEAM_TEST_GROUP` unset, the command runs the default unit group. To include integration cases, set
+`CODETEAM_TEST_GROUP=integration` in pytest's environment; `zone-tool test-one` strips that variable from its environment.
+
+Across both groups, the tests cover case and answer loading (including the real case files), the clone and leak check on a fixture repo,
 the time cap, the fingerprint, the R5 model lines, the path rewrite, the sandbox profile (real `sandbox-exec` probes:
 a TCP connect to a loopback port the test opened is refused, the allowed port connects and another is refused, a unix
 socket outside the run folders is refused; reads under a stand-in home are refused but for its allowlist,

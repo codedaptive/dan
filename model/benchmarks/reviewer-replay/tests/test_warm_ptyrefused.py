@@ -7,11 +7,12 @@ from pathlib import Path
 import pytest
 
 import run
+from conftest import _integration_only
 from rr import ptyrefused
 from rr import setup as S
 from rr import warm as W
 from test_ptyrefused import DIRECT_OPENPTY, WATCH_39, WATCH_315
-from test_warm import mkroot, template
+from test_warm import guard_template, mkroot, template
 
 
 @pytest.mark.parametrize("traceback", [WATCH_315, WATCH_39, DIRECT_OPENPTY],
@@ -74,6 +75,7 @@ def assert_saved_status(dst, status, meta):
     assert (dst / "cargo-home" / "crate.txt").read_text() == "crate\n"
 
 
+@_integration_only
 def test_prerun_save_marks_recorded_refusal_and_parses_exit_codes(save_prerun):
     save, dst, meta = save_prerun
     status = save(WATCH_315)
@@ -85,6 +87,7 @@ def test_prerun_save_marks_recorded_refusal_and_parses_exit_codes(save_prerun):
     assert_saved_status(dst, status, meta)
 
 
+@_integration_only
 def test_prerun_save_records_normal_without_refusal(save_prerun):
     save, dst, meta = save_prerun
     status = save("ordinary test output")
@@ -95,6 +98,7 @@ def test_prerun_save_records_normal_without_refusal(save_prerun):
     assert_saved_status(dst, status, meta)
 
 
+@_integration_only
 def test_prerun_save_unreadable_log_fails_closed_and_keeps_template(save_prerun, monkeypatch):
     save, dst, meta = save_prerun
     read_bytes = Path.read_bytes
@@ -117,8 +121,8 @@ def test_prerun_save_unreadable_log_fails_closed_and_keeps_template(save_prerun,
 
 
 @pytest.mark.parametrize("bad_status", ["pty-refused", "pty-unchecked"])
-def test_restore_refuses_unsafe_status_before_copy(template, tmp_path, monkeypatch, bad_status):
-    tpl, head = template
+def test_restore_refuses_unsafe_status_before_copy(guard_template, tmp_path, monkeypatch, bad_status):
+    tpl, head = guard_template
     status_path = tpl / "status.json"
     status = json.loads(status_path.read_text())
     status.update(status=bad_status, pty_refused=["recorded evidence"] if bad_status == "pty-refused" else None)
@@ -143,6 +147,7 @@ def test_restore_refuses_unsafe_status_before_copy(template, tmp_path, monkeypat
     assert not clone.exists() and not cargo.exists()
 
 
+@_integration_only
 def test_restore_accepts_legacy_normal_status_without_pty_keys(template, tmp_path):
     tpl, head = template
     root = tmp_path / "root"

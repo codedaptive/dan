@@ -1,6 +1,6 @@
 """rr.setup, rr.cargohome, rr.results and run.py's setup-only mode.
 
-Unit tests: the run's CARGO_HOME carries the registry and git caches only and its git cache check finds forbidden
+Library checks: the run's CARGO_HOME carries the registry and git caches only and its git cache check finds forbidden
 SHAs and later files, containment refuses a path that resolves out of the run root, the agent installation refuses
 to write through a symlink in the checkout, the results folder refuses a planted symlink, forbidden SHAs are found by
 any 7+ hex prefix, the tools restriction leaves Agent(test-runner) only, referenced files are copied only when safe,
@@ -23,6 +23,7 @@ from pathlib import Path
 
 import pytest
 
+from conftest import _integration_only
 from rr import cargohome as CH
 from rr import sandbox as SB
 from rr import setup as S
@@ -46,6 +47,7 @@ def _files(root: Path) -> set[str]:
 
 # ---- the run's CARGO_HOME -------------------------------------------------------------------------------------
 
+@_integration_only
 def test_private_cargo_home_copies_registry_and_git_only(tmp_path):
     cargo = tmp_path / "cargo"
     for rel in ("registry/index/i", "git/db/d/HEAD", "bin/cargo", "config.toml"):
@@ -70,6 +72,7 @@ def test_private_cargo_home_copies_registry_and_git_only(tmp_path):
     assert CH.private_cargo_home(via_link, linked) == [] and _files(via_link) == set()
 
 
+@_integration_only
 def test_git_cache_check_finds_forbidden_and_dates_files(tmp_path):
     cargo_home = tmp_path / "cargo-home"
     db = cargo_home / "git" / "db" / "dep-0123"
@@ -156,10 +159,17 @@ def _contents(d: Path) -> list[str]:
 
 
 @pytest.mark.parametrize("plant", [".claude", ".claude/rules", ".claude/agents/test-runner.md"])
-def test_build_agent_refuses_symlink_in_checkout(tmp_path, plant):
+def test_build_agent_refuses_symlink_in_checkout(tmp_path, monkeypatch, plant):
     # The checkout is the reviewed head: it can track `.claude`, a folder in it, or a file in it as a symlink. The
     # unsandboxed setup must refuse rather than write through it.
     tc = _team_claude(tmp_path)
+    # JSON frontmatter is valid YAML; in-process codecs isolate the destination guard from the Ruby YAML process.
+    (tc / "agents" / "change-reviewer.md").write_text("---\n" + json.dumps({
+        "name": "change-reviewer", "tools": "Read, Bash, Agent(test-runner, port-coder-1)", "skills": ["s1"],
+    }) + "\n---\n# Fixture reviewer\n")
+    monkeypatch.setattr(S, "yaml_load", json.loads)
+    # Ruby's YAML dump ends with a newline; build_agent puts the closing --- straight after it.
+    monkeypatch.setattr(S, "yaml_dump", lambda doc: json.dumps(doc) + "\n")
     clone = tmp_path / "clone"
     clone.mkdir()
     outside = tmp_path / "outside"
@@ -167,11 +177,14 @@ def test_build_agent_refuses_symlink_in_checkout(tmp_path, plant):
     link = clone / plant
     link.parent.mkdir(parents=True, exist_ok=True)
     link.symlink_to(outside if plant != ".claude/agents/test-runner.md" else outside / "planted.md")
-    with pytest.raises(S.SetupError):
+    # Every destination guard says "refusing" (a symlinked folder on the path, or a planted file that already
+    # exists); a frontmatter error does not, so this match proves the refusal came from a destination guard.
+    with pytest.raises(S.SetupError, match="refusing"):
         S.build_agent(clone, "m2", "xhigh", team_claude=tc)
     assert _contents(outside) == []
 
 
+@_integration_only
 def test_build_agent_installs_without_symlinks(tmp_path):
     tc = _team_claude(tmp_path)
     clone = tmp_path / "clone"
@@ -665,15 +678,6 @@ def fixture_case(tmp_path):
     for p in fx.made:
         if p.parent == Path("/private/tmp") and p.name.startswith(("rr-fx-01-", "rrt-")):
             shutil.rmtree(p, ignore_errors=True)
-
-
-# These tests run the whole setup, including the sandbox-exec `swift --version` toolchain
-# probe, so they belong in the integration group (D281, ruling #2729), not the default run.
-# Set CODETEAM_TEST_GROUP=integration on the pytest command to run them.
-_integration_only = pytest.mark.skipif(
-    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
-    reason="integration group only (D281); run with CODETEAM_TEST_GROUP=integration",
-)
 
 
 @_integration_only

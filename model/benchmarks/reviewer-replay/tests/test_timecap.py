@@ -1,20 +1,10 @@
-"""Test run_capped status; integration tests also check timeout and process-group cleanup."""
+"""The unit test checks _gone's PermissionError path; integration tests check run_capped status, timeout and
+process-group cleanup."""
 import os
 import time
 
-import pytest
-
+from conftest import _integration_only
 from rr.timecap import run_capped
-
-
-# These three wall-clock tests cannot pass reliably on a busy machine; under D281
-# they belong in integration, not the default run. Move them there when the shared
-# test command's group parameter lands. Set CODETEAM_TEST_GROUP=integration on the
-# pytest command itself; zone-tool test-one strips CODETEAM_TEST_GROUP from its environment.
-_integration_only = pytest.mark.skipif(
-    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
-    reason="integration group only (D281); run with CODETEAM_TEST_GROUP=integration",
-)
 
 
 def _gone(pid: int, within_s: float = 2.0) -> bool:
@@ -69,12 +59,14 @@ def test_grandchild_in_group_killed(tmp_path):
     assert _gone(pid)
 
 
+@_integration_only
 def test_true_is_normal():
     r = run_capped(["true"], 5.0)
     assert r.status == "normal"
     assert r.returncode == 0
 
 
+@_integration_only
 def test_false_is_error():
     r = run_capped(["false"], 5.0)
     assert r.status == "error"

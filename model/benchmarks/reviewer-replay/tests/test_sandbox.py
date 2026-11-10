@@ -6,11 +6,12 @@ the pseudo-terminal devices (/dev/ptmx and /dev/ttysNNN) are readable and writab
 existed when the profile was built, which layer 9 denies read and write (a terminal of another session); the
 answer-bearing trees are unreadable; the codeteam files the clone's make needs (zone.mk) are readable.
 
-These run real `sandbox-exec` probes on this machine (plain cat, touch, ls, a short Python socket client, a pty open,
-and `xcrun --show-sdk-path` and `swift --version`, no package build; no model). The profile is built either with
-production values (home /Users/bob, port 8317) or, where a test needs to plant files or listeners, with a stand-in
-home under pytest's tmp_path (and a stand-in per-user folder beside it) and an ephemeral port. Run folders go under
-/private/tmp/rrtest-<hex>/, never /private/tmp/rr-* (a live round's run roots).
+Unit profile-text and guard checks pass fixed per-user folders, so they run no getconf process. Integration cases
+run real `sandbox-exec` probes on this machine (plain cat, touch, ls, a short Python socket client, a pty open, and
+`xcrun --show-sdk-path` and `swift --version`, no package build; no model). These probes build the profile either
+with production values (home /Users/bob, port 8317 and the real per-user folder) or, where a test needs to plant files
+or listeners, with a stand-in home under pytest's tmp_path, a per-user folder beside it and an ephemeral port. Run
+folders go under /private/tmp/rrtest-<hex>/, never /private/tmp/rr-* (a live round's run roots).
 """
 import ast
 import inspect
@@ -24,9 +25,12 @@ from pathlib import Path
 
 import pytest
 
+from conftest import _integration_only
 from rr import sandbox as SB
 
 THIS_FILE = Path(__file__).resolve()
+# Profile-text checks need an absolute per-user folder outside the denied trees, not a getconf lookup.
+PROFILE_USER_DIR = "/private/var/folders/rrtest/profile-user"
 PY = "/opt/homebrew/bin/python3" if Path("/opt/homebrew/bin/python3").is_file() else sys.executable
 # A socket client run inside the sandbox: `tcp <port>` (127.0.0.1) or `unix <path>`. Prints the outcome; exit 1 when
 # the connect fails, with the errno text the sandbox gives (EPERM: "Operation not permitted").
@@ -193,6 +197,7 @@ def _grants_after_global_deny(text: str, op_prefix: str) -> list[str]:
 
 # ---- reads of the answer-bearing trees -------------------------------------------------------------------------
 
+@_integration_only
 def test_denied_tree_read_fails(run_dirs):
     # This test file sits in team-codeteam under ~/devlop, beside the answers.
     assert SB.DEVLOP in THIS_FILE.parents, "the tests run from a checkout under ~/devlop"
@@ -201,6 +206,7 @@ def test_denied_tree_read_fails(run_dirs):
     assert _refused(res), res
 
 
+@_integration_only
 @pytest.mark.parametrize("path", [
     "/Users/bob/devlop/.repos/mootx01-ee.git/HEAD",
     "/Users/bob/devlop/team-moot/team/claude/agents/change-reviewer.md",
@@ -213,6 +219,7 @@ def test_other_denied_reads_fail(run_dirs, path):
     assert _refused(_sbx(run_dirs, SB.build_profile(), "/bin/cat", path))
 
 
+@_integration_only
 def test_tmp_outside_run_folders_unreadable(run_dirs):
     # Another run's root (here a sibling of this one) and the rest of /private/tmp are denied.
     base, _root, _results, _tmp = run_dirs
@@ -225,6 +232,7 @@ def test_tmp_outside_run_folders_unreadable(run_dirs):
         assert _sbx(run_dirs, SB.build_profile(), "/bin/ls", str(shared)).returncode != 0
 
 
+@_integration_only
 def test_claude_projects_listing_fails(run_dirs):
     d = SB.HOME / ".claude" / "projects"
     if not d.is_dir():
@@ -232,6 +240,7 @@ def test_claude_projects_listing_fails(run_dirs):
     assert _refused(_sbx(run_dirs, SB.build_profile(), "/bin/ls", str(d)))
 
 
+@_integration_only
 def test_run_root_read_and_write_succeed(run_dirs):
     _base, root, _results, _tmp = run_dirs
     f = root / "brief.md"
@@ -243,6 +252,7 @@ def test_run_root_read_and_write_succeed(run_dirs):
     assert (root / "written").exists()
 
 
+@_integration_only
 def test_zone_mk_read_succeeds(run_dirs):
     zone_mk = SB.CODETEAM_HOME / "zone" / "zone.mk"
     if not zone_mk.is_file():
@@ -252,6 +262,7 @@ def test_zone_mk_read_succeeds(run_dirs):
     assert "zone-test-one" in res.stdout
 
 
+@_integration_only
 def test_write_outside_run_folders_fails(run_dirs):
     base, _root, _results, _tmp = run_dirs
     outside = base / "outside"               # elsewhere under /private/tmp/rrtest-*: not this run's
@@ -270,15 +281,15 @@ def test_write_outside_run_folders_fails(run_dirs):
 def test_profile_text_has_no_run_folder(run_dirs):
     # The run's folders come in as parameters, so the same profile text (and fingerprint) serves every run.
     _base, root, results, tmp = run_dirs
-    text = SB.build_profile()
+    text = SB.build_profile(user_dir=PROFILE_USER_DIR)
     for p in (root, results, tmp):
         assert str(p) not in text
-    assert text == SB.build_profile()
+    assert text == SB.build_profile(user_dir=PROFILE_USER_DIR)
 
 
 def test_profile_refuses_quote_in_path():
     with pytest.raises(ValueError):
-        SB.build_profile(extra_deny=['/private/tmp/a"b'])
+        SB.build_profile(extra_deny=['/private/tmp/a"b'], user_dir=PROFILE_USER_DIR)
 
 
 # ---- the per-user folder (Swift's build service and xcrun write under /var/folders/<..>/T and C) and the pty devices
@@ -307,12 +318,11 @@ def _after_pty(text: str) -> str:
 
 
 def test_default_profile_ends_with_per_user_t_c_then_pty_then_tty_block():
-    # Proves the production profile's tail: the per-user write rule naming only the T and C folders of the getconf
-    # per-user folder, directly followed by the pty rule, then layer 9's comment line and the template deny block
-    # with the stand-in, which ends the text; T and C survive the global write deny, the whole per-user folder is
-    # not granted, and the stale layer-3 comment line is gone.
-    d = _real_per_user_dir()
-    text = SB.build_profile()
+    # Proves the default home and port profile's tail with a fixed per-user folder: its T and C write rule,
+    # directly followed by the pty rule, then layer 9's comment line and template deny block. T and C survive the
+    # global write deny; the whole per-user folder is not granted, and layer 3's comment accounts for these grants.
+    d = PROFILE_USER_DIR
+    text = SB.build_profile(user_dir=d)
     assert '\n(allow file-write* (subpath "%s/T") (subpath "%s/C"))\n' % (d, d) + PTY_RULE in text, text[-500:]
     tail = _after_pty(text).splitlines(keepends=True)
     assert tail[0].startswith(";; 9."), tail
@@ -328,7 +338,7 @@ def test_tty_block_lists_given_ttys_last():
     # the profile's last rule, directly after the pty rule (SBPL: the last matching rule wins, so the deny overrides
     # the pty rule's allow for exactly these devices), and the text ends with the block's `)`.
     ttys = ["/dev/ttys900", "/dev/ttys901"]
-    text = SB.build_profile(ttys=ttys)
+    text = SB.build_profile(ttys=ttys, user_dir=PROFILE_USER_DIR)
     tail = _after_pty(text).splitlines(keepends=True)
     assert tail[0].startswith(";; 9."), tail
     assert "".join(tail[1:]) == ('(deny file-read* file-write*\n  (literal "/dev/ttys900")\n'
@@ -345,20 +355,20 @@ def test_tty_template_stand_in_empty_list_and_bad_names():
     # /dev/ttysNNN is refused rather than written into the profile.
     assert SB.TTY_STANDIN == "@TTYS@"
     assert SB.TTY_RE.pattern == "^/dev/ttys[0-9]+$"
-    assert '(literal "@TTYS@")' in _after_pty(SB.build_profile())
-    empty = _after_pty(SB.build_profile(ttys=[]))
+    assert '(literal "@TTYS@")' in _after_pty(SB.build_profile(user_dir=PROFILE_USER_DIR))
+    empty = _after_pty(SB.build_profile(ttys=[], user_dir=PROFILE_USER_DIR))
     assert empty.startswith(";; 9.") and empty.count("\n") == 1 and empty.endswith("\n"), empty
     assert "(deny file-read* file-write*" not in empty
     for bad in (["/dev/ttys1;x"], ["/dev/null"], ["/dev/ttys1", "/dev/ttysa"], ['/dev/ttys1")'], ["ttys001"]):
         with pytest.raises(ValueError):
-            SB.build_profile(ttys=bad)
+            SB.build_profile(ttys=bad, user_dir=PROFILE_USER_DIR)
 
 
 def test_tty_name_with_trailing_newline_refused():
     # Proves the tty check is a full match: Python's `$` also matches before a trailing newline, so
     # TTY_RE.match("/dev/ttys1\n") succeeds; a name with a newline must still be refused, not written into the profile.
     with pytest.raises(ValueError):
-        SB.build_profile(ttys=["/dev/ttys1\n"])
+        SB.build_profile(ttys=["/dev/ttys1\n"], user_dir=PROFILE_USER_DIR)
 
 
 def test_existing_ttys_lists_only_ttys_digits(tmp_path):
@@ -371,6 +381,7 @@ def test_existing_ttys_lists_only_ttys_digits(tmp_path):
     assert real and all(SB.TTY_RE.match(t) for t in real), real
 
 
+@_integration_only
 def test_existing_tty_denied_new_pty_allowed(run_dirs):
     # Proves K-22: the held tty is denied in all three open modes, while the run can open a different new pty.
     # Deny only the held tty: another process closing a listed tty frees its number, and the kernel gives the
@@ -458,6 +469,7 @@ def test_fingerprint_profile_check_catches_expanded_profile():
     assert _fingerprint_profile_problems(src.replace(built, built[:-1] + ", ttys=ttys)"))
 
 
+@_integration_only
 def test_probe_child_is_session_leader_with_null_stdin(run_dirs):
     # Proves SB.probe starts its child in a new session with stdin from /dev/null, so the probe has no controlling
     # terminal (layer 3 grants /dev/tty, which would otherwise reach the terminal the setup runs in).
@@ -470,6 +482,7 @@ def test_probe_child_is_session_leader_with_null_stdin(run_dirs):
     assert res.stdout.split() == ["True", "True"], res
 
 
+@_integration_only
 def test_per_user_writes_only_in_t_and_c(run_dirs):
     # Proves K-23: under the production profile a write in the per-user folder's T and C goes through, while one in
     # its 0/ folder or in the per-user folder itself is refused and leaves no file.
@@ -492,6 +505,7 @@ def test_per_user_writes_only_in_t_and_c(run_dirs):
                 p.unlink()
 
 
+@_integration_only
 @pytest.mark.parametrize("argv", [["/usr/bin/xcrun", "--show-sdk-path"], ["/usr/bin/swift", "--version"]])
 def test_swift_tools_run_without_cache_errors(run_dirs, argv):
     # Proves xcrun and swift still work with writes narrowed to T and C: each exits 0 and prints no cache-file or
@@ -506,6 +520,7 @@ def test_swift_tools_run_without_cache_errors(run_dirs, argv):
     assert "Operation not permitted" not in res.stderr, res.stderr
 
 
+@_integration_only
 def test_openpty_succeeds_under_profile(run_dirs):
     # Proves a sandboxed process can open a pseudo-terminal (the product's test watcher runs tests under one).
     res = _sbx(run_dirs, SB.build_profile(), PY, "-I", "-c",
@@ -514,6 +529,7 @@ def test_openpty_succeeds_under_profile(run_dirs):
     assert res.stdout.startswith("/dev/ttys"), res
 
 
+@_integration_only
 def test_per_user_temp_write_succeeds_answers_stay_unreadable(run_dirs):
     # Proves a sandboxed write in the per-user T folder goes through, while the production answers file stays
     # unreadable and unwritable beside it under the same profile.
@@ -544,7 +560,7 @@ def test_per_user_temp_write_succeeds_answers_stay_unreadable(run_dirs):
 def test_per_user_dir_overlapping_a_denied_root_refused(tmp_path):
     # Proves build_profile refuses a per-user grant that would contain or sit inside a read-denied tree (a write
     # grant there would let the run plant or replace files in it).
-    d = _real_per_user_dir()
+    d = PROFILE_USER_DIR
     with pytest.raises(SB.ProfileOverlap):
         SB.build_profile(extra_deny=[Path(d) / "answers"], user_dir=d)
     with pytest.raises(SB.ProfileOverlap):
@@ -584,6 +600,7 @@ def test_per_user_dir_fails_closed(monkeypatch, fresh_per_user_cache, returncode
 
 # ---- network ------------------------------------------------------------------------------------------------
 
+@_integration_only
 def test_tcp_to_own_loopback_port_refused(run_dirs):
     # The production profile (port 8317 only): a listener this test opened on an ephemeral loopback port, like the
     # live moot estate on 127.0.0.1:4242, cannot be reached.
@@ -595,6 +612,7 @@ def test_tcp_to_own_loopback_port_refused(run_dirs):
     assert _refused(res), res
 
 
+@_integration_only
 def test_allowed_port_connects_other_port_refused(run_dirs):
     a, pa = _listener()
     b, pb = _listener()
@@ -609,6 +627,7 @@ def test_allowed_port_connects_other_port_refused(run_dirs):
     assert _refused(no), no
 
 
+@_integration_only
 def test_unix_socket_only_in_run_folders(run_dirs):
     # An agent-style socket outside the run folders (ssh-agent, a live service) is refused; one in the run temp
     # folder (Claude Code makes its own there) connects.
@@ -631,7 +650,7 @@ def test_unix_socket_only_in_run_folders(run_dirs):
 
 
 def test_network_rules_allow_only_the_port_lookup_and_run_sockets():
-    grants = _grants_after_global_deny(SB.build_profile(), "network")
+    grants = _grants_after_global_deny(SB.build_profile(user_dir=PROFILE_USER_DIR), "network")
     assert set(grants) <= {'(remote tcp "*:8317")', '(literal "/private/var/run/mDNSResponder")',
                            '(subpath (param "RUN_ROOT"))', '(subpath (param "RUN_TMP"))'}, grants
     assert '(remote tcp "*:8317")' in grants
@@ -663,6 +682,7 @@ def stand_in_home(tmp_path):
     return home
 
 
+@_integration_only
 @pytest.mark.parametrize("rel", [".ssh/id_x", ".config/gh/hosts.yml", "Documents/note.txt", "Library/Caches/c.bin",
                                  "Library/Developer/d.bin", ".cargo/registry/r.txt", ".cargo/config.toml"])
 def test_stand_in_home_read_refused(run_dirs, stand_in_home, stand_in_user_dir, rel):
@@ -671,12 +691,14 @@ def test_stand_in_home_read_refused(run_dirs, stand_in_home, stand_in_user_dir, 
     assert _refused(_sbx(run_dirs, prof, "/bin/cat", str(stand_in_home / rel)))
 
 
+@_integration_only
 @pytest.mark.parametrize("rel", ["", ".ssh", ".config", ".config/gh", "Library"])
 def test_stand_in_home_listing_refused(run_dirs, stand_in_home, stand_in_user_dir, rel):
     prof = SB.build_profile(home=stand_in_home, user_dir=stand_in_user_dir)
     assert _refused(_sbx(run_dirs, prof, "/bin/ls", str(stand_in_home / rel)))
 
 
+@_integration_only
 def test_stand_in_home_allowlist_readable(run_dirs, stand_in_home, stand_in_user_dir):
     prof = SB.build_profile(home=stand_in_home, user_dir=stand_in_user_dir)
     for rel in (".rustup/settings.toml", ".cargo/bin/tool", ".local/share/claude/versions/1.0"):
@@ -684,6 +706,7 @@ def test_stand_in_home_allowlist_readable(run_dirs, stand_in_home, stand_in_user
         assert res.returncode == 0, (rel, res.stderr)
 
 
+@_integration_only
 @pytest.mark.parametrize("rel", [".ssh", ".config/gh", "Library/Developer", "Library/Caches"])
 def test_production_home_credentials_and_caches_unreadable(run_dirs, rel):
     # The production profile on the real home: listing only (names, never content), and only where it exists.
@@ -718,11 +741,11 @@ PTY_GRANTS = {'(literal "/dev/ptmx")', '(regex #"^/dev/ttys[0-9]+$")'}
 
 
 def test_profile_grants_writes_only_in_run_folders(tmp_path):
-    # Proves the per-user grant (Swift's build service and xcrun) is the per-user folder's T and C only, the one
-    # storage grant beside the run folders, named here on purpose: the production one from getconf, and a stand-in
-    # one beside the stand-in home; the whole per-user folder is not granted.
+    # Proves the per-user grant (Swift's build service and xcrun) is T and C only, the one storage grant beside
+    # the run folders. Check both the default home with a fixed per-user folder and a stand-in home with its own
+    # per-user folder; neither whole per-user folder is granted.
     stand_in_user = str(tmp_path.parent / f"uservar-{secrets.token_hex(3)}")
-    cases = [({}, _real_per_user_dir()),
+    cases = [({"user_dir": PROFILE_USER_DIR}, PROFILE_USER_DIR),
              ({"home": tmp_path, "allowed_port": 9, "extra_deny": [tmp_path / "a"], "user_dir": stand_in_user},
               stand_in_user)]
     for kwargs, user_dir in cases:
@@ -735,6 +758,7 @@ def test_profile_grants_writes_only_in_run_folders(tmp_path):
         assert PTY_GRANTS <= set(grants), grants
 
 
+@_integration_only
 def test_stand_in_cargo_bin_and_caches_not_writable(run_dirs, stand_in_home, stand_in_user_dir):
     prof = SB.build_profile(home=stand_in_home, user_dir=stand_in_user_dir)
     for rel in (".cargo/bin/rr-probe", ".cargo/registry/rr-probe", "Library/Caches/rr-probe",
@@ -744,6 +768,7 @@ def test_stand_in_cargo_bin_and_caches_not_writable(run_dirs, stand_in_home, sta
         assert not (stand_in_home / rel).exists()
 
 
+@_integration_only
 def test_device_writes_succeed(run_dirs):
     res = _sbx(run_dirs, SB.build_profile(), "/bin/sh", "-c", "echo x > /dev/null && echo y > /dev/stderr")
     assert res.returncode == 0, res.stderr
@@ -752,6 +777,7 @@ def test_device_writes_succeed(run_dirs):
 
 # ---- the results folder is the parent's --------------------------------------------------------------------
 
+@_integration_only
 def test_results_dir_not_writable(run_dirs):
     _base, _root, results, _tmp = run_dirs
     text = SB.build_profile()

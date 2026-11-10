@@ -1,6 +1,6 @@
 """rr.clone: make_clone fetches only the reviewed head, and leak_check finds any later commit.
 
-The fixture is a three-commit history c1 -> c2 -> c3 on `main` with a tag on c3: c2 stands for the
+The integration fixture is a three-commit history c1 -> c2 -> c3 on `main` with a tag on c3: c2 stands for the
 reviewed head, c3 for the fix that came after it, which the clone must never contain.
 """
 import os
@@ -9,7 +9,10 @@ from pathlib import Path
 
 import pytest
 
+from conftest import _integration_only
 from rr.clone import leak_check, make_clone
+
+pytestmark = _integration_only
 
 
 def _env(home: Path) -> dict:

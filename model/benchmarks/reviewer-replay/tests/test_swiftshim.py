@@ -3,8 +3,8 @@ which cannot nest inside the run's sandbox, so the shim adds --disable-sandbox t
 --cache-path "$HOME/swiftpm-cache", the run's copy of the SwiftPM repository cache) and passes anything else through
 to the real swift.
 
-No real swift runs here: the "real swift" is a stub that echoes its arguments, and the installed shim runs under
-plain /bin/sh, outside any sandbox.
+No real swift runs here: integration cases run the installed shim under plain /bin/sh, outside any sandbox, with a
+"real swift" stub that echoes its arguments.
 """
 import hashlib
 import os
@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from conftest import _integration_only
 from rr import swiftshim as SS
 
 # The shim text of round 1's (Designer-Model's live run.py), byte for byte, so its hash among the fingerprint's
@@ -60,6 +61,7 @@ def test_install_writes_executable_shim_first_on_path(installed):
     assert env["PATH"] == f"{root / 'shim'}:{stub.parent}:/usr/bin:/bin"
 
 
+@_integration_only
 @pytest.mark.parametrize("args, want", [
     (["build", "-c", "release"], "build --disable-sandbox --cache-path {home}/swiftpm-cache -c release"),
     (["test"], "test --disable-sandbox --cache-path {home}/swiftpm-cache"),
