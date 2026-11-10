@@ -18,6 +18,10 @@ from pathlib import Path
 HERDR_BIN = os.environ.get("CODETEAM_HERDR_BIN") or shutil.which("herdr") or "/opt/homebrew/bin/herdr"
 # Outside LaunchAgents so these plists are not automatically loaded at login.
 LAUNCHD_DIR = Path.home() / ".local/state/codeteam2/launchd"
+# Bootout is asynchronous; bootstrapping before unload finishes can fail with "5: Input/output error".
+_BOOTOUT_POLLS = 100
+_BOOTOUT_POLL_S = 0.2
+_BOOTSTRAP_RETRY_S = 2.0
 # Display-only commands join reads here because they change no list a loop reads.
 _NON_ACTIONS = frozenset({
     ("pane", "list"), ("agent", "list"), ("workspace", "list"), ("tab", "list"),
@@ -39,6 +43,15 @@ class HerdrError(Exception):
         super().__init__(f"{code}: {message}")
         self.code = code
         self.message = message
+
+
+def _wait_for_bootout(target: str) -> None:
+    for attempt in range(_BOOTOUT_POLLS):
+        if subprocess.run(["launchctl", "print", target], capture_output=True, text=True, timeout=15).returncode:
+            return
+        if attempt < _BOOTOUT_POLLS - 1:
+            time.sleep(_BOOTOUT_POLL_S)
+    raise HerdrError("server_start", f"{target} still loaded 20 s after bootout; not bootstrapped")
 
 
 class Herdr:
@@ -107,8 +120,9 @@ class Herdr:
             target = f"{domain}/{label}"
             job = subprocess.run(["launchctl", "print", target], capture_output=True, text=True, timeout=15)
             if not re.search(r"^\s*pid\s*=\s*\d+\s*$", job.stdout, re.MULTILINE):
-                # A job without a pid can remain after the server exits; clear it before bootstrap.
+                # A job without a pid can remain after exit; request bootout and wait before bootstrap.
                 subprocess.run(["launchctl", "bootout", target], capture_output=True, text=True, timeout=15)
+                _wait_for_bootout(target)
                 env = self._env()
                 # The server may be started from cron (a bare PATH): give it Homebrew's and ~/.local/bin, where
                 # claude lives, so herdr finds the agents' binaries for its own integration checks.
@@ -142,6 +156,11 @@ class Herdr:
                     Path(temporary).unlink(missing_ok=True)
                 result = subprocess.run(["launchctl", "bootstrap", domain, str(plist)],
                                         capture_output=True, text=True, timeout=15)
+                if result.returncode:
+                    # Give launchd a moment before one retry of a failed bootstrap.
+                    time.sleep(_BOOTSTRAP_RETRY_S)
+                    result = subprocess.run(["launchctl", "bootstrap", domain, str(plist)],
+                                            capture_output=True, text=True, timeout=15)
                 if result.returncode:
                     raise HerdrError("server_start", result.stderr.strip())
             for _ in range(50):
