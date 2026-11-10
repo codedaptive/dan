@@ -75,6 +75,30 @@ and `.claude/`, `.ledger.md`, `cargo-target*`, `.test-record-*.json`, a path out
 file at a worktree's top (one that matches no tracked top entry even with case ignored). They are worktree
 housekeeping, not what a push may change. Nor does it say what a push may change: it answers only who owns a path.
 
+## share/codeteam_launchd.py: reinstalling a launchd job
+
+Import by path: put `<CODETEAM_HOME>/share` on `sys.path` and `import codeteam_launchd`, as bin/zone-tool imports
+`codeteam_hang`. Pure stdlib, Python 3.11; importing it runs no command.
+
+- Constants: `POLLS = 100`, `POLL_S = 0.2`, `RETRY_S = 2.0`.
+- `wait_for_bootout(target, *, run=None, sleep=None, polls=POLLS, poll_s=POLL_S, timeout=None) -> bool`:
+  runs `launchctl print` on `target` up to `polls` times; True at the first non-zero return code (treated as unloaded),
+  False if no print returns non-zero. It sleeps `poll_s` between prints, never after the last: a non-zero first print means one print and no sleep;
+  the default bound is 100 prints and 99 sleeps, about 19.8 s of sleep plus launchctl's run time.
+- `bootstrap(domain, plist, *, run=None, sleep=None, retry_s=RETRY_S, timeout=None) -> str | None`:
+  None on success; a non-zero return code gets one retry after `retry_s`. A second failure returns that attempt's
+  stripped stderr, possibly empty: test with `is not None`.
+- `reinstall(label, plist, uid, *, run=None, sleep=None, wait_s=20.0, poll_s=POLL_S, retry_s=RETRY_S, timeout=None) -> ReinstallResult`:
+  bootout `gui/<uid>/<label>` (its result ignored), wait for up to `round(wait_s/poll_s)` prints, then bootstrap
+  `gui/<uid> <plist>`. Still loaded: `ReinstallResult(False, "still loaded 20 s after bootout; not reinstalled")`
+  at the default wait, and no bootstrap. Bootstrap failed twice: `ReinstallResult(False, "launchctl bootstrap failed: <stderr>")`.
+  Else `ReinstallResult(True)`.
+- `ReinstallResult` is a frozen dataclass `(installed: bool, reason: str | None = None)`; results returned by `reinstall` have reason None on success and a string on failure.
+
+Every launchctl call passes `capture_output=True`, `text=True`, and `timeout` only when one is given. `run` and
+`sleep` default to `subprocess.run` and `time.sleep` looked up at call time, so a caller's test patching those modules
+reaches this module.
+
 ## bin/zone-tool ledger: the ledger files are git-excluded
 
 The ledger lives at git top inside a checkout, else in the current folder (such as a v5 zone folder).
