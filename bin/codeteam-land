@@ -2795,7 +2795,7 @@ def argparse_ns(**kw):
 # ---------------------------------------------------------------- Stage 6 validation in a permanent clone
 #
 # [land.alphallm] host, path, suite and toolchain select a remote tier; [land.validate] selects a local tier.
-# Push the commit into refs/codeteam/check/<hash> and run land-check there. Stage 6 records per-test outcomes
+# Push the commit into refs/codeteam/check/<first 12 hash characters> and run land-check there. Stage 6 records per-test outcomes
 # in validation-results.jsonl; migrate check keeps its own results.jsonl rows.
 
 REMOTE_CHECK = r"""#!/bin/sh
@@ -3676,7 +3676,7 @@ def cmd_migrate(team, a):
         team.log({"time": now(), "adopt": ex_tip, "from": ex, "checked": not a.force_unchecked,
                   "known_failing": known, "reason": a.reason})
         if known:
-            print(f"adopted with known failures (not green; promote waits for a green run): {' '.join(known)}")
+            print(f"adopted with known failures (promote waits for a passing Stage 6 run): {' '.join(known)}")
         print(f"integration is now {ex}'s tip {ex_tip[:10]}")
         return
     if a.step == "lanes":
