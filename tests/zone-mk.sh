@@ -3,7 +3,8 @@
 # zone-test and zone-test-one submit to the build queue with their class (#1189): checks 15 to 17.
 set -u
 # A session exports MAKEFILES (the live zone.mk), which make would read before the include below.
-unset MAKEFILES
+# A caller's CLASS (a runner's own class) would pick the class checks 15 to 17 read.
+unset MAKEFILES CLASS
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 cat > "$W/zone-tool" <<'T'

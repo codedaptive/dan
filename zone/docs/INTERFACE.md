@@ -243,6 +243,9 @@ decision is seen at the next (one tick later).
 where `BASH_DEFAULT_TIMEOUT_MS` is 1800000, never under 30 s), else 100 s for Claude Code's default 120 s limit. A job
 still waiting then makes make fail with zone-tool's exit 4 (make reports "Error 4") and print
 `WAITING: zone-tool job wait <ticket>`; `ZONE_JOB_WAIT=0` waits until the job is done (gates and scripts).
+`CODETEAM_TEST_GROUP` passes through the queue and zone-tool `test-one` to the tests; its non-unit value adds
+` test-group=<group>` to the `zone-test-one` record key, separate from `GROUP`'s ` group=<group>` term. Unset or
+`unit` keeps the existing key, and a pass in one group cannot satisfy another group's whole-run retry guard.
 
 **zone-check.** `make zone-check DIR=<path>` runs `zone-tool check <DIR>`, the type-check also used by the test
 submission guard. The guard skips it for joined jobs, build-queue tickets and landings, as well as recorded answers.

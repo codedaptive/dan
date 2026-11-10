@@ -14,7 +14,7 @@
 #  5. The same build inside a job (a run job whose command calls codeteam-slot) passes straight through: no slot job
 #     file is written, and the tool runs under the job's ticket.
 #  6. Bob Q-18: sample a gate-held run job's env while running, release it, then compare its env once done;
-#     integration group only (CODETEAM_TEST_GROUP=integration, D281), skipped otherwise.
+#     skipped outside the integration group; run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/buildq-e2e.sh.
 # Time Machine is never touched: a stub tmutil (first on PATH) records its argv and exits 0.
 set -u
 here="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -235,9 +235,8 @@ fi
 # 6. A gate holds the job running for the env sample; release it before waiting for done and comparing the env,
 #    including the session zone-tool was given (ENVLIST sets CODETEAM_SESSION=s-e2e).
 #    Allow up to 120 s each for the running state and completion, to accommodate heavy load.
-#    D281: a test that cannot pass on a busy machine belongs in the integration group, not the default run;
-#    move this case there when the shared test command's group parameter lands.
-#    Set CODETEAM_TEST_GROUP=integration on the script itself; zone-tool test-one strips it from its environment.
+#    This case is in the integration group because it cannot pass on a busy machine (D281).
+#    Run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/buildq-e2e.sh.
 if [ "${CODETEAM_TEST_GROUP:-unit}" = integration ]; then
 t6="$(ztool job submit --class dev --key e2e-six -- sh -c "while [ ! -e '$tmp/gate6' ]; do sleep 0.05; done; echo six")"
 if ! within 120 in_state "$t6" running; then

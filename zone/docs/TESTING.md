@@ -5,6 +5,8 @@ suite, recorded); `make zone-test-status` reads the records. In a repo with no r
 supplies `test-one`, which finds the Python and shell tests described below; `DIR=.` means each path in the lane's
 `CODETEAM_OWNS`; an owned file runs only if it is a test by name, and with `CODETEAM_OWNS` empty `DIR=.` is refused.
 In a repo with its own Makefile, that Makefile's `test-one` decides.
+With zone.mk's `test-one`, run a group with `CODETEAM_TEST_GROUP=integration make zone-test-one DIR=<path>`; the group
+reaches the tests through the build queue and `test-one`. Non-unit groups have separate records; unset and `unit` share one.
 
 Both targets go through the build queue (`zone/docs/build-queue.md`): the run is a job the runner starts when its class
 has a share free, and make waits `ZONE_JOB_WAIT` seconds for it (default `auto`: the session's shell limit minus a minute,

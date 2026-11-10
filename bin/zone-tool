@@ -738,9 +738,11 @@ def cmd_test_one(args):
     the root; an owned file runs only if it is a test by name. With CODETEAM_OWNS empty or
     unset, the root is refused (exit 2) rather than passing with no tests or running the
     whole repo.
-    Python is ZONE_PYTHON, default /opt/homebrew/bin/python3. Children get this environment
-    without MAKEFLAGS, MFLAGS, MAKELEVEL, MAKEOVERRIDES and DIR, so a command-line DIR=x
-    does not reach a test that itself runs make. Exit 1 if any test failed, else 0."""
+    Python is ZONE_PYTHON, default /opt/homebrew/bin/python3. Children drop CODETEAM_* and
+    HERDR_* except CODETEAM_HOME, CODETEAM_BUILD_JOBS, CODETEAM_BUILDQ_TICKET,
+    CODETEAM_LANDING and CODETEAM_TEST_GROUP. They also drop MAKEFLAGS, MFLAGS, MAKELEVEL,
+    MAKEOVERRIDES and DIR, so a command-line DIR=x does not reach a test that itself runs make.
+    Exit 1 if any test failed, else 0."""
     import glob
     import shlex
     if len(args) != 1 or not args[0]:
@@ -766,10 +768,11 @@ def cmd_test_one(args):
     for s in skipped:
         print(f"skipped {s}: run.sh is a manual runner")
     py = os.environ.get("ZONE_PYTHON") or "/opt/homebrew/bin/python3"
-    # A test never acts on the live team (problem 3, 2026-11-08: a hook test inherited CODETEAM_MANIFEST and cut real
-    # work order trees in codeteam's repo): every CODETEAM_* and HERDR_* the session carries is dropped, except where
-    # codeteam lives and the build queue's own.
-    keep = ("CODETEAM_HOME", "CODETEAM_BUILD_JOBS", "CODETEAM_BUILDQ_TICKET", "CODETEAM_LANDING")
+    # Drop CODETEAM_* and HERDR_* except the keep list: an inherited CODETEAM_MANIFEST can make a hook test
+    # act on a live team. Keep codeteam's location, the build queue's variables, landing and D281's test group;
+    # CODETEAM_TEST_GROUP names tests, not a team.
+    keep = ("CODETEAM_HOME", "CODETEAM_BUILD_JOBS", "CODETEAM_BUILDQ_TICKET", "CODETEAM_LANDING",
+            "CODETEAM_TEST_GROUP")
     env = {k: v for k, v in os.environ.items()
            if k not in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES", "DIR")
            and (k in keep or not k.startswith(("CODETEAM_", "HERDR_")))}
@@ -1144,11 +1147,16 @@ def _guards_save(root, g):
 
 
 def _key_parts(key):
-    """('one', DIR, filters) for a zone-test-one key; filters excludes zone.mk's own owns= word."""
+    """('one', DIR, filters) for a zone-test-one key; filters excludes owns=, group= and test-group= words."""
     w = key.split()
     if len(w) < 2 or w[0] != "one":
         return None, None, []
-    return w[0], w[1], [x for x in w[2:] if not x.startswith(("owns=", "group="))]
+    return w[0], w[1], [x for x in w[2:] if not x.startswith(("owns=", "group=", "test-group="))]
+
+
+def _key_groups(key):
+    """Sorted group= and test-group= words identifying which tests a record covers."""
+    return tuple(sorted(w for w in key.split() if w.startswith(("group=", "test-group="))))
 
 
 def _check_paths(root, d):
@@ -1251,12 +1259,14 @@ def guard_run(root, key, tree_hash, joined):
                 # a filtered run of DIR, or a run of a narrower DIR inside it (one test file: Q-23.1, codegraph's
                 # Makefile refuses filters), counts as the failing tests run on their own
                 # S-38: a filtered pass of DIR; a pass of a narrower DIR the failing run named (a whole path token of its
-                # last lines, not a substring: 'zone' is not 'bin/zone-tool'); or a whole pass of a wider DIR
+                # last lines, not a substring: 'zone' is not 'bin/zone-tool'); or a whole pass of a wider DIR.
+                # Groups must match: a pass in one group never unlocks a whole rerun in another.
                 named = set(_re.findall(r"[\w./-]+", "\n".join(rec.get("tail") or [])))
                 narrower = bool(k2[1]) and k2[1] != d and (d in (".", "") or k2[1].startswith(d.rstrip("/") + "/")) \
                     and k2[1] in named
                 wider = bool(k2[1]) and not k2[2] and k2[1] != d and (k2[1] in (".", "") or d.startswith(k2[1].rstrip("/") + "/"))
                 if ((k2[1] == d and k2[2]) or narrower or wider) and r2.get("result") == "PASS" and \
+                        _key_groups(r2.get("key") or "") == _key_groups(key) and \
                         dt.datetime.fromisoformat(r2["time"]) > since:
                     passed = True
                     break
