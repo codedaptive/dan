@@ -1275,7 +1275,7 @@ def default_check(lt):
 
 
 # ---------------------------------------------------------------- review after landing (Bob, 2026-11-09)
-# Kong reviews each landed work order; feature owners review rounds. Findings become fix-forward work orders.
+# The guard reviews eligible landed work orders; feature owners review rounds. Findings request fix-forward work.
 
 FINDING_KINDS = ("spec", "architecture", "boundary", "layer", "security", "test", "comment", "other")
 
@@ -1395,7 +1395,7 @@ def open_fix_ids(findings: Iterable[dict]) -> list[str]:
 
 
 def reviewable_row(row: dict, cutover: str | None, commit: str, is_ancestor) -> bool:
-    """A landing lies after cut-over and at or before the target commit."""
+    """A complete landing row is an ancestor of the target but not of the cut-over, if set."""
     if not row.get("hash") or not row.get("wos"):
         return False
     return is_ancestor(row["hash"], commit) and not (cutover and is_ancestor(row["hash"], cutover))
@@ -1497,7 +1497,7 @@ def unreviewed_up_to(team: Team, commit: str) -> list[str]:
 
 
 def after_landing(team, recs):
-    """Close fixed findings, hand every work order to Stage 5, then start completed feature review rounds."""
+    """Close fixed findings and hand off to Stage 5; if enabled, record features and start eligible rounds."""
     for r in recs:
         for fid in r.get("fixes") or []:
             update_finding(team, fid, state="closed", fixed_by=r["wo"], closed=now())
@@ -1659,7 +1659,7 @@ def notify_finding(team: Team, a, fid: str, me: str) -> None:
 
 
 def cmd_finding(team, a):
-    """Store one finding; the guard requests a zone fix directly, other reviewers ask the orchestrator."""
+    """Record agreement or store a finding; route guard findings to the zone or orc, others to orc."""
     me = os.environ.get("CODETEAM_SESSION") or die("set CODETEAM_SESSION to your session name")
     fr = load_feature(team, a.feature)
     in_feature = {x["wo"] for x in fr["landed"]}
@@ -1800,7 +1800,7 @@ def apply_kong_lines(tree: Path, edits: list[tuple]) -> None:
 
 
 def kong_changelog(team, name, wos):
-    """Add the given work orders' Kong lines under their docs-pass entries, in one docs work order."""
+    """Queue a docs work order for available Kong lines whose docs-pass entries can be updated."""
     edits = kong_changelog_edits(team, wos)
     if not edits:
         return None
@@ -3153,7 +3153,7 @@ def cmd_alpha_bisect(team, args):
 
 
 def open_fixes(team: Team) -> list[str]:
-    """Open findings of every severity, shared by promotion and Stage 7."""
+    """Open findings of every severity, for promotion and the planned Stage 7 gate."""
     return open_fix_ids(all_findings(team))
 
 
