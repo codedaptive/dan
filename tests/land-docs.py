@@ -39,7 +39,7 @@ def doc(version, body="Text."):
     return f"---\nversion: {version}\nstatus: active\ndate: 2026-01-01\ndescription: x\n---\n\n# Doc\n\n{body}\n\n## Changelog\n\n### {version} -- 2026-01-01\n\nOld entry.\n"
 
 
-def wo(name, edits, review=True, msg=None):
+def wo(name, edits, msg=None):
     tree = Path(land("wo-cut", "A", name).stdout.strip())
     for path, text in edits.items():
         (tree / path).parent.mkdir(parents=True, exist_ok=True)
@@ -50,8 +50,6 @@ def wo(name, edits, review=True, msg=None):
     (tree / ".msg").write_text(msg or name)
     sh("git add -A . ':!.msg' && git -c user.email=t@t -c user.name=l commit -q -F .msg && rm .msg", cwd=tree)
     r = land("land", name, *(["--doc-level", "minor"] if name == "flag" else []))
-    if review:
-        land("verdict", name, "land", "--reason", "ok", env={"CODETEAM_SESSION": "Kong"})
     return json.loads((ROOT / "land" / "wo" / f"{name}.json").read_text()), r
 
 
@@ -107,13 +105,12 @@ print("== the API delta (h)")
 rec, _ = wo("rm", {"A/Sources/a.swift": "public func keep() {}\nfunc helper() {}\n"})
 t("a removed public func is removed", any("open" in x for x in rec["api"]["removed"]), rec["api"])
 rec, _ = wo("mv", {"A/Sources/a.swift": "public func open() {}\nfunc helper() {}\n",
-                   "A/Sources/b.swift": "public func other() {}\npublic func keep() {}\n"}, review=False)
+                   "A/Sources/b.swift": "public func other() {}\npublic func keep() {}\n"})
 t("a public func moved to another file of the zone is not removed", not rec["api"]["removed"] and not rec["api"]["added"], rec["api"])
-rec, _ = wo("sig", {"A/rust/src/lib.rs": "pub fn read(limit: u32) {}\npub struct Row;\n"}, review=False)
+rec, _ = wo("sig", {"A/rust/src/lib.rs": "pub fn read(limit: u32) {}\npub struct Row;\n"})
 t("a changed signature is changed", any("read" in x for x in rec["api"]["changed"]), rec["api"])
-rec, _ = wo("add", {"A/rust/src/lib.rs": "pub fn read() {}\npub struct Row;\npub fn write() {}\n"}, review=False)
+rec, _ = wo("add", {"A/rust/src/lib.rs": "pub fn read() {}\npub struct Row;\npub fn write() {}\n"})
 t("a new pub fn is added", any("write" in x for x in rec["api"]["added"]), rec["api"])
-t("Kong's review request carries the delta", "Public API: removed: func open" in notes(), notes()[-300:])
 for x in ("mv", "sig", "add"):
     land("land-hold", x)
 
@@ -140,7 +137,6 @@ wo("plain", {"A/notes.md": "# Notes, ungoverned\nmore\n"})
 run_queue()
 t("an ungoverned doc records nothing", not any(r["wo"] == "plain" for r in pending()))
 land("land-hold", "add")
-land("verdict", "add", "land", "--reason", "ok", env={"CODETEAM_SESSION": "Kong"})
 run_queue()
 t("an addition records MINOR for the zone's docs", level("add", IFACE) == "minor", pending())
 _, iface_text = front(IFACE)
@@ -169,7 +165,8 @@ pf.write_text("".join(l + "\n" for l in pf.read_text().splitlines() if '"wo": "l
 print("== at promote: one stamp")
 (W / "ledger" / "changelog").mkdir(parents=True)
 (W / "ledger" / "changelog" / "add.md").write_text("- 2026-11-10 — add: write() joins the public API.\n")
-r = land("promote", "--accept", "test", env={"CODETEAM_SESSION": "orc"})
+(ROOT / "land" / "green").write_text(sh("git rev-parse integration").stdout)
+r = land("promote")
 t("promote stamps and promotes", r.returncode == 0 and "promoted" in r.stdout, r.stdout + r.stderr)
 main = lambda f: sh(f"git show main:{f}").stdout
 ver = lambda f: main(f).split("version: ", 1)[1].splitlines()[0]
@@ -190,11 +187,13 @@ t("the stamp is one docs work order on integration, and main is at it",
   sh("git log --format=%s integration").stdout.count("docs-stamp-") == 1
   and sh("git rev-parse main").stdout == sh("git rev-parse integration").stdout)
 t("nothing is left pending", pending() == [], pending())
-r = land("promote", "--accept", "again", env={"CODETEAM_SESSION": "orc"})
+r = land("promote")
 t("a second promote with nothing owed makes no stamp", sh("git log --format=%s integration").stdout.count("docs-stamp-") == 1, r.stdout + r.stderr)
 wo("guide2", {GUIDE: main(GUIDE).replace("And the guide again.", "A later change.")})
 run_queue()
-land("promote", "--accept", "next", env={"CODETEAM_SESSION": "orc"})
+with open(ROOT / "land" / "green", "a") as f:
+    f.write(sh("git rev-parse integration").stdout)
+land("promote")
 t("the next promotion bumps from the version at the last one (3.0.0 -> 3.0.1)", ver(GUIDE) == "3.0.1", ver(GUIDE))
 dep = ROOT / "workcrews" / "B" / "ledger" / "reports" / "dependency-changes.md"
 t("a zone that depends on the changed SPEC or INTERFACE and has no open work order gets a line in its ledger",

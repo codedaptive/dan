@@ -1,6 +1,6 @@
 #!/opt/homebrew/bin/python3 -u
 """Review after landing (Bob, 2026-11-09): a work order lands on the gate; a feature is reviewed once after it lands;
-findings name work orders and come back as fix-forward requests; risky work orders still wait for review. A
+findings name work orders and come back as fix-forward requests. A
 throwaway repo, a stand-in codegraph."""
 import json
 import os
@@ -98,47 +98,13 @@ t("land says it lands on the gate", "lands on the gate" in r.stdout, r.stdout + 
 run()
 t("it landed with no verdict", landed("w1"), land("queue").stdout)
 row = [json.loads(x) for x in (ROOT / "land" / "landed.log").read_text().splitlines() if '"hash"' in x][-1]
-t("landed.log records review after, its feature (itself) and no blocking reason",
-  row["review"] == "after" and row["feature"] == "w1" and row["blocking"] == [], row)
+t("landed.log records review after and its feature (itself)",
+  row["review"] == "after" and row["feature"] == "w1", row)
 n = notes()
 t("Kong, Perkins and Nagatha are each asked to review feature w1 after landing",
   all(f"REQUEST {o} Review after landing" in n and "feature w1 round 1" in n for o in ("Kong", "Perkins", "Nagatha")), n[-600:])
 t("Nagatha's request names the layer check", "layers" in n.split("REQUEST Nagatha", 1)[-1].split("\n")[0])
 t("no per-work-order landing review was asked", "Landing review w1" not in n)
-
-print("== the interface check cannot run: wait for Kong (condition 3)")
-MODE.write_text("broken")
-r = wo("w2", "A/v.py", "3\n")
-MODE.write_text("ok")
-t("land says it waits for Kong, interface check could not run", "waits for Kong" in r.stdout and
-  "interface check could not run" in r.stdout, r.stdout)
-run()
-t("it does not land without Kong", not landed("w2"))
-land("verdict", "w2", "land", "--reason", "ok", session="Kong")
-run()
-t("it lands with Kong's verdict", landed("w2"))
-
-t("w2's round did not ask Kong again (he cleared it before landing)", "REQUEST Kong Review after landing (1 feature): feature w2 " not in notes())
-
-print("== re-queueing a work order keeps another's verdict whose name starts the same (Kong F-1)")
-MODE.write_text("broken")
-wo("q-2", "A/q2.py")
-land("verdict", "q-2", "land", "--reason", "ok", session="Kong")
-wo("q", "A/q.py")
-MODE.write_text("ok")
-t("q-2's verdict is still there", (ROOT / "land" / "reviews" / "q-2.json").exists())
-land("verdict", "q", "land", "--reason", "ok", session="Kong")
-run()
-
-print("== a security path waits for Kong and Perkins")
-r = wo("w3", "A/crypto_keys.py")
-t("land names the security path", "Kong and Perkins" in r.stdout and "security path A/crypto_keys.py" in r.stdout, r.stdout)
-land("verdict", "w3", "land", "--reason", "ok", session="Kong")
-run()
-t("Kong alone does not land it", not landed("w3"))
-land("verdict", "w3", "land", "--reason", "ok", session="Perkins")
-run()
-t("with Perkins too it lands", landed("w3"))
 
 print("== a tagged feature is reviewed when its last work order lands")
 wo("f1", "A/f1.py", tag=("--feature", "feat-x"))
@@ -218,8 +184,6 @@ def lay(name, files):
         (tr / d).write_text(txt)
     sh("git add -A && git -c user.email=t@t -c user.name=l commit -qm " + name, cwd=tr)
     land("land", name)
-    land("verdict", name, "land", "--reason", "ok", session="Kong")
-    land("verdict", name, "land", "--reason", "ok", session="Perkins")
     run()
 lay("lay0", {"A/libs/core/Package.swift": '.package(path: "../../kits/top")\n', "A/kits/top/x.txt": "x\n"})
 lay("lay1", {"A/libs/base/Cargo.toml": '[dependencies]\ntop = { path = "../../kits/top" }\n'})

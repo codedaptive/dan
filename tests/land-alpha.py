@@ -1,6 +1,6 @@
 #!/opt/homebrew/bin/python3 -u
 """codeteam-land, phase 1 second step: alphallm validation (a second clone on this machine stands in for alphallm),
-green-only promote, bisect-and-revert of a red landing, the toolchain check, Kong-late, and the interface rule's
+green-only promote, bisect-and-revert of a red landing, the toolchain check, and the interface rule's
 declaration test. Nothing outside a temp folder is touched."""
 import importlib.machinery
 import importlib.util
@@ -39,13 +39,11 @@ def land(*args, env=None):
     return subprocess.run([LAND, str(W / "team.toml"), *args], capture_output=True, text=True, env=e)
 
 
-def wo(zone, name, path, text, review=True):
+def wo(zone, name, path, text):
     tree = Path(land("wo-cut", zone, name).stdout.strip())
     (tree / path).write_text(text + "\n")
     sh(f"git add -A && git -c user.email=t@t -c user.name=l commit -qm {name}", cwd=tree)
     land("land", name)
-    if review:
-        land("verdict", name, "land", "--reason", "ok", env={"CODETEAM_SESSION": "Kong"})
 
 
 def results():
@@ -89,7 +87,6 @@ test = "true"
 gates = ""
 seed_index = false
 interface = false
-review_timeout_min = 0.05
 notify = "echo {{kind}} {{to}} {{text}} >> {W / 'notify.log'}"
 bob_notify = "echo BOB {{title}} {{body}} >> {W / 'notify.log'}"
 [land.alphallm]
@@ -98,7 +95,6 @@ host = "local"
 path = "{ALPHA}"
 suite = "test $(cat A/value) -lt 50"
 toolchain = ["echo tc-$LAND_TC"]
-timeout_s = 120
 '''
 (W / "team.toml").write_text(MANIFEST)
 os.environ["LAND_TC"] = "same"
@@ -131,16 +127,13 @@ t("the orchestrator is asked to dispatch a fix, naming the work order", wait_for
   lambda: "REQUEST" in notes() and "Nothing is undone" in notes() and "bad (zone A)" in notes(), 30), notes()[-600:])
 tip_bad = sh("git rev-parse integration").stdout.strip()
 r = land("promote", tip_bad)
-t("promote still refuses a hash whose full run failed, and names --accept", r.returncode == 5 and "--accept" in r.stderr, r.stderr)
-r = land("promote", tip_bad, "--accept", "wrong-group tests")
-t("--accept is the orchestrator's only", r.returncode == 5 and "orchestrator" in r.stderr, r.stderr)
+t("promote refuses a hash whose full run failed", r.returncode == 5 and "has no passing full run" in r.stderr, r.stderr)
 (REPO / "notes.txt").write_text("a designer's uncommitted note\n")
 sh("git add notes.txt")
-r = land("promote", "--accept", "the failing tests are wrong-group tests", env={"CODETEAM_SESSION": "orc"})
-t("the orchestrator's --accept promotes integration's tip, past an unrelated uncommitted file",
-  r.returncode == 0 and sh("git rev-parse main").stdout.strip() == tip_bad, r.stdout + r.stderr)
+r = land("promote")
+t("a passing hash promotes past an unrelated uncommitted file", r.returncode == 0 and
+  sh("git show main:A/value").stdout.strip() == "4" and (REPO / "notes.txt").exists(), r.stdout + r.stderr)
 sh("git rm -q --cached notes.txt"); (REPO / "notes.txt").unlink()
-t("the acceptance and its reason are recorded", '"accepted": "the failing tests are wrong-group tests"' in (LAND_DIR / "landed.log").read_text())
 import importlib.machinery as _m, importlib.util as _u
 _ld = _m.SourceFileLoader("clw", LAND); _sp = _u.spec_from_loader("clw", _ld); clw = _u.module_from_spec(_sp)
 sys.modules["clw"] = clw; _ld.exec_module(clw)
@@ -172,7 +165,7 @@ def alpha_idle():
 
 
 tip0 = sh("git rev-parse integration").stdout.strip()
-wait_for(lambda: alpha_idle() and any(x["hash"] == tip0 for x in results()))    # the revert's own check is done
+wait_for(lambda: alpha_idle() and any(x["hash"] == tip0 for x in results()))    # the landing's own check is done
 (W / "team.toml").write_text(MANIFEST.replace("[land.alphallm]\n", '[land.alphallm]\nremote_env = { LAND_TC = "other" }\n'))
 tip = sh("git rev-parse integration").stdout.strip()
 (LAND_DIR / "results.jsonl").write_text("".join(json.dumps(x) + "\n" for x in results() if x["hash"] != tip))
@@ -185,12 +178,6 @@ t("a toolchain mismatch refuses the run and says why", last.get("result") == "to
 land("queue-run", "--once")
 t("and the orchestrator and Bob are told it was not run", "could not run on" in notes())
 (W / "team.toml").write_text(MANIFEST)
-
-print("== Kong late")
-wo("A", "late", "A/value", "5", review=False)
-time.sleep(4)
-land("queue-run", "--once")
-t("a review past the time limit is told to the orchestrator and Bob", "has not answered on late" in notes())
 
 print("== interface rule (A1)")
 loader = importlib.machinery.SourceFileLoader("cl", LAND)

@@ -1,5 +1,5 @@
 #!/opt/homebrew/bin/python3 -u
-"""codeteam-land and codeteam fixes, second set (2026-11-08): land-cancel, wo-retire, the gate's step timeout, one
+"""codeteam-land and codeteam fixes, second set (2026-11-08): land-cancel, wo-retire, one
 toolchain stream, the guard letting git pack refs, team.json's lanes following the manifest. A throwaway repo."""
 import hashlib
 import importlib.machinery
@@ -62,8 +62,7 @@ path = "A"
 [land]
 check = ""
 test = "true"
-gates = "sleep 30"
-step_timeout_s = 2
+gates = ""
 notify = "echo {{kind}} {{to}} {{text}} >> {W / 'notify.log'}"
 bob_notify = "true"
 ''')
@@ -94,13 +93,6 @@ r = land("wo-retire", "w1")
 t("wo-retire removes the tree and keeps the branch as refs/archive/wo/w1",
   r.returncode == 0 and not tree.exists() and sh("git rev-parse refs/archive/wo/w1", check=False).returncode == 0,
   r.stdout + r.stderr)
-
-print("== the gate's step timeout")
-team = cl.Team(str(W / "team.toml"), create=True)
-s = time.time()
-ok, lines = cl.gate(team, str(REPO), [])
-t("a hung step fails the gate at step_timeout_s", not ok and time.time() - s < 15 and
-  any("timed out" in x for x in lines), (time.time() - s, lines[-3:]))
 
 print("== the toolchain fingerprint: one stream, as land-check")
 cmd = "echo out; echo err >&2; echo out2"
