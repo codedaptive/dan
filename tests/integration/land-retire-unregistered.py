@@ -1,16 +1,14 @@
 #!/opt/homebrew/bin/python3 -u
-"""2026-11-10: the full run asks for the integration group and the landing check for unit; wo-cut writes its record
-before the index step and does not wait long for it; wo-retire takes a tree with no record; every manifest loads."""
+"""Check work-order retirement without records and team manifest validation."""
 import importlib.machinery
 import importlib.util
 import os
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
 
-HOME = Path(__file__).resolve().parents[1]
+HOME = Path(__file__).resolve().parents[2]
 LAND = str(HOME / "bin" / "codeteam-land")
 ld = importlib.machinery.SourceFileLoader("cl", LAND)
 sp = importlib.util.spec_from_loader("cl", ld)
@@ -48,28 +46,9 @@ path = "A"
 check = ""
 gates = ""
 notify = "true"
-[land.validate]
-local = true
-path = "{W / 'validate'}"
-suite = "echo group=${{GROUP:-unset}} test-group=${{CODETEAM_TEST_GROUP:-unset}}; true"
-toolchain = ["true"]
 ''')
-team = cl.Team(str(W / "team.toml"))
-print("== groups")
-e = cl.team_env(team)
-t("the landing check asks for the unit group, by both names", e.get("GROUP") == "unit" and e.get("CODETEAM_TEST_GROUP") == "unit")
-t("the full run's environment leaves GROUP to the suite", "GROUP" not in cl.team_env(team, group=None))
-land("alpha-install")
-h = subprocess.run(["git", "rev-parse", "integration"], cwd=REPO, capture_output=True, text=True).stdout.strip()
-res = cl.alpha_check(team, cl.alpha_cfg(team), h)
-log = Path.home() / "land-check-logs" / f"{h}.log"
-text = log.read_text() if log.exists() else str(res)
-t("the full run passes CODETEAM_TEST_GROUP=integration to the suite", res.get("result") == "pass"
-  and "test-group=integration" in text and "group=unset" in text, (res, text[-200:]))
 
 print("== wo-cut and wo-retire")
-seed = HOME / "bin" / "codeteam-seed-index"
-t0 = time.time()
 r = land("wo-cut", "A", "w1")
 t("wo-cut returns a tree with its record written", r.returncode == 0 and (ROOT / "land" / "wo" / "w1.json").exists(), r.stderr)
 (ROOT / "wo" / "A" / "ghost").mkdir(parents=True)

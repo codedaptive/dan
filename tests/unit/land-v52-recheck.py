@@ -15,6 +15,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
+# Restart markers and stage admissions live beside the queue; keep them out of the checkout.
+os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
+
 ROOT = Path(__file__).resolve().parents[2]
 loader = importlib.machinery.SourceFileLoader("cl_recheck", str(ROOT / "bin" / "codeteam-land"))
 spec = importlib.util.spec_from_loader(loader.name, loader)
@@ -317,7 +320,7 @@ def test_recheck_checkout_failure_records_notifies_completes_and_hands_off_set()
                     "overlapping": ["prior"], "zones": ["A"], "tests": [], "checkout": "failed", "error": "checkout refused"}
         assert result == expected
         assert [json.loads(line) for line in (team.dir / "integration-results.jsonl").read_text().splitlines()] == [expected]
-        assert cl.read_recheck(team) == [{**row, "done": "now"}]
+        assert cl.read_recheck(team) == [{**row, "done": "now", "stage5": True}]
         team.notify.assert_called_once()
         to, kind, text = team.notify.call_args.args
         assert (to, kind) == ("Skippy", "NOTE")
@@ -344,7 +347,7 @@ def test_recheck_findings_exception_keeps_result_and_marks_done():
             {"time": "now", "M": "merge", "wo": "work", "overlapping": [], "zones": ["A"], "tests": []}]
         assert result["M"] == "merge"
         team.log.assert_called_once_with({"time": "now", "wos": ["work"], "recheck_findings_error": "ValueError: bad finding"})
-        assert cl.read_recheck(team) == [{**row, "done": "now"}]
+        assert cl.read_recheck(team) == [{**row, "done": "now", "stage5": True}]
 
 
 def test_recheck_after_landing_holds_land_lock():
@@ -372,7 +375,7 @@ def test_recheck_after_landing_holds_land_lock():
                 patch.object(cl, "after_landing", side_effect=check_lock) as after, \
                 patch.object(cl, "now", return_value="now"):
             cl.recheck_one(team, row)
-        assert cl.read_recheck(team) == [{**row, "done": "now"}]
+        assert cl.read_recheck(team) == [{**row, "done": "now", "stage5": True}]
         assert after.call_count == 1
         assert blocked == [True], "after_landing ran without the landing lock"
 
@@ -391,7 +394,7 @@ def test_recheck_runner_halted_does_not_process_pending():
 def test_recheck_runner_once_and_empty():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
-        rows = [{"M": "first"}, {"M": "second"}]
+        rows = [{"wo": "w1", "M": "first"}, {"wo": "w2", "M": "second"}]
         with patch.object(cl, "halted", return_value=False), patch.object(cl, "read_recheck", return_value=rows, create=True), \
                 patch.object(cl, "recheck_one", create=True) as one:
             cl.cmd_recheck_run(team, SimpleNamespace(once=True))
@@ -426,34 +429,36 @@ def test_service_jobs_and_plists():
         team = make_team(Path(tmp))
         jobs = cl.service_jobs(team)
         assert jobs == [("com.bob.codeteam-land.sample", "queue-run", Path(tmp) / "Library/LaunchAgents/com.bob.codeteam-land.sample.plist", team.dir / "queue-run.log"),
-                        ("com.bob.codeteam-recheck.sample", "recheck-run", Path(tmp) / "Library/LaunchAgents/com.bob.codeteam-recheck.sample.plist", team.dir / "recheck-run.log")]
+                        ("com.bob.codeteam-recheck.sample", "recheck-run", Path(tmp) / "Library/LaunchAgents/com.bob.codeteam-recheck.sample.plist", team.dir / "recheck-run.log"),
+                        ("com.bob.codeteam-validate.sample", "validate-run", Path(tmp) / "Library/LaunchAgents/com.bob.codeteam-validate.sample.plist", team.dir / "validate-run.log")]
         for label, subcommand, _, log in jobs:
             text = cl.service_plist(team, label, subcommand, log)
             for value in (label, subcommand, "KeepAlive", "RunAtLoad", "ProcessType", "Interactive"):
                 assert value in text
 
 
-def test_service_install_remove_both():
+def test_service_install_remove_all_three():
     with tempfile.TemporaryDirectory() as tmp, patch.object(Path, "home", return_value=Path(tmp)):
         team = make_team(Path(tmp))
         agents = Path(tmp) / "Library/LaunchAgents"
         agents.mkdir(parents=True)
         with patch.object(cl.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout="", stderr="")) as run:
             cl.cmd_service(team, SimpleNamespace(action="install"))
-            assert sorted(p.name for p in agents.iterdir()) == ["com.bob.codeteam-land.sample.plist", "com.bob.codeteam-recheck.sample.plist"]
+            assert sorted(p.name for p in agents.iterdir()) == ["com.bob.codeteam-land.sample.plist", "com.bob.codeteam-recheck.sample.plist", "com.bob.codeteam-validate.sample.plist"]
             bootstrap = [c.args[0] for c in run.call_args_list if c.args[0][1] == "bootstrap"]
-            assert len(bootstrap) == 2
-            assert {Path(c[-1]).name for c in bootstrap} == {"com.bob.codeteam-land.sample.plist", "com.bob.codeteam-recheck.sample.plist"}
+            assert len(bootstrap) == 3
+            assert {Path(c[-1]).name for c in bootstrap} == {"com.bob.codeteam-land.sample.plist", "com.bob.codeteam-recheck.sample.plist", "com.bob.codeteam-validate.sample.plist"}
             run.reset_mock()
             cl.cmd_service(team, SimpleNamespace(action="remove"))
             bootouts = [c.args[0][-1] for c in run.call_args_list if c.args[0][1] == "bootout"]
-            assert len(bootouts) == 2
+            assert len(bootouts) == 3
             assert any(x.endswith("/com.bob.codeteam-land.sample") for x in bootouts)
             assert any(x.endswith("/com.bob.codeteam-recheck.sample") for x in bootouts)
+            assert any(x.endswith("/com.bob.codeteam-validate.sample") for x in bootouts)
             assert list(agents.iterdir()) == []
 
 
-def test_service_status_reports_both_jobs():
+def test_service_status_reports_all_three_jobs():
     with tempfile.TemporaryDirectory() as tmp, patch.object(Path, "home", return_value=Path(tmp)):
         team = make_team(Path(tmp))
         output = io.StringIO()
@@ -461,10 +466,11 @@ def test_service_status_reports_both_jobs():
                 patch.object(cl, "halted", return_value=False), contextlib.redirect_stdout(output):
             cl.cmd_service(team, SimpleNamespace(action="status"))
         assert output.getvalue().splitlines() == ["com.bob.codeteam-land.sample: state = running",
-                                                  "com.bob.codeteam-recheck.sample: state = running"]
-        assert len(run.call_args_list) == 2
+                                                  "com.bob.codeteam-recheck.sample: state = running",
+                                                  "com.bob.codeteam-validate.sample: state = running"]
+        assert len(run.call_args_list) == 3
         assert [c.args[0][-1].rsplit("/", 1)[-1] for c in run.call_args_list] == [
-            "com.bob.codeteam-land.sample", "com.bob.codeteam-recheck.sample"]
+            "com.bob.codeteam-land.sample", "com.bob.codeteam-recheck.sample", "com.bob.codeteam-validate.sample"]
         assert all(c.args[0][:2] == ["launchctl", "print"] for c in run.call_args_list)
 
 
@@ -480,7 +486,8 @@ def test_parser_recheck_run():
 
 
 failed = 0
-for test in [v for k, v in list(globals().items()) if k.startswith("test_") and callable(v)]:
+for test in [v for k, v in list(globals().items()) if k.startswith("test_") and callable(v)
+             and (len(sys.argv) == 1 or k in sys.argv[1:])]:
     try:
         test()
         print(f"  PASS {test.__name__}")

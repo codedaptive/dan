@@ -40,8 +40,12 @@ def sh(cmd, cwd=REPO, check=True):
 
 def land(*args, session="orc"):
     e = {k: v for k, v in os.environ.items() if not k.startswith("CODETEAM_")}
-    # A landing starts alpha-run, whose land-check keeps its log under $HOME/land-check-logs: keep it here.
+    # Keep home-scoped state inside the fixture, including logs from any stray land-check.
     e["HOME"] = str(W / "home")
+    # That HOME has no .gitconfig, and git refuses even a conflicting merge without a committer identity.
+    for k, v in (("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@t"), ("GIT_COMMITTER_NAME", "t"),
+                 ("GIT_COMMITTER_EMAIL", "t@t")):
+        e.setdefault(k, v)
     e["CODETEAM_SESSION"] = session
     return subprocess.run([LAND, str(W / "team.toml"), *args], capture_output=True, text=True, env=e)
 

@@ -66,7 +66,7 @@ def call_reviewed(team, wo):
             cl.main([str(team.manifest), "reviewed", wo])
         except SystemExit as exc:
             raise AssertionError(f"Kong's review of {wo} was refused: {exc}") from exc
-    changelog.assert_called_once_with(team, wo, [wo])
+    changelog.assert_not_called()
 
 
 def test_review_order_and_outstanding():
@@ -140,7 +140,7 @@ def test_handoff_set_outstanding_and_next_request():
 
 
 def test_stage5_error_does_not_skip_feature_rounds():
-    team = SimpleNamespace(cfg={"review_after": {"enabled": True}}, log=Mock())
+    team = SimpleNamespace(cfg={"review_after": {"enabled": True}}, log=Mock(), manifest=Path("team.toml"))
     record = {"wo": "api", "zone": "A", "landed_commit": "landed-hash"}
     with patch.object(cl, "hand_to_review", side_effect=ValueError("handoff failed")), \
             patch.object(cl, "load_feature", return_value={"feature": "api", "landed": []}), \
@@ -349,14 +349,17 @@ def test_open_fix_ids_all_severities_and_states():
     assert cl.open_fix_ids(rows) == ["f#1", "f#2", "f#3"]
 
 
-def test_promote_refuses_open_findings_before_git_or_greens():
+def test_promote_refuses_open_findings_before_git_or_validation():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
         (team.dir / "findings").mkdir()
         (team.dir / "findings" / "feat.json").write_text(json.dumps([
             {"id": "feat#1", "state": "open", "severity": 1}, {"id": "feat#2", "state": "open", "severity": 3}]))
+        (team.dir / "validation-results.jsonl").write_text(json.dumps(
+            {"time": "now", "commit": "abc123", "result": "pass", "seconds": 1,
+             "tests": [{"name": "suite", "result": "pass", "seconds": 1}]}) + "\n")
         with patch.object(cl, "Team", return_value=team), patch.object(cl, "git", return_value=SimpleNamespace(returncode=0)) as git, \
-                patch.object(cl, "out", return_value="main"), patch.object(cl, "greens", return_value=["abc123"]) as greens, \
+                patch.object(cl, "out", return_value="main"), patch.object(cl, "validation_rows", wraps=cl.validation_rows) as rows, \
                 patch.object(cl, "stamp_docs", return_value=None), contextlib.redirect_stderr(io.StringIO()) as err, \
                 contextlib.redirect_stdout(io.StringIO()):
             try:
@@ -368,7 +371,7 @@ def test_promote_refuses_open_findings_before_git_or_greens():
         assert "feat#1" in err.getvalue() and "feat#2" in err.getvalue()
         assert "R-22" in err.getvalue() and "--fixes" in err.getvalue() and "finding-drop" in err.getvalue()
         git.assert_not_called()
-        greens.assert_not_called()
+        rows.assert_not_called()
 
 
 def test_promote_proceeds_after_fix_closed_or_dropped():
@@ -376,12 +379,22 @@ def test_promote_proceeds_after_fix_closed_or_dropped():
         team = make_team(Path(tmp))
         (team.dir / "findings").mkdir()
         path = team.dir / "findings" / "feat.json"
+        (team.dir / "validation-results.jsonl").write_text(json.dumps(
+            {"time": "now", "commit": "abc123", "result": "pass", "seconds": 1,
+             "tests": [{"name": "suite", "result": "pass", "seconds": 1}]}) + "\n")
         for state in ("closed", "dropped"):
             path.write_text(json.dumps([{"id": "feat#1", "state": state, "severity": 2}]))
-            with patch.object(cl, "Team", return_value=team), patch.object(cl, "git", return_value=SimpleNamespace(returncode=0)), \
-                    patch.object(cl, "out", return_value="main"), patch.object(cl, "greens", return_value=["abc123"]), \
-                    patch.object(cl, "stamp_docs", return_value=None), contextlib.redirect_stdout(io.StringIO()) as output:
-                cl.main([str(team.manifest), "promote", "abc123"])
+            def git(repo, *args, **kwargs):
+                return SimpleNamespace(returncode=1 if args[:2] == ("merge-base", "--is-ancestor")
+                                       and args[-1] == "main" else 0, stdout="", stderr="")
+            with patch.object(cl, "Team", return_value=team), patch.object(cl, "git", side_effect=git), \
+                    patch.object(cl, "out", return_value="main"), \
+                    patch.object(cl, "stamp_docs", return_value=None), contextlib.redirect_stdout(io.StringIO()) as output, \
+                    contextlib.redirect_stderr(io.StringIO()):
+                try:
+                    cl.main([str(team.manifest), "promote", "abc123"])
+                except SystemExit as exc:
+                    raise AssertionError(f"passing validation refused with finding {state}") from exc
             assert "promoted abc123 to main" in output.getvalue()
 
 

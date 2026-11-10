@@ -12,6 +12,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+# Restart markers and stage admissions live beside the queue; keep them out of the checkout.
+os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
+
 HOME = Path(__file__).resolve().parents[2]
 loader = importlib.machinery.SourceFileLoader("cl", str(HOME / "bin" / "codeteam-land"))
 spec = importlib.util.spec_from_loader("cl", loader)
@@ -43,24 +46,27 @@ def test_queue_skips_held_entries_and_needs_no_review() -> None:
         for filename, wo, hold in (("03-new.json", "new", False), ("01-held.json", "held", True),
                                    ("02-old.json", "old", False)):
             (directory / "queue" / filename).write_text(json.dumps({"wo": wo, "wos": [wo], "hold": hold}))
-        team = SimpleNamespace(dir=directory)
+        team = SimpleNamespace(dir=directory, repo=Path("repo"))
         with contextlib.ExitStack() as stack:
-            for name in ("prune_queue", "features_due", "results_watch", "clean_idle"):
+            for name in ("prune_queue", "features_due", "reviews_due", "clean_idle"):
                 stack.enter_context(patch.object(cl, name))
+            watch = stack.enter_context(patch.object(cl, "results_watch", create=True))
             stack.enter_context(patch.object(cl, "halted", return_value=False))
             stack.enter_context(patch.object(cl, "Lock", side_effect=lambda team: contextlib.nullcontext()))
             land = stack.enter_context(patch.object(cl, "land_entry"))
             cl.cmd_queue_run(team, SimpleNamespace(once=True))
             land.assert_called_once_with(team, directory / "queue" / "02-old.json")
+            watch.assert_not_called()
 
 
 def test_queue_runner_merges_one_entry_at_a_time_until_idle() -> None:
-    team = SimpleNamespace(c=lambda key, default: default)
+    team = SimpleNamespace(c=lambda key, default: default, dir=Path(tempfile.mkdtemp()), repo=Path("repo"))   # no restart marker
     first, second = Mock(), Mock()
     first.read_text.return_value = second.read_text.return_value = '{}'
     with contextlib.ExitStack() as stack:
-        for name in ("prune_queue", "features_due", "results_watch", "clean_idle"):
+        for name in ("prune_queue", "features_due", "reviews_due", "clean_idle"):
             stack.enter_context(patch.object(cl, name))
+        stack.enter_context(patch.object(cl, "results_watch", create=True))
         stack.enter_context(patch.object(cl, "halted", return_value=False))
         stack.enter_context(patch.object(cl, "Lock", side_effect=lambda team: contextlib.nullcontext()))
         stack.enter_context(patch.object(cl, "entries", side_effect=[[first, second], [second], []]))
@@ -129,17 +135,17 @@ def test_team_environment_does_not_inherit_test_time_limits() -> None:
 
 def test_alpha_suite_has_no_runtime_limit() -> None:
     with tempfile.TemporaryDirectory(prefix="land-alpha-unit-") as tmp:
-        team = SimpleNamespace(repo=Path("repo"), dir=Path(tmp), zones={})
+        team = SimpleNamespace(repo=Path("repo"), dir=Path(tmp), zones={}, cfg={})
         config = {"host": "alpha", "path": "clone", "suite": "tests", "toolchain": ["echo toolchain"]}
         with patch.object(cl, "git", return_value=SimpleNamespace(returncode=0)), \
                 patch.object(cl, "ensure_land_check", return_value=None, create=True), \
                 patch.object(cl, "toolchain_fp", return_value="fp"), \
                 patch.object(cl, "ssh", return_value=SimpleNamespace(stdout='{"hash":"hash","result":"pass"}')) as ssh:
-            result = cl.alpha_check(team, config, "hash")
+            result = cl.check_at(team, config, "hash", "validation")
         assert result["result"] == "pass"
         assert ssh.call_args.kwargs == {}
-        assert ssh.call_args.args[1] == ("cd clone && LAND_KEEP='' CODETEAM_TEST_GROUP=integration "
-                                         "~/bin/land-check hash tests 'echo toolchain' fp")
+        assert "CODETEAM_TEST_GROUP=validation" in ssh.call_args.args[1]
+        assert "~/bin/land-check hash tests 'echo toolchain' fp" in ssh.call_args.args[1]
 
 
 def test_hung_job_fails_even_with_a_success_exit() -> None:
@@ -389,10 +395,11 @@ def test_queue_runner_prunes_unchecked_entry_before_checked_entry() -> None:
         current = directory / "queue" / "02-new.json"
         current.write_text(json.dumps({"wos": ["new"], "wo": "new", "tip": "tip", "base": "base", "zones": []}))
         team = SimpleNamespace(dir=directory, wo_file=lambda wo: directory / "wo" / f"{wo}.json",
-                               c=lambda key, default=None: default, notify=Mock())
+                               c=lambda key, default=None: default, notify=Mock(), repo=Path("repo"))
         with contextlib.ExitStack() as stack:
-            for name in ("features_due", "results_watch", "clean_idle"):
+            for name in ("features_due", "reviews_due", "clean_idle"):
                 stack.enter_context(patch.object(cl, name))
+            stack.enter_context(patch.object(cl, "results_watch", create=True))
             stack.enter_context(patch.object(cl, "halted", return_value=False))
             stack.enter_context(patch.object(cl, "Lock", side_effect=lambda team: contextlib.nullcontext()))
             land = stack.enter_context(patch.object(cl, "land_entry"))
@@ -420,12 +427,13 @@ def test_prune_unchecked_entries_ignores_notification_failure() -> None:
 
 
 def test_queue_runner_polls_after_refused_entry() -> None:
-    team = SimpleNamespace(c=lambda key, default: default)
+    team = SimpleNamespace(c=lambda key, default: default, dir=Path(tempfile.mkdtemp()), repo=Path("repo"))   # no restart marker
     entry = Mock()
     entry.read_text.return_value = '{"wos": ["old"], "queued": "queued-time", "state": "waiting"}'
     with contextlib.ExitStack() as stack:
-        for name in ("prune_queue", "features_due", "results_watch", "clean_idle"):
+        for name in ("prune_queue", "features_due", "reviews_due", "clean_idle"):
             stack.enter_context(patch.object(cl, name))
+        stack.enter_context(patch.object(cl, "results_watch", create=True))
         stack.enter_context(patch.object(cl, "halted", return_value=False))
         stack.enter_context(patch.object(cl, "Lock", side_effect=lambda team: contextlib.nullcontext()))
         stack.enter_context(patch.object(cl, "entries", return_value=[entry]))
@@ -458,6 +466,8 @@ for test in (test_alpha_suite_has_no_runtime_limit, test_runner_waits_for_every_
              test_land_one_prunes_unchecked_entry_before_lookup,
              test_queue_runner_prunes_unchecked_entry_before_checked_entry,
              test_prune_unchecked_entries_ignores_notification_failure, test_queue_runner_polls_after_refused_entry):
+    if len(sys.argv) > 1 and test.__name__ not in sys.argv[1:]:
+        continue
     try:
         test()
         print(f"  PASS {test.__name__}")

@@ -31,8 +31,12 @@ def t(label, cond, detail=""):
 
 def land(*args, env=None):
     e = dict(os.environ)
-    # A landing starts alpha-run, whose land-check keeps its log under $HOME/land-check-logs: keep it here.
+    # Keep child processes' home-scoped logs and state inside the fixture.
     e["HOME"] = str(W / "home")
+    # That HOME has no .gitconfig, and git refuses even a conflicting merge without a committer identity.
+    for k, v in (("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@t"), ("GIT_COMMITTER_NAME", "t"),
+                 ("GIT_COMMITTER_EMAIL", "t@t")):
+        e.setdefault(k, v)
     e.update(env or {})
     e.pop("CODETEAM_SESSION", None) if not (env and "CODETEAM_SESSION" in env) else None
     return subprocess.run([LAND, str(W / "team.toml"), *args], capture_output=True, text=True, env=e)

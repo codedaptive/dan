@@ -12,6 +12,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, call, mock_open, patch
 
+# Restart markers and stage admissions live beside the queue; keep them out of the checkout.
+os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
+
 ROOT = Path(__file__).resolve().parents[2]
 loader = importlib.machinery.SourceFileLoader("cl_sets", str(ROOT / "bin" / "codeteam-land"))
 spec = importlib.util.spec_from_loader("cl_sets", loader)
@@ -177,17 +180,18 @@ class RepoIntegration(unittest.TestCase):
             self.assertEqual(cl.repo_integration_steps(tmp, "suite", "full", "/zt"),
                 [("integration tests (suite)", "/zt job submit --class full --wait 0 --key 'repo suite test-group=integration' -- sh -c 'rc=0; python3 suite/a.py || rc=1; sh suite/z.sh || rc=1; exit $rc'")])
 
-    def test_full_suite_repo_failure_sets_exit_and_integration_environment(self):
+    def test_validate_suite_repo_failure_sets_exit_and_validation_environment(self):
         obj = team()
-        with patch.object(cl, "compile_steps", return_value=[]), patch.object(cl, "zone_tests", return_value=[]), \
-                patch.object(cl, "repo_integration_steps", return_value=[("repo", "run")], create=True) as repo, \
+        with patch.object(cl, "compile_steps") as compile_steps, patch.object(cl, "zone_tests", return_value=[]), \
+                patch.object(cl, "repo_test_steps", return_value=[("repo", "run")]) as repo, \
                 patch.object(cl, "team_env", side_effect=lambda t, group: {"CODETEAM_TEST_GROUP": group}), \
-                patch.object(cl, "run_steps", side_effect=[(True, []), (True, []), (False, ["FAIL repo"])]) as run:
+                patch.object(cl, "run_steps", return_value=(False, ["FAIL repo"])) as run:
             with self.assertRaises(SystemExit) as exit_:
-                cl.cmd_full_suite(obj, None)
+                cl.cmd_validate_suite(obj, None)
         self.assertEqual(exit_.exception.code, 1)
-        self.assertEqual(run.call_args_list[-1].args[2], {"CODETEAM_TEST_GROUP": "integration"})
-        self.assertEqual(repo.call_args.args[1:3], ("tests/integration", "full"))
+        self.assertEqual(run.call_args.args[2], {"CODETEAM_TEST_GROUP": "validation"})
+        self.assertEqual(repo.call_args.args[1:4], ("tests/validation", "validation", "full"))
+        compile_steps.assert_not_called()
 
 
 class Sets(unittest.TestCase):

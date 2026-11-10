@@ -2,7 +2,7 @@
 """codeteam-watchdog: outside every loop, so a dead or stuck loop is seen (problem 15: on 11-04 a loop hung 4 h at an
 ssh prompt and the patrol, which runs inside the loop, saw nothing). Run by launchd every 5 minutes
 (`codeteam-watchdog install`). For each team that is up (team/v2/up, no team/v2/down, no team/HALTED): a loop heartbeat
-older than 10 minutes, or a landing queue runner (codeteam-land queue-run) that launchd shows as not running, is told
+older than 10 minutes, or a landing queue, recheck or validation runner that launchd shows as not running, is told
 to Bob once per episode (a herdr notice), and a missing loop is started again (codeteam2 ensure-loop)."""
 import json
 import os
@@ -213,6 +213,19 @@ def sweep_disk(teams=None, q=None, min_gb=None, idle_s=None, free=None):
     return done
 
 
+def runner_problems(stem: str, run=subprocess.run, uid: int | None = None) -> list[str]:
+    uid = os.getuid() if uid is None else uid
+    problems = []
+    for runner, problem in (("land", "landing queue runner not running"),
+                            ("recheck", "recheck runner not running"),
+                            ("validate", "validation runner not running")):
+        r = run(["launchctl", "print", f"gui/{uid}/com.bob.codeteam-{runner}.{stem}"],
+                capture_output=True, text=True)
+        if r.returncode or "state = running" not in r.stdout:
+            problems.append(problem)
+    return problems
+
+
 def check():
     try:
         state = json.loads(STATE.read_text())
@@ -236,10 +249,7 @@ def check():
             subprocess.run([str(HERE.parent / "v2" / "bin" / "codeteam2"), "ensure-loop", str(m)],
                            capture_output=True, timeout=120, env=dict(os.environ, HERDR_SESSION="codeteam"))
         if (cfg.get("land") or {}).get("enabled"):
-            r = subprocess.run(["launchctl", "print", f"gui/{os.getuid()}/com.bob.codeteam-land.{m.stem}"],
-                               capture_output=True, text=True)
-            if r.returncode or "state = running" not in r.stdout:
-                problems.append("landing queue runner not running")
+            problems.extend(runner_problems(m.stem))
         for p in problems:
             key = f"{m.stem}: {p.split(' ')[0]} {p.split(' ')[1]}"
             seen[key] = state.get(key, now)

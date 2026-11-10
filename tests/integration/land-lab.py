@@ -1,12 +1,11 @@
 #!/opt/homebrew/bin/python3 -u
 """codeteam-land for a lab team (mode = "lab": base is its integration, checked out in the base checkout) with the
-full suite in a local clone ([land.validate], no second machine). Nothing outside a temp folder is touched."""
+validation suite in a local clone ([land.validate], no second machine). Nothing outside a temp folder is touched."""
 import json
 import os
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
 
 LAND = str(Path(__file__).resolve().parents[2] / "bin" / "codeteam-land")
@@ -30,19 +29,14 @@ def t(label, cond, detail=""):
 
 def land(*args, env=None):
     e = {k: v for k, v in os.environ.items() if k != "CODETEAM_SESSION"}
-    # A landing starts alpha-run, whose land-check keeps its log under $HOME/land-check-logs: keep it here.
+    # The validation clone's land-check keeps its log under HOME; keep it inside the fixture.
     e["HOME"] = str(W / "home")
+    # That HOME has no .gitconfig, and git refuses even a conflicting merge without a committer identity.
+    for k, v in (("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@t"), ("GIT_COMMITTER_NAME", "t"),
+                 ("GIT_COMMITTER_EMAIL", "t@t")):
+        e.setdefault(k, v)
     e.update(env or {})
     return subprocess.run([LAND, str(W / "team.toml"), *args], capture_output=True, text=True, env=e)
-
-
-def wait_for(cond, secs=120):
-    end = time.time() + secs
-    while time.time() < end:
-        if cond():
-            return True
-        time.sleep(2)
-    return False
 
 
 REPO.mkdir()
@@ -90,11 +84,15 @@ t("the orchestrator's uncommitted edit in another file is kept", "not committed"
 t("a direct move of main is refused by the hook", sh("git -c user.email=t@t -c user.name=t commit -q --allow-empty -m x",
                                                       check=False).returncode != 0)
 
-print("== the local full suite")
-t("the landing's hash is checked in the local clone and comes back green",
-  wait_for(lambda: (ROOT / "land" / "results.jsonl").exists() and "pass" in (ROOT / "land" / "results.jsonl").read_text()))
-land("queue-run", "--once")
-t("green is recorded", (ROOT / "land" / "green").exists())
+print("== the local validation suite")
+r = land("reviewed", "w1", env={"CODETEAM_SESSION": "Kong"})
+assert r.returncode == 0, r.stdout + r.stderr
+r = land("validate-run", "--once")
+rows = [json.loads(line) for line in (ROOT / "land" / "validation-results.jsonl").read_text().splitlines()]
+t("the reviewed landing is checked in the local clone and passes", r.returncode == 0 and len(rows) == 1
+  and rows[0]["commit"] == sh("git rev-parse main").stdout.strip() and rows[0]["result"] == "pass", rows)
+t("the pass has a per-test validation result", rows[0]["tests"][0]["name"] == "suite"
+  and rows[0]["tests"][0]["result"] == "pass", rows)
 
 print("== migrate on a lab layout")
 r = land("migrate", "plan")
@@ -109,7 +107,8 @@ loader = importlib.machinery.SourceFileLoader("cl", LAND)
 spec = importlib.util.spec_from_loader("cl", loader); cl = importlib.util.module_from_spec(spec); loader.exec_module(cl)
 (W / "bare.toml").write_text(f'repo = "{REPO}"\nworktree_root = "{W / "t2"}"\n[[lanes]]\nname = "A"\npath = "A"\n[land]\nenabled = true\n')
 a = cl.alpha_cfg(cl.Team(str(W / "bare.toml"), create=False))
-t("enabled with no tier: a local clone running full-suite at class full", a and a.get("local") and "full-suite" in a["suite"], a)
+t("enabled with no tier: a local clone running validate-suite at class full", a and a.get("local")
+  and "validate-suite" in a["suite"] and a.get("steps") is True, a)
 
 print(f"\n{'all passed' if not fails else f'{fails} failed'}  ({W})")
 sys.exit(1 if fails else 0)
