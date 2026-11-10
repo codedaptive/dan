@@ -5,7 +5,8 @@ A zone receives other zones' work through integration. Current unit records sati
 non-docs-only sets compile, run repo unit tests, then run integration tests combined in the first work order tree
 before they queue. The runner lands one checked entry at a time, merging its members in order before moving
 integration once. Stage 7 restarts changed loops and requests runner exits between whole stage jobs when this
-program's own checkout is promoted; a build-queue program change sends a NOTE pending the S-55 ruling.
+program's own checkout is promoted. A pending build-queue restart holds new Stage 2, 4 and local 6 runs while
+admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, while Stage 4 and local 6 skip ticks.
 
   codeteam-land MANIFEST wo-cut ZONE WO          a work order tree from integration's tip (warm build clone)
   codeteam-land MANIFEST wo-pull WO              merge integration into the work order tree (exit 2: conflict)
@@ -15,6 +16,7 @@ program's own checkout is promoted; a build-queue program change sends a NOTE pe
   codeteam-land MANIFEST recheck-run [--once]    recheck overlapping landings in landing order
   codeteam-land MANIFEST validate-run [--once]   validate the newest reviewed commit, then run Stage 7 on a pass
   codeteam-land MANIFEST validate-suite          run every zone's and the repo's validation tests
+  codeteam-land MANIFEST handoff WO [WO2 ...]    retry Stage 5 hand-off for landed work orders without a record
   codeteam-land MANIFEST promote [HASH]          run Stage 7 now; defaults to the newest passing validation commit
   codeteam-land MANIFEST alpha-bisect HASH       find and confirm a bad landing with validation probes and report it
   codeteam-land MANIFEST land-one WO             merge one checked entry now
@@ -44,8 +46,10 @@ import threading
 import time
 import tomllib
 from pathlib import Path
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import contextmanager, nullcontext
+from itertools import count
 
 HERE = Path(__file__).resolve().parent
 # Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
@@ -936,12 +940,28 @@ def check_combined_members(team: Team, members: list[tuple[dict, bool]], base: s
 def cmd_land(team, a):
     """Stage 2: check each member's units, merge integration once, check the combined set and queue its own tips.
 
-    An all-docs set skips unit, compile and integration tests; duplicate ruling numbers are still checked.
+    A pending build-queue restart delays admission. All-docs sets skip tests but still check duplicate rulings.
     The first branch keeps only its own work and integration, not the other members' commits.
     """
     if a.untested:
         die("there is no --untested: the landing tool tests every landing")
     names = [a.wo, *(a.with_ or [])]
+    announced = False
+    while True:
+        try:
+            with stage_admit("Stage 2", f"check of {', '.join(names)}"):
+                check_and_queue(team, a, names)
+            return
+        except RestartPending:
+            if not announced:
+                print(f"waiting for build queue restart: {buildq_dir().parent / 'restart' / 'buildq.json'}",
+                      file=sys.stderr, flush=True)
+                announced = True
+            drive_buildq_restart(team)
+            time.sleep(float(team.c("poll_s", 15)))
+
+
+def check_and_queue(team: Team, a, names: list[str]) -> None:
     members = checked_members(team, names)
     base = out(team.repo, "rev-parse", team.integration)
     merge_checked_base(team, members[0][0], base, members[0][1])
@@ -1328,9 +1348,10 @@ def tag_wo(team, rec, feature, fixes):
         if not re.fullmatch(r"[A-Za-z0-9._-]+", feature):
             die(f"feature name {feature!r}: letters, digits, '.', '_' and '-' only")
         rec["feature"] = feature
-        fr = load_feature(team, feature)
-        fr["tagged"] = True
-        save_feature(team, fr)
+        with Lock(team):
+            fr = load_feature(team, feature)
+            fr["tagged"] = True
+            save_feature(team, fr)
     for fid in fixes or []:
         if not find_finding(team, fid):
             die(f"--fixes {fid}: no such finding (codeteam-land {team.manifest} findings)")
@@ -1380,9 +1401,22 @@ def no_review_reason(wo: str) -> str | None:
     return None
 
 
-def review_order(records: Iterable[dict]) -> list[dict]:
+def landing_order(rows: Iterable[dict]) -> dict[str, int]:
+    order = {}
+    position = 0
+    for row in rows:
+        if not row.get("hash") or not row.get("wos"):
+            continue
+        for wo in row["wos"]:
+            order[wo] = position
+            position += 1
+    return order
+
+
+def review_order(records: Iterable[dict], order: dict[str, int] | None = None) -> list[dict]:
+    order = order or {}
     return sorted((r for r in records if r["state"] == "pending"),
-                  key=lambda r: (r.get("landed_at") or r["handed"], r["seq"]))
+                  key=lambda r: (order.get(r["wo"], float("inf")), r.get("landed_at") or r["handed"], r["seq"]))
 
 
 def request_outstanding(request: dict | None, records: dict[str, dict]) -> bool:
@@ -1532,7 +1566,7 @@ def reviews_due(team: Team) -> list[str]:
         request = json.loads(p.read_text()) if p.exists() else None
         if request_outstanding(request, records):
             return []
-        pending = review_order(records.values())
+        pending = review_order(records.values(), landing_order(read_landing_rows(team)))
         if not pending:
             return []
         wos = [r["wo"] for r in pending]
@@ -1552,8 +1586,24 @@ def unreviewed_up_to(team: Team, commit: str) -> list[str]:
                                 settled=rechecks_settled(read_recheck(team)))
 
 
+def cmd_handoff(team: Team, a) -> None:
+    recs = []
+    for wo in a.wos:
+        rec = landed_rec(team, wo)
+        if rec is None:
+            die(f"{wo} has no landed record")
+        recs.append(rec)
+    with ReviewsLock(team):
+        records = review_records(team)
+        recs = [r for r in recs if r["wo"] not in records]
+    if not recs:
+        die("already handed to Stage 5")
+    hand_to_review(team, recs)
+    print(f"handed {', '.join(r['wo'] for r in recs)} to Stage 5 review")
+
+
 def after_landing(team, recs):
-    """Close fixed findings and hand off to Stage 5; if enabled, record features and start eligible rounds."""
+    """Close fixed findings; attempt Stage 5 hand-off and, if enabled, record features and start eligible rounds."""
     for r in recs:
         for fid in r.get("fixes") or []:
             update_finding(team, fid, state="closed", fixed_by=r["wo"], closed=now())
@@ -1561,8 +1611,10 @@ def after_landing(team, recs):
     try:
         hand_to_review(team, recs)
     except Exception as ex:
-        team.log({"time": now(), "wos": [r["wo"] for r in recs],
-                  "review_handoff_error": f"{type(ex).__name__}: {ex}"})
+        wos = [r["wo"] for r in recs]
+        retry = f"codeteam-land {team.manifest} handoff {' '.join(wos)}"
+        team.log({"time": now(), "wos": wos, "review_handoff_error": f"{type(ex).__name__}: {ex}", "retry": retry})
+        print(f"Stage 5 hand-off failed for {', '.join(wos)}: {ex}; re-run it: {retry}", file=sys.stderr)
     if not ra(team)["enabled"]:
         return
     for r in recs:
@@ -1573,6 +1625,11 @@ def after_landing(team, recs):
                              "review": "after"})
         save_feature(team, fr)
     features_due(team)
+
+
+def features_due_locked(team: Team, force: str | None = None) -> list:
+    with Lock(team):
+        return features_due(team, force=force)
 
 
 def features_due(team, force=None):
@@ -1783,12 +1840,13 @@ def cmd_wo_tag(team, a):
 
 
 def cmd_feature_done(team, a):
-    fr = load_feature(team, a.feature)
-    fr["done"] = True
-    fr["tagged"] = True
-    save_feature(team, fr)
+    with Lock(team):
+        fr = load_feature(team, a.feature)
+        fr["done"] = True
+        fr["tagged"] = True
+        save_feature(team, fr)
     left = open_tagged(team, a.feature)
-    started = [] if left else features_due(team, force=a.feature)
+    started = [] if left else features_due_locked(team, force=a.feature)
     print(f"feature {a.feature}: done" + (f"; review starts when {', '.join(left)} land" if left else
                                          "; review started" if started else "; nothing landed to review"))
 
@@ -1827,26 +1885,47 @@ def guard_reviewed(team: Team, name: str, guard: str) -> None:
         stage5 = is_stage5_record(json.loads(p.read_text())) if p.exists() else False
         if not stage5:
             cut_time = json.loads((team.dir / "reviews" / "cutover.json").read_text())["time"]
-    if not stage5:
-        fr = load_feature(team, name)
-        rnd = pre_cutover_round(fr, cut_time)
-        if rnd is not None:
-            rnd["reviewed"][guard] = now()
-            save_feature(team, fr)
-            docs_wo = kong_changelog(team, f"{name}-{rnd['n']}", rnd["wos"])
-            print(f"feature {name} round {rnd['n']}: reviewed by {guard}"
-                  + (f"; your changelog lines go in with {docs_wo}" if docs_wo else ""))
-            return
+    if not stage5 and close_precutover_review(team, name, guard, cut_time):
+        return
     row = record_stage5_review(team, name, guard)
-    # Changelog landing re-enters Stage 5, so no ReviewsLock may be held here.
-    docs_wo = kong_changelog(team, name, [name])
     reviews_due(team)
     msg = f"{name}: {row['state']} by {guard}"
     if row["findings"]:
         msg += f" ({', '.join(row['findings'])})"
-    if docs_wo:
-        msg += f"; your changelog lines go in with {docs_wo}"
-    print(msg)
+    print(msg + "; " + review_entry_notice(team, name))
+
+
+def close_precutover_review(team: Team, name: str, guard: str, cut_time: str) -> bool:
+    with Lock(team):
+        fr = load_feature(team, name)
+        rnd = pre_cutover_round(fr, cut_time)
+        if rnd is None:
+            return False
+        rnd["reviewed"][guard] = now()
+        save_feature(team, fr)
+        still_open = [f"round {r['n']}" for r in fr["rounds"] if guard not in r["reviewed"]]
+    # Queuing the changelog takes the landing lock itself.
+    docs_wo = kong_changelog(team, f"{name}-{rnd['n']}", rnd["wos"])
+    print(f"feature {name} round {rnd['n']}: reviewed by {guard}"
+          + (f"; still open: {', '.join(still_open)}" if still_open else "")
+          + (f"; your changelog lines go in with {docs_wo}" if docs_wo else ""))
+    return True
+
+
+def guard_ledger(team: Team) -> str | None:
+    guard = team.c("kong", team.m.get("guard", "Kong"))
+    return team.c("guard_ledger", None) or next(
+        (str(d) for d in (team.root / "exchange" / guard / "ledger", team.root / "design" / guard / "ledger") if d.exists()), None)
+
+
+def review_entry_notice(team: Team, wo: str) -> str:
+    ledger = guard_ledger(team)
+    if not ledger:
+        return "no guard ledger found"
+    if Path(os.path.expanduser(ledger), "changelog", f"{wo}.md").exists():
+        return "your changelog line is the entry when a promotion stamps its documents"
+    return (f"no changelog/{wo}.md in {ledger}: a promotion that stamps its documents uses "
+            "the work order's first commit subject")
 
 
 def cmd_reviewed(team, a):
@@ -1855,20 +1934,19 @@ def cmd_reviewed(team, a):
     if me == team.c("kong", team.m.get("guard", "Kong")):
         guard_reviewed(team, a.feature, me)
         return
-    fr = load_feature(team, a.feature)
-    if not fr["rounds"]:
-        die(f"feature {a.feature} has no review round")
-    rnd = fr["rounds"][-1]
-    rnd["reviewed"][me] = now()
-    save_feature(team, fr)
+    with Lock(team):
+        fr = load_feature(team, a.feature)
+        if not fr["rounds"]:
+            die(f"feature {a.feature} has no review round")
+        rnd = fr["rounds"][-1]
+        rnd["reviewed"][me] = now()
+        save_feature(team, fr)
     print(f"feature {a.feature} round {rnd['n']}: reviewed by {me}")
 
 
 def kong_changelog_edits(team: Team, wos: list[str]) -> list[tuple]:
     """Collect unlanded changelog lines from the guard's ledger and their docs-pass records."""
-    guard = team.c("kong", team.m.get("guard", "Kong"))
-    ledger = team.c("guard_ledger", None) or next(
-        (str(d) for d in (team.root / "exchange" / guard / "ledger", team.root / "design" / guard / "ledger") if d.exists()), None)
+    ledger = guard_ledger(team)
     if not ledger:
         return []
     edits = []
@@ -1894,7 +1972,7 @@ def apply_kong_lines(tree: Path, edits: list[tuple]) -> None:
 
 
 def kong_changelog(team, name, wos):
-    """Queue a docs work order for available Kong lines whose docs-pass entries can be updated."""
+    """For a pre-cut-over feature round, queue a docs work order for available Kong lines with docs-pass entries."""
     edits = kong_changelog_edits(team, wos)
     if not edits:
         return None
@@ -2569,9 +2647,7 @@ def stamp_docs(team, h, base):
             if v and top:
                 targets[f] = top
     today = dt.date.today().isoformat()
-    guard = team.c("kong", team.m.get("guard", "Kong"))
-    ledger = team.c("guard_ledger", None) or next(
-        (str(d) for d in (team.root / "exchange" / guard / "ledger", team.root / "design" / guard / "ledger") if d.exists()), None)
+    ledger = guard_ledger(team)
 
     def entry_of(r):
         k = Path(os.path.expanduser(ledger), "changelog", f"{r['wo']}.md") if ledger else None
@@ -2797,6 +2873,16 @@ def recheck_one(team: Team, row: dict) -> dict:
     return result
 
 
+def run_recheck_tick(team: Team, rec: dict) -> tuple | None:
+    try:
+        with stage_admit("Stage 4", f"recheck of {rec['wo']} at M {rec['M'][:10]}"):
+            started = time.time()
+            recheck_one(team, rec)
+    except RestartPending:
+        return None
+    return started, lambda: f"Stage 4 recheck of {rec['wo']} at M {rec['M'][:10]}"
+
+
 def cmd_recheck_run(team: Team, a) -> None:
     with (team.dir / "recheck-run.lock").open("w") as lock:
         try:
@@ -2807,7 +2893,6 @@ def cmd_recheck_run(team: Team, a) -> None:
         while True:
             if runner_restart(team, "recheck-run"):
                 return
-            index = None
             job = None
             if not halted(team):
                 rows = read_recheck(team)
@@ -2815,14 +2900,12 @@ def cmd_recheck_run(team: Team, a) -> None:
                 if index is not None:
                     if runner_restart(team, "recheck-run"):
                         return
-                    rec = rows[index]
-                    job = (time.time(), lambda: f"Stage 4 recheck of {rec['wo']} at M {rec['M'][:10]}")
-                    recheck_one(team, rec)
+                    job = run_recheck_tick(team, rows[index])
             if runner_restart(team, "recheck-run", job):
                 return
             if a.once:
                 return
-            if index is None:
+            if job is None:
                 time.sleep(int(team.c("poll_s", 15)))
 
 
@@ -2831,7 +2914,7 @@ def queue_maintenance(team: Team, once: bool, last_house: float, last_clean: flo
         last_house = time.time()
         prune_queue(team)
         try:
-            features_due(team)
+            features_due_locked(team)
         except Exception as ex:
             print(f"features_due: {type(ex).__name__}: {ex}", file=sys.stderr, flush=True)
         try:
@@ -2862,6 +2945,7 @@ def advance_queue(team: Team) -> bool:
 def cmd_queue_run(team, a):
     last_house = last_clean = 0
     while True:
+        drive_buildq_restart(team)
         if runner_restart(team, "queue-run"):
             return
         if halted(team):                 # a halted team lands nothing (Bob's halt stops the machinery too)
@@ -3408,6 +3492,18 @@ def promote_validated(team: Team, C: str, row: dict) -> None:
         print(f"Stage 7 refused at {C[:10]}: {ex}", file=sys.stderr)
 
 
+def run_validation_tick(team: Team, tier: dict, C: str) -> tuple[dict | None, tuple | None]:
+    try:
+        with (stage_admit("Stage 6", f"validation at {C[:10]}") if tier.get("local") else nullcontext()):
+            job = (time.time(), lambda: f"Stage 6 validation at {C[:10]}")
+            row = validate_one(team, tier, C)
+    except RestartPending:
+        return None, None
+    # A promotion's docs stamp may need Stage 2 admission, so release Stage 6 first.
+    promote_validated(team, C, row)
+    return row, job
+
+
 def cmd_validate_run(team: Team, a) -> dict | None:
     with (team.dir / "validate-run.lock").open("w") as lock:
         try:
@@ -3416,6 +3512,7 @@ def cmd_validate_run(team: Team, a) -> dict | None:
             print("a validation runner is already running")
             return None
         while True:
+            drive_buildq_restart(team)
             if runner_restart(team, "validate-run"):
                 return None
             row = None
@@ -3426,9 +3523,7 @@ def cmd_validate_run(team: Team, a) -> dict | None:
                 if tier and validate_due(validation_rows(team), C, time.time(), float(team.c("validate_retry_min", 60)) * 60):
                     if runner_restart(team, "validate-run"):
                         return None
-                    job = (time.time(), lambda: f"Stage 6 validation at {C[:10]}")
-                    row = validate_one(team, tier, C)
-                    promote_validated(team, C, row)
+                    row, job = run_validation_tick(team, tier, C)
             if runner_restart(team, "validate-run", job):
                 return row
             if a.once:
@@ -3575,6 +3670,134 @@ def stage7(team: Team, C: str) -> str:
     return C
 
 
+class RestartPending(Exception):
+    pass
+
+
+_stage_sequence = count()
+
+
+def buildq_dir() -> Path:
+    return Path(os.environ.get("CODETEAM_QUEUE_DIR") or HERE.parent / "run" / "queue")
+
+
+@contextmanager
+def restart_lock(qdir: Path) -> Iterator[Path]:
+    rdir = qdir.parent / "restart"
+    rdir.mkdir(parents=True, exist_ok=True)
+    with (rdir / ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield rdir
+
+
+@contextmanager
+def stage_admit(stage: str, name: str, qdir: Path | None = None) -> Iterator[None]:
+    with restart_lock(qdir if qdir is not None else buildq_dir()) as rdir:
+        if (rdir / "buildq.json").exists():
+            raise RestartPending
+        stages = rdir / "stages"
+        stages.mkdir(exist_ok=True)
+        path = stages / f"{os.getpid()}-{next(_stage_sequence)}.json"
+        path.write_text(json.dumps({"stage": stage, "name": name, "pid": os.getpid(), "started": now()}) + "\n")
+    # Admission protects the whole run; the flock protects only its check-and-write.
+    try:
+        yield
+    finally:
+        path.unlink(missing_ok=True)
+
+
+def stage_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def live_stages(rdir: Path, alive: Callable[[int], bool] = stage_alive) -> list[str]:
+    live = []
+    for path in sorted((rdir / "stages").glob("*.json")):
+        try:
+            row = json.loads(path.read_text())
+        except FileNotFoundError:
+            continue                    # A stage may finish during the scan.
+        if alive(row["pid"]):
+            live.append(f"{row['stage']} {row['name']}")
+        else:
+            path.unlink(missing_ok=True)
+    return live
+
+
+def landing_jobs_running(qdir: Path) -> list[str]:
+    jobs = []
+    for path in sorted(qdir.glob("*.json")):
+        if path.name.startswith("."):
+            continue
+        try:
+            row = json.loads(path.read_text())
+        except FileNotFoundError:
+            continue                    # The queue may retire a finished job during the scan.
+        if row.get("state") in ("queued", "running") and row.get("env", {}).get("CODETEAM_LANDING") == "1":
+            jobs.append(f"{row['ticket']} ({row['key']})")
+    return jobs
+
+
+def save_buildq_restart(rdir: Path, request: dict) -> None:
+    temporary = rdir / "buildq.tmp"
+    temporary.write_text(json.dumps(request) + "\n")
+    temporary.replace(rdir / "buildq.json")
+
+
+def request_buildq_restart(qdir: Path, tip: str, files: list[str]) -> None:
+    with restart_lock(qdir) as rdir:
+        save_buildq_restart(rdir, {"requested": now(), "requested_ts": time.time(), "tip": tip,
+                                  "files": files, "waited": []})
+
+
+def buildq_restart_step(team: Team, qdir: Path | None = None, kickstart: Callable | None = None,
+                       alive: Callable[[int], bool] = stage_alive) -> bool:
+    qdir = qdir if qdir is not None else buildq_dir()
+    if not (qdir.parent / "restart" / "buildq.json").exists():
+        return False
+    with restart_lock(qdir) as rdir:
+        path = rdir / "buildq.json"
+        if not path.exists():
+            return False
+        request = json.loads(path.read_text())
+        live = live_stages(rdir, alive) + landing_jobs_running(qdir)
+        request["waited"] = list(dict.fromkeys([*request["waited"], *live]))
+        save_buildq_restart(rdir, request)
+        if live:
+            return False
+        try:
+            if kickstart is None:
+                subprocess.run(["launchctl", "kickstart", "-k", f"gui/{os.getuid()}/com.bob.codeteam-buildq"], check=True)
+            else:
+                kickstart()
+        except (OSError, subprocess.CalledProcessError) as ex:
+            msg = f"Could not restart com.bob.codeteam-buildq at {request['tip'][:10]}: {ex}; restart it by hand"
+        else:
+            waited = (f"waited for: {', '.join(request['waited'])}" if request["waited"] else
+                      "it had no Stage 2, 4 or 6 job running")
+            msg = f"Restarted com.bob.codeteam-buildq for {team.m.get('base', 'main')} {request['tip'][:10]}; {waited}"
+        try:
+            team.notify(team.c("orchestrator", "orc"), "NOTE", msg)
+        finally:
+            path.unlink()
+        return True
+
+
+def drive_buildq_restart(team: Team) -> None:
+    if not own_checkout(team):
+        return
+    try:
+        buildq_restart_step(team)
+    except Exception as ex:
+        print(f"buildq_restart_step: {type(ex).__name__}: {ex}", file=sys.stderr, flush=True)
+
+
 def restart_targets(files: Iterable[str]) -> dict[str, bool]:
     files = set(files)
     return {"loops": "bin/codeteam" in files or any(path.startswith(("v2/codeteam2/", "v2/bin/")) for path in files),
@@ -3681,10 +3904,8 @@ def after_promote(team: Team, old: str, new: str) -> None:
         else:
             restart_loops(teams, new, processes)
     if targets["buildq"]:
-        changed = ", ".join(path for path in files if path in ("bin/codeteam-buildq", "share/codeteam_hang.py"))
-        team.notify(team.c("orchestrator", "orc"), "NOTE",
-                    f"The build queue's programs changed at {new[:10]} ({changed}); its Stage 7 restart waits for "
-                    "the S-55 ruling: restart it by hand when it has no Stage 2, 4 or 6 job running (S-54).")
+        request_buildq_restart(buildq_dir(), new, [path for path in files
+                                                 if path in ("bin/codeteam-buildq", "share/codeteam_hang.py")])
 
 
 def runner_restart(team: Team, command: str, job: tuple[float, Callable[[], str]] | None = None) -> bool:
@@ -4165,6 +4386,7 @@ def main(argv):
     p.add_argument("--json", action="store_true")
     p = sp.add_parser("finding-drop"); p.add_argument("id"); p.add_argument("--reason", required=True)
     p = sp.add_parser("reviewed"); p.add_argument("feature")
+    p = sp.add_parser("handoff"); p.add_argument("wos", nargs="+")
     p = sp.add_parser("first-time"); p.add_argument("--days", type=float); p.add_argument("--json", action="store_true")
     p.add_argument("--since")
     p = sp.add_parser("layers"); p.add_argument("--ref"); p.add_argument("--json", action="store_true")
@@ -4190,6 +4412,7 @@ def main(argv):
     {"wo-cut": cmd_wo_cut, "wo-pull": cmd_wo_pull, "land": cmd_land, "queue": cmd_queue,
      "queue-run": cmd_queue_run, "recheck-run": cmd_recheck_run, "land-one": cmd_land_one, "land-hold": cmd_land_hold, "land-next": cmd_land_next, "wo-tag": cmd_wo_tag, "feature-done": cmd_feature_done,
      "finding": cmd_finding, "findings": cmd_findings, "finding-drop": cmd_finding_drop, "reviewed": cmd_reviewed,
+     "handoff": cmd_handoff,
      "first-time": cmd_first_time, "layers": cmd_layers,
      "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire,
      "revert": cmd_revert, "install-hook": cmd_install_hook, "alpha-install": cmd_alpha_install,

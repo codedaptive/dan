@@ -31,6 +31,10 @@ def land(*args, env=None):
     e = {k: v for k, v in os.environ.items() if k != "CODETEAM_SESSION"}
     # The validation clone's land-check keeps its log under HOME; keep it inside the fixture.
     e["HOME"] = str(W / "home")
+    # That HOME has no .gitconfig, and git refuses even a conflicting merge without a committer identity.
+    for k, v in (("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@t"), ("GIT_COMMITTER_NAME", "t"),
+                 ("GIT_COMMITTER_EMAIL", "t@t")):
+        e.setdefault(k, v)
     e.update(env or {})
     return subprocess.run([LAND, str(W / "team.toml"), *args], capture_output=True, text=True, env=e)
 

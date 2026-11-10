@@ -12,6 +12,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+# Restart markers and stage admissions live beside the queue; keep them out of the checkout.
+os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
+
 HOME = Path(__file__).resolve().parents[2]
 loader = importlib.machinery.SourceFileLoader("cl", str(HOME / "bin" / "codeteam-land"))
 spec = importlib.util.spec_from_loader("cl", loader)
@@ -43,7 +46,7 @@ def test_queue_skips_held_entries_and_needs_no_review() -> None:
         for filename, wo, hold in (("03-new.json", "new", False), ("01-held.json", "held", True),
                                    ("02-old.json", "old", False)):
             (directory / "queue" / filename).write_text(json.dumps({"wo": wo, "wos": [wo], "hold": hold}))
-        team = SimpleNamespace(dir=directory)
+        team = SimpleNamespace(dir=directory, repo=Path("repo"))
         with contextlib.ExitStack() as stack:
             for name in ("prune_queue", "features_due", "reviews_due", "clean_idle"):
                 stack.enter_context(patch.object(cl, name))
@@ -57,7 +60,7 @@ def test_queue_skips_held_entries_and_needs_no_review() -> None:
 
 
 def test_queue_runner_merges_one_entry_at_a_time_until_idle() -> None:
-    team = SimpleNamespace(c=lambda key, default: default, dir=Path(tempfile.mkdtemp()))   # no restart marker
+    team = SimpleNamespace(c=lambda key, default: default, dir=Path(tempfile.mkdtemp()), repo=Path("repo"))   # no restart marker
     first, second = Mock(), Mock()
     first.read_text.return_value = second.read_text.return_value = '{}'
     with contextlib.ExitStack() as stack:
@@ -392,7 +395,7 @@ def test_queue_runner_prunes_unchecked_entry_before_checked_entry() -> None:
         current = directory / "queue" / "02-new.json"
         current.write_text(json.dumps({"wos": ["new"], "wo": "new", "tip": "tip", "base": "base", "zones": []}))
         team = SimpleNamespace(dir=directory, wo_file=lambda wo: directory / "wo" / f"{wo}.json",
-                               c=lambda key, default=None: default, notify=Mock())
+                               c=lambda key, default=None: default, notify=Mock(), repo=Path("repo"))
         with contextlib.ExitStack() as stack:
             for name in ("features_due", "reviews_due", "clean_idle"):
                 stack.enter_context(patch.object(cl, name))
@@ -424,7 +427,7 @@ def test_prune_unchecked_entries_ignores_notification_failure() -> None:
 
 
 def test_queue_runner_polls_after_refused_entry() -> None:
-    team = SimpleNamespace(c=lambda key, default: default, dir=Path(tempfile.mkdtemp()))   # no restart marker
+    team = SimpleNamespace(c=lambda key, default: default, dir=Path(tempfile.mkdtemp()), repo=Path("repo"))   # no restart marker
     entry = Mock()
     entry.read_text.return_value = '{"wos": ["old"], "queued": "queued-time", "state": "waiting"}'
     with contextlib.ExitStack() as stack:

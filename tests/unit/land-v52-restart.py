@@ -5,6 +5,7 @@ import importlib.machinery
 import importlib.util
 import io
 import json
+import os
 import signal
 import subprocess
 import sys
@@ -12,6 +13,9 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
+
+# Restart markers and stage admissions live beside the queue; keep them out of the checkout.
+os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
 
 ROOT = Path(__file__).resolve().parents[2]
 loader = importlib.machinery.SourceFileLoader("cl_restart", str(ROOT / "bin" / "codeteam-land"))
@@ -194,21 +198,22 @@ def test_request_runner_restarts_marks_only_runners_with_plists():
         uninstalled.notify.assert_not_called()
 
 
-def test_after_promote_buildq_only_posts_held_note():
+def test_after_promote_buildq_requests_restart():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         team = team_at(root)
-        with patch.object(cl, "HERE", team.repo / "bin"), \
-                patch.object(cl, "out", return_value="bin/codeteam-buildq\nshare/codeteam_hang.py\n"), \
+        with patch.dict(os.environ, {"CODETEAM_QUEUE_DIR": str(root / "queue")}), \
+                patch.object(cl, "HERE", team.repo / "bin"), \
+                patch.object(cl, "out", return_value="share/codeteam_hang.py\n"), \
                 patch.object(cl.subprocess, "run") as run, patch.object(cl.os, "kill") as kill, \
                 patch.object(cl, "spawn") as spawn:
             cl.after_promote(team, OLD, TIP)
-        assert team.notify.call_count == 1
-        to, kind, text = team.notify.call_args.args
-        assert to == "Skippy" and kind == "NOTE"
-        assert all(part in text for part in ("0123456789", "bin/codeteam-buildq", "share/codeteam_hang.py", "S-55", "restart"))
-        assert "ruling" in text and "Stage 2" in text and "4" in text and "6" in text
-        assert not (team.dir / "restart").exists() and not run.called and not kill.called and not spawn.called
+        path = root / "restart" / "buildq.json"
+        assert path.exists(), "build queue restart marker not written"
+        data = json.loads(path.read_text())
+        assert data["tip"] == TIP and data["files"] == ["share/codeteam_hang.py"] and data["waited"] == []
+        assert not any("restart it by hand" in str(c) for c in team.notify.call_args_list)
+        assert not run.called and not kill.called and not spawn.called
 
 
 def test_after_promote_restarts_only_running_loop_and_posts():

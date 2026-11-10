@@ -15,6 +15,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
+# Restart markers and stage admissions live beside the queue; keep them out of the checkout.
+os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
+
 ROOT = Path(__file__).resolve().parents[2]
 loader = importlib.machinery.SourceFileLoader("cl_recheck", str(ROOT / "bin" / "codeteam-land"))
 spec = importlib.util.spec_from_loader(loader.name, loader)
@@ -391,7 +394,7 @@ def test_recheck_runner_halted_does_not_process_pending():
 def test_recheck_runner_once_and_empty():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
-        rows = [{"M": "first"}, {"M": "second"}]
+        rows = [{"wo": "w1", "M": "first"}, {"wo": "w2", "M": "second"}]
         with patch.object(cl, "halted", return_value=False), patch.object(cl, "read_recheck", return_value=rows, create=True), \
                 patch.object(cl, "recheck_one", create=True) as one:
             cl.cmd_recheck_run(team, SimpleNamespace(once=True))
