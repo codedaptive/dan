@@ -2,7 +2,7 @@
 """codeteam-land: work order queue, landing checks and review after landing.
 
 A zone receives other zones' work through integration. Current unit records satisfy the unit check;
-integration tests run with each set combined in its first work order tree before it queues. The runner lands
+non-docs-only sets run integration tests combined in the first work order tree before they queue. The runner lands
 one checked entry at a time, merging its members in order before moving integration once.
 
   codeteam-land MANIFEST wo-cut ZONE WO          a work order tree from integration's tip (warm build clone)
@@ -663,8 +663,8 @@ def prune_queue(team):
     """Try to remove landed-only entries and set aside entries with missing records or unchecked tips.
     A copy left when land-next renames an entry during landing can otherwise stop queue-run on every pass.
     Try to notify the orchestrator about missing records and send one note for unchecked entries moved aside.
-    If an unchecked entry cannot be moved, the queue stops behind it: queue-run takes the oldest unheld entry,
-    land_entry refuses it, and every pass takes the same entry again."""
+    If an unchecked entry cannot be moved and is the oldest unheld entry, queue-run refuses it on every pass;
+    the queue stops behind it until it is moved, held, or corrected."""
     unchecked = []
     for p in entries(team):
         unchecked.extend(prune_entry(team, p))
@@ -766,6 +766,7 @@ def zone_check_steps(zone_dirs: dict[str, list[str]], zones: Iterable[str], zone
             if folder in emitted:
                 continue
             emitted.add(folder)
+            # Enable checks despite team_env's test default and pin the command so inherited values cannot select it.
             steps.append((f"compile {zone} ({folder})",
                           f"ZONE_CHECK=1 ZONE_CHECK_CMD={shlex.quote(check_cmd)} "
                           f"{shlex.quote(zone_tool)} check {shlex.quote(folder)}"))
@@ -954,8 +955,8 @@ def cmd_land_hold(team, a):
 
 
 def cmd_land_cancel(team, a):
-    """Take a waiting entry out of the queue. Under the lock, so never out from under a running landing. Its
-    work order stays, unlanded; its zone is told."""
+    """Take a waiting entry out of the queue under the lock, not from under a running landing.
+    Its work orders stay unlanded; each member's zone is told."""
     with Lock(team):
         p = entry_path(team, a.wo) or die(f"{a.wo} is not queued")
         e = json.loads(p.read_text())
@@ -1926,8 +1927,8 @@ def halted(team):
 
 
 def cmd_full_suite(team, a):
-    """The whole suite in the current tree: compile every zone and run repo gates, then every zone's unit tests
-    and the repo integration tests (class `full`). The default full-suite tier for a team without alphallm."""
+    """Run configured compile steps and repo gates, then every zone's unit tests and repo integration tests
+    (class `full`), each batch only if the previous one passed. The default tier without alphallm."""
     tree = Path.cwd()
     ok, lines = run_steps(tree, compile_steps(team, tree, sorted(team.zones)), team_env(team, "unit"), concurrent=False)
     if ok:
@@ -2399,7 +2400,7 @@ def apply_recheck_findings(team: Team, row: dict, rec: dict, tests: list[dict], 
 
 def recheck_one(team: Team, row: dict) -> dict:
     """Recheck the set at its final landing commit, route findings through its first member, and hand every member
-    to review together. The listed zones and repo integration tests run against this fixed commit.
+    to review together. If compilation passes, run the listed zones' and repo integration tests at that commit.
     """
     tree = itest_checkout(team, row["M"])
     compile, tests = recheck_steps(team, tree, row["zones"])
