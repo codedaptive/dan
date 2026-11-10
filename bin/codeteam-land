@@ -1125,8 +1125,8 @@ def records_pass(text):
 
 
 def step_outcome(rc: int, text: str) -> str:
-    # Nested zone-tool stderr leaks into the outer output (zone/tests/zone-test-enospc.sh case 5), so only the
-    # outer zone-tool's last verdict counts, not an earlier nested HUNG.
+    # Nested zone-tool stderr can leak into the output, so use the last recognized verdict as the outer
+    # verdict rather than treating an earlier nested HUNG as decisive.
     last_verdict = None
     for line in text.splitlines():
         verdict = re.match(r"zone-test: (HUNG(?=$|:| \()|(?:PASS|FAIL)(?=$|[ :(]))", line.strip())
@@ -2443,7 +2443,7 @@ def complete_recheck(team: Team, row: dict, when: str) -> None:
 def recheck_one(team: Team, row: dict) -> dict:
     """Recheck the set at its final landing commit and route findings through its first member. If compilation
     passes, run the listed zones' and repo integration tests. Record and notify a checkout failure without test
-    findings; either path completes the row and hands every member to review together (Stage 4 step 6).
+    findings; either path attempts to complete the row and hand every member to review together.
     """
     try:
         tree = itest_checkout(team, row["M"])
@@ -2698,13 +2698,15 @@ def run_land_check(team: Team, a: dict, h: str) -> dict:
     """Run the installed land-check and decode its final result line."""
     suite = a["suite"].replace("{zones}", " ".join(shlex.quote(d) for ds in team.zones.values() for d in ds))
     keep = " ".join(a.get("keep", []))
-    # The suite chooses its groups; this enables tests that skip themselves outside integration without imposing GROUP.
+    # The full run is where integration tests run; enable tests that skip outside integration so they are not
+    # missed, while leaving GROUP to the suite to choose its groups.
     cmd = (f"cd {a['path']} && LAND_KEEP={shlex.quote(keep)} CODETEAM_TEST_GROUP=integration "
            f"~/bin/land-check {h} {shlex.quote(suite)} "
            f"{shlex.quote(toolchain_cmd(a))} {toolchain_fp(a)}")
     if a.get("local"):
         cmd = cmd.replace("~/bin/land-check", "sh .git/land-check", 1)
-        # Share one local full-suite slot across teams so validation does not contend with other full suites.
+        # Share one local full-suite slot across teams: concurrent suites can make timing tests fail and
+        # consume the machine needed by leads and gates.
         lockf = HERE.parent / "run" / "full-suite-local.lock"
         lockf.parent.mkdir(parents=True, exist_ok=True)
         with open(lockf, "a") as lk:
@@ -2720,7 +2722,7 @@ def run_land_check(team: Team, a: dict, h: str) -> dict:
 
 
 def alpha_check(team, a, h):
-    """Ensure today's land-check runs the full suite for hash h; append the result dict to results.jsonl."""
+    """Push h, ensure land-check is current, and run the configured suite; record failures or the result in results.jsonl."""
     dest = a["path"] if a.get("local") else f"{a['host']}:{a['path']}"
     # --no-verify: a transport to codeteam's own check clone, not a push of the product (its pre-push gates and LFS
     # upload are for GitHub).
