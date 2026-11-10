@@ -5,7 +5,8 @@
 # 2. BROKEN is not cached: a second run increments the external counter.
 # 3. An ordinary FAIL is cached: the second run leaves the counter unchanged.
 # 4. A signature before 200 filler lines is still detected.
-# 5. HUNG takes precedence over an ENOSPC signature (integration-only, D281: waits on a real clock).
+# 5. HUNG takes precedence over an ENOSPC signature; its stderr marker is captured and checked.
+#    Integration only (D281: real clock).
 # 6. Exit 0 takes precedence over an ENOSPC signature.
 # 7. A signature after a 300-character prefix survives the reason's 200-character cap.
 # 8. A signature after 300 'İ' (which lowercase to two code points each) and before
@@ -103,10 +104,12 @@ if [ "$rc" -eq 1 ] && [ -z "$errors" ]; then ok "4 early signature"; else bad "4
 # Run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/zone-test-enospc.sh.
 if [ "${CODETEAM_TEST_GROUP:-unit}" = integration ]; then
 # 5. A silent sleeping child exercises HUNG precedence over the already-printed signature.
+# Capture stderr: codeteam-land would interpret the nested HUNG marker as this step hanging.
 out="$(cd "$repo" && env -i PATH=/opt/homebrew/bin:/usr/bin:/bin HOME="$tmp" CODETEAM_HANG_WINDOW=1 \
-  "$here/bin/zone-tool" test --cached --key hung -- sh -c 'echo No space left on device; sleep 30')"
+  "$here/bin/zone-tool" test --cached --key hung -- sh -c 'echo No space left on device; sleep 30' 2>&1)"
 rc=$?
 errors="$(record_check hung HUNG)"
+printf '%s\n' "$out" | grep -q '^zone-test: HUNG: ' || errors="$errors; captured output lacks HUNG marker"
 if [ "$rc" -ne 0 ] && [ -z "$errors" ]; then ok "5 HUNG wins over an out-of-space signature"; else bad "5 HUNG wins over an out-of-space signature" "exit $rc; $errors"; fi
 else
   echo "skip 5 HUNG wins over an out-of-space signature: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/zone-test-enospc.sh"
