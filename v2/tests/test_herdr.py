@@ -19,26 +19,44 @@ from codeteam2 import herdr  # noqa: E402
 
 
 class FakeCommands:
-    def __init__(self, statuses=(), print_stdout="", bootstrap_returncode=0):
+    def __init__(self, statuses=(), print_stdout="", loaded_after_bootout=0, bootstrap_returncodes=()):
         self.statuses = deque(statuses)
         self.print_stdout = print_stdout
-        self.bootstrap_returncode = bootstrap_returncode
+        self.loaded_after_bootout = loaded_after_bootout
+        self.remaining_loaded = None
+        self.booted_out = False
+        self.bootstrap_returncodes = deque(bootstrap_returncodes)
+        self.bootstrap_attempts = 0
         self.calls = []
+        self.print_kwargs = []
+        self.events = []
         self.status_called = threading.Event()
         self.running = threading.Event()
 
     def __call__(self, argv, **kwargs):
         self.calls.append(list(argv))
+        self.events.append(list(argv))
         if argv == [herdr.HERDR_BIN, "status", "server"]:
             self.status_called.set()
             running = self.statuses.popleft() if self.statuses else self.running.is_set()
             return subprocess.CompletedProcess(argv, 0, "status: running" if running else "status: stopped", "")
         if argv[:2] == ["launchctl", "print"]:
+            self.print_kwargs.append(kwargs)
+            if self.booted_out and self.remaining_loaded == 0:
+                return subprocess.CompletedProcess(argv, 113, "", "Could not find service")
+            if self.booted_out and self.remaining_loaded is not None:
+                self.remaining_loaded -= 1
             return subprocess.CompletedProcess(argv, 0, self.print_stdout, "")
         if argv[:2] == ["launchctl", "bootout"]:
+            self.booted_out = True
+            self.remaining_loaded = self.loaded_after_bootout
             return subprocess.CompletedProcess(argv, 0, "", "")
         if argv[:2] == ["launchctl", "bootstrap"]:
-            return subprocess.CompletedProcess(argv, self.bootstrap_returncode, "", "bootstrap failed")
+            self.bootstrap_attempts += 1
+            rc = self.bootstrap_returncodes.popleft() if self.bootstrap_returncodes else 0
+            if rc == 0:
+                self.booted_out = False
+            return subprocess.CompletedProcess(argv, rc, "", f" bootstrap failure {self.bootstrap_attempts} \n")
         raise AssertionError(f"unexpected subprocess: {argv!r}")
 
     @property
@@ -60,6 +78,7 @@ class TestHerdrLaunchd(unittest.TestCase):
         patch.object(herdr.subprocess, "run", side_effect=self.commands).start()
         patch.object(herdr.subprocess, "Popen", side_effect=AssertionError("Popen must not be called")).start()
         self.sleep = patch.object(herdr.time, "sleep").start()
+        self.sleep.side_effect = lambda seconds: self.commands.events.append(call(seconds))
         patch.dict(os.environ, {"HERDR_SOCKET_PATH": "/tmp/must-not-leak"}).start()
         self.client = herdr.Herdr("a_b")
 
@@ -69,6 +88,7 @@ class TestHerdrLaunchd(unittest.TestCase):
         self.assertEqual(self.commands.launchctl_calls, [
             ["launchctl", "print", self.target],
             ["launchctl", "bootout", self.target],
+            ["launchctl", "print", self.target],
             ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(self.plist)],
         ])
         with self.plist.open("rb") as stream:
@@ -145,6 +165,7 @@ class TestHerdrLaunchd(unittest.TestCase):
         one_launch = [
             ["launchctl", "print", self.target],
             ["launchctl", "bootout", self.target],
+            ["launchctl", "print", self.target],
             ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(self.plist)],
         ]
         self.assertEqual(self.commands.launchctl_calls, one_launch * 2)
@@ -157,13 +178,91 @@ class TestHerdrLaunchd(unittest.TestCase):
         self.assertEqual(self.sleep.call_args_list, [call(0.2), call(0.2)])
 
     def test_bootstrap_failure_raises_server_start(self):
-        self.commands.bootstrap_returncode = 5
+        self.commands.bootstrap_returncodes.extend([5, 5])
         with self.assertRaises(herdr.HerdrError) as raised:
             self.client.ensure_server()
         self.assertEqual(raised.exception.code, "server_start")
-        self.assertEqual(self.commands.launchctl_calls[-1],
-                         ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(self.plist)])
-        self.sleep.assert_not_called()
+        self.assertEqual(self.commands.launchctl_calls[-2:], [
+            ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(self.plist)],
+            ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(self.plist)],
+        ])
+        self.assertEqual(self.sleep.call_args_list, [call(2.0)])
+
+    def test_bootout_gone_at_once(self):
+        self.commands.statuses.extend([False, False, True])
+        self.assertTrue(self.client.ensure_server())
+        self.assertEqual(self.commands.launchctl_calls, [
+            ["launchctl", "print", self.target],
+            ["launchctl", "bootout", self.target],
+            ["launchctl", "print", self.target],
+            ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(self.plist)],
+        ])
+        self.assertEqual(self.sleep.call_args_list, [call(0.2)])
+        self.assertEqual(self.commands.print_kwargs, [
+            {"capture_output": True, "text": True, "timeout": 15},
+            {"capture_output": True, "text": True, "timeout": 15},
+        ])
+
+    def test_bootout_lingers_then_goes(self):
+        self.commands.loaded_after_bootout = 3
+        self.commands.statuses.extend([False, False, True])
+        self.assertTrue(self.client.ensure_server())
+        self.assertEqual(self.commands.launchctl_calls, [
+            ["launchctl", "print", self.target],
+            ["launchctl", "bootout", self.target],
+            ["launchctl", "print", self.target],
+            ["launchctl", "print", self.target],
+            ["launchctl", "print", self.target],
+            ["launchctl", "print", self.target],
+            ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(self.plist)],
+        ])
+        self.assertEqual(self.commands.events[4:12], [
+            ["launchctl", "print", self.target], call(0.2),
+            ["launchctl", "print", self.target], call(0.2),
+            ["launchctl", "print", self.target], call(0.2),
+            ["launchctl", "print", self.target],
+            ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(self.plist)],
+        ])
+        self.assertEqual(self.sleep.call_args_list, [call(0.2)] * 4)
+
+    def test_bootout_never_unloads_at_bound(self):
+        self.commands.loaded_after_bootout = None
+        with self.assertRaises(herdr.HerdrError) as raised:
+            self.client.ensure_server()
+        self.assertEqual(self.commands.launchctl_calls.count(["launchctl", "print", self.target]), 101)
+        self.assertEqual(self.sleep.call_args_list, [call(0.2)] * 99)
+        self.assertFalse(any(argv[:2] == ["launchctl", "bootstrap"] for argv in self.commands.calls))
+        self.assertEqual(raised.exception.code, "server_start")
+        self.assertIn("still loaded", raised.exception.message)
+        self.assertFalse(self.plist.exists())
+        self.assertEqual(self.commands.calls.count([herdr.HERDR_BIN, "status", "server"]), 2)
+
+    def test_bootstrap_retry_succeeds(self):
+        self.commands.bootstrap_returncodes.extend([5, 0])
+        self.commands.statuses.extend([False, False, True])
+        try:
+            started = self.client.ensure_server()
+        except herdr.HerdrError:
+            started = False
+        bootstrap = ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(self.plist)]
+        self.assertEqual(self.commands.launchctl_calls.count(bootstrap), 2)
+        self.assertTrue(started)
+        self.assertEqual(self.sleep.call_args_list, [call(2.0), call(0.2)])
+        first = self.commands.events.index(bootstrap)
+        self.assertEqual(self.commands.events[first:first + 5], [
+            bootstrap, call(2.0), bootstrap, call(0.2), [herdr.HERDR_BIN, "status", "server"],
+        ])
+
+    def test_bootstrap_retry_failure_reports_second_stderr(self):
+        self.commands.bootstrap_returncodes.extend([5, 7])
+        with self.assertRaises(herdr.HerdrError) as raised:
+            self.client.ensure_server()
+        self.assertEqual(raised.exception.message, "bootstrap failure 2")
+        self.assertEqual(raised.exception.code, "server_start")
+        self.assertEqual(self.commands.launchctl_calls.count(
+            ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(self.plist)]), 2)
+        self.assertEqual(self.sleep.call_args_list, [call(2.0)])
+        self.assertEqual(self.commands.calls.count([herdr.HERDR_BIN, "status", "server"]), 2)
 
     def test_timeout_after_fifty_polls(self):
         with self.assertRaises(herdr.HerdrError) as raised:
