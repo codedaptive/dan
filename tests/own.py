@@ -1,15 +1,14 @@
 #!/opt/homebrew/bin/python3 -u
-"""Check the command rule's cases and pinning to /usr/bin/ssh through command() and a fake libc.
-A harness that rebinds own.SSH checks a stub's status, stdio, TERM forwarding and timeout; other checks cover
-refusals and codeteam-land's use of the wrapper. The network effect was measured in a launchd job (decision 305)."""
+"""Check the command rule's cases and pinning to /usr/bin/ssh through command() and a fake libc; other checks cover
+refusals and codeteam-land's use of the wrapper. The checks that start real processes (status, stdio, TERM forwarding,
+the time limit) are in the integration group: tests/integration/test_own_e2e.py. The network effect was measured in a
+launchd job (decision 305)."""
 import contextlib
 import importlib.machinery
 import importlib.util
 import io
 import os
-import shlex
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
@@ -178,44 +177,8 @@ esac
         t("fallback executes absolute ssh without PATH", execute.call_args_list == [(("/usr/bin/ssh", ["/usr/bin/ssh", "h"]), {})]
           and not search.called, (execute.call_args_list, search.call_args_list))
 
-    harness = """import importlib.machinery, importlib.util, sys
-loader = importlib.machinery.SourceFileLoader('own', %r)
-spec = importlib.util.spec_from_loader('own', loader)
-own = importlib.util.module_from_spec(spec)
-loader.exec_module(own)
-own.SSH = sys.argv[1]
-sys.exit(own.main(sys.argv[2:]))
-""" % OWN
-    r = subprocess.run([sys.executable, "-c", harness, str(stub), "ssh", "stdio"], input="in\n", capture_output=True, text=True, env=stubenv)
-    t("the command's status, stdin, stdout and stderr pass through", (r.returncode, r.stdout, r.stderr) == (7, "in\n", "err\n"), r)
-    r = subprocess.run([sys.executable, "-c", harness, str(stub), str(stub), "stdio"], input="in\n", capture_output=True, text=True, env=stubenv)
-    t("an absolute ssh path passes status and stdio through", (r.returncode, r.stdout, r.stderr) == (7, "in\n", "err\n"), r)
-    r = subprocess.run([sys.executable, "-c", harness, "/no/such/dir/ssh", "ssh"], capture_output=True, text=True, env=stubenv)
-    t("a command that cannot start is exit 127 with its name", r.returncode == 127 and "/no/such/dir/ssh" in r.stderr, r)
-    r = subprocess.run([OWN, "/no/such/dir/ssh"], capture_output=True, text=True, env=stubenv)
-    t("a non-approved missing ssh path is refused", r.returncode == 2 and "/no/such/dir/ssh" in r.stderr, r)
-    p = subprocess.Popen([sys.executable, "-c", harness, str(stub), "ssh", "term"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=stubenv)
-    try:
-        t("the ssh stub is ready for TERM", p.stdout.readline() == "ready\n")
-        p.send_signal(signal.SIGTERM)
-        t("TERM is passed on to the command", p.wait(timeout=10) == 3, p.returncode)
-    finally:
-        if p.poll() is None:
-            p.terminate()
-            p.wait(timeout=10)
-        p.stdout.close()
-        p.stderr.close()
-    r = subprocess.run([sys.executable, "-c", harness, str(stub), "/usr/bin/timeout", "1", "ssh", "timeout"], capture_output=True, env=stubenv)
-    t("a time limit inside it ends the command (exit 124)", r.returncode == 124, r.returncode)
-
-    marker = stubdir / "marker"
-    touch = f"touch {shlex.quote(str(marker))}"
-    for argv, name in ((["/bin/sh", "-c", touch], "/bin/sh"),
-                       (["/usr/bin/timeout", "5", "/bin/sh", "-c", touch], "/bin/sh"),
-                       (["/usr/bin/timeout"], "/usr/bin/timeout")):
-        r = subprocess.run([OWN, *argv], capture_output=True, text=True, env=stubenv)
-        t(f"refuses {argv!r} without starting it",
-          r.returncode == 2 and name in r.stderr and not marker.exists(), r)
+    # The checks that start real processes (the stub harness: stdio, a command that cannot start, TERM, the time
+    # limit; and the refusals run as a real process) are integration tests: tests/integration/test_own_e2e.py.
 finally:
     shutil.rmtree(stubdir)
 
