@@ -53,7 +53,7 @@ from functools import cache
 from itertools import count
 
 HERE = Path(__file__).resolve().parent
-# Import the shared module next to this script, not one from the working directory.
+# Prefer this checkout's shared module over one in the working directory.
 sys.path.insert(0, str(HERE.parent / "share"))
 import codeteam_launchd
 
