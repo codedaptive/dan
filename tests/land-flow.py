@@ -169,11 +169,10 @@ land("land", "s1"); kong("s1"); land("land-next", "s1")
 r = land("land-one", "s1")
 reviews_before = (W / "notify.log").read_text().count("Landing review s3")
 land("queue-run", "--once")
-t("integration moved on a file s3 touches: Kong re-reviews it, it waits", "s3" in land("queue").stdout and
-  (W / "notify.log").read_text().count("Landing review s3") == reviews_before + 1, land("queue").stdout)
-t("Kong's verdict stands for s2, whose files did not move: it landed", integ("A/value") == "11")
-kong("s3"); land("queue-run", "--once")
-t("after the re-review, s3 lands on top of s1", integ("C/notes").splitlines() == ["one-changed", "2", "3", "4", "five-changed"])
+t("integration moved on a file s3 touches: Kong's verdict stands, no second review is asked",
+  (W / "notify.log").read_text().count("Landing review s3") == reviews_before, land("queue").stdout)
+t("Kong's verdict stands for s2 too: it landed", integ("A/value") == "11")
+t("s3 lands on top of s1 in the same pass", integ("C/notes").splitlines() == ["one-changed", "2", "3", "4", "five-changed"])
 
 print("== Kong down, --with, hook, revert")
 cut("B", "d1"); edit("d1", "B/value", "14"); land("land", "d1")
