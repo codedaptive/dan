@@ -1,7 +1,8 @@
 """Integration (D281): bin/codeteam-own with real processes. A harness rebinds own.SSH to a stub ssh script, so the
 wrapper's real posix_spawn (or exec fallback) starts it: status and stdio pass through, a command that cannot start is
 exit 127, TERM reaches the command, /usr/bin/timeout inside it ends the command, and a refused command never starts.
-Joins: codeteam-own's main(), the macOS spawn call, /usr/bin/timeout and a child process. Moved from tests/own.py.
+Joins: codeteam-own's main(), the macOS spawn call, /usr/bin/timeout and a child process. Moved out of tests/own.py,
+whose unit cases are now tests/unit/own.py.
 Skipped unless CODETEAM_TEST_GROUP=integration."""
 import os
 import shlex

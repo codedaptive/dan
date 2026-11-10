@@ -25,6 +25,10 @@ Full run and Stage 4 recovery (decision 320):
      `recheck-run --once` recovers with the forced checkout, runs the recheck at M, and untracked build output stays.
  12. Both checkouts fail (index.lock held): the result is recorded with checkout "failed", the orchestrator is told
      once, the row is marked done, and the work order goes to review.
+Repo test folders (decision 321):
+ 13. A tests/integration folder mixing a pytest file and plain scripts, one of which fails: Stage 2 fails with exit 3
+     on that step, and the scripts after the failing one still ran.
+ 14. A repo with tests/unit: Stage 2 runs it, through a throwaway build queue, under the unit group.
 Joins: codeteam-land's Stages 2 to 4 and the full run with git, zone-tool, land-check, the build queue runner and
 the hang rule.
 Skipped unless CODETEAM_TEST_GROUP=integration. Nothing outside a temp folder is touched (HOME is the temp folder's);
@@ -492,3 +496,47 @@ def test_a_checkout_that_cannot_be_forced_is_recorded_and_goes_to_review(team):
     assert [line for line in told if line.startswith("REQUEST ") and "o2" in line], told
     r = team.land("recheck-run", "--once")                                # done: not tried again
     assert len(recheck_state(team)[1]) == 1
+
+
+# ---------------------------------------------------------------- repo test folders (decision 321)
+
+@pytest.fixture
+def queued_plain_team(tmp_path):
+    """Lanes A and B and a throwaway build queue; each case adds its own repo test folder with commit_main."""
+    t = Throwaway(tmp_path, env_extra=queue_env(tmp_path))
+    yield t
+    stop_queue(tmp_path)
+
+
+def test_one_failing_script_fails_a_mixed_folder_and_the_rest_still_run(queued_plain_team):
+    t = queued_plain_team
+    folder = t.repo / "tests" / "integration"
+    folder.mkdir(parents=True)
+    (folder / "test_ok.py").write_text(
+        'import os\n\ndef test_ok():\n    open(os.environ["GATE_LOG"], "a").write("pytest ran\\n")\n')
+    (folder / "a-fails.sh").write_text('echo "a-fails ran" >> "$GATE_LOG"; echo "a-fails: broken on purpose"; exit 1\n')
+    (folder / "b-passes.sh").write_text('echo "b-passes ran" >> "$GATE_LOG"\n')
+    commit_main(t, "mixed")
+    t.cut("A", "m1")
+    t.edit("m1", "A/value", "6")
+    r = t.land("land", "m1")
+    assert r.returncode == GATE, (r.returncode, r.stdout, r.stderr)
+    assert "FAIL integration tests (tests/integration)" in r.stdout, r.stdout
+    assert "a-fails: broken on purpose" in r.stdout, r.stdout
+    ran = t.gate_runs()
+    assert {"pytest ran", "a-fails ran", "b-passes ran"} <= set(ran), ran   # b-passes sorts after the failure
+    assert t.queued() == []
+
+
+def test_stage_2_runs_the_repo_unit_tests_under_the_unit_group(queued_plain_team):
+    t = queued_plain_team
+    (t.repo / "tests" / "unit").mkdir(parents=True)
+    (t.repo / "tests" / "unit" / "check.sh").write_text('echo "repo-unit ${CODETEAM_TEST_GROUP:-none}" >> "$GATE_LOG"\n')
+    commit_main(t, "unit")
+    t.cut("A", "u1")
+    t.edit("u1", "A/value", "7")
+    r = t.land("land", "u1")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "PASS unit tests (tests/unit)" in r.stdout, r.stdout
+    assert [line for line in t.gate_runs() if line.startswith("repo-unit")] == ["repo-unit unit"], t.gate_runs()
+    assert len(t.queued()) == 1
