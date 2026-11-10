@@ -1,0 +1,49 @@
+#!/opt/homebrew/bin/python3
+"""codeteam-own CMD [ARGS...]: run CMD as its own responsible process (macOS), then exit with its status.
+
+macOS judges a program's access to the local network by the program responsible for it, and a child inherits its
+parent's. The landing runners are Homebrew's Python started by launchd, which has no such access: every ssh and git
+push they made to alphaLLM failed with "No route to host" from the day the runners existed (found 2026-11-10; moot's
+full test run had not run since 11-08). Started through this, ssh is judged as ssh. Measured in a launchd job running
+that Python: plain ssh, and ssh under /bin/sh, "No route to host"; ssh through this, connected.
+stdin, stdout and stderr are the caller's. TERM, INT and HUP are passed on to CMD. On a system without the call (not
+macOS) CMD simply runs."""
+import ctypes
+import ctypes.util
+import os
+import signal
+import sys
+
+
+def main(argv):
+    if not argv:
+        sys.exit("usage: codeteam-own CMD [ARGS...]")
+    try:
+        libc = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
+        disclaim = libc.responsibility_spawnattrs_setdisclaim
+    except (OSError, AttributeError, TypeError):
+        os.execvp(argv[0], argv)
+    attr = ctypes.c_void_p()
+    libc.posix_spawnattr_init(ctypes.byref(attr))
+    disclaim(ctypes.byref(attr), 1)
+    args = (ctypes.c_char_p * (len(argv) + 1))(*[a.encode() for a in argv], None)
+    env = (ctypes.c_char_p * (len(os.environ) + 1))(*[f"{k}={v}".encode() for k, v in os.environ.items()], None)
+    pid = ctypes.c_int()
+    err = libc.posix_spawnp(ctypes.byref(pid), argv[0].encode(), None, ctypes.byref(attr), args, env)
+    if err:
+        sys.stderr.write(f"codeteam-own: {argv[0]}: {os.strerror(err)}\n")
+        return 127
+    for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(s, lambda n, _f: os.kill(pid.value, n))
+    while True:
+        try:
+            _, status = os.waitpid(pid.value, 0)
+            break
+        except InterruptedError:
+            continue
+    code = os.waitstatus_to_exitcode(status)
+    return code if code >= 0 else 128 - code
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
