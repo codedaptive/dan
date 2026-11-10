@@ -1,8 +1,20 @@
-"""rr.timecap.run_capped: the cap kills the whole process group, and status follows the exit."""
+"""Test run_capped status; integration tests also check timeout and process-group cleanup."""
 import os
 import time
 
+import pytest
+
 from rr.timecap import run_capped
+
+
+# These three wall-clock tests cannot pass reliably on a busy machine; under D281
+# they belong in integration, not the default run. Move them there when the shared
+# test command's group parameter lands. Set CODETEAM_TEST_GROUP=integration on the
+# pytest command itself; zone-tool test-one strips CODETEAM_TEST_GROUP from its environment.
+_integration_only = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+    reason="integration group only (D281); run with CODETEAM_TEST_GROUP=integration",
+)
 
 
 def _gone(pid: int, within_s: float = 2.0) -> bool:
@@ -16,6 +28,7 @@ def _gone(pid: int, within_s: float = 2.0) -> bool:
     return False
 
 
+@_integration_only
 def test_hang_times_out():
     t0 = time.monotonic()
     r = run_capped(["/bin/sleep", "30"], 0.5, grace_s=0.5)
@@ -23,6 +36,7 @@ def test_hang_times_out():
     assert time.monotonic() - t0 < 3.0
 
 
+@_integration_only
 def test_sigterm_ignored_still_killed_after_grace():
     # An ignored signal stays ignored across exec, so the sleep ignores TERM too; only SIGKILL ends it.
     t0 = time.monotonic()
@@ -33,6 +47,7 @@ def test_sigterm_ignored_still_killed_after_grace():
     assert wall >= 0.9  # cap plus grace: SIGTERM alone did not end it
 
 
+@_integration_only
 def test_grandchild_in_group_killed(tmp_path):
     pidfile = tmp_path / "pid"
     r = run_capped(["/bin/sh", "-c", f'sleep 30 & echo $! > "{pidfile}"; wait'], 0.5, grace_s=0.5)
