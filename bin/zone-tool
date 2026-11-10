@@ -38,6 +38,11 @@ REVIEW_MARK = ".comment-review"
 # Test-count lines from swift test / xcodebuild / cargo test, kept in the record (2026-10-29).
 import re as _re
 COUNTS = _re.compile(r"Executed [0-9]+ tests?|test result:|Test Suite .* (passed|failed)|[0-9]+ (passed|failed)|tests? (passed|failed)", _re.I)
+# A disk-full run says nothing about the code, so it must not become a cached FAIL.
+OUT_OF_SPACE = ("no space left on device", "database or disk is full", "out of space")
+# Matched case-insensitively on the line itself: lowercasing can change a line's length ('İ' becomes two code
+# points), so offsets found in a lowercased copy would not fit the original.
+OUT_OF_SPACE_RE = _re.compile("|".join(map(_re.escape, OUT_OF_SPACE)), _re.I)
 DOCS = ["SPEC.md", "INTERFACE.md", "TESTING.md", "APPLIED_ADRS.md", "CHANGELOG.md"]
 SKELETON = Path(__file__).resolve().parent.parent / "zone" / "docs"
 
@@ -308,15 +313,17 @@ def cmd_test(args):
     --cached   a record for exactly this code (or, with --scope, for the same scope with nothing
                in it changed) and the same salt answers without running (2026-10-22:
                63% of suite runs repeated an unchanged tree within the hour).
-    --single   one run at a time per worktree; a second caller waits for the first,
-               then is answered from its record when the code still matches.
+    --single   one run at a time per worktree and key; a second caller waits for the first,
+               then is answered only by a matching PASS or FAIL record with the same salt.
     --timeout  end the run, and every process under it, after SECONDS; recorded TIMEOUT
                (hung Rust tests held build shares for 6 to 14 hours).
+               A nonzero run whose output matches an OUT_OF_SPACE phrase is BROKEN unless it timed out;
+               neither TIMEOUT nor BROKEN answers --cached or --single.
     --scope    DIR: the record stands until something DIR's tests can touch changes (scope_dirs),
                not until anything in the worktree changes; `make zone-test-one` passes its DIR.
                A hit through the scope alone restamps the record with the current whole-tree
                hash, and still needs the same salt.
-    With no options it behaves as before: run, record, return the exit code."""
+    With no options: run, record, return the exit code."""
     import signal
     cached = single = False
     timeout = 0
@@ -369,8 +376,17 @@ def cmd_test(args):
     tail = collections.deque(maxlen=80)
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=1, text=True, errors="replace")
     logf = open(log_path, "w")
+    out_of_space = None
     def pump():
+        nonlocal out_of_space
         for line in proc.stdout:
+            if out_of_space is None:
+                stripped = line.strip()
+                m = OUT_OF_SPACE_RE.search(stripped)
+                if m:
+                    # Shift the capped excerpt to keep the phrase, not just the line's prefix.
+                    lo = max(0, min(m.start(), len(stripped) - 200))
+                    out_of_space = stripped[lo:lo + 200]
             sys.stdout.write(line); sys.stdout.flush(); logf.write(line); tail.append(line.rstrip("\n"))
     pumper = threading.Thread(target=pump, daemon=True); pumper.start()
     result = None
@@ -389,6 +405,11 @@ def cmd_test(args):
         kill_tree(proc.pid, signal.SIGTERM)
         raise
     pumper.join(timeout=10); logf.close()
+    reason = None
+    if result is None and rc != 0 and out_of_space is not None:
+        result = "BROKEN"
+        reason = f"out of space: {out_of_space}"
+        print(f"zone-test: BROKEN (out of space): {out_of_space}", flush=True)
     ru1 = resource.getrusage(resource.RUSAGE_CHILDREN)
     record = {
         "cpu_seconds": round((ru1.ru_utime - ru0.ru_utime) + (ru1.ru_stime - ru0.ru_stime), 1),
@@ -404,6 +425,7 @@ def cmd_test(args):
         "salt": salt,
         "command": " ".join(cmd),
         "result": result or ("PASS" if rc == 0 else "FAIL"),
+        "reason": reason,
         "exit": rc,
         "time": start.isoformat(timespec="seconds"),
         "seconds": round((now() - start).total_seconds()),
@@ -414,8 +436,8 @@ def cmd_test(args):
 
 def cmd_test_status(args):
     """Every test record in this worktree (the zone suite's and each keyed run's): result, time, whether it matches
-    the current code, its counts, and for a FAIL its last lines. Exit 0 all current PASS, 1 a current FAIL, 2 none
-    current (2026-10-29: it used to read only the suite record and said "no record" after zone-test-one runs)."""
+    the current code, its counts, and for a current non-PASS its last lines. Exit 0 all current PASS,
+    1 any current non-PASS (FAIL, TIMEOUT, BROKEN), 2 none current."""
     root = top()
     recs = sorted(root.glob(".test-record*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
     if not recs:

@@ -86,6 +86,16 @@ worktree reads. It never rewrites other lines. An update failure warns but does 
 entries keep untracked ledger files out of `git add -A`, so push-up does not refuse them. A file already tracked
 stays tracked. `zone-tool`'s test-record hash skips both files.
 
+## bin/zone-tool test: test records
+
+`zone-tool test` writes `.test-record.json`, or `.test-record-<key hash>.json` for a keyed run.
+These fields belong to the test record, not the queue job:
+
+| field | meaning |
+|---|---|
+| `result` str | `PASS` (exit 0), `FAIL` (nonzero exit without an out-of-space match), `TIMEOUT` (time limit reached), or `BROKEN` (nonzero exit and output containing, case-insensitively, `no space left on device`, `database or disk is full`, or `out of space`, without a timeout). Only `PASS` and `FAIL` can answer `--cached` or `--single` |
+| `reason` str or null | `BROKEN`: `out of space: <first matching output line>`, stripped, cut to at most 200 characters around the matched phrase; null for other results. This is distinct from the queue job's `reason` |
+
 ## The build queue: job files, the runner's state, and `zone-tool job` (settled S-16)
 
 Every test run and every gated build (`swift`, `cargo`, `xcodebuild` through `bin/codeteam-slot`) is one job file in the
@@ -135,7 +145,7 @@ once the runner marks it running.
 | `tool` str | run: absolute path of the `zone-tool` that submitted; slot: the wrapped tool's name |
 | `record_mtime` float or null | run: the record's mtime just before the start (null if none); a record counts as this run's only when it is newer |
 | `exit` int or null | the process's exit; null for a slot job and for an adopted job that ended without one |
-| `result` str or null | the record's `result` (`PASS`, `FAIL`, `TIMEOUT`) |
+| `result` str or null | the record's `result` (`PASS`, `FAIL`, `TIMEOUT`, `BROKEN`). `BROKEN` denotes an out-of-space phrase match as described above; it never answers `--cached` |
 | `reason` str or null | why `broken`, `"fallback: ..."` when the submitter ran it itself, `"over slot-timeout"` |
 | `fallback` bool | the submitter ran it itself because the queue was unavailable |
 | `answered` bool | only on a `done` run job that `zone-tool test` answered from an existing record instead of running (`--cached` or `--single` found one): true. Its `result` and `exit` are that record's, and the history gets no line |
