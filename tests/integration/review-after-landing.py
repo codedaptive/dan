@@ -40,6 +40,10 @@ def land(*args, session="orc"):
     e = {k: v for k, v in os.environ.items() if not k.startswith("CODETEAM_")}
     # Keep home-scoped state inside the fixture, including logs from any stray land-check.
     e["HOME"] = str(W / "home")
+    # That HOME has no .gitconfig, and git refuses even a conflicting merge without a committer identity.
+    for k, v in (("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@t"), ("GIT_COMMITTER_NAME", "t"),
+                 ("GIT_COMMITTER_EMAIL", "t@t")):
+        e.setdefault(k, v)
     e.update(CODETEAM_SESSION=session, PATH=f"{BIN}:{os.environ['PATH']}", CG_MODE=str(MODE), CODETEAM_CODEGRAPH=str(BIN / "codegraph"))
     return subprocess.run([LAND, str(W / "team.toml"), *args], capture_output=True, text=True, env=e)
 
