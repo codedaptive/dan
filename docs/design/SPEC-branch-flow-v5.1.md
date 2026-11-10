@@ -1,9 +1,9 @@
-# SPEC: branch flow v5.1, as built (2026-11-08, through D285 on 2026-11-09)
+# SPEC: branch flow v5.1, as built (2026-11-08, through D287 on 2026-11-09)
 
 What `codeteam-land` does today, on the eight teams. It replaces one of v5's rules, by Bob's decision: a work order waits for Kong's verdict only when it is one of
 the blocking kinds in §4 (review after landing, D272). Otherwise it replaces nothing in v5's rules. It writes down everything
 built after the 11-06 spec (`SPEC-branch-flow-v5.md`, amendments A1-A6), which so far lived only in DECISIONS
-216-285, the code and its tests. Where this text and the 11-06 spec differ, this text describes the code.
+216-287, the code and its tests. Where this text and the 11-06 spec differ, this text describes the code.
 
 Two rules, unchanged.
 **A zone never receives work that has not landed.** The only way work reaches another zone is through integration.
@@ -272,8 +272,12 @@ After each landing the newest tip is checked in the team's full-suite tier, and 
   on the commit and folders with no test root are skipped (D228, D235).
 - Slow-compile survey (alphallm): `slow_ms` warnings collected into `team-moot/land/slow-compile.md`; new sites are
   told to Orc-Moot (D228).
-- `promote <hash>` moves base to a green hash only, by fast-forward (§12, open item 5), so a failing run is never
-  published.
+- `promote [hash]` moves base by fast-forward (§12, open item 5) to a hash on integration (default the newest green)
+  whose full run passed. `promote [hash] --accept "<reason>"`, for the orchestrator only (`CODETEAM_SESSION=orc`),
+  promotes a hash on integration (default its tip) whatever its full run said, and records the reason in landed.log
+  and in the PUSHED notice: for a release held only by tests in the wrong group. Nagatha runs `promote` for the
+  orchestrator but cannot use `--accept`. Uncommitted edits in the base checkout refuse a promote only when git would
+  overwrite them, and git's message names the files (D287).
 
 ## 9. The queue
 
@@ -307,7 +311,7 @@ After each landing the newest tip is checked in the team's full-suite tier, and 
 | lead | one work order in its own tree | the catalog's request-lead (started by the coordinator) |
 | coordinator | the zone's work orders, from `workcrews/<lane>`: starts a lead per work order, queues it with `land`, pulls with `wo-pull`; the landing gate is its lane receipt, it runs none of its own; tags features (`--feature`), says `feature-done`, lists its zone's open findings (`findings --open --zone`), queues fix-forwards with `--fixes` | `roles/zone-land.md` |
 | Kong | `verdict` on blocking work orders (§4); reviews each feature after it lands, files findings, writes the changelog lines, runs `reviewed`; in its session folder | `roles/assistants/kong-land.md` |
-| Nagatha | reviews each feature after it lands, with `layers --feature` and the full-suite results; when the orchestrator asks: the changelogs (their only writer, from Kong's lines), then `promote` | `nagatha-land.md` |
+| Nagatha | reviews each feature after it lands, with `layers --feature` and the full-suite results; when the orchestrator asks: the changelogs (their only writer, from Kong's lines), then `promote` (never `--accept`, §8) | `nagatha-land.md` |
 | Perkins (moot) | `verdict` with Kong on a security path; reviews each feature after it lands; as Nagatha's partner | `perkins-land.md` |
 | orchestrator | routes, each FIX-FORWARD to `Coord-<zone>`; `finding-drop`; its own and the designer's edits land as `orc` work orders; `land-next`, `land-hold`, `--skip-review` | `LAND_ORC_BULLETS`, `landing_promotion` in `bin/codeteam` |
 
@@ -407,3 +411,4 @@ Lanes: `path`, `owns`, `test`. Elsewhere: `[root_links]`, `[env]`, `mode`, `base
 | the gate tests the changed zones and their direct dependents only (Bob) | every path dependency followed through; CodeGraph callers per file | 277 |
 | three kinds of test; the landing check runs the unit group only; integration and validation off the working machine, fixed forward (Bob) | every test of a reached zone in the gate; a timed check for slow tests at landing (work order slow-tests, withdrawn) | 281 |
 | a zone's test run ended by a time limit with no failing test is unfinished, not a failure; the zones' tests get 15 minutes in all (Bob) | a slow test fails the gate and goes back to a coder; judging by the machine's load | 285 |
+| the orchestrator may promote a hash whose full run did not pass, with `--accept "<reason>"` recorded in landed.log and the PUSHED notice; uncommitted base edits refuse only when git would overwrite them (Bob) | promote with no reason asked; the tool judging the kind of failure | 287 |
