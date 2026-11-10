@@ -1,4 +1,4 @@
-# SPEC: branch flow v5.1, as built (2026-11-08, through D304 on 2026-11-10)
+# SPEC: branch flow v5.1, as built (2026-11-08, through D307 on 2026-11-10)
 
 What `codeteam-land` does today, on the eight teams. It replaces one of v5's rules, by Bob's decision: a work order waits for Kong's verdict only when it is one of
 the blocking kinds in §4 (review after landing, D272). Otherwise it replaces nothing in v5's rules. It writes down everything
@@ -66,7 +66,7 @@ fulcrum is not moved (Bob: later).
 | 6 | Its turn in the queue: the batch is stacked in the landing tree, one squash per work order, in queue order | tool |
 | 7 | The gate (§4), once on the batch | tool |
 | 8 | Pass: each squash goes onto integration with `Landed-By: codeteam land-one`, `refs/landed/<wo>`, a row in `landed.log`. For a blocking work order, a verdict stands while the work order's tip is the one reviewed, however far integration has moved; Kong re-reviews only a changed tip, and a change that no longer merges is sent back as a conflict (D302) | tool |
-| 9 | The docs pass (§7) when the work order changed governed docs; the full suite on the new tip (§8); each reached zone that has a work order open is told, and no other (D253); the findings it fixes are closed; it joins its feature, and a feature now complete is sent for review after landing (§4) | tool |
+| 9 | The level each governed document the work order changed is owed is recorded (§7; nothing is written to the repo); the full suite on the new tip (§8); each reached zone that has a work order open is told, and no other (D253); the findings it fixes are closed; it joins its feature, and a feature now complete is sent for review after landing (§4) | tool |
 
 Exit codes: 2 conflict, 3 gate failed, 4 bounced back by Kong, 5 refused (walls, missing review, guard).
 
@@ -83,7 +83,7 @@ of its own on the wait for a queued test; the gate's limits are below), `GROUP=u
 | numbered entries | first, docs-only batches too: a number that heads two entries of any `DECISIONS.md` (`249. **`) or `RULINGS.md` (`## R-12.`) in the landing tree, outside `_public` and build folders, fails the batch (R-21, D253, D255) |
 | type check | `[land] check` (`""` turns it off), else the repo's `make check`, else `cargo check --workspace --all-targets`, `swift build --build-tests` or `bin/py-syntax-check`, by what the repo is |
 | reached zones' tests | every zone whose reach contains a changed file, and every consumer of a changed contract file (§5), each by `zone_tests` below, through the build queue's `land` class (first, guaranteed share 2); the unit group only (Three kinds of test, below; D288) |
-| repo gates | `[land] gates`, else `make check-gates BASE=<integration>` when the repo has it; `""` turns them off (codeteam, whose repo gate only repeated the zone tests, D249). moot's is `scripts/push-checks.py --checks bcd` (Bob, D254): checks b, c and d; a, e and h are the docs pass and the API delta (D231); f and g stay off |
+| repo gates | `[land] gates`, else `make check-gates BASE=<integration>` when the repo has it; `""` turns them off (codeteam, whose repo gate only repeated the zone tests, D249). moot's is `scripts/push-checks.py --checks bcd` (Bob, D254): checks b, c and d; a, e and h are the document stamp (§7) and the API delta (D231); f and g stay off |
 | docs only | a batch whose files all end in `docs_only_suffixes` (`.md`) runs no build and no tests |
 
 `zone_tests(zone)` (D238):
@@ -243,19 +243,31 @@ classes), changed declaration lines, and declarations the base lacks; a declarat
 neither. It sets the docs bump (§7), rides Kong's review request when there is one, and never refuses by itself; removed or changed API, or an API check
 that could not run, makes the work order blocking (§4) (D231).
 
-## 7. The docs pass (after landing)
+## 7. Document versions, stamped at promote
 
-`[land.docs] enabled = true`. Bookkeeping, never a gate (D231):
-- every governed doc (front matter `version:`) a work order changed without bumping gets PATCH;
-- the zone's SPEC and INTERFACE (its `<ZONE>_SPEC.md` and `<ZONE>_INTERFACE.md`, and the `*_SPEC.md` and
-  `*_INTERFACE.md` the zone guard gives it outside `docs/_public`; D246) get MAJOR (API removed or changed) or MINOR
-  (added), at one shared version;
-- date, and a changelog entry newest first (Kong's line for a work order reviewed before landing; the title for one landed on the gate, with Kong's line
-  added under it at `reviewed` as one docs work order `docs-kong-<feature>-<round>`, which a failed queue leaves to be
-  retired and cut again at the next `reviewed`; plus the API delta);
+`[land.docs] enabled = true`. Bookkeeping, never a gate (D231). No document is touched after a landing (D307,
+replacing D304's per-landing docs work order):
+- **At landing** the level each governed document (front matter `version:`) is owed is recorded in
+  `land/docs-pending.jsonl`. The work order states it: a commit line `Doc-Level: major|minor|patch` (every governed
+  document it changed) or `Doc-Level: <repo path> <level>` (that document; it wins), or `land <wo> --doc-level <level>
+  [--doc <path>]`. With none stated, a version set by hand is left to the work order; otherwise the tool judges:
+  MAJOR (API removed or changed) or MINOR (added) on the zone's SPEC and INTERFACE (its `<ZONE>_SPEC.md` and
+  `<ZONE>_INTERFACE.md`, and the `*_SPEC.md` and `*_INTERFACE.md` the zone guard gives it outside `docs/_public`;
+  D246), which move together, and PATCH for any other governed document that changed.
+- **At `promote`** one documents-only work order, `docs-stamp-<hash>`: each document goes to the highest level owed
+  since the last promotion, applied once to its version at that promotion (one already at or past that number is
+  left), dated today. Each work order's entry (Kong's changelog line when written, else its first commit subject) is
+  appended to `<STEM>_CHANGELOG.md` beside the document (one file for a zone's SPEC and INTERFACE; union merge,
+  oldest first), and a `## Changelog` section still in a document moves there. Work orders landed earlier with a
+  `Doc-Level` line are read too. The stamp lands at once and is promoted with the hash asked for when only documents
+  landed after it; otherwise it reaches the base with the next promotion. A promotion never waits for it.
+- **Dependent zones**: after a landing that changed a SPEC or INTERFACE, each zone that depends on it and has no open
+  work order gets a line in `<its ledger>/reports/dependency-changes.md`; no message.
 - `[land.docs] after` rebuilds published copies (moot: `make public-docs`);
-- the result lands as its own docs-only work order;
 - file references added to Markdown are checked for the file only (no line numbers); a missing one is told to the zone.
+
+The `*_CHANGELOG.md` files, versions and dates are the tool's. The `CHANGELOG.md` files (`docs/CHANGELOG.md` and each
+zone's or kit's) stay Nagatha's (S-48). Interface text: `docs/design/review-after-landing.md` §6.
 
 ## 8. The full suite, off the gate
 
@@ -338,7 +350,7 @@ After each landing the newest tip is checked in the team's full-suite tier, and 
 | lead | one work order in its own tree | the catalog's request-lead (started by the coordinator) |
 | coordinator | the zone's work orders, from `workcrews/<lane>`: starts a lead per work order, queues it with `land`, pulls with `wo-pull`; the landing gate is its lane receipt, it runs none of its own; tags features (`--feature`), says `feature-done`, lists its zone's open findings (`findings --open --zone`), queues fix-forwards with `--fixes` | `roles/zone-land.md` |
 | Kong | `verdict` on blocking work orders (§4); reviews each feature after it lands, files findings, writes the changelog lines, runs `reviewed`; in its session folder | `roles/assistants/kong-land.md` |
-| Nagatha | reviews each feature after it lands, with `layers --feature` and the full-suite results; when the orchestrator asks: the changelogs (their only writer, from Kong's lines), then `promote` (never `--accept`, §8) | `nagatha-land.md` |
+| Nagatha | reviews each feature after it lands, with `layers --feature` and the full-suite results; when the orchestrator asks: the `CHANGELOG.md` files (their only writer, from Kong's lines; the `*_CHANGELOG.md` files, versions and dates are the stamp's, §7, S-48), then `promote` (never `--accept`, §8) | `nagatha-land.md` |
 | Perkins (moot) | `verdict` with Kong on a security path; reviews each feature after it lands; as Nagatha's partner | `perkins-land.md` |
 | orchestrator | routes, each FIX-FORWARD to `Coord-<zone>`; `finding-drop`; its own and the designer's edits land as `orc` work orders; `land-next`, `land-hold`, `--skip-review` | `LAND_ORC_BULLETS`, `landing_promotion` in `bin/codeteam` |
 
@@ -443,3 +455,4 @@ Lanes: `path`, `owns`, `test`. Elsewhere: `[root_links]`, `[env]`, `mode`, `base
 | every codeteam launchd job, the landing runners among them, is `ProcessType Interactive` (Bob's lead, measured) | Standard (D250, D254); Standard with LegacyTimers | 294 |
 | `zone-tool test-one` passes `CODETEAM_TEST_GROUP` to the tests, and a non-unit value has its own record key and retry-guard group | one key term for both `GROUP` and `CODETEAM_TEST_GROUP`; mapping `GROUP` onto it in zone.mk; keeping every `CODETEAM_*` in test children | 299 |
 | a verdict stands while the work order's tip is the one reviewed, however far integration has moved (Bob: moot must catch up) | a verdict goes stale when integration moves on the order's files (D263) | 302 |
+| document versions, dates and changelog entries are stamped once at `promote` from the levels landings recorded; the work order states its level (`Doc-Level`) | a docs work order after every landing (D304) | 307 |
