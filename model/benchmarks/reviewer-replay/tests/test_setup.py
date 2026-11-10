@@ -667,6 +667,16 @@ def fixture_case(tmp_path):
             shutil.rmtree(p, ignore_errors=True)
 
 
+# These tests run the whole setup, including the sandbox-exec `swift --version` toolchain
+# probe, so they belong in the integration group (D281, ruling #2729), not the default run.
+# Set CODETEAM_TEST_GROUP=integration on the pytest command to run them.
+_integration_only = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+    reason="integration group only (D281); run with CODETEAM_TEST_GROUP=integration",
+)
+
+
+@_integration_only
 def test_setup_only_fixture_succeeds(fixture_case):
     rc, report = fixture_case.run("# Order\n\nReview the change.\n")
     assert rc == 0, report
@@ -700,6 +710,7 @@ def test_setup_only_fixture_succeeds(fixture_case):
     assert "NOT as required" not in report
 
 
+@_integration_only
 def test_setup_only_copies_no_build_output(fixture_case):
     """Gate: with a cargo-target and a DerivedData in both worktrees a run could take build output from (the fix's
     test binary serde-<hash> among it, named like the registry crate the head's Cargo.lock lists), the setup leaves
@@ -719,16 +730,6 @@ def test_setup_only_copies_no_build_output(fixture_case):
     assert [f for f in sorted(_files(root)) if LATER_BUILD.encode() in (root / f).read_bytes()] == []
     assert (root / "cargo-home" / "registry" / "index" / "config.json").is_file()     # the CARGO_HOME copy ran
     assert "no `cargo-target`, no `DerivedData`" in report
-
-
-# This test runs the whole setup, including the sandbox-exec `swift --version` toolchain
-# probe. Under D281 and Bob's ruling #2729 it belongs in integration, not the default
-# run; set CODETEAM_TEST_GROUP=integration
-# on the pytest command to run it.
-_integration_only = pytest.mark.skipif(
-    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
-    reason="integration group only (D281); run with CODETEAM_TEST_GROUP=integration",
-)
 
 
 @_integration_only
