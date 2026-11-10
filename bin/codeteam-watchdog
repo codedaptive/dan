@@ -16,6 +16,10 @@ import tomllib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+# Import the module from this script's checkout, not the working directory.
+sys.path.insert(0, str(HERE.parent / "share"))
+import codeteam_launchd
+
 TEAMS = HERE.parent / "teams"
 STATE = HERE.parent / "run" / "watchdog.json"
 STALE_S = 600
@@ -265,25 +269,7 @@ def check():
 
 def launchd_reinstall(label: str, plist: Path, uid: int, run=None, sleep=None,
                       wait_s: float = 20.0, poll_s: float = 0.2, retry_s: float = 2.0) -> str | None:
-    run = run or subprocess.run
-    sleep = sleep or time.sleep
-    # Bootout is asynchronous; an immediate bootstrap can fail with "5: Input/output error" (seen 2026-11-10).
-    run(["launchctl", "bootout", f"gui/{uid}/{label}"], capture_output=True)
-    polls = round(wait_s / poll_s)
-    for attempt in range(polls):
-        if run(["launchctl", "print", f"gui/{uid}/{label}"], capture_output=True).returncode:
-            break
-        if attempt + 1 < polls:
-            sleep(poll_s)
-    else:
-        return f"still loaded {wait_s:g} s after bootout; not reinstalled"
-    result = run(["launchctl", "bootstrap", f"gui/{uid}", str(plist)], capture_output=True, text=True)
-    if result.returncode:
-        sleep(retry_s)
-        result = run(["launchctl", "bootstrap", f"gui/{uid}", str(plist)], capture_output=True, text=True)
-    if result.returncode:
-        return f"launchctl bootstrap failed: {result.stderr.strip()}"
-    return None
+    return codeteam_launchd.reinstall(label, plist, uid, run=run, sleep=sleep, wait_s=wait_s, poll_s=poll_s, retry_s=retry_s).reason
 
 
 def install():

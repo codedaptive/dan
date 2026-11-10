@@ -63,6 +63,27 @@ class WatchdogInstallTests(unittest.TestCase):
         self.watchdog = load_watchdog()
         self.plist = Path("/tmp/watchdog-test.plist")
 
+    def test_imports_launchd_from_own_checkout(self):
+        self.assertEqual(
+            Path(self.watchdog.codeteam_launchd.__file__).resolve(),
+            SCRIPT.parents[1] / "share" / "codeteam_launchd.py",
+        )
+
+    def test_reinstall_forwards_arguments_and_returns_reason(self):
+        fake = FakeLaunchctl()
+        run, sleep = fake.run, fake.sleep
+        result = self.watchdog.codeteam_launchd.ReinstallResult(False, "distinctive failure")
+        with patch.object(self.watchdog.codeteam_launchd, "reinstall", return_value=result) as reinstall:
+            reason = self.watchdog.launchd_reinstall(
+                LABEL, self.plist, 1234, run=run, sleep=sleep,
+                wait_s=3.0, poll_s=0.5, retry_s=1.5,
+            )
+        self.assertEqual(reason, "distinctive failure")
+        reinstall.assert_called_once_with(
+            LABEL, self.plist, 1234, run=run, sleep=sleep,
+            wait_s=3.0, poll_s=0.5, retry_s=1.5,
+        )
+
     def test_waits_for_unload_before_bootstrap(self):
         fake = FakeLaunchctl(prints=[0, 0, 113])
         result = self.watchdog.launchd_reinstall(LABEL, self.plist, 1234, run=fake.run, sleep=fake.sleep)
