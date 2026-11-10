@@ -2,6 +2,7 @@
 
 One line per accepted change: date and one sentence.
 
+2026-11-09 Zone's unit run skips the cases that wait on a real runner, process, clock or detached warm, which run only with CODETEAM_TEST_GROUP=integration: all of zone-test-one.sh, warm-lock-record.sh checks 1-3 and slot-queue.sh's runner cases (Orc #2879, ruling #2734, D281/D285; tests zone/tests/zone-test-one.sh, warm-lock-record.sh, slot-queue.sh).
 2026-11-09 `share/codeteam-buildq.plist` matches the installed job's label, environment and keys, with matching install comments and build-queue docs; reinstall is Bob's after main (Orc #2944; test `zone/tests/buildq-plist.sh`).
 2026-11-09 The zone guard's MOOT notice (subagent, brief and refusal text) names the lane's owns paths beside its zone in the zone phrase, edit sentence and make DIR examples, unchanged with no owns (Orc #2882; test `zone/tests/zone-guard-moot-owns.sh`).
 2026-11-09 Both clients start the build-queue runner through launchd, with a live-queue guard and test override (Orc #2792, S-42, Ruling 1; new tests `zone/tests/test_buildq_launch.py` and `zone/tests/fake-launchctl`; `buildq-e2e.sh`, `slot-queue.sh`, `slot-record.sh`, `zone-job-mk.sh`, `zone-job.sh` and `zone-test-one.sh` set the override; `zone-job.sh` case 30, the hung-runner FIFO read, moves to the integration group like `buildq-e2e.sh` case 6, under ruling #2734 and D281).

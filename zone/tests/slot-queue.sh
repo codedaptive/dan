@@ -30,7 +30,8 @@
 # 16. Bob Q-18, env: a job the fallback claims when the runner never came alive keeps env {} (it is running, fallback true).
 # 17. Bob Q-18, env: a queued slot job has env {} while the runner holds it.
 # 18. Bob Q-18, env: a job the fallback claims after a stale heartbeat keeps env {} (it is running, fallback true).
-# slow: real codeteam-slot runs start subprocesses, and checks include deliberate waits (a 0.5 s grant delay,
+# Integration group only (D281): 1-6, 8-10, 12, 14-18.
+# slow: integration checks start runner subprocesses and include deliberate waits (a 0.5 s grant delay,
 # a 0.3 s START_WAIT, a 1 s slow start in case 3, and runner stops and starts). Load can extend runtime;
 # generous deadlines limit waits without making successful runs wait for the full bounds.
 set -u
@@ -211,6 +212,9 @@ slot="$tmp/bin/codeteam-slot"
 cp "$here/bin/codeteam-slot" "$slot"
 chmod +x "$slot"
 
+# Ruling #2734 and D281: runner processes and clock waits belong to integration.
+# Run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/slot-queue.sh
+if [ "${CODETEAM_TEST_GROUP:-unit}" = integration ]; then
 # 1. The grant: a delayed grant; the tool starts after the job's started.
 start_runner '{"hold":[],"delay":0.5}'
 EXTRA="CODETEAM_SESSION=s1"
@@ -289,11 +293,19 @@ slot_run "$tmp/c6b.out" "$tmp/c6b.err" "$proj" cargo build
 four="$(sed -n 's/^jobs=//p' "$tmp/c6b.out")"
 if [ "$three" = 3 ] && [ "$four" = 4 ]; then ok "CODETEAM_JOBS_PER_SLOT sets CARGO_BUILD_JOBS (3), default 4"
 else bad "CODETEAM_JOBS_PER_SLOT sets CARGO_BUILD_JOBS (3), default 4" "jobs [$three] and [$four]"; fi
+else
+  echo "skip 1 the tool starts after the runner grants the job (not before): integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/slot-queue.sh"
+  echo "skip 2 position 2 prints the full message with its place, then the free message, then runs: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/slot-queue.sh"
+  echo "skip 3 no runner running: codeteam-slot starts the runner and the build runs: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/slot-queue.sh"
+  echo "skip 4 a held warm lock does not hold the build: the tool runs at once: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/slot-queue.sh"
+  echo "skip 5 warm_lock is the git dir's lock file, null under CODETEAM_WARMING=1: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/slot-queue.sh"
+  echo "skip 6 CODETEAM_JOBS_PER_SLOT sets CARGO_BUILD_JOBS (3), default 4: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/slot-queue.sh"
+fi
 
 # Fallbacks (7, 8): no runner comes alive.
 fallback_check() {
   local label="$1" n="$2"
-  stop_runner
+  if [ "${CODETEAM_TEST_GROUP:-unit}" = integration ]; then stop_runner; fi
   EXTRA="CODETEAM_SESSION=s1 $3"
   slot_run "$tmp/f$n.out" "$tmp/f$n.err" "$proj" cargo build; rc=$?
   jf="$(newest_job)"
@@ -304,6 +316,7 @@ fallback_check() {
 }
 fallback_check "CODETEAM_BUILDQ=/nonexistent: build queue unavailable, the tool runs, job fallback true" 7 \
   "CODETEAM_BUILDQ=/nonexistent"
+if [ "${CODETEAM_TEST_GROUP:-unit}" = integration ]; then
 fallback_check "a runner that never comes alive: build queue unavailable, the tool runs, job fallback true" 8 \
   "CODETEAM_BUILDQ=$tmp/fake/dead"
 
@@ -328,8 +341,14 @@ if [ "$rc" = 7 ] && grep -q '^pid=' "$tmp/c10.out" && [ "$(job_field "$jf" state
   ok "a job the runner already granted is not re-marked fallback; the tool runs, exit 7"
 else bad "a job the runner already granted is not re-marked fallback; the tool runs, exit 7" "exit $rc, job [$jf] fallback $(job_field "$jf" fallback), stderr [$(cat "$tmp/c10.err")]"; fi
 
-# 11. Q unwritable: no job file, the tool runs.
 stop_runner
+else
+  echo "skip 8 a runner that never comes alive: build queue unavailable, the tool runs, job fallback true: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/slot-queue.sh"
+  echo "skip 9 a stale heartbeat: build queue unavailable, the tool runs, job fallback true: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/slot-queue.sh"
+  echo "skip 10 a job the runner already granted is not re-marked fallback; the tool runs, exit 7: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/slot-queue.sh"
+fi
+
+# 11. Q unwritable: no job file, the tool runs.
 before="$(ls "$Q" | wc -l | tr -d ' ')"
 chmod 500 "$Q"
 EXTRA="CODETEAM_SESSION=s1"
@@ -340,6 +359,7 @@ if [ "$rc" = 7 ] && grep -q 'build queue unavailable' "$tmp/c11.err" && grep -q 
   ok "unwritable Q: build queue unavailable, the tool runs, exit 7, no job file"
 else bad "unwritable Q: build queue unavailable, the tool runs, exit 7, no job file" "exit $rc, stderr [$(cat "$tmp/c11.err")], files before $before after $after"; fi
 
+if [ "${CODETEAM_TEST_GROUP:-unit}" = integration ]; then
 # 12. Python 3.9: the copy runs under /usr/bin/python3, and the file parses at feature_version (3, 9).
 start_runner '{"hold":[],"delay":0}'
 EXTRA="CODETEAM_SESSION=s1"
@@ -352,10 +372,15 @@ if [ "$rc" = 7 ] && grep -q '^pid=' "$tmp/c12.out" && [ -n "$jf" ] && [ "$parse"
   ok "/usr/bin/python3 runs a gated build (exit 7, a slot job) and the file parses at (3, 9)"
 else bad "/usr/bin/python3 runs a gated build (exit 7, a slot job) and the file parses at (3, 9)" "exit $rc, job [$jf], parse [$parse], stderr [$(cat "$tmp/c12.err")]"; fi
 
-# 13. No run/slots folder: the lock files are retired.
+else
+  echo "skip 12 /usr/bin/python3 runs a gated build (exit 7, a slot job) and the file parses at (3, 9): integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/slot-queue.sh"
+fi
+
+# 13. Neither the fallback run in 7 nor the unwritable-queue run in 11 creates run/slots.
 if [ ! -e "$tmp/run/slots" ]; then ok "no run/slots folder is created"
 else bad "no run/slots folder is created" "$tmp/run/slots exists"; fi
 
+if [ "${CODETEAM_TEST_GROUP:-unit}" = integration ]; then
 # 14. A job held for the warm.
 stop_runner
 start_runner '{"hold":["*"],"warm":true}'
@@ -439,4 +464,11 @@ if [ "$rc" = 7 ] && grep -q 'build queue unavailable' "$tmp/c18.err" && grep -q 
 else bad "a fallback claim after a stale heartbeat keeps the job's env {}" "exit $rc, job [$jf], env $(job_field "$jf" env), state $(job_field "$jf" state), fallback $(job_field "$jf" fallback)"; fi
 
 stop_runner
+else
+  echo "skip 14 hold warm: the warm message once, then the start message, then the tool runs: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/slot-queue.sh"
+  echo "skip 15 the runner the build started has ppid 1 and survives a kill of the build's tree: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/slot-queue.sh"
+  echo "skip 16 a fallback claim on a runner that never came alive keeps the job's env {}: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/slot-queue.sh"
+  echo "skip 17 a queued slot job has env {} while the runner holds it: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/slot-queue.sh"
+  echo "skip 18 a fallback claim after a stale heartbeat keeps the job's env {}: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/slot-queue.sh"
+fi
 exit $fail

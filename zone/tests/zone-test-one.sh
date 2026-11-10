@@ -33,10 +33,17 @@
 # zone.mk (MAKEFILES), an outer DIR in MAKEFLAGS, and a job's own queue variables (CODETEAM_BUILDQ_TICKET,
 # CODETEAM_SLOT_HELD) cannot leak into the scratch runs.
 # ZONE_MK may be set from outside to run these checks against another zone.mk.
-# Over 5 s: each of the 22 checks is its own make -> zone-tool (a Python start plus a git
-# hash of the repo) -> make -> pytest or bash chain, so each record check sees its own
-# record; about 4 s of CPU in all, more wall time when the machine is loaded.
+# Over 5 s in the integration group: each nested make -> zone-tool -> pytest or bash
+# chain starts Python and hashes the repo so each record check sees its own record;
+# about 4 s of CPU in all, more wall time when the machine is loaded.
 set -u
+# Integration only under ruling #2734 and D281: the checks run real nested
+# make and zone-tool commands, with pytest or bash for tests; roughly 125 s in all at load 80.
+# Run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/zone-test-one.sh
+if [ "${CODETEAM_TEST_GROUP:-unit}" != integration ]; then
+  echo "skip zone-test-one.sh: every check runs real nested make and zone-tool commands: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/zone-test-one.sh"
+  exit 0
+fi
 unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES DIR MAKEFILES CODETEAM_ZONE CODETEAM_OWNS \
       ZONE ZONE_ROOT ZONE_TOOL ZONE_TEST ZONE_TEST_FLAGS CODETEAM_BUILDQ_TICKET CODETEAM_SLOT_HELD
 here="$(cd "$(dirname "$0")/../.." && pwd)"

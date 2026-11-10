@@ -7,14 +7,17 @@
 # 2. CODETEAM_SESSION unset, or empty: session null.
 # 3. A failed write (os.ftruncate and os.pwrite raise OSError) is swallowed: the hook exits 0, prints the
 #    worktree, and the warm still runs to "warm ended: 0".
+# Checks 1-3: integration group only (CODETEAM_TEST_GROUP=integration, D281), skipped otherwise.
 # 4. CODETEAM_WARM unset: no warm and no record; the hook exits 0 and prints the worktree.
 # 5. Scratch-repo snapshot comparisons report run-named additions, not unrelated additions.
-# slow: detached warms wait for release and their logs; each wait has a 120-second bound.
+# slow: integration checks' detached warms wait for release and their logs; each wait has a 120-second bound.
 # The scratch lane's stub `warm` writes its make's parent pid immediately, then holds for a release file.
 # Holding on the event, rather than sleeping, keeps it alive during the pid checks under load; nothing builds.
 # Session, Git and Python settings are cleared and HOME and Git config are isolated. Live-repo checks
 # detect only per-run names: other lanes cut trees concurrently; printed worktree paths are checked under scratch.
 set -u
+# Preserve the test group before isolation clears every CODETEAM_* variable.
+group="${CODETEAM_TEST_GROUP:-unit}"
 for v in $(compgen -e); do
   case "$v" in CODETEAM_*|CT_*|GIT_*) unset "$v";; esac
 done
@@ -161,8 +164,13 @@ MAKE
 git -C "$lane" init -q && git -C "$lane" add Makefile && git -C "$lane" commit -q -m scratch \
   || { echo "FAIL setup: scratch lane repo"; exit 1; }
 
-mkdir -p "$tmp/delay"
-cat > "$tmp/delay/sitecustomize.py" <<'PY'
+live_snapshot before
+# Ruling #2734 / D281: checks 1-3 use a detached warm process and event waits with
+# 120 s bounds (~61 s at load 80), so they belong to the integration group.
+# Run: CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/warm-lock-record.sh
+if [ "$group" = integration ]; then
+  mkdir -p "$tmp/delay"
+  cat > "$tmp/delay/sitecustomize.py" <<'PY'
 import os
 import subprocess
 import time
@@ -176,53 +184,81 @@ def delayed_run(args, *pos, **kwargs):
 
 subprocess.run = delayed_run
 PY
-live_snapshot before
-t0="$(date +%s)"
-call_hook "$id-w1" 1 PYTHONPATH="$tmp/delay" CODETEAM_WARM=1 CODETEAM_SESSION=s1; rc1=$?
-t1="$(date +%s)"
-dest1="$(cat "$tmp/out1")"
-lock1="$(gitdir_of "$dest1")/codeteam-warm.lock"
-log1="$(dirname "$dest1")/warm-$id-w1.log"
-deadline=$((SECONDS + 120))
-until [ -s "$PROBE/$id-w1" ] || [ "$SECONDS" -ge "$deadline" ]; do sleep 0.1; done
-expect "check 1: warm probe arrived within 120 s" "$([ -s "$PROBE/$id-w1" ] && echo yes || echo 'timed out')" yes
-pid1="$(field "$lock1" pid)"
-alive1="$(kill -0 "$pid1" 2>/dev/null && echo yes)"
+  t0="$(date +%s)"
+  call_hook "$id-w1" 1 PYTHONPATH="$tmp/delay" CODETEAM_WARM=1 CODETEAM_SESSION=s1; rc1=$?
+  t1="$(date +%s)"
+  dest1="$(cat "$tmp/out1")"
+  lock1="$(gitdir_of "$dest1")/codeteam-warm.lock"
+  log1="$(dirname "$dest1")/warm-$id-w1.log"
+  deadline=$((SECONDS + 120))
+  until [ -s "$PROBE/$id-w1" ] || [ "$SECONDS" -ge "$deadline" ]; do sleep 0.1; done
+  expect "check 1: warm probe arrived within 120 s" "$([ -s "$PROBE/$id-w1" ] && echo yes || echo 'timed out')" yes
+  pid1="$(field "$lock1" pid)"
+  alive1="$(kill -0 "$pid1" 2>/dev/null && echo yes)"
 
-# Check 1: the record of the warm the hook started.
-expect "check 1: hook exits 0" "$rc1" 0
-expect "check 1: hook prints the worktree" "$([ -d "$dest1" ] && echo yes)" yes
-under_tmp "check 1" "$dest1"
-expect "check 1: the record is one JSON line" "$(lines_of "$lock1")" 1
-expect "check 1: record keys" "$(record_keys "$lock1")" '["pid", "session", "since", "team", "tool", "worktree"]'
-expect "check 1: tool is warm" "$(field "$lock1" tool)" '"warm"'
-expect "check 1: worktree is the path the hook printed" "$(field "$lock1" worktree)" "\"$dest1\""
-expect "check 1: team is the team-* folder" "$(field "$lock1" team)" '"team-x"'
-expect "check 1: session is CODETEAM_SESSION" "$(field "$lock1" session)" '"s1"'
-expect "check 1: pid is alive while the warm runs" "$alive1" yes
-since1="$(field "$lock1" since)"
-case "$since1" in
-  ''|*[!0-9]*) since_ok=no ;;
-  *) [ "$since1" -ge "$((t0 - 1))" ] && [ "$since1" -le "$((t1 + 1))" ] && since_ok=yes || since_ok=no ;;
-esac
-expect "check 1: since is epoch seconds within the hook call" "$since_ok" yes
-expect "check 1: pid is the warm wrapper, the parent of its make" "$pid1" "$(cat "$PROBE/$id-w1" 2>/dev/null)"
-touch "$PROBE/$id-w1.release"
-expect "check 1: warm ended 0" "$(warm_end "$log1")" "warm ended: 0"
-expect "check 1: held warm was released" "$(cat "$PROBE/$id-w1.wait" 2>/dev/null)" released
+  # Check 1: the record of the warm the hook started.
+  expect "check 1: hook exits 0" "$rc1" 0
+  expect "check 1: hook prints the worktree" "$([ -d "$dest1" ] && echo yes)" yes
+  under_tmp "check 1" "$dest1"
+  expect "check 1: the record is one JSON line" "$(lines_of "$lock1")" 1
+  expect "check 1: record keys" "$(record_keys "$lock1")" '["pid", "session", "since", "team", "tool", "worktree"]'
+  expect "check 1: tool is warm" "$(field "$lock1" tool)" '"warm"'
+  expect "check 1: worktree is the path the hook printed" "$(field "$lock1" worktree)" "\"$dest1\""
+  expect "check 1: team is the team-* folder" "$(field "$lock1" team)" '"team-x"'
+  expect "check 1: session is CODETEAM_SESSION" "$(field "$lock1" session)" '"s1"'
+  expect "check 1: pid is alive while the warm runs" "$alive1" yes
+  since1="$(field "$lock1" since)"
+  case "$since1" in
+    ''|*[!0-9]*) since_ok=no ;;
+    *) [ "$since1" -ge "$((t0 - 1))" ] && [ "$since1" -le "$((t1 + 1))" ] && since_ok=yes || since_ok=no ;;
+  esac
+  expect "check 1: since is epoch seconds within the hook call" "$since_ok" yes
+  expect "check 1: pid is the warm wrapper, the parent of its make" "$pid1" "$(cat "$PROBE/$id-w1" 2>/dev/null)"
+  touch "$PROBE/$id-w1.release"
+  expect "check 1: warm ended 0" "$(warm_end "$log1")" "warm ended: 0"
+  expect "check 1: held warm was released" "$(cat "$PROBE/$id-w1.wait" 2>/dev/null)" released
 
-call_hook "$id-w2" 2 -u CODETEAM_SESSION CODETEAM_WARM=1; rc2=$?
-touch "$PROBE/$id-w2.release"
-call_hook "$id-w3" 3 CODETEAM_SESSION= CODETEAM_WARM=1; rc3=$?
-touch "$PROBE/$id-w3.release"
+  call_hook "$id-w2" 2 -u CODETEAM_SESSION CODETEAM_WARM=1; rc2=$?
+  touch "$PROBE/$id-w2.release"
+  call_hook "$id-w3" 3 CODETEAM_SESSION= CODETEAM_WARM=1; rc3=$?
+  touch "$PROBE/$id-w3.release"
 
-mkdir -p "$tmp/sc"
-# Refuses every record write and says so on stderr, which shows the write was attempted and the stub loaded.
-printf '%s\n' 'import os, sys' 'def refuse(*args, **kwargs):' \
-  '    sys.stderr.write("warm-lock test: write refused\n")' '    raise OSError(30, "read-only (test)")' \
-  'os.ftruncate = refuse' 'os.pwrite = refuse' > "$tmp/sc/sitecustomize.py"
-call_hook "$id-w4" 4 PYTHONPATH="$tmp/sc" CODETEAM_WARM=1 CODETEAM_SESSION=s1; rc4=$?
-touch "$PROBE/$id-w4.release"
+  mkdir -p "$tmp/sc"
+  # Refuses every record write and says so on stderr, which shows the write was attempted and the stub loaded.
+  printf '%s\n' 'import os, sys' 'def refuse(*args, **kwargs):' \
+    '    sys.stderr.write("warm-lock test: write refused\n")' '    raise OSError(30, "read-only (test)")' \
+    'os.ftruncate = refuse' 'os.pwrite = refuse' > "$tmp/sc/sitecustomize.py"
+  call_hook "$id-w4" 4 PYTHONPATH="$tmp/sc" CODETEAM_WARM=1 CODETEAM_SESSION=s1; rc4=$?
+  touch "$PROBE/$id-w4.release"
+
+  # Check 2: session is null when CODETEAM_SESSION is unset or empty.
+  dest2="$(cat "$tmp/out2")"
+  lock2="$(gitdir_of "$dest2")/codeteam-warm.lock"
+  expect "check 2: hook exits 0 without CODETEAM_SESSION" "$rc2" 0
+  under_tmp "check 2" "$dest2"
+  expect "check 2: session null when CODETEAM_SESSION is unset" "$(field "$lock2" session)" null
+  dest3="$(cat "$tmp/out3")"
+  expect "check 2: hook exits 0 with empty CODETEAM_SESSION" "$rc3" 0
+  under_tmp "check 2" "$dest3"
+  lock3="$(gitdir_of "$dest3")/codeteam-warm.lock"
+  expect "check 2: session null when CODETEAM_SESSION is empty" "$(field "$lock3" session)" null
+  expect "check 2: warm w2 ended 0" "$(warm_end "$(dirname "$dest2")/warm-$id-w2.log")" "warm ended: 0"
+  expect "check 2: warm w3 ended 0" "$(warm_end "$(dirname "$dest3")/warm-$id-w3.log")" "warm ended: 0"
+
+  # Check 3: a failed record write is swallowed; the hook and the warm go on.
+  expect "check 3: hook exits 0 when the record write fails" "$rc4" 0
+  dest4="$(cat "$tmp/out4")"
+  expect "check 3: hook still prints the worktree" "$([ -d "$dest4" ] && echo yes)" yes
+  under_tmp "check 3" "$dest4"
+  expect "check 3: the refused write was attempted (stub marker on the hook's stderr)" "$(grep -q 'write refused' "$tmp/err4" && echo yes)" yes
+  lock4="$(gitdir_of "$dest4")/codeteam-warm.lock"
+  expect "check 3: the lock holds no valid record (empty or not JSON)" "$(field "$lock4" tool)" "<unreadable>"
+  expect "check 3: warm still runs to ended 0" "$(warm_end "$(dirname "$dest4")/warm-$id-w4.log")" "warm ended: 0"
+else
+  echo "skip check 1 the warm hook's lock record: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/warm-lock-record.sh"
+  echo "skip check 2 session null when CODETEAM_SESSION is unset or empty: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/warm-lock-record.sh"
+  echo "skip check 3 a failed record write is swallowed: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/warm-lock-record.sh"
+fi
 
 call_hook "$id-w5" 5 -u CODETEAM_WARM CODETEAM_SESSION=s1; rc5=$?
 live_snapshot after
@@ -233,30 +269,6 @@ for kind in ref worktree; do
     done < <(run_additions "$kind" "$tmp/live-before-$kind" "$tmp/live-after-$kind")
   fi
 done
-
-# Check 2: session is null when CODETEAM_SESSION is unset or empty.
-dest2="$(cat "$tmp/out2")"
-lock2="$(gitdir_of "$dest2")/codeteam-warm.lock"
-expect "check 2: hook exits 0 without CODETEAM_SESSION" "$rc2" 0
-under_tmp "check 2" "$dest2"
-expect "check 2: session null when CODETEAM_SESSION is unset" "$(field "$lock2" session)" null
-dest3="$(cat "$tmp/out3")"
-expect "check 2: hook exits 0 with empty CODETEAM_SESSION" "$rc3" 0
-under_tmp "check 2" "$dest3"
-lock3="$(gitdir_of "$dest3")/codeteam-warm.lock"
-expect "check 2: session null when CODETEAM_SESSION is empty" "$(field "$lock3" session)" null
-expect "check 2: warm w2 ended 0" "$(warm_end "$(dirname "$dest2")/warm-$id-w2.log")" "warm ended: 0"
-expect "check 2: warm w3 ended 0" "$(warm_end "$(dirname "$dest3")/warm-$id-w3.log")" "warm ended: 0"
-
-# Check 3: a failed record write is swallowed; the hook and the warm go on.
-expect "check 3: hook exits 0 when the record write fails" "$rc4" 0
-dest4="$(cat "$tmp/out4")"
-expect "check 3: hook still prints the worktree" "$([ -d "$dest4" ] && echo yes)" yes
-under_tmp "check 3" "$dest4"
-expect "check 3: the refused write was attempted (stub marker on the hook's stderr)" "$(grep -q 'write refused' "$tmp/err4" && echo yes)" yes
-lock4="$(gitdir_of "$dest4")/codeteam-warm.lock"
-expect "check 3: the lock holds no valid record (empty or not JSON)" "$(field "$lock4" tool)" "<unreadable>"
-expect "check 3: warm still runs to ended 0" "$(warm_end "$(dirname "$dest4")/warm-$id-w4.log")" "warm ended: 0"
 
 # Check 4: without CODETEAM_WARM there is no warm and no record.
 expect "check 4: hook exits 0 without CODETEAM_WARM" "$rc5" 0
