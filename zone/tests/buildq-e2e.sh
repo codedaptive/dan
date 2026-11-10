@@ -1,5 +1,4 @@
 #!/bin/bash
-# slow: real runner startup, gate-held jobs and polling with 120 s bounds for heavy load add up across the cases
 # zone/tests/buildq-e2e.sh: the real runner, `zone-tool job` and codeteam-slot together, on a scratch git repo
 # (SPEC-build-queue acceptance 1, 2 and 7; contract sections 4 and 5). The zone-tool and slot commands run under
 # env -i with the stub PATH and scratch queue; fake-launchctl starts the scratch runner, never the live job.
@@ -13,8 +12,9 @@
 #     tool runs with CODETEAM_SLOT_HELD=1 and exits 0.
 #  5. The same build inside a job (a run job whose command calls codeteam-slot) passes straight through: no slot job
 #     file is written, and the tool runs under the job's ticket.
-#  6. Bob Q-18: sample a gate-held run job's env while running, release it, then compare its env once done;
-#     skipped outside the integration group; run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/buildq-e2e.sh.
+#  6. Bob Q-18: sample a gate-held run job's env while running, release it, then compare its env once done.
+# Cases 1-6 run only in the integration group (D281); unit runs print six skips after setup.
+# Run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/buildq-e2e.sh.
 # Time Machine is never touched: a stub tmutil (first on PATH) records its argv and exits 0.
 set -u
 here="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -117,6 +117,9 @@ printf 'hello\n' > "$repo/a.txt"
 g add a.txt
 g commit -q -m init
 
+# Real-runner waits (1, 2, 4, 5) and case 3's dependency on case 2's PASS record: integration group (D281).
+# Run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/buildq-e2e.sh.
+if [ "${CODETEAM_TEST_GROUP:-unit}" = integration ]; then
 # 1. Budget 1 holds job 2 queued behind gated job 1. Submission, running and WAITING then DONE each allow 120 s.
 # These gated submits allow 120 s for runner startup under load. Submit job 1 in the background so fallback
 # execution in the submitter cannot prevent the test from releasing its gate.
@@ -230,6 +233,13 @@ if [ -n "$t5" ] && [ "$rc5" = 0 ] && [ "$s_before" = "$s_after" ] && grep -qF "t
   ok "5 a build inside a job passes straight through, under the job's ticket"
 else
   bad "5 a build inside a job passes straight through, under the job's ticket" "job $t5, exit $rc5, output [$out5], slot jobs $s_before then $s_after"
+fi
+else
+  echo "skip 1 job wait --max loop: WAITING (4) while queued, then DONE (0) with the record and output: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/buildq-e2e.sh"
+  echo "skip 2 the job survives its submitter being killed: DONE with the PASS record and output: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/buildq-e2e.sh"
+  echo "skip 3 a repeat on unchanged code is answered at submit time with no job file: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/buildq-e2e.sh"
+  echo "skip 4 a gated cargo build outside a job gets a slot job (dev) and runs held: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/buildq-e2e.sh"
+  echo "skip 5 a build inside a job passes straight through, under the job's ticket: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/buildq-e2e.sh"
 fi
 
 # 6. A gate holds the job running for the env sample; release it before waiting for done and comparing the env,

@@ -5,14 +5,13 @@
 # 2. BROKEN is not cached: a second run increments the external counter.
 # 3. An ordinary FAIL is cached: the second run leaves the counter unchanged.
 # 4. A signature before 200 filler lines is still detected.
-# 5. TIMEOUT takes precedence over an ENOSPC signature.
+# 5. TIMEOUT takes precedence over an ENOSPC signature (integration-only, D281: waits on a real clock).
 # 6. Exit 0 takes precedence over an ENOSPC signature.
 # 7. A signature after a 300-character prefix survives the reason's 200-character cap.
 # 8. A signature after 300 'İ' (which lowercase to two code points each) and before
 #    300 more characters stays in the reason.
 # Failure messages mask the out-of-space phrases, so a failing check reads as FAIL,
 # not as an out-of-space run, to the zone-tool run that runs this test.
-# slow: twelve zone-tool processes each hash a git repo, and check 5 waits for a real timeout.
 set -u
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 py=/opt/homebrew/bin/python3
@@ -97,12 +96,18 @@ rc=$?
 errors="$(record_check early-line BROKEN 'No space left on device')"
 if [ "$rc" -eq 1 ] && [ -z "$errors" ]; then ok "4 early signature"; else bad "4 early signature" "exit $rc; $errors"; fi
 
+# The timeout waits on a real clock: integration group (D281).
+# Run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/zone-test-enospc.sh.
+if [ "${CODETEAM_TEST_GROUP:-unit}" = integration ]; then
 # 5. A real timeout exercises precedence over the already-printed signature.
 out="$(cd "$repo" && env -i PATH=/opt/homebrew/bin:/usr/bin:/bin HOME="$tmp" \
   "$here/bin/zone-tool" test --cached --timeout 1 --key timeout -- sh -c 'echo No space left on device; sleep 5')"
 rc=$?
 errors="$(record_check timeout TIMEOUT)"
 if [ "$rc" -ne 0 ] && [ -z "$errors" ]; then ok "5 TIMEOUT wins"; else bad "5 TIMEOUT wins" "exit $rc; $errors"; fi
+else
+  echo "skip 5 TIMEOUT wins: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/zone-test-enospc.sh"
+fi
 
 # 6. Success is not an out-of-space failure.
 out="$(cd "$repo" && env -i PATH=/opt/homebrew/bin:/usr/bin:/bin HOME="$tmp" \

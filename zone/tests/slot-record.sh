@@ -2,8 +2,10 @@
 # zone/tests/slot-record.sh: bin/codeteam-slot submits a slot job (kind "slot", class "dev") to the build
 # queue (contract section 5; settled S-16). The job file is the
 # record the deck reads: its pid is the tool's (execv keeps it), its worktree, team and session come from
-# the build's folder and CODETEAM_SESSION. A prestarted fake runner grants the job at once;
-# any runner start requested by codeteam-slot goes through fake-launchctl, never the live launchd job.
+# the build's folder and CODETEAM_SESSION. Checks 1-4 are integration-only (D281): they poll until a
+# separately started fake-runner process grants the job. Any runner start requested by codeteam-slot
+# goes through fake-launchctl, never the live launchd job.
+# Run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/slot-record.sh.
 #  1. A gated `cargo build` from a team-x worktree writes Q/<ticket>.json: kind "slot", class "dev", pid
 #     the tool's, team "team-x", session "s1", worktree the git top level, tool "cargo", command
 #     ["cargo","build"], key "slot cargo", env {} (written at submit, and kept once the fake runner grants
@@ -17,11 +19,10 @@
 #  7. CODETEAM_BUILDQ_TICKET=x on a gated build: no job file, exit 7, the tool runs.
 #  8. Time Machine: a gated build that creates Q (no Q before) makes no tmutil call, and Q is created 0700.
 #  9. Time Machine: a gated build on an existing Q makes no tmutil call.
-# Checks 5 to 7 guard that a call which needs no turn (ungated, or already holding one) writes no job.
+# Checks 5 to 7 run with no runner (CODETEAM_BUILDQ=/nonexistent) and guard that a call which needs no turn
+# (ungated, or already holding one) writes no job. An unexpected submission falls back at once but fails the no-job check.
 # Checks 8 and 9 run with no runner (CODETEAM_BUILDQ=/nonexistent): the build falls back at once, and only Q's
 # creation is under test. Every PATH here starts with a stub tmutil (zone/docs/TESTING.md): no run reaches the real Time Machine.
-# slow: 9 real codeteam-slot runs, each restarting a fake runner (checks 1 to 7) or none (8 and 9, a 0.3 s START_WAIT),
-# and starting git and a python; the last run took 5 s wall, 1.8 s of CPU, at load 40 on 18 CPUs.
 set -u
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 slot="$here/bin/codeteam-slot"
@@ -105,6 +106,9 @@ start_runner() {
   until [ -s "$tmp/run/queue-runner.json" ] || [ "$i" -gt 60 ]; do i=$((i + 1)); sleep 0.05; done
 }
 
+# Polling for a separately started fake-runner process to grant each job: integration group (D281).
+# Run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/slot-record.sh.
+if [ "${CODETEAM_TEST_GROUP:-unit}" = integration ]; then
 # 1. A gated build from a team-x worktree.
 rm -rf "$tmp/run"; mkdir -p "$Q"; chmod 700 "$Q"
 start_runner
@@ -165,30 +169,35 @@ if [ "$rc" = 7 ] && [ -n "$jf" ] && [ "$(job_field "$jf" worktree)" = null ] && 
   ok "failing git: worktree and team null, exit 7"
 else bad "failing git: worktree and team null, exit 7" "exit $rc, job [$jf]"; fi
 
-# 5. Ungated cargo --version: no job file, exit 7.
+else
+  echo "skip 1 gated cargo build writes a slot job file and exits 7: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/slot-record.sh"
+  echo "skip 2 CODETEAM_SESSION unset: session is null: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/slot-record.sh"
+  echo "skip 3 cwd outside git: worktree and team null, exit 7: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/slot-record.sh"
+  echo "skip 4 failing git: worktree and team null, exit 7: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/slot-record.sh"
+fi
+
+# 5. Ungated cargo --version: no runner, no job file, exit 7.
+if [ -n "$runner_pid" ]; then kill "$runner_pid" 2>/dev/null; wait "$runner_pid" 2>/dev/null; runner_pid=""; fi
 rm -rf "$tmp/run"; mkdir -p "$Q"; chmod 700 "$Q"
-start_runner
 (cd "$proj" && env -i PATH="$path" HOME="$HOME" GIT_CEILING_DIRECTORIES="$tmp" CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ_LAUNCH="$here/zone/tests/fake-launchctl" \
-  CODETEAM_BUILDQ_TICK=0.05 CODETEAM_SESSION=s1 "$slot" cargo --version >"$tmp/c5.out" 2>"$tmp/c5.err")
+  CODETEAM_BUILDQ=/nonexistent CODETEAM_BUILDQ_TICK=0.05 CODETEAM_SESSION=s1 "$slot" cargo --version >"$tmp/c5.out" 2>"$tmp/c5.err")
 rc=$?
 if [ "$rc" = 7 ] && [ -z "$(job_file)" ]; then ok "ungated cargo --version writes no job, exit 7"
 else bad "ungated cargo --version writes no job, exit 7" "exit $rc, jobs [$(ls "$Q")]"; fi
 
-# 6. CODETEAM_SLOT_HELD=1 on a gated build: no job file, the tool sees the flag.
+# 6. CODETEAM_SLOT_HELD=1 on a gated build: no runner, no job file, the tool sees the flag.
 rm -rf "$tmp/run"; mkdir -p "$Q"; chmod 700 "$Q"
-start_runner
 (cd "$proj" && env -i PATH="$path" HOME="$HOME" GIT_CEILING_DIRECTORIES="$tmp" CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ_LAUNCH="$here/zone/tests/fake-launchctl" \
-  CODETEAM_BUILDQ_TICK=0.05 CODETEAM_SESSION=s1 CODETEAM_SLOT_HELD=1 "$slot" cargo build >"$tmp/c6.out" 2>"$tmp/c6.err")
+  CODETEAM_BUILDQ=/nonexistent CODETEAM_BUILDQ_TICK=0.05 CODETEAM_SESSION=s1 CODETEAM_SLOT_HELD=1 "$slot" cargo build >"$tmp/c6.out" 2>"$tmp/c6.err")
 rc=$?
 if [ "$rc" = 7 ] && [ -z "$(job_file)" ] && grep -q '^held=1$' "$tmp/c6.out"; then
   ok "CODETEAM_SLOT_HELD=1 passes straight through: no job, exit 7"
 else bad "CODETEAM_SLOT_HELD=1 passes straight through: no job, exit 7" "exit $rc, jobs [$(ls "$Q")], stdout [$(cat "$tmp/c6.out")]"; fi
 
-# 7. CODETEAM_BUILDQ_TICKET=x on a gated build: no job file, the tool runs.
+# 7. CODETEAM_BUILDQ_TICKET=x on a gated build: no runner, no job file, the tool runs.
 rm -rf "$tmp/run"; mkdir -p "$Q"; chmod 700 "$Q"
-start_runner
 (cd "$proj" && env -i PATH="$path" HOME="$HOME" GIT_CEILING_DIRECTORIES="$tmp" CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ_LAUNCH="$here/zone/tests/fake-launchctl" \
-  CODETEAM_BUILDQ_TICK=0.05 CODETEAM_SESSION=s1 CODETEAM_BUILDQ_TICKET=x "$slot" cargo build >"$tmp/c7.out" 2>"$tmp/c7.err")
+  CODETEAM_BUILDQ=/nonexistent CODETEAM_BUILDQ_TICK=0.05 CODETEAM_SESSION=s1 CODETEAM_BUILDQ_TICKET=x "$slot" cargo build >"$tmp/c7.out" 2>"$tmp/c7.err")
 rc=$?
 if [ "$rc" = 7 ] && [ -z "$(job_file)" ] && grep -q '^ticket=x$' "$tmp/c7.out"; then
   ok "CODETEAM_BUILDQ_TICKET set passes straight through: no job, exit 7"
