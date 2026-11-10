@@ -621,6 +621,8 @@ def cmd_land(team, a):
         rec["tip"] = out(rec["tree"], "rev-parse", "HEAD")
         rec["queued"] = now()
         tag_wo(team, rec, getattr(a, "feature", None), getattr(a, "fixes", None))
+        if getattr(a, "doc_level", None) and rec["wo"] == a.wo:
+            rec.setdefault("doc_level", []).append({"level": a.doc_level, "doc": getattr(a, "doc", None)})
         rec["blocking"] = blocking_reasons(team, rec)
         rec["review"] = "before" if rec["blocking"] or not ra(team)["enabled"] else "after"
         rec["perkins"] = bool(ra(team)["enabled"] and any(x.startswith("security") for x in rec["blocking"])
@@ -2018,52 +2020,88 @@ def zone_docs(team, tree, zone):
     return found
 
 
+DOC_LEVEL = re.compile(r"^Doc-Level:[ \t]*(?:(\S+)[ \t]+)?(major|minor|patch)[ \t]*$", re.M | re.I)
+
+
+def stated_levels(team, base, tip, rec=None):
+    """What a work order says its documents' version level is (Bob, 2026-11-09, moot Q-40): `Doc-Level: major|minor|
+    patch` in a commit of its own applies to every governed document it changed; `Doc-Level: <repo path> <level>` to
+    that document only, and wins over the general line. `land --doc-level` records the same. The highest stated wins.
+    Returns ({path: level}, general level or None)."""
+    text = out(team.repo, "log", "--no-merges", "--format=%B", f"{base}..{tip}") if base and tip else ""
+    stated = [(m.group(1), m.group(2).lower()) for m in DOC_LEVEL.finditer(text)]
+    stated += [(x.get("doc"), x["level"]) for x in (rec or {}).get("doc_level", [])]
+    per, general = {}, None
+    for path, level in stated:
+        if path:
+            per[path] = max(per.get(path, level), level, key=LEVELS.index)
+        else:
+            general = max(general or level, level, key=LEVELS.index)
+    return per, general
+
+
+def changelog_path(doc):
+    """A document's changelog file: beside it, <STEM>_CHANGELOG.md, one for a zone's SPEC and INTERFACE together.
+    Append-only and merged by union (UNION_LOGS), so entries from two sides never clash."""
+    d, b = os.path.split(doc)
+    return os.path.join(d, re.sub(r"(_SPEC|_INTERFACE)?\.md$", "", b, flags=re.I) + "_CHANGELOG.md")
+
+
+def take_changelog_section(text):
+    """(the document without its `## Changelog` section, that section's body or '')."""
+    m = re.search(r"^## Changelog[^\n]*\n", text, re.M)
+    if not m:
+        return text, ""
+    nxt = re.search(r"^## ", text[m.end():], re.M)
+    end = m.end() + nxt.start() if nxt else len(text)
+    return (text[:m.start()].rstrip("\n") + "\n" + ("\n" + text[end:] if nxt else "")), text[m.end():end].strip()
+
+
+def tell_dependents(team, rec, landed, docs):
+    """After a landing that changed a zone's SPEC or INTERFACE: every zone that depends on it and has no open work
+    order (those are told at once by the landing notice) gets one line in its ledger's reports/dependency-changes.md.
+    No message; nothing is woken (Bob, 2026-11-09). Its coordinator reads the file at start-up and empties it."""
+    if not docs:
+        return
+    open_zones = set()
+    for f in (team.dir / "wo").glob("*.json"):
+        if not f.name.endswith((".landed.json", ".retired.json")):
+            try:
+                open_zones.add(json.loads(f.read_text()).get("zone"))
+            except ValueError:
+                pass
+    summary = (out(team.repo, "log", "--no-merges", "--format=%s", f"{landed}^..{rec['tip']}").splitlines() or [""])[-1] \
+        if rec.get("tip") else ""
+    for z in rec.get("reach", []):
+        lane = team.root / "workcrews" / z
+        if z == rec["zone"] or z in open_zones or not lane.is_dir():
+            continue
+        f = lane / "ledger" / "reports" / "dependency-changes.md"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        with open(f, "a") as fh:
+            for d in docs:
+                fh.write(f"- {dt.date.today().isoformat()} {rec['zone']} changed {d} at {landed[:10]} ({rec['wo']}"
+                         f"{': ' + summary if summary else ''}). Diff: git -C {team.repo} show {landed} -- {d}\n")
+
+
 def docs_pass(team, row, rec):
-    """After one landing: bump what needs it and report broken file references. Returns the docs work order, or None."""
+    """After one landing (Bob, 2026-11-09: the changing lines leave the documents). Nothing is written to the repo
+    here: the level each governed document needs is recorded in land/docs-pending.jsonl, and promote stamps versions
+    and dates and writes the changelog entries once (stamp_docs). The level is the one the work order states
+    (stated_levels); a document whose version the work order set by hand is left to it; otherwise the tool judges:
+    MAJOR for removed or changed public declarations and MINOR for added ones on the zone's SPEC and INTERFACE, PATCH
+    for a governed document that changed. A zone's SPEC and INTERFACE move together. Also here: dependent zones are
+    told (tell_dependents), and Markdown naming files that do not exist is reported. Returns the row, or None."""
+    landed, prev = row["hash"], row["range"].split("..")[0]
+    files = [f for f in out(team.repo, "diff", "--name-only", prev, landed).splitlines() if f]
+    zd = zone_docs(team, team.repo, rec["zone"])
+    try:
+        tell_dependents(team, rec, landed, [f for f in zd if f in files])
+    except OSError:
+        pass
     cfg = team.cfg.get("docs") or {}
     if not cfg.get("enabled"):
         return None
-    landed, prev = row["hash"], row["range"].split("..")[0]
-    files = [f for f in out(team.repo, "diff", "--name-only", prev, landed).splitlines() if f]
-    api = rec.get("api") or {}
-    level_api = "major" if api.get("removed") or api.get("changed") else "minor" if api.get("added") else None
-    today = dt.date.today().isoformat()
-    guard = team.c("kong", team.m.get("guard", "Kong"))
-    guard_ledger = team.c("guard_ledger", None) or next(
-        (str(d) for d in (team.root / "exchange" / guard / "ledger", team.root / "design" / guard / "ledger") if d.exists()), None)
-    kong_line = ""
-    if guard_ledger and Path(os.path.expanduser(guard_ledger), "changelog", f"{rec['wo']}.md").exists():
-        kong_line = Path(os.path.expanduser(guard_ledger), "changelog", f"{rec['wo']}.md").read_text().strip()
-    # The entry when Kong has not written his line yet (the order landed before its review): what the work order's own
-    # first commit says, not the landing commit's subject, which is only the work order's id (moot Kong #12796).
-    own = [x for x in out(team.repo, "log", "--no-merges", "--format=%s", f"{prev}..{rec['tip']}").splitlines() if x.strip()] \
-        if rec.get("tip") else []
-    title = own[-1] if own else out(team.repo, "log", "-1", "--format=%s", landed)
-    api_txt = "; ".join(f"{k.capitalize()}: {', '.join(v)}" for k, v in api.items() if v and k != "error")
-    entry = (kong_line or title) + (f"\n\n{api_txt}." if api_txt else "")
-    todo = {}                                       # path -> level
-    for f in files:
-        if not f.endswith(".md") or f.startswith("docs/_public/"):
-            continue
-        new_t = git(team.repo, "show", f"{landed}:{f}", check=False).stdout
-        old_t = git(team.repo, "show", f"{prev}:{f}", check=False).stdout
-        nv, ov = _version(new_t), _version(old_t)
-        if nv and ov and nv == ov:
-            todo[f] = "patch"                       # changed without its bump
-    zd = zone_docs(team, team.repo, rec["zone"])
-    if level_api:
-        for f in zd:
-            todo[f] = level_api
-
-    def ver(ref, f):
-        return _version(git(team.repo, "show", f"{ref}:{f}", check=False).stdout)
-    if any(ver(landed, f) and ver(prev, f) and ver(landed, f) != ver(prev, f) for f in zd):
-        for f in zd:                    # the work order took its own version for its zone's documents: left alone
-            todo.pop(f, None)           # (moot #12619: 8.1.0 went to 8.2.0, a 3.0.3 to 4.0.0 against a ruling)
-    elif any(f in todo for f in zd):
-        level = max((todo[f] for f in zd if f in todo), key=LEVELS.index)
-        for f in zd:                    # a zone's SPEC and INTERFACE carry one version: both move, or neither
-            todo[f] = level
     # broken file references on the Markdown lines it added (file only, no line numbers)
     tracked = out(team.repo, "ls-tree", "-r", "--name-only", landed).splitlines()
     names = {}
@@ -2079,47 +2117,184 @@ def docs_pass(team, row, rec):
     if broken:
         team.notify(f"Coord-{rec['zone']}", "NOTE", f"{rec['wo']} landed with Markdown naming files that do not exist: "
                     f"{', '.join(sorted(set(broken))[:12])}. A file name or path is enough; fix them in your next work order.")
-    if not todo:
-        return None
-    wo = f"docs-{rec['wo']}"
-    cmd_wo_cut(team, argparse_ns(zone="orc", wo=wo, staff_as_orc=True))
-    dwo = team.wo(wo)
-    tree = Path(dwo["tree"])
-    # a kit's SPEC and INTERFACE share one version: both move to the higher of the two, bumped
-    shared = [f for f in zd if f in todo]
-    if len(shared) > 1:
-        vers = [_version((tree / f).read_text()) for f in shared]
-        top = _bump(max(v for v in vers if v), max((todo[f] for f in shared), key=LEVELS.index))
-        for f in shared:
-            t_ = (tree / f).read_text()
-            (tree / f).write_text(_add_entry(_set_front(t_, top, today), top, today, entry))
-            todo.pop(f)
-    for f, level in todo.items():
-        t_ = (tree / f).read_text()
-        v = _version(t_)
-        if not v:
+
+    def ver(ref, f):
+        return _version(git(team.repo, "show", f"{ref}:{f}", check=False).stdout)
+    api = rec.get("api") or {}
+    level_api = "major" if api.get("removed") or api.get("changed") else "minor" if api.get("added") else None
+    per, general = stated_levels(team, prev, rec.get("tip"), rec)
+    docs = {}
+    for f in files:
+        if not f.endswith(".md") or f.startswith("docs/_public/"):
             continue
-        nv = _bump(v, level)
-        (tree / f).write_text(_add_entry(_set_front(t_, nv, today), nv, today, entry))
-    after = cfg.get("after")                        # the repo's own rebuild of published copies (moot: make public-docs)
+        old, new = ver(prev, f), ver(landed, f)
+        if old and new:                 # governed, and not new with this landing
+            docs[f] = per.get(f) or general or ("hand" if old != new else "patch")
+    for f, level in per.items():        # a level stated for a document the work order did not change
+        if f not in docs and ver(landed, f):
+            docs[f] = level
+    pair = [f for f in zd if ver(landed, f)]
+    if level_api and not any(docs.get(f) == "hand" for f in pair):
+        for f in pair:
+            if f not in per and not (general and f in docs):
+                docs[f] = max(docs.get(f, "patch"), level_api, key=LEVELS.index)
+    if any(f in docs for f in pair):    # a zone's SPEC and INTERFACE carry one version: both move, or neither
+        lv = [docs[f] for f in pair if docs.get(f) not in (None, "hand")]
+        for f in pair:
+            docs[f] = max(lv, key=LEVELS.index) if lv else "hand"
+    if not docs:
+        return None
+    own = [x for x in out(team.repo, "log", "--no-merges", "--format=%s", f"{prev}..{rec['tip']}").splitlines() if x.strip()] \
+        if rec.get("tip") else []
+    api_txt = "; ".join(f"{k.capitalize()}: {', '.join(v)}" for k, v in api.items() if v and k != "error")
+    entry = (own[-1] if own else rec["wo"]) + (f" ({api_txt})" if api_txt else "")
+    pend = {"time": now(), "wo": rec["wo"], "zone": rec["zone"], "hash": landed, "docs": docs,
+            "together": pair if len(pair) > 1 and any(f in docs for f in pair) else [], "entry": entry}
+    with open(team.dir / "docs-pending.jsonl", "a") as fh:
+        fh.write(json.dumps(pend) + "\n")
+    return pend
+
+
+def stamp_docs(team, h, base):
+    """At promote: one work order that stamps every document owed a version since the last promotion, for the
+    landings up to h. Per document: the highest level recorded (docs_pass) or stated in a `Doc-Level:` line of a work
+    order landed before this was built; the new version is that level applied to the version at the last promotion,
+    once, and a document already at or past that number (set by hand) is left. Its date is today. Each work order's
+    entry (Kong's changelog line when he has written it, else its own first commit subject) is appended to the
+    document's changelog file, and a `## Changelog` section still in the document moves there. Lands at once (documents
+    only: no build, no tests). Returns integration's new tip, or None when nothing was owed."""
+    cfg = team.cfg.get("docs") or {}
+    pf = team.dir / "docs-pending.jsonl"
+    if not cfg.get("enabled"):
+        return None
+    is_anc = lambda a, b: git(team.repo, "merge-base", "--is-ancestor", a, b, check=False).returncode == 0
+    pend = [json.loads(l) for l in pf.read_text().splitlines() if l.strip()] if pf.exists() else []
+    take = [r for r in pend if is_anc(r["hash"], h)]
+    seen = {r["wo"] for r in pend}
+    stamped = team.dir / "docs-stamped.jsonl"
+    seen |= {json.loads(l)["wo"] for l in stamped.read_text().splitlines() if l.strip()} if stamped.exists() else set()
+    base_hash = out(team.repo, "rev-parse", base)
+    for line in (team.dir / "landed.log").read_text().splitlines() if (team.dir / "landed.log").exists() else []:
+        try:
+            lr = json.loads(line)
+        except ValueError:
+            continue
+        w = (lr.get("wos") or [""])[0]
+        if not lr.get("hash") or w in seen or w.startswith(("docs-", "revert-")) or is_anc(lr["hash"], base_hash) \
+                or not is_anc(lr["hash"], h):
+            continue
+        lrec = landed_rec(team, w) or {}
+        prev = lr["range"].split("..")[0]
+        per, general = stated_levels(team, prev, lrec.get("tip"), lrec)
+        if not per and not general:
+            continue                    # landed before this was built and states no level: the old pass handled it
+        docs = dict(per)
+        if general:
+            for f in out(team.repo, "diff", "--name-only", prev, lr["hash"]).splitlines():
+                if f.endswith(".md") and not f.startswith("docs/_public/") and f not in docs \
+                        and _version(git(team.repo, "show", f"{lr['hash']}:{f}", check=False).stdout):
+                    docs[f] = general
+        subj = [x for x in out(team.repo, "log", "--no-merges", "--format=%s", f"{prev}..{lrec['tip']}").splitlines() if x.strip()] \
+            if lrec.get("tip") else []
+        zdocs = zone_docs(team, team.repo, lr.get("zone", ""))
+        take.append({"time": lr["time"], "wo": w, "zone": lr.get("zone"), "hash": lr["hash"], "docs": docs,
+                     "together": zdocs if any(f in docs for f in zdocs) else [],
+                     "entry": subj[-1] if subj else w, "late": True})
+    if not take:
+        return None
+    wo = f"docs-stamp-{h[:10]}"
+    if team.wo_file(wo).exists():       # left by a promote that could not finish
+        if entry_path(team, wo):
+            cmd_land_cancel(team, argparse_ns(wo=wo, reason="stamped again by promote"))
+        cmd_wo_retire(team, argparse_ns(wo=wo, force=True, reason="re-cut by promote"))
+    cmd_wo_cut(team, argparse_ns(zone="orc", wo=wo, staff_as_orc=True))
+    tree = Path(team.wo(wo)["tree"])
+    levels, groups = {}, set()
+    for r in take:
+        for f, lv in r["docs"].items():
+            if lv != "hand":
+                levels[f] = max(levels.get(f, lv), lv, key=LEVELS.index)
+            levels.setdefault(f, None)
+        if len(r.get("together") or []) > 1:
+            groups.add(tuple(sorted(r["together"])))
+    targets = {}
+    for f, lv in levels.items():
+        p = tree / f
+        cur = _version(p.read_text()) if p.exists() else None
+        if not cur:
+            continue
+        vb = _version(git(team.repo, "show", f"{base_hash}:{f}", check=False).stdout)
+        targets[f] = max(cur, _bump(vb, lv)) if vb and lv else cur
+    for g in groups:
+        vs = {f: _version((tree / f).read_text()) for f in g if (tree / f).exists()}
+        top = max([targets.get(f) or v for f, v in vs.items() if v] or [None], default=None)
+        for f, v in vs.items():
+            if v and top:
+                targets[f] = top
+    today = dt.date.today().isoformat()
+    guard = team.c("kong", team.m.get("guard", "Kong"))
+    ledger = team.c("guard_ledger", None) or next(
+        (str(d) for d in (team.root / "exchange" / guard / "ledger", team.root / "design" / guard / "ledger") if d.exists()), None)
+
+    def entry_of(r):
+        k = Path(os.path.expanduser(ledger), "changelog", f"{r['wo']}.md") if ledger else None
+        text = k.read_text().strip() if k and k.exists() else r["entry"]
+        return text if text.startswith("- ") else f"- {r['wo']}: {text}"
+    logs = {}                           # changelog file -> {"moved": [(doc, section)], "version": v, "wos": [rows]}
+    for f, v in sorted(targets.items()):
+        text = (tree / f).read_text()
+        if v != _version(text):
+            text = _set_front(text, v, today)
+        text, section = take_changelog_section(text)
+        (tree / f).write_text(text)
+        lg = logs.setdefault(changelog_path(f), {"moved": [], "version": v, "wos": []})
+        lg["version"] = max(lg["version"], v)
+        if section:
+            lg["moved"].append((f, section))
+        for r in take:
+            if f in r["docs"] and r not in lg["wos"]:
+                lg["wos"].append(r)
+    for path, lg in logs.items():
+        p = tree / path
+        text = p.read_text() if p.exists() else f"# {os.path.basename(path)[:-len('_CHANGELOG.md')]} changelog\n\n" \
+            "Append-only: newest at the end. Written by codeteam at each promotion; never edited by hand.\n"
+        for f, section in lg["moved"]:
+            text = text.rstrip("\n") + f"\n\n## Earlier entries, moved from {os.path.basename(f)} on {today}\n\n{section}\n"
+        text = text.rstrip("\n") + f"\n\n## {'.'.join(map(str, lg['version']))} -- {today}\n\n" \
+            + "\n".join(entry_of(r) for r in sorted(lg["wos"], key=lambda r: r["time"])) + "\n"
+        p.write_text(text)
+    after = cfg.get("after")            # the repo's own rebuild of published copies (moot: make public-docs)
     if after:
         subprocess.run(after, shell=True, cwd=tree, env=team_env(team), capture_output=True, text=True)
     git(tree, "add", "-A")
+
+    def settle(tip):
+        keep = [r for r in pend if r not in take]
+        pf.write_text("".join(json.dumps(r) + "\n" for r in keep))
+        with open(stamped, "a") as fh:
+            for r in take:
+                fh.write(json.dumps({"wo": r["wo"], "hash": r["hash"], "stamp": tip, "time": now()}) + "\n")
     if not out(tree, "status", "--porcelain"):
+        cmd_wo_retire(team, argparse_ns(wo=wo, force=True, reason="nothing to stamp"))
+        settle(None)
         return None
-    (team.dir / "docs").mkdir(exist_ok=True)
-    (team.dir / "docs" / f"{rec['wo']}.json").write_text(json.dumps(
-        {"wo": rec["wo"], "entry": entry.strip(), "kong": bool(kong_line), "files": sorted(set(shared) | set(todo))},
-        indent=1) + "\n")
     env = dict(os.environ, GIT_AUTHOR_NAME="codeteam-land", GIT_COMMITTER_NAME="codeteam-land",
                GIT_AUTHOR_EMAIL="codeteam@local", GIT_COMMITTER_EMAIL="codeteam@local")
-    git(tree, "commit", "-q", "-m", f"docs: versions and changelogs for {rec['wo']}", env=env)
-    cmd_land(team, argparse_ns(wo=wo, with_=[], untested=False))
-    cmd_verdict(team, argparse_ns(wo=wo, verdict="land", reason="docs pass after landing (bookkeeping)"))
-    team.notify(team.c("kong", team.m.get("guard", "Kong")), "NOTE",
-                f"Docs pass for {rec['wo']}: {', '.join(sorted(set(shared) | set(todo)))} bumped "
-                f"({level_api or 'patch'}), entry from your changelog line. Correct it if the bump is wrong.")
-    return wo
+    git(tree, "commit", "-q", "-m", f"docs: versions, dates and changelog entries for the promotion of {h[:10]} "
+        f"({len(take)} work order{'s' if len(take) != 1 else ''})", env=env)
+    cmd_land(team, argparse_ns(wo=wo, with_=[], untested=False, feature=None, fixes=None, doc_level=None, doc=None))
+    cmd_verdict(team, argparse_ns(wo=wo, verdict="land", reason="document stamps at promotion (bookkeeping)"))
+    p = entry_path(team, wo)
+    e = json.loads(p.read_text())
+    print(f"stamping {len(targets)} document(s); waiting for the landing lock", flush=True)
+    with Lock(team):
+        res = land_batch(team, [(p, e, [team.wo(w) for w in e["wos"]])], skip_review=True)
+    if max(res.values() or [1]):
+        print(f"the stamp work order {wo} did not land ({res}); the documents are promoted unstamped", file=sys.stderr)
+        return None
+    tip = out(team.repo, "rev-parse", team.integration)
+    settle(tip)
+    return tip
 
 
 def cmd_queue_run(team, a):
@@ -2560,6 +2735,21 @@ def cmd_promote(team, args):
     base = team.m.get("base", "main")
     if out(team.repo, "rev-parse", "--abbrev-ref", "HEAD") != base:
         die(f"the base checkout {team.repo} is not on {base}")
+    # Versions, dates and changelog entries are stamped here, once per promotion (Bob, 2026-11-09). The stamp lands on
+    # integration's tip. It is promoted with h when nothing but documents landed after h; otherwise h is promoted as
+    # asked and the stamp reaches the base with the next promotion: a promotion never waits for it.
+    note = ""
+    try:
+        stamp = stamp_docs(team, h, base)
+    except SystemExit as ex:
+        stamp, note = None, f" The document stamp could not be made ({ex}); promoted without it."
+    if stamp:
+        suffixes = tuple(team.c("docs_only_suffixes", [".md"]))
+        if all(f.endswith(suffixes) for f in out(team.repo, "diff", "--name-only", h, stamp).splitlines()):
+            h = stamp
+        else:
+            note = (f" Document versions for this promotion are stamped on {team.integration} at {stamp[:10]}, after "
+                    "later landings; they reach the base with the next promotion.")
     # Uncommitted edits in the base checkout (a designer's documents) stop the promote only when it would overwrite
     # them: git decides, and its message names the files.
     r = git(team.repo, "merge", "--ff-only", "-q", h, check=False)
@@ -2567,7 +2757,7 @@ def cmd_promote(team, args):
         die(f"the base checkout {team.repo} could not move to {h[:10]}: {(r.stderr or r.stdout).strip()[-400:]}")
     team.log({"time": now(), "promote": h, "to": base, **({"accepted": accept} if accept else {})})
     msg = f"{base} promoted to {h[:10]} " + (f"(accepted by the orchestrator: {accept})." if accept
-                                             else "(its full run passed).")
+                                             else "(its full run passed).") + note
     team.notify(team.c("orchestrator", "orc"), "PUSHED", msg)
     for name, a in (team.m.get("assistants") and {x.get("name"): x for x in team.m["assistants"]} or {}).items():
         if (a.get("role") or name or "").lower() == "backporter":
@@ -2985,6 +3175,8 @@ def main(argv):
     p = sp.add_parser("wo-pull"); p.add_argument("wo")
     p = sp.add_parser("land"); p.add_argument("wo"); p.add_argument("--with", dest="with_", nargs="+")
     p.add_argument("--feature"); p.add_argument("--fixes", action="append")
+    p.add_argument("--doc-level", dest="doc_level", choices=LEVELS, help="the version level of the documents it changes")
+    p.add_argument("--doc", help="with --doc-level: that document only (a repo path)")
     p.add_argument("--untested", action="store_true")
     p = sp.add_parser("verdict"); p.add_argument("wo"); p.add_argument("verdict", choices=("land", "back"))
     p.add_argument("--reason")

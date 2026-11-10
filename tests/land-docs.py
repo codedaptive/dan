@@ -47,8 +47,9 @@ def wo(name, edits, review=True, msg=None):
             (tree / path).unlink()
         else:
             (tree / path).write_text(text)
-    sh(f"git add -A && git -c user.email=t@t -c user.name=l commit -qm '{msg or name}'", cwd=tree)
-    r = land("land", name)
+    (tree / ".msg").write_text(msg or name)
+    sh("git add -A . ':!.msg' && git -c user.email=t@t -c user.name=l commit -q -F .msg && rm .msg", cwd=tree)
+    r = land("land", name, *(["--doc-level", "minor"] if name == "flag" else []))
     if review:
         land("verdict", name, "land", "--reason", "ok", env={"CODETEAM_SESSION": "Kong"})
     return json.loads((ROOT / "land" / "wo" / f"{name}.json").read_text()), r
@@ -71,7 +72,8 @@ REPO.mkdir()
 for path, text in {"A/Sources/a.swift": SWIFT, "A/Sources/b.swift": "public func other() {}\n",
                    "A/rust/src/lib.rs": RUST, "A/Package.swift": "// swift package\n",
                    "docs/reference/A_SPEC.md": doc("1.2.0"), "docs/reference/A_INTERFACE.md": doc("1.3.0"),
-                   "A/docs/guide.md": doc("2.0.0"), "A/notes.md": "# Notes, ungoverned\n"}.items():
+                   "A/docs/guide.md": doc("2.0.0"), "A/docs/third.md": doc("1.0.0"), "A/notes.md": "# Notes, ungoverned\n",
+                   "B/Package.swift": '.package(path: "../A")\n'}.items():
     (REPO / path).parent.mkdir(parents=True, exist_ok=True)
     (REPO / path).write_text(text)
 sh("git init -q -b main && git add -A && git -c user.email=t@t -c user.name=t commit -qm init && git branch integration")
@@ -81,7 +83,11 @@ worktree_root = "{ROOT}"
 [[lanes]]
 name = "A"
 path = "A"
+[[lanes]]
+name = "B"
+path = "B"
 [land]
+guard_ledger = "{W / 'ledger'}"
 check = ""
 test = "echo {{zone}} >> {W / 'gate.log'}"
 gates = ""
@@ -111,55 +117,89 @@ t("Kong's review request carries the delta", "Public API: removed: func open" in
 for x in ("mv", "sig", "add"):
     land("land-hold", x)
 
-print("== the docs pass (a)")
+print("== after a landing: levels are recorded, the documents are not touched (2026-11-10)")
+(ROOT / "workcrews" / "B").mkdir(parents=True, exist_ok=True)
+pending = lambda: [json.loads(l) for l in (ROOT / "land" / "docs-pending.jsonl").read_text().splitlines()] \
+    if (ROOT / "land" / "docs-pending.jsonl").exists() else []
+level = lambda wo_, f: next((r["docs"].get(f) for r in pending() if r["wo"] == wo_), None)
+SPEC, IFACE, GUIDE, OTHER = "docs/reference/A_SPEC.md", "docs/reference/A_INTERFACE.md", "A/docs/guide.md", "A/docs/other.md"
 run_queue()
-spec, spec_text = front("docs/reference/A_SPEC.md")
-iface, _ = front("docs/reference/A_INTERFACE.md")
-t("a removal bumps the zone's SPEC and INTERFACE to one new MAJOR (the higher of the two, bumped)",
-  spec.get("version") == "2.0.0" and iface.get("version") == "2.0.0", (spec, iface))
-t("their date is today, and the changelog entry names the removal, newest first",
-  spec.get("date") == TODAY and spec_text.index(f"### 2.0.0 -- {TODAY}") < spec_text.index("### 1.2.0") and
-  "Removed: func open" in spec_text, spec_text[-400:])
-t("the docs pass landed as its own work order", "docs-rm" in sh("git log --format=%s integration").stdout)
+spec, spec_text = front(SPEC)
+t("a removal records MAJOR for the zone's SPEC and INTERFACE", level("rm", SPEC) == "major" == level("rm", IFACE), pending())
+t("the documents keep their versions, and no docs work order lands", spec.get("version") == "1.2.0"
+  and front(IFACE)[0].get("version") == "1.3.0" and "docs-" not in sh("git log --format=%s integration").stdout, spec)
 n0 = gates()
-rec, _ = wo("guide", {"A/docs/guide.md": doc("2.0.0", "Changed text, version left alone.")})
+wo("guide", {GUIDE: doc("2.0.0", "Changed text, version left alone.")})
 run_queue()
-g, g_text = front("A/docs/guide.md")
-t("a governed doc changed without its bump gets a PATCH bump and an entry", g.get("version") == "2.0.1" and
-  f"### 2.0.1 -- {TODAY}" in g_text, g)
-t("a docs-only landing runs no build and no tests", gates() == n0 + 0 or gates() == n0, (n0, gates()))
-rec, _ = wo("bumped", {"A/docs/guide.md": doc("3.0.0", "Author bumped it.")})
+t("a governed doc changed without its bump records PATCH", level("guide", GUIDE) == "patch", pending())
+t("a docs-only landing runs no build and no tests", gates() == n0, (n0, gates()))
+wo("bumped", {GUIDE: doc("3.0.0", "Author bumped it.")})
 run_queue()
-t("a doc the work order bumped itself is left alone", front("A/docs/guide.md")[0].get("version") == "3.0.0")
-rec, _ = wo("plain", {"A/notes.md": "# Notes, ungoverned\nmore\n"})
+t("a version the work order set by hand is left to it", level("bumped", GUIDE) == "hand", pending())
+wo("plain", {"A/notes.md": "# Notes, ungoverned\nmore\n"})
 run_queue()
-t("an ungoverned doc gets no pass", "docs-plain" not in sh("git log --format=%s integration").stdout)
+t("an ungoverned doc records nothing", not any(r["wo"] == "plain" for r in pending()))
 land("land-hold", "add")
 land("verdict", "add", "land", "--reason", "ok", env={"CODETEAM_SESSION": "Kong"})
 run_queue()
-iface, _ = front("docs/reference/A_INTERFACE.md")
-t("an addition bumps the zone's docs MINOR", iface.get("version") == "2.1.0", iface)
+t("an addition records MINOR for the zone's docs", level("add", IFACE) == "minor", pending())
+_, iface_text = front(IFACE)
+wo("ifaceonly", {IFACE: iface_text.replace("# Doc", "# Doc\n\nOne more line.", 1)}, msg="Interface: say what open returns")
+run_queue()
+t("an INTERFACE changed alone records the same level for SPEC and INTERFACE",
+  level("ifaceonly", IFACE) == "patch" == level("ifaceonly", SPEC), pending())
+wo("newdoc", {OTHER: doc("1.0.0")})
+run_queue()
+wo("stated", {GUIDE: doc("3.0.0", "Behaviour changed, declarations the same.")},
+   msg="CLI: two refusals became skips\n\nDoc-Level: major")
+run_queue()
+wo("perpath", {OTHER: doc("1.0.0", "Other changed."), GUIDE: doc("3.0.0", "And the guide again.")},
+   msg="Other and guide\n\nDoc-Level: patch\nDoc-Level: A/docs/other.md minor")
+run_queue()
+t("a Doc-Level line states the level for every governed doc the work order changed", level("stated", GUIDE) == "major", pending())
+t("a Doc-Level line naming a document wins for it", level("perpath", OTHER) == "minor" and level("perpath", GUIDE) == "patch", pending())
+wo("flag", {OTHER: doc("1.0.0", "Other changed again.")})
+run_queue()
+t("land --doc-level records the same", level("flag", OTHER) == "minor", pending())
+wo("late", {"A/docs/third.md": doc("1.0.0", "Changed.")}, msg="Third: a late line\n\nDoc-Level: A/docs/third.md major")
+run_queue()
+pf = ROOT / "land" / "docs-pending.jsonl"
+pf.write_text("".join(l + "\n" for l in pf.read_text().splitlines() if '"wo": "late"' not in l))
 
-print("== one version for a zone's documents; an order's own version stands (2026-11-10)")
-spec0 = front("docs/reference/A_SPEC.md")[0]["version"]
-_, iface_text = front("docs/reference/A_INTERFACE.md")
-wo("ifaceonly", {"docs/reference/A_INTERFACE.md": iface_text.replace("# Doc", "# Doc\n\nOne more line.", 1)},
-   msg="Interface: say what open returns")
+print("== at promote: one stamp")
+(W / "ledger" / "changelog").mkdir(parents=True)
+(W / "ledger" / "changelog" / "add.md").write_text("- 2026-11-10 — add: write() joins the public API.\n")
+r = land("promote", "--accept", "test", env={"CODETEAM_SESSION": "orc"})
+t("promote stamps and promotes", r.returncode == 0 and "promoted" in r.stdout, r.stdout + r.stderr)
+main = lambda f: sh(f"git show main:{f}").stdout
+ver = lambda f: main(f).split("version: ", 1)[1].splitlines()[0]
+t("SPEC and INTERFACE go to one MAJOR from the versions at the last promotion, once (1.2.0 and 1.3.0 -> 2.0.0)",
+  ver(SPEC) == "2.0.0" == ver(IFACE), (ver(SPEC), ver(IFACE)))
+t("their date is today", f"date: {TODAY}" in main(SPEC))
+t("a document already at the number its stated level gives is left (3.0.0, set by hand; MAJOR stated)", ver(GUIDE) == "3.0.0", ver(GUIDE))
+t("a level stated by a work order with no recorded row (landed before the tool) is honoured (1.0.0 -> 2.0.0)",
+  ver("A/docs/third.md") == "2.0.0", ver("A/docs/third.md"))
+t("a document that is new since the last promotion keeps the version it came with", ver(OTHER) == "1.0.0", ver(OTHER))
+log = main("docs/reference/A_CHANGELOG.md")
+t("the zone's changelog file has one heading for the promotion with each work order's entry",
+  log.count(f"## 2.0.0 -- {TODAY}") == 1 and "- ifaceonly: Interface: say what open returns" in log and "- rm: " in log, log[-600:])
+t("Kong's line is the entry when he has written one", "add: write() joins the public API." in log and "- add: add" not in log, log[-600:])
+t("the documents keep no Changelog section; the old entries moved to the file",
+  "## Changelog" not in main(SPEC) and "Earlier entries, moved from A_SPEC.md" in log and "Old entry." in log, main(SPEC)[-200:])
+t("the stamp is one docs work order on integration, and main is at it",
+  sh("git log --format=%s integration").stdout.count("docs-stamp-") == 1
+  and sh("git rev-parse main").stdout == sh("git rev-parse integration").stdout)
+t("nothing is left pending", pending() == [], pending())
+r = land("promote", "--accept", "again", env={"CODETEAM_SESSION": "orc"})
+t("a second promote with nothing owed makes no stamp", sh("git log --format=%s integration").stdout.count("docs-stamp-") == 1, r.stdout + r.stderr)
+wo("guide2", {GUIDE: main(GUIDE).replace("And the guide again.", "A later change.")})
 run_queue()
-spec, spec_text = front("docs/reference/A_SPEC.md")
-iface, iface_text = front("docs/reference/A_INTERFACE.md")
-t("an INTERFACE changed without its bump moves SPEC and INTERFACE together to one PATCH",
-  spec.get("version") == iface.get("version") != spec0 and spec["version"].split(".")[:2] == spec0.split(".")[:2], (spec0, spec, iface))
-t("the entry is the work order's own commit subject, not its id",
-  "Interface: say what open returns" in iface_text and "\nifaceonly" not in iface_text.split("## Changelog")[1][:200], iface_text[-300:])
-major = str(int(spec["version"].split(".")[0]) + 1) + ".0.0"
-bump = lambda text: text.replace(f"version: {spec['version']}", f"version: {major}", 1)
-wo("ownver", {"docs/reference/A_SPEC.md": bump(spec_text), "docs/reference/A_INTERFACE.md": bump(iface_text),
-              "A/Sources/a.swift": "public func newThing() {}\n"}, msg="Add newThing, 3.0.0 by the order")
-run_queue()
-spec, _ = front("docs/reference/A_SPEC.md")
-iface, _ = front("docs/reference/A_INTERFACE.md")
-t("an order that set its zone's version itself is not bumped again", spec.get("version") == major == iface.get("version"), (spec, iface))
+land("promote", "--accept", "next", env={"CODETEAM_SESSION": "orc"})
+t("the next promotion bumps from the version at the last one (3.0.0 -> 3.0.1)", ver(GUIDE) == "3.0.1", ver(GUIDE))
+dep = ROOT / "workcrews" / "B" / "ledger" / "reports" / "dependency-changes.md"
+t("a zone that depends on the changed SPEC or INTERFACE and has no open work order gets a line in its ledger",
+  dep.exists() and "A changed docs/reference/A_INTERFACE.md" in dep.read_text() and "ifaceonly" in dep.read_text(),
+  dep.read_text() if dep.exists() else "no file")
 
 print("== file references (e)")
 wo("refs", {"A/notes.md": "# Notes, ungoverned\nSee a.swift and A/Sources/b.swift:400, and A/Sources/gone.swift:12.\n"})

@@ -90,12 +90,26 @@ FIX-FORWARD <id> | zone <zone> | work orders <wo>, <wo2> | sev <n> <kind> | <whe
 (`| belongs: …` is left out when not given.) The orchestrator sends it to `Coord-<zone>`, never to a lead. The
 coordinator dispatches it as any work order and queues it with `--fixes <id>`; its landing closes the finding.
 
-## 6. The changelog line (Bob's condition 4)
+## 6. Versions, dates and changelog entries (Bob's condition 4; changed 2026-11-10, decision 307)
 
-A work order that lands on the gate gets its commit title as its changelog entry in the docs pass. Kong writes its line
-as today, in `<Kong's ledger>/changelog/<wo>.md`, before running `reviewed`. `reviewed <feature>` by Kong then adds
-that line under the title entry in every changelog the docs pass wrote, as one docs work order
-(`docs-kong-<feature>-<round>`). Work orders Kong reviewed before landing keep Kong's line from the start.
+No document is touched after a landing. For a team with `[land.docs] enabled`, each landing records the version level
+each governed document is owed (`land/docs-pending.jsonl`), and `promote` stamps them once:
+
+- **The level.** The work order states it: a commit line `Doc-Level: major|minor|patch` for every governed document it
+  changed, or `Doc-Level: <repo path> <level>` for one document (it wins over the general line); a coordinator can
+  add `land <wo> --doc-level <level> [--doc <path>]`. With none stated, a version the work order set by hand is left
+  to it; otherwise the tool judges (MAJOR for removed or changed public declarations, MINOR for added ones, on the
+  zone's SPEC and INTERFACE; PATCH for a governed document that changed). A zone's SPEC and INTERFACE move together.
+- **At promote.** One work order, `docs-stamp-<hash>`: each document goes to the highest level owed since the last
+  promotion, applied once to its version at that promotion (a document already at or past that number is left); its
+  date is today; each work order's entry is appended to `<STEM>_CHANGELOG.md` beside the document (one file for a
+  zone's SPEC and INTERFACE; merged by union), and a `## Changelog` section still in a document moves there. The entry
+  is Kong's line (`<Kong's ledger>/changelog/<wo>.md`) when he has written it, else the work order's first commit
+  subject. The stamp lands at once (documents only) and is promoted with the hash asked for when nothing but documents
+  landed after it; otherwise it reaches the base with the next promotion. A promotion never waits for it.
+- **Dependent zones.** After a landing that changed a zone's SPEC or INTERFACE, each zone that depends on it and has no
+  open work order gets one line in `<its ledger>/reports/dependency-changes.md` (zones with an open work order are told
+  by the landing notice). No message is sent.
 
 ## 7. The layer check (Nagatha)
 
