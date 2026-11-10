@@ -114,7 +114,8 @@ permission_mode = "bypassPermissions"
 [[assistants]]
 name = "Kong"
 agent = "spec-guard"
-effort = "medium"
+model = "claude-haiku-5-5"   # spec-guard haiku-5.5-high, fallback sol-6.1-high (Bob, 2026-11-10: Kong replay bench, 28 cases)
+effort = "high"
 job = "Guard: reviews each exchange push against its request and the decisions in v2/DECISIONS.md, and checks that nothing reaches main that would break a live team"
 tier = "exchange"
 permission_mode = "bypassPermissions"
