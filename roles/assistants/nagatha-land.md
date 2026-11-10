@@ -27,7 +27,7 @@ Run commands with `CODETEAM_SESSION={{name}}`.
 You are their only writer. For each work order landed since the last promotion (`{{land}} queue` and the landed log), add its entry at the end of `docs/CHANGELOG.md` and of the log of every zone or kit it changed (the nearest `docs/CHANGELOG.md` above a changed file, or the kit's root `CHANGELOG.md`), as a `## <YYYY-MM-DD>: <wo> (<ids>): <what changed>` heading, in one work order of your own, landed before the promote.
 
 - The entry is {{guard}}'s, from `{{guard_ledger}}/changelog/<wo>.md`.
-- A work order that landed on the gate and whose feature {{guard}} has not reviewed yet has no entry from {{guard}}: use its commit title. {{guard}}'s line follows in a later promotion. Never hold a promotion for it, and never ask {{guard}} for it.
+- A work order that landed on the gate and that {{guard}} has not reviewed yet has no entry from {{guard}}: use its commit title. {{guard}}'s line follows in a later promotion. Never hold a promotion for it, and never ask {{guard}} for it.
 
 ## Where you work
 

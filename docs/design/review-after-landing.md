@@ -7,8 +7,9 @@ for every v5 team. `M` below is the team's manifest, e.g. `~/devlop/codeteam/tea
 ## 1. What changes
 
 A work order lands when the gate passes: the type check, the tests of every zone it reaches, and the repo's gates.
-No per-work-order Kong verdict is needed. Kong, Perkins and Nagatha review each **feature** once, after it lands. What
-they find comes back as fix-forward work orders through the orchestrator to the zone's coordinator.
+No work order waits for Kong's Stage 5 review (D322). Kong reviews each landed work order on its own, in landing
+order, and finishes it with `codeteam-land M reviewed <wo>`. Perkins and Nagatha review each **feature** after it lands
+(D272). Findings are fixed forward as work orders.
 
 **Still reviewed before landing** (`land` prints the reason; the queue waits as it does today):
 
@@ -37,20 +38,29 @@ Work orders queued before this went live keep needing Kong's verdict (forward on
 | Say the feature has no more work orders | `codeteam-land M feature-done <name>` |
 | Queue a fix-forward | `codeteam-land M land <wo> --fixes <finding-id>` (or `wo-tag <wo> --fixes <id>`; repeatable) |
 
-A feature name is letters, digits, `.`, `_`, `-`. **A work order with no tag is a feature of one**: it is reviewed as
-soon as it lands. A tagged feature is reviewed when none of its work orders is open and either `feature-done` was
-said or its last landing is 4 hours old (`feature_wait_hours`). A work order tagged after its feature was reviewed
-starts the next round.
+A feature name is letters, digits, `.`, `_`, `-`. **A work order with no tag is a feature of one**: its feature round
+starts as soon as it lands. A tagged feature's round starts when none of its work orders is open and either
+`feature-done` was said or its last landing is 4 hours old (`feature_wait_hours`). A work order tagged after its
+feature was reviewed starts the next round. Kong's Stage 5 review is per work order, independently of these rounds.
 
-## 3. What an owner is told (Kong, Perkins, Nagatha)
+## 3. What reviewers are told
 
-One `REQUEST` per owner per landing batch, from `codeteam`, beginning `Review after landing (N features): `, then for
-each feature: `feature <name> round <n>: <wo> (zone <zone>, <hash>, reviewed before landing|landed on the gate); ...;
-findings file <path>`, then the commands below. Diff of one work order: `git -C <repo> show <hash>`. Nagatha's also
-names the layer check and the full-suite results file; Kong's asks for the changelog line (section 6).
+Kong receives one `REQUEST` at a time, beginning `Stage 5 review, in landing order (N work orders): `. It lists each
+work order's zone, feature, landed hash and command `git -C <repo> log --no-merges -p <B>..refs/landed/<wo>`.
+Kong reviews each work order's own commits on its own, in that order. A work order landing while a REQUEST is
+outstanding comes in the next REQUEST. The tool records its own work orders (docs passes, Kong's changelog lines and
+reverts) and those landed before the Stage 5 cut-over as reviewed; it does not send them for review. Kong writes
+`<ledger>/changelog/<wo>.md`, then runs `codeteam-land M reviewed <wo>`, recording `land/reviews/<wo>.json` as
+`reviewed` or `reviewed, fixes open`.
 
-Owners: Kong always; Perkins and Nagatha where the team has them as assistants. Today: moot has both; forge and
-fulcrum have Nagatha; aimodel, bench, codegraph, codeteam and tessera have Kong only.
+Perkins and Nagatha receive one `REQUEST` per owner per landing batch, from `codeteam`, beginning
+`Review after landing (N features): `, then for each feature: `feature <name> round <n>: <wo> (zone <zone>, <hash>,
+passed integration check); ...; findings file <path>`, then the commands below. Diff of one work
+order: `git -C <repo> log --no-merges -p <base>..refs/landed/<wo>`. Nagatha's also names the layer check and the
+full-suite results file.
+
+Feature owners: Perkins and Nagatha where the team has them as assistants. Today: moot has both; forge and
+fulcrum have Nagatha; aimodel, bench, codegraph, codeteam and tessera have neither.
 
 ## 4. Findings
 
@@ -74,21 +84,25 @@ it only through the commands.
 | Agree with an existing one (no new request) | `codeteam-land M finding <feature> --same-as <id>` |
 | List | `codeteam-land M findings [<feature>] [--open] [--zone <zone>] [--json]` |
 | Not real (orchestrator) | `codeteam-land M finding-drop <id> --reason "<why>"` |
-| Finished reviewing a feature's latest round | `codeteam-land M reviewed <feature>` |
+| Kong finished reviewing a work order | `codeteam-land M reviewed <wo>` |
+| Perkins or Nagatha finished reviewing a feature's latest round | `codeteam-land M reviewed <feature>` |
 
 **Every finding names its work orders** (Bob's condition 1): `--wo` is required, and each must be a landed work order
 of that feature. `finding` prints the id.
 
 ## 5. The fix-forward REQUEST
 
-A new finding sends one `REQUEST` from `codeteam` to the orchestrator, exactly:
+A new finding sends one `REQUEST` from `codeteam`. A guard (Kong) finding goes to `Coord-<zone>`, or to the
+orchestrator when the zone is `orc`, with route text `Route as a work order`. A finding from another reviewer
+(Perkins or Nagatha) goes to the orchestrator, with route text `Route to Coord-<zone> as a work order`:
 
 ```
-FIX-FORWARD <id> | zone <zone> | work orders <wo>, <wo2> | sev <n> <kind> | <where>: <what> | belongs: <belongs> | from <owner>. Route to Coord-<zone> as a work order; it lands with codeteam-land M land <wo> --fixes <id>. Not real: codeteam-land M finding-drop <id> --reason <why>.
+FIX-FORWARD <id> | zone <zone> | work orders <wo>, <wo2> | sev <n> <kind> | <where>: <what> | belongs: <belongs> | from <owner>. <route>; it lands with codeteam-land M land <wo> --fixes <id>. Not real: codeteam-land M finding-drop <id> --reason <why>.
 ```
 
-(`| belongs: …` is left out when not given.) The orchestrator sends it to `Coord-<zone>`, never to a lead. The
-coordinator dispatches it as any work order and queues it with `--fixes <id>`; its landing closes the finding.
+(`| belongs: …` is left out when not given.) For findings the orchestrator receives, the orchestrator sends them to
+`Coord-<zone>`, never to a lead. The coordinator dispatches it as any work order and queues it with `--fixes <id>`;
+its landing closes the finding.
 
 ## 6. Versions, dates and changelog entries (Bob's condition 4; changed 2026-11-10, decision 307)
 
@@ -140,7 +154,8 @@ sent_back, findings, reverted, first_time`. `landed.log` rows now also carry `fe
 ## 9. Settings (`[land.review_after]` in a team's manifest; all optional)
 
 `enabled` (true), `first_time_days` (7), `feature_wait_hours` (4), `security` and `formats` (globs added to the
-defaults), `owners` (default Kong, Perkins, Nagatha), `perkins` (the name, default Perkins).
+defaults), `owners` (feature reviewers, default Perkins and Nagatha; the guard is excluded), `perkins` (the name,
+default Perkins).
 
 ## 10. Known gaps
 
