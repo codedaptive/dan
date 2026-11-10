@@ -184,6 +184,10 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
   proven by a real push-up before it promotes) and rules/product.md's restart rule (now done without asking).
 - Not taken: a go per promote (what this replaces); a go only for promotes that change the v2 loop (the restart
   ends no session, and Bob ruled it mechanical).
+- Amended by R-22 (Bob, 2026-11-10): main is promoted only by Stage 7 and only when no fix work order is open. No
+  promotion by hand under R-8 skips that rule.
+- Amended by R-23 (Bob, 2026-11-10): removing what v5.2's "Removed from v5.1" table lists needs no go, even in a
+  manifest, except fulcrum's.
 
 ## R-9. Definition of done: finish the bugs, table the improvements (2026-11-02)
 
@@ -404,3 +408,53 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
     colliding D-numbers (problems write-up, item 19).
   - Kong's F-3(b): the installed block is recognised by its marker only. Taking `RULINGS.md` out of `UNION_LOGS` will
     not reach a repo that already has the block unless `install-hook` rewrites the block.
+
+## R-22. main is promoted only by Stage 7, and only when no fix work order is open (Bob, 2026-11-10)
+
+- **Question:** Q-46, from Orc #3445.
+  - At 06:15, main was promoted to 761b0b1 (branch flow v5.2 Stage 4).
+  - Two severity 2 findings were open at the time: agent-acbb0e755adb4f895#1 (Nagatha) and #2 (Kong).
+  - R-8 item 3 keeps such findings for Bob's go, and none was given.
+  - Should Stage 4 stay on main?
+- **Ruling (Bob's words):**
+  1. "On Q-46, keep Stage 4 live on main and fix forward. Finding #1 goes in v52-sets and #2 in v52-fixes, as
+     planned."
+  2. "main was promoted at 06:15 to 761b0b1 with two severity 2 fixes still open. v5.2 Stage 7 promotes only when no
+     fix work order is open, so that promotion broke the spec, whether Stage 7 made it or Orc made it by hand under
+     R-8."
+  3. "From now on, main is promoted only by Stage 7 and only when no fix work order is open. No promotion by hand
+     under R-8 skips that rule."
+  4. Orc adds a test showing Stage 7 refuses to promote while a fix work order is open. Orc also checks whether
+     761b0b1 was promoted by Stage 7 or by hand, and why.
+- **Why:** this is `docs/design/SPEC-branch-flow-v5.2.md` Stage 7: "When a commit passes Stage 6 with no new failure
+  and no open fix work order, move the team's base branch". It is also `rules/product.md`: "main changes only when
+  Stage 7 promotes a commit that passed Stage 6 with no open fix work order".
+- **Changes:** R-8's standing go to promote no longer covers a promotion while a fix work order is open. R-8's other
+  terms stand.
+- **Done by:** Orc-Codeteam, for the test and the check. Designer-Codeteam's reading of item 3 while Stage 7 is not
+  yet built is S-58 in team/settled.md.
+- **Follow-up (Bob, 2026-11-10, with Q-47):** "On 761b0b1: the plan is accepted. Orc lists the open findings before
+  every promote until the promote check lands in v52-stage5." Orc's plan (#3467): R-22's promote check and its test
+  go in v52-stage5, and Stage 7's refusal test goes in Stages 6 and 7.
+
+## R-23. Anything in v5.2's "Removed from v5.1" table is approved by the spec (Bob, 2026-11-10)
+
+- **Question:** Q-47, from Orc #3467. Under R-22 nothing is promoted while a finding is open. Two severity 3 findings
+  are fixed only by editing manifests, and R-8 item 1 keeps manifest edits for Bob's go:
+  - v52-zone#2: `--timeout 5400` in `ZONE_TEST_FLAGS`;
+  - agent-a702ade43f45970bd#1: `step_timeout_s` and `batch_max`, which nothing reads any more.
+  May Orc remove them?
+- **Ruling (Bob's words):**
+  1. "(a), except fulcrum. v5.2's 'Removed from v5.1' table already approves removing step_timeout_s, batch_max and
+     --timeout 5400, so this didn't need a question. Anything in that table is approved by the spec and goes ahead
+     without asking."
+  2. "Orc removes all three from moot.toml, and --timeout 5400 from forge.toml, in one work order that closes both
+     severity 3 findings."
+  3. "fulcrum.toml is not touched: fulcrum isn't on v5, the v5.2 work excludes it, and nothing there changes without
+     Bob. If one of the findings names fulcrum.toml:48, drop that part as out of scope."
+- **Changes:**
+  - R-8 item 1 no longer applies to removing something the table lists, in a manifest of a team the v5.2 work
+    covers.
+  - Every other manifest edit still needs Bob's go.
+  - fulcrum's manifest still needs Bob's go for everything.
+- **Done by:** Orc-Codeteam: one orc work order, landed with `--fixes v52-zone#2 --fixes agent-a702ade43f45970bd#1`.
