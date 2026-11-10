@@ -24,7 +24,8 @@ Full run and Stage 4 recovery (decision 320):
  11. A reused land/itest worktree with a tracked file a test changed and an untracked file where M has one:
      `recheck-run --once` recovers with the forced checkout, runs the recheck at M, and untracked build output stays.
  12. Both checkouts fail (index.lock held): the result is recorded with checkout "failed", the orchestrator is told
-     once, the row is marked done, and the work order goes to review.
+     once, the row is marked done, and the work order goes to review: its Stage 5 record is pending behind the
+     earlier landing's open REQUEST to Kong (decision 322).
 Repo test folders (decision 321):
  13. A tests/integration folder mixing a pytest file and plain scripts, one of which fails: Stage 2 fails with exit 3
      on that step, and the scripts after the failing one still ran.
@@ -493,7 +494,11 @@ def test_a_checkout_that_cannot_be_forced_is_recorded_and_goes_to_review(team):
     told = team.notices()
     assert len([line for line in told if line.startswith("NOTE orc ") and "Recheck checkout failed" in line
                 and M[:10] in line]) == 1, told
-    assert [line for line in told if line.startswith("REQUEST ") and "o2" in line], told
+    # Stage 5 (D322): o2 is handed to Kong's review, and waits there behind o1's REQUEST, which is still open.
+    review = json.loads((team.w / "team" / "land" / "reviews" / "o2.json").read_text())
+    assert (review["wo"], review["state"]) == ("o2", "pending"), review
+    asked = [line for line in told if line.startswith("REQUEST Kong ")]
+    assert len(asked) == 1 and " o1 " in asked[0] and " o2 " not in asked[0], told
     r = team.land("recheck-run", "--once")                                # done: not tried again
     assert len(recheck_state(team)[1]) == 1
 
