@@ -88,7 +88,7 @@ A verdict covers the work order's own commits. It does not expire when `landing`
 
 **Who:** the validation runner. **Where:** the build box, in its own permanent clone.
 
-1. Take the newest `landing` commit whose rechecks are all finished.
+1. Take the newest `landing` commit whose rechecks are all finished: every recheck line at that commit or an ancestor of it.
 2. Run the validation tests under the hang rule.
 3. Write the result to `land/validation-results.jsonl`.
 4. Compare each test with the previous run. Newly failing: one fix work order for the owning zone. Already failing with one open: add the commit to it. Now passing: close it.
@@ -121,7 +121,7 @@ One command per team:
 
 1. Rename the team's current `integration` branch to `landing`. Records keep their hashes.
 2. Create `integration` at base.
-3. Queue one recheck of every zone at `landing`'s tip, so nothing promotes before every zone's integration tests have run on it once.
+3. Queue one recheck of every zone at `landing`'s tip, so nothing promotes before every zone's integration tests have run on it once. From then on, Stages 6 and 7 take only that tip or commits after it.
 4. Kong reviews each zone's whole diff between base and `landing` once, in place of a review per landed work order. His findings become fix work orders, which follow Stage 3 like any other.
 5. Work orders open at the move were cut from what is now `landing`. Stage 3 reviews only their commits not already on `landing`.
 
