@@ -1,9 +1,9 @@
-# SPEC: branch flow v5.1, as built (2026-11-08, through D281 on 2026-11-09)
+# SPEC: branch flow v5.1, as built (2026-11-08, through D285 on 2026-11-09)
 
 What `codeteam-land` does today, on the eight teams. It replaces one of v5's rules, by Bob's decision: a work order waits for Kong's verdict only when it is one of
 the blocking kinds in §4 (review after landing, D272). Otherwise it replaces nothing in v5's rules. It writes down everything
 built after the 11-06 spec (`SPEC-branch-flow-v5.md`, amendments A1-A6), which so far lived only in DECISIONS
-216-281, the code and its tests. Where this text and the 11-06 spec differ, this text describes the code.
+216-285, the code and its tests. Where this text and the 11-06 spec differ, this text describes the code.
 
 Two rules, unchanged.
 **A zone never receives work that has not landed.** The only way work reaches another zone is through integration.
