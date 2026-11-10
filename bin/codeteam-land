@@ -1414,7 +1414,7 @@ def open_fix_ids(findings: Iterable[dict]) -> list[str]:
 
 
 def reviewable_row(row: dict, cutover: str | None, commit: str, is_ancestor) -> bool:
-    """A target's landing needs review unless it precedes the cut-over without a recheck."""
+    """Select complete landing rows ancestral to the target, including cut-over ancestors only if rechecked."""
     if not row.get("hash") or not row.get("wos"):
         return False
     return is_ancestor(row["hash"], commit) and (bool(row.get("recheck")) or not (
@@ -1423,6 +1423,7 @@ def reviewable_row(row: dict, cutover: str | None, commit: str, is_ancestor) -> 
 
 def unreviewed_landed(rows, reviews: dict[str, dict], cutover: str | None, commit: str, is_ancestor,
                       settled: set[str] | frozenset[str] = frozenset()) -> list[str]:
+    """List unreviewed WOs once; absent records for settled cut-over ancestors count as reviewed."""
     pending = []
     for row in rows:
         if not reviewable_row(row, cutover, commit, is_ancestor):
@@ -1440,7 +1441,7 @@ def rechecked_landings(rows: Iterable[dict]) -> set[str]:
 
 
 def rechecks_settled(recheck_rows: Iterable[dict]) -> set[str]:
-    # Completion without Stage 5 already handed the members to a guard feature round.
+    # Treat unmarked, non-bad completions as settled feature-round handoffs.
     return {wo for row in recheck_rows if "done" in row and "stage5" not in row and "bad" not in row
             for wo in row.get("set") or [row["wo"]]}
 
@@ -1516,6 +1517,7 @@ def hand_to_review(team: Team, recs: list[dict]) -> None:
                 row["reason"] = reason
             p = team.dir / "reviews" / f"{safe(wo)}.json"
             if p.exists():
+                # Preserve a non-Stage-5 verdict when its path becomes the Stage 5 record.
                 row["v51"] = json.loads(p.read_text())
             p.write_text(json.dumps(row, indent=1) + "\n")
             records[wo] = row
@@ -1818,6 +1820,7 @@ def pre_cutover_round(fr: dict, cut_time: str) -> dict | None:
 
 
 def guard_reviewed(team: Team, name: str, guard: str) -> None:
+    """Record a Stage 5 review, or the latest feature round strictly before the cut-over time."""
     ensure_cutover(team)
     with ReviewsLock(team):
         p = team.dir / "reviews" / f"{safe(name)}.json"
@@ -2651,7 +2654,7 @@ def _mark_recheck_done_unlocked(team: Team, index: int, when: str, stage5: bool 
     rows = read_recheck(team)
     rows[index]["done"] = when
     if stage5:
-        # Stage 5 handoffs cannot use completion alone as evidence of a guard feature round.
+        # Distinguish Stage 5 completions from feature-round handoffs, even if the handoff fails.
         rows[index]["stage5"] = True
     path = team.dir / "recheck.jsonl"
     tmp = path.with_name(f".{path.name}.tmp")
