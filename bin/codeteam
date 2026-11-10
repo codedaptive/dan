@@ -2753,8 +2753,8 @@ def walls_refusals(team_file, lanes, lane, paths, manifest=None) -> list[tuple[s
 
 
 def refuse_if_landing(t: Team, what: str, then: str | None = None) -> None:
-    """A team on branch flow v5 (manifest [land] enabled = true) lands with codeteam-land; v2's moves are off.
-    The optional second sentence directs promote to codeteam-land's promote rather than land (spec v5 §11)."""
+    """Refuse this command when [land] is enabled; branch flow v5 uses codeteam-land instead
+    (Bob, 2026-11-06; spec v5 §10). An optional message replaces the default land instruction."""
     if (t.m.get("land") or {}).get("enabled"):
         if then is None:
             then = f"Queue a finished work order with: codeteam-land {t.manifest} land <work order>"
