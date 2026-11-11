@@ -1139,15 +1139,19 @@ class Runtime:
                            msg + ". It takes mail as usual; codeteam reports this only once.", ride=True)
 
     def backup_branches(self):
-        """Every branch to mirror on GitHub: the lane branches, exchange and integration, and any other
-        branch checked out in one of the team's worktrees (work in progress). Never the base (shipped by
-        the session that owns shipping), other teams' pins, or request leads' worktree-* branches."""
+        """Branches to mirror on GitHub: lane branches, exchange, integration, the landing branch for
+        non-lab teams that land, and branches checked out in the team's worktrees (work in progress).
+        Under branch flow v5.4, a landed work order's tree is deleted, so until promotion its commits
+        exist only on landing. Never the base (shipped by the session that owns shipping), other teams'
+        pins, codeteam-land's land/ tree branches, or request leads' worktree-* branches."""
         from .team import v1
         t = self.team.t
         repo = str(t.repo)
         heads = v1.git(repo, "for-each-ref", "--format=%(refname:short)", f"refs/heads/{t.prefix}",
                        check=False).stdout.split()
         heads += [b for b in (t.exchange, t.integration) if b]
+        if not t.lab and v1.landing(t):
+            heads.append(v1.landing_branch(t))
         wt = v1.git(repo, "worktree", "list", "--porcelain", check=False).stdout
         heads += [l.split("refs/heads/", 1)[1] for l in wt.splitlines() if l.startswith("branch refs/heads/")]
         out = []
