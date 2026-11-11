@@ -791,7 +791,7 @@ def check_git(args, cwd, envs=None):
             deny(f"git {sub} on `{a}`")
 
 
-# jj 0.47.1's global options that take a value (also as --opt=value; -R<path> attached).
+# jj 0.47.1's global options that take a value (also as --opt=value; -R<path> and -R=<path> attached).
 JJ_VALUE_OPTIONS = {"-R", "--repository", "--at-operation", "--at-op", "--color", "--config", "--config-file"}
 JJ_JUDGED = {"diff", "log", "status", "st", "commit", "ci", "absorb", "resolve"}
 
@@ -807,7 +807,7 @@ def jj_words(args):
                 repo = args[i + 1]
             i += 2; continue
         if a.startswith("-R") and len(a) > 2:
-            repo = a[2:]
+            repo = a[2:].removeprefix("=")   # jj reads -R=<path> as <path>
         elif a.startswith("--repository="):
             repo = a.split("=", 1)[1]
         elif not sub and not a.startswith("-"):
