@@ -47,7 +47,9 @@ path = "."
 owns = ["bin/codeteam", "roles", "tests/run.sh", "tests/runtime", "tests/name_of.py", "tests/r2_recipients.py",
         "tests/zone-tool-scope.sh", "docs", "README.md", "MANUAL-zones.md", "bin/codeteam-type-all",
         # v5.5 (Bob, 2026-11-11, V55-5 (a)): the landing tool and every jj seat command (folder, join, squash, show)
-        "bin/codeteam-land", "tests/unit/land-*.py", "tests/integration/land-*.py"]
+        "bin/codeteam-land", "tests/unit/land-*.py", "tests/integration/land-*.py",
+        # v5.5 code in small files of its own, out of bin/codeteam-land (Bob, 2026-11-11, creator #382)
+        "bin/land_v55"]
 job = "CLI: bin/codeteam, bin/codeteam-type-all, the role templates in roles/, its shell tests and the docs; and bin/codeteam-land with its tests, where v5.5's landing and every jj seat command (folder, join, squash, show) live (Bob, 2026-11-11, V55-5)."
 
 [[lanes]]
@@ -104,7 +106,9 @@ enabled = true   # switched on at the v5 move-over, 2026-11-08
 check = "/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/py-syntax-check"
 # No test gate here (Bob, 2026-11-08, D249: the old v2 push gate re-ran every zone's tests, about an hour a landing).
 # One check of seconds: every teams/*.toml of the landing tree loads, so a manifest that cannot load never lands.
-gates = "bin/codeteam-check-manifests"
+# Then v1's shell tests (Bob, 2026-11-11, creator #357 on #3811): zone-tool skips tests/run.sh and nothing else runs
+# its patrol, branch-audit and sweep checks; about 4.5 min (287 checks at eb16b12).
+gates = "bin/codeteam-check-manifests && bash tests/run.sh"
 
 # Contract files (spec v5 §4; v5.1 §5): a change to one also runs its consumer zones' tests. From Designer-Codeteam #1952; D257.
 [land.contracts]

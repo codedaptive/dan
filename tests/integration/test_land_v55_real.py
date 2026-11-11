@@ -1,6 +1,8 @@
 """codeteam-land commands joined to real jj, Git, sparse workspaces and records.
 
 All teams, repositories and workspaces are disposable children of the team sandbox.
+The sandbox environment contains direct and CLI-child jj config writes (S-6).
+Git uses an explicit empty global config with system config disabled; no gh runs.
 Guard cases start at the reviewed Stage 4 input boundary; they do not test Stage 2
 or manufacture test receipts, run queue daemons, or promote anything.
 """
@@ -70,6 +72,8 @@ class TeamSandbox:
             GIT_TERMINAL_PROMPT="0", LC_ALL="C", JJ_CONFIG=str(self.config),
             GIT_AUTHOR_NAME="Fixture", GIT_AUTHOR_EMAIL="fixture@local",
             GIT_COMMITTER_NAME="Fixture", GIT_COMMITTER_EMAIL="fixture@local",
+            # CLI-child jj inherits this too; Git's config is isolated above.
+            XDG_CONFIG_HOME=str(self.config.parent / "jj-config-home"),
         )
         self.repo.mkdir()
         self.git("init", "-q", "-b", "main")

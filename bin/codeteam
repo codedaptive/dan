@@ -4216,8 +4216,9 @@ def cmd_compact_now(t: Team, args):
 def cmd_branch_audit(t: Team, args):
     """Branches that Bob's rule (2026-10-23) does not allow, here and on GitHub. The rule:
     GitHub mirrors the machine, and when work is idle the only branches are stable/1.0.x,
-    develop/1.1.x, exchange, integration, one lane/<lane> per lane, the pins other teams
-    check out (pin/*), and work in progress. Work in progress here means a branch that a
+    develop/1.1.x, exchange, integration, one lane/<lane> per lane (and, under [land] v55,
+    one zone/<zone> per lane plus zone/orc), the pins other teams check out (pin/*), and
+    work in progress. Work in progress here means a branch that a
     worktree has checked out, or a name matching the manifest's `branch_allow` globs.
     Lists, never deletes; exits 1 when there is anything to clean up."""
     extra_local, extra_remote, unmirrored, nlocal, nremote, nallowed = branch_leftovers(t, load_team(t))
@@ -4239,12 +4240,20 @@ def cmd_branch_audit(t: Team, args):
 def kept_branches(t, team):
     """The team's permanent branches under Bob's rule (2026-10-23): its base, exchange and
     integration (factory teams), one branch per lane, and the manifest's `branch_keep`
-    (moot: stable/1.0.x)."""
+    (moot: stable/1.0.x). Under [land] v55 also zone/<lane> for every lane, pinned ones
+    included, and zone/orc."""
     keep = {t.base, *t.m.get("branch_keep", [])}
     if not t.lab:
         keep |= {t.exchange, t.integration}
     keep |= {lane_branch(t, n, r) for n, r in team["lanes"].items() if not r.get("ref")}
+    if land_v55(t):
+        keep |= {f"zone/{n}" for n in [*team["lanes"], "orc"]}
     return keep
+
+
+def land_v55(t) -> bool:
+    """Branch flow v5.5 is on: `[land] v55 = true`, a TOML boolean only (as codeteam-land reads it)."""
+    return (t.m.get("land") or {}).get("v55") is True
 
 
 def branch_leftovers(t, team):
@@ -4515,8 +4524,8 @@ def _someone_inside(path: Path) -> bool:
 
 
 def _last_activity(path: Path) -> float:
-    """Newest of: the HEAD commit, any uncommitted file, and the build folders
-    two levels down (a build adds files there)."""
+    """Newest of: the HEAD commit, any uncommitted file (in a jj workspace, deleted ones
+    left out), and the build folders two levels down (a build adds files there)."""
     times = [0.0]
     # Its .git file is written when the worktree is made: a new worktree on an old
     # commit is new, not idle (2026-10-21: three just-made lead worktrees swept).
@@ -4529,7 +4538,12 @@ def _last_activity(path: Path) -> float:
         times.append(float(r.stdout.strip()))
     st = subprocess.run(["git", "-C", str(path), "status", "--porcelain", "--untracked-files=normal"],
                         capture_output=True, text=True).stdout
-    for line in st.splitlines()[:500]:
+    lines = st.splitlines()
+    if (path / ".jj").is_dir():
+        # A sparse jj workspace lists every path outside its sparse set as deleted; those
+        # have no mtime and would fill the cap before the edited files.
+        lines = [l for l in lines if "D" not in l[:2]]
+    for line in lines[:500]:
         f = path / line[3:].split(" -> ")[-1].strip('"')
         try:
             times.append(f.lstat().st_mtime)
