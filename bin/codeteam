@@ -5252,7 +5252,7 @@ def main():
         if a.cmd in ("launch", "sleep"):
             sys.exit(f"{t.product} runs on codeteam v2 (herdr): use {TOOL_DIR / 'v2' / 'bin' / 'codeteam2'} "
                      f"{a.cmd} {t.manifest}")
-    {"init": cmd_init, "launch": cmd_launch, "status": cmd_status, "say": cmd_say,
+    rc = {"init": cmd_init, "launch": cmd_launch, "status": cmd_status, "say": cmd_say,
      "teardown": cmd_teardown, "push-up": cmd_push_up, "pull-down": cmd_pull_down,
      "integrate": cmd_integrate, "promote": cmd_promote, "discard": cmd_discard,
      "snapshot": cmd_snapshot, "drop": cmd_drop, "sleep": cmd_sleep,
@@ -5262,6 +5262,8 @@ def main():
      "tick": cmd_tick, "wake": cmd_wake, "sweep": cmd_sweep, "sweep-accepted": cmd_sweep_accepted, "patrol": cmd_patrol, "compact-now": cmd_compact_now, "branch-audit": cmd_branch_audit, "sweep-branches": cmd_sweep_branches, "procreg": cmd_procreg,
      "approve": cmd_approve, "retire": cmd_retire, "accept": cmd_accept,
      "remove-worktree": cmd_remove_worktree}[a.cmd](t, a)
+    if a.cmd == "branch-audit":
+        sys.exit(rc)    # 1 when there is anything to clean up (its docstring); other commands exit 0 here
 
 
 if __name__ == "__main__":
