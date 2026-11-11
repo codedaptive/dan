@@ -1336,7 +1336,7 @@ def landing_promotion(t):
             f"7. Move-over, once per team (not lab teams): `{L} migrate-v54` renames the old `{t.integration}` "
             f"branch to `{landing_branch(t)}` by pointer, installs the hook, sets `{t.integration}` to `{t.base}`, "
             f"queues one recheck of every zone at `{landing_branch(t)}`'s tip and asks Kong for one backlog review per "
-            "zone. From then on, Stages 6 and 7 take only that tip or commits after it.")
+            f"zone that changed between `{t.base}` and that tip. From then on, Stages 6 and 7 take only that tip or commits after it.")
 
 
 def promotion_text(t):
