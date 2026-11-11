@@ -102,7 +102,7 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 **Who:** the landing script. **Where:** the shared repository.
 
 1. Tell the zones whose code, or code they call, the published squash changed (the list from Stage 5 step 2). Lanes with a conflict are told as well.
-2. The publishing zone starts again at origin: its ZWT is put on origin.
+2. The publishing zone starts again at origin: its newer work is moved onto the new origin, as step 3 does.
 3. Every other ZWT that is not running ZITs is moved onto the new origin (`jj rebase -s <first zone commit> -o <origin>`). Its next squash waits for G4 to pass again (Stage 3 step 5). A ZWT running ZITs is moved when they finish.
 4. RWTs are not moved under a working agent. An RWT reaches the new origin when its lead joins the zone (Stage 2 step 2).
 5. `snapshot.auto-update-stale = true`, so a moved folder picks up the move at its next jj command.
@@ -117,6 +117,8 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 4. Fail: fix forward. `jj bisect run --range <last pass>..<failed>` names the squash that broke it, and a fix work order goes to its zone. Origin is never rolled back.
 
 ## 11. Settings
+
+These settings live in a config file in the team folder that JJ_CONFIG points to, never in jj's user or repo config.
 
 ```toml
 [snapshot]
