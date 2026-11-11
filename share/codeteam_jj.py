@@ -253,11 +253,33 @@ def _recorded(state):
     return state.read_text().strip() if state.is_file() else ""
 
 
-def _refuse_squash_out(state, zone_folder, origin, zone, config, run):
+def _squash_out(state, zone_folder, origin, config, run):
     # One squash out per zone at a time (settled S-2): the last one is out while it exists and origin lacks it.
     previous = _recorded(state)
     if previous and _log(zone_folder, f"present({previous}) ~ ::{origin}", 'change_id ++ "\\n"', config, run).strip():
+        return previous
+    return ""
+
+
+def _refuse_squash_out(state, zone_folder, origin, zone, config, run):
+    previous = _squash_out(state, zone_folder, origin, config, run)
+    if previous:
         raise JjError(f"zone {zone} already has a squash out: {previous}")
+
+
+def squash_out(repo, zone_folder, origin, zone, *, config, run=None) -> str | None:
+    """Return the change ID of the zone's squash out, or None; zone is the zone bookmark name ("zone/<zone>" from codeteam-land).
+
+    The same rule squash refuses on (settled S-2). Takes no lock: a caller acting on the answer holds zit_lock(repo, zone)
+    around both, since the flock is not re-entrant.
+    """
+    if not origin:
+        raise ValueError("an origin revision is required")
+    if not zone:
+        raise ValueError("a zone name is required")
+    _jj_dir(repo)
+    require_version(zone_folder, config=config, run=run)
+    return _squash_out(_zone_file(repo, SQUASH_PREFIX, zone), zone_folder, origin, config, run) or None
 
 
 def _make_squash(zone_folder, origin, zone, message, config, run):
@@ -353,6 +375,27 @@ def unchanged_since(cwd, change_id, approved, *, config, run=None) -> bool:
         raise ValueError("an approved commit ID is required")
     require_version(cwd, config=config, run=run)
     return _jj(["interdiff", "--from", approved, "--to", change_id], cwd, config, run).stdout.strip() == ""
+
+
+def resolve_revision(cwd, revision, *, config, run=None) -> tuple[str, str]:
+    """Return the revision's full change ID and current commit ID; JjError for a revision naming no change or several."""
+    if not revision:
+        raise ValueError("a revision is required")
+    require_version(cwd, config=config, run=run)
+    output = _log(cwd, revision, 'change_id ++ " " ++ commit_id ++ "\\n"', config, run)
+    lines = output.splitlines()
+    fields = lines[0].split() if len(lines) == 1 else []
+    if len(fields) != 2:
+        raise JjError(f"cannot resolve {revision} to one change: {output.strip()!r}")
+    return fields[0], fields[1]
+
+
+def put_folder_on(folder, revision, *, config, run=None) -> None:
+    """Put the folder's working copy on a new empty change on top of the revision; takes no lock."""
+    if not revision:
+        raise ValueError("a revision is required")
+    require_version(folder, config=config, run=run)
+    _jj(["new", revision], folder, config, run)
 
 
 def would_merge(cwd, integration, squash, message, *, config, run=None) -> MergeCheck:
