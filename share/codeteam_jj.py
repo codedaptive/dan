@@ -147,7 +147,8 @@ class MergeCheck:
 
 # One line of `jj resolve --list`: the path, then "<n>-sided conflict" (trial 2, jj-trial-2.log:242-243).
 _CONFLICT_LINE = re.compile(r"^(.+?)\s+\d+-sided conflict")
-# `jj new --no-edit` names the commit it made only on stderr (jj-trial-2.log:326-327, :535-536).
+# jj names the commit `jj new --no-edit` made only in its "Created new commit" line (jj-trial-2.log:326-327,
+# :535-536). Both streams are searched because that log merges them and cannot show which one jj writes.
 _CREATED = re.compile(r"^Created new commit (\S+)\s", re.MULTILINE)
 _LIST_COMMITS = 'commit_id ++ "\\n"'
 
@@ -185,9 +186,11 @@ def _conflicted_paths(cwd, revision, config, run):
 
 
 def _created(result):
-    match = _CREATED.search(result.stderr)
+    match = _CREATED.search(result.stderr) or _CREATED.search(result.stdout)
     if not match:
-        raise JjError(f"cannot read the new commit from {result.stderr.strip()!r}")
+        # No ID means no safe abandon: a guessed revset could hit another commit. jj's output names it instead.
+        output = result.stderr.strip() or result.stdout.strip()
+        raise JjError(f"cannot read the new commit from jj new; it was left in place: {output!r}")
     return match.group(1)
 
 
@@ -250,8 +253,6 @@ def squash(repo, zone_folder, origin, zone, message, *, config, run=None, lock=N
         if not _log(zone_folder, f"{origin}..{zone}", _LIST_COMMITS, config, run).strip():
             raise JjError(f"zone {zone} has nothing to squash since {origin}")
         squash_id = _make_squash(zone_folder, origin, zone, message, config, run)
-        _jj(["bookmark", "set", zone, "-r", squash_id], zone_folder, config, run)
-        _jj(["new", squash_id], zone_folder, config, run)
         line = _log(zone_folder, squash_id,
                     'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"',
                     config, run)
@@ -260,6 +261,10 @@ def squash(repo, zone_folder, origin, zone, message, *, config, run=None, lock=N
             raise JjError(f"cannot read the squash from {line!r}")
         # The full change ID: a short one can become ambiguous as the repository grows.
         state.write_text(fields[0] + "\n")
+        # The S-2 record is written before the zone moves onto the squash, so no failure after it can leave the
+        # zone on an unrecorded squash; bookmark set and new do not rewrite the squash, so the IDs read above stay valid.
+        _jj(["bookmark", "set", zone, "-r", squash_id], zone_folder, config, run)
+        _jj(["new", squash_id], zone_folder, config, run)
         return Squash(fields[0], fields[1], fields[2] == "conflicted")
 
 

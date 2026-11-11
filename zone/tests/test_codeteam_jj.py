@@ -598,9 +598,9 @@ def test_squash_creates_commit_and_records_full_change(jj, tmp_path, word, stale
         jj_event(folder, "log", "--no-graph", "-r", "origin..team/zone-a", "-T", 'commit_id ++ "\\n"'),
         jj_event(folder, "new", "origin", "--no-edit", "-m", "zone-a squash"),
         jj_event(folder, "squash", "--from", "origin..team/zone-a", "--into", "wuoxstor", "-u"),
+        jj_event(folder, "log", "--no-graph", "-r", "wuoxstor", "-T", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"'),
         jj_event(folder, "bookmark", "set", "team/zone-a", "-r", "wuoxstor"),
         jj_event(folder, "new", "wuoxstor"),
-        jj_event(folder, "log", "--no-graph", "-r", "wuoxstor", "-T", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"'),
         ("exit", tmp_path / ".jj" / "codeteam-zit-team%2Fzone-a.lock"),
     ])
     assert events == expected
@@ -639,13 +639,45 @@ def test_squash_failure_abandons_only_known_commit(jj, tmp_path, case):
         ("log", "--no-graph", "-r", "origin..zone-a", "-T", 'commit_id ++ "\\n"'): (0, "c0ffee\n", ""),
         ("new", "origin", "--no-edit", "-m", "squash"): (0, "", "Created new commit wuoxstor 9c557ab6 (empty) squash\n" if case == "squash-fails" else "unreadable\n"),
     })
-    with pytest.raises(jj.JjError):
+    with pytest.raises(jj.JjError) as caught:
         jj.squash(tmp_path, folder, "origin", "zone-a", "squash", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events))
+    if case == "unreadable-new":
+        assert "it was left in place" in str(caught.value)
+        assert "unreadable" in str(caught.value)
     expected = [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"), jj_event(folder, "log", "--no-graph", "-r", "origin..zone-a", "-T", 'commit_id ++ "\\n"'), jj_event(folder, "new", "origin", "--no-edit", "-m", "squash")]
     if case == "squash-fails":
         expected.extend([jj_event(folder, "squash", "--from", "origin..zone-a", "--into", "wuoxstor", "-u"), jj_event(folder, "abandon", "wuoxstor")])
     expected.append(("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"))
     assert events == expected
+    assert not (tmp_path / ".jj" / "codeteam-squash-zone-a").exists()
+
+
+def test_squash_reads_created_line_from_stdout(jj, tmp_path):
+    (tmp_path / ".jj").mkdir()
+    folder = tmp_path / "zone"
+    events = []
+    fake = FakeRunner(events=events, responses={
+        ("log", "--no-graph", "-r", "origin..zone-a", "-T", 'commit_id ++ "\\n"'): (0, "c0ffee\n", ""),
+        ("new", "origin", "--no-edit", "-m", "squash"): (0, "Created new commit wuoxstor 9c557ab6 (empty) squash\n", ""),
+        ("log", "--no-graph", "-r", "wuoxstor", "-T", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"'): (0, "wuoxstorfull 9c557ab6 clean\n", ""),
+    })
+    assert jj.squash(tmp_path, folder, "origin", "zone-a", "squash", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events)) == jj.Squash("wuoxstorfull", "9c557ab6", False)
+    assert jj_event(folder, "squash", "--from", "origin..zone-a", "--into", "wuoxstor", "-u") in events
+
+
+def test_squash_unreadable_read_back_leaves_zone_and_record(jj, tmp_path):
+    (tmp_path / ".jj").mkdir()
+    folder = tmp_path / "zone"
+    events = []
+    read_back = ("log", "--no-graph", "-r", "wuoxstor", "-T", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"')
+    fake = FakeRunner(events=events, responses={
+        ("log", "--no-graph", "-r", "origin..zone-a", "-T", 'commit_id ++ "\\n"'): (0, "c0ffee\n", ""),
+        ("new", "origin", "--no-edit", "-m", "squash"): (0, "", "Created new commit wuoxstor 9c557ab6 (empty) squash\n"),
+        read_back: (0, "wuoxstorfull 9c557ab6\n", ""),
+    })
+    with pytest.raises(jj.JjError):
+        jj.squash(tmp_path, folder, "origin", "zone-a", "squash", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events))
+    assert events[-2:] == [jj_event(folder, *read_back), ("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock")]
     assert not (tmp_path / ".jj" / "codeteam-squash-zone-a").exists()
 
 
@@ -713,10 +745,21 @@ def test_would_merge_always_abandons_and_never_moves_bookmark(jj, tmp_path, stat
 
 
 def test_would_merge_unreadable_new_does_not_abandon(jj, tmp_path):
-    fake = FakeRunner()
-    with pytest.raises(jj.JjError):
+    fake = FakeRunner(responses={("new", "integration", "squash", "--no-edit", "-m", "land"): (0, "", "odd output naming vsmvyqlr\n")})
+    with pytest.raises(jj.JjError) as caught:
         jj.would_merge(tmp_path, "integration", "squash", "land", config=tmp_path / "settings.toml", run=fake)
+    assert "it was left in place" in str(caught.value)
+    assert "odd output naming vsmvyqlr" in str(caught.value)
     assert fake.events == [jj_event(tmp_path, "--version"), jj_event(tmp_path, "new", "integration", "squash", "--no-edit", "-m", "land")]
+
+
+def test_would_merge_reads_created_line_from_stdout(jj, tmp_path):
+    fake = FakeRunner(responses={
+        ("new", "integration", "squash", "--no-edit", "-m", "land"): (0, "Created new commit vsmvyqlr c4964b69 land\n", ""),
+        ("log", "--no-graph", "-r", "vsmvyqlr", "-T", 'if(conflict, "conflicted", "clean") ++ "\\n"'): (0, "clean\n", ""),
+    })
+    assert jj.would_merge(tmp_path, "integration", "squash", "land", config=tmp_path / "settings.toml", run=fake) == jj.MergeCheck(True, ())
+    assert fake.events[-1] == jj_event(tmp_path, "abandon", "vsmvyqlr")
 
 
 @pytest.mark.parametrize("integration,squash,message,error", [("", "squash", "land", "an integration revision is required"), ("integration", "", "land", "a squash revision is required"), ("integration", "squash", "", "a merge message is required")])

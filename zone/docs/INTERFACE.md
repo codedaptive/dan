@@ -164,12 +164,14 @@ importing it runs no command.
   still outside origin
   (`log --no-graph -r 'present(<id>) ~ ::<origin>' -T 'change_id ++ "\n"'` lists it); refuses with
   `JjError("zone <zone> has nothing to squash since <origin>")` when `<origin>..<zone>` is empty; then
-  `new <origin> --no-edit -m <message>` (the new change ID read from jj's `Created new commit <change> ...` line),
+  `new <origin> --no-edit -m <message>` (the new change ID read from jj's `Created new commit <change> ...` line;
+  when that line cannot be read, `JjError` says the commit was left in place and quotes jj's output),
   `squash --from <origin>..<zone> --into <new> -u` (if it fails, `abandon <new>` and the error is raised),
-  `bookmark set <zone> -r <new>`, `new <new>` (so the zone folder sits on the squash), and
-  `log --no-graph -r <new> -T 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\n"'`.
-  Records the full change ID in the state file and returns the change ID, commit ID and whether the squash is
-  conflicted. A squash that has reached origin no longer counts as out. Raises `ValueError` for an empty `origin`,
+  `log --no-graph -r <new> -T 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\n"'`
+  (read back), the full change ID recorded in the state file, then `bookmark set <zone> -r <new>` and `new <new>`
+  (so the zone folder sits on the squash). The record is written before the zone moves onto the squash, so a
+  failure after it never leaves the zone on an unrecorded squash. Returns the change ID, commit ID and whether the
+  squash is conflicted. A squash that has reached origin no longer counts as out. Raises `ValueError` for an empty `origin`,
   `zone` or `message`, and `JjError` for a missing `repo/.jj`, before any call.
 - `show(cwd, change_id, *, config, approved=None, run=None) -> str`: G5's read. Runs `require_version` in `cwd`,
   then `show <change_id>`, or with `approved` (the commit ID Kong approved)
@@ -183,8 +185,9 @@ importing it runs no command.
   onto integration (G5, SPEC v5.5 §7.3). Runs `require_version` in `cwd`, then
   `new <integration> <squash> --no-edit -m <message>`,
   `log --no-graph -r <merge> -T 'if(conflict, "conflicted", "clean") ++ "\n"'`, and when conflicted
-  `resolve --list -r <merge>` for the paths; then always `abandon <merge>`, even when a step after `new` failed. No
-  bookmark command runs, so `integration` never moves. Returns `MergeCheck(True, ())` or
+  `resolve --list -r <merge>` for the paths; then `abandon <merge>`, which runs once the merge commit has been read
+  from jj's `Created new commit <change> ...` line, even when a later step fails; when that line cannot be read,
+  `JjError` says the commit was left in place and quotes jj's output. No bookmark command runs, so `integration` never moves. Returns `MergeCheck(True, ())` or
   `MergeCheck(False, <paths>)`. Empty `integration`, `squash` or `message` raises `ValueError` before any call.
 
 Every jj call runs `[JJ, *NO_EDITOR, ...]` as `run(argv, cwd=str(cwd), env=<os.environ copy with
