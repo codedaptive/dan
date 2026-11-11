@@ -1561,7 +1561,11 @@ def reviewer_ranges(team: Team, rec: dict, previous: dict, want: list[str]) -> d
         new = review_range(team, rec["tip"], previous.get("seen", {}).get(reviewer, []))
         had_findings = previous.get("reviewers", {}).get(reviewer) == "findings"
         if had_findings and not new:
+            # Findings dropped with finding-drop (judged not real) hold nothing: with no finding on this work
+            # order still open, it lands as it is (Orc-Tessera #3816, Orc-Aimodel #3813).
             ids = [f["id"] for f in all_findings(team) if rec["wo"] in f.get("wos", []) and f["state"] == "open"]
+            if not ids:
+                continue
             die(f"{rec['wo']}: nothing committed since findings by {reviewer}: {', '.join(ids)}", GATE)
         if not new:
             continue
