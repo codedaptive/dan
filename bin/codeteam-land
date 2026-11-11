@@ -4396,7 +4396,8 @@ def bisect_blame(team: Team, a: dict, row: dict) -> dict | None:
     """§10.4 under [land] v55: C (row's commit) fails a test no open validation finding holds, and squashes published
     since the last pass P went untested. Bisect them with validation runs; base and origin never move. Returns where
     the new findings go: the breaking squash's zone, or C's zone with why the bisect is undecided. None leaves them
-    to open_validation_finding's own routing (nothing skipped, or C is not a publish)."""
+    to open_validation_finding's own routing (v55 off, no new failing test, C is not a publish, or nothing
+    was skipped)."""
     C, failing = row["commit"], failing_names(row["tests"])
     if not team.v55 or row["result"] not in ("fail", "hung") or not failing - set(open_validation_tests(team)):
         return None
