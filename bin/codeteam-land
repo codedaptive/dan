@@ -8,7 +8,7 @@ landing once. Stage 7 copies the proven base to integration. Stage 7 restarts ch
 program's own checkout is promoted. A pending build-queue restart holds new Stage 2, 5 and local 6 runs while
 admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, while Stage 5 and local 6 skip ticks.
 
-  codeteam-land MANIFEST wo-cut ZONE WO          a work order tree from integration's tip (warm build clone)
+  codeteam-land MANIFEST wo-cut ZONE WO          a work order tree from integration's tip (git; warm build clone)
                [--paths P ...]               under [land] v55: a jj request folder from the zone's folder instead,
                                              holding only P (default: the zone folder's paths)
   codeteam-land MANIFEST folder-remove WO [--force]   [land] v55: remove a request folder and retire its record
@@ -654,8 +654,8 @@ def cmd_wo_cut(team, a):
 # ---------------------------------------------------------------- [land] v55 folders
 #
 # Every jj call goes through share/codeteam_jj.py with the team's config file, written first, so jj never reads or
-# writes a user's own config (S-4; R-27: never `jj config set`). The tool's internal cuts (revert, docs stamps,
-# migration) stay git worktrees through wo_cut_git: they are landed by the git landing until join and squash replace it.
+# writes a user's own config (S-4 in team/settled.md; SPEC v5.5 §11; R-27: never `jj config set`). The tool's internal
+# cuts (revert, docs stamps, migration) stay git worktrees through wo_cut_git: they are landed by the git landing until join and squash replace it.
 
 def jj_config(team: Team) -> Path:
     """Write the team's jj config (the repo's git identity, or the tool's own) and return its path."""
@@ -1247,8 +1247,9 @@ def cmd_land_cancel(team, a):
 
 
 def cmd_wo_retire(team, a):
-    """Close one work order (problem 7): its tree removed, its branch kept as refs/archive/wo/<wo>, its record kept as
-    <wo>.retired.json. Refused while queued, and for a tree with uncommitted changes unless --force."""
+    """Close one git work order (problem 7): its tree removed, its branch kept as refs/archive/wo/<wo>, its record kept as
+    <wo>.retired.json. Refused for a v5.5 request folder (folder-remove closes it) and while queued, and for a tree with
+    uncommitted changes unless --force."""
     if not team.wo_file(a.wo).exists():
         # A tree with no record (a wo-cut that died before writing it): found by its folder, wo/<zone>/<wo>.
         found = [p for p in (team.root / "wo").glob(f"*/{a.wo}") if p.is_dir()]
