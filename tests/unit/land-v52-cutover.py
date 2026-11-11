@@ -205,7 +205,7 @@ def test_land_duplicate_repeated_with_is_refused():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
         with patch.object(cl, "Team", return_value=team), patch.object(cl, "git", side_effect=AssertionError("real git forbidden")), \
-                contextlib.redirect_stderr(io.StringIO()) as err:
+                patch.object(cl, "v54_unmoved", return_value=False), contextlib.redirect_stderr(io.StringIO()) as err:
             try:
                 cl.main(["m", "land", "a", "--with", "b", "--with", "b"])
             except SystemExit as exc:

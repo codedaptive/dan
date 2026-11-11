@@ -21,6 +21,9 @@ spec = importlib.util.spec_from_loader("cl", loader)
 cl = importlib.util.module_from_spec(spec)
 loader.exec_module(cl)
 
+# These isolated stage fixtures represent teams that have already moved over.
+cl.v54_unmoved = Mock(return_value=False)
+
 
 def test_runner_waits_for_every_job_without_a_limit() -> None:
     jobs = [Mock(returncode=0), Mock(returncode=1), Mock(returncode=0)]

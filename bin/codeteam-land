@@ -64,6 +64,7 @@ MADE_BY = "Made-By: codeteam-land"
 LAND_TOOL_ENV = "CODETEAM_LAND_TOOL"
 WARM_DIRS = ("cargo-target", "target", ".build", "node_modules")
 CONFLICT, GATE, REFUSED = 2, 3, 5
+NOT_MOVED = "not moved to v5.4: run migrate-v54"
 
 
 def die(msg, code=REFUSED):
@@ -199,6 +200,37 @@ class Team:
     def log(self, row):
         with open(self.dir / "landed.log", "a") as f:
             f.write(json.dumps(row) + "\n")
+
+
+def v54_unmoved(team: Team) -> bool:
+    return not team.lab and git(team.repo, "rev-parse", "-q", "--verify", f"refs/heads/{team.landing}",
+                                check=False).returncode != 0
+
+
+def runner_unmoved(team: Team, command: str) -> bool:
+    if not v54_unmoved(team):
+        return False
+    path = team.dir / f"{command}-not-moved.json"
+    printed = json.loads(path.read_text()) if path.exists() else None
+    stamp = time.time()
+    # Persist per runner so a process restart does not repeat the hourly log line.
+    if printed is None or stamp - printed["time"] >= 3600:
+        print(NOT_MOVED, file=sys.stderr, flush=True)
+        save_record(path, {"time": stamp})
+    return True
+
+
+def move_tip(team: Team) -> str | None:
+    if team.lab:
+        return None
+    path = team.dir / "v54-move.json"
+    if path.exists():
+        return json.loads(path.read_text())["old_integration"]
+    return next((row["M"] for row in read_recheck(team) if row.get("move") is True), None)
+
+
+def stage_rows(team: Team, rows: list[dict], T: str | None) -> list[dict]:
+    return rows if T is None else [row for row in rows if row.get("v54") is True]
 
 
 # ---------------------------------------------------------------- reach
@@ -974,6 +1006,8 @@ def cmd_land(team, a):
     A pending build-queue restart delays admission. All-docs sets skip tests but still check duplicate rulings.
     The first branch keeps only its own work and integration, not the other members' commits.
     """
+    if v54_unmoved(team):
+        die(NOT_MOVED)
     if a.untested:
         die("there is no --untested: the landing tool tests every landing")
     names = [a.wo, *(a.with_ or [])]
@@ -2791,10 +2825,30 @@ def complete_recheck(team: Team, row: dict, when: str) -> None:
         team.log({"time": now(), "wos": [row["wo"]], "recheck_bookkeeping_error": f"{type(ex).__name__}: {ex}"})
 
 
+def recheck_checkout_notice(team: Team, row: dict, result: dict) -> None:
+    if row.get("move"):
+        with Lock(team):
+            rows = read_recheck(team)
+            current = rows[rows.index(row)]
+            if "checkout_failed" in current:
+                return
+            current["checkout_failed"] = result["time"]
+            path = team.dir / "recheck.jsonl"
+            temporary = path.with_name(f".{path.name}.tmp")
+            temporary.write_text("".join(json.dumps(item) + "\n" for item in rows))
+            temporary.replace(path)
+    team.notify(team.c("orchestrator", "orc"), "NOTE",
+                f"Recheck checkout failed at M {row['M'][:10]} for work orders "
+                f"{', '.join(row.get('set') or [row['wo']])}: {' '.join(result['error'].splitlines())}; "
+                + ("the move recheck stays pending until its outcome is recorded." if row.get("move") else
+                   "the recheck row is completed without test evidence."))
+
+
 def recheck_one(team: Team, row: dict) -> dict:
-    """Recheck the set at its final landing commit and route findings through its first member. If compilation
-    passes, run the listed zones' and repo integration tests. Record and notify a checkout failure without test
-    findings; either path attempts to complete the row and, except for move-over rechecks, register feature test-writing work.
+    """Recheck the set at its landing commit, running integration tests only after compilation passes.
+
+    Move rechecks stay pending without a checkout or recorded findings, so Stage 6 cannot bypass the move's tests.
+    Ordinary rechecks complete even on those errors and register feature test-writing work.
     """
     try:
         tree = itest_checkout(team, row["M"])
@@ -2811,15 +2865,16 @@ def recheck_one(team: Team, row: dict) -> dict:
     with (team.dir / "integration-results.jsonl").open("a") as file:
         file.write(json.dumps(result) + "\n")
     if result.get("checkout") == "failed":
-        team.notify(team.c("orchestrator", "orc"), "NOTE",
-                    f"Recheck checkout failed at M {row['M'][:10]} for work orders "
-                    f"{', '.join(row.get('set') or [row['wo']])}: {' '.join(result['error'].splitlines())}; "
-                    "the recheck row is completed without test evidence.")
+        recheck_checkout_notice(team, row, result)
+        if row.get("move"):
+            return result
     else:
         try:
             apply_recheck_findings(team, row, landed_rec(team, row["wo"]), result["tests"], result["time"])
         except Exception as ex:
             team.log({"time": now(), "wos": [row["wo"]], "recheck_findings_error": f"{type(ex).__name__}: {ex}"})
+            if row.get("move"):
+                return result
     complete_recheck(team, row, result["time"])
     return result
 
@@ -2831,7 +2886,17 @@ def run_recheck_tick(team: Team, rec: dict) -> tuple | None:
             recheck_one(team, rec)
     except RestartPending:
         return None
+    if rec.get("move") and any(row.get("move") and "done" not in row for row in read_recheck(team)):
+        return None
     return started, lambda: f"Stage 5 recheck of {rec['wo']} at M {rec['M'][:10]}"
+
+
+def recheck_ready(team: Team) -> dict | None:
+    if halted(team) or runner_unmoved(team, "recheck-run"):
+        return None
+    rows = read_recheck(team)
+    index = pending_recheck(rows)
+    return rows[index] if index is not None else None
 
 
 def cmd_recheck_run(team: Team, a) -> None:
@@ -2845,13 +2910,11 @@ def cmd_recheck_run(team: Team, a) -> None:
             if runner_restart(team, "recheck-run"):
                 return
             job = None
-            if not halted(team):
-                rows = read_recheck(team)
-                index = pending_recheck(rows)
-                if index is not None:
-                    if runner_restart(team, "recheck-run"):
-                        return
-                    job = run_recheck_tick(team, rows[index])
+            rec = recheck_ready(team)
+            if rec is not None:
+                if runner_restart(team, "recheck-run"):
+                    return
+                job = run_recheck_tick(team, rec)
             if runner_restart(team, "recheck-run", job):
                 return
             if a.once:
@@ -2890,16 +2953,25 @@ def advance_queue(team: Team) -> bool:
         return land_entry(team, ready) != REFUSED
 
 
+def queue_idle_poll(team: Team) -> float | None:
+    if halted(team):
+        return 30
+    if runner_unmoved(team, "queue-run"):
+        return int(team.c("poll_s", 15))
+    return None
+
+
 def cmd_queue_run(team, a):
     last_house = last_clean = 0
     while True:
         drive_buildq_restart(team)
         if runner_restart(team, "queue-run"):
             return
-        if halted(team):                 # a halted team lands nothing (Bob's halt stops the machinery too)
+        pause = queue_idle_poll(team)
+        if pause is not None:
             if a.once:
                 return
-            time.sleep(30)
+            time.sleep(pause)
             continue
         last_house, last_clean = queue_maintenance(team, a.once, last_house, last_clean)
         if runner_restart(team, "queue-run"):
@@ -2916,6 +2988,8 @@ def cmd_queue_run(team, a):
 
 
 def cmd_land_one(team, a):
+    if v54_unmoved(team):
+        die(NOT_MOVED)
     with Lock(team):
         prune_queue(team)
         p = entry_path(team, a.wo) or die(f"{a.wo} is not queued")
@@ -3266,9 +3340,32 @@ def last_validated(rows: list[dict]) -> str | None:
 
 
 def stage6_target(team: Team) -> str | None:
-    if pending_recheck(read_recheck(team)) is not None:
-        return None
-    return next(iter(out(team.repo, "rev-list", "--first-parent", team.landing).splitlines()), None)
+    # Migration holds this lock through the move record, refs and recheck line; read them as one snapshot.
+    with Lock(team):
+        T = move_tip(team)
+        rows = read_recheck(team)
+        commits = out(team.repo, "rev-list", "--first-parent", team.landing).splitlines()
+        move = next((row for row in rows if row.get("move") is True), None)
+        if T is not None and (move is None or "done" not in move):
+            return None
+        try:
+            return rechecked_commit(commits, [row["M"] for row in rows if "done" not in row], T, ancestry(team))
+        except PromotionRefused as ex:
+            # Undecidable ancestry holds validation; raised, it would end the runner and launchd would loop it.
+            print(f"Stage 6 holds: {ex}", file=sys.stderr, flush=True)
+            return None
+
+
+def rechecked_commit(commits: list[str], pending: list[str], T: str | None,
+                     is_ancestor: Callable[[str, str], bool]) -> str | None:
+    for C in commits:
+        if T is not None and not is_ancestor(T, C):
+            break
+        if not any(is_ancestor(M, C) for M in pending):
+            return C
+        if C == T:
+            break
+    return None
 
 
 def validate_due(rows: list[dict], target: str | None, now_ts: float, retry_s: float) -> bool:
@@ -3417,6 +3514,8 @@ def validate_one(team: Team, a: dict, C: str) -> dict:
     tests = validation_test_rows(team, a, C, res)
     row = {"time": res["time"], "commit": C, "result": res["result"], "seconds": res.get("seconds"), "tests": tests}
     row.update({key: res[key] for key in ("detail", "disk", "slow_report_error") if key in res})
+    if not team.lab:
+        row["v54"] = True
     with (team.dir / "validation-results.jsonl").open("a") as file:
         file.write(json.dumps(row) + "\n")
     if res["result"] in ("error", "toolchain"):
@@ -3449,6 +3548,17 @@ def run_validation_tick(team: Team, tier: dict, C: str) -> tuple[dict | None, tu
     return row, job
 
 
+def due_validation(team: Team) -> tuple[dict, str] | None:
+    if halted(team) or runner_unmoved(team, "validate-run"):
+        return None
+    C = stage6_target(team)
+    tier = alpha_cfg(team)
+    rows = stage_rows(team, validation_rows(team), move_tip(team))
+    if tier and validate_due(rows, C, time.time(), float(team.c("validate_retry_min", 60)) * 60):
+        return tier, C
+    return None
+
+
 def cmd_validate_run(team: Team, a) -> dict | None:
     with (team.dir / "validate-run.lock").open("w") as lock:
         try:
@@ -3462,13 +3572,11 @@ def cmd_validate_run(team: Team, a) -> dict | None:
                 return None
             row = None
             job = None
-            if not halted(team):
-                C = stage6_target(team)
-                tier = alpha_cfg(team)
-                if tier and validate_due(validation_rows(team), C, time.time(), float(team.c("validate_retry_min", 60)) * 60):
-                    if runner_restart(team, "validate-run"):
-                        return None
-                    row, job = run_validation_tick(team, tier, C)
+            due = due_validation(team)
+            if due is not None:
+                if runner_restart(team, "validate-run"):
+                    return None
+                row, job = run_validation_tick(team, *due)
             if runner_restart(team, "validate-run", job):
                 return row
             if a.once:
@@ -3613,7 +3721,10 @@ def stage7(team: Team, C: str) -> str:
 
 
 def check_promotion(team: Team, C: str) -> None:
-    if not stage6_passed(validation_rows(team), C):
+    T = move_tip(team)
+    if T is not None and C != T and not ancestry(team)(T, C):
+        raise PromotionRefused(f"{C} is before the v5.4 move-over tip {T}")
+    if not stage6_passed(stage_rows(team, validation_rows(team), T), C):
         raise PromotionRefused(f"{C} has no passing Stage 6 validation; every test must pass")
     if blocked := unfixed_failures(C, all_findings(team), landed_hashes(team), ancestry(team)):
         raise PromotionRefused(f"{C} has test failures not fixed at or before it: {', '.join(blocked)}")
@@ -3675,11 +3786,13 @@ def unfixed_failures(C: str, findings: Iterable[dict], landed: dict[str, str],
 
 
 def promotion_target(team: Team) -> str | None:
-    rows = validation_rows(team)
+    T = move_tip(team)
+    rows = stage_rows(team, validation_rows(team), T)
     is_ancestor = ancestry(team)
     findings, landed = list(all_findings(team)), landed_hashes(team)
     return next((row["commit"] for row in reversed(rows)
-                 if stage6_passed(rows, row["commit"]) and is_ancestor(row["commit"], team.landing)
+                 if (T is None or row["commit"] == T or is_ancestor(T, row["commit"]))
+                 and stage6_passed(rows, row["commit"]) and is_ancestor(row["commit"], team.landing)
                  and not unfixed_failures(row["commit"], findings, landed, is_ancestor)), None)
 
 
@@ -3975,6 +4088,8 @@ def cmd_promote(team: Team, args) -> str:
     """Finish an interrupted promotion, or promote the requested or newest eligible validated landing."""
     try:
         pending = team.dir / "promote.json"
+        if not pending.exists() and v54_unmoved(team):
+            die(NOT_MOVED)
         C = json.loads(pending.read_text())["C"] if pending.exists() else args.hash or promotion_target(team)
         if C is None:
             raise PromotionRefused("nothing has passing Stage 6 validation with failures fixed at or before it")
@@ -3993,6 +4108,8 @@ def cmd_migrate_v54(team: Team, a) -> None:
         if path.exists():
             record = json.loads(path.read_text())
         else:
+            if (team.dir / "promote.json").exists():
+                die(f"finish the interrupted promotion first: codeteam-land {team.manifest} promote")
             if git(team.repo, "rev-parse", "-q", "--verify", f"refs/heads/{team.landing}", check=False).returncode == 0:
                 die(f"{team.landing} already exists and was not created by migrate-v54")
             record = {"old_integration": out(team.repo, "rev-parse", team.integration),

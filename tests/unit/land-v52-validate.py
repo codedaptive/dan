@@ -27,6 +27,9 @@ cl = importlib.util.module_from_spec(spec)
 with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
     loader.exec_module(cl)
 
+# These isolated stage fixtures represent teams that have already moved over.
+cl.v54_unmoved = Mock(return_value=False)
+
 
 def make_team(root):
     repo = root / "repo"
@@ -57,12 +60,16 @@ def test_stage6_target_runs_with_fix_open():
             assert cl.stage6_target(team) == "abcdef0123456789"
 
 
-def test_stage6_target_refuses_pending_recheck():
+def test_stage6_target_returns_done_ancestor_of_pending_landing():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
-        with patch.object(cl, "read_recheck", return_value=[{"M": "x"}]), patch.object(cl, "git") as git:
-            assert cl.stage6_target(team) is None
-            git.assert_not_called()
+        rows = [{"M": "L1", "done": "yes"}, {"M": "L2"}]
+        def git(repo, *args, **kwargs):
+            ancestor = args[-2:] in (("L1", "L1"), ("L1", "L2"), ("L2", "L2"))
+            return SimpleNamespace(returncode=0 if ancestor else 1, stdout="", stderr="")
+        with patch.object(cl, "read_recheck", return_value=rows), \
+                patch.object(cl, "out", return_value="L2\nL1\n"), patch.object(cl, "git", side_effect=git):
+            assert cl.stage6_target(team) == "L1", "pending L2 must not starve completed L1"
 
 
 def test_last_validated_skips_error_and_toolchain():
