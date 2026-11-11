@@ -2399,10 +2399,11 @@ def queue_stage3(team: Team, recs: list[dict], entry: dict, queued: str) -> dict
 
 def stage3_request(team: Team, items: list[dict]) -> str:
     lines = []
+    landed = landed_refs(team, team.repo)       # the same exclusions as review_range (codeteam-jj #3840)
     for row in items:
         seen = row["seen"].get(row["recipient"], [])
         command = shlex.join(["git", "-C", str(team.repo), "log", "--no-merges", "-p", row["tip"], "--not",
-                              f"refs/heads/{team.landing}", f"refs/heads/{team.integration}", *seen])
+                              *landed, *seen])
         lines.append(f"{row['wo']} (zone {row['zone']}, feature {row['feature']}): {command}; "
                      f"codeteam-land {team.manifest} reviewed {row['wo']}")
     return ("Stage 3 review before landing: " + "; ".join(lines) +
