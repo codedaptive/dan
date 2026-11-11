@@ -1,11 +1,12 @@
 """codeteam_jj + real jj/Git: team config, colocated repos and sparse workspaces.
 
-All repositories, remotes, workspaces and JJ_CONFIG files are request-owned
-children of the team's sandbox. The real HOME stays visible so the before/after
-check catches a leak into ~/.config/jj rather than hiding it with a fake home.
+All repositories, remotes, workspaces and jj config homes are request-owned
+children of the team's sandbox. JJ_CONFIG and jj-only XDG_CONFIG_HOME stay there
+(S-6). The real HOME stays visible so the before/after check catches a leak into
+~/.config/jj rather than hiding it with a fake home.
 """
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import fcntl
 import importlib.util
 import os
@@ -115,7 +116,7 @@ def sandbox(monkeypatch):
         ) as folder:
             box = Sandbox(Path(folder).resolve())
             # Do not inherit a live team's repository/config overrides. HOME is
-            # deliberately untouched; only Git's global config is isolated.
+            # deliberately untouched; Git's global config is isolated separately.
             for key in list(os.environ):
                 if key.startswith(("GIT_", "JJ_")):
                     monkeypatch.delenv(key)
@@ -126,6 +127,21 @@ def sandbox(monkeypatch):
             monkeypatch.setenv("GIT_TERMINAL_PROMPT", "0")
             monkeypatch.setenv("JJ_CONFIG", str(box.config))
             monkeypatch.setenv("LC_ALL", "C")
+            config_home = box.config.parent / "jj-config-home"
+            config_home.mkdir()
+            real_run = subprocess.run
+
+            def run_with_jj_config_home(command, *args, **kwargs):
+                # S-6: contain real jj's repo config writes, not Git's config.
+                # No command or result is faked; library and inspection calls run.
+                if Path(command[0]).name == "jj":
+                    env = dict(kwargs.get("env") or os.environ)
+                    assert env["JJ_CONFIG"] == str(box.config)
+                    env["XDG_CONFIG_HOME"] = str(config_home)
+                    kwargs["env"] = env
+                return real_run(command, *args, **kwargs)
+
+            monkeypatch.setattr(subprocess, "run", run_with_jj_config_home)
             assert jj_folders.write_config(
                 box.config, user_name='Integration "JJ" Tester',
                 user_email="jj-integration@example.invalid",
@@ -856,3 +872,105 @@ def test_move_zones_joins_real_jj_rebase_git_attributes_and_remaining_conflicts(
             materialized = (zone / path).read_text()
             assert "zone side" in materialized
             assert "published side" in materialized
+
+
+@pytest.mark.parametrize("retirement", ["published", "abandoned"])
+def test_squash_out_joins_real_squash_record_with_jj_publication_or_abandonment(zone_only, retirement):
+    box, zone = zone_only
+    key = "zone/app"
+    box.jj("bookmark", "create", key, "-r", "zone-test", cwd=zone)
+    state = box.repo / ".jj/codeteam-squash-zone%2Fapp"
+    assert not state.exists()
+    assert jj_folders.squash_out(box.repo, zone, "main", key, config=box.config) is None
+    assert not state.exists()
+    state.write_text("")
+    assert jj_folders.squash_out(box.repo, zone, "main", key, config=box.config) is None
+    assert state.read_bytes() == b""
+
+    (zone / "zone/src/widget.py").write_text("VALUE = 'public squash query'\n")
+    _record(box, zone, key, "zone work to query")
+    # The caller holds the real lock across check and act, as the interface requires.
+    with jj_folders.zit_lock(box.repo, key):
+        assert jj_folders.squash_out(box.repo, zone, "main", key, config=box.config) is None
+        made = jj_folders.squash(
+            box.repo, zone, "main", key, "queryable squash", config=box.config,
+            lock=lambda path: nullcontext(),
+        )
+        assert jj_folders.squash_out(box.repo, zone, "main", key, config=box.config) == made.change_id
+    assert made.conflicted is False
+    assert box.git("show", f"{made.commit_id}:zone/src/widget.py") == "VALUE = 'public squash query'"
+    assert box.git("rev-parse", key) == made.commit_id
+    recorded = state.read_bytes()
+    assert recorded == (made.change_id + "\n").encode()
+
+    if retirement == "published":
+        # Being an ancestor of origin counts too, not just equality with origin.
+        box.jj("new", made.change_id)
+        (box.repo / "other/hidden.txt").write_text("later published work\n")
+        published = _record(box, box.repo, "main", "main includes squash and later work")
+        assert published != made.commit_id
+        box.git("merge-base", "--is-ancestor", made.commit_id, "main")
+        assert box.git("show", "main:zone/src/widget.py") == "VALUE = 'public squash query'"
+    else:
+        box.jj("abandon", made.change_id, cwd=zone)
+        assert box.jj("log", "--no-graph", "-r", f"present({made.change_id})", "-T", "change_id", cwd=zone) == ""
+        assert box.git("rev-parse", "main") == box.seed
+
+    origin = box.git("rev-parse", "main")
+    # jj deletes a bookmark on an abandoned change; absence is part of this snapshot.
+    zone_tip = box.commit_id(f"present({key})", cwd=zone)
+    working = box.commit_id(cwd=zone)
+    assert jj_folders.squash_out(box.repo, zone, "main", key, config=box.config) is None
+    # A query interprets the retained record; it does not prune it or move history.
+    assert state.read_bytes() == recorded
+    assert box.git("rev-parse", "main") == origin
+    assert box.commit_id(f"present({key})", cwd=zone) == zone_tip
+    assert box.commit_id(cwd=zone) == working
+
+
+def test_resolve_revision_joins_real_jj_cardinality_with_git_commit_identity(zone_only):
+    box, zone = zone_only
+    (zone / "zone/src/widget.py").write_text("VALUE = 'revision outcome'\n")
+    _record(box, zone, "zone-test", "single revision to resolve")
+    commit = box.git("rev-parse", "zone-test")
+    # jj show and Git supply independent identities, not the resolver's log template.
+    shown = box.jj("show", "--no-patch", "-r", "zone-test", cwd=zone)
+    change = next(line.removeprefix("Change ID: ") for line in shown.splitlines() if line.startswith("Change ID: "))
+    assert len(change) == 32 and len(commit) == 40
+    assert box.git("show", f"{commit}:zone/src/widget.py") == "VALUE = 'revision outcome'"
+    working = box.commit_id(cwd=zone)
+    assert jj_folders.resolve_revision(zone, "zone-test", config=box.config) == (change, commit)
+
+    with pytest.raises(jj_folders.JjError) as empty:
+        jj_folders.resolve_revision(zone, "none()", config=box.config)
+    assert str(empty.value) == "cannot resolve none() to one change: ''"
+    with pytest.raises(jj_folders.JjError) as several:
+        jj_folders.resolve_revision(zone, "main | zone-test", config=box.config)
+    assert str(several.value).startswith("cannot resolve main | zone-test to one change: ")
+    assert commit in str(several.value) and box.seed in str(several.value)
+    assert box.commit_id(cwd=zone) == working
+    assert box.git("rev-parse", "zone-test") == commit
+    assert box.git("rev-parse", "main") == box.seed
+
+
+def test_put_folder_on_joins_real_jj_new_parent_and_materialized_sparse_workspace(zone_and_request):
+    box, zone, request = zone_and_request
+    before = box.commit_id(cwd=zone)
+    request_before = box.commit_id(cwd=request)
+    box.jj("new", "main")
+    (box.repo / "zone/src/widget.py").write_text("VALUE = 'new folder target'\n")
+    target = _record(box, box.repo, "zone-test", "newest zone content")
+    repo_before = box.commit_id()
+    assert (zone / "zone/src/widget.py").read_text() == "VALUE = 'seed'\n"
+
+    assert jj_folders.put_folder_on(zone, "zone-test", config=box.config) is None
+    assert box.commit_id(cwd=zone) not in (before, target)
+    assert box.commit_id("@-", cwd=zone) == target
+    assert box.jj("diff", "--from", "@-", "--to", "@", "--summary", cwd=zone) == ""
+    assert (zone / "zone/src/widget.py").read_text() == "VALUE = 'new folder target'\n"
+    assert not (zone / "other").exists()
+    assert box.git("rev-parse", "zone-test") == target
+    assert box.git("rev-parse", "main") == box.seed
+    assert box.commit_id() == repo_before
+    assert box.commit_id(cwd=request) == request_before
+    assert (request / "zone/src/widget.py").read_text() == "VALUE = 'seed'\n"
