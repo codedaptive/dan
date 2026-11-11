@@ -5,6 +5,8 @@ children of the team's sandbox. The real HOME stays visible so the before/after
 check catches a leak into ~/.config/jj rather than hiding it with a fake home.
 """
 
+from contextlib import contextmanager
+import fcntl
 import importlib.util
 import os
 from pathlib import Path
@@ -306,3 +308,248 @@ def test_remove_folder_joins_jj_workspace_removal_and_git_worktree_cleanup(sandb
     assert "zone-folder" not in box.jj("workspace", "list")
     assert (box.repo / ".jj").is_dir()
     assert box.git("show", "main:zone/src/widget.py") == "VALUE = 'seed'"
+
+
+@pytest.fixture
+def zone_and_request(sandbox):
+    box = sandbox
+    box.initialize()
+    zone = box.root / "zone-folder"
+    request = box.root / "request-folder"
+    jj_folders.add_zone_folder(
+        box.repo, zone, "zone-folder", "zone-test", ["zone"], config=box.config,
+    )
+    jj_folders.add_request_folder(
+        box.repo, zone, request, "request-folder", "zone-test", ["zone"],
+        config=box.config,
+    )
+    return box, zone, request
+
+
+def _record(box, folder, bookmark, message):
+    box.jj("describe", "-m", message, cwd=folder)
+    box.jj("bookmark", "set", bookmark, "-r", "@", cwd=folder)
+    return box.commit_id(bookmark, cwd=folder)
+
+
+def test_join_joins_real_jj_rebase_and_bookmark_only_after_retest(zone_and_request):
+    box, zone, request = zone_and_request
+    (request / "zone/src/requested.py").write_text("REQUESTED = 'request work'\n")
+    original_request = _record(box, request, "request-tip", "request work")
+    (zone / "zone/src/widget.py").write_text("VALUE = 'new zone work'\n")
+    zone_tip = _record(box, zone, "zone-test", "advance zone independently")
+
+    moved = jj_folders.join(
+        box.repo, request, "request-tip", "zone-test", config=box.config,
+    )
+    assert moved.status == "moved"
+    assert moved.conflicts == {}
+    rebased_request = box.commit_id("request-tip", cwd=request)
+    assert rebased_request != original_request
+    assert box.commit_id("request-tip-", cwd=request) == zone_tip
+    assert box.commit_id("zone-test", cwd=request) == zone_tip
+    assert (request / "zone/src/widget.py").read_text() == "VALUE = 'new zone work'\n"
+    assert (request / "zone/src/requested.py").read_text() == "REQUESTED = 'request work'\n"
+
+    # The caller's next join represents G1 having passed on the rebased request.
+    joined = jj_folders.join(
+        box.repo, request, "request-tip", "zone-test", config=box.config,
+    )
+    assert joined.status == "joined"
+    assert joined.conflicts == {}
+    assert box.commit_id("zone-test", cwd=request) == rebased_request
+    assert box.git("show", f"{rebased_request}:zone/src/widget.py") == "VALUE = 'new zone work'"
+    assert box.git("show", f"{rebased_request}:zone/src/requested.py") == "REQUESTED = 'request work'"
+    assert box.commit_id("main@origin") == box.seed
+
+
+def test_join_records_real_jj_conflict_and_does_not_advance_zone(zone_and_request):
+    box, zone, request = zone_and_request
+    (request / "zone/src/widget.py").write_text("VALUE = 'request side'\n")
+    _record(box, request, "request-tip", "conflicting request")
+    (zone / "zone/src/widget.py").write_text("VALUE = 'zone side'\n")
+    zone_tip = _record(box, zone, "zone-test", "conflicting zone")
+
+    moved = jj_folders.join(
+        box.repo, request, "request-tip", "zone-test", config=box.config,
+    )
+    conflict_commit = box.commit_id("request-tip", cwd=request)
+    assert moved.status == "moved"
+    assert moved.conflicts == {conflict_commit: ("zone/src/widget.py",)}
+    assert box.jj("log", "--no-graph", "-r", "request-tip", "-T", "conflict", cwd=request) == "true"
+    assert "zone/src/widget.py" in box.jj("resolve", "--list", "-r", conflict_commit, cwd=request)
+    materialized = (request / "zone/src/widget.py").read_text()
+    assert "request side" in materialized
+    assert "zone side" in materialized
+
+    refused = jj_folders.join(
+        box.repo, request, "request-tip", "zone-test", config=box.config,
+    )
+    assert refused.status == "conflicted"
+    assert refused.conflicts == {conflict_commit: ("zone/src/widget.py",)}
+    assert box.commit_id("zone-test", cwd=request) == zone_tip
+    assert box.commit_id("request-tip", cwd=request) == conflict_commit
+
+
+@contextmanager
+def _nonblocking_exclusive(path):
+    # Default acquisition waits (§5.1). A real LOCK_NB probe through the public
+    # lock hook proves exclusion without sleeps, timeouts or a timing assertion.
+    with path.open("a") as handle:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+
+
+@pytest.mark.parametrize("operation", ["join", "squash"])
+def test_zit_lock_joins_real_flock_and_jj_mutation_exclusion(zone_and_request, operation):
+    box, zone, request = zone_and_request
+    (request / "zone/src/requested.py").write_text("REQUESTED = 'pending'\n")
+    request_tip = _record(box, request, "request-tip", "pending request")
+    (zone / "zone/src/widget.py").write_text("VALUE = 'pending zone'\n")
+    zone_tip = _record(box, zone, "zone-test", "pending zone")
+
+    def attempt():
+        if operation == "join":
+            return jj_folders.join(
+                box.repo, request, "request-tip", "zone-test", config=box.config,
+                lock=_nonblocking_exclusive,
+            )
+        return jj_folders.squash(
+            box.repo, zone, "main@origin", "zone-test", "pending squash",
+            config=box.config, lock=_nonblocking_exclusive,
+        )
+
+    with jj_folders.zit_lock(box.repo, "zone-test"):
+        with pytest.raises(BlockingIOError):
+            attempt()
+        assert box.commit_id("zone-test", cwd=zone) == zone_tip
+        assert box.commit_id("request-tip", cwd=request) == request_tip
+        assert not (box.repo / ".jj/codeteam-squash-zone-test").exists()
+
+    # Closing the real lock releases exclusion, so the same operation can run.
+    result = attempt()
+    if operation == "join":
+        assert result.status == "moved"
+        assert result.conflicts == {}
+        assert box.commit_id("request-tip-", cwd=request) == zone_tip
+    else:
+        assert result.conflicted is False
+        assert box.commit_id("zone-test", cwd=zone) == result.commit_id
+    assert (request / "zone/src/requested.py").read_text() == "REQUESTED = 'pending'\n"
+
+
+def test_squash_joins_real_jj_history_zone_workspace_and_single_outstanding_record(zone_and_request):
+    box, zone, request = zone_and_request
+    (zone / "zone/src/widget.py").write_text("VALUE = 'first zone commit'\n")
+    _record(box, zone, "zone-test", "first zone commit")
+    box.jj("new", "zone-test", cwd=zone)
+    (zone / "zone/deps/helper.py").write_text("HELPER = 'second zone commit'\n")
+    _record(box, zone, "zone-test", "second zone commit")
+
+    result = jj_folders.squash(
+        box.repo, zone, "main@origin", "zone-test", "combined zone work", config=box.config,
+    )
+    assert result.conflicted is False
+    assert box.commit_id("zone-test", cwd=zone) == result.commit_id
+    assert box.commit_id("zone-test-", cwd=zone) == box.seed
+    assert box.commit_id("@-", cwd=zone) == result.commit_id
+    assert box.jj("log", "--no-graph", "-r", "main@origin..zone-test", "-T", 'commit_id ++ "\n"', cwd=zone) == result.commit_id
+    assert box.jj("log", "--no-graph", "-r", "zone-test", "-T", "change_id", cwd=zone) == result.change_id
+    assert box.jj("log", "--no-graph", "-r", "zone-test", "-T", "description", cwd=zone) == "combined zone work"
+    assert box.git("show", f"{result.commit_id}:zone/src/widget.py") == "VALUE = 'first zone commit'"
+    assert box.git("show", f"{result.commit_id}:zone/deps/helper.py") == "HELPER = 'second zone commit'"
+    assert (zone / "zone/src/widget.py").read_text() == "VALUE = 'first zone commit'\n"
+    assert (zone / "zone/deps/helper.py").read_text() == "HELPER = 'second zone commit'\n"
+    state = box.repo / ".jj/codeteam-squash-zone-test"
+    assert state.read_text() == result.change_id + "\n"
+
+    # S-2 also refuses another squash when newer zone work is already present.
+    (zone / "zone/src/later.py").write_text("LATER = 'keep while squash is out'\n")
+    later_tip = _record(box, zone, "zone-test", "later zone work")
+    with pytest.raises(jj_folders.JjError, match="already has a squash out"):
+        jj_folders.squash(
+            box.repo, zone, "main@origin", "zone-test", "second squash", config=box.config,
+        )
+    assert box.commit_id("zone-test", cwd=zone) == later_tip
+    assert box.commit_id(result.change_id, cwd=zone) == result.commit_id
+    assert state.read_text() == result.change_id + "\n"
+    assert (zone / "zone/src/later.py").read_text() == "LATER = 'keep while squash is out'\n"
+    assert box.commit_id("main@origin") == box.seed
+    assert (request / "zone/src/widget.py").is_file()
+
+
+def test_show_and_unchanged_since_join_real_jj_change_identity_and_edited_diff(zone_and_request):
+    box, zone, _request = zone_and_request
+    (zone / "zone/src/widget.py").write_text("VALUE = 'approved work'\n")
+    _record(box, zone, "zone-test", "work for approval")
+    squash = jj_folders.squash(
+        box.repo, zone, "main@origin", "zone-test", "reviewable work", config=box.config,
+    )
+    shown = jj_folders.show(zone, squash.change_id, config=box.config)
+    assert "zone/src/widget.py" in shown
+    assert "approved work" in shown
+    assert jj_folders.unchanged_since(zone, squash.change_id, squash.commit_id, config=box.config) is True
+    assert jj_folders.show(zone, squash.change_id, approved=squash.commit_id, config=box.config).strip() == ""
+
+    box.jj("edit", squash.change_id, cwd=zone)
+    (zone / "zone/src/widget.py").write_text("VALUE = 'edited after approval'\n")
+    edited_commit = box.commit_id(cwd=zone)
+    assert edited_commit != squash.commit_id
+    assert box.jj("log", "--no-graph", "-r", "@", "-T", "change_id", cwd=zone) == squash.change_id
+    assert jj_folders.unchanged_since(zone, squash.change_id, squash.commit_id, config=box.config) is False
+    delta = jj_folders.show(zone, squash.change_id, approved=squash.commit_id, config=box.config)
+    assert "zone/src/widget.py" in delta
+    assert "approved work" in delta
+    assert "edited after approval" in delta
+
+    # Restore the approved content and description, then exercise S-3's actual
+    # case: a rebase over unrelated work changes the commit but not its interdiff.
+    (zone / "zone/src/widget.py").write_text("VALUE = 'approved work'\n")
+    restored = box.commit_id(cwd=zone)
+    assert box.git("rev-parse", f"{restored}^{{tree}}") == box.git("rev-parse", f"{squash.commit_id}^{{tree}}")
+    assert jj_folders.unchanged_since(zone, squash.change_id, squash.commit_id, config=box.config) is True
+    box.jj("new", "main@origin")
+    (box.repo / "other/hidden.txt").write_text("unrelated published work\n")
+    new_base = _record(box, box.repo, "review-base", "unrelated published work")
+    box.jj("rebase", "-r", squash.change_id, "-o", "review-base", cwd=zone)
+    assert box.commit_id(squash.change_id, cwd=zone) != squash.commit_id
+    assert box.commit_id(f"{squash.change_id}-", cwd=zone) == new_base
+    assert jj_folders.unchanged_since(zone, squash.change_id, squash.commit_id, config=box.config) is True
+    assert jj_folders.show(zone, squash.change_id, approved=squash.commit_id, config=box.config).strip() == ""
+
+    # jj 0.47.1 interdiff includes description edits too; those need approval.
+    box.jj("describe", "-m", "same files, edited description", cwd=zone)
+    assert jj_folders.unchanged_since(zone, squash.change_id, squash.commit_id, config=box.config) is False
+    message_delta = jj_folders.show(zone, squash.change_id, approved=squash.commit_id, config=box.config)
+    assert "reviewable work" in message_delta
+    assert "same files, edited description" in message_delta
+
+
+@pytest.mark.parametrize("conflicting", [False, True], ids=["clean", "conflicted"])
+def test_would_merge_joins_real_jj_merge_and_abandon_without_moving_integration(zone_and_request, conflicting):
+    box, zone, _request = zone_and_request
+    (zone / "zone/src/widget.py").write_text("VALUE = 'squashed zone side'\n")
+    _record(box, zone, "zone-test", "zone work")
+    squash = jj_folders.squash(
+        box.repo, zone, "main@origin", "zone-test", "zone squash", config=box.config,
+    )
+    box.jj("new", "main@origin")
+    path = "zone/src/widget.py" if conflicting else "other/hidden.txt"
+    (box.repo / path).write_text("VALUE = 'integration side'\n")
+    integration_tip = _record(box, box.repo, "integration", "independent integration work")
+    working_tip = box.commit_id()
+    visible_before = set(box.jj("log", "--no-graph", "-r", "all()", "-T", 'commit_id ++ "\n"').splitlines())
+
+    check = jj_folders.would_merge(
+        box.repo, "integration", squash.change_id, "trial merge only", config=box.config,
+    )
+    assert check.clean is (not conflicting)
+    assert check.paths == (("zone/src/widget.py",) if conflicting else ())
+    assert box.commit_id("integration") == integration_tip
+    assert box.commit_id() == working_tip
+    assert box.commit_id(squash.change_id) == squash.commit_id
+    assert box.commit_id("zone-test") == squash.commit_id
+    assert box.commit_id("main@origin") == box.seed
+    assert (box.repo / path).read_text() == "VALUE = 'integration side'\n"
+    visible_after = set(box.jj("log", "--no-graph", "-r", "all()", "-T", 'commit_id ++ "\n"').splitlines())
+    assert visible_after == visible_before
