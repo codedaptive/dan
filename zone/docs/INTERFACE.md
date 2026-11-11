@@ -131,7 +131,7 @@ importing it runs no command.
   joined as `glob:"<glob>" | ...`) only when `auto_track` is given; `[merge-tools.union]`, a union merge through
   `sh` and `git merge-file --union`. Returns False when the file already holds the same text (nothing written),
   True when it wrote. It writes a temporary file beside `path` and renames it over `path`, so a reader sees the old
-  file or the new one; the file's mode is 0600. Runs no jj command.
+  file or the new one; a file it writes has mode 0600. Runs no jj command.
 
 Every jj call runs `[JJ, *NO_EDITOR, ...]` as `run(argv, cwd=str(cwd), env=<os.environ copy with
 JJ_CONFIG=str(config)>, capture_output=True, text=True, stdin=subprocess.DEVNULL)`. `run` defaults to
