@@ -101,7 +101,7 @@ def _exclusive(path):
 
 @contextmanager
 def _try_exclusive(path):
-    # Yields whether the lock was taken; never waits, so a held ZIT lock postpones a zone's move (§9.2).
+    # Yields whether the lock was taken; never waits, so a held ZIT lock postpones a zone's move (§9.3).
     with open(path, "a") as handle:
         try:
             fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -147,7 +147,7 @@ def remove_folder(cwd, name, *, config, run=None) -> None:
     """Remove the named workspace, deleting its folder and git worktree; jj needs the name (trial 1, S4).
 
     In a sparse folder `git status` lists every file outside the sparse paths as deleted (` D`), so those lines are
-    not unsaved work (hand-check scratchpad/jj-land-publish/hand1.log:59-61).
+    not unsaved work (jj-land-publish-hand1.log:59-61).
     """
     if not name:
         raise ValueError("a folder name is required")
@@ -324,11 +324,11 @@ def rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None) -> S
         # A squash already in origin is published: rewriting it would move the base with it (settled S-1).
         if not _log(zone_folder, f"present({squash_id}) ~ ::{origin}", 'change_id ++ "\\n"', config, run).strip():
             raise JjError(f"zone {zone} has no squash out to rework: {squash_id}")
-        # With nothing to fold jj prints "Nothing changed." and exits 0 (hand1.log:190-192), so ask first.
+        # With nothing to fold jj prints "Nothing changed." and exits 0 (jj-land-publish-hand1.log:190-192), so ask first.
         if not _log(zone_folder, f"{squash_id}..{zone}", _LIST_COMMITS, config, run).strip():
             raise JjError(f"zone {zone} has nothing to fold into {squash_id}")
         # The squash keeps its change ID, so the S-2 record stays right; the zone bookmark and the folder's @
-        # follow onto it and an unsaved edit in the folder is kept (hand1.log:148-152).
+        # follow onto it and an unsaved edit in the folder is kept (jj-land-publish-hand1.log:148-152).
         _jj(["squash", "--from", f"{squash_id}..{zone}", "--into", squash_id, "-u"], zone_folder, config, run)
         _jj(["bookmark", "set", zone, "-r", squash_id], zone_folder, config, run)
         if _log(zone_folder, "@-", 'change_id ++ "\\n"', config, run).strip() != squash_id:
@@ -376,10 +376,10 @@ def would_merge(cwd, integration, squash, message, *, config, run=None) -> Merge
         _jj(["abandon", merge], cwd, config, run)
 
 
-# One line of `jj resolve --list` with its description kept: "DECISIONS.md    2-sided conflict" (hand1.log:249).
+# One line of `jj resolve --list` with its description kept: "DECISIONS.md    2-sided conflict" (jj-land-publish-hand1.log:249).
 _CONFLICT_DESCRIBED = re.compile(r"^(.+?)\s+(\d+-sided conflict.*)$")
 # git merge-file takes exactly two sides and a base, so only a plain 2-sided conflict can be unioned; one
-# "including 1 deletion" cannot.
+# "including 1 deletion" (jj-land-publish-hand2.log:482) cannot.
 _UNION_CANDIDATE = "2-sided conflict"
 
 
@@ -400,7 +400,7 @@ def union_paths(repo, paths, *, config, run=None) -> tuple:
     if not paths:
         return ()
     output = _git(["check-attr", "-z", "merge", "--", *paths], repo, config, run).stdout
-    # -z prints "path\0merge\0value\0" per path (hand1.log:21); the last NUL leaves one empty field.
+    # -z prints "path\0merge\0value\0" per path (jj-land-publish-hand1.log:21); the last NUL leaves one empty field.
     fields = output.split("\0")
     triples = fields[:-1]
     if fields[-1] or len(triples) % 3 or any(attribute != "merge" for attribute in triples[1::3]):
@@ -469,7 +469,7 @@ def land(repo, cwd, integration, squash, message, *, config, run=None) -> Landin
     if left:
         _jj(["abandon", merge], cwd, config, run)
         return Landing(False, None, left, resolved)
-    # The integration folder onto the landed merge (§8.1; hand1b.log).
+    # The integration folder onto the landed merge (§8.1; jj-land-publish-hand1b.log:17-22).
     _jj(["new", integration], cwd, config, run)
     return Landing(True, _log(cwd, integration, _LIST_COMMITS, config, run).strip(), (), resolved)
 
@@ -482,12 +482,12 @@ def reset_integration(cwd, integration, origin, *, config, run=None) -> str:
         raise ValueError("an origin revision is required")
     require_version(cwd, config=config, run=run)
     stale = _log(cwd, f"{integration} & merges() ~ ::{origin}", 'change_id ++ "\\n"', config, run).strip()
-    # jj refuses a backwards move without the flag (hand1.log:272-278).
+    # jj refuses a backwards move without the flag (jj-land-publish-hand1.log:272-278).
     _jj(["bookmark", "set", integration, "-r", origin, "--allow-backwards"], cwd, config, run)
     _jj(["new", integration], cwd, config, run)
     if stale:
         # Left alone, the failed merge stays a head that a later §9.3 rebase carries and jj reports conflicted
-        # (hand1.log:397-398, :411). Its parent, the squash, is not touched.
+        # (jj-land-publish-hand1.log:397-398, :411). Its parent, the squash, is not touched.
         _jj(["abandon", stale], cwd, config, run)
     return _log(cwd, integration, _LIST_COMMITS, config, run).strip()
 
@@ -514,7 +514,7 @@ def publish(cwd, base, integration, expected, *, config, run=None) -> str:
     if position != expected:
         raise PublishRefused(base, expected, position)
     # --from makes the move conditional in the same jj operation; when the base has moved jj prints
-    # "No bookmarks to update." and exits 0 (hand1.log:219-231), so the position is read back.
+    # "No bookmarks to update." and exits 0 (jj-land-publish-hand1.log:219-231), so the position is read back.
     _jj(["bookmark", "move", base, "--from", expected, "--to", target], cwd, config, run)
     position = _log(cwd, base, _LIST_COMMITS, config, run).strip()
     if position != target:
@@ -536,7 +536,7 @@ def _settle_moved(repo, folder, work, config, run):
                   folder, config, run).stdout.split()
     if not changes:
         return {}
-    # Resolving a parent can clear its descendants (hand1.log:390-396), so each change is checked again in turn.
+    # Resolving a parent can clear its descendants (jj-land-publish-hand1.log:390-396), so each change is checked again in turn.
     for change in changes:
         if _state(folder, change, config, run) == "conflicted":
             _union_step(repo, folder, change, config, run)
@@ -568,17 +568,17 @@ def _squash_after_move(repo, folder, origin, zone, approved, config, run):
 
 
 def _move_zone(repo, folder, origin, zone, approved, config, run):
-    # Every command runs in the zone's folder so jj snapshots its unsaved edits before rewriting (hand1.log:336-356).
+    # Every command runs in the zone's folder so jj snapshots its unsaved edits before rewriting (jj-land-publish-hand1.log:336-356).
     # `@` is the folder's working copy, so a folder with no work of its own also lands on origin.
     work = f"{origin}..({zone} | @)"
-    # A request folder's working copy on this work would be moved under its agent by rebase -s (hand1.log:336-361),
+    # A request folder's working copy on this work would be moved under its agent by rebase -s (jj-land-publish-hand1.log:336-361),
     # which §9.4 forbids; the zone moves at a later call, once its requests have joined.
     if _log(folder, f"roots({work}):: & working_copies() ~ @", _LIST_COMMITS, config, run).strip():
         return ZoneMove("requests", {}, None, None, None)
     _jj(["rebase", "-s", f"roots({work})", "-o", origin], folder, config, run)
     conflicts = _settle_moved(repo, folder, work, config, run)
     if not _log(folder, f"{origin}..{zone}", _LIST_COMMITS, config, run).strip():
-        # The zone has nothing of its own, so the move is forward (hand1.log:557-561).
+        # The zone has nothing of its own, so the move is forward (jj-land-publish-hand1.log:557-561).
         _jj(["bookmark", "move", zone, "--to", origin], folder, config, run)
     squash_state, squash_commit = _squash_after_move(repo, folder, origin, zone, approved, config, run)
     return ZoneMove("moved", conflicts, squash_state, squash_commit, None)
