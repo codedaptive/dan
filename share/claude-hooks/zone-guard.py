@@ -9,7 +9,9 @@ assistants and other teams pass straight through. A lane on a zone (not ".") get
 everything below. A whole-repo lane (zone ".") with other lanes' folders to respect
 (a walled lane) may run and build anything; its edits and shell writes are walled, it
 gets the git checks (the R-1 scratch-clone refusal, the paths of git add, rm and mv),
-the compaction and note hooks and the subagent rule. A whole-repo lane with no walls
+the compaction and note hooks and the subagent rule. A zoned or walled lane's jj diff, log,
+status, commit, absorb and resolve are refused in a folder that is not one of the lane's
+own; the rest of jj is not checked. A whole-repo lane with no walls
 gets the compaction and note hooks, and its writes (edits and shell writes) in its own
 worktrees to the paths the team manifest's orchestrator_owns names are refused, as are
 git add, rm and mv on them; no other git check (git restore, checkout, commit, push and the
@@ -21,7 +23,10 @@ event (argv[1]):
             (exit 2; the reason goes back to the agent). A walled lane is not
             refused the make, test or build; for an unwalled whole-repo lane only a
             write to an orchestrator_owns path is refused (an edit, a shell write, git
-            add, rm or mv); its other git commands are not checked.
+            add, rm or mv); its other git commands are not checked. For zoned and
+            walled lanes, jj diff, log, status, commit, absorb and resolve are
+            refused in a folder that is not one of the lane's own; other jj
+            commands are not checked.
   context   PostToolUse. At 70% of the context window, tells the session to write
             its handoff (/prepare-for-compact) and posts the same as a message.
   stop      Stop. After the handoff ("Ready. Run /compact now."), has codeteam run
@@ -244,8 +249,9 @@ def protected(p):
 
 def worktree_root(p):
     """The nearest folder at or above p with a .git entry, stopping before LANE_DIR or
-    TEAM_ROOT if encountered; otherwise recognize a standing, request, work-order or
-    .claude/worktrees tree by position, even if absent, or return None. SWT must be the
+    TEAM_ROOT if encountered; otherwise recognize a standing, request, work-order
+    (wo/<lane>/<name>), zone-folder (zwt/<lane>) or .claude/worktrees tree by position,
+    even if absent, or return None. SWT must be the
     standing workcrews/<lane>/<swt> worktree, including for a subagent in a work-order
     tree, so TEAM_ROOT is the team folder."""
     cur = Path(p)
@@ -258,11 +264,17 @@ def worktree_root(p):
         m = re.match(re.escape(str(LANE_DIR)) + r"/(requests/[^/]+|" + re.escape(Path(SWT).name) + r")(/|$)", str(p))
         if m:
             return LANE_DIR / m.group(1)
-        m = re.match(r"(" + re.escape(str(TEAM_ROOT)) + r"/wo/" + re.escape(LANE) + r"/[^/]+)(/|$)", str(p)) if LANE else None
+        m = re.match(lane_tree_re(), str(p)) if LANE else None
         if m:
             return Path(m.group(1))
     m = re.match(r"(.*/\.claude/worktrees/[^/]+)(/|$)", str(p))
     return Path(m.group(1)) if m else None
+
+
+def lane_tree_re():
+    """TEAM_ROOT/wo/<lane>/<name> or TEAM_ROOT/zwt/<lane> (the exact lane name), the folder as group 1."""
+    lane = re.escape(LANE)
+    return r"(" + re.escape(str(TEAM_ROOT)) + r"/(?:wo/" + lane + r"/[^/]+|zwt/" + lane + r"))(/|$)"
 
 
 def other_owned():
@@ -296,8 +308,9 @@ def untracked_root_file(p):
 
 
 def lane_copy(p):
-    """True for the lane folder and descendants, TEAM_ROOT/wo/<lane>/<name> and
-    descendants, and paths under TEAM_ROOT containing /.claude/worktrees/. SWT must
+    """True for the lane folder and descendants, TEAM_ROOT/wo/<lane>/<name>,
+    TEAM_ROOT/zwt/<lane> and their descendants, and paths under TEAM_ROOT containing
+    /.claude/worktrees/. SWT must
     be the standing workcrews/<lane>/<swt> worktree even for a subagent in a
     work-order tree, so TEAM_ROOT is the team folder."""
     if not LANE_DIR:
@@ -305,7 +318,7 @@ def lane_copy(p):
     lane = str(LANE_DIR)
     if p == lane or p.startswith(lane + "/"):
         return True
-    if LANE and TEAM_ROOT and re.match(re.escape(str(TEAM_ROOT)) + r"/wo/" + re.escape(LANE) + r"/[^/]+(/|$)", p):
+    if LANE and TEAM_ROOT and re.match(lane_tree_re(), p):
         return True
     return bool(TEAM_ROOT) and p.startswith(str(TEAM_ROOT) + "/") and "/.claude/worktrees/" in p
 
@@ -778,6 +791,50 @@ def check_git(args, cwd, envs=None):
             deny(f"git {sub} on `{a}`")
 
 
+# jj 0.47.1's global options that take a value (also as --opt=value; -R<path> and -R=<path> attached).
+JJ_VALUE_OPTIONS = {"-R", "--repository", "--at-operation", "--at-op", "--color", "--config", "--config-file"}
+JJ_JUDGED = {"diff", "log", "status", "st", "commit", "ci", "absorb", "resolve"}
+
+
+def jj_words(args):
+    """(subcommand, the last -R/--repository value or None). jj takes global options after
+    the subcommand too, so -R is looked for in every word."""
+    sub, repo, i = "", None, 0
+    while i < len(args):
+        a = args[i]
+        if a in JJ_VALUE_OPTIONS:
+            if a in ("-R", "--repository") and i + 1 < len(args):
+                repo = args[i + 1]
+            i += 2; continue
+        if a.startswith("-R") and len(a) > 2:
+            repo = a[2:].removeprefix("=")   # jj reads -R=<path> as <path>
+        elif a.startswith("--repository="):
+            repo = a.split("=", 1)[1]
+        elif not sub and not a.startswith("-"):
+            sub = a
+        i += 1
+    return sub, repo
+
+
+def check_jj(args, cwd):
+    """Refuse the lead's jj commands (diff, log, status/st, commit/ci, absorb, resolve) in a
+    folder that is not one of the lane's own. Only these are judged: the v5.5 agent files give
+    the lead these, and the seat-reserved ones (bookmark, workspace, rebase, git, squash, ...)
+    run through the seat's commands and are not checked. The folder is the -R value resolved
+    against cwd, else cwd; when it cannot be known (a variable or backtick in -R, or no cwd
+    for a relative or missing -R) the command passes."""
+    sub, repo = jj_words(args)
+    if sub not in JJ_JUDGED:
+        return
+    if repo is not None and ("$" in repo or "`" in repo):
+        return
+    if cwd is None and (repo is None or not os.path.isabs(os.path.expanduser(repo))):
+        return
+    where = resolve(cwd if repo is None else repo, cwd)
+    if protected(where) and not lane_copy(where):
+        deny(f"jj {sub} in `{where}` (not one of this lane's folders)")
+
+
 def check_segment(seg, cwd):
     words, redirs = split_redirects(seg)
     for r in redirs:
@@ -843,6 +900,8 @@ def check_segment(seg, cwd):
             check_write(a, cwd, cmd)
     elif cmd == "git":
         check_git(args, cwd, envs)
+    elif cmd == "jj" and (active() or walls()):
+        check_jj(args, cwd)
     return cwd
 
 
