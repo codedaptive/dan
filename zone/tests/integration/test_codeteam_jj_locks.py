@@ -67,6 +67,10 @@ class FakeRunner:
         assert set(kwargs) == {"cwd", "env", "capture_output", "text", "stdin"}
         assert kwargs["env"]["CODETEAM_JJ_TEST_MARKER"] == "preserved"
         assert kwargs["env"]["JJ_CONFIG"] == os.environ["CODETEAM_EXPECTED_CONFIG"]
+        expected_env = {**os.environ, "JJ_CONFIG": os.environ["CODETEAM_EXPECTED_CONFIG"]}
+        if argv[0] == "/opt/homebrew/bin/jj":
+            expected_env["XDG_CONFIG_HOME"] = str(Path(os.environ["CODETEAM_EXPECTED_CONFIG"]).absolute().parent / "jj-config-home")
+        assert kwargs["env"] == expected_env
         assert kwargs["env"] is not os.environ
         assert isinstance(kwargs["cwd"], str)
         assert kwargs["capture_output"] is True
@@ -84,7 +88,10 @@ class FakeRunner:
 
 
 def call_event(argv, cwd):
-    return ("run", argv, {"cwd": str(cwd), "env": {**os.environ, "JJ_CONFIG": os.environ["CODETEAM_EXPECTED_CONFIG"]},
+    env = {**os.environ, "JJ_CONFIG": os.environ["CODETEAM_EXPECTED_CONFIG"]}
+    if argv[0] == "/opt/homebrew/bin/jj":
+        env["XDG_CONFIG_HOME"] = str(Path(os.environ["CODETEAM_EXPECTED_CONFIG"]).absolute().parent / "jj-config-home")
+    return ("run", argv, {"cwd": str(cwd), "env": env,
                           "capture_output": True, "text": True, "stdin": subprocess.DEVNULL})
 
 
