@@ -1,4 +1,5 @@
 # Review after landing: the interface (codeteam v5)
+**Superseded by SPEC-branch-flow-v5.4 (Bob, 2026-11-10):** Kong reviews each work order before it lands (Stage 3), and the review after landing is removed. The text below is kept as the record.
 
 Bob, 2026-11-09 (the brief "review after merge", approved with five conditions). For Designer-Model's role texts and
 for every v5 team. `M` below is the team's manifest, e.g. `~/devlop/codeteam/teams/moot.toml`; the tool is
