@@ -1342,9 +1342,14 @@ def zone_tests(team, tree, zone, cls, group="unit"):
 
 def test_folders(team: Team, tree: str | Path, zone: str, group: str) -> list[str]:
     lane = lane_rec(team, zone)
-    path_lane = (lane.get("path", ".").strip("/") or ".") != "." or "glob" in lane
+    own = lane.get("path", ".").strip("/") or "."
     skip = team.c("skip_tests", []) if group == "unit" else []   # integration folders participate in Stage 2
-    return [d for d in team.zones.get(zone, []) if test_folder(tree, d, path_lane)
+
+    def own_path(d):
+        # Only the lane's own path is a test root by being its path; an owned folder (moot-mgr's docs/specs/moot-mgr)
+        # needs a package or a tests folder like any other (Orc-Moot #3844, 2026-11-11).
+        return "glob" in lane or (own != "." and d.strip("/") == own)
+    return [d for d in team.zones.get(zone, []) if test_folder(tree, d, own_path(d))
             and not any(fnmatch.fnmatch(d.strip("/"), g.strip("/")) for g in skip)]
 
 
