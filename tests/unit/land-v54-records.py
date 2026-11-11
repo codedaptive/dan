@@ -222,7 +222,7 @@ def test_committed_stamp_replay_keeps_tree_and_resubmits_detached_land():
         team = team_at(Path(tmp)); rec = record(team, "docs-stamp-C")
         rec["made_by"] = "codeteam-land"; team.save_wo(rec)
         with patch.object(cl, "out", return_value="stamp\n\nMade-By: codeteam-land"), patch.object(cl, "spawn") as spawn, \
-                patch.object(cl, "cmd_wo_retire") as retire, patch.object(cl, "cmd_wo_cut") as cut:
+                patch.object(cl, "cmd_wo_retire") as retire, patch.object(cl, "wo_cut_git") as cut:
             assert cl.resume_stamp(team, "docs-stamp-C") is True
         assert "land docs-stamp-C" in spawn.call_args.args[0]
         retire.assert_not_called(); cut.assert_not_called()

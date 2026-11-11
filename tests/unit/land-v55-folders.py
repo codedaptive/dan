@@ -1,0 +1,346 @@
+#!/opt/homebrew/bin/python3 -u
+"""The opt-in v5.5 folder command contract."""
+import contextlib
+import importlib.machinery
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import tomllib
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+loader = importlib.machinery.SourceFileLoader("cl_v55_folders", str(ROOT / "bin" / "codeteam-land"))
+spec = importlib.util.spec_from_loader(loader.name, loader)
+cl = importlib.util.module_from_spec(spec)
+with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
+    loader.exec_module(cl)
+import codeteam_jj as jj
+
+JJ = "/opt/homebrew/bin/jj"
+NO_EDITOR = ("--config", 'ui.editor="false"')
+
+
+def git(repo, *args):
+    return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+
+
+@contextlib.contextmanager
+def fixture(v55=True, land_extra='', lane_owns='["app", "extras/*.txt", "missing-*.txt"]'):
+    with tempfile.TemporaryDirectory(prefix="land-v55-folders-") as tmp:
+        root = Path(tmp).resolve()
+        repo = root / "repo"
+        repo.mkdir()
+        home = root / "home"
+        home.mkdir()
+        manifest = root / "sample.toml"
+        manifest.write_text(f'repo = "{repo}"\nworktree_root = "{root / "team"}"\n'
+                            f'[land]\nv55 = {str(v55).lower()}\nseed_index = false\n'
+                            f'{land_extra}\n[[lanes]]\nname = "app"\npath = "app"\n'
+                            f'owns = {lane_owns}\ndeps = ["lib"]\n'
+                            '[[lanes]]\nname = "lib"\npath = "lib"\n')
+        with patch.dict(os.environ, {"HOME": str(home), "GIT_CONFIG_NOSYSTEM": "1",
+                                     "CODETEAM_QUEUE_DIR": str(root / "build-queue")}):
+            git(repo, "init", "-q", "-b", "main")
+            for name in ("app/a.txt", "lib/l.txt", "extras/a.txt", "extras/b.txt", "README.md"):
+                path = repo / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(name + "\n")
+            git(repo, "add", ".")
+            git(repo, "-c", "user.name=fixture", "-c", "user.email=fixture@local", "commit", "-qm", "initial")
+            git(repo, "branch", "integration")
+            git(repo, "branch", "landing")
+            team = cl.Team(manifest)
+            team.notify = Mock()
+            calls = []
+
+            def fake(argv, *, cwd, env, capture_output, text, stdin):
+                calls.append((list(argv), cwd, env["JJ_CONFIG"], Path(env["JJ_CONFIG"]).is_file()))
+                if argv[3:] == ["git", "init", "--colocate"]:
+                    (Path(cwd) / ".jj").mkdir()
+                if argv[3:5] == ["workspace", "add"]:
+                    (Path(argv[5]) / ".jj").mkdir(parents=True)
+                return SimpleNamespace(returncode=0, stdout="jj 0.47.1\n" if argv[3:] == ["--version"] else "", stderr="")
+
+            with patch.object(jj, "subprocess", SimpleNamespace(run=fake, DEVNULL=subprocess.DEVNULL)), \
+                    patch.object(cl, "spawn"):
+                yield team, calls
+
+
+def cut(team, wo="w", zone="app", paths=None, staff_as_orc=False):
+    cl.cmd_wo_cut(team, SimpleNamespace(zone=zone, wo=wo, paths=paths, staff_as_orc=staff_as_orc))
+
+
+def refuse(call):
+    with pytest.raises(SystemExit) as exc:
+        call()
+    assert exc.value.code != 0
+
+
+def folder_record(team, wo="w", folder_exists=True, workspace=True):
+    tree = team.root / "wo" / "app" / wo
+    if folder_exists:
+        tree.parent.mkdir(parents=True, exist_ok=True)
+        git(team.repo, "worktree", "add", "-q", "--detach", str(tree), "main")
+    rec = {"wo": wo, "zone": "app", "tree": str(tree), "v55": True}
+    if workspace:
+        rec["workspace"] = f"rwt-{wo}"
+    team.save_wo(rec)
+    return rec
+
+
+def remove(team, force=False):
+    cl.cmd_folder_remove(team, SimpleNamespace(wo="w", force=force))
+
+
+def test_v55_off_uses_git_worktree_without_jj_or_config():
+    with fixture(v55=False) as (team, calls):
+        cut(team)
+        tree = team.root / "wo" / "app" / "w"
+        assert git(team.repo, "rev-parse", "refs/heads/wo/app/w") == git(team.repo, "rev-parse", "integration")
+        assert str(tree) in git(team.repo, "worktree", "list", "--porcelain")
+        assert calls == []
+        assert not (team.dir / "jj-config.toml").exists()
+
+
+def test_config_exists_before_each_jj_call_and_is_selected():
+    with fixture() as (team, calls):
+        cut(team)
+        assert cl.codeteam_jj is jj
+        assert calls
+        assert all(config == str(team.dir / "jj-config.toml") and existed for _, _, config, existed in calls)
+
+
+def test_config_uses_git_identity_and_auto_track():
+    with fixture(land_extra='jj_auto_track = ["*.py", "docs/**"]') as (team, calls):
+        git(team.repo, "config", "user.name", "Example Author")
+        git(team.repo, "config", "user.email", "author@example.test")
+        assert cl.jj_config(team) == team.dir / "jj-config.toml"
+        config = tomllib.loads((team.dir / "jj-config.toml").read_text())
+        assert config["user"] == {"name": "Example Author", "email": "author@example.test"}
+        assert config["snapshot"]["auto-track"] == 'glob:"*.py" | glob:"docs/**"'
+
+
+def test_config_identity_falls_back_when_git_identity_is_missing():
+    with fixture() as (team, calls):
+        cl.jj_config(team)
+        config = tomllib.loads((team.dir / "jj-config.toml").read_text())
+        assert config["user"] == {"name": "codeteam-land", "email": "codeteam@local"}
+        assert "auto-track" not in config["snapshot"]
+
+
+def test_repository_setup_runs_once():
+    with fixture() as (team, calls):
+        cut(team, "first")
+        setup = [[JJ, *NO_EDITOR, "--version"], [JJ, *NO_EDITOR, "git", "init", "--colocate"],
+                 [JJ, *NO_EDITOR, "bookmark", "track", "main@origin"]]
+        assert [row[0] for row in calls[:3]] == setup
+        assert (team.dir / "jj-setup.json").is_file()
+        calls.clear()
+        cut(team, "second")
+        assert not any(row[0][3:] in (["git", "init", "--colocate"],
+                                       ["bookmark", "track", "main@origin"]) for row in calls)
+        assert not any(row[0][3:5] == ["workspace", "add"] and row[0][5] == str(team.root / "zwt" / "app")
+                       for row in calls)
+
+
+def test_zone_bookmark_is_created_at_base():
+    with fixture() as (team, calls):
+        cut(team)
+        result = subprocess.run(["git", "rev-parse", "--verify", "refs/heads/zone/app"], cwd=team.repo,
+                                capture_output=True, text=True)
+        assert result.returncode == 0
+        assert result.stdout.strip() == git(team.repo, "rev-parse", "main")
+
+
+def test_zone_folder_sparse_paths_include_deps_roots_and_expanded_globs():
+    with fixture(land_extra='root_files = ["README.md", "lib", "extras/*.txt"]') as (team, calls):
+        cut(team)
+        zone = team.root / "zwt" / "app"
+        commands = [(argv, cwd) for argv, cwd, _, _ in calls]
+        assert ([JJ, *NO_EDITOR, "workspace", "add", str(zone), "--name", "zwt-app", "-r", "zone/app",
+                 "--sparse-patterns", "empty"], str(team.repo)) in commands
+        assert ([JJ, *NO_EDITOR, "sparse", "set", "--add", "app", "--add", "extras/a.txt", "--add",
+                 "extras/b.txt", "--add", "lib", "--add", "README.md"], str(zone)) in commands
+
+
+def test_request_folder_uses_explicit_paths_and_zone_folder_as_cwd():
+    with fixture() as (team, calls):
+        cut(team, paths=["app/a.txt", "README.md"])
+        zone, tree = team.root / "zwt" / "app", team.root / "wo" / "app" / "w"
+        commands = [(argv, cwd) for argv, cwd, _, _ in calls]
+        assert ([JJ, *NO_EDITOR, "workspace", "add", str(tree), "--name", "rwt-w", "-r", "zone/app",
+                 "--sparse-patterns", "empty"], str(zone)) in commands
+        assert ([JJ, *NO_EDITOR, "sparse", "set", "--add", "app/a.txt", "--add", "README.md"], str(tree)) in commands
+
+
+def test_request_record_has_folder_fields_and_no_git_branch():
+    with fixture() as (team, calls):
+        cut(team)
+        rec = team.wo("w")
+        tree = team.root / "wo" / "app" / "w"
+        assert {k: rec[k] for k in ("wo", "zone", "tree", "workspace", "zone_folder", "bookmark", "paths", "v55")} == {
+            "wo": "w", "zone": "app", "tree": str(tree), "workspace": "rwt-w",
+            "zone_folder": str(team.root / "zwt" / "app"), "bookmark": "zone/app",
+            "paths": ["app", "extras/a.txt", "extras/b.txt", "lib"], "v55": True}
+        assert rec["cut"]
+        assert rec["base"] == git(team.repo, "rev-parse", "zone/app")
+        assert "branch" not in rec
+        assert subprocess.run(["git", "show-ref", "--verify", "--quiet", "refs/heads/wo/app/w"], cwd=team.repo).returncode != 0
+        assert str(tree) not in git(team.repo, "worktree", "list", "--porcelain")
+
+
+def test_wo_cut_prints_only_the_request_path(capsys):
+    with fixture() as (team, calls):
+        cut(team)
+        assert capsys.readouterr().out == f"{team.root / 'wo' / 'app' / 'w'}\n"
+        assert any(argv[3:5] == ["workspace", "add"] for argv, _, _, _ in calls)
+
+
+def test_empty_zone_sparse_paths_refuse_with_zone_name(capsys):
+    with fixture() as (team, calls):
+        team.zones["app"] = ["no-such-*.txt"]
+        team.zones["lib"] = ["also-missing-*.txt"]
+        refuse(lambda: cut(team))
+        assert "app" in capsys.readouterr().err
+        assert not team.wo_file("w").exists()
+
+
+def test_jj_error_causes_nonzero_exit():
+    with fixture() as (team, calls):
+        with patch.object(jj, "setup_repo", side_effect=jj.JjError("fixture failure")):
+            refuse(lambda: cut(team))
+        assert not team.wo_file("w").exists()
+
+
+def test_staff_cut_uses_orc_full_tree_sparse_path():
+    with fixture() as (team, calls):
+        cut(team, zone="reviewer", staff_as_orc=True)
+        assert team.wo("w")["paths"] == ["."]
+        assert ([JJ, *NO_EDITOR, "sparse", "set", "--add", "."], str(team.root / "zwt" / "orc")) in [
+            (argv, cwd) for argv, cwd, _, _ in calls]
+
+
+def test_folder_remove_calls_jj_from_repo_and_retires_record():
+    with fixture() as (team, calls):
+        folder_record(team)
+        remove(team)
+        assert ([JJ, *NO_EDITOR, "workspace", "remove", "rwt-w"], str(team.repo)) in [
+            (argv, cwd) for argv, cwd, _, _ in calls]
+        assert all(config == str(team.dir / "jj-config.toml") and existed for _, _, config, existed in calls)
+        rec = json.loads((team.dir / "wo" / "w.retired.json").read_text())
+        assert rec["retired"] and rec["removed_by"] == "folder-remove"
+        assert not team.wo_file("w").exists()
+
+
+def test_folder_remove_refuses_queued_record():
+    with fixture() as (team, calls):
+        folder_record(team)
+        (team.dir / "queue" / "001.json").write_text(json.dumps({"wo": "other", "wos": ["other", "w"]}))
+        refuse(lambda: remove(team))
+        assert calls == [] and team.wo_file("w").exists()
+
+
+def test_folder_remove_refuses_untracked_changes():
+    with fixture() as (team, calls):
+        rec = folder_record(team)
+        (Path(rec["tree"]) / "untracked").write_text("work")
+        refuse(lambda: remove(team))
+        assert calls == [] and team.wo_file("w").exists()
+
+
+def test_folder_remove_force_accepts_dirty_folder():
+    with fixture() as (team, calls):
+        rec = folder_record(team)
+        (Path(rec["tree"]) / "untracked").write_text("work")
+        remove(team, force=True)
+        assert any(argv[3:] == ["workspace", "remove", "rwt-w"] for argv, _, _, _ in calls)
+        assert not team.wo_file("w").exists()
+
+
+def test_folder_remove_refuses_missing_folder_without_force():
+    with fixture() as (team, calls):
+        folder_record(team, folder_exists=False)
+        refuse(lambda: remove(team))
+        assert calls == [] and team.wo_file("w").exists()
+
+
+def test_folder_remove_force_accepts_missing_folder():
+    with fixture() as (team, calls):
+        folder_record(team, folder_exists=False)
+        remove(team, force=True)
+        assert any(argv[3:] == ["workspace", "remove", "rwt-w"] for argv, _, _, _ in calls)
+        assert not team.wo_file("w").exists()
+
+
+def test_folder_remove_refuses_when_v55_is_off():
+    with fixture(v55=False) as (team, calls):
+        folder_record(team)
+        refuse(lambda: remove(team))
+        assert calls == [] and not (team.dir / "jj-config.toml").exists()
+
+
+def test_folder_remove_refuses_a_record_without_workspace():
+    with fixture() as (team, calls):
+        folder_record(team, workspace=False)
+        refuse(lambda: remove(team))
+        assert calls == [] and team.wo_file("w").exists()
+
+
+def test_wo_retire_refuses_workspace_record_and_names_folder_remove(capsys):
+    with fixture() as (team, calls):
+        folder_record(team, folder_exists=False)
+        refuse(lambda: cl.cmd_wo_retire(team, SimpleNamespace(wo="w", force=True, reason=None)))
+        assert "folder-remove" in capsys.readouterr().err
+        assert team.wo_file("w").exists() and calls == []
+
+
+@pytest.mark.parametrize("with_member", [False, True])
+def test_land_refuses_workspace_record_including_with_member(with_member, capsys):
+    with fixture() as (team, calls):
+        folder_record(team, folder_exists=False)
+        if with_member:
+            team.save_wo({"wo": "other", "zone": "app", "tree": str(team.repo), "branch": "other"})
+        args = SimpleNamespace(wo="other" if with_member else "w", with_=["w"] if with_member else [], untested=False)
+        with patch.object(cl, "check_work_order", side_effect=AssertionError("work started")):
+            refuse(lambda: cl.cmd_land(team, args))
+        assert "w" in capsys.readouterr().err
+        assert team.wo_file("w").exists() and calls == []
+
+
+def test_land_one_refuses_workspace_record_before_landing(capsys):
+    with fixture() as (team, calls):
+        folder_record(team, folder_exists=False)
+        (team.dir / "queue" / "001.json").write_text(json.dumps({"wo": "w", "wos": ["w"]}))
+        with patch.object(cl, "land_entry", side_effect=AssertionError("work started")), patch.object(cl, "prune_queue"):
+            refuse(lambda: cl.cmd_land_one(team, SimpleNamespace(wo="w")))
+        assert "w" in capsys.readouterr().err
+        assert team.wo_file("w").exists() and calls == []
+
+
+def test_wo_pull_refuses_workspace_record_before_git(capsys):
+    with fixture() as (team, calls):
+        rec = folder_record(team, folder_exists=False)
+        with patch.object(cl, "git", side_effect=AssertionError("work started")):
+            refuse(lambda: cl.wo_pull(team, rec))
+        assert "w" in capsys.readouterr().err
+        assert calls == []
+
+
+def test_wo_cut_git_uses_git_even_when_v55_is_enabled():
+    with fixture() as (team, calls):
+        tree = cl.wo_cut_git(team, "app", "w")
+        assert Path(tree) == team.root / "wo" / "app" / "w"
+        assert git(team.repo, "rev-parse", "refs/heads/wo/app/w") == git(team.repo, "rev-parse", "integration")
+        assert str(tree) in git(team.repo, "worktree", "list", "--porcelain")
+        assert calls == [] and not (team.dir / "jj-config.toml").exists()
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))
