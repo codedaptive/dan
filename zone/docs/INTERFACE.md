@@ -119,7 +119,8 @@ importing it runs no command.
   `SQUASH_PREFIX = "codeteam-squash-"`, `GIT = "/opt/homebrew/bin/git"`, `CONFIG_HOME = "jj-config-home"` (the
   folder beside the `config` file that every jj call gets as `XDG_CONFIG_HOME`: jj 0.47.1 keeps each
   repository's config under `<XDG_CONFIG_HOME>/jj/repos/<id>/`, and writes it for a repository that has one, on
-  every command in it; `JJ_CONFIG` does not move it; settled S-6).
+  every command in it; `JJ_CONFIG` does not move it; settled S-6). The jj wrapper (`share/jj-wrapper/jj`, below)
+  uses the same folder.
 - `JjError(Exception)`: every failure of a jj call, and a missing jj repository.
 - `require_version(cwd, *, config, run=None) -> tuple[int, int, int]`: runs `--version` in `cwd` and returns jj's
   version. A version below 0.47.1, or output it cannot read as `jj X.Y.Z`, raises `JjError`.
@@ -322,14 +323,16 @@ importing it runs no command.
   `interdiff --from <approved> --to <id>` (empty: `"unchanged"`, else `"changed"`). A `JjError` in these steps gives
   `"failed"`, releases the lock and goes on to the next zone.
 
-Every jj call runs `[JJ, *NO_EDITOR, ...]` as `run(argv, cwd=str(cwd), env=<os.environ copy with
-JJ_CONFIG=str(config) and XDG_CONFIG_HOME=str(Path(config).absolute().parent / CONFIG_HOME)>, capture_output=True,
-text=True, stdin=subprocess.DEVNULL)`; the `XDG_CONFIG_HOME` set there replaces an inherited one. `run` defaults to
+Every jj call runs `[JJ, *NO_EDITOR, ...]` as `run(argv, cwd=str(cwd), env=jj_env(config, os.environ, CONFIG_HOME),
+capture_output=True, text=True, stdin=subprocess.DEVNULL)`: an `os.environ` copy with `JJ_CONFIG=str(config)` and
+`XDG_CONFIG_HOME=str(Path(config).absolute().parent / CONFIG_HOME)`, which replaces an inherited one. `jj_env`
+comes from `share/jj_env.py` (below), loaded by path when the module is imported, from beside `codeteam_jj.py`. `run` defaults to
 `subprocess.run` looked up at call time. `config` is required, never defaulted, and no jj `config` subcommand is
 ever issued: settings live only in the `JJ_CONFIG` file (ruling R-27, docs/RULINGS.md). jj writes the config of a repository
 that has one under `<XDG_CONFIG_HOME>/jj/repos/<id>/` on every command in it, so a team whose config is
 `<team>/land/jj-config.toml` gets it under `<team>/land/jj-config-home/jj/repos/<id>/`, and no jj call made through `_jj`
-reaches `$HOME/.config/jj` (git calls and jj run outside the library are not covered; settled S-6). jj creates that folder itself; the library creates nothing. Errors, all `JjError`: a
+reaches `$HOME/.config/jj` (settled S-6). The jj calls an agent makes are covered too when they go through the jj
+wrapper first on PATH (below); git calls are not. jj creates that folder itself; the library creates nothing. Errors, all `JjError`: a
 missing config file gives `"no jj config at <path>"` before any call; a missing jj gives
 `"/opt/homebrew/bin/jj not found"`; a missing `cwd` folder gives `"no folder at <cwd>"`; a non-zero exit gives
 `"jj <first two args> exited <code>: <stderr>"` (stderr stripped); a jj output it cannot read (the new commit's line,
@@ -337,6 +340,36 @@ the squash's log line, a conflict line) gives `JjError`. The one git call, `[GIT
 arguments except `env=<os.environ copy with JJ_CONFIG=str(config)>` (no `XDG_CONFIG_HOME` added, and an inherited one
 passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, with `git` in place of `jj`: `"git <first two args> exited <code>: <stderr>"` and
 `"/opt/homebrew/bin/git not found"`.
+
+## share/jj-wrapper/jj: the one jj every session runs (SPEC v5.5 §11)
+
+The settings of every jj call live in the team's config file, through `JJ_CONFIG` (R-27, docs/RULINGS.md). The
+wrapper applies that to the jj calls a session makes itself, by the same rule `codeteam_jj` uses. Four files:
+
+- `share/jj-wrapper/jj`, the entry point. The folder holds only this file, so putting the folder first on `PATH`
+  shadows nothing else. Its shebang is `/opt/homebrew/bin/python3 -I`. It puts `share/` on `sys.path`, calls
+  `jj_wrapper_main(sys.argv[1:], os.environ, me=<its realpath>)` and exits with the result.
+- `share/jj_wrapper_main.py`: `jj_wrapper_main(args, environ, *, me, jj=None, execve=None) -> int`. `jj` defaults
+  to `codeteam_jj.JJ` (`"/opt/homebrew/bin/jj"`), the real jj by absolute path, and `execve` to `os.execve`, both
+  looked up at call time. It refuses when `realpath(jj) == realpath(me)` (the recursion guard), then finds the
+  config with `team_jj_config`. A refusal is one stderr line, `jj (codeteam wrapper): <reason>; jj not run`, and
+  exit 2, with nothing run. Otherwise it calls
+  `execve(jj, [jj, *args], jj_env(config, environ, codeteam_jj.CONFIG_HOME))`: the arguments pass through untouched
+  and the caller's environment is not changed, so `XDG_CONFIG_HOME` is set for the jj process only. An `OSError`
+  from `execve` gives one stderr line and exit 127.
+- `share/team_jj_config.py`: `team_jj_config(environ) -> Path`, raising `codeteam_jj.JjError`. First, a non-empty
+  `JJ_CONFIG` from the caller must name an existing file, else it refuses; it does not fall through. Second,
+  `CODETEAM_MANIFEST` (set in every session): the manifest path is resolved and, with the manifest's `worktree_root`,
+  `root = Path(os.path.expanduser(worktree_root or "~/devlop/team-<manifest stem>")).resolve()`; the config is
+  `<root>/land/jj-config.toml`, the file `bin/codeteam-land`'s `jj_config` writes, and it must exist. Neither
+  variable set: it refuses. It never falls back to `~/.config`.
+- `share/jj_env.py`: `jj_env(config, environ, config_home) -> dict` returns `{**environ, "JJ_CONFIG":
+  str(Path(config)), "XDG_CONFIG_HOME": str(Path(config).absolute().parent / config_home)}` and does not change
+  `environ`. It is the one rule for jj's environment (§11's one mechanism), used by the wrapper and by
+  `codeteam_jj`'s jj calls.
+
+The zone guard judges jj by `argv[0]`'s basename and its arguments, and the wrapper is named `jj`, so `jj status`
+and `-R` are judged as before.
 
 ## bin/zone-tool ledger: the ledger files are git-excluded
 
