@@ -2847,8 +2847,8 @@ def recheck_checkout_notice(team: Team, row: dict, result: dict) -> None:
 def recheck_one(team: Team, row: dict) -> dict:
     """Recheck the set at its landing commit, running integration tests only after compilation passes.
 
-    Move rechecks stay pending without a checkout or recorded findings, so Stage 6 cannot bypass the move's tests.
-    Ordinary rechecks complete even on those errors and register feature test-writing work.
+    Move rechecks stay pending on checkout or findings errors, so Stage 6 cannot bypass the move's outcome.
+    Ordinary rechecks attempt completion and feature test-writing registration even on those errors.
     """
     try:
         tree = itest_checkout(team, row["M"])
