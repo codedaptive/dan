@@ -47,7 +47,9 @@ path = "."
 owns = ["bin/codeteam", "roles", "tests/run.sh", "tests/runtime", "tests/name_of.py", "tests/r2_recipients.py",
         "tests/zone-tool-scope.sh", "docs", "README.md", "MANUAL-zones.md", "bin/codeteam-type-all",
         # v5.5 (Bob, 2026-11-11, V55-5 (a)): the landing tool and every jj seat command (folder, join, squash, show)
-        "bin/codeteam-land", "tests/unit/land-*.py", "tests/integration/land-*.py"]
+        "bin/codeteam-land", "tests/unit/land-*.py", "tests/integration/land-*.py",
+        # v5.5 code in small files of its own, out of bin/codeteam-land (Bob, 2026-11-11, creator #382)
+        "bin/land_v55"]
 job = "CLI: bin/codeteam, bin/codeteam-type-all, the role templates in roles/, its shell tests and the docs; and bin/codeteam-land with its tests, where v5.5's landing and every jj seat command (folder, join, squash, show) live (Bob, 2026-11-11, V55-5)."
 
 [[lanes]]
