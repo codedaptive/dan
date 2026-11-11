@@ -40,7 +40,7 @@ def test_entry_executes_jj_and_exits_zero(tmp_path, monkeypatch):
     assert dict(os.environ) == environ
 
 
-def test_entry_without_config_exits_two_without_execve(monkeypatch):
+def test_entry_without_config_exits_two_without_execve(monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["jj", "status"])
     monkeypatch.delenv("JJ_CONFIG", raising=False)
     monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
@@ -50,6 +50,8 @@ def test_entry_without_config_exits_two_without_execve(monkeypatch):
         runpy.run_path(str(ENTRY), run_name="__main__")
     assert caught.value.code == 2
     assert calls == []
+    assert capsys.readouterr().err == ("jj (codeteam wrapper): neither JJ_CONFIG nor CODETEAM_MANIFEST is set, "
+                                       "so no team jj config was found; jj not run\n")
 
 
 def test_entry_import_does_not_execute_or_exit(monkeypatch):

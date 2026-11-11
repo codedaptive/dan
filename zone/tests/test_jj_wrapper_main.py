@@ -22,15 +22,17 @@ def test_recursion_through_symlink_chain_is_refused(wrapper, tmp_path, capsys):
     first.symlink_to(target)
     second = tmp_path / "second"
     second.symlink_to(first)
+    # A config that exists, so only the recursion guard can refuse: without it, execve would be called.
+    config = tmp_path / "config.toml"
+    config.touch()
     calls = []
-    result = wrapper.jj_wrapper_main(["status"], {}, me=str(first), jj=str(second),
+    result = wrapper.jj_wrapper_main(["status"], {"JJ_CONFIG": str(config)}, me=str(first), jj=str(second),
                                      execve=lambda *args: calls.append(args))
     assert result == 2
     assert calls == []
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert len(captured.err.splitlines()) == 1
-    assert captured.err.endswith("\n")
+    assert captured.err == f"jj (codeteam wrapper): {second} is this wrapper; jj not run\n"
 
 
 def test_missing_config_is_refused_with_wrapper_diagnostic(wrapper, tmp_path, capsys):
@@ -41,10 +43,8 @@ def test_missing_config_is_refused_with_wrapper_diagnostic(wrapper, tmp_path, ca
     assert calls == []
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert len(captured.err.splitlines()) == 1
-    assert captured.err.startswith("jj (codeteam wrapper): ")
-    assert captured.err.endswith("; jj not run\n")
-    assert captured.err[len("jj (codeteam wrapper): "):-len("; jj not run\n")]
+    assert captured.err == ("jj (codeteam wrapper): neither JJ_CONFIG nor CODETEAM_MANIFEST is set, "
+                            "so no team jj config was found; jj not run\n")
 
 
 def test_execve_receives_exact_args_and_environment_without_mutating_input(wrapper, tmp_path, capsys):
@@ -84,8 +84,7 @@ def test_execve_oserror_returns_127_with_one_line(wrapper, tmp_path, capsys):
                        "XDG_CONFIG_HOME": str(tmp_path / "jj-config-home")})]
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert len(captured.err.splitlines()) == 1
-    assert captured.err.endswith("\n")
+    assert captured.err == "jj (codeteam wrapper): cannot run /real/jj: execution failed\n"
 
 
 def test_default_jj_is_the_absolute_binary(wrapper, tmp_path):
