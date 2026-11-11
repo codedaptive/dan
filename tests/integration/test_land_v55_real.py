@@ -8,6 +8,7 @@ or manufacture test receipts, run queue daemons, or promote anything.
 import json
 import os
 from pathlib import Path
+import shlex
 import stat
 import subprocess
 import tempfile
@@ -315,3 +316,201 @@ def test_switch_off_joins_legacy_wo_cut_to_git_worktree_without_jj(sandbox):
     assert not (box.repo / ".jj").exists()
     assert not (box.team / "zwt").exists()
     assert not box.config.exists()
+
+
+def commit_request(box, name, path, contents):
+    tree = box.cut(name)
+    (tree / path).write_text(contents)
+    box.jj("commit", "-m", name, cwd=tree)
+    return tree
+
+
+def initial_squash(box):
+    commit_request(box, "feature", "app/a.txt", "reviewed feature\n")
+    box.land("join", "feature")
+    result = box.land("squash", "app", "-m", "reviewed app feature")
+    verb, change, commit = result.stdout.split()
+    assert verb == "squash"
+    assert box.commit_id(change) == commit
+    assert box.commit_id("zone/app") == commit
+    assert box.jj("file", "show", "-r", change, "app/a.txt").stdout == "reviewed feature\n"
+    assert box.commit_id(f"{change}-") == box.seed
+    return change, commit
+
+
+def test_join_cli_rebases_real_request_before_join_and_refuses_unsaved_work(sandbox):
+    box = sandbox
+    first = commit_request(box, "first", "app/a.txt", "first request\n")
+    second = commit_request(box, "second", "app/b.txt", "second request\n")
+    (second / "app/unsaved.txt").write_text("not committed\n")
+    original = box.commit_id("zone/app")
+    refused = box.land("join", "second", expected=5)
+    assert "uncommitted changes" in refused.stderr
+    assert "app/unsaved.txt" in refused.stderr
+    assert box.commit_id("zone/app") == original == box.seed
+    assert "joined" not in box.record("second")
+    assert (second / "app/unsaved.txt").read_text() == "not committed\n"
+    box.jj("commit", "-m", "save remaining work", cwd=second)
+
+    box.land("join", "first")
+    first_tip = box.commit_id("@-", cwd=first)
+    assert box.commit_id("zone/app") == first_tip
+    moved = box.land("join", "second", expected=3)
+    assert moved.stdout == "moved second: rebased onto zone/app; run the request's tests again, then join again\n"
+    assert box.commit_id("zone/app") == first_tip
+    assert "joined" not in box.record("second")
+    # The rebased request contains both units' outcomes before the second join.
+    assert (second / "app/a.txt").read_text() == "first request\n"
+    assert (second / "app/b.txt").read_text() == "second request\n"
+    assert box.jj("log", "--no-graph", "-r", f"{first_tip} & ::@-", "-T", "commit_id", cwd=second).stdout == first_tip
+    joined = box.land("join", "second")
+    assert joined.stdout == "joined second: zone/app\n"
+    assert box.record("second")["joined"]
+    assert box.commit_id("zone/app") == box.commit_id("@-", cwd=second)
+    assert box.jj("file", "show", "-r", "zone/app", "app/unsaved.txt").stdout == "not committed\n"
+    assert box.git("rev-parse", "integration").stdout.strip() == box.seed
+
+
+def test_zit_cli_holds_real_flock_through_steps_and_retires_only_safe_joined_folders(sandbox):
+    box = sandbox
+    joined = commit_request(box, "joined", "app/a.txt", "zone outcome\n")
+    box.land("join", "joined")
+    dirty = commit_request(box, "dirty", "app/b.txt", "joined but retained\n")
+    box.land("join", "dirty")
+    (dirty / "app/unsaved.txt").write_text("keep this work\n")
+    waiting = box.cut("not-joined")
+    lock = box.repo / ".jj/codeteam-zit-zone%2Fapp.lock"
+    receipt = box.root / "zit-receipt.json"
+    fail = box.root / "fail-zit"
+    probe = box.root / "zit-probe.py"
+    # A real child step probes flock while cmd_zit is executing it. No clock or
+    # scheduler ordering is involved; failure and success use the same real lock.
+    probe.write_text('''import fcntl, json, os, pathlib, sys
+lock, receipt, fail, zone = map(pathlib.Path, sys.argv[1:])
+with lock.open("a+") as handle:
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        held = True
+    else:
+        held = False
+assert held, "zit did not hold its zone lock during its test step"
+assert pathlib.Path.cwd() == zone
+assert os.environ["CODETEAM_TEST_GROUP"] == "integration"
+assert (zone / "app/a.txt").read_text() == "zone outcome\\n"
+assert (zone / "app/b.txt").read_text() == "joined but retained\\n"
+receipt.write_text(json.dumps({"locked": held, "group": os.environ["CODETEAM_TEST_GROUP"], "cwd": str(zone)}))
+sys.exit(7 if fail.exists() else 0)
+''')
+    zone = box.team / "zwt/app"
+    command = shlex.join(["python3", str(probe), str(lock), str(receipt), str(fail), str(zone)])
+    with box.manifest.open("a") as manifest:
+        manifest.write(f"test = {json.dumps(command)}\n")
+    fail.write_text("exercise the failing ZIT outcome\n")
+    failed = box.land("zit", "app", expected=3)
+    assert "zit app: FAIL" in failed.stdout
+    assert json.loads(receipt.read_text()) == {"locked": True, "group": "integration", "cwd": str(zone)}
+    assert joined.is_dir() and dirty.is_dir() and waiting.is_dir()
+    assert box.record("joined")["joined"]
+    assert not (box.land_dir / "wo/joined.retired.json").exists()
+
+    fail.unlink()
+    passed = box.land("zit", "app")
+    assert "zit app: PASS" in passed.stdout
+    assert "kept dirty: uncommitted changes" in passed.stdout
+    assert not joined.exists()
+    assert joined not in box.git_worktrees()
+    assert "rwt-joined:" not in box.jj("workspace", "list").stdout
+    assert not (box.land_dir / "wo/joined.json").exists()
+    assert box.record("joined", "retired.json")["removed_by"] == "zit"
+    assert dirty.is_dir() and waiting.is_dir()
+    assert (dirty / "app/unsaved.txt").read_text() == "keep this work\n"
+    assert "joined" not in box.record("not-joined")
+    # Lock lifetime ends with the command, including on its earlier failure.
+    import fcntl
+    with lock.open("a+") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+def test_squash_show_and_approval_cli_join_real_rework_and_content_preserving_rebase(sandbox):
+    box = sandbox
+    change, approved = initial_squash(box)
+    whole = box.land("show", change).stdout
+    assert f"Change ID: {change}" in whole
+    assert "app/a.txt" in whole and "reviewed feature" in whole
+    assert "app/b.txt" not in whole
+    box.land("approve", change, approved)
+    approval = box.land_dir / "approvals" / f"{change}.json"
+    record = json.loads(approval.read_text())
+    assert record["change_id"] == change
+    assert record["commit_id"] == approved
+    assert record["how"] == "review" and record["previous"] is None
+    assert record["approved"]
+    assert box.land("show", change, "--since-approval").stdout == ""
+    unchanged = approval.read_bytes()
+    assert "(unchanged)" in box.land("approve", change).stdout
+    assert approval.read_bytes() == unchanged
+
+    fix = commit_request(box, "fix", "app/b.txt", "finding fixed\n")
+    box.land("join", "fix")
+    reworked = box.land("squash", "app").stdout.split()
+    assert reworked[0:2] == ["rework", change]
+    current = box.commit_id(change)
+    assert reworked[2] == current and current != approved
+    assert box.commit_id("zone/app") == current
+    assert box.jj("file", "show", "-r", change, "app/a.txt").stdout == "reviewed feature\n"
+    assert box.jj("file", "show", "-r", change, "app/b.txt").stdout == "finding fixed\n"
+    delta = box.land("show", change, "--since-approval").stdout
+    assert "app/b.txt" in delta and "finding fixed" in delta
+    assert "app/a.txt" not in delta and "reviewed feature" not in delta
+    refused = box.land("approve", change, expected=3)
+    assert "changed since its approval" in refused.stderr
+    assert approval.read_bytes() == unchanged
+    stale = box.land("approve", change, approved, expected=5)
+    assert "review it again" in stale.stderr
+    assert approval.read_bytes() == unchanged
+    box.land("approve", change, current)
+    assert json.loads(approval.read_text())["previous"] == approved
+
+    # Change only the squash's base, not its own diff. S-3 must update the
+    # approved commit without another explicit COMMIT and preserve change ID.
+    box.jj("new", "main")
+    (box.repo / "lib/l.txt").write_text("new upstream dependency\n")
+    box.jj("commit", "-m", "upstream dependency")
+    box.jj("bookmark", "set", "main", "-r", "@-")
+    box.jj("rebase", "-s", change, "-o", "main")
+    rebased = box.commit_id(change)
+    assert rebased != current
+    assert box.jj("file", "show", "-r", change, "lib/l.txt").stdout == "new upstream dependency\n"
+    assert box.land("show", change, "--since-approval").stdout == ""
+    rerecorded = box.land("approve", change)
+    assert rerecorded.stdout == f"re-recorded {change} {rebased} (no change since {current})\n"
+    record = json.loads(approval.read_text())
+    assert (record["change_id"], record["commit_id"], record["previous"], record["how"]) == (
+        change, rebased, current, "re-record",
+    )
+    assert fix.is_dir()
+
+
+@pytest.mark.parametrize("conflicted", [False, True], ids=["clean", "conflicted"])
+def test_would_merge_cli_joins_real_merge_conflicts_and_cleanup_without_moving_integration(sandbox, conflicted):
+    box = sandbox
+    change, squash = initial_squash(box)
+    if conflicted:
+        box.jj("new", box.seed)
+        (box.repo / "app/a.txt").write_text("integration competing edit\n")
+        box.jj("commit", "-m", "integration side")
+        box.jj("bookmark", "set", "integration", "-r", "@-")
+    before = box.git("rev-parse", "integration").stdout.strip()
+    content = "integration competing edit\n" if conflicted else "app seed\n"
+    assert box.git("show", "integration:app/a.txt").stdout == content
+    result = box.land("would-merge", change, expected=2 if conflicted else 0)
+    expected = f"would-merge {change}: " + ("conflicted\n  app/a.txt\n" if conflicted else "clean\n")
+    assert result.stdout == expected
+    assert box.git("rev-parse", "integration").stdout.strip() == before
+    assert box.git("show", "integration:app/a.txt").stdout == content
+    assert box.commit_id(change) == squash
+    assert box.commit_id("zone/app") == squash
+    assert box.jj("file", "show", "-r", change, "app/a.txt").stdout == "reviewed feature\n"
+    assert box.jj("log", "--no-graph", "-r", 'description("would-merge check")', "-T", "commit_id").stdout == ""
