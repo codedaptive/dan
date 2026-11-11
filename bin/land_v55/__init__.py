@@ -1,9 +1,9 @@
 """land_v55: the [land] v55 functions of bin/codeteam-land, one public function per file named after it.
 
-Host rule: every file sets a module global `host`, and its function writes each name of bin/codeteam-land's
-namespace (functions, classes, constants, imported modules) as `host.<name>`. bind gives each file a `host` that reads
-the namespace it is handed at call time, so a patch on the script reaches these functions, and two loads of the script
-never share one.
+Host rule: every file annotates a module global `host`, and its function writes each name of bin/codeteam-land's
+namespace (functions, classes, constants, imported modules) as `host.<name>`. bind sets each file's `host` before the
+file runs, to an object that reads the namespace it is handed at call time, so a patch on the script reaches these
+functions, and two loads of the script never share one.
 
 Folders. Every jj call goes through share/codeteam_jj.py with the team's config file, written first, so jj never reads
 or writes a user's own config (S-4 in team/settled.md; SPEC v5.5 §11; R-27: never `jj config set`). The tool's
