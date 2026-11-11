@@ -1,0 +1,171 @@
+# Branch flow v5.5: zones, squash landings and jj
+
+Status: draft, written with Bob 2026-11-10. Not built. Built in isolation while v5.4 runs; replaces v5.4 when it is switched on.
+Companion drawings: `repo-worktree-gates-v5.5.html` (folders and gates) and the jj version of it. Bob's request lead loop drawing describes the inside of Stage 1.
+
+## 1. Principles
+
+1. Every folder starts from proven code: origin.
+2. Each kind of test runs at exactly one level.
+3. Work moves up only when it passes. A failure goes back to whoever owns it. Origin is never rolled back.
+4. One landing at a time onto integration.
+5. Kong and Nagatha never work in a zone's folder. Kong reads; Nagatha lands through a script.
+6. jj replaces our own branch and worktree handling. We keep only what jj does not do: tests, review, landing order, and the guard on integration and origin.
+
+## 2. Terms
+
+| Term | Meaning |
+|---|---|
+| origin | Proven code. The team's base branch (moot `develop/1.1.x`, codeteam `main`). Only Nagatha's landing script moves it |
+| integration | Where one squash at a time is landed and tested. Only the landing script moves it |
+| ZWT | A zone's folder. One per zone, owned by the zone coordinator (ZC) |
+| RWT | A request folder. One per request lead, cut from its zone's ZWT |
+| ZUT | Zone unit test: tests one single function |
+| ZIT | Zone integration test: tests the zone's own functions together, inside that zone only. A zone may have none |
+| Integration test | A test that crosses zones: a changed function and the code that calls it. Written by Nagatha |
+| Full build and test | Every test, including slow and validation tests, on alphaLLM |
+| squash | One commit holding a zone's finished work, on top of origin, with a permanent jj change ID |
+
+## 3. Folders and indexes
+
+One jj repository per team on this Mac, colocated with the existing git repository. Every folder below is a jj workspace on it, so commits are shared without pushing or pulling.
+
+| Folder | Checkout | CodeGraph index | Lives |
+|---|---|---|---|
+| integration | Full | Full, used for Nagatha's blast radius | Permanently, one per team |
+| ZWT | The zone, its in-repo dependencies, and the root build files (sparse) | The zone's checkout only | Permanently, one per zone |
+| RWT | Sparse, as narrow as the request needs | None. Its queries go to its ZWT's index | Until its work joins the zone |
+
+alphaLLM keeps its own plain git clone and does not use jj.
+
+Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB is docs and about 185 MB is code. Each work order tree today also carries an 843 MB CodeGraph index; 51 trees hold about 43 GB of indexes.
+
+## 4. Stage 1: Request
+
+**Who:** the request lead and its crew (Bob's request lead loop). **Where:** the RWT.
+
+1. The RWT is made at the zone's newest commit: `jj workspace add <folder> -r <zone> --sparse-patterns empty`, then `jj sparse set --add` for the paths the request needs. Folders are made one at a time.
+2. The lead plans, codes and tests by its loop.
+3. **G1, ZUTs.** Each changed file's sibling tests, plus the tests CodeGraph names for the changed files. Not green: root cause, then fix or return.
+4. **G2, change review.** The change reviewer judges the code with G1's records. FAIL: the lead reworks, up to 3 tries. Fixes go into the commits that last touched those lines (`jj absorb`).
+
+## 5. Stage 2: Join the zone
+
+**Who:** the request lead. **Where:** from the RWT onto the zone.
+
+1. **G3.** If the ZWT is running ZITs, wait.
+2. If the zone has moved since the RWT was made, move the request's commits onto the zone's newest commit (`jj rebase -b <request> -o <zone>`) and run G1 again.
+   - A conflict is recorded in the commit and listed. The lead resolves it, then runs G1 again.
+   - Tests fail: back to the coders.
+3. Move the zone forward to the request's last commit (`jj bookmark move <zone> --to <request tip>`). No push: the zone only moves forward.
+4. The RWT is removed when G4 passes: `jj workspace remove <RWT>`.
+
+## 6. Stage 3: Zone integration tests
+
+**Who:** the zone coordinator. **Where:** the ZWT.
+
+1. Put the ZWT on the zone's newest commit (`jj new <zone>`).
+2. **G4, ZITs.** Run the zone's ZITs, inside the zone only. While they run, no request joins (G3 waits).
+3. Fail: the same request lead is resumed with the records.
+4. Pass: the zone may send its work to Kong (Stage 4).
+5. If the ZWT was moved onto a new origin since its last ZIT pass (Stage 8 step 3), G4 runs again before Stage 4.
+
+## 7. Stage 4: Approval
+
+**Who:** the zone coordinator makes the squash; Kong reviews. **Where:** the shared repository; Kong uses no folder.
+
+1. Make the squash on the current origin from the zone's own changes:
+   - `jj new <origin> --no-edit`
+   - `jj squash --from '<origin>..<zone>' --into <squash>`
+   This moves the zone's changes, not its files, so work that landed meanwhile is never overwritten. The zone's emptied commits are abandoned.
+2. Message Kong "ready for approval" with the squash's change ID.
+3. **G5.** Kong reads the squash by its change ID, read-only, and checks whether it would merge onto integration.
+   - Clean: his approval is recorded against the change ID and the squash's commit ID.
+   - Findings: back to the zone coordinator. Nothing lands.
+4. A squash that comes back after findings is reviewed only for what changed since his last review (`jj interdiff`). Any edit to an approved squash needs a new approval: the change ID survives edits, the commit ID does not.
+5. Approved, and Nagatha is idle: Kong gives her the change ID.
+
+## 8. Stage 5: Landing and integration tests
+
+**Who:** Nagatha and the landing script. **Where:** the integration folder. One landing at a time.
+
+1. **G6, landing.** The script merges the squash onto integration (`jj new integration <squash> --no-edit`, then `jj bookmark move integration --to <merge>`), and puts the integration folder on it.
+   - Marked conflicted: back to the zone. Integration is not moved.
+2. The script runs CodeGraph on the integration folder and lists the changed functions and the kits that call them.
+3. **G7, integration tests.** Nagatha runs the integration tests for the changed functions only. No slow tests. Nothing else lands meanwhile.
+   - Fail: integration goes back to origin (`jj bookmark set integration -r <origin> --allow-backwards`); the squash goes back to the zone with the same change ID and the failures.
+4. **G8, publish.** Pass: push integration to origin (`jj git push`). The push is refused if origin is not where the script last saw it; then integration goes back to origin and the squash lands again from step 1.
+
+## 9. Stage 6: After a publish
+
+**Who:** the landing script. **Where:** the shared repository.
+
+1. Tell the zones whose code, or code they call, the published squash changed (the list from Stage 5 step 2). Lanes with a conflict are told as well.
+2. The publishing zone starts again at origin: its ZWT is put on origin.
+3. Every other ZWT that is not running ZITs is moved onto the new origin (`jj rebase -s <first zone commit> -o <origin>`). Its next squash waits for G4 to pass again (Stage 3 step 5). A ZWT running ZITs is moved when they finish.
+4. RWTs are not moved under a working agent. An RWT reaches the new origin when its lead joins the zone (Stage 2 step 2).
+5. `snapshot.auto-update-stale = true`, so a moved folder picks up the move at its next jj command.
+
+## 10. Stage 7: Full build and test
+
+**Who:** alphaLLM. **Where:** its own clone.
+
+1. Each new origin commit is sent to alphaLLM.
+2. If 3 jobs are waiting, the 2 older ones are dropped and the newest is tested.
+3. **G9.** Full build and every test, including slow and validation tests.
+4. Fail: fix forward. `jj bisect run --range <last pass>..<failed>` names the squash that broke it, and a fix work order goes to its zone. Origin is never rolled back.
+
+## 11. Settings
+
+```toml
+[snapshot]
+auto-update-stale = true
+auto-track = "<source paths only>"     # build output is never snapshotted
+max-new-file-size = "1MiB"             # jj's default, kept
+
+[fix.tools.<formatter>]                # one per language; formatting stops being a review finding
+command = ["..."]
+patterns = ["glob:'**/*.<ext>'"]
+```
+
+Every build output folder (`.build`, `target`, `cargo-target`, `DerivedData`, `node_modules`, `.codegraph`) is in `.gitignore`.
+
+## 12. Gates
+
+| Gate | What | Who | Where | Fail |
+|---|---|---|---|---|
+| G1 | ZUTs | request lead | RWT | root cause, fix or return |
+| G2 | Change review | change reviewer | RWT | lead reworks, 3 tries |
+| G3 | Join the zone | request lead | RWT onto zone | back to the coders |
+| G4 | ZITs | zone coordinator | ZWT | same lead resumed |
+| G5 | Approval | Kong | squash, read-only | back to the zone |
+| G6 | Landing | landing script | integration | back to the zone |
+| G7 | Integration tests | Nagatha | integration | integration back to origin; squash back to the zone |
+| G8 | Publish | landing script | origin | integration back to origin; land again |
+| G9 | Full build and test | alphaLLM | its clone | fix forward |
+
+## 13. What jj removes from our code
+
+| Ours today | jj |
+|---|---|
+| `wo-cut` and the worktree setup | `jj workspace add`, sparse |
+| Merging integration into a worktree before landing | `jj rebase` at G3 |
+| Half-merged folders after a conflict | Conflicts recorded in the commit |
+| Checks for uncommitted changes | Every edit is saved as a commit |
+| Tracking work by branch and tip hash | One change ID per squash |
+| Hand clean-up after a bad command | `jj op log`, `jj undo`, `jj op restore` |
+| `alpha-bisect` | `jj bisect run` |
+| Store clean-up | `jj op abandon`, then `jj util gc` |
+
+## 14. To settle before it is built
+
+1. **The guard.** The guard on integration and origin is a git hook today. jj runs no git hooks, so the landing script must be the only thing that moves either, and must check it.
+2. **`.gitattributes`.** jj ignores it. codeteam's `v2/DECISIONS.md` and `RULINGS.md`, and moot's `CHANGELOG.md` files, merge without conflict only because of `merge=union` rules there. moot's audio and video use LFS, and its scripts use `eol=lf`.
+3. **CodeGraph server spec** (`team-codegraph/SPEC-codegraph-server-2026-10-30.md`):
+   - rule 3: an index may cover a sparse folder's paths only;
+   - rule 7: the hook sends an RWT's queries to its ZWT;
+   - rule 11: an RWT never gets an index copied in.
+4. **Not tested:** making several folders at the same moment (jj bug, closed 16 October; fix in 0.47.1 not confirmed); moving a ZWT whose files have changed since its last jj command; Watchman on moot's size.
+5. **jj is not installed** on this Mac. Nothing in this spec has been run.
+
+Sources: conversation with Bob, 2026-11-10; jj command reference and config documentation, release 0.47.1 (sections on workspace, sparse, squash, restore, rebase, run, bisect run, fix, absorb, interdiff, util gc, snapshot settings); moot's `.gitattributes`; measured disk use of `team-moot`.
