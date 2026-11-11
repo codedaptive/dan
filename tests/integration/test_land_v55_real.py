@@ -1,0 +1,317 @@
+"""codeteam-land commands joined to real jj, Git, sparse workspaces and records.
+
+All teams, repositories and workspaces are disposable children of the team sandbox.
+Guard cases start at the reviewed Stage 4 input boundary; they do not test Stage 2
+or manufacture test receipts, run queue daemons, or promote anything.
+"""
+
+import json
+import os
+from pathlib import Path
+import stat
+import subprocess
+import tempfile
+import tomllib
+
+import pytest
+
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
+)
+
+LAND = Path(__file__).resolve().parents[2] / "bin" / "codeteam-land"
+TEAM_ROOT = Path.home() / "devlop" / "team-codeteam-jj"
+JJ = "/opt/homebrew/bin/jj"
+
+
+def config_state(root):
+    """Snapshot the real user config, including symlinks, without following them."""
+    entries = {}
+
+    def visit(path):
+        info = path.lstat()
+        if stat.S_ISLNK(info.st_mode):
+            value = os.readlink(path)
+        elif stat.S_ISREG(info.st_mode):
+            value = path.read_bytes()
+        else:
+            value = None
+        entries[str(path.relative_to(root))] = (
+            info.st_mode, info.st_ino, info.st_mtime_ns, value,
+        )
+        if stat.S_ISDIR(info.st_mode):
+            for child in sorted(path.iterdir()):
+                visit(child)
+
+    if root.exists() or root.is_symlink():
+        visit(root)
+    return entries
+
+
+class TeamSandbox:
+    def __init__(self, root):
+        self.root = root
+        self.repo = root / "repo"
+        self.team = root / "team"
+        self.land_dir = self.team / "land"
+        self.manifest = root / "fixture.toml"
+        self.config = self.land_dir / "jj-config.toml"
+        self.env = {
+            key: value for key, value in os.environ.items()
+            if not key.startswith(("GIT_", "JJ_", "CODETEAM_", "HERDR_"))
+        }
+        global_config = root / "git-global"
+        global_config.write_text("")
+        self.env.update(
+            GIT_CONFIG_GLOBAL=str(global_config), GIT_CONFIG_NOSYSTEM="1",
+            GIT_TERMINAL_PROMPT="0", LC_ALL="C", JJ_CONFIG=str(self.config),
+            GIT_AUTHOR_NAME="Fixture", GIT_AUTHOR_EMAIL="fixture@local",
+            GIT_COMMITTER_NAME="Fixture", GIT_COMMITTER_EMAIL="fixture@local",
+        )
+        self.repo.mkdir()
+        self.git("init", "-q", "-b", "main")
+        hooks = root / "empty-hooks"
+        hooks.mkdir()
+        self.git("config", "core.hooksPath", str(hooks))
+        self.git("config", "commit.gpgSign", "false")
+        self.git("config", "user.name", "Fixture")
+        self.git("config", "user.email", "fixture@local")
+        for name, contents in {
+            "app/a.txt": "app seed\n", "app/b.txt": "second app file\n",
+            "lib/l.txt": "dependency\n", "other/hidden.txt": "excluded\n",
+            "README.md": "root build input\n",
+        }.items():
+            path = self.repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(contents)
+        self.git("add", ".")
+        self.git("commit", "-qm", "seed")
+        self.seed = self.git("rev-parse", "HEAD").stdout.strip()
+        self.git("branch", "integration")
+        self.git("branch", "landing")
+        remote = root / "remote.git"
+        self.run(["git", "init", "--bare", "-q", str(remote)])
+        self.git("remote", "add", "origin", str(remote))
+        self.git("push", "-qu", "origin", "main")
+        self.configure(v55=True)
+
+    def run(self, argv, *, cwd=None, expected=0):
+        result = subprocess.run(
+            [str(arg) for arg in argv], cwd=cwd or self.repo, env=self.env,
+            capture_output=True, text=True, stdin=subprocess.DEVNULL,
+        )
+        assert result.returncode == expected, (
+            f"{argv}: expected {expected}, got {result.returncode}\n"
+            f"{result.stdout}{result.stderr}"
+        )
+        return result
+
+    def git(self, *args, cwd=None):
+        return self.run(["git", *args], cwd=cwd)
+
+    def jj(self, *args, cwd=None):
+        return self.run([
+            JJ, "--no-pager", "--color", "never", "--config", 'ui.editor="false"', *args,
+        ], cwd=cwd)
+
+    def land(self, *args, expected=0):
+        return self.run([LAND, self.manifest, *args], expected=expected)
+
+    def configure(self, *, v55):
+        self.manifest.write_text(f'''repo = {json.dumps(str(self.repo))}
+base = "main"
+integration = "integration"
+worktree_root = {json.dumps(str(self.team))}
+[[lanes]]
+name = "app"
+path = "app"
+owns = ["app"]
+deps = ["lib"]
+[[lanes]]
+name = "lib"
+path = "lib"
+[land]
+v55 = {str(v55).lower()}
+root_files = ["README.md"]
+seed_index = false
+interface = false
+notify = "true"
+bob_notify = "true"
+''')
+
+    def cut(self, wo, *args):
+        result = self.land("wo-cut", "app", wo, *args)
+        path = self.team / "wo" / "app" / wo
+        assert result.stdout == f"{path}\n"
+        return path
+
+    def record(self, wo, suffix="json"):
+        return json.loads((self.land_dir / "wo" / f"{wo}.{suffix}").read_text())
+
+    def git_worktrees(self):
+        return {
+            Path(line.removeprefix("worktree ")).resolve()
+            for line in self.git("worktree", "list", "--porcelain").stdout.splitlines()
+            if line.startswith("worktree ")
+        }
+
+    def commit_id(self, revision, *, cwd=None):
+        return self.jj("log", "--no-graph", "-r", revision, "-T", "commit_id", cwd=cwd).stdout.strip()
+
+
+@pytest.fixture
+def sandbox():
+    user_config = Path.home() / ".config" / "jj"
+    before = config_state(user_config)
+    try:
+        with tempfile.TemporaryDirectory(
+            dir=TEAM_ROOT / "sandbox", prefix="land-v55-real-",
+        ) as folder:
+            yield TeamSandbox(Path(folder).resolve())
+    finally:
+        assert config_state(user_config) == before, "real command changed ~/.config/jj (R-27)"
+
+
+def test_wo_cut_and_folder_remove_join_cli_jj_sparse_files_and_records(sandbox):
+    box = sandbox
+    tree = box.cut("sparse")
+    zone = box.team / "zwt" / "app"
+    for folder in (zone, tree):
+        assert (folder / "app/a.txt").read_text() == "app seed\n"
+        assert (folder / "lib/l.txt").read_text() == "dependency\n"
+        assert (folder / "README.md").read_text() == "root build input\n"
+        assert not (folder / "other").exists()
+    # Real colocated jj workspaces have Git worktree registrations too, but
+    # unlike legacy wo-cut they have jj workspace names and no wo/* branch.
+    assert tree in box.git_worktrees()
+    assert zone in box.git_worktrees()
+    assert box.git("branch", "--list", "wo/app/sparse").stdout == ""
+    assert not (tree / ".codegraph").exists()
+    rec = box.record("sparse")
+    assert rec["workspace"] == "rwt-sparse"
+    assert rec["zone_folder"] == str(zone)
+    assert rec["bookmark"] == "zone/app"
+    assert rec["paths"] == ["app", "lib", "README.md"]
+    assert rec["base"] == box.seed
+    assert "branch" not in rec
+    assert box.commit_id("@-", cwd=tree) == box.seed
+    config = tomllib.loads(box.config.read_text())
+    assert config["user"] == {"name": "Fixture", "email": "fixture@local"}
+    assert box.jj("config", "get", "user.email", cwd=tree).stdout.strip() == "fixture@local"
+    assert box.config.is_relative_to(box.team)
+    assert "rwt-sparse:" in box.jj("workspace", "list").stdout
+
+    box.land("folder-remove", "sparse")
+    assert not tree.exists()
+    assert tree not in box.git_worktrees()
+    assert zone.is_dir()
+    assert "rwt-sparse:" not in box.jj("workspace", "list").stdout
+    assert "zwt-app:" in box.jj("workspace", "list").stdout
+    assert not (box.land_dir / "wo/sparse.json").exists()
+    retired = box.record("sparse", "retired.json")
+    assert retired["removed_by"] == "folder-remove"
+    assert retired["retired"]
+
+
+def test_narrow_request_joins_cli_to_newest_zone_bookmark_not_integration(sandbox):
+    box = sandbox
+    box.cut("initial")
+    box.land("folder-remove", "initial")
+    zone = box.team / "zwt" / "app"
+    (zone / "app/a.txt").write_text("newest zone work\n")
+    box.jj("describe", "-m", "zone work", cwd=zone)
+    box.jj("bookmark", "set", "zone/app", "-r", "@", cwd=zone)
+    newest = box.commit_id("zone/app", cwd=zone)
+    assert newest != box.seed
+
+    tree = box.cut("narrow", "--paths", "app/a.txt", "README.md")
+    assert (tree / "app/a.txt").read_text() == "newest zone work\n"
+    assert (tree / "README.md").read_text() == "root build input\n"
+    assert not (tree / "app/b.txt").exists()
+    assert not (tree / "lib").exists()
+    assert not (tree / "other").exists()
+    assert box.commit_id("@-", cwd=tree) == newest
+    assert box.record("narrow")["base"] == newest
+    assert box.record("narrow")["paths"] == ["app/a.txt", "README.md"]
+    assert box.git("rev-parse", "integration").stdout.strip() == box.seed
+    box.land("folder-remove", "narrow")
+    assert not tree.exists()
+
+
+@pytest.mark.parametrize("ref", ["integration", "main"])
+def test_position_guard_joins_external_jj_move_acceptance_and_real_git_landing(sandbox, ref):
+    box = sandbox
+    # Initialize real jj through the public folder command. Legacy reviewed Git
+    # orders remain the supported Stage 4 input while v55 folders cannot land yet.
+    box.cut("bootstrap")
+    box.land("folder-remove", "bootstrap")
+    tree = box.team / "wo" / "app" / "reviewed"
+    box.git("worktree", "add", "-qb", "wo/app/reviewed", str(tree), "integration")
+    (tree / "app/a.txt").write_text("reviewed outcome\n")
+    box.git("add", "app/a.txt", cwd=tree)
+    box.git("commit", "-qm", "reviewed work", cwd=tree)
+    tip = box.git("rev-parse", "HEAD", cwd=tree).stdout.strip()
+    (box.land_dir / "wo/reviewed.json").write_text(json.dumps({
+        "wo": "reviewed", "zone": "app", "tree": str(tree),
+        "branch": "wo/app/reviewed", "base": box.seed,
+    }))
+    queue = box.land_dir / "queue" / "001-reviewed.json"
+    queue.write_text(json.dumps({
+        "wo": "reviewed", "wos": ["reviewed"], "tip": tip,
+        "base": box.seed, "zones": ["app"], "review": "land",
+    }))
+    box.land("accept-positions")
+    positions = box.land_dir / "v55-positions.json"
+    recorded = positions.read_bytes()
+    # This command deliberately does not use the script's CODETEAM_LAND_TOOL
+    # marker; real jj moves the guarded Git ref without running a Git hook.
+    moved = box.git(
+        "commit-tree", f"{box.seed}^{{tree}}", "-p", box.seed, "-m", "outside move",
+    ).stdout.strip()
+    # jj imports reachable Git commits, not an unreferenced commit-tree object.
+    box.git("update-ref", "refs/heads/outside", moved)
+    box.jj("bookmark", "set", ref, "-r", moved)
+    assert box.git("rev-parse", ref).stdout.strip() == moved
+    queued = queue.read_bytes()
+    result = box.land("land-one", "reviewed", expected=5)
+    assert "v55 guard" in result.stderr
+    assert "integration or base is off its recorded position" in result.stderr
+    assert box.git("rev-parse", "landing").stdout.strip() == box.seed
+    assert box.git("show", "landing:app/a.txt").stdout == "app seed\n"
+    assert queue.read_bytes() == queued
+    assert positions.read_bytes() == recorded
+    stopped = box.land_dir / "v55-stopped.json"
+    stop = json.loads(stopped.read_text())
+    assert stop["current"][f"refs/heads/{ref}"] == moved
+    assert stop["recorded"][f"refs/heads/{ref}"] == box.seed
+
+    box.land("accept-positions")
+    expected_refs = {"refs/heads/integration": box.seed, "refs/heads/main": box.seed}
+    expected_refs[f"refs/heads/{ref}"] = moved
+    assert json.loads(positions.read_text())["refs"] == expected_refs
+    assert not stopped.exists()
+    box.land("land-one", "reviewed")
+    assert box.git("show", "landing:app/a.txt").stdout == "reviewed outcome\n"
+    assert box.git("rev-parse", "refs/landed/reviewed").stdout.strip() == tip
+    assert not queue.exists()
+    assert not tree.exists()
+    assert box.record("reviewed", "landed.json")["landed_commit"] == box.git("rev-parse", "landing").stdout.strip()
+    assert json.loads(positions.read_text())["refs"] == expected_refs
+
+
+def test_switch_off_joins_legacy_wo_cut_to_git_worktree_without_jj(sandbox):
+    box = sandbox
+    box.configure(v55=False)
+    tree = box.cut("legacy")
+    assert tree in box.git_worktrees()
+    assert box.git("branch", "--show-current", cwd=tree).stdout.strip() == "wo/app/legacy"
+    assert box.git("rev-parse", "HEAD", cwd=tree).stdout.strip() == box.seed
+    assert (tree / "other/hidden.txt").read_text() == "excluded\n"
+    rec = box.record("legacy")
+    assert rec["branch"] == "wo/app/legacy"
+    assert "workspace" not in rec
+    assert not (box.repo / ".jj").exists()
+    assert not (box.team / "zwt").exists()
+    assert not box.config.exists()
