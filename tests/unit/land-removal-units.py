@@ -49,7 +49,7 @@ def test_queue_skips_held_and_pending_entries() -> None:
         for filename, wo, hold in (("00-pending.json", "pending", False), ("03-new.json", "new", False), ("01-held.json", "held", True),
                                    ("02-old.json", "old", False)):
             (directory / "queue" / filename).write_text(json.dumps({"wo": wo, "wos": [wo], "hold": hold, "review": "pending" if wo == "pending" else "land"}))
-        team = SimpleNamespace(dir=directory, repo=Path("repo"))
+        team = SimpleNamespace(dir=directory, repo=Path("repo"), v55=False)
         with contextlib.ExitStack() as stack:
             for name in ("prune_queue", "features_due", "clean_idle"):
                 stack.enter_context(patch.object(cl, name))
@@ -63,7 +63,7 @@ def test_queue_skips_held_and_pending_entries() -> None:
 
 
 def test_queue_runner_merges_one_entry_at_a_time_until_idle() -> None:
-    team = SimpleNamespace(c=lambda key, default: default, dir=Path(tempfile.mkdtemp()), repo=Path("repo"))   # no restart marker
+    team = SimpleNamespace(c=lambda key, default: default, dir=Path(tempfile.mkdtemp()), repo=Path("repo"), v55=False)   # no restart marker
     first, second = Mock(), Mock()
     first.read_text.return_value = second.read_text.return_value = '{"review": "land"}'
     with contextlib.ExitStack() as stack:
@@ -373,7 +373,8 @@ def test_land_one_prunes_unchecked_entry_before_lookup() -> None:
         entry = directory / "queue" / "old.json"
         entry.write_text(json.dumps({"wos": ["old"], "queued": "queued-time", "state": "waiting"}))
         team = SimpleNamespace(dir=directory, wo_file=lambda wo: directory / "wo" / f"{wo}.json",
-                               c=lambda key, default=None: default, notify=Mock())
+                               c=lambda key, default=None: default, notify=Mock(), v55=False,
+                               wo=lambda w: json.loads((directory / "wo" / f"{w}.json").read_text()))
         stderr = io.StringIO()
         with patch.object(cl, "Lock", side_effect=lambda team: contextlib.nullcontext()), \
                 patch.object(cl, "land_entry") as land, contextlib.redirect_stderr(stderr):
@@ -401,7 +402,7 @@ def test_queue_runner_prunes_unchecked_entry_before_checked_entry() -> None:
         current = directory / "queue" / "02-new.json"
         current.write_text(json.dumps({"wos": ["new"], "wo": "new", "tip": "tip", "base": "base", "zones": [], "review": "land"}))
         team = SimpleNamespace(dir=directory, wo_file=lambda wo: directory / "wo" / f"{wo}.json",
-                               c=lambda key, default=None: default, notify=Mock(), repo=Path("repo"))
+                               c=lambda key, default=None: default, notify=Mock(), repo=Path("repo"), v55=False)
         with contextlib.ExitStack() as stack:
             for name in ("features_due", "clean_idle"):
                 stack.enter_context(patch.object(cl, name))
@@ -433,7 +434,7 @@ def test_prune_unchecked_entries_ignores_notification_failure() -> None:
 
 
 def test_queue_runner_polls_after_refused_entry() -> None:
-    team = SimpleNamespace(c=lambda key, default: default, dir=Path(tempfile.mkdtemp()), repo=Path("repo"))   # no restart marker
+    team = SimpleNamespace(c=lambda key, default: default, dir=Path(tempfile.mkdtemp()), repo=Path("repo"), v55=False)   # no restart marker
     entry = Mock()
     entry.read_text.return_value = '{"wos": ["old"], "queued": "queued-time", "state": "waiting", "review": "land"}'
     with contextlib.ExitStack() as stack:
@@ -457,28 +458,29 @@ def test_queue_runner_polls_after_refused_entry() -> None:
         idle.assert_called_once_with(15)
 
 
-failed = 0
-for test in (test_alpha_suite_has_no_runtime_limit, test_runner_waits_for_every_job_without_a_limit,
-             test_queue_skips_held_and_pending_entries, test_queue_runner_merges_one_entry_at_a_time_until_idle,
-             test_public_api_and_security_changes_queue_for_review, test_feature_records_review_after,
-             test_team_environment_does_not_inherit_test_time_limits, test_hung_job_fails_even_with_a_success_exit,
-             test_units_pass_requires_all_zero_codes, test_manifest_environment_keeps_both_explicit_test_flags,
-             test_revert_mainline_is_used_only_for_two_parents, test_lane_record_keys,
-             test_current_units_requires_all_scheduled_records, test_unit_key_query_uses_make_expansion_for_each_unit_folder,
-             test_unit_step_folders_share_skip_rules_with_zone_tests,
-             test_landing_consumes_entry_before_failed_cleanup_and_finishes, test_docs_overlap_does_not_require_recheck,
-             test_entry_current_requires_all_stage_two_fields, test_prune_moves_unchecked_entries_and_sends_one_note,
-             test_land_entry_refuses_unchecked_entry_before_record_or_git, test_land_entry_refuses_even_when_set_aside_fails,
-             test_land_one_prunes_unchecked_entry_before_lookup,
-             test_queue_runner_prunes_unchecked_entry_before_checked_entry,
-             test_prune_unchecked_entries_ignores_notification_failure, test_queue_runner_polls_after_refused_entry):
-    if len(sys.argv) > 1 and test.__name__ not in sys.argv[1:]:
-        continue
-    try:
-        test()
-        print(f"  PASS {test.__name__}")
-    except Exception as exc:
-        print(f"  FAIL {test.__name__}: {type(exc).__name__}: {exc}")
-        failed += 1
-print(f"{failed} failed" if failed else "all passed")
-sys.exit(1 if failed else 0)
+if __name__ == "__main__":
+    failed = 0
+    for test in (test_alpha_suite_has_no_runtime_limit, test_runner_waits_for_every_job_without_a_limit,
+                 test_queue_skips_held_and_pending_entries, test_queue_runner_merges_one_entry_at_a_time_until_idle,
+                 test_public_api_and_security_changes_queue_for_review, test_feature_records_review_after,
+                 test_team_environment_does_not_inherit_test_time_limits, test_hung_job_fails_even_with_a_success_exit,
+                 test_units_pass_requires_all_zero_codes, test_manifest_environment_keeps_both_explicit_test_flags,
+                 test_revert_mainline_is_used_only_for_two_parents, test_lane_record_keys,
+                 test_current_units_requires_all_scheduled_records, test_unit_key_query_uses_make_expansion_for_each_unit_folder,
+                 test_unit_step_folders_share_skip_rules_with_zone_tests,
+                 test_landing_consumes_entry_before_failed_cleanup_and_finishes, test_docs_overlap_does_not_require_recheck,
+                 test_entry_current_requires_all_stage_two_fields, test_prune_moves_unchecked_entries_and_sends_one_note,
+                 test_land_entry_refuses_unchecked_entry_before_record_or_git, test_land_entry_refuses_even_when_set_aside_fails,
+                 test_land_one_prunes_unchecked_entry_before_lookup,
+                 test_queue_runner_prunes_unchecked_entry_before_checked_entry,
+                 test_prune_unchecked_entries_ignores_notification_failure, test_queue_runner_polls_after_refused_entry):
+        if len(sys.argv) > 1 and test.__name__ not in sys.argv[1:]:
+            continue
+        try:
+            test()
+            print(f"  PASS {test.__name__}")
+        except Exception as exc:
+            print(f"  FAIL {test.__name__}: {type(exc).__name__}: {exc}")
+            failed += 1
+    print(f"{failed} failed" if failed else "all passed")
+    sys.exit(1 if failed else 0)
