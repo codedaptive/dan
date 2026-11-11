@@ -562,3 +562,14 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
   setting again through JJ_CONFIG if reused.
 - **Done by:** creator, the clean-up; the cli lane, JJ_CONFIG in codeteam-land's jj calls; Orc-Codeteam-jj, the
   manifest `[env]` line at the v5.5 switch-on; Designer-CodeteamJJ, this entry and the two spec lines (work order r27-jj-config-2).
+
+## R-28. v5.5: wall globs, request folders at the zone move, G8 wording, one jj wrapper, orc as a zone (Bob, 2026-11-11)
+
+- **Questions:** Designer-CodeteamJJ's V55-7 to V55-11 (detail: design/Designer-CodeteamJJ/ledger/reports/v55-open-questions-answer.md).
+- **Rulings (Bob, via creator #177 and #361):**
+  1. V55-7: the landing tool's wall check matches owns globs (production 57417cd); cli's owns keeps `tests/unit/land-*.py`.
+  2. V55-8 (a): a zone with open request folders is not moved at Stage 6 step 3; it moves once they have joined. §9.3 says so. Not chosen: moving them anyway (breaks §9.4, loses unsaved edits).
+  3. V55-9 (a): §8 step 4 moves origin to integration, refused if origin is not where the script last saw it (S-5). Not chosen: `jj git push`.
+  4. V55-10 (b): one jj wrapper first on the sessions' PATH, built by the zone lane, sets JJ_CONFIG and a jj-only XDG config folder in the team folder (S-6). It replaces V55-6's `[env]` JJ_CONFIG line, which is dropped. §11 says so. Not chosen: XDG_CONFIG_HOME in `[env]` (moves gh's and git's config); agents running no jj.
+  5. V55-11 (a): `orc` is a zone: its folder the whole repository, Kong reviews its squash, the landing script lands it; nothing else moves integration (S-1). §2 says so. Not chosen: v5.4's git path beside v5.5; orc work through the owning zone.
+- **Done by:** zone lane, the wrapper; cli lane, orc squashes in the landing; Orc-Codeteam-jj, no `[env]` JJ_CONFIG at switch-on; Designer-CodeteamJJ, this entry and the spec text (work order v55-spec-text-2).

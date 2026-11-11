@@ -18,7 +18,7 @@ Companion drawings: `repo-worktree-gates-v5.5.html` (folders and gates) and the 
 |---|---|
 | origin | Proven code. The team's base branch (moot `develop/1.1.x`, codeteam `main`). Only Nagatha's landing script moves it |
 | integration | Where one squash at a time is landed and tested. Only the landing script moves it |
-| ZWT | A zone's folder. One per zone, owned by the zone coordinator (ZC) |
+| ZWT | A zone's folder. One per zone, owned by the zone coordinator (ZC). `orc` (the orchestrator's, designer's and Nagatha's own work) is a zone like the others: its folder is the whole repository, Kong reviews its squash, the landing script lands it |
 | RWT | A request folder. One per request lead, cut from its zone's ZWT |
 | ZUT | Zone unit test: tests one single function |
 | ZIT | Zone integration test: tests the zone's own functions together, inside that zone only. A zone may have none |
@@ -95,7 +95,7 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 2. The script runs CodeGraph on the integration folder and lists the changed functions and the kits that call them.
 3. **G7, integration tests.** Nagatha runs the integration tests for the changed functions only. No slow tests. Nothing else lands meanwhile.
    - Fail: integration goes back to origin (`jj bookmark set integration -r <origin> --allow-backwards`); the squash goes back to the zone with the same change ID and the failures.
-4. **G8, publish.** Pass: push integration to origin (`jj git push`). The push is refused if origin is not where the script last saw it; then integration goes back to origin and the squash lands again from step 1.
+4. **G8, publish.** Pass: move origin to integration (`jj bookmark move <origin> --from <expected> --to integration`). The move is refused if origin is not where the script last saw it; then integration goes back to origin and the squash lands again from step 1.
 
 ## 9. Stage 6: After a publish
 
@@ -103,7 +103,7 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 
 1. Tell the zones whose code, or code they call, the published squash changed (the list from Stage 5 step 2). Lanes with a conflict are told as well.
 2. The publishing zone starts again at origin: its newer work is moved onto the new origin, as step 3 does.
-3. Every other ZWT that is not running ZITs is moved onto the new origin (`jj rebase -s <first zone commit> -o <origin>`). Its next squash waits for G4 to pass again (Stage 3 step 5). A ZWT running ZITs is moved when they finish.
+3. Every other ZWT that is not running ZITs and has no request folder open is moved onto the new origin (`jj rebase -s <first zone commit> -o <origin>`). Its next squash waits for G4 to pass again (Stage 3 step 5). A ZWT running ZITs is moved when they finish; one with request folders open, when they have joined.
 4. RWTs are not moved under a working agent. An RWT reaches the new origin when its lead joins the zone (Stage 2 step 2).
 5. `snapshot.auto-update-stale = true`, so a moved folder picks up the move at its next jj command.
 
@@ -118,7 +118,7 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 
 ## 11. Settings
 
-These settings live in a config file in the team folder that JJ_CONFIG points to, never in jj's user or repo config.
+These settings live in a config file in the team folder that JJ_CONFIG points to, never in jj's user or repo config. Every jj call, the scripts' and the agents' own, runs through one jj wrapper first on the sessions' PATH; it sets JJ_CONFIG and, for jj only, an XDG config folder inside the team folder, because jj writes each repository's config under that folder on every command. No session sets JJ_CONFIG in its environment.
 
 ```toml
 [snapshot]
