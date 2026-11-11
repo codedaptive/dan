@@ -188,6 +188,16 @@ def test_promote_replays_intent_even_when_unmoved():
         assert not (team.dir / "promote.json").exists()
 
 
+def test_lab_promote_is_not_subject_to_move_guard():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = team_at(Path(tmp))
+        team.manifest.write_text('mode = "lab"\n' + team.manifest.read_text())
+        team = cl.Team(team.manifest)
+        with patch.object(cl, "promotion_target", return_value="C"), patch.object(cl, "stage7") as promote:
+            cl.cmd_promote(team, SimpleNamespace(hash=None))
+        promote.assert_called_once_with(team, "C")
+
+
 def test_lab_land_is_not_subject_to_move_guard():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp)); team.lab = True
@@ -213,6 +223,25 @@ def test_move_boundary_prevents_stage6_falling_back_before_T():
         team, (before, T, L1) = moved_team(Path(tmp))
         (team.dir / "recheck.jsonl").write_text(json.dumps({"M": T, "move": True}) + "\n")
         assert cl.stage6_target(team) is None, "a pending move cannot validate T~1"
+
+
+def test_done_move_with_pending_at_T_does_not_validate_before_T():
+    with tempfile.TemporaryDirectory() as tmp:
+        team, (before, T, L1) = moved_team(Path(tmp))
+        (team.dir / "recheck.jsonl").write_text(
+            json.dumps({"M": T, "move": True, "done": "yes"}) + "\n"
+            + json.dumps({"M": T, "wo": "w"}) + "\n")
+        target = cl.stage6_target(team)
+        assert target is None, f"pending T must hold Stage 6, not return {target} (before T: {before})"
+
+
+def test_done_move_with_pending_at_L1_allows_T():
+    with tempfile.TemporaryDirectory() as tmp:
+        team, (before, T, L1) = moved_team(Path(tmp))
+        (team.dir / "recheck.jsonl").write_text(
+            json.dumps({"M": T, "move": True, "done": "yes"}) + "\n"
+            + json.dumps({"M": L1, "wo": "w"}) + "\n")
+        assert cl.stage6_target(team) == T, "pending L1 must not block T"
 
 
 def test_move_boundary_prevents_promotion_target_before_T():
@@ -298,6 +327,30 @@ def test_move_checkout_failure_remains_pending_and_notifies_once():
             cl.recheck_one(team, current)
         assert team.notify.call_count == 1, "checkout NOTE must be sent once per move line"
         assert cl.stage6_target(team) is None, "pending move must hold Stage 6"
+
+
+def test_recheck_runner_sleeps_after_pending_move_checkout_failure():
+    class StopLoop(Exception):
+        pass
+
+    with tempfile.TemporaryDirectory() as tmp:
+        team = team_at(Path(tmp))
+        team.cfg["poll_s"] = 7
+        row = {"M": "T", "move": True, "wo": "v54-move", "overlapping": [], "zones": []}
+        (team.dir / "recheck.jsonl").write_text(json.dumps(row) + "\n")
+        with patch.object(cl, "v54_unmoved", return_value=False), \
+                patch.object(cl, "halted", side_effect=[False, StopLoop()]), \
+                patch.object(cl, "runner_restart", return_value=False), \
+                patch.object(cl, "stage_admit", return_value=contextlib.nullcontext()), \
+                patch.object(cl, "itest_checkout", side_effect=cl.CheckoutFailed("T", "failed")) as checkout, \
+                patch.object(cl.time, "sleep") as sleep:
+            try:
+                cl.cmd_recheck_run(team, SimpleNamespace(once=False))
+            except StopLoop:
+                pass
+        checkout.assert_called_once_with(team, "T")
+        assert "done" not in cl.read_recheck(team)[0], "failed checkout must leave the move pending"
+        sleep.assert_called_once_with(7)
 
 
 def test_move_findings_exception_leaves_line_pending():
