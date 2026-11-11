@@ -1,7 +1,7 @@
-# codeteam manifest: team-codeteam, the team that builds codeteam itself (Bob, 2026-10-29).
-# Base `main` is checked out at ~/devlop/codeteam and is LIVE for every team: a promote is a deploy.
-# Two sides: the codeteam side (Designer-Codeteam; lanes v2, cli, zone) and the model side (Designer-Model;
-# lanes model-research, model-benchmarks, model-cost-analysis, model-reporting, under model/).
+# codeteam manifest: team-codeteam as ONE agent (Bob, 2026-11-11): the orchestrator alone keeps branch flow v5.4
+# running for the live teams. It fixes and deploys codeteam's tools; it builds nothing new (v5.5 is codeteam-jj's).
+# Production ~/devlop/codeteam is locked (chflags uchg); changes are made in design/codeteam-maint and deployed by hand.
+# Its brief is its handoff: design/Orc-Codeteam/ledger/reports/handoff.md.
 product = "codeteam"
 repo = "/Users/bob/devlop/codeteam"
 base = "main"
@@ -22,108 +22,14 @@ lane_model = "claude-opus-5-5"   # roster blended 2026-11-03: zone-coordinator o
 lane_effort = "medium"
 lane_permission_mode = "bypassPermissions"
 orc_permission_mode = "bypassPermissions"
-max_awake_lanes = 4
 backup = true
-guard = "Kong"
-guard_per = "feature"
 branch_allow = ["unit/*"]
 # Every push-up, squash and promote: v2's unit tests, v1 still parses, and each zone/tests/*.sh once (R-4; about 1-4 min, more under load).
 gate = "/opt/homebrew/bin/python3 -m pytest -q v2/tests && /opt/homebrew/bin/python3 -m py_compile bin/codeteam && for f in zone/tests/*.sh; do bash \"$f\" || exit 1; done"
 # Paths only the orchestrator changes: the guard and push-up refuse them to every lane (Bob, Q-6, 2026-11-02; S-8).
 orchestrator_owns = ["teams", "mcp.json", "windows.toml"]
 
-# Codeteam side. The orchestrator owns what no lane does: teams/ (the live manifests; changed only with Bob's
-# go-ahead), mcp.json, windows.toml and the root files.
-[[lanes]]
-name = "v2"
-path = "v2"
-role = "zone"
-job = "v2: codeteam2, the herdr loop (scheduler, store, delivery, patrol, backup), its plugin, its tests, smoke runs and tools; v2/DECISIONS.md and v2/RESULTS.md."
-
-[[lanes]]
-name = "cli"
-path = "."
-# tests/ is named file by file: tests/zone-guard.sh and tests/zone-mk.sh test zone tools and are zone's (R-10 item 3).
-# A walled lane is refused whatever another lane's owns names, so "tests" here would wall zone out of them.
-owns = ["bin/codeteam", "roles", "tests/run.sh", "tests/runtime", "tests/name_of.py", "tests/r2_recipients.py",
-        "tests/zone-tool-scope.sh", "docs", "README.md", "MANUAL-zones.md", "bin/codeteam-type-all"]
-job = "CLI: bin/codeteam (v1: init, tiers, unit, squash, push-up, accept, promote, the sweeps and patrol), bin/codeteam-type-all, the role templates in roles/, its shell tests and the docs."
-
-[[lanes]]
-name = "zone"
-path = "."
-owns = ["zone", "share", "bin/zone-tool", "bin/codeteam-slot", "bin/codeteam-buildq", "bin/swift", "bin/cargo", "bin/xcodebuild",
-        "bin/swift-test-xcode", "bin/watch-agent", "bin/codeteam-throttle", "bin/codeteam-statusline",
-        "bin/codeteam-rt", "bin/sccache-wt", "tests/zone-guard.sh", "tests/zone-mk.sh"]
-job = "Zone tools: zone.mk and zone-tool (warm, zone tests and their records), the build queue (codeteam-buildq, codeteam-slot) and the swift, cargo and xcodebuild wrappers, watch-agent, the throttle and status line, and the hooks and configs in share/."
-
-# Model side.
-[[lanes]]
-name = "model-research"
-path = "model/research"
-role = "zone"
-job = "Model research: new models and providers as they appear, what they claim, and what we tried."
-
-[[lanes]]
-name = "model-benchmarks"
-path = "model/benchmarks"
-role = "zone"
-job = "Model benchmarks: runs that measure a model on our own work, each with its command, wall and CPU time, machine load and result."
-
-[[lanes]]
-name = "model-cost-analysis"
-path = "model/cost-analysis"
-role = "zone"
-job = "Model cost analysis: spend per role, per task and per accepted feature; cache and context costs; the burn job (scratchpad/usage/burn.py, run by cron every 10 minutes)."
-
-[[lanes]]
-name = "model-reporting"
-path = "model/reporting"
-role = "zone"
-job = "Model reporting: the reports Bob reads, one-off and recurring, built from the other model lanes' results."
-
-[[assistants]]
-name = "Nagatha"
-agent = "integration-builder"   # Bob, 2026-11-09 (decision 281): every team has a Nagatha; she writes the integration tests
-model = "gpt-6.1-sol(high)"   # integration-builder sol-6.1-high, fallback opus-5.5-medium (Bob, 2026-11-11: integration-test audition, 57 mutants: Sol 46, Opus 41)
-effort = "high"
-job = "Builder: owns the shared build files and the integration tests, reviews each feature after it lands, and promotes when the orchestrator asks"
-tier = "integration"
-permission_mode = "bypassPermissions"
-
-[[assistants]]
-name = "Designer-Codeteam"
-role = "designer"
-agent = "repo-designer"
-model = "claude-opus-5-5"   # Bob 2026-11-10: back from Fable (the D278 trial), Opus 5.5 low
-effort = "low"
-job = "Codeteam v2 designer: works with Bob on codeteam's design (v1, v2, the zone tools, the team layouts) and hands decisions to Orc-Codeteam in writing"
-home = "/Users/bob/devlop/team-codeteam/design/Designer-Codeteam"
-permission_mode = "bypassPermissions"
-
-[[assistants]]
-name = "Designer-Model"
-role = "designer"
-agent = "repo-designer"
-model = "claude-opus-5-5"   # Bob 2026-11-10: back from Fable (the D278 trial), Opus 5.5 low
-effort = "low"
-job = "Codeteam model designer: works with Bob on which model each role runs and what it costs; directs the four model lanes; proposes catalog changes (roster.md, routing.csv, models.csv) for Bob's approval"
-home = "/Users/bob/devlop/team-codeteam/design/Designer-Model"
-permission_mode = "bypassPermissions"
-
-[[assistants]]
-name = "Kong"
-agent = "spec-guard"
-model = "claude-haiku-5-5"   # spec-guard haiku-5.5-high, fallback sol-6.1-high (Bob, 2026-11-10: Kong replay bench, 28 cases)
-effort = "high"
-job = "Guard: reviews each exchange push against its request and the decisions in v2/DECISIONS.md, and checks that nothing reaches main that would break a live team"
-tier = "exchange"
-permission_mode = "bypassPermissions"
-
-# codeteam v2 (herdr) runs this team.
 [v2]
-# artificial-analysis for the model side (it reads AA_API_KEY from the environment); no other team loads it.
-mcp_extra = "~/.config/codeteam/mcp-codeteam.json"
 herdr_session = "codeteam"
 
 [env]
@@ -141,6 +47,3 @@ check = "/Users/bob/devlop/codeteam/bin/py-syntax-check"
 # One check of seconds: every teams/*.toml of the landing tree loads, so a manifest that cannot load never lands.
 gates = "bin/codeteam-check-manifests"
 
-# Contract files (spec v5 §4; v5.1 §5): a change to one also runs its consumer zones' tests. From Designer-Codeteam #1952; D257.
-[land.contracts]
-"bin/codeteam" = ["zone", "v2"]

@@ -550,7 +550,23 @@ class Runtime:
         return la is not None and la >= self.obs_at
 
     # ------------------------------------------------------------------ actions
+    def ensure_lane_rendered(self, s: Session) -> None:
+        """A lane folder made when its first message arrives has no .claude until the roles are rendered, and a
+        session started there exits at once (codeteam-jj #3802/#3803, 2026-11-11). Render the roles first. A
+        render error is logged and never stops the start."""
+        lane_dir = getattr(self.team.t, "lane_dir", None)
+        render = getattr(self.team, "render_roles", None)
+        if s.kind != "lane" or lane_dir is None or render is None:
+            return
+        try:
+            if not os.path.isdir(os.path.join(str(lane_dir(s.key)), ".claude")):
+                render()
+                self.log(f"{s.display}: its folder had no .claude; roles rendered before the start")
+        except Exception as e:      # a render must never stop a start
+            self.log(f"render roles for {s.display}: {type(e).__name__}: {e}")
+
     def start(self, s: Session, st, resume=False) -> bool:
+        self.ensure_lane_rendered(s)
         # Refresh trust at each start: running sessions can rewrite ~/.claude.json and drop another
         # process's entry, leaving a new session at the trust dialog.
         approve = getattr(self.team, "approve_dirs", None)
