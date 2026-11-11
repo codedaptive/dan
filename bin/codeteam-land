@@ -240,7 +240,7 @@ def changed_files(tree, base, head="HEAD"):
 
 
 def touches_zone(zone_dirs: dict[str, list[str]], files: Iterable[str], zone: str) -> bool:
-    return any(d in (".", "") or f == d or f.startswith(d + "/")
+    return any(d in (".", "") or f == d or f.startswith(d + "/") or fnmatch.fnmatchcase(f, d)
                for f in files for d in zone_dirs.get(zone, []))
 
 
