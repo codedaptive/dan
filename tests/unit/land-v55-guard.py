@@ -253,5 +253,83 @@ def test_queue_run_once_does_not_land_on_mismatch():
         team.notify.assert_called_once()
 
 
+def child_of(repo, parent):
+    """A new commit on top of parent, on no branch: a tip a mover can fast-forward or update a ref to."""
+    return git(repo, "commit-tree", f"{parent}^{{tree}}", "-p", parent, "-m", "child")
+
+
+@pytest.mark.parametrize("bad", [{"refs": ["x"]}, {"time": "fixture"}, ["refs"], "refs"])
+def test_wrongly_shaped_record_stops_once_until_accepted(bad):
+    with fixture() as (team, first, second):
+        (team.dir / "v55-positions.json").write_text(json.dumps(bad))
+        with patch.object(cl, "land_entry", return_value=0) as land:
+            assert cl.advance_queue(team) is False
+            assert cl.advance_queue(team) is False
+            land.assert_not_called()
+            team.notify.assert_called_once()
+            assert (team.dir / "v55-stopped.json").exists()
+            cl.cmd_accept_positions(team, SimpleNamespace())
+            assert recorded(team) == {INTEGRATION: second, BASE: second}
+            assert cl.advance_queue(team) is True
+        land.assert_called_once()
+
+
+@pytest.mark.parametrize("bad", ['{"refs": ["x"]}', '{"time": "fixture"}', '["refs"]', '"refs"', "{not json"])
+def test_record_positions_replaces_wrongly_shaped_record(bad):
+    with fixture() as (team, first, second):
+        (team.dir / "v55-positions.json").write_text(bad)
+        cl.record_positions(team, {INTEGRATION: first}, "test")
+        assert recorded(team) == {INTEGRATION: first, BASE: second}
+
+
+def test_finish_promotion_records_base_and_integration_at_the_promoted_commit():
+    with fixture() as (team, first, second):
+        write_positions(team, {INTEGRATION: second, BASE: second})
+        promoted = child_of(team.repo, second)
+        with patch.object(cl, "promoted_notices"), patch.object(cl, "after_promote"), \
+                patch.object(cl, "promotion_stamp"):
+            cl.finish_promotion(team, {"C": promoted, "old_integration": second})
+        assert git(team.repo, "rev-parse", BASE) == promoted
+        assert git(team.repo, "rev-parse", INTEGRATION) == promoted
+        assert recorded(team) == {INTEGRATION: promoted, BASE: promoted}
+
+
+def test_migrate_v54_records_integration_at_base():
+    with fixture() as (team, first, second):
+        git(team.repo, "commit", "-q", "--allow-empty", "-m", "third")
+        third = git(team.repo, "rev-parse", "HEAD")
+        write_positions(team, {INTEGRATION: second, BASE: second})
+        path = team.dir / "v54-move.json"
+        rec = {"old_integration": second, "base": third, "started": "fixture", "done": []}
+        path.write_text(json.dumps(rec))
+        with patch.object(cl, "cmd_install_hook"), patch.object(cl, "move_backlog"):
+            cl.migrate_v54_steps(team, path, rec)
+        assert git(team.repo, "rev-parse", INTEGRATION) == third
+        assert recorded(team) == {INTEGRATION: third, BASE: second}
+
+
+def test_migrate_adopt_records_integration_at_exchange_tip():
+    with fixture() as (team, first, second):
+        write_positions(team, {INTEGRATION: second, BASE: second})
+        exchange = child_of(team.repo, second)
+        git(team.repo, "branch", "exchange", exchange)
+        args = SimpleNamespace(step="adopt", force_unchecked=True, known_failing=None, reason="test")
+        with patch.object(cl, "v2_layout", return_value=("exchange", "", {"integration": []}, [])), \
+                patch.dict(os.environ, {"CODETEAM_LAND_DRYRUN": "1"}):
+            cl.cmd_migrate(team, args)
+        assert git(team.repo, "rev-parse", INTEGRATION) == exchange
+        assert recorded(team) == {INTEGRATION: exchange, BASE: second}
+
+
+def test_lab_move_landing_records_base_at_new_tip():
+    with fixture(extra_manifest='mode = "lab"\n') as (team, first, second):
+        assert cl.v55_refs(team) == [BASE]
+        write_positions(team, {BASE: second})
+        tip = child_of(team.repo, second)
+        assert cl.move_landing(team, tip, second) is True
+        assert git(team.repo, "rev-parse", BASE) == tip
+        assert recorded(team) == {BASE: tip}
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))

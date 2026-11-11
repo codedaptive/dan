@@ -1175,11 +1175,13 @@ def integration_holders(team):
 
 # ---------------------------------------------------------------- v5.5 guarded positions
 # jj runs no git hooks, so the reference-transaction hook cannot stop a jj move of integration or base (S-1). Under
-# [land] v55 this tool is their only mover: each move it makes is recorded, and every landing first checks that both
-# refs are still where the record says.
+# [land] v55 the rule is that only this tool moves them, but jj still can: each move this tool makes is recorded, and
+# every landing first checks that both refs are still where the record says, so a move by anything else is caught at
+# the next landing and stops the queue.
 
 def v55_refs(team: Team) -> list[str]:
-    """The refs the v5.5 guard checks: integration and base (one ref on a lab team, where they are the same)."""
+    """The refs the v5.5 guard checks: integration and base (one ref when they name the same branch, as on a lab team
+    by default; a lab's [land] integration can name another branch)."""
     return list(dict.fromkeys([f"refs/heads/{team.integration}", f"refs/heads/{team.m.get('base', 'main')}"]))
 
 
@@ -1189,9 +1191,22 @@ def current_positions(team: Team) -> dict[str, str]:
             for ref in v55_refs(team)}
 
 
+def recorded_positions(path: Path) -> dict[str, str] | None:
+    """The record's refs, or None when the file is missing, unreadable or not shaped {"refs": {ref: sha}}."""
+    try:
+        record = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    refs = record.get("refs") if isinstance(record, dict) else None
+    if isinstance(refs, dict) and all(isinstance(k, str) and isinstance(v, str) for k, v in refs.items()):
+        return refs
+    return None
+
+
 def record_positions(team: Team, moved: dict[str, str], by: str) -> None:
-    """Record where this tool just put guarded refs. A failure is reported, never raised: the record then disagrees
-    with the refs and the next landing check stops the queue."""
+    """Record where this tool just put guarded refs. A missing, unreadable or wrongly shaped record is replaced: it
+    starts from every guarded ref's current position, then takes the moved ones. A write failure is reported on
+    stderr, never raised: the record then disagrees with the refs and the next landing check stops the queue."""
     if not team.v55:
         return
     guarded = v55_refs(team)
@@ -1199,10 +1214,11 @@ def record_positions(team: Team, moved: dict[str, str], by: str) -> None:
     if not moved:
         return
     path = team.dir / POSITIONS_FILE
+    refs = recorded_positions(path)
     try:
-        refs = json.loads(path.read_text())["refs"] if path.exists() else current_positions(team)
-        save_record(path, {"refs": refs | moved, "time": now(), "by": by})
-    except (OSError, json.JSONDecodeError) as e:
+        save_record(path, {"refs": (current_positions(team) if refs is None else refs) | moved, "time": now(),
+                           "by": by})
+    except OSError as e:
         print(f"v55 positions not recorded after {by}: {e}; the next landing check stops the queue", file=sys.stderr)
 
 
@@ -1216,10 +1232,8 @@ def positions_hold(team: Team) -> bool:
     if not path.exists():
         save_record(path, {"refs": current, "time": now(), "by": "queue-run first run"})
         return False
-    try:
-        recorded = json.loads(path.read_text())["refs"]
-    except (OSError, ValueError, KeyError, TypeError):
-        recorded = {}                   # unreadable: a mismatch, so the queue stops and accept-positions rewrites it
+    # Unreadable or wrongly shaped: a mismatch, so the queue stops and accept-positions rewrites it.
+    recorded = recorded_positions(path) or {}
     if all(sha == recorded.get(ref) for ref, sha in current.items()):
         stopped.unlink(missing_ok=True)
         return False
