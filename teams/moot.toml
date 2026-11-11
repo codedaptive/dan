@@ -73,6 +73,13 @@ role = "zone"
 glob = "apps/*"
 role = "zone"
 
+# S-466 (Bob's go, creator #3815, 2026-11-11): moot-mgr's own spec folder, docs/specs/moot-mgr/, is in its walls.
+[[lanes]]
+name = "moot-mgr"
+path = "apps/moot-mgr"
+owns = ["docs/specs/moot-mgr"]
+role = "zone"
+
 [[lanes]]
 path = "benchmark-ee"
 role = "verifier"
