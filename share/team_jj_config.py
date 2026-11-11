@@ -9,7 +9,8 @@ import codeteam_jj
 
 
 def team_jj_config(environ: Mapping[str, str]) -> Path:
-    """Return the team's jj config: JJ_CONFIG when set, else the one under the CODETEAM_MANIFEST team's land folder.
+    """Return the team's jj config: JJ_CONFIG when non-empty, else the one under the
+    CODETEAM_MANIFEST team's land folder.
 
     A JJ_CONFIG that is not a file is refused rather than passed over for the manifest, since the caller named it.
     There is no fallback to ~/.config/jj: with neither route, it raises."""

@@ -1,7 +1,7 @@
 #!/opt/homebrew/bin/python3 -I
 """codeteam's jj wrapper: runs the real jj with the team's JJ_CONFIG and XDG_CONFIG_HOME (SPEC v5.5 §11).
 
-This folder is put first on PATH, so a bare `jj` runs with the team's config, or not at all."""
+With this folder first on PATH, a bare `jj` runs with the team's config, or not at all."""
 
 import os
 import sys

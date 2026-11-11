@@ -10,7 +10,8 @@ from team_jj_config import team_jj_config
 
 
 def jj_wrapper_main(args: Sequence[str], environ: Mapping[str, str], *, me: str, jj=None, execve=None) -> int:
-    """Replace this process with jj run on args, or return 2 after one line on stderr when it refuses.
+    """Replace this process with jj run on args, or return 2 after one line on stderr when it refuses,
+    or 127 after one line when execve raises OSError.
 
     me is the wrapper's own path: a jj that resolves to it would run the wrapper again through PATH, forever.
     The defaults are read at call time so a test can replace codeteam_jj.JJ or os.execve."""
