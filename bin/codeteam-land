@@ -668,9 +668,9 @@ def jj_config(team: Team) -> Path:
 
 
 def ensure_jj_repo(team: Team, cfg: Path) -> None:
-    """Make the repository a colocated jj repository once; jj-setup.json marks it done."""
+    """Make the repository a colocated jj repository once; jj-setup.json marks it done, while .jj is still there."""
     marker = team.dir / "jj-setup.json"
-    if marker.exists():
+    if marker.exists() and (team.repo / ".jj").is_dir():
         return
     codeteam_jj.setup_repo(team.repo, config=cfg, base=team.m.get("base", "main"))
     save_record(marker, {"time": now()})
@@ -702,14 +702,18 @@ def zone_folder_paths(team: Team, zone: str) -> list[str]:
 def ensure_zone_folder(team: Team, zone: str, cfg: Path) -> tuple[Path, str]:
     """The zone's bookmark and folder, made at base on first use; returns (folder, bookmark)."""
     bookmark = f"zone/{zone}"
-    if git(team.repo, "rev-parse", "-q", "--verify", f"refs/heads/{bookmark}", check=False).returncode:
-        # A git branch: the colocated repository imports it as a bookmark on jj's next command.
-        git(team.repo, "branch", bookmark, team.m.get("base", "main"))
     folder = team.root / "zwt" / zone
-    if not folder.exists():
-        folder.parent.mkdir(parents=True, exist_ok=True)      # jj makes the workspace folder, never its parent
-        codeteam_jj.add_zone_folder(team.repo, folder, f"zwt-{zone}", bookmark, zone_folder_paths(team, zone),
-                                    config=cfg)
+    # §4.1: one zone folder at a time. The check, the branch and the add hold the library's folder lock together;
+    # that lock is not re-entrant (a second flock on the same file blocks), so the add is told not to take it again.
+    with open(team.repo / ".jj" / codeteam_jj.LOCK_NAME, "a") as lock:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        if git(team.repo, "rev-parse", "-q", "--verify", f"refs/heads/{bookmark}", check=False).returncode:
+            # A git branch: the colocated repository imports it as a bookmark on jj's next command.
+            git(team.repo, "branch", bookmark, team.m.get("base", "main"))
+        if not folder.exists():
+            folder.parent.mkdir(parents=True, exist_ok=True)      # jj makes the workspace folder, never its parent
+            codeteam_jj.add_zone_folder(team.repo, folder, f"zwt-{zone}", bookmark, zone_folder_paths(team, zone),
+                                        config=cfg, lock=lambda path: nullcontext())
     return folder, bookmark
 
 
@@ -722,10 +726,17 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Pa
     path.parent.mkdir(parents=True, exist_ok=True)            # jj makes the workspace folder, never its parent
     root_links(team, path)
     paths = paths or zone_folder_paths(team, zone)
-    codeteam_jj.add_request_folder(team.repo, zone_folder, path, f"rwt-{wo}", bookmark, paths, config=cfg)
+    # The record first, as the git cut does: a failed add that left a folder leaves a record folder-remove --force
+    # can retire; one that made nothing leaves no record.
     team.save_wo({"wo": wo, "zone": zone, "tree": str(path), "workspace": f"rwt-{wo}", "zone_folder": str(zone_folder),
                   "bookmark": bookmark, "paths": paths, "cut": now(),
                   "base": out(team.repo, "rev-parse", bookmark), "v55": True})
+    try:
+        codeteam_jj.add_request_folder(team.repo, zone_folder, path, f"rwt-{wo}", bookmark, paths, config=cfg)
+    except (codeteam_jj.JjError, ValueError):
+        if not path.exists():
+            team.wo_file(wo).unlink()
+        raise
     _, refused = link_team_skills(path, team.root / "team" / "claude" / "skills")
     if refused:
         print(f"team skills not linked (the repo's .gitignore would show them): {', '.join(refused)}", file=sys.stderr)

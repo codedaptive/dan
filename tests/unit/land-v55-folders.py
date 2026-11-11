@@ -1,6 +1,7 @@
 #!/opt/homebrew/bin/python3 -u
 """The opt-in v5.5 folder command contract."""
 import contextlib
+import fcntl
 import importlib.machinery
 import importlib.util
 import json
@@ -371,6 +372,70 @@ def test_wo_pull_refuses_workspace_record_before_git(capsys):
             refuse(lambda: cl.wo_pull(team, rec))
         assert "w" in capsys.readouterr().err
         assert calls == []
+
+
+def wrap_jj(step):
+    """Run step(argv, cwd, inner, kw) in place of the fixture's fake jj runner."""
+    inner = jj.subprocess.run
+    return patch.object(jj.subprocess, "run", lambda argv, **kw: step(argv, kw["cwd"], inner, kw))
+
+
+def test_zone_folder_add_holds_the_folder_lock_with_the_bookmark_made():
+    with fixture() as (team, calls):
+        seen = []
+
+        def probe():
+            with open(team.repo / ".jj" / jj.LOCK_NAME, "a") as other:
+                try:
+                    fcntl.flock(other.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    return "free"
+                except BlockingIOError:
+                    return "held"
+
+        def step(argv, cwd, inner, kw):
+            if argv[3:5] == ["workspace", "add"] and argv[5] == str(team.root / "zwt" / "app"):
+                branch = subprocess.run(["git", "rev-parse", "-q", "--verify", "refs/heads/zone/app"], cwd=team.repo)
+                seen.append(("add", probe(), branch.returncode))
+            return inner(argv, **kw)
+
+        real_git = cl.git
+
+        def git_probe(cwd, *args, **kw):
+            if args[:1] == ("branch",) and args[1] == "zone/app":
+                seen.append(("branch", probe()))
+            return real_git(cwd, *args, **kw)
+
+        with wrap_jj(step), patch.object(cl, "git", git_probe):
+            cut(team)
+        assert seen == [("branch", "held"), ("add", "held", 0)]
+
+
+def test_request_folder_add_that_made_nothing_leaves_no_record():
+    with fixture() as (team, calls):
+        def step(argv, cwd, inner, kw):
+            if argv[3:5] == ["workspace", "add"] and argv[7] == "rwt-w":
+                return SimpleNamespace(returncode=1, stdout="", stderr="fixture failure")
+            return inner(argv, **kw)
+
+        with wrap_jj(step):
+            refuse(lambda: cut(team))
+        assert not (team.root / "wo" / "app" / "w").exists()
+        assert not team.wo_file("w").exists()
+
+
+def test_request_folder_add_that_made_the_folder_keeps_its_record():
+    with fixture() as (team, calls):
+        tree = team.root / "wo" / "app" / "w"
+
+        def step(argv, cwd, inner, kw):
+            if argv[3:5] == ["sparse", "set"] and cwd == str(tree):
+                return SimpleNamespace(returncode=1, stdout="", stderr="fixture failure")
+            return inner(argv, **kw)
+
+        with wrap_jj(step):
+            refuse(lambda: cut(team))
+        assert tree.is_dir()
+        assert team.wo("w")["workspace"] == "rwt-w"
 
 
 def test_wo_cut_git_uses_git_even_when_v55_is_enabled():
