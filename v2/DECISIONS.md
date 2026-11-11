@@ -1465,7 +1465,7 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
     8. `write_config` replaces the file atomically when the text differs and returns False when it is identical; not a merge or parse.
     9. The config file's mode is 0600; not 0644.
     10. A missing config file is an error before any jj call.
-    11. Empty sparse paths or an empty folder name is an error before any call.
+    11. `add_zone_folder` and `add_request_folder` refuse empty sparse paths, and `remove_folder` refuses an empty folder name, each before any jj call; the add functions do not check the name.
     12. A jj error names the first two arguments, the exit code and stderr; not the whole argv.
     13. The version is read from a leading `jj X.Y.Z`, suffix ignored; not searched for anywhere, not strict.
     14. TOML strings are escaped by hand; merge-args is the literal trial line; not built from a list.
