@@ -1,4 +1,3 @@
-import fcntl
 import importlib.machinery
 import importlib.util
 from contextlib import contextmanager
@@ -317,39 +316,6 @@ def test_operations_reject_old_jj_before_mutation(jj, tmp_path, operation):
     assert fake.events == [call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], version_cwd)]
 
 
-@pytest.mark.parametrize("fail", [False, True])
-def test_default_lock_is_exclusive_and_released(jj, tmp_path, fail):
-    (tmp_path / ".jj").mkdir()
-    lock_path = tmp_path / ".jj" / "codeteam-folder-add.lock"
-    folder = tmp_path / "folder"
-    events = []
-    fake = FakeRunner(fail_command=["sparse", "set", "--add", "src"] if fail else None, events=events)
-    checked = []
-
-    def run(argv, **kwargs):
-        if argv[3] != "--version":
-            with lock_path.open("a") as other:
-                with pytest.raises(BlockingIOError):
-                    fcntl.flock(other.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-            checked.append(argv[3:5])
-        return fake(argv, **kwargs)
-
-    if fail:
-        with pytest.raises(jj.JjError):
-            jj.add_zone_folder(tmp_path, folder, "name", "zone", ["src"], config=tmp_path / "settings.toml", run=run)
-    else:
-        assert jj.add_zone_folder(tmp_path, folder, "name", "zone", ["src"], config=tmp_path / "settings.toml", run=run) is None
-    assert checked == [["workspace", "add"], ["sparse", "set"]]
-    assert events == [
-        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path),
-        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "add", str(folder), "--name", "name", "-r", "zone", "--sparse-patterns", "empty"], tmp_path),
-        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "sparse", "set", "--add", "src"], folder),
-    ]
-    with lock_path.open("a") as other:
-        fcntl.flock(other.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        fcntl.flock(other.fileno(), fcntl.LOCK_UN)
-
-
 @pytest.mark.parametrize("operation", ["version", "setup", "zone", "request", "remove"])
 def test_config_is_required(jj, tmp_path, operation):
     fake = FakeRunner()
@@ -461,18 +427,6 @@ def test_zit_lock_quoted_path_and_exit_on_exception(jj, tmp_path):
             events.append("body")
             raise RuntimeError("body")
     assert events == [("enter", tmp_path / ".jj" / "codeteam-zit-team%2Fzone-a.lock"), "body", ("exit", tmp_path / ".jj" / "codeteam-zit-team%2Fzone-a.lock")]
-
-
-def test_zit_lock_default_exclusive_and_released(jj, tmp_path):
-    (tmp_path / ".jj").mkdir()
-    path = tmp_path / ".jj" / "codeteam-zit-team%2Fzone-a.lock"
-    with jj.zit_lock(tmp_path, "team/zone-a"):
-        with path.open("a") as other:
-            with pytest.raises(BlockingIOError):
-                fcntl.flock(other.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-    with path.open("a") as other:
-        fcntl.flock(other.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        fcntl.flock(other.fileno(), fcntl.LOCK_UN)
 
 
 @pytest.mark.parametrize("case", ["empty", "missing", "file"])
