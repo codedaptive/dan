@@ -22,6 +22,7 @@ admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, wh
   codeteam-land MANIFEST land-hold WO | land-next WO
   codeteam-land MANIFEST revert WO               revert a landed work order, as a landing of its own
   codeteam-land MANIFEST install-hook            the reference-transaction hook guarding landing, integration and base
+  codeteam-land MANIFEST accept-positions        [land] v55: record integration's and base's current tips as the guarded ones
 
 Exit codes: 0 done; 1 command failure; 2 conflict or argument error; 3 check failed or hung; 5 refused.
 State: git refs (wo/<zone>/<wo>, refs/landed/<wo>), <root>/land/{queue,reviews,wo}/, landed.log.
@@ -65,6 +66,9 @@ LAND_TOOL_ENV = "CODETEAM_LAND_TOOL"
 WARM_DIRS = ("cargo-target", "target", ".build", "node_modules")
 CONFLICT, GATE, REFUSED = 2, 3, 5
 NOT_MOVED = "not moved to v5.4: run migrate-v54"
+# Under [land] v55, files in the team's land/ folder: the recorded tips of integration and base, and the stop marker.
+POSITIONS_FILE = "v55-positions.json"
+STOPPED_FILE = "v55-stopped.json"
 
 
 def die(msg, code=REFUSED):
@@ -151,6 +155,8 @@ class Team:
         name = self.manifest.stem
         self.root = Path(os.path.expanduser(m.get("worktree_root") or f"~/devlop/team-{name}")).resolve()
         self.cfg = m.get("land", {})
+        # Only a TOML boolean true turns the v5.5 position guard on; a string or a number leaves it off.
+        self.v55 = self.cfg.get("v55") is True
         self.landing = self.integration if self.lab else self.c("landing", "landing")
         self.dir = self.root / "land"
         for d in ("queue", "reviews", "wo") if create else ():
@@ -1166,6 +1172,80 @@ def integration_holders(team):
     return paths
 
 
+# ---------------------------------------------------------------- v5.5 guarded positions
+# jj runs no git hooks, so the reference-transaction hook cannot stop a jj move of integration or base (S-1). Under
+# [land] v55 this tool is their only mover: each move it makes is recorded, and every landing first checks that both
+# refs are still where the record says.
+
+def v55_refs(team: Team) -> list[str]:
+    """The refs the v5.5 guard checks: integration and base (one ref on a lab team, where they are the same)."""
+    return list(dict.fromkeys([f"refs/heads/{team.integration}", f"refs/heads/{team.m.get('base', 'main')}"]))
+
+
+def current_positions(team: Team) -> dict[str, str]:
+    """Each guarded ref's full sha now; a missing ref reads as the empty string."""
+    return {ref: git(team.repo, "rev-parse", "-q", "--verify", ref, check=False).stdout.strip()
+            for ref in v55_refs(team)}
+
+
+def record_positions(team: Team, moved: dict[str, str], by: str) -> None:
+    """Record where this tool just put guarded refs. A failure is reported, never raised: the record then disagrees
+    with the refs and the next landing check stops the queue."""
+    if not team.v55:
+        return
+    guarded = v55_refs(team)
+    moved = {ref: sha for ref, sha in moved.items() if ref in guarded}
+    if not moved:
+        return
+    path = team.dir / POSITIONS_FILE
+    try:
+        refs = json.loads(path.read_text())["refs"] if path.exists() else current_positions(team)
+        save_record(path, {"refs": refs | moved, "time": now(), "by": by})
+    except (OSError, json.JSONDecodeError) as e:
+        print(f"v55 positions not recorded after {by}: {e}; the next landing check stops the queue", file=sys.stderr)
+
+
+def positions_hold(team: Team) -> bool:
+    """True when integration or base is not where this tool last put it: the queue stops and lands nothing. The
+    orchestrator is told once per stop; putting the refs back or accept-positions clears it."""
+    if not team.v55:
+        return False
+    path, stopped = team.dir / POSITIONS_FILE, team.dir / STOPPED_FILE
+    current = current_positions(team)
+    if not path.exists():
+        save_record(path, {"refs": current, "time": now(), "by": "queue-run first run"})
+        return False
+    try:
+        recorded = json.loads(path.read_text())["refs"]
+    except (OSError, ValueError, KeyError, TypeError):
+        recorded = {}                   # unreadable: a mismatch, so the queue stops and accept-positions rewrites it
+    if all(sha == recorded.get(ref) for ref, sha in current.items()):
+        stopped.unlink(missing_ok=True)
+        return False
+    if stopped.exists():
+        return True
+    moves = "; ".join(f"{ref} is at {sha or 'nothing'}, recorded {recorded.get(ref) or 'nothing'}"
+                      for ref, sha in current.items())
+    team.notify(team.c("orchestrator", "orc"), "REQUEST",
+                f"v55 guard: {moves}. A ref moved outside codeteam-land, so the landing queue is stopped and lands "
+                f"nothing until the refs are back at their recorded positions or the orchestrator runs "
+                f"`codeteam-land {team.manifest} accept-positions`.")
+    save_record(stopped, {"time": now(), "current": current, "recorded": recorded})
+    print(f"v55 guard: landing queue stopped: {moves}", file=sys.stderr)
+    return True
+
+
+def cmd_accept_positions(team, a):
+    if not team.v55:
+        die("[land] v55 is off: there are no guarded positions to accept")
+    with Lock(team):
+        current = current_positions(team)
+        save_record(team.dir / POSITIONS_FILE, {"refs": current, "time": now(), "by": "accept-positions"})
+        (team.dir / STOPPED_FILE).unlink(missing_ok=True)
+    for ref, sha in current.items():
+        print(f"{ref} {sha or '(missing)'}")
+
+
 def move_landing(team: Team, tip: str, old: str) -> bool:
     """Compare-and-move landing; a lab's checked-out base uses a fast-forward merge."""
     env = dict(os.environ, **{LAND_TOOL_ENV: "1"})
@@ -1175,7 +1255,9 @@ def move_landing(team: Team, tip: str, old: str) -> bool:
         result = git(team.repo, "update-ref", f"refs/heads/{team.landing}", tip, old, check=False, env=env)
     if result.returncode:
         print(f"{team.landing} did not move: {result.stderr.strip()}; the entry stays queued", file=sys.stderr)
-    return result.returncode == 0
+        return False
+    record_positions(team, {f"refs/heads/{team.landing}": tip}, "land")
+    return True
 
 
 def prepare(team, tree):
@@ -2938,10 +3020,13 @@ def queue_maintenance(team: Team, once: bool, last_house: float, last_clean: flo
 
 
 def advance_queue(team: Team) -> bool:
-    """Land at most one ready entry under Lock, retaining its identity for the runner's restart notice."""
+    """Land at most one ready entry under Lock, retaining its identity for the runner's restart notice. Lands nothing
+    while a restart is pending or, under [land] v55, while integration or base is off its recorded position."""
     prune_queue(team)
     with Lock(team):
         if (team.dir / "restart" / "queue-run.json").exists():
+            return False
+        if positions_hold(team):
             return False
         ready = next((p for p in entries(team) if not (e := json.loads(p.read_text())).get("hold")
                       and e.get("review") == "land"), None)
@@ -2991,6 +3076,8 @@ def cmd_land_one(team, a):
     if v54_unmoved(team):
         die(NOT_MOVED)
     with Lock(team):
+        if positions_hold(team):
+            die("the v55 guard holds the queue: integration or base is off its recorded position")
         prune_queue(team)
         p = entry_path(team, a.wo) or die(f"{a.wo} is not queued")
         res = land_entry(team, p)
@@ -3747,6 +3834,7 @@ def finish_promotion(team: Team, record: dict) -> None:
         if result.returncode:
             raise PromotionRefused(f"the base checkout {team.repo} could not move to {C[:10]}: "
                                    f"{(result.stderr or result.stdout).strip()[-400:]}")
+        record_positions(team, {f"refs/heads/{base}": C}, "promote")
     sync_integration(team)
     team.log({"time": now(), "promote": C, "to": base})
     promoted_notices(team, old, C)
@@ -3768,6 +3856,7 @@ def sync_integration(team: Team) -> bool:
                  env=dict(os.environ, **{LAND_TOOL_ENV: "1"}))
     if result.returncode:
         raise PromotionRefused(f"could not sync {team.integration} to base: {result.stderr.strip()}")
+    record_positions(team, {f"refs/heads/{team.integration}": base}, "sync-integration")
     return True
 
 
@@ -4137,6 +4226,7 @@ def migrate_v54_steps(team: Team, path: Path, record: dict) -> None:
             git(team.repo, "update-ref", f"refs/heads/{team.integration}", base, old, env=env)
         finally:
             adopt.unlink(missing_ok=True)
+        record_positions(team, {f"refs/heads/{team.integration}": base}, "migrate-v54")
     move_done(path, record, "integration")
     if not any(row.get("move") for row in read_recheck(team)):
         with (team.dir / "recheck.jsonl").open("a") as file:
@@ -4348,6 +4438,7 @@ def cmd_migrate(team, a):
             git(team.repo, "update-ref", f"refs/heads/{team.integration}", ex_tip)
         finally:
             (common / "codeteam-adopt").unlink(missing_ok=True)
+        record_positions(team, {f"refs/heads/{team.integration}": ex_tip}, "migrate-adopt")
         if not a.force_unchecked and not known:
             with open(team.dir / "green", "a") as f:
                 f.write(ex_tip + "\n")
@@ -4655,6 +4746,7 @@ def main(argv):
     p.add_argument("--reason", default=None)
     p = sp.add_parser("revert"); p.add_argument("wo")
     sp.add_parser("install-hook")
+    sp.add_parser("accept-positions")
     sp.add_parser("alpha-install")
     p = sp.add_parser("alpha-bisect"); p.add_argument("hash")
     p = sp.add_parser("promote"); p.add_argument("hash", nargs="?")
@@ -4674,7 +4766,8 @@ def main(argv):
      "finding": cmd_finding, "findings": cmd_findings, "finding-drop": cmd_finding_drop, "reviewed": cmd_reviewed,
      "first-time": cmd_first_time, "layers": cmd_layers,
      "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire,
-     "revert": cmd_revert, "install-hook": cmd_install_hook, "alpha-install": cmd_alpha_install,
+     "revert": cmd_revert, "install-hook": cmd_install_hook, "accept-positions": cmd_accept_positions,
+     "alpha-install": cmd_alpha_install,
      "alpha-bisect": cmd_alpha_bisect,
      "validate-run": cmd_validate_run, "promote": cmd_promote, "migrate": cmd_migrate, "service": cmd_service,
      "validate-suite": cmd_validate_suite, "migrate-v54": cmd_migrate_v54}[a.cmd](team, a)
