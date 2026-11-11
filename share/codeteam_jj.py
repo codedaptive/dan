@@ -328,7 +328,7 @@ def rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None) -> S
         if not _log(zone_folder, f"{squash_id}..{zone}", _LIST_COMMITS, config, run).strip():
             raise JjError(f"zone {zone} has nothing to fold into {squash_id}")
         # The squash keeps its change ID, so the S-2 record stays right; the zone bookmark and the folder's @
-        # follow onto it and an unsaved edit in the folder is kept (jj-land-publish-hand1.log:148-152).
+        # follow onto it and an unsaved edit in the folder is kept (jj-land-publish-hand1.log:148-152, :177-180).
         _jj(["squash", "--from", f"{squash_id}..{zone}", "--into", squash_id, "-u"], zone_folder, config, run)
         _jj(["bookmark", "set", zone, "-r", squash_id], zone_folder, config, run)
         if _log(zone_folder, "@-", 'change_id ++ "\\n"', config, run).strip() != squash_id:

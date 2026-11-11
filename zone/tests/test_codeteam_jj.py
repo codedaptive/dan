@@ -818,11 +818,11 @@ def test_land_publish_union_empty(jj, tmp_path):
 
 def test_land_publish_union_order(jj, tmp_path):
     fake = FakeRunner(responses={
-        ("check-attr", "-z", "merge", "--", "DECISIONS.md", "shared.txt", "sub dir/x_CHANGELOG.md"):
-            (0, "DECISIONS.md\0merge\0union\0shared.txt\0merge\0unspecified\0sub dir/x_CHANGELOG.md\0merge\0union\0", ""),
+        ("check-attr", "-z", "merge", "--", "sub dir/x_CHANGELOG.md", "DECISIONS.md", "shared.txt"):
+            (0, "sub dir/x_CHANGELOG.md\0merge\0union\0DECISIONS.md\0merge\0union\0shared.txt\0merge\0unspecified\0", ""),
     })
-    assert jj.union_paths(tmp_path, ["DECISIONS.md", "shared.txt", "sub dir/x_CHANGELOG.md"], config=tmp_path / "settings.toml", run=fake) == ("DECISIONS.md", "sub dir/x_CHANGELOG.md")
-    assert fake.events == [git_event(tmp_path, "check-attr", "-z", "merge", "--", "DECISIONS.md", "shared.txt", "sub dir/x_CHANGELOG.md")]
+    assert jj.union_paths(tmp_path, ["sub dir/x_CHANGELOG.md", "DECISIONS.md", "shared.txt"], config=tmp_path / "settings.toml", run=fake) == ("sub dir/x_CHANGELOG.md", "DECISIONS.md")
+    assert fake.events == [git_event(tmp_path, "check-attr", "-z", "merge", "--", "sub dir/x_CHANGELOG.md", "DECISIONS.md", "shared.txt")]
 
 
 @pytest.mark.parametrize("output", ["DECISIONS.md\0merge\0", "DECISIONS.md\0other\0union\0", "DECISIONS.md\0merge\0union"])
@@ -927,6 +927,24 @@ def test_land_publish_rework_requires_repo(jj, tmp_path):
         jj.rework(tmp_path, tmp_path / "zone", "main", "zone-a", config=tmp_path / "settings.toml", run=fake)
     assert str(caught.value) == f"no jj repository at {tmp_path}"
     assert fake.events == []
+
+
+def test_land_publish_land_unreadable_conflict_abandons(jj, tmp_path):
+    folder = tmp_path / "integration"
+    fake = FakeRunner(responses={
+        ("new", "integration", "squash", "--no-edit", "-m", "land b"): (0, "", "Created new commit vzmymmuw a08b4c79 (conflict) (empty) land b\n"),
+        ("log", "--no-graph", "-r", "vzmymmuw", "-T", 'if(conflict, "conflicted", "clean") ++ "\\n"'): (0, "conflicted\n", ""),
+        ("resolve", "--list", "-r", "vzmymmuw"): (0, "DECISIONS.md\n", ""),
+    })
+    with pytest.raises(jj.JjError):
+        jj.land(tmp_path, folder, "integration", "squash", "land b", config=tmp_path / "settings.toml", run=fake)
+    assert fake.events == [
+        jj_event(folder, "--version"),
+        jj_event(folder, "new", "integration", "squash", "--no-edit", "-m", "land b"),
+        jj_event(folder, "log", "--no-graph", "-r", "vzmymmuw", "-T", 'if(conflict, "conflicted", "clean") ++ "\\n"'),
+        jj_event(folder, "resolve", "--list", "-r", "vzmymmuw"),
+        jj_event(folder, "abandon", "vzmymmuw"),
+    ]
 
 
 @pytest.mark.parametrize("case", ["clean", "resolved", "left", "nonunion", "deletion", "error"])
