@@ -65,6 +65,9 @@ def fixture(v55=True, land_extra='', lane_owns='["app", "extras/*.txt", "missing
                 if argv[3:] == ["git", "init", "--colocate"]:
                     (Path(cwd) / ".jj").mkdir()
                 if argv[3:5] == ["workspace", "add"]:
+                    # Real jj 0.47.1 makes the workspace folder but not its parent: "Cannot access <folder>", exit 1.
+                    if not Path(argv[5]).parent.is_dir():
+                        return SimpleNamespace(returncode=1, stdout="", stderr=f"Error: Cannot access {argv[5]}")
                     (Path(argv[5]) / ".jj").mkdir(parents=True)
                 return SimpleNamespace(returncode=0, stdout="jj 0.47.1\n" if argv[3:] == ["--version"] else "", stderr="")
 
@@ -251,6 +254,43 @@ def test_folder_remove_refuses_untracked_changes():
     with fixture() as (team, calls):
         rec = folder_record(team)
         (Path(rec["tree"]) / "untracked").write_text("work")
+        refuse(lambda: remove(team))
+        assert calls == [] and team.wo_file("w").exists()
+
+
+def sparse_record(team):
+    """A request folder holding only app/: git sees every file outside the sparse set as deleted (jj 0.47.1)."""
+    rec = folder_record(team)
+    rec["paths"] = ["app"]
+    team.save_wo(rec)
+    for name in ("lib/l.txt", "extras/a.txt", "extras/b.txt", "README.md"):
+        (Path(rec["tree"]) / name).unlink()
+    return rec
+
+
+def test_folder_remove_ignores_files_outside_the_sparse_paths():
+    with fixture() as (team, calls):
+        sparse_record(team)
+        remove(team)
+        assert any(argv[3:] == ["workspace", "remove", "rwt-w"] for argv, _, _, _ in calls)
+        assert not team.wo_file("w").exists()
+
+
+def test_folder_remove_refuses_a_change_inside_the_sparse_paths():
+    with fixture() as (team, calls):
+        rec = sparse_record(team)
+        (Path(rec["tree"]) / "app" / "a.txt").write_text("work\n")
+        refuse(lambda: remove(team))
+        assert calls == [] and team.wo_file("w").exists()
+
+
+def test_folder_remove_refuses_when_the_only_change_is_the_first_status_line():
+    # The porcelain line " M app/a.txt" starts with a space; it must be read unstripped.
+    with fixture() as (team, calls):
+        rec = folder_record(team)
+        rec["paths"] = ["app"]
+        team.save_wo(rec)
+        (Path(rec["tree"]) / "app" / "a.txt").write_text("work\n")
         refuse(lambda: remove(team))
         assert calls == [] and team.wo_file("w").exists()
 

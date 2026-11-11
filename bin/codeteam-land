@@ -707,6 +707,7 @@ def ensure_zone_folder(team: Team, zone: str, cfg: Path) -> tuple[Path, str]:
         git(team.repo, "branch", bookmark, team.m.get("base", "main"))
     folder = team.root / "zwt" / zone
     if not folder.exists():
+        folder.parent.mkdir(parents=True, exist_ok=True)      # jj makes the workspace folder, never its parent
         codeteam_jj.add_zone_folder(team.repo, folder, f"zwt-{zone}", bookmark, zone_folder_paths(team, zone),
                                     config=cfg)
     return folder, bookmark
@@ -718,6 +719,7 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Pa
     ensure_jj_repo(team, cfg)
     zone_folder, bookmark = ensure_zone_folder(team, zone, cfg)
     path = team.root / "wo" / zone / wo
+    path.parent.mkdir(parents=True, exist_ok=True)            # jj makes the workspace folder, never its parent
     root_links(team, path)
     paths = paths or zone_folder_paths(team, zone)
     codeteam_jj.add_request_folder(team.repo, zone_folder, path, f"rwt-{wo}", bookmark, paths, config=cfg)
@@ -736,6 +738,11 @@ def refuse_request_folder(rec: dict, what: str) -> None:
         die(f"{rec['wo']} is a v5.5 request folder: {what}")
 
 
+def in_sparse(path: str, paths: list[str]) -> bool:
+    """Whether a repo path lies inside a folder's sparse paths ("." is the whole tree)."""
+    return any(p in (".", "") or path == p or path.startswith(p.rstrip("/") + "/") for p in paths)
+
+
 def cmd_folder_remove(team, a):
     """Remove a request folder through jj and keep its record as <wo>.retired.json. Refused while queued, and for a
     missing folder or one with changes unless --force."""
@@ -751,7 +758,11 @@ def cmd_folder_remove(team, a):
         if not a.force:
             die(f"{a.wo}: no folder at {tree}; --force removes the workspace and the record")
     elif not a.force:
-        dirty = out(tree, "status", "--porcelain", "--untracked-files=normal")   # a new file never added is work too
+        # A new file never added is work too. Git sees every file outside the folder's sparse paths as deleted, so
+        # only changes inside them count. Unstripped: a porcelain line starts with its two status columns.
+        status = git(tree, "status", "--porcelain", "--untracked-files=normal").stdout
+        dirty = "\n".join(line for line in status.splitlines()
+                          if in_sparse(line[3:].split(" -> ")[-1].strip('"'), rec.get("paths") or ["."]))
         if dirty:
             die(f"{a.wo}: uncommitted changes in {tree}; --force drops them:\n{dirty[:800]}")
     cfg = jj_config(team)
