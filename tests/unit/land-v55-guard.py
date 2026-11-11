@@ -359,6 +359,37 @@ def test_migrate_adopt_moves_and_records_integration_under_the_land_lock():
         assert lock_held == [True]
 
 
+def test_migrate_adopt_refuses_if_integration_moves_before_update():
+    with fixture() as (team, first, second):
+        path = write_positions(team, {INTEGRATION: second, BASE: second})
+        before = path.read_bytes()
+        exchange = child_of(team.repo, second)
+        moved = git(team.repo, "commit-tree", f"{second}^{{tree}}", "-p", second, "-m", "mover")
+        git(team.repo, "branch", "exchange", exchange)
+        common = Path(git(team.repo, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+        args = SimpleNamespace(step="adopt", force_unchecked=True, known_failing=None, reason="test")
+        real_git = cl.git
+        did_move = False
+
+        def move_during_tree_read(cwd, *git_args, **kwargs):
+            nonlocal did_move
+            if not did_move and any(arg.endswith("^{tree}") for arg in git_args):
+                did_move = True
+                real_git(team.repo, "update-ref", INTEGRATION, moved)
+            return real_git(cwd, *git_args, **kwargs)
+
+        with patch.object(cl, "v2_layout", return_value=("exchange", "", {"integration": []}, [])), \
+                patch.dict(os.environ, {"CODETEAM_LAND_DRYRUN": "1"}), \
+                patch.object(cl, "git", side_effect=move_during_tree_read):
+            with pytest.raises(SystemExit) as exc:
+                cl.cmd_migrate(team, args)
+        assert exc.value.code != 0
+        assert did_move
+        assert git(team.repo, "rev-parse", INTEGRATION) == moved
+        assert path.read_bytes() == before
+        assert not (common / "codeteam-adopt").exists()
+
+
 def test_lab_move_landing_records_base_at_new_tip():
     with fixture(extra_manifest='mode = "lab"\n') as (team, first, second):
         assert cl.v55_refs(team) == [BASE]

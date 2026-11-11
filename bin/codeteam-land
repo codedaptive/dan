@@ -4609,28 +4609,33 @@ def cmd_migrate(team, a):
                     + ("; --known-failing must name every failing zone" if allowed else "") + "; it is not adopted")
             known = failing                          # Bob's named exception: adopted red, never marked green
         base_ref = team.m.get("base", "main")
-        behind = list(dict.fromkeys(out(team.repo, "rev-list", "--no-merges", f"{ex}..{team.integration}").split() +
-                                    out(team.repo, "rev-list", "--no-merges", f"{ex}..{base_ref}").split()))
-        ex_tree = out(team.repo, "rev-parse", f"{ex}^{{tree}}")
-
-        def already_on_exchange(c):   # merging it into exchange changes nothing
-            r = git(team.repo, "merge-tree", "--write-tree", ex, c, check=False)
-            return r.returncode == 0 and r.stdout.split()[0] == ex_tree
-        lost = [c for c in behind if not already_on_exchange(c)]
-        if lost:
-            die(f"integration or {base_ref} has {len(lost)} commit(s) exchange lacks; adopting would drop them:\n  " +
-                "\n  ".join(out(team.repo, "log", "-1", "--format=%h %s", c) for c in lost) +
-                f"\nPut them on {ex} first (cherry-pick in the exchange worktree), then check and adopt.")
-        if kinds["integration"]:
-            die("integration is checked out in " + ", ".join(w["path"] for w in kinds["integration"]) +
-                ": retire that worktree first (migrate retire --only integration)")
-        # The move and its record share one lock so the queue's guard check never sees integration moved unrecorded.
+        # The check, the move and its record share one lock so no tool move lands between them and the queue's guard
+        # never sees integration moved unrecorded; the swap below refuses a move by anything that ignores the lock (jj).
         with Lock(team):
+            old = out(team.repo, "rev-parse", f"refs/heads/{team.integration}")
+            behind = list(dict.fromkeys(out(team.repo, "rev-list", "--no-merges", f"{ex_tip}..{old}").split() +
+                                        out(team.repo, "rev-list", "--no-merges", f"{ex_tip}..{base_ref}").split()))
+            ex_tree = out(team.repo, "rev-parse", f"{ex_tip}^{{tree}}")
+
+            def already_on_exchange(c):   # merging it into exchange's checked tip changes nothing
+                r = git(team.repo, "merge-tree", "--write-tree", ex_tip, c, check=False)
+                return r.returncode == 0 and r.stdout.split()[0] == ex_tree
+            lost = [c for c in behind if not already_on_exchange(c)]
+            if lost:
+                die(f"integration or {base_ref} has {len(lost)} commit(s) exchange lacks; adopting would drop them:\n  " +
+                    "\n  ".join(out(team.repo, "log", "-1", "--format=%h %s", c) for c in lost) +
+                    f"\nPut them on {ex} first (cherry-pick in the exchange worktree), then check and adopt.")
+            if kinds["integration"]:
+                die("integration is checked out in " + ", ".join(w["path"] for w in kinds["integration"]) +
+                    ": retire that worktree first (migrate retire --only integration)")
             (common / "codeteam-adopt").write_text(ex_tip + "\n")
             try:
-                git(team.repo, "update-ref", f"refs/heads/{team.integration}", ex_tip)
+                swapped = git(team.repo, "update-ref", f"refs/heads/{team.integration}", ex_tip, old, check=False)
             finally:
                 (common / "codeteam-adopt").unlink(missing_ok=True)
+            if swapped.returncode:
+                die(f"integration moved off its checked tip {old[:10]} during adopt; nothing was adopted: "
+                    f"{swapped.stderr.strip()[:400]}")
             record_positions(team, {f"refs/heads/{team.integration}": ex_tip}, "migrate-adopt")
         if not a.force_unchecked and not known:
             with open(team.dir / "green", "a") as f:
