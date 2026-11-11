@@ -5,6 +5,7 @@ whose landing was later rewritten, a fix tree that merged landing, and an ordina
 import importlib.machinery
 import importlib.util
 import os
+import shlex
 import subprocess
 import tempfile
 from pathlib import Path
@@ -66,6 +67,14 @@ def test_a_tree_cut_before_the_move_counts_only_its_own_commit_after_landing_is_
         assert cl.own_base(team, tree) == old_tip
         assert cl.review_range(team, own, []) == [own]
         assert cl.changed_files(tree, cl.own_base(team, tree)) == ["A/a"]
+        # The command the reviewer is sent lists the same commits as the recorded range (codeteam-jj #3840).
+        row = {"wo": "wo/A/w", "zone": "A", "feature": "f", "tip": own, "recipient": "Kong", "seen": {}}
+        text = cl.stage3_request(team, [row])
+        command = text.split("feature f): ", 1)[1].split("; codeteam-land", 1)[0]
+        assert "refs/archive/landing-before-rewrite" in command, command
+        listed = subprocess.run(shlex.split(command.replace(" -p ", " --format=%H ", 1)), env=ENV, check=True,
+                                capture_output=True, text=True).stdout.split()
+        assert listed == [own], listed
 
 
 def test_a_fix_tree_that_merged_landing_counts_only_its_fix():

@@ -25,11 +25,9 @@ LOG = ("   Compiling ariamcpkit\n"
 TEAM = SimpleNamespace()
 
 
-def rows(res, log, local=False, findings=()):
-    """The fake ssh runs the command it is given in a local shell, with HOME at a folder holding the log, so the
+def shell_ssh(log, calls):
+    """A fake ssh that runs the command it is given in a local shell, with HOME at a folder holding the log, so the
     remote grep and tail are exercised as written (Kong, codeteam-jj, on a58d280)."""
-    calls = []
-
     def fake_ssh(a, cmd, timeout=None, input=None):
         calls.append(cmd)
         with tempfile.TemporaryDirectory() as home:
@@ -39,7 +37,12 @@ def rows(res, log, local=False, findings=()):
             r = subprocess.run(["/bin/sh", "-c", cmd], capture_output=True, text=True, timeout=timeout,
                                env=dict(os.environ, HOME=home))
         return SimpleNamespace(returncode=r.returncode, stdout=r.stdout, stderr=r.stderr)
-    with patch.object(cl, "ssh", fake_ssh), patch.object(cl, "all_findings", return_value=list(findings)):
+    return fake_ssh
+
+
+def rows(res, log, local=False, findings=()):
+    calls = []
+    with patch.object(cl, "ssh", shell_ssh(log, calls)), patch.object(cl, "all_findings", return_value=list(findings)):
         out = cl.validation_test_rows(TEAM, {"local": local}, "c" * 40, res)
     return out, calls
 

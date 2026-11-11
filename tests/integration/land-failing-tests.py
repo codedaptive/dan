@@ -1,17 +1,20 @@
 #!/opt/homebrew/bin/python3 -u
 """Stage 6 cases that run the remote grep and tail through a real /bin/sh over a log in a temp folder, so they are
-integration tests. ssh and findings are faked; nothing reaches a machine. The harness (`rows`, `LOG`) is the unit
-file's, loaded here."""
+integration tests. ssh and findings are faked; nothing reaches a machine. The harness (`cl`, `rows`, `shell_ssh`,
+`LOG`) is the unit file's, loaded here."""
 import importlib.machinery
 import importlib.util
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 loader = importlib.machinery.SourceFileLoader("land_failing_unit", str(ROOT / "tests" / "unit" / "land-failing-tests.py"))
 spec = importlib.util.spec_from_loader(loader.name, loader)
 unit = importlib.util.module_from_spec(spec)
 loader.exec_module(unit)
+cl = unit.cl
 rows = unit.rows
+shell_ssh = unit.shell_ssh
 LOG = unit.LOG
 
 
@@ -28,9 +31,11 @@ def test_failing_tests_alone_still_reach_the_suite_row():
 
 
 def test_only_failure_lines_come_back_from_the_remote_read():
-    out, _ = rows({"result": "fail", "tail": ""}, LOG + "noise FAILED here\n")
-    assert [t["name"] for t in out] == ["AriaMcpKit", "GeniusLocusKit"], out
-    assert out[0]["failing"] == ["dreaming::dreaming_pump_emits_think_events", "intake::encode_intake_parity"]
+    with patch.object(cl, "ssh", shell_ssh(LOG + "error: 2 tests FAILED in this run\n", [])):
+        got = cl.remote_failure_lines({}, "c" * 40)
+    assert got.splitlines() == ["test dreaming::dreaming_pump_emits_think_events ... FAILED",
+                                "test intake::encode_intake_parity ... FAILED",
+                                "FAILED ZONES: AriaMcpKit GeniusLocusKit"], got
 
 
 if __name__ == "__main__":
