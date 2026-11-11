@@ -475,7 +475,7 @@ def test_squash_joins_real_jj_history_zone_workspace_and_single_outstanding_reco
     assert state.read_text() == result.change_id + "\n"
     assert (zone / "zone/src/later.py").read_text() == "LATER = 'keep while squash is out'\n"
     assert box.commit_id("main@origin") == box.seed
-    assert (request / "zone/src/widget.py").is_file()
+    assert (request / "zone/src/widget.py").read_text() == "VALUE = 'seed'\n"
 
 
 def test_show_and_unchanged_since_join_real_jj_change_identity_and_edited_diff(zone_and_request):
