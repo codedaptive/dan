@@ -461,6 +461,196 @@ def jj_event(cwd, *args):
     return call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', *args], cwd)
 
 
+@pytest.fixture
+def public_call_events(jj, monkeypatch):
+    events = []
+    monkeypatch.setattr(jj, "_exclusive", fake_lock(events))
+
+    def no_flock(*args):
+        raise AssertionError("public call attempted a real flock")
+
+    monkeypatch.setattr(jj.fcntl, "flock", no_flock)
+    return events
+
+
+def test_squash_out_missing_record(jj, tmp_path, public_call_events):
+    (tmp_path / ".jj").mkdir()
+    folder = tmp_path / "zone"
+    result = jj.squash_out(tmp_path, folder, "origin", "zone-a", config=tmp_path / "settings.toml", run=FakeRunner(events=public_call_events))
+    assert result is None
+    assert public_call_events == [jj_event(folder, "--version")]
+
+
+def test_squash_out_blank_record(jj, tmp_path, public_call_events):
+    (tmp_path / ".jj").mkdir()
+    (tmp_path / ".jj" / "codeteam-squash-zone-a").write_text(" \n\t")
+    folder = tmp_path / "zone"
+    result = jj.squash_out(tmp_path, folder, "origin", "zone-a", config=tmp_path / "settings.toml", run=FakeRunner(events=public_call_events))
+    assert result is None
+    assert public_call_events == [jj_event(folder, "--version")]
+
+
+def test_squash_out_returns_recorded_id_when_outstanding(jj, tmp_path, public_call_events):
+    (tmp_path / ".jj").mkdir()
+    (tmp_path / ".jj" / "codeteam-squash-zone-a").write_text("  wuoxstorfull \n")
+    folder = tmp_path / "zone"
+    fake = FakeRunner(events=public_call_events, responses={
+        ("log", "--no-graph", "-r", "present(wuoxstorfull) ~ ::origin", "-T", 'change_id ++ "\\n"'): (0, "wuoxstorfull\n", ""),
+    })
+    assert jj.squash_out(tmp_path, folder, "origin", "zone-a", config=tmp_path / "settings.toml", run=fake) == "wuoxstorfull"
+    assert public_call_events == [
+        jj_event(folder, "--version"),
+        jj_event(folder, "log", "--no-graph", "-r", "present(wuoxstorfull) ~ ::origin", "-T", 'change_id ++ "\\n"'),
+    ]
+
+
+@pytest.mark.parametrize("output", ["", " \n\t"])
+def test_squash_out_stale_record(jj, tmp_path, public_call_events, output):
+    (tmp_path / ".jj").mkdir()
+    (tmp_path / ".jj" / "codeteam-squash-zone-a").write_text("wuoxstorfull\n")
+    folder = tmp_path / "zone"
+    fake = FakeRunner(events=public_call_events, responses={
+        ("log", "--no-graph", "-r", "present(wuoxstorfull) ~ ::origin", "-T", 'change_id ++ "\\n"'): (0, output, ""),
+    })
+    assert jj.squash_out(tmp_path, folder, "origin", "zone-a", config=tmp_path / "settings.toml", run=fake) is None
+    assert public_call_events == [
+        jj_event(folder, "--version"),
+        jj_event(folder, "log", "--no-graph", "-r", "present(wuoxstorfull) ~ ::origin", "-T", 'change_id ++ "\\n"'),
+    ]
+
+
+def test_squash_out_quotes_zone_path(jj, tmp_path, public_call_events):
+    (tmp_path / ".jj").mkdir()
+    (tmp_path / ".jj" / "codeteam-squash-zone%2Fzone-a").write_text("recordedchange\n")
+    folder = tmp_path / "zone"
+    fake = FakeRunner(events=public_call_events, responses={
+        ("log", "--no-graph", "-r", "present(recordedchange) ~ ::base", "-T", 'change_id ++ "\\n"'): (0, "some output\n", ""),
+    })
+    assert jj.squash_out(tmp_path, folder, "base", "zone/zone-a", config=tmp_path / "settings.toml", run=fake) == "recordedchange"
+    assert public_call_events == [
+        jj_event(folder, "--version"),
+        jj_event(folder, "log", "--no-graph", "-r", "present(recordedchange) ~ ::base", "-T", 'change_id ++ "\\n"'),
+    ]
+
+
+@pytest.mark.parametrize("origin,zone,repo_case,message", [
+    ("", "", "missing", "an origin revision is required"),
+    ("origin", "", "missing", "a zone name is required"),
+    ("origin", "zone-a", "missing", "no jj repository"),
+    ("origin", "zone-a", "file", "no jj repository"),
+])
+def test_squash_out_validation_before_calls(jj, tmp_path, public_call_events, origin, zone, repo_case, message):
+    if repo_case == "file":
+        (tmp_path / ".jj").touch()
+    with pytest.raises(jj.JjError if message == "no jj repository" else ValueError) as error:
+        jj.squash_out(tmp_path, tmp_path / "zone", origin, zone, config=tmp_path / "settings.toml", run=FakeRunner(events=public_call_events))
+    assert str(error.value) == (f"no jj repository at {tmp_path}" if message == "no jj repository" else message)
+    assert public_call_events == []
+
+
+def test_squash_out_log_failure(jj, tmp_path, public_call_events):
+    (tmp_path / ".jj").mkdir()
+    (tmp_path / ".jj" / "codeteam-squash-zone-a").write_text("wuoxstorfull\n")
+    folder = tmp_path / "zone"
+    fake = FakeRunner(events=public_call_events, fail_command=["log", "--no-graph", "-r", "present(wuoxstorfull) ~ ::origin", "-T", 'change_id ++ "\\n"'])
+    with pytest.raises(jj.JjError) as error:
+        jj.squash_out(tmp_path, folder, "origin", "zone-a", config=tmp_path / "settings.toml", run=fake)
+    assert str(error.value) == "jj log --no-graph exited 7: operation failed"
+    assert public_call_events == [
+        jj_event(folder, "--version"),
+        jj_event(folder, "log", "--no-graph", "-r", "present(wuoxstorfull) ~ ::origin", "-T", 'change_id ++ "\\n"'),
+    ]
+
+
+def test_resolve_revision_returns_two_ids(jj, tmp_path, public_call_events):
+    folder = tmp_path / "folder"
+    fake = FakeRunner(events=public_call_events, responses={
+        ("log", "--no-graph", "-r", "zone-a", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"'): (0, "  aaa111\tbbb222  \n", ""),
+    })
+    assert jj.resolve_revision(folder, "zone-a", config=tmp_path / "settings.toml", run=fake) == ("aaa111", "bbb222")
+    assert public_call_events == [
+        jj_event(folder, "--version"),
+        jj_event(folder, "log", "--no-graph", "-r", "zone-a", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"'),
+    ]
+
+
+@pytest.mark.parametrize("revision,output,message", [
+    ("none()", "", "cannot resolve none() to one change: ''"),
+    ("x", "aaa 111\nbbb 222\n", "cannot resolve x to one change: 'aaa 111\\nbbb 222'"),
+    ("x", "aaa 111 extra\n", "cannot resolve x to one change: 'aaa 111 extra'"),
+    ("x", "aaa\n111\n", "cannot resolve x to one change: 'aaa\\n111'"),
+    ("x", "aaa\n", "cannot resolve x to one change: 'aaa'"),
+])
+def test_resolve_revision_rejects_invalid_output(jj, tmp_path, public_call_events, revision, output, message):
+    fake = FakeRunner(events=public_call_events, responses={
+        ("log", "--no-graph", "-r", revision, "-T", 'change_id ++ " " ++ commit_id ++ "\\n"'): (0, output, ""),
+    })
+    with pytest.raises(jj.JjError) as error:
+        jj.resolve_revision(tmp_path, revision, config=tmp_path / "settings.toml", run=fake)
+    assert str(error.value) == message
+    assert public_call_events == [
+        jj_event(tmp_path, "--version"),
+        jj_event(tmp_path, "log", "--no-graph", "-r", revision, "-T", 'change_id ++ " " ++ commit_id ++ "\\n"'),
+    ]
+
+
+def test_resolve_revision_requires_revision(jj, tmp_path, public_call_events):
+    with pytest.raises(ValueError) as error:
+        jj.resolve_revision(tmp_path, "", config=tmp_path / "settings.toml", run=FakeRunner(events=public_call_events))
+    assert str(error.value) == "a revision is required"
+    assert public_call_events == []
+
+
+def test_resolve_revision_log_failure(jj, tmp_path, public_call_events):
+    fake = FakeRunner(events=public_call_events, fail_command=["log", "--no-graph", "-r", "x", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"'])
+    with pytest.raises(jj.JjError) as error:
+        jj.resolve_revision(tmp_path, "x", config=tmp_path / "settings.toml", run=fake)
+    assert str(error.value) == "jj log --no-graph exited 7: operation failed"
+    assert public_call_events == [
+        jj_event(tmp_path, "--version"),
+        jj_event(tmp_path, "log", "--no-graph", "-r", "x", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"'),
+    ]
+
+
+def test_put_folder_on_creates_new_at_revision(jj, tmp_path, public_call_events):
+    folder = tmp_path / "folder"
+    assert jj.put_folder_on(folder, "target", config=tmp_path / "settings.toml", run=FakeRunner(events=public_call_events)) is None
+    assert public_call_events == [jj_event(folder, "--version"), jj_event(folder, "new", "target")]
+
+
+def test_put_folder_on_requires_revision(jj, tmp_path, public_call_events):
+    with pytest.raises(ValueError) as error:
+        jj.put_folder_on(tmp_path, "", config=tmp_path / "settings.toml", run=FakeRunner(events=public_call_events))
+    assert str(error.value) == "a revision is required"
+    assert public_call_events == []
+
+
+def test_put_folder_on_new_failure(jj, tmp_path, public_call_events):
+    fake = FakeRunner(events=public_call_events, fail_command=["new", "target"])
+    with pytest.raises(jj.JjError) as error:
+        jj.put_folder_on(tmp_path, "target", config=tmp_path / "settings.toml", run=fake)
+    assert str(error.value) == "jj new target exited 7: operation failed"
+    assert public_call_events == [jj_event(tmp_path, "--version"), jj_event(tmp_path, "new", "target")]
+
+
+@pytest.mark.parametrize("operation,message", [
+    ("squash_out", "squash_out() missing 1 required keyword-only argument: 'config'"),
+    ("resolve_revision", "resolve_revision() missing 1 required keyword-only argument: 'config'"),
+    ("put_folder_on", "put_folder_on() missing 1 required keyword-only argument: 'config'"),
+])
+def test_public_calls_require_keyword_config(jj, tmp_path, public_call_events, operation, message):
+    fake = FakeRunner(events=public_call_events)
+    with pytest.raises(TypeError) as error:
+        if operation == "squash_out":
+            jj.squash_out(tmp_path, tmp_path / "zone", "origin", "zone-a", run=fake)
+        elif operation == "resolve_revision":
+            jj.resolve_revision(tmp_path, "revision", run=fake)
+        else:
+            jj.put_folder_on(tmp_path, "revision", run=fake)
+    assert str(error.value) == message
+    assert public_call_events == []
+
+
 def test_join_joined_moves_bookmark_under_lock(jj, tmp_path):
     (tmp_path / ".jj").mkdir()
     folder = tmp_path / "request"
