@@ -419,8 +419,63 @@ def test_write_config_writes_expected_toml_without_jj(jj, tmp_path, monkeypatch)
     assert tomllib.loads(path.read_text()) == {
         "user": {"name": "Alice", "email": "alice@example.invalid"},
         "snapshot": {"auto-update-stale": True, "auto-track": 'glob:"zone/**" | glob:"share/*.py"'},
+        "ui": {"editor": "sh -c 'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1'"},
         "merge-tools": {"union": {"program": "sh", "merge-args": ["-c", 'git merge-file -p --union "$0" "$1" "$2" > "$3"', "$left", "$base", "$right", "$output"], "merge-tool-edits-conflict-markers": False}},
     }
+
+
+def test_write_config_writes_exact_text(jj, tmp_path):
+    path = tmp_path / "written.toml"
+    expected = (
+        '[user]\nname = "Alice"\nemail = "alice@example.invalid"\n\n'
+        '[snapshot]\nauto-update-stale = true\n\n'
+        '[ui]\neditor = "sh -c \'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1\'"\n\n'
+        '[merge-tools.union]\nprogram = "sh"\n'
+        'merge-args = ["-c", \'git merge-file -p --union "$0" "$1" "$2" > "$3"\', "$left", "$base", "$right", "$output"]\n'
+        'merge-tool-edits-conflict-markers = false\n'
+    )
+    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid") is True
+    assert path.read_text() == expected
+
+
+def test_write_config_new_text_is_idempotent(jj, tmp_path):
+    path = tmp_path / "written.toml"
+    expected = (
+        '[user]\nname = "Alice"\nemail = "alice@example.invalid"\n\n'
+        '[snapshot]\nauto-update-stale = true\n\n'
+        '[ui]\neditor = "sh -c \'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1\'"\n\n'
+        '[merge-tools.union]\nprogram = "sh"\n'
+        'merge-args = ["-c", \'git merge-file -p --union "$0" "$1" "$2" > "$3"\', "$left", "$base", "$right", "$output"]\n'
+        'merge-tool-edits-conflict-markers = false\n'
+    )
+    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid") is True
+    assert path.read_text() == expected
+    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid") is False
+    assert path.read_text() == expected
+
+
+def test_write_config_rewrites_old_text_once(jj, tmp_path):
+    path = tmp_path / "written.toml"
+    old_text = (
+        '[user]\nname = "Alice"\nemail = "alice@example.invalid"\n\n'
+        '[snapshot]\nauto-update-stale = true\n\n'
+        '[merge-tools.union]\nprogram = "sh"\n'
+        'merge-args = ["-c", \'git merge-file -p --union "$0" "$1" "$2" > "$3"\', "$left", "$base", "$right", "$output"]\n'
+        'merge-tool-edits-conflict-markers = false\n'
+    )
+    expected = (
+        '[user]\nname = "Alice"\nemail = "alice@example.invalid"\n\n'
+        '[snapshot]\nauto-update-stale = true\n\n'
+        '[ui]\neditor = "sh -c \'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1\'"\n\n'
+        '[merge-tools.union]\nprogram = "sh"\n'
+        'merge-args = ["-c", \'git merge-file -p --union "$0" "$1" "$2" > "$3"\', "$left", "$base", "$right", "$output"]\n'
+        'merge-tool-edits-conflict-markers = false\n'
+    )
+    path.write_text(old_text)
+    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid") is True
+    assert path.read_text() == expected
+    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid") is False
+    assert path.read_text() == expected
 
 
 def test_write_config_empty_auto_track_and_idempotence(jj, tmp_path):
