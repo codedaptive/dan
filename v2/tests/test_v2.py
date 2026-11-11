@@ -669,6 +669,32 @@ class ObservationFreshnessTests(unittest.TestCase):
         self.rt.start(self.team.session("a"), {})
         self.assertEqual([pane for pane, _ in self.herdr.runs], ["new-pane"])
 
+    def test_start_renders_roles_first_when_the_lane_folder_has_no_claude(self):
+        # codeteam-jj #3802/#3803: a folder made by the lane's first message had no .claude, so its session exited.
+        renders = []
+        self.team.t.lane_dir = lambda key: Path(self.d.name) / "workcrews" / key
+        (Path(self.d.name) / "workcrews" / "a").mkdir(parents=True)
+        self.team.render_roles = lambda: renders.append(self.herdr.runs[:])
+        self.rt.start(self.team.session("a"), {})
+        self.assertEqual(renders, [[]])                     # rendered once, before anything ran in the pane
+        self.assertEqual(len(self.herdr.runs), 1)
+
+    def test_start_does_not_render_when_the_lane_folder_has_claude(self):
+        renders = []
+        self.team.t.lane_dir = lambda key: Path(self.d.name) / "workcrews" / key
+        (Path(self.d.name) / "workcrews" / "a" / ".claude").mkdir(parents=True)
+        self.team.render_roles = lambda: renders.append(1)
+        self.rt.start(self.team.session("a"), {})
+        self.assertEqual(renders, [])
+
+    def test_a_render_error_never_stops_the_start(self):
+        self.team.t.lane_dir = lambda key: Path(self.d.name) / "workcrews" / key
+        def broken():
+            raise RuntimeError("template missing")
+        self.team.render_roles = broken
+        self.rt.start(self.team.session("a"), {})
+        self.assertEqual(len(self.herdr.runs), 1)
+
     def test_start_missing_label_raises_without_typing(self):
         from codeteam2.herdr import HerdrError
         def ensure(session, ws):
