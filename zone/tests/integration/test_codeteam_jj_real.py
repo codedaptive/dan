@@ -1,8 +1,9 @@
 """codeteam_jj + real jj/Git: team config, colocated repos and sparse workspaces.
 
-All repositories, remotes, workspaces and JJ_CONFIG files are request-owned
-children of the team's sandbox. The real HOME stays visible so the before/after
-check catches a leak into ~/.config/jj rather than hiding it with a fake home.
+All repositories, remotes, workspaces, JJ_CONFIG files and the XDG_CONFIG_HOME
+folder jj keeps per-repo config in are request-owned children of the team's
+sandbox. The real HOME stays visible so the before/after check catches a leak
+into ~/.config/jj rather than hiding it with a fake home.
 """
 
 from contextlib import contextmanager
@@ -85,6 +86,7 @@ class Sandbox:
     def jj(self, *args, cwd=None):
         # Inspection/setup commands also use the team's file, never config set.
         assert os.environ["JJ_CONFIG"] == str(self.config)
+        assert os.environ["XDG_CONFIG_HOME"] == str(self.config.parent / jj_folders.CONFIG_HOME)
         return self.run([
             JJ, "--no-pager", "--color", "never",
             "--config", 'ui.editor="false"', *args,
@@ -115,7 +117,8 @@ def sandbox(monkeypatch):
         ) as folder:
             box = Sandbox(Path(folder).resolve())
             # Do not inherit a live team's repository/config overrides. HOME is
-            # deliberately untouched; only Git's global config is isolated.
+            # deliberately untouched; only Git's global config and jj's
+            # per-repo config folder are isolated.
             for key in list(os.environ):
                 if key.startswith(("GIT_", "JJ_")):
                     monkeypatch.delenv(key)
@@ -125,6 +128,9 @@ def sandbox(monkeypatch):
             monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
             monkeypatch.setenv("GIT_TERMINAL_PROMPT", "0")
             monkeypatch.setenv("JJ_CONFIG", str(box.config))
+            monkeypatch.setenv(
+                "XDG_CONFIG_HOME", str(box.config.parent / jj_folders.CONFIG_HOME),
+            )
             monkeypatch.setenv("LC_ALL", "C")
             assert jj_folders.write_config(
                 box.config, user_name='Integration "JJ" Tester',

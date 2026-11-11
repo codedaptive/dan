@@ -1,5 +1,8 @@
 """jj steps for branch flow v5.5: the team's repository, its zone and request folders, joins, squashes and their review,
-reworks, landing on integration, publishing the base and the moves of every zone after a publish."""
+reworks, landing on integration, publishing the base and the moves of every zone after a publish.
+
+jj calls run with JJ_CONFIG and XDG_CONFIG_HOME inside the team's folder, so nothing reaches $HOME/.config/jj;
+git calls get JJ_CONFIG only, because git reads XDG_CONFIG_HOME for its own config."""
 
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -20,6 +23,8 @@ MIN_VERSION = (0, 47, 1)
 # waiting on a terminal nobody watches. The value is a TOML string: jj 0.47.1 refuses
 # a bare false, which TOML reads as a boolean.
 NO_EDITOR = ("--config", 'ui.editor="false"')
+# Beside the team's jj config: jj keeps each repository's config in <it>/jj/repos/<id>/ (S-6, team/settled.md).
+CONFIG_HOME = "jj-config-home"
 LOCK_NAME = "codeteam-folder-add.lock"
 # Per-zone files in .jj: the ZIT lock and the change ID of the zone's last squash.
 ZIT_LOCK_PREFIX = "codeteam-zit-"
@@ -35,13 +40,18 @@ class JjError(Exception):
     pass
 
 
-def _run(command, args, cwd, config, run):
+def _run(command, args, cwd, config, run, *, config_home=False):
     config = Path(config)
     if not config.is_file():
         raise JjError(f"no jj config at {config}")
     # jj settings live only in the team's config file, which JJ_CONFIG points to;
     # `jj config set` writes under ~/.config/jj, so no call uses it (R-27, docs/RULINGS.md).
+    # JJ_CONFIG does not cover the per-repository config jj writes on every command, so with
+    # config_home XDG_CONFIG_HOME points at CONFIG_HOME beside the config, made absolute because
+    # calls run in different folders (S-6, team/settled.md).
     env = {**os.environ, "JJ_CONFIG": str(config)}
+    if config_home:
+        env["XDG_CONFIG_HOME"] = str(config.absolute().parent / CONFIG_HOME)
     try:
         result = (run or subprocess.run)([*command, *args], cwd=str(cwd), env=env,
                                          capture_output=True, text=True, stdin=subprocess.DEVNULL)
@@ -58,11 +68,11 @@ def _run(command, args, cwd, config, run):
 
 def _jj(args, cwd, config, run):
     """Run one jj command; every jj call in this module goes through here."""
-    return _run((JJ, *NO_EDITOR), args, cwd, config, run)
+    return _run((JJ, *NO_EDITOR), args, cwd, config, run, config_home=True)
 
 
 def _git(args, cwd, config, run):
-    """Run one git command with the same environment and errors as a jj command."""
+    """Run one git command with JJ_CONFIG set and the same errors as a jj command; XDG_CONFIG_HOME passes through."""
     return _run((GIT,), args, cwd, config, run)
 
 

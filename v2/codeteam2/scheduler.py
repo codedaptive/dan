@@ -1140,13 +1140,18 @@ class Runtime:
 
     def backup_branches(self):
         """Every branch to mirror on GitHub: the lane branches, exchange and integration, and any other
-        branch checked out in one of the team's worktrees (work in progress). Never the base (shipped by
-        the session that owns shipping), other teams' pins, or request leads' worktree-* branches."""
+        branch checked out in one of the team's worktrees (work in progress). Under [land] v55 = true, also
+        every zone/<zone> bookmark branch: the jj folders are detached, so the worktree scan never sees them.
+        Never the base (shipped by the session that owns shipping), other teams' pins, or request leads'
+        worktree-* branches."""
         from .team import v1
         t = self.team.t
         repo = str(t.repo)
         heads = v1.git(repo, "for-each-ref", "--format=%(refname:short)", f"refs/heads/{t.prefix}",
                        check=False).stdout.split()
+        if (t.m.get("land") or {}).get("v55") is True:     # a TOML boolean only, as codeteam-land reads it
+            heads += v1.git(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads/zone/",
+                            check=False).stdout.split()
         heads += [b for b in (t.exchange, t.integration) if b]
         wt = v1.git(repo, "worktree", "list", "--porcelain", check=False).stdout
         heads += [l.split("refs/heads/", 1)[1] for l in wt.splitlines() if l.startswith("branch refs/heads/")]

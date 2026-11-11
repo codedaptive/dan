@@ -23,10 +23,21 @@ STALL_MIN = 60          # a work order tree with work in it, untouched this long
 WAKES = ("STALLED WORK ORDER", "ASLEEP WITH WORK", "IDLE WITH WORK", "DEAD LEAD")   # findings that wake the orchestrator
 
 
+def own_commits(rec, zone, git):
+    """The count of the tree's commits of its own, as git prints it: under v5.5 (record "v55" exactly true) those on
+    HEAD not yet on its zone bookmark (the record's bookmark, else zone/<zone>), so work joined into the zone is not
+    stalled work; a v5.4 record, those since its base ("0" without one)."""
+    if rec.get("v55") is True:
+        return git("rev-list", "--count", f"{rec.get('bookmark') or f'zone/{zone}'}..HEAD").strip()
+    base = rec.get("base") or ""
+    return git("rev-list", "--count", f"{base}..HEAD").strip() if base else "0"
+
+
 def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_min=STALL_MIN):
     """Branch flow v5 (Bob, 2026-11-09: forge sat all day with eventlog's rework untouched since 07:30, its coordinator
     asleep and the orchestrator idle, and nothing said so). One line per open work order that holds work (a commit of
-    its own), is not queued for landing, has not changed for stall_min minutes, and whose
+    its own, as own_commits counts it), is not queued for landing, has not changed for stall_min
+    minutes, and whose
     zone's coordinator is asleep, or idle idle_min minutes, with no mail waiting. The line carries no changing number,
     so it is new once."""
     import json
@@ -51,11 +62,10 @@ def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_m
         def git(*a):
             return subprocess.run(["git", "-C", str(tree), *a], capture_output=True, text=True, timeout=20).stdout
         # Cheap on purpose (this runs inside the loop's tick, over every open tree): two small git calls, never a walk
-        # of the tree. Work = a commit of its own; the time of its last commit is when it last moved (the index file's
-        # time is no measure: any `git status` rewrites it).
+        # of the tree. Work = a commit of its own (own_commits). The time of its last commit is when it last moved
+        # (the index file's time is no measure: any `git status` rewrites it).
         try:
-            base = rec.get("base") or ""
-            own = git("rev-list", "--count", f"{base}..HEAD").strip() if base else "0"
+            own = own_commits(rec, zone, git)
             if own in ("", "0"):
                 continue                    # no commit of its own: held on purpose, or left by a cancelled start
             times = [float(git("log", "-1", "--format=%ct").strip() or 0)]
