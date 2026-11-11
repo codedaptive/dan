@@ -51,6 +51,10 @@ OUT_OF_SPACE = ("no space left on device", "database or disk is full", "out of s
 # Matched case-insensitively on the line itself: lowercasing can change a line's length ('İ' becomes two code
 # points), so offsets found in a lowercased copy would not fit the original.
 OUT_OF_SPACE_RE = _re.compile("|".join(map(_re.escape, OUT_OF_SPACE)), _re.I)
+# Likewise a run whose package graph never resolved: no test ran (moot #3858, 2026-11-11: two xcodebuilds racing on one
+# SourcePackages tree left a cached FAIL that refused the retry).
+PACKAGE_FAULT_RE = _re.compile(_re.escape("could not resolve package dependencies"), _re.I)
+FAULTS = (("out of space", OUT_OF_SPACE_RE), ("package resolution", PACKAGE_FAULT_RE))
 DOCS = ["SPEC.md", "INTERFACE.md", "TESTING.md", "APPLIED_ADRS.md", "CHANGELOG.md"]
 SKELETON = Path(__file__).resolve().parent.parent / "zone" / "docs"
 SINGLE_WAIT = "zone-test: a run is already going in this worktree; waiting for its result"
@@ -394,7 +398,7 @@ def cmd_test(args):
     --timeout  accepted as --timeout SECONDS or --timeout=SECONDS and ignored; no effect since v5.2.
                CODETEAM_HANG_WINDOW (default 600 s) and CODETEAM_HANG_CPU_PCT (default 1) govern
                HUNG: no output and tree CPU below the threshold over a whole window. There is
-               no absolute runtime limit. A nonzero run matching an OUT_OF_SPACE phrase is BROKEN unless
+               no absolute runtime limit. A nonzero run matching an OUT_OF_SPACE or package-resolution phrase is BROKEN unless
                it is HUNG; neither HUNG nor BROKEN answers --cached or --single.
     --scope    DIR: the record stands until something DIR's tests can touch changes (scope_dirs),
                not until anything in the worktree changes; `make zone-test-one` passes its DIR.
@@ -466,11 +470,13 @@ def cmd_test(args):
             watch.output(time.monotonic())
             if out_of_space is None:
                 stripped = line.strip()
-                m = OUT_OF_SPACE_RE.search(stripped)
-                if m:
-                    # Shift the capped excerpt to keep the phrase, not just the line's prefix.
-                    lo = max(0, min(m.start(), len(stripped) - 200))
-                    out_of_space = stripped[lo:lo + 200]
+                for label, pattern in FAULTS:
+                    m = pattern.search(stripped)
+                    if m:
+                        # Shift the capped excerpt to keep the phrase, not just the line's prefix.
+                        lo = max(0, min(m.start(), len(stripped) - 200))
+                        out_of_space = (label, stripped[lo:lo + 200])
+                        break
             sys.stdout.write(line); sys.stdout.flush(); logf.write(line); tail.append(line.rstrip("\n"))
     pumper = threading.Thread(target=pump, daemon=True); pumper.start()
     def run_result():
@@ -494,8 +500,9 @@ def cmd_test(args):
         if reason is not None:
             return rc, "HUNG", reason
         if rc != 0 and out_of_space is not None:
-            print(f"zone-test: BROKEN (out of space): {out_of_space}", flush=True)
-            return rc, "BROKEN", f"out of space: {out_of_space}"
+            label, excerpt = out_of_space
+            print(f"zone-test: BROKEN ({label}): {excerpt}", flush=True)
+            return rc, "BROKEN", f"{label}: {excerpt}"
         return rc, "PASS" if rc == 0 else "FAIL", None
 
     rc, result, reason = run_result()
