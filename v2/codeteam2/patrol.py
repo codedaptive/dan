@@ -26,7 +26,9 @@ WAKES = ("STALLED WORK ORDER", "ASLEEP WITH WORK", "IDLE WITH WORK", "DEAD LEAD"
 def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_min=STALL_MIN):
     """Branch flow v5 (Bob, 2026-11-09: forge sat all day with eventlog's rework untouched since 07:30, its coordinator
     asleep and the orchestrator idle, and nothing said so). One line per open work order that holds work (a commit of
-    its own), is not queued for landing, has not changed for stall_min minutes, and whose
+    its own: under v5.5 one on the folder's HEAD not yet on its zone bookmark, so work the lead joined into its zone
+    is not stalled work; a v5.4 record, one since its base), is not queued for landing, has not changed for stall_min
+    minutes, and whose
     zone's coordinator is asleep, or idle idle_min minutes, with no mail waiting. The line carries no changing number,
     so it is new once."""
     import json
@@ -51,11 +53,16 @@ def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_m
         def git(*a):
             return subprocess.run(["git", "-C", str(tree), *a], capture_output=True, text=True, timeout=20).stdout
         # Cheap on purpose (this runs inside the loop's tick, over every open tree): two small git calls, never a walk
-        # of the tree. Work = a commit of its own; the time of its last commit is when it last moved (the index file's
-        # time is no measure: any `git status` rewrites it).
+        # of the tree. Work = a commit of its own: under v5.5 one on HEAD not yet on the zone bookmark (work joined
+        # into the zone is not stalled work); a v5.4 record counts since its base. The time of its last commit is when
+        # it last moved (the index file's time is no measure: any `git status` rewrites it).
         try:
-            base = rec.get("base") or ""
-            own = git("rev-list", "--count", f"{base}..HEAD").strip() if base else "0"
+            if rec.get("v55") is True:
+                bookmark = rec.get("bookmark") or f"zone/{zone}"
+                own = git("rev-list", "--count", f"{bookmark}..HEAD").strip()
+            else:
+                base = rec.get("base") or ""
+                own = git("rev-list", "--count", f"{base}..HEAD").strip() if base else "0"
             if own in ("", "0"):
                 continue                    # no commit of its own: held on purpose, or left by a cancelled start
             times = [float(git("log", "-1", "--format=%ct").strip() or 0)]

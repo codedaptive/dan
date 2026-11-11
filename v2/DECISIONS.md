@@ -1536,3 +1536,10 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
     6. `squash ZONE` decides between a new squash and a rework while it holds the zone's ZIT lock, by reading the zone's S-2 record through the library's private `_zone_file` and `_recorded` and asking `_log` whether `present(<id>) ~ ::<base>` lists a commit; it holds that lock once and passes the library's `squash` or `rework` a no-op lock, since the flock is not re-entrant. Not taken: trying `squash` and matching its refusal text; waiting for a public library call.
     7. `zit ZONE` runs the zone's integration group through the build queue as class `post`, after `jj new zone/<zone>` in the zone folder (the library's private `_jj`), all under the zone's ZIT lock; not class `land` or `dev`.
     8. `would-merge CHANGE` is its own command, a throwaway merge onto integration that never moves it (exit 2 conflicted); not a step inside `approve`.
+
+## v5.5 v55-loop (2026-11-11)
+
+338. **v2 loop: choices made without Bob in v5.5 v55-loop, 2026-11-11.** (Coord-v2 wo-v2-v55-loop; Orc-Codeteam-jj REQUEST #256.) Each line: the choice taken; the option not taken.
+    1. `backup_branches` reads the v5.5 switch from the manifest v1's Team already holds, `(t.m.get("land") or {}).get("v55") is True`, the same TOML-boolean rule as codeteam-land's `Team.v55`; not a new attribute on v2's or v1's Team (bin/codeteam is the cli lane's), and not importing bin/codeteam-land.
+    2. Under v55 the backup lists the zone branches with one `git for-each-ref refs/heads/zone/`; not from the land/wo records' `bookmark` fields, which would miss a zone with no open request folder.
+    3. A record with `"v55"` exactly true counts its own commits as `<bookmark>..HEAD`, taking `zone/<zone>` when the record has no bookmark (the name `ensure_zone_folder` makes); not falling back to `<base>..HEAD`, which would report work already joined into the zone as stalled.
