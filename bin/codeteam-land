@@ -1657,10 +1657,11 @@ def checked_members(team: Team, names: list[str]) -> list[tuple[dict, bool]]:
     for rec in records:
         rec["stage2"] = stage2
     members = []
+    alone = len(records) == 1           # a set's unit tests run once, on its merged tips (Bob, 2026-11-11, Q-52)
     try:
         for rec in records:
             only_docs = docs_only(check_work_order(team, rec), team.c("docs_only_suffixes", [".md"]))
-            if not only_docs and not current_units(team, Path(rec["tree"]), rec["zone"]):
+            if alone and not only_docs and not current_units(team, Path(rec["tree"]), rec["zone"]):
                 test_units(team, rec)
             members.append((rec, only_docs))
     finally:
@@ -1669,14 +1670,14 @@ def checked_members(team: Team, names: list[str]) -> list[tuple[dict, bool]]:
     return members
 
 
-def merge_checked_base(team: Team, rec: dict, base: str, only_docs: bool) -> None:
+def merge_checked_base(team: Team, rec: dict, base: str, only_docs: bool, test: bool = True) -> None:
     before = out(rec["tree"], "rev-parse", "HEAD")
     merged = git(rec["tree"], "merge", "--no-edit", base, check=False)
     if merged.returncode:
         print(f"{rec['wo']}: merging {team.integration} conflicts in:\n"
               f"{out(rec['tree'], 'diff', '--name-only', '--diff-filter=U')}\nResolve and commit, then run land again.")
         sys.exit(CONFLICT)
-    if not only_docs and touches_zone(team.zones,
+    if test and not only_docs and touches_zone(team.zones,
             out(rec["tree"], "diff", "--name-only", before, "HEAD").splitlines(), rec["zone"]):
         test_units(team, rec)
 
@@ -1699,10 +1700,11 @@ def check_combined_members(team: Team, members: list[tuple[dict, bool]], base: s
     try:
         if is_set:
             merge_set_tips(tree, members)
-            rerun = units_to_rerun(team.zones, [(rec["zone"], out(tree, "diff", "--name-only", rec["tip"], "HEAD")
-                                                .splitlines()) for rec, docs in members if not docs])
-            for zone in rerun:
-                test_units(team, dict(first, zone=zone))
+            # Every member's zone is unit-tested here, once, on the merged tips: halves that build only
+            # together (one zone's code, another's Cargo.lock) land as a set (tessera #3835; Bob, Q-52).
+            for zone in dict.fromkeys(rec["zone"] for rec, docs in members if not docs):
+                if not current_units(team, Path(tree), zone):
+                    test_units(team, dict(first, zone=zone))
         combined = dict(first, files=changed_files(tree, own_base(team, tree)))
         zones = check_integration(team, combined, all(docs for _, docs in members))
         return zones, reach(team, tree, combined["files"])
@@ -1712,7 +1714,8 @@ def check_combined_members(team: Team, members: list[tuple[dict, bool]], base: s
 
 
 def cmd_land(team, a):
-    """Stage 2: check each member's units, merge integration once, check the combined set and queue its own tips.
+    """Stage 2: a lone work order's units in its own tree; for a set, every member's units once on the merged tips.
+    Merge integration once, check the combined set and queue its own tips.
 
     A pending build-queue restart delays admission. All-docs sets skip tests but still check duplicate rulings.
     The first branch keeps only its own work and integration, not the other members' commits.
@@ -1741,7 +1744,7 @@ def check_and_queue(team: Team, a, names: list[str]) -> None:
     members = checked_members(team, names)
     try:
         base = out(team.repo, "rev-parse", team.integration)
-        merge_checked_base(team, members[0][0], base, members[0][1])
+        merge_checked_base(team, members[0][0], base, members[0][1], test=len(members) == 1)
         for rec, _ in members:
             rec.update(base=base, tip=out(rec["tree"], "rev-parse", "HEAD"), files=changed_files(rec["tree"], own_base(team, rec["tree"])))
         zones, reached = check_combined_members(team, members, base)
@@ -2147,9 +2150,14 @@ def zone_tests(team, tree, zone, cls, group="unit"):
 
 def test_folders(team: Team, tree: str | Path, zone: str, group: str) -> list[str]:
     lane = lane_rec(team, zone)
-    path_lane = (lane.get("path", ".").strip("/") or ".") != "." or "glob" in lane
+    own = lane.get("path", ".").strip("/") or "."
     skip = team.c("skip_tests", []) if group == "unit" else []   # integration folders participate in Stage 2
-    return [d for d in team.zones.get(zone, []) if test_folder(tree, d, path_lane)
+
+    def own_path(d):
+        # Only the lane's own path is a test root by being its path; an owned folder (moot-mgr's docs/specs/moot-mgr)
+        # needs a package or a tests folder like any other (Orc-Moot #3844, 2026-11-11).
+        return "glob" in lane or (own != "." and d.strip("/") == own)
+    return [d for d in team.zones.get(zone, []) if test_folder(tree, d, own_path(d))
             and not any(fnmatch.fnmatch(d.strip("/"), g.strip("/")) for g in skip)]
 
 
@@ -4779,6 +4787,8 @@ def unfixed_failures(C: str, findings: Iterable[dict], landed: dict[str, str],
     for finding in findings:
         if "test" not in finding:
             continue
+        if finding["state"] == "dropped":
+            continue                    # Bob, 2026-11-11 (Q-49): a dropped finding holds nothing; its reason stays on record
         if not any(commit == C or is_ancestor(commit, C) for commit in finding.get("Ms", []) + finding.get("commits", [])):
             continue
         closing = closing_commit(finding, landed)

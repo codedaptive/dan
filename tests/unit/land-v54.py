@@ -150,6 +150,8 @@ def test_stage7_refuses_unfixed_failure_then_promotes_once_fixed_at_or_before_C(
     assert cl.unfixed_failures("C", [finding], {}, ancestor) == ["w#1"]
     assert cl.unfixed_failures("C", [dict(finding, state="closed", closed_at="F")], {}, ancestor) == []
     assert cl.unfixed_failures("C", [dict(finding, state="closed", closed_at="F2")], {}, ancestor) == ["w#1"]
+    # Bob, 2026-11-11 (Q-49): a dropped test failure holds nothing.
+    assert cl.unfixed_failures("C", [dict(finding, state="dropped", reason="duplicate of w#0")], {}, ancestor) == []
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp)); refs = Refs(); put_findings(team, [finding])
         with promoting(team, refs):
