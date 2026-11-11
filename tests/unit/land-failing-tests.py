@@ -3,7 +3,9 @@
 ssh and findings are faked; nothing reaches a machine."""
 import importlib.machinery
 import importlib.util
+import os
 import subprocess
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -17,17 +19,26 @@ with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", ret
 
 LOG = ("   Compiling ariamcpkit\n"
        "test dreaming::dreaming_pump_emits_think_events ... FAILED\n"
+       + "test dreaming::passes ... ok\n" * 500 +
        "test intake::encode_intake_parity ... FAILED\n"
        "FAILED ZONES: AriaMcpKit GeniusLocusKit\n")
 TEAM = SimpleNamespace()
 
 
 def rows(res, log, local=False, findings=()):
+    """The fake ssh runs the command it is given in a local shell, with HOME at a folder holding the log, so the
+    remote grep and tail are exercised as written (Kong, codeteam-jj, on a58d280)."""
     calls = []
 
     def fake_ssh(a, cmd, timeout=None, input=None):
         calls.append(cmd)
-        return SimpleNamespace(returncode=0, stdout=log, stderr="")
+        with tempfile.TemporaryDirectory() as home:
+            logs = Path(home) / "land-check-logs"
+            logs.mkdir()
+            (logs / ("c" * 40 + ".log")).write_text(log)
+            r = subprocess.run(["/bin/sh", "-c", cmd], capture_output=True, text=True, timeout=timeout,
+                               env=dict(os.environ, HOME=home))
+        return SimpleNamespace(returncode=r.returncode, stdout=r.stdout, stderr=r.stderr)
     with patch.object(cl, "ssh", fake_ssh), patch.object(cl, "all_findings", return_value=list(findings)):
         out = cl.validation_test_rows(TEAM, {"local": local}, "c" * 40, res)
     return out, calls
@@ -43,6 +54,12 @@ def test_a_remote_failure_names_its_zones_and_tests_from_the_whole_log():
 def test_failing_tests_alone_still_reach_the_suite_row():
     out, _ = rows({"result": "fail", "tail": ""}, "test a::b ... FAILED\n")
     assert out == [{"name": "suite", "result": "fail", "seconds": None, "failing": ["a::b"]}], out
+
+
+def test_only_failure_lines_come_back_from_the_remote_read():
+    out, _ = rows({"result": "fail", "tail": ""}, LOG + "noise FAILED here\n")
+    assert [t["name"] for t in out] == ["AriaMcpKit", "GeniusLocusKit"], out
+    assert out[0]["failing"] == ["dreaming::dreaming_pump_emits_think_events", "intake::encode_intake_parity"]
 
 
 def test_a_pass_reads_no_remote_log():
