@@ -128,8 +128,8 @@ permission_mode = "auto"
 [[assistants]]
 name = "Nagatha"
 agent = "integration-builder"   # catalog v4 (was nagatha-opus-5-5-medium)
-model = "claude-opus-5-5"
-effort = "medium"
+model = "gpt-6.1-sol(high)"   # integration-builder sol-6.1-high, fallback opus-5.5-medium (Bob, 2026-11-11: integration-test audition, 57 mutants: Sol 46, Opus 41)
+effort = "high"
 job = "Builder: puts integration in order, promotes to develop"
 tier = "integration"
 permission_mode = "bypassPermissions"

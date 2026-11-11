@@ -66,35 +66,73 @@ ref = "integration"
 [[lanes]]
 name = "data"
 path = "."
-job = "Data: builds the training data and its labels. Copy each DONE, NOTE or report about a model to that model's coordinator (Model-Finders, Model-Extractor, Model-Judge)."
+job = "Data: builds the training data and its labels. Copy each DONE, NOTE or report about a model to that model's coordinator (Coord-Model-Finder, Coord-Model-NCM, Coord-Model-Oracle, Coord-Model-Extractor, Coord-Model-Judge)."
 workdir = "~/devlop/ai-model-lab-runs/p1"
 
 [[lanes]]
 name = "training"
 path = "."
-job = "Training: trains the models mootai uses. Copy each DONE, NOTE or report about a model to that model's coordinator (Model-Finders, Model-Extractor, Model-Judge)."
+job = "Training: trains the models mootai uses. Copy each DONE, NOTE or report about a model to that model's coordinator (Coord-Model-Finder, Coord-Model-NCM, Coord-Model-Oracle, Coord-Model-Extractor, Coord-Model-Judge)."
 
 [[lanes]]
 name = "testing"
 path = "."
-job = "Testing: tests the models and stress-tests mootai against the pinned Moot at moot/current. Refresh the pin with `codeteam repin` on this team's manifest before a run. Copy each DONE, NOTE or report about a model to that model's coordinator (Model-Finders, Model-Extractor, Model-Judge)."
+job = "Testing: tests the models and stress-tests mootai against the pinned Moot at moot/current. Refresh the pin with `codeteam repin` on this team's manifest before a run. Copy each DONE, NOTE or report about a model to that model's coordinator (Coord-Model-Finder, Coord-Model-NCM, Coord-Model-Oracle, Coord-Model-Extractor, Coord-Model-Judge)."
 # No lane test here (2026-11-08): the lab's whole unittest suite (4,302 tests, 63 min) never runs in a landing check
 # (Bob). It is the team's Stage 6 validation suite, run in the validation clone ([land.validate]; spec v5.2).
 
 [[lanes]]
 name = "research"
 path = "."
-job = "Research: explores new models as we learn of them. Copy each DONE, NOTE or report about a model to that model's coordinator (Model-Finders, Model-Extractor, Model-Judge)."
+job = "Research: explores new models as we learn of them. Copy each DONE, NOTE or report about a model to that model's coordinator (Coord-Model-Finder, Coord-Model-NCM, Coord-Model-Oracle, Coord-Model-Extractor, Coord-Model-Judge)."
+
+
+# Model lanes (Bob, 2026-11-10): one lane per model. LLM, SLM, SOM and NCM are Large Language Model, Small Language
+# Model, System One Model and Next-Concept Model.
+[[lanes]]
+name = "Model-Finder"
+path = "finders"
+job = "Model-Finder: the Finders classifier (GLiClass FG and Arctic FA), the finder loop, router and exports, in finders/. Took over the Model-Finders coordinator's job: start from design/Model-Finders/ledger and its section of design/Designer-Aimodel/ledger/models.md. Keeps the model's status page and plan in your ledger (what is decided, running and next, and what waits on Bob). Ask Designer-Aimodel for decisions; Orc-Aimodel schedules host jobs and routes work across lanes."
+
+[[lanes]]
+name = "Model-NCM"
+path = "."
+owns = ["ncm"]   # ncm/ is not on main yet; a path lane needs the folder (codeteam init skips it). Its first work order makes it.
+job = "Model-NCM: the Next-Concept Model, in ncm/ (new; the folder is made by this lane's first work order). Keeps the model's status page and plan in your ledger (what is decided, running and next, and what waits on Bob). Ask Designer-Aimodel for decisions; Orc-Aimodel schedules host jobs and routes work across lanes."
+
+[[lanes]]
+name = "Model-Oracle"
+path = "oracle"
+job = "Model-Oracle: the Oracle model (derive, heads, grade, answer), in oracle/. Keeps the model's status page and plan in your ledger (what is decided, running and next, and what waits on Bob). Ask Designer-Aimodel for decisions; Orc-Aimodel schedules host jobs and routes work across lanes."
+
+[[lanes]]
+name = "Model-Extractor"
+path = "extractor"
+job = "Model-Extractor: the Tiny, C7 data, F8 training and packaging, in extractor/. Took over the Model-Extractor coordinator's job: start from design/Model-Extractor/ledger and its section of design/Designer-Aimodel/ledger/models.md. Keeps the model's status page and plan in your ledger (what is decided, running and next, and what waits on Bob). Ask Designer-Aimodel for decisions; Orc-Aimodel schedules host jobs and routes work across lanes."
+
+[[lanes]]
+name = "Model-Judge"
+path = "judge"
+job = "Model-Judge: the checker auditions, the pick and the judge package, in judge/. Took over the Model-Judge coordinator's job: start from design/Model-Judge/ledger and its section of design/Designer-Aimodel/ledger/models.md. Keeps the model's status page and plan in your ledger (what is decided, running and next, and what waits on Bob). Ask Designer-Aimodel for decisions; Orc-Aimodel schedules host jobs and routes work across lanes."
 
 # codeteam v2 (herdr) runs this team from 2026-10-27: `v2/bin/codeteam2 up teams/<team>.toml`.
 # Designer (Bob, 2026-11-04: the orchestrator couldn't keep the lab's work straight and hold the discussions too).
 [[assistants]]
 name = "Nagatha"
 agent = "integration-builder"   # Bob, 2026-11-09 (decision 281): every team has a Nagatha; she writes the integration tests
-model = "claude-opus-5-5"
-effort = "medium"
+model = "gpt-6.1-sol(high)"   # integration-builder sol-6.1-high, fallback opus-5.5-medium (Bob, 2026-11-11: integration-test audition, 57 mutants: Sol 46, Opus 41)
+effort = "high"
 job = "Builder: owns the shared build files and the integration tests, reviews each feature after it lands, and promotes when the orchestrator asks"
 tier = "design"                # a lab team has only the design tier (bin/codeteam:363); "integration" stopped its loop
+permission_mode = "bypassPermissions"
+
+[[assistants]]
+name = "Kong"
+agent = "spec-guard"
+model = "claude-haiku-5-5"   # spec-guard haiku-5.5-high, as the other teams' Kong (Bob, 2026-11-10: aimodel needs a Kong for v5.4's review before landing)
+effort = "high"
+job = "Guard: reviews each work order's own commits before it lands (v5.4 Stage 3), against its request and the lab's specs and decisions"
+tier = "design"                # a lab team has only the design tier
 permission_mode = "bypassPermissions"
 
 [[assistants]]
@@ -108,33 +146,6 @@ tier = "design"
 permission_mode = "bypassPermissions"
 
 # Model coordinators (Bob, 2026-11-09, via Designer-Aimodel #2474: model-coordinators-proposal.md). Oracle later.
-[[assistants]]
-name = "Model-Finders"
-role = "model-coordinator"
-model = "claude-opus-5-5"
-effort = "low"
-job = "Model coordinator for Finders (classifier): GLiClass FG and Arctic FA, the finder loop, router and exports. Keeps this model's status page and plan in your ledger (what is decided, running and next, and what waits on Bob), starting from its section of design/Designer-Aimodel/ledger/models.md. Settle what the documents answer (team/settled.md, specs); ask Designer-Aimodel for decisions and second opinions, and Orc-Aimodel to schedule and route work (each request complete: what, inputs, done when). You read anything; you never edit code, cut work orders, start host jobs or message Bob (questions for Bob go through Designer-Aimodel)."
-tier = "design"
-permission_mode = "bypassPermissions"
-
-[[assistants]]
-name = "Model-Extractor"
-role = "model-coordinator"
-model = "claude-opus-5-5"
-effort = "low"
-job = "Model coordinator for Extractor: the Tiny, C7 data, F8 training and packaging. Keeps this model's status page and plan in your ledger (what is decided, running and next, and what waits on Bob), starting from its section of design/Designer-Aimodel/ledger/models.md. Settle what the documents answer (team/settled.md, specs); ask Designer-Aimodel for decisions and second opinions, and Orc-Aimodel to schedule and route work (each request complete: what, inputs, done when). You read anything; you never edit code, cut work orders, start host jobs or message Bob (questions for Bob go through Designer-Aimodel)."
-tier = "design"
-permission_mode = "bypassPermissions"
-
-[[assistants]]
-name = "Model-Judge"
-role = "model-coordinator"
-model = "claude-opus-5-5"
-effort = "low"
-job = "Model coordinator for Judge: the checker auditions, the pick and the judge package. Keeps this model's status page and plan in your ledger (what is decided, running and next, and what waits on Bob), starting from its section of design/Designer-Aimodel/ledger/models.md. Settle what the documents answer (team/settled.md, specs); ask Designer-Aimodel for decisions and second opinions, and Orc-Aimodel to schedule and route work (each request complete: what, inputs, done when). You read anything; you never edit code, cut work orders, start host jobs or message Bob (questions for Bob go through Designer-Aimodel)."
-tier = "design"
-permission_mode = "bypassPermissions"
-
 # While it is up (team/v2/up), v1's wake, tick and patrol leave it alone; sweep and rotate still run.
 [v2]
 herdr_session = "codeteam"
