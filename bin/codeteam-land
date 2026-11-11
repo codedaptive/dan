@@ -3847,6 +3847,8 @@ def unfixed_failures(C: str, findings: Iterable[dict], landed: dict[str, str],
     for finding in findings:
         if "test" not in finding:
             continue
+        if finding["state"] == "dropped":
+            continue                    # Bob, 2026-11-11 (Q-49): a dropped finding holds nothing; its reason stays on record
         if not any(commit == C or is_ancestor(commit, C) for commit in finding.get("Ms", []) + finding.get("commits", [])):
             continue
         closing = closing_commit(finding, landed)
