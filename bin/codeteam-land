@@ -411,7 +411,7 @@ def interface_changes(team, rec):
         return {}
     tree = rec["tree"]
     try:
-        r = subprocess.run([CG, "blast", "-b", team.integration, "-f", "json", "-p", tree],
+        r = subprocess.run([CG, "blast", "-b", own_base(team, tree), "-f", "json", "-p", tree],
                            capture_output=True, text=True, timeout=int(team.c("interface_timeout_s", 180)))
         blast = json.loads(r.stdout)
     except subprocess.TimeoutExpired:
@@ -494,7 +494,8 @@ def _decl_pattern(kind, name):
 
 def api_delta(team, rec):
     """{"removed": [...], "changed": [...], "added": [...]} of public declarations in the work order's own zone."""
-    tree, base = rec["tree"], team.integration
+    tree = rec["tree"]
+    base = own_base(team, tree)
     removed, added, changed = [], [], []
     diff = out(tree, "diff", "-U0", f"{base}...HEAD")
     cur, minus, plus = None, {}, {}
@@ -992,7 +993,7 @@ def check_combined_members(team: Team, members: list[tuple[dict, bool]], base: s
                                                 .splitlines()) for rec, docs in members if not docs])
             for zone in rerun:
                 test_units(team, dict(first, zone=zone))
-        combined = dict(first, files=changed_files(tree, base))
+        combined = dict(first, files=changed_files(tree, own_base(team, tree)))
         zones = check_integration(team, combined, all(docs for _, docs in members))
         return zones, reach(team, tree, combined["files"])
     finally:
@@ -1032,7 +1033,7 @@ def check_and_queue(team: Team, a, names: list[str]) -> None:
         base = out(team.repo, "rev-parse", team.integration)
         merge_checked_base(team, members[0][0], base, members[0][1])
         for rec, _ in members:
-            rec.update(base=base, tip=out(rec["tree"], "rev-parse", "HEAD"), files=changed_files(rec["tree"], base))
+            rec.update(base=base, tip=out(rec["tree"], "rev-parse", "HEAD"), files=changed_files(rec["tree"], own_base(team, rec["tree"])))
         zones, reached = check_combined_members(team, members, base)
         queued = now()
         for rec, _ in members:
@@ -1477,9 +1478,43 @@ def read_landing_rows(team: Team) -> list[dict]:
     return [json.loads(line) for line in p.read_text().splitlines() if line.strip()] if p.exists() else []
 
 
+LANDED_ARCHIVES = "refs/archive/landing*"      # a copy of landing kept before a history rewrite is landed work too
+
+
+def landed_refs(team: Team, cwd) -> list[str]:
+    """landing, integration and every archived copy of landing: whatever is reachable from them is not a work
+    order's own (moot, 2026-11-11: landing's messages were rewritten, so trees cut before the rewrite hold the old
+    hashes, which only the archive keeps)."""
+    archived = []
+    try:
+        found = git(cwd, "for-each-ref", "--format=%(refname)", LANDED_ARCHIVES, check=False)
+        if found.returncode == 0:
+            archived = (getattr(found, "stdout", "") or "").split()
+    except OSError:                     # no such folder: nothing archived to exclude
+        pass
+    return [f"refs/heads/{team.landing}", f"refs/heads/{team.integration}", *archived]
+
+
+def own_base(team: Team, tree, tip: str = "HEAD") -> str:
+    """The newest commit the tree shares with landed work: everything after it is the work order's own. A tree cut
+    before a team's move holds the old integration (now landing or its archive), and a fix tree may have merged
+    landing (Orc #3812): both are measured from what they hold, never from today's integration."""
+    best = None
+    try:
+        for ref in landed_refs(team, tree):
+            found = git(tree, "merge-base", tip, ref, check=False)
+            commit = (getattr(found, "stdout", "") or "").strip()
+            if found.returncode or not commit:
+                continue
+            if best is None or git(tree, "merge-base", "--is-ancestor", best, commit, check=False).returncode == 0:
+                best = commit
+    except OSError:                     # no tree to read: measure from integration, as before this fix
+        return team.integration
+    return best or team.integration
+
+
 def review_range(team: Team, tip: str, seen: list[str]) -> list[str]:
-    return out(team.repo, "rev-list", "--no-merges", tip, "--not", f"refs/heads/{team.landing}",
-               f"refs/heads/{team.integration}", *seen).splitlines()
+    return out(team.repo, "rev-list", "--no-merges", tip, "--not", *landed_refs(team, team.repo), *seen).splitlines()
 
 
 def tool_made_reason(rec: dict, messages: list[str]) -> str | None:
@@ -3422,6 +3457,8 @@ def open_validation_finding(team: Team, C: str, test: dict, when: str) -> None:
     fid = f"validation#{len(items) + 1}"
     zone = validation_zone(team, test["name"])
     what = f"{test['name']} {'hangs' if test['result'] == 'hung' else 'fails'} in validation at C {C[:10]}"
+    if test.get("failing"):
+        what += f"; failing tests: {', '.join(test['failing'])}"
     items.append({"id": fid, "time": when, "by": "validation", "also": [], "feature": "validation", "wos": [],
                   "zone": zone, "where": test["name"], "severity": 2, "kind": "test", "what": what,
                   "belongs": "", "state": "open", "fixed_by": None, "closed": None, "reason": None,
@@ -3492,6 +3529,25 @@ def disk_check(team: Team, a: dict) -> dict:
     return disk | {"free_after_gib": after}
 
 
+FAILURE_LINES = r"FAILED (ZONES|MODULES):|^test .* FAILED$"
+
+
+def remote_failure_lines(a: dict, C: str) -> str:
+    """The failing zones and tests from the validation machine's whole log for C: the result keeps only the log's
+    tail, which may hold neither (moot, 2026-11-11: two Rust failures were recorded as 'suite')."""
+    try:
+        r = ssh(a, f"grep -hE {shlex.quote(FAILURE_LINES)} ~/land-check-logs/{C}.log 2>/dev/null | tail -400",
+                timeout=120)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return r.stdout if r.returncode in (0, 1) else ""
+
+
+def failing_test_names(text: str) -> list[str]:
+    return list(dict.fromkeys(m[1] for line in text.splitlines()
+                              if (m := re.fullmatch(r"test (\S+) \.\.\. FAILED", line.strip()))))
+
+
 def validation_test_rows(team: Team, a: dict, C: str, res: dict) -> list[dict]:
     if res["result"] not in ("pass", "fail", "hung"):
         return []
@@ -3499,9 +3555,18 @@ def validation_test_rows(team: Team, a: dict, C: str, res: dict) -> list[dict]:
     if a.get("local") and a.get("steps"):
         log = Path.home() / "land-check-logs" / f"{C}.log"
         steps_log = log.read_text() if log.exists() else ""
-    return validation_tests(res, steps_log,
-                            list(dict.fromkeys(fix["test"] for fix in all_findings(team)
-                                               if fix["state"] == "open" and fix.get("by") == "validation")))
+    failing = []
+    if not a.get("local") and res["result"] in ("fail", "hung"):
+        lines = remote_failure_lines(a, C)
+        res = dict(res, tail=res.get("tail", "") + "\n" + lines)
+        failing = failing_test_names(lines)[:20]
+    tests = validation_tests(res, steps_log,
+                             list(dict.fromkeys(fix["test"] for fix in all_findings(team)
+                                                if fix["state"] == "open" and fix.get("by") == "validation")))
+    for test in tests:
+        if failing and test["result"] in ("fail", "hung"):
+            test["failing"] = failing
+    return tests
 
 
 def validate_one(team: Team, a: dict, C: str) -> dict:
