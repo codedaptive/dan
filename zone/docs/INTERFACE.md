@@ -344,7 +344,7 @@ arguments except `env=<os.environ copy with JJ_CONFIG=str(config)>` (no `XDG_CON
 passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, with `git` in place of `jj`: `"git <first two args> exited <code>: <stderr>"` and
 `"/opt/homebrew/bin/git not found"`.
 
-## share/jj-wrapper/jj: the one jj every session runs (SPEC v5.5 §11, ruling R-28 item 4)
+## share/jj-wrapper/jj: the one jj every session is to run (SPEC v5.5 §11, ruling R-28 item 4)
 
 The settings of every jj call live in the team's config file, through `JJ_CONFIG` (R-27, docs/RULINGS.md). The
 wrapper applies that to the jj calls a session makes itself, by the same rule `codeteam_jj` uses. Four files:
