@@ -1,5 +1,6 @@
-# codeteam-jj (Bob, 2026-11-10): builds branch flow v5.5 with jj, in isolation. Its repo is this clone, which has no
-# git remote; production ~/devlop/codeteam is locked and is never touched. Not started until Bob says so.
+# codeteam-jj (Bob, 2026-11-10): builds branch flow v5.5 with jj, in isolation. Its repo is this clone; its only remote
+# is its own private fork, github.com/codedaptive/codeteam-jj. Production ~/devlop/codeteam is locked and is never touched.
+# Not started until Bob says so.
 product = "codeteam-jj"
 repo = "/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj"
 base = "main"
