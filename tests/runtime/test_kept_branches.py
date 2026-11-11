@@ -1,3 +1,5 @@
+"""Check kept branches and branch leftovers, with git calls faked."""
+
 import importlib.machinery
 import importlib.util
 import os
