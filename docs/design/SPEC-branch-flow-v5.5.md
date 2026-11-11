@@ -78,11 +78,12 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
    - `jj new <origin> --no-edit`
    - `jj squash --from '<origin>..<zone>' --into <squash>`
    This moves the zone's changes, not its files, so work that landed meanwhile is never overwritten. The zone's emptied commits are abandoned.
+   Then the zone's bookmark is set on the squash and the ZWT is put on it (`jj bookmark set <zone> -r <squash>`, `jj new <squash>`), so the zone keeps its work until it is published (Stage 6 step 2).
 2. Message Kong "ready for approval" with the squash's change ID.
 3. **G5.** Kong reads the squash by its change ID, read-only, and checks whether it would merge onto integration.
    - Clean: his approval is recorded against the change ID and the squash's commit ID.
    - Findings: back to the zone coordinator. Nothing lands.
-4. A squash that comes back after findings is reviewed only for what changed since his last review (`jj interdiff`). Any edit to an approved squash needs a new approval: the change ID survives edits, the commit ID does not.
+4. A squash that comes back after findings is reviewed only for what changed since his last review (`jj interdiff`). Any edit to an approved squash needs a new approval: the change ID survives edits, the commit ID does not. A squash moved by Stage 6 step 3 whose `jj interdiff` against the approved commit is empty keeps its approval; Kong re-records it against the new commit ID without a review.
 5. Approved, and Nagatha is idle: Kong gives her the change ID.
 
 ## 8. Stage 5: Landing and integration tests
@@ -159,8 +160,8 @@ Every build output folder (`.build`, `target`, `cargo-target`, `DerivedData`, `n
 
 ## 14. To settle before it is built
 
-1. **The guard.** The guard on integration and origin is a git hook today. jj runs no git hooks, so the landing script must be the only thing that moves either, and must check it.
-2. **`.gitattributes`.** jj ignores it. codeteam's `v2/DECISIONS.md` and `RULINGS.md`, and moot's `CHANGELOG.md` files, merge without conflict only because of `merge=union` rules there. moot's audio and video use LFS, and its scripts use `eol=lf`.
+1. **The guard.** Settled (Bob, 2026-11-11). The landing script is the only thing that moves integration or origin. Before each landing it checks both are where it last put them; anything else stops landings and goes to the orchestrator. The git hook stays for plain git.
+2. **Git attributes.** jj ignores them. codeteam's `DECISIONS.md`, `CHANGELOG.md` and `*_CHANGELOG.md` files, and moot's `CHANGELOG.md` files, merge without conflict only because of `merge=union` rules; codeteam's are in `.git/info/attributes`, not `.gitattributes`. Settled (Bob, 2026-11-11): the landing script and the Stage 6 move run a jj merge tool `union` (`git merge-file -p --union`) on each conflicted path that `git check-attr merge` reports as `union`, and only those; any other conflict goes back to the zone. Still open: moot's audio and video use LFS, and its scripts use `eol=lf`.
 3. **CodeGraph server spec** (`team-codegraph/SPEC-codegraph-server-2026-10-30.md`):
    - rule 3: an index may cover a sparse folder's paths only;
    - rule 7: the hook sends an RWT's queries to its ZWT;
