@@ -1,7 +1,8 @@
 """jj steps for branch flow v5.5: the team's repository, its zone and request folders, joins, squashes and their review,
 reworks, landing on integration, publishing the base and the moves of every zone after a publish.
 
-jj calls run with JJ_CONFIG and XDG_CONFIG_HOME inside the team's folder, so nothing reaches $HOME/.config/jj;
+jj calls made through `_jj` run with JJ_CONFIG and XDG_CONFIG_HOME inside the team's folder, so none of them reaches
+$HOME/.config/jj (git calls, and any jj run outside this library, are not covered);
 git calls get JJ_CONFIG only, because git reads XDG_CONFIG_HOME for its own config."""
 
 from contextlib import contextmanager
@@ -46,7 +47,8 @@ def _run(command, args, cwd, config, run, *, config_home=False):
         raise JjError(f"no jj config at {config}")
     # jj settings live only in the team's config file, which JJ_CONFIG points to;
     # `jj config set` writes under ~/.config/jj, so no call uses it (R-27, docs/RULINGS.md).
-    # JJ_CONFIG does not cover the per-repository config jj writes on every command, so with
+    # JJ_CONFIG does not cover the per-repository config jj writes, for a repository that has one, on every
+    # command in it, so with
     # config_home XDG_CONFIG_HOME points at CONFIG_HOME beside the config, made absolute because
     # calls run in different folders (S-6, team/settled.md).
     env = {**os.environ, "JJ_CONFIG": str(config)}
