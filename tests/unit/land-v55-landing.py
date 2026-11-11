@@ -198,7 +198,7 @@ def test_fail_verdict_resets_and_reports_failures(landing, capsys):
     path = pending(landing)
     reset_answers(landing)
     assert invoke(landing, "land-verdict", "X", "fail", "--failure", "app/a.py:3 boom", "--failure", "app/b.py:8 bad") == 0
-    assert capsys.readouterr() == ("failed fullchange: integration back on baseold at resetcommit; back to zone/app\n", "")
+    assert capsys.readouterr() == ("failed fullchange: integration back on resetcommit; back to zone/app\n", "")
     assert (("bookmark", "set", "integration", "-r", "baseold", "--allow-backwards"), str(landing.team.root / "jj-integration")) in landing.calls
     assert (("abandon", "mergestale"), str(landing.team.root / "jj-integration")) in landing.calls
     assert refs(landing)["refs/heads/integration"] == "resetcommit"
