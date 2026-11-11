@@ -2,12 +2,14 @@
 reworks, landing on integration, publishing the base and the moves of every zone after a publish.
 
 jj calls made through `_jj` run with JJ_CONFIG and XDG_CONFIG_HOME inside the team's folder, so none of them reaches
-$HOME/.config/jj (git calls, and any jj run outside this library, are not covered);
+$HOME/.config/jj (git calls are not covered, nor is jj run outside this library unless it goes through the wrapper
+share/jj-wrapper/jj first on PATH, which sets the same environment with jj_env);
 git calls get JJ_CONFIG only, because git reads XDG_CONFIG_HOME for its own config."""
 
 from contextlib import contextmanager
 from dataclasses import dataclass
 import fcntl
+import importlib.util
 import os
 from pathlib import Path
 import re
@@ -15,6 +17,12 @@ import subprocess
 import tempfile
 from urllib.parse import quote
 
+# Loaded by path: tests load this module by path, with share/ not on sys.path.
+_jj_env_spec = importlib.util.spec_from_file_location("codeteam_jj_env",
+                                                      Path(__file__).resolve().with_name("jj_env.py"))
+_jj_env_module = importlib.util.module_from_spec(_jj_env_spec)
+_jj_env_spec.loader.exec_module(_jj_env_module)
+jj_env = _jj_env_module.jj_env
 
 JJ = "/opt/homebrew/bin/jj"
 # The one git call (check-attr) reads the repository's merge attributes, which jj has no command for.
@@ -49,11 +57,9 @@ def _run(command, args, cwd, config, run, *, config_home=False):
     # `jj config set` writes under ~/.config/jj, so no call uses it (R-27, docs/RULINGS.md).
     # JJ_CONFIG does not cover the per-repository config jj writes, for a repository that has one, on every
     # command in it, so with
-    # config_home XDG_CONFIG_HOME points at CONFIG_HOME beside the config, made absolute because
-    # calls run in different folders (S-6, team/settled.md).
-    env = {**os.environ, "JJ_CONFIG": str(config)}
-    if config_home:
-        env["XDG_CONFIG_HOME"] = str(config.absolute().parent / CONFIG_HOME)
+    # config_home the environment comes from jj_env, which also points XDG_CONFIG_HOME at CONFIG_HOME beside the
+    # config (S-6, team/settled.md).
+    env = jj_env(config, os.environ, CONFIG_HOME) if config_home else {**os.environ, "JJ_CONFIG": str(config)}
     try:
         result = (run or subprocess.run)([*command, *args], cwd=str(cwd), env=env,
                                          capture_output=True, text=True, stdin=subprocess.DEVNULL)
