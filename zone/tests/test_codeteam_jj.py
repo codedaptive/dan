@@ -57,6 +57,10 @@ class FakeRunner:
         assert set(kwargs) == {"cwd", "env", "capture_output", "text", "stdin"}
         assert kwargs["env"]["CODETEAM_JJ_TEST_MARKER"] == "preserved"
         assert kwargs["env"]["JJ_CONFIG"] == os.environ["CODETEAM_EXPECTED_CONFIG"]
+        expected_env = {**os.environ, "JJ_CONFIG": os.environ["CODETEAM_EXPECTED_CONFIG"]}
+        if argv[0] == "/opt/homebrew/bin/jj":
+            expected_env["XDG_CONFIG_HOME"] = str(Path(os.environ["CODETEAM_EXPECTED_CONFIG"]).absolute().parent / "jj-config-home")
+        assert kwargs["env"] == expected_env
         assert kwargs["env"] is not os.environ
         assert isinstance(kwargs["cwd"], str)
         assert kwargs["capture_output"] is True
@@ -85,7 +89,10 @@ def fake_lock(events):
 
 
 def call_event(argv, cwd):
-    return ("run", argv, {"cwd": str(cwd), "env": {**os.environ, "JJ_CONFIG": os.environ["CODETEAM_EXPECTED_CONFIG"]},
+    env = {**os.environ, "JJ_CONFIG": os.environ["CODETEAM_EXPECTED_CONFIG"]}
+    if argv[0] == "/opt/homebrew/bin/jj":
+        env["XDG_CONFIG_HOME"] = str(Path(os.environ["CODETEAM_EXPECTED_CONFIG"]).absolute().parent / "jj-config-home")
+    return ("run", argv, {"cwd": str(cwd), "env": env,
                           "capture_output": True, "text": True, "stdin": subprocess.DEVNULL})
 
 
@@ -94,9 +101,52 @@ def test_constants(jj):
     assert jj.MIN_VERSION == (0, 47, 1)
     assert jj.NO_EDITOR == ("--config", 'ui.editor="false"')
     assert jj.LOCK_NAME == "codeteam-folder-add.lock"
+    assert jj.CONFIG_HOME == "jj-config-home"
     assert issubclass(jj.JjError, Exception)
     assert jj.ZIT_LOCK_PREFIX == "codeteam-zit-"
     assert jj.SQUASH_PREFIX == "codeteam-squash-"
+
+
+def test_jj_config_home_uses_team_folder(jj, tmp_path, monkeypatch):
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    fake = FakeRunner()
+    jj.require_version(tmp_path, config=tmp_path / "settings.toml", run=fake)
+    assert fake.events == [call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path)]
+    assert fake.events[0][2]["env"]["XDG_CONFIG_HOME"] == str(tmp_path / "jj-config-home")
+
+
+def test_jj_config_home_overrides_inherited_value(jj, tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", "/elsewhere")
+    fake = FakeRunner()
+    jj.require_version(tmp_path, config=tmp_path / "settings.toml", run=fake)
+    assert fake.events == [call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path)]
+    assert fake.events[0][2]["env"]["XDG_CONFIG_HOME"] == str(tmp_path / "jj-config-home")
+
+
+def test_git_config_home_preserves_inherited_value(jj, tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", "/elsewhere")
+    fake = FakeRunner()
+    jj.union_paths(tmp_path, ["a.txt"], config=tmp_path / "settings.toml", run=fake)
+    assert fake.events == [call_event(["/opt/homebrew/bin/git", "check-attr", "-z", "merge", "--", "a.txt"], tmp_path)]
+    assert fake.events[0][2]["env"]["XDG_CONFIG_HOME"] == "/elsewhere"
+
+
+def test_git_config_home_not_added_when_unset(jj, tmp_path, monkeypatch):
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    fake = FakeRunner()
+    jj.union_paths(tmp_path, ["a.txt"], config=tmp_path / "settings.toml", run=fake)
+    assert fake.events == [call_event(["/opt/homebrew/bin/git", "check-attr", "-z", "merge", "--", "a.txt"], tmp_path)]
+    assert "XDG_CONFIG_HOME" not in fake.events[0][2]["env"]
+
+
+def test_jj_config_home_from_relative_config_is_absolute(jj, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CODETEAM_EXPECTED_CONFIG", "settings.toml")
+    fake = FakeRunner()
+    jj.require_version(Path.cwd(), config="settings.toml", run=fake)
+    assert fake.events == [call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], Path.cwd())]
+    assert fake.events[0][2]["env"]["XDG_CONFIG_HOME"] == str(Path.cwd() / "jj-config-home")
+    assert Path(fake.events[0][2]["env"]["XDG_CONFIG_HOME"]).is_absolute()
 
 
 @pytest.mark.parametrize("output,expected", [
@@ -130,7 +180,8 @@ def test_require_version_rejects_unparseable_output(jj, tmp_path):
 def test_missing_binary_becomes_jj_error(jj, tmp_path):
     def missing(argv, **kwargs):
         assert argv == ["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"]
-        assert kwargs == {"cwd": str(tmp_path), "env": {**os.environ, "JJ_CONFIG": str(tmp_path / "settings.toml")},
+        assert kwargs == {"cwd": str(tmp_path), "env": {**os.environ, "JJ_CONFIG": str(tmp_path / "settings.toml"),
+                                                       "XDG_CONFIG_HOME": str(tmp_path / "jj-config-home")},
                           "capture_output": True, "text": True, "stdin": subprocess.DEVNULL}
         raise FileNotFoundError("missing")
 
