@@ -1072,10 +1072,11 @@ def cmd_land_change(team, a):
     """G6: land the approved change on integration. Exit 0 landed (its change list printed), 2 conflicted (the squash
     goes back to its zone), 3 changed since its approval or its zone's ZIT lock is held, 5 refused.
 
-    The zone is the one whose squash out is the change. Its ZIT lock is held, taken without waiting, from a second
-    look at that squash through the approval check and the land, so no join, squash or rework changes the squash
-    between its approval and its landing. A held lock refuses rather than waits: waiting would hold the queue's lock
-    for as long as the zone's tests run."""
+    The first resolve gives only the full change ID, to find the zone whose squash out it is. That zone's ZIT lock is
+    then held, taken without waiting, from a second look at the squash and a second resolve of its commit ID through
+    the approval check and the land, so no join, squash or rework changes the squash between the commit approved and
+    the commit landed and recorded. A held lock refuses rather than waits: waiting would hold the queue's lock for as
+    long as the zone's tests run."""
     require_v55("land-change", team)
     with Lock(team):
         cfg = jj_config(team)
@@ -1089,13 +1090,13 @@ def cmd_land_change(team, a):
             die(f"land-change {a.change}: {change_id} is landed and waits for its verdict: land-verdict {change_id} "
                 "pass|fail")
         with jj_failures(f"land-change {a.change}"):
-            change_id, current = codeteam_jj.resolve_revision(team.repo, a.change, config=cfg)
+            change_id = codeteam_jj.resolve_revision(team.repo, a.change, config=cfg)[0]
             # Only zones with a folder are asked: squash_out runs jj in the zone's folder.
             zone = next((z for z in team.zones
                          if (team.root / "zwt" / z).is_dir() and zone_squash(team, z, cfg) == change_id), None)
             if zone is None:
                 die(f"land-change {a.change}: no zone's squash record holds {change_id}")
-            folder, landing = land_under_zit_lock(team, a.change, change_id, current, zone, cfg)
+            folder, current, landing = land_under_zit_lock(team, a.change, change_id, zone, cfg)
         if not landing.landed:
             refuse_conflicted_landing(team, change_id, zone, landing)
         record_positions(team, {f"refs/heads/{team.integration}": landing.position}, "land-change")
@@ -1108,10 +1109,11 @@ def cmd_land_change(team, a):
                               "time": now()})
 
 
-def land_under_zit_lock(team: Team, change: str, change_id: str, current: str, zone: str,
-                        cfg: Path) -> tuple[Path, codeteam_jj.Landing]:
+def land_under_zit_lock(team: Team, change: str, change_id: str, zone: str,
+                        cfg: Path) -> tuple[Path, str, codeteam_jj.Landing]:
     """Under the zone's ZIT lock, taken without waiting (exit 3 when held): the squash is still the zone's squash out,
-    its approval holds, and it lands in the integration folder. Returns the folder and the library's Landing."""
+    its approval holds at the commit ID read under the lock, and it lands in the integration folder. Returns the
+    folder, that commit ID and the library's Landing."""
     key = f"zone/{zone}"
     with ExitStack() as held:
         try:
@@ -1121,10 +1123,12 @@ def land_under_zit_lock(team: Team, change: str, change_id: str, current: str, z
                 "again later", GATE)
         if zone_squash(team, zone, cfg) != change_id:
             die(f"land-change {change}: no zone's squash record holds {change_id}")
+        # By change ID, not the revision given: a commit ID given would still name the commit a rework replaced.
+        current = codeteam_jj.resolve_revision(team.repo, change_id, config=cfg)[1]
         check_landing_approval(team, change, change_id, current, cfg)
         folder = integration_folder(team, cfg)
-        return folder, codeteam_jj.land(team.repo, folder, team.integration, change_id, f"land {change_id} ({key})",
-                                        config=cfg)
+        return folder, current, codeteam_jj.land(team.repo, folder, team.integration, change_id,
+                                                 f"land {change_id} ({key})", config=cfg)
 
 
 def check_landing_approval(team: Team, change: str, change_id: str, current: str, cfg: Path) -> None:
@@ -1164,24 +1168,30 @@ def landing_list(team: Team, folder: Path, base: str, position: str) -> list[str
         for path in files:
             print(f"  {path}")
         return files
+    lines, dependents = blast
     print("changed functions and their callers (codegraph blast):")
-    for seed in blast.get("seeds", []):
-        print(f"  {seed['name']} ({seed['path']}:{seed['span']})")
-    # blast lists the dependents of all changed symbols together, not per symbol.
-    for node in blast.get("impacted", []):
-        print(f"    called by {node['name']} ({node['path']}:{node['span'].split('-')[0].lstrip('L')})")
-    return list(dict.fromkeys([*files, *(node["path"] for node in blast.get("impacted", []))]))
+    for line in lines:
+        print(line)
+    return list(dict.fromkeys([*files, *dependents]))
 
 
-def landing_blast(team: Team, folder: Path, base: str) -> dict | None:
-    """codegraph blast's JSON for the folder against base, or None without an index, a CLI or an answer in time."""
+def landing_blast(team: Team, folder: Path, base: str) -> tuple[list[str], list[str]] | None:
+    """codegraph blast's lines for G7 and its dependents' files, for the folder against base; None without an index or
+    a CLI, or when blast fails, gives no answer in time or answers in a shape read here as none. The landing is
+    already recorded when this runs, so a bad answer falls back to the changed files rather than raising."""
     if not (folder / ".codegraph").exists() or not shutil.which(CG):
         return None
     try:
         r = subprocess.run([CG, "blast", "-b", base, "-f", "json", "--strict", "-p", str(folder)],
                            capture_output=True, text=True, timeout=int(team.c("interface_timeout_s", 180)))
-        return json.loads(r.stdout)
-    except (subprocess.TimeoutExpired, ValueError):
+        blast = json.loads(r.stdout)
+        impacted = blast.get("impacted", [])
+        lines = [f"  {seed['name']} ({seed['path']}:{seed['span']})" for seed in blast.get("seeds", [])]
+        # blast lists the dependents of all changed symbols together, not per symbol.
+        lines += [f"    called by {node['name']} ({node['path']}:{node['span'].split('-')[0].lstrip('L')})"
+                  for node in impacted]
+        return lines, [node["path"] for node in impacted]
+    except (subprocess.TimeoutExpired, OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
 
 

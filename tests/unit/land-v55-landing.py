@@ -47,6 +47,7 @@ def landing(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "spawn", Mock())
     monkeypatch.setattr(cl, "Team", lambda *args, **kwargs: team)
     answers[("log", "--no-graph", "-r", "X", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"')] = "fullchange currentcommit\n"
+    answers[("log", "--no-graph", "-r", "fullchange", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"')] = "fullchange currentcommit\n"
     (team.dir / "v55-positions.json").write_text(json.dumps({"refs": {"refs/heads/main": "baseold", "refs/heads/integration": "baseold"}}))
     return SimpleNamespace(team=team, manifest=manifest, calls=calls, answers=answers)
 
@@ -434,6 +435,68 @@ def test_zit_checks_version_before_new_in_zone_folder(landing, monkeypatch, caps
     assert capsys.readouterr() == ("zit app: PASS\n", "")
     assert landing.calls == [(("--version",), str(landing.team.root / "zwt" / "app")),
                              (("new", "zone/app"), str(landing.team.root / "zwt" / "app"))]
+
+
+def test_land_change_rereads_commit_under_zit_lock(landing, monkeypatch, capsys):
+    # A rework between the first resolve and the ZIT lock keeps the change ID and changes its commit.
+    squash(landing)
+    approve(landing, "currentcommit")
+    landing.answers[("log", "--no-graph", "-r", "fullchange", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"')] = "fullchange reworkcommit\n"
+    landing.answers[("interdiff", "--from", "currentcommit", "--to", "fullchange")] = "changed\n"
+    land = Mock(return_value=jj.Landing(True, "mergecommit", (), ()))
+    monkeypatch.setattr(jj, "land", land)
+    assert invoke(landing, "land-change", "X") == 3
+    assert capsys.readouterr() == ("", "land-change X: changed since its approval at currentcommit; Kong reviews it again\n")
+    land.assert_not_called()
+    assert not any(args and args[0] in ("new", "bookmark") for args, _ in landing.calls)
+
+
+def blast_stand_in(monkeypatch, folder, stdout):
+    (folder / ".codegraph").mkdir()
+    monkeypatch.setattr(cl, "CG", "cg-stand-in")
+    monkeypatch.setattr(cl.shutil, "which", lambda name: "/usr/local/bin/cg-stand-in" if name == "cg-stand-in" else None)
+    seen = []
+
+    def run(argv, **kwargs):
+        seen.append(argv)
+        return SimpleNamespace(returncode=0, stdout=stdout, stderr="")
+
+    monkeypatch.setattr(cl, "subprocess", SimpleNamespace(run=run, TimeoutExpired=subprocess.TimeoutExpired,
+                                                          PIPE=subprocess.PIPE, DEVNULL=subprocess.DEVNULL))
+    return seen
+
+
+def test_clean_landing_lists_blast_symbols_and_callers(landing, monkeypatch, capsys):
+    approve(landing)
+    squash(landing)
+    monkeypatch.setattr(jj, "land", Mock(return_value=jj.Landing(True, "mergecommit", (), ())))
+    folder = landing.team.root / "jj-integration"
+    seen = blast_stand_in(monkeypatch, folder, json.dumps({
+        "seeds": [{"name": "view", "kind": "function", "path": "web/view.py", "span": "L3-L9"}],
+        "impacted": [{"name": "render", "kind": "function", "path": "app/a.py", "span": "L12-L20"},
+                     {"name": "page", "kind": "function", "path": "app/page.py", "span": "L4-L8"}]}))
+    assert invoke(landing, "land-change", "X") == 0
+    assert capsys.readouterr() == ("landed fullchange on integration at mergecommit\n"
+                                   "changed functions and their callers (codegraph blast):\n"
+                                   "  view (web/view.py:L3-L9)\n"
+                                   "    called by render (app/a.py:12)\n"
+                                   "    called by page (app/page.py:4)\n", "")
+    assert seen == [["cg-stand-in", "blast", "-b", "baseold", "-f", "json", "--strict", "-p", str(folder)]]
+    record = json.loads((landing.team.dir / "v55-landing.json").read_text())
+    assert record["changed"] == ["web/view.py", "app/a.py", "app/page.py"]
+
+
+@pytest.mark.parametrize("stdout", ["no index here", "[]", '{"seeds": [{"name": "view"}]}'])
+def test_unreadable_blast_falls_back_to_changed_files(landing, monkeypatch, capsys, stdout):
+    approve(landing)
+    squash(landing)
+    monkeypatch.setattr(jj, "land", Mock(return_value=jj.Landing(True, "mergecommit", (), ())))
+    folder = landing.team.root / "jj-integration"
+    blast_stand_in(monkeypatch, folder, stdout)
+    assert invoke(landing, "land-change", "X") == 0
+    assert capsys.readouterr() == (f"landed fullchange on integration at mergecommit\nno CodeGraph index in {folder}: changed files listed instead\n  web/view.py\n  app/a.py\n", "")
+    record = json.loads((landing.team.dir / "v55-landing.json").read_text())
+    assert record["changed"] == ["web/view.py", "app/a.py"]
 
 
 if __name__ == "__main__":
