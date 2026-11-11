@@ -186,6 +186,8 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
   ends no session, and Bob ruled it mechanical).
 - Amended by R-22 (Bob, 2026-11-10): main is promoted only by Stage 7 and only when no fix work order is open. No
   promotion by hand under R-8 skips that rule.
+- Superseded in part by SPEC-branch-flow-v5.4 (Bob, 2026-11-10): R-22's "only when no fix work order is open" is
+  replaced by v5.4 Stage 7; see R-22.
 - Amended by R-23 (Bob, 2026-11-10): removing what v5.2's "Removed from v5.1" table lists needs no go, even in a
   manifest, except fulcrum's.
 
