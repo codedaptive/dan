@@ -299,7 +299,7 @@ class StageTwoSet(unittest.TestCase):
         self.addCleanup(stack.close)
         stack.enter_context(patch.object(cl, "entry_path", return_value=None))
         stack.enter_context(patch.object(cl, "check_work_order", side_effect=lambda t, r: ["a/x.py"] if r["wo"] == "w1" else ["b/x.py"]))
-        stack.enter_context(patch.object(cl, "current_units", return_value=True))
+        self.current = stack.enter_context(patch.object(cl, "current_units", return_value=True))
         self.units = stack.enter_context(patch.object(cl, "test_units"))
         stack.enter_context(patch.object(cl, "changed_files", side_effect=lambda tree, base: ["a/x.py"] if tree == "tree1" else ["b/x.py"]))
         stack.enter_context(patch.object(cl, "check_integration", return_value=["A", "B"]))
@@ -343,13 +343,16 @@ class StageTwoSet(unittest.TestCase):
         self.assertEqual(tree_calls[-1], call("tree1", "checkout", "-q", "wo/A/w1"))
         self.assertFalse(self.queue_file.exists())
 
-    def test_combined_change_to_second_zone_reruns_its_units_in_first_tree(self):
-        self.changed_for_second = True
+    def test_a_set_tests_each_members_zone_once_on_the_merged_tips_in_the_first_tree(self):
+        # Bob, 2026-11-11 (Q-52, tessera #3835): never a member alone, so halves that build only together land.
+        self.current.return_value = False
         cl.cmd_land(self.obj, self.args)
-        self.units.assert_called_once()
-        self.assertEqual(self.units.call_args.args[0], self.obj)
-        self.assertEqual(self.units.call_args.args[1]["zone"], "B")
-        self.assertEqual(self.units.call_args.args[1]["tree"], "tree1")
+        self.assertEqual([(c.args[0], c.args[1]["zone"], c.args[1]["tree"]) for c in self.units.call_args_list],
+                         [(self.obj, "A", "tree1"), (self.obj, "B", "tree1")])
+
+    def test_a_set_whose_merged_units_are_current_runs_none(self):
+        cl.cmd_land(self.obj, self.args)
+        self.units.assert_not_called()
 
 
 class LandingSet(unittest.TestCase):
