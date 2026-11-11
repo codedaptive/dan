@@ -20,7 +20,33 @@ TEXT = ("PATROL (codeteam, riding along): act on each line. IDLE WITH WORK or AS
 
 
 STALL_MIN = 60          # a work order tree with work in it, untouched this long, with its coordinator asleep or idle
-WAKES = ("STALLED WORK ORDER", "ASLEEP WITH WORK", "IDLE WITH WORK", "DEAD LEAD")   # findings that wake the orchestrator
+REVIEW_WAIT_H = 2       # a Stage 3 review asked for this long ago and still not answered (Bob, Q-53 (a), #3848)
+WAKES = ("STALLED WORK ORDER", "ASLEEP WITH WORK", "IDLE WITH WORK", "DEAD LEAD",
+         "REVIEW WAITING")      # findings that wake the orchestrator
+
+
+def waiting_reviews(land_dir, now, hours=REVIEW_WAIT_H):
+    """Branch flow v5.4 (Bob, Q-53 (a), creator #3848: tessera's Kong never acted on review request #6931 and nobody
+    noticed). One line per Stage 3 review in land/reviews/ still pending, asked for more than `hours` ago. The
+    orchestrator is told; nothing is sent again. A new request rewrites `requested`, so its line is new once."""
+    import datetime as dt
+    out = []
+    for f in sorted(Path(land_dir, "reviews").glob("*.json")):
+        try:
+            row = json.loads(f.read_text())
+            if row.get("stage") != 3 or row.get("state") != "pending" or not row.get("requested"):
+                continue
+            asked = dt.datetime.fromisoformat(row["requested"]).timestamp()
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue
+        if now - asked < hours * 3600:
+            continue
+        who = sorted(n for n, r in (row.get("reviewers") or {}).items() if r == "pending")
+        if not who:
+            continue
+        out.append(f"{row.get('zone', '?')}: REVIEW WAITING {row.get('wo', f.stem)}, asked of {', '.join(who)} at "
+                   f"{row['requested']} and not answered for over {hours} h. Find out why; codeteam does not ask again.")
+    return out
 
 
 def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_min=STALL_MIN):
@@ -98,6 +124,10 @@ def findings(team, status, st, store, now=None):
     try:
         if (t.root / "land" / "wo").is_dir():
             flags += stalled_work_orders(t.root / "land", status, st, pending, now, idle_min)
+    except Exception:      # a patrol never fails on one check
+        pass
+    try:
+        flags += waiting_reviews(t.root / "land", now)
     except Exception:      # a patrol never fails on one check
         pass
     try:
