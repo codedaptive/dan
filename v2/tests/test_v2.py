@@ -683,7 +683,7 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
         self.assertEqual(self.herdr.runs, [])
 
 
-# Integration: Runtime.start's ensure_lane_rendered checks the lane folder on the real disk (two of these make it).
+# Integration: all three run ensure_lane_rendered against a lane folder on the real disk; two create it first.
 @integration_only
 class ObservationFreshnessIntegrationTests(ObservationFreshnessFixture, unittest.TestCase):
     def test_start_renders_roles_first_when_the_lane_folder_has_no_claude(self):
