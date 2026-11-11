@@ -275,11 +275,16 @@ def test_wrongly_shaped_record_stops_once_until_accepted(bad):
 
 
 @pytest.mark.parametrize("bad", ['{"refs": ["x"]}', '{"time": "fixture"}', '["refs"]', '"refs"', "{not json"])
-def test_record_positions_replaces_wrongly_shaped_record(bad):
+def test_record_positions_leaves_wrongly_shaped_record_for_the_guard(bad):
     with fixture() as (team, first, second):
-        (team.dir / "v55-positions.json").write_text(bad)
+        path = team.dir / "v55-positions.json"
+        path.write_text(bad)
         cl.record_positions(team, {INTEGRATION: first}, "test")
-        assert recorded(team) == {INTEGRATION: first, BASE: second}
+        assert path.read_text() == bad
+        with patch.object(cl, "land_entry", return_value=0) as land:
+            assert cl.advance_queue(team) is False
+        land.assert_not_called()
+        team.notify.assert_called_once()
 
 
 def test_finish_promotion_records_base_and_integration_at_the_promoted_commit():

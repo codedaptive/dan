@@ -1204,9 +1204,10 @@ def recorded_positions(path: Path) -> dict[str, str] | None:
 
 
 def record_positions(team: Team, moved: dict[str, str], by: str) -> None:
-    """Record where this tool just put guarded refs. A missing, unreadable or wrongly shaped record is replaced: it
-    starts from every guarded ref's current position, then takes the moved ones. A write failure is reported on
-    stderr, never raised: the record then disagrees with the refs and the next landing check stops the queue."""
+    """Record where this tool just put guarded refs. A missing record starts from every guarded ref's current
+    position, then takes the moved ones. An unreadable or wrongly shaped record is left as it is, so the next landing
+    check stops the queue rather than this move absorbing the other ref's position. A failure is reported on stderr,
+    never raised."""
     if not team.v55:
         return
     guarded = v55_refs(team)
@@ -1215,6 +1216,10 @@ def record_positions(team: Team, moved: dict[str, str], by: str) -> None:
         return
     path = team.dir / POSITIONS_FILE
     refs = recorded_positions(path)
+    if refs is None and path.exists():
+        print(f"v55 positions not recorded after {by}: {path} is unreadable; the next landing check stops the queue",
+              file=sys.stderr)
+        return
     try:
         save_record(path, {"refs": (current_positions(team) if refs is None else refs) | moved, "time": now(),
                            "by": by})
