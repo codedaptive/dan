@@ -31,8 +31,8 @@ def _jj(args, cwd, config, run):
     config = Path(config)
     if not config.is_file():
         raise JjError(f"no jj config at {config}")
-    # Bob, 2026-11-11: jj settings live only in the team's config file. JJ_CONFIG
-    # replaces the user's own; `jj config set` would write under ~ instead.
+    # Bob, 2026-11-11: jj settings live only in the team's config file, which JJ_CONFIG
+    # points to. `jj config set` writes under ~ (trial finding 9), so no call uses it.
     env = {**os.environ, "JJ_CONFIG": str(config)}
     try:
         result = (run or subprocess.run)([JJ, *NO_EDITOR, *args], cwd=str(cwd), env=env,
