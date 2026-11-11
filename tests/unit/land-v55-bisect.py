@@ -221,7 +221,7 @@ def test_target_and_other_failure_counts_as_bad(validation, capsys):
         (C1, "pass", []), (C2, "fail", ["app", "web"]), (C2, "fail", ["app", "web"])]
 
 
-def test_confirm_other_failure_is_flaky(validation, capsys):
+def test_confirm_other_failure_fails_differently(validation, capsys):
     setup_skipped(validation)
     validation.results[C2] = [("fail", "web"), ("fail", "app")]
     cl.validate_one(validation.team, TIER, C3)
@@ -229,8 +229,20 @@ def test_confirm_other_failure_is_flaky(validation, capsys):
     assert capsys.readouterr() == ("bisect pppppppppp..3333333333: 1111111111 pass\n"
                                   "bisect pppppppppp..3333333333: 2222222222 fail\n"
                                   "bisect pppppppppp..3333333333: 2222222222 fail\n", "")
-    finding(validation, "app", "web fails in validation at C 3333333333; bisect undecided (2222222222 passed when run again: flaky): sent to zone/app, which published C 3333333333",
-            "3333333333", {"from": P, "to": C3, "breaking": None, "reason": "2222222222 passed when run again: flaky"})
+    finding(validation, "app", "web fails in validation at C 3333333333; bisect undecided (2222222222 fails differently: app): sent to zone/app, which published C 3333333333",
+            "3333333333", {"from": P, "to": C3, "breaking": None, "reason": "2222222222 fails differently: app"})
+
+
+@pytest.mark.parametrize("names, shown", [("", "nothing named"), ("suite", "suite")])
+def test_unnamed_or_suite_failure_is_undecided(validation, capsys, names, shown):
+    setup_skipped(validation)
+    validation.results[C1] = [("fail", names)]
+    cl.validate_one(validation.team, TIER, C3)
+    assert validation.commits == [C3, C1]
+    assert capsys.readouterr() == ("bisect pppppppppp..3333333333: 1111111111 fail\n", "")
+    reason = f"1111111111 fails differently: {shown}"
+    finding(validation, "app", f"web fails in validation at C 3333333333; bisect undecided ({reason}): sent to zone/app, which published C 3333333333",
+            "3333333333", {"from": P, "to": C3, "breaking": None, "reason": reason})
 
 
 def test_confirm_pass_is_flaky(validation, capsys):
