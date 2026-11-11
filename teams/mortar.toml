@@ -101,7 +101,8 @@ herdr_session = "codeteam"
 [land]
 enabled = true   # new team (Bob, 2026-11-11)
 # Branch flow v5.5 from day one, run from codeteam-jj, not production (Bob, creator #382 part 2). No [env] JJ_CONFIG:
-# the jj wrapper sets it (R-28 item 4).
+# the jj wrapper is to set it once sessions put it first on PATH (R-28 item 4; cli jj-switch-on). Mortar does not
+# start before that lands.
 v55 = true
 test = "/usr/bin/lockf -k .cargo-gate.lock make --no-print-directory zone-test-one DIR={dir} CLASS={cls}"
 skip_tests = ["crates/*/tests", "crates/*/tests/*"]
