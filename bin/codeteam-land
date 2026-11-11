@@ -8,7 +8,10 @@ landing once. Stage 7 copies the proven base to integration. Stage 7 restarts ch
 program's own checkout is promoted. A pending build-queue restart holds new Stage 2, 5 and local 6 runs while
 admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, while Stage 5 and local 6 skip ticks.
 
-  codeteam-land MANIFEST wo-cut ZONE WO          a work order tree from integration's tip (warm build clone)
+  codeteam-land MANIFEST wo-cut ZONE WO          a work order tree from integration's tip (git; warm build clone)
+               [--paths P ...]               under [land] v55: a jj request folder from the zone's folder instead,
+                                             holding only P (default: the zone folder's paths)
+  codeteam-land MANIFEST folder-remove WO [--force]   [land] v55: remove a request folder and retire its record
   codeteam-land MANIFEST wo-pull WO              merge integration into the work order tree (exit 2: conflict)
   codeteam-land MANIFEST land WO [--with WO2 ...] check against integration, then queue the tested set
   codeteam-land MANIFEST queue                   what waits and since when
@@ -22,9 +25,12 @@ admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, wh
   codeteam-land MANIFEST land-hold WO | land-next WO
   codeteam-land MANIFEST revert WO               revert a landed work order, as a landing of its own
   codeteam-land MANIFEST install-hook            the reference-transaction hook guarding landing, integration and base
+  codeteam-land MANIFEST accept-positions        [land] v55: record integration's and base's current tips as the guarded ones
 
 Exit codes: 0 done; 1 command failure; 2 conflict or argument error; 3 check failed or hung; 5 refused.
-State: git refs (wo/<zone>/<wo>, refs/landed/<wo>), <root>/land/{queue,reviews,wo}/, landed.log.
+State: git refs (wo/<zone>/<wo>, refs/landed/<wo>), <root>/land/{queue,reviews,wo}/, landed.log;
+under [land] v55 also <root>/land/v55-positions.json, v55-stopped.json, jj-config.toml and jj-setup.json,
+the bookmarks zone/<zone>, the zone folders <root>/zwt/<zone> and the request folders <root>/wo/<zone>/<wo>.
 """
 import datetime as dt
 import fcntl
@@ -54,6 +60,7 @@ from itertools import count
 HERE = Path(__file__).resolve().parent
 # Prefer this checkout's shared module over one in the working directory.
 sys.path.insert(0, str(HERE.parent / "share"))
+import codeteam_jj
 import codeteam_launchd
 
 # Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
@@ -65,6 +72,9 @@ LAND_TOOL_ENV = "CODETEAM_LAND_TOOL"
 WARM_DIRS = ("cargo-target", "target", ".build", "node_modules")
 CONFLICT, GATE, REFUSED = 2, 3, 5
 NOT_MOVED = "not moved to v5.4: run migrate-v54"
+# Under [land] v55, files in the team's land/ folder: the recorded tips of integration and base, and the stop marker.
+POSITIONS_FILE = "v55-positions.json"
+STOPPED_FILE = "v55-stopped.json"
 
 
 def die(msg, code=REFUSED):
@@ -151,6 +161,8 @@ class Team:
         name = self.manifest.stem
         self.root = Path(os.path.expanduser(m.get("worktree_root") or f"~/devlop/team-{name}")).resolve()
         self.cfg = m.get("land", {})
+        # Only a TOML boolean true turns the v5.5 position guard on; a string or a number leaves it off.
+        self.v55 = self.cfg.get("v55") is True
         self.landing = self.integration if self.lab else self.c("landing", "landing")
         self.dir = self.root / "land"
         for d in ("queue", "reviews", "wo") if create else ():
@@ -614,14 +626,171 @@ def warm_clone(src, dest):
             subprocess.run(["cp", "-c", "-R", str(s), str(Path(dest) / d)], capture_output=True)
 
 
-def cmd_wo_cut(team, a):
-    zone, wo = a.zone, a.wo
-    if getattr(a, "staff_as_orc", False) and zone not in team.zones:
+def cut_zone(team: Team, zone: str, wo: str, staff_as_orc: bool) -> str:
+    """The zone a new work order is cut in; refuses an unknown zone and a work order that exists."""
+    if staff_as_orc and zone not in team.zones:
         zone = "orc"                    # a staff session's work order (designer, Kong): the orchestrator's walls
     if zone not in team.zones and zone != "orc":
         die(f"unknown zone {zone}; zones: {', '.join(sorted(team.zones))}")
     if team.wo_file(wo).exists():
         die(f"work order {wo} exists")
+    return zone
+
+
+def cmd_wo_cut(team, a):
+    """Off [land] v55, a git worktree and branch; on, a jj request folder (§3). Prints the path, its only stdout."""
+    staff_as_orc = getattr(a, "staff_as_orc", False)
+    if not team.v55:
+        wo_cut_git(team, a.zone, a.wo, staff_as_orc)
+        return
+    zone = cut_zone(team, a.zone, a.wo, staff_as_orc)
+    try:
+        path = wo_cut_folder(team, zone, a.wo, getattr(a, "paths", None))
+    except (codeteam_jj.JjError, ValueError) as e:
+        die(f"wo-cut {a.wo}: {e}", 1)
+    print(path)
+
+
+# ---------------------------------------------------------------- [land] v55 folders
+#
+# Every jj call goes through share/codeteam_jj.py with the team's config file, written first, so jj never reads or
+# writes a user's own config (S-4 in team/settled.md; SPEC v5.5 §11; R-27: never `jj config set`). The tool's internal
+# cuts (revert, docs stamps, migration) stay git worktrees through wo_cut_git: they are landed by the git landing until join and squash replace it.
+
+def jj_config(team: Team) -> Path:
+    """Write the team's jj config (the repo's git identity, or the tool's own) and return its path."""
+    path = team.dir / "jj-config.toml"
+    name = git(team.repo, "config", "user.name", check=False).stdout.strip()
+    email = git(team.repo, "config", "user.email", check=False).stdout.strip()
+    codeteam_jj.write_config(path, user_name=name or "codeteam-land", user_email=email or "codeteam@local",
+                             auto_track=tuple(team.c("jj_auto_track", ()) or ()))
+    return path
+
+
+def ensure_jj_repo(team: Team, cfg: Path) -> None:
+    """Make the repository a colocated jj repository once; jj-setup.json marks it done, while .jj is still there."""
+    marker = team.dir / "jj-setup.json"
+    if marker.exists() and (team.repo / ".jj").is_dir():
+        return
+    codeteam_jj.setup_repo(team.repo, config=cfg, base=team.m.get("base", "main"))
+    save_record(marker, {"time": now()})
+
+
+def lane_deps(team: Team, zone: str) -> list[str]:
+    """The zones named in the lane's optional deps list; lanes are named as Team._zones names them."""
+    for lane in team.m.get("lanes", []):
+        if "glob" not in lane and (lane.get("name") or os.path.basename(lane.get("path", ".").strip("/") or ".")) == zone:
+            return lane.get("deps", [])
+    return []
+
+
+def zone_folder_paths(team: Team, zone: str) -> list[str]:
+    """A zone folder's sparse paths: the zone's own, its deps' and the root files, with glob patterns expanded."""
+    if zone == "orc":
+        return ["."]
+    patterns = [*team.zones[zone], *(p for dep in lane_deps(team, zone) for p in team.zones.get(dep, [])),
+                *team.c("root_files", [])]
+    # A pattern that matches nothing is dropped: jj's sparse set takes paths, not patterns.
+    paths = [match for p in patterns
+             for match in (sorted(glob.glob(p, root_dir=team.repo)) if any(ch in p for ch in "*?[") else [p])]
+    paths = list(dict.fromkeys(paths))
+    if not paths:
+        die(f"zone {zone} has no paths for its folder: its owns, deps and root_files match nothing")
+    return paths
+
+
+def ensure_zone_folder(team: Team, zone: str, cfg: Path) -> tuple[Path, str]:
+    """The zone's bookmark and folder, made at base on first use; returns (folder, bookmark)."""
+    bookmark = f"zone/{zone}"
+    folder = team.root / "zwt" / zone
+    # §4.1: one zone folder at a time. The check, the branch and the add hold the library's folder lock together;
+    # that lock is not re-entrant (a second flock on the same file blocks), so the add is told not to take it again.
+    with open(team.repo / ".jj" / codeteam_jj.LOCK_NAME, "a") as lock:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        if git(team.repo, "rev-parse", "-q", "--verify", f"refs/heads/{bookmark}", check=False).returncode:
+            # A git branch: the colocated repository imports it as a bookmark on jj's next command.
+            git(team.repo, "branch", bookmark, team.m.get("base", "main"))
+        if not folder.exists():
+            folder.parent.mkdir(parents=True, exist_ok=True)      # jj makes the workspace folder, never its parent
+            codeteam_jj.add_zone_folder(team.repo, folder, f"zwt-{zone}", bookmark, zone_folder_paths(team, zone),
+                                        config=cfg, lock=lambda path: nullcontext())
+    return folder, bookmark
+
+
+def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Path:
+    """A request folder from the zone's folder, and its record. No warm clone, prepare or index: §3."""
+    cfg = jj_config(team)
+    ensure_jj_repo(team, cfg)
+    zone_folder, bookmark = ensure_zone_folder(team, zone, cfg)
+    path = team.root / "wo" / zone / wo
+    path.parent.mkdir(parents=True, exist_ok=True)            # jj makes the workspace folder, never its parent
+    root_links(team, path)
+    paths = paths or zone_folder_paths(team, zone)
+    # The record first, as the git cut does: a failed add that left a folder leaves a record folder-remove --force
+    # can retire; one that made nothing leaves no record.
+    team.save_wo({"wo": wo, "zone": zone, "tree": str(path), "workspace": f"rwt-{wo}", "zone_folder": str(zone_folder),
+                  "bookmark": bookmark, "paths": paths, "cut": now(),
+                  "base": out(team.repo, "rev-parse", bookmark), "v55": True})
+    try:
+        codeteam_jj.add_request_folder(team.repo, zone_folder, path, f"rwt-{wo}", bookmark, paths, config=cfg)
+    except (codeteam_jj.JjError, ValueError):
+        if not path.exists():
+            team.wo_file(wo).unlink()
+        raise
+    _, refused = link_team_skills(path, team.root / "team" / "claude" / "skills")
+    if refused:
+        print(f"team skills not linked (the repo's .gitignore would show them): {', '.join(refused)}", file=sys.stderr)
+    return path
+
+
+def refuse_request_folder(rec: dict, what: str) -> None:
+    """Refuse a git step on a v5.5 request folder: it has no branch of its own."""
+    if "workspace" in rec:
+        die(f"{rec['wo']} is a v5.5 request folder: {what}")
+
+
+def in_sparse(path: str, paths: list[str]) -> bool:
+    """Whether a repo path lies inside a folder's sparse paths ("." is the whole tree)."""
+    return any(p in (".", "") or path == p or path.startswith(p.rstrip("/") + "/") for p in paths)
+
+
+def cmd_folder_remove(team, a):
+    """Remove a request folder through jj and keep its record as <wo>.retired.json. Refused while queued, and for a
+    missing folder or one with changes unless --force."""
+    if not team.v55:
+        die("folder-remove needs [land] v55")
+    rec = team.wo(a.wo)
+    if "workspace" not in rec:
+        die(f"{a.wo} is not a request folder: wo-retire removes it")
+    if entry_path(team, a.wo):
+        die(f"{a.wo} is queued: land-cancel it first")
+    tree = Path(rec["tree"])
+    if not tree.is_dir():
+        if not a.force:
+            die(f"{a.wo}: no folder at {tree}; --force removes the workspace and the record")
+    elif not a.force:
+        # A new file never added is work too. Git sees every file outside the folder's sparse paths as deleted, so
+        # only changes inside them count. Unstripped: a porcelain line starts with its two status columns.
+        status = git(tree, "status", "--porcelain", "--untracked-files=normal").stdout
+        dirty = "\n".join(line for line in status.splitlines()
+                          if in_sparse(line[3:].split(" -> ")[-1].strip('"'), rec.get("paths") or ["."]))
+        if dirty:
+            die(f"{a.wo}: uncommitted changes in {tree}; --force drops them:\n{dirty[:800]}")
+    cfg = jj_config(team)
+    try:
+        codeteam_jj.remove_folder(team.repo, rec["workspace"], config=cfg)
+    except codeteam_jj.JjError as e:
+        die(f"folder-remove {a.wo}: {e}", 1)
+    rec["retired"] = now()
+    rec["removed_by"] = "folder-remove"
+    team.wo_file(a.wo).with_suffix(".retired.json").write_text(json.dumps(rec, indent=1) + "\n")
+    team.wo_file(a.wo).unlink()
+    print(f"removed request folder {a.wo} ({rec['workspace']})")
+
+
+def wo_cut_git(team: Team, zone: str, wo: str, staff_as_orc: bool = False) -> Path:
+    """A work order tree: a git worktree and branch wo/<zone>/<wo> from integration's tip. Prints its path."""
+    zone = cut_zone(team, zone, wo, staff_as_orc)
     path = team.root / "wo" / zone / wo
     branch = f"wo/{zone}/{wo}"
     root_links(team, path)
@@ -651,6 +820,7 @@ def cmd_wo_cut(team, a):
     if refused:
         print(f"team skills not linked (the repo's .gitignore would show them): {', '.join(refused)}", file=sys.stderr)
     print(path)
+    return path
 
 
 def cmd_wo_pull(team, a):
@@ -658,6 +828,7 @@ def cmd_wo_pull(team, a):
 
 
 def wo_pull(team, rec):
+    refuse_request_folder(rec, "wo-pull merges integration into git work order trees only")
     tree = rec["tree"]
     if out(tree, "status", "--porcelain", "--untracked-files=no"):
         die(f"{rec['wo']}: the tree has uncommitted changes; commit them first")
@@ -942,6 +1113,8 @@ def checked_members(team: Team, names: list[str]) -> list[tuple[dict, bool]]:
         if entry_path(team, wo):
             die(f"{wo} is already queued")
     records = [team.wo(wo) for wo in names]
+    for rec in records:                 # every member, before any is checked or merged
+        refuse_request_folder(rec, "land checks and queues git work order trees only")
     stage2 = []
     for rec in records:
         rec["stage2"] = stage2
@@ -1085,8 +1258,9 @@ def cmd_land_cancel(team, a):
 
 
 def cmd_wo_retire(team, a):
-    """Close one work order (problem 7): its tree removed, its branch kept as refs/archive/wo/<wo>, its record kept as
-    <wo>.retired.json. Refused while queued, and for a tree with uncommitted changes unless --force."""
+    """Close one git work order (problem 7): its tree removed, its branch kept as refs/archive/wo/<wo>, its record kept as
+    <wo>.retired.json. Refused for a v5.5 request folder (folder-remove closes it) and while queued, and for a tree with
+    uncommitted changes unless --force."""
     if not team.wo_file(a.wo).exists():
         # A tree with no record (a wo-cut that died before writing it): found by its folder, wo/<zone>/<wo>.
         found = [p for p in (team.root / "wo").glob(f"*/{a.wo}") if p.is_dir()]
@@ -1095,6 +1269,7 @@ def cmd_wo_retire(team, a):
         team.save_wo({"wo": a.wo, "zone": found[0].parent.name, "tree": str(found[0]),
                       "branch": f"wo/{found[0].parent.name}/{a.wo}", "unregistered": True})
     rec = team.wo(a.wo)
+    refuse_request_folder(rec, "remove it with folder-remove")
     if entry_path(team, a.wo):
         die(f"{a.wo} is queued: land-cancel it first")
     tree = Path(rec["tree"])
@@ -1166,8 +1341,102 @@ def integration_holders(team):
     return paths
 
 
+# ---------------------------------------------------------------- v5.5 guarded positions
+# jj runs no git hooks, so the reference-transaction hook cannot stop a jj move of integration or base (S-1). Under
+# [land] v55 the rule is that only this tool moves them, but jj still can: each move this tool makes is recorded, and
+# every landing first checks that both refs are still where the record says, so a move by anything else is caught at
+# the next landing and stops the queue.
+
+def v55_refs(team: Team) -> list[str]:
+    """The refs the v5.5 guard checks: integration and base (one ref when they name the same branch, as on a lab team
+    by default; a lab's [land] integration can name another branch)."""
+    return list(dict.fromkeys([f"refs/heads/{team.integration}", f"refs/heads/{team.m.get('base', 'main')}"]))
+
+
+def current_positions(team: Team) -> dict[str, str]:
+    """Each guarded ref's full sha now; a missing ref reads as the empty string."""
+    return {ref: git(team.repo, "rev-parse", "-q", "--verify", ref, check=False).stdout.strip()
+            for ref in v55_refs(team)}
+
+
+def recorded_positions(path: Path) -> dict[str, str] | None:
+    """The record's refs, or None when the file is missing, unreadable or not shaped {"refs": {ref: sha}}."""
+    try:
+        record = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    refs = record.get("refs") if isinstance(record, dict) else None
+    if isinstance(refs, dict) and all(isinstance(k, str) and isinstance(v, str) for k, v in refs.items()):
+        return refs
+    return None
+
+
+def record_positions(team: Team, moved: dict[str, str], by: str) -> None:
+    """Record where this tool just put guarded refs. A missing record starts from every guarded ref's current
+    position, then takes the moved ones. An unreadable or wrongly shaped record is left as it is, so the next landing
+    check stops the queue rather than this move absorbing the other ref's position. A failure is reported on stderr,
+    never raised."""
+    if not team.v55:
+        return
+    guarded = v55_refs(team)
+    moved = {ref: sha for ref, sha in moved.items() if ref in guarded}
+    if not moved:
+        return
+    path = team.dir / POSITIONS_FILE
+    refs = recorded_positions(path)
+    if refs is None and path.exists():
+        print(f"v55 positions not recorded after {by}: {path} is unreadable; the next landing check stops the queue",
+              file=sys.stderr)
+        return
+    try:
+        save_record(path, {"refs": (current_positions(team) if refs is None else refs) | moved, "time": now(),
+                           "by": by})
+    except OSError as e:
+        print(f"v55 positions not recorded after {by}: {e}; the next landing check stops the queue", file=sys.stderr)
+
+
+def positions_hold(team: Team) -> bool:
+    """True when integration or base is not where this tool last put it: the queue stops and lands nothing. The
+    orchestrator is told once per stop; putting the refs back or accept-positions clears it."""
+    if not team.v55:
+        return False
+    path, stopped = team.dir / POSITIONS_FILE, team.dir / STOPPED_FILE
+    current = current_positions(team)
+    if not path.exists():
+        save_record(path, {"refs": current, "time": now(), "by": "queue-run first run"})
+        return False
+    # Unreadable or wrongly shaped: a mismatch, so the queue stops and accept-positions rewrites it.
+    recorded = recorded_positions(path) or {}
+    if all(sha == recorded.get(ref) for ref, sha in current.items()):
+        stopped.unlink(missing_ok=True)
+        return False
+    if stopped.exists():
+        return True
+    moves = "; ".join(f"{ref} is at {sha or 'nothing'}, recorded {recorded.get(ref) or 'nothing'}"
+                      for ref, sha in current.items())
+    team.notify(team.c("orchestrator", "orc"), "REQUEST",
+                f"v55 guard: {moves}. A ref moved outside codeteam-land, so the landing queue is stopped and lands "
+                f"nothing until the refs are back at their recorded positions or the orchestrator runs "
+                f"`codeteam-land {team.manifest} accept-positions`.")
+    save_record(stopped, {"time": now(), "current": current, "recorded": recorded})
+    print(f"v55 guard: landing queue stopped: {moves}", file=sys.stderr)
+    return True
+
+
+def cmd_accept_positions(team, a):
+    if not team.v55:
+        die("[land] v55 is off: there are no guarded positions to accept")
+    with Lock(team):
+        current = current_positions(team)
+        save_record(team.dir / POSITIONS_FILE, {"refs": current, "time": now(), "by": "accept-positions"})
+        (team.dir / STOPPED_FILE).unlink(missing_ok=True)
+    for ref, sha in current.items():
+        print(f"{ref} {sha or '(missing)'}")
+
+
 def move_landing(team: Team, tip: str, old: str) -> bool:
-    """Compare-and-move landing; a lab's checked-out base uses a fast-forward merge."""
+    """Compare-and-move landing; a lab's checked-out base uses a fast-forward merge. Under [land] v55 a move that
+    succeeds is recorded when landing is a guarded ref (a lab team, where it is base)."""
     env = dict(os.environ, **{LAND_TOOL_ENV: "1"})
     if team.lab and any(Path(h).resolve() == team.repo for h in integration_holders(team)):
         result = git(team.repo, "merge", "--ff-only", "-q", tip, check=False, env=env)
@@ -1175,7 +1444,9 @@ def move_landing(team: Team, tip: str, old: str) -> bool:
         result = git(team.repo, "update-ref", f"refs/heads/{team.landing}", tip, old, check=False, env=env)
     if result.returncode:
         print(f"{team.landing} did not move: {result.stderr.strip()}; the entry stays queued", file=sys.stderr)
-    return result.returncode == 0
+        return False
+    record_positions(team, {f"refs/heads/{team.landing}": tip}, "land")
+    return True
 
 
 def prepare(team, tree):
@@ -2522,7 +2793,7 @@ def stamp_docs(team: Team, h: str, base: str) -> str | None:
 
 
 def commit_stamp(team: Team, wo: str, h: str, take: list[dict], base_hash: str) -> str | None:
-    cmd_wo_cut(team, argparse_ns(zone="orc", wo=wo, staff_as_orc=True))
+    wo_cut_git(team, "orc", wo, staff_as_orc=True)
     rec = team.wo(wo)
     rec["made_by"] = "codeteam-land"
     team.save_wo(rec)
@@ -2938,10 +3209,13 @@ def queue_maintenance(team: Team, once: bool, last_house: float, last_clean: flo
 
 
 def advance_queue(team: Team) -> bool:
-    """Land at most one ready entry under Lock, retaining its identity for the runner's restart notice."""
+    """Land at most one ready entry under Lock, retaining its identity for the runner's restart notice. Lands nothing
+    while a restart is pending or, under [land] v55, while integration or base is off its recorded position."""
     prune_queue(team)
     with Lock(team):
         if (team.dir / "restart" / "queue-run.json").exists():
+            return False
+        if positions_hold(team):
             return False
         ready = next((p for p in entries(team) if not (e := json.loads(p.read_text())).get("hold")
                       and e.get("review") == "land"), None)
@@ -2990,7 +3264,11 @@ def cmd_queue_run(team, a):
 def cmd_land_one(team, a):
     if v54_unmoved(team):
         die(NOT_MOVED)
+    if team.wo_file(a.wo).exists():
+        refuse_request_folder(team.wo(a.wo), "land-one lands git work order trees only")
     with Lock(team):
+        if positions_hold(team):
+            die("the v55 guard holds the queue: integration or base is off its recorded position")
         prune_queue(team)
         p = entry_path(team, a.wo) or die(f"{a.wo} is not queued")
         res = land_entry(team, p)
@@ -3010,7 +3288,7 @@ def cmd_revert(team, a):
     # Inspect before cutting the tree: a squash landing needs no mainline, a two-parent merge needs parent 1.
     args = revert_args(out(team.repo, "rev-list", "--parents", "-n1", row["hash"]).split()[1:])
     rwo = f"revert-{a.wo}"
-    cmd_wo_cut(team, argparse_ns(zone=row.get("zone", "orc"), wo=rwo))
+    wo_cut_git(team, row.get("zone", "orc"), rwo)
     rec = team.wo(rwo)
     env = dict(os.environ, GIT_AUTHOR_NAME="codeteam-land", GIT_COMMITTER_NAME="codeteam-land",
                GIT_AUTHOR_EMAIL="codeteam@local", GIT_COMMITTER_EMAIL="codeteam@local")
@@ -3747,6 +4025,7 @@ def finish_promotion(team: Team, record: dict) -> None:
         if result.returncode:
             raise PromotionRefused(f"the base checkout {team.repo} could not move to {C[:10]}: "
                                    f"{(result.stderr or result.stdout).strip()[-400:]}")
+        record_positions(team, {f"refs/heads/{base}": C}, "promote")
     sync_integration(team)
     team.log({"time": now(), "promote": C, "to": base})
     promoted_notices(team, old, C)
@@ -3768,6 +4047,7 @@ def sync_integration(team: Team) -> bool:
                  env=dict(os.environ, **{LAND_TOOL_ENV: "1"}))
     if result.returncode:
         raise PromotionRefused(f"could not sync {team.integration} to base: {result.stderr.strip()}")
+    record_positions(team, {f"refs/heads/{team.integration}": base}, "sync-integration")
     return True
 
 
@@ -4137,6 +4417,7 @@ def migrate_v54_steps(team: Team, path: Path, record: dict) -> None:
             git(team.repo, "update-ref", f"refs/heads/{team.integration}", base, old, env=env)
         finally:
             adopt.unlink(missing_ok=True)
+        record_positions(team, {f"refs/heads/{team.integration}": base}, "migrate-v54")
     move_done(path, record, "integration")
     if not any(row.get("move") for row in read_recheck(team)):
         with (team.dir / "recheck.jsonl").open("a") as file:
@@ -4328,26 +4609,34 @@ def cmd_migrate(team, a):
                     + ("; --known-failing must name every failing zone" if allowed else "") + "; it is not adopted")
             known = failing                          # Bob's named exception: adopted red, never marked green
         base_ref = team.m.get("base", "main")
-        behind = list(dict.fromkeys(out(team.repo, "rev-list", "--no-merges", f"{ex}..{team.integration}").split() +
-                                    out(team.repo, "rev-list", "--no-merges", f"{ex}..{base_ref}").split()))
-        ex_tree = out(team.repo, "rev-parse", f"{ex}^{{tree}}")
+        # The check, the move and its record share one lock so no tool move lands between them and the queue's guard
+        # never sees integration moved unrecorded; the swap below refuses a move by anything that ignores the lock (jj).
+        with Lock(team):
+            old = out(team.repo, "rev-parse", f"refs/heads/{team.integration}")
+            behind = list(dict.fromkeys(out(team.repo, "rev-list", "--no-merges", f"{ex_tip}..{old}").split() +
+                                        out(team.repo, "rev-list", "--no-merges", f"{ex_tip}..{base_ref}").split()))
+            ex_tree = out(team.repo, "rev-parse", f"{ex_tip}^{{tree}}")
 
-        def already_on_exchange(c):   # merging it into exchange changes nothing
-            r = git(team.repo, "merge-tree", "--write-tree", ex, c, check=False)
-            return r.returncode == 0 and r.stdout.split()[0] == ex_tree
-        lost = [c for c in behind if not already_on_exchange(c)]
-        if lost:
-            die(f"integration or {base_ref} has {len(lost)} commit(s) exchange lacks; adopting would drop them:\n  " +
-                "\n  ".join(out(team.repo, "log", "-1", "--format=%h %s", c) for c in lost) +
-                f"\nPut them on {ex} first (cherry-pick in the exchange worktree), then check and adopt.")
-        if kinds["integration"]:
-            die("integration is checked out in " + ", ".join(w["path"] for w in kinds["integration"]) +
-                ": retire that worktree first (migrate retire --only integration)")
-        (common / "codeteam-adopt").write_text(ex_tip + "\n")
-        try:
-            git(team.repo, "update-ref", f"refs/heads/{team.integration}", ex_tip)
-        finally:
-            (common / "codeteam-adopt").unlink(missing_ok=True)
+            def already_on_exchange(c):   # merging it into exchange's checked tip changes nothing
+                r = git(team.repo, "merge-tree", "--write-tree", ex_tip, c, check=False)
+                return r.returncode == 0 and r.stdout.split()[0] == ex_tree
+            lost = [c for c in behind if not already_on_exchange(c)]
+            if lost:
+                die(f"integration or {base_ref} has {len(lost)} commit(s) exchange lacks; adopting would drop them:\n  " +
+                    "\n  ".join(out(team.repo, "log", "-1", "--format=%h %s", c) for c in lost) +
+                    f"\nPut them on {ex} first (cherry-pick in the exchange worktree), then check and adopt.")
+            if kinds["integration"]:
+                die("integration is checked out in " + ", ".join(w["path"] for w in kinds["integration"]) +
+                    ": retire that worktree first (migrate retire --only integration)")
+            (common / "codeteam-adopt").write_text(ex_tip + "\n")
+            try:
+                swapped = git(team.repo, "update-ref", f"refs/heads/{team.integration}", ex_tip, old, check=False)
+            finally:
+                (common / "codeteam-adopt").unlink(missing_ok=True)
+            if swapped.returncode:
+                die(f"integration moved off its checked tip {old[:10]} during adopt; nothing was adopted: "
+                    f"{swapped.stderr.strip()[:400]}")
+            record_positions(team, {f"refs/heads/{team.integration}": ex_tip}, "migrate-adopt")
         if not a.force_unchecked and not known:
             with open(team.dir / "green", "a") as f:
                 f.write(ex_tip + "\n")
@@ -4366,7 +4655,7 @@ def cmd_migrate(team, a):
             if team.wo_file(wo).exists():
                 continue
             zone = lane if lane in team.zones else "orc"
-            cmd_wo_cut(team, argparse_ns(zone=zone, wo=wo))
+            wo_cut_git(team, zone, wo)
             rec = team.wo(wo)
             r = git(rec["tree"], "merge", "--no-edit", "-q", f"{prefix}{lane}", check=False)
             if r.returncode:
@@ -4396,7 +4685,7 @@ def cmd_migrate(team, a):
             wo = f"v2-reland-{zone}-{orig[:8]}"
             if team.wo_file(wo).exists() or team.wo_file(wo).with_suffix(".landed.json").exists():
                 continue
-            cmd_wo_cut(team, argparse_ns(zone=zone if zone in team.zones else "orc", wo=wo, staff_as_orc=True))
+            wo_cut_git(team, zone if zone in team.zones else "orc", wo, staff_as_orc=True)
             rec = team.wo(wo)
             env = dict(os.environ, GIT_AUTHOR_NAME="codeteam-land", GIT_COMMITTER_NAME="codeteam-land",
                        GIT_AUTHOR_EMAIL="codeteam@local", GIT_COMMITTER_EMAIL="codeteam@local")
@@ -4622,6 +4911,7 @@ def main(argv):
     sp = ap.add_subparsers(dest="cmd", required=True)
     p = sp.add_parser("wo-cut"); p.add_argument("zone"); p.add_argument("wo")
     p.add_argument("--staff-as-orc", action="store_true")
+    p.add_argument("--paths", nargs="+", help="[land] v55: the request folder's sparse paths")
     p = sp.add_parser("wo-pull"); p.add_argument("wo")
     p = sp.add_parser("land"); p.add_argument("wo"); p.add_argument("--with", dest="with_", action="extend", nargs="+")
     p.add_argument("--feature"); p.add_argument("--fixes", action="append")
@@ -4653,8 +4943,10 @@ def main(argv):
     p = sp.add_parser("land-cancel"); p.add_argument("wo"); p.add_argument("--reason", default=None)
     p = sp.add_parser("wo-retire"); p.add_argument("wo"); p.add_argument("--force", action="store_true")
     p.add_argument("--reason", default=None)
+    p = sp.add_parser("folder-remove"); p.add_argument("wo"); p.add_argument("--force", action="store_true")
     p = sp.add_parser("revert"); p.add_argument("wo")
     sp.add_parser("install-hook")
+    sp.add_parser("accept-positions")
     sp.add_parser("alpha-install")
     p = sp.add_parser("alpha-bisect"); p.add_argument("hash")
     p = sp.add_parser("promote"); p.add_argument("hash", nargs="?")
@@ -4673,8 +4965,9 @@ def main(argv):
      "queue-run": cmd_queue_run, "recheck-run": cmd_recheck_run, "land-one": cmd_land_one, "land-hold": cmd_land_hold, "land-next": cmd_land_next, "wo-tag": cmd_wo_tag, "feature-done": cmd_feature_done,
      "finding": cmd_finding, "findings": cmd_findings, "finding-drop": cmd_finding_drop, "reviewed": cmd_reviewed,
      "first-time": cmd_first_time, "layers": cmd_layers,
-     "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire,
-     "revert": cmd_revert, "install-hook": cmd_install_hook, "alpha-install": cmd_alpha_install,
+     "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire, "folder-remove": cmd_folder_remove,
+     "revert": cmd_revert, "install-hook": cmd_install_hook, "accept-positions": cmd_accept_positions,
+     "alpha-install": cmd_alpha_install,
      "alpha-bisect": cmd_alpha_bisect,
      "validate-run": cmd_validate_run, "promote": cmd_promote, "migrate": cmd_migrate, "service": cmd_service,
      "validate-suite": cmd_validate_suite, "migrate-v54": cmd_migrate_v54}[a.cmd](team, a)
