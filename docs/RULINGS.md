@@ -521,3 +521,44 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
     not already on `landing`.
   - The v5.4 spec corrections for A4 and A5 change to match. They land in v5.4 work order 2.
 - **Done by:** Orc-Codeteam, in v54-land and v54-docs. Designer-Codeteam: this entry, S-62 and the backstop report.
+
+## R-26. v5.5: the landing tool's home, union merges under jj, and the settled answers written into the spec (Bob, 2026-11-11)
+
+- **Question:** Designer-CodeteamJJ's V55-5, V55-2 and V55-4, from Orc-Codeteam-jj's jj trial
+  (design/Orc-Codeteam-jj/ledger/reports/v55-open-questions.md; detail
+  design/Designer-CodeteamJJ/ledger/reports/v55-open-questions-answer.md).
+- **Ruling (Bob, via creator #14):** "(a) on all three."
+  1. V55-5: v5.5's seat commands (folder, join, squash, show) and the landing live in `bin/codeteam-land`, owned by
+     the cli lane with `tests/{unit,integration}/land-*.py`. Not chosen: the seat commands in `bin/codeteam`;
+     codeteam-land to the zone lane.
+  2. V55-2: jj ignores `merge=union`, so a jj merge tool `union` (`git merge-file -p --union`) is run by the landing
+     script and the Stage 6 move on each conflicted path that `git check-attr merge` reports as `union`, and only
+     those; any other conflict goes back to the zone. Not chosen: every conflict back to the zone; one file per entry.
+  3. V55-4: S-1 (the guard), S-2 (the zone stays on its pending squash), S-3 (a moved squash with an empty interdiff
+     keeps its approval) and the §14.2 correction (codeteam's union rules are in `.git/info/attributes`) are written
+     into SPEC v5.5 §7.1, §7.4, §14.1 and §14.2 as drafted.
+- **Why:** one tool holds every jj move (S-1); the union tool gives git's result exactly (jj trial, trial-4 a); the
+  spec should say what the team settled.
+- **Done by:** Orc-Codeteam-jj, the manifest (5443ddc) and the union tool; Designer-CodeteamJJ, this entry and the
+  spec text (work order v55-spec-text).
+
+## R-27. jj settings live only in the team folder, through JJ_CONFIG, for every jj call (Bob, 2026-11-11)
+
+- **Question:** the jj trial set `snapshot.auto-update-stale` with `jj config set --repo`, which jj writes under
+  `~/.config/jj`, outside the team folder (creator #28). Then V55-6 (Orc-Codeteam-jj #30): v5.5 agents run jj
+  themselves, outside the landing and seat commands.
+- **Ruling (Bob, via creator #28):** "jj settings live only inside ~/devlop/team-codeteam-jj.
+  snapshot.auto-update-stale (and any other jj setting) goes in a config file in the team folder that JJ_CONFIG points
+  to; never use 'jj config set --repo' or '--user', because jj writes those to ~/.config/jj. v5.5's landing and seat
+  commands set JJ_CONFIG before running jj."
+- **Ruling (Bob, via creator #34):**
+  1. V55-6 (a): "JJ_CONFIG goes into the manifest's [env] when v5.5 is switched on, so every session's own jj calls
+     get the team settings." Not chosen: agents call jj only through a seat wrapper.
+  2. SPEC v5.5 §11 gains "These settings live in a config file in the team folder that JJ_CONFIG points to, never in
+     jj's user or repo config."
+  3. SPEC v5.5 §9.2 becomes "its newer work is moved onto the new origin, as step 3 does" (S-2 leaves the publishing
+     zone with work above its squash).
+- **Changes:** the trial's leftovers in `~/.config/jj` are deleted (creator); the jj-trial-1/2/4 sandboxes need the
+  setting again through JJ_CONFIG if reused.
+- **Done by:** creator, the clean-up; the cli lane, JJ_CONFIG in codeteam-land's jj calls; Orc-Codeteam-jj, the
+  manifest `[env]` line at the v5.5 switch-on; Designer-CodeteamJJ, this entry and the two spec lines (work order r27-jj-config-2).
