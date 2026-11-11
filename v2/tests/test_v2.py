@@ -445,7 +445,7 @@ class DiskTeam(Team, FakeTeam):
         return set()
 
 
-# The shared setUp for ObservationFreshnessTests (unit) and ObservationFreshnessIntegrationTests.
+# The shared setUp for ObservationFreshnessTests and ObservationFreshnessIntegrationTests; it opens a real SQLite Store, so both are integration.
 class ObservationFreshnessFixture:
     def setUp(self):
         from unittest.mock import patch
@@ -470,6 +470,7 @@ class ObservationFreshnessFixture:
         self.addCleanup(self.monotonic_patch.stop)
 
 
+@integration_only
 class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
     def test_observe_only_gets_own_labelled_agents(self):
         panes = self.herdr.panes
