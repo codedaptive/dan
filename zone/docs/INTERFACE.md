@@ -176,6 +176,18 @@ importing it runs no command.
   failure after it never leaves the zone on an unrecorded squash. Returns the change ID, commit ID and whether the
   squash is conflicted. A squash that has reached origin no longer counts as out. Raises `ValueError` for an empty `origin`,
   `zone` or `message`, and `JjError` for a missing `repo/.jj`, before any call.
+- `squash_out(repo, zone_folder, origin, zone, *, config, run=None) -> str | None`: whether the zone has a squash
+  out, and which (S-2, team/settled.md), by the same rule `squash` refuses on. `zone` is the zone bookmark name, the
+  same string given to `squash` and `rework` (codeteam-land passes `zone/<zone>`); it names the record
+  `<repo>/.jj/codeteam-squash-<zone>` (percent-encoded as for the lock). Raises
+  `ValueError("an origin revision is required")` for an empty `origin`, `ValueError("a zone name is required")` for
+  an empty `zone`, and `JjError("no jj repository at <repo>")` for a missing `repo/.jj`, before any call. Runs
+  `require_version` in `zone_folder`; when the record holds a change ID,
+  `log --no-graph -r 'present(<id>) ~ ::<origin>' -T 'change_id ++ "\n"'` in `zone_folder`. Returns the recorded
+  change ID when that lists something, else None (no record, an empty one, or a squash that reached origin or is
+  gone; no log runs without a record). Takes no lock: a caller that acts on the answer holds `zit_lock(repo, zone)`
+  across the check and the act, and then passes `lock=lambda path: nullcontext()` to `squash` or `rework`, since the
+  flock is not re-entrant.
 - `show(cwd, change_id, *, config, approved=None, run=None) -> str`: G5's read. Runs `require_version` in `cwd`,
   then `show <change_id>`, or with `approved` (the commit ID Kong approved)
   `interdiff --from <approved> --to <change_id>`: only what changed since. Returns jj's output unchanged. Empty
@@ -184,6 +196,15 @@ importing it runs no command.
   `require_version`, then `interdiff --from <approved> --to <change_id>`; True when it prints nothing, so a squash
   moved by a rebase with no change in content keeps its approval. Empty `change_id` or `approved` raises
   `ValueError` before any call.
+- `resolve_revision(cwd, revision, *, config, run=None) -> tuple[str, str]`: a revision's full change ID and current
+  commit ID. Empty `revision` raises `ValueError("a revision is required")` before any call. Runs `require_version`
+  in `cwd`, then `log --no-graph -r <revision> -T 'change_id ++ " " ++ commit_id ++ "\n"'` in `cwd`. Returns
+  `(change_id, commit_id)` when the output is exactly one line of two fields; otherwise (the revision names no
+  change, or several) raises `JjError("cannot resolve <revision> to one change: <output, stripped, repr>")`. A
+  revision jj does not know fails as any jj call does.
+- `put_folder_on(folder, revision, *, config, run=None) -> None`: puts the folder's working copy on a new empty
+  change on top of `revision`. Empty `revision` raises `ValueError("a revision is required")` before any call. Runs
+  `require_version` in `folder`, then `new <revision>` in `folder`. Takes no lock.
 - `would_merge(cwd, integration, squash, message, *, config, run=None) -> MergeCheck`: whether the squash would merge
   onto integration (G5, SPEC v5.5 §7.3). Runs `require_version` in `cwd`, then
   `new <integration> <squash> --no-edit -m <message>`,
