@@ -4238,11 +4238,16 @@ def cmd_branch_audit(t: Team, args):
 
 def kept_branches(t, team):
     """The team's permanent branches under Bob's rule (2026-10-23): its base, exchange and
-    integration (factory teams), one branch per lane, and the manifest's `branch_keep`
-    (moot: stable/1.0.x)."""
+    integration (factory teams), landing (non-lab landing teams, v5.4), local lane branches,
+    and the manifest's `branch_keep` (moot: stable/1.0.x).
+    A local landing branch whose name starts with the lane prefix also enters
+    sweep_landed_branches' squash-trailer search: work on landing has landed.
+    """
     keep = {t.base, *t.m.get("branch_keep", [])}
     if not t.lab:
         keep |= {t.exchange, t.integration}
+        if landing(t):
+            keep.add(landing_branch(t))
     keep |= {lane_branch(t, n, r) for n, r in team["lanes"].items() if not r.get("ref")}
     return keep
 
