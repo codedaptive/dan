@@ -126,6 +126,17 @@ def test_missing_binary_becomes_jj_error(jj, tmp_path):
         jj.require_version(tmp_path, config=tmp_path / "settings.toml", run=missing)
 
 
+def test_missing_cwd_becomes_jj_error_naming_folder(jj, tmp_path):
+    cwd = tmp_path / "missing"
+
+    def missing(argv, **kwargs):
+        raise FileNotFoundError("missing")
+
+    with pytest.raises(jj.JjError) as error:
+        jj.require_version(cwd, config=tmp_path / "settings.toml", run=missing)
+    assert "no folder" in str(error.value)
+    assert str(cwd) in str(error.value)
+
 def test_default_runner_is_resolved_at_call_time(jj, tmp_path, monkeypatch):
     fake = FakeRunner()
     monkeypatch.setattr(subprocess, "run", fake)

@@ -38,6 +38,9 @@ def _jj(args, cwd, config, run):
         result = (run or subprocess.run)([JJ, *NO_EDITOR, *args], cwd=str(cwd), env=env,
                                          capture_output=True, text=True, stdin=subprocess.DEVNULL)
     except FileNotFoundError as error:
+        # subprocess raises the same error for a missing cwd as for a missing jj.
+        if not Path(cwd).is_dir():
+            raise JjError(f"no folder at {cwd}") from error
         raise JjError(f"{JJ} not found") from error
     if result.returncode:
         raise JjError(f"jj {' '.join(args[:2])} exited {result.returncode}: {result.stderr.strip()}")
@@ -102,7 +105,7 @@ def add_request_folder(repo, zone_folder, folder, name, zone, paths, *, config, 
 
 
 def remove_folder(cwd, name, *, config, run=None) -> None:
-    """Forget the named workspace; jj needs the name (trial 1, S4)."""
+    """Remove the named workspace, deleting its folder and git worktree; jj needs the name (trial 1, S4)."""
     if not name:
         raise ValueError("a folder name is required")
     require_version(cwd, config=config, run=run)
