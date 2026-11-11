@@ -445,7 +445,8 @@ class DiskTeam(Team, FakeTeam):
         return set()
 
 
-class ObservationFreshnessTests(unittest.TestCase):
+# The shared setUp for ObservationFreshnessTests (unit) and ObservationFreshnessIntegrationTests.
+class ObservationFreshnessFixture:
     def setUp(self):
         from unittest.mock import patch
         from itertools import count
@@ -468,6 +469,8 @@ class ObservationFreshnessTests(unittest.TestCase):
         self.monotonic_patch.start()
         self.addCleanup(self.monotonic_patch.stop)
 
+
+class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
     def test_observe_only_gets_own_labelled_agents(self):
         panes = self.herdr.panes
         def measured_panes(ws):
@@ -669,6 +672,20 @@ class ObservationFreshnessTests(unittest.TestCase):
         self.rt.start(self.team.session("a"), {})
         self.assertEqual([pane for pane, _ in self.herdr.runs], ["new-pane"])
 
+    def test_start_missing_label_raises_without_typing(self):
+        from codeteam2.herdr import HerdrError
+        def ensure(session, ws):
+            self.herdr.panes = lambda workspace: []
+            return "old-pane"
+        self.rt.ensure_pane = ensure
+        with self.assertRaises(HerdrError):
+            self.rt.start(self.team.session("a"), {})
+        self.assertEqual(self.herdr.runs, [])
+
+
+# Integration: Runtime.start's ensure_lane_rendered checks the lane folder on the real disk (two of these make it).
+@integration_only
+class ObservationFreshnessIntegrationTests(ObservationFreshnessFixture, unittest.TestCase):
     def test_start_renders_roles_first_when_the_lane_folder_has_no_claude(self):
         # codeteam-jj #3802/#3803: a folder made by the lane's first message had no .claude, so its session exited.
         renders = []
@@ -694,16 +711,6 @@ class ObservationFreshnessTests(unittest.TestCase):
         self.team.render_roles = broken
         self.rt.start(self.team.session("a"), {})
         self.assertEqual(len(self.herdr.runs), 1)
-
-    def test_start_missing_label_raises_without_typing(self):
-        from codeteam2.herdr import HerdrError
-        def ensure(session, ws):
-            self.herdr.panes = lambda workspace: []
-            return "old-pane"
-        self.rt.ensure_pane = ensure
-        with self.assertRaises(HerdrError):
-            self.rt.start(self.team.session("a"), {})
-        self.assertEqual(self.herdr.runs, [])
 
 
 class RunPacingTests(unittest.TestCase):
