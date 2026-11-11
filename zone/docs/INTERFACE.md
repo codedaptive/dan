@@ -120,7 +120,7 @@ importing it runs no command.
   folder beside the `config` file that every jj call gets as `XDG_CONFIG_HOME`: jj 0.47.1 keeps each
   repository's config under `<XDG_CONFIG_HOME>/jj/repos/<id>/`, and writes it for a repository that has one, on
   every command in it; `JJ_CONFIG` does not move it; settled S-6). The jj wrapper (`share/jj-wrapper/jj`, below)
-  uses the same folder.
+  uses the same folder (ruling R-28 item 4, docs/RULINGS.md).
 - `JjError(Exception)`: every failure of a jj call, and a missing jj repository.
 - `require_version(cwd, *, config, run=None) -> tuple[int, int, int]`: runs `--version` in `cwd` and returns jj's
   version. A version below 0.47.1, or output it cannot read as `jj X.Y.Z`, raises `JjError`.
@@ -144,7 +144,10 @@ importing it runs no command.
   those lines are not unsaved work.
 - `write_config(path, *, user_name, user_email, auto_track=()) -> bool`: writes the team's jj config at `path`:
   `[user]` with `name` and `email`; `[snapshot]` with `auto-update-stale = true`, and `auto-track` (the globs
-  joined as `glob:"<glob>" | ...`) only when `auto_track` is given; `[merge-tools.union]`, a union merge through
+  joined as `glob:"<glob>" | ...`) only when `auto_track` is given; `[ui]` with
+  `editor = "sh -c 'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1'"`, so a jj
+  command that would open an editor, such as `jj describe` or `jj commit` without `-m`, prints that codeteam line
+  and exits 1 (the library's own calls override it with `NO_EDITOR`); `[merge-tools.union]`, a union merge through
   `sh` and `git merge-file --union`. Returns False when the file already holds the same text (nothing written),
   True when it wrote. It writes a temporary file beside `path` and renames it over `path`, so a reader sees the old
   file or the new one; a file it writes has mode 0600. Runs no jj command.
@@ -332,7 +335,7 @@ ever issued: settings live only in the `JJ_CONFIG` file (ruling R-27, docs/RULIN
 that has one under `<XDG_CONFIG_HOME>/jj/repos/<id>/` on every command in it, so a team whose config is
 `<team>/land/jj-config.toml` gets it under `<team>/land/jj-config-home/jj/repos/<id>/`, and no jj call made through `_jj`
 reaches `$HOME/.config/jj` (settled S-6). The jj calls an agent makes are covered too when they go through the jj
-wrapper first on PATH (below); git calls are not. jj creates that folder itself; the library creates nothing. Errors, all `JjError`: a
+wrapper first on PATH (below, R-28 item 4); git calls are not. jj creates that folder itself; the library creates nothing. Errors, all `JjError`: a
 missing config file gives `"no jj config at <path>"` before any call; a missing jj gives
 `"/opt/homebrew/bin/jj not found"`; a missing `cwd` folder gives `"no folder at <cwd>"`; a non-zero exit gives
 `"jj <first two args> exited <code>: <stderr>"` (stderr stripped); a jj output it cannot read (the new commit's line,
@@ -341,7 +344,7 @@ arguments except `env=<os.environ copy with JJ_CONFIG=str(config)>` (no `XDG_CON
 passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, with `git` in place of `jj`: `"git <first two args> exited <code>: <stderr>"` and
 `"/opt/homebrew/bin/git not found"`.
 
-## share/jj-wrapper/jj: the one jj every session runs (SPEC v5.5 §11)
+## share/jj-wrapper/jj: the one jj every session runs (SPEC v5.5 §11, ruling R-28 item 4)
 
 The settings of every jj call live in the team's config file, through `JJ_CONFIG` (R-27, docs/RULINGS.md). The
 wrapper applies that to the jj calls a session makes itself, by the same rule `codeteam_jj` uses. Four files:
@@ -365,7 +368,7 @@ wrapper applies that to the jj calls a session makes itself, by the same rule `c
   variable set: it refuses. It never falls back to `~/.config`.
 - `share/jj_env.py`: `jj_env(config, environ, config_home) -> dict` returns `{**environ, "JJ_CONFIG":
   str(Path(config)), "XDG_CONFIG_HOME": str(Path(config).absolute().parent / config_home)}` and does not change
-  `environ`. It is the one rule for jj's environment (§11's one mechanism), used by the wrapper and by
+  `environ`. It is the one rule for jj's environment (§11's one mechanism, R-28 item 4), used by the wrapper and by
   `codeteam_jj`'s jj calls.
 
 The zone guard judges jj by `argv[0]`'s basename and its arguments, and the wrapper is named `jj`, so `jj status`
