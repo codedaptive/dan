@@ -1154,6 +1154,12 @@ class Runtime:
             heads.append(v1.landing_branch(t))
         wt = v1.git(repo, "worktree", "list", "--porcelain", check=False).stdout
         heads += [l.split("refs/heads/", 1)[1] for l in wt.splitlines() if l.startswith("branch refs/heads/")]
+        return self._mirrorable(repo, heads, t.base)
+
+    @staticmethod
+    def _mirrorable(repo: str, heads: list[str], base: str) -> list[str]:
+        """Filter candidate heads to existing mirrorable branches in input order, without duplicates."""
+        from .team import v1
         out = []
         for b in heads:
             if b.startswith("pin/"):
@@ -1163,7 +1169,7 @@ class Runtime:
             if b.startswith("worktree-"):
                 continue        # a request lead's branch: its work reaches GitHub through the lane once accepted,
                                 # and Time Machine holds it meanwhile (WB1, Bob 2026-10-28: these piled up on GitHub)
-            if b and b != t.base and b not in out and v1.git(repo, "rev-parse", "--verify", "-q",
+            if b and b != base and b not in out and v1.git(repo, "rev-parse", "--verify", "-q",
                                                               f"refs/heads/{b}", check=False).returncode == 0:
                 out.append(b)
         return out
