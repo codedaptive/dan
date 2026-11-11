@@ -541,3 +541,24 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
   spec should say what the team settled.
 - **Done by:** Orc-Codeteam-jj, the manifest (5443ddc) and the union tool; Designer-CodeteamJJ, this entry and the
   spec text (work order v55-spec-text).
+
+## R-27. jj settings live only in the team folder, through JJ_CONFIG, for every jj call (Bob, 2026-11-11)
+
+- **Question:** the jj trial set `snapshot.auto-update-stale` with `jj config set --repo`, which jj writes under
+  `~/.config/jj`, outside the team folder (creator #28). Then V55-6 (Orc-Codeteam-jj #30): v5.5 agents run jj
+  themselves, outside the landing and seat commands.
+- **Ruling (Bob, via creator #28):** "jj settings live only inside ~/devlop/team-codeteam-jj.
+  snapshot.auto-update-stale (and any other jj setting) goes in a config file in the team folder that JJ_CONFIG points
+  to; never use 'jj config set --repo' or '--user', because jj writes those to ~/.config/jj. v5.5's landing and seat
+  commands set JJ_CONFIG before running jj."
+- **Ruling (Bob, via creator #34):**
+  1. V55-6 (a): "JJ_CONFIG goes into the manifest's [env] when v5.5 is switched on, so every session's own jj calls
+     get the team settings." Not chosen: agents call jj only through a seat wrapper.
+  2. SPEC v5.5 §11 gains "These settings live in a config file in the team folder that JJ_CONFIG points to, never in
+     jj's user or repo config."
+  3. SPEC v5.5 §9.2 becomes "its newer work is moved onto the new origin, as step 3 does" (S-2 leaves the publishing
+     zone with work above its squash).
+- **Changes:** the trial's leftovers in `~/.config/jj` are deleted (creator); the jj-trial-1/2/4 sandboxes need the
+  setting again through JJ_CONFIG if reused.
+- **Done by:** creator, the clean-up; the cli lane, JJ_CONFIG in codeteam-land's jj calls; Orc-Codeteam-jj, the
+  manifest `[env]` line at the v5.5 switch-on; Designer-CodeteamJJ, this entry and the two spec lines (work order r27-jj-config-2).
