@@ -5,7 +5,7 @@ import json
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import pytest
 
@@ -41,6 +41,7 @@ def validation(tmp_path, monkeypatch):
         DEVNULL=subprocess.DEVNULL))
     git = Mock()
     monkeypatch.setattr(cl, "git", git)
+    monkeypatch.setattr(cl, "ssh", lambda *args, **kwargs: SimpleNamespace(returncode=1, stdout="", stderr=""))
     commits, results = [], {}
 
     def check(team, tier, commit, stage, disk):
@@ -125,13 +126,111 @@ def test_skipped_break_in_older_squash(validation, capsys):
 
 def test_different_failure_is_undecided(validation, capsys):
     setup_skipped(validation)
+    validation.results[C3] = [("fail", "app web")]
+    validation.results[C2] = [("fail", "web")]
+    cl.validate_one(validation.team, TIER, C3)
+    assert validation.commits == [C3, C1, C2]
+    assert capsys.readouterr() == ("bisect pppppppppp..3333333333: 1111111111 pass\n"
+                                  "bisect pppppppppp..3333333333: 2222222222 fail\n", "")
+    items = cl.load_findings(validation.team, "validation")
+    assert [(item["id"], item["test"], item["zone"], item["what"], item["bisect"]) for item in items] == [
+        ("validation#1", "app", "app", "app fails in validation at C 3333333333; bisect undecided (2222222222 fails differently: web): sent to zone/app, which published C 3333333333", {"from": P, "to": C3, "breaking": None, "reason": "2222222222 fails differently: web"}),
+        ("validation#2", "web", "app", "web fails in validation at C 3333333333; bisect undecided (2222222222 fails differently: web): sent to zone/app, which published C 3333333333", {"from": P, "to": C3, "breaking": None, "reason": "2222222222 fails differently: web"})]
+    assert validation.team.notify.call_args_list == [
+        call("Coord-app", "REQUEST", f"FIX-FORWARD validation#1 | zone app | test app | C 3333333333 | app fails in validation at C 3333333333; bisect undecided (2222222222 fails differently: web): sent to zone/app, which published C 3333333333. Route as a work order; it lands with codeteam-land {validation.manifest} land <wo> --fixes validation#1"),
+        call("Coord-app", "REQUEST", f"FIX-FORWARD validation#2 | zone app | test web | C 3333333333 | web fails in validation at C 3333333333; bisect undecided (2222222222 fails differently: web): sent to zone/app, which published C 3333333333. Route as a work order; it lands with codeteam-land {validation.manifest} land <wo> --fixes validation#2")]
+    assert validation.jj_calls == []
+    validation.git.assert_not_called()
+
+
+def test_other_failure_counts_as_good(validation, capsys):
+    setup_skipped(validation)
     validation.results[C2] = [("fail", "app")]
     cl.validate_one(validation.team, TIER, C3)
     assert validation.commits == [C3, C1, C2]
     assert capsys.readouterr() == ("bisect pppppppppp..3333333333: 1111111111 pass\n"
                                   "bisect pppppppppp..3333333333: 2222222222 fail\n", "")
-    finding(validation, "app", "web fails in validation at C 3333333333; bisect undecided (2222222222 fails differently: app): sent to zone/app, which published C 3333333333",
-            "3333333333", {"from": P, "to": C3, "breaking": None, "reason": "2222222222 fails differently: app"})
+    finding(validation, "app", "web fails in validation at C 3333333333; bisect pppppppppp..3333333333 names 3333333333, squash change-three from zone/app",
+            "3333333333", {"from": P, "to": C3, "breaking": C3, "reason": None})
+    rows = [json.loads(line) for line in (validation.team.dir / "v55-bisect.jsonl").read_text().splitlines()]
+    assert [(row["commit"], row["result"], row["failing"]) for row in rows] == [
+        (C1, "pass", []), (C2, "fail", ["app"])]
+
+
+def test_open_old_failure_does_not_block(validation, capsys):
+    setup_skipped(validation)
+    cl.apply_validation_findings(validation.team, P, [{"name": "app", "result": "fail"}], "earlier")
+    validation.team.notify.reset_mock()
+    validation.results[C3] = [("fail", "app web")]
+    validation.results[C2] = [("fail", "app web"), ("fail", "app web")]
+    cl.validate_one(validation.team, TIER, C3)
+    assert validation.commits == [C3, C1, C2, C2]
+    assert capsys.readouterr() == ("bisect pppppppppp..3333333333: 1111111111 pass\n"
+                                  "bisect pppppppppp..3333333333: 2222222222 fail\n"
+                                  "bisect pppppppppp..3333333333: 2222222222 fail\n", "")
+    items = cl.load_findings(validation.team, "validation")
+    assert [(item["id"], item["test"], item["commits"]) for item in items] == [
+        ("validation#1", "app", [P, C3]), ("validation#2", "web", [C3])]
+    assert items[1]["zone"] == "web"
+    assert items[1]["what"] == "web fails in validation at C 3333333333; bisect pppppppppp..3333333333 names 2222222222, squash change-two from zone/web"
+    assert items[1]["bisect"] == {"from": P, "to": C3, "breaking": C2, "reason": None}
+    validation.team.notify.assert_called_once_with(
+        "Coord-web", "REQUEST", f"FIX-FORWARD validation#2 | zone web | test web | C 3333333333 | web fails in validation at C 3333333333; bisect pppppppppp..3333333333 names 2222222222, squash change-two from zone/web. Route as a work order; it lands with codeteam-land {validation.manifest} land <wo> --fixes validation#2")
+    rows = [json.loads(line) for line in (validation.team.dir / "v55-bisect.jsonl").read_text().splitlines()]
+    assert [(row["commit"], row["result"], row["failing"]) for row in rows] == [
+        (C1, "pass", []), (C2, "fail", ["app", "web"]), (C2, "fail", ["app", "web"])]
+    assert validation.jj_calls == []
+    validation.git.assert_not_called()
+
+
+def test_open_old_failure_not_required_at_break(validation, capsys):
+    setup_skipped(validation)
+    cl.apply_validation_findings(validation.team, P, [{"name": "app", "result": "fail"}], "earlier")
+    validation.team.notify.reset_mock()
+    validation.results[C3] = [("fail", "app web")]
+    validation.results[C2] = [("fail", "web"), ("fail", "web")]
+    cl.validate_one(validation.team, TIER, C3)
+    assert validation.commits == [C3, C1, C2, C2]
+    assert capsys.readouterr() == ("bisect pppppppppp..3333333333: 1111111111 pass\n"
+                                  "bisect pppppppppp..3333333333: 2222222222 fail\n"
+                                  "bisect pppppppppp..3333333333: 2222222222 fail\n", "")
+    items = cl.load_findings(validation.team, "validation")
+    assert [(item["id"], item["test"], item["commits"]) for item in items] == [
+        ("validation#1", "app", [P, C3]), ("validation#2", "web", [C3])]
+    assert items[1]["zone"] == "web"
+    assert items[1]["what"] == "web fails in validation at C 3333333333; bisect pppppppppp..3333333333 names 2222222222, squash change-two from zone/web"
+    assert items[1]["bisect"] == {"from": P, "to": C3, "breaking": C2, "reason": None}
+    validation.team.notify.assert_called_once_with(
+        "Coord-web", "REQUEST", f"FIX-FORWARD validation#2 | zone web | test web | C 3333333333 | web fails in validation at C 3333333333; bisect pppppppppp..3333333333 names 2222222222, squash change-two from zone/web. Route as a work order; it lands with codeteam-land {validation.manifest} land <wo> --fixes validation#2")
+    assert validation.jj_calls == []
+    validation.git.assert_not_called()
+
+
+def test_target_and_other_failure_counts_as_bad(validation, capsys):
+    setup_skipped(validation)
+    validation.results[C2] = [("fail", "app web"), ("fail", "app web")]
+    cl.validate_one(validation.team, TIER, C3)
+    assert validation.commits == [C3, C1, C2, C2]
+    assert capsys.readouterr() == ("bisect pppppppppp..3333333333: 1111111111 pass\n"
+                                  "bisect pppppppppp..3333333333: 2222222222 fail\n"
+                                  "bisect pppppppppp..3333333333: 2222222222 fail\n", "")
+    finding(validation, "web", "web fails in validation at C 3333333333; bisect pppppppppp..3333333333 names 2222222222, squash change-two from zone/web",
+            "3333333333", {"from": P, "to": C3, "breaking": C2, "reason": None})
+    rows = [json.loads(line) for line in (validation.team.dir / "v55-bisect.jsonl").read_text().splitlines()]
+    assert [(row["commit"], row["result"], row["failing"]) for row in rows] == [
+        (C1, "pass", []), (C2, "fail", ["app", "web"]), (C2, "fail", ["app", "web"])]
+
+
+def test_confirm_other_failure_is_flaky(validation, capsys):
+    setup_skipped(validation)
+    validation.results[C2] = [("fail", "web"), ("fail", "app")]
+    cl.validate_one(validation.team, TIER, C3)
+    assert validation.commits == [C3, C1, C2, C2]
+    assert capsys.readouterr() == ("bisect pppppppppp..3333333333: 1111111111 pass\n"
+                                  "bisect pppppppppp..3333333333: 2222222222 fail\n"
+                                  "bisect pppppppppp..3333333333: 2222222222 fail\n", "")
+    finding(validation, "app", "web fails in validation at C 3333333333; bisect undecided (2222222222 passed when run again: flaky): sent to zone/app, which published C 3333333333",
+            "3333333333", {"from": P, "to": C3, "breaking": None, "reason": "2222222222 passed when run again: flaky"})
 
 
 def test_confirm_pass_is_flaky(validation, capsys):

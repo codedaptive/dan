@@ -4238,22 +4238,21 @@ def validation_zone(team: Team, name: str) -> str:
 
 
 def open_validation_finding(team: Team, C: str, test: dict, when: str, blame: dict | None = None) -> None:
-    """Allocate and route one failure while the caller holds FindingsLock. With a bisect's blame (bisect_blame) it goes
-    to the blamed zone, its `what` carries the bisect's note and the finding keeps the bisect. Otherwise, under
-    [land] v55 a failure at a published commit goes to the zone whose squash made it (§10), else to the zone the test
-    belongs to."""
+    """Allocate and route one failure while the caller holds FindingsLock. Under [land] v55 a failure at a published
+    commit goes to the zone whose squash made it (§10); otherwise to the zone the test belongs to. A bisect's blame
+    (bisect_blame) overrides both: the finding goes to the blamed zone, its `what` ends with the bisect's note and it
+    keeps the bisect."""
     items = load_findings(team, "validation")
     fid = f"validation#{len(items) + 1}"
-    zone = blame["zone"] if blame else (team.v55 and published_zone(team, C)) or validation_zone(team, test["name"])
-    what = (f"{test['name']} {'hangs' if test['result'] == 'hung' else 'fails'} in validation at C {C[:10]}"
-            + (blame["note"] if blame else ""))
-    item = {"id": fid, "time": when, "by": "validation", "also": [], "feature": "validation", "wos": [],
-            "zone": zone, "where": test["name"], "severity": 2, "kind": "test", "what": what,
-            "belongs": "", "state": "open", "fixed_by": None, "closed": None, "reason": None,
-            "test": test["name"], "commits": [C]}
+    zone = (team.v55 and published_zone(team, C)) or validation_zone(team, test["name"])
+    what = f"{test['name']} {'hangs' if test['result'] == 'hung' else 'fails'} in validation at C {C[:10]}"
+    items.append({"id": fid, "time": when, "by": "validation", "also": [], "feature": "validation", "wos": [],
+                  "zone": zone, "where": test["name"], "severity": 2, "kind": "test", "what": what,
+                  "belongs": "", "state": "open", "fixed_by": None, "closed": None, "reason": None,
+                  "test": test["name"], "commits": [C]})
     if blame:
-        item["bisect"] = blame["bisect"]
-    items.append(item)
+        zone, what = blame["zone"], what + blame["note"]
+        items[-1].update(zone=zone, what=what, bisect=blame["bisect"])
     save_findings(team, "validation", items)
     team.notify(team.c("orchestrator", "orc") if zone == "orc" else f"Coord-{zone}", "REQUEST",
                 f"FIX-FORWARD {fid} | zone {zone} | test {test['name']} | C {C[:10]} | {what}. "
@@ -4332,97 +4331,16 @@ def disk_check(team: Team, a: dict) -> dict:
     return disk | {"free_after_gib": after}
 
 
-def steps_log(a: dict, C: str) -> str | None:
-    """A local steps tier's land-check log of C, which names each step's result; None for every other tier."""
-    if not (a.get("local") and a.get("steps")):
-        return None
-    log = Path.home() / "land-check-logs" / f"{C}.log"
-    return log.read_text() if log.exists() else ""
-
-
-def open_validation_tests(team: Team) -> list[str]:
-    return list(dict.fromkeys(fix["test"] for fix in all_findings(team)
-                              if fix["state"] == "open" and fix.get("by") == "validation"))
-
-
 def validation_test_rows(team: Team, a: dict, C: str, res: dict) -> list[dict]:
     if res["result"] not in ("pass", "fail", "hung"):
         return []
-    return validation_tests(res, steps_log(a, C), open_validation_tests(team))
-
-
-def failing_names(tests: list[dict]) -> set[str]:
-    return {test["name"] for test in tests if test["result"] in ("fail", "hung")}
-
-
-def bisect_step(team: Team, a: dict, P: str, C: str, c: str, failing: set[str]) -> tuple[str, str | None]:
-    """One validation run at c for the bisect of P..C, printed and logged to BISECT_FILE, never to the validation
-    results. Returns its result and why it stops the search (None: it fails the way C does, or it passes)."""
-    res = check_at(team, a, c, "validation", disk_check if not a.get("local") else None)
-    names = failing_names(validation_tests(res, steps_log(a, c), []))
-    print(f"bisect {P[:10]}..{C[:10]}: {c[:10]} {res['result']}")
-    with (team.dir / BISECT_FILE).open("a") as log:
-        log.write(json.dumps({"time": now(), "failed": C, "from": P, "commit": c, "result": res["result"],
-                              "failing": sorted(names)}) + "\n")
-    if res["result"] == "pass" or (res["result"] in ("fail", "hung") and names == failing):
-        return res["result"], None
-    if res["result"] in ("fail", "hung"):
-        return res["result"], f"{c[:10]} fails differently: {', '.join(sorted(names))}"
-    return res["result"], f"{c[:10]} could not be validated: {res['result']}"
-
-
-def bisect_published(team: Team, a: dict, P: str, commits: list[str],
-                     failing: set[str]) -> tuple[str | None, str | None]:
-    """Search commits (the published squashes after P, the failed one C last) the way bisect_landing does, then run
-    the one it names again unless that is C. Returns the breaking commit, or None and why the search is undecided."""
-    C = commits[-1]
-    cand = list(range(len(commits)))
-    while len(cand) > 1:
-        mid = cand[len(cand) // 2 - 1]
-        result, reason = bisect_step(team, a, P, C, commits[mid], failing)
-        if reason:
-            return None, reason
-        cand = [i for i in cand if i > mid] if result == "pass" else [i for i in cand if i <= mid]
-    B = commits[cand[0]]
-    if B == C:
-        return B, None
-    result, reason = bisect_step(team, a, P, C, B, failing)
-    if result == "pass":
-        return None, f"{B[:10]} passed when run again: flaky"
-    return (None, reason) if reason else (B, None)
-
-
-def bisect_blame(team: Team, a: dict, row: dict) -> dict | None:
-    """§10.4 under [land] v55: C (row's commit) fails a test no open validation finding holds, and squashes published
-    since the last pass P went untested. Bisect them with validation runs; base and origin never move. Returns where
-    the new findings go: the breaking squash's zone, or C's zone with why the bisect is undecided. None leaves them
-    to open_validation_finding's own routing (v55 off, no new failing test, C is not a publish, or nothing
-    was skipped)."""
-    C, failing = row["commit"], failing_names(row["tests"])
-    if not team.v55 or row["result"] not in ("fail", "hung") or not failing - set(open_validation_tests(team)):
-        return None
-    log = published_rows(team)
-    commits = [entry["commit"] for entry in log]
-    if C not in commits:
-        return None
-    commits = commits[:commits.index(C) + 1]
-    rows = validation_rows(team)
-    P = next((r["commit"] for r in reversed(rows) if r["commit"] != C and stage6_passed(rows, r["commit"])), None)
-    if P is None:
-        return bisect_answer(log[commits.index(C)], P, C, None, f"no passing validation before C {C[:10]}")
-    # The candidates follow P's publish; a pass at a commit the log does not hold leaves every publish through C.
-    after = commits[commits.index(P) + 1:] if P in commits else commits
-    if len(after) < 2:
-        return None
-    B, reason = bisect_published(team, a, P, after, failing)
-    return bisect_answer(log[commits.index(B or C)], P, C, B, reason)
-
-
-def bisect_answer(entry: dict, P: str | None, C: str, B: str | None, reason: str | None) -> dict:
-    """bisect_blame's answer: entry is the published row of B, or of C when the bisect is undecided."""
-    note = (f"; bisect {P[:10]}..{C[:10]} names {B[:10]}, squash {entry['change_id']} from zone/{entry['zone']}" if B
-            else f"; bisect undecided ({reason}): sent to zone/{entry['zone']}, which published C {C[:10]}")
-    return {"zone": entry["zone"], "note": note, "bisect": {"from": P, "to": C, "breaking": B, "reason": reason}}
+    steps_log = None
+    if a.get("local") and a.get("steps"):
+        log = Path.home() / "land-check-logs" / f"{C}.log"
+        steps_log = log.read_text() if log.exists() else ""
+    return validation_tests(res, steps_log,
+                            list(dict.fromkeys(fix["test"] for fix in all_findings(team)
+                                               if fix["state"] == "open" and fix.get("by") == "validation")))
 
 
 def validate_one(team: Team, a: dict, C: str) -> dict:
@@ -4446,6 +4364,92 @@ def validate_one(team: Team, a: dict, C: str) -> dict:
     else:
         apply_validation_findings(team, C, tests, row["time"], blame=bisect_blame(team, a, row))
     return row
+
+
+def open_validation_tests(team: Team) -> list[str]:
+    return list(dict.fromkeys(fix["test"] for fix in all_findings(team)
+                              if fix["state"] == "open" and fix.get("by") == "validation"))
+
+
+def failing_names(tests: list[dict]) -> set[str]:
+    return {test["name"] for test in tests if test["result"] in ("fail", "hung")}
+
+
+def bisect_step(team: Team, a: dict, P: str, C: str, c: str, target: set[str]) -> tuple[bool, str | None]:
+    """One validation run at c for the bisect of P..C, printed and logged to BISECT_FILE, never to the validation
+    results; its test names come from validation_test_rows, as C's do. c is bad when it fails or hangs with every
+    target name, good when it passes or fails or hangs with none. Returns whether c is bad, and why it stops the
+    search (None: decided)."""
+    res = check_at(team, a, c, "validation", disk_check if not a.get("local") else None)
+    names = failing_names(validation_test_rows(team, a, c, res))
+    print(f"bisect {P[:10]}..{C[:10]}: {c[:10]} {res['result']}")
+    with (team.dir / BISECT_FILE).open("a") as log:
+        log.write(json.dumps({"time": now(), "failed": C, "from": P, "commit": c, "result": res["result"],
+                              "failing": sorted(names)}) + "\n")
+    failed = res["result"] in ("fail", "hung")
+    if failed and target <= names:
+        return True, None
+    if res["result"] == "pass" or (failed and not target & names):
+        return False, None
+    if failed:
+        return False, f"{c[:10]} fails differently: {', '.join(sorted(names))}"
+    return False, f"{c[:10]} could not be validated: {res['result']}"
+
+
+def bisect_published(team: Team, a: dict, P: str, commits: list[str],
+                     target: set[str]) -> tuple[str | None, str | None]:
+    """Search commits (the published squashes after P, the failed one C last) the way bisect_landing does, then run
+    the one it names again unless that is C. Returns the breaking commit, or None and why the search is undecided."""
+    C = commits[-1]
+    cand = list(range(len(commits)))
+    while len(cand) > 1:
+        mid = cand[len(cand) // 2 - 1]
+        bad, reason = bisect_step(team, a, P, C, commits[mid], target)
+        if reason:
+            return None, reason
+        cand = [i for i in cand if i <= mid] if bad else [i for i in cand if i > mid]
+    B = commits[cand[0]]
+    if B == C:
+        return B, None
+    bad, reason = bisect_step(team, a, P, C, B, target)
+    if reason:
+        return None, reason
+    return (B, None) if bad else (None, f"{B[:10]} passed when run again: flaky")
+
+
+def bisect_blame(team: Team, a: dict, row: dict) -> dict | None:
+    """§10.4 under [land] v55: C (row's commit) fails or hangs with tests no open validation finding holds (the
+    target), and squashes published since the last pass P went untested. Bisect them with validation runs for the
+    target; base and origin never move. Returns where the new findings go: the breaking squash's zone, or C's zone
+    with why the bisect is undecided. None leaves them to open_validation_finding's own routing: v55 off, the row did
+    not fail or hang, no new failing test, C is not a publish, or nothing was skipped (C is the only publish
+    since P)."""
+    C = row["commit"]
+    target = failing_names(row["tests"]) - set(open_validation_tests(team))
+    if not team.v55 or row["result"] not in ("fail", "hung") or not target:
+        return None
+    log = published_rows(team)
+    commits = [entry["commit"] for entry in log]
+    if C not in commits:
+        return None
+    commits = commits[:commits.index(C) + 1]
+    rows = validation_rows(team)
+    P = next((r["commit"] for r in reversed(rows) if r["commit"] != C and stage6_passed(rows, r["commit"])), None)
+    if P is None:
+        return bisect_answer(log[commits.index(C)], P, C, None, f"no passing validation before C {C[:10]}")
+    # The candidates follow P's publish; a pass at a commit the log does not hold leaves every publish through C.
+    after = commits[commits.index(P) + 1:] if P in commits else commits
+    if len(after) < 2:
+        return None
+    B, reason = bisect_published(team, a, P, after, target)
+    return bisect_answer(log[commits.index(B or C)], P, C, B, reason)
+
+
+def bisect_answer(entry: dict, P: str | None, C: str, B: str | None, reason: str | None) -> dict:
+    """bisect_blame's answer: entry is the published row of B, or of C when the bisect is undecided."""
+    note = (f"; bisect {P[:10]}..{C[:10]} names {B[:10]}, squash {entry['change_id']} from zone/{entry['zone']}" if B
+            else f"; bisect undecided ({reason}): sent to zone/{entry['zone']}, which published C {C[:10]}")
+    return {"zone": entry["zone"], "note": note, "bisect": {"from": P, "to": C, "breaking": B, "reason": reason}}
 
 
 def promote_validated(team: Team, C: str, row: dict) -> None:
