@@ -25,6 +25,9 @@ cl = importlib.util.module_from_spec(spec)
 with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
     loader.exec_module(cl)
 
+# These isolated stage fixtures represent teams that have already moved over.
+cl.v54_unmoved = Mock(return_value=False)
+
 
 def make_team(root):
     repo = root / "repo"
@@ -333,7 +336,7 @@ def test_recheck_checkout_failure_records_notifies_completes_and_hands_off_set()
                     "overlapping": ["prior"], "zones": ["A"], "tests": [], "checkout": "failed", "error": "checkout refused"}
         assert result == expected
         assert [json.loads(line) for line in (team.dir / "integration-results.jsonl").read_text().splitlines()] == [expected]
-        assert cl.read_recheck(team) == [{**row, "done": "now", "stage5": True}]
+        assert cl.read_recheck(team) == [{**row, "done": "now"}]
         team.notify.assert_called_once()
         to, kind, text = team.notify.call_args.args
         assert (to, kind) == ("Skippy", "NOTE")
@@ -360,7 +363,7 @@ def test_recheck_findings_exception_keeps_result_and_marks_done():
             {"time": "now", "M": "merge", "wo": "work", "overlapping": [], "zones": ["A"], "tests": []}]
         assert result["M"] == "merge"
         team.log.assert_called_once_with({"time": "now", "wos": ["work"], "recheck_findings_error": "ValueError: bad finding"})
-        assert cl.read_recheck(team) == [{**row, "done": "now", "stage5": True}]
+        assert cl.read_recheck(team) == [{**row, "done": "now"}]
 
 
 def test_recheck_after_landing_holds_land_lock():
@@ -388,7 +391,7 @@ def test_recheck_after_landing_holds_land_lock():
                 patch.object(cl, "after_landing", side_effect=check_lock) as after, \
                 patch.object(cl, "now", return_value="now"):
             cl.recheck_one(team, row)
-        assert cl.read_recheck(team) == [{**row, "done": "now", "stage5": True}]
+        assert cl.read_recheck(team) == [{**row, "done": "now"}]
         assert after.call_count == 1
         assert blocked == [True], "after_landing ran without the landing lock"
 

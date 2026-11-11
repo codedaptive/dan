@@ -27,6 +27,9 @@ cl = importlib.util.module_from_spec(spec)
 with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
     loader.exec_module(cl)
 
+# These isolated stage fixtures represent teams that have already moved over.
+cl.v54_unmoved = Mock(return_value=False)
+
 
 def make_team(root):
     repo = root / "repo"
@@ -40,32 +43,33 @@ def make_team(root):
     return team
 
 
-def test_validation_commit_selects_newest_reviewed():
-    reviewed = Mock(side_effect=lambda c: ["w"] if c == "new" else [])
-    assert cl.validation_commit(["new", "middle", "old"], reviewed) == "middle"
-    assert [c.args[0] for c in reviewed.call_args_list] == ["new", "middle"]
 
 
-def test_validation_commit_none_when_all_unreviewed():
-    assert cl.validation_commit(["new", "old"], lambda c: ["w"]) is None
+
+
 
 
 def test_stage6_target_runs_with_fix_open():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
-        with patch.object(cl, "open_fixes", return_value=["f#1"]), \
-                patch.object(cl, "read_recheck", return_value=[]), \
-                patch.object(cl, "out", return_value="abcdef0123456789\nolder\n"), \
-                patch.object(cl, "unreviewed_up_to", return_value=[]):
+        with cl.FindingsLock(team):
+            cl.save_findings(team, "validation", [{"id": "validation#1", "state": "open", "test": "a",
+                                                   "by": "validation", "commits": ["older"]}])
+        with patch.object(cl, "read_recheck", return_value=[]), \
+                patch.object(cl, "out", return_value="abcdef0123456789\nolder\n"):
             assert cl.stage6_target(team) == "abcdef0123456789"
 
 
-def test_stage6_target_refuses_pending_recheck():
+def test_stage6_target_returns_done_ancestor_of_pending_landing():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
-        with patch.object(cl, "open_fixes", return_value=[]), patch.object(cl, "read_recheck", return_value=[{"M": "x"}]), patch.object(cl, "git") as git:
-            assert cl.stage6_target(team) is None
-            git.assert_not_called()
+        rows = [{"M": "L1", "done": "yes"}, {"M": "L2"}]
+        def git(repo, *args, **kwargs):
+            ancestor = args[-2:] in (("L1", "L1"), ("L1", "L2"), ("L2", "L2"))
+            return SimpleNamespace(returncode=0 if ancestor else 1, stdout="", stderr="")
+        with patch.object(cl, "read_recheck", return_value=rows), \
+                patch.object(cl, "out", return_value="L2\nL1\n"), patch.object(cl, "git", side_effect=git):
+            assert cl.stage6_target(team) == "L1", "pending L2 must not starve completed L1"
 
 
 def test_last_validated_skips_error_and_toolchain():
@@ -371,12 +375,12 @@ def test_stage4_does_not_close_validation_findings():
         update.assert_not_called()
 
 
-def test_landed_notices_does_not_spawn_alpha():
+def test_landing_bookkeeping_sends_no_pull_notice_or_validation_job():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
-        with patch.object(cl, "alpha_cfg", return_value={"host": "fake"}), patch.object(cl.subprocess, "Popen") as spawn:
-            cl.landed_notices(team, {"reach": [], "wo": "w"}, "abc")
-        assert not (team.dir / "alpha-latest").exists()
+        with patch.object(cl, "member_bookkeeping"), patch.object(cl, "after_landing"), patch.object(cl.subprocess, "Popen") as spawn:
+            cl.landing_bookkeeping(team, [{"wo": "w", "reach": ["a"]}], [{"recheck": False, "hash": "abc"}])
+        team.notify.assert_not_called()
         spawn.assert_not_called()
 
 
@@ -447,7 +451,7 @@ def test_alpha_bisect_finds_culprit_from_validation_and_probes_write_no_rows():
         revert.assert_not_called()
         assert [call.args for call in team.notify.call_args_list] == [
             ("Skippy", "NOTE", "validation bisect: culprit (landed at middle, zone b) broke the validation suite."),
-            ("Coord-b", "NOTE", "validation bisect: culprit (landed at middle) broke integration's validation suite.")]
+            ("Coord-b", "NOTE", "validation bisect: culprit (landed at middle) broke landing's validation suite.")]
         assert output.getvalue() == "culprit: culprit at middle (zone b)\n"
         assert (team.dir / "validation-results.jsonl").read_bytes() == before["validation-results.jsonl"]
         assert (team.dir / "results.jsonl").read_bytes() == before["results.jsonl"]
@@ -521,24 +525,20 @@ def test_alpha_bisect_uses_latest_validation_row_for_good_commits():
             "Skippy", "NOTE", "validation bisect: culprit (landed at middle, zone b) broke the validation suite.")
 
 
-def test_stage6_target_nothing_reviewed():
+def test_stage6_target_needs_no_review_record():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
-        with patch.object(cl, "open_fixes", return_value=[]), patch.object(cl, "read_recheck", return_value=[]), \
-             patch.object(cl, "out", return_value="new\nold\n"), \
-             patch.object(cl, "unreviewed_up_to", return_value=["w"]) as unreviewed:
-            assert cl.stage6_target(team) is None
-            assert [c.args[1] for c in unreviewed.call_args_list] == ["new", "old"]
+        with patch.object(cl, "read_recheck", return_value=[]), patch.object(cl, "out", return_value="new\nold\n") as out:
+            assert cl.stage6_target(team) == "new"
+        out.assert_called_once_with(team.repo, "rev-list", "--first-parent", "landing")
 
 
-def test_stage6_target_uses_stage5_review_at_each_candidate():
+def test_stage6_target_ignores_pending_review_records():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
-        with patch.object(cl, "open_fixes", return_value=[]), patch.object(cl, "read_recheck", return_value=[]), \
-             patch.object(cl, "out", return_value="new\nreviewed\nold\n"), \
-             patch.object(cl, "unreviewed_up_to", side_effect=lambda t, c: ["w"] if c == "new" else []) as unreviewed:
-            assert cl.stage6_target(team) == "reviewed"
-            assert [c.args[1] for c in unreviewed.call_args_list] == ["new", "reviewed"]
+        (team.dir / "reviews" / "old.json").write_text(json.dumps({"state": "pending"}))
+        with patch.object(cl, "read_recheck", return_value=[]), patch.object(cl, "out", return_value="new\nreviewed\nold\n"):
+            assert cl.stage6_target(team) == "new"
 
 
 def test_disk_check_below_floor_cleans_and_reports_after():
@@ -647,15 +647,13 @@ def test_migrate_default_tier_runs_validation_and_records_result():
         assert json.loads((team.dir / "results.jsonl").read_text())["result"] == "pass"
 
 
-def test_stage6_target_stops_at_last_validated():
+def test_stage6_target_returns_tip_and_due_skips_last_validated():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
         (team.dir / "validation-results.jsonl").write_text(json.dumps({"commit": "last", "result": "pass"}) + "\n")
-        with patch.object(cl, "open_fixes", return_value=[]), patch.object(cl, "read_recheck", return_value=[]), \
-             patch.object(cl, "out", return_value="new\nlast\nolder\n"), \
-             patch.object(cl, "unreviewed_up_to", return_value=["pending"]) as unreviewed:
-            assert cl.stage6_target(team) is None
-        assert [c.args[1] for c in unreviewed.call_args_list] == ["new", "last"]
+        with patch.object(cl, "read_recheck", return_value=[]), patch.object(cl, "out", return_value="last\nolder\n"):
+            assert cl.stage6_target(team) == "last"
+        assert cl.validate_due(cl.validation_rows(team), "last", 10, 1) is False
 
 
 def test_validate_run_lock_refuses_second_runner():

@@ -50,9 +50,11 @@ def wo(zone, name, path, text, *flags):
     sh(f"git add -A && git -c user.email=t@t -c user.name=l commit -qm {name}", cwd=tree)
     r = land("land", name, *flags)
     assert r.returncode == 0, r.stdout + r.stderr
+    r = land("reviewed", name, env={"CODETEAM_SESSION": "Kong"})
+    assert r.returncode == 0, r.stdout + r.stderr
     r = land("queue-run", "--once")
     assert r.returncode == 0, r.stdout + r.stderr
-    r = land("reviewed", name, env={"CODETEAM_SESSION": "Kong"})
+    r = land("recheck-run", "--once")
     assert r.returncode == 0, r.stdout + r.stderr
 
 
@@ -71,7 +73,7 @@ def wait_for(cond, secs=30):
 
 
 def integ(path):
-    return sh(f"git show integration:{path}").stdout.strip()
+    return sh(f"git show landing:{path}").stdout.strip()
 
 
 def notes():
@@ -83,7 +85,8 @@ REPO.mkdir()
 (REPO / "A").mkdir()
 (REPO / "A" / "Cargo.toml").write_text('[package]\nname = "a"\n')
 (REPO / "A" / "value").write_text("1\n")
-sh("git init -q -b main && git add -A && git -c user.email=t@t -c user.name=t commit -qm init && git branch integration")
+(REPO / "A" / "limit").write_text("50\n")
+sh("git init -q -b main && git add -A && git -c user.email=t@t -c user.name=t commit -qm init && git branch integration && git branch landing")
 sh(f"git clone -q {REPO} {ALPHA}", cwd=W)
 MANIFEST = f'''repo = "{REPO}"
 integration = "integration"
@@ -103,7 +106,7 @@ bob_notify = "echo BOB {{title}} {{body}} >> {W / 'notify.log'}"
 local = true
 host = "local"
 path = "{ALPHA}"
-suite = "test $(cat A/value) -lt 50"
+suite = "test $(cat A/value) -lt $(cat A/limit)"
 toolchain = ["echo tc-$LAND_TC"]
 '''
 (W / "team.toml").write_text(MANIFEST)
@@ -129,11 +132,11 @@ wo("A", "bad", "A/value", "60")
 land("validate-run", "--once")
 t("a failing validation suite records a per-test failure", len(results()) == 3 and
   results()[-1]["result"] == "fail" and results()[-1]["tests"][0]["result"] == "fail", results())
-t("nothing is reverted: the failing landing stays on integration", integ("A/value") == "60" and
+t("nothing is reverted: the failing landing stays on landing", integ("A/value") == "60" and
   "revert-bad" not in land("queue").stdout)
 t("the orchestrator receives the finding and its fix landing command", wait_for(
   lambda: "FIX-FORWARD validation#1" in notes() and "--fixes validation#1" in notes()), notes()[-600:])
-wo("A", "still", "A/value", "61")
+wo("A", "still", "A/extra", "continued work")
 land("validate-run", "--once")
 t("Stage 6 runs while a fix is open (R-24)", len(results()) == 4 and results()[-1]["result"] == "fail", results())
 open_items = json.loads((LAND_DIR / "findings" / "validation.json").read_text())
@@ -141,7 +144,7 @@ t("an already-failing test adds C to its open fix, no new finding", len(open_ite
   open_items[0]["id"] == "validation#1" and open_items[0]["state"] == "open" and
   len(open_items[0]["commits"]) == 2 and open_items[0]["commits"][-1] == results()[-1]["commit"], open_items)
 
-wo("A", "fix", "A/value", "4", "--fixes", "validation#1")
+wo("A", "fix", "A/limit", "100", "--fixes", "validation#1")
 (REPO / "notes.txt").write_text("a designer's uncommitted note\n")
 r = land("validate-run", "--once")
 t("a fix validates without touching unrelated base edits", r.returncode == 0 and results()[-1]["result"] == "pass"

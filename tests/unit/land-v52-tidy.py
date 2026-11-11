@@ -1,5 +1,5 @@
 #!/opt/homebrew/bin/python3 -u
-"""Isolated landing order, handoff, locking and build queue restart contracts."""
+"""Isolated changelog notices, locking and build queue restart contracts."""
 import contextlib
 import fcntl
 import importlib.machinery
@@ -24,6 +24,9 @@ cl = importlib.util.module_from_spec(spec)
 with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", stderr="", returncode=0)):
     loader.exec_module(cl)
 
+# These isolated stage fixtures represent teams that have already moved over.
+cl.v54_unmoved = Mock(return_value=False)
+
 
 def make_team(root):
     repo = root / "repo"
@@ -31,7 +34,7 @@ def make_team(root):
     manifest = root / "sample.toml"
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{root / "team"}"\n'
                         '[[lanes]]\nname = "A"\npath = "A"\n'
-                        '[[assistants]]\nname = "Perkins"\n[land]\norchestrator = "Skippy"\n')
+                        '[[assistants]]\nname = "Nagatha"\n[land]\norchestrator = "Skippy"\n')
     team = cl.Team(str(manifest))
     team.notify = Mock()
     return team
@@ -74,27 +77,10 @@ def lock_held(team):
         return False
 
 
-def test_request_uses_landing_log_for_equal_timestamps():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = make_team(Path(tmp))
-        cutover(team)
-        rows = [{"hash": "h2", "wos": ["o2"], "time": "same"}, {"hash": "h3", "wos": ["o3"], "time": "same"}]
-        (team.dir / "landed.log").write_text("".join(json.dumps(r) + "\n" for r in rows))
-        with patch.object(cl, "git", return_value=SimpleNamespace(returncode=1)), patch.object(cl, "reviews_due"):
-            cl.hand_to_review(team, [rec("o3")])
-            cl.hand_to_review(team, [rec("o2")])
-        cl.reviews_due(team)
-        to, kind, text = team.notify.call_args.args
-        assert (to, kind) == ("Kong", "REQUEST")
-        assert "1. o2" in text and "2. o3" in text, text
 
 
-def test_landing_order_skips_incomplete_and_last_landing_wins():
-    rows = [{"wos": ["conflict"]}, {"hash": "h1", "wos": ["a", "b"]},
-            {"time": "error", "wos": ["bad"]}, {"hash": "h2", "wos": ["c", "a"]}]
-    order = cl.landing_order(rows)
-    assert set(order) == {"a", "b", "c"}
-    assert order["b"] < order["c"] < order["a"], order
+
+
 
 
 def review_output(has_line):
@@ -108,30 +94,23 @@ def review_output(has_line):
         team.cfg["guard_ledger"] = str(ledger)
         if has_line:
             (ledger / "changelog" / "w1.md").write_text("A line")
-        with patch.object(cl, "kong_changelog") as changelog, contextlib.redirect_stdout(io.StringIO()) as output:
-            cl.guard_reviewed(team, "w1", "Kong")
-        changelog.assert_not_called()
-        return output.getvalue().strip(), str(ledger)
+        return cl.review_entry_notice(team, "w1"), str(ledger)
 
 
 def test_review_with_changelog_describes_promotion_entry():
     output, _ = review_output(True)
-    assert output.endswith("; your changelog line is the entry when a promotion stamps its documents"), output
+    assert output.endswith("your changelog line is the entry when a promotion stamps its documents"), output
 
 
 def test_review_without_changelog_describes_subject_fallback():
     output, ledger = review_output(False)
-    assert output.endswith(f"; no changelog/w1.md in {ledger}: a promotion that stamps its documents uses the work order's first commit subject"), output
+    assert output.endswith(f"no changelog/w1.md in {ledger}: a promotion that stamps its documents uses the work order's first commit subject"), output
 
 
 def test_review_without_guard_ledger_says_none_found():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
-        cutover(team)
-        pending(team, "w1")
-        with patch.object(cl, "kong_changelog"), contextlib.redirect_stdout(io.StringIO()) as output:
-            cl.guard_reviewed(team, "w1", "Kong")
-        assert "no guard ledger found" in output.getvalue(), output.getvalue()
+        assert cl.review_entry_notice(team, "w1") == "no guard ledger found"
 
 
 def test_stage_admission_creates_and_removes_record():
@@ -163,7 +142,7 @@ def test_live_stages_removes_dead_admissions():
         stages = rdir / "stages"
         stages.mkdir(parents=True)
         (stages / "live.json").write_text(json.dumps({"pid": 10, "stage": "Stage 2", "name": "check of a", "started": 1}))
-        (stages / "dead.json").write_text(json.dumps({"pid": 11, "stage": "Stage 4", "name": "recheck of b", "started": 1}))
+        (stages / "dead.json").write_text(json.dumps({"pid": 11, "stage": "Stage 5", "name": "recheck of b", "started": 1}))
         assert cl.live_stages(rdir, alive=lambda pid: pid == 10) == ["Stage 2 check of a"]
         assert not (stages / "dead.json").exists() and (stages / "live.json").exists()
 
@@ -275,7 +254,7 @@ def stage2_case(self_driven):
                 patch.object(cl, "checked_members", return_value=[(record, False)]) as checked, \
                 patch.object(cl, "out", return_value="hash"), patch.object(cl, "merge_checked_base"), \
                 patch.object(cl, "changed_files", return_value=[]), patch.object(cl, "check_combined_members", return_value=(["A"], [])), \
-                patch.object(cl, "queue_notices"), contextlib.redirect_stderr(io.StringIO()) as err, \
+                patch.object(cl, "queue_notices"), patch.object(cl, "stage3_record", return_value={"wo": "w", "reviewers": {}, "seen": {}, "state": "land"}), contextlib.redirect_stderr(io.StringIO()) as err, \
                 contextlib.redirect_stdout(io.StringIO()):
             cl.cmd_land(team, SimpleNamespace(wo="w", with_=[], untested=False))
         checked.assert_called_once()
@@ -296,7 +275,7 @@ def test_held_stage2_drives_restart_without_another_runner():
     stage2_case(True)
 
 
-def test_held_stage4_skips_pending_row():
+def test_held_stage5_skips_pending_row():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         team = make_team(root)
@@ -382,20 +361,14 @@ def assert_save_locked(team, invoke):
     assert seen and all(seen), f"feature saved without Lock: {seen}"
 
 
-def test_guard_precut_feature_save_holds_lock():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = make_team(Path(tmp))
-        cutover(team)
-        feature(team, rounds())
-        with patch.object(cl, "kong_changelog"):
-            assert_save_locked(team, lambda: cl.guard_reviewed(team, "feat", "Kong"))
+
 
 
 def test_other_owner_feature_save_holds_lock():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
         feature(team, rounds())
-        with patch.dict(os.environ, {"CODETEAM_SESSION": "Perkins"}):
+        with patch.dict(os.environ, {"CODETEAM_SESSION": "Nagatha"}):
             assert_save_locked(team, lambda: cl.cmd_reviewed(team, SimpleNamespace(feature="feat")))
 
 
@@ -418,81 +391,22 @@ def test_features_due_locked_holds_lock_during_save():
         assert_save_locked(team, lambda: cl.features_due_locked(team))
 
 
-def test_precut_review_names_closed_and_open_rounds():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = make_team(Path(tmp))
-        cutover(team)
-        feature(team, rounds())
-        with patch.object(cl, "kong_changelog"), contextlib.redirect_stdout(io.StringIO()) as output:
-            cl.guard_reviewed(team, "feat", "Kong")
-        assert "feature feat round 1: reviewed by Kong; still open: round 2" in output.getvalue(), output.getvalue()
 
 
-def test_precut_review_with_no_open_round_omits_still_open():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = make_team(Path(tmp))
-        cutover(team)
-        feature(team, rounds()[:1])
-        with patch.object(cl, "kong_changelog"), contextlib.redirect_stdout(io.StringIO()) as output:
-            cl.guard_reviewed(team, "feat", "Kong")
-        assert "feature feat round 1: reviewed by Kong" in output.getvalue()
-        assert "still open" not in output.getvalue()
 
 
-def test_handoff_unknown_names_unlanded_wo():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = make_team(Path(tmp))
-        with patch.object(cl, "Team", return_value=team), contextlib.redirect_stderr(io.StringIO()) as err:
-            try:
-                cl.main([str(team.manifest), "handoff", "missing"])
-            except SystemExit as exc:
-                assert exc.code != 0
-            else:
-                raise AssertionError("unlanded work order accepted")
-        assert "missing" in err.getvalue(), err.getvalue()
 
 
-def test_handoff_records_landed_wo_and_skips_recorded():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = make_team(Path(tmp))
-        cutover(team)
-        pending(team, "old")
-        for wo in ("old", "new"):
-            (team.dir / "wo" / f"{wo}.landed.json").write_text(json.dumps(rec(wo)))
-        with patch.object(cl, "Team", return_value=team), patch.object(cl, "git", return_value=SimpleNamespace(returncode=1)), \
-                contextlib.redirect_stdout(io.StringIO()) as output:
-            cl.main([str(team.manifest), "handoff", "old", "new"])
-        row = json.loads((team.dir / "reviews" / "new.json").read_text())
-        assert row["state"] == "pending" and row["wo"] == "new"
-        assert "handed new to Stage 5 review" in output.getvalue()
 
 
-def test_handoff_all_recorded_refused():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = make_team(Path(tmp))
-        cutover(team)
-        pending(team, "old")
-        (team.dir / "wo" / "old.landed.json").write_text(json.dumps(rec("old")))
-        with patch.object(cl, "Team", return_value=team), contextlib.redirect_stderr(io.StringIO()) as err:
-            try:
-                cl.main([str(team.manifest), "handoff", "old"])
-            except SystemExit as exc:
-                assert exc.code != 0
-            else:
-                raise AssertionError("duplicate handoff accepted")
-        assert "already handed to Stage 5" in err.getvalue(), err.getvalue()
 
 
-def test_handoff_failure_records_and_prints_retry_command():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = make_team(Path(tmp))
-        team.cfg["review_after"] = {"enabled": False}
-        team.log = Mock()
-        with patch.object(cl, "hand_to_review", side_effect=ValueError("failed")), contextlib.redirect_stderr(io.StringIO()) as err:
-            cl.after_landing(team, [rec("w1"), rec("w2")])
-        command = f"codeteam-land {team.manifest} handoff w1 w2"
-        assert team.log.call_args.args[0]["retry"] == command
-        assert f"Stage 5 hand-off failed for w1, w2: failed; re-run it: {command}" in err.getvalue()
+
+
+
+
+
+
 
 
 if __name__ == "__main__":

@@ -58,7 +58,7 @@ def land(*args, env=None):
 REPO.mkdir()
 (REPO / "A").mkdir()
 (REPO / "A" / "value").write_text("1\n")
-sh("git init -q -b main && git add -A && git -c user.email=t@t -c user.name=t commit -qm init && git branch integration")
+sh("git init -q -b main && git add -A && git -c user.email=t@t -c user.name=t commit -qm init && git branch integration && git branch landing")
 (W / "team.toml").write_text(f'''repo = "{REPO}"
 integration = "integration"
 worktree_root = "{ROOT}"

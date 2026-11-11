@@ -148,9 +148,15 @@ r = land("migrate", "retire")
 t("retire keeps every stash as an archived ref first", sh("git rev-parse -q --verify refs/archive/v2/stash/0", check=False).returncode == 0, r.stdout)
 t("retire removes the lane and exchange worktrees and archives their branches", r.returncode == 0 and
   not LA.exists() and not EX.exists() and sh("git rev-parse -q --verify refs/archive/v2/lane/B", check=False).returncode == 0)
-land("land", "v2-B")
-land("queue-run", "--once")
-t("the migrated work order lands like any other", sh("git show integration:B/notes", check=False).stdout.strip() == "unpushed")
+r = land("migrate-v54")
+assert r.returncode == 0, r.stdout + r.stderr
+r = land("land", "v2-B")
+assert r.returncode == 0, r.stdout + r.stderr
+r = land("reviewed", "v2-B", env={"CODETEAM_SESSION": "Kong"})
+assert r.returncode == 0, r.stdout + r.stderr
+r = land("queue-run", "--once")
+assert r.returncode == 0, r.stdout + r.stderr
+t("the migrated work order lands like any other", sh("git show landing:B/notes", check=False).stdout.strip() == "unpushed")
 
 print(f"\n{'all passed' if not fails else f'{fails} failed'}  ({W})")
 sys.exit(1 if fails else 0)

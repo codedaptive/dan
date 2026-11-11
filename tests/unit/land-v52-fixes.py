@@ -22,6 +22,9 @@ cl = importlib.util.module_from_spec(spec)
 with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
     loader.exec_module(cl)
 
+# These isolated stage fixtures represent teams that have already moved over.
+cl.v54_unmoved = Mock(return_value=False)
+
 
 def make_team(root):
     repo = root / "repo"
@@ -144,11 +147,11 @@ def test_runner_once_advances_past_failed_checkout():
                 patch.object(cl, "apply_recheck_findings"), patch.object(cl, "after_landing"), \
                 patch.object(cl, "now", return_value="now"):
             cl.cmd_recheck_run(team, SimpleNamespace(once=True))
-            assert cl.read_recheck(team) == [{**rows[0], "done": "now", "stage5": True}, rows[1]]
+            assert cl.read_recheck(team) == [{**rows[0], "done": "now"}, rows[1]]
             first_result = json.loads((team.dir / "integration-results.jsonl").read_text())
             assert first_result.get("checkout") == "failed"
             cl.cmd_recheck_run(team, SimpleNamespace(once=True))
-        assert cl.read_recheck(team) == [{**rows[0], "done": "now", "stage5": True}, {**rows[1], "done": "now", "stage5": True}]
+        assert cl.read_recheck(team) == [{**rows[0], "done": "now"}, {**rows[1], "done": "now"}]
 
 
 def test_land_check_digest_is_sha256_of_script():

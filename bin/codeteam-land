@@ -1,12 +1,12 @@
 #!/opt/homebrew/bin/python3
-"""codeteam-land: work order queue, landing checks and review after landing.
+"""codeteam-land: check and review work orders, land them, validate and promote.
 
 A zone receives other zones' work through integration. Current unit records satisfy the zone unit check;
 non-docs-only sets compile, run repo unit tests, then run integration tests combined in the first work order tree
-before they queue. The runner lands one checked entry at a time, merging its members in order before moving
-integration once. Stage 7 restarts changed loops and requests runner exits between whole stage jobs when this
-program's own checkout is promoted. A pending build-queue restart holds new Stage 2, 4 and local 6 runs while
-admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, while Stage 4 and local 6 skip ticks.
+before Stage 3 review. The runner lands one reviewed entry at a time, merging its members in order before moving
+landing once. Stage 7 copies the proven base to integration. Stage 7 restarts changed loops and requests runner exits between whole stage jobs when this
+program's own checkout is promoted. A pending build-queue restart holds new Stage 2, 5 and local 6 runs while
+admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, while Stage 5 and local 6 skip ticks.
 
   codeteam-land MANIFEST wo-cut ZONE WO          a work order tree from integration's tip (warm build clone)
   codeteam-land MANIFEST wo-pull WO              merge integration into the work order tree (exit 2: conflict)
@@ -14,15 +14,14 @@ admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, wh
   codeteam-land MANIFEST queue                   what waits and since when
   codeteam-land MANIFEST queue-run [--once]      land oldest unheld entries, one at a time
   codeteam-land MANIFEST recheck-run [--once]    recheck overlapping landings in landing order
-  codeteam-land MANIFEST validate-run [--once]   validate the newest reviewed commit, then run Stage 7 on a pass
+  codeteam-land MANIFEST validate-run [--once]   validate the newest landing commit, then run Stage 7 on a pass
   codeteam-land MANIFEST validate-suite          run every zone's and the repo's validation tests
-  codeteam-land MANIFEST handoff WO [WO2 ...]    retry Stage 5 hand-off for landed work orders without a record
   codeteam-land MANIFEST promote [HASH]          run Stage 7 now; defaults to the newest passing validation commit
   codeteam-land MANIFEST alpha-bisect HASH       find and confirm a bad landing with validation probes and report it
   codeteam-land MANIFEST land-one WO             merge one checked entry now
   codeteam-land MANIFEST land-hold WO | land-next WO
   codeteam-land MANIFEST revert WO               revert a landed work order, as a landing of its own
-  codeteam-land MANIFEST install-hook            the reference-transaction hook guarding integration
+  codeteam-land MANIFEST install-hook            the reference-transaction hook guarding landing, integration and base
 
 Exit codes: 0 done; 1 command failure; 2 conflict or argument error; 3 check failed or hung; 5 refused.
 State: git refs (wo/<zone>/<wo>, refs/landed/<wo>), <root>/land/{queue,reviews,wo}/, landed.log.
@@ -61,8 +60,11 @@ import codeteam_launchd
 os.environ["PATH"] = ":".join(dict.fromkeys([str(Path.home() / ".cargo" / "bin"), "/opt/homebrew/bin",
                                              *os.environ.get("PATH", "/usr/bin:/bin").split(":"), "/usr/bin", "/bin"]))
 TRAILER = "Landed-By: codeteam land-one"
+MADE_BY = "Made-By: codeteam-land"
+LAND_TOOL_ENV = "CODETEAM_LAND_TOOL"
 WARM_DIRS = ("cargo-target", "target", ".build", "node_modules")
 CONFLICT, GATE, REFUSED = 2, 3, 5
+NOT_MOVED = "not moved to v5.4: run migrate-v54"
 
 
 def die(msg, code=REFUSED):
@@ -92,7 +94,8 @@ def spawn(cmd, env=None):
 
 
 def git(cwd, *args, check=True, env=None):
-    return run(cwd, "git", *args, check=check, env=env)
+    """Identify the landing tool to ref hooks, including ref writes in migration commands."""
+    return run(cwd, "git", *args, check=check, env=dict(os.environ if env is None else env, **{LAND_TOOL_ENV: "1"}))
 
 
 def out(cwd, *args):
@@ -116,6 +119,12 @@ if not os.environ.get("SSH_AUTH_SOCK") or "herdr" in os.environ.get("SSH_AUTH_SO
             os.environ["SSH_AUTH_SOCK"] = _sock
     except Exception:
         pass
+
+
+def save_record(path: Path, record: dict) -> None:
+    temporary = path.with_name(f".{path.name}.tmp")
+    temporary.write_text(json.dumps(record, indent=1) + "\n")
+    temporary.replace(path)
 
 
 def zone_tool():
@@ -142,6 +151,7 @@ class Team:
         name = self.manifest.stem
         self.root = Path(os.path.expanduser(m.get("worktree_root") or f"~/devlop/team-{name}")).resolve()
         self.cfg = m.get("land", {})
+        self.landing = self.integration if self.lab else self.c("landing", "landing")
         self.dir = self.root / "land"
         for d in ("queue", "reviews", "wo") if create else ():
             (self.dir / d).mkdir(parents=True, exist_ok=True)
@@ -192,6 +202,37 @@ class Team:
             f.write(json.dumps(row) + "\n")
 
 
+def v54_unmoved(team: Team) -> bool:
+    return not team.lab and git(team.repo, "rev-parse", "-q", "--verify", f"refs/heads/{team.landing}",
+                                check=False).returncode != 0
+
+
+def runner_unmoved(team: Team, command: str) -> bool:
+    if not v54_unmoved(team):
+        return False
+    path = team.dir / f"{command}-not-moved.json"
+    printed = json.loads(path.read_text()) if path.exists() else None
+    stamp = time.time()
+    # Persist per runner so a process restart does not repeat the hourly log line.
+    if printed is None or stamp - printed["time"] >= 3600:
+        print(NOT_MOVED, file=sys.stderr, flush=True)
+        save_record(path, {"time": stamp})
+    return True
+
+
+def move_tip(team: Team) -> str | None:
+    if team.lab:
+        return None
+    path = team.dir / "v54-move.json"
+    if path.exists():
+        return json.loads(path.read_text())["old_integration"]
+    return next((row["M"] for row in read_recheck(team) if row.get("move") is True), None)
+
+
+def stage_rows(team: Team, rows: list[dict], T: str | None) -> list[dict]:
+    return rows if T is None else [row for row in rows if row.get("v54") is True]
+
+
 # ---------------------------------------------------------------- reach
 
 def changed_files(tree, base, head="HEAD"):
@@ -225,7 +266,7 @@ def units_pass(codes: Iterable[int]) -> bool:
 def queue_entry(wo: str, tip: str, base: str, zones: Iterable[str], queued: str,
                 members: list[tuple[str, str]] | None = None) -> dict:
     entry = {"wos": [wo], "wo": wo, "tip": tip, "base": base, "zones": sorted(zones),
-             "queued": queued, "state": "waiting"}
+             "queued": queued, "state": "waiting", "review": "pending"}
     if members is not None and len(members) > 1:
         entry.update(wos=[w for w, _ in members], tips=[[w, t] for w, t in members])
     return entry
@@ -288,8 +329,8 @@ def reach(team, tree, files):
     """The zones whose tests the change reaches: the zones that hold a changed file, and every zone whose package
     depends on one of them directly by path (Bob, 2026-11-09: change X and B calls X, test X and B, not A, which
     calls B; zone-tool's scope at depth 1). A zone with no package manifest (scope: the whole tree) is reached by
-    every change, as before. A file in no zone's scope (a new top-level file, a script, config) reaches every zone.
-    [land] reach = "chain" restores the old rule (every package followed through)."""
+    every change. A file in no zone's scope (a new top-level file, a script, config) reaches every zone.
+    [land] reach = "chain" follows every package through the dependency chain."""
     zt = zone_tool()
     root = Path(tree)
     depth = None if team.c("reach", "direct") == "chain" else 1
@@ -637,7 +678,7 @@ def entries(team):
 
 def entry_current(e: dict) -> bool:
     """Check for the fields queue_entry writes after Stage 2 and Stage 3 needs; this checks presence, not values."""
-    return all(key in e for key in ("wo", "tip", "base", "zones"))
+    return all(key in e for key in ("wo", "tip", "base", "zones", "review"))
 
 
 def set_aside_entry(team: Team, p: Path) -> bool:
@@ -689,8 +730,8 @@ def prune_queue(team):
     if unchecked:
         try:
             team.notify(team.c("orchestrator", "orc"), "NOTE",
-                        f"Work orders {', '.join(map(str, unchecked))} must each run `land` again because Stage 2 "
-                        f"(the integration check) never ran for their entries. The entries were moved to {team.dir / 'queue-stale'}.")
+                        f"Work orders {', '.join(map(str, unchecked))} must each run `land` again because Stage 2 or Stage 3 "
+                        f"has no current record for their entries. The entries were moved to {team.dir / 'queue-stale'}.")
         except Exception:
             pass
 
@@ -706,7 +747,7 @@ def check_work_order(team: Team, rec: dict) -> list[str]:
     """Refuse edits outside the zone before spending a build slot or merging integration."""
     if out(rec["tree"], "status", "--porcelain", "--untracked-files=no"):
         die(f"{rec['wo']}: the tree has uncommitted changes; commit them first")
-    files = changed_files(rec["tree"], team.integration)
+    files = work_order_files(team, rec)
     if not files:
         die(f"{rec['wo']}: nothing to land: no change against {team.integration}")
     if rec["zone"] == "orc":
@@ -719,6 +760,11 @@ def check_work_order(team: Team, rec: dict) -> list[str]:
         die(f"{rec['wo']}: changes files outside zone {rec['zone']} (walls):\n  " + "\n  ".join(outside) +
             "\nThose go to their zone as a work order of its own.")
     return files
+
+
+def work_order_files(team: Team, rec: dict) -> list[str]:
+    own = set(review_files(team, review_range(team, out(rec["tree"], "rev-parse", "HEAD"), [])))
+    return [file for file in changed_files(rec["tree"], team.integration) if file in own]
 
 
 def lane_test_key(zone: str, group: str) -> str:
@@ -762,10 +808,24 @@ def current_units(team: Team, tree: Path, zone: str) -> bool:
 
 
 def test_units(team: Team, rec: dict) -> None:
-    ok, lines = run_steps(rec["tree"], zone_tests(team, rec["tree"], rec["zone"], "land"), team_env(team, "unit"))
-    print("\n".join(lines))
-    if not ok:
+    if not stage2_steps(team, rec, zone_tests(team, rec["tree"], rec["zone"], "land"), "unit"):
         sys.exit(GATE)
+
+
+def stage2_record(results: list[dict]) -> list[dict]:
+    return [{"step": result["name"], "result": result["outcome"].lower(), "seconds": round(result["seconds"], 1)}
+            for result in results]
+
+
+def stage2_steps(team: Team, rec: dict, steps: list[tuple[str, str]], group: str, *, concurrent: bool = True) -> bool:
+    """Persist the batch in submission order, including failures, before returning its gate result."""
+    results = []
+    ok, lines = run_steps(rec["tree"], steps, team_env(team, group), concurrent=concurrent, on_result=results.append)
+    order = {name: i for i, (name, _) in enumerate(steps)}
+    rec.setdefault("stage2", []).extend(stage2_record(sorted(results, key=lambda result: order[result["name"]])))
+    team.save_wo(rec)
+    print("\n".join(lines))
+    return ok
 
 
 def make_has_check(returncode: int, stderr: str) -> bool:
@@ -836,30 +896,21 @@ def repo_integration_steps(tree: str | Path, folder: str, cls: str, zone_tool: s
 
 
 def check_integration(team: Team, rec: dict, only_docs: bool) -> list[str]:
-    """Stage 2: check ruling numbers, then compile, repo units and integration tests for non-docs sets."""
-    dup = duplicate_rulings(rec["tree"])
-    if dup:
+    """Stage 2: check ruling numbers, compile, then run repo units and integration tests."""
+    if dup := duplicate_rulings(rec["tree"]):
         die(f"FAIL numbered entry used twice: {', '.join(dup)} (R-21)", GATE)
     if only_docs:
         return []
     zones = reach(team, rec["tree"], rec["files"])
-    ok, lines = run_steps(rec["tree"], compile_steps(team, rec["tree"], zones), team_env(team, "integration"),
-                          concurrent=False)
-    print("\n".join(lines))
-    if not ok:
+    if not stage2_steps(team, rec, compile_steps(team, rec["tree"], zones), "integration", concurrent=False):
         sys.exit(GATE)
     steps = repo_test_steps(rec["tree"], team.c("unit_tests", "tests/unit"), "unit", "land", str(HERE / "zone-tool"))
-    if steps:
-        ok, lines = run_steps(rec["tree"], steps, team_env(team, "unit"))
-        print("\n".join(lines))
-        if not ok:
-            sys.exit(GATE)
+    if steps and not stage2_steps(team, rec, steps, "unit"):
+        sys.exit(GATE)
     tests = [step for z in zones for step in zone_tests(team, rec["tree"], z, "land", group="integration")]
     tests.extend(repo_integration_steps(rec["tree"], team.c("integration_tests", "tests/integration"),
-                                        "land", str(HERE / "zone-tool")))
-    ok, lines = run_steps(rec["tree"], tests, team_env(team, "integration"))
-    print("\n".join(lines))
-    if not ok:
+                                       "land", str(HERE / "zone-tool")))
+    if not stage2_steps(team, rec, tests, "integration"):
         sys.exit(GATE)
     return zones
 
@@ -890,13 +941,20 @@ def checked_members(team: Team, names: list[str]) -> list[tuple[dict, bool]]:
     for wo in names:
         if entry_path(team, wo):
             die(f"{wo} is already queued")
+    records = [team.wo(wo) for wo in names]
+    stage2 = []
+    for rec in records:
+        rec["stage2"] = stage2
     members = []
-    for wo in names:
-        rec = team.wo(wo)
-        only_docs = docs_only(check_work_order(team, rec), team.c("docs_only_suffixes", [".md"]))
-        if not only_docs and not current_units(team, Path(rec["tree"]), rec["zone"]):
-            test_units(team, rec)
-        members.append((rec, only_docs))
+    try:
+        for rec in records:
+            only_docs = docs_only(check_work_order(team, rec), team.c("docs_only_suffixes", [".md"]))
+            if not only_docs and not current_units(team, Path(rec["tree"]), rec["zone"]):
+                test_units(team, rec)
+            members.append((rec, only_docs))
+    finally:
+        for rec in records:
+            team.save_wo(rec)
     return members
 
 
@@ -948,6 +1006,8 @@ def cmd_land(team, a):
     A pending build-queue restart delays admission. All-docs sets skip tests but still check duplicate rulings.
     The first branch keeps only its own work and integration, not the other members' commits.
     """
+    if v54_unmoved(team):
+        die(NOT_MOVED)
     if a.untested:
         die("there is no --untested: the landing tool tests every landing")
     names = [a.wo, *(a.with_ or [])]
@@ -968,20 +1028,26 @@ def cmd_land(team, a):
 
 def check_and_queue(team: Team, a, names: list[str]) -> None:
     members = checked_members(team, names)
-    base = out(team.repo, "rev-parse", team.integration)
-    merge_checked_base(team, members[0][0], base, members[0][1])
-    for rec, _ in members:
-        rec.update(base=base, tip=out(rec["tree"], "rev-parse", "HEAD"), files=changed_files(rec["tree"], base))
-    zones, reached = check_combined_members(team, members, base)
-    queued = now()
-    for rec, _ in members:
-        rec.update(zones=zones, reach=reached, queued=queued, set=names)
-        queue_notices(team, rec, a)
-        team.save_wo(rec)
+    try:
+        base = out(team.repo, "rev-parse", team.integration)
+        merge_checked_base(team, members[0][0], base, members[0][1])
+        for rec, _ in members:
+            rec.update(base=base, tip=out(rec["tree"], "rev-parse", "HEAD"), files=changed_files(rec["tree"], base))
+        zones, reached = check_combined_members(team, members, base)
+        queued = now()
+        for rec, _ in members:
+            rec.update(zones=zones, reach=reached, set=names)
+            queue_notices(team, rec, a)
+    finally:
+        for rec, _ in members:
+            team.save_wo(rec)
     first = members[0][0]
     entry = queue_entry(a.wo, first["tip"], base, zones, queued, [(rec["wo"], rec["tip"]) for rec, _ in members])
-    (team.dir / "queue" / f"{time.strftime('%Y%m%d-%H%M%S')}-{a.wo}.json").write_text(json.dumps(entry, indent=1) + "\n")
-    print(f"queued {', '.join(names)}; reach: {', '.join(reached)}; integration check passed; reviewed after landing")
+    with Lock(team):
+        requests = queue_stage3(team, [rec for rec, _ in members], entry, queued)
+    for reviewer, items in requests.items():
+        team.notify(reviewer, "REQUEST", stage3_request(team, items))
+    print(f"queued {', '.join(names)}; reach: {', '.join(reached)}; Stage 2 passed; review: {entry['review']}")
 
 
 def cmd_queue(team, a):
@@ -1089,26 +1155,27 @@ class Lock:
 
 
 def integration_holders(team):
-    """Worktrees that have integration checked out (a lab team's base checkout may: it is on base)."""
+    """Worktrees on landing or integration; only a lab team's base checkout may hold its single branch."""
     paths, cur = [], None
+    refs = {f"branch refs/heads/{team.integration}", f"branch refs/heads/{team.landing}"}
     for line in out(team.repo, "worktree", "list", "--porcelain").splitlines():
         if line.startswith("worktree "):
             cur = line[9:]
-        elif line == f"branch refs/heads/{team.integration}":
+        elif line in refs:
             paths.append(cur)
     return paths
 
 
-def move_integration(team, tip, base):
-    """Integration to tip. Where the base checkout has it checked out (a lab team), a fast-forward merge there
-    keeps that checkout in step; anywhere else a plain ref update (no tree has it checked out)."""
-    if any(Path(h).resolve() == team.repo for h in integration_holders(team)):
-        r = git(team.repo, "merge", "--ff-only", "-q", tip, check=False)
-        if r.returncode:
-            die(f"{team.integration} is checked out in {team.repo} and could not fast-forward (uncommitted changes in "
-                f"the same files?): {r.stderr.strip()[:300]}", 1)
+def move_landing(team: Team, tip: str, old: str) -> bool:
+    """Compare-and-move landing; a lab's checked-out base uses a fast-forward merge."""
+    env = dict(os.environ, **{LAND_TOOL_ENV: "1"})
+    if team.lab and any(Path(h).resolve() == team.repo for h in integration_holders(team)):
+        result = git(team.repo, "merge", "--ff-only", "-q", tip, check=False, env=env)
     else:
-        git(team.repo, "update-ref", f"refs/heads/{team.integration}", tip, base)
+        result = git(team.repo, "update-ref", f"refs/heads/{team.landing}", tip, old, check=False, env=env)
+    if result.returncode:
+        print(f"{team.landing} did not move: {result.stderr.strip()}; the entry stays queued", file=sys.stderr)
+    return result.returncode == 0
 
 
 def prepare(team, tree):
@@ -1318,8 +1385,8 @@ def default_check(lt):
     return ""
 
 
-# ---------------------------------------------------------------- review after landing (Bob, 2026-11-09)
-# The guard reviews eligible landed work orders; feature owners review rounds. Findings request fix-forward work.
+# ---------------------------------------------------------------- review
+# Stage 3 reviews work-order commits before landing; Nagatha writes tests in feature rounds after landing.
 
 FINDING_KINDS = ("spec", "architecture", "boundary", "layer", "security", "test", "comment", "other")
 
@@ -1332,11 +1399,11 @@ def ra(team):
 
 
 def owners(team):
-    """Feature reviewers present on the team, excluding the guard's per-work-order Stage 5 reviews."""
+    """Feature test writers present on the team; the guard and Perkins review before landing."""
     names = {x.get("name") for x in team.m.get("assistants", [])}
-    want = ra(team)["owners"] or ["Perkins", "Nagatha"]
+    want = ra(team)["owners"] or ["Nagatha"]
     guard = team.c("kong", team.m.get("guard", "Kong"))
-    return [o for o in want if o != guard and o in names]
+    return [o for o in want if o not in (guard, "Perkins") and o in names]
 
 
 def safe(name):
@@ -1400,132 +1467,9 @@ def unreviewed(fr):
     return [x for x in fr["landed"] if x["wo"] not in done]
 
 
-def no_review_reason(wo: str) -> str | None:
-    if wo.startswith(("docs-", "revert-")):
-        return "made by codeteam-land: a docs pass, Kong's changelog line or a revert; nothing to review"
-    return None
-
-
-def landing_order(rows: Iterable[dict]) -> dict[str, int]:
-    order = {}
-    position = 0
-    for row in rows:
-        if not row.get("hash") or not row.get("wos"):
-            continue
-        for wo in row["wos"]:
-            order[wo] = position
-            position += 1
-    return order
-
-
-def review_order(records: Iterable[dict], order: dict[str, int] | None = None) -> list[dict]:
-    order = order or {}
-    return sorted((r for r in records if r["state"] == "pending"),
-                  key=lambda r: (order.get(r["wo"], float("inf")), r.get("landed_at") or r["handed"], r["seq"]))
-
-
-def request_outstanding(request: dict | None, records: dict[str, dict]) -> bool:
-    return request is not None and any(records.get(wo, {}).get("state") == "pending" for wo in request["wos"])
-
-
-def own_changes_command(repo, wo: str, base: str | None, landed_commit: str) -> str:
-    return f"git -C {repo} log --no-merges -p {base or landed_commit + '^1'}..refs/landed/{wo}"
-
-
-def review_request_text(manifest, repo, items: list[dict]) -> str:
-    lines = [f"{n}. {r['wo']} (zone {r['zone']}, feature {r['feature']}, landed {r['landed_commit'][:10]}): "
-             + own_changes_command(repo, r["wo"], r.get("base"), r["landed_commit"])
-             for n, r in enumerate(items, 1)]
-    return (f"Stage 5 review, in landing order ({len(items)} work order{'s' if len(items) != 1 else ''}): "
-            + "; ".join(lines) + ". Review each work order's own commits on its own. A finding: "
-            f"codeteam-land {manifest} finding <feature> --wo <wo> --zone <zone> --where <file:line> "
-            "--severity 1|2|3 --kind <kind> --what <text> [--belongs <where it belongs>]; it goes to the zone's "
-            "coordinator as a fix work order. Write each work order's changelog line in your ledger's "
-            f"changelog/<wo>.md, then: codeteam-land {manifest} reviewed <wo>.")
-
-
-def review_state(finding_ids: list[str]) -> str:
-    return "reviewed, fixes open" if finding_ids else "reviewed"
-
-
-def open_fix_ids(findings: Iterable[dict]) -> list[str]:
-    return [f["id"] for f in findings if f["state"] == "open"]
-
-
-def reviewable_row(row: dict, cutover: str | None, commit: str, is_ancestor) -> bool:
-    """Select complete landing rows ancestral to the target, including cut-over ancestors only if rechecked."""
-    if not row.get("hash") or not row.get("wos"):
-        return False
-    return is_ancestor(row["hash"], commit) and (bool(row.get("recheck")) or not (
-        cutover and is_ancestor(row["hash"], cutover)))
-
-
-def unreviewed_landed(rows, reviews: dict[str, dict], cutover: str | None, commit: str, is_ancestor,
-                      settled: set[str] | frozenset[str] = frozenset()) -> list[str]:
-    """List unreviewed WOs once; absent records for settled cut-over ancestors count as reviewed."""
-    pending = []
-    for row in rows:
-        if not reviewable_row(row, cutover, commit, is_ancestor):
-            continue
-        before_cut = cutover and is_ancestor(row["hash"], cutover)
-        for wo in row["wos"]:
-            state = reviews[wo].get("state", "") if wo in reviews else "reviewed" if before_cut and wo in settled else "pending"
-            if not state.startswith("reviewed"):
-                pending.append(wo)
-    return list(dict.fromkeys(pending))
-
-
-def rechecked_landings(rows: Iterable[dict]) -> set[str]:
-    return {wo for row in rows if row.get("hash") and row.get("wos") and row.get("recheck") for wo in row["wos"]}
-
-
-def rechecks_settled(recheck_rows: Iterable[dict]) -> set[str]:
-    # Treat unmarked, non-bad completions as settled feature-round handoffs.
-    return {wo for row in recheck_rows if "done" in row and "stage5" not in row and "bad" not in row
-            for wo in row.get("set") or [row["wo"]]}
-
-
-class ReviewsLock:
-    """Serialize Stage 5 records and requests; release before any operation that can land."""
-
-    def __init__(self, team):
-        (team.dir / "reviews").mkdir(exist_ok=True)
-        self.p = team.dir / "reviews" / ".lock"
-
-    def __enter__(self):
-        self.fd = os.open(self.p, os.O_RDWR | os.O_CREAT, 0o644)
-        fcntl.flock(self.fd, fcntl.LOCK_EX)
-
-    def __exit__(self, *a):
-        os.close(self.fd)
-
-
-def ensure_cutover(team: Team, at: str | None = None) -> str:
-    with ReviewsLock(team):
-        p = team.dir / "reviews" / "cutover.json"
-        if p.exists():
-            return json.loads(p.read_text())["commit"]
-        commit = out(team.repo, "rev-parse", at or team.integration)
-        p.write_text(json.dumps({"commit": commit, "time": now()}, indent=1) + "\n")
-        return commit
-
-
-def is_stage5_record(r: dict) -> bool:
-    return {"wo", "seq", "state"}.issubset(r)
-
-
 def review_records(team: Team) -> dict[str, dict]:
-    """Read Stage 5 records while the caller holds ReviewsLock."""
-    # v5.1 verdicts share this directory but do not track Stage 5 eligibility.
     return {r["wo"]: r for p in sorted((team.dir / "reviews").glob("*.json"))
-            if p.name not in ("request.json", "cutover.json") for r in [json.loads(p.read_text())]
-            if is_stage5_record(r)}
-
-
-def automatic_review_reason(team: Team, rec: dict, cut: str, rechecked: bool = False) -> str | None:
-    if not rechecked and git(team.repo, "merge-base", "--is-ancestor", rec["landed_commit"], cut, check=False).returncode == 0:
-        return f"landed before the Stage 5 cut-over {cut[:10]}"
-    return no_review_reason(rec["wo"])
+            for r in [json.loads(p.read_text())] if r.get("stage") == 3}
 
 
 def read_landing_rows(team: Team) -> list[dict]:
@@ -1533,101 +1477,162 @@ def read_landing_rows(team: Team) -> list[dict]:
     return [json.loads(line) for line in p.read_text().splitlines() if line.strip()] if p.exists() else []
 
 
-def hand_to_review(team: Team, recs: list[dict]) -> None:
-    # A first handoff can beat queue housekeeping: its earliest landing must follow the cut-over.
-    first = min(recs, key=lambda r: r.get("landed_at") or "")
-    cut = ensure_cutover(team, at=f"{first['landed_commit']}^1")
-    rechecked = rechecked_landings(read_landing_rows(team))
-    with ReviewsLock(team):
-        records = review_records(team)
-        seq = max((r["seq"] for r in records.values()), default=0)
-        for rec in recs:
-            wo = rec["wo"]
-            if wo in records:
-                continue
-            reason = automatic_review_reason(team, rec, cut, rechecked=wo in rechecked)
-            seq += 1
-            row = {"wo": wo, "zone": rec["zone"], "feature": feature_of(rec),
-                   "landed_commit": rec["landed_commit"], "base": rec.get("landed_base"),
-                   "landed_at": rec.get("landed_at"), "handed": now(), "seq": seq,
-                   "state": "reviewed" if reason else "pending", "by": "codeteam-land" if reason else None,
-                   "time": now() if reason else None, "findings": []}
-            if reason:
-                row["reason"] = reason
-            p = team.dir / "reviews" / f"{safe(wo)}.json"
-            if p.exists():
-                # Preserve a non-Stage-5 verdict when its path becomes the Stage 5 record.
-                row["v51"] = json.loads(p.read_text())
-            p.write_text(json.dumps(row, indent=1) + "\n")
-            records[wo] = row
-    reviews_due(team)
+def review_range(team: Team, tip: str, seen: list[str]) -> list[str]:
+    return out(team.repo, "rev-list", "--no-merges", tip, "--not", f"refs/heads/{team.landing}",
+               f"refs/heads/{team.integration}", *seen).splitlines()
 
 
-def reviews_due(team: Team) -> list[str]:
-    ensure_cutover(team)
-    with ReviewsLock(team):
-        records = review_records(team)
-        p = team.dir / "reviews" / "request.json"
-        request = json.loads(p.read_text()) if p.exists() else None
-        if request_outstanding(request, records):
-            return []
-        pending = review_order(records.values(), landing_order(read_landing_rows(team)))
-        if not pending:
-            return []
-        wos = [r["wo"] for r in pending]
-        team.notify(team.c("kong", team.m.get("guard", "Kong")), "REQUEST",
-                    review_request_text(team.manifest, team.repo, pending))
-        p.write_text(json.dumps({"time": now(), "wos": wos}, indent=1) + "\n")
-        return wos
+def tool_made_reason(rec: dict, messages: list[str]) -> str | None:
+    if rec.get("made_by") == "codeteam-land" and all(MADE_BY in message.splitlines() for message in messages):
+        return "made by codeteam-land"
+    return None
 
 
-def unreviewed_up_to(team: Team, commit: str) -> list[str]:
-    cut = ensure_cutover(team)
-    rows = read_landing_rows(team)
-    with ReviewsLock(team):
-        return unreviewed_landed(rows, review_records(team), cut, commit,
-                                lambda a, b: git(team.repo, "merge-base", "--is-ancestor", a, b,
-                                                 check=False).returncode == 0,
-                                settled=rechecks_settled(read_recheck(team)))
+def security_files(patterns: list[str], files: list[str]) -> list[str]:
+    return [file for file in files if any(fnmatch.fnmatch(file, pattern) for pattern in patterns)]
 
 
-def cmd_handoff(team: Team, a) -> None:
-    recs = []
-    for wo in a.wos:
-        rec = landed_rec(team, wo)
-        if rec is None:
-            die(f"{wo} has no landed record")
-        recs.append(rec)
-    with ReviewsLock(team):
-        records = review_records(team)
-        recs = [r for r in recs if r["wo"] not in records]
-    if not recs:
-        die("already handed to Stage 5")
-    hand_to_review(team, recs)
-    print(f"handed {', '.join(r['wo'] for r in recs)} to Stage 5 review")
+def stage3_reviewers(team: Team, files: list[str]) -> list[str]:
+    reviewers = [team.c("kong", team.m.get("guard", "Kong"))]
+    if any(a.get("name") == "Perkins" for a in team.m.get("assistants", [])) and security_files(team.c("security_paths", []), files):
+        reviewers.append("Perkins")
+    return list(dict.fromkeys(reviewers))
+
+
+def review_files(team: Team, commits: list[str]) -> list[str]:
+    return list(dict.fromkeys(file for commit in commits for file in
+                             out(team.repo, "diff-tree", "--root", "--no-commit-id", "--name-only", "-r", commit).splitlines()))
+
+
+def stage3_record(team: Team, rec: dict) -> dict:
+    p = team.dir / "reviews" / f"{safe(rec['wo'])}.json"
+    previous = json.loads(p.read_text()) if p.exists() else {}
+    seen = previous.get("seen", {})
+    commits = review_range(team, rec["tip"], [])
+    made = tool_made_reason(rec, [out(team.repo, "show", "-s", "--format=%B", commit) for commit in commits])
+    want = [] if made else stage3_reviewers(team, review_files(team, commits))
+    want = list(dict.fromkeys([*want, *(name for name, result in previous.get("reviewers", {}).items() if result == "findings")]))
+    ranges = reviewer_ranges(team, rec, previous, want)
+    for reviewer in ranges:
+        seen.setdefault(reviewer, [])
+    return {"stage": 3, "wo": rec["wo"], "zone": rec["zone"], "feature": feature_of(rec), "tip": rec["tip"],
+            "reviewers": {name: "pending" for name in ranges}, "commits": ranges, "seen": seen,
+            "requested": now(), "state": "pending" if ranges else "land"}
+
+
+def reviewer_ranges(team: Team, rec: dict, previous: dict, want: list[str]) -> dict[str, list[str]]:
+    ranges = {}
+    for reviewer in want:
+        new = review_range(team, rec["tip"], previous.get("seen", {}).get(reviewer, []))
+        had_findings = previous.get("reviewers", {}).get(reviewer) == "findings"
+        if had_findings and not new:
+            ids = [f["id"] for f in all_findings(team) if rec["wo"] in f.get("wos", []) and f["state"] == "open"]
+            die(f"{rec['wo']}: nothing committed since findings by {reviewer}: {', '.join(ids)}", GATE)
+        if not new:
+            continue
+        if reviewer == "Perkins" and not had_findings and reviewer not in stage3_reviewers(team, review_files(team, new)):
+            continue
+        ranges[reviewer] = new
+    return ranges
+
+
+def queue_stage3(team: Team, recs: list[dict], entry: dict, queued: str) -> dict[str, list[dict]]:
+    rows = [stage3_record(team, rec) for rec in recs]
+    requests = {}
+    for rec, row in zip(recs, rows):
+        rec["queued"] = queued
+        team.save_wo(rec)
+        (team.dir / "reviews" / f"{safe(rec['wo'])}.json").write_text(json.dumps(row, indent=1) + "\n")
+        for reviewer in row["reviewers"]:
+            requests.setdefault(reviewer, []).append(dict(row, recipient=reviewer))
+    entry["review"] = "pending" if requests else "land"
+    (team.dir / "queue" / f"{time.strftime('%Y%m%d-%H%M%S')}-{entry['wo']}.json").write_text(json.dumps(entry, indent=1) + "\n")
+    return requests
+
+
+def stage3_request(team: Team, items: list[dict]) -> str:
+    lines = []
+    for row in items:
+        seen = row["seen"].get(row["recipient"], [])
+        command = shlex.join(["git", "-C", str(team.repo), "log", "--no-merges", "-p", row["tip"], "--not",
+                              f"refs/heads/{team.landing}", f"refs/heads/{team.integration}", *seen])
+        lines.append(f"{row['wo']} (zone {row['zone']}, feature {row['feature']}): {command}; "
+                     f"codeteam-land {team.manifest} reviewed {row['wo']}")
+    return ("Stage 3 review before landing: " + "; ".join(lines) +
+            f". Findings: codeteam-land {team.manifest} finding <feature> --wo <wo> --zone <zone> "
+            "--where <file:line> --severity 1|2|3 --kind <kind> --what <text>. "
+            "Fix findings in the same tree and run land again.")
+
+
+def stage3_verdict(team: Team, path: Path, row: dict, reviewer: str) -> None:
+    findings = [f for f in all_findings(team) if reviewer_finding(f, row["wo"], [reviewer])
+                and f["state"] != "dropped" and f["time"] >= row["requested"]]
+    row["seen"].setdefault(reviewer, []).append(row["tip"])
+    row["reviewers"][reviewer] = "findings" if findings else "pass"
+    if findings:
+        row["state"] = "findings"
+        save_record(path, row)
+        send_review_back(team, row, findings, reviewer)
+    elif all(value == "pass" for value in row["reviewers"].values()):
+        accept_stage3(team, row)
+    save_record(path, row)
+    if row["state"] == "land":
+        release_reviewed_entry(team, row["wo"])
+    print(f"{row['wo']}: {row['reviewers'][reviewer]} by {reviewer}; {review_entry_notice(team, row['wo'])}")
+
+
+def reviewer_finding(finding: dict, wo: str, reviewers: Iterable[str]) -> bool:
+    return wo in finding.get("wos", []) and any(
+        finding.get("by") == reviewer or reviewer in finding.get("also", []) for reviewer in reviewers)
+
+
+def accept_stage3(team: Team, row: dict) -> None:
+    row["state"] = "land"
+    for finding in list(all_findings(team)):
+        if finding["state"] == "open" and "test" not in finding and reviewer_finding(finding, row["wo"], row["seen"]):
+            update_finding(team, finding["id"], state="closed", reason="fixed before landing", closed=now())
+
+
+def release_reviewed_entry(team: Team, wo: str) -> None:
+    p = entry_path(team, wo)
+    if p is None:
+        return
+    entry = json.loads(p.read_text())
+    records = review_records(team)
+    if all(records.get(member, {}).get("state") == "land" for member in entry["wos"]):
+        entry["review"] = "land"
+        p.write_text(json.dumps(entry, indent=1) + "\n")
+
+
+def send_review_back(team: Team, row: dict, findings: list[dict], reviewer: str) -> None:
+    p = entry_path(team, row["wo"])
+    wos = json.loads(p.read_text())["wos"] if p else [row["wo"]]
+    if p:
+        p.unlink()
+    for wo in wos:
+        rec = team.wo(wo)
+        rec.pop("queued", None)
+        team.save_wo(rec)
+    to = team.c("orchestrator", "orc") if row["zone"] == "orc" else f"Coord-{row['zone']}"
+    text = "; ".join(f"{f['id']} {f['where']}: {f['what']}" for f in findings)
+    team.notify(to, "REQUEST", f"{row['wo']}: Stage 3 findings by {reviewer}: {text}. "
+                "Nothing landed. Fix it in the same tree and run land again.")
+    team.log({"time": now(), "wos": wos, "result": "review findings", "findings": [f["id"] for f in findings]})
 
 
 def after_landing(team, recs):
-    """Close fixed findings; attempt Stage 5 hand-off and, if enabled, record features and start eligible rounds."""
-    for r in recs:
-        for fid in r.get("fixes") or []:
-            update_finding(team, fid, state="closed", fixed_by=r["wo"], closed=now())
-    # Stage 5 bookkeeping must not stop feature rounds.
-    try:
-        hand_to_review(team, recs)
-    except Exception as ex:
-        wos = [r["wo"] for r in recs]
-        retry = f"codeteam-land {team.manifest} handoff {' '.join(wos)}"
-        team.log({"time": now(), "wos": wos, "review_handoff_error": f"{type(ex).__name__}: {ex}", "retry": retry})
-        print(f"Stage 5 hand-off failed for {', '.join(wos)}: {ex}; re-run it: {retry}", file=sys.stderr)
+    """Close named fixes and register feature rounds for test-writing work after landing."""
+    for rec in recs:
+        for fid in rec.get("fixes") or []:
+            update_finding(team, fid, state="closed", fixed_by=rec["wo"], closed=now())
     if not ra(team)["enabled"]:
         return
-    for r in recs:
-        if r["wo"].startswith(("docs-", "revert-")):
+    for rec in recs:
+        if rec.get("made_by") == "codeteam-land":
             continue
-        fr = load_feature(team, feature_of(r))
-        fr["landed"].append({"wo": r["wo"], "zone": r["zone"], "hash": r.get("landed_commit"), "time": now(),
-                             "review": "after"})
+        fr = load_feature(team, feature_of(rec))
+        fr["landed"].append({"wo": rec["wo"], "zone": rec["zone"], "hash": rec.get("landed_commit"), "time": now(),
+                             "review": "before"})
         save_feature(team, fr)
     features_due(team)
 
@@ -1745,8 +1750,10 @@ def landed_rec(team, wo):
     return json.loads(p.read_text()) if p.exists() else None
 
 
-def validate_finding(team: Team, a, in_feature: set[str]) -> None:
-    missing = [k for k in ("wo", "zone", "where", "severity", "kind", "what") if not getattr(a, k)]
+def validate_finding(team: Team, a, in_feature: set[str], *, backlog: bool = False) -> None:
+    missing = [k for k in ("zone", "where", "severity", "kind", "what") if not getattr(a, k)]
+    if not a.wo and not backlog:
+        missing.append("wo")
     if missing:
         die("finding needs " + ", ".join(f"--{k}" for k in missing))
     bad = [w for w in a.wo if w not in in_feature]
@@ -1782,17 +1789,17 @@ def notify_finding(team: Team, a, fid: str, me: str) -> None:
 
 
 def cmd_finding(team, a):
-    """Record agreement or store a finding; route guard findings to the zone or orc, others to orc."""
+    """Store Stage 3 findings silently until verdict; route backlog and feature findings immediately."""
     me = os.environ.get("CODETEAM_SESSION") or die("set CODETEAM_SESSION to your session name")
-    fr = load_feature(team, a.feature)
-    in_feature = {x["wo"] for x in fr["landed"]}
-    in_feature.update(w for w in a.wo or [] if (rec := landed_rec(team, w)) and feature_of(rec) == a.feature)
-    if not in_feature:
-        die(f"feature {a.feature} has no landed work orders (codeteam-land {team.manifest} findings)")
+    in_feature, pending = finding_work_orders(team, a.feature, a.wo or [])
+    backlog = backlog_finding(team, a, me)
+    if not in_feature and not backlog:
+        die(f"feature {a.feature} has no work orders under review (codeteam-land {team.manifest} findings)")
     if a.same_as:
         agree_finding(team, a.feature, a.same_as, me)
         return
-    validate_finding(team, a, in_feature)
+    validate_finding(team, a, in_feature, backlog=backlog)
+    stage3 = bool(a.wo) and all(wo in pending for wo in a.wo)
     with FindingsLock(team):
         items = load_findings(team, a.feature)
         fid = f"{a.feature}#{len(items) + 1}"
@@ -1801,8 +1808,31 @@ def cmd_finding(team, a):
              "state": "open", "fixed_by": None, "closed": None, "reason": None}
         items.append(x)
         save_findings(team, a.feature, items)
-    notify_finding(team, a, fid, me)
+    if not stage3:
+        notify_finding(team, a, fid, me)
     print(fid)
+
+
+def finding_work_orders(team: Team, feature: str, wos: list[str]) -> tuple[set[str], dict[str, dict]]:
+    in_feature = {item["wo"] for item in load_feature(team, feature)["landed"]}
+    in_feature.update(wo for wo in wos if (rec := landed_rec(team, wo)) and feature_of(rec) == feature)
+    pending = {wo: row for wo, row in review_records(team).items()
+               if row["state"] == "pending" and row.get("feature", wo) == feature}
+    return in_feature | pending.keys(), pending
+
+
+def backlog_finding(team: Team, a, me: str) -> bool:
+    if not a.feature.startswith("v54-backlog-"):
+        return False
+    zone = a.feature.removeprefix("v54-backlog-")
+    p = team.dir / "reviews" / f"backlog-{safe(zone)}.json"
+    if not p.exists() or me != team.c("kong", team.m.get("guard", "Kong")):
+        return False
+    if not a.wo:
+        a.wo = []
+    if not a.zone:
+        a.zone = zone
+    return True
 
 
 def all_findings(team):
@@ -1856,65 +1886,21 @@ def cmd_feature_done(team, a):
                                          "; review started" if started else "; nothing landed to review"))
 
 
-def record_stage5_review(team: Team, wo: str, guard: str) -> dict:
-    ensure_cutover(team)
-    ids = [f["id"] for f in all_findings(team) if wo in f["wos"] and f["state"] != "dropped"
-           and (f["by"] == guard or guard in f["also"])]
-    with ReviewsLock(team):
-        p = team.dir / "reviews" / f"{safe(wo)}.json"
-        row = json.loads(p.read_text()) if p.exists() else {}
-        if not is_stage5_record(row):
-            die(f"{wo} is not waiting for Stage 5 review (no {p})")
-        row.update(state=review_state(ids), by=guard, time=now(), findings=ids)
-        p.write_text(json.dumps(row, indent=1) + "\n")
-        return row
-
-
-def pre_cutover_round(fr: dict, cut_time: str) -> dict | None:
-    rounds = []
-    for rnd in fr["rounds"]:
-        try:
-            when = dt.datetime.fromisoformat(rnd.get("time"))
-            if when < dt.datetime.fromisoformat(cut_time):
-                rounds.append((when, rnd))
-        except (ValueError, TypeError):
-            continue
-    return max(rounds, key=lambda item: item[0])[1] if rounds else None
-
-
-def guard_reviewed(team: Team, name: str, guard: str) -> None:
-    """Record a Stage 5 review, or the latest feature round strictly before the cut-over time."""
-    ensure_cutover(team)
-    with ReviewsLock(team):
-        p = team.dir / "reviews" / f"{safe(name)}.json"
-        stage5 = is_stage5_record(json.loads(p.read_text())) if p.exists() else False
-        if not stage5:
-            cut_time = json.loads((team.dir / "reviews" / "cutover.json").read_text())["time"]
-    if not stage5 and close_precutover_review(team, name, guard, cut_time):
-        return
-    row = record_stage5_review(team, name, guard)
-    reviews_due(team)
-    msg = f"{name}: {row['state']} by {guard}"
-    if row["findings"]:
-        msg += f" ({', '.join(row['findings'])})"
-    print(msg + "; " + review_entry_notice(team, name))
-
-
-def close_precutover_review(team: Team, name: str, guard: str, cut_time: str) -> bool:
+def guard_reviewed(team: Team, name: str, reviewer: str) -> None:
+    """Accept a pending Stage 3 verdict, or the guard's per-zone move-over backlog verdict."""
     with Lock(team):
-        fr = load_feature(team, name)
-        rnd = pre_cutover_round(fr, cut_time)
-        if rnd is None:
-            return False
-        rnd["reviewed"][guard] = now()
-        save_feature(team, fr)
-        still_open = [f"round {r['n']}" for r in fr["rounds"] if guard not in r["reviewed"]]
-    # Queuing the changelog takes the landing lock itself.
-    docs_wo = kong_changelog(team, f"{name}-{rnd['n']}", rnd["wos"])
-    print(f"feature {name} round {rnd['n']}: reviewed by {guard}"
-          + (f"; still open: {', '.join(still_open)}" if still_open else "")
-          + (f"; your changelog lines go in with {docs_wo}" if docs_wo else ""))
-    return True
+        p = team.dir / "reviews" / f"{safe(name)}.json"
+        row = json.loads(p.read_text()) if p.exists() else {}
+        if row.get("stage") == 3 and row.get("state") == "pending" and row["reviewers"].get(reviewer) == "pending":
+            stage3_verdict(team, p, row, reviewer)
+            return
+        guard = team.c("kong", team.m.get("guard", "Kong"))
+        if reviewer == guard and name.startswith("backlog-") and row.get("state") == "pending" and "to" in row:
+            row.update(state="reviewed", reviewed_at=row["to"], by=reviewer, time=now())
+            p.write_text(json.dumps(row, indent=1) + "\n")
+            print(f"{name}: reviewed at {row['to']} by {reviewer}")
+            return
+        die(f"{name} is not waiting for a Stage 3 review by {reviewer}")
 
 
 def guard_ledger(team: Team) -> str | None:
@@ -1934,11 +1920,15 @@ def review_entry_notice(team: Team, wo: str) -> str:
 
 
 def cmd_reviewed(team, a):
-    """The guard finishes a Stage 5 work order or a pre-cut-over feature round; other owners finish the latest round."""
+    """Stage 3 reviewers finish work orders; the guard finishes backlogs; feature owners finish rounds."""
     me = os.environ.get("CODETEAM_SESSION") or die("set CODETEAM_SESSION to your session name")
-    if me == team.c("kong", team.m.get("guard", "Kong")):
+    p = team.dir / "reviews" / f"{safe(a.feature)}.json"
+    row = json.loads(p.read_text()) if p.exists() else {}
+    if me == team.c("kong", team.m.get("guard", "Kong")) or (row.get("stage") == 3 and me in row["reviewers"]):
         guard_reviewed(team, a.feature, me)
         return
+    if me not in owners(team):
+        die(f"{me} is not a feature reviewer")
     with Lock(team):
         fr = load_feature(team, a.feature)
         if not fr["rounds"]:
@@ -1947,65 +1937,6 @@ def cmd_reviewed(team, a):
         rnd["reviewed"][me] = now()
         save_feature(team, fr)
     print(f"feature {a.feature} round {rnd['n']}: reviewed by {me}")
-
-
-def kong_changelog_edits(team: Team, wos: list[str]) -> list[tuple]:
-    """Collect unlanded changelog lines from the guard's ledger and their docs-pass records."""
-    ledger = guard_ledger(team)
-    if not ledger:
-        return []
-    edits = []
-    for w in wos:
-        d = team.dir / "docs" / f"{w}.json"
-        line = Path(os.path.expanduser(ledger), "changelog", f"{w}.md")
-        if not (d.exists() and line.exists()):
-            continue
-        rec = json.loads(d.read_text())
-        if rec.get("kong"):
-            continue
-        edits.append((d, rec, line.read_text().strip()))
-    return edits
-
-
-def apply_kong_lines(tree: Path, edits: list[tuple]) -> None:
-    for _, rec, kline in edits:
-        for f in rec["files"]:
-            p = tree / f
-            if p.exists() and rec["entry"] in p.read_text():
-                p.write_text(p.read_text().replace(rec["entry"], rec["entry"] + "\n\n" + kline, 1))
-    git(tree, "add", "-A")
-
-
-def kong_changelog(team, name, wos):
-    """For a pre-cut-over feature round, queue a docs work order for available Kong lines with docs-pass entries."""
-    edits = kong_changelog_edits(team, wos)
-    if not edits:
-        return None
-    wo = f"docs-kong-{safe(name)}"
-    if team.wo_file(wo).exists():           # A failed queue attempt leaves a work tree to retire before re-cutting.
-        cmd_wo_retire(team, argparse_ns(wo=wo, force=True, reason="re-cut by reviewed"))
-    cmd_wo_cut(team, argparse_ns(zone="orc", wo=wo, staff_as_orc=True))
-    tree = Path(team.wo(wo)["tree"])
-    apply_kong_lines(tree, edits)
-    if not out(tree, "status", "--porcelain"):
-        cmd_wo_retire(team, argparse_ns(wo=wo, force=True, reason="nothing to add"))
-        return None
-    env = dict(os.environ, GIT_AUTHOR_NAME="codeteam-land", GIT_COMMITTER_NAME="codeteam-land",
-               GIT_AUTHOR_EMAIL="codeteam@local", GIT_COMMITTER_EMAIL="codeteam@local")
-    git(tree, "commit", "-q", "-m", f"docs: Kong's changelog line for {name}", env=env)
-    try:
-        cmd_land(team, argparse_ns(wo=wo, with_=[], untested=False))
-    except SystemExit:
-        cmd_wo_retire(team, argparse_ns(wo=wo, force=True, reason="could not queue; reviewed retries it"))
-        print(f"{wo} could not be queued; run reviewed again", file=sys.stderr)
-        return None
-    with Lock(team):
-        if land_entry(team, entry_path(team, wo)):
-            return None
-    for d, rec, _ in edits:
-        rec["kong"] = True
-        d.write_text(json.dumps(rec, indent=1) + "\n")
-    return wo
 
 
 def cmd_first_time(team, a):
@@ -2079,21 +2010,10 @@ def layer_violations(team, ref):
 
 
 def cmd_layers(team, a):
-    ref = a.ref or team.integration
+    ref = a.ref or team.landing
     order, found = layer_violations(team, ref)
     if a.feature:
-        # the violations at ref that were not there before the round's first landing (Nagatha: only new ones count)
-        fr = load_feature(team, a.feature)
-        wos = fr["rounds"][-1]["wos"] if fr["rounds"] else [x["wo"] for x in fr["landed"]]
-        hashes = [x["hash"] for x in fr["landed"] if x["wo"] in wos and x.get("hash")]
-        if not hashes:
-            die(f"feature {a.feature} has no landed work order with a hash")
-        first = min(hashes, key=lambda h: int(out(team.repo, "rev-list", "--count", h)))
-        _, before = layer_violations(team, f"{first}^")
-        key = lambda v: (v["from"], v["to"], v["manifest"].rsplit(":", 1)[0])
-        old = {key(v) for v in before}
-        found = [v for v in found if key(v) not in old]
-        ref = f"{ref} (new since {first[:10]}^, feature {a.feature})"
+        ref, found = feature_layer_changes(team, a.feature, ref, found)
     if not order:
         print(f"no [layers] order in {team.manifest}: nothing to check")
         return
@@ -2106,10 +2026,22 @@ def cmd_layers(team, a):
     sys.exit(1 if found else 0)
 
 
-def landing_conflict(team: Team, p: Path, recs: list[dict], files: list[str], conflicting_wo: str) -> int:
-    """Send every member back, but give conflict files and resolution instructions only to the conflicting member.
-    Other members' notices and bounce files identify that member and ask to queue the set again once it is resolved.
-    """
+def feature_layer_changes(team: Team, feature: str, ref: str, found: list[dict]) -> tuple[str, list[dict]]:
+    fr = load_feature(team, feature)
+    wos = fr["rounds"][-1]["wos"] if fr["rounds"] else [row["wo"] for row in fr["landed"]]
+    hashes = [row["hash"] for row in fr["landed"] if row["wo"] in wos and row.get("hash")]
+    if not hashes:
+        die(f"feature {feature} has no landed work order with a hash")
+    first = min(hashes, key=lambda h: int(out(team.repo, "rev-list", "--count", h)))
+    _, before = layer_violations(team, f"{first}^")
+    key = lambda violation: (violation["from"], violation["to"], violation["manifest"].rsplit(":", 1)[0])
+    old = {key(violation) for violation in before}
+    return f"{ref} (new since {first[:10]}^, feature {feature})", [violation for violation in found if key(violation) not in old]
+
+
+def landing_conflict(team: Team, p: Path, recs: list[dict], files: list[str], conflicting_wo: str,
+                     landed_wos: list[str]) -> int:
+    """Keep the trees and send the set back; resolution waits for proven integration."""
     p.unlink()
     for rec in recs:
         rec.pop("queued", None)
@@ -2117,20 +2049,25 @@ def landing_conflict(team: Team, p: Path, recs: list[dict], files: list[str], co
         bounce = team.dir / "wo" / f"{rec['wo']}.bounce.txt"
         if rec["wo"] == conflicting_wo:
             bounce.write_text("\n".join(files) + "\n")
-            text = (f"{rec['wo']} did not land: conflict in " + ", ".join(files) +
-                    ". Resolve in the work order tree, then run land again.")
+            text = (f"{rec['wo']} did not land: conflict in {', '.join(files)} with landed work orders "
+                    f"{', '.join(landed_wos) or '(none recorded)'}. Do not merge landing: wait until those are promoted, "
+                    "then merge integration, resolve in the same work order tree and run land again.")
         else:
             text = (f"{rec['wo']} did not land: the set was sent back because {conflicting_wo} conflicted. "
                     f"Once {conflicting_wo} is resolved, run land again with the set.")
             bounce.write_text(text + "\n")
-        team.notify(f"Coord-{rec['zone']}", "NOTE", text)
+        team.notify(team.c("orchestrator", "orc") if rec["zone"] == "orc" else f"Coord-{rec['zone']}", "NOTE", text)
     team.log({"time": now(), "wos": [rec["wo"] for rec in recs], "result": "conflict"})
     print(f"{', '.join(rec['wo'] for rec in recs)}: conflict in " + ", ".join(files))
     return CONFLICT
 
 
+def conflicting_landings(team: Team, base: str, old: str, files: list[str]) -> list[str]:
+    return [wo for wo, changed in intervening_landings(team, base, old) if set(changed).intersection(files)]
+
+
 def intervening_landings(team: Team, base: str, old: str) -> list[tuple[str, list[str]]]:
-    """Only landings on integration after B can invalidate the checked zones."""
+    """Landings ancestral to landing but absent from the proven Stage 2 base can invalidate its checked zones."""
     p = team.dir / "landed.log"
     found = []
     for line in p.read_text().splitlines() if p.exists() else []:
@@ -2146,24 +2083,9 @@ def intervening_landings(team: Team, base: str, old: str) -> list[tuple[str, lis
     return found
 
 
-def landed_notices(team: Team, rec: dict, tip: str) -> None:
-    open_zones = set()
-    for f in (team.dir / "wo").glob("*.json"):
-        if f.name.endswith((".landed.json", ".retired.json")):
-            continue
-        try:
-            open_zones.add(json.loads(f.read_text()).get("zone"))
-        except ValueError:
-            pass
-    for z in rec["reach"]:
-        if z in open_zones:
-            team.notify(f"Coord-{z}", "NOTE", f"Landed on {team.integration} at {tip[:10]}: {rec['wo']}. "
-                                              "It reaches your zone: pull (wo-pull) when ready.")
-
-
 def member_bookkeeping(team: Team, rec: dict, row: dict) -> None:
     # A bookkeeping error is recorded, not a reason to undo code that has landed.
-    if not rec["wo"].startswith("docs-"):
+    if not (rec.get("made_by") == "codeteam-land" and rec["wo"].startswith("docs-stamp-")):
         try:
             docs_pass(team, row, rec)
         except Exception as ex:
@@ -2185,8 +2107,6 @@ def landing_bookkeeping(team: Team, recs: list[dict], rows: list[dict]) -> None:
             after_landing(team, recs)
         except Exception as ex:
             team.log({"time": now(), "after_landing_error": f"{type(ex).__name__}: {ex}"})
-    for rec, row in zip(recs, rows):
-        landed_notices(team, rec, row["hash"])
 
 
 def cleanup_landing(team: Team, rec: dict) -> None:
@@ -2235,7 +2155,7 @@ def record_landing_members(team: Team, entry: dict, old: str, recs: dict[str, di
         cleanup_landing(team, rec)
         rec["landed_commit"] = commit
         row = {"time": now(), "wos": [wo], "zone": rec["zone"], "hash": commit, "range": f"{old}..{commit}",
-               "base": entry["base"], "zones": entry["zones"], "recheck": recheck, "review": "after",
+               "base": entry["base"], "zones": entry["zones"], "recheck": recheck, "review": "before", "stage2": rec.get("stage2", []),
                "feature": feature_of(rec), "fixes": rec.get("fixes") or []}
         rec["landed_base"] = entry["base"]
         rec["landed_at"] = row["time"]
@@ -2249,29 +2169,30 @@ def record_landing_members(team: Team, entry: dict, old: str, recs: dict[str, di
 
 
 def land_entry(team: Team, p: Path) -> int:
-    """Stage 3, under Lock: refuse an entry missing Stage 2 fields with REFUSED and no git operations.
-    Merge its members in order without worktrees or checks between them, then move integration once.
-    A conflict bounces the whole set and asks only the conflicting member to resolve files.
-    A landed set gets one overlap recheck or one grouped review handoff.
-    """
+    """Stage 4 under Lock: merge reviewed members, compare-and-move landing once, then record and clean up."""
     entry = json.loads(p.read_text())
     if not entry_current(entry):
         set_aside_entry(team, p)
-        print(f"{p.name}: a queue entry from before v5.2 (no wo/tip/base/zones); "
+        print(f"{p.name}: a queue entry without current Stage 2/3 records; "
               f"run land again for {', '.join(map(str, entry.get('wos') or []))}", file=sys.stderr)
+        return REFUSED
+    if entry["review"] != "land":
+        print(f"{entry['wo']}: Stage 3 review is not land", file=sys.stderr)
         return REFUSED
     members = entry_members(entry)
     recs = {wo: team.wo(wo) for wo, _ in members}
     holders = integration_holders(team)
-    if any(Path(h).resolve() != team.repo for h in holders):
-        die(f"{team.integration} is checked out in {', '.join(holders)}; only the landing tool moves it")
-    old = out(team.repo, "rev-parse", team.integration)
+    if holders and (not team.lab or any(Path(h).resolve() != team.repo for h in holders)):
+        die(f"landing or integration is checked out in {', '.join(holders)}; only the landing tool moves them")
+    old = out(team.repo, "rev-parse", f"refs/heads/{team.landing}")
     commits, files, conflict = merge_chain(old, members,
         lambda cur, wo, tip: merge_landing_member(team, entry["base"], cur, recs[wo], tip))
     if conflict is not None:
-        return landing_conflict(team, p, list(recs.values()), files, conflict)
-    move_integration(team, commits[-1][1], old)
-    p.unlink()                          # integration has moved: no later cleanup error may queue these tips again
+        return landing_conflict(team, p, list(recs.values()), files, conflict,
+                                conflicting_landings(team, entry["base"], old, files))
+    if not move_landing(team, commits[-1][1], old):
+        return REFUSED
+    p.unlink()                          # landing moved: cleanup errors must not queue these tips again
     recheck = landing_recheck(team, entry, old, commits[-1][1])
     rows = record_landing_members(team, entry, old, recs, commits, recheck)
     landing_bookkeeping(team, list(recs.values()), rows)
@@ -2479,7 +2400,7 @@ def take_changelog_section(text):
 
 def tell_dependents(team, rec, landed, docs):
     """After a landing that changed a zone's SPEC or INTERFACE: every zone that depends on it and has no open work
-    order (those are told at once by the landing notice) gets one line in its ledger's reports/dependency-changes.md.
+    order (those are told when integration moves at promotion) gets one line in its ledger's reports/dependency-changes.md.
     No message; nothing is woken (Bob, 2026-11-09). Its coordinator reads the file at start-up and empties it."""
     if not docs:
         return
@@ -2510,8 +2431,8 @@ def docs_pass(team, row, rec):
     and dates and writes the changelog entries once (stamp_docs). The level is the one the work order states
     (stated_levels); a document whose version the work order set by hand is left to it; otherwise the tool judges:
     MAJOR for removed or changed public declarations and MINOR for added ones on the zone's SPEC and INTERFACE, PATCH
-    for a governed document that changed. A zone's SPEC and INTERFACE move together. Also here: dependent zones are
-    told (tell_dependents), and Markdown naming files that do not exist is reported. Returns the row, or None."""
+    for a governed document that changed. A zone's SPEC and INTERFACE move together. Also here: dependency changes
+    are recorded for dependent zones (tell_dependents), and missing Markdown file references are reported. Returns the row, or None."""
     landed, prev = row["hash"], row["range"].split("..")[0]
     files = [f for f in out(team.repo, "diff", "--name-only", prev, landed).splitlines() if f]
     zd = zone_docs(team, team.repo, rec["zone"])
@@ -2575,141 +2496,198 @@ def docs_pass(team, row, rec):
     return pend
 
 
-def stamp_docs(team, h, base):
-    """At promote: one work order that stamps every document owed a version since the last promotion, for the
-    landings up to h. Per document: the highest level recorded (docs_pass) or stated in a `Doc-Level:` line of a work
-    order landed before this was built; the new version is that level applied to the version at the last promotion,
-    once, and a document already at or past that number (set by hand) is left. Its date is today. Each work order's
-    entry (Kong's changelog line when he has written it, else its own first commit subject) is appended to the
-    document's changelog file, and a `## Changelog` section still in the document moves there. Lands at once (documents
-    only: no build, no tests). Returns integration's new tip, or None when nothing was owed."""
-    cfg = team.cfg.get("docs") or {}
-    pf = team.dir / "docs-pending.jsonl"
-    if not cfg.get("enabled"):
-        return None
-    is_anc = lambda a, b: git(team.repo, "merge-base", "--is-ancestor", a, b, check=False).returncode == 0
-    pend = [json.loads(l) for l in pf.read_text().splitlines() if l.strip()] if pf.exists() else []
-    take = [r for r in pend if is_anc(r["hash"], h)]
-    seen = {r["wo"] for r in pend}
-    stamped = team.dir / "docs-stamped.jsonl"
-    seen |= {json.loads(l)["wo"] for l in stamped.read_text().splitlines() if l.strip()} if stamped.exists() else set()
-    base_hash = out(team.repo, "rev-parse", base)
-    for line in (team.dir / "landed.log").read_text().splitlines() if (team.dir / "landed.log").exists() else []:
-        try:
-            lr = json.loads(line)
-        except ValueError:
-            continue
-        w = (lr.get("wos") or [""])[0]
-        if not lr.get("hash") or w in seen or w.startswith(("docs-", "revert-")) or is_anc(lr["hash"], base_hash) \
-                or not is_anc(lr["hash"], h):
-            continue
-        lrec = landed_rec(team, w) or {}
-        prev = lr["range"].split("..")[0]
-        per, general = stated_levels(team, prev, lrec.get("tip"), lrec)
-        if not per and not general:
-            continue                    # landed before this was built and states no level: the old pass handled it
-        docs = dict(per)
-        if general:
-            for f in out(team.repo, "diff", "--name-only", prev, lr["hash"]).splitlines():
-                if f.endswith(".md") and not f.startswith("docs/_public/") and f not in docs \
-                        and _version(git(team.repo, "show", f"{lr['hash']}:{f}", check=False).stdout):
-                    docs[f] = general
-        subj = [x for x in out(team.repo, "log", "--no-merges", "--format=%s", f"{prev}..{lrec['tip']}").splitlines() if x.strip()] \
-            if lrec.get("tip") else []
-        zdocs = zone_docs(team, team.repo, lr.get("zone", ""))
-        take.append({"time": lr["time"], "wo": w, "zone": lr.get("zone"), "hash": lr["hash"], "docs": docs,
-                     "together": zdocs if any(f in docs for f in zdocs) else [],
-                     "entry": subj[-1] if subj else w, "late": True})
-    if not take:
+def stamp_docs(team: Team, h: str, base: str) -> str | None:
+    """Submit one durable stamp from proven integration, without waiting for checks, review or landing."""
+    if not (team.cfg.get("docs") or {}).get("enabled"):
         return None
     wo = f"docs-stamp-{h[:10]}"
-    if team.wo_file(wo).exists():       # left by a promote that could not finish
-        if entry_path(team, wo):
-            cmd_land_cancel(team, argparse_ns(wo=wo, reason="stamped again by promote"))
-        cmd_wo_retire(team, argparse_ns(wo=wo, force=True, reason="re-cut by promote"))
-    cmd_wo_cut(team, argparse_ns(zone="orc", wo=wo, staff_as_orc=True))
-    tree = Path(team.wo(wo)["tree"])
-    levels, groups = {}, set()
-    for r in take:
-        for f, lv in r["docs"].items():
-            if lv != "hand":
-                levels[f] = max(levels.get(f, lv), lv, key=LEVELS.index)
-            levels.setdefault(f, None)
-        if len(r.get("together") or []) > 1:
-            groups.add(tuple(sorted(r["together"])))
-    targets = {}
-    for f, lv in levels.items():
-        p = tree / f
-        cur = _version(p.read_text()) if p.exists() else None
-        if not cur:
-            continue
-        vb = _version(git(team.repo, "show", f"{base_hash}:{f}", check=False).stdout)
-        targets[f] = max(cur, _bump(vb, lv)) if vb and lv else cur
-    for g in groups:
-        vs = {f: _version((tree / f).read_text()) for f in g if (tree / f).exists()}
-        top = max([targets.get(f) or v for f, v in vs.items() if v] or [None], default=None)
-        for f, v in vs.items():
-            if v and top:
-                targets[f] = top
-    today = dt.date.today().isoformat()
-    ledger = guard_ledger(team)
+    pf = team.dir / "docs-pending.jsonl"
+    pend = [json.loads(line) for line in pf.read_text().splitlines() if line.strip()] if pf.exists() else []
+    if resume_stamp(team, wo):
+        owed = [row for row in pend if ancestry(team)(row["hash"], h)]
+        if owed:
+            tip = team.wo(wo)["branch"] if team.wo_file(wo).exists() else f"refs/landed/{wo}"
+            settle_stamp(team, pend, owed, out(team.repo, "rev-parse", tip))
+        return wo
+    base_hash = out(team.repo, "rev-parse", base)
+    take = collect_stamps(team, h, base_hash, pend)
+    if not take:
+        return None
+    tip = commit_stamp(team, wo, h, take, base_hash)
+    settle_stamp(team, pend, take, tip)
+    if tip is None:
+        return None
+    spawn(shlex.join([sys.executable, str(Path(__file__).resolve()), str(team.manifest), "land", wo]))
+    return wo
 
-    def entry_of(r):
-        k = Path(os.path.expanduser(ledger), "changelog", f"{r['wo']}.md") if ledger else None
-        text = k.read_text().strip() if k and k.exists() else r["entry"]
-        return text if text.startswith("- ") else f"- {r['wo']}: {text}"
-    logs = {}                           # changelog file -> {"moved": [(doc, section)], "version": v, "wos": [rows]}
-    for f, v in sorted(targets.items()):
-        text = (tree / f).read_text()
-        if v != _version(text):
-            text = _set_front(text, v, today)
-        text, section = take_changelog_section(text)
-        (tree / f).write_text(text)
-        lg = logs.setdefault(changelog_path(f), {"moved": [], "version": v, "wos": []})
-        lg["version"] = max(lg["version"], v)
-        if section:
-            lg["moved"].append((f, section))
-        for r in take:
-            if f in r["docs"] and r not in lg["wos"]:
-                lg["wos"].append(r)
-    for path, lg in logs.items():
-        p = tree / path
-        text = p.read_text() if p.exists() else f"# {os.path.basename(path)[:-len('_CHANGELOG.md')]} changelog\n\n" \
-            "Append-only: newest at the end. Written by codeteam at each promotion; never edited by hand.\n"
-        for f, section in lg["moved"]:
-            text = text.rstrip("\n") + f"\n\n## Earlier entries, moved from {os.path.basename(f)} on {today}\n\n{section}\n"
-        text = text.rstrip("\n") + f"\n\n## {'.'.join(map(str, lg['version']))} -- {today}\n\n" \
-            + "\n".join(entry_of(r) for r in sorted(lg["wos"], key=lambda r: r["time"])) + "\n"
-        p.write_text(text)
-    after = cfg.get("after")            # the repo's own rebuild of published copies (moot: make public-docs)
+
+def commit_stamp(team: Team, wo: str, h: str, take: list[dict], base_hash: str) -> str | None:
+    cmd_wo_cut(team, argparse_ns(zone="orc", wo=wo, staff_as_orc=True))
+    rec = team.wo(wo)
+    rec["made_by"] = "codeteam-land"
+    team.save_wo(rec)
+    tree = Path(rec["tree"])
+    levels, groups = stamp_levels(take)
+    targets = document_targets(team, tree, levels, base_hash)
+    align_doc_targets(tree, targets, groups)
+    logs = write_stamp_documents(tree, take, targets)
+    write_stamp_changelogs(team, tree, logs)
+    after = (team.cfg.get("docs") or {}).get("after")
     if after:
         subprocess.run(after, shell=True, cwd=tree, env=team_env(team), capture_output=True, text=True)
     git(tree, "add", "-A")
-
-    def settle(tip):
-        keep = [r for r in pend if r not in take]
-        pf.write_text("".join(json.dumps(r) + "\n" for r in keep))
-        with open(stamped, "a") as fh:
-            for r in take:
-                fh.write(json.dumps({"wo": r["wo"], "hash": r["hash"], "stamp": tip, "time": now()}) + "\n")
     if not out(tree, "status", "--porcelain"):
         cmd_wo_retire(team, argparse_ns(wo=wo, force=True, reason="nothing to stamp"))
-        settle(None)
         return None
     env = dict(os.environ, GIT_AUTHOR_NAME="codeteam-land", GIT_COMMITTER_NAME="codeteam-land",
                GIT_AUTHOR_EMAIL="codeteam@local", GIT_COMMITTER_EMAIL="codeteam@local")
     git(tree, "commit", "-q", "-m", f"docs: versions, dates and changelog entries for the promotion of {h[:10]} "
-        f"({len(take)} work order{'s' if len(take) != 1 else ''})", env=env)
-    cmd_land(team, argparse_ns(wo=wo, with_=[], untested=False, feature=None, fixes=None, doc_level=None, doc=None))
-    print(f"stamping {len(targets)} document(s); waiting for the landing lock", flush=True)
-    with Lock(team):
-        res = land_entry(team, entry_path(team, wo))
-    if res:
-        print(f"the stamp work order {wo} did not land ({res}); the documents are promoted unstamped", file=sys.stderr)
+        f"({len(take)} work order{'s' if len(take) != 1 else ''})\n\n{MADE_BY}", env=env)
+    return out(tree, "rev-parse", "HEAD")
+
+
+def collect_stamps(team: Team, h: str, base: str, pend: list[dict]) -> list[dict]:
+    is_anc = ancestry(team)
+    take = [row for row in pend if is_anc(row["hash"], h)]
+    seen = {row["wo"] for row in pend}
+    stamped = team.dir / "docs-stamped.jsonl"
+    if stamped.exists():
+        seen.update(json.loads(line)["wo"] for line in stamped.read_text().splitlines() if line.strip())
+    for row in read_landing_rows(team):
+        if not stamp_owed(row, seen, base, h, is_anc):
+            continue
+        rec = landed_rec(team, row["wos"][0]) or {}
+        if rec.get("made_by") == "codeteam-land":
+            continue
+        if late := stated_stamp(team, row, rec):
+            take.append(late)
+    return take
+
+
+def stamp_owed(row: dict, seen: set[str], base: str, h: str, is_ancestor: Callable[[str, str], bool]) -> bool:
+    return bool(row.get("hash") and row.get("wos") and row["wos"][0] not in seen
+                and not is_ancestor(row["hash"], base) and is_ancestor(row["hash"], h))
+
+
+def stated_stamp(team: Team, row: dict, rec: dict) -> dict | None:
+    prev = row["range"].split("..")[0]
+    docs = stated_stamp_docs(team, row, rec, prev)
+    if docs is None:
         return None
-    tip = out(team.repo, "rev-parse", team.integration)
-    settle(tip)
-    return tip
+    subjects = out(team.repo, "log", "--no-merges", "--format=%s", f"{prev}..{rec['tip']}").splitlines() if rec.get("tip") else []
+    zdocs = zone_docs(team, team.repo, row.get("zone", ""))
+    wo = row["wos"][0]
+    return {"time": row["time"], "wo": wo, "zone": row.get("zone"), "hash": row["hash"], "docs": docs,
+            "together": zdocs if any(file in docs for file in zdocs) else [],
+            "entry": subjects[-1] if subjects else wo, "late": True}
+
+
+def stated_stamp_docs(team: Team, row: dict, rec: dict, prev: str) -> dict | None:
+    per, general = stated_levels(team, prev, rec.get("tip"), rec)
+    if not per and not general:
+        return None
+    docs = dict(per)
+    if general:
+        for file in out(team.repo, "diff", "--name-only", prev, row["hash"]).splitlines():
+            if file.endswith(".md") and not file.startswith("docs/_public/") and file not in docs \
+                    and _version(git(team.repo, "show", f"{row['hash']}:{file}", check=False).stdout):
+                docs[file] = general
+    return docs
+
+
+def stamp_levels(take: list[dict]) -> tuple[dict, set[tuple]]:
+    levels, groups = {}, set()
+    for row in take:
+        for file, level in row["docs"].items():
+            if level != "hand":
+                levels[file] = max(levels.get(file, level), level, key=LEVELS.index)
+            levels.setdefault(file, None)
+        if len(row.get("together") or []) > 1:
+            groups.add(tuple(sorted(row["together"])))
+    return levels, groups
+
+
+def document_targets(team: Team, tree: Path, levels: dict, base: str) -> dict:
+    targets = {}
+    for file, level in levels.items():
+        path = tree / file
+        current = _version(path.read_text()) if path.exists() else None
+        if not current:
+            continue
+        before = _version(git(team.repo, "show", f"{base}:{file}", check=False).stdout)
+        targets[file] = max(current, _bump(before, level)) if before and level else current
+    return targets
+
+
+def align_doc_targets(tree: Path, targets: dict, groups: set[tuple]) -> None:
+    for group in groups:
+        versions = {file: _version((tree / file).read_text()) for file in group if (tree / file).exists()}
+        top = max([targets.get(file) or version for file, version in versions.items() if version] or [None], default=None)
+        for file, version in versions.items():
+            if version and top:
+                targets[file] = top
+
+
+def write_stamp_documents(tree: Path, take: list[dict], targets: dict) -> dict:
+    logs = {}
+    today = dt.date.today().isoformat()
+    for file, version in sorted(targets.items()):
+        text = (tree / file).read_text()
+        if version != _version(text):
+            text = _set_front(text, version, today)
+        text, section = take_changelog_section(text)
+        (tree / file).write_text(text)
+        log = logs.setdefault(changelog_path(file), {"moved": [], "version": version, "wos": []})
+        log["version"] = max(log["version"], version)
+        if section:
+            log["moved"].append((file, section))
+        for row in take:
+            if file in row["docs"] and row not in log["wos"]:
+                log["wos"].append(row)
+    return logs
+
+
+def stamp_entry(ledger: str | None, row: dict) -> str:
+    path = Path(os.path.expanduser(ledger), "changelog", f"{row['wo']}.md") if ledger else None
+    text = path.read_text().strip() if path and path.exists() else row["entry"]
+    return text if text.startswith("- ") else f"- {row['wo']}: {text}"
+
+
+def write_stamp_changelogs(team: Team, tree: Path, logs: dict) -> None:
+    today = dt.date.today().isoformat()
+    ledger = guard_ledger(team)
+    for file, log in logs.items():
+        path = tree / file
+        text = path.read_text() if path.exists() else f"# {path.name[:-len('_CHANGELOG.md')]} changelog\n\n" \
+            "Append-only: newest at the end. Written by codeteam at each promotion; never edited by hand.\n"
+        for doc, section in log["moved"]:
+            text = text.rstrip("\n") + f"\n\n## Earlier entries, moved from {Path(doc).name} on {today}\n\n{section}\n"
+        text = text.rstrip("\n") + f"\n\n## {'.'.join(map(str, log['version']))} -- {today}\n\n" \
+            + "\n".join(stamp_entry(ledger, row) for row in sorted(log["wos"], key=lambda row: row["time"])) + "\n"
+        path.write_text(text)
+
+
+def settle_stamp(team: Team, pend: list[dict], take: list[dict], tip: str | None) -> None:
+    (team.dir / "docs-pending.jsonl").write_text("".join(json.dumps(row) + "\n" for row in pend if row not in take))
+    with (team.dir / "docs-stamped.jsonl").open("a") as file:
+        for row in take:
+            file.write(json.dumps({"wo": row["wo"], "hash": row["hash"], "stamp": tip, "time": now()}) + "\n")
+
+
+def resume_stamp(team: Team, wo: str) -> bool:
+    if team.wo_file(wo).with_suffix(".landed.json").exists():
+        return True
+    if not team.wo_file(wo).exists():
+        return False
+    if entry_path(team, wo):
+        return True
+    rec = team.wo(wo)
+    messages = out(team.repo, "log", "--format=%B", rec["branch"], "--not", team.integration)
+    if MADE_BY in messages.splitlines():
+        spawn(shlex.join([sys.executable, str(Path(__file__).resolve()), str(team.manifest), "land", wo]))
+        return True
+    cmd_wo_retire(team, argparse_ns(wo=wo, force=True, reason="stamp cut without a stamp commit"))
+    return False
 
 
 # ---------------------------------------------------------------- recheck overlapping landings
@@ -2730,13 +2708,10 @@ def read_recheck(team: Team) -> list[dict]:
     return rows
 
 
-def _mark_recheck_done_unlocked(team: Team, index: int, when: str, stage5: bool = False) -> None:
+def _mark_recheck_done_unlocked(team: Team, index: int, when: str) -> None:
     """Write completion while the caller holds Lock(team), preserving rows appended by landing."""
     rows = read_recheck(team)
     rows[index]["done"] = when
-    if stage5:
-        # Distinguish Stage 5 completions from feature-round handoffs, even if the handoff fails.
-        rows[index]["stage5"] = True
     path = team.dir / "recheck.jsonl"
     tmp = path.with_name(f".{path.name}.tmp")
     tmp.write_text("".join(json.dumps(row) + "\n" for row in rows))
@@ -2821,7 +2796,10 @@ def apply_recheck_findings(team: Team, row: dict, rec: dict, tests: list[dict], 
         changes = recheck_findings(tests, [fix for fix in all_findings(team)
                                           if fix["state"] == "open" and "test" in fix and fix.get("by") != "validation"])
         for name in changes["open"]:
-            open_recheck_finding(team, row, rec, next(test for test in tests if test["name"] == name), when)
+            open_recheck_finding(team, row,
+                                 {"wo": "v54-move", "feature": "v54-move", "zone": validation_zone(team, name)}
+                                 if row.get("move") else rec,
+                                 next(test for test in tests if test["name"] == name), when)
         for fid in changes["add"]:
             if row["M"] not in find_finding(team, fid)["Ms"]:
                 feature = fid.rsplit("#", 1)[0]
@@ -2837,20 +2815,40 @@ def apply_recheck_findings(team: Team, row: dict, rec: dict, tests: list[dict], 
 
 def complete_recheck(team: Team, row: dict, when: str) -> None:
     try:
-        # Stage 3 also updates feature files under this lock; completion and review share its critical section.
         with Lock(team):
-            _mark_recheck_done_unlocked(team, read_recheck(team).index(row), when, stage5=True)
-            # Landing already closed each member's --fixes; do not rewrite their closed time and fixed_by.
-            after_landing(team, [{key: value for key, value in landed_rec(team, wo).items() if key != "fixes"}
-                                 for wo in row.get("set") or [row["wo"]]])
+            _mark_recheck_done_unlocked(team, read_recheck(team).index(row), when)
+            if not row.get("move"):
+                # Landing already closed --fixes; register the set for Nagatha only once its recheck is settled.
+                after_landing(team, [{key: value for key, value in landed_rec(team, wo).items() if key != "fixes"}
+                                     for wo in row.get("set") or [row["wo"]]])
     except Exception as ex:
         team.log({"time": now(), "wos": [row["wo"]], "recheck_bookkeeping_error": f"{type(ex).__name__}: {ex}"})
 
 
+def recheck_checkout_notice(team: Team, row: dict, result: dict) -> None:
+    if row.get("move"):
+        with Lock(team):
+            rows = read_recheck(team)
+            current = rows[rows.index(row)]
+            if "checkout_failed" in current:
+                return
+            current["checkout_failed"] = result["time"]
+            path = team.dir / "recheck.jsonl"
+            temporary = path.with_name(f".{path.name}.tmp")
+            temporary.write_text("".join(json.dumps(item) + "\n" for item in rows))
+            temporary.replace(path)
+    team.notify(team.c("orchestrator", "orc"), "NOTE",
+                f"Recheck checkout failed at M {row['M'][:10]} for work orders "
+                f"{', '.join(row.get('set') or [row['wo']])}: {' '.join(result['error'].splitlines())}; "
+                + ("the move recheck stays pending until its outcome is recorded." if row.get("move") else
+                   "the recheck row is completed without test evidence."))
+
+
 def recheck_one(team: Team, row: dict) -> dict:
-    """Recheck the set at its final landing commit and route findings through its first member. If compilation
-    passes, run the listed zones' and repo integration tests. Record and notify a checkout failure without test
-    findings; either path attempts to complete the row and hand every member to review together.
+    """Recheck the set at its landing commit, running integration tests only after compilation passes.
+
+    Move rechecks stay pending on checkout or findings errors, so Stage 6 cannot bypass the move's outcome.
+    Ordinary rechecks attempt completion and feature test-writing registration even on those errors.
     """
     try:
         tree = itest_checkout(team, row["M"])
@@ -2867,27 +2865,38 @@ def recheck_one(team: Team, row: dict) -> dict:
     with (team.dir / "integration-results.jsonl").open("a") as file:
         file.write(json.dumps(result) + "\n")
     if result.get("checkout") == "failed":
-        team.notify(team.c("orchestrator", "orc"), "NOTE",
-                    f"Recheck checkout failed at M {row['M'][:10]} for work orders "
-                    f"{', '.join(row.get('set') or [row['wo']])}: {' '.join(result['error'].splitlines())}; "
-                    "the work order goes on to review (Stage 4 step 6).")
+        recheck_checkout_notice(team, row, result)
+        if row.get("move"):
+            return result
     else:
         try:
             apply_recheck_findings(team, row, landed_rec(team, row["wo"]), result["tests"], result["time"])
         except Exception as ex:
             team.log({"time": now(), "wos": [row["wo"]], "recheck_findings_error": f"{type(ex).__name__}: {ex}"})
+            if row.get("move"):
+                return result
     complete_recheck(team, row, result["time"])
     return result
 
 
 def run_recheck_tick(team: Team, rec: dict) -> tuple | None:
     try:
-        with stage_admit("Stage 4", f"recheck of {rec['wo']} at M {rec['M'][:10]}"):
+        with stage_admit("Stage 5", f"recheck of {rec['wo']} at M {rec['M'][:10]}"):
             started = time.time()
             recheck_one(team, rec)
     except RestartPending:
         return None
-    return started, lambda: f"Stage 4 recheck of {rec['wo']} at M {rec['M'][:10]}"
+    if rec.get("move") and any(row.get("move") and "done" not in row for row in read_recheck(team)):
+        return None
+    return started, lambda: f"Stage 5 recheck of {rec['wo']} at M {rec['M'][:10]}"
+
+
+def recheck_ready(team: Team) -> dict | None:
+    if halted(team) or runner_unmoved(team, "recheck-run"):
+        return None
+    rows = read_recheck(team)
+    index = pending_recheck(rows)
+    return rows[index] if index is not None else None
 
 
 def cmd_recheck_run(team: Team, a) -> None:
@@ -2901,13 +2910,11 @@ def cmd_recheck_run(team: Team, a) -> None:
             if runner_restart(team, "recheck-run"):
                 return
             job = None
-            if not halted(team):
-                rows = read_recheck(team)
-                index = pending_recheck(rows)
-                if index is not None:
-                    if runner_restart(team, "recheck-run"):
-                        return
-                    job = run_recheck_tick(team, rows[index])
+            rec = recheck_ready(team)
+            if rec is not None:
+                if runner_restart(team, "recheck-run"):
+                    return
+                job = run_recheck_tick(team, rec)
             if runner_restart(team, "recheck-run", job):
                 return
             if a.once:
@@ -2924,10 +2931,6 @@ def queue_maintenance(team: Team, once: bool, last_house: float, last_clean: flo
             features_due_locked(team)
         except Exception as ex:
             print(f"features_due: {type(ex).__name__}: {ex}", file=sys.stderr, flush=True)
-        try:
-            reviews_due(team)
-        except Exception as ex:
-            print(f"reviews_due: {type(ex).__name__}: {ex}", file=sys.stderr, flush=True)
     if not once and time.time() - last_clean > 3600:
         last_clean = time.time()
         clean_idle(team)
@@ -2940,13 +2943,22 @@ def advance_queue(team: Team) -> bool:
     with Lock(team):
         if (team.dir / "restart" / "queue-run.json").exists():
             return False
-        ready = next((p for p in entries(team) if not json.loads(p.read_text()).get("hold")), None)
+        ready = next((p for p in entries(team) if not (e := json.loads(p.read_text())).get("hold")
+                      and e.get("review") == "land"), None)
         if ready is None:
             return False
         rec = json.loads(ready.read_text())
         # land_entry consumes the queue file, so retain its contents until the boundary check.
-        team._restart_job = (time.time(), lambda: f"Stage 3 landing of {rec['wo']}")
+        team._restart_job = (time.time(), lambda: f"Stage 4 landing of {rec['wo']}")
         return land_entry(team, ready) != REFUSED
+
+
+def queue_idle_poll(team: Team) -> float | None:
+    if halted(team):
+        return 30
+    if runner_unmoved(team, "queue-run"):
+        return int(team.c("poll_s", 15))
+    return None
 
 
 def cmd_queue_run(team, a):
@@ -2955,10 +2967,11 @@ def cmd_queue_run(team, a):
         drive_buildq_restart(team)
         if runner_restart(team, "queue-run"):
             return
-        if halted(team):                 # a halted team lands nothing (Bob's halt stops the machinery too)
+        pause = queue_idle_poll(team)
+        if pause is not None:
             if a.once:
                 return
-            time.sleep(30)
+            time.sleep(pause)
             continue
         last_house, last_clean = queue_maintenance(team, a.once, last_house, last_clean)
         if runner_restart(team, "queue-run"):
@@ -2975,6 +2988,8 @@ def cmd_queue_run(team, a):
 
 
 def cmd_land_one(team, a):
+    if v54_unmoved(team):
+        die(NOT_MOVED)
     with Lock(team):
         prune_queue(team)
         p = entry_path(team, a.wo) or die(f"{a.wo} is not queued")
@@ -2990,12 +3005,20 @@ def cmd_revert(team, a):
     rows = [json.loads(l) for l in (team.dir / "landed.log").read_text().splitlines() if l.strip()]
     row = next((r for r in reversed(rows) if a.wo in r.get("wos", []) and r.get("hash")), None) or \
         die(f"{a.wo} has not landed")
+    if git(team.repo, "merge-base", "--is-ancestor", row["hash"], team.integration, check=False).returncode:
+        die(f"{a.wo} is not promoted: it cannot be reverted from a tree cut from integration")
     # Inspect before cutting the tree: a squash landing needs no mainline, a two-parent merge needs parent 1.
     args = revert_args(out(team.repo, "rev-list", "--parents", "-n1", row["hash"]).split()[1:])
     rwo = f"revert-{a.wo}"
     cmd_wo_cut(team, argparse_ns(zone=row.get("zone", "orc"), wo=rwo))
     rec = team.wo(rwo)
-    git(rec["tree"], *args, row["hash"])
+    env = dict(os.environ, GIT_AUTHOR_NAME="codeteam-land", GIT_COMMITTER_NAME="codeteam-land",
+               GIT_AUTHOR_EMAIL="codeteam@local", GIT_COMMITTER_EMAIL="codeteam@local")
+    git(rec["tree"], *args, row["hash"], env=env)
+    git(rec["tree"], "commit", "--amend", "-q", "-m",
+        out(rec["tree"], "log", "-1", "--format=%B") + "\n\n" + MADE_BY, env=env)
+    rec["made_by"] = "codeteam-land"
+    team.save_wo(rec)
     cmd_land(team, argparse_ns(wo=rwo, with_=[], untested=False))
 
 
@@ -3011,7 +3034,7 @@ def argparse_ns(**kw):
 # in validation-results.jsonl; migrate check keeps its own results.jsonl rows.
 
 REMOTE_CHECK = r"""#!/bin/sh
-# codeteam land-check (installed by codeteam-land alpha-install): validation on one integration hash.
+# codeteam land-check (installed by codeteam-land alpha-install): validation on one landing hash.
 # usage: land-check <hash> <suite command> <toolchain-fingerprint-command> <expected fingerprint>
 h=$1; suite=$2; fp_cmd=$3; want=$4
 # Slow-compile survey (Bob, 2026-11-07): Swift warns for each function or expression over the limit, in the log.
@@ -3293,7 +3316,7 @@ def slow_report(team, a, h):
     rows = sorted(([*k, v] for k, v in sites.items()), key=lambda x: -x[3])
     old_p.write_text(json.dumps(rows) + "\n")
     lines = [f"# Slow to compile: Swift code over {a.get('slow_ms')} ms to type-check",
-             f"", f"Validation of integration {h[:10]} on alphallm, {now()}. Review these for compile speed (spec: "
+             f"", f"Validation of landing {h[:10]} on alphallm, {now()}. Review these for compile speed (spec: "
              "Bob, 2026-11-07); they are not failures.", "", "| ms | Zone | Where | What |", "|---|---|---|---|"]
     for path, ln, what, ms in rows:
         lines.append(f"| {ms} | {zone_of_file(team, path) or '-'} | `{path}:{ln}` | {what} |")
@@ -3307,10 +3330,6 @@ def slow_report(team, a, h):
                     f"{team.dir / 'slow-compile.md'}. Route each to its zone as review work when it suits.")
 
 
-def validation_commit(candidates: list[str], unreviewed: Callable[[str], list[str]]) -> str | None:
-    return next((commit for commit in candidates if not unreviewed(commit)), None)
-
-
 def validation_rows(team: Team) -> list[dict]:
     path = team.dir / "validation-results.jsonl"
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()] if path.exists() else []
@@ -3321,17 +3340,32 @@ def last_validated(rows: list[dict]) -> str | None:
 
 
 def stage6_target(team: Team) -> str | None:
-    if pending_recheck(read_recheck(team)) is not None:
-        return None
-    last = last_validated(validation_rows(team))
+    # Migration holds this lock through the move record, refs and recheck line; read them as one snapshot.
+    with Lock(team):
+        T = move_tip(team)
+        rows = read_recheck(team)
+        commits = out(team.repo, "rev-list", "--first-parent", team.landing).splitlines()
+        move = next((row for row in rows if row.get("move") is True), None)
+        if T is not None and (move is None or "done" not in move):
+            return None
+        try:
+            return rechecked_commit(commits, [row["M"] for row in rows if "done" not in row], T, ancestry(team))
+        except PromotionRefused as ex:
+            # Undecidable ancestry holds validation; raised, it would end the runner and launchd would loop it.
+            print(f"Stage 6 holds: {ex}", file=sys.stderr, flush=True)
+            return None
 
-    def candidates():
-        for commit in out(team.repo, "rev-list", "--first-parent", team.integration).splitlines():
-            yield commit
-            if commit == last:
-                return
 
-    return validation_commit(candidates(), lambda commit: unreviewed_up_to(team, commit))
+def rechecked_commit(commits: list[str], pending: list[str], T: str | None,
+                     is_ancestor: Callable[[str, str], bool]) -> str | None:
+    for C in commits:
+        if T is not None and not is_ancestor(T, C):
+            break
+        if not any(is_ancestor(M, C) for M in pending):
+            return C
+        if C == T:
+            break
+    return None
 
 
 def validate_due(rows: list[dict], target: str | None, now_ts: float, retry_s: float) -> bool:
@@ -3480,6 +3514,8 @@ def validate_one(team: Team, a: dict, C: str) -> dict:
     tests = validation_test_rows(team, a, C, res)
     row = {"time": res["time"], "commit": C, "result": res["result"], "seconds": res.get("seconds"), "tests": tests}
     row.update({key: res[key] for key in ("detail", "disk", "slow_report_error") if key in res})
+    if not team.lab:
+        row["v54"] = True
     with (team.dir / "validation-results.jsonl").open("a") as file:
         file.write(json.dumps(row) + "\n")
     if res["result"] in ("error", "toolchain"):
@@ -3492,7 +3528,7 @@ def validate_one(team: Team, a: dict, C: str) -> dict:
 
 
 def promote_validated(team: Team, C: str, row: dict) -> None:
-    if not stage6_passed([row], C) or open_fixes(team):
+    if not stage6_passed([row], C):
         return
     try:
         stage7(team, C)
@@ -3512,6 +3548,17 @@ def run_validation_tick(team: Team, tier: dict, C: str) -> tuple[dict | None, tu
     return row, job
 
 
+def due_validation(team: Team) -> tuple[dict, str] | None:
+    if halted(team) or runner_unmoved(team, "validate-run"):
+        return None
+    C = stage6_target(team)
+    tier = alpha_cfg(team)
+    rows = stage_rows(team, validation_rows(team), move_tip(team))
+    if tier and validate_due(rows, C, time.time(), float(team.c("validate_retry_min", 60)) * 60):
+        return tier, C
+    return None
+
+
 def cmd_validate_run(team: Team, a) -> dict | None:
     with (team.dir / "validate-run.lock").open("w") as lock:
         try:
@@ -3525,13 +3572,11 @@ def cmd_validate_run(team: Team, a) -> dict | None:
                 return None
             row = None
             job = None
-            if not halted(team):
-                C = stage6_target(team)
-                tier = alpha_cfg(team)
-                if tier and validate_due(validation_rows(team), C, time.time(), float(team.c("validate_retry_min", 60)) * 60):
-                    if runner_restart(team, "validate-run"):
-                        return None
-                    row, job = run_validation_tick(team, tier, C)
+            due = due_validation(team)
+            if due is not None:
+                if runner_restart(team, "validate-run"):
+                    return None
+                row, job = run_validation_tick(team, *due)
             if runner_restart(team, "validate-run", job):
                 return row
             if a.once:
@@ -3547,18 +3592,6 @@ def results(team):
 def stage6_passed(rows: list[dict], C: str) -> bool:
     row = next((row for row in reversed(rows) if row["commit"] == C), None)
     return row is not None and row["result"] == "pass" and all(test["result"] == "pass" for test in row["tests"])
-
-
-def latest_passing(rows: list[dict]) -> str | None:
-    seen = set()
-    for row in reversed(rows):
-        C = row["commit"]
-        if C in seen:
-            continue
-        seen.add(C)
-        if stage6_passed([row], C):
-            return C
-    return None
 
 
 def landed_hashes(team: Team) -> dict[str, str]:
@@ -3623,25 +3656,13 @@ def cmd_alpha_bisect(team: Team, args) -> None:
                                      f"older than {wo}, which is not reverted.")
             return
     team.notify(orc, "NOTE", f"validation bisect: {wo} (landed at {h[:10]}, zone {zone}) broke the validation suite.")
-    team.notify(f"Coord-{zone}", "NOTE", f"validation bisect: {wo} (landed at {h[:10]}) broke integration's "
+    team.notify(f"Coord-{zone}", "NOTE", f"validation bisect: {wo} (landed at {h[:10]}) broke landing's "
                                          "validation suite.")
     print(f"culprit: {wo} at {h[:10]} (zone {zone})")
 
 
-def open_fixes(team: Team) -> list[str]:
-    """Open findings of every severity, for the Stage 7 gate only."""
-    return open_fix_ids(all_findings(team))
-
-
 class PromotionRefused(Exception):
     """A Stage 7 refusal reason for the runner to log or the CLI to report."""
-
-
-def refuse_open_fixes(team: Team) -> None:
-    fixes = open_fixes(team)
-    if fixes:
-        raise PromotionRefused(f"R-22: no promote while findings are open: {', '.join(fixes)}. "
-                               "Close them by landing a work order with land --fixes <id>, or finding-drop <id> --reason <why>.")
 
 
 def closing_commit(finding: dict, landed: dict[str, str]) -> str | None:
@@ -3653,22 +3674,6 @@ def closing_commit(finding: dict, landed: dict[str, str]) -> str | None:
     if match := re.match(r"passes (?:in validation at C|at M) ([0-9a-fA-F]+)\b", finding.get("reason") or ""):
         return match[1]
     return None
-
-
-def predates_fixes(C: str, findings: Iterable[dict], landed: dict[str, str],
-                  is_ancestor: Callable[[str, str], bool]) -> list[str]:
-    blocked = []
-    for finding in findings:
-        if finding["state"] != "closed":
-            continue
-        closing = closing_commit(finding, landed)
-        if closing is not None and is_ancestor(closing, C):
-            continue
-        # An unknown work-order landing cannot prove its defect is absent from C.
-        if (any(wo not in landed or is_ancestor(landed[wo], C) for wo in finding.get("wos", []))
-                or any(is_ancestor(commit, C) for commit in finding.get("commits", []) + finding.get("Ms", []))):
-            blocked.append(finding["id"])
-    return blocked
 
 
 def ancestry(team: Team) -> Callable[[str, str], bool]:
@@ -3684,47 +3689,111 @@ def ancestry(team: Team) -> Callable[[str, str], bool]:
 
 
 def promotion_stamp(team: Team, h: str, base: str) -> None:
-    """Stamp versions, dates and changelogs on integration without changing Stage 7's validated target.
-
-    The stamp reaches the base only after Stage 6 passes on a commit containing it (R-22).
-    A stamp failure does not stop promotion of the validated commit.
-    """
+    """Queue a later stamp; a stamp failure is reported without holding the proven promotion."""
     try:
         stamp = stamp_docs(team, h, base)
-    except SystemExit as ex:
-        print(f"The document stamp could not be made ({ex}); promoting without it.", file=sys.stderr)
+    except (SystemExit, Exception) as ex:
+        message = f"Document stamp failed for {h}: {type(ex).__name__}: {ex}; promoted without a stamp."
+        print(message, file=sys.stderr)
+        team.notify(team.c("orchestrator", "orc"), "NOTE", message)
         return
     if stamp:
-        print(f"Document versions stamped on {team.integration} at {stamp[:10]}; "
-              "they reach the base after passing Stage 6.", file=sys.stderr)
+        print(f"Document stamp {stamp} queued for landing; it reaches base with a later promotion.", file=sys.stderr)
 
 
 def stage7(team: Team, C: str) -> str:
-    refuse_open_fixes(team)
-    if not stage6_passed(validation_rows(team), C):
+    """Persist promotion intent before moving refs; replay all effects before deleting that intent."""
+    with Lock(team):
+        path = team.dir / "promote.json"
+        if path.exists():
+            record = json.loads(path.read_text())
+        else:
+            check_promotion(team, C)
+            old_integration = out(team.repo, "rev-parse", team.integration)
+            current_base = out(team.repo, "rev-parse", team.m.get("base", "main"))
+            if current_base == old_integration and (C == current_base or ancestry(team)(C, current_base)):
+                return current_base
+            record = {"C": C, "old_integration": old_integration, "time": now()}
+            save_record(path, record)
+        finish_promotion(team, record)
+        path.unlink()
+        return record["C"]
+
+
+def check_promotion(team: Team, C: str) -> None:
+    T = move_tip(team)
+    if T is not None and C != T and not ancestry(team)(T, C):
+        raise PromotionRefused(f"{C} is before the v5.4 move-over tip {T}")
+    if not stage6_passed(stage_rows(team, validation_rows(team), T), C):
         raise PromotionRefused(f"{C} has no passing Stage 6 validation; every test must pass")
-    if blocked := predates_fixes(C, all_findings(team), landed_hashes(team), ancestry(team)):
-        raise PromotionRefused(f"R-24: {C} predates the closing commit of findings: {', '.join(blocked)}. "
-                               "Promote a later commit once it passes Stage 6.")
-    if git(team.repo, "merge-base", "--is-ancestor", C, team.integration, check=False).returncode:
-        raise PromotionRefused(f"{C[:10]} is not on {team.integration}")
+    if blocked := unfixed_failures(C, all_findings(team), landed_hashes(team), ancestry(team)):
+        raise PromotionRefused(f"{C} has test failures not fixed at or before it: {', '.join(blocked)}")
+    if not ancestry(team)(C, team.landing):
+        raise PromotionRefused(f"{C[:10]} is not on {team.landing}")
+    if not team.lab and (holders := integration_holders(team)):
+        raise PromotionRefused("landing or integration is checked out in " + ", ".join(holders))
+    if out(team.repo, "rev-parse", "--abbrev-ref", "HEAD") != team.m.get("base", "main"):
+        raise PromotionRefused(f"the base checkout {team.repo} is not on {team.m.get('base', 'main')}")
+
+
+def finish_promotion(team: Team, record: dict) -> None:
+    C, old = record["C"], record["old_integration"]
     base = team.m.get("base", "main")
     if out(team.repo, "rev-parse", "--abbrev-ref", "HEAD") != base:
         raise PromotionRefused(f"the base checkout {team.repo} is not on {base}")
-    old = out(team.repo, "rev-parse", "HEAD")
-    if git(team.repo, "merge-base", "--is-ancestor", C, old, check=False).returncode == 0:
-        return old
-    promotion_stamp(team, C, base)
-    # Git refuses only edits the fast-forward would overwrite, naming the files to preserve.
-    r = git(team.repo, "merge", "--ff-only", "-q", C, check=False)
-    if r.returncode:
-        raise PromotionRefused(f"the base checkout {team.repo} could not move to {C[:10]}: {(r.stderr or r.stdout).strip()[-400:]}")
+    if not ancestry(team)(C, base):
+        result = git(team.repo, "merge", "--ff-only", "-q", C, check=False,
+                     env=dict(os.environ, **{LAND_TOOL_ENV: "1"}))
+        if result.returncode:
+            raise PromotionRefused(f"the base checkout {team.repo} could not move to {C[:10]}: "
+                                   f"{(result.stderr or result.stdout).strip()[-400:]}")
+    sync_integration(team)
     team.log({"time": now(), "promote": C, "to": base})
-    promoted_notices(team, C, base)
-    if own_checkout(team):
-        after_promote(team, old, C)
+    promoted_notices(team, old, C)
+    after_promote(team, old, C)
+    promotion_stamp(team, C, old)
     print(f"promoted {C[:10]} to {base}")
-    return C
+
+
+def sync_integration(team: Team) -> bool:
+    base = out(team.repo, "rev-parse", team.m.get("base", "main"))
+    old = out(team.repo, "rev-parse", team.integration)
+    if old == base:
+        return False
+    if not team.lab and (holders := integration_holders(team)):
+        raise PromotionRefused("landing or integration is checked out in " + ", ".join(holders))
+    if not ancestry(team)(old, base):
+        raise PromotionRefused(f"{team.integration} is not an ancestor of base; refusing to overwrite it")
+    result = git(team.repo, "update-ref", f"refs/heads/{team.integration}", base, old, check=False,
+                 env=dict(os.environ, **{LAND_TOOL_ENV: "1"}))
+    if result.returncode:
+        raise PromotionRefused(f"could not sync {team.integration} to base: {result.stderr.strip()}")
+    return True
+
+
+def unfixed_failures(C: str, findings: Iterable[dict], landed: dict[str, str],
+                     is_ancestor: Callable[[str, str], bool]) -> list[str]:
+    blocked = []
+    for finding in findings:
+        if "test" not in finding:
+            continue
+        if not any(commit == C or is_ancestor(commit, C) for commit in finding.get("Ms", []) + finding.get("commits", [])):
+            continue
+        closing = closing_commit(finding, landed)
+        if finding["state"] != "closed" or closing is None or not (closing == C or is_ancestor(closing, C)):
+            blocked.append(finding["id"])
+    return blocked
+
+
+def promotion_target(team: Team) -> str | None:
+    T = move_tip(team)
+    rows = stage_rows(team, validation_rows(team), T)
+    is_ancestor = ancestry(team)
+    findings, landed = list(all_findings(team)), landed_hashes(team)
+    return next((row["commit"] for row in reversed(rows)
+                 if (T is None or row["commit"] == T or is_ancestor(T, row["commit"]))
+                 and stage6_passed(rows, row["commit"]) and is_ancestor(row["commit"], team.landing)
+                 and not unfixed_failures(row["commit"], findings, landed, is_ancestor)), None)
 
 
 class RestartPending(Exception):
@@ -3837,7 +3906,7 @@ def buildq_restart_step(team: Team, qdir: Path | None = None, kickstart: Callabl
             msg = f"Could not restart com.bob.codeteam-buildq at {request['tip'][:10]}: {ex}; restart it by hand"
         else:
             waited = (f"waited for: {', '.join(request['waited'])}" if request["waited"] else
-                      "it had no Stage 2, 4 or 6 job running")
+                      "it had no Stage 2, 5 or 6 job running")
             msg = f"Restarted com.bob.codeteam-buildq for {team.m.get('base', 'main')} {request['tip'][:10]}; {waited}"
         try:
             team.notify(team.c("orchestrator", "orc"), "NOTE", msg)
@@ -3987,24 +4056,125 @@ def runner_restart(team: Team, command: str, job: tuple[float, Callable[[], str]
     return True
 
 
-def promoted_notices(team: Team, C: str, base: str) -> None:
-    msg = f"{base} promoted to {C[:10]} (Stage 6 passed at {C[:10]})."
+def promoted_notices(team: Team, old: str, new: str) -> None:
+    files = out(team.repo, "diff", "--name-only", old, new).splitlines()
+    is_ancestor = ancestry(team)
+    wos = [wo for row in read_landing_rows(team) if row.get("hash") and is_ancestor(row["hash"], new)
+           and not is_ancestor(row["hash"], old) for wo in row.get("wos", [])]
+    for to, zones in promotion_coordinators(team, files).items():
+        team.notify(to, "NOTE", f"Promoted {new} ({', '.join(wos) or 'no recorded work orders'}) to base and integration; "
+                    f"changes your zones: {', '.join(zones)}; merge integration at your next stopping point.")
+    msg = f"{team.m.get('base', 'main')} promoted to {new[:10]} (Stage 6 passed at {new[:10]})."
     team.notify(team.c("orchestrator", "orc"), "PUSHED", msg)
-    for a in team.m.get("assistants") or []:
-        if (a.get("role") or a.get("name") or "").lower() == "backporter":
-            team.notify(a.get("name"), "PUSHED", msg + " Ship it: your EE checks on the new tip, then push it to GitHub.")
+    for assistant in team.m.get("assistants") or []:
+        if (assistant.get("role") or assistant.get("name") or "").lower() == "backporter":
+            team.notify(assistant.get("name"), "PUSHED", msg + " Ship it: your EE checks on the new tip, then push it to GitHub.")
+
+
+def promotion_coordinators(team: Team, files: list[str]) -> dict[str, list[str]]:
+    reached = set(reach(team, team.repo, files)) if files else set()
+    if files:
+        reached.add("orc")
+    open_zones = {json.loads(path.read_text())["zone"] for path in (team.dir / "wo").glob("*.json")
+                  if not path.name.endswith((".landed.json", ".retired.json"))}
+    coordinators = {}
+    for zone in sorted(open_zones & reached):
+        to = team.c("orchestrator", "orc") if zone == "orc" else f"Coord-{zone}"
+        coordinators.setdefault(to, []).append(zone)
+    return coordinators
 
 
 def cmd_promote(team: Team, args) -> str:
-    """Run Stage 7 now, defaulting to the newest commit with passing Stage 6 validation; no override."""
+    """Finish an interrupted promotion, or promote the requested or newest eligible validated landing."""
     try:
-        refuse_open_fixes(team)
-        C = args.hash or latest_passing(validation_rows(team))
+        pending = team.dir / "promote.json"
+        if not pending.exists() and v54_unmoved(team):
+            die(NOT_MOVED)
+        C = json.loads(pending.read_text())["C"] if pending.exists() else args.hash or promotion_target(team)
         if C is None:
-            raise PromotionRefused("nothing has passing Stage 6 validation")
+            raise PromotionRefused("nothing has passing Stage 6 validation with failures fixed at or before it")
         return stage7(team, C)
     except PromotionRefused as ex:
         die(str(ex))
+
+
+def cmd_migrate_v54(team: Team, a) -> None:
+    if team.lab:
+        die("migrate-v54 is not for lab teams")
+    if holders := integration_holders(team):
+        die("landing or integration is checked out in " + ", ".join(holders))
+    path = team.dir / "v54-move.json"
+    with Lock(team):
+        if path.exists():
+            record = json.loads(path.read_text())
+        else:
+            if (team.dir / "promote.json").exists():
+                die(f"finish the interrupted promotion first: codeteam-land {team.manifest} promote")
+            if git(team.repo, "rev-parse", "-q", "--verify", f"refs/heads/{team.landing}", check=False).returncode == 0:
+                die(f"{team.landing} already exists and was not created by migrate-v54")
+            record = {"old_integration": out(team.repo, "rev-parse", team.integration),
+                      "base": out(team.repo, "rev-parse", team.m.get("base", "main")), "started": now(), "done": []}
+            save_record(path, record)
+        migrate_v54_steps(team, path, record)
+    print("migrate-v54 complete; recorded steps are settled")
+
+
+def migrate_v54_steps(team: Team, path: Path, record: dict) -> None:
+    old, base = record["old_integration"], record["base"]
+    env = dict(os.environ, **{LAND_TOOL_ENV: "1"})
+    landing = git(team.repo, "rev-parse", "-q", "--verify", f"refs/heads/{team.landing}", check=False)
+    if landing.returncode:
+        git(team.repo, "update-ref", f"refs/heads/{team.landing}", old, "", env=env)
+    elif landing.stdout.strip() != old:
+        die(f"{team.landing} moved from the recorded move-over hash {old}")
+    move_done(path, record, "landing")
+    cmd_install_hook(team, argparse_ns())
+    move_done(path, record, "hook")
+    if out(team.repo, "rev-parse", team.integration) != base:
+        adopt = Path(out(team.repo, "rev-parse", "--path-format=absolute", "--git-common-dir")) / "codeteam-adopt"
+        adopt.write_text(base + "\n")
+        try:
+            git(team.repo, "update-ref", f"refs/heads/{team.integration}", base, old, env=env)
+        finally:
+            adopt.unlink(missing_ok=True)
+    move_done(path, record, "integration")
+    if not any(row.get("move") for row in read_recheck(team)):
+        with (team.dir / "recheck.jsonl").open("a") as file:
+            file.write(json.dumps(recheck_row(old, "v54-move", [], team.zones, now()) | {"move": True}) + "\n")
+    move_done(path, record, "recheck")
+    move_backlog(team, base, old)
+    move_done(path, record, "backlog")
+
+
+def move_done(path: Path, record: dict, step: str) -> None:
+    if step not in record["done"]:
+        record["done"].append(step)
+        save_record(path, record)
+
+
+def move_backlog(team: Team, base: str, old: str) -> None:
+    files = out(team.repo, "diff", "--name-only", base, old).splitlines()
+    pending = []
+    for zone in sorted(team.zones):
+        if not touches_zone(team.zones, files, zone):
+            continue
+        path = team.dir / "reviews" / f"backlog-{safe(zone)}.json"
+        if not path.exists():
+            save_record(path, {"zone": zone, "from": base, "to": old, "state": "pending", "requested": None})
+        row = json.loads(path.read_text())
+        if row.get("requested") is None:
+            pending.append((path, row))
+    if not pending:
+        return
+    commands = [f"zone {row['zone']}: " + shlex.join(["git", "-C", str(team.repo), "log", "--no-merges", "-p",
+                f"{row['from']}..{row['to']}", "--", *team.zones[row["zone"]]]) +
+                f"; codeteam-land {team.manifest} finding v54-backlog-{row['zone']} --zone {row['zone']} "
+                "--where <file:line> --severity 1|2|3 --kind <kind> --what <text>; "
+                f"codeteam-land {team.manifest} reviewed backlog-{row['zone']}" for _, row in pending]
+    team.notify(team.c("kong", team.m.get("guard", "Kong")), "REQUEST", "v5.4 backlog review per zone: " + "; ".join(commands))
+    for path, row in pending:
+        row["requested"] = now()
+        save_record(path, row)
 
 
 # ---------------------------------------------------------------- moving a v2 team over (spec §11)
@@ -4336,9 +4506,10 @@ def cmd_service(team: Team, a) -> None:
 # ---------------------------------------------------------------- the hook
 
 HOOK = r'''#!/bin/sh
-# codeteam-land (Bob, 2026-11-06; spec v5): the guarded branches (integration, and base where promote moves it)
-# change only by a landing. Installed as a config hook (hook.codeteam-land.*), so it runs even where a repo sets
-# core.hooksPath. Fires on every ref update in every worktree: anything else returns at once.
+# codeteam-land: landing holds reviewed work; integration copies the proven base.
+# For non-lab teams, the tool marker guards against manual moves; it is not authentication. The config hook
+# (hook.codeteam-land.*) runs even where a repo sets core.hooksPath. It checks prepared
+# ref transactions in every worktree and ignores transactions without a guarded ref.
 [ "$1" = "prepared" ] || exit 0
 input=$(cat)
 case "$input" in GUARD_CASE) ;; *) exit 0;; esac
@@ -4350,6 +4521,11 @@ echo "$input" | while read -r old new ref; do
     case "$(ps -o args= -p $PPID 2>/dev/null)" in
       "git pack-refs"*|*"/git pack-refs"*|"git gc"*|*"/git gc"*|"git maintenance"*|*"/git maintenance"*)
         grep -qs "^$old $ref\$" "$(git rev-parse --git-common-dir)/packed-refs" && continue;; esac
+    ;; esac
+  # Ref packing also writes a copy at the same hash; a no-op changes no guarded branch.
+  [ "$(git rev-parse -q --verify "$ref")" = "$new" ] && continue
+  TOOL_RULE
+  case "$new" in 0000000000000000000000000000000000000000)
     echo "$ref cannot be deleted" >&2; exit 1;; esac
   # A caller that gives no expected old value shows zeros here: read the ref itself (not yet moved in "prepared").
   case "$old" in 0000000000000000000000000000000000000000)
@@ -4358,10 +4534,7 @@ echo "$input" | while read -r old new ref; do
   [ -f "$adopt" ] && [ "$(cat "$adopt")" = "$new" ] && continue      # codeteam-land migrate adopt (spec §11 step 3)
   git merge-base --is-ancestor "$old" "$new" || {
     echo "refused: $ref only moves forward, by a landing (spec v5)." >&2; exit 1; }
-  # The base branch moves to any commit already on integration (a promote): integration's history is what the landing
-  # rule guards, and it may hold commits adopted at the move to v5 (codegraph's first promote, 2026-11-09, was refused
-  # on its adopted base).
-  case "$ref" in INTEG_REF) ;; *) git merge-base --is-ancestor "$new" "INTEG_REF" && continue;; esac
+  MOVE_RULE
   for c in $(git rev-list --first-parent "$old..$new"); do
     git log -1 --format=%B "$c" | grep -qx "Landed-By: codeteam land-one" && continue
     case " ALLOWED " in *" $(git log -1 --format=%cn "$c") "*) continue;; esac
@@ -4371,12 +4544,23 @@ done
 '''
 
 
+def hook_move_rule(team: Team) -> str:
+    landing, integration = f"refs/heads/{team.landing}", f"refs/heads/{team.integration}"
+    if team.lab:
+        return f'case "$ref" in {integration}) ;; *) git merge-base --is-ancestor "$new" "{integration}" && continue;; esac'
+    base = f"refs/heads/{team.m.get('base', 'main')}"
+    return (f'case "$ref" in {landing}) ;; {integration})\n'
+            f'    [ "$new" = "$(git rev-parse {shlex.quote(base)})" ] && continue\n'
+            '    echo "refused: integration must copy base" >&2; exit 1;; *)\n'
+            f'    git merge-base --is-ancestor "$new" "{landing}" && continue\n'
+            '    echo "refused: base must be on landing" >&2; exit 1;; esac')
+
+
 def guarded_refs(team):
-    refs = [f"refs/heads/{team.integration}"]
-    base = team.m.get("base", "main")
-    if team.c("guard_base", True) and base != team.integration:
-        refs.append(f"refs/heads/{base}")
-    return refs
+    refs = [f"refs/heads/{team.landing}", f"refs/heads/{team.integration}"]
+    if team.c("guard_base", True):
+        refs.append(f"refs/heads/{team.m.get('base', 'main')}")
+    return list(dict.fromkeys(refs))
 
 
 UNION_LOGS = ("DECISIONS.md", "CHANGELOG.md", "*_CHANGELOG.md")   # not RULINGS.md (R-21: a duplicate ruling number must clash)
@@ -4416,7 +4600,9 @@ def cmd_install_hook(team, a):
     allowed = " ".join(team.c("allow_committers", []))
     text = (HOOK.replace("GUARD_CASE", "|".join(f"*{r}*" for r in refs))
             .replace("GUARDED", " ".join(refs)).replace("ALLOWED", allowed)
-            .replace("INTEG_REF", f"refs/heads/{team.integration}"))
+            .replace("TOOL_RULE", "" if team.lab else
+                     f'[ "${{{LAND_TOOL_ENV}}}" = "1" ] || {{ echo "refused: only codeteam-land moves $ref" >&2; exit 1; }}')
+            .replace("MOVE_RULE", hook_move_rule(team)))
     h.write_text(text)
     h.chmod(0o755)
     git(team.repo, "config", "--local", "hook.codeteam-land.event", "reference-transaction")
@@ -4460,7 +4646,6 @@ def main(argv):
     p.add_argument("--json", action="store_true")
     p = sp.add_parser("finding-drop"); p.add_argument("id"); p.add_argument("--reason", required=True)
     p = sp.add_parser("reviewed"); p.add_argument("feature")
-    p = sp.add_parser("handoff"); p.add_argument("wos", nargs="+")
     p = sp.add_parser("first-time"); p.add_argument("--days", type=float); p.add_argument("--json", action="store_true")
     p.add_argument("--since")
     p = sp.add_parser("layers"); p.add_argument("--ref"); p.add_argument("--json", action="store_true")
@@ -4475,6 +4660,7 @@ def main(argv):
     p = sp.add_parser("promote"); p.add_argument("hash", nargs="?")
     p = sp.add_parser("service"); p.add_argument("action", choices=("install", "remove", "status"))
     sp.add_parser("validate-suite")
+    sp.add_parser("migrate-v54")
     p = sp.add_parser("migrate"); p.add_argument("step", choices=("plan", "check", "adopt", "lanes", "requests", "reverts",
                                                                    "retire"))
     p.add_argument("--only", nargs="+", choices=("lane", "exchange", "integration", "done"))
@@ -4486,13 +4672,12 @@ def main(argv):
     {"wo-cut": cmd_wo_cut, "wo-pull": cmd_wo_pull, "land": cmd_land, "queue": cmd_queue,
      "queue-run": cmd_queue_run, "recheck-run": cmd_recheck_run, "land-one": cmd_land_one, "land-hold": cmd_land_hold, "land-next": cmd_land_next, "wo-tag": cmd_wo_tag, "feature-done": cmd_feature_done,
      "finding": cmd_finding, "findings": cmd_findings, "finding-drop": cmd_finding_drop, "reviewed": cmd_reviewed,
-     "handoff": cmd_handoff,
      "first-time": cmd_first_time, "layers": cmd_layers,
      "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire,
      "revert": cmd_revert, "install-hook": cmd_install_hook, "alpha-install": cmd_alpha_install,
      "alpha-bisect": cmd_alpha_bisect,
      "validate-run": cmd_validate_run, "promote": cmd_promote, "migrate": cmd_migrate, "service": cmd_service,
-     "validate-suite": cmd_validate_suite}[a.cmd](team, a)
+     "validate-suite": cmd_validate_suite, "migrate-v54": cmd_migrate_v54}[a.cmd](team, a)
 
 
 if __name__ == "__main__":

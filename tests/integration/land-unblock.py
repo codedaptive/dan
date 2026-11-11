@@ -1,6 +1,5 @@
 #!/opt/homebrew/bin/python3 -u
-"""2026-11-09: the hook lets the base branch move to a commit already on integration (codegraph's first promote was
-refused on its adopted base); a queue entry that can no longer land does not stop the queue; a team's integration test
+"""The hook lets the landing tool move base to an adopted commit on landing; a queue entry that can no longer land does not stop the queue; a team's integration test
 folders are not run at landing; the landing check asks for the unit group. A throwaway repo."""
 import importlib.machinery
 import importlib.util
@@ -71,16 +70,17 @@ skip_tests = ["A/tests/*"]
 notify = "echo {{kind}} {{to}} {{text}} >> {W / 'notify.log'}"
 bob_notify = "true"
 ''')
+sh("git branch landing integration")
 land("install-hook")
 
 print("== the hook and the base branch")
 tip = sh("git rev-parse integration").stdout.strip()
-r = sh(f"git update-ref refs/heads/main {tip}", check=False)
-t("the base branch moves to a commit on integration, past an adopted commit", r.returncode == 0, r.stderr)
-sh(f"git checkout -q --detach && echo 9 > A/x && {G} commit -qam 'not on integration'")
+r = sh(f"CODETEAM_LAND_TOOL=1 git update-ref refs/heads/main {tip}", check=False)
+t("the tool moves base to a commit on landing, past an adopted commit", r.returncode == 0, r.stderr)
+sh(f"git checkout -q --detach && echo 9 > A/x && {G} commit -qam 'not on landing'")
 other = sh("git rev-parse HEAD").stdout.strip()
 r = sh(f"git update-ref refs/heads/main {other}", check=False)
-t("the base branch still refuses a commit that is not on integration", r.returncode != 0 and "not a landing" in r.stderr, r.stderr)
+t("the base branch still refuses a commit that is not on landing", r.returncode != 0 and "only codeteam-land" in r.stderr, r.stderr)
 r = sh(f"git update-ref refs/heads/integration {other}", check=False)
 t("integration still refuses a commit that is not a landing", r.returncode != 0, r.stderr)
 sh("git checkout -q main")
