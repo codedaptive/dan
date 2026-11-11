@@ -168,7 +168,8 @@ importing it runs no command.
   when that line cannot be read, `JjError` says the commit was left in place and quotes jj's output),
   `squash --from <origin>..<zone> --into <new> -u` (if it fails, `abandon <new>` and the error is raised),
   `log --no-graph -r <new> -T 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\n"'`
-  (read back), the full change ID recorded in the state file, then `bookmark set <zone> -r <new>` and `new <new>`
+  (read back; a line it cannot read raises `JjError` naming `<new>`, which then holds the zone's changes while
+  the zone bookmark is back on origin), the full change ID recorded in the state file, then `bookmark set <zone> -r <new>` and `new <new>`
   (so the zone folder sits on the squash). The record is written before the zone moves onto the squash, so a
   failure after it never leaves the zone on an unrecorded squash. Returns the change ID, commit ID and whether the
   squash is conflicted. A squash that has reached origin no longer counts as out. Raises `ValueError` for an empty `origin`,

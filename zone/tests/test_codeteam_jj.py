@@ -675,8 +675,9 @@ def test_squash_unreadable_read_back_leaves_zone_and_record(jj, tmp_path):
         ("new", "origin", "--no-edit", "-m", "squash"): (0, "", "Created new commit wuoxstor 9c557ab6 (empty) squash\n"),
         read_back: (0, "wuoxstorfull 9c557ab6\n", ""),
     })
-    with pytest.raises(jj.JjError):
+    with pytest.raises(jj.JjError) as caught:
         jj.squash(tmp_path, folder, "origin", "zone-a", "squash", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events))
+    assert str(caught.value) == "cannot read the squash from 'wuoxstorfull 9c557ab6\\n'; the zone's changes were left in wuoxstor"
     assert events[-2:] == [jj_event(folder, *read_back), ("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock")]
     assert not (tmp_path / ".jj" / "codeteam-squash-zone-a").exists()
 

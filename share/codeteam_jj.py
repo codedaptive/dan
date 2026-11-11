@@ -258,7 +258,9 @@ def squash(repo, zone_folder, origin, zone, message, *, config, run=None, lock=N
                     config, run)
         fields = line.split()
         if len(fields) != 3 or fields[2] not in ("conflicted", "clean"):
-            raise JjError(f"cannot read the squash from {line!r}")
+            # jj squash has already moved the zone's changes into squash_id and the zone bookmark back to origin
+            # (jj-trial-2.log S8), so the error names the commit that now holds them.
+            raise JjError(f"cannot read the squash from {line!r}; the zone's changes were left in {squash_id}")
         # The full change ID: a short one can become ambiguous as the repository grows.
         state.write_text(fields[0] + "\n")
         # The S-2 record is written before the zone moves onto the squash, so no failure after it can leave the
