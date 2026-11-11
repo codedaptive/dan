@@ -1465,9 +1465,24 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
     8. `write_config` replaces the file atomically when the text differs and returns False when it is identical; not a merge or parse.
     9. The config file's mode is 0600; not 0644.
     10. A missing config file is an error before any jj call.
-    11. `add_zone_folder` and `add_request_folder` refuse empty sparse paths, and `remove_folder` refuses an empty folder name, each before any jj call; the add functions do not check the name.
+    11. `add_zone_folder` and `add_request_folder` refuse empty sparse paths and, since 18040f0, an empty folder name too, as `remove_folder` does; each raises ValueError before any jj call.
     12. A jj error names the first two arguments, the exit code and stderr; not the whole argv.
     13. The version is read from a leading `jj X.Y.Z`, suffix ignored; not searched for anywhere, not strict.
     14. TOML strings are escaped by hand; merge-args is the literal trial line; not built from a list.
     15. A missing folder and a missing jj are told apart after the exception; not checked beforehand.
     16. `ui.editor` is passed as the TOML string `"false"` (74009c8); not the boolean `false`, which jj 0.47.1 refuses ("Invalid type or value for ui.editor", sandbox/jj-trial-5.log).
+
+## v5.5 jj-join-squash (2026-11-11)
+
+334. **share/codeteam_jj.py: choices made without Bob in v5.5 jj-join-squash, 2026-11-11.** (Coord-zone wo-zone-jj-join-squash, landed 16e4fc3; Orc-Codeteam-jj REQUEST #121; from commits 18040f0 and 40f0ecd.) Each line: the choice taken; the option not taken.
+    1. The ZIT lock is a blocking flock on `<repo>/.jj/codeteam-zit-<zone, percent-encoded>.lock`; not a lock file elsewhere in the team folder.
+    2. "One squash out" (S-2): the squash's full change ID is kept in `<repo>/.jj/codeteam-squash-<zone, percent-encoded>`, and the squash is out while `present(<id>) ~ ::<origin>` lists a commit; not a trailer in the squash's message found with `description()`.
+    3. `squash` takes the zone's ZIT lock, so `join` cannot move the zone bookmark mid-squash; not unlocked.
+    4. `squash` runs every jj command in the zone folder, so jj snapshots that folder first (trial finding 4); not in the repo folder as the trial did.
+    5. `join` scans every commit in `<zone>..<request>` for conflicts, after any rebase, not only the tip; a conflicted commit makes it return "conflicted" if the zone had not moved, and "moved" (conflicts listed, bookmark not moved) if it had.
+    6. `join` counts the zone as moved when `<request>..<zone>` lists a commit, the `..` form the trial ran; not `<zone> & ::<request>`.
+    7. Conflicted commits are found with the template `if(conflict, commit_id ++ "\n")` over the range; not the `conflicts()` revset, which the trial did not run.
+    8. `join` returns status "conflicted" with the conflicts rather than raising, and moves nothing; not `JjError`.
+    9. A failed `jj squash` abandons the empty commit `jj new` just made, then re-raises; not leaving it.
+    10. The new commit's ID is read from the "Created new commit" line of `jj new`, searching stderr and then stdout; not found by description.
+    11. When `_created` (used by `would_merge` and `squash`) cannot read that ID, it raises `JjError` quoting jj's output (stderr, else stdout) and leaves the commit in place (40f0ecd; accepted by Orc #100: integration never moves, and abandoning by description could hit another commit); not abandoning it by description.
