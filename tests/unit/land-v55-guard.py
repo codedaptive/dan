@@ -148,7 +148,7 @@ def test_record_positions_reports_write_error_without_raising():
         stderr = io.StringIO()
         with patch.object(Path, "write_text", side_effect=OSError("disk full")), contextlib.redirect_stderr(stderr):
             cl.record_positions(team, {INTEGRATION: first}, "test")
-        assert "disk full" in stderr.getvalue()
+        assert "v55 positions not recorded after test: disk full; the next landing check stops the queue" in stderr.getvalue().splitlines()
 
 
 def test_move_landing_does_not_change_guarded_record():
@@ -183,8 +183,9 @@ def check_mismatch(ref):
         team.notify.assert_called_once()
         to, kind, text = team.notify.call_args.args
         assert (to, kind) == ("Skippy", "REQUEST")
-        for value in (INTEGRATION, BASE, first, second, "accept-positions"):
+        for value in (INTEGRATION, BASE, first, second):
             assert value in text
+        assert f"`codeteam-land {team.manifest} accept-positions`" in text
         assert (team.dir / "v55-stopped.json").exists()
         assert path.read_bytes() == before
 

@@ -225,7 +225,7 @@ def test_empty_zone_sparse_paths_refuse_with_zone_name(capsys):
         team.zones["app"] = ["no-such-*.txt"]
         team.zones["lib"] = ["also-missing-*.txt"]
         refuse(lambda: cut(team))
-        assert "app" in capsys.readouterr().err
+        assert "zone app has no paths for its folder: its owns, deps and root_files match nothing" in capsys.readouterr().err.splitlines()
         assert not team.wo_file("w").exists()
 
 
@@ -351,7 +351,7 @@ def test_wo_retire_refuses_workspace_record_and_names_folder_remove(capsys):
     with fixture() as (team, calls):
         folder_record(team, folder_exists=False)
         refuse(lambda: cl.cmd_wo_retire(team, SimpleNamespace(wo="w", force=True, reason=None)))
-        assert "folder-remove" in capsys.readouterr().err
+        assert "w is a v5.5 request folder: remove it with folder-remove" in capsys.readouterr().err.splitlines()
         assert team.wo_file("w").exists() and calls == []
 
 
@@ -364,7 +364,7 @@ def test_land_refuses_workspace_record_including_with_member(with_member, capsys
         args = SimpleNamespace(wo="other" if with_member else "w", with_=["w"] if with_member else [], untested=False)
         with patch.object(cl, "check_work_order", side_effect=AssertionError("work started")):
             refuse(lambda: cl.cmd_land(team, args))
-        assert "w" in capsys.readouterr().err
+        assert "w is a v5.5 request folder: land checks and queues git work order trees only" in capsys.readouterr().err.splitlines()
         assert team.wo_file("w").exists() and calls == []
 
 
@@ -374,7 +374,7 @@ def test_land_one_refuses_workspace_record_before_landing(capsys):
         (team.dir / "queue" / "001.json").write_text(json.dumps({"wo": "w", "wos": ["w"]}))
         with patch.object(cl, "land_entry", side_effect=AssertionError("work started")), patch.object(cl, "prune_queue"):
             refuse(lambda: cl.cmd_land_one(team, SimpleNamespace(wo="w")))
-        assert "w" in capsys.readouterr().err
+        assert "w is a v5.5 request folder: land-one lands git work order trees only" in capsys.readouterr().err.splitlines()
         assert team.wo_file("w").exists() and calls == []
 
 
@@ -383,7 +383,7 @@ def test_wo_pull_refuses_workspace_record_before_git(capsys):
         rec = folder_record(team, folder_exists=False)
         with patch.object(cl, "git", side_effect=AssertionError("work started")):
             refuse(lambda: cl.wo_pull(team, rec))
-        assert "w" in capsys.readouterr().err
+        assert "w is a v5.5 request folder: wo-pull merges integration into git work order trees only" in capsys.readouterr().err.splitlines()
         assert calls == []
 
 
