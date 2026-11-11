@@ -214,3 +214,52 @@ def test_land_template_v55_falls_back_to_land(codeteam, team, tmp_path):
 def test_land_template_missing_files_returns_none(codeteam, team, tmp_path):
     team.m = {"land": {"enabled": True, "v55": True}}
     assert codeteam.land_template(team, tmp_path, "zone") is None
+
+
+@pytest.fixture
+def role_team(codeteam, team, monkeypatch):
+    team.assistants = {"Kong": {}, "Nagatha": {"role": "nagatha"}}
+    team.links = []
+    team.repo = team.root
+    team.batch = 0
+    team.exchange = "exchange"
+    team.guard = "Kong"
+    team.prefix = "lane/"
+    team.local_only = False
+    team.lane_channel = lambda name: team.root / name
+    team.assistant_cwd = lambda name: team.root
+    team.assistant_channel = lambda name: team.root / name
+    team.assistant_links = lambda name: []
+    team.tier_of = lambda name: None
+    team.lane_class_of = lambda name: (None, None, "coder")
+    team.unit_wt = lambda name, feature: team.root / name / feature
+    team.staff = lambda: ["orc", "Kong", "Nagatha"]
+    monkeypatch.setattr(codeteam, "sync_lanes", lambda t, lanes: None)
+    monkeypatch.setattr(codeteam, "common_values", lambda t: {})
+    monkeypatch.setattr(codeteam, "promotion_text", lambda t: "")
+    monkeypatch.setattr(codeteam, "lane_wt", lambda t, name, lane: t.root)
+    monkeypatch.setattr(codeteam, "lane_cwd", lambda t, name, lane: t.root)
+    monkeypatch.setattr(codeteam, "lane_branch", lambda t, name, lane: "lane/cli")
+    monkeypatch.setattr(codeteam, "branch_rows", lambda t, branch: "")
+    monkeypatch.setattr(codeteam, "folders_section", lambda t, lanes, name: "")
+    monkeypatch.setattr(codeteam, "relink_claude", lambda t, lanes: None)
+    return team
+
+
+@pytest.mark.parametrize(
+    "manifest,role,expected",
+    [
+        ({"land": {"enabled": True, "v55": True}}, "cli", "# codeteam lane: cli (branch flow v5.5)"),
+        ({"land": {"enabled": True, "v55": True}}, "Kong", "# codeteam assistant: Kong (approval, branch flow v5.5)"),
+        ({"land": {"enabled": True, "v55": True}}, "Nagatha", "# codeteam assistant: Nagatha (builder, branch flow v5.5)"),
+        ({"land": {"enabled": True}}, "cli", "# codeteam lane: cli (branch flow v5)"),
+        ({"land": {"enabled": True}}, "Kong", "# codeteam assistant: Kong (review, branch flow v5)"),
+        ({"land": {"enabled": True}}, "Nagatha", "# codeteam assistant: Nagatha (builder, branch flow v5)"),
+    ],
+    ids=["v55-lane", "v55-kong", "v55-nagatha", "v54-lane", "v54-kong", "v54-nagatha"],
+)
+def test_render_roles_selects_landing_template(codeteam, role_team, manifest, role, expected):
+    role_team.m = manifest
+    lanes = {"lanes": {"cli": {"role": "zone", "path": "cli", "job": "", "guide": ""}}}
+    codeteam.render_roles(role_team, lanes)
+    assert (role_team.home / "roles" / f"{role}.md").read_text().splitlines()[0] == expected
