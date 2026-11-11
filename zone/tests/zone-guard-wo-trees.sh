@@ -10,7 +10,7 @@ set -e
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 G="$root/share/claude-hooks/zone-guard.py"
 T="$root/scratchpad/zone-guard-wo-trees-$$"
-mkdir "$T"
+mkdir -p "$T"
 trap 'rm -rf "$T"' EXIT
 export GIT_CEILING_DIRECTORIES="$T"
 W="$T/team-x/workcrews/AKit/repo-AKit"
