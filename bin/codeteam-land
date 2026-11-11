@@ -2582,6 +2582,9 @@ def commit_stamp(team: Team, wo: str, h: str, take: list[dict], base_hash: str) 
     write_stamp_changelogs(team, tree, logs)
     after = (team.cfg.get("docs") or {}).get("after")
     if after:
+        # Stage first: an after step that works from tracked files (moot's `make public-docs`) must see the
+        # changelog files this stamp creates (Orc-Moot #3857: three new *_CHANGELOG.md had no docs/_public copy).
+        git(tree, "add", "-A")
         subprocess.run(after, shell=True, cwd=tree, env=team_env(team), capture_output=True, text=True)
     git(tree, "add", "-A")
     if not out(tree, "status", "--porcelain"):

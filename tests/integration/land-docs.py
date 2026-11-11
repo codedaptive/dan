@@ -139,6 +139,7 @@ notify = "echo {{kind}} {{to}} {{text}} >> {W / 'notify.log'}"
 bob_notify = "true"
 [land.docs]
 enabled = true
+after = "git ls-files docs/reference > docs/tracked.txt"
 ''')
 land("install-hook")
 notes = lambda: (W / "notify.log").read_text() if (W / "notify.log").exists() else ""
@@ -229,6 +230,8 @@ t("a document that is new since the last promotion keeps the version it came wit
 log = main("docs/reference/A_CHANGELOG.md")
 t("the zone's changelog file has one heading for the promotion with each work order's entry",
   log.count(f"## 2.0.0 -- {TODAY}") == 1 and "- ifaceonly: Interface: say what open returns" in log and "- rm: " in log, log[-600:])
+t("the after step sees the changelog file the stamp creates (moot #3857: make public-docs copies tracked files only)",
+  "docs/reference/A_CHANGELOG.md" in main("docs/tracked.txt"), main("docs/tracked.txt"))
 t("Kong's line is the entry when he has written one", "add: write() joins the public API." in log and "- add: add" not in log, log[-600:])
 t("the documents keep no Changelog section; the old entries moved to the file",
   "## Changelog" not in main(SPEC) and "Earlier entries, moved from A_SPEC.md" in log and "Old entry." in log, main(SPEC)[-200:])
