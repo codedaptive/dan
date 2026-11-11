@@ -108,8 +108,9 @@ importing it runs no command.
   `NO_EDITOR = ("--config", 'ui.editor="false"')` (a TOML string, so a command that would open an editor fails
   instead of waiting), `LOCK_NAME = "codeteam-folder-add.lock"`, `ZIT_LOCK_PREFIX = "codeteam-zit-"`,
   `SQUASH_PREFIX = "codeteam-squash-"`, `GIT = "/opt/homebrew/bin/git"`, `CONFIG_HOME = "jj-config-home"` (the
-  folder beside the `config` file that every jj call gets as `XDG_CONFIG_HOME`: jj 0.47.1 keeps and rewrites each
-  repository's config under `<XDG_CONFIG_HOME>/jj/repos/<id>/`, which `JJ_CONFIG` does not move; settled S-6).
+  folder beside the `config` file that every jj call gets as `XDG_CONFIG_HOME`: jj 0.47.1 keeps each
+  repository's config under `<XDG_CONFIG_HOME>/jj/repos/<id>/`, and writes it for a repository that has one, on
+  every command in it; `JJ_CONFIG` does not move it; settled S-6).
 - `JjError(Exception)`: every failure of a jj call, and a missing jj repository.
 - `require_version(cwd, *, config, run=None) -> tuple[int, int, int]`: runs `--version` in `cwd` and returns jj's
   version. A version below 0.47.1, or output it cannot read as `jj X.Y.Z`, raises `JjError`.
@@ -316,10 +317,10 @@ Every jj call runs `[JJ, *NO_EDITOR, ...]` as `run(argv, cwd=str(cwd), env=<os.e
 JJ_CONFIG=str(config) and XDG_CONFIG_HOME=str(Path(config).absolute().parent / CONFIG_HOME)>, capture_output=True,
 text=True, stdin=subprocess.DEVNULL)`; the `XDG_CONFIG_HOME` set there replaces an inherited one. `run` defaults to
 `subprocess.run` looked up at call time. `config` is required, never defaulted, and no jj `config` subcommand is
-ever issued: settings live only in the `JJ_CONFIG` file (ruling R-27, docs/RULINGS.md). jj writes each repository's
-config under `<XDG_CONFIG_HOME>/jj/repos/<id>/` on every command, so a team whose config is
-`<team>/land/jj-config.toml` gets it under `<team>/land/jj-config-home/jj/repos/<id>/`, and nothing the library runs
-reaches `$HOME/.config/jj` (settled S-6). jj creates that folder itself; the library creates nothing. Errors, all `JjError`: a
+ever issued: settings live only in the `JJ_CONFIG` file (ruling R-27, docs/RULINGS.md). jj writes the config of a repository
+that has one under `<XDG_CONFIG_HOME>/jj/repos/<id>/` on every command in it, so a team whose config is
+`<team>/land/jj-config.toml` gets it under `<team>/land/jj-config-home/jj/repos/<id>/`, and no jj call made through `_jj`
+reaches `$HOME/.config/jj` (git calls and jj run outside the library are not covered; settled S-6). jj creates that folder itself; the library creates nothing. Errors, all `JjError`: a
 missing config file gives `"no jj config at <path>"` before any call; a missing jj gives
 `"/opt/homebrew/bin/jj not found"`; a missing `cwd` folder gives `"no folder at <cwd>"`; a non-zero exit gives
 `"jj <first two args> exited <code>: <stderr>"` (stderr stripped); a jj output it cannot read (the new commit's line,
