@@ -99,7 +99,7 @@ Every launchctl call passes `capture_output=True`, `text=True`, and `timeout` on
 `sleep` default to `subprocess.run` and `time.sleep` looked up at call time, so a caller's test patching those modules
 reaches this module.
 
-## share/codeteam_jj.py: the team's jj repository, its folders, join, squash and review
+## share/codeteam_jj.py: the team's jj repository, its folders, join, squash and review, land, publish and the moves after a publish
 
 Import by path: put `<CODETEAM_HOME>/share` on `sys.path` and `import codeteam_jj`. Pure stdlib, Python 3.11;
 importing it runs no command.
@@ -107,7 +107,7 @@ importing it runs no command.
 - Constants: `JJ = "/opt/homebrew/bin/jj"`, `MIN_VERSION = (0, 47, 1)`,
   `NO_EDITOR = ("--config", 'ui.editor="false"')` (a TOML string, so a command that would open an editor fails
   instead of waiting), `LOCK_NAME = "codeteam-folder-add.lock"`, `ZIT_LOCK_PREFIX = "codeteam-zit-"`,
-  `SQUASH_PREFIX = "codeteam-squash-"`.
+  `SQUASH_PREFIX = "codeteam-squash-"`, `GIT = "/opt/homebrew/bin/git"`.
 - `JjError(Exception)`: every failure of a jj call, and a missing jj repository.
 - `require_version(cwd, *, config, run=None) -> tuple[int, int, int]`: runs `--version` in `cwd` and returns jj's
   version. A version below 0.47.1, or output it cannot read as `jj X.Y.Z`, raises `JjError`.
@@ -127,7 +127,8 @@ importing it runs no command.
   returning a context manager.
 - `remove_folder(cwd, name, *, config, run=None) -> None`: raises `ValueError` for an empty `name`, runs
   `require_version` in `cwd`, then `workspace remove <name>` in `cwd`. This deletes the workspace's folder and
-  its git worktree.
+  its git worktree. In a sparse folder `git status` lists every file outside the sparse paths as deleted (` D`), so
+  those lines are not unsaved work.
 - `write_config(path, *, user_name, user_email, auto_track=()) -> bool`: writes the team's jj config at `path`:
   `[user]` with `name` and `email`; `[snapshot]` with `auto-update-stale = true`, and `auto-track` (the globs
   joined as `glob:"<glob>" | ...`) only when `auto_track` is given; `[merge-tools.union]`, a union merge through
@@ -137,8 +138,9 @@ importing it runs no command.
 - `zit_lock(repo, zone, *, lock=None)`: a context manager holding the zone's integration-test lock, a blocking
   exclusive `fcntl.flock` on `<repo>/.jj/codeteam-zit-<zone>.lock`, the zone name percent-encoded
   (`urllib.parse.quote(zone, safe="")`, so `team/zone-a` gives `codeteam-zit-team%2Fzone-a.lock`). The coordinator
-  holds it while the zone's integration tests run (G4); `join` and `squash` take it, so they wait while the
-  coordinator holds it and never run at the same time as each other. Empty `zone` raises `ValueError("a zone name is required")`; `repo/.jj` not a
+  holds it while the zone's integration tests run (G4); `join`, `squash` and `rework` take it, so they wait while
+  the coordinator holds it and never run at the same time as each other. `move_zones` only tries it (a
+  non-blocking flock on the same file; it never waits) and reports a zone whose lock is held as `"later"`. Empty `zone` raises `ValueError("a zone name is required")`; `repo/.jj` not a
   folder raises `JjError("no jj repository at <repo>")`. `lock` replaces the flock as in the add functions. Runs no
   jj command.
 - `JoinResult(status, conflicts)`, `Squash(change_id, commit_id, conflicted)`, `MergeCheck(clean, paths)`: frozen
@@ -190,6 +192,102 @@ importing it runs no command.
   from jj's `Created new commit <change> ...` line, even when a later step fails; when that line cannot be read,
   `JjError` says the commit was left in place and quotes jj's output. No bookmark command runs, so `integration` never moves. Returns `MergeCheck(True, ())` or
   `MergeCheck(False, <paths>)`. Empty `integration`, `squash` or `message` raises `ValueError` before any call.
+- The union step, used by `land` and `move_zones` on one revision `<rev>`, with jj run in a folder's root and git
+  in `repo` (every folder mirrors the repository's layout, so the paths are the same): `resolve --list -r <rev>`;
+  the candidates are the paths whose description is exactly `2-sided conflict` (nothing after it, such as
+  `including 1 deletion`: `git merge-file` takes exactly two sides and a base); when there are any,
+  `union_paths(repo, <candidates>)`; then, for each union path in jj's list order,
+  `resolve -r <rev> --tool union <path>`. It gives the resolved paths and the listed paths left, both in jj's order.
+  A `resolve --list` line it cannot read as `<path>  <N>-sided conflict...` raises `JjError`.
+- `union_paths(repo, paths, *, config, run=None) -> tuple`: the paths codeteam's git attributes merge by union.
+  Empty `paths` returns `()` with no call. Else one call in `repo`: `git check-attr -z merge -- <path>...`, whose
+  output is NUL-separated triples `<path>\0merge\0<value>\0`. Returns the paths whose value is `union`, in the order
+  given. Output that is not whole triples with the attribute `merge` raises `JjError`. The rules live in
+  `.git/info/attributes`; git reads them, and nothing in this module writes them.
+- `rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None) -> Squash`: folds the zone's work since
+  its squash into the squash (§7.4, S-2). Raises `ValueError("an origin revision is required")` for an empty
+  `origin`, `ValueError("a zone name is required")` for an empty `zone`, and `JjError("no jj repository at <repo>")`
+  for a missing `repo/.jj`, before any call. Runs `require_version` in `zone_folder`, then under
+  `zit_lock(repo, zone)`, every command in `zone_folder`: reads the squash's change ID from
+  `<repo>/.jj/codeteam-squash-<zone>` (missing or empty: `JjError("zone <zone> has no squash to rework")`);
+  `log --no-graph -r 'present(<squash>) ~ ::<origin>' -T 'change_id ++ "\n"'` (empty, because the squash reached
+  origin or is gone: `JjError("zone <zone> has no squash out to rework: <squash>")` and nothing else runs, since
+  rewriting a published squash would move the base with it, S-1);
+  `log --no-graph -r <squash>..<zone> -T 'commit_id ++ "\n"'` (empty:
+  `JjError("zone <zone> has nothing to fold into <squash>")`); `squash --from <squash>..<zone> --into <squash> -u`
+  (the change ID stays, the commit ID is new, and the zone bookmark, the folder's working copy and its unsaved
+  edits follow onto the squash); `bookmark set <zone> -r <squash>`;
+  `log --no-graph -r @- -T 'change_id ++ "\n"'`, and `new <squash>` when that is not the squash's change ID; then
+  the squash's log line, read as `squash` reads it. Returns `Squash` with the same change ID and the new commit ID,
+  so a new approval is needed. The S-2 record is not rewritten.
+- `Landing(landed, position, conflicts, resolved)`: a frozen dataclass. `landed: bool`; `position: str | None`, the
+  integration bookmark's commit ID after a landing, else None; `conflicts: tuple`, the paths left conflicted;
+  `resolved: tuple`, the paths the union step resolved.
+- `land(repo, cwd, integration, squash, message, *, config, run=None) -> Landing`: lands the squash on integration
+  (G6, §8.1, §14.2). Empty `integration`, `squash` or `message` raises `ValueError` (`"an integration revision is
+  required"`, `"a squash revision is required"`, `"a merge message is required"`) before any call. Runs
+  `require_version` in `cwd`, then, every jj command in `cwd` (the integration folder) and the git call in `repo`:
+  `new <integration> <squash> --no-edit -m <message>` (the merge read from jj's `Created new commit <change> ...`
+  line as in `would_merge`); `log --no-graph -r <merge> -T 'if(conflict, "conflicted", "clean") ++ "\n"'`; when
+  conflicted, the union step on `<merge>`, and when it resolved a path the same log again and, still conflicted,
+  `resolve --list -r <merge>` for the paths left. Conflicts left: `abandon <merge>` and
+  `Landing(False, None, <paths left>, <resolved>)`; `integration` never moves. Clean:
+  `bookmark move <integration> --to <merge>`, `new <integration>` (the integration folder onto the landed merge),
+  then `log --no-graph -r <integration> -T 'commit_id ++ "\n"'`; returns `Landing(True, <commit id>, (), <resolved>)`.
+  A `JjError` after the merge is made and before the bookmark moves runs `abandon <merge>`, then is raised; after
+  the bookmark moved, nothing is abandoned.
+- `reset_integration(cwd, integration, origin, *, config, run=None) -> str`: puts integration back on origin after
+  a failed landing (G7, §8.3). Empty `integration` or `origin` raises `ValueError` before any call. Runs
+  `require_version` in `cwd`, then in `cwd` (the integration folder):
+  `log --no-graph -r '<integration> & merges() ~ ::<origin>' -T 'change_id ++ "\n"'` (the failed landing's merge, if
+  integration holds one); `bookmark set <integration> -r <origin> --allow-backwards`; `new <integration>`;
+  `abandon <merge>` when the first log listed one (a merge left in place stays a head, and a later rebase carries it
+  and reports it conflicted; the squash, its parent, is not touched); then
+  `log --no-graph -r <integration> -T 'commit_id ++ "\n"'`. Returns that commit ID.
+- `PublishRefused(JjError)`: the base was not where the caller expected. Attributes `base`, `expected` and
+  `position`; message `"base <base> is at <position>, not <expected>; nothing moved"`.
+- `publish(cwd, base, integration, expected, *, config, run=None) -> str`: moves the base bookmark to integration
+  (G8, §8.4, S-1). `expected` is the full commit ID the caller last recorded for the base. Empty `base`,
+  `integration` or `expected` raises `ValueError` before any call. Runs `require_version` in `cwd`, then in `cwd`:
+  `log --no-graph -r <integration> -T 'commit_id ++ "\n"'` (the target);
+  `log --no-graph -r <base> -T 'commit_id ++ "\n"'`, raising `PublishRefused` with no bookmark command when that is
+  not `expected`; `bookmark move <base> --from <expected> --to <target>`, which moves the base only if it is still at
+  `expected`, in the same jj operation (otherwise jj prints `No bookmarks to update.` and exits 0); then the base's
+  log again, raising `PublishRefused` when it is not the target. Returns the target. It moves the base bookmark only
+  and pushes nothing: no `git push` and no `jj git push` (S-5, team/settled.md).
+- `ZoneMove(status, conflicts, squash, squash_commit, error)`: a frozen dataclass, one zone's result of
+  `move_zones`. `status` is `"moved"`; `"later"` (the zone's ZIT lock is held: nothing ran, it moves at a later
+  call); `"requests"` (a request folder's working copy sits on the zone's work, so the zone is not moved: this is how
+  §9.4 is kept, and whether such a zone should move is an open question for Bob); or `"failed"` (a `JjError` in
+  this zone; the next zones still run). `conflicts` maps each commit ID still conflicted after the union step to a
+  tuple of its paths, oldest commit first. `squash` is None (no squash out), `"unchanged"` (S-3 holds: the caller
+  re-records the approval against `squash_commit`), `"changed"` (the interdiff is not empty: Kong reviews it),
+  `"conflicted"` (the move left the squash conflicted: back to the zone) or `"pending"` (a squash is out but no
+  approved commit was given for the zone). `squash_commit` is the squash's commit ID after the move, or None.
+  `error` is the `JjError` text when `status` is `"failed"`, else None.
+- `move_zones(repo, origin, folders, *, config, approved=None, run=None, try_lock=None) -> dict`: moves every zone
+  onto origin after a publish (§9.2, §9.3, S-2, S-3). `folders` maps each zone name to its folder; `approved` maps a
+  zone name to the commit ID Kong approved for its pending squash. Returns a dict of zone name to `ZoneMove`, in
+  `folders` order. The publishing zone is handled like every other: its published squash is in `::<origin>`, so it
+  has no squash out. Raises `ValueError("an origin revision is required")` for an empty `origin`,
+  `ValueError("a zone name is required")` for an empty zone name, and `JjError` for a missing `repo/.jj`, before any
+  call; then runs `require_version` in `repo` once. Per zone, in order: `try_lock` on
+  `<repo>/.jj/codeteam-zit-<zone>.lock` (the `zit_lock` path), a callable taking that path and returning a context
+  manager that yields True when taken and False when another holder has it; the default is a non-blocking
+  exclusive `fcntl.flock` that never waits. Not taken: `"later"` and no command for the zone. Taken, held for all of
+  the zone's steps, every jj command in the zone's folder (so jj saves its unsaved edits before rewriting anything):
+  `log --no-graph -r 'roots(<origin>..(<zone> | @)):: & working_copies() ~ @' -T 'commit_id ++ "\n"'` (not empty:
+  `"requests"` and nothing else for the zone); `rebase -s 'roots(<origin>..(<zone> | @))' -o <origin>`;
+  `log --no-graph --reversed -r '<origin>..(<zone> | @)' -T 'if(conflict, change_id ++ "\n")'`, then per change,
+  oldest first, `log --no-graph -r <change> -T 'if(conflict, "conflicted", "clean") ++ "\n"'` and, when conflicted,
+  the union step on it (resolving a parent can clear its descendants, so each is checked again); only when that
+  listed any, `log --no-graph --reversed -r '<origin>..(<zone> | @)' -T 'if(conflict, commit_id ++ "\n")'` and
+  `resolve --list -r <commit>` per commit for `conflicts`; `log --no-graph -r <origin>..<zone> -T 'commit_id ++
+  "\n"'`, and when empty `bookmark move <zone> --to <origin>`; then, when `<repo>/.jj/codeteam-squash-<zone>` holds a
+  change ID, `log --no-graph -r 'present(<id>) ~ ::<origin>' -T 'commit_id ++ " " ++ if(conflict, "conflicted",
+  "clean") ++ "\n"'` (empty: `squash` None), and for a clean squash of a zone in `approved`,
+  `interdiff --from <approved> --to <id>` (empty: `"unchanged"`, else `"changed"`). A `JjError` in these steps gives
+  `"failed"`, releases the lock and goes on to the next zone.
 
 Every jj call runs `[JJ, *NO_EDITOR, ...]` as `run(argv, cwd=str(cwd), env=<os.environ copy with
 JJ_CONFIG=str(config)>, capture_output=True, text=True, stdin=subprocess.DEVNULL)`. `run` defaults to
@@ -198,7 +296,9 @@ ever issued: settings live only in the `JJ_CONFIG` file (ruling R-27, docs/RULIN
 missing config file gives `"no jj config at <path>"` before any call; a missing jj gives
 `"/opt/homebrew/bin/jj not found"`; a missing `cwd` folder gives `"no folder at <cwd>"`; a non-zero exit gives
 `"jj <first two args> exited <code>: <stderr>"` (stderr stripped); a jj output it cannot read (the new commit's line,
-the squash's log line, a conflict line) gives `JjError`.
+the squash's log line, a conflict line) gives `JjError`. The one git call, `[GIT, "check-attr", "-z", "merge", "--", <paths>...]` in `repo`, runs with the same keyword
+arguments and the same errors, with `git` in place of `jj`: `"git <first two args> exited <code>: <stderr>"` and
+`"/opt/homebrew/bin/git not found"`.
 
 ## bin/zone-tool ledger: the ledger files are git-excluded
 
