@@ -1486,3 +1486,17 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
     9. A failed `jj squash` abandons the empty commit `jj new` just made, then re-raises; not leaving it.
     10. The new commit's ID is read from the "Created new commit" line of `jj new`, searching stderr and then stdout; not found by description.
     11. When `_created` (used by `would_merge` and `squash`) cannot read that ID, it raises `JjError` quoting jj's output (stderr, else stdout) and leaves the commit in place (40f0ecd; accepted by Orc #100: integration never moves, and abandoning by description could hit another commit); not abandoning it by description.
+
+## v5.5 jj-land-publish (2026-11-11)
+
+335. **share/codeteam_jj.py: choices made without Bob in v5.5 jj-land-publish, 2026-11-11.** (Coord-zone wo-zone-jj-land-publish, landed ff52237; Orc-Codeteam-jj REQUEST #155; from the zone's hand-back and commits 033c3b2, 33932bf.) Each line: the choice taken; the option not taken.
+    1. `move_zones` reports a zone with a request folder's working copy stacked above its work as `ZoneMove` status "requests" and does not move it; a later `move_zones` call moves it once those requests have joined. Bob holds SPEC v5.5 §9.3 (`jj rebase -s <first zone commit> -o <origin>`, which also moves every request folder stacked on the zone) against §9.4 (request folders are not moved under a working agent) as V55-8; the zone recommends keeping this behaviour and rewording §9.3. Not taken: moving the request folders too, as §9.3 literally says; moving only the zone's own commits.
+    2. The publishing zone is moved by the same `move_zones` loop as every other zone in `folders`; not a separate publisher parameter.
+    3. Every zone is try-locked on its ZIT lock (`_try_exclusive`, non-blocking; a held lock gives status "later"), the publishing zone included; not moving the publisher without trying its lock.
+    4. `rework` takes no squash parameter: it reads the squash's change ID from the zone's S-2 record (`_recorded`) and raises `JjError` unless `present(<id>) ~ ::<origin>` lists a commit (the origin guard); it returns the `Squash` (change ID, commit ID, conflicted flag); not a squash parameter, not a bare commit ID.
+    5. `land` runs `jj new <integration>` after moving the integration bookmark to the merge, only when it landed (SPEC §8.1); not leaving the integration folder to codeteam-land.
+    6. `reset_integration` also abandons the stale merge (the merges on integration not in `::<origin>`), after `bookmark set <integration> -r <origin> --allow-backwards` and `jj new <integration>`; not the bookmark set alone.
+    7. `publish` reads the base, refuses with `PublishRefused` if it is not at `expected`, moves it with `bookmark move <base> --from <expected> --to <target>`, then reads it back and refuses if it is not at the target (jj exits 0 with "No bookmarks to update." when the base has moved); it pushes nothing; not a plain read-then-move, not `jj git push`.
+    8. The union tool runs only on conflicted paths `jj resolve --list` describes as exactly "2-sided conflict" (and that git's merge attribute marks union); not on every conflicted path.
+    9. `move_zones` reports a zone whose move raises `JjError` as status "failed" with the error text, and the next zones still move; not stopping at the first failure.
+    10. `GIT` is `/opt/homebrew/bin/git`, as `JJ` is an absolute path; not git from PATH. `_jj` and `_git` both go through one `_run`; not a second copy of the runner.
