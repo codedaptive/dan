@@ -4454,12 +4454,14 @@ def cmd_migrate(team, a):
         if kinds["integration"]:
             die("integration is checked out in " + ", ".join(w["path"] for w in kinds["integration"]) +
                 ": retire that worktree first (migrate retire --only integration)")
-        (common / "codeteam-adopt").write_text(ex_tip + "\n")
-        try:
-            git(team.repo, "update-ref", f"refs/heads/{team.integration}", ex_tip)
-        finally:
-            (common / "codeteam-adopt").unlink(missing_ok=True)
-        record_positions(team, {f"refs/heads/{team.integration}": ex_tip}, "migrate-adopt")
+        # The move and its record share one lock so the queue's guard check never sees integration moved unrecorded.
+        with Lock(team):
+            (common / "codeteam-adopt").write_text(ex_tip + "\n")
+            try:
+                git(team.repo, "update-ref", f"refs/heads/{team.integration}", ex_tip)
+            finally:
+                (common / "codeteam-adopt").unlink(missing_ok=True)
+            record_positions(team, {f"refs/heads/{team.integration}": ex_tip}, "migrate-adopt")
         if not a.force_unchecked and not known:
             with open(team.dir / "green", "a") as f:
                 f.write(ex_tip + "\n")

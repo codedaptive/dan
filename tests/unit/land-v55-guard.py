@@ -1,6 +1,7 @@
 #!/opt/homebrew/bin/python3 -u
 """The opt-in v5.5 guarded-position contract."""
 import contextlib
+import fcntl
 import importlib.machinery
 import importlib.util
 import io
@@ -324,6 +325,38 @@ def test_migrate_adopt_records_integration_at_exchange_tip():
             cl.cmd_migrate(team, args)
         assert git(team.repo, "rev-parse", INTEGRATION) == exchange
         assert recorded(team) == {INTEGRATION: exchange, BASE: second}
+
+
+def test_migrate_adopt_moves_and_records_integration_under_the_land_lock():
+    with fixture() as (team, first, second):
+        write_positions(team, {INTEGRATION: second, BASE: second})
+        exchange = child_of(team.repo, second)
+        git(team.repo, "branch", "exchange", exchange)
+        args = SimpleNamespace(step="adopt", force_unchecked=True, known_failing=None, reason="test")
+        real_record_positions = cl.record_positions
+        lock_held = []
+        integration_at_record = []
+
+        def observe_record(team, refs, reason):
+            with (team.dir / "lock").open("a") as lock_file:
+                try:
+                    fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    lock_held.append(True)
+                else:
+                    lock_held.append(False)
+                    fcntl.flock(lock_file, fcntl.LOCK_UN)
+            integration_at_record.append(git(team.repo, "rev-parse", INTEGRATION))
+            return real_record_positions(team, refs, reason)
+
+        with patch.object(cl, "v2_layout", return_value=("exchange", "", {"integration": []}, [])), \
+                patch.dict(os.environ, {"CODETEAM_LAND_DRYRUN": "1"}), \
+                patch.object(cl, "record_positions", side_effect=observe_record) as record:
+            cl.cmd_migrate(team, args)
+        record.assert_called_once_with(team, {INTEGRATION: exchange}, "migrate-adopt")
+        assert integration_at_record == [exchange]
+        assert recorded(team) == {INTEGRATION: exchange, BASE: second}
+        assert lock_held == [True]
 
 
 def test_lab_move_landing_records_base_at_new_tip():
