@@ -1,0 +1,408 @@
+"""The v5.5 seat command contract."""
+import importlib.machinery
+import importlib.util
+import json
+import os
+import subprocess
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+loader = importlib.machinery.SourceFileLoader("cl_v55_seat", str(ROOT / "bin" / "codeteam-land"))
+spec = importlib.util.spec_from_loader(loader.name, loader)
+cl = importlib.util.module_from_spec(spec)
+with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
+    loader.exec_module(cl)
+import codeteam_jj as jj
+
+
+def git(repo, *args):
+    return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True).stdout
+
+
+@pytest.fixture
+def seat(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("CODETEAM_QUEUE_DIR", str(tmp_path / "queue"))
+    git(repo, "init", "-q", "-b", "main")
+    (repo / "app").mkdir()
+    (repo / "app" / "a.txt").write_text("original\n")
+    git(repo, "add", ".")
+    git(repo, "-c", "user.name=fixture", "-c", "user.email=fixture@local", "commit", "-qm", "initial")
+    git(repo, "branch", "integration")
+    manifest = tmp_path / "team.toml"
+    manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path / "team"}"\n'
+                        '[land]\nv55 = true\nseed_index = false\n'
+                        '[[lanes]]\nname = "app"\npath = "app"\n')
+    team = cl.Team(manifest)
+    (repo / ".jj").mkdir()
+    calls = []
+    answers = {}
+    failures = {}
+
+    def fake(argv, *, cwd, env, capture_output, text, stdin):
+        args = tuple(argv[3:])
+        calls.append((args, cwd, env["JJ_CONFIG"], Path(env["JJ_CONFIG"]).is_file()))
+        stdout, stderr = answers.get(args, ("", ""))
+        if args == ("--version",):
+            stdout = "jj 0.47.1\n"
+        return SimpleNamespace(returncode=failures.get(args, 0), stdout=stdout, stderr=stderr)
+
+    monkeypatch.setattr(jj, "subprocess", SimpleNamespace(run=fake, DEVNULL=subprocess.DEVNULL))
+    return SimpleNamespace(team=team, calls=calls, answers=answers, failures=failures, manifest=manifest)
+
+
+def request(seat, name="w", joined=False):
+    team = seat.team
+    tree = team.root / "wo" / "app" / name
+    tree.parent.mkdir(parents=True, exist_ok=True)
+    git(team.repo, "worktree", "add", "-q", "--detach", str(tree), "main")
+    rec = {"wo": name, "zone": "app", "tree": str(tree), "workspace": f"rwt-{name}",
+           "bookmark": "zone/app", "paths": ["app"]}
+    if joined:
+        rec["joined"] = "earlier"
+    team.save_wo(rec)
+    return rec
+
+
+def zone_folder(seat):
+    path = seat.team.root / "zwt" / "app"
+    path.mkdir(parents=True)
+    return path
+
+
+def check_calls(seat):
+    assert seat.calls
+    assert all(cfg == str(seat.team.dir / "jj-config.toml") and existed
+               for _, _, cfg, existed in seat.calls)
+
+
+def answer_log(seat, rev, template, output):
+    seat.answers[("log", "--no-graph", "-r", rev, "-T", template)] = (output, "")
+
+
+def approval(seat, commit="oldcommit"):
+    directory = seat.team.dir / "approvals"
+    directory.mkdir(exist_ok=True)
+    path = directory / "fullchange.json"
+    path.write_text(json.dumps({"change_id": "fullchange", "commit_id": commit, "approved": "earlier",
+                                "how": "review", "previous": None}))
+    return path
+
+
+def resolve(seat):
+    answer_log(seat, "X", 'change_id ++ " " ++ commit_id ++ "\\n"', "fullchange currentcommit\n")
+
+
+def invoke(fn, team, args):
+    try:
+        fn(team, SimpleNamespace(**args))
+    except SystemExit as exc:
+        return exc.code
+    return 0
+
+
+def test_touches_zone_globs_and_directories():
+    zones = {"app": ["extras/*.txt", "src"]}
+    assert cl.touches_zone(zones, ["extras/a.txt"], "app") is True
+    assert cl.touches_zone(zones, ["extras/a.md"], "app") is False
+    assert cl.touches_zone(zones, ["other/a.txt"], "app") is False
+    assert cl.touches_zone(zones, ["EXTRAS/a.txt"], "app") is False
+    assert cl.touches_zone(zones, ["src/a.txt"], "app") is True
+    assert cl.touches_zone(zones, ["src-other/a.txt"], "app") is False
+    assert cl.touches_zone(zones, ["extras/sub/a.txt"], "app") is True
+
+
+@pytest.mark.parametrize("name,args", [
+    ("join", {"wo": "w"}), ("zit", {"zone": "app"}),
+    ("squash", {"zone": "app", "message": None}),
+    ("show", {"change": "X", "since_approval": False}),
+    ("approve", {"change": "X", "commit": None}), ("would_merge", {"change": "X"}),
+])
+def test_switch_off_refuses_each_command(seat, capsys, name, args):
+    seat.team.v55 = False
+    assert invoke(getattr(cl, "cmd_" + name), seat.team, args) == 5
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == f"{name.replace('_', '-')} needs [land] v55\n"
+    assert seat.calls == []
+    assert not (seat.team.dir / "jj-config.toml").exists()
+
+
+def test_join_advances_bookmark_and_marks_record(seat, capsys):
+    rec = request(seat)
+    assert invoke(cl.cmd_join, seat.team, {"wo": "w"}) == 0
+    assert capsys.readouterr() == ("joined w: zone/app\n", "")
+    assert (("bookmark", "move", "zone/app", "--to", "@-"), rec["tree"]) in [(a, c) for a, c, _, _ in seat.calls]
+    assert seat.team.wo("w")["joined"]
+    check_calls(seat)
+
+
+def test_join_moved_rebases_and_requires_retest(seat, capsys):
+    rec = request(seat)
+    answer_log(seat, "@-..zone/app", 'commit_id ++ "\\n"', "othercommit\n")
+    assert invoke(cl.cmd_join, seat.team, {"wo": "w"}) == 3
+    assert capsys.readouterr() == ("moved w: rebased onto zone/app; run the request's tests again, then join again\n", "")
+    assert (("rebase", "-b", "@-", "-o", "zone/app"), rec["tree"]) in [(a, c) for a, c, _, _ in seat.calls]
+    assert "joined" not in seat.team.wo("w")
+    check_calls(seat)
+
+
+def test_join_conflicted_reports_commit_paths(seat, capsys):
+    request(seat)
+    answer_log(seat, "zone/app..@-", 'if(conflict, commit_id ++ "\\n")', "badcommit\n")
+    seat.answers[("resolve", "--list", "-r", "badcommit")] = ("app/a.txt  2-sided conflict\napp/b.txt  2-sided conflict\n", "")
+    assert invoke(cl.cmd_join, seat.team, {"wo": "w"}) == 2
+    assert capsys.readouterr() == ("conflicted w: resolve, test, join again\n  badcommit app/a.txt, app/b.txt\n", "")
+    assert "joined" not in seat.team.wo("w")
+    check_calls(seat)
+
+
+def test_join_moved_with_conflicts_reports_commit_paths(seat, capsys):
+    rec = request(seat)
+    answer_log(seat, "@-..zone/app", 'commit_id ++ "\\n"', "othercommit\n")
+    answer_log(seat, "zone/app..@-", 'if(conflict, commit_id ++ "\\n")', "badcommit\n")
+    seat.answers[("resolve", "--list", "-r", "badcommit")] = ("app/a.txt  2-sided conflict\napp/b.txt  2-sided conflict\n", "")
+    assert invoke(cl.cmd_join, seat.team, {"wo": "w"}) == 2
+    assert capsys.readouterr() == ("moved w: rebased onto zone/app with conflicts; resolve, test, join again\n  badcommit app/a.txt, app/b.txt\n", "")
+    assert (("rebase", "-b", "@-", "-o", "zone/app"), rec["tree"]) in [(a, c) for a, c, _, _ in seat.calls]
+    assert not any(a[:2] == ("bookmark", "move") for a, _, _, _ in seat.calls)
+    assert "joined" not in seat.team.wo("w")
+    check_calls(seat)
+
+
+def test_join_refuses_uncommitted_sparse_changes(seat, capsys):
+    rec = request(seat)
+    (Path(rec["tree"]) / "app" / "a.txt").write_text("changed\n")
+    assert invoke(cl.cmd_join, seat.team, {"wo": "w"}) == 5
+    assert capsys.readouterr() == ("", f"join w: uncommitted changes in {rec['tree']}; commit them (jj commit) first\n M app/a.txt\n")
+    assert seat.calls == []
+
+
+def test_join_refuses_non_request(seat, capsys):
+    seat.team.save_wo({"wo": "w", "zone": "app"})
+    assert invoke(cl.cmd_join, seat.team, {"wo": "w"}) == 5
+    assert capsys.readouterr() == ("", "w is not a request folder\n")
+    assert seat.calls == []
+
+
+@pytest.mark.parametrize("ok,expected", [(True, "PASS"), (False, "FAIL")])
+def test_zit_runs_zone_steps_and_removes_only_on_pass(seat, capsys, monkeypatch, ok, expected):
+    folder = zone_folder(seat)
+    request(seat, joined=True)
+    request(seat, name="unjoined")
+    steps = [("integration", "fake test")]
+    monkeypatch.setattr(cl, "zone_tests", lambda team, tree, zone, cls, group: steps if (team, tree, zone, cls, group) == (seat.team, folder, "app", "post", "integration") else pytest.fail("wrong zone test arguments"))
+    monkeypatch.setattr(cl, "run_steps", lambda tree, actual, env: (ok, ["integration result"]) if tree == folder and actual == steps and env == cl.team_env(seat.team, "integration") else pytest.fail("wrong run arguments"))
+    assert invoke(cl.cmd_zit, seat.team, {"zone": "app"}) == (0 if ok else 3)
+    output = "integration result\n" + ("removed request folder w (rwt-w)\n" if ok else "") + f"zit app: {expected}\n"
+    assert capsys.readouterr() == (output, "")
+    assert (("new", "zone/app"), str(folder)) in [(a, c) for a, c, _, _ in seat.calls]
+    assert (("workspace", "remove", "rwt-w"), str(seat.team.repo)) in [(a, c) for a, c, _, _ in seat.calls] if ok else not any(a[:2] == ("workspace", "remove") for a, _, _, _ in seat.calls)
+    assert seat.team.wo_file("unjoined").exists()
+    assert seat.team.wo_file("w").exists() is (not ok)
+    if ok:
+        retired = json.loads((seat.team.dir / "wo" / "w.retired.json").read_text())
+        assert retired["removed_by"] == "zit"
+        assert retired["retired"]
+    check_calls(seat)
+
+
+def test_zit_pass_keeps_dirty_joined_request(seat, capsys, monkeypatch):
+    folder = zone_folder(seat)
+    rec = request(seat, joined=True)
+    (Path(rec["tree"]) / "app" / "a.txt").write_text("changed\n")
+    steps = [("integration", "fake test")]
+    monkeypatch.setattr(cl, "zone_tests", lambda team, tree, zone, cls, group: steps if (team, tree, zone, cls, group) == (seat.team, folder, "app", "post", "integration") else pytest.fail("wrong zone test arguments"))
+    monkeypatch.setattr(cl, "run_steps", lambda tree, actual, env: (True, ["integration result"]) if tree == folder and actual == steps and env == cl.team_env(seat.team, "integration") else pytest.fail("wrong run arguments"))
+    assert invoke(cl.cmd_zit, seat.team, {"zone": "app"}) == 0
+    assert capsys.readouterr() == (f"integration result\nkept w: uncommitted changes in {rec['tree']}\nzit app: PASS\n", "")
+    assert seat.team.wo("w") == rec
+    assert not (seat.team.dir / "wo" / "w.retired.json").exists()
+    assert not any(a[:2] == ("workspace", "remove") for a, _, _, _ in seat.calls)
+    check_calls(seat)
+
+
+def test_zit_without_steps_passes(seat, capsys, monkeypatch):
+    zone_folder(seat)
+    monkeypatch.setattr(cl, "zone_tests", lambda *args, **kwargs: [])
+    assert invoke(cl.cmd_zit, seat.team, {"zone": "app"}) == 0
+    assert capsys.readouterr() == ("zit app: no zone integration tests\nzit app: PASS\n", "")
+    check_calls(seat)
+
+
+@pytest.mark.parametrize("name,args", [("zit", {"zone": "app"}), ("squash", {"zone": "app", "message": None})])
+def test_missing_zone_folder_refuses(seat, capsys, name, args):
+    assert invoke(getattr(cl, "cmd_" + name), seat.team, args) == 5
+    assert capsys.readouterr() == ("", f"{name} app: no zone folder at {seat.team.root / 'zwt' / 'app'}\n")
+    assert seat.calls == []
+
+
+@pytest.mark.parametrize("out,conflicted", [(False, False), (False, True), (True, False), (True, True)])
+def test_squash_selects_squash_or_rework_and_reports_conflict(seat, capsys, out, conflicted):
+    folder = zone_folder(seat)
+    if out:
+        (seat.team.repo / ".jj" / "codeteam-squash-zone%2Fapp").write_text("oldchange\n")
+        answer_log(seat, "present(oldchange) ~ ::main", 'change_id ++ "\\n"', "oldchange\n")
+        answer_log(seat, "oldchange..zone/app", 'commit_id ++ "\\n"', "commit\n")
+        answer_log(seat, "@-", 'change_id ++ "\\n"', "oldchange\n")
+        rev = "oldchange"
+    else:
+        answer_log(seat, "main..zone/app", 'commit_id ++ "\\n"', "commit\n")
+        seat.answers[("new", "main", "--no-edit", "-m", "squash zone/app")] = ("", "Created new commit trial description\n")
+        rev = "trial"
+    answer_log(seat, rev, 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"',
+               "fullchange commit123 " + ("conflicted" if conflicted else "clean") + "\n")
+    assert invoke(cl.cmd_squash, seat.team, {"zone": "app", "message": None}) == (2 if conflicted else 0)
+    assert capsys.readouterr() == (f"{'rework' if out else 'squash'} fullchange commit123{' conflicted' if conflicted else ''}\n", "")
+    assert (("squash", "--from", "oldchange..zone/app" if out else "main..zone/app", "--into", rev, "-u"), str(folder)) in [(a, c) for a, c, _, _ in seat.calls]
+    check_calls(seat)
+
+
+def test_squash_replaces_published_record_with_new_squash(seat, capsys):
+    folder = zone_folder(seat)
+    state = seat.team.repo / ".jj" / "codeteam-squash-zone%2Fapp"
+    state.write_text("oldchange\n")
+    answer_log(seat, "present(oldchange) ~ ::main", 'change_id ++ "\\n"', "")
+    answer_log(seat, "main..zone/app", 'commit_id ++ "\\n"', "commit\n")
+    seat.answers[("new", "main", "--no-edit", "-m", "squash zone/app")] = ("", "Created new commit trial description\n")
+    answer_log(seat, "trial", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"',
+               "fullchange commit123 clean\n")
+
+    assert invoke(cl.cmd_squash, seat.team, {"zone": "app", "message": None}) == 0
+    assert capsys.readouterr() == ("squash fullchange commit123\n", "")
+    commands = [(a, c) for a, c, _, _ in seat.calls]
+    assert (("log", "--no-graph", "-r", "present(oldchange) ~ ::main", "-T", 'change_id ++ "\\n"'), str(folder)) in commands
+    assert (("new", "main", "--no-edit", "-m", "squash zone/app"), str(folder)) in commands
+    assert (("squash", "--from", "main..zone/app", "--into", "trial", "-u"), str(folder)) in commands
+    assert not any(a[:3] == ("squash", "--from", "oldchange..zone/app") for a, _, _, _ in seat.calls)
+    assert state.read_text() == "fullchange\n"
+    check_calls(seat)
+
+
+def test_show_whole_outputs_diff(seat, capsys):
+    seat.answers[("show", "X")] = ("diff line\n", "")
+    assert invoke(cl.cmd_show, seat.team, {"change": "X", "since_approval": False}) == 0
+    assert capsys.readouterr() == ("diff line\n", "")
+    assert (("show", "X"), str(seat.team.repo)) in [(a, c) for a, c, _, _ in seat.calls]
+    check_calls(seat)
+
+
+def test_show_since_approval_uses_recorded_commit(seat, capsys):
+    resolve(seat)
+    approval(seat)
+    seat.answers[("interdiff", "--from", "oldcommit", "--to", "X")] = ("review diff\n", "")
+    assert invoke(cl.cmd_show, seat.team, {"change": "X", "since_approval": True}) == 0
+    assert capsys.readouterr() == ("review diff\n", "")
+    assert (("interdiff", "--from", "oldcommit", "--to", "X"), str(seat.team.repo)) in [(a, c) for a, c, _, _ in seat.calls]
+    check_calls(seat)
+
+
+def test_show_since_approval_without_record_refuses(seat, capsys):
+    resolve(seat)
+    assert invoke(cl.cmd_show, seat.team, {"change": "X", "since_approval": True}) == 5
+    assert capsys.readouterr() == ("", "show X: no approval recorded\n")
+    check_calls(seat)
+
+
+def test_approve_matching_commit_records_review(seat, capsys):
+    resolve(seat)
+    assert invoke(cl.cmd_approve, seat.team, {"change": "X", "commit": "currentcommit"}) == 0
+    assert capsys.readouterr() == ("approved fullchange currentcommit\n", "")
+    rec = json.loads((seat.team.dir / "approvals" / "fullchange.json").read_text())
+    assert {k: rec[k] for k in ("change_id", "commit_id", "how", "previous")} == {"change_id": "fullchange", "commit_id": "currentcommit", "how": "review", "previous": None}
+    assert rec["approved"]
+    check_calls(seat)
+
+
+def test_approve_mismatched_commit_refuses(seat, capsys):
+    resolve(seat)
+    assert invoke(cl.cmd_approve, seat.team, {"change": "X", "commit": "wrong"}) == 5
+    assert capsys.readouterr() == ("", "approve X: it is at currentcommit, not wrong; review it again\n")
+    assert not (seat.team.dir / "approvals" / "fullchange.json").exists()
+    check_calls(seat)
+
+
+def test_approve_rerecords_empty_interdiff(seat, capsys):
+    resolve(seat)
+    path = approval(seat)
+    assert invoke(cl.cmd_approve, seat.team, {"change": "X", "commit": None}) == 0
+    assert capsys.readouterr() == ("re-recorded fullchange currentcommit (no change since oldcommit)\n", "")
+    rec = json.loads(path.read_text())
+    assert {k: rec[k] for k in ("change_id", "commit_id", "how", "previous")} == {"change_id": "fullchange", "commit_id": "currentcommit", "how": "re-record", "previous": "oldcommit"}
+    assert rec["approved"]
+    assert (("interdiff", "--from", "oldcommit", "--to", "fullchange"), str(seat.team.repo)) in [(a, c) for a, c, _, _ in seat.calls]
+    check_calls(seat)
+
+
+def test_approve_refuses_nonempty_interdiff_without_writing(seat, capsys):
+    resolve(seat)
+    path = approval(seat)
+    before = path.read_bytes()
+    seat.answers[("interdiff", "--from", "oldcommit", "--to", "fullchange")] = ("changed\n", "")
+    assert invoke(cl.cmd_approve, seat.team, {"change": "X", "commit": None}) == 3
+    assert capsys.readouterr() == ("", "approve X: changed since its approval at oldcommit; review show --since-approval, then approve X currentcommit\n")
+    assert path.read_bytes() == before
+    check_calls(seat)
+
+
+def test_approve_unchanged_commit_does_not_write(seat, capsys):
+    resolve(seat)
+    path = approval(seat, "currentcommit")
+    before = path.read_bytes()
+    assert invoke(cl.cmd_approve, seat.team, {"change": "X", "commit": None}) == 0
+    assert capsys.readouterr() == ("approved fullchange currentcommit (unchanged)\n", "")
+    assert path.read_bytes() == before
+    assert not any(a[0] == "interdiff" for a, _, _, _ in seat.calls)
+    check_calls(seat)
+
+
+def test_approve_without_record_refuses(seat, capsys):
+    resolve(seat)
+    assert invoke(cl.cmd_approve, seat.team, {"change": "X", "commit": None}) == 5
+    assert capsys.readouterr() == ("", "approve X: no approval recorded; review it and approve X <commit>\n")
+    check_calls(seat)
+
+
+@pytest.mark.parametrize("conflicted", [False, True])
+def test_would_merge_abandons_trial_without_moving_bookmark(seat, capsys, conflicted):
+    seat.answers[("new", "integration", "X", "--no-edit", "-m", "would-merge check X")] = ("", "Created new commit trial description\n")
+    answer_log(seat, "trial", 'if(conflict, "conflicted", "clean") ++ "\\n"', "conflicted\n" if conflicted else "clean\n")
+    seat.answers[("resolve", "--list", "-r", "trial")] = ("app/a.txt  2-sided conflict\n", "")
+    assert invoke(cl.cmd_would_merge, seat.team, {"change": "X"}) == (2 if conflicted else 0)
+    assert capsys.readouterr() == ("would-merge X: conflicted\n  app/a.txt\n" if conflicted else "would-merge X: clean\n", "")
+    commands = [(a, c) for a, c, _, _ in seat.calls]
+    assert (("new", "integration", "X", "--no-edit", "-m", "would-merge check X"), str(seat.team.repo)) in commands
+    assert (("abandon", "trial"), str(seat.team.repo)) in commands
+    assert not any(a[:2] == ("bookmark", "move") or a[:2] == ("bookmark", "set") for a, _, _, _ in seat.calls)
+    check_calls(seat)
+
+
+def test_would_merge_reports_jj_failure(seat, capsys):
+    args = ("new", "integration", "X", "--no-edit", "-m", "would-merge check X")
+    seat.failures[args] = 7
+    seat.answers[args] = ("", "fixture failure\n")
+    assert invoke(cl.cmd_would_merge, seat.team, {"change": "X"}) == 1
+    assert capsys.readouterr() == ("", "would-merge X: jj new integration exited 7: fixture failure\n")
+    assert not any(a[0] == "abandon" for a, _, _, _ in seat.calls)
+    check_calls(seat)
+
+
+def test_main_dispatches_would_merge(seat, capsys):
+    seat.answers[("new", "integration", "X", "--no-edit", "-m", "would-merge check X")] = ("", "Created new commit trial description\n")
+    answer_log(seat, "trial", 'if(conflict, "conflicted", "clean") ++ "\\n"', "clean\n")
+    try:
+        result = cl.main([str(seat.manifest), "would-merge", "X"])
+    except SystemExit as exc:
+        result = exc.code
+    assert result in (None, 0)
+    assert capsys.readouterr() == ("would-merge X: clean\n", "")
+    check_calls(seat)
