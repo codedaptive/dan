@@ -147,7 +147,7 @@ class MergeCheck:
 
 # One line of `jj resolve --list`: the path, then "<n>-sided conflict" (trial 2, jj-trial-2.log:242-243).
 _CONFLICT_LINE = re.compile(r"^(.+?)\s+\d+-sided conflict")
-# `jj new --no-edit` names the commit it made only on stderr (jj-trial-2.log:326, :536).
+# `jj new --no-edit` names the commit it made only on stderr (jj-trial-2.log:326-327, :535-536).
 _CREATED = re.compile(r"^Created new commit (\S+)\s", re.MULTILINE)
 _LIST_COMMITS = 'commit_id ++ "\\n"'
 
@@ -159,7 +159,7 @@ def _zone_file(repo, prefix, zone, suffix=""):
 
 @contextmanager
 def zit_lock(repo, zone, *, lock=None):
-    """Hold the zone's ZIT lock: its ZIT runs, join and squash never overlap (SPEC v5.5 §5.1, §6.2)."""
+    """Hold the zone's ZIT lock: join and squash take it, so they never overlap each other, and wait while the coordinator holds it for the zone's ZITs (SPEC v5.5 §5.1, §6.2)."""
     if not zone:
         raise ValueError("a zone name is required")
     _jj_dir(repo)
@@ -192,7 +192,7 @@ def _created(result):
 
 
 def join(repo, request_folder, request, zone, *, config, run=None, lock=None) -> JoinResult:
-    """Bring a request's commits onto its zone: rebase if the zone moved, then move the zone bookmark (SPEC v5.5 §5.2)."""
+    """Bring a request's commits onto its zone: rebase if the zone moved, else move the zone bookmark (SPEC v5.5 §5.2, §5.3)."""
     if not request:
         raise ValueError("a request revision is required")
     if not zone:
@@ -226,7 +226,7 @@ def _refuse_squash_out(state, zone_folder, origin, zone, config, run):
 def _make_squash(zone_folder, origin, zone, message, config, run):
     squash_id = _created(_jj(["new", origin, "--no-edit", "-m", message], zone_folder, config, run))
     try:
-        # -u keeps the squash's own message; without it jj opens the editor and fails (jj-trial-2.log:336-341).
+        # -u keeps the squash's own message; without it jj opens the editor and fails (jj-trial-2.log:330-336).
         _jj(["squash", "--from", f"{origin}..{zone}", "--into", squash_id, "-u"], zone_folder, config, run)
     except JjError:
         _jj(["abandon", squash_id], zone_folder, config, run)

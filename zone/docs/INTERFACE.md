@@ -137,8 +137,8 @@ importing it runs no command.
 - `zit_lock(repo, zone, *, lock=None)`: a context manager holding the zone's integration-test lock, a blocking
   exclusive `fcntl.flock` on `<repo>/.jj/codeteam-zit-<zone>.lock`, the zone name percent-encoded
   (`urllib.parse.quote(zone, safe="")`, so `team/zone-a` gives `codeteam-zit-team%2Fzone-a.lock`). The coordinator
-  holds it while the zone's integration tests run (G4); `join` and `squash` take it, so neither runs meanwhile or
-  at the same time as the other. Empty `zone` raises `ValueError("a zone name is required")`; `repo/.jj` not a
+  holds it while the zone's integration tests run (G4); `join` and `squash` take it, so they wait while the
+  coordinator holds it and never run at the same time as each other. Empty `zone` raises `ValueError("a zone name is required")`; `repo/.jj` not a
   folder raises `JjError("no jj repository at <repo>")`. `lock` replaces the flock as in the add functions. Runs no
   jj command.
 - `JoinResult(status, conflicts)`, `Squash(change_id, commit_id, conflicted)`, `MergeCheck(clean, paths)`: frozen
@@ -160,7 +160,8 @@ importing it runs no command.
 - `squash(repo, zone_folder, origin, zone, message, *, config, run=None, lock=None) -> Squash`: Stage 4's squash
   with S-2 (team/settled.md). Runs `require_version` in `zone_folder`, then under `zit_lock(repo, zone)`, every
   command in `zone_folder`: refuses with `JjError("zone <zone> already has a squash out: <change id>")` when the
-  change ID recorded in `<repo>/.jj/codeteam-squash-<zone>` is still outside origin
+  change ID recorded in `<repo>/.jj/codeteam-squash-<zone>` (the zone name percent-encoded as for the lock) is
+  still outside origin
   (`log --no-graph -r 'present(<id>) ~ ::<origin>' -T 'change_id ++ "\n"'` lists it); refuses with
   `JjError("zone <zone> has nothing to squash since <origin>")` when `<origin>..<zone>` is empty; then
   `new <origin> --no-edit -m <message>` (the new change ID read from jj's `Created new commit <change> ...` line),
