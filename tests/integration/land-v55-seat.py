@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -406,3 +407,7 @@ def test_main_dispatches_would_merge(seat, capsys):
     assert result in (None, 0)
     assert capsys.readouterr() == ("would-merge X: clean\n", "")
     check_calls(seat)
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

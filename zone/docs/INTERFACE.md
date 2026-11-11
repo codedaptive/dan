@@ -51,6 +51,15 @@ The guard (`zone-guard.py`) builds its `Walls` through `load_walls` and passes `
 (staging a folder that holds the zone or its docs is fine) treats `docs`, each `OWNED_DOC_DIRS` folder and their
 parents (`docs/_public`, `docs/internal`) alike.
 
+The lane's own copies, as the guard knows them, are its standing worktree folder (`workcrews/<lane>/`),
+`wo/<lane>/<name>` request trees, `zwt/<lane>` (the v5.5 zone folder) and `.claude/worktrees/` trees under the team
+folder; another lane's `zwt/` or `wo/` folder, a look-alike (`zwt/<lane>X`) and a file directly in `zwt/` are outside.
+For a zoned or walled lane, the lead's jj commands (`diff`, `log`, `status`/`st`, `commit`/`ci`, `absorb`, `resolve`)
+are refused when the folder jj acts on (the last `-R`/`--repository` value, resolved against the working folder, else
+the working folder) is under `~/devlop` or `~/dev_docs` and not one of those copies; a folder that cannot be known
+(a variable in `-R`, or an unknown working folder) passes. The rest of jj is not checked, and an unwalled whole-repo
+lane's jj is not checked.
+
 For an unwalled whole-repo lane (zone `"."`, no other lane's area in team.json) the pretool hook also runs when the
 manifest's top-level `orchestrator_owns` is non-empty, and for that lane it refuses two kinds of change to a path
 `walls.orchestrator_owned` matches, inside the lane's own worktrees under `~/devlop` or `~/dev_docs` (the folders the guard guards for every lane).
