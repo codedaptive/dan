@@ -1,4 +1,5 @@
 """The opt-in v5.5 landing and publication contract."""
+import fcntl
 import importlib.machinery
 import importlib.util
 import json
@@ -67,6 +68,7 @@ def approve(ctx, commit="currentcommit", change="fullchange"):
 
 def squash(ctx, zone="app", change="fullchange"):
     (ctx.team.repo / ".jj" / f"codeteam-squash-zone%2F{zone}").write_text(change + "\n")
+    ctx.answers[("log", "--no-graph", "-r", f"present({change}) ~ ::main", "-T", 'change_id ++ "\\n"')] = change + "\n"
 
 
 def pending(ctx, changed=None):
@@ -130,6 +132,7 @@ def test_existing_landing_refuses_another(landing, capsys):
 
 
 def test_missing_approval_refuses(landing, capsys):
+    squash(landing)
     assert invoke(landing, "land-change", "X") == 5
     assert capsys.readouterr() == ("", "land-change X: no approval recorded\n")
 
@@ -145,6 +148,7 @@ def test_unchanged_approval_is_rerecorded(landing, monkeypatch, capsys):
 
 
 def test_changed_approval_refuses(landing, capsys):
+    squash(landing)
     approve(landing, "oldcommit")
     landing.answers[("interdiff", "--from", "oldcommit", "--to", "fullchange")] = "changed\n"
     assert invoke(landing, "land-change", "X") == 3
@@ -347,6 +351,89 @@ def test_failed_move_tells_orchestrator_and_is_not_retried(landing, monkeypatch,
     assert capsys.readouterr() == ("published fullchange to main at targetcommit\nzone/web: failed: jj rebase exited 1: boom\n", "")
     landing.team.notify.assert_called_once_with("orc", "NOTE", "move of zone/web failed: jj rebase exited 1: boom")
     assert not (landing.team.dir / "v55-moves.json").exists()
+
+
+def test_land_change_refuses_busy_zit_lock_without_moving(landing, monkeypatch, capsys):
+    squash(landing)
+    approve(landing)
+    land = Mock(return_value=jj.Landing(True, "mergecommit", (), ()))
+    monkeypatch.setattr(jj, "land", land)
+    lock = landing.team.repo / ".jj" / "codeteam-zit-zone%2Fapp.lock"
+    with lock.open("a") as handle:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        result = invoke(landing, "land-change", "X")
+    assert result == 3
+    assert capsys.readouterr() == ("", "land-change X: zone/app holds its ZIT lock (zone tests, a join or a squash running); land it again later\n")
+    land.assert_not_called()
+    assert not any(args and args[0] in ("new", "bookmark", "abandon") for args, _ in landing.calls)
+
+
+def test_land_change_ignores_squash_no_longer_out_and_missing_folder(landing, monkeypatch, capsys):
+    approve(landing)
+    squash(landing)
+    landing.answers[("log", "--no-graph", "-r", "present(fullchange) ~ ::main", "-T", 'change_id ++ "\\n"')] = ""
+    missing = landing.team.root / "zwt" / "web"
+    missing.rmdir()
+    land = Mock(return_value=jj.Landing(True, "mergecommit", (), ()))
+    monkeypatch.setattr(jj, "land", land)
+    assert invoke(landing, "land-change", "X") == 5
+    assert capsys.readouterr() == ("", "land-change X: no zone's squash record holds fullchange\n")
+    land.assert_not_called()
+    assert all(cwd != str(missing) for _, cwd in landing.calls)
+
+
+@pytest.mark.parametrize("command", ["land-change", "approve"])
+def test_empty_revision_reports_library_resolution_error(landing, capsys, command):
+    landing.answers[("log", "--no-graph", "-r", "X", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"')] = ""
+    assert invoke(landing, command, "X") == 1
+    assert capsys.readouterr() == ("", f"{command} X: cannot resolve X to one change: ''\n")
+
+
+def test_unknown_revision_reports_jj_error(landing, monkeypatch, capsys):
+    fake = jj.subprocess.run
+
+    def unknown(argv, **kwargs):
+        if tuple(argv[3:6]) == ("log", "--no-graph", "-r"):
+            return SimpleNamespace(returncode=1, stdout="", stderr='Error: Revision "X" doesn\'t exist\n')
+        return fake(argv, **kwargs)
+
+    monkeypatch.setattr(jj.subprocess, "run", unknown)
+    assert invoke(landing, "land-change", "X") == 1
+    assert capsys.readouterr() == ("", 'land-change X: jj log --no-graph exited 1: Error: Revision "X" doesn\'t exist\n')
+
+
+def test_failed_post_publish_moves_are_recorded_and_retried(landing, monkeypatch, capsys):
+    path = pending(landing, [])
+    publish_fake(monkeypatch)
+    moves = Mock(side_effect=[jj.JjError("move broke"), {
+        "zone/app": jj.ZoneMove("moved", {}, None, None, None),
+        "zone/web": jj.ZoneMove("moved", {}, None, None, None),
+    }])
+    monkeypatch.setattr(jj, "move_zones", moves)
+    monkeypatch.setattr(cl, "prune_queue", Mock())
+    assert invoke(landing, "land-verdict", "X", "pass") == 1
+    assert capsys.readouterr() == ("published fullchange to main at targetcommit\n", "land-verdict X: moves after the publish failed: move broke; every zone is retried at the next queue-run pass\n")
+    assert refs(landing)["refs/heads/main"] == "targetcommit"
+    row = json.loads((landing.team.dir / "v55-published.jsonl").read_text())
+    assert {k: row[k] for k in ("commit", "change_id", "zone")} == {"commit": "targetcommit", "change_id": "fullchange", "zone": "app"}
+    assert not path.exists()
+    moves_path = landing.team.dir / "v55-moves.json"
+    recorded = json.loads(moves_path.read_text())
+    assert set(recorded) == {"app", "web"}
+    assert all(isinstance(status, str) and status for status in recorded.values())
+    monkeypatch.setattr(cl, "positions_hold", lambda team: False)
+    cl.advance_queue(landing.team)
+    assert moves.call_count == 2
+    assert moves.call_args.args[2] == {"zone/app": landing.team.root / "zwt" / "app", "zone/web": landing.team.root / "zwt" / "web"}
+    assert not moves_path.exists()
+
+
+def test_zit_checks_version_before_new_in_zone_folder(landing, monkeypatch, capsys):
+    monkeypatch.setattr(cl, "zit_passes", lambda team, folder, zone: True)
+    assert invoke(landing, "zit", "app") == 0
+    assert capsys.readouterr() == ("zit app: PASS\n", "")
+    assert landing.calls == [(("--version",), str(landing.team.root / "zwt" / "app")),
+                             (("new", "zone/app"), str(landing.team.root / "zwt" / "app"))]
 
 
 if __name__ == "__main__":

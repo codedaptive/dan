@@ -26,7 +26,8 @@ admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, wh
                                              COMMIT, re-record it when nothing changed since (exit 3: changed)
   codeteam-land MANIFEST would-merge CHANGE      [land] v55: try CHANGE onto integration and report its conflicts
   codeteam-land MANIFEST land-change CHANGE      [land] v55: land the approved CHANGE on integration and list what it
-                                             changes (exit 2: conflicted, back to its zone; 3: changed since approved)
+                                             changes (exit 2: conflicted, back to its zone; 3: changed since approved
+                                             or its zone's ZIT lock held)
   codeteam-land MANIFEST land-verdict CHANGE pass|fail [--failure TEXT ...]   [land] v55: the landed CHANGE's verdict:
                                              fail resets integration and sends it back to its zone; pass publishes
                                              it to base and moves every zone onto it (exit 3: publish refused)
@@ -76,7 +77,7 @@ import tomllib
 from pathlib import Path
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 from functools import cache
 from itertools import count
 
@@ -99,7 +100,7 @@ NOT_MOVED = "not moved to v5.4: run migrate-v54"
 POSITIONS_FILE = "v55-positions.json"
 STOPPED_FILE = "v55-stopped.json"
 # The landing that waits for its verdict, the log of published squashes, and the zones whose move after a publish was
-# put off; the integration folder sits in the team folder (SPEC v5.5 §3).
+# put off or raised; the integration folder sits in the team folder (SPEC v5.5 §3).
 LANDING_FILE = "v55-landing.json"
 PUBLISHED_FILE = "v55-published.jsonl"
 MOVES_FILE = "v55-moves.json"
@@ -902,7 +903,7 @@ def cmd_zit(team, a):
     cfg = jj_config(team)
     key = f"zone/{a.zone}"
     with jj_failures(f"zit {a.zone}"), codeteam_jj.zit_lock(team.repo, key):
-        codeteam_jj._jj(["new", key], folder, cfg, None)
+        codeteam_jj.put_folder_on(folder, key, config=cfg)
         if not zit_passes(team, folder, a.zone):
             print(f"zit {a.zone}: FAIL")
             sys.exit(GATE)
@@ -946,9 +947,9 @@ def cmd_squash(team, a):
     key = f"zone/{a.zone}"
     origin = team.m.get("base", "main")
     # The choice and the act share one hold of the ZIT lock; its flock is not re-entrant, so the library's own
-    # squash and rework are told not to take it again.
+    # squash and rework are told not to take it again (squash_out takes no lock).
     with jj_failures(f"squash {a.zone}"), codeteam_jj.zit_lock(team.repo, key):
-        if squash_out(team, folder, origin, key, cfg):
+        if codeteam_jj.squash_out(team.repo, folder, origin, key, config=cfg):
             verb, made = "rework", codeteam_jj.rework(team.repo, folder, origin, key, config=cfg,
                                                       lock=lambda path: nullcontext())
         else:
@@ -957,23 +958,6 @@ def cmd_squash(team, a):
     print(f"{verb} {made.change_id} {made.commit_id}{' conflicted' if made.conflicted else ''}")
     if made.conflicted:
         sys.exit(CONFLICT)
-
-
-def squash_out(team: Team, folder: Path, origin: str, key: str, cfg: Path) -> bool:
-    """Whether the zone's recorded squash is still out: it exists and origin lacks it (settled S-2, the library's rule)."""
-    recorded = codeteam_jj._recorded(codeteam_jj._zone_file(team.repo, codeteam_jj.SQUASH_PREFIX, key))
-    return bool(recorded) and bool(
-        codeteam_jj._log(folder, f"present({recorded}) ~ ::{origin}", 'change_id ++ "\\n"', cfg, None).strip())
-
-
-def resolve_change(team: Team, change: str, cfg: Path, command: str) -> tuple[str, str]:
-    """A revision's full change ID and its current commit ID; refuses a revision naming no change or several."""
-    output = codeteam_jj._log(team.repo, change, 'change_id ++ " " ++ commit_id ++ "\\n"', cfg, None)
-    lines = output.splitlines()
-    fields = lines[0].split() if len(lines) == 1 else []
-    if len(fields) != 2:
-        die(f"{command} {change}: cannot resolve it to one change: {output.strip()!r}", 1)
-    return fields[0], fields[1]
 
 
 def approved_commit(team: Team, change_id: str) -> str | None:
@@ -996,7 +980,7 @@ def cmd_show(team, a):
     with jj_failures(f"show {a.change}"):
         approved = None
         if a.since_approval:
-            approved = approved_commit(team, resolve_change(team, a.change, cfg, "show")[0])
+            approved = approved_commit(team, codeteam_jj.resolve_revision(team.repo, a.change, config=cfg)[0])
             if approved is None:
                 die(f"show {a.change}: no approval recorded")
         sys.stdout.write(codeteam_jj.show(team.repo, a.change, config=cfg, approved=approved))
@@ -1009,7 +993,7 @@ def cmd_approve(team, a):
     require_v55("approve", team)
     cfg = jj_config(team)
     with jj_failures(f"approve {a.change}"):
-        change_id, current = resolve_change(team, a.change, cfg, "approve")
+        change_id, current = codeteam_jj.resolve_revision(team.repo, a.change, config=cfg)
         previous = approved_commit(team, change_id)
         if a.commit is None:
             rerecord_approval(team, a.change, change_id, current, previous, cfg)
@@ -1056,7 +1040,8 @@ def cmd_would_merge(team, a):
 # land-change lands an approved squash on integration in the team's integration folder (SPEC v5.5 §8.1, G6) and lists
 # what it changed for Nagatha's checks; land-verdict takes her verdict (§8.3, G7): fail puts integration back on base,
 # pass publishes the base (§8.4, G8), tells the zones it reaches and moves every zone onto it (§9). One landing at a
-# time: it waits in LANDING_FILE for its verdict, and both commands hold the queue's lock.
+# time: it waits in LANDING_FILE for its verdict, and both commands hold the queue's lock. A zone's squash out is the
+# library's squash_out, asked in the zone's folder; land-change also holds the zone's ZIT lock while it lands.
 
 def integration_folder(team: Team, cfg: Path) -> Path:
     """The team's full jj folder on the integration bookmark, made on first use."""
@@ -1068,14 +1053,29 @@ def integration_folder(team: Team, cfg: Path) -> Path:
     return folder
 
 
-def squash_record(team: Team, key: str) -> str:
-    """The change ID in the S-2 squash record of the zone keyed zone/<zone>, or "" when it has none."""
-    return codeteam_jj._recorded(codeteam_jj._zone_file(team.repo, codeteam_jj.SQUASH_PREFIX, key))
+def zone_squash(team: Team, zone: str, cfg: Path) -> str | None:
+    """The change ID of the zone's squash out onto base (settled S-2), or None; asked in the zone's folder, which must
+    exist."""
+    return codeteam_jj.squash_out(team.repo, team.root / "zwt" / zone, team.m.get("base", "main"), f"zone/{zone}",
+                                  config=cfg)
+
+
+@contextmanager
+def try_exclusive(path: Path) -> Iterator[None]:
+    """flock the path without waiting: BlockingIOError while another holder has it. Closing the file releases it."""
+    with open(path, "a") as handle:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
 
 
 def cmd_land_change(team, a):
     """G6: land the approved change on integration. Exit 0 landed (its change list printed), 2 conflicted (the squash
-    goes back to its zone), 3 changed since its approval, 5 refused."""
+    goes back to its zone), 3 changed since its approval or its zone's ZIT lock is held, 5 refused.
+
+    The zone is the one whose squash out is the change. Its ZIT lock is held, taken without waiting, from a second
+    look at that squash through the approval check and the land, so no join, squash or rework changes the squash
+    between its approval and its landing. A held lock refuses rather than waits: waiting would hold the queue's lock
+    for as long as the zone's tests run."""
     require_v55("land-change", team)
     with Lock(team):
         cfg = jj_config(team)
@@ -1089,14 +1089,13 @@ def cmd_land_change(team, a):
             die(f"land-change {a.change}: {change_id} is landed and waits for its verdict: land-verdict {change_id} "
                 "pass|fail")
         with jj_failures(f"land-change {a.change}"):
-            change_id, current = resolve_change(team, a.change, cfg, "land-change")
-            check_landing_approval(team, a.change, change_id, current, cfg)
-            zone = next((z for z in team.zones if squash_record(team, f"zone/{z}") == change_id), None)
+            change_id, current = codeteam_jj.resolve_revision(team.repo, a.change, config=cfg)
+            # Only zones with a folder are asked: squash_out runs jj in the zone's folder.
+            zone = next((z for z in team.zones
+                         if (team.root / "zwt" / z).is_dir() and zone_squash(team, z, cfg) == change_id), None)
             if zone is None:
                 die(f"land-change {a.change}: no zone's squash record holds {change_id}")
-            folder = integration_folder(team, cfg)
-            landing = codeteam_jj.land(team.repo, folder, team.integration, change_id, f"land {change_id} (zone/{zone})",
-                                       config=cfg)
+            folder, landing = land_under_zit_lock(team, a.change, change_id, current, zone, cfg)
         if not landing.landed:
             refuse_conflicted_landing(team, change_id, zone, landing)
         record_positions(team, {f"refs/heads/{team.integration}": landing.position}, "land-change")
@@ -1107,6 +1106,25 @@ def cmd_land_change(team, a):
         save_record(waiting, {"change_id": change_id, "commit": current, "zone": zone, "position": landing.position,
                               "base": base, "changed": landing_list(team, folder, base, landing.position),
                               "time": now()})
+
+
+def land_under_zit_lock(team: Team, change: str, change_id: str, current: str, zone: str,
+                        cfg: Path) -> tuple[Path, codeteam_jj.Landing]:
+    """Under the zone's ZIT lock, taken without waiting (exit 3 when held): the squash is still the zone's squash out,
+    its approval holds, and it lands in the integration folder. Returns the folder and the library's Landing."""
+    key = f"zone/{zone}"
+    with ExitStack() as held:
+        try:
+            held.enter_context(codeteam_jj.zit_lock(team.repo, key, lock=try_exclusive))
+        except BlockingIOError:
+            die(f"land-change {change}: {key} holds its ZIT lock (zone tests, a join or a squash running); land it "
+                "again later", GATE)
+        if zone_squash(team, zone, cfg) != change_id:
+            die(f"land-change {change}: no zone's squash record holds {change_id}")
+        check_landing_approval(team, change, change_id, current, cfg)
+        folder = integration_folder(team, cfg)
+        return folder, codeteam_jj.land(team.repo, folder, team.integration, change_id, f"land {change_id} ({key})",
+                                        config=cfg)
 
 
 def check_landing_approval(team: Team, change: str, change_id: str, current: str, cfg: Path) -> None:
@@ -1180,13 +1198,14 @@ def cmd_land_verdict(team, a):
         if a.verdict == "fail" and not a.failure:
             die(f'land-verdict {a.change} fail: give the failures with --failure "<file:line what>"', CONFLICT)
         with jj_failures(f"land-verdict {a.change}"):
-            if a.change != rec["change_id"] and resolve_change(team, a.change, cfg, "land-verdict")[0] != rec["change_id"]:
+            if (a.change != rec["change_id"]
+                    and codeteam_jj.resolve_revision(team.repo, a.change, config=cfg)[0] != rec["change_id"]):
                 die(f"land-verdict {a.change}: {a.change} is not the change waiting ({rec['change_id']})")
             folder = integration_folder(team, cfg)
             if a.verdict == "fail":
                 fail_landing(team, rec, folder, a.failure, cfg)
             else:
-                publish_landing(team, rec, folder, cfg)
+                publish_landing(team, a.change, rec, folder, cfg)
 
 
 def reset_landing(team: Team, rec: dict, folder: Path, cfg: Path) -> str:
@@ -1205,9 +1224,10 @@ def fail_landing(team: Team, rec: dict, folder: Path, failures: list[str], cfg: 
     print(f"failed {rec['change_id']}: integration back on {rec['base']} at {position}; back to zone/{rec['zone']}")
 
 
-def publish_landing(team: Team, rec: dict, folder: Path, cfg: Path) -> None:
+def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path) -> None:
     """G8: move base to integration only if base is still where this tool recorded it; refused, integration is reset
-    and the change lands again from G6 (exit 3). Published, §9 follows."""
+    and the change lands again from G6 (exit 3). Published, §9 follows. The publish stands when the zone moves raise:
+    every zone with a folder is kept in MOVES_FILE for the next queue-run pass, exit 1."""
     base = team.m.get("base", "main")
     base_ref = f"refs/heads/{base}"
     expected = (recorded_positions(team.dir / POSITIONS_FILE) or {}).get(base_ref)
@@ -1228,15 +1248,23 @@ def publish_landing(team: Team, rec: dict, folder: Path, cfg: Path) -> None:
             team.notify(f"Coord-{zone}", "NOTE",
                         f"{rec['change_id']} from zone/{rec['zone']} is on {base} at {target}: it changes your code or "
                         f"code you call: {', '.join(rec['changed'])}")
-    move_zones_onto(team, base, list(team.zones), cfg)
+    try:
+        move_zones_onto(team, base, list(team.zones), cfg)
+    except (codeteam_jj.JjError, ValueError, OSError) as e:
+        save_record(team.dir / MOVES_FILE,
+                    {z: "failed-after-publish" for z in team.zones if (team.root / "zwt" / z).is_dir()})
+        die(f"land-verdict {change}: moves after the publish failed: {e}; every zone is retried at the next queue-run "
+            "pass", 1)
 
 
 def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path) -> None:
     """§9.2-9.3: move each of these zones that has a folder onto base and act on each result. Zones the library puts
-    off (a held ZIT lock, a request folder on the work) are kept in MOVES_FILE for the next queue-run pass."""
+    off (a held ZIT lock, a request folder on the work) are kept in MOVES_FILE for the next queue-run pass. Each
+    zone's squash out and its approval are read before the moves."""
     folders = {f"zone/{z}": team.root / "zwt" / z for z in zones if (team.root / "zwt" / z).is_dir()}
-    approved = {key: commit for key in folders
-                if (change_id := squash_record(team, key)) and (commit := approved_commit(team, change_id))}
+    squashes = {key: change_id for key, folder in folders.items()
+                if (change_id := codeteam_jj.squash_out(team.repo, folder, base, key, config=cfg))}
+    approved = {key: commit for key, change_id in squashes.items() if (commit := approved_commit(team, change_id))}
     later = {}
     for key, move in codeteam_jj.move_zones(team.repo, base, folders, config=cfg, approved=approved).items():
         if move.status in ("later", "requests"):
@@ -1247,7 +1275,7 @@ def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path) -> None:
             team.notify(team.c("orchestrator", "orc"), "NOTE", f"move of {key} failed: {move.error}")
         else:
             print(f"{key}: {move.status}")
-            report_moved_zone(team, key, move, base)
+            report_moved_zone(team, key, move, base, squashes.get(key))
     path = team.dir / MOVES_FILE
     if later:
         save_record(path, later)
@@ -1255,14 +1283,14 @@ def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path) -> None:
         path.unlink(missing_ok=True)
 
 
-def report_moved_zone(team: Team, key: str, move: codeteam_jj.ZoneMove, base: str) -> None:
-    """A moved zone's conflicts go to its coordinator; its squash out keeps its approval when unchanged (settled S-3)
-    and goes to Kong when changed. A pending squash (not approved yet) needs nothing."""
+def report_moved_zone(team: Team, key: str, move: codeteam_jj.ZoneMove, base: str, change_id: str | None) -> None:
+    """A moved zone's conflicts go to its coordinator; its squash out (change_id, read before the move) keeps its
+    approval when unchanged (settled S-3) and goes to Kong when changed. A pending squash (not approved yet) needs
+    nothing."""
     if move.squash == "conflicted" or move.conflicts:
         where = "; ".join(f"{commit} {', '.join(paths)}" for commit, paths in move.conflicts.items()) or move.squash_commit
         team.notify(f"Coord-{key.removeprefix('zone/')}", "REQUEST",
                     f"{key} has conflicts after the move onto {base}: {where}")
-    change_id = squash_record(team, key)
     if move.squash == "unchanged":
         save_approval(team, change_id, move.squash_commit, "re-record", approved_commit(team, change_id))
         print(f"re-recorded {change_id} {move.squash_commit} (moved, unchanged)")
@@ -1272,13 +1300,14 @@ def report_moved_zone(team: Team, key: str, move: codeteam_jj.ZoneMove, base: st
 
 
 def retry_zone_moves(team: Team) -> None:
-    """The zones a publish's moves put off, moved again onto base; called by each queue-run pass under the lock."""
+    """The zones a publish's moves put off, or every zone when those moves raised, moved again onto base; called by
+    each queue-run pass under the lock."""
     path = team.dir / MOVES_FILE
     if not team.v55 or not path.is_file():
         return
     try:
         move_zones_onto(team, team.m.get("base", "main"), list(json.loads(path.read_text())), jj_config(team))
-    except (codeteam_jj.JjError, ValueError) as e:
+    except (codeteam_jj.JjError, ValueError, OSError) as e:
         # The runner keeps going; the zones stay listed for the next pass.
         print(f"v55 zone moves not retried: {e}", file=sys.stderr)
 
