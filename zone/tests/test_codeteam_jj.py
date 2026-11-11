@@ -41,10 +41,11 @@ def jj():
 
 
 class FakeRunner:
-    def __init__(self, version="jj 0.47.1\n", fail_command=None, events=None):
+    def __init__(self, version="jj 0.47.1\n", fail_command=None, events=None, responses=None):
         self.version = version
         self.fail_command = fail_command
         self.events = events if events is not None else []
+        self.responses = responses if responses is not None else {}
 
     def __call__(self, argv, **kwargs):
         self.events.append(("run", list(argv), kwargs))
@@ -60,7 +61,10 @@ class FakeRunner:
         assert kwargs["stdin"] == subprocess.DEVNULL
         if argv[3:] == self.fail_command:
             return SimpleNamespace(returncode=7, stdout="", stderr="  operation failed \n")
-        return SimpleNamespace(returncode=0, stdout=self.version if argv[3:] == ["--version"] else "", stderr="")
+        if argv[3:] == ["--version"]:
+            return SimpleNamespace(returncode=0, stdout=self.version, stderr="")
+        code, stdout, stderr = self.responses.get(tuple(argv[3:]), (0, "", ""))
+        return SimpleNamespace(returncode=code, stdout=stdout, stderr=stderr)
 
 
 def fake_lock(events):
@@ -85,6 +89,8 @@ def test_constants(jj):
     assert jj.NO_EDITOR == ("--config", 'ui.editor="false"')
     assert jj.LOCK_NAME == "codeteam-folder-add.lock"
     assert issubclass(jj.JjError, Exception)
+    assert jj.ZIT_LOCK_PREFIX == "codeteam-zit-"
+    assert jj.SQUASH_PREFIX == "codeteam-squash-"
 
 
 @pytest.mark.parametrize("output,expected", [
@@ -425,3 +431,368 @@ def test_import_does_not_start_processes(monkeypatch):
     monkeypatch.setattr(subprocess, "Popen", fail)
     module = load_jj("codeteam_jj_import_test")
     assert module.JJ == "/opt/homebrew/bin/jj"
+
+
+@pytest.mark.parametrize("kind", ["zone", "request"])
+def test_add_folder_empty_name_refused_before_calls(jj, tmp_path, kind):
+    (tmp_path / ".jj").mkdir()
+    events = []
+    fake = FakeRunner(events=events)
+    with pytest.raises(ValueError, match="^a folder name is required$"):
+        if kind == "zone":
+            jj.add_zone_folder(tmp_path, tmp_path / "folder", "", "zone-a", ["src"], config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events))
+        else:
+            jj.add_request_folder(tmp_path, tmp_path / "zone", tmp_path / "folder", "", "zone-a", ["src"], config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events))
+    assert events == []
+
+
+def test_zit_lock_quoted_path_and_exit_on_exception(jj, tmp_path):
+    (tmp_path / ".jj").mkdir()
+    events = []
+    with pytest.raises(RuntimeError, match="^body$"):
+        with jj.zit_lock(tmp_path, "team/zone-a", lock=fake_lock(events)):
+            events.append("body")
+            raise RuntimeError("body")
+    assert events == [("enter", tmp_path / ".jj" / "codeteam-zit-team%2Fzone-a.lock"), "body", ("exit", tmp_path / ".jj" / "codeteam-zit-team%2Fzone-a.lock")]
+
+
+def test_zit_lock_default_exclusive_and_released(jj, tmp_path):
+    (tmp_path / ".jj").mkdir()
+    path = tmp_path / ".jj" / "codeteam-zit-team%2Fzone-a.lock"
+    with jj.zit_lock(tmp_path, "team/zone-a"):
+        with path.open("a") as other:
+            with pytest.raises(BlockingIOError):
+                fcntl.flock(other.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with path.open("a") as other:
+        fcntl.flock(other.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(other.fileno(), fcntl.LOCK_UN)
+
+
+@pytest.mark.parametrize("case", ["empty", "missing", "file"])
+def test_zit_lock_rejects_invalid_input(jj, tmp_path, case):
+    if case == "file":
+        (tmp_path / ".jj").touch()
+    events = []
+    error = ValueError if case == "empty" else jj.JjError
+    message = "a zone name is required" if case == "empty" else f"no jj repository at {tmp_path}"
+    with pytest.raises(error) as caught:
+        with jj.zit_lock(tmp_path, "" if case == "empty" else "zone-a", lock=fake_lock(events)):
+            events.append("body")
+    assert str(caught.value) == message
+    assert events == []
+
+
+def test_result_dataclasses_are_frozen_and_equal(jj):
+    from dataclasses import FrozenInstanceError
+    result = jj.JoinResult("conflicted", {"aaa111": ("a.py",)})
+    assert result == jj.JoinResult(status="conflicted", conflicts={"aaa111": ("a.py",)})
+    assert jj.Squash("change", "commit", True) == jj.Squash(change_id="change", commit_id="commit", conflicted=True)
+    assert jj.MergeCheck(False, ("a.py",)) == jj.MergeCheck(clean=False, paths=("a.py",))
+    with pytest.raises(FrozenInstanceError):
+        result.status = "joined"
+    with pytest.raises(FrozenInstanceError):
+        jj.Squash("change", "commit", False).conflicted = True
+    with pytest.raises(FrozenInstanceError):
+        jj.MergeCheck(True, ()).clean = False
+
+
+def jj_event(cwd, *args):
+    return call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', *args], cwd)
+
+
+def test_join_joined_moves_bookmark_under_lock(jj, tmp_path):
+    (tmp_path / ".jj").mkdir()
+    folder = tmp_path / "request"
+    events = []
+    fake = FakeRunner(events=events)
+    assert jj.join(tmp_path, folder, "@-", "zone-a", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events)) == jj.JoinResult("joined", {})
+    assert events == [
+        jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"),
+        jj_event(folder, "log", "--no-graph", "-r", "@-..zone-a", "-T", 'commit_id ++ "\\n"'),
+        jj_event(folder, "log", "--no-graph", "-r", "zone-a..@-", "-T", 'if(conflict, commit_id ++ "\\n")'),
+        jj_event(folder, "bookmark", "move", "zone-a", "--to", "@-"),
+        ("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"),
+    ]
+
+
+@pytest.mark.parametrize("diverged,scan,expected", [
+    ("c0ffee\n", "aaa111\nbbb222\n", "moved"),
+    ("c0ffee\n", "", "moved"),
+    ("", "aaa111\nbbb222\n", "conflicted"),
+])
+def test_join_scan_conflicts_and_rebase(jj, tmp_path, diverged, scan, expected):
+    (tmp_path / ".jj").mkdir()
+    folder = tmp_path / "request"
+    events = []
+    fake = FakeRunner(events=events, responses={
+        ("log", "--no-graph", "-r", "@-..zone-a", "-T", 'commit_id ++ "\\n"'): (0, diverged, ""),
+        ("log", "--no-graph", "-r", "zone-a..@-", "-T", 'if(conflict, commit_id ++ "\\n")'): (0, scan, ""),
+        ("resolve", "--list", "-r", "aaa111"): (0, "DECISIONS.md    2-sided conflict\nzone a/b c.py    3-sided conflict including 1 deletion\n", ""),
+        ("resolve", "--list", "-r", "bbb222"): (0, "zone_a/a.py    2-sided conflict\n", ""),
+    })
+    conflicts = {"aaa111": ("DECISIONS.md", "zone a/b c.py"), "bbb222": ("zone_a/a.py",)} if scan else {}
+    result = jj.join(tmp_path, folder, "@-", "zone-a", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events))
+    assert result == jj.JoinResult(expected, conflicts)
+    assert list(result.conflicts) == (["aaa111", "bbb222"] if scan else [])
+    expected_events = [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"), jj_event(folder, "log", "--no-graph", "-r", "@-..zone-a", "-T", 'commit_id ++ "\\n"')]
+    if diverged:
+        expected_events.append(jj_event(folder, "rebase", "-b", "@-", "-o", "zone-a"))
+    expected_events.append(jj_event(folder, "log", "--no-graph", "-r", "zone-a..@-", "-T", 'if(conflict, commit_id ++ "\\n")'))
+    if scan:
+        expected_events.extend([jj_event(folder, "resolve", "--list", "-r", "aaa111"), jj_event(folder, "resolve", "--list", "-r", "bbb222")])
+    expected_events.append(("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"))
+    assert events == expected_events
+
+
+def test_join_rebase_failure_releases_lock(jj, tmp_path):
+    (tmp_path / ".jj").mkdir()
+    folder = tmp_path / "request"
+    events = []
+    fake = FakeRunner(events=events, fail_command=["rebase", "-b", "@-", "-o", "zone-a"], responses={("log", "--no-graph", "-r", "@-..zone-a", "-T", 'commit_id ++ "\\n"'): (0, "c0ffee\n", "")})
+    with pytest.raises(jj.JjError, match="operation failed"):
+        jj.join(tmp_path, folder, "@-", "zone-a", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events))
+    assert events == [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"), jj_event(folder, "log", "--no-graph", "-r", "@-..zone-a", "-T", 'commit_id ++ "\\n"'), jj_event(folder, "rebase", "-b", "@-", "-o", "zone-a"), ("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock")]
+
+
+def test_join_rejects_unparseable_resolve_line(jj, tmp_path):
+    (tmp_path / ".jj").mkdir()
+    events = []
+    fake = FakeRunner(events=events, responses={("log", "--no-graph", "-r", "zone-a..@-", "-T", 'if(conflict, commit_id ++ "\\n")'): (0, "aaa111\n", ""), ("resolve", "--list", "-r", "aaa111"): (0, "unrecognized output\n", "")})
+    with pytest.raises(jj.JjError, match="unrecognized output"):
+        jj.join(tmp_path, tmp_path / "request", "@-", "zone-a", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events))
+    assert events[-1] == ("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock")
+
+
+@pytest.mark.parametrize("revision,zone,repo_case,message", [("", "zone-a", "dir", "a request revision is required"), ("@-", "", "dir", "a zone name is required"), ("@-", "zone-a", "missing", "no jj repository"), ("@-", "zone-a", "file", "no jj repository")])
+def test_join_validation_before_calls(jj, tmp_path, revision, zone, repo_case, message):
+    if repo_case == "dir":
+        (tmp_path / ".jj").mkdir()
+    if repo_case == "file":
+        (tmp_path / ".jj").touch()
+    events = []
+    with pytest.raises(jj.JjError if message == "no jj repository" else ValueError) as caught:
+        jj.join(tmp_path, tmp_path / "request", revision, zone, config=tmp_path / "settings.toml", run=FakeRunner(events=events), lock=fake_lock(events))
+    assert str(caught.value) == (f"no jj repository at {tmp_path}" if message == "no jj repository" else message)
+    assert events == []
+
+
+@pytest.mark.parametrize("word,stale", [("clean", False), ("conflicted", False), ("clean", True)])
+def test_squash_creates_commit_and_records_full_change(jj, tmp_path, word, stale):
+    (tmp_path / ".jj").mkdir()
+    state = tmp_path / ".jj" / "codeteam-squash-team%2Fzone-a"
+    if stale:
+        state.write_text("oldchange\n")
+    folder = tmp_path / "zone"
+    events = []
+    fake = FakeRunner(events=events, responses={
+        ("log", "--no-graph", "-r", "origin..team/zone-a", "-T", 'commit_id ++ "\\n"'): (0, "c0ffee\n", ""),
+        ("new", "origin", "--no-edit", "-m", "zone-a squash"): (0, "", "Created new commit wuoxstor 9c557ab6 (empty) zone-a squash\n"),
+        ("log", "--no-graph", "-r", "wuoxstor", "-T", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"'): (0, f"wuoxstorqmysrksmzztlsyskztssszqq 9c557ab6 {word}\n", ""),
+    })
+    assert jj.squash(tmp_path, folder, "origin", "team/zone-a", "zone-a squash", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events)) == jj.Squash("wuoxstorqmysrksmzztlsyskztssszqq", "9c557ab6", word == "conflicted")
+    assert state.read_text() == "wuoxstorqmysrksmzztlsyskztssszqq\n"
+    expected = [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-team%2Fzone-a.lock")]
+    if stale:
+        expected.append(jj_event(folder, "log", "--no-graph", "-r", "present(oldchange) ~ ::origin", "-T", 'change_id ++ "\\n"'))
+    expected.extend([
+        jj_event(folder, "log", "--no-graph", "-r", "origin..team/zone-a", "-T", 'commit_id ++ "\\n"'),
+        jj_event(folder, "new", "origin", "--no-edit", "-m", "zone-a squash"),
+        jj_event(folder, "squash", "--from", "origin..team/zone-a", "--into", "wuoxstor", "-u"),
+        jj_event(folder, "log", "--no-graph", "-r", "wuoxstor", "-T", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"'),
+        jj_event(folder, "bookmark", "set", "team/zone-a", "-r", "wuoxstor"),
+        jj_event(folder, "new", "wuoxstor"),
+        ("exit", tmp_path / ".jj" / "codeteam-zit-team%2Fzone-a.lock"),
+    ])
+    assert events == expected
+
+
+def test_squash_refuses_outstanding_change(jj, tmp_path):
+    (tmp_path / ".jj").mkdir()
+    state = tmp_path / ".jj" / "codeteam-squash-zone-a"
+    state.write_text("wuoxstorqmysrksmzztlsyskztssszqq\n")
+    folder = tmp_path / "zone"
+    events = []
+    fake = FakeRunner(events=events, responses={("log", "--no-graph", "-r", "present(wuoxstorqmysrksmzztlsyskztssszqq) ~ ::origin", "-T", 'change_id ++ "\\n"'): (0, "wuoxstorqmysrksmzztlsyskztssszqq\n", "")})
+    with pytest.raises(jj.JjError) as caught:
+        jj.squash(tmp_path, folder, "origin", "zone-a", "squash", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events))
+    assert str(caught.value) == "zone zone-a already has a squash out: wuoxstorqmysrksmzztlsyskztssszqq"
+    assert state.read_text() == "wuoxstorqmysrksmzztlsyskztssszqq\n"
+    assert events == [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"), jj_event(folder, "log", "--no-graph", "-r", "present(wuoxstorqmysrksmzztlsyskztssszqq) ~ ::origin", "-T", 'change_id ++ "\\n"'), ("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock")]
+
+
+def test_squash_nothing_to_squash(jj, tmp_path):
+    (tmp_path / ".jj").mkdir()
+    events = []
+    folder = tmp_path / "zone"
+    with pytest.raises(jj.JjError) as caught:
+        jj.squash(tmp_path, folder, "origin", "zone-a", "squash", config=tmp_path / "settings.toml", run=FakeRunner(events=events), lock=fake_lock(events))
+    assert str(caught.value) == "zone zone-a has nothing to squash since origin"
+    assert events == [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"), jj_event(folder, "log", "--no-graph", "-r", "origin..zone-a", "-T", 'commit_id ++ "\\n"'), ("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock")]
+
+
+@pytest.mark.parametrize("case", ["squash-fails", "unreadable-new"])
+def test_squash_failure_abandons_only_known_commit(jj, tmp_path, case):
+    (tmp_path / ".jj").mkdir()
+    folder = tmp_path / "zone"
+    events = []
+    fake = FakeRunner(events=events, fail_command=["squash", "--from", "origin..zone-a", "--into", "wuoxstor", "-u"] if case == "squash-fails" else None, responses={
+        ("log", "--no-graph", "-r", "origin..zone-a", "-T", 'commit_id ++ "\\n"'): (0, "c0ffee\n", ""),
+        ("new", "origin", "--no-edit", "-m", "squash"): (0, "", "Created new commit wuoxstor 9c557ab6 (empty) squash\n" if case == "squash-fails" else "unreadable\n"),
+    })
+    with pytest.raises(jj.JjError) as caught:
+        jj.squash(tmp_path, folder, "origin", "zone-a", "squash", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events))
+    if case == "unreadable-new":
+        assert "it was left in place" in str(caught.value)
+        assert "unreadable" in str(caught.value)
+    expected = [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"), jj_event(folder, "log", "--no-graph", "-r", "origin..zone-a", "-T", 'commit_id ++ "\\n"'), jj_event(folder, "new", "origin", "--no-edit", "-m", "squash")]
+    if case == "squash-fails":
+        expected.extend([jj_event(folder, "squash", "--from", "origin..zone-a", "--into", "wuoxstor", "-u"), jj_event(folder, "abandon", "wuoxstor")])
+    expected.append(("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"))
+    assert events == expected
+    assert not (tmp_path / ".jj" / "codeteam-squash-zone-a").exists()
+
+
+def test_squash_reads_created_line_from_stdout(jj, tmp_path):
+    (tmp_path / ".jj").mkdir()
+    folder = tmp_path / "zone"
+    events = []
+    fake = FakeRunner(events=events, responses={
+        ("log", "--no-graph", "-r", "origin..zone-a", "-T", 'commit_id ++ "\\n"'): (0, "c0ffee\n", ""),
+        ("new", "origin", "--no-edit", "-m", "squash"): (0, "Created new commit wuoxstor 9c557ab6 (empty) squash\n", ""),
+        ("log", "--no-graph", "-r", "wuoxstor", "-T", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"'): (0, "wuoxstorfull 9c557ab6 clean\n", ""),
+    })
+    assert jj.squash(tmp_path, folder, "origin", "zone-a", "squash", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events)) == jj.Squash("wuoxstorfull", "9c557ab6", False)
+    assert jj_event(folder, "squash", "--from", "origin..zone-a", "--into", "wuoxstor", "-u") in events
+
+
+def test_squash_unreadable_read_back_leaves_zone_and_record(jj, tmp_path):
+    (tmp_path / ".jj").mkdir()
+    folder = tmp_path / "zone"
+    events = []
+    read_back = ("log", "--no-graph", "-r", "wuoxstor", "-T", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"')
+    fake = FakeRunner(events=events, responses={
+        ("log", "--no-graph", "-r", "origin..zone-a", "-T", 'commit_id ++ "\\n"'): (0, "c0ffee\n", ""),
+        ("new", "origin", "--no-edit", "-m", "squash"): (0, "", "Created new commit wuoxstor 9c557ab6 (empty) squash\n"),
+        read_back: (0, "wuoxstorfull 9c557ab6\n", ""),
+    })
+    with pytest.raises(jj.JjError) as caught:
+        jj.squash(tmp_path, folder, "origin", "zone-a", "squash", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events))
+    assert str(caught.value) == "cannot read the squash from 'wuoxstorfull 9c557ab6\\n'; the zone's changes were left in wuoxstor"
+    assert events[-2:] == [jj_event(folder, *read_back), ("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock")]
+    assert not (tmp_path / ".jj" / "codeteam-squash-zone-a").exists()
+
+
+@pytest.mark.parametrize("origin,zone,message,repo_case,error", [("", "zone-a", "squash", "dir", "an origin revision is required"), ("origin", "", "squash", "dir", "a zone name is required"), ("origin", "zone-a", "", "dir", "a squash message is required"), ("origin", "zone-a", "squash", "missing", "no jj repository"), ("origin", "zone-a", "squash", "file", "no jj repository")])
+def test_squash_validation_before_calls(jj, tmp_path, origin, zone, message, repo_case, error):
+    if repo_case == "dir":
+        (tmp_path / ".jj").mkdir()
+    if repo_case == "file":
+        (tmp_path / ".jj").touch()
+    events = []
+    with pytest.raises(jj.JjError if error == "no jj repository" else ValueError) as caught:
+        jj.squash(tmp_path, tmp_path / "zone", origin, zone, message, config=tmp_path / "settings.toml", run=FakeRunner(events=events), lock=fake_lock(events))
+    assert str(caught.value) == (f"no jj repository at {tmp_path}" if error == "no jj repository" else error)
+    assert events == []
+
+
+@pytest.mark.parametrize("approved,command", [(None, ("show", "change")), ("approved", ("interdiff", "--from", "approved", "--to", "change"))])
+def test_show_returns_unchanged_output(jj, tmp_path, approved, command):
+    fake = FakeRunner(responses={command: (0, "diff\n\n", "")})
+    assert jj.show(tmp_path, "change", approved=approved, config=tmp_path / "settings.toml", run=fake) == "diff\n\n"
+    assert fake.events == [jj_event(tmp_path, "--version"), jj_event(tmp_path, *command)]
+
+
+def test_show_rejects_empty_change_before_calls(jj, tmp_path):
+    fake = FakeRunner()
+    with pytest.raises(ValueError, match="^a change ID is required$"):
+        jj.show(tmp_path, "", config=tmp_path / "settings.toml", run=fake)
+    assert fake.events == []
+
+
+@pytest.mark.parametrize("output,expected", [("", True), (" \n\t", True), ("diff\n", False)])
+def test_unchanged_since_only_blank_interdiff(jj, tmp_path, output, expected):
+    fake = FakeRunner(responses={("interdiff", "--from", "approved", "--to", "change"): (0, output, "")})
+    assert jj.unchanged_since(tmp_path, "change", "approved", config=tmp_path / "settings.toml", run=fake) is expected
+    assert fake.events == [jj_event(tmp_path, "--version"), jj_event(tmp_path, "interdiff", "--from", "approved", "--to", "change")]
+
+
+@pytest.mark.parametrize("change,approved,message", [("", "approved", "a change ID is required"), ("change", "", "an approved commit ID is required")])
+def test_unchanged_since_validation_before_calls(jj, tmp_path, change, approved, message):
+    fake = FakeRunner()
+    with pytest.raises(ValueError) as caught:
+        jj.unchanged_since(tmp_path, change, approved, config=tmp_path / "settings.toml", run=fake)
+    assert str(caught.value) == message
+    assert fake.events == []
+
+
+@pytest.mark.parametrize("status", ["clean", "conflicted", "invalid", "log-fails"])
+def test_would_merge_always_abandons_and_never_moves_bookmark(jj, tmp_path, status):
+    fake = FakeRunner(fail_command=["log", "--no-graph", "-r", "vsmvyqlr", "-T", 'if(conflict, "conflicted", "clean") ++ "\\n"'] if status == "log-fails" else None, responses={
+        ("new", "integration", "squash", "--no-edit", "-m", "land zone-b"): (0, "", "Created new commit vsmvyqlr c4964b69 (conflict) (empty) land zone-b\n"),
+        ("log", "--no-graph", "-r", "vsmvyqlr", "-T", 'if(conflict, "conflicted", "clean") ++ "\\n"'): (0, status + "\n", ""),
+        ("resolve", "--list", "-r", "vsmvyqlr"): (0, "DECISIONS.md    2-sided conflict\nzone a/b c.py    3-sided conflict including 1 deletion\n", ""),
+    })
+    if status in ("invalid", "log-fails"):
+        with pytest.raises(jj.JjError):
+            jj.would_merge(tmp_path, "integration", "squash", "land zone-b", config=tmp_path / "settings.toml", run=fake)
+    else:
+        assert jj.would_merge(tmp_path, "integration", "squash", "land zone-b", config=tmp_path / "settings.toml", run=fake) == (jj.MergeCheck(True, ()) if status == "clean" else jj.MergeCheck(False, ("DECISIONS.md", "zone a/b c.py")))
+    expected = [jj_event(tmp_path, "--version"), jj_event(tmp_path, "new", "integration", "squash", "--no-edit", "-m", "land zone-b"), jj_event(tmp_path, "log", "--no-graph", "-r", "vsmvyqlr", "-T", 'if(conflict, "conflicted", "clean") ++ "\\n"')]
+    if status == "conflicted":
+        expected.append(jj_event(tmp_path, "resolve", "--list", "-r", "vsmvyqlr"))
+    expected.append(jj_event(tmp_path, "abandon", "vsmvyqlr"))
+    assert fake.events == expected
+    assert all("bookmark" not in event[1][3:] for event in fake.events)
+
+
+def test_would_merge_unreadable_new_does_not_abandon(jj, tmp_path):
+    fake = FakeRunner(responses={("new", "integration", "squash", "--no-edit", "-m", "land"): (0, "", "odd output naming vsmvyqlr\n")})
+    with pytest.raises(jj.JjError) as caught:
+        jj.would_merge(tmp_path, "integration", "squash", "land", config=tmp_path / "settings.toml", run=fake)
+    assert "it was left in place" in str(caught.value)
+    assert "odd output naming vsmvyqlr" in str(caught.value)
+    assert fake.events == [jj_event(tmp_path, "--version"), jj_event(tmp_path, "new", "integration", "squash", "--no-edit", "-m", "land")]
+
+
+def test_would_merge_reads_created_line_from_stdout(jj, tmp_path):
+    fake = FakeRunner(responses={
+        ("new", "integration", "squash", "--no-edit", "-m", "land"): (0, "Created new commit vsmvyqlr c4964b69 land\n", ""),
+        ("log", "--no-graph", "-r", "vsmvyqlr", "-T", 'if(conflict, "conflicted", "clean") ++ "\\n"'): (0, "clean\n", ""),
+    })
+    assert jj.would_merge(tmp_path, "integration", "squash", "land", config=tmp_path / "settings.toml", run=fake) == jj.MergeCheck(True, ())
+    assert fake.events[-1] == jj_event(tmp_path, "abandon", "vsmvyqlr")
+
+
+@pytest.mark.parametrize("integration,squash,message,error", [("", "squash", "land", "an integration revision is required"), ("integration", "", "land", "a squash revision is required"), ("integration", "squash", "", "a merge message is required")])
+def test_would_merge_validation_before_calls(jj, tmp_path, integration, squash, message, error):
+    fake = FakeRunner()
+    with pytest.raises(ValueError) as caught:
+        jj.would_merge(tmp_path, integration, squash, message, config=tmp_path / "settings.toml", run=fake)
+    assert str(caught.value) == error
+    assert fake.events == []
+
+
+def test_new_happy_paths_are_noninteractive(jj, tmp_path):
+    (tmp_path / ".jj").mkdir()
+    events = []
+    fake = FakeRunner(events=events, responses={
+        ("log", "--no-graph", "-r", "origin..zone-a", "-T", 'commit_id ++ "\\n"'): (0, "c0ffee\n", ""),
+        ("new", "origin", "--no-edit", "-m", "squash"): (0, "", "Created new commit wuoxstor 9c557ab6 (empty) squash\n"),
+        ("log", "--no-graph", "-r", "wuoxstor", "-T", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"'): (0, "fullchange fullcommit clean\n", ""),
+        ("new", "integration", "squash", "--no-edit", "-m", "land"): (0, "", "Created new commit vsmvyqlr c4964b69 (conflict) land\n"),
+        ("log", "--no-graph", "-r", "vsmvyqlr", "-T", 'if(conflict, "conflicted", "clean") ++ "\\n"'): (0, "conflicted\n", ""),
+        ("resolve", "--list", "-r", "vsmvyqlr"): (0, "a.py    2-sided conflict\n", ""),
+    })
+    with jj.zit_lock(tmp_path, "zone-a", lock=fake_lock(events)):
+        pass
+    assert jj.join(tmp_path, tmp_path, "@-", "zone-a", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events)) == jj.JoinResult("joined", {})
+    assert jj.squash(tmp_path, tmp_path, "origin", "zone-a", "squash", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events)) == jj.Squash("fullchange", "fullcommit", False)
+    assert jj.show(tmp_path, "change", config=tmp_path / "settings.toml", run=fake) == ""
+    assert jj.unchanged_since(tmp_path, "change", "approved", config=tmp_path / "settings.toml", run=fake) is True
+    assert jj.would_merge(tmp_path, "integration", "squash", "land", config=tmp_path / "settings.toml", run=fake) == jj.MergeCheck(False, ("a.py",))
+    for event in events:
+        if event[0] == "run":
+            args = event[1][3:]
+            assert all(arg not in args for arg in ("-i", "--interactive", "--tool", "config"))
+            if args[0] == "resolve":
+                assert "--list" in args
