@@ -124,8 +124,9 @@ TOOL = TOOL_DIR / "bin" / "codeteam"
 ROLES_DIR = TOOL_DIR / "roles"
 MCP_FILE = TOOL_DIR / "mcp.json"     # MCP servers every session gets
 # Environment every team's sessions get unless the manifest's [env] says otherwise (Bob, 2026-10-29: "an ALL
-# team repair"). CLAUDE_CODE_FORK_SUBAGENT=0: a subagent's own Agent calls run in the foreground, so a lead is
-# never stranded waiting on a background child (moot, 10-28; codegraph's leads got 160 async children without it).
+# team repair"); under [land] v55 the manifest's JJ_CONFIG is dropped (see session_env).
+# CLAUDE_CODE_FORK_SUBAGENT=0: a subagent's own Agent calls run in the foreground, so a lead is never stranded
+# waiting on a background child (moot, 10-28; codegraph's leads got 160 async children without it).
 SESSION_ENV_DEFAULTS = {"CLAUDE_CODE_FORK_SUBAGENT": "0",
                         # Bob, 2026-11-02: a build or test waiting its turn in the build queue must not be killed by the
                         # Bash tool's 10-minute default; 30 minutes covers the queue plus the run.
@@ -1487,9 +1488,8 @@ def render_roles(t, team):
                           "the feature and its lanes.\n", "")
     (outd / "orc.md").write_text(orc)
     for n, a in t.assistants.items():
-        tpl = ROLES_DIR / "assistants" / f"{a.get('role', n).lower()}.md"
-        if landing(t) and (ROLES_DIR / "assistants" / f"{a.get('role', n).lower()}-land.md").exists():
-            tpl = ROLES_DIR / "assistants" / f"{a.get('role', n).lower()}-land.md"
+        stem = a.get('role', n).lower()
+        tpl = land_template(t, ROLES_DIR / "assistants", stem) or ROLES_DIR / "assistants" / f"{stem}.md"
         if not tpl.exists():
             tpl = ROLES_DIR / "assistant.md"
         tier = t.tier_of(n)
@@ -1510,7 +1510,8 @@ def render_roles(t, team):
         role = r["role"]
         tpl = ROLES_DIR / ("lane-owner.md" if role == "owner" else f"{role}.md")
         if landing(t) and not r.get("ref"):
-            tpl = ROLES_DIR / "zone-land.md"        # v5: every lane, zone or owner, lands the same way
+            # v5: every lane, zone or owner, lands the same way (zone-v55.md under [land] v55, else zone-land.md)
+            tpl = land_template(t, ROLES_DIR, "zone") or ROLES_DIR / "zone-land.md"
         if not tpl.exists():
             sys.exit(f"lane '{n}': no role template {tpl}")
         pinned = bool(r.get("ref"))
@@ -1828,6 +1829,7 @@ def default_ctx_window(model):
 
 
 def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, resume, recover=False) -> Path:
+    ensure_jj_config(t)   # under [land] v55 the team's jj config exists before any session starts
     flags = []
     if agent:
         flags += ["--agent", agent]
@@ -1887,7 +1889,7 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
         flags += ["--session-id", sid, "Start your first task."]
     # shlex.quote: a flag may hold an apostrophe (the autoMode prose does).
     cmd = " ".join(shlex.quote(str(f)) for f in [CLAUDE_BIN, *flags])
-    env = "".join(f"export {k}='{t.expand(v)}'\n" for k, v in {**SESSION_ENV_DEFAULTS, **t.env}.items())
+    env = "".join(f"export {k}='{t.expand(v)}'\n" for k, v in session_env(t).items())
     env += f"mkdir -p '{t.scratchpad(name)}' '{t.ledger(name) / 'memory' / 'auto'}'\n"
     env += f"export TMPDIR='{t.scratchpad(name)}/'\n"
     # Sessions start from a login bash whose PATH puts the system Python 3.9
@@ -1914,7 +1916,11 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
     # The model and effort the session launched with, for the effort-mode hook (2026-10-31).
     env += f"export CODETEAM_MODEL='{model or ''}'\n"
     env += f"export CODETEAM_EFFORT='{t.effort_of(name) or ''}'\n"
-    env += f'export PATH="{TOOL_DIR}/bin:$PATH"\n'
+    # Under [land] v55 the jj wrapper leads PATH, so every `jj` a session runs gets the team's config
+    # (SPEC v5.5 §11); JJ_CONFIG is unset after it so only the wrapper sets it (R-28 item 4).
+    env += f'export PATH="{":".join(session_path_head(t))}:$PATH"\n'
+    if land_v55(t):
+        env += "unset JJ_CONFIG\n"
     if name in team_lanes:
         env += f"export CODETEAM_ZONE='{team_lanes[name].get('path', '')}'\n"
         if team_lanes[name].get("test"):   # the lane's own zone-test command (zone.mk's ZONE_TEST)
@@ -4254,6 +4260,48 @@ def kept_branches(t, team):
 def land_v55(t) -> bool:
     """Branch flow v5.5 is on: `[land] v55 = true`, a TOML boolean only (as codeteam-land reads it)."""
     return (t.m.get("land") or {}).get("v55") is True
+
+
+def session_path_head(t) -> list[str]:
+    """The folders a session's PATH starts with. Under v5.5 the jj wrapper comes first, so every `jj` a
+    session runs goes through it and gets the team's config (SPEC v5.5 §11)."""
+    head = [f"{TOOL_DIR}/bin"]
+    return [f"{TOOL_DIR}/share/jj-wrapper", *head] if land_v55(t) else head
+
+
+def session_env(t) -> dict[str, str]:
+    """The environment a session exports: SESSION_ENV_DEFAULTS overridden by the manifest's [env], values
+    unexpanded (the caller expands). Under v5.5 JJ_CONFIG is dropped: the wrapper sets it and no session
+    does (R-28 item 4)."""
+    env = {**SESSION_ENV_DEFAULTS, **t.env}
+    if land_v55(t):
+        env.pop("JJ_CONFIG", None)
+    return env
+
+
+def ensure_jj_config(t) -> None:
+    """Under v5.5, has codeteam-land write the team's jj config before a session starts, so the wrapper finds
+    it; codeteam-land owns where it lives and what it holds. Raises RuntimeError naming the command when the
+    run fails, times out or exits non-zero. Off, it runs nothing."""
+    if not land_v55(t):
+        return
+    argv = [str(TOOL_DIR / "bin" / "codeteam-land"), str(t.manifest), "jj-config"]
+    try:
+        r = subprocess.run(argv, capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise RuntimeError(f"{' '.join(argv)} failed: {e}") from e
+    if r.returncode != 0:
+        last = (r.stderr or "").strip().splitlines()[-1:] or [f"exit {r.returncode}"]
+        raise RuntimeError(f"{' '.join(argv)} failed: {last[0]}")
+
+
+def land_template(t, folder: Path, stem: str) -> Path | None:
+    """The landing role template for `stem` in `folder`: `<stem>-v55.md` under v5.5 when it exists, else
+    `<stem>-land.md` when it exists; None when the team does not land or neither exists (the caller falls back)."""
+    if not landing(t):
+        return None
+    names = [f"{stem}-v55.md", f"{stem}-land.md"] if land_v55(t) else [f"{stem}-land.md"]
+    return next((folder / n for n in names if (folder / n).exists()), None)
 
 
 def branch_leftovers(t, team):
