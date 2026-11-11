@@ -99,6 +99,48 @@ Every launchctl call passes `capture_output=True`, `text=True`, and `timeout` on
 `sleep` default to `subprocess.run` and `time.sleep` looked up at call time, so a caller's test patching those modules
 reaches this module.
 
+## share/codeteam_jj.py: the team's jj repository and its folders
+
+Import by path: put `<CODETEAM_HOME>/share` on `sys.path` and `import codeteam_jj`. Pure stdlib, Python 3.11;
+importing it runs no command.
+
+- Constants: `JJ = "/opt/homebrew/bin/jj"`, `MIN_VERSION = (0, 47, 1)`,
+  `NO_EDITOR = ("--config", 'ui.editor="false"')` (a TOML string, so a command that would open an editor fails
+  instead of waiting), `LOCK_NAME = "codeteam-folder-add.lock"`.
+- `JjError(Exception)`: every failure of a jj call, and a missing jj repository.
+- `require_version(cwd, *, config, run=None) -> tuple[int, int, int]`: runs `--version` in `cwd` and returns jj's
+  version. A version below 0.47.1, or output it cannot read as `jj X.Y.Z`, raises `JjError`.
+- `setup_repo(repo, *, config, base, remote="origin", run=None) -> bool`: runs `require_version` in `repo`; when
+  `repo/.jj` is not a folder, runs `git init --colocate` in `repo`; then always `bookmark track <base>@<remote>` in
+  `repo`. Returns True when it ran the init, False when `.jj` was already there.
+- `add_zone_folder(repo, folder, name, zone, paths, *, config, run=None, lock=None) -> None`: makes a zone folder
+  at the bookmark `zone`, holding only `paths`. Runs `workspace add <folder> --name <name> -r <zone>
+  --sparse-patterns empty` in `repo`, then `sparse set --add <path>...` (one `--add` per path) in `folder`.
+- `add_request_folder(repo, zone_folder, folder, name, zone, paths, *, config, run=None, lock=None) -> None`: the
+  same two commands, with `workspace add` run in `zone_folder` instead of `repo`.
+- Both add functions raise `ValueError` for empty `paths` and `JjError("no jj repository at <repo>")` when
+  `repo/.jj` is not a folder, both before any call; then run `require_version` in `repo`. The two commands run
+  under a blocking exclusive `fcntl.flock` on `<repo>/.jj/codeteam-folder-add.lock`, held across `workspace add`
+  and `sparse set`, so folders are made one at a time. `lock` replaces it: a callable taking that path and
+  returning a context manager.
+- `remove_folder(cwd, name, *, config, run=None) -> None`: raises `ValueError` for an empty `name`, runs
+  `require_version` in `cwd`, then `workspace remove <name>` in `cwd`. This deletes the workspace's folder and
+  its git worktree.
+- `write_config(path, *, user_name, user_email, auto_track=()) -> bool`: writes the team's jj config at `path`:
+  `[user]` with `name` and `email`; `[snapshot]` with `auto-update-stale = true`, and `auto-track` (the globs
+  joined as `glob:"<glob>" | ...`) only when `auto_track` is given; `[merge-tools.union]`, a union merge through
+  `sh` and `git merge-file --union`. Returns False when the file already holds the same text (nothing written),
+  True when it wrote. It writes a temporary file beside `path` and renames it over `path`, so a reader sees the old
+  file or the new one; the file's mode is 0600. Runs no jj command.
+
+Every jj call runs `[JJ, *NO_EDITOR, ...]` as `run(argv, cwd=str(cwd), env=<os.environ copy with
+JJ_CONFIG=str(config)>, capture_output=True, text=True, stdin=subprocess.DEVNULL)`. `run` defaults to
+`subprocess.run` looked up at call time. `config` is required, never defaulted, and no jj `config` subcommand is
+ever issued: settings live only in the `JJ_CONFIG` file (ruling R-27, docs/RULINGS.md). Errors, all `JjError`: a
+missing config file gives `"no jj config at <path>"` before any call; a missing jj gives
+`"/opt/homebrew/bin/jj not found"`; a missing `cwd` folder gives `"no folder at <cwd>"`; a non-zero exit gives
+`"jj <first two args> exited <code>: <stderr>"` (stderr stripped).
+
 ## bin/zone-tool ledger: the ledger files are git-excluded
 
 The ledger lives at git top inside a checkout, else in the current folder (such as a v5 zone folder).
