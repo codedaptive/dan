@@ -48,7 +48,7 @@ class FakeRunner:
 
     def __call__(self, argv, **kwargs):
         self.events.append(("run", list(argv), kwargs))
-        assert argv[:3] == ["/opt/homebrew/bin/jj", "--config", "ui.editor=false"]
+        assert argv[:3] == ["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"']
         assert argv[3] != "config"
         assert set(kwargs) == {"cwd", "env", "capture_output", "text", "stdin"}
         assert kwargs["env"]["CODETEAM_JJ_TEST_MARKER"] == "preserved"
@@ -82,7 +82,7 @@ def call_event(argv, cwd):
 def test_constants(jj):
     assert jj.JJ == "/opt/homebrew/bin/jj"
     assert jj.MIN_VERSION == (0, 47, 1)
-    assert jj.NO_EDITOR == ("--config", "ui.editor=false")
+    assert jj.NO_EDITOR == ("--config", 'ui.editor="false"')
     assert jj.LOCK_NAME == "codeteam-folder-add.lock"
     assert issubclass(jj.JjError, Exception)
 
@@ -95,7 +95,7 @@ def test_constants(jj):
 def test_require_version_parses_numeric_versions(jj, tmp_path, output, expected):
     fake = FakeRunner(version=output)
     assert jj.require_version(tmp_path, config=tmp_path / "settings.toml", run=fake) == expected
-    assert fake.events == [call_event(["/opt/homebrew/bin/jj", "--config", "ui.editor=false", "--version"], tmp_path)]
+    assert fake.events == [call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path)]
 
 
 @pytest.mark.parametrize("version", ["0.47.0", "0.46.9"])
@@ -105,19 +105,19 @@ def test_require_version_rejects_old_version_with_diagnostic(jj, tmp_path, versi
         jj.require_version(tmp_path, config=tmp_path / "settings.toml", run=fake)
     assert version in str(error.value)
     assert "0.47.1" in str(error.value)
-    assert fake.events == [call_event(["/opt/homebrew/bin/jj", "--config", "ui.editor=false", "--version"], tmp_path)]
+    assert fake.events == [call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path)]
 
 
 def test_require_version_rejects_unparseable_output(jj, tmp_path):
     fake = FakeRunner(version="garbage")
     with pytest.raises(jj.JjError):
         jj.require_version(tmp_path, config=tmp_path / "settings.toml", run=fake)
-    assert fake.events == [call_event(["/opt/homebrew/bin/jj", "--config", "ui.editor=false", "--version"], tmp_path)]
+    assert fake.events == [call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path)]
 
 
 def test_missing_binary_becomes_jj_error(jj, tmp_path):
     def missing(argv, **kwargs):
-        assert argv == ["/opt/homebrew/bin/jj", "--config", "ui.editor=false", "--version"]
+        assert argv == ["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"]
         assert kwargs == {"cwd": str(tmp_path), "env": {**os.environ, "JJ_CONFIG": str(tmp_path / "settings.toml")},
                           "capture_output": True, "text": True, "stdin": subprocess.DEVNULL}
         raise FileNotFoundError("missing")
@@ -141,16 +141,16 @@ def test_default_runner_is_resolved_at_call_time(jj, tmp_path, monkeypatch):
     fake = FakeRunner()
     monkeypatch.setattr(subprocess, "run", fake)
     assert jj.require_version(tmp_path, config=tmp_path / "settings.toml") == (0, 47, 1)
-    assert fake.events == [call_event(["/opt/homebrew/bin/jj", "--config", "ui.editor=false", "--version"], tmp_path)]
+    assert fake.events == [call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path)]
 
 
 def test_setup_initializes_and_tracks_default_remote(jj, tmp_path):
     fake = FakeRunner()
     assert jj.setup_repo(tmp_path, base="main", config=tmp_path / "settings.toml", run=fake) is True
     assert fake.events == [
-        call_event(["/opt/homebrew/bin/jj", "--config", "ui.editor=false", "--version"], tmp_path),
-        call_event(["/opt/homebrew/bin/jj", "--config", "ui.editor=false", "git", "init", "--colocate"], tmp_path),
-        call_event(["/opt/homebrew/bin/jj", "--config", "ui.editor=false", "bookmark", "track", "main@origin"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "git", "init", "--colocate"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "bookmark", "track", "main@origin"], tmp_path),
     ]
 
 
@@ -159,8 +159,8 @@ def test_setup_existing_repo_tracks_custom_remote_without_init(jj, tmp_path):
     fake = FakeRunner()
     assert jj.setup_repo(tmp_path, base="trunk", remote="upstream", config=tmp_path / "settings.toml", run=fake) is False
     assert fake.events == [
-        call_event(["/opt/homebrew/bin/jj", "--config", "ui.editor=false", "--version"], tmp_path),
-        call_event(["/opt/homebrew/bin/jj", "--config", "ui.editor=false", "bookmark", "track", "trunk@upstream"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "bookmark", "track", "trunk@upstream"], tmp_path),
     ]
 
 
@@ -169,9 +169,9 @@ def test_setup_treats_jj_file_as_not_a_directory(jj, tmp_path):
     fake = FakeRunner()
     assert jj.setup_repo(tmp_path, base="main", config=tmp_path / "settings.toml", run=fake) is True
     assert fake.events == [
-        call_event(["/opt/homebrew/bin/jj", "--config", "ui.editor=false", "--version"], tmp_path),
-        call_event(["/opt/homebrew/bin/jj", "--config", "ui.editor=false", "git", "init", "--colocate"], tmp_path),
-        call_event(["/opt/homebrew/bin/jj", "--config", "ui.editor=false", "bookmark", "track", "main@origin"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "git", "init", "--colocate"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "bookmark", "track", "main@origin"], tmp_path),
     ]
 
 
@@ -189,14 +189,14 @@ def test_add_folder_orders_commands_and_holds_lock(jj, tmp_path, kind):
     else:
         result = jj.add_request_folder(tmp_path, zone_folder, folder, "new-name", "zone-bookmark", ["src", "docs"], config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events))
         version_cwd = events[0][2]["cwd"]
-        assert version_cwd in (str(tmp_path), str(zone_folder))
+        assert version_cwd == str(tmp_path)
         workspace_cwd = zone_folder
     assert result is None
     assert events == [
-        call_event(["/opt/homebrew/bin/jj", "--config", "ui.editor=false", "--version"], version_cwd),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], version_cwd),
         ("enter", tmp_path / ".jj" / "codeteam-folder-add.lock"),
-        call_event(["/opt/homebrew/bin/jj", "--config", "ui.editor=false", "workspace", "add", str(folder), "--name", "new-name", "-r", "zone-bookmark", "--sparse-patterns", "empty"], workspace_cwd),
-        call_event(["/opt/homebrew/bin/jj", "--config", "ui.editor=false", "sparse", "set", "--add", "src", "--add", "docs"], folder),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "add", str(folder), "--name", "new-name", "-r", "zone-bookmark", "--sparse-patterns", "empty"], workspace_cwd),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "sparse", "set", "--add", "src", "--add", "docs"], folder),
         ("exit", tmp_path / ".jj" / "codeteam-folder-add.lock"),
     ]
 
@@ -245,14 +245,14 @@ def test_add_failure_reports_command_and_releases_lock(jj, tmp_path, kind, faile
     assert "7" in str(error.value)
     assert "operation failed" in str(error.value)
     version_cwd = events[0][2]["cwd"]
-    assert version_cwd in ((str(tmp_path),) if kind == "zone" else (str(tmp_path), str(zone_folder)))
+    assert version_cwd == str(tmp_path)
     expected = [
-        call_event(["/opt/homebrew/bin/jj", "--config", "ui.editor=false", "--version"], version_cwd),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], version_cwd),
         ("enter", tmp_path / ".jj" / "codeteam-folder-add.lock"),
-        call_event(["/opt/homebrew/bin/jj", "--config", "ui.editor=false", "workspace", "add", str(folder), "--name", "name", "-r", "zone", "--sparse-patterns", "empty"], tmp_path if kind == "zone" else zone_folder),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "add", str(folder), "--name", "name", "-r", "zone", "--sparse-patterns", "empty"], tmp_path if kind == "zone" else zone_folder),
     ]
     if failed == "sparse":
-        expected.append(call_event(["/opt/homebrew/bin/jj", "--config", "ui.editor=false", "sparse", "set", "--add", "src"], folder))
+        expected.append(call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "sparse", "set", "--add", "src"], folder))
     expected.append(("exit", tmp_path / ".jj" / "codeteam-folder-add.lock"))
     assert events == expected
 
@@ -268,8 +268,8 @@ def test_remove_folder_checks_version_then_removes(jj, tmp_path):
     fake = FakeRunner()
     assert jj.remove_folder(tmp_path, "obsolete", config=tmp_path / "settings.toml", run=fake) is None
     assert fake.events == [
-        call_event(["/opt/homebrew/bin/jj", "--config", "ui.editor=false", "--version"], tmp_path),
-        call_event(["/opt/homebrew/bin/jj", "--config", "ui.editor=false", "workspace", "remove", "obsolete"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "remove", "obsolete"], tmp_path),
     ]
 
 
@@ -281,8 +281,8 @@ def test_remove_failure_reports_command_exit_and_stderr(jj, tmp_path):
     assert "7" in str(error.value)
     assert "operation failed" in str(error.value)
     assert fake.events == [
-        call_event(["/opt/homebrew/bin/jj", "--config", "ui.editor=false", "--version"], tmp_path),
-        call_event(["/opt/homebrew/bin/jj", "--config", "ui.editor=false", "workspace", "remove", "obsolete"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "remove", "obsolete"], tmp_path),
     ]
 
 
@@ -300,8 +300,8 @@ def test_operations_reject_old_jj_before_mutation(jj, tmp_path, operation):
         else:
             jj.remove_folder(tmp_path, "name", config=tmp_path / "settings.toml", run=fake)
     version_cwd = fake.events[0][2]["cwd"]
-    assert version_cwd in ((str(tmp_path), str(tmp_path / "zone-folder")) if operation == "request" else (str(tmp_path),))
-    assert fake.events == [call_event(["/opt/homebrew/bin/jj", "--config", "ui.editor=false", "--version"], version_cwd)]
+    assert version_cwd == str(tmp_path)
+    assert fake.events == [call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], version_cwd)]
 
 
 @pytest.mark.parametrize("fail", [False, True])
@@ -328,9 +328,9 @@ def test_default_lock_is_exclusive_and_released(jj, tmp_path, fail):
         assert jj.add_zone_folder(tmp_path, folder, "name", "zone", ["src"], config=tmp_path / "settings.toml", run=run) is None
     assert checked == [["workspace", "add"], ["sparse", "set"]]
     assert events == [
-        call_event(["/opt/homebrew/bin/jj", "--config", "ui.editor=false", "--version"], tmp_path),
-        call_event(["/opt/homebrew/bin/jj", "--config", "ui.editor=false", "workspace", "add", str(folder), "--name", "name", "-r", "zone", "--sparse-patterns", "empty"], tmp_path),
-        call_event(["/opt/homebrew/bin/jj", "--config", "ui.editor=false", "sparse", "set", "--add", "src"], folder),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "add", str(folder), "--name", "name", "-r", "zone", "--sparse-patterns", "empty"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "sparse", "set", "--add", "src"], folder),
     ]
     with lock_path.open("a") as other:
         fcntl.flock(other.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)

@@ -12,8 +12,9 @@ import tempfile
 JJ = "/opt/homebrew/bin/jj"
 MIN_VERSION = (0, 47, 1)
 # Every call passes this so a command that would open an editor fails instead of
-# waiting on a terminal nobody watches.
-NO_EDITOR = ("--config", "ui.editor=false")
+# waiting on a terminal nobody watches. The value is a TOML string: jj 0.47.1 refuses
+# a bare false, which TOML reads as a boolean.
+NO_EDITOR = ("--config", 'ui.editor="false"')
 LOCK_NAME = "codeteam-folder-add.lock"
 
 _VERSION = re.compile(r"jj (\d+)\.(\d+)\.(\d+)")
@@ -31,8 +32,8 @@ def _jj(args, cwd, config, run):
     config = Path(config)
     if not config.is_file():
         raise JjError(f"no jj config at {config}")
-    # Bob, 2026-11-11: jj settings live only in the team's config file, which JJ_CONFIG
-    # points to. `jj config set` writes under ~ (trial finding 9), so no call uses it.
+    # jj settings live only in the team's config file, which JJ_CONFIG points to;
+    # `jj config set` writes under ~/.config/jj, so no call uses it (R-27, docs/RULINGS.md).
     env = {**os.environ, "JJ_CONFIG": str(config)}
     try:
         result = (run or subprocess.run)([JJ, *NO_EDITOR, *args], cwd=str(cwd), env=env,
