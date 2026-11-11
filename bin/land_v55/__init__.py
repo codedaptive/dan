@@ -1,0 +1,83 @@
+"""land_v55: the [land] v55 functions of bin/codeteam-land, one public function per file named after it.
+
+Host rule: every file sets a module global `host`, and its function writes each name of bin/codeteam-land's
+namespace (functions, classes, constants, imported modules) as `host.<name>`. bind gives each file a `host` that reads
+the namespace it is handed at call time, so a patch on the script reaches these functions, and two loads of the script
+never share one.
+
+Folders. Every jj call goes through share/codeteam_jj.py with the team's config file, written first, so jj never reads
+or writes a user's own config (S-4 in team/settled.md; SPEC v5.5 §11; R-27: never `jj config set`). The tool's
+internal cuts (revert, docs stamps, migration) stay git worktrees through wo_cut_git, landed by the git landing; the
+seat commands below (join, zit, squash, show, approve, would-merge) do the request's and the zone's steps in jj, and
+land-change and land-verdict land, publish and move the zones in jj.
+
+Seat commands. The request lead joins (SPEC v5.5 §5.2-5.3); the zone coordinator runs the zone's ZITs (§6) and
+squashes (§7.1); Kong reads, approves and trial-merges a squash (§7.3-7.4, settled S-3). Each command writes the team's
+jj config first (S-4) and gives its path to every library call. The library keys a zone's ZIT lock and its S-2 squash
+record by the zone string it is given, so every command names a zone by its bookmark zone/<zone>, as wo-cut records it.
+
+Landing. land-change lands an approved squash on integration in the team's integration folder (SPEC v5.5 §8.1, G6)
+and lists what it changed for Nagatha's checks; land-verdict takes her verdict (§8.3, G7): fail puts integration back
+on base, pass publishes the base (§8.4, G8), tells the zones it reaches and moves every zone onto it (§9). One landing
+at a time: it waits in LANDING_FILE for its verdict, and both commands hold the queue's lock. A zone's squash out is the
+library's squash_out, asked in the zone's folder; land-change also holds the zone's ZIT lock while it lands.
+
+Guarded positions. jj runs no git hooks, so the reference-transaction hook cannot stop a jj move of integration or
+base (S-1). Under [land] v55 the rule is that only this tool moves them, but jj still can: each move this tool makes is
+recorded, and every landing first checks that both refs are still where the record says, so a move by anything else is
+caught at the next landing and stops the queue.
+
+Bisect (§10.4). When the base's tip fails validation with tests no open finding holds and squashes published since
+the last pass went untested, bisect_blame searches them with validation runs logged to BISECT_FILE and names the zone
+the new findings go to.
+"""
+import importlib.util
+from pathlib import Path
+
+FILES = (
+    # folders
+    "jj_config", "ensure_jj_repo", "lane_deps", "zone_folder_paths", "ensure_zone_folder", "wo_cut_folder",
+    "refuse_request_folder", "in_sparse", "cmd_folder_remove", "uncommitted", "retire_request",
+    # seat commands
+    "require_v55", "jj_failures", "existing_zone_folder", "cmd_join", "cmd_zit", "zit_passes", "remove_joined",
+    "cmd_squash", "approved_commit", "save_approval", "cmd_show", "cmd_approve", "rerecord_approval",
+    "cmd_would_merge",
+    # landing
+    "integration_folder", "zone_squash", "try_exclusive", "cmd_land_change", "land_under_zit_lock",
+    "check_landing_approval", "refuse_conflicted_landing", "landing_list", "landing_blast", "cmd_land_verdict",
+    "reset_landing", "fail_landing", "publish_landing", "move_zones_onto", "report_moved_zone", "retry_zone_moves",
+    # guarded positions (S-1)
+    "v55_refs", "current_positions", "recorded_positions", "record_positions", "positions_hold",
+    "cmd_accept_positions",
+    # §10 bisect
+    "published_rows", "published_zone", "open_validation_tests", "failing_names", "bisect_step", "bisect_published",
+    "bisect_blame", "bisect_answer",
+)
+
+
+class _Host:
+    """bin/codeteam-land's namespace as attributes, read at each access."""
+
+    def __init__(self, namespace: dict) -> None:
+        self._namespace = namespace
+
+    def __getattr__(self, name: str) -> object:
+        try:
+            return self._namespace[name]
+        except KeyError:
+            raise AttributeError(name) from None
+
+
+def bind(namespace: dict) -> dict:
+    """Run each file as a fresh module whose host is namespace; return {name: its function}."""
+    host = _Host(namespace)
+    here = Path(__file__).resolve().parent
+    bound = {}
+    for name in FILES:
+        spec = importlib.util.spec_from_file_location(f"land_v55.{name}", here / f"{name}.py")
+        module = importlib.util.module_from_spec(spec)
+        # Set before the file runs: its @host.contextmanager decorators read host then.
+        module.host = host
+        spec.loader.exec_module(module)
+        bound[name] = getattr(module, name)
+    return bound
