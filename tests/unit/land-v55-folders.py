@@ -6,6 +6,7 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -137,6 +138,18 @@ def test_config_identity_falls_back_when_git_identity_is_missing():
         config = tomllib.loads((team.dir / "jj-config.toml").read_text())
         assert config["user"] == {"name": "codeteam-land", "email": "codeteam@local"}
         assert "auto-track" not in config["snapshot"]
+
+
+def test_repository_setup_runs_again_when_jj_state_is_gone_though_marked():
+    with fixture() as (team, calls):
+        cut(team, "first")
+        assert (team.dir / "jj-setup.json").is_file()
+        shutil.rmtree(team.repo / ".jj")
+        calls.clear()
+        cut(team, "second")
+        argvs = [row[0] for row in calls]
+        assert [JJ, *NO_EDITOR, "git", "init", "--colocate"] in argvs
+        assert [JJ, *NO_EDITOR, "bookmark", "track", "main@origin"] in argvs
 
 
 def test_repository_setup_runs_once():
