@@ -1,17 +1,15 @@
-# codeteam manifest: team-codeteam, the team that builds codeteam itself (Bob, 2026-10-29).
-# SANDBOX for building v5.5. Nothing here reaches production (~/devlop/codeteam, locked). No git remote.
-# Two sides: the codeteam side (Designer-Codeteam; lanes v2, cli, zone) and the model side (Designer-Model;
-# lanes model-research, model-benchmarks, model-cost-analysis, model-reporting, under model/).
-product = "codeteam-v55"
-repo = "/Users/bob/devlop/sandbox/codeteam-v55"
+# codeteam-jj (Bob, 2026-11-10): builds branch flow v5.5 with jj, in isolation. Its repo is this clone, which has no
+# git remote; production ~/devlop/codeteam is locked and is never touched. Not started until Bob says so.
+product = "codeteam-jj"
+repo = "/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj"
 base = "main"
 exchange = "exchange"
 integration = "integration"
 lane_branch_prefix = "lane/"
-worktree_root = "~/devlop/sandbox/team-codeteam-v55"
+worktree_root = "~/devlop/team-codeteam-jj"
 # Made by hand (team/claude): the catalog's agents, the generic catalog rules, the product layer
 # (catalog products/codeteam), and only codeteam's shared hooks.
-claude_source = "/Users/bob/devlop/team-codeteam/team/claude"
+claude_source = "/Users/bob/devlop/team-codeteam-jj/team/claude"
 orc_agent = "repo-orchestrator"
 lane_agent = "zone-coordinator"
 lane_coder = "zone-coordinator"
@@ -58,30 +56,6 @@ owns = ["zone", "share", "bin/zone-tool", "bin/codeteam-slot", "bin/codeteam-bui
 job = "Zone tools: zone.mk and zone-tool (warm, zone tests and their records), the build queue (codeteam-buildq, codeteam-slot) and the swift, cargo and xcodebuild wrappers, watch-agent, the throttle and status line, and the hooks and configs in share/."
 
 # Model side.
-[[lanes]]
-name = "model-research"
-path = "model/research"
-role = "zone"
-job = "Model research: new models and providers as they appear, what they claim, and what we tried."
-
-[[lanes]]
-name = "model-benchmarks"
-path = "model/benchmarks"
-role = "zone"
-job = "Model benchmarks: runs that measure a model on our own work, each with its command, wall and CPU time, machine load and result."
-
-[[lanes]]
-name = "model-cost-analysis"
-path = "model/cost-analysis"
-role = "zone"
-job = "Model cost analysis: spend per role, per task and per accepted feature; cache and context costs; the burn job (scratchpad/usage/burn.py, run by cron every 10 minutes)."
-
-[[lanes]]
-name = "model-reporting"
-path = "model/reporting"
-role = "zone"
-job = "Model reporting: the reports Bob reads, one-off and recurring, built from the other model lanes' results."
-
 [[assistants]]
 name = "Nagatha"
 agent = "integration-builder"   # Bob, 2026-11-09 (decision 281): every team has a Nagatha; she writes the integration tests
@@ -92,23 +66,13 @@ tier = "integration"
 permission_mode = "bypassPermissions"
 
 [[assistants]]
-name = "Designer-Codeteam"
+name = "Designer-CodeteamJJ"
 role = "designer"
 agent = "repo-designer"
 model = "claude-opus-5-5"   # Bob 2026-11-10: back from Fable (the D278 trial), Opus 5.5 low
 effort = "low"
-job = "Codeteam v2 designer: works with Bob on codeteam's design (v1, v2, the zone tools, the team layouts) and hands decisions to Orc-Codeteam in writing"
-home = "/Users/bob/devlop/team-codeteam/design/Designer-Codeteam"
-permission_mode = "bypassPermissions"
-
-[[assistants]]
-name = "Designer-Model"
-role = "designer"
-agent = "repo-designer"
-model = "claude-opus-5-5"   # Bob 2026-11-10: back from Fable (the D278 trial), Opus 5.5 low
-effort = "low"
-job = "Codeteam model designer: works with Bob on which model each role runs and what it costs; directs the four model lanes; proposes catalog changes (roster.md, routing.csv, models.csv) for Bob's approval"
-home = "/Users/bob/devlop/team-codeteam/design/Designer-Model"
+job = "codeteam-jj designer: works with Bob on v5.5 (docs/design/SPEC-branch-flow-v5.5.md) and hands decisions to the orchestrator in writing"
+home = "/Users/bob/devlop/team-codeteam-jj/design/Designer-CodeteamJJ"
 permission_mode = "bypassPermissions"
 
 [[assistants]]
@@ -122,12 +86,10 @@ permission_mode = "bypassPermissions"
 
 # codeteam v2 (herdr) runs this team.
 [v2]
-# artificial-analysis for the model side (it reads AA_API_KEY from the environment); no other team loads it.
-mcp_extra = "~/.config/codeteam/mcp-codeteam.json"
-herdr_session = "codeteam-v55"
+herdr_session = "codeteam"
 
 [env]
-ZONE_CHECK_CMD = "/Users/bob/devlop/sandbox/codeteam-v55/bin/py-syntax-check"   # the type-check zone-tool runs before a test run (Bob, 2026-11-06)
+ZONE_CHECK_CMD = "/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/py-syntax-check"   # the type-check zone-tool runs before a test run (Bob, 2026-11-06)
 CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # compact at 52% of the 1M window; the window stays 1M (Bob, 2026-10-30; decision 88)
 
 
@@ -136,7 +98,7 @@ CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # compact at 52% of the 1M window; the 
 # this Mac (`validate-run`), the default tier (spec v5.2).
 [land]
 enabled = true   # switched on at the v5 move-over, 2026-11-08
-check = "/Users/bob/devlop/sandbox/codeteam-v55/bin/py-syntax-check"
+check = "/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/py-syntax-check"
 # No test gate here (Bob, 2026-11-08, D249: the old v2 push gate re-ran every zone's tests, about an hour a landing).
 # One check of seconds: every teams/*.toml of the landing tree loads, so a manifest that cannot load never lands.
 gates = "bin/codeteam-check-manifests"
