@@ -830,7 +830,8 @@ def require_v55(command: str, team: Team) -> None:
 
 @contextmanager
 def jj_failures(what: str) -> Iterator[None]:
-    """A library refusal or a failed jj call as one stderr line `<what>: <error>`, exit 1."""
+    """A library refusal or a failed jj call as `<what>: <error>` on stderr, exit 1; a failed jj call's error ends
+    with jj's own stderr, which may run to several lines."""
     try:
         yield
     except (codeteam_jj.JjError, ValueError) as e:

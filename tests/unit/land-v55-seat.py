@@ -267,6 +267,27 @@ def test_squash_selects_squash_or_rework_and_reports_conflict(seat, capsys, out,
     check_calls(seat)
 
 
+def test_squash_replaces_published_record_with_new_squash(seat, capsys):
+    folder = zone_folder(seat)
+    state = seat.team.repo / ".jj" / "codeteam-squash-zone%2Fapp"
+    state.write_text("oldchange\n")
+    answer_log(seat, "present(oldchange) ~ ::main", 'change_id ++ "\\n"', "")
+    answer_log(seat, "main..zone/app", 'commit_id ++ "\\n"', "commit\n")
+    seat.answers[("new", "main", "--no-edit", "-m", "squash zone/app")] = ("", "Created new commit trial description\n")
+    answer_log(seat, "trial", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"',
+               "fullchange commit123 clean\n")
+
+    assert invoke(cl.cmd_squash, seat.team, {"zone": "app", "message": None}) == 0
+    assert capsys.readouterr() == ("squash fullchange commit123\n", "")
+    commands = [(a, c) for a, c, _, _ in seat.calls]
+    assert (("log", "--no-graph", "-r", "present(oldchange) ~ ::main", "-T", 'change_id ++ "\\n"'), str(folder)) in commands
+    assert (("new", "main", "--no-edit", "-m", "squash zone/app"), str(folder)) in commands
+    assert (("squash", "--from", "main..zone/app", "--into", "trial", "-u"), str(folder)) in commands
+    assert not any(a[:3] == ("squash", "--from", "oldchange..zone/app") for a, _, _, _ in seat.calls)
+    assert state.read_text() == "fullchange\n"
+    check_calls(seat)
+
+
 def test_show_whole_outputs_diff(seat, capsys):
     seat.answers[("show", "X")] = ("diff line\n", "")
     assert invoke(cl.cmd_show, seat.team, {"change": "X", "since_approval": False}) == 0
