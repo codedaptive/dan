@@ -4,7 +4,7 @@
 A zone receives other zones' work through integration. Current unit records satisfy the zone unit check;
 non-docs-only sets compile, run repo unit tests, then run integration tests combined in the first work order tree
 before Stage 3 review. The runner lands one reviewed entry at a time, merging its members in order before moving
-landing once. Stage 7 copies the proven base to integration. Under [land] v55 an approved squash lands on
+landing once. Outside [land] v55, Stage 7 copies the proven base to integration. Under [land] v55 an approved squash lands on
 integration in the team's jj integration folder, Nagatha's verdict publishes it to base or sends it back to its zone,
 every zone then moves onto the new base, and validation tests the base's tip with no Stage 7. Stage 7 restarts changed loops and requests runner exits between whole stage jobs when this
 program's own checkout is promoted. A pending build-queue restart holds new Stage 2, 5 and local 6 runs while
@@ -3735,7 +3735,7 @@ def queue_maintenance(team: Team, once: bool, last_house: float, last_clean: flo
 def advance_queue(team: Team) -> bool:
     """Land at most one ready entry under Lock, retaining its identity for the runner's restart notice. Lands nothing
     while a restart is pending or, under [land] v55, while integration or base is off its recorded position. Under
-    [land] v55 each pass first moves the zones a publish put off (§9.3)."""
+    [land] v55 a pass that gets past those checks first moves the zones a publish put off (§9.3)."""
     prune_queue(team)
     with Lock(team):
         if (team.dir / "restart" / "queue-run.json").exists():
