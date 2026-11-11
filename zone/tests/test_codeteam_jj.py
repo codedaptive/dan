@@ -49,8 +49,12 @@ class FakeRunner:
 
     def __call__(self, argv, **kwargs):
         self.events.append(("run", list(argv), kwargs))
-        assert argv[:3] == ["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"']
-        assert argv[3] != "config"
+        if argv[0] == "/opt/homebrew/bin/git":
+            command = argv[1:]
+        else:
+            assert argv[:3] == ["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"']
+            assert argv[3] != "config"
+            command = argv[3:]
         assert set(kwargs) == {"cwd", "env", "capture_output", "text", "stdin"}
         assert kwargs["env"]["CODETEAM_JJ_TEST_MARKER"] == "preserved"
         assert kwargs["env"]["JJ_CONFIG"] == os.environ["CODETEAM_EXPECTED_CONFIG"]
@@ -59,11 +63,14 @@ class FakeRunner:
         assert kwargs["capture_output"] is True
         assert kwargs["text"] is True
         assert kwargs["stdin"] == subprocess.DEVNULL
-        if argv[3:] == self.fail_command:
+        if command == self.fail_command:
             return SimpleNamespace(returncode=7, stdout="", stderr="  operation failed \n")
-        if argv[3:] == ["--version"]:
+        if command == ["--version"]:
             return SimpleNamespace(returncode=0, stdout=self.version, stderr="")
-        code, stdout, stderr = self.responses.get(tuple(argv[3:]), (0, "", ""))
+        response = self.responses.get(tuple(command), (0, "", ""))
+        if isinstance(response, list):
+            response = response.pop(0)
+        code, stdout, stderr = response
         return SimpleNamespace(returncode=code, stdout=stdout, stderr=stderr)
 
 
@@ -796,3 +803,360 @@ def test_new_happy_paths_are_noninteractive(jj, tmp_path):
             assert all(arg not in args for arg in ("-i", "--interactive", "--tool", "config"))
             if args[0] == "resolve":
                 assert "--list" in args
+
+
+def git_event(cwd, *args):
+    return call_event(["/opt/homebrew/bin/git", *args], cwd)
+
+
+def test_land_publish_union_empty(jj, tmp_path):
+    fake = FakeRunner()
+    assert jj.GIT == "/opt/homebrew/bin/git"
+    assert jj.union_paths(tmp_path, [], config=tmp_path / "settings.toml", run=fake) == ()
+    assert fake.events == []
+
+
+def test_land_publish_union_order(jj, tmp_path):
+    fake = FakeRunner(responses={
+        ("check-attr", "-z", "merge", "--", "sub dir/x_CHANGELOG.md", "DECISIONS.md", "shared.txt"):
+            (0, "sub dir/x_CHANGELOG.md\0merge\0union\0DECISIONS.md\0merge\0union\0shared.txt\0merge\0unspecified\0", ""),
+    })
+    assert jj.union_paths(tmp_path, ["sub dir/x_CHANGELOG.md", "DECISIONS.md", "shared.txt"], config=tmp_path / "settings.toml", run=fake) == ("sub dir/x_CHANGELOG.md", "DECISIONS.md")
+    assert fake.events == [git_event(tmp_path, "check-attr", "-z", "merge", "--", "sub dir/x_CHANGELOG.md", "DECISIONS.md", "shared.txt")]
+
+
+@pytest.mark.parametrize("output", ["DECISIONS.md\0merge\0", "DECISIONS.md\0other\0union\0", "DECISIONS.md\0merge\0union"])
+def test_land_publish_union_unreadable(jj, tmp_path, output):
+    fake = FakeRunner(responses={("check-attr", "-z", "merge", "--", "DECISIONS.md"): (0, output, "")})
+    with pytest.raises(jj.JjError):
+        jj.union_paths(tmp_path, ["DECISIONS.md"], config=tmp_path / "settings.toml", run=fake)
+    assert fake.events == [git_event(tmp_path, "check-attr", "-z", "merge", "--", "DECISIONS.md")]
+
+
+def test_land_publish_union_missing_config(jj, tmp_path):
+    fake = FakeRunner()
+    missing = tmp_path / "missing.toml"
+    with pytest.raises(jj.JjError) as caught:
+        jj.union_paths(tmp_path, ["DECISIONS.md"], config=missing, run=fake)
+    assert str(caught.value) == f"no jj config at {missing}"
+    assert fake.events == []
+
+
+def test_land_publish_union_missing_git(jj, tmp_path):
+    events = []
+
+    def missing(argv, **kwargs):
+        events.append(("run", argv, kwargs))
+        raise FileNotFoundError("missing")
+
+    with pytest.raises(jj.JjError) as caught:
+        jj.union_paths(tmp_path, ["DECISIONS.md"], config=tmp_path / "settings.toml", run=missing)
+    assert str(caught.value) == "/opt/homebrew/bin/git not found"
+    assert events == [git_event(tmp_path, "check-attr", "-z", "merge", "--", "DECISIONS.md")]
+
+
+def test_land_publish_union_git_failure(jj, tmp_path):
+    fake = FakeRunner(fail_command=["check-attr", "-z", "merge", "--", "DECISIONS.md"])
+    with pytest.raises(jj.JjError) as caught:
+        jj.union_paths(tmp_path, ["DECISIONS.md"], config=tmp_path / "settings.toml", run=fake)
+    assert str(caught.value) == "git check-attr -z exited 7: operation failed"
+    assert fake.events == [git_event(tmp_path, "check-attr", "-z", "merge", "--", "DECISIONS.md")]
+
+
+@pytest.mark.parametrize("parent", ["nxrrlxty", "other"])
+def test_land_publish_rework_folds(jj, tmp_path, parent):
+    (tmp_path / ".jj").mkdir()
+    record = tmp_path / ".jj" / "codeteam-squash-zone%2Fa"
+    record.write_text("nxrrlxty\n")
+    folder = tmp_path / "zone"
+    events = []
+    fake = FakeRunner(events=events, responses={
+        ("log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'): (0, "nxrrlxty\n", ""),
+        ("log", "--no-graph", "-r", "nxrrlxty..zone/a", "-T", 'commit_id ++ "\\n"'): (0, "01c62237\n", ""),
+        ("log", "--no-graph", "-r", "@-", "-T", 'change_id ++ "\\n"'): (0, parent + "\n", ""),
+        ("log", "--no-graph", "-r", "nxrrlxty", "-T", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"'): (0, "nxrrlxty 3c3883ea clean\n", ""),
+    })
+    assert jj.rework(tmp_path, folder, "main", "zone/a", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events)) == jj.Squash("nxrrlxty", "3c3883ea", False)
+    expected = [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock"),
+        jj_event(folder, "log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'),
+        jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty..zone/a", "-T", 'commit_id ++ "\\n"'),
+        jj_event(folder, "squash", "--from", "nxrrlxty..zone/a", "--into", "nxrrlxty", "-u"),
+        jj_event(folder, "bookmark", "set", "zone/a", "-r", "nxrrlxty"),
+        jj_event(folder, "log", "--no-graph", "-r", "@-", "-T", 'change_id ++ "\\n"')]
+    if parent == "other":
+        expected.append(jj_event(folder, "new", "nxrrlxty"))
+    expected.extend([jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty", "-T", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"'), ("exit", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock")])
+    assert events == expected
+    assert record.read_text() == "nxrrlxty\n"
+
+
+@pytest.mark.parametrize("case", ["missing", "empty", "published", "nothing"])
+def test_land_publish_rework_refusals(jj, tmp_path, case):
+    (tmp_path / ".jj").mkdir()
+    record = tmp_path / ".jj" / "codeteam-squash-zone-a"
+    if case != "missing":
+        record.write_text("" if case == "empty" else "nxrrlxty\n")
+    folder = tmp_path / "zone"
+    events = []
+    fake = FakeRunner(events=events, responses={("log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'): (0, "nxrrlxty\n" if case == "nothing" else "", "")})
+    with pytest.raises(jj.JjError) as caught:
+        jj.rework(tmp_path, folder, "main", "zone-a", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events))
+    messages = {"missing": "zone zone-a has no squash to rework", "empty": "zone zone-a has no squash to rework", "published": "zone zone-a has no squash out to rework: nxrrlxty", "nothing": "zone zone-a has nothing to fold into nxrrlxty"}
+    assert str(caught.value) == messages[case]
+    expected = [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock")]
+    if case in ("published", "nothing"):
+        expected.append(jj_event(folder, "log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'))
+    if case == "nothing":
+        expected.append(jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty..zone-a", "-T", 'commit_id ++ "\\n"'))
+    expected.append(("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"))
+    assert events == expected
+
+
+@pytest.mark.parametrize("origin,zone,message", [("", "zone-a", "an origin revision is required"), ("main", "", "a zone name is required")])
+def test_land_publish_rework_validation(jj, tmp_path, origin, zone, message):
+    fake = FakeRunner()
+    with pytest.raises(ValueError) as caught:
+        jj.rework(tmp_path, tmp_path / "zone", origin, zone, config=tmp_path / "settings.toml", run=fake)
+    assert str(caught.value) == message
+    assert fake.events == []
+
+
+def test_land_publish_rework_requires_repo(jj, tmp_path):
+    fake = FakeRunner()
+    with pytest.raises(jj.JjError) as caught:
+        jj.rework(tmp_path, tmp_path / "zone", "main", "zone-a", config=tmp_path / "settings.toml", run=fake)
+    assert str(caught.value) == f"no jj repository at {tmp_path}"
+    assert fake.events == []
+
+
+def test_land_publish_land_unreadable_conflict_abandons(jj, tmp_path):
+    folder = tmp_path / "integration"
+    fake = FakeRunner(responses={
+        ("new", "integration", "squash", "--no-edit", "-m", "land b"): (0, "", "Created new commit vzmymmuw a08b4c79 (conflict) (empty) land b\n"),
+        ("log", "--no-graph", "-r", "vzmymmuw", "-T", 'if(conflict, "conflicted", "clean") ++ "\\n"'): (0, "conflicted\n", ""),
+        ("resolve", "--list", "-r", "vzmymmuw"): (0, "DECISIONS.md\n", ""),
+    })
+    with pytest.raises(jj.JjError):
+        jj.land(tmp_path, folder, "integration", "squash", "land b", config=tmp_path / "settings.toml", run=fake)
+    assert fake.events == [
+        jj_event(folder, "--version"),
+        jj_event(folder, "new", "integration", "squash", "--no-edit", "-m", "land b"),
+        jj_event(folder, "log", "--no-graph", "-r", "vzmymmuw", "-T", 'if(conflict, "conflicted", "clean") ++ "\\n"'),
+        jj_event(folder, "resolve", "--list", "-r", "vzmymmuw"),
+        jj_event(folder, "abandon", "vzmymmuw"),
+    ]
+
+
+@pytest.mark.parametrize("case", ["clean", "resolved", "left", "nonunion", "deletion", "error"])
+def test_land_publish_land_paths(jj, tmp_path, case):
+    folder = tmp_path / "integration"
+    status = ("log", "--no-graph", "-r", "vzmymmuw", "-T", 'if(conflict, "conflicted", "clean") ++ "\\n"')
+    listing = ("resolve", "--list", "-r", "vzmymmuw")
+    initial = "DECISIONS.md    2-sided conflict\nshared.txt    2-sided conflict\n" if case == "left" else ("shared.txt    2-sided conflict\n" if case == "nonunion" else "DECISIONS.md    2-sided conflict including 1 deletion\n" if case == "deletion" else "DECISIONS.md    2-sided conflict\n")
+    responses = {
+        ("new", "integration", "squash", "--no-edit", "-m", "land b"): (0, "", "Created new commit vzmymmuw a08b4c79 (conflict) (empty) land b\n"),
+        status: [(0, "conflicted\n", ""), (0, "clean\n" if case == "resolved" else "conflicted\n", "")] if case in ("resolved", "left") else (0, "clean\n" if case == "clean" else "conflicted\n", ""),
+        listing: [(0, initial, ""), (0, "shared.txt    2-sided conflict\n", "")] if case == "left" else (0, initial, ""),
+        ("check-attr", "-z", "merge", "--", "DECISIONS.md"): (0, "DECISIONS.md\0merge\0union\0", ""),
+        ("check-attr", "-z", "merge", "--", "DECISIONS.md", "shared.txt"): (0, "DECISIONS.md\0merge\0union\0shared.txt\0merge\0unspecified\0", ""),
+        ("check-attr", "-z", "merge", "--", "shared.txt"): (0, "shared.txt\0merge\0unspecified\0", ""),
+        ("log", "--no-graph", "-r", "integration", "-T", 'commit_id ++ "\\n"'): (0, "1b72cc53\n", ""),
+    }
+    fake = FakeRunner(responses=responses, fail_command=["resolve", "-r", "vzmymmuw", "--tool", "union", "DECISIONS.md"] if case == "error" else None)
+    if case == "error":
+        with pytest.raises(jj.JjError, match="operation failed"):
+            jj.land(tmp_path, folder, "integration", "squash", "land b", config=tmp_path / "settings.toml", run=fake)
+    else:
+        result = jj.land(tmp_path, folder, "integration", "squash", "land b", config=tmp_path / "settings.toml", run=fake)
+        expected_result = {"clean": jj.Landing(True, "1b72cc53", (), ()), "resolved": jj.Landing(True, "1b72cc53", (), ("DECISIONS.md",)), "left": jj.Landing(False, None, ("shared.txt",), ("DECISIONS.md",)), "nonunion": jj.Landing(False, None, ("shared.txt",), ()), "deletion": jj.Landing(False, None, ("DECISIONS.md",), ())}
+        assert result == expected_result[case]
+    expected = [jj_event(folder, "--version"), jj_event(folder, "new", "integration", "squash", "--no-edit", "-m", "land b"), jj_event(folder, *status)]
+    if case != "clean":
+        expected.append(jj_event(folder, *listing))
+        if case != "deletion":
+            paths = ["shared.txt"] if case == "nonunion" else ["DECISIONS.md", "shared.txt"] if case == "left" else ["DECISIONS.md"]
+            expected.append(git_event(tmp_path, "check-attr", "-z", "merge", "--", *paths))
+        if case in ("resolved", "left", "error"):
+            expected.append(jj_event(folder, "resolve", "-r", "vzmymmuw", "--tool", "union", "DECISIONS.md"))
+        if case in ("resolved", "left"):
+            expected.append(jj_event(folder, *status))
+        if case == "left":
+            expected.append(jj_event(folder, *listing))
+    if case in ("clean", "resolved"):
+        expected.extend([jj_event(folder, "bookmark", "move", "integration", "--to", "vzmymmuw"), jj_event(folder, "new", "integration"), jj_event(folder, "log", "--no-graph", "-r", "integration", "-T", 'commit_id ++ "\\n"')])
+    else:
+        expected.append(jj_event(folder, "abandon", "vzmymmuw"))
+    assert fake.events == expected
+
+
+@pytest.mark.parametrize("integration,squash,message,error", [("", "squash", "land", "an integration revision is required"), ("integration", "", "land", "a squash revision is required"), ("integration", "squash", "", "a merge message is required")])
+def test_land_publish_land_validation(jj, tmp_path, integration, squash, message, error):
+    fake = FakeRunner()
+    with pytest.raises(ValueError) as caught:
+        jj.land(tmp_path, tmp_path / "integration", integration, squash, message, config=tmp_path / "settings.toml", run=fake)
+    assert str(caught.value) == error
+    assert fake.events == []
+
+
+@pytest.mark.parametrize("stale", ["", "vzmymmuw\n"])
+def test_land_publish_reset(jj, tmp_path, stale):
+    folder = tmp_path / "integration"
+    fake = FakeRunner(responses={
+        ("log", "--no-graph", "-r", "integration & merges() ~ ::main", "-T", 'change_id ++ "\\n"'): (0, stale, ""),
+        ("log", "--no-graph", "-r", "integration", "-T", 'commit_id ++ "\\n"'): (0, "1c68311e\n", ""),
+    })
+    assert jj.reset_integration(folder, "integration", "main", config=tmp_path / "settings.toml", run=fake) == "1c68311e"
+    expected = [jj_event(folder, "--version"), jj_event(folder, "log", "--no-graph", "-r", "integration & merges() ~ ::main", "-T", 'change_id ++ "\\n"'), jj_event(folder, "bookmark", "set", "integration", "-r", "main", "--allow-backwards"), jj_event(folder, "new", "integration")]
+    if stale:
+        expected.append(jj_event(folder, "abandon", "vzmymmuw"))
+    expected.append(jj_event(folder, "log", "--no-graph", "-r", "integration", "-T", 'commit_id ++ "\\n"'))
+    assert fake.events == expected
+
+
+@pytest.mark.parametrize("integration,origin", [("", "main"), ("integration", "")])
+def test_land_publish_reset_validation(jj, tmp_path, integration, origin):
+    fake = FakeRunner()
+    with pytest.raises(ValueError):
+        jj.reset_integration(tmp_path, integration, origin, config=tmp_path / "settings.toml", run=fake)
+    assert fake.events == []
+
+
+@pytest.mark.parametrize("case", ["moved", "stale", "raced"])
+def test_land_publish_publish(jj, tmp_path, case):
+    target = ("log", "--no-graph", "-r", "integration", "-T", 'commit_id ++ "\\n"')
+    base = ("log", "--no-graph", "-r", "main", "-T", 'commit_id ++ "\\n"')
+    move = ("bookmark", "move", "main", "--from", "d5a68e22", "--to", "1c68311e")
+    reads = [(0, "other\n" if case == "stale" else "d5a68e22\n", ""), (0, "other\n" if case == "raced" else "1c68311e\n", "")]
+    fake = FakeRunner(responses={target: (0, "1c68311e\n", ""), base: reads, move: (0, "", "No bookmarks to update.\n" if case == "raced" else "")})
+    if case == "moved":
+        assert jj.publish(tmp_path, "main", "integration", "d5a68e22", config=tmp_path / "settings.toml", run=fake) == "1c68311e"
+    else:
+        with pytest.raises(jj.PublishRefused) as caught:
+            jj.publish(tmp_path, "main", "integration", "d5a68e22", config=tmp_path / "settings.toml", run=fake)
+        assert isinstance(caught.value, jj.JjError)
+        assert (caught.value.base, caught.value.expected, caught.value.position) == ("main", "d5a68e22", "other")
+        assert str(caught.value) == "base main is at other, not d5a68e22; nothing moved"
+    expected = [jj_event(tmp_path, "--version"), jj_event(tmp_path, *target), jj_event(tmp_path, *base)]
+    if case != "stale":
+        expected.extend([jj_event(tmp_path, *move), jj_event(tmp_path, *base)])
+    assert fake.events == expected
+    assert all("push" not in event[1] for event in fake.events)
+
+
+@pytest.mark.parametrize("base,integration,expected", [("", "integration", "old"), ("main", "", "old"), ("main", "integration", "")])
+def test_land_publish_publish_validation(jj, tmp_path, base, integration, expected):
+    fake = FakeRunner()
+    with pytest.raises(ValueError):
+        jj.publish(tmp_path, base, integration, expected, config=tmp_path / "settings.toml", run=fake)
+    assert fake.events == []
+
+
+def try_locks(events, blocked=()):
+    @contextmanager
+    def lock(path):
+        events.append(("enter", path))
+        try:
+            yield path.name not in blocked
+        finally:
+            events.append(("exit", path))
+    return lock
+
+
+@pytest.mark.parametrize("case", ["no-record", "published", "pending", "unchanged", "changed", "conflicted"])
+def test_land_publish_move_squash_states(jj, tmp_path, case):
+    (tmp_path / ".jj").mkdir()
+    if case != "no-record":
+        (tmp_path / ".jj" / "codeteam-squash-zone%2Fa").write_text("zvkzwmto\n")
+    folder = tmp_path / "zone"
+    events = []
+    read_squash = ("log", "--no-graph", "-r", "present(zvkzwmto) ~ ::main", "-T", 'commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"')
+    fake = FakeRunner(events=events, responses={
+        ("log", "--no-graph", "-r", "main..zone/a", "-T", 'commit_id ++ "\\n"'): (0, "" if case == "no-record" else "63066422\n", ""),
+        read_squash: (0, "" if case == "published" else "63066422 conflicted\n" if case == "conflicted" else "63066422 clean\n", ""),
+        ("interdiff", "--from", "f61cd845", "--to", "zvkzwmto"): (0, "Modified regular file zone_b/b.txt:\n" if case == "changed" else "", ""),
+    })
+    approved = {"zone/a": "f61cd845"} if case in ("unchanged", "changed", "conflicted") else {}
+    result = jj.move_zones(tmp_path, "main", {"zone/a": folder}, config=tmp_path / "settings.toml", approved=approved, run=fake, try_lock=try_locks(events))
+    states = {"no-record": None, "published": None, "pending": "pending", "unchanged": "unchanged", "changed": "changed", "conflicted": "conflicted"}
+    commit = None if case in ("no-record", "published") else "63066422"
+    assert result == {"zone/a": jj.ZoneMove("moved", {}, states[case], commit, None)}
+    expected = [jj_event(tmp_path, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock"),
+        jj_event(folder, "log", "--no-graph", "-r", "roots(main..(zone/a | @)):: & working_copies() ~ @", "-T", 'commit_id ++ "\\n"'),
+        jj_event(folder, "rebase", "-s", "roots(main..(zone/a | @))", "-o", "main"),
+        jj_event(folder, "log", "--no-graph", "--reversed", "-r", "main..(zone/a | @)", "-T", 'if(conflict, change_id ++ "\\n")'),
+        jj_event(folder, "log", "--no-graph", "-r", "main..zone/a", "-T", 'commit_id ++ "\\n"')]
+    if case == "no-record":
+        expected.append(jj_event(folder, "bookmark", "move", "zone/a", "--to", "main"))
+    else:
+        expected.append(jj_event(folder, *read_squash))
+    if case in ("unchanged", "changed"):
+        expected.append(jj_event(folder, "interdiff", "--from", "f61cd845", "--to", "zvkzwmto"))
+    expected.append(("exit", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock"))
+    assert events == expected
+
+
+def test_land_publish_move_later_requests_failure_continues(jj, tmp_path):
+    (tmp_path / ".jj").mkdir()
+    events = []
+    folders = {"zone/a": tmp_path / "a", "zone/b": tmp_path / "b", "zone/c": tmp_path / "c", "zone/d": tmp_path / "d"}
+    fake = FakeRunner(events=events, fail_command=["rebase", "-s", "roots(main..(zone/c | @))", "-o", "main"], responses={
+        ("log", "--no-graph", "-r", "roots(main..(zone/b | @)):: & working_copies() ~ @", "-T", 'commit_id ++ "\\n"'): (0, "5b9ac35cdb51\n", ""),
+    })
+    result = jj.move_zones(tmp_path, "main", folders, config=tmp_path / "settings.toml", run=fake, try_lock=try_locks(events, {"codeteam-zit-zone%2Fa.lock"}))
+    assert list(result) == ["zone/a", "zone/b", "zone/c", "zone/d"]
+    assert result == {"zone/a": jj.ZoneMove("later", {}, None, None, None), "zone/b": jj.ZoneMove("requests", {}, None, None, None), "zone/c": jj.ZoneMove("failed", {}, None, None, "jj rebase -s exited 7: operation failed"), "zone/d": jj.ZoneMove("moved", {}, None, None, None)}
+    assert events == [jj_event(tmp_path, "--version"),
+        ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock"), ("exit", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock"),
+        ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fb.lock"),
+        jj_event(folders["zone/b"], "log", "--no-graph", "-r", "roots(main..(zone/b | @)):: & working_copies() ~ @", "-T", 'commit_id ++ "\\n"'),
+        ("exit", tmp_path / ".jj" / "codeteam-zit-zone%2Fb.lock"),
+        ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fc.lock"),
+        jj_event(folders["zone/c"], "log", "--no-graph", "-r", "roots(main..(zone/c | @)):: & working_copies() ~ @", "-T", 'commit_id ++ "\\n"'),
+        jj_event(folders["zone/c"], "rebase", "-s", "roots(main..(zone/c | @))", "-o", "main"),
+        ("exit", tmp_path / ".jj" / "codeteam-zit-zone%2Fc.lock"),
+        ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fd.lock"),
+        jj_event(folders["zone/d"], "log", "--no-graph", "-r", "roots(main..(zone/d | @)):: & working_copies() ~ @", "-T", 'commit_id ++ "\\n"'),
+        jj_event(folders["zone/d"], "rebase", "-s", "roots(main..(zone/d | @))", "-o", "main"),
+        jj_event(folders["zone/d"], "log", "--no-graph", "--reversed", "-r", "main..(zone/d | @)", "-T", 'if(conflict, change_id ++ "\\n")'),
+        jj_event(folders["zone/d"], "log", "--no-graph", "-r", "main..zone/d", "-T", 'commit_id ++ "\\n"'),
+        jj_event(folders["zone/d"], "bookmark", "move", "zone/d", "--to", "main"),
+        ("exit", tmp_path / ".jj" / "codeteam-zit-zone%2Fd.lock")]
+
+
+def test_land_publish_move_union_and_left_conflict(jj, tmp_path):
+    (tmp_path / ".jj").mkdir()
+    folder = tmp_path / "b"
+    events = []
+    fake = FakeRunner(events=events, responses={
+        ("log", "--no-graph", "--reversed", "-r", "main..(zone/b | @)", "-T", 'if(conflict, change_id ++ "\\n")'): (0, "zvkzwmto\nkzwprvzr\n", ""),
+        ("log", "--no-graph", "-r", "zvkzwmto", "-T", 'if(conflict, "conflicted", "clean") ++ "\\n"'): (0, "conflicted\n", ""),
+        ("log", "--no-graph", "-r", "kzwprvzr", "-T", 'if(conflict, "conflicted", "clean") ++ "\\n"'): (0, "clean\n", ""),
+        ("resolve", "--list", "-r", "zvkzwmto"): (0, "DECISIONS.md    2-sided conflict\nshared.txt    2-sided conflict\n", ""),
+        ("check-attr", "-z", "merge", "--", "DECISIONS.md", "shared.txt"): (0, "DECISIONS.md\0merge\0union\0shared.txt\0merge\0unspecified\0", ""),
+        ("log", "--no-graph", "--reversed", "-r", "main..(zone/b | @)", "-T", 'if(conflict, commit_id ++ "\\n")'): (0, "c11dcf3b\n", ""),
+        ("resolve", "--list", "-r", "c11dcf3b"): (0, "shared.txt    2-sided conflict\n", ""),
+        ("log", "--no-graph", "-r", "main..zone/b", "-T", 'commit_id ++ "\\n"'): (0, "c11dcf3b\n", ""),
+    })
+    assert jj.move_zones(tmp_path, "main", {"zone/b": folder}, config=tmp_path / "settings.toml", run=fake, try_lock=try_locks(events)) == {"zone/b": jj.ZoneMove("moved", {"c11dcf3b": ("shared.txt",)}, None, None, None)}
+    assert events == [jj_event(tmp_path, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fb.lock"),
+        jj_event(folder, "log", "--no-graph", "-r", "roots(main..(zone/b | @)):: & working_copies() ~ @", "-T", 'commit_id ++ "\\n"'),
+        jj_event(folder, "rebase", "-s", "roots(main..(zone/b | @))", "-o", "main"),
+        jj_event(folder, "log", "--no-graph", "--reversed", "-r", "main..(zone/b | @)", "-T", 'if(conflict, change_id ++ "\\n")'),
+        jj_event(folder, "log", "--no-graph", "-r", "zvkzwmto", "-T", 'if(conflict, "conflicted", "clean") ++ "\\n"'),
+        jj_event(folder, "resolve", "--list", "-r", "zvkzwmto"),
+        git_event(tmp_path, "check-attr", "-z", "merge", "--", "DECISIONS.md", "shared.txt"),
+        jj_event(folder, "resolve", "-r", "zvkzwmto", "--tool", "union", "DECISIONS.md"),
+        jj_event(folder, "log", "--no-graph", "-r", "kzwprvzr", "-T", 'if(conflict, "conflicted", "clean") ++ "\\n"'),
+        jj_event(folder, "log", "--no-graph", "--reversed", "-r", "main..(zone/b | @)", "-T", 'if(conflict, commit_id ++ "\\n")'),
+        jj_event(folder, "resolve", "--list", "-r", "c11dcf3b"),
+        jj_event(folder, "log", "--no-graph", "-r", "main..zone/b", "-T", 'commit_id ++ "\\n"'),
+        ("exit", tmp_path / ".jj" / "codeteam-zit-zone%2Fb.lock")]
+
+
+@pytest.mark.parametrize("origin,folders,message", [("", {"zone/a": "a"}, "an origin revision is required"), ("main", {"": "a"}, "a zone name is required")])
+def test_land_publish_move_validation(jj, tmp_path, origin, folders, message):
+    fake = FakeRunner()
+    with pytest.raises(ValueError) as caught:
+        jj.move_zones(tmp_path, origin, folders, config=tmp_path / "settings.toml", run=fake)
+    assert str(caught.value) == message
+    assert fake.events == []
