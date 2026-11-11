@@ -819,7 +819,7 @@ def retire_request(team: Team, rec: dict, by: str) -> None:
 # ---------------------------------------------------------------- [land] v55 seat commands
 #
 # The request lead joins (SPEC v5.5 §5.2-5.3); the zone coordinator runs the zone's ZITs (§6) and squashes (§7.1);
-# Kong reads, approves and trial-merges a squash (§7.4, settled S-3). Each command writes the team's jj config first
+# Kong reads, approves and trial-merges a squash (§7.3-7.4, settled S-3). Each command writes the team's jj config first
 # (S-4) and gives its path to every library call. The library keys a zone's ZIT lock and its S-2 squash record by the
 # zone string it is given, so every command names a zone by its bookmark zone/<zone>, as wo-cut records it.
 
@@ -971,7 +971,7 @@ def save_approval(team: Team, change_id: str, commit_id: str, how: str, previous
 
 
 def cmd_show(team, a):
-    """The change's diff, or with --since-approval only what changed since its approved commit (SPEC v5.5 §7.4)."""
+    """The change's diff, or with --since-approval only what changed since its approved commit (SPEC v5.5 §7.3-7.4)."""
     require_v55("show", team)
     cfg = jj_config(team)
     with jj_failures(f"show {a.change}"):
@@ -984,7 +984,7 @@ def cmd_show(team, a):
 
 
 def cmd_approve(team, a):
-    """Record the approval of a change at the commit its reviewer read (SPEC v5.5 §7.4). Without a commit, re-record
+    """Record the approval of a change at the commit its reviewer read (SPEC v5.5 §7.3-7.4). Without a commit, re-record
     the approval at the change's current commit when its diff is unchanged since the approved one (settled S-3); exit
     3 when it changed."""
     require_v55("approve", team)
@@ -1017,7 +1017,7 @@ def rerecord_approval(team: Team, change: str, change_id: str, current: str, pre
 
 def cmd_would_merge(team, a):
     """Try the change onto integration in a throwaway merge and report its conflicts; integration never moves
-    (SPEC v5.5 §7.4). Exit 0 clean, 2 conflicted."""
+    (SPEC v5.5 §7.3). Exit 0 clean, 2 conflicted."""
     require_v55("would-merge", team)
     cfg = jj_config(team)
     with jj_failures(f"would-merge {a.change}"):
