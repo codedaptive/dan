@@ -271,7 +271,10 @@ def read_record(root, key=""):
 
 
 def test_group() -> str:
-    return os.environ.get("CODETEAM_TEST_GROUP", "").strip() or "unit"
+    """The D281 group a run proves: CODETEAM_TEST_GROUP (zone.mk's own test-one), else GROUP (a repo Makefile's
+    test-one reads it, and make exports a command-line GROUP=... to zone-tool and to the queued job), else unit.
+    Reading CODETEAM_TEST_GROUP alone labelled a repo's integration and validation runs "unit" (Orc-Moot #3982)."""
+    return os.environ.get("CODETEAM_TEST_GROUP", "").strip() or os.environ.get("GROUP", "").strip() or "unit"
 
 
 def commit_state(root: Path) -> tuple[str | None, bool]:
@@ -1344,6 +1347,11 @@ def run_check(root, d, tree_hash, g):
     scope = "." if (root / (d or ".")).resolve() == root.resolve() else d.rstrip("/")
     if scope == ".":
         scope += " owns=" + os.environ.get("CODETEAM_OWNS", "")
+    # The check runs with the caller's GROUP, which can declare more targets (moot's Package.swift declares its
+    # integration and validation test targets only for their GROUP): a clean check of one group never answers for
+    # another (Orc-Moot #3982).
+    if test_group() != "unit":
+        scope += " group=" + test_group()
     if g["check"].get("hash") == tree_hash and g["check"].get("scope") == scope and g["check"].get("ok"):
         return True, [], shown
     if cmd:
