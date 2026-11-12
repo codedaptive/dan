@@ -2710,7 +2710,7 @@ def write_stamp_changelogs(team: Team, tree: Path, logs: dict) -> None:
     for file, log in logs.items():
         path = tree / file
         text = path.read_text() if path.exists() else f"# {path.name[:-len('_CHANGELOG.md')]} changelog\n\n" \
-            "Append-only: newest at the end. Written by codeteam at each promotion; never edited by hand.\n"
+            "Append-only: newest at the end. Written at each promotion; never edited by hand.\n"
         for doc, section in log["moved"]:
             text = text.rstrip("\n") + f"\n\n## Earlier entries, moved from {Path(doc).name} on {today}\n\n{section}\n"
         text = text.rstrip("\n") + f"\n\n## {'.'.join(map(str, log['version']))} -- {today}\n\n" \
