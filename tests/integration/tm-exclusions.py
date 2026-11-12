@@ -1,9 +1,11 @@
-"""Time Machine exclusions for build output (Bob, Q-58, 2026-11-12; D362). Real git in a temp folder and a stub tmutil
-first on PATH that records its argv, so no check reaches the real Time Machine (zone/docs/TESTING.md).
+"""Time Machine exclusions for build output (Bob, Q-58, 2026-11-12; D362). Real git in a temp folder. No check reaches the
+real Time Machine (zone/docs/TESTING.md): a recorder stands in for the API call (`mark`), and a stub tmutil first on PATH
+records its argv for the fallback.
 
 A team root holds a work order tree with build output at its root and beside its package manifests, a lane worktree,
 land/itest (a worktree) and land/validate (a clone): the land trees are marked whole, every build folder that exists is
-marked, nothing is created, and a worktree of the same repo outside the team root is left alone.
+marked, nothing is created, and a worktree of the same repo outside the team root is left alone. A folder the API cannot
+mark goes to tmutil.
 """
 import importlib.util
 import os
@@ -11,17 +13,25 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[2]
 G = ["git", "-c", "user.email=t@t", "-c", "user.name=t"]
 
 
-def load():
+def load(refuse=()):
+    """The module, with macOS assumed and the API call replaced by a recorder that refuses the names in `refuse`."""
     sys.dont_write_bytecode = True
     spec = importlib.util.spec_from_file_location("codeteam_tm", ROOT / "share" / "codeteam_tm.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    module.platform.system = lambda: "Darwin"      # the marking is macOS's; the stub stands in for tmutil anywhere
+    module.platform = SimpleNamespace(system=lambda: "Darwin")
+    module.marked = []
+
+    def mark(paths):
+        module.marked.extend(paths)
+        return [p for p in paths if Path(p).name in refuse]
+    module.mark = mark
     return module
 
 
@@ -75,17 +85,17 @@ def test_land_trees_whole_and_existing_build_output_marked_nothing_created():
             n = tm.exclude_team(root, repo)
         finally:
             os.environ["PATH"] = path
-        marked = log.read_text().split()
         want = {str(p) for p in built} | {str(root / "land" / "itest"), str(root / "land" / "validate")}
-        assert set(marked) == want, (set(marked) ^ want)
-        assert n == len(marked) == len(want)
+        assert set(tm.marked) == want, (set(tm.marked) ^ want)
+        assert n == len(tm.marked) == len(want)
+        assert not log.exists()                             # the API marked them all: tmutil is never run
         # nothing pre-created: kits/B has no .build until something builds it
         assert not (wo / "kits" / "B" / ".build").exists()
         assert not (root / "land" / "landing-tree").exists()
 
 
-def test_a_wo_tree_marks_only_the_build_output_it_has():
-    tm = load()
+def test_a_wo_tree_marks_only_the_build_output_it_has_and_tmutil_takes_what_the_api_refused():
+    tm = load(refuse={"DerivedData", "node_modules"})
     path = os.environ["PATH"]
     with tempfile.TemporaryDirectory() as d:
         d = Path(d).resolve()
@@ -96,10 +106,11 @@ def test_a_wo_tree_marks_only_the_build_output_it_has():
             assert tm.exclude([]) == 0
         finally:
             os.environ["PATH"] = path
-        assert set(log.read_text().split()) == {str(p) for p in built if p.is_relative_to(wo)}
+        assert set(tm.marked) == {str(p) for p in built if p.is_relative_to(wo)}
+        assert set(log.read_text().split()) == {str(wo / "DerivedData"), str(wo / "web" / "node_modules")}
 
 
 if __name__ == "__main__":
     test_land_trees_whole_and_existing_build_output_marked_nothing_created()
-    test_a_wo_tree_marks_only_the_build_output_it_has()
+    test_a_wo_tree_marks_only_the_build_output_it_has_and_tmutil_takes_what_the_api_refused()
     print("all passed")

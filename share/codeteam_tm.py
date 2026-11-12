@@ -5,15 +5,24 @@ backup to the external disk ends, so build output that is backed up and then del
 moot: land/itest, land/landing-tree and DerivedData in work order trees were backed up; cargo-target was not (zone-tool's
 warm clone excludes it).
 
-`tmutil addexclusion` without -p is sticky: it marks the folder itself and goes with it when the folder is deleted. So a
-folder is marked once it exists. The landing tool's own trees are marked whole when they are made (land/itest,
-land/validate). A work tree's build output is marked when the tree is cut, for what its warm clone brought, and by
-codeteam's hourly sweep (`exclude_team`) for what its builds made since. Nothing here pre-creates a folder: an empty
-build folder would make the idle sweep run zone-clean and mark the tree cleaned before anything was built, and zone-clean
-deletes the folders anyway. The build queue never calls tmutil (zone/docs/TESTING.md), so nothing here runs on it.
+A sticky exclusion (CSBackupSetItemExcluded with excludeByPath false, what `tmutil addexclusion` without -p does) marks
+the folder itself and goes with it when the folder is deleted. So a folder is marked once it exists. The landing tool's
+own trees are marked whole when they are made (land/itest, land/validate). A work tree's build output is marked when the
+tree is cut, for what its warm clone brought, and by codeteam's hourly sweep (`exclude_team`) for what its builds made
+since. Nothing here pre-creates a folder: an empty build folder would make the idle sweep run zone-clean and mark the tree
+cleaned before anything was built, and zone-clean deletes the folders anyway. The build queue never marks anything
+(zone/docs/TESTING.md: nothing on the queue path calls tmutil), so nothing here runs on it.
+
+Measured 2026-11-12: `tmutil addexclusion` took 11 s per folder, even for one already marked (33 s for three), so a
+team's ~230 folders would take 42 min; CoreServices' CSBackupSetItemExcluded wrote the same mark
+(com.apple.metadata:com_apple_backup_excludeItem, "com.apple.backupd") on two folders in 67 ms, and `tmutil isexcluded`
+reports them excluded. So the API marks, and tmutil is the fallback where the API cannot be loaded.
 """
 from __future__ import annotations
 
+import ctypes
+import ctypes.util
+import os
 import platform
 import subprocess
 from pathlib import Path
@@ -47,17 +56,61 @@ def build_dirs(tree: Path) -> list[Path]:
     return sorted(p for p in found if p.is_dir() and not p.is_symlink())
 
 
+_API = None
+
+
+def _api():
+    """CoreFoundation and CoreServices through ctypes, loaded once; None where they cannot be loaded."""
+    global _API
+    if _API is None:
+        try:
+            cf = ctypes.CDLL(ctypes.util.find_library("CoreFoundation"))
+            cs = ctypes.CDLL(ctypes.util.find_library("CoreServices"))
+            cf.CFURLCreateFromFileSystemRepresentation.restype = ctypes.c_void_p
+            cf.CFURLCreateFromFileSystemRepresentation.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_long,
+                                                                   ctypes.c_bool]
+            cf.CFRelease.argtypes = [ctypes.c_void_p]
+            cs.CSBackupSetItemExcluded.restype = ctypes.c_int32
+            cs.CSBackupSetItemExcluded.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_bool]
+            _API = (cf, cs)
+        except (OSError, AttributeError, TypeError):
+            _API = False
+    return _API or None
+
+
+def mark(paths: list[str]) -> list[str]:
+    """Give each folder a sticky Time Machine exclusion; returns the ones that could not be marked through the API."""
+    api = _api()
+    if api is None:
+        return paths
+    cf, cs = api
+    left = []
+    for p in paths:
+        b = os.fsencode(p)
+        url = cf.CFURLCreateFromFileSystemRepresentation(None, b, len(b), True)
+        if not url:
+            left.append(p)
+            continue
+        try:
+            if cs.CSBackupSetItemExcluded(url, True, False) != 0:
+                left.append(p)
+        finally:
+            cf.CFRelease(url)
+    return left
+
+
 def exclude(paths: Iterable[Path]) -> int:
-    """Mark each folder with `tmutil addexclusion` (sticky), a batch per call; returns how many were given. Best
-    effort: Time Machine's answer never stops the caller. Nothing to do on other systems."""
+    """Mark each folder (sticky; `mark`, then `tmutil addexclusion` for any the API refused, a batch per call); returns
+    how many were given. Best effort: Time Machine's answer never stops the caller. Nothing to do on other systems."""
     paths = [str(p) for p in paths]
     if not paths or platform.system() != "Darwin":
         return 0
-    for i in range(0, len(paths), BATCH):
+    left = mark(paths)
+    for i in range(0, len(left), BATCH):
         try:
-            subprocess.run(["tmutil", "addexclusion", *paths[i:i + BATCH]], capture_output=True, timeout=120)
+            subprocess.run(["tmutil", "addexclusion", *left[i:i + BATCH]], capture_output=True, timeout=120)
         except (OSError, subprocess.SubprocessError):
-            return 0
+            return len(paths) - len(left) + i
     return len(paths)
 
 
