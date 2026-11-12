@@ -70,7 +70,32 @@ WRITES = re.compile(r"(^|[\s;&|(])(>>?|tee|cp|mv|rm|rmdir|ln|install|touch|mkdir
 PATHS = re.compile(r"""(?:^|[\s='"(>])((?:~|/)[^\s'";|&<>()]+)""")
 
 
-TOOLS = {"codeteam", "codeteam2", "watch-agent", "zone-tool", "codeteam-slot", "codeteam-statusline", "make", "cd"}
+TOOLS = {"codeteam", "codeteam2", "codeteam-land", "watch-agent", "zone-tool", "codeteam-slot", "codeteam-statusline",
+         "make", "cd"}
+SEPARATORS = {";", "&&", "||", "|", "&", "|&"}
+
+
+def segments(cmd):
+    """The parts of a compound command, split where the shell splits it: a separator inside quotes (a finding's
+    --what text quoting code, such as `a > b; c | d`) stays in its part (moot #3838, 2026-11-11). Unbalanced
+    quotes: split on every separator, as before."""
+    import shlex
+    try:
+        lex = shlex.shlex(cmd, posix=True, punctuation_chars=";&|")
+        lex.whitespace_split = True
+        tokens = list(lex)
+    except ValueError:
+        return [(seg, seg.split()) for seg in re.split(r"&&|\|\||;|\|", cmd)]
+    out, words, raw = [], [], []
+    for tok in tokens:
+        if tok in SEPARATORS:
+            out.append((" ".join(raw), words))
+            words, raw = [], []
+        else:
+            words.append(tok)
+            raw.append(shlex.quote(tok) if tok != tok.strip() or " " in tok else tok)
+    out.append((" ".join(raw), words))
+    return out
 
 
 def deny(what):
@@ -104,8 +129,7 @@ def main():
         # Each part of a compound command on its own. A part that runs one of codeteam's own tools (say, watch,
         # push-up, watch-agent, zone-tool...) is how a team uses the harness, not a change to it: its arguments
         # (the manifest path, a message's words) are never read as writes.
-        for seg in re.split(r"&&|\|\||;|\|", cmd):
-            words = seg.split()
+        for seg, words in segments(cmd):
             while words and ("=" in words[0] and not words[0].startswith(("/", "~", "."))):
                 words = words[1:]                                  # VAR=value prefixes
             if not words or os.path.basename(words[0]) in TOOLS:
