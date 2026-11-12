@@ -16,8 +16,9 @@ land-change and land-verdict land, publish and move the zones in jj.
 Seat commands. The request lead joins (SPEC v5.5 §5.2-5.3); the zone coordinator runs the zone's ZITs (§6) and
 squashes (§7.1); Kong reads, approves and trial-merges a squash (§7.3-7.4, settled S-3). Each command writes the team's
 jj config first (S-4) and gives its path to the library's jj calls (zit_lock takes none). The library keys a zone's ZIT
-lock and its S-2 squash record by the zone string it is given, so the commands that name a zone (join, zit, squash,
-land-change) and the zone moves after a publish give it as its bookmark zone/<zone>, as wo-cut records it.
+lock and its S-2 squash record by the zone string it is given, so zit and squash, which name a zone, give it as its
+bookmark zone/<zone>, as wo-cut records it; land-change keys the ZIT lock and squash out of the zone it finds from the
+change the same way, join passes the bookmark wo-cut recorded, and the zone moves after a publish use zone/<zone>.
 
 Landing. land-change lands an approved squash on integration in the team's integration folder (SPEC v5.5 §8.1, G6)
 and lists what it changed for Nagatha's checks; land-verdict takes her verdict (§8.3, G7): fail puts integration back
