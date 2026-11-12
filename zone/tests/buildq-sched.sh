@@ -77,6 +77,16 @@
 # 64. Fifty finished job files and two queued dev jobs: one --once starts both queued jobs.
 # The stub tmutil (below) records its argv in $tmp/tmutil.log; check 63 reads that log. No check reaches the real Time Machine.
 set -u
+# Integration only under D281: every scenario starts bin/codeteam-buildq as a real process under 60 s and
+# 120 s caps, the other checks read those scenarios' snapshots, and checks 31 and 32 join the real Runner,
+# Queue and History on scratch files. Outside the integration group it prints one skip line per check.
+if [ "${CODETEAM_TEST_GROUP:-unit}" != integration ]; then
+  for n in $(seq 1 64); do
+    echo "skip $n integration group only (D281): every scenario runs a real codeteam-buildq; checks 31 and 32 join the real Runner, Queue and History; run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/buildq-sched.sh"
+  done
+  echo "buildq-sched: all 64 checks skipped: integration group only (D281)" >&2
+  exit 0
+fi
 # Stage 2 (v5.2) sets GROUP and CODETEAM_TEST_GROUP: children must not inherit them or their record keys change.
 # export -n keeps the outer values available to this script without exporting them.
 export -n GROUP CODETEAM_TEST_GROUP
