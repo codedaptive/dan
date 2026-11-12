@@ -2384,6 +2384,24 @@ def run_with_heartbeat(tree: Path, steps: list[tuple[str, str]], env: dict[str, 
 # INTERFACE move together; public API removals or changes imply MAJOR, and additions imply MINOR.
 
 FRONT_VERSION = re.compile(r"^version:\s*v?(\d+)(?:\.(\d+))?(?:\.(\d+))?", re.M)
+EXTERNAL_MARK = "<!-- external -->"     # on a Markdown line: its file names are not this repository's (moot #3901)
+
+
+def missing_file_refs(lines, tracked, names):
+    """File names on these added Markdown lines that name no tracked file. A line with EXTERNAL_MARK is skipped: it
+    cites another repository's files or a package's own file list (moot #3901, 2026-11-12: FactExtractionKit's SPEC
+    named ai-model-lab files and a finder package's contents, and each NOTE cost a lane turn)."""
+    broken = []
+    for line in lines:
+        if EXTERNAL_MARK in line.lower():
+            continue
+        for ref in FILE_REF.findall(line):
+            if ref in tracked or (("/" not in ref) and ref in names) or any(t_.endswith("/" + ref) for t_ in tracked):
+                continue
+            broken.append(ref)
+    return broken
+
+
 FILE_REF = re.compile(r"(?<![\w/.-])((?:[\w.-]+/)*[\w.-]+\.(?:swift|rs|py|ts|js|md|toml|json|ya?ml|sh|c|h|m|mm|sql))(?![\w-])(?::\d+(?:-\d+)?)?")
 # (?![\w-]) after the extension: `AuditGate.contentID` is not a file AuditGate.c, nor `Substrate.mutate` Substrate.m,
 # nor `[package.metadata.moot-test]` package.metadata.m (moot #12584: every zone documenting Swift API was told so).
@@ -2562,16 +2580,14 @@ def docs_pass(team, row, rec):
     names = {}
     for t_ in tracked:
         names.setdefault(os.path.basename(t_), []).append(t_)
-    broken = []
-    for line in out(team.repo, "diff", "-U0", prev, landed, "--", "*.md").splitlines():
-        if line.startswith("+") and not line.startswith("+++"):
-            for ref in FILE_REF.findall(line):
-                if ref in tracked or (("/" not in ref) and ref in names) or any(t_.endswith("/" + ref) for t_ in tracked):
-                    continue
-                broken.append(ref)
+    added = [line[1:] for line in out(team.repo, "diff", "-U0", prev, landed, "--", "*.md").splitlines()
+             if line.startswith("+") and not line.startswith("+++")]
+    broken = missing_file_refs(added, tracked, names)
     if broken:
         team.notify(f"Coord-{rec['zone']}", "NOTE", f"{rec['wo']} landed with Markdown naming files that do not exist: "
-                    f"{', '.join(sorted(set(broken))[:12])}. A file name or path is enough; fix them in your next work order.")
+                    f"{', '.join(sorted(set(broken))[:12])}. A file name or path is enough; fix them in your next work order. A name "
+                    f"that is not this repository's (another repository's file, one inside a package) is right as written: "
+                    f"put {EXTERNAL_MARK} on its line and this check skips the line.")
 
     def ver(ref, f):
         return _version(git(team.repo, "show", f"{ref}:{f}", check=False).stdout)
