@@ -1614,7 +1614,8 @@ def stage3_request(team: Team, items: list[dict]) -> str:
     return ("Stage 3 review before landing: " + "; ".join(lines) +
             f". Findings: codeteam-land {team.manifest} finding <feature> --wo <wo> --zone <zone> "
             "--where <file:line> --severity 1|2|3 --kind <kind> --what <text>. "
-            "Fix findings in the same tree and run land again.")
+            "Then run `reviewed` for each work order in every case: with findings filed it sends them to the zone's "
+            "coordinator, with none the work order lands. The lead fixes findings in the same tree and runs land again.")
 
 
 def stage3_verdict(team: Team, path: Path, row: dict, reviewer: str) -> None:
