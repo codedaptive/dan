@@ -4,10 +4,11 @@
 # check has its own scratch repo, queue and runner, and the checks run side by side. zone-tool runs
 # under env -i with a stub PATH, and a stub tmutil first on that PATH (zone/docs/TESTING.md): no check reaches the real Time
 # Machine. zone-job-mk.sh checks the make targets. ZONE_JOB_RUNNER_DELAY delays fake runners to expose
-# startup races; the EXIT trap prints a case summary on stderr.
-# slow: about 85 zone-tool runs pay Python and git start-up; runner readiness and check 31's stale-beat
-# signal are event waits, and check 30 synchronizes state reads through a FIFO. A measured plain
-# run took 17 s wall, 12.1 s CPU, at load 64.1 on 18 CPUs, over all 35 checks.
+# startup races; ZONE_JOB_FINISH_DELAY delays finishing a job after its child exits. Both are in seconds;
+# unset or empty means no delay. The EXIT trap prints a case summary on stderr.
+# Runner readiness and check 31's stale-beat signal are event waits, and check 30 synchronizes state reads
+# through a FIFO. A check that expects a job's terminal outcome waits with no budget, or a day for case 32's
+# --wait auto, under a hang guard (ztg).
 #  01 submit prints one ticket line; Q/<ticket>.json has the contract's fields (state queued), mode
 #     0600; a runner it finds with a free lock is started.
 #  02 submit --class bogus: exit 2, no job file.
@@ -37,6 +38,7 @@
 #  21 a stale heartbeat (a runner holds the lock and does not beat): the same as 20, the env check included.
 #  22 fallback compare-and-swap: a runner that already marked the job running runs it; the submitter
 #     does not run it again (exit 0, one run, fallback false).
+#     Integration group only (CODETEAM_TEST_GROUP=integration, D281), skipped otherwise.
 #  23 zone-test --cached on unchanged code: answered from the record, not run again. This is zone-tool
 #     test's behaviour; the check guards that the shared record check did not change it.
 #  24 zone-test --scope: a change outside the scope restamps the record, and covered reads it as current.
@@ -86,6 +88,9 @@ trap cleanup EXIT
 # Delay startup to reproduce races between a submitter and its fake runner.
 if [ -n "${ZONE_JOB_RUNNER_DELAY:-}" ]; then
   printf 'info: fake runners start %s s late (ZONE_JOB_RUNNER_DELAY)\n' "$ZONE_JOB_RUNNER_DELAY"
+fi
+if [ -n "${ZONE_JOB_FINISH_DELAY:-}" ]; then
+  printf 'info: fake runners finish jobs %s s late (ZONE_JOB_FINISH_DELAY)\n' "$ZONE_JOB_FINISH_DELAY"
 fi
 export GIT_CEILING_DIRECTORIES="$tmp"
 mkdir -p "$tmp/home"
@@ -212,6 +217,8 @@ while True:
         if running is None and pending:
             running = start(pending[0])
         elif running is not None and running[1].poll() is not None:
+            if os.environ.get("ZONE_JOB_FINISH_DELAY"):
+                time.sleep(float(os.environ["ZONE_JOB_FINISH_DELAY"]))
             finish(*running)
             running = None
     if running is not None or pending or mode in ("never", "stale", "fifo-hang", "hold-hang", "nobeat"):
@@ -241,11 +248,25 @@ for line in sys.stdin:
 PY
 
 # zone-tool as a submitter runs it: env -i, a stub PATH, this check's queue and runner. ZX adds variables.
+# START_WAIT 120 is a generous budget for a fake runner's first fresh beat (and for case 22's runner to claim
+# its job), not a claim on speed: a runner-backed check reaches the runner unless the runner has not beaten
+# fresh within those 120 s, when the submitter runs the test itself unless the runner has claimed the job first.
+# Cases 21, 27 and 28, which test the fallback, set their own short START_WAIT through ZX.
 zt() {
   env -i PATH="$P" HOME="$tmp/home" TMPDIR="$tmp" GIT_CEILING_DIRECTORIES="$tmp" TMUTIL_LOG="$c/tmutil.log" \
     CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ="$BQ" CODETEAM_BUILDQ_LAUNCH="$here/zone/tests/fake-launchctl" CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=1 \
-    CODETEAM_BUILDQ_START_WAIT=10 CODETEAM_BUILDQ_STALE=2 CODETEAM_SESSION=S1 $ZX \
+    CODETEAM_BUILDQ_START_WAIT=120 CODETEAM_BUILDQ_STALE=2 CODETEAM_SESSION=S1 $ZX \
     "$PY" "$ZT" "$@"
+}
+# Hang guard: zt under /usr/bin/timeout $1 seconds, for a wait with no budget (--wait 0, --max 0), so the check
+# reads the job's outcome however long a loaded machine takes. The guard only turns a hang into a failure: its
+# exit 124 is one no check expects, so it never decides a pass. zt is a function, so it and what it reads are
+# exported to the bash that timeout starts.
+ztg() {
+  local n=$1; shift
+  export -f zt
+  export P tmp c Q BQ ZX PY ZT here
+  /usr/bin/timeout "$n" /bin/bash -c 'zt "$@"' _ "$@"
 }
 # A runner of this check: a wrapper that records its pid and that it started, then runs FAKE in mode $1.
 mkbq() {
@@ -255,6 +276,7 @@ mkbq() {
     printf '/bin/sleep %q &\nd=$!\ntrap "kill $d 2>/dev/null; exit 143" TERM INT\nwait "$d"\ntrap - TERM INT\n' \
       "$ZONE_JOB_RUNNER_DELAY" >> "$BQ"
   fi
+  printf 'export ZONE_JOB_FINISH_DELAY=%q\n' "${ZONE_JOB_FINISH_DELAY:-}" >> "$BQ"
   printf 'exec %s -I %s %s\n' "$PY" "$FAKE" "$1" >> "$BQ"
   chmod +x "$BQ"
 }
@@ -348,6 +370,9 @@ case_02() {
 
 case_03() {
   mkbq never
+  # zt's START_WAIT keeps the job off the run-here fallback and STALE 60 off the stale-runner branch, so only
+  # the 1 s budget ends the wait: the job stays queued and the wait expires.
+  ZX="CODETEAM_BUILDQ_STALE=60"
   run s zt job submit -- true
   tk=$(ticket "$c/s.out")
   run w zt job wait "$tk" --max 1
@@ -358,6 +383,9 @@ case_03() {
 
 case_04() {
   mkbq never
+  # zt's START_WAIT keeps the job off the run-here fallback and STALE 60 off the stale-runner branch, so only
+  # the 1 s budget ends the wait: the job stays queued and the wait expires.
+  ZX="CODETEAM_BUILDQ_STALE=60"
   run w zt job submit --wait 1 -- true
   eq "submit --wait on a queued job: exit 4" "$rc" 4
   last=$(lastline "$c/w.out")
@@ -405,7 +433,7 @@ case_08() {
   mkbq run
   run s zt job submit -- sh -c 'echo ticket-log-line; exit 0'
   tk=$(ticket "$c/s.out")
-  run w zt job wait "$tk" --max 30
+  run w ztg 300 job wait "$tk" --max 0
   eq "job wait on a passing run: exit 0" "$rc" 0
   ck "prints the job's log" grep -q '^ticket-log-line$' "$c/w.out"
   ck "last line: zone-test: PASS (exit 0); record <path>" grep -Eq '^zone-test: PASS \(exit 0\); record /.+\.test-record\.json$' <(lastline "$c/w.out")
@@ -416,7 +444,7 @@ case_09() {
   mkbq run
   run s zt job submit -- sh -c 'echo nope-log; exit 1'
   tk=$(ticket "$c/s.out")
-  run w zt job wait "$tk" --max 30
+  run w ztg 300 job wait "$tk" --max 0
   eq "a failing run: job wait exit 0" "$rc" 0
   ck "last line: zone-test: FAIL (exit 1)" grep -Fq "zone-test: FAIL (exit 1); record /" <(lastline "$c/w.out")
   ck "prints the log" grep -q '^nope-log$' "$c/w.out"
@@ -426,7 +454,7 @@ case_10() {
   mkbq break
   run s zt job submit -- true
   tk=$(ticket "$c/s.out")
-  run w zt job wait "$tk" --max 10
+  run w ztg 300 job wait "$tk" --max 0
   eq "a broken job: job wait exit 3" "$rc" 3
   ck "BROKEN: <reason>" grep -q '^BROKEN: fake runner could not start it$' "$c/w.out"
 }
@@ -439,14 +467,14 @@ case_11() {
 
 case_12() {
   mkbq run
-  run w zt job submit --wait 30 -- sh -c 'echo pass-log; exit 0'
+  run w ztg 300 job submit --wait 0 -- sh -c 'echo pass-log; exit 0'
   eq "submit --wait on a passing test: exit 0" "$rc" 0
   ck "last line: zone-test: PASS (exit 0)" grep -Fq "zone-test: PASS (exit 0); record /" <(lastline "$c/w.out")
 }
 
 submit_fail() {  # $1 the test's exit code: submit --wait exits 1, and the summary keeps the test's exit
   mkbq run
-  run w zt job submit --wait 30 -- sh -c "exit $1"
+  run w ztg 300 job submit --wait 0 -- sh -c "exit $1"
   eq "submit --wait, the test exits $1: exit 1, and its summary keeps exit $1" "$rc:$(grep -cF "zone-test: FAIL (exit $1); record /" "$c/w.out")" "1:1"
 }
 case_13() { submit_fail 1; }
@@ -455,7 +483,7 @@ case_15() { submit_fail 4; }
 
 case_16() {
   mkbq break
-  run w zt job submit --wait 10 -- true
+  run w ztg 300 job submit --wait 0 -- true
   eq "submit --wait on a broken job: exit 3" "$rc" 3
   ck "BROKEN: <reason>" grep -q '^BROKEN: fake runner could not start it$' "$c/w.out"
 }
@@ -525,10 +553,18 @@ case_21() {
 }
 
 case_22() {
+  # D281: this case waits on a real claiming runner and always waits out zt's 120 s START_WAIT, so it is an
+  # integration test, run by CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/zone-job.sh.
+  if [ "${CODETEAM_TEST_GROUP:-unit}" != integration ]; then
+    echo "skip $cn the claiming runner's compare-and-swap: integration group only (D281); run with CODETEAM_TEST_GROUP=integration" >> "$res/$cn"
+    return
+  fi
   mkbq claim
-  ZX="CODETEAM_BUILDQ_STALE=1"   # START_WAIT stays the base 10 s: a loaded machine can take seconds to let the runner start the job
+  # This runner never beats fresh, so the submit waits out zt's START_WAIT (120 s, the runner's budget to claim
+  # the job) before its fallback finds the job claimed. The 600 s guard exceeds it, so never decides the result.
+  ZX="CODETEAM_BUILDQ_STALE=1"
   ck "the claiming runner is up" start_runner
-  run w zt job submit --wait 30 -- sh -c "echo x >> $c/mark"
+  run w ztg 600 job submit --wait 0 -- sh -c "echo x >> $c/mark"
   eq "submit --wait: DONE, exit 0" "$rc" 0
   eq "the test ran once" "$(count "$c/mark")" 1
   set -- "$Q"/*.json
@@ -566,6 +602,9 @@ case_25() {
 
 case_26() {
   mkbq never
+  # zt's START_WAIT keeps the job off the run-here fallback and STALE 60 off the stale-runner branch, so only
+  # the 1 s budget ends the wait: the job stays queued and the wait expires.
+  ZX="CODETEAM_BUILDQ_STALE=60"
   run s zt job submit -- true
   tk=$(ticket "$c/s.out")
   jset "$Q/$tk.json" hold warm
@@ -605,7 +644,7 @@ case_28() {
 case_29() {
   mkbq run
   mkdir -p "$Q" && echo '{}' > "$Q/x.json"
-  run w zt job submit --wait 30 -- sh -c "echo y >> $c/mark"
+  run w ztg 300 job submit --wait 0 -- sh -c "echo y >> $c/mark"
   eq "submit --wait beside a foreign file: exit 0" "$rc" 0
   eq "the test ran once" "$(count "$c/mark")" 1
   runse st zt job status
@@ -616,9 +655,8 @@ case_29() {
 
 case_30() {
   # Ruling #2734 / D281: this case waits on a real runner process and a FIFO under a 120 s bound, so it is an
-  # integration test. zone-tool test-one drops every CODETEAM_* variable (cmd_test_one), so until the shared test
-  # command has a group parameter (D281) it runs only when called directly:
-  #   CODETEAM_TEST_GROUP=integration bash zone/tests/zone-job.sh
+  # integration test. zone-tool test-one keeps CODETEAM_TEST_GROUP (cmd_test_one), so this runs it:
+  #   CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/zone-job.sh
   if [ "${CODETEAM_TEST_GROUP:-unit}" != integration ]; then
     echo "skip $cn the hung-runner FIFO read: integration group only (D281); run with CODETEAM_TEST_GROUP=integration" >> "$res/$cn"
     return
@@ -665,7 +703,8 @@ case_32() {
   ZX="BASH_DEFAULT_TIMEOUT_MS=60000"; eq "a short limit: the floor of 30" "$(wsec auto)" 30.0
   ZX=""; eq "a number is itself" "$(wsec 5)" 5.0
   mkbq run
-  run w zt job submit --wait auto -- true
+  ZX="BASH_DEFAULT_TIMEOUT_MS=86400000"   # auto is a day less 60 s: the job's outcome decides, the guard catches a hang
+  run w ztg 300 job submit --wait auto -- true
   eq "submit --wait auto: exit 0" "$rc" 0
 }
 
@@ -689,14 +728,15 @@ case_35() {
   run s zt job submit -- true
   tk=$(ticket "$c/s.out"); j="$Q/$tk.json"
   jdone "$j"
-  run w zt job wait "$tk" --max 1
+  run w ztg 300 job wait "$tk" --max 0
   eq "job wait on an answered job: exit 0" "$rc" 0
   eq "the summary: answered from its record" "$(lastline "$c/w.out")" "zone-test: PASS (exit 0); answered from record $(jget "$j" record)"
 }
 
+# No auto maintenance: a detached one would write .git/objects/maintenance.lock while launch copies the template.
 mkdir -p "$tmp/template/pkg" && echo a > "$tmp/template/pkg/a.txt" && echo r > "$tmp/template/README" \
   && git -C "$tmp/template" init -q && git -C "$tmp/template" add -A \
-  && git -C "$tmp/template" -c user.email=t@t -c user.name=t commit -qm init
+  && git -C "$tmp/template" -c user.email=t@t -c user.name=t -c maintenance.auto=false -c gc.auto=0 commit -qm init
 stage="checks running"
 for n in $NUMS; do launch "$n" "case_$n"; done
 wait
