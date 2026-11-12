@@ -44,7 +44,7 @@ def recs():
 def test_a_set_member_names_the_others_and_their_tips():
     with tempfile.TemporaryDirectory() as d:
         team = FakeTeam(d)
-        with patch.object(cl, "stage3_record", side_effect=lambda t, rec: row(rec)), \
+        with patch.object(cl, "stage3_record", side_effect=lambda t, rec, **kw: row(rec)), \
                 patch.object(cl, "landed_refs", return_value=["refs/heads/landing", "refs/heads/integration"]):
             requests = cl.queue_stage3(team, recs(), {"wo": "agent-sync"}, "now")
             text = cl.stage3_request(team, requests["Kong"])
@@ -61,7 +61,7 @@ def test_a_set_member_names_the_others_and_their_tips():
 def test_a_lone_work_order_gets_no_set_line():
     with tempfile.TemporaryDirectory() as d:
         team = FakeTeam(d)
-        with patch.object(cl, "stage3_record", side_effect=lambda t, rec: row(rec)), \
+        with patch.object(cl, "stage3_record", side_effect=lambda t, rec, **kw: row(rec)), \
                 patch.object(cl, "landed_refs", return_value=["refs/heads/landing"]):
             requests = cl.queue_stage3(team, recs()[:1], {"wo": "agent-sync"}, "now")
             text = cl.stage3_request(team, requests["Kong"])
@@ -73,7 +73,7 @@ def test_the_request_says_to_judge_own_changes_never_a_two_dot_diff_against_land
     # Orc-Tessera #3932: docs-extract-vcs bounced for "reverting" sync.md, which landed after its tree's last merge.
     with tempfile.TemporaryDirectory() as d:
         team = FakeTeam(d)
-        with patch.object(cl, "stage3_record", side_effect=lambda t, rec: row(rec)), \
+        with patch.object(cl, "stage3_record", side_effect=lambda t, rec, **kw: row(rec)), \
                 patch.object(cl, "landed_refs", return_value=["refs/heads/landing"]):
             text = cl.stage3_request(team, cl.queue_stage3(team, recs()[:1], {"wo": "agent-sync"}, "now")["Kong"])
         assert "`git diff landing...<tip>` (from its merge base)" in text, text

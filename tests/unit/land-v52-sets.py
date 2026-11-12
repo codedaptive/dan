@@ -307,7 +307,7 @@ class StageTwoSet(unittest.TestCase):
         stack.enter_context(patch.object(cl, "queue_notices"))
         stack.enter_context(patch.object(cl, "now", return_value="now"))
         stack.enter_context(patch.object(cl.time, "strftime", return_value="20000101-000000"))
-        stack.enter_context(patch.object(cl, "stage3_record", side_effect=lambda t, r: {"wo": r["wo"], "state": "land", "reviewers": {}, "seen": {}}))
+        stack.enter_context(patch.object(cl, "stage3_record", side_effect=lambda t, r, **kw: {"wo": r["wo"], "state": "land", "reviewers": {}, "seen": {}}))
         stack.enter_context(patch.object(cl, "out", side_effect=self.fake_out))
         self.git = stack.enter_context(patch.object(cl, "git", side_effect=self.fake_git))
 

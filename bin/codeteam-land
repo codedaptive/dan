@@ -1628,7 +1628,7 @@ def review_files(team: Team, commits: list[str]) -> list[str]:
                              out(team.repo, "diff-tree", "--root", "--no-commit-id", "--name-only", "-r", commit).splitlines()))
 
 
-def stage3_record(team: Team, rec: dict) -> dict:
+def stage3_record(team: Team, rec: dict, members: list[dict] | None = None) -> dict:
     p = team.dir / "reviews" / f"{safe(rec['wo'])}.json"
     previous = json.loads(p.read_text()) if p.exists() else {}
     seen = previous.get("seen", {})
@@ -1636,7 +1636,7 @@ def stage3_record(team: Team, rec: dict) -> dict:
     made = tool_made_reason(rec, [out(team.repo, "show", "-s", "--format=%B", commit) for commit in commits])
     want = [] if made else stage3_reviewers(team, review_files(team, commits))
     want = list(dict.fromkeys([*want, *(name for name, result in previous.get("reviewers", {}).items() if result == "findings")]))
-    ranges = reviewer_ranges(team, rec, previous, want)
+    ranges = reviewer_ranges(team, rec, previous, want, members)
     for reviewer in ranges:
         seen.setdefault(reviewer, [])
     return {"stage": 3, "wo": rec["wo"], "zone": rec["zone"], "feature": feature_of(rec), "tip": rec["tip"],
@@ -1644,7 +1644,40 @@ def stage3_record(team: Team, rec: dict) -> dict:
             "requested": now(), "state": "pending" if ranges else "land"}
 
 
-def reviewer_ranges(team: Team, rec: dict, previous: dict, want: list[str]) -> dict[str, list[str]]:
+def commit_times(team: Team, commits: list[str]) -> dict[str, int]:
+    """Each commit's committer time, in seconds."""
+    if not commits:
+        return {}
+    lines = out(team.repo, "show", "-s", "--format=%H %ct", *commits).split()
+    return {lines[i]: int(lines[i + 1]) for i in range(0, len(lines) - 1, 2)}
+
+
+def fix_answered(team: Team, finding: dict, rec: dict, members: list[dict]) -> bool:
+    """A work order of the landing set that names the finding with --fixes has its own commit made after the finding.
+    A --with partner's commit counts only where the finding's reviewer reviews the partner's files, so the reviewer
+    sees the fix (D365, Orc-Aimodel #4009: a test fix carried in data's work order, tests/ being data's wall)."""
+    try:
+        when = dt.datetime.fromisoformat(finding["time"]).timestamp()
+    except (KeyError, TypeError, ValueError):
+        return False
+    for member in members:
+        if finding["id"] not in (member.get("fixes") or []):
+            continue
+        commits = review_range(team, member["tip"], [])
+        later = [c for c, t in commit_times(team, commits).items() if t > when]
+        if not later:
+            continue
+        if member["wo"] == rec["wo"]:
+            return True
+        reviewers = set(stage3_reviewers(team, review_files(team, later)))
+        if {finding.get("by"), *finding.get("also", [])} <= reviewers:
+            return True
+    return False
+
+
+def reviewer_ranges(team: Team, rec: dict, previous: dict, want: list[str],
+                    members: list[dict] | None = None) -> dict[str, list[str]]:
+    """Each reviewer's unseen commits of the work order. `members` is its landing set (itself alone by default)."""
     ranges = {}
     for reviewer in want:
         new = review_range(team, rec["tip"], previous.get("seen", {}).get(reviewer, []))
@@ -1652,15 +1685,22 @@ def reviewer_ranges(team: Team, rec: dict, previous: dict, want: list[str]) -> d
         if had_findings and not new:
             # Findings dropped with finding-drop (judged not real) hold nothing: with no finding on this work
             # order still open, it lands as it is (Orc-Tessera #3816, Orc-Aimodel #3813).
-            ids = [f["id"] for f in all_findings(team) if rec["wo"] in f.get("wos", []) and f["state"] == "open"]
-            if not ids:
+            found = [f for f in all_findings(team) if rec["wo"] in f.get("wos", []) and f["state"] == "open"]
+            if not found:
                 continue
             if previous.get("tip") and previous["tip"] != rec["tip"]:
                 # Only a merge since the findings (wo-pull brought promoted work that fixes them): the reviewer
                 # sees the work order's own commits again at the new tip (Orc-Moot #3871).
                 new = review_range(team, rec["tip"], [])
             if not new:
-                die(f"{rec['wo']}: nothing committed since findings by {reviewer}: {', '.join(ids)}", GATE)
+                # A finding the set claims with --fixes and answered with a later commit holds nothing: the reviewer
+                # has seen this work order's commits, and reviews a partner's with the set (D365, Orc-Aimodel #4009).
+                ids = [f["id"] for f in found if not fix_answered(team, f, rec, members or [rec])]
+                if not ids:
+                    continue
+                die(f"{rec['wo']}: nothing committed since findings by {reviewer}: {', '.join(ids)}. A fix committed "
+                    "after a finding, in this work order or a --with partner, counts when land names it with --fixes",
+                    GATE)
         if not new:
             continue
         if reviewer == "Perkins" and not had_findings and reviewer not in stage3_reviewers(team, review_files(team, new)):
@@ -1670,7 +1710,7 @@ def reviewer_ranges(team: Team, rec: dict, previous: dict, want: list[str]) -> d
 
 
 def queue_stage3(team: Team, recs: list[dict], entry: dict, queued: str) -> dict[str, list[dict]]:
-    rows = [stage3_record(team, rec) for rec in recs]
+    rows = [stage3_record(team, rec, members=recs) for rec in recs]
     if len(recs) > 1:
         # A --with set lands in one step (Stage 4), so a member is judged beside the others' commits: a docs member
         # describing a code member is true at the set's tip, not at landing (Orc-Tessera #3927, 2026-11-12).

@@ -58,21 +58,6 @@ def test_new_commits_go_to_review_as_before():
     assert ranges([finding("open")], new=["n" * 40]) == {"Kong": ["n" * 40]}
 
 
-if __name__ == "__main__":
-    import inspect
-    failed = 0
-    for name, fn in list(globals().items()):
-        if name.startswith("test_") and inspect.isfunction(fn):
-            try:
-                fn()
-                print(f"  PASS {name}")
-            except Exception as ex:          # report every case, then fail once
-                failed += 1
-                print(f"  FAIL {name}: {type(ex).__name__}: {ex}")
-    print("all passed" if not failed else f"{failed} failed")
-    raise SystemExit(1 if failed else 0)
-
-
 def test_a_merge_only_fix_goes_back_to_review():
     """wo-pull merged promoted work that fixes the finding: no own commit is new, but the tip moved (Orc-Moot #3871)."""
     moved = dict(PREVIOUS, tip="o" * 40)
@@ -91,3 +76,17 @@ def test_the_same_tip_with_an_open_finding_is_still_refused():
             return
     raise AssertionError("not refused")
 
+
+if __name__ == "__main__":
+    import inspect
+    failed = 0
+    for name, fn in list(globals().items()):
+        if name.startswith("test_") and inspect.isfunction(fn):
+            try:
+                fn()
+                print(f"  PASS {name}")
+            except Exception as ex:          # report every case, then fail once
+                failed += 1
+                print(f"  FAIL {name}: {type(ex).__name__}: {ex}")
+    print("all passed" if not failed else f"{failed} failed")
+    raise SystemExit(1 if failed else 0)
