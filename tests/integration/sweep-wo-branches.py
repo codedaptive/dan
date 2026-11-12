@@ -7,6 +7,8 @@ Goes: a landed work order's GitHub copy at its recorded tip, at an older state o
 patch in the recorded tip, or with integration merged in after it landed (every commit's patch on landing); a retired one's GitHub copy that its archive ref holds (the archive ref goes to GitHub first, since
 the backup mirrors branches only). Stays: a copy with a commit beyond what landed, a retired one with no archive ref or
 whose archive push fails, an open work order, one checked out in a worktree, and one with no record and its own commit.
+A copy with no record that only an archived landing holds (refs/archive/landing*, kept before a history rewrite) goes:
+landing's own history no longer reaches it (Orc-Moot #3996, D357).
 """
 import importlib.machinery
 import importlib.util
@@ -74,7 +76,7 @@ def build(d):
     git(repo, "remote", "add", "origin", str(origin))
     git(repo, "push", "-q", "origin", "main", "integration", "landing")
     for wo in ("landed", "older", "rebased", "remerged", "beyond", "retired", "noarchive", "reject", "open", "busy",
-               "norecord"):
+               "norecord", "prerewrite"):
         git(repo, "branch", f"wo/A/{wo}", "main")
 
     def land(wo, tip):
@@ -127,18 +129,27 @@ def build(d):
     # landed, but its tree is still checked out
     land("busy", commit(repo, "wo/A/busy", "busy.txt", "1"))
     git(repo, "push", "-q", "origin", "wo/A/busy")
+    # no record, landed before landing's history was rewritten: only the archived copy of landing holds it
+    t = commit(repo, "wo/A/prerewrite", "prerewrite.txt", "1")
+    git(repo, "push", "-q", "origin", "wo/A/prerewrite")
+    git(repo, "checkout", "-q", "-b", "old-landing", "landing")
+    git(repo, "merge", "-q", "--no-ff", "--no-edit", t)
+    git(repo, "update-ref", "refs/archive/landing-before-rewrite", "old-landing")
+    git(repo, "checkout", "-q", "main")
+    git(repo, "branch", "-q", "-D", "old-landing")
     # GitHub only, no record, a commit of its own
     commit(repo, "wo/A/norecord", "norecord.txt", "1")
     git(repo, "push", "-q", "origin", "wo/A/norecord")
     git(repo, "checkout", "-q", "main")
     # the landing tool deletes the local branch of what landed or was retired
-    for wo in ("landed", "older", "rebased", "remerged", "beyond", "retired", "noarchive", "reject", "norecord"):
+    for wo in ("landed", "older", "rebased", "remerged", "beyond", "retired", "noarchive", "reject", "norecord",
+               "prerewrite"):
         git(repo, "branch", "-q", "-D", f"wo/A/{wo}")
     git(repo, "worktree", "add", "-q", str(d / "busy-tree"), "wo/A/busy")
     return origin, repo, root
 
 
-GONE = {"wo/A/landed", "wo/A/older", "wo/A/rebased", "wo/A/remerged", "wo/A/retired"}
+GONE = {"wo/A/landed", "wo/A/older", "wo/A/rebased", "wo/A/remerged", "wo/A/retired", "wo/A/prerewrite"}
 KEPT = {"wo/A/beyond", "wo/A/noarchive", "wo/A/reject", "wo/A/open", "wo/A/busy", "wo/A/norecord"}
 
 

@@ -3801,8 +3801,33 @@ def _order_age_min(t, n, name, now):
 # In a v5 team, a ledger row whose stage starts with one of these words waits on something outside the lane (a
 # decision, a promote, a landing). Nothing clears such a wait by itself there (no push-up await), and what ends it
 # reaches the lane as mail, which stages the row again (Orc-Moot #3978, 2026-11-12: a 'blocked-guard' row was a
-# DEAD LEAD, and so IDLE WITH WORK, every patrol round while it waited for Bob).
-WAIT_STAGE = re.compile(r"(blocked|waits|waiting|held)\b", re.I)
+# DEAD LEAD, and so IDLE WITH WORK, every patrol round while it waited for Bob). A row whose lead has handed back
+# ('handed-back', 'accepted') waits on its coordinator, not on a lead (Orc-Moot #3996: a --with set member waiting for
+# the rest of its set); a coordinator idle on it is STALLED WORK ORDER's to report.
+WAIT_STAGE = re.compile(r"(blocked|waits|waiting|held|handed|accepted)\b", re.I)
+
+
+def _landing_holds(t, tree: Path) -> bool:
+    """v5: the landing tool holds the work order this tree belongs to, so no lead is at work in it: queued for
+    landing, held (wo-hold), landed or retired, or sent back by a landing conflict (<wo>.bounce.txt) with nothing done
+    in the tree since. The bounce file is never removed, so a tree that moved after it is judged as usual: a lead
+    resolving the conflict that then dies is still a DEAD LEAD (Orc-Moot #3996: a set bounced at Stage 4 waits for a
+    promote, and its members were DEAD LEAD every round)."""
+    if not getattr(t, "root", None):
+        return False
+    d = Path(t.root) / "land" / "wo"
+    wo = tree.name
+    if (d / f"{wo}.landed.json").exists() or (d / f"{wo}.retired.json").exists():
+        return True
+    rec = load_json(d / f"{wo}.json", None)
+    if not isinstance(rec, dict):
+        return False
+    if rec.get("queued") or rec.get("held"):
+        return True
+    try:
+        return (d / f"{wo}.bounce.txt").stat().st_mtime >= _last_activity(tree)
+    except OSError:
+        return False
 
 
 def lane_work(t, n, r, now):
@@ -3811,7 +3836,8 @@ def lane_work(t, n, r, now):
     an awaited feature as a [A-Za-z0-9._-]+ stage token is skipped before worktree judgment:
     it is neither active, dead, parked nor queued. Both patrols use these classifications.
     Once push-up clears the feature, the row is judged by its worktree and order. In a v5 team
-    a row whose stage starts with a WAIT_STAGE word is skipped the same way."""
+    a row whose stage starts with a WAIT_STAGE word is skipped the same way, and so is a row whose work order the
+    landing tool holds (_landing_holds)."""
     rows = []
     led = lane_ledger_dir(t, n, r) / ".ledger.md"
     if led.exists():
@@ -3840,6 +3866,8 @@ def lane_work(t, n, r, now):
                 active.append(name)
             else:
                 parked += 1
+            continue
+        if v5 and any(_landing_holds(t, x) for x in ps):
             continue
         ages = [(now - _last_activity(x)) / 60 for x in ps]
         if any(_someone_inside(x) for x in ps) or any(a < PATROL_DEAD_MIN for a in ages):
@@ -4311,6 +4339,9 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
         return [l for l in r.stdout.splitlines() if l] if r.returncode == 0 else []
     local = {l.split()[1]: l.split()[0] for l in git_lines("for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads")}
     keep = [b for b in sorted(kept_branches(t, team)) if b in local]
+    # A copy of landing kept before a history rewrite is landed work too, as codeteam-land's landed_refs says: a
+    # branch made before moot's 11-11 trailer rewrite holds the old hashes, which only the archive keeps (#3996, D357).
+    archives = git_lines("for-each-ref", "--format=%(refname)", "refs/archive/landing*")
     checked_out = {l.split(" ", 1)[1].replace("refs/heads/", "") for l in git_lines("worktree", "list", "--porcelain")
                    if l.startswith("branch ")}
     github = t.backup and subprocess.run(["git", "-C", repo, "remote", "get-url", "origin"],
@@ -4351,10 +4382,11 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
 
     def wo_landed(name, sha):
         """A work order branch has landed or been retired, by the landing tool's own record of it. Landed
-        (<wo>.landed.json): the tip is the recorded tip or an older state of it, or, for a copy rebased since, every
-        commit of its own has its patch in the recorded tip (`git cherry <tip>`, the work order's own range) or, failing
-        that, on landing (a copy that merged integration after it landed). A copy made before a rewrite of the landing
-        chain walks the whole old chain either way (moot, 11-11: about 17 s each), once: it goes on its first sweep.
+        (<wo>.landed.json): the tip is the recorded tip, an older state of it, or on an archived landing (a copy made
+        before a rewrite of the landing chain); or, for a copy rebased since, every commit of its own has its patch in
+        the recorded tip (`git cherry <tip>`, the work order's own range) or, failing that, on landing (a copy that
+        merged integration after it landed). A copy that predates a rewrite with no archive kept walks the whole old
+        chain in `git cherry` (moot, 11-11: about 17 s each), once: it goes on its first sweep.
         Retired (<wo>.retired.json): wo-retire kept the tip under refs/archive/wo/<wo>, and this tip is that or an older
         state of it. No record: the generic test."""
         wo = name.rsplit("/", 1)[-1]
@@ -4362,7 +4394,7 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
             return False       # GitHub holds a commit this repo lacks: never delete it unseen
         rec = load_json(wo_dir / f"{wo}.landed.json", None)
         if isinstance(rec, dict) and rec.get("tip"):
-            if sha == rec["tip"] or ok("merge-base", "--is-ancestor", sha, rec["tip"]):
+            if sha == rec["tip"] or any(ok("merge-base", "--is-ancestor", sha, k) for k in (rec["tip"], *archives)):
                 return True
             return any(r.returncode == 0 and not any(l.startswith("+") for l in r.stdout.splitlines())
                        for r in (subprocess.run(["git", "-C", repo, "cherry", up, sha], capture_output=True, text=True)
@@ -4387,7 +4419,7 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
         if subprocess.run(["git", "-C", repo, "cat-file", "-e", f"{sha}^{{commit}}"], capture_output=True).returncode:
             return False       # GitHub holds a commit this repo lacks: never delete it unseen
         if any(subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor", sha, k]).returncode == 0
-               for k in keep):
+               for k in (*keep, *archives)):
             return True
         if name.startswith("unit/"):
             parts = name.split("/")
