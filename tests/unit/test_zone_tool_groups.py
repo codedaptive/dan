@@ -68,7 +68,7 @@ def checks(zt, env, tmp_path):
         return SimpleNamespace(returncode=0, stdout="", stderr="")
 
     env.setattr(subprocess, "run", run)
-    return seen, {"check": {}}
+    return seen, {"checks": {}}
 
 
 def test_a_clean_unit_check_does_not_answer_for_an_integration_run(zt, env, tmp_path):
@@ -83,7 +83,16 @@ def test_a_clean_unit_check_does_not_answer_for_an_integration_run(zt, env, tmp_
     assert seen == [None, "integration"]
     env.delenv("GROUP")
     zt.run_check(tmp_path, "pk/A", "h1", g)
-    assert seen == [None, "integration", None]                        # nor does an integration check answer for unit
+    assert seen == [None, "integration"]                              # unit's own clean result stands (D354)
+
+
+def test_a_clean_integration_check_does_not_answer_for_a_unit_run(zt, env, tmp_path):
+    seen, g = checks(zt, env, tmp_path)
+    env.setenv("GROUP", "integration")
+    assert zt.run_check(tmp_path, "pk/A", "h1", g)[0] is True
+    env.delenv("GROUP")
+    assert zt.run_check(tmp_path, "pk/A", "h1", g)[0] is True
+    assert seen == ["integration", None]
 
 
 def test_an_opt_in_word_is_not_a_filter_and_names_the_tests_covered(zt):

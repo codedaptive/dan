@@ -1267,8 +1267,9 @@ def wait_job(q, ticket, max_s, runs_here=False):
 # reruns straight after a FAIL. Three guards, on every `zone-tool job submit` that would run (an answer from a record
 # is free and never guarded):
 #   1. the type-check first: the product's `make check` (or the manifest's ZONE_CHECK_CMD) must be clean on this code,
-#      else the run is refused (exit 5) with the check's errors. The latest result is keyed by tree hash and DIR,
-#      plus CODETEAM_OWNS at the root; only a clean result is reused. ZONE_CHECK_CMD gets DIR's paths as arguments.
+#      else the run is refused (exit 5) with the check's errors. One result is kept per scope (DIR, plus
+#      CODETEAM_OWNS at the root and a group other than unit) for the current tree hash; only a clean result is
+#      reused. ZONE_CHECK_CMD gets DIR's paths as arguments. A key with no DIR checks the lane's zone (D354).
 #   2. after a whole-zone FAIL, the next whole run of that DIR waits until a filtered run of the failing tests passes.
 #   3. a request worktree gets ZONE_WHOLE_BUDGET (default 4) whole runs per DIR; past that, refused. The coordinator
 #      can grant more with `zone-tool grant <worktree> <key...> --reason TEXT` (logged).
@@ -1281,7 +1282,7 @@ def _guards_load(root):
     try:
         return json.loads(p.read_text())
     except (OSError, ValueError):
-        return {"check": {}, "whole": {}, "grants": {}, "log": []}
+        return {"checks": {}, "whole": {}, "grants": {}, "log": []}
 
 
 def _guards_save(root, g):
@@ -1344,6 +1345,12 @@ def _check_command(root, d=None):
     return None
 
 
+def _zone_dir():
+    """The lane's zone (CODETEAM_ZONE), or . when the session names none: the DIR a check gets when its caller
+    names no DIR (a plain `make zone-check`, the zone suite, a product's own suite key). Orc-Moot #3990, D354."""
+    return os.environ.get("CODETEAM_ZONE", "").strip().strip("/") or "."
+
+
 def run_check(root, d, tree_hash, g):
     """(ok, tail, shown) for DIR's check; reuse the latest clean result for the same tree and scope.
 
@@ -1362,7 +1369,11 @@ def run_check(root, d, tree_hash, g):
     # another (Orc-Moot #3982).
     if test_group() != "unit":
         scope += " group=" + test_group()
-    if g["check"].get("hash") == tree_hash and g["check"].get("scope") == scope and g["check"].get("ok"):
+    # One result per scope for this tree (D354): a lane that moves between DIRs, or between a DIR and its zone, does
+    # not re-run a check it already passed on the same code. Results for other trees are dropped when one is saved.
+    checks = g.setdefault("checks", {})
+    hit = checks.get(scope) or {}
+    if hit.get("hash") == tree_hash and hit.get("ok"):
         return True, [], shown
     if cmd:
         print(f"zone-test: type-check first: {shown}", flush=True)
@@ -1371,7 +1382,8 @@ def run_check(root, d, tree_hash, g):
         tail = (r.stdout + r.stderr).strip().splitlines()[-40:]
     else:
         ok, tail = True, ["zone-check: DIR=. matches none of CODETEAM_OWNS; nothing to check"]
-    g["check"] = {"hash": tree_hash, "scope": scope, "ok": ok, "time": now().isoformat(timespec="seconds")}
+    g["checks"] = {s: c for s, c in checks.items() if c.get("hash") == tree_hash}
+    g["checks"][scope] = {"hash": tree_hash, "ok": ok, "time": now().isoformat(timespec="seconds")}
     return ok, tail, shown
 
 
@@ -1381,7 +1393,8 @@ def guard_run(root, key, tree_hash, joined):
         return None                 # the landing gate (codeteam-land) runs its own type check and bisects by design
     g = _guards_load(root)
     _, d, filters = _key_parts(key)
-    ok, tail, shown = run_check(root, d, tree_hash, g)
+    # A key with no DIR (the zone suite, or a product's own suite key) checks the lane's zone, not the whole repo.
+    ok, tail, shown = run_check(root, d if d is not None else _zone_dir(), tree_hash, g)
     _guards_save(root, g)
     if ok is False:
         return ("\n".join([
@@ -1469,7 +1482,8 @@ def cmd_grant(args):
 
 
 def cmd_check(args):
-    """zone-tool check [DIR]: run the guard's scope-cached check and print its result.
+    """zone-tool check [DIR]: run the guard's scope-cached check and print its result. With no DIR, the lane's
+    zone (CODETEAM_ZONE; . when it names none).
 
     ZONE_CHECK_CMD gets DIR's paths (root forms mean CODETEAM_OWNS matches); `make check`
     gets DIR in its environment. For ZONE_CHECK_CMD, empty root owns passes no paths and
@@ -1477,7 +1491,7 @@ def cmd_check(args):
     """
     root = top()
     g = _guards_load(root)
-    ok, tail, shown = run_check(root, args[0] if args else ".", code_hash(root, None, snapshot(root)), g)
+    ok, tail, shown = run_check(root, args[0] if args and args[0] else _zone_dir(), code_hash(root, None, snapshot(root)), g)
     _guards_save(root, g)
     if ok is None:
         print("zone-check: this team has no type-check (no `make check` and no ZONE_CHECK_CMD)")
