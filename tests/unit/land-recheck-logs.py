@@ -105,6 +105,8 @@ def test_a_failing_recheck_keeps_its_log_and_names_the_tests_on_the_finding():
         assert f"log: {log}" in finding["what"]
         message = team.notify.call_args.args[2]
         assert "authenticatedTransportHeadGatePrecedesBody()" in message and str(log) in message
+        # Bob, Q-48: the fix tree may merge M when the cause is on landing and not in integration (Orc-Moot #3976).
+        assert "merge 730921fee0 into the fix tree" in message and "Q-48" in message
 
 
 def test_only_the_newest_logs_are_kept():

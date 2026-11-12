@@ -587,6 +587,9 @@ def test_validation_findings_open_add_close_and_route():
         recipient, kind, text = team.notify.call_args.args
         assert (recipient, kind) == ("Coord-a", "REQUEST")
         assert "FIX-FORWARD validation#1" in text and "--fixes validation#1" in text
+        # Bob, Q-48 (creator #3848, 2026-11-11): a fix tree stays cut from integration and merges the failing landing
+        # commit when the cause lives only on landing; Orc-Moot read Stage 4 step 3 as forbidding it (#3976).
+        assert "merge 1234567890 into the fix tree" in text and "Q-48" in text
         team.notify.reset_mock()
         cl.apply_validation_findings(team, "bbbbbbbbbbcccc", failed, "t2")
         items = json.loads(path.read_text())
