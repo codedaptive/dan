@@ -1,4 +1,4 @@
-"""Restart targets for the v5.5 split: which changed paths restart the runners."""
+"""Restart targets for the v5.5 split: which changed paths restart the runners (and not the loops or buildq)."""
 import importlib.machinery
 import importlib.util
 import subprocess
