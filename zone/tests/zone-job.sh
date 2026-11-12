@@ -248,7 +248,7 @@ PY
 # zone-tool as a submitter runs it: env -i, a stub PATH, this check's queue and runner. ZX adds variables.
 # START_WAIT 120 is a generous budget for a fake runner's first fresh beat (and for case 22's runner to claim
 # its job), not a claim on speed: a runner-backed check reaches the runner, never the run-here fallback, however
-# slowly Python starts. Cases that test the fallback set their own short START_WAIT through ZX.
+# slowly Python starts. Cases 21, 27 and 28, which test the fallback, set their own short START_WAIT through ZX.
 zt() {
   env -i PATH="$P" HOME="$tmp/home" TMPDIR="$tmp" GIT_CEILING_DIRECTORIES="$tmp" TMUTIL_LOG="$c/tmutil.log" \
     CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ="$BQ" CODETEAM_BUILDQ_LAUNCH="$here/zone/tests/fake-launchctl" CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=1 \
