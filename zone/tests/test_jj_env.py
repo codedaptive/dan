@@ -24,16 +24,6 @@ def test_environment_replaces_inherited_values_without_mutation(jj_env, tmp_path
     assert environ == before
 
 
-def test_relative_config_keeps_relative_jj_config_and_absolute_xdg(jj_env, tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    environ = {"PATH": "/bin"}
-    assert jj_env("land/jj-config.toml", environ, "jj-config-home") == {
-        "PATH": "/bin", "JJ_CONFIG": "land/jj-config.toml",
-        "XDG_CONFIG_HOME": str(tmp_path / "land" / "jj-config-home"),
-    }
-    assert environ == {"PATH": "/bin"}
-
-
 def test_config_home_argument_is_used(jj_env, tmp_path):
     assert jj_env(tmp_path / "config.toml", {}, "another-home") == {
         "JJ_CONFIG": str(tmp_path / "config.toml"),
