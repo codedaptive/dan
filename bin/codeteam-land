@@ -1574,7 +1574,12 @@ def reviewer_ranges(team: Team, rec: dict, previous: dict, want: list[str]) -> d
             ids = [f["id"] for f in all_findings(team) if rec["wo"] in f.get("wos", []) and f["state"] == "open"]
             if not ids:
                 continue
-            die(f"{rec['wo']}: nothing committed since findings by {reviewer}: {', '.join(ids)}", GATE)
+            if previous.get("tip") and previous["tip"] != rec["tip"]:
+                # Only a merge since the findings (wo-pull brought promoted work that fixes them): the reviewer
+                # sees the work order's own commits again at the new tip (Orc-Moot #3871).
+                new = review_range(team, rec["tip"], [])
+            if not new:
+                die(f"{rec['wo']}: nothing committed since findings by {reviewer}: {', '.join(ids)}", GATE)
         if not new:
             continue
         if reviewer == "Perkins" and not had_findings and reviewer not in stage3_reviewers(team, review_files(team, new)):
