@@ -7,7 +7,8 @@
 # startup races; ZONE_JOB_FINISH_DELAY delays finishing a job after its child exits. Both are in seconds;
 # unset or empty means no delay. The EXIT trap prints a case summary on stderr.
 # Runner readiness and check 31's stale-beat signal are event waits, and check 30 synchronizes state reads
-# through a FIFO. A check that expects a job's terminal outcome waits with no budget (ztg).
+# through a FIFO. A check that expects a job's terminal outcome waits with no budget, or a day for case 32's
+# --wait auto, under a hang guard (ztg).
 #  01 submit prints one ticket line; Q/<ticket>.json has the contract's fields (state queued), mode
 #     0600; a runner it finds with a free lock is started.
 #  02 submit --class bogus: exit 2, no job file.
@@ -37,6 +38,7 @@
 #  21 a stale heartbeat (a runner holds the lock and does not beat): the same as 20, the env check included.
 #  22 fallback compare-and-swap: a runner that already marked the job running runs it; the submitter
 #     does not run it again (exit 0, one run, fallback false).
+#     Integration group only (CODETEAM_TEST_GROUP=integration, D281), skipped otherwise.
 #  23 zone-test --cached on unchanged code: answered from the record, not run again. This is zone-tool
 #     test's behaviour; the check guards that the shared record check did not change it.
 #  24 zone-test --scope: a change outside the scope restamps the record, and covered reads it as current.
@@ -247,8 +249,8 @@ PY
 
 # zone-tool as a submitter runs it: env -i, a stub PATH, this check's queue and runner. ZX adds variables.
 # START_WAIT 120 is a generous budget for a fake runner's first fresh beat (and for case 22's runner to claim
-# its job), not a claim on speed: a runner-backed check reaches the runner, never the run-here fallback, however
-# slowly Python starts. Cases 21, 27 and 28, which test the fallback, set their own short START_WAIT through ZX.
+# its job), not a claim on speed: a runner-backed check reaches the runner unless the runner has not beaten
+# fresh within those 120 s, when the submitter runs the test itself. Cases 21, 27 and 28, which test the fallback, set their own short START_WAIT through ZX.
 zt() {
   env -i PATH="$P" HOME="$tmp/home" TMPDIR="$tmp" GIT_CEILING_DIRECTORIES="$tmp" TMUTIL_LOG="$c/tmutil.log" \
     CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ="$BQ" CODETEAM_BUILDQ_LAUNCH="$here/zone/tests/fake-launchctl" CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=1 \
@@ -367,7 +369,9 @@ case_02() {
 
 case_03() {
   mkbq never
-  # zt's START_WAIT keeps the job off the run-here fallback: it stays queued and the 1 s wait expires.
+  # zt's START_WAIT keeps the job off the run-here fallback and STALE 60 off the stale-runner branch, so only
+  # the 1 s budget ends the wait: the job stays queued and the wait expires.
+  ZX="CODETEAM_BUILDQ_STALE=60"
   run s zt job submit -- true
   tk=$(ticket "$c/s.out")
   run w zt job wait "$tk" --max 1
@@ -378,7 +382,9 @@ case_03() {
 
 case_04() {
   mkbq never
-  # zt's START_WAIT keeps the job off the run-here fallback: it stays queued and the 1 s wait expires.
+  # zt's START_WAIT keeps the job off the run-here fallback and STALE 60 off the stale-runner branch, so only
+  # the 1 s budget ends the wait: the job stays queued and the wait expires.
+  ZX="CODETEAM_BUILDQ_STALE=60"
   run w zt job submit --wait 1 -- true
   eq "submit --wait on a queued job: exit 4" "$rc" 4
   last=$(lastline "$c/w.out")
@@ -546,6 +552,12 @@ case_21() {
 }
 
 case_22() {
+  # D281: this case waits on a real claiming runner and always waits out zt's 120 s START_WAIT, so it is an
+  # integration test, run by CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/zone-job.sh.
+  if [ "${CODETEAM_TEST_GROUP:-unit}" != integration ]; then
+    echo "skip $cn the claiming runner's compare-and-swap: integration group only (D281); run with CODETEAM_TEST_GROUP=integration" >> "$res/$cn"
+    return
+  fi
   mkbq claim
   # This runner never beats fresh, so the submit waits out zt's START_WAIT (120 s, the runner's budget to claim
   # the job) before its fallback finds the job claimed. The 600 s guard exceeds it, so never decides the result.
@@ -589,7 +601,9 @@ case_25() {
 
 case_26() {
   mkbq never
-  # zt's START_WAIT keeps the job off the run-here fallback: it stays queued and the 1 s wait expires.
+  # zt's START_WAIT keeps the job off the run-here fallback and STALE 60 off the stale-runner branch, so only
+  # the 1 s budget ends the wait: the job stays queued and the wait expires.
+  ZX="CODETEAM_BUILDQ_STALE=60"
   run s zt job submit -- true
   tk=$(ticket "$c/s.out")
   jset "$Q/$tk.json" hold warm

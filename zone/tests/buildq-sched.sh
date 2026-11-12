@@ -488,7 +488,7 @@ def c32():
     mod, runner = est_queue("est32")
     forecast(mod, runner)
     with open(runner.q.parent / "queue-history.jsonl", "a") as f:
-        f.write(json.dumps({"hkey": "k-est1", "class": "dev", "cpu_seconds": 5, "wall_seconds": 5, "finished": 1}) + "\n")
+        f.write(json.dumps({"hkey": "k-est1", "class": "dev", "cpu_seconds": 2, "wall_seconds": 5, "finished": 1}) + "\n")
     want = T + 5
     got = forecast(mod, runner)["estimated_start"]
     need(got is not None and abs(got - want) <= 0.5, "estimated_start %r, want about %r" % (got, want))
