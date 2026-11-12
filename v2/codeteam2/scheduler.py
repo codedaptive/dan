@@ -1130,6 +1130,7 @@ class Runtime:
             except Exception as e:          # a refresh is an economy: it never stops the loop
                 self.log(f"refresh_idle: {type(e).__name__}: {e}")
         self.patrol(status, st, now)
+        self.disk_watch(st, now)
         self.backup(st, now)
         self.show_in_herdr(obs, waiting_n, st)
         self.team.save_state(st)
@@ -1257,6 +1258,28 @@ class Runtime:
         dead = [x for x in new if "DEAD LEAD" in x]
         if dead:
             self.herdr.notify(f"codeteam {self.team.product}: a request lead died", "; ".join(dead)[:300])
+
+    def disk_watch(self, st, now):
+        """Every disk_check_s (60 s), whatever patrol_min says: a disk can fill in minutes. A low disk wakes the
+        orchestrator and tells Bob through herdr, once per level (patrol.disk_warning). 0 turns it off."""
+        every_s = getattr(self.team, "disk_check_s", 60)
+        if not every_s:
+            return
+        meta = st.setdefault("_disk", {})
+        if now - (meta.get("at") or 0) < every_s:
+            return
+        meta["at"] = now
+        try:
+            free = patrol_mod.free_gib(self.team.t.root)
+        except OSError as e:
+            self.log(f"disk check skipped: {e}")
+            return
+        meta["free_gib"] = round(free, 1)
+        meta["warned"], text = patrol_mod.disk_warning(free, meta.get("warned"), self.team.t.manifest)
+        if text:
+            self.store.add("general", "codeteam", "REQUEST", self.team.t.orc_name(), "orc", text)
+            self.herdr.notify(f"codeteam {self.team.product}: disk low", text[:300])
+            self.log(f"disk: {free:.0f} GiB free; the orchestrator is told")
 
     def show_in_herdr(self, obs, waiting_n, st):
         """herdr's sidebar shows each pane as `Coord-alpha` with its waiting mail (waiting_n: key -> count of

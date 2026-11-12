@@ -391,6 +391,7 @@ class FakeTeam:
         self.herdr_session = "test"
         self.cfg = {}
         self.cap, self.swap_idle_min, self.blocked_alert_min, self.poll_s, self.gather_s = 16, 20, 2, 2, 0
+        self.disk_check_s = 0       # the loop's disk check reads the real volume; test_disk_watch covers it
         self.t = SimpleNamespace(manifest="/m.toml", inbox=lambda k: self.dir / "no-inbox" / k,
                                  orc_name=lambda: "Orc-Fake", root=self.dir)
         self._sessions = [SimpleNamespace(key=k, display=f"Coord-{k}", kind="lane", agent=k, cwd=self.dir)

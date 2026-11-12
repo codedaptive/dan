@@ -7,6 +7,7 @@ orchestrator's next prompt instead of waking it (spend analysis, 2026-10-25: Opu
 waited 276 h in total; report stalls without waking the orchestrator each time).
 """
 import json
+import os
 import time
 from pathlib import Path
 
@@ -23,6 +24,32 @@ STALL_MIN = 60          # a work order tree with work in it, untouched this long
 REVIEW_WAIT_H = 2       # a Stage 3 review asked for this long ago and still not answered (Bob, Q-53 (a), #3848)
 WAKES = ("STALLED WORK ORDER", "ASLEEP WITH WORK", "IDLE WITH WORK", "DEAD LEAD",
          "REVIEW WAITING")      # findings that wake the orchestrator
+
+
+# Free space on the machine's data volume, every team's builds and shells on it (moot #3885, 2026-11-11: it filled
+# twice, 11-09 and 11-11, and stopped every lane at once). Each level is told once on the way down; above
+# DISK_REARM_GIB the warnings start again. 50 is the deck's red line.
+DISK_WARN_GIB = (50, 20)
+DISK_REARM_GIB = 80
+
+
+def free_gib(path):
+    st = os.statvfs(path)
+    return st.f_bavail * st.f_frsize / 2 ** 30
+
+
+def disk_warning(free, warned, manifest, levels=DISK_WARN_GIB, rearm=DISK_REARM_GIB):
+    """(the lowest level told so far, or None; the line to send now, or None). warned: that level from the last check."""
+    if free >= rearm:
+        return None, None
+    crossed = [level for level in levels if free < level]
+    if not crossed or (warned is not None and min(crossed) >= warned):
+        return warned, None
+    low = min(crossed)
+    return low, (f"DISK LOW: {free:.0f} GiB free on this machine's data volume, below {low} GiB. When it fills, every "
+                 f"team's builds, gates and shells stop at once. Now: run `codeteam sweep {manifest}` (it clears build "
+                 "output in trees idle 2 h; it runs hourly at :23 anyway), retire finished work order trees "
+                 f"(codeteam-land {manifest} wo-retire <wo>), and start no new lead until it is back above {rearm} GiB.")
 
 
 def waiting_reviews(land_dir, now, hours=REVIEW_WAIT_H):

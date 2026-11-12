@@ -4879,10 +4879,13 @@ def _remove_wt(t, rp, why, dry_run, drop_branch=False, branch="") -> int:
 
 def sweep_builds_and_units(t: Team, team, dry_run: bool, builds_only: bool = False):
     """Remove unit worktrees idle for BUILD_IDLE_HOURS whose branch is in their
-    lane's standing worktree, and build output in worktrees idle for BUILD_IDLE_HOURS. Standing worktrees,
-    snapshots and worktrees a process is working in are left as they are."""
+    lane's standing worktree, and build output in request, unit and v5.4 work order trees idle for
+    REQUEST_BUILD_IDLE_HOURS. Standing worktrees, snapshots and worktrees a process is working in are left as they are."""
     standing = {str(lane_wt(t, n, r).resolve()): n for n, r in team["lanes"].items()}
     lane_dirs = {str(t.lane_dir(n).resolve()): n for n in team["lanes"]}
+    # codeteam-land's work order trees, <worktree_root>/wo/<zone>/<wo>: v5.4's request worktrees. Only their build
+    # output goes (moot #3885, 2026-11-11: 66 trees held 189 GB and the disk filled; the sweep had skipped them).
+    wo_root = str((t.root / "wo").resolve()) + "/"
     cutoff = time.time() - BUILD_IDLE_HOURS * 3600
     for tr in _worktrees(t.repo):
         path = Path(tr.get("worktree", ""))
@@ -4896,7 +4899,8 @@ def sweep_builds_and_units(t: Team, team, dry_run: bool, builds_only: bool = Fal
             continue
         rp = str(path.resolve())
         lane = next((n for d, n in lane_dirs.items() if rp.startswith(d + "/")), None)
-        if not lane and "/.claude/worktrees/" not in rp:
+        work_order = rp.startswith(wo_root)
+        if not lane and not work_order and "/.claude/worktrees/" not in rp:
             continue        # a worktree outside the team's folders belongs to someone else
         try:
             if _someone_inside(path):
@@ -4922,7 +4926,8 @@ def sweep_builds_and_units(t: Team, team, dry_run: bool, builds_only: bool = Fal
             # Build output in an idle worktree.
             if _last_activity(path) < time.time() - REQUEST_BUILD_IDLE_HOURS * 3600:
                 for d in _build_dirs(path):
-                    say_line(f"{lane or 'request'}: {'would clear' if dry_run else 'cleared'} {d.relative_to(path)} in {path.name}")
+                    say_line(f"{lane or ('work order' if work_order else 'request')}: "
+                             f"{'would clear' if dry_run else 'cleared'} {d.relative_to(path)} in {path.name}")
                     if not dry_run:
                         shutil.rmtree(d, ignore_errors=True)
         except (OSError, ValueError):
