@@ -1,5 +1,5 @@
 """The bake-off exception to agent-effort-guard: which start keeps its model, and its log row."""
-# The hook runs under whatever python3 is first on PATH, which may predate `str | None`.
+# Run by hand through its `#!/usr/bin/env python3` shebang, the hook may meet a python3 older than `str | None`.
 from __future__ import annotations
 
 # The one agent a bake-off may start with a chosen model (S-8).
