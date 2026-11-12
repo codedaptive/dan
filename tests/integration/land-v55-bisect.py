@@ -3,6 +3,7 @@ import importlib.machinery
 import importlib.util
 import json
 import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
@@ -312,3 +313,7 @@ def test_switch_off_does_not_bisect(validation, capsys):
     assert capsys.readouterr() == ("", "")
     finding(validation, "web", "web fails in validation at C 3333333333", "3333333333")
     assert not (validation.team.dir / "v55-bisect.jsonl").exists()
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))
