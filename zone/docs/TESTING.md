@@ -47,7 +47,7 @@ file), `buildq-e2e.sh` (the real runner with `zone-tool job` and `codeteam-slot`
 
 Integration group. The following cases run only with `CODETEAM_TEST_GROUP=integration` (D281), because they wait on a runner, process, clock or detached warm, or depend on a case that does: `buildq-e2e.sh` cases 1-6, `slot-record.sh` cases 1-4, `zone-test-enospc.sh` case 5 (HUNG wins over an out-of-space signature with a silent sleeping child), `slot-queue.sh` cases 1-6, 8-10, 12 and 14-18, `warm-lock-record.sh` checks 1-3, `zone-job.sh` case 30, and all of `zone-test-one.sh`. The unit run prints a `skip` line for each listed case or check, except `zone-test-one.sh`, which prints one for the whole file. Run one file with `CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/<file>`.
 
-For race reproduction, `BUILDQ_RESTART_PS_DELAY` delays runner `ps` calls in `buildq-restart.sh`; `ZONE_JOB_RUNNER_DELAY` delays fake runner startup in `zone-job.sh`; `WARM_LOCK_HOOK_DELAY` delays the seed-index call after warm launch in `warm-lock-record.sh` (all in seconds). The warm-lock test clears inherited `CODETEAM_*` and other session settings, isolates HOME and Git config, and checks for its per-run names in the live repo.
+For race reproduction, `BUILDQ_RESTART_PS_DELAY` delays runner `ps` calls in `buildq-restart.sh`; `ZONE_JOB_RUNNER_DELAY` delays fake runner startup in `zone-job.sh`; `ZONE_JOB_FINISH_DELAY` holds a finished job in `zone-job.sh`'s fake runner; `WARM_LOCK_HOOK_DELAY` delays the seed-index call after warm launch in `warm-lock-record.sh` (all in seconds). The warm-lock test clears inherited `CODETEAM_*` and other session settings, isolates HOME and Git config, and checks for its per-run names in the live repo.
 
 ## Swift
 
