@@ -22,6 +22,7 @@ class DiskWarningTest(unittest.TestCase):
         self.assertEqual(warned, 50)
         self.assertIn("DISK LOW: 45 GiB free", text)
         self.assertIn(f"codeteam sweep {M}", text)
+        self.assertIn("Time Machine's hourly snapshot holds every deleted file", text)    # moot #3923
         self.assertEqual(patrol.disk_warning(44, warned, M), (50, None))
 
     def test_the_next_level_down_warns_again(self):
