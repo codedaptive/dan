@@ -23,6 +23,7 @@ class FakeTeam:
         self.dir = Path(d)
         self.repo = Path(d) / "repo"
         self.manifest = Path(d) / "t.toml"
+        self.landing = "landing"
         for sub in ("wo", "reviews", "queue"):
             (self.dir / sub).mkdir()
 
@@ -68,7 +69,19 @@ def test_a_lone_work_order_gets_no_set_line():
         assert "lands in one step" not in text
 
 
+def test_the_request_says_to_judge_own_changes_never_a_two_dot_diff_against_landing():
+    # Orc-Tessera #3932: docs-extract-vcs bounced for "reverting" sync.md, which landed after its tree's last merge.
+    with tempfile.TemporaryDirectory() as d:
+        team = FakeTeam(d)
+        with patch.object(cl, "stage3_record", side_effect=lambda t, rec: row(rec)), \
+                patch.object(cl, "landed_refs", return_value=["refs/heads/landing"]):
+            text = cl.stage3_request(team, cl.queue_stage3(team, recs()[:1], {"wo": "agent-sync"}, "now")["Kong"])
+        assert "`git diff landing...<tip>` (from its merge base)" in text, text
+        assert "never a two-dot diff of the tip against landing" in text, text
+
+
 if __name__ == "__main__":
     test_a_set_member_names_the_others_and_their_tips()
     test_a_lone_work_order_gets_no_set_line()
+    test_the_request_says_to_judge_own_changes_never_a_two_dot_diff_against_landing()
     print("all passed")

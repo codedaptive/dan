@@ -1660,8 +1660,14 @@ def stage3_request(team: Team, items: list[dict]) -> str:
             line += (f". It lands in one step with {others} (land --with): judge what it says about their code at "
                      f"their tips, not at landing. The set's commits together: {whole}")
         lines.append(line)
+    # Spec v5.4 Stage 3 reviews a work order's own commits. A two-dot diff of its tip against landing also shows, as
+    # reverted, whatever landed after the tree's last merge, which the landing merge keeps (Orc-Tessera #3932,
+    # 2026-11-12: docs-extract-vcs bounced for reverting sync.md, a file it never touched).
     return ("Stage 3 review before landing: " + "; ".join(lines) +
-            f". Findings: codeteam-land {team.manifest} finding <feature> --wo <wo> --zone <zone> "
+            f". Judge each work order by these commits, its own changes. For a net view use three dots, "
+            f"`git diff {team.landing}...<tip>` (from its merge base), never a two-dot diff of the tip against "
+            f"{team.landing}: work landed after the tree's last merge shows there as reverted, and landing keeps it."
+            f" Findings: codeteam-land {team.manifest} finding <feature> --wo <wo> --zone <zone> "
             "--where <file:line> --severity 1|2|3 --kind <kind> --what <text>. "
             "Then run `reviewed` for each work order in every case: with findings filed it sends them to the zone's "
             "coordinator, with none the work order lands. The lead fixes findings in the same tree and runs land again.")
