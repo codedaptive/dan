@@ -24,7 +24,7 @@ class StalledTest(unittest.TestCase):
         (self.land / "wo").mkdir(parents=True)
         self.now = time.time()
 
-    def tree(self, name, zone="eventlog", commits=1, age_min=120, queued=False, dirty=False):
+    def tree(self, name, zone="eventlog", commits=1, age_min=120, queued=False, dirty=False, held=False):
         tr = self.w / "wo" / zone / name
         tr.mkdir(parents=True)
         when = int(self.now - age_min * 60)
@@ -39,6 +39,8 @@ class StalledTest(unittest.TestCase):
         rec = {"wo": name, "zone": zone, "tree": str(tr), "base": base}
         if queued:
             rec["queued"] = "2026-11-09T07:00:00-06:00"
+        if held:
+            rec["held"] = {"because": "R-340 item 2", "at": "2026-11-12T01:20:00-06:00"}
         (self.land / "wo" / f"{name}.json").write_text(json.dumps(rec))
 
     def lines(self, status=None, st=None, pending=None):
@@ -67,6 +69,7 @@ class StalledTest(unittest.TestCase):
         self.tree("queued", zone="b", queued=True)          # waiting to land
         self.tree("busy", zone="c")                         # its coordinator is working
         self.tree("mail", zone="d")                         # mail is waiting for its coordinator
+        self.tree("ruled", zone="e", held=True)             # held on purpose by a ruling (moot #3921)
         self.assertEqual(self.lines(status={"c": "working"}, pending={"d": 1}), [])
 
     # integration: tree() runs real git processes

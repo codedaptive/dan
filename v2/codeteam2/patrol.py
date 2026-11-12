@@ -79,9 +79,9 @@ def waiting_reviews(land_dir, now, hours=REVIEW_WAIT_H):
 def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_min=STALL_MIN):
     """Branch flow v5 (Bob, 2026-11-09: forge sat all day with eventlog's rework untouched since 07:30, its coordinator
     asleep and the orchestrator idle, and nothing said so). One line per open work order that holds work (a commit of
-    its own), is not queued for landing, has not changed for stall_min minutes, and whose
-    zone's coordinator is asleep, or idle idle_min minutes, with no mail waiting. The line carries no changing number,
-    so it is new once."""
+    its own), is not queued for landing, is not held on purpose (`codeteam-land wo-hold`, moot #3921), has not changed
+    for stall_min minutes, and whose zone's coordinator is asleep, or idle idle_min minutes, with no mail waiting. The
+    line carries no changing number, so it is new once."""
     import json
     import subprocess
     from pathlib import Path
@@ -94,7 +94,8 @@ def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_m
             tree, zone, wo = Path(rec["tree"]), rec["zone"], rec["wo"]
         except (OSError, ValueError, KeyError):
             continue
-        if rec.get("queued") or not tree.is_dir() or zone == "orc" or wo.startswith(("docs-", "revert-")):
+        if (rec.get("queued") or rec.get("held") or not tree.is_dir() or zone == "orc"
+                or wo.startswith(("docs-", "revert-"))):
             continue
         s = status.get(zone, "absent")
         quiet = (now - (st.get(zone, {}).get("state_since") or now)) / 60
