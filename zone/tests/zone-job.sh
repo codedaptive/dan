@@ -246,10 +246,13 @@ for line in sys.stdin:
 PY
 
 # zone-tool as a submitter runs it: env -i, a stub PATH, this check's queue and runner. ZX adds variables.
+# START_WAIT 120 is a generous budget for a fake runner's first fresh beat (and for case 22's runner to claim
+# its job), not a claim on speed: a runner-backed check reaches the runner, never the run-here fallback, however
+# slowly Python starts. Cases that test the fallback set their own short START_WAIT through ZX.
 zt() {
   env -i PATH="$P" HOME="$tmp/home" TMPDIR="$tmp" GIT_CEILING_DIRECTORIES="$tmp" TMUTIL_LOG="$c/tmutil.log" \
     CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ="$BQ" CODETEAM_BUILDQ_LAUNCH="$here/zone/tests/fake-launchctl" CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=1 \
-    CODETEAM_BUILDQ_START_WAIT=10 CODETEAM_BUILDQ_STALE=2 CODETEAM_SESSION=S1 $ZX \
+    CODETEAM_BUILDQ_START_WAIT=120 CODETEAM_BUILDQ_STALE=2 CODETEAM_SESSION=S1 $ZX \
     "$PY" "$ZT" "$@"
 }
 # Hang guard: zt under /usr/bin/timeout $1 seconds, for a wait with no budget (--wait 0, --max 0), so the check
@@ -364,7 +367,7 @@ case_02() {
 
 case_03() {
   mkbq never
-  ZX="CODETEAM_BUILDQ_START_WAIT=120"   # no run-here fallback: the job stays queued and the 1 s wait expires
+  # zt's START_WAIT keeps the job off the run-here fallback: it stays queued and the 1 s wait expires.
   run s zt job submit -- true
   tk=$(ticket "$c/s.out")
   run w zt job wait "$tk" --max 1
@@ -375,7 +378,7 @@ case_03() {
 
 case_04() {
   mkbq never
-  ZX="CODETEAM_BUILDQ_START_WAIT=120"   # no run-here fallback: the job stays queued and the 1 s wait expires
+  # zt's START_WAIT keeps the job off the run-here fallback: it stays queued and the 1 s wait expires.
   run w zt job submit --wait 1 -- true
   eq "submit --wait on a queued job: exit 4" "$rc" 4
   last=$(lastline "$c/w.out")
@@ -544,9 +547,9 @@ case_21() {
 
 case_22() {
   mkbq claim
-  # START_WAIT 120 is a generous budget for the runner to claim the job, not a claim on its speed; the guard
-  # (600 s) exceeds it, so an expired START_WAIT shows as the fallback's own outcome, never as exit 124.
-  ZX="CODETEAM_BUILDQ_START_WAIT=120 CODETEAM_BUILDQ_STALE=1"
+  # This runner never beats fresh, so the submit waits out zt's START_WAIT (120 s, the runner's budget to claim
+  # the job) before its fallback finds the job claimed. The 600 s guard exceeds it, so never decides the result.
+  ZX="CODETEAM_BUILDQ_STALE=1"
   ck "the claiming runner is up" start_runner
   run w ztg 600 job submit --wait 0 -- sh -c "echo x >> $c/mark"
   eq "submit --wait: DONE, exit 0" "$rc" 0
@@ -586,7 +589,7 @@ case_25() {
 
 case_26() {
   mkbq never
-  ZX="CODETEAM_BUILDQ_START_WAIT=120"   # no run-here fallback: the job stays queued and the 1 s wait expires
+  # zt's START_WAIT keeps the job off the run-here fallback: it stays queued and the 1 s wait expires.
   run s zt job submit -- true
   tk=$(ticket "$c/s.out")
   jset "$Q/$tk.json" hold warm
@@ -715,9 +718,10 @@ case_35() {
   eq "the summary: answered from its record" "$(lastline "$c/w.out")" "zone-test: PASS (exit 0); answered from record $(jget "$j" record)"
 }
 
+# No auto maintenance: a detached one would write .git/objects/maintenance.lock while launch copies the template.
 mkdir -p "$tmp/template/pkg" && echo a > "$tmp/template/pkg/a.txt" && echo r > "$tmp/template/README" \
   && git -C "$tmp/template" init -q && git -C "$tmp/template" add -A \
-  && git -C "$tmp/template" -c user.email=t@t -c user.name=t commit -qm init
+  && git -C "$tmp/template" -c user.email=t@t -c user.name=t -c maintenance.auto=false -c gc.auto=0 commit -qm init
 stage="checks running"
 for n in $NUMS; do launch "$n" "case_$n"; done
 wait
