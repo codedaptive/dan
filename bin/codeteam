@@ -4380,13 +4380,23 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
 
     retired = {}               # a retired wo/* branch -> its archive ref, pushed to GitHub before the branch goes there
 
+    def clean_merge(c):
+        """c merges two parents and its tree is exactly git's merge of them: no hand edit, no conflict resolved."""
+        parents = (git_lines("rev-list", "--parents", "-n1", c) or [""])[0].split()[1:]
+        if len(parents) != 2:
+            return False
+        r = subprocess.run(["git", "-C", repo, "merge-tree", "--write-tree", *parents], capture_output=True, text=True)
+        tree = (r.stdout.splitlines() or [""])[0]
+        return r.returncode == 0 and tree == (git_lines("rev-parse", f"{c}^{{tree}}") or [None])[0]
+
     def wo_landed(name, sha):
         """A work order branch has landed or been retired, by the landing tool's own record of it. Landed
         (<wo>.landed.json): the tip is the recorded tip, an older state of it, or on an archived landing (a copy made
-        before a rewrite of the landing chain); or, for a copy rebased since, every commit of its own has its patch in
-        the recorded tip (`git cherry <tip>`, the work order's own range) or, failing that, on landing (a copy that
-        merged integration after it landed). A copy that predates a rewrite with no archive kept walks the whole old
-        chain in `git cherry` (moot, 11-11: about 17 s each), once: it goes on its first sweep.
+        before a rewrite of the landing chain); or every commit outside the tip, landing and the archives is a clean
+        merge (integration merged in after it landed); or, for a copy rebased since, every commit of its own has its
+        patch in the recorded tip (`git cherry <tip>`, the work order's own range) or, failing that, on landing. A copy
+        that predates a rewrite with no archive kept walks the whole old chain in `git cherry` (moot, 11-11: about 17 s
+        each), once: it goes on its first sweep.
         Retired (<wo>.retired.json): wo-retire kept the tip under refs/archive/wo/<wo>, and this tip is that or an older
         state of it. No record: the generic test."""
         wo = name.rsplit("/", 1)[-1]
@@ -4395,6 +4405,12 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
         rec = load_json(wo_dir / f"{wo}.landed.json", None)
         if isinstance(rec, dict) and rec.get("tip"):
             if sha == rec["tip"] or any(ok("merge-base", "--is-ancestor", sha, k) for k in (rec["tip"], *archives)):
+                return True
+            # Integration merged in after it landed: every commit outside the recorded tip, landing and the archived
+            # landings is a merge whose tree is git's own merge of its parents, so it holds nothing of its own. Landing
+            # squashes a work order, so `git cherry landing` never matches its commits one by one (moot #3996, D359).
+            own = git_lines("rev-list", sha, "--not", rec["tip"], landing_ref, *archives)
+            if own and len(own) <= 50 and all(clean_merge(c) for c in own):
                 return True
             return any(r.returncode == 0 and not any(l.startswith("+") for l in r.stdout.splitlines())
                        for r in (subprocess.run(["git", "-C", repo, "cherry", up, sha], capture_output=True, text=True)

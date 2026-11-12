@@ -75,8 +75,8 @@ def build(d):
     git(repo, "branch", "landing")
     git(repo, "remote", "add", "origin", str(origin))
     git(repo, "push", "-q", "origin", "main", "integration", "landing")
-    for wo in ("landed", "older", "rebased", "remerged", "beyond", "retired", "noarchive", "reject", "open", "busy",
-               "norecord", "prerewrite"):
+    for wo in ("landed", "older", "rebased", "remerged", "squashed", "beyond", "retired", "noarchive", "reject", "open",
+               "busy", "norecord", "prerewrite"):
         git(repo, "branch", f"wo/A/{wo}", "main")
 
     def land(wo, tip):
@@ -108,6 +108,20 @@ def build(d):
     git(repo, "checkout", "-q", "wo/A/remerged")
     git(repo, "merge", "-q", "--no-edit", "main")
     git(repo, "push", "-q", "origin", "wo/A/remerged")
+    # landed as a squash (as codeteam-land lands), then integration merged in: its own commits never match landing one
+    # by one (`git cherry`), and every commit outside the recorded tip and landing is a clean merge (#3996, D359)
+    commit(repo, "wo/A/squashed", "squashed.txt", "1")
+    t = commit(repo, "wo/A/squashed", "squashed.txt", "2")
+    git(repo, "checkout", "-q", "landing")
+    git(repo, "merge", "-q", "--squash", t)
+    git(repo, "commit", "-q", "-m", "squashed (A)")
+    record(wo_dir, "squashed", "landed", t)
+    commit(repo, "main", "main.txt", "moved on a third time")
+    git(repo, "checkout", "-q", "landing")
+    git(repo, "merge", "-q", "--no-edit", "main")
+    git(repo, "checkout", "-q", "wo/A/squashed")
+    git(repo, "merge", "-q", "--no-edit", "main")
+    git(repo, "push", "-q", "origin", "wo/A/squashed")
     # landed, then one more commit pushed that never landed
     land("beyond", commit(repo, "wo/A/beyond", "beyond.txt", "1"))
     commit(repo, "wo/A/beyond", "beyond.txt", "2")
@@ -142,14 +156,15 @@ def build(d):
     git(repo, "push", "-q", "origin", "wo/A/norecord")
     git(repo, "checkout", "-q", "main")
     # the landing tool deletes the local branch of what landed or was retired
-    for wo in ("landed", "older", "rebased", "remerged", "beyond", "retired", "noarchive", "reject", "norecord",
-               "prerewrite"):
+    for wo in ("landed", "older", "rebased", "remerged", "squashed", "beyond", "retired", "noarchive", "reject",
+               "norecord", "prerewrite"):
         git(repo, "branch", "-q", "-D", f"wo/A/{wo}")
     git(repo, "worktree", "add", "-q", str(d / "busy-tree"), "wo/A/busy")
     return origin, repo, root
 
 
-GONE = {"wo/A/landed", "wo/A/older", "wo/A/rebased", "wo/A/remerged", "wo/A/retired", "wo/A/prerewrite"}
+GONE = {"wo/A/landed", "wo/A/older", "wo/A/rebased", "wo/A/remerged", "wo/A/squashed", "wo/A/retired",
+        "wo/A/prerewrite"}
 KEPT = {"wo/A/beyond", "wo/A/noarchive", "wo/A/reject", "wo/A/open", "wo/A/busy", "wo/A/norecord"}
 
 
