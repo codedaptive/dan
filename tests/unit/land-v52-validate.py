@@ -363,7 +363,8 @@ def test_df_free_gib_uses_available_kib():
 def test_floor_clean_command_only_ignored_and_excludes_keep():
     import shlex
     command = cl.floor_clean_command("/clone", ["keep"])
-    assert shlex.split(command) == ["cd", "/clone", "&&", "git", "clean", "-q", "-f", "-d", "-X", "--", ".", ":!.codegraph", ":!keep"]
+    assert shlex.split(command) == ["cd", "/clone", "&&", "git", "clean", "-q", "-f", "-d", "-X", "-e", "!/.codegraph",
+                                    "-e", "!/keep", "--", "."]
 
 
 def test_stage4_does_not_close_validation_findings():
@@ -551,8 +552,8 @@ def test_disk_check_below_floor_cleans_and_reports_after():
             disk = cl.disk_check(team, a)
         assert disk == {"free_gib": 50.0, "floor_gib": 60, "cleaned": True, "free_after_gib": 70.0}
         assert "-X" in ssh.call_args_list[1].args[1]
-        assert ":!.codegraph" in ssh.call_args_list[1].args[1]
-        assert ":!keep" in ssh.call_args_list[1].args[1]
+        assert "-e '!/.codegraph'" in ssh.call_args_list[1].args[1]
+        assert "-e '!/keep'" in ssh.call_args_list[1].args[1]
 
 
 def test_disk_check_above_floor_does_not_clean():
