@@ -1,0 +1,16 @@
+from __future__ import annotations
+
+host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
+
+
+def retry_zone_moves(team: Team) -> None:
+    """The zones a publish's moves put off, or every zone when those moves raised, moved again onto base; called by
+    each queue-run pass under the lock that gets past the restart and guard checks."""
+    path = team.dir / host.MOVES_FILE
+    if not team.v55 or not path.is_file():
+        return
+    try:
+        host.move_zones_onto(team, team.m.get("base", "main"), list(host.json.loads(path.read_text())), host.jj_config(team))
+    except (host.codeteam_jj.JjError, ValueError, OSError) as e:
+        # The runner keeps going; the zones stay listed for the next pass.
+        print(f"v55 zone moves not retried: {e}", file=host.sys.stderr)
