@@ -1454,7 +1454,9 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
 
 ## v5.5 jj-folders (2026-11-11)
 
-333. **share/codeteam_jj.py: choices made without Bob in v5.5 jj-folders, 2026-11-11.** (Coord-zone wo-zone-jj-folders, landed d77363d; Orc-Codeteam-jj REQUEST #71/#72; from the zone's hand-back.) Each line: the choice taken; the option not taken.
+v5.5 entries are numbered from 5501, apart from production's series, so a merge of production main never reuses a number (R-21; merge 4, 2026-11-12: 333-345 were used on both sides).
+
+5501. **share/codeteam_jj.py: choices made without Bob in v5.5 jj-folders, 2026-11-11.** (Coord-zone wo-zone-jj-folders, landed d77363d; Orc-Codeteam-jj REQUEST #71/#72; from the zone's hand-back.) Each line: the choice taken; the option not taken.
     1. Workspaces keep jj's default colocated git worktree; not `--no-colocate` (trial finding 8).
     2. Every jj call passes `--config ui.editor=...`; not relying on the config file's editor setting.
     3. The jj version is checked at the start of every public function that calls jj; not once per process.
@@ -1474,7 +1476,7 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
 
 ## v5.5 jj-join-squash (2026-11-11)
 
-334. **share/codeteam_jj.py: choices made without Bob in v5.5 jj-join-squash, 2026-11-11.** (Coord-zone wo-zone-jj-join-squash, landed 16e4fc3; Orc-Codeteam-jj REQUEST #121; from commits 18040f0 and 40f0ecd.) Each line: the choice taken; the option not taken.
+5502. **share/codeteam_jj.py: choices made without Bob in v5.5 jj-join-squash, 2026-11-11.** (Coord-zone wo-zone-jj-join-squash, landed 16e4fc3; Orc-Codeteam-jj REQUEST #121; from commits 18040f0 and 40f0ecd.) Each line: the choice taken; the option not taken.
     1. The ZIT lock is a blocking flock on `<repo>/.jj/codeteam-zit-<zone, percent-encoded>.lock`; not a lock file elsewhere in the team folder.
     2. "One squash out" (S-2): the squash's full change ID is kept in `<repo>/.jj/codeteam-squash-<zone, percent-encoded>`, and the squash is out while `present(<id>) ~ ::<origin>` lists a commit; not a trailer in the squash's message found with `description()`.
     3. `squash` takes the zone's ZIT lock, so `join` cannot move the zone bookmark mid-squash; not unlocked.
@@ -1489,7 +1491,7 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
 
 ## v5.5 jj-land-publish (2026-11-11)
 
-335. **share/codeteam_jj.py: choices made without Bob in v5.5 jj-land-publish, 2026-11-11.** (Coord-zone wo-zone-jj-land-publish, landed ff52237; Orc-Codeteam-jj REQUEST #155; from the zone's hand-back and commits 033c3b2, 33932bf.) Each line: the choice taken; the option not taken.
+5503. **share/codeteam_jj.py: choices made without Bob in v5.5 jj-land-publish, 2026-11-11.** (Coord-zone wo-zone-jj-land-publish, landed ff52237; Orc-Codeteam-jj REQUEST #155; from the zone's hand-back and commits 033c3b2, 33932bf.) Each line: the choice taken; the option not taken.
     1. `move_zones` reports a zone with a request folder's working copy stacked above its work as `ZoneMove` status "requests" and does not move it; a later `move_zones` call moves it once those requests have joined. Bob holds SPEC v5.5 §9.3 (`jj rebase -s <first zone commit> -o <origin>`, which also moves every request folder stacked on the zone) against §9.4 (request folders are not moved under a working agent) as V55-8; the zone recommends keeping this behaviour and rewording §9.3. Not taken: moving the request folders too, as §9.3 literally says; moving only the zone's own commits.
     2. The publishing zone is moved by the same `move_zones` loop as every other zone in `folders`; not a separate publisher parameter.
     3. Every zone is try-locked on its ZIT lock (`_try_exclusive`, non-blocking; a held lock gives status "later"), the publishing zone included; not moving the publisher without trying its lock.
@@ -1503,7 +1505,7 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
 
 ## v5.5 jj-switch-guard + jj-folder-command (2026-11-11)
 
-336. **bin/codeteam-land: choices made without Bob in v5.5 jj-switch-guard and jj-folder-command, 2026-11-11.** (Coord-cli wo-jj-switch-guard and wo-jj-folder-command, landed b488b01; Orc-Codeteam-jj REQUEST #15/#26/#32 and #98, recorded by #211; from the cli lane's two hand-backs and commit be94396, checked against the code at b488b01.) Each line: the choice taken; the option not taken.
+5504. **bin/codeteam-land: choices made without Bob in v5.5 jj-switch-guard and jj-folder-command, 2026-11-11.** (Coord-cli wo-jj-switch-guard and wo-jj-folder-command, landed b488b01; Orc-Codeteam-jj REQUEST #15/#26/#32 and #98, recorded by #211; from the cli lane's two hand-backs and commit be94396, checked against the code at b488b01.) Each line: the choice taken; the option not taken.
     jj-switch-guard:
     1. The switch is `[land] v55 = true`, and only the TOML boolean `true` turns it on (`self.v55 = self.cfg.get("v55") is True`); not `flow = "v5.5"` (a typo would silently leave it off), and a string or a number leaves it off.
     2. The record is `<root>/land/v55-positions.json`, `{"refs": {ref: sha}, "time", "by"}`, holding the full sha of `refs/heads/<integration>` and `refs/heads/<base>` (one ref when they are the same branch); a move updates only the ref it moved, and a missing record starts from both refs' current positions (the queue's first check writes it the same way, `by` "queue-run first run"); not rewriting both on every move.
@@ -1527,7 +1529,7 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
 
 ## v5.5 jj-seat-commands (2026-11-11)
 
-337. **bin/codeteam-land: choices made without Bob in v5.5 jj-seat-commands, 2026-11-11.** (Coord-cli wo-jj-seat-commands, landed f2430da; Orc-Codeteam-jj REQUEST #236; from the cli lane's hand-back, checked against the code at f2430da.) Each line: the choice taken; the option not taken.
+5505. **bin/codeteam-land: choices made without Bob in v5.5 jj-seat-commands, 2026-11-11.** (Coord-cli wo-jj-seat-commands, landed f2430da; Orc-Codeteam-jj REQUEST #236; from the cli lane's hand-back, checked against the code at f2430da.) Each line: the choice taken; the option not taken.
     1. The seat commands are `join`, `zit`, `squash`, `show`, `approve` and `would-merge`, each refusing when `[land] v55` is off ("<cmd> needs [land] v55", exit 5); not `seat-*` names, and not one `seat` command with verbs.
     2. `join WO` joins the request folder's `@-` (after `jj commit` its `@` is an empty change on top of the work) and refuses, exit 5, while the folder has uncommitted changes inside its sparse paths (new files count); not `@`, which would put the bookmark on the working copy.
     3. An approval is one file per change, `<root>/land/approvals/<change_id>.json` (`change_id`, `commit_id`, `approved`, `how` "review" or "re-record", `previous`); not one shared JSON file, which would need a lock, and not a file under `.jj/`.
@@ -1539,13 +1541,13 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
 
 ## v5.5 v55-loop (2026-11-11)
 
-338. **v2 loop: choices made without Bob in v5.5 v55-loop, 2026-11-11.** (Coord-v2 wo-v2-v55-loop; Orc-Codeteam-jj REQUEST #256.) Each line: the choice taken; the option not taken.
+5506. **v2 loop: choices made without Bob in v5.5 v55-loop, 2026-11-11.** (Coord-v2 wo-v2-v55-loop; Orc-Codeteam-jj REQUEST #256.) Each line: the choice taken; the option not taken.
     1. `backup_branches` reads the v5.5 switch from the manifest v1's Team already holds, `(t.m.get("land") or {}).get("v55") is True`, the same TOML-boolean rule as codeteam-land's `Team.v55`; not a new attribute on v2's or v1's Team (bin/codeteam is the cli lane's), and not importing bin/codeteam-land.
     2. Under v55 the backup lists the zone branches with one `git for-each-ref refs/heads/zone/`; not from the land/wo records' `bookmark` fields, which would miss a zone with no open request folder.
     3. A record with `"v55"` exactly true counts its own commits as `<bookmark>..HEAD`, taking `zone/<zone>` when the record has no bookmark (the name `ensure_zone_folder` makes); not falling back to `<base>..HEAD`, which would report work already joined into the zone as stalled.
 ## v5.5 jj-public-calls (2026-11-11)
 
-339. **share/codeteam_jj.py: choices made without Bob in v5.5 jj-public-calls, 2026-11-11.** (Coord-zone jj-public-calls, request worktree agent-a49d997034b509745, on main at 3f664c9; recorded by Orc-Codeteam-jj REQUEST #263; from the zone's hand-back and commits 32ea868 and bea3ea2, checked against the code at 3f664c9.) Each line: the choice taken; the option not taken.
+5507. **share/codeteam_jj.py: choices made without Bob in v5.5 jj-public-calls, 2026-11-11.** (Coord-zone jj-public-calls, request worktree agent-a49d997034b509745, on main at 3f664c9; recorded by Orc-Codeteam-jj REQUEST #263; from the zone's hand-back and commits 32ea868 and bea3ea2, checked against the code at 3f664c9.) Each line: the choice taken; the option not taken.
     1. `resolve_revision(cwd, revision)` returns `(change_id, commit_id)` and raises `JjError` ("cannot resolve <revision> to one change: ...") when the revision names no change or several; `ValueError` stays for an empty revision, as in the other public calls. Not `ValueError` for an unresolvable revision.
     2. `squash_out(repo, zone_folder, origin, zone)` returns the change ID in the zone's S-2 record while that squash is out (the rule `squash` refuses on), else None; not a bool, since the caller needs to know which change is out.
     3. `squash_out` takes no lock: a caller acting on the answer holds `zit_lock(repo, zone)` around both, since the flock is not re-entrant (`put_folder_on` takes none either); not a `lock=` parameter.
@@ -1555,7 +1557,7 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
 
 ## v5.5 jj-config-home (2026-11-11)
 
-340. **share/codeteam_jj.py: choices made without Bob in v5.5 jj-config-home, 2026-11-11.** (Coord-zone wo-zone-jj-config-home, request worktree agent-a612cb4fbbc2356fb, landed 318a895; recorded by Orc-Codeteam-jj REQUEST #309; from commit e38d83c, checked against the code at 318a895.) Cause (S-6, team/settled.md): jj 0.47.1 keeps a repository's own config at `<XDG_CONFIG_HOME or ~/.config>/jj/repos/<id>/`, which JJ_CONFIG does not cover; it writes there for a repository that has a repo config (`jj git init --colocate` on a clone with origin/HEAD makes one), and from then on on every jj command in that repository. So `_jj` runs with XDG_CONFIG_HOME inside the team's folder and `_git` does not. Each line: the choice taken; the option not taken.
+5508. **share/codeteam_jj.py: choices made without Bob in v5.5 jj-config-home, 2026-11-11.** (Coord-zone wo-zone-jj-config-home, request worktree agent-a612cb4fbbc2356fb, landed 318a895; recorded by Orc-Codeteam-jj REQUEST #309; from commit e38d83c, checked against the code at 318a895.) Cause (S-6, team/settled.md): jj 0.47.1 keeps a repository's own config at `<XDG_CONFIG_HOME or ~/.config>/jj/repos/<id>/`, which JJ_CONFIG does not cover; it writes there for a repository that has a repo config (`jj git init --colocate` on a clone with origin/HEAD makes one), and from then on on every jj command in that repository. So `_jj` runs with XDG_CONFIG_HOME inside the team's folder and `_git` does not. Each line: the choice taken; the option not taken.
     1. The folder is `CONFIG_HOME` ("jj-config-home") beside the team's jj config, so with codeteam-land's `<root>/land/jj-config.toml` jj writes under `<root>/land/jj-config-home/jj/repos/<id>/`; not a separate path argument (every public signature would change), nor `<config>.d` (ties the folder's name to the file's).
     2. The path is `config.absolute().parent / CONFIG_HOME` (`config` being `Path(config)`), so a relative config names the same folder from any cwd; not the path as given (a relative one would land in each call's cwd), nor `.resolve()` (`absolute()` keeps the caller's path and rewrites no symlink).
     3. `_run` takes a keyword-only `config_home=False` and only `_jj` passes True; not setting XDG_CONFIG_HOME in `_run` for every call (git would read its config from there instead of ~/.config/git), nor a separate env builder per caller.
@@ -1564,7 +1566,7 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
 
 ## v5.5 jj-guard-folders (2026-11-11)
 
-341. **share/claude-hooks/zone-guard.py: choices made without Bob in v5.5 jj-guard-folders, 2026-11-11.** (Coord-zone jj-guard-folders, request worktree agent-a9fd3177fe891a836, landed 8c8a180; recorded by Orc-Codeteam-jj REQUEST #338; from the zone's hand-back and commits 687c5d6, c002345 and 259bfb5, checked against the code at 8c8a180.) Each line: the choice taken; the option not taken.
+5509. **share/claude-hooks/zone-guard.py: choices made without Bob in v5.5 jj-guard-folders, 2026-11-11.** (Coord-zone jj-guard-folders, request worktree agent-a9fd3177fe891a836, landed 8c8a180; recorded by Orc-Codeteam-jj REQUEST #338; from the zone's hand-back and commits 687c5d6, c002345 and 259bfb5, checked against the code at 8c8a180.) Each line: the choice taken; the option not taken.
     1. `check_jj` judges the folder jj acts on as a whole, refusing when `protected(where) and not lane_copy(where)` (`where` under ~/devlop or ~/dev_docs and not one of the lane's own copies; a folder elsewhere passes); not path by path with `repo_rel`/`in_zone_rel` (a workspace root is not in a zone).
     2. Only the six lead commands are judged, `JJ_JUDGED = {"diff", "log", "status", "st", "commit", "ci", "absorb", "resolve"}` (diff, log, status/st, commit/ci, absorb, resolve); not every jj subcommand except the seat-reserved ones.
     3. Seat-reserved jj (`bookmark`, `workspace`, `rebase`, `git`, `squash`) and every other jj subcommand (`jj new` too) are left unchecked: `check_jj` returns when the subcommand is not in `JJ_JUDGED`, in any folder; not refused.
@@ -1578,7 +1580,7 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
     11. `guard_run` gives the whole-run budget (`ZONE_WHOLE_BUDGET`, default 4) to a tree whose path holds `/requests/` or `/wo/` (`in_request`, bin/zone-tool:1371, used at :1407), so a `zwt/<lane>` zone folder has none, as `workcrews/` has none; no option not taken is recorded in the hand-back or the commits.
 ## v5.5 jj-landing (2026-11-11)
 
-342. **bin/codeteam-land: choices made without Bob in v5.5 jj-landing, 2026-11-11.** (Coord-cli wo-jj-landing, request worktree agent-a18625ac9aa17b5be, landed eb16b12; recorded by Orc-Codeteam-jj REQUEST #353; from the cli lane's hand-back and commits e6d3e72, 8e13dc0, b5c63f5, 610940a, checked against the code at eb16b12.) Each line: the choice taken; the option not taken.
+5510. **bin/codeteam-land: choices made without Bob in v5.5 jj-landing, 2026-11-11.** (Coord-cli wo-jj-landing, request worktree agent-a18625ac9aa17b5be, landed eb16b12; recorded by Orc-Codeteam-jj REQUEST #353; from the cli lane's hand-back and commits e6d3e72, 8e13dc0, b5c63f5, 610940a, checked against the code at eb16b12.) Each line: the choice taken; the option not taken.
     1. The integration folder is `<root>/jj-integration`, workspace `jj-integration`, a full folder made on first use by the library's `add_zone_folder` with the paths `["."]`; not under `land/`, nor inside `zwt/`.
     2. The landing is two commands, `land-change CHANGE` (G6) and `land-verdict CHANGE pass|fail` (G7), and `pass` publishes (G8) and runs §9 (the notices, the zone moves, the S-3 re-records) in the same call; not a separate publish command.
     3. A landing waiting for its verdict is recorded in `<root>/land/v55-landing.json` (change ID, commit, zone, position, base, the changed paths, time), and `land-change` refuses (exit 5) while it exists; not keeping no record.
@@ -1593,7 +1595,7 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
 
 ## v5.5 jj-v1-walkers (2026-11-11)
 
-343. **bin/codeteam: choices made without Bob in v5.5 jj-v1-walkers, 2026-11-11.** (Coord-cli wo-jj-v1-walkers, request worktree agent-a3d35b748c2e3e41d, landed 7cad7df; recorded by Orc-Codeteam-jj REQUEST #406; from the cli lane's hand-back and commit e7632f5, checked against the code at a525ded.) Each line: the choice taken; the option not taken.
+5511. **bin/codeteam: choices made without Bob in v5.5 jj-v1-walkers, 2026-11-11.** (Coord-cli wo-jj-v1-walkers, request worktree agent-a3d35b748c2e3e41d, landed 7cad7df; recorded by Orc-Codeteam-jj REQUEST #406; from the cli lane's hand-back and commit e7632f5, checked against the code at a525ded.) Each line: the choice taken; the option not taken.
     1. `[land] v55` is on only when it is the TOML boolean true: the new helper `land_v55`, `(t.m.get("land") or {}).get("v55") is True`, as codeteam-land and v2's backup (D338 item 1) read it; not any truthy value.
     2. Under v55 `kept_branches` keeps `zone/<lane>` for every lane of the team, pinned lanes included, plus `zone/orc`, matching codeteam-land's zones (`Team._zones`) and `cut_zone`'s `orc`; so branch-audit and patrol's BRANCHES line stop listing them as not allowed, and one that GitHub lacks or differs on shows as not mirrored. Not taken: keeping every `refs/heads/zone/*`, which would hide a stray zone branch from the audit.
     3. The sweep shares the rule: `sweep_landed_branches` takes its kept branches from `kept_branches`, so a `worktree-*` or `unit/*` branch whose tip is in `zone/<z>` counts as landed, as with a lane branch, and its commits stay reachable from the zone. Not taken: exempting `zone/*` from the sweep, two rules that drift.
@@ -1602,7 +1604,7 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
 
 ## v5.5 jj-validate-bisect (2026-11-11)
 
-345. **bin/codeteam-land: choices made without Bob in v5.5 jj-validate-bisect, 2026-11-11.** (Coord-cli wo-jj-validate-bisect, request worktree agent-ae7ddc0cd91f8eda4, landed adbbbea; recorded by Orc-Codeteam-jj REQUEST #498; from the cli lane's hand-back and commits e307f12, 9bbf9a6, 4871c7f and 4cc7bf8, checked against the code at adbbbea.) Method, as settled S-7 records it (team/settled.md:75): "in this setting validation runs in the validation tier's git clone (local or ssh), not a jj working copy, so `jj bisect run` cannot run it as is; the bisect is a search over land/v55-published.jsonl, validating at each candidate. It meets §10.4's outcome (the breaking squash named, the fix order to its zone, origin never rolled back). §10.4's `jj bisect run` stays the text for a tier that validates in a jj copy (alphaLLM's); no spec change." Below, C is the failed commit (the hand-back's F) and P the last passing validation before it. Each line: the choice taken; the option not taken.
+5513. **bin/codeteam-land: choices made without Bob in v5.5 jj-validate-bisect, 2026-11-11.** (Coord-cli wo-jj-validate-bisect, request worktree agent-ae7ddc0cd91f8eda4, landed adbbbea; recorded by Orc-Codeteam-jj REQUEST #498; from the cli lane's hand-back and commits e307f12, 9bbf9a6, 4871c7f and 4cc7bf8, checked against the code at adbbbea.) Method, as settled S-7 records it (team/settled.md:75): "in this setting validation runs in the validation tier's git clone (local or ssh), not a jj working copy, so `jj bisect run` cannot run it as is; the bisect is a search over land/v55-published.jsonl, validating at each candidate. It meets §10.4's outcome (the breaking squash named, the fix order to its zone, origin never rolled back). §10.4's `jj bisect run` stays the text for a tier that validates in a jj copy (alphaLLM's); no spec change." Below, C is the failed commit (the hand-back's F) and P the last passing validation before it. Each line: the choice taken; the option not taken.
     1. The bisect searches the squashes published after P, C last, with validation runs through `check_at` (`bisect_published`, bin/codeteam-land:4470; `bisect_step`, :4447); not `jj bisect run --range P..C` (e307f12: validation runs through `check_at` on the tier's own clone or ssh, and the library has no public bisect call).
     2. When P is not in land/v55-published.jsonl (the switch-on base), every publish through C is a candidate (:4512); not undecided (e307f12).
     3. With no passing validation before C, the bisect is undecided and the finding goes to C's zone, "no passing validation before C" (:4509-4510); not a search that assumes a good start (e307f12).
@@ -1612,7 +1614,7 @@ could still type "Agent: x" lines at the end of its `-m` message; ours are alway
     7. `open_validation_finding` applies the bisect's zone and note after `items.append` (:4294-4296), so production's a58d280 hunk after its `what` line (the "failing tests" lines, :4288-4289) still applies; not in the zone and what lines (4871c7f).
 ## v5.5 jj-wrapper and branch-audit-exit (2026-11-11)
 
-344. **share/jj-wrapper/jj and bin/codeteam: choices made without Bob in v5.5 jj-wrapper and branch-audit-exit, 2026-11-11.** (Coord-zone wo-zone-jj-wrapper, request worktree agent-abb242244c53dee63, commits fde2d72, c3c9ad8 and df69341 (Kong v5.5-jj-wrapper#1); Coord-cli branch-audit-exit, commit 5681621; recorded by Orc-Codeteam-jj REQUEST #485; from the zone's hand-back, commit fde2d72's message and Coord-cli #463, checked against the code at 2f27a9b.) Cause (S-6, team/settled.md): jj 0.47.1 keeps each repository's own config at `<XDG_CONFIG_HOME or ~/.config>/jj/repos/<id>/`, and JJ_CONFIG covers user and system config only; S-6's gap is the agents' own jj calls, for which V55-10 recommended (b), a jj wrapper that sets XDG_CONFIG_HOME for jj only. Each line: the choice taken; the option not taken.
+5512. **share/jj-wrapper/jj and bin/codeteam: choices made without Bob in v5.5 jj-wrapper and branch-audit-exit, 2026-11-11.** (Coord-zone wo-zone-jj-wrapper, request worktree agent-abb242244c53dee63, commits fde2d72, c3c9ad8 and df69341 (Kong v5.5-jj-wrapper#1); Coord-cli branch-audit-exit, commit 5681621; recorded by Orc-Codeteam-jj REQUEST #485; from the zone's hand-back, commit fde2d72's message and Coord-cli #463, checked against the code at 2f27a9b.) Cause (S-6, team/settled.md): jj 0.47.1 keeps each repository's own config at `<XDG_CONFIG_HOME or ~/.config>/jj/repos/<id>/`, and JJ_CONFIG covers user and system config only; S-6's gap is the agents' own jj calls, for which V55-10 recommended (b), a jj wrapper that sets XDG_CONFIG_HOME for jj only. Each line: the choice taken; the option not taken.
     jj-wrapper:
     1. The wrapper is `share/jj-wrapper/jj` (mode 755, the only file in its folder), a thin entry that calls `jj_wrapper_main` (share/jj-wrapper/jj:9-13); not `bin/jj` (outside the zone's walls), nor `share/jj` (it would put all of `share/` on PATH).
     2. One rule for jj's environment, `jj_env(config, environ, config_home)` (share/jj_env.py:7-14), used by the library's `_run` (share/codeteam_jj.py:62) and by the wrapper (share/jj_wrapper_main.py:26); not the library calling jj through the wrapper (a PATH dependency and an extra process for every library call).
