@@ -749,8 +749,9 @@ def check_work_order(team: Team, rec: dict) -> list[str]:
     if out(rec["tree"], "status", "--porcelain", "--untracked-files=no"):
         die(f"{rec['wo']}: the tree has uncommitted changes; commit them first")
     files = work_order_files(team, rec)
-    if not files:
-        die(f"{rec['wo']}: nothing to land: no change against {team.integration}")
+    if not files and not declares_doc_level(team, rec):
+        die(f"{rec['wo']}: nothing to land: no change against {team.integration}. A work order that only states a "
+            "document's level lands with `Doc-Level: <repo path> <level>` in its own commit.")
     if rec["zone"] == "orc":
         return files
     own_docs = set(zone_docs(team, rec["tree"], rec["zone"]))
@@ -761,6 +762,17 @@ def check_work_order(team: Team, rec: dict) -> list[str]:
         die(f"{rec['wo']}: changes files outside zone {rec['zone']} (walls):\n  " + "\n  ".join(outside) +
             "\nThose go to their zone as a work order of its own.")
     return files
+
+
+def declares_doc_level(team: Team, rec: dict) -> bool:
+    """Its own commits (or a land --doc-level --doc already recorded) state a level for a named document that exists on integration (a
+    fix-forward for a missing Doc-Level line: moot #3882). Such a work order changes no file and lands as docs only;
+    docs_pass records the level for the next stamp."""
+    text = out(rec["tree"], "log", "--no-merges", "--format=%B", f"{team.integration}..HEAD")
+    named = [m.group(1) for m in DOC_LEVEL.finditer(text) if m.group(1)]
+    named += [x["doc"] for x in rec.get("doc_level", []) if x.get("doc")]
+    return any(git(team.repo, "cat-file", "-e", f"{team.integration}:{path}", check=False).returncode == 0
+               for path in named)
 
 
 def work_order_files(team: Team, rec: dict) -> list[str]:
@@ -950,7 +962,8 @@ def checked_members(team: Team, names: list[str]) -> list[tuple[dict, bool]]:
     alone = len(records) == 1           # a set's unit tests run once, on its merged tips (Bob, 2026-11-11, Q-52)
     try:
         for rec in records:
-            only_docs = docs_only(check_work_order(team, rec), team.c("docs_only_suffixes", [".md"]))
+            files = check_work_order(team, rec)     # no files: a Doc-Level declaration only, which tests nothing
+            only_docs = not files or docs_only(files, team.c("docs_only_suffixes", [".md"]))
             if alone and not only_docs and not current_units(team, Path(rec["tree"]), rec["zone"]):
                 test_units(team, rec)
             members.append((rec, only_docs))
@@ -2567,6 +2580,7 @@ def stamp_docs(team: Team, h: str, base: str) -> str | None:
     take = collect_stamps(team, h, base_hash, pend)
     if not take:
         return None
+    owe_stamps(team, pend, take)
     tip = commit_stamp(team, wo, h, take, base_hash)
     settle_stamp(team, pend, take, tip)
     if tip is None:
@@ -2575,8 +2589,40 @@ def stamp_docs(team: Team, h: str, base: str) -> str | None:
     return wo
 
 
+class StampFailed(Exception):
+    """Why a stamp could not be committed, for the orchestrator's note."""
+
+
+def owe_stamps(team: Team, pend: list[dict], take: list[dict]) -> None:
+    """A late row (a stated level with no pending row) joins land/docs-pending.jsonl before the stamp is tried: after
+    this promotion it is below base, and collect_stamps never looks there again (moot #3882, 2026-11-11: the stamp
+    for 0b6b43755e failed and packages-cognition-deps's level was lost)."""
+    late = [row for row in take if row not in pend]
+    if late:
+        pend.extend(late)
+        (team.dir / "docs-pending.jsonl").write_text("".join(json.dumps(row) + "\n" for row in pend))
+
+
 def commit_stamp(team: Team, wo: str, h: str, take: list[dict], base_hash: str) -> str | None:
+    """The stamp commit in a work order of its own. A failure retires that work order (the next promotion cuts a
+    fresh one; the rows stay owed) and raises StampFailed with the step's own output."""
     cmd_wo_cut(team, argparse_ns(zone="orc", wo=wo, staff_as_orc=True))
+    try:
+        return write_stamp_commit(team, wo, h, take, base_hash)
+    except BaseException:
+        try:
+            cmd_wo_retire(team, argparse_ns(wo=wo, force=True, reason="stamp failed"))
+        except BaseException:           # the stamp's own failure is the one to report
+            pass
+        raise
+
+
+def stamp_step_output(done) -> str:
+    text = ((done.stdout or "") + (done.stderr or "")).strip()
+    return text[-1500:] if len(text) > 1500 else text
+
+
+def write_stamp_commit(team: Team, wo: str, h: str, take: list[dict], base_hash: str) -> str | None:
     rec = team.wo(wo)
     rec["made_by"] = "codeteam-land"
     team.save_wo(rec)
@@ -2591,15 +2637,20 @@ def commit_stamp(team: Team, wo: str, h: str, take: list[dict], base_hash: str) 
         # Stage first: an after step that works from tracked files (moot's `make public-docs`) must see the
         # changelog files this stamp creates (Orc-Moot #3857: three new *_CHANGELOG.md had no docs/_public copy).
         git(tree, "add", "-A")
-        subprocess.run(after, shell=True, cwd=tree, env=team_env(team), capture_output=True, text=True)
+        done = subprocess.run(after, shell=True, cwd=tree, env=team_env(team), capture_output=True, text=True)
+        if done.returncode:
+            # Its refusal is the cause; the commit hook that would refuse next says less (moot #3882).
+            raise StampFailed(f"[land.docs] after `{after}` exited {done.returncode}:\n{stamp_step_output(done)}")
     git(tree, "add", "-A")
     if not out(tree, "status", "--porcelain"):
         cmd_wo_retire(team, argparse_ns(wo=wo, force=True, reason="nothing to stamp"))
         return None
     env = dict(os.environ, GIT_AUTHOR_NAME="codeteam-land", GIT_COMMITTER_NAME="codeteam-land",
                GIT_AUTHOR_EMAIL="codeteam@local", GIT_COMMITTER_EMAIL="codeteam@local")
-    git(tree, "commit", "-q", "-m", f"docs: versions, dates and changelog entries for the promotion of {h[:10]} "
-        f"({len(take)} work order{'s' if len(take) != 1 else ''})\n\n{MADE_BY}", env=env)
+    done = git(tree, "commit", "-q", "-m", f"docs: versions, dates and changelog entries for the promotion of {h[:10]} "
+               f"({len(take)} work order{'s' if len(take) != 1 else ''})\n\n{MADE_BY}", env=env, check=False)
+    if done.returncode:
+        raise StampFailed(f"the stamp commit was refused (exit {done.returncode}):\n{stamp_step_output(done)}")
     return out(tree, "rev-parse", "HEAD")
 
 
@@ -3782,9 +3833,10 @@ def promotion_stamp(team: Team, h: str, base: str) -> None:
     try:
         stamp = stamp_docs(team, h, base)
     except (SystemExit, Exception) as ex:
-        message = f"Document stamp failed for {h}: {type(ex).__name__}: {ex}; promoted without a stamp."
+        why = str(ex) if isinstance(ex, StampFailed) else f"{type(ex).__name__}: {ex} (the reason is in validate-run.log)"
+        message = f"Document stamp failed for {h}: {why}\nPromoted without a stamp; its documents stay owed to the next one."
         print(message, file=sys.stderr)
-        team.notify(team.c("orchestrator", "orc"), "NOTE", message)
+        team.notify(team.c("orchestrator", "orc"), "NOTE", " | ".join(x.strip() for x in message.splitlines() if x.strip()))
         return
     if stamp:
         print(f"Document stamp {stamp} queued for landing; it reaches base with a later promotion.", file=sys.stderr)
