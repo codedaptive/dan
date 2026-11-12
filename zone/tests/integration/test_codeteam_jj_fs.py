@@ -5,8 +5,9 @@ settings.toml that share/codeteam_jj.py's _run checks with is_file(); the
 squash_out cases create and read a real .jj folder and record file; the
 write_config cases create, read and replace real files. That makes them
 integration tests (rule 11), not unit tests. No real jj or flock runs: the
-public-call cases use a fake runner and a fake lock, the config-home cases a
-fake runner, and the write_config cases start no process.
+public-call cases use a fake runner and a fake lock (none of those calls takes
+a lock; a real flock would fail the test), the config-home cases a fake
+runner, and the write_config cases start no process.
 """
 
 import importlib.machinery
