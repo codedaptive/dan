@@ -1,7 +1,8 @@
 """land_v55: the [land] v55 functions of bin/codeteam-land, one public function per file named after it.
 
 Host rule: every file annotates a module global `host`, and its function writes each name of bin/codeteam-land's
-namespace (functions, classes, constants, imported modules) as `host.<name>`. bind sets each file's `host` before the
+namespace (functions, classes, constants, imported modules) as `host.<name>`; annotations are the exception: they are
+never evaluated (from __future__ import annotations) and keep bare names. bind sets each file's `host` before the
 file runs, to an object that reads the namespace it is handed at call time, so a patch on the script reaches these
 functions, and two loads of the script never share one. land_files.py (CONSTANTS) holds no function and reads no
 host: it names the [land] v55 files, and bind hands its names to the script with the functions.
@@ -14,19 +15,21 @@ land-change and land-verdict land, publish and move the zones in jj.
 
 Seat commands. The request lead joins (SPEC v5.5 §5.2-5.3); the zone coordinator runs the zone's ZITs (§6) and
 squashes (§7.1); Kong reads, approves and trial-merges a squash (§7.3-7.4, settled S-3). Each command writes the team's
-jj config first (S-4) and gives its path to every library call. The library keys a zone's ZIT lock and its S-2 squash
-record by the zone string it is given, so every command names a zone by its bookmark zone/<zone>, as wo-cut records it.
+jj config first (S-4) and gives its path to the library's jj calls (zit_lock takes none). The library keys a zone's ZIT
+lock and its S-2 squash record by the zone string it is given, so the commands that name a zone (join, zit, squash,
+land-change) and the zone moves after a publish give it as its bookmark zone/<zone>, as wo-cut records it.
 
 Landing. land-change lands an approved squash on integration in the team's integration folder (SPEC v5.5 §8.1, G6)
 and lists what it changed for Nagatha's checks; land-verdict takes her verdict (§8.3, G7): fail puts integration back
-on base, pass publishes the base (§8.4, G8), tells the zones it reaches and moves every zone onto it (§9). One landing
-at a time: it waits in LANDING_FILE for its verdict, and both commands hold the queue's lock. A zone's squash out is the
-library's squash_out, asked in the zone's folder; land-change also holds the zone's ZIT lock while it lands.
+on base, pass publishes the base (§8.4, G8), tells the zones it reaches and moves every zone with a folder onto it
+(§9). One landing at a time: it waits in LANDING_FILE for its verdict, and both commands hold the queue's lock. A zone's
+squash out is the library's squash_out, asked in the zone's folder; land-change also holds the zone's ZIT lock while it
+lands.
 
 Guarded positions. jj runs no git hooks, so the reference-transaction hook cannot stop a jj move of integration or
 base (S-1). Under [land] v55 the rule is that only this tool moves them, but jj still can: each move this tool makes is
-recorded, and every landing first checks that both refs are still where the record says, so a move by anything else is
-caught at the next landing and stops the queue.
+recorded, and every landing first checks that the guarded refs are still where the record says, so a move by anything
+else is caught at the next landing and stops the queue.
 
 Bisect (§10.4). When the base's tip fails validation with tests no open finding holds and squashes published since
 the last pass went untested, bisect_blame searches them with validation runs logged to BISECT_FILE and names the zone
@@ -73,7 +76,7 @@ class _Host:
 
 
 def bind(namespace: dict) -> dict:
-    """Run each file as a fresh module whose host is namespace, and CONSTANTS as a fresh module with no host; return
+    """Run each file as a fresh module whose host reads namespace, and CONSTANTS as a fresh module with no host; return
     {name: its function} for FILES and {NAME: value} for CONSTANTS' upper-case names."""
     host = _Host(namespace)
     bound = {}
