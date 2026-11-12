@@ -42,8 +42,8 @@ from types import ModuleType
 
 FILES = (
     # folders
-    "jj_config", "ensure_jj_repo", "lane_deps", "zone_folder_paths", "ensure_zone_folder", "wo_cut_folder",
-    "refuse_request_folder", "in_sparse", "cmd_folder_remove", "uncommitted", "retire_request",
+    "jj_config", "cmd_jj_config", "ensure_jj_repo", "lane_deps", "zone_folder_paths", "ensure_zone_folder",
+    "wo_cut_folder", "refuse_request_folder", "in_sparse", "cmd_folder_remove", "uncommitted", "retire_request",
     # seat commands
     "require_v55", "jj_failures", "existing_zone_folder", "cmd_join", "cmd_zit", "zit_passes", "remove_joined",
     "cmd_squash", "approved_commit", "save_approval", "cmd_show", "cmd_approve", "rerecord_approval",
