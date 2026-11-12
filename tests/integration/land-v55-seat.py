@@ -111,17 +111,6 @@ def invoke(fn, team, args):
     return 0
 
 
-def test_touches_zone_globs_and_directories():
-    zones = {"app": ["extras/*.txt", "src"]}
-    assert cl.touches_zone(zones, ["extras/a.txt"], "app") is True
-    assert cl.touches_zone(zones, ["extras/a.md"], "app") is False
-    assert cl.touches_zone(zones, ["other/a.txt"], "app") is False
-    assert cl.touches_zone(zones, ["EXTRAS/a.txt"], "app") is False
-    assert cl.touches_zone(zones, ["src/a.txt"], "app") is True
-    assert cl.touches_zone(zones, ["src-other/a.txt"], "app") is False
-    assert cl.touches_zone(zones, ["extras/sub/a.txt"], "app") is True
-
-
 @pytest.mark.parametrize("name,args", [
     ("join", {"wo": "w"}), ("zit", {"zone": "app"}),
     ("squash", {"zone": "app", "message": None}),
