@@ -6,8 +6,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def record_positions(team: Team, moved: dict[str, str], by: str) -> None:
     """Record where this tool just put guarded refs. A missing record starts from every guarded ref's current
     position, then takes the moved ones. An unreadable or wrongly shaped record is left as it is, so the next landing
-    check stops the queue rather than this move absorbing the other ref's position. A failure is reported on stderr,
-    never raised."""
+    check stops the queue rather than this move absorbing the other ref's position. That case and a failed write
+    (OSError) are reported on stderr, not raised."""
     if not team.v55:
         return
     guarded = host.v55_refs(team)

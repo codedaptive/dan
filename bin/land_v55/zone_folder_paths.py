@@ -4,7 +4,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def zone_folder_paths(team: Team, zone: str) -> list[str]:
-    """A zone folder's sparse paths: the zone's own, its deps' and the root files, with glob patterns expanded."""
+    """A zone folder's sparse paths: the whole tree (".") for orc; otherwise the zone's own, its deps' and the root
+    files, with glob patterns expanded."""
     if zone == "orc":
         return ["."]
     patterns = [*team.zones[zone], *(p for dep in host.lane_deps(team, zone) for p in team.zones.get(dep, [])),

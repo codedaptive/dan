@@ -5,8 +5,9 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def landing_blast(team: Team, folder: Path, base: str) -> tuple[list[str], list[str]] | None:
     """codegraph blast's lines for G7 and its dependents' files, for the folder against base; None without an index or
-    a CLI, or when blast fails, gives no answer in time or answers in a shape read here as none. The landing is
-    already recorded when this runs, so a bad answer falls back to the changed files rather than raising."""
+    a CLI, or when blast fails, gives no answer in time or answers in a shape read here as none. Integration has
+    already moved and its position is recorded when this runs, so a bad answer falls back to the changed files rather
+    than raising."""
     if not (folder / ".codegraph").exists() or not host.shutil.which(host.CG):
         return None
     try:
@@ -15,7 +16,7 @@ def landing_blast(team: Team, folder: Path, base: str) -> tuple[list[str], list[
         blast = host.json.loads(r.stdout)
         impacted = blast.get("impacted", [])
         lines = [f"  {seed['name']} ({seed['path']}:{seed['span']})" for seed in blast.get("seeds", [])]
-        # blast lists the dependents of all changed symbols together, not per symbol.
+        # One "called by" line per entry of the one impacted list, printed after all the seeds, not per seed.
         lines += [f"    called by {node['name']} ({node['path']}:{node['span'].split('-')[0].lstrip('L')})"
                   for node in impacted]
         return lines, [node["path"] for node in impacted]
