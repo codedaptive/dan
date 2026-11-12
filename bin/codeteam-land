@@ -62,7 +62,11 @@ os.environ["PATH"] = ":".join(dict.fromkeys([str(Path.home() / ".cargo" / "bin")
 TRAILER = "Landed-By: codeteam land-one"
 MADE_BY = "Made-By: codeteam-land"
 LAND_TOOL_ENV = "CODETEAM_LAND_TOOL"
-WARM_DIRS = ("cargo-target", "target", ".build", "node_modules")
+# Build output a new work order tree is warm-cloned with: only folders lanes build into (zone.mk's WARM_DIRS is
+# cargo-target). Never `target`: land/itest's target/ is the landing tool's own cargo output, lanes build into
+# cargo-target/, and each clone pinned a 30 GB generation of it (tessera #3905, 2026-11-12: the disk filled).
+WARM_DIRS = ("cargo-target", ".build", "node_modules")
+BUILD_OUTPUT_DIRS = ("cargo-target", "target", ".build", "node_modules")
 CONFLICT, GATE, REFUSED = 2, 3, 5
 NOT_MOVED = "not moved to v5.4: run migrate-v54"
 
@@ -2317,7 +2321,7 @@ def clean_idle(team):
                 newest = max(newest, (tree / line[3:].split(" -> ")[-1].strip('"')).stat().st_mtime)
             except OSError:
                 newest = time.time()
-        if time.time() - max(last, newest) > limit and any((tree / d).exists() for d in WARM_DIRS):
+        if time.time() - max(last, newest) > limit and any((tree / d).exists() for d in BUILD_OUTPUT_DIRS):
             env = dict(os.environ, MAKEFILES=str(HERE.parent / "zone" / "zone.mk"), CODETEAM_HOME=str(HERE.parent))
             subprocess.run(["make", "--no-print-directory", "zone-clean"], cwd=tree, env=env, capture_output=True)
             rec["cleaned"] = now()
