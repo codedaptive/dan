@@ -36,6 +36,21 @@ def test_a_site_already_over_in_a_changed_file_is_not_new_even_when_its_line_mov
     assert cl.slow_new([moved], [HPKE], {cl.slow_site(*HPKE[:3])}, changed={HPKE[0]}) == []
 
 
+def test_a_site_seen_before_a_run_that_did_not_rebuild_it_is_not_new_when_its_file_changes():
+    # Orc-Moot #3930: a run type-checks only what it rebuilds, so the last survey can miss a site seen earlier.
+    seen = {cl.slow_site(*HPKE[:3])}
+    assert cl.slow_new([HPKE], [], set(), changed={HPKE[0]}, seen=seen) == []
+
+
+def test_seen_sites_carry_from_survey_to_survey():
+    with tempfile.TemporaryDirectory() as d:
+        team = FakeTeam(d)
+        survey(team, [HPKE], changed=[])                   # seen, file unchanged: not new
+        survey(team, [], changed=[])                       # not rebuilt this run
+        survey(team, [HPKE], changed=[HPKE[0]])            # its file changed: seen before, so not new
+        assert team.sent == [], team.sent
+
+
 def test_two_surveys_running_report_once():
     assert cl.slow_new([EXPR], [EXPR], set(), changed=set()) == [EXPR]
     assert cl.slow_new([EXPR], [EXPR], {cl.slow_site(*EXPR[:3])}, changed=set()) == []
@@ -84,6 +99,8 @@ if __name__ == "__main__":
     test_a_site_that_flickers_in_an_untouched_file_is_not_new()
     test_a_site_in_a_changed_file_that_was_not_over_before_is_new()
     test_a_site_already_over_in_a_changed_file_is_not_new_even_when_its_line_moved()
+    test_a_site_seen_before_a_run_that_did_not_rebuild_it_is_not_new_when_its_file_changes()
+    test_seen_sites_carry_from_survey_to_survey()
     test_two_surveys_running_report_once()
     test_the_first_survey_after_the_old_format_names_nothing_already_listed()
     print("all passed")

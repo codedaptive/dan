@@ -3515,18 +3515,19 @@ def slow_site(path, line, what):
     return (path, what) if "'" in what else (path, line, what)
 
 
-def slow_new(rows, prev_rows, reported, changed):
+def slow_new(rows, prev_rows, reported, changed, seen=frozenset()):
     """The sites new to the code (Orc-Moot #3929, 2026-11-12): over the line now, and either in a file the work landed
-    since the last survey changed and not over the line then, or over the line in two surveys running and never
-    reported. A site that crosses the line on one run and not the next in a file nobody touched is the machine's load
-    (moot: ConvergenceKit's hpkeMalformedAndCrossRoleInputsReject was 'new' at 869 ms twice, missing in between).
-    changed: the files changed since the last survey, or None when that is not known."""
+    since the last survey changed and never over the line in any survey before, or over the line in two surveys
+    running and never reported. A run type-checks only what it rebuilds, so a site can be missing from one survey and
+    back in the next with the same time (moot: ConvergenceKit's hpkeMalformedAndCrossRoleInputsReject, 869 ms both
+    times, Orc-Moot #3930); that is not new code. changed: the files changed since the last survey, or None when that
+    is not known. seen: every site over the line in any survey so far."""
     prev = {slow_site(*r[:3]) for r in prev_rows}
     new = []
     for r in rows:
         site = slow_site(*r[:3])
         if changed is not None and r[0] in changed:
-            fresh = site not in prev
+            fresh = site not in prev and site not in seen
         else:
             fresh = site in prev and site not in reported
         if fresh:
@@ -3535,17 +3536,21 @@ def slow_new(rows, prev_rows, reported, changed):
 
 
 def slow_previous(team, h):
-    """(last survey's commit or None, its rows, the sites already reported) from <team>/land/slow-compile.json. The
-    first format was a bare list of rows: its commit is the last validation that could have surveyed, and every site
-    in it counts as reported, so the first survey under the new rule names only what is new to the code."""
+    """(last survey's commit or None, its rows, the sites already reported, every site seen over the line) from
+    <team>/land/slow-compile.json. The first format was a bare list of rows: its commit is the last validation that
+    could have surveyed, and every site in it counts as reported and seen, so the first survey under the new rule names
+    only what is new to the code."""
     p = team.dir / "slow-compile.json"
     data = json.loads(p.read_text()) if p.exists() else {}
     if isinstance(data, list):
         prev = next((row["commit"] for row in reversed(validation_rows(team))
                      if row.get("result") in ("pass", "fail") and row.get("commit") != h), None)
-        return prev, data, {slow_site(*r[:3]) for r in data}
-    return (data.get("commit"), data.get("rows", []),
-            {tuple(x) for x in data.get("reported", [])})
+        sites = {slow_site(*r[:3]) for r in data}
+        return prev, data, sites, set(sites)
+    rows = data.get("rows", [])
+    reported = {tuple(x) for x in data.get("reported", [])}
+    seen = {tuple(x) for x in data.get("seen", [])} | {slow_site(*r[:3]) for r in rows} | reported
+    return data.get("commit"), rows, reported, seen
 
 
 def slow_changed(team, prev, h):
@@ -3573,12 +3578,14 @@ def slow_report(team, a, h):
                 break
         key = (path, int(m["line"]), m["what"])
         sites[key] = max(sites.get(key, 0), int(m["ms"]))
-    prev, prev_rows, reported = slow_previous(team, h)
+    prev, prev_rows, reported, seen = slow_previous(team, h)
     rows = sorted(([*k, v] for k, v in sites.items()), key=lambda x: -x[3])
-    new = slow_new(rows, prev_rows, reported, slow_changed(team, prev, h))
+    new = slow_new(rows, prev_rows, reported, slow_changed(team, prev, h), seen)
     reported |= {slow_site(*r[:3]) for r in new}
-    (team.dir / "slow-compile.json").write_text(json.dumps({"commit": h, "rows": rows,
-                                                            "reported": sorted(map(list, reported), key=str)}) + "\n")
+    seen |= {slow_site(*r[:3]) for r in rows}
+    (team.dir / "slow-compile.json").write_text(json.dumps({
+        "commit": h, "rows": rows, "reported": sorted(map(list, reported), key=str),
+        "seen": sorted(map(list, seen), key=str)}) + "\n")
 
     def table(rs):
         return ["| ms | Zone | Where | What |", "|---|---|---|---|"] + [
