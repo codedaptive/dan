@@ -56,6 +56,7 @@ HERE = Path(__file__).resolve().parent
 # Prefer this checkout's shared module over one in the working directory.
 sys.path.insert(0, str(HERE.parent / "share"))
 import codeteam_launchd
+import codeteam_tm
 
 # Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
 os.environ["PATH"] = ":".join(dict.fromkeys([str(Path.home() / ".cargo" / "bin"), "/opt/homebrew/bin",
@@ -640,6 +641,9 @@ def cmd_wo_cut(team, a):
         if lt_mark.exists():            # its prepared folders came with the clone: same lockfile, same state
             shutil.copy(lt_mark, Path(out(path, "rev-parse", "--path-format=absolute", "--git-dir")) / "codeteam-prepared")
     prepare(team, path)
+    # Q-58 (D362): the build output the warm clone and prepare brought stays out of Time Machine; the hourly sweep
+    # marks what the tree's builds make later.
+    codeteam_tm.exclude(codeteam_tm.build_dirs(path))
     # The record first: a step after it that fails or is killed leaves a work order that can be retired, not a tree
     # nobody knows (moot, 2026-11-09: the index step ran past 120 s twice and left two unregistered AriaMcpKit trees).
     team.save_wo({"wo": wo, "zone": zone, "tree": str(path), "branch": branch, "cut": now(),
@@ -3025,6 +3029,8 @@ def itest_checkout(team: Team, M: str) -> Path:
             r = git(tree, "checkout", "-q", "-f", "--detach", M, check=False)
     else:
         r = git(team.repo, "worktree", "add", "--detach", str(tree), M, check=False)
+        if r.returncode == 0:
+            codeteam_tm.exclude([tree])     # the landing tool's own tree and its builds: none of it is backed up (Q-58)
     if r.returncode:
         raise CheckoutFailed(M, r.stderr.strip())
     return tree
@@ -3520,6 +3526,7 @@ def install_land_check(team: Team, a: dict) -> str | None:
                 r = git(team.repo, "clone", "-q", "--shared", "--no-checkout", str(team.repo), a["path"], check=False)
                 if r.returncode:
                     return r.stderr.strip()
+                codeteam_tm.exclude([Path(a["path"])])    # the validation clone and its builds (Q-58)
             root_links(team, a["path"])
             tmp = Path(a["path"], ".git", "land-check.new")  # rename so a running shell keeps reading its copy
             tmp.write_text(REMOTE_CHECK)

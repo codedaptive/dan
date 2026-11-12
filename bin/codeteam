@@ -5042,6 +5042,15 @@ def sweep_builds_and_units(t: Team, team, dry_run: bool, builds_only: bool = Fal
             continue
 
 
+def tm_exclude_team(t: Team) -> None:
+    """Keep the team's land trees and its trees' build output out of Time Machine (Bob, Q-58; D362). A tree's build
+    output is made after the tree is cut, and zone-clean deletes it with its mark, so the hourly sweep marks what
+    exists; share/codeteam_tm.py says why."""
+    sys.path.insert(0, str(TOOL_DIR / "share"))
+    import codeteam_tm
+    codeteam_tm.exclude_team(t.root, t.repo)
+
+
 def cmd_sweep(t: Team, args):
     """Cron, hourly. Remove request worktrees whose squash (Worktree: trailer)
     is in a standing worktree, and unnamed ones that hold no work. A worktree
@@ -5110,6 +5119,8 @@ def cmd_sweep(t: Team, args):
     sweep_landed_worktrees(t, team, args.dry_run)
     sweep_builds_and_units(t, team, args.dry_run)
     sweep_landed_branches(t, team, args.dry_run)
+    if not args.dry_run:
+        tm_exclude_team(t)
     if args.dry_run:
         for owner, wids in left.items():
             say_line(f"{owner or t.orc_name()}: would report {', '.join(wids)}")
