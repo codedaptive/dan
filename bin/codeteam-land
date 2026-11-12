@@ -688,9 +688,8 @@ def wo_pull(team, rec):
         die(f"{rec['wo']}: the tree has uncommitted changes; commit them first")
     r = git(tree, "merge", "--no-edit", "-q", team.integration, check=False)
     if r.returncode:
-        files = out(tree, "diff", "--name-only", "--diff-filter=U")
-        print(f"{rec['wo']}: merging {team.integration} conflicts in:\n{files}\n"
-              "Resolve them in the work order tree and commit, then queue it again.")
+        print(f"{rec['wo']}: merging {team.integration} {merge_failure(tree, r)}\n"
+              "Resolve it in the work order tree and commit, then queue it again.")
         return CONFLICT
     return 0
 
@@ -855,14 +854,52 @@ def stage2_record(results: list[dict]) -> list[dict]:
 
 
 def stage2_steps(team: Team, rec: dict, steps: list[tuple[str, str]], group: str, *, concurrent: bool = True) -> bool:
-    """Persist the batch in submission order, including failures, before returning its gate result."""
+    """Persist the batch in submission order, including failures, before returning its gate result. Committed files
+    the batch changed are restored as committed (restore_build_changes)."""
     results = []
+    before = changed_tracked(rec["tree"])
     ok, lines = run_steps(rec["tree"], steps, team_env(team, group), concurrent=concurrent, on_result=results.append)
     order = {name: i for i, (name, _) in enumerate(steps)}
     rec.setdefault("stage2", []).extend(stage2_record(sorted(results, key=lambda result: order[result["name"]])))
     team.save_wo(rec)
     print("\n".join(lines))
+    restore_build_changes(rec, before)
     return ok
+
+
+def changed_tracked(tree: str | Path) -> set[str]:
+    """Committed files changed in the tree; none when git cannot read it (the restore must never fail a gate)."""
+    if not Path(tree).is_dir():
+        return set()
+    try:
+        r = git(tree, "diff", "--name-only", "HEAD", check=False)
+    except OSError:
+        return set()
+    return set(r.stdout.splitlines()) if r.returncode == 0 else set()
+
+
+def restore_build_changes(rec: dict, before: set[str]) -> list[str]:
+    """Put back committed files a Stage 2 build changed: a cargo build rewrites a stale Cargo.lock, and the change
+    then stops `git merge integration` in the tree, or a set's checkout back to its branch (tessera #3945,
+    2026-11-12: r24-vcs-tools-switch's merge failed with no conflict to act on). Landing takes the commit, never the
+    tree, so nothing the build wrote could land; files changed before the batch are left alone."""
+    changed = sorted(changed_tracked(rec["tree"]) - before)
+    if changed:
+        git(rec["tree"], "checkout", "-q", "HEAD", "--", *changed)
+        print(f"{rec['wo']}: the build changed {', '.join(changed)}, which the commit holds; restored as committed. "
+              f"A build that rewrites a committed file means the file is stale at "
+              f"{out(rec['tree'], 'rev-parse', '--short=10', 'HEAD')}: the zone that owns it commits the regenerated one.")
+    return changed
+
+
+def merge_failure(tree: str | Path, result: subprocess.CompletedProcess) -> str:
+    """Why a merge in a work order tree failed: its conflicted files, or, when there are none (git refused to start,
+    say over a local change), git's own words. tessera #3945: an empty 'conflicts in:' list named nothing."""
+    files = out(tree, "diff", "--name-only", "--diff-filter=U")
+    if files:
+        return f"conflicts in:\n{files}"
+    said = "\n".join(f"  {line}" for line in f"{result.stderr or ''}\n{result.stdout or ''}".strip().splitlines()[-12:])
+    return f"failed with no conflicted file; git said:\n{said or '  nothing'}"
 
 
 def make_has_check(returncode: int, stderr: str) -> bool:
@@ -1001,8 +1038,8 @@ def merge_checked_base(team: Team, rec: dict, base: str, only_docs: bool, test: 
     before = out(rec["tree"], "rev-parse", "HEAD")
     merged = git(rec["tree"], "merge", "--no-edit", base, check=False)
     if merged.returncode:
-        print(f"{rec['wo']}: merging {team.integration} conflicts in:\n"
-              f"{out(rec['tree'], 'diff', '--name-only', '--diff-filter=U')}\nResolve and commit, then run land again.")
+        print(f"{rec['wo']}: merging {team.integration} {merge_failure(rec['tree'], merged)}\n"
+              "Resolve it and commit, then run land again.")
         sys.exit(CONFLICT)
     if test and not only_docs and touches_zone(team.zones,
             out(rec["tree"], "diff", "--name-only", before, "HEAD").splitlines(), rec["zone"]):
@@ -1014,9 +1051,9 @@ def merge_set_tips(tree: str | Path, members: list[tuple[dict, bool]]) -> None:
     for rec, _ in members[1:]:
         merged = git(tree, "merge", "--no-edit", rec["tip"], check=False)
         if merged.returncode:
-            files = out(tree, "diff", "--name-only", "--diff-filter=U")
-            git(tree, "merge", "--abort")
-            print(f"{rec['wo']}: combining the landing set conflicts in:\n{files}")
+            why = merge_failure(tree, merged)
+            git(tree, "merge", "--abort", check=False)      # nothing to abort when git refused to start
+            print(f"{rec['wo']}: combining the landing set {why}")
             sys.exit(CONFLICT)
 
 
