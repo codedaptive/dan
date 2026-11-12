@@ -4286,10 +4286,12 @@ def branch_leftovers(t, team):
 
 
 # Branch kinds codeteam itself makes, and so may delete once their work has landed:
-# a request lead's worktree-<name> (the WorktreeCreate hook) and a feature's unit/<lane>/<f>.
+# a request lead's worktree-<name> (the WorktreeCreate hook), a feature's unit/<lane>/<f>, and a v5.4 work order's
+# wo/<zone>/<wo> (codeteam-land cuts it, and the loop's backup mirrors it to GitHub; landing and wo-retire delete only
+# the local branch: Orc-Moot #3867, #3992, D355).
 # Every other branch outside the rule (release lines, snap/*, pin/*, hand-made ones) is only
 # reported (patrol, branch-audit); a person decides.
-SWEEP_BRANCH_KINDS = ("worktree-*", "unit/*")
+SWEEP_BRANCH_KINDS = ("worktree-*", "unit/*", "wo/*")
 
 
 def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
@@ -4299,7 +4301,9 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
     squash with the trailer `Worktree: <id>` is in a lane or exchange (last 60 days), or, for
     unit/<lane>/<f>, its lane or the team's target holds the branch's version of every file it
     changed (a squash). Its GitHub copy goes too when
-    that copy has landed as well. A branch whose work has not landed stays."""
+    that copy has landed as well. A branch whose work has not landed stays.
+    A wo/<zone>/<wo> branch is judged by the landing tool's record of <wo> (wo_landed), not by walking every kept
+    branch: a moot sweep over 228 such GitHub copies took over ten minutes that way."""
     import fnmatch
     repo = str(t.repo)
     def git_lines(*a):
@@ -4337,7 +4341,45 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
         changed = names(base, sha)
         return not changed or not (changed & names(k, sha))
 
+    wo_dir = Path(t.root) / "land" / "wo" if landing(t) and getattr(t, "root", None) else None
+    landing_ref = landing_branch(t) if landing(t) and landing_branch(t) in local else t.base
+
+    def ok(*a):
+        return subprocess.run(["git", "-C", repo, *a], capture_output=True).returncode == 0
+
+    retired = {}               # a retired wo/* branch -> its archive ref, pushed to GitHub before the branch goes there
+
+    def wo_landed(name, sha):
+        """A work order branch has landed or been retired, by the landing tool's own record of it. Landed
+        (<wo>.landed.json): the tip is the recorded tip or an older state of it, or, for a copy rebased since, every
+        commit of its own has its patch in the recorded tip (`git cherry <tip>`, the work order's own range) or, failing
+        that, on landing (a copy that merged integration after it landed). A copy made before a rewrite of the landing
+        chain walks the whole old chain either way (moot, 11-11: about 17 s each), once: it goes on its first sweep.
+        Retired (<wo>.retired.json): wo-retire kept the tip under refs/archive/wo/<wo>, and this tip is that or an older
+        state of it. No record: the generic test."""
+        wo = name.rsplit("/", 1)[-1]
+        if not ok("cat-file", "-e", f"{sha}^{{commit}}"):
+            return False       # GitHub holds a commit this repo lacks: never delete it unseen
+        rec = load_json(wo_dir / f"{wo}.landed.json", None)
+        if isinstance(rec, dict) and rec.get("tip"):
+            if sha == rec["tip"] or ok("merge-base", "--is-ancestor", sha, rec["tip"]):
+                return True
+            return any(r.returncode == 0 and not any(l.startswith("+") for l in r.stdout.splitlines())
+                       for r in (subprocess.run(["git", "-C", repo, "cherry", up, sha], capture_output=True, text=True)
+                                 for up in (rec["tip"], landing_ref)))
+        if (wo_dir / f"{wo}.retired.json").exists():
+            archive = f"refs/archive/wo/{wo}"
+            if not ok("merge-base", "--is-ancestor", sha, archive):
+                return False
+            retired[name] = archive
+            return True
+        return None
+
     def landed(name, sha):
+        if wo_dir and name.startswith("wo/"):
+            verdict = wo_landed(name, sha)
+            if verdict is not None:
+                return verdict
         if name.startswith("worktree-") and name.removeprefix("worktree-") in squashed:
             return True
         if local.get(name) == sha and name in merged:
@@ -4363,6 +4405,15 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
         if not (go_local or go_remote):
             continue
         where = " and ".join(w for w, on in (("here", go_local), ("GitHub", go_remote)) if on)
+        if go_remote and b in retired:
+            # The backup mirrors branches only, so a retired work order's GitHub branch is its one copy off this
+            # machine: its archive ref goes to GitHub first, and the branch stays there if that push fails.
+            where += f"; {retired[b]} kept on GitHub"
+            if not dry_run and not ok("push", "-q", "origin", f"{retired[b]}:{retired[b]}"):
+                say_line(f"kept {b} on GitHub: pushing {retired[b]} there failed")
+                if not go_local:
+                    continue
+                go_remote, where = False, "here"
         if dry_run:
             say_line(f"would delete landed branch {b} ({where})"); n += 1; continue
         if go_local:
