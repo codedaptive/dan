@@ -84,3 +84,41 @@ def test_a_clean_unit_check_does_not_answer_for_an_integration_run(zt, env, tmp_
     env.delenv("GROUP")
     zt.run_check(tmp_path, "pk/A", "h1", g)
     assert seen == [None, "integration", None]                        # nor does an integration check answer for unit
+
+
+def test_an_opt_in_word_is_not_a_filter_and_names_the_tests_covered(zt):
+    """zone.mk's env:NAME=value word (Orc-Moot #3989, D353): a run with an opt-in variable on is still a whole run of
+    DIR, and a pass with it off never stands for one with it on (the FAIL guard compares these words)."""
+    assert zt._key_parts("one pk/A   env:MOOT_X=1") == ("one", "pk/A", [])
+    assert zt._key_parts("one pk/A --filter T env:MOOT_X=1") == ("one", "pk/A", ["--filter", "T"])
+    assert zt._key_groups("one pk/A group=integration env:MOOT_X=1") == ("env:MOOT_X=1", "group=integration")
+    assert zt._key_groups("one pk/A env:MOOT_X=1") != zt._key_groups("one pk/A")
+
+
+def answered(zt, env, tmp_path, key, body_group, same_code):
+    """answer_from_record for a PASS record of `key` labelled body_group, on a clean tree at commit c1: the record
+    as saved afterwards, and the commit records it logged."""
+    logged = []
+    env.setattr(zt, "commit_state", lambda root: ("c1", True))
+    env.setattr(zt, "append_commit_record", lambda root, key, rec, answered=False: logged.append(rec["group"]))
+    rec = {"result": "PASS", "time": "2026-11-12T09:30:00-06:00", "hash": "h1", "group": body_group, "exit": 0}
+    zt.record_path(tmp_path, key).write_text(zt.json.dumps(rec))
+    assert zt.answer_from_record(tmp_path, key, dict(rec), "h1" if same_code else "h2") == 0
+    return zt.json.loads(zt.record_path(tmp_path, key).read_text()), logged
+
+
+@pytest.mark.parametrize("same_code", [True, False])
+def test_a_record_labelled_unit_before_d352_is_relabelled_when_it_answers(zt, env, tmp_path, same_code):
+    """A record written under GROUP=integration before 924b935 says group "unit" (VaultKit's fe6cd9250098); its key
+    holds group=integration, so when it answers a GROUP=integration run its label is corrected and the answer is
+    logged at the commit as an integration result."""
+    env.setenv("GROUP", "integration")
+    saved, logged = answered(zt, env, tmp_path, "one Tests/X group=integration", "unit", same_code)
+    assert saved["group"] == "integration"
+    assert logged == ["integration"]
+
+
+def test_a_unit_record_is_left_alone(zt, env, tmp_path):
+    saved, logged = answered(zt, env, tmp_path, "one Tests/X", "unit", True)
+    assert saved["group"] == "unit"
+    assert logged == ["unit"]

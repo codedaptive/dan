@@ -54,7 +54,15 @@ zone_skip_no_exec = skip=; first=1; for w in $$MAKEFLAGS; do case "$$w" in --|*=
 # covered check and test-status compare it in sessions without CODETEAM_OWNS), so OWNS goes
 # in as a salt: a record answers --cached or --single only for the same OWNS. A repo with its
 # own Makefile gets no salt and its zone-tool arguments are as they were.
-ZONE_TEST_SALT = $(if $(ZONE_ROOT_MAKEFILE),,--salt "owns=$(CODETEAM_OWNS)")
+# Opt-in variables (Orc-Moot #3989, D353): an environment variable that turns tests on (moot's
+# MOOT_LIVE_PALACE_PUMP=1 runs its live pump twin, which skips without it) changes what a run proves but not its
+# command, so a record of the run with it off would answer the run with it on. A product names such variables in
+# ZONE_TEST_KEY_VARS (its own Makefile, after zone.mk is read, or the manifest's [env]); each one set and non-empty,
+# on make's command line or in the environment, adds the word env:NAME=value to zone-test-one's key and to
+# zone-test's salt. Names unset or empty add nothing, so every other record keeps its key byte for byte. A value is
+# one word with no quotes or $.
+ZONE_TEST_ENV_WORDS = $(strip $(foreach v,$(ZONE_TEST_KEY_VARS),$(if $(strip $($(v))),env:$(v)=$(strip $($(v))))))
+ZONE_TEST_SALT = $(if $(ZONE_ROOT_MAKEFILE),$(if $(ZONE_TEST_ENV_WORDS),--salt "$(ZONE_TEST_ENV_WORDS)"),--salt "owns=$(CODETEAM_OWNS)$(if $(ZONE_TEST_ENV_WORDS), $(ZONE_TEST_ENV_WORDS))")
 
 zone-test:
 	@test -n "$(ZONE)" || { echo "zone-test: set CODETEAM_ZONE"; exit 2; }
@@ -92,7 +100,7 @@ ZONE_TEST_GROUP_KEY = $(if $(filter-out unit,$(GROUP)), group=$(GROUP))$(if $(fi
 # still collide, and zone-tool job submit collapses whitespace in --key, so values differing
 # only in inner whitespace share a record.
 ZONE_TEST_ARGS_KEY = $(if $(strip $(PYTEST_ARGS)), pytest=$(strip $(PYTEST_ARGS)))$(if $(strip $(PYTEST_ADDOPTS)), pytest-addopts=$(strip $(PYTEST_ADDOPTS)))
-ZONE_TEST_ONE_KEY = $(if $(ZONE_ROOT_MAKEFILE),one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS),$(strip one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS) owns=$(CODETEAM_OWNS)))$(ZONE_TEST_ARGS_KEY)$(ZONE_TEST_GROUP_KEY)
+ZONE_TEST_ONE_KEY = $(if $(ZONE_ROOT_MAKEFILE),one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS),$(strip one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS) owns=$(CODETEAM_OWNS)))$(ZONE_TEST_ARGS_KEY)$(ZONE_TEST_GROUP_KEY)$(if $(ZONE_TEST_ENV_WORDS), $(ZONE_TEST_ENV_WORDS))
 ZONE_TEST_ONE_FLAGS ?= --cached --single
 # The command that tests one DIR: the repo's own `make test-one` by default. A team whose repo has no test-one (a Makefile without one, or a different way to test) sets
 # ZONE_TEST_ONE_CMD in its manifest's [env] (e.g. fulcrum: codeteam's swift-test-xcode on the package), so the

@@ -62,4 +62,32 @@ warm_check() {  # $1 label, $2 text zone-tool's arguments must hold, $3 CODETEAM
 }
 warm_check "18 warm with no lane worktree or exchange warms from the tree itself" "warm --from $W --target cargo-target" ""
 warm_check "19 warm in a lane session warms from the lane's worktree" "warm --from /x/lane --target cargo-target" /x/lane
+# Opt-in variables (Orc-Moot #3989, D353): each name in ZONE_TEST_KEY_VARS that is set adds env:NAME=value to
+# zone-test-one's key and zone-test's salt, so a run with it on is never answered by a record made with it off.
+unset MOOT_X
+args_of() {  # rest: make args; prints the arguments make gave zone-tool
+  n=$((n+1)); export MARK="$W/args.$n"; rm -f "$MARK"
+  make -C "$W" --no-print-directory ZONE_TOOL="$W/zone-tool" ZONE_ROOT="$W" ZONE=z ZONE_TEST=true "$@" >/dev/null 2>&1
+  cat "$MARK" 2>/dev/null
+}
+expect() {  # $1 label, rest: a test command
+  local label=$1; shift
+  if "$@"; then echo "ok   $label"; else echo "FAIL $label"; fail=1; fi
+}
+has() { case "$1" in *"$2"*) return 0;; esac; return 1; }
+plain=$(args_of zone-test-one DIR=pkg)
+expect "20 a named variable left unset keeps the key byte for byte" \
+  test "$plain" = "$(args_of zone-test-one DIR=pkg ZONE_TEST_KEY_VARS=MOOT_X)"
+expect "21 set on make's command line, it keys the record" \
+  has "$(args_of zone-test-one DIR=pkg ZONE_TEST_KEY_VARS=MOOT_X MOOT_X=1)" "--key one pkg   env:MOOT_X=1 "
+export MOOT_X=1
+expect "22 set in the environment, it keys the record too" \
+  has "$(args_of zone-test-one DIR=pkg ZONE_TEST_KEY_VARS=MOOT_X)" "env:MOOT_X=1"
+unset MOOT_X
+printf 'include %s/zone/zone.mk\nZONE_TEST_KEY_VARS = MOOT_X\ntest-one:\n\t@true\n' "$HERE" > "$W/Makefile.decl"
+expect "23 the repo's own Makefile can name it, after zone.mk" \
+  has "$(args_of -f Makefile.decl zone-test-one DIR=pkg MOOT_X=1)" "env:MOOT_X=1"
+expect "24 zone-test gets no salt without it" eval '! has "$(args_of zone-test ZONE_TEST_KEY_VARS=MOOT_X)" "--salt"'
+expect "25 and the word as its salt with it" \
+  has "$(args_of zone-test ZONE_TEST_KEY_VARS=MOOT_X MOOT_X=1)" "--salt env:MOOT_X=1 "
 exit $fail

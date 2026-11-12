@@ -336,11 +336,19 @@ def answer_from_record(root, key, rec, before):
     """Print and restamp a matching record; log its answer at this commit only for a clean tree and matching group."""
     commit, clean = commit_state(root)
     group = test_group()
+    # A record written before D352 says "unit" for a run made with GROUP alone. Its key names the group (group= or
+    # test-group=) and matched this run's, so the run was in this group: the label is corrected and saved.
+    relabel = rec.get("group", "unit") == "unit" and group != "unit" and \
+        bool({f"group={group}", f"test-group={group}"} & set(key.split()))
+    if relabel:
+        rec["group"] = group
     if clean and rec.get("group", "unit") == group:
         append_commit_record(root, key, rec | {"commit": commit, "clean": clean, "group": group,
                                              "time": now().isoformat(timespec="seconds")}, answered=True)
     when = dt.datetime.fromisoformat(rec["time"]).strftime("%H:%M")
     if rec.get("hash") == before:
+        if relabel:
+            record_path(root, key).write_text(json.dumps(rec, indent=1) + "\n")
         print(f"zone-test: {rec['result']} at {when} already recorded for this exact code; not run again", flush=True)
     else:
         # Nothing these tests can touch changed: the record stands for this tree too. Stamp it so
@@ -1284,16 +1292,18 @@ def _guards_save(root, g):
 
 
 def _key_parts(key):
-    """('one', DIR, filters) for a zone-test-one key; filters excludes owns=, group= and test-group= words."""
+    """('one', DIR, filters) for a zone-test-one key; filters excludes owns=, group=, test-group= and env: words
+    (zone.mk's opt-in variables, D353: a run with one on is still a whole run of DIR)."""
     w = key.split()
     if len(w) < 2 or w[0] != "one":
         return None, None, []
-    return w[0], w[1], [x for x in w[2:] if not x.startswith(("owns=", "group=", "test-group="))]
+    return w[0], w[1], [x for x in w[2:] if not x.startswith(("owns=", "group=", "test-group=", "env:"))]
 
 
 def _key_groups(key):
-    """Sorted group= and test-group= words identifying which tests a record covers."""
-    return tuple(sorted(w for w in key.split() if w.startswith(("group=", "test-group="))))
+    """Sorted group=, test-group= and env: words identifying which tests a record covers (an opt-in variable turns
+    tests on, so a pass with it off never unlocks a whole rerun with it on)."""
+    return tuple(sorted(w for w in key.split() if w.startswith(("group=", "test-group=", "env:"))))
 
 
 def _check_paths(root, d):
