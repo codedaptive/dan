@@ -1,11 +1,14 @@
 #!/bin/bash
-# slow: 23 scenarios run side by side, each with several Python and stub-process starts, short jobs, event-held jobs and a one-second idle exit; allow about 8 s wall for process startup and idle waits
+# slow: 22 scenarios run side by side, each with several Python and stub-process starts, short jobs, event-held jobs and a one-second idle exit; allow about 8 s wall for process startup and idle waits
 # zone/tests/buildq-sched.sh: bin/codeteam-buildq decides which job starts, and in what order (contract sections
 # 1 to 3 and rulings 1, 2, 7, 8, 11, 12; SPEC-build-queue acceptance 3, 4 and 5). Each scenario is a folder under a
 # scratch dir with its own queue, load file, worktree and records. The stub marks its start, waits for a duration
 # or a release file, then writes its record and exits. Parallel scenarios snapshot their queues and record failed
 # steps and exit status; the checker names failures, and the EXIT trap prints a summary on stderr when it runs.
-# Nothing here reads ~/devlop/codeteam: every runner runs under env -i with CODETEAM_QUEUE_DIR set to its scratch queue.
+# Checks 31 and 32 start no runner: they load the runner as a module and call Runner.refresh_queued on a scratch
+# queue whose running job has an injected start time, so the estimate they check never depends on the clock.
+# Nothing here reads ~/devlop/codeteam: every runner process runs under env -i with CODETEAM_QUEUE_DIR set to its
+# scratch queue, and the Runner of checks 31 and 32 is built on its own scratch queue.
 #  1. A finished run job's file has every S-16 field, env included, and its env is the one it was submitted with.
 #  2. A finished run job reads done, exit 0 and result PASS from its record; no record existed at its start.
 #  3. The job's command runs once: one marker line.
@@ -105,8 +108,11 @@ trap cleanup EXIT
 cat > "$tmp/lib.py" <<'PY'
 """Helper for zone/tests/buildq-sched.sh: job files, snapshots of a queue, and the checks."""
 import glob
+import importlib.machinery
+import importlib.util
 import json
 import os
+import pathlib
 import signal
 import subprocess
 import sys
@@ -121,6 +127,9 @@ NO_LOAD = ["load", "load_max", "load_hold"]
 SUBMITTED_ENV = {"PATH": PATH, "FOO": "bar"}
 SNAP = ""
 TM = ""
+BUILDQ = ""
+# The running job's start in checks 31 and 32: a fixed time, so the estimate's expected value is known in advance.
+T = 1000000.0
 
 
 def write_json(path, obj):
@@ -447,17 +456,41 @@ def c30():
     need(job(s, "F1")["cost"] == 4, "F1 cost %r" % job(s, "F1")["cost"])
 
 
+def est_queue(name):
+    """bin/codeteam-buildq loaded as a module (its main does not run), and a Runner on a scratch queue under the
+    check root: E1 running since T with key k-est1, E2 queued behind it with key k-est2. The runner's queue.toml
+    does not exist, so its config is the defaults."""
+    loader = importlib.machinery.SourceFileLoader("buildq", BUILDQ)
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("buildq", loader))
+    loader.exec_module(mod)
+    sc = os.path.join(os.path.dirname(SNAP), name)
+    mkjobs(sc, json.dumps([{"ticket": "E1", "key": "k-est1", "state": "running", "started": T, "submitted": 1000},
+                           {"ticket": "E2", "key": "k-est2", "submitted": 1001}]))
+    q = pathlib.Path(sc, "run", "queue")
+    return mod, mod.Runner(q, q.parent / "queue.toml")
+
+
+def forecast(mod, runner):
+    """One forecast as a decision makes it, from a fresh read of the history and the job files; E2's file after it."""
+    runner.history = mod.History(runner.q.parent / "queue-history.jsonl")
+    runner.jobs = {j["ticket"]: j for j in runner.queue.all()}
+    runner.refresh_queued(mod.load_config(runner.conf), mod.Guard(0.0, 0.9))
+    return runner.queue.read("E2")
+
+
 def c31():
-    s = S("est-1")
-    j = job(s, "E2")
+    j = forecast(*est_queue("est31"))
     need(j["state"] == "queued" and j.get("position") == 1 and j["estimated_start"] is None,
          "state %r, position %r, estimated_start %r" % (j["state"], j.get("position"), j["estimated_start"]))
 
 
 def c32():
-    s = S("est-2")
-    want = job(s, "E1")["started"] + 5
-    got = job(s, "E2")["estimated_start"]
+    mod, runner = est_queue("est32")
+    forecast(mod, runner)
+    with open(runner.q.parent / "queue-history.jsonl", "a") as f:
+        f.write(json.dumps({"hkey": "k-est1", "class": "dev", "cpu_seconds": 5, "wall_seconds": 5, "finished": 1}) + "\n")
+    want = T + 5
+    got = forecast(mod, runner)["estimated_start"]
     need(got is not None and abs(got - want) <= 0.5, "estimated_start %r, want about %r" % (got, want))
 
 
@@ -775,7 +808,8 @@ if __name__ == "__main__":
     elif cmd == "check":
         SNAP = args[0]
         TM = args[1]
-        sys.exit(check(args[2:]))
+        BUILDQ = args[2]
+        sys.exit(check(args[3:]))
 PY
 
 mkdir -p "$tmp/stub"
@@ -1001,18 +1035,6 @@ sc_cost() {
   snap cost-1 "$sc"
 }
 
-sc_est() {
-  trap - EXIT
-  local sc="$tmp/est"
-  newsc "$sc"
-  pyl mkjobs "$sc" '[{"ticket":"E1","key":"k-est1","submitted":1000,"sleep":"hold"},{"ticket":"E2","key":"k-est2","submitted":1001}]'
-  RUNENV="CODETEAM_BUILD_BUDGET=1" once "$sc"
-  snap est-1 "$sc"
-  printf '%s\n' '{"hkey": "k-est1", "class": "dev", "cpu_seconds": 5, "wall_seconds": 5, "finished": 1}' >> "$sc/run/queue-history.jsonl"
-  RUNENV="CODETEAM_BUILD_BUDGET=1" once "$sc"
-  snap est-2 "$sc"
-}
-
 sc_load() {
   trap - EXIT
   local sc="$tmp/load"
@@ -1193,7 +1215,7 @@ run_scenario() {
 }
 
 scenarios=(sc_basic sc_order sc_cfg sc_full sc_six sc_ceiling sc_budget_toml sc_budget_env
-           sc_budget_default sc_rr sc_cost sc_est sc_load sc_swap sc_warm sc_one sc_mode sc_env
+           sc_budget_default sc_rr sc_cost sc_load sc_swap sc_warm sc_one sc_mode sc_env
            sc_settle sc_noenv sc_bigbudget sc_bigclass sc_done50)
 pids=()
 mkdir -p "$tmp/status"
@@ -1206,5 +1228,5 @@ for pid in "${pids[@]}"; do
 done
 
 stage=checking
-pyl check "$tmp/snap" "$tmp/tmutil.log" "${scenarios[@]}"
+pyl check "$tmp/snap" "$tmp/tmutil.log" "$runner" "${scenarios[@]}"
 exit $?
