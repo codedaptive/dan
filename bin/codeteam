@@ -3798,12 +3798,20 @@ def _order_age_min(t, n, name, now):
         return None
 
 
+# In a v5 team, a ledger row whose stage starts with one of these words waits on something outside the lane (a
+# decision, a promote, a landing). Nothing clears such a wait by itself there (no push-up await), and what ends it
+# reaches the lane as mail, which stages the row again (Orc-Moot #3978, 2026-11-12: a 'blocked-guard' row was a
+# DEAD LEAD, and so IDLE WITH WORK, every patrol round while it waited for Bob).
+WAIT_STAGE = re.compile(r"(blocked|waits|waiting|held)\b", re.I)
+
+
 def lane_work(t, n, r, now):
     """The lane's ledger rows, split: (rows, active, dead, parked, queued). active also holds a
     past-queued row with no worktree whose order is under a day old. A non-queued row with
     an awaited feature as a [A-Za-z0-9._-]+ stage token is skipped before worktree judgment:
     it is neither active, dead, parked nor queued. Both patrols use these classifications.
-    Once push-up clears the feature, the row is judged by its worktree and order."""
+    Once push-up clears the feature, the row is judged by its worktree and order. In a v5 team
+    a row whose stage starts with a WAIT_STAGE word is skipped the same way."""
     rows = []
     led = lane_ledger_dir(t, n, r) / ".ledger.md"
     if led.exists():
@@ -3813,10 +3821,11 @@ def lane_work(t, n, r, now):
                 rows.append(parts)
     active, dead, parked = [], [], 0
     waits = awaited(t, n)
+    v5 = landing(t)
     for name, stage, wts in rows:
         if stage == "queued":
             continue
-        if waits.intersection(re.findall(r"[A-Za-z0-9._-]+", stage)):
+        if waits.intersection(re.findall(r"[A-Za-z0-9._-]+", stage)) or (v5 and WAIT_STAGE.match(stage)):
             continue
         ps = _lead_paths(t, n, [w for w in wts.split(",") if w and w != "-"])
         if not ps:
