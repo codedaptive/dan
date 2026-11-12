@@ -224,7 +224,7 @@ def test_integration_result_exact():
              {"name": "tests A", "outcome": "HUNG", "seconds": 3.76, "tail": ["x"]}]
     assert cl.integration_result(row, steps, "now") == {"time": "now", "M": "merge", "wo": "work", "overlapping": ["other"],
         "zones": ["A"], "tests": [{"name": "type check", "result": "pass", "seconds": 1.2},
-                                    {"name": "tests A", "result": "hung", "seconds": 3.8}]}
+                                    {"name": "tests A", "result": "hung", "seconds": 3.8, "tail": ["x"]}]}
 
 
 def test_recheck_findings_transitions():

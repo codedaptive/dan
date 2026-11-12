@@ -1293,8 +1293,10 @@ def step_outcome(rc: int, text: str) -> str:
 
 
 def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, str], *,
-                 concurrent: bool = True, on_result: Callable[[dict], None] | None = None) -> list[dict]:
-    """Run every step, concurrently by default, and time each through its output closing."""
+                 concurrent: bool = True, on_result: Callable[[dict], None] | None = None,
+                 keep_text: bool = False) -> list[dict]:
+    """Run every step, concurrently by default, and time each through its output closing. keep_text keeps each
+    step's whole output under "text" (Stage 5 saves a failing step's log from it)."""
     if not steps:
         return []
     procs = ((name, time.time(), subprocess.Popen(cmd, shell=True, cwd=tree, stdout=subprocess.PIPE,
@@ -1305,8 +1307,9 @@ def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, 
         name, started, pr = job
         text = pr.communicate()[0] or ""
         seconds = time.time() - started
-        return {"name": name, "outcome": step_outcome(pr.returncode, text), "seconds": seconds,
-                "tail": text.splitlines()[-30:]}
+        result = {"name": name, "outcome": step_outcome(pr.returncode, text), "seconds": seconds,
+                  "tail": text.splitlines()[-30:]}
+        return result | {"text": text} if keep_text else result
 
     # Compile batches run serially: zone-tool check saves one guard file per tree with a fixed temp name,
     # so two checks in the same tree race.
@@ -2975,9 +2978,40 @@ def recheck_steps(team: Team, tree: Path, zones: Iterable[str]) -> tuple[list, l
 
 
 def integration_result(row: dict, results: list[dict], when: str) -> dict:
+    """One recheck's record; a step that did not pass keeps its last lines, its log and its failing tests."""
     return {"time": when, "M": row["M"], "wo": row["wo"], "overlapping": row["overlapping"], "zones": row["zones"],
             "tests": [{"name": result["name"], "result": result["outcome"].lower(),
-                       "seconds": round(result["seconds"], 1)} for result in results]}
+                       "seconds": round(result["seconds"], 1)}
+                      | ({key: result[key] for key in ("failing", "log", "tail") if result.get(key)}
+                         if result["outcome"] != "PASS" else {}) for result in results]}
+
+
+RECHECK_LOGS_KEPT = 60
+
+
+def keep_recheck_logs(team: Team, M: str, results: list[dict]) -> None:
+    """Save each failing step's whole output to land/recheck-logs/ and name its failing tests: zone-tool's records in
+    land/itest are per scope and the next recheck overwrites them (moot #3934, 2026-11-12: a Mootx01-App failure at
+    730921fee0 reached the finding with no test name and no log). Drops "text" from every result."""
+    folder = team.dir / "recheck-logs"
+    for result in results:
+        text = result.pop("text", None)
+        if result["outcome"] == "PASS" or text is None:
+            continue
+        result["failing"] = failing_test_names(text)[:20]
+        try:
+            folder.mkdir(exist_ok=True)
+            path = folder / f"{M[:10]}-{re.sub(r'[^A-Za-z0-9._-]+', '-', result['name']).strip('-')}.log"
+            path.write_text(text)
+            result["log"] = str(path)
+        except OSError as ex:  # A full disk must not lose the recheck's result.
+            result["log_error"] = f"{type(ex).__name__}: {ex}"
+    try:
+        logs = sorted(folder.glob("*.log"), key=lambda p: p.stat().st_mtime, reverse=True)
+        for old in logs[RECHECK_LOGS_KEPT:]:
+            old.unlink()
+    except OSError:
+        pass
 
 
 def recheck_findings(tests: list[dict], open_fixes: list[dict]) -> dict:
@@ -3001,6 +3035,10 @@ def open_recheck_finding(team: Team, row: dict, rec: dict, test: dict, when: str
     wos = [row["wo"], *row["overlapping"]]
     what = (f"{test['name']} {'hangs' if test['result'] == 'hung' else 'fails'} at M {row['M'][:10]} "
             f"after an overlapping landing; overlapping work orders: {', '.join(row['overlapping'])}")
+    if test.get("failing"):
+        what += f"; failing tests: {', '.join(test['failing'])}"
+    if test.get("log"):
+        what += f"; log: {test['log']}"
     items.append({"id": fid, "time": when, "by": "recheck", "also": [], "feature": feature, "wos": wos,
                   "zone": rec["zone"], "where": test["name"], "severity": 2, "kind": "test", "what": what,
                   "belongs": "", "state": "open", "fixed_by": None, "closed": None, "reason": None,
@@ -3080,9 +3118,10 @@ def recheck_one(team: Team, row: dict) -> dict:
     else:
         compile, tests = recheck_steps(team, tree, row["zones"])
         env = team_env(team, "integration")
-        results = step_results(tree, compile, env, concurrent=False)
+        results = step_results(tree, compile, env, concurrent=False, keep_text=True)
         if all(result["outcome"] == "PASS" for result in results):
-            results.extend(step_results(tree, tests, env))
+            results.extend(step_results(tree, tests, env, keep_text=True))
+        keep_recheck_logs(team, row["M"], results)
         result = integration_result(row, results, now())
     with (team.dir / "integration-results.jsonl").open("a") as file:
         file.write(json.dumps(result) + "\n")
@@ -3793,9 +3832,39 @@ def remote_failure_lines(a: dict, C: str) -> str:
     return r.stdout if r.returncode in (0, 1) else ""
 
 
+FAILING_TEST_LINES = (
+    re.compile(r"^test (\S+) \.\.\. FAILED$"),                              # Rust (cargo test, nextest's libtest)
+    re.compile(r"Test Case '-\[(\S+) (\S+)\]' failed \("),                  # XCTest
+    re.compile(r"Test case '([^']+)' failed"),                              # xcodebuild's per-case line
+    re.compile(r"FAILED (\S+::\S+)"),                                       # pytest's summary
+)
+SWIFT_TESTING_FAILED = re.compile(r"(?:^|\s)Test (.+?) failed after [\d.]+ seconds")
+
+
 def failing_test_names(text: str) -> list[str]:
-    return list(dict.fromkeys(m[1] for line in text.splitlines()
-                              if (m := re.fullmatch(r"test (\S+) \.\.\. FAILED", line.strip()))))
+    """The failing tests a test log names, in order, once each: Rust, XCTest, pytest, and Swift tests from xcodebuild's
+    'Failing tests:' list or, when a log has none, Swift Testing's 'Test x failed after' lines (whose glyph prefix
+    differs between swift test and xcodebuild)."""
+    names, listed, swift = [], [], []
+    in_list = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if in_list:
+            if stripped and line[:1].isspace():
+                listed.append(stripped)
+                continue
+            in_list = False
+        if stripped == "Failing tests:":
+            in_list = True
+            continue
+        for pattern in FAILING_TEST_LINES:
+            if m := pattern.search(stripped):
+                names.append(".".join(m.groups()))
+                break
+        else:
+            if (m := SWIFT_TESTING_FAILED.search(stripped)) and not m[1].startswith("run with "):
+                swift.append(m[1])
+    return list(dict.fromkeys(names + (listed or swift)))
 
 
 def validation_test_rows(team: Team, a: dict, C: str, res: dict) -> list[dict]:
