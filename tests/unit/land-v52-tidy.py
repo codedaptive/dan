@@ -172,6 +172,15 @@ def test_team_environment_marks_landing_jobs():
         assert cl.team_env(team)["CODETEAM_LANDING"] == "1"
 
 
+def test_landing_runs_write_no_bytecode_unless_the_team_says():
+    # Orc-Aimodel #4014 (D367): a test that imported vendored code left __pycache__ in land/validate for the next run.
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        assert cl.team_env(team)["PYTHONDONTWRITEBYTECODE"] == "1"
+        team.m["env"] = {"PYTHONDONTWRITEBYTECODE": ""}
+        assert cl.team_env(team)["PYTHONDONTWRITEBYTECODE"] == ""
+
+
 def test_restart_request_records_tip_files_and_waited():
     with tempfile.TemporaryDirectory() as tmp:
         qdir = Path(tmp) / "queue"

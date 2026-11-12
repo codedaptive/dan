@@ -293,7 +293,13 @@ def test_remote_group_and_hang_settings_and_hung_result():
 
 def test_remote_script_preserves_ignored_files_and_logs_while_running():
     assert "git clean -q -fd " in cl.REMOTE_CHECK
-    assert "git clean -q -fdx" not in cl.REMOTE_CHECK
+    # The one clean of ignored files is limited to Python's bytecode caches (Orc-Aimodel #4014, D367).
+    script = cl.REMOTE_CHECK
+    assert script.count("git clean -q -fdx") == 1, script
+    limited = script[script.index("git clean -q -fdx"):].split("||")[0]
+    assert limited.rstrip().endswith("-- ':(glob)**/__pycache__/' ':(glob)**/*.pyc'"), limited
+    assert "$build" in limited and "$keep" in limited and "-e DerivedData" in limited
+    assert script.index("export PYTHONDONTWRITEBYTECODE=1") < script.index('sh -c "$suite"')
     assert "hung" in cl.REMOTE_CHECK
     assert "land-check-logs" in cl.REMOTE_CHECK
     assert cl.REMOTE_CHECK.index("land-check-logs") < cl.REMOTE_CHECK.index('sh -c "$suite"')

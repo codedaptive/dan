@@ -1445,6 +1445,10 @@ def team_env(team, group="unit"):
                 for k, v in explicit.items()})
     # [land]'s hang_min and hang_cpu_pct replace an inherited value but not one the team's [env] names itself.
     env.update({k: v for k, v in hang_settings(team.cfg).items() if k not in explicit})
+    if "PYTHONDONTWRITEBYTECODE" not in explicit:
+        # The landing tool's trees outlive a run: a bytecode cache one run writes, a later test that reads the tree
+        # finds (Orc-Aimodel #4014, D367).
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
     if group:
         env["GROUP"] = env["CODETEAM_TEST_GROUP"] = group
     else:
@@ -3425,7 +3429,12 @@ if [ "$got" != "$want" ]; then
   exit 2
 fi
 keep=""; for k in $LAND_KEEP; do keep="$keep -e $k"; done     # untracked inputs a suite needs (model weights)
-git checkout -q -f --detach "$h" && git clean -q -fd -e cargo-target -e target -e .build -e .codegraph -e node_modules $keep || {
+build="-e cargo-target -e target -e .build -e .codegraph -e node_modules"    # warm build output, kept
+# Python's bytecode caches are ignored files, which `git clean -fd` keeps, so a test that reads the tree saw the last
+# run's (Orc-Aimodel #4014, D367): they go at each checkout, outside the kept folders, and the suite writes none.
+export PYTHONDONTWRITEBYTECODE=1
+git checkout -q -f --detach "$h" && git clean -q -fd $build $keep &&
+  git clean -q -fdx $build -e DerivedData $keep -- ':(glob)**/__pycache__/' ':(glob)**/*.pyc' || {
   printf '{"hash":"%s","result":"error","detail":"checkout failed"}\n' "$h"; exit 2; }
 t0=$(date +%s)
 mkdir -p "$HOME/land-check-logs"
