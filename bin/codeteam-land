@@ -3575,7 +3575,10 @@ def run_land_check(team: Team, a: dict, h: str, group: str) -> dict:
     keep = " ".join(a.get("keep", []))
     # ssh does not inherit the local team environment: pass the hang rule and selected group explicitly.
     settings = " ".join(f"{key}={shlex.quote(value)}" for key, value in hang_settings(team.cfg).items())
-    cmd = (f"cd {clone_shell_path(a['path'])} && LAND_KEEP={shlex.quote(keep)} CODETEAM_TEST_GROUP={shlex.quote(group)} "
+    # GROUP as well as CODETEAM_TEST_GROUP, as Stage 2 sets both: a repo Makefile's test-one reads GROUP (moot's
+    # scripts/moot-test: TEST_GROUP=${GROUP:-unit}), so without it Stage 6 ran moot's unit tests (Bob, Q-57, D360).
+    cmd = (f"cd {clone_shell_path(a['path'])} && LAND_KEEP={shlex.quote(keep)} GROUP={shlex.quote(group)} "
+           f"CODETEAM_TEST_GROUP={shlex.quote(group)} "
            f"{'' if a.get('local') else settings + ' '}~/bin/land-check {h} {shlex.quote(suite)} "
            f"{shlex.quote(toolchain_cmd(a))} {toolchain_fp(a)}")
     if a.get("local"):
@@ -5026,10 +5029,38 @@ UNION_MARK = "# codeteam: append-only logs merge by union"
 UNION_END = "# codeteam: end of append-only logs"
 
 
-def install_union_logs(common):
+def union_family(pattern: str) -> str:
+    """The append-only log family a path pattern names, by its last component: CHANGELOG, DECISIONS, or ""."""
+    name = pattern.rstrip("/").rsplit("/", 1)[-1].upper()
+    return next((fam for fam in ("CHANGELOG", "DECISIONS") if fam in name), "")
+
+
+def product_union_families(team) -> set[str]:
+    """The log families the product's own tracked .gitattributes (on integration, else the base) gives a merge
+    attribute. The product decides how those merge; codeteam's info/attributes, which outranks .gitattributes, leaves
+    them alone (Orc-Moot #3998, D358: moot's R-244 keeps its root release notes, generated plugin log and per-document
+    changelogs out of union, and codeteam's CHANGELOG.md and *_CHANGELOG.md lines overrode that in every worktree)."""
+    for ref in (team.integration, team.m.get("base", "main")):
+        r = git(team.repo, "show", f"{ref}:.gitattributes", check=False)
+        if r.returncode == 0:
+            break
+    else:
+        return set()
+    out = set()
+    for line in (r.stdout or "").splitlines():
+        words = line.split()
+        if len(words) < 2 or words[0].startswith("#"):
+            continue
+        if any(w.lstrip("-!") == "merge" or w.startswith("merge=") for w in words[1:]):
+            out.add(union_family(words[0]))
+    return out - {""}
+
+
+def install_union_logs(common, decided=frozenset()):
     """Append-only logs merge by union in every worktree (info/ is shared), so two work orders that each add an entry
     never clash (Bob, 2026-11-08: codeteam's decisions log bounced six landings in a morning). The block is rewritten
-    each time, so a change to UNION_LOGS reaches teams that have the old list."""
+    each time, so a change to UNION_LOGS reaches teams that have the old list. A family in `decided` (the product's
+    own .gitattributes sets its merge, product_union_families) is left out of the block."""
     f = common / "info" / "attributes"
     f.parent.mkdir(parents=True, exist_ok=True)
     ours = {f"{p} merge=union" for p in (*UNION_LOGS, "RULINGS.md")}   # every pattern codeteam ever wrote
@@ -5047,12 +5078,13 @@ def install_union_logs(common):
         inside = inside and line in ours
         keep.append(line)
     f.write_text("".join(x + "\n" for x in keep) + UNION_MARK + ", so two work orders adding entries never clash\n"
-                 + "".join(f"{p} merge=union\n" for p in UNION_LOGS) + UNION_END + "\n")
+                 + "".join(f"{p} merge=union\n" for p in UNION_LOGS if union_family(p) not in decided)
+                 + UNION_END + "\n")
 
 
 def cmd_install_hook(team, a):
     common = Path(out(team.repo, "rev-parse", "--path-format=absolute", "--git-common-dir"))
-    install_union_logs(common)
+    install_union_logs(common, product_union_families(team))
     h = common / "codeteam-land-guard"
     refs = guarded_refs(team)
     allowed = " ".join(team.c("allow_committers", []))

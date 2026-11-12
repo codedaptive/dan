@@ -283,6 +283,9 @@ def test_remote_group_and_hang_settings_and_hung_result():
             result = cl.run_land_check(team, a, "abc", "validation")
         command = ssh.call_args.args[1]
         assert "CODETEAM_TEST_GROUP=validation" in command
+        # A repo Makefile reads GROUP (moot's test script): Stage 6 sets it too, as Stage 2 does (Q-57, D360). A whole
+        # word: "GROUP=validation" is also a substring of CODETEAM_TEST_GROUP=validation.
+        assert "GROUP=validation" in command.split()
         assert "CODETEAM_HANG_WINDOW=420" in command
         assert "CODETEAM_HANG_CPU_PCT=3" in command
         assert result["result"] == "hung"
