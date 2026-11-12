@@ -364,7 +364,7 @@ wrapper applies that to the jj calls a session makes itself, by the same rule `c
   `JJ_CONFIG` from the caller must name an existing file, else it refuses; it does not fall through. Second,
   `CODETEAM_MANIFEST` (set in every session): the manifest path is resolved and, with the manifest's `worktree_root`,
   `root = Path(os.path.expanduser(worktree_root or "~/devlop/team-<manifest stem>")).resolve()`; the config is
-  `<root>/land/jj-config.toml`, the file `bin/codeteam-land`'s `jj_config` writes, and it must exist. Neither
+  `<root>/land/jj-config.toml`, the file `bin/land_v55/jj_config.py`'s `jj_config` writes, and it must exist. Neither
   variable set: it refuses. It never falls back to `~/.config`.
 - `share/jj_env.py`: `jj_env(config, environ, config_home) -> dict` returns `{**environ, "JJ_CONFIG":
   str(Path(config)), "XDG_CONFIG_HOME": str(Path(config).absolute().parent / config_home)}` and does not change
