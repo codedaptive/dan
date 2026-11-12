@@ -1627,6 +1627,11 @@ def reviewer_ranges(team: Team, rec: dict, previous: dict, want: list[str]) -> d
 
 def queue_stage3(team: Team, recs: list[dict], entry: dict, queued: str) -> dict[str, list[dict]]:
     rows = [stage3_record(team, rec) for rec in recs]
+    if len(recs) > 1:
+        # A --with set lands in one step (Stage 4), so a member is judged beside the others' commits: a docs member
+        # describing a code member is true at the set's tip, not at landing (Orc-Tessera #3927, 2026-11-12).
+        for rec, row in zip(recs, rows):
+            row["with"] = [{"wo": o["wo"], "zone": o["zone"], "tip": o["tip"]} for o in recs if o is not rec]
     requests = {}
     for rec, row in zip(recs, rows):
         rec["queued"] = queued
@@ -1646,8 +1651,15 @@ def stage3_request(team: Team, items: list[dict]) -> str:
         seen = row["seen"].get(row["recipient"], [])
         command = shlex.join(["git", "-C", str(team.repo), "log", "--no-merges", "-p", row["tip"], "--not",
                               *landed, *seen])
-        lines.append(f"{row['wo']} (zone {row['zone']}, feature {row['feature']}): {command}; "
-                     f"codeteam-land {team.manifest} reviewed {row['wo']}")
+        line = (f"{row['wo']} (zone {row['zone']}, feature {row['feature']}): {command}; "
+                f"codeteam-land {team.manifest} reviewed {row['wo']}")
+        if row.get("with"):
+            others = ", ".join(f"{o['wo']} (zone {o['zone']}, tip {o['tip'][:10]})" for o in row["with"])
+            whole = shlex.join(["git", "-C", str(team.repo), "log", "--no-merges", "-p", row["tip"],
+                                *(o["tip"] for o in row["with"]), "--not", *landed])
+            line += (f". It lands in one step with {others} (land --with): judge what it says about their code at "
+                     f"their tips, not at landing. The set's commits together: {whole}")
+        lines.append(line)
     return ("Stage 3 review before landing: " + "; ".join(lines) +
             f". Findings: codeteam-land {team.manifest} finding <feature> --wo <wo> --zone <zone> "
             "--where <file:line> --severity 1|2|3 --kind <kind> --what <text>. "
