@@ -304,6 +304,9 @@ with (ROOT / "land" / "validation-results.jsonl").open("a") as f:
 r = promote()
 t("a failed after step stops the stamp and the report gives its exit and output",
   "Document stamp failed" in r.stderr and "exited 3" in r.stderr and "docs/RULINGS.md" in r.stderr, r.stderr[-600:])
+# moot #3980, 2026-11-12: the refused line came from Kong's changelog entry file, which the report did not name.
+t("the report names where each changelog entry came from",
+  "late2 (its first commit subject)" in r.stderr and "Reword the one the refusal names" in r.stderr, r.stderr[-900:])
 t("the promotion still happens", sh("git rev-parse main").stdout == sh("git rev-parse landing").stdout)
 left = [p.name for p in (ROOT / "land" / "wo").glob("docs-stamp-*.json") if not p.name.endswith((".landed.json", ".retired.json"))]
 t("the failed stamp's work order is retired, not left open", left == [], left)

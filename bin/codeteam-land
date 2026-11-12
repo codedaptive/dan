@@ -2092,7 +2092,11 @@ def review_entry_notice(team: Team, wo: str) -> str:
     if not ledger:
         return "no guard ledger found"
     if Path(os.path.expanduser(ledger), "changelog", f"{wo}.md").exists():
-        return "your changelog line is the entry when a promotion stamps its documents"
+        # The line is published with the documents, so the team's after step judges it (moot #3980: a line naming
+        # `docs/_public` failed `make public-docs` and held every stamp).
+        after = (team.cfg.get("docs") or {}).get("after")
+        return ("your changelog line is the entry when a promotion stamps its documents"
+                + (f"; it is published with them and must pass `{after}`" if after else ""))
     return (f"no changelog/{wo}.md in {ledger}: a promotion that stamps its documents uses "
             "the work order's first commit subject")
 
@@ -2794,7 +2798,8 @@ def write_stamp_commit(team: Team, wo: str, h: str, take: list[dict], base_hash:
         done = subprocess.run(after, shell=True, cwd=tree, env=team_env(team), capture_output=True, text=True)
         if done.returncode:
             # Its refusal is the cause; the commit hook that would refuse next says less (moot #3882).
-            raise StampFailed(f"[land.docs] after `{after}` exited {done.returncode}:\n{stamp_step_output(done)}")
+            raise StampFailed(f"[land.docs] after `{after}` exited {done.returncode}:\n{stamp_step_output(done)}\n"
+                              f"{stamp_sources(team, logs)}")
     git(tree, "add", "-A")
     if not out(tree, "status", "--porcelain"):
         cmd_wo_retire(team, argparse_ns(wo=wo, force=True, reason="nothing to stamp"))
@@ -2907,6 +2912,25 @@ def write_stamp_documents(tree: Path, take: list[dict], targets: dict) -> dict:
             if file in row["docs"] and row not in log["wos"]:
                 log["wos"].append(row)
     return logs
+
+
+def stamp_sources(team: Team, logs: dict) -> str:
+    """Where each line a stamp adds to a changelog comes from, for the note when the after step refuses one. The text
+    a refusal quotes was written by someone else: moot #3980, 2026-11-12, a line naming `docs/_public` came from
+    Kong's changelog entry file, which no record the orchestrator searched held, and every later stamp would fail on
+    it."""
+    ledger = guard_ledger(team)
+    parts = []
+    for file, log in sorted(logs.items()):
+        src = []
+        for row in sorted(log["wos"], key=lambda row: row["time"]):
+            path = Path(os.path.expanduser(ledger), "changelog", f"{row['wo']}.md") if ledger else None
+            src.append(f"{row['wo']} ({path if path and path.exists() else 'its first commit subject'})")
+        src += [f"the changelog section moved from {doc}" for doc, _ in log["moved"]]
+        if src:
+            parts.append(f"{file} takes {', '.join(src)}")
+    return ("Its entries: " + "; ".join(parts) + ". " if parts else "") + \
+        "Reword the one the refusal names; the next promotion stamps the owed documents again."
 
 
 def stamp_entry(ledger: str | None, row: dict) -> str:
