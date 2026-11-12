@@ -166,4 +166,10 @@ if [ "$rc" -eq 74 ] && [ "$count" = 2 ] && [[ "$result" == "BROKEN package resol
   ok "9 package resolution is BROKEN and reruns"
 else bad "9 package resolution" "exit $rc, runs $count (want 2), record [$result], stdout [$out]"; fi
 
+# 10. xcodebuild refusing a build database another build holds is BROKEN too (moot #3870).
+out="$(cd "$repo" && env -i PATH=/opt/homebrew/bin:/usr/bin:/bin HOME="$tmp" \
+  "$here/bin/zone-tool" test --cached --key builddb -- sh -c 'echo "error: unable to attach DB: database is locked Possibly there are two concurrent builds running in the same filesystem location."; exit 65')"
+rc=$?
+case "$out" in *'zone-test: BROKEN (build database in use)'*) ok "10 build database in use is BROKEN" ;; *) bad "10 build database" "exit $rc, stdout [$out]" ;; esac
+
 exit "$fail"
