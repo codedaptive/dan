@@ -625,6 +625,7 @@ def cmd_wo_cut(team, a):
         die(f"work order {wo} exists")
     path = team.root / "wo" / zone / wo
     branch = f"wo/{zone}/{wo}"
+    clear_stale_branch(team, branch, wo, path)
     root_links(team, path)
     git(team.repo, "worktree", "add", "-q", "-b", branch, str(path), team.integration)
     source = warm_source(team.root)
@@ -652,6 +653,24 @@ def cmd_wo_cut(team, a):
     if refused:
         print(f"team skills not linked (the repo's .gitignore would show them): {', '.join(refused)}", file=sys.stderr)
     print(path)
+
+
+def clear_stale_branch(team, branch: str, wo: str, path: Path) -> None:
+    """A branch a cut left with no record and no tree (a checkout that died: moot #3887, 2026-11-11, the disk was
+    full) holds nothing beyond integration: it is kept as refs/archive/wo/<wo> and removed, so the cut can go on.
+    One with commits of its own, or with a tree, is refused by name."""
+    tip = git(team.repo, "rev-parse", "-q", "--verify", f"refs/heads/{branch}", check=False).stdout.strip()
+    if not tip:
+        return
+    on_integration = git(team.repo, "merge-base", "--is-ancestor", tip, team.integration, check=False).returncode == 0
+    if path.exists() or not on_integration:
+        die(f"branch {branch} exists with {'a tree at ' + str(path) if path.exists() else 'commits of its own'} and no "
+            f"work order record; retire or rename it first (codeteam-land {team.manifest} wo-retire {wo}).")
+    git(team.repo, "update-ref", f"refs/archive/wo/{wo}", tip)
+    git(team.repo, "worktree", "prune", check=False)
+    git(team.repo, "branch", "-D", branch)
+    print(f"{wo}: an earlier cut left branch {branch} with nothing of its own; it is kept as refs/archive/wo/{wo} "
+          "and cut again", file=sys.stderr)
 
 
 def cmd_wo_pull(team, a):
@@ -2455,14 +2474,38 @@ def changelog_path(doc):
     return os.path.join(d, re.sub(r"(_SPEC|_INTERFACE)?\.md$", "", b, flags=re.I) + "_CHANGELOG.md")
 
 
+def section_heads(text):
+    """(line index, line) of each `## ` heading outside fenced code blocks (``` or ~~~, closed by a run of the same
+    character at least as long), in order."""
+    heads, fence = [], None
+    for i, line in enumerate(text.splitlines(keepends=True)):
+        s = line.lstrip(" ")
+        if fence:
+            if s.rstrip().startswith(fence) and not s.rstrip().strip(fence[0]):
+                fence = None
+            continue
+        m = re.match(r"(`{3,}|~{3,})", s)
+        if m:
+            fence = m.group(1)
+        elif line.startswith("## "):
+            heads.append((i, line))
+    return heads
+
+
 def take_changelog_section(text):
-    """(the document without its `## Changelog` section, that section's body or '')."""
-    m = re.search(r"^## Changelog[^\n]*\n", text, re.M)
-    if not m:
+    """(the document without its `## Changelog` section, that section's body or ''). The section is the last
+    `## Changelog` heading outside fenced code blocks, up to the next such `## ` heading (moot #3890: VERSIONING.md's
+    example heading inside a code block was taken, and the text after it went with it)."""
+    heads = section_heads(text)
+    found = [i for i, line in heads if line.startswith("## Changelog") and line.endswith("\n")]
+    if not found:
         return text, ""
-    nxt = re.search(r"^## ", text[m.end():], re.M)
-    end = m.end() + nxt.start() if nxt else len(text)
-    return (text[:m.start()].rstrip("\n") + "\n" + ("\n" + text[end:] if nxt else "")), text[m.end():end].strip()
+    lines = text.splitlines(keepends=True)
+    start = found[-1]
+    nxt = next((i for i, _ in heads if i > start), None)
+    end = nxt if nxt is not None else len(lines)
+    before = "".join(lines[:start]).rstrip("\n") + "\n"
+    return before + ("\n" + "".join(lines[end:]) if nxt is not None else ""), "".join(lines[start + 1:end]).strip()
 
 
 def tell_dependents(team, rec, landed, docs):
