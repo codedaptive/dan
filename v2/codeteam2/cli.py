@@ -375,7 +375,9 @@ def cmd_sleep(team, rt, a):
             print(f"{s.display}: not ended (unsent text in its input box, its pane shows a subagent's view, or herdr refused); try again")
         team.save_state(st)
     else:
-        print(f"{s.display} is {status}; it is ended once idle (or use --force)")
+        # Nothing is recorded: the loop ends a lane only by its swap and idle-exit rules (D373, Orc-Tessera #4027).
+        print(f"{s.display} is {status}: not ended, and nothing is queued; run sleep again once it is idle, "
+              f"or use --force to end it now (its background agents with it)")
 
 
 def cmd_status(team, rt, a):
