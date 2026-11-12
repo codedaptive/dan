@@ -1138,6 +1138,22 @@ def turn_lines(transcript):
     return lines[start:]
 
 
+def last_reply(lines):
+    """The text of the last main-thread assistant record with text among the turn's lines; "" when none."""
+    for line in reversed(lines):
+        try:
+            x = json.loads(line)
+        except ValueError:
+            continue
+        if x.get("type") == "assistant" and not x.get("isSidechain"):
+            content = (x.get("message") or {}).get("content", [])
+            parts = [c.get("text", "") for c in content if isinstance(c, dict)] if isinstance(content, list) else [str(content)]
+            text = " ".join(parts)
+            if text.strip():
+                return text
+    return ""
+
+
 def mode_stop(d):
     tr = d.get("transcript_path")
     if not tr:
@@ -1146,18 +1162,14 @@ def mode_stop(d):
     s = load_state()
     # 1. The handoff is written: codeteam runs /compact, then the resume line.
     if s.get("prompted") and not s.get("compact_sent"):
-        last_text = ""
-        for line in reversed(lines):
-            try:
-                x = json.loads(line)
-            except ValueError:
-                continue
-            if x.get("type") == "assistant" and not x.get("isSidechain"):
-                content = (x.get("message") or {}).get("content", [])
-                parts = [c.get("text", "") for c in content if isinstance(c, dict)] if isinstance(content, list) else [str(content)]
-                last_text = " ".join(parts)
-                if last_text.strip():
-                    break
+        # The hook can run before Claude Code has written the turn's last reply to the transcript (Kong, tessera
+        # #6931, 2026-11-11: the handoff ended 'Run /compact now', the hook saw the reply before it, and /compact
+        # never ran). Take the reply from the hook's input when given; otherwise read again for up to 3 s.
+        last_text = str(d.get("last_assistant_message") or "") or last_reply(lines)
+        deadline = time.time() + 3
+        while "Run /compact now" not in last_text and time.time() < deadline:
+            time.sleep(0.25)
+            last_text = last_reply(turn_lines(tr))
         if "Run /compact now" in last_text:
             s["compact_sent"] = time.time()
             save_state(s)

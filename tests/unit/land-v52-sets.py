@@ -307,7 +307,7 @@ class StageTwoSet(unittest.TestCase):
         stack.enter_context(patch.object(cl, "queue_notices"))
         stack.enter_context(patch.object(cl, "now", return_value="now"))
         stack.enter_context(patch.object(cl.time, "strftime", return_value="20000101-000000"))
-        stack.enter_context(patch.object(cl, "stage3_record", side_effect=lambda t, r: {"wo": r["wo"], "state": "land", "reviewers": {}, "seen": {}}))
+        stack.enter_context(patch.object(cl, "stage3_record", side_effect=lambda t, r, **kw: {"wo": r["wo"], "state": "land", "reviewers": {}, "seen": {}}))
         stack.enter_context(patch.object(cl, "out", side_effect=self.fake_out))
         self.git = stack.enter_context(patch.object(cl, "git", side_effect=self.fake_git))
 
@@ -338,7 +338,8 @@ class StageTwoSet(unittest.TestCase):
         with self.assertRaises(SystemExit) as ex:
             cl.cmd_land(self.obj, self.args)
         self.assertEqual(ex.exception.code, 2)
-        self.assertIn(call("tree1", "merge", "--abort"), self.git.call_args_list)
+        # check=False: when git refused to start the merge there is nothing to abort (tessera #3945, D345).
+        self.assertIn(call("tree1", "merge", "--abort", check=False), self.git.call_args_list)
         tree_calls = [c for c in self.git.call_args_list if c.args[0] == "tree1"]
         self.assertEqual(tree_calls[-1], call("tree1", "checkout", "-q", "wo/A/w1"))
         self.assertFalse(self.queue_file.exists())
