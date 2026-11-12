@@ -1,5 +1,5 @@
 #!/opt/homebrew/bin/python3 -u
-"""A Stage 1 test-folder case that makes real directories and a Package.swift in a temp folder for test_folders to
+"""A Stage 2 test-folder case that makes real directories and a Package.swift in a temp folder for test_folders to
 inspect, so it is an integration test. The harness (`cl`) is the unit file's, loaded here by path."""
 import importlib.machinery
 import importlib.util
