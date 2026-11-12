@@ -96,22 +96,10 @@ LAND_TOOL_ENV = "CODETEAM_LAND_TOOL"
 WARM_DIRS = ("cargo-target", "target", ".build", "node_modules")
 CONFLICT, GATE, REFUSED = 2, 3, 5
 NOT_MOVED = "not moved to v5.4: run migrate-v54"
-# Under [land] v55, files in the team's land/ folder: the recorded tips of integration and base, and the stop marker.
-POSITIONS_FILE = "v55-positions.json"
-STOPPED_FILE = "v55-stopped.json"
-# The landing that waits for its verdict, the log of published squashes, and the zones whose move after a publish was
-# put off or raised; the integration folder sits in the team folder (SPEC v5.5 §3).
-LANDING_FILE = "v55-landing.json"
-PUBLISHED_FILE = "v55-published.jsonl"
-MOVES_FILE = "v55-moves.json"
-# One row per validation run of a §10.4 bisect; those runs never go into validation-results.jsonl, so the commit last
-# validated stays the failed one.
-BISECT_FILE = "v55-bisect.jsonl"
-INTEGRATION_FOLDER = "jj-integration"
 
-# The [land] v55 functions live in bin/land_v55, one per file. bind runs them against this script's namespace, so they
-# read every name here at call time (a patch here reaches them), and main and the shared paths call them by the same
-# names.
+# The [land] v55 functions live in bin/land_v55, one per file, with the names of its files in land_files.py. bind runs
+# the functions against this script's namespace, so they read every name here at call time (a patch here reaches them),
+# and puts the functions and file names here, so main and the shared paths call them by the same names.
 _spec = importlib.util.spec_from_file_location("land_v55", HERE / "land_v55" / "__init__.py")
 _land_v55 = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_land_v55)

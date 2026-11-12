@@ -1,0 +1,13 @@
+"""The names of the [land] v55 files in the team's land/ folder and of the integration folder."""
+# Under [land] v55, files in the team's land/ folder: the recorded tips of integration and base, and the stop marker.
+POSITIONS_FILE = "v55-positions.json"
+STOPPED_FILE = "v55-stopped.json"
+# The landing that waits for its verdict, the log of published squashes, and the zones whose move after a publish was
+# put off or raised; the integration folder sits in the team folder (SPEC v5.5 §3).
+LANDING_FILE = "v55-landing.json"
+PUBLISHED_FILE = "v55-published.jsonl"
+MOVES_FILE = "v55-moves.json"
+# One row per validation run of a §10.4 bisect; those runs never go into validation-results.jsonl, so the commit last
+# validated stays the failed one.
+BISECT_FILE = "v55-bisect.jsonl"
+INTEGRATION_FOLDER = "jj-integration"

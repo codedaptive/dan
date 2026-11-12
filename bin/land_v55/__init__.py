@@ -3,7 +3,8 @@
 Host rule: every file annotates a module global `host`, and its function writes each name of bin/codeteam-land's
 namespace (functions, classes, constants, imported modules) as `host.<name>`. bind sets each file's `host` before the
 file runs, to an object that reads the namespace it is handed at call time, so a patch on the script reaches these
-functions, and two loads of the script never share one.
+functions, and two loads of the script never share one. land_files.py (CONSTANTS) holds no function and reads no
+host: it names the [land] v55 files, and bind hands its names to the script with the functions.
 
 Folders. Every jj call goes through share/codeteam_jj.py with the team's config file, written first, so jj never reads
 or writes a user's own config (S-4 in team/settled.md; SPEC v5.5 §11; R-27: never `jj config set`). The tool's
@@ -33,6 +34,7 @@ the new findings go to.
 """
 import importlib.util
 from pathlib import Path
+from types import ModuleType
 
 FILES = (
     # folders
@@ -53,6 +55,8 @@ FILES = (
     "published_rows", "published_zone", "open_validation_tests", "failing_names", "bisect_step", "bisect_published",
     "bisect_blame", "bisect_answer",
 )
+# The file of names, not functions: the [land] v55 files in the team's land/ folder and the integration folder.
+CONSTANTS = "land_files"
 
 
 class _Host:
@@ -69,15 +73,23 @@ class _Host:
 
 
 def bind(namespace: dict) -> dict:
-    """Run each file as a fresh module whose host is namespace; return {name: its function}."""
+    """Run each file as a fresh module whose host is namespace, and CONSTANTS as a fresh module with no host; return
+    {name: its function} for FILES and {NAME: value} for CONSTANTS' upper-case names."""
     host = _Host(namespace)
-    here = Path(__file__).resolve().parent
     bound = {}
     for name in FILES:
-        spec = importlib.util.spec_from_file_location(f"land_v55.{name}", here / f"{name}.py")
-        module = importlib.util.module_from_spec(spec)
+        module = _fresh(name)
         # Set before the file runs: its @host.contextmanager decorators read host then.
         module.host = host
-        spec.loader.exec_module(module)
+        module.__spec__.loader.exec_module(module)
         bound[name] = getattr(module, name)
+    names = _fresh(CONSTANTS)
+    names.__spec__.loader.exec_module(names)
+    bound.update({key: value for key, value in vars(names).items() if key.isupper()})
     return bound
+
+
+def _fresh(name: str) -> ModuleType:
+    """A new, unrun module for <this folder>/<name>.py, not registered in sys.modules."""
+    spec = importlib.util.spec_from_file_location(f"land_v55.{name}", Path(__file__).resolve().parent / f"{name}.py")
+    return importlib.util.module_from_spec(spec)
