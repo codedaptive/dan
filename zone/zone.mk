@@ -14,7 +14,10 @@ ZONE_ROOT   := $(shell git rev-parse --show-toplevel 2>/dev/null || pwd)
 ZONE_TOOL   ?= $(CODETEAM_HOME)/bin/zone-tool
 ZONE_TEST   ?= $(MAKE) --no-print-directory -C $(ZONE_ROOT) test-one DIR=$(ZONE) && $(MAKE) --no-print-directory -C $(ZONE_ROOT) test-one DIR=$(ZONE)/rust
 EXCHANGE    ?= $(CODETEAM_EXCHANGE)
-WARM_FROM   ?= $(or $(CODETEAM_SWT),$(EXCHANGE))
+# With neither (an orchestrator's or a staff session's work order tree), the tree itself: zone-tool warm keeps a
+# build already there (codeteam-land's wo-cut clones one in) and otherwise clones the freshest sibling tree's
+# (Orc-Tessera #3953, 2026-11-12: warm refused in an orc work order tree).
+WARM_FROM   ?= $(or $(CODETEAM_SWT),$(EXCHANGE),$(ZONE_ROOT))
 # Copied in by warm (APFS copy-on-write: near-instant, no extra disk until a file changes).
 # A Rust build folder stays valid when copied; a Swift one does not (SwiftPM ties a build
 # to its folder), so Swift is warmed by building through Xcode's compile cache instead
@@ -141,7 +144,6 @@ CLEAN_DIRS ?= cargo-target target .build
 zone-clean:
 	@cd $(ZONE_ROOT) && for d in $(CLEAN_DIRS); do if [ -d "$$d" ]; then du -sh "$$d" | sed 's/^/removing /'; rm -rf "$$d"; fi; done; echo "zone-clean: done"
 warm:
-	@test -n "$(WARM_FROM)" || { echo "warm: set CODETEAM_SWT or CODETEAM_EXCHANGE"; exit 2; }
 	@cd $(ZONE_ROOT) && for d in $(WARM_DIRS); do $(ZONE_TOOL) warm --from $(WARM_FROM) --target $$d; done
 	@if [ "$(WARM_BUILD)" = 1 ]; then $(MAKE) --no-print-directory -C $(ZONE_ROOT) warm-build; fi
 

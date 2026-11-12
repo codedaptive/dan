@@ -49,4 +49,17 @@ args_has() {  # $1 label, $2 text the arguments must hold, rest: make args
 args_has "15 zone-test submits class full" "job submit --class full" zone-test
 args_has "16 zone-test-one submits class dev" "job submit --class dev" zone-test-one DIR=pkg
 args_has "17 zone-test-one with CLASS=post submits class post" "job submit --class post" zone-test-one DIR=pkg CLASS=post
+# warm in a tree whose session names no lane worktree and no exchange (an orchestrator's or a staff session's work
+# order tree): it warms from the tree itself, where zone-tool keeps a build already there or clones the freshest
+# sibling tree's, instead of refusing (Orc-Tessera #3953, 2026-11-12).
+warm_check() {  # $1 label, $2 text zone-tool's arguments must hold, $3 CODETEAM_SWT (empty: unset)
+  n=$((n+1)); export MARK="$W/args.$n"; rm -f "$MARK"
+  local out rc
+  out=$(env -u CODETEAM_SWT -u CODETEAM_EXCHANGE -u EXCHANGE -u WARM_FROM ${3:+CODETEAM_SWT=$3} \
+    make -C "$W" --no-print-directory ZONE_TOOL="$W/zone-tool" ZONE_ROOT="$W" WARM_BUILD=0 warm 2>&1); rc=$?
+  if [ "$rc" = 0 ] && grep -q -- "$2" "$MARK" 2>/dev/null; then echo "ok   $1"
+  else echo "FAIL $1: exit $rc, output [$out], zone-tool got [$(cat "$MARK" 2>/dev/null)]"; fail=1; fi
+}
+warm_check "18 warm with no lane worktree or exchange warms from the tree itself" "warm --from $W --target cargo-target" ""
+warm_check "19 warm in a lane session warms from the lane's worktree" "warm --from /x/lane --target cargo-target" /x/lane
 exit $fail

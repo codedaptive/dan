@@ -2268,6 +2268,46 @@ class LaunchParityTests(unittest.TestCase):
         self.assertEqual(v2_settings["promptCacheTtl"], v1_settings["promptCacheTtl"])
         self.assertEqual(v2_settings["autoMode"], v1_settings["autoMode"])
 
+    def launch_exports(self, d, key, kind):
+        """The `export NAME=value` lines of the launch script v2 writes for one session."""
+        import shlex
+        from unittest.mock import patch
+        from codeteam2.team import Session, v1
+        t = self.stub(d)
+        t.lab, t.isolate, t.repo_name, t.target = False, False, "repo", "main"
+        team = object.__new__(Team)
+        team.t, team.cfg, team.product, team.retry_watchdog = t, {"mcp": False}, "smoke", False
+        team.dir = Path(d) / "v2"
+        (team.dir / "launch").mkdir(parents=True, exist_ok=True)
+        team.team_json = lambda: {"lanes": {"alpha": {"path": "pkg/alpha"}}}
+        team.session_env = lambda k: {}
+        team.ctx_env = lambda k, model: {}
+        target = (Path(d), "Orc-Test" if key == "orc" else "Coord-alpha", "", Path(d) / "role.md", "", "")
+        with patch.object(v1, "launch_target", return_value=target):
+            path, _ = team.write_launch_script(Session(key, target[1], kind, key, Path(d)))
+        out = {}
+        for line in path.read_text().splitlines():
+            if line.startswith("export ") and "=" in line:
+                name, value = line[len("export "):].split("=", 1)
+                out[name] = shlex.split(value)[0] if value else ""
+        return out
+
+    def test_every_session_gets_zone_mk_and_only_a_lane_gets_its_walls(self):
+        """An orchestrator's or a staff session's work order tree builds and tests through zone.mk too (Orc-Tessera
+        #3953, 2026-11-12: an orc lead's tree had no zone targets until MAKEFILES was passed by hand). Only a lane
+        names a lane worktree: CODETEAM_SWT is what turns the zone guard on."""
+        from codeteam2.team import CT_HOME
+        zone_mk = str(CT_HOME / "zone" / "zone.mk")
+        with tempfile.TemporaryDirectory() as d:
+            orc = self.launch_exports(d, "orc", "staff")
+            lane = self.launch_exports(d, "alpha", "lane")
+        self.assertEqual(orc.get("MAKEFILES"), zone_mk)
+        self.assertNotIn("CODETEAM_SWT", orc)
+        self.assertNotIn("CODETEAM_ZONE", orc)
+        self.assertEqual(lane.get("MAKEFILES"), zone_mk)
+        self.assertIn("CODETEAM_SWT", lane)
+        self.assertEqual(lane.get("CODETEAM_ZONE"), "pkg/alpha")
+
 
 class RoleRewriteTests(unittest.TestCase):
     """The role templates must carry no v1 watcher instruction (mail is delivered as [codeteam] prompts)."""
