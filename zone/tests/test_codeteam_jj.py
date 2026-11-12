@@ -4,7 +4,6 @@ from contextlib import contextmanager
 from pathlib import Path
 import os
 import subprocess
-import tomllib
 import sys
 from types import SimpleNamespace
 
@@ -352,30 +351,6 @@ def test_missing_config_refused_before_jj(jj, tmp_path, operation, config_is_dir
     assert "no jj config" in str(error.value)
     assert str(config) in str(error.value)
     assert fake.events == []
-
-
-def test_write_config_empty_auto_track_and_idempotence(jj, tmp_path):
-    path = tmp_path / "written.toml"
-    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid") is True
-    first = path.read_text()
-    assert tomllib.loads(first)["snapshot"] == {"auto-update-stale": True}
-    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid") is False
-    assert path.read_text() == first
-
-
-def test_write_config_rewrites_changed_email(jj, tmp_path):
-    path = tmp_path / "written.toml"
-    assert jj.write_config(path, user_name="Alice", user_email="old@example.invalid") is True
-    assert jj.write_config(path, user_name="Alice", user_email="new@example.invalid") is True
-    assert tomllib.loads(path.read_text())["user"] == {"name": "Alice", "email": "new@example.invalid"}
-
-
-def test_write_config_escapes_name_and_globs(jj, tmp_path):
-    path = tmp_path / "written.toml"
-    assert jj.write_config(path, user_name='Bo "B" \\x', user_email="b@example.invalid", auto_track=['a"b', "it's/**", r"c\d"]) is True
-    parsed = tomllib.loads(path.read_text())
-    assert parsed["user"] == {"name": 'Bo "B" \\x', "email": "b@example.invalid"}
-    assert parsed["snapshot"] == {"auto-update-stale": True, "auto-track": 'glob:"a\\"b" | glob:"it\'s/**" | glob:"c\\\\d"'}
 
 
 def test_import_does_not_start_processes(monkeypatch):

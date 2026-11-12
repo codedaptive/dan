@@ -5,7 +5,8 @@ settings.toml that share/codeteam_jj.py's _run checks with is_file(); the
 squash_out cases create and read a real .jj folder and record file; the
 write_config cases create, read and replace real files. That makes them
 integration tests (rule 11), not unit tests. No real jj or flock runs: the
-cases use a fake runner and a fake lock.
+public-call cases use a fake runner and a fake lock, the config-home cases a
+fake runner, and the write_config cases start no process.
 """
 
 import importlib.machinery
@@ -249,6 +250,30 @@ def test_write_config_rewrites_old_text_once(jj, tmp_path):
     assert path.read_text() == expected
     assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid") is False
     assert path.read_text() == expected
+
+
+def test_write_config_empty_auto_track_and_idempotence(jj, tmp_path):
+    path = tmp_path / "written.toml"
+    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid") is True
+    first = path.read_text()
+    assert tomllib.loads(first)["snapshot"] == {"auto-update-stale": True}
+    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid") is False
+    assert path.read_text() == first
+
+
+def test_write_config_rewrites_changed_email(jj, tmp_path):
+    path = tmp_path / "written.toml"
+    assert jj.write_config(path, user_name="Alice", user_email="old@example.invalid") is True
+    assert jj.write_config(path, user_name="Alice", user_email="new@example.invalid") is True
+    assert tomllib.loads(path.read_text())["user"] == {"name": "Alice", "email": "new@example.invalid"}
+
+
+def test_write_config_escapes_name_and_globs(jj, tmp_path):
+    path = tmp_path / "written.toml"
+    assert jj.write_config(path, user_name='Bo "B" \\x', user_email="b@example.invalid", auto_track=['a"b', "it's/**", r"c\d"]) is True
+    parsed = tomllib.loads(path.read_text())
+    assert parsed["user"] == {"name": 'Bo "B" \\x', "email": "b@example.invalid"}
+    assert parsed["snapshot"] == {"auto-update-stale": True, "auto-track": 'glob:"a\\"b" | glob:"it\'s/**" | glob:"c\\\\d"'}
 
 
 def test_squash_out_missing_record(jj, tmp_path, public_call_events):
