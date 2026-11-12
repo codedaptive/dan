@@ -76,7 +76,7 @@ ref = "main"
 [[lanes]]
 name = "extract"
 path = "."
-owns = ["crates/source-files", "crates/extract-base", "crates/extract-preparse", "crates/extract-erlang", "crates/extract"]
+owns = ["crates/source-files", "crates/extract-base", "crates/extract-preparse", "crates/extract-erlang", "crates/extract-terraform", "crates/extract-nix", "crates/extract-solidity", "crates/extract-pascal", "crates/extract-objc", "crates/extract-arkts", "crates/extract-cfml", "crates/extract"]
 job = "Extract: turning files into symbols and references: our Rust entry point to the kernel (it replaces the kernel's Node layer), scanning and hashing files, running the parse. Ports CodeGraph's src/extraction, minus the parsing the kernel already does."
 
 [[lanes]]
