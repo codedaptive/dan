@@ -916,8 +916,11 @@ def current_units(team: Team, tree: Path, zone: str) -> bool:
     return units_pass(commit_record(tree, commit, key) for key in keys)
 
 
-def test_units(team: Team, rec: dict) -> None:
-    if not stage2_steps(team, rec, zone_tests(team, rec["tree"], rec["zone"], "land"), "unit"):
+def test_units(team: Team, rec: dict, zone: str | None = None) -> None:
+    """The units of zone (default the record's own) in rec's tree; the results are saved in rec, whose zone stays
+    its own. A set tests each member's zone in the first member's tree (Orc-Moot #4053, D382: a copy of the first
+    record carrying another member's zone was saved over the first one's record)."""
+    if not stage2_steps(team, rec, zone_tests(team, rec["tree"], zone or rec["zone"], "land"), "unit"):
         sys.exit(GATE)
 
 
@@ -1042,13 +1045,15 @@ def repo_integration_steps(tree: str | Path, folder: str, cls: str, zone_tool: s
     return repo_test_steps(tree, folder, "integration", cls, zone_tool)
 
 
-def check_integration(team: Team, rec: dict, only_docs: bool) -> list[str]:
-    """Stage 2: check ruling numbers, compile, then run repo units and integration tests."""
+def check_integration(team: Team, rec: dict, only_docs: bool, files: list[str] | None = None) -> list[str]:
+    """Stage 2: check ruling numbers, compile, then run repo units and integration tests. files: what the check
+    reaches from, default the record's own; a set passes its merged files without saving them in the first member's
+    record (D382)."""
     if dup := duplicate_rulings(rec["tree"]):
         die(f"FAIL numbered entry used twice: {', '.join(dup)} (R-21)", GATE)
     if only_docs:
         return []
-    zones = reach(team, rec["tree"], rec["files"])
+    zones = reach(team, rec["tree"], rec["files"] if files is None else files)
     if not stage2_steps(team, rec, compile_steps(team, rec["tree"], zones), "integration", concurrent=False):
         sys.exit(GATE)
     steps = repo_test_steps(rec["tree"], team.c("unit_tests", "tests/unit"), "unit", "land", str(HERE / "zone-tool"))
@@ -1146,10 +1151,10 @@ def check_combined_members(team: Team, members: list[tuple[dict, bool]], base: s
             # together (one zone's code, another's Cargo.lock) land as a set (tessera #3835; Bob, Q-52).
             for zone in dict.fromkeys(rec["zone"] for rec, docs in members if not docs):
                 if not current_units(team, Path(tree), zone):
-                    test_units(team, dict(first, zone=zone))
-        combined = dict(first, files=changed_files(tree, own_base(team, tree)))
-        zones = check_integration(team, combined, all(docs for _, docs in members))
-        return zones, reach(team, tree, combined["files"])
+                    test_units(team, first, zone)
+        files = changed_files(tree, own_base(team, tree))
+        zones = check_integration(team, first, all(docs for _, docs in members), files=files)
+        return zones, reach(team, tree, files)
     finally:
         if is_set:
             git(tree, "checkout", "-q", first["branch"])
@@ -1161,6 +1166,9 @@ def cmd_land(team, a):
 
     A pending build-queue restart delays admission. All-docs sets skip tests but still check duplicate rulings.
     The first branch keeps only its own work and integration, not the other members' commits.
+    SIGTERM ends it as an exit (status 143), so the set's first tree goes back to its branch and every member's
+    record is saved as its own (Orc-Moot #4053, D382: a land stopped mid Stage 2 left the first tree detached on
+    the set's merge commits).
     """
     if v54_unmoved(team):
         die(NOT_MOVED)
@@ -1168,18 +1176,30 @@ def cmd_land(team, a):
         die("there is no --untested: the landing tool tests every landing")
     names = [a.wo, *(a.with_ or [])]
     announced = False
-    while True:
-        try:
-            with stage_admit("Stage 2", f"check of {', '.join(names)}"):
-                check_and_queue(team, a, names)
-            return
-        except RestartPending:
-            if not announced:
-                print(f"waiting for build queue restart: {buildq_dir().parent / 'restart' / 'buildq.json'}",
-                      file=sys.stderr, flush=True)
-                announced = True
-            drive_buildq_restart(team)
-            time.sleep(float(team.c("poll_s", 15)))
+    main = threading.current_thread() is threading.main_thread()   # only the main thread may set a handler
+    previous = signal.signal(signal.SIGTERM, _exit_on_term) if main else None
+    try:
+        while True:
+            try:
+                with stage_admit("Stage 2", f"check of {', '.join(names)}"):
+                    check_and_queue(team, a, names)
+                return
+            except RestartPending:
+                if not announced:
+                    print(f"waiting for build queue restart: {buildq_dir().parent / 'restart' / 'buildq.json'}",
+                          file=sys.stderr, flush=True)
+                    announced = True
+                drive_buildq_restart(team)
+                time.sleep(float(team.c("poll_s", 15)))
+    finally:
+        if main:
+            signal.signal(signal.SIGTERM, previous)
+
+
+def _exit_on_term(signum, frame):
+    """SIGTERM as SystemExit, so the finally blocks of a stopped land still run."""
+    print("land: stopped (SIGTERM); restoring the trees and records", file=sys.stderr, flush=True)
+    sys.exit(128 + signum)
 
 
 def check_and_queue(team: Team, a, names: list[str]) -> None:
@@ -1436,7 +1456,11 @@ def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, 
     if not concurrent:
         results = []
         for proc in procs:
-            result = finish(proc)
+            try:
+                result = finish(proc)
+            except BaseException:
+                stop_steps([proc])
+                raise
             if on_result is not None:
                 on_result(result)
             results.append(result)
@@ -1445,10 +1469,26 @@ def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, 
     # A slow first step must not delay reading or timing the other steps.
     with ThreadPoolExecutor(max_workers=len(procs)) as pool:
         futures = [pool.submit(finish, proc) for proc in procs]
-        for future in as_completed(futures):
-            if on_result is not None:
-                on_result(future.result())
+        try:
+            for future in as_completed(futures):
+                if on_result is not None:
+                    on_result(future.result())
+        except BaseException:
+            stop_steps(procs)       # else the pool's shutdown waits for every running step to end
+            raise
         return [future.result() for future in futures]
+
+
+def stop_steps(procs) -> None:
+    """Stop the steps still running, each its whole process group (they start in their own sessions), when the run is
+    interrupted: a land stopped by SIGTERM or Ctrl-C (Orc-Moot #4053, D382). A step's queued build job is the build
+    queue's and is left to it."""
+    for _, _, pr in procs:
+        if pr.poll() is None:
+            try:
+                os.killpg(pr.pid, signal.SIGTERM)
+            except OSError:
+                pass
 
 
 def step_lines(result: dict) -> list[str]:
@@ -5087,7 +5127,8 @@ def cmd_migrate(team, a):
                 bad.append(f"{wo}: re-applying {orig[:10]} conflicts; the tree is left mid-revert for its lead")
             else:
                 n += 1
-            team.notify(f"Coord-{zone}", "NOTE", f"{wo}: the work taken off exchange before the v5 move ({orig[:10]}) "
+            team.notify(zone_coordinator(team, zone if zone in team.zones else "orc"), "NOTE",
+                        f"{wo}: the work taken off exchange before the v5 move ({orig[:10]}) "
                         f"is back in a work order tree, {rec['tree']}, unfinished as it was. Finish it there and land it "
                         f"(codeteam-land land {wo}).")
         print(f"{n} reverted item(s) back as work orders in progress")
