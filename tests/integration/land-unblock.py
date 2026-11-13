@@ -1,63 +1,81 @@
 #!/opt/homebrew/bin/python3 -u
-"""The hook lets the landing tool move base to an adopted commit on landing; a queue entry that can no longer land does not stop the queue; a team's integration test
-folders are not run at landing; the landing check asks for the unit group. A throwaway repo."""
+"""codeteam-land's Git guard and queue storage interfaces.
+Planner and default-group outcomes are covered by tests/unit/land-zone-plan.py.
+"""
+import contextlib
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import pytest
 
 HOME = Path(__file__).resolve().parents[2]
 LAND = str(HOME / "bin" / "codeteam-land")
-ld = importlib.machinery.SourceFileLoader("cl", LAND)
-sp = importlib.util.spec_from_loader("cl", ld)
-cl = importlib.util.module_from_spec(sp)
-sys.modules["cl"] = cl
-ld.exec_module(cl)
-W = Path(tempfile.mkdtemp(prefix="land-unblock-"))
-REPO, ROOT = W / "repo", W / "team"
-fails = 0
-G = "git -c user.email=t@t -c user.name=t"
+SEED = tempfile.TemporaryDirectory(prefix="land-unblock-seed-", dir=HOME)
+SEED_REPO = Path(SEED.name) / "repo"
 
 
-def t(label, cond, detail=""):
-    global fails
-    print(("  PASS " if cond else "  FAIL ") + label + ("" if cond else f"  [{detail}]"))
-    fails += not cond
+def environment(home: Path) -> dict[str, str]:
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
+    env.update(HOME=str(home), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+               GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
+               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t",
+               CODETEAM_SESSION="orc", CODETEAM_QUEUE_DIR=str(home.parent / "build-queue"))
+    return env
 
 
-def sh(cmd, cwd=REPO, check=True):
-    r = subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True)
-    if check and r.returncode:
-        raise SystemExit(f"setup failed: {cmd}\n{r.stdout}{r.stderr}")
-    return r
+def git(repo: Path, *args: str, check: bool = True, env=None) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], cwd=repo, check=check, env=env, capture_output=True, text=True)
 
 
-def land(*args, session="orc"):
-    e = {k: v for k, v in os.environ.items() if not k.startswith("CODETEAM_")}
-    # Keep home-scoped state inside the fixture, including logs from any stray land-check.
-    e["HOME"] = str(W / "home")
-    # That HOME has no .gitconfig, and git refuses even a conflicting merge without a committer identity.
-    for k, v in (("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@t"), ("GIT_COMMITTER_NAME", "t"),
-                 ("GIT_COMMITTER_EMAIL", "t@t")):
-        e.setdefault(k, v)
-    e["CODETEAM_SESSION"] = session
-    return subprocess.run([LAND, str(W / "team.toml"), *args], capture_output=True, text=True, env=e)
+def build_seed(repo: Path) -> None:
+    (repo / "A" / "tests").mkdir(parents=True)
+    (repo / "A" / "x").write_text("1\n")
+    (repo / "A" / "tests" / "t").write_text("1\n")
+    with patch.dict(os.environ, environment(Path(SEED.name) / "seed-home"), clear=True):
+        git(repo, "init", "-q", "-b", "main")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-qm", "initial")
+        git(repo, "checkout", "-q", "-b", "integration")
+        (repo / "A" / "x").write_text("2\n")
+        git(repo, "commit", "-qam", "adopted, no trailer")
+        git(repo, "branch", "landing")
+        git(repo, "checkout", "-q", "main")
 
 
-(REPO / "A" / "tests").mkdir(parents=True)
-(REPO / "A" / "x").write_text("1\n")
-(REPO / "A" / "tests" / "t").write_text("1\n")
-sh(f"git init -q -b main && git add -A && {G} commit -qm init && git branch integration")
-# integration holds a commit made before the hook (adopted at the move), then the hook goes in
-sh(f"git checkout -q integration && echo 2 > A/x && {G} commit -qam 'adopted, no trailer' && git checkout -q main")
-(W / "team.toml").write_text(f'''repo = "{REPO}"
+# An adopted integration commit predates the hook; copies have no installed hook or worktree.
+build_seed(SEED_REPO)
+loader = importlib.machinery.SourceFileLoader("cl_unblock", LAND)
+spec = importlib.util.spec_from_loader(loader.name, loader)
+cl = importlib.util.module_from_spec(spec)
+sys.modules[loader.name] = cl
+with patch.dict(os.environ, environment(Path(SEED.name) / "load-home"), clear=True):
+    loader.exec_module(cl)
+
+
+@contextlib.contextmanager
+def fixture():
+    with tempfile.TemporaryDirectory(prefix="case-", dir=SEED.name) as tmp:
+        root = Path(tmp)
+        repo = root / "repo"
+        shutil.copytree(SEED_REPO, repo)
+        home = root / "home"
+        home.mkdir()
+        team_root = root / "team"
+        manifest = root / "team.toml"
+        manifest.write_text(f'''repo = "{repo}"
 integration = "integration"
-worktree_root = "{ROOT}"
+worktree_root = "{team_root}"
 [[lanes]]
 name = "A"
 path = "A"
@@ -67,43 +85,84 @@ check = ""
 gates = ""
 test = "true"
 skip_tests = ["A/tests/*"]
-notify = "echo {{kind}} {{to}} {{text}} >> {W / 'notify.log'}"
+notify = "echo {{kind}} {{to}} {{text}} >> {root / 'notify.log'}"
 bob_notify = "true"
 ''')
-sh("git branch landing integration")
-land("install-hook")
+        notices = []
+        real_spawn = cl.spawn
 
-print("== the hook and the base branch")
-tip = sh("git rev-parse integration").stdout.strip()
-r = sh(f"CODETEAM_LAND_TOOL=1 git update-ref refs/heads/main {tip}", check=False)
-t("the tool moves base to a commit on landing, past an adopted commit", r.returncode == 0, r.stderr)
-sh(f"git checkout -q --detach && echo 9 > A/x && {G} commit -qam 'not on landing'")
-other = sh("git rev-parse HEAD").stdout.strip()
-r = sh(f"git update-ref refs/heads/main {other}", check=False)
-t("the base branch still refuses a commit that is not on landing", r.returncode != 0 and "only codeteam-land" in r.stderr, r.stderr)
-r = sh(f"git update-ref refs/heads/integration {other}", check=False)
-t("integration still refuses a commit that is not a landing", r.returncode != 0, r.stderr)
-sh("git checkout -q main")
+        def start_notice(*args, **kwargs):
+            child = subprocess.Popen(*args, **kwargs)
+            notices.append(child)
+            return child
 
-print("== a queue entry that can no longer land")
-q = ROOT / "land" / "queue"
-(ROOT / "land" / "wo" / "gone.landed.json").write_text(json.dumps({"wo": "gone", "zone": "A", "tree": str(W / "x")}))
-(q / "0-1-gone.json").write_text(json.dumps({"wos": ["gone"], "queued": "2026-11-09T18:50:00-06:00", "state": "waiting"}))
-(q / "0-2-ghost.json").write_text(json.dumps({"wos": ["ghost"], "queued": "2026-11-09T18:50:00-06:00", "state": "waiting"}))
-r = land("queue-run", "--once")
-t("queue-run does not die on them", r.returncode == 0, r.stdout + r.stderr)
-t("the entry of a landed work order is removed", not (q / "0-1-gone.json").exists())
-t("the entry of an unknown work order is set aside", (ROOT / "land" / "queue-stale" / "0-2-ghost.json").exists())
-time.sleep(1)
-t("and the orchestrator is told", "no record (ghost)" in (W / "notify.log").read_text())
-r = land("land-next", "gone")
-t("land-next refuses a landed work order", r.returncode != 0 and "has landed" in r.stderr, r.stderr)
+        def spawn_notice(cmd, env=None):
+            # Run the real spawn and real shell; retain children so assertions can join, not sleep.
+            with patch.object(cl, "subprocess", SimpleNamespace(Popen=start_notice, DEVNULL=subprocess.DEVNULL)):
+                real_spawn(cmd, env=env)
 
-print("== what the landing check runs")
-team = cl.Team(str(W / "team.toml"))
-(REPO / "A" / "tests" / "live").mkdir()
-steps = cl.zone_tests(team, str(REPO), "A", "land")
-t("a folder in skip_tests is not a landing step; the zone's own folder is", [n for n, _ in steps] == ["tests A (A)"], steps)
-t("the landing check asks for the unit group", cl.team_env(team).get("GROUP") == "unit")
-print(f"\n{'all passed' if not fails else f'{fails} failed'}  ({W})")
-sys.exit(1 if fails else 0)
+        with patch.dict(os.environ, environment(home), clear=True), patch.object(cl, "spawn", spawn_notice):
+            case = SimpleNamespace(root=root, repo=repo, team_root=team_root, manifest=manifest, notices=notices)
+            try:
+                installed = land(case, "install-hook")
+                assert installed.returncode == 0, installed.stdout + installed.stderr
+                yield case
+            finally:
+                for child in notices:
+                    child.wait()
+
+
+def land(case: SimpleNamespace, *args: str, session: str = "orc") -> subprocess.CompletedProcess:
+    stdout, stderr = io.StringIO(), io.StringIO()
+    code = 0
+    with patch.dict(os.environ, {"CODETEAM_SESSION": session}), \
+            contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+        try:
+            cl.main([str(case.manifest), *args])
+        except SystemExit as exc:
+            assert exc.code is None or isinstance(exc.code, int)
+            code = exc.code or 0
+        finally:
+            for child in case.notices:
+                assert child.wait() == 0
+            case.notices.clear()
+    return subprocess.CompletedProcess([LAND, str(case.manifest), *args], code, stdout.getvalue(), stderr.getvalue())
+
+
+def test_git_hook_allows_adopted_base_but_refuses_unrelated_base_and_integration():
+    with fixture() as case:
+        tip = git(case.repo, "rev-parse", "integration").stdout.strip()
+        moved = git(case.repo, "update-ref", "refs/heads/main", tip, check=False,
+                    env=dict(os.environ, CODETEAM_LAND_TOOL="1"))
+        assert moved.returncode == 0, moved.stderr
+        git(case.repo, "checkout", "-q", "--detach")
+        (case.repo / "A" / "x").write_text("9\n")
+        git(case.repo, "commit", "-qam", "not on landing")
+        other = git(case.repo, "rev-parse", "HEAD").stdout.strip()
+        refused = git(case.repo, "update-ref", "refs/heads/main", other, check=False)
+        assert refused.returncode != 0 and "only codeteam-land" in refused.stderr, refused.stderr
+        refused = git(case.repo, "update-ref", "refs/heads/integration", other, check=False)
+        assert refused.returncode != 0, refused.stderr
+
+
+def test_queue_storage_prunes_landed_entry_sets_unknown_aside_and_notifies():
+    with fixture() as case:
+        state = case.team_root / "land"
+        queue = state / "queue"
+        (state / "wo" / "gone.landed.json").write_text(
+            json.dumps({"wo": "gone", "zone": "A", "tree": str(case.root / "x")}))
+        (queue / "0-1-gone.json").write_text(
+            json.dumps({"wos": ["gone"], "queued": "2026-11-09T18:50:00-06:00", "state": "waiting"}))
+        (queue / "0-2-ghost.json").write_text(
+            json.dumps({"wos": ["ghost"], "queued": "2026-11-09T18:50:00-06:00", "state": "waiting"}))
+        result = land(case, "queue-run", "--once")
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert not (queue / "0-1-gone.json").exists()
+        assert (state / "queue-stale" / "0-2-ghost.json").exists()
+        assert "no record (ghost)" in (case.root / "notify.log").read_text()
+        refused = land(case, "land-next", "gone")
+        assert refused.returncode != 0 and "has landed" in refused.stderr, refused.stderr
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

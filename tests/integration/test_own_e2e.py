@@ -7,8 +7,10 @@ Skipped unless CODETEAM_TEST_GROUP=integration."""
 import os
 import shlex
 import signal
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -48,17 +50,37 @@ esac
 """
 
 
+@pytest.fixture(scope="module")
+def seed():
+    with tempfile.TemporaryDirectory(prefix="own-e2e-seed-", dir=HOME) as folder:
+        root = Path(folder) / "seed"
+        (root / "home").mkdir(parents=True)
+        (root / "ssh").write_text(STUB)
+        (root / "ssh").chmod(0o755)
+        yield root
+
+
+@pytest.fixture
+def tmp_path(seed):
+    """Each actual exec/spawn case owns a copy; pytest's outside-team default is unused."""
+    with tempfile.TemporaryDirectory(prefix="case-", dir=seed.parent) as folder:
+        root = Path(folder) / "fixture"
+        shutil.copytree(seed, root)
+        yield root
+
+
 @pytest.fixture
 def stub(tmp_path):
-    path = tmp_path / "ssh"
-    path.write_text(STUB)
-    path.chmod(0o755)
-    return path
+    return tmp_path / "ssh"
 
 
 @pytest.fixture
 def stubenv(stub):
-    return dict(os.environ, PATH=str(stub.parent) + os.pathsep + os.environ.get("PATH", ""))
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CODETEAM_", "HERDR_", "GIT_")) and key != "SSH_AUTH_SOCK"}
+    env.update(HOME=str(stub.parent / "home"), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+               PATH=str(stub.parent) + os.pathsep + os.environ.get("PATH", ""))
+    return env
 
 
 def harness(ssh, *argv, **kw):

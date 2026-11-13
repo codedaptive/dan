@@ -2,14 +2,17 @@
 """The hourly sweep clears build output in a v5.4 work order tree (<worktree_root>/wo/<zone>/<wo>) idle for
 REQUEST_BUILD_IDLE_HOURS, and keeps it in a work order tree in use, while the tree and its branch stay (moot #3885,
 2026-11-11: 66 work order trees held 189 GB and the sweep skipped them). Real git in a temp folder."""
+import contextlib
 import importlib.machinery
 import importlib.util
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 G = ["git", "-c", "user.email=t@t", "-c", "user.name=t"]
@@ -34,15 +37,37 @@ def age(path, seconds):
         os.utime(p, (old, old), follow_symlinks=False)
 
 
-def test_idle_work_order_build_output_goes_and_busy_stays():
+def environment(home: Path) -> dict[str, str]:
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CODETEAM_", "HERDR_", "GIT_")) and key != "SSH_AUTH_SOCK"}
+    env.update(HOME=str(home), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+               GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+    return env
+
+
+SEED = tempfile.TemporaryDirectory(prefix="sweep-builds-seed-", dir=ROOT)
+SEED_ROOT = Path(SEED.name) / "seed"
+(SEED_ROOT / "home").mkdir(parents=True)
+with patch.dict(os.environ, environment(SEED_ROOT / "home"), clear=True):
+    subprocess.run(["git", "init", "-q", "-b", "main", str(SEED_ROOT / "repo")], check=True)
+    old = str(int(time.time() - 5 * 3600))
+    git(SEED_ROOT / "repo", "commit", "-q", "--allow-empty", "-m", "base",
+        env={"GIT_COMMITTER_DATE": old, "GIT_AUTHOR_DATE": old})
     ct = load()
-    with tempfile.TemporaryDirectory() as d:
-        d = Path(d)
+
+
+@contextlib.contextmanager
+def fixture():
+    with tempfile.TemporaryDirectory(prefix="case-", dir=SEED.name) as folder:
+        root = Path(folder) / "fixture"
+        shutil.copytree(SEED_ROOT, root)
+        with patch.dict(os.environ, environment(root / "home"), clear=True):
+            yield root
+
+
+def test_idle_work_order_build_output_goes_and_busy_stays():
+    with fixture() as d:
         repo, root = d / "repo", d / "team"
-        subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
-        old = str(int(time.time() - 5 * 3600))
-        git(repo, "commit", "-q", "--allow-empty", "-m", "base",
-            env={"GIT_COMMITTER_DATE": old, "GIT_AUTHOR_DATE": old})
         trees = {}
         for name in ("idle", "busy"):
             tree = root / "wo" / "A" / name
