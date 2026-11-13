@@ -1,67 +1,82 @@
 #!/opt/homebrew/bin/python3 -u
-"""codeteam-land and codeteam fixes, second set (2026-11-08): land-cancel, wo-retire, one
-toolchain stream, the guard letting git pack refs, team.json's lanes following the manifest. A throwaway repo."""
+"""Landing queue/worktree, Git guard, toolchain stream and persisted lane interfaces."""
+import contextlib
 import hashlib
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
-BIN = Path(__file__).resolve().parents[2] / "bin"
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+BIN = ROOT / "bin"
 LAND = str(BIN / "codeteam-land")
+SEED = tempfile.TemporaryDirectory(prefix="land-fixes-b-seed-", dir=ROOT)
+SEED_REPO = Path(SEED.name) / "repo"
 
 
-def load(name, path):
+def environment(home: Path) -> dict[str, str]:
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
+    env.update(HOME=str(home), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+               GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
+               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t",
+               CODETEAM_SESSION="orc", CODETEAM_QUEUE_DIR=str(home.parent / "build-queue"))
+    return env
+
+
+def git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], cwd=repo, check=check, capture_output=True, text=True)
+
+
+def build_seed(repo: Path) -> None:
+    (repo / "A").mkdir(parents=True)
+    (repo / "A" / "value").write_text("1\n")
+    with patch.dict(os.environ, environment(Path(SEED.name) / "seed-home"), clear=True):
+        git(repo, "init", "-q", "-b", "main")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-qm", "init")
+        git(repo, "branch", "integration")
+        git(repo, "branch", "landing")
+
+
+def load(name: str, path: Path):
     loader = importlib.machinery.SourceFileLoader(name, str(path))
     spec = importlib.util.spec_from_loader(name, loader)
     mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
     loader.exec_module(mod)
     return mod
 
 
-cl = load("cl", LAND)
-W = Path(tempfile.mkdtemp(prefix="land-fixes-b-"))
-REPO, ROOT = W / "repo", W / "team"
-fails = 0
+# Copy only standalone Git history, before hook paths or worktree registrations exist.
+build_seed(SEED_REPO)
+with patch.dict(os.environ, environment(Path(SEED.name) / "load-home"), clear=True):
+    cl = load("cl_fixes_b", BIN / "codeteam-land")
+    ct = load("ct_fixes_b", BIN / "codeteam")
 
 
-def t(label, cond, detail=""):
-    global fails
-    print(("  PASS " if cond else "  FAIL ") + label + ("" if cond else f"  [{detail}]"))
-    fails += not cond
-
-
-def sh(cmd, cwd=REPO, check=True):
-    r = subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True)
-    if check and r.returncode:
-        raise SystemExit(f"setup failed: {cmd}\n{r.stdout}{r.stderr}")
-    return r
-
-
-def land(*args, env=None):
-    e = {k: v for k, v in os.environ.items() if not k.startswith("CODETEAM_")}
-    # Keep home-scoped state inside the fixture, including logs from any stray land-check.
-    e["HOME"] = str(W / "home")
-    # That HOME has no .gitconfig, and git refuses even a conflicting merge without a committer identity.
-    for k, v in (("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@t"), ("GIT_COMMITTER_NAME", "t"),
-                 ("GIT_COMMITTER_EMAIL", "t@t")):
-        e.setdefault(k, v)
-    e.update(env or {})
-    return subprocess.run([LAND, str(W / "team.toml"), *args], capture_output=True, text=True, env=e)
-
-
-REPO.mkdir()
-(REPO / "A").mkdir()
-(REPO / "A" / "value").write_text("1\n")
-sh("git init -q -b main && git add -A && git -c user.email=t@t -c user.name=t commit -qm init && git branch integration && git branch landing")
-(W / "team.toml").write_text(f'''repo = "{REPO}"
+@contextlib.contextmanager
+def fixture():
+    with tempfile.TemporaryDirectory(prefix="case-", dir=SEED.name) as tmp:
+        root = Path(tmp)
+        repo = root / "repo"
+        shutil.copytree(SEED_REPO, repo)
+        home = root / "home"
+        home.mkdir()
+        manifest = root / "team.toml"
+        manifest.write_text(f'''repo = "{repo}"
 integration = "integration"
-worktree_root = "{ROOT}"
+worktree_root = "{root / 'team'}"
 [[lanes]]
 name = "A"
 path = "A"
@@ -69,59 +84,114 @@ path = "A"
 check = ""
 test = "true"
 gates = ""
-notify = "echo {{kind}} {{to}} {{text}} >> {W / 'notify.log'}"
+seed_index = false
+notify = "echo {{kind}} {{to}} {{text}} >> {root / 'notify.log'}"
 bob_notify = "true"
 ''')
-land("install-hook")
-print("== the guard still refuses deleting a guarded branch")
-r = sh("git update-ref -d refs/heads/integration", check=False)
-t("deleting integration is refused", r.returncode != 0 and sh("git rev-parse -q --verify integration",
-                                                                check=False).returncode == 0, (r.returncode, r.stderr, sh("git config --get-regexp hook", check=False).stdout))
+        notices = []
+        real_spawn = cl.spawn
 
-r = sh("git -c x.y=pack-refs update-ref -d refs/heads/integration", check=False)
-t("a deletion with pack-refs in its arguments is still refused", r.returncode != 0, r.stderr)
+        def start_notice(*args, **kwargs):
+            child = subprocess.Popen(*args, **kwargs)
+            notices.append(child)
+            return child
 
-print("== land-cancel and wo-retire")
-tree = Path(land("wo-cut", "A", "w1").stdout.strip())
-(tree / "A" / "value").write_text("2\n")
-sh("git add -A && git -c user.email=t@t -c user.name=l commit -qm w1", cwd=tree)
-land("land", "w1")
-t("wo-retire refuses a queued work order", land("wo-retire", "w1").returncode != 0)
-r = land("land-cancel", "w1", "--reason", "test")
-t("land-cancel takes it out of the queue", r.returncode == 0 and "w1" not in land("queue").stdout, r.stdout + r.stderr)
-time.sleep(1)
-t("its zone is told", "taken out of the landing queue" in (W / "notify.log").read_text())
-(tree / "A" / "new_work.py").write_text("x = 1\n")
-t("wo-retire refuses a tree with an untracked file, without --force", land("wo-retire", "w1").returncode != 0 and
-  (tree / "A" / "new_work.py").exists())
-(tree / "A" / "new_work.py").unlink()
-r = land("wo-retire", "w1")
-t("wo-retire removes the tree and keeps the branch as refs/archive/wo/w1",
-  r.returncode == 0 and not tree.exists() and sh("git rev-parse refs/archive/wo/w1", check=False).returncode == 0,
-  r.stdout + r.stderr)
+        def spawn_notice(cmd, env=None):
+            # Observe real shell children only at the notice boundary, then join instead of sleeping.
+            with patch.object(cl, "subprocess", SimpleNamespace(Popen=start_notice, DEVNULL=subprocess.DEVNULL)):
+                real_spawn(cmd, env=env)
 
-print("== the toolchain fingerprint: one stream, as land-check")
-cmd = "echo out; echo err >&2; echo out2"
-want = hashlib.sha1(subprocess.run(["sh", "-c", f"sh -c '{cmd}' 2>&1"], capture_output=True).stdout).hexdigest()[:16]
-t("toolchain_fp hashes stdout and stderr as one stream", cl.toolchain_fp({"toolchain": [cmd]}) == want)
+        with patch.dict(os.environ, environment(home), clear=True), patch.object(cl, "spawn", spawn_notice):
+            case = SimpleNamespace(root=root, repo=repo, manifest=manifest, notices=notices)
+            try:
+                installed = land(case, "install-hook")
+                assert installed.returncode == 0, installed.stdout + installed.stderr
+                yield case
+            finally:
+                for child in notices:
+                    child.wait()
 
-print("== the guard lets git pack refs, and still refuses a deletion")
-r = sh("git pack-refs --all", check=False)
-t("git pack-refs --all runs with the guard installed", r.returncode == 0, r.stderr)
 
-print("== team.json's lanes follow the manifest at every render")
-ct = load("ct", BIN / "codeteam")
-m = W / "ct.toml"
-m.write_text(f'product = "x"\nrepo = "{REPO}"\nbase = "main"\nworktree_root = "{W / "ctroot"}"\n'
-             '[[lanes]]\nname = "A"\npath = "."\nowns = ["A"]\n')
-ctt = ct.Team(str(m))
-ctt.team_file.parent.mkdir(parents=True, exist_ok=True)
-ctt.team_file.write_text(json.dumps({"product": "x", "lanes": {"A": {"path": ".", "owns": ["src/old"], "job": "",
-                                                                     "test": "", "role": "zone", "guide": ""}}}))
-team_json = json.loads(ctt.team_file.read_text())
-ct.sync_lanes(ctt, team_json)
-t("a lane's stale owns in team.json become the manifest's", json.loads(ctt.team_file.read_text())["lanes"]["A"]["owns"]
-  == ["A"] and team_json["lanes"]["A"]["owns"] == ["A"], ctt.team_file.read_text())
+def land(case: SimpleNamespace, *args: str) -> subprocess.CompletedProcess:
+    stdout, stderr = io.StringIO(), io.StringIO()
+    code = 0
+    with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+        try:
+            cl.main([str(case.manifest), *args])
+        except SystemExit as exc:
+            assert exc.code is None or isinstance(exc.code, int)
+            code = exc.code or 0
+        finally:
+            for child in case.notices:
+                assert child.wait() == 0
+            case.notices.clear()
+    return subprocess.CompletedProcess([LAND, str(case.manifest), *args], code, stdout.getvalue(), stderr.getvalue())
 
-print(f"\n{'all passed' if not fails else f'{fails} failed'}  ({W})")
-sys.exit(1 if fails else 0)
+
+def test_installed_git_guard_refuses_deletion_even_with_pack_refs_in_arguments():
+    with fixture() as case:
+        refused = git(case.repo, "update-ref", "-d", "refs/heads/integration", check=False)
+        assert refused.returncode != 0, refused.stderr
+        assert git(case.repo, "rev-parse", "-q", "--verify", "integration", check=False).returncode == 0
+        refused = git(case.repo, "-c", "x.y=pack-refs", "update-ref", "-d", "refs/heads/integration", check=False)
+        assert refused.returncode != 0, refused.stderr
+
+
+def test_queue_cancellation_notifies_and_retirement_preserves_untracked_work_and_archive():
+    with fixture() as case:
+        cut = land(case, "wo-cut", "A", "w1")
+        assert cut.returncode == 0, cut.stdout + cut.stderr
+        tree = Path(cut.stdout.strip())
+        (tree / "A" / "value").write_text("2\n")
+        git(tree, "add", "-A")
+        git(tree, "-c", "user.name=l", "commit", "-qm", "w1")
+        queued = land(case, "land", "w1")
+        assert queued.returncode == 0, queued.stdout + queued.stderr
+        assert land(case, "wo-retire", "w1").returncode != 0
+        cancelled = land(case, "land-cancel", "w1", "--reason", "test")
+        assert cancelled.returncode == 0, cancelled.stdout + cancelled.stderr
+        assert "w1" not in land(case, "queue").stdout
+        assert "taken out of the landing queue" in (case.root / "notify.log").read_text()
+        untracked = tree / "A" / "new_work.py"
+        untracked.write_text("x = 1\n")
+        assert land(case, "wo-retire", "w1").returncode != 0
+        assert untracked.exists()
+        untracked.unlink()
+        retired = land(case, "wo-retire", "w1")
+        assert retired.returncode == 0, retired.stdout + retired.stderr
+        assert not tree.exists()
+        assert git(case.repo, "rev-parse", "refs/archive/wo/w1", check=False).returncode == 0
+
+
+def test_toolchain_fingerprint_hashes_shell_stdout_and_stderr_as_one_stream():
+    with fixture():
+        cmd = "echo out; echo err >&2; echo out2"
+        want = hashlib.sha1(subprocess.run(["sh", "-c", f"sh -c '{cmd}' 2>&1"],
+                                          capture_output=True).stdout).hexdigest()[:16]
+        assert cl.toolchain_fp({"toolchain": [cmd]}) == want
+
+
+def test_installed_git_guard_allows_pack_refs():
+    with fixture() as case:
+        packed = git(case.repo, "pack-refs", "--all", check=False)
+        assert packed.returncode == 0, packed.stderr
+
+
+def test_manifest_lane_sync_updates_persisted_and_in_memory_ownership():
+    with fixture() as case:
+        manifest = case.root / "ct.toml"
+        manifest.write_text(f'product = "x"\nrepo = "{case.repo}"\nbase = "main"\n'
+                            f'worktree_root = "{case.root / "ctroot"}"\n'
+                            '[[lanes]]\nname = "A"\npath = "."\nowns = ["A"]\n')
+        team = ct.Team(str(manifest))
+        team.team_file.parent.mkdir(parents=True, exist_ok=True)
+        team.team_file.write_text(json.dumps({"product": "x", "lanes": {"A": {
+            "path": ".", "owns": ["src/old"], "job": "", "test": "", "role": "zone", "guide": ""}}}))
+        team_json = json.loads(team.team_file.read_text())
+        ct.sync_lanes(team, team_json)
+        assert json.loads(team.team_file.read_text())["lanes"]["A"]["owns"] == ["A"]
+        assert team_json["lanes"]["A"]["owns"] == ["A"]
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))
