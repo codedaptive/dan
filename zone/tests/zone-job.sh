@@ -9,7 +9,7 @@
 # Runner readiness and check 31's stale-beat signal are event waits, and check 30 synchronizes state reads
 # through a FIFO. A check that expects a job's terminal outcome waits with no budget, or a day for case 32's
 # --wait auto, under a hang guard (ztg).
-# Cases 03, 04, 08-10, 12-16, 22, 26, 29, 30, 32 and 35 are integration group only (D281) and print a skip
+# Cases 01, 03, 04, 08-10, 12-16, 21, 22, 25-32 and 35 are integration group only (D281) and print a skip
 # line otherwise (CODETEAM_TEST_GROUP=integration runs them).
 #  01 submit prints one ticket line; Q/<ticket>.json has the contract's fields (state queued), mode
 #     0600; a runner it finds with a free lock is started.
@@ -62,6 +62,7 @@
 #  34 Time Machine: a submit into an existing Q makes no tmutil call.
 #  35 a done job with answered true: job wait exits 0 and its summary line is "zone-test: PASS (exit 0);
 #     answered from record <record>".
+#  36 wait_seconds converts auto and numeric waits without a runner.
 set -u
 unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES MAKEFILES CODETEAM_ZONE CODETEAM_OWNS DIR \
       GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE CODETEAM_BUILDQ_TICKET CODETEAM_SLOT_HELD
@@ -98,7 +99,7 @@ export GIT_CEILING_DIRECTORIES="$tmp"
 mkdir -p "$tmp/home"
 res="$tmp/results"; mkdir -p "$res"
 FAKE="$tmp/fake-runner.py"
-NUMS="01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35"
+NUMS="01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36"
 # Time Machine guard (zone/docs/TESTING.md): a stub tmutil first on the PATH of every zone-tool call. It appends its argv to $TMUTIL_LOG and
 # exits 0, so no check reaches the real Time Machine. A check that finds the log non-empty has seen a tmutil call.
 P="$tmp/stub:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -344,6 +345,7 @@ launch() {  # $1 the check's number, $2 its function: a repo (a copy of the temp
 }
 
 case_01() {
+  integration_only "submit starts the runner and writes the job file" || return 0
   mkbq never
   runse s zt job submit --class dev --key "one pkg" --scope pkg --timeout 5400 -- true
   eq "submit exit" "$rc" 0
@@ -553,6 +555,7 @@ case_20() {
 }
 
 case_21() {
+  integration_only "a stale runner's fallback" || return 0
   mkbq stale
   ZX="CODETEAM_BUILDQ_START_WAIT=1 CODETEAM_BUILDQ_STALE=1"
   ck "the stale runner is up (it holds the lock)" start_runner
@@ -612,6 +615,7 @@ case_24() {
 }
 
 case_25() {
+  integration_only "the runner's parent is init" || return 0
   mkbq never
   run s zt job submit -- true
   eq "the runner's parent is init" "$(ps -o ppid= -p "$(head -n 1 "$c/pids")" | tr -d ' ')" 1
@@ -632,6 +636,7 @@ case_26() {
 }
 
 case_27() {
+  integration_only "the fallback's started and record_mtime" || return 0
   mkbq stale
   ZX="CODETEAM_BUILDQ_START_WAIT=1 CODETEAM_BUILDQ_STALE=1"
   ck "the stale runner is up" start_runner
@@ -647,6 +652,7 @@ CHECKS
 }
 
 case_28() {
+  integration_only "a beatless runner's fallback" || return 0
   mkbq nobeat
   ZX="CODETEAM_BUILDQ_START_WAIT=1 CODETEAM_BUILDQ_STALE=1"
   ck "the runner is up (state file without a beat)" start_runner
@@ -698,6 +704,7 @@ case_30() {
 }
 
 case_31() {
+  integration_only "job wait on a hung runner" || return 0
   mkbq hold-hang
   ZX="CODETEAM_BUILDQ_START_WAIT=120 CODETEAM_BUILDQ_STALE=30"
   run s zt job submit -- true
@@ -752,6 +759,15 @@ case_35() {
   run w ztg 300 job wait "$tk" --max 0
   eq "job wait on an answered job: exit 0" "$rc" 0
   eq "the summary: answered from its record" "$(lastline "$c/w.out")" "zone-test: PASS (exit 0); answered from record $(jget "$j" record)"
+}
+
+case_36() {
+  ZX=""; eq "no shell limit known: 100" "$(wsec auto)" 100.0
+  ZX="BASH_DEFAULT_TIMEOUT_MS=1800000"; eq "30 minutes less 60 s" "$(wsec auto)" 1740.0
+  ZX="BASH_DEFAULT_TIMEOUT_MS=200000"; eq "200 s less 60 s" "$(wsec auto)" 140.0
+  ZX="BASH_DEFAULT_TIMEOUT_MS=60000"; eq "a short limit: the floor of 30" "$(wsec auto)" 30.0
+  ZX="BASH_DEFAULT_TIMEOUT_MS=soon"; eq "a nonnumeric limit: 100" "$(wsec auto)" 100.0
+  ZX=""; eq "a number is itself" "$(wsec 5)" 5.0
 }
 
 # No auto maintenance: a detached one would write .git/objects/maintenance.lock while launch copies the template.
