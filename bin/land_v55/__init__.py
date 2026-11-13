@@ -24,9 +24,11 @@ recorded, and the zone moves after a publish use zone/<zone>.
 
 Landing. land-change lands an approved squash on integration in the team's integration folder (SPEC v5.5 §8.1, G6)
 and lists what it changed for Nagatha's checks; when integration's recorded position is behind base's (a refused
-publish, then origin moved again), land-change first puts integration on base. land-verdict takes her verdict
-(§8.3, G7): fail puts integration back on base, pass publishes the base (§8.4, G8), tells the zones it reaches and
-moves every zone with a folder onto it (§9). One landing at a time: it waits in LANDING_FILE for its verdict, and both commands hold the queue's lock. A zone's
+publish, then origin moved again), land-change first puts integration on base. A comment-only squash
+(comment_only_squash, §8 step 5) is published by land-change at once, without G7; every other landing waits in
+LANDING_FILE for land-verdict, which takes her verdict (§8.3, G7): fail puts integration back on base, pass publishes
+the base (§8.4, G8). A publish tells the zones it reaches and moves every zone with a folder onto it (§9). One landing
+at a time, and both commands hold the queue's lock. A zone's
 squash out is the library's squash_out, asked in the zone's folder; land-change also holds the zone's ZIT lock while it
 lands.
 
@@ -59,8 +61,8 @@ FILES = (
     "cmd_squash", "approved_commit", "save_approval", "cmd_show", "cmd_approve", "rerecord_approval", "cmd_send_back",
     "sent_back_commit", "cmd_would_merge",
     # landing
-    "integration_folder", "zone_squash", "try_exclusive", "cmd_land_change", "land_under_zit_lock",
-    "integration_onto_base", "check_landing_approval", "refuse_conflicted_landing", "landing_list", "landing_blast",
+    "integration_folder", "zone_squash", "try_exclusive", "comment_only_squash", "cmd_land_change",
+    "land_under_zit_lock", "integration_onto_base", "check_landing_approval", "refuse_conflicted_landing", "landing_list", "landing_blast",
     "cmd_land_verdict",
     "reset_landing", "fail_landing", "publish_landing", "move_zones_onto", "report_moved_zone", "retry_zone_moves",
     "v55_zones", "zone_coordinator", "v54_orc_refusal",

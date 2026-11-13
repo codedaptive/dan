@@ -550,11 +550,11 @@ def _blob(tree, sha: str) -> str | None:
         return None
 
 
-def comment_only(tree, base: str, doc_suffixes: Iterable[str]) -> bool:
-    """Every file changed from base to HEAD (merges included) is a document, or a file in a language with a rule whose
-    text without comments is the same on both sides, with its mode unchanged. An added, deleted or renamed code file,
-    or one the rule cannot read, is code."""
-    raw = git(tree, "diff", "--raw", "-z", "--no-renames", "--no-abbrev", base, "HEAD", check=False)
+def comment_only(tree, base: str, doc_suffixes: Iterable[str], head: str = "HEAD") -> bool:
+    """Every file changed from base to head (HEAD by default; merges included) is a document, or a file in a language
+    with a rule whose text without comments is the same on both sides, with its mode unchanged. An added, deleted or
+    renamed code file, or one the rule cannot read, is code."""
+    raw = git(tree, "diff", "--raw", "-z", "--no-renames", "--no-abbrev", base, head, check=False)
     if raw.returncode:
         return False
     fields = (getattr(raw, "stdout", "") or "").split("\0")

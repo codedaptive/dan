@@ -8,6 +8,10 @@ def cmd_land_change(team, a):
     base's (integration_onto_base). Exit 0 landed (its change list printed), 2 conflicted (the squash
     goes back to its zone), 3 changed since its approval or its zone's ZIT lock is held, 5 refused.
 
+    A landing waits in LANDING_FILE for land-verdict (G7), except a comment-only squash (comment_only_squash, §8
+    step 5): its record says so and it is published at once without G7, with land-verdict pass's exit codes: 3 the
+    publish refused, 1 a publish failure, which leaves the record waiting for `land-verdict <change> pass`.
+
     The first resolve gives only the full change ID, to find the zone whose squash out it is. That zone's ZIT lock is
     then held, taken without waiting, from a second look at the squash and a second resolve of its commit ID through
     the approval check and the land, so no join, squash or rework changes the squash between the commit approved and
@@ -40,6 +44,13 @@ def cmd_land_change(team, a):
         if landing.resolved:
             print(f"union-resolved: {', '.join(landing.resolved)}")
         base = host.recorded_positions(team.dir / host.POSITIONS_FILE)[f"refs/heads/{team.m.get('base', 'main')}"]
-        host.save_record(waiting, {"change_id": change_id, "commit": current, "zone": zone, "position": landing.position,
-                              "base": base, "changed": host.landing_list(team, folder, base, landing.position),
-                              "time": host.now()})
+        # §8 step 2 (the change list) runs for every landing, comment-only or not.
+        rec = {"change_id": change_id, "commit": current, "zone": zone, "position": landing.position, "base": base,
+               "changed": host.landing_list(team, folder, base, landing.position), "time": host.now()}
+        if host.comment_only_squash(team, current):
+            rec["no_build"] = host.no_build_label("comment-only")
+        host.save_record(waiting, rec)
+        if "no_build" in rec:
+            print(rec["no_build"])
+            with host.jj_failures(f"land-change {a.change}"):
+                host.publish_landing(team, a.change, rec, folder, cfg)
