@@ -73,9 +73,9 @@ def sweep_queue(q=None):
     q = Path(q or os.environ.get("CODETEAM_QUEUE_DIR") or HERE.parent / "run" / "queue")
     jobs = []
     for f in q.glob("*.json"):
-        if time.time() - f.stat().st_mtime > 86400:
-            continue
-        try:
+        try:  # the build queue prunes finished jobs' files, so a listed file can be gone by now (D418)
+            if time.time() - f.stat().st_mtime > 86400:
+                continue
             j = json.loads(f.read_text())
         except (OSError, ValueError):
             continue
