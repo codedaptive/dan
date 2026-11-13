@@ -370,47 +370,9 @@ class StageTwoSet(unittest.TestCase):
 
 
 class StoppedLand(unittest.TestCase):
-    """SIGTERM ends a land as an exit, so its finally blocks restore the set's first tree and save every record
-    (Orc-Moot #4053, D382). The checks are faked; the signal is real, sent to this process."""
-
-    def test_sigterm_mid_check_exits_143_after_the_finally_blocks_and_restores_the_handler(self):
-        import signal
-        before, ran = signal.getsignal(signal.SIGTERM), []
-
-        def stopped_mid_check(team_, a, names):
-            try:
-                os.kill(os.getpid(), signal.SIGTERM)
-                cl.time.sleep(5)
-            finally:
-                ran.append("finally")
-
-        args = SimpleNamespace(wo="one", with_=["two"], untested=False)
-        with patch.object(cl, "check_and_queue", side_effect=stopped_mid_check), \
-                redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as ex:
-            cl.cmd_land(team(), args)
-        self.assertEqual((ex.exception.code, ran), (143, ["finally"]))
-        self.assertIn("stopped (SIGTERM)", err.getvalue())
-        self.assertIs(signal.getsignal(signal.SIGTERM), before)
-
-    def test_sighup_mid_check_exits_129_after_the_finally_blocks_and_restores_the_handler(self):
-        # Orc-Tessera #4090, D394: a land whose session goes away may get SIGHUP; it restores the tree as on SIGTERM.
-        import signal
-        before, ran = signal.getsignal(signal.SIGHUP), []
-
-        def stopped_mid_check(team_, a, names):
-            try:
-                os.kill(os.getpid(), signal.SIGHUP)
-                cl.time.sleep(5)
-            finally:
-                ran.append("finally")
-
-        args = SimpleNamespace(wo="one", with_=["two"], untested=False)
-        with patch.object(cl, "check_and_queue", side_effect=stopped_mid_check), \
-                redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as ex:
-            cl.cmd_land(team(), args)
-        self.assertEqual((ex.exception.code, ran), (129, ["finally"]))
-        self.assertIn("stopped (SIGHUP)", err.getvalue())
-        self.assertIs(signal.getsignal(signal.SIGHUP), before)
+    """A land a live land of the same team holds is refused before any check, and an interrupted concurrent run
+    stops its running steps. The two cases that send this process a real SIGTERM or SIGHUP are integration
+    tests (rule 11): tests/integration/land-stopped-by-signal.py."""
 
     def test_a_land_of_a_member_a_live_land_holds_is_refused_before_any_check(self):
         # Orc-Tessera #4090, D394: the second land read the live set's merge in the tree; now it never reaches it.
