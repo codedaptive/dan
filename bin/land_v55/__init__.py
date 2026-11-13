@@ -11,15 +11,16 @@ Folders. Every jj call goes through share/codeteam_jj.py with the team's config 
 or writes a user's own config (S-4 in team/settled.md; SPEC v5.5 §11; R-27: never `jj config set`). The jj-config
 command writes that file and prints its path, with no jj call. The tool's internal cuts (revert, docs stamps,
 migration) stay git worktrees through wo_cut_git, landed by the git landing; the seat commands below (join, zit,
-squash, show, approve, would-merge) do the request's and the zone's steps in jj, and
+squash, show, approve, send-back, would-merge) do the request's and the zone's steps in jj, and
 land-change and land-verdict land, publish and move the zones in jj.
 
 Seat commands. The request lead joins (SPEC v5.5 §5.2-5.3); the zone coordinator runs the zone's ZITs (§6) and
-squashes (§7.1); Kong reads, approves and trial-merges a squash (§7.3-7.4, settled S-3). Each command writes the team's
-jj config first (S-4) and gives its path to the library's jj calls (zit_lock takes none). The library keys a zone's ZIT
-lock and its S-2 squash record by the zone string it is given, so zit and squash, which name a zone, give it as its
-bookmark zone/<zone>, as wo-cut records it; land-change keys the ZIT lock and squash out of the zone it finds from the
-change the same way, join passes the bookmark wo-cut recorded, and the zone moves after a publish use zone/<zone>.
+squashes (§7.1); Kong reads, approves and trial-merges a squash, or sends its findings back to the zone (§7.3-7.4,
+settled S-3). Each command writes the team's jj config first (S-4) and gives its path to the library's jj calls
+(zit_lock takes none). The library keys a zone's ZIT lock and its S-2 squash record by the zone string it is given,
+so zit and squash, which name a zone, give it as its bookmark zone/<zone>, as wo-cut records it; land-change keys
+the ZIT lock and squash out of the zone it finds from the change the same way, join passes the bookmark wo-cut
+recorded, and the zone moves after a publish use zone/<zone>.
 
 Landing. land-change lands an approved squash on integration in the team's integration folder (SPEC v5.5 §8.1, G6)
 and lists what it changed for Nagatha's checks; land-verdict takes her verdict (§8.3, G7): fail puts integration back
@@ -54,8 +55,8 @@ FILES = (
     "wo_cut_folder", "refuse_request_folder", "in_sparse", "cmd_folder_remove", "uncommitted", "retire_request",
     # seat commands
     "require_v55", "jj_failures", "existing_zone_folder", "cmd_join", "cmd_zit", "zit_passes", "remove_joined",
-    "cmd_squash", "approved_commit", "save_approval", "cmd_show", "cmd_approve", "rerecord_approval",
-    "cmd_would_merge",
+    "cmd_squash", "approved_commit", "save_approval", "cmd_show", "cmd_approve", "rerecord_approval", "cmd_send_back",
+    "sent_back_commit", "cmd_would_merge",
     # landing
     "integration_folder", "zone_squash", "try_exclusive", "cmd_land_change", "land_under_zit_lock",
     "check_landing_approval", "refuse_conflicted_landing", "landing_list", "landing_blast", "cmd_land_verdict",
