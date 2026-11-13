@@ -15,8 +15,8 @@ Two rules, unchanged.
 **A zone never receives work that has not landed.** The only way work reaches another zone is through integration.
 **Nothing counts as tested unless the landing tool tested it.** A lead's own test runs are for the lead.
 
-Program: `bin/codeteam-land <manifest> <command>`. Tests, at their paths since D321: `tests/integration/land-flow.py`, `land-alpha.py`, `land-migrate.py`,
-`land-lab.py`, `land-docs.py`, `land-fixes.py`, `land-fixes-b.py`, `land-fixes-c.py`, `land-contracts.py`, `land-env.py`, `review-after-landing.py`, `land-unblock.py`; `tests/unit/land-fixes-d.py`, `land-reach-direct.py`; `tests/zone-tool-guards.sh`, `zone/tests/zone-test-group.sh`. `land-base-red.py` and `land-unfinished.py` were removed with the code they tested (D315). Operational record: `docs/design/v5-team-moves.md`.
+Program: `bin/codeteam-land <manifest> <command>`. Tests, at their paths since D321: `tests/integration/land-alpha.py`, `land-migrate.py`,
+`land-lab.py`, `land-fixes.py`, `land-fixes-b.py`, `land-fixes-c.py`, `land-contracts.py`, `land-env.py`, `land-unblock.py`; `tests/validation/land-alpha.py`, `land-lab.py`, `land-docs.py`, `review-after-landing.py`; `tests/unit/land-fixes-d.py`, `land-reach-direct.py`; `tests/zone-tool-guards.sh`, `zone/tests/zone-test-group.sh`. `land-base-red.py` and `land-unfinished.py` were removed with the code they tested (D315). Operational record: `docs/design/v5-team-moves.md`.
 
 ## 1. Team kinds
 
