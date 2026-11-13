@@ -49,8 +49,9 @@ def cmd_land_change(team, a):
                "changed": host.landing_list(team, folder, base, landing.position), "time": host.now()}
         if host.comment_only_squash(team, current):
             rec["no_build"] = host.no_build_label("comment-only")
-        host.save_record(waiting, rec)
-        if "no_build" in rec:
+            host.save_record(waiting, rec)
             print(rec["no_build"])
             with host.jj_failures(f"land-change {a.change}"):
                 host.publish_landing(team, a.change, rec, folder, cfg)
+        else:
+            host.save_record(waiting, rec)
