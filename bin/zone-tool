@@ -848,12 +848,13 @@ def _is_py_test(name):
 
 # The repo's unit, integration and validation test folders and the group each belongs to: the defaults of a
 # manifest's [land] unit_tests, integration_tests and validation_tests, which no team overrides. The landing tool
-# (bin/codeteam-land repo_test_steps) runs every .py and .sh file directly inside one, a .py that is not a pytest file
-# by name as a plain script: tests/unit in Stage 2's unit step, tests/integration in its integration step and
-# tests/validation in Stage 6's validate-suite. test-one runs them the same way, so a lane's receipt covers what the
-# landing tool will run (Orc-Codeteam-jj #4048, D378: codeteam's land-*.py scripts were skipped as "not a test by
-# name", and the lane's record said PASS with none of them run; #4069, D386: a validation script ran under pytest,
-# whose INTERNALERROR on its sys.exit(0) recorded FAIL).
+# (bin/codeteam-land repo_test_steps) runs every .py and .sh file directly inside one, except conftest.py and
+# __init__.py (REPO_TEST_NOT_SCRIPTS), a .py that is not a pytest file by name as a plain script: tests/unit in
+# Stage 2's unit step, tests/integration in its integration step and tests/validation in Stage 6's validate-suite.
+# test-one runs them the same way, so a lane's receipt covers what the landing tool will run (Orc-Codeteam-jj #4048,
+# D378: codeteam's land-*.py scripts were skipped as "not a test by name", and the lane's record said PASS with none
+# of them run; #4069, D386: a validation script ran under pytest, whose INTERNALERROR on its sys.exit(0) recorded
+# FAIL; #4074: the exception for conftest.py and __init__.py).
 REPO_TEST_FOLDERS = {"tests/unit": "unit", "tests/integration": "integration", "tests/validation": "validation"}
 REPO_TEST_NOT_SCRIPTS = ("conftest.py", "__init__.py")
 
