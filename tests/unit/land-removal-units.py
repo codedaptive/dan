@@ -93,7 +93,7 @@ def test_public_api_and_security_changes_queue_for_review() -> None:
         (directory / "reviews").mkdir()
         rec = {"wo": "api", "zone": "orc", "tree": "tree"}
         team = SimpleNamespace(dir=directory, repo=Path("repo"), integration="integration", landing="landing", m={"assistants": [{"name": "Perkins"}]}, cfg={}, manifest=Path("team.toml"), wo=lambda wo: rec,
-                               zones={}, c=lambda key, default: ["A/auth/*"] if key == "security_paths" else default, save_wo=Mock(), notify=Mock())
+                               zones={}, c=lambda key, default: ["A/auth/*"] if key == "security_paths" else default, save_wo=Mock(), notify=Mock(), v55=False)
         with contextlib.ExitStack() as stack:
             collaborators = {"entry_path": None, "check_work_order": ["A/auth/store.rs"], "current_units": True,
                              "changed_files": ["A/auth/store.rs"], "reach": ["A", "B"],
@@ -229,7 +229,7 @@ def test_landing_consumes_entry_before_failed_cleanup_and_finishes() -> None:
         record_path = directory / "work.json"
         record_path.write_text("{}")
         rec = {"wo": "work", "zone": "A", "tree": "tree", "branch": "wo/A/work"}
-        team = SimpleNamespace(repo=Path("repo"), dir=directory, integration="integration", landing="landing", lab=False, zones={"A": ["A"]},
+        team = SimpleNamespace(repo=Path("repo"), dir=directory, integration="integration", landing="landing", lab=False, zones={"A": ["A"]}, v55=False,
                                wo=lambda wo: rec, wo_file=lambda wo: record_path, save_wo=Mock(), log=Mock(),
                                c=lambda key, default: default)
         calls = []

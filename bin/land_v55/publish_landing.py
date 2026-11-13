@@ -28,9 +28,9 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path)
                         f"{rec['change_id']} from zone/{rec['zone']} is on {base} at {target}: it changes your code or "
                         f"code you call: {', '.join(rec['changed'])}")
     try:
-        host.move_zones_onto(team, base, list(team.zones), cfg)
+        host.move_zones_onto(team, base, host.v55_zones(team), cfg)
     except (host.codeteam_jj.JjError, ValueError, OSError) as e:
         host.save_record(team.dir / host.MOVES_FILE,
-                    {z: "failed-after-publish" for z in team.zones if (team.root / "zwt" / z).is_dir()})
+                    {z: "failed-after-publish" for z in host.v55_zones(team) if (team.root / "zwt" / z).is_dir()})
         host.die(f"land-verdict {change}: moves after the publish failed: {e}; every zone is retried at the next queue-run "
             "pass", 1)

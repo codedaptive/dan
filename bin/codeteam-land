@@ -1088,6 +1088,9 @@ def checked_members(team: Team, names: list[str]) -> list[tuple[dict, bool]]:
     records = [team.wo(wo) for wo in names]
     for rec in records:                 # every member, before any is checked or merged
         refuse_request_folder(rec, "land checks and queues git work order trees only")
+    refusal = v54_orc_refusal(team, names)
+    if refusal:
+        die(refusal)
     stage2 = []
     for rec in records:
         rec["stage2"] = stage2
@@ -2507,6 +2510,11 @@ def land_entry(team: Team, p: Path) -> int:
         return REFUSED
     members = entry_members(entry)
     recs = {wo: team.wo(wo) for wo, _ in members}
+    refusal = v54_orc_refusal(team, [wo for wo, _ in members])
+    if refusal:                         # set aside, so advance_queue does not pick the entry again
+        set_aside_entry(team, p)
+        print(refusal, file=sys.stderr)
+        return REFUSED
     holders = integration_holders(team)
     if holders and (not team.lab or any(Path(h).resolve() != team.repo for h in holders)):
         die(f"landing or integration is checked out in {', '.join(holders)}; only the landing tool moves them")
@@ -5034,6 +5042,8 @@ def cmd_migrate(team, a):
             zone = lane if lane in team.zones else "orc"
             wo_cut_git(team, zone, wo)
             rec = team.wo(wo)
+            rec["migrated"] = "v2 lane"
+            team.save_wo(rec)
             r = git(rec["tree"], "merge", "--no-edit", "-q", f"{prefix}{lane}", check=False)
             if r.returncode:
                 bad.append(f"{wo}: conflicts in {', '.join(out(rec['tree'], 'diff', '--name-only', '--diff-filter=U').split())}")
@@ -5064,6 +5074,8 @@ def cmd_migrate(team, a):
                 continue
             wo_cut_git(team, zone if zone in team.zones else "orc", wo, staff_as_orc=True)
             rec = team.wo(wo)
+            rec["migrated"] = "v2 reland"
+            team.save_wo(rec)
             env = dict(os.environ, GIT_AUTHOR_NAME="codeteam-land", GIT_COMMITTER_NAME="codeteam-land",
                        GIT_AUTHOR_EMAIL="codeteam@local", GIT_COMMITTER_EMAIL="codeteam@local")
             r = git(rec["tree"], "revert", "--no-edit", sha, check=False, env=env)

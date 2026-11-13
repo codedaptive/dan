@@ -9,7 +9,7 @@ def report_moved_zone(team: Team, key: str, move: codeteam_jj.ZoneMove, base: st
     nothing."""
     if move.squash == "conflicted" or move.conflicts:
         where = "; ".join(f"{commit} {', '.join(paths)}" for commit, paths in move.conflicts.items()) or move.squash_commit
-        team.notify(f"Coord-{key.removeprefix('zone/')}", "REQUEST",
+        team.notify(host.zone_coordinator(team, key.removeprefix("zone/")), "REQUEST",
                     f"{key} has conflicts after the move onto {base}: {where}")
     if move.squash == "unchanged":
         host.save_approval(team, change_id, move.squash_commit, "re-record", host.approved_commit(team, change_id))
