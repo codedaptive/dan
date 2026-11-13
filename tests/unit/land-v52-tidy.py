@@ -134,6 +134,52 @@ def test_stage_admission_creates_and_removes_record():
         assert not files[0].exists()
 
 
+def holder_row(stages, pid, team_key, wos, name="hold"):
+    stages.mkdir(parents=True, exist_ok=True)
+    (stages / f"{name}.json").write_text(json.dumps({"stage": "Stage 2", "name": f"check of {', '.join(wos)}",
+                                                     "pid": pid, "started": "06:10", "team": team_key, "wos": wos}))
+
+
+def test_stage_admission_refuses_a_work_order_a_live_land_of_the_team_holds():
+    # Orc-Tessera #4090, D394: a second land of w2, the --with member of a live land mid Stage 2, read the set's merge
+    # in the tree and was refused for the other member's files; it is refused by name, before any record is read.
+    with tempfile.TemporaryDirectory() as tmp:
+        qdir = Path(tmp) / "queue"
+        stages = qdir.parent / "restart" / "stages"
+        holder_row(stages, os.getppid(), "/t.toml", ["w1", "w2"])
+        err = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(err), cl.stage_admit("Stage 2", "check of w2", qdir=qdir,
+                                                                  holds=("/t.toml", ["w2"])):
+                raise AssertionError("admitted while a live land holds w2")
+        except SystemExit as exc:
+            assert exc.code == cl.REFUSED
+        assert err.getvalue().startswith(f"w2: a land of it is already running (pid {os.getppid()}, Stage 2 check of "
+                                         "w1, w2, since 06:10)"), err.getvalue()
+        assert f"kill -TERM {os.getppid()}" in err.getvalue()
+        assert [p.name for p in stages.glob("*.json")] == ["hold.json"]
+
+
+def test_stage_admission_admits_beside_another_teams_land_or_other_work_orders_and_records_its_own():
+    with tempfile.TemporaryDirectory() as tmp:
+        qdir = Path(tmp) / "queue"
+        stages = qdir.parent / "restart" / "stages"
+        holder_row(stages, os.getppid(), "/other.toml", ["w2"], "other-team")
+        holder_row(stages, os.getppid(), "/t.toml", ["w9"], "other-wo")
+        with cl.stage_admit("Stage 2", "check of w2", qdir=qdir, holds=("/t.toml", ["w2"])):
+            mine = [json.loads(p.read_text()) for p in stages.glob("*.json") if p.stem.startswith(f"{os.getpid()}-")]
+            assert [(r["team"], r["wos"]) for r in mine] == [("/t.toml", ["w2"])]
+
+
+def test_stage_holders_skips_a_dead_holder_and_its_own_process():
+    with tempfile.TemporaryDirectory() as tmp:
+        rdir = Path(tmp) / "restart"
+        holder_row(rdir / "stages", 10, "/t.toml", ["w1"], "dead")
+        holder_row(rdir / "stages", os.getpid(), "/t.toml", ["w1"], "own")
+        holder_row(rdir / "stages", 12, "/t.toml", ["w1"], "live")
+        assert [r["pid"] for r in cl.stage_holders(rdir, "/t.toml", ["w1"], alive=lambda pid: pid != 10)] == [12]
+
+
 def test_stage_admission_refuses_marker():
     with tempfile.TemporaryDirectory() as tmp:
         qdir = Path(tmp) / "queue"
