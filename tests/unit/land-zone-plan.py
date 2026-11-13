@@ -1,7 +1,8 @@
 #!/opt/homebrew/bin/python3 -u
-"""Check landing zone test planning and its default test group."""
+"""Check landing zone test planning and environment settings."""
 import importlib.machinery
 import importlib.util
+import os
 import subprocess
 import sys
 import tempfile
@@ -57,6 +58,34 @@ def test_landing_environment_defaults_to_unit_group():
         team = TeamStub(root, [], {}, {}, {"TMPDIR": str(root)})
         with patch.object(cl.subprocess, "run", side_effect=AssertionError("unexpected subprocess")):
             assert cl.team_env(team).get("GROUP") == "unit"
+
+
+def test_team_environment_expands_root_home_and_tilde():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        home = root / "home"
+        home.mkdir()
+        team = TeamStub(root / "team", [], {}, {},
+                        {"A": "{root}/moot/current", "B": "{home}/x", "C": "~/y", "TMPDIR": str(root)})
+        with patch.dict(os.environ, {"HOME": str(home)}), \
+                patch.object(cl.subprocess, "run", side_effect=AssertionError("unexpected subprocess")):
+            env = cl.team_env(team)
+        assert env["A"] == f"{team.root}/moot/current"
+        assert env["B"] == f"{team.root}/team/x"
+        assert env["C"] == str(home / "y")
+
+
+def test_an_owned_folder_with_no_package_is_a_wall_not_a_test_root():
+    with tempfile.TemporaryDirectory() as tmp:
+        tree = Path(tmp)
+        (tree / "apps" / "moot-mgr").mkdir(parents=True)
+        (tree / "docs" / "specs" / "moot-mgr").mkdir(parents=True)
+        (tree / "libs" / "SQLCipher").mkdir(parents=True)
+        (tree / "libs" / "SQLCipher" / "Package.swift").write_text("")
+        team = TeamStub(tree, [{"name": "moot-mgr", "path": "apps/moot-mgr",
+                                "owns": ["docs/specs/moot-mgr", "libs/SQLCipher"]}],
+                        {"moot-mgr": ["apps/moot-mgr", "docs/specs/moot-mgr", "libs/SQLCipher"]}, {})
+        assert cl.test_folders(team, tree, "moot-mgr", "unit") == ["apps/moot-mgr", "libs/SQLCipher"]
 
 
 if __name__ == "__main__":
