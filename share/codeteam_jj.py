@@ -672,12 +672,18 @@ def _toml_string(value):
     return '"' + re.sub(r"[\x00-\x1f\x7f]", lambda m: f"\\u{ord(m.group()):04x}", escaped) + '"'
 
 
-def write_config(path, *, user_name, user_email, auto_track=()) -> bool:
-    """Write the team's jj config at path; return False if it already held this text.
+def _revset_string(value):
+    escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+    return '"' + re.sub(r"[\x00-\x1f\x7f]", lambda m: f"\\x{ord(m.group()):02x}", escaped) + '"'
+
+
+def config_text(*, user_name, user_email, base_bookmark, auto_track=()) -> str:
+    """Return the team's jj config text; the base bookmark is the one branch head kept immutable besides trunk and tags.
 
     The [ui] editor line makes describe or commit without -m fail with a codeteam message instead of opening an editor.
     """
-    path = Path(path)
+    if not base_bookmark:
+        raise ValueError("a base bookmark is required")
     lines = ["[user]", f"name = {_toml_string(user_name)}", f"email = {_toml_string(user_email)}", "",
              "[snapshot]", "auto-update-stale = true"]
     if auto_track:
@@ -686,9 +692,21 @@ def write_config(path, *, user_name, user_email, auto_track=()) -> bool:
     # Without it an agent's jj describe/commit without -m waits on an editor nobody sees. A TOML string because
     # jj 0.47.1 refuses a bare false; jj splits it with shell quoting (checked on real jj 0.47.1).
     lines += ["", "[ui]", "editor = \"sh -c 'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1'\""]
+    # jj 0.47.1's default immutable_heads() includes untracked_remote_bookmarks(), so a plain git push of a zone or
+    # integration bookmark would freeze its commits; this keeps only trunk, tags and the base bookmark immutable.
+    # bookmarks(exact:...) because bookmarks("x") is a glob in 0.47.1, and a bare name errors while the bookmark
+    # does not exist yet, which would fail the alias; bookmarks(exact:) of a missing name is empty.
+    alias = "present(trunk()) | tags() | bookmarks(exact:" + _revset_string(base_bookmark) + ")"
+    lines += ["", "[revset-aliases]", f'"immutable_heads()" = {_toml_string(alias)}']
     lines += ["", "[merge-tools.union]", 'program = "sh"', _UNION_MERGE_ARGS,
               "merge-tool-edits-conflict-markers = false", ""]
-    text = "\n".join(lines)
+    return "\n".join(lines)
+
+
+def write_config(path, *, user_name, user_email, base_bookmark, auto_track=()) -> bool:
+    """Write config_text's text to path atomically; return False if the file already held this text."""
+    path = Path(path)
+    text = config_text(user_name=user_name, user_email=user_email, base_bookmark=base_bookmark, auto_track=auto_track)
     if path.is_file() and path.read_text() == text:
         return False
     fd, temp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")

@@ -134,7 +134,7 @@ def sandbox(monkeypatch):
             monkeypatch.setenv("LC_ALL", "C")
             assert jj_folders.write_config(
                 box.config, user_name='Integration "JJ" Tester',
-                user_email="jj-integration@example.invalid",
+                user_email="jj-integration@example.invalid", base_bookmark="main",
             ) is True
             box.git("init", "--bare", "-b", "main", str(box.remote), cwd=box.root)
             box.git("init", "-b", "main", str(box.repo), cwd=box.root)
@@ -194,7 +194,7 @@ def test_write_config_is_consumed_by_real_jj_and_controls_snapshot_tracking(sand
     box = sandbox
     options = dict(
         user_name='Integration "JJ" Tester', user_email="jj-integration@example.invalid",
-        auto_track=("zone/src/**", "zone/deps/**", "Makefile"),
+        base_bookmark="main", auto_track=("zone/src/**", "zone/deps/**", "Makefile"),
     )
     assert jj_folders.write_config(box.config, **options) is True
     original = box.config.read_bytes()
@@ -207,6 +207,7 @@ def test_write_config_is_consumed_by_real_jj_and_controls_snapshot_tracking(sand
     assert box.jj("config", "get", "user.name") == 'Integration "JJ" Tester'
     assert box.jj("config", "get", "user.email") == "jj-integration@example.invalid"
     assert box.jj("config", "get", "snapshot.auto-update-stale") == "true"
+    assert box.jj("config", "get", 'revset-aliases."immutable_heads()"') == 'present(trunk()) | tags() | bookmarks(exact:"main")'
     assert box.jj("config", "get", "merge-tools.union.program") == "sh"
 
     (box.repo / "zone/src/new.py").write_text("NEW = 'tracked'\n")
