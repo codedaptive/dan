@@ -194,7 +194,8 @@ def test_request_folder_uses_explicit_paths_and_zone_folder_as_cwd():
         commands = [(argv, cwd) for argv, cwd, _, _ in calls]
         assert ([JJ, *NO_EDITOR, "workspace", "add", str(tree), "--name", "rwt-w", "-r", "zone/app",
                  "--sparse-patterns", "empty"], str(zone)) in commands
-        assert ([JJ, *NO_EDITOR, "sparse", "set", "--add", "app/a.txt", "--add", "README.md"], str(tree)) in commands
+        assert ([JJ, *NO_EDITOR, "sparse", "set", "--add", "app/a.txt", "--add", "README.md", "--add", "lib"],
+                str(tree)) in commands
 
 
 def test_request_record_has_folder_fields_and_no_git_branch():
