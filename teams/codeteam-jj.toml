@@ -29,7 +29,10 @@ branch_allow = ["unit/*"]
 # Every push-up, squash and promote: v2's unit tests, v1 still parses, and each zone/tests/*.sh once (R-4; about 1-4 min, more under load).
 gate = "/opt/homebrew/bin/python3 -m pytest -q v2/tests && /opt/homebrew/bin/python3 -m py_compile bin/codeteam && for f in zone/tests/*.sh; do bash \"$f\" || exit 1; done"
 # Paths only the orchestrator changes: the guard and push-up refuse them to every lane (Bob, Q-6, 2026-11-02; S-8).
-orchestrator_owns = ["teams", "mcp.json", "windows.toml"]
+# Bob, 2026-11-12 (V55-13, creator #887): tests/integration is Nagatha's (integration tests are hers) and
+# tests/validation the orchestrator's (validation is the repo orchestrator's). The guard walls only lanes, so this
+# list is what keeps cli and zone out of both; Nagatha and the orchestrator pass through it.
+orchestrator_owns = ["teams", "mcp.json", "windows.toml", "tests/integration", "tests/validation"]
 
 # Codeteam side. The orchestrator owns what no lane does: teams/ (the live manifests; changed only with Bob's
 # go-ahead), mcp.json, windows.toml and the root files.
@@ -46,11 +49,12 @@ path = "."
 # A walled lane is refused whatever another lane's owns names, so "tests" here would wall zone out of them.
 owns = ["bin/codeteam", "roles", "tests/run.sh", "tests/runtime", "tests/name_of.py", "tests/r2_recipients.py",
         "tests/zone-tool-scope.sh", "docs", "README.md", "MANUAL-zones.md", "bin/codeteam-type-all",
-        # v5.5 (Bob, 2026-11-11, V55-5 (a)): the landing tool and every jj seat command (folder, join, squash, show)
-        "bin/codeteam-land", "tests/unit/land-*.py", "tests/integration/land-*.py",
+        # v5.5 (Bob, 2026-11-11, V55-5 (a)): the landing tool and every jj seat command (folder, join, squash, show),
+        # and its unit tests; its integration tests are Nagatha's (Bob, 2026-11-12, V55-13)
+        "bin/codeteam-land", "tests/unit/land-*.py",
         # v5.5 code in small files of its own, out of bin/codeteam-land (Bob, 2026-11-11, creator #382)
         "bin/land_v55"]
-job = "CLI: bin/codeteam, bin/codeteam-type-all, the role templates in roles/, its shell tests and the docs; and bin/codeteam-land with its tests, where v5.5's landing and every jj seat command (folder, join, squash, show) live (Bob, 2026-11-11, V55-5)."
+job = "CLI: bin/codeteam, bin/codeteam-type-all, the role templates in roles/, its shell tests and the docs; and bin/codeteam-land with its unit tests, where v5.5's landing and every jj seat command (folder, join, squash, show) live (Bob, 2026-11-11, V55-5)."
 
 [[lanes]]
 name = "zone"
