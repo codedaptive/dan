@@ -856,15 +856,29 @@ def test_units(team: Team, rec: dict, zone: str | None = None) -> None:
 
 
 def stage2_record(results: list[dict]) -> list[dict]:
-    """A step stopped by a full disk is recorded as "disk", not "fail" (Orc-Moot #4108, D402)."""
-    return [{"step": result["name"], "result": "disk" if result.get("no_space") else result["outcome"].lower(),
+    """A step the machine stopped is recorded by what stopped it, "disk" or "cache", not "fail" (Orc-Moot #4108 and
+    #4125, D402 and D406)."""
+    return [{"step": result["name"], "result": result.get("stopped_by") or result["outcome"].lower(),
              "seconds": round(result["seconds"], 1)} for result in results]
+
+
+# What Stage 2 prints for each infrastructure stop, after the steps it names (stage2_steps, D402 and D406).
+STOP_NOTICES = {
+    "disk": ("DISK: {steps} stopped on a full disk (No space left on device): the machine, not the work order, and "
+             "not a test failure. Nothing was queued and there is nothing to fix. Run land again once `df -h` shows "
+             "space (Time Machine's hourly snapshot holds deleted files from :00 until its backup ends); if it fails "
+             "the same way with space free, it is a test failure."),
+    "cache": ("CACHE: {steps} stopped on an error in the machine's shared Swift compile cache: "
+              "the machine, not the work order, and not a test failure. Nothing was queued and there is nothing to "
+              "fix. Run land again; if it fails the same way twice, tell Orc-Codeteam."),
+}
 
 
 def stage2_steps(team: Team, rec: dict, steps: list[tuple[str, str]], group: str, *, concurrent: bool = True) -> bool:
     """Persist the batch in submission order, including failures, before returning its gate result. Committed files
-    the batch changed are restored as committed (restore_build_changes). A step whose output reports a full disk is
-    named as an infrastructure stop; the land still exits 3, as SPEC v5.4 Stage 2 step 7 says (D402)."""
+    the batch changed are restored as committed (restore_build_changes). A step whose output reports a full disk or
+    a compile cache error is named as an infrastructure stop; the land still exits 3, as SPEC v5.4 Stage 2 step 7
+    says (D402, D406)."""
     results = []
     before = changed_tracked(rec["tree"])
     ok, lines = run_steps(rec["tree"], steps, team_env(team, group), concurrent=concurrent, on_result=results.append)
@@ -873,12 +887,10 @@ def stage2_steps(team: Team, rec: dict, steps: list[tuple[str, str]], group: str
     rec.setdefault("stage2", []).extend(stage2_record(results))
     team.save_wo(rec)
     print("\n".join(lines))
-    full = [result["name"] for result in results if result.get("no_space")]
-    if full:
-        print(f"DISK: {', '.join(full)} stopped on a full disk (No space left on device): the machine, not the work "
-              "order, and not a test failure. Nothing was queued and there is nothing to fix. Run land again once "
-              "`df -h` shows space (Time Machine's hourly snapshot holds deleted files from :00 until its backup ends); "
-              "if it fails the same way with space free, it is a test failure.", flush=True)
+    for kind, notice in STOP_NOTICES.items():
+        stopped = [result["name"] for result in results if result.get("stopped_by") == kind]
+        if stopped:
+            print(notice.format(steps=", ".join(stopped)), flush=True)
     restore_build_changes(rec, before)
     return ok
 
@@ -1383,15 +1395,22 @@ def records_pass(text):
     return True
 
 
-# How each tool says the disk is full: the C library's words (git, the shell, Swift), Python's [Errno 28], Rust's
-# (os error 28) and the errno's name (Orc-Moot #4108, D402).
-NO_SPACE = re.compile(r"No space left on device|\[Errno 28\]|\(os error 28\)|\bENOSPC\b")
+# What stops a step that is the machine, not its tests, in the order they are judged: a full disk, as each tool
+# says it (the C library's words for git, the shell and Swift, Python's [Errno 28], Rust's (os error 28), the
+# errno's name; Orc-Moot #4108, D402), then an error from Xcode's shared compile cache, which a full disk can cause:
+# a tagged error ("cannot create CAS filesystem ... [#CompilationCaching]", Orc-Moot #4125), a stored result that
+# cannot be read back or replaced ("CAS error: unsupported compile result schema found", "failed to update cache: cache
+# poisoned for ...", Orc-Moot #4138) (D406).
+STOPS = (("disk", re.compile(r"No space left on device|\[Errno 28\]|\(os error 28\)|\bENOSPC\b")),
+         ("cache", re.compile(r"error: (?:[^\n]*\[#CompilationCaching\]|failed to update cache: cache poisoned|CAS error:)")))
 
 
-def ran_out_of_space(outcome: str, text: str) -> bool:
-    """A step that did not pass and whose output reports a full disk: the machine stopped it, not its tests. Only
+def stopped_by(outcome: str, text: str) -> str | None:
+    """What stopped a step that did not pass, when its output says it was the machine: "disk" or "cache". Only
     Stage 2 reads this (stage2_steps); the outcome itself stays PASS, FAIL or HUNG, which Stages 5 and 6 judge by."""
-    return outcome != "PASS" and bool(NO_SPACE.search(text))
+    if outcome == "PASS":
+        return None
+    return next((kind for kind, said in STOPS if said.search(text)), None)
 
 
 def step_outcome(rc: int, text: str) -> str:
@@ -1412,7 +1431,7 @@ def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, 
                  keep_text: bool = False) -> list[dict]:
     """Run every step, concurrently by default, and time each through its output closing. keep_text keeps each
     step's whole output under "text" (Stage 5 saves a failing step's log from it). A step that did not pass and
-    whose output reports a full disk carries "no_space" (ran_out_of_space, D402)."""
+    whose output says the machine stopped it carries "stopped_by" (D402, D406)."""
     if not steps:
         return []
     procs = ((name, time.time(), subprocess.Popen(cmd, shell=True, cwd=tree, stdout=subprocess.PIPE,
@@ -1425,8 +1444,8 @@ def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, 
         seconds = time.time() - started
         outcome = step_outcome(pr.returncode, text)
         result = {"name": name, "outcome": outcome, "seconds": seconds, "tail": text.splitlines()[-30:]}
-        if ran_out_of_space(outcome, text):
-            result["no_space"] = True
+        if kind := stopped_by(outcome, text):
+            result["stopped_by"] = kind
         return result | {"text": text} if keep_text else result
 
     # Compile batches run serially: zone-tool check saves one guard file per tree with a fixed temp name,
