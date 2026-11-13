@@ -288,7 +288,7 @@ def test_validation_finding_routes_to_publishing_zone(landing):
     (landing.team.dir / "v55-published.jsonl").write_text(json.dumps({"time": "earlier", "commit": "commit123456", "change_id": "fullchange", "zone": "app"}) + "\n")
     cl.apply_validation_findings(landing.team, "commit123456", [{"name": "web/test.py", "result": "fail"}], "now")
     assert cl.load_findings(landing.team, "validation")[0]["zone"] == "app"
-    landing.team.notify.assert_called_once_with("Coord-app", "REQUEST", f"FIX-FORWARD validation#1 | zone app | test web/test.py | C commit1234 | web/test.py fails in validation at C commit1234. Route as a work order; it lands with codeteam-land {landing.manifest} land <wo> --fixes validation#1")
+    landing.team.notify.assert_called_once_with("Coord-app", "REQUEST", f"FIX-FORWARD validation#1 | zone app | test web/test.py | C commit1234 | web/test.py fails in validation at C commit1234. Route as a work order; it lands with codeteam-land {landing.manifest} land <wo> --fixes validation#1.")
 
 
 def test_v55_validation_does_not_promote(landing, monkeypatch):

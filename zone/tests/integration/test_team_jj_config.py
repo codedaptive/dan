@@ -1,13 +1,20 @@
 import importlib
 from pathlib import Path
+import os
 import sys
 
 import pytest
 
 
+pytestmark = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
+)
+
+
 @pytest.fixture
 def config_module(monkeypatch):
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "share"))
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / "share"))
     try:
         yield importlib.import_module("team_jj_config")
     finally:

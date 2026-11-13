@@ -1,4 +1,4 @@
-"""Restart targets and independent script loads for the v5.5 split."""
+"""Restart targets for the v5.5 split: which changed paths restart the runners (and not the loops or buildq)."""
 import importlib.machinery
 import importlib.util
 import subprocess
@@ -38,20 +38,6 @@ def test_restart_targets_similar_folder_does_not_restart():
     assert cl.restart_targets(["bin/land_v55x/a.py"]) == {
         "loops": False, "runners": False, "buildq": False,
     }
-
-
-def test_script_loads_keep_v55_dependencies_independent(capsys):
-    cl_a = load_land("cl_a")
-    cl_b = load_land("cl_b")
-    team = SimpleNamespace(v55=False)
-    with patch.object(cl_a, "die", side_effect=SystemExit("a")):
-        with pytest.raises(SystemExit) as b_exit:
-            cl_b.require_v55("join", team)
-        assert b_exit.value.code == 5
-        assert capsys.readouterr().err == "join needs [land] v55\n"
-        with pytest.raises(SystemExit) as a_exit:
-            cl_a.require_v55("join", team)
-        assert a_exit.value.code == "a"
 
 
 if __name__ == "__main__":

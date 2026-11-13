@@ -8,9 +8,10 @@ functions, and two loads of the script never share one. land_files.py (CONSTANTS
 host: it names the [land] v55 files, and bind hands its names to the script with the functions.
 
 Folders. Every jj call goes through share/codeteam_jj.py with the team's config file, written first, so jj never reads
-or writes a user's own config (S-4 in team/settled.md; SPEC v5.5 §11; R-27: never `jj config set`). The tool's
-internal cuts (revert, docs stamps, migration) stay git worktrees through wo_cut_git, landed by the git landing; the
-seat commands below (join, zit, squash, show, approve, would-merge) do the request's and the zone's steps in jj, and
+or writes a user's own config (S-4 in team/settled.md; SPEC v5.5 §11; R-27: never `jj config set`). The jj-config
+command writes that file and prints its path, with no jj call. The tool's internal cuts (revert, docs stamps,
+migration) stay git worktrees through wo_cut_git, landed by the git landing; the seat commands below (join, zit,
+squash, show, approve, would-merge) do the request's and the zone's steps in jj, and
 land-change and land-verdict land, publish and move the zones in jj.
 
 Seat commands. The request lead joins (SPEC v5.5 §5.2-5.3); the zone coordinator runs the zone's ZITs (§6) and
@@ -42,8 +43,8 @@ from types import ModuleType
 
 FILES = (
     # folders
-    "jj_config", "ensure_jj_repo", "lane_deps", "zone_folder_paths", "ensure_zone_folder", "wo_cut_folder",
-    "refuse_request_folder", "in_sparse", "cmd_folder_remove", "uncommitted", "retire_request",
+    "jj_config", "cmd_jj_config", "ensure_jj_repo", "lane_deps", "zone_folder_paths", "ensure_zone_folder",
+    "wo_cut_folder", "refuse_request_folder", "in_sparse", "cmd_folder_remove", "uncommitted", "retire_request",
     # seat commands
     "require_v55", "jj_failures", "existing_zone_folder", "cmd_join", "cmd_zit", "zit_passes", "remove_joined",
     "cmd_squash", "approved_commit", "save_approval", "cmd_show", "cmd_approve", "rerecord_approval",
