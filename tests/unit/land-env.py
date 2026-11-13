@@ -1,16 +1,24 @@
 #!/opt/homebrew/bin/python3 -u
-"""The gate's environment expands {root} and {home} in a team's [env], as v1 does for sessions (2026-11-08)."""
+"""The gate's environment expands {root} and {home} in a team's [env], as v1 does for sessions (2026-11-08).
+Moved from tests/integration by rule 11 (Orc-Codeteam-jj #4163, D416): one function, a manifest in a temp folder."""
 import importlib.machinery
 import importlib.util
+import os
 import sys
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+# Restart markers and stage admissions live beside the queue; keep them out of the checkout.
+os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
 
 HOME = Path(__file__).resolve().parents[2]
 ld = importlib.machinery.SourceFileLoader("cl", str(HOME / "bin" / "codeteam-land"))
 sp = importlib.util.spec_from_loader("cl", ld)
 cl = importlib.util.module_from_spec(sp)
-ld.exec_module(cl)
+with patch("subprocess.run", return_value=SimpleNamespace(stdout="", stderr="", returncode=0)):
+    ld.exec_module(cl)
 
 W = Path(tempfile.mkdtemp(prefix="land-env-"))
 (W / "repo").mkdir()
