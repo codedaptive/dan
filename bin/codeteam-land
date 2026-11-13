@@ -22,9 +22,11 @@ admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, wh
   codeteam-land MANIFEST squash ZONE [-m MESSAGE]   [land] v55: squash the zone onto base, or fold new work into
                                              its squash still out (exit 2: conflicted)
   codeteam-land MANIFEST show CHANGE [--since-approval]   [land] v55: the change's diff, or only what changed
-                                             since its recorded approval
+                                             since Kong's last review (approved or sent back)
   codeteam-land MANIFEST approve CHANGE [COMMIT] [land] v55: record the approval of CHANGE at COMMIT; without
                                              COMMIT, re-record it when nothing changed since (exit 3: changed)
+  codeteam-land MANIFEST send-back CHANGE COMMIT --finding WHERE SEVERITY WHAT ...   [land] v55: send Kong's
+                                             findings on CHANGE at COMMIT back to its zone and remove its approval
   codeteam-land MANIFEST would-merge CHANGE      [land] v55: try CHANGE onto integration and report its conflicts
   codeteam-land MANIFEST land-change CHANGE      [land] v55: land the approved CHANGE on integration and list what it
                                              changes (exit 2: conflicted, back to its zone; 3: changed since approved
@@ -55,8 +57,9 @@ must be checked again; 5 refused.
 State: git refs (wo/<zone>/<wo>, refs/landed/<wo>), <root>/land/{queue,reviews,wo}/, landed.log;
 under [land] v55 also <root>/land/v55-positions.json, v55-stopped.json, v55-landing.json (the landing waiting for its
 verdict), v55-published.jsonl, v55-bisect.jsonl (validation runs of a bisect), v55-moves.json (zones moved at
-a later pass), jj-config.toml, jj-setup.json and approvals/<change_id>.json, the bookmarks zone/<zone>, the integration
-folder <root>/jj-integration, the zone folders <root>/zwt/<zone> and the request folders <root>/wo/<zone>/<wo>.
+a later pass), jj-config.toml, jj-setup.json, approvals/<change_id>.json and sent-back/<change_id>.json (findings Kong
+sent back), the bookmarks zone/<zone>, the integration folder <root>/jj-integration, the zone folders <root>/zwt/<zone>
+and the request folders <root>/wo/<zone>/<wo>.
 """
 import datetime as dt
 import fcntl
@@ -5450,6 +5453,9 @@ def main(argv):
     p.add_argument("-m", "--message", dest="message", default=None, help="default: squash zone/<zone>")
     p = sp.add_parser("show"); p.add_argument("change"); p.add_argument("--since-approval", action="store_true")
     p = sp.add_parser("approve"); p.add_argument("change"); p.add_argument("commit", nargs="?")
+    p = sp.add_parser("send-back"); p.add_argument("change"); p.add_argument("commit")
+    p.add_argument("--finding", action="append", nargs=3, required=True, metavar=("WHERE", "SEVERITY", "WHAT"),
+                   help="one finding: WHERE as <path>:<line>[-<line>], SEVERITY 1, 2 or 3, WHAT the problem")
     p = sp.add_parser("would-merge"); p.add_argument("change")
     p = sp.add_parser("land-change"); p.add_argument("change")
     p = sp.add_parser("land-verdict"); p.add_argument("change"); p.add_argument("verdict", choices=("pass", "fail"))
@@ -5480,6 +5486,7 @@ def main(argv):
      "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire, "wo-hold": cmd_wo_hold, "folder-remove": cmd_folder_remove,
      "jj-config": cmd_jj_config,
      "join": cmd_join, "zit": cmd_zit, "squash": cmd_squash, "show": cmd_show, "approve": cmd_approve,
+     "send-back": cmd_send_back,
      "would-merge": cmd_would_merge, "land-change": cmd_land_change, "land-verdict": cmd_land_verdict,
      "revert": cmd_revert, "install-hook": cmd_install_hook, "accept-positions": cmd_accept_positions,
      "alpha-install": cmd_alpha_install,
