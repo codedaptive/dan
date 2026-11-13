@@ -9,13 +9,18 @@ import fcntl
 import json
 import os
 from pathlib import Path
+from runpy import run_path
 import select
 import shlex
 
 import pytest
 
-# Imported fixtures/marks are pytest's registration surface, not extra tests.
-from test_land_v55_real import pytestmark, sandbox
+# Reuse only the fixture; its integration module and group mark stay in place.
+sandbox = run_path(str(Path(__file__).resolve().parents[1] / "integration" / "test_land_v55_real.py"))["sandbox"]
+pytestmark = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "validation",
+    reason="validation group only; run with CODETEAM_TEST_GROUP=validation",
+)
 
 
 def _record(box, name):
