@@ -1885,7 +1885,10 @@ def stage3_request(team: Team, items: list[dict]) -> str:
             whole = shlex.join(["git", "-C", str(team.repo), "log", "--no-merges", "-p", row["tip"],
                                 *(o["tip"] for o in row["with"]), "--not", *landed])
             line += (f". It lands in one step with {others} (land --with): judge what it says about their code at "
-                     f"their tips, not at landing. The set's commits together: {whole}")
+                     f"their tips, not at landing. The set's commits together: {whole}. A finding may name any member "
+                     f"of the set, with that member's --wo and --zone; `reviewed {row['wo']}` then sends the whole set "
+                     "back. A member with no review line of its own here holds its verdict already and takes no "
+                     "`reviewed`")
         lines.append(line)
     # Spec v5.4 Stage 3 reviews a work order's own commits. A two-dot diff of its tip against landing also shows, as
     # reverted, whatever landed after the tree's last merge, which the landing merge keeps (Orc-Tessera #3932,
@@ -1901,8 +1904,12 @@ def stage3_request(team: Team, items: list[dict]) -> str:
 
 
 def stage3_verdict(team: Team, path: Path, row: dict, reviewer: str) -> None:
-    findings = [f for f in all_findings(team) if reviewer_finding(f, row["wo"], [reviewer])
+    def filed(wo: str) -> list[dict]:
+        return [f for f in all_findings(team) if reviewer_finding(f, wo, [reviewer])
                 and f["state"] != "dropped" and f["time"] >= row["requested"]]
+    findings = filed(row["wo"])
+    # Findings this reviewer filed on another member of the set during this review (finding_work_orders, D390).
+    partners = {o["wo"]: found for o in row.get("with", []) if (found := filed(o["wo"]))}
     row["seen"].setdefault(reviewer, []).append(row["tip"])
     row["reviewers"][reviewer] = "findings" if findings else "pass"
     if findings:
@@ -1912,9 +1919,26 @@ def stage3_verdict(team: Team, path: Path, row: dict, reviewer: str) -> None:
     elif all(value == "pass" for value in row["reviewers"].values()):
         accept_stage3(team, row)
     save_record(path, row)
-    if row["state"] == "land":
+    for wo, found in partners.items():
+        partner_review_back(team, wo, found, reviewer, row["wo"])
+    if row["state"] == "land" and not partners:
         release_reviewed_entry(team, row["wo"])
-    print(f"{row['wo']}: {row['reviewers'][reviewer]} by {reviewer}; {review_entry_notice(team, row['wo'])}")
+    print(f"{row['wo']}: {row['reviewers'][reviewer]} by {reviewer}; {review_entry_notice(team, row['wo'])}"
+          + (f"; the set went back with findings on {', '.join(partners)}" if partners else ""))
+
+
+def partner_review_back(team: Team, wo: str, findings: list[dict], reviewer: str, via: str) -> None:
+    """A set member's findings, filed while the reviewer judged `via`: the member's own record says findings, so its
+    next land needs a fix (reviewer_ranges), and the set leaves the queue as for findings on `via` itself."""
+    path = team.dir / "reviews" / f"{safe(wo)}.json"
+    other = json.loads(path.read_text())
+    other["reviewers"][reviewer] = "findings"
+    other["state"] = "findings"
+    seen = other.setdefault("seen", {}).setdefault(reviewer, [])
+    if other["tip"] not in seen:
+        seen.append(other["tip"])
+    save_record(path, other)
+    send_review_back(team, other, findings, reviewer, via=via)
 
 
 def reviewer_finding(finding: dict, wo: str, reviewers: Iterable[str]) -> bool:
@@ -1940,7 +1964,7 @@ def release_reviewed_entry(team: Team, wo: str) -> None:
         p.write_text(json.dumps(entry, indent=1) + "\n")
 
 
-def send_review_back(team: Team, row: dict, findings: list[dict], reviewer: str) -> None:
+def send_review_back(team: Team, row: dict, findings: list[dict], reviewer: str, via: str | None = None) -> None:
     p = entry_path(team, row["wo"])
     wos = json.loads(p.read_text())["wos"] if p else [row["wo"]]
     if p:
@@ -1952,7 +1976,8 @@ def send_review_back(team: Team, row: dict, findings: list[dict], reviewer: str)
     to = team.c("orchestrator", "orc") if row["zone"] == "orc" else f"Coord-{row['zone']}"
     text = "; ".join(f"{f['id']} {f['where']}: {f['what']}" for f in findings)
     team.notify(to, "REQUEST", f"{row['wo']}: Stage 3 findings by {reviewer}: {text}. "
-                "Nothing landed. Fix it in the same tree and run land again.")
+                + (f"Its --with set went back at the verdict on {via}. " if via else "")
+                + "Nothing landed. Fix it in the same tree and run land again.")
     team.log({"time": now(), "wos": wos, "result": "review findings", "findings": [f["id"] for f in findings]})
 
 
@@ -2127,7 +2152,7 @@ def notify_finding(team: Team, a, fid: str, me: str) -> None:
 def cmd_finding(team, a):
     """Store Stage 3 findings silently until verdict; route backlog and feature findings immediately."""
     me = os.environ.get("CODETEAM_SESSION") or die("set CODETEAM_SESSION to your session name")
-    in_feature, pending = finding_work_orders(team, a.feature, a.wo or [])
+    in_feature, pending = finding_work_orders(team, a.feature, a.wo or [], me)
     backlog = backlog_finding(team, a, me)
     if not in_feature and not backlog:
         die(f"feature {a.feature} has no work orders under review (codeteam-land {team.manifest} findings)")
@@ -2149,11 +2174,21 @@ def cmd_finding(team, a):
     print(fid)
 
 
-def finding_work_orders(team: Team, feature: str, wos: list[str]) -> tuple[set[str], dict[str, dict]]:
+def finding_work_orders(team: Team, feature: str, wos: list[str],
+                        me: str | None = None) -> tuple[set[str], dict[str, dict]]:
     in_feature = {item["wo"] for item in load_feature(team, feature)["landed"]}
     in_feature.update(wo for wo in wos if (rec := landed_rec(team, wo)) and feature_of(rec) == feature)
-    pending = {wo: row for wo, row in review_records(team).items()
-               if row["state"] == "pending" and row.get("feature", wo) == feature}
+    rows = review_records(team)
+    pending = {wo: row for wo, row in rows.items() if row["state"] == "pending" and row.get("feature", wo) == feature}
+    if me:
+        # A --with set lands in one step, and its Stage 3 request has the set's commits read together. While the filer
+        # still owes a verdict on one member, a finding may name any member, and that verdict sends the whole set
+        # back (D390, Orc-Moot #4078: Kong found GLK's classifier wrong, finding refused it, and the set landed).
+        for path in entries(team):
+            members = json.loads(path.read_text())["wos"]
+            if any(rows.get(m, {}).get("state") == "pending" and rows[m]["reviewers"].get(me) == "pending"
+                   for m in members):
+                pending.update({m: rows[m] for m in members if m in rows and rows[m].get("feature", m) == feature})
     return in_feature | pending.keys(), pending
 
 
@@ -3823,6 +3858,10 @@ def run_land_check(team: Team, a: dict, h: str, group: str) -> dict:
 
 def check_at(team: Team, a: dict, h: str, group: str, before: Callable | None = None) -> dict:
     """Push h, ensure land-check is current, then run the tier; the caller owns recording the result."""
+    # Only install_land_check makes a local tier's clone: install first when it is missing, or the push below fails
+    # on every run and the clone is never made (D389, Orc-Codeteam-jj #4075).
+    if a.get("local") and not Path(a["path"], ".git").exists() and (detail := ensure_land_check(team, a)) is not None:
+        return {"hash": h, "result": "toolchain", "detail": detail, "time": now()}
     dest = a["path"] if a.get("local") else f"{a['host']}:{a['path']}"
     # --no-verify: a transport to codeteam's own check clone, not a push of the product (its pre-push gates and LFS
     # upload are for GitHub).
