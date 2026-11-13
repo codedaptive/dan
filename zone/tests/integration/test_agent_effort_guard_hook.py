@@ -1,7 +1,8 @@
 """agent-effort-guard cases that run the real hook.
 
-Each case runs the real share/claude-hooks/agent-effort-guard.py as a
-subprocess with JSON on stdin; most write a real log file, the silent cases
+Each case runs the real share/claude-hooks/agent-effort-guard.py (one case a
+copy of it) as a subprocess with JSON on stdin (malformed text in the
+bad-JSON case); most write a real log file, the silent cases
 check that none is written. So these are integration tests (rule 11), not
 unit tests. The direct-handler tests stay in
 zone/tests/test_agent_effort_guard.py; the shared helpers (HOOK, payload,
