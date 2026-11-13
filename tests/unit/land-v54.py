@@ -383,6 +383,28 @@ def test_a7_review_skip_by_record_and_trailer_not_name():
             assert entry.get("review") == expected, f"{wo}: names alone must never skip review"
 
 
+def test_stage7_refuses_unfixed_failure_then_promotes_once_fixed_at_or_before_C():
+    finding = {"id": "w#1", "test": "A", "Ms": ["M"], "state": "open"}
+    assert cl.unfixed_failures("C", [finding], {}, ancestor) == ["w#1"]
+    assert cl.unfixed_failures("C", [dict(finding, state="closed", closed_at="F")], {}, ancestor) == []
+    assert cl.unfixed_failures("C", [dict(finding, state="closed", closed_at="F2")], {}, ancestor) == ["w#1"]
+    # Bob, 2026-11-11 (Q-49): a dropped test failure holds nothing.
+    assert cl.unfixed_failures("C", [dict(finding, state="dropped", reason="duplicate of w#0")], {}, ancestor) == []
+    with tempfile.TemporaryDirectory() as tmp:
+        team = team_at(Path(tmp)); refs = Refs(); put_findings(team, [finding])
+        with promoting(team, refs):
+            try:
+                cl.stage7(team, "C")
+            except cl.PromotionRefused as exc:
+                assert "w#1" in str(exc)
+            else:
+                raise AssertionError("unfixed failure at M must refuse C")
+            assert refs.refs["main"] == "B"
+            put_findings(team, [dict(finding, state="closed", closed_at="F")])
+            assert cl.stage7(team, "C") == "C"
+            assert refs.refs["main"] == "C"
+
+
 if __name__ == "__main__":
     failed = 0
     for test in [v for k, v in list(globals().items()) if k.startswith("test_") and callable(v)]:
