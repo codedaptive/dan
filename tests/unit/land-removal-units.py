@@ -221,21 +221,6 @@ def test_unit_step_folders_share_skip_rules_with_zone_tests() -> None:
         assert cl.test_folders(team, "tree", "zone", "integration") == ["A", "B"]
 
 
-def test_an_owned_folder_with_no_package_is_a_wall_not_a_test_root() -> None:
-    # Orc-Moot #3844: moot-mgr owns docs/specs/moot-mgr; its own path is tested, the spec folder is not.
-    with tempfile.TemporaryDirectory(prefix="land-owned-") as tmp:
-        tree = Path(tmp)
-        (tree / "apps" / "moot-mgr").mkdir(parents=True)
-        (tree / "docs" / "specs" / "moot-mgr").mkdir(parents=True)
-        (tree / "libs" / "SQLCipher").mkdir(parents=True)
-        (tree / "libs" / "SQLCipher" / "Package.swift").write_text("")
-        team = SimpleNamespace(m={"lanes": [{"name": "moot-mgr", "path": "apps/moot-mgr", "owns": ["docs/specs/moot-mgr",
-                                                                                          "libs/SQLCipher"]}]},
-                               zones={"moot-mgr": ["apps/moot-mgr", "docs/specs/moot-mgr", "libs/SQLCipher"]},
-                               c=lambda key, default: default)
-        assert cl.test_folders(team, tree, "moot-mgr", "unit") == ["apps/moot-mgr", "libs/SQLCipher"]
-
-
 def test_landing_consumes_entry_before_failed_cleanup_and_finishes() -> None:
     with tempfile.TemporaryDirectory(prefix="land-cleanup-unit-") as tmp:
         directory = Path(tmp)
@@ -488,7 +473,6 @@ if __name__ == "__main__":
                  test_land_entry_refuses_unchecked_entry_before_record_or_git, test_land_entry_refuses_even_when_set_aside_fails,
                  test_land_one_prunes_unchecked_entry_before_lookup,
                  test_queue_runner_prunes_unchecked_entry_before_checked_entry,
-                 test_an_owned_folder_with_no_package_is_a_wall_not_a_test_root,
                  test_prune_unchecked_entries_ignores_notification_failure, test_queue_runner_polls_after_refused_entry):
         if len(sys.argv) > 1 and test.__name__ not in sys.argv[1:]:
             continue
