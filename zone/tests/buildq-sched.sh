@@ -1,5 +1,5 @@
 #!/bin/bash
-# slow: 22 scenarios run side by side, each with several Python and stub-process starts, short jobs, event-held jobs and a one-second idle exit; allow about 8 s wall for process startup and idle waits
+# Integration group (D281): 22 scenarios run side by side, each starting a real runner with several Python and stub-process starts, short jobs, event-held jobs and a one-second idle exit.
 # zone/tests/buildq-sched.sh: bin/codeteam-buildq decides which job starts, and in what order (contract sections
 # 1 to 3 and rulings 1, 2, 7, 8, 11, 12; SPEC-build-queue acceptance 3, 4 and 5). Each scenario is a folder under a
 # scratch dir with its own queue, load file, worktree and records. The stub marks its start, waits for a duration
@@ -77,6 +77,17 @@
 # 64. Fifty finished job files and two queued dev jobs: one --once starts both queued jobs.
 # The stub tmutil (below) records its argv in $tmp/tmutil.log; check 63 reads that log. No check reaches the real Time Machine.
 set -u
+# Integration only under D281: every scenario starts a real bin/codeteam-buildq: `once` is capped at 60 s, `loop`
+# at 120 s, one sc_one run at 30 s; sc_one's two background runners are uncapped and the scenario kills them. The
+# other checks read those snapshots; checks 31 and 32 join the real Runner, Queue and History on scratch files.
+# Outside the integration group it prints one skip line per check.
+if [ "${CODETEAM_TEST_GROUP:-unit}" != integration ]; then
+  for n in $(seq 1 64); do
+    echo "skip $n integration group only (D281): every scenario runs a real codeteam-buildq; checks 31 and 32 join the real Runner, Queue and History; run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/buildq-sched.sh"
+  done
+  echo "buildq-sched: all 64 checks skipped: integration group only (D281)" >&2
+  exit 0
+fi
 # Stage 2 (v5.2) sets GROUP and CODETEAM_TEST_GROUP: children must not inherit them or their record keys change.
 # export -n keeps the outer values available to this script without exporting them.
 export -n GROUP CODETEAM_TEST_GROUP
