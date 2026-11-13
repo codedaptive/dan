@@ -1,8 +1,8 @@
 #!/opt/homebrew/bin/python3 -u
 """An interrupted concurrent step run stops its running steps instead of waiting for them (Orc-Moot #4053, D382: a land
 stopped by SIGTERM raised SystemExit, and the thread pool's shutdown would have waited for every running build before
-the set's first tree was restored). Real processes in a temp folder: one step sleeps, the other ends at once, and the
-first result interrupts the run."""
+the set's first tree was restored). Real processes in a temp folder: one step sleeps, the other ends as soon as the
+sleeper has started, and the first result interrupts the run."""
 import importlib.machinery
 import importlib.util
 import os
@@ -29,7 +29,12 @@ def alive(pid):
 def test_an_interrupted_run_stops_the_running_step():
     with tempfile.TemporaryDirectory() as d:
         pidfile, done = Path(d) / "slow.pid", Path(d) / "slow.done"
-        steps = [("slow", f"echo $$ > {pidfile}; sleep 20 && touch {done}"), ("quick", "true")]
+        # The slow step's pid is renamed into place, so it is never read half-written, and the quick step ends only
+        # once it is there (30 s at most), so the interrupt comes after the slow step started. Before, the quick
+        # result could come first on a loaded machine, and the pid file was missing or empty (Orc-Codeteam-jj #4104,
+        # D400: load 35 on 18 CPUs).
+        steps = [("slow", f"echo $$ > {pidfile}.tmp && mv {pidfile}.tmp {pidfile} && sleep 20 && touch {done}"),
+                 ("quick", f"for i in $(seq 600); do [ -e {pidfile} ] && exit 0; sleep 0.05; done; exit 1")]
 
         def interrupt(result):
             raise SystemExit(143)
@@ -40,6 +45,7 @@ def test_an_interrupted_run_stops_the_running_step():
             assert e.code == 143, e.code
         else:
             raise AssertionError("the run was not interrupted")
+        assert pidfile.exists(), "the slow step never wrote its pid: the quick step gave up after 30 s"
         pid = int(pidfile.read_text())
         for _ in range(100):            # the group was signalled before the pool's shutdown; it is reaped by then
             if not alive(pid):
