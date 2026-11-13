@@ -5,7 +5,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path) -> None:
     """G8: move base to integration only if base is still where this tool recorded it. Refused, integration goes back
-    to origin where it is now and the change lands again from G6 after accept-positions (exit 3): base is not
+    to the base where it is now and the change lands again from G6 after accept-positions (exit 3): base is not
     recorded, so the next land-change stops at the §14.1 guard (exit 5) until the orchestrator accepts the moved base.
     A publish that fails any other way (a JjError or ValueError, exit 1 through jj_failures) leaves the landing waiting
     in LANDING_FILE with integration on the landed merge and base unmoved: `land-verdict <change> pass` retries the
