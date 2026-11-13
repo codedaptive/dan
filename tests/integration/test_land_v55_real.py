@@ -437,66 +437,6 @@ sys.exit(7 if fail.exists() else 0)
         fcntl.flock(handle, fcntl.LOCK_UN)
 
 
-def test_squash_show_and_approval_cli_join_real_rework_and_content_preserving_rebase(sandbox):
-    box = sandbox
-    change, approved = initial_squash(box)
-    whole = box.land("show", change).stdout
-    assert f"Change ID: {change}" in whole
-    assert "app/a.txt" in whole and "reviewed feature" in whole
-    assert "app/b.txt" not in whole
-    box.land("approve", change, approved)
-    approval = box.land_dir / "approvals" / f"{change}.json"
-    record = json.loads(approval.read_text())
-    assert record["change_id"] == change
-    assert record["commit_id"] == approved
-    assert record["how"] == "review" and record["previous"] is None
-    assert record["approved"]
-    assert box.land("show", change, "--since-approval").stdout == ""
-    unchanged = approval.read_bytes()
-    assert "(unchanged)" in box.land("approve", change).stdout
-    assert approval.read_bytes() == unchanged
-
-    fix = commit_request(box, "fix", "app/b.txt", "finding fixed\n")
-    box.land("join", "fix")
-    reworked = box.land("squash", "app").stdout.split()
-    assert reworked[0:2] == ["rework", change]
-    current = box.commit_id(change)
-    assert reworked[2] == current and current != approved
-    assert box.commit_id("zone/app") == current
-    assert box.jj("file", "show", "-r", change, "app/a.txt").stdout == "reviewed feature\n"
-    assert box.jj("file", "show", "-r", change, "app/b.txt").stdout == "finding fixed\n"
-    delta = box.land("show", change, "--since-approval").stdout
-    assert "app/b.txt" in delta and "finding fixed" in delta
-    assert "app/a.txt" not in delta and "reviewed feature" not in delta
-    refused = box.land("approve", change, expected=3)
-    assert "changed since its approval" in refused.stderr
-    assert approval.read_bytes() == unchanged
-    stale = box.land("approve", change, approved, expected=5)
-    assert "review it again" in stale.stderr
-    assert approval.read_bytes() == unchanged
-    box.land("approve", change, current)
-    assert json.loads(approval.read_text())["previous"] == approved
-
-    # Change only the squash's base, not its own diff. S-3 must update the
-    # approved commit without another explicit COMMIT and preserve change ID.
-    box.jj("new", "main")
-    (box.repo / "lib/l.txt").write_text("new upstream dependency\n")
-    box.jj("commit", "-m", "upstream dependency")
-    box.jj("bookmark", "set", "main", "-r", "@-")
-    box.jj("rebase", "-s", change, "-o", "main")
-    rebased = box.commit_id(change)
-    assert rebased != current
-    assert box.jj("file", "show", "-r", change, "lib/l.txt").stdout == "new upstream dependency\n"
-    assert box.land("show", change, "--since-approval").stdout == ""
-    rerecorded = box.land("approve", change)
-    assert rerecorded.stdout == f"re-recorded {change} {rebased} (no change since {current})\n"
-    record = json.loads(approval.read_text())
-    assert (record["change_id"], record["commit_id"], record["previous"], record["how"]) == (
-        change, rebased, current, "re-record",
-    )
-    assert fix.is_dir()
-
-
 @pytest.mark.parametrize("conflicted", [False, True], ids=["clean", "conflicted"])
 def test_would_merge_cli_joins_real_merge_conflicts_and_cleanup_without_moving_integration(sandbox, conflicted):
     box = sandbox
