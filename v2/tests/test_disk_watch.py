@@ -33,8 +33,11 @@ class DiskWarningTest(unittest.TestCase):
     def test_between_the_levels_and_rearm_keeps_quiet(self):
         self.assertEqual(patrol.disk_warning(60, 50, M), (50, None))
 
-    def test_recovery_rearms(self):
-        self.assertEqual(patrol.disk_warning(90, 20, M), (None, None))
+    def test_recovery_rearms_only_after_two_hours_above(self):
+        # Orc-Mortar #4129, D407: Time Machine's hourly snapshot swings free space above 80 GiB and back every hour.
+        self.assertEqual(patrol.disk_warning(90, 20, M), (20, None))
+        self.assertEqual(patrol.disk_warning(90, 20, M, above_s=7199), (20, None))
+        self.assertEqual(patrol.disk_warning(90, 20, M, above_s=7200), (None, None))
         self.assertEqual(patrol.disk_warning(40, None, M)[0], 50)
 
 
@@ -63,6 +66,21 @@ class DiskWatchTest(unittest.TestCase):
             Runtime.disk_watch(rt, st, 1061.0)
         self.assertEqual(free.call_count, 2)
         rt.store.add.assert_called_once()
+
+    def test_an_hourly_swing_above_the_rearm_level_is_one_episode(self):
+        # Orc-Mortar #4129, D407: mortar was told at 18, 35, 47, 19 and 49 GiB between 08:15 and 12:01 on 11-13, each
+        # after a short climb above 80 GiB. Now a climb counts only once it has lasted 2 h.
+        rt, st = self.runtime(), {}
+        frees = [30.0, 90.0, 35.0, 90.0, 18.0, 90.0, 90.0, 90.0, 40.0]
+        times = [0, 1800, 3600, 5400, 7200, 9000, 12600, 16200, 18000]
+        with patch.object(patrol, "free_gib", side_effect=frees):
+            for t in times:
+                Runtime.disk_watch(rt, st, 1000.0 + t)
+        said = [call.args[5] for call in rt.store.add.call_args_list]
+        self.assertEqual([text.split(",")[0] for text in said],
+                         ["DISK LOW: 30 GiB free on this machine's data volume", "DISK LOW: 18 GiB free on this "
+                          "machine's data volume", "DISK LOW: 40 GiB free on this machine's data volume"])
+        self.assertNotIn("above_since", st["_disk"])
 
     def test_zero_turns_it_off(self):
         rt, st = self.runtime(), {}
