@@ -605,3 +605,16 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
   4. "Land it as an orc work order, then re-render roles."
 - **Changes:** R-26 item 1's "with `tests/{unit,integration}/land-*.py`" now covers the unit tests only.
 - **Done by:** Orc-Codeteam-jj, the manifest change (an orc work order) and the role re-render; Designer-CodeteamJJ, this entry (work order r31-test-walls, carrying R-30's queued commit b5f5865 so the two do not collide).
+
+## R-32. Comment-only landings: detected from the files, no build and no tests, Kong still reviews (Bob, 2026-11-13)
+
+- **Question:** none from this team; Bob's instruction, via creator #1343 ("Bob, 2026-11-13, go").
+- **Ruling (Bob, via creator #1343):**
+  1. "Detect, never trust a flag: at land, for every changed file strip comments from the base and the new version (per language) and compare what is left; identical in every file means comment-only. It extends today's docs-only check (.md only: no build, no tests)."
+  2. "Comment-only skips compile, integration tests and the recheck: Kong's review before landing still happens, then it lands. Validation still runs on the next promoted commit, so nothing escapes the full drive."
+  3. "These count as code, not comment, so a change to them means a normal landing: Rust /// and //! doc comments that contain code blocks (doc tests); Python docstrings; Swift /// doc comments with compiled snippets."
+  4. "The landing record says 'comment-only: no build, no tests', as docs-only does."
+  5. "Tests for each rule, including a comment change inside a Rust doc-test block landing normally."
+  6. v5.5: "put the same check in v5.5's landing path (a comment-only squash goes from Kong's approval straight to landing, skipping G7's integration tests). Designer: add it to SPEC v5.5."
+- **Changes:** SPEC v5.5 §8 step 5 (new) and §12's G7 row. How the spec reads it: S-18.
+- **Done by:** team codeteam (Orc-Codeteam), the v5.4 check in production; Orc-Codeteam-jj, taking it in the next production merge and ordering the v5.5 check in the landing path, with its tests; Designer-CodeteamJJ, this entry and the spec text (work order r32-comment-only).
