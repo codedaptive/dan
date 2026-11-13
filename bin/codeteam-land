@@ -313,7 +313,8 @@ def docs_only(files: list[str], suffixes: Iterable[str]) -> bool:
 # Bob, 2026-11-13 (creator #4152): a work order whose every changed file differs from its base only in comments lands
 # as docs-only does: no compile, no tests, no recheck; Kong still reviews it and validation still runs. Detected from
 # the files, never from a flag. Comments a tool reads stay code: Rust and Swift doc comments holding a code block,
-# Python docstrings (strings) and the directive comments below. A language with no rule here is compared whole.
+# Python docstrings (strings) and the directive comments below. A file in a language with no rule here is never
+# comment-only: it counts as code.
 
 PY_DIRECTIVE = re.compile(r"type:|noqa|pragma|pylint:|mypy:|pyright:|ruff:|fmt:|isort:|yapf:|nosec|pyre-", re.I)
 PY_CODING = re.compile(r"^[ \t\f]*#.*?coding[:=]")
@@ -531,7 +532,7 @@ COMMENT_RULES: dict[str, Callable[[str], str]] = {
 
 def code_text(path: str, text: str) -> str | None:
     """The file's text with its comments out, by its language; None when there is no rule for it or the text does not
-    read as that language (such a file is compared whole)."""
+    read as that language (such a file is never comment-only: it counts as code)."""
     rule = COMMENT_RULES.get(Path(path).suffix)
     if rule is None:
         return None
@@ -661,15 +662,39 @@ def zone_of_file(team, f):
     return None
 
 
+def declared_deps(team) -> dict:
+    """{zone: [the zones it names]} for each lane that declares `deps`, a list of zone names (the key v5.5's
+    lane_deps reads; an empty list counts). A list naming a zone that does not exist, or not a list of names, maps to
+    None, as if nothing were declared."""
+    out = {}
+    for lane in team.m.get("lanes", []):
+        if "glob" in lane or "deps" not in lane:
+            continue
+        name = lane.get("name") or os.path.basename(lane.get("path", ".").strip("/") or ".")
+        deps = lane["deps"]
+        ok = isinstance(deps, list) and all(isinstance(d, str) and d in team.zones for d in deps)
+        out[name] = list(deps) if ok else None
+    return out
+
+
+def in_scope(f: str, c: str) -> bool:
+    """f is c, under the folder c, or matches the glob c, as the zone guard matches an owned path (lane_walls)."""
+    return c in (".", "") or f == c or f.startswith(c + "/") or fnmatch.fnmatchcase(f, c)
+
+
 def reach(team, tree, files):
     """The zones whose tests the change reaches: the zones that hold a changed file, and every zone whose package
     depends on one of them directly by path (Bob, 2026-11-09: change X and B calls X, test X and B, not A, which
-    calls B; zone-tool's scope at depth 1). A zone with no package manifest (scope: the whole tree) is reached by
-    every change. A file in no zone's scope (a new top-level file, a script, config) reaches every zone.
-    [land] reach = "chain" follows every package through the dependency chain."""
+    calls B; zone-tool's scope at depth 1). A zone folder with no package manifest has the whole tree as its scope,
+    so the zone is reached by every change, unless its lane declares `deps` (D422, Orc-Codeteam-jj #4183): then such
+    a folder or owned file is its own scope, an owned glob matches what it matches, and the folders of the zones it
+    names join its scope (theirs too, through them, under reach = "chain"). A file in no zone's scope (a new
+    top-level file, a script, config) reaches every zone. [land] reach = "chain" follows every package through the
+    dependency chain."""
     zt = zone_tool()
     root = Path(tree)
     depth = None if team.c("reach", "direct") == "chain" else 1
+    declared = declared_deps(team)
 
     def scope(d):
         """A zone folder's scope. Not in this tree: nothing to test. No manifest at the folder but packages one
@@ -687,7 +712,28 @@ def reach(team, tree, files):
         if not kids:
             return ["."]
         return [d] + [x for k in kids for x in (zt.scope_dirs(root, f"{d}/{k}", depth=depth) or [])]
-    closures = {z: [s.split("!")[0] for d in dirs for s in scope(d)] for z, dirs in team.zones.items()}
+    def deps_of(z):
+        """The zones z names; under reach = "chain" also the zones they name, and so on."""
+        seen, todo = [], list(declared.get(z) or [])
+        while todo:
+            d = todo.pop(0)
+            if d != z and d not in seen:
+                seen.append(d)
+                todo += (declared.get(d) or []) if depth is None else []
+        return seen
+
+    def closure(z, dirs):
+        if declared.get(z) is None:          # no deps declared: the package rule alone
+            return [s.split("!")[0] for d in dirs for s in scope(d)]
+        own = []
+        for d in dirs:
+            if any(ch in d for ch in "*?["):
+                own.append(d)
+                continue
+            sc = scope(d)
+            own += [d] if sc == ["."] else [s.split("!")[0] for s in sc]
+        return own + [x for dep in deps_of(z) for x in team.zones[dep]]
+    closures = {z: closure(z, dirs) for z, dirs in team.zones.items()}
     hit = set()
     # Contract files (spec v5 §4): a schema, file format, config key or wire protocol listed in [land.contracts] with
     # its consumers; a diff touching one runs every consumer's tests, whatever the path reach finds.
@@ -697,7 +743,7 @@ def reach(team, tree, files):
     for f in files:
         found = False
         for z, cl in closures.items():
-            if any(c in (".", "") or f == c or f.startswith(c + "/") for c in cl):
+            if any(in_scope(f, c) for c in cl):
                 hit.add(z)
                 found = True
         if not found:

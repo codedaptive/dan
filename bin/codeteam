@@ -4400,9 +4400,18 @@ def branch_leftovers(t, team):
         sha, ref = l.split()
         remote[ref.replace("refs/heads/", "")] = sha
     ok = lambda b: b in keep or b in checked_out or any(fnmatch.fnmatch(b, g) for g in allow)
-    extra_local = sorted(b for b in local if not ok(b))
+    # A v5.5 team's zones are jj bookmarks (zone/<zone>), moved by its landing script and never pushed: a pushed one
+    # comes back as an untracked remote bookmark, which jj makes immutable, and the zone's next squash fails
+    # (Orc-Mortar #4164, D417). Here one is neither outside the rule nor unmirrored; on GitHub one is outside the rule.
+    # v5.5 is read from the manifest or from the repo itself (a colocated jj repository has .jj), since a team's loop
+    # may read a manifest of record that lacks the flag (mortar's, 2026-11-13).
+    v55 = (t.m.get("land") or {}).get("v55") is True or (Path(repo) / ".jj").is_dir()
+    extra_local = sorted(b for b in local if not ok(b) and not (v55 and b.startswith("zone/")))
     extra_remote = sorted(b for b in remote if not ok(b))
-    unmirrored = sorted(b for b in local if ok(b) and b not in checked_out - keep and remote.get(b) != local[b])
+    # kept_branches keeps a v5.5 team's zone/<lane> here, but the backup never pushes zone/* (S-22), so one is never
+    # reported unmirrored either.
+    unmirrored = sorted(b for b in local if ok(b) and b not in checked_out - keep and remote.get(b) != local[b]
+                        and not (v55 and b.startswith("zone/")))
     return extra_local, extra_remote, unmirrored, len(local), len(remote), sum(1 for b in local if ok(b))
 
 

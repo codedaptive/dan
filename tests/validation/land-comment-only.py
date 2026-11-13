@@ -2,9 +2,10 @@
 """codeteam-land, comment-only work orders (D412, creator #4152, Bob 2026-11-13): a work order whose code files differ
 from its base only in comments lands with no build and no tests, says so in its record, and triggers no recheck; a
 comment change inside a Rust doc test lands normally. A throwaway repo with one zone, A, whose test step writes to
-gate.log, as tests/integration/land-docs.py does."""
+gate.log, as tests/validation/land-docs.py does."""
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -110,5 +111,9 @@ row = next((x for x in landed() if x["wos"] == ["doctest"]), {})
 t("it lands", bool(row), q.stdout + q.stderr)
 t("the comment-only landing before it triggers no recheck", not row.get("recheck"), row)
 
-print(f"\n{'all passed' if not fails else f'{fails} FAILED'}  ({W})")
+if fails:
+    print(f"\n{fails} FAILED  ({W} kept for a look)")
+else:
+    shutil.rmtree(W, ignore_errors=True)     # its own throwaway folder (codeteam-jj #4177, D419)
+    print("\nall passed")
 raise SystemExit(1 if fails else 0)
