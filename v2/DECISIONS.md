@@ -1583,3 +1583,16 @@ All were red on the old code. Full suite green. No restart is needed: zone-tool 
 - Reading Stage 2's admission files (run/restart/stages): they name no team. Files from dead runs stay there until a build-queue restart cleans them, and a reused pid would then count. They also miss a land still waiting for admission.
 - Marking the record while Stage 2 runs: a codeteam-land change touching every record save. The process list answers the question as asked, "a live land process".
 - Counting the record's change time as activity: a single Stage 2 step can run longer than the 60 min.
+
+388. **Stage 7 keeps gating on validation while the quiet machine is not ready; tessera fixes forward, and a change is Bob's, asked through Designer-Tessera.** (Orc-Codeteam, from Orc-Tessera #4072, 2026-11-13; settled under RO-long-away from the documents.) tessera's sync-tests-wait-on-events landed at c6a9b927 (Kong PASS). Its Stage 6 run at 02:43 failed the live-event tests in crates/watch-sync and crates/builder, opening validation#4 and validation#5. Tessera #8423 had moved those tests to validation because the busy box (load 70-130) drops FSEvents. Base stays at 4349f74523, the last fully passing run. Orc-Tessera cited the repo-orchestrator agent file (Bob, 2026-11-09): "A failing validation run holds nothing up." The documents settle it:
+- SPEC-branch-flow-v5.4 was agreed with Bob on 2026-11-10, the day after. §1 says "A commit is promoted only if everything in it has been tested and reviewed clean." Stage 7 moves base only to a commit whose Stage 6 run passed every test, with every validation failure at or before it fixed at or before it (`stage6_passed`, `unfixed_failures`).
+- R-24 item 2 (Bob): "Only Stage 7 waits for every fix to close before it promotes."
+- The RULINGS key table's promote row says the same.
+- The spec and the role text outrank the agent file. The agent file's sentence still holds for landing: nothing landed is reverted, and landing goes on.
+
+So the route is the FIX-FORWARD already sent: the sync lane lands a fix with `--fixes validation#4 --fixes validation#5`. That landing's Stage 6 run closes both once the tests pass on this machine (step 4, "now passing: close it"), and Stage 7 promotes it. Tessera's queue is empty and no recheck is pending, so nothing else starts Stage 6 again: a failed run is not retried at the same commit (`validate_due`). Options not taken:
+- Promoting past a failing run, or exempting validation from Stage 7 until the quiet machine is ready: either changes Bob's spec and relaxes a gate. Under creator #3997 that goes back to tessera, for Designer-Tessera to raise with Bob, and not up as a Q from me.
+- finding-drop: it is for findings judged not real (Q-49). It would not promote anyway without a run where every test passes.
+- A Stage 6 retry at the same commit after a fail: a process feature, which goes to Bob.
+
+The agent file's wording conflicts with the spec it ranks below. It is generated from the agent catalog, so correcting it is the catalog owner's; noted here, not edited.
