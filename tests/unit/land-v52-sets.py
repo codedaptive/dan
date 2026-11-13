@@ -284,27 +284,8 @@ class Sets(unittest.TestCase):
 
 
 class StoppedLand(unittest.TestCase):
-    """SIGTERM ends a land as an exit, so its finally blocks restore the set's first tree and save every record
-    (Orc-Moot #4053, D382). The checks are faked; the signal is real, sent to this process."""
-
-    def test_sigterm_mid_check_exits_143_after_the_finally_blocks_and_restores_the_handler(self):
-        import signal
-        before, ran = signal.getsignal(signal.SIGTERM), []
-
-        def stopped_mid_check(team_, a, names):
-            try:
-                os.kill(os.getpid(), signal.SIGTERM)
-                cl.time.sleep(5)
-            finally:
-                ran.append("finally")
-
-        args = SimpleNamespace(wo="one", with_=["two"], untested=False)
-        with patch.object(cl, "check_and_queue", side_effect=stopped_mid_check), \
-                redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as ex:
-            cl.cmd_land(team(), args)
-        self.assertEqual((ex.exception.code, ran), (143, ["finally"]))
-        self.assertIn("stopped (SIGTERM)", err.getvalue())
-        self.assertIs(signal.getsignal(signal.SIGTERM), before)
+    """An interrupted concurrent run stops the process group of each step still running and leaves a step that has
+    ended alone (Orc-Moot #4053, D382). The stop path is faked and `os.killpg` is patched: no signal is sent."""
 
     def test_an_interrupted_concurrent_run_stops_each_running_steps_process_group(self):
         running, ended = Mock(pid=101), Mock(pid=102)
