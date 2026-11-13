@@ -618,3 +618,15 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
   6. v5.5: "put the same check in v5.5's landing path (a comment-only squash goes from Kong's approval straight to landing, skipping G7's integration tests). Designer: add it to SPEC v5.5."
 - **Changes:** SPEC v5.5 §8 step 5 (new) and §12's G7 row. How the spec reads it: S-18.
 - **Done by:** team codeteam (Orc-Codeteam), the v5.4 check in production; Orc-Codeteam-jj, taking it in the next production merge and ordering the v5.5 check in the landing path, with its tests; Designer-CodeteamJJ, this entry and the spec text (work order r32-comment-only).
+
+## R-33. Test time per landing: the zone suite split, WO-2 delivered, lanes cut by job, no v5.5 landings yet (Bob, 2026-11-13)
+
+- **Question:** the designer's finding: every code landing runs the same suites three times, about one to two hours from landing to main (creator #1415).
+- **Ruling (Bob, via creator #1415, "go"):**
+  1. "Zone lane splits its suite by R-29: its unit tests stay at landing; its real-jj and shell drives move to validation. A work order under existing rules."
+  2. "Nagatha delivers WO-2: tests/integration under 5 minutes, with the proof."
+  3. "Re-cut codeteam-jj's lanes by job so a change reaches only the zones it touches." Lanes by job, each owning named folders and files, none of them the whole repo. The designer drafts the cut; Orc lands it as an orc work order on Bob's go in this message.
+  4. "Questions for Bob are three lines."
+  5. "Do not switch your own landings to v5.5 yet."
+- **Changes:** teams/codeteam-jj.toml's lanes. Draft: design/Designer-CodeteamJJ/ledger/reports/lane-cut-1415.md. Its §1 found that v5.4's reach takes a lane's scope from Package.swift or Cargo.toml; with neither in this repo, every lane is reached by every change, so item 3 pays only once reach uses owned paths and deps (team codeteam's, through Orc). tests/run.sh leaving the gate is V55-15.
+- **Done by:** zone lane, item 1; Nagatha, item 2; Designer-CodeteamJJ, the draft and this entry (work order r33-test-time); Orc-Codeteam-jj, the manifest work order and the reach request to team codeteam.
