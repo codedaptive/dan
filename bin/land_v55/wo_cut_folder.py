@@ -23,7 +23,8 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Pa
         if not path.exists():
             team.wo_file(wo).unlink()
         raise
-    # Q-58, S-11: marks the request folder's build output that exists now; the hourly sweep marks what builds make later.
+    # Q-58, S-11: marks, best effort, the request folder's build output that exists now;
+    # the hourly sweep marks what builds make later.
     host.codeteam_tm.exclude(host.codeteam_tm.build_dirs(path))
     _, refused = host.link_team_skills(path, team.root / "team" / "claude" / "skills")
     if refused:

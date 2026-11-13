@@ -21,7 +21,7 @@ def ensure_zone_folder(team: Team, zone: str, cfg: Path) -> tuple[Path, str]:
                                         config=cfg, lock=lambda path: host.nullcontext())
             made = True
     if made:
-        # Q-58, S-11: outside the lock, which other cuts wait on (tmutil can take seconds a folder). Marks the build
-        # output that exists now; the hourly sweep marks what builds make later.
+        # Q-58, S-11: outside the lock, which other cuts wait on (tmutil can take seconds a folder). Marks, best
+        # effort, the build output that exists now; the hourly sweep marks what builds make later.
         host.codeteam_tm.exclude(host.codeteam_tm.build_dirs(folder))
     return folder, bookmark

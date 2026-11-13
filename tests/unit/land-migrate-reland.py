@@ -1,4 +1,4 @@
-"""Migrate reland notices go to the coordinator for the work order's zone."""
+"""Migrate reland notices go to the work order's zone coordinator: the orchestrator for an orc work order."""
 import importlib.machinery
 import importlib.util
 import subprocess
