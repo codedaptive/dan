@@ -586,3 +586,22 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
   6. "This weakens no check: every flow is still tested, at the right level and time."
 - **Fits the spec:** SPEC v5.5 §2 (ZUT, integration test), §8 steps 2-3 (G7, the changed functions only) and §10 step 3 (G9, every test). No spec text changes.
 - **Done by:** Nagatha, the moves, the deletion and the in-process tests (work orders in design/Designer-CodeteamJJ/ledger/reports/test-groups-814.md); team codeteam, rule 11's text; Designer-CodeteamJJ, this entry.
+
+## R-30. The bake-off worker may set its effort too: medium, high or xhigh (Bob, 2026-11-12)
+
+- **Question:** V55-14, which replaced V55-12. `bakeoff-worker` keeps the model a run names (S-8, landed 13e08a6). The Agent tool takes only sonnet, opus, haiku or fable there, and the guard drops `effort`, so a run's effort is its agent file's. May a run set effort too?
+- **Ruling (Bob, 2026-11-12, to Designer-CodeteamJJ):** "a bake-off can try efforts: medium, high and xhigh."
+- **Changes:** for `bakeoff-worker` only, agent-effort-guard keeps `effort` when it is `medium`, `high` or `xhigh`. Each start's log row records the effort as well as the model. Every other agent still loses both. How the guard treats any other effort: S-8.
+- **Not chosen:** model only (the designer's pick); any effort the Agent tool takes.
+- **Done by:** zone lane, the guard change, its unit tests and a hand-check that the Agent tool takes the three efforts; Designer-CodeteamJJ, this entry and S-8 (work order r30-bakeoff-effort).
+
+## R-31. The landing tool's integration tests are Nagatha's; its validation drives are the orchestrator's (Bob, 2026-11-12)
+
+- **Question:** V55-13. R-29 has Nagatha delete land-flow.py, move land-docs.py and rewrite the `land-*.py` integration tests in-process, but the manifest walled `tests/integration/land-*.py` to cli (V55-5 (a), R-26 item 1; teams/codeteam-jj.toml:50). Who does that part?
+- **Ruling (Bob, via creator #888):** "yes."
+  1. In teams/codeteam-jj.toml, `tests/integration/land-*.py` moves from the cli lane's owns into Nagatha's walls: integration tests are Nagatha's.
+  2. `tests/unit/land-*.py` stays with cli: unit tests are the coders'.
+  3. The full-drive files being reclassified as validation (test_land_v55_lifecycle_real.py, test_land_v52_e2e.py, land-docs.py, review-after-landing.py) are the orchestrator's: validation is the repo orchestrator's.
+  4. "Land it as an orc work order, then re-render roles."
+- **Changes:** R-26 item 1's "with `tests/{unit,integration}/land-*.py`" now covers the unit tests only.
+- **Done by:** Orc-Codeteam-jj, the manifest change (an orc work order) and the role re-render; Designer-CodeteamJJ, this entry (work order r31-test-walls, carrying R-30's queued commit b5f5865 so the two do not collide).

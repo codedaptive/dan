@@ -80,6 +80,15 @@ path = "apps/moot-mgr"
 owns = ["docs/specs/moot-mgr"]
 role = "zone"
 
+# Q-55 (Bob's go, creator #3997, 2026-11-12): moot-agent-skills owns the plugin's SPEC and INTERFACE and their public
+# copies, as S-467 settles (moot #3864).
+[[lanes]]
+name = "moot-agent-skills"
+path = "apps/moot-agent-skills"
+owns = ["docs/reference/PLUGIN_SPEC.md", "docs/reference/PLUGIN_INTERFACE.md",
+        "docs/_public/reference/PLUGIN_SPEC.md", "docs/_public/reference/PLUGIN_INTERFACE.md"]
+role = "zone"
+
 [[lanes]]
 path = "benchmark-ee"
 role = "verifier"
