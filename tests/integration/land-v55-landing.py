@@ -3,8 +3,11 @@ import fcntl
 import importlib.machinery
 import importlib.util
 import json
+import os
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -12,44 +15,64 @@ from unittest.mock import Mock, patch
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
+SEED = tempfile.TemporaryDirectory(prefix="land-v55-landing-seed-", dir=ROOT)
+SEED_REPO = Path(SEED.name) / "repo"
+# The core-to-land_v55 command interface uses a fake jj transport, not a real jj repo.
+(SEED_REPO / ".jj").mkdir(parents=True)
+
+
+def environment(home: Path) -> dict[str, str]:
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
+    env.update(HOME=str(home), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+               CODETEAM_QUEUE_DIR=str(home.parent / "build-queue"))
+    return env
+
+
 loader = importlib.machinery.SourceFileLoader("cl_v55_landing", str(ROOT / "bin" / "codeteam-land"))
 spec = importlib.util.spec_from_loader(loader.name, loader)
 cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
+sys.modules[loader.name] = cl
+with patch.dict(os.environ, environment(Path(SEED.name) / "load-home"), clear=True):
     loader.exec_module(cl)
 import codeteam_jj as jj
 
 
 @pytest.fixture
-def landing(tmp_path, monkeypatch):
-    repo = tmp_path / "repo"
-    (repo / ".jj").mkdir(parents=True)
-    manifest = tmp_path / "team.toml"
-    manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path / "team"}"\n'
-                        '[land]\nv55 = true\n'
-                        '[[lanes]]\nname = "app"\npath = "app"\n'
-                        '[[lanes]]\nname = "web"\npath = "web"\n')
-    team = cl.Team(manifest)
-    team.notify = Mock()
-    for folder in (team.root / "jj-integration", team.root / "zwt" / "app", team.root / "zwt" / "web"):
-        folder.mkdir(parents=True)
-    calls, answers = [], {}
+def landing(monkeypatch):
+    with tempfile.TemporaryDirectory(prefix="case-", dir=SEED.name) as tmp:
+        root = Path(tmp)
+        repo = root / "repo"
+        shutil.copytree(SEED_REPO, repo)
+        home = root / "home"
+        home.mkdir()
+        manifest = root / "team.toml"
+        manifest.write_text(f'repo = "{repo}"\nworktree_root = "{root / "team"}"\n'
+                            '[land]\nv55 = true\n'
+                            '[[lanes]]\nname = "app"\npath = "app"\n'
+                            '[[lanes]]\nname = "web"\npath = "web"\n')
+        with patch.dict(os.environ, environment(home), clear=True):
+            team = cl.Team(manifest)
+            team.notify = Mock()
+            for folder in (team.root / "jj-integration", team.root / "zwt" / "app", team.root / "zwt" / "web"):
+                folder.mkdir(parents=True)
+            calls, answers = [], {}
 
-    def fake(argv, *, cwd, env, capture_output, text, stdin):
-        args = tuple(argv[3:])
-        calls.append((args, cwd))
-        return SimpleNamespace(returncode=0, stdout="jj 0.47.1\n" if args == ("--version",) else answers.get(args, ""), stderr="")
+            def fake(argv, *, cwd, env, capture_output, text, stdin):
+                args = tuple(argv[3:])
+                calls.append((args, cwd))
+                return SimpleNamespace(returncode=0, stdout="jj 0.47.1\n" if args == ("--version",) else answers.get(args, ""), stderr="")
 
-    monkeypatch.setattr(jj, "subprocess", SimpleNamespace(run=fake, DEVNULL=subprocess.DEVNULL))
-    monkeypatch.setattr(cl, "git", Mock(return_value=SimpleNamespace(stdout="", stderr="", returncode=0)))
-    monkeypatch.setattr(cl, "out", Mock(return_value="web/view.py\napp/a.py\n"))
-    monkeypatch.setattr(cl, "current_positions", lambda team: {"refs/heads/main": "baseold", "refs/heads/integration": "baseold"})
-    monkeypatch.setattr(cl, "spawn", Mock())
-    monkeypatch.setattr(cl, "Team", lambda *args, **kwargs: team)
-    answers[("log", "--no-graph", "-r", "X", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"')] = "fullchange currentcommit\n"
-    answers[("log", "--no-graph", "-r", "fullchange", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"')] = "fullchange currentcommit\n"
-    (team.dir / "v55-positions.json").write_text(json.dumps({"refs": {"refs/heads/main": "baseold", "refs/heads/integration": "baseold"}}))
-    return SimpleNamespace(team=team, manifest=manifest, calls=calls, answers=answers)
+            monkeypatch.setattr(jj, "subprocess", SimpleNamespace(run=fake, DEVNULL=subprocess.DEVNULL))
+            monkeypatch.setattr(cl, "git", Mock(return_value=SimpleNamespace(stdout="", stderr="", returncode=0)))
+            monkeypatch.setattr(cl, "out", Mock(return_value="web/view.py\napp/a.py\n"))
+            monkeypatch.setattr(cl, "current_positions", lambda team: {"refs/heads/main": "baseold", "refs/heads/integration": "baseold"})
+            monkeypatch.setattr(cl, "spawn", Mock())
+            monkeypatch.setattr(cl, "Team", lambda *args, **kwargs: team)
+            answers[("log", "--no-graph", "-r", "X", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"')] = "fullchange currentcommit\n"
+            answers[("log", "--no-graph", "-r", "fullchange", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"')] = "fullchange currentcommit\n"
+            (team.dir / "v55-positions.json").write_text(json.dumps({"refs": {"refs/heads/main": "baseold", "refs/heads/integration": "baseold"}}))
+            yield SimpleNamespace(team=team, manifest=manifest, calls=calls, answers=answers)
 
 
 def invoke(ctx, *args):
