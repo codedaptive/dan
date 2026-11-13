@@ -586,3 +586,11 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
   6. "This weakens no check: every flow is still tested, at the right level and time."
 - **Fits the spec:** SPEC v5.5 §2 (ZUT, integration test), §8 steps 2-3 (G7, the changed functions only) and §10 step 3 (G9, every test). No spec text changes.
 - **Done by:** Nagatha, the moves, the deletion and the in-process tests (work orders in design/Designer-CodeteamJJ/ledger/reports/test-groups-814.md); team codeteam, rule 11's text; Designer-CodeteamJJ, this entry.
+
+## R-30. The bake-off worker may set its effort too: medium, high or xhigh (Bob, 2026-11-12)
+
+- **Question:** V55-14, which replaced V55-12. `bakeoff-worker` keeps the model a run names (S-8, landed 13e08a6). The Agent tool takes only sonnet, opus, haiku or fable there, and the guard drops `effort`, so a run's effort is its agent file's. May a run set effort too?
+- **Ruling (Bob, 2026-11-12, to Designer-CodeteamJJ):** "a bake-off can try efforts: medium, high and xhigh."
+- **Changes:** for `bakeoff-worker` only, agent-effort-guard keeps `effort` when it is `medium`, `high` or `xhigh`. Each start's log row records the effort as well as the model. Every other agent still loses both. How the guard treats any other effort: S-8.
+- **Not chosen:** model only (the designer's pick); any effort the Agent tool takes.
+- **Done by:** zone lane, the guard change, its unit tests and a hand-check that the Agent tool takes the three efforts; Designer-CodeteamJJ, this entry and S-8 (work order r30-bakeoff-effort).
