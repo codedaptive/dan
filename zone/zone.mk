@@ -68,8 +68,8 @@ zone-test:
 	@test -n "$(ZONE)" || { echo "zone-test: set CODETEAM_ZONE"; exit 2; }
 	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(ZONE_TOOL) job submit --class $(or $(CLASS),full) --wait $(ZONE_JOB_WAIT) $(ZONE_TEST_SALT) $(ZONE_TEST_FLAGS) -- sh -c '$(ZONE_TEST)'
 
-# One package or a filter, through the same record and lock: a repeat on unchanged
-# code answers from its record. make zone-test-one DIR=<pkg> [SWIFT_TEST_ARGS=...] [CARGO_TEST_ARGS=...] [PYTEST_ARGS=...] [CLASS=...]
+# One package or a filter, through the same record and lock: a repeat of the same command on
+# unchanged code answers from its record (a changed ZONE_TEST_ONE_CMD runs; D386). make zone-test-one DIR=<pkg> [SWIFT_TEST_ARGS=...] [CARGO_TEST_ARGS=...] [PYTEST_ARGS=...] [CLASS=...]
 # Class dev by default (the first class to hold back when the machine is busy); CLASS=pre or CLASS=post
 # queues the run in that class instead.
 # --scope: the record stands until something DIR's tests can touch changes (Bob, 2026-11-01).
@@ -127,7 +127,7 @@ zone-test-status:
 # MAKEFILES). Any of GNUmakefile, makefile or Makefile at the root counts as having one;
 # then this rule is not defined and the repo's own test-one is the only one.
 # zone-tool test-one runs pytest and the tests/*.sh of DIR, from the root, and the scripts in
-# tests/unit and tests/integration as the landing tool's Stage 2 does, each in its own group. DIR=. (or any DIR
+# tests/unit, tests/integration and tests/validation as the landing tool does, each in its own group. DIR=. (or any DIR
 # that resolves to the root, such as ./) means the lane's owned paths (CODETEAM_OWNS, colon-separated): in a repo shared by several lanes a
 # lane's zone path is `.`, so a zone-test of `.` must run only the paths that lane owns, not
 # every lane's tests. With CODETEAM_OWNS empty zone-tool refuses rather than pass on no
