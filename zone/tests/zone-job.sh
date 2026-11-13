@@ -9,7 +9,7 @@
 # Runner readiness and check 31's stale-beat signal are event waits, and check 30 synchronizes state reads
 # through a FIFO. A check that expects a job's terminal outcome waits with no budget, or a day for case 32's
 # --wait auto, under a hang guard (ztg).
-# Cases 03, 04, 08-10, 12-16, 22, 26, 29, 30, 32 and 35 are integration group only (D281) and print a skip
+# Cases 01, 03, 04, 08-10, 12-16, 21, 22, 25-32 and 35 are integration group only (D281) and print a skip
 # line otherwise (CODETEAM_TEST_GROUP=integration runs them).
 #  01 submit prints one ticket line; Q/<ticket>.json has the contract's fields (state queued), mode
 #     0600; a runner it finds with a free lock is started.
@@ -345,6 +345,7 @@ launch() {  # $1 the check's number, $2 its function: a repo (a copy of the temp
 }
 
 case_01() {
+  integration_only "submit starts the runner and writes the job file" || return 0
   mkbq never
   runse s zt job submit --class dev --key "one pkg" --scope pkg --timeout 5400 -- true
   eq "submit exit" "$rc" 0
@@ -554,6 +555,7 @@ case_20() {
 }
 
 case_21() {
+  integration_only "a stale runner's fallback" || return 0
   mkbq stale
   ZX="CODETEAM_BUILDQ_START_WAIT=1 CODETEAM_BUILDQ_STALE=1"
   ck "the stale runner is up (it holds the lock)" start_runner
@@ -613,6 +615,7 @@ case_24() {
 }
 
 case_25() {
+  integration_only "the runner's parent is init" || return 0
   mkbq never
   run s zt job submit -- true
   eq "the runner's parent is init" "$(ps -o ppid= -p "$(head -n 1 "$c/pids")" | tr -d ' ')" 1
@@ -633,6 +636,7 @@ case_26() {
 }
 
 case_27() {
+  integration_only "the fallback's started and record_mtime" || return 0
   mkbq stale
   ZX="CODETEAM_BUILDQ_START_WAIT=1 CODETEAM_BUILDQ_STALE=1"
   ck "the stale runner is up" start_runner
@@ -648,6 +652,7 @@ CHECKS
 }
 
 case_28() {
+  integration_only "a beatless runner's fallback" || return 0
   mkbq nobeat
   ZX="CODETEAM_BUILDQ_START_WAIT=1 CODETEAM_BUILDQ_STALE=1"
   ck "the runner is up (state file without a beat)" start_runner
@@ -699,6 +704,7 @@ case_30() {
 }
 
 case_31() {
+  integration_only "job wait on a hung runner" || return 0
   mkbq hold-hang
   ZX="CODETEAM_BUILDQ_START_WAIT=120 CODETEAM_BUILDQ_STALE=30"
   run s zt job submit -- true
