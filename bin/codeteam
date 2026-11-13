@@ -1312,7 +1312,7 @@ def branch_rows(t, lane_branch="Lane branches"):
 
 
 def landing(t):
-    """The team lands with codeteam-land (branch flow v5.4)."""
+    """The team lands with codeteam-land (branch flow v5.4 or v5.5; `land_v55` tells them apart)."""
     return bool((t.m.get("land") or {}).get("enabled"))
 
 
