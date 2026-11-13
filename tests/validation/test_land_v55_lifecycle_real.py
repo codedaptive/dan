@@ -1,7 +1,9 @@
-"""G6–G8 and validation joined to real jj, Git, locks and disposable teams.
+"""G6–G8, validation and the squash/show/approval review-rework drive, joined to
+real jj, Git, locks and disposable teams.
 
-Reuse the seat fixture's S-6 containment and actual-home config guard. No live
-team, runner daemon, remote service or CodeGraph index participates.
+Reuse the S-6 containment and actual-home config guard of the `sandbox` fixture
+in tests/integration/test_land_v55_real.py. No live team, runner daemon, remote
+service or CodeGraph index participates.
 """
 
 from contextlib import contextmanager
@@ -221,7 +223,9 @@ def test_pass_verdict_publishes_locally_moves_newer_zone_work_and_rerecords_appr
     assert box.git("ls-remote", "origin", "refs/heads/main").stdout.split()[0] == box.seed
 
 
-def test_refused_publish_resets_to_landing_base_and_requires_fresh_g6(sandbox):
+def test_refused_publish_resets_to_origin_and_lands_again_to_publish(sandbox):
+    # SPEC v5.5:98 (G8): refused, integration goes back to origin (where it is now) and the squash lands again from
+    # step 1; the re-landed squash then publishes (e2e run F1, 2026-11-13).
     box = sandbox
     change, commit = _approved_squash(box)
     box.land("land-change", change)
@@ -230,7 +234,7 @@ def test_refused_publish_resets_to_landing_base_and_requires_fresh_g6(sandbox):
     assert "publish refused" in result.stderr
     assert "land it again from G6" in result.stderr
     assert box.commit_id("main") == external
-    assert box.commit_id("integration") == box.seed
+    assert box.commit_id("integration") == external
     assert box.commit_id(change) == commit
     assert not (box.land_dir / "v55-landing.json").exists()
     assert not (box.land_dir / "v55-published.jsonl").exists()
@@ -239,6 +243,13 @@ def test_refused_publish_resets_to_landing_base_and_requires_fresh_g6(sandbox):
     box.land("accept-positions")
     box.land("land-change", change)
     assert _record(box, "v55-landing.json")["base"] == external
+    published = box.commit_id("integration")
+    result = box.land("land-verdict", change, "pass")
+    assert f"published {change} to main at {published}" in result.stdout
+    assert box.commit_id("main") == published
+    box.git("merge-base", "--is-ancestor", external, published)
+    assert box.git("show", "main:lib/l.txt").stdout == "new base outside publisher\n"
+    assert not (box.land_dir / "v55-landing.json").exists()
 
 
 @pytest.mark.parametrize("defer", ["zit", "request"])
@@ -371,3 +382,83 @@ HOME = {json.dumps(str(validation_home))}
         assert box.git("ls-remote", "origin", "refs/heads/main").stdout.split()[0] == box.seed
     finally:
         os.close(fd)
+
+
+def commit_request(box, name, path, contents):
+    tree = box.cut(name)
+    (tree / path).write_text(contents)
+    box.jj("commit", "-m", name, cwd=tree)
+    return tree
+
+
+def initial_squash(box):
+    commit_request(box, "feature", "app/a.txt", "reviewed feature\n")
+    box.land("join", "feature")
+    result = box.land("squash", "app", "-m", "reviewed app feature")
+    verb, change, commit = result.stdout.split()
+    assert verb == "squash"
+    assert box.commit_id(change) == commit
+    assert box.commit_id("zone/app") == commit
+    assert box.jj("file", "show", "-r", change, "app/a.txt").stdout == "reviewed feature\n"
+    assert box.commit_id(f"{change}-") == box.seed
+    return change, commit
+
+
+def test_squash_show_and_approval_cli_join_real_rework_and_content_preserving_rebase(sandbox):
+    box = sandbox
+    change, approved = initial_squash(box)
+    whole = box.land("show", change).stdout
+    assert f"Change ID: {change}" in whole
+    assert "app/a.txt" in whole and "reviewed feature" in whole
+    assert "app/b.txt" not in whole
+    box.land("approve", change, approved)
+    approval = box.land_dir / "approvals" / f"{change}.json"
+    record = json.loads(approval.read_text())
+    assert record["change_id"] == change
+    assert record["commit_id"] == approved
+    assert record["how"] == "review" and record["previous"] is None
+    assert record["approved"]
+    assert box.land("show", change, "--since-approval").stdout == ""
+    unchanged = approval.read_bytes()
+    assert "(unchanged)" in box.land("approve", change).stdout
+    assert approval.read_bytes() == unchanged
+
+    fix = commit_request(box, "fix", "app/b.txt", "finding fixed\n")
+    box.land("join", "fix")
+    reworked = box.land("squash", "app").stdout.split()
+    assert reworked[0:2] == ["rework", change]
+    current = box.commit_id(change)
+    assert reworked[2] == current and current != approved
+    assert box.commit_id("zone/app") == current
+    assert box.jj("file", "show", "-r", change, "app/a.txt").stdout == "reviewed feature\n"
+    assert box.jj("file", "show", "-r", change, "app/b.txt").stdout == "finding fixed\n"
+    delta = box.land("show", change, "--since-approval").stdout
+    assert "app/b.txt" in delta and "finding fixed" in delta
+    assert "app/a.txt" not in delta and "reviewed feature" not in delta
+    refused = box.land("approve", change, expected=3)
+    assert "changed since its approval" in refused.stderr
+    assert approval.read_bytes() == unchanged
+    stale = box.land("approve", change, approved, expected=5)
+    assert "review it again" in stale.stderr
+    assert approval.read_bytes() == unchanged
+    box.land("approve", change, current)
+    assert json.loads(approval.read_text())["previous"] == approved
+
+    # Change only the squash's base, not its own diff. S-3 must update the
+    # approved commit without another explicit COMMIT and preserve change ID.
+    box.jj("new", "main")
+    (box.repo / "lib/l.txt").write_text("new upstream dependency\n")
+    box.jj("commit", "-m", "upstream dependency")
+    box.jj("bookmark", "set", "main", "-r", "@-")
+    box.jj("rebase", "-s", change, "-o", "main")
+    rebased = box.commit_id(change)
+    assert rebased != current
+    assert box.jj("file", "show", "-r", change, "lib/l.txt").stdout == "new upstream dependency\n"
+    assert box.land("show", change, "--since-approval").stdout == ""
+    rerecorded = box.land("approve", change)
+    assert rerecorded.stdout == f"re-recorded {change} {rebased} (no change since {current})\n"
+    record = json.loads(approval.read_text())
+    assert (record["change_id"], record["commit_id"], record["previous"], record["how"]) == (
+        change, rebased, current, "re-record",
+    )
+    assert fix.is_dir()

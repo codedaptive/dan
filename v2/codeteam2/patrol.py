@@ -109,13 +109,48 @@ def own_commits(rec, zone, git):
     return git("rev-list", "--count", f"{base}..HEAD").strip() if base else "0"
 
 
-def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_min=STALL_MIN):
+def landing_work_orders(listing, manifest):
+    """The names a live `codeteam-land <manifest> land` process gives (its work order, each --with member and any other
+    argument), from a process listing of one command line per line (`ps -axo command=`). A line counts only when its
+    program is codeteam-land, run directly or by a Python: a shell wrapper, or a session whose prompt quotes the
+    command, is not the land. The manifest is matched by file name, so a relative path given to the land still counts."""
+    want = Path(manifest).name
+    names = set()
+    for line in listing.splitlines():
+        words = line.split()
+        at = next((i for i, w in enumerate(words[:2]) if Path(w).name == "codeteam-land"), None)
+        if at is None or (at == 1 and "python" not in Path(words[0]).name.lower()):
+            continue
+        if len(words) < at + 3 or words[at + 2] != "land" or Path(words[at + 1]).name != want:
+            continue
+        for w in words[at + 3:]:
+            if w.startswith("-"):
+                if "=" in w:
+                    names.add(w.split("=", 1)[1])
+            else:
+                names.add(w)
+    return names
+
+
+def running_lands(manifest):
+    """landing_work_orders over this machine's processes now; an empty set when ps cannot be read."""
+    import subprocess
+    try:
+        listing = subprocess.run(["ps", "-axo", "command="], capture_output=True, text=True, timeout=20).stdout
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    return landing_work_orders(listing, manifest)
+
+
+def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_min=STALL_MIN, landing=frozenset()):
     """Branch flow v5 (Bob, 2026-11-09: forge sat all day with eventlog's rework untouched since 07:30, its coordinator
     asleep and the orchestrator idle, and nothing said so). One line per open work order that holds work (a commit of
     its own, as own_commits counts it), is not queued for landing, is not held on purpose (`codeteam-land wo-hold`,
     moot #3921), has not changed for stall_min minutes, and whose zone's coordinator is asleep, or idle idle_min
     minutes, with no mail waiting. The line carries no changing number, so it is new once. A work order sent back by a
-    landing conflict waits for the next promote and is not stalled before it (D363)."""
+    landing conflict waits for the next promote and is not stalled before it (D363). A work order a live land names
+    (`landing`, from running_lands) is not stalled: Stage 2 changes nothing in its tree for the whole run (Orc-Moot
+    #4070, D387)."""
     import json
     import subprocess
     from pathlib import Path
@@ -129,7 +164,7 @@ def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_m
             tree, zone, wo = Path(rec["tree"]), rec["zone"], rec["wo"]
         except (OSError, ValueError, KeyError):
             continue
-        if (rec.get("queued") or rec.get("held") or not tree.is_dir() or zone == "orc"
+        if (rec.get("queued") or rec.get("held") or wo in landing or not tree.is_dir() or zone == "orc"
                 or wo.startswith(("docs-", "revert-"))):
             continue
         s = status.get(zone, "absent")
@@ -197,7 +232,8 @@ def findings(team, status, st, store, now=None):
             flags.append(f"{n}: ASLEEP WITH WORK, {len(queued)} queued and no mail to wake it")
     try:
         if (t.root / "land" / "wo").is_dir():
-            flags += stalled_work_orders(t.root / "land", status, st, pending, now, idle_min)
+            flags += stalled_work_orders(t.root / "land", status, st, pending, now, idle_min,
+                                         landing=running_lands(team.manifest))
     except Exception:      # a patrol never fails on one check
         pass
     try:

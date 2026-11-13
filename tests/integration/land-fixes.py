@@ -1,12 +1,12 @@
 #!/opt/homebrew/bin/python3 -u
-"""codeteam-land fixes of 2026-11-08 (problems 24, 26, 27, 28 in team-codeteam's problems report). A throwaway repo."""
+"""codeteam-land fixes of 2026-11-08 (problems 26, 27, 28 in team-codeteam's problems report). A throwaway repo.
+Problem 24's notice timing is measured in tests/validation/land-fixes.py."""
 import importlib.machinery
 import importlib.util
 import os
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
 
 LAND = str(Path(__file__).resolve().parents[2] / "bin" / "codeteam-land")
@@ -59,12 +59,6 @@ team = cl.Team(str(W / "team.toml"), create=True)
 print("== 28: a whole-repo zone (path \".\", no owns) runs no tests of its own")
 t("zone_tests gives nothing for it", cl.zone_tests(team, str(REPO), "whole", "full") == [],
   cl.zone_tests(team, str(REPO), "whole", "full"))
-
-print("== 24: a notice never blocks or kills the caller")
-s = time.time()
-team.notify("Kong", "NOTE", "a slow notice")
-cl.tell_bob(team, "title", "body")
-t("notify and tell_bob return at once though the notice takes 20 s", time.time() - s < 3, time.time() - s)
 
 print("== 26: landing and the guard give a zone the same reference docs")
 (ROOT / "team").mkdir(parents=True, exist_ok=True)

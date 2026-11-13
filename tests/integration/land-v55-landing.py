@@ -211,10 +211,10 @@ def test_publish_refused_resets_and_removes_landing(landing, monkeypatch, capsys
     reset_answers(landing)
     monkeypatch.setattr(jj, "publish", Mock(side_effect=jj.PublishRefused("main", "baseold", "othercommit")))
     assert invoke(landing, "land-verdict", "X", "pass") == 3
-    assert capsys.readouterr() == ("", "publish refused: base main is at othercommit, not baseold; nothing moved; integration reset to baseold; land it again from G6: land-change fullchange\n")
+    assert capsys.readouterr() == ("", "publish refused: base main is at othercommit, not baseold; nothing moved; integration reset to othercommit; once the orchestrator accepts the moved main (accept-positions), land it again from G6: land-change fullchange\n")
     assert refs(landing)["refs/heads/integration"] == "resetcommit"
     assert not path.exists()
-    assert any(args[:2] == ("bookmark", "set") for args, _ in landing.calls)
+    assert (("bookmark", "set", "integration", "-r", "othercommit", "--allow-backwards"), str(landing.team.root / "jj-integration")) in landing.calls
 
 
 def test_published_records_base_log_and_removes_landing(landing, monkeypatch, capsys):

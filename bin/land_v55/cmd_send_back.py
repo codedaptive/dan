@@ -1,0 +1,40 @@
+from __future__ import annotations
+
+host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
+
+
+def cmd_send_back(team, a):
+    """Send a change's review findings back to the zone that squashed it (SPEC v5.5 §7.3): record them at the commit
+    Kong read in sent-back/<change_id>.json, remove the change's approval so nothing lands until Kong approves again,
+    and tell the zone's coordinator to fix them and squash again. No fix work order is opened: the zone owns the fix
+    (S-10). Each finding is WHERE (path:line or path:line-line), SEVERITY (1, 2 or 3) and WHAT; all are checked before
+    any jj call."""
+    host.require_v55("send-back", team)
+    for where, severity, _ in a.finding:
+        if not host.re.fullmatch(r"\S+:\d+(-\d+)?", where):
+            host.die(f"send-back {a.change}: finding place {where!r} is not <path>:<line> or <path>:<line>-<line>")
+        if severity not in ("1", "2", "3"):
+            host.die(f"send-back {a.change}: finding severity {severity!r} is not 1, 2 or 3")
+    cfg = host.jj_config(team)
+    with host.jj_failures(f"send-back {a.change}"):
+        change_id, current = host.codeteam_jj.resolve_revision(team.repo, a.change, config=cfg)
+        if a.commit != current:
+            host.die(f"send-back {a.change}: it is at {current}, not {a.commit}; review it again")
+        zone = next((z for z in host.v55_zones(team)
+                     if (team.root / "zwt" / z).is_dir() and host.zone_squash(team, z, cfg) == change_id), None)
+        if zone is None:
+            host.die(f"send-back {a.change}: no zone's squash record holds {change_id}")
+    folder = team.dir / "sent-back"
+    folder.mkdir(exist_ok=True)
+    findings = [{"where": where, "severity": int(severity), "what": what} for where, severity, what in a.finding]
+    host.save_record(folder / f"{change_id}.json", {
+        "change_id": change_id, "commit_id": current, "zone": zone, "findings": findings, "time": host.now(),
+        "previous_approval": host.approved_commit(team, change_id)})
+    (team.dir / "approvals" / f"{change_id}.json").unlink(missing_ok=True)
+    listed = "; ".join(f"{f['where']} severity {f['severity']}: {f['what']}" for f in findings)
+    recipient = host.zone_coordinator(team, zone)
+    team.notify(recipient, "REQUEST",
+                f"{change_id} at {current} sent back with {len(findings)} findings: {listed}. Nothing lands until Kong "
+                f"approves it again: fix them, squash again and send Kong {change_id} again (he re-reviews only what "
+                "changed since this review)")
+    print(f"sent back {change_id} {current} to {recipient}: {len(findings)} findings")

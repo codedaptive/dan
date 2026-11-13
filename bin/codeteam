@@ -1200,16 +1200,7 @@ def common_values(t):
                        "user the oldest one"),
         "status_file": t.home / "status.md",
         "target": t.target, "branch_rows": branch_rows(t),
-        # Keep landing-only text out of non-landing teams' rendered roles.
-        "landing_note": (
-            "\n\nOn a team that lands with codeteam-land (branch flow v5.4, `docs/design/SPEC-branch-flow-v5.4.md`): "
-            f"`{t.base}` holds proven code and moves only at Stage 7, by fast-forward; "
-            f"`{t.integration}` is a copy of `{t.base}`, fast-forwarded right after it moves, and every work order "
-            f"tree is cut from it; `{landing_branch(t)}` holds work that has landed and is not yet proven, and moves "
-            "only at Stage 4. Kong reviews each work order before it lands (Stage 3) and sends findings back to "
-            "its zone's coordinator. Stage 7 promotes on test results only and tells only the coordinators whose "
-            "open work orders the promote reaches. Only the landing tool moves the three; nobody commits on them "
-            "directly." if landing(t) else ""),
+        "landing_note": landing_note(t),
         "dev_target": landing_branch(t) if landing(t) else t.integration,
         "review_note": (f" and asks {t.guard} to review it" if t.guard and t.guard_per == "push" else ""),
         # The harness rule (decision 92): every team but codeteam, whose product is the harness.
@@ -1270,7 +1261,39 @@ def base_recipients(t):
     return ",".join([tier_recipient(t), *ships])
 
 
+def landing_note(t):
+    """The branch paragraph of a landing team's roles; empty for a team that does not land with codeteam-land."""
+    if not landing(t):
+        return ""
+    # SPEC v5.5 §2, §8-§10: orc is a zone, there is no promotion step, and base moves only at the publish (G8).
+    if land_v55(t):
+        return ("\n\nOn a team that lands with codeteam-land (branch flow v5.5, `docs/design/SPEC-branch-flow-v5.5.md`): "
+                f"`{t.base}` holds proven code and moves only when the landing script publishes a squash (G8); "
+                f"`{t.integration}` is where one approved squash at a time is landed and tested (G6-G7). Each zone's "
+                "work goes up as one squash, approved by Kong (G5) and landed by Nagatha; findings go back to the "
+                "zone's coordinator. A publish is the last step; `validate-run` tests the tip of "
+                f"`{t.base}` and failures are fixed forward. Only the landing script moves `{t.base}` and "
+                f"`{t.integration}`; nobody commits on them.")
+    return ("\n\nOn a team that lands with codeteam-land (branch flow v5.4, `docs/design/SPEC-branch-flow-v5.4.md`): "
+            f"`{t.base}` holds proven code and moves only at Stage 7, by fast-forward; "
+            f"`{t.integration}` is a copy of `{t.base}`, fast-forwarded right after it moves, and every work order "
+            f"tree is cut from it; `{landing_branch(t)}` holds work that has landed and is not yet proven, and moves "
+            "only at Stage 4. Kong reviews each work order before it lands (Stage 3) and sends findings back to "
+            "its zone's coordinator. Stage 7 promotes on test results only and tells only the coordinators whose "
+            "open work orders the promote reaches. Only the landing tool moves the three; nobody commits on them "
+            "directly.")
+
+
 def branch_rows(t, lane_branch="Lane branches"):
+    # SPEC v5.5 §2, §5 step 3, §7 step 1: no landing branch; each zone, orc included, has its zone/<zone> bookmark.
+    if landing(t) and land_v55(t):
+        return (f"| `{t.base}` | Proven code; moved only by the landing script's publish (G8). |\n"
+                f"| `{t.integration}` | Where one approved squash at a time is landed and tested (G6-G7); only the "
+                "landing script moves it. |\n"
+                "| `zone/<zone>` | One per zone, orc included: the zone's work since "
+                f"`{t.base}`; moved by `join` and `squash`, and onto the new `{t.base}` after each publish. |\n"
+                "| Request folder | One request: a sparse jj folder cut from its zone's newest commit, joined with "
+                "`join`. |")
     if landing(t):
         return (f"| `{t.base}` | Proven code; moved only by Stage 7, by fast-forward. |\n"
                 f"| `{t.integration}` | A copy of `{t.base}`, fast-forwarded to it right after it moves; "
@@ -1289,7 +1312,7 @@ def branch_rows(t, lane_branch="Lane branches"):
 
 
 def landing(t):
-    """The team lands with codeteam-land (branch flow v5.4)."""
+    """The team lands with codeteam-land (branch flow v5.4 or v5.5; `land_v55` tells them apart)."""
     return bool((t.m.get("land") or {}).get("enabled"))
 
 
@@ -1307,8 +1330,43 @@ LAND_ORC_BULLETS = (
     "- A zone that needs another zone's change asks you; you send it to the owning zone as a work order. When "
     "Stage 7 promotes it, the waiting zone is told and pulls it. No zone ever takes another's unfinished work.")
 
+# SPEC v5.5 §2, §7-§8: each zone's squash goes up through Kong and Nagatha; the spec has no step that queues or
+# holds landings.
+LAND_ORC_BULLETS_V55 = (
+    "- Work lands one zone squash at a time (v5.5). Each zone joins its requests, runs its zone integration tests "
+    "(`{land} zit <zone>`) and makes one squash (`{land} squash <zone>`), which goes to Kong. Kong approves it (G5); "
+    "findings go back to the zone's coordinator and nothing lands. Nagatha lands approved squashes on integration "
+    "with the landing script and publishes them to the base (G6-G8). You do not sequence or hold landings.\n"
+    "- A zone that needs another zone's change asks you; you send it to the owning zone as a work order. It reaches "
+    "the waiting zone when that squash is published and the zones are moved onto the new base. No zone ever takes "
+    "another's unfinished work.")
+
+
+def landing_promotion_v55(t):
+    """The orchestrator's "Moving work up" under SPEC v5.5: orc is a zone like the others, and a publish is the last
+    step."""
+    L = f"codeteam-land {t.manifest}"
+    return (f"`{t.base}` moves only when the landing script publishes an approved squash; a publish is the last step. "
+            f"`{L} validate-run` tests the tip of `{t.base}` afterwards, and a failure opens a fix work order for the "
+            "zone of the squash that broke it (fix forward).\n\n"
+            "`orc` is a zone like the others: your own work, the designer's and Nagatha's (docs, rulings, specs, "
+            "shared build files). Its folder is the whole repository, and you are its coordinator.\n\n"
+            f"1. `{L} wo-cut orc <name> --paths <path> ...`, then edit and `jj commit` in that folder.\n"
+            f"2. `{L} join <name>`. Exit 3: rebased onto the moved zone; check again and join again. Exit 2: "
+            "conflicted.\n"
+            f"3. `{L} zit orc`.\n"
+            f"4. `{L} squash orc [-m <message>]` (exit 2: conflicted), then message Kong \"ready for approval\" with "
+            "the squash's change ID.\n"
+            f"5. Kong reviews it and approves it (`{L} approve <change> <commit>`); his findings come back to you.\n"
+            f"6. Nagatha lands it with `{L} land-change <change>` and `{L} land-verdict <change> pass|fail`; a "
+            "conflict or a failure comes back to you with the same change ID.\n\n"
+            "The designer cuts and joins its own request folders; the orc zone's `zit`, `squash` and the message to "
+            f"Kong are yours. Nobody commits on `{t.base}` or `{t.integration}` directly; the guard refuses it.")
+
 
 def landing_promotion(t):
+    if land_v55(t):
+        return landing_promotion_v55(t)
     L = f"codeteam-land {t.manifest}"
     return (f"Every change reaches `{landing_branch(t)}` only through the landing tool, and `{t.base}` only by "
             f"promotion (spec v5.4). `{t.integration}` is a copy of `{t.base}` that work order trees are cut from.\n\n"
@@ -1339,6 +1397,21 @@ def landing_promotion(t):
             f"branch to `{landing_branch(t)}` by pointer, installs the hook, sets `{t.integration}` to `{t.base}`, "
             f"queues one recheck of every zone at `{landing_branch(t)}`'s tip and asks Kong for one backlog review per "
             f"zone that changed between `{t.base}` and that tip. From then on, Stages 6 and 7 take only that tip or commits after it.")
+
+
+def designer_landing(t):
+    """The designer's "Committing" section on a landing team."""
+    L = f"codeteam-land {t.manifest}"
+    # SPEC v5.5 §2: the designer's documents are orc zone work; the zone's squash is the orchestrator's (S-9).
+    if land_v55(t):
+        return (f"\n\n## Committing (spec v5.5)\n\nYour documents land in zone `orc`, the orchestrator's: "
+                f"`{L} wo-cut orc <name> --paths <docs>` makes a request folder holding only those paths. Edit and "
+                f"commit in that folder (`jj commit`), then `{L} join <name>`. The orc zone's `zit`, `squash` and "
+                f"the message to Kong are {t.orc_name()}'s. Nobody commits on `{t.base}` or `{t.integration}` "
+                "directly; the guard refuses it.\n")
+    return (f"\n\n## Committing (spec v5)\n\nYour documents land like any change: `{L} wo-cut orc <name>`, "
+            f"edit and commit in that tree, `{L} land <name>`. Nobody commits on `{t.base}` or "
+            f"`{t.integration}` directly; the guard refuses it.\n")
 
 
 def promotion_text(t):
@@ -1483,8 +1556,9 @@ def render_roles(t, team):
             f"then start the next {t.batch}.\n5. When every lane has posted DONE, report the set to the user."
             if t.batch else "4. Wait for each lane's DONE on its first task, and report the set to the user.")})
     if landing(t):
+        bullets = LAND_ORC_BULLETS_V55 if land_v55(t) else LAND_ORC_BULLETS
         orc = re.sub(r"- `push-up` runs the gate.*?\n- A lane that needs another lane's push runs `await`; codeteam wakes it\. You do not relay pushes\.",
-                     LAND_ORC_BULLETS.format(land=f"codeteam-land {t.manifest}").replace("\\", "\\\\"), orc, flags=re.S)
+                     bullets.format(land=f"codeteam-land {t.manifest}").replace("\\", "\\\\"), orc, flags=re.S)
         orc = orc.replace(f"- When every push of a feature is on `{t.exchange}`, one REQUEST to {t.guard or t.orc_name()} naming "
                           "the feature and its lanes.\n", "")
     (outd / "orc.md").write_text(orc)
@@ -1494,12 +1568,7 @@ def render_roles(t, team):
         if not tpl.exists():
             tpl = ROLES_DIR / "assistant.md"
         tier = t.tier_of(n)
-        extra = ""
-        if landing(t) and a.get("role") == "designer":
-            L = f"codeteam-land {t.manifest}"
-            extra = (f"\n\n## Committing (spec v5)\n\nYour documents land like any change: `{L} wo-cut orc <name>`, "
-                     f"edit and commit in that tree, `{L} land <name>`. Nobody commits on `{t.base}` or "
-                     f"`{t.integration}` directly; the guard refuses it.\n")
+        extra = designer_landing(t) if landing(t) and a.get("role") == "designer" else ""
         (outd / f"{n}.md").write_text(render(tpl.read_text(), {
             **common, "name": n, "job": a.get("job", ""),
             "cwd": t.assistant_cwd(n), "channel": t.assistant_channel(n),

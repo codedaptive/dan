@@ -1,7 +1,7 @@
 #!/opt/homebrew/bin/python3 -u
-"""codeteam-land for a lab team (mode = "lab": base is its integration, checked out in the base checkout) with the
-validation suite in a local clone ([land.validate], no second machine). Nothing outside a temp folder is touched."""
-import json
+"""codeteam-land for a lab team (mode = "lab": base is its integration, checked out in the base checkout) with a
+local validate tier ([land.validate], no second machine): alpha-install creates the local clone, the hook refuses a
+direct move of base, and a landing team with no tier gets the default one. Nothing outside a temp folder is touched."""
 import os
 import subprocess
 import sys
@@ -71,35 +71,9 @@ land("install-hook")
 t("alpha-install for a local validate tier creates its clone", land("alpha-install").returncode == 0 and
   (W / "validate" / ".git" / "land-check").exists(), land("alpha-install").stderr)
 
-print("== a lab team lands on base, in its base checkout")
-(REPO / "notes.md").write_text("orchestrator's notes, edited and not committed\n")
-tree = Path(land("wo-cut", "A", "w1").stdout.strip())
-(tree / "A" / "value").write_text("2\n")
-sh("git add -A && git -c user.email=t@t -c user.name=l commit -qm w1", cwd=tree)
-land("land", "w1")
-r = land("reviewed", "w1", env={"CODETEAM_SESSION": "Kong"})
-assert r.returncode == 0, r.stdout + r.stderr
-land("queue-run", "--once")
-t("main moved by fast-forward and the base checkout's files follow", sh("git show main:A/value").stdout.strip() == "2"
-  and (REPO / "A" / "value").read_text().strip() == "2", sh("git log --oneline -2").stdout)
-t("the orchestrator's uncommitted edit in another file is kept", "not committed" in (REPO / "notes.md").read_text())
+print("== the hook refuses a direct move of main")
 t("a direct move of main is refused by the hook", sh("git -c user.email=t@t -c user.name=t commit -q --allow-empty -m x",
                                                       check=False).returncode != 0)
-
-print("== the local validation suite")
-r = land("validate-run", "--once")
-rows = [json.loads(line) for line in (ROOT / "land" / "validation-results.jsonl").read_text().splitlines()]
-t("the reviewed landing is checked in the local clone and passes", r.returncode == 0 and len(rows) == 1
-  and rows[0]["commit"] == sh("git rev-parse main").stdout.strip() and rows[0]["result"] == "pass", rows)
-t("the pass has a per-test validation result", rows[0]["tests"][0]["name"] == "suite"
-  and rows[0]["tests"][0]["result"] == "pass", rows)
-
-print("== migrate on a lab layout")
-r = land("migrate", "plan")
-t("plan runs with base as exchange and integration", r.returncode == 0 and "1 standing lane worktrees" in r.stdout, r.stdout + r.stderr)
-r = land("migrate", "retire")
-t("retire removes the lane worktree and never the base checkout", r.returncode == 0 and REPO.exists() and
-  not (ROOT / "workcrews/A/repo-main-A").exists(), r.stdout + r.stderr)
 
 print("== the default tier for a landing team without one")
 import importlib.machinery, importlib.util

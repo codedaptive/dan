@@ -1,7 +1,7 @@
 #!/bin/bash
 # zone/tests/zone-job.sh: zone-tool job submit, wait and status (the build queue, #1189), run through
 # zone-tool itself against a fake runner this test writes and starts through fake-launchctl. No real runner and no live queue: every
-# check has its own scratch repo, queue and runner, and the checks run side by side. zone-tool runs
+# check has its own scratch repo and queue, and a runner where it needs one, and the checks run side by side. zone-tool runs
 # under env -i with a stub PATH, and a stub tmutil first on that PATH (zone/docs/TESTING.md): no check reaches the real Time
 # Machine. zone-job-mk.sh checks the make targets. ZONE_JOB_RUNNER_DELAY delays fake runners to expose
 # startup races; ZONE_JOB_FINISH_DELAY delays finishing a job after its child exits. Both are in seconds;
@@ -9,7 +9,7 @@
 # Runner readiness and check 31's stale-beat signal are event waits, and check 30 synchronizes state reads
 # through a FIFO. A check that expects a job's terminal outcome waits with no budget, or a day for case 32's
 # --wait auto, under a hang guard (ztg).
-# Cases 01, 03, 04, 08-10, 12-16, 21, 22, 25-32 and 35 are integration group only (D281) and print a skip
+# Cases 01, 03-06, 08-10 and 12-35 are integration group only (D281) and print a skip
 # line otherwise (CODETEAM_TEST_GROUP=integration runs them).
 #  01 submit prints one ticket line; Q/<ticket>.json has the contract's fields (state queued), mode
 #     0600; a runner it finds with a free lock is started.
@@ -40,7 +40,6 @@
 #  21 a stale heartbeat (a runner holds the lock and does not beat): the same as 20, the env check included.
 #  22 fallback compare-and-swap: a runner that already marked the job running runs it; the submitter
 #     does not run it again (exit 0, one run, fallback false).
-#     Integration group only (CODETEAM_TEST_GROUP=integration, D281), skipped otherwise.
 #  23 zone-test --cached on unchanged code: answered from the record, not run again. This is zone-tool
 #     test's behaviour; the check guards that the shared record check did not change it.
 #  24 zone-test --scope: a change outside the scope restamps the record, and covered reads it as current.
@@ -53,7 +52,6 @@
 #  29 a foreign file in the queue ({} as Q/x.json): submit --wait still runs the job; status skips the file.
 #  30 submit --wait reads a fresh state from a lock-holding runner's FIFO, then stale states: a watchdog checks
 #     for a blocked read; the test runs here with stderr naming the unresponsive runner, and ends done, fallback true, exit 8.
-#     Integration group only (CODETEAM_TEST_GROUP=integration, D281), skipped otherwise.
 #  31 submit prints a ticket while the runner beats fresh; a signal makes it publish a stale beat and stop.
 #     job wait alone prints "WAITING: the runner is not responding (last beat N s ago)", then the wait line, exit 4.
 #  32 --wait auto: the seconds are BASH_DEFAULT_TIMEOUT_MS/1000 less 60 (at least 30), else 100; submit
@@ -328,14 +326,14 @@ ticket() {  # the ticket a submit printed, or "none" when its output is not one 
   if grep -Eq '^[0-9]{8}-[0-9]{6}-[0-9a-f]{6}$' "$1"; then cat "$1"; else echo none; fi
 }
 # D281: the cases that call this need a real zone-tool child, a real copied git repo and a fake runner process
-# to reach their outcome, so they are integration tests.
+# or a real test child to reach their outcome, so they are integration tests.
 integration_only() {  # integration_only WHAT: outside the integration group, write the case's skip line and fail
   [ "${CODETEAM_TEST_GROUP:-unit}" = integration ] && return 0
   echo "skip $cn $1: integration group only (D281); run with CODETEAM_TEST_GROUP=integration" >> "$res/$cn"
   return 1
 }
 
-launch() {  # $1 the check's number, $2 its function: a repo (a copy of the template), a queue and a runner of its own
+launch() {  # $1 the check's number, $2 its function: a repo (a copy of the template) and a queue of its own, and a runner where it needs one
   (
     cn=$1; c="$tmp/c$1"; R="$c/team-x/repo"; Q="$c/run/queue"; BQ="$c/buildq"; ZX=""
     mkdir -p "$c/team-x" && cp -R "$tmp/template" "$R" && cd "$R" || exit 1
@@ -407,6 +405,7 @@ case_04() {
 }
 
 case_05() {
+  integration_only "submit --single" || return 0
   mkbq never
   run a zt job submit --single -- true
   s1=$(ticket "$c/a.out")
@@ -421,6 +420,7 @@ case_05() {
 }
 
 case_06() {
+  integration_only "job status" || return 0
   mkbq never
   run s zt job submit -- true
   tk=$(ticket "$c/s.out")
@@ -508,6 +508,7 @@ case_16() {
 }
 
 case_17() {
+  integration_only "submit --cached on unchanged code" || return 0
   BQ=/nonexistent
   run p zt test -- sh -c "echo ran >> $c/ran"
   run k zt test --cached -- sh -c "echo ran >> $c/ran"
@@ -519,6 +520,7 @@ case_17() {
 }
 
 case_18() {
+  integration_only "submit --cached --wait" || return 0
   BQ=/nonexistent
   run p zt test -- true
   run s zt job submit --cached --wait 5 -- true
@@ -529,6 +531,7 @@ case_18() {
 }
 
 case_19() {
+  integration_only "a nested submit" || return 0
   mkbq never
   ZX="CODETEAM_BUILDQ_TICKET=20990101-000000-abcdef"
   run s zt job submit -- sh -c 'echo nested-here; exit 6'
@@ -540,6 +543,7 @@ case_19() {
 }
 
 case_20() {
+  integration_only "the no-runner fallback" || return 0
   BQ=/nonexistent
   runse s zt job submit -- sh -c "cat $Q/*.json > $c/claimed.json; echo fb-here; exit 5"
   eq "no runner: exit is the test's" "$rc" 5
@@ -592,6 +596,7 @@ case_22() {
 }
 
 case_23() {
+  integration_only "zone-test --cached on unchanged code" || return 0
   BQ=/nonexistent
   run p zt test -- sh -c "echo ran >> $c/ran"
   run k zt test --cached -- sh -c "echo ran >> $c/ran"
@@ -601,6 +606,7 @@ case_23() {
 }
 
 case_24() {
+  integration_only "zone-test --scope" || return 0
   BQ=/nonexistent
   touch pkg/Package.swift
   echo notes > NOTES.md
@@ -736,6 +742,7 @@ case_32() {
 }
 
 case_33() {
+  integration_only "a submit that creates Q" || return 0
   mkbq never
   run s zt job submit -- true
   ck "the submit created Q, 0700" [ "$(pmode "$Q")" = 0o700 ]
@@ -743,6 +750,7 @@ case_33() {
 }
 
 case_34() {
+  integration_only "a submit into an existing Q" || return 0
   mkbq never
   mkdir -p "$Q"
   run s zt job submit -- true

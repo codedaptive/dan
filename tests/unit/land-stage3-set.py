@@ -58,6 +58,18 @@ def test_a_set_member_names_the_others_and_their_tips():
         assert whole in text, text
 
 
+def test_a_set_request_says_a_finding_may_name_any_member():
+    # D390 (Orc-Moot #4078): Kong read a passed member wrong with the set and had no way to record it before landing.
+    with tempfile.TemporaryDirectory() as d:
+        team = FakeTeam(d)
+        with patch.object(cl, "stage3_record", side_effect=lambda t, rec, **kw: row(rec)), \
+                patch.object(cl, "landed_refs", return_value=["refs/heads/landing"]):
+            text = cl.stage3_request(team, cl.queue_stage3(team, recs(), {"wo": "agent-sync"}, "now")["Kong"])
+        assert "A finding may name any member of the set, with that member's --wo and --zone" in text, text
+        assert "`reviewed docs-sync` then sends the whole set back" in text, text
+        assert "holds its verdict already and takes no `reviewed`" in text, text
+
+
 def test_a_lone_work_order_gets_no_set_line():
     with tempfile.TemporaryDirectory() as d:
         team = FakeTeam(d)
@@ -82,6 +94,7 @@ def test_the_request_says_to_judge_own_changes_never_a_two_dot_diff_against_land
 
 if __name__ == "__main__":
     test_a_set_member_names_the_others_and_their_tips()
+    test_a_set_request_says_a_finding_may_name_any_member()
     test_a_lone_work_order_gets_no_set_line()
     test_the_request_says_to_judge_own_changes_never_a_two_dot_diff_against_landing()
     print("all passed")
