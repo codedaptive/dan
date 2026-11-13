@@ -305,16 +305,20 @@ def append_commit_record(root: Path, key: str, rec: dict, answered: bool = False
         log.write(json.dumps(entry) + "\n")
 
 
-def record_hit(root, key, salt, scope_arg):
+def record_hit(root, key, salt, scope_arg, command=None):
     """The record that answers a --cached or --single run, or None, with the hashes it was judged by (the run
     stamps them into its own record): (hit, snap, before, scope, sbefore). A record answers when it is a finished
     PASS or FAIL with this salt and either the same whole tree or, with a scope, the same scope and nothing in it
-    changed."""
+    changed. Given the run's command (its words joined by spaces, as the record stores it), a record of another
+    command never answers: a run corrected by its command alone runs (Orc-Codeteam-jj #4069, D386: a FAIL from a
+    wrong invocation answered the corrected one, so it could not be corrected without a code change)."""
     snap = snapshot(root)
     before = code_hash(root, None, snap)
     scope = scope_dirs(root, scope_arg) if scope_arg else None
     sbefore = code_hash(root, scope, snap) if scope else None
     rec = read_record(root, key)
+    if rec and command is not None and rec.get("command", command) != command:
+        rec = None
     hit = rec and rec.get("result") in ("PASS", "FAIL") and rec.get("salt", "") == salt and (
         rec.get("hash") == before or (scope and rec.get("scope") == scope and rec.get("scope_hash") == sbefore))
     # A record made before ports were split (2026-11-04) has the same scope without the "!rust" exclusions. It still
@@ -405,10 +409,11 @@ def cmd_test(args):
                stays the code's alone, so test-status and covered need no salt.
 
     --cached   a record for exactly this code (or, with --scope, for the same scope with nothing
-               in it changed) and the same salt answers without running (2026-10-22:
-               63% of suite runs repeated an unchanged tree within the hour).
+               in it changed), the same salt and the same test command answers without running
+               (2026-10-22: 63% of suite runs repeated an unchanged tree within the hour; D386: a
+               changed command runs).
     --single   one run at a time per worktree and key; a second caller waits for the first,
-               then is answered only by a matching PASS or FAIL record with the same salt.
+               then is answered only by a matching PASS or FAIL record with the same salt and command.
     --timeout  accepted as --timeout SECONDS or --timeout=SECONDS and ignored; no effect since v5.2.
                CODETEAM_HANG_WINDOW (default 600 s) and CODETEAM_HANG_CPU_PCT (default 1) govern
                HUNG: no output and tree CPU below the threshold over a whole window. There is
@@ -457,7 +462,7 @@ def cmd_test(args):
         every = codeteam_hang.settings(os.environ)[0] / 4
         wait_for_lock(try_lock, time.monotonic, time.sleep, lambda line: print(line, flush=True),
                       every, min(1.0, every))
-    hit, _, before, scope, sbefore = record_hit(root, key, salt, scope_arg)
+    hit, _, before, scope, sbefore = record_hit(root, key, salt, scope_arg, " ".join(cmd))
     if (cached or single) and hit:
         return answer_from_record(root, key, hit, before)
     commit, clean = commit_state(root)
@@ -841,13 +846,15 @@ def _is_py_test(name):
     return name.endswith(".py") and (name.startswith("test_") or name.endswith("_test.py"))
 
 
-# The repo's unit and integration test folders and the group each belongs to: the defaults of a manifest's [land]
-# unit_tests and integration_tests, which no team overrides. The landing tool's Stage 2 (bin/codeteam-land
-# repo_test_steps) runs every .py and .sh file directly inside one, a .py that is not a pytest file by name as a plain
-# script, tests/unit in its unit step and tests/integration in its integration step. test-one runs them the same way,
-# so a lane's receipt covers what Stage 2 will run (Orc-Codeteam-jj #4048, D378: codeteam's land-*.py scripts were
-# skipped as "not a test by name", and the lane's record said PASS with none of them run).
-REPO_TEST_FOLDERS = {"tests/unit": "unit", "tests/integration": "integration"}
+# The repo's unit, integration and validation test folders and the group each belongs to: the defaults of a
+# manifest's [land] unit_tests, integration_tests and validation_tests, which no team overrides. The landing tool
+# (bin/codeteam-land repo_test_steps) runs every .py and .sh file directly inside one, a .py that is not a pytest file
+# by name as a plain script: tests/unit in Stage 2's unit step, tests/integration in its integration step and
+# tests/validation in Stage 6's validate-suite. test-one runs them the same way, so a lane's receipt covers what the
+# landing tool will run (Orc-Codeteam-jj #4048, D378: codeteam's land-*.py scripts were skipped as "not a test by
+# name", and the lane's record said PASS with none of them run; #4069, D386: a validation script ran under pytest,
+# whose INTERNALERROR on its sys.exit(0) recorded FAIL).
+REPO_TEST_FOLDERS = {"tests/unit": "unit", "tests/integration": "integration", "tests/validation": "validation"}
 REPO_TEST_NOT_SCRIPTS = ("conftest.py", "__init__.py")
 
 
@@ -932,10 +939,10 @@ def cmd_test_one(args):
     (dot folders, __pycache__, node_modules, cargo-target and .build are not searched;
     pytest's exit 5, no tests collected, is not a failure), then each *.sh, sorted, in the
     folder itself when it is named tests, else in <folder>/tests/, each as `bash <file>`.
-    tests/unit and tests/integration (REPO_TEST_FOLDERS), as a folder or inside one, also run
-    each script directly in them as Stage 2 does: a .py that is not a pytest file by name as
-    `python3 <file>`, a .sh under bash; tests/unit's only when the group (test_group) is unit,
-    tests/integration's only when it is integration, with one "skipped" line per folder left out.
+    tests/unit, tests/integration and tests/validation (REPO_TEST_FOLDERS), as a folder or inside
+    one, also run each script directly in them as the landing tool does: a .py that is not a pytest
+    file by name as `python3 <file>`, a .sh under bash; each folder's only when the group
+    (test_group) is its own, with one "skipped" line per folder left out.
     A .py file runs under pytest, a .sh file under bash, a script in a repo test folder as above
     whatever the group. A file named run.sh is never run:
     by convention it is a manual runner for the folder's other tests (codeteam's
@@ -1581,7 +1588,7 @@ def cmd_job_submit(args):
         return cmd_test(test_args)
     root = top()
     if o["cached"] or o["single"]:
-        hit, _, before, _, _ = record_hit(root, o["key"], o["salt"], o["scope"])
+        hit, _, before, _, _ = record_hit(root, o["key"], o["salt"], o["scope"], " ".join(o["cmd"]))
         if hit:
             answer_from_record(root, o["key"], hit, before)
             return (0 if hit["result"] == "PASS" else 1) if o["wait"] is not None else 0

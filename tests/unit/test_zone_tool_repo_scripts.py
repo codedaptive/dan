@@ -1,4 +1,5 @@
-"""zone-tool test-one runs the scripts in tests/unit and tests/integration as Stage 2 does (Orc-Codeteam-jj #4048, D378).
+"""zone-tool test-one runs the scripts in tests/unit and tests/integration as Stage 2 does (Orc-Codeteam-jj #4048, D378),
+and those in tests/validation as Stage 6's validate-suite does (Orc-Codeteam-jj #4069, D386).
 
 codeteam-land's Stage 2 (repo_test_steps) runs every .py and .sh directly in tests/unit (its unit step) and
 tests/integration (its integration step), a .py that is not a pytest file by name as `python3 <file>`. test-one ran an
@@ -35,7 +36,8 @@ def zt():
 def repo(tmp_path):
     for rel in ("tests/unit/land-a.py", "tests/unit/test_b.py", "tests/unit/conftest.py", "tests/unit/__init__.py",
                 "tests/unit/c.sh", "tests/unit/notes.txt", "tests/integration/land-flow.py",
-                "tests/integration/test_e2e.py", "tests/name_of.py", "tests/zone-guard.sh", "tests/run.sh"):
+                "tests/integration/test_e2e.py", "tests/validation/land-docs.py", "tests/validation/test_rate.py",
+                "tests/name_of.py", "tests/zone-guard.sh", "tests/run.sh"):
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / rel).write_text("")
     return tmp_path
@@ -91,3 +93,22 @@ def test_a_folder_holding_the_repo_test_folders_reaches_their_scripts_and_keeps_
 
 def test_a_dot_slash_spelling_is_the_same_folder(zt, repo):
     assert plan(zt, repo, "./tests/unit/land-a.py", True) == ([("script", "./tests/unit/land-a.py")], [])
+
+
+def test_a_validation_script_given_as_dir_runs_as_a_script_not_under_pytest(zt, repo):
+    # #4069: land-docs.py printed all PASS and ended sys.exit(0); under pytest that is INTERNALERROR and a FAIL record.
+    rel = "tests/validation/land-docs.py"
+    assert plan(zt, repo, rel, False, "validation") == ([("script", rel)], [])
+
+
+def test_an_owned_validation_script_runs_only_in_the_validation_group(zt, repo):
+    rel = "tests/validation/land-docs.py"
+    assert plan(zt, repo, rel, True) == ([], [(rel, "validation")])
+    assert plan(zt, repo, rel, True, "integration") == ([], [(rel, "validation")])
+    assert plan(zt, repo, rel, True, "validation") == ([("script", rel)], [])
+
+
+def test_the_validation_folder_runs_pytest_then_its_scripts_in_the_validation_group(zt, repo):
+    runs, skipped = plan(zt, repo, "tests/validation", False, "validation")
+    assert runs == [("py", "tests/validation"), ("script", "tests/validation/land-docs.py")]
+    assert skipped == []
