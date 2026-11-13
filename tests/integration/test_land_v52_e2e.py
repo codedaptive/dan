@@ -416,6 +416,43 @@ def test_a_set_whose_second_member_conflicts_bounces_every_member(team):
             and "B/value" in line], told
 
 
+def test_a_finding_on_a_passed_member_sends_the_set_back(team):
+    # D390 (Orc-Moot #4078): b1's verdict stands from the first round, so the second asks only for a1's new commit.
+    # Reading the set, Kong finds b1 wrong: the finding is recorded, and his verdict on a1 sends the set back.
+    team.cut("A", "a1")
+    team.cut("B", "b1")
+    team.edit("a1", "A/value", "4")
+    team.edit("b1", "B/value", "4")
+    r = team.land("land", "a1", "--with", "b1")
+    assert r.returncode == 0, r.stdout + r.stderr
+    team.review("b1")
+    r = team.land("finding", "a1", "--wo", "a1", "--zone", "A", "--where", "A/value:1", "--severity", "3",
+                  "--kind", "comment", "--what", "first round", session="Kong")
+    assert r.returncode == 0, r.stdout + r.stderr
+    team.review("a1")
+    assert team.queued() == []
+    team.edit("a1", "A/other", "fixed")
+    before = team.tip()
+    r = team.land("land", "a1", "--with", "b1")
+    assert r.returncode == 0, r.stdout + r.stderr
+    rows = {wo: json.loads((team.w / "team" / "land" / "reviews" / f"{wo}.json").read_text()) for wo in ("a1", "b1")}
+    assert (rows["a1"]["state"], rows["b1"]["state"]) == ("pending", "land"), rows
+    r = team.land("finding", "b1", "--wo", "b1", "--zone", "B", "--where", "B/value:1", "--severity", "2",
+                  "--kind", "spec", "--what", "refusal missing", session="Kong")
+    assert r.returncode == 0, r.stdout + r.stderr
+    team.review("a1")
+    r = team.land("queue-run", "--once")
+    assert "Traceback" not in r.stderr, r.stderr
+    assert team.queued() == [] and team.tip() == before
+    for wo in ("a1", "b1"):
+        assert subprocess.run(["git", "rev-parse", "--verify", "-q", f"refs/landed/{wo}"], cwd=team.repo,
+                              capture_output=True).returncode != 0
+        assert "queued" not in team.wo(wo)
+    told = team.notices()
+    assert [line for line in told if line.startswith("REQUEST Coord-B b1: Stage 3 findings by Kong: b1#1")
+            and "refusal missing" in line and "went back at the verdict on a1" in line], told
+
+
 @pytest.fixture
 def repo_itest_team(tmp_path):
     """A team whose repo has tests/integration/check.sh, which logs the group it ran under; the step goes through
