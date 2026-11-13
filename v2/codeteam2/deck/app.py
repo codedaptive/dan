@@ -4,8 +4,9 @@
 deck as a page at http://127.0.0.1:PORT/ (default 8770) until Ctrl-C; with none of them, the live curses screen runs
 here. Motion overlays run between refreshes (CSS motion on the page); --no-motion, non-empty NO_MOTION, or
 TERM=dumb disables them. The deck reads only (collect, model and render do the work), apart from --pane,
-which creates or reuses herdr's `deck` workspace and pane, the disk scanner's disk.json cache, and the error log
-($CODETEAM_DECK_LOG, else ~/Library/Logs/codeteam-deck.log); this file wires them to the terminal.
+which creates or reuses herdr's `deck` workspace and pane, and the live deck (curses, or --web), which writes the
+disk scanner's disk.json cache and the error log ($CODETEAM_DECK_LOG, else ~/Library/Logs/codeteam-deck.log);
+this file wires them to the terminal.
 """
 import argparse
 import datetime as dt
