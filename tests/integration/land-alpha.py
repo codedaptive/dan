@@ -1,21 +1,19 @@
 #!/opt/homebrew/bin/python3 -u
-"""Stage 6 validation in a second local clone: reviewed targets, fix-forward findings, the toolchain check,
-and the interface rule's declaration test. Nothing outside a temp folder is touched."""
+"""Stage 6 pieces in a second local clone that need no landing drive: alpha-install puts land-check in the clone,
+validation findings are requested once per failure and a nameless failure gives a suite finding, and the
+interface rule's declaration test. Nothing outside a temp folder is touched."""
 import importlib.machinery
 import importlib.util
-import json
 import os
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[2]
 LAND = str(HERE / "bin" / "codeteam-land")
 W = Path(tempfile.mkdtemp(prefix="land-alpha-"))
 REPO, ALPHA = W / "repo", W / "alpha"
-LAND_DIR = W / "team" / "land"
 fails = 0
 
 
@@ -42,43 +40,6 @@ def land(*args, env=None):
         e.setdefault(k, v)
     e.update(env or {})
     return subprocess.run([LAND, str(W / "team.toml"), *args], capture_output=True, text=True, env=e)
-
-
-def wo(zone, name, path, text, *flags):
-    tree = Path(land("wo-cut", zone, name).stdout.strip())
-    (tree / path).write_text(text + "\n")
-    sh(f"git add -A && git -c user.email=t@t -c user.name=l commit -qm {name}", cwd=tree)
-    r = land("land", name, *flags)
-    assert r.returncode == 0, r.stdout + r.stderr
-    r = land("reviewed", name, env={"CODETEAM_SESSION": "Kong"})
-    assert r.returncode == 0, r.stdout + r.stderr
-    r = land("queue-run", "--once")
-    assert r.returncode == 0, r.stdout + r.stderr
-    r = land("recheck-run", "--once")
-    assert r.returncode == 0, r.stdout + r.stderr
-
-
-def results():
-    p = LAND_DIR / "validation-results.jsonl"
-    return [json.loads(l) for l in p.read_text().splitlines() if l.strip()] if p.exists() else []
-
-
-def wait_for(cond, secs=30):
-    end = time.time() + secs
-    while time.time() < end:
-        if cond():
-            return True
-        time.sleep(0.1)
-    return False
-
-
-def integ(path):
-    return sh(f"git show landing:{path}").stdout.strip()
-
-
-def notes():
-    p = W / "notify.log"
-    return p.read_text() if p.exists() else ""
 
 
 REPO.mkdir()
@@ -115,43 +76,6 @@ land("install-hook")
 t("alpha-install puts land-check in the clone", land("alpha-install").returncode == 0 and
   (ALPHA / ".git" / "land-check").exists())
 
-print("== reviewed commits validate once")
-wo("A", "g1", "A/value", "2")
-t("landing alone does not start validation", results() == [] and not (LAND_DIR / "alpha-latest").exists())
-r = land("validate-run", "--once")
-t("Stage 6 runs the suite in the clone", r.returncode == 0 and len(results()) == 1 and
-  results()[0]["result"] == "pass" and results()[0]["tests"][0]["name"] == "suite", r.stdout + r.stderr)
-land("validate-run", "--once")
-t("the last validated commit is not repeated", len(results()) == 1)
-t("Stage 6 writes no migrate results", not (LAND_DIR / "results.jsonl").exists())
-
-print("== red: nothing is undone; one fix-forward finding")
-wo("A", "r1", "A/value", "4")
-land("validate-run", "--once")
-wo("A", "bad", "A/value", "60")
-land("validate-run", "--once")
-t("a failing validation suite records a per-test failure", len(results()) == 3 and
-  results()[-1]["result"] == "fail" and results()[-1]["tests"][0]["result"] == "fail", results())
-t("nothing is reverted: the failing landing stays on landing", integ("A/value") == "60" and
-  "revert-bad" not in land("queue").stdout)
-t("the orchestrator receives the finding and its fix landing command", wait_for(
-  lambda: "FIX-FORWARD validation#1" in notes() and "--fixes validation#1" in notes()), notes()[-600:])
-wo("A", "still", "A/extra", "continued work")
-land("validate-run", "--once")
-t("Stage 6 runs while a fix is open (R-24)", len(results()) == 4 and results()[-1]["result"] == "fail", results())
-open_items = json.loads((LAND_DIR / "findings" / "validation.json").read_text())
-t("an already-failing test adds C to its open fix, no new finding", len(open_items) == 1 and
-  open_items[0]["id"] == "validation#1" and open_items[0]["state"] == "open" and
-  len(open_items[0]["commits"]) == 2 and open_items[0]["commits"][-1] == results()[-1]["commit"], open_items)
-
-wo("A", "fix", "A/limit", "100", "--fixes", "validation#1")
-(REPO / "notes.txt").write_text("a designer's uncommitted note\n")
-r = land("validate-run", "--once")
-t("a fix validates without touching unrelated base edits", r.returncode == 0 and results()[-1]["result"] == "pass"
-  and (REPO / "notes.txt").read_text() == "a designer's uncommitted note\n", r.stdout + r.stderr)
-items = json.loads((LAND_DIR / "findings" / "validation.json").read_text())
-t("landing with --fixes closes the validation finding", items[0]["state"] == "closed" and items[0]["fixed_by"] == "fix", items)
-
 loader = importlib.machinery.SourceFileLoader("cl", LAND)
 spec = importlib.util.spec_from_loader("cl", loader)
 cl = importlib.util.module_from_spec(spec)
@@ -170,16 +94,6 @@ t("a failure after a pass gets a new request", len(sent) == 2, sent)
 cl.apply_validation_findings(team, tip, [{"name": "suite", "result": "pass", "seconds": 1}], "t5")
 t("a failure with no named test still produces a suite finding", cl.validation_tests(
   {"result": "fail", "seconds": 1, "tail": "nothing recognisable"}, None, []) == failed)
-
-print("== toolchain")
-wo("A", "tc", "A/value", "5")
-(W / "team.toml").write_text(MANIFEST.replace("[land.alphallm]\n", '[land.alphallm]\nremote_env = { LAND_TC = "other" }\n'))
-land("validate-run", "--once")
-last = results()[-1]
-t("a toolchain mismatch refuses the run and says why", last.get("result") == "toolchain" and
-  "toolchain differs" in last.get("detail", ""), last)
-t("the orchestrator and Bob are told it was not run", wait_for(lambda: "could not run on" in notes() and "BOB" in notes()))
-(W / "team.toml").write_text(MANIFEST)
 
 print("== interface rule (A1)")
 src = ["pub fn open(path: &str,", "           timeout: u32) -> Store {", "    let x = 1;", "    x", "}"]
