@@ -392,6 +392,42 @@ class StoppedLand(unittest.TestCase):
         self.assertIn("stopped (SIGTERM)", err.getvalue())
         self.assertIs(signal.getsignal(signal.SIGTERM), before)
 
+    def test_sighup_mid_check_exits_129_after_the_finally_blocks_and_restores_the_handler(self):
+        # Orc-Tessera #4090, D394: a land whose session goes away may get SIGHUP; it restores the tree as on SIGTERM.
+        import signal
+        before, ran = signal.getsignal(signal.SIGHUP), []
+
+        def stopped_mid_check(team_, a, names):
+            try:
+                os.kill(os.getpid(), signal.SIGHUP)
+                cl.time.sleep(5)
+            finally:
+                ran.append("finally")
+
+        args = SimpleNamespace(wo="one", with_=["two"], untested=False)
+        with patch.object(cl, "check_and_queue", side_effect=stopped_mid_check), \
+                redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as ex:
+            cl.cmd_land(team(), args)
+        self.assertEqual((ex.exception.code, ran), (129, ["finally"]))
+        self.assertIn("stopped (SIGHUP)", err.getvalue())
+        self.assertIs(signal.getsignal(signal.SIGHUP), before)
+
+    def test_a_land_of_a_member_a_live_land_holds_is_refused_before_any_check(self):
+        # Orc-Tessera #4090, D394: the second land read the live set's merge in the tree; now it never reaches it.
+        stages = cl.buildq_dir().parent / "restart" / "stages"
+        stages.mkdir(parents=True, exist_ok=True)
+        row = stages / "holder.json"
+        row.write_text(json.dumps({"stage": "Stage 2", "name": "check of two", "pid": os.getppid(), "started": "t",
+                                   "team": str(Path("/team.toml")), "wos": ["two"]}))
+        self.addCleanup(row.unlink, missing_ok=True)
+        args = SimpleNamespace(wo="one", with_=["two"], untested=False)
+        with patch.object(cl, "check_and_queue") as check, redirect_stderr(io.StringIO()) as err, \
+                self.assertRaises(SystemExit) as ex:
+            cl.cmd_land(team(), args)
+        self.assertEqual(ex.exception.code, cl.REFUSED)
+        check.assert_not_called()
+        self.assertIn("two: a land of it is already running", err.getvalue())
+
     def test_an_interrupted_concurrent_run_stops_each_running_steps_process_group(self):
         running, ended = Mock(pid=101), Mock(pid=102)
         running.poll.return_value, ended.poll.return_value = None, 0
