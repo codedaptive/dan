@@ -1,4 +1,4 @@
-"""The jj configuration protects the manifest's base bookmark."""
+"""jj_config passes the manifest's base bookmark to write_config, which makes it an immutable head."""
 import importlib.machinery
 import importlib.util
 import subprocess
