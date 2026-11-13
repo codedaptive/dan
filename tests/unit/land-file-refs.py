@@ -1,6 +1,7 @@
 #!/opt/homebrew/bin/python3 -u
 """The landed-Markdown check reports file names that name no tracked file, except on a line marked
-<!-- external -->: another repository's files or a package's own contents (moot #3901, 2026-11-12)."""
+<!-- external -->: another repository's files or a package's own contents (moot #3901, 2026-11-12), and except a name
+already on a line the landing removed, which the landing did not add (moot #4205, 2026-11-13, D430)."""
 import importlib.machinery
 import importlib.util
 import subprocess
@@ -32,8 +33,21 @@ def test_the_mark_covers_its_own_line_only():
     assert cl.missing_file_refs(lines, TRACKED, NAMES) == ["selector_manifest.json"]
 
 
+
+def test_a_name_already_on_the_edited_line_is_not_reported():
+    # an old changelog entry names a file that has moved since; the work order only rewords the commit id on that line
+    removed = ["- census: VaultKit/rust/tests/palace_init_refusal.rs refuses (1a2b3c4)"]
+    added = ["- census: VaultKit/rust/tests/palace_init_refusal.rs refuses (5d6e7f8)"]
+    assert cl.missing_file_refs(added, TRACKED, NAMES, removed) == []
+
+
+def test_a_name_new_on_an_edited_line_is_still_reported():
+    assert cl.missing_file_refs(["See a.swift and gone.rs."], TRACKED, NAMES, ["See a.swift."]) == ["gone.rs"]
+
+
 if __name__ == "__main__":
     for fn in (test_a_missing_file_is_reported_and_a_tracked_one_is_not, test_a_marked_line_is_skipped,
-               test_the_mark_covers_its_own_line_only):
+               test_the_mark_covers_its_own_line_only, test_a_name_already_on_the_edited_line_is_not_reported,
+               test_a_name_new_on_an_edited_line_is_still_reported):
         fn()
     print("all passed")
