@@ -160,5 +160,14 @@ t("a toolchain mismatch refuses the run and says why", last.get("result") == "to
 t("the orchestrator and Bob are told it was not run", wait_for(lambda: "could not run on" in notes() and "BOB" in notes()))
 (W / "team.toml").write_text(MANIFEST)
 
+print("== a missing local clone is made by Stage 6 (D389)")
+FRESH = W / "alpha-fresh"
+(W / "team.toml").write_text(MANIFEST.replace(f'path = "{ALPHA}"', f'path = "{FRESH}"'))
+wo("A", "fresh", "A/fresh", "a new clone")
+r = land("validate-run", "--once")
+t("Stage 6 makes the clone it pushes to and runs the suite in it", results()[-1]["result"] == "pass" and
+  (FRESH / ".git" / "land-check").exists(), (results()[-1:], r.stdout + r.stderr))
+(W / "team.toml").write_text(MANIFEST)
+
 print(f"\n{'all passed' if not fails else f'{fails} failed'}  ({W})")
 sys.exit(1 if fails else 0)
