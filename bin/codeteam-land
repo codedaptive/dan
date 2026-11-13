@@ -14,6 +14,7 @@ admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, wh
                [--paths P ...]               under [land] v55: a jj request folder from the zone's folder instead,
                                              holding only P (default: the zone folder's paths)
   codeteam-land MANIFEST folder-remove WO [--force]   [land] v55: remove a request folder and retire its record
+  codeteam-land MANIFEST jj-config               [land] v55: write the team's jj config and print its path (no jj call)
   codeteam-land MANIFEST join WO                 [land] v55: put the request folder's last commit on its zone
                                              (exit 3: rebased onto the moved zone; 2: conflicted)
   codeteam-land MANIFEST zit ZONE                [land] v55: the zone's integration tests under its ZIT lock; on a
@@ -4857,6 +4858,7 @@ def main(argv):
     p = sp.add_parser("wo-retire"); p.add_argument("wo"); p.add_argument("--force", action="store_true")
     p.add_argument("--reason", default=None)
     p = sp.add_parser("folder-remove"); p.add_argument("wo"); p.add_argument("--force", action="store_true")
+    sp.add_parser("jj-config")
     p = sp.add_parser("join"); p.add_argument("wo")
     p = sp.add_parser("zit"); p.add_argument("zone")
     p = sp.add_parser("squash"); p.add_argument("zone")
@@ -4889,6 +4891,7 @@ def main(argv):
      "finding": cmd_finding, "findings": cmd_findings, "finding-drop": cmd_finding_drop, "reviewed": cmd_reviewed,
      "first-time": cmd_first_time, "layers": cmd_layers,
      "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire, "folder-remove": cmd_folder_remove,
+     "jj-config": cmd_jj_config,
      "join": cmd_join, "zit": cmd_zit, "squash": cmd_squash, "show": cmd_show, "approve": cmd_approve,
      "would-merge": cmd_would_merge, "land-change": cmd_land_change, "land-verdict": cmd_land_verdict,
      "revert": cmd_revert, "install-hook": cmd_install_hook, "accept-positions": cmd_accept_positions,

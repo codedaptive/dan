@@ -573,3 +573,16 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
   4. V55-10 (b): one jj wrapper first on the sessions' PATH, built by the zone lane, sets JJ_CONFIG and a jj-only XDG config folder in the team folder (S-6). It replaces V55-6's `[env]` JJ_CONFIG line, which is dropped. §11 says so. Not chosen: XDG_CONFIG_HOME in `[env]` (moves gh's and git's config); agents running no jj.
   5. V55-11 (a): `orc` is a zone: its folder the whole repository, Kong reviews its squash, the landing script lands it; nothing else moves integration (S-1). §2 says so. Not chosen: v5.4's git path beside v5.5; orc work through the owning zone.
 - **Done by:** zone lane, the wrapper; cli lane, orc squashes in the landing; Orc-Codeteam-jj, no `[env]` JJ_CONFIG at switch-on; Designer-CodeteamJJ, this entry and the spec text (work order v55-spec-text-2).
+
+## R-29. Three kinds of test: full drives of the landing flow are validation, not integration (Bob, 2026-11-12)
+
+- **Question:** the slow-tests report (design/Designer-CodeteamJJ/ledger/reports/slow-tests-2026-11-12.md, creator #697 and #706): the `tests/integration` landing step takes 22-31 min, over the 15-minute rule.
+- **Ruling (Bob, via creator #814):** "the test design is wrong, not just slow."
+  1. A unit test tests one function.
+  2. An integration test tests the interface between two kits, kit by kit. At landing only the changed kit is tested: its interface tests, and its direct callers' tests of it. A kit's own zone integration tests run with it.
+  3. A validation test is the full drive: all the integration tests again as a safety net, then a harness that tests every operational feature against a validation measure.
+  4. test_land_v55_lifecycle_real.py, test_land_v52_e2e.py, land-flow.py, land-docs.py and review-after-landing.py are full drives of the landing flow. They are validation, not integration, and leave the landing check. land-flow.py tests v5, which nothing runs: delete it. The v5.4 full drive runs only where v5.4 is used.
+  5. What stays in integration calls the code in-process (not 30-40 program starts per file), on a small fixture repo built once per file and copied per test. The target is under 5 minutes for the whole step. Nagatha writes the fixtures and the in-process tests.
+  6. "This weakens no check: every flow is still tested, at the right level and time."
+- **Fits the spec:** SPEC v5.5 §2 (ZUT, integration test), §8 steps 2-3 (G7, the changed functions only) and §10 step 3 (G9, every test). No spec text changes.
+- **Done by:** Nagatha, the moves, the deletion and the in-process tests (work orders in design/Designer-CodeteamJJ/ledger/reports/test-groups-814.md); team codeteam, rule 11's text; Designer-CodeteamJJ, this entry.
