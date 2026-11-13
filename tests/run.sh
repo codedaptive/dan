@@ -712,6 +712,7 @@ check "push-up refuses a walled lane's case-folded path (Bench/x names bench)" "
 check "tooling's worktree tracks docs/ after its pull-down (the guard reads a folder only when git tracks it)" "git -C $TLW ls-files -- docs | grep -q ."
 # 8. fail closed: push-up refuses and pushes nothing when lane_walls cannot be imported. The copy of bin/codeteam finds
 # its hooks beside itself (TOOL_DIR is $FC, the folder above the copy's bin/), so the copy's share/claude-hooks is the one that is broken.
+# The copy also carries bin/land_v55/session/, which bin/codeteam loads from TOOL_DIR at import.
 fc_commit() { ( cd $LW && echo fc > kits/AKit/fc && G add kits/AKit/fc && G commit -qm 'A adds fc' ); }
 fc_case() { # NAME: the copy's push-up of the lane's fc commit must refuse, move neither exchange nor the lane, and post nothing
   local x0 h0 rc
@@ -725,7 +726,8 @@ fc_case() { # NAME: the copy's push-up of the lane's fc commit must refuse, move
   git -C $LW reset -q --keep $P
 }
 $CT pull-down moot.toml AKit >/dev/null 2>&1; P=$(git -C $LW rev-parse HEAD)
-FC=$T/ctcopy; rm -rf $FC; mkdir -p $FC/bin $FC/share/claude-hooks; cp -p $CT $FC/bin/codeteam
+FC=$T/ctcopy; rm -rf $FC; mkdir -p $FC/bin/land_v55 $FC/share/claude-hooks; cp -p $CT $FC/bin/codeteam
+cp -pR "$(dirname $CT)/land_v55/session" $FC/bin/land_v55/session
 fc_commit; echo 'raise RuntimeError("broken for the test")' > $FC/share/claude-hooks/lane_walls.py
 fc_case broken-lane_walls
 fc_commit; rm -rf $FC/share/claude-hooks; mkdir -p $FC/share/claude-hooks
