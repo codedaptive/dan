@@ -594,3 +594,14 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
 - **Changes:** for `bakeoff-worker` only, agent-effort-guard keeps `effort` when it is `medium`, `high` or `xhigh`. Each start's log row records the effort as well as the model. Every other agent still loses both. How the guard treats any other effort: S-8.
 - **Not chosen:** model only (the designer's pick); any effort the Agent tool takes.
 - **Done by:** zone lane, the guard change, its unit tests and a hand-check that the Agent tool takes the three efforts; Designer-CodeteamJJ, this entry and S-8 (work order r30-bakeoff-effort).
+
+## R-31. The landing tool's integration tests are Nagatha's; its validation drives are the orchestrator's (Bob, 2026-11-12)
+
+- **Question:** V55-13. R-29 has Nagatha delete land-flow.py, move land-docs.py and rewrite the `land-*.py` integration tests in-process, but the manifest walled `tests/integration/land-*.py` to cli (V55-5 (a), R-26 item 1; teams/codeteam-jj.toml:50). Who does that part?
+- **Ruling (Bob, via creator #888):** "yes."
+  1. In teams/codeteam-jj.toml, `tests/integration/land-*.py` moves from the cli lane's owns into Nagatha's walls: integration tests are Nagatha's.
+  2. `tests/unit/land-*.py` stays with cli: unit tests are the coders'.
+  3. The full-drive files being reclassified as validation (test_land_v55_lifecycle_real.py, test_land_v52_e2e.py, land-docs.py, review-after-landing.py) are the orchestrator's: validation is the repo orchestrator's.
+  4. "Land it as an orc work order, then re-render roles."
+- **Changes:** R-26 item 1's "with `tests/{unit,integration}/land-*.py`" now covers the unit tests only.
+- **Done by:** Orc-Codeteam-jj, the manifest change (an orc work order) and the role re-render; Designer-CodeteamJJ, this entry (work order r31-test-walls, carrying R-30's queued commit b5f5865 so the two do not collide).
