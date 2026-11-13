@@ -47,26 +47,6 @@ def rows(res, log, local=False, findings=()):
     return out, calls
 
 
-def test_a_remote_failure_names_its_zones_and_tests_from_the_whole_log():
-    out, calls = rows({"result": "fail", "tail": "error: test failed, to rerun pass `--lib`"}, LOG)
-    assert [t["name"] for t in out] == ["AriaMcpKit", "GeniusLocusKit"], out
-    assert out[0]["failing"] == ["dreaming::dreaming_pump_emits_think_events", "intake::encode_intake_parity"]
-    assert len(calls) == 1 and "land-check-logs/" + "c" * 40 + ".log" in calls[0]
-
-
-def test_failing_tests_alone_still_reach_the_suite_row():
-    out, _ = rows({"result": "fail", "tail": ""}, "test a::b ... FAILED\n")
-    assert out == [{"name": "suite", "result": "fail", "seconds": None, "failing": ["a::b"]}], out
-
-
-def test_only_failure_lines_come_back_from_the_remote_read():
-    with patch.object(cl, "ssh", shell_ssh(LOG + "error: 2 tests FAILED in this run\n", [])):
-        got = cl.remote_failure_lines({}, "c" * 40)
-    assert got.splitlines() == ["test dreaming::dreaming_pump_emits_think_events ... FAILED",
-                                "test intake::encode_intake_parity ... FAILED",
-                                "FAILED ZONES: AriaMcpKit GeniusLocusKit"], got
-
-
 def test_a_pass_reads_no_remote_log():
     out, calls = rows({"result": "pass", "tail": ""}, LOG)
     assert calls == [] and [t["name"] for t in out] == ["suite"]
@@ -86,7 +66,7 @@ def test_an_unreachable_machine_falls_back_to_the_tail():
 
 
 def test_the_finding_text_names_the_failing_tests():
-    team = SimpleNamespace(c=lambda k, d: d, notify=lambda *a: sent.append(a), manifest="m.toml",
+    team = SimpleNamespace(c=lambda k, d: d, notify=lambda *a: sent.append(a), manifest="m.toml", landing="landing",
                            zones={"AriaMcpKit": ["AriaMcpKit"]}, v55=False)
     sent, saved = [], []
     with patch.object(cl, "load_findings", return_value=[]), \

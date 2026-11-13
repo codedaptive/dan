@@ -14,6 +14,7 @@ admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, wh
                [--paths P ...]               under [land] v55: a jj request folder from the zone's folder instead,
                                              holding only P (default: the zone folder's paths)
   codeteam-land MANIFEST folder-remove WO [--force]   [land] v55: remove a request folder and retire its record
+  codeteam-land MANIFEST jj-config               [land] v55: write the team's jj config and print its path (no jj call)
   codeteam-land MANIFEST join WO                 [land] v55: put the request folder's last commit on its zone
                                              (exit 3: rebased onto the moved zone; 2: conflicted)
   codeteam-land MANIFEST zit ZONE                [land] v55: the zone's integration tests under its ZIT lock; on a
@@ -34,6 +35,7 @@ admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, wh
   codeteam-land MANIFEST wo-pull WO              merge integration into the work order tree (exit 2: conflict)
   codeteam-land MANIFEST land WO [--with WO2 ...] check against integration, then queue the tested set
   codeteam-land MANIFEST queue                   what waits and since when
+  codeteam-land MANIFEST wo-hold [WO --because WHY | WO --release]  patrol skips a work order held on purpose
   codeteam-land MANIFEST queue-run [--once]      land oldest unheld entries, one at a time
   codeteam-land MANIFEST recheck-run [--once]    recheck overlapping landings in landing order
   codeteam-land MANIFEST validate-run [--once]   validate the newest landing commit, then run Stage 7 on a pass;
@@ -86,6 +88,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "share"))
 import codeteam_jj
 import codeteam_launchd
+import codeteam_tm
 
 # Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
 os.environ["PATH"] = ":".join(dict.fromkeys([str(Path.home() / ".cargo" / "bin"), "/opt/homebrew/bin",
@@ -93,21 +96,21 @@ os.environ["PATH"] = ":".join(dict.fromkeys([str(Path.home() / ".cargo" / "bin")
 TRAILER = "Landed-By: codeteam land-one"
 MADE_BY = "Made-By: codeteam-land"
 LAND_TOOL_ENV = "CODETEAM_LAND_TOOL"
-WARM_DIRS = ("cargo-target", "target", ".build", "node_modules")
+# Build output a new work order tree is warm-cloned with: only folders lanes build into (zone.mk's WARM_DIRS is
+# cargo-target). Never `target`: land/itest's target/ is the landing tool's own cargo output, lanes build into
+# cargo-target/, and each clone pinned a 30 GB generation of it (tessera #3905, 2026-11-12: the disk filled).
+WARM_DIRS = ("cargo-target", ".build", "node_modules")
+BUILD_OUTPUT_DIRS = ("cargo-target", "target", ".build", "node_modules")
 CONFLICT, GATE, REFUSED = 2, 3, 5
 NOT_MOVED = "not moved to v5.4: run migrate-v54"
-# Under [land] v55, files in the team's land/ folder: the recorded tips of integration and base, and the stop marker.
-POSITIONS_FILE = "v55-positions.json"
-STOPPED_FILE = "v55-stopped.json"
-# The landing that waits for its verdict, the log of published squashes, and the zones whose move after a publish was
-# put off or raised; the integration folder sits in the team folder (SPEC v5.5 §3).
-LANDING_FILE = "v55-landing.json"
-PUBLISHED_FILE = "v55-published.jsonl"
-MOVES_FILE = "v55-moves.json"
-# One row per validation run of a §10.4 bisect; those runs never go into validation-results.jsonl, so the commit last
-# validated stays the failed one.
-BISECT_FILE = "v55-bisect.jsonl"
-INTEGRATION_FOLDER = "jj-integration"
+
+# The [land] v55 functions live in bin/land_v55, one per file, with the names of its files in land_files.py. bind runs
+# the functions against this script's namespace, so they read every name here at call time (a patch here reaches them),
+# and puts the functions and file names here, so main and the shared paths call them by the same names.
+_spec = importlib.util.spec_from_file_location("land_v55", HERE / "land_v55" / "__init__.py")
+_land_v55 = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_land_v55)
+globals().update(_land_v55.bind(globals()))
 
 
 def die(msg, code=REFUSED):
@@ -687,650 +690,12 @@ def cmd_wo_cut(team, a):
     print(path)
 
 
-# ---------------------------------------------------------------- [land] v55 folders
-#
-# Every jj call goes through share/codeteam_jj.py with the team's config file, written first, so jj never reads or
-# writes a user's own config (S-4 in team/settled.md; SPEC v5.5 §11; R-27: never `jj config set`). The tool's internal
-# cuts (revert, docs stamps, migration) stay git worktrees through wo_cut_git, landed by the git landing; the seat
-# commands below (join, zit, squash, show, approve, would-merge) do the request's and the zone's steps in jj, and
-# land-change and land-verdict land, publish and move the zones in jj.
-
-def jj_config(team: Team) -> Path:
-    """Write the team's jj config (the repo's git identity, or the tool's own) and return its path."""
-    path = team.dir / "jj-config.toml"
-    name = git(team.repo, "config", "user.name", check=False).stdout.strip()
-    email = git(team.repo, "config", "user.email", check=False).stdout.strip()
-    codeteam_jj.write_config(path, user_name=name or "codeteam-land", user_email=email or "codeteam@local",
-                             auto_track=tuple(team.c("jj_auto_track", ()) or ()))
-    return path
-
-
-def ensure_jj_repo(team: Team, cfg: Path) -> None:
-    """Make the repository a colocated jj repository once; jj-setup.json marks it done, while .jj is still there."""
-    marker = team.dir / "jj-setup.json"
-    if marker.exists() and (team.repo / ".jj").is_dir():
-        return
-    codeteam_jj.setup_repo(team.repo, config=cfg, base=team.m.get("base", "main"))
-    save_record(marker, {"time": now()})
-
-
-def lane_deps(team: Team, zone: str) -> list[str]:
-    """The zones named in the lane's optional deps list; lanes are named as Team._zones names them."""
-    for lane in team.m.get("lanes", []):
-        if "glob" not in lane and (lane.get("name") or os.path.basename(lane.get("path", ".").strip("/") or ".")) == zone:
-            return lane.get("deps", [])
-    return []
-
-
-def zone_folder_paths(team: Team, zone: str) -> list[str]:
-    """A zone folder's sparse paths: the zone's own, its deps' and the root files, with glob patterns expanded."""
-    if zone == "orc":
-        return ["."]
-    patterns = [*team.zones[zone], *(p for dep in lane_deps(team, zone) for p in team.zones.get(dep, [])),
-                *team.c("root_files", [])]
-    # A pattern that matches nothing is dropped: jj's sparse set takes paths, not patterns.
-    paths = [match for p in patterns
-             for match in (sorted(glob.glob(p, root_dir=team.repo)) if any(ch in p for ch in "*?[") else [p])]
-    paths = list(dict.fromkeys(paths))
-    if not paths:
-        die(f"zone {zone} has no paths for its folder: its owns, deps and root_files match nothing")
-    return paths
-
-
-def ensure_zone_folder(team: Team, zone: str, cfg: Path) -> tuple[Path, str]:
-    """The zone's bookmark and folder, made at base on first use; returns (folder, bookmark)."""
-    bookmark = f"zone/{zone}"
-    folder = team.root / "zwt" / zone
-    # §4.1: one zone folder at a time. The check, the branch and the add hold the library's folder lock together;
-    # that lock is not re-entrant (a second flock on the same file blocks), so the add is told not to take it again.
-    with open(team.repo / ".jj" / codeteam_jj.LOCK_NAME, "a") as lock:
-        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
-        if git(team.repo, "rev-parse", "-q", "--verify", f"refs/heads/{bookmark}", check=False).returncode:
-            # A git branch: the colocated repository imports it as a bookmark on jj's next command.
-            git(team.repo, "branch", bookmark, team.m.get("base", "main"))
-        if not folder.exists():
-            folder.parent.mkdir(parents=True, exist_ok=True)      # jj makes the workspace folder, never its parent
-            codeteam_jj.add_zone_folder(team.repo, folder, f"zwt-{zone}", bookmark, zone_folder_paths(team, zone),
-                                        config=cfg, lock=lambda path: nullcontext())
-    return folder, bookmark
-
-
-def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Path:
-    """A request folder from the zone's folder, and its record. No warm clone, prepare or index: §3."""
-    cfg = jj_config(team)
-    ensure_jj_repo(team, cfg)
-    zone_folder, bookmark = ensure_zone_folder(team, zone, cfg)
-    path = team.root / "wo" / zone / wo
-    path.parent.mkdir(parents=True, exist_ok=True)            # jj makes the workspace folder, never its parent
-    root_links(team, path)
-    paths = paths or zone_folder_paths(team, zone)
-    # The record first, as the git cut does: a failed add that left a folder leaves a record folder-remove --force
-    # can retire; one that made nothing leaves no record.
-    team.save_wo({"wo": wo, "zone": zone, "tree": str(path), "workspace": f"rwt-{wo}", "zone_folder": str(zone_folder),
-                  "bookmark": bookmark, "paths": paths, "cut": now(),
-                  "base": out(team.repo, "rev-parse", bookmark), "v55": True})
-    try:
-        codeteam_jj.add_request_folder(team.repo, zone_folder, path, f"rwt-{wo}", bookmark, paths, config=cfg)
-    except (codeteam_jj.JjError, ValueError):
-        if not path.exists():
-            team.wo_file(wo).unlink()
-        raise
-    _, refused = link_team_skills(path, team.root / "team" / "claude" / "skills")
-    if refused:
-        print(f"team skills not linked (the repo's .gitignore would show them): {', '.join(refused)}", file=sys.stderr)
-    return path
-
-
-def refuse_request_folder(rec: dict, what: str) -> None:
-    """Refuse a git step on a v5.5 request folder: it has no branch of its own."""
-    if "workspace" in rec:
-        die(f"{rec['wo']} is a v5.5 request folder: {what}")
-
-
-def in_sparse(path: str, paths: list[str]) -> bool:
-    """Whether a repo path lies inside a folder's sparse paths ("." is the whole tree)."""
-    return any(p in (".", "") or path == p or path.startswith(p.rstrip("/") + "/") for p in paths)
-
-
-def cmd_folder_remove(team, a):
-    """Remove a request folder through jj and keep its record as <wo>.retired.json. Refused while queued, and for a
-    missing folder or one with changes unless --force."""
-    if not team.v55:
-        die("folder-remove needs [land] v55")
-    rec = team.wo(a.wo)
-    if "workspace" not in rec:
-        die(f"{a.wo} is not a request folder: wo-retire removes it")
-    if entry_path(team, a.wo):
-        die(f"{a.wo} is queued: land-cancel it first")
-    tree = Path(rec["tree"])
-    if not tree.is_dir():
-        if not a.force:
-            die(f"{a.wo}: no folder at {tree}; --force removes the workspace and the record")
-    elif not a.force:
-        dirty = uncommitted(rec)
-        if dirty:
-            die(f"{a.wo}: uncommitted changes in {tree}; --force drops them:\n{dirty[:800]}")
-    cfg = jj_config(team)
-    try:
-        codeteam_jj.remove_folder(team.repo, rec["workspace"], config=cfg)
-    except codeteam_jj.JjError as e:
-        die(f"folder-remove {a.wo}: {e}", 1)
-    retire_request(team, rec, "folder-remove")
-
-
-def uncommitted(rec: dict) -> str:
-    """The `git status --porcelain` lines of a request folder's uncommitted changes inside its sparse paths; "" when
-    it has none or the folder is gone. A new file never added is work too. Git sees every file outside the sparse
-    paths as deleted, so only changes inside them count. Unstripped: a line starts with its two status columns."""
-    tree = Path(rec["tree"])
-    if not tree.is_dir():
-        return ""
-    status = git(tree, "status", "--porcelain", "--untracked-files=normal").stdout
-    return "\n".join(line for line in status.splitlines()
-                     if in_sparse(line[3:].split(" -> ")[-1].strip('"'), rec.get("paths") or ["."]))
-
-
-def retire_request(team: Team, rec: dict, by: str) -> None:
-    """Keep a removed request folder's record as <wo>.retired.json, naming the command that removed it."""
-    rec["retired"] = now()
-    rec["removed_by"] = by
-    team.wo_file(rec["wo"]).with_suffix(".retired.json").write_text(json.dumps(rec, indent=1) + "\n")
-    team.wo_file(rec["wo"]).unlink()
-    print(f"removed request folder {rec['wo']} ({rec['workspace']})")
-
-
-# ---------------------------------------------------------------- [land] v55 seat commands
-#
-# The request lead joins (SPEC v5.5 §5.2-5.3); the zone coordinator runs the zone's ZITs (§6) and squashes (§7.1);
-# Kong reads, approves and trial-merges a squash (§7.3-7.4, settled S-3). Each command writes the team's jj config first
-# (S-4) and gives its path to every library call. The library keys a zone's ZIT lock and its S-2 squash record by the
-# zone string it is given, so every command names a zone by its bookmark zone/<zone>, as wo-cut records it.
-
-def require_v55(command: str, team: Team) -> None:
-    if not team.v55:
-        die(f"{command} needs [land] v55")
-
-
-@contextmanager
-def jj_failures(what: str) -> Iterator[None]:
-    """A library refusal or a failed jj call as `<what>: <error>` on stderr, exit 1; a failed jj call's error ends
-    with jj's own stderr, which may run to several lines."""
-    try:
-        yield
-    except (codeteam_jj.JjError, ValueError) as e:
-        die(f"{what}: {e}", 1)
-
-
-def existing_zone_folder(team: Team, command: str, zone: str) -> Path:
-    folder = team.root / "zwt" / zone
-    if not folder.is_dir():
-        die(f"{command} {zone}: no zone folder at {folder}")
-    return folder
-
-
-def cmd_join(team, a):
-    """Bring a request folder's last committed change onto its zone (SPEC v5.5 §5.2-5.3). Exit 0 joined; 3 rebased
-    onto the moved zone, so the request's tests run again first; 2 conflicted."""
-    require_v55("join", team)
-    rec = team.wo(a.wo)
-    if "workspace" not in rec:
-        die(f"{a.wo} is not a request folder")
-    dirty = uncommitted(rec)
-    if dirty:
-        die(f"join {a.wo}: uncommitted changes in {rec['tree']}; commit them (jj commit) first\n{dirty[:800]}")
-    cfg = jj_config(team)
-    bookmark = rec["bookmark"]
-    with jj_failures(f"join {a.wo}"):
-        # `@-`: after `jj commit` the folder's `@` is an empty change on top of the request's work.
-        result = codeteam_jj.join(team.repo, rec["tree"], "@-", bookmark, config=cfg)
-    if result.status == "joined":
-        rec["joined"] = now()
-        team.save_wo(rec)
-        print(f"joined {a.wo}: {bookmark}")
-        return
-    if result.status == "moved" and not result.conflicts:
-        print(f"moved {a.wo}: rebased onto {bookmark}; run the request's tests again, then join again")
-        sys.exit(GATE)
-    print(f"moved {a.wo}: rebased onto {bookmark} with conflicts; resolve, test, join again" if result.status == "moved"
-          else f"conflicted {a.wo}: resolve, test, join again")
-    for commit, paths in result.conflicts.items():
-        print(f"  {commit} {', '.join(paths)}")
-    sys.exit(CONFLICT)
-
-
-def cmd_zit(team, a):
-    """Run the zone's integration tests in its folder on the zone's newest commit, holding the zone's ZIT lock so no
-    join moves the zone meanwhile (SPEC v5.5 §6, §5.4). On a pass remove the zone's joined request folders. Exit 0
-    pass, 3 fail."""
-    require_v55("zit", team)
-    folder = existing_zone_folder(team, "zit", a.zone)
-    cfg = jj_config(team)
-    key = f"zone/{a.zone}"
-    with jj_failures(f"zit {a.zone}"), codeteam_jj.zit_lock(team.repo, key):
-        codeteam_jj.put_folder_on(folder, key, config=cfg)
-        if not zit_passes(team, folder, a.zone):
-            print(f"zit {a.zone}: FAIL")
-            sys.exit(GATE)
-        remove_joined(team, a.zone, cfg)
-    print(f"zit {a.zone}: PASS")
-
-
-def zit_passes(team: Team, folder: Path, zone: str) -> bool:
-    """The zone's integration steps, run in its folder through the build queue as class post; none is a pass."""
-    steps = zone_tests(team, folder, zone, "post", group="integration")
-    if not steps:
-        print(f"zit {zone}: no zone integration tests")
-        return True
-    ok, lines = run_steps(folder, steps, team_env(team, "integration"))
-    for line in lines:
-        print(line)
-    return ok
-
-
-def remove_joined(team: Team, zone: str, cfg: Path) -> None:
-    """Remove the zone's joined request folders and retire their records; a folder with uncommitted work stays."""
-    for path in sorted((team.dir / "wo").glob("*.json")):
-        if path.name.endswith((".landed.json", ".retired.json")):
-            continue
-        rec = json.loads(path.read_text())
-        if rec.get("zone") != zone or "workspace" not in rec or "joined" not in rec:
-            continue
-        if uncommitted(rec):
-            print(f"kept {rec['wo']}: uncommitted changes in {rec['tree']}")
-            continue
-        codeteam_jj.remove_folder(team.repo, rec["workspace"], config=cfg)
-        retire_request(team, rec, "zit")
-
-
-def cmd_squash(team, a):
-    """Squash the zone's work since base into one change on base (SPEC v5.5 §7.1), or, while its last squash is still
-    out, fold the new work into that squash (settled S-2). Exit 0 clean, 2 conflicted."""
-    require_v55("squash", team)
-    folder = existing_zone_folder(team, "squash", a.zone)
-    cfg = jj_config(team)
-    key = f"zone/{a.zone}"
-    origin = team.m.get("base", "main")
-    # The choice and the act share one hold of the ZIT lock; its flock is not re-entrant, so the library's own
-    # squash and rework are told not to take it again (squash_out takes no lock).
-    with jj_failures(f"squash {a.zone}"), codeteam_jj.zit_lock(team.repo, key):
-        if codeteam_jj.squash_out(team.repo, folder, origin, key, config=cfg):
-            verb, made = "rework", codeteam_jj.rework(team.repo, folder, origin, key, config=cfg,
-                                                      lock=lambda path: nullcontext())
-        else:
-            verb, made = "squash", codeteam_jj.squash(team.repo, folder, origin, key, a.message or f"squash {key}",
-                                                      config=cfg, lock=lambda path: nullcontext())
-    print(f"{verb} {made.change_id} {made.commit_id}{' conflicted' if made.conflicted else ''}")
-    if made.conflicted:
-        sys.exit(CONFLICT)
-
-
-def approved_commit(team: Team, change_id: str) -> str | None:
-    """The commit ID the change's approval names, or None when it has none."""
-    path = team.dir / "approvals" / f"{change_id}.json"
-    return json.loads(path.read_text())["commit_id"] if path.is_file() else None
-
-
-def save_approval(team: Team, change_id: str, commit_id: str, how: str, previous: str | None) -> None:
-    folder = team.dir / "approvals"
-    folder.mkdir(exist_ok=True)
-    save_record(folder / f"{change_id}.json", {"change_id": change_id, "commit_id": commit_id, "approved": now(),
-                                               "how": how, "previous": previous})
-
-
-def cmd_show(team, a):
-    """The change's diff, or with --since-approval only what changed since its approved commit (SPEC v5.5 §7.3-7.4)."""
-    require_v55("show", team)
-    cfg = jj_config(team)
-    with jj_failures(f"show {a.change}"):
-        approved = None
-        if a.since_approval:
-            approved = approved_commit(team, codeteam_jj.resolve_revision(team.repo, a.change, config=cfg)[0])
-            if approved is None:
-                die(f"show {a.change}: no approval recorded")
-        sys.stdout.write(codeteam_jj.show(team.repo, a.change, config=cfg, approved=approved))
-
-
-def cmd_approve(team, a):
-    """Record the approval of a change at the commit its reviewer read (SPEC v5.5 §7.3-7.4). Without a commit, re-record
-    the approval at the change's current commit when its diff is unchanged since the approved one (settled S-3); exit
-    3 when it changed."""
-    require_v55("approve", team)
-    cfg = jj_config(team)
-    with jj_failures(f"approve {a.change}"):
-        change_id, current = codeteam_jj.resolve_revision(team.repo, a.change, config=cfg)
-        previous = approved_commit(team, change_id)
-        if a.commit is None:
-            rerecord_approval(team, a.change, change_id, current, previous, cfg)
-            return
-        if a.commit != current:
-            die(f"approve {a.change}: it is at {current}, not {a.commit}; review it again")
-        save_approval(team, change_id, current, "review", previous)
-        print(f"approved {change_id} {current}")
-
-
-def rerecord_approval(team: Team, change: str, change_id: str, current: str, previous: str | None, cfg: Path) -> None:
-    """Settled S-3: an approval moves to the change's current commit only when the diff between them is empty."""
-    if previous is None:
-        die(f"approve {change}: no approval recorded; review it and approve {change} <commit>")
-    if previous == current:
-        print(f"approved {change_id} {current} (unchanged)")
-        return
-    if not codeteam_jj.unchanged_since(team.repo, change_id, previous, config=cfg):
-        die(f"approve {change}: changed since its approval at {previous}; review show --since-approval, then "
-            f"approve {change} {current}", GATE)
-    save_approval(team, change_id, current, "re-record", previous)
-    print(f"re-recorded {change_id} {current} (no change since {previous})")
-
-
-def cmd_would_merge(team, a):
-    """Try the change onto integration in a throwaway merge and report its conflicts; integration never moves
-    (SPEC v5.5 §7.3). Exit 0 clean, 2 conflicted."""
-    require_v55("would-merge", team)
-    cfg = jj_config(team)
-    with jj_failures(f"would-merge {a.change}"):
-        check = codeteam_jj.would_merge(team.repo, team.integration, a.change, f"would-merge check {a.change}",
-                                        config=cfg)
-    if check.clean:
-        print(f"would-merge {a.change}: clean")
-        return
-    print(f"would-merge {a.change}: conflicted")
-    for path in check.paths:
-        print(f"  {path}")
-    sys.exit(CONFLICT)
-
-
-# ---------------------------------------------------------------- [land] v55 landing
-#
-# land-change lands an approved squash on integration in the team's integration folder (SPEC v5.5 §8.1, G6) and lists
-# what it changed for Nagatha's checks; land-verdict takes her verdict (§8.3, G7): fail puts integration back on base,
-# pass publishes the base (§8.4, G8), tells the zones it reaches and moves every zone onto it (§9). One landing at a
-# time: it waits in LANDING_FILE for its verdict, and both commands hold the queue's lock. A zone's squash out is the
-# library's squash_out, asked in the zone's folder; land-change also holds the zone's ZIT lock while it lands.
-
-def integration_folder(team: Team, cfg: Path) -> Path:
-    """The team's full jj folder on the integration bookmark, made on first use."""
-    folder = team.root / INTEGRATION_FOLDER
-    if not folder.exists():
-        ensure_jj_repo(team, cfg)
-        folder.parent.mkdir(parents=True, exist_ok=True)      # jj makes the workspace folder, never its parent
-        codeteam_jj.add_zone_folder(team.repo, folder, INTEGRATION_FOLDER, team.integration, ["."], config=cfg)
-    return folder
-
-
-def zone_squash(team: Team, zone: str, cfg: Path) -> str | None:
-    """The change ID of the zone's squash out onto base (settled S-2), or None; asked in the zone's folder, which must
-    exist."""
-    return codeteam_jj.squash_out(team.repo, team.root / "zwt" / zone, team.m.get("base", "main"), f"zone/{zone}",
-                                  config=cfg)
-
-
-@contextmanager
-def try_exclusive(path: Path) -> Iterator[None]:
-    """flock the path without waiting: BlockingIOError while another holder has it. Closing the file releases it."""
-    with open(path, "a") as handle:
-        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        yield
-
-
-def cmd_land_change(team, a):
-    """G6: land the approved change on integration. Exit 0 landed (its change list printed), 2 conflicted (the squash
-    goes back to its zone), 3 changed since its approval or its zone's ZIT lock is held, 5 refused.
-
-    The first resolve gives only the full change ID, to find the zone whose squash out it is. That zone's ZIT lock is
-    then held, taken without waiting, from a second look at the squash and a second resolve of its commit ID through
-    the approval check and the land, so no join, squash or rework changes the squash between the commit approved and
-    the commit landed and recorded. A held lock refuses rather than waits: waiting would hold the queue's lock for as
-    long as the zone's tests run."""
-    require_v55("land-change", team)
-    with Lock(team):
-        cfg = jj_config(team)
-        # S-1 before any jj call: a ref moved by anything else stops every landing.
-        if positions_hold(team):
-            die(f"land-change {a.change}: the v55 guard holds landings: integration or base is off its recorded "
-                "position")
-        waiting = team.dir / LANDING_FILE
-        if waiting.is_file():
-            change_id = json.loads(waiting.read_text())["change_id"]
-            die(f"land-change {a.change}: {change_id} is landed and waits for its verdict: land-verdict {change_id} "
-                "pass|fail")
-        with jj_failures(f"land-change {a.change}"):
-            change_id = codeteam_jj.resolve_revision(team.repo, a.change, config=cfg)[0]
-            # Only zones with a folder are asked: squash_out runs jj in the zone's folder.
-            zone = next((z for z in team.zones
-                         if (team.root / "zwt" / z).is_dir() and zone_squash(team, z, cfg) == change_id), None)
-            if zone is None:
-                die(f"land-change {a.change}: no zone's squash record holds {change_id}")
-            folder, current, landing = land_under_zit_lock(team, a.change, change_id, zone, cfg)
-        if not landing.landed:
-            refuse_conflicted_landing(team, change_id, zone, landing)
-        record_positions(team, {f"refs/heads/{team.integration}": landing.position}, "land-change")
-        print(f"landed {change_id} on {team.integration} at {landing.position}")
-        if landing.resolved:
-            print(f"union-resolved: {', '.join(landing.resolved)}")
-        base = recorded_positions(team.dir / POSITIONS_FILE)[f"refs/heads/{team.m.get('base', 'main')}"]
-        save_record(waiting, {"change_id": change_id, "commit": current, "zone": zone, "position": landing.position,
-                              "base": base, "changed": landing_list(team, folder, base, landing.position),
-                              "time": now()})
-
-
-def land_under_zit_lock(team: Team, change: str, change_id: str, zone: str,
-                        cfg: Path) -> tuple[Path, str, codeteam_jj.Landing]:
-    """Under the zone's ZIT lock, taken without waiting (exit 3 when held): the squash is still the zone's squash out,
-    its approval holds at the commit ID read under the lock, and it lands in the integration folder. Returns the
-    folder, that commit ID and the library's Landing."""
-    key = f"zone/{zone}"
-    with ExitStack() as held:
-        try:
-            held.enter_context(codeteam_jj.zit_lock(team.repo, key, lock=try_exclusive))
-        except BlockingIOError:
-            die(f"land-change {change}: {key} holds its ZIT lock (zone tests, a join or a squash running); land it "
-                "again later", GATE)
-        if zone_squash(team, zone, cfg) != change_id:
-            die(f"land-change {change}: no zone's squash record holds {change_id}")
-        # By change ID, not the revision given: a commit ID given would still name the commit a rework replaced.
-        current = codeteam_jj.resolve_revision(team.repo, change_id, config=cfg)[1]
-        check_landing_approval(team, change, change_id, current, cfg)
-        folder = integration_folder(team, cfg)
-        return folder, current, codeteam_jj.land(team.repo, folder, team.integration, change_id,
-                                                 f"land {change_id} ({key})", config=cfg)
-
-
-def check_landing_approval(team: Team, change: str, change_id: str, current: str, cfg: Path) -> None:
-    """The change needs an approval at its current commit; one at an earlier commit is re-recorded when the diff is
-    unchanged since (settled S-3), and refused with exit 3 when it changed."""
-    approved = approved_commit(team, change_id)
-    if approved is None:
-        die(f"land-change {change}: no approval recorded")
-    if approved == current:
-        return
-    if not codeteam_jj.unchanged_since(team.repo, change_id, approved, config=cfg):
-        die(f"land-change {change}: changed since its approval at {approved}; Kong reviews it again", GATE)
-    save_approval(team, change_id, current, "re-record", approved)
-    print(f"re-recorded {change_id} {current} (no change since {approved})")
-
-
-def refuse_conflicted_landing(team: Team, change_id: str, zone: str, landing: codeteam_jj.Landing) -> None:
-    """Integration did not move: the zone's coordinator gets the squash back with its conflicted paths; exit 2."""
-    team.notify(f"Coord-{zone}", "REQUEST",
-                f"{change_id} conflicted on {team.integration}: {', '.join(landing.conflicts)}; the squash comes back "
-                "with the same change ID to resolve and squash again")
-    print(f"conflicted {change_id}: back to zone/{zone}")
-    if landing.resolved:
-        print(f"union-resolved: {', '.join(landing.resolved)}")
-    for path in landing.conflicts:
-        print(f"  {path}")
-    sys.exit(CONFLICT)
-
-
-def landing_list(team: Team, folder: Path, base: str, position: str) -> list[str]:
-    """Print what the landing changed for G7 and return the paths it reaches: the changed files, plus the files of
-    their dependents when CodeGraph has an index in the integration folder."""
-    files = [f for f in out(team.repo, "diff", "--name-only", base, position).splitlines() if f]
-    blast = landing_blast(team, folder, base)
-    if blast is None:
-        print(f"no CodeGraph index in {folder}: changed files listed instead")
-        for path in files:
-            print(f"  {path}")
-        return files
-    lines, dependents = blast
-    print("changed functions and their callers (codegraph blast):")
-    for line in lines:
-        print(line)
-    return list(dict.fromkeys([*files, *dependents]))
-
-
-def landing_blast(team: Team, folder: Path, base: str) -> tuple[list[str], list[str]] | None:
-    """codegraph blast's lines for G7 and its dependents' files, for the folder against base; None without an index or
-    a CLI, or when blast fails, gives no answer in time or answers in a shape read here as none. The landing is
-    already recorded when this runs, so a bad answer falls back to the changed files rather than raising."""
-    if not (folder / ".codegraph").exists() or not shutil.which(CG):
-        return None
-    try:
-        r = subprocess.run([CG, "blast", "-b", base, "-f", "json", "--strict", "-p", str(folder)],
-                           capture_output=True, text=True, timeout=int(team.c("interface_timeout_s", 180)))
-        blast = json.loads(r.stdout)
-        impacted = blast.get("impacted", [])
-        lines = [f"  {seed['name']} ({seed['path']}:{seed['span']})" for seed in blast.get("seeds", [])]
-        # blast lists the dependents of all changed symbols together, not per symbol.
-        lines += [f"    called by {node['name']} ({node['path']}:{node['span'].split('-')[0].lstrip('L')})"
-                  for node in impacted]
-        return lines, [node["path"] for node in impacted]
-    except (subprocess.TimeoutExpired, OSError, ValueError, KeyError, TypeError, AttributeError):
-        return None
-
-
-def cmd_land_verdict(team, a):
-    """G7: Nagatha's verdict on the waiting landing. fail puts integration back on base and sends the squash back to
-    its zone; pass publishes (G8) and runs §9. Exit 0 done, 2 a fail without failures, 3 publish refused, 5 refused."""
-    require_v55("land-verdict", team)
-    with Lock(team):
-        cfg = jj_config(team)
-        path = team.dir / LANDING_FILE
-        if not path.is_file():
-            die(f"land-verdict {a.change}: no landing waits for a verdict")
-        rec = json.loads(path.read_text())
-        if a.verdict == "fail" and not a.failure:
-            die(f'land-verdict {a.change} fail: give the failures with --failure "<file:line what>"', CONFLICT)
-        with jj_failures(f"land-verdict {a.change}"):
-            if (a.change != rec["change_id"]
-                    and codeteam_jj.resolve_revision(team.repo, a.change, config=cfg)[0] != rec["change_id"]):
-                die(f"land-verdict {a.change}: {a.change} is not the change waiting ({rec['change_id']})")
-            folder = integration_folder(team, cfg)
-            if a.verdict == "fail":
-                fail_landing(team, rec, folder, a.failure, cfg)
-            else:
-                publish_landing(team, a.change, rec, folder, cfg)
-
-
-def reset_landing(team: Team, rec: dict, folder: Path, cfg: Path) -> str:
-    """Integration back on the base the landing started from, recorded (S-1); the landing no longer waits."""
-    position = codeteam_jj.reset_integration(folder, team.integration, rec["base"], config=cfg)
-    record_positions(team, {f"refs/heads/{team.integration}": position}, "land-verdict")
-    (team.dir / LANDING_FILE).unlink()
-    return position
-
-
-def fail_landing(team: Team, rec: dict, folder: Path, failures: list[str], cfg: Path) -> None:
-    position = reset_landing(team, rec, folder, cfg)
-    team.notify(f"Coord-{rec['zone']}", "REQUEST",
-                f"{rec['change_id']} failed: {'; '.join(failures)}; it comes back to the zone with the same change ID "
-                "to fix and squash again")
-    print(f"failed {rec['change_id']}: integration back on {position}; back to zone/{rec['zone']}")
-
-
-def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path) -> None:
-    """G8: move base to integration only if base is still where this tool recorded it; refused, integration is reset
-    and the change lands again from G6 (exit 3). Published, §9 follows. The publish stands when the zone moves raise:
-    every zone with a folder is kept in MOVES_FILE for the next queue-run pass, exit 1."""
-    base = team.m.get("base", "main")
-    base_ref = f"refs/heads/{base}"
-    expected = (recorded_positions(team.dir / POSITIONS_FILE) or {}).get(base_ref)
-    try:
-        target = codeteam_jj.publish(folder, base, team.integration, expected, config=cfg)
-    except codeteam_jj.PublishRefused as e:
-        reset_landing(team, rec, folder, cfg)
-        die(f"publish refused: {e}; integration reset to {rec['base']}; land it again from G6: land-change "
-            f"{rec['change_id']}", GATE)
-    record_positions(team, {base_ref: target}, "publish")
-    with (team.dir / PUBLISHED_FILE).open("a") as log:
-        log.write(json.dumps({"time": now(), "commit": target, "change_id": rec["change_id"], "zone": rec["zone"]})
-                  + "\n")
-    (team.dir / LANDING_FILE).unlink()
-    print(f"published {rec['change_id']} to {base} at {target}")
-    for zone in team.zones:
-        if zone != rec["zone"] and touches_zone(team.zones, rec["changed"], zone):
-            team.notify(f"Coord-{zone}", "NOTE",
-                        f"{rec['change_id']} from zone/{rec['zone']} is on {base} at {target}: it changes your code or "
-                        f"code you call: {', '.join(rec['changed'])}")
-    try:
-        move_zones_onto(team, base, list(team.zones), cfg)
-    except (codeteam_jj.JjError, ValueError, OSError) as e:
-        save_record(team.dir / MOVES_FILE,
-                    {z: "failed-after-publish" for z in team.zones if (team.root / "zwt" / z).is_dir()})
-        die(f"land-verdict {change}: moves after the publish failed: {e}; every zone is retried at the next queue-run "
-            "pass", 1)
-
-
-def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path) -> None:
-    """§9.2-9.3: move each of these zones that has a folder onto base and act on each result. Zones the library puts
-    off (a held ZIT lock, a request folder on the work) are kept in MOVES_FILE for the next queue-run pass. Each
-    zone's squash out and its approval are read before the moves."""
-    folders = {f"zone/{z}": team.root / "zwt" / z for z in zones if (team.root / "zwt" / z).is_dir()}
-    squashes = {key: change_id for key, folder in folders.items()
-                if (change_id := codeteam_jj.squash_out(team.repo, folder, base, key, config=cfg))}
-    approved = {key: commit for key, change_id in squashes.items() if (commit := approved_commit(team, change_id))}
-    later = {}
-    for key, move in codeteam_jj.move_zones(team.repo, base, folders, config=cfg, approved=approved).items():
-        if move.status in ("later", "requests"):
-            later[key.removeprefix("zone/")] = move.status
-            print(f"{key}: {move.status}, moved at a later pass")
-        elif move.status == "failed":
-            print(f"{key}: failed: {move.error}")
-            team.notify(team.c("orchestrator", "orc"), "NOTE", f"move of {key} failed: {move.error}")
-        else:
-            print(f"{key}: {move.status}")
-            report_moved_zone(team, key, move, base, squashes.get(key))
-    path = team.dir / MOVES_FILE
-    if later:
-        save_record(path, later)
-    else:
-        path.unlink(missing_ok=True)
-
-
-def report_moved_zone(team: Team, key: str, move: codeteam_jj.ZoneMove, base: str, change_id: str | None) -> None:
-    """A moved zone's conflicts go to its coordinator; its squash out (change_id, read before the move) keeps its
-    approval when unchanged (settled S-3) and goes to Kong when changed. A pending squash (not approved yet) needs
-    nothing."""
-    if move.squash == "conflicted" or move.conflicts:
-        where = "; ".join(f"{commit} {', '.join(paths)}" for commit, paths in move.conflicts.items()) or move.squash_commit
-        team.notify(f"Coord-{key.removeprefix('zone/')}", "REQUEST",
-                    f"{key} has conflicts after the move onto {base}: {where}")
-    if move.squash == "unchanged":
-        save_approval(team, change_id, move.squash_commit, "re-record", approved_commit(team, change_id))
-        print(f"re-recorded {change_id} {move.squash_commit} (moved, unchanged)")
-    elif move.squash == "changed":
-        team.notify(team.c("kong", team.m.get("guard", "Kong")), "REQUEST",
-                    f"{change_id} of {key} changed in the move onto {base}; review it: show {change_id} --since-approval")
-
-
-def retry_zone_moves(team: Team) -> None:
-    """The zones a publish's moves put off, or every zone when those moves raised, moved again onto base; called by
-    each queue-run pass under the lock."""
-    path = team.dir / MOVES_FILE
-    if not team.v55 or not path.is_file():
-        return
-    try:
-        move_zones_onto(team, team.m.get("base", "main"), list(json.loads(path.read_text())), jj_config(team))
-    except (codeteam_jj.JjError, ValueError, OSError) as e:
-        # The runner keeps going; the zones stay listed for the next pass.
-        print(f"v55 zone moves not retried: {e}", file=sys.stderr)
-
-
 def wo_cut_git(team: Team, zone: str, wo: str, staff_as_orc: bool = False) -> Path:
     """A work order tree: a git worktree and branch wo/<zone>/<wo> from integration's tip. Prints its path."""
     zone = cut_zone(team, zone, wo, staff_as_orc)
     path = team.root / "wo" / zone / wo
     branch = f"wo/{zone}/{wo}"
+    clear_stale_branch(team, branch, wo, path)
     root_links(team, path)
     git(team.repo, "worktree", "add", "-q", "-b", branch, str(path), team.integration)
     source = warm_source(team.root)
@@ -1340,6 +705,9 @@ def wo_cut_git(team: Team, zone: str, wo: str, staff_as_orc: bool = False) -> Pa
         if lt_mark.exists():            # its prepared folders came with the clone: same lockfile, same state
             shutil.copy(lt_mark, Path(out(path, "rev-parse", "--path-format=absolute", "--git-dir")) / "codeteam-prepared")
     prepare(team, path)
+    # Q-58 (D362): the build output the warm clone and prepare brought stays out of Time Machine; the hourly sweep
+    # marks what the tree's builds make later.
+    codeteam_tm.exclude(codeteam_tm.build_dirs(path))
     # The record first: a step after it that fails or is killed leaves a work order that can be retired, not a tree
     # nobody knows (moot, 2026-11-09: the index step ran past 120 s twice and left two unregistered AriaMcpKit trees).
     team.save_wo({"wo": wo, "zone": zone, "tree": str(path), "branch": branch, "cut": now(),
@@ -1361,6 +729,24 @@ def wo_cut_git(team: Team, zone: str, wo: str, staff_as_orc: bool = False) -> Pa
     return path
 
 
+def clear_stale_branch(team, branch: str, wo: str, path: Path) -> None:
+    """A branch a cut left with no record and no tree (a checkout that died: moot #3887, 2026-11-11, the disk was
+    full) holds nothing beyond integration: it is kept as refs/archive/wo/<wo> and removed, so the cut can go on.
+    One with commits of its own, or with a tree, is refused by name."""
+    tip = git(team.repo, "rev-parse", "-q", "--verify", f"refs/heads/{branch}", check=False).stdout.strip()
+    if not tip:
+        return
+    on_integration = git(team.repo, "merge-base", "--is-ancestor", tip, team.integration, check=False).returncode == 0
+    if path.exists() or not on_integration:
+        die(f"branch {branch} exists with {'a tree at ' + str(path) if path.exists() else 'commits of its own'} and no "
+            f"work order record; retire or rename it first (codeteam-land {team.manifest} wo-retire {wo}).")
+    git(team.repo, "update-ref", f"refs/archive/wo/{wo}", tip)
+    git(team.repo, "worktree", "prune", check=False)
+    git(team.repo, "branch", "-D", branch)
+    print(f"{wo}: an earlier cut left branch {branch} with nothing of its own; it is kept as refs/archive/wo/{wo} "
+          "and cut again", file=sys.stderr)
+
+
 def cmd_wo_pull(team, a):
     sys.exit(wo_pull(team, team.wo(a.wo)))
 
@@ -1372,9 +758,8 @@ def wo_pull(team, rec):
         die(f"{rec['wo']}: the tree has uncommitted changes; commit them first")
     r = git(tree, "merge", "--no-edit", "-q", team.integration, check=False)
     if r.returncode:
-        files = out(tree, "diff", "--name-only", "--diff-filter=U")
-        print(f"{rec['wo']}: merging {team.integration} conflicts in:\n{files}\n"
-              "Resolve them in the work order tree and commit, then queue it again.")
+        print(f"{rec['wo']}: merging {team.integration} {merge_failure(tree, r)}\n"
+              "Resolve it in the work order tree and commit, then queue it again.")
         return CONFLICT
     return 0
 
@@ -1457,8 +842,9 @@ def check_work_order(team: Team, rec: dict) -> list[str]:
     if out(rec["tree"], "status", "--porcelain", "--untracked-files=no"):
         die(f"{rec['wo']}: the tree has uncommitted changes; commit them first")
     files = work_order_files(team, rec)
-    if not files:
-        die(f"{rec['wo']}: nothing to land: no change against {team.integration}")
+    if not files and not declares_doc_level(team, rec):
+        die(f"{rec['wo']}: nothing to land: no change against {team.integration}. A work order that only states a "
+            "document's level lands with `Doc-Level: <repo path> <level>` in its own commit.")
     if rec["zone"] == "orc":
         return files
     own_docs = set(zone_docs(team, rec["tree"], rec["zone"]))
@@ -1469,6 +855,17 @@ def check_work_order(team: Team, rec: dict) -> list[str]:
         die(f"{rec['wo']}: changes files outside zone {rec['zone']} (walls):\n  " + "\n  ".join(outside) +
             "\nThose go to their zone as a work order of its own.")
     return files
+
+
+def declares_doc_level(team: Team, rec: dict) -> bool:
+    """Its own commits (or a land --doc-level --doc already recorded) state a level for a named document that exists on integration (a
+    fix-forward for a missing Doc-Level line: moot #3882). Such a work order changes no file and lands as docs only;
+    docs_pass records the level for the next stamp."""
+    text = out(rec["tree"], "log", "--no-merges", "--format=%B", f"{team.integration}..HEAD")
+    named = [m.group(1) for m in DOC_LEVEL.finditer(text) if m.group(1)]
+    named += [x["doc"] for x in rec.get("doc_level", []) if x.get("doc")]
+    return any(git(team.repo, "cat-file", "-e", f"{team.integration}:{path}", check=False).returncode == 0
+               for path in named)
 
 
 def work_order_files(team: Team, rec: dict) -> list[str]:
@@ -1527,14 +924,52 @@ def stage2_record(results: list[dict]) -> list[dict]:
 
 
 def stage2_steps(team: Team, rec: dict, steps: list[tuple[str, str]], group: str, *, concurrent: bool = True) -> bool:
-    """Persist the batch in submission order, including failures, before returning its gate result."""
+    """Persist the batch in submission order, including failures, before returning its gate result. Committed files
+    the batch changed are restored as committed (restore_build_changes)."""
     results = []
+    before = changed_tracked(rec["tree"])
     ok, lines = run_steps(rec["tree"], steps, team_env(team, group), concurrent=concurrent, on_result=results.append)
     order = {name: i for i, (name, _) in enumerate(steps)}
     rec.setdefault("stage2", []).extend(stage2_record(sorted(results, key=lambda result: order[result["name"]])))
     team.save_wo(rec)
     print("\n".join(lines))
+    restore_build_changes(rec, before)
     return ok
+
+
+def changed_tracked(tree: str | Path) -> set[str]:
+    """Committed files changed in the tree; none when git cannot read it (the restore must never fail a gate)."""
+    if not Path(tree).is_dir():
+        return set()
+    try:
+        r = git(tree, "diff", "--name-only", "HEAD", check=False)
+    except OSError:
+        return set()
+    return set(r.stdout.splitlines()) if r.returncode == 0 else set()
+
+
+def restore_build_changes(rec: dict, before: set[str]) -> list[str]:
+    """Put back committed files a Stage 2 build changed: a cargo build rewrites a stale Cargo.lock, and the change
+    then stops `git merge integration` in the tree, or a set's checkout back to its branch (tessera #3945,
+    2026-11-12: r24-vcs-tools-switch's merge failed with no conflict to act on). Landing takes the commit, never the
+    tree, so nothing the build wrote could land; files changed before the batch are left alone."""
+    changed = sorted(changed_tracked(rec["tree"]) - before)
+    if changed:
+        git(rec["tree"], "checkout", "-q", "HEAD", "--", *changed)
+        print(f"{rec['wo']}: the build changed {', '.join(changed)}, which the commit holds; restored as committed. "
+              f"A build that rewrites a committed file means the file is stale at "
+              f"{out(rec['tree'], 'rev-parse', '--short=10', 'HEAD')}: the zone that owns it commits the regenerated one.")
+    return changed
+
+
+def merge_failure(tree: str | Path, result: subprocess.CompletedProcess) -> str:
+    """Why a merge in a work order tree failed: its conflicted files, or, when there are none (git refused to start,
+    say over a local change), git's own words. tessera #3945: an empty 'conflicts in:' list named nothing."""
+    files = out(tree, "diff", "--name-only", "--diff-filter=U")
+    if files:
+        return f"conflicts in:\n{files}"
+    said = "\n".join(f"  {line}" for line in f"{result.stderr or ''}\n{result.stdout or ''}".strip().splitlines()[-12:])
+    return f"failed with no conflicted file; git said:\n{said or '  nothing'}"
 
 
 def make_has_check(returncode: int, stderr: str) -> bool:
@@ -1657,10 +1092,12 @@ def checked_members(team: Team, names: list[str]) -> list[tuple[dict, bool]]:
     for rec in records:
         rec["stage2"] = stage2
     members = []
+    alone = len(records) == 1           # a set's unit tests run once, on its merged tips (Bob, 2026-11-11, Q-52)
     try:
         for rec in records:
-            only_docs = docs_only(check_work_order(team, rec), team.c("docs_only_suffixes", [".md"]))
-            if not only_docs and not current_units(team, Path(rec["tree"]), rec["zone"]):
+            files = check_work_order(team, rec)     # no files: a Doc-Level declaration only, which tests nothing
+            only_docs = not files or docs_only(files, team.c("docs_only_suffixes", [".md"]))
+            if alone and not only_docs and not current_units(team, Path(rec["tree"]), rec["zone"]):
                 test_units(team, rec)
             members.append((rec, only_docs))
     finally:
@@ -1669,14 +1106,14 @@ def checked_members(team: Team, names: list[str]) -> list[tuple[dict, bool]]:
     return members
 
 
-def merge_checked_base(team: Team, rec: dict, base: str, only_docs: bool) -> None:
+def merge_checked_base(team: Team, rec: dict, base: str, only_docs: bool, test: bool = True) -> None:
     before = out(rec["tree"], "rev-parse", "HEAD")
     merged = git(rec["tree"], "merge", "--no-edit", base, check=False)
     if merged.returncode:
-        print(f"{rec['wo']}: merging {team.integration} conflicts in:\n"
-              f"{out(rec['tree'], 'diff', '--name-only', '--diff-filter=U')}\nResolve and commit, then run land again.")
+        print(f"{rec['wo']}: merging {team.integration} {merge_failure(rec['tree'], merged)}\n"
+              "Resolve it and commit, then run land again.")
         sys.exit(CONFLICT)
-    if not only_docs and touches_zone(team.zones,
+    if test and not only_docs and touches_zone(team.zones,
             out(rec["tree"], "diff", "--name-only", before, "HEAD").splitlines(), rec["zone"]):
         test_units(team, rec)
 
@@ -1686,9 +1123,9 @@ def merge_set_tips(tree: str | Path, members: list[tuple[dict, bool]]) -> None:
     for rec, _ in members[1:]:
         merged = git(tree, "merge", "--no-edit", rec["tip"], check=False)
         if merged.returncode:
-            files = out(tree, "diff", "--name-only", "--diff-filter=U")
-            git(tree, "merge", "--abort")
-            print(f"{rec['wo']}: combining the landing set conflicts in:\n{files}")
+            why = merge_failure(tree, merged)
+            git(tree, "merge", "--abort", check=False)      # nothing to abort when git refused to start
+            print(f"{rec['wo']}: combining the landing set {why}")
             sys.exit(CONFLICT)
 
 
@@ -1699,10 +1136,11 @@ def check_combined_members(team: Team, members: list[tuple[dict, bool]], base: s
     try:
         if is_set:
             merge_set_tips(tree, members)
-            rerun = units_to_rerun(team.zones, [(rec["zone"], out(tree, "diff", "--name-only", rec["tip"], "HEAD")
-                                                .splitlines()) for rec, docs in members if not docs])
-            for zone in rerun:
-                test_units(team, dict(first, zone=zone))
+            # Every member's zone is unit-tested here, once, on the merged tips: halves that build only
+            # together (one zone's code, another's Cargo.lock) land as a set (tessera #3835; Bob, Q-52).
+            for zone in dict.fromkeys(rec["zone"] for rec, docs in members if not docs):
+                if not current_units(team, Path(tree), zone):
+                    test_units(team, dict(first, zone=zone))
         combined = dict(first, files=changed_files(tree, own_base(team, tree)))
         zones = check_integration(team, combined, all(docs for _, docs in members))
         return zones, reach(team, tree, combined["files"])
@@ -1712,7 +1150,8 @@ def check_combined_members(team: Team, members: list[tuple[dict, bool]], base: s
 
 
 def cmd_land(team, a):
-    """Stage 2: check each member's units, merge integration once, check the combined set and queue its own tips.
+    """Stage 2: a lone work order's units in its own tree; for a set, every member's units once on the merged tips.
+    Merge integration once, check the combined set and queue its own tips.
 
     A pending build-queue restart delays admission. All-docs sets skip tests but still check duplicate rulings.
     The first branch keeps only its own work and integration, not the other members' commits.
@@ -1741,7 +1180,7 @@ def check_and_queue(team: Team, a, names: list[str]) -> None:
     members = checked_members(team, names)
     try:
         base = out(team.repo, "rev-parse", team.integration)
-        merge_checked_base(team, members[0][0], base, members[0][1])
+        merge_checked_base(team, members[0][0], base, members[0][1], test=len(members) == 1)
         for rec, _ in members:
             rec.update(base=base, tip=out(rec["tree"], "rev-parse", "HEAD"), files=changed_files(rec["tree"], own_base(team, rec["tree"])))
         zones, reached = check_combined_members(team, members, base)
@@ -1879,99 +1318,6 @@ def integration_holders(team):
     return paths
 
 
-# ---------------------------------------------------------------- v5.5 guarded positions
-# jj runs no git hooks, so the reference-transaction hook cannot stop a jj move of integration or base (S-1). Under
-# [land] v55 the rule is that only this tool moves them, but jj still can: each move this tool makes is recorded, and
-# every landing first checks that both refs are still where the record says, so a move by anything else is caught at
-# the next landing and stops the queue.
-
-def v55_refs(team: Team) -> list[str]:
-    """The refs the v5.5 guard checks: integration and base (one ref when they name the same branch, as on a lab team
-    by default; a lab's [land] integration can name another branch)."""
-    return list(dict.fromkeys([f"refs/heads/{team.integration}", f"refs/heads/{team.m.get('base', 'main')}"]))
-
-
-def current_positions(team: Team) -> dict[str, str]:
-    """Each guarded ref's full sha now; a missing ref reads as the empty string."""
-    return {ref: git(team.repo, "rev-parse", "-q", "--verify", ref, check=False).stdout.strip()
-            for ref in v55_refs(team)}
-
-
-def recorded_positions(path: Path) -> dict[str, str] | None:
-    """The record's refs, or None when the file is missing, unreadable or not shaped {"refs": {ref: sha}}."""
-    try:
-        record = json.loads(path.read_text())
-    except (OSError, ValueError):
-        return None
-    refs = record.get("refs") if isinstance(record, dict) else None
-    if isinstance(refs, dict) and all(isinstance(k, str) and isinstance(v, str) for k, v in refs.items()):
-        return refs
-    return None
-
-
-def record_positions(team: Team, moved: dict[str, str], by: str) -> None:
-    """Record where this tool just put guarded refs. A missing record starts from every guarded ref's current
-    position, then takes the moved ones. An unreadable or wrongly shaped record is left as it is, so the next landing
-    check stops the queue rather than this move absorbing the other ref's position. A failure is reported on stderr,
-    never raised."""
-    if not team.v55:
-        return
-    guarded = v55_refs(team)
-    moved = {ref: sha for ref, sha in moved.items() if ref in guarded}
-    if not moved:
-        return
-    path = team.dir / POSITIONS_FILE
-    refs = recorded_positions(path)
-    if refs is None and path.exists():
-        print(f"v55 positions not recorded after {by}: {path} is unreadable; the next landing check stops the queue",
-              file=sys.stderr)
-        return
-    try:
-        save_record(path, {"refs": (current_positions(team) if refs is None else refs) | moved, "time": now(),
-                           "by": by})
-    except OSError as e:
-        print(f"v55 positions not recorded after {by}: {e}; the next landing check stops the queue", file=sys.stderr)
-
-
-def positions_hold(team: Team) -> bool:
-    """True when integration or base is not where this tool last put it: the queue stops and lands nothing. The
-    orchestrator is told once per stop; putting the refs back or accept-positions clears it."""
-    if not team.v55:
-        return False
-    path, stopped = team.dir / POSITIONS_FILE, team.dir / STOPPED_FILE
-    current = current_positions(team)
-    if not path.exists():
-        save_record(path, {"refs": current, "time": now(), "by": "queue-run first run"})
-        return False
-    # Unreadable or wrongly shaped: a mismatch, so the queue stops and accept-positions rewrites it.
-    recorded = recorded_positions(path) or {}
-    if all(sha == recorded.get(ref) for ref, sha in current.items()):
-        stopped.unlink(missing_ok=True)
-        return False
-    if stopped.exists():
-        return True
-    moves = "; ".join(f"{ref} is at {sha or 'nothing'}, recorded {recorded.get(ref) or 'nothing'}"
-                      for ref, sha in current.items())
-    team.notify(team.c("orchestrator", "orc"), "REQUEST",
-                f"v55 guard: {moves}. A ref moved outside codeteam-land, so the landing queue is stopped and lands "
-                f"nothing until the refs are back at their recorded positions or the orchestrator runs "
-                f"`codeteam-land {team.manifest} accept-positions`.")
-    save_record(stopped, {"time": now(), "current": current, "recorded": recorded})
-    print(f"v55 guard: landing queue stopped: {moves}", file=sys.stderr)
-    return True
-
-
-def cmd_accept_positions(team, a):
-    if not team.v55:
-        die("[land] v55 is off: there are no guarded positions to accept")
-    with Lock(team):
-        current = current_positions(team)
-        save_record(team.dir / POSITIONS_FILE, {"refs": current, "time": now(), "by": "accept-positions"})
-        (team.dir / STOPPED_FILE).unlink(missing_ok=True)
-    for ref, sha in current.items():
-        print(f"{ref} {sha or '(missing)'}")
-
-
 def move_landing(team: Team, tip: str, old: str) -> bool:
     """Compare-and-move landing; a lab's checked-out base uses a fast-forward merge. Under [land] v55 a move that
     succeeds is recorded when landing is a guarded ref (a lab team, where it is base)."""
@@ -2061,8 +1407,10 @@ def step_outcome(rc: int, text: str) -> str:
 
 
 def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, str], *,
-                 concurrent: bool = True, on_result: Callable[[dict], None] | None = None) -> list[dict]:
-    """Run every step, concurrently by default, and time each through its output closing."""
+                 concurrent: bool = True, on_result: Callable[[dict], None] | None = None,
+                 keep_text: bool = False) -> list[dict]:
+    """Run every step, concurrently by default, and time each through its output closing. keep_text keeps each
+    step's whole output under "text" (Stage 5 saves a failing step's log from it)."""
     if not steps:
         return []
     procs = ((name, time.time(), subprocess.Popen(cmd, shell=True, cwd=tree, stdout=subprocess.PIPE,
@@ -2073,8 +1421,9 @@ def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, 
         name, started, pr = job
         text = pr.communicate()[0] or ""
         seconds = time.time() - started
-        return {"name": name, "outcome": step_outcome(pr.returncode, text), "seconds": seconds,
-                "tail": text.splitlines()[-30:]}
+        result = {"name": name, "outcome": step_outcome(pr.returncode, text), "seconds": seconds,
+                  "tail": text.splitlines()[-30:]}
+        return result | {"text": text} if keep_text else result
 
     # Compile batches run serially: zone-tool check saves one guard file per tree with a fixed temp name,
     # so two checks in the same tree race.
@@ -2147,9 +1496,14 @@ def zone_tests(team, tree, zone, cls, group="unit"):
 
 def test_folders(team: Team, tree: str | Path, zone: str, group: str) -> list[str]:
     lane = lane_rec(team, zone)
-    path_lane = (lane.get("path", ".").strip("/") or ".") != "." or "glob" in lane
+    own = lane.get("path", ".").strip("/") or "."
     skip = team.c("skip_tests", []) if group == "unit" else []   # integration folders participate in Stage 2
-    return [d for d in team.zones.get(zone, []) if test_folder(tree, d, path_lane)
+
+    def own_path(d):
+        # Only the lane's own path is a test root by being its path; an owned folder (moot-mgr's docs/specs/moot-mgr)
+        # needs a package or a tests folder like any other (Orc-Moot #3844, 2026-11-11).
+        return "glob" in lane or (own != "." and d.strip("/") == own)
+    return [d for d in team.zones.get(zone, []) if test_folder(tree, d, own_path(d))
             and not any(fnmatch.fnmatch(d.strip("/"), g.strip("/")) for g in skip)]
 
 
@@ -2164,6 +1518,10 @@ def team_env(team, group="unit"):
                 for k, v in explicit.items()})
     # [land]'s hang_min and hang_cpu_pct replace an inherited value but not one the team's [env] names itself.
     env.update({k: v for k, v in hang_settings(team.cfg).items() if k not in explicit})
+    if "PYTHONDONTWRITEBYTECODE" not in explicit:
+        # The landing tool's trees outlive a run: a bytecode cache one run writes, a later test that reads the tree
+        # finds (Orc-Aimodel #4014, D367).
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
     if group:
         env["GROUP"] = env["CODETEAM_TEST_GROUP"] = group
     else:
@@ -2347,7 +1705,7 @@ def review_files(team: Team, commits: list[str]) -> list[str]:
                              out(team.repo, "diff-tree", "--root", "--no-commit-id", "--name-only", "-r", commit).splitlines()))
 
 
-def stage3_record(team: Team, rec: dict) -> dict:
+def stage3_record(team: Team, rec: dict, members: list[dict] | None = None) -> dict:
     p = team.dir / "reviews" / f"{safe(rec['wo'])}.json"
     previous = json.loads(p.read_text()) if p.exists() else {}
     seen = previous.get("seen", {})
@@ -2355,7 +1713,7 @@ def stage3_record(team: Team, rec: dict) -> dict:
     made = tool_made_reason(rec, [out(team.repo, "show", "-s", "--format=%B", commit) for commit in commits])
     want = [] if made else stage3_reviewers(team, review_files(team, commits))
     want = list(dict.fromkeys([*want, *(name for name, result in previous.get("reviewers", {}).items() if result == "findings")]))
-    ranges = reviewer_ranges(team, rec, previous, want)
+    ranges = reviewer_ranges(team, rec, previous, want, members)
     for reviewer in ranges:
         seen.setdefault(reviewer, [])
     return {"stage": 3, "wo": rec["wo"], "zone": rec["zone"], "feature": feature_of(rec), "tip": rec["tip"],
@@ -2363,7 +1721,40 @@ def stage3_record(team: Team, rec: dict) -> dict:
             "requested": now(), "state": "pending" if ranges else "land"}
 
 
-def reviewer_ranges(team: Team, rec: dict, previous: dict, want: list[str]) -> dict[str, list[str]]:
+def commit_times(team: Team, commits: list[str]) -> dict[str, int]:
+    """Each commit's committer time, in seconds."""
+    if not commits:
+        return {}
+    lines = out(team.repo, "show", "-s", "--format=%H %ct", *commits).split()
+    return {lines[i]: int(lines[i + 1]) for i in range(0, len(lines) - 1, 2)}
+
+
+def fix_answered(team: Team, finding: dict, rec: dict, members: list[dict]) -> bool:
+    """A work order of the landing set that names the finding with --fixes has its own commit made after the finding.
+    A --with partner's commit counts only where the finding's reviewer reviews the partner's files, so the reviewer
+    sees the fix (D365, Orc-Aimodel #4009: a test fix carried in data's work order, tests/ being data's wall)."""
+    try:
+        when = dt.datetime.fromisoformat(finding["time"]).timestamp()
+    except (KeyError, TypeError, ValueError):
+        return False
+    for member in members:
+        if finding["id"] not in (member.get("fixes") or []):
+            continue
+        commits = review_range(team, member["tip"], [])
+        later = [c for c, t in commit_times(team, commits).items() if t > when]
+        if not later:
+            continue
+        if member["wo"] == rec["wo"]:
+            return True
+        reviewers = set(stage3_reviewers(team, review_files(team, later)))
+        if {finding.get("by"), *finding.get("also", [])} <= reviewers:
+            return True
+    return False
+
+
+def reviewer_ranges(team: Team, rec: dict, previous: dict, want: list[str],
+                    members: list[dict] | None = None) -> dict[str, list[str]]:
+    """Each reviewer's unseen commits of the work order. `members` is its landing set (itself alone by default)."""
     ranges = {}
     for reviewer in want:
         new = review_range(team, rec["tip"], previous.get("seen", {}).get(reviewer, []))
@@ -2371,10 +1762,22 @@ def reviewer_ranges(team: Team, rec: dict, previous: dict, want: list[str]) -> d
         if had_findings and not new:
             # Findings dropped with finding-drop (judged not real) hold nothing: with no finding on this work
             # order still open, it lands as it is (Orc-Tessera #3816, Orc-Aimodel #3813).
-            ids = [f["id"] for f in all_findings(team) if rec["wo"] in f.get("wos", []) and f["state"] == "open"]
-            if not ids:
+            found = [f for f in all_findings(team) if rec["wo"] in f.get("wos", []) and f["state"] == "open"]
+            if not found:
                 continue
-            die(f"{rec['wo']}: nothing committed since findings by {reviewer}: {', '.join(ids)}", GATE)
+            if previous.get("tip") and previous["tip"] != rec["tip"]:
+                # Only a merge since the findings (wo-pull brought promoted work that fixes them): the reviewer
+                # sees the work order's own commits again at the new tip (Orc-Moot #3871).
+                new = review_range(team, rec["tip"], [])
+            if not new:
+                # A finding the set claims with --fixes and answered with a later commit holds nothing: the reviewer
+                # has seen this work order's commits, and reviews a partner's with the set (D365, Orc-Aimodel #4009).
+                ids = [f["id"] for f in found if not fix_answered(team, f, rec, members or [rec])]
+                if not ids:
+                    continue
+                die(f"{rec['wo']}: nothing committed since findings by {reviewer}: {', '.join(ids)}. A fix committed "
+                    "after a finding, in this work order or a --with partner, counts when land names it with --fixes",
+                    GATE)
         if not new:
             continue
         if reviewer == "Perkins" and not had_findings and reviewer not in stage3_reviewers(team, review_files(team, new)):
@@ -2384,7 +1787,12 @@ def reviewer_ranges(team: Team, rec: dict, previous: dict, want: list[str]) -> d
 
 
 def queue_stage3(team: Team, recs: list[dict], entry: dict, queued: str) -> dict[str, list[dict]]:
-    rows = [stage3_record(team, rec) for rec in recs]
+    rows = [stage3_record(team, rec, members=recs) for rec in recs]
+    if len(recs) > 1:
+        # A --with set lands in one step (Stage 4), so a member is judged beside the others' commits: a docs member
+        # describing a code member is true at the set's tip, not at landing (Orc-Tessera #3927, 2026-11-12).
+        for rec, row in zip(recs, rows):
+            row["with"] = [{"wo": o["wo"], "zone": o["zone"], "tip": o["tip"]} for o in recs if o is not rec]
     requests = {}
     for rec, row in zip(recs, rows):
         rec["queued"] = queued
@@ -2404,12 +1812,26 @@ def stage3_request(team: Team, items: list[dict]) -> str:
         seen = row["seen"].get(row["recipient"], [])
         command = shlex.join(["git", "-C", str(team.repo), "log", "--no-merges", "-p", row["tip"], "--not",
                               *landed, *seen])
-        lines.append(f"{row['wo']} (zone {row['zone']}, feature {row['feature']}): {command}; "
-                     f"codeteam-land {team.manifest} reviewed {row['wo']}")
+        line = (f"{row['wo']} (zone {row['zone']}, feature {row['feature']}): {command}; "
+                f"codeteam-land {team.manifest} reviewed {row['wo']}")
+        if row.get("with"):
+            others = ", ".join(f"{o['wo']} (zone {o['zone']}, tip {o['tip'][:10]})" for o in row["with"])
+            whole = shlex.join(["git", "-C", str(team.repo), "log", "--no-merges", "-p", row["tip"],
+                                *(o["tip"] for o in row["with"]), "--not", *landed])
+            line += (f". It lands in one step with {others} (land --with): judge what it says about their code at "
+                     f"their tips, not at landing. The set's commits together: {whole}")
+        lines.append(line)
+    # Spec v5.4 Stage 3 reviews a work order's own commits. A two-dot diff of its tip against landing also shows, as
+    # reverted, whatever landed after the tree's last merge, which the landing merge keeps (Orc-Tessera #3932,
+    # 2026-11-12: docs-extract-vcs bounced for reverting sync.md, a file it never touched).
     return ("Stage 3 review before landing: " + "; ".join(lines) +
-            f". Findings: codeteam-land {team.manifest} finding <feature> --wo <wo> --zone <zone> "
+            f". Judge each work order by these commits, its own changes. For a net view use three dots, "
+            f"`git diff {team.landing}...<tip>` (from its merge base), never a two-dot diff of the tip against "
+            f"{team.landing}: work landed after the tree's last merge shows there as reverted, and landing keeps it."
+            f" Findings: codeteam-land {team.manifest} finding <feature> --wo <wo> --zone <zone> "
             "--where <file:line> --severity 1|2|3 --kind <kind> --what <text>. "
-            "Fix findings in the same tree and run land again.")
+            "Then run `reviewed` for each work order in every case: with findings filed it sends them to the zone's "
+            "coordinator, with none the work order lands. The lead fixes findings in the same tree and runs land again.")
 
 
 def stage3_verdict(team: Team, path: Path, row: dict, reviewer: str) -> None:
@@ -2722,6 +2144,35 @@ def cmd_wo_tag(team, a):
     print(f"{a.wo}: feature {feature_of(rec)}" + (f"; fixes {', '.join(rec['fixes'])}" if rec.get("fixes") else ""))
 
 
+def cmd_wo_hold(team, a):
+    """Mark an open work order as held on purpose, with the ruling or reason, so patrol stops calling it stalled
+    (moot #3921, 2026-11-12: v2-SubstrateTypes carries R-295's HLC MAJOR, kept on its branch by R-340 item 2 and R-341
+    item 4 until Bob decides, and woke Orc-Moot every patrol round). --release lifts the mark. With no work order:
+    list the held ones. The mark changes nothing else: the work order can still be pulled, landed or retired."""
+    if not a.wo:
+        for f in sorted((team.dir / "wo").glob("*.json")):
+            if f.name.endswith((".landed.json", ".retired.json")):
+                continue
+            try:
+                rec = json.loads(f.read_text())
+            except (OSError, ValueError):
+                continue
+            if rec.get("held"):
+                print(f"{rec['wo']}  {rec['zone']}  held {rec['held']['at']}: {rec['held']['because']}")
+        return
+    rec = team.wo(a.wo)
+    if a.release:
+        if not rec.pop("held", None):
+            die(f"{a.wo} is not held", 2)
+        team.save_wo(rec)
+        print(f"{a.wo}: released; patrol reports it again when it stalls")
+        return
+    because = (a.because or "").strip() or die("say why with --because (the ruling numbers, or what it waits for)", 2)
+    rec["held"] = {"because": because, "at": now()}
+    team.save_wo(rec)
+    print(f"{a.wo}: held ({because}); patrol skips it until wo-hold {a.wo} --release")
+
+
 def cmd_feature_done(team, a):
     with Lock(team):
         fr = load_feature(team, a.feature)
@@ -2762,7 +2213,11 @@ def review_entry_notice(team: Team, wo: str) -> str:
     if not ledger:
         return "no guard ledger found"
     if Path(os.path.expanduser(ledger), "changelog", f"{wo}.md").exists():
-        return "your changelog line is the entry when a promotion stamps its documents"
+        # The line is published with the documents, so the team's after step judges it (moot #3980: a line naming
+        # `docs/_public` failed `make public-docs` and held every stamp).
+        after = (team.cfg.get("docs") or {}).get("after")
+        return ("your changelog line is the entry when a promotion stamps its documents"
+                + (f"; it is published with them and must pass `{after}`" if after else ""))
     return (f"no changelog/{wo}.md in {ledger}: a promotion that stamps its documents uses "
             "the work order's first commit subject")
 
@@ -3079,7 +2534,7 @@ def clean_idle(team):
                 newest = max(newest, (tree / line[3:].split(" -> ")[-1].strip('"')).stat().st_mtime)
             except OSError:
                 newest = time.time()
-        if time.time() - max(last, newest) > limit and any((tree / d).exists() for d in WARM_DIRS):
+        if time.time() - max(last, newest) > limit and any((tree / d).exists() for d in BUILD_OUTPUT_DIRS):
             env = dict(os.environ, MAKEFILES=str(HERE.parent / "zone" / "zone.mk"), CODETEAM_HOME=str(HERE.parent))
             subprocess.run(["make", "--no-print-directory", "zone-clean"], cwd=tree, env=env, capture_output=True)
             rec["cleaned"] = now()
@@ -3142,6 +2597,24 @@ def run_with_heartbeat(tree: Path, steps: list[tuple[str, str]], env: dict[str, 
 # INTERFACE move together; public API removals or changes imply MAJOR, and additions imply MINOR.
 
 FRONT_VERSION = re.compile(r"^version:\s*v?(\d+)(?:\.(\d+))?(?:\.(\d+))?", re.M)
+EXTERNAL_MARK = "<!-- external -->"     # on a Markdown line: its file names are not this repository's (moot #3901)
+
+
+def missing_file_refs(lines, tracked, names):
+    """File names on these added Markdown lines that name no tracked file. A line with EXTERNAL_MARK is skipped: it
+    cites another repository's files or a package's own file list (moot #3901, 2026-11-12: FactExtractionKit's SPEC
+    named ai-model-lab files and a finder package's contents, and each NOTE cost a lane turn)."""
+    broken = []
+    for line in lines:
+        if EXTERNAL_MARK in line.lower():
+            continue
+        for ref in FILE_REF.findall(line):
+            if ref in tracked or (("/" not in ref) and ref in names) or any(t_.endswith("/" + ref) for t_ in tracked):
+                continue
+            broken.append(ref)
+    return broken
+
+
 FILE_REF = re.compile(r"(?<![\w/.-])((?:[\w.-]+/)*[\w.-]+\.(?:swift|rs|py|ts|js|md|toml|json|ya?ml|sh|c|h|m|mm|sql))(?![\w-])(?::\d+(?:-\d+)?)?")
 # (?![\w-]) after the extension: `AuditGate.contentID` is not a file AuditGate.c, nor `Substrate.mutate` Substrate.m,
 # nor `[package.metadata.moot-test]` package.metadata.m (moot #12584: every zone documenting Swift API was told so).
@@ -3179,14 +2652,17 @@ def _add_entry(text, ver, date, entry):
 def guard_walls(team, zone):
     """The zone guard's own walls for a zone (share/claude-hooks/lane_walls.py), so landing and the guard give a
     reference doc to the same zone (problem 26, 2026-11-08: ARIA_MCP_SERVER_SPEC.md was aria-mcp-server's to the guard
-    and nobody's to landing). None when they cannot be read."""
+    and nobody's to landing). None when they cannot be read. A zone from a manifest glob (`apps/*`) has no lane record
+    of its own, so its folder comes from team.zones, as the guard's CODETEAM_ZONE does (moot #3924, 2026-11-12: with
+    an empty zone, zone-docs.json's INSTALLER -> apps/mootx01 matched nobody and landing refused mootx01's own doc)."""
     hooks = str(HERE.parent / "share" / "claude-hooks")
     if hooks not in sys.path:
         sys.path.append(hooks)
     try:
         import lane_walls
         lane = lane_rec(team, zone)
-        return lane_walls.load_walls(lane=zone, zone=lane.get("path", ""), owns=lane.get("owns") or [],
+        path = lane.get("path", "") if lane else next(iter(team.zones.get(zone) or []), "")
+        return lane_walls.load_walls(lane=zone, zone=path, owns=lane.get("owns") or [],
                                      team_json=team.root / "team" / "team.json", codeteam_home=HERE.parent,
                                      manifest=team.manifest)
     except Exception:
@@ -3236,14 +2712,38 @@ def changelog_path(doc):
     return os.path.join(d, re.sub(r"(_SPEC|_INTERFACE)?\.md$", "", b, flags=re.I) + "_CHANGELOG.md")
 
 
+def section_heads(text):
+    """(line index, line) of each `## ` heading outside fenced code blocks (``` or ~~~, closed by a run of the same
+    character at least as long), in order."""
+    heads, fence = [], None
+    for i, line in enumerate(text.splitlines(keepends=True)):
+        s = line.lstrip(" ")
+        if fence:
+            if s.rstrip().startswith(fence) and not s.rstrip().strip(fence[0]):
+                fence = None
+            continue
+        m = re.match(r"(`{3,}|~{3,})", s)
+        if m:
+            fence = m.group(1)
+        elif line.startswith("## "):
+            heads.append((i, line))
+    return heads
+
+
 def take_changelog_section(text):
-    """(the document without its `## Changelog` section, that section's body or '')."""
-    m = re.search(r"^## Changelog[^\n]*\n", text, re.M)
-    if not m:
+    """(the document without its `## Changelog` section, that section's body or ''). The section is the last
+    `## Changelog` heading outside fenced code blocks, up to the next such `## ` heading (moot #3890: VERSIONING.md's
+    example heading inside a code block was taken, and the text after it went with it)."""
+    heads = section_heads(text)
+    found = [i for i, line in heads if line.startswith("## Changelog") and line.endswith("\n")]
+    if not found:
         return text, ""
-    nxt = re.search(r"^## ", text[m.end():], re.M)
-    end = m.end() + nxt.start() if nxt else len(text)
-    return (text[:m.start()].rstrip("\n") + "\n" + ("\n" + text[end:] if nxt else "")), text[m.end():end].strip()
+    lines = text.splitlines(keepends=True)
+    start = found[-1]
+    nxt = next((i for i, _ in heads if i > start), None)
+    end = nxt if nxt is not None else len(lines)
+    before = "".join(lines[:start]).rstrip("\n") + "\n"
+    return before + ("\n" + "".join(lines[end:]) if nxt is not None else ""), "".join(lines[start + 1:end]).strip()
 
 
 def tell_dependents(team, rec, landed, docs):
@@ -3296,16 +2796,14 @@ def docs_pass(team, row, rec):
     names = {}
     for t_ in tracked:
         names.setdefault(os.path.basename(t_), []).append(t_)
-    broken = []
-    for line in out(team.repo, "diff", "-U0", prev, landed, "--", "*.md").splitlines():
-        if line.startswith("+") and not line.startswith("+++"):
-            for ref in FILE_REF.findall(line):
-                if ref in tracked or (("/" not in ref) and ref in names) or any(t_.endswith("/" + ref) for t_ in tracked):
-                    continue
-                broken.append(ref)
+    added = [line[1:] for line in out(team.repo, "diff", "-U0", prev, landed, "--", "*.md").splitlines()
+             if line.startswith("+") and not line.startswith("+++")]
+    broken = missing_file_refs(added, tracked, names)
     if broken:
         team.notify(f"Coord-{rec['zone']}", "NOTE", f"{rec['wo']} landed with Markdown naming files that do not exist: "
-                    f"{', '.join(sorted(set(broken))[:12])}. A file name or path is enough; fix them in your next work order.")
+                    f"{', '.join(sorted(set(broken))[:12])}. A file name or path is enough; fix them in your next work order. A name "
+                    f"that is not this repository's (another repository's file, one inside a package) is right as written: "
+                    f"put {EXTERNAL_MARK} on its line and this check skips the line.")
 
     def ver(ref, f):
         return _version(git(team.repo, "show", f"{ref}:{f}", check=False).stdout)
@@ -3361,6 +2859,7 @@ def stamp_docs(team: Team, h: str, base: str) -> str | None:
     take = collect_stamps(team, h, base_hash, pend)
     if not take:
         return None
+    owe_stamps(team, pend, take)
     tip = commit_stamp(team, wo, h, take, base_hash)
     settle_stamp(team, pend, take, tip)
     if tip is None:
@@ -3369,8 +2868,40 @@ def stamp_docs(team: Team, h: str, base: str) -> str | None:
     return wo
 
 
+class StampFailed(Exception):
+    """Why a stamp could not be committed, for the orchestrator's note."""
+
+
+def owe_stamps(team: Team, pend: list[dict], take: list[dict]) -> None:
+    """A late row (a stated level with no pending row) joins land/docs-pending.jsonl before the stamp is tried: after
+    this promotion it is below base, and collect_stamps never looks there again (moot #3882, 2026-11-11: the stamp
+    for 0b6b43755e failed and packages-cognition-deps's level was lost)."""
+    late = [row for row in take if row not in pend]
+    if late:
+        pend.extend(late)
+        (team.dir / "docs-pending.jsonl").write_text("".join(json.dumps(row) + "\n" for row in pend))
+
+
 def commit_stamp(team: Team, wo: str, h: str, take: list[dict], base_hash: str) -> str | None:
+    """The stamp commit in a work order of its own. A failure retires that work order (the next promotion cuts a
+    fresh one; the rows stay owed) and raises StampFailed with the step's own output."""
     wo_cut_git(team, "orc", wo, staff_as_orc=True)
+    try:
+        return write_stamp_commit(team, wo, h, take, base_hash)
+    except BaseException:
+        try:
+            cmd_wo_retire(team, argparse_ns(wo=wo, force=True, reason="stamp failed"))
+        except BaseException:           # the stamp's own failure is the one to report
+            pass
+        raise
+
+
+def stamp_step_output(done) -> str:
+    text = ((done.stdout or "") + (done.stderr or "")).strip()
+    return text[-1500:] if len(text) > 1500 else text
+
+
+def write_stamp_commit(team: Team, wo: str, h: str, take: list[dict], base_hash: str) -> str | None:
     rec = team.wo(wo)
     rec["made_by"] = "codeteam-land"
     team.save_wo(rec)
@@ -3382,15 +2913,24 @@ def commit_stamp(team: Team, wo: str, h: str, take: list[dict], base_hash: str) 
     write_stamp_changelogs(team, tree, logs)
     after = (team.cfg.get("docs") or {}).get("after")
     if after:
-        subprocess.run(after, shell=True, cwd=tree, env=team_env(team), capture_output=True, text=True)
+        # Stage first: an after step that works from tracked files (moot's `make public-docs`) must see the
+        # changelog files this stamp creates (Orc-Moot #3857: three new *_CHANGELOG.md had no docs/_public copy).
+        git(tree, "add", "-A")
+        done = subprocess.run(after, shell=True, cwd=tree, env=team_env(team), capture_output=True, text=True)
+        if done.returncode:
+            # Its refusal is the cause; the commit hook that would refuse next says less (moot #3882).
+            raise StampFailed(f"[land.docs] after `{after}` exited {done.returncode}:\n{stamp_step_output(done)}\n"
+                              f"{stamp_sources(team, logs)}")
     git(tree, "add", "-A")
     if not out(tree, "status", "--porcelain"):
         cmd_wo_retire(team, argparse_ns(wo=wo, force=True, reason="nothing to stamp"))
         return None
     env = dict(os.environ, GIT_AUTHOR_NAME="codeteam-land", GIT_COMMITTER_NAME="codeteam-land",
                GIT_AUTHOR_EMAIL="codeteam@local", GIT_COMMITTER_EMAIL="codeteam@local")
-    git(tree, "commit", "-q", "-m", f"docs: versions, dates and changelog entries for the promotion of {h[:10]} "
-        f"({len(take)} work order{'s' if len(take) != 1 else ''})\n\n{MADE_BY}", env=env)
+    done = git(tree, "commit", "-q", "-m", f"docs: versions, dates and changelog entries for the promotion of {h[:10]} "
+               f"({len(take)} work order{'s' if len(take) != 1 else ''})\n\n{MADE_BY}", env=env, check=False)
+    if done.returncode:
+        raise StampFailed(f"the stamp commit was refused (exit {done.returncode}):\n{stamp_step_output(done)}")
     return out(tree, "rev-parse", "HEAD")
 
 
@@ -3495,6 +3035,25 @@ def write_stamp_documents(tree: Path, take: list[dict], targets: dict) -> dict:
     return logs
 
 
+def stamp_sources(team: Team, logs: dict) -> str:
+    """Where each line a stamp adds to a changelog comes from, for the note when the after step refuses one. The text
+    a refusal quotes was written by someone else: moot #3980, 2026-11-12, a line naming `docs/_public` came from
+    Kong's changelog entry file, which no record the orchestrator searched held, and every later stamp would fail on
+    it."""
+    ledger = guard_ledger(team)
+    parts = []
+    for file, log in sorted(logs.items()):
+        src = []
+        for row in sorted(log["wos"], key=lambda row: row["time"]):
+            path = Path(os.path.expanduser(ledger), "changelog", f"{row['wo']}.md") if ledger else None
+            src.append(f"{row['wo']} ({path if path and path.exists() else 'its first commit subject'})")
+        src += [f"the changelog section moved from {doc}" for doc, _ in log["moved"]]
+        if src:
+            parts.append(f"{file} takes {', '.join(src)}")
+    return ("Its entries: " + "; ".join(parts) + ". " if parts else "") + \
+        "Reword the one the refusal names; the next promotion stamps the owed documents again."
+
+
 def stamp_entry(ledger: str | None, row: dict) -> str:
     path = Path(os.path.expanduser(ledger), "changelog", f"{row['wo']}.md") if ledger else None
     text = path.read_text().strip() if path and path.exists() else row["entry"]
@@ -3507,7 +3066,7 @@ def write_stamp_changelogs(team: Team, tree: Path, logs: dict) -> None:
     for file, log in logs.items():
         path = tree / file
         text = path.read_text() if path.exists() else f"# {path.name[:-len('_CHANGELOG.md')]} changelog\n\n" \
-            "Append-only: newest at the end. Written by codeteam at each promotion; never edited by hand.\n"
+            "Append-only: newest at the end. Written at each promotion; never edited by hand.\n"
         for doc, section in log["moved"]:
             text = text.rstrip("\n") + f"\n\n## Earlier entries, moved from {Path(doc).name} on {today}\n\n{section}\n"
         text = text.rstrip("\n") + f"\n\n## {'.'.join(map(str, log['version']))} -- {today}\n\n" \
@@ -3587,6 +3146,8 @@ def itest_checkout(team: Team, M: str) -> Path:
             r = git(tree, "checkout", "-q", "-f", "--detach", M, check=False)
     else:
         r = git(team.repo, "worktree", "add", "--detach", str(tree), M, check=False)
+        if r.returncode == 0:
+            codeteam_tm.exclude([tree])     # the landing tool's own tree and its builds: none of it is backed up (Q-58)
     if r.returncode:
         raise CheckoutFailed(M, r.stderr.strip())
     return tree
@@ -3601,9 +3162,40 @@ def recheck_steps(team: Team, tree: Path, zones: Iterable[str]) -> tuple[list, l
 
 
 def integration_result(row: dict, results: list[dict], when: str) -> dict:
+    """One recheck's record; a step that did not pass keeps its last lines, its log and its failing tests."""
     return {"time": when, "M": row["M"], "wo": row["wo"], "overlapping": row["overlapping"], "zones": row["zones"],
             "tests": [{"name": result["name"], "result": result["outcome"].lower(),
-                       "seconds": round(result["seconds"], 1)} for result in results]}
+                       "seconds": round(result["seconds"], 1)}
+                      | ({key: result[key] for key in ("failing", "log", "tail") if result.get(key)}
+                         if result["outcome"] != "PASS" else {}) for result in results]}
+
+
+RECHECK_LOGS_KEPT = 60
+
+
+def keep_recheck_logs(team: Team, M: str, results: list[dict]) -> None:
+    """Save each failing step's whole output to land/recheck-logs/ and name its failing tests: zone-tool's records in
+    land/itest are per scope and the next recheck overwrites them (moot #3934, 2026-11-12: a Mootx01-App failure at
+    730921fee0 reached the finding with no test name and no log). Drops "text" from every result."""
+    folder = team.dir / "recheck-logs"
+    for result in results:
+        text = result.pop("text", None)
+        if result["outcome"] == "PASS" or text is None:
+            continue
+        result["failing"] = failing_test_names(text)[:20]
+        try:
+            folder.mkdir(exist_ok=True)
+            path = folder / f"{M[:10]}-{re.sub(r'[^A-Za-z0-9._-]+', '-', result['name']).strip('-')}.log"
+            path.write_text(text)
+            result["log"] = str(path)
+        except OSError as ex:  # A full disk must not lose the recheck's result.
+            result["log_error"] = f"{type(ex).__name__}: {ex}"
+    try:
+        logs = sorted(folder.glob("*.log"), key=lambda p: p.stat().st_mtime, reverse=True)
+        for old in logs[RECHECK_LOGS_KEPT:]:
+            old.unlink()
+    except OSError:
+        pass
 
 
 def recheck_findings(tests: list[dict], open_fixes: list[dict]) -> dict:
@@ -3619,6 +3211,18 @@ def recheck_findings(tests: list[dict], open_fixes: list[dict]) -> dict:
     return {key: list(dict.fromkeys(values)) for key, values in changes.items()}
 
 
+def landing_fix_note(team: Team, commit: str) -> str:
+    """The FIX-FORWARD line for a test failure at a landing commit. Bob, Q-48 (creator #3848, 2026-11-11): the fix
+    work order stays cut from integration and merges the failing landing commit when the cause lives only there.
+    Orc-Moot #3976 read Stage 4 step 3 ('the coder never merges landing', a Stage 4 conflict rule) as forbidding it.
+    own_base keeps Stage 3 on the fix's own commits after such a merge. Under [land] v55 there is no landing branch:
+    the fix is a request in the squash's zone, whose folder already holds the published squash, so no note."""
+    if team.v55:
+        return ""
+    return (f" If the cause is on {team.landing} and not in integration, merge {commit[:10]} into the fix tree "
+            f"(Bob, Q-48): Stage 3 reviews only the fix's own commits.")
+
+
 def open_recheck_finding(team: Team, row: dict, rec: dict, test: dict, when: str) -> None:
     """Create and route one test finding while the caller holds FindingsLock."""
     feature = feature_of(rec)
@@ -3627,6 +3231,10 @@ def open_recheck_finding(team: Team, row: dict, rec: dict, test: dict, when: str
     wos = [row["wo"], *row["overlapping"]]
     what = (f"{test['name']} {'hangs' if test['result'] == 'hung' else 'fails'} at M {row['M'][:10]} "
             f"after an overlapping landing; overlapping work orders: {', '.join(row['overlapping'])}")
+    if test.get("failing"):
+        what += f"; failing tests: {', '.join(test['failing'])}"
+    if test.get("log"):
+        what += f"; log: {test['log']}"
     items.append({"id": fid, "time": when, "by": "recheck", "also": [], "feature": feature, "wos": wos,
                   "zone": rec["zone"], "where": test["name"], "severity": 2, "kind": "test", "what": what,
                   "belongs": "", "state": "open", "fixed_by": None, "closed": None, "reason": None,
@@ -3635,7 +3243,7 @@ def open_recheck_finding(team: Team, row: dict, rec: dict, test: dict, when: str
     team.notify(team.c("orchestrator", "orc") if rec["zone"] == "orc" else f"Coord-{rec['zone']}", "REQUEST",
                 f"FIX-FORWARD {fid} | zone {rec['zone']} | test {test['name']} | M {row['M'][:10]} | "
                 f"work orders {', '.join(wos)} | {what}. Route as a work order; it lands with "
-                f"codeteam-land {team.manifest} land <wo> --fixes {fid}")
+                f"codeteam-land {team.manifest} land <wo> --fixes {fid}." + landing_fix_note(team, row["M"]))
 
 
 def apply_recheck_findings(team: Team, row: dict, rec: dict, tests: list[dict], when: str) -> None:
@@ -3706,9 +3314,10 @@ def recheck_one(team: Team, row: dict) -> dict:
     else:
         compile, tests = recheck_steps(team, tree, row["zones"])
         env = team_env(team, "integration")
-        results = step_results(tree, compile, env, concurrent=False)
+        results = step_results(tree, compile, env, concurrent=False, keep_text=True)
         if all(result["outcome"] == "PASS" for result in results):
-            results.extend(step_results(tree, tests, env))
+            results.extend(step_results(tree, tests, env, keep_text=True))
+        keep_recheck_logs(team, row["M"], results)
         result = integration_result(row, results, now())
     with (team.dir / "integration-results.jsonl").open("a") as file:
         file.write(json.dumps(result) + "\n")
@@ -3905,7 +3514,12 @@ if [ "$got" != "$want" ]; then
   exit 2
 fi
 keep=""; for k in $LAND_KEEP; do keep="$keep -e $k"; done     # untracked inputs a suite needs (model weights)
-git checkout -q -f --detach "$h" && git clean -q -fd -e cargo-target -e target -e .build -e .codegraph -e node_modules $keep || {
+build="-e cargo-target -e target -e .build -e .codegraph -e node_modules"    # warm build output, kept
+# Python's bytecode caches are ignored files, which `git clean -fd` keeps, so a test that reads the tree saw the last
+# run's (Orc-Aimodel #4014, D367): they go at each checkout, outside the kept folders, and the suite writes none.
+export PYTHONDONTWRITEBYTECODE=1
+git checkout -q -f --detach "$h" && git clean -q -fd $build $keep &&
+  git clean -q -fdx $build -e DerivedData $keep -- ':(glob)**/__pycache__/' ':(glob)**/*.pyc' || {
   printf '{"hash":"%s","result":"error","detail":"checkout failed"}\n' "$h"; exit 2; }
 t0=$(date +%s)
 mkdir -p "$HOME/land-check-logs"
@@ -4046,6 +3660,7 @@ def install_land_check(team: Team, a: dict) -> str | None:
                 r = git(team.repo, "clone", "-q", "--shared", "--no-checkout", str(team.repo), a["path"], check=False)
                 if r.returncode:
                     return r.stderr.strip()
+                codeteam_tm.exclude([Path(a["path"])])    # the validation clone and its builds (Q-58)
             root_links(team, a["path"])
             tmp = Path(a["path"], ".git", "land-check.new")  # rename so a running shell keeps reading its copy
             tmp.write_text(REMOTE_CHECK)
@@ -4101,7 +3716,10 @@ def run_land_check(team: Team, a: dict, h: str, group: str) -> dict:
     keep = " ".join(a.get("keep", []))
     # ssh does not inherit the local team environment: pass the hang rule and selected group explicitly.
     settings = " ".join(f"{key}={shlex.quote(value)}" for key, value in hang_settings(team.cfg).items())
-    cmd = (f"cd {clone_shell_path(a['path'])} && LAND_KEEP={shlex.quote(keep)} CODETEAM_TEST_GROUP={shlex.quote(group)} "
+    # GROUP as well as CODETEAM_TEST_GROUP, as Stage 2 sets both: a repo Makefile's test-one reads GROUP (moot's
+    # scripts/moot-test: TEST_GROUP=${GROUP:-unit}), so without it Stage 6 ran moot's unit tests (Bob, Q-57, D360).
+    cmd = (f"cd {clone_shell_path(a['path'])} && LAND_KEEP={shlex.quote(keep)} GROUP={shlex.quote(group)} "
+           f"CODETEAM_TEST_GROUP={shlex.quote(group)} "
            f"{'' if a.get('local') else settings + ' '}~/bin/land-check {h} {shlex.quote(suite)} "
            f"{shlex.quote(toolchain_cmd(a))} {toolchain_fp(a)}")
     if a.get("local"):
@@ -4150,10 +3768,61 @@ def alpha_check(team: Team, a: dict, h: str) -> dict:
 SLOW_RE = re.compile(r"^(?P<path>[^:\s]+\.swift):(?P<line>\d+):(?P<col>\d+): warning: (?P<what>.+?) took (?P<ms>\d+)ms to type-check")
 
 
+def slow_site(path, line, what):
+    """A site's identity from one survey to the next: a named function by file and name (an edit above it moves its
+    line); an expression or a closure by file, line and text."""
+    return (path, what) if "'" in what else (path, line, what)
+
+
+def slow_new(rows, prev_rows, reported, changed, seen=frozenset()):
+    """The sites new to the code (Orc-Moot #3929, 2026-11-12): over the line now, and either in a file the work landed
+    since the last survey changed and never over the line in any survey before, or over the line in two surveys
+    running and never reported. A run type-checks only what it rebuilds, so a site can be missing from one survey and
+    back in the next with the same time (moot: ConvergenceKit's hpkeMalformedAndCrossRoleInputsReject, 869 ms both
+    times, Orc-Moot #3930); that is not new code. changed: the files changed since the last survey, or None when that
+    is not known. seen: every site over the line in any survey so far."""
+    prev = {slow_site(*r[:3]) for r in prev_rows}
+    new = []
+    for r in rows:
+        site = slow_site(*r[:3])
+        if changed is not None and r[0] in changed:
+            fresh = site not in prev and site not in seen
+        else:
+            fresh = site in prev and site not in reported
+        if fresh:
+            new.append(r)
+    return new
+
+
+def slow_previous(team, h):
+    """(last survey's commit or None, its rows, the sites already reported, every site seen over the line) from
+    <team>/land/slow-compile.json. The first format was a bare list of rows: its commit is the last validation that
+    could have surveyed, and every site in it counts as reported and seen, so the first survey under the new rule names
+    only what is new to the code."""
+    p = team.dir / "slow-compile.json"
+    data = json.loads(p.read_text()) if p.exists() else {}
+    if isinstance(data, list):
+        prev = next((row["commit"] for row in reversed(validation_rows(team))
+                     if row.get("result") in ("pass", "fail") and row.get("commit") != h), None)
+        sites = {slow_site(*r[:3]) for r in data}
+        return prev, data, sites, set(sites)
+    rows = data.get("rows", [])
+    reported = {tuple(x) for x in data.get("reported", [])}
+    seen = {tuple(x) for x in data.get("seen", [])} | {slow_site(*r[:3]) for r in rows} | reported
+    return data.get("commit"), rows, reported, seen
+
+
+def slow_changed(team, prev, h):
+    if not prev:
+        return None
+    r = git(team.repo, "diff", "--name-only", prev, h, check=False)
+    return set(r.stdout.split()) if r.returncode == 0 else None
+
+
 def slow_report(team, a, h):
     """The slow-compile survey of one validation run on alphallm: every Swift function or expression over [land.alphallm]
     slow_ms, from the run's log; written to <team>/land/slow-compile.md (worst first, one row per site) and, when
-    sites are new since the last report, a NOTE to the orchestrator. Code to review for compile speed, not failures."""
+    sites are new to the code (slow_new), a NOTE to the orchestrator. Code to review for compile speed, not failures."""
     r = ssh(a, f"grep -h 'ms to type-check' ~/land-check-logs/{h}.log 2>/dev/null | sort -u", timeout=300)
     sites = {}
     root = a["path"].rstrip("/").replace("~", "")
@@ -4168,22 +3837,32 @@ def slow_report(team, a, h):
                 break
         key = (path, int(m["line"]), m["what"])
         sites[key] = max(sites.get(key, 0), int(m["ms"]))
-    old_p = team.dir / "slow-compile.json"
-    old = {tuple(x[:3]) for x in json.loads(old_p.read_text())} if old_p.exists() else set()
+    prev, prev_rows, reported, seen = slow_previous(team, h)
     rows = sorted(([*k, v] for k, v in sites.items()), key=lambda x: -x[3])
-    old_p.write_text(json.dumps(rows) + "\n")
+    new = slow_new(rows, prev_rows, reported, slow_changed(team, prev, h), seen)
+    reported |= {slow_site(*r[:3]) for r in new}
+    seen |= {slow_site(*r[:3]) for r in rows}
+    (team.dir / "slow-compile.json").write_text(json.dumps({
+        "commit": h, "rows": rows, "reported": sorted(map(list, reported), key=str),
+        "seen": sorted(map(list, seen), key=str)}) + "\n")
+
+    def table(rs):
+        return ["| ms | Zone | Where | What |", "|---|---|---|---|"] + [
+            f"| {ms} | {zone_of_file(team, path) or '-'} | `{path}:{ln}` | {what} |" for path, ln, what, ms in rs]
     lines = [f"# Slow to compile: Swift code over {a.get('slow_ms')} ms to type-check",
              f"", f"Validation of landing {h[:10]} on alphallm, {now()}. Review these for compile speed (spec: "
-             "Bob, 2026-11-07); they are not failures.", "", "| ms | Zone | Where | What |", "|---|---|---|---|"]
-    for path, ln, what, ms in rows:
-        lines.append(f"| {ms} | {zone_of_file(team, path) or '-'} | `{path}:{ln}` | {what} |")
-    (team.dir / "slow-compile.md").write_text("\n".join(lines) + "\n")
-    new = [r_ for r_ in rows if tuple(r_[:3]) not in old]
+             "Bob, 2026-11-07); they are not failures.", ""]
+    if new:
+        lines += [f"## New to the code ({len(new)})", "", "In a file changed since the last survey"
+                  + (f" ({prev[:10]})" if prev else "") + " and not over the line in it, or over the line in two "
+                  "surveys running for the first time.", "", *table(new), "", f"## All ({len(rows)})", ""]
+    (team.dir / "slow-compile.md").write_text("\n".join(lines + table(rows)) + "\n")
     if new:
         top = "; ".join(f"{p}:{l} {w} {m}ms" for p, l, w, m in new[:5])
         team.notify(team.c("orchestrator", "orc"), "NOTE",
-                    f"Slow-compile survey (alphallm validation {h[:10]}): {len(new)} new Swift site(s) over "
-                    f"{a.get('slow_ms')} ms to type-check, {len(rows)} in all. Worst new: {top}. Report: "
+                    f"Slow-compile survey (alphallm validation {h[:10]}): {len(new)} Swift site(s) new to the code "
+                    f"over {a.get('slow_ms')} ms to type-check (in a file changed since the last survey, or over in "
+                    f"two surveys running), {len(rows)} in all. Worst new: {top}. Report: "
                     f"{team.dir / 'slow-compile.md'}. Route each to its zone as review work when it suits.")
 
 
@@ -4298,18 +3977,8 @@ def open_validation_finding(team: Team, C: str, test: dict, when: str, blame: di
     save_findings(team, "validation", items)
     team.notify(team.c("orchestrator", "orc") if zone == "orc" else f"Coord-{zone}", "REQUEST",
                 f"FIX-FORWARD {fid} | zone {zone} | test {test['name']} | C {C[:10]} | {what}. "
-                f"Route as a work order; it lands with codeteam-land {team.manifest} land <wo> --fixes {fid}")
-
-
-def published_rows(team: Team) -> list[dict]:
-    """PUBLISHED_FILE's rows in publish order: {time, commit, change_id, zone}."""
-    path = team.dir / PUBLISHED_FILE
-    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()] if path.is_file() else []
-
-
-def published_zone(team: Team, C: str) -> str | None:
-    """The zone whose squash the publish of C put on base, from PUBLISHED_FILE; None when C is not a publish."""
-    return next((row["zone"] for row in published_rows(team) if row["commit"] == C), None)
+                f"Route as a work order; it lands with codeteam-land {team.manifest} land <wo> --fixes {fid}."
+                + landing_fix_note(team, C))
 
 
 def apply_validation_findings(team: Team, C: str, tests: list[dict], when: str, blame: dict | None = None) -> None:
@@ -4349,8 +4018,10 @@ def df_free_gib(text: str) -> float | None:
 
 
 def floor_clean_command(path: str, keep: list[str]) -> str:
-    excludes = " ".join(shlex.quote(f":!{entry}") for entry in [".codegraph", *keep])
-    return f"cd {clone_shell_path(path)} && git clean -q -f -d -X -- . {excludes}"
+    # A negated ignore rule makes a kept folder not-ignored, so -X leaves it. An exclude pathspec (":!path") does not:
+    # git clean -d removes an ignored folder whole (moot, #3880, 2026-11-11: the neural-embed weights went).
+    keeps = " ".join(f"-e {shlex.quote('!/' + entry.strip('/'))}" for entry in [".codegraph", *keep])
+    return f"cd {clone_shell_path(path)} && git clean -q -f -d -X {keeps} -- ."
 
 
 def disk_check(team: Team, a: dict) -> dict:
@@ -4387,9 +4058,39 @@ def remote_failure_lines(a: dict, C: str) -> str:
     return r.stdout if r.returncode in (0, 1) else ""
 
 
+FAILING_TEST_LINES = (
+    re.compile(r"^test (\S+) \.\.\. FAILED$"),                              # Rust (cargo test, nextest's libtest)
+    re.compile(r"Test Case '-\[(\S+) (\S+)\]' failed \("),                  # XCTest
+    re.compile(r"Test case '([^']+)' failed"),                              # xcodebuild's per-case line
+    re.compile(r"FAILED (\S+::\S+)"),                                       # pytest's summary
+)
+SWIFT_TESTING_FAILED = re.compile(r"(?:^|\s)Test (.+?) failed after [\d.]+ seconds")
+
+
 def failing_test_names(text: str) -> list[str]:
-    return list(dict.fromkeys(m[1] for line in text.splitlines()
-                              if (m := re.fullmatch(r"test (\S+) \.\.\. FAILED", line.strip()))))
+    """The failing tests a test log names, in order, once each: Rust, XCTest, pytest, and Swift tests from xcodebuild's
+    'Failing tests:' list or, when a log has none, Swift Testing's 'Test x failed after' lines (whose glyph prefix
+    differs between swift test and xcodebuild)."""
+    names, listed, swift = [], [], []
+    in_list = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if in_list:
+            if stripped and line[:1].isspace():
+                listed.append(stripped)
+                continue
+            in_list = False
+        if stripped == "Failing tests:":
+            in_list = True
+            continue
+        for pattern in FAILING_TEST_LINES:
+            if m := pattern.search(stripped):
+                names.append(".".join(m.groups()))
+                break
+        else:
+            if (m := SWIFT_TESTING_FAILED.search(stripped)) and not m[1].startswith("run with "):
+                swift.append(m[1])
+    return list(dict.fromkeys(names + (listed or swift)))
 
 
 def validation_test_rows(team: Team, a: dict, C: str, res: dict) -> list[dict]:
@@ -4434,94 +4135,6 @@ def validate_one(team: Team, a: dict, C: str) -> dict:
     else:
         apply_validation_findings(team, C, tests, row["time"], blame=bisect_blame(team, a, row))
     return row
-
-
-def open_validation_tests(team: Team) -> list[str]:
-    return list(dict.fromkeys(fix["test"] for fix in all_findings(team)
-                              if fix["state"] == "open" and fix.get("by") == "validation"))
-
-
-def failing_names(tests: list[dict]) -> set[str]:
-    return {test["name"] for test in tests if test["result"] in ("fail", "hung")}
-
-
-def bisect_step(team: Team, a: dict, P: str, C: str, c: str, target: set[str],
-                confirm: bool = False) -> tuple[bool, str | None]:
-    """One validation run at c for the bisect of P..C, printed and logged to BISECT_FILE, never to the validation
-    results; its test names come from validation_test_rows, as C's do. c is bad when it fails or hangs with every
-    target name, good when it passes or, in the search, fails or hangs with none of them and names its failures (a
-    bare "suite" failure, or one naming nothing, hides what broke, so it is not evidence the squash is clean). A confirm run is good only when
-    it passes. Returns whether c is bad, and why it stops the search (None: decided)."""
-    res = check_at(team, a, c, "validation", disk_check if not a.get("local") else None)
-    names = failing_names(validation_test_rows(team, a, c, res))
-    print(f"bisect {P[:10]}..{C[:10]}: {c[:10]} {res['result']}")
-    with (team.dir / BISECT_FILE).open("a") as log:
-        log.write(json.dumps({"time": now(), "failed": C, "from": P, "commit": c, "result": res["result"],
-                              "failing": sorted(names)}) + "\n")
-    failed = res["result"] in ("fail", "hung")
-    if failed and target <= names:
-        return True, None
-    if res["result"] == "pass" or (failed and not confirm and names and not target & names and "suite" not in names):
-        return False, None
-    if failed:
-        return False, f"{c[:10]} fails differently: {', '.join(sorted(names)) or 'nothing named'}"
-    return False, f"{c[:10]} could not be validated: {res['result']}"
-
-
-def bisect_published(team: Team, a: dict, P: str, commits: list[str],
-                     target: set[str]) -> tuple[str | None, str | None]:
-    """Search commits (the published squashes after P, the failed one C last) the way bisect_landing does, then run
-    the one it names again unless that is C. Returns the breaking commit, or None and why the search is undecided."""
-    C = commits[-1]
-    cand = list(range(len(commits)))
-    while len(cand) > 1:
-        mid = cand[len(cand) // 2 - 1]
-        bad, reason = bisect_step(team, a, P, C, commits[mid], target)
-        if reason:
-            return None, reason
-        cand = [i for i in cand if i <= mid] if bad else [i for i in cand if i > mid]
-    B = commits[cand[0]]
-    if B == C:
-        return B, None
-    bad, reason = bisect_step(team, a, P, C, B, target, confirm=True)
-    if reason:
-        return None, reason
-    return (B, None) if bad else (None, f"{B[:10]} passed when run again: flaky")
-
-
-def bisect_blame(team: Team, a: dict, row: dict) -> dict | None:
-    """§10.4 under [land] v55: C (row's commit) fails or hangs with tests no open validation finding holds (the
-    target), and squashes published since the last pass P went untested. Bisect them with validation runs for the
-    target; base and origin never move. Returns where the new findings go: the breaking squash's zone, or C's zone
-    with why the bisect is undecided. None leaves them to open_validation_finding's own routing: v55 off, the row did
-    not fail or hang, no new failing test, C is not a publish, or nothing was skipped (C is the only publish
-    since P)."""
-    C = row["commit"]
-    target = failing_names(row["tests"]) - set(open_validation_tests(team))
-    if not team.v55 or row["result"] not in ("fail", "hung") or not target:
-        return None
-    log = published_rows(team)
-    commits = [entry["commit"] for entry in log]
-    if C not in commits:
-        return None
-    commits = commits[:commits.index(C) + 1]
-    rows = validation_rows(team)
-    P = next((r["commit"] for r in reversed(rows) if r["commit"] != C and stage6_passed(rows, r["commit"])), None)
-    if P is None:
-        return bisect_answer(log[commits.index(C)], P, C, None, f"no passing validation before C {C[:10]}")
-    # The candidates follow P's publish; a pass at a commit the log does not hold leaves every publish through C.
-    after = commits[commits.index(P) + 1:] if P in commits else commits
-    if len(after) < 2:
-        return None
-    B, reason = bisect_published(team, a, P, after, target)
-    return bisect_answer(log[commits.index(B or C)], P, C, B, reason)
-
-
-def bisect_answer(entry: dict, P: str | None, C: str, B: str | None, reason: str | None) -> dict:
-    """bisect_blame's answer: entry is the published row of B, or of C when the bisect is undecided."""
-    note = (f"; bisect {P[:10]}..{C[:10]} names {B[:10]}, squash {entry['change_id']} from zone/{entry['zone']}" if B
-            else f"; bisect undecided ({reason}): sent to zone/{entry['zone']}, which published C {C[:10]}")
-    return {"zone": entry["zone"], "note": note, "bisect": {"from": P, "to": C, "breaking": B, "reason": reason}}
 
 
 def promote_validated(team: Team, C: str, row: dict) -> None:
@@ -4693,9 +4306,10 @@ def promotion_stamp(team: Team, h: str, base: str) -> None:
     try:
         stamp = stamp_docs(team, h, base)
     except (SystemExit, Exception) as ex:
-        message = f"Document stamp failed for {h}: {type(ex).__name__}: {ex}; promoted without a stamp."
+        why = str(ex) if isinstance(ex, StampFailed) else f"{type(ex).__name__}: {ex} (the reason is in validate-run.log)"
+        message = f"Document stamp failed for {h}: {why}\nPromoted without a stamp; its documents stay owed to the next one."
         print(message, file=sys.stderr)
-        team.notify(team.c("orchestrator", "orc"), "NOTE", message)
+        team.notify(team.c("orchestrator", "orc"), "NOTE", " | ".join(x.strip() for x in message.splitlines() if x.strip()))
         return
     if stamp:
         print(f"Document stamp {stamp} queued for landing; it reaches base with a later promotion.", file=sys.stderr)
@@ -4779,6 +4393,8 @@ def unfixed_failures(C: str, findings: Iterable[dict], landed: dict[str, str],
     for finding in findings:
         if "test" not in finding:
             continue
+        if finding["state"] == "dropped":
+            continue                    # Bob, 2026-11-11 (Q-49): a dropped finding holds nothing; its reason stays on record
         if not any(commit == C or is_ancestor(commit, C) for commit in finding.get("Ms", []) + finding.get("commits", [])):
             continue
         closing = closing_commit(finding, landed)
@@ -4930,7 +4546,8 @@ def restart_targets(files: Iterable[str]) -> dict[str, bool]:
     files = set(files)
     return {"loops": bool(files & {"bin/codeteam", "share/codeteam_launchd.py"}) or
                      any(path.startswith(("v2/codeteam2/", "v2/bin/")) for path in files),
-            "runners": bool(files & {"bin/codeteam-land", "share/codeteam_launchd.py"}),
+            "runners": bool(files & {"bin/codeteam-land", "share/codeteam_launchd.py"}) or
+                       any(path.startswith("bin/land_v55/") for path in files),
             "buildq": bool(files & {"bin/codeteam-buildq", "share/codeteam_hang.py"})}
 
 
@@ -5582,10 +5199,38 @@ UNION_MARK = "# codeteam: append-only logs merge by union"
 UNION_END = "# codeteam: end of append-only logs"
 
 
-def install_union_logs(common):
+def union_family(pattern: str) -> str:
+    """The append-only log family a path pattern names, by its last component: CHANGELOG, DECISIONS, or ""."""
+    name = pattern.rstrip("/").rsplit("/", 1)[-1].upper()
+    return next((fam for fam in ("CHANGELOG", "DECISIONS") if fam in name), "")
+
+
+def product_union_families(team) -> set[str]:
+    """The log families the product's own tracked .gitattributes (on integration, else the base) gives a merge
+    attribute. The product decides how those merge; codeteam's info/attributes, which outranks .gitattributes, leaves
+    them alone (Orc-Moot #3998, D358: moot's R-244 keeps its root release notes, generated plugin log and per-document
+    changelogs out of union, and codeteam's CHANGELOG.md and *_CHANGELOG.md lines overrode that in every worktree)."""
+    for ref in (team.integration, team.m.get("base", "main")):
+        r = git(team.repo, "show", f"{ref}:.gitattributes", check=False)
+        if r.returncode == 0:
+            break
+    else:
+        return set()
+    out = set()
+    for line in (r.stdout or "").splitlines():
+        words = line.split()
+        if len(words) < 2 or words[0].startswith("#"):
+            continue
+        if any(w.lstrip("-!") == "merge" or w.startswith("merge=") for w in words[1:]):
+            out.add(union_family(words[0]))
+    return out - {""}
+
+
+def install_union_logs(common, decided=frozenset()):
     """Append-only logs merge by union in every worktree (info/ is shared), so two work orders that each add an entry
     never clash (Bob, 2026-11-08: codeteam's decisions log bounced six landings in a morning). The block is rewritten
-    each time, so a change to UNION_LOGS reaches teams that have the old list."""
+    each time, so a change to UNION_LOGS reaches teams that have the old list. A family in `decided` (the product's
+    own .gitattributes sets its merge, product_union_families) is left out of the block."""
     f = common / "info" / "attributes"
     f.parent.mkdir(parents=True, exist_ok=True)
     ours = {f"{p} merge=union" for p in (*UNION_LOGS, "RULINGS.md")}   # every pattern codeteam ever wrote
@@ -5603,12 +5248,13 @@ def install_union_logs(common):
         inside = inside and line in ours
         keep.append(line)
     f.write_text("".join(x + "\n" for x in keep) + UNION_MARK + ", so two work orders adding entries never clash\n"
-                 + "".join(f"{p} merge=union\n" for p in UNION_LOGS) + UNION_END + "\n")
+                 + "".join(f"{p} merge=union\n" for p in UNION_LOGS if union_family(p) not in decided)
+                 + UNION_END + "\n")
 
 
 def cmd_install_hook(team, a):
     common = Path(out(team.repo, "rev-parse", "--path-format=absolute", "--git-common-dir"))
-    install_union_logs(common)
+    install_union_logs(common, product_union_families(team))
     h = common / "codeteam-land-guard"
     refs = guarded_refs(team)
     allowed = " ".join(team.c("allow_committers", []))
@@ -5669,6 +5315,7 @@ def main(argv):
     p = sp.add_parser("wo-retire"); p.add_argument("wo"); p.add_argument("--force", action="store_true")
     p.add_argument("--reason", default=None)
     p = sp.add_parser("folder-remove"); p.add_argument("wo"); p.add_argument("--force", action="store_true")
+    sp.add_parser("jj-config")
     p = sp.add_parser("join"); p.add_argument("wo")
     p = sp.add_parser("zit"); p.add_argument("zone")
     p = sp.add_parser("squash"); p.add_argument("zone")
@@ -5679,6 +5326,8 @@ def main(argv):
     p = sp.add_parser("land-change"); p.add_argument("change")
     p = sp.add_parser("land-verdict"); p.add_argument("change"); p.add_argument("verdict", choices=("pass", "fail"))
     p.add_argument("--failure", action="append", help="fail: one failure, as <file:line what>")
+    p = sp.add_parser("wo-hold"); p.add_argument("wo", nargs="?"); p.add_argument("--because")
+    p.add_argument("--release", action="store_true")
     p = sp.add_parser("revert"); p.add_argument("wo")
     sp.add_parser("install-hook")
     sp.add_parser("accept-positions")
@@ -5700,7 +5349,8 @@ def main(argv):
      "queue-run": cmd_queue_run, "recheck-run": cmd_recheck_run, "land-one": cmd_land_one, "land-hold": cmd_land_hold, "land-next": cmd_land_next, "wo-tag": cmd_wo_tag, "feature-done": cmd_feature_done,
      "finding": cmd_finding, "findings": cmd_findings, "finding-drop": cmd_finding_drop, "reviewed": cmd_reviewed,
      "first-time": cmd_first_time, "layers": cmd_layers,
-     "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire, "folder-remove": cmd_folder_remove,
+     "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire, "wo-hold": cmd_wo_hold, "folder-remove": cmd_folder_remove,
+     "jj-config": cmd_jj_config,
      "join": cmd_join, "zit": cmd_zit, "squash": cmd_squash, "show": cmd_show, "approve": cmd_approve,
      "would-merge": cmd_would_merge, "land-change": cmd_land_change, "land-verdict": cmd_land_verdict,
      "revert": cmd_revert, "install-hook": cmd_install_hook, "accept-positions": cmd_accept_positions,

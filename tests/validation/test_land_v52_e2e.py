@@ -1,4 +1,4 @@
-"""Integration (D281): branch flow v5.2's Stages 2 and 3 end to end (decision 315), on throwaway repos and teams,
+"""Validation (R-29): branch flow v5.2's Stages 2 and 3 end to end (decision 315), on throwaway repos and teams,
 as v5.4 runs them (decision 332): the fixture team has moved over (it has a `landing` branch), Kong reviews each
 work order at Stage 3 before it lands, Stage 4 lands on landing, and integration moves only when Stage 7 promotes.
 Each case builds its own repo with path lanes, a team manifest whose notices go to a file, and runs the real
@@ -48,7 +48,7 @@ Review before landing, the move-over, Stages 6 and 7 (decision 332):
      unpromoted defect, that run closes the fix and Stage 7 moves main to C3 in the same `validate-run --once` (A3).
 Joins: codeteam-land's Stages 2 to 7 and migrate-v54 with git, its branch hook, zone-tool, land-check, the build
 queue runner and the hang rule.
-Skipped unless CODETEAM_TEST_GROUP=integration. Nothing outside a temp folder is touched (HOME is the temp folder's);
+Skipped unless CODETEAM_TEST_GROUP=validation. Nothing outside a temp folder is touched (HOME is the temp folder's);
 no live team is told."""
 import json
 import os
@@ -59,8 +59,8 @@ from pathlib import Path
 
 import pytest
 
-pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
-                                reason="integration group only (D281); run with CODETEAM_TEST_GROUP=integration")
+pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "validation",
+                                reason="validation group only (D281); run with CODETEAM_TEST_GROUP=validation")
 
 HOME = Path(__file__).resolve().parents[2]
 LAND = str(HOME / "bin" / "codeteam-land")

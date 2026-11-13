@@ -6,7 +6,12 @@ import sys
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
+pytestmark = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
+)
+
+ROOT = Path(__file__).resolve().parents[3]
 ENTRY = ROOT / "share" / "jj-wrapper" / "jj"
 
 

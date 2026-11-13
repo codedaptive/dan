@@ -673,13 +673,19 @@ def _toml_string(value):
 
 
 def write_config(path, *, user_name, user_email, auto_track=()) -> bool:
-    """Write the team's jj config at path; return False if it already held this text."""
+    """Write the team's jj config at path; return False if it already held this text.
+
+    The [ui] editor line makes describe or commit without -m fail with a codeteam message instead of opening an editor.
+    """
     path = Path(path)
     lines = ["[user]", f"name = {_toml_string(user_name)}", f"email = {_toml_string(user_email)}", "",
              "[snapshot]", "auto-update-stale = true"]
     if auto_track:
         fileset = " | ".join('glob:"' + glob.replace("\\", "\\\\").replace('"', '\\"') + '"' for glob in auto_track)
         lines.append(f"auto-track = {_toml_string(fileset)}")
+    # Without it an agent's jj describe/commit without -m waits on an editor nobody sees. A TOML string because
+    # jj 0.47.1 refuses a bare false; jj splits it with shell quoting (checked on real jj 0.47.1).
+    lines += ["", "[ui]", "editor = \"sh -c 'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1'\""]
     lines += ["", "[merge-tools.union]", 'program = "sh"', _UNION_MERGE_ARGS,
               "merge-tool-edits-conflict-markers = false", ""]
     text = "\n".join(lines)

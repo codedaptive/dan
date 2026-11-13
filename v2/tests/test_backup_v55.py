@@ -15,7 +15,7 @@ def backup_branches(manifest, *, base="main", zone_heads="zone/v2\nzone/cli\n"):
     rt = object.__new__(scheduler.Runtime)
     rt.team = SimpleNamespace(t=SimpleNamespace(
         repo=Path("/repo"), prefix="lane/", exchange="exchange",
-        integration="integration", base=base, m=manifest,
+        integration="integration", base=base, m=manifest, lab=False,
     ))
 
     def fake_git(repo, *args, check):

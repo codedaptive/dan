@@ -7,6 +7,7 @@ orchestrator's next prompt instead of waking it (spend analysis, 2026-10-25: Opu
 waited 276 h in total; report stalls without waking the orchestrator each time).
 """
 import json
+import os
 import time
 from pathlib import Path
 
@@ -20,7 +21,82 @@ TEXT = ("PATROL (codeteam, riding along): act on each line. IDLE WITH WORK or AS
 
 
 STALL_MIN = 60          # a work order tree with work in it, untouched this long, with its coordinator asleep or idle
-WAKES = ("STALLED WORK ORDER", "ASLEEP WITH WORK", "IDLE WITH WORK", "DEAD LEAD")   # findings that wake the orchestrator
+REVIEW_WAIT_H = 2       # a Stage 3 review asked for this long ago and still not answered (Bob, Q-53 (a), #3848)
+WAKES = ("STALLED WORK ORDER", "ASLEEP WITH WORK", "IDLE WITH WORK", "DEAD LEAD",
+         "REVIEW WAITING")      # findings that wake the orchestrator
+
+
+# Free space on the machine's data volume, every team's builds and shells on it (moot #3885, 2026-11-11: it filled
+# twice, 11-09 and 11-11, and stopped every lane at once). Each level is told once on the way down; above
+# DISK_REARM_GIB the warnings start again. 50 is the deck's red line. Time Machine's hourly local snapshot (taken at
+# :00, released when its backup ends, :23 to :39 on 11-11/12) holds every file deleted while it lives, so free space
+# falls through each window and comes back when it goes (moot #3923, D336); the warning says so.
+DISK_WARN_GIB = (50, 20)
+DISK_REARM_GIB = 80
+
+
+def free_gib(path):
+    st = os.statvfs(path)
+    return st.f_bavail * st.f_frsize / 2 ** 30
+
+
+def disk_warning(free, warned, manifest, levels=DISK_WARN_GIB, rearm=DISK_REARM_GIB):
+    """(the lowest level told so far, or None; the line to send now, or None). warned: that level from the last check."""
+    if free >= rearm:
+        return None, None
+    crossed = [level for level in levels if free < level]
+    if not crossed or (warned is not None and min(crossed) >= warned):
+        return warned, None
+    low = min(crossed)
+    return low, (f"DISK LOW: {free:.0f} GiB free on this machine's data volume, below {low} GiB. When it fills, every "
+                 f"team's builds, gates and shells stop at once. Now: run `codeteam sweep {manifest}` (it clears build "
+                 "output in trees idle 2 h; it runs hourly at :23 anyway), retire finished work order trees "
+                 f"(codeteam-land {manifest} wo-retire <wo>), and start no new lead until it is back above {rearm} GiB. "
+                 "From :00 until its backup ends (about :25 to :40), Time Machine's hourly snapshot holds every deleted "
+                 "file: a fall then comes back when the snapshot goes, and deleting frees nothing until it does "
+                 "(moot #3923).")
+
+
+def waiting_reviews(land_dir, now, hours=REVIEW_WAIT_H):
+    """Branch flow v5.4 (Bob, Q-53 (a), creator #3848: tessera's Kong never acted on review request #6931 and nobody
+    noticed). One line per Stage 3 review in land/reviews/ still pending, asked for more than `hours` ago. The
+    orchestrator is told; nothing is sent again. A new request rewrites `requested`, so its line is new once."""
+    import datetime as dt
+    out = []
+    for f in sorted(Path(land_dir, "reviews").glob("*.json")):
+        try:
+            row = json.loads(f.read_text())
+            if row.get("stage") != 3 or row.get("state") != "pending" or not row.get("requested"):
+                continue
+            asked = dt.datetime.fromisoformat(row["requested"]).timestamp()
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue
+        if now - asked < hours * 3600:
+            continue
+        who = sorted(n for n, r in (row.get("reviewers") or {}).items() if r == "pending")
+        if not who:
+            continue
+        out.append(f"{row.get('zone', '?')}: REVIEW WAITING {row.get('wo', f.stem)}, asked of {', '.join(who)} at "
+                   f"{row['requested']} and not answered for over {hours} h. Find out why; codeteam does not ask again.")
+    return out
+
+
+def last_promote(land_dir):
+    """The time of the newest Stage 7 promote, from its row in land/landed.log ({"time", "promote", "to"}; rows are
+    appended in order), or 0 when none is recorded."""
+    import datetime as dt
+    try:
+        lines = Path(land_dir, "landed.log").read_text().splitlines()
+    except OSError:
+        return 0.0
+    for line in reversed(lines):
+        if '"promote"' not in line:
+            continue
+        try:
+            return dt.datetime.fromisoformat(json.loads(line)["time"]).timestamp()
+        except (ValueError, KeyError, TypeError):
+            continue
+    return 0.0
 
 
 def own_commits(rec, zone, git):
@@ -36,14 +112,15 @@ def own_commits(rec, zone, git):
 def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_min=STALL_MIN):
     """Branch flow v5 (Bob, 2026-11-09: forge sat all day with eventlog's rework untouched since 07:30, its coordinator
     asleep and the orchestrator idle, and nothing said so). One line per open work order that holds work (a commit of
-    its own, as own_commits counts it), is not queued for landing, has not changed for stall_min
-    minutes, and whose
-    zone's coordinator is asleep, or idle idle_min minutes, with no mail waiting. The line carries no changing number,
-    so it is new once."""
+    its own, as own_commits counts it), is not queued for landing, is not held on purpose (`codeteam-land wo-hold`,
+    moot #3921), has not changed for stall_min minutes, and whose zone's coordinator is asleep, or idle idle_min
+    minutes, with no mail waiting. The line carries no changing number, so it is new once. A work order sent back by a
+    landing conflict waits for the next promote and is not stalled before it (D363)."""
     import json
     import subprocess
     from pathlib import Path
     out = []
+    promoted = None                     # the newest promote's time, read once and only for a bounced work order
     for f in sorted(Path(land_dir, "wo").glob("*.json")):
         if f.name.endswith((".landed.json", ".retired.json", ".bounce.txt")):
             continue
@@ -52,7 +129,8 @@ def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_m
             tree, zone, wo = Path(rec["tree"]), rec["zone"], rec["wo"]
         except (OSError, ValueError, KeyError):
             continue
-        if rec.get("queued") or not tree.is_dir() or zone == "orc" or wo.startswith(("docs-", "revert-")):
+        if (rec.get("queued") or rec.get("held") or not tree.is_dir() or zone == "orc"
+                or wo.startswith(("docs-", "revert-"))):
             continue
         s = status.get(zone, "absent")
         quiet = (now - (st.get(zone, {}).get("state_since") or now)) / 60
@@ -71,6 +149,18 @@ def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_m
             times = [float(git("log", "-1", "--format=%ct").strip() or 0)]
         except (OSError, ValueError, subprocess.SubprocessError):
             continue
+        # Sent back by a landing conflict (<wo>.bounce.txt) with no commit since: the landing tool told it to wait for
+        # the landed work to be promoted, so it is not stalled until a promote is recorded after the bounce (Orc-Moot
+        # #3999, D363). After that promote, a lane that does not act is reported as before.
+        try:
+            bounced = Path(land_dir, "wo", f"{wo}.bounce.txt").stat().st_mtime
+        except OSError:
+            bounced = 0.0
+        if bounced >= max(times):
+            if promoted is None:
+                promoted = last_promote(land_dir)
+            if promoted < bounced:
+                continue
         if now - max(times) >= stall_min * 60:
             out.append(f"{zone}: STALLED WORK ORDER {wo}, work in its tree ({tree}) and nothing changed for over "
                        f"{stall_min} min; its coordinator is {'asleep' if s == 'absent' else 'idle'} with no mail. "
@@ -108,6 +198,10 @@ def findings(team, status, st, store, now=None):
     try:
         if (t.root / "land" / "wo").is_dir():
             flags += stalled_work_orders(t.root / "land", status, st, pending, now, idle_min)
+    except Exception:      # a patrol never fails on one check
+        pass
+    try:
+        flags += waiting_reviews(t.root / "land", now)
     except Exception:      # a patrol never fails on one check
         pass
     try:

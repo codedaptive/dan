@@ -1,0 +1,29 @@
+from __future__ import annotations
+
+host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
+
+
+def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Path:
+    """A request folder from the zone's folder, and its record. No warm clone, prepare or index: §3."""
+    cfg = host.jj_config(team)
+    host.ensure_jj_repo(team, cfg)
+    zone_folder, bookmark = host.ensure_zone_folder(team, zone, cfg)
+    path = team.root / "wo" / zone / wo
+    path.parent.mkdir(parents=True, exist_ok=True)            # jj makes the workspace folder, never its parent
+    host.root_links(team, path)
+    paths = paths or host.zone_folder_paths(team, zone)
+    # The record first, as the git cut does: a failed add that left a folder leaves a record folder-remove --force
+    # can retire; one that made nothing leaves no record.
+    team.save_wo({"wo": wo, "zone": zone, "tree": str(path), "workspace": f"rwt-{wo}", "zone_folder": str(zone_folder),
+                  "bookmark": bookmark, "paths": paths, "cut": host.now(),
+                  "base": host.out(team.repo, "rev-parse", bookmark), "v55": True})
+    try:
+        host.codeteam_jj.add_request_folder(team.repo, zone_folder, path, f"rwt-{wo}", bookmark, paths, config=cfg)
+    except (host.codeteam_jj.JjError, ValueError):
+        if not path.exists():
+            team.wo_file(wo).unlink()
+        raise
+    _, refused = host.link_team_skills(path, team.root / "team" / "claude" / "skills")
+    if refused:
+        print(f"team skills not linked (the repo's .gitignore would show them): {', '.join(refused)}", file=host.sys.stderr)
+    return path
