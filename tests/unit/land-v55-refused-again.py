@@ -153,6 +153,21 @@ def test_refused_publish_then_origin_moves_again(world):
     assert world.jj.bookmarks["main"] != "O2"
 
 
+def test_conflicted_landing_after_origin_moves_keeps_integration_on_origin(world, monkeypatch):
+    assert verdict(world, "pass") == 3
+    world.jj.parents["O2"] = ("O",)
+    world.jj.bookmarks["main"] = "O2"
+    accept(world)
+    land =Mock(return_value=cl.codeteam_jj.Landing(False, None, ("a.py",), ()))
+    monkeypatch.setattr(cl.codeteam_jj, "land", land)
+    assert land_change(world) == 2  # SPEC v5.5: a conflicted landing exits 2
+    assert world.jj.bookmarks["integration"] == "O2"
+    positions = json.loads((world.team.dir / cl.POSITIONS_FILE).read_text())
+    assert positions["refs"] == {"refs/heads/main": "O2", "refs/heads/integration": "O2"}
+    assert not (world.team.dir / cl.LANDING_FILE).exists()
+    land.assert_called_once()
+
+
 def test_equal_positions_land_without_reset_or_extra_output(world, capsys):
     assert verdict(world, "pass") == 3
     accept(world)
