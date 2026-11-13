@@ -672,18 +672,24 @@ Tests: `zone/tests/test_buildq_launch.py` (kickstart, queue guard, override and 
 `zone-job.sh`, `zone-job-mk.sh` (the verbs and make targets), `slot-queue.sh`, `slot-record.sh` (codeteam-slot),
 `warm-lock-record.sh` (the warm lock record).
 
-## share/claude-hooks/agent-effort-guard.py: the bake-off exception (settled S-8)
+## share/claude-hooks/agent-effort-guard.py: the bake-off exception (settled S-8, amended by R-30)
 
 The hook runs as a PreToolUse hook on `Agent|Task`. It drops `model` and `effort` from every subagent start through
 `updatedInput`, allows the call, and logs each drop. The one exception is a `subagent_type` of exactly
 `bakeoff-worker` (`BAKEOFF_AGENT` in `share/claude-hooks/effort_guard_bakeoff.py`): its `model` passes through
-unchecked and its `effort` is still dropped. Every bakeoff-worker start writes one JSON row
-`{t, session, agent, description, model, action: "kept"}`, where `model` is the value given or `"no model given"`. A
-prefixed or look-alike name (such as `x:bakeoff-worker`) gets the normal drop.
+unchecked, and its `effort` is kept when it is exactly `medium`, `high` or `xhigh` (case-sensitive; `BAKEOFF_EFFORTS`
+and `bakeoff_effort` in the same file). Any other effort is dropped through `updatedInput`, so the agent file's effort
+applies; a bakeoff-worker start is never refused, and with nothing dropped its input passes unchanged (no hook
+output). Every bakeoff-worker start writes one JSON row
+`{t, session, agent, description, model, action: "kept", effort, effort_action}`, where `model` is the value given or
+`"no model given"`, `effort` is the value given (kept or dropped) or `"no effort given"` (absent or `""`), and
+`effort_action` is `"kept"`, `"dropped"` or `"none"`. A prefixed or look-alike name (such as `x:bakeoff-worker`) gets
+the normal drop of both.
 
 The log is `<CODETEAM_HOME>/scratchpad/usage/agent-effort-guard.log`; with `CODETEAM_HOME` unset it is
 `scratchpad/usage/agent-effort-guard.log` under the hook's own repo (`Path(__file__).resolve().parents[2]`). Missing
 folders are created and write errors are ignored. On the installed Claude Code (2.1.321) the Agent tool's `model`
-field accepts only `sonnet`, `opus`, `haiku` and `fable`.
+field accepts only `sonnet`, `opus`, `haiku` and `fable`. On the same install (hand-checked 2026-11-12) its `effort`
+field takes `low`, `medium`, `high`, `xhigh` and `max`, and `medium`, `high` and `xhigh` each reached the hook as given.
 
 Test: `zone/tests/test_agent_effort_guard.py`.
