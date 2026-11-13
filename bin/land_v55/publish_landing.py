@@ -8,8 +8,9 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path)
     to the base where it is now and the change lands again from G6 after accept-positions (exit 3): base is not
     recorded, so the next land-change stops at the §14.1 guard (exit 5) until the orchestrator accepts the moved base.
     A publish that fails any other way (a JjError or ValueError, exit 1 through jj_failures) leaves the landing waiting
-    in LANDING_FILE with integration on the landed merge and base unmoved: `land-verdict <change> pass` retries the
-    publish and `land-verdict <change> fail` puts integration back on the record's base.
+    in LANDING_FILE with integration on the landed merge and base unmoved, or already on that merge when only the
+    read-back after the move failed: `land-verdict <change> pass` retries the publish (when base had moved, it takes
+    the refused path above) and `land-verdict <change> fail` puts integration back on the record's base.
     Published, §9 follows. The publish stands when the zone moves raise: every zone with a folder is kept in
     MOVES_FILE for the next queue-run pass, exit 1."""
     base = team.m.get("base", "main")
