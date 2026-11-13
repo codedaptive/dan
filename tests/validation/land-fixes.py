@@ -4,6 +4,7 @@ return at once while the configured notice commands take 20 s. A throwaway team;
 touched."""
 import importlib.machinery
 import importlib.util
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -54,5 +55,10 @@ team.notify("Kong", "NOTE", "a slow notice")
 cl.tell_bob(team, "title", "body")
 t("notify and tell_bob return at once though the notice takes 20 s", time.time() - s < 3, time.time() - s)
 
-print(f"\n{'all passed' if not fails else f'{fails} failed'}  ({W})")
+if fails:
+    print(f"\n{fails} failed  ({W} kept for a look)")
+else:
+    # Left in the landing tool's TMPDIR every run otherwise (Orc-Codeteam-jj #4091, D395): kept only on a failure.
+    shutil.rmtree(W, ignore_errors=True)
+    print("\nall passed")
 sys.exit(1 if fails else 0)
