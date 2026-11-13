@@ -1,4 +1,4 @@
-"""Restart targets for the v5.5 split: which changed paths restart the runners (and not the loops or buildq)."""
+"""Restart targets for the v5.5 split: runners restart, and session files also restart loops, but not buildq."""
 import importlib.machinery
 import importlib.util
 import subprocess
@@ -27,6 +27,12 @@ cl = load_land("cl_v55_split")
 def test_restart_targets_v55_function_file_restarts_runners():
     assert cl.restart_targets(["bin/land_v55/cmd_join.py"]) == {
         "loops": False, "runners": True, "buildq": False,
+    }
+
+
+def test_restart_targets_v55_session_file_restarts_loops_and_runners():
+    assert cl.restart_targets(["bin/land_v55/session/session_env.py"]) == {
+        "loops": True, "runners": True, "buildq": False,
     }
 
 
