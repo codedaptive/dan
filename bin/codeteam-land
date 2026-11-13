@@ -1644,6 +1644,26 @@ def read_landing_rows(team: Team) -> list[dict]:
     return [json.loads(line) for line in p.read_text().splitlines() if line.strip()] if p.exists() else []
 
 
+def set_inner_commits(team: Team) -> set[str]:
+    """The landing commits of a --with set's members before its last. Stage 4 merges a set member by member and moves
+    landing once, to the last, so only that commit holds the whole set; Stages 6 and 7 never stop at the others
+    (Orc-Moot #4017, D368: Stage 7 promoted GeniusLocusKit's changed API without mootx01's caller change). A row
+    names its set since D368; an older one is read from its work order's landed record."""
+    groups: dict[tuple[str, ...], list[str]] = {}
+    for row in read_landing_rows(team):
+        if not row.get("hash") or not row.get("wos"):
+            continue
+        members = row.get("set")
+        if not members:
+            try:
+                members = (landed_rec(team, row["wos"][0]) or {}).get("set")
+            except (OSError, ValueError):
+                members = None
+        if members and len(members) > 1:
+            groups.setdefault(tuple(sorted(members)), []).append(row["hash"])
+    return {commit for commits in groups.values() for commit in commits[:-1]}
+
+
 LANDED_ARCHIVES = "refs/archive/landing*"      # a copy of landing kept before a history rewrite is landed work too
 
 
@@ -2452,6 +2472,7 @@ def record_landing_members(team: Team, entry: dict, old: str, recs: dict[str, di
                            commits: list[tuple[str, str]], recheck: bool) -> list[dict]:
     rows = []
     tips = dict(entry_members(entry))
+    whole = [wo for wo, _ in entry_members(entry)]
     for wo, commit in commits:
         rec = recs[wo]
         git(team.repo, "update-ref", f"refs/landed/{wo}", tips[wo])
@@ -2460,6 +2481,8 @@ def record_landing_members(team: Team, entry: dict, old: str, recs: dict[str, di
         row = {"time": now(), "wos": [wo], "zone": rec["zone"], "hash": commit, "range": f"{old}..{commit}",
                "base": entry["base"], "zones": entry["zones"], "recheck": recheck, "review": "before", "stage2": rec.get("stage2", []),
                "feature": feature_of(rec), "fixes": rec.get("fixes") or []}
+        if len(whole) > 1:
+            row["set"] = whole              # only the set's last commit holds all of it (D368)
         rec["landed_base"] = entry["base"]
         rec["landed_at"] = row["time"]
         team.save_wo(rec)
@@ -3146,6 +3169,9 @@ def itest_checkout(team: Team, M: str) -> Path:
             r = git(tree, "checkout", "-q", "-f", "--detach", M, check=False)
     else:
         r = git(team.repo, "worktree", "add", "--detach", str(tree), M, check=False)
+        if r.returncode and "already registered worktree" in (r.stderr or ""):
+            # The folder was deleted and git still lists it (codeteam-jj #4022): -f reuses this path's entry alone.
+            r = git(team.repo, "worktree", "add", "-f", "--detach", str(tree), M, check=False)
         if r.returncode == 0:
             codeteam_tm.exclude([tree])     # the landing tool's own tree and its builds: none of it is backed up (Q-58)
     if r.returncode:
@@ -3281,36 +3307,44 @@ def complete_recheck(team: Team, row: dict, when: str) -> None:
         team.log({"time": now(), "wos": [row["wo"]], "recheck_bookkeeping_error": f"{type(ex).__name__}: {ex}"})
 
 
-def recheck_checkout_notice(team: Team, row: dict, result: dict) -> None:
-    if row.get("move"):
-        with Lock(team):
-            rows = read_recheck(team)
-            current = rows[rows.index(row)]
-            if "checkout_failed" in current:
-                return
-            current["checkout_failed"] = result["time"]
-            path = team.dir / "recheck.jsonl"
-            temporary = path.with_name(f".{path.name}.tmp")
-            temporary.write_text("".join(json.dumps(item) + "\n" for item in rows))
-            temporary.replace(path)
+def recheck_checkout_notice(team: Team, row: dict, result: dict) -> bool:
+    """Record a recheck's first failed checkout on its row and tell the orchestrator; False when it was told already."""
+    with Lock(team):
+        rows = read_recheck(team)
+        if row not in rows:
+            return False
+        current = rows[rows.index(row)]
+        if "checkout_failed" in current:
+            return False
+        current["checkout_failed"] = result["time"]
+        path = team.dir / "recheck.jsonl"
+        temporary = path.with_name(f".{path.name}.tmp")
+        temporary.write_text("".join(json.dumps(item) + "\n" for item in rows))
+        temporary.replace(path)
     team.notify(team.c("orchestrator", "orc"), "NOTE",
                 f"Recheck checkout failed at M {row['M'][:10]} for work orders "
                 f"{', '.join(row.get('set') or [row['wo']])}: {' '.join(result['error'].splitlines())}; "
-                + ("the move recheck stays pending until its outcome is recorded." if row.get("move") else
-                   "the recheck row is completed without test evidence."))
+                "the recheck stays pending and is tried again each poll until the checkout works (git's error above "
+                "names the cause); Stage 6 waits for it.")
+    return True
 
 
 def recheck_one(team: Team, row: dict) -> dict:
     """Recheck the set at its landing commit, running integration tests only after compilation passes.
 
-    Move rechecks stay pending on checkout or findings errors, so Stage 6 cannot bypass the move's outcome.
-    Ordinary rechecks attempt completion and feature test-writing registration even on those errors.
+    A recheck whose checkout fails stays pending and is tried again; its first failure is recorded and told once
+    (codeteam-jj #4022, D371: a recheck that ran nothing is not done). Move rechecks also stay pending on findings
+    errors, so Stage 6 cannot bypass the move's outcome; ordinary rechecks complete on those.
     """
     try:
         tree = itest_checkout(team, row["M"])
     except CheckoutFailed as ex:
         result = integration_result(row, [], now()) | {"checkout": "failed", "error": ex.error,
                                                        "set": row.get("set") or [row["wo"]]}
+        if recheck_checkout_notice(team, row, result):
+            with (team.dir / "integration-results.jsonl").open("a") as file:
+                file.write(json.dumps(result) + "\n")
+        return result
     else:
         compile, tests = recheck_steps(team, tree, row["zones"])
         env = team_env(team, "integration")
@@ -3321,17 +3355,12 @@ def recheck_one(team: Team, row: dict) -> dict:
         result = integration_result(row, results, now())
     with (team.dir / "integration-results.jsonl").open("a") as file:
         file.write(json.dumps(result) + "\n")
-    if result.get("checkout") == "failed":
-        recheck_checkout_notice(team, row, result)
+    try:
+        apply_recheck_findings(team, row, landed_rec(team, row["wo"]), result["tests"], result["time"])
+    except Exception as ex:
+        team.log({"time": now(), "wos": [row["wo"]], "recheck_findings_error": f"{type(ex).__name__}: {ex}"})
         if row.get("move"):
             return result
-    else:
-        try:
-            apply_recheck_findings(team, row, landed_rec(team, row["wo"]), result["tests"], result["time"])
-        except Exception as ex:
-            team.log({"time": now(), "wos": [row["wo"]], "recheck_findings_error": f"{type(ex).__name__}: {ex}"})
-            if row.get("move"):
-                return result
     complete_recheck(team, row, result["time"])
     return result
 
@@ -3340,9 +3369,11 @@ def run_recheck_tick(team: Team, rec: dict) -> tuple | None:
     try:
         with stage_admit("Stage 5", f"recheck of {rec['wo']} at M {rec['M'][:10]}"):
             started = time.time()
-            recheck_one(team, rec)
+            result = recheck_one(team, rec)
     except RestartPending:
         return None
+    if result.get("checkout") == "failed":
+        return None                     # pending: the runner sleeps a poll before it tries again (D371)
     if rec.get("move") and any(row.get("move") and "done" not in row for row in read_recheck(team)):
         return None
     return started, lambda: f"Stage 5 recheck of {rec['wo']} at M {rec['M'][:10]}"
@@ -3889,7 +3920,8 @@ def stage6_target(team: Team) -> str | None:
         if T is not None and (move is None or "done" not in move):
             return None
         try:
-            return rechecked_commit(commits, [row["M"] for row in rows if "done" not in row], T, ancestry(team))
+            return rechecked_commit(commits, [row["M"] for row in rows if "done" not in row], T, ancestry(team),
+                                    set_inner_commits(team))
         except PromotionRefused as ex:
             # Undecidable ancestry holds validation; raised, it would end the runner and launchd would loop it.
             print(f"Stage 6 holds: {ex}", file=sys.stderr, flush=True)
@@ -3897,11 +3929,12 @@ def stage6_target(team: Team) -> str | None:
 
 
 def rechecked_commit(commits: list[str], pending: list[str], T: str | None,
-                     is_ancestor: Callable[[str, str], bool]) -> str | None:
+                     is_ancestor: Callable[[str, str], bool], inner: set[str] = frozenset()) -> str | None:
+    """The newest landing commit with no pending recheck at or before it; never one inside a --with set (D368)."""
     for C in commits:
         if T is not None and not is_ancestor(T, C):
             break
-        if not any(is_ancestor(M, C) for M in pending):
+        if C not in inner and not any(is_ancestor(M, C) for M in pending):
             return C
         if C == T:
             break
@@ -4338,6 +4371,8 @@ def check_promotion(team: Team, C: str) -> None:
     T = move_tip(team)
     if T is not None and C != T and not ancestry(team)(T, C):
         raise PromotionRefused(f"{C} is before the v5.4 move-over tip {T}")
+    if C in set_inner_commits(team):
+        raise PromotionRefused(f"{C[:10]} is inside a --with set's landing; only the set's last commit holds all of it")
     if not stage6_passed(stage_rows(team, validation_rows(team), T), C):
         raise PromotionRefused(f"{C} has no passing Stage 6 validation; every test must pass")
     if blocked := unfixed_failures(C, all_findings(team), landed_hashes(team), ancestry(team)):
@@ -4407,9 +4442,9 @@ def promotion_target(team: Team) -> str | None:
     T = move_tip(team)
     rows = stage_rows(team, validation_rows(team), T)
     is_ancestor = ancestry(team)
-    findings, landed = list(all_findings(team)), landed_hashes(team)
+    findings, landed, inner = list(all_findings(team)), landed_hashes(team), set_inner_commits(team)
     return next((row["commit"] for row in reversed(rows)
-                 if (T is None or row["commit"] == T or is_ancestor(T, row["commit"]))
+                 if row["commit"] not in inner and (T is None or row["commit"] == T or is_ancestor(T, row["commit"]))
                  and stage6_passed(rows, row["commit"]) and is_ancestor(row["commit"], team.landing)
                  and not unfixed_failures(row["commit"], findings, landed, is_ancestor)), None)
 

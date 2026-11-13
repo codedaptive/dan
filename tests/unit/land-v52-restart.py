@@ -530,6 +530,8 @@ def runner_waited_case(command, requested_ts, expected):
             marker(team, command, requested_ts)
             if command == "validate-run":
                 return {"commit": TIP, "result": "fail", "tests": []}
+            if command == "recheck-run":
+                return {"tests": []}            # recheck_one's result; run_recheck_tick reads its checkout (D371)
             return True
         # A second halted check is a bounded escape on the pre-change runner.
         with patch.object(cl, "halted", side_effect=[False, StopLoop()]), \
