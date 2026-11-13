@@ -1837,3 +1837,20 @@ Options not taken:
 Option not taken: changing only the mortar copy, which would leave the bug in the v5.5 source for the next team.
 
 416. **tests/integration/land-env.py moves to the unit group.** (Orc-Codeteam, from Orc-Codeteam-jj #4163, 2026-11-13; rule 11, a move only.) Its one case checks that `team_env` expands {root}, {home} and ~ in a team's [env], using a manifest in a temp folder: one function, so a unit test. It moved with `git mv` to tests/unit/land-env.py, unchanged except for two things. It now loads codeteam-land with subprocess.run patched and the queue folder in a temp folder, as the other unit files do. Its docstring names the move. SPEC-branch-flow-v5.1.md:19 keeps the old name, as Bob's record of that day.
+
+417. **The branch audit leaves a v5.5 team's local zone bookmarks alone.** (Orc-Codeteam, from Orc-Mortar #4164, 2026-11-13.) What happened:
+- Mortar's patrol listed zone/gitio, zone/oplog and zone/orc in its BRANCHES line as "here, not allowed" (`branch_leftovers` in bin/codeteam). Its advice, "finished work's branches go, live work's get pushed", led Orc-Mortar to push two of them with git.
+- In a colocated jj repository a pushed branch comes back as an untracked remote bookmark, and jj's default makes the commits under it immutable. The zone's next squash then failed ("Commit 60d7e02e636d is immutable", mortar #147) until the GitHub copies were deleted.
+- The loop's hourly backup was not involved: it pushes the lane-prefix branches, exchange, integration, landing and branches checked out in git worktrees, and jj's workspaces are detached.
+
+What changed:
+- On a v5.5 team, `branch_leftovers` no longer lists a local zone/* as outside the rule, so it is neither reported nor pushed.
+- A zone/* on GitHub is still listed as outside the rule; deleting that copy is what cleared mortar's.
+- v5.5 is read from the manifest's `[land] v55 = true` or from a `.jj` folder in the team's repo. Mortar's loop still reads production's teams/mortar.toml, a manifest of record without the flag.
+- Tests: tests/runtime/test_kept_branches.py, three cases (the flag, a jj repository, a v5.4 team). The flag case fails on 47d2a77.
+- Live: `codeteam branch-audit teams/mortar.toml` no longer lists zone/*.
+- Codeteam-jj's bin/codeteam has the same function; told it (#1380).
+
+Options not taken:
+- Keeping zone/* as kept branches: they would then be reported as unmirrored and pushed by the next reader.
+- Teaching the patrol line alone: `codeteam branch-audit` would still list them.
