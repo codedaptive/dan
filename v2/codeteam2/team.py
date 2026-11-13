@@ -378,6 +378,8 @@ Lanes tell their orchestrator, then carry on with the product. Writes to the har
         (a [codeteam] prompt) goes at the end of the first prompt, so a session started for mail
         takes it in its first turn."""
         t, team = self.t, self.team_json()
+        # v1 decides whether [land] v55 needs a jj config; its failure is this launch's failure, text unchanged.
+        v1.ensure_jj_config(t)
         cwd, display, agent, role, mode, model = v1.launch_target(t, team, s.key)
         if s.kind == "lane" and self.cfg.get("lane_model"):
             model = self.cfg["lane_model"]
@@ -428,7 +430,9 @@ Lanes tell their orchestrator, then carry on with the product. Writes to the har
                       "turn." if mail else
                       "When the work is done, or waiting on someone else, end your turn.")
             flags += ["--session-id", sid, first + tail]
-        env = {k: t.expand(v) for k, v in {**v1.SESSION_ENV_DEFAULTS, **t.env}.items()}
+        # v1's module function (defaults + [env], JJ_CONFIG dropped under v55), not the Team.session_env
+        # method applied below: the names match.
+        env = {k: t.expand(v) for k, v in v1.session_env(t).items()}
         env.update({
             "TMPDIR": f"{t.scratchpad(s.key)}/", "CLAUDE_CODE_TMPDIR": str(t.scratchpad(s.key)),
             "GIT_AUTHOR_NAME": display, "GIT_COMMITTER_NAME": display,
@@ -473,9 +477,9 @@ Lanes tell their orchestrator, then carry on with the product. Writes to the har
                   '[ -n "$s" ] && export SSH_AUTH_SOCK="$s";; esac',
                   "export GIT_SSH_COMMAND='/usr/bin/timeout 300 ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 "
                   "-o ServerAliveCountMax=4 -o BatchMode=yes'"]
-        # codeteam's bin first, as v1 does: its swift, cargo and xcodebuild go through codeteam-slot to the build
-        # queue (a `dev` slot job; zone/docs/INTERFACE.md).
-        lines += [f'export PATH="{CT_HOME}/bin:{V2_DIR}/bin:/opt/homebrew/bin:$HOME/.local/bin:$PATH"',
+        # v1's head first: under [land] v55 the jj wrapper folder, then codeteam's bin, whose swift, cargo and
+        # xcodebuild go through codeteam-slot to the build queue (a `dev` slot job; zone/docs/INTERFACE.md).
+        lines += [f'export PATH="{":".join(v1.session_path_head(t))}:{V2_DIR}/bin:/opt/homebrew/bin:$HOME/.local/bin:$PATH"',
                   "exec " + " ".join(shlex.quote(x) for x in [v1.CLAUDE_BIN, *flags])]
         path = self.dir / "launch" / f"{s.key}.sh"
         path.write_text("\n".join(lines) + "\n")
