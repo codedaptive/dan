@@ -1,9 +1,11 @@
+import importlib.util
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -110,6 +112,57 @@ def test_bakeoff_other_effort_is_dropped(tmp_path, effort):
         "prompt": "Do the task", "model": "fable",
     })
     assert_kept_row(tmp_path / "ct" / LOG_SUFFIX, "fable", effort, "dropped")
+
+
+@pytest.fixture
+def effort_guard(monkeypatch):
+    monkeypatch.syspath_prepend(str(HOOK.parent))
+    spec = importlib.util.spec_from_file_location("agent_effort_guard", HOOK)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_bakeoff_dropped_effort_without_model_reason(effort_guard, monkeypatch, capsys):
+    rows = []
+    monkeypatch.setattr(effort_guard, "append_row", rows.append)
+    data = payload("bakeoff-worker", effort="low")
+    effort_guard.start_bakeoff(data["tool_input"], data["session_id"], "fixed-time")
+    result = SimpleNamespace(returncode=0, stdout=capsys.readouterr().out)
+    assert_updated(result, {
+        "subagent_type": "bakeoff-worker", "description": "A task description",
+        "prompt": "Do the task",
+    })
+    assert json.loads(result.stdout)["hookSpecificOutput"]["permissionDecisionReason"] == (
+        "bakeoff-worker started with no model given; the effort 'low' was dropped, "
+        "as a bake-off may set only medium, high or xhigh"
+    )
+    assert rows == [{
+        "t": "fixed-time", "session": "session-123", "agent": "bakeoff-worker",
+        "description": "A task description", "model": "no model given", "action": "kept",
+        "effort": "low", "effort_action": "dropped",
+    }]
+
+
+def test_bakeoff_dropped_effort_with_model_reason(effort_guard, monkeypatch, capsys):
+    rows = []
+    monkeypatch.setattr(effort_guard, "append_row", rows.append)
+    data = payload("bakeoff-worker", model="fable", effort="low")
+    effort_guard.start_bakeoff(data["tool_input"], data["session_id"], "fixed-time")
+    result = SimpleNamespace(returncode=0, stdout=capsys.readouterr().out)
+    assert_updated(result, {
+        "subagent_type": "bakeoff-worker", "description": "A task description",
+        "prompt": "Do the task", "model": "fable",
+    })
+    assert json.loads(result.stdout)["hookSpecificOutput"]["permissionDecisionReason"] == (
+        "bakeoff-worker started with model 'fable'; the effort 'low' was dropped, "
+        "as a bake-off may set only medium, high or xhigh"
+    )
+    assert rows == [{
+        "t": "fixed-time", "session": "session-123", "agent": "bakeoff-worker",
+        "description": "A task description", "model": "fable", "action": "kept",
+        "effort": "low", "effort_action": "dropped",
+    }]
 
 
 def test_bakeoff_empty_effort_passes_unchanged(tmp_path):
