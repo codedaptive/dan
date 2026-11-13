@@ -180,6 +180,35 @@ def test_stage_holders_skips_a_dead_holder_and_its_own_process():
         assert [r["pid"] for r in cl.stage_holders(rdir, "/t.toml", ["w1"], alive=lambda pid: pid != 10)] == [12]
 
 
+def test_stage_holders_reads_a_land_recorded_before_d394_by_its_name():
+    # D401: a land started before D394 recorded no team or wos, only "check of a, b". The next land puts a set merge
+    # back on its branch, so such a land, still running, must hold its work orders too. A Stage 5 record holds none.
+    with tempfile.TemporaryDirectory() as tmp:
+        rdir = Path(tmp) / "restart"
+        (rdir / "stages").mkdir(parents=True)
+        (rdir / "stages" / "old.json").write_text(json.dumps({"stage": "Stage 2", "name": "check of w1, w2", "pid": 12,
+                                                              "started": "05:48"}))
+        (rdir / "stages" / "recheck.json").write_text(json.dumps({"stage": "Stage 5", "name": "recheck of w2 at M 1",
+                                                                  "pid": 13, "started": "05:50"}))
+        assert [r["pid"] for r in cl.stage_holders(rdir, "/t.toml", ["w2"], alive=lambda pid: True)] == [12]
+        assert cl.stage_holders(rdir, "/t.toml", ["w3"], alive=lambda pid: True) == []
+
+
+def test_checked_members_puts_each_tree_back_before_it_reads_one():
+    # D401 (Orc-Tessera #4106): a tree a dead land left on its set's merge is put back before the walls check reads
+    # its files, or the partner's file is refused as outside the zone's walls.
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        for wo in ("w1", "w2"):
+            team.save_wo({"wo": wo, "zone": "A", "tree": f"/trees/{wo}", "branch": f"wo/A/{wo}"})
+        calls = []
+        with patch.object(cl, "put_back_set_merge", side_effect=lambda rec: calls.append(("put back", rec["wo"]))), \
+                patch.object(cl, "check_work_order", side_effect=lambda team, rec: calls.append(("check", rec["wo"]))
+                             or ["docs/x.md"]):
+            cl.checked_members(team, ["w1", "w2"])
+        assert calls == [("put back", "w1"), ("put back", "w2"), ("check", "w1"), ("check", "w2")], calls
+
+
 def test_stage_admission_refuses_marker():
     with tempfile.TemporaryDirectory() as tmp:
         qdir = Path(tmp) / "queue"

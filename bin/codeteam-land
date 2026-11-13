@@ -1018,6 +1018,36 @@ def queue_notices(team: Team, rec: dict, a) -> None:
         rec.setdefault("doc_level", []).append({"level": a.doc_level, "doc": getattr(a, "doc", None)})
 
 
+def put_back_set_merge(rec: dict) -> None:
+    """Put a tree that a dead land left on its landing set's merge back on its branch, before this land reads it.
+    check_combined_members' finally does that when a land ends, SIGTERM and SIGHUP included, but not after SIGKILL, and
+    not when the checkout itself fails: in the 09:00 disk-full window it left server's and sync's trees on their
+    merges, and the next land of server was refused for its partner's docs file (Orc-Tessera #4106, D401). Called
+    only inside stage_admit, which has refused every live land holding this work order, so no live run owns the
+    merge. Only a tree whose HEAD is its branch's tip, or merge commits along the first parent on top of it, with no
+    tracked change and no merge under way, is put back; any other state is left as it is."""
+    tree, branch = rec.get("tree"), rec.get("branch")
+    if not tree or not branch or not Path(tree).is_dir():
+        return
+    if git(tree, "symbolic-ref", "-q", "HEAD", check=False).returncode == 0:
+        return                                          # on a branch: the usual case
+    tip = git(tree, "rev-parse", "-q", "--verify", f"refs/heads/{branch}", check=False).stdout.strip()
+    head = git(tree, "rev-parse", "-q", "--verify", "HEAD", check=False).stdout.strip()
+    if not tip or not head:
+        return
+    if head != tip:
+        line = [row.split() for row in
+                out(tree, "rev-list", "--first-parent", "--parents", "-n", "100", f"{tip}..{head}").splitlines()]
+        if not line or any(len(row) < 3 for row in line) or line[-1][1] != tip:
+            return
+    if (git(tree, "rev-parse", "-q", "--verify", "MERGE_HEAD", check=False).returncode == 0
+            or out(tree, "status", "--porcelain", "--untracked-files=no")):
+        return
+    git(tree, "checkout", "-q", branch)
+    print(f"{rec['wo']}: its tree was left on a landing set's merge ({head[:10]}) by a land no longer running; "
+          f"put back on {branch} ({tip[:10]})", flush=True)
+
+
 def checked_members(team: Team, names: list[str]) -> list[tuple[dict, bool]]:
     if len(set(names)) != len(names):
         die("a work order occurs more than once in the landing set")
@@ -1025,6 +1055,8 @@ def checked_members(team: Team, names: list[str]) -> list[tuple[dict, bool]]:
         if entry_path(team, wo):
             die(f"{wo} is already queued")
     records = [team.wo(wo) for wo in names]
+    for rec in records:
+        put_back_set_merge(rec)
     stage2 = []
     for rec in records:
         rec["stage2"] = stage2
@@ -1095,7 +1127,8 @@ def cmd_land(team, a):
     SIGTERM or SIGHUP ends it as an exit (status 143 or 129), so the set's first tree goes back to its branch and
     every member's record is saved as its own (Orc-Moot #4053, D382: a land stopped mid Stage 2 left the first tree
     detached on the set's merge commits; SIGHUP added in D394). A land of a work order that a live land of the same
-    team already holds is refused before it reads a record or a tree (Orc-Tessera #4090, D394).
+    team already holds is refused before it reads a record or a tree (Orc-Tessera #4090, D394). A tree that a dead
+    land left on its set's merge is put back on its branch before it is read (put_back_set_merge, D401).
     """
     if v54_unmoved(team):
         die(NOT_MOVED)
@@ -4487,16 +4520,26 @@ def stage_alive(pid: int) -> bool:
     return True
 
 
+def stage_wos(row: dict) -> list[str]:
+    """The work orders a stage record holds: its wos, or, for a land recorded before D394 (no team, no wos), the names
+    in its Stage 2 name "check of a, b" (D401: the next land puts a set merge back, so such a land must hold too)."""
+    if "wos" in row:
+        return row["wos"]
+    name = row.get("name", "")
+    return name.removeprefix("check of ").split(", ") if row.get("stage") == "Stage 2" and name.startswith("check of ") \
+        else []
+
+
 def stage_holders(rdir: Path, team_key: str, wos: list[str], alive: Callable[[int], bool] = stage_alive) -> list[dict]:
     """The live admissions of other processes for team_key that hold any of wos; a dead one is skipped and left for
-    live_stages to remove."""
+    live_stages to remove. A record from before D394 has no team and counts for every team."""
     held = []
     for path in sorted((rdir / "stages").glob("*.json")):
         try:
             row = json.loads(path.read_text())
         except FileNotFoundError:
             continue                    # A stage may finish during the scan.
-        if (row.get("team") == team_key and row["pid"] != os.getpid() and set(row.get("wos", ())) & set(wos)
+        if (row.get("team", team_key) == team_key and row["pid"] != os.getpid() and set(stage_wos(row)) & set(wos)
                 and alive(row["pid"])):
             held.append(row)
     return held

@@ -1677,3 +1677,27 @@ The main checkout's index of the same repo is 137 MB. No other lane or design in
 400. **land-term-steps.py waits for its slow step to start before the interrupt.** (Orc-Codeteam, from Orc-Codeteam-jj #4104, 2026-11-13; codeteam's own test, settled under RO-long-away.) `tests/integration/land-term-steps.py` (D382) starts two steps together: a slow one that writes its shell's pid (`echo $$ > slow.pid`) and sleeps, and a quick one (`true`). The quick step's result interrupts the run. On a loaded machine that result could come before the slow shell had written its pid, so the test then found `slow.pid` missing, or created but still empty, and failed (`ValueError` on `''`). That happened in jj's Stage 2 for cli's land agent-afca3e45d2ea58bc1, at load 35 on 18 CPUs, and each failure costs a 20-minute rerun. `step_results` was not at fault: it signalled the slow step's group either way. The fix, as jj suggested: the slow step writes its pid under a temp name and renames it into place, the quick step ends only once the file exists (30 s at most, then exit 1), and the test asserts that the file exists before reading it. The race was shown in a scratch copy by delaying the slow shell's start 0.5 s: the old steps raised `FileNotFoundError`, the new ones read the pid after 0.58 s. The fixed file passed 8 runs out of 8 at load 37. No other test writes a pid file this way. jj gets the fix with its next merge of codeteam's production main. A test-only change: no runner or loop restart. The merged result is checked by D398's full suite at d778b1a plus this file's runs. Options not taken:
 - Catching the missing or empty file and passing anyway, on the grounds that the slow step was stopped before it could start: the test would then no longer show that a step already running is stopped, which is what D382 is about.
 - Reading the pid from `step_results`' own Popen objects: the test would have to reach into the function's internals, where the shell commands keep it a black-box check.
+
+401. **The next land puts a tree that a dead land left on its set's merge back on its branch.** (Orc-Codeteam, from Orc-Tessera #4106, 2026-11-13; codeteam's own tool, settled under RO-long-away.) Two of tessera's trees were left detached on a set's Stage 2 merge, each with no land alive and its tracked files clean:
+- server's `agent-abb18884770f25ab9`, on 0907cb40 = 25eb6fbd + docs-server-seed-admission's 0351d318, merged at 07:14;
+- sync's `agent-ab5e2f89649e658de`, on c8ba190c = d3d58f08 + docs-vcs-changed-between-caller's 58b5023d, merged at 08:53.
+
+A rerun of server's land exited 5 on "docs/lanes/server.md outside walls", the partner's file. This was the #4090 refusal, but this time no land was running. Both lands ran into the disk-full window (1-3 GiB free at 08:11, full again near 09:00). `check_combined_members`' `finally` puts the first tree back with `git checkout`, which goes through `run(check=True)`. A checkout writes the index, so it fails on a full disk and the tree stays on the merge. SIGKILL skips the `finally` altogether. Which of the two ended these lands is not on record: they ran in the coordinators' own shells. Orc-Codeteam checked out both trees on their branches by hand at 09:44, after confirming no live land or stage record held either. Every other team's work order trees were on their branches, except the two that live lands hold (moot pid 46754, tessera pid 61874).
+
+The fix: `checked_members` calls `put_back_set_merge` for each named work order before anything reads a tree. It runs only inside `stage_admit`, which has already refused every live land that holds the work order. It puts a tree back on its branch only when all of these hold:
+- HEAD is detached;
+- HEAD is the branch's tip, or merge commits along the first parent on top of it (`rev-list --first-parent --parents tip..HEAD`: every row a merge, the last one's first parent the tip);
+- no tracked file is changed and no merge is under way.
+
+It says so on stdout, naming the merge and the branch. Any other state is left as it was, and the land goes on to its usual checks.
+
+Live lands started before D394 recorded no team or work orders, only the name "check of a, b"; one is moot's pid 46754, running since 05:48. A put-back must never run under one of them. So `stage_holders` now reads such a record's work orders from its Stage 2 name (`stage_wos`) and counts it for every team, which also lets D394's refusal name it.
+
+Tests:
+- `tests/integration/land-put-back.py` (new, real git; the set merge is made by the tool's own `merge_set_tips`): put back from the merge; put back when detached at the tip; left alone with a tracked change, with a commit that is not a merge on top, or when the branch has moved; nothing done on a branch.
+- `tests/unit/land-v52-tidy.py` (2): a record from before D394 holds by name, and a Stage 5 record holds nothing; `checked_members` puts every tree back before the first walls check.
+
+All of these failed on 101579c. Options not taken:
+- Retrying the checkout in the `finally` until the disk frees up: a land would hang for as long as the disk stays full, and SIGKILL still skips it.
+- Refusing a detached tree with a message and leaving the checkout to the coordinator: work order sessions must not check out in their trees (codeteam's rule), so every case would come back to codeteam, as #4090 and #4106 did.
+- Putting trees back from the hourly sweep: the sweep cannot know that no land is running without the same admission check, and the next land is the moment the state matters.
