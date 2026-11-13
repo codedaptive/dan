@@ -85,8 +85,21 @@ class StageTwoSet(unittest.TestCase):
         # Bob, 2026-11-11 (Q-52, tessera #3835): never a member alone, so halves that build only together land.
         self.current.return_value = False
         cl.cmd_land(self.obj, self.args)
-        self.assertEqual([(c.args[0], c.args[1]["zone"], c.args[1]["tree"]) for c in self.units.call_args_list],
-                         [(self.obj, "A", "tree1"), (self.obj, "B", "tree1")])
+        self.assertEqual([(c.args[0], c.args[1]["tree"], c.args[2]) for c in self.units.call_args_list],
+                         [(self.obj, "tree1", "A"), (self.obj, "tree1", "B")])
+
+    def test_a_set_tests_other_zones_in_the_first_record_itself_never_a_copy_with_their_zone(self):
+        # Orc-Moot #4053, D382: dict(first, zone=zone) was saved by stage2_steps over the first member's record.
+        self.current.return_value = False
+        cl.cmd_land(self.obj, self.args)
+        self.assertTrue(all(c.args[1] is self.records["w1"] for c in self.units.call_args_list))
+        self.assertEqual(self.records["w1"]["zone"], "A")
+
+    def test_a_set_checks_its_merged_files_without_putting_them_in_the_first_record(self):
+        with patch.object(cl, "check_integration", return_value=["A", "B"]) as check:
+            cl.cmd_land(self.obj, self.args)
+        self.assertIs(check.call_args.args[1], self.records["w1"])
+        self.assertEqual(check.call_args.kwargs["files"], ["a/x.py"])
 
     def test_a_set_whose_merged_units_are_current_runs_none(self):
         cl.cmd_land(self.obj, self.args)
