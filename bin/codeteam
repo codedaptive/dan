@@ -4673,6 +4673,32 @@ def sweep_orphan_worktrees(t: Team, team, dry_run: bool):
                 say_line(f"{n}: {'would remove' if dry_run else 'removed'} unregistered worktree folder {entry.name}")
 
 
+# The landing tool's TMPDIR (codeteam-land team_env: <worktree_root>/land/tmp) keeps whatever its test runs leave behind.
+# An entry untouched for a day goes (Orc-Codeteam-jj #4091, D395: 9,065 folders, 2.1 GB, the oldest two days old,
+# on that team alone). Lock files stay however old: a build tool may hold one there (SwiftPM's per-build-folder locks).
+LAND_TMP_AGE_HOURS = 24
+
+
+def sweep_land_tmp(t: Team, dry_run: bool):
+    """Remove the entries of <worktree_root>/land/tmp untouched for LAND_TMP_AGE_HOURS, lock files excepted."""
+    tmp = t.root / "land" / "tmp"
+    if not tmp.is_dir() or tmp.is_symlink():
+        return
+    cutoff = time.time() - LAND_TMP_AGE_HOURS * 3600
+    gone = 0
+    for entry in tmp.iterdir():
+        if entry.name.endswith(".lock"):
+            continue
+        try:
+            if newest_mtime(entry) < cutoff and remove_inside(tmp, entry, dry_run):
+                gone += 1
+        except FileNotFoundError:
+            continue
+    if gone:
+        say_line(f"land/tmp: {'would clear' if dry_run else 'cleared'} {gone} entr{'y' if gone == 1 else 'ies'} "
+                 f"untouched for {LAND_TMP_AGE_HOURS} h")
+
+
 BUILD_DIRS = ("cargo-target", ".build")
 BUILD_IDLE_HOURS = 6
 # Request and unit worktrees' build output goes after 2 h idle (2026-11-05: tessera's 12 request worktrees held
@@ -5213,6 +5239,7 @@ def cmd_sweep(t: Team, args):
         left.setdefault(owners[0] if len(owners) == 1 else "", []).append(wid)
 
     sweep_scratchpads(t, team, args.dry_run)
+    sweep_land_tmp(t, args.dry_run)
     sweep_orphan_worktrees(t, team, args.dry_run)
     sweep_landed_worktrees(t, team, args.dry_run)
     sweep_builds_and_units(t, team, args.dry_run)

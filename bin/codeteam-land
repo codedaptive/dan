@@ -1166,9 +1166,10 @@ def cmd_land(team, a):
 
     A pending build-queue restart delays admission. All-docs sets skip tests but still check duplicate rulings.
     The first branch keeps only its own work and integration, not the other members' commits.
-    SIGTERM ends it as an exit (status 143), so the set's first tree goes back to its branch and every member's
-    record is saved as its own (Orc-Moot #4053, D382: a land stopped mid Stage 2 left the first tree detached on
-    the set's merge commits).
+    SIGTERM or SIGHUP ends it as an exit (status 143 or 129), so the set's first tree goes back to its branch and
+    every member's record is saved as its own (Orc-Moot #4053, D382: a land stopped mid Stage 2 left the first tree
+    detached on the set's merge commits; SIGHUP added in D394). A land of a work order that a live land of the same
+    team already holds is refused before it reads a record or a tree (Orc-Tessera #4090, D394).
     """
     if v54_unmoved(team):
         die(NOT_MOVED)
@@ -1177,11 +1178,11 @@ def cmd_land(team, a):
     names = [a.wo, *(a.with_ or [])]
     announced = False
     main = threading.current_thread() is threading.main_thread()   # only the main thread may set a handler
-    previous = signal.signal(signal.SIGTERM, _exit_on_term) if main else None
+    previous = {s: signal.signal(s, _exit_on_term) for s in (signal.SIGTERM, signal.SIGHUP)} if main else {}
     try:
         while True:
             try:
-                with stage_admit("Stage 2", f"check of {', '.join(names)}"):
+                with stage_admit("Stage 2", f"check of {', '.join(names)}", holds=(str(team.manifest), names)):
                     check_and_queue(team, a, names)
                 return
             except RestartPending:
@@ -1192,13 +1193,13 @@ def cmd_land(team, a):
                 drive_buildq_restart(team)
                 time.sleep(float(team.c("poll_s", 15)))
     finally:
-        if main:
-            signal.signal(signal.SIGTERM, previous)
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
 
 
 def _exit_on_term(signum, frame):
-    """SIGTERM as SystemExit, so the finally blocks of a stopped land still run."""
-    print("land: stopped (SIGTERM); restoring the trees and records", file=sys.stderr, flush=True)
+    """SIGTERM or SIGHUP as SystemExit, so the finally blocks of a stopped land still run."""
+    print(f"land: stopped ({signal.Signals(signum).name}); restoring the trees and records", file=sys.stderr, flush=True)
     sys.exit(128 + signum)
 
 
@@ -4560,14 +4561,27 @@ def restart_lock(qdir: Path) -> Iterator[Path]:
 
 
 @contextmanager
-def stage_admit(stage: str, name: str, qdir: Path | None = None) -> Iterator[None]:
+def stage_admit(stage: str, name: str, qdir: Path | None = None,
+                holds: tuple[str, list[str]] | None = None) -> Iterator[None]:
+    """Admit a stage run unless a build queue restart is pending. holds=(team key, work orders): the run works in those
+    work orders' trees and records, so it is refused while a live run of the same team holds any of them (Orc-Tessera
+    #4090, D394: a second land of a work order mid Stage 2 read the set's merge in its tree and was refused for
+    another member's files)."""
     with restart_lock(qdir if qdir is not None else buildq_dir()) as rdir:
         if (rdir / "buildq.json").exists():
             raise RestartPending
         stages = rdir / "stages"
         stages.mkdir(exist_ok=True)
+        row = {"stage": stage, "name": name, "pid": os.getpid(), "started": now()}
+        if holds:
+            for other in stage_holders(rdir, *holds):
+                wo = next(w for w in holds[1] if w in other["wos"])
+                die(f"{wo}: a land of it is already running (pid {other['pid']}, {other['stage']} {other['name']}, "
+                    f"since {other['started']}). Its tree stays on that run's merge until it ends: wait for its result, "
+                    f"or stop it with `kill -TERM {other['pid']}` (never -9), which puts the tree back on its branch.")
+            row.update(team=holds[0], wos=list(holds[1]))
         path = stages / f"{os.getpid()}-{next(_stage_sequence)}.json"
-        path.write_text(json.dumps({"stage": stage, "name": name, "pid": os.getpid(), "started": now()}) + "\n")
+        path.write_text(json.dumps(row) + "\n")
     # Admission protects the whole run; the flock protects only its check-and-write.
     try:
         yield
@@ -4583,6 +4597,21 @@ def stage_alive(pid: int) -> bool:
     except PermissionError:
         return True
     return True
+
+
+def stage_holders(rdir: Path, team_key: str, wos: list[str], alive: Callable[[int], bool] = stage_alive) -> list[dict]:
+    """The live admissions of other processes for team_key that hold any of wos; a dead one is skipped and left for
+    live_stages to remove."""
+    held = []
+    for path in sorted((rdir / "stages").glob("*.json")):
+        try:
+            row = json.loads(path.read_text())
+        except FileNotFoundError:
+            continue                    # A stage may finish during the scan.
+        if (row.get("team") == team_key and row["pid"] != os.getpid() and set(row.get("wos", ())) & set(wos)
+                and alive(row["pid"])):
+            held.append(row)
+    return held
 
 
 def live_stages(rdir: Path, alive: Callable[[int], bool] = stage_alive) -> list[str]:
