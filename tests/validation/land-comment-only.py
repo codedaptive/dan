@@ -2,7 +2,7 @@
 """codeteam-land, comment-only work orders (D412, creator #4152, Bob 2026-11-13): a work order whose code files differ
 from its base only in comments lands with no build and no tests, says so in its record, and triggers no recheck; a
 comment change inside a Rust doc test lands normally. A throwaway repo with one zone, A, whose test step writes to
-gate.log, as tests/integration/land-docs.py does."""
+gate.log, as tests/validation/land-docs.py does."""
 import json
 import os
 import shutil
