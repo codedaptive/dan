@@ -5,8 +5,8 @@ A zone receives other zones' work through integration. Current unit records sati
 non-docs-only sets compile, run repo unit tests, then run integration tests combined in the first work order tree
 before Stage 3 review. The runner lands one reviewed entry at a time, merging its members in order before moving
 landing once. Outside [land] v55, Stage 7 copies the proven base to integration. Under [land] v55 an approved squash lands on
-integration in the team's jj integration folder, Nagatha's verdict publishes it to base or sends it back to its zone,
-every zone then moves onto the new base, and validation tests the base's tip with no Stage 7. Stage 7 restarts changed loops and requests runner exits between whole stage jobs when this
+integration in the team's jj integration folder, Nagatha's verdict publishes it to base or sends it back to its zone
+(a comment-only squash is published with no verdict), every zone then moves onto the new base, and validation tests the base's tip with no Stage 7. Stage 7 restarts changed loops and requests runner exits between whole stage jobs when this
 program's own checkout is promoted. A pending build-queue restart holds new Stage 2, 5 and local 6 runs while
 admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, while Stage 5 and local 6 skip ticks.
 
@@ -29,11 +29,13 @@ admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, wh
                                              findings on CHANGE at COMMIT back to its zone and remove its approval
   codeteam-land MANIFEST would-merge CHANGE      [land] v55: try CHANGE onto integration and report its conflicts
   codeteam-land MANIFEST land-change CHANGE      [land] v55: land the approved CHANGE on integration and list what it
-                                             changes (exit 2: conflicted, back to its zone; 3: changed since approved
-                                             or its zone's ZIT lock held)
+                                             changes; a comment-only squash is then published at once, with no
+                                             verdict (exit 2: conflicted, back to its zone; 3: changed since approved
+                                             or its zone's ZIT lock held, or a publish refused)
   codeteam-land MANIFEST land-verdict CHANGE pass|fail [--failure TEXT ...]   [land] v55: the landed CHANGE's verdict:
                                              fail resets integration and sends it back to its zone; pass publishes
-                                             it to base and moves every zone onto it (exit 3: publish refused)
+                                             it to base and moves every zone onto it (exit 3: publish refused);
+                                             a comment-only squash needs no verdict
   codeteam-land MANIFEST wo-pull WO              merge integration into the work order tree (exit 2: conflict)
   codeteam-land MANIFEST land WO [--with WO2 ...] check against integration, then queue the tested set
   codeteam-land MANIFEST queue                   what waits and since when
