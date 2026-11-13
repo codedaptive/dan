@@ -4,7 +4,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def cmd_land_change(team, a):
-    """G6: land the approved change on integration. Exit 0 landed (its change list printed), 2 conflicted (the squash
+    """G6: land the approved change on integration, which is first put on base when its recorded position is behind
+    base's (integration_onto_base). Exit 0 landed (its change list printed), 2 conflicted (the squash
     goes back to its zone), 3 changed since its approval or its zone's ZIT lock is held, 5 refused.
 
     The first resolve gives only the full change ID, to find the zone whose squash out it is. That zone's ZIT lock is

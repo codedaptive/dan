@@ -46,7 +46,7 @@ class StoppedLand(unittest.TestCase):
         shutil.copytree(SEED_ROOT, root)
         self.enterContext(patch.dict(os.environ, environment(root), clear=True))
         self.enterContext(patch.object(cl, "v54_unmoved", return_value=False))
-        self.team = SimpleNamespace()
+        self.team = SimpleNamespace(manifest=root / "team.toml")
 
     def test_sigterm_mid_check_exits_143_after_the_finally_blocks_and_restores_the_handler(self):
         import signal
