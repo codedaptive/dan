@@ -106,13 +106,20 @@ def all_steps() -> list[tuple[str, list[str]]]:
 
 
 def uncovered(files: list[str], steps: list[tuple[str, list[str]]]) -> list[str]:
-    """The gated files no step runs: a .py is run when a step runs it as a script or it lies under a folder a step
-    runs pytest over; a .sh only when a step runs it."""
+    """The gated files no step runs. A .py is run when a step runs it as a script, or when it lies under a folder a
+    step runs pytest over and pytest takes it by name: a test file (test_*.py, *_test.py, pytest's default
+    python_files; the repo sets no other) or conftest.py, whose gate marks the tests pytest collects beside it. A
+    .sh is run only when a step runs it."""
     scripts = {argv[-1] for _, argv in steps if argv[-1].endswith((".py", ".sh"))}
     pytest_roots = [argv[-1].rstrip("/") + "/" for _, argv in steps if argv[1:3] == ["-m", "pytest"]]
+
+    def pytest_takes(f: str) -> bool:
+        name = Path(f).name
+        return (fnmatch.fnmatch(name, "test_*.py") or fnmatch.fnmatch(name, "*_test.py") or name == "conftest.py") \
+            and any(f.startswith(r) for r in pytest_roots)
     return [f for f in files
             if f not in scripts
-            and not (f.endswith(".py") and any(f.startswith(r) for r in pytest_roots))
+            and not pytest_takes(f)
             and not f.startswith(NOT_THIS_TEAMS)]
 
 
