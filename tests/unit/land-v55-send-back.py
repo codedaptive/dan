@@ -176,7 +176,7 @@ def test_send_back_notifies_coordinator_once_with_all_findings(unit, zone, recip
     unit.team.notify.assert_called_once()
     to, kind, text = unit.team.notify.call_args.args
     assert (to, kind) == (recipient, "REQUEST")
-    for value in ("fullchange", "currentcommit", "a.py:3", "2", "boom", "b.py:4-6", "1", "x y"):
+    for value in ("fullchange", "currentcommit", "a.py:3 severity 2", "boom", "b.py:4-6 severity 1", "x y"):
         assert value in text
 
 
