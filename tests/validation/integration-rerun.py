@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""The full drive's safety net: every integration test of this repo, run again at the validated commit.
+"""The full drive's safety net: every integration test of this team's zones and repo folder, run again at the
+validated commit.
 
 Measures: whether each integration-group test passes at the commit Stage 6 validates. Threshold: no failing step
 (every step exits 0). Source: R-29 item 3 (Bob, 2026-11-12: "a validation test is the full drive: all the
@@ -10,10 +11,13 @@ validate-suite runs this file under CODETEAM_TEST_GROUP=validation; each step he
 (CODETEAM_TEST_GROUP and GROUP), as Stage 2 does, so the integration-only tests are not skipped. The steps:
 - tests/integration as Stage 2's repo step runs it (bin/codeteam-land repo_test_steps): pytest over the folder when
   it holds pytest files, then each other .py as `python3 <file>` and each .sh as `sh <file>`;
-- pytest over each zone folder that holds integration-group tests (ZONE_FOLDERS).
+- each zone folder as Stage 2's zone step runs it (`zone-tool test-one DIR=<folder>`, bin/zone-tool _test_one_plan):
+  pytest over the folder when it holds pytest files, then each .sh in its tests folder (the folder itself when it
+  is named tests) with bash, run.sh excepted (ZONE_FOLDERS).
 A failing step does not stop the rest, so one run reports every failure. Before running, it checks that every file
-that gates on group integration sits in a folder it runs (or under NOT_THIS_TEAMS), so a new folder of integration
-tests cannot drop out of the rerun unseen.
+that gates on group integration (a .py in the Python form, GATE; a .sh reading ${CODETEAM_TEST_GROUP:-...},
+SH_GATE) is a file the steps run (or under NOT_THIS_TEAMS), so integration tests in a new place cannot drop out of
+the rerun unseen.
 """
 from __future__ import annotations
 
@@ -27,14 +31,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 REPO_FOLDER = "tests/integration"
-# Zone folders holding integration-group tests (each gates them on CODETEAM_TEST_GROUP=integration): cli's
-# tests/runtime, v2's tests (its conftest marker and v2/tests/integration), zone's zone/tests/integration.
-ZONE_FOLDERS = ("tests/runtime", "v2/tests", "zone/tests/integration")
+# The zone folders Stage 2 tests for this team's zones (its "tests <zone> (<folder>)" steps): cli's tests/runtime,
+# v2's v2 and zone's zone.
+ZONE_FOLDERS = ("tests/runtime", "v2", "zone")
 # Integration tests in folders no lane of this team owns and Stage 2 never runs (model/: no lane in
 # teams/codeteam-jj.toml).
 NOT_THIS_TEAMS = ("model/",)
 SKIP_DIRS = {".git", ".jj", ".codegraph", "__pycache__", "node_modules", ".pytest_cache"}
 GATE = re.compile(r"CODETEAM_TEST_GROUP[^\n]{0,40}[!=]=\s*[\"']integration[\"']")
+SH_GATE = re.compile(r"\$\{CODETEAM_TEST_GROUP:-")
 
 
 def repo_steps(folder: str) -> list[tuple[str, list[str]]]:
@@ -52,28 +57,62 @@ def repo_steps(folder: str) -> list[tuple[str, list[str]]]:
     return steps
 
 
+def has_py_tests(path: Path) -> bool:
+    """Whether pytest finds a test file below path (bin/zone-tool _has_py_tests)."""
+    for _, dirs, files in os.walk(path):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith(".")]
+        if any(fnmatch.fnmatch(f, "test_*.py") or fnmatch.fnmatch(f, "*_test.py") for f in files):
+            return True
+    return False
+
+
+def zone_steps(folder: str) -> list[tuple[str, list[str]]]:
+    """Stage 2's zone step for one folder (bin/zone-tool _test_one_plan for a DIR), as argument lists."""
+    path = ROOT / folder
+    if not path.is_dir():
+        return []
+    steps = []
+    if has_py_tests(path):
+        steps.append((f"pytest {folder}", [sys.executable, "-m", "pytest", "-q", folder]))
+    shdir = path if path.name == "tests" else path / "tests"
+    for sh in sorted(shdir.glob("*.sh")) if shdir.is_dir() else []:
+        if sh.is_file() and sh.name != "run.sh":
+            rel = sh.relative_to(ROOT).as_posix()
+            steps.append((rel, ["bash", rel]))
+    return steps
+
+
 def gated_files() -> list[str]:
-    """Every .py in the repo that gates tests on group integration, repo-relative."""
+    """Every .py and .sh in the repo that gates tests on group integration, repo-relative."""
     found = []
     for dirpath, dirnames, filenames in os.walk(ROOT):
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
         for name in filenames:
-            if not name.endswith(".py"):
+            gate = GATE if name.endswith(".py") else SH_GATE if name.endswith(".sh") else None
+            if gate is None:
                 continue
             path = Path(dirpath) / name
             try:
                 text = path.read_text(encoding="utf-8", errors="replace")
             except OSError:
                 continue
-            if GATE.search(text):
+            if gate.search(text):
                 found.append(path.relative_to(ROOT).as_posix())
     return sorted(found)
 
 
-def uncovered(files: list[str]) -> list[str]:
-    roots = (REPO_FOLDER, *ZONE_FOLDERS)
+def all_steps() -> list[tuple[str, list[str]]]:
+    return repo_steps(REPO_FOLDER) + [step for folder in ZONE_FOLDERS for step in zone_steps(folder)]
+
+
+def uncovered(files: list[str], steps: list[tuple[str, list[str]]]) -> list[str]:
+    """The gated files no step runs: a .py is run when a step runs it as a script or it lies under a folder a step
+    runs pytest over; a .sh only when a step runs it."""
+    scripts = {argv[-1] for _, argv in steps if argv[-1].endswith((".py", ".sh"))}
+    pytest_roots = [argv[-1].rstrip("/") + "/" for _, argv in steps if argv[1:3] == ["-m", "pytest"]]
     return [f for f in files
-            if not any(f.startswith(r.rstrip("/") + "/") for r in roots)
+            if f not in scripts
+            and not (f.endswith(".py") and any(f.startswith(r) for r in pytest_roots))
             and not f.startswith(NOT_THIS_TEAMS)]
 
 
@@ -81,15 +120,14 @@ def main() -> int:
     if os.environ.get("CODETEAM_TEST_GROUP", "unit") != "validation":
         print("SKIP integration-rerun: validation group only; run with CODETEAM_TEST_GROUP=validation")
         return 0
-    missing = uncovered(gated_files())
+    steps = all_steps()
+    missing = uncovered(gated_files(), steps)
     if missing:
         print("FAIL integration-rerun: integration-group tests outside every folder this rerun runs (add the folder "
-              "to ZONE_FOLDERS, or to NOT_THIS_TEAMS with the reason):")
+              "to ZONE_FOLDERS, or the path to NOT_THIS_TEAMS with the reason):")
         print("\n".join(f"  {f}" for f in missing))
         return 1
     env = dict(os.environ, CODETEAM_TEST_GROUP="integration", GROUP="integration")
-    steps = repo_steps(REPO_FOLDER) + [(f"pytest {f}", [sys.executable, "-m", "pytest", "-q", f])
-                                       for f in ZONE_FOLDERS if (ROOT / f).is_dir()]
     failed = []
     started = time.monotonic()
     for name, argv in steps:
