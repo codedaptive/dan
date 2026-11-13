@@ -55,6 +55,18 @@ def test_an_interrupted_run_stops_the_running_step():
         assert not done.exists(), "the run waited for the slow step to finish instead of stopping it"
 
 
+def test_a_step_that_did_not_pass_and_reports_a_full_disk_is_flagged():
+    # Orc-Moot #4108, D402: the flag Stage 2 records as "disk". A passing step that prints the words is not flagged.
+    with tempfile.TemporaryDirectory() as d:
+        steps = [("full", "echo \"OSError: [Errno 28] No space left on device: '/tmp/x'\"; exit 1"),
+                 ("plain", "echo 'assert 3 == 4'; exit 1"),
+                 ("passes", "echo 'checked that No space left on device is reported'; exit 0")]
+        flags = {r["name"]: r.get("no_space", False) for r in cl.step_results(d, steps, dict(os.environ))}
+        assert flags == {"full": True, "plain": False, "passes": False}, flags
+
+
 if __name__ == "__main__":
     test_an_interrupted_run_stops_the_running_step()
     print("ok   an interrupted concurrent run stops its running step")
+    test_a_step_that_did_not_pass_and_reports_a_full_disk_is_flagged()
+    print("ok   a step that did not pass and reports a full disk is flagged")

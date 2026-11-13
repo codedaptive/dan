@@ -232,6 +232,21 @@ def runner_problems(stem: str, run=subprocess.run, uid: int | None = None) -> li
 
 
 def check():
+    """One pass: the build queue sweep, the disk floor, then each team's loop and landing runners. Each part runs even
+    when one before it fails, and the failure is logged when the log can be written: on a full disk the state file
+    cannot be written, and the pass used to stop there, before the floor (Orc-Moot #4108, D403)."""
+    for name, part in (("sweep_queue", sweep_queue), ("sweep_disk", sweep_disk), ("check_teams", check_teams)):
+        try:
+            part()
+        except Exception as e:
+            try:
+                print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {name} failed: {type(e).__name__}: {e}", flush=True)
+            except OSError:
+                pass                    # the log is on the full disk too
+
+
+def check_teams():
+    """Each running team's loop heartbeat and landing runners; a problem is notified once, when it starts."""
     try:
         state = json.loads(STATE.read_text())
     except (OSError, ValueError):
@@ -263,8 +278,6 @@ def check():
                 print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {m.stem}: {p}", flush=True)
     STATE.parent.mkdir(parents=True, exist_ok=True)
     STATE.write_text(json.dumps(seen))
-    sweep_queue()
-    sweep_disk()
 
 
 def launchd_reinstall(label: str, plist: Path, uid: int, run=None, sleep=None,

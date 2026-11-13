@@ -194,6 +194,43 @@ def test_stage_holders_reads_a_land_recorded_before_d394_by_its_name():
         assert cl.stage_holders(rdir, "/t.toml", ["w3"], alive=lambda pid: True) == []
 
 
+def test_ran_out_of_space_reads_each_tools_full_disk_error_on_a_step_that_did_not_pass():
+    # Orc-Moot #4108, D402: Python, Rust (cargo, rustc), git and the shell each say ENOSPC their own way.
+    for said in ("OSError: [Errno 28] No space left on device: '/team-moot/land/tmp/x'",
+                 "error: failed to write `target/debug/deps/x.rmeta`: No space left on device (os error 28)",
+                 "fatal: write error: No space left on device",
+                 "sh: line 1: echo: write error: ENOSPC"):
+        assert cl.ran_out_of_space("FAIL", said), said
+        assert cl.ran_out_of_space("HUNG", said), said
+    assert not cl.ran_out_of_space("PASS", "test_enospc_is_reported ... No space left on device ... ok")
+    assert not cl.ran_out_of_space("FAIL", "assertion failed: left == right (3 != 4)")
+
+
+def test_stage2_steps_records_a_full_disk_step_as_disk_and_says_it_is_no_test_failure():
+    # Orc-Moot #4108, D402: two Stage 2 runs died of ENOSPC and read as test failures. The exit stays 3 (SPEC v5.4
+    # Stage 2 step 7); the record and the words say what stopped it.
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        rec = {"wo": "w1", "zone": "A", "tree": str(Path(tmp) / "no-tree")}
+        results = [{"name": "unit A", "outcome": "FAIL", "seconds": 3.04, "tail": ["[Errno 28]"], "no_space": True},
+                   {"name": "unit B", "outcome": "FAIL", "seconds": 1.0, "tail": ["assert 3 == 4"]}]
+
+        def run_steps(tree, steps, env, *, concurrent=True, on_result=None):
+            for result in results:
+                on_result(result)
+            return False, ["FAIL unit A (3 s)", "FAIL unit B (1 s)"]
+
+        out = io.StringIO()
+        with patch.object(cl, "run_steps", side_effect=run_steps), contextlib.redirect_stdout(out):
+            ok = cl.stage2_steps(team, rec, [("unit A", "a"), ("unit B", "b")], "unit")
+        assert ok is False
+        assert rec["stage2"] == [{"step": "unit A", "result": "disk", "seconds": 3.0},
+                                 {"step": "unit B", "result": "fail", "seconds": 1.0}], rec["stage2"]
+        said = out.getvalue()
+        assert "DISK: unit A stopped on a full disk (No space left on device)" in said, said
+        assert "not a test failure" in said and "unit B" not in said.split("DISK:", 1)[1], said
+
+
 def test_checked_members_puts_each_tree_back_before_it_reads_one():
     # D401 (Orc-Tessera #4106): a tree a dead land left on its set's merge is put back before the walls check reads
     # its files, or the partner's file is refused as outside the zone's walls.

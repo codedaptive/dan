@@ -113,5 +113,47 @@ class RunnerProblemsTests(unittest.TestCase):
                              {"demo: landing queue", "demo: recheck runner", "demo: validation runner"})
 
 
+class FullDiskTests(unittest.TestCase):
+    """Orc-Moot #4108, D403: on a full disk the state file cannot be written, and the pass stopped there, before the
+    disk floor ran; build folders idle since 08:52 were cleared only at 09:39."""
+
+    def test_a_state_write_that_fails_on_a_full_disk_still_lets_the_floor_and_the_queue_sweep_run(self):
+        watchdog, _ = load_watchdog()
+        ran = []
+
+        class FullState:
+            def __init__(self, folder):
+                self.parent = folder
+
+            def read_text(self):
+                raise FileNotFoundError(2, "No such file or directory")
+
+            def write_text(self, text):
+                raise OSError(28, "No space left on device")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = io.StringIO()
+            with (patch.object(watchdog, "TEAMS", Path(tmp)), patch.object(watchdog, "STATE", FullState(Path(tmp))),
+                  patch.object(watchdog, "sweep_queue", side_effect=lambda: ran.append("queue")),
+                  patch.object(watchdog, "sweep_disk", side_effect=lambda: ran.append("disk")),
+                  contextlib.redirect_stdout(out)):
+                watchdog.check()
+        self.assertEqual(ran, ["queue", "disk"])
+        self.assertIn("failed: OSError: [Errno 28] No space left on device", out.getvalue())
+
+    def test_a_failing_floor_does_not_stop_the_team_checks(self):
+        watchdog, _ = load_watchdog()
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp) / "state.json"
+            out = io.StringIO()
+            with (patch.object(watchdog, "TEAMS", Path(tmp)), patch.object(watchdog, "STATE", state),
+                  patch.object(watchdog, "sweep_queue"),
+                  patch.object(watchdog, "sweep_disk", side_effect=OSError(28, "No space left on device")),
+                  contextlib.redirect_stdout(out)):
+                watchdog.check()
+            self.assertEqual(json.loads(state.read_text()), {})
+        self.assertIn("sweep_disk failed: OSError: [Errno 28] No space left on device", out.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

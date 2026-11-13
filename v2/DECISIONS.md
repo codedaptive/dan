@@ -1701,3 +1701,27 @@ All of these failed on 101579c. Options not taken:
 - Retrying the checkout in the `finally` until the disk frees up: a land would hang for as long as the disk stays full, and SIGKILL still skips it.
 - Refusing a detached tree with a message and leaving the checkout to the coordinator: work order sessions must not check out in their trees (codeteam's rule), so every case would come back to codeteam, as #4090 and #4106 did.
 - Putting trees back from the hourly sweep: the sweep cannot know that no land is running without the same admission check, and the next land is the moment the state matters.
+
+402. **A Stage 2 step that a full disk stopped is recorded as "disk" and named as an infrastructure stop; the land still exits 3.** (Orc-Codeteam, from Orc-Moot #4108, 2026-11-13; codeteam's own tool, settled under RO-long-away.)
+
+What happened: free disk fell from 51 GiB to near zero between 08:40 and about 09:35 and then came back. About eight fresh builds ran at once, each in its own tree:
+- tessera's lands of 08:40, 08:46 and 08:53, and server's, running since 07:14;
+- tessera's Stage 6 from 09:07 (`land/validate` is 50 GB);
+- moot's two Stage 2 trees (17 and 14 GB).
+
+Time Machine's hourly local snapshot, `com.apple.TimeMachine.2026-11-13-090007.local`, was mounted from 09:00:07 to 09:34:38 and held every file deleted in that time. Free space came back when it went and the watchdog's floor cleared 17 idle build folders (09:39:46 and 09:44:47: 23, then 85, then 99 GB). Two of moot's Stage 2 runs died of ENOSPC: tooling's at `mkdtemp` under land/tmp after more than 3 h, and mootx01's with exit 120. Stage 2 printed them as `FAIL` steps, which reads as a test failure for the coordinator to fix.
+
+Now `step_results` marks a step that did not pass and whose output reports a full disk with `no_space` (`ran_out_of_space`). zone-tool streams each test's output into the step's output, so the error is there. The patterns are the C library's "No space left on device" (git, the shell, Swift), Python's `[Errno 28]`, Rust's `(os error 28)` and the name `ENOSPC`. `stage2_record` records such a step as `disk`, and `stage2_steps` prints a `DISK:` line naming the steps: "the machine, not the work order, and not a test failure"; run land again once `df -h` shows space, minding Time Machine's window; a failure the same way with space free is a test failure. The exit stays 3: SPEC-branch-flow-v5.4 Stage 2 step 7 says "Any failure: print it and exit 3", and Bob's spec is fixed. The step's outcome stays PASS, FAIL or HUNG, because Stage 6 reads step lines by those words (`validation_tests`) and Stage 5 judges a recheck by them. No recheck log since 07:00 on any team mentions ENOSPC, and every Stage 6 run in the window passed.
+
+Tests:
+- `tests/unit/land-v52-tidy.py` (2): each tool's wording is read; a passing step or a plain failure is not marked; `stage2_steps` records `disk` and prints the notice for that step only.
+- `tests/integration/land-term-steps.py` (1, real processes): only the failing step that reports a full disk carries the flag.
+
+All of them fail on 89000f0. Options not taken:
+- A new exit code for a disk stop: SPEC v5.4 step 7 fixes 3 for any failure; changing it is Bob's.
+- A DISK outcome in `step_outcome`: Stage 6's step-line parser and Stage 5's findings judge by PASS, FAIL and HUNG, so a fourth word would drop the step from a validation result or let a recheck end without its finding.
+- Treating a disk stop in Stage 5 or 6 as "retry, open no finding", as D371 does for a failed checkout: nothing in those stages was hit, and it is a separate change, kept in todo.md.
+
+403. **The watchdog's floor runs even when another part of its pass fails.** (Orc-Codeteam, from Orc-Moot #4108, 2026-11-13; codeteam's own tool, settled under RO-long-away.) `check()` checked every team, wrote `run/watchdog.json`, and only then swept the build queue and ran the 150 GB disk floor. On a full disk the state write raises ENOSPC, so the pass stopped before the floor. `run/watchdog.log` holds that run's traceback (`line 298 ... check()`), cut short and padded with NUL bytes because the log is on the same disk. Folders removed at 09:39 had been idle since about 08:52, so they were removable from about 09:22. With the Time Machine snapshot holding every deletion until 09:34, this cost about 5 minutes this time, but a full disk outside the snapshot window would have kept the floor off for as long as it lasted. Now `check()` runs `sweep_queue`, `sweep_disk` and then `check_teams` (the old team loop and state write). Each part runs even when one before it fails, and a failure is logged as "<part> failed: <error>" when the log can be written. The watchdog is a fresh process every 5 minutes under launchd, so a deploy takes effect at its next run with no restart. Tests: tests/unit/watchdog-runners.py (2). A state write failing with ENOSPC still lets both sweeps run, in order: this fails on 89000f0 with the morning's traceback. A floor that raises does not stop the team checks. Options not taken:
+- Writing the state file last only: any other failure (an `ensure-loop` past its 120 s timeout, a notify that cannot start) would still stop the floor.
+- A separate launchd job for the floor: a second plist on every machine for what one guarded pass does.
