@@ -284,8 +284,8 @@ class Sets(unittest.TestCase):
 
 
 class StoppedLand(unittest.TestCase):
-    """SIGTERM ends a land as an exit, so its finally blocks restore the set's first tree and save every record
-    (Orc-Moot #4053, D382). The checks are faked; the signal is real, sent to this process."""
+    """An interrupted concurrent run stops the process group of each step still running and leaves a step that has
+    ended alone (Orc-Moot #4053, D382). The stop path is faked and `os.killpg` is patched: no signal is sent."""
 
     def test_an_interrupted_concurrent_run_stops_each_running_steps_process_group(self):
         running, ended = Mock(pid=101), Mock(pid=102)
