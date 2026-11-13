@@ -181,6 +181,16 @@ def test_branch_leftovers_v55_checked_out_non_kept_is_not_unmirrored(codeteam, t
     assert result[2] == []
 
 
+def test_branch_leftovers_v55_checked_out_non_kept_heads_copy_is_extra_remote(codeteam, tmp_path, branch_git):
+    branch_git(
+        "a worktree-x\n", "a\trefs/heads/worktree-x\n",
+        worktrees="worktree /x\nbranch refs/heads/worktree-x\n",
+    )
+    result = codeteam.branch_leftovers(team({"land": {"v55": True}}, tmp_path), {"lanes": {"cli": {}}})
+    assert result[1] == ["worktree-x"]
+    assert result[2] == []
+
+
 def test_branch_leftovers_v54_keeps_heads_results_and_git_calls(codeteam, tmp_path, branch_git):
     calls = branch_git(
         "a main\nb integration\nc zone/cli\nd worktree-x\ne stray\n",
