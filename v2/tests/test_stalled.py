@@ -43,8 +43,8 @@ class StalledTest(unittest.TestCase):
             rec["held"] = {"because": "R-340 item 2", "at": "2026-11-12T01:20:00-06:00"}
         (self.land / "wo" / f"{name}.json").write_text(json.dumps(rec))
 
-    def lines(self, status=None, st=None, pending=None):
-        return patrol.stalled_work_orders(self.land, status or {}, st or {}, pending or {}, self.now)
+    def lines(self, status=None, st=None, pending=None, landing=frozenset()):
+        return patrol.stalled_work_orders(self.land, status or {}, st or {}, pending or {}, self.now, landing=landing)
 
     # integration: tree() runs real git processes
     @integration_only
@@ -78,6 +78,15 @@ class StalledTest(unittest.TestCase):
         self.tree("rework")
         self.assertEqual(self.lines(status={"eventlog": "idle"}, st={"eventlog": {"state_since": self.now - 300}}), [])
         self.assertEqual(len(self.lines(status={"eventlog": "idle"}, st={"eventlog": {"state_since": self.now - 3600}})), 1)
+
+    # integration: tree() runs real git processes
+    @integration_only
+    def test_a_work_order_whose_land_is_running_is_not_stalled(self):
+        """Orc-Moot #4070 (D387): Stage 2 changes nothing in the tree for its whole run (70 min for tooling's land
+        tonight), so a work order a live land names is not stalled, and is judged as before once the land ends."""
+        self.tree("landing")
+        self.assertEqual(self.lines(landing={"landing", "other"}), [])
+        self.assertEqual(len(self.lines(landing={"other"})), 1)
 
     def bounce(self, name, minutes_ago):
         p = self.land / "wo" / f"{name}.bounce.txt"
@@ -140,6 +149,38 @@ class StalledTest(unittest.TestCase):
         self.assertEqual(len(woke), 1)
         self.assertIn("STALLED WORK ORDER", woke[0])
         self.assertTrue(any(ride and "BRANCHES" in t for t, ride in sent))
+
+
+MOOT = "/Users/bob/devlop/codeteam/teams/moot.toml"
+PY = "/opt/homebrew/Cellar/python@3.15/3.15.0_1/Frameworks/Python.framework/Versions/3.15/Resources/Python.app/Contents/MacOS/Python"
+LAND = "/Users/bob/devlop/codeteam/bin/codeteam-land"
+
+
+class LandingWorkOrdersTest(unittest.TestCase):
+    """Which work orders a live `codeteam-land <manifest> land` names, read from a process listing (Orc-Moot #4070)."""
+
+    def names(self, *lines, manifest=MOOT):
+        return patrol.landing_work_orders("\n".join(lines) + "\n", manifest)
+
+    def test_a_lone_land_and_every_member_of_a_set(self):
+        self.assertEqual(self.names(f"{PY} {LAND} {MOOT} land agent-a1"), {"agent-a1"})
+        self.assertEqual(self.names(f"{PY} {LAND} {MOOT} land agent-a1 --with agent-a2 --with=agent-a3 --fixes agent-a9#1"),
+                         {"agent-a1", "agent-a2", "agent-a3", "agent-a9#1"})
+        self.assertEqual(self.names(f"{LAND} {MOOT} land agent-a1"), {"agent-a1"})
+
+    def test_another_team_another_command_or_no_land_names_nothing(self):
+        self.assertEqual(self.names(f"{PY} {LAND} /Users/bob/devlop/codeteam/teams/tessera.toml land agent-a1"), set())
+        self.assertEqual(self.names(f"{PY} {LAND} {MOOT} queue-run", f"{PY} {LAND} {MOOT} land-hold agent-a1"), set())
+        self.assertEqual(self.names(f"{PY} /Users/bob/devlop/codeteam/bin/zone-tool job submit --key agent-a1"), set())
+
+    def test_a_command_line_that_only_mentions_a_land_names_nothing(self):
+        # A shell wrapper or a session whose prompt quotes the command is not the land itself.
+        self.assertEqual(self.names(f"/bin/zsh -c source x.sh && {LAND} {MOOT} land agent-a1",
+                                    f"/Users/bob/.local/bin/claude --agent zone-coordinator run {LAND} {MOOT} land agent-a2"),
+                         set())
+
+    def test_an_empty_listing_names_nothing(self):
+        self.assertEqual(patrol.landing_work_orders("", MOOT), set())
 
 
 if __name__ == "__main__":
