@@ -1,10 +1,12 @@
 #!/opt/homebrew/bin/python3 -u
-"""v5.5 split cases that make two real loads of bin/codeteam-land, each exec'ing the script, and check that each
-load's `die` and v55 dependencies are independent, so they are integration tests. The loader `load_land` is the unit
-file's, loaded here."""
+"""Real in-process codeteam-land loads bind independent land_v55 dependency namespaces.
+No unit module is loaded; both core/LV bindings under assertion are real."""
 import importlib.machinery
 import importlib.util
+import os
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -12,11 +14,34 @@ from unittest.mock import patch
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("land_v55_split_unit", str(ROOT / "tests" / "unit" / "land-v55-split.py"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-unit = importlib.util.module_from_spec(spec)
-loader.exec_module(unit)
-load_land = unit.load_land
+
+
+@pytest.fixture(scope="module")
+def seed():
+    with tempfile.TemporaryDirectory(prefix="land-split-seed-", dir=ROOT) as folder:
+        root = Path(folder) / "seed"
+        (root / "home").mkdir(parents=True)
+        yield root
+
+
+@pytest.fixture(autouse=True)
+def isolated_environment(seed):
+    with tempfile.TemporaryDirectory(prefix="case-", dir=seed.parent) as folder:
+        root = Path(folder) / "fixture"
+        shutil.copytree(seed, root)
+        env = {key: value for key, value in os.environ.items()
+               if not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
+        env.update(HOME=str(root / "home"), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+        with patch.dict(os.environ, env, clear=True):
+            yield
+
+
+def load_land(name):
+    loader = importlib.machinery.SourceFileLoader(name, str(ROOT / "bin" / "codeteam-land"))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
 
 
 def test_script_loads_keep_v55_dependencies_independent(capsys):
