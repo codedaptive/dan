@@ -3,11 +3,19 @@ repo with a short hang window: a silent, idle child and the process under it are
 `zone-test: HUNG:` on stderr); a child that keeps printing while idle runs past the window and passes.
 Joins: bin/zone-tool's cmd_test, share/codeteam_hang.py (tree CPU from proc_pid_rusage, the window), kill_tree, the
 record file and real processes. Skipped unless CODETEAM_TEST_GROUP=integration."""
+import contextlib
+import importlib.machinery
+import importlib.util
+import io
 import json
 import os
+import shutil
 import subprocess
+import sys
+import tempfile
 import time
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -19,26 +27,60 @@ ZONE_TOOL = str(HOME / "bin" / "zone-tool")
 WINDOW = 2  # seconds: CODETEAM_HANG_WINDOW for these runs; the printing child outlives it twice over
 
 
+def environment(home: Path) -> dict[str, str]:
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
+    env.update(HOME=str(home), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+               GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
+               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t",
+               CODETEAM_HANG_WINDOW=str(WINDOW), CODETEAM_HANG_CPU_PCT="1")
+    return env
+
+
+@pytest.fixture(scope="module")
+def seed():
+    with tempfile.TemporaryDirectory(prefix="hang-e2e-seed-", dir=HOME) as folder:
+        root = Path(folder)
+        repo = root / "repo"
+        repo.mkdir()
+        with patch.dict(os.environ, environment(root / "seed-home"), clear=True):
+            for args in (("init", "-q", "-b", "main"),
+                         ("commit", "-q", "--allow-empty", "-m", "start")):
+                subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+            loader = importlib.machinery.SourceFileLoader("zt_hang_e2e", ZONE_TOOL)
+            spec = importlib.util.spec_from_loader(loader.name, loader)
+            module = importlib.util.module_from_spec(spec)
+            sys.modules[loader.name] = module
+            loader.exec_module(module)
+        yield root, module
+
+
 @pytest.fixture
-def repo(tmp_path):
-    root = tmp_path / "repo"
-    root.mkdir()
-    for args in (["init", "-q"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty",
-                                   "-m", "start"]):
-        subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
-    return root
+def repo(seed):
+    root, module = seed
+    with tempfile.TemporaryDirectory(prefix="case-", dir=root) as folder:
+        case = Path(folder)
+        tree = case / "repo"
+        shutil.copytree(root / "repo", tree)
+        home = case / "home"
+        home.mkdir()
+        with patch.dict(os.environ, environment(home), clear=True):
+            yield tree, module
 
 
 def zone_test(repo, *cmd):
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("CODETEAM_", "HERDR_"))}
-    env.update(CODETEAM_HANG_WINDOW=str(WINDOW), CODETEAM_HANG_CPU_PCT="1")
-    # A backstop only, far past any outcome, so a broken hang rule fails here instead of holding the run.
-    return subprocess.run([ZONE_TOOL, "test", "--key", "hang-e2e", "--", *cmd], cwd=repo, env=env,
-                          capture_output=True, text=True, timeout=600)
+    tree, module = repo
+    stdout, stderr = io.StringIO(), io.StringIO()
+    # Only dispatch is in-process: cmd_test still launches and watches the actual
+    # child, samples actual tree CPU, kills actual descendants and writes records.
+    with contextlib.chdir(tree), contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+        code = module.cmd_test(["--key", "hang-e2e", "--", *cmd])
+    return subprocess.CompletedProcess(cmd, code, stdout.getvalue(), stderr.getvalue())
 
 
 def record(repo):
-    (path,) = repo.glob(".test-record-*.json")
+    tree, _ = repo
+    (path,) = tree.glob(".test-record-*.json")
     return json.loads(path.read_text())
 
 
@@ -51,7 +93,8 @@ def alive(pid):
 
 
 def test_a_silent_idle_child_is_hung_and_its_tree_is_stopped(repo):
-    pidfile = repo / "grandchild.pid"
+    tree, _ = repo
+    pidfile = tree / "grandchild.pid"
     r = zone_test(repo, "/bin/sh", "-c", f"sleep 300 & echo $! > {pidfile}; wait")
     assert r.returncode == 124, (r.returncode, r.stdout, r.stderr)
     assert "zone-test: HUNG:" in r.stderr
