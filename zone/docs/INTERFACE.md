@@ -142,15 +142,25 @@ importing it runs no command.
   `require_version` in `cwd`, then `workspace remove <name>` in `cwd`. This deletes the workspace's folder and
   its git worktree. In a sparse folder `git status` lists every file outside the sparse paths as deleted (` D`), so
   those lines are not unsaved work.
-- `write_config(path, *, user_name, user_email, auto_track=()) -> bool`: writes the team's jj config at `path`:
-  `[user]` with `name` and `email`; `[snapshot]` with `auto-update-stale = true`, and `auto-track` (the globs
-  joined as `glob:"<glob>" | ...`) only when `auto_track` is given; `[ui]` with
+- `config_text(*, user_name, user_email, base_bookmark, auto_track=()) -> str`: the text of the team's jj config,
+  as `write_config` writes it (below). Reads no file and starts no process.
+- `write_config(path, *, user_name, user_email, base_bookmark, auto_track=()) -> bool`: writes the team's jj
+  config at `path`, the text `config_text` returns for the same arguments: `[user]` with `name` and `email`;
+  `[snapshot]` with `auto-update-stale = true`, and `auto-track` (the globs joined as `glob:"<glob>" | ...`) only
+  when `auto_track` is given; `[ui]` with
   `editor = "sh -c 'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1'"`, so a jj
   command that would open an editor, such as `jj describe` or `jj commit` without `-m`, prints that codeteam line
-  and exits 1 (the library's own calls override it with `NO_EDITOR`); `[merge-tools.union]`, a union merge through
-  `sh` and `git merge-file --union`. Returns False when the file already holds the same text (nothing written),
-  True when it wrote. It writes a temporary file beside `path` and renames it over `path`, so a reader sees the old
-  file or the new one; a file it writes has mode 0600. Runs no jj command.
+  and exits 1 (the library's own calls override it with `NO_EDITOR`); `[revset-aliases]` with
+  `"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\"<base>\")"`, `<base>` being
+  `base_bookmark` escaped for the revset string (`\` and `"` backslash-escaped, control characters as `\xHH`) and
+  then for TOML; `[merge-tools.union]`, a union merge through `sh` and `git merge-file --union`. The alias is
+  there because jj 0.47.1's default `immutable_heads()` also holds `untracked_remote_bookmarks()`, so a plain git
+  push of the zone and integration bookmarks (the hourly backup) made their commits immutable; the team's config
+  keeps only trunk, tags and the team's base bookmark immutable. It uses `exact:` because a plain `bookmarks("x")`
+  pattern is a glob in jj 0.47.1. `base_bookmark` is required (no default); an empty one raises `ValueError`.
+  Returns False when the file already holds the same text (nothing written), True when it wrote. It writes a
+  temporary file beside `path` and renames it over `path`, so a reader sees the old file or the new one; a file it
+  writes has mode 0600. Runs no jj command.
 - `zit_lock(repo, zone, *, lock=None)`: a context manager holding the zone's integration-test lock, a blocking
   exclusive `fcntl.flock` on `<repo>/.jj/codeteam-zit-<zone>.lock`, the zone name percent-encoded
   (`urllib.parse.quote(zone, safe="")`, so `team/zone-a` gives `codeteam-zit-team%2Fzone-a.lock`). The coordinator
