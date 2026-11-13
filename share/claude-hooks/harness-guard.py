@@ -83,6 +83,7 @@ def segments(cmd):
     try:
         lex = shlex.shlex(cmd, posix=True, punctuation_chars=";&|")
         lex.whitespace_split = True
+        lex.commenters = ""             # a mid-word '#' must not hide what follows (Nagatha, codeteam-jj #3849)
         tokens = list(lex)
     except ValueError:
         return [(seg, seg.split()) for seg in re.split(r"&&|\|\||;|\|", cmd)]

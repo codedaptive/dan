@@ -83,7 +83,7 @@ def lock_held(team):
 
 
 
-def review_output(has_line):
+def review_output(has_line, after=None):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         team = make_team(root)
@@ -92,6 +92,8 @@ def review_output(has_line):
         ledger = root / "ledger"
         (ledger / "changelog").mkdir(parents=True)
         team.cfg["guard_ledger"] = str(ledger)
+        if after:
+            team.cfg["docs"] = {"enabled": True, "after": after}
         if has_line:
             (ledger / "changelog" / "w1.md").write_text("A line")
         return cl.review_entry_notice(team, "w1"), str(ledger)
@@ -100,6 +102,14 @@ def review_output(has_line):
 def test_review_with_changelog_describes_promotion_entry():
     output, _ = review_output(True)
     assert output.endswith("your changelog line is the entry when a promotion stamps its documents"), output
+
+
+def test_review_with_changelog_says_the_line_is_published_through_the_after_step():
+    # moot #3980, 2026-11-12: Kong's line for agent-adb722e2ca7aef4de named `docs/_public`, and the stamp's
+    # `make public-docs` refused it, so no promotion could stamp its documents.
+    output, _ = review_output(True, after="make public-docs")
+    assert output.endswith("your changelog line is the entry when a promotion stamps its documents; it is published "
+                           "with them and must pass `make public-docs`"), output
 
 
 def test_review_without_changelog_describes_subject_fallback():
@@ -160,6 +170,15 @@ def test_team_environment_marks_landing_jobs():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
         assert cl.team_env(team)["CODETEAM_LANDING"] == "1"
+
+
+def test_landing_runs_write_no_bytecode_unless_the_team_says():
+    # Orc-Aimodel #4014 (D367): a test that imported vendored code left __pycache__ in land/validate for the next run.
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        assert cl.team_env(team)["PYTHONDONTWRITEBYTECODE"] == "1"
+        team.m["env"] = {"PYTHONDONTWRITEBYTECODE": ""}
+        assert cl.team_env(team)["PYTHONDONTWRITEBYTECODE"] == ""
 
 
 def test_restart_request_records_tip_files_and_waited():
