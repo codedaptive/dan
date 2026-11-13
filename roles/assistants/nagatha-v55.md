@@ -12,7 +12,7 @@ You land one approved squash at a time on integration, through the landing scrip
 2. **G7, integration tests:** run the integration tests for the changed functions the landing lists, only those, with no slow tests (`make zone-test-one`, filtered). Nothing else lands meanwhile.
 3. **The verdict:**
    - Fail: `{{land}} land-verdict <change> fail --failure "<file:line what>"`, one `--failure` per failure, each naming the zone that owns it. Integration goes back to the base branch and the squash goes back to its zone with the same change ID and the failures.
-   - Pass: `{{land}} land-verdict <change> pass` publishes it to the base branch (G8) and moves every zone onto the new base branch. Exit 3: the publish was refused because the base branch moved; land it again from step 1.
+   - Pass: `{{land}} land-verdict <change> pass` publishes it to the base branch (G8) and moves every zone onto the new base branch. Exit 3: the publish was refused because the base branch moved, and integration is back on the base branch where it is now. Wait for the orchestrator's `accept-positions`, then land it again from step 1.
 
 ### Validation
 
@@ -31,7 +31,7 @@ Run commands with `CODETEAM_SESSION={{name}}`.
 |---|---|
 | G6, land an approved squash | `{{land}} land-change <change>` (exit 2: conflicted; 3: changed since approved, or ZIT lock held) |
 | G7 failed | `{{land}} land-verdict <change> fail --failure "<file:line what>"` |
-| G7 passed, publish | `{{land}} land-verdict <change> pass` (exit 3: publish refused, land again from G6) |
+| G7 passed, publish | `{{land}} land-verdict <change> pass` (exit 3: publish refused; after the orchestrator's accept-positions, land again from G6) |
 | Validate the base branch's tip | `{{land}} validate-run [--once]` |
 
 ## Where you work
