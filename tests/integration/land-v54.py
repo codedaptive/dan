@@ -4,6 +4,7 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -27,32 +28,44 @@ def git(repo, *args):
     return result.stdout.strip()
 
 
+def build_seed(repo):
+    repo.mkdir()
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "config", "user.name", "fixture")
+    git(repo, "config", "user.email", "fixture@example.invalid")
+    for zone in ("A", "B", "C"):
+        (repo / zone).mkdir()
+        (repo / zone / "value").write_text("base\n")
+    git(repo, "add", "-A"); git(repo, "commit", "-qm", "base")
+    base = git(repo, "rev-parse", "HEAD")
+    git(repo, "branch", "integration")
+    git(repo, "checkout", "-q", "--detach", "integration")
+    (repo / "A" / "value").write_text("landed A\n")
+    (repo / "B" / "value").write_text("landed B\n")
+    git(repo, "add", "-A"); git(repo, "commit", "-qm", "unproven landing")
+    old = git(repo, "rev-parse", "HEAD")
+    git(repo, "branch", "-f", "integration", old)
+    git(repo, "checkout", "-q", "main")
+    return base, old
+
+
+# Copy the unopened repository, never a worktree with absolute Git links or installed hooks.
+SEED = tempfile.TemporaryDirectory(prefix="land-v54-seed-", dir=ROOT)
+SEED_REPO = Path(SEED.name) / "repo"
+BASE, OLD = build_seed(SEED_REPO)
+
+
 @contextmanager
 def fixture():
-    with tempfile.TemporaryDirectory(prefix="land-v54-") as tmp:
-        root = Path(tmp); repo = root / "repo"; repo.mkdir()
-        git(repo, "init", "-q", "-b", "main")
-        git(repo, "config", "user.name", "fixture")
-        git(repo, "config", "user.email", "fixture@example.invalid")
-        for zone in ("A", "B", "C"):
-            (repo / zone).mkdir()
-            (repo / zone / "value").write_text("base\n")
-        git(repo, "add", "-A"); git(repo, "commit", "-qm", "base")
-        base = git(repo, "rev-parse", "HEAD")
-        git(repo, "branch", "integration")
-        git(repo, "checkout", "-q", "--detach", "integration")
-        (repo / "A" / "value").write_text("landed A\n")
-        (repo / "B" / "value").write_text("landed B\n")
-        git(repo, "add", "-A"); git(repo, "commit", "-qm", "unproven landing")
-        old = git(repo, "rev-parse", "HEAD")
-        git(repo, "branch", "-f", "integration", old)
-        git(repo, "checkout", "-q", "main")
+    with tempfile.TemporaryDirectory(prefix="case-", dir=SEED.name) as tmp:
+        root = Path(tmp); repo = root / "repo"
+        shutil.copytree(SEED_REPO, repo)
         manifest = root / "sample.toml"
         manifest.write_text(f'repo = "{repo}"\nworktree_root = "{root / "team"}"\nguard = "Kong"\n'
                             '[[lanes]]\nname = "A"\npath = "A"\n[[lanes]]\nname = "B"\npath = "B"\n'
                             '[[lanes]]\nname = "C"\npath = "C"\n[land]\nseed_index = false\ninterface = false\n')
         team = cl.Team(manifest); team.notify = Mock()
-        yield team, base, old
+        yield team, BASE, OLD
 
 
 def test_wo_cut_from_integration_excludes_landing_only_commit():
