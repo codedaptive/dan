@@ -235,11 +235,11 @@ def test_narrow_request_joins_cli_to_newest_zone_bookmark_not_integration(sandbo
     assert (tree / "app/a.txt").read_text() == "newest zone work\n"
     assert (tree / "README.md").read_text() == "root build input\n"
     assert not (tree / "app/b.txt").exists()
-    assert not (tree / "lib").exists()
+    assert (tree / "lib/l.txt").read_text() == "dependency\n"
     assert not (tree / "other").exists()
     assert box.commit_id("@-", cwd=tree) == newest
     assert box.record("narrow")["base"] == newest
-    assert box.record("narrow")["paths"] == ["app/a.txt", "README.md"]
+    assert box.record("narrow")["paths"] == ["app/a.txt", "README.md", "lib"]
     assert box.git("rev-parse", "integration").stdout.strip() == box.seed
     box.land("folder-remove", "narrow")
     assert not tree.exists()
