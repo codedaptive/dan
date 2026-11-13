@@ -1,5 +1,7 @@
 #!/opt/homebrew/bin/python3 -u
-"""codeteam-land's Git guard and queue storage interfaces, plus pending planner moves."""
+"""codeteam-land's Git guard and queue storage interfaces.
+Planner and default-group outcomes are covered by tests/unit/land-zone-plan.py.
+"""
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -160,16 +162,6 @@ def test_queue_storage_prunes_landed_entry_sets_unknown_aside_and_notifies():
         assert "no record (ghost)" in (case.root / "notify.log").read_text()
         refused = land(case, "land-next", "gone")
         assert refused.returncode != 0 and "has landed" in refused.stderr, refused.stderr
-
-
-def test_landing_planner_skips_integration_folder_and_defaults_to_unit():
-    # Retain both assertions until the CLI owner's separately coordinated unit destination exists.
-    with fixture() as case:
-        team = cl.Team(str(case.manifest))
-        (case.repo / "A" / "tests" / "live").mkdir()
-        steps = cl.zone_tests(team, str(case.repo), "A", "land")
-        assert [name for name, _ in steps] == ["tests A (A)"], steps
-        assert cl.team_env(team).get("GROUP") == "unit"
 
 
 if __name__ == "__main__":

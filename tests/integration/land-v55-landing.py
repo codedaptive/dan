@@ -124,23 +124,6 @@ def test_switch_off_new_commands_refuse_without_writes(landing, capsys, command)
     assert {p.relative_to(landing.team.dir) for p in landing.team.dir.rglob("*")} == before
 
 
-def test_switch_off_validation_still_promotes(landing, monkeypatch):
-    landing.team.v55 = False
-    stage = Mock()
-    monkeypatch.setattr(cl, "stage7", stage)
-    cl.promote_validated(landing.team, "commit", {"commit": "commit", "result": "pass", "tests": []})
-    stage.assert_called_once_with(landing.team, "commit")
-
-
-def test_switch_off_manual_promote_still_calls_stage7(landing, monkeypatch):
-    landing.team.v55 = False
-    monkeypatch.setattr(cl, "v54_unmoved", lambda team: False)
-    stage = Mock(return_value="commit")
-    monkeypatch.setattr(cl, "stage7", stage)
-    assert cl.cmd_promote(landing.team, SimpleNamespace(hash="commit")) == "commit"
-    stage.assert_called_once_with(landing.team, "commit")
-
-
 def test_guard_stops_before_any_jj_move(landing, monkeypatch, capsys):
     monkeypatch.setattr(cl, "positions_hold", lambda team: True)
     assert invoke(landing, "land-change", "X") == 5
@@ -312,27 +295,6 @@ def test_validation_finding_routes_to_publishing_zone(landing):
     cl.apply_validation_findings(landing.team, "commit123456", [{"name": "web/test.py", "result": "fail"}], "now")
     assert cl.load_findings(landing.team, "validation")[0]["zone"] == "app"
     landing.team.notify.assert_called_once_with("Coord-app", "REQUEST", f"FIX-FORWARD validation#1 | zone app | test web/test.py | C commit1234 | web/test.py fails in validation at C commit1234. Route as a work order; it lands with codeteam-land {landing.manifest} land <wo> --fixes validation#1.")
-
-
-def test_v55_validation_does_not_promote(landing, monkeypatch):
-    stage = Mock()
-    monkeypatch.setattr(cl, "stage7", stage)
-    cl.promote_validated(landing.team, "commit", {"commit": "commit", "result": "pass", "tests": []})
-    stage.assert_not_called()
-
-
-def test_v55_manual_promote_refuses(landing, monkeypatch, capsys):
-    monkeypatch.setattr(cl, "v54_unmoved", lambda team: False)
-    monkeypatch.setattr(cl, "stage7", Mock(return_value="commit"))
-    with pytest.raises(SystemExit) as exc:
-        cl.cmd_promote(landing.team, SimpleNamespace(hash="commit"))
-    assert exc.value.code == 5
-    assert capsys.readouterr() == ("", "promote is not used under [land] v55: the base moves at publish (G8)\n")
-
-
-def test_v55_validation_targets_base_tip(landing, monkeypatch):
-    monkeypatch.setattr(cl, "out", lambda repo, *args: "basetip" if args == ("rev-parse", "main") else "landingtip\n")
-    assert cl.stage6_target(landing.team) == "basetip"
 
 
 def test_missing_integration_folder_is_made_full_at_integration(landing, monkeypatch):

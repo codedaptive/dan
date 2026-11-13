@@ -2,7 +2,7 @@
 """Reference-doc discovery and idle checks join core to actual Git (problems 26–28).
 
 Problem 24's notice timing is measured in tests/validation/land-fixes.py.
-The whole-repo planner assertion stays here pending its owner's unit coverage.
+The whole-repo planner assertion is covered by tests/unit/land-zone-plan.py.
 """
 import contextlib
 import importlib.machinery
@@ -87,11 +87,6 @@ bob_notify = "true"
         with patch.dict(os.environ, environment(home), clear=True):
             yield SimpleNamespace(root=root, repo=repo, team_root=team_root,
                                   team=cl.Team(manifest, create=True))
-
-
-def test_whole_repo_lane_has_no_own_test_step():
-    with fixture() as case:
-        assert cl.zone_tests(case.team, str(case.repo), "whole", "full") == []
 
 
 def test_reference_docs_join_guard_lane_walls_and_git_tracked_paths():
