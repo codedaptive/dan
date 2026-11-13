@@ -5,6 +5,7 @@ reaches the transcript after the hook has started (tessera's Kong, #6931, 2026-1
 the codeteam command all in a temp folder; a writer thread adds the reply while the hook waits."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -23,22 +24,29 @@ def record(kind, text):
     return json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}}) + "\n"
 
 
+SEED = tempfile.TemporaryDirectory(prefix="zone-stop-seed-", dir=ROOT)
+SEED_ROOT = Path(SEED.name) / "seed"
+(SEED_ROOT / "ct" / "run" / "ctx").mkdir(parents=True)
+(SEED_ROOT / "ct" / "teams").mkdir()
+(SEED_ROOT / "ct" / "teams" / "tessera.toml").write_text('product = "tessera"\n')
+(SEED_ROOT / "t.jsonl").write_text(
+    record("user", "[codeteam] #1 REQUEST") + record("assistant", "Writing the handoff now."))
+(SEED_ROOT / "codeteam2").write_text('#!/bin/sh\nprintf "%s\\n" "$*" > "$FIXTURE_CALLED"\n')
+(SEED_ROOT / "codeteam2").chmod(0o755)
+
+
 def run_stop(late_reply, state, given=None):
-    """Run the stop hook; the turn's last reply is written late_reply seconds after it starts (None: before).
+    """Join the actual stop hook, transcript writer and detached command on a copied team.
+    The turn's last reply is written late_reply seconds after it starts (None: before).
     Returns (compact-now called, state after)."""
-    with tempfile.TemporaryDirectory() as d:
-        d = Path(d)
+    with tempfile.TemporaryDirectory(prefix="case-", dir=SEED.name) as folder:
+        d = Path(folder) / "fixture"
+        shutil.copytree(SEED_ROOT, d)
         home = d / "ct"
-        (home / "run" / "ctx").mkdir(parents=True)
-        (home / "teams").mkdir()
-        (home / "teams" / "tessera.toml").write_text('product = "tessera"\n')
         called = d / "called"
         fake = d / "codeteam2"
-        fake.write_text(f"#!/bin/sh\necho \"$@\" > {called}\n")
-        fake.chmod(0o755)
         (home / "run" / "ctx" / "tessera-Kong.json").write_text(json.dumps(dict(state, session=SID)))
         tr = d / "t.jsonl"
-        tr.write_text(record("user", "[codeteam] #1 REQUEST") + record("assistant", "Writing the handoff now."))
         reply = record("assistant", "Filed.\n\nReady. Run /compact now.")
         if late_reply is None:
             with tr.open("a") as f:
@@ -49,10 +57,11 @@ def run_stop(late_reply, state, given=None):
             with tr.open("a") as f:
                 f.write(reply)
         writer = threading.Thread(target=write_late) if late_reply is not None else None
-        env = dict(os.environ, HOME=str(d), CODETEAM_SESSION="Kong", CODETEAM_HOME=str(home),
-                   CODETEAM_MANIFEST=str(home / "teams" / "tessera.toml"), CODETEAM_BIN=str(fake))
-        for k in ("CODETEAM_SWT", "CODETEAM_ZONE"):
-            env.pop(k, None)
+        env = {key: value for key, value in os.environ.items()
+               if not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
+        env.update(HOME=str(d), CODETEAM_SESSION="Kong", CODETEAM_HOME=str(home),
+                   CODETEAM_MANIFEST=str(home / "teams" / "tessera.toml"), CODETEAM_BIN=str(fake),
+                   FIXTURE_CALLED=str(called))
         stdin = {"transcript_path": str(tr), "session_id": SID, "stop_hook_active": False}
         if given is not None:
             stdin["last_assistant_message"] = given

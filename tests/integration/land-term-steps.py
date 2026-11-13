@@ -6,12 +6,17 @@ first result interrupts the run."""
 import importlib.machinery
 import importlib.util
 import os
+import shlex
+import shutil
 import sys
 import tempfile
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+SEED = tempfile.TemporaryDirectory(prefix="land-term-steps-seed-", dir=ROOT)
+SEED_ROOT = Path(SEED.name) / "seed"
+(SEED_ROOT / "home").mkdir(parents=True)
 loader = importlib.machinery.SourceFileLoader("cl_term_steps", str(ROOT / "bin" / "codeteam-land"))
 cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
 sys.dont_write_bytecode = True
@@ -27,15 +32,23 @@ def alive(pid):
 
 
 def test_an_interrupted_run_stops_the_running_step():
-    with tempfile.TemporaryDirectory() as d:
-        pidfile, done = Path(d) / "slow.pid", Path(d) / "slow.done"
-        steps = [("slow", f"echo $$ > {pidfile}; sleep 20 && touch {done}"), ("quick", "true")]
+    with tempfile.TemporaryDirectory(prefix="case-", dir=SEED.name) as folder:
+        d = Path(folder) / "fixture"
+        shutil.copytree(SEED_ROOT, d)
+        pidfile, done = d / "slow.pid", d / "slow.done"
+        pidpath, donepath = shlex.quote(str(pidfile)), shlex.quote(str(done))
+        # Observe the real child's readiness before interrupting; scheduling is not an assertion.
+        steps = [("slow", f"echo $$ > {pidpath}; sleep 20 && touch {donepath}"),
+                 ("quick", f"while [ ! -s {pidpath} ]; do sleep 0.01; done")]
+        env = {key: value for key, value in os.environ.items()
+               if not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
+        env.update(HOME=str(d / "home"), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
 
         def interrupt(result):
             raise SystemExit(143)
 
         try:
-            cl.step_results(d, steps, dict(os.environ), on_result=interrupt)
+            cl.step_results(str(d), steps, env, on_result=interrupt)
         except SystemExit as e:
             assert e.code == 143, e.code
         else:

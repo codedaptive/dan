@@ -4,6 +4,7 @@ text quotes code with >, ; or | (moot #3838, 2026-11-11); real writes to the har
 runs as Claude Code runs it: a subprocess fed the tool call on stdin. Nothing outside a temp folder is written."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -11,19 +12,28 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 HOOK = ROOT / "share" / "claude-hooks" / "harness-guard.py"
+SEED = tempfile.TemporaryDirectory(prefix="harness-guard-seed-", dir=ROOT)
+SEED_ROOT = Path(SEED.name) / "seed"
+(SEED_ROOT / "codeteam" / "teams").mkdir(parents=True)
+(SEED_ROOT / "home").mkdir()
+(SEED_ROOT / "team-moot").mkdir()
 
 
 def decide(command):
-    """'deny' or 'allow' for a Bash command run by a moot session, with codeteam's home at a temp folder."""
-    with tempfile.TemporaryDirectory() as d:
-        home = Path(d) / "codeteam"
-        (home / "teams").mkdir(parents=True)
+    """Join the hook's real stdin/JSON/exit interface to an independent copied team."""
+    with tempfile.TemporaryDirectory(prefix="case-", dir=SEED.name) as folder:
+        d = Path(folder) / "fixture"
+        shutil.copytree(SEED_ROOT, d)
+        home = d / "codeteam"
         manifest = home / "teams" / "moot.toml"
-        manifest.write_text(f'product = "moot"\nworktree_root = "{Path(d) / "team-moot"}"\n')
+        # Absolute team paths belong to the case, never the shared seed.
+        manifest.write_text(f'product = "moot"\nworktree_root = "{d / "team-moot"}"\n')
         cmd = command.replace("{CT}", str(home)).replace("{M}", str(manifest))
-        env = dict(os.environ, CODETEAM_MANIFEST=str(manifest), CODETEAM_HOME=str(home))
+        env = {key: value for key, value in os.environ.items()
+               if not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
+        env.update(HOME=str(d / "home"), CODETEAM_MANIFEST=str(manifest), CODETEAM_HOME=str(home))
         r = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(
-            {"tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": d}), capture_output=True, text=True,
+            {"tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": str(d)}), capture_output=True, text=True,
             env=env, timeout=30)
     assert r.returncode == 0, r.stderr
     return "deny" if '"deny"' in r.stdout else "allow"
