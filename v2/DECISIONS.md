@@ -1775,3 +1775,65 @@ A dry run against the live machine at 12:5x found jj's manifest, and showed tess
 - Telling a busy clone by the processes whose working folder is inside it (`lsof`): a whole-machine scan every 5 minutes, and it is blind to a run between its steps.
 
 410. **The two land tests that send a real signal move to the integration group.** (Orc-Codeteam, from Orc-Codeteam-jj #4146, 2026-11-13; rule 11, a move only.) `StoppedLand.test_sigterm_mid_check_exits_143_after_the_finally_blocks_and_restores_the_handler` (D382) and `test_sighup_mid_check_exits_129_...` (D394) each send this process a real SIGTERM or SIGHUP and sleep up to 5 s, so they are integration tests. Nagatha of codeteam-jj found the SIGHUP one (after-landing-1113-batch-b-c.md:69); the SIGTERM one beside it is the same kind and moves with it. They are now in tests/integration/land-stopped-by-signal.py, unchanged, with the module set-up and `team()` fixture they use. The held-member refusal and the patched `stop_steps` case stay in tests/unit/land-v52-sets.py.
+
+411. **A carve-out from rule 1 goes back to the team that asked for it.** (Orc-Codeteam, routing only; Orc-Tessera #4149, 2026-11-13.) Tessera asked for one of two things: a carve-out from rule 1 so a lane may clear its own run folders from earlier requests, or a codeteam sweep of lane caches. Its parity lane had left 10.6 GB of finished PARITY_WORK folders in ~/.cache. A carve-out changes Bob's rules, and creator #3997 sends a team's request to relax a rule back to that team, for its designer to raise with Bob. ANSWER #4150 suggested a wording. Outcome (creator #4151): Bob took that wording plus "and no later run still reads it". The creator changed rule 1 in the catalog's rules/global.md and installed it for seven teams: moot, tessera, codegraph, aimodel, mortar, codeteam and codeteam-jj. Option not taken: a codeteam sweep of lane caches by name or age. It would have taken folders still in use (fork-4fdda779, r22-d, the 1112 side runs), which only the parity handoffs tell apart from leftovers.
+
+412. **A work order that changes only comments lands as a docs-only one does: no build, no tests, no recheck.** (Bob, 2026-11-13, creator #4152: a stage change with his go.) How it works:
+- Detection is from the files, never a flag. `no_build_kind` in Stage 2's `checked_members` returns docs-only (documents alone, or no file: today's rule), comment-only, or None. `comment_only` takes git's raw diff from the tree's own base (`own_base`) to HEAD, merges included. Every changed file must be a document, or a modified file with an unchanged mode whose text without comments (`code_text`) is the same on both sides. An added, deleted or renamed code file is code. So is a file in a language with no rule, or one the rule cannot read (an unterminated string or comment, a tokenize error, text that is not UTF-8).
+- The rules by language:
+  - Python (.py, .pyi): the tokens without comments and non-logical newlines; docstrings are strings, so they stay; directive comments stay (#! on line 1, a coding line, type:, noqa, pragma, pylint:, mypy:, pyright:, ruff:, fmt:, isort:, yapf:, nosec, pyre-).
+  - Rust (.rs) and Swift (.swift): a scanner for strings (Rust "..." with escapes, raw r#"..."# with b/c prefixes, char literals told from lifetimes; Swift "...", """...""", #"..."#, interpolation scanned with its own nested strings, #/regex/#) and comments (// and nested /* */). Each comment becomes a space and each run of code whitespace one newline or one space. A doc comment stays as code when it holds a code block (``` or ~~~, a line indented four spaces past its marker, or @Snippet). Doc comments are Rust's ///, //!, /** and /*!, and Swift's /// and /**. Consecutive doc lines of one kind, blank lines between, count as one doc comment, so a change inside a doc test is code (Bob's case). Comments a linter or formatter reads (swiftlint:, swift-format-ignore, sourcery:, periphery:, rustfmt:, clippy:) stay too.
+  - TOML (.toml): # comments outside strings.
+  - Everything else (.sh, .ts, .js, .yaml, Makefile, files without a suffix) is compared whole.
+- What it skips: a comment-only member flows where docs-only does. No unit tests in Stage 2, no compile, no repo gates, no repo unit or integration tests (`check_integration` returns no zones). The entry then holds no zones, so `landing_recheck` finds no overlap and no recheck runs.
+- Recheck of others: `landing_recheck` reads `intervening_landings(..., builds=True)`, which leaves out rows marked comment-only. So a comment-only landing never triggers a recheck of another landing. A docs-only row stays in, as before: `overlapping` drops its documents, so code a merge brought into it still counts. `comment_only` reads the whole diff, merges included, so the skip is sound for comment-only. `conflicting_landings` still reads every row, so a merge conflict still names a comment-only landing.
+- What still runs: Kong's Stage 3 review, the ruling-number check, and Stage 6 validation on the next landing commit before promotion.
+- The record: a work order record and its landed.log row carry `no_build: "comment-only: no build, no tests"`, or "docs-only: ..." for docs-only, which had no label before. The queued line reads "Stage 2 passed (comment-only: no build, no tests)", and the landed line carries the label too. A set is labelled only when every member skipped its build; a member built with the others carries no label.
+- Repo gates (lint, format) are skipped, as for docs-only. The directive-comment rule keeps the comments those tools read as code.
+- Tests: tests/unit/land-comment-only.py (42, pure: each rule per language, the raw-diff reading, the kind, the recheck skip of comment-only rows only). tests/integration/land-comment-only.py: a throwaway repo. A Rust and Cargo.toml comment-only work order lands with no gate run and the label. A comment change inside a Rust doc test runs the zone's tests, lands with no label, and its landing after the comment-only one is not rechecked; that case fails with the recheck skip switched off.
+
+Options not taken:
+- A flag the work order sets: Bob's text says detect, never trust a flag.
+- Comparing whitespace exactly in Rust and Swift: deleting a whole comment line would then read as code.
+- Supporting shell, TypeScript, JavaScript and YAML: their comment syntax depends on context (shell's `$#` and heredocs, JavaScript's regex literals, YAML's plain scalars), so a scanner would have to guess.
+- Treating only consecutive doc lines without a blank line between as one doc comment: rustdoc joins them, and a code block could open in one run and hold code in the next.
+- The validation bisect's docs-only "not blamed" rule (`cmd_alpha_bisect`) was left as it is; it is run by hand.
+
+Codeteam-jj has the same rule as R-32, in its own SPEC v5.5 §8 step 5 (Designer-CodeteamJJ #1343).
+
+413. **The watchdog keeps a team on the checkout its runners run.** (Orc-Codeteam, from creator #4155, 2026-11-13.) team-mortar runs branch flow v5.5 from codeteam-jj's repo: its loop and its three runners run codeteam-jj's tools on codeteam-jj's teams/mortar.toml. The creator reinstalled the runners at 14:12. "Never reinstall them from production." Production's teams/mortar.toml stays only as a record.
+
+The watchdog had two blind spots:
+- If mortar's heartbeat went stale, `check_teams` would have run production's codeteam2 ensure-loop on production's manifest, putting the loop back on production.
+- `sweep_disk` read live Stage 5 and 6 runs only from production's run/restart/stages. Codeteam-jj's runners keep theirs in their own checkout, so below the 50 GiB line it could have cleared a clone mortar's recheck was using.
+
+What changed:
+- `runs_from(stem)` reads the team's launchd land job (com.bob.codeteam-land.<team>.plist). When the job runs another checkout's bin/codeteam-land, it returns that checkout and the manifest the job names; otherwise None.
+- `check_teams` reads that manifest and starts a dead loop with that checkout's v2/bin/codeteam2.
+- `sweep_disk` leaves that team's landing clones alone and also reads that checkout's run/queue for builds in progress.
+- A dry run on the live machine finds only mortar (codeteam-jj's checkout and teams/mortar.toml).
+- Tests: tests/unit/watchdog-runners.py `RunsFromTests` (4): the plist reading, this checkout's own tool, the loop restart on either checkout, and the floor. All four fail on f15f341.
+
+Two scripts of this seat, outside the repo, follow the same rule. ledger/memory/restart-loops.py restarts only loops run by production's codeteam2. ledger/memory/restart-runners.py asks only teams whose land job runs production's codeteam-land.
+
+Found while checking: mortar's loop itself had not moved. pid 54161 has run production's codeteam2 on production's teams/mortar.toml since this seat's post-deploy restart at 12:47, on the manifest it was already running. At 14:15 it launched Coord-gitio and Coord-oplog with production paths. Moving the loop is the creator's (NOTE #4159).
+
+Options not taken:
+- Skipping such a team entirely: its loop would stay down if it died, as codeteam-jj's did for 3.5 h that morning.
+- Reading the other checkout's stage records: their place and shape are that checkout's to change.
+
+414. **Mortar's two v5.5 blockers go to codeteam-jj; the lane gets a workaround.** (Orc-Codeteam, routing; Orc-Mortar #4156 and #4158, 2026-11-13.)
+- First blocker: a request lead could not start its crew ("Agent type 'preflight-checker' not found. Available agents: request-lead, root-cause-investigator"). The v5.5 zone-coordinator's tools were `Agent(request-lead, root-cause-investigator)`, and a lead's Agent calls are held to its session's list; v4's coordinator lists the whole crew.
+- Second blocker: codeteam-jj's `wo_cut_folder` let explicit `--paths` replace the default sparse set (the zone, its deps and `[land] root_files`), and mortar's [land] names no root_files. So a request folder had no Cargo.toml, Cargo.lock or Makefile.
+- Routing: both went to Orc-Codeteam-jj (#1354; report ledger/reports/mortar-4156-v55-blockers.md). It took the code half as v55-cut-root-files (#1357, S-19) and asked the creator for Bob's go on mortar's root_files.
+- Workaround for the lane (ANSWER #4160): `--paths crates Cargo.toml Cargo.lock Makefile scripts`. The whole crates folder is needed: Cargo.lock lists the seven workspace crates, so with one crate cargo rewrites it and jj records that in the request.
+
+415. **The v5.5 zone-coordinator allows its lead's whole crew.** (Orc-Codeteam, on Orc-Codeteam-jj #4161, 2026-11-13.) The catalog is a harness root no codeteam-jj lane owns, and catalog commits and installs for a product are this seat's work. The fix:
+- Both copies of the coordinator's tools line now list request-lead.md:5's crew: shared/agent_catalog/v4/v55/roles/zone-coordinator.md:7 and v4/products/mortar/roles/zone-coordinator.md:7.
+- simple-machines-docs 2d9bfc3 commits the v55 file alone. Others' uncommitted edits (v4/rules/global.md, v4/v55/roles/request-lead.md) and the untracked products/mortar folder were left uncommitted.
+- build/mortar was rebuilt. Against a copy saved first, only that line changed. Mortar's lanes link into the build, so they see it at once.
+- A running coordinator keeps the list it launched with, so Orc-Mortar puts its coordinators to sleep to relaunch them (NOTE #4162).
+
+Option not taken: changing only the mortar copy, which would leave the bug in the v5.5 source for the next team.
+
+416. **tests/integration/land-env.py moves to the unit group.** (Orc-Codeteam, from Orc-Codeteam-jj #4163, 2026-11-13; rule 11, a move only.) Its one case checks that `team_env` expands {root}, {home} and ~ in a team's [env], using a manifest in a temp folder: one function, so a unit test. It moved with `git mv` to tests/unit/land-env.py, unchanged except for two things. It now loads codeteam-land with subprocess.run patched and the queue folder in a temp folder, as the other unit files do. Its docstring names the move. SPEC-branch-flow-v5.1.md:19 keeps the old name, as Bob's record of that day.

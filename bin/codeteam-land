@@ -34,6 +34,7 @@ import glob
 import hashlib
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 import re
@@ -44,6 +45,7 @@ import subprocess
 import sys
 import threading
 import time
+import tokenize
 import tomllib
 from pathlib import Path
 from collections.abc import Callable, Iterable, Iterator
@@ -257,6 +259,286 @@ def in_zone(team, f, zone):
 
 def docs_only(files: list[str], suffixes: Iterable[str]) -> bool:
     return bool(files) and all(f.endswith(tuple(suffixes)) for f in files)
+
+
+# ---------------------------------------------------------------- comment-only (D412)
+# Bob, 2026-11-13 (creator #4152): a work order whose every changed file differs from its base only in comments lands
+# as docs-only does: no compile, no tests, no recheck; Kong still reviews it and validation still runs. Detected from
+# the files, never from a flag. Comments a tool reads stay code: Rust and Swift doc comments holding a code block,
+# Python docstrings (strings) and the directive comments below. A language with no rule here is compared whole.
+
+PY_DIRECTIVE = re.compile(r"type:|noqa|pragma|pylint:|mypy:|pyright:|ruff:|fmt:|isort:|yapf:|nosec|pyre-", re.I)
+PY_CODING = re.compile(r"^[ \t\f]*#.*?coding[:=]")
+C_DIRECTIVE = re.compile(r"swiftlint:|swift-format-ignore|sourcery:|periphery:|rustfmt:|clippy:")
+DOC_CODE = re.compile(r"```|~~~|@Snippet|^[ \t]*(?:///|//!|\*)[ \t]*(?: {4}|\t)\S", re.M)
+RUST_CHAR = re.compile(r"'(?:[^'\\\n]|\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F_]{1,6}\}|.))'")
+RUST_RAW = re.compile(r'r(#*)"')
+SWIFT_OPEN = re.compile(r'(#*)("""|"|/)')
+LINE_DOC = {"rust": ("///", "//!"), "swift": ("///",)}
+
+
+def no_build_label(kind: str) -> str:
+    return f"{kind}: no build, no tests"
+
+
+def python_code(text: str) -> str:
+    """Python's tokens without comments or the line breaks that end no statement. Docstrings are strings and stay;
+    so does a comment a tool reads: a #! line, a coding line, type:, noqa, pragma and the linters' own."""
+    kept = []
+    for tok in tokenize.generate_tokens(io.StringIO(text).readline):
+        if tok.type == tokenize.NL:
+            continue
+        if tok.type == tokenize.COMMENT and not (
+                PY_DIRECTIVE.search(tok.string) or tok.start == (1, 0) and tok.string.startswith("#!")
+                or tok.start[0] <= 2 and PY_CODING.match(tok.line)):
+            continue
+        kept.append(f"{tokenize.tok_name[tok.type]} {'' if tok.type == tokenize.NEWLINE else tok.string}")
+    return "\n".join(kept)
+
+
+def _squash(pieces: list[tuple[bool, str]]) -> str:
+    """Join scanned pieces: kept ones (strings, doc comments that hold code) verbatim; in code, a run of whitespace
+    becomes one newline if it held one, else one space, so a removed comment line leaves no trace."""
+    out_, code = [], []
+    for keep, text in [*pieces, (True, "")]:
+        if not keep:
+            code.append(text)
+            continue
+        out_.append(re.sub(r"\s+", lambda m: "\n" if "\n" in m.group() else " ", "".join(code)))
+        out_.append(text)
+        code = []
+    return "".join(out_).strip()
+
+
+def _block_end(text: str, i: int) -> int:
+    """The end of the nested /* */ comment that starts at i (Rust and Swift both nest them)."""
+    depth, j = 0, i
+    while j < len(text):
+        if text.startswith("/*", j):
+            depth, j = depth + 1, j + 2
+        elif text.startswith("*/", j):
+            depth, j = depth - 1, j + 2
+            if not depth:
+                return j
+        else:
+            j += 1
+    raise ValueError("unterminated block comment")
+
+
+def _line_end(text: str, i: int) -> int:
+    end = text.find("\n", i)
+    return len(text) if end < 0 else end
+
+
+def _line_doc(text: str, i: int, lang: str) -> str | None:
+    """The doc marker of the // comment at i: Rust's /// (not ////) and //!, Swift's /// (any longer run too)."""
+    for mark in LINE_DOC[lang]:
+        if text.startswith(mark, i) and not (lang == "rust" and mark == "///" and text.startswith("////", i)):
+            return mark
+    return None
+
+
+def _block_doc(text: str, i: int) -> bool:
+    return (text.startswith("/**", i) and not text.startswith(("/***", "/**/"), i)) or text.startswith("/*!", i)
+
+
+def _rust_string(text: str, i: int) -> int | None:
+    """The end of a string or char literal that starts at i, or None when none starts there."""
+    c = text[i]
+    if c == '"':
+        j = i + 1
+        while j < len(text):
+            if text[j] == "\\":
+                j += 2
+            elif text[j] == '"':
+                return j + 1
+            else:
+                j += 1
+        raise ValueError("unterminated string")
+    if c == "'":
+        m = RUST_CHAR.match(text, i)
+        return m.end() if m else None                 # no match: a lifetime's quote, which is code
+    if c == "r" and (m := RUST_RAW.match(text, i)):
+        before = text[i - 1] if i else ""
+        prefix_ok = not (before.isalnum() or before == "_") or (
+            before in "bc" and not (i > 1 and (text[i - 2].isalnum() or text[i - 2] == "_")))
+        if prefix_ok:
+            close = '"' + m.group(1)
+            end = text.find(close, m.end())
+            if end < 0:
+                raise ValueError("unterminated raw string")
+            return end + len(close)
+    return None
+
+
+def _swift_string(text: str, i: int) -> int | None:
+    """The end of the string or #/regex/# literal that starts at i, interpolations included, or None."""
+    m = SWIFT_OPEN.match(text, i)
+    if not m or (m.group(2) == "/" and not m.group(1)):
+        return None                                   # a bare /: division or a bare regex, read as code
+    hashes, quote = m.group(1), m.group(2)
+    close = (quote if quote != "/" else "/") + hashes
+    escape = "\\" + hashes
+    j = m.end()
+    while j < len(text):
+        if quote != "/" and text.startswith(escape, j):
+            k = j + len(escape)
+            j = _swift_interpolation(text, k + 1) if text[k:k + 1] == "(" else k + 1
+        elif text.startswith(close, j):
+            return j + len(close)
+        elif text[j] == "\n" and quote == '"':
+            raise ValueError("unterminated string")
+        else:
+            j += 1
+    raise ValueError("unterminated string")
+
+
+def _swift_interpolation(text: str, j: int) -> int:
+    depth = 1
+    while j < len(text):
+        if (end := _swift_string(text, j)) is not None:
+            j = end
+            continue
+        if text[j] == "(":
+            depth += 1
+        elif text[j] == ")":
+            depth -= 1
+            if not depth:
+                return j + 1
+        j += 1
+    raise ValueError("unterminated interpolation")
+
+
+def c_family_code(text: str, lang: str) -> str:
+    """Rust or Swift source with each comment replaced by a space, except a doc comment (or a run of doc lines of one
+    kind, blank lines between) that holds a code block, and a comment a linter or formatter reads: those stay as
+    code, so a change inside a doc test is code."""
+    pieces, i, start = [], 0, 0
+    literal = _rust_string if lang == "rust" else _swift_string
+    while i < len(text):
+        if text.startswith("//", i):
+            mark, end = _line_doc(text, i, lang), _line_end(text, i)
+            while mark:                                    # a doc group: the same marker after only whitespace
+                k = end
+                while k < len(text) and text[k].isspace():
+                    k += 1
+                if k >= len(text) or _line_doc(text, k, lang) != mark:
+                    break
+                end = _line_end(text, k)
+        elif text.startswith("/*", i):
+            mark, end = _block_doc(text, i), _block_end(text, i)
+        else:
+            end = literal(text, i)
+            if end is None:
+                i += 1
+                continue
+            pieces += [(False, text[start:i]), (True, text[i:end])]
+            i = start = end
+            continue
+        keep = bool(mark) and bool(DOC_CODE.search(text[i:end])) or bool(C_DIRECTIVE.search(text[i:end]))
+        pieces += [(False, text[start:i]), (True, text[i:end]) if keep else (False, " ")]
+        i = start = end
+    pieces.append((False, text[start:]))
+    return _squash(pieces)
+
+
+def toml_code(text: str) -> str:
+    """TOML with each # comment replaced by a space; strings verbatim."""
+    pieces, i, start = [], 0, 0
+    while i < len(text):
+        c = text[i]
+        if c == "#":
+            end = _line_end(text, i)
+            pieces += [(False, text[start:i]), (False, " ")]
+            i = start = end
+            continue
+        if c in "\"'":
+            triple = text.startswith(c * 3, i)
+            close = c * 3 if triple else c
+            j = i + len(close)
+            while True:
+                if j >= len(text) or (not triple and text[j] == "\n"):
+                    raise ValueError("unterminated string")
+                if c == '"' and text[j] == "\\":
+                    j += 2
+                elif text.startswith(close, j):
+                    j += len(close)
+                    while triple and j < len(text) and text[j] == c:
+                        j += 1                             # up to two quotes may end the string's own text
+                    break
+                else:
+                    j += 1
+            pieces += [(False, text[start:i]), (True, text[i:j])]
+            i = start = j
+            continue
+        i += 1
+    pieces.append((False, text[start:]))
+    return _squash(pieces)
+
+
+COMMENT_RULES: dict[str, Callable[[str], str]] = {
+    ".py": python_code, ".pyi": python_code, ".toml": toml_code,
+    ".rs": lambda text: c_family_code(text, "rust"), ".swift": lambda text: c_family_code(text, "swift")}
+
+
+def code_text(path: str, text: str) -> str | None:
+    """The file's text with its comments out, by its language; None when there is no rule for it or the text does not
+    read as that language (such a file is compared whole)."""
+    rule = COMMENT_RULES.get(Path(path).suffix)
+    if rule is None:
+        return None
+    try:
+        return rule(text)
+    except (ValueError, SyntaxError, tokenize.TokenError, IndexError):
+        return None
+
+
+def _blob(tree, sha: str) -> str | None:
+    r = subprocess.run(["git", "-C", str(tree), "cat-file", "blob", sha], capture_output=True)
+    if r.returncode:
+        return None
+    try:
+        return r.stdout.decode()
+    except UnicodeDecodeError:
+        return None
+
+
+def comment_only(tree, base: str, doc_suffixes: Iterable[str]) -> bool:
+    """Every file changed from base to HEAD (merges included) is a document, or a file in a language with a rule whose
+    text without comments is the same on both sides, with its mode unchanged. An added, deleted or renamed code file,
+    or one the rule cannot read, is code."""
+    raw = git(tree, "diff", "--raw", "-z", "--no-renames", "--no-abbrev", base, "HEAD", check=False)
+    if raw.returncode:
+        return False
+    fields = (getattr(raw, "stdout", "") or "").split("\0")
+    changed = 0
+    for meta, path in zip(fields[0::2], fields[1::2]):
+        if not meta.startswith(":"):
+            continue
+        changed += 1
+        if path.endswith(tuple(doc_suffixes)):
+            continue
+        old_mode, new_mode, old_sha, new_sha, status = meta[1:].split()
+        if status != "M" or old_mode != new_mode:
+            return False
+        old, new = _blob(tree, old_sha), _blob(tree, new_sha)
+        if old is None or new is None:
+            return False
+        a, b = code_text(path, old), code_text(path, new)
+        if a is None or a != b:
+            return False
+    return changed > 0
+
+
+def no_build_kind(team: Team, rec: dict, files: list[str]) -> str | None:
+    """'docs-only' (documents only, or no file: a Doc-Level declaration), 'comment-only', or None: a normal landing."""
+    docs = tuple(team.c("docs_only_suffixes", [".md"]))
+    if not files or docs_only(files, docs):
+        return "docs-only"
+    try:
+        return "comment-only" if comment_only(rec["tree"], own_base(team, rec["tree"]), docs) else None
+    except (OSError, UnicodeDecodeError, ValueError):
+        return None                                   # unreadable: a normal landing
 
 
 def hang_settings(cfg: dict) -> dict[str, str]:
@@ -1069,7 +1351,8 @@ def put_back_set_merge(rec: dict) -> None:
           f"put back on {branch} ({tip[:10]})", flush=True)
 
 
-def checked_members(team: Team, names: list[str]) -> list[tuple[dict, bool]]:
+def checked_members(team: Team, names: list[str]) -> list[tuple[dict, str | None]]:
+    """Each member with what it lands as: 'docs-only' or 'comment-only' (no build, no tests: D412), or None."""
     if len(set(names)) != len(names):
         die("a work order occurs more than once in the landing set")
     for wo in names:
@@ -1086,17 +1369,17 @@ def checked_members(team: Team, names: list[str]) -> list[tuple[dict, bool]]:
     try:
         for rec in records:
             files = check_work_order(team, rec)     # no files: a Doc-Level declaration only, which tests nothing
-            only_docs = not files or docs_only(files, team.c("docs_only_suffixes", [".md"]))
-            if alone and not only_docs and not current_units(team, Path(rec["tree"]), rec["zone"]):
+            no_build = no_build_kind(team, rec, files)
+            if alone and not no_build and not current_units(team, Path(rec["tree"]), rec["zone"]):
                 test_units(team, rec)
-            members.append((rec, only_docs))
+            members.append((rec, no_build))
     finally:
         for rec in records:
             team.save_wo(rec)
     return members
 
 
-def merge_checked_base(team: Team, rec: dict, base: str, only_docs: bool, test: bool = True) -> None:
+def merge_checked_base(team: Team, rec: dict, base: str, only_docs: str | bool | None, test: bool = True) -> None:
     before = out(rec["tree"], "rev-parse", "HEAD")
     merged = git(rec["tree"], "merge", "--no-edit", base, check=False)
     if merged.returncode:
@@ -1108,7 +1391,7 @@ def merge_checked_base(team: Team, rec: dict, base: str, only_docs: bool, test: 
         test_units(team, rec)
 
 
-def merge_set_tips(tree: str | Path, members: list[tuple[dict, bool]]) -> None:
+def merge_set_tips(tree: str | Path, members: list[tuple[dict, str | None]]) -> None:
     git(tree, "checkout", "-q", "--detach", members[0][0]["tip"])
     for rec, _ in members[1:]:
         merged = git(tree, "merge", "--no-edit", rec["tip"], check=False)
@@ -1119,7 +1402,7 @@ def merge_set_tips(tree: str | Path, members: list[tuple[dict, bool]]) -> None:
             sys.exit(CONFLICT)
 
 
-def check_combined_members(team: Team, members: list[tuple[dict, bool]], base: str) -> tuple[list[str], list[str]]:
+def check_combined_members(team: Team, members: list[tuple[dict, str | None]], base: str) -> tuple[list[str], list[str]]:
     first = members[0][0]
     tree = first["tree"]
     is_set = len(members) > 1
@@ -1192,8 +1475,15 @@ def check_and_queue(team: Team, a, names: list[str]) -> None:
             rec.update(base=base, tip=out(rec["tree"], "rev-parse", "HEAD"), files=changed_files(rec["tree"], own_base(team, rec["tree"])))
         zones, reached = check_combined_members(team, members, base)
         queued = now()
-        for rec, _ in members:
+        # The label only when the whole set skipped its build: a member built with the others says nothing (D412).
+        label = all(kind for _, kind in members) and no_build_label(
+            "comment-only" if any(kind == "comment-only" for _, kind in members) else "docs-only")
+        for rec, kind in members:
             rec.update(zones=zones, reach=reached, set=names)
+            if label:
+                rec["no_build"] = no_build_label(kind if kind == "comment-only" else "docs-only")
+            else:
+                rec.pop("no_build", None)
             queue_notices(team, rec, a)
     finally:
         for rec, _ in members:
@@ -1204,7 +1494,8 @@ def check_and_queue(team: Team, a, names: list[str]) -> None:
         requests = queue_stage3(team, [rec for rec, _ in members], entry, queued)
     for reviewer, items in requests.items():
         team.notify(reviewer, "REQUEST", stage3_request(team, items))
-    print(f"queued {', '.join(names)}; reach: {', '.join(reached)}; Stage 2 passed; review: {entry['review']}")
+    print(f"queued {', '.join(names)}; reach: {', '.join(reached)}; Stage 2 passed"
+          f"{f' ({label})' if label else ''}; review: {entry['review']}")
 
 
 def cmd_queue(team, a):
@@ -2467,12 +2758,16 @@ def conflicting_landings(team: Team, base: str, old: str, files: list[str]) -> l
     return [wo for wo, changed in intervening_landings(team, base, old) if set(changed).intersection(files)]
 
 
-def intervening_landings(team: Team, base: str, old: str) -> list[tuple[str, list[str]]]:
-    """Landings ancestral to landing but absent from the proven Stage 2 base can invalidate its checked zones."""
+def intervening_landings(team: Team, base: str, old: str, builds: bool = False) -> list[tuple[str, list[str]]]:
+    """Landings ancestral to landing but absent from the proven Stage 2 base can invalidate its checked zones.
+    builds: leave out a comment-only landing, whose whole diff (merges included) changed no code a build sees (D412).
+    A docs-only one stays, and overlapping() drops its documents, so code a merge brought still counts."""
     p = team.dir / "landed.log"
     found = []
     for line in p.read_text().splitlines() if p.exists() else []:
         row = json.loads(line)
+        if builds and str(row.get("no_build", "")).startswith("comment-only"):
+            continue
         h = row.get("hash")
         if not h or git(team.repo, "merge-base", "--is-ancestor", h, base, check=False).returncode == 0:
             continue
@@ -2534,7 +2829,7 @@ def merge_landing_member(team: Team, base: str, old: str, rec: dict, tip: str) -
 
 
 def landing_recheck(team: Team, entry: dict, old: str, tip: str) -> bool:
-    overlaps = overlapping(team.zones, intervening_landings(team, entry["base"], old), entry["zones"],
+    overlaps = overlapping(team.zones, intervening_landings(team, entry["base"], old, builds=True), entry["zones"],
                            team.c("docs_only_suffixes", [".md"]))
     if not overlaps:
         return False
@@ -2561,6 +2856,8 @@ def record_landing_members(team: Team, entry: dict, old: str, recs: dict[str, di
                "feature": feature_of(rec), "fixes": rec.get("fixes") or []}
         if len(whole) > 1:
             row["set"] = whole              # only the set's last commit holds all of it (D368)
+        if rec.get("no_build"):
+            row["no_build"] = rec["no_build"]   # 'comment-only: no build, no tests' (D412)
         rec["landed_base"] = entry["base"]
         rec["landed_at"] = row["time"]
         team.save_wo(rec)
@@ -2568,7 +2865,7 @@ def record_landing_members(team: Team, entry: dict, old: str, recs: dict[str, di
         team.log(row)
         rows.append(row)
         old = commit
-        print(f"landed {wo} at {commit[:10]}")
+        print(f"landed {wo} at {commit[:10]}" + (f" ({row['no_build']})" if row.get("no_build") else ""))
     return rows
 
 
