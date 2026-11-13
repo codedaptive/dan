@@ -27,6 +27,9 @@ on base, pass publishes the base (§8.4, G8), tells the zones it reaches and mov
 squash out is the library's squash_out, asked in the zone's folder; land-change also holds the zone's ZIT lock while it
 lands.
 
+Orc is a zone here too (SPEC v5.5 §2): its folder zwt/orc holds the whole repository and its mail goes to the
+orchestrator. Under [land] v55 the git landing refuses an orc work order a person cut; orc's work lands as zone orc.
+
 Guarded positions. jj runs no git hooks, so the reference-transaction hook cannot stop a jj move of integration or
 base (S-1). Under [land] v55 the rule is that only this tool moves them, but jj still can: each move this tool makes is
 recorded, and every landing first checks that the guarded refs are still where the record says, so a move by anything
@@ -52,6 +55,7 @@ FILES = (
     "integration_folder", "zone_squash", "try_exclusive", "cmd_land_change", "land_under_zit_lock",
     "check_landing_approval", "refuse_conflicted_landing", "landing_list", "landing_blast", "cmd_land_verdict",
     "reset_landing", "fail_landing", "publish_landing", "move_zones_onto", "report_moved_zone", "retry_zone_moves",
+    "v55_zones", "zone_coordinator", "v54_orc_refusal",
     # guarded positions (S-1)
     "v55_refs", "current_positions", "recorded_positions", "record_positions", "positions_hold",
     "cmd_accept_positions",

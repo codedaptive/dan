@@ -27,7 +27,7 @@ def cmd_land_change(team, a):
         with host.jj_failures(f"land-change {a.change}"):
             change_id = host.codeteam_jj.resolve_revision(team.repo, a.change, config=cfg)[0]
             # Only zones with a folder are asked: squash_out runs jj in the zone's folder.
-            zone = next((z for z in team.zones
+            zone = next((z for z in host.v55_zones(team)
                          if (team.root / "zwt" / z).is_dir() and host.zone_squash(team, z, cfg) == change_id), None)
             if zone is None:
                 host.die(f"land-change {a.change}: no zone's squash record holds {change_id}")
