@@ -53,6 +53,10 @@ def test_a_redirect_after_2_and_1_on_codeteam_land_is_refused():
     assert decide("{CT}/bin/codeteam-land {M} queue 2>&1 > {CT}/teams/out.txt") == "deny"
 
 
+def test_a_hash_inside_a_word_hides_no_later_write():
+    assert decide("{CT}/bin/codeteam-land {M} finding x#y; rm {CT}/teams/moot.toml") == "deny"
+
+
 def test_unbalanced_quotes_fall_back_to_the_old_split_and_still_refuse():
     assert decide('echo "x > {CT}/teams/moot.toml') == "deny"
 

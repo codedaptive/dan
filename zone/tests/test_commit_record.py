@@ -13,7 +13,7 @@ TOOL = ROOT / "bin" / "zone-tool"
 @pytest.fixture
 def repo(tmp_path):
     env = {k: v for k, v in os.environ.items()
-           if not k.startswith(("CODETEAM_", "HERDR_", "GIT_", "ZONE_"))}
+           if not k.startswith(("CODETEAM_", "HERDR_", "GIT_", "ZONE_")) and k != "GROUP"}   # the run's own group (D352)
     env.update(HOME=str(tmp_path), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
                GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
                GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
