@@ -435,8 +435,6 @@ def public_call_events(jj, monkeypatch):
     ("origin", "", "missing", "a zone name is required"),
 ])
 def test_squash_out_validation_before_calls(jj, tmp_path, public_call_events, origin, zone, repo_case, message):
-    if repo_case == "file":
-        (tmp_path / ".jj").touch()
     with pytest.raises(jj.JjError if message == "no jj repository" else ValueError) as error:
         jj.squash_out(tmp_path, tmp_path / "zone", origin, zone, config=tmp_path / "settings.toml", run=FakeRunner(events=public_call_events))
     assert str(error.value) == (f"no jj repository at {tmp_path}" if message == "no jj repository" else message)
