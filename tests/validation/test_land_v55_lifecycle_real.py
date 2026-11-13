@@ -221,7 +221,9 @@ def test_pass_verdict_publishes_locally_moves_newer_zone_work_and_rerecords_appr
     assert box.git("ls-remote", "origin", "refs/heads/main").stdout.split()[0] == box.seed
 
 
-def test_refused_publish_resets_to_landing_base_and_requires_fresh_g6(sandbox):
+def test_refused_publish_resets_to_origin_and_lands_again_to_publish(sandbox):
+    # SPEC v5.5:98 (G8): refused, integration goes back to origin (where it is now) and the squash lands again from
+    # step 1; the re-landed squash then publishes (e2e run F1, 2026-11-13).
     box = sandbox
     change, commit = _approved_squash(box)
     box.land("land-change", change)
@@ -230,7 +232,7 @@ def test_refused_publish_resets_to_landing_base_and_requires_fresh_g6(sandbox):
     assert "publish refused" in result.stderr
     assert "land it again from G6" in result.stderr
     assert box.commit_id("main") == external
-    assert box.commit_id("integration") == box.seed
+    assert box.commit_id("integration") == external
     assert box.commit_id(change) == commit
     assert not (box.land_dir / "v55-landing.json").exists()
     assert not (box.land_dir / "v55-published.jsonl").exists()
@@ -239,6 +241,13 @@ def test_refused_publish_resets_to_landing_base_and_requires_fresh_g6(sandbox):
     box.land("accept-positions")
     box.land("land-change", change)
     assert _record(box, "v55-landing.json")["base"] == external
+    published = box.commit_id("integration")
+    result = box.land("land-verdict", change, "pass")
+    assert f"published {change} to main at {published}" in result.stdout
+    assert box.commit_id("main") == published
+    box.git("merge-base", "--is-ancestor", external, published)
+    assert box.git("show", "main:lib/l.txt").stdout == "new base outside publisher\n"
+    assert not (box.land_dir / "v55-landing.json").exists()
 
 
 @pytest.mark.parametrize("defer", ["zit", "request"])
