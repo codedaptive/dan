@@ -1330,7 +1330,8 @@ LAND_ORC_BULLETS = (
     "- A zone that needs another zone's change asks you; you send it to the owning zone as a work order. When "
     "Stage 7 promotes it, the waiting zone is told and pulls it. No zone ever takes another's unfinished work.")
 
-# SPEC v5.5 §2, §7-§8: each zone's squash goes up through Kong and Nagatha; no command queues or holds landings.
+# SPEC v5.5 §2, §7-§8: each zone's squash goes up through Kong and Nagatha; the spec has no step that queues or
+# holds landings.
 LAND_ORC_BULLETS_V55 = (
     "- Work lands one zone squash at a time (v5.5). Each zone joins its requests, runs its zone integration tests "
     "(`{land} zit <zone>`) and makes one squash (`{land} squash <zone>`), which goes to Kong. Kong approves it (G5); "

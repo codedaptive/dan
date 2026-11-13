@@ -112,6 +112,9 @@ def test_v55_landing_note_describes_base_publish(codeteam, role_team):
     assert "publish" in text.lower()
     assert "G8" in text
     assert "main" in text
+    assert "`integration`" in text
+    assert "G5" in text
+    assert "Nagatha" in text
 
 
 def test_v55_branch_rows_describe_zone_and_request(codeteam, role_team):
