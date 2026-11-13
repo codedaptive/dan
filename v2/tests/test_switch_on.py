@@ -113,6 +113,7 @@ export CODETEAM_MANIFEST=/manifest.toml
 export CODETEAM_RUNTIME=herdr
 export CODETEAM_BIN=<V2_DIR>/bin/codeteam2
 export HERDR_AGENT=claude
+export MAKEFILES=<CT_HOME>/zone/zone.mk
 case "${SSH_AUTH_SOCK:-}" in *herdr*|"") s=$(launchctl getenv SSH_AUTH_SOCK 2>/dev/null); [ -n "$s" ] && export SSH_AUTH_SOCK="$s";; esac
 export GIT_SSH_COMMAND='/usr/bin/timeout 300 ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o BatchMode=yes'
 export PATH="<CT_HOME>/bin:<V2_DIR>/bin:/opt/homebrew/bin:$HOME/.local/bin:$PATH"
