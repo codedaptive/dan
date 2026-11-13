@@ -1,4 +1,4 @@
-"""Isolated v5.5 orc zone and legacy landing decisions."""
+"""Isolated v5.5 orc zone and legacy landing decisions, and each orc step's command run with faked collaborators."""
 import contextlib
 import importlib.machinery
 import importlib.util
