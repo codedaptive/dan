@@ -81,6 +81,10 @@ def fake_branch_git(codeteam, monkeypatch):
                 "a refs/heads/main\nb refs/heads/exchange\nc refs/heads/integration\n"
                 "d refs/heads/lane/cli\n"
             ))
+        if args == ["ls-remote", "origin", "refs/backup/*"]:
+            return SimpleNamespace(returncode=0, stdout=(
+                "b\trefs/backup/exchange\nc\trefs/backup/integration\nd\trefs/backup/lane/cli\n"
+            ))
         if args == ["worktree", "list", "--porcelain"]:
             return SimpleNamespace(returncode=0, stdout="")
         return SimpleNamespace(returncode=1, stdout="")
@@ -106,6 +110,90 @@ def test_branch_leftovers_v55_off_lists_zone_branches_as_extra(codeteam, tmp_pat
 def test_branch_leftovers_v55_off_does_not_report_zone_as_unmirrored(codeteam, tmp_path, fake_branch_git):
     result = codeteam.branch_leftovers(team({"land": {"v55": False}}, tmp_path), {"lanes": {"cli": {}}})
     assert result[2] == []
+
+
+@pytest.fixture
+def branch_git(codeteam, monkeypatch):
+    def install(local, heads, backup="", worktrees=""):
+        calls = []
+        responses = {
+            ("worktree", "list", "--porcelain"): worktrees,
+            ("for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"): local,
+            ("ls-remote", "--heads", "origin"): heads,
+            ("ls-remote", "origin", "refs/backup/*"): backup,
+        }
+
+        def run(argv, **kwargs):
+            calls.append(argv)
+            args = tuple(argv[3:])
+            if args not in responses:
+                pytest.fail(f"unexpected git call: {argv}")
+            return SimpleNamespace(returncode=0, stdout=responses[args])
+
+        monkeypatch.setattr(codeteam, "subprocess", SimpleNamespace(run=run))
+        return calls
+
+    return install
+
+
+def test_branch_leftovers_v55_matching_backup_is_mirrored(codeteam, tmp_path, branch_git):
+    branch_git("a zone/cli\n", "", "a\trefs/backup/zone/cli\n")
+    result = codeteam.branch_leftovers(team({"land": {"v55": True}}, tmp_path), {"lanes": {"cli": {}}})
+    assert result[2] == []
+
+
+def test_branch_leftovers_v55_heads_copy_without_backup_is_unmirrored(codeteam, tmp_path, branch_git):
+    branch_git("a zone/cli\n", "a\trefs/heads/zone/cli\n")
+    result = codeteam.branch_leftovers(team({"land": {"v55": True}}, tmp_path), {"lanes": {"cli": {}}})
+    assert result[2] == ["zone/cli"]
+
+
+def test_branch_leftovers_v55_mismatched_backup_is_unmirrored(codeteam, tmp_path, branch_git):
+    branch_git("a zone/cli\n", "a\trefs/heads/zone/cli\n", "b\trefs/backup/zone/cli\n")
+    result = codeteam.branch_leftovers(team({"land": {"v55": True}}, tmp_path), {"lanes": {"cli": {}}})
+    assert result[2] == ["zone/cli"]
+
+
+@pytest.mark.parametrize("branch", ["main", "stable/1.0.x", "pin/tool", "release/next"])
+def test_branch_leftovers_v55_heads_names_use_heads(codeteam, tmp_path, branch_git, branch):
+    branch_git(f"a {branch}\n", f"a\trefs/heads/{branch}\n")
+    manifest = {"land": {"v55": True}, "branch_keep": ["stable/1.0.x"], "branch_allow": ["release/*"]}
+    result = codeteam.branch_leftovers(team(manifest, tmp_path), {"lanes": {"cli": {}}})
+    assert result[2] == []
+
+
+def test_branch_leftovers_v55_extra_remote_only_stale_heads(codeteam, tmp_path, branch_git):
+    branch_git(
+        "",
+        "a\trefs/heads/main\nb\trefs/heads/stable/1.0.x\nc\trefs/heads/pin/tool\n"
+        "d\trefs/heads/zone/cli\ne\trefs/heads/integration\nf\trefs/heads/release/next\n",
+        "g\trefs/backup/backup-only\n",
+    )
+    manifest = {"land": {"v55": True}, "branch_keep": ["stable/1.0.x"], "branch_allow": ["release/*"]}
+    result = codeteam.branch_leftovers(team(manifest, tmp_path), {"lanes": {"cli": {}}})
+    assert result[1] == ["integration", "zone/cli"]
+    assert result[4] == 6
+
+
+def test_branch_leftovers_v55_checked_out_non_kept_is_not_unmirrored(codeteam, tmp_path, branch_git):
+    branch_git("a worktree-x\n", "", worktrees="branch refs/heads/worktree-x\n")
+    result = codeteam.branch_leftovers(team({"land": {"v55": True}}, tmp_path), {"lanes": {"cli": {}}})
+    assert result[2] == []
+
+
+def test_branch_leftovers_v54_keeps_heads_results_and_git_calls(codeteam, tmp_path, branch_git):
+    calls = branch_git(
+        "a main\nb integration\nc zone/cli\nd worktree-x\ne stray\n",
+        "a\trefs/heads/main\nb\trefs/heads/integration\nc\trefs/heads/zone/cli\nf\trefs/heads/ghost\n",
+        worktrees="branch refs/heads/worktree-x\n",
+    )
+    result = codeteam.branch_leftovers(team({"land": {"v55": False}}, tmp_path), {"lanes": {"cli": {}}})
+    assert result == (["stray", "zone/cli"], ["ghost", "zone/cli"], [], 5, 4, 3)
+    assert calls == [
+        ["git", "-C", str(tmp_path), "worktree", "list", "--porcelain"],
+        ["git", "-C", str(tmp_path), "for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"],
+        ["git", "-C", str(tmp_path), "ls-remote", "--heads", "origin"],
+    ]
 
 
 @pytest.fixture

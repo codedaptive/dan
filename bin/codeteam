@@ -4328,8 +4328,8 @@ def cmd_compact_now(t: Team, args):
 
 def cmd_branch_audit(t: Team, args):
     """Branches that Bob's rule (2026-10-23) does not allow, here and on GitHub. The rule:
-    GitHub mirrors the machine, and when work is idle the only branches are stable/1.0.x,
-    develop/1.1.x, exchange, integration, one lane/<lane> per lane (and, under [land] v55,
+    GitHub mirrors the machine (under [land] v55 as refs/backup/<branch>, see branch_leftovers),
+    and when work is idle the only branches are stable/1.0.x, develop/1.1.x, exchange, integration, one lane/<lane> per lane (and, under [land] v55,
     one zone/<zone> per lane plus zone/orc), the pins other teams check out (pin/*), and
     work in progress. Work in progress here means a branch that a
     worktree has checked out, or a name matching the manifest's `branch_allow` globs.
@@ -4384,7 +4384,9 @@ globals().update(_session.bind(globals()))
 
 def branch_leftovers(t, team):
     """(here not allowed, GitHub not allowed, allowed but not mirrored, counts) for branch-audit
-    and patrol."""
+    and patrol. Under [land] v55 the remote mirrors codeteam's own branches as refs/backup/<branch>
+    (S-23), so their refs/heads copies are leftovers; the base, branch_keep and allow-glob names
+    stay on refs/heads and are compared there."""
     import fnmatch
     repo = str(t.repo)
     def lines(*a):
@@ -4401,8 +4403,17 @@ def branch_leftovers(t, team):
         remote[ref.replace("refs/heads/", "")] = sha
     ok = lambda b: b in keep or b in checked_out or any(fnmatch.fnmatch(b, g) for g in allow)
     extra_local = sorted(b for b in local if not ok(b))
-    extra_remote = sorted(b for b in remote if not ok(b))
-    unmirrored = sorted(b for b in local if ok(b) and b not in checked_out - keep and remote.get(b) != local[b])
+    if land_v55(t):
+        backup = {ref.replace("refs/backup/", "", 1): sha
+                  for sha, ref in (l.split() for l in lines("ls-remote", "origin", "refs/backup/*"))}
+        heads_name = lambda b: (b == t.base or b in t.m.get("branch_keep", [])
+                                or any(fnmatch.fnmatch(b, g) for g in allow))
+        mirror = lambda b: remote.get(b) if heads_name(b) else backup.get(b)
+        extra_remote = sorted(b for b in remote if not heads_name(b))
+    else:
+        mirror = remote.get
+        extra_remote = sorted(b for b in remote if not ok(b))
+    unmirrored = sorted(b for b in local if ok(b) and b not in checked_out - keep and mirror(b) != local[b])
     return extra_local, extra_remote, unmirrored, len(local), len(remote), sum(1 for b in local if ok(b))
 
 
