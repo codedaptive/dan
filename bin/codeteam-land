@@ -3727,6 +3727,10 @@ def run_land_check(team: Team, a: dict, h: str, group: str) -> dict:
 
 def check_at(team: Team, a: dict, h: str, group: str, before: Callable | None = None) -> dict:
     """Push h, ensure land-check is current, then run the tier; the caller owns recording the result."""
+    # Only install_land_check makes a local tier's clone: install first when it is missing, or the push below fails
+    # on every run and the clone is never made (D389, Orc-Codeteam-jj #4075).
+    if a.get("local") and not Path(a["path"], ".git").exists() and (detail := ensure_land_check(team, a)) is not None:
+        return {"hash": h, "result": "toolchain", "detail": detail, "time": now()}
     dest = a["path"] if a.get("local") else f"{a['host']}:{a['path']}"
     # --no-verify: a transport to codeteam's own check clone, not a push of the product (its pre-push gates and LFS
     # upload are for GitHub).

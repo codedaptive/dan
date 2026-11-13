@@ -1596,3 +1596,14 @@ So the route is the FIX-FORWARD already sent: the sync lane lands a fix with `--
 - A Stage 6 retry at the same commit after a fail: a process feature, which goes to Bob.
 
 The agent file's wording conflicts with the spec it ranks below. It is generated from the agent catalog, so correcting it is the catalog owner's; noted here, not edited.
+
+389. **Stage 6 makes a missing local validation clone before it pushes to it.** (Orc-Codeteam, from Orc-Codeteam-jj #4075, 2026-11-13; a bug fix in codeteam's own landing tool, settled under RO-routine.) `check_at` (bin/codeteam-land) pushed the commit to the tier's clone first and ran `ensure_land_check` second. For a local tier (`[land.alphallm] local = true`, or the default tier at `<land dir>/validate`), only `install_land_check` makes that clone (`git clone --shared --no-checkout`). So on a team whose clone did not exist yet, every validate-run recorded `error` ("push to local failed: ... does not appear to be a git repository"). The clone was never made, and Stage 6 retried the same failure after each `validate_retry_min` until someone ran `alpha-install` by hand. codeteam-jj saw it on a throwaway team in its v5.5 end-to-end run (sandbox/v55-e2e/REPORT.md row 41). The first new team with a local tier, mortar, would have had no Stage 6 at all.
+
+Now, when the tier is local and `<path>/.git` is missing, `check_at` runs `ensure_land_check` before the push. If that install fails, the run records `toolchain` with the install's own message (which names `alpha-install`) and pushes nothing, as a stale script that cannot be reinstalled already did. A local tier whose clone exists, and every remote tier, keep the old order: push, then the freshness check. Tests:
+- tests/unit/land-v52-fixes.py: three cases. A missing clone is installed before the push; a failed install is `toolchain`, with no push and no run; an existing clone keeps push-then-check.
+- tests/integration/land-alpha.py: a Stage 6 run on a tier whose path does not exist makes the clone and passes.
+
+The two new missing-clone cases were red on the old code; the integration case failed with jj's exact message. Full suite green. Runner restarts were requested, as bin/codeteam-land changed. Options not taken:
+- Installing before the push for every tier: a remote tier's install is an ssh round trip that the freshness check already makes after the push. Nothing was broken there.
+- Making the clone at `migrate-v54` or at manifest load: a team can gain a local tier, or lose its clone, after either. The run that needs the clone is the one place that sees it is missing.
+- Leaving it to the runbook step (`alpha-install`): every new team with a local tier would need a hand step that nothing prompts. The NOTE names the failed push, not the fix, and each retry repeats it until someone runs the step.

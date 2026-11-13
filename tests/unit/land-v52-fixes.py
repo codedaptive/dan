@@ -268,6 +268,55 @@ def test_local_stale_install_failure_never_runs_script():
         run.assert_not_called()
 
 
+def test_missing_local_clone_is_made_before_the_push():
+    # D389 (Orc-Codeteam-jj #4075): only install_land_check makes a local tier's clone, so pushing to a missing one
+    # failed every validate-run and the clone was never made.
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        a = {"local": True, "host": "local", "path": str(Path(tmp) / "clone"), "suite": "tests"}
+        order = Mock()
+        order.ensure.return_value = None
+        order.git.return_value = SimpleNamespace(returncode=0, stderr="")
+        order.run.return_value = {"hash": "hash", "result": "pass"}
+        with patch.object(cl, "ensure_land_check", order.ensure), patch.object(cl, "git", order.git), \
+                patch.object(cl, "run_land_check", order.run), patch.object(cl, "now", return_value="now"):
+            result = cl.check_at(team, a, "hash", "validation")
+        assert result == {"hash": "hash", "result": "pass", "time": "now"}
+        names = [c[0] for c in order.mock_calls if c[0] in ("ensure", "git", "run")]
+        assert names[:2] == ["ensure", "git"] and names[-1] == "run", names
+        assert "push" in order.git.call_args.args
+
+
+def test_missing_local_clone_install_failure_is_toolchain_without_a_push():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        a = {"local": True, "host": "local", "path": str(Path(tmp) / "clone"), "suite": "tests"}
+        with patch.object(cl, "ensure_land_check", return_value="stale: clone failed; alpha-install"), \
+                patch.object(cl, "git") as git, patch.object(cl, "run_land_check") as run, \
+                patch.object(cl, "now", return_value="now"):
+            result = cl.check_at(team, a, "hash", "validation")
+        assert result == {"hash": "hash", "result": "toolchain", "detail": "stale: clone failed; alpha-install",
+                          "time": "now"}
+        git.assert_not_called()
+        run.assert_not_called()
+
+
+def test_existing_local_clone_is_pushed_before_the_freshness_check():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        clone = Path(tmp) / "clone"
+        (clone / ".git").mkdir(parents=True)
+        a = {"local": True, "host": "local", "path": str(clone), "suite": "tests"}
+        order = Mock()
+        order.ensure.return_value = None
+        order.git.return_value = SimpleNamespace(returncode=0, stderr="")
+        order.run.return_value = {"hash": "hash", "result": "pass"}
+        with patch.object(cl, "ensure_land_check", order.ensure), patch.object(cl, "git", order.git), \
+                patch.object(cl, "run_land_check", order.run), patch.object(cl, "now", return_value="now"):
+            cl.check_at(team, a, "hash", "validation")
+        assert [c[0] for c in order.mock_calls if c[0] in ("ensure", "git", "run")] == ["git", "ensure", "run"]
+
+
 def test_current_remote_digest_before_run_does_not_install():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
