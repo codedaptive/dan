@@ -1265,7 +1265,7 @@ def landing_note(t):
     """The branch paragraph of a landing team's roles; empty for a team that does not land with codeteam-land."""
     if not landing(t):
         return ""
-    # SPEC v5.5 §2: orc is a zone and there is no promotion step; base moves only at the publish (G8).
+    # SPEC v5.5 §2, §8-§10: orc is a zone, there is no promotion step, and base moves only at the publish (G8).
     if land_v55(t):
         return ("\n\nOn a team that lands with codeteam-land (branch flow v5.5, `docs/design/SPEC-branch-flow-v5.5.md`): "
                 f"`{t.base}` holds proven code and moves only when the landing script publishes a squash (G8); "
@@ -1285,13 +1285,13 @@ def landing_note(t):
 
 
 def branch_rows(t, lane_branch="Lane branches"):
-    # SPEC v5.5 §2: no landing branch; each zone, orc included, has its zone/<zone> bookmark.
+    # SPEC v5.5 §2, §5 step 3, §7 step 1: no landing branch; each zone, orc included, has its zone/<zone> bookmark.
     if landing(t) and land_v55(t):
         return (f"| `{t.base}` | Proven code; moved only by the landing script's publish (G8). |\n"
                 f"| `{t.integration}` | Where one approved squash at a time is landed and tested (G6-G7); only the "
                 "landing script moves it. |\n"
                 "| `zone/<zone>` | One per zone, orc included: the zone's work since "
-                f"`{t.base}`; moved by `join` and `squash`. |\n"
+                f"`{t.base}`; moved by `join` and `squash`, and onto the new `{t.base}` after each publish. |\n"
                 "| Request folder | One request: a sparse jj folder cut from its zone's newest commit, joined with "
                 "`join`. |")
     if landing(t):
@@ -1330,7 +1330,7 @@ LAND_ORC_BULLETS = (
     "- A zone that needs another zone's change asks you; you send it to the owning zone as a work order. When "
     "Stage 7 promotes it, the waiting zone is told and pulls it. No zone ever takes another's unfinished work.")
 
-# SPEC v5.5 §2: each zone's squash goes up through Kong and Nagatha; nobody queues or holds landings.
+# SPEC v5.5 §2, §7-§8: each zone's squash goes up through Kong and Nagatha; no command queues or holds landings.
 LAND_ORC_BULLETS_V55 = (
     "- Work lands one zone squash at a time (v5.5). Each zone joins its requests, runs its zone integration tests "
     "(`{land} zit <zone>`) and makes one squash (`{land} squash <zone>`), which goes to Kong. Kong approves it (G5); "
