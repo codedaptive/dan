@@ -1,4 +1,4 @@
-"""Validation targets and promotion behavior under v5.5 and with it switched off."""
+"""Under [land] v55 validation targets the base tip and promotion is refused; with v55 off, both still reach Stage 7."""
 import importlib.machinery
 import importlib.util
 import subprocess
