@@ -841,6 +841,26 @@ def _is_py_test(name):
     return name.endswith(".py") and (name.startswith("test_") or name.endswith("_test.py"))
 
 
+# The repo's unit and integration test folders and the group each belongs to: the defaults of a manifest's [land]
+# unit_tests and integration_tests, which no team overrides. The landing tool's Stage 2 (bin/codeteam-land
+# repo_test_steps) runs every .py and .sh file directly inside one, a .py that is not a pytest file by name as a plain
+# script, tests/unit in its unit step and tests/integration in its integration step. test-one runs them the same way,
+# so a lane's receipt covers what Stage 2 will run (Orc-Codeteam-jj #4048, D378: codeteam's land-*.py scripts were
+# skipped as "not a test by name", and the lane's record said PASS with none of them run).
+REPO_TEST_FOLDERS = {"tests/unit": "unit", "tests/integration": "integration"}
+REPO_TEST_NOT_SCRIPTS = ("conftest.py", "__init__.py")
+
+
+def _repo_script_kind(name):
+    """How a file directly inside a repo test folder runs, as Stage 2 runs it: "sh" (bash), "script" (python3 FILE),
+    or None (a pytest file, which pytest runs, or conftest.py, __init__.py and other files, which do not run)."""
+    if name.endswith(".sh"):
+        return "sh"
+    if name.endswith(".py") and not _is_py_test(name) and name not in REPO_TEST_NOT_SCRIPTS:
+        return "script"
+    return None
+
+
 def _has_py_tests(folder):
     for _, dirs, files in os.walk(folder):
         dirs[:] = [d for d in dirs if not d.startswith(".") and d not in TEST_ONE_SKIP_DIRS]
@@ -849,13 +869,27 @@ def _has_py_tests(folder):
     return False
 
 
-def _test_one_plan(path, rel, owned):
-    """The runs for one path as [(kind, rel)], kind "py" or "sh", plus the skipped run.sh paths.
+def _test_one_plan(path, rel, owned, group="unit"):
+    """The runs for one path as [(kind, rel)], kind "py" (pytest), "script" (python3 FILE) or "sh" (bash), plus the
+    skipped paths as [(rel, why)], why "run.sh" or the group a repo test folder's script belongs to.
     owned: the path came from CODETEAM_OWNS, where a FILE runs only if it is a test by name
-    (a Python test file, or a .sh in a folder named tests); given directly as DIR, any .py or
-    .sh file runs. A file named run.sh is never run: by convention it is a manual runner for
-    the folder's other tests (codeteam's tests/run.sh is slow and makes worktrees)."""
+    (a Python test file, or a .sh in a folder named tests) or a script in a repo test folder;
+    given directly as DIR, any .py or .sh file runs. A repo test folder (REPO_TEST_FOLDERS), or a
+    folder holding one, also runs each script directly inside it as Stage 2 does, but only in that
+    folder's group; an owned script outside its group is skipped too, while one given as DIR runs.
+    A file named run.sh is never run: by convention it is a manual runner for the folder's other
+    tests (codeteam's tests/run.sh is slow and makes worktrees)."""
     runs, skipped, shells = [], [], []
+    norm = os.path.normpath(rel)
+
+    def script(rel_file, kind, folder_group, gate):
+        if gate and folder_group != group:
+            skipped.append((rel_file, folder_group))
+        elif kind == "sh":
+            shells.append(rel_file)
+        else:
+            runs.append((kind, rel_file))
+
     if path.is_dir():
         if _has_py_tests(path):
             runs.append(("py", rel))
@@ -864,14 +898,28 @@ def _test_one_plan(path, rel, owned):
             for sh in sorted(shdir.glob("*.sh")):
                 if sh.is_file():
                     shells.append(str(Path(rel) / sh.relative_to(path)))
+        for folder, folder_group in REPO_TEST_FOLDERS.items():
+            if folder != norm and not folder.startswith(norm + "/"):
+                continue
+            inside = path / os.path.relpath(folder, norm)
+            if not inside.is_dir():
+                continue
+            for f in sorted(inside.iterdir()):
+                kind = _repo_script_kind(f.name) if f.is_file() else None
+                if kind:
+                    script(str(Path(rel) / f.relative_to(path)), kind, folder_group, gate=True)
     elif path.is_file():
-        if path.suffix == ".py" and (not owned or _is_py_test(path.name)):
+        folder_group = REPO_TEST_FOLDERS.get(os.path.dirname(norm))
+        kind = _repo_script_kind(path.name) if folder_group else None
+        if kind:
+            script(rel, kind, folder_group, gate=owned)
+        elif path.suffix == ".py" and (not owned or _is_py_test(path.name)):
             runs.append(("py", rel))
         elif path.suffix == ".sh" and (not owned or path.parent.name == "tests"):
             shells.append(rel)
     for sh in shells:
         if Path(sh).name == "run.sh":
-            skipped.append(sh)
+            skipped.append((sh, "run.sh"))
         else:
             runs.append(("sh", sh))
     return runs, skipped
@@ -884,13 +932,19 @@ def cmd_test_one(args):
     (dot folders, __pycache__, node_modules, cargo-target and .build are not searched;
     pytest's exit 5, no tests collected, is not a failure), then each *.sh, sorted, in the
     folder itself when it is named tests, else in <folder>/tests/, each as `bash <file>`.
-    A .py file runs under pytest, a .sh file under bash. A file named run.sh is never run:
+    tests/unit and tests/integration (REPO_TEST_FOLDERS), as a folder or inside one, also run
+    each script directly in them as Stage 2 does: a .py that is not a pytest file by name as
+    `python3 <file>`, a .sh under bash; tests/unit's only when the group (test_group) is unit,
+    tests/integration's only when it is integration, with one "skipped" line per folder left out.
+    A .py file runs under pytest, a .sh file under bash, a script in a repo test folder as above
+    whatever the group. A file named run.sh is never run:
     by convention it is a manual runner for the folder's other tests (codeteam's
     tests/run.sh is slow and makes worktrees).
     A missing path, or one with no tests, prints "no tests" and exits 0.
     A DIR that resolves to the repo root (., ./, zone/.., the root's absolute path) means
     the lane's owned paths: each colon-separated entry of CODETEAM_OWNS, glob-expanded from
-    the root; an owned file runs only if it is a test by name. With CODETEAM_OWNS empty or
+    the root; an owned file runs only if it is a test by name or a script in a repo test
+    folder of this run's group, and each run happens once. With CODETEAM_OWNS empty or
     unset, the root is refused (exit 2) rather than passing with no tests or running the
     whole repo.
     Python is ZONE_PYTHON, default /opt/homebrew/bin/python3. Children drop CODETEAM_* and
@@ -915,13 +969,22 @@ def cmd_test_one(args):
         paths = [(m, True) for e in owns for m in sorted(glob.glob(e, root_dir=root))]
     else:
         paths = [(target, False)]
-    runs, skipped = [], []
+    runs, skipped, group = [], [], test_group()
     for rel, owned in paths:
-        r, s = _test_one_plan(root / rel, rel, owned)
+        r, s = _test_one_plan(root / rel, rel, owned, group)
         runs += r
         skipped += s
-    for s in skipped:
-        print(f"skipped {s}: run.sh is a manual runner")
+    # An owns list may name a folder and files in it (tests/unit and tests/unit/land-*.py): each runs once.
+    runs, skipped = list(dict.fromkeys(runs)), list(dict.fromkeys(skipped))
+    other_group = {}
+    for s, why in skipped:
+        if why == "run.sh":
+            print(f"skipped {s}: run.sh is a manual runner")
+        else:
+            other_group.setdefault((os.path.dirname(os.path.normpath(s)), why), []).append(s)
+    for (folder, why), files in other_group.items():
+        print(f"skipped {len(files)} script(s) in {folder}: the {why} group's, and this run is {group}; "
+              f"run them with CODETEAM_TEST_GROUP={why}")
     py = os.environ.get("ZONE_PYTHON") or "/opt/homebrew/bin/python3"
     # Drop CODETEAM_* and HERDR_* except the keep list: an inherited CODETEAM_MANIFEST can make a hook test
     # act on a live team. Keep codeteam's location, the build queue's variables, landing and D281's test group;
@@ -934,7 +997,7 @@ def cmd_test_one(args):
     passed, failed = 0, []
     for kind, rel in runs:
         # -p no:cacheprovider: no .pytest_cache folder in the worktree.
-        cmd = [py, "-m", "pytest", "-q", "-p", "no:cacheprovider", rel] if kind == "py" else ["bash", rel]
+        cmd = {"py": [py, "-m", "pytest", "-q", "-p", "no:cacheprovider", rel], "script": [py, rel]}.get(kind, ["bash", rel])
         print(f"test-one: run {shlex.join(cmd)}", flush=True)
         rc = subprocess.run(cmd, cwd=root, env=env).returncode
         if kind == "py" and rc == 5:  # pytest collected nothing: no tests, not a failure
