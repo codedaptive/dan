@@ -671,3 +671,19 @@ worktree is still being warmed, and readers never take, test or release it for a
 Tests: `zone/tests/test_buildq_launch.py` (kickstart, queue guard, override and errors), `zone/tests/buildq-sched.sh`, `buildq-restart.sh`, `buildq-plist.sh`, `buildq-e2e.sh` (the runner),
 `zone-job.sh`, `zone-job-mk.sh` (the verbs and make targets), `slot-queue.sh`, `slot-record.sh` (codeteam-slot),
 `warm-lock-record.sh` (the warm lock record).
+
+## share/claude-hooks/agent-effort-guard.py: the bake-off exception (settled S-8)
+
+The hook runs as a PreToolUse hook on `Agent|Task`. It drops `model` and `effort` from every subagent start through
+`updatedInput`, allows the call, and logs each drop. The one exception is a `subagent_type` of exactly
+`bakeoff-worker` (`BAKEOFF_AGENT` in `share/claude-hooks/effort_guard_bakeoff.py`): its `model` passes through
+unchecked and its `effort` is still dropped. Every bakeoff-worker start writes one JSON row
+`{t, session, agent, description, model, action: "kept"}`, where `model` is the value given or `"no model given"`. A
+prefixed or look-alike name (such as `x:bakeoff-worker`) gets the normal drop.
+
+The log is `<CODETEAM_HOME>/scratchpad/usage/agent-effort-guard.log`; with `CODETEAM_HOME` unset it is
+`scratchpad/usage/agent-effort-guard.log` under the hook's own repo (`Path(__file__).resolve().parents[2]`). Missing
+folders are created and write errors are ignored. On the installed Claude Code (2.1.321) the Agent tool's `model`
+field accepts only `sonnet`, `opus`, `haiku` and `fable`.
+
+Test: `zone/tests/test_agent_effort_guard.py`.
