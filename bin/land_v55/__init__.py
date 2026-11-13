@@ -36,6 +36,8 @@ else is caught at the next landing and stops the queue.
 Bisect (§10.4). When the base's tip fails validation with tests no open finding holds and squashes published since
 the last pass went untested, bisect_blame searches them with validation runs logged to BISECT_FILE and names the zone
 the new findings go to.
+
+The session/ subfolder holds bin/codeteam's session functions, bound by bin/codeteam with its own bind, not by this one.
 """
 import importlib.util
 from pathlib import Path

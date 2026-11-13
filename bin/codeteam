@@ -63,6 +63,7 @@ import argparse
 import collections
 import contextlib
 import fnmatch
+import importlib.util
 import json
 import os
 import re
@@ -124,7 +125,7 @@ TOOL = TOOL_DIR / "bin" / "codeteam"
 ROLES_DIR = TOOL_DIR / "roles"
 MCP_FILE = TOOL_DIR / "mcp.json"     # MCP servers every session gets
 # Environment every team's sessions get unless the manifest's [env] says otherwise (Bob, 2026-10-29: "an ALL
-# team repair"); under [land] v55 the manifest's JJ_CONFIG is dropped (see session_env).
+# team repair"); under [land] v55 the manifest's JJ_CONFIG is dropped (see bin/land_v55/session/session_env.py).
 # CLAUDE_CODE_FORK_SUBAGENT=0: a subagent's own Agent calls run in the foreground, so a lead is never stranded
 # waiting on a background child (moot, 10-28; codegraph's leads got 160 async children without it).
 SESSION_ENV_DEFAULTS = {"CLAUDE_CODE_FORK_SUBAGENT": "0",
@@ -4262,46 +4263,12 @@ def land_v55(t) -> bool:
     return (t.m.get("land") or {}).get("v55") is True
 
 
-def session_path_head(t) -> list[str]:
-    """The folders a session's PATH starts with. Under v5.5 the jj wrapper comes first, so every `jj` a
-    session runs goes through it and gets the team's config (SPEC v5.5 §11)."""
-    head = [f"{TOOL_DIR}/bin"]
-    return [f"{TOOL_DIR}/share/jj-wrapper", *head] if land_v55(t) else head
-
-
-def session_env(t) -> dict[str, str]:
-    """The environment a session exports: SESSION_ENV_DEFAULTS overridden by the manifest's [env], values
-    unexpanded (the caller expands). Under v5.5 JJ_CONFIG is dropped: the wrapper sets it and no session
-    does (R-28 item 4)."""
-    env = {**SESSION_ENV_DEFAULTS, **t.env}
-    if land_v55(t):
-        env.pop("JJ_CONFIG", None)
-    return env
-
-
-def ensure_jj_config(t) -> None:
-    """Under v5.5, has codeteam-land write the team's jj config before a session starts, so the wrapper finds
-    it; codeteam-land owns where it lives and what it holds. Raises RuntimeError naming the command when the
-    run fails, times out or exits non-zero. Off, it runs nothing."""
-    if not land_v55(t):
-        return
-    argv = [str(TOOL_DIR / "bin" / "codeteam-land"), str(t.manifest), "jj-config"]
-    try:
-        r = subprocess.run(argv, capture_output=True, text=True, timeout=120)
-    except (OSError, subprocess.TimeoutExpired) as e:
-        raise RuntimeError(f"{' '.join(argv)} failed: {e}") from e
-    if r.returncode != 0:
-        last = (r.stderr or "").strip().splitlines()[-1:] or [f"exit {r.returncode}"]
-        raise RuntimeError(f"{' '.join(argv)} failed: {last[0]}")
-
-
-def land_template(t, folder: Path, stem: str) -> Path | None:
-    """The landing role template for `stem` in `folder`: `<stem>-v55.md` under v5.5 when it exists, else
-    `<stem>-land.md` when it exists; None when the team does not land or neither exists (the caller falls back)."""
-    if not landing(t):
-        return None
-    names = [f"{stem}-v55.md", f"{stem}-land.md"] if land_v55(t) else [f"{stem}-land.md"]
-    return next((folder / n for n in names if (folder / n).exists()), None)
+# bin/codeteam's [land] v55 session functions (session_path_head, session_env, ensure_jj_config, land_template)
+# live in bin/land_v55/session/, one function per file under the small-files charter; bound here into globals.
+_session_spec = importlib.util.spec_from_file_location("land_v55_session", TOOL_DIR / "bin" / "land_v55" / "session" / "__init__.py")
+_session = importlib.util.module_from_spec(_session_spec)
+_session_spec.loader.exec_module(_session)
+globals().update(_session.bind(globals()))
 
 
 def branch_leftovers(t, team):
