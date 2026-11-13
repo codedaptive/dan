@@ -5,6 +5,7 @@ comment change inside a Rust doc test lands normally. A throwaway repo with one 
 gate.log, as tests/integration/land-docs.py does."""
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -110,5 +111,9 @@ row = next((x for x in landed() if x["wos"] == ["doctest"]), {})
 t("it lands", bool(row), q.stdout + q.stderr)
 t("the comment-only landing before it triggers no recheck", not row.get("recheck"), row)
 
-print(f"\n{'all passed' if not fails else f'{fails} FAILED'}  ({W})")
+if fails:
+    print(f"\n{fails} FAILED  ({W} kept for a look)")
+else:
+    shutil.rmtree(W, ignore_errors=True)     # its own throwaway folder (codeteam-jj #4177, D419)
+    print("\nall passed")
 raise SystemExit(1 if fails else 0)

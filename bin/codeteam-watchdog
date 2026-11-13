@@ -8,6 +8,7 @@ to Bob once per episode (a herdr notice), and a missing loop is started again (c
 import json
 import os
 import plistlib
+import re
 import shlex
 import signal
 import subprocess
@@ -37,6 +38,17 @@ BUILD_DIRS = ("target", "cargo-target", ".build", "DerivedData")
 # cleared only below the deck's 50 GiB red line, not at DISK_MIN_GB.
 LAND_DISK_MIN_GB = 50 * 2 ** 30 / 1e9
 LAND_STAGES = {"Stage 5": "itest", "Stage 6": "validate"}
+# Disk emergency (Bob, 2026-11-13, creator #4178: a standing permission, and the only exception to rule 1 it makes).
+# Below EMERGENCY_GB free, without asking: Time Machine's local snapshots are deleted (each holds every file deleted
+# since it was taken; on 11-13 the disk filled under the 09:00, 11:00 and 12:00 ones), the moot compile cache's
+# generations other than the newest go, and sccache's oldest entries beyond its cap go. All of it is rebuildable and
+# nobody's work; nothing else is touched. Each time something goes, one line to Bob on General.
+EMERGENCY_GB = 20
+COMPILE_CACHE = Path.home() / "Library" / "Developer" / "moot-compilation-cache" / "builtin"
+SCCACHE_DIR = Path.home() / "Library" / "Caches" / "Mozilla.sccache"
+SCCACHE_CONFIG = Path.home() / "Library" / "Application Support" / "Mozilla.sccache" / "config"
+SNAPSHOT_DATE = re.compile(r"\d{4}-\d{2}-\d{2}-\d{6}")
+GENERATION = re.compile(r"v(\d+)\.(\d+)")
 LABEL = "com.bob.codeteam-watchdog"
 LAUNCH_AGENTS = Path.home() / "Library" / "LaunchAgents"
 
@@ -318,6 +330,132 @@ def sweep_disk(teams=None, q=None, min_gb=None, idle_s=None, free=None, land_min
     return done
 
 
+def snapshot_dates(run=subprocess.run):
+    """The dates of Time Machine's local snapshots (tmutil listlocalsnapshotdates), oldest first."""
+    r = run(["tmutil", "listlocalsnapshotdates", "/"], capture_output=True, text=True)
+    return sorted(x.strip() for x in (r.stdout or "").splitlines() if SNAPSHOT_DATE.fullmatch(x.strip()))
+
+
+def old_generations(cache=None):
+    """The compile cache's generation folders (v<major>.<minor>) other than the newest by version. Files (its lock,
+    v1.validation) and folders by any other name are never returned."""
+    root = Path(cache or COMPILE_CACHE)
+    found = []
+    for p in root.iterdir() if root.is_dir() else ():
+        m = GENERATION.fullmatch(p.name)
+        if m and p.is_dir() and not p.is_symlink():
+            found.append(((int(m[1]), int(m[2])), p))
+    return [p for _, p in sorted(found)[:-1]]
+
+
+def size_bytes(text):
+    """An sccache size ("80G", "512M", "1T" or plain bytes) in bytes; sccache's K, M, G and T are binary."""
+    m = re.fullmatch(r"\s*(\d+)\s*([KMGT]?)\s*", str(text or ""))
+    return int(m[1]) * 1024 ** " KMGT".index(m[2] or " ") if m else None
+
+
+def sccache_cap(teams=None, devlop=None, config=None):
+    """sccache's cap in bytes: the smallest SCCACHE_CACHE_SIZE a team's [env] sets (Bob, 2026-11-11: 80G for the one
+    machine-wide cache; the server takes it from the environment of the build that starts it), else the config
+    file's [cache.disk] size; None when neither says."""
+    sizes = []
+    for m in manifests(teams, devlop):
+        try:
+            env = tomllib.loads(m.read_text()).get("env") or {}
+        except (OSError, ValueError):
+            continue
+        n = size_bytes(env.get("SCCACHE_CACHE_SIZE"))
+        if n:
+            sizes.append(n)
+    if sizes:
+        return min(sizes)
+    try:
+        return int(tomllib.loads(Path(config or SCCACHE_CONFIG).read_text())["cache"]["disk"]["size"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def trim_sccache(cap, cache=None):
+    """Removes sccache's files, oldest modification first, until its folder holds no more than cap bytes. Returns
+    (files removed, bytes freed)."""
+    files, total = [], 0
+    for folder, _, names in os.walk(cache or SCCACHE_DIR):
+        for name in names:
+            path = os.path.join(folder, name)
+            try:
+                st = os.lstat(path)
+            except OSError:
+                continue
+            files.append((st.st_mtime, st.st_size, path))
+            total += st.st_size
+    removed = freed = 0
+    for _, size, path in sorted(files):
+        if total - freed <= cap:
+            break
+        try:
+            os.unlink(path)
+        except OSError:
+            continue
+        removed += 1
+        freed += size
+    return removed, freed
+
+
+def tell_bob(text):
+    """One line to Bob on codeteam's General: kept in its log and shown as a herdr notice, costing no session a turn
+    (codeteam2 say to the user)."""
+    subprocess.run([str(HERE.parent / "v2" / "bin" / "codeteam2"), "say", str(TEAMS / "codeteam.toml"), "general",
+                    "Orc-Codeteam", "NOTE", "Bob", text], capture_output=True, text=True, timeout=60)
+
+
+def disk_emergency(free=None, run=subprocess.run, cache=None, sccache=None, cap=None, trash=None,
+                   spawn=subprocess.Popen, say=None, teams=None, devlop=None):
+    """Below EMERGENCY_GB free (Bob's standing permission, creator #4178): deletes Time Machine's local snapshots,
+    moves the compile cache's old generations to a trash folder beside the cache and removes them in the background,
+    and trims sccache to its cap. Tells Bob in one line when anything went. Returns the lines it logged."""
+    have = (free or free_gb)()
+    if have >= EMERGENCY_GB:
+        return []
+    done, failed = [], []
+    for date in snapshot_dates(run):
+        r = run(["tmutil", "deletelocalsnapshots", date], capture_output=True, text=True)
+        if r.returncode:
+            failed.append(f"Time Machine snapshot {date} not deleted: {(r.stderr or r.stdout or '').strip()[:200]}")
+        else:
+            done.append(f"deleted Time Machine local snapshot {date}")
+    old = old_generations(cache)
+    if old:
+        trash_dir = Path(trash or Path(cache or COMPILE_CACHE).parent.parent / ".codeteam-trash")
+        trash_dir.mkdir(exist_ok=True)
+        moved = []
+        for p in old:
+            try:
+                p.rename(trash_dir / f"{time.strftime('%Y%m%d-%H%M%S')}-{p.name}")
+            except OSError as e:
+                failed.append(f"compile cache {p.name} not removed: {e}")
+                continue
+            moved.append(p.name)
+        if moved:
+            spawn(["sh", "-c", f"rm -rf {shlex.quote(str(trash_dir))}/*"], stdout=subprocess.DEVNULL,
+                  stderr=subprocess.DEVNULL, start_new_session=True)
+            done.append(f"removing compile cache generation {', '.join(moved)} (the newest stays)")
+    cap = sccache_cap(teams, devlop) if cap is None else cap
+    if cap:
+        n, freed = trim_sccache(cap, sccache)
+        if n:
+            done.append(f"removed sccache's {n} oldest files ({freed / 1e9:.1f} GB) beyond its {cap / 2 ** 30:.0f} GiB "
+                        "cap")
+    stamp = time.strftime('%Y-%m-%d %H:%M:%S')
+    for line in done + failed:
+        print(f"{stamp} disk emergency ({have:.0f} GB free): {line}", flush=True)
+    if done:
+        (say or tell_bob)(f"watchdog, {have:.0f} GB free (below {EMERGENCY_GB}; your standing permission, creator "
+                          f"#4178): {'; '.join(done + failed)}.")
+    elif failed:
+        notify("codeteam watchdog: disk emergency", "; ".join(failed)[:300])
+    return done + failed
+
+
 def runner_problems(stem: str, run=subprocess.run, uid: int | None = None) -> list[str]:
     uid = os.getuid() if uid is None else uid
     problems = []
@@ -332,10 +470,12 @@ def runner_problems(stem: str, run=subprocess.run, uid: int | None = None) -> li
 
 
 def check():
-    """One pass: the build queue sweep, the disk floor, then each team's loop and landing runners. Each part runs even
-    when one before it fails, and the failure is logged when the log can be written: on a full disk the state file
-    cannot be written, and the pass used to stop there, before the floor (Orc-Moot #4108, D403)."""
-    for name, part in (("sweep_queue", sweep_queue), ("sweep_disk", sweep_disk), ("check_teams", check_teams)):
+    """One pass: the build queue sweep, the disk emergency (D420), the disk floor, then each team's loop and landing
+    runners. Each part runs even when one before it fails, and the failure is logged when the log can be written: on
+    a full disk the state file cannot be written, and the pass used to stop there, before the floor (Orc-Moot #4108,
+    D403)."""
+    for name, part in (("sweep_queue", sweep_queue), ("disk_emergency", disk_emergency), ("sweep_disk", sweep_disk),
+                       ("check_teams", check_teams)):
         try:
             part()
         except Exception as e:
