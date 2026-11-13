@@ -96,6 +96,9 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 3. **G7, integration tests.** Nagatha runs the integration tests for the changed functions only. No slow tests. Nothing else lands meanwhile.
    - Fail: integration goes back to origin (`jj bookmark set integration -r <origin> --allow-backwards`); the squash goes back to the zone with the same change ID and the failures.
 4. **G8, publish.** Pass: move origin to integration (`jj bookmark move <origin> --from <expected> --to integration`). The move is refused if origin is not where the script last saw it; then integration goes back to origin and the squash lands again from step 1.
+5. **A comment-only squash skips G7** (Bob, 2026-11-13). The script decides this from the files, never from a flag. For each file the squash changes, it strips the comments from the squash's parent and from the squash, by the file's language, and compares what is left. A file in a language the script has no rule for is compared whole. If every file is identical after stripping, the squash is comment-only: after G6 it goes to G8 without step 3. A squash that changes only docs (`.md`) files is comment-only too, as in v5.4's docs-only landing.
+   - These count as code, not comment, so a change to them means a normal landing: Rust `///` and `//!` doc comments that contain code blocks (doc tests), Python docstrings, and Swift `///` doc comments with compiled snippets.
+   - Kong's approval (G5) is still needed. The landing record says `comment-only: no build, no tests`. G9 tests the new origin commit like any other (Stage 7), so nothing escapes the full drive.
 
 ## 9. Stage 6: After a publish
 
@@ -143,7 +146,7 @@ Every build output folder (`.build`, `target`, `cargo-target`, `DerivedData`, `n
 | G4 | ZITs | zone coordinator | ZWT | same lead resumed |
 | G5 | Approval | Kong | squash, read-only | back to the zone |
 | G6 | Landing | landing script | integration | back to the zone |
-| G7 | Integration tests | Nagatha | integration | integration back to origin; squash back to the zone |
+| G7 | Integration tests; none for a comment-only squash (§8 step 5) | Nagatha | integration | integration back to origin; squash back to the zone |
 | G8 | Publish | landing script | origin | integration back to origin; land again |
 | G9 | Full build and test | alphaLLM | its clone | fix forward |
 
