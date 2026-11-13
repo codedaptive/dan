@@ -10,10 +10,11 @@
 # 7. A recorded FAIL answers a --cached run only for the command it ran: the same code with a corrected
 #    command runs (Orc-Codeteam-jj #4069, D386), and the same command is still answered.
 # Cases 1 and 7 are integration group only (D281): outside it they print a skip line instead
-# (CODETEAM_TEST_GROUP=integration runs them).
+# (CODETEAM_TEST_GROUP=integration or GROUP=integration runs them).
 set -u
-# The group is read before the unset in zone-tool's order: the unset keeps it out of the children cases 1-6
-# test, and the outer value still picks which cases run.
+# The group is read before the unset, in zone-tool's order (CODETEAM_TEST_GROUP, else GROUP, else unit): the unset
+# keeps the outer value out of all seven cases (cases 1 and 2 then set their own), and the outer value still picks
+# which cases run.
 test_group="${CODETEAM_TEST_GROUP:-${GROUP:-unit}}"
 unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES DIR MAKEFILES CODETEAM_ZONE CODETEAM_OWNS \
       ZONE ZONE_ROOT ZONE_TOOL ZONE_TEST ZONE_TEST_FLAGS CODETEAM_BUILDQ_TICKET CODETEAM_SLOT_HELD \
