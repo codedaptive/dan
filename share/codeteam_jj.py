@@ -678,7 +678,10 @@ def _revset_string(value):
 
 
 def config_text(*, user_name, user_email, base_bookmark, auto_track=()) -> str:
-    """Return the team's jj config text; the base bookmark is the one branch head kept immutable besides trunk and tags.
+    """Return the team's jj config text.
+
+    The base bookmark is the one bookmark, besides trunk and tags, made an immutable head. An empty base_bookmark
+    raises ValueError.
 
     The [ui] editor line makes describe or commit without -m fail with a codeteam message instead of opening an editor.
     """
@@ -693,7 +696,8 @@ def config_text(*, user_name, user_email, base_bookmark, auto_track=()) -> str:
     # jj 0.47.1 refuses a bare false; jj splits it with shell quoting (checked on real jj 0.47.1).
     lines += ["", "[ui]", "editor = \"sh -c 'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1'\""]
     # jj 0.47.1's default immutable_heads() includes untracked_remote_bookmarks(), so a plain git push of a zone or
-    # integration bookmark would freeze its commits; this keeps only trunk, tags and the base bookmark immutable.
+    # integration bookmark would freeze its commits; the alias makes only trunk, tags and the base bookmark immutable
+    # heads (their ancestors are immutable too).
     # bookmarks(exact:...) because bookmarks("x") is a glob in 0.47.1, and a bare name errors while the bookmark
     # does not exist yet, which would fail the alias; bookmarks(exact:) of a missing name is empty.
     alias = "present(trunk()) | tags() | bookmarks(exact:" + _revset_string(base_bookmark) + ")"

@@ -143,7 +143,8 @@ importing it runs no command.
   its git worktree. In a sparse folder `git status` lists every file outside the sparse paths as deleted (` D`), so
   those lines are not unsaved work.
 - `config_text(*, user_name, user_email, base_bookmark, auto_track=()) -> str`: the text of the team's jj config,
-  as `write_config` writes it (below). Reads no file and starts no process.
+  as `write_config` writes it (below). Reads no file and starts no process. An empty `base_bookmark` raises
+  `ValueError`.
 - `write_config(path, *, user_name, user_email, base_bookmark, auto_track=()) -> bool`: writes the team's jj
   config at `path`, the text `config_text` returns for the same arguments: `[user]` with `name` and `email`;
   `[snapshot]` with `auto-update-stale = true`, and `auto-track` (the globs joined as `glob:"<glob>" | ...`) only
@@ -156,8 +157,8 @@ importing it runs no command.
   then for TOML; `[merge-tools.union]`, a union merge through `sh` and `git merge-file --union`. The alias is
   there because jj 0.47.1's default `immutable_heads()` also holds `untracked_remote_bookmarks()`, so a plain git
   push of the zone and integration bookmarks (the hourly backup) made their commits immutable; the team's config
-  keeps only trunk, tags and the team's base bookmark immutable. It uses `exact:` because a plain `bookmarks("x")`
-  pattern is a glob in jj 0.47.1. `base_bookmark` is required (no default); an empty one raises `ValueError`.
+  makes only trunk, tags and the team's base bookmark immutable heads (their ancestors are immutable too). It uses
+  `exact:` because a plain `bookmarks("x")` pattern is a glob in jj 0.47.1. `base_bookmark` is required (no default); an empty one raises `ValueError`.
   Returns False when the file already holds the same text (nothing written), True when it wrote. It writes a
   temporary file beside `path` and renames it over `path`, so a reader sees the old file or the new one; a file it
   writes has mode 0600. Runs no jj command.
