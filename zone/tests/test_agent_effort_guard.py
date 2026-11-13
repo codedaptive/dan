@@ -1,9 +1,11 @@
+import importlib.util
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -62,7 +64,7 @@ def assert_updated(result, expected):
     assert hook_output["updatedInput"] == expected
 
 
-def assert_kept_row(path, model):
+def assert_kept_row(path, model, effort, effort_action):
     rows = read_rows(path)
     assert len(rows) == 1
     row = rows[0]
@@ -73,6 +75,8 @@ def assert_kept_row(path, model):
         "description": "A task description",
         "model": model,
         "action": "kept",
+        "effort": effort,
+        "effort_action": effort_action,
     }
 
 
@@ -85,40 +89,113 @@ def dropped_row(tmp_path):
     return read_rows(tmp_path / "ct" / LOG_SUFFIX)
 
 
-def test_bakeoff_model_and_effort_keeps_model(tmp_path):
+def test_bakeoff_model_and_effort_are_kept(tmp_path):
     result = run_hook(tmp_path, payload("bakeoff-worker", model="fable", effort="high"))
+    assert result.returncode == 0
+    assert result.stdout == ""
+    assert_kept_row(tmp_path / "ct" / LOG_SUFFIX, "fable", "high", "kept")
+
+
+@pytest.mark.parametrize("effort", ["medium", "high", "xhigh"])
+def test_bakeoff_allowed_effort_is_kept(tmp_path, effort):
+    result = run_hook(tmp_path, payload("bakeoff-worker", model="fable", effort=effort))
+    assert result.returncode == 0
+    assert result.stdout == ""
+    assert_kept_row(tmp_path / "ct" / LOG_SUFFIX, "fable", effort, "kept")
+
+
+@pytest.mark.parametrize("effort", ["low", "max", "High"])
+def test_bakeoff_other_effort_is_dropped(tmp_path, effort):
+    result = run_hook(tmp_path, payload("bakeoff-worker", model="fable", effort=effort))
     assert_updated(result, {
         "subagent_type": "bakeoff-worker", "description": "A task description",
         "prompt": "Do the task", "model": "fable",
     })
-    assert_kept_row(tmp_path / "ct" / LOG_SUFFIX, "fable")
+    assert_kept_row(tmp_path / "ct" / LOG_SUFFIX, "fable", effort, "dropped")
+
+
+@pytest.fixture
+def effort_guard(monkeypatch):
+    monkeypatch.syspath_prepend(str(HOOK.parent))
+    spec = importlib.util.spec_from_file_location("agent_effort_guard", HOOK)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_bakeoff_dropped_effort_without_model_reason(effort_guard, monkeypatch, capsys):
+    rows = []
+    monkeypatch.setattr(effort_guard, "append_row", rows.append)
+    data = payload("bakeoff-worker", effort="low")
+    effort_guard.start_bakeoff(data["tool_input"], data["session_id"], "fixed-time")
+    result = SimpleNamespace(returncode=0, stdout=capsys.readouterr().out)
+    assert_updated(result, {
+        "subagent_type": "bakeoff-worker", "description": "A task description",
+        "prompt": "Do the task",
+    })
+    assert json.loads(result.stdout)["hookSpecificOutput"]["permissionDecisionReason"] == (
+        "bakeoff-worker started with no model given; the effort 'low' was dropped, "
+        "as a bake-off may set only medium, high or xhigh"
+    )
+    assert rows == [{
+        "t": "fixed-time", "session": "session-123", "agent": "bakeoff-worker",
+        "description": "A task description", "model": "no model given", "action": "kept",
+        "effort": "low", "effort_action": "dropped",
+    }]
+
+
+def test_bakeoff_dropped_effort_with_model_reason(effort_guard, monkeypatch, capsys):
+    rows = []
+    monkeypatch.setattr(effort_guard, "append_row", rows.append)
+    data = payload("bakeoff-worker", model="fable", effort="low")
+    effort_guard.start_bakeoff(data["tool_input"], data["session_id"], "fixed-time")
+    result = SimpleNamespace(returncode=0, stdout=capsys.readouterr().out)
+    assert_updated(result, {
+        "subagent_type": "bakeoff-worker", "description": "A task description",
+        "prompt": "Do the task", "model": "fable",
+    })
+    assert json.loads(result.stdout)["hookSpecificOutput"]["permissionDecisionReason"] == (
+        "bakeoff-worker started with model 'fable'; the effort 'low' was dropped, "
+        "as a bake-off may set only medium, high or xhigh"
+    )
+    assert rows == [{
+        "t": "fixed-time", "session": "session-123", "agent": "bakeoff-worker",
+        "description": "A task description", "model": "fable", "action": "kept",
+        "effort": "low", "effort_action": "dropped",
+    }]
+
+
+def test_bakeoff_empty_effort_passes_unchanged(tmp_path):
+    result = run_hook(tmp_path, payload("bakeoff-worker", model="fable", effort=""))
+    assert result.returncode == 0
+    assert result.stdout == ""
+    assert_kept_row(tmp_path / "ct" / LOG_SUFFIX, "fable", "no effort given", "none")
 
 
 def test_bakeoff_model_without_effort_passes_unchanged(tmp_path):
     result = run_hook(tmp_path, payload("bakeoff-worker", model="fable"))
     assert result.returncode == 0
     assert result.stdout == ""
-    assert_kept_row(tmp_path / "ct" / LOG_SUFFIX, "fable")
+    assert_kept_row(tmp_path / "ct" / LOG_SUFFIX, "fable", "no effort given", "none")
 
 
 def test_bakeoff_without_model_or_effort_is_logged(tmp_path):
     result = run_hook(tmp_path, payload("bakeoff-worker"))
     assert result.returncode == 0
     assert result.stdout == ""
-    assert_kept_row(tmp_path / "ct" / LOG_SUFFIX, "no model given")
+    assert_kept_row(tmp_path / "ct" / LOG_SUFFIX, "no model given", "no effort given", "none")
 
 
-def test_bakeoff_effort_only_does_not_add_model(tmp_path):
+def test_bakeoff_effort_only_is_kept_without_adding_model(tmp_path):
     result = run_hook(tmp_path, payload("bakeoff-worker", effort="high"))
-    assert_updated(result, {
-        "subagent_type": "bakeoff-worker", "description": "A task description",
-        "prompt": "Do the task",
-    })
-    assert_kept_row(tmp_path / "ct" / LOG_SUFFIX, "no model given")
+    assert result.returncode == 0
+    assert result.stdout == ""
+    assert_kept_row(tmp_path / "ct" / LOG_SUFFIX, "no model given", "high", "kept")
 
 
-def test_other_agent_drops_model_and_effort(tmp_path):
-    result = run_hook(tmp_path, payload("port-coder-1", model="fable", effort="high"))
+@pytest.mark.parametrize("effort", ["medium", "high", "xhigh"])
+def test_other_agent_drops_model_and_effort(tmp_path, effort):
+    result = run_hook(tmp_path, payload("port-coder-1", model="fable", effort=effort))
     assert_updated(result, {
         "subagent_type": "port-coder-1", "description": "A task description",
         "prompt": "Do the task",
@@ -126,7 +203,7 @@ def test_other_agent_drops_model_and_effort(tmp_path):
     rows = dropped_row(tmp_path)
     assert len(rows) == 1
     assert rows[0]["agent"] == "port-coder-1"
-    assert rows[0]["set"] == {"model": "fable", "effort": "high"}
+    assert rows[0]["set"] == {"model": "fable", "effort": effort}
     assert rows[0]["action"] == "dropped"
 
 
@@ -154,7 +231,7 @@ def test_other_agent_without_fields_is_silent(tmp_path):
 def test_log_uses_codeteam_home_and_creates_folders(tmp_path):
     result = run_hook(tmp_path, payload("bakeoff-worker", model="fable"))
     assert result.returncode == 0
-    assert_kept_row(tmp_path / "ct" / LOG_SUFFIX, "fable")
+    assert_kept_row(tmp_path / "ct" / LOG_SUFFIX, "fable", "no effort given", "none")
     assert not list((tmp_path / "home").rglob("agent-effort-guard.log"))
 
 
@@ -166,7 +243,7 @@ def test_unset_codeteam_home_logs_in_hook_repo(tmp_path):
         hook=copied_hooks / HOOK.name, codeteam_home=False,
     )
     assert result.returncode == 0
-    assert_kept_row(tmp_path / "repo" / LOG_SUFFIX, "fable")
+    assert_kept_row(tmp_path / "repo" / LOG_SUFFIX, "fable", "no effort given", "none")
     assert not list((tmp_path / "home").rglob("agent-effort-guard.log"))
 
 
@@ -192,15 +269,13 @@ def test_bakeoff_empty_model_is_logged_as_missing(tmp_path):
     result = run_hook(tmp_path, payload("bakeoff-worker", model=""))
     assert result.returncode == 0
     assert result.stdout == ""
-    assert_kept_row(tmp_path / "ct" / LOG_SUFFIX, "no model given")
+    assert_kept_row(tmp_path / "ct" / LOG_SUFFIX, "no model given", "no effort given", "none")
 
 
-def test_task_tool_also_keeps_bakeoff_model(tmp_path):
+def test_task_tool_also_keeps_bakeoff_model_and_effort(tmp_path):
     data = payload("bakeoff-worker", model="fable", effort="high")
     data["tool_name"] = "Task"
     result = run_hook(tmp_path, data)
-    assert_updated(result, {
-        "subagent_type": "bakeoff-worker", "description": "A task description",
-        "prompt": "Do the task", "model": "fable",
-    })
-    assert_kept_row(tmp_path / "ct" / LOG_SUFFIX, "fable")
+    assert result.returncode == 0
+    assert result.stdout == ""
+    assert_kept_row(tmp_path / "ct" / LOG_SUFFIX, "fable", "high", "kept")
