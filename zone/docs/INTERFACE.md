@@ -120,7 +120,7 @@ importing it runs no command.
   folder beside the `config` file that every jj call gets as `XDG_CONFIG_HOME`: jj 0.47.1 keeps each
   repository's config under `<XDG_CONFIG_HOME>/jj/repos/<id>/`, and writes it for a repository that has one, on
   every command in it; `JJ_CONFIG` does not move it; settled S-6). The jj wrapper (`share/jj-wrapper/jj`, below)
-  uses the same folder.
+  uses the same folder (ruling R-28 item 4, docs/RULINGS.md).
 - `JjError(Exception)`: every failure of a jj call, and a missing jj repository.
 - `require_version(cwd, *, config, run=None) -> tuple[int, int, int]`: runs `--version` in `cwd` and returns jj's
   version. A version below 0.47.1, or output it cannot read as `jj X.Y.Z`, raises `JjError`.
@@ -144,7 +144,10 @@ importing it runs no command.
   those lines are not unsaved work.
 - `write_config(path, *, user_name, user_email, auto_track=()) -> bool`: writes the team's jj config at `path`:
   `[user]` with `name` and `email`; `[snapshot]` with `auto-update-stale = true`, and `auto-track` (the globs
-  joined as `glob:"<glob>" | ...`) only when `auto_track` is given; `[merge-tools.union]`, a union merge through
+  joined as `glob:"<glob>" | ...`) only when `auto_track` is given; `[ui]` with
+  `editor = "sh -c 'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1'"`, so a jj
+  command that would open an editor, such as `jj describe` or `jj commit` without `-m`, prints that codeteam line
+  and exits 1 (the library's own calls override it with `NO_EDITOR`); `[merge-tools.union]`, a union merge through
   `sh` and `git merge-file --union`. Returns False when the file already holds the same text (nothing written),
   True when it wrote. It writes a temporary file beside `path` and renames it over `path`, so a reader sees the old
   file or the new one; a file it writes has mode 0600. Runs no jj command.
@@ -332,7 +335,7 @@ ever issued: settings live only in the `JJ_CONFIG` file (ruling R-27, docs/RULIN
 that has one under `<XDG_CONFIG_HOME>/jj/repos/<id>/` on every command in it, so a team whose config is
 `<team>/land/jj-config.toml` gets it under `<team>/land/jj-config-home/jj/repos/<id>/`, and no jj call made through `_jj`
 reaches `$HOME/.config/jj` (settled S-6). The jj calls an agent makes are covered too when they go through the jj
-wrapper first on PATH (below); git calls are not. jj creates that folder itself; the library creates nothing. Errors, all `JjError`: a
+wrapper first on PATH (below, R-28 item 4); git calls are not. jj creates that folder itself; the library creates nothing. Errors, all `JjError`: a
 missing config file gives `"no jj config at <path>"` before any call; a missing jj gives
 `"/opt/homebrew/bin/jj not found"`; a missing `cwd` folder gives `"no folder at <cwd>"`; a non-zero exit gives
 `"jj <first two args> exited <code>: <stderr>"` (stderr stripped); a jj output it cannot read (the new commit's line,
@@ -341,7 +344,7 @@ arguments except `env=<os.environ copy with JJ_CONFIG=str(config)>` (no `XDG_CON
 passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, with `git` in place of `jj`: `"git <first two args> exited <code>: <stderr>"` and
 `"/opt/homebrew/bin/git not found"`.
 
-## share/jj-wrapper/jj: the one jj every session runs (SPEC v5.5 §11)
+## share/jj-wrapper/jj: the one jj every session is to run (SPEC v5.5 §11, ruling R-28 item 4)
 
 The settings of every jj call live in the team's config file, through `JJ_CONFIG` (R-27, docs/RULINGS.md). The
 wrapper applies that to the jj calls a session makes itself, by the same rule `codeteam_jj` uses. Four files:
@@ -361,11 +364,11 @@ wrapper applies that to the jj calls a session makes itself, by the same rule `c
   `JJ_CONFIG` from the caller must name an existing file, else it refuses; it does not fall through. Second,
   `CODETEAM_MANIFEST` (set in every session): the manifest path is resolved and, with the manifest's `worktree_root`,
   `root = Path(os.path.expanduser(worktree_root or "~/devlop/team-<manifest stem>")).resolve()`; the config is
-  `<root>/land/jj-config.toml`, the file `bin/codeteam-land`'s `jj_config` writes, and it must exist. Neither
+  `<root>/land/jj-config.toml`, the file `bin/land_v55/jj_config.py`'s `jj_config` writes, and it must exist. Neither
   variable set: it refuses. It never falls back to `~/.config`.
 - `share/jj_env.py`: `jj_env(config, environ, config_home) -> dict` returns `{**environ, "JJ_CONFIG":
   str(Path(config)), "XDG_CONFIG_HOME": str(Path(config).absolute().parent / config_home)}` and does not change
-  `environ`. It is the one rule for jj's environment (§11's one mechanism), used by the wrapper and by
+  `environ`. It is the one rule for jj's environment (§11's one mechanism, R-28 item 4), used by the wrapper and by
   `codeteam_jj`'s jj calls.
 
 The zone guard judges jj by `argv[0]`'s basename and its arguments, and the wrapper is named `jj`, so `jj status`
@@ -668,3 +671,19 @@ worktree is still being warmed, and readers never take, test or release it for a
 Tests: `zone/tests/test_buildq_launch.py` (kickstart, queue guard, override and errors), `zone/tests/buildq-sched.sh`, `buildq-restart.sh`, `buildq-plist.sh`, `buildq-e2e.sh` (the runner),
 `zone-job.sh`, `zone-job-mk.sh` (the verbs and make targets), `slot-queue.sh`, `slot-record.sh` (codeteam-slot),
 `warm-lock-record.sh` (the warm lock record).
+
+## share/claude-hooks/agent-effort-guard.py: the bake-off exception (settled S-8)
+
+The hook runs as a PreToolUse hook on `Agent|Task`. It drops `model` and `effort` from every subagent start through
+`updatedInput`, allows the call, and logs each drop. The one exception is a `subagent_type` of exactly
+`bakeoff-worker` (`BAKEOFF_AGENT` in `share/claude-hooks/effort_guard_bakeoff.py`): its `model` passes through
+unchecked and its `effort` is still dropped. Every bakeoff-worker start writes one JSON row
+`{t, session, agent, description, model, action: "kept"}`, where `model` is the value given or `"no model given"`. A
+prefixed or look-alike name (such as `x:bakeoff-worker`) gets the normal drop.
+
+The log is `<CODETEAM_HOME>/scratchpad/usage/agent-effort-guard.log`; with `CODETEAM_HOME` unset it is
+`scratchpad/usage/agent-effort-guard.log` under the hook's own repo (`Path(__file__).resolve().parents[2]`). Missing
+folders are created and write errors are ignored. On the installed Claude Code (2.1.321) the Agent tool's `model`
+field accepts only `sonnet`, `opus`, `haiku` and `fable`.
+
+Test: `zone/tests/test_agent_effort_guard.py`.

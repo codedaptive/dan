@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Stage 2 for a set: cmd_land writes its admission and queue records as real files under the fixture team's temp
+folder, so these are integration tests; git and the unit runs are faked. The harness (`cl`, `team`) is the unit
+file's, loaded here by path."""
+import importlib.machinery
+import importlib.util
+import json
+import unittest
+from contextlib import ExitStack
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import call, patch
+
+ROOT = Path(__file__).resolve().parents[2]
+loader = importlib.machinery.SourceFileLoader("land_v52_sets_unit", str(ROOT / "tests" / "unit" / "land-v52-sets.py"))
+spec = importlib.util.spec_from_loader(loader.name, loader)
+unit = importlib.util.module_from_spec(spec)
+loader.exec_module(unit)
+cl = unit.cl
+team = unit.team
+
+
+class StageTwoSet(unittest.TestCase):
+    def setUp(self):
+        self.obj = team()
+        self.records = {
+            "w1": {"wo": "w1", "zone": "A", "tree": "tree1", "branch": "wo/A/w1"},
+            "w2": {"wo": "w2", "zone": "B", "tree": "tree2", "branch": "wo/B/w2"},
+        }
+        self.obj.wo.side_effect = lambda name: self.records[name]
+        self.queue_file = self.obj.dir / "queue" / "20000101-000000-w1.json"
+        self.args = SimpleNamespace(wo="w1", with_=["w2"], untested=False)
+        self.conflict = False
+        self.changed_for_second = False
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(patch.object(cl, "entry_path", return_value=None))
+        stack.enter_context(patch.object(cl, "check_work_order", side_effect=lambda t, r: ["a/x.py"] if r["wo"] == "w1" else ["b/x.py"]))
+        self.current = stack.enter_context(patch.object(cl, "current_units", return_value=True))
+        self.units = stack.enter_context(patch.object(cl, "test_units"))
+        stack.enter_context(patch.object(cl, "changed_files", side_effect=lambda tree, base: ["a/x.py"] if tree == "tree1" else ["b/x.py"]))
+        stack.enter_context(patch.object(cl, "check_integration", return_value=["A", "B"]))
+        stack.enter_context(patch.object(cl, "reach", return_value=["A", "B"]))
+        stack.enter_context(patch.object(cl, "queue_notices"))
+        stack.enter_context(patch.object(cl, "now", return_value="now"))
+        stack.enter_context(patch.object(cl.time, "strftime", return_value="20000101-000000"))
+        stack.enter_context(patch.object(cl, "stage3_record", side_effect=lambda t, r: {"wo": r["wo"], "state": "land", "reviewers": {}, "seen": {}}))
+        stack.enter_context(patch.object(cl, "out", side_effect=self.fake_out))
+        self.git = stack.enter_context(patch.object(cl, "git", side_effect=self.fake_git))
+
+    def fake_out(self, tree, *args):
+        if args[0] == "rev-parse":
+            return "BASE" if tree == self.obj.repo else {"tree1": "T1", "tree2": "T2"}[tree]
+        if args == ("diff", "--name-only", "--diff-filter=U"):
+            return "b/conflict.py"
+        if args == ("diff", "--name-only", "T2", "HEAD") and self.changed_for_second:
+            return "b/merged.py"
+        return ""
+
+    def fake_git(self, tree, *args, **kwargs):
+        failed = self.conflict and args == ("merge", "--no-edit", "T2")
+        return SimpleNamespace(returncode=1 if failed else 0, stdout="", stderr="")
+
+    def test_set_queues_one_entry_with_each_members_tip_and_set(self):
+        cl.cmd_land(self.obj, self.args)
+        self.assertTrue(self.queue_file.is_file())
+        entry = json.loads(self.queue_file.read_text())
+        self.assertEqual(entry["wos"], ["w1", "w2"])
+        self.assertEqual(entry["tips"], [["w1", "T1"], ["w2", "T2"]])
+        self.assertEqual([r["set"] for r in self.records.values()], [["w1", "w2"], ["w1", "w2"]])
+        self.assertEqual(entry["review"], "land")
+
+    def test_second_merge_conflict_aborts_restores_branch_and_does_not_queue(self):
+        self.conflict = True
+        with self.assertRaises(SystemExit) as ex:
+            cl.cmd_land(self.obj, self.args)
+        self.assertEqual(ex.exception.code, 2)
+        self.assertIn(call("tree1", "merge", "--abort"), self.git.call_args_list)
+        tree_calls = [c for c in self.git.call_args_list if c.args[0] == "tree1"]
+        self.assertEqual(tree_calls[-1], call("tree1", "checkout", "-q", "wo/A/w1"))
+        self.assertFalse(self.queue_file.exists())
+
+    def test_a_set_tests_each_members_zone_once_on_the_merged_tips_in_the_first_tree(self):
+        # Bob, 2026-11-11 (Q-52, tessera #3835): never a member alone, so halves that build only together land.
+        self.current.return_value = False
+        cl.cmd_land(self.obj, self.args)
+        self.assertEqual([(c.args[0], c.args[1]["zone"], c.args[1]["tree"]) for c in self.units.call_args_list],
+                         [(self.obj, "A", "tree1"), (self.obj, "B", "tree1")])
+
+    def test_a_set_whose_merged_units_are_current_runs_none(self):
+        cl.cmd_land(self.obj, self.args)
+        self.units.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
