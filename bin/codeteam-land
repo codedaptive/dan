@@ -5124,7 +5124,8 @@ def cmd_migrate(team, a):
                 bad.append(f"{wo}: re-applying {orig[:10]} conflicts; the tree is left mid-revert for its lead")
             else:
                 n += 1
-            team.notify(f"Coord-{zone}", "NOTE", f"{wo}: the work taken off exchange before the v5 move ({orig[:10]}) "
+            team.notify(zone_coordinator(team, zone if zone in team.zones else "orc"), "NOTE",
+                        f"{wo}: the work taken off exchange before the v5 move ({orig[:10]}) "
                         f"is back in a work order tree, {rec['tree']}, unfinished as it was. Finish it there and land it "
                         f"(codeteam-land land {wo}).")
         print(f"{n} reverted item(s) back as work orders in progress")
