@@ -680,8 +680,8 @@ def _revset_string(value):
 def config_text(*, user_name, user_email, base_bookmark, auto_track=()) -> str:
     """Return the team's jj config text.
 
-    The base bookmark is the one bookmark, besides trunk and tags, made an immutable head. An empty base_bookmark
-    raises ValueError.
+    The base bookmark is the one bookmark, besides trunk and tags, made an immutable head, as a local bookmark and
+    on any remote. An empty base_bookmark raises ValueError.
 
     The [ui] editor line makes describe or commit without -m fail with a codeteam message instead of opening an editor.
     """
@@ -697,10 +697,16 @@ def config_text(*, user_name, user_email, base_bookmark, auto_track=()) -> str:
     lines += ["", "[ui]", "editor = \"sh -c 'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1'\""]
     # jj 0.47.1's default immutable_heads() includes untracked_remote_bookmarks(), so a plain git push of a zone or
     # integration bookmark would freeze its commits; the alias makes only trunk, tags and the base bookmark immutable
-    # heads (their ancestors are immutable too).
-    # bookmarks(exact:...) because bookmarks("x") is a glob in 0.47.1, and a bare name errors while the bookmark
-    # does not exist yet, which would fail the alias; bookmarks(exact:) of a missing name is empty.
-    alias = "present(trunk()) | tags() | bookmarks(exact:" + _revset_string(base_bookmark) + ")"
+    # heads (their ancestors are immutable too). The base is an immutable head whether it is a local bookmark or only
+    # a remote one: bookmarks() finds the local, remote_bookmarks() the remote (checked on jj 0.47.1: it finds the
+    # base on origin after the local bookmark is forgotten).
+    # exact: because bookmarks("x") is a glob in 0.47.1, and a bare name errors while the bookmark does not exist
+    # yet, which would fail the alias; exact: of a missing name is an empty set in both, and
+    # remote_bookmarks(exact:"develop/1.1") does not match develop/1.1.x.
+    # remote_bookmarks() has no remote argument: write_config is not given the remote's name, and a base on any
+    # remote being immutable is harmless.
+    s = _revset_string(base_bookmark)
+    alias = "present(trunk()) | tags() | bookmarks(exact:" + s + ") | remote_bookmarks(exact:" + s + ")"
     lines += ["", "[revset-aliases]", f'"immutable_heads()" = {_toml_string(alias)}']
     lines += ["", "[merge-tools.union]", 'program = "sh"', _UNION_MERGE_ARGS,
               "merge-tool-edits-conflict-markers = false", ""]

@@ -49,7 +49,7 @@ class TestConfigText:
             '[user]\nname = "Alice"\nemail = "alice@example.invalid"\n\n'
             '[snapshot]\nauto-update-stale = true\n\n'
             '[ui]\neditor = "sh -c \'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1\'"\n\n'
-            '[revset-aliases]\n"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\\"main\\")"\n\n'
+            '[revset-aliases]\n"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\\"main\\") | remote_bookmarks(exact:\\"main\\")"\n\n'
             '[merge-tools.union]\nprogram = "sh"\n'
             'merge-args = ["-c", \'git merge-file -p --union "$0" "$1" "$2" > "$3"\', "$left", "$base", "$right", "$output"]\n'
             'merge-tool-edits-conflict-markers = false\n'
@@ -57,15 +57,15 @@ class TestConfigText:
 
     def test_alias_exact_line_for_slash_and_dot(self, jj):
         text = jj.config_text(user_name="Alice", user_email="alice@example.invalid", base_bookmark="develop/1.1.x")
-        assert r'"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\"develop/1.1.x\")"' in text.splitlines()
+        assert r'"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\"develop/1.1.x\") | remote_bookmarks(exact:\"develop/1.1.x\")"' in text.splitlines()
         assert tomllib.loads(text)["revset-aliases"]["immutable_heads()"] == (
-            r'present(trunk()) | tags() | bookmarks(exact:"develop/1.1.x")'
+            r'present(trunk()) | tags() | bookmarks(exact:"develop/1.1.x") | remote_bookmarks(exact:"develop/1.1.x")'
         )
 
     @pytest.mark.parametrize("base,expected", [
-        ('a"b\\c', r'present(trunk()) | tags() | bookmarks(exact:"a\"b\\c")'),
-        ("x\ty", r'present(trunk()) | tags() | bookmarks(exact:"x\x09y")'),
-        ("x\x00\x1f\x7fy", r'present(trunk()) | tags() | bookmarks(exact:"x\x00\x1f\x7fy")'),
+        ('a"b\\c', r'present(trunk()) | tags() | bookmarks(exact:"a\"b\\c") | remote_bookmarks(exact:"a\"b\\c")'),
+        ("x\ty", r'present(trunk()) | tags() | bookmarks(exact:"x\x09y") | remote_bookmarks(exact:"x\x09y")'),
+        ("x\x00\x1f\x7fy", r'present(trunk()) | tags() | bookmarks(exact:"x\x00\x1f\x7fy") | remote_bookmarks(exact:"x\x00\x1f\x7fy")'),
     ])
     def test_revset_string_escaping(self, jj, base, expected):
         text = jj.config_text(user_name="Alice", user_email="alice@example.invalid", base_bookmark=base)
@@ -80,8 +80,8 @@ class TestConfigText:
         main = jj.config_text(user_name="Alice", user_email="alice@example.invalid", base_bookmark="main")
         develop = jj.config_text(user_name="Alice", user_email="alice@example.invalid", base_bookmark="develop/1.1.x")
         assert main.replace(
-            r'"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\"main\")"',
-            r'"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\"develop/1.1.x\")"',
+            r'"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\"main\") | remote_bookmarks(exact:\"main\")"',
+            r'"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\"develop/1.1.x\") | remote_bookmarks(exact:\"develop/1.1.x\")"',
         ) == develop
         assert main != develop
 

@@ -207,7 +207,7 @@ def test_write_config_is_consumed_by_real_jj_and_controls_snapshot_tracking(sand
     assert box.jj("config", "get", "user.name") == 'Integration "JJ" Tester'
     assert box.jj("config", "get", "user.email") == "jj-integration@example.invalid"
     assert box.jj("config", "get", "snapshot.auto-update-stale") == "true"
-    assert box.jj("config", "get", 'revset-aliases."immutable_heads()"') == 'present(trunk()) | tags() | bookmarks(exact:"main")'
+    assert box.jj("config", "get", 'revset-aliases."immutable_heads()"') == 'present(trunk()) | tags() | bookmarks(exact:"main") | remote_bookmarks(exact:"main")'
     assert box.jj("config", "get", "merge-tools.union.program") == "sh"
 
     (box.repo / "zone/src/new.py").write_text("NEW = 'tracked'\n")

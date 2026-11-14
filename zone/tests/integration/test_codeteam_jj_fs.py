@@ -196,7 +196,7 @@ def test_write_config_writes_expected_toml_without_jj(jj, tmp_path, monkeypatch)
         "user": {"name": "Alice", "email": "alice@example.invalid"},
         "snapshot": {"auto-update-stale": True, "auto-track": 'glob:"zone/**" | glob:"share/*.py"'},
         "ui": {"editor": "sh -c 'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1'"},
-        "revset-aliases": {"immutable_heads()": 'present(trunk()) | tags() | bookmarks(exact:"main")'},
+        "revset-aliases": {"immutable_heads()": 'present(trunk()) | tags() | bookmarks(exact:"main") | remote_bookmarks(exact:"main")'},
         "merge-tools": {"union": {"program": "sh", "merge-args": ["-c", 'git merge-file -p --union "$0" "$1" "$2" > "$3"', "$left", "$base", "$right", "$output"], "merge-tool-edits-conflict-markers": False}},
     }
 
@@ -219,7 +219,7 @@ def test_write_config_writes_exact_text(jj, tmp_path):
         '[user]\nname = "Alice"\nemail = "alice@example.invalid"\n\n'
         '[snapshot]\nauto-update-stale = true\n\n'
         '[ui]\neditor = "sh -c \'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1\'"\n\n'
-        '[revset-aliases]\n"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\\"main\\")"\n\n'
+        '[revset-aliases]\n"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\\"main\\") | remote_bookmarks(exact:\\"main\\")"\n\n'
         '[merge-tools.union]\nprogram = "sh"\n'
         'merge-args = ["-c", \'git merge-file -p --union "$0" "$1" "$2" > "$3"\', "$left", "$base", "$right", "$output"]\n'
         'merge-tool-edits-conflict-markers = false\n'
@@ -234,7 +234,7 @@ def test_write_config_new_text_is_idempotent(jj, tmp_path):
         '[user]\nname = "Alice"\nemail = "alice@example.invalid"\n\n'
         '[snapshot]\nauto-update-stale = true\n\n'
         '[ui]\neditor = "sh -c \'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1\'"\n\n'
-        '[revset-aliases]\n"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\\"main\\")"\n\n'
+        '[revset-aliases]\n"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\\"main\\") | remote_bookmarks(exact:\\"main\\")"\n\n'
         '[merge-tools.union]\nprogram = "sh"\n'
         'merge-args = ["-c", \'git merge-file -p --union "$0" "$1" "$2" > "$3"\', "$left", "$base", "$right", "$output"]\n'
         'merge-tool-edits-conflict-markers = false\n'
@@ -258,7 +258,7 @@ def test_write_config_rewrites_old_text_once(jj, tmp_path):
         '[user]\nname = "Alice"\nemail = "alice@example.invalid"\n\n'
         '[snapshot]\nauto-update-stale = true\n\n'
         '[ui]\neditor = "sh -c \'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1\'"\n\n'
-        '[revset-aliases]\n"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\\"main\\")"\n\n'
+        '[revset-aliases]\n"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\\"main\\") | remote_bookmarks(exact:\\"main\\")"\n\n'
         '[merge-tools.union]\nprogram = "sh"\n'
         'merge-args = ["-c", \'git merge-file -p --union "$0" "$1" "$2" > "$3"\', "$left", "$base", "$right", "$output"]\n'
         'merge-tool-edits-conflict-markers = false\n'
