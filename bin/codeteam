@@ -4003,11 +4003,7 @@ def cmd_patrol(t: Team, args):
     save_json(mark, flags)
     if not new:
         return
-    text = ("PATROL: act on each line. IDLE WITH WORK or ASLEEP WITH WORK: send that lane its next queued request "
-            "(sleep it first if it predates current settings). DEAD LEAD: tell the lane its lead is gone and to start a new "
-            "one from the lead's worktree and the order. SERIAL: tell the lane which queued requests touch different "
-            "files and can run as parallel leads. BRANCHES: find whose they are; finished work's branches go "
-            "(here and on GitHub), live work's get pushed. Lines: " + " | ".join(new))
+    text = patrol_preamble(t) + " | ".join(new)
     post(t, t.general, IDLE_SENDER, "REQUEST", t.orc_name(), text)
     print(f"patrol: posted {len(new)} new line(s) to {t.orc_name()}")
 
@@ -4316,8 +4312,8 @@ def land_v55(t) -> bool:
 
 
 # bin/codeteam's [land] v55 session and role-text functions (session_path_head, session_env, ensure_jj_config,
-# land_template, landing_note, landing_promotion_v55, designer_landing) and branch_leftovers' parts (v55_mirror,
-# branch_refs, local_leftovers) live in bin/land_v55/session/, one function per file (Bob, 2026-11-11, creator #382);
+# land_template, landing_note, landing_promotion_v55, designer_landing, patrol_preamble) and branch_leftovers'
+# parts (v55_mirror, branch_refs, local_leftovers) live in bin/land_v55/session/, one function per file (Bob, 2026-11-11, creator #382);
 # bound here into globals.
 _session_spec = importlib.util.spec_from_file_location("land_v55_session", TOOL_DIR / "bin" / "land_v55" / "session" / "__init__.py")
 _session = importlib.util.module_from_spec(_session_spec)
