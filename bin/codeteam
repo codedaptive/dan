@@ -4316,8 +4316,9 @@ def land_v55(t) -> bool:
 
 
 # bin/codeteam's [land] v55 session and role-text functions (session_path_head, session_env, ensure_jj_config,
-# land_template, landing_note, landing_promotion_v55, designer_landing) live in bin/land_v55/session/, one function
-# per file (Bob, 2026-11-11, creator #382); bound here into globals.
+# land_template, landing_note, landing_promotion_v55, designer_landing) and branch_leftovers' parts (v55_mirror,
+# branch_refs, local_leftovers) live in bin/land_v55/session/, one function per file (Bob, 2026-11-11, creator #382);
+# bound here into globals.
 _session_spec = importlib.util.spec_from_file_location("land_v55_session", TOOL_DIR / "bin" / "land_v55" / "session" / "__init__.py")
 _session = importlib.util.module_from_spec(_session_spec)
 _session_spec.loader.exec_module(_session)
@@ -4329,36 +4330,20 @@ def branch_leftovers(t, team):
     and patrol. Under [land] v55 the remote mirrors codeteam's own branches as refs/backup/<branch>
     (S-23), so their refs/heads copies are leftovers; the base, branch_keep and allow-glob names
     stay on refs/heads and are compared there."""
-    import fnmatch
     repo = str(t.repo)
     def lines(*a):
         r = subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True)
         return [l for l in r.stdout.splitlines() if l]
     keep = kept_branches(t, team)
     allow = ["pin/*", *t.m.get("branch_allow", [])]
-    checked_out = {l.split(" ", 1)[1].replace("refs/heads/", "") for l in lines("worktree", "list", "--porcelain")
-                   if l.startswith("branch ")}
-    local = {l.split()[1]: l.split()[0] for l in lines("for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads")}
-    remote = {}
-    for l in lines("ls-remote", "--heads", "origin"):
-        sha, ref = l.split()
-        remote[ref.replace("refs/heads/", "")] = sha
-    ok = lambda b: b in keep or b in checked_out or any(fnmatch.fnmatch(b, g) for g in allow)
-    # A v5.5 team's zones are jj bookmarks (zone/<zone>), moved by its landing script and never pushed to refs/heads:
-    # a refs/heads copy comes back as an untracked remote bookmark, which jj makes immutable, and the zone's next
-    # squash fails (Orc-Mortar #4164, D417). So a local one is never outside the rule here.
-    # v5.5 is read from the manifest or from the repo itself (a colocated jj repository has .jj), since a team's loop
-    # may read a manifest of record that lacks the flag (mortar's, 2026-11-13).
-    v55 = land_v55(t) or (Path(repo) / ".jj").is_dir()
-    extra_local = sorted(b for b in local if not ok(b) and not (v55 and b.startswith("zone/")))
-    # The mirror rule follows the manifest's flag alone, as the backup's own branch list does (S-23).
+    checked_out, local, remote = branch_refs(lines)
+
+    def ok(b):
+        return b in keep or b in checked_out or any(fnmatch.fnmatch(b, g) for g in allow)
+    extra_local = local_leftovers(t, local, ok)
+    # The mirror rule follows the manifest's flag alone; v5.5's backup copies branches to refs/backup/<branch> (S-23).
     if land_v55(t):
-        backup = {ref.replace("refs/backup/", "", 1): sha
-                  for sha, ref in (l.split() for l in lines("ls-remote", "origin", "refs/backup/*"))}
-        heads_name = lambda b: (b == t.base or b in t.m.get("branch_keep", [])
-                                or any(fnmatch.fnmatch(b, g) for g in allow))
-        mirror = lambda b: remote.get(b) if heads_name(b) else backup.get(b)
-        extra_remote = sorted(b for b in remote if not heads_name(b))
+        mirror, extra_remote = v55_mirror(t, remote, allow, lines)
     else:
         mirror = remote.get
         extra_remote = sorted(b for b in remote if not ok(b))
