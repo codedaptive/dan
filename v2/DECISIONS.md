@@ -1951,3 +1951,31 @@ Options not taken: building the catch without asking (a spec change); stopping j
    - **Routed:** mortar runs codeteam-jj's tools (creator #4167), so this went as a REQUEST to Orc-Codeteam-jj (#1583 there), with a pick: Kong gives the change ID at once, whatever her state, since mail waits for her next turn.
 
 Options not taken: editing mortar's role files from production (creator #4167).
+
+436. **A refused swap holds a lane 10 minutes, not an hour.** (Orc-Codeteam, from Orc-Tessera #4220, 2026-11-13 19:2x.) Tessera's lanes with mail (server 6, store 5, parity 2) were absent 3.5-4.5 h while its four awake lanes sat `done` at cap 4.
+   - **The swap fired:** resolve 18:17, extract and sync 18:38, tools 19:05.
+   - **Each was refused:** `Runtime.confirm_exit` saw "Background work is running", answered esc and set `bg_until` an hour out. That happened 23 times today.
+   - **The background work was each coordinator's own `codeteam-land land`:** Stage 2 runs in the caller's process, and an exit puts the tree back (D394). Resolve had three lands up to 2 h 45, sync two, tools one and extract one. All were in Stage 2, waiting for a build queue holding 12 tessera and 70 moot land jobs at Bob's budget of 8.
+   - **The change:** the hold is now `BG_HOLD_S` = 600 s, so a lane whose land has ended yields within minutes, where it could keep its slot for up to an hour. Each retry is an `/exit` dialog answered with esc, with no model turn. Across every team's loop log today, 64 refusals and no misread dialog.
+   - **Test:** test_v2.py `test_a_cancelled_exit_holds_the_lane_for_bg_hold_s` drives `confirm_exit` with a fake herdr and then `plan` before and after the hold. It fails on 68f86a2 (1003600.0 != 1000600.0).
+   - **Also told Orc-Tessera** of `codeteam2 launch --now` (DECISIONS 77) for server meanwhile. Report: Orc-Codeteam/ledger/reports/tessera-4220-lane-cap.md.
+
+Options not taken: ending a lane's background land to swap it (loses its Stage 2); raising the cap (the manifest, Bob's go) or the build budget (Bob's); a land that runs without its coordinator's session (it changes how coordinators land: a question for Bob if this is not enough); finding background tasks without typing `/exit` (no reliable signal).
+
+437. **During the 19:2x disk fall, a guard ran the watchdog's own emergency at its floor.** (Orc-Codeteam, after the watchdog's DISK LOW #4222, 2026-11-13 19:27.)
+   - **The fall:** free space went from 131 GB at 18:44 to 41 GiB at 19:25, falling 3 GiB/min, under Time Machine's 19:00:06 snapshot.
+   - **Why the launchd watchdog was too slow:** it passes every 5 minutes, so it could have reached its 20 GB floor at single digits.
+   - **The guard:** a background task called production's `disk_emergency()` every 10 s. That function does nothing at or above 20 GB, and is Bob's standing permission #4178 below it.
+   - **The outcome:** it never fired. The lowest point was 32.3 GB, the snapshot released at about 19:31, and free space was 84.5 GB at 19:31. Nothing was deleted.
+
+Options not taken: deleting the snapshot or the old compile-cache generation above 20 GB (not permitted; Q-cache-churn waits on Bob); waiting for the 5-minute pass.
+
+438. **Kong's Check 4 is SPEC files only; SPEC text goes to the orchestrator as a draft.** (Orc-Codeteam, from Orc-Moot #4224, 2026-11-13 19:40.)
+   - **What happened:** five moot work orders were sent back by Check 4 after hours of Stage 2 (GeniusLocusKit a5d22a04, IntellectusLib ad2d13ac, CorpusKit a54f1aa5, with aae660bb and acab9844 next).
+   - **The rules:** Check 1 (`roles/assistants/kong-land.md:14`) requires a public surface change to carry its INTERFACE change. Check 4 (`:17`) says "SPEC files change only in commits from {{spec_authors}}" (Bob, the designers, the orchestrator). The house documents back it: the designer owns specs (crew.md), and only designers and the orchestrator may clarify a spec (product.md).
+   - **INTERFACE:** it is not under Check 4. Kong's CorpusKit finding named the INTERFACE lines too, and Coord-CorpusKit began restoring them. Orc-Moot was told (#4226) to keep INTERFACE and restore only the SPEC copies.
+   - **SPEC:** moot's option (b) is taken: SPEC text goes to the orchestrator or designer as a draft, never in a zone commit.
+   - **The cause is the agent catalog:** comment-integrity's scope (every doc line naming a changed symbol), coordinators ordering SPEC edits, and the comments skill's Doc-Level bullet. Three one-line edits were sent to the creator (#4227).
+   - **Here:** `kong-land.md:17` and `kong.md:12` now name the scope ("not INTERFACE, TESTING or other documents"). They reach each team's Kong when its loop renders the roles. Report: Orc-Codeteam/ledger/reports/moot-4224-spec-authority.md.
+
+Options not taken: moot's (a), Kong accepting a zone commit whose order is an Orc or Designer REQUEST (it relaxes the rule and makes Kong judge messages as authority, while (b) lands the same text without that); asking Bob (the documents settle it).
