@@ -282,25 +282,33 @@ importing it runs no command.
   output is NUL-separated triples `<path>\0merge\0<value>\0`. Returns the paths whose value is `union`, in the order
   given. Output that is not whole triples with the attribute `merge` raises `JjError`. The rules live in
   `.git/info/attributes`; git reads them, and nothing in this module writes them.
-- `rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None) -> Squash`: folds the zone's work since
-  its squash into the squash (§7.4, S-2). Raises `ValueError("an origin revision is required")` for an empty
-  `origin`, `ValueError("a zone name is required")` for an empty `zone`, and `JjError("no jj repository at <repo>")`
-  for a missing `repo/.jj`, before any call. Runs `require_version` in `zone_folder`, then under
-  `zit_lock(repo, zone)`, every command in `zone_folder`: reads the squash's change ID from
-  `<repo>/.jj/codeteam-squash-<zone>` (missing or empty: `JjError("zone <zone> has no squash to rework")`);
+- `rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None, message=None) -> Squash`: folds the zone's
+  work since its squash into the squash (§7.4, S-2) and, given a `message`, sets it as the squash's description.
+  Raises `ValueError("an origin revision is required")` for an empty `origin`, `ValueError("a zone name is
+  required")` for an empty `zone`, `ValueError("a rework message must not be empty")` for a `message` that is empty
+  or only whitespace, and `JjError("no jj repository at <repo>")` for a missing `repo/.jj`, before any call. Runs
+  `require_version` in `zone_folder`, then under `zit_lock(repo, zone)`, every command in `zone_folder`: reads the
+  squash's change ID from `<repo>/.jj/codeteam-squash-<zone>` (missing or empty:
+  `JjError("zone <zone> has no squash to rework")`);
   `log --no-graph -r 'present(<squash>) ~ ::<origin>' -T 'change_id ++ "\n"'` (empty, because the squash reached
   origin or is gone: `JjError("zone <zone> has no squash out to rework: <squash>")` and nothing else runs, since
-  rewriting a published squash would move the base with it, S-1);
-  `log --no-graph -r <squash>..<zone> -T 'commit_id ++ "\n"'` (empty:
-  `JjError("zone <zone> has nothing to fold into <squash>")`);
+  rewriting a published squash would move the base with it, S-1); these two refusals hold with or without a
+  `message`. Then `log --no-graph -r <squash>..<zone> -T 'commit_id ++ "\n"'`. Empty with no `message`:
+  `JjError("zone <zone> has nothing to fold into <squash>")`. Then, on both paths, before any jj write:
   `log --no-graph -r '<squash>:: & working_copies() ~ @' -T 'working_copies.map(|w| w.name()).join("\n") ++ "\n"'`
-  (the rework rewrites the squash itself, so a folder on the squash or on anything above it counts; `~ @` leaves out
-  the zone folder's own), refusing with `FoldersOpen` as `squash` does, with no jj write made; `squash --from <squash>..<zone> --into <squash> -u`
-  (the change ID stays, the commit ID is new, and the zone bookmark, the folder's working copy and its unsaved
-  edits follow onto the squash); `bookmark set <zone> -r <squash>`;
-  `log --no-graph -r @- -T 'change_id ++ "\n"'`, and `new <squash>` when that is not the squash's change ID; then
-  the squash's log line, read as `squash` reads it. Returns `Squash` with the same change ID and the new commit ID,
-  so a new approval is needed. The S-2 record is not rewritten.
+  (the fold and the `describe` each rewrite the squash itself, so a folder on the squash or on anything above it
+  counts; `~ @` leaves out the zone folder's own), refusing with `FoldersOpen` as `squash` does, with no jj write
+  made. Empty with a `message`: no `squash` runs. Not empty:
+  `squash --from <squash>..<zone> --into <squash> -u` (the change ID stays, the commit ID is new, and the zone
+  bookmark, the folder's working copy and its unsaved edits follow onto the squash). Then, on both paths:
+  `bookmark set <zone> -r <squash>`; `log --no-graph -r @- -T 'change_id ++ "\n"'`, and `new <squash>` when that is
+  not the squash's change ID; with a `message`, `describe <squash> --message=<message>`, after all of these, and jj
+  carries the zone bookmark and the `@` child onto the rewritten squash; then the squash's log line, read as `squash`
+  reads it. The
+  message goes to jj as the one argument `--message=<message>` (jj 0.47.1 reads `-m -x...` as an unknown flag), never
+  through a shell. With no `message`, no `describe` runs. Returns `Squash`
+  with the same change ID and a new commit ID (`describe` rewrites the squash when nothing folds, unless the text is
+  the squash's description already), so a new approval is needed whenever the commit ID changed. The S-2 record is not rewritten.
 - `Landing(landed, position, conflicts, resolved)`: a frozen dataclass. `landed: bool`; `position: str | None`, the
   integration bookmark's commit ID after a landing, else None; `conflicts: tuple`, the paths left conflicted;
   `resolved: tuple`, the paths the union step resolved.
