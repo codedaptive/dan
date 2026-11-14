@@ -6,6 +6,7 @@
 #     release the gate, then see DONE (0) with the record and output. Submission, running and completion allow 120 s each.
 #  2. (acceptance 2) gate the job, find its ticket within 120 s, kill its waiting submitter, then release the gate
 #     and wait up to 120 s for the job's PASS record.
+#     The gated jobs of cases 1, 2 and 6 give up after 360 s: each prints the gate file it waited for and exits 3.
 #  3. (acceptance 7) after case 2 passes, `job submit --cached` repeats its command and matches the nonempty output
 #     of `zone-tool test --cached`, exits 0 and leaves the queue entry count unchanged.
 #  4. A gated `cargo build` through codeteam-slot outside a job writes a slot job file (kind slot, class dev), and the
@@ -126,8 +127,11 @@ if [ "${CODETEAM_TEST_GROUP:-unit}" = validation ]; then
 # 1. Budget 1 holds job 2 queued behind gated job 1. Submission, running and WAITING then DONE each allow 120 s.
 # These gated submits allow 120 s for runner startup under load. Submit job 1 in the background so fallback
 # execution in the submitter cannot prevent the test from releasing its gate.
+# Job 1's own loop exits 3 after 360 s, naming gate1. The test touches gate1 at the latest about 240 s after the
+# submit starts (120 s for the submit, 120 s for the running state, then one `job wait --max 1` try), and the job's
+# clock starts no earlier than the submit, so the deadline ends only a job nothing will release.
 startwait="$ENVLIST CODETEAM_BUILDQ_START_WAIT=120"
-( ENVLIST="$startwait" EXEC=exec ztool job submit --class dev --key e2e-one-a -- sh -c "while [ ! -e '$tmp/gate1' ]; do sleep 0.05; done; echo first" ) > "$tmp/e1.out" 2>&1 &
+( ENVLIST="$startwait" EXEC=exec ztool job submit --class dev --key e2e-one-a -- sh -c "end=\$(( \$(date +%s) + 360 )); while [ ! -e '$tmp/gate1' ]; do [ \$(date +%s) -ge \$end ] && { echo 'job 1: no gate file $tmp/gate1 within 360 s' >&2; exit 3; }; sleep 0.05; done; echo first" ) > "$tmp/e1.out" 2>&1 &
 sub1=$!
 if ! within 120 exited "$sub1"; then
   touch "$tmp/gate1"
@@ -172,7 +176,10 @@ fi
 touch "$tmp/gate1"
 
 # 2. Gate the job until its waiting submitter is killed. Allow 120 s each for the ticket and completion under load.
-case2_cmd="while [ ! -e '$tmp/gate2' ]; do sleep 0.05; done; echo survived"
+# The job's own loop exits 3 after 360 s, naming gate2: the test touches gate2 at the latest about 120 s after the
+# submit starts (the ticket wait, then the kill), so the deadline ends only a job nothing will release. Case 3
+# repeats this exact command text, so it stays one variable.
+case2_cmd="end=\$(( \$(date +%s) + 360 )); while [ ! -e '$tmp/gate2' ]; do [ \$(date +%s) -ge \$end ] && { echo 'job 2: no gate file $tmp/gate2 within 360 s' >&2; exit 3; }; sleep 0.05; done; echo survived"
 case2_ready=no
 case2_ok=no
 ( ENVLIST="$startwait" EXEC=exec ztool job submit --class dev --key e2e-two --wait 0 -- sh -c "$case2_cmd" ) > "$tmp/e2.out" 2>&1 &
@@ -249,14 +256,14 @@ fi
 #    including the session zone-tool was given (ENVLIST sets CODETEAM_SESSION=s-e2e).
 #    The submit runs in the background with case 1's 120 s runner start wait, and has 120 s to return, so a submitter
 #    running the job itself (no runner came alive) cannot keep the test from releasing the gate. Then up to 120 s for
-#    the running state and 120 s for completion. The job's own loop exits 3 after 360 s: the test releases the gate at
+#    the running state and 120 s for completion. The job's own loop exits 3 after 360 s, naming gate6: the test releases the gate at
 #    the latest about 240 s after the submit starts (120 s for the submit, then 120 s for the running state) and gives
 #    up at the latest about 360 s after it (a bound is checked between tries, so a slow try overruns it by that try),
 #    so the deadline ends only a job nothing will release.
 #    This case is in the validation group because it cannot pass on a busy machine (rule 11; a full drive: R-29).
 #    Run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/buildq-e2e.sh.
 if [ "${CODETEAM_TEST_GROUP:-unit}" = validation ]; then
-( ENVLIST="$startwait" EXEC=exec ztool job submit --class dev --key e2e-six -- sh -c "end=\$(( \$(date +%s) + 360 )); while [ ! -e '$tmp/gate6' ]; do [ \$(date +%s) -ge \$end ] && exit 3; sleep 0.05; done; echo six" ) > "$tmp/e6.out" 2> "$tmp/e6.err" &
+( ENVLIST="$startwait" EXEC=exec ztool job submit --class dev --key e2e-six -- sh -c "end=\$(( \$(date +%s) + 360 )); while [ ! -e '$tmp/gate6' ]; do [ \$(date +%s) -ge \$end ] && { echo 'job 6: no gate file $tmp/gate6 within 360 s' >&2; exit 3; }; sleep 0.05; done; echo six" ) > "$tmp/e6.out" 2> "$tmp/e6.err" &
 sub6=$!
 if ! within 120 exited "$sub6"; then
   touch "$tmp/gate6"
