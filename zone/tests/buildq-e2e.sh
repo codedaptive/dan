@@ -13,8 +13,8 @@
 #  5. The same build inside a job (a run job whose command calls codeteam-slot) passes straight through: no slot job
 #     file is written, and the tool runs under the job's ticket.
 #  6. Bob Q-18: sample a gate-held run job's env while running, release it, then compare its env once done.
-# Cases 1-6 run only in the integration group (D281); unit runs print six skips after setup.
-# Run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/buildq-e2e.sh.
+# Cases 1-6 run only in the validation group (R-29, R-33 item 1); unit runs print six skips after setup.
+# Run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/buildq-e2e.sh.
 # Time Machine is never touched: a stub tmutil (first on PATH) records its argv and exits 0.
 set -u
 # Stage 2 (v5.2) sets GROUP and CODETEAM_TEST_GROUP: children must not inherit them or their record keys change.
@@ -120,9 +120,9 @@ printf 'hello\n' > "$repo/a.txt"
 g add a.txt
 g commit -q -m init
 
-# Real-runner waits (1, 2, 4, 5) and case 3's dependency on case 2's PASS record: integration group (D281).
-# Run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/buildq-e2e.sh.
-if [ "${CODETEAM_TEST_GROUP:-unit}" = integration ]; then
+# Real-runner waits (1, 2, 4, 5) and case 3's dependency on case 2's PASS record: validation group (rule 11, R-29).
+# Run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/buildq-e2e.sh.
+if [ "${CODETEAM_TEST_GROUP:-unit}" = validation ]; then
 # 1. Budget 1 holds job 2 queued behind gated job 1. Submission, running and WAITING then DONE each allow 120 s.
 # These gated submits allow 120 s for runner startup under load. Submit job 1 in the background so fallback
 # execution in the submitter cannot prevent the test from releasing its gate.
@@ -238,11 +238,11 @@ else
   bad "5 a build inside a job passes straight through, under the job's ticket" "job $t5, exit $rc5, output [$out5], slot jobs $s_before then $s_after"
 fi
 else
-  echo "skip 1 job wait --max loop: WAITING (4) while queued, then DONE (0) with the record and output: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/buildq-e2e.sh"
-  echo "skip 2 the job survives its submitter being killed: DONE with the PASS record and output: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/buildq-e2e.sh"
-  echo "skip 3 a repeat on unchanged code is answered at submit time with no job file: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/buildq-e2e.sh"
-  echo "skip 4 a gated cargo build outside a job gets a slot job (dev) and runs held: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/buildq-e2e.sh"
-  echo "skip 5 a build inside a job passes straight through, under the job's ticket: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/buildq-e2e.sh"
+  echo "skip 1 job wait --max loop: WAITING (4) while queued, then DONE (0) with the record and output: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/buildq-e2e.sh"
+  echo "skip 2 the job survives its submitter being killed: DONE with the PASS record and output: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/buildq-e2e.sh"
+  echo "skip 3 a repeat on unchanged code is answered at submit time with no job file: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/buildq-e2e.sh"
+  echo "skip 4 a gated cargo build outside a job gets a slot job (dev) and runs held: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/buildq-e2e.sh"
+  echo "skip 5 a build inside a job passes straight through, under the job's ticket: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/buildq-e2e.sh"
 fi
 
 # 6. A gate holds the job running for the env sample; release it before waiting for done and comparing the env,
@@ -253,9 +253,9 @@ fi
 #    the latest about 240 s after the submit starts (120 s for the submit, then 120 s for the running state) and gives
 #    up at the latest about 360 s after it (a bound is checked between tries, so a slow try overruns it by that try),
 #    so the deadline ends only a job nothing will release.
-#    This case is in the integration group because it cannot pass on a busy machine (D281).
-#    Run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/buildq-e2e.sh.
-if [ "${CODETEAM_TEST_GROUP:-unit}" = integration ]; then
+#    This case is in the validation group because it cannot pass on a busy machine (rule 11; a full drive: R-29).
+#    Run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/buildq-e2e.sh.
+if [ "${CODETEAM_TEST_GROUP:-unit}" = validation ]; then
 ( ENVLIST="$startwait" EXEC=exec ztool job submit --class dev --key e2e-six -- sh -c "end=\$(( \$(date +%s) + 360 )); while [ ! -e '$tmp/gate6' ]; do [ \$(date +%s) -ge \$end ] && exit 3; sleep 0.05; done; echo six" ) > "$tmp/e6.out" 2> "$tmp/e6.err" &
 sub6=$!
 if ! within 120 exited "$sub6"; then
@@ -287,7 +287,7 @@ else
   fi
 fi
 else
-  echo "skip 6 a run job the real runner starts keeps its env while running and once done, the same env both times: integration group only (D281); run with CODETEAM_TEST_GROUP=integration"
+  echo "skip 6 a run job the real runner starts keeps its env while running and once done, the same env both times: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation"
 fi
 
 exit $fail
