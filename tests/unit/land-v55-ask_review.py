@@ -30,7 +30,14 @@ def test_request_per_owner_with_commands(team):
     for call, owner in zip(team.notify.call_args_list, ["Alice", "Bob"]):
         recipient, kind, text = call.args
         assert (recipient, kind) == (owner, "REQUEST")
-        for value in ("fullchange", "app", "main", "commit123", "git -C", "diff", "layers --change", "findings", "finding", "--same-as", "reviewed"):
+        for value in ("fullchange", "app", "main", "commit123",
+                      f"git -C {team.repo} diff commit123^ commit123",
+                      "codeteam-land team.toml layers --change fullchange",
+                      "codeteam-land team.toml findings fullchange",
+                      "codeteam-land team.toml finding fullchange --zone app --where <file:line> --severity 1|2|3 "
+                      "--kind <kind> --what <text> [--belongs <where>]",
+                      "codeteam-land team.toml finding fullchange --same-as <fid>",
+                      "codeteam-land team.toml reviewed fullchange"):
             assert value in text
 
 

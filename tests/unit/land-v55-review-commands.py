@@ -59,7 +59,7 @@ def test_findings_text_names_change(monkeypatch, capsys):
     monkeypatch.setattr(cl, "published_change", Mock(return_value={"change_id": "fullchangeid123"}), raising=False)
     monkeypatch.setattr(cl, "load_findings", lambda team, key: [{"id": "fullchangeid123#1", "change_id": "fullchangeid123", "state": "open", "severity": 2, "kind": "spec", "zone": "z", "wos": [], "by": "A", "also": [], "where": "a.py:1", "what": "broken"}])
     cl.cmd_findings(team, SimpleNamespace(feature="full", open=False, zone=None, json=False))
-    assert "change fullchangeid" in capsys.readouterr().out
+    assert "  change fullchangeid  " in capsys.readouterr().out
 
 
 def test_layers_json_rev_parses_commit_not_label(monkeypatch, capsys):
