@@ -102,8 +102,8 @@ def fake(monkeypatch, jj):
 
     module = load_jj_withdraw(jj)
 
-    def withdraw(origin="main", zone="zone/app"):
-        return module.jj_withdraw("R", "zone_folder", origin, zone, config="settings.toml", run=run, lock=lock)
+    def withdraw(origin="main", zone="zone/app", **kwargs):
+        return module.jj_withdraw("R", "zone_folder", origin, zone, config="settings.toml", run=run, lock=lock, **kwargs)
 
     return SimpleNamespace(files=files, calls=calls, locks=locks, responses=responses, withdraw=withdraw)
 
@@ -231,6 +231,51 @@ def test_withdraw_keeps_record_when_bookmark_set_fails(fake, jj):
         ("--version",), PRESENT, OPEN, WORK,
         ("bookmark", "set", "zone/app", "-r", "main", "--allow-backwards"),
     ]
+    assert fake.files[RECORD] == "ID\n"
+
+
+@pytest.mark.parametrize("work", ["COMMIT\n", ""])
+def test_withdraw_keep_receives_commit_once_before_any_jj_write(fake, jj, work):
+    fake.responses[WORK] = (0, work, "")
+
+    def keep(commit):
+        fake.calls.append(("keep", commit))
+
+    assert fake.withdraw(keep=keep) == jj.Squash("ID", "COMMIT", False)
+    assert fake.calls.count(("keep", "COMMIT")) == 1
+    keep_at = fake.calls.index(("keep", "COMMIT"))
+    assert fake.calls.index(PRESENT) < fake.calls.index(OPEN) < keep_at
+    for index, call in enumerate(fake.calls):
+        if call[0] in ("bookmark", "abandon", "new"):
+            assert keep_at < index
+
+
+@pytest.mark.parametrize("work", ["COMMIT\n", ""])
+def test_withdraw_keep_failure_propagates_without_writes_or_record_removal(fake, work):
+    fake.responses[WORK] = (0, work, "")
+    failure = RuntimeError("cannot archive")
+    kept = []
+
+    def keep(commit):
+        kept.append(commit)
+        raise failure
+
+    with pytest.raises(RuntimeError) as caught:
+        fake.withdraw(keep=keep)
+    assert caught.value is failure
+    assert kept == ["COMMIT"]
+    assert PRESENT in fake.calls and OPEN in fake.calls
+    assert not any(call[0] in ("bookmark", "abandon", "new") for call in fake.calls)
+    assert fake.files[RECORD] == "ID\n"
+
+
+def test_withdraw_keep_not_called_when_folders_open(fake, jj):
+    fake.responses[OPEN] = (0, "folder1\n", "")
+    kept = []
+    with pytest.raises(jj.FoldersOpen):
+        fake.withdraw(keep=kept.append)
+    assert kept == []
+    assert fake.calls == [("--version",), PRESENT, OPEN]
     assert fake.files[RECORD] == "ID\n"
 
 
