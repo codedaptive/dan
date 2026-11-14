@@ -144,16 +144,21 @@ def test_orc_followup_goes_to_orchestrator():
             "codeteam-land team.toml land <wo> --fixes slow#1, which closes the follow-up. Nothing is held.")
 
 
-def run_stage2(team, stage_rows):
-    records = [{"wo": "w1", "tree": "tree1", "stage2": stage_rows, "slow_tests": {"old": True}},
-               {"wo": "w2", "tree": "tree2", "stage2": stage_rows, "slow_tests": {"old": True}}]
+def stage2_records(stage_rows, old=True):
+    return [{"wo": wo, "tree": f"tree{n}", "stage2": stage_rows} | ({"slow_tests": {"old": True}} if old else {})
+            for n, wo in ((1, "w1"), (2, "w2"))]
+
+
+def run_stage2(team, records, check=(["cli"], ["cli"])):
+    """check_and_queue over the two records; check is check_combined_members' answer, or the exception it raises."""
     with contextlib.ExitStack() as stack:
         for name, value in {"checked_members": [(r, None) for r in records], "out": "abcdefghijk",
-                            "merge_checked_base": None, "changed_files": [], "own_base": "base",
-                            "check_combined_members": (["cli"], ["cli"]), "now": "NOW",
+                            "merge_checked_base": None, "changed_files": [], "own_base": "base", "now": "NOW",
                             "queue_notices": None, "queue_entry": {"review": "pending"},
                             "stage3_request": "review"}.items():
             stack.enter_context(patch.object(cl, name, return_value=value))
+        stack.enter_context(patch.object(cl, "check_combined_members",
+                                         **({"side_effect": check} if isinstance(check, BaseException) else {"return_value": check})))
         stack.enter_context(patch.object(cl, "Lock", return_value=contextlib.nullcontext()))
         queue = stack.enter_context(patch.object(cl, "queue_stage3", return_value={"Reviewer": ["w1"]}))
         with contextlib.redirect_stdout(io.StringIO()):
@@ -164,7 +169,7 @@ def run_stage2(team, stage_rows):
 
 def test_stage2_saves_flag_and_still_queues():
     with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp)); records = run_stage2(team, rows())
+        team = team_at(Path(tmp)); records = run_stage2(team, stage2_records(rows()))
         assert all(r["slow_tests"] == flag() for r in records)
         assert team.save_wo.call_count == 2
         assert team.notify.call_args_list == [call("Reviewer", "REQUEST", "review"),
@@ -174,9 +179,60 @@ def test_stage2_saves_flag_and_still_queues():
 
 def test_stage2_under_limit_removes_old_flag_and_queues_without_slow_notices():
     with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp)); records = run_stage2(team, [{"step": "tests cli (bin)", "seconds": 900}])
+        team = team_at(Path(tmp)); records = run_stage2(team, stage2_records([{"step": "tests cli (bin)", "seconds": 900}]))
         assert all("slow_tests" not in r for r in records)
         assert team.notify.call_args_list == [call("Reviewer", "REQUEST", "review")]
+
+
+def test_a_new_land_attempt_drops_the_last_attempts_flag():
+    # R-26: a flag describes one attempt's Stage 2; a later attempt that fails must not keep an earlier one's flag.
+    saved = {}
+    team = SimpleNamespace(wo=lambda wo: {"wo": wo, "tree": "t", "slow_tests": {"old": True}},
+                           save_wo=lambda rec: saved.update({rec["wo"]: dict(rec)}))
+    with patch.object(cl, "entry_path", return_value=None), patch.object(cl, "put_back_set_merge"), \
+            patch.object(cl, "check_work_order", side_effect=SystemExit(3)):
+        try:
+            cl.checked_members(team, ["w1"])
+        except SystemExit:
+            pass
+    assert saved == {"w1": {"wo": "w1", "tree": "t", "stage2": []}}
+
+
+def test_stage2_not_passed_flags_nothing():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = team_at(Path(tmp)); records = stage2_records(rows(), old=False)
+        try:
+            run_stage2(team, records, SystemExit(3))
+        except SystemExit as ex:
+            assert ex.code == 3
+        else:
+            raise AssertionError("a failed Stage 2 was queued")
+        assert team.notify.call_args_list == []
+        assert not (team.dir / "slow-tests.json").exists()
+        assert all("slow_tests" not in r for r in records)
+
+
+def test_notices_name_only_the_three_slowest_steps():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = team_at(Path(tmp)); f = {"total_s": 1080.0, "limit_s": 900, "steps": [
+            {"step": "tests cli (bin)", "run_s": 600.0, "queued_s": 0.0},
+            {"step": "unit tests (tests/unit)", "run_s": 300.0, "queued_s": 0.0},
+            {"step": "tests forge (forge)", "run_s": 120.0, "queued_s": 0.0},
+            {"step": "integration tests (tests/integration)", "run_s": 60.0, "queued_s": 0.0}]}
+        with patch.object(cl, "now", return_value="NOW"):
+            cl.report_slow_tests(team, f, "w1", "Stage 2", {"wo": "w1", "stage": 2, "commit": "abcdefghijk"})
+        assert team.notify.call_args_list == [
+            call("Coord-cli", "REQUEST",
+                 "SLOW TESTS FOLLOW-UP slow#1 | zone cli | ran in w1 at Stage 2, commit abcdefghij | "
+                 "tests ran 18.0 min of run time (R-26 limit 15) | slowest: tests cli (bin) 10.0 min, "
+                 "unit tests (tests/unit) 5.0 min, tests forge (forge) 2.0 min. Route it as a work order: find why "
+                 "these tests take that long and write it up in a report; the team's designer reviews it and takes "
+                 "it to Bob if it needs a rule change. Land it with codeteam-land team.toml land <wo> --fixes "
+                 "slow#1, which closes the follow-up. Nothing is held."),
+            call("Orchestrator", "NOTE",
+                 "SLOW TESTS w1: Stage 2 tests ran 18.0 min of run time (build-queue wait excluded; R-26 limit 15); "
+                 "slowest: tests cli (bin) 10.0 min, unit tests (tests/unit) 5.0 min, tests forge (forge) 2.0 min; "
+                 "follow-up slow#1 opened for zone cli; a flag, not a hold.")]
 
 
 def run_recheck(team, outcome):
@@ -215,6 +271,18 @@ def test_recheck_failure_flags_without_changing_results():
     check_recheck("FAIL")
 
 
+def test_recheck_survives_a_followup_error():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = team_at(Path(tmp))
+        with patch.object(cl, "open_slow_followup", side_effect=OSError("disk")):
+            row, result, apply, complete = run_recheck(team, "PASS")
+        assert result["slow_tests"] == flag()
+        apply.assert_called_once()
+        complete.assert_called_once_with(team, row, "NOW")
+        assert team.log.call_args_list == [call({"time": "NOW", "slow_tests_error": "OSError: disk"})]
+        assert team.notify.call_args_list == []
+
+
 def test_tag_open_slow_id_without_finding():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp)); (team.dir / "slow-tests.json").write_text(json.dumps([{"id": "slow#1", "state": "open"}]))
@@ -225,34 +293,39 @@ def test_tag_open_slow_id_without_finding():
 
 def test_tag_unknown_slow_id_refused():
     with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp)); rec = {}
+        team = team_at(Path(tmp)); rec = {}; err = io.StringIO()
         try:
-            cl.tag_wo(team, rec, None, ["slow#9"])
+            with contextlib.redirect_stderr(err):
+                cl.tag_wo(team, rec, None, ["slow#9"])
         except SystemExit:
             pass
         else:
             raise AssertionError("unknown follow-up accepted")
+        assert err.getvalue() == f"--fixes slow#9: no open slow-tests follow-up slow#9 ({tmp}/slow-tests.json)\n"
         assert rec == {} and not (team.dir / "findings" / "slow.json").exists()
 
 
 def test_tag_closed_slow_id_refused():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp)); (team.dir / "slow-tests.json").write_text(json.dumps([{"id": "slow#1", "state": "closed"}]))
+        err = io.StringIO()
         try:
-            cl.tag_wo(team, {}, None, ["slow#1"])
+            with contextlib.redirect_stderr(err):
+                cl.tag_wo(team, {}, None, ["slow#1"])
         except SystemExit:
             pass
         else:
             raise AssertionError("closed follow-up accepted")
+        assert err.getvalue() == f"--fixes slow#1: no open slow-tests follow-up slow#1 ({tmp}/slow-tests.json)\n"
         assert not (team.dir / "findings" / "slow.json").exists()
 
 
 def test_cmd_wo_tag_prints_slow_fixes():
-    team = team_at(Path("/unused")); rec = {"wo": "w1", "slow_fixes": ["slow#1"]}; team.wo = Mock(return_value=rec)
+    team = team_at(Path("/unused")); rec = {"wo": "w1", "fixes": ["w1#1"], "slow_fixes": ["slow#1"]}; team.wo = Mock(return_value=rec)
     output = io.StringIO()
     with patch.object(cl, "tag_wo"), contextlib.redirect_stdout(output):
         cl.cmd_wo_tag(team, SimpleNamespace(wo="w1", feature=None, fixes=[]))
-    assert "; fixes slow#1" in output.getvalue()
+    assert output.getvalue() == "w1: feature w1; fixes w1#1, slow#1\n"
 
 
 def check_bookkeeping(recheck, designer):
@@ -275,6 +348,26 @@ def test_bookkeeping_closes_rechecked_followup_for_designer():
 
 def test_bookkeeping_closes_nonrechecked_followup_for_orchestrator():
     check_bookkeeping(False, False)
+
+
+def test_bookkeeping_survives_a_close_error():
+    team = team_at(Path("/unused"))
+    with patch.object(cl, "docs_pass"), patch.object(cl, "now", return_value="NOW"), \
+            patch.object(cl, "close_slow_followups", side_effect=OSError("disk")):
+        cl.member_bookkeeping(team, {"wo": "w1", "slow_fixes": ["slow#1"]}, {"recheck": False})
+    assert team.log.call_args_list == [call({"time": "NOW", "wos": ["w1"], "slow_tests_error": "OSError: disk"})]
+
+
+def test_set_sharing_a_slow_id_closes_it_once():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = team_at(Path(tmp)); path = team.dir / "slow-tests.json"
+        path.write_text(json.dumps([{"id": "slow#1", "zone": "cli", "state": "open", "closed": None, "closed_by": None}]))
+        with patch.object(cl, "docs_pass"), patch.object(cl, "now", return_value="NOW"):
+            for wo in ("w1", "w2"):
+                cl.member_bookkeeping(team, {"wo": wo, "slow_fixes": ["slow#1"]}, {"recheck": True})
+        assert json.loads(path.read_text()) == [{"id": "slow#1", "zone": "cli", "state": "closed", "closed": "NOW", "closed_by": "w1"}]
+        team.notify.assert_called_once_with("Designer", "NOTE",
+            "slow#1's report landed in w1: review it and take it to Bob if it needs a rule change")
 
 
 def test_slow_fix_does_not_close_stage7_finding():

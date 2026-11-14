@@ -1335,13 +1335,16 @@ def report_slow_tests(team, flag: dict | None, head: str, stage_label: str, sour
 
 
 def close_slow_followups(team, rec: dict, when: str) -> None:
-    """Close each follow-up the landed work order fixes and tell the designer to review its report (R-26)."""
+    """Close each open follow-up the landed work order fixes and tell the designer to review its report (R-26).
+    An id that is absent or no longer open is left as it is, with no write and no NOTE, so a --with set whose members
+    all carry one id closes it once, by the first member landed, and the designer hears once."""
     for fid in rec.get("slow_fixes") or []:
         with FindingsLock(team):
             items = load_slow_tests(team)
-            for item in items:
-                if item.get("id") == fid:
-                    item.update(state="closed", closed=when, closed_by=rec["wo"])
+            item = next((x for x in items if x.get("id") == fid and x.get("state") == "open"), None)
+            if item is None:
+                continue
+            item.update(state="closed", closed=when, closed_by=rec["wo"])
             save_record(slow_tests_path(team), items)
         team.notify(designer_session(team), "NOTE",
                     f"{fid}'s report landed in {rec['wo']}: review it and take it to Bob if it needs a rule change")
@@ -1656,6 +1659,7 @@ def checked_members(team: Team, names: list[str]) -> list[tuple[dict, str | None
     stage2 = []
     for rec in records:
         rec["stage2"] = stage2
+        rec.pop("slow_tests", None)     # R-26: a flag describes this attempt's Stage 2 only
     members = []
     alone = len(records) == 1           # a set's unit tests run once, on its merged tips (Bob, 2026-11-11, Q-52)
     try:
