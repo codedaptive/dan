@@ -102,6 +102,70 @@ def test_land_change_joins_real_squash_detector_to_publish_or_wait(
         assert box.git("show", f"integration:{path}").stdout == contents
 
 
+@pytest.mark.parametrize(
+    ("contents", "skips_verdict"),
+    [(_COMMENT, True), (_DOCSTRING, False)],
+    ids=["old-parent-comment-publishes", "old-parent-code-waits"],
+)
+def test_land_change_joins_old_parent_squash_to_advanced_base_without_stage6_move(
+    sandbox: TeamSandbox, contents: str, skips_verdict: bool,
+) -> None:
+    box = sandbox
+    _seed_python(box)
+    original_base = box.git("rev-parse", "main").stdout.strip()
+    change, commit = _reviewed_squash(
+        box, "app", "before-base-advance", "app/answer.py", contents,
+    )
+
+    # Move main outside the publisher, then accept its position through the public
+    # boundary. Unlike publishing another zone, this does not Stage-6-move app.
+    box.jj("new", original_base, "-m", "advance base independently")
+    (box.repo / "lib/l.txt").write_text("new base dependency code\n")
+    box.jj("commit", "-m", "new base dependency code")
+    new_base = box.commit_id("@-")
+    box.jj("bookmark", "set", "main", "-r", new_base)
+    box.land("accept-positions")
+
+    assert new_base != original_base
+    assert box.git("rev-parse", f"{new_base}^").stdout.strip() == original_base
+    assert box.git("rev-parse", "main").stdout.strip() == new_base
+    assert box.commit_id(change) == commit
+    assert box.git("rev-parse", f"{commit}^").stdout.strip() == original_base
+    _assert_git_parent_diff(box, commit, "app/answer.py")
+    # A detector based on main sees dependency code that this squash did not edit.
+    assert set(box.git("diff", "--name-only", new_base, commit).stdout.splitlines()) == {
+        "app/answer.py", "lib/l.txt",
+    }
+
+    result = box.land("land-change", change)
+    assert box.git("show", "integration:lib/l.txt").stdout == "new base dependency code\n"
+    assert box.git("show", "integration:app/answer.py").stdout == contents
+    pending = box.land_dir / "v55-landing.json"
+    if skips_verdict:
+        assert _NO_BUILD in result.stdout.splitlines()
+        assert f"published {change} to main at " in result.stdout
+        assert not pending.exists()
+        rows = _published(box)
+        assert len(rows) == 1
+        assert {key: rows[0][key] for key in ("change_id", "zone", "no_build")} == {
+            "change_id": change, "zone": "app", "no_build": _NO_BUILD,
+        }
+        assert rows[0]["commit"] == box.git("rev-parse", "main").stdout.strip()
+        assert rows[0]["commit"] != new_base
+        assert box.git("show", "main:lib/l.txt").stdout == "new base dependency code\n"
+        assert box.git("show", "main:app/answer.py").stdout == contents
+    else:
+        assert _NO_BUILD not in result.stdout
+        assert "published " not in result.stdout
+        assert _published(box) == []
+        assert box.git("rev-parse", "main").stdout.strip() == new_base
+        record = json.loads(pending.read_text())
+        assert {key: record[key] for key in ("change_id", "commit", "zone", "base")} == {
+            "change_id": change, "commit": commit, "zone": "app", "base": new_base,
+        }
+        assert "no_build" not in record
+
+
 def test_stage6_move_joins_real_jj_squash_parent_diff_to_comment_only_publish(
     sandbox: TeamSandbox,
 ) -> None:
@@ -131,7 +195,7 @@ def test_stage6_move_joins_real_jj_squash_parent_diff_to_comment_only_publish(
     assert moved_commit != original_commit
     assert box.git("rev-parse", f"{moved_commit}^").stdout.strip() == moved_base
     _assert_git_parent_diff(box, moved_commit, "app/answer.py")
-    # Comparing with the old origin would wrongly include dependency code.
+    # This compares the original base, not the detector's current-main alternative.
     assert set(box.git("diff", "--name-only", original_base, moved_commit).stdout.splitlines()) == {
         "app/answer.py", "lib/l.txt",
     }
