@@ -2,12 +2,13 @@
 
 A tree cut at integration that merged an unlanded M, measured against a landing that merges M and integration, has
 two incomparable merge bases (a criss-cross). Any one of them leaves the other's landed lines counted as the work
-order's own. A commit whose parents are all the independent bases, with their merged tree, holds every landed line,
-so a two-dot diff from it to the tip is the work order's own change only.
+order's own. A commit that merges all the independent bases (a chain of two-parent merges when there are more than
+two), with their merged tree, holds every landed line, so a two-dot diff from it to the tip is the work order's own
+change only.
 
 The commit is built with a fixed identity and date, so the same bases always give the same hash. Nothing references
-it: it is only diffed against, and git's gc removes it. Bases whose trees conflict cannot be merged without a person;
-then there is no merged base and the caller keeps its one-base answer.
+it: it is only diffed against, and git's gc can remove it once unreferenced objects expire. Bases whose trees
+conflict cannot be merged without a person; then there is no merged base and the caller keeps its one-base answer.
 """
 import os
 

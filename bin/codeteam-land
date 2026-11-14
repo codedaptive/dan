@@ -2391,8 +2391,8 @@ def own_base(team: Team, tree, tip: str = "HEAD") -> str:
     landing (Orc #3812): both are measured from what they hold, never from today's integration. When the tree meets
     landed work at incomparable bases (a criss-cross: it merged work that landing then merged with integration), it
     returns a commit merging those bases, which the tree does not hold, and records it in MERGED_BASES so
-    changed_files diffs it two-dot (D473). Bases
-    that conflict cannot be merged, so then it returns the newest single base."""
+    changed_files diffs it two-dot (D473). Bases that conflict cannot be merged; then it returns the loop's
+    answer: a base is kept only when the one held is its ancestor, so of incomparable bases the first found."""
     best = None
     try:
         refs = landed_refs(team, tree)
@@ -2406,7 +2406,7 @@ def own_base(team: Team, tree, tip: str = "HEAD") -> str:
         merged = merged_base(lambda *a, env=None: git(tree, *a, check=False, env=env), tip, refs)
         if merged:
             MERGED_BASES.add(merged)
-    except OSError:                     # no tree to read: measure from integration, as before this fix
+    except OSError:                     # no tree to read: measure from integration
         return team.integration
     return merged or best or team.integration
 
