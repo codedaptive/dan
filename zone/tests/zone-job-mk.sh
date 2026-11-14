@@ -6,8 +6,8 @@
 # (zone/docs/TESTING.md), so no check reaches the real Time Machine.
 # slow: seven make runs, each with a submit, a runner and the job's own zone-tool test: the last run took 5 s wall, 2.7 s of CPU, at load 42 on 18 CPUs.
 # ZONE_MK may be set from outside to run these checks against another zone.mk.
-#  01 zone-test-one submits class dev; with ZONE_JOB_WAIT=0 make returns only once the job is done
-#     (the summary says PASS, and the job file reads done).
+#  01 zone-test-one submits class dev; with ZONE_JOB_WAIT=0 make waits for the job with no budget of its own (under
+#     the test's 600 s hang guard) and returns once the job is done (the summary says PASS, and the job file reads done).
 #  02 zone-test-one with CLASS=post submits class post.
 #  03 zone-test submits class full.
 #  04 ZONE_JOB_WAIT=1 with a runner that never starts: make fails with zone-tool's exit 4 (make prints
@@ -135,6 +135,20 @@ mk() {
     CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=1 CODETEAM_BUILDQ_START_WAIT=10 CODETEAM_BUILDQ_STALE=2 \
     /usr/bin/make --no-print-directory -C "$R" "$@"
 }
+# Hang guard: mk under /usr/bin/timeout $1 seconds, for a make run with ZONE_JOB_WAIT=0 (a wait with no budget). A run
+# took 5 s wall at load 42 (the slow line above), and the submit's START_WAIT is 10 s; 600 s is forty times their sum,
+# so the guard only turns a hang into a failure: its exit 124 is one no check expects, and it adds a FAIL line naming
+# the make target. mk is a function, so it and what it reads are exported to the bash that timeout starts.
+mkg() {
+  local n=$1 rc
+  shift
+  export -f mk
+  export P tmp c Q BQ R ZONE_MK here
+  /usr/bin/timeout "$n" /bin/bash -c 'mk "$@"' _ "$@"
+  rc=$?
+  [ "$rc" = 124 ] && echo "FAIL $cn make $1 did not return within $n s (its hang guard ended it)" >> "$res/$cn"
+  return "$rc"
+}
 mkbq() {  # the runner this check's make starts: a wrapper that records its pid, then runs FAKE in mode $1
   printf '#!/bin/sh\necho $$ >> %s\nexec %s -I %s %s\n' "$c/pids" "$PY" "$FAKE" "$1" > "$BQ"
   chmod +x "$BQ"
@@ -144,6 +158,8 @@ ck()    { local l=$1; shift; if "$@" 2>/dev/null; then echo "ok   $cn $l"; else 
 eq()    { if [ "$2" = "$3" ]; then echo "ok   $cn $1"; else echo "FAIL $cn $1: got [$2], want [$3]"; fi >> "$res/$cn"; }
 jf()    { "$PY" -I -c 'import json,sys; v=json.load(open(sys.argv[1]))[sys.argv[2]]; print(v if isinstance(v,str) else json.dumps(v))' "$1" "$2"; }
 
+# launch adds "<number>:<pid>" for each case to $cases, for the bounded wait on all of them.
+cases=""
 launch() {  # $1 the check's number, $2 its function: a repo (a copy of the template), a queue and a runner of its own
   (
     cn=$1; c="$tmp/c$1"; R="$c/team-x/repo"; Q="$c/run/queue"; BQ="$c/buildq"
@@ -151,11 +167,12 @@ launch() {  # $1 the check's number, $2 its function: a repo (a copy of the temp
     "$2"
     kill $(cat "$c/pids" 2>/dev/null) 2>/dev/null
   ) &
+  cases="$cases $1:$!"
 }
 
 case_01() {
   mkbq run
-  run m mk zone-test-one DIR=pkg ZONE_TEST_ONE_CMD=true ZONE_JOB_WAIT=0
+  run m mkg 600 zone-test-one DIR=pkg ZONE_TEST_ONE_CMD=true ZONE_JOB_WAIT=0
   eq "make exit 0" "$rc" 0
   ck "the summary: zone-test: PASS (exit 0)" grep -q '^zone-test: PASS (exit 0)' "$c/m.out"
   set -- "$Q"/*.json
@@ -165,7 +182,7 @@ case_01() {
 
 case_02() {
   mkbq run
-  run m mk zone-test-one DIR=pkg ZONE_TEST_ONE_CMD=true ZONE_JOB_WAIT=0 CLASS=post
+  run m mkg 600 zone-test-one DIR=pkg ZONE_TEST_ONE_CMD=true ZONE_JOB_WAIT=0 CLASS=post
   eq "make exit 0" "$rc" 0
   set -- "$Q"/*.json
   eq "class post" "$(jf "$1" class)" post
@@ -173,7 +190,7 @@ case_02() {
 
 case_03() {
   mkbq run
-  run m mk zone-test ZONE_TEST=true ZONE_JOB_WAIT=0
+  run m mkg 600 zone-test ZONE_TEST=true ZONE_JOB_WAIT=0
   eq "make exit 0" "$rc" 0
   set -- "$Q"/*.json
   eq "class full" "$(jf "$1" class)" full
@@ -189,7 +206,7 @@ case_04() {
 
 case_05() {
   mkbq run
-  run m mk zone-test-one DIR=pkg ZONE_TEST_ONE_CMD=false ZONE_JOB_WAIT=0
+  run m mkg 600 zone-test-one DIR=pkg ZONE_TEST_ONE_CMD=false ZONE_JOB_WAIT=0
   ck "make fails" [ "$rc" -ne 0 ]
   ck "make reports zone-tool's exit 1" grep -q 'Error 1' "$c/m.out"
   ck "the summary says FAIL" grep -q '^zone-test: FAIL (exit 1)' "$c/m.out"
@@ -204,7 +221,7 @@ case_06() {
 
 case_07() {
   mkbq run
-  run m mk zone-test-one DIR=pkg ZONE_TEST_ONE_CMD=true ZONE_JOB_WAIT=0
+  run m mkg 600 zone-test-one DIR=pkg ZONE_TEST_ONE_CMD=true ZONE_JOB_WAIT=0
   eq "make exit 0" "$rc" 0
   ck "make creates the queue Q" [ -d "$Q" ]
   ck "no tmutil call" [ ! -e "$c/tmutil.log" ]
@@ -214,6 +231,25 @@ mkdir -p "$tmp/template/pkg" && echo a > "$tmp/template/pkg/a.txt" \
   && git -C "$tmp/template" init -q && git -C "$tmp/template" add -A \
   && git -C "$tmp/template" -c user.email=t@t -c user.name=t commit -qm init
 for n in $NUMS; do launch "$n" "case_$n"; done
+# The cases run side by side, so the longest one sets the bound: one make run under mkg's 600 s guard. Twice that,
+# 1200 s, ends only a case that hangs: each case still running then gets a FAIL line in its result, and is killed
+# (its children first) and reaped.
+end=$((SECONDS + 1200))
+# case_alive PID: PID is a live child of this shell: ps names this shell as its parent and it is not a zombie, so a
+# pid the system has reused for another process never counts. $$ is the top shell's pid, the parent of every case.
+case_alive() {
+  local ppid st
+  read -r ppid st <<< "$(/bin/ps -o ppid=,stat= -p "$1" 2>/dev/null)"
+  [ "$ppid" = "$$" ] && [ "${st#Z}" = "$st" ]
+}
+running() { local e; for e in $cases; do case_alive "${e#*:}" && return 0; done; return 1; }
+while running && [ "$SECONDS" -lt "$end" ]; do sleep 0.2; done
+for e in $cases; do
+  case_alive "${e#*:}" || continue
+  echo "FAIL ${e%%:*} the case was still running after 1200 s, the bound on all cases; killed" >> "$res/${e%%:*}"
+  pkill -P "${e#*:}" 2>/dev/null
+  kill "${e#*:}" 2>/dev/null
+done
 wait
 
 fail=0

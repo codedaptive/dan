@@ -32,6 +32,9 @@ _unit = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_unit)
 HOOK, payload, assert_updated = _unit.HOOK, _unit.payload, _unit.assert_updated
 LOG_SUFFIX = Path("scratchpad/usage/agent-effort-guard.log")
+# 300 s: the hook reads one JSON payload and appends at most one log line, well under a second, so the bound leaves
+# a busy machine hundreds of times that; it is there to end a hook that never returns.
+HOOK_BOUND = 300
 
 
 def run_hook(tmp_path, payload, *, hook=HOOK, codeteam_home=True, raw=False):
@@ -41,13 +44,18 @@ def run_hook(tmp_path, payload, *, hook=HOOK, codeteam_home=True, raw=False):
         env["CODETEAM_HOME"] = str(tmp_path / "ct")
     else:
         env.pop("CODETEAM_HOME", None)
-    return subprocess.run(
-        [sys.executable, str(hook)],
-        input=payload if raw else json.dumps(payload),
-        capture_output=True,
-        text=True,
-        env=env,
-    )
+    args = [sys.executable, str(hook)]
+    try:
+        return subprocess.run(
+            args,
+            input=payload if raw else json.dumps(payload),
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=HOOK_BOUND,
+        )
+    except subprocess.TimeoutExpired:
+        pytest.fail(f"{args!r} did not return within {HOOK_BOUND} s")
 
 
 def read_rows(path):
