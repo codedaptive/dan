@@ -12,7 +12,8 @@ admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, wh
 
   codeteam-land MANIFEST wo-cut ZONE WO          a work order tree from integration's tip (git; warm build clone)
                [--paths P ...]               under [land] v55: a jj request folder from the zone's folder instead,
-                                             holding only P (default: the zone folder's paths)
+                                             holding P plus the zone's deps' paths and [land] root_files
+                                             (orc: P only; default: the zone folder's paths)
   codeteam-land MANIFEST folder-remove WO [--force]   [land] v55: remove a request folder and retire its record
   codeteam-land MANIFEST jj-config               [land] v55: write the team's jj config and print its path (no jj call)
   codeteam-land MANIFEST join WO                 [land] v55: put the request folder's last commit on its zone
@@ -5826,7 +5827,7 @@ def main(argv):
     sp = ap.add_subparsers(dest="cmd", required=True)
     p = sp.add_parser("wo-cut"); p.add_argument("zone"); p.add_argument("wo")
     p.add_argument("--staff-as-orc", action="store_true")
-    p.add_argument("--paths", nargs="+", help="[land] v55: the request folder's sparse paths")
+    p.add_argument("--paths", nargs="+", help="[land] v55: the zone's own paths for the request folder; its deps' paths and root_files are added")
     p = sp.add_parser("wo-pull"); p.add_argument("wo")
     p = sp.add_parser("land"); p.add_argument("wo"); p.add_argument("--with", dest="with_", action="extend", nargs="+")
     p.add_argument("--feature"); p.add_argument("--fixes", action="append")
