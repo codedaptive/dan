@@ -1,5 +1,5 @@
-"""land_v55.session: bin/codeteam's [land] v55 session and role-text functions, one public function per file named
-after it.
+"""land_v55.session: bin/codeteam's [land] v55 session, role-text and branch-audit functions, one public function per
+file named after it.
 
 Host rule, as in land_v55/__init__.py: every file annotates a module global `host`, and its function writes each name
 of bin/codeteam's namespace (functions, constants, imported modules) as `host.<name>` (landing_promotion_v55 reads
@@ -14,7 +14,7 @@ from pathlib import Path
 from types import ModuleType
 
 FILES = ("session_path_head", "session_env", "ensure_jj_config", "land_template", "landing_note",
-         "landing_promotion_v55", "designer_landing")
+         "landing_promotion_v55", "designer_landing", "v55_mirror", "branch_refs", "local_leftovers", "patrol_preamble")
 
 
 class _Host:
