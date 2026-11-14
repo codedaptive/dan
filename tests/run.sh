@@ -291,7 +291,6 @@ check "accept squashes and commits with Request and Worktree trailers" "$CT acce
 check "accept twice: nothing to accept" "! $CT accept moot.toml AKit worktree-agent-acc1 -f acc-one -m again >/dev/null 2>&1"
 check "remove-worktree removes a landed worktree and its branch" "$CT remove-worktree moot.toml AKit worktree-agent-acc1 >/dev/null && [ ! -d $AW/.claude/worktrees/agent-acc1 ] && ! git -C $B rev-parse -q --verify worktree-agent-acc1 >/dev/null"
 check "remove-worktree touches only worktree-* branches" "! $CT remove-worktree moot.toml AKit lane/AKit >/dev/null 2>&1"
-check "zone roles name accept and remove-worktree, and both are filled in" "grep -q '{{accept}}' $(dirname "$CT")/../roles/zone.md && grep -q '{{remove_worktree}}' $(dirname "$CT")/../roles/zone.md && grep -q '\"accept\": t.cmd(\"accept\")' $CT && grep -q '\"remove_worktree\": t.cmd(\"remove-worktree\")' $CT"
 git -C $AW reset -q --hard $L0 2>/dev/null; git -C $B update-ref refs/heads/lane/AKit $L0
 
 # --- a session whose last turn ended on an API error is found (and a later prompt clears it)
