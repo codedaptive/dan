@@ -22,6 +22,9 @@ admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, wh
                                              pass, remove its joined request folders
   codeteam-land MANIFEST squash ZONE [-m MESSAGE]   [land] v55: squash the zone onto base, or fold new work into
                                              its squash still out (exit 2: conflicted; 3: folders open, join them first)
+  codeteam-land MANIFEST squash-withdraw ZONE --reason TEXT   [land] v55: abandon the zone's squash out and
+                                             put its work since on base (exit 2: the moved work is conflicted;
+                                             3: folders open, join them first, or its ZIT lock held)
   codeteam-land MANIFEST show CHANGE [--since-approval]   [land] v55: the change's diff, or only what changed
                                              since Kong's last review (approved or sent back)
   codeteam-land MANIFEST approve CHANGE [COMMIT] [land] v55: record the approval of CHANGE at COMMIT; without
@@ -6109,6 +6112,7 @@ def main(argv):
     p = sp.add_parser("zit"); p.add_argument("zone")
     p = sp.add_parser("squash"); p.add_argument("zone")
     p.add_argument("-m", "--message", dest="message", default=None, help="default: squash zone/<zone>")
+    p = sp.add_parser("squash-withdraw"); p.add_argument("zone"); p.add_argument("--reason", required=True)
     p = sp.add_parser("show"); p.add_argument("change"); p.add_argument("--since-approval", action="store_true")
     p = sp.add_parser("approve"); p.add_argument("change"); p.add_argument("commit", nargs="?")
     p = sp.add_parser("send-back"); p.add_argument("change"); p.add_argument("commit")
@@ -6143,7 +6147,7 @@ def main(argv):
      "first-time": cmd_first_time, "layers": cmd_layers,
      "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire, "wo-hold": cmd_wo_hold, "folder-remove": cmd_folder_remove,
      "jj-config": cmd_jj_config,
-     "join": cmd_join, "zit": cmd_zit, "squash": cmd_squash, "show": cmd_show, "approve": cmd_approve,
+     "join": cmd_join, "zit": cmd_zit, "squash": cmd_squash, "squash-withdraw": cmd_squash_withdraw, "show": cmd_show, "approve": cmd_approve,
      "send-back": cmd_send_back,
      "would-merge": cmd_would_merge, "land-change": cmd_land_change, "land-verdict": cmd_land_verdict,
      "revert": cmd_revert, "install-hook": cmd_install_hook, "accept-positions": cmd_accept_positions,
