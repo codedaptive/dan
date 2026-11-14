@@ -1,7 +1,8 @@
 #!/opt/homebrew/bin/python3 -u
 """R-26 (Bob, 2026-11-14): the 15 minutes a landing's tests may take are their run time, not their waits.
 Over it is a flag on the record, a NOTE and one follow-up per zone, closed by --fixes slow#N; never a hold (D463).
-The unit tests (ZUT, rule 11) also cover per-job run times and the server slow#2 timing tables; git, notify,
+The unit tests (ZUT, rule 11), including a step's "ran" and the server slow#2 timing tables (the parser of
+zone-tool's run lines is tests/unit/land-ran-seconds.py); git, notify,
 the clock, the queue and the findings lock are faked. Some read or write a fixture file in a temp folder; that alone
 does not make a test an integration test (Orc-Codeteam-jj #4317, D474). The tests that take the real findings lock are in
 tests/integration/land-slow-tests.py."""
