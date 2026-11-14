@@ -7,7 +7,8 @@
 # 4. Backlog defaults to the folder name.
 # 5. Only the two ledger files exist in the non-git folder, with no .git.
 # 6. A checkout subfolder writes at git top and updates info/exclude.
-# 7. CODETEAM_LEDGER_ROOT (a lane session's ledger folder) takes a write made from another folder.
+# 7. CODETEAM_LEDGER_ROOT (a lane session's ledger folder) takes a write made from another folder, and
+#    backlog names the zone after that folder.
 # 8. It takes a close made from inside a checkout too, and the checkout's ledger is untouched.
 set -u
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY \
@@ -117,7 +118,10 @@ check_run "named-folder ledger add L1"
 printf 'L1 · queued · -\n' > "$tmp/want"
 cmp -s "$lane/.ledger.md" "$tmp/want" || add_why "the named folder's ledger lacks queued L1"
 [ ! -e "$lane/ledger/.ledger.md" ] || add_why "ledger written in the cwd, not the named folder"
-finish "7 a named ledger folder takes a write from another folder"
+zt "$lane/ledger" folder backlog
+check_run "named-folder backlog"
+case "$out" in 'lane: now L1 (stage: queued,'*) ;; *) add_why "backlog does not name the lane folder and L1: $out";; esac
+finish "7 a named ledger folder takes a write from another folder, and backlog names it"
 
 zt "$repo/sub" repo ledger close L1
 check_run "named-folder ledger close L1 from a checkout"
