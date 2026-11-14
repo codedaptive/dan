@@ -52,15 +52,18 @@ def test_environment_hang_window():
 
 
 def test_explicit_env_hang_settings_are_kept():
-    team = SimpleNamespace(root=Path("root"), dir=Path("land"), manifest=Path("team.toml"), cfg={"hang_min": 7},
-                           m={"env": {"CODETEAM_HANG_WINDOW": "2", "CODETEAM_HANG_CPU_PCT": "4"}})
-    with patch.dict(os.environ, {"CODETEAM_HANG_WINDOW": "900"}, clear=True):
-        env = cl.team_env(team, "unit")
-    assert (env["CODETEAM_HANG_WINDOW"], env["CODETEAM_HANG_CPU_PCT"]) == ("2", "4")
-    team.m = {"env": {"CODETEAM_HANG_CPU_PCT": "4"}}
-    with patch.dict(os.environ, {"CODETEAM_HANG_WINDOW": "900"}, clear=True):
-        env = cl.team_env(team, "unit")
-    assert (env["CODETEAM_HANG_WINDOW"], env["CODETEAM_HANG_CPU_PCT"]) == ("420", "4")
+    # team_env makes <dir>/tmp, so the team's folders live in a temp folder, never the folder the test runs from.
+    with tempfile.TemporaryDirectory() as tmp:
+        team = SimpleNamespace(root=Path(tmp) / "root", dir=Path(tmp) / "land", manifest=Path(tmp) / "team.toml",
+                               cfg={"hang_min": 7},
+                               m={"env": {"CODETEAM_HANG_WINDOW": "2", "CODETEAM_HANG_CPU_PCT": "4"}})
+        with patch.dict(os.environ, {"CODETEAM_HANG_WINDOW": "900"}, clear=True):
+            env = cl.team_env(team, "unit")
+        assert (env["CODETEAM_HANG_WINDOW"], env["CODETEAM_HANG_CPU_PCT"]) == ("2", "4")
+        team.m = {"env": {"CODETEAM_HANG_CPU_PCT": "4"}}
+        with patch.dict(os.environ, {"CODETEAM_HANG_WINDOW": "900"}, clear=True):
+            env = cl.team_env(team, "unit")
+        assert (env["CODETEAM_HANG_WINDOW"], env["CODETEAM_HANG_CPU_PCT"]) == ("420", "4")
 
 
 def test_recheck_file_preserves_appends_and_unreadable():
