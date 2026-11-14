@@ -2,7 +2,6 @@
 by build_server. Every case needs node or a socket, so every class is integration (rule 11) and skips without
 node. Expected facts are copied by hand from v2/tests/deck_golden_120.txt, the terminal screen of the same
 fixture (test_deck.render_snapshot) at 120 columns."""
-import html
 import http.client
 import json
 import os
@@ -50,11 +49,6 @@ def snapshot():
     return json.loads(json.dumps(test_deck.render_snapshot()))
 
 
-def page_text(markup):
-    """Tags stripped (each to a space), entities unescaped, whitespace collapsed."""
-    return " ".join(html.unescape(re.sub(r"<[^>]*>", " ", markup)).split())
-
-
 @integration_only
 @needs_node
 class ModuleTests(unittest.TestCase):
@@ -70,7 +64,7 @@ class ModuleTests(unittest.TestCase):
 
 class Elements(HTMLParser):
     """Every element of a markup string as {tag, attrs, start, markup, text}; text has each tag as a space,
-    entities unescaped and whitespace collapsed, as page_text gives it."""
+    entities unescaped and whitespace collapsed."""
     VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 
     def __init__(self, markup):
