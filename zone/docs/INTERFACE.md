@@ -60,6 +60,18 @@ the working folder) is under `~/devlop` or `~/dev_docs` and not one of those cop
 (a variable in `-R`, or an unknown working folder) passes. The rest of jj is not checked, and an unwalled whole-repo
 lane's jj is not checked.
 
+`jj absorb` in one of the lane's v5.5 request folders (`wo/<lane>/<name>` holding a `.jj` folder, with jj acting on
+that folder or a folder below it) has one more rule (S-21), judged by `absorb_refusal` in
+`share/claude-hooks/zone_guard_absorb.py` after the rule above, so a folder that cannot be known still passes. The
+absorb is refused unless it carries exactly one `--into` value (written `--into`, `--to` or `-t`, with a space or `=`,
+or `-t` attached to its value or inside a short option cluster) that is `<bookmark>..@` character for character. The
+bookmark is the `bookmark` of the folder's record, `<team root>/land/wo/<name>.json`, which `codeteam-land wo-cut`
+writes. A missing or unreadable record, or one without `workspace`, without a usable `bookmark` or whose `tree` is not
+this folder, refuses the absorb with a message naming the record. The refusal names the command to run instead,
+`jj absorb --into '<bookmark>..@'`. `jj absorb --help` or `-h` is not judged. An absorb in the zone folder, the
+standing worktree, a request tree without `.jj`, or a folder outside the lane's request folders is judged only by the
+rule above.
+
 For an unwalled whole-repo lane (zone `"."`, no other lane's area in team.json) the pretool hook also runs when the
 manifest's top-level `orchestrator_owns` is non-empty, and for that lane it refuses two kinds of change to a path
 `walls.orchestrator_owned` matches, inside the lane's own worktrees under `~/devlop` or `~/dev_docs` (the folders the guard guards for every lane).
