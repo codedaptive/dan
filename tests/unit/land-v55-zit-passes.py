@@ -19,6 +19,13 @@ with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", ret
     loader.exec_module(cl)
 
 
+def _team(tmp_path, zones, root_files=()):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    return SimpleNamespace(zones=zones, repo=repo,
+                           c=lambda key, default: list(root_files) if key == "root_files" else default)
+
+
 def _steps(monkeypatch, run):
     steps = [("tests land (crates/land)", "test command")]
     zone_tests = Mock(return_value=steps)
@@ -31,15 +38,15 @@ def _steps(monkeypatch, run):
     return steps, zone_tests, env, team_env, run_steps
 
 
-def _record(folder, name, key, log, counts=()):
+def _record(folder, name, key, log, counts=(), result=None):
     record = folder / f".test-record-{name}.json"
-    record.write_text(json.dumps({"key": key, "log": log, "counts": list(counts)}))
+    record.write_text(json.dumps({"key": key, "log": log, "counts": list(counts), "result": result}))
     os.utime(record, (2000000000, 2000000000))
     return record
 
 
 def test_named_zone_uses_integration_and_prints_steps(monkeypatch, tmp_path, capsys):
-    team = SimpleNamespace(zones={"land": ["crates/land"]})
+    team = _team(tmp_path, {"land": ["crates/land"]})
     steps, zone_tests, env, team_env, run_steps = _steps(
         monkeypatch, lambda *args: (True, ["first line", "second line"]))
     assert cl.zit_passes(team, tmp_path, "land") is True
@@ -56,7 +63,7 @@ def test_orc_discovers_unowned_roots(monkeypatch, tmp_path, capsys):
         path = tmp_path / file
         path.parent.mkdir(parents=True, exist_ok=True)
         path.touch()
-    team = SimpleNamespace(zones={"land": ["crates/land"]})
+    team = _team(tmp_path, {"land": ["crates/land"]})
     # The fake recognizes Cargo packages; the walk itself is the unit under test.
     monkeypatch.setattr(cl, "test_folder", lambda folder, d, path_lane: (folder / d / "Cargo.toml").is_file())
     _, zone_tests, _, _, _ = _steps(monkeypatch, lambda *args: (True, ["PASS orc"]))
@@ -71,7 +78,7 @@ def test_orc_skips_owned_and_build_outputs_but_finds_deep_roots(monkeypatch, tmp
                       ".build/a", "other/deep/too/far", "other/a"):
         (tmp_path / directory).mkdir(parents=True, exist_ok=True)
         (tmp_path / directory / "Cargo.toml").touch()
-    team = SimpleNamespace(zones={"land": ["crates/lan*"]})
+    team = _team(tmp_path, {"land": ["crates/lan*"]})
     monkeypatch.setattr(cl, "test_folder", lambda folder, d, path_lane: (folder / d / "Cargo.toml").is_file())
     _, zone_tests, _, _, _ = _steps(monkeypatch, lambda *args: (True, ["PASS orc"]))
     assert cl.zit_passes(team, tmp_path, "orc") is True
@@ -81,7 +88,7 @@ def test_orc_skips_owned_and_build_outputs_but_finds_deep_roots(monkeypatch, tmp
 
 
 def test_unlistable_folder_has_no_roots(monkeypatch, tmp_path, capsys):
-    team = SimpleNamespace(zones={"land": ["crates/land"]})
+    team = _team(tmp_path, {"land": ["crates/land"]})
     glob = Path.glob
     def cannot_list(path, pattern):
         if path == tmp_path and pattern == "*":
@@ -96,7 +103,7 @@ def test_unlistable_folder_has_no_roots(monkeypatch, tmp_path, capsys):
 
 
 def test_no_steps_prints_none_and_passes(monkeypatch, tmp_path, capsys):
-    team = SimpleNamespace(zones={"land": ["crates/land"]})
+    team = _team(tmp_path, {"land": ["crates/land"]})
     monkeypatch.setattr(cl, "zone_tests", Mock(return_value=[]))
     run_steps = Mock()
     monkeypatch.setattr(cl, "run_steps", run_steps)
@@ -106,7 +113,7 @@ def test_no_steps_prints_none_and_passes(monkeypatch, tmp_path, capsys):
 
 
 def test_worked_log_example_prints_only_test_summaries(monkeypatch, tmp_path, capsys):
-    team = SimpleNamespace(zones={"land": ["crates/land"]})
+    team = _team(tmp_path, {"land": ["crates/land"]})
     def run(*args):
         (tmp_path / "one.log").write_text(
             "   Compiling land v0.1.0 (/x/crates/land)\n"
@@ -129,24 +136,21 @@ def test_worked_log_example_prints_only_test_summaries(monkeypatch, tmp_path, ca
         "    test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.81s\n", "")
 
 
-def test_fresh_no_tests_record_fails_zit_and_hides_log(monkeypatch, tmp_path, capsys):
-    team = SimpleNamespace(zones={"land": []})
+def test_fresh_no_tests_record_passes_zit_and_hides_log(monkeypatch, tmp_path, capsys):
+    team = _team(tmp_path, {"land": []})
     def run(*args):
         (tmp_path / "empty.log").write_text("Running tests/empty.rs\ntest result: ok. 0 passed; 0 failed\n")
-        record = _record(tmp_path, "empty", "empty suite", "empty.log", ["0 passed"])
-        data = json.loads(record.read_text())
-        data["result"] = "NO TESTS"
-        record.write_text(json.dumps(data))
-        os.utime(record, (2000000000, 2000000000))
+        _record(tmp_path, "empty", "empty suite", "empty.log", ["0 passed"], result="NO TESTS")
         return True, ["PASS steps"]
     _steps(monkeypatch, run)
     result = cl.zit_passes(team, tmp_path, "land")
-    assert capsys.readouterr() == ("PASS steps\n  ran empty suite:\n    no tests\n", "")
-    assert result is False
+    assert capsys.readouterr() == ("PASS steps\n  ran empty suite:\n    no tests\n"
+                                  "zit land: no zone integration tests\n", "")
+    assert result is True
 
 
 def test_missing_log_uses_counts_and_records_sort_by_key(monkeypatch, tmp_path, capsys):
-    team = SimpleNamespace(zones={"land": []})
+    team = _team(tmp_path, {"land": []})
     def run(*args):
         _record(tmp_path, "a", "zebra", "missing-z.log", ["2 passed", "1 failed"])
         _record(tmp_path, "z", "alpha", "missing-a.log", ["Executed 1 test"])
@@ -158,7 +162,7 @@ def test_missing_log_uses_counts_and_records_sort_by_key(monkeypatch, tmp_path, 
 
 
 def test_invalid_json_record_is_skipped(monkeypatch, tmp_path, capsys):
-    team = SimpleNamespace(zones={"land": []})
+    team = _team(tmp_path, {"land": []})
     def run(*args):
         bad = tmp_path / ".test-record-bad.json"
         bad.write_text("not json")
@@ -171,7 +175,7 @@ def test_invalid_json_record_is_skipped(monkeypatch, tmp_path, capsys):
 
 
 def test_old_record_is_not_printed(monkeypatch, tmp_path, capsys):
-    team = SimpleNamespace(zones={"land": []})
+    team = _team(tmp_path, {"land": []})
     old = _record(tmp_path, "old", "old", "missing.log", ["99 failed"])
     os.utime(old, (1, 1))
     def run(*args):
@@ -183,7 +187,7 @@ def test_old_record_is_not_printed(monkeypatch, tmp_path, capsys):
 
 
 def test_failed_run_still_prints_record_and_returns_false(monkeypatch, tmp_path, capsys):
-    team = SimpleNamespace(zones={"land": []})
+    team = _team(tmp_path, {"land": []})
     def run(*args):
         (tmp_path / "failure.log").write_text("  Running tests/check.rs\nnoise\n2 failed\n")
         _record(tmp_path, "failure", "failed suite", "failure.log")
@@ -225,6 +229,99 @@ def test_zone_tests_lane_command_wins_over_roots(monkeypatch, tmp_path):
         ("tests land (its lane's test)",
          "/tools/zone-tool job submit --class post --wait 0 --key lane-key -- sh -c 'run own tests'")]
     folders.assert_not_called()
+
+
+def test_mixed_pass_and_no_tests_passes_without_none_line(monkeypatch, tmp_path, capsys):
+    team = _team(tmp_path, {"land": []})
+    def run(*args):
+        _record(tmp_path, "a", "empty suite", "missing.log", result="NO TESTS")
+        _record(tmp_path, "b", "passing suite", "missing.log", ["2 passed"], result="PASS")
+        return True, ["PASS steps"]
+    _steps(monkeypatch, run)
+    result = cl.zit_passes(team, tmp_path, "land")
+    assert result is True
+    assert capsys.readouterr() == ("PASS steps\n  ran empty suite:\n    no tests\n"
+                                  "  ran passing suite:\n    2 passed\n", "")
+
+
+@pytest.mark.parametrize("makefile", ["GNUmakefile", "makefile", "Makefile"])
+def test_repo_makefile_missing_from_folder_blocks_run(monkeypatch, tmp_path, capsys, makefile):
+    team = _team(tmp_path, {"land": []})
+    (team.repo / makefile).touch()
+    _, _, _, _, run_steps = _steps(monkeypatch, lambda *args: (True, ["PASS steps"]))
+    result = cl.zit_passes(team, tmp_path, "land")
+    assert result is False
+    assert capsys.readouterr() == (
+        f"zit land: could not start: no Makefile in {tmp_path} (the repo has {makefile})\n", "")
+    run_steps.assert_not_called()
+
+
+def test_no_makefile_in_repo_or_folder_runs_steps(monkeypatch, tmp_path, capsys):
+    team = _team(tmp_path, {"land": []})
+    _, _, _, _, run_steps = _steps(monkeypatch, lambda *args: (True, ["PASS steps"]))
+    assert cl.zit_passes(team, tmp_path, "land") is True
+    assert capsys.readouterr() == ("PASS steps\n", "")
+    run_steps.assert_called_once()
+
+
+def test_missing_expanded_root_files_blocks_run(monkeypatch, tmp_path, capsys):
+    team = _team(tmp_path, {"land": []}, ["Cargo.toml", "Cargo.lock", "scripts", "Makefile",
+                                            "crates/*/Cargo.toml"])
+    for name in ("Cargo.toml", "scripts/tool", "Makefile", "crates/z/Cargo.toml", "crates/a/Cargo.toml"):
+        path = team.repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    (tmp_path / "Makefile").touch()
+    _, _, _, _, run_steps = _steps(monkeypatch, lambda *args: (True, ["PASS steps"]))
+    result = cl.zit_passes(team, tmp_path, "land")
+    assert result is False
+    assert capsys.readouterr() == (
+        f"zit land: could not start: folder too narrow: {tmp_path} lacks Cargo.toml, scripts, "
+        "crates/a/Cargo.toml, crates/z/Cargo.toml that the repo has\n", "")
+    run_steps.assert_not_called()
+
+
+def test_both_preflight_diagnostics_print_in_order(monkeypatch, tmp_path, capsys):
+    team = _team(tmp_path, {"land": []}, ["Cargo.toml"])
+    (team.repo / "Makefile").touch()
+    (team.repo / "Cargo.toml").touch()
+    _, _, _, _, run_steps = _steps(monkeypatch, lambda *args: (True, ["PASS steps"]))
+    result = cl.zit_passes(team, tmp_path, "land")
+    assert result is False
+    assert capsys.readouterr() == (
+        f"zit land: could not start: no Makefile in {tmp_path} (the repo has Makefile)\n"
+        f"zit land: could not start: folder too narrow: {tmp_path} lacks Cargo.toml that the repo has\n", "")
+    run_steps.assert_not_called()
+
+
+@pytest.mark.parametrize("error", [
+    "make: *** No rule to make target `test-one'.  Stop.",
+    "make: *** No rule to make target 'test-one'.  Stop.",
+    "make: *** No rule to make target ‘test-one’.  Stop.",
+])
+def test_no_test_target_in_failed_record_is_reported(monkeypatch, tmp_path, capsys, error):
+    team = _team(tmp_path, {"land": []})
+    def run(*args):
+        (tmp_path / "failure.log").write_text(error + "\n")
+        _record(tmp_path, "failure", "land integration", "failure.log", result="FAIL")
+        return False, ["FAIL steps"]
+    _steps(monkeypatch, run)
+    result = cl.zit_passes(team, tmp_path, "land")
+    assert result is False
+    assert capsys.readouterr() == (
+        "FAIL steps\n  ran land integration:\n"
+        f"zit land: could not start: no test target: the Makefile in {tmp_path} has no test-one (land integration)\n", "")
+
+
+def test_no_steps_skips_missing_makefile_check(monkeypatch, tmp_path, capsys):
+    team = _team(tmp_path, {"land": []})
+    (team.repo / "Makefile").touch()
+    monkeypatch.setattr(cl, "zone_tests", Mock(return_value=[]))
+    run_steps = Mock()
+    monkeypatch.setattr(cl, "run_steps", run_steps)
+    assert cl.zit_passes(team, tmp_path, "land") is True
+    assert capsys.readouterr() == ("zit land: no zone integration tests\n", "")
+    run_steps.assert_not_called()
 
 
 if __name__ == "__main__":
