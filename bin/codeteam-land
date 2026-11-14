@@ -62,6 +62,7 @@ import codeteam_ran
 import codeteam_tm
 from codeteam_diff_plus_lines import diff_plus_lines
 from codeteam_merged_base import merged_base
+from codeteam_slow_drop import drop_slow
 
 # Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
 os.environ["PATH"] = ":".join(dict.fromkeys([str(Path.home() / ".cargo" / "bin"), "/opt/homebrew/bin",
@@ -2905,6 +2906,15 @@ def cmd_findings(team, a):
 
 
 def cmd_finding_drop(team, a):
+    if re.fullmatch(r"slow#\d+", a.id):
+        # R-26: a slow-tests follow-up judged not real is dropped like a finding, in slow-tests.json (D476).
+        with FindingsLock(team):
+            items = drop_slow(load_slow_tests(team), a.id, a.reason, os.environ.get("CODETEAM_SESSION", "?"), now())
+            if items is None:
+                die(f"no open slow-tests follow-up {a.id} ({slow_tests_path(team)})")
+            save_record(slow_tests_path(team), items)
+        print(f"{a.id}: dropped")
+        return
     find_finding(team, a.id) or die(f"no finding {a.id}")
     update_finding(team, a.id, state="dropped", reason=a.reason, closed=now(),
                    dropped_by=os.environ.get("CODETEAM_SESSION", "?"))
@@ -5439,7 +5449,8 @@ def restart_targets(files: Iterable[str]) -> dict[str, bool]:
     return {"loops": bool(files & {"bin/codeteam", "share/codeteam_launchd.py"}) or
                      any(path.startswith(("v2/codeteam2/", "v2/bin/")) for path in files),
             "runners": bool(files & {"bin/codeteam-land", "share/codeteam_launchd.py", "share/codeteam_merged_base.py",
-                                       "share/codeteam_diff_plus_lines.py", "share/codeteam_ran.py"}),
+                                       "share/codeteam_diff_plus_lines.py", "share/codeteam_ran.py",
+                                       "share/codeteam_slow_drop.py"}),
             "buildq": bool(files & {"bin/codeteam-buildq", "share/codeteam_hang.py"})}
 
 
