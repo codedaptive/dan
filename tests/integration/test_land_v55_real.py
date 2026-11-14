@@ -384,6 +384,7 @@ def commit_request(box, name, path, contents):
 def initial_squash(box):
     commit_request(box, "feature", "app/a.txt", "reviewed feature\n")
     box.land("join", "feature")
+    box.land("folder-remove", "feature")
     result = box.land("squash", "app", "-m", "reviewed app feature")
     verb, change, commit = result.stdout.split()
     assert verb == "squash"
