@@ -2082,12 +2082,14 @@ def test_folder(tree: str | Path, folder: str, path_lane: bool) -> bool:
         or any(f"/{t}/" in f"/{folder}/" for t in ("tests", "Tests", "__tests__"))
 
 
-def zone_tests(team, tree, zone, cls, group="unit", files=()):
+def zone_tests(team, tree, zone, cls, group="unit", files=(), roots=None):
     """A zone's test steps: its lane's own `test` command when the manifest gives one (forge), run through the build
-    queue; otherwise one zone-test-one per folder of the zone that is a test root (a package, a crate, a tests folder,
-    or the zone's own path), and the test roots below a plain owned folder that hold a file in files, what the landing
-    changed (test_folders). Owned files and plain folders (Makefile, scripts/, Hooks/) are walls, not tests: the type
-    check covers them. (2026-11-08: forge's tooling lane owns ten such paths, and each was run as a test.)"""
+    queue; otherwise one zone-test-one per test root, in order: roots when the caller gives them (zit_passes' roots
+    of a zone the manifest does not name), else each folder of the zone that is a test root (a package, a crate, a
+    tests folder, or the zone's own path) and the test roots below a plain owned folder that hold a file in files,
+    what the landing changed (test_folders). Owned files and plain folders (Makefile, scripts/, Hooks/) are walls, not
+    tests: the type check covers them. (2026-11-08: forge's tooling lane owns ten such paths, and each was run as a
+    test.)"""
     lane = lane_rec(team, zone)
     if lane.get("test"):
         cmd = (f"{HERE / 'zone-tool'} job submit --class {cls} --wait 0 --key {shlex.quote(lane_test_key(zone, group))} -- "
@@ -2095,7 +2097,7 @@ def zone_tests(team, tree, zone, cls, group="unit", files=()):
         return [(f"tests {zone} (its lane's test)", cmd)]
     tmpl = team.c("test", "make --no-print-directory zone-test-one DIR={dir} CLASS={cls}")
     steps = []
-    for d in test_folders(team, tree, zone, group, files):
+    for d in test_folders(team, tree, zone, group, files) if roots is None else roots:
         cmd = tmpl.replace("{dir}", shlex.quote(d)).replace("{zone}", shlex.quote(zone)).replace("{cls}", cls)
         steps.append((f"tests {zone} ({d})", cmd))          # plain replace: templates hold shell braces (tessera)
     return steps
