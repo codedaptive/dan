@@ -21,6 +21,8 @@ settled S-3). Each command writes the team's jj config first (S-4) and gives its
 so zit and squash, which name a zone, give it as its bookmark zone/<zone>, as wo-cut records it; land-change keys
 the ZIT lock and squash out of the zone it finds from the change the same way, join passes the bookmark wo-cut
 recorded, and the zone moves after a publish use zone/<zone>.
+The findings command, which is not a seat command, also lists the findings sent back and not approved since
+(sent_back_open).
 
 Landing. land-change lands an approved squash on integration in the team's integration folder (SPEC v5.5 §8.1, G6)
 and lists what it changed for Nagatha's checks; when integration's recorded position is behind base's (a refused
