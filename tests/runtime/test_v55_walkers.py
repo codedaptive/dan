@@ -116,7 +116,7 @@ def test_branch_leftovers_v55_off_does_not_report_zone_as_unmirrored(codeteam, t
 
 @pytest.fixture
 def branch_git(codeteam, monkeypatch):
-    def install(local, heads, backup="", worktrees=""):
+    def install(local, heads, backup="", worktrees="", merge_base=None):
         calls = []
         responses = {
             ("worktree", "list", "--porcelain"): worktrees,
@@ -124,6 +124,8 @@ def branch_git(codeteam, monkeypatch):
             ("ls-remote", "--heads", "origin"): heads,
             ("ls-remote", "origin", "refs/backup/*"): backup,
         }
+
+        responses.update(merge_base or {})
 
         def run(argv, **kwargs):
             calls.append(argv)
@@ -151,9 +153,47 @@ def test_branch_leftovers_v55_heads_copy_without_backup_is_unmirrored(codeteam, 
 
 
 def test_branch_leftovers_v55_mismatched_backup_is_unmirrored(codeteam, tmp_path, branch_git):
-    branch_git("a zone/cli\n", "a\trefs/heads/zone/cli\n", "b\trefs/backup/zone/cli\n")
+    # The backup is not an ancestor of the local tip.
+    branch_git("a zone/cli\n", "a\trefs/heads/zone/cli\n", "b\trefs/backup/zone/cli\n",
+               merge_base={("merge-base", "b", "a"): "c\n"})
     result = codeteam.branch_leftovers(team({"land": {"v55": True}}, tmp_path), {"lanes": {"cli": {}}})
     assert result[2] == ["zone/cli"]
+
+
+def test_branch_leftovers_v55_ancestor_backup_is_behind(codeteam, branch_git):
+    branch_git("a zone/cli\n", "", "b\trefs/backup/zone/cli\n",
+               merge_base={("merge-base", "b", "a"): "b\n"})
+    result = codeteam.branch_leftovers(team({"land": {"v55": True}}, Path("/fixture")), {"lanes": {"cli": {}}})
+    assert result[2] == []
+    assert result[6] == ["zone/cli"]
+
+
+def test_branch_leftovers_v55_behind_is_sorted(codeteam, branch_git):
+    branch_git("a zone/v2\nc zone/cli\n", "", "b refs/backup/zone/v2\nd refs/backup/zone/cli\n",
+               merge_base={("merge-base", "b", "a"): "b\n", ("merge-base", "d", "c"): "d\n"})
+    result = codeteam.branch_leftovers(team({"land": {"v55": True}}, Path("/fixture")), {"lanes": {"v2": {}, "cli": {}}})
+    assert result[2] == []
+    assert result[6] == ["zone/cli", "zone/v2"]
+
+
+def test_branch_leftovers_v55_backup_object_not_local_is_unmirrored(codeteam, branch_git):
+    branch_git("a zone/cli\n", "", "b\trefs/backup/zone/cli\n",
+               merge_base={("merge-base", "b", "a"): ""})
+    result = codeteam.branch_leftovers(team({"land": {"v55": True}}, Path("/fixture")), {"lanes": {"cli": {}}})
+    assert result[2] == ["zone/cli"]
+    assert result[6] == []
+
+
+def test_branch_leftovers_v54_mismatched_kept_heads_is_unmirrored(codeteam, branch_git):
+    calls = branch_git("a main\n", "b\trefs/heads/main\n")
+    result = codeteam.branch_leftovers(team({"land": {"v55": False}}, Path("/fixture")), {"lanes": {}})
+    assert result[2] == ["main"]
+    assert result[6] == []
+    assert calls == [
+        ["git", "-C", "/fixture", "worktree", "list", "--porcelain"],
+        ["git", "-C", "/fixture", "for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"],
+        ["git", "-C", "/fixture", "ls-remote", "--heads", "origin"],
+    ]
 
 
 @pytest.mark.parametrize("branch", ["main", "stable/1.0.x", "pin/tool", "release/next"])
@@ -200,7 +240,7 @@ def test_branch_leftovers_v54_keeps_heads_results_and_git_calls(codeteam, tmp_pa
         worktrees="branch refs/heads/worktree-x\n",
     )
     result = codeteam.branch_leftovers(team({"land": {"v55": False}}, tmp_path), {"lanes": {"cli": {}}})
-    assert result == (["stray", "zone/cli"], ["ghost", "zone/cli"], [], 5, 4, 3)
+    assert result == (["stray", "zone/cli"], ["ghost", "zone/cli"], [], 5, 4, 3, [])
     assert calls == [
         ["git", "-C", str(tmp_path), "worktree", "list", "--porcelain"],
         ["git", "-C", str(tmp_path), "for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"],
