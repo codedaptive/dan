@@ -323,7 +323,7 @@ importing it runs no command.
 - `FoldersOpen(JjError)`: `squash` or `rework` found other folders' working copies on the commits it would rewrite,
   which it would move under their agents (SPEC v5.5 §9 step 4, S-26; the same test `move_zones` reports as
   `"requests"`). Attribute `folders`, a tuple of the open folders' workspace names; message
-  `"zone <zone> has folders open on the commits it would rewrite: <name>, <name>; it waits until they have joined"`.
+  `"zone <zone> has folders open on the commits it would rewrite: <name>, <name>; it waits until they have joined and zit has passed"`.
   A caller that catches `JjError` catches it too.
 - `publish(cwd, base, integration, expected, *, config, run=None) -> str`: moves the base bookmark to integration
   (G8, §8.4, S-1). `expected` is the full commit ID the caller last recorded for the base. Empty `base`,

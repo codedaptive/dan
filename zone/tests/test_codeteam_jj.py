@@ -610,9 +610,9 @@ def test_folders_open_is_jj_error(jj):
 
 
 @pytest.mark.parametrize("output,folders,message,stale", [
-    ("WO-a-1\n", ("WO-a-1",), "zone team/zone-a has folders open on the commits it would rewrite: WO-a-1; it waits until they have joined", False),
-    ("WO-a-1\n\nWO-a-2\nWO-a-1\n", ("WO-a-1", "WO-a-2"), "zone team/zone-a has folders open on the commits it would rewrite: WO-a-1, WO-a-2; it waits until they have joined", False),
-    ("  WO-a-1  \n \t\n WO-a-2\t\nWO-a-1\n", ("WO-a-1", "WO-a-2"), "zone team/zone-a has folders open on the commits it would rewrite: WO-a-1, WO-a-2; it waits until they have joined", True),
+    ("WO-a-1\n", ("WO-a-1",), "zone team/zone-a has folders open on the commits it would rewrite: WO-a-1; it waits until they have joined and zit has passed", False),
+    ("WO-a-1\n\nWO-a-2\nWO-a-1\n", ("WO-a-1", "WO-a-2"), "zone team/zone-a has folders open on the commits it would rewrite: WO-a-1, WO-a-2; it waits until they have joined and zit has passed", False),
+    ("  WO-a-1  \n \t\n WO-a-2\t\nWO-a-1\n", ("WO-a-1", "WO-a-2"), "zone team/zone-a has folders open on the commits it would rewrite: WO-a-1, WO-a-2; it waits until they have joined and zit has passed", True),
 ], ids=["one", "duplicate-and-blank", "stripped-and-stale-record"])
 def test_squash_refuses_open_folders(jj, tmp_path, output, folders, message, stale):
     (tmp_path / ".jj").mkdir()
@@ -941,7 +941,7 @@ def test_rework_refuses_open_folder(jj, tmp_path):
         jj.rework(tmp_path, folder, "main", "zone/a", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events))
     assert isinstance(caught.value, jj.FoldersOpen)
     assert caught.value.folders == ("WO-a-1",)
-    assert str(caught.value) == "zone zone/a has folders open on the commits it would rewrite: WO-a-1; it waits until they have joined"
+    assert str(caught.value) == "zone zone/a has folders open on the commits it would rewrite: WO-a-1; it waits until they have joined and zit has passed"
     assert events == [
         jj_event(folder, "--version"),
         ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock"),

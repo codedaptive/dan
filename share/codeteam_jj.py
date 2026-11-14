@@ -51,7 +51,7 @@ class JjError(Exception):
 
 class FoldersOpen(JjError):
     def __init__(self, zone, folders):
-        super().__init__(f"zone {zone} has folders open on the commits it would rewrite: {', '.join(folders)}; it waits until they have joined")
+        super().__init__(f"zone {zone} has folders open on the commits it would rewrite: {', '.join(folders)}; it waits until they have joined and zit has passed")
         self.folders = tuple(folders)
 
 
