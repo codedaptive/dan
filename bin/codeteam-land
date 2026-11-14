@@ -129,7 +129,7 @@ if not os.environ.get("SSH_AUTH_SOCK") or "herdr" in os.environ.get("SSH_AUTH_SO
         pass
 
 
-def save_record(path: Path, record: dict) -> None:
+def save_record(path: Path, record: dict | list) -> None:
     """Write a JSON record whole (D440, D442): to a temporary file of this writer's own beside it (its process and
     thread in the name, so two writers never share one), flushed to disk, then moved into place, so a reader finds
     the old record or the new one. A write that fails removes its temporary file and raises."""
@@ -1221,6 +1221,134 @@ def queued_field(result: dict) -> dict:
     return {"queued": result["queued"]} if result.get("queued") is not None else {}
 
 
+SLOW_TESTS_LIMIT_S = 900        # R-26: a landing's tests may run 15 minutes, build-queue wait excluded
+
+
+def step_run_seconds(row: dict) -> float:
+    """A step's run time: its seconds less its build-queue wait, never below 0 (R-26)."""
+    return max(0.0, row["seconds"] - (row.get("queued") or 0))
+
+
+def is_test_step(name: str) -> bool:
+    """True for a zone's test step ("tests <zone> (...)") or a repo test folder ("unit tests (tests/unit)") (R-26)."""
+    return name.startswith("tests ") or re.fullmatch(r"\S+ tests \(.+\)", name) is not None
+
+
+def step_owner(team, name: str) -> str:
+    """The zone whose tests a test step ran: the zone it names, or the zone owning its folder, else "orc" (R-26)."""
+    if name.startswith("tests "):
+        return name[len("tests "):].split(" (", 1)[0]
+    return zone_of_file(team, name.split(" (", 1)[1][:-1]) or "orc"
+
+
+def slow_tests_flag(rows: list[dict]) -> dict | None:
+    """The flag when the test steps ran over SLOW_TESTS_LIMIT_S in total, with every test step slowest first; else
+    None (R-26). Takes Stage 2 rows ("step") and recheck rows ("name")."""
+    tests = [(row.get("step") or row.get("name"), row) for row in rows]
+    tests = [(name, row) for name, row in tests if is_test_step(name)]
+    total = sum(step_run_seconds(row) for _, row in tests)
+    if total <= SLOW_TESTS_LIMIT_S:
+        return None
+    steps = [{"step": name, "run_s": round(step_run_seconds(row), 1), "queued_s": round(row.get("queued") or 0, 1)}
+             for name, row in tests]
+    return {"total_s": round(total, 1), "limit_s": SLOW_TESTS_LIMIT_S,
+            "steps": sorted(steps, key=lambda step: -step["run_s"])}
+
+
+def slow_tests_path(team) -> Path:
+    """The slow-tests follow-ups, a list of entries (R-26)."""
+    return team.dir / "slow-tests.json"
+
+
+def load_slow_tests(team) -> list[dict]:
+    """The slow-tests follow-ups; [] when the file is missing or does not parse (R-26)."""
+    try:
+        return json.loads(slow_tests_path(team).read_text())
+    except (OSError, ValueError):
+        return []
+
+
+def zone_session(team, zone: str) -> str:
+    """The session that takes a zone's work: the orchestrator for "orc", else the zone's coordinator (R-26)."""
+    return team.c("orchestrator", "orc") if zone == "orc" else f"Coord-{zone}"
+
+
+def designer_session(team) -> str:
+    """The team's first designer, who reviews a follow-up's report; the orchestrator when there is none (R-26)."""
+    return next((a["name"] for a in team.m.get("assistants") or [] if a.get("role") == "designer"),
+                team.c("orchestrator", "orc"))
+
+
+def open_slow_followup(team, flag: dict, source: dict, when: str) -> tuple[dict, bool]:
+    """Open a follow-up for the zone owning the slowest test step, unless that zone has one open: (entry, opened)
+    (R-26: one open follow-up per zone)."""
+    zone = step_owner(team, flag["steps"][0]["step"])
+    with FindingsLock(team):
+        items = load_slow_tests(team)
+        found = next((x for x in items if x.get("zone") == zone and x.get("state") == "open"), None)
+        if found:
+            return found, False
+        n = 1 + max((int(x["id"][5:]) for x in items if re.fullmatch(r"slow#\d+", x.get("id", ""))), default=0)
+        entry = {"id": f"slow#{n}", "zone": zone, "opened": when, "from": source, "total_s": flag["total_s"],
+                 "steps": flag["steps"], "state": "open", "closed": None, "closed_by": None}
+        save_record(slow_tests_path(team), items + [entry])
+    return entry, True
+
+
+def slowest_steps(steps: list[dict]) -> str:
+    """The three slowest test steps with their run minutes, for the slow-tests texts (R-26)."""
+    return ", ".join(f"{s['step']} {s['run_s'] / 60:.1f} min" for s in steps[:3])
+
+
+def slow_followup_request(team, entry: dict) -> str:
+    """The REQUEST that routes a slow-tests follow-up to its zone as a work order (R-26)."""
+    source = entry["from"]
+    return (f"SLOW TESTS FOLLOW-UP {entry['id']} | zone {entry['zone']} | ran in {source['wo']} at Stage "
+            f"{source['stage']}, commit {source['commit'][:10]} | tests ran {entry['total_s'] / 60:.1f} min of run "
+            f"time (R-26 limit 15) | slowest: {slowest_steps(entry['steps'])}. Route it as a work order: find why "
+            "these tests take that long and write it up in a report; the team's designer reviews it and takes it to "
+            f"Bob if it needs a rule change. Land it with codeteam-land {team.manifest} land <wo> --fixes "
+            f"{entry['id']}, which closes the follow-up. Nothing is held.")
+
+
+def slow_tests_note(head: str, stage_label: str, flag: dict, followup: str) -> str:
+    """The orchestrator's NOTE that a landing's tests ran over the limit (R-26)."""
+    return (f"SLOW TESTS {head}: {stage_label} tests ran {flag['total_s'] / 60:.1f} min of run time (build-queue "
+            f"wait excluded; R-26 limit 15); slowest: {slowest_steps(flag['steps'])}; {followup}; a flag, not a hold.")
+
+
+def report_slow_tests(team, flag: dict | None, head: str, stage_label: str, source: dict) -> None:
+    """Open or find the zone's follow-up, tell the zone when it was opened and the orchestrator either way; logs any
+    error and never raises (R-26: a flag, never a hold)."""
+    if flag is None:
+        return
+    try:
+        entry, opened = open_slow_followup(team, flag, source, now())
+        if opened:
+            team.notify(zone_session(team, entry["zone"]), "REQUEST", slow_followup_request(team, entry))
+        followup = (f"follow-up {entry['id']} opened for zone {entry['zone']}" if opened
+                    else f"follow-up {entry['id']} is already open for zone {entry['zone']}")
+        team.notify(team.c("orchestrator", "orc"), "NOTE", slow_tests_note(head, stage_label, flag, followup))
+    except Exception as ex:
+        team.log({"time": now(), "slow_tests_error": f"{type(ex).__name__}: {ex}"})
+
+
+def close_slow_followups(team, rec: dict, when: str) -> None:
+    """Close each open follow-up the landed work order fixes and tell the designer to review its report (R-26).
+    An id that is absent or no longer open is left as it is, with no write and no NOTE, so a --with set whose members
+    all carry one id closes it once, by the first member landed, and the designer hears once."""
+    for fid in rec.get("slow_fixes") or []:
+        with FindingsLock(team):
+            items = load_slow_tests(team)
+            item = next((x for x in items if x.get("id") == fid and x.get("state") == "open"), None)
+            if item is None:
+                continue
+            item.update(state="closed", closed=when, closed_by=rec["wo"])
+            save_record(slow_tests_path(team), items)
+        team.notify(designer_session(team), "NOTE",
+                    f"{fid}'s report landed in {rec['wo']}: review it and take it to Bob if it needs a rule change")
+
+
 # What Stage 2 prints for each infrastructure stop, after the steps it names (stage2_steps, D402 and D406).
 STOP_NOTICES = {
     "disk": ("DISK: {steps} stopped on a full disk (No space left on device): the machine, not the work order, and "
@@ -1530,6 +1658,7 @@ def checked_members(team: Team, names: list[str]) -> list[tuple[dict, str | None
     stage2 = []
     for rec in records:
         rec["stage2"] = stage2
+        rec.pop("slow_tests", None)     # R-26: a flag describes this attempt's Stage 2 only
     members = []
     alone = len(records) == 1           # a set's unit tests run once, on its merged tips (Bob, 2026-11-11, Q-52)
     try:
@@ -1594,6 +1723,8 @@ def cmd_land(team, a):
     Merge integration once, check the combined set and queue its own tips.
 
     A pending build-queue restart delays admission. All-docs sets skip tests but still check duplicate rulings.
+    Test steps that ran over the limit in total (build-queue wait excluded) are flagged on each record and reported
+    as a follow-up; the land is queued all the same (R-26).
     The first branch keeps only its own work and integration, not the other members' commits.
     SIGTERM or SIGHUP ends it as an exit (status 143 or 129), so the set's first tree goes back to its branch and
     every member's record is saved as its own (Orc-Moot #4053, D382: a land stopped mid Stage 2 left the first tree
@@ -1641,12 +1772,17 @@ def check_and_queue(team: Team, a, names: list[str]) -> None:
         for rec, _ in members:
             rec.update(base=base, tip=out(rec["tree"], "rev-parse", "HEAD"), files=changed_files(rec["tree"], own_base(team, rec["tree"])))
         zones, reached = check_combined_members(team, members, base)
+        flag = slow_tests_flag(members[0][0].get("stage2") or [])
         queued = now()
         # The label only when the whole set skipped its build: a member built with the others says nothing (D412).
         label = all(kind for _, kind in members) and no_build_label(
             "comment-only" if any(kind == "comment-only" for _, kind in members) else "docs-only")
         for rec, kind in members:
             rec.update(zones=zones, reach=reached, set=names)
+            if flag:
+                rec["slow_tests"] = flag
+            else:
+                rec.pop("slow_tests", None)
             if label:
                 rec["no_build"] = no_build_label(kind if kind == "comment-only" else "docs-only")
             else:
@@ -1661,6 +1797,7 @@ def check_and_queue(team: Team, a, names: list[str]) -> None:
         requests = queue_stage3(team, [rec for rec, _ in members], entry, queued)
     for reviewer, items in requests.items():
         team.notify(reviewer, "REQUEST", stage3_request(team, items))
+    report_slow_tests(team, flag, ", ".join(names), "Stage 2", {"wo": a.wo, "stage": 2, "commit": first["tip"]})
     print(f"queued {', '.join(names)}; reach: {', '.join(reached)}; Stage 2 passed"
           f"{f' ({label})' if label else ''}; review: {entry['review']}")
 
@@ -2148,6 +2285,12 @@ def tag_wo(team, rec, feature, fixes):
             fr["tagged"] = True
             save_feature(team, fr)
     for fid in fixes or []:
+        if re.fullmatch(r"slow#\d+", fid):
+            # R-26: a slow-tests follow-up is closed at Stage 4, never a finding.
+            if not any(x.get("id") == fid and x.get("state") == "open" for x in load_slow_tests(team)):
+                die(f"--fixes {fid}: no open slow-tests follow-up {fid} ({slow_tests_path(team)})")
+            rec["slow_fixes"] = sorted(set(rec.get("slow_fixes", [])) | {fid})
+            continue
         if not find_finding(team, fid):
             die(f"--fixes {fid}: no such finding (codeteam-land {team.manifest} findings)")
         rec["fixes"] = sorted(set(rec.get("fixes", [])) | {fid})
@@ -2743,7 +2886,8 @@ def cmd_wo_tag(team, a):
     rec = team.wo(a.wo)
     tag_wo(team, rec, a.feature, a.fixes)
     team.save_wo(rec)
-    print(f"{a.wo}: feature {feature_of(rec)}" + (f"; fixes {', '.join(rec['fixes'])}" if rec.get("fixes") else ""))
+    fixed = [*rec.get("fixes", []), *rec.get("slow_fixes", [])]
+    print(f"{a.wo}: feature {feature_of(rec)}" + (f"; fixes {', '.join(fixed)}" if fixed else ""))
 
 
 def cmd_wo_hold(team, a):
@@ -3011,6 +3155,10 @@ def member_bookkeeping(team: Team, rec: dict, row: dict) -> None:
                 update_finding(team, fid, state="closed", fixed_by=rec["wo"], closed=now())
         except Exception as ex:
             team.log({"time": now(), "after_landing_error": f"{type(ex).__name__}: {ex}"})
+    try:
+        close_slow_followups(team, rec, now())
+    except Exception as ex:
+        team.log({"time": now(), "wos": [rec["wo"]], "slow_tests_error": f"{type(ex).__name__}: {ex}"})
 
 
 def landing_bookkeeping(team: Team, recs: list[dict], rows: list[dict]) -> None:
@@ -3991,6 +4139,8 @@ def recheck_one(team: Team, row: dict) -> dict:
     A recheck whose checkout fails stays pending and is tried again; its first failure is recorded and told once
     (codeteam-jj #4022, D371: a recheck that ran nothing is not done). Move rechecks also stay pending on findings
     errors, so Stage 6 cannot bypass the move's outcome; ordinary rechecks complete on those.
+    Test steps that ran over the limit in total (build-queue wait excluded) are flagged on the result and reported
+    as a follow-up, pass or fail; the recheck goes on as before (R-26).
     """
     try:
         tree = itest_checkout(team, row["M"])
@@ -4009,8 +4159,13 @@ def recheck_one(team: Team, row: dict) -> dict:
             results.extend(step_results(tree, tests, env, keep_text=True))
         keep_recheck_logs(team, row["M"], results)
         result = integration_result(row, results, now())
+        flag = slow_tests_flag(result["tests"])
+        if flag:
+            result["slow_tests"] = flag
     with (team.dir / "integration-results.jsonl").open("a") as file:
         file.write(json.dumps(result) + "\n")
+    report_slow_tests(team, flag, f"{row['wo']} recheck at M {row['M'][:10]}", "Stage 5",
+                      {"wo": row["wo"], "stage": 5, "commit": row["M"]})
     try:
         apply_recheck_findings(team, row, landed_rec(team, row["wo"]), result["tests"], result["time"])
     except Exception as ex:
