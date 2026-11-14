@@ -488,7 +488,7 @@ check "still no detached checkouts" "! git -C repos/mootx01-ee.git worktree list
 echo "== watch"
 # Earlier steps left messages (approvals, review requests); read them first.
 for x in AKit Kong orc Backporter; do $CT watch moot.toml $x --now >/dev/null; done
-# Each wake test sends its message first, so the watch finds it on its first look.
+# Each wake test except --also sends its message first, so the watch finds it on its first look.
 $CT say moot.toml AKit Orc-Moot REQUEST AKit "please do the thing" >/dev/null
 W=$($CT watch moot.toml AKit --timeout 30)
 check "watch wakes on a message addressed to the lane" "echo \"$W\" | grep -q 'please do the thing'"
