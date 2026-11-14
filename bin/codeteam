@@ -4504,6 +4504,34 @@ def branches_swept_by_loop(t: Team) -> bool:
     return (t.home / "v2" / "up").exists()
 
 
+CRON_JOBS = ("wake", "tick", "patrol", "sweep", "sweep-accepted", "sweep-branches", "rotate")
+LAUNCH_AGENTS = Path.home() / "Library" / "LaunchAgents"
+
+
+def run_elsewhere(t: Team, agents=None, teams=None) -> str | None:
+    """The team's manifest of record, when this checkout's teams/<x>.toml is only a copy of a team another checkout's
+    tools run: the team's launchd land job names that checkout's bin/codeteam-land and a manifest there (the watchdog's
+    runs_from rule, D413). None for a manifest outside this checkout's teams/, a team with no land job, or a job that
+    runs this checkout's tool on this manifest. Cron's jobs stand aside for such a team (D458, Orc-Codeteam-jj #4273):
+    mortar runs codeteam-jj's loop and runners (creator #4155), production's teams/mortar.toml is a stale copy with no
+    v55, and its hourly sweep removed worktrees and branches in mortar's colocated jj repo by v1 rules, where a deleted
+    branch is a deleted bookmark; its minute wake would start this checkout's loop on that copy if mortar's died."""
+    import plistlib
+    manifest = Path(t.manifest).resolve()
+    if manifest.parent != Path(teams or TOOL_DIR / "teams").resolve():
+        return None
+    try:
+        with open(Path(agents or LAUNCH_AGENTS) / f"com.bob.codeteam-land.{manifest.stem}.plist", "rb") as f:
+            args = [str(a) for a in plistlib.load(f).get("ProgramArguments", [])]
+    except Exception:                   # no job, or one that does not read as a plist: this checkout's, as before
+        return None
+    land = next((Path(a) for a in args if Path(a).name == "codeteam-land"), None)
+    other = next((Path(a) for a in args if a.endswith(".toml")), None)
+    if land is None or other is None or land.resolve().parent.parent == TOOL_DIR or other.resolve() == manifest:
+        return None
+    return str(other)
+
+
 def cmd_sweep_branches(t: Team, args):
     n = sweep_landed_branches(t, load_team(t), args.dry_run)
     print(f"{n} landed branch{'es' if n != 1 else ''} {'would be ' if args.dry_run else ''}deleted")
@@ -5401,9 +5429,18 @@ def main():
 
     a = ap.parse_args()
     t = Team(a.manifest)
+    # A team another checkout's tools run, seen through a copy of its manifest here: no cron job of this checkout acts
+    # on it, not even a dry run, which would answer by this checkout's rules (D458). Wake runs every minute: silent.
+    if a.cmd in CRON_JOBS:
+        other = run_elsewhere(t)
+        if other:
+            if a.cmd != "wake":
+                print(f"{t.product} is run from {other} by that checkout's tools: this checkout's {a.cmd} stands "
+                      f"aside (D458)")
+            return
     # A HALTED file beside the registry stops every cron job for the team, not only wake
     # (2026-10-23): sweep removes worktrees and branches, patrol and tick post and type.
-    if a.cmd in ("wake", "tick", "patrol", "sweep", "sweep-accepted", "sweep-branches", "rotate") and \
+    if a.cmd in CRON_JOBS and \
             not getattr(a, "dry_run", False) and (registry_file(t).parent / "HALTED").exists():
         if a.cmd == "sweep":
             # A halted team's idle build output still goes (2026-11-05: halting tessera would have kept 220 GB);
