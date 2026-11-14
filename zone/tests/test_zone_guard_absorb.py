@@ -46,14 +46,30 @@ def test_nonexact_revset_is_refused(absorb, case, revset):
     team, folder, _ = case
     text = judge(absorb, team, folder, ["absorb", "--into", revset])
     assert text is not None
-    assert revset in text
+    assert f"--into `{revset}`" in text
 
 
 def test_two_exact_into_values_are_refused(absorb, case):
     team, folder, _ = case
     text = judge(absorb, team, folder, ["absorb", "--into", "zone/zone..@", "-t", "zone/zone..@"])
     assert text is not None
-    assert "2" in text
+    assert "2 --into values" in text
+
+
+def test_empty_attached_t_value_does_not_take_next_word(absorb, case):
+    team, folder, _ = case
+    assert judge(absorb, team, folder, ["absorb", "-t=", "zone/zone..@"]) is not None
+
+
+@pytest.mark.parametrize("args", [
+    ["--config", "x=y", "absorb", "--into", "zone/zone..@"],
+    ["absorb", "--config-file=f", "--into", "zone/zone..@"],
+])
+def test_config_option_is_refused_with_exact_command(absorb, case, args):
+    team, folder, _ = case
+    text = judge(absorb, team, folder, args)
+    assert text is not None
+    assert "jj absorb --into 'zone/zone..@'" in text
 
 
 @pytest.mark.parametrize("options", [
@@ -68,7 +84,7 @@ def test_exact_into_forms_are_allowed(absorb, case, options):
 
 
 @pytest.mark.parametrize("args", [
-    ["--config", "x=y", "absorb", "--into", "zone/zone..@"],
+    ["--color", "never", "absorb", "--into", "zone/zone..@"],
     ["absorb", "--from", "@", "--into", "zone/zone..@"],
     ["absorb", "--into", "zone/zone..@", "src", "glob:*.py"],
     ["absorb", "--into", "zone/zone..@", "--", "--into", "unrelated"],
@@ -110,7 +126,6 @@ def test_refusal_names_folder_and_exact_command(absorb, case):
     assert text is not None
     assert str(folder) in text
     assert "jj absorb --into 'zone/zone..@'" in text
-    assert "--into" in text
 
 
 def test_subfolder_is_judged_by_request_root(absorb, case):
@@ -119,7 +134,7 @@ def test_subfolder_is_judged_by_request_root(absorb, case):
     subfolder.mkdir()
     text = judge(absorb, team, subfolder, ["absorb"])
     assert text is not None
-    assert str(folder) in text
+    assert f"`{folder}`" in text
 
 
 def test_git_only_request_is_not_judged(absorb, case):
@@ -149,7 +164,7 @@ def test_help_after_separator_is_a_fileset(absorb, case):
 
 @pytest.mark.parametrize("bad_record", [
     "missing", "unreadable", "invalid-json", "list", "no-workspace", "no-bookmark", "number-bookmark",
-    "quote-bookmark", "space-bookmark", "dash-bookmark", "wrong-tree", "number-tree",
+    "quote-bookmark", "space-bookmark", "dash-bookmark", "trailing-dash-bookmark", "dotdot-bookmark", "wrong-tree", "number-tree",
 ])
 def test_bad_record_is_refused_and_names_record(absorb, case, bad_record):
     team, folder, record = case
@@ -176,6 +191,10 @@ def test_bad_record_is_refused_and_names_record(absorb, case, bad_record):
             data["bookmark"] = "zone/other zone"
         elif bad_record == "dash-bookmark":
             data["bookmark"] = "-zone/zone"
+        elif bad_record == "trailing-dash-bookmark":
+            data["bookmark"] = "zone/x-"
+        elif bad_record == "dotdot-bookmark":
+            data["bookmark"] = "zone/x..y"
         elif bad_record == "wrong-tree":
             data["tree"] = str(team / "elsewhere")
         elif bad_record == "number-tree":

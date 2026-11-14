@@ -64,10 +64,13 @@ lane's jj is not checked.
 that folder or a folder below it) has one more rule (S-21), judged by `absorb_refusal` in
 `share/claude-hooks/zone_guard_absorb.py` after the rule above, so a folder that cannot be known still passes. The
 absorb is refused unless it carries exactly one `--into` value (written `--into`, `--to` or `-t`, with a space or `=`,
-or `-t` attached to its value or inside a short option cluster) that is `<bookmark>..@` character for character. The
-bookmark is the `bookmark` of the folder's record, `<team root>/land/wo/<name>.json`, which `codeteam-land wo-cut`
-writes when `[land] v55` is on. A missing or unreadable record, one that is not a JSON object, or one without `workspace`, without a usable `bookmark` or whose `tree` is not
-this folder, refuses the absorb with a message naming the record. The refusal names the command to run instead,
+or `-t` attached to its value or inside a short option cluster; `-t=` gives the empty value) that is `<bookmark>..@`
+character for character. The bookmark is the `bookmark` of the folder's record, `<team root>/land/wo/<name>.json`,
+which `codeteam-land wo-cut` writes when `[land] v55` is on. A missing or unreadable record, one that is not a JSON
+object, or one without `workspace`, without a usable `bookmark` (one ending in `-` or holding `..` is not usable) or
+whose `tree` is not this folder, refuses the absorb with a message naming the record. With a good record, an absorb
+that carries `--config` or `--config-file` is refused (a revset alias set that way can change what `<bookmark>..@`
+means), and so is one whose `--into` is missing or wrong; both refusals name the command to run instead,
 `jj absorb --into '<bookmark>..@'`. `jj absorb --help` or `-h` is not judged. An absorb in the zone folder, the
 standing worktree, a request tree without `.jj`, or a folder outside the lane's request folders is judged only by the
 rule above.
