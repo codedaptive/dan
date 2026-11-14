@@ -42,6 +42,7 @@ import time
 import traceback
 
 from . import patrol as patrol_mod
+from .patrol_text import patrol_text
 from . import screen as screen_mod
 from .herdr import Herdr, HerdrError
 from .store import FLAG_NO_TURN_NOTED, RUNTIME, Store
@@ -1224,22 +1225,22 @@ class Runtime:
         """Branches to mirror on GitHub: lane branches, exchange, integration, the landing branch for
         non-lab teams that land, and branches checked out in the team's worktrees (work in progress).
         Under branch flow v5.4, a landed work order's tree is deleted, so until promotion its commits
-        exist only on landing. Never the base (shipped by the session that owns shipping), other teams'
-        pins, codeteam-land's land/ tree branches, request leads' worktree-* branches, or, under [land]
-        v55 = true, any zone/* branch: pushing one moves refs/remotes/origin/zone/*, which jj in every
-        folder imports at once, a concurrent-modification race (S-22); Time Machine holds them meanwhile."""
+        exist only on landing. Under [land] v55 every zone/* bookmark branch is listed too: the jj folders
+        are detached, so the worktree scan never sees them. Never the base (shipped by the session that owns
+        shipping), other teams' pins, codeteam-land's land/ tree branches or request leads' worktree-* branches."""
         from .team import v1
         t = self.team.t
         repo = str(t.repo)
         heads = v1.git(repo, "for-each-ref", "--format=%(refname:short)", f"refs/heads/{t.prefix}",
                        check=False).stdout.split()
+        if v1.land_v55(t):
+            heads += v1.git(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads/zone/",
+                            check=False).stdout.split()
         heads += [b for b in (t.exchange, t.integration) if b]
         if not t.lab and v1.landing(t):
             heads.append(v1.landing_branch(t))
         wt = v1.git(repo, "worktree", "list", "--porcelain", check=False).stdout
         heads += [l.split("refs/heads/", 1)[1] for l in wt.splitlines() if l.startswith("branch refs/heads/")]
-        if (t.m.get("land") or {}).get("v55") is True:     # a TOML boolean only, as codeteam-land reads it
-            heads = [b for b in heads if not b.startswith("zone/")]
         return self._mirrorable(repo, heads, t.base)
 
     @staticmethod
@@ -1264,7 +1265,10 @@ class Runtime:
         """Every backup_min (60), push the team's branches to GitHub in one background push, so each
         coordinator's commits are off the machine within the hour even when no codeteam command moved them
         (2026-10-27: 12 of moot's lane branches were 2 to 167 commits ahead of GitHub). v1's rules apply:
-        nothing when backup is off or there is no origin, force (the machine is the source of truth)."""
+        nothing when backup is off or there is no origin, force (the machine is the source of truth).
+        Under [land] v55 every branch goes to refs/backup/<branch> on the remote, never refs/heads: origin's
+        fetch refspec maps refs/heads/* only, so the push writes no remote-tracking ref for jj in the folders
+        to import (S-23). Restore with `git fetch origin 'refs/backup/*:refs/heads/restored/*'`."""
         every = getattr(self.team, "backup_min", 0)
         t = getattr(self.team, "t", None)
         if not every or not t or not getattr(t, "backup", False):
@@ -1275,6 +1279,7 @@ class Runtime:
         meta["at"] = now
         try:
             from .team import v1
+            target = "refs/backup" if v1.land_v55(t) else "refs/heads"
             if v1.git(str(t.repo), "remote", "get-url", "origin", check=False).returncode:
                 return
             branches = self.backup_branches()
@@ -1285,7 +1290,7 @@ class Runtime:
             logf.write(f"{dt.datetime.now():%Y-%m-%d %H:%M:%S} push {len(branches)} branch(es)\n")
             logf.flush()
             subprocess.Popen(["git", "-C", str(t.repo), "push", "--force", "origin",
-                              *[f"refs/heads/{b}:refs/heads/{b}" for b in branches]],
+                              *[f"refs/heads/{b}:{target}/{b}" for b in branches]],
                              stdout=logf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
             self.log(f"backup: pushing {len(branches)} branch(es) to GitHub in the background (team/v2/backup.log)")
         except Exception as e:      # a backup must never stop the loop
@@ -1322,7 +1327,7 @@ class Runtime:
             self.log(f"patrol: {len(wake)} finding(s) of stopped work sent to the orchestrator now")
         if rest:
             self.store.add("general", "codeteam", "REQUEST", self.team.t.orc_name(), "orc",
-                           patrol_mod.TEXT + " | ".join(rest), ride=True)
+                           patrol_text(self.team.t) + " | ".join(rest), ride=True)
             self.log(f"patrol: {len(rest)} new finding(s), riding along with the orchestrator's next prompt")
         dead = [x for x in new if "DEAD LEAD" in x]
         if dead:
