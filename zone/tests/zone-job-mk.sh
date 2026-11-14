@@ -235,10 +235,17 @@ for n in $NUMS; do launch "$n" "case_$n"; done
 # 1200 s, ends only a case that hangs: each case still running then gets a FAIL line in its result, and is killed
 # (its children first) and reaped.
 end=$((SECONDS + 1200))
-running() { local e; for e in $cases; do kill -0 "${e#*:}" 2>/dev/null && return 0; done; return 1; }
+# case_alive PID: PID is a live child of this shell: ps names this shell as its parent and it is not a zombie, so a
+# pid the system has reused for another process never counts. $$ is the top shell's pid, the parent of every case.
+case_alive() {
+  local ppid st
+  read -r ppid st <<< "$(/bin/ps -o ppid=,stat= -p "$1" 2>/dev/null)"
+  [ "$ppid" = "$$" ] && [ "${st#Z}" = "$st" ]
+}
+running() { local e; for e in $cases; do case_alive "${e#*:}" && return 0; done; return 1; }
 while running && [ "$SECONDS" -lt "$end" ]; do sleep 0.2; done
 for e in $cases; do
-  kill -0 "${e#*:}" 2>/dev/null || continue
+  case_alive "${e#*:}" || continue
   echo "FAIL ${e%%:*} the case was still running after 1200 s, the bound on all cases; killed" >> "$res/${e%%:*}"
   pkill -P "${e#*:}" 2>/dev/null
   kill "${e#*:}" 2>/dev/null

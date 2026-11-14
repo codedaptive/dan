@@ -66,7 +66,11 @@ chmod +x "$tmp/stub/cargo"
 ENVLIST="PATH=$path HOME=$tmp CODETEAM_SESSION=s-e2e CODETEAM_QUEUE_DIR=$tmp/run/queue CODETEAM_BUILDQ_LAUNCH=$here/zone/tests/fake-launchctl CODETEAM_BUILDQ=$runner CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=1 CODETEAM_BUILDQ_LOAD_FILE=$tmp/load CODETEAM_SLOT_DIR=$tmp/slots GIT_AUTHOR_NAME=frey GIT_AUTHOR_EMAIL=frey@example.invalid GIT_COMMITTER_NAME=frey GIT_COMMITTER_EMAIL=frey@example.invalid"
 # ztool ARGS: zone-tool in the scratch repo. EXEC=exec makes it replace the calling subshell, so $! is its pid.
 ztool() { ${EXEC:-} env -i $ENVLIST "$zt" "$@"; }
-slotrun() { env -i $ENVLIST "$slot" "$@"; }
+# slotrun ARGS: codeteam-slot in the scratch queue, ended by /usr/bin/timeout after 300 s (exit 124). Its wait for a
+# slot grant ends on its own only when the runner's heartbeat goes stale, so a runner that keeps beating and never
+# grants would hold it for ever. A grant normally takes the runner's start wait (10 s) and a few 0.05 s ticks; 300 s
+# also covers the stale-heartbeat fallback (60 s) several times over, so it ends only a grant that never comes.
+slotrun() { /usr/bin/timeout 300 env -i $ENVLIST "$slot" "$@"; }
 g() { env -i PATH="$path" HOME="$tmp" GIT_AUTHOR_NAME=frey GIT_AUTHOR_EMAIL=frey@example.invalid GIT_COMMITTER_NAME=frey GIT_COMMITTER_EMAIL=frey@example.invalid git -C "$repo" "$@"; }
 # jobsum: one line per job file in the scratch queue: kind, class, ticket.
 jobsum() {
@@ -227,7 +231,9 @@ fi
 # 4. A gated cargo build outside a job takes a slot job: the job file is kind slot, class dev, and the tool runs held.
 slotrun cargo build
 rc4=$?
-if [ "$rc4" = 0 ] && grep -qF 'cargo ran held=1' "$tmp/cargo.mark" && jobsum | grep -q '^slot dev '; then
+if [ "$rc4" = 124 ]; then
+  bad "4 a gated cargo build outside a job gets a slot job (dev) and runs held" "codeteam-slot cargo build did not return within 300 s: no slot grant from the scratch runner (slot jobs [$(jobsum | grep '^slot ')])"
+elif [ "$rc4" = 0 ] && grep -qF 'cargo ran held=1' "$tmp/cargo.mark" && jobsum | grep -q '^slot dev '; then
   ok "4 a gated cargo build outside a job gets a slot job (dev) and runs held"
 else
   bad "4 a gated cargo build outside a job gets a slot job (dev) and runs held" "exit $rc4, slot jobs [$(jobsum | grep '^slot ')]"
