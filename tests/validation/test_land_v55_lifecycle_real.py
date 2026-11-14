@@ -345,7 +345,8 @@ HOME = {json.dumps(str(validation_home))}
         assert kind == "REQUEST"
         assert recipient == "Coord-app"
         assert "FIX-FORWARD validation#1 | zone app | test lib" in message
-        assert "land <wo> --fixes validation#1" in message
+        assert "squash app --fixes validation#1" in message
+        assert "land <wo>" not in message
         assert failed_base[:10] in message
         failed = _rows(box, "validation-results.jsonl")
         assert len(failed) == 1
