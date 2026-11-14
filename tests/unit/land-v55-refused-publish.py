@@ -87,7 +87,7 @@ def world(tmp_path, monkeypatch):
     cfg.write_text("")
     team = SimpleNamespace(v55=True, zones={"app": []}, m={"base": "main"}, integration="integration",
                            c=lambda key, default: default, notify=Mock(), repo=tmp_path, root=root, dir=land,
-                           manifest=tmp_path / "team.toml")
+                           manifest=tmp_path / "team.toml", cfg={})
     jj = FakeJj()
     monkeypatch.setattr(cl.codeteam_jj, "subprocess", SimpleNamespace(run=jj.run, DEVNULL=subprocess.DEVNULL))
     monkeypatch.setattr(cl, "Lock", lambda team: contextlib.nullcontext())
