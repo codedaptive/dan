@@ -1,10 +1,10 @@
 #!/bin/bash
 # The lane's zwt and wo copies remain walled; lead jj commands use their target folder.
-# Integration only under D281: every case runs the real zone-guard hook as a subprocess on real git fixtures.
+# Validation only (a full drive: R-29, R-33 item 1): every case runs the real zone-guard hook as a subprocess on real git fixtures.
 # The guard comes before the environment loop below, which unsets CODETEAM_TEST_GROUP with the other CODETEAM_* variables.
-# Run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/zone-guard-jj-folders.sh
-if [ "${CODETEAM_TEST_GROUP:-unit}" != integration ]; then
-  echo "skip zone-guard-jj-folders.sh: runs the real zone-guard hook as a subprocess on real git fixtures: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/zone-guard-jj-folders.sh"
+# Run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/zone-guard-jj-folders.sh
+if [ "${CODETEAM_TEST_GROUP:-unit}" != validation ]; then
+  echo "skip zone-guard-jj-folders.sh: runs the real zone-guard hook as a subprocess on real git fixtures: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/zone-guard-jj-folders.sh"
   exit 0
 fi
 for v in $(compgen -e); do

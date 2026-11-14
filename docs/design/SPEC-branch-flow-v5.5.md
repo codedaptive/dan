@@ -102,13 +102,14 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 
 ## 9. Stage 6: After a publish
 
-**Who:** the landing script. **Where:** the shared repository.
+**Who:** the landing script; Nagatha for step 6. **Where:** the shared repository.
 
 1. Tell the zones whose code, or code they call, the published squash changed (the list from Stage 5 step 2). Lanes with a conflict are told as well.
 2. The publishing zone starts again at origin: its newer work is moved onto the new origin, as step 3 does.
 3. Every other ZWT that is not running ZITs and has no request folder open is moved onto the new origin (`jj rebase -s <first zone commit> -o <origin>`). Its next squash waits for G4 to pass again (Stage 3 step 5). A ZWT running ZITs is moved when they finish; one with request folders open, when they have joined.
 4. RWTs are not moved under a working agent. An RWT reaches the new origin when its lead joins the zone (Stage 2 step 2).
 5. `snapshot.auto-update-stale = true`, so a moved folder picks up the move at its next jj command.
+6. **Review after landing** (Bob, 2026-11-14). The script asks Nagatha to review each published squash: her round after landing in v5.4 (SPEC v5.4: "Nagatha's rounds after landing"), once for each squash. She reads the squash and edits nothing. Each finding becomes fix work for the zone that owns the code. Nothing waits for her: the review is not a gate, and steps 1 to 5, the next landing and Stage 7 go on without it.
 
 ## 10. Stage 7: Full build and test
 

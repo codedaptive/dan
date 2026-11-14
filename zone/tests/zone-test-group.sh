@@ -9,8 +9,8 @@
 # 6. A retry guard accepts a later narrower PASS only when its groups match the FAIL.
 # 7. A recorded FAIL answers a --cached run only for the command it ran: the same code with a corrected
 #    command runs (Orc-Codeteam-jj #4069, D386), and the same command is still answered.
-# Cases 1 and 7 are integration group only (D281): outside it they print a skip line instead
-# (CODETEAM_TEST_GROUP=integration runs them, or GROUP=integration when CODETEAM_TEST_GROUP is unset or empty).
+# Cases 1 and 7 are validation group only (R-29, R-33 item 1): outside it they print a skip line instead
+# (CODETEAM_TEST_GROUP=validation runs them, or GROUP=validation when CODETEAM_TEST_GROUP is unset or empty).
 set -u
 # The group is read before the unset, in zone-tool's order (CODETEAM_TEST_GROUP, else GROUP, else unit): the unset
 # keeps the outer value out of all seven cases (cases 1 and 2 then set their own), and the outer value still picks
@@ -33,11 +33,11 @@ export PATH="$tmp/stub:$PATH" GIT_CEILING_DIRECTORIES="$tmp" ZONE_CHECK=0
 fail=0
 ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1: $2"; fail=1; }
-# D281: the cases that call this run a real zone-tool child that runs a real test child in a committed git
-# fixture, so they are integration tests.
-integration_only() {  # integration_only WHAT: outside the integration group, print the case's skip line and return 1
-  [ "$test_group" = integration ] && return 0
-  echo "skip $1: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/zone-test-group.sh"
+# R-29, R-33 item 1: the cases that call this run a real zone-tool child that runs a real test child in a committed git
+# fixture, so they are validation tests.
+validation_only() {  # validation_only WHAT: outside the validation group, print the case's skip line and return 1
+  [ "$test_group" = validation ] && return 0
+  echo "skip $1: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/zone-test-group.sh"
   return 1
 }
 
@@ -52,7 +52,7 @@ SH
 git -C "$A" add -A
 git -C "$A" -c user.email=t@t -c user.name=t commit -qm init
 
-if integration_only '1 child receives group and no manifest or session'; then
+if validation_only '1 child receives group and no manifest or session'; then
 out="$(cd "$A" && env CODETEAM_TEST_GROUP=integration CODETEAM_MANIFEST=secret HERDR_SESSION=secret "$here/bin/zone-tool" test-one envpkg 2>&1)"; rc=$?
 if [ "$rc" -eq 0 ] && grep -qx 'group=integration' <<<"$out" && \
    grep -qx 'manifest=unset' <<<"$out" && grep -qx 'session=unset' <<<"$out"; then
@@ -144,7 +144,7 @@ sys.exit(1 if failed else 0)
 PY
 then :; else fail=1; fi
 
-if integration_only '7 a recorded FAIL answers --cached only for its own command'; then
+if validation_only '7 a recorded FAIL answers --cached only for its own command'; then
 C="$tmp/cmd"
 mkdir -p "$C/pkg"
 git -C "$C" init -q

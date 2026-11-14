@@ -16,6 +16,13 @@ def landing_note(t) -> str:
                 "zone's coordinator. A publish is the last step; `validate-run` tests the tip of "
                 f"`{t.base}` and failures are fixed forward. Only the landing script moves `{t.base}` and "
                 f"`{t.integration}`; nobody commits on them.")
+    # A lab lands on its base itself: no integration or landing branch (Designer-Aimodel #6794 via creator #4277; D461).
+    if getattr(t, "lab", False):
+        return ("\n\nA lab lands with codeteam-land on its one branch (branch flow v5.4, "
+                "`docs/design/SPEC-branch-flow-v5.4.md`, for a lab): every work order tree is cut from "
+                f"`{t.base}`, Kong reviews each work order before it lands (Stage 3) and sends findings back to its "
+                f"zone's coordinator, and Stage 4 merges it onto `{t.base}`. There is no `integration` or `landing` "
+                f"branch. Only the landing tool moves `{t.base}`; nobody commits on it directly.")
     return ("\n\nOn a team that lands with codeteam-land (branch flow v5.4, `docs/design/SPEC-branch-flow-v5.4.md`): "
             f"`{t.base}` holds proven code and moves only at Stage 7, by fast-forward; "
             f"`{t.integration}` is a copy of `{t.base}`, fast-forwarded right after it moves, and every work order "
