@@ -1,7 +1,9 @@
 // The page's only DOM and network module. It polls /snapshot.json every data-interval seconds (never while the tab
 // is hidden, so a hidden tab lets the server go idle), keeps the ui state, morphs #deck in place, routes keys
 // through handleKey and clicks on a session row to the cursor, POSTs /disk-now for `d`, and keeps arriving mail
-// lit for FLASH_MS.
+// lit for FLASH_MS. Each middle column keeps its scroll position across every redraw; after a key that moves the
+// cursor or changes the list, and after a click select, the cursor row is scrolled just into view. A poll's redraw
+// never scrolls to the cursor, so it does not fight the user's wheel.
 import { arrived } from "./arrived.js";
 import { renderDeck } from "./deck.js";
 import { handleKey } from "./keys.js";
@@ -20,8 +22,16 @@ let snap = null;
 let ui = { cursor: 0, expanded: [], allAgents: false, teamFilter: null, flash: [], motion: motionOn() };
 let lit = new Map();
 
-function draw() {
-  if (snap) morph(root, renderDeck(snap, ui));
+// reveal: scroll the cursor row into view after the redraw, as far as needed and no further.
+function draw(reveal = false) {
+  if (!snap) return;
+  const columns = () => root.querySelectorAll(".middle > .col");
+  const tops = [...columns()].map((col) => col.scrollTop);
+  morph(root, renderDeck(snap, ui));
+  columns().forEach((col, i) => {
+    if (i < tops.length && col.scrollTop !== tops[i]) col.scrollTop = tops[i];
+  });
+  if (reveal) root.querySelector(".srow.current")?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 
 function relight(next) {
@@ -52,6 +62,8 @@ async function poll() {
 }
 
 const KEYS = new Set(["ArrowUp", "ArrowDown", "j", "k", "Enter", "a", "t", "d"]);
+// The keys that move the cursor, change the list or (Enter) change the focus panel's height.
+const REVEAL = new Set(["ArrowUp", "ArrowDown", "j", "k", "Enter", "t"]);
 
 document.addEventListener("keydown", (event) => {
   if (!snap || !KEYS.has(event.key) || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -59,7 +71,7 @@ document.addEventListener("keydown", (event) => {
   const result = handleKey(event.key, ui, snap);
   ui = result.ui;
   if (result.action === "disk-now") fetch("/disk-now", { method: "POST" }).catch(() => {});
-  draw();
+  draw(REVEAL.has(event.key));
 });
 
 // A click selects a session; a click on the selected one expands it, as Enter does.
@@ -69,7 +81,7 @@ root.addEventListener("click", (event) => {
   const at = visible(snap, ui.teamFilter).findIndex((v) => v.id === row.dataset.id);
   if (at < 0) return;
   ui = at === ui.cursor ? handleKey("Enter", ui, snap).ui : { ...ui, cursor: at };
-  draw();
+  draw(true);
 });
 
 reduced.addEventListener("change", () => {
