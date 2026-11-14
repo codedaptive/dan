@@ -65,17 +65,23 @@ def unit(tmp_path, monkeypatch):
     ],
     ids=["squash-two-folders", "rework-two-folders", "squash-one-folder"],
 )
-def test_open_folders_waits_and_releases_lock(unit, capsys, path, folders, stderr):
+def test_open_folders_waits_and_releases_lock(unit, capsys, monkeypatch, path, folders, stderr):
     unit.fake.squash_out.return_value = "existing-change" if path == "rework" else None
     getattr(unit.fake, path).side_effect = unit.fake.FoldersOpen(folders)
+    die = cl.die
+
+    def record_die(message, code):
+        unit.events.append(("die", message, code))
+        die(message, code)
+
+    monkeypatch.setattr(cl, "die", record_die)
     with pytest.raises(SystemExit) as exc:
         cl.cmd_squash(unit.team, unit.args)
-    unit.events.append("exit observed")
     assert exc.value.code == 3
     out = capsys.readouterr()
     assert out.out == ""
     assert out.err == stderr
-    assert unit.events == ["lock entered", "lock exited", "exit observed"]
+    assert unit.events == ["lock entered", "lock exited", ("die", stderr.removesuffix("\n"), 3)]
     getattr(unit.fake, path).assert_called_once()
 
 
