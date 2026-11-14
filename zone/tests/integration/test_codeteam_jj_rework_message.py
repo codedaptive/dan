@@ -293,3 +293,27 @@ def test_rework_message_describe_failure_exits_lock(jj, tmp_path):
     ]
 
 
+@pytest.mark.parametrize("pending", ["", "01c62237\n"], ids=["nothing-to-fold", "something-to-fold"])
+def test_rework_message_refuses_open_folders(jj, tmp_path, pending):
+    (tmp_path / ".jj").mkdir()
+    (tmp_path / ".jj" / "codeteam-squash-zone-a").write_text("nxrrlxty\n")
+    folder = tmp_path / "zone"
+    events = []
+    fake = FakeRunner(events=events, responses={
+        ("log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'): (0, "nxrrlxty\n", ""),
+        ("log", "--no-graph", "-r", "nxrrlxty..zone-a", "-T", 'commit_id ++ "\\n"'): (0, pending, ""),
+        ("log", "--no-graph", "-r", "nxrrlxty:: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'): (0, "WO-a-1\n", ""),
+    })
+    with pytest.raises(jj.JjError) as caught:
+        jj.rework(tmp_path, folder, "main", "zone-a", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events), message="land wo-x")
+    assert isinstance(caught.value, jj.FoldersOpen)
+    assert caught.value.folders == ("WO-a-1",)
+    assert str(caught.value) == "zone zone-a has folders open on the commits it would rewrite: WO-a-1; it waits until they have joined and zit has passed"
+    assert events == [
+        jj_event(folder, "--version"),
+        ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"),
+        jj_event(folder, "log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'),
+        jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty..zone-a", "-T", 'commit_id ++ "\\n"'),
+        jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty:: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'),
+        ("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"),
+    ]
