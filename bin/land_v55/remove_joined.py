@@ -4,11 +4,17 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def remove_joined(team: Team, zone: str, cfg: Path) -> None:
-    """Remove the zone's joined request folders and retire their records; a folder with uncommitted work stays."""
+    """Remove the zone's joined request folders and retire their records; a folder with uncommitted work stays,
+    and a record that vanishes or is torn as it is read is skipped."""
     for path in sorted((team.dir / "wo").glob("*.json")):
         if path.name.endswith((".landed.json", ".retired.json")):
             continue
-        rec = host.json.loads(path.read_text())
+        # Safe to skip: under this zone's ZIT lock no join of this zone writes its records, and a skipped record
+        # of this zone keeps `joined` for the next pass.
+        try:
+            rec = host.json.loads(path.read_text())
+        except (FileNotFoundError, ValueError):
+            continue
         if rec.get("zone") != zone or "workspace" not in rec or "joined" not in rec:
             continue
         if host.uncommitted(rec):
