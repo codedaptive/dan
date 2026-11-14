@@ -2,30 +2,41 @@
 """A work order's own changes are measured from what its tree holds of landed work, not from today's integration
 (Orc-Moot #3800(2) and #3801, creator #3812). A throwaway repo stands for a team: a tree cut before the v5.4 move
 whose landing was later rewritten, a fix tree that merged landing, and an ordinary tree."""
+import contextlib
 import importlib.machinery
 import importlib.util
 import os
 import shlex
+import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_own_base", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-loader.exec_module(cl)
-
-ENV = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t",
-           CODETEAM_LAND_TOOL="1")
+SEED = tempfile.TemporaryDirectory(prefix="land-own-base-seed-", dir=ROOT)
+SEED_REPO = Path(SEED.name) / "repo"
 
 
-def sh(cwd, *args):
-    return subprocess.run(["git", *args], cwd=cwd, env=ENV, check=True, capture_output=True, text=True).stdout.strip()
+def environment(home: Path) -> dict[str, str]:
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
+    env.update(HOME=str(home), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+               GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
+               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t",
+               CODETEAM_LAND_TOOL="1", CODETEAM_QUEUE_DIR=str(home.parent / "build-queue"))
+    return env
 
 
-def commit(cwd, path, text, msg):
-    f = Path(cwd) / path
+def sh(cwd: Path, *args: str) -> str:
+    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def commit(cwd: Path, path: str, text: str, msg: str) -> str:
+    f = cwd / path
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(text)
     sh(cwd, "add", path)
@@ -33,21 +44,40 @@ def commit(cwd, path, text, msg):
     return sh(cwd, "rev-parse", "HEAD")
 
 
-def setup(tmp):
-    repo = tmp / "repo"
+def build_seed(repo: Path) -> None:
     repo.mkdir()
-    sh(repo, "init", "-q", "-b", "main")
-    base = commit(repo, "A/a", "0", "base")
-    manifest = tmp / "t.toml"
-    manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp / "team"}"\n'
-                        '[[lanes]]\nname = "A"\npath = "A"\n[[lanes]]\nname = "B"\npath = "B"\n[land]\n')
-    return repo, base, cl.Team(manifest)
+    with patch.dict(os.environ, environment(Path(SEED.name) / "seed-home"), clear=True):
+        sh(repo, "init", "-q", "-b", "main")
+        commit(repo, "A/a", "0", "base")
+
+
+# No branch/worktree scenario has been created in the seed; each case builds its own history.
+build_seed(SEED_REPO)
+loader = importlib.machinery.SourceFileLoader("cl_own_base", str(ROOT / "bin" / "codeteam-land"))
+spec = importlib.util.spec_from_loader(loader.name, loader)
+cl = importlib.util.module_from_spec(spec)
+sys.modules[loader.name] = cl
+with patch.dict(os.environ, environment(Path(SEED.name) / "load-home"), clear=True):
+    loader.exec_module(cl)
+
+
+@contextlib.contextmanager
+def fixture():
+    with tempfile.TemporaryDirectory(prefix="case-", dir=SEED.name) as tmp:
+        root = Path(tmp)
+        repo = root / "repo"
+        shutil.copytree(SEED_REPO, repo)
+        home = root / "home"
+        home.mkdir()
+        manifest = root / "t.toml"
+        manifest.write_text(f'repo = "{repo}"\nworktree_root = "{root / "team"}"\n'
+                            '[[lanes]]\nname = "A"\npath = "A"\n[[lanes]]\nname = "B"\npath = "B"\n[land]\n')
+        with patch.dict(os.environ, environment(home), clear=True):
+            yield root, repo, sh(repo, "rev-parse", "HEAD"), cl.Team(manifest)
 
 
 def test_a_tree_cut_before_the_move_counts_only_its_own_commit_after_landing_is_rewritten():
-    with tempfile.TemporaryDirectory() as d:
-        tmp = Path(d)
-        repo, base, team = setup(tmp)
+    with fixture() as (tmp, repo, base, team):
         sh(repo, "checkout", "-q", "-b", "integration")
         for n in range(3):
             commit(repo, f"B/b{n}", str(n), f"landed {n}\n\nRequest: x")
@@ -72,15 +102,13 @@ def test_a_tree_cut_before_the_move_counts_only_its_own_commit_after_landing_is_
         text = cl.stage3_request(team, [row])
         command = text.split("feature f): ", 1)[1].split("; codeteam-land", 1)[0]
         assert "refs/archive/landing-before-rewrite" in command, command
-        listed = subprocess.run(shlex.split(command.replace(" -p ", " --format=%H ", 1)), env=ENV, check=True,
+        listed = subprocess.run(shlex.split(command.replace(" -p ", " --format=%H ", 1)), check=True,
                                 capture_output=True, text=True).stdout.split()
         assert listed == [own], listed
 
 
 def test_a_fix_tree_that_merged_landing_counts_only_its_fix():
-    with tempfile.TemporaryDirectory() as d:
-        tmp = Path(d)
-        repo, base, team = setup(tmp)
+    with fixture() as (tmp, repo, base, team):
         sh(repo, "branch", "integration", base)
         sh(repo, "checkout", "-q", "-b", "landing")
         commit(repo, "B/broke", "x", "landed, breaks a test")
@@ -96,9 +124,7 @@ def test_a_fix_tree_that_merged_landing_counts_only_its_fix():
 
 
 def test_an_ordinary_tree_is_measured_from_integration():
-    with tempfile.TemporaryDirectory() as d:
-        tmp = Path(d)
-        repo, base, team = setup(tmp)
+    with fixture() as (tmp, repo, base, team):
         sh(repo, "branch", "integration", base)
         sh(repo, "branch", "landing", base)
         tree = tmp / "w"
@@ -109,15 +135,4 @@ def test_an_ordinary_tree_is_measured_from_integration():
 
 
 if __name__ == "__main__":
-    import inspect
-    failed = 0
-    for name, fn in list(globals().items()):
-        if name.startswith("test_") and inspect.isfunction(fn):
-            try:
-                fn()
-                print(f"  PASS {name}")
-            except Exception as ex:          # report every case, then fail once
-                failed += 1
-                print(f"  FAIL {name}: {type(ex).__name__}: {ex}")
-    print("all passed" if not failed else f"{failed} failed")
-    raise SystemExit(1 if failed else 0)
+    sys.exit(pytest.main([__file__, "-q"]))

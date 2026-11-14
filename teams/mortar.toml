@@ -108,4 +108,6 @@ test = "/usr/bin/lockf -k .cargo-gate.lock make --no-print-directory zone-test-o
 skip_tests = ["crates/*/tests", "crates/*/tests/*"]
 # The root build files every zone and request folder needs: the workspace Cargo.toml (members = crates/*), its
 # Cargo.lock, the Makefile and the scripts/ its test-one runs (Bob via creator #1379; S-19; Orc-Mortar #4158).
-root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts"]
+# crates: the whole workspace, so cargo never rewrites Cargo.lock for a partial one; the zone guard still walls
+# edits to the zone's own crate (Bob via creator #1517).
+root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts", "crates"]

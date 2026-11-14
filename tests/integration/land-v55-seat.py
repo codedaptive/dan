@@ -3,8 +3,10 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -24,21 +26,40 @@ def git(repo, *args):
     return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True).stdout
 
 
-@pytest.fixture
-def seat(tmp_path, monkeypatch):
-    repo = tmp_path / "repo"
+def build_seed(repo: Path) -> None:
     repo.mkdir()
+    with patch.dict(os.environ, {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}):
+        git(repo, "init", "-q", "-b", "main")
+        (repo / "app").mkdir()
+        (repo / "app" / "a.txt").write_text("original\n")
+        git(repo, "add", ".")
+        git(repo, "-c", "user.name=fixture", "-c", "user.email=fixture@local", "commit", "-qm", "initial")
+        git(repo, "branch", "integration")
+
+
+# No request worktree or jj metadata is shared between cases.
+SEED = tempfile.TemporaryDirectory(prefix="land-v55-seat-seed-", dir=ROOT)
+SEED_REPO = Path(SEED.name) / "repo"
+build_seed(SEED_REPO)
+
+
+@pytest.fixture
+def case_path():
+    with tempfile.TemporaryDirectory(prefix="case-", dir=SEED.name) as tmp:
+        yield Path(tmp)
+
+
+@pytest.fixture
+def seat(case_path, monkeypatch):
+    tmp_path = case_path
+    repo = tmp_path / "repo"
+    shutil.copytree(SEED_REPO, repo)
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(home / "gitconfig"))
     monkeypatch.setenv("CODETEAM_QUEUE_DIR", str(tmp_path / "queue"))
-    git(repo, "init", "-q", "-b", "main")
-    (repo / "app").mkdir()
-    (repo / "app" / "a.txt").write_text("original\n")
-    git(repo, "add", ".")
-    git(repo, "-c", "user.name=fixture", "-c", "user.email=fixture@local", "commit", "-qm", "initial")
-    git(repo, "branch", "integration")
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path / "team"}"\n'
                         '[land]\nv55 = true\nseed_index = false\n'

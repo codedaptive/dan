@@ -17,8 +17,10 @@ import shlex
 
 import pytest
 
-# Reuse only the fixture; its integration module and group mark stay in place.
-sandbox = run_path(str(Path(__file__).resolve().parents[1] / "integration" / "test_land_v55_real.py"))["sandbox"]
+# Reuse only the fixtures (sandbox and the repository_seed it needs); the integration module and its group mark
+# stay in place.
+_REAL = run_path(str(Path(__file__).resolve().parents[1] / "integration" / "test_land_v55_real.py"))
+sandbox, repository_seed = _REAL["sandbox"], _REAL["repository_seed"]
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "validation",
     reason="validation group only; run with CODETEAM_TEST_GROUP=validation",

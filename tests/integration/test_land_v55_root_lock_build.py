@@ -10,7 +10,7 @@ import shutil
 
 import pytest
 
-from test_land_v55_real import TeamSandbox, pytestmark, sandbox
+from test_land_v55_real import TeamSandbox, pytestmark, repository_seed, sandbox
 
 
 @pytest.mark.parametrize("explicit_paths", [False, True], ids=["zone-defaults", "explicit-paths"])

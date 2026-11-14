@@ -1,38 +1,72 @@
 #!/opt/homebrew/bin/python3 -u
-"""The disk-floor clean on the validation clone removes ignored build output but keeps the manifest's keep folders,
-even when the keep folder is itself ignored (moot #3880, 2026-11-11: an exclude pathspec let git clean -d remove the
-ignored tools/neural-embed/models folder whole). Runs the real command against a real git repo in a temp folder."""
+"""Real disk-floor shell/Git cleanup preserves ignored manifest inputs and removes build output (moot #3880)."""
+import contextlib
 import importlib.machinery
 import importlib.util
 import os
+import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
+SEED = tempfile.TemporaryDirectory(prefix="land-floor-seed-", dir=ROOT)
+SEED_REPO = Path(SEED.name) / "repo"
+
+
+def environment(home: Path) -> dict[str, str]:
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
+    env.update(HOME=str(home), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+               GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
+               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t",
+               CODETEAM_QUEUE_DIR=str(home.parent / "build-queue"))
+    return env
+
+
+def git(repo: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+
+
+def build_seed(repo: Path) -> None:
+    (repo / "tools" / "ne").mkdir(parents=True)
+    (repo / "tools" / "ne" / "fetch.sh").write_text("x\n")
+    (repo / ".gitignore").write_text("tools/ne/models/\nbuild/\n.codegraph/\n")
+    with patch.dict(os.environ, environment(Path(SEED.name) / "seed-home"), clear=True):
+        git(repo, "init", "-q", "-b", "main")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-qm", "init")
+
+
+build_seed(SEED_REPO)
 loader = importlib.machinery.SourceFileLoader("cl_floor", str(ROOT / "bin" / "codeteam-land"))
-cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
+spec = importlib.util.spec_from_loader(loader.name, loader)
+cl = importlib.util.module_from_spec(spec)
+sys.modules[loader.name] = cl
+with patch.dict(os.environ, environment(Path(SEED.name) / "load-home"), clear=True):
     loader.exec_module(cl)
 
 
-def git(repo, *args):
-    subprocess.run(["git", "-C", str(repo), "-c", "user.email=t@t", "-c", "user.name=t", *args], check=True,
-                   capture_output=True)
+@contextlib.contextmanager
+def fixture():
+    with tempfile.TemporaryDirectory(prefix="case-", dir=SEED.name) as tmp:
+        root = Path(tmp)
+        repo = root / "clone"
+        shutil.copytree(SEED_REPO, repo)
+        home = root / "home"
+        home.mkdir()
+        with patch.dict(os.environ, environment(home), clear=True):
+            yield SimpleNamespace(repo=repo)
 
 
 def test_ignored_keep_folder_survives_and_build_output_goes():
-    with tempfile.TemporaryDirectory() as d:
-        repo = Path(d) / "clone"
-        (repo / "tools" / "ne").mkdir(parents=True)
-        (repo / "tools" / "ne" / "fetch.sh").write_text("x\n")
-        (repo / ".gitignore").write_text("tools/ne/models/\nbuild/\n.codegraph/\n")
-        git(repo, "init", "-q")
-        git(repo, "add", "-A")
-        git(repo, "commit", "-qm", "init")
+    with fixture() as case:
+        repo = case.repo
         for f in ("tools/ne/models/config.json", "tools/ne/models/sub/w.bin", "build/o", ".codegraph/db"):
             (repo / f).parent.mkdir(parents=True, exist_ok=True)
             (repo / f).write_text("w\n")
@@ -45,5 +79,4 @@ def test_ignored_keep_folder_survives_and_build_output_goes():
 
 
 if __name__ == "__main__":
-    test_ignored_keep_folder_survives_and_build_output_goes()
-    print("  PASS test_ignored_keep_folder_survives_and_build_output_goes")
+    sys.exit(pytest.main([__file__, "-q"]))

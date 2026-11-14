@@ -170,7 +170,7 @@ class Toml(Same):
 
 
 class NoRule(Same):
-    def test_a_language_without_a_rule_is_compared_whole(self):
+    def test_a_language_without_a_rule_counts_as_code(self):
         for path in ("run.sh", "a.ts", "a.js", "ci.yaml", "Makefile", "bin/codeteam-land"):
             self.assertIsNone(cl.code_text(path, "# a\n"), path)
 

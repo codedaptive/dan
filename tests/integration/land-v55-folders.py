@@ -33,12 +33,32 @@ def git(repo, *args):
     return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
 
 
+def build_seed(repo: Path) -> None:
+    repo.mkdir()
+    with patch.dict(os.environ, {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}):
+        git(repo, "init", "-q", "-b", "main")
+        for name in ("app/a.txt", "lib/l.txt", "extras/a.txt", "extras/b.txt", "README.md"):
+            path = repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(name + "\n")
+        git(repo, "add", ".")
+        git(repo, "-c", "user.name=fixture", "-c", "user.email=fixture@local", "commit", "-qm", "initial")
+        git(repo, "branch", "integration")
+        git(repo, "branch", "landing")
+
+
+# Copy only the standalone repository, before jj state, hooks or worktrees exist.
+SEED = tempfile.TemporaryDirectory(prefix="land-v55-folders-seed-", dir=ROOT)
+SEED_REPO = Path(SEED.name) / "repo"
+build_seed(SEED_REPO)
+
+
 @contextlib.contextmanager
 def fixture(v55=True, land_extra='', lane_owns='["app", "extras/*.txt", "missing-*.txt"]'):
-    with tempfile.TemporaryDirectory(prefix="land-v55-folders-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="case-", dir=SEED.name) as tmp:
         root = Path(tmp).resolve()
         repo = root / "repo"
-        repo.mkdir()
+        shutil.copytree(SEED_REPO, repo)
         home = root / "home"
         home.mkdir()
         manifest = root / "sample.toml"
@@ -48,16 +68,8 @@ def fixture(v55=True, land_extra='', lane_owns='["app", "extras/*.txt", "missing
                             f'owns = {lane_owns}\ndeps = ["lib"]\n'
                             '[[lanes]]\nname = "lib"\npath = "lib"\n')
         with patch.dict(os.environ, {"HOME": str(home), "GIT_CONFIG_NOSYSTEM": "1",
+                                     "GIT_CONFIG_GLOBAL": str(home / "gitconfig"),
                                      "CODETEAM_QUEUE_DIR": str(root / "build-queue")}):
-            git(repo, "init", "-q", "-b", "main")
-            for name in ("app/a.txt", "lib/l.txt", "extras/a.txt", "extras/b.txt", "README.md"):
-                path = repo / name
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(name + "\n")
-            git(repo, "add", ".")
-            git(repo, "-c", "user.name=fixture", "-c", "user.email=fixture@local", "commit", "-qm", "initial")
-            git(repo, "branch", "integration")
-            git(repo, "branch", "landing")
             team = cl.Team(manifest)
             team.notify = Mock()
             calls = []

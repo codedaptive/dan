@@ -3,6 +3,7 @@ import contextlib
 import importlib.machinery
 import importlib.util
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -26,12 +27,27 @@ def git(repo, *args):
     subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True)
 
 
+def build_seed(repo: Path) -> None:
+    repo.mkdir()
+    with patch.dict(os.environ, {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}):
+        git(repo, "init", "-q", "-b", "main")
+        (repo / "file.txt").write_text("initial\n")
+        git(repo, "add", "file.txt")
+        git(repo, "-c", "user.name=fixture", "-c", "user.email=fixture@local", "commit", "-qm", "initial")
+
+
+# The seed contains Git history only; every config and HOME is created per case.
+SEED = tempfile.TemporaryDirectory(prefix="land-v55-jj-config-seed-", dir=ROOT)
+SEED_REPO = Path(SEED.name) / "repo"
+build_seed(SEED_REPO)
+
+
 @contextlib.contextmanager
 def fixture(v55=True):
-    with tempfile.TemporaryDirectory(prefix="land-v55-jj-config-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="case-", dir=SEED.name) as tmp:
         root = Path(tmp).resolve()
         repo = root / "repo"
-        repo.mkdir()
+        shutil.copytree(SEED_REPO, repo)
         home = root / "home"
         home.mkdir()
         manifest = root / "team.toml"
@@ -42,10 +58,6 @@ def fixture(v55=True):
                "GIT_CONFIG_GLOBAL": str(home / "gitconfig"),
                "CODETEAM_QUEUE_DIR": str(root / "queue")}
         with patch.dict(os.environ, env):
-            git(repo, "init", "-q", "-b", "main")
-            (repo / "file.txt").write_text("initial\n")
-            git(repo, "add", "file.txt")
-            git(repo, "-c", "user.name=fixture", "-c", "user.email=fixture@local", "commit", "-qm", "initial")
             calls = []
 
             def fake(argv, **kwargs):
