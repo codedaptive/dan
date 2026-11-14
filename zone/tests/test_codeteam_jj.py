@@ -350,6 +350,113 @@ def test_remove_failure_reports_command_exit_and_stderr(jj, tmp_path):
     ]
 
 
+def test_remove_folder_gone_forgets_and_removes_git_worktree(jj, tmp_path):
+    folder = tmp_path / "gone"
+    fake = FakeRunner(responses={
+        ("workspace", "remove", "gone"): (1, "", "Error: Cannot access workspace 'gone' directory\nCaused by: No such file or directory (os error 2)\nHint: Use `jj workspace forget` to stop tracking a workspace without deleting files.\n"),
+        ("workspace", "root", "--name", "gone"): (0, f"{folder}\n", f"Warning: Cannot access workspace path: {folder}\n"),
+    })
+    try:
+        result = jj.remove_folder(tmp_path, "gone", config=tmp_path / "settings.toml", run=fake)
+    except jj.JjError as error:
+        assert False, f"gone folder should be forgotten: {error}"
+    assert result is None
+    assert fake.events == [
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "remove", "gone"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "root", "--name", "gone"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "forget", "gone"], tmp_path),
+        call_event(["/opt/homebrew/bin/git", "worktree", "remove", str(folder)], tmp_path),
+    ]
+
+
+def test_remove_folder_access_error_existing_root_preserves_remove_error(jj, tmp_path):
+    (tmp_path / "present").mkdir()
+    fake = FakeRunner(responses={
+        ("workspace", "remove", "gone"): (1, "", "Error: Cannot access workspace 'gone' directory\nCaused by: No such file or directory (os error 2)\nHint: Use `jj workspace forget` to stop tracking a workspace without deleting files.\n"),
+        ("workspace", "root", "--name", "gone"): (0, "present\n", ""),
+    })
+    with pytest.raises(jj.JjError) as error:
+        jj.remove_folder(tmp_path, "gone", config=tmp_path / "settings.toml", run=fake)
+    assert fake.events == [
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "remove", "gone"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "root", "--name", "gone"], tmp_path),
+    ]
+    assert "workspace remove" in str(error.value)
+    assert "Cannot access workspace" in str(error.value)
+
+
+def test_remove_folder_access_error_root_lookup_failure_preserves_remove_error(jj, tmp_path):
+    fake = FakeRunner(responses={
+        ("workspace", "remove", "nosuch"): (1, "", "Error: Cannot access workspace 'gone' directory\nCaused by: No such file or directory (os error 2)\nHint: Use `jj workspace forget` to stop tracking a workspace without deleting files.\n"),
+        ("workspace", "root", "--name", "nosuch"): (1, "", "Error: No such workspace: nosuch\n"),
+    })
+    with pytest.raises(jj.JjError) as error:
+        jj.remove_folder(tmp_path, "nosuch", config=tmp_path / "settings.toml", run=fake)
+    assert fake.events == [
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "remove", "nosuch"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "root", "--name", "nosuch"], tmp_path),
+    ]
+    assert "workspace remove" in str(error.value)
+    assert "Cannot access workspace" in str(error.value)
+
+
+def test_remove_folder_access_error_empty_root_preserves_remove_error(jj, tmp_path):
+    fake = FakeRunner(responses={
+        ("workspace", "remove", "gone"): (1, "", "Error: Cannot access workspace 'gone' directory\nCaused by: No such file or directory (os error 2)\nHint: Use `jj workspace forget` to stop tracking a workspace without deleting files.\n"),
+        ("workspace", "root", "--name", "gone"): (0, " \n", ""),
+    })
+    with pytest.raises(jj.JjError) as error:
+        jj.remove_folder(tmp_path, "gone", config=tmp_path / "settings.toml", run=fake)
+    assert fake.events == [
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "remove", "gone"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "root", "--name", "gone"], tmp_path),
+    ]
+    assert "workspace remove" in str(error.value)
+    assert "Cannot access workspace" in str(error.value)
+
+
+def test_remove_folder_gone_forget_failure_stops_before_git(jj, tmp_path):
+    folder = tmp_path / "gone"
+    fake = FakeRunner(fail_command=["workspace", "forget", "gone"], responses={
+        ("workspace", "remove", "gone"): (1, "", "Error: Cannot access workspace 'gone' directory\nCaused by: No such file or directory (os error 2)\nHint: Use `jj workspace forget` to stop tracking a workspace without deleting files.\n"),
+        ("workspace", "root", "--name", "gone"): (0, f"{folder}\n", f"Warning: Cannot access workspace path: {folder}\n"),
+    })
+    with pytest.raises(jj.JjError) as error:
+        jj.remove_folder(tmp_path, "gone", config=tmp_path / "settings.toml", run=fake)
+    assert fake.events == [
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "remove", "gone"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "root", "--name", "gone"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "forget", "gone"], tmp_path),
+    ]
+    assert "workspace forget" in str(error.value)
+
+
+def test_remove_folder_gone_git_failure_reports_forgotten_workspace(jj, tmp_path):
+    folder = tmp_path / "gone"
+    fake = FakeRunner(fail_command=["worktree", "remove", str(folder)], responses={
+        ("workspace", "remove", "gone"): (1, "", "Error: Cannot access workspace 'gone' directory\nCaused by: No such file or directory (os error 2)\nHint: Use `jj workspace forget` to stop tracking a workspace without deleting files.\n"),
+        ("workspace", "root", "--name", "gone"): (0, f"{folder}\n", f"Warning: Cannot access workspace path: {folder}\n"),
+    })
+    with pytest.raises(jj.JjError) as error:
+        jj.remove_folder(tmp_path, "gone", config=tmp_path / "settings.toml", run=fake)
+    assert fake.events == [
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "remove", "gone"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "root", "--name", "gone"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "forget", "gone"], tmp_path),
+        call_event(["/opt/homebrew/bin/git", "worktree", "remove", str(folder)], tmp_path),
+    ]
+    assert "gone" in str(error.value)
+    assert "forgot" in str(error.value)
+    assert "worktree remove" in str(error.value)
+    assert "operation failed" in str(error.value)
+
+
 @pytest.mark.parametrize("operation", ["setup", "zone", "request", "remove"])
 def test_operations_reject_old_jj_before_mutation(jj, tmp_path, operation):
     (tmp_path / ".jj").mkdir()
@@ -605,6 +712,46 @@ def test_join_validation_before_calls(jj, tmp_path, revision, zone, repo_case, m
     assert events == []
 
 
+def test_folders_open_is_jj_error(jj):
+    assert issubclass(jj.FoldersOpen, jj.JjError)
+
+
+@pytest.mark.parametrize("output,folders,message,stale", [
+    ("WO-a-1\n", ("WO-a-1",), "zone team/zone-a has folders open on the commits it would rewrite: WO-a-1; it waits until they have joined and zit has passed", False),
+    ("WO-a-1\n\nWO-a-2\nWO-a-1\n", ("WO-a-1", "WO-a-2"), "zone team/zone-a has folders open on the commits it would rewrite: WO-a-1, WO-a-2; it waits until they have joined and zit has passed", False),
+    ("  WO-a-1  \n \t\n WO-a-2\t\nWO-a-1\n", ("WO-a-1", "WO-a-2"), "zone team/zone-a has folders open on the commits it would rewrite: WO-a-1, WO-a-2; it waits until they have joined and zit has passed", True),
+], ids=["one", "duplicate-and-blank", "stripped-and-stale-record"])
+def test_squash_refuses_open_folders(jj, tmp_path, output, folders, message, stale):
+    (tmp_path / ".jj").mkdir()
+    state = tmp_path / ".jj" / "codeteam-squash-team%2Fzone-a"
+    if stale:
+        state.write_text("oldchange\n")
+    folder = tmp_path / "zone"
+    events = []
+    fake = FakeRunner(events=events, responses={
+        ("log", "--no-graph", "-r", "origin..team/zone-a", "-T", 'commit_id ++ "\\n"'): (0, "c0ffee\n", ""),
+        ("log", "--no-graph", "-r", "roots(origin..team/zone-a):: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'): (0, output, ""),
+    })
+    with pytest.raises(jj.JjError) as caught:
+        jj.squash(tmp_path, folder, "origin", "team/zone-a", "squash", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events))
+    assert isinstance(caught.value, jj.FoldersOpen)
+    assert caught.value.folders == folders
+    assert str(caught.value) == message
+    expected = [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-team%2Fzone-a.lock")]
+    if stale:
+        expected.append(jj_event(folder, "log", "--no-graph", "-r", "present(oldchange) ~ ::origin", "-T", 'change_id ++ "\\n"'))
+    expected.extend([
+        jj_event(folder, "log", "--no-graph", "-r", "origin..team/zone-a", "-T", 'commit_id ++ "\\n"'),
+        jj_event(folder, "log", "--no-graph", "-r", "roots(origin..team/zone-a):: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'),
+        ("exit", tmp_path / ".jj" / "codeteam-zit-team%2Fzone-a.lock"),
+    ])
+    assert events == expected
+    if stale:
+        assert state.read_text() == "oldchange\n"
+    else:
+        assert not state.exists()
+
+
 @pytest.mark.parametrize("word,stale", [("clean", False), ("conflicted", False), ("clean", True)])
 def test_squash_creates_commit_and_records_full_change(jj, tmp_path, word, stale):
     (tmp_path / ".jj").mkdir()
@@ -625,6 +772,7 @@ def test_squash_creates_commit_and_records_full_change(jj, tmp_path, word, stale
         expected.append(jj_event(folder, "log", "--no-graph", "-r", "present(oldchange) ~ ::origin", "-T", 'change_id ++ "\\n"'))
     expected.extend([
         jj_event(folder, "log", "--no-graph", "-r", "origin..team/zone-a", "-T", 'commit_id ++ "\\n"'),
+        jj_event(folder, "log", "--no-graph", "-r", "roots(origin..team/zone-a):: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'),
         jj_event(folder, "new", "origin", "--no-edit", "-m", "zone-a squash"),
         jj_event(folder, "squash", "--from", "origin..team/zone-a", "--into", "wuoxstor", "-u"),
         jj_event(folder, "log", "--no-graph", "-r", "wuoxstor", "-T", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"'),
@@ -673,7 +821,7 @@ def test_squash_failure_abandons_only_known_commit(jj, tmp_path, case):
     if case == "unreadable-new":
         assert "it was left in place" in str(caught.value)
         assert "unreadable" in str(caught.value)
-    expected = [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"), jj_event(folder, "log", "--no-graph", "-r", "origin..zone-a", "-T", 'commit_id ++ "\\n"'), jj_event(folder, "new", "origin", "--no-edit", "-m", "squash")]
+    expected = [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"), jj_event(folder, "log", "--no-graph", "-r", "origin..zone-a", "-T", 'commit_id ++ "\\n"'), jj_event(folder, "log", "--no-graph", "-r", "roots(origin..zone-a):: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'), jj_event(folder, "new", "origin", "--no-edit", "-m", "squash")]
     if case == "squash-fails":
         expected.extend([jj_event(folder, "squash", "--from", "origin..zone-a", "--into", "wuoxstor", "-u"), jj_event(folder, "abandon", "wuoxstor")])
     expected.append(("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"))
@@ -885,6 +1033,33 @@ def test_land_publish_union_git_failure(jj, tmp_path):
     assert fake.events == [git_event(tmp_path, "check-attr", "-z", "merge", "--", "DECISIONS.md")]
 
 
+def test_rework_refuses_open_folder(jj, tmp_path):
+    (tmp_path / ".jj").mkdir()
+    record = tmp_path / ".jj" / "codeteam-squash-zone%2Fa"
+    record.write_text("nxrrlxty\n")
+    folder = tmp_path / "zone"
+    events = []
+    fake = FakeRunner(events=events, responses={
+        ("log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'): (0, "nxrrlxty\n", ""),
+        ("log", "--no-graph", "-r", "nxrrlxty..zone/a", "-T", 'commit_id ++ "\\n"'): (0, "01c62237\n", ""),
+        ("log", "--no-graph", "-r", "nxrrlxty:: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'): (0, "WO-a-1\n", ""),
+    })
+    with pytest.raises(jj.JjError) as caught:
+        jj.rework(tmp_path, folder, "main", "zone/a", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events))
+    assert isinstance(caught.value, jj.FoldersOpen)
+    assert caught.value.folders == ("WO-a-1",)
+    assert str(caught.value) == "zone zone/a has folders open on the commits it would rewrite: WO-a-1; it waits until they have joined and zit has passed"
+    assert events == [
+        jj_event(folder, "--version"),
+        ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock"),
+        jj_event(folder, "log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'),
+        jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty..zone/a", "-T", 'commit_id ++ "\\n"'),
+        jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty:: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'),
+        ("exit", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock"),
+    ]
+    assert record.read_text() == "nxrrlxty\n"
+
+
 @pytest.mark.parametrize("parent", ["nxrrlxty", "other"])
 def test_land_publish_rework_folds(jj, tmp_path, parent):
     (tmp_path / ".jj").mkdir()
@@ -902,6 +1077,7 @@ def test_land_publish_rework_folds(jj, tmp_path, parent):
     expected = [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock"),
         jj_event(folder, "log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'),
         jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty..zone/a", "-T", 'commit_id ++ "\\n"'),
+        jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty:: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'),
         jj_event(folder, "squash", "--from", "nxrrlxty..zone/a", "--into", "nxrrlxty", "-u"),
         jj_event(folder, "bookmark", "set", "zone/a", "-r", "nxrrlxty"),
         jj_event(folder, "log", "--no-graph", "-r", "@-", "-T", 'change_id ++ "\\n"')]

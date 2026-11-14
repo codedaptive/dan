@@ -18,4 +18,14 @@ def remote_backup_warning(t, repo, name):
     listed = {fields[1] for fields in map(str.split, r.stdout.splitlines()) if len(fields) == 2}
     found = [ref for ref in wanted if ref in listed]
     if found:
-        host.warn(f"origin has a backup of {name} at {', '.join(found)}; delete it on GitHub when you no longer want it")
+        host.warn(f"origin has a backup of {name} at {', '.join(found)}; {_delete_hint(name, found)}")
+
+
+def _delete_hint(name, found):
+    # GitHub lists refs/heads copies as branches but not refs/backup ones (S-23), so a backup copy gets the push command.
+    push = f"git push origin --delete refs/backup/{name}"
+    if found == [f"refs/heads/{name}"]:
+        return "delete it on GitHub when you no longer want it"
+    if found == [f"refs/backup/{name}"]:
+        return f"delete it with: {push}"
+    return f"delete refs/heads/{name} on GitHub when you no longer want it, and delete refs/backup/{name} with: {push}"

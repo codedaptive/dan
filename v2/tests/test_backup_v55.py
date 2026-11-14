@@ -80,7 +80,8 @@ def test_backup_v55_legacy_selection_keeps_worktree_zone_without_querying_zones(
 
 def push_args(tmp_path, monkeypatch, manifest):
     rt = object.__new__(scheduler.Runtime)
-    rt.team = SimpleNamespace(backup_min=60, dir=tmp_path,
+    # A manifest outside CT_HOME/teams: the job pushes and runs no sweep (D454), so only the refspecs differ.
+    rt.team = SimpleNamespace(backup_min=60, dir=tmp_path, manifest=tmp_path / "teams" / "t.toml",
                               t=SimpleNamespace(repo=Path("/repo"), backup=True, m=manifest))
     rt.log = lambda *args: None
     rt.backup_branches = lambda: ["lane/v2", "zone/v2", "integration", "landing"]
@@ -98,7 +99,7 @@ def push_args(tmp_path, monkeypatch, manifest):
 
 def test_backup_v55_pushes_only_backup_refs(tmp_path, monkeypatch):
     assert push_args(tmp_path, monkeypatch, {"land": {"v55": True}}) == [[
-        "git", "-C", "/repo", "push", "--force", "origin",
+        "/bin/sh", "-c", scheduler.Runtime.PUSH_THEN_SWEEP, "backup",
         "refs/heads/lane/v2:refs/backup/lane/v2", "refs/heads/zone/v2:refs/backup/zone/v2",
         "refs/heads/integration:refs/backup/integration", "refs/heads/landing:refs/backup/landing",
     ]]
@@ -107,7 +108,7 @@ def test_backup_v55_pushes_only_backup_refs(tmp_path, monkeypatch):
 @pytest.mark.parametrize("manifest", LEGACY_MANIFESTS)
 def test_backup_v55_legacy_pushes_heads_unchanged(tmp_path, monkeypatch, manifest):
     assert push_args(tmp_path, monkeypatch, manifest) == [[
-        "git", "-C", "/repo", "push", "--force", "origin",
+        "/bin/sh", "-c", scheduler.Runtime.PUSH_THEN_SWEEP, "backup",
         "refs/heads/lane/v2:refs/heads/lane/v2", "refs/heads/zone/v2:refs/heads/zone/v2",
         "refs/heads/integration:refs/heads/integration", "refs/heads/landing:refs/heads/landing",
     ]]
