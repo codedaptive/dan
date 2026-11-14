@@ -41,28 +41,65 @@ name = "v2"
 path = "v2"
 role = "zone"
 job = "v2: codeteam2, the herdr loop (scheduler, store, delivery, patrol, backup), its plugin, its tests, smoke runs and tools; v2/DECISIONS.md and v2/RESULTS.md."
+# deps (D422): with them declared, a lane is reached only by a change to its own paths or to the lanes it names.
+# v2 runs bin/codeteam (team.py) and reads the pipeline's share/ and records (herdr.py, patrol.py, deck/collect.py).
+deps = ["cli", "zone"]
 
+# The lane cut (R-33 item 3, R-34; creator #1415 and #2160, Bob's go): lanes by job, each owning named paths, with
+# deps, so a change reaches only the lanes it touches. Draft: design/Designer-CodeteamJJ/ledger/reports/lane-cut-1415.md.
+# The names cli and zone are kept (the draft's §4 choice) so open work orders, coordinators and workcrews keep theirs:
+# cli is the draft's "runtime" lane and zone its "pipeline" lane.
 [[lanes]]
 name = "cli"
 path = "."
-# tests/ is named file by file: tests/zone-guard.sh and tests/zone-mk.sh test zone tools and are zone's (R-10 item 3).
-# A walled lane is refused whatever another lane's owns names, so "tests" here would wall zone out of them.
-owns = ["bin/codeteam", "roles", "tests/run.sh", "tests/runtime", "tests/name_of.py", "tests/r2_recipients.py",
-        "tests/zone-tool-scope.sh", "docs", "README.md", "MANUAL-zones.md", "bin/codeteam-type-all",
-        # v5.5 (Bob, 2026-11-11, V55-5 (a)): the landing tool and every jj seat command (folder, join, squash, show),
-        # and its unit tests; its integration tests are Nagatha's (Bob, 2026-11-12, V55-13)
-        "bin/codeteam-land", "tests/unit/land-*.py",
-        # v5.5 code in small files of its own, out of bin/codeteam-land (Bob, 2026-11-11, creator #382)
-        "bin/land_v55"]
-job = "CLI: bin/codeteam, bin/codeteam-type-all, the role templates in roles/, its shell tests and the docs; and bin/codeteam-land with its unit tests, where v5.5's landing and every jj seat command (folder, join, squash, show) live (Bob, 2026-11-11, V55-5)."
+# A walled lane is refused whatever another lane's owns names, so share/claude-hooks is named file by file:
+# lane_walls.py is zone's (the landing tool loads it), the rest are cli's. bin/land_v55/session is bin/codeteam's
+# (since 11-11, 7 of its 9 commits came with bin/codeteam; the other two, 35ca384 and fc7994b, change only its
+# __init__.py docstring), so it is cli's, not the pipeline's.
+owns = ["bin/codeteam", "bin/land_v55/session", "bin/codeteam-type-all", "bin/codeteam-rt", "bin/codeteam-statusline", "bin/watch-agent",
+        "bin/codeteam-question", "bin/codeteam-continue", "bin/codeteam-check-team", "bin/codeteam-own",
+        "roles",
+        "share/claude-hooks/agent-effort-guard.py", "share/claude-hooks/capture-metrics.sh",
+        "share/claude-hooks/codegraph-first.py", "share/claude-hooks/effort-mode.py",
+        "share/claude-hooks/effort_guard_bakeoff.py", "share/claude-hooks/gate-push.sh",
+        "share/claude-hooks/harness-guard.py", "share/claude-hooks/provenance.py",
+        "share/claude-hooks/worktree-create.py", "share/claude-hooks/worktree-remove.py",
+        "share/claude-hooks/zone-guard.py", "share/claude-hooks/zone_guard_absorb.py",
+        "share/mcp-codegraph.json", "share/com.bob.ssh-agent-link.plist",
+        "tests/run.sh", "tests/runtime", "tests/name_of.py", "tests/r2_recipients.py", "tests/codegraph-first.sh",
+        "tests/question-tool.py", "tests/team-skills-tracked.py", "tests/zone-guard.sh", "tests/unit/own.py",
+        "README.md"]
+# bin/codeteam uses bin/land_v55 (session) and names codeteam-land in the role texts; zone-guard.py imports lane_walls.
+deps = ["zone"]
+# R-34 item 1 (Bob, 2026-11-13, V55-15 (a)): tests/run.sh is this lane's suite, not a [land] gate. It runs in the
+# integration group (Stage 2's concurrent batch, rechecks, validation), never in the unit step; tests/runtime runs in
+# every group as before. Job env carries CODETEAM_TEST_GROUP and CODETEAM_HOME (team_env); cwd is the tree.
+test = '"$CODETEAM_HOME/bin/zone-tool" test-one tests/runtime && if [ "$CODETEAM_TEST_GROUP" != unit ]; then bash tests/run.sh; fi'
+job = "Runtime: bin/codeteam (launch, tiers, role rendering, push-up, sweeps), the role templates in roles/, the session hooks in share/claude-hooks, and the session tools (codeteam-rt, codeteam-statusline, watch-agent, codeteam-question, codeteam-continue, codeteam-check-team, codeteam-own, codeteam-type-all), and their tests: tests/run.sh is this lane's suite (R-34)."
 
 [[lanes]]
 name = "zone"
 path = "."
-owns = ["zone", "share", "bin/zone-tool", "bin/codeteam-slot", "bin/codeteam-buildq", "bin/swift", "bin/cargo", "bin/xcodebuild",
-        "bin/swift-test-xcode", "bin/watch-agent", "bin/codeteam-throttle", "bin/codeteam-statusline",
-        "bin/codeteam-rt", "bin/sccache-wt", "tests/zone-guard.sh", "tests/zone-mk.sh"]
-job = "Zone tools: zone.mk and zone-tool (warm, zone tests and their records), the build queue (codeteam-buildq, codeteam-slot) and the swift, cargo and xcodebuild wrappers, watch-agent, the throttle and status line, and the hooks and configs in share/."
+# v5.5's landing and every jj seat command move here from cli with the cut (V55-5's bin/codeteam-land and bin/land_v55);
+# their integration tests stay Nagatha's (V55-13).
+# bin/land_v55 minus its session/ package (cli's): a walled folder cannot hold another lane's folder, and fnmatch's *
+# crosses "/", so the three globs name every top-level entry whose name does not begin "ses".
+owns = ["bin/codeteam-land", "bin/land_v55/[!s]*", "bin/land_v55/s[!e]*", "bin/land_v55/se[!s]*",
+        "bin/codeteam-check-manifests", "bin/py-syntax-check",
+        "bin/codeteam-seed-index",
+        "bin/zone-tool", "zone",
+        "bin/codeteam-buildq", "bin/codeteam-slot", "bin/codeteam-throttle", "bin/swift", "bin/cargo", "bin/xcodebuild",
+        "bin/swift-test-xcode", "bin/sccache-wt", "share/codeteam-buildq.plist",
+        "bin/codeteam-watchdog", "share/codeteam_launchd.py",
+        "share/codeteam_jj.py", "share/jj-wrapper", "share/jj_env.py", "share/jj_wrapper_main.py",
+        "share/team_jj_config.py",
+        "share/codeteam_tm.py", "share/codeteam_hang.py", "share/claude-hooks/lane_walls.py",
+        "tests/unit/land-*.py", "tests/unit/test_*.py", "tests/unit/watchdog-*.py", "tests/unit/sweep-land-tmp.py",
+        "tests/zone-mk.sh", "tests/zone-tool-scope.sh", "tests/zone-tool-guards.sh", "tests/wait-defaults.sh",
+        "tests/slot-same-build.py", "tests/queue-sweeper.py", "tests/disk-and-gate.py",
+        "docs", "MANUAL-zones.md"]
+deps = []
+job = "Pipeline: codeteam-land and bin/land_v55 (v5.4 and v5.5 landing and every jj seat command), zone-tool and zone.mk (test runs and their records), the build queue (codeteam-buildq, codeteam-slot, the swift, cargo and xcodebuild wrappers, sccache-wt, the throttle), the watchdog, the jj library and wrapper, the walls rule shared with the guard, and their tests; the branch-flow docs."
 
 # Model side.
 [[assistants]]
@@ -110,9 +147,9 @@ enabled = true   # switched on at the v5 move-over, 2026-11-08
 check = "/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/py-syntax-check"
 # No test gate here (Bob, 2026-11-08, D249: the old v2 push gate re-ran every zone's tests, about an hour a landing).
 # One check of seconds: every teams/*.toml of the landing tree loads, so a manifest that cannot load never lands.
-# Then v1's shell tests (Bob, 2026-11-11, creator #357 on #3811): zone-tool skips tests/run.sh and nothing else runs
-# its patrol, branch-audit and sweep checks; about 4.5 min (287 checks at eb16b12).
-gates = "bin/codeteam-check-manifests && bash tests/run.sh"
+# tests/run.sh left the gates for the cli lane's own test (R-34 item 1, Bob 2026-11-13, replacing creator #357's
+# placement): it runs beside the other suites, and only when cli or what it depends on changes.
+gates = "bin/codeteam-check-manifests"
 
 # Contract files (spec v5 §4; v5.1 §5): a change to one also runs its consumer zones' tests. From Designer-Codeteam #1952; D257.
 [land.contracts]
