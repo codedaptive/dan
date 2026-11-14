@@ -3,7 +3,9 @@
 All repositories, remotes, workspaces, JJ_CONFIG files and the XDG_CONFIG_HOME
 folder jj keeps per-repo config in are request-owned children of the team's
 sandbox. The real HOME stays visible so the before/after check catches a leak
-into ~/.config/jj rather than hiding it with a fake home.
+into ~/.config/jj rather than hiding it with a fake home. These are validation
+tests: they drive real jj and real Git (the sandbox fixture inits and pushes
+real repos), a full drive (R-29).
 """
 
 from contextlib import contextmanager, nullcontext
@@ -19,8 +21,8 @@ import pytest
 
 
 pytestmark = pytest.mark.skipif(
-    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
-    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
+    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "validation",
+    reason="validation group only; run with CODETEAM_TEST_GROUP=validation",
 )
 
 TEAM_ROOT = Path.home() / "devlop" / "team-codeteam-jj"

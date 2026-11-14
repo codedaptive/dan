@@ -36,15 +36,15 @@
 # children, so the live checkout's zone.mk (MAKEFILES), an outer DIR in MAKEFLAGS, a job's own queue variables
 # (CODETEAM_BUILDQ_TICKET, CODETEAM_SLOT_HELD) and outer group keys cannot leak into the scratch runs.
 # ZONE_MK may be set from outside to run these checks against another zone.mk.
-# Over 5 s in the integration group: each nested make -> zone-tool -> pytest or bash
+# Over 5 s in the validation group: each nested make -> zone-tool -> pytest or bash
 # chain starts Python and hashes the repo so each record check sees its own record;
 # about 4 s of CPU in all, more wall time when the machine is loaded.
 set -u
-# Integration only under ruling #2734 and D281: the checks run real nested
+# Validation only (a full drive: R-29, R-33 item 1): the checks run real nested
 # make and zone-tool commands, with pytest or bash for tests; roughly 125 s in all at load 80.
-# Run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/zone-test-one.sh
-if [ "${CODETEAM_TEST_GROUP:-unit}" != integration ]; then
-  echo "skip zone-test-one.sh: every check runs real nested make and zone-tool commands: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/zone-test-one.sh"
+# Run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/zone-test-one.sh
+if [ "${CODETEAM_TEST_GROUP:-unit}" != validation ]; then
+  echo "skip zone-test-one.sh: every check runs real nested make and zone-tool commands: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/zone-test-one.sh"
   exit 0
 fi
 unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES DIR MAKEFILES CODETEAM_ZONE CODETEAM_OWNS \
