@@ -249,8 +249,9 @@ fi
 #    including the session zone-tool was given (ENVLIST sets CODETEAM_SESSION=s-e2e).
 #    The submit runs in the background, as in case 1, and has 120 s to return, so a submitter running the job itself
 #    (no runner came alive) cannot keep the test from releasing the gate. Then up to 120 s for the running state and
-#    120 s for completion. The job's own loop exits 3 after 360 s: the test releases the gate at most 240 s after the
-#    submit starts and gives up by 360 s, so the deadline ends only a job nothing will release.
+#    120 s for completion. The job's own loop exits 3 after 360 s: the test releases the gate about 240 s after the
+#    submit starts and gives up about 360 s after it (a bound is checked between tries, so a slow try overruns it by
+#    that try), so the deadline ends only a job nothing will release.
 #    This case is in the integration group because it cannot pass on a busy machine (D281).
 #    Run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/buildq-e2e.sh.
 if [ "${CODETEAM_TEST_GROUP:-unit}" = integration ]; then
