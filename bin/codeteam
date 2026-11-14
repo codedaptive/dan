@@ -1200,6 +1200,12 @@ def common_values(t):
         "target": t.target, "branch_rows": branch_rows(t),
         # Keep landing-only text out of non-landing teams' rendered roles.
         "landing_note": (
+            "\n\nA lab lands with codeteam-land on its one branch (branch flow v5.4, "
+            "`docs/design/SPEC-branch-flow-v5.4.md`, for a lab): every work order tree is cut from "
+            f"`{t.base}`, Kong reviews each work order before it lands (Stage 3) and sends findings back to its "
+            f"zone's coordinator, and Stage 4 merges it onto `{t.base}`. There is no `integration` or `landing` "
+            f"branch. Only the landing tool moves `{t.base}`; nobody commits on it directly."
+            if landing(t) and t.lab else
             "\n\nOn a team that lands with codeteam-land (branch flow v5.4, `docs/design/SPEC-branch-flow-v5.4.md`): "
             f"`{t.base}` holds proven code and moves only at Stage 7, by fast-forward; "
             f"`{t.integration}` is a copy of `{t.base}`, fast-forwarded right after it moves, and every work order "
@@ -1269,6 +1275,12 @@ def base_recipients(t):
 
 
 def branch_rows(t, lane_branch="Lane branches"):
+    if landing(t) and t.lab:
+        # A lab lands on its base itself: codeteam-land's integration and landing are the base (Designer-Aimodel
+        # #6794 via creator #4277, 2026-11-14: aimodel's seat text named three branches it does not have).
+        return (f"| `{t.base}` | The lab's one branch: work lands on it directly, one work order at a time (Stage 4); "
+                "a lab has no `integration` or `landing` branch. |\n"
+                f"| Work order tree | One work order, cut from `{t.base}`, moved by its agent. |")
     if landing(t):
         return (f"| `{t.base}` | Proven code; moved only by Stage 7, by fast-forward. |\n"
                 f"| `{t.integration}` | A copy of `{t.base}`, fast-forwarded to it right after it moves; "
@@ -1331,8 +1343,9 @@ def landing_promotion(t):
             f"and new `{t.integration}`, and restarts what the promote changed. `{L} promote [HASH]` runs Stage 7 "
             "now under the same conditions; it refuses with its reason and has no override.\n"
             f"6. Your own edits and the designer's (docs, rulings, specs) land like any change: `{L} wo-cut orc <name>`, "
-            f"edit and commit in that tree, `{L} land <name>`. Nobody commits on `{t.base}`, `{t.integration}` or "
-            f"`{landing_branch(t)}` directly; the guard refuses it.\n"
+            f"edit and commit in that tree, `{L} land <name>`. Nobody commits on "
+            + (f"`{t.base}`" if t.lab else f"`{t.base}`, `{t.integration}` or `{landing_branch(t)}`")
+            + " directly; the guard refuses it.\n"
             f"7. Move-over, once per team (not lab teams): `{L} migrate-v54` renames the old `{t.integration}` "
             f"branch to `{landing_branch(t)}` by pointer, installs the hook, sets `{t.integration}` to `{t.base}`, "
             f"queues one recheck of every zone at `{landing_branch(t)}`'s tip and asks Kong for one backlog review per "
@@ -1497,8 +1510,9 @@ def render_roles(t, team):
         if landing(t) and a.get("role") == "designer":
             L = f"codeteam-land {t.manifest}"
             extra = (f"\n\n## Committing (spec v5)\n\nYour documents land like any change: `{L} wo-cut orc <name>`, "
-                     f"edit and commit in that tree, `{L} land <name>`. Nobody commits on `{t.base}` or "
-                     f"`{t.integration}` directly; the guard refuses it.\n")
+                     f"edit and commit in that tree, `{L} land <name>`. Nobody commits on "
+                     + (f"`{t.base}`" if t.lab else f"`{t.base}` or `{t.integration}`")
+                     + " directly; the guard refuses it.\n")
         (outd / f"{n}.md").write_text(render(tpl.read_text(), {
             **common, "name": n, "job": a.get("job", ""),
             "cwd": t.assistant_cwd(n), "channel": t.assistant_channel(n),
