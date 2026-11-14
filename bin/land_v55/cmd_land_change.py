@@ -52,6 +52,6 @@ def cmd_land_change(team, a):
             host.save_record(waiting, rec)
             print(rec["no_build"])
             with host.jj_failures(f"land-change {a.change}"):
-                host.publish_landing(team, a.change, rec, folder, cfg)
+                host.publish_landing(team, a.change, rec, folder, cfg, "land-change")
         else:
             host.save_record(waiting, rec)
