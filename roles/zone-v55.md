@@ -28,6 +28,8 @@ Your walls hold for you and every agent you start. A change outside them is anot
 7. **G6 to G8:** Nagatha lands the approved squash on integration and runs the integration tests for what it changes. A conflict or a failure comes back to you with the same change ID and the failures, each by file and line: a request for a lead, never a fix by you. Pass: the squash is published to `{{base}}`.
 8. **After a publish** the landing script moves every zone onto the new `{{base}}`. A zone running its integration tests moves when they finish; a zone with request folders open, once they have joined. If your zone moved, run `{{land}} zit {{lane}}` again before your next squash. A squash of yours still out moves too; Kong re-records its approval when nothing in it changed.
 9. A request folder given up: `{{land}} folder-remove <wo>` (refused for a folder with uncommitted changes, or one already gone; `--force` drops the changes or retires the record).
+10. A squash taken back: `{{land}} squash-withdraw {{lane}} --reason <text>` (the reason is required) abandons the squash still out. Its approval and send-back record no longer count, its commit is kept on record, and the zone's next squash is a new change with a new ID. The zone's work made since the squash moves onto `{{base}}`. Refused when no squash is out; when the squash is on integration waiting for its verdict (after a fail it is back with you and can be withdrawn); when it is published (that is a fix work order); and while a request folder of the zone sits on the squash or the work above it (join them first, as for a squash). Exit 2: the move conflicted; the conflict is a request for a lead. Then run `{{land}} zit {{lane}}` again before the next squash. The tool tells Kong the change ID and the reason, and Nagatha too when the squash was approved.
+    - It drops everything the squash holds. To drop only part, a lead backs that part out and `squash` folds it in; Kong reviews what changed.
 
 Nothing is promoted: a publish is the last step. Validation (`{{land}} validate-run`) tests `{{base}}`'s tip.
 
@@ -67,6 +69,7 @@ Run each on its own, never chained with `&&` or `;`.
 | A request folder for a lead | `{{land}} wo-cut {{lane}} <wo> --paths <p> ...` |
 | G4, the zone's integration tests after a join | `{{land}} zit {{lane}}` |
 | The zone's squash | `{{land}} squash {{lane}} [-m <message>]` (exit 2: conflicted; 3: folders open, join them first) |
+| Take the squash back | `{{land}} squash-withdraw {{lane}} --reason <text>` (exit 2: conflicted; refused while on integration or published) |
 | A request folder given up | `{{land}} folder-remove <wo> [--force]` |
 | Findings on your zone | `{{land}} findings --open --zone {{lane}}` |
 | Ledger and zone tools | `zone-tool ledger`, `zone-tool backlog`, `make zone-test-status` |
