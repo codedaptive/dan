@@ -98,10 +98,10 @@ def test_branch_leftovers_v55_on_excludes_lane_zone_from_extra(codeteam, tmp_pat
     assert result[0] == []
 
 
-def test_branch_leftovers_v55_on_never_reports_a_lane_zone_unmirrored(codeteam, tmp_path, fake_branch_git):
-    # S-22: a v5.5 team's backup pushes no zone/*, so a kept zone/<lane> missing from GitHub is not unmirrored.
+def test_branch_leftovers_v55_on_reports_a_lane_zone_without_backup_unmirrored(codeteam, tmp_path, fake_branch_git):
+    # S-23: a v5.5 team's backup copies zone/* to refs/backup/*, so a kept zone/<lane> with no copy there is unmirrored.
     result = codeteam.branch_leftovers(team({"land": {"v55": True}}, tmp_path), {"lanes": {"cli": {}}})
-    assert result[2] == []
+    assert result[2] == ["zone/cli"]
 
 
 def test_branch_leftovers_v55_off_lists_zone_branches_as_extra(codeteam, tmp_path, fake_branch_git):

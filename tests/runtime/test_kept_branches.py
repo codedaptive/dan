@@ -118,7 +118,8 @@ def test_branch_leftovers_leaves_a_v55_teams_zone_bookmarks_here_and_reports_the
                                                                                           tmp_path, v55, jj_repo):
     # Orc-Mortar #4164, D417: mortar pushed zone/gitio and zone/oplog on the patrol's word, and jj made the zones'
     # squashes immutable. On a v5.5 team (the manifest's flag, or a colocated jj repository) a local zone/* is the
-    # zone's jj bookmark: not outside the rule, not unmirrored.
+    # zone's jj bookmark: not outside the rule. Under the manifest's flag a kept zone/* backed up to refs/backup/* is
+    # mirrored (S-23); its refs/heads copy is outside the rule.
     team = FakeTeam({"land": {"enabled": True, "v55": v55}})
     team.repo = tmp_path
     if jj_repo:
@@ -131,6 +132,7 @@ def test_branch_leftovers_leaves_a_v55_teams_zone_bookmarks_here_and_reports_the
             ("for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"):
                 "aaa main\nbbb zone/gitio\nccc zone/orc\nddd scratch/x\n",
             ("ls-remote", "--heads", "origin"): "aaa\trefs/heads/main\nbbb\trefs/heads/zone/gitio\n",
+            ("ls-remote", "origin", "refs/backup/*"): "ccc\trefs/backup/zone/orc\n",
         }
         return SimpleNamespace(stdout=outputs[tuple(args[3:])])
 
