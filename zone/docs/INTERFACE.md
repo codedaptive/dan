@@ -160,8 +160,9 @@ importing it runs no command.
   their commits immutable; the team's config makes only trunk, tags and the team's base bookmark, local or on a git
   remote (jj excludes its `@git` copy by default), immutable heads (their ancestors are immutable too). The
   `remote_bookmarks` term keeps the base immutable when it is present only as a remote bookmark (its local bookmark
-  forgotten); it names no remote because `write_config` is not given the remote's name. It uses `exact:` because a plain `bookmarks("x")` pattern is a glob
-  in jj 0.47.1. `base_bookmark` is required (no default); an empty one raises `ValueError`.
+  forgotten); it names no remote because `write_config` is not given the remote's name. It uses `exact:` because a
+  plain `bookmarks("x")` pattern is a glob in jj 0.47.1. `base_bookmark` is required (no default); an empty one
+  raises `ValueError`.
   Returns False when the file already holds the same text (nothing written), True when it wrote. It writes a
   temporary file beside `path` and renames it over `path`, so a reader sees the old file or the new one; a file it
   writes has mode 0600. Runs no jj command.
