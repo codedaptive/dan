@@ -14,7 +14,8 @@ from pathlib import Path
 from types import ModuleType
 
 FILES = ("session_path_head", "session_env", "ensure_jj_config", "land_template", "landing_note",
-         "landing_promotion_v55", "designer_landing", "v55_mirror", "branch_refs", "local_leftovers", "patrol_preamble")
+         "landing_promotion_v55", "designer_landing", "v55_mirror", "branch_refs", "local_leftovers", "patrol_preamble",
+         "remote_backup_warning")
 
 
 class _Host:
