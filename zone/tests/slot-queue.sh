@@ -150,25 +150,40 @@ chmod +x "$tmp/fake/slow"
 # set_ctl JSON: the fake's control file, replaced atomically.
 set_ctl() { printf '%s' "$1" > "$tmp/fake/ctl.tmp" && mv "$tmp/fake/ctl.tmp" "$tmp/fake/ctl"; }
 
-# start_runner JSON: start the fake with that control and poll for its heartbeat until the deadline.
+# await SECS CMD...: poll CMD every 0.05 s until it succeeds (return 0) or SECS seconds pass (return 1); the caller
+# writes the FAIL line naming what it waited for. Bash SECONDS has one-second resolution.
+await() {
+  local end=$((SECONDS + $1))
+  shift
+  until "$@"; do
+    [ "$SECONDS" -ge "$end" ] && return 1
+    sleep 0.05
+  done
+}
+
+# start_runner JSON: start the fake with that control and poll up to 60 s for its heartbeat, which it writes on its
+# first tick; past that a FAIL names the heartbeat file that never appeared.
 start_runner() {
   set_ctl "$1"
   env CODETEAM_QUEUE_DIR="$Q" FAKE_CTL="$tmp/fake/ctl" FAKE_PIDS="$tmp/fake/pids" FAKE_MARK="$tmp/fake/mark" \
     "$tmp/fake/runner" >/dev/null 2>&1 &
-  local end=$((SECONDS + 60))
-  until [ -s "$tmp/run/queue-runner.json" ] || [ "$SECONDS" -ge "$end" ]; do sleep 0.05; done
+  await 60 [ -s "$tmp/run/queue-runner.json" ] \
+    || bad "start_runner $1" "no heartbeat file $tmp/run/queue-runner.json within 60 s"
 }
 
-# stop_runner: signal recorded fake runners and poll for a free lock until the deadline.
+# runner_lock_free: Q/.runner.lock can be taken now (the probe takes it with LOCK_NB and lets it go on exit).
+runner_lock_free() {
+  "$py" -I -c 'import fcntl, sys
+f = open(sys.argv[1], "a+")
+fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)' "$Q/.runner.lock" 2>/dev/null
+}
+
+# stop_runner: signal recorded fake runners and poll up to 60 s for a free runner lock; past that a FAIL names the
+# lock still held.
 stop_runner() {
   for p in $(cat "$tmp/fake/pids" 2>/dev/null); do kill "$p" 2>/dev/null; done
   : > "$tmp/fake/pids"
-  local end=$((SECONDS + 60))
-  until "$py" -I -c 'import fcntl, sys
-f = open(sys.argv[1], "a+")
-fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)' "$Q/.runner.lock" 2>/dev/null || [ "$SECONDS" -ge "$end" ]; do
-    sleep 0.05
-  done
+  await 60 runner_lock_free || bad "stop_runner" "$Q/.runner.lock still held 60 s after the fake runners were signalled"
   rm -f "$tmp/run/queue-runner.json"
 }
 
@@ -185,7 +200,8 @@ jobs = [(json.load(open(p)).get("submitted") or 0, p) for p in glob.glob(sys.arg
 print(max(jobs)[1] if jobs else "")' "$Q" 2>/dev/null
 }
 
-# Outer bounds and event polls use generous wall-clock deadlines so load is far less likely to fail a check.
+# Outer bounds and event polls use generous wall-clock deadlines (120 s or 150 s for a run, 60 s or 150 s for an
+# event) so a busy machine does not fail a check; an event poll that reaches its deadline is a FAIL naming the event.
 # Bounded runs and event polls check for process exit or the event between sleeps.
 # Keep the short timings the checks need: START_WAIT 0.3 s (8, 16), STALE 2 s (9, 10, 18),
 # the 0.5 s grant delay (1), and the fake runner's 0.5 s lock retry (a loser must not acquire it later unrecorded).
@@ -238,7 +254,8 @@ printf '%s' '{"ticket":"seeded-a","kind":"slot","class":"dev","state":"queued","
 EXTRA="CODETEAM_SESSION=s1"
 bounded 120 "$tmp/c2.out" "$tmp/c2.err" "$proj" env -i $ENVBASE "$slot" cargo build &
 b2=$!
-end=$((SECONDS + 60)); until grep -q 'queue is full' "$tmp/c2.err" 2>/dev/null || [ "$SECONDS" -ge "$end" ]; do sleep 0.05; done
+await 60 grep -qs 'queue is full' "$tmp/c2.err" \
+  || bad "2 the wait for the full message" "no 'queue is full' on stderr within 60 s: stderr [$(cat "$tmp/c2.err")]"
 set_ctl '{"hold":[],"delay":0}'
 wait "$b2"; rc=$?
 if [ "$rc" = 7 ] && grep -q 'The build queue is full.*number 2' "$tmp/c2.err" \
@@ -268,7 +285,8 @@ fcntl.flock(f, fcntl.LOCK_EX)
 print("held", flush=True)
 time.sleep(600)' "$gitdir/codeteam-warm.lock" >"$tmp/holder.out" 2>&1 &
 echo $! > "$tmp/fake/holder"
-end=$((SECONDS + 60)); until grep -q '^held' "$tmp/holder.out" 2>/dev/null || [ "$SECONDS" -ge "$end" ]; do sleep 0.05; done
+await 60 grep -qs '^held' "$tmp/holder.out" \
+  || bad "4 the wait for the warm lock holder" "no 'held' line within 60 s: holder output [$(cat "$tmp/holder.out")]"
 EXTRA=""
 slot_run "$tmp/c4.out" "$tmp/c4.err" "$proj" cargo build; rc=$?
 if [ "$rc" = 7 ] && grep -q '^pid=' "$tmp/c4.out"; then
@@ -390,7 +408,8 @@ start_runner '{"hold":["*"],"warm":true}'
 EXTRA="CODETEAM_SESSION=s1"
 bounded 120 "$tmp/c14.out" "$tmp/c14.err" "$proj" env -i $ENVBASE $EXTRA "$slot" cargo build &
 b14=$!
-end=$((SECONDS + 60)); until grep -q 'still being warmed' "$tmp/c14.err" 2>/dev/null || [ "$SECONDS" -ge "$end" ]; do sleep 0.05; done
+await 60 grep -qs 'still being warmed' "$tmp/c14.err" \
+  || bad "14 the wait for the warm message" "no 'still being warmed' on stderr within 60 s: stderr [$(cat "$tmp/c14.err")]"
 sleep 0.3
 set_ctl '{"hold":[],"delay":0}'
 wait "$b14"; rc=$?
@@ -410,7 +429,8 @@ set_ctl '{"hold":[],"delay":0}'
 (cd "$proj" && exec env -i $ENVBASE CODETEAM_BUILDQ_START_WAIT=120 PATH="$tmp/stub2:$path" "$slot" cargo build) >"$tmp/c15.out" 2>"$tmp/c15.err" &
 b15=$!
 # 150 s: the run's 120 s START_WAIT plus time for the grant and the tool's pid line.
-end=$((SECONDS + 150)); until grep -q '^pid=' "$tmp/c15.out" 2>/dev/null && [ -s "$tmp/fake/pids" ] || [ "$SECONDS" -ge "$end" ]; do sleep 0.05; done
+c15_up() { grep -qs '^pid=' "$tmp/c15.out" && [ -s "$tmp/fake/pids" ]; }
+await 150 c15_up || bad "15 the wait for the tool and the runner" "within 150 s the tool's pid line [$(sed -n 's/^pid=//p' "$tmp/c15.out")] and the fake runner pids [$(cat "$tmp/fake/pids")] are not both there"
 tool_pid="$(sed -n 's/^pid=//p' "$tmp/c15.out")"
 runner="$(head -n 1 "$tmp/fake/pids")"
 ppid="$(ps -o ppid= -p "${runner:-0}" 2>/dev/null | tr -d ' ')"
@@ -445,7 +465,8 @@ start_runner '{"hold":["*"],"delay":0}'
 EXTRA="CODETEAM_SESSION=s1"
 bounded 120 "$tmp/c17.out" "$tmp/c17.err" "$proj" env -i $ENVBASE $EXTRA "$slot" cargo build &
 b17=$!
-end=$((SECONDS + 60)); until [ "$(job_field "$(newest_job)" state)" = '"queued"' ] && [ "$(job_field "$(newest_job)" position)" = 1 ] || [ "$SECONDS" -ge "$end" ]; do sleep 0.05; done
+c17_queued() { [ "$(job_field "$(newest_job)" state)" = '"queued"' ] && [ "$(job_field "$(newest_job)" position)" = 1 ]; }
+await 60 c17_queued || bad "17 the wait for the job queued at position 1" "not within 60 s: newest job [$(newest_job)] state $(job_field "$(newest_job)" state) position $(job_field "$(newest_job)" position)"
 jf="$(newest_job)"
 queued_env="$(job_field "$jf" env)"
 set_ctl '{"hold":[],"delay":0}'

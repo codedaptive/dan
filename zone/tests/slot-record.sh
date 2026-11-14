@@ -100,13 +100,17 @@ print(json.dumps(job.get(sys.argv[2], "<missing>")))' "$1" "$2" 2>/dev/null || e
 # The first slot job file in Q, or nothing.
 job_file() { ls "$Q"/*.json 2>/dev/null | head -n 1; }
 
-# start_runner: starts the fake runner for the queue in $Q and waits for its heartbeat; the EXIT trap kills it.
+# start_runner: starts the fake runner for the queue in $Q and polls up to 120 s for its heartbeat, which it writes
+# on its first tick; past that a FAIL names the heartbeat file that never appeared. The EXIT trap kills the runner.
 start_runner() {
   if [ -n "$runner_pid" ]; then kill "$runner_pid" 2>/dev/null; wait "$runner_pid" 2>/dev/null; fi
   "$py" -I "$tmp/fake/runner.py" "$Q" >/dev/null 2>&1 &
   runner_pid=$!
-  local i=0
-  until [ -s "$tmp/run/queue-runner.json" ] || [ "$i" -gt 60 ]; do i=$((i + 1)); sleep 0.05; done
+  local end=$((SECONDS + 120))
+  until [ -s "$tmp/run/queue-runner.json" ]; do
+    if [ "$SECONDS" -ge "$end" ]; then bad "start_runner" "no heartbeat file $tmp/run/queue-runner.json within 120 s"; return 1; fi
+    sleep 0.05
+  done
 }
 
 # Polling for a separately started fake-runner process to grant each job: validation group (rule 11, R-29).
