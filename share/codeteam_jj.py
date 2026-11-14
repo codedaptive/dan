@@ -1,5 +1,5 @@
 """jj steps for branch flow v5.5: the team's repository, its zone and request folders, joins, squashes and their review,
-reworks, landing on integration, publishing the base and the moves of every zone after a publish.
+reworks, withdrawals, landing on integration, publishing the base and the moves of every zone after a publish.
 
 jj calls made through `_jj` run with JJ_CONFIG and XDG_CONFIG_HOME inside the team's folder, so none of them reaches
 $HOME/.config/jj (git calls are not covered, nor is jj run outside this library unless it goes through the wrapper
@@ -244,7 +244,7 @@ def _zone_file(repo, prefix, zone, suffix=""):
 
 @contextmanager
 def zit_lock(repo, zone, *, lock=None):
-    """Hold the zone's ZIT lock: join, squash and rework take it, so they never overlap each other, and wait while the coordinator holds it for the zone's ZITs (SPEC v5.5 §5.1, §6.2); move_zones only tries it and never waits."""
+    """Hold the zone's ZIT lock: join, squash, rework and withdraw take it, so they never overlap each other, and wait while the coordinator holds it for the zone's ZITs (SPEC v5.5 §5.1, §6.2); move_zones only tries it and never waits."""
     if not zone:
         raise ValueError("a zone name is required")
     _jj_dir(repo)
@@ -779,3 +779,23 @@ def write_config(path, *, user_name, user_email, base_bookmark, auto_track=()) -
         os.unlink(temp)
         raise
     return True
+
+
+class _Namespace:
+    """This module's names as attributes, read at each access, for the functions kept in their own files."""
+
+    def __getattr__(self, name: str) -> object:
+        try:
+            return globals()[name]
+        except KeyError:
+            raise AttributeError(name) from None
+
+
+# Loaded by path, as jj_env.py is, so it loads the same under every loader of this file; the module is not put in
+# sys.modules and reads this module's names through lib at call time.
+_withdraw_spec = importlib.util.spec_from_file_location("codeteam_jj_withdraw",
+                                                        Path(__file__).resolve().with_name("codeteam_jj_withdraw.py"))
+_withdraw_module = importlib.util.module_from_spec(_withdraw_spec)
+_withdraw_module.lib = _Namespace()
+_withdraw_spec.loader.exec_module(_withdraw_module)
+withdraw = _withdraw_module.withdraw

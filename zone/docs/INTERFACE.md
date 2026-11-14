@@ -123,7 +123,7 @@ Every launchctl call passes `capture_output=True`, `text=True`, and `timeout` on
 `sleep` default to `subprocess.run` and `time.sleep` looked up at call time, so a caller's test patching those modules
 reaches this module.
 
-## share/codeteam_jj.py: the team's jj repository, its folders, join, squash and review, land, publish and the moves after a publish
+## share/codeteam_jj.py: the team's jj repository, its folders, join, squash and review, withdraw, land, publish and the moves after a publish
 
 Import by path: put `<CODETEAM_HOME>/share` on `sys.path` and `import codeteam_jj`. Pure stdlib, Python 3.11;
 importing it runs no command.
@@ -191,7 +191,7 @@ importing it runs no command.
 - `zit_lock(repo, zone, *, lock=None)`: a context manager holding the zone's integration-test lock, a blocking
   exclusive `fcntl.flock` on `<repo>/.jj/codeteam-zit-<zone>.lock`, the zone name percent-encoded
   (`urllib.parse.quote(zone, safe="")`, so `team/zone-a` gives `codeteam-zit-team%2Fzone-a.lock`). The coordinator
-  holds it while the zone's integration tests run (G4); `join`, `squash` and `rework` take it, so they wait while
+  holds it while the zone's integration tests run (G4); `join`, `squash`, `rework` and `withdraw` take it, so they wait while
   the coordinator holds it and never run at the same time as each other. `move_zones` only tries it (a
   non-blocking flock on the same file; it never waits) and reports a zone whose lock is held as `"later"`. Empty `zone` raises `ValueError("a zone name is required")`; `repo/.jj` not a
   folder raises `JjError("no jj repository at <repo>")`. `lock` replaces the flock as in the add functions. Runs no
@@ -301,6 +301,27 @@ importing it runs no command.
   `log --no-graph -r @- -T 'change_id ++ "\n"'`, and `new <squash>` when that is not the squash's change ID; then
   the squash's log line, read as `squash` reads it. Returns `Squash` with the same change ID and the new commit ID,
   so a new approval is needed. The S-2 record is not rewritten.
+- `withdraw(repo, zone_folder, origin, zone, *, config, run=None, lock=None) -> Squash`: takes the zone's squash
+  out of review (S-25): abandons the squash, moves the work made since it onto origin, sets the zone bookmark on that
+  work or on origin when there is none, puts the folder's working copy on a new change and clears the S-2 record.
+  Raises `ValueError("an origin revision is required")` for an empty `origin`, `ValueError("a zone name is
+  required")` for an empty `zone`, and `JjError("no jj repository at <repo>")` for a missing `repo/.jj`, before any
+  call. Runs `require_version` in `zone_folder`, then under `zit_lock(repo, zone)`, every command in `zone_folder`:
+  reads the squash's change ID from `<repo>/.jj/codeteam-squash-<zone>` (missing or empty:
+  `JjError("zone <zone> has no squash to withdraw")` and no further call);
+  `log --no-graph -r 'present(<squash>) ~ ::<origin>' -T 'change_id ++ " " ++ commit_id ++ "\n"'` (empty, because
+  the squash reached origin or is gone: `JjError("zone <zone> has no squash out to withdraw: <squash>")`, since
+  origin is never rewritten; output that is not two fields: `JjError("cannot read the squash ID from <output,
+  repr>")`); `log --no-graph -r '<squash>:: & working_copies() ~ @' -T 'working_copies.map(|w| w.name()).join("\n")
+  ++ "\n"'`, refusing with `FoldersOpen` as `rework` does; `log --no-graph -r <squash>..<zone> -T 'commit_id ++
+  "\n"'`, and when that is empty (no work since the squash) `bookmark set <zone> -r <origin> --allow-backwards`,
+  before the abandon, since jj deletes a bookmark on the commit it abandons and a failed abandon then leaves the
+  squash out for a second `withdraw` to finish; `abandon <squash>` (its children move onto its parent without its
+  content); `new <zone>`; `log --no-graph -r <origin>..<zone> -T 'if(conflict, commit_id ++ "\n")'`. The record is
+  removed only after every jj step succeeded; a failing step raises its `JjError` and leaves the record, which, once
+  the squash is abandoned, reads as no squash out. A refusal makes no jj write. Returns `Squash` with the squash's
+  change ID and commit ID as read before the abandon and `conflicted` True when any commit of the moved work
+  (`<origin>..<zone>`) is conflicted, not the squash's own state.
 - `Landing(landed, position, conflicts, resolved)`: a frozen dataclass. `landed: bool`; `position: str | None`, the
   integration bookmark's commit ID after a landing, else None; `conflicts: tuple`, the paths left conflicted;
   `resolved: tuple`, the paths the union step resolved.
@@ -327,7 +348,7 @@ importing it runs no command.
   `log --no-graph -r <integration> -T 'commit_id ++ "\n"'`. Returns that commit ID.
 - `PublishRefused(JjError)`: the base was not where the caller expected. Attributes `base`, `expected` and
   `position`; message `"base <base> is at <position>, not <expected>; nothing moved"`.
-- `FoldersOpen(JjError)`: `squash` or `rework` found other folders' working copies on the commits it would rewrite,
+- `FoldersOpen(JjError)`: `squash`, `rework` or `withdraw` found other folders' working copies on the commits it would rewrite,
   which it would move under their agents (SPEC v5.5 §9 step 4, S-26; the same test `move_zones` reports as
   `"requests"`). Attribute `folders`, a tuple of the open folders' workspace names; message
   `"zone <zone> has folders open on the commits it would rewrite: <name>, <name>; it waits until they have joined and zit has passed"`.
