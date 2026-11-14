@@ -202,7 +202,7 @@ def test_unit_key_query_uses_make_expansion_for_each_unit_folder() -> None:
                 SimpleNamespace(returncode=0, stdout="CODETEAM-UNIT-KEY=one A owns=src\n"),
                 SimpleNamespace(returncode=1, stdout="")]) as make:
         assert cl.unit_step_keys(team, Path("tree"), "zone") is None
-    folders.assert_called_once_with(team, Path("tree"), "zone", "unit")
+    folders.assert_called_once_with(team, Path("tree"), "zone", "unit", ())
     assert [call.args[0][-2] for call in make.call_args_list] == ["DIR=A", "DIR=B"]
     for call in make.call_args_list:
         assert call.args[0][3:5] == ["-f", "-"]

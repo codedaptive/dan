@@ -45,3 +45,20 @@ def test_designer_landing_v54_text(module, team):
         "edit and commit in that tree, `codeteam-land /fixture/team.toml land <name>`. Nobody commits on `main` or "
         "`integration` directly; the guard refuses it.\n"
     )
+
+
+def test_designer_landing_lab_names_only_its_base(module, team):
+    # D461: a lab has one branch, so the Committing section names main alone.
+    module.host.land_v55 = lambda t: False
+    team.lab = True
+    assert module.designer_landing(team) == (
+        "\n\n## Committing (spec v5)\n\nYour documents land like any change: `codeteam-land /fixture/team.toml wo-cut orc <name>`, "
+        "edit and commit in that tree, `codeteam-land /fixture/team.toml land <name>`. Nobody commits on `main` "
+        "directly; the guard refuses it.\n"
+    )
+
+
+def test_designer_landing_v54_non_lab_names_base_and_integration(module, team):
+    module.host.land_v55 = lambda t: False
+    team.lab = False
+    assert "Nobody commits on `main` or `integration` directly" in module.designer_landing(team)
