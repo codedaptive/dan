@@ -4317,8 +4317,9 @@ def land_v55(t) -> bool:
 
 # bin/codeteam's [land] v55 session and role-text functions (session_path_head, session_env, ensure_jj_config,
 # land_template, landing_note, landing_promotion_v55, designer_landing, patrol_preamble) and branch_leftovers'
-# parts (v55_mirror, branch_refs, local_leftovers) live in bin/land_v55/session/, one function per file (Bob,
-# 2026-11-11, creator #382); bound here into globals.
+# parts (v55_mirror, branch_refs, local_leftovers) and cmd_teardown's warning about origin's backup copies
+# (remote_backup_warning) live in bin/land_v55/session/, one function per file (Bob, 2026-11-11, creator #382); bound
+# here into globals.
 _session_spec = importlib.util.spec_from_file_location("land_v55_session", TOOL_DIR / "bin" / "land_v55" / "session" / "__init__.py")
 _session = importlib.util.module_from_spec(_session_spec)
 _session_spec.loader.exec_module(_session)
@@ -5262,8 +5263,7 @@ def cmd_teardown(t: Team, args):
         r = git(repo, "branch", "-D", name, check=False)
         git(repo, "config", "--unset", f"branch.{name}.pushRemote", check=False)
         say_line(f"branch {name}: " + ("deleted" if r.returncode == 0 else r.stderr.strip()))
-        if git(repo, "ls-remote", "--exit-code", "--heads", "origin", name, check=False).returncode == 0:
-            warn(f"origin has a backup of {name}; delete it on GitHub when you no longer want it")
+        remote_backup_warning(t, repo, name)
     # Remove only the folders codeteam makes. A team folder can also hold
     # things codeteam did not create (a clone, data folders); those stay.
     if t.team_file.exists():

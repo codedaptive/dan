@@ -733,4 +733,4 @@ field accepts only `sonnet`, `opus`, `haiku` and `fable`. On the same install (h
 field takes `low`, `medium`, `high`, `xhigh` and `max`, and `medium`, `high` and `xhigh` each reached the hook as given.
 
 Tests: unit `zone/tests/test_agent_effort_guard.py` (2 cases that call `start_bakeoff` in process, with `append_row` replaced, and check the dropped-effort `updatedInput`, the reason text and the row);
-integration `zone/tests/integration/test_agent_effort_guard_hook.py` (24 cases that run the hook as a subprocess).
+validation `zone/tests/validation/test_agent_effort_guard_hook.py` (24 cases that run the hook as a subprocess).

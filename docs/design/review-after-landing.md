@@ -88,6 +88,8 @@ it only through the commands.
 | Kong finished reviewing a work order | `codeteam-land M reviewed <wo>` |
 | Perkins or Nagatha finished reviewing a feature's latest round | `codeteam-land M reviewed <feature>` |
 
+Under `[land] v55`, `findings` without a feature also lists the findings Kong sent back (`send-back`, kept in `sent-back/<change_id>.json`) that he has not approved since, filtered by `--zone` (`--open` does not filter them); in text as `sent-back` lines after the rest, and with `--json` the output is an object `{"findings": [...], "sent_back": [...]}` instead of a list.
+
 **Every finding names its work orders** (Bob's condition 1): `--wo` is required, and each must be a landed work order
 of that feature. `finding` prints the id.
 
