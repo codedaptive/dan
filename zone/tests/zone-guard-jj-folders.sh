@@ -22,16 +22,23 @@ PASS=0; FAIL=0
 failures=()
 expect() {
     local wanted="$1" tool="$2" input="$3" cwd="$4" name="$5" got
-    if printf '{"tool_name":"%s","tool_input":%s,"cwd":"%s"}\n' "$tool" "$input" "$cwd" | /opt/homebrew/bin/python3 "$G" pretool >/dev/null 2>&1; then
+    if printf '{"tool_name":"%s","tool_input":%s,"cwd":"%s"}\n' "$tool" "$input" "$cwd" | /opt/homebrew/bin/python3 "$G" pretool >/dev/null 2>"$T/hook-stderr"; then
         got=0
     else
         got=$?
     fi
-    if [ "$got" = "$wanted" ]; then
+    # An optional sixth argument checks stderr byte-for-byte, including newlines.
+    if [ "$#" -ge 6 ]; then
+        printf '%s' "$6" > "$T/expected-stderr"
+    fi
+    if [ "$got" = "$wanted" ] && { [ "$#" -lt 6 ] || cmp -s "$T/hook-stderr" "$T/expected-stderr"; }; then
         PASS=$((PASS+1)); echo "  PASS $name"
     else
         FAIL=$((FAIL+1)); failures+=("  FAIL $name (exit $got, wanted $wanted)")
         echo "${failures[${#failures[@]}-1]}"
+        if [ "$#" -ge 6 ]; then
+            printf '    stderr was: %s\n' "$(<"$T/hook-stderr")"
+        fi
     fi
 }
 
@@ -108,6 +115,26 @@ for kind in zoned walled; do
         expect 0 Bash "{\"command\":\"jj $cmd\"}" "$OR" "$kind reserved jj $cmd other wo"
     done
     expect 0 Bash '{"command":"jj new"}' "$OZ" "$kind unlisted jj new other zwt"
+
+    if [ "$kind" = walled ]; then
+        # S-21 joins request-record lookup and jj routing to the real pretool
+        # process. These are hook inputs, not executed jj commands.
+        mkdir -p "$R/.jj" "$TX/land/wo"
+        printf '{"tree":"%s","workspace":"rwt-r1","bookmark":"zone/zone"}\n' "$R" > "$TX/land/wo/r1.json"
+        rule="Zone guard: jj absorb in request folder \`$R\` absorbs only into this request's own commits: run \`jj absorb --into 'zone/zone..@'\` (S-21); "
+        expect 2 Bash '{"command":"jj absorb"}' "$R" "S-21 bare absorb exact refusal" "${rule}it was given no --into"$'\n'
+        exact="{\"command\":\"jj absorb --into 'zone/zone..@'\"}"
+        expect 0 Bash "$exact" "$R" "S-21 own commits allowed at request root" ""
+        expect 0 Bash "$exact" "$R/zone" "S-21 own commits allowed in request subfolder" ""
+        expect 2 Bash '{"command":"jj absorb -t @-"}' "$R" "S-21 foreign revset refused" "${rule}it was given --into \`@-\`"$'\n'
+        configured="Zone guard: jj absorb in request folder \`$R\` is refused with --config or --config-file, which can change what \`zone/zone..@\` means: run it without them, \`jj absorb --into 'zone/zone..@'\` (S-21)"
+        expect 2 Bash "{\"command\":\"jj --config x=y absorb --into 'zone/zone..@'\"}" "$R" "S-21 config refuses with exact safe command" "$configured"$'\n'
+        rm "$TX/land/wo/r1.json"
+        missing="Zone guard: jj absorb in request folder \`$R\` is refused until its record \`$TX/land/wo/r1.json\` names its zone bookmark (S-21): it cannot be read (No such file or directory)"
+        expect 2 Bash "$exact" "$R" "S-21 missing record named in refusal" "$missing"$'\n'
+        rmdir "$R/.jj"
+        expect 0 Bash '{"command":"jj absorb"}' "$R" "S-21 git-only request not judged" ""
+    fi
 done
 
 echo "  $PASS passed, $FAIL failed"
