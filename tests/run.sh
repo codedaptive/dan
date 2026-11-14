@@ -33,7 +33,8 @@ exit 0
 EOS
 chmod +x "$CODETEAM_CODEGRAPH"
 reg_has() { grep -qxF -- "$1" "$T/codegraph-registry"; }
-# CODETEAM_TEST_GROUP=validation runs the checks that need the real machine: the real tmutil and tmux.
+# CODETEAM_TEST_GROUP=validation runs the checks that need the real machine: the real tmutil and tmux, and the
+# watch test that waits on a timer (--also).
 VAL=; [ "$CODETEAM_TEST_GROUP" = validation ] && VAL=1
 # Time Machine: init excludes each new scratchpad with `tmutil addexclusion`. A PATH stub would lose (bin/codeteam puts
 # /usr/sbin and /usr/bin ahead of it on PATH), so CTI runs codeteam under a recorder that swaps subprocess.run: tmutil
@@ -503,10 +504,13 @@ check "a General message for all does not reach a lane" "echo \"$W3\" | grep -q 
 $CT say moot.toml general Orc-Moot REQUEST Coord-AKit "your turn" >/dev/null
 W4=$($CT watch moot.toml AKit --timeout 20)
 check "a General message addressed to the lane wakes it" "echo \"$W4\" | grep -q 'your turn'"
-# --also counts General lines from the watch's own start, so this message is sent while it waits.
-( sleep 3; $CT say moot.toml general Coord-BKit PUSHED all "BKit pushed feature f9 to exchange" >/dev/null ) &
-W5=$($CT watch moot.toml AKit --also 'feature f9' --timeout 20)
-check "--also wakes a waiting lane on the feature it waits for" "echo \"$W5\" | grep -q 'feature f9'"
+# --also counts General lines from the watch's own start, so this message is sent while it waits: a timing wait,
+# so validation only.
+if [ -n "$VAL" ]; then
+  ( sleep 3; $CT say moot.toml general Coord-BKit PUSHED all "BKit pushed feature f9 to exchange" >/dev/null ) &
+  W5=$($CT watch moot.toml AKit --also 'feature f9' --timeout 20)
+  check "--also wakes a waiting lane on the feature it waits for" "echo \"$W5\" | grep -q 'feature f9'"
+fi
 WK2=$($CT watch moot.toml Kong --timeout 1)
 check "General chatter waits in Kong's inbox without waking it" "echo \"$WK2\" | grep -q 'nothing for you' && grep -l 'lane chatter\|news for everyone' $R/exchange/Kong/ledger/inbox/*.json >/dev/null"
 $CT say moot.toml Kong Orc-Moot REQUEST Kong "look" >/dev/null
