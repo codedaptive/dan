@@ -35,6 +35,13 @@ def record(team, wo="w"):
     return rec
 
 
+def test_stage2_record_has_contract_fields_and_rounding():
+    assert cl.stage2_record([{"name": "compile A", "outcome": "PASS", "seconds": 1.24, "tail": ["noise"]},
+                             {"name": "tests A", "outcome": "HUNG", "seconds": 2.36, "tail": []}]) == [
+        {"step": "compile A", "result": "pass", "seconds": 1.2},
+        {"step": "tests A", "result": "hung", "seconds": 2.4}]
+
+
 def test_stage2_records_every_batch_in_order_including_failed_batch():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp)); rec = record(team)
