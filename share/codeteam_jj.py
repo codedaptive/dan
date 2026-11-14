@@ -49,6 +49,12 @@ class JjError(Exception):
     pass
 
 
+class FoldersOpen(JjError):
+    def __init__(self, zone, folders):
+        super().__init__(f"zone {zone} has folders open on the commits it would rewrite: {', '.join(folders)}; it waits until they have joined and zit has passed")
+        self.folders = tuple(folders)
+
+
 def _run(command, args, cwd, config, run, *, config_home=False):
     config = Path(config)
     if not config.is_file():
@@ -198,6 +204,8 @@ _CONFLICT_LINE = re.compile(r"^(.+?)\s+\d+-sided conflict")
 # :535-536). Both streams are searched because that log merges them and cannot show which one jj writes.
 _CREATED = re.compile(r"^Created new commit (\S+)\s", re.MULTILINE)
 _LIST_COMMITS = 'commit_id ++ "\\n"'
+# In jj 0.47.1 working_copies is a list of workspace refs and name() gives the workspace name (checked in scratch: WO-a-1).
+_FOLDER_NAMES = 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'
 
 
 def _zone_file(repo, prefix, zone, suffix=""):
@@ -300,6 +308,15 @@ def squash_out(repo, zone_folder, origin, zone, *, config, run=None) -> str | No
     return _squash_out(_zone_file(repo, SQUASH_PREFIX, zone), zone_folder, origin, config, run) or None
 
 
+def _refuse_open_folders(zone_folder, rewritten, zone, config, run):
+    # A folder whose working copy sits on these commits would be rewritten under its agent, which SPEC v5.5 §9.4
+    # forbids (settled S-26). `~ @` leaves out the zone folder's own working copy, which the caller moves itself.
+    names = _log(zone_folder, f"{rewritten} & working_copies() ~ @", _FOLDER_NAMES, config, run)
+    folders = tuple(dict.fromkeys(line.strip() for line in names.splitlines() if line.strip()))
+    if folders:
+        raise FoldersOpen(zone, folders)
+
+
 def _make_squash(zone_folder, origin, zone, message, config, run):
     squash_id = _created(_jj(["new", origin, "--no-edit", "-m", message], zone_folder, config, run))
     try:
@@ -312,7 +329,7 @@ def _make_squash(zone_folder, origin, zone, message, config, run):
 
 
 def squash(repo, zone_folder, origin, zone, message, *, config, run=None, lock=None) -> Squash:
-    """Squash the zone's changes since origin into one new commit on origin and put the zone on it (SPEC v5.5 §7.1)."""
+    """Squash the zone's changes since origin into one new commit on origin and put the zone on it (SPEC v5.5 §7.1); raises FoldersOpen while another folder's working copy sits on the commits it would rewrite."""
     if not origin:
         raise ValueError("an origin revision is required")
     if not zone:
@@ -326,6 +343,7 @@ def squash(repo, zone_folder, origin, zone, message, *, config, run=None, lock=N
         _refuse_squash_out(state, zone_folder, origin, zone, config, run)
         if not _log(zone_folder, f"{origin}..{zone}", _LIST_COMMITS, config, run).strip():
             raise JjError(f"zone {zone} has nothing to squash since {origin}")
+        _refuse_open_folders(zone_folder, f"roots({origin}..{zone})::", zone, config, run)
         squash_id = _make_squash(zone_folder, origin, zone, message, config, run)
         made = _read_squash(zone_folder, squash_id, config, run)
         # The full change ID: a short one can become ambiguous as the repository grows.
@@ -350,7 +368,7 @@ def _read_squash(zone_folder, squash_id, config, run):
 
 
 def rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None) -> Squash:
-    """Fold the zone's commits made since its squash into that squash: same change ID, new commit ID (SPEC v5.5 §7.4, settled S-2)."""
+    """Fold the zone's commits made since its squash into that squash: same change ID, new commit ID (SPEC v5.5 §7.4, settled S-2); raises FoldersOpen while another folder's working copy sits on the squash or its descendants."""
     if not origin:
         raise ValueError("an origin revision is required")
     if not zone:
@@ -367,6 +385,9 @@ def rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None) -> S
         # With nothing to fold jj prints "Nothing changed." and exits 0 (jj-land-publish-hand1.log:190-192), so ask first.
         if not _log(zone_folder, f"{squash_id}..{zone}", _LIST_COMMITS, config, run).strip():
             raise JjError(f"zone {zone} has nothing to fold into {squash_id}")
+        # The rework rewrites the squash itself, so every descendant of it moves (a folder cut from the squash is a
+        # child of it, not of the work above).
+        _refuse_open_folders(zone_folder, f"{squash_id}::", zone, config, run)
         # The squash keeps its change ID, so the S-2 record stays right; the zone bookmark and the folder's @
         # follow onto it and an unsaved edit in the folder is kept (jj-land-publish-hand1.log:148-152, :177-180).
         _jj(["squash", "--from", f"{squash_id}..{zone}", "--into", squash_id, "-u"], zone_folder, config, run)

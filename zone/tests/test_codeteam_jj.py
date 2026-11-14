@@ -605,6 +605,46 @@ def test_join_validation_before_calls(jj, tmp_path, revision, zone, repo_case, m
     assert events == []
 
 
+def test_folders_open_is_jj_error(jj):
+    assert issubclass(jj.FoldersOpen, jj.JjError)
+
+
+@pytest.mark.parametrize("output,folders,message,stale", [
+    ("WO-a-1\n", ("WO-a-1",), "zone team/zone-a has folders open on the commits it would rewrite: WO-a-1; it waits until they have joined and zit has passed", False),
+    ("WO-a-1\n\nWO-a-2\nWO-a-1\n", ("WO-a-1", "WO-a-2"), "zone team/zone-a has folders open on the commits it would rewrite: WO-a-1, WO-a-2; it waits until they have joined and zit has passed", False),
+    ("  WO-a-1  \n \t\n WO-a-2\t\nWO-a-1\n", ("WO-a-1", "WO-a-2"), "zone team/zone-a has folders open on the commits it would rewrite: WO-a-1, WO-a-2; it waits until they have joined and zit has passed", True),
+], ids=["one", "duplicate-and-blank", "stripped-and-stale-record"])
+def test_squash_refuses_open_folders(jj, tmp_path, output, folders, message, stale):
+    (tmp_path / ".jj").mkdir()
+    state = tmp_path / ".jj" / "codeteam-squash-team%2Fzone-a"
+    if stale:
+        state.write_text("oldchange\n")
+    folder = tmp_path / "zone"
+    events = []
+    fake = FakeRunner(events=events, responses={
+        ("log", "--no-graph", "-r", "origin..team/zone-a", "-T", 'commit_id ++ "\\n"'): (0, "c0ffee\n", ""),
+        ("log", "--no-graph", "-r", "roots(origin..team/zone-a):: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'): (0, output, ""),
+    })
+    with pytest.raises(jj.JjError) as caught:
+        jj.squash(tmp_path, folder, "origin", "team/zone-a", "squash", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events))
+    assert isinstance(caught.value, jj.FoldersOpen)
+    assert caught.value.folders == folders
+    assert str(caught.value) == message
+    expected = [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-team%2Fzone-a.lock")]
+    if stale:
+        expected.append(jj_event(folder, "log", "--no-graph", "-r", "present(oldchange) ~ ::origin", "-T", 'change_id ++ "\\n"'))
+    expected.extend([
+        jj_event(folder, "log", "--no-graph", "-r", "origin..team/zone-a", "-T", 'commit_id ++ "\\n"'),
+        jj_event(folder, "log", "--no-graph", "-r", "roots(origin..team/zone-a):: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'),
+        ("exit", tmp_path / ".jj" / "codeteam-zit-team%2Fzone-a.lock"),
+    ])
+    assert events == expected
+    if stale:
+        assert state.read_text() == "oldchange\n"
+    else:
+        assert not state.exists()
+
+
 @pytest.mark.parametrize("word,stale", [("clean", False), ("conflicted", False), ("clean", True)])
 def test_squash_creates_commit_and_records_full_change(jj, tmp_path, word, stale):
     (tmp_path / ".jj").mkdir()
@@ -625,6 +665,7 @@ def test_squash_creates_commit_and_records_full_change(jj, tmp_path, word, stale
         expected.append(jj_event(folder, "log", "--no-graph", "-r", "present(oldchange) ~ ::origin", "-T", 'change_id ++ "\\n"'))
     expected.extend([
         jj_event(folder, "log", "--no-graph", "-r", "origin..team/zone-a", "-T", 'commit_id ++ "\\n"'),
+        jj_event(folder, "log", "--no-graph", "-r", "roots(origin..team/zone-a):: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'),
         jj_event(folder, "new", "origin", "--no-edit", "-m", "zone-a squash"),
         jj_event(folder, "squash", "--from", "origin..team/zone-a", "--into", "wuoxstor", "-u"),
         jj_event(folder, "log", "--no-graph", "-r", "wuoxstor", "-T", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"'),
@@ -673,7 +714,7 @@ def test_squash_failure_abandons_only_known_commit(jj, tmp_path, case):
     if case == "unreadable-new":
         assert "it was left in place" in str(caught.value)
         assert "unreadable" in str(caught.value)
-    expected = [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"), jj_event(folder, "log", "--no-graph", "-r", "origin..zone-a", "-T", 'commit_id ++ "\\n"'), jj_event(folder, "new", "origin", "--no-edit", "-m", "squash")]
+    expected = [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"), jj_event(folder, "log", "--no-graph", "-r", "origin..zone-a", "-T", 'commit_id ++ "\\n"'), jj_event(folder, "log", "--no-graph", "-r", "roots(origin..zone-a):: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'), jj_event(folder, "new", "origin", "--no-edit", "-m", "squash")]
     if case == "squash-fails":
         expected.extend([jj_event(folder, "squash", "--from", "origin..zone-a", "--into", "wuoxstor", "-u"), jj_event(folder, "abandon", "wuoxstor")])
     expected.append(("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"))
@@ -885,6 +926,33 @@ def test_land_publish_union_git_failure(jj, tmp_path):
     assert fake.events == [git_event(tmp_path, "check-attr", "-z", "merge", "--", "DECISIONS.md")]
 
 
+def test_rework_refuses_open_folder(jj, tmp_path):
+    (tmp_path / ".jj").mkdir()
+    record = tmp_path / ".jj" / "codeteam-squash-zone%2Fa"
+    record.write_text("nxrrlxty\n")
+    folder = tmp_path / "zone"
+    events = []
+    fake = FakeRunner(events=events, responses={
+        ("log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'): (0, "nxrrlxty\n", ""),
+        ("log", "--no-graph", "-r", "nxrrlxty..zone/a", "-T", 'commit_id ++ "\\n"'): (0, "01c62237\n", ""),
+        ("log", "--no-graph", "-r", "nxrrlxty:: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'): (0, "WO-a-1\n", ""),
+    })
+    with pytest.raises(jj.JjError) as caught:
+        jj.rework(tmp_path, folder, "main", "zone/a", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events))
+    assert isinstance(caught.value, jj.FoldersOpen)
+    assert caught.value.folders == ("WO-a-1",)
+    assert str(caught.value) == "zone zone/a has folders open on the commits it would rewrite: WO-a-1; it waits until they have joined and zit has passed"
+    assert events == [
+        jj_event(folder, "--version"),
+        ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock"),
+        jj_event(folder, "log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'),
+        jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty..zone/a", "-T", 'commit_id ++ "\\n"'),
+        jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty:: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'),
+        ("exit", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock"),
+    ]
+    assert record.read_text() == "nxrrlxty\n"
+
+
 @pytest.mark.parametrize("parent", ["nxrrlxty", "other"])
 def test_land_publish_rework_folds(jj, tmp_path, parent):
     (tmp_path / ".jj").mkdir()
@@ -902,6 +970,7 @@ def test_land_publish_rework_folds(jj, tmp_path, parent):
     expected = [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock"),
         jj_event(folder, "log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'),
         jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty..zone/a", "-T", 'commit_id ++ "\\n"'),
+        jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty:: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'),
         jj_event(folder, "squash", "--from", "nxrrlxty..zone/a", "--into", "nxrrlxty", "-u"),
         jj_event(folder, "bookmark", "set", "zone/a", "-r", "nxrrlxty"),
         jj_event(folder, "log", "--no-graph", "-r", "@-", "-T", 'change_id ++ "\\n"')]
