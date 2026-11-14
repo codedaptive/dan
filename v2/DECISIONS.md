@@ -1979,3 +1979,17 @@ Options not taken: deleting the snapshot or the old compile-cache generation abo
    - **Here:** `kong-land.md:17` and `kong.md:12` now name the scope ("not INTERFACE, TESTING or other documents"). They reach each team's Kong when its loop renders the roles. Report: Orc-Codeteam/ledger/reports/moot-4224-spec-authority.md.
 
 Options not taken: moot's (a), Kong accepting a zone commit whose order is an Orc or Designer REQUEST (it relaxes the rule and makes Kong judge messages as authority, while (b) lands the same text without that); asking Bob (the documents settle it).
+
+439. **Mortar's zit crash is codeteam-jj's code; routed there.** (Orc-Codeteam, from Orc-Mortar #4234, 2026-11-13 21:56.)
+   - **What happened:** `codeteam-land mortar.toml zit folders` passed G4, removed two folders, then raised FileNotFoundError on `WO-snapshot-2.json`, which snapshot's own zit had just retired.
+   - **Why (jj main 8b558fd):** `bin/land_v55/remove_joined.py:8-12` globs every zone's `wo/*.json` and reads each before its zone check. The zit holds only its own zone's lock, and `retire_request` writes `<wo>.retired.json` then unlinks `<wo>.json`. Records are also written in place, so a reader can catch one half-written.
+   - **Routed:** REQUEST Orc-Codeteam-jj #1692. `remove_joined` skips a vanished or unparsable record; a skipped record of its own zone keeps `joined` for the next pass. Records are written by temporary file and `os.replace`, with tests. ANSWER Orc-Mortar #4235: nothing is lost, so run zit folders again. Report: Orc-Codeteam/ledger/reports/mortar-4234-zit-race.md.
+
+Options not taken: limiting the scan by file name (work order names do not carry the zone); catching only FileNotFoundError (leaves the torn read); a team-wide lock in zit (serializes every zone's steps for a read-only scan); fixing it here (production has no `land_v55`, and mortar runs jj's tools, creator #4167).
+
+440. **Production writes work order records whole too.** (Orc-Codeteam, from Orc-Codeteam-jj #4236, 2026-11-13 21:57.)
+   - **What:** `Team.save_wo` and `wo-retire`'s `.retired.json` wrote in place. A reader of `wo/*.json` beside them (the queue, status, Stage 7's open zones), or a write cut short by a full disk, could find a torn record.
+   - **Now:** both call `save_record` (temporary `.<name>.tmp`, then replace), the helper production and jj already share. jj was given the same two lines (#1695), so its next merge of production does not conflict.
+   - **Test:** `tests/unit/land-record-atomic.py`, 4 cases. The 2 cut-short cases were red on b86f7af. A leftover `.tmp` never matches the readers' `*.json` glob.
+
+Options not taken: a unique temporary name per process (different from jj's text, and from every other `save_record` record); leaving production as it was (jj's change would conflict at the next merge, and the torn read is the same here).
