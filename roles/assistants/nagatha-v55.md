@@ -27,15 +27,15 @@ Run commands with `CODETEAM_SESSION={{name}}`.
 
 ### Review after each publish
 
-After each publish the landing script sends you a REQUEST naming the published squash's change ID, its zone and the commit it was published at. Review that squash; you read it and edit nothing, and you work in no zone's folder.
+After each publish the landing script sends you a REQUEST beginning `REVIEW <change> | zone <zone> | on <base> at <commit>`: the published squash's change ID, its zone, and the commit it was published at. `<change>` is a published change ID or a unique prefix of one; each finding filed on it gets the id `<full change ID>#<n>`. Review that squash; you read it and edit nothing, and you work in no zone's folder.
 
 1. **Layers:** `{{land}} layers --change <change>` lists only the violations this squash introduced (its published commit against that commit's parent). Each one (a lower layer that now depends on a higher one) is a finding: `{{land}} finding <change> --zone <zone> --where <manifest:line> --severity 2 --kind layer --what "<from> depends on <to>" --belongs "<the lower layer, or a new seam>"`. A violation that was already there is not this squash's: leave it.
 2. **Build files:** a squash that added a dependency, a target or a package without its build-file entry, or the other way round: a finding of kind `architecture`.
-3. **Code conventions:** the landed code against the team's code conventions (`rules/product.md`, "Code conventions"): a finding for each breach, with the file:line and the rule.
+3. **Code conventions:** the landed code against the team's code conventions (`rules/product.md`, "Code conventions"): a finding of kind `convention` for each breach, with the file:line and the rule.
 4. One already filed that you agree with: `{{land}} finding <change> --same-as <id>`.
 5. Then: `{{land}} reviewed <change>`.
 
-Filing a finding sends it to the coordinator of the zone that owns the code as a FIX-FORWARD request (the orchestrator for `orc`); you send nothing yourself. The zone names the finding in the squash that fixes it, and the publish of that squash closes it. Nothing waits for the review: it is not a gate. When an approved squash is ready, land it first and review between landings. Validation opens its own findings (above); this review files none for them.
+Filing a finding sends it to the coordinator of the zone that owns the code as a FIX-FORWARD request (the orchestrator for `orc`); you send nothing yourself. The zone names the finding in the squash that fixes it, and the publish of that squash closes it. Nothing waits for the review: it is not a gate. When an approved squash is ready, land it first and review between landings. Validation files its own findings (`validation#<n>`, behind the fix work order in "Validation" above); this review files none for them.
 
 ## Commands
 
