@@ -247,6 +247,30 @@ class RenderDeckTests(DeckCase):
         self.assertIn("&lt;b&gt;x&lt;/b&gt;", markup)
 
 
+@integration_only
+@needs_node
+class TwoColumnTests(DeckCase):
+    def test_middle_has_two_columns_with_all_panels(self):
+        _, els = self.render()
+        middle = next(el for el in els if el["tag"] == "main" and "middle" in classes(el))
+        inside = [el for el in self.inside(els, middle) if el is not middle]
+        direct = sorted((el for el in inside if not any(
+            parent is not el and parent["start"] < el["start"]
+            and el["start"] < parent["start"] + len(parent["markup"])
+            for parent in inside)), key=lambda el: el["start"])
+        self.assertEqual([(el["tag"], classes(el)) for el in direct],
+                         [("div", ["col"]), ("div", ["col"])])
+        for col, first in zip(direct, ("team:alpha", "focus")):
+            panels = sorted((el for el in self.inside(els, col) if "data-panel" in el["attrs"]),
+                            key=lambda el: el["start"])
+            self.assertTrue(panels)
+            self.assertEqual(panels[0]["attrs"]["data-panel"], first)
+        names = [el["attrs"]["data-panel"] for el in inside if "data-panel" in el["attrs"]]
+        for name in ("team:alpha", "team:beta", "halted", "focus", "log", "builds", "disk"):
+            self.assertEqual(names.count(name), 1, name)
+        self.assertEqual([name for el in els for name in classes(el) if name in ("dock", "tcol", "teams")], [])
+
+
 MOTION_CLASSES = ("pulse", "sweep", "flash", "flow")
 
 
