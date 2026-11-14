@@ -155,8 +155,8 @@ def test_save_wo_joins_two_real_writers_to_one_parseable_record(sandbox: TeamSan
             first_stdout, first_stderr = first.communicate("publish\n")
             second_stdout, second_stderr = second.communicate("publish\n")
 
-    # Decode the surviving record even if a writer failed, to separate corruption
-    # from the known shared-temp collision. Both successful calls are required.
+    # Check the final record separately from the writer exit codes: valid JSON with
+    # B's full payload and two successful save calls are both required.
     assert _json_records(box) == {"shared.json": _payload("B")}
     assert [first.returncode, second.returncode] == [0, 0], (
         f"concurrent save_wo exit codes: A={first.returncode}, B={second.returncode}\n"
