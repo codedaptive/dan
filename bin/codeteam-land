@@ -1858,6 +1858,13 @@ def records_pass(text):
 # poisoned for ...", Orc-Moot #4138) (D406).
 STOPS = (("disk", re.compile(r"No space left on device|\[Errno 28\]|\(os error 28\)|\bENOSPC\b")),
          ("cache", re.compile(r"error: (?:[^\n]*\[#CompilationCaching\]|failed to update cache: cache poisoned|CAS error:)")))
+# A test run that finished prints its summary: Swift Testing's "Test run with N tests ... passed/failed", XCTest's
+# "Executed N tests" (N at least 1: xcodebuild prints 0 for a bundle of Swift Testing tests), cargo's "test result:",
+# pytest's "N failed ... in Ns". Its failures are the tests', whatever the compile cache said while it built (Orc-Moot
+# #4239, D443: two "cache poisoned" lines, then 1409 tests ran and two failed). xcodebuild's "** TEST FAILED **" is
+# no such line: it prints it when the build fails too.
+TESTS_RAN = re.compile(r"Test run with \d+ tests?\b[^\n]* (?:passed|failed)|Executed [1-9]\d* tests?, with \d+ failures?"
+                       r"|^test result: |\b\d+ (?:passed|failed)\b[^\n]* in [\d.]+s", re.M)
 
 
 # zone-tool's line before a queue job's summary (print_done): how long the job waited for the build queue (D433).
@@ -1872,11 +1879,13 @@ def queued_seconds(text: str) -> int | None:
 
 
 def stopped_by(outcome: str, text: str) -> str | None:
-    """What stopped a step that did not pass, when its output says it was the machine: "disk" or "cache". Only
-    Stage 2 reads this (stage2_steps); the outcome itself stays PASS, FAIL or HUNG, which Stages 5 and 6 judge by."""
+    """What stopped a step that did not pass, when its output says it was the machine: "disk" or "cache". A cache
+    error beside a test run that finished (TESTS_RAN) is not the stop: the tests failed (D443). Only Stage 2 reads
+    this (stage2_steps); the outcome itself stays PASS, FAIL or HUNG, which Stages 5 and 6 judge by."""
     if outcome == "PASS":
         return None
-    return next((kind for kind, said in STOPS if said.search(text)), None)
+    return next((kind for kind, said in STOPS
+                 if said.search(text) and not (kind == "cache" and TESTS_RAN.search(text))), None)
 
 
 def step_outcome(rc: int, text: str) -> str:

@@ -2013,3 +2013,11 @@ Options not taken: running the package manager on the base to learn whether the 
    - **Test:** `tests/unit/land-record-atomic.py`, now 9 cases, 7 red on 922e8f7.
 
 Options not taken: a team-wide lock around every record read (it serializes landing for a read); `tempfile.mkstemp` (the name is enough, and it keeps one shape across save_record's callers); also changing `save_findings` and the recheck writer, which keep their own `.tmp`. They were not raised, and the recheck writer runs under `Lock(team)` (`_mark_recheck_done_unlocked`'s docstring).
+
+443. **A finished test run beside a compile-cache error is a test failure, not CACHE.** (Orc-Codeteam, from Orc-Moot #4239, 2026-11-14 00:1x.)
+   - **What happened:** moot's manager-lane set (agent-ace20e18141179d5b) ended twice as "CACHE: tests AriaMcpKit ... nothing to fix. Run land again". Its record `.test-record-e566e7107b42` is FAIL. The log has "failed to update cache: cache poisoned" twice while building (lines 23844 and 23861); the build went on, and Swift Testing ran 1409 tests with 2 issues (line 29308): `r1SnapshotsMatchRoutes`, a real test.
+   - **Why:** `stopped_by` (D406) said "cache" for any step that did not pass and whose output held a cache error anywhere. Every moot log holding one (3) had a finished test run, so the error is often not fatal.
+   - **Now:** `TESTS_RAN` recognizes a finished run: Swift Testing's "Test run with N tests ... passed/failed", XCTest's "Executed N tests, with M failures" with N at least 1 (xcodebuild prints 0 for a Swift Testing bundle), cargo's "test result:", and pytest's "N failed ... in Ns". With one of them, a cache error is not the stop. xcodebuild's "** TEST FAILED **" is no evidence: it prints it when the build fails too. A full disk stays "disk" whatever ran.
+   - **Test:** `tests/unit/land-v52-tidy.py` +1, red before. Moot's real log now reads as a test failure.
+
+Options not taken: treating "cache poisoned" as never fatal (Orc-Moot #4138 saw it stop a build); reusing zone-tool's COUNTS (it matches "** TEST FAILED **"); reading the zone-tool record's counts (Stage 2 judges the step's own output, and a record is not always beside it).
