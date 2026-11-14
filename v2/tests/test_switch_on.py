@@ -89,6 +89,22 @@ class SwitchOnTests(unittest.TestCase):
         self.ensure.assert_called_once_with(self.t)
         self.assertFalse(self.script.exists())
 
+    def test_v55_overlay_jj_config_is_not_exported(self):
+        self.t.m = {"land": {"v55": True}}
+        self.team.session_env = lambda key: {"JJ_CONFIG": "/y/jj.toml", "OVERLAY_KEPT": "1"}
+        path, _ = self.team.write_launch_script(self.session)
+        lines = path.read_text().splitlines()
+        self.assertIn("export OVERLAY_KEPT=1", lines)
+        self.assertFalse(any(line.startswith("export JJ_CONFIG=") for line in lines))
+
+    def test_v55_script_unsets_jj_config_before_exec(self):
+        self.t.m = {"land": {"v55": True}}
+        path, _ = self.team.write_launch_script(self.session)
+        lines = path.read_text().splitlines()
+        self.assertEqual(lines.count("unset JJ_CONFIG"), 1)
+        self.assertEqual(lines.index("unset JJ_CONFIG"),
+                         next(i for i, line in enumerate(lines) if line.startswith("exec ")) - 1)
+
     def test_v55_off_script_matches_original_bytes(self):
         self.path_head.return_value = [str(team_module.CT_HOME / "bin")]
         self.base_env.return_value = {**team_module.v1.SESSION_ENV_DEFAULTS, **self.t.env}
