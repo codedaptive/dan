@@ -2899,6 +2899,8 @@ def guard_ledger(team: Team) -> str | None:
 
 
 def review_entry_notice(team: Team, wo: str) -> str:
+    if team.lab:
+        return "a lab has no promotion, so no document stamp uses a changelog line: write none (D468)"
     ledger = guard_ledger(team)
     if not ledger:
         return "no guard ledger found"
@@ -3034,7 +3036,8 @@ def feature_layer_changes(team: Team, feature: str, ref: str, found: list[dict])
 
 def landing_conflict(team: Team, p: Path, recs: list[dict], files: list[str], conflicting_wo: str,
                      landed_wos: list[str]) -> int:
-    """Keep the trees and send the set back; resolution waits for proven integration."""
+    """Keep the trees and send the set back; resolution waits for proven integration, except in a lab, where the
+    conflicting work is already on the base and the lead merges it at once (a lab never promotes; D468)."""
     p.unlink()
     for rec in recs:
         rec.pop("queued", None)
@@ -3043,8 +3046,11 @@ def landing_conflict(team: Team, p: Path, recs: list[dict], files: list[str], co
         if rec["wo"] == conflicting_wo:
             bounce.write_text("\n".join(files) + "\n")
             text = (f"{rec['wo']} did not land: conflict in {', '.join(files)} with landed work orders "
-                    f"{', '.join(landed_wos) or '(none recorded)'}. Do not merge landing: wait until those are promoted, "
-                    "then merge integration, resolve in the same work order tree and run land again.")
+                    f"{', '.join(landed_wos) or '(none recorded)'}. "
+                    + (f"They are on {team.integration} already: merge {team.integration} now (wo-pull {rec['wo']}), "
+                       "resolve in the same work order tree and run land again." if team.lab else
+                       "Do not merge landing: wait until those are promoted, "
+                       "then merge integration, resolve in the same work order tree and run land again."))
         else:
             text = (f"{rec['wo']} did not land: the set was sent back because {conflicting_wo} conflicted. "
                     f"Once {conflicting_wo} is resolved, run land again with the set.")
@@ -3328,7 +3334,8 @@ def missing_file_refs(lines, tracked, names, removed=()):
     return broken
 
 
-FILE_REF = re.compile(r"(?<![\w/.-])((?:[\w.-]+/)*[\w.-]+\.(?:swift|rs|py|ts|js|md|toml|json|ya?ml|sh|c|h|m|mm|sql))(?![\w-])(?::\d+(?:-\d+)?)?")
+FILE_REF = re.compile(r"(?<![\w/.+-])((?:[\w.+-]+/)*[\w.+-]+\.(?:swift|rs|py|ts|js|md|toml|json|ya?ml|sh|c|h|m|mm|sql))(?![\w-])(?::\d+(?:-\d+)?)?")
+# A plus sign is part of a name: Type+Extension.swift is the house name for an extension file (Orc-Moot #4292, D469).
 # (?![\w-]) after the extension: `AuditGate.contentID` is not a file AuditGate.c, nor `Substrate.mutate` Substrate.m,
 # nor `[package.metadata.moot-test]` package.metadata.m (moot #12584: every zone documenting Swift API was told so).
 LEVELS = ("patch", "minor", "major")
@@ -3462,10 +3469,11 @@ def take_changelog_section(text):
 def tell_dependents(team, rec, landed, docs):
     """After a landing that changed a zone's SPEC or INTERFACE: every zone that depends on it and has no open work
     order (those are told when integration moves at promotion) gets one line in its ledger's reports/dependency-changes.md.
+    A lab never promotes, so there every dependent zone gets the line, open work order or not (D468).
     No message; nothing is woken (Bob, 2026-11-09). Its coordinator reads the file at start-up and empties it."""
     if not docs:
         return
-    open_zones = {rec.get("zone") for _, rec in open_records(team)}
+    open_zones = set() if team.lab else {rec.get("zone") for _, rec in open_records(team)}
     summary = (out(team.repo, "log", "--no-merges", "--format=%s", f"{landed}^..{rec['tip']}").splitlines() or [""])[-1] \
         if rec.get("tip") else ""
     for z in rec.get("reach", []):

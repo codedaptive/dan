@@ -247,6 +247,39 @@ class RenderDeckTests(DeckCase):
         self.assertIn("&lt;b&gt;x&lt;/b&gt;", markup)
 
 
+@integration_only
+@needs_node
+class TwoColumnTests(DeckCase):
+    def test_middle_has_two_columns_with_all_panels(self):
+        _, els = self.render()
+        middle = next(el for el in els if el["tag"] == "main" and "middle" in classes(el))
+        inside = [el for el in self.inside(els, middle) if el is not middle]
+        direct = sorted((el for el in inside if not any(
+            parent is not el and parent["start"] < el["start"]
+            and el["start"] < parent["start"] + len(parent["markup"])
+            for parent in inside)), key=lambda el: el["start"])
+        self.assertEqual([(el["tag"], classes(el)) for el in direct],
+                         [("div", ["col"]), ("div", ["col"])])
+        for col, first in zip(direct, ("team:alpha", "focus")):
+            panels = sorted((el for el in self.inside(els, col) if "data-panel" in el["attrs"]),
+                            key=lambda el: el["start"])
+            self.assertTrue(panels)
+            self.assertEqual(panels[0]["attrs"]["data-panel"], first)
+        names = [el["attrs"]["data-panel"] for el in inside if "data-panel" in el["attrs"]]
+        for name in ("team:alpha", "team:beta", "halted", "focus", "log", "builds", "disk"):
+            self.assertEqual(names.count(name), 1, name)
+        self.assertEqual([name for el in els for name in classes(el) if name in ("dock", "tcol", "teams")], [])
+
+    def test_fixture_places_teams_left_details_right_and_spills_builds_left(self):
+        # The team list runs out first, so BUILDS spills into the left column. By hand, in rows: alpha 5.5 left,
+        # focus 9.5 right, beta 3.5 and halted 3.5 left (12.5), log 5.5 right (15), BUILDS left, DISK right.
+        _, els = self.render()
+        cols = sorted((el for el in els if el["tag"] == "div" and classes(el) == ["col"]), key=lambda el: el["start"])
+        order = [[el["attrs"]["data-panel"] for el in sorted(self.inside(els, col), key=lambda el: el["start"])
+                  if "data-panel" in el["attrs"]] for col in cols]
+        self.assertEqual(order, [["team:alpha", "team:beta", "halted", "builds"], ["focus", "log", "disk"]])
+
+
 MOTION_CLASSES = ("pulse", "sweep", "flash", "flow")
 
 

@@ -10,7 +10,8 @@
 # Checks 1-3: validation group only (CODETEAM_TEST_GROUP=validation; a full drive: R-29, R-33 item 1), skipped otherwise.
 # 4. CODETEAM_WARM unset: no warm and no record; the hook exits 0 and prints the worktree.
 # 5. Scratch-repo snapshot comparisons report run-named additions, not unrelated additions.
-# slow: validation checks' detached warms wait for release and their logs; each wait has a 120-second bound.
+# slow: validation checks' detached warms wait for release and their logs; each of those waits has a 120-second
+# bound, and each hook call a 300-second one (call_hook).
 # The scratch lane's stub `warm` writes its make's parent pid immediately, then holds for a release file.
 # Holding on the event, rather than sleeping, keeps it alive during the pid checks under load; nothing builds.
 # Session, Git and Python settings are cleared and HOME and Git config are isolated. Live-repo checks
@@ -83,16 +84,23 @@ expect() {
   fi
 }
 
-# call_hook NAME OUTPUT_NUMBER ENV_ARGS...: never invoke the hook with a manifest.
+# call_hook NAME OUTPUT_NUMBER ENV_ARGS...: never invoke the hook with a manifest; returns the hook's exit status.
+# Bound 300 s: the hook's own work is a few git calls in a one-commit scratch repo (seconds) and codeteam-seed-index
+# under its own 60 s timeout, plus WARM_LOCK_HOOK_DELAY seconds when set: under 70 s at the default delay of 0, so
+# 300 s leaves a busy machine room. The warm it starts is detached and outside the call. Past the bound timeout
+# exits 124, and the FAIL line names the hook call that did not return.
 call_hook() {
-  local name="$1" number="$2"
+  local name="$1" number="$2" rc
   shift 2
   if [ "${CODETEAM_MANIFEST+x}" = x ]; then
     echo "FAIL isolation: CODETEAM_MANIFEST is set"
     exit 1
   fi
   printf '{"name":"%s","cwd":"%s"}' "$name" "$lane" |
-    env "$@" "$hook" > "$tmp/out$number" 2> "$tmp/err$number"
+    /usr/bin/timeout 300 env "$@" "$hook" > "$tmp/out$number" 2> "$tmp/err$number"
+  rc=$?
+  [ "$rc" -eq 124 ] && expect "hook call: worktree-create.py returned within 300 s creating $name" "timed out" returned
+  return "$rc"
 }
 
 # Check Git reads independently so a failed read cannot produce an empty snapshot.
@@ -169,7 +177,7 @@ git -C "$lane" init -q && git -C "$lane" add Makefile && git -C "$lane" commit -
 
 live_snapshot before
 # Rule 11, R-29, R-33 item 1: checks 1-3 use a detached warm process and event waits with
-# 120 s bounds (~61 s at load 80), so they belong to the validation group.
+# 120 s bounds (~61 s at load 80), and hook calls bounded at 300 s, so they belong to the validation group.
 # Run: CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/warm-lock-record.sh
 if [ "$group" = validation ]; then
   mkdir -p "$tmp/delay"
