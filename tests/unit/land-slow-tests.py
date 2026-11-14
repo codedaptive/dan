@@ -1,7 +1,7 @@
 #!/opt/homebrew/bin/python3 -u
 """R-26 (Bob, 2026-11-14): the 15 minutes a landing's tests may take are their run time, not their build-queue wait.
 Over it is a flag on the record, a NOTE and one follow-up per zone, closed by --fixes slow#N; never a hold (D463).
-Each test drives one function with fakes for git, notify and the clock."""
+Each test uses fakes for git, notify and the clock."""
 import contextlib
 import importlib.machinery
 import importlib.util

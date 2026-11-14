@@ -1319,8 +1319,8 @@ def slow_tests_note(head: str, stage_label: str, flag: dict, followup: str) -> s
 
 
 def report_slow_tests(team, flag: dict | None, head: str, stage_label: str, source: dict) -> None:
-    """Open or find the zone's follow-up and tell the zone and the orchestrator; logs any error and never raises
-    (R-26: a flag, never a hold)."""
+    """Open or find the zone's follow-up, tell the zone when it was opened and the orchestrator either way; logs any
+    error and never raises (R-26: a flag, never a hold)."""
     if flag is None:
         return
     try:
@@ -1720,6 +1720,8 @@ def cmd_land(team, a):
     Merge integration once, check the combined set and queue its own tips.
 
     A pending build-queue restart delays admission. All-docs sets skip tests but still check duplicate rulings.
+    Test steps that ran over the limit in total (build-queue wait excluded) are flagged on each record and reported
+    as a follow-up; the land is queued all the same (R-26).
     The first branch keeps only its own work and integration, not the other members' commits.
     SIGTERM or SIGHUP ends it as an exit (status 143 or 129), so the set's first tree goes back to its branch and
     every member's record is saved as its own (Orc-Moot #4053, D382: a land stopped mid Stage 2 left the first tree
@@ -4126,6 +4128,8 @@ def recheck_one(team: Team, row: dict) -> dict:
     A recheck whose checkout fails stays pending and is tried again; its first failure is recorded and told once
     (codeteam-jj #4022, D371: a recheck that ran nothing is not done). Move rechecks also stay pending on findings
     errors, so Stage 6 cannot bypass the move's outcome; ordinary rechecks complete on those.
+    Test steps that ran over the limit in total (build-queue wait excluded) are flagged on the result and reported
+    as a follow-up, pass or fail; the recheck goes on as before (R-26).
     """
     try:
         tree = itest_checkout(team, row["M"])
