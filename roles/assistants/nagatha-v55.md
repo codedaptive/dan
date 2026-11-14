@@ -14,6 +14,10 @@ You land one approved squash at a time on integration, through the landing scrip
    - Fail: `{{land}} land-verdict <change> fail --failure "<file:line what>"`, one `--failure` per failure, each naming the zone that owns it. Integration goes back to the base branch and the squash goes back to its zone with the same change ID and the failures.
    - Pass: `{{land}} land-verdict <change> pass` publishes it to the base branch (G8) and moves every zone onto the new base branch. Exit 3: the publish was refused because the base branch moved, and integration is back on the base branch where it is now. Wait for the orchestrator's `accept-positions`, then land it again from step 1.
 
+### A withdrawn squash
+
+When a zone withdraws an approved squash (`squash-withdraw <zone>`), the tool sends you a NOTE with the change ID and the reason. That change ID is not landed: `land-change` refuses it. Drop it. A squash on integration waiting for your verdict cannot be withdrawn, so your verdict comes first.
+
 ### Validation
 
 `{{land}} validate-run [--once]` tests the base branch's tip. Nothing is promoted: a publish is the last step. A validation failure opens the fix work order for the zone of the squash that broke it, found by bisecting the squashes published since the last pass, not for the zone that owns the test.

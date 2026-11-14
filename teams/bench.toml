@@ -97,7 +97,7 @@ name = "Nagatha"
 agent = "integration-builder"   # Bob, 2026-11-09 (decision 281): every team has a Nagatha; she writes the integration tests
 model = "gpt-6.1-sol(high)"   # integration-builder sol-6.1-high, fallback opus-5.5-medium (Bob, 2026-11-11: integration-test audition, 57 mutants: Sol 46, Opus 41)
 effort = "high"
-job = "Builder: owns the shared build files and the integration tests, reviews each feature after it lands, and promotes when the orchestrator asks"
+job = "Builder: owns the shared build files and the integration tests, and reviews each feature after it lands"
 tier = "design"                # a lab team has only the design tier (bin/codeteam:363); "integration" stopped its loop
 permission_mode = "bypassPermissions"
 
