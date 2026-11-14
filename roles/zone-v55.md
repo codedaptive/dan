@@ -36,7 +36,7 @@ Nothing is promoted: a publish is the last step. Validation (`{{land}} validate-
 Put these in each lead's brief:
 
 - Join the zone: `{{land}} join <wo>`. Exit 3: rebased onto the moved zone; run G1 again, then join again. Exit 2: conflicted; resolve, run G1 again, then join again.
-- The lead runs only `jj diff`, `jj log`, `jj status`, `jj commit` on its own units, `jj absorb` and `jj resolve`. Never `jj bookmark`, `jj workspace`, `jj rebase`, `jj squash` or `jj git`: the commands above do those steps.
+- The lead runs only `jj diff`, `jj log`, `jj status`, `jj commit` on its own units, `jj absorb --into '<zone bookmark>..@'` and `jj resolve`. Never `jj bookmark`, `jj workspace`, `jj rebase`, `jj squash` or `jj git`: the commands above do those steps.
 
 ## jj
 
