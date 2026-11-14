@@ -1274,27 +1274,31 @@ class Runtime:
     def backup(self, st, now):
         """Every backup_min (60), push the team's branches to GitHub in one background push, so each
         coordinator's commits are off the machine within the hour even when no codeteam command moved them
-        (2026-10-27: 12 of moot's lane branches were 2 to 167 commits ahead of GitHub). v1's rules apply:
-        nothing when backup is off or there is no origin, force (the machine is the source of truth).
+        (2026-10-27: 12 of moot's lane branches were 2 to 167 commits ahead of GitHub). v1's rules apply to the push:
+        none when backup is off, backup_min is 0 or there is no origin; force (the machine is the source of truth).
         After the push, the same job runs v1's `sweep-branches`, which deletes landed branches here and on GitHub.
         The loop can reach GitHub and cron cannot, so for a v2 team cron's `sweep` leaves branches to this job
-        (D452). Only for a manifest in this checkout's teams/, the teams cron's sweep covered: a team whose manifest
+        (D452), and the job sweeps whether or not it pushes, hourly when the push is off: forge has backup = false,
+        and cron's sweep would have skipped it while this job returned before its sweep (Orc-Codeteam-jj #4286,
+        D464). Only for a manifest in this checkout's teams/, the teams cron's sweep covered: a team whose manifest
         is elsewhere (codeteam-jj) runs its own repo's tools, and this checkout's sweep never deletes its branches."""
         every = getattr(self.team, "backup_min", 0)
         t = getattr(self.team, "t", None)
-        if not every or not t or not getattr(t, "backup", False):
-            return
-        meta = st.setdefault("_backup", {})
-        if now - (meta.get("at") or 0) < every * 60:
-            return
-        meta["at"] = now
         try:
             from pathlib import Path
             from .team import v1, CT_HOME
-            if v1.git(str(t.repo), "remote", "get-url", "origin", check=False).returncode:
+            manifest = getattr(self.team, "manifest", None)
+            sweep = bool(t and manifest) and Path(manifest).parent == CT_HOME / "teams"
+            push = bool(t and every and getattr(t, "backup", False))
+            if not sweep and not push:
                 return
-            branches = self.backup_branches()
-            sweep = Path(self.team.manifest).parent == CT_HOME / "teams"
+            meta = st.setdefault("_backup", {})
+            if now - (meta.get("at") or 0) < (every or 60) * 60:
+                return
+            meta["at"] = now
+            if push and v1.git(str(t.repo), "remote", "get-url", "origin", check=False).returncode:
+                push = False
+            branches = self.backup_branches() if push else []
             if not branches and not sweep:
                 return
             import subprocess
