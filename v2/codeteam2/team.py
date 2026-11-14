@@ -431,7 +431,9 @@ Lanes tell their orchestrator, then carry on with the product. Writes to the har
                       "When the work is done, or waiting on someone else, end your turn.")
             flags += ["--session-id", sid, first + tail]
         # v1's module function (defaults + [env], JJ_CONFIG dropped under v55), not the Team.session_env
-        # method applied below: the names match.
+        # method applied below: the names match. The additions below can bring JJ_CONFIG back, so under v55
+        # it is dropped again once they are all in.
+        v55 = v1.land_v55(t)
         env = {k: t.expand(v) for k, v in v1.session_env(t).items()}
         env.update({
             "TMPDIR": f"{t.scratchpad(s.key)}/", "CLAUDE_CODE_TMPDIR": str(t.scratchpad(s.key)),
@@ -466,6 +468,8 @@ Lanes tell their orchestrator, then carry on with the product. Writes to the har
         # tree of the repo, the work order trees of the orchestrator and staff included (Orc-Tessera #3953,
         # 2026-11-12: an orc lead's tree had no zone targets). It turns no guard on: CODETEAM_SWT above does that.
         env["MAKEFILES"] = str(CT_HOME / "zone" / "zone.mk")
+        if v55:
+            env.pop("JJ_CONFIG", None)
         lines = ["#!/bin/bash -l", f"# codeteam v2 launch script for {display} (written by codeteam2; do not edit)",
                  f"cd {shlex.quote(str(cwd))} || {{ echo 'missing {cwd}'; exit 1; }}",
                  "[ \"$(cat .claude/.gitignore 2>/dev/null)\" = '*' ] && rm -f .claude/settings.local.json",
@@ -479,8 +483,11 @@ Lanes tell their orchestrator, then carry on with the product. Writes to the har
                   "-o ServerAliveCountMax=4 -o BatchMode=yes'"]
         # v1's head first: under [land] v55 the jj wrapper folder, then codeteam's bin, whose swift, cargo and
         # xcodebuild go through codeteam-slot to the build queue (a `dev` slot job; zone/docs/INTERFACE.md).
-        lines += [f'export PATH="{":".join(v1.session_path_head(t))}:{V2_DIR}/bin:/opt/homebrew/bin:$HOME/.local/bin:$PATH"',
-                  "exec " + " ".join(shlex.quote(x) for x in [v1.CLAUDE_BIN, *flags])]
+        # Under v55 an inherited JJ_CONFIG is unset after it, so only the jj wrapper sets it (SPEC v5.5 §11).
+        lines.append(f'export PATH="{":".join(v1.session_path_head(t))}:{V2_DIR}/bin:/opt/homebrew/bin:$HOME/.local/bin:$PATH"')
+        if v55:
+            lines.append("unset JJ_CONFIG")
+        lines.append("exec " + " ".join(shlex.quote(x) for x in [v1.CLAUDE_BIN, *flags]))
         path = self.dir / "launch" / f"{s.key}.sh"
         path.write_text("\n".join(lines) + "\n")
         path.chmod(0o755)
