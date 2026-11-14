@@ -283,6 +283,7 @@ def test_orc_step_zit(orc_unit, monkeypatch, capsys):
     monkeypatch.setattr(cl, "retire_request", retire)
     put = Mock()
     remove = Mock()
+    monkeypatch.setattr(cl.codeteam_jj, "widen_folder", Mock(return_value=()), raising=False)
     monkeypatch.setattr(cl.codeteam_jj, "put_folder_on", put)
     monkeypatch.setattr(cl.codeteam_jj, "remove_folder", remove)
     cl.cmd_zit(team, SimpleNamespace(zone="orc"))
