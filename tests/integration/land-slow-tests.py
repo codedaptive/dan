@@ -1,7 +1,8 @@
 #!/opt/homebrew/bin/python3 -u
 """R-26 (Bob, 2026-11-14), D463: the slow-tests flag, its follow-up record and its closing, each through the real
 findings lock on a temp folder's real files (slow-tests.json, integration-results.jsonl, the findings files); git,
-notify and the clock are fakes. The unit tests, which never take the lock, are tests/unit/land-slow-tests.py (D474)."""
+notify and the clock are fakes. Real shell steps also exercise run-time parsing. Unit tests are in
+ tests/unit/land-slow-tests.py (D474)."""
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -42,7 +43,7 @@ def rows():
 
 
 def note(head, stage, suffix):
-    return (f"SLOW TESTS {head}: {stage} tests ran 16.0 min of run time (build-queue wait excluded; "
+    return (f"SLOW TESTS {head}: {stage} tests ran 16.0 min of run time (waits excluded; "
             "R-26 limit 15); slowest: tests cli (bin) 10.0 min, unit tests (tests/unit) 6.0 min; "
             f"{suffix}; a flag, not a hold.")
 
@@ -149,7 +150,7 @@ def test_notices_name_only_the_three_slowest_steps():
                  "it to Bob if it needs a rule change. Land it with codeteam-land team.toml land <wo> --fixes "
                  "slow#1, which closes the follow-up. Nothing is held."),
             call("Orchestrator", "NOTE",
-                 "SLOW TESTS w1: Stage 2 tests ran 18.0 min of run time (build-queue wait excluded; R-26 limit 15); "
+                 "SLOW TESTS w1: Stage 2 tests ran 18.0 min of run time (waits excluded; R-26 limit 15); "
                  "slowest: tests cli (bin) 10.0 min, unit tests (tests/unit) 5.0 min, tests forge (forge) 2.0 min; "
                  "follow-up slow#1 opened for zone cli; a flag, not a hold.")]
 
@@ -239,6 +240,22 @@ def test_slow_fix_does_not_close_stage7_finding():
         assert "fixes" not in rec and rec["slow_fixes"] == ["slow#1"]
         assert cl.unfixed_failures("C", cl.all_findings(team), {"w2": "C"}, lambda a, b: False) == ["w1#1"]
         assert sorted(p.name for p in directory.glob("*.json")) == ["w1.json"]
+
+
+def test_step_results_extracts_job_and_cached_run_times():
+    steps = [
+        ("job", "printf '%s\\n' 'zone-tool: queued 12 s, ran 7 s (job abc)' "
+                "'zone-test: PASS (exit 0); record /tmp/record.json'"),
+        ("cached", "printf '%s\\n' 'zone-test: PASS at 14:23 already recorded for this exact code; not run again'"),
+        ("plain", "printf '%s\\n' 'all passed'"),
+    ]
+    with tempfile.TemporaryDirectory() as tmp:
+        results = {r["name"]: r for r in cl.step_results(tmp, steps, os.environ.copy())}
+    assert results["job"].get("queued") == 12
+    assert results["job"].get("ran") == 7
+    assert results["cached"].get("ran") == 0
+    assert "queued" not in results["cached"]
+    assert "ran" not in results["plain"]
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 #!/opt/homebrew/bin/python3 -u
-"""Stage 7 restart contracts with scratch manifests and fake processes."""
+"""Stage 7 restart contracts with scratch manifests and fake processes, including the run-time parser."""
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -77,6 +77,10 @@ def test_targets_decisions():
 
 def test_targets_landing_program():
     targets("bin/codeteam-land", {"loops": False, "runners": True, "buildq": False})
+
+
+def test_targets_ran_parser():
+    targets("share/codeteam_ran.py", {"loops": False, "runners": True, "buildq": False})
 
 
 def test_targets_build_queue():
