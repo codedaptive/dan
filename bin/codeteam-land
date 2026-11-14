@@ -1185,9 +1185,15 @@ def test_units(team: Team, rec: dict, zone: str | None = None) -> None:
 
 def stage2_record(results: list[dict]) -> list[dict]:
     """A step the machine stopped is recorded by what stopped it, "disk" or "cache", not "fail" (Orc-Moot #4108 and
-    #4125, D402 and D406)."""
+    #4125, D402 and D406). A step that waited for the build queue carries that wait as "queued", which its
+    "seconds" include (D433)."""
     return [{"step": result["name"], "result": result.get("stopped_by") or result["outcome"].lower(),
-             "seconds": round(result["seconds"], 1)} for result in results]
+             "seconds": round(result["seconds"], 1)} | queued_field(result) for result in results]
+
+
+def queued_field(result: dict) -> dict:
+    """{"queued": seconds} for a step result that waited for the build queue, else {} (D433)."""
+    return {"queued": result["queued"]} if result.get("queued") is not None else {}
 
 
 # What Stage 2 prints for each infrastructure stop, after the steps it names (stage2_steps, D402 and D406).
@@ -1777,6 +1783,17 @@ STOPS = (("disk", re.compile(r"No space left on device|\[Errno 28\]|\(os error 2
          ("cache", re.compile(r"error: (?:[^\n]*\[#CompilationCaching\]|failed to update cache: cache poisoned|CAS error:)")))
 
 
+# zone-tool's line before a queue job's summary (print_done): how long the job waited for the build queue (D433).
+QUEUED = re.compile(r"^zone-tool: queued (\d+) s, ran \d+ s \(job [^)\n]+\)\nzone-test: ", re.M)
+
+
+def queued_seconds(text: str) -> int | None:
+    """How long a step's zone-tool jobs waited in the build queue, summed, from the line each prints just before its
+    summary; None when the step ran no queue job. A step's recorded seconds are this wait plus the run (#4212)."""
+    waits = QUEUED.findall(text)
+    return sum(int(wait) for wait in waits) if waits else None
+
+
 def stopped_by(outcome: str, text: str) -> str | None:
     """What stopped a step that did not pass, when its output says it was the machine: "disk" or "cache". Only
     Stage 2 reads this (stage2_steps); the outcome itself stays PASS, FAIL or HUNG, which Stages 5 and 6 judge by."""
@@ -1816,6 +1833,8 @@ def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, 
         seconds = time.time() - started
         outcome = step_outcome(pr.returncode, text)
         result = {"name": name, "outcome": outcome, "seconds": seconds, "tail": text.splitlines()[-30:]}
+        if (waited := queued_seconds(text)) is not None:
+            result["queued"] = waited
         if kind := stopped_by(outcome, text):
             result["stopped_by"] = kind
         return result | {"text": text} if keep_text else result
@@ -3653,7 +3672,7 @@ def integration_result(row: dict, results: list[dict], when: str) -> dict:
     """One recheck's record; a step that did not pass keeps its last lines, its log and its failing tests."""
     return {"time": when, "M": row["M"], "wo": row["wo"], "overlapping": row["overlapping"], "zones": row["zones"],
             "tests": [{"name": result["name"], "result": result["outcome"].lower(),
-                       "seconds": round(result["seconds"], 1)}
+                       "seconds": round(result["seconds"], 1)} | queued_field(result)
                       | ({key: result[key] for key in ("failing", "log", "tail") if result.get(key)}
                          if result["outcome"] != "PASS" else {}) for result in results]}
 

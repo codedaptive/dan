@@ -1274,11 +1274,17 @@ def claim_fallback(q, ticket, why, record):
 
 
 def print_done(q, job):
-    """A done job's log, then its summary line; for a job whose test was answered from an existing record (it
-    ran nothing), the line says so."""
+    """A done job's log, then how long it waited in the queue and ran (a job that ran), then its summary line; for a
+    job whose test was answered from an existing record (it ran nothing), the summary says so. codeteam-land records
+    the wait apart from the step's seconds (D433); the summary stays last, which records_pass needs."""
     with contextlib.suppress(FileNotFoundError):
         log = (q / f"{job['ticket']}.log").read_text(errors="replace")
         sys.stdout.write(log if log.endswith("\n") or not log else log + "\n")
+    times = [job.get(key) for key in ("submitted", "started", "finished")]
+    if not job.get("answered") and all(isinstance(t, (int, float)) for t in times):
+        submitted, started, finished = times
+        print(f"zone-tool: queued {max(0, started - submitted):.0f} s, ran {max(0, finished - started):.0f} s "
+              f"(job {job['ticket']})")
     code = job.get("exit")
     source = "answered from record" if job.get("answered") else "record"
     print(f"zone-test: {job.get('result') or ('PASS' if code == 0 else 'FAIL')} (exit {code}); {source} {job['record']}")
