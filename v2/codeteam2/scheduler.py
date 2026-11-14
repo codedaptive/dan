@@ -12,8 +12,9 @@ facts instead of guesses:
   runtime commands (/compact, the resume line, /exit) always go alone;
 - a lane with mail that is not running is started, up to the lane cap; at the cap, a lane that
   has been idle longer than swap_idle_min with nothing waiting is sent /exit to make room, except a
-  lane the user put on hold (team/held/<key>), or one whose pane shows a subagent's view or whose input
-  box holds unsent text (it keeps its slot; the next idle lane goes instead);
+  lane the user put on hold (team/held/<key>), one whose pane shows a subagent's view or whose input
+  box holds unsent text, or one whose /exit was cancelled for its background work in the last BG_HOLD_S
+  (it keeps its slot; the next idle lane goes instead);
 - an agent blocked longer than blocked_alert_min is reported to the orchestrator (and Bob gets a
   herdr notification), once per episode;
 - nothing is typed into a session whose input box holds unsent text (someone is typing), or whose
@@ -66,6 +67,9 @@ LEAD_TAB = "orc"             # the orchestrator and designers' tab
 STAFF_TAB = "staff"          # the other standing sessions and the loop
 READY_STABLE_S = 12          # ready and quiet this long, well after its start: a session's first turn has run
 PANE_CLOSE_DELAY_S = 5    # after a stopped session exits, before its bare-shell pane is closed
+BG_HOLD_S = 600              # a session whose /exit was cancelled for its background work is not ended again for
+                             # this long (D436, Orc-Tessera #4220: a lane's own land runs in the background, and an
+                             # hour's hold kept its slot long after the land ended while lanes with mail waited)
 REACT_S = 1.0                # cap the pause after a deferred planned action to re-observe sooner without spinning
 REACT_MAX = 10               # a failing acting call also stamps Herdr.last_action: repeated deferral could
                              # otherwise re-tick indefinitely; after this many quick pauses, sleep poll_s once
@@ -774,11 +778,12 @@ class Runtime:
         if "Background work is running" in screen and "Exit and stop tasks" in screen:
             rec = st.setdefault(s.key, {})
             if rec.get("stop_reason") in ("idle", "swap"):
-                # Ended only for idleness: its background work (a run, a build) matters more. Cancel the
-                # exit and leave it for an hour.
+                # Ended only for idleness: its background work (a run, a build, its own land) matters more.
+                # Cancel the exit and leave it for BG_HOLD_S.
                 self.herdr.agent_send_keys(s.agent, "esc")
-                rec.update({"stopping_at": None, "bg_until": ts() + 3600})
-                self.log(f"exit {s.display} cancelled: background work is running; left alone for an hour")
+                rec.update({"stopping_at": None, "bg_until": ts() + BG_HOLD_S})
+                self.log(f"exit {s.display} cancelled: background work is running; left alone for "
+                         f"{BG_HOLD_S // 60} min")
                 return
             self.herdr.agent_send_keys(s.agent, "enter")
             self.log(f"confirm exit {s.display}: background work stopped")
