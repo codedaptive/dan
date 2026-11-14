@@ -54,7 +54,8 @@ name = "cli"
 path = "."
 # A walled lane is refused whatever another lane's owns names, so share/claude-hooks is named file by file:
 # lane_walls.py is zone's (the landing tool loads it), the rest are cli's. bin/land_v55/session is bin/codeteam's
-# (every change to it since 11-11 came with bin/codeteam and tests/runtime), so it is cli's, not the pipeline's.
+# (since 11-11, 7 of its 9 commits came with bin/codeteam; the other two, 35ca384 and fc7994b, change only its
+# __init__.py docstring), so it is cli's, not the pipeline's.
 owns = ["bin/codeteam", "bin/land_v55/session", "bin/codeteam-type-all", "bin/codeteam-rt", "bin/codeteam-statusline", "bin/watch-agent",
         "bin/codeteam-question", "bin/codeteam-continue", "bin/codeteam-check-team", "bin/codeteam-own",
         "roles",
