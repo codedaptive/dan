@@ -1,4 +1,5 @@
-"""Unit contracts for findings output with v5.5 sent-back records."""
+"""Contracts for findings output with v5.5 on and sent-back records. The unit contracts (v5.5 off, the feature
+filter) are in land-v55-findings-sent-back-unit.py."""
 import importlib.machinery
 import importlib.util
 import json
@@ -50,32 +51,6 @@ def held(team, change="alpha", zone="app", what="new problem"):
 def approve(team, change, time):
     write(team, "approvals", change, {"change_id": change, "commit_id": "newcommit", "approved": time,
           "how": "review", "previous": None})
-
-
-def test_v55_off_text_is_unchanged_with_sent_back(team, capsys):
-    team.v55 = False
-    finding(team)
-    held(team)
-    cl.cmd_findings(team, args())
-    assert capsys.readouterr().out == "feature#1  open  sev 2 bug  zone app  wos wo1  by reviewer+peer  old.py:1: old problem\n"
-
-
-def test_v55_off_json_is_unchanged_with_sent_back(team, capsys):
-    team.v55 = False
-    finding(team)
-    held(team)
-    cl.cmd_findings(team, args(json=True))
-    assert capsys.readouterr().out == ('[\n {\n  "id": "feature#1",\n  "state": "open",\n  "severity": 2,\n'
-        '  "kind": "bug",\n  "zone": "app",\n  "wos": [\n   "wo1"\n  ],\n'
-        '  "by": "reviewer",\n  "also": [\n   "peer"\n  ],\n  "where": "old.py:1",\n'
-        '  "what": "old problem"\n }\n]\n')
-
-
-def test_v55_off_empty_text_ignores_sent_back(team, capsys):
-    team.v55 = False
-    held(team)
-    cl.cmd_findings(team, args())
-    assert capsys.readouterr().out == "no findings\n"
 
 
 def test_v55_text_appends_held_after_v54_lines(team, capsys):
@@ -130,20 +105,6 @@ def test_v55_open_filters_v54_but_keeps_held(team, capsys):
     held(team)
     cl.cmd_findings(team, args(open=True, json=True))
     assert json.loads(capsys.readouterr().out) == {"findings": [], "sent_back": [{"change_id": "alpha", "commit_id": "1234567890abcdef", "zone": "app", "where": "new.py:2", "severity": 1, "what": "new problem", "time": "2026-11-14T10:00:00-06:00"}]}
-
-
-def test_v55_feature_json_excludes_sent_back(team, capsys):
-    finding(team)
-    held(team)
-    cl.cmd_findings(team, args(feature="feature", json=True))
-    assert json.loads(capsys.readouterr().out) == {"findings": [{"id": "feature#1", "state": "open", "severity": 2, "kind": "bug", "zone": "app", "wos": ["wo1"], "by": "reviewer", "also": ["peer"], "where": "old.py:1", "what": "old problem"}], "sent_back": []}
-
-
-def test_v55_feature_text_excludes_sent_back(team, capsys):
-    finding(team)
-    held(team)
-    cl.cmd_findings(team, args(feature="feature"))
-    assert capsys.readouterr().out == "feature#1  open  sev 2 bug  zone app  wos wo1  by reviewer+peer  old.py:1: old problem\n"
 
 
 @pytest.mark.parametrize("as_json", [False, True], ids=["text", "json"])
