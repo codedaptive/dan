@@ -226,6 +226,8 @@ def role_team(codeteam, team, monkeypatch):
     team.guard = "Kong"
     team.prefix = "lane/"
     team.local_only = False
+    team.lab = False      # production's land_role_values() reads these for a v5.4 role (D466, merge 19)
+    team.base, team.integration = "main", "integration"
     team.lane_channel = lambda name: team.root / name
     team.assistant_cwd = lambda name: team.root
     team.assistant_channel = lambda name: team.root / name
