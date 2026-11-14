@@ -1,9 +1,11 @@
 #!/opt/homebrew/bin/python3 -u
-"""R-26 (Bob, 2026-11-14): the 15 minutes a landing's tests may take are their run time, not their build-queue wait.
+"""R-26 (Bob, 2026-11-14): the 15 minutes a landing's tests may take are their run time, not their waits.
 Over it is a flag on the record, a NOTE and one follow-up per zone, closed by --fixes slow#N; never a hold (D463).
-The unit tests (ZUT, rule 11): codeteam-land's own paths with git, notify, the clock, the queue and the findings
-lock faked. Some read or write a fixture file in a temp folder; that alone does not make a test an integration test
-(Orc-Codeteam-jj #4317, D474). The tests that take the real findings lock are tests/integration/land-slow-tests.py."""
+The unit tests (ZUT, rule 11), including a step's "ran" and the server slow#2 timing tables (the parser of
+zone-tool's run lines is tests/unit/land-ran-seconds.py); git, notify,
+the clock, the queue and the findings lock are faked. Some read or write a fixture file in a temp folder; that alone
+does not make a test an integration test (Orc-Codeteam-jj #4317, D474). The tests that take the real findings lock are in
+tests/integration/land-slow-tests.py."""
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -48,6 +50,41 @@ def test_step_run_seconds():
     assert cl.step_run_seconds({"seconds": 10.0, "queued": None}) == 10.0
     assert cl.step_run_seconds({"seconds": 10.0, "queued": 3.0}) == 7.0
     assert cl.step_run_seconds({"seconds": 10.0, "queued": 11.0}) == 0.0
+
+
+def test_step_run_seconds_prefers_ran():
+    assert cl.step_run_seconds({"seconds": 202.0, "queued": 22, "ran": 7}) == 7
+
+
+def test_step_run_seconds_preserves_zero_ran():
+    assert cl.step_run_seconds({"seconds": 202.0, "queued": 22, "ran": 0}) == 0
+
+
+def test_server_slow2_uses_job_run_times_not_lock_waits():
+    # The unit and integration timing tables of the server follow-up slow#2.
+    data = [
+        ("crates/host-lock", 8.8, 3, 4), ("crates/server-core", 28.5, 1, 15),
+        ("crates/server-host", 49.8, 4, 15), ("crates/cli-support", 65.4, 8, 5),
+        ("crates/cli-index", 112.0, 23, 22), ("crates/cli-nav", 138.4, 9, 16),
+        ("crates/cli-host", 170.8, 19, 11), ("crates/cli-botlink", 202.0, 22, 7),
+        ("crates/host-lock", 82.2, 76, 4), ("crates/server-core", 93.0, 2, 7),
+        ("crates/server-host", 109.3, 8, 6), ("crates/cli-support", 121.3, 2, 8),
+        ("crates/cli-index", 135.2, 2, 10), ("crates/cli-nav", 145.0, 2, 6),
+        ("crates/cli-host", 160.7, 5, 9), ("crates/cli-botlink", 174.6, 5, 8),
+        ("crates/tessera/tests/server", 218.0, 3, 36), ("crates/tessera/tests/cli", 299.6, 2, 77),
+    ]
+    rows = [{"step": f"tests server ({path})", "seconds": seconds, "queued": queued, "ran": ran}
+            for path, seconds, queued, ran in data]
+    without_ran = [{key: value for key, value in row.items() if key != "ran"} for row in rows]
+    assert cl.slow_tests_flag(without_ran)["total_s"] == 2118.6
+    assert cl.slow_tests_flag(rows) is None  # 266 s, below the 900 s limit.
+
+
+def test_slow_flag_reports_ran_for_over_limit_steps():
+    assert cl.slow_tests_flag([
+        {"step": "tests server (crates/server)", "seconds": 1300.0, "queued": 100, "ran": 901},
+    ]) == {"total_s": 901, "limit_s": 900, "steps": [
+        {"step": "tests server (crates/server)", "run_s": 901, "queued_s": 100}]}
 
 
 def test_is_test_step():

@@ -58,6 +58,7 @@ HERE = Path(__file__).resolve().parent
 # Prefer this checkout's shared module over one in the working directory.
 sys.path.insert(0, str(HERE.parent / "share"))
 import codeteam_launchd
+import codeteam_ran
 import codeteam_tm
 from codeteam_diff_plus_lines import diff_plus_lines
 from codeteam_merged_base import merged_base
@@ -1225,21 +1226,25 @@ def test_units(team: Team, rec: dict, zone: str | None = None, files: Iterable[s
 def stage2_record(results: list[dict]) -> list[dict]:
     """A step the machine stopped is recorded by what stopped it, "disk" or "cache", not "fail" (Orc-Moot #4108 and
     #4125, D402 and D406). A step that waited for the build queue carries that wait as "queued", which its
-    "seconds" include (D433)."""
+    "seconds" include (D433), and a step whose zone-tool output gives its run carries it as "ran" (R-26)."""
     return [{"step": result["name"], "result": result.get("stopped_by") or result["outcome"].lower(),
-             "seconds": round(result["seconds"], 1)} | queued_field(result) for result in results]
+             "seconds": round(result["seconds"], 1)} | queue_fields(result) for result in results]
 
 
-def queued_field(result: dict) -> dict:
-    """{"queued": seconds} for a step result that waited for the build queue, else {} (D433)."""
-    return {"queued": result["queued"]} if result.get("queued") is not None else {}
+def queue_fields(result: dict) -> dict:
+    """A step result's "queued" (its build-queue wait, D433) and "ran" (zone-tool's run, R-26), each only when the
+    result has it; a ran of 0 is kept."""
+    return {key: result[key] for key in ("queued", "ran") if result.get(key) is not None}
 
 
-SLOW_TESTS_LIMIT_S = 900        # R-26: a landing's tests may run 15 minutes, build-queue wait excluded
+SLOW_TESTS_LIMIT_S = 900        # R-26: a landing's tests may run 15 minutes, waits excluded
 
 
 def step_run_seconds(row: dict) -> float:
-    """A step's run time: its seconds less its build-queue wait, never below 0 (R-26)."""
+    """A step's run time (R-26): its own run as zone-tool gave it ("ran"), else its seconds less its build-queue
+    wait, never below 0."""
+    if "ran" in row:
+        return row["ran"]
     return max(0.0, row["seconds"] - (row.get("queued") or 0))
 
 
@@ -1327,8 +1332,8 @@ def slow_followup_request(team, entry: dict) -> str:
 
 def slow_tests_note(head: str, stage_label: str, flag: dict, followup: str) -> str:
     """The orchestrator's NOTE that a landing's tests ran over the limit (R-26)."""
-    return (f"SLOW TESTS {head}: {stage_label} tests ran {flag['total_s'] / 60:.1f} min of run time (build-queue "
-            f"wait excluded; R-26 limit 15); slowest: {slowest_steps(flag['steps'])}; {followup}; a flag, not a hold.")
+    return (f"SLOW TESTS {head}: {stage_label} tests ran {flag['total_s'] / 60:.1f} min of run time (waits "
+            f"excluded; R-26 limit 15); slowest: {slowest_steps(flag['steps'])}; {followup}; a flag, not a hold.")
 
 
 def report_slow_tests(team, flag: dict | None, head: str, stage_label: str, source: dict) -> None:
@@ -1737,7 +1742,7 @@ def cmd_land(team, a):
     Merge integration once, check the combined set and queue its own tips.
 
     A pending build-queue restart delays admission. All-docs sets skip tests but still check duplicate rulings.
-    Test steps that ran over the limit in total (build-queue wait excluded) are flagged on each record and reported
+    Test steps that ran over the limit in total (waits excluded) are flagged on each record and reported
     as a follow-up; the land is queued all the same (R-26).
     The first branch keeps only its own work and integration, not the other members' commits.
     SIGTERM or SIGHUP ends it as an exit (status 143 or 129), so the set's first tree goes back to its branch and
@@ -2027,7 +2032,7 @@ QUEUED = re.compile(r"^zone-tool: queued (\d+) s, ran \d+ s \(job [^)\n]+\)\nzon
 
 def queued_seconds(text: str) -> int | None:
     """How long a step's zone-tool jobs waited in the build queue, summed, from the line each prints just before its
-    summary; None when the step ran no queue job. A step's recorded seconds are this wait plus the run (#4212)."""
+    summary; None when the step ran no queue job. A step's recorded seconds include this wait (#4212)."""
     waits = QUEUED.findall(text)
     return sum(int(wait) for wait in waits) if waits else None
 
@@ -2075,6 +2080,8 @@ def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, 
         result = {"name": name, "outcome": outcome, "seconds": seconds, "tail": text.splitlines()[-30:]}
         if (waited := queued_seconds(text)) is not None:
             result["queued"] = waited
+        if (ran := codeteam_ran.ran_seconds(text)) is not None:
+            result["ran"] = ran
         if kind := stopped_by(outcome, text):
             result["stopped_by"] = kind
         return result | {"text": text} if keep_text else result
@@ -4020,7 +4027,7 @@ def integration_result(row: dict, results: list[dict], when: str) -> dict:
     """One recheck's record; a step that did not pass keeps its last lines, its log and its failing tests."""
     return {"time": when, "M": row["M"], "wo": row["wo"], "overlapping": row["overlapping"], "zones": row["zones"],
             "tests": [{"name": result["name"], "result": result["outcome"].lower(),
-                       "seconds": round(result["seconds"], 1)} | queued_field(result)
+                       "seconds": round(result["seconds"], 1)} | queue_fields(result)
                       | ({key: result[key] for key in ("failing", "log", "tail") if result.get(key)}
                          if result["outcome"] != "PASS" else {}) for result in results]}
 
@@ -4161,7 +4168,7 @@ def recheck_one(team: Team, row: dict) -> dict:
     A recheck whose checkout fails stays pending and is tried again; its first failure is recorded and told once
     (codeteam-jj #4022, D371: a recheck that ran nothing is not done). Move rechecks also stay pending on findings
     errors, so Stage 6 cannot bypass the move's outcome; ordinary rechecks complete on those.
-    Test steps that ran over the limit in total (build-queue wait excluded) are flagged on the result and reported
+    Test steps that ran over the limit in total (waits excluded) are flagged on the result and reported
     as a follow-up, pass or fail; the recheck goes on as before (R-26).
     """
     try:
@@ -5432,7 +5439,7 @@ def restart_targets(files: Iterable[str]) -> dict[str, bool]:
     return {"loops": bool(files & {"bin/codeteam", "share/codeteam_launchd.py"}) or
                      any(path.startswith(("v2/codeteam2/", "v2/bin/")) for path in files),
             "runners": bool(files & {"bin/codeteam-land", "share/codeteam_launchd.py", "share/codeteam_merged_base.py",
-                                       "share/codeteam_diff_plus_lines.py"}),
+                                       "share/codeteam_diff_plus_lines.py", "share/codeteam_ran.py"}),
             "buildq": bool(files & {"bin/codeteam-buildq", "share/codeteam_hang.py"})}
 
 
