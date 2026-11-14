@@ -22,7 +22,7 @@ def serve(names, *, port, interval, thresholds, motion_on, out=print, web_dir=No
         out(f"codeteam2 deck: port {port} is busy; choose another with --port")
         return 1
     threading.Thread(target=collector.run, name="deck-web-collect", daemon=True).start()
-    out(f"http://127.0.0.1:{port}/")
+    out(f"http://127.0.0.1:{server.server_address[1]}/")      # the port bound: --port 0 takes any free one
     try:
         server.serve_forever()
     except KeyboardInterrupt:
