@@ -222,6 +222,38 @@ def test_write_config_is_consumed_by_real_jj_and_controls_snapshot_tracking(sand
     assert box.jj("config", "get", "user.email") == "changed@example.invalid"
 
 
+def test_write_config_joins_real_git_remote_bookmarks_to_jj_immutable_heads(sandbox) -> None:
+    box = sandbox
+    base = "develop/1.1.x"
+    box.git("checkout", "-b", base)
+    (box.repo / "zone/src/widget.py").write_text("VALUE = 'non-main base'\n")
+    box.git("add", "zone/src/widget.py")
+    box.git("commit", "-m", "base above main")
+    base_commit = box.git("rev-parse", "HEAD")
+    box.git("checkout", "-b", "zone/x")
+    (box.repo / "zone/src/widget.py").write_text("VALUE = 'zone work'\n")
+    box.git("add", "zone/src/widget.py")
+    box.git("commit", "-m", "zone work above base")
+    zone_commit = box.git("rev-parse", "HEAD")
+    box.git("push", "origin", base, "zone/x")
+
+    assert jj_folders.write_config(
+        box.config, user_name="Integration JJ Tester",
+        user_email="jj-integration@example.invalid", base_bookmark=base,
+    ) is True
+    assert jj_folders.setup_repo(box.repo, config=box.config, base=base) is True
+    box.jj("bookmark", "forget", base)
+
+    # Distinct commits keep trunk or a local base from masking a missing remote rule.
+    assert len({box.seed, base_commit, zone_commit}) == 3
+    assert box.commit_id("trunk()") == box.seed
+    assert box.commit_id('bookmarks(exact:"develop/1.1.x")') == ""
+    assert box.commit_id("develop/1.1.x@origin") == base_commit
+    assert box.commit_id("zone/x@origin") == zone_commit
+    assert box.commit_id("develop/1.1.x@origin & immutable()") == base_commit
+    assert box.commit_id("zone/x@origin & immutable()") == ""
+
+
 def test_add_zone_folder_joins_jj_sparse_checkout_and_git_worktree(sandbox):
     box = sandbox
     box.initialize()
