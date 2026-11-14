@@ -1205,7 +1205,7 @@ def common_values(t):
             f"`{t.base}`, Kong reviews each work order before it lands (Stage 3) and sends findings back to its "
             f"zone's coordinator, and Stage 4 merges it onto `{t.base}`. There is no `integration` or `landing` "
             f"branch. Only the landing tool moves `{t.base}`; nobody commits on it directly."
-            if landing(t) and t.lab else
+            if lab_lands(t) else
             "\n\nOn a team that lands with codeteam-land (branch flow v5.4, `docs/design/SPEC-branch-flow-v5.4.md`): "
             f"`{t.base}` holds proven code and moves only at Stage 7, by fast-forward; "
             f"`{t.integration}` is a copy of `{t.base}`, fast-forwarded right after it moves, and every work order "
@@ -1224,6 +1224,7 @@ def common_values(t):
         "backup_note": ("Every branch codeteam moves is pushed to origin as a backup; "
                         f"`{t.base}` is pushed by whoever ships it." if t.backup else
                         "This team keeps its branches local."),
+        **land_role_values(t),
     }
 
 
@@ -1275,7 +1276,7 @@ def base_recipients(t):
 
 
 def branch_rows(t, lane_branch="Lane branches"):
-    if landing(t) and t.lab:
+    if lab_lands(t):
         # A lab lands on its base itself: codeteam-land's integration and landing are the base (Designer-Aimodel
         # #6794 via creator #4277, 2026-11-14: aimodel's seat text named three branches it does not have).
         return (f"| `{t.base}` | The lab's one branch: work lands on it directly, one work order at a time (Stage 4); "
@@ -1307,6 +1308,91 @@ def landing_branch(t: Team) -> str:
     return (t.m.get("land") or {}).get("landing", "landing")
 
 
+def lab_lands(t) -> bool:
+    """A lab that lands with codeteam-land: its integration and landing are its base, and Stage 7 moves nothing."""
+    return landing(t) and t.lab
+
+
+def land_role_values(t) -> dict[str, str]:
+    """The lane, Kong and Nagatha landing roles' branch and promotion text. A landing lab has one branch and no
+    promotion, so its text names only the base (D466)."""
+    B, L = t.base, f"{TOOL_DIR / 'bin' / 'codeteam-land'} {t.manifest}"
+    if lab_lands(t):
+        return {
+            "zone_trees": (f"each in its own work order tree cut from `{B}`, the lab's one branch. Nothing reaches "
+                           f"`{B}` except through the landing tool,"),
+            "land_from": B, "stage2_merge": f"`{B}`", "review_move_over": "", "land_branches": f"`{B}`",
+            "stage4_step": (
+                "**Stage 4: Landing.** The landing runner merges one reviewed entry at a time onto "
+                f"`{B}`, and moves `{B}` only if it has not moved meanwhile. A conflict comes back to the lead with "
+                f"the files and the landed work orders it conflicts with. Those are already on `{B}`: the lead "
+                f"merges `{B}` (`{L} wo-pull <wo>` or land's Stage 2), resolves the conflict and runs land again. "
+                "Once landed, the work order is never sent back; overlapping changes to tested zones go to a "
+                "recheck line (Stage 5)."),
+            "after_landing_step": (
+                "**After landing.** Stage 5 rechecks overlapping landings and Stage 6 validates the newest "
+                f"`{B}` commit whose rechecks are all finished; a failure in either opens a fix work order for the "
+                "zone that owns the test. A lab has no promotion: landed work is on "
+                f"`{B}` at once, and the landing tool sends no message to a zone when `{B}` moves. Take it into an "
+                f"open work order at its next stopping point with `{L} wo-pull <wo>` (`land` also does it in "
+                "Stage 2)."),
+            "other_zone_change": (f"It reaches `{B}` when it lands (Stage 4), and your open work order takes it "
+                                  f"with `{L} wo-pull <wo>`; the landing tool sends no notice."),
+            "pull_row": f"Take what has landed on `{B}` into an open work order",
+            "kong_move_over": "", "land_onto": B,
+            "rounds_hold": ("hold nothing; your integration tests stop a landing at Stage 2 and run again in "
+                            "Stage 5's recheck"),
+            "promotion_bullet": f"- A lab has no promotion: Stage 4 lands work on `{B}` itself.",
+            "changelogs": ("A lab has no promotion, so no document stamp runs and nothing writes the "
+                           "`<STEM>_CHANGELOG.md` entries; you write none and land no changelog work order."),
+        }
+    Ib = t.integration
+    return {
+        "zone_trees": (f"each in its own work order tree cut from `{Ib}`, a copy of the proven `{B}`. Nothing "
+                       "reaches `landing` except through the landing tool,"),
+        "land_from": Ib, "stage2_merge": f"`{Ib}` (proven code only)",
+        "review_move_over": "; for a work order open at the move-over, only its commits not already on `landing`",
+        "land_branches": f"`landing` or `{Ib}`",
+        "stage4_step": (
+            "**Stage 4: Landing.** The landing runner merges one reviewed entry at a time into current `landing`, "
+            "and moves `landing` only if it has not moved meanwhile. A conflict comes back to the lead with the "
+            "files and the landed work orders it conflicts with. The lead never merges `landing`: the work order "
+            f"waits until that work is promoted (you are told, step 7), then merges `{Ib}` (`{L} wo-pull <wo>` or "
+            "land's Stage 2), resolves the conflict and runs land again. Once landed, the work order is never sent "
+            "back; overlapping changes to tested zones go to a recheck line (Stage 5)."),
+        "after_landing_step": (
+            "**After landing.** Stage 5 rechecks overlapping landings and Stage 6 validates on the build box; a "
+            "failure in either opens a fix work order for the zone that owns the test. Stage 7 promotes to "
+            f"`{B}` the newest `landing` commit where Stage 6 passed and every recheck or validation failure at or "
+            f"before it was fixed at or before it, on test results only, then fast-forwards `{Ib}` to it. If the "
+            "promote changes the zone of one of your open work orders, or a direct dependency of it, you are told "
+            f"what was promoted: merge `{Ib}` into that work order at its next stopping point (`{L} wo-pull <wo>`; "
+            "`land` also does it in Stage 2). No one else is told."),
+        "other_zone_change": (f"It reaches `{Ib}` when Stage 7 promotes it; you are told then, and your open work "
+                              f"order takes it with `{L} wo-pull <wo>`."),
+        "pull_row": f"Take what has been promoted (`{Ib}`) into an open work order",
+        "kong_move_over": (
+            f" At a team's move-over, review each zone's whole diff between `{B}` and `landing` once. Record "
+            f"findings with `{L} finding v54-backlog-<zone> --zone <zone> --where <file:line> --severity 1|2|3 "
+            f"--kind <kind> --what <text>`, then run `{L} reviewed backlog-<zone>`."),
+        "land_onto": "landing",
+        "rounds_hold": ("never block promotion; your integration tests stop a landing at Stage 2 and hold promotion "
+                        "through Stage 5's recheck"),
+        "promotion_bullet": (
+            f"- Promotion is Stage 7 and the tool's: the validation runner (`{L} validate-run`) promotes on test "
+            "results only, taking the newest `landing` commit where Stage 6 passed and every recheck or validation "
+            "failure at or before it was fixed at or before it. An open fix or finding does not by itself stop it; "
+            f"the test-failure ancestry condition still applies. When {t.orc_name()} asks for a promotion sooner, "
+            f"`{L} promote [HASH]` runs Stage 7 now, refusing with its reason and with no override."),
+        "changelogs": (
+            "The promotion's document stamp writes them: each work order's entry goes into the "
+            "`<STEM>_CHANGELOG.md` beside each document the promotion stamps for that work order, taken from "
+            f"`{t.ledger(t.guard) if t.guard else ''}/changelog/<wo>.md` when {t.guard or t.orc_name()} has "
+            "written it, else the work order's first commit subject. You write no changelog entries and land no "
+            "changelog work order; a promotion never waits for them."),
+    }
+
+
 LAND_ORC_BULLETS = (
     "- Work lands one work order at a time through `{land} queue-run` (v5.4): before it lands, the tool checks it "
     "(Stage 2: the whole-repo type check, every zone the change reaches, the repo's gates) and Kong reviews the "
@@ -1317,39 +1403,67 @@ LAND_ORC_BULLETS = (
     "- A zone that needs another zone's change asks you; you send it to the owning zone as a work order. When "
     "Stage 7 promotes it, the waiting zone is told and pulls it. No zone ever takes another's unfinished work.")
 
+# A landing lab's orchestrator bullets: work lands on the base itself and nothing is promoted or announced (D466).
+LAB_LAND_ORC_BULLETS = (
+    "- Work lands one work order at a time through `{land} queue-run` (v5.4): before it lands, the tool checks it "
+    "(Stage 2: the whole-repo type check, every zone the change reaches, the repo's gates) and Kong reviews the "
+    "work order's own commits (Stage 3; a work order the tool makes itself skips review, by the tool's record). "
+    "Findings go back to the zone's coordinator and nothing lands; reviewed "
+    "work orders are merged onto `{base}` (Stage 4). You do not sequence or hold landings unless you "
+    "choose to (`land-next`, `land-hold`).\n"
+    "- A zone that needs another zone's change asks you; you send it to the owning zone as a work order. Once it "
+    "lands (Stage 4) it is on `{base}`, and the waiting zone takes it with `{land} wo-pull <wo>`; the landing tool "
+    "sends no notice. No zone ever takes another's unfinished work.")
+
 
 def landing_promotion(t):
     L = f"codeteam-land {t.manifest}"
-    return (f"Every change reaches `{landing_branch(t)}` only through the landing tool, and `{t.base}` only by "
-            f"promotion (spec v5.4). `{t.integration}` is a copy of `{t.base}` that work order trees are cut from.\n\n"
-            f"1. Queue and order: `{L} queue`, `{L} land-next <wo>`, `{L} land-hold <wo>`.\n"
-            f"2. A work order that bounces with call sites in other zones (an interface change): open a work order in "
-            f"each affected zone for its part, and have the set queued together: `{L} land <wo> --with <wo2> ...`.\n"
-            "3. Before landing: Stage 2 checks the work order in its own tree; Kong reviews the work order's own "
-            "commits (Stage 3). On teams with Perkins, Perkins reviews it too if it changes files matching the globs "
-            "in `[land].security_paths`; with no list, Perkins reviews nothing before landing. Work orders the "
-            "landing tool makes itself skip review, identified by the tool's own record and commit trailer, not "
-            "their name. Findings go back to the zone's coordinator, the tree is kept and nothing lands. Stage 4 "
-            f"merges reviewed work orders onto `{landing_branch(t)}` one at a time.\n"
-            f"4. After landing: overlapping landings are rechecked (Stage 5), and `{L} validate-run` validates the "
+    lab = lab_lands(t)
+    onto = t.base if lab else landing_branch(t)
+    steps = [
+        f"Queue and order: `{L} queue`, `{L} land-next <wo>`, `{L} land-hold <wo>`.",
+        f"A work order that bounces with call sites in other zones (an interface change): open a work order in "
+        f"each affected zone for its part, and have the set queued together: `{L} land <wo> --with <wo2> ...`.",
+        "Before landing: Stage 2 checks the work order in its own tree; Kong reviews the work order's own "
+        "commits (Stage 3). On teams with Perkins, Perkins reviews it too if it changes files matching the globs "
+        "in `[land].security_paths`; with no list, Perkins reviews nothing before landing. Work orders the "
+        "landing tool makes itself skip review, identified by the tool's own record and commit trailer, not "
+        "their name. Findings go back to the zone's coordinator, the tree is kept and nothing lands. Stage 4 "
+        f"merges reviewed work orders onto `{onto}` one at a time."]
+    own = (f"Your own edits and the designer's (docs, rulings, specs) land like any change: `{L} wo-cut orc <name>`, "
+           f"edit and commit in that tree, `{L} land <name>`. Nobody commits on "
+           + (f"`{t.base}`" if t.lab else f"`{t.base}`, `{t.integration}` or `{landing_branch(t)}`")
+           + " directly; the guard refuses it.")
+    if lab:
+        lead = (f"Every change reaches `{t.base}` only through the landing tool, one work order at a time (spec v5.4, "
+                f"for a lab). Work order trees are cut from `{t.base}`; a lab has no promotion.")
+        steps += [
+            f"After landing: overlapping landings are rechecked (Stage 5), and `{L} validate-run` validates the "
+            f"newest `{t.base}` commit whose rechecks are all finished (Stage 6). A recheck failure or a newly "
+            "failing validation test opens a fix work order for its zone; nothing is reverted for it. Nagatha's "
+            "rounds after landing write tests; their findings open work orders and hold nothing.",
+            own]
+    else:
+        lead = (f"Every change reaches `{landing_branch(t)}` only through the landing tool, and `{t.base}` only by "
+                f"promotion (spec v5.4). `{t.integration}` is a copy of `{t.base}` that work order trees are cut from.")
+        steps += [
+            f"After landing: overlapping landings are rechecked (Stage 5), and `{L} validate-run` validates the "
             f"newest `{landing_branch(t)}` commit whose rechecks are all finished, on the build box (Stage 6). A "
             "recheck failure or a newly failing validation test opens a fix work order for its zone; nothing is "
             "reverted for it. Nagatha's rounds after landing write tests; their findings open work orders and never "
-            "hold promotion.\n"
-            f"5. Promote: Stage 7 fast-forwards `{t.base}` to the newest `{landing_branch(t)}` commit C where Stage 6 "
+            "hold promotion.",
+            f"Promote: Stage 7 fast-forwards `{t.base}` to the newest `{landing_branch(t)}` commit C where Stage 6 "
             "passed and every recheck or validation failure at or before C was fixed at or before C (by ancestry). "
             f"Test results only, no findings list. Then it fast-forwards `{t.integration}` to `{t.base}`, tells only "
             "the coordinators of open work orders whose zone, or a direct dependency of it, changed between the old "
             f"and new `{t.integration}`, and restarts what the promote changed. `{L} promote [HASH]` runs Stage 7 "
-            "now under the same conditions; it refuses with its reason and has no override.\n"
-            f"6. Your own edits and the designer's (docs, rulings, specs) land like any change: `{L} wo-cut orc <name>`, "
-            f"edit and commit in that tree, `{L} land <name>`. Nobody commits on "
-            + (f"`{t.base}`" if t.lab else f"`{t.base}`, `{t.integration}` or `{landing_branch(t)}`")
-            + " directly; the guard refuses it.\n"
-            f"7. Move-over, once per team (not lab teams): `{L} migrate-v54` renames the old `{t.integration}` "
+            "now under the same conditions; it refuses with its reason and has no override.",
+            own,
+            f"Move-over, once per team (not lab teams): `{L} migrate-v54` renames the old `{t.integration}` "
             f"branch to `{landing_branch(t)}` by pointer, installs the hook, sets `{t.integration}` to `{t.base}`, "
             f"queues one recheck of every zone at `{landing_branch(t)}`'s tip and asks Kong for one backlog review per "
-            f"zone that changed between `{t.base}` and that tip. From then on, Stages 6 and 7 take only that tip or commits after it.")
+            f"zone that changed between `{t.base}` and that tip. From then on, Stages 6 and 7 take only that tip or commits after it."]
+    return lead + "\n\n" + "\n".join(f"{i}. {s}" for i, s in enumerate(steps, 1))
 
 
 def promotion_text(t):
@@ -1396,7 +1510,8 @@ def folders_section(t, team, name):
             rows.append((t.root / "workcrews", "Every lane and worker checkout; yours to work in when needed"))
     elif landing(t) and not team["lanes"][name].get("ref"):
         rows.append((t.root / "wo" / name, "Your work order trees, one per work order, cut from "
-                                            f"`{t.integration}` by codeteam when a lead starts; deleted when it lands."))
+                                            f"`{t.base if lab_lands(t) else t.integration}` by codeteam when a lead "
+                                            "starts; deleted when it lands."))
     else:
         r = team["lanes"][name]
         rows.append((lane_wt(t, name, r), f"Your lane worktree on `{lane_branch(t, name, r)}`. "
@@ -1418,7 +1533,7 @@ def folders_section(t, team, name):
                      f"`{t.cmd('retire')} {name} <feature>`.")
     steps += [f"Empty `{sp}`.",
               "Move finished items in `todo.md` and `issues.md` under `## Closed`, with the date.",
-              f"Move reports for promoted work into `{led / 'reports' / 'archive'}`."]
+              f"Move reports for {'landed' if lab_lands(t) else 'promoted'} work into `{led / 'reports' / 'archive'}`."]
     steps_txt = "\n".join(f"{i}. {x}" for i, x in enumerate(steps, 1))
     return ("\n## Your folders\n\nWork only in these folders.\n\n| Folder | Use |\n|---|---|\n"
             f"{table}\n\n## Housekeeping\n\nAfter each {'landing' if landing(t) else 'push-up'} or finished job, "
@@ -1495,7 +1610,8 @@ def render_roles(t, team):
             if t.batch else "4. Wait for each lane's DONE on its first task, and report the set to the user.")})
     if landing(t):
         orc = re.sub(r"- `push-up` runs the gate.*?\n- A lane that needs another lane's push runs `await`; codeteam wakes it\. You do not relay pushes\.",
-                     LAND_ORC_BULLETS.format(land=f"codeteam-land {t.manifest}").replace("\\", "\\\\"), orc, flags=re.S)
+                     (LAB_LAND_ORC_BULLETS if lab_lands(t) else LAND_ORC_BULLETS).format(
+                         land=f"codeteam-land {t.manifest}", base=t.base).replace("\\", "\\\\"), orc, flags=re.S)
         orc = orc.replace(f"- When every push of a feature is on `{t.exchange}`, one REQUEST to {t.guard or t.orc_name()} naming "
                           "the feature and its lanes.\n", "")
     (outd / "orc.md").write_text(orc)
