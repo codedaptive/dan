@@ -108,7 +108,8 @@ class RunnerProblemsTests(unittest.TestCase):
                   patch.object(self.watchdog.subprocess, "run", return_value=SimpleNamespace(returncode=0,
                                                                                              stdout="state = running")),
                   patch.object(self.watchdog, "notify") as notify, patch.object(self.watchdog, "sweep_queue"),
-                  patch.object(self.watchdog, "sweep_disk"), contextlib.redirect_stdout(io.StringIO())):
+                  patch.object(self.watchdog, "disk_emergency"), patch.object(self.watchdog, "sweep_disk"),
+                  contextlib.redirect_stdout(io.StringIO())):
                 self.watchdog.check()
             self.assertEqual([call.args[1] for call in notify.call_args_list], problems)
             self.assertEqual(set(json.loads(state.read_text())),
@@ -138,10 +139,11 @@ class FullDiskTests(unittest.TestCase):
             with (patch.object(watchdog, "TEAMS", Path(tmp)), patch.object(watchdog, "STATE", FullState(Path(tmp))),
                   patch.object(watchdog, "DEVLOP", Path(tmp)),
                   patch.object(watchdog, "sweep_queue", side_effect=lambda: ran.append("queue")),
+                  patch.object(watchdog, "disk_emergency", side_effect=lambda: ran.append("emergency")),
                   patch.object(watchdog, "sweep_disk", side_effect=lambda: ran.append("disk")),
                   contextlib.redirect_stdout(out)):
                 watchdog.check()
-        self.assertEqual(ran, ["queue", "disk"])
+        self.assertEqual(ran, ["queue", "emergency", "disk"])
         self.assertIn("failed: OSError: [Errno 28] No space left on device", out.getvalue())
 
     def test_a_failing_floor_does_not_stop_the_team_checks(self):
@@ -151,7 +153,7 @@ class FullDiskTests(unittest.TestCase):
             out = io.StringIO()
             with (patch.object(watchdog, "TEAMS", Path(tmp)), patch.object(watchdog, "STATE", state),
                   patch.object(watchdog, "DEVLOP", Path(tmp)),
-                  patch.object(watchdog, "sweep_queue"),
+                  patch.object(watchdog, "sweep_queue"), patch.object(watchdog, "disk_emergency"),
                   patch.object(watchdog, "sweep_disk", side_effect=OSError(28, "No space left on device")),
                   contextlib.redirect_stdout(out)):
                 watchdog.check()

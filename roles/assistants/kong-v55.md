@@ -18,7 +18,7 @@ A zone coordinator messages you "ready for approval" with its squash's change ID
    And one more: **where the code belongs.** A function whose callers are all in other zones, or that does a lower layer's job, belongs lower. `codegraph callers <Sym>` shows who uses it; the zone guides and the team's layer order say what each zone owns. Say where it belongs.
 4. Clean: record your approval against the change ID and the commit ID you reviewed (the `Commit ID:` line at the top of `{{land}} show <change>`): `{{land}} approve <change> <commit>`. It refuses a commit that is no longer the change's current one: review it again. The change ID survives edits and the commit ID does not, so a squash that changes needs a new approval.
 5. Findings: `{{land}} send-back <change> <commit> --finding <file:line> <severity> <what> ...`, one `--finding` per finding, severity 1 to 3. It records them, removes any earlier approval of the change and sends them to the zone's coordinator (the orchestrator for orc); nothing lands, and it opens no fix work order. It refuses a commit that is no longer the change's current one. The zone fixes them and sends the squash again.
-6. Approved, and Nagatha is idle: give her the change ID.
+6. Approved: give Nagatha the change ID in the same turn, whatever her state; mail reaches her between her turns.
 
 ### A squash moved by a publish
 

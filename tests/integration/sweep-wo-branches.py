@@ -10,14 +10,17 @@ whose archive push fails, an open work order, one checked out in a worktree, and
 A copy with no record that only an archived landing holds (refs/archive/landing*, kept before a history rewrite) goes:
 landing's own history no longer reaches it (Orc-Moot #3996, D357).
 """
+import contextlib
 import importlib.machinery
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 G = ["git", "-c", "user.email=t@t", "-c", "user.name=t"]
@@ -159,8 +162,36 @@ def build(d):
     for wo in ("landed", "older", "rebased", "remerged", "squashed", "beyond", "retired", "noarchive", "reject",
                "norecord", "prerewrite"):
         git(repo, "branch", "-q", "-D", f"wo/A/{wo}")
-    git(repo, "worktree", "add", "-q", str(d / "busy-tree"), "wo/A/busy")
+    # Register the checked-out busy work order only after copying: Git records absolute paths.
     return origin, repo, root
+
+
+def environment(home: Path) -> dict[str, str]:
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CODETEAM_", "HERDR_", "GIT_")) and key != "SSH_AUTH_SOCK"}
+    env.update(HOME=str(home), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+               GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+    return env
+
+
+SEED = tempfile.TemporaryDirectory(prefix="sweep-branches-seed-", dir=ROOT)
+SEED_ROOT = Path(SEED.name) / "seed"
+(SEED_ROOT / "home").mkdir(parents=True)
+with patch.dict(os.environ, environment(SEED_ROOT / "home"), clear=True):
+    build(SEED_ROOT)
+    ct = load()
+
+
+@contextlib.contextmanager
+def fixture():
+    with tempfile.TemporaryDirectory(prefix="case-", dir=SEED.name) as folder:
+        root = Path(folder) / "fixture"
+        shutil.copytree(SEED_ROOT, root)
+        origin, repo, team_root = root / "origin.git", root / "repo", root / "team"
+        with patch.dict(os.environ, environment(root / "home"), clear=True):
+            git(repo, "remote", "set-url", "origin", str(origin))
+            git(repo, "worktree", "add", "-q", str(root / "busy-tree"), "wo/A/busy")
+            yield origin, repo, team_root
 
 
 GONE = {"wo/A/landed", "wo/A/older", "wo/A/rebased", "wo/A/remerged", "wo/A/squashed", "wo/A/retired",
@@ -169,10 +200,7 @@ KEPT = {"wo/A/beyond", "wo/A/noarchive", "wo/A/reject", "wo/A/open", "wo/A/busy"
 
 
 def test_wo_branches_go_by_the_landing_record_and_the_rest_stay():
-    ct = load()
-    with tempfile.TemporaryDirectory() as d:
-        d = Path(d)
-        origin, repo, root = build(d)
+    with fixture() as (origin, repo, root):
         team = {"lanes": {"A": {}}}
         before = refs(origin, "refs/heads")
         assert GONE | KEPT <= before, before

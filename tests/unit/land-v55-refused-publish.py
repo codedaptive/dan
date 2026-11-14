@@ -98,6 +98,7 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "zone_squash", lambda team, zone, cfg: "fullchange")
     monkeypatch.setattr(cl, "check_landing_approval", Mock())
     monkeypatch.setattr(cl, "landing_list", lambda *args: [])
+    monkeypatch.setattr(cl, "comment_only_squash", Mock(return_value=False))
     monkeypatch.setattr(cl, "move_zones_onto", Mock())
     monkeypatch.setattr(cl.codeteam_jj, "zit_lock", lambda *args, **kwargs: contextlib.nullcontext())
     (land / cl.POSITIONS_FILE).write_text(json.dumps({"refs": {"refs/heads/main": "E", "refs/heads/integration": "M1"}}))

@@ -1261,29 +1261,6 @@ def base_recipients(t):
     return ",".join([tier_recipient(t), *ships])
 
 
-def landing_note(t):
-    """The branch paragraph of a landing team's roles; empty for a team that does not land with codeteam-land."""
-    if not landing(t):
-        return ""
-    # SPEC v5.5 §2, §8-§10: orc is a zone, there is no promotion step, and base moves only at the publish (G8).
-    if land_v55(t):
-        return ("\n\nOn a team that lands with codeteam-land (branch flow v5.5, `docs/design/SPEC-branch-flow-v5.5.md`): "
-                f"`{t.base}` holds proven code and moves only when the landing script publishes a squash (G8); "
-                f"`{t.integration}` is where one approved squash at a time is landed and tested (G6-G7). Each zone's "
-                "work goes up as one squash, approved by Kong (G5) and landed by Nagatha; findings go back to the "
-                "zone's coordinator. A publish is the last step; `validate-run` tests the tip of "
-                f"`{t.base}` and failures are fixed forward. Only the landing script moves `{t.base}` and "
-                f"`{t.integration}`; nobody commits on them.")
-    return ("\n\nOn a team that lands with codeteam-land (branch flow v5.4, `docs/design/SPEC-branch-flow-v5.4.md`): "
-            f"`{t.base}` holds proven code and moves only at Stage 7, by fast-forward; "
-            f"`{t.integration}` is a copy of `{t.base}`, fast-forwarded right after it moves, and every work order "
-            f"tree is cut from it; `{landing_branch(t)}` holds work that has landed and is not yet proven, and moves "
-            "only at Stage 4. Kong reviews each work order before it lands (Stage 3) and sends findings back to "
-            "its zone's coordinator. Stage 7 promotes on test results only and tells only the coordinators whose "
-            "open work orders the promote reaches. Only the landing tool moves the three; nobody commits on them "
-            "directly.")
-
-
 def branch_rows(t, lane_branch="Lane branches"):
     # SPEC v5.5 §2, §5 step 3, §7 step 1: no landing branch; each zone, orc included, has its zone/<zone> bookmark.
     if landing(t) and land_v55(t):
@@ -1342,28 +1319,6 @@ LAND_ORC_BULLETS_V55 = (
     "another's unfinished work.")
 
 
-def landing_promotion_v55(t):
-    """The orchestrator's "Moving work up" under SPEC v5.5: orc is a zone like the others, and a publish is the last
-    step."""
-    L = f"codeteam-land {t.manifest}"
-    return (f"`{t.base}` moves only when the landing script publishes an approved squash; a publish is the last step. "
-            f"`{L} validate-run` tests the tip of `{t.base}` afterwards, and a failure opens a fix work order for the "
-            "zone of the squash that broke it (fix forward).\n\n"
-            "`orc` is a zone like the others: your own work, the designer's and Nagatha's (docs, rulings, specs, "
-            "shared build files). Its folder is the whole repository, and you are its coordinator.\n\n"
-            f"1. `{L} wo-cut orc <name> --paths <path> ...`, then edit and `jj commit` in that folder.\n"
-            f"2. `{L} join <name>`. Exit 3: rebased onto the moved zone; check again and join again. Exit 2: "
-            "conflicted.\n"
-            f"3. `{L} zit orc`.\n"
-            f"4. `{L} squash orc [-m <message>]` (exit 2: conflicted), then message Kong \"ready for approval\" with "
-            "the squash's change ID.\n"
-            f"5. Kong reviews it and approves it (`{L} approve <change> <commit>`); his findings come back to you.\n"
-            f"6. Nagatha lands it with `{L} land-change <change>` and `{L} land-verdict <change> pass|fail`; a "
-            "conflict or a failure comes back to you with the same change ID.\n\n"
-            "The designer cuts and joins its own request folders; the orc zone's `zit`, `squash` and the message to "
-            f"Kong are yours. Nobody commits on `{t.base}` or `{t.integration}` directly; the guard refuses it.")
-
-
 def landing_promotion(t):
     if land_v55(t):
         return landing_promotion_v55(t)
@@ -1397,21 +1352,6 @@ def landing_promotion(t):
             f"branch to `{landing_branch(t)}` by pointer, installs the hook, sets `{t.integration}` to `{t.base}`, "
             f"queues one recheck of every zone at `{landing_branch(t)}`'s tip and asks Kong for one backlog review per "
             f"zone that changed between `{t.base}` and that tip. From then on, Stages 6 and 7 take only that tip or commits after it.")
-
-
-def designer_landing(t):
-    """The designer's "Committing" section on a landing team."""
-    L = f"codeteam-land {t.manifest}"
-    # SPEC v5.5 §2: the designer's documents are orc zone work; the zone's squash is the orchestrator's (S-9).
-    if land_v55(t):
-        return (f"\n\n## Committing (spec v5.5)\n\nYour documents land in zone `orc`, the orchestrator's: "
-                f"`{L} wo-cut orc <name> --paths <docs>` makes a request folder holding only those paths. Edit and "
-                f"commit in that folder (`jj commit`), then `{L} join <name>`. The orc zone's `zit`, `squash` and "
-                f"the message to Kong are {t.orc_name()}'s. Nobody commits on `{t.base}` or `{t.integration}` "
-                "directly; the guard refuses it.\n")
-    return (f"\n\n## Committing (spec v5)\n\nYour documents land like any change: `{L} wo-cut orc <name>`, "
-            f"edit and commit in that tree, `{L} land <name>`. Nobody commits on `{t.base}` or "
-            f"`{t.integration}` directly; the guard refuses it.\n")
 
 
 def promotion_text(t):
@@ -4375,8 +4315,9 @@ def land_v55(t) -> bool:
     return (t.m.get("land") or {}).get("v55") is True
 
 
-# bin/codeteam's [land] v55 session functions (session_path_head, session_env, ensure_jj_config, land_template)
-# live in bin/land_v55/session/, one function per file (Bob, 2026-11-11, creator #382); bound here into globals.
+# bin/codeteam's [land] v55 session and role-text functions (session_path_head, session_env, ensure_jj_config,
+# land_template, landing_note, landing_promotion_v55, designer_landing) live in bin/land_v55/session/, one function
+# per file (Bob, 2026-11-11, creator #382); bound here into globals.
 _session_spec = importlib.util.spec_from_file_location("land_v55_session", TOOL_DIR / "bin" / "land_v55" / "session" / "__init__.py")
 _session = importlib.util.module_from_spec(_session_spec)
 _session_spec.loader.exec_module(_session)
@@ -4403,7 +4344,14 @@ def branch_leftovers(t, team):
         sha, ref = l.split()
         remote[ref.replace("refs/heads/", "")] = sha
     ok = lambda b: b in keep or b in checked_out or any(fnmatch.fnmatch(b, g) for g in allow)
-    extra_local = sorted(b for b in local if not ok(b))
+    # A v5.5 team's zones are jj bookmarks (zone/<zone>), moved by its landing script and never pushed to refs/heads:
+    # a refs/heads copy comes back as an untracked remote bookmark, which jj makes immutable, and the zone's next
+    # squash fails (Orc-Mortar #4164, D417). So a local one is never outside the rule here.
+    # v5.5 is read from the manifest or from the repo itself (a colocated jj repository has .jj), since a team's loop
+    # may read a manifest of record that lacks the flag (mortar's, 2026-11-13).
+    v55 = land_v55(t) or (Path(repo) / ".jj").is_dir()
+    extra_local = sorted(b for b in local if not ok(b) and not (v55 and b.startswith("zone/")))
+    # The mirror rule follows the manifest's flag alone, as the backup's own branch list does (S-23).
     if land_v55(t):
         backup = {ref.replace("refs/backup/", "", 1): sha
                   for sha, ref in (l.split() for l in lines("ls-remote", "origin", "refs/backup/*"))}

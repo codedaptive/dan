@@ -190,13 +190,27 @@ def test_write_config_writes_expected_toml_without_jj(jj, tmp_path, monkeypatch)
     monkeypatch.setattr(subprocess, "run", fail)
     monkeypatch.setattr(subprocess, "Popen", fail)
     path = tmp_path / "written.toml"
-    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid", auto_track=["zone/**", "share/*.py"]) is True
+    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid", base_bookmark="main", auto_track=["zone/**", "share/*.py"]) is True
+    assert path.read_text() == jj.config_text(user_name="Alice", user_email="alice@example.invalid", base_bookmark="main", auto_track=["zone/**", "share/*.py"])
     assert tomllib.loads(path.read_text()) == {
         "user": {"name": "Alice", "email": "alice@example.invalid"},
         "snapshot": {"auto-update-stale": True, "auto-track": 'glob:"zone/**" | glob:"share/*.py"'},
         "ui": {"editor": "sh -c 'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1'"},
+        "revset-aliases": {"immutable_heads()": 'present(trunk()) | tags() | bookmarks(exact:"main") | remote_bookmarks(exact:"main")'},
         "merge-tools": {"union": {"program": "sh", "merge-args": ["-c", 'git merge-file -p --union "$0" "$1" "$2" > "$3"', "$left", "$base", "$right", "$output"], "merge-tool-edits-conflict-markers": False}},
     }
+
+
+def test_write_config_rejects_empty_base(jj, tmp_path):
+    path = tmp_path / "written.toml"
+    with pytest.raises(ValueError, match="base bookmark"):
+        jj.write_config(path, user_name="Alice", user_email="alice@example.invalid", base_bookmark="")
+    assert not path.exists()
+
+
+def test_write_config_requires_base(jj, tmp_path):
+    with pytest.raises(TypeError, match="base_bookmark"):
+        jj.write_config(tmp_path / "written.toml", user_name="Alice", user_email="alice@example.invalid")
 
 
 def test_write_config_writes_exact_text(jj, tmp_path):
@@ -205,11 +219,12 @@ def test_write_config_writes_exact_text(jj, tmp_path):
         '[user]\nname = "Alice"\nemail = "alice@example.invalid"\n\n'
         '[snapshot]\nauto-update-stale = true\n\n'
         '[ui]\neditor = "sh -c \'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1\'"\n\n'
+        '[revset-aliases]\n"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\\"main\\") | remote_bookmarks(exact:\\"main\\")"\n\n'
         '[merge-tools.union]\nprogram = "sh"\n'
         'merge-args = ["-c", \'git merge-file -p --union "$0" "$1" "$2" > "$3"\', "$left", "$base", "$right", "$output"]\n'
         'merge-tool-edits-conflict-markers = false\n'
     )
-    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid") is True
+    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid", base_bookmark="main") is True
     assert path.read_text() == expected
 
 
@@ -219,13 +234,14 @@ def test_write_config_new_text_is_idempotent(jj, tmp_path):
         '[user]\nname = "Alice"\nemail = "alice@example.invalid"\n\n'
         '[snapshot]\nauto-update-stale = true\n\n'
         '[ui]\neditor = "sh -c \'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1\'"\n\n'
+        '[revset-aliases]\n"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\\"main\\") | remote_bookmarks(exact:\\"main\\")"\n\n'
         '[merge-tools.union]\nprogram = "sh"\n'
         'merge-args = ["-c", \'git merge-file -p --union "$0" "$1" "$2" > "$3"\', "$left", "$base", "$right", "$output"]\n'
         'merge-tool-edits-conflict-markers = false\n'
     )
-    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid") is True
+    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid", base_bookmark="main") is True
     assert path.read_text() == expected
-    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid") is False
+    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid", base_bookmark="main") is False
     assert path.read_text() == expected
 
 
@@ -242,36 +258,37 @@ def test_write_config_rewrites_old_text_once(jj, tmp_path):
         '[user]\nname = "Alice"\nemail = "alice@example.invalid"\n\n'
         '[snapshot]\nauto-update-stale = true\n\n'
         '[ui]\neditor = "sh -c \'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1\'"\n\n'
+        '[revset-aliases]\n"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\\"main\\") | remote_bookmarks(exact:\\"main\\")"\n\n'
         '[merge-tools.union]\nprogram = "sh"\n'
         'merge-args = ["-c", \'git merge-file -p --union "$0" "$1" "$2" > "$3"\', "$left", "$base", "$right", "$output"]\n'
         'merge-tool-edits-conflict-markers = false\n'
     )
     path.write_text(old_text)
-    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid") is True
+    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid", base_bookmark="main") is True
     assert path.read_text() == expected
-    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid") is False
+    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid", base_bookmark="main") is False
     assert path.read_text() == expected
 
 
 def test_write_config_empty_auto_track_and_idempotence(jj, tmp_path):
     path = tmp_path / "written.toml"
-    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid") is True
+    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid", base_bookmark="main") is True
     first = path.read_text()
     assert tomllib.loads(first)["snapshot"] == {"auto-update-stale": True}
-    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid") is False
+    assert jj.write_config(path, user_name="Alice", user_email="alice@example.invalid", base_bookmark="main") is False
     assert path.read_text() == first
 
 
 def test_write_config_rewrites_changed_email(jj, tmp_path):
     path = tmp_path / "written.toml"
-    assert jj.write_config(path, user_name="Alice", user_email="old@example.invalid") is True
-    assert jj.write_config(path, user_name="Alice", user_email="new@example.invalid") is True
+    assert jj.write_config(path, user_name="Alice", user_email="old@example.invalid", base_bookmark="main") is True
+    assert jj.write_config(path, user_name="Alice", user_email="new@example.invalid", base_bookmark="main") is True
     assert tomllib.loads(path.read_text())["user"] == {"name": "Alice", "email": "new@example.invalid"}
 
 
 def test_write_config_escapes_name_and_globs(jj, tmp_path):
     path = tmp_path / "written.toml"
-    assert jj.write_config(path, user_name='Bo "B" \\x', user_email="b@example.invalid", auto_track=['a"b', "it's/**", r"c\d"]) is True
+    assert jj.write_config(path, user_name='Bo "B" \\x', user_email="b@example.invalid", base_bookmark="main", auto_track=['a"b', "it's/**", r"c\d"]) is True
     parsed = tomllib.loads(path.read_text())
     assert parsed["user"] == {"name": 'Bo "B" \\x', "email": "b@example.invalid"}
     assert parsed["snapshot"] == {"auto-update-stale": True, "auto-track": 'glob:"a\\"b" | glob:"it\'s/**" | glob:"c\\\\d"'}

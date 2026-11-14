@@ -1,40 +1,128 @@
 #!/opt/homebrew/bin/python3 -u
-"""install-hook makes append-only logs merge by union in every worktree (2026-11-08). A throwaway repo."""
-import os, subprocess, sys, tempfile
+"""codeteam-land's installed union policy works with Git in independent worktrees."""
+import contextlib
+import importlib.machinery
+import importlib.util
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
-LAND = str(Path(__file__).resolve().parents[2] / "bin" / "codeteam-land")
-W = Path(tempfile.mkdtemp(prefix="land-union-")); R = W / "repo"; R.mkdir()
-def sh(c, cwd=R): return subprocess.run(c, shell=True, cwd=cwd, capture_output=True, text=True)
-sh("git init -q -b main && printf 'a\\n' > DECISIONS.md && git add -A && git -c user.email=t@t -c user.name=t commit -qm i && git branch integration")
-(W / "team.toml").write_text(f'repo = "{R}"\nintegration = "integration"\nworktree_root = "{W / "team"}"\n[[lanes]]\nname = "A"\npath = "A"\n[land]\ncheck = ""\n')
-subprocess.run([LAND, str(W / "team.toml"), "install-hook"], capture_output=True, env={k: v for k, v in os.environ.items() if not k.startswith("CODETEAM_")})
-sh(f"git worktree add -q -b x {W / 'x'} main")
-sh("echo b >> DECISIONS.md && git -c user.email=t@t -c user.name=t commit -qam b", cwd=W / "x")
-sh("git checkout -q -b y && echo c >> DECISIONS.md && git -c user.email=t@t -c user.name=t commit -qam c")
-r = sh("git -c user.email=t@t -c user.name=t merge -q --no-edit x")
-ok = r.returncode == 0 and (R / "DECISIONS.md").read_text().split() == ["a", "c", "b"]
-print(("  PASS " if ok else "  FAIL ") + "two entries added at the end in two worktrees merge without a clash", "" if ok else r.stdout + r.stderr)
-attrs = (R / ".git" / "info" / "attributes")
-attrs.write_text(attrs.read_text().replace("CHANGELOG.md merge=union\n", "CHANGELOG.md merge=union\nRULINGS.md merge=union\n", 1))
-subprocess.run([LAND, str(W / "team.toml"), "install-hook"], capture_output=True, env={k: v for k, v in os.environ.items() if not k.startswith("CODETEAM_")})
-r2 = sh("git check-attr merge -- docs/RULINGS.md docs/CHANGELOG.md").stdout
-ok2 = "RULINGS.md: merge: unspecified" in r2 and "CHANGELOG.md: merge: union" in r2 and attrs.read_text().count("merge=union") == 3
-print(("  PASS " if ok2 else "  FAIL ") + "install-hook rewrites an old list: RULINGS.md comes off (R-21)", "" if ok2 else r2 + attrs.read_text())
-# A product that sets its own changelog merge policy keeps it (Orc-Moot #3998, D358): moot's R-244 unions its feature
-# logs only, and codeteam's CHANGELOG.md and *_CHANGELOG.md lines in info/attributes overrode the rest.
-R3 = W / "repo3"; R3.mkdir()
-(R3 / ".gitattributes").write_text("**/docs/CHANGELOG.md merge=union\n*.png binary\n")
-c = sh("git init -q -b main && git add -A && git -c user.email=t@t -c user.name=t commit -qm i && git branch integration",
-       cwd=R3)
-assert c.returncode == 0, c.stdout + c.stderr
-(W / "team3.toml").write_text((W / "team.toml").read_text().replace(str(R), str(R3)).replace(str(W / "team"), str(W / "team3")))
-subprocess.run([LAND, str(W / "team3.toml"), "install-hook"], capture_output=True, env={k: v for k, v in os.environ.items() if not k.startswith("CODETEAM_")})
-r3 = sh("git check-attr merge -- CHANGELOG.md docs/reference/X_SPEC_CHANGELOG.md docs/CHANGELOG.md DECISIONS.md", cwd=R3).stdout
-want = ["CHANGELOG.md: merge: unspecified", "docs/reference/X_SPEC_CHANGELOG.md: merge: unspecified",
-        "docs/CHANGELOG.md: merge: union", "DECISIONS.md: merge: union"]
-attrs3 = R3 / ".git" / "info" / "attributes"
-ok3 = r3.splitlines() == want and attrs3.exists() and "CHANGELOG" not in attrs3.read_text()
-print(("  PASS " if ok3 else "  FAIL ") + "a product's own changelog merge policy stands; codeteam unions DECISIONS.md only",
-      "" if ok3 else r3 + (attrs3.read_text() if attrs3.exists() else "(no info/attributes)"))
-ok = ok and ok2 and ok3
-print("all passed" if ok else "failed"); sys.exit(0 if ok else 1)
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+SEED = tempfile.TemporaryDirectory(prefix="land-union-seed-", dir=ROOT)
+SEED_REPO = Path(SEED.name) / "repo"
+
+
+def environment(home: Path) -> dict[str, str]:
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
+    env.update(HOME=str(home), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+               GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
+               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t",
+               CODETEAM_QUEUE_DIR=str(home.parent / "build-queue"))
+    return env
+
+
+def git(repo: Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True)
+
+
+def build_seed(repo: Path) -> None:
+    repo.mkdir()
+    with patch.dict(os.environ, environment(Path(SEED.name) / "seed-home"), clear=True):
+        git(repo, "init", "-q", "-b", "main")
+        (repo / "DECISIONS.md").write_text("a\n")
+        git(repo, "add", "DECISIONS.md")
+        git(repo, "commit", "-qm", "initial")
+        git(repo, "branch", "integration")
+
+
+# Copy history before install-hook writes an absolute hook path or a worktree exists.
+build_seed(SEED_REPO)
+loader = importlib.machinery.SourceFileLoader("cl_union_logs", str(ROOT / "bin" / "codeteam-land"))
+spec = importlib.util.spec_from_loader(loader.name, loader)
+cl = importlib.util.module_from_spec(spec)
+sys.modules[loader.name] = cl
+with patch.dict(os.environ, environment(Path(SEED.name) / "load-home"), clear=True):
+    loader.exec_module(cl)
+
+
+@contextlib.contextmanager
+def fixture():
+    with tempfile.TemporaryDirectory(prefix="case-", dir=SEED.name) as tmp:
+        root = Path(tmp)
+        repo = root / "repo"
+        shutil.copytree(SEED_REPO, repo)
+        home = root / "home"
+        home.mkdir()
+        manifest = root / "team.toml"
+        manifest.write_text(f'repo = "{repo}"\nintegration = "integration"\n'
+                            f'worktree_root = "{root / "team"}"\n'
+                            '[[lanes]]\nname = "A"\npath = "A"\n[land]\ncheck = ""\n')
+        with patch.dict(os.environ, environment(home), clear=True):
+            yield SimpleNamespace(root=root, repo=repo, manifest=manifest)
+
+
+def install_hook(case: SimpleNamespace) -> None:
+    # Keep the command parser, Team, hook generator and actual Git configuration together.
+    assert cl.main([str(case.manifest), "install-hook"]) is None
+
+
+def test_installed_union_policy_merges_entries_from_two_git_worktrees():
+    with fixture() as case:
+        install_hook(case)
+        other = case.root / "x"
+        git(case.repo, "worktree", "add", "-q", "-b", "x", str(other), "main")
+        with (other / "DECISIONS.md").open("a") as log:
+            log.write("b\n")
+        git(other, "commit", "-qam", "b")
+        git(case.repo, "checkout", "-q", "-b", "y")
+        with (case.repo / "DECISIONS.md").open("a") as log:
+            log.write("c\n")
+        git(case.repo, "commit", "-qam", "c")
+        merged = git(case.repo, "merge", "-q", "--no-edit", "x")
+        assert merged.returncode == 0
+        assert (case.repo / "DECISIONS.md").read_text().split() == ["a", "c", "b"]
+
+
+def test_reinstall_removes_old_rulings_union_policy_from_git_attributes():
+    with fixture() as case:
+        install_hook(case)
+        attrs = case.repo / ".git" / "info" / "attributes"
+        attrs.write_text(attrs.read_text().replace("CHANGELOG.md merge=union\n",
+                                                  "CHANGELOG.md merge=union\nRULINGS.md merge=union\n", 1))
+        install_hook(case)
+        result = git(case.repo, "check-attr", "merge", "--", "docs/RULINGS.md", "docs/CHANGELOG.md").stdout
+        assert "RULINGS.md: merge: unspecified" in result
+        assert "CHANGELOG.md: merge: union" in result
+        assert attrs.read_text().count("merge=union") == 3
+
+
+def test_install_keeps_product_changelog_policy_and_unions_decisions_in_git():
+    # Orc-Moot #3998 / D358: product policy must not be overridden in info/attributes.
+    with fixture() as case:
+        (case.repo / ".gitattributes").write_text("**/docs/CHANGELOG.md merge=union\n*.png binary\n")
+        git(case.repo, "add", ".gitattributes")
+        git(case.repo, "commit", "-qm", "product policy")
+        install_hook(case)
+        result = git(case.repo, "check-attr", "merge", "--", "CHANGELOG.md",
+                     "docs/reference/X_SPEC_CHANGELOG.md", "docs/CHANGELOG.md", "DECISIONS.md").stdout
+        assert result.splitlines() == [
+            "CHANGELOG.md: merge: unspecified",
+            "docs/reference/X_SPEC_CHANGELOG.md: merge: unspecified",
+            "docs/CHANGELOG.md: merge: union",
+            "DECISIONS.md: merge: union",
+        ]
+        attrs = case.repo / ".git" / "info" / "attributes"
+        assert attrs.exists()
+        assert "CHANGELOG" not in attrs.read_text()
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

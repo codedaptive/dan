@@ -7,6 +7,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -32,16 +33,9 @@ def git(repo, *args):
                           cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
 
 
-@contextlib.contextmanager
-def fixture(v55="true", extra_manifest=""):
-    with tempfile.TemporaryDirectory(prefix="land-v55-") as tmp:
-        root = Path(tmp)
-        repo = root / "repo"
-        repo.mkdir()
-        manifest = root / "sample.toml"
-        switch = "" if v55 is None else f"v55 = {v55}\n"
-        manifest.write_text(f'repo = "{repo}"\nworktree_root = "{root / "team"}"\n'
-                            f'{extra_manifest}[land]\norchestrator = "Skippy"\n{switch}')
+def build_seed(repo: Path) -> tuple[str, str]:
+    repo.mkdir()
+    with patch.dict(os.environ, {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}):
         git(repo, "init", "-q", "-b", "main")
         git(repo, "commit", "-q", "--allow-empty", "-m", "first")
         first = git(repo, "rev-parse", "HEAD")
@@ -49,13 +43,33 @@ def fixture(v55="true", extra_manifest=""):
         second = git(repo, "rev-parse", "HEAD")
         git(repo, "branch", "integration")
         git(repo, "branch", "landing")
-        with patch.dict(os.environ, {"CODETEAM_QUEUE_DIR": str(root / "build-queue")}):
+    return first, second
+
+
+# Position tests copy the same two-commit history, never another test's moved refs.
+SEED = tempfile.TemporaryDirectory(prefix="land-v55-guard-seed-", dir=ROOT)
+SEED_REPO = Path(SEED.name) / "repo"
+FIRST, SECOND = build_seed(SEED_REPO)
+
+
+@contextlib.contextmanager
+def fixture(v55="true", extra_manifest=""):
+    with tempfile.TemporaryDirectory(prefix="case-", dir=SEED.name) as tmp:
+        root = Path(tmp)
+        repo = root / "repo"
+        shutil.copytree(SEED_REPO, repo)
+        manifest = root / "sample.toml"
+        switch = "" if v55 is None else f"v55 = {v55}\n"
+        manifest.write_text(f'repo = "{repo}"\nworktree_root = "{root / "team"}"\n'
+                            f'{extra_manifest}[land]\norchestrator = "Skippy"\n{switch}')
+        with patch.dict(os.environ, {"CODETEAM_QUEUE_DIR": str(root / "build-queue"),
+                                     "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}):
             team = cl.Team(manifest)
             team.notify = Mock()
             (team.dir / "queue" / "001-w.json").write_text(
                 json.dumps({"wo": "w", "wos": ["w"], "review": "land"}))
             with patch.object(cl, "prune_queue"), patch.object(cl, "spawn"):
-                yield team, first, second
+                yield team, FIRST, SECOND
 
 
 def write_positions(team, refs):

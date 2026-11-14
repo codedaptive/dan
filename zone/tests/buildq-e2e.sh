@@ -247,12 +247,28 @@ fi
 
 # 6. A gate holds the job running for the env sample; release it before waiting for done and comparing the env,
 #    including the session zone-tool was given (ENVLIST sets CODETEAM_SESSION=s-e2e).
-#    Allow up to 120 s each for the running state and completion, to accommodate heavy load.
+#    The submit runs in the background with case 1's 120 s runner start wait, and has 120 s to return, so a submitter
+#    running the job itself (no runner came alive) cannot keep the test from releasing the gate. Then up to 120 s for
+#    the running state and 120 s for completion. The job's own loop exits 3 after 360 s: the test releases the gate at
+#    the latest about 240 s after the submit starts (120 s for the submit, then 120 s for the running state) and gives
+#    up at the latest about 360 s after it (a bound is checked between tries, so a slow try overruns it by that try),
+#    so the deadline ends only a job nothing will release.
 #    This case is in the integration group because it cannot pass on a busy machine (D281).
 #    Run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/buildq-e2e.sh.
 if [ "${CODETEAM_TEST_GROUP:-unit}" = integration ]; then
-t6="$(ztool job submit --class dev --key e2e-six -- sh -c "while [ ! -e '$tmp/gate6' ]; do sleep 0.05; done; echo six")"
-if ! within 120 in_state "$t6" running; then
+( ENVLIST="$startwait" EXEC=exec ztool job submit --class dev --key e2e-six -- sh -c "end=\$(( \$(date +%s) + 360 )); while [ ! -e '$tmp/gate6' ]; do [ \$(date +%s) -ge \$end ] && exit 3; sleep 0.05; done; echo six" ) > "$tmp/e6.out" 2> "$tmp/e6.err" &
+sub6=$!
+if ! within 120 exited "$sub6"; then
+  touch "$tmp/gate6"
+  kill "$sub6" 2>/dev/null
+  wait "$sub6" 2>/dev/null
+  f6="$(grep -lF 'e2e-six' "$tmp"/run/queue/*.json 2>/dev/null | head -1)"
+  if [ -n "$f6" ]; then state6="$(jf "$(basename "$f6" .json)")"; else state6="no job file"; fi
+  bad "6 a run job the real runner starts keeps its env while running and once done, the same env both times" "the submit did not return within 120 s; the runner never came alive and the submitter is running the job itself (job state [$state6], stderr [$(cat "$tmp/e6.err")])"
+elif wait "$sub6"; t6="$(cat "$tmp/e6.out")"; [ -z "$t6" ] || [ ! -f "$tmp/run/queue/$t6.json" ]; then
+  bad "6 a run job the real runner starts keeps its env while running and once done, the same env both times" "the submit returned no valid ticket with a job file (output [$t6], stderr [$(cat "$tmp/e6.err")])"
+  touch "$tmp/gate6"
+elif ! within 120 in_state "$t6" running; then
   bad "6 a run job the real runner starts keeps its env while running and once done, the same env both times" "the job never reached running within 120 s (state [$(jf "$t6")])"
   touch "$tmp/gate6"
 else

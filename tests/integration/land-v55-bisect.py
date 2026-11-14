@@ -1,9 +1,12 @@
-"""Validation bisects published squashes without moving the base."""
+"""Core validation joins actual land_v55 bisect and finding routing without moving the base."""
 import importlib.machinery
 import importlib.util
 import json
+import os
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
@@ -11,10 +14,25 @@ from unittest.mock import Mock, call, patch
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
+SEED = tempfile.TemporaryDirectory(prefix="land-v55-bisect-seed-", dir=ROOT)
+SEED_REPO = Path(SEED.name) / "repo"
+# No real jj operation is needed: the asserted interface is core validation to land_v55.
+(SEED_REPO / ".jj").mkdir(parents=True)
+
+
+def environment(home: Path) -> dict[str, str]:
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
+    env.update(HOME=str(home), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+               CODETEAM_QUEUE_DIR=str(home.parent / "build-queue"))
+    return env
+
+
 loader = importlib.machinery.SourceFileLoader("cl_v55_bisect", str(ROOT / "bin" / "codeteam-land"))
 spec = importlib.util.spec_from_loader(loader.name, loader)
 cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
+sys.modules[loader.name] = cl
+with patch.dict(os.environ, environment(Path(SEED.name) / "load-home"), clear=True):
     loader.exec_module(cl)
 import codeteam_jj as jj
 
@@ -26,37 +44,42 @@ TIER = {"host": "h", "path": "p", "suite": "s"}
 
 
 @pytest.fixture
-def validation(tmp_path, monkeypatch):
-    repo = tmp_path / "repo"
-    (repo / ".jj").mkdir(parents=True)
-    manifest = tmp_path / "team.toml"
-    manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path / "team"}"\n'
-                        '[land]\nv55 = true\n'
-                        '[[lanes]]\nname = "app"\npath = "app"\n'
-                        '[[lanes]]\nname = "web"\npath = "web"\n')
-    team = cl.Team(manifest)
-    team.notify = Mock()
-    jj_calls = []
-    monkeypatch.setattr(jj, "subprocess", SimpleNamespace(
-        run=Mock(side_effect=lambda *args, **kwargs: jj_calls.append((args, kwargs))),
-        DEVNULL=subprocess.DEVNULL))
-    git = Mock()
-    monkeypatch.setattr(cl, "git", git)
-    monkeypatch.setattr(cl, "ssh", lambda *args, **kwargs: SimpleNamespace(returncode=1, stdout="", stderr=""))
-    commits, results = [], {}
+def validation(monkeypatch):
+    with tempfile.TemporaryDirectory(prefix="case-", dir=SEED.name) as tmp:
+        root = Path(tmp)
+        repo = root / "repo"
+        shutil.copytree(SEED_REPO, repo)
+        home = root / "home"
+        home.mkdir()
+        manifest = root / "team.toml"
+        manifest.write_text(f'repo = "{repo}"\nworktree_root = "{root / "team"}"\n'
+                            '[land]\nv55 = true\n'
+                            '[[lanes]]\nname = "app"\npath = "app"\n'
+                            '[[lanes]]\nname = "web"\npath = "web"\n')
+        with patch.dict(os.environ, environment(home), clear=True):
+            team = cl.Team(manifest)
+            team.notify = Mock()
+            jj_calls = []
+            monkeypatch.setattr(jj, "subprocess", SimpleNamespace(
+                run=Mock(side_effect=lambda *args, **kwargs: jj_calls.append((args, kwargs))),
+                DEVNULL=subprocess.DEVNULL))
+            git = Mock()
+            monkeypatch.setattr(cl, "git", git)
+            monkeypatch.setattr(cl, "ssh", lambda *args, **kwargs: SimpleNamespace(returncode=1, stdout="", stderr=""))
+            commits, results = [], {}
 
-    def check(team, tier, commit, stage, disk):
-        assert tier == TIER
-        assert stage == "validation"
-        assert disk is cl.disk_check
-        commits.append(commit)
-        result, names = results[commit].pop(0)
-        return {"hash": commit, "result": result, "tail": f"FAILED ZONES: {names}",
-                "seconds": 1, "time": "t"}
+            def check(team, tier, commit, stage, disk):
+                assert tier == TIER
+                assert stage == "validation"
+                assert disk is cl.disk_check
+                commits.append(commit)
+                result, names = results[commit].pop(0)
+                return {"hash": commit, "result": result, "tail": f"FAILED ZONES: {names}",
+                        "seconds": 1, "time": "t"}
 
-    monkeypatch.setattr(cl, "check_at", check)
-    return SimpleNamespace(team=team, manifest=manifest, commits=commits, results=results,
-                           jj_calls=jj_calls, git=git)
+            monkeypatch.setattr(cl, "check_at", check)
+            yield SimpleNamespace(team=team, manifest=manifest, commits=commits, results=results,
+                                  jj_calls=jj_calls, git=git)
 
 
 def published(ctx, rows):
