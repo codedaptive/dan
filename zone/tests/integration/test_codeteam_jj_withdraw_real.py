@@ -1,7 +1,7 @@
 """codeteam_jj.withdraw against real jj and Git.
 
 These drive the real jj binary in the validation file's sandbox (a real colocated repo, a bare remote and sparse
-workspaces), which makes them zone integration tests (rule 11; Bob via Orc #2342, #2370), not unit tests. The
+workspaces), which makes them zone integration tests (rule 11), not unit tests. The
 sandbox, its fixtures and _record are loaded from zone/tests/validation/test_codeteam_jj_real.py, not copied; only
 the helpers are taken from it, so its own tests are not collected here.
 """

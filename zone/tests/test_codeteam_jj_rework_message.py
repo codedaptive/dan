@@ -1,7 +1,7 @@
 """Rework message tests: unit tests of share/codeteam_jj.py.
 
-A fake runner and a fake lock stand in for real jj and flock; under Orc #2370
-the tmp_path and settings.toml fixture does not make them integration tests.
+A fake runner and a fake lock stand in for real jj and flock; the tmp_path and
+settings.toml fixture does not make them integration tests.
 """
 
 import importlib.machinery
