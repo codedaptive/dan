@@ -158,3 +158,38 @@ def test_kong_writes_no_changelog_entry_in_a_lab_and_keeps_the_step_elsewhere(co
     assert "2. A lab has no promotion, so no document stamp places a changelog entry: write none" in lab
     assert "changelog/<wo>.md" not in lab
     assert "2. When done with a work order, write its changelog entry to `ledgers/Kong/changelog/<wo>.md`" in std
+
+
+def common_team(*, lab):
+    """team(lab=) with what common_values reads besides the landing text."""
+    t = team(lab=lab)
+    vars(t).update(product="Example", title="Example", exchange="exchange", general="general", repo=Path("repo"),
+                   int_wt=lambda: Path("int"), ex_wt=lambda: Path("ex"), builder="Nagatha",
+                   spec_authors=lambda: ["Orc"], designers=lambda: [], assistant_channel=lambda name: f"ch-{name}",
+                   rulings=Path("rulings"), home=Path("home"), target="main", guard_per="land", backup=False)
+    return t
+
+
+# The values render_roles adds per role; none of them is landing text.
+ROLE_KEYS = {"lane": "alpha", "coord": "Coord-alpha", "name": "Kong", "job": "", "cwd": "work", "walls": "files",
+             "guide": "guide", "ledger": "ledger", "channel": "channel", "lane_channel": "alpha"}
+
+
+@pytest.mark.parametrize(("lab", "expected"), [
+    (True, {"zone-land.md": ("cut from `main`, the lab's one branch", "Those are already on `main`"),
+            "assistants/kong-land.md": ("not already on `main`", "does not expire when `main` moves"),
+            "assistants/nagatha-land.md": ("A lab has no promotion", "no document stamp runs")}),
+    (False, {"zone-land.md": ("merges `integration` (proven code only) into the tree as B", "Stage 7 promotes to `main`"),
+             "assistants/kong-land.md": ("does not expire when `landing` or `integration` moves.",),
+             "assistants/nagatha-land.md": ("Promotion is Stage 7 and the tool's",)}),
+])
+def test_common_values_carries_the_landing_branch_text(codeteam, lab, expected):
+    """render_roles renders every role from common_values, so the lane, Kong and Nagatha branch text must reach a
+    role through it: without `**land_role_values(t)` there the placeholders stay (Orc-Codeteam-jj #4304, their Kong
+    at merge 19: nothing covered that line)."""
+    values = codeteam.common_values(common_team(lab=lab))
+    for template, sentences in expected.items():
+        text = codeteam.render((ROOT / "roles" / template).read_text(), {**values, **ROLE_KEYS})
+        assert "{{" not in text, template
+        for sentence in sentences:
+            assert sentence in text, (template, sentence)
