@@ -58,6 +58,15 @@ def test_missing_field_dies(unit, field, capsys):
     assert "--" + field in capsys.readouterr().err
 
 
+def test_unknown_zone_dies_and_files_nothing(unit, capsys):
+    unit.args.zone = "nowhere"
+    with pytest.raises(SystemExit):
+        cl.cmd_finding(unit.team, unit.args)
+    assert "unknown zone nowhere" in capsys.readouterr().err
+    assert unit.items == []
+    unit.team.notify.assert_not_called()
+
+
 def test_record_and_sequential_ids(unit):
     cl.cmd_finding(unit.team, unit.args)
     cl.cmd_finding(unit.team, unit.args)

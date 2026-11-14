@@ -49,7 +49,9 @@ Review after publish (§9 step 6, R-36). A publish closes the open findings its 
 (owners) to read the change (ask_review); nothing waits for them. Under [land] v55 finding, findings, reviewed and
 layers --change name a published change by its ID or a unique prefix (published_change): change_finding files a
 finding on it and sends the fix to the zone's coordinator for the zone's next squash, change_reviewed records a
-review in REVIEWED_FILE, and change_layer_changes lists the layer violations the change added.
+review in REVIEWED_FILE, and change_layer_changes lists the layer violations the change added. The findings command's
+listing helpers (findings_key, filtered_findings, print_findings, finding_line) serve v5.4 and v5.5 alike: bind runs
+for every team, and findings_key resolves a published change only under [land] v55.
 
 Bisect (§10.4). When the base's tip fails validation with tests no open finding holds and squashes published since
 the last pass went untested, bisect_blame searches them with validation runs logged to BISECT_FILE and names the zone
@@ -78,6 +80,8 @@ FILES = (
     # review after publish (§9 step 6)
     "published_change", "record_fixes", "close_fixes", "ask_review", "change_finding", "change_reviewed",
     "change_layer_changes",
+    # findings listing (v5.4 and v5.5)
+    "findings_key", "filtered_findings", "print_findings", "finding_line",
     # guarded positions (S-1)
     "v55_refs", "current_positions", "recorded_positions", "record_positions", "positions_hold",
     "cmd_accept_positions",
