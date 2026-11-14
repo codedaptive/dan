@@ -1,15 +1,27 @@
-// agents: the cursor session's subagents, or every visible session's with allAgents (render._agents). Each row:
-// state glyph, number and description indented by depth, a swimlane from start to last write on one time axis,
-// elapsed m:ss and badges. Expanded adds type, tokens and time since the last write. Empty with no agents.
+// agents: the cursor session's subagents, or every visible session's with allAgents (render._agents). Each row is
+// one grid cell each (panels.css): state glyph, number and description indented by depth, a swimlane from start
+// to last write on one time axis, elapsed m:ss, one tags cell holding every badge (empty with none) and, with all
+// agents, the owning session. The section carries has-tags when a shown agent has a badge, so the tags track has
+// a width only then, and all with all agents for the owner track. Expanded adds type, tokens and time since the
+// last write. Empty with no agents.
 import { fmt } from "./fmt.js";
 import { h } from "./h.js";
 
+// An agent's badges as [text, colour words], in row order.
 function badges(a, now) {
   const f = a.flags || {};
   const last = fmt.num(a.last_write);
-  return (f.stalled ? " " + h.span(`stalled ${last === null ? "?" : fmt.dur(now - last)}`, "salmon chipped") : "")
-    + (f.waiting_on_finished_child ? " " + h.span("waits on finished child", "salmon chipped") : "")
-    + (f.orphan ? " " + h.span("orphan", "amber chipped") : "");
+  return [
+    f.stalled && [`stalled ${last === null ? "?" : fmt.dur(now - last)}`, "salmon chipped"],
+    f.waiting_on_finished_child && ["waits on finished child", "salmon chipped"],
+    f.orphan && ["orphan", "amber chipped"],
+  ].filter(Boolean);
+}
+
+// The one tags cell: every badge, cut by its track, with all their text on hover.
+function tags(list) {
+  const title = list.length ? ` title="${h.esc(list.map(([text]) => text).join(" · "))}"` : "";
+  return `<span class="tags"${title}>${list.map(([text, words]) => h.span(text, words)).join(" ")}</span>`;
 }
 
 function lane(a, t0, now, colour, flow) {
@@ -32,7 +44,7 @@ function agentRow(s, a, i, t0, now, all, motion) {
   const elapsed = end !== null && start !== null ? fmt.timer(end - start) : "?";
   return h.row(h.span(glyph, colour) + " " + h.cut(`${indent}${i}: ${a.description || a.type || "?"}`, "", "label")
     + lane(a, t0, now, colour, motion && glyph === "●") + `<span class="num c-dim">${h.esc(elapsed)}</span>`
-    + badges(a, now) + (all ? " " + h.cut(s.name || "?", "dim", "owner") : ""), "arow");
+    + tags(badges(a, now)) + (all ? h.cut(s.name || "?", "dim", "owner") : ""), "arow");
 }
 
 export function agents(vis, now, cursor, all, expanded, motion) {
@@ -51,5 +63,6 @@ export function agents(vis, now, cursor, all, expanded, motion) {
       + `${last === null ? "?" : fmt.dur(now - last)} ago`, "dim"), "detail") : "";
     return agentRow(s, a, i + 1, t0, now, all, motion) + more;
   });
-  return `<section class="agents" data-panel="agents">${h.row(head + '<span class="c-faint push">⏎ expand</span>', "ahead")}${rows.join("")}</section>`;
+  const extra = (pairs.some(([, a]) => badges(a, now).length) ? " has-tags" : "") + (all ? " all" : "");
+  return `<section class="agents${extra}" data-panel="agents">${h.row(head + '<span class="c-faint push">⏎ expand</span>', "ahead")}${rows.join("")}</section>`;
 }
