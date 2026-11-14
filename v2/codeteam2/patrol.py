@@ -137,13 +137,15 @@ def running_lands(manifest):
     return landing_work_orders(listing, manifest)
 
 
-def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_min=STALL_MIN, landing=frozenset()):
+def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_min=STALL_MIN, landing=frozenset(),
+                        lab=False):
     """Branch flow v5 (Bob, 2026-11-09: forge sat all day with eventlog's rework untouched since 07:30, its coordinator
     asleep and the orchestrator idle, and nothing said so). One line per open work order that holds work (a commit of
     its own), is not queued for landing, is not held on purpose (`codeteam-land wo-hold`, moot #3921), has not changed
     for stall_min minutes, and whose zone's coordinator is asleep, or idle idle_min minutes, with no mail waiting. The
     line carries no changing number, so it is new once. A work order sent back by a landing conflict waits for the next
-    promote and is not stalled before it (D363). A work order a live land names (`landing`, from running_lands) is not
+    promote and is not stalled before it (D363), except in a lab, which never promotes: there the landing tool tells it
+    to merge the base at once, so it is judged as any other (D468). A work order a live land names (`landing`, from running_lands) is not
     stalled: Stage 2 changes nothing in its tree for the whole run (Orc-Moot #4070, D387)."""
     import json
     import subprocess
@@ -186,7 +188,7 @@ def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_m
             bounced = Path(land_dir, "wo", f"{wo}.bounce.txt").stat().st_mtime
         except OSError:
             bounced = 0.0
-        if bounced >= max(times):
+        if bounced >= max(times) and not lab:
             if promoted is None:
                 promoted = last_promote(land_dir)
             if promoted < bounced:
@@ -228,7 +230,7 @@ def findings(team, status, st, store, now=None):
     try:
         if (t.root / "land" / "wo").is_dir():
             flags += stalled_work_orders(t.root / "land", status, st, pending, now, idle_min,
-                                         landing=running_lands(team.manifest))
+                                         landing=running_lands(team.manifest), lab=bool(getattr(t, "lab", False)))
     except Exception:      # a patrol never fails on one check
         pass
     try:

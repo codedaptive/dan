@@ -333,6 +333,54 @@ def test_a2_conflict_names_landed_work_orders_and_keeps_tree():
         assert (team.dir / "wo" / "w.bounce.txt").read_text() == "A/value\n"
 
 
+
+def lab_team_at(root):
+    """A lab that lands (mode = "lab"): its integration and landing are its base (D466, D468)."""
+    manifest = root / "lab.toml"
+    manifest.write_text(f'mode = "lab"\nrepo = "{root / "repo"}"\nworktree_root = "{root / "team"}"\n'
+                        'guard = "Kong"\n[[lanes]]\nname = "A"\npath = "A"\n[[lanes]]\nname = "B"\npath = "B"\n'
+                        '[land]\norchestrator = "Skippy"\n')
+    team = cl.Team(manifest)
+    team.notify = Mock()
+    return team
+
+
+def test_a2_a_lab_conflict_merges_the_base_at_once():
+    """D468: a lab never promotes, so its lead is told to merge main now, not to wait for a promotion."""
+    with tempfile.TemporaryDirectory() as tmp:
+        team = lab_team_at(Path(tmp)); rec = work(team); p = review(team)
+        assert team.lab and team.integration == team.landing == "main"
+        e = json.loads(p.read_text()); e["review"] = "land"; p.write_text(json.dumps(e))
+        (team.dir / "landed.log").write_text(json.dumps({"hash": "X", "wos": ["older"], "range": "B..X"}) + "\n")
+        with patch.object(cl, "integration_holders", return_value=[]), patch.object(cl, "out", side_effect=lambda repo, *a: "L" if a[0] == "rev-parse" else "A/value"), \
+                patch.object(cl, "git", return_value=SimpleNamespace(returncode=0, stdout="", stderr="")), \
+                patch.object(cl, "intervening_landings", return_value=[("older", ["A/value"])]), \
+                patch.object(cl, "merge_landing_member", return_value=(None, ["A/value"])):
+            assert cl.land_entry(team, p) == 2
+        text = team.notify.call_args.args[2]
+        assert all(s in text for s in ("A/value", "older", "on main already", "merge main now (wo-pull w)")), text
+        assert "promoted" not in text and "landing" not in text, text
+        assert Path(rec["tree"]).is_dir()
+
+
+def test_a_lab_review_notice_says_no_changelog_line_is_used():
+    with tempfile.TemporaryDirectory() as tmp:
+        assert "write none" in cl.review_entry_notice(lab_team_at(Path(tmp)), "w1")
+
+
+def test_dependents_with_open_work_are_told_in_a_lab_and_left_to_promotion_elsewhere():
+    """D468: tell_dependents leaves a zone with an open work order to promotion's notice; a lab has none."""
+    for maker, told in ((lab_team_at, True), (team_at, False)):
+        with tempfile.TemporaryDirectory() as tmp:
+            team = maker(Path(tmp))
+            (team.root / "workcrews" / "B").mkdir(parents=True)
+            rec = {"wo": "w", "zone": "A", "tip": "T", "reach": ["B"]}
+            with patch.object(cl, "open_records", return_value=[(None, {"zone": "B"})]), \
+                    patch.object(cl, "out", return_value="change A's SPEC"):
+                cl.tell_dependents(team, rec, "X" * 40, ["A/SPEC.md"])
+            f = team.root / "workcrews" / "B" / "ledger" / "reports" / "dependency-changes.md"
+            assert f.exists() is told, (maker.__name__, f.exists())
+
 def test_a3_at_or_before_C_by_ancestry_never_clock():
     findings = [{"id": "future", "test": "A", "Ms": ["later"], "state": "open", "time": "invalid"},
                 {"id": "late-fix", "test": "B", "commits": ["M"], "state": "closed", "closed_at": "F2", "closed": "invalid"},

@@ -138,3 +138,12 @@ def test_non_lab_lane_folders_keep_promoted_work(codeteam):
     text = codeteam.folders_section(team(lab=False), {"lanes": {"alpha": {}}}, "alpha")
     assert "cut from `integration` by codeteam" in text
     assert "Move reports for promoted work into" in text
+
+
+def test_kong_writes_no_changelog_entry_in_a_lab_and_keeps_the_step_elsewhere(codeteam):
+    """D468: nothing places a lab's changelog entry (no promotion, no document stamp)."""
+    lab = render_role(codeteam, team(lab=True), "assistants/kong-land.md")
+    std = render_role(codeteam, team(lab=False), "assistants/kong-land.md")
+    assert "2. A lab has no promotion, so no document stamp places a changelog entry: write none" in lab
+    assert "changelog/<wo>.md" not in lab
+    assert "2. When done with a work order, write its changelog entry to `ledgers/Kong/changelog/<wo>.md`" in std

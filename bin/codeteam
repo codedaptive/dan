@@ -1345,6 +1345,8 @@ def land_role_values(t) -> dict[str, str]:
             "promotion_bullet": f"- A lab has no promotion: Stage 4 lands work on `{B}` itself.",
             "changelogs": ("A lab has no promotion, so no document stamp runs and nothing writes the "
                            "`<STEM>_CHANGELOG.md` entries; you write none and land no changelog work order."),
+            "kong_changelog_step": ("A lab has no promotion, so no document stamp places a changelog entry: write "
+                                    "none (D468)."),
         }
     Ib = t.integration
     return {
@@ -1376,6 +1378,9 @@ def land_role_values(t) -> dict[str, str]:
             f"findings with `{L} finding v54-backlog-<zone> --zone <zone> --where <file:line> --severity 1|2|3 "
             f"--kind <kind> --what <text>`, then run `{L} reviewed backlog-<zone>`."),
         "land_onto": "landing",
+        "kong_changelog_step": ("When done with a work order, write its changelog entry to "
+                                f"`{t.ledger(t.guard) if t.guard else ''}/changelog/<wo>.md`: "
+                                "`- <YYYY-MM-DD> — <wo> (<K and R ids>): <what changed>`."),
         "rounds_hold": ("never block promotion; your integration tests stop a landing at Stage 2 and hold promotion "
                         "through Stage 5's recheck"),
         "promotion_bullet": (
