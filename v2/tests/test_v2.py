@@ -2387,13 +2387,15 @@ class LaunchParityTests(unittest.TestCase):
         self.assertEqual(v2_settings["promptCacheTtl"], v1_settings["promptCacheTtl"])
         self.assertEqual(v2_settings["autoMode"], v1_settings["autoMode"])
 
-    def launch_exports(self, d, key, kind):
-        """The `export NAME=value` lines of the launch script v2 writes for one session."""
+    def launch_exports(self, d, key, kind, land=False):
+        """The `export NAME=value` lines of the launch script v2 writes for one session (land: the team lands with
+        codeteam-land, so a lane has a zone folder and no standing worktree)."""
         import shlex
         from unittest.mock import patch
         from codeteam2.team import Session, v1
         t = self.stub(d)
         t.lab, t.isolate, t.repo_name, t.target = False, False, "repo", "main"
+        t.m = {"land": {"enabled": True}} if land else {}
         team = object.__new__(Team)
         team.t, team.cfg, team.product, team.retry_watchdog = t, {"mcp": False}, "smoke", False
         team.dir = Path(d) / "v2"
@@ -2426,6 +2428,18 @@ class LaunchParityTests(unittest.TestCase):
         self.assertEqual(lane.get("MAKEFILES"), zone_mk)
         self.assertIn("CODETEAM_SWT", lane)
         self.assertEqual(lane.get("CODETEAM_ZONE"), "pkg/alpha")
+
+    def test_a_lane_names_the_ledger_folder_the_patrol_reads(self):
+        """zone-tool ledger writes in CODETEAM_LEDGER_ROOT whatever its cwd, so the launch script names the folder
+        lane_ledger_dir gives the patrol: the lane folder on a team that lands, else the lane worktree (Orc-Tessera
+        #4340, D481: rows written from a lane's ledger/ folder never reached the patrol). An orchestrator gets none."""
+        with tempfile.TemporaryDirectory() as d:
+            orc = self.launch_exports(d, "orc", "staff")
+            standing = self.launch_exports(d, "alpha", "lane")
+            lands = self.launch_exports(d, "alpha", "lane", land=True)
+        self.assertNotIn("CODETEAM_LEDGER_ROOT", orc)
+        self.assertEqual(standing.get("CODETEAM_LEDGER_ROOT"), standing.get("CODETEAM_SWT"))
+        self.assertEqual(lands.get("CODETEAM_LEDGER_ROOT"), str(Path(d)))
 
 
 class RoleRewriteTests(unittest.TestCase):
