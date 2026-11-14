@@ -242,8 +242,7 @@ class Team:
         return json.loads(p.read_text())
 
     def save_wo(self, rec):
-        p = self.wo_file(rec["wo"])
-        p.write_text(json.dumps(rec, indent=1) + "\n")
+        save_record(self.wo_file(rec["wo"]), rec)
 
     def notify(self, to, kind, text):
         """A message to a session (Kong, a zone's coordinator, the orchestrator). [land].notify is a command
@@ -1699,7 +1698,7 @@ def cmd_wo_retire(team, a):
     rec["retired"] = now()
     if a.reason:
         rec["retired_reason"] = a.reason
-    team.wo_file(a.wo).with_suffix(".retired.json").write_text(json.dumps(rec, indent=1) + "\n")
+    save_record(team.wo_file(a.wo).with_suffix(".retired.json"), rec)
     team.wo_file(a.wo).unlink()
     print(f"retired {a.wo}" + (f" (branch kept as refs/archive/wo/{a.wo})" if tip else ""))
 
