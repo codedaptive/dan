@@ -7,7 +7,8 @@ _V54 = ("PATROL: act on each line. IDLE WITH WORK or ASLEEP WITH WORK: send that
         "one from the lead's worktree and the order. SERIAL: tell the lane which queued requests touch different "
         "files and can run as parallel leads. BRANCHES: find whose they are; finished work's branches go "
         "(here and on GitHub), live work's get pushed. Lines: ")
-# SPEC v5.5 S-23: the backup copies live branches to refs/backup/<branch> on GitHub, so patrol never pushes them.
+# SPEC v5.5 S-23: the backup copies live branches to refs/backup/<branch> on GitHub,
+# so patrol's text never tells the orchestrator to push them.
 _V55 = _V54.replace("(here and on GitHub), live work's get pushed.",
                     "(here and on GitHub); live work's are copied to refs/backup/* on GitHub, never pushed to its "
                     "branches.")

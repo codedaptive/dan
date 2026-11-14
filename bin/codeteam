@@ -86,7 +86,7 @@ from pathlib import Path
 # for five minutes). Only set when nobody chose their own.
 # A hard cap as well (2026-11-03): after Bob moved to a remote location, five loops' `ls-remote` sat in ssh for
 # 2 h 14 min, keepalives notwithstanding (stuck before the session was up), and every team went deaf. No git ssh
-# call from codeteam lives past 5 minutes; backups retry hourly.
+# call from codeteam lives past 5 minutes; the v2 loop's backups retry hourly (backup_min).
 # Forced, not setdefault (2026-11-04): the herdr server's environment still carried the old value from before the
 # cap, every pane inherited it, and five loops hung again at a passphrase prompt. Anyone's own value without
 # BatchMode is replaced too: a loop must never wait at a prompt.
@@ -4317,8 +4317,8 @@ def land_v55(t) -> bool:
 
 # bin/codeteam's [land] v55 session and role-text functions (session_path_head, session_env, ensure_jj_config,
 # land_template, landing_note, landing_promotion_v55, designer_landing, patrol_preamble) and branch_leftovers'
-# parts (v55_mirror, branch_refs, local_leftovers) live in bin/land_v55/session/, one function per file (Bob, 2026-11-11, creator #382);
-# bound here into globals.
+# parts (v55_mirror, branch_refs, local_leftovers) live in bin/land_v55/session/, one function per file (Bob,
+# 2026-11-11, creator #382); bound here into globals.
 _session_spec = importlib.util.spec_from_file_location("land_v55_session", TOOL_DIR / "bin" / "land_v55" / "session" / "__init__.py")
 _session = importlib.util.module_from_spec(_session_spec)
 _session_spec.loader.exec_module(_session)
