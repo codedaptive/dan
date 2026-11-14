@@ -396,12 +396,15 @@ def _read_squash(zone_folder, squash_id, config, run):
     return Squash(fields[0], fields[1], fields[2] == "conflicted")
 
 
-def rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None) -> Squash:
-    """Fold the zone's commits made since its squash into that squash: same change ID, new commit ID (SPEC v5.5 §7.4, settled S-2); raises FoldersOpen while another folder's working copy sits on the squash or its descendants."""
+def rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None, message=None) -> Squash:
+    """Fold the zone's commits made since its squash into that squash: same change ID, new commit ID (SPEC v5.5 §7.4, settled S-2); raises FoldersOpen while another folder's working copy sits on the squash or its descendants; given a message, also sets it as the squash's description (with nothing to fold, without a fold, but with the same bookmark and @ steps), and raises ValueError for an empty or blank one."""
     if not origin:
         raise ValueError("an origin revision is required")
     if not zone:
         raise ValueError("a zone name is required")
+    # `jj describe -m ""` sets an empty description, which would wipe the squash's message, so an empty or blank message is refused.
+    if message is not None and not message.strip():
+        raise ValueError("a rework message must not be empty")
     _jj_dir(repo)
     require_version(zone_folder, config=config, run=run)
     with zit_lock(repo, zone, lock=lock):
@@ -412,17 +415,31 @@ def rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None) -> S
         if not _log(zone_folder, f"present({squash_id}) ~ ::{origin}", 'change_id ++ "\\n"', config, run).strip():
             raise JjError(f"zone {zone} has no squash out to rework: {squash_id}")
         # With nothing to fold jj prints "Nothing changed." and exits 0 (jj-land-publish-hand1.log:190-192), so ask first.
-        if not _log(zone_folder, f"{squash_id}..{zone}", _LIST_COMMITS, config, run).strip():
+        # A new message alone is still a rework, so only nothing to fold and no message is refused.
+        folds = bool(_log(zone_folder, f"{squash_id}..{zone}", _LIST_COMMITS, config, run).strip())
+        if not folds and message is None:
             raise JjError(f"zone {zone} has nothing to fold into {squash_id}")
-        # The rework rewrites the squash itself, so every descendant of it moves (a folder cut from the squash is a
-        # child of it, not of the work above).
+        # Both paths meet here before any write. Each rewrites the squash itself (the fold by squashing into it, the
+        # message alone by describing it), so every descendant of it moves (a folder cut from the squash is a child of
+        # it, not of the work above).
         _refuse_open_folders(zone_folder, f"{squash_id}::", zone, config, run)
-        # The squash keeps its change ID, so the S-2 record stays right; the zone bookmark and the folder's @
-        # follow onto it and an unsaved edit in the folder is kept (jj-land-publish-hand1.log:148-152, :177-180).
-        _jj(["squash", "--from", f"{squash_id}..{zone}", "--into", squash_id, "-u"], zone_folder, config, run)
+        if folds:
+            # The squash keeps its change ID, so the S-2 record stays right, and an unsaved edit in the folder is
+            # kept (jj-land-publish-hand1.log:148-152, :177-180). With -u the squash keeps its own description
+            # (jj 0.47.1).
+            _jj(["squash", "--from", f"{squash_id}..{zone}", "--into", squash_id, "-u"], zone_folder, config, run)
+        # On both paths the zone bookmark and the folder's @ end on the squash. The bookmark set only moves forward:
+        # with nothing to fold the zone is already in ::squash.
         _jj(["bookmark", "set", zone, "-r", squash_id], zone_folder, config, run)
         if _log(zone_folder, "@-", 'change_id ++ "\\n"', config, run).strip() != squash_id:
             _jj(["new", squash_id], zone_folder, config, run)
+        if message is not None:
+            # Described last, so a failed squash leaves the description as it was. On jj 0.47.1 describe rewrites
+            # the squash (same change ID, new commit ID) and carries the zone bookmark on it and the @ child above it
+            # onto the rewritten squash; the same text again prints "Nothing changed." and exits 0. One argv
+            # element, never a shell: jj 0.47.1 refuses `-m "-x..."` as an unexpected argument (exit 2) but takes
+            # `--message=-x...` as the value.
+            _jj(["describe", squash_id, f"--message={message}"], zone_folder, config, run)
         return _read_squash(zone_folder, squash_id, config, run)
 
 

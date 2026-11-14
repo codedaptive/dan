@@ -21,7 +21,8 @@ admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, wh
   codeteam-land MANIFEST zit ZONE                [land] v55: the zone's integration tests under its ZIT lock; on a
                                              pass, remove its joined request folders
   codeteam-land MANIFEST squash ZONE [-m MESSAGE]   [land] v55: squash the zone onto base, or fold new work into
-                                             its squash still out (exit 2: conflicted; 3: folders open, join them first)
+                                             its squash still out (exit 2: conflicted; 3: folders open, join them first);
+                                             -m names the first squash, or on a rework replaces its description
   codeteam-land MANIFEST squash-withdraw ZONE --reason TEXT   [land] v55: abandon the zone's squash out and
                                              put its work since on base (exit 2: the moved work is conflicted;
                                              3: folders open, join them first, or its ZIT lock held)
@@ -1240,11 +1241,11 @@ def lane_test_key(zone: str, group: str) -> str:
     return f"lane {zone}" + (f" test-group={group}" if group != "unit" else "")
 
 
-def unit_step_keys(team: Team, tree: Path, zone: str) -> list[str] | None:
+def unit_step_keys(team: Team, tree: Path, zone: str, files: Iterable[str] = ()) -> list[str] | None:
     if lane_rec(team, zone).get("test"):
         return [lane_test_key(zone, "unit")]
     keys = []
-    for folder in test_folders(team, tree, zone, "unit"):
+    for folder in test_folders(team, tree, zone, "unit", files):
         # Ask make for its expanded key, including repo overrides. A stdin makefile works with macOS make 3.81.
         result = subprocess.run(
             ["make", "--no-print-directory", "-s",
@@ -1266,19 +1267,20 @@ def commit_record(tree: str | Path, commit: str, key: str) -> int:
                           cwd=tree, capture_output=True, text=True).returncode
 
 
-def current_units(team: Team, tree: Path, zone: str) -> bool:
-    keys = unit_step_keys(team, tree, zone)
+def current_units(team: Team, tree: Path, zone: str, files: Iterable[str] = ()) -> bool:
+    keys = unit_step_keys(team, tree, zone, files)
     if keys is None:
         return False
     commit = out(tree, "rev-parse", "HEAD")
     return units_pass(commit_record(tree, commit, key) for key in keys)
 
 
-def test_units(team: Team, rec: dict, zone: str | None = None) -> None:
+def test_units(team: Team, rec: dict, zone: str | None = None, files: Iterable[str] = ()) -> None:
     """The units of zone (default the record's own) in rec's tree; the results are saved in rec, whose zone stays
     its own. A set tests each member's zone in the first member's tree (Orc-Moot #4053, D382: a copy of the first
-    record carrying another member's zone was saved over the first one's record)."""
-    if not stage2_steps(team, rec, zone_tests(team, rec["tree"], zone or rec["zone"], "land"), "unit"):
+    record carrying another member's zone was saved over the first one's record). files: what the landing changed,
+    for the test roots below a plain owned folder (D460); each caller passes them."""
+    if not stage2_steps(team, rec, zone_tests(team, rec["tree"], zone or rec["zone"], "land", files=files), "unit"):
         sys.exit(GATE)
 
 
@@ -1526,13 +1528,14 @@ def check_integration(team: Team, rec: dict, only_docs: bool, files: list[str] |
         die(f"FAIL numbered entry used twice: {', '.join(dup)} (R-21)", GATE)
     if only_docs:
         return []
-    zones = reach(team, rec["tree"], rec["files"] if files is None else files)
+    files = rec["files"] if files is None else files
+    zones = reach(team, rec["tree"], files)
     if not stage2_steps(team, rec, compile_steps(team, rec["tree"], zones), "integration", concurrent=False):
         sys.exit(GATE)
     steps = repo_test_steps(rec["tree"], team.c("unit_tests", "tests/unit"), "unit", "land", str(HERE / "zone-tool"))
     if steps and not stage2_steps(team, rec, steps, "unit"):
         sys.exit(GATE)
-    tests = [step for z in zones for step in zone_tests(team, rec["tree"], z, "land", group="integration")]
+    tests = [step for z in zones for step in zone_tests(team, rec["tree"], z, "land", group="integration", files=files)]
     tests.extend(repo_integration_steps(rec["tree"], team.c("integration_tests", "tests/integration"),
                                        "land", str(HERE / "zone-tool")))
     if not stage2_steps(team, rec, tests, "integration"):
@@ -1614,8 +1617,8 @@ def checked_members(team: Team, names: list[str]) -> list[tuple[dict, str | None
         for rec in records:
             files = check_work_order(team, rec)     # no files: a Doc-Level declaration only, which tests nothing
             no_build = no_build_kind(team, rec, files)
-            if alone and not no_build and not current_units(team, Path(rec["tree"]), rec["zone"]):
-                test_units(team, rec)
+            if alone and not no_build and not current_units(team, Path(rec["tree"]), rec["zone"], files):
+                test_units(team, rec, files=files)
             members.append((rec, no_build))
     finally:
         for rec in records:
@@ -1632,7 +1635,7 @@ def merge_checked_base(team: Team, rec: dict, base: str, only_docs: str | bool |
         sys.exit(CONFLICT)
     if test and not only_docs and touches_zone(team.zones,
             out(rec["tree"], "diff", "--name-only", before, "HEAD").splitlines(), rec["zone"]):
-        test_units(team, rec)
+        test_units(team, rec, files=work_order_files(team, rec))
 
 
 def merge_set_tips(tree: str | Path, members: list[tuple[dict, str | None]]) -> None:
@@ -1653,12 +1656,13 @@ def check_combined_members(team: Team, members: list[tuple[dict, str | None]], b
     try:
         if is_set:
             merge_set_tips(tree, members)
+        files = changed_files(tree, own_base(team, tree))
+        if is_set:
             # Every member's zone is unit-tested here, once, on the merged tips: halves that build only
             # together (one zone's code, another's Cargo.lock) land as a set (tessera #3835; Bob, Q-52).
             for zone in dict.fromkeys(rec["zone"] for rec, docs in members if not docs):
-                if not current_units(team, Path(tree), zone):
-                    test_units(team, first, zone)
-        files = changed_files(tree, own_base(team, tree))
+                if not current_units(team, Path(tree), zone, files):
+                    test_units(team, first, zone, files)
         zones = check_integration(team, first, all(docs for _, docs in members), files=files)
         return zones, reach(team, tree, files)
     finally:
@@ -2081,10 +2085,11 @@ def test_folder(tree: str | Path, folder: str, path_lane: bool) -> bool:
         or any(f"/{t}/" in f"/{folder}/" for t in ("tests", "Tests", "__tests__"))
 
 
-def zone_tests(team, tree, zone, cls, group="unit"):
+def zone_tests(team, tree, zone, cls, group="unit", files=()):
     """A zone's test steps: its lane's own `test` command when the manifest gives one (forge), run through the build
     queue; otherwise one zone-test-one per folder of the zone that is a test root (a package, a crate, a tests folder,
-    or the zone's own path). Owned files and plain folders (Makefile, scripts/, Hooks/) are walls, not tests: the type
+    or the zone's own path), and the test roots below a plain owned folder that hold a file in files, what the landing
+    changed (test_folders). Owned files and plain folders (Makefile, scripts/, Hooks/) are walls, not tests: the type
     check covers them. (2026-11-08: forge's tooling lane owns ten such paths, and each was run as a test.)"""
     lane = lane_rec(team, zone)
     if lane.get("test"):
@@ -2093,23 +2098,55 @@ def zone_tests(team, tree, zone, cls, group="unit"):
         return [(f"tests {zone} (its lane's test)", cmd)]
     tmpl = team.c("test", "make --no-print-directory zone-test-one DIR={dir} CLASS={cls}")
     steps = []
-    for d in test_folders(team, tree, zone, group):
+    for d in test_folders(team, tree, zone, group, files):
         cmd = tmpl.replace("{dir}", shlex.quote(d)).replace("{zone}", shlex.quote(zone)).replace("{cls}", cls)
         steps.append((f"tests {zone} ({d})", cmd))          # plain replace: templates hold shell braces (tessera)
     return steps
 
 
-def test_folders(team: Team, tree: str | Path, zone: str, group: str) -> list[str]:
+def changed_roots(tree: str | Path, folder: str, files: Iterable[str]) -> list[str]:
+    """The test roots below an owned folder that hold a file the landing changed: for each changed file under it, the
+    outermost folder between the two that is a test root (a package, a crate or a tests folder). A file directly in
+    the folder, or in no test root, adds nothing: the type check covers it."""
+    d = folder.strip("/")
+    if d in ("", ".") or any(c in d for c in "*?["):
+        return []
+    roots = []
+    for f in files:
+        if not f.startswith(d + "/"):
+            continue
+        parts = f[len(d) + 1:].split("/")[:-1]
+        for i in range(1, len(parts) + 1):
+            candidate = d + "/" + "/".join(parts[:i])
+            if test_folder(tree, candidate, False):
+                roots.append(candidate)
+                break
+    return list(dict.fromkeys(roots))
+
+
+def test_folders(team: Team, tree: str | Path, zone: str, group: str, files: Iterable[str] = ()) -> list[str]:
+    """The zone's test roots: each owned folder that is one, and below an owned folder that is not (a whole-repo lane's
+    tools/, scripts/, distribution/), the test roots that hold a file the landing changed (files). Creator for Bob,
+    #4276, Q-tooling-roots (c), 2026-11-14: moot tooling's 11 packages ran at no landing stage, and Bob's rule is to
+    test the changed kit at landing; a landing that touches no such root runs none of them."""
     lane = lane_rec(team, zone)
     own = lane.get("path", ".").strip("/") or "."
     skip = team.c("skip_tests", []) if group == "unit" else []   # integration folders participate in Stage 2
+    files = list(files)
 
     def own_path(d):
         # Only the lane's own path is a test root by being its path; an owned folder (moot-mgr's docs/specs/moot-mgr)
         # needs a package or a tests folder like any other (Orc-Moot #3844, 2026-11-11).
         return "glob" in lane or (own != "." and d.strip("/") == own)
-    return [d for d in team.zones.get(zone, []) if test_folder(tree, d, own_path(d))
-            and not any(fnmatch.fnmatch(d.strip("/"), g.strip("/")) for g in skip)]
+
+    def skipped(d):
+        return any(fnmatch.fnmatch(d.strip("/"), g.strip("/")) for g in skip)
+    owned = team.zones.get(zone, [])
+    roots = [d for d in owned if test_folder(tree, d, own_path(d)) and not skipped(d)]
+    for d in owned:
+        if d not in roots and files:
+            roots += [r for r in changed_roots(tree, d, files) if r not in roots and not skipped(r)]
+    return roots
 
 
 def team_env(team, group="unit"):
@@ -3101,6 +3138,7 @@ def landing_recheck(team: Team, entry: dict, old: str, tip: str) -> bool:
     if not overlaps:
         return False
     row = recheck_row(tip, entry["wo"], overlaps, entry["zones"], now())
+    row["files"] = out(team.repo, "diff", "--name-only", old, tip).splitlines()    # the test roots it changed
     if len(entry_members(entry)) > 1:
         row["set"] = [wo for wo, _ in entry_members(entry)]
     with open(team.dir / "recheck.jsonl", "a") as f:
@@ -3887,11 +3925,12 @@ def itest_checkout(team: Team, M: str) -> Path:
     return tree
 
 
-def recheck_steps(team: Team, tree: Path, zones: Iterable[str]) -> tuple[list, list]:
-    # Repo gates compare to the moving integration branch, not this recheck's fixed M.
-    zones = list(zones)
+def recheck_steps(team: Team, tree: Path, zones: Iterable[str], files: Iterable[str] = ()) -> tuple[list, list]:
+    # Repo gates compare to the moving integration branch, not this recheck's fixed M. files: what the landing changed
+    # (the row's, written at Stage 4), for the test roots below a plain owned folder.
+    zones, files = list(zones), list(files)
     return ([step for step in compile_steps(team, tree, zones) if step[0] != "repo gates"],
-            [step for zone in zones for step in zone_tests(team, tree, zone, "land", group="integration")]
+            [step for zone in zones for step in zone_tests(team, tree, zone, "land", group="integration", files=files)]
             + repo_integration_steps(tree, team.c("integration_tests", "tests/integration"), "land", str(HERE / "zone-tool")))
 
 
@@ -4054,7 +4093,7 @@ def recheck_one(team: Team, row: dict) -> dict:
                 file.write(json.dumps(result) + "\n")
         return result
     else:
-        compile, tests = recheck_steps(team, tree, row["zones"])
+        compile, tests = recheck_steps(team, tree, row["zones"], row.get("files", []))
         env = team_env(team, "integration")
         results = step_results(tree, compile, env, concurrent=False, keep_text=True)
         if all(result["outcome"] == "PASS" for result in results):
@@ -6111,7 +6150,9 @@ def main(argv):
     p = sp.add_parser("join"); p.add_argument("wo")
     p = sp.add_parser("zit"); p.add_argument("zone")
     p = sp.add_parser("squash"); p.add_argument("zone")
-    p.add_argument("-m", "--message", dest="message", default=None, help="default: squash zone/<zone>")
+    p.add_argument("-m", "--message", dest="message", default=None,
+                   help="names the first squash (default: squash zone/<zone>); on a rework, replaces the squash's "
+                        "description (omitted: kept)")
     p = sp.add_parser("squash-withdraw"); p.add_argument("zone"); p.add_argument("--reason", required=True)
     p = sp.add_parser("show"); p.add_argument("change"); p.add_argument("--since-approval", action="store_true")
     p = sp.add_parser("approve"); p.add_argument("change"); p.add_argument("commit", nargs="?")

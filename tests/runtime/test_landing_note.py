@@ -63,3 +63,24 @@ def test_landing_note_reads_host_at_call_time(module, team):
     assert module.landing_note(team) == V55_NOTE
     module.host.land_v55 = lambda t: False
     assert module.landing_note(team) == V54_NOTE
+
+
+def test_lab_landing_note_names_its_one_branch(module, team):
+    # D461 (Designer-Aimodel #6794 via creator #4277): a v5.4 lab lands on its base; it has no integration or landing.
+    module.host.land_v55 = lambda t: False
+    team.lab = True
+    note = module.landing_note(team)
+    assert note == (
+        "\n\nA lab lands with codeteam-land on its one branch (branch flow v5.4, "
+        "`docs/design/SPEC-branch-flow-v5.4.md`, for a lab): every work order tree is cut from "
+        "`main`, Kong reviews each work order before it lands (Stage 3) and sends findings back to its "
+        "zone's coordinator, and Stage 4 merges it onto `main`. There is no `integration` or `landing` "
+        "branch. Only the landing tool moves `main`; nobody commits on it directly."
+    )
+    assert "`integration` is" not in note and "landed-x" not in note
+
+
+def test_non_lab_v54_landing_note_is_unchanged_by_the_lab_rule(module, team):
+    module.host.land_v55 = lambda t: False
+    team.lab = False
+    assert module.landing_note(team) == V54_NOTE
