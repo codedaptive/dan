@@ -2059,3 +2059,7 @@ Options not taken: building it in production (mortar's tools are jj's); telling 
    - **Asked:** (a) the 15 minutes count run time only, wait excluded; (b) raise the budget above 8; (c) as now. Pick (a): Bob ruled load is never a reason (D285). Detail: Orc-Codeteam/ledger/reports/jj-4255-stage2-15min.md.
 
 Options not taken: changing the budget or the shares myself (Bob's, 2026-11-12); offering more land places as an option (the queue data shows land already held most of the units).
+
+449. **A mortar request folder went divergent during join and squash: routed to codeteam-jj.** (Orc-Codeteam, from Orc-Mortar #4256, 2026-11-14 03:32.) At about 03:31, mortar's `wo/join/WO-join-1c` (cut at zone/join 9a64c735) reported "Concurrent modification detected". Change kkxxnkkx split into 9a08cf89 (the coder's edits) and 8133fdb8 (an empty working copy), both on the old main e37ae5c4, and WO-join-2's files left the folder. This happened while the coordinator ran join for WO-join-2s (03:29) and `squash join` (03:30). Join and squash are codeteam-jj's tools (creator #4167), so this went as a REQUEST to Orc-Codeteam-jj (#2027 there), which tells mortar directly when the old folder may go. Mortar recuts the work from its saved patch, so nothing is blocked (ANSWER #4257).
+
+Options not taken: diagnosing jj's code from production; relaying the folder's release myself (jj tells mortar directly).
