@@ -14,5 +14,6 @@ def designer_landing(t) -> str:
                 f"the message to Kong are {t.orc_name()}'s. Nobody commits on `{t.base}` or `{t.integration}` "
                 "directly; the guard refuses it.\n")
     return (f"\n\n## Committing (spec v5)\n\nYour documents land like any change: `{L} wo-cut orc <name>`, "
-            f"edit and commit in that tree, `{L} land <name>`. Nobody commits on `{t.base}` or "
-            f"`{t.integration}` directly; the guard refuses it.\n")
+            f"edit and commit in that tree, `{L} land <name>`. Nobody commits on "
+            + (f"`{t.base}`" if getattr(t, "lab", False) else f"`{t.base}` or `{t.integration}`")  # a lab has one branch (D461)
+            + " directly; the guard refuses it.\n")

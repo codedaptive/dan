@@ -6,6 +6,12 @@ import pytest
 
 from test_v2 import FakeTeam, Runtime        # puts v2/ on sys.path
 from codeteam2.team import CT_HOME
+from conftest import integration_module  # noqa: E402
+
+# integration: every case here runs real git (the repo fixture; backup_runtime's remote and v1's git calls) or
+# /bin/sh over fake tools on PATH (Orc-Codeteam-jj #4286, rule 11). The job's own choices are unit-tested in
+# test_backup_sweep.py.
+pytestmark = integration_module
 
 
 def git(repo, *args):
