@@ -1261,11 +1261,19 @@ class Runtime:
                 out.append(b)
         return out
 
+    # The backup's one background job: the push (when there are branches), then v1's branch sweep, whatever the push
+    # answered. $0 is a label; the refspecs are the arguments; CT_REPO, CT_V1 and CT_MANIFEST come in the environment.
+    PUSH_THEN_SWEEP = ('if [ "$#" -gt 0 ]; then git -C "$CT_REPO" push --force origin "$@"; fi; '
+                       'exec "$CT_V1" sweep-branches "$CT_MANIFEST"')
+
     def backup(self, st, now):
         """Every backup_min (60), push the team's branches to GitHub in one background push, so each
         coordinator's commits are off the machine within the hour even when no codeteam command moved them
         (2026-10-27: 12 of moot's lane branches were 2 to 167 commits ahead of GitHub). v1's rules apply:
-        nothing when backup is off or there is no origin, force (the machine is the source of truth)."""
+        nothing when backup is off or there is no origin, force (the machine is the source of truth).
+        After the push, the same job runs v1's `sweep-branches`, which deletes landed branches here and on GitHub.
+        The loop can reach GitHub and cron cannot, so for a v2 team cron's `sweep` leaves branches to this job
+        (D452)."""
         every = getattr(self.team, "backup_min", 0)
         t = getattr(self.team, "t", None)
         if not every or not t or not getattr(t, "backup", False):
@@ -1275,20 +1283,21 @@ class Runtime:
             return
         meta["at"] = now
         try:
-            from .team import v1
+            from .team import v1, CT_HOME
             if v1.git(str(t.repo), "remote", "get-url", "origin", check=False).returncode:
                 return
             branches = self.backup_branches()
-            if not branches:
-                return
             import subprocess
             logf = open(self.team.dir / "backup.log", "a")
-            logf.write(f"{dt.datetime.now():%Y-%m-%d %H:%M:%S} push {len(branches)} branch(es)\n")
+            logf.write(f"{dt.datetime.now():%Y-%m-%d %H:%M:%S} push {len(branches)} branch(es), then sweep-branches\n")
             logf.flush()
-            subprocess.Popen(["git", "-C", str(t.repo), "push", "--force", "origin",
-                              *[f"refs/heads/{b}:refs/heads/{b}" for b in branches]],
+            env = {**os.environ, "CT_REPO": str(t.repo), "CT_V1": str(CT_HOME / "bin" / "codeteam"),
+                   "CT_MANIFEST": str(self.team.manifest)}
+            subprocess.Popen(["/bin/sh", "-c", self.PUSH_THEN_SWEEP, "backup",
+                              *[f"refs/heads/{b}:refs/heads/{b}" for b in branches]], env=env,
                              stdout=logf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
-            self.log(f"backup: pushing {len(branches)} branch(es) to GitHub in the background (team/v2/backup.log)")
+            self.log(f"backup: pushing {len(branches)} branch(es) to GitHub, then sweeping landed branches, in the "
+                     f"background (team/v2/backup.log)")
         except Exception as e:      # a backup must never stop the loop
             self.log(f"backup skipped: {type(e).__name__}: {e}")
 

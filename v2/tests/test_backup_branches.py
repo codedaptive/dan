@@ -1,4 +1,5 @@
 import subprocess
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -58,3 +59,69 @@ def test_lab_team_omits_landing_branch(repo):
 def test_v1_team_omits_landing_branch(repo):
     git(repo, "branch", "landing")
     assert runtime(repo, manifest={}).backup_branches() == ["lane/a", "exchange", "integration"]
+
+
+# The hourly backup's one background job: push, then v1's branch sweep (D452). Cron has not reached GitHub since
+# 2026-11-13 14:10, and the loop has, so the GitHub half of the sweep runs here.
+
+def backup_runtime(repo, monkeypatch, branches):
+    git(repo, "remote", "add", "origin", str(repo / "origin.git"))
+    rt = runtime(repo)
+    rt.team.backup_min, rt.team.manifest, rt.team.t.backup = 60, "/teams/fake.toml", True
+    rt.backup_branches = lambda: branches
+    started, real = [], subprocess.Popen
+
+    def popen(argv, **kw):          # only the backup's job is caught; v1's git calls run for real
+        if argv[:1] != ["/bin/sh"]:
+            return real(argv, **kw)
+        started.append((argv, kw))
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    return rt, started
+
+
+def test_backup_pushes_then_sweeps_in_one_background_job(repo, monkeypatch):
+    rt, started = backup_runtime(repo, monkeypatch, ["lane/a", "exchange"])
+    rt.backup({}, 10 ** 6)
+    assert len(started) == 1, started
+    argv, kw = started[0]
+    assert argv == ["/bin/sh", "-c", Runtime.PUSH_THEN_SWEEP, "backup",
+                    "refs/heads/lane/a:refs/heads/lane/a", "refs/heads/exchange:refs/heads/exchange"]
+    env = kw["env"]
+    assert env["CT_REPO"] == str(repo) and env["CT_MANIFEST"] == "/teams/fake.toml"
+    assert env["CT_V1"].endswith("/bin/codeteam") and Path(env["CT_V1"]).is_file(), env["CT_V1"]
+    assert kw["start_new_session"] and kw["stdin"] == subprocess.DEVNULL
+
+
+def test_backup_with_nothing_to_push_still_sweeps(repo, monkeypatch):
+    rt, started = backup_runtime(repo, monkeypatch, [])
+    rt.backup({}, 10 ** 6)
+    assert [argv[4:] for argv, _ in started] == [[]], started
+
+
+def fake_tools(tmp_path, push_rc):
+    """A git and a v1 that write their arguments to calls.txt; the git push answers push_rc."""
+    calls, tools = tmp_path / "calls.txt", tmp_path / "tools"
+    tools.mkdir()
+    for name, rc in (("git", push_rc), ("codeteam", 0)):
+        (tools / name).write_text(f'#!/bin/sh\necho "{name} $*" >> "{calls}"\nexit {rc}\n')
+        (tools / name).chmod(0o755)
+    return calls, tools
+
+
+def run_job(tools, *refspecs):
+    env = {"PATH": f"{tools}:/usr/bin:/bin", "CT_REPO": "/r", "CT_V1": str(tools / "codeteam"),
+           "CT_MANIFEST": "/m.toml"}
+    return subprocess.run(["/bin/sh", "-c", Runtime.PUSH_THEN_SWEEP, "backup", *refspecs], env=env).returncode
+
+
+def test_the_sweep_runs_after_the_push_whatever_the_push_answered(tmp_path):
+    calls, tools = fake_tools(tmp_path, push_rc=1)
+    assert run_job(tools, "refs/heads/a:refs/heads/a") == 0
+    assert calls.read_text().splitlines() == ["git -C /r push --force origin refs/heads/a:refs/heads/a",
+                                              "codeteam sweep-branches /m.toml"]
+
+
+def test_with_no_refspecs_the_job_only_sweeps(tmp_path):
+    calls, tools = fake_tools(tmp_path, push_rc=0)
+    assert run_job(tools) == 0
+    assert calls.read_text().splitlines() == ["codeteam sweep-branches /m.toml"]

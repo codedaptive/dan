@@ -4497,6 +4497,13 @@ def git_error_line(result: subprocess.CompletedProcess) -> str:
     return (why or lines or [f"exit {result.returncode}"])[0]
 
 
+def branches_swept_by_loop(t: Team) -> bool:
+    """A team on codeteam v2 has its branch sweep in its loop's hourly backup (`sweep-branches`, after the push),
+    not in cron's `sweep`: git reaches GitHub from the loop, and from cron it has not since 2026-11-13 14:10 ("could
+    not read Username for 'https://github.com': Device not configured", every team, D452)."""
+    return (t.home / "v2" / "up").exists()
+
+
 def cmd_sweep_branches(t: Team, args):
     n = sweep_landed_branches(t, load_team(t), args.dry_run)
     print(f"{n} landed branch{'es' if n != 1 else ''} {'would be ' if args.dry_run else ''}deleted")
@@ -5170,7 +5177,8 @@ def cmd_sweep(t: Team, args):
     sweep_orphan_worktrees(t, team, args.dry_run)
     sweep_landed_worktrees(t, team, args.dry_run)
     sweep_builds_and_units(t, team, args.dry_run)
-    sweep_landed_branches(t, team, args.dry_run)
+    if not branches_swept_by_loop(t):
+        sweep_landed_branches(t, team, args.dry_run)
     if not args.dry_run:
         tm_exclude_team(t)
     if args.dry_run:
