@@ -2758,14 +2758,19 @@ def cmd_findings(team, a):
         items = [x for x in items if x["state"] == "open"]
     if a.zone:
         items = [x for x in items if x["zone"] == a.zone]
+    # [land] v55: also the findings Kong sent back and has not approved since; a named feature has none of them.
+    held = ([] if a.feature else sent_back_open(team, a.zone)) if team.v55 else None
     if a.json:
-        print(json.dumps(items, indent=1))
+        print(json.dumps(items if held is None else {"findings": items, "sent_back": held}, indent=1))
         return
     for x in items:
         print(f"{x['id']}  {x['state']}  sev {x['severity']} {x['kind']}  zone {x['zone']}  wos {','.join(x['wos'])}  "
               f"by {'+'.join([x['by'], *x['also']])}  {x['where']}: {x['what'][:100]}"
               + (f"  fixed by {x['fixed_by']}" if x.get("fixed_by") else ""))
-    if not items:
+    for h in held or []:
+        print(f"sent-back {h['change_id']} at {h['commit_id'][:12]}  sev {h['severity']}  zone {h['zone']}  "
+              f"{h['where']}: {h['what'][:100]}")
+    if not items and not held:
         print("no findings")
 
 
