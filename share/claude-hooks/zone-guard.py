@@ -11,7 +11,9 @@ everything below. A whole-repo lane (zone ".") with other lanes' folders to resp
 gets the git checks (the R-1 scratch-clone refusal, the paths of git add, rm and mv),
 the compaction and note hooks and the subagent rule. A zoned or walled lane's jj diff, log,
 status, commit, absorb and resolve are refused in a folder that is not one of the lane's
-own; the rest of jj is not checked. A whole-repo lane with no walls
+own; its jj absorb in one of its v5.5 request folders (wo/<lane>/<name> with a .jj) is
+refused unless it carries exactly `--into '<zone bookmark>..@'`, the bookmark read from the
+folder's land/wo record (zone_guard_absorb.py, S-21); the rest of jj is not checked. A whole-repo lane with no walls
 gets the compaction and note hooks, and its writes (edits and shell writes) in its own
 worktrees to the paths the team manifest's orchestrator_owns names are refused, as are
 git add, rm and mv on them; no other git check (git restore, checkout, commit, push and the
@@ -25,8 +27,9 @@ event (argv[1]):
             write to an orchestrator_owns path is refused (an edit, a shell write, git
             add, rm or mv); its other git commands are not checked. For zoned and
             walled lanes, jj diff, log, status, commit, absorb and resolve are
-            refused in a folder that is not one of the lane's own; other jj
-            commands are not checked.
+            refused in a folder that is not one of the lane's own, and jj absorb
+            in a v5.5 request folder without exactly `--into '<zone
+            bookmark>..@'` is refused (S-21); other jj commands are not checked.
   context   PostToolUse. At 70% of the context window, tells the session to write
             its handoff (/prepare-for-compact) and posts the same as a message.
   stop      Stop. After the handoff ("Ready. Run /compact now."), has codeteam run
@@ -54,6 +57,7 @@ import time
 from pathlib import Path
 
 from lane_walls import OWNED_DOC_DIRS, load_walls, refused_by   # the ownership rule, shared with push-up
+from zone_guard_absorb import absorb_refusal   # jj absorb in a v5.5 request folder (S-21)
 
 HOME = Path.home()
 ZONE = os.environ.get("CODETEAM_ZONE", "").strip().strip("/")
@@ -794,6 +798,7 @@ def check_git(args, cwd, envs=None):
 # jj 0.47.1's global options that take a value (also as --opt=value; -R<path> and -R=<path> attached).
 JJ_VALUE_OPTIONS = {"-R", "--repository", "--at-operation", "--at-op", "--color", "--config", "--config-file"}
 JJ_JUDGED = {"diff", "log", "status", "st", "commit", "ci", "absorb", "resolve"}
+JJ_ROUTE = "JJ:"   # a jj refusal printed as its own text, not as "in another lane's folder"
 
 
 def jj_words(args):
@@ -822,7 +827,10 @@ def check_jj(args, cwd):
     the lead these, and the seat-reserved ones (bookmark, workspace, rebase, git, squash, ...)
     run through the seat's commands and are not checked. The folder is the -R value resolved
     against cwd, else cwd; when it cannot be known (a variable or backtick in -R, or no cwd
-    for a relative or missing -R) the command passes."""
+    for a relative or missing -R) the command passes. Past that refusal, jj absorb in a v5.5
+    request folder is refused unless it carries exactly `--into '<zone bookmark>..@'`
+    (zone_guard_absorb.absorb_refusal, S-21); this needs the team root and lane, so a session
+    without them is not judged on it."""
     sub, repo = jj_words(args)
     if sub not in JJ_JUDGED:
         return
@@ -833,6 +841,10 @@ def check_jj(args, cwd):
     where = resolve(cwd if repo is None else repo, cwd)
     if protected(where) and not lane_copy(where):
         deny(f"jj {sub} in `{where}` (not one of this lane's folders)")
+    if sub == "absorb" and TEAM_ROOT and LANE:
+        refusal = absorb_refusal(args, where, str(TEAM_ROOT), LANE, JJ_VALUE_OPTIONS)
+        if refusal:
+            raise Denied(JJ_ROUTE + refusal)
 
 
 def check_segment(seg, cwd):
@@ -1000,6 +1012,10 @@ def mode_pretool(d):
         log("block", why)
         print(f"Test guard ({LANE} lane): {why[len(TEST_ROUTE):]}. Never re-run a test to be sure: "
               "a record that matches is the answer (`make zone-test-status`).", file=sys.stderr)
+        sys.exit(2)
+    if why and why.startswith(JJ_ROUTE):
+        log("block", why)
+        print(f"Zone guard: {why[len(JJ_ROUTE):]}", file=sys.stderr)
         sys.exit(2)
     if why:
         log("block", why)
