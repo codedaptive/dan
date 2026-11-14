@@ -1224,23 +1224,22 @@ class Runtime:
         """Branches to mirror on GitHub: lane branches, exchange, integration, the landing branch for
         non-lab teams that land, and branches checked out in the team's worktrees (work in progress).
         Under branch flow v5.4, a landed work order's tree is deleted, so until promotion its commits
-        exist only on landing. Under [land] v55 = true, also every zone/<zone> bookmark branch: the jj
-        folders are detached, so the worktree scan never sees them. Never the base (shipped by the
-        session that owns shipping), other teams' pins, codeteam-land's land/ tree branches, or request
-        leads' worktree-* branches."""
+        exist only on landing. Never the base (shipped by the session that owns shipping), other teams'
+        pins, codeteam-land's land/ tree branches, request leads' worktree-* branches, or, under [land]
+        v55 = true, any zone/* branch: pushing one moves refs/remotes/origin/zone/*, which jj in every
+        folder imports at once, a concurrent-modification race (S-22); Time Machine holds them meanwhile."""
         from .team import v1
         t = self.team.t
         repo = str(t.repo)
         heads = v1.git(repo, "for-each-ref", "--format=%(refname:short)", f"refs/heads/{t.prefix}",
                        check=False).stdout.split()
-        if (t.m.get("land") or {}).get("v55") is True:     # a TOML boolean only, as codeteam-land reads it
-            heads += v1.git(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads/zone/",
-                            check=False).stdout.split()
         heads += [b for b in (t.exchange, t.integration) if b]
         if not t.lab and v1.landing(t):
             heads.append(v1.landing_branch(t))
         wt = v1.git(repo, "worktree", "list", "--porcelain", check=False).stdout
         heads += [l.split("refs/heads/", 1)[1] for l in wt.splitlines() if l.startswith("branch refs/heads/")]
+        if (t.m.get("land") or {}).get("v55") is True:     # a TOML boolean only, as codeteam-land reads it
+            heads = [b for b in heads if not b.startswith("zone/")]
         return self._mirrorable(repo, heads, t.base)
 
     @staticmethod
