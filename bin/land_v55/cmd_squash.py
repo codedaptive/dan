@@ -5,9 +5,9 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def cmd_squash(team, a):
     """Squash the zone's work since base into one change on base (SPEC v5.5 §7.1), or, while its last squash is still
-    out, fold the new work into that squash (settled S-2). Exit 0 clean, 2 conflicted, 3 when other folders' working
-    copies sit on the work it would rewrite: the wait line (stderr) names them; run squash again once they have
-    joined and zit has passed."""
+    out, fold the new work into that squash (settled S-2); a non-empty -m then also replaces that squash's
+    description. Exit 0 clean, 2 conflicted, 3 when other folders' working copies sit on the work it would rewrite:
+    the wait line (stderr) names them; run squash again once they have joined and zit has passed."""
     host.require_v55("squash", team)
     folder = host.existing_zone_folder(team, "squash", a.zone)
     cfg = host.jj_config(team)

@@ -397,7 +397,7 @@ def _read_squash(zone_folder, squash_id, config, run):
 
 
 def rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None, message=None) -> Squash:
-    """Fold the zone's commits made since its squash into that squash: same change ID, new commit ID (SPEC v5.5 §7.4, settled S-2); raises FoldersOpen while another folder's working copy sits on the squash or its descendants."""
+    """Fold the zone's commits made since its squash into that squash: same change ID, new commit ID (SPEC v5.5 §7.4, settled S-2); raises FoldersOpen while another folder's working copy sits on the squash or its descendants; given a message, also sets it as the squash's description (with nothing to fold, that alone), and raises ValueError for an empty or blank one."""
     if not origin:
         raise ValueError("an origin revision is required")
     if not zone:
