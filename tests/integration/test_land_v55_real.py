@@ -65,7 +65,8 @@ with patch.dict(os.environ, environment(Path(SEED.name)), clear=True):
 @pytest.fixture(scope="module")
 def repository_seed():
     """Copy standalone Git history, before jj, hooks or absolute worktree links exist."""
-    root = Path(SEED.name)
+    # Imported fixtures run once per module; each needs its own repository seed.
+    root = Path(tempfile.mkdtemp(dir=SEED.name, prefix="repository-"))
     repo = root / "repo"
     repo.mkdir()
     env = environment(root)
