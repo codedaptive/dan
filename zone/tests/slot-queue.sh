@@ -215,7 +215,7 @@ slot="$tmp/bin/codeteam-slot"
 cp "$here/bin/codeteam-slot" "$slot"
 chmod +x "$slot"
 
-# R-29, R-33 item 1: runner processes and clock waits belong to validation.
+# R-29, R-33 item 1: real runner processes are shell drives, validation; rule 11: clock waits are not unit tests.
 # Run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/slot-queue.sh
 if [ "${CODETEAM_TEST_GROUP:-unit}" = validation ]; then
 # 1. The grant: a delayed grant; the tool starts after the job's started.

@@ -4,8 +4,8 @@ Each case runs the real share/claude-hooks/agent-effort-guard.py (one case a
 copy of it) as a subprocess with JSON on stdin (malformed text in the
 bad-JSON case); most write a real log file, the silent cases
 check that none is written. Each case starts the hook as a separate program,
-not in process, so these are validation tests, not integration or unit tests
-(R-29.5). The direct-handler tests stay in
+not in process: a drive of an operational feature, so these are validation tests
+(R-29 item 3), not integration tests, which call the code in process (R-29 item 5). The direct-handler tests stay in
 zone/tests/test_agent_effort_guard.py; the shared helpers (HOOK, payload,
 assert_updated) are loaded from it.
 """

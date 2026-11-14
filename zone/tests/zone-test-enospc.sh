@@ -6,7 +6,7 @@
 # 3. An ordinary FAIL is cached: the second run leaves the counter unchanged.
 # 4. A signature before 200 filler lines is still detected.
 # 5. HUNG takes precedence over an ENOSPC signature; its stderr marker is captured and checked.
-#    Validation only (R-29: real clock).
+#    Validation only (rule 11: real clock; R-29: full drive).
 # 6. Exit 0 takes precedence over an ENOSPC signature.
 # 7. A signature after a 300-character prefix survives the reason's 200-character cap.
 # 8. A signature after 300 'İ' (which lowercase to two code points each) and before
@@ -100,7 +100,7 @@ rc=$?
 errors="$(record_check early-line BROKEN 'No space left on device')"
 if [ "$rc" -eq 1 ] && [ -z "$errors" ]; then ok "4 early signature"; else bad "4 early signature" "exit $rc; $errors"; fi
 
-# The hang window waits on a real clock: validation group (R-29).
+# The hang window waits on a real clock: validation group (rule 11, R-29).
 # Run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/zone-test-enospc.sh.
 if [ "${CODETEAM_TEST_GROUP:-unit}" = validation ]; then
 # 5. A silent sleeping child exercises HUNG precedence over the already-printed signature.

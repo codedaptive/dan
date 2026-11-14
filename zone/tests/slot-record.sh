@@ -109,7 +109,7 @@ start_runner() {
   until [ -s "$tmp/run/queue-runner.json" ] || [ "$i" -gt 60 ]; do i=$((i + 1)); sleep 0.05; done
 }
 
-# Polling for a separately started fake-runner process to grant each job: validation group (R-29).
+# Polling for a separately started fake-runner process to grant each job: validation group (rule 11, R-29).
 # Run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/slot-record.sh.
 if [ "${CODETEAM_TEST_GROUP:-unit}" = validation ]; then
 # 1. A gated build from a team-x worktree.

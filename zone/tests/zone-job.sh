@@ -577,7 +577,7 @@ case_21() {
 }
 
 case_22() {
-  # R-29: this case waits on a real claiming runner and always waits out zt's 120 s START_WAIT, so it is a
+  # Rule 11, R-29: this case waits on a real claiming runner and always waits out zt's 120 s START_WAIT, so it is a
   # validation test, run by CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/zone-job.sh.
   if [ "${CODETEAM_TEST_GROUP:-unit}" != validation ]; then
     echo "skip $cn the claiming runner's compare-and-swap: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation" >> "$res/$cn"
@@ -685,7 +685,7 @@ case_29() {
 }
 
 case_30() {
-  # R-29: this case waits on a real runner process and a FIFO under a 120 s bound, so it is a
+  # Rule 11, R-29: this case waits on a real runner process and a FIFO under a 120 s bound, so it is a
   # validation test. zone-tool test-one keeps CODETEAM_TEST_GROUP (cmd_test_one), so this runs it:
   #   CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/zone-job.sh
   if [ "${CODETEAM_TEST_GROUP:-unit}" != validation ]; then

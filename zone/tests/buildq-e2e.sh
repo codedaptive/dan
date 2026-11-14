@@ -120,7 +120,7 @@ printf 'hello\n' > "$repo/a.txt"
 g add a.txt
 g commit -q -m init
 
-# Real-runner waits (1, 2, 4, 5) and case 3's dependency on case 2's PASS record: validation group (R-29).
+# Real-runner waits (1, 2, 4, 5) and case 3's dependency on case 2's PASS record: validation group (rule 11, R-29).
 # Run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/buildq-e2e.sh.
 if [ "${CODETEAM_TEST_GROUP:-unit}" = validation ]; then
 # 1. Budget 1 holds job 2 queued behind gated job 1. Submission, running and WAITING then DONE each allow 120 s.
@@ -253,7 +253,7 @@ fi
 #    the latest about 240 s after the submit starts (120 s for the submit, then 120 s for the running state) and gives
 #    up at the latest about 360 s after it (a bound is checked between tries, so a slow try overruns it by that try),
 #    so the deadline ends only a job nothing will release.
-#    This case is in the validation group because it cannot pass on a busy machine (R-29).
+#    This case is in the validation group because it cannot pass on a busy machine (rule 11; a full drive: R-29).
 #    Run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/buildq-e2e.sh.
 if [ "${CODETEAM_TEST_GROUP:-unit}" = validation ]; then
 ( ENVLIST="$startwait" EXEC=exec ztool job submit --class dev --key e2e-six -- sh -c "end=\$(( \$(date +%s) + 360 )); while [ ! -e '$tmp/gate6' ]; do [ \$(date +%s) -ge \$end ] && exit 3; sleep 0.05; done; echo six" ) > "$tmp/e6.out" 2> "$tmp/e6.err" &

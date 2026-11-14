@@ -168,7 +168,7 @@ git -C "$lane" init -q && git -C "$lane" add Makefile && git -C "$lane" commit -
   || { echo "FAIL setup: scratch lane repo"; exit 1; }
 
 live_snapshot before
-# R-29, R-33 item 1: checks 1-3 use a detached warm process and event waits with
+# Rule 11, R-29, R-33 item 1: checks 1-3 use a detached warm process and event waits with
 # 120 s bounds (~61 s at load 80), so they belong to the validation group.
 # Run: CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/warm-lock-record.sh
 if [ "$group" = validation ]; then
