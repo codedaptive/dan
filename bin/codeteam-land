@@ -59,6 +59,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "share"))
 import codeteam_launchd
 import codeteam_tm
+from codeteam_diff_plus_lines import diff_plus_lines
+from codeteam_merged_base import merged_base
 
 # Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
 os.environ["PATH"] = ":".join(dict.fromkeys([str(Path.home() / ".cargo" / "bin"), "/opt/homebrew/bin",
@@ -267,8 +269,14 @@ def stage_rows(team: Team, rows: list[dict], T: str | None) -> list[dict]:
 
 # ---------------------------------------------------------------- reach
 
+# Commits own_base built by merging incomparable bases. Such a commit is not an ancestor of HEAD, so a three-dot diff
+# from it would take one merge base again and re-enter the criss-cross; changed_files diffs it two-dot.
+MERGED_BASES: set[str] = set()
+
+
 def changed_files(tree, base, head="HEAD"):
-    return [f for f in out(tree, "diff", "--name-only", f"{base}...{head}").splitlines() if f]
+    span = [base, head] if base in MERGED_BASES else [f"{base}...{head}"]
+    return [f for f in out(tree, "diff", "--name-only", *span).splitlines() if f]
 
 
 def touches_zone(zone_dirs: dict[str, list[str]], files: Iterable[str], zone: str) -> bool:
@@ -768,8 +776,9 @@ def interface_changes(team, rec):
         rec["interface_error"] = "interface check off" if shutil.which(CG) else "no codegraph"
         return {}
     tree = rec["tree"]
+    base = own_base(team, tree)
     try:
-        r = subprocess.run([CG, "blast", "-b", own_base(team, tree), "-f", "json", "-p", tree],
+        r = subprocess.run([CG, "blast", "-b", base, "-f", "json", "-p", tree],
                            capture_output=True, text=True, timeout=int(team.c("interface_timeout_s", 180)))
         blast = json.loads(r.stdout)
     except subprocess.TimeoutExpired:
@@ -779,6 +788,11 @@ def interface_changes(team, rec):
         rec["interface_error"] = "codegraph blast gave no answer (no index?): " + (r.stderr or r.stdout).strip()[-200:]
         return {}
     plus = plus_lines(blast.get("changed", []))
+    if base in MERGED_BASES:
+        # A merged base: blast takes one merge base of it, so its lines may include landed work; keep the own lines.
+        own = diff_plus_lines(lambda *a, env=None: git(tree, *a, check=False, env=env), base)
+        if own is not None:
+            plus = {path: lines & own.get(path, set()) for path, lines in plus.items()}
     cache = {}
 
     def read(path):
@@ -855,7 +869,7 @@ def api_delta(team, rec):
     tree = rec["tree"]
     base = own_base(team, tree)
     removed, added, changed = [], [], []
-    diff = out(tree, "diff", "-U0", f"{base}...HEAD")
+    diff = out(tree, "diff", "-U0", base, "HEAD")
     cur, minus, plus = None, {}, {}
     for line in diff.splitlines():
         if line.startswith("+++ "):
@@ -2374,19 +2388,27 @@ def landed_refs(team: Team, cwd) -> list[str]:
 def own_base(team: Team, tree, tip: str = "HEAD") -> str:
     """The newest commit the tree shares with landed work: everything after it is the work order's own. A tree cut
     before a team's move holds the old integration (now landing or its archive), and a fix tree may have merged
-    landing (Orc #3812): both are measured from what they hold, never from today's integration."""
+    landing (Orc #3812): both are measured from what they hold, never from today's integration. When the tree meets
+    landed work at incomparable bases (a criss-cross: it merged work that landing then merged with integration), it
+    returns a commit merging those bases, which the tree does not hold, and records it in MERGED_BASES so
+    changed_files diffs it two-dot (D473). Bases
+    that conflict cannot be merged, so then it returns the newest single base."""
     best = None
     try:
-        for ref in landed_refs(team, tree):
+        refs = landed_refs(team, tree)
+        for ref in refs:
             found = git(tree, "merge-base", tip, ref, check=False)
             commit = (getattr(found, "stdout", "") or "").strip()
             if found.returncode or not commit:
                 continue
             if best is None or git(tree, "merge-base", "--is-ancestor", best, commit, check=False).returncode == 0:
                 best = commit
+        merged = merged_base(lambda *a, env=None: git(tree, *a, check=False, env=env), tip, refs)
+        if merged:
+            MERGED_BASES.add(merged)
     except OSError:                     # no tree to read: measure from integration, as before this fix
         return team.integration
-    return best or team.integration
+    return merged or best or team.integration
 
 
 def review_range(team: Team, tip: str, seen: list[str]) -> list[str]:
@@ -5409,7 +5431,8 @@ def restart_targets(files: Iterable[str]) -> dict[str, bool]:
     files = set(files)
     return {"loops": bool(files & {"bin/codeteam", "share/codeteam_launchd.py"}) or
                      any(path.startswith(("v2/codeteam2/", "v2/bin/")) for path in files),
-            "runners": bool(files & {"bin/codeteam-land", "share/codeteam_launchd.py"}),
+            "runners": bool(files & {"bin/codeteam-land", "share/codeteam_launchd.py", "share/codeteam_merged_base.py",
+                                       "share/codeteam_diff_plus_lines.py"}),
             "buildq": bool(files & {"bin/codeteam-buildq", "share/codeteam_hang.py"})}
 
 
