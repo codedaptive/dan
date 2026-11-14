@@ -1,9 +1,10 @@
 #!/opt/homebrew/bin/python3 -u
-"""R-26 (Bob, 2026-11-14): the 15 minutes a landing's tests may take are their run time, not their build-queue wait.
+"""R-26 (Bob, 2026-11-14): the 15 minutes a landing's tests may take are their run time, not their waits.
 Over it is a flag on the record, a NOTE and one follow-up per zone, closed by --fixes slow#N; never a hold (D463).
 The unit tests (ZUT, rule 11) also cover per-job run times and the server slow#2 timing tables; git, notify,
-the clock, the queue and the findings lock are faked. Some read or write a fixture file in a temp folder; that alone does not make a test an integration test
-(Orc-Codeteam-jj #4317, D474). The tests that take the real findings lock are tests/integration/land-slow-tests.py."""
+the clock, the queue and the findings lock are faked. Some read or write a fixture file in a temp folder; that alone
+does not make a test an integration test (Orc-Codeteam-jj #4317, D474). The tests that take the real findings lock are in
+tests/integration/land-slow-tests.py."""
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -59,7 +60,7 @@ def test_step_run_seconds_preserves_zero_ran():
 
 
 def test_server_slow2_uses_job_run_times_not_lock_waits():
-    # The unit and integration tables in SLOW-TESTS-slow2-2026-11-14.md.
+    # The unit and integration timing tables of the server follow-up slow#2.
     data = [
         ("crates/host-lock", 8.8, 3, 4), ("crates/server-core", 28.5, 1, 15),
         ("crates/server-host", 49.8, 4, 15), ("crates/cli-support", 65.4, 8, 5),

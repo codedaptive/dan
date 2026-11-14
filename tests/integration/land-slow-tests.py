@@ -2,7 +2,7 @@
 """R-26 (Bob, 2026-11-14), D463: the slow-tests flag, its follow-up record and its closing, each through the real
 findings lock on a temp folder's real files (slow-tests.json, integration-results.jsonl, the findings files); git,
 notify and the clock are fakes. Real shell steps also exercise run-time parsing. Unit tests are in
- tests/unit/land-slow-tests.py (D474)."""
+tests/unit/land-slow-tests.py (D474)."""
 import contextlib
 import importlib.machinery
 import importlib.util
