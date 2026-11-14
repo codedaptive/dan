@@ -74,8 +74,9 @@ def _print_records(folder: Path, start: float) -> bool:
     whether none of them is NO TESTS."""
     records = []
     for path in folder.glob(".test-record-*.json"):
-        # Only this zit's own runs: team_env sets ZONE_TEST_ONE_FLAGS empty, so zone.mk's `?= --cached --single` never
-        # applies, a zit step never answers from an older record, and every step it ran wrote a record after start.
+        # Only this zit's own runs: team_env sets ZONE_TEST_ONE_FLAGS empty, so zone.mk's `?= --cached --single` does not
+        # apply and each step writes its record after start. A team whose [env] sets ZONE_TEST_ONE_FLAGS itself can bring
+        # --cached back; a step answered from an older record then prints no `ran` line here.
         if path.stat().st_mtime < start:
             continue
         try:
