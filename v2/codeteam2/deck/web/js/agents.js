@@ -1,8 +1,8 @@
 // agents: the cursor session's subagents, or every visible session's with allAgents (render._agents). Each row is
-// one grid cell each (panels.css): state glyph, number and description indented by depth, a swimlane from start
-// to last write on one time axis, elapsed m:ss, one tags cell holding every badge (empty with none) and, with all
-// agents, the owning session. The section carries has-tags when a shown agent has a badge, so the tags track has
-// a width only then, and all with all agents for the owner track. Expanded adds type, tokens and time since the
+// a grid (panels.css) of state glyph, number and description (depth is leading spaces, which the page collapses),
+// a swimlane from start to last write on one time axis, elapsed m:ss, one tags cell holding every badge (empty with
+// none) and, with all agents, the owning session. The section carries has-tags when a shown agent has a badge, so the tags
+// track has a width only then, and all with all agents for the owner track. Expanded adds type, tokens and time since the
 // last write. Empty with no agents.
 import { fmt } from "./fmt.js";
 import { h } from "./h.js";
