@@ -1,7 +1,8 @@
 #!/opt/homebrew/bin/python3 -u
 """A landing step's record carries its build-queue wait apart from its seconds (Orc-Codeteam-jj #4212, D433): zone-tool
-prints the wait just before a queue job's summary line, and codeteam-land reads it from there. Nothing runs and no
-file is read: the queue folder given to print_done does not exist."""
+prints the wait just before a queue job's summary line, and codeteam-land reads it from there. Nothing runs. The
+print_done cases attempt a read of a queue log that does not exist (the queue folder given to print_done does not
+exist); the rest are pure."""
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -77,12 +78,17 @@ def test_a_wait_line_not_followed_by_a_summary_is_not_counted():
     assert cl.queued_seconds(f"{SUMMARY}\n") is None
 
 
-def test_stage2_and_recheck_rows_carry_the_wait_only_when_there_was_one():
+def test_stage2_rows_carry_the_wait_only_when_there_was_one():
     waited = {"name": "zone", "outcome": "PASS", "seconds": 614.04, "queued": 612}
     ran_here = {"name": "v2", "outcome": "PASS", "seconds": 3.0}
     assert cl.stage2_record([waited, ran_here]) == [
         {"step": "zone", "result": "pass", "seconds": 614.0, "queued": 612},
         {"step": "v2", "result": "pass", "seconds": 3.0}]
+
+
+def test_recheck_rows_carry_the_wait_only_when_there_was_one():
+    waited = {"name": "zone", "outcome": "PASS", "seconds": 614.04, "queued": 612}
+    ran_here = {"name": "v2", "outcome": "PASS", "seconds": 3.0}
     row = {"M": "m", "wo": "w", "overlapping": [], "zones": ["cli"]}
     tests = cl.integration_result(row, [waited, ran_here], "now")["tests"]
     assert tests == [{"name": "zone", "result": "pass", "seconds": 614.0, "queued": 612},
@@ -93,6 +99,7 @@ if __name__ == "__main__":
     for fn in (test_a_job_that_ran_prints_its_wait_just_before_its_summary, test_an_answered_job_prints_no_wait,
                test_a_job_with_no_start_time_prints_no_wait, test_the_wait_is_read_from_the_line_before_a_summary,
                test_two_jobs_in_one_step_add_up, test_a_wait_line_not_followed_by_a_summary_is_not_counted,
-               test_stage2_and_recheck_rows_carry_the_wait_only_when_there_was_one):
+               test_stage2_rows_carry_the_wait_only_when_there_was_one,
+               test_recheck_rows_carry_the_wait_only_when_there_was_one):
         fn()
     print("all passed")
