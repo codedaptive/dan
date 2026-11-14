@@ -152,13 +152,16 @@ importing it runs no command.
   `editor = "sh -c 'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1'"`, so a jj
   command that would open an editor, such as `jj describe` or `jj commit` without `-m`, prints that codeteam line
   and exits 1 (the library's own calls override it with `NO_EDITOR`); `[revset-aliases]` with
-  `"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\"<base>\")"`, `<base>` being
-  `base_bookmark` escaped for the revset string (`\` and `"` backslash-escaped, control characters as `\xHH`) and
-  then for TOML; `[merge-tools.union]`, a union merge through `sh` and `git merge-file --union`. The alias is
-  there because jj 0.47.1's default `immutable_heads()` also holds `untracked_remote_bookmarks()`, so a plain git
-  push of the zone and integration bookmarks (the hourly backup) made their commits immutable; the team's config
-  makes only trunk, tags and the team's base bookmark immutable heads (their ancestors are immutable too). It uses
-  `exact:` because a plain `bookmarks("x")` pattern is a glob in jj 0.47.1. `base_bookmark` is required (no default); an empty one raises `ValueError`.
+  `"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\"<base>\") | remote_bookmarks(exact:\"<base>\")"`,
+  `<base>` being `base_bookmark` escaped for the revset string (`\` and `"` backslash-escaped, control characters as
+  `\xHH`) and then for TOML, the same in both terms; `[merge-tools.union]`, a union merge through `sh` and
+  `git merge-file --union`. The alias is there because jj 0.47.1's default `immutable_heads()` also holds
+  `untracked_remote_bookmarks()`, so a plain git push of the zone and integration bookmarks (the hourly backup) made
+  their commits immutable; the team's config makes only trunk, tags and the team's base bookmark, local or on any
+  remote, immutable heads (their ancestors are immutable too). The `remote_bookmarks` term keeps the base immutable
+  when it is present only as a remote bookmark (its local bookmark forgotten); it names no remote because
+  `write_config` is not given the remote's name. It uses `exact:` because a plain `bookmarks("x")` pattern is a glob
+  in jj 0.47.1. `base_bookmark` is required (no default); an empty one raises `ValueError`.
   Returns False when the file already holds the same text (nothing written), True when it wrote. It writes a
   temporary file beside `path` and renames it over `path`, so a reader sees the old file or the new one; a file it
   writes has mode 0600. Runs no jj command.
