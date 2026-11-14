@@ -33,6 +33,29 @@ exit 0
 EOS
 chmod +x "$CODETEAM_CODEGRAPH"
 reg_has() { grep -qxF -- "$1" "$T/codegraph-registry"; }
+# CODETEAM_TEST_GROUP=validation runs the checks that need the real machine: the real tmutil and tmux, and the
+# watch tests that wait on a timer (the wake checks via arrive, and --also).
+VAL=; [ "$CODETEAM_TEST_GROUP" = validation ] && VAL=1
+# Time Machine: init excludes each new scratchpad with `tmutil addexclusion`. A PATH stub would lose (bin/codeteam puts
+# /usr/sbin and /usr/bin ahead of it on PATH), so CTI runs codeteam under a recorder that swaps subprocess.run: tmutil
+# calls are appended to $T/tmutil-calls and succeed; every other call runs for real. It runs under Homebrew's python3
+# because bin/codeteam re-executes itself on an older Python, which would drop the recorder. Validation uses the real
+# tmutil.
+cat > "$T/ct-tmstub.py" <<'EOS'
+import runpy, subprocess, sys
+log, ct, rest = sys.argv[1], sys.argv[2], sys.argv[3:]
+real_run = subprocess.run
+def run(argv, *a, **kw):
+    if isinstance(argv, (list, tuple)) and argv and argv[0] == "tmutil":
+        with open(log, "a") as fh:
+            fh.write(" ".join(argv[1:]) + "\n")
+        return subprocess.CompletedProcess(argv, 0, "", "")
+    return real_run(argv, *a, **kw)
+subprocess.run = run
+sys.argv = [ct, *rest]
+runpy.run_path(ct, run_name="__main__")
+EOS
+if [ -n "$VAL" ]; then CTI="$CT"; else CTI="/opt/homebrew/bin/python3 $T/ct-tmstub.py $T/tmutil-calls $CT"; fi
 PASS=0; FAIL=0
 ok()  { PASS=$((PASS+1)); echo "  PASS $1"; }
 bad() { FAIL=$((FAIL+1)); echo "  FAIL $1"; }
@@ -113,7 +136,7 @@ EOT
 
 ls_() { ls "$1" | tr '\n' ' '; }
 echo "== layout"
-check "init" "$CT init moot.toml --all-lanes >/dev/null"
+check "init" "$CTI init moot.toml --all-lanes >/dev/null"
 check "init pins the team's new standing worktrees in CodeGraph (the two tier checkouts and the lanes)" "reg_has $R/integration/mootx01-ee-develop-integration && reg_has $R/exchange/mootx01-ee-integration-exchange && reg_has $R/workcrews/AKit/mootx01-ee-exchange-AKit && reg_has $R/workcrews/BKit/mootx01-ee-exchange-BKit && reg_has $R/workcrews/tooling/mootx01-ee-exchange-tooling && reg_has $R/workcrews/bench/mootx01-ee-exchange-bench"
 check "top level: design, integration, exchange, workcrews, team, the pin, the restart file" "[ \"\$(ls_ $R)\" = 'design exchange integration prodpin restart-orchestrator.command team workcrews ' ]"
 check "design: the develop checkout (its own .claude kept) and the two sessions' records" "[ \"\$(ls_ $R/design)\" = 'Designer-Test Orc-Moot mootx01-ee-develop ' ]"
@@ -122,7 +145,11 @@ check "exchange: its checkout and Kong" "[ \"\$(ls_ $R/exchange)\" = 'Kong agent
 check "session records" "[ \"\$(ls_ $R/integration/Nagatha)\" = 'benchmark-work ledger scratchpad ' ]"
 check "lane worktree name" "[ -d $R/workcrews/AKit/mootx01-ee-exchange-AKit ]"
 check "lane ledger contents" "[ \"\$(ls_ $R/workcrews/AKit/ledger)\" = 'channel.log issues.md memory reports todo.md ' ]"
-check "scratchpad excluded from Time Machine" "tmutil isexcluded $R/workcrews/AKit/scratchpad | grep -q Excluded"
+if [ "$CODETEAM_TEST_GROUP" != validation ]; then
+  check "init's Time Machine calls go to the recorder, not the real tmutil" "grep -Fxq -- 'addexclusion $R/workcrews/AKit/scratchpad' '$T/tmutil-calls' && [ \"\$(wc -l < '$T/tmutil-calls' | tr -d ' ')\" = 9 ]"
+else
+  check "scratchpad excluded from Time Machine" "tmutil isexcluded $R/workcrews/AKit/scratchpad | grep -q Excluded"
+fi
 check "team-links in ~/devlop" "[ -f $T/devlop/team-links/lab--moot.log ]"
 check "Backporter channel in team/" "[ -f $R/team/Backporter.log ]"
 check "agent memory links into the ledger" "[ \"\$(readlink $R/workcrews/AKit/mootx01-ee-exchange-AKit/kits/AKit/.claude/agent-memory)\" = '$R/workcrews/AKit/ledger/memory' ]"
@@ -462,43 +489,53 @@ check "still no detached checkouts" "! git -C repos/mootx01-ee.git worktree list
 echo "== watch"
 # Earlier steps left messages (approvals, review requests); read them first.
 for x in AKit Kong orc Backporter; do $CT watch moot.toml $x --now >/dev/null; done
-( sleep 4; $CT say moot.toml AKit Orc-Moot REQUEST AKit "please do the thing" >/dev/null ) &
+# Wake tests: in validation the sender runs in the background and sleeps first, so the message lands after the watch
+# has started and the watch must wait and wake when it arrives (a timing wait); in the default group the message is
+# sent first and the watch finds it on its first look. arrive SECONDS SAY-ARGS... sends it either way; woke ARRIVAL
+# FIRST-LOOK names the check.
+arrive() { local s=$1; shift; if [ -n "$VAL" ]; then ( sleep "$s"; $CT say "$@" >/dev/null ) & else $CT say "$@" >/dev/null; fi; }
+woke() { if [ -n "$VAL" ]; then echo "$1"; else echo "$2"; fi; }
+arrive 4 moot.toml AKit Orc-Moot REQUEST AKit "please do the thing"
 W=$($CT watch moot.toml AKit --timeout 30)
-check "watch wakes on a message addressed to the lane" "echo \"$W\" | grep -q 'please do the thing'"
+check "$(woke "watch wakes on a message addressed to the lane" "watch finds a message addressed to the lane on its first look")" "echo \"$W\" | grep -q 'please do the thing'"
 check "a read message is filed under inbox/read" "ls $R/workcrews/AKit/ledger/inbox/read/*.json >/dev/null 2>&1 && [ -z \"\$(ls $R/workcrews/AKit/ledger/inbox/*.json 2>/dev/null)\" ]"
 $CT say moot.toml AKit AKit NOTE Orc-Moot "my own line" >/dev/null
-W2=$($CT watch moot.toml AKit --timeout 5)
+W2=$($CT watch moot.toml AKit --timeout 1)
 check "the sender gets no copy of its own message" "echo \"$W2\" | grep -q 'nothing for you'"
 check "the orchestrator gets the lane's message" "grep -l 'my own line' $R/design/Orc-Moot/ledger/inbox/*.json >/dev/null"
 $CT say moot.toml general Orc-Moot NOTE all "news for everyone" >/dev/null
-W3=$($CT watch moot.toml AKit --timeout 5)
+W3=$($CT watch moot.toml AKit --timeout 1)
 check "a General message for all does not reach a lane" "echo \"$W3\" | grep -q 'nothing for you' && ! grep -rl 'news for everyone' $R/workcrews/AKit/ledger/inbox >/dev/null"
-( sleep 3; $CT say moot.toml general Orc-Moot REQUEST Coord-AKit "your turn" >/dev/null ) &
+arrive 3 moot.toml general Orc-Moot REQUEST Coord-AKit "your turn"
 W4=$($CT watch moot.toml AKit --timeout 20)
-check "a General message addressed to the lane wakes it" "echo \"$W4\" | grep -q 'your turn'"
-( sleep 3; $CT say moot.toml general Coord-BKit PUSHED all "BKit pushed feature f9 to exchange" >/dev/null ) &
-W5=$($CT watch moot.toml AKit --also 'feature f9' --timeout 20)
-check "--also wakes a waiting lane on the feature it waits for" "echo \"$W5\" | grep -q 'feature f9'"
-WK2=$($CT watch moot.toml Kong --timeout 5)
+check "$(woke "a General message addressed to the lane wakes it" "a General message addressed to the lane is found on the watch's first look")" "echo \"$W4\" | grep -q 'your turn'"
+# --also counts General lines from the watch's own start, so this message is sent while it waits: a timing wait,
+# so validation only.
+if [ -n "$VAL" ]; then
+  ( sleep 3; $CT say moot.toml general Coord-BKit PUSHED all "BKit pushed feature f9 to exchange" >/dev/null ) &
+  W5=$($CT watch moot.toml AKit --also 'feature f9' --timeout 20)
+  check "--also wakes a waiting lane on the feature it waits for" "echo \"$W5\" | grep -q 'feature f9'"
+fi
+WK2=$($CT watch moot.toml Kong --timeout 1)
 check "General chatter waits in Kong's inbox without waking it" "echo \"$WK2\" | grep -q 'nothing for you' && grep -l 'lane chatter\|news for everyone' $R/exchange/Kong/ledger/inbox/*.json >/dev/null"
-( sleep 3; $CT say moot.toml Kong Orc-Moot REQUEST Kong "look" >/dev/null ) &
+arrive 3 moot.toml Kong Orc-Moot REQUEST Kong "look"
 WK=$($CT watch moot.toml Kong --timeout 20)
-check "Kong wakes for its request and leaves it for --now" "echo \"$WK\" | grep -q look && echo \"$WK\" | grep -q 'left unread'"
+check "$(woke "Kong wakes for its request and leaves it for --now" "Kong's watch finds its request on its first look and leaves it for --now")" "echo \"$WK\" | grep -q look && echo \"$WK\" | grep -q 'left unread'"
 WKN=$($CT watch moot.toml Kong --now)
 check "--now files Kong's request and never prints the broadcasts" "! echo \"$WKN\" | grep -q 'news for everyone' && grep -l '\"look\"' $R/exchange/Kong/ledger/inbox/read/*.json >/dev/null"
 check "Kong's inbox lives in its records in exchange/" "ls $R/exchange/Kong/ledger/inbox/read/*.json >/dev/null 2>&1"
 $CT watch moot.toml orc --now >/dev/null
 $CT say moot.toml AKit AKit STATUS all "lane chatter" >/dev/null
-WO=$($CT watch moot.toml orc --timeout 5)
+WO=$($CT watch moot.toml orc --timeout 1)
 check "lane chatter waits for the orchestrator without waking it" "echo \"$WO\" | grep -q 'nothing for you'"
 WN=$($CT watch moot.toml orc --now)
 check "--now files chatter not addressed to the session without printing it" "echo \"$WN\" | grep -q 'nothing for you' && ! echo \"$WN\" | grep -q 'lane chatter'"
 $CT say moot.toml link:lab Orc-Moot NOTE Orc-Lab "across teams" >/dev/null 2>&1 || true
 ( cd $R/workcrews/AKit/mootx01-ee-exchange-AKit && $CT pull-down $T/moot.toml AKit >/dev/null 2>&1; echo guide > kits/AKit/AGENTS.md && G add -A && G commit -qm "guide" )
 check "link-guides adds CLAUDE.md as the lane" "$CT link-guides moot.toml >/dev/null && [ -L $R/workcrews/AKit/mootx01-ee-exchange-AKit/kits/AKit/CLAUDE.md ] && [ \"\$(git -C $R/workcrews/AKit/mootx01-ee-exchange-AKit log -1 --format=%an)\" = Coord-AKit ]"
-( sleep 3; $CT say moot.toml general Orc-Moot PUSHED Backporter "develop abc123 promoted" >/dev/null ) &
+arrive 3 moot.toml general Orc-Moot PUSHED Backporter "develop abc123 promoted"
 WB=$($CT watch moot.toml Backporter --timeout 20)
-check "external assistant wakes on a General message addressed to it; its inbox stays out of its home" "echo \"$WB\" | grep -q 'promoted' && ls $R/team/inboxes/Backporter/read/*.json >/dev/null 2>&1 && [ ! -e $T/bp/ledger ]"
+check "$(woke "external assistant wakes on a General message addressed to it; its inbox stays out of its home" "external assistant's watch finds a General message addressed to it on its first look; its inbox stays out of its home")" "echo \"$WB\" | grep -q 'promoted' && ls $R/team/inboxes/Backporter/read/*.json >/dev/null 2>&1 && [ ! -e $T/bp/ledger ]"
 echo "== sleep"
 SID=$(python3 -c "import json;print(json.load(open('$R/team/sessions.json'))['AKit']['id'])")
 # The stand-in session runs where a launch would start it: sleep checks the pid's cwd.
@@ -538,7 +575,10 @@ name = "data"
 path = "."
 workdir = "$T/data/p1"
 EOT
-check "lab init" "$CT init lab.toml --all-lanes >/dev/null"
+check "lab init" "$CTI init lab.toml --all-lanes >/dev/null"
+if [ "$CODETEAM_TEST_GROUP" != validation ]; then
+  check "lab init records its Time Machine calls" "grep -Fxq -- 'addexclusion $LR/workcrews/training/scratchpad' '$T/tmutil-calls' && [ \"\$(wc -l < '$T/tmutil-calls' | tr -d ' ')\" = 12 ]"
+fi
 check "lab top level" "[ \"\$(ls_ $LR)\" = 'design restart-orchestrator.command team workcrews ' ]"
 check "lab orchestrator records beside the clone" "[ -d $LR/design/Orc-Lab/ledger ]"
 check "lab worktree name" "[ -d $LR/workcrews/training/kgf-model-lab-main-training ]"
@@ -556,6 +596,8 @@ check "both sides post to the same Backporter channel" "grep -q 'from backporter
 check "data lane starts in its data folder" "$CT launch lab.toml data --dry-run >/dev/null && grep -q \"^cd '$T/data/p1'\" $LR/team/launch/data.sh"
 check "lab orchestrator starts in the clone" "$CT launch lab.toml orc --dry-run >/dev/null && grep -q \"^cd '$LR/design/kgf-model-lab-main'\" $LR/team/launch/orc.sh"
 
+# tmux groups start real tmux servers and sessions: validation only.
+if [ -n "$VAL" ]; then
 echo "== tmux groups"
 cat > $T/windows.toml <<EOT
 [[window]]
@@ -585,6 +627,7 @@ check "nudge does not repeat for the same messages" "[ -z \"\$($CT nudge moot.to
 check "roles tell sessions to end their turn" "grep -q 'end your turn' $R/team/roles/AKit.md && grep -q 'end your turn' $R/team/roles/Kong.md && ! grep -q 'Start your watch' $R/team/roles/orc.md"
 check "a running session is not launched twice" "$CT launch moot.toml Kong | grep -q 'already running'"
 TM kill-server 2>/dev/null; export CODETEAM_WINDOWS=$T/no-windows.toml; unset CODETEAM_TMUX_SOCKET CODETEAM_NO_TERMINAL CODETEAM_CLAUDE_BIN
+fi
 
 echo "== push needs a test record (TF1)"
 { echo 'push_needs_record = true'; cat moot.toml; } > rec.toml
