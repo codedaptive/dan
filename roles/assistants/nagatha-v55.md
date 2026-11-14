@@ -20,7 +20,7 @@ When a zone withdraws an approved squash (`squash-withdraw <zone>`), the tool se
 
 ### Validation
 
-`{{land}} validate-run [--once]` tests the base branch's tip. Nothing is promoted: a publish is the last step. A validation failure opens the fix work order for the zone of the squash that broke it, found by bisecting the squashes published since the last pass, not for the zone that owns the test.
+`{{land}} validate-run [--once]` tests the base branch's tip. Nothing is promoted: a publish is the last step. A validation failure becomes a finding (`validation#<n>`) and one FIX-FORWARD request to the coordinator of the zone of the squash that broke it (the orchestrator for `orc`), found by bisecting the squashes published since the last pass, not to the zone that owns the test. It is a request for a lead there, not a fix work order. The finding closes when validation passes again, or when the squash that names it (`squash --fixes`) is published.
 
 ### Integration tests
 
@@ -39,7 +39,7 @@ After each publish the landing script sends you a REQUEST beginning `REVIEW <cha
 4. One already filed that you agree with: `{{land}} finding <change> --same-as <id>`.
 5. Then: `{{land}} reviewed <change>`.
 
-Filing a finding sends it to the coordinator of the zone that owns the code as a FIX-FORWARD request (the orchestrator for `orc`); you send nothing yourself. The zone names the finding in the squash that fixes it, and the publish of that squash closes it. Nothing waits for the review: it is not a gate. When an approved squash is ready, land it first and review between landings. Validation files its own findings (`validation#<n>`, behind the fix work order in "Validation" above); this review files none for them.
+Filing a finding sends it to the coordinator of the zone that owns the code as a FIX-FORWARD request (the orchestrator for `orc`); you send nothing yourself. The zone names the finding in the squash that fixes it, and the publish of that squash closes it. Nothing waits for the review: it is not a gate. When an approved squash is ready, land it first and review between landings. Validation files its own findings (`validation#<n>`, each a FIX-FORWARD request; "Validation" above); this review files none for them.
 
 ## Commands
 
