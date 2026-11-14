@@ -8,6 +8,16 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOL = ROOT / "bin" / "zone-tool"
+# 300 s: git and zone-tool in a one-commit scratch repo finish in about a second, so the bound leaves a busy machine
+# hundreds of times that; it is there to end a child that never returns.
+RUN_BOUND = 300
+
+
+def run_bounded(args, **kwargs):
+    try:
+        return subprocess.run(args, timeout=RUN_BOUND, **kwargs)
+    except subprocess.TimeoutExpired:
+        pytest.fail(f"{args!r} did not return within {RUN_BOUND} s")
 
 
 @pytest.fixture
@@ -19,15 +29,15 @@ def repo(tmp_path):
                GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
 
     def git(*args):
-        return subprocess.run(["git", *args], cwd=tmp_path, env=env,
-                              text=True, capture_output=True, check=True).stdout.strip()
+        return run_bounded(["git", *args], cwd=tmp_path, env=env,
+                           text=True, capture_output=True, check=True).stdout.strip()
 
     def tool(*args, group=None):
         run_env = dict(env)
         if group is not None:
             run_env["CODETEAM_TEST_GROUP"] = group
-        return subprocess.run([str(TOOL), *args], cwd=tmp_path, env=run_env,
-                              text=True, capture_output=True)
+        return run_bounded([str(TOOL), *args], cwd=tmp_path, env=run_env,
+                           text=True, capture_output=True)
 
     git("init", "-q")
     (tmp_path / "tracked.txt").write_text("original\n")

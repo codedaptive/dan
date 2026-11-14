@@ -27,6 +27,9 @@ pytestmark = pytest.mark.skipif(
 
 TEAM_ROOT = Path.home() / "devlop" / "team-codeteam-jj"
 JJ = "/opt/homebrew/bin/jj"
+# 300 s: each git or jj call works on a sandbox repo of a few commits and returns in seconds, so the bound leaves a
+# busy machine room many times over; it is there to end a call that never returns.
+RUN_BOUND = 300
 SOURCE = Path(__file__).resolve().parents[3] / "share" / "codeteam_jj.py"
 SPEC = importlib.util.spec_from_file_location("codeteam_jj_real_tests", SOURCE)
 jj_folders = importlib.util.module_from_spec(SPEC)
@@ -68,10 +71,13 @@ class Sandbox:
         self.seed = None
 
     def run(self, args, cwd=None):
-        result = subprocess.run(
-            args, cwd=cwd or self.repo, capture_output=True, text=True,
-            stdin=subprocess.DEVNULL,
-        )
+        try:
+            result = subprocess.run(
+                args, cwd=cwd or self.repo, capture_output=True, text=True,
+                stdin=subprocess.DEVNULL, timeout=RUN_BOUND,
+            )
+        except subprocess.TimeoutExpired:
+            pytest.fail(f"{args!r} did not return within {RUN_BOUND} s")
         assert result.returncode == 0, (
             f"{args!r} exited {result.returncode}\n{result.stdout}\n{result.stderr}"
         )
@@ -435,7 +441,7 @@ def test_join_records_real_jj_conflict_and_does_not_advance_zone(zone_and_reques
 @contextmanager
 def _nonblocking_exclusive(path):
     # Default acquisition waits (§5.1). A real LOCK_NB probe through the public
-    # lock hook proves exclusion without sleeps, timeouts or a timing assertion.
+    # lock hook proves exclusion without a sleep, a wait or a timing assertion: it fails at once when held.
     with path.open("a") as handle:
         fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         yield
