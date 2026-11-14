@@ -3433,6 +3433,11 @@ def stamp_docs(team: Team, h: str, base: str) -> str | None:
             tip = team.wo(wo)["branch"] if team.wo_file(wo).exists() else f"refs/landed/{wo}"
             settle_stamp(team, pend, owed, out(team.repo, "rev-parse", tip))
         return wo
+    earlier = unpromoted_stamp(team, h, wo)
+    if earlier:
+        print(f"Document stamp waits: {earlier} is not on base yet; what this promotion owes is stamped by the first "
+              f"promotion that holds it.", file=sys.stderr)
+        return None
     base_hash = out(team.repo, "rev-parse", base)
     take = collect_stamps(team, h, base_hash, pend)
     if not take:
@@ -3444,6 +3449,52 @@ def stamp_docs(team: Team, h: str, base: str) -> str | None:
         return None
     spawn(shlex.join([sys.executable, str(Path(__file__).resolve()), str(team.manifest), "land", wo]))
     return wo
+
+
+def landed_stamps(team: Team) -> list[tuple[str, str]]:
+    """(work order, tip) of every landed stamp, the newest landing first."""
+    rows = []
+    for f in (team.dir / "wo").glob("docs-stamp-*.landed.json"):
+        try:
+            rec = json.loads(f.read_text())
+        except (OSError, ValueError):
+            continue
+        if isinstance(rec, dict) and rec.get("tip"):
+            rows.append((rec.get("landed_at") or "", f.name[:-len(".landed.json")], rec["tip"]))
+    return [(wo, tip) for _, wo, tip in sorted(rows, reverse=True)]
+
+
+def unpromoted_stamp(team: Team, h: str, wo: str) -> str | None:
+    """An earlier stamp not on base yet: open (cut, in Stage 2 or 4, or sent back), or landed with its tip outside h.
+    While there is one, a promotion cuts no stamp, and what it owes stays in docs-pending.jsonl for the first
+    promotion that holds that stamp, which then builds on it (Orc-Moot #4267, 2026-11-14: each stamp was cut from
+    integration while the one before sat only on landing, so two stamps changed the same version line, and four in one
+    morning were sent back at Stage 4, each waiting for a promote, a wo-pull and a hand merge). Landing is one line,
+    so the newest landed stamp inside h means every older one is too."""
+    d = team.dir / "wo"
+    for f in sorted(d.glob("docs-stamp-*.json")):
+        other = f.name[:-len(".json")]
+        if other != wo and "." not in other and not (d / f"{other}.landed.json").exists() \
+                and not (d / f"{other}.retired.json").exists():
+            return other
+    is_anc = ancestry(team)
+    for other, tip in landed_stamps(team):
+        if other == wo:
+            continue
+        return None if is_anc(tip, h) else other
+    return None
+
+
+def published_stamps(team: Team, base: str, h: str) -> list[str]:
+    """Tips of the landed stamps that this promotion carries to base (in h, not in base), the newest first."""
+    is_anc = ancestry(team)
+    tips = []
+    for _, tip in landed_stamps(team):
+        if is_anc(tip, base):
+            break
+        if is_anc(tip, h):
+            tips.append(tip)
+    return tips
 
 
 class StampFailed(Exception):
@@ -3485,7 +3536,7 @@ def write_stamp_commit(team: Team, wo: str, h: str, take: list[dict], base_hash:
     team.save_wo(rec)
     tree = Path(rec["tree"])
     levels, groups = stamp_levels(take)
-    targets = document_targets(team, tree, levels, base_hash)
+    targets = document_targets(team, tree, levels, base_hash, published_stamps(team, base_hash, h))
     align_doc_targets(tree, targets, groups)
     logs = write_stamp_documents(tree, take, targets)
     write_stamp_changelogs(team, tree, logs)
@@ -3573,14 +3624,21 @@ def stamp_levels(take: list[dict]) -> tuple[dict, set[tuple]]:
     return levels, groups
 
 
-def document_targets(team: Team, tree: Path, levels: dict, base: str) -> dict:
+def document_targets(team: Team, tree: Path, levels: dict, base: str, stamps: list[str] = ()) -> dict:
+    """Each document's version: its owed level applied once to the newest version already published, at the last
+    promotion (base) or by a stamp this promotion carries to base (stamps); a version at or past that is kept (set by
+    hand). A stamp's own bump is no hand-set version: the rows owed now were not in what it published (Orc-Moot #4267,
+    2026-11-14: CorpusKit's patch, owed after the stamp that published 11.2.0, read 11.1.0 as its base, left the
+    document at 11.2.0 and wrote a second 11.2.0 heading)."""
     targets = {}
     for file, level in levels.items():
         path = tree / file
         current = _version(path.read_text()) if path.exists() else None
         if not current:
             continue
-        before = _version(git(team.repo, "show", f"{base}:{file}", check=False).stdout)
+        published = [v for v in (_version(git(team.repo, "show", f"{ref}:{file}", check=False).stdout)
+                                  for ref in (base, *stamps)) if v]
+        before = max(published) if published else None
         targets[file] = max(current, _bump(before, level)) if before and level else current
     return targets
 
