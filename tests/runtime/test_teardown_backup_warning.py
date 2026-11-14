@@ -74,7 +74,7 @@ def test_teardown_backup_warning_v55_backup_exists(codeteam, teardown):
     codeteam.cmd_teardown(teardown.team, SimpleNamespace(dry_run=False))
 
     assert teardown.warnings == [
-        "origin has a backup of lane/cli at refs/backup/lane/cli; delete it on GitHub when you no longer want it"
+        "origin has a backup of lane/cli at refs/backup/lane/cli; delete it with: git push origin --delete refs/backup/lane/cli"
     ]
     assert ("test-repo", "ls-remote", "origin", "refs/heads/lane/cli", "refs/backup/lane/cli", False) in teardown.calls
 

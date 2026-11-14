@@ -155,8 +155,15 @@ importing it runs no command.
   returning a context manager.
 - `remove_folder(cwd, name, *, config, run=None) -> None`: raises `ValueError` for an empty `name`, runs
   `require_version` in `cwd`, then `workspace remove <name>` in `cwd`. This deletes the workspace's folder and
-  its git worktree. In a sparse folder `git status` lists every file outside the sparse paths as deleted (` D`), so
-  those lines are not unsaved work.
+  its git worktree; a name jj does not know is jj's exit-0 no-op (jj 0.47.1 prints a warning). When that remove
+  fails with jj's "Cannot access workspace" error, it asks `workspace root --name <name>` for the folder's path; if
+  that path is not a directory (the folder is gone while jj still tracks the workspace), it runs
+  `workspace forget <name>` and then `git worktree remove <path>` in `cwd`, and returns. Only that worktree entry is
+  removed, not every missing one (`git worktree prune`). Every other failure raises `JjError`: a remove error of
+  another kind, or the "Cannot access workspace" error when the root lookup fails, prints nothing or names a folder
+  that exists (the remove's own error); a failing forget (its own error); a failing `git worktree remove` (says jj
+  forgot the workspace and the git step failed, with git's error). In a sparse folder `git status` lists every file
+  outside the sparse paths as deleted (` D`), so those lines are not unsaved work.
 - `config_text(*, user_name, user_email, base_bookmark, auto_track=()) -> str`: the text of the team's jj config,
   as `write_config` writes it (below). Reads no file and starts no process. An empty `base_bookmark` raises
   `ValueError`.
@@ -211,7 +218,11 @@ importing it runs no command.
   change ID recorded in `<repo>/.jj/codeteam-squash-<zone>` (the zone name percent-encoded as for the lock) is
   still outside origin
   (`log --no-graph -r 'present(<id>) ~ ::<origin>' -T 'change_id ++ "\n"'` lists it); refuses with
-  `JjError("zone <zone> has nothing to squash since <origin>")` when `<origin>..<zone>` is empty; then
+  `JjError("zone <zone> has nothing to squash since <origin>")` when `<origin>..<zone>` is empty;
+  `log --no-graph -r 'roots(<origin>..<zone>):: & working_copies() ~ @' -T 'working_copies.map(|w| w.name()).join("\n") ++ "\n"'`
+  (another folder's working copy on the commits the squash would rewrite; `~ @` leaves out the zone folder's own),
+  refusing with `FoldersOpen` naming each workspace it prints (unique, in jj's order) when it prints any, with no jj
+  write made and the S-2 record not written (SPEC v5.5 §9 step 4, S-26); then
   `new <origin> --no-edit -m <message>` (the new change ID read from jj's `Created new commit <change> ...` line;
   when that line cannot be read, `JjError` says the commit was left in place and quotes jj's output),
   `squash --from <origin>..<zone> --into <new> -u` (if it fails, `abandon <new>` and the error is raised),
@@ -283,7 +294,11 @@ importing it runs no command.
   origin or is gone: `JjError("zone <zone> has no squash out to rework: <squash>")` and nothing else runs, since
   rewriting a published squash would move the base with it, S-1); these two refusals hold with or without a
   `message`. Then `log --no-graph -r <squash>..<zone> -T 'commit_id ++ "\n"'`. Empty with no `message`:
-  `JjError("zone <zone> has nothing to fold into <squash>")`. Empty with a `message`: no `squash` runs. Not empty:
+  `JjError("zone <zone> has nothing to fold into <squash>")`. Then, on both paths, before any jj write:
+  `log --no-graph -r '<squash>:: & working_copies() ~ @' -T 'working_copies.map(|w| w.name()).join("\n") ++ "\n"'`
+  (the fold and the `describe` each rewrite the squash itself, so a folder on the squash or on anything above it
+  counts; `~ @` leaves out the zone folder's own), refusing with `FoldersOpen` as `squash` does, with no jj write
+  made. Empty with a `message`: no `squash` runs. Not empty:
   `squash --from <squash>..<zone> --into <squash> -u` (the change ID stays, the commit ID is new, and the zone
   bookmark, the folder's working copy and its unsaved edits follow onto the squash). Then, on both paths:
   `bookmark set <zone> -r <squash>`; `log --no-graph -r @- -T 'change_id ++ "\n"'`, and `new <squash>` when that is
@@ -320,6 +335,11 @@ importing it runs no command.
   `log --no-graph -r <integration> -T 'commit_id ++ "\n"'`. Returns that commit ID.
 - `PublishRefused(JjError)`: the base was not where the caller expected. Attributes `base`, `expected` and
   `position`; message `"base <base> is at <position>, not <expected>; nothing moved"`.
+- `FoldersOpen(JjError)`: `squash` or `rework` found other folders' working copies on the commits it would rewrite,
+  which it would move under their agents (SPEC v5.5 §9 step 4, S-26; the same test `move_zones` reports as
+  `"requests"`). Attribute `folders`, a tuple of the open folders' workspace names; message
+  `"zone <zone> has folders open on the commits it would rewrite: <name>, <name>; it waits until they have joined and zit has passed"`.
+  A caller that catches `JjError` catches it too.
 - `publish(cwd, base, integration, expected, *, config, run=None) -> str`: moves the base bookmark to integration
   (G8, §8.4, S-1). `expected` is the full commit ID the caller last recorded for the base. Empty `base`,
   `integration` or `expected` raises `ValueError` before any call. Runs `require_version` in `cwd`, then in `cwd`:

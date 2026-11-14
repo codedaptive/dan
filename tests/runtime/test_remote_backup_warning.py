@@ -67,7 +67,7 @@ def test_remote_backup_warning_v55_backup_only(codeteam, git_calls):
     codeteam.remote_backup_warning(SimpleNamespace(repo="test-repo", m=V55), "test-repo", "lane/cli")
 
     assert git_calls.warnings == [
-        "origin has a backup of lane/cli at refs/backup/lane/cli; delete it on GitHub when you no longer want it"
+        "origin has a backup of lane/cli at refs/backup/lane/cli; delete it with: git push origin --delete refs/backup/lane/cli"
     ]
 
 
@@ -111,7 +111,8 @@ def test_remote_backup_warning_v55_both_in_canonical_order(codeteam, git_calls):
 
     assert git_calls.warnings == [
         "origin has a backup of lane/cli at refs/heads/lane/cli, refs/backup/lane/cli; "
-        "delete it on GitHub when you no longer want it"
+        "delete refs/heads/lane/cli on GitHub when you no longer want it, and delete refs/backup/lane/cli "
+        "with: git push origin --delete refs/backup/lane/cli"
     ]
 
 
@@ -132,7 +133,7 @@ def test_remote_backup_warning_v55_ignores_noise_among_exact_refs(codeteam, git_
     codeteam.remote_backup_warning(SimpleNamespace(repo="test-repo", m=V55), "test-repo", "lane/cli")
 
     assert git_calls.warnings == [
-        "origin has a backup of lane/cli at refs/backup/lane/cli; delete it on GitHub when you no longer want it"
+        "origin has a backup of lane/cli at refs/backup/lane/cli; delete it with: git push origin --delete refs/backup/lane/cli"
     ]
 
 
