@@ -9,8 +9,8 @@ def remove_joined(team: Team, zone: str, cfg: Path) -> None:
     for path in sorted((team.dir / "wo").glob("*.json")):
         if path.name.endswith((".landed.json", ".retired.json")):
             continue
-        # Safe to skip: under this zone's ZIT lock no join of this zone writes its records, and a skipped record
-        # of this zone keeps `joined` for the next pass.
+        # Safe to skip: a join writes its record after it leaves this zone's ZIT lock, so a record can change or be
+        # retired as it is read here; a skipped record that is joined stays and is met again on the next pass.
         try:
             rec = host.json.loads(path.read_text())
         except (FileNotFoundError, ValueError):
