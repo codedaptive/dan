@@ -115,6 +115,40 @@ class LiveServerTests(unittest.TestCase):
 
 
 @integration_only
+class PortZeroTests(unittest.TestCase):
+    def test_port_zero_prints_the_port_the_server_bound(self):
+        # codeteam-jj S-12: --port 0 printed http://127.0.0.1:0/ while the server listened on a free port (D441)
+        from http.server import ThreadingHTTPServer
+
+        from codeteam2.deck.server import serve as serve_module
+
+        class StillCollector:
+            def __init__(self, *args):
+                pass
+
+            def run(self):
+                pass
+
+            def stop(self):
+                pass
+
+        bound = []
+
+        def serve_once(server, *args, **kwargs):
+            bound.append(server.server_address[1])
+            raise KeyboardInterrupt
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(serve_module, "Collector", StillCollector), \
+                patch.object(ThreadingHTTPServer, "serve_forever", serve_once):
+            lines = []
+            result = serve_module.serve([], port=0, interval=2.0, thresholds=None, motion_on=False,
+                                        out=lines.append, web_dir=Path(tmp))
+        self.assertEqual(result, 0)
+        self.assertNotEqual(bound, [0])
+        self.assertEqual(lines, [f"http://127.0.0.1:{bound[0]}/"])
+
+
+@integration_only
 class BusyPortTests(unittest.TestCase):
     def test_listening_port_returns_one_line_naming_port_option(self):
         from codeteam2.deck.server.serve import serve

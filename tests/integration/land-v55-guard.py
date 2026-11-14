@@ -160,7 +160,7 @@ def test_record_positions_ignores_unguarded_refs():
 def test_record_positions_reports_write_error_without_raising():
     with fixture() as (team, first, second):
         stderr = io.StringIO()
-        with patch.object(Path, "write_text", side_effect=OSError("disk full")), contextlib.redirect_stderr(stderr):
+        with patch.object(cl, "save_record", side_effect=OSError("disk full")), contextlib.redirect_stderr(stderr):
             cl.record_positions(team, {INTEGRATION: first}, "test")
         assert "v55 positions not recorded after test: disk full; the next landing check stops the queue" in stderr.getvalue().splitlines()
 
