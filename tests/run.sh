@@ -34,7 +34,7 @@ EOS
 chmod +x "$CODETEAM_CODEGRAPH"
 reg_has() { grep -qxF -- "$1" "$T/codegraph-registry"; }
 # CODETEAM_TEST_GROUP=validation runs the checks that need the real machine: the real tmutil and tmux, and the
-# watch test that waits on a timer (--also).
+# watch tests that wait on a timer (the wake checks via arrive, and --also).
 VAL=; [ "$CODETEAM_TEST_GROUP" = validation ] && VAL=1
 # Time Machine: init excludes each new scratchpad with `tmutil addexclusion`. A PATH stub would lose (bin/codeteam puts
 # /usr/sbin and /usr/bin ahead of it on PATH), so CTI runs codeteam under a recorder that swaps subprocess.run: tmutil
@@ -489,10 +489,15 @@ check "still no detached checkouts" "! git -C repos/mootx01-ee.git worktree list
 echo "== watch"
 # Earlier steps left messages (approvals, review requests); read them first.
 for x in AKit Kong orc Backporter; do $CT watch moot.toml $x --now >/dev/null; done
-# Each wake test except --also sends its message first, so the watch finds it on its first look.
-$CT say moot.toml AKit Orc-Moot REQUEST AKit "please do the thing" >/dev/null
+# Wake tests: in validation the sender runs in the background and sleeps first, so the message lands after the watch
+# has started and the watch must wait and wake when it arrives (a timing wait); in the default group the message is
+# sent first and the watch finds it on its first look. arrive SECONDS SAY-ARGS... sends it either way; woke ARRIVAL
+# FIRST-LOOK names the check.
+arrive() { local s=$1; shift; if [ -n "$VAL" ]; then ( sleep "$s"; $CT say "$@" >/dev/null ) & else $CT say "$@" >/dev/null; fi; }
+woke() { if [ -n "$VAL" ]; then echo "$1"; else echo "$2"; fi; }
+arrive 4 moot.toml AKit Orc-Moot REQUEST AKit "please do the thing"
 W=$($CT watch moot.toml AKit --timeout 30)
-check "watch wakes on a message addressed to the lane" "echo \"$W\" | grep -q 'please do the thing'"
+check "$(woke "watch wakes on a message addressed to the lane" "watch finds a message addressed to the lane on its first look")" "echo \"$W\" | grep -q 'please do the thing'"
 check "a read message is filed under inbox/read" "ls $R/workcrews/AKit/ledger/inbox/read/*.json >/dev/null 2>&1 && [ -z \"\$(ls $R/workcrews/AKit/ledger/inbox/*.json 2>/dev/null)\" ]"
 $CT say moot.toml AKit AKit NOTE Orc-Moot "my own line" >/dev/null
 W2=$($CT watch moot.toml AKit --timeout 1)
@@ -501,9 +506,9 @@ check "the orchestrator gets the lane's message" "grep -l 'my own line' $R/desig
 $CT say moot.toml general Orc-Moot NOTE all "news for everyone" >/dev/null
 W3=$($CT watch moot.toml AKit --timeout 1)
 check "a General message for all does not reach a lane" "echo \"$W3\" | grep -q 'nothing for you' && ! grep -rl 'news for everyone' $R/workcrews/AKit/ledger/inbox >/dev/null"
-$CT say moot.toml general Orc-Moot REQUEST Coord-AKit "your turn" >/dev/null
+arrive 3 moot.toml general Orc-Moot REQUEST Coord-AKit "your turn"
 W4=$($CT watch moot.toml AKit --timeout 20)
-check "a General message addressed to the lane wakes it" "echo \"$W4\" | grep -q 'your turn'"
+check "$(woke "a General message addressed to the lane wakes it" "a General message addressed to the lane is found on the watch's first look")" "echo \"$W4\" | grep -q 'your turn'"
 # --also counts General lines from the watch's own start, so this message is sent while it waits: a timing wait,
 # so validation only.
 if [ -n "$VAL" ]; then
@@ -513,9 +518,9 @@ if [ -n "$VAL" ]; then
 fi
 WK2=$($CT watch moot.toml Kong --timeout 1)
 check "General chatter waits in Kong's inbox without waking it" "echo \"$WK2\" | grep -q 'nothing for you' && grep -l 'lane chatter\|news for everyone' $R/exchange/Kong/ledger/inbox/*.json >/dev/null"
-$CT say moot.toml Kong Orc-Moot REQUEST Kong "look" >/dev/null
+arrive 3 moot.toml Kong Orc-Moot REQUEST Kong "look"
 WK=$($CT watch moot.toml Kong --timeout 20)
-check "Kong wakes for its request and leaves it for --now" "echo \"$WK\" | grep -q look && echo \"$WK\" | grep -q 'left unread'"
+check "$(woke "Kong wakes for its request and leaves it for --now" "Kong's watch finds its request on its first look and leaves it for --now")" "echo \"$WK\" | grep -q look && echo \"$WK\" | grep -q 'left unread'"
 WKN=$($CT watch moot.toml Kong --now)
 check "--now files Kong's request and never prints the broadcasts" "! echo \"$WKN\" | grep -q 'news for everyone' && grep -l '\"look\"' $R/exchange/Kong/ledger/inbox/read/*.json >/dev/null"
 check "Kong's inbox lives in its records in exchange/" "ls $R/exchange/Kong/ledger/inbox/read/*.json >/dev/null 2>&1"
@@ -528,9 +533,9 @@ check "--now files chatter not addressed to the session without printing it" "ec
 $CT say moot.toml link:lab Orc-Moot NOTE Orc-Lab "across teams" >/dev/null 2>&1 || true
 ( cd $R/workcrews/AKit/mootx01-ee-exchange-AKit && $CT pull-down $T/moot.toml AKit >/dev/null 2>&1; echo guide > kits/AKit/AGENTS.md && G add -A && G commit -qm "guide" )
 check "link-guides adds CLAUDE.md as the lane" "$CT link-guides moot.toml >/dev/null && [ -L $R/workcrews/AKit/mootx01-ee-exchange-AKit/kits/AKit/CLAUDE.md ] && [ \"\$(git -C $R/workcrews/AKit/mootx01-ee-exchange-AKit log -1 --format=%an)\" = Coord-AKit ]"
-$CT say moot.toml general Orc-Moot PUSHED Backporter "develop abc123 promoted" >/dev/null
+arrive 3 moot.toml general Orc-Moot PUSHED Backporter "develop abc123 promoted"
 WB=$($CT watch moot.toml Backporter --timeout 20)
-check "external assistant wakes on a General message addressed to it; its inbox stays out of its home" "echo \"$WB\" | grep -q 'promoted' && ls $R/team/inboxes/Backporter/read/*.json >/dev/null 2>&1 && [ ! -e $T/bp/ledger ]"
+check "$(woke "external assistant wakes on a General message addressed to it; its inbox stays out of its home" "external assistant's watch finds a General message addressed to it on its first look; its inbox stays out of its home")" "echo \"$WB\" | grep -q 'promoted' && ls $R/team/inboxes/Backporter/read/*.json >/dev/null 2>&1 && [ ! -e $T/bp/ledger ]"
 echo "== sleep"
 SID=$(python3 -c "import json;print(json.load(open('$R/team/sessions.json'))['AKit']['id'])")
 # The stand-in session runs where a launch would start it: sleep checks the pid's cwd.
