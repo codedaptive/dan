@@ -1257,9 +1257,15 @@ def test_units(team: Team, rec: dict, zone: str | None = None) -> None:
 
 def stage2_record(results: list[dict]) -> list[dict]:
     """A step the machine stopped is recorded by what stopped it, "disk" or "cache", not "fail" (Orc-Moot #4108 and
-    #4125, D402 and D406)."""
+    #4125, D402 and D406). A step that waited for the build queue carries that wait as "queued", which its
+    "seconds" include (D433)."""
     return [{"step": result["name"], "result": result.get("stopped_by") or result["outcome"].lower(),
-             "seconds": round(result["seconds"], 1)} for result in results]
+             "seconds": round(result["seconds"], 1)} | queued_field(result) for result in results]
+
+
+def queued_field(result: dict) -> dict:
+    """{"queued": seconds} for a step result that waited for the build queue, else {} (D433)."""
+    return {"queued": result["queued"]} if result.get("queued") is not None else {}
 
 
 # What Stage 2 prints for each infrastructure stop, after the steps it names (stage2_steps, D402 and D406).
@@ -1291,8 +1297,43 @@ def stage2_steps(team: Team, rec: dict, steps: list[tuple[str, str]], group: str
         stopped = [result["name"] for result in results if result.get("stopped_by") == kind]
         if stopped:
             print(notice.format(steps=", ".join(stopped)), flush=True)
-    restore_build_changes(rec, before)
+    stale = made_stale(team, rec, restore_build_changes(rec, before))
+    if stale:
+        rec["stage2"].append({"step": "committed lock files current", "result": "fail", "seconds": 0.0})
+        team.save_wo(rec)
+        print(f"FAIL {rec['wo']}: its build rewrote {', '.join(stale)}, which this work order made stale: it changes "
+              f"the manifest that feeds it ({', '.join(sorted({LOCK_MANIFESTS[os.path.basename(f)] for f in stale}))}). "
+              "Commit the regenerated file with this work order, or, when another zone owns it, land with that zone's "
+              "work order as a set; then run land again.", flush=True)
+        return False
     return ok
+
+
+# A lock file and the manifest it is generated from (made_stale, D431).
+LOCK_MANIFESTS = {"Cargo.lock": "Cargo.toml", "Package.resolved": "Package.swift", "package-lock.json": "package.json",
+                  "yarn.lock": "package.json", "pnpm-lock.yaml": "package.json", "uv.lock": "pyproject.toml",
+                  "poetry.lock": "pyproject.toml", "go.sum": "go.mod"}
+
+
+def made_stale(team: Team, rec: dict, rewritten: list[str]) -> list[str]:
+    """The lock files among those a Stage 2 build rewrote that the work order made stale: its own changes include a
+    manifest that feeds the lock, in the lock's folder or below it (Orc-Tessera #4210, D431: a crate joined the
+    workspace with no lock entry, the build regenerated Cargo.lock, Stage 2 passed, and every lane's build has
+    rewritten the promoted lock since). A lock that was already stale on integration stays a notice
+    (restore_build_changes, D345), so one stale lock never fails every gate. Unreadable history fails nothing."""
+    locks = [f for f in rewritten if os.path.basename(f) in LOCK_MANIFESTS]
+    if not locks:
+        return []
+    try:
+        own = changed_files(rec["tree"], own_base(team, rec["tree"]))
+    except (subprocess.CalledProcessError, OSError):
+        return []
+
+    def feeds(lock):
+        folder = os.path.dirname(lock)
+        return any(os.path.basename(f) == LOCK_MANIFESTS[os.path.basename(lock)]
+                   and (not folder or f.startswith(folder + "/")) for f in own)
+    return [lock for lock in locks if feeds(lock)]
 
 
 def changed_tracked(tree: str | Path) -> set[str]:
@@ -1824,6 +1865,17 @@ STOPS = (("disk", re.compile(r"No space left on device|\[Errno 28\]|\(os error 2
          ("cache", re.compile(r"error: (?:[^\n]*\[#CompilationCaching\]|failed to update cache: cache poisoned|CAS error:)")))
 
 
+# zone-tool's line before a queue job's summary (print_done): how long the job waited for the build queue (D433).
+QUEUED = re.compile(r"^zone-tool: queued (\d+) s, ran \d+ s \(job [^)\n]+\)\nzone-test: ", re.M)
+
+
+def queued_seconds(text: str) -> int | None:
+    """How long a step's zone-tool jobs waited in the build queue, summed, from the line each prints just before its
+    summary; None when the step ran no queue job. A step's recorded seconds are this wait plus the run (#4212)."""
+    waits = QUEUED.findall(text)
+    return sum(int(wait) for wait in waits) if waits else None
+
+
 def stopped_by(outcome: str, text: str) -> str | None:
     """What stopped a step that did not pass, when its output says it was the machine: "disk" or "cache". Only
     Stage 2 reads this (stage2_steps); the outcome itself stays PASS, FAIL or HUNG, which Stages 5 and 6 judge by."""
@@ -1863,6 +1915,8 @@ def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, 
         seconds = time.time() - started
         outcome = step_outcome(pr.returncode, text)
         result = {"name": name, "outcome": outcome, "seconds": seconds, "tail": text.splitlines()[-30:]}
+        if (waited := queued_seconds(text)) is not None:
+            result["queued"] = waited
         if kind := stopped_by(outcome, text):
             result["stopped_by"] = kind
         return result | {"text": text} if keep_text else result
@@ -3131,16 +3185,21 @@ FRONT_VERSION = re.compile(r"^version:\s*v?(\d+)(?:\.(\d+))?(?:\.(\d+))?", re.M)
 EXTERNAL_MARK = "<!-- external -->"     # on a Markdown line: its file names are not this repository's (moot #3901)
 
 
-def missing_file_refs(lines, tracked, names):
-    """File names on these added Markdown lines that name no tracked file. A line with EXTERNAL_MARK is skipped: it
-    cites another repository's files or a package's own file list (moot #3901, 2026-11-12: FactExtractionKit's SPEC
-    named ai-model-lab files and a finder package's contents, and each NOTE cost a lane turn)."""
+def missing_file_refs(lines, tracked, names, removed=()):
+    """File names on these added Markdown lines that name no tracked file. A name also on one of the removed lines was
+    there before the landing, so it is not one the landing added (spec v5.1: file references added to Markdown are
+    checked; moot #4205, 2026-11-13: rewording a commit id on an old changelog line re-raised a file that moved after
+    the entry was written). A line with EXTERNAL_MARK is skipped: it cites another repository's files or a package's
+    own file list (moot #3901, 2026-11-12: FactExtractionKit's SPEC named ai-model-lab files and a finder package's
+    contents, and each NOTE cost a lane turn)."""
+    had = {ref for line in removed for ref in FILE_REF.findall(line)}
     broken = []
     for line in lines:
         if EXTERNAL_MARK in line.lower():
             continue
         for ref in FILE_REF.findall(line):
-            if ref in tracked or (("/" not in ref) and ref in names) or any(t_.endswith("/" + ref) for t_ in tracked):
+            if ref in had or ref in tracked or (("/" not in ref) and ref in names) \
+                    or any(t_.endswith("/" + ref) for t_ in tracked):
                 continue
             broken.append(ref)
     return broken
@@ -3322,14 +3381,15 @@ def docs_pass(team, row, rec):
     cfg = team.cfg.get("docs") or {}
     if not cfg.get("enabled"):
         return None
-    # broken file references on the Markdown lines it added (file only, no line numbers)
+    # broken file references it added to Markdown, not those already on a line it edited (file only, no line numbers)
     tracked = out(team.repo, "ls-tree", "-r", "--name-only", landed).splitlines()
     names = {}
     for t_ in tracked:
         names.setdefault(os.path.basename(t_), []).append(t_)
-    added = [line[1:] for line in out(team.repo, "diff", "-U0", prev, landed, "--", "*.md").splitlines()
-             if line.startswith("+") and not line.startswith("+++")]
-    broken = missing_file_refs(added, tracked, names)
+    md_diff = out(team.repo, "diff", "-U0", prev, landed, "--", "*.md").splitlines()
+    added = [line[1:] for line in md_diff if line.startswith("+") and not line.startswith("+++")]
+    removed = [line[1:] for line in md_diff if line.startswith("-") and not line.startswith("---")]
+    broken = missing_file_refs(added, tracked, names, removed)
     if broken:
         team.notify(f"Coord-{rec['zone']}", "NOTE", f"{rec['wo']} landed with Markdown naming files that do not exist: "
                     f"{', '.join(sorted(set(broken))[:12])}. A file name or path is enough; fix them in your next work order. A name "
@@ -3699,7 +3759,7 @@ def integration_result(row: dict, results: list[dict], when: str) -> dict:
     """One recheck's record; a step that did not pass keeps its last lines, its log and its failing tests."""
     return {"time": when, "M": row["M"], "wo": row["wo"], "overlapping": row["overlapping"], "zones": row["zones"],
             "tests": [{"name": result["name"], "result": result["outcome"].lower(),
-                       "seconds": round(result["seconds"], 1)}
+                       "seconds": round(result["seconds"], 1)} | queued_field(result)
                       | ({key: result[key] for key in ("failing", "log", "tail") if result.get(key)}
                          if result["outcome"] != "PASS" else {}) for result in results]}
 

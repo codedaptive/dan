@@ -746,3 +746,26 @@ Reading: the measured loops ask herdr only for their own agents, and agent visit
 Not measured: the live server's own profile after the change (that is a live check, after promotion); real codeteam2 loops with full ticks (the driver ran the list part of a tick).
 
 Cleanup: the scratch server was stopped (`herdr server stop`), its launchd job com.bob.codeteam2.herdr.bilby-lists booted out, and its plist and lock in ~/.local/state/codeteam2/launchd, ~/.config/herdr/sessions/bilby-lists and the rig's folder /tmp/bilby-lists removed; `pgrep -fl bilby-lists` then found nothing. No live team, loop or server was touched.
+
+## deck-web: the browser deck's server, one tab, the live fleet (2026-11-13, D428)
+
+Machine: Apple M5 Max (Mac17,7), 18 logical CPUs, macOS 27.2 arm64; Homebrew Python 3.15. Tree: branch deck-web at
+35782ed (base e1bb59c), in `/Users/bob/devlop/team-codeteam/design/codeteam-deck-web`. Run by the deck-web request
+lead at about 18:1x local time, on a loaded machine (the fleet's own builds running).
+
+- **Path:** `measure_server.py` builds the real server (`build_server`, `Collector` at the default 2 s interval,
+  motion on) over the live fleet's 10 teams, read only: its disk scanner is a subclass that never scans or writes.
+  One headless Chromium tab (Playwright's chrome-headless-shell) opens the page and polls `/snapshot.json`.
+- **Measure:** `ps -o cputime,rss` of the server process 10 s after the tab opened and 60 s later. The tab's own CPU
+  is not counted.
+- **Result:** 2.48% of one core, RSS 112 MB. With no request for 30 s the collector pauses and uses no CPU until the
+  next request.
+- **Against SPEC-deck's budgets (2% of one core, 150 MB, for 8 teams):** memory is inside; CPU is 0.48 points over,
+  with 10 teams instead of 8. The terminal deck's no-motion record above was 2.28% (1.85% before the merge).
+  `--interval 30` collects 15 times less often (not measured). **Recorded, not gated** (SPEC-deck-motion "Budgets"; R-17 as amended,
+  Designer RULING #1517).
+- **Not measured:** an hour-long run; motion on against off (motion is CSS in the tab, so the server does the same work
+  either way).
+
+Scripts and outputs: `/tmp/deck-web-measure/` (`run.sh`, `measure_server.py`, `render_live.mjs`; screenshot
+`live4.png`, which fits 1440x900).
