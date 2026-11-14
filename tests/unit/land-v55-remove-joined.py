@@ -45,7 +45,6 @@ class RemoveJoinedTests(unittest.TestCase):
         self.stack = ExitStack()
         self.addCleanup(self.stack.close)
         self.stack.enter_context(patch.object(cl, "now", return_value="fixed-time"))
-        self.stack.enter_context(patch.object(cl, "uncommitted", return_value=""))
         self.output = self.stack.enter_context(redirect_stdout(io.StringIO()))
         self.errors = self.stack.enter_context(redirect_stderr(io.StringIO()))
 
