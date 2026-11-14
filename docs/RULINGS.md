@@ -618,3 +618,24 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
   6. v5.5: "put the same check in v5.5's landing path (a comment-only squash goes from Kong's approval straight to landing, skipping G7's integration tests). Designer: add it to SPEC v5.5."
 - **Changes:** SPEC v5.5 §8 step 5 (new) and §12's G7 row. How the spec reads it: S-18.
 - **Done by:** team codeteam (Orc-Codeteam), the v5.4 check in production; Orc-Codeteam-jj, taking it in the next production merge and ordering the v5.5 check in the landing path, with its tests; Designer-CodeteamJJ, this entry and the spec text (work order r32-comment-only).
+
+## R-33. Test time per landing: the zone suite split, WO-2 delivered, lanes cut by job, no v5.5 landings yet (Bob, 2026-11-13)
+
+- **Question:** the designer's finding: every code landing runs the same suites three times, about one to two hours from landing to main (creator #1415).
+- **Ruling (Bob, via creator #1415, "go"):**
+  1. "Zone lane splits its suite by R-29: its unit tests stay at landing; its real-jj and shell drives move to validation. A work order under existing rules."
+  2. "Nagatha delivers WO-2: tests/integration under 5 minutes, with the proof."
+  3. "Re-cut codeteam-jj's lanes by job so a change reaches only the zones it touches." Lanes by job, each owning named folders and files, none of them the whole repo. The designer drafts the cut; Orc lands it as an orc work order on Bob's go in this message.
+  4. "Questions for Bob are three lines."
+  5. "Do not switch your own landings to v5.5 yet."
+- **Changes:** teams/codeteam-jj.toml's lanes. Draft: design/Designer-CodeteamJJ/ledger/reports/lane-cut-1415.md. Its §1 found that v5.4's reach takes a lane's scope from Package.swift or Cargo.toml; with neither in this repo, every lane is reached by every change, so item 3 pays only once reach uses owned paths and deps (team codeteam's, through Orc). tests/run.sh leaving the gate is V55-15.
+- **Done by:** zone lane, item 1; Nagatha, item 2; Designer-CodeteamJJ, the draft and this entry (work order r33-test-time); Orc-Codeteam-jj, the manifest work order and the reach request to team codeteam.
+
+## R-34. tests/run.sh is the runtime lane's suite, not a gate; R-29's three kinds of test hold for every team (Bob, 2026-11-13)
+
+- **Questions:** V55-15, raised with creator #1415's lane cut (design/Designer-CodeteamJJ/ledger/reports/lane-cut-1415.md §5): v1's shell tests (tests/run.sh, about 6 min) run as a serial `[land] gates` step before every landing's tests, Bob's own placement (creator #357). V55-16, from Orc-Codeteam-jj #1432 (Orc-Codeteam #1431, D423): R-29 was in this team's register only, and rule 11 for every team still called a several-unit real-git drive integration.
+- **Rulings (Bob, 2026-11-13, to Designer-CodeteamJJ):**
+  1. V55-15 (a): tests/run.sh becomes the runtime lane's own tests, out of `[land] gates`. It runs beside the other lanes' suites, and once reach uses owned paths (creator #1430), only when runtime or what it depends on changes. Not chosen: keeping it a gate on every landing.
+  2. V55-16 (a): R-29's definitions apply to every team. Rule 11 takes them: a unit test tests one function; an integration test tests the interface between two kits; a validation test is the full drive. Production moves land-comment-only.py, land-docs.py, land-flow.py and review-after-landing.py to validation in one patch and runs tests/validation before each deploy. Not chosen: R-29 for codeteam-jj only.
+- **Changes:** R-29's "Done by: team codeteam, rule 11's text" now rests on Bob's ruling. Creator #357's placement of tests/run.sh is replaced.
+- **Done by:** Orc-Codeteam-jj, item 1 in the lane-cut manifest work order; team codeteam (creator, Orc-Codeteam), rule 11's text and production's moves; Designer-CodeteamJJ, this entry (work order r34-run-sh-and-rule-11, carrying R-33's queued commit a7b4c17 so the two do not collide).

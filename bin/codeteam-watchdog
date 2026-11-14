@@ -7,6 +7,7 @@ older than 10 minutes, or a landing queue, recheck or validation runner that lau
 to Bob once per episode (a herdr notice), and a missing loop is started again (codeteam2 ensure-loop)."""
 import json
 import os
+import plistlib
 import shlex
 import signal
 import subprocess
@@ -37,6 +38,7 @@ BUILD_DIRS = ("target", "cargo-target", ".build", "DerivedData")
 LAND_DISK_MIN_GB = 50 * 2 ** 30 / 1e9
 LAND_STAGES = {"Stage 5": "itest", "Stage 6": "validate"}
 LABEL = "com.bob.codeteam-watchdog"
+LAUNCH_AGENTS = Path.home() / "Library" / "LaunchAgents"
 
 
 def notify(title, body):
@@ -174,6 +176,37 @@ def manifests(teams=None, devlop=None):
     return found
 
 
+def runs_from(stem, agents=None):
+    """(checkout, manifest) when the team's landing runner runs another checkout's tool: its launchd land job names
+    that checkout's bin/codeteam-land and the team's manifest there. None when it runs this checkout's tool, or has no
+    such job. team-mortar runs codeteam-jj's loop and runners (creator #4155, 2026-11-13: never reinstall them from
+    production), so this watchdog starts its dead loop with that checkout's codeteam2 on that manifest, and leaves its
+    landing clones alone: their Stage 5 and 6 records are that checkout's (D413)."""
+    try:
+        with open(Path(agents or LAUNCH_AGENTS) / f"com.bob.codeteam-land.{stem}.plist", "rb") as f:
+            args = [str(a) for a in plistlib.load(f).get("ProgramArguments", [])]
+    except Exception:                   # no job, or one that does not read as a plist: this checkout's, as before
+        return None
+    land = next((Path(a) for a in args if Path(a).name == "codeteam-land"), None)
+    manifest = next((Path(a) for a in args if a.endswith(".toml")), None)
+    if land is None or manifest is None or land.resolve().parent.parent == HERE.parent:
+        return None
+    return land.parent.parent, manifest
+
+
+def queued_trees(q):
+    """The work order trees with a queued or running build in the build queue at q."""
+    busy = set()
+    for f in Path(q).glob("*.json"):
+        try:
+            j = json.loads(f.read_text())
+        except (OSError, ValueError):
+            continue
+        if j.get("state") in ("queued", "running") and j.get("worktree"):
+            busy.add(os.path.realpath(j["worktree"]))
+    return busy
+
+
 def land_clones(cfg, root):
     """{"itest": path, "validate": path}: the landing tool's long-lived clones of a team with [land]. Stage 5 rechecks
     in land/itest. Stage 6 has a clone here unless it validates on another machine ([land.alphallm], or a
@@ -217,11 +250,12 @@ def busy_land_clones(stages, command=None):
     return busy
 
 
-def sweep_disk(teams=None, q=None, min_gb=None, idle_s=None, free=None, land_min_gb=None, devlop=None):
+def sweep_disk(teams=None, q=None, min_gb=None, idle_s=None, free=None, land_min_gb=None, devlop=None, agents=None):
     """When free disk is below min_gb: the build output of every work order tree with no queued or running build and
     nothing touched for idle_s is moved to its team's .trash and removed in the background, oldest tree first. Below
     land_min_gb, the landing tool's own clones (land_clones) are swept the same way, except one a live Stage 5 or 6
-    run holds (busy_land_clones). Returns the lines it logged."""
+    run holds (busy_land_clones). A team whose runners run another checkout's tool (runs_from) has its builds read from
+    that checkout's queue too, and its landing clones are left alone (D413). Returns the lines it logged."""
     min_gb = float(os.environ.get("CODETEAM_DISK_MIN_GB", DISK_MIN_GB)) if min_gb is None else min_gb
     land_min_gb = LAND_DISK_MIN_GB if land_min_gb is None else land_min_gb
     idle_s = DISK_IDLE_S if idle_s is None else idle_s
@@ -230,23 +264,19 @@ def sweep_disk(teams=None, q=None, min_gb=None, idle_s=None, free=None, land_min
         return []
     q = Path(q or os.environ.get("CODETEAM_QUEUE_DIR") or HERE.parent / "run" / "queue")
     land_busy = busy_land_clones(q.parent / "restart" / "stages") if have < land_min_gb else set()
-    busy = set()
-    for f in q.glob("*.json"):
-        try:
-            j = json.loads(f.read_text())
-        except (OSError, ValueError):
-            continue
-        if j.get("state") in ("queued", "running") and j.get("worktree"):
-            busy.add(os.path.realpath(j["worktree"]))
+    busy = queued_trees(q)
     found = []
     for m in manifests(teams, devlop):
+        elsewhere = runs_from(m.stem, agents)
         try:
             cfg = tomllib.loads(m.read_text())
         except (OSError, ValueError):
             continue
         root = Path(os.path.expanduser(cfg.get("worktree_root") or f"~/devlop/team-{m.stem}"))
+        if elsewhere:
+            busy |= queued_trees(elsewhere[0] / "run" / "queue")
         trees = set()
-        if have < land_min_gb:
+        if have < land_min_gb and not elsewhere:
             trees |= {clone for kind, clone in land_clones(cfg, root).items()
                       if not {(os.path.realpath(m), kind), ("*", kind)} & land_busy}
         for f in (root / "land" / "wo").glob("*.json"):
@@ -323,8 +353,9 @@ def check_teams():
         state = {}
     now, seen = time.time(), {}
     for m in manifests():
+        checkout, manifest = runs_from(m.stem) or (HERE.parent, m)
         try:
-            cfg = tomllib.loads(m.read_text())
+            cfg = tomllib.loads(manifest.read_text())
         except (OSError, ValueError):
             continue
         root = Path(os.path.expanduser(cfg.get("worktree_root") or f"~/devlop/team-{m.stem}"))
@@ -336,7 +367,7 @@ def check_teams():
         age = now - hb.stat().st_mtime if hb.exists() else None
         if age is None or age > STALE_S:
             problems.append(f"loop heartbeat {'missing' if age is None else f'{age / 60:.0f} min old'}")
-            subprocess.run([str(HERE.parent / "v2" / "bin" / "codeteam2"), "ensure-loop", str(m)],
+            subprocess.run([str(checkout / "v2" / "bin" / "codeteam2"), "ensure-loop", str(manifest)],
                            capture_output=True, timeout=120, env=dict(os.environ, HERDR_SESSION="codeteam"))
         if (cfg.get("land") or {}).get("enabled"):
             problems.extend(runner_problems(m.stem))
