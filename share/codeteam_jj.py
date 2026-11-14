@@ -165,8 +165,10 @@ def remove_folder(cwd, name, *, config, run=None) -> None:
     """Remove the named workspace, deleting its folder and git worktree; jj needs the name (trial 1, S4).
 
     When jj still tracks the workspace but its folder is gone, `jj workspace remove` fails with "Cannot access
-    workspace"; then the workspace is forgotten in jj and its git worktree entry removed. Any other failure, or a
-    folder that still exists, raises the remove's error. An unknown name is jj's no-op.
+    workspace"; then the workspace is forgotten in jj and its git worktree entry removed. A remove error of another
+    kind, a root lookup that fails or prints nothing, or a folder that still exists raises the remove's error; a
+    failing forget raises its own error and a failing git step a JjError saying jj forgot the workspace. An unknown
+    name is jj's no-op.
 
     In a sparse folder `git status` lists every file outside the sparse paths as deleted (` D`), so those lines are
     not unsaved work (jj-land-publish-hand1.log:59-61).
