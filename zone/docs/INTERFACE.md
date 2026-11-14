@@ -66,7 +66,7 @@ that folder or a folder below it) has one more rule (S-21), judged by `absorb_re
 absorb is refused unless it carries exactly one `--into` value (written `--into`, `--to` or `-t`, with a space or `=`,
 or `-t` attached to its value or inside a short option cluster) that is `<bookmark>..@` character for character. The
 bookmark is the `bookmark` of the folder's record, `<team root>/land/wo/<name>.json`, which `codeteam-land wo-cut`
-writes. A missing or unreadable record, or one without `workspace`, without a usable `bookmark` or whose `tree` is not
+writes when `[land] v55` is on. A missing or unreadable record, one that is not a JSON object, or one without `workspace`, without a usable `bookmark` or whose `tree` is not
 this folder, refuses the absorb with a message naming the record. The refusal names the command to run instead,
 `jj absorb --into '<bookmark>..@'`. `jj absorb --help` or `-h` is not judged. An absorb in the zone folder, the
 standing worktree, a request tree without `.jj`, or a folder outside the lane's request folders is judged only by the

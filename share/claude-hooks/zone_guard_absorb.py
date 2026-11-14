@@ -3,11 +3,11 @@
 A request folder (`<team>/wo/<lane>/<name>` with a `.jj` directory) absorbs only into its own
 commits: `jj absorb --into '<zone bookmark>..@'`, the bookmark read from the folder's record at
 `<team>/land/wo/<name>.json` (written by bin/land_v55/wo_cut_folder.py; read here, never written).
-Absorb in any other folder, in a git-only request folder, or with `-h`/`--help` is not judged.
+Absorb in any other folder, in a git-only request folder, or with `-h`/`--help` is not judged by this rule.
 
 The --into values are read the way jj 0.47.1 parses them: `--into V`, `--into=V`, `--to` (its
 alias) and `-t` alone or inside a short cluster (`-it V`, `-itV`, `-it=V`). The values of other
-options (`-f`/`--from`, `--tool`, `-R`, jj's global options) and every word after `--` are not
+options (`-f`/`--from`, `--tool`, `-R`, jj's global options) and the words after `--` are not
 --into values. Pure stdlib; a bad record is refused here rather than raised, because the guard
 lets a command through on its own exceptions.
 """
