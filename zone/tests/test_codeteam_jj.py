@@ -5,6 +5,7 @@ from pathlib import Path
 import os
 import subprocess
 import sys
+import tomllib
 from types import SimpleNamespace
 
 import pytest
@@ -36,6 +37,61 @@ def configured_environment(tmp_path, monkeypatch):
 @pytest.fixture
 def jj():
     return load_jj("codeteam_jj_under_test")
+
+
+class TestConfigText:
+    @pytest.fixture(autouse=True)
+    def configured_environment(self):
+        pass
+
+    def test_full_text(self, jj):
+        assert jj.config_text(user_name="Alice", user_email="alice@example.invalid", base_bookmark="main") == (
+            '[user]\nname = "Alice"\nemail = "alice@example.invalid"\n\n'
+            '[snapshot]\nauto-update-stale = true\n\n'
+            '[ui]\neditor = "sh -c \'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1\'"\n\n'
+            '[revset-aliases]\n"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\\"main\\") | remote_bookmarks(exact:\\"main\\")"\n\n'
+            '[merge-tools.union]\nprogram = "sh"\n'
+            'merge-args = ["-c", \'git merge-file -p --union "$0" "$1" "$2" > "$3"\', "$left", "$base", "$right", "$output"]\n'
+            'merge-tool-edits-conflict-markers = false\n'
+        )
+
+    def test_alias_exact_line_for_slash_and_dot(self, jj):
+        text = jj.config_text(user_name="Alice", user_email="alice@example.invalid", base_bookmark="develop/1.1.x")
+        assert r'"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\"develop/1.1.x\") | remote_bookmarks(exact:\"develop/1.1.x\")"' in text.splitlines()
+        assert tomllib.loads(text)["revset-aliases"]["immutable_heads()"] == (
+            r'present(trunk()) | tags() | bookmarks(exact:"develop/1.1.x") | remote_bookmarks(exact:"develop/1.1.x")'
+        )
+
+    @pytest.mark.parametrize("base,expected", [
+        ('a"b\\c', r'present(trunk()) | tags() | bookmarks(exact:"a\"b\\c") | remote_bookmarks(exact:"a\"b\\c")'),
+        ("x\ty", r'present(trunk()) | tags() | bookmarks(exact:"x\x09y") | remote_bookmarks(exact:"x\x09y")'),
+        ("x\x00\x1f\x7fy", r'present(trunk()) | tags() | bookmarks(exact:"x\x00\x1f\x7fy") | remote_bookmarks(exact:"x\x00\x1f\x7fy")'),
+    ])
+    def test_revset_string_escaping(self, jj, base, expected):
+        text = jj.config_text(user_name="Alice", user_email="alice@example.invalid", base_bookmark=base)
+        assert tomllib.loads(text)["revset-aliases"]["immutable_heads()"] == expected
+
+    def test_same_arguments_produce_same_text(self, jj):
+        first = jj.config_text(user_name="Alice", user_email="alice@example.invalid", base_bookmark="main", auto_track=("zone/**",))
+        second = jj.config_text(user_name="Alice", user_email="alice@example.invalid", base_bookmark="main", auto_track=("zone/**",))
+        assert first == second
+
+    def test_different_base_changes_only_alias_line(self, jj):
+        main = jj.config_text(user_name="Alice", user_email="alice@example.invalid", base_bookmark="main")
+        develop = jj.config_text(user_name="Alice", user_email="alice@example.invalid", base_bookmark="develop/1.1.x")
+        assert main.replace(
+            r'"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\"main\") | remote_bookmarks(exact:\"main\")"',
+            r'"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\"develop/1.1.x\") | remote_bookmarks(exact:\"develop/1.1.x\")"',
+        ) == develop
+        assert main != develop
+
+    def test_empty_base_rejected(self, jj):
+        with pytest.raises(ValueError, match="base bookmark"):
+            jj.config_text(user_name="Alice", user_email="alice@example.invalid", base_bookmark="")
+
+    def test_base_is_required(self, jj):
+        with pytest.raises(TypeError, match="base_bookmark"):
+            jj.config_text(user_name="Alice", user_email="alice@example.invalid")
 
 
 class FakeRunner:
