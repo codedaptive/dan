@@ -1,7 +1,8 @@
 #!/opt/homebrew/bin/python3 -u
-"""Isolated Stage 3 review, feature-round and finding contracts: the unit tests (ZUT, rule 11); git, where called,
-is faked. The tests that take the real landing and findings locks (check_and_queue, reviewed, finding, the feature
-round) or run real git are in tests/integration/land-v52-review.py (Orc-Codeteam-jj #4332, D479)."""
+"""Isolated feature-round and review-bookkeeping contracts (after_landing, the review owners, the tool-made reason,
+the landing record): the unit tests (ZUT, rule 11); git, where called, is faked. The tests that take the real
+landing and findings locks (check_and_queue, reviewed, finding, the feature round) or run real git are in
+tests/integration/land-v52-review.py (Orc-Codeteam-jj #4332, D479)."""
 import contextlib
 import importlib.machinery
 import importlib.util

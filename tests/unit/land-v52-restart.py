@@ -473,8 +473,8 @@ def runner_no_marker_case(command):
 
 
 # The queue-run cases only: advance_queue and queue_maintenance are faked, so they take no real lock. The
-# recheck-run and validate-run cases take their runner's real flock, and every waited case the real Lock through
-# advance_queue or a runner's lock: tests/integration/land-v52-restart.py installs those.
+# recheck-run and validate-run cases take their runner's real flock, and every waited case the real Lock (queue-run,
+# through advance_queue) or the runner's flock: tests/integration/land-v52-restart.py installs those.
 for command in ("queue-run",):
     name = command.replace("-", "_")
     for halted in (False, True):

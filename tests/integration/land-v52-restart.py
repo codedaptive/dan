@@ -185,8 +185,8 @@ def runner_waited_case(command, requested_ts, expected):
 
 
 # The recheck-run and validate-run marker cases, which take their runner's real flock, and every runner's waited
-# cases, which take the real Lock through advance_queue or the runner's lock. The queue-run marker cases fake
-# advance_queue and queue_maintenance and take no real lock: tests/unit/land-v52-restart.py installs them.
+# cases, which take the real Lock (queue-run, through advance_queue) or the runner's flock. The queue-run marker
+# cases fake advance_queue and queue_maintenance and take no real lock: tests/unit/land-v52-restart.py installs them.
 for command in RUNNERS:
     name = command.replace("-", "_")
     if command != "queue-run":

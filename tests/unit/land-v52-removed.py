@@ -1,6 +1,6 @@
 #!/opt/homebrew/bin/python3 -u
-"""Unit contracts for v5.2 removals. A ZUT script (rule 11): each check is a pure function, an argparse refusal with
-Team faked, or team_env on a manifest in a temp folder that sets TMPDIR, and codeteam-land's import-time launchctl
+"""Unit contracts for v5.2 removals. A ZUT script (rule 11): each check is an argparse refusal with Team
+faked, or team_env or Team on a manifest in a temp folder that sets TMPDIR, and codeteam-land's import-time launchctl
 call is faked."""
 import contextlib
 import importlib.machinery

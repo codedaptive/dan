@@ -2,8 +2,8 @@
 """codeteam fixes, fourth set (2026-11-08, from the messages Orc-Codeteam sent the creator): walls ask about the
 landing's own zone; a step whose zone-test records all passed passes; a duplicate ruling number fails the gate; the
 union-log block keeps a team's own rules (mail for the creator reaching its inbox is v2/tests/test_for_creator.py).
-Throwaway folders only. A ZUT script (rule 11): each check calls one pure function or reads fixture files in its temp
-folder, and codeteam-land's import-time launchctl call is faked."""
+Throwaway folders only. A ZUT script (rule 11): each check calls one codeteam-land function on values or on fixture files it
+writes in its temp folder, and codeteam-land's import-time launchctl call is faked."""
 import importlib.machinery
 import importlib.util
 import json
