@@ -1090,7 +1090,7 @@ def flag_value(flags, name):
 
 
 def runner_held(q):
-    """Whether a runner holds Q/.runner.lock for its life: a free lock means no runner."""
+    """Whether a runner holds Q/.runner.lock until it exits idle: a free lock means no runner."""
     try:
         fd = os.open(q / ".runner.lock", os.O_RDWR)
     except FileNotFoundError:
