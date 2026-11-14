@@ -1,5 +1,5 @@
 #!/opt/homebrew/bin/python3 -u
-"""Isolated Stage 7 promotion and validation hand-off contracts."""
+"""Stage 7 promotion and validation hand-off contracts."""
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -23,7 +23,7 @@ cl = importlib.util.module_from_spec(spec)
 with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
     loader.exec_module(cl)
 
-# These isolated stage fixtures represent teams that have already moved over.
+# These stage fixtures represent teams that have already moved over.
 cl.v54_unmoved = Mock(return_value=False)
 
 C = "0123456789abcdef"

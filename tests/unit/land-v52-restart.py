@@ -25,7 +25,7 @@ cl = importlib.util.module_from_spec(spec)
 with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", stderr="", returncode=0)):
     loader.exec_module(cl)
 
-# These isolated stage fixtures represent teams that have already moved over.
+# These stage fixtures represent teams that have already moved over.
 cl.v54_unmoved = Mock(return_value=False)
 
 OLD = "aaaaaaaaaaaaaaaaaaaa"
