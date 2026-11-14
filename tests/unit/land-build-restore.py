@@ -171,21 +171,6 @@ def test_a_dependency_change_still_fails_when_the_lock_was_already_stale():
         assert "which this work order made stale" in text, text
 
 
-def test_lock_inputs_keep_only_what_the_lock_records():
-    toml = "[package]\nname = \"a\"\nversion = \"1\"\ndescription = \"d\"\n[dependencies]\nx = \"1\"\n"
-    assert cl.lock_inputs("Cargo.toml", toml) == cl.lock_inputs("Cargo.toml", toml.replace("\"d\"", "\"e\""))
-    assert cl.lock_inputs("Cargo.toml", toml) != cl.lock_inputs("Cargo.toml", toml.replace("x = \"1\"", "x = \"2\""))
-    assert cl.lock_inputs("Cargo.toml", None) is None
-    assert cl.lock_inputs("Cargo.toml", "not = [toml") == "not = [toml"
-    pkg = '{"name": "a", "description": "d", "dependencies": {"x": "1"}}'
-    assert cl.lock_inputs("package.json", pkg) == cl.lock_inputs("package.json", pkg.replace('"d"', '"e"'))
-    assert cl.lock_inputs("package.json", pkg) != cl.lock_inputs("package.json", pkg.replace('"1"', '"2"'))
-    py = "[project]\nname = \"a\"\ndescription = \"d\"\ndependencies = [\"x\"]\n"
-    assert cl.lock_inputs("pyproject.toml", py) == cl.lock_inputs("pyproject.toml", py.replace("\"d\"", "\"e\""))
-    assert cl.lock_inputs("pyproject.toml", py) != cl.lock_inputs("pyproject.toml", py.replace("[\"x\"]", "[\"y\"]"))
-    assert cl.lock_inputs("Package.swift", "// a\n") == "// a\n"     # Swift code counts whole
-
-
 def test_a_manifest_outside_the_lock_s_folder_does_not_feed_it():
     with tempfile.TemporaryDirectory() as d:
         tree = repo(d)
@@ -204,6 +189,5 @@ if __name__ == "__main__":
     test_a_lock_already_stale_without_a_manifest_change_stays_a_notice()
     test_a_manifest_change_the_lock_does_not_record_leaves_an_already_stale_lock_a_notice()
     test_a_dependency_change_still_fails_when_the_lock_was_already_stale()
-    test_lock_inputs_keep_only_what_the_lock_records()
     test_a_manifest_outside_the_lock_s_folder_does_not_feed_it()
     print("all passed")

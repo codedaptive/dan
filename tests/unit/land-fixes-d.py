@@ -1,7 +1,7 @@
 #!/opt/homebrew/bin/python3 -u
-"""codeteam fixes, fourth set (2026-11-08, from the messages Orc-Codeteam sent the creator): walls ask about the
-landing's own zone; a step whose zone-test records all passed passes; a duplicate ruling number fails the gate; the
-union-log block keeps a team's own rules; mail for the creator reaches an inbox. Throwaway folders only."""
+"""codeteam fixes, fourth set (2026-11-08, from the messages Orc-Codeteam sent the creator): a step whose zone-test
+records all passed passes; a duplicate ruling number fails the gate; the union-log block keeps a team's own rules; mail
+for the creator reaches an inbox. Throwaway folders only; the checks that touch no files are in land-fixes-d-pure.py."""
 import importlib.machinery
 import importlib.util
 import json
@@ -29,11 +29,6 @@ def t(label, cond, detail=""):
     fails += not cond
 
 
-print("== walls ask about the landing's own zone (#1885)")
-team = SimpleNamespace(zones={"data": ["."], "training": ["."], "A": ["pkg/A"]})
-t("a file in two whole-repo zones is inside the second one too", cl.in_zone(team, "x.py", "training"))
-t("a file outside a path zone is outside it", not cl.in_zone(team, "x.py", "A"))
-
 print("== a step whose zone-test records all passed passes (#1981)")
 rec = W / ".test-record-1.json"
 rec.write_text(json.dumps({"result": "PASS"}))
@@ -41,7 +36,6 @@ out = f"lines\nzone-test: PASS (exit 0); record {rec}\n"
 t("named PASS records count as a pass", cl.records_pass(out))
 rec.write_text(json.dumps({"result": "FAIL"}))
 t("a record that says FAIL does not", not cl.records_pass(out))
-t("output naming no record does not", not cl.records_pass("FAIL something\n"))
 rec.write_text(json.dumps({"result": "PASS"}))
 t("a step with any output after its last record does not (Kong F-4)",
   not cl.records_pass(out + "some later command's silent output\n"))
@@ -78,10 +72,8 @@ print("== mail for the creator reaches its inbox (2026-11-08)")
 cli.CREATOR_INBOX = W / "creator-inbox.log"
 a = SimpleNamespace(sender="Orc-Codeteam")
 t("a NOTE to codeteam is for the creator", cli.for_creator(a, "NOTE", "codeteam", "a gap in your fix"))
-t("a patrol ANSWER to codeteam is not", not cli.for_creator(a, "ANSWER", "codeteam", "BRANCHES: all mirrored"))
 t("a designer's ANSWER to codeteam is", cli.for_creator(SimpleNamespace(sender="Designer-Codeteam"), "ANSWER",
                                                        "codeteam", "#1878: one still bites"))
-t("codeteam's own messages are not", not cli.for_creator(SimpleNamespace(sender="codeteam"), "NOTE", "codeteam", "x"))
 t("the inbox holds the two", len(cli.CREATOR_INBOX.read_text().splitlines()) == 2)
 
 print(f"\n{'all passed' if not fails else f'{fails} failed'}  ({W})")

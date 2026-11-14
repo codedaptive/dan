@@ -1,7 +1,8 @@
 #!/opt/homebrew/bin/python3 -u
 """Comment-only work orders (D412, creator #4152, Bob 2026-11-13): code_text takes the comments out of a file by its
 language, and two versions with the same result differ only in comments. What a tool reads stays code: Rust and Swift
-doc comments that hold a code block, Python docstrings and directive comments. Pure functions, no git."""
+doc comments that hold a code block, Python docstrings and directive comments. Pure functions, no git; one Records
+case reads a landed.log in a throwaway folder, and it is an integration test."""
 import importlib.machinery
 import importlib.util
 import json
@@ -12,7 +13,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
+# Never created: the tests reach no queue, and a mistaken path fails there instead of reaching the live queue.
+os.environ["CODETEAM_QUEUE_DIR"] = "/nonexistent/land-queue"
 
 ROOT = Path(__file__).resolve().parents[2]
 loader = importlib.machinery.SourceFileLoader("cl_comment_only", str(ROOT / "bin" / "codeteam-land"))
@@ -233,7 +235,8 @@ class CommentOnlyDiff(unittest.TestCase):
 
 
 class Records(unittest.TestCase):
-    """The landing row says 'comment-only: no build, no tests'; such a landing never triggers another's recheck."""
+    """The landing row says 'comment-only: no build, no tests'; such a landing never triggers another's recheck.
+    The recheck case reads a real landed.log in a throwaway folder: an integration test."""
 
     def test_intervening_landings_for_a_recheck_skip_comment_only_rows(self):
         # A docs-only row stays: overlapping() drops its documents, so code a merge brought still counts.
