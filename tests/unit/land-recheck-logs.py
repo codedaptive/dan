@@ -39,6 +39,27 @@ Failing tests:
 """
 
 
+def test_names_from_xcodebuild_prefer_its_failing_list_over_swift_testing_display_names():
+    assert cl.failing_test_names(XCODEBUILD) == ["FirstPartyPinnedExchangeTests.authenticatedTransportHeadGatePrecedesBody()"]
+
+
+def test_names_from_swift_test_rust_xctest_and_pytest():
+    text = "\n".join([
+        "✘ Test hpkeRejects() failed after 0.012 seconds with 1 issue.",
+        "✘ Test run with 9 tests failed after 0.2 seconds with 1 issue.",
+        "✘ Suite HpkeTests failed after 0.1 seconds with 1 issue.",
+        "test store::tests::opens_at_fixed_instant ... FAILED",
+        "test store::tests::passes ... ok",
+        "Test Case '-[MootKitTests.StoreTests testOpen]' failed (0.010 seconds).",
+        "Test case 'StoreTests.testClose()' failed on 'My Mac - Mootx01 (123)' (0.011 seconds)",
+        "FAILED tests/unit/test_x.py::test_y - AssertionError: no",
+        "FAILED ZONES: Mootx01-App",
+    ])
+    assert cl.failing_test_names(text) == [
+        "store::tests::opens_at_fixed_instant", "MootKitTests.StoreTests.testOpen", "StoreTests.testClose()",
+        "tests/unit/test_x.py::test_y", "hpkeRejects()"]
+
+
 def make_team(root):
     repo = root / "repo"
     repo.mkdir()
@@ -88,6 +109,24 @@ def test_a_failing_recheck_keeps_its_log_and_names_the_tests_on_the_finding():
         assert "merge 730921fee0 into the fix tree" in message and "Q-48" in message
 
 
+def test_only_the_newest_logs_are_kept():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = SimpleNamespace(dir=Path(tmp))
+        folder = Path(tmp) / "recheck-logs"
+        folder.mkdir()
+        for i in range(cl.RECHECK_LOGS_KEPT + 2):
+            old = folder / f"old{i:03d}.log"
+            old.write_text("x")
+            os.utime(old, (1000 + i, 1000 + i))
+        cl.keep_recheck_logs(team, "f" * 40, [{"name": "t", "outcome": "FAIL", "seconds": 1, "tail": [], "text": "x"}])
+        names = {p.name for p in folder.iterdir()}
+        assert len(names) == cl.RECHECK_LOGS_KEPT and "ffffffffff-t.log" in names
+        assert "old000.log" not in names and "old001.log" not in names and "old002.log" not in names
+
+
 if __name__ == "__main__":
+    test_names_from_xcodebuild_prefer_its_failing_list_over_swift_testing_display_names()
+    test_names_from_swift_test_rust_xctest_and_pytest()
     test_a_failing_recheck_keeps_its_log_and_names_the_tests_on_the_finding()
+    test_only_the_newest_logs_are_kept()
     print("all passed")

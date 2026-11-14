@@ -1,5 +1,5 @@
 #!/opt/homebrew/bin/python3 -u
-"""Stage 7 promotion and validation hand-off contracts."""
+"""Isolated Stage 7 promotion and validation hand-off contracts."""
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -23,7 +23,7 @@ cl = importlib.util.module_from_spec(spec)
 with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
     loader.exec_module(cl)
 
-# These stage fixtures represent teams that have already moved over.
+# These isolated stage fixtures represent teams that have already moved over.
 cl.v54_unmoved = Mock(return_value=False)
 
 C = "0123456789abcdef"
@@ -61,6 +61,26 @@ def fake_out(repo, *args, **kwargs):
     if args[:2] == ("rev-parse", "--abbrev-ref"):
         return "main"
     return "" if args[0] == "diff" else "base-old"
+
+
+def test_stage6_passed_newest_row_for_commit_decides():
+    assert cl.stage6_passed([row(result="fail"), row(commit="other"), row()], C) is True
+    assert cl.stage6_passed([row(), row(commit="other"), row(result="fail")], C) is False
+
+
+def test_stage6_passed_requires_every_test_to_pass():
+    for result in ("fail", "hung", "error"):
+        tests = [{"name": "one", "result": "pass"}, {"name": "two", "result": result}]
+        assert cl.stage6_passed([row(tests=tests)], C) is False, result
+
+
+def test_stage6_passed_rejects_nonpassing_run_results():
+    for result in ("fail", "hung", "error"):
+        assert cl.stage6_passed([row(result=result)], C) is False, result
+
+
+def test_stage6_passed_rejects_missing_commit():
+    assert cl.stage6_passed([row(commit="other")], C) is False
 
 
 def test_stage7_names_every_unfixed_test_failure_before_git():
@@ -210,6 +230,22 @@ def test_cmd_promote_refuses_explicit_hash_without_validation():
         assert not any(call.args[1:2] == ("merge",) for call in git.call_args_list)
 
 
+def test_cmd_promote_rejects_override_flag():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = team_at(Path(tmp))
+        with patch.object(cl, "Team", return_value=team), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                cl.main([str(team.manifest), "promote", C, "--force"])
+            except SystemExit as exc:
+                assert exc.code != 0
+            else:
+                raise AssertionError("promote accepted --force")
+
+
+def test_greens_api_removed():
+    assert not hasattr(cl, "greens"), "obsolete green promotion input remains"
+
+
 def run_validation(team, result, stage7):
     with patch.object(cl, "halted", return_value=False), patch.object(cl, "stage6_target", return_value=C), \
             patch.object(cl, "alpha_cfg", return_value={"local": True}), patch.object(cl, "validate_due", return_value=True), \
@@ -304,6 +340,107 @@ C2 = "3333333333333333333333333333333333333333"
 def chain_ancestor(a, b):
     chain = [C0, H1, C, C2]
     return a in chain and b in chain and chain.index(a) <= chain.index(b)
+
+
+def test_landed_hashes_includes_every_member_and_skips_promotions():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = team_at(Path(tmp))
+        (team.dir / "landed.log").write_text(
+            json.dumps({"hash": H1, "wos": ["w1", "w-other"]}) + "\n" +
+            json.dumps({"promote": C, "to": "main"}) + "\n" +
+            json.dumps({"hash": C2, "wos": ["w2"]}) + "\n")
+        assert cl.landed_hashes(team) == {"w1": H1, "w-other": H1, "w2": C2}
+
+
+def test_closing_commit_prefers_fixed_by_landing():
+    finding = {"fixed_by": "w2", "closed_at": C, "reason": "passes at M 0123456789"}
+    assert cl.closing_commit(finding, {"w2": C2}) == C2
+    assert cl.closing_commit(finding, {}) is None
+
+
+def test_closing_commit_reads_recorded_commit():
+    assert cl.closing_commit({"fixed_by": None, "closed_at": C}, {}) == C
+
+
+def test_closing_commit_parses_legacy_validation_reason():
+    assert cl.closing_commit({"reason": "passes in validation at C 0123456789"}, {}) == "0123456789"
+
+
+def test_closing_commit_parses_legacy_recheck_reason():
+    assert cl.closing_commit({"reason": "passes at M 0123456789"}, {}) == "0123456789"
+    assert cl.closing_commit({"reason": "other"}, {}) is None
+
+
+def test_unfixed_failures_stage5_fix_lands_after_candidate():
+    finding = {"id": "feat#1", "state": "closed", "test": "a", "Ms": [H1], "wos": ["w1"], "fixed_by": "w2"}
+    assert cl.unfixed_failures(C, [finding], {"w1": H1, "w2": C2}, chain_ancestor) == ["feat#1"]
+
+
+def test_unfixed_failures_stage5_fix_in_candidate():
+    finding = {"id": "feat#1", "state": "closed", "test": "a", "Ms": [H1], "wos": ["w1"], "fixed_by": "w2"}
+    assert cl.unfixed_failures(C, [finding], {"w1": C0, "w2": H1}, chain_ancestor) == []
+
+
+def test_unfixed_failures_test_failure_after_candidate():
+    finding = {"id": "feat#1", "test": "a", "state": "closed", "Ms": [C2], "fixed_by": "w2"}
+    assert cl.unfixed_failures(C, [finding], {"w2": C2}, chain_ancestor) == []
+
+
+def test_unfixed_failures_validation_closed_by_candidate():
+    finding = {"id": "validation#1", "state": "closed", "test": "a", "commits": [C0], "closed_at": C}
+    assert cl.unfixed_failures(C, [finding], {}, chain_ancestor) == []
+
+
+def test_unfixed_failures_validation_closed_later():
+    finding = {"id": "validation#1", "state": "closed", "test": "a", "commits": [C0], "closed_at": C2}
+    assert cl.unfixed_failures(C, [finding], {}, chain_ancestor) == ["validation#1"]
+
+
+def test_unfixed_failures_recheck_closed_later():
+    finding = {"id": "feat#2", "state": "closed", "test": "a", "Ms": [H1], "closed_at": C2}
+    assert cl.unfixed_failures(C, [finding], {}, chain_ancestor) == ["feat#2"]
+
+
+def test_unfixed_failures_excludes_open_dropped_and_without_defect_evidence():
+    findings = [{"id": "open#1", "state": "open", "wos": ["w1"]},
+                {"id": "drop#1", "state": "dropped", "wos": ["w1"]},
+                {"id": "empty#1", "state": "closed"}]
+    assert cl.unfixed_failures(C, findings, {"w1": H1}, chain_ancestor) == []
+
+
+def test_unfixed_failures_unknown_fix_landing_blocks():
+    finding = {"id": "feat#1", "test": "a", "Ms": [H1], "state": "closed", "wos": ["w1"], "fixed_by": "missing"}
+    assert cl.unfixed_failures(C, [finding], {"w1": H1}, chain_ancestor) == ["feat#1"]
+
+
+def test_unfixed_failures_review_without_test_evidence_does_not_block():
+    finding = {"id": "feat#1", "state": "closed", "wos": ["missing"], "closed_at": C2}
+    assert cl.unfixed_failures(C, [finding], {}, chain_ancestor) == []
+
+
+def test_ancestry_git_error_refuses_promotion():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = team_at(Path(tmp))
+        with patch.object(cl, "git", return_value=SimpleNamespace(returncode=128)) as git:
+            try:
+                cl.ancestry(team)(C0, C)
+            except cl.PromotionRefused as exc:
+                assert C0 in str(exc) and C in str(exc)
+            else:
+                raise AssertionError("unknown ancestry accepted")
+        git.assert_called_once_with(team.repo, "merge-base", "--is-ancestor", C0, C, check=False)
+
+
+def test_ancestry_caches_yes_and_no():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = team_at(Path(tmp))
+        with patch.object(cl, "git", side_effect=[SimpleNamespace(returncode=0), SimpleNamespace(returncode=1)]) as git:
+            ancestor = cl.ancestry(team)
+            assert ancestor(C0, C) is True
+            assert ancestor(C0, C) is True
+            assert ancestor(C2, C) is False
+            assert ancestor(C2, C) is False
+        assert git.call_count == 2
 
 
 def save_finding(team, feature, finding):
