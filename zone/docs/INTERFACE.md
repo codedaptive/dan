@@ -101,7 +101,10 @@ reaches this module.
 
 ## bin/zone-tool ledger: the ledger files are git-excluded
 
-The ledger lives at git top inside a checkout, else in the current folder (such as a v5 zone folder).
+The ledger lives in `CODETEAM_LEDGER_ROOT` when it is set, whatever the current folder: a lane session's launch
+script sets it to the folder codeteam's patrol, sweep and push-up read (`lane_ledger_dir`: the lane folder for a lane
+without a `ref` on a team that lands with codeteam-land, else the lane's standing worktree), and `zone-tool backlog`
+then names the zone after that folder. Unset, it lives at git top inside a checkout, else in the current folder.
 Outside a checkout, nothing is excluded and there is no exclude warning.
 
 In a checkout, every `zone-tool ledger` write (add, stage, close, first) adds missing `/.ledger.md` and

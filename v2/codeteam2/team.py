@@ -456,6 +456,8 @@ Lanes tell their orchestrator, then carry on with the product. Writes to the har
             if r.get("owns"):
                 env["CODETEAM_OWNS"] = ":".join(r["owns"])
             env["CODETEAM_SWT"] = str(v1.lane_wt(t, s.key, r))
+            # zone-tool ledger writes here whatever the cwd: the folder the patrol, sweep and push-up read (D481).
+            env["CODETEAM_LEDGER_ROOT"] = str(v1.lane_ledger_dir(t, s.key, r))
             if not t.lab:
                 env["CODETEAM_EXCHANGE"] = str(t.ex_wt())
         # GNU make reads MAKEFILES before the repo's Makefile, so zone-test-one, zone-check and warm work in every
