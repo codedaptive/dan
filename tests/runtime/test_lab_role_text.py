@@ -98,6 +98,17 @@ def test_lab_landing_promotion_describes_five_steps(codeteam):
         assert forbidden not in text
 
 
+
+def test_landing_promotion_names_the_branches_nobody_commits_on(codeteam):
+    """The orchestrator's own-edits step names every branch the guard protects: a lab's one branch, or v5.4's three
+    (Orc-Codeteam-jj #4291: nothing asserted the v5.4 sentence)."""
+    lab = codeteam.landing_promotion(team(lab=True))
+    std = codeteam.landing_promotion(team(lab=False))
+    assert "5. Your own edits and the designer's (docs, rulings, specs) land like any change" in lab
+    assert "Nobody commits on `main` directly; the guard refuses it." in lab
+    assert "6. Your own edits and the designer's (docs, rulings, specs) land like any change" in std
+    assert "Nobody commits on `main`, `integration` or `landing` directly; the guard refuses it." in std
+
 def test_lab_orchestrator_bullets_describe_landing_and_pull(codeteam):
     text = codeteam.LAB_LAND_ORC_BULLETS.format(land="codeteam-land example.toml", base="main")
     assert "merged onto `main` (Stage 4)" in text

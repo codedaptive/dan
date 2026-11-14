@@ -381,6 +381,24 @@ def test_dependents_with_open_work_are_told_in_a_lab_and_left_to_promotion_elsew
             f = team.root / "workcrews" / "B" / "ledger" / "reports" / "dependency-changes.md"
             assert f.exists() is told, (maker.__name__, f.exists())
 
+
+def test_a_recheck_row_carries_the_files_the_landing_changed():
+    """D460: Stage 5 takes the changed test roots from the recheck row's files, git's names for old..tip
+    (Orc-Codeteam-jj #4291: nothing asserted them)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        team = team_at(Path(tmp))
+        entry = {"wo": "w", "base": "B", "zones": ["A"], "tip": "T"}
+        calls = []
+        def out(repo, *args):
+            calls.append(args)
+            return "tools/pkg/Sources/a.swift\nA/value\n"
+        with patch.object(cl, "intervening_landings", return_value=[("older", ["A/value"])]), \
+                patch.object(cl, "out", side_effect=out):
+            assert cl.landing_recheck(team, entry, "OLD", "TIP") is True
+        rows = cl.read_recheck(team)
+        assert len(rows) == 1 and rows[0]["files"] == ["tools/pkg/Sources/a.swift", "A/value"], rows
+        assert ("diff", "--name-only", "OLD", "TIP") in calls, calls
+
 def test_a3_at_or_before_C_by_ancestry_never_clock():
     findings = [{"id": "future", "test": "A", "Ms": ["later"], "state": "open", "time": "invalid"},
                 {"id": "late-fix", "test": "B", "commits": ["M"], "state": "closed", "closed_at": "F2", "closed": "invalid"},
