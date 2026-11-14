@@ -639,3 +639,28 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
   2. V55-16 (a): R-29's definitions apply to every team. Rule 11 takes them: a unit test tests one function; an integration test tests the interface between two kits; a validation test is the full drive. Production moves land-comment-only.py, land-docs.py, land-flow.py and review-after-landing.py to validation in one patch and runs tests/validation before each deploy. Not chosen: R-29 for codeteam-jj only.
 - **Changes:** R-29's "Done by: team codeteam, rule 11's text" now rests on Bob's ruling. Creator #357's placement of tests/run.sh is replaced.
 - **Done by:** Orc-Codeteam-jj, item 1 in the lane-cut manifest work order; team codeteam (creator, Orc-Codeteam), rule 11's text and production's moves; Designer-CodeteamJJ, this entry (work order r34-run-sh-and-rule-11, carrying R-33's queued commit a7b4c17 so the two do not collide).
+
+*Production's own numbering follows (merged verbatim, S-12): production's R-26 is not this repo's R-26 above. It is the same ruling as this repo's R-35.*
+
+## R-26. The 15 minutes are the tests' run time; a longer run is a mechanical flag with a follow-up, not a hold (Bob, 2026-11-14)
+
+- **Question:** Q-stage2-wait (Orc-Codeteam, from Orc-Codeteam-jj #4255; report
+  design/Orc-Codeteam/ledger/reports/jj-4255-stage2-15min.md). codeteam-jj's Stage 2 was over the 15 minutes in all
+  12 of its last landings (15.3-44.1 min), and 0.7-29.1 min of that was waiting for the build queue. Should the 15
+  minutes count the queue wait?
+- **Ruling (Bob's words, via the creator, #4283, 08:4x):** "The limit is the run time of the tests. Not the waiting
+  time. It should be a mechanical flag; if a test suite runs more than 15 minutes there should be a followup mission
+  to find the cause and document it for review."
+- **Built as (creator, #4283):**
+  1. Measure: each step's run seconds without its build-queue wait (D433's `queued`), in the landing check and the
+     recheck.
+  2. Flag: when a landing's tests run over 15 minutes in total, the landing record and its line on General say so,
+     with the steps' run times.
+  3. Follow-up: the flag opens one work order for the lane that owns the slowest tests: find why they take that long
+     and write it up in a report. The team's designer reviews it and takes it to Bob if it needs a rule change. One
+     open follow-up per lane at a time.
+  4. It is a flag, not a hold: the landing goes on as now.
+- **Also answered (creator, from Bob's definition, #4283):** Q-unit-recheck. No stage change. A unit test covers one
+  function, so another change cannot break it. The test that broke (codeteam-jj `tests/unit/land-v55-record-race.py`)
+  drives several functions on real files, so it is an integration test filed as a unit test.
+- **Done by:** Orc-Codeteam, D463. codeteam-jj carries it into v5.5 once it is deployed.
