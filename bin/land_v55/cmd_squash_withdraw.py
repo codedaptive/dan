@@ -4,7 +4,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def cmd_squash_withdraw(team, a):
-    """Abandon the zone's squash out and put the zone's work since it on base (the library's withdraw), keeping the
+    """Abandon the zone's squash out and put the zone's work since it on base (jj_withdraw), keeping the
     squash's last commit as refs/archive/squash/<change ID>, recording the withdrawal with its reason and closing its
     review; tells Kong, and Nagatha when it was approved. Exit 0 done, 2 a blank --reason or the moved work
     conflicted, 3 the zone's ZIT lock held or folders open on its work (join them first), 5 no squash out or it waits
@@ -36,7 +36,7 @@ def _withdraw_under_locks(team, a, folder, origin, cfg):
     """Under the queue's lock, which land-change and land-verdict hold, so no landing starts or is recorded between the
     checks and the withdraw, and the zone's ZIT lock, taken without waiting (waiting would hold the queue's lock for
     as long as the zone's tests): withdraw the squash out, then archive, record and close its review. Returns its
-    change ID, the library's Squash, the commit approved before (or None) and the open folders (None when none)."""
+    change ID, jj_withdraw's Squash, the commit approved before (or None) and the open folders (None when none)."""
     key = f"zone/{a.zone}"
     with host.Lock(team), host.jj_failures(f"squash-withdraw {a.zone}"), host.ExitStack() as held:
         try:
@@ -53,12 +53,11 @@ def _withdraw_under_locks(team, a, folder, origin, cfg):
                      f"{change_id} pass|fail first")
         # Read before the review is dropped below.
         approved = host.approved_commit(team, change_id)
-        # The ZIT lock is held here and its flock is not re-entrant, so the library is told not to take it again.
+        # The ZIT lock is held here and its flock is not re-entrant, so jj_withdraw is told not to take it again.
         # FoldersOpen is caught inside jj_failures, which would turn it into exit 1, and reported once both locks
         # are released.
         try:
-            made = host.codeteam_jj.withdraw(team.repo, folder, origin, key, config=cfg,
-                                             lock=lambda path: host.nullcontext())
+            made = host.jj_withdraw(team.repo, folder, origin, key, config=cfg, lock=lambda path: host.nullcontext())
         except host.codeteam_jj.FoldersOpen as e:
             return change_id, None, approved, e.folders
         # Not a ref jj imports, so the abandoned commit stays reachable and jj util gc keeps it.

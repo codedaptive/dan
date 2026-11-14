@@ -1,4 +1,4 @@
-"""codeteam_jj.withdraw against real jj and Git.
+"""bin/land_v55/jj_withdraw.py against real jj and Git.
 
 These drive the real jj binary in the validation file's sandbox (a real colocated repo, a bare remote and sparse
 workspaces), which makes them zone integration tests (rule 11), not unit tests. The
@@ -9,6 +9,7 @@ the helpers are taken from it, so its own tests are not collected here.
 import importlib.util
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -26,6 +27,12 @@ jj_folders = _real.jj_folders
 _record = _real._record
 sandbox = _real.sandbox
 zone_only = _real.zone_only
+
+_WITHDRAW = Path(__file__).resolve().parents[3] / "bin" / "land_v55" / "jj_withdraw.py"
+_WITHDRAW_SPEC = importlib.util.spec_from_file_location("land_v55.jj_withdraw", _WITHDRAW)
+_withdraw = importlib.util.module_from_spec(_WITHDRAW_SPEC)
+_withdraw.host = SimpleNamespace(codeteam_jj=jj_folders)
+_WITHDRAW_SPEC.loader.exec_module(_withdraw)
 
 ZONE = "zone-test"
 RECORD = ".jj/codeteam-squash-zone-test"
@@ -50,7 +57,7 @@ def test_withdraw_moves_later_work_onto_origin_without_the_squash(zone_only):
     (zone / "zone/src/later.py").write_text("LATER = 'work since the squash'\n")
     _record(box, zone, ZONE, "work since the squash")
 
-    result = jj_folders.withdraw(box.repo, zone, "main", ZONE, config=box.config)
+    result = _withdraw.jj_withdraw(box.repo, zone, "main", ZONE, config=box.config)
 
     assert (result.change_id, result.commit_id, result.conflicted) == (made.change_id, made.commit_id, False)
     tip = box.commit_id(ZONE, cwd=zone)
@@ -67,7 +74,7 @@ def test_withdraw_with_no_work_since_puts_the_zone_bookmark_on_origin(zone_only)
     box, zone = zone_only
     made = _squash(box, zone)
 
-    result = jj_folders.withdraw(box.repo, zone, "main", ZONE, config=box.config)
+    result = _withdraw.jj_withdraw(box.repo, zone, "main", ZONE, config=box.config)
 
     assert (result.change_id, result.commit_id, result.conflicted) == (made.change_id, made.commit_id, False)
     assert box.jj("bookmark", "list", ZONE, "-T", 'name ++ "\n"', cwd=zone) == ZONE
@@ -83,7 +90,7 @@ def test_withdraw_reports_later_work_that_conflicts_once_moved(zone_only):
     (zone / "zone/src/widget.py").write_text("VALUE = 'edited again since the squash'\n")
     _record(box, zone, ZONE, "same line since the squash")
 
-    result = jj_folders.withdraw(box.repo, zone, "main", ZONE, config=box.config)
+    result = _withdraw.jj_withdraw(box.repo, zone, "main", ZONE, config=box.config)
 
     assert result.conflicted is True
     assert box.jj("log", "--no-graph", "-r", f"main..{ZONE}", "-T", 'if(conflict, "conflicted\n")', cwd=zone) == "conflicted"
@@ -101,7 +108,7 @@ def test_withdraw_refuses_while_a_request_folder_is_open_on_the_squash(zone_only
     working = box.commit_id(cwd=zone)
 
     with pytest.raises(jj_folders.FoldersOpen) as raised:
-        jj_folders.withdraw(box.repo, zone, "main", ZONE, config=box.config)
+        _withdraw.jj_withdraw(box.repo, zone, "main", ZONE, config=box.config)
 
     assert raised.value.folders == ("request-folder",)
     assert tip == made.commit_id
@@ -123,7 +130,7 @@ def test_withdraw_refuses_a_published_squash_and_moves_nothing(zone_only):
     working = box.commit_id(cwd=zone)
 
     with pytest.raises(jj_folders.JjError, match="no squash out to withdraw"):
-        jj_folders.withdraw(box.repo, zone, "main", ZONE, config=box.config)
+        _withdraw.jj_withdraw(box.repo, zone, "main", ZONE, config=box.config)
 
     assert box.git("rev-parse", "main") == origin
     assert tip == made.commit_id

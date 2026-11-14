@@ -29,6 +29,14 @@ def load_jj(name):
     return module
 
 
+def load_jj_withdraw(jj):
+    spec = importlib.util.spec_from_file_location("land_v55.jj_withdraw", ROOT / "bin" / "land_v55" / "jj_withdraw.py")
+    module = importlib.util.module_from_spec(spec)
+    module.host = SimpleNamespace(codeteam_jj=jj)
+    spec.loader.exec_module(module)
+    return module
+
+
 @pytest.fixture
 def jj():
     return load_jj("codeteam_jj_withdraw_test")
@@ -92,8 +100,10 @@ def fake(monkeypatch, jj):
         locks.append(path)
         yield
 
+    module = load_jj_withdraw(jj)
+
     def withdraw(origin="main", zone="zone/app"):
-        return jj.withdraw("R", "zone_folder", origin, zone, config="settings.toml", run=run, lock=lock)
+        return module.jj_withdraw("R", "zone_folder", origin, zone, config="settings.toml", run=run, lock=lock)
 
     return SimpleNamespace(files=files, calls=calls, locks=locks, responses=responses, withdraw=withdraw)
 
@@ -222,3 +232,7 @@ def test_withdraw_keeps_record_when_bookmark_set_fails(fake, jj):
         ("bookmark", "set", "zone/app", "-r", "main", "--allow-backwards"),
     ]
     assert fake.files[RECORD] == "ID\n"
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-q"]))
