@@ -244,7 +244,7 @@ def _zone_file(repo, prefix, zone, suffix=""):
 
 @contextmanager
 def zit_lock(repo, zone, *, lock=None):
-    """Hold the zone's ZIT lock: join, squash and rework take it, so they never overlap each other, and wait while the coordinator holds it for the zone's ZITs (SPEC v5.5 §5.1, §6.2); move_zones only tries it and never waits."""
+    """Hold the zone's ZIT lock: join, squash, rework and withdraw take it (bin/land_v55/jj_withdraw.py's jj_withdraw; codeteam-land squash-withdraw holds it while it withdraws), so they never overlap each other, and wait while the coordinator holds it for the zone's ZITs (SPEC v5.5 §5.1, §6.2); move_zones only tries it and never waits."""
     if not zone:
         raise ValueError("a zone name is required")
     _jj_dir(repo)

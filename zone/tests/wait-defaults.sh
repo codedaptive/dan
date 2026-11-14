@@ -1,7 +1,7 @@
 #!/bin/bash
 # zone-tool job wait and watch-agent block for the session's Bash limit less a minute by default, not 540 s
 # (Bob, 2026-11-05); 540 s when no limit is set.
-HERE=$(cd "$(dirname "$0")/.." && pwd)
+HERE=$(cd "$(dirname "$0")/../.." && pwd)
 exec /opt/homebrew/bin/python3 -I - "$HERE" <<'PY'
 import importlib.machinery, importlib.util, os, sys
 here = sys.argv[1]
