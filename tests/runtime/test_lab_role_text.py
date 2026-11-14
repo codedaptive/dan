@@ -36,11 +36,9 @@ def team(*, lab):
     )
 
 
-def render_role(codeteam, t, template, *, require_values):
-    values = (codeteam.land_role_values(t) if require_values
-              else getattr(codeteam, "land_role_values", lambda _: {})(t))
+def render_role(codeteam, t, template):
     return codeteam.render((ROOT / "roles" / template).read_text(), {
-        **values, "base": t.base, "integration": t.integration,
+        **codeteam.land_role_values(t), "base": t.base, "integration": t.integration,
         "land": "codeteam-land example.toml", "orc": "Orc", "guard": "Kong",
         "guard_ledger": "ledgers/Kong", "lane": "alpha", "coord": "Coord-alpha",
         "product": "Example", "name": "Kong", "job": "", "cwd": "work",
@@ -57,7 +55,7 @@ def render_role(codeteam, t, template, *, require_values):
     ("assistants/nagatha-land.md", ("A lab has no promotion", "no document stamp runs")),
 ])
 def test_lab_role_renders_one_branch_workflow(codeteam, template, expected):
-    text = render_role(codeteam, team(lab=True), template, require_values=True)
+    text = render_role(codeteam, team(lab=True), template)
     for sentence in expected:
         assert sentence in text
     assert "{{" not in text
@@ -82,7 +80,7 @@ def test_lab_role_renders_one_branch_workflow(codeteam, template, expected):
     )),
 ])
 def test_non_lab_role_keeps_current_workflow(codeteam, template, expected):
-    text = render_role(codeteam, team(lab=False), template, require_values=False)
+    text = render_role(codeteam, team(lab=False), template)
     for sentence in expected:
         assert sentence in text
     assert "{{" not in text
@@ -106,6 +104,21 @@ def test_lab_orchestrator_bullets_describe_landing_and_pull(codeteam):
     assert "`codeteam-land example.toml wo-pull <wo>`" in text
     assert "the landing tool sends no notice" in text
     assert "Stage 7" not in text
+
+
+def test_lab_team_gets_lab_orchestrator_bullets(codeteam):
+    text = codeteam.land_orc_bullets(team(lab=True))
+    assert "merged onto `main` (Stage 4)" in text
+    assert "`codeteam-land example.toml wo-pull <wo>`" in text
+    assert "the landing tool sends no notice" in text
+    assert "Stage 7" not in text
+    assert "landing branch" not in text
+
+
+def test_non_lab_team_gets_standard_orchestrator_bullets(codeteam):
+    text = codeteam.land_orc_bullets(team(lab=False))
+    assert "merged onto the landing branch (Stage 4)" in text
+    assert "When Stage 7 promotes it, the waiting zone is told and pulls it." in text
 
 
 def test_non_lab_landing_promotion_keeps_seven_steps(codeteam):

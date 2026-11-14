@@ -1416,6 +1416,12 @@ LAB_LAND_ORC_BULLETS = (
     "sends no notice. No zone ever takes another's unfinished work.")
 
 
+def land_orc_bullets(t) -> str:
+    """The orchestrator's landing bullets for a landing team: the lab's when it is a landing lab, else the standard."""
+    return (LAB_LAND_ORC_BULLETS if lab_lands(t) else LAND_ORC_BULLETS).format(
+        land=f"codeteam-land {t.manifest}", base=t.base)
+
+
 def landing_promotion(t):
     L = f"codeteam-land {t.manifest}"
     lab = lab_lands(t)
@@ -1610,8 +1616,7 @@ def render_roles(t, team):
             if t.batch else "4. Wait for each lane's DONE on its first task, and report the set to the user.")})
     if landing(t):
         orc = re.sub(r"- `push-up` runs the gate.*?\n- A lane that needs another lane's push runs `await`; codeteam wakes it\. You do not relay pushes\.",
-                     (LAB_LAND_ORC_BULLETS if lab_lands(t) else LAND_ORC_BULLETS).format(
-                         land=f"codeteam-land {t.manifest}", base=t.base).replace("\\", "\\\\"), orc, flags=re.S)
+                     land_orc_bullets(t).replace("\\", "\\\\"), orc, flags=re.S)
         orc = orc.replace(f"- When every push of a feature is on `{t.exchange}`, one REQUEST to {t.guard or t.orc_name()} naming "
                           "the feature and its lanes.\n", "")
     (outd / "orc.md").write_text(orc)
