@@ -6,7 +6,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def cmd_squash(team, a):
     """Squash the zone's work since base into one change on base (SPEC v5.5 §7.1), or, while its last squash is still
     out, fold the new work into that squash (settled S-2). Exit 0 clean, 2 conflicted, 3 when other folders' working
-    copies sit on the work it would rewrite: the wait line names them, and the squash runs once they have joined."""
+    copies sit on the work it would rewrite: the wait line (stderr) names them; run squash again once they have
+    joined and zit has passed."""
     host.require_v55("squash", team)
     folder = host.existing_zone_folder(team, "squash", a.zone)
     cfg = host.jj_config(team)
@@ -14,7 +15,8 @@ def cmd_squash(team, a):
     origin = team.m.get("base", "main")
     # The choice and the act share one hold of the ZIT lock; its flock is not re-entrant, so the library's own
     # squash and rework are told not to take it again (squash_out takes no lock).
-    # FoldersOpen is looked up at call time because the library may not define it; an empty tuple catches nothing.
+    # FoldersOpen is looked up at call time so a share/codeteam_jj.py without it still runs: an empty tuple catches
+    # nothing.
     # It is caught inside jj_failures, which would turn it into exit 1, and reported once the lock is released.
     folders = None
     with host.jj_failures(f"squash {a.zone}"), host.codeteam_jj.zit_lock(team.repo, key):
