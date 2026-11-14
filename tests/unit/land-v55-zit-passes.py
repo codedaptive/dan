@@ -66,7 +66,7 @@ def test_orc_discovers_unowned_roots(monkeypatch, tmp_path, capsys):
     assert capsys.readouterr() == ("PASS orc\n", "")
 
 
-def test_orc_skips_glob_owned_paths_build_outputs_and_deep_roots(monkeypatch, tmp_path, capsys):
+def test_orc_skips_owned_and_build_outputs_but_finds_deep_roots(monkeypatch, tmp_path, capsys):
     for directory in ("crates/land", "crates/land/sub", "crates/cli", "cargo-target/a", "node_modules/a",
                       ".build/a", "other/deep/too/far", "other/a"):
         (tmp_path / directory).mkdir(parents=True, exist_ok=True)
@@ -76,7 +76,7 @@ def test_orc_skips_glob_owned_paths_build_outputs_and_deep_roots(monkeypatch, tm
     _, zone_tests, _, _, _ = _steps(monkeypatch, lambda *args: (True, ["PASS orc"]))
     assert cl.zit_passes(team, tmp_path, "orc") is True
     zone_tests.assert_called_once_with(team, tmp_path, "orc", "post", group="integration",
-                                       roots=["crates/cli", "other/a"])
+                                       roots=["crates/cli", "other/a", "other/deep/too/far"])
     assert capsys.readouterr() == ("PASS orc\n", "")
 
 
@@ -127,6 +127,22 @@ def test_worked_log_example_prints_only_test_summaries(monkeypatch, tmp_path, ca
         "    test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 85 filtered out; finished in 0.00s\n"
         "    Running tests/rereview_zit.rs (target/debug/deps/rereview_zit-413d46febb05723f)\n"
         "    test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.81s\n", "")
+
+
+def test_fresh_no_tests_record_fails_zit_and_hides_log(monkeypatch, tmp_path, capsys):
+    team = SimpleNamespace(zones={"land": []})
+    def run(*args):
+        (tmp_path / "empty.log").write_text("Running tests/empty.rs\ntest result: ok. 0 passed; 0 failed\n")
+        record = _record(tmp_path, "empty", "empty suite", "empty.log", ["0 passed"])
+        data = json.loads(record.read_text())
+        data["result"] = "NO TESTS"
+        record.write_text(json.dumps(data))
+        os.utime(record, (2000000000, 2000000000))
+        return True, ["PASS steps"]
+    _steps(monkeypatch, run)
+    result = cl.zit_passes(team, tmp_path, "land")
+    assert capsys.readouterr() == ("PASS steps\n  ran empty suite:\n    no tests\n", "")
+    assert result is False
 
 
 def test_missing_log_uses_counts_and_records_sort_by_key(monkeypatch, tmp_path, capsys):

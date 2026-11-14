@@ -61,6 +61,27 @@ FAULTS = (("out of space", OUT_OF_SPACE_RE), ("package resolution", PACKAGE_FAUL
 DOCS = ["SPEC.md", "INTERFACE.md", "TESTING.md", "APPLIED_ADRS.md", "CHANGELOG.md"]
 SKELETON = Path(__file__).resolve().parent.parent / "zone" / "docs"
 SINGLE_WAIT = "zone-test: a run is already going in this worktree; waiting for its result"
+# The results a reader counts as passing: a run that ran no test fails nothing but zit, which reads the record itself
+# (wo-zone-v55-zit-runs-zits: a zone folder missing its crates recorded PASS with no test run).
+PASSING = ("PASS", "NO TESTS")
+# test-one's own lines (cmd_test_one): its target held no test, or its summary after at least one test file ran.
+TEST_ONE_EMPTY = _re.compile(r"test-one: .+: no tests")
+TEST_ONE_RAN = _re.compile(r"test-one: \d+ passed, \d+ failed\b.*")
+# cargo's summary of a test binary that ran nothing.
+CARGO_ZERO = _re.compile(r"\b0 passed; 0 failed\b")
+
+
+def _ran_no_tests(lines: list[str]) -> bool:
+    """The run's output says no test ran: test-one's "no tests" line, pytest's "no tests ran", or at least one cargo
+    "test result:" line with every such line reading "0 passed; 0 failed". A test-one summary of files that ran says
+    tests ran, whatever another leg of the same run said (zone.mk's ZONE_TEST runs test-one on $(ZONE),
+    then on $(ZONE)/rust, which usually finds no tests)."""
+    if any(TEST_ONE_RAN.fullmatch(line.strip()) for line in lines):
+        return False
+    if any(TEST_ONE_EMPTY.fullmatch(line.strip()) or "no tests ran" in line for line in lines):
+        return True
+    results = [line for line in lines if "test result:" in line]
+    return bool(results) and all(CARGO_ZERO.search(line) for line in results)
 
 
 def git(*args, cwd="."):
@@ -328,7 +349,7 @@ def append_commit_record(root: Path, key: str, rec: dict, answered: bool = False
     if rec["commit"] is None:
         return
     entry = {field: rec[field] for field in ("commit", "clean", "group", "result", "time")}
-    entry.update(key=key, exit=rec.get("exit", 0 if rec["result"] == "PASS" else 1),
+    entry.update(key=key, exit=rec.get("exit", 0 if rec["result"] in PASSING else 1),
                  record=record_path(root, key).name)
     if answered:
         entry["answered"] = True
@@ -452,6 +473,9 @@ def cmd_test(args):
                HUNG: no output and tree CPU below the threshold over a whole window. There is
                no absolute runtime limit. A nonzero run matching an OUT_OF_SPACE, package-resolution or build-database phrase is BROKEN unless
                it is HUNG; neither HUNG nor BROKEN answers --cached or --single.
+               Any other run is FAIL when it exits nonzero, else NO TESTS when its whole output says no test
+               ran (_ran_no_tests), else PASS. NO TESTS keeps exit 0 and answers neither --cached nor
+               --single, so it runs again.
     --scope    DIR: the record stands until something DIR's tests can touch changes (scope_dirs),
                not until anything in the worktree changes; `make zone-test-one` passes its DIR.
                A hit through the scope alone restamps the record with the current whole-tree
@@ -555,7 +579,10 @@ def cmd_test(args):
             label, excerpt = out_of_space
             print(f"zone-test: BROKEN ({label}): {excerpt}", flush=True)
             return rc, "BROKEN", f"{label}: {excerpt}"
-        return rc, "PASS" if rc == 0 else "FAIL", None
+        if rc != 0:
+            return rc, "FAIL", None
+        # The whole log, not the 80-line tail: test-one's "no tests" line can sit above a long build's output.
+        return rc, "NO TESTS" if _ran_no_tests(log_path.read_text(errors="replace").splitlines()) else "PASS", None
 
     rc, result, reason = run_result()
     ru1 = resource.getrusage(resource.RUSAGE_CHILDREN)
@@ -625,7 +652,7 @@ def cmd_commit_record(args: list[str]) -> int:
     if not latest:
         print(f"none: no clean unit-group record at {commit}")
         return 2
-    failures = [entry for entry in latest if entry[1]["result"] != "PASS"]
+    failures = [entry for entry in latest if entry[1]["result"] not in PASSING]
     _, rec = max(failures or latest, key=lambda entry: entry[0])
     print(f"{rec['result']} {rec['time']} commit={commit} key={rec['key'] or 'zone suite'} record={rec['record']}")
     return 1 if failures else 0
@@ -633,8 +660,8 @@ def cmd_commit_record(args: list[str]) -> int:
 
 def cmd_test_status(args):
     """Every test record in this worktree (the zone suite's and each keyed run's): result, time, whether it matches
-    the current code, its counts, and for a current non-PASS its last lines. Exit 0 all current PASS,
-    1 any current non-PASS (FAIL, HUNG, TIMEOUT, BROKEN), 2 none current."""
+    the current code, its counts, and for a current failure its last lines. Exit 0 all current PASS or NO TESTS,
+    1 any current failure (FAIL, HUNG, TIMEOUT, BROKEN), 2 none current."""
     root = top()
     recs = sorted(root.glob(".test-record*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
     if not recs:
@@ -651,17 +678,17 @@ def cmd_test_status(args):
         for l in rec.get("counts") or []: print(f"          {l}")
         if fresh:
             current.append(rec["result"])
-            if rec["result"] != "PASS":
+            if rec["result"] not in PASSING:
                 for l in (rec.get("tail") or [])[-20:]: print(f"          | {l}")
         if rec.get("log"): print(f"          full output: {path.with_name(rec['log'])}")
     if not current: return 2
-    return 1 if any(r != "PASS" for r in current) else 0
+    return 1 if any(r not in PASSING for r in current) else 0
 
 
 def cmd_covered(args):
     """zone-tool covered: is the code as it stands tested? Exit 0 when at least one
-    record (the zone suite's or a keyed one) PASSed on exactly this code and none
-    recorded on it failed; exit 1 otherwise, naming what is missing. push-up runs it
+    record (the zone suite's or a keyed one) PASSed, or ran no test (NO TESTS), on exactly
+    this code and none recorded on it failed; exit 1 otherwise, naming what is missing. push-up runs it
     on the tree it is about to push (TF1, 2026-10-25: a record for the tree before
     an exchange merge passed for the merged tree, and 22 red tests sat on exchange)."""
     root = top()
@@ -675,7 +702,7 @@ def cmd_covered(args):
         name = rec.get("key") or "zone suite"
         if rec.get("hash") != here:
             stale += 1
-        elif rec.get("result") == "PASS":
+        elif rec.get("result") in PASSING:
             passed.append(name)
         else:
             failed.append(f"{name} ({rec.get('result')})")
