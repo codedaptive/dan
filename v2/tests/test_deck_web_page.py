@@ -270,6 +270,15 @@ class TwoColumnTests(DeckCase):
             self.assertEqual(names.count(name), 1, name)
         self.assertEqual([name for el in els for name in classes(el) if name in ("dock", "tcol", "teams")], [])
 
+    def test_fixture_places_teams_left_details_right_and_spills_builds_left(self):
+        # The team list runs out first, so BUILDS spills into the left column. By hand, in rows: alpha 5.5 left,
+        # focus 9.5 right, beta 3.5 and halted 3.5 left (12.5), log 5.5 right (15), BUILDS left, DISK right.
+        _, els = self.render()
+        cols = sorted((el for el in els if el["tag"] == "div" and classes(el) == ["col"]), key=lambda el: el["start"])
+        order = [[el["attrs"]["data-panel"] for el in sorted(self.inside(els, col), key=lambda el: el["start"])
+                  if "data-panel" in el["attrs"]] for col in cols]
+        self.assertEqual(order, [["team:alpha", "team:beta", "halted", "builds"], ["focus", "log", "disk"]])
+
 
 MOTION_CLASSES = ("pulse", "sweep", "flash", "flow")
 
