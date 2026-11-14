@@ -157,9 +157,10 @@ importing it runs no command.
   `\xHH`) and then for TOML, the same in both terms; `[merge-tools.union]`, a union merge through `sh` and
   `git merge-file --union`. The alias is there because jj 0.47.1's default `immutable_heads()` also holds
   `untracked_remote_bookmarks()`, so a plain git push of the zone and integration bookmarks (the hourly backup) made
-  their commits immutable; the team's config makes only trunk, tags and the team's base bookmark, local or on any
-  remote, immutable heads (their ancestors are immutable too). The `remote_bookmarks` term keeps the base immutable
-  when it is present only as a remote bookmark (its local bookmark forgotten); it names no remote because
+  their commits immutable; the team's config makes only trunk, tags and the team's base bookmark, local or on a git
+  remote (jj's `@git` copy is not matched), immutable heads (their ancestors are immutable too). The
+  `remote_bookmarks` term keeps the base immutable when it is present only as a remote bookmark (its local bookmark
+  forgotten); it names no remote because
   `write_config` is not given the remote's name. It uses `exact:` because a plain `bookmarks("x")` pattern is a glob
   in jj 0.47.1. `base_bookmark` is required (no default); an empty one raises `ValueError`.
   Returns False when the file already holds the same text (nothing written), True when it wrote. It writes a
