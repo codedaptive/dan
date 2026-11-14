@@ -4387,7 +4387,12 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
                                          capture_output=True).returncode == 0
     remote = {}
     if github:
-        for l in git_lines("ls-remote", "--heads", "origin"):
+        listed = subprocess.run(["git", "-C", repo, "ls-remote", "--heads", "origin"], capture_output=True, text=True)
+        if listed.returncode:
+            # A GitHub that cannot be read looked like one with nothing to delete: from 2026-11-13 14:23 the hourly
+            # sweep left every team's landed branches there and said nothing (Orc-Moot #4248, D446).
+            warn(f"GitHub branches not read ({git_error_line(listed)}); none deleted there")
+        for l in listed.stdout.splitlines() if listed.returncode == 0 else []:
             sha, ref = l.split()
             remote[ref.replace("refs/heads/", "")] = sha
     ours = lambda b: any(fnmatch.fnmatch(b, g) for g in SWEEP_BRANCH_KINDS) and b not in checked_out and b not in keep
@@ -4506,9 +4511,30 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
         if go_local:
             subprocess.run(["git", "-C", repo, "branch", "-D", b], capture_output=True)
         if go_remote:
-            subprocess.run(["git", "-C", repo, "push", "-q", "origin", "--delete", b], capture_output=True)
+            gone = subprocess.run(["git", "-C", repo, "push", "-q", "origin", "--delete", b], capture_output=True,
+                                  text=True)
+            if gone.returncode:
+                say_line(f"kept {b} on GitHub: deleting it there failed ({git_error_line(gone)})")
+                if not go_local:
+                    continue
+                where = "here"
         say_line(f"deleted landed branch {b} ({where})"); n += 1
     return n
+
+
+def git_error_line(result: subprocess.CompletedProcess) -> str:
+    """The line of a failed git command's output that says why: its first fatal: line or rejected ref, else its first
+    line, else its exit code (git ends with advice such as "and the repository exists.", which says nothing)."""
+    lines = [line.strip() for line in (result.stderr or "").splitlines() if line.strip()]
+    why = [line for line in lines if line.startswith("fatal:") or "rejected]" in line]
+    return (why or lines or [f"exit {result.returncode}"])[0]
+
+
+def branches_swept_by_loop(t: Team) -> bool:
+    """A team on codeteam v2 has its branch sweep in its loop's hourly backup (`sweep-branches`, after the push),
+    not in cron's `sweep`: git reaches GitHub from the loop, and from cron it has not since 2026-11-13 14:10 ("could
+    not read Username for 'https://github.com': Device not configured", every team, D452)."""
+    return (t.home / "v2" / "up").exists()
 
 
 def cmd_sweep_branches(t: Team, args):
@@ -5189,7 +5215,8 @@ def cmd_sweep(t: Team, args):
     sweep_orphan_worktrees(t, team, args.dry_run)
     sweep_landed_worktrees(t, team, args.dry_run)
     sweep_builds_and_units(t, team, args.dry_run)
-    sweep_landed_branches(t, team, args.dry_run)
+    if not branches_swept_by_loop(t):
+        sweep_landed_branches(t, team, args.dry_run)
     if not args.dry_run:
         tm_exclude_team(t)
     if args.dry_run:
