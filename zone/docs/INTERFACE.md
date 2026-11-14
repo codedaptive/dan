@@ -153,6 +153,11 @@ importing it runs no command.
   under a blocking exclusive `fcntl.flock` on `<repo>/.jj/codeteam-folder-add.lock`, held across `workspace add`
   and `sparse set`, so folders are made one at a time. `lock` replaces it: a callable taking that path and
   returning a context manager.
+- `widen_folder(folder, paths, *, config, run=None) -> tuple[str, ...]`: adds to `folder`'s sparse set each of
+  `paths` it lacks. Runs `require_version` in `folder`, then `sparse list` in `folder`; both its lines and `paths`
+  compare stripped of spaces and a trailing `/`. The missing paths, in the given order, get one
+  `sparse set --add <path>...` in `folder`, and are returned as a tuple; none missing runs no `sparse set` and
+  returns `()`. It never removes a path. jj failures raise `JjError`. Takes no lock.
 - `remove_folder(cwd, name, *, config, run=None) -> None`: raises `ValueError` for an empty `name`, runs
   `require_version` in `cwd`, then `workspace remove <name>` in `cwd`. This deletes the workspace's folder and
   its git worktree; a name jj does not know is jj's exit-0 no-op (jj 0.47.1 prints a warning). When that remove

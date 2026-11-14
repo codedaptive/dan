@@ -167,6 +167,17 @@ def add_request_folder(repo, zone_folder, folder, name, zone, paths, *, config, 
     _add_folder(repo, zone_folder, folder, name, zone, paths, config, run, lock)
 
 
+def widen_folder(folder, paths, *, config, run=None) -> tuple[str, ...]:
+    """Add to the folder's sparse set each of paths it lacks, in order, with one `sparse set`; return those added.
+    Never removes a path. Paths compare stripped of spaces and a trailing "/", as `sparse list` prints them."""
+    require_version(folder, config=config, run=run)
+    have = {line.strip().rstrip("/") for line in _jj(["sparse", "list"], folder, config, run).stdout.splitlines()}
+    missing = tuple(p for p in (path.strip().rstrip("/") for path in paths) if p not in have)
+    if missing:
+        _jj(["sparse", "set", *(arg for path in missing for arg in ("--add", path))], folder, config, run)
+    return missing
+
+
 def remove_folder(cwd, name, *, config, run=None) -> None:
     """Remove the named workspace, deleting its folder and git worktree; jj needs the name (trial 1, S4).
 
