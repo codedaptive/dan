@@ -1219,8 +1219,43 @@ def stage2_steps(team: Team, rec: dict, steps: list[tuple[str, str]], group: str
         stopped = [result["name"] for result in results if result.get("stopped_by") == kind]
         if stopped:
             print(notice.format(steps=", ".join(stopped)), flush=True)
-    restore_build_changes(rec, before)
+    stale = made_stale(team, rec, restore_build_changes(rec, before))
+    if stale:
+        rec["stage2"].append({"step": "committed lock files current", "result": "fail", "seconds": 0.0})
+        team.save_wo(rec)
+        print(f"FAIL {rec['wo']}: its build rewrote {', '.join(stale)}, which this work order made stale: it changes "
+              f"the manifest that feeds it ({', '.join(sorted({LOCK_MANIFESTS[os.path.basename(f)] for f in stale}))}). "
+              "Commit the regenerated file with this work order, or, when another zone owns it, land with that zone's "
+              "work order as a set; then run land again.", flush=True)
+        return False
     return ok
+
+
+# A lock file and the manifest it is generated from (made_stale, D431).
+LOCK_MANIFESTS = {"Cargo.lock": "Cargo.toml", "Package.resolved": "Package.swift", "package-lock.json": "package.json",
+                  "yarn.lock": "package.json", "pnpm-lock.yaml": "package.json", "uv.lock": "pyproject.toml",
+                  "poetry.lock": "pyproject.toml", "go.sum": "go.mod"}
+
+
+def made_stale(team: Team, rec: dict, rewritten: list[str]) -> list[str]:
+    """The lock files among those a Stage 2 build rewrote that the work order made stale: its own changes include a
+    manifest that feeds the lock, in the lock's folder or below it (Orc-Tessera #4210, D431: a crate joined the
+    workspace with no lock entry, the build regenerated Cargo.lock, Stage 2 passed, and every lane's build has
+    rewritten the promoted lock since). A lock that was already stale on integration stays a notice
+    (restore_build_changes, D345), so one stale lock never fails every gate. Unreadable history fails nothing."""
+    locks = [f for f in rewritten if os.path.basename(f) in LOCK_MANIFESTS]
+    if not locks:
+        return []
+    try:
+        own = changed_files(rec["tree"], own_base(team, rec["tree"]))
+    except (subprocess.CalledProcessError, OSError):
+        return []
+
+    def feeds(lock):
+        folder = os.path.dirname(lock)
+        return any(os.path.basename(f) == LOCK_MANIFESTS[os.path.basename(lock)]
+                   and (not folder or f.startswith(folder + "/")) for f in own)
+    return [lock for lock in locks if feeds(lock)]
 
 
 def changed_tracked(tree: str | Path) -> set[str]:
