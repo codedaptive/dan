@@ -27,6 +27,11 @@ class Collector:
         self._disk_pending = False
         self._stopped = False
         self._wake = threading.Event()
+        # The idle decision and a request's wake are one handshake under _lock: tick() marks _sleeping when it goes
+        # idle, and the next request clears it and wakes the thread. Deciding "idle" from timestamps on both sides
+        # could leave the thread waiting forever while every request saw "active".
+        self._lock = threading.Lock()
+        self._sleeping = False
 
     def active(self, now: float) -> bool:
         return now - self.last_request < IDLE_S
@@ -34,9 +39,11 @@ class Collector:
     def tick(self, now: float) -> bool:
         """One refresh when active (True). When idle, empty the scanner's roots so its passes measure nothing
         (app._follow_teams puts them back on the next active tick) and return False."""
-        if not self.active(now):
-            self.scanner.roots = {}
-            return False
+        with self._lock:
+            if not self.active(now):
+                self._sleeping = True
+                self.scanner.roots = {}
+                return False
         self.pair = app._refresh(self.collect_mod, self.names, self.cache, self.thresholds, self.alert_log,
                                  self.pair, self.scanner.result())
         app._follow_teams(self.scanner, self.pair[0])
@@ -47,19 +54,22 @@ class Collector:
 
     def latest(self, now: float | None = None) -> tuple:
         """The latest (snapshot, alerts). Records the request; wakes an idle collector, never collects itself."""
-        now = self.clock() if now is None else now
-        idle = not self.active(now)
-        self.last_request = now
-        if idle:
-            self._wake.set()
+        self._request(self.clock() if now is None else now)
         return self.pair
 
     def disk_now(self) -> None:
         """The terminal's `d`: the next tick asks the scanner for a pass now. Counts as a request, so it also wakes
         an idle collector and is not lost."""
-        self.last_request = self.clock()
         self._disk_pending = True
-        self._wake.set()
+        self._request(self.clock())
+
+    def _request(self, now: float) -> None:
+        """Stamp a request; wake the thread only when tick() has put it to sleep, so polls never add collects."""
+        with self._lock:
+            self.last_request = now
+            if self._sleeping:
+                self._sleeping = False
+                self._wake.set()
 
     def run(self) -> None:
         """Tick until stop(): wait `interval` after a collect (or a tick that raised), and until the next request

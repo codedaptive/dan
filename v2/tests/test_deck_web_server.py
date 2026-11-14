@@ -168,6 +168,12 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(self.collect_mod.calls, 2)
         self.assertEqual(self.scanner.roots, {"alpha": "/fake/root"})
 
+    def test_request_stamped_before_idle_but_arriving_after_idle_tick_wakes_collector(self):
+        self.collector.tick(100.0)
+        self.assertFalse(self.collector.tick(130.0))
+        self.collector.latest(129.9)
+        self.assertTrue(self.collector._wake.is_set())
+
     def test_failed_collect_keeps_previous_pair_and_logs(self):
         self.collector.tick(100.0)
         previous = self.collector.latest(100.0)
