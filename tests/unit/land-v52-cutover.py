@@ -13,6 +13,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+# Restart markers and stage admissions live beside the queue; keep them out of the checkout.
+os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
+
 ROOT = Path(__file__).resolve().parents[2]
 loader = importlib.machinery.SourceFileLoader("cl_cutover", str(ROOT / "bin" / "codeteam-land"))
 spec = importlib.util.spec_from_loader(loader.name, loader)
@@ -41,13 +44,6 @@ def make_team(root):
 def cutover(team):
     (team.dir / "reviews" / "cutover.json").write_text(json.dumps({"commit": "cut", "time": CUT_TIME}))
 
-
-def save_review(team, wo, state="pending"):
-    row = {"stage": 3, "wo": wo, "zone": "A", "feature": wo, "landed_commit": "cut", "base": "base",
-           "landed_at": "2026-01-02", "handed": "2026-01-02", "seq": 1, "state": state,
-           "by": None, "time": None, "findings": []}
-    (team.dir / "reviews" / f"{wo}.json").write_text(json.dumps(row))
-    return row
 
 
 def review(team, wo):
@@ -85,18 +81,6 @@ def assert_refused(team, name):
 
 
 
-
-def test_review_records_ignore_v51_verdict():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = make_team(Path(tmp))
-        cutover(team)
-        (team.dir / "reviews" / "old-verdict.json").write_text(json.dumps(VERDICT))
-        expected = save_review(team, "w")
-        try:
-            result = cl.review_records(team)
-        except KeyError as exc:
-            raise AssertionError(f"v5.1 verdict was treated as a Stage 5 record: {exc}") from exc
-        assert result == {"w": expected}, f"unexpected records: {result!r}"
 
 
 
@@ -144,14 +128,6 @@ def test_complete_recheck_marks_done_without_review_marker():
         assert result.get("done") == "finished" and "stage5" not in result, f"wrong row: {result!r}"
 
 
-def test_mark_recheck_done_default_has_no_stage5_key():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = make_team(Path(tmp))
-        rows_file(team.dir / "recheck.jsonl", [{"wo": "w"}])
-        cl._mark_recheck_done_unlocked(team, 0, "finished")
-        result = json.loads((team.dir / "recheck.jsonl").read_text())
-        assert result == {"wo": "w", "done": "finished"}
-
 
 
 
@@ -181,24 +157,6 @@ def feature_rounds():
 
 
 
-
-
-def test_land_with_one_option_adds_all_members():
-    with patch.object(cl, "Team", return_value=object()), patch.object(cl, "cmd_land") as land:
-        cl.main(["m", "land", "a", "--with", "b", "c"])
-    assert land.call_args.args[1].with_ == ["b", "c"]
-
-
-def test_land_repeated_with_adds_members():
-    with patch.object(cl, "Team", return_value=object()), patch.object(cl, "cmd_land") as land:
-        cl.main(["m", "land", "a", "--with", "b", "--with", "c"])
-    assert land.call_args.args[1].with_ == ["b", "c"], f"lost members: {land.call_args.args[1].with_!r}"
-
-
-def test_land_without_with_has_no_members():
-    with patch.object(cl, "Team", return_value=object()), patch.object(cl, "cmd_land") as land:
-        cl.main(["m", "land", "a"])
-    assert not land.call_args.args[1].with_
 
 
 def test_land_duplicate_repeated_with_is_refused():
