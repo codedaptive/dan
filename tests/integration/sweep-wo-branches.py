@@ -241,12 +241,9 @@ def sweep_output(ct, repo, root):
 def test_a_github_that_cannot_be_read_is_said_not_taken_for_one_with_nothing_to_delete():
     """Orc-Moot #4248, D446: from 2026-11-13 14:23 the hourly sweep deleted no team's landed branches on GitHub and
     printed nothing, because a failed `git ls-remote` read as an empty GitHub."""
-    ct = load()
-    with tempfile.TemporaryDirectory() as d:
-        d = Path(d)
-        origin, repo, root = build(d)
+    with fixture() as (origin, repo, root):
         before = refs(origin, "refs/heads")
-        git(repo, "remote", "set-url", "origin", str(d / "unreachable.git"))
+        git(repo, "remote", "set-url", "origin", str(origin.parent / "unreachable.git"))
         n, said = sweep_output(ct, repo, root)
         assert n == 0, said
         assert "WARN: GitHub branches not read (fatal:" in said and "none deleted there" in said, said
@@ -255,10 +252,7 @@ def test_a_github_that_cannot_be_read_is_said_not_taken_for_one_with_nothing_to_
 
 def test_a_refused_delete_keeps_the_branch_and_is_not_counted():
     """The sweep printed "deleted" whatever `git push --delete` answered (D446)."""
-    ct = load()
-    with tempfile.TemporaryDirectory() as d:
-        d = Path(d)
-        origin, repo, root = build(d)
+    with fixture() as (origin, repo, root):
         hook = origin / "hooks" / "pre-receive"
         hook.write_text("#!/bin/sh\nin=$(cat)\n"
                         "if echo \"$in\" | grep -q refs/archive/wo/reject; then echo refused >&2; exit 1; fi\n"
