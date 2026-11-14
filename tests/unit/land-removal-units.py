@@ -287,9 +287,8 @@ def test_unit_steps_and_their_evidence_keys_take_the_changed_roots() -> None:
     with tempfile.TemporaryDirectory(prefix="land-roots-") as tmp:
         tree, team = tooling_tree(tmp)
         rec = {"tree": tree, "zone": "tooling"}
-        with patch.object(cl, "stage2_steps", return_value=True) as steps, \
-                patch.object(cl, "work_order_files", return_value=["tools/packager/Sources/a.swift"]):
-            cl.test_units(team, rec)
+        with patch.object(cl, "stage2_steps", return_value=True) as steps:
+            cl.test_units(team, rec, files=["tools/packager/Sources/a.swift"])
         assert [name for name, _ in steps.call_args.args[2]] == ["tests tooling (tools/packager)"]
         with patch.object(cl, "team_env", return_value={}), patch.object(cl.subprocess, "run", return_value=
                 SimpleNamespace(returncode=0, stdout="CODETEAM-UNIT-KEY=k tools/packager\n")) as make:
