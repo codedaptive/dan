@@ -14,7 +14,7 @@ def cmd_land_change(team, a):
 
     The first resolve gives only the full change ID, to find the zone whose squash out it is. That zone's ZIT lock is
     then held, taken without waiting, from a second look at the squash and a second resolve of its commit ID through
-    the approval check and the land, so no join, squash or rework changes the squash between the commit approved and
+    the approval check and the land, so no join, squash, rework or withdraw changes the squash between the commit approved and
     the commit landed and recorded. A held lock refuses rather than waits: waiting would hold the queue's lock for as
     long as the zone's tests run."""
     host.require_v55("land-change", team)

@@ -1,0 +1,238 @@
+import importlib.machinery
+import importlib.util
+from contextlib import contextmanager
+from pathlib import Path
+import subprocess
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+RECORD = Path("R/.jj/codeteam-squash-zone%2Fapp")
+PRESENT = ("log", "--no-graph", "-r", "present(ID) ~ ::main", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"')
+OPEN = ("log", "--no-graph", "-r", "ID:: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"')
+WORK = ("log", "--no-graph", "-r", "ID..zone/app", "-T", 'commit_id ++ "\\n"')
+CONFLICTS = ("log", "--no-graph", "-r", "main..zone/app", "-T", 'if(conflict, commit_id ++ "\\n")')
+
+
+def load_jj(name):
+    loader = importlib.machinery.SourceFileLoader(name, str(ROOT / "share" / "codeteam_jj.py"))
+    spec = importlib.util.spec_from_loader(name, loader)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    try:
+        loader.exec_module(module)
+    finally:
+        sys.modules.pop(name, None)
+    return module
+
+
+def load_jj_withdraw(jj):
+    spec = importlib.util.spec_from_file_location("land_v55.jj_withdraw", ROOT / "bin" / "land_v55" / "jj_withdraw.py")
+    module = importlib.util.module_from_spec(spec)
+    module.host = SimpleNamespace(codeteam_jj=jj)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture
+def jj():
+    return load_jj("codeteam_jj_withdraw_test")
+
+
+@pytest.fixture
+def fake(monkeypatch, jj):
+    files = {Path("R/.jj"): None, Path("settings.toml"): "config", RECORD: "ID\n"}
+    calls = []
+    locks = []
+    responses = {
+        ("--version",): (0, "jj 0.47.1\n", ""),
+        PRESENT: (0, "ID COMMIT\n", ""),
+        OPEN: (0, "", ""),
+        WORK: (0, "COMMIT\n", ""),
+        ("abandon", "ID"): (0, "", ""),
+        ("new", "zone/app"): (0, "", ""),
+        ("bookmark", "set", "zone/app", "-r", "main", "--allow-backwards"): (0, "", ""),
+        CONFLICTS: (0, "", ""),
+    }
+
+    def is_file(path):
+        return path in files and files[path] is not None
+
+    def is_dir(path):
+        return path in files and files[path] is None
+
+    def read_text(path, *args, **kwargs):
+        if not is_file(path):
+            raise FileNotFoundError(str(path))
+        return files[path]
+
+    def unlink(path, missing_ok=False):
+        assert missing_ok is True
+        files.pop(path, None)
+        calls.append(("unlink", path))
+
+    def no_files(*args, **kwargs):
+        raise AssertionError("unexpected real filesystem or subprocess access")
+
+    monkeypatch.setattr(Path, "is_file", is_file)
+    monkeypatch.setattr(Path, "is_dir", is_dir)
+    monkeypatch.setattr(Path, "read_text", read_text)
+    monkeypatch.setattr(Path, "unlink", unlink)
+    monkeypatch.setattr(Path, "open", no_files)
+    monkeypatch.setattr(Path, "stat", no_files)
+    monkeypatch.setattr(Path, "write_text", no_files)
+    monkeypatch.setattr(Path, "mkdir", no_files)
+    monkeypatch.setattr(subprocess, "run", no_files)
+
+    def run(argv, **kwargs):
+        assert argv[:3] == ["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"']
+        assert kwargs["cwd"] == "zone_folder"
+        command = tuple(argv[3:])
+        calls.append(command)
+        code, stdout, stderr = responses[command]
+        return SimpleNamespace(returncode=code, stdout=stdout, stderr=stderr)
+
+    @contextmanager
+    def lock(path):
+        locks.append(path)
+        yield
+
+    module = load_jj_withdraw(jj)
+
+    def withdraw(origin="main", zone="zone/app"):
+        return module.jj_withdraw("R", "zone_folder", origin, zone, config="settings.toml", run=run, lock=lock)
+
+    return SimpleNamespace(files=files, calls=calls, locks=locks, responses=responses, withdraw=withdraw)
+
+
+@pytest.mark.parametrize("origin,zone,message", [
+    ("", "zone/app", "an origin revision is required"),
+    ("main", "", "a zone name is required"),
+])
+def test_withdraw_requires_origin_and_zone(fake, origin, zone, message):
+    with pytest.raises(ValueError) as caught:
+        fake.withdraw(origin, zone)
+    assert str(caught.value) == message
+    assert fake.calls == []
+    assert fake.locks == []
+
+
+def test_withdraw_requires_jj_repository(fake, jj):
+    del fake.files[Path("R/.jj")]
+    with pytest.raises(jj.JjError) as caught:
+        fake.withdraw()
+    assert str(caught.value) == "no jj repository at R"
+    assert fake.calls == []
+    assert fake.locks == []
+
+
+@pytest.mark.parametrize("record", [None, ""])
+def test_withdraw_requires_a_record(fake, jj, record):
+    if record is None:
+        del fake.files[RECORD]
+    else:
+        fake.files[RECORD] = record
+    with pytest.raises(jj.JjError) as caught:
+        fake.withdraw()
+    assert str(caught.value) == "zone zone/app has no squash to withdraw"
+    assert fake.calls == [("--version",)]
+    assert fake.files.get(RECORD) == record
+
+
+def test_withdraw_refuses_published_or_gone_squash(fake, jj):
+    fake.responses[PRESENT] = (0, "", "")
+    with pytest.raises(jj.JjError) as caught:
+        fake.withdraw()
+    assert str(caught.value) == "zone zone/app has no squash out to withdraw: ID"
+    assert fake.calls == [("--version",), PRESENT]
+    assert fake.files[RECORD] == "ID\n"
+
+
+@pytest.mark.parametrize("output", ["ID\n", "ID COMMIT COMMIT\n"])
+def test_withdraw_refuses_malformed_squash_identity(fake, jj, output):
+    fake.responses[PRESENT] = (0, output, "")
+    with pytest.raises(jj.JjError) as caught:
+        fake.withdraw()
+    assert str(caught.value).startswith("cannot read the squash ID from ")
+    assert fake.calls == [("--version",), PRESENT]
+    assert fake.files[RECORD] == "ID\n"
+
+
+def test_withdraw_refuses_open_folders_without_writing(fake, jj):
+    fake.responses[OPEN] = (0, "folder1\nfolder2\n", "")
+    with pytest.raises(jj.FoldersOpen) as caught:
+        fake.withdraw()
+    assert caught.value.folders == ("folder1", "folder2")
+    assert fake.calls == [("--version",), PRESENT, OPEN]
+    assert fake.files[RECORD] == "ID\n"
+
+
+def test_withdraw_with_work_abandons_and_returns_clean_squash(fake, jj):
+    assert fake.withdraw() == jj.Squash("ID", "COMMIT", False)
+    assert fake.calls == [
+        ("--version",), PRESENT, OPEN, WORK, ("abandon", "ID"),
+        ("new", "zone/app"), CONFLICTS, ("unlink", RECORD),
+    ]
+    assert RECORD not in fake.files
+
+
+def test_withdraw_without_work_moves_bookmark_before_abandon(fake, jj):
+    fake.responses[WORK] = (0, "", "")
+    assert fake.withdraw() == jj.Squash("ID", "COMMIT", False)
+    assert fake.calls == [
+        ("--version",), PRESENT, OPEN, WORK,
+        ("bookmark", "set", "zone/app", "-r", "main", "--allow-backwards"),
+        ("abandon", "ID"), ("new", "zone/app"), CONFLICTS, ("unlink", RECORD),
+    ]
+    assert RECORD not in fake.files
+
+
+def test_withdraw_reports_conflicted_moved_work(fake, jj):
+    fake.responses[CONFLICTS] = (0, "COMMIT\n", "")
+    assert fake.withdraw() == jj.Squash("ID", "COMMIT", True)
+    assert fake.calls == [
+        ("--version",), PRESENT, OPEN, WORK, ("abandon", "ID"),
+        ("new", "zone/app"), CONFLICTS, ("unlink", RECORD),
+    ]
+    assert RECORD not in fake.files
+
+
+def test_withdraw_abandon_failure_keeps_record_and_does_not_make_change(fake, jj):
+    fake.responses[("abandon", "ID")] = (7, "", "operation failed")
+    with pytest.raises(jj.JjError):
+        fake.withdraw()
+    assert fake.calls == [("--version",), PRESENT, OPEN, WORK, ("abandon", "ID")]
+    assert fake.files[RECORD] == "ID\n"
+
+
+def test_withdraw_takes_the_zone_lock_once(fake):
+    fake.withdraw()
+    assert fake.locks == [Path("R/.jj/codeteam-zit-zone%2Fapp.lock")]
+
+
+@pytest.mark.parametrize("failed", [("new", "zone/app"), CONFLICTS])
+def test_withdraw_keeps_record_when_a_later_jj_step_fails(fake, jj, failed):
+    fake.responses[failed] = (7, "", "operation failed")
+    with pytest.raises(jj.JjError):
+        fake.withdraw()
+    assert fake.calls[-1] == failed
+    assert fake.files[RECORD] == "ID\n"
+
+
+def test_withdraw_keeps_record_when_bookmark_set_fails(fake, jj):
+    fake.responses[WORK] = (0, "", "")
+    fake.responses[("bookmark", "set", "zone/app", "-r", "main", "--allow-backwards")] = (7, "", "operation failed")
+    with pytest.raises(jj.JjError):
+        fake.withdraw()
+    assert fake.calls == [
+        ("--version",), PRESENT, OPEN, WORK,
+        ("bookmark", "set", "zone/app", "-r", "main", "--allow-backwards"),
+    ]
+    assert fake.files[RECORD] == "ID\n"
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-q"]))
