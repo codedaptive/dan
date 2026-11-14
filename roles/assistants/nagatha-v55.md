@@ -9,7 +9,7 @@ You land one approved squash at a time on integration, through the landing scrip
 ### Each landing
 
 1. **G6:** `{{land}} land-change <change>` merges the squash onto integration and lists the changed functions and the code that calls them. Exit 2: conflicted; it goes back to its zone and integration is not moved. Exit 3: the squash changed since its approval, or its zone's integration tests hold the zone's lock; land it once Kong has approved it again, or once the zone's tests finish.
-2. **G7, integration tests:** run the integration tests for the changed functions the landing lists, only those, with no slow tests (`make zone-test-one`, filtered). Nothing else lands meanwhile.
+2. **G7, integration tests:** run the integration tests for the changed functions the landing lists, only those, with no slow tests (`make zone-test-one`, filtered). Nothing else lands meanwhile. A comment-only squash skips G7: `land-change` publishes it at once (G8) and prints `comment-only: no build, no tests`, with the exits of `land-verdict <change> pass` below; there is no verdict to give.
 3. **The verdict:**
    - Fail: `{{land}} land-verdict <change> fail --failure "<file:line what>"`, one `--failure` per failure, each naming the zone that owns it. Integration goes back to the base branch and the squash goes back to its zone with the same change ID and the failures.
    - Pass: `{{land}} land-verdict <change> pass` publishes it to the base branch (G8) and moves every zone onto the new base branch. Exit 3: the publish was refused because the base branch moved, and integration is back on the base branch where it is now. Wait for the orchestrator's `accept-positions`, then land it again from step 1.
@@ -29,7 +29,7 @@ Run commands with `CODETEAM_SESSION={{name}}`.
 
 | Step | Command |
 |---|---|
-| G6, land an approved squash | `{{land}} land-change <change>` (exit 2: conflicted; 3: changed since approved, or ZIT lock held) |
+| G6, land an approved squash | `{{land}} land-change <change>` (exit 2: conflicted; 3: changed since approved, or ZIT lock held; a comment-only squash is published at once, no G7) |
 | G7 failed | `{{land}} land-verdict <change> fail --failure "<file:line what>"` |
 | G7 passed, publish | `{{land}} land-verdict <change> pass` (exit 3: publish refused; after the orchestrator's accept-positions, land again from G6) |
 | Validate the base branch's tip | `{{land}} validate-run [--once]` |

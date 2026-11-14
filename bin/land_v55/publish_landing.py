@@ -23,9 +23,11 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path)
         host.die(f"publish refused: {e}; integration reset to {e.position}; once the orchestrator accepts the moved "
                  f"{base} (accept-positions), land it again from G6: land-change {rec['change_id']}", host.GATE)
     host.record_positions(team, {base_ref: target}, "publish")
+    row = {"time": host.now(), "commit": target, "change_id": rec["change_id"], "zone": rec["zone"]}
+    if "no_build" in rec:
+        row["no_build"] = rec["no_build"]
     with (team.dir / host.PUBLISHED_FILE).open("a") as log:
-        log.write(host.json.dumps({"time": host.now(), "commit": target, "change_id": rec["change_id"], "zone": rec["zone"]})
-                  + "\n")
+        log.write(host.json.dumps(row) + "\n")
     (team.dir / host.LANDING_FILE).unlink()
     print(f"published {rec['change_id']} to {base} at {target}")
     for zone in team.zones:
