@@ -119,6 +119,17 @@ class StalledTest(unittest.TestCase):
 
     # integration: tree() runs real git processes
     @integration_only
+    def test_a_bounced_work_order_in_a_lab_is_judged_at_once(self):
+        """D468: a lab never promotes, and the landing tool tells its lead to merge main at once, so a bounce there
+        does not wait for a promote."""
+        self.tree("conflicted")
+        self.bounce("conflicted", 60)
+        out = patrol.stalled_work_orders(self.land, {}, {}, {}, self.now, lab=True)
+        self.assertEqual(len(out), 1)
+        self.assertIn("STALLED WORK ORDER conflicted", out[0])
+
+    # integration: tree() runs real git processes
+    @integration_only
     def test_work_after_a_bounce_is_judged_as_before(self):
         self.tree("resolved")                               # committed 120 min ago, after the bounce
         self.bounce("resolved", 180)

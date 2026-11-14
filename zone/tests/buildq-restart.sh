@@ -45,12 +45,54 @@ tmp="$(cd "$(mktemp -d)" && pwd -P)"
 path="$tmp/stub:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
 stage="scenarios running"
+# The scenario jobs as NAME=PID words, for the bounded waits below.
+scen=""
+late=""
+# running PID: PID is a live child of this shell: ps names this shell as its parent and it is not a zombie, so a pid
+# the system has reused for another process never counts.
+running() {
+  local ppid st
+  read -r ppid st <<< "$(/bin/ps -o ppid=,stat= -p "$1" 2>/dev/null)"
+  [ "$ppid" = "$$" ] && [ "${st#Z}" = "$st" ]
+}
+# wait_scenarios SECS NAME=PID...: waits until every scenario job has exited or SECS have passed; the clock bounds
+# it, not a count. On expiry it prints a FAIL line naming each scenario still running, kills (-9) and reaps it,
+# adds its name to $late, and returns 1.
+wait_scenarios() {
+  local end=$(( $(date +%s) + $1 )) secs=$1 w left
+  shift
+  while :; do
+    left=""
+    for w in "$@"; do running "${w#*=}" && left="$left $w"; done
+    [ -z "$left" ] && return 0
+    [ "$(date +%s)" -ge "$end" ] && break
+    sleep 0.5
+  done
+  for w in $left; do
+    echo "FAIL scenario ${w%%=*}: still running after $secs s; killed"
+    late="$late ${w%%=*}"
+    kill -9 "${w#*=}" 2>/dev/null
+    wait "${w#*=}" 2>/dev/null
+  done
+  return 1
+}
+# stop_all: stops every process whose command line names the scratch dir, then every runner a heartbeat there
+# names. It returns 1 when reap's ps call timed out (exit 124; reap prints the FAIL line).
+stop_all() {
+  pkill -f "$tmp/" 2>/dev/null
+  "$py" -I "$tmp/lib.py" reap "$tmp" 2>/dev/null
+  [ $? != 124 ]
+}
 cleanup() {
   local rc=$? summary
   trap - EXIT
-  pkill -f "$tmp/" 2>/dev/null
-  "$py" -I "$tmp/lib.py" reap "$tmp" 2>/dev/null
-  wait 2>/dev/null
+  stop_all || rc=1
+  # A scenario still running here (only on an early exit) has lost its children to stop_all, but may still sit in
+  # one of its own 120 s polls: after 60 s it is killed, and stop_all runs again for any runner it started meanwhile.
+  if ! wait_scenarios 60 $scen; then
+    rc=1
+    stop_all || rc=1
+  fi
   if [ -f "$tmp/summary" ]; then
     summary="$(cat "$tmp/summary")"
   else
@@ -165,11 +207,18 @@ def snap(name, sc, extra):
 
 
 def reap(root):
-    """Stops any runner under root whose heartbeat still names a live codeteam-buildq process."""
+    """Stops any runner under root whose heartbeat still names a live codeteam-buildq process.
+
+    A ps call that does not return within 60 s prints a FAIL line and exits 124, which fails the run."""
     for hb in glob.glob(os.path.join(root, "**", "queue-runner.json"), recursive=True):
         pid = (read_json(hb) or {}).get("pid")
         if alive(pid):
-            cmd = subprocess.run(["/bin/ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True).stdout
+            try:
+                cmd = subprocess.run(["/bin/ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True,
+                                     timeout=60).stdout
+            except subprocess.TimeoutExpired:
+                print("FAIL reap: ps -p %d did not return within 60 s" % pid)
+                sys.exit(124)
             if "codeteam-buildq" in cmd:
                 os.kill(pid, signal.SIGTERM)
 
@@ -394,7 +443,10 @@ exit 0
 SH
 chmod +x "$tmp/stub/tmutil"
 # The job's tool: `test [flags] -- SECONDS MARK RECORD [EXIT]`, or `-- hold MARK RECORD RELEASE`.
-# It marks its start, waits for the duration or release file, then writes its record.
+# It marks its start, waits for the duration or release file, then writes its record. A hold gives up after 600 s,
+# naming the release file on stderr, with exit 124 and no record: sc_r1's J1 starts during its first 120 s wait,
+# and the release follows the restarted runner's heartbeat wait (120 s) inside that runner's 120 s cap, so it comes
+# at the latest about 360 s after the hold starts and the cap ends only a hold nothing will release.
 cat > "$tmp/stub/zone-tool" <<'SH'
 #!/bin/sh
 while [ $# -gt 0 ] && [ "$1" != "--" ]; do shift; done
@@ -404,7 +456,12 @@ c=
 trap '[ -z "$c" ] || { kill "$c" 2>/dev/null; wait "$c" 2>/dev/null; }; exit 143' TERM INT
 echo "ticket=${CODETEAM_BUILDQ_TICKET:-unset} held=${CODETEAM_SLOT_HELD:-unset} foo=${FOO:-unset} cwd=$(pwd -P) pid=$$ nice=$(/bin/ps -o nice= -p $$ | tr -d ' ')" >> "$mark"
 if [ "$secs" = hold ]; then
+  end=$(( $(date +%s) + 600 ))
   while [ ! -e "$4" ]; do
+    if [ "$(date +%s)" -ge "$end" ]; then
+      echo "zone-tool stub: no release file $4 within 600 s" >&2
+      exit 124
+    fi
     sleep 0.05 &
     c=$!
     wait "$c"
@@ -646,17 +703,21 @@ sc_r12() {
   snap r12 "$sc" dead_wait="$dead_wait"
 }
 
-sc_r1 &
-sc_r2 &
-sc_r3 &
-sc_r4 &
-sc_r6 &
-sc_r7 &
-sc_r8 &
-sc_r11 &
-sc_r12 &
-wait
+for s in sc_r1 sc_r2 sc_r3 sc_r4 sc_r6 sc_r7 sc_r8 sc_r11 sc_r12; do
+  "$s" &
+  scen="$scen $s=$!"
+done
+# 720 s is twice the longest scenario's own bounds summed: sc_r6 waits up to 120 s for a dead pid, 120 s for a live
+# one, then runs a runner capped at 120 s (360 s); sc_r1 counts the same 360 s (120 s for J1's pid, 120 s for the
+# heartbeat, the restarted runner's 120 s cap). A scenario still running then is killed and named.
+scen_max=720
+wait_scenarios "$scen_max" $scen
 
 stage=checking
 pyl check "$tmp/snap"
-exit $?
+rc=$?
+if [ -n "$late" ]; then
+  printf 'buildq-restart: FAIL: scenarios still running after %s s, killed:%s\n' "$scen_max" "$late" >> "$tmp/summary"
+  rc=1
+fi
+exit "$rc"
