@@ -52,16 +52,18 @@
 
 /* Focus and agents. An agent row is a grid of glyph, description, swimlane, elapsed, tags and, with all agents,
    owner. The description takes the free width and shrinks first; the tracks right of it are the same width in
-   every row, so they line up at the panel's right edge. The swimlane grows with the panel between 92px and 220px;
-   elapsed is 6ch of the mono font ("25h34", "56:46"); tags is 140px (one "waits on finished child" chip) only
-   when a shown agent has a flag (.has-tags), else 0; owner is 80px. */
+   every row, so they line up at the panel's right edge. The swimlane is 18% of the panel between 56px and 220px,
+   so in a narrow panel it gives way before the description (about 101px at a 562px panel, 220px from about
+   1222px); elapsed is 42px, room for "25h34" in the mono figures (37px), set in px because ch on the row is the
+   sans body font; tags is 140px, the longest single chip ("waits on finished child", 133px), only when a shown
+   agent has a flag (.has-tags), else 0; owner is 80px. */
 .focus .detail, .agents .detail { padding-left: 14px; }
 .agents { padding: 0 2px; }
 .agents .ahead { margin-bottom: 1px; }
-.row.arow { display: grid; grid-template-columns: 12px minmax(0, 1fr) clamp(92px, 24%, 220px) 6ch var(--tags);
+.row.arow { display: grid; grid-template-columns: 12px minmax(0, 1fr) clamp(56px, 18%, 220px) 42px var(--tags);
   --tags: 0px; }
 .agents.has-tags .arow { --tags: 140px; }
-.agents.all .arow { grid-template-columns: 12px minmax(0, 1fr) clamp(92px, 24%, 220px) 6ch var(--tags) 80px; }
+.agents.all .arow { grid-template-columns: 12px minmax(0, 1fr) clamp(56px, 18%, 220px) 42px var(--tags) 80px; }
 .arow > .num { text-align: right; }
 .arow .tags { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
 .arow .lane { width: auto; }
