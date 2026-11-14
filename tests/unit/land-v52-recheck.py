@@ -3,7 +3,6 @@
 paths that take a lock are faked. The tests on real boundaries are in tests/integration/land-v52-recheck.py
 (Orc-Codeteam-jj #4332, D479)."""
 import contextlib
-import fcntl
 import importlib.machinery
 import importlib.util
 import io
@@ -12,7 +11,6 @@ import os
 import subprocess
 import sys
 import tempfile
-import threading
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch

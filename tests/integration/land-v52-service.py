@@ -1,7 +1,7 @@
 #!/opt/homebrew/bin/python3 -u
 """Contracts for reinstalling the landing team's launchd services. Integration tests (ZIT, rule 11): launchd_reinstall
-and service install run the real reinstall in share/codeteam_launchd; only launchctl and sleep are faked. The unit
-tests are in tests/unit/land-v52-service.py (Orc-Codeteam-jj #4332, D479)."""
+and service install run the real reinstall in share/codeteam_launchd; launchctl, sleep, the uid and the home folder
+are faked. The unit tests are in tests/unit/land-v52-service.py (Orc-Codeteam-jj #4332, D479)."""
 import contextlib
 import importlib.machinery
 import importlib.util

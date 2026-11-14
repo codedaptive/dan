@@ -3,12 +3,9 @@
 the landing record): the unit tests (ZUT, rule 11); git, where called, is faked. The tests that take the real
 landing and findings locks (check_and_queue, reviewed, finding, the feature round) or run real git are in
 tests/integration/land-v52-review.py (Orc-Codeteam-jj #4332, D479)."""
-import contextlib
 import importlib.machinery
 import importlib.util
-import io
 import json
-import os
 import subprocess
 import sys
 import tempfile
