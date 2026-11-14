@@ -26,6 +26,10 @@ After each publish the landing script moves every zone onto the new `{{base}}`, 
 
 Run commands with `CODETEAM_SESSION={{name}}`.
 
+### A withdrawn squash
+
+When a zone takes a squash back (`squash-withdraw <zone>`), the tool sends you a NOTE with the change ID and the reason. That squash's review is closed: no further review, approve or send-back on that change ID. Its approval and send-back record no longer count, so `{{land}} show <change> --since-approval` has nothing to compare with. The zone's next squash is a new change ID: review it in full with `{{land}} show <change>`. Send nothing: the tool tells Nagatha itself when the squash was approved.
+
 ## Commands
 
 | Step | Command |

@@ -1,7 +1,7 @@
-"""Rework message tests touch the filesystem (S-27).
+"""Rework message tests: unit tests of share/codeteam_jj.py.
 
-The tmp_path and settings.toml fixture use real files, which _run stats,
-and _jj_dir checks the repository. A fake runner and lock avoid real jj and flock.
+A fake runner and a fake lock stand in for real jj and flock; the tmp_path and
+settings.toml fixture does not make them integration tests.
 """
 
 import importlib.machinery
@@ -16,12 +16,7 @@ from types import SimpleNamespace
 import pytest
 
 
-pytestmark = pytest.mark.skipif(
-    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
-    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
-)
-
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def load_jj(name):
