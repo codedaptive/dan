@@ -3,7 +3,7 @@ from __future__ import annotations
 host: object  # bin/codeteam's namespace, set by bind in this folder's __init__.py before this file runs
 
 
-def landing_note(t):
+def landing_note(t) -> str:
     """The branch paragraph of a landing team's roles; empty for a team that does not land with codeteam-land."""
     if not host.landing(t):
         return ""

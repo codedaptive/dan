@@ -3,7 +3,7 @@ from __future__ import annotations
 host: object  # bin/codeteam's namespace, set by bind in this folder's __init__.py before this file runs
 
 
-def landing_promotion_v55(t):
+def landing_promotion_v55(t) -> str:
     """The orchestrator's "Moving work up" under SPEC v5.5: orc is a zone like the others, and a publish is the last
     step."""
     L = f"codeteam-land {t.manifest}"

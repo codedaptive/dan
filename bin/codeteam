@@ -4314,9 +4314,9 @@ def land_v55(t) -> bool:
     return (t.m.get("land") or {}).get("v55") is True
 
 
-# bin/codeteam's [land] v55 session functions (session_path_head, session_env, ensure_jj_config, land_template,
-# landing_note, landing_promotion_v55, designer_landing) live in bin/land_v55/session/, one function per file
-# (Bob, 2026-11-11, creator #382); bound here into globals.
+# bin/codeteam's [land] v55 session and role-text functions (session_path_head, session_env, ensure_jj_config,
+# land_template, landing_note, landing_promotion_v55, designer_landing) live in bin/land_v55/session/, one function
+# per file (Bob, 2026-11-11, creator #382); bound here into globals.
 _session_spec = importlib.util.spec_from_file_location("land_v55_session", TOOL_DIR / "bin" / "land_v55" / "session" / "__init__.py")
 _session = importlib.util.module_from_spec(_session_spec)
 _session_spec.loader.exec_module(_session)

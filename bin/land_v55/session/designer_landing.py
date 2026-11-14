@@ -3,7 +3,7 @@ from __future__ import annotations
 host: object  # bin/codeteam's namespace, set by bind in this folder's __init__.py before this file runs
 
 
-def designer_landing(t):
+def designer_landing(t) -> str:
     """The designer's "Committing" section on a landing team."""
     L = f"codeteam-land {t.manifest}"
     # SPEC v5.5 §2: the designer's documents are orc zone work; the zone's squash is the orchestrator's (S-9).
