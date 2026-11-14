@@ -155,8 +155,15 @@ importing it runs no command.
   returning a context manager.
 - `remove_folder(cwd, name, *, config, run=None) -> None`: raises `ValueError` for an empty `name`, runs
   `require_version` in `cwd`, then `workspace remove <name>` in `cwd`. This deletes the workspace's folder and
-  its git worktree. In a sparse folder `git status` lists every file outside the sparse paths as deleted (` D`), so
-  those lines are not unsaved work.
+  its git worktree; a name jj does not know is jj's exit-0 no-op (jj 0.47.1 prints a warning). When that remove
+  fails with jj's "Cannot access workspace" error, it asks `workspace root --name <name>` for the folder's path; if
+  that path is not a directory (the folder is gone while jj still tracks the workspace), it runs
+  `workspace forget <name>` and then `git worktree remove <path>` in `cwd`, and returns. Only that worktree entry is
+  removed, not every missing one (`git worktree prune`). Every other failure raises `JjError`: a remove error of
+  another kind, or the "Cannot access workspace" error when the root lookup fails, prints nothing or names a folder
+  that exists (the remove's own error); a failing forget (its own error); a failing `git worktree remove` (says jj
+  forgot the workspace and the git step failed, with git's error). In a sparse folder `git status` lists every file
+  outside the sparse paths as deleted (` D`), so those lines are not unsaved work.
 - `config_text(*, user_name, user_email, base_bookmark, auto_track=()) -> str`: the text of the team's jj config,
   as `write_config` writes it (below). Reads no file and starts no process. An empty `base_bookmark` raises
   `ValueError`.

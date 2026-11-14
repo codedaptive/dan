@@ -350,6 +350,113 @@ def test_remove_failure_reports_command_exit_and_stderr(jj, tmp_path):
     ]
 
 
+def test_remove_folder_gone_forgets_and_removes_git_worktree(jj, tmp_path):
+    folder = tmp_path / "gone"
+    fake = FakeRunner(responses={
+        ("workspace", "remove", "gone"): (1, "", "Error: Cannot access workspace 'gone' directory\nCaused by: No such file or directory (os error 2)\nHint: Use `jj workspace forget` to stop tracking a workspace without deleting files.\n"),
+        ("workspace", "root", "--name", "gone"): (0, f"{folder}\n", f"Warning: Cannot access workspace path: {folder}\n"),
+    })
+    try:
+        result = jj.remove_folder(tmp_path, "gone", config=tmp_path / "settings.toml", run=fake)
+    except jj.JjError as error:
+        assert False, f"gone folder should be forgotten: {error}"
+    assert result is None
+    assert fake.events == [
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "remove", "gone"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "root", "--name", "gone"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "forget", "gone"], tmp_path),
+        call_event(["/opt/homebrew/bin/git", "worktree", "remove", str(folder)], tmp_path),
+    ]
+
+
+def test_remove_folder_access_error_existing_root_preserves_remove_error(jj, tmp_path):
+    (tmp_path / "present").mkdir()
+    fake = FakeRunner(responses={
+        ("workspace", "remove", "gone"): (1, "", "Error: Cannot access workspace 'gone' directory\nCaused by: No such file or directory (os error 2)\nHint: Use `jj workspace forget` to stop tracking a workspace without deleting files.\n"),
+        ("workspace", "root", "--name", "gone"): (0, "present\n", ""),
+    })
+    with pytest.raises(jj.JjError) as error:
+        jj.remove_folder(tmp_path, "gone", config=tmp_path / "settings.toml", run=fake)
+    assert fake.events == [
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "remove", "gone"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "root", "--name", "gone"], tmp_path),
+    ]
+    assert "workspace remove" in str(error.value)
+    assert "Cannot access workspace" in str(error.value)
+
+
+def test_remove_folder_access_error_root_lookup_failure_preserves_remove_error(jj, tmp_path):
+    fake = FakeRunner(responses={
+        ("workspace", "remove", "nosuch"): (1, "", "Error: Cannot access workspace 'gone' directory\nCaused by: No such file or directory (os error 2)\nHint: Use `jj workspace forget` to stop tracking a workspace without deleting files.\n"),
+        ("workspace", "root", "--name", "nosuch"): (1, "", "Error: No such workspace: nosuch\n"),
+    })
+    with pytest.raises(jj.JjError) as error:
+        jj.remove_folder(tmp_path, "nosuch", config=tmp_path / "settings.toml", run=fake)
+    assert fake.events == [
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "remove", "nosuch"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "root", "--name", "nosuch"], tmp_path),
+    ]
+    assert "workspace remove" in str(error.value)
+    assert "Cannot access workspace" in str(error.value)
+
+
+def test_remove_folder_access_error_empty_root_preserves_remove_error(jj, tmp_path):
+    fake = FakeRunner(responses={
+        ("workspace", "remove", "gone"): (1, "", "Error: Cannot access workspace 'gone' directory\nCaused by: No such file or directory (os error 2)\nHint: Use `jj workspace forget` to stop tracking a workspace without deleting files.\n"),
+        ("workspace", "root", "--name", "gone"): (0, " \n", ""),
+    })
+    with pytest.raises(jj.JjError) as error:
+        jj.remove_folder(tmp_path, "gone", config=tmp_path / "settings.toml", run=fake)
+    assert fake.events == [
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "remove", "gone"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "root", "--name", "gone"], tmp_path),
+    ]
+    assert "workspace remove" in str(error.value)
+    assert "Cannot access workspace" in str(error.value)
+
+
+def test_remove_folder_gone_forget_failure_stops_before_git(jj, tmp_path):
+    folder = tmp_path / "gone"
+    fake = FakeRunner(fail_command=["workspace", "forget", "gone"], responses={
+        ("workspace", "remove", "gone"): (1, "", "Error: Cannot access workspace 'gone' directory\nCaused by: No such file or directory (os error 2)\nHint: Use `jj workspace forget` to stop tracking a workspace without deleting files.\n"),
+        ("workspace", "root", "--name", "gone"): (0, f"{folder}\n", f"Warning: Cannot access workspace path: {folder}\n"),
+    })
+    with pytest.raises(jj.JjError) as error:
+        jj.remove_folder(tmp_path, "gone", config=tmp_path / "settings.toml", run=fake)
+    assert fake.events == [
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "remove", "gone"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "root", "--name", "gone"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "forget", "gone"], tmp_path),
+    ]
+    assert "workspace forget" in str(error.value)
+
+
+def test_remove_folder_gone_git_failure_reports_forgotten_workspace(jj, tmp_path):
+    folder = tmp_path / "gone"
+    fake = FakeRunner(fail_command=["worktree", "remove", str(folder)], responses={
+        ("workspace", "remove", "gone"): (1, "", "Error: Cannot access workspace 'gone' directory\nCaused by: No such file or directory (os error 2)\nHint: Use `jj workspace forget` to stop tracking a workspace without deleting files.\n"),
+        ("workspace", "root", "--name", "gone"): (0, f"{folder}\n", f"Warning: Cannot access workspace path: {folder}\n"),
+    })
+    with pytest.raises(jj.JjError) as error:
+        jj.remove_folder(tmp_path, "gone", config=tmp_path / "settings.toml", run=fake)
+    assert fake.events == [
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--version"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "remove", "gone"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "root", "--name", "gone"], tmp_path),
+        call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "workspace", "forget", "gone"], tmp_path),
+        call_event(["/opt/homebrew/bin/git", "worktree", "remove", str(folder)], tmp_path),
+    ]
+    assert "gone" in str(error.value)
+    assert "forgot" in str(error.value)
+    assert "worktree remove" in str(error.value)
+    assert "operation failed" in str(error.value)
+
+
 @pytest.mark.parametrize("operation", ["setup", "zone", "request", "remove"])
 def test_operations_reject_old_jj_before_mutation(jj, tmp_path, operation):
     (tmp_path / ".jj").mkdir()
