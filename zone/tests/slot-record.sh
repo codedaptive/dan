@@ -100,13 +100,25 @@ print(json.dumps(job.get(sys.argv[2], "<missing>")))' "$1" "$2" 2>/dev/null || e
 # The first slot job file in Q, or nothing.
 job_file() { ls "$Q"/*.json 2>/dev/null | head -n 1; }
 
-# start_runner: starts the fake runner for the queue in $Q and waits for its heartbeat; the EXIT trap kills it.
+# start_runner: starts the fake runner for the queue in $Q and polls up to 120 s for its heartbeat, which it writes
+# on its first tick; past that a FAIL names the heartbeat file that never appeared. The EXIT trap kills the runner.
 start_runner() {
   if [ -n "$runner_pid" ]; then kill "$runner_pid" 2>/dev/null; wait "$runner_pid" 2>/dev/null; fi
   "$py" -I "$tmp/fake/runner.py" "$Q" >/dev/null 2>&1 &
   runner_pid=$!
-  local i=0
-  until [ -s "$tmp/run/queue-runner.json" ] || [ "$i" -gt 60 ]; do i=$((i + 1)); sleep 0.05; done
+  local end=$((SECONDS + 120))
+  until [ -s "$tmp/run/queue-runner.json" ]; do
+    if [ "$SECONDS" -ge "$end" ]; then bad "start_runner" "no heartbeat file $tmp/run/queue-runner.json within 120 s"; return 1; fi
+    sleep 0.05
+  done
+}
+
+# Checks 1-4 run their slot run under /usr/bin/timeout 300. A gated build waits in the queue until the fake runner
+# grants it, which it does on its first 0.05 s tick, and codeteam-slot's queue wait ends only on a stale heartbeat;
+# 300 s is over a thousand times what a grant takes, so the guard only turns a hang into a failure: its exit 124 is
+# one no check expects. slot_hung RC CHECK: on 124, a FAIL line naming the check's slot run.
+slot_hung() {
+  [ "$1" = 124 ] && bad "$2" "its slot run (codeteam-slot cargo build) did not return within 300 s (its hang guard ended it)"
 }
 
 # Polling for a separately started fake-runner process to grant each job: validation group (rule 11, R-29).
@@ -115,10 +127,11 @@ if [ "${CODETEAM_TEST_GROUP:-unit}" = validation ]; then
 # 1. A gated build from a team-x worktree.
 rm -rf "$tmp/run"; mkdir -p "$Q"; chmod 700 "$Q"
 start_runner
-(cd "$proj" && env -i PATH="$path" HOME="$HOME" GIT_CEILING_DIRECTORIES="$tmp" CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ_LAUNCH="$here/zone/tests/fake-launchctl" \
+(cd "$proj" && /usr/bin/timeout 300 env -i PATH="$path" HOME="$HOME" GIT_CEILING_DIRECTORIES="$tmp" CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ_LAUNCH="$here/zone/tests/fake-launchctl" \
   CODETEAM_BUILDQ_TICK=0.05 CODETEAM_SESSION=s1 \
   "$slot" cargo build >"$tmp/c1.out" 2>"$tmp/c1.err")
 rc=$?
+slot_hung "$rc" "gated cargo build writes a slot job file and exits 7"
 jf="$(job_file)"
 pid_tool="$(sed -n 's/^pid=//p' "$tmp/c1.out")"
 if [ "$rc" = 7 ] && [ -n "$jf" ] \
@@ -142,9 +155,10 @@ fi
 # 2. CODETEAM_SESSION unset: session null.
 rm -rf "$tmp/run"; mkdir -p "$Q"; chmod 700 "$Q"
 start_runner
-(cd "$proj" && env -i PATH="$path" HOME="$HOME" GIT_CEILING_DIRECTORIES="$tmp" CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ_LAUNCH="$here/zone/tests/fake-launchctl" \
+(cd "$proj" && /usr/bin/timeout 300 env -i PATH="$path" HOME="$HOME" GIT_CEILING_DIRECTORIES="$tmp" CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ_LAUNCH="$here/zone/tests/fake-launchctl" \
   CODETEAM_BUILDQ_TICK=0.05 "$slot" cargo build >"$tmp/c2.out" 2>"$tmp/c2.err")
 rc=$?
+slot_hung "$rc" "CODETEAM_SESSION unset: session is null"
 jf="$(job_file)"
 if [ "$rc" = 7 ] && [ -n "$jf" ] && [ "$(job_field "$jf" session)" = null ]; then
   ok "CODETEAM_SESSION unset: session is null"
@@ -153,9 +167,10 @@ else bad "CODETEAM_SESSION unset: session is null" "exit $rc, job [$jf], session
 # 3. A folder outside any git repo: worktree and team null.
 rm -rf "$tmp/run"; mkdir -p "$Q"; chmod 700 "$Q"
 start_runner
-(cd "$plain" && env -i PATH="$path" HOME="$HOME" GIT_CEILING_DIRECTORIES="$tmp" CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ_LAUNCH="$here/zone/tests/fake-launchctl" \
+(cd "$plain" && /usr/bin/timeout 300 env -i PATH="$path" HOME="$HOME" GIT_CEILING_DIRECTORIES="$tmp" CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ_LAUNCH="$here/zone/tests/fake-launchctl" \
   CODETEAM_BUILDQ_TICK=0.05 CODETEAM_SESSION=s1 "$slot" cargo build >"$tmp/c3.out" 2>"$tmp/c3.err")
 rc=$?
+slot_hung "$rc" "cwd outside git: worktree and team null, exit 7"
 jf="$(job_file)"
 if [ "$rc" = 7 ] && [ -n "$jf" ] && [ "$(job_field "$jf" worktree)" = null ] && [ "$(job_field "$jf" team)" = null ]; then
   ok "cwd outside git: worktree and team null, exit 7"
@@ -164,9 +179,10 @@ else bad "cwd outside git: worktree and team null, exit 7" "exit $rc, job [$jf]"
 # 4. A git that fails, in a real repo: worktree and team null.
 rm -rf "$tmp/run"; mkdir -p "$Q"; chmod 700 "$Q"
 start_runner
-(cd "$proj" && env -i PATH="$tmp/gitstub:$path" HOME="$HOME" GIT_CEILING_DIRECTORIES="$tmp" CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ_LAUNCH="$here/zone/tests/fake-launchctl" \
+(cd "$proj" && /usr/bin/timeout 300 env -i PATH="$tmp/gitstub:$path" HOME="$HOME" GIT_CEILING_DIRECTORIES="$tmp" CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ_LAUNCH="$here/zone/tests/fake-launchctl" \
   CODETEAM_BUILDQ_TICK=0.05 CODETEAM_SESSION=s1 "$slot" cargo build >"$tmp/c4.out" 2>"$tmp/c4.err")
 rc=$?
+slot_hung "$rc" "failing git: worktree and team null, exit 7"
 jf="$(job_file)"
 if [ "$rc" = 7 ] && [ -n "$jf" ] && [ "$(job_field "$jf" worktree)" = null ] && [ "$(job_field "$jf" team)" = null ]; then
   ok "failing git: worktree and team null, exit 7"
