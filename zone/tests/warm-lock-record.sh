@@ -7,10 +7,10 @@
 # 2. CODETEAM_SESSION unset, or empty: session null.
 # 3. A failed write (os.ftruncate and os.pwrite raise OSError) is swallowed: the hook exits 0, prints the
 #    worktree, and the warm still runs to "warm ended: 0".
-# Checks 1-3: integration group only (CODETEAM_TEST_GROUP=integration, D281), skipped otherwise.
+# Checks 1-3: validation group only (CODETEAM_TEST_GROUP=validation; a full drive: R-29, R-33 item 1), skipped otherwise.
 # 4. CODETEAM_WARM unset: no warm and no record; the hook exits 0 and prints the worktree.
 # 5. Scratch-repo snapshot comparisons report run-named additions, not unrelated additions.
-# slow: integration checks' detached warms wait for release and their logs; each wait has a 120-second bound.
+# slow: validation checks' detached warms wait for release and their logs; each wait has a 120-second bound.
 # The scratch lane's stub `warm` writes its make's parent pid immediately, then holds for a release file.
 # Holding on the event, rather than sleeping, keeps it alive during the pid checks under load; nothing builds.
 # Session, Git and Python settings are cleared and HOME and Git config are isolated. Live-repo checks
@@ -168,10 +168,10 @@ git -C "$lane" init -q && git -C "$lane" add Makefile && git -C "$lane" commit -
   || { echo "FAIL setup: scratch lane repo"; exit 1; }
 
 live_snapshot before
-# Ruling #2734 / D281: checks 1-3 use a detached warm process and event waits with
-# 120 s bounds (~61 s at load 80), so they belong to the integration group.
-# Run: CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/warm-lock-record.sh
-if [ "$group" = integration ]; then
+# R-29, R-33 item 1: checks 1-3 use a detached warm process and event waits with
+# 120 s bounds (~61 s at load 80), so they belong to the validation group.
+# Run: CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/warm-lock-record.sh
+if [ "$group" = validation ]; then
   mkdir -p "$tmp/delay"
   cat > "$tmp/delay/sitecustomize.py" <<'PY'
 import os
@@ -258,9 +258,9 @@ PY
   expect "check 3: the lock holds no valid record (empty or not JSON)" "$(field "$lock4" tool)" "<unreadable>"
   expect "check 3: warm still runs to ended 0" "$(warm_end "$(dirname "$dest4")/warm-$id-w4.log")" "warm ended: 0"
 else
-  echo "skip check 1 the warm hook's lock record: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/warm-lock-record.sh"
-  echo "skip check 2 session null when CODETEAM_SESSION is unset or empty: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/warm-lock-record.sh"
-  echo "skip check 3 a failed record write is swallowed: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/warm-lock-record.sh"
+  echo "skip check 1 the warm hook's lock record: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/warm-lock-record.sh"
+  echo "skip check 2 session null when CODETEAM_SESSION is unset or empty: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/warm-lock-record.sh"
+  echo "skip check 3 a failed record write is swallowed: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/warm-lock-record.sh"
 fi
 
 call_hook "$id-w5" 5 -u CODETEAM_WARM CODETEAM_SESSION=s1; rc5=$?

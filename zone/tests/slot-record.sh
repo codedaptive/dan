@@ -2,10 +2,10 @@
 # zone/tests/slot-record.sh: bin/codeteam-slot submits a slot job (kind "slot", class "dev") to the build
 # queue (contract section 5; settled S-16). The job file is the
 # record the deck reads: its pid is the tool's (execv keeps it), its worktree, team and session come from
-# the build's folder and CODETEAM_SESSION. Checks 1-4 are integration-only (D281): they poll until a
+# the build's folder and CODETEAM_SESSION. Checks 1-4 are validation-only (R-29, R-33 item 1): they poll until a
 # separately started fake-runner process grants the job. Any runner start requested by codeteam-slot
 # goes through fake-launchctl, never the live launchd job.
-# Run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/slot-record.sh.
+# Run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/slot-record.sh.
 #  1. A gated `cargo build` from a team-x worktree writes Q/<ticket>.json: kind "slot", class "dev", pid
 #     the tool's, team "team-x", session "s1", worktree the git top level, tool "cargo", command
 #     ["cargo","build"], key "slot cargo", env {} (written at submit, and kept once the fake runner grants
@@ -109,9 +109,9 @@ start_runner() {
   until [ -s "$tmp/run/queue-runner.json" ] || [ "$i" -gt 60 ]; do i=$((i + 1)); sleep 0.05; done
 }
 
-# Polling for a separately started fake-runner process to grant each job: integration group (D281).
-# Run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/slot-record.sh.
-if [ "${CODETEAM_TEST_GROUP:-unit}" = integration ]; then
+# Polling for a separately started fake-runner process to grant each job: validation group (R-29).
+# Run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/slot-record.sh.
+if [ "${CODETEAM_TEST_GROUP:-unit}" = validation ]; then
 # 1. A gated build from a team-x worktree.
 rm -rf "$tmp/run"; mkdir -p "$Q"; chmod 700 "$Q"
 start_runner
@@ -173,10 +173,10 @@ if [ "$rc" = 7 ] && [ -n "$jf" ] && [ "$(job_field "$jf" worktree)" = null ] && 
 else bad "failing git: worktree and team null, exit 7" "exit $rc, job [$jf]"; fi
 
 else
-  echo "skip 1 gated cargo build writes a slot job file and exits 7: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/slot-record.sh"
-  echo "skip 2 CODETEAM_SESSION unset: session is null: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/slot-record.sh"
-  echo "skip 3 cwd outside git: worktree and team null, exit 7: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/slot-record.sh"
-  echo "skip 4 failing git: worktree and team null, exit 7: integration group only (D281); run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/slot-record.sh"
+  echo "skip 1 gated cargo build writes a slot job file and exits 7: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/slot-record.sh"
+  echo "skip 2 CODETEAM_SESSION unset: session is null: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/slot-record.sh"
+  echo "skip 3 cwd outside git: worktree and team null, exit 7: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/slot-record.sh"
+  echo "skip 4 failing git: worktree and team null, exit 7: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/slot-record.sh"
 fi
 
 # 5. Ungated cargo --version: no runner, no job file, exit 7.
