@@ -14,8 +14,9 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     Published, §9 follows: the findings the change fixes are closed (close_fixes; a failure to close is one stderr line
     and the publish goes on), each other zone it reaches gets a NOTE at its coordinator, and the reviewers after
     publish are asked to read it (ask_review, which never raises); then the zones move. The publish stands when the
-    zone moves raise: every zone with a folder is kept in MOVES_FILE for the next queue-run pass, exit 1. `step` is the command that published (land-change or
-    land-verdict); it names the move-failure message and is the `by` the reset records."""
+    zone moves raise: every zone with a folder is kept in MOVES_FILE for the next queue-run pass, exit 1. `step` is
+    the command that published (land-change or land-verdict); it names the move-failure message and is the `by` the
+    reset records."""
     base = team.m.get("base", "main")
     base_ref = f"refs/heads/{base}"
     expected = (host.recorded_positions(team.dir / host.POSITIONS_FILE) or {}).get(base_ref)

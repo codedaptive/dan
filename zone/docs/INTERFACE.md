@@ -771,8 +771,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   one FIX-FORWARD REQUEST to the zone's coordinator, the orchestrator for `orc` (S-29 item 2, S-9), naming the id,
   zone, change and commit, severity and kind, where and what, and the two ways out: `codeteam-land <m> squash <z>
   --fixes <id>` and `codeteam-land <m> finding-drop <id> --reason <why>`. It prints the id.
-- **`codeteam-land <m> finding <change> --same-as <id>`** records that the caller found an existing finding too, as
-  v5.4's `--same-as` does.
+- **`codeteam-land <m> finding <change> --same-as <id>`** adds the caller to the `also` of finding `<id>` on that change (unless
+  the caller filed it) and sends no request, as v5.4's `--same-as` does; an `<id>` that is not one of that change's
+  findings is refused. It prints `<id>: <name> agrees (no new request)`.
 - **`codeteam-land <m> findings [<change>] [--open] [--zone <z>] [--json]`** lists findings as v5.4 does. A named
   key resolves to its full change ID by prefix; a key that matches no published change is used as given (so
   `findings validation` still works). A finding with a change ID prints `change <first 12 of the change ID>` where a
@@ -786,7 +787,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `--feature` is unchanged.
 - **`codeteam-land <m> squash <zone> [--fixes <id>]... [-m <message>]`** names the findings the squash fixes
   (`--fixes` repeats). Each id must be an open finding, checked before any jj call; one that is not exits 1 with
-  `squash <zone> --fixes <id>: no open finding <id> (codeteam-land <m> findings --open)`. The ids are recorded in
+  `squash <zone> --fixes <id>: no open finding <id> (see findings --open)`. The ids are recorded in
   `land/v55-fixes.json`, keyed by the squash's change ID, in order and without duplicates; a rework keeps the change
   ID, so it keeps them.
 - **The close.** When that squash is published, its entry is taken from `land/v55-fixes.json`, and each id still
@@ -797,4 +798,4 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   orchestrator for `orc`, S-9), not to `Coord-<zone>`.
 - **Finding kinds** gain `convention` (after `comment`, before `other`), for a breach of a code convention.
 
-Tests: unit `tests/unit/land-v55-*.py`.
+Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`.
