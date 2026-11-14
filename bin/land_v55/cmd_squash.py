@@ -22,8 +22,12 @@ def cmd_squash(team, a):
     with host.jj_failures(f"squash {a.zone}"), host.codeteam_jj.zit_lock(team.repo, key):
         try:
             if host.codeteam_jj.squash_out(team.repo, folder, origin, key, config=cfg):
+                # A message becomes the squash's description; with nothing to fold, rework then relabels instead
+                # of refusing. Only a non-empty -m is passed: rework refuses "" (it would wipe the description),
+                # and an empty -m already means "no message" on the first-squash path below.
+                relabel = {"message": a.message} if a.message else {}
                 verb, made = "rework", host.codeteam_jj.rework(team.repo, folder, origin, key, config=cfg,
-                                                          lock=lambda path: host.nullcontext())
+                                                          lock=lambda path: host.nullcontext(), **relabel)
             else:
                 verb, made = "squash", host.codeteam_jj.squash(team.repo, folder, origin, key,
                                                           a.message or f"squash {key}", config=cfg,
