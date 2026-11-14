@@ -2045,3 +2045,10 @@ Options not taken: a loop change that tells or restarts a running session when i
    - **Test:** `tests/integration/sweep-wo-branches.py` +2 (an unreadable GitHub; a refused delete), both red before.
 
 Options not taken: deleting GitHub copies at Stage 4 or Stage 7 (D355 keeps that to the sweep, and a second deleter would hide the sweep's fault rather than fix it); moving the sweep out of cron before the WARN shows cron's reason; touching Bob's gh credentials or keychain (his).
+
+447. **A v5.5 squash under review cannot be withdrawn: routed to codeteam-jj.** (Orc-Codeteam, from Orc-Mortar #4252, 2026-11-14 03:18.)
+   - **What happened:** mortar's S-43 ruled out gitio's squash xlksmmxs (WO-gitio-8) while Kong had it. Backing it out left an empty squash with the old description. jj's `codeteam-land squash` then reworks that squash, since it is still out: the message is used only on a first squash (`bin/land_v55/cmd_squash.py`), so rework keeps the old one, and with nothing to fold it refuses. `land-cancel` is v5.4's queue cancel. SPEC v5.5 §7 has no withdraw step.
+   - **Routed:** mortar runs codeteam-jj's tools (creator #4167), so REQUEST to Orc-Codeteam-jj (#2000 there). Pick: `squash --message` on rework, and a `squash-withdraw <zone>` that abandons the squash, sets the zone back, drops its approval and tells Kong. jj (#4254): the first went to its cli lane as v55-squash-message-rework; the second is a new §7 step, so it is with Designer-CodeteamJJ and goes to Bob if it changes the spec.
+   - **Meanwhile:** mortar's one `jj describe` stands. gitio's next work folds into the same change ID, and Kong reviews it by interdiff (v5.5 §7.4).
+
+Options not taken: building it in production (mortar's tools are jj's); telling mortar to use land-cancel (v5.4 only).
