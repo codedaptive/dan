@@ -2145,3 +2145,7 @@ Left: a lab with `[land.docs]` on would never get a document stamp, since only p
 Known and accepted: a box that moves column between refreshes restarts its animation; under 1100 px a spilled detail can sit above a right-column one; a wrapped line counts as one row.
 
 Options not taken: one box stretched across both columns (Bob's "use both columns" reads as filling both); CSS columns (they fill in order and hide the overflow in a third column, as D428 found).
+
+469. **The landed-Markdown file-name check keeps a plus sign in a name.** (Orc-Codeteam, Orc-Moot #4292, 2026-11-14.) `FILE_REF` allowed letters, digits, dots and hyphens in a name, so `CommunityResidentMain+ManagerLane.swift` was read as `ManagerLane.swift` and reported missing. Moot's lanes were told to fix correct docs twice (#28497, #28266). `Type+Extension.swift` is the house name for every extension file the small-files conversions make. Now `+` is a name character and is in the look-behind, so the whole name is matched. Test: `tests/unit/land-file-refs.py`, 1 new (a tracked `+` name is not reported, a missing one is reported whole); it fails on 0ece825.
+
+Also in this batch: Orc-Codeteam-jj #4291 (their Kong at merge 18) found two lines nothing asserted. They are D460's recheck row `files` (`landing_recheck`) and D461's v5.4 own-edits sentence (`landing_promotion`). Tests in `tests/unit/land-v54.py` and `tests/runtime/test_lab_role_text.py`; each fails with its line disabled.
