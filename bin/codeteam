@@ -4274,21 +4274,24 @@ def cmd_branch_audit(t: Team, args):
     plus zone/orc), the pins other teams check out (pin/*), and work in progress. Work in
     progress here means a branch that a worktree has checked out, or a name matching the
     manifest's `branch_allow` globs.
-    Lists, never deletes; exits 1 when there is anything to clean up."""
-    extra_local, extra_remote, unmirrored, nlocal, nremote, nallowed = branch_leftovers(t, load_team(t))
+    Lists, never deletes; exits 1 when there is anything to clean up. Under [land] v55 it also lists the
+    backups that are behind their local branch (the next push catches them up); those alone do not make it exit 1."""
+    extra_local, extra_remote, unmirrored, nlocal, nremote, nallowed, backup_behind = branch_leftovers(t, load_team(t))
     print(f"branches: {nlocal} here, {nremote} on GitHub; allowed by the rule: {nallowed} here")
     for title, items in (("here, not allowed", extra_local), ("on GitHub, not allowed", extra_remote),
-                         ("allowed but GitHub differs (or lacks it)", unmirrored)):
+                         ("allowed but GitHub differs (or lacks it)", unmirrored),
+                         ("backup behind, next push due", backup_behind)):
         if items:
             print(f"{title}: {len(items)}")
             for b in items[:60]:
                 print(f"  {b}")
             if len(items) > 60:
                 print(f"  ... and {len(items) - 60} more")
-    if not (extra_local or extra_remote or unmirrored):
-        print("clean: only the allowed branches, and GitHub matches")
-        return 0
-    return 1
+    if extra_local or extra_remote or unmirrored:
+        return 1
+    print("clean: only the allowed branches; GitHub's backups catch up at the next push" if backup_behind
+          else "clean: only the allowed branches, and GitHub matches")
+    return 0
 
 
 def kept_branches(t, team):
@@ -4327,10 +4330,12 @@ globals().update(_session.bind(globals()))
 
 
 def branch_leftovers(t, team):
-    """(here not allowed, GitHub not allowed, allowed but not mirrored, counts) for branch-audit
-    and patrol. Under [land] v55 the remote mirrors codeteam's own branches as refs/backup/<branch>
+    """(here not allowed, GitHub not allowed, allowed but not mirrored, the three counts, backup behind) for
+    branch-audit and patrol. Under [land] v55 the remote mirrors codeteam's own branches as refs/backup/<branch>
     (S-23), so their refs/heads copies are leftovers; the base, branch_keep and allow-glob names
-    stay on refs/heads and are compared there."""
+    stay on refs/heads and are compared there. Backup behind lists the allowed branches whose GitHub copy differs
+    only because it is an ancestor of the local tip (v55_mirror's behind): the next push catches them up, so they
+    are not in the not-mirrored list. Without v55 it is always empty."""
     repo = str(t.repo)
     def lines(*a):
         r = subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True)
@@ -4344,12 +4349,16 @@ def branch_leftovers(t, team):
     extra_local = local_leftovers(t, local, ok)
     # The mirror rule follows the manifest's flag alone; v5.5's backup copies branches to refs/backup/<branch> (S-23).
     if land_v55(t):
-        mirror, extra_remote = v55_mirror(t, remote, allow, lines)
+        mirror, extra_remote, behind = v55_mirror(t, remote, allow, lines)
     else:
         mirror = remote.get
         extra_remote = sorted(b for b in remote if not ok(b))
-    unmirrored = sorted(b for b in local if ok(b) and b not in checked_out - keep and mirror(b) != local[b])
-    return extra_local, extra_remote, unmirrored, len(local), len(remote), sum(1 for b in local if ok(b))
+        behind = lambda b, sha: False
+    differs = sorted(b for b in local if ok(b) and b not in checked_out - keep and mirror(b) != local[b])
+    backup_behind = [b for b in differs if behind(b, local[b])]
+    unmirrored = [b for b in differs if b not in backup_behind]
+    return (extra_local, extra_remote, unmirrored, len(local), len(remote), sum(1 for b in local if ok(b)),
+            backup_behind)
 
 
 # Branch kinds codeteam itself makes, and so may delete once their work has landed:
