@@ -235,7 +235,7 @@ importing it runs no command.
   `zone` or `message`, and `JjError` for a missing `repo/.jj`, before any call.
 - `squash_out(repo, zone_folder, origin, zone, *, config, run=None) -> str | None`: whether the zone has a squash
   out, and which (S-2, team/settled.md), by the same rule `squash` refuses on. `zone` is the zone bookmark name, the
-  same string given to `squash` and `rework` (codeteam-land passes `zone/<zone>`); it names the record
+  same string given to `squash`, `rework` and `withdraw` (codeteam-land passes `zone/<zone>`); it names the record
   `<repo>/.jj/codeteam-squash-<zone>` (percent-encoded as for the lock). Raises
   `ValueError("an origin revision is required")` for an empty `origin`, `ValueError("a zone name is required")` for
   an empty `zone`, and `JjError("no jj repository at <repo>")` for a missing `repo/.jj`, before any call. Runs
@@ -243,7 +243,7 @@ importing it runs no command.
   `log --no-graph -r 'present(<id>) ~ ::<origin>' -T 'change_id ++ "\n"'` in `zone_folder`. Returns the recorded
   change ID when that lists something, else None (no record, an empty one, or a squash that reached origin or is
   gone; no log runs without a record). Takes no lock: a caller that acts on the answer holds `zit_lock(repo, zone)`
-  across the check and the act, and then passes `lock=lambda path: nullcontext()` to `squash` or `rework`, since the
+  across the check and the act, and then passes `lock=lambda path: nullcontext()` to `squash`, `rework` or `withdraw`, since the
   flock is not re-entrant.
 - `show(cwd, change_id, *, config, approved=None, run=None) -> str`: G5's read. Runs `require_version` in `cwd`,
   then `show <change_id>`, or with `approved` (the commit ID Kong approved)
