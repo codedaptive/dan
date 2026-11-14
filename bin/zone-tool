@@ -61,8 +61,9 @@ FAULTS = (("out of space", OUT_OF_SPACE_RE), ("package resolution", PACKAGE_FAUL
 DOCS = ["SPEC.md", "INTERFACE.md", "TESTING.md", "APPLIED_ADRS.md", "CHANGELOG.md"]
 SKELETON = Path(__file__).resolve().parent.parent / "zone" / "docs"
 SINGLE_WAIT = "zone-test: a run is already going in this worktree; waiting for its result"
-# The results a reader counts as passing: a run that ran no test fails nothing but zit, which reads the record itself
-# (wo-zone-v55-zit-runs-zits: a zone folder missing its crates recorded PASS with no test run).
+# The results a reader counts as passing. NO TESTS (a run that ran no test) fails nothing: zit reads it as "none" and
+# fails only a run that could not start (S-34). It is a result of its own because a zone folder missing its crates
+# recorded PASS with no test run (wo-zone-v55-zit-runs-zits).
 PASSING = ("PASS", "NO TESTS")
 # test-one's own lines (cmd_test_one): its target held no test, or its summary after at least one test file ran.
 TEST_ONE_EMPTY = _re.compile(r"test-one: .+: no tests")
