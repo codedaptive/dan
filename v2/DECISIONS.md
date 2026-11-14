@@ -2194,7 +2194,7 @@ Options not taken: testing the TMPDIR branch here too (it makes a folder and run
 Options not taken: turning mortar's backup off in its manifest (a manifest edit, Bob's go, in codeteam-jj's repo); any change from production.
 
 428. **The modern deck is a browser page beside the terminal deck: `codeteam2 deck --web`.** (Orc-Codeteam, from Bob at the prompt, 2026-11-13 17:1x: "a modernize version of deck that keeps the density designed and implemented by fable; it can be terminal based or web based".) No separate density design was found on disk or in moot, so the terminal deck's panels and rows are the floor. The page shows the same panels, at the same density or more, and fits 1440x900. Built by a request lead on branch deck-web (6 commits, merged in 8b93111). The choices it made:
-   - **Server:** `server/`, one public symbol per file, stdlib only. It binds 127.0.0.1 only, port 8770 by default (`--port`). The Host header is checked first (a DNS-rebinding guard). The only write, POST /disk-now, needs a same-origin Origin. Static files come from an exact-name allowlist of the web folder's .html, .css and .js (no path traversal), and /index.html is not served raw. Every response carries no-store, nosniff and a self-only CSP.
+   - **Server:** `server/`, one public symbol per file, stdlib only. It binds 127.0.0.1 only, port 8770 by default (`--port`). The Host header is checked first (a DNS-rebinding guard). The only write, POST /disk-now, needs a same-origin Origin. Static files come from an exact-name allowlist of the web folder's .html, .css and .js (no path traversal), and /index.html is not served raw. Every response carries no-store, nosniff and a CSP of its own origin only, with two exceptions: `style-src 'unsafe-inline'` (the bars' widths are inline styles) and `img-src data:` (corrected after codeteam-jj S-12, D441).
    - **Data:** one collector per server, reusing app._refresh and app._follow_teams, so the page shows what `--json` shows plus the alert log. Tabs never cause extra collects. After 30 s with no request the collector sleeps and measures nothing; the next request wakes it, and that handoff is locked against the 30 s boundary (review finding 1).
    - **Page:** `web/`, HTML, CSS and small ES modules with no bundler, CDN or external URL. The Flightdeck palette is in true colour, from render.PALETTE. The gauges are SVG and CSS. Motion is CSS only, off under `--no-motion`, NO_MOTION, TERM=dumb or prefers-reduced-motion. Every age and clock is taken from the snapshot's `at`, as render.py does. Mail, flags and DISK worktree rows wrap as the terminal's _wrap does. Other cut rows carry their full text on hover, and the pips round as render._pips does (review findings 2-5).
    - **Tests:** the unit tests use fakes, with no sockets or sleeps. The real-server and node page tests are in the integration group (rule 11).
@@ -2267,3 +2267,37 @@ Options not taken: deleting the snapshot or the old compile-cache generation abo
    - **Here:** `kong-land.md:17` and `kong.md:12` now name the scope ("not INTERFACE, TESTING or other documents"). They reach each team's Kong when its loop renders the roles. Report: Orc-Codeteam/ledger/reports/moot-4224-spec-authority.md.
 
 Options not taken: moot's (a), Kong accepting a zone commit whose order is an Orc or Designer REQUEST (it relaxes the rule and makes Kong judge messages as authority, while (b) lands the same text without that); asking Bob (the documents settle it).
+
+439. **Mortar's zit crash is codeteam-jj's code; routed there.** (Orc-Codeteam, from Orc-Mortar #4234, 2026-11-13 21:56.)
+   - **What happened:** `codeteam-land mortar.toml zit folders` passed G4, removed two folders, then raised FileNotFoundError on `WO-snapshot-2.json`, which snapshot's own zit had just retired.
+   - **Why (jj main 8b558fd):** `bin/land_v55/remove_joined.py:8-12` globs every zone's `wo/*.json` and reads each before its zone check. The zit holds only its own zone's lock, and `retire_request` writes `<wo>.retired.json` then unlinks `<wo>.json`. Records are also written in place, so a reader can catch one half-written.
+   - **Routed:** REQUEST Orc-Codeteam-jj #1692. `remove_joined` skips a vanished or unparsable record; a skipped record of its own zone keeps `joined` for the next pass. Records are written by temporary file and `os.replace`, with tests. ANSWER Orc-Mortar #4235: nothing is lost, so run zit folders again. Report: Orc-Codeteam/ledger/reports/mortar-4234-zit-race.md.
+
+Options not taken: limiting the scan by file name (work order names do not carry the zone); catching only FileNotFoundError (leaves the torn read); a team-wide lock in zit (serializes every zone's steps for a read-only scan); fixing it here (production has no `land_v55`, and mortar runs jj's tools, creator #4167).
+
+440. **Production writes work order records whole too.** (Orc-Codeteam, from Orc-Codeteam-jj #4236, 2026-11-13 21:57.)
+   - **What:** `Team.save_wo` and `wo-retire`'s `.retired.json` wrote in place. A reader of `wo/*.json` beside them (the queue, status, Stage 7's open zones), or a write cut short by a full disk, could find a torn record.
+   - **Now:** both call `save_record` (temporary `.<name>.tmp`, then replace), the helper production and jj already share. jj was given the same two lines (#1695), so its next merge of production does not conflict.
+   - **Test:** `tests/unit/land-record-atomic.py`, 4 cases. The 2 cut-short cases were red on b86f7af. A leftover `.tmp` never matches the readers' `*.json` glob.
+
+Options not taken: a unique temporary name per process (different from jj's text, and from every other `save_record` record); leaving production as it was (jj's change would conflict at the next merge, and the torn read is the same here).
+
+441. **Three faults from codeteam-jj's Kong in b86f7af, fixed.** (Orc-Codeteam, from Orc-Codeteam-jj #4237, S-12 upstream, 2026-11-13 22:2x.)
+   - **Deck URL:** `deck --web --port 0` printed `http://127.0.0.1:0/` while the server listened on a free port. `serve.py` now prints `server.server_address[1]`; the Host guard already used it (`handler.py:32`). Integration test `PortZeroTests`.
+   - **D428's CSP wording:** "self-only" was not true. It now names `style-src 'unsafe-inline'` and `img-src data:`. No code change.
+   - **Severity 2, made_stale (D431):** a work order that changed any feeding manifest failed Stage 2 when its build rewrote the lock, even when the lock was already stale on integration and the change was a description. That broke the docstring's own promise. Now the manifest must change what the lock records: `LOCK_INPUTS`, `lock_inputs(name, text)`, the own base's text against HEAD's.
+     - Cargo.toml: package name and version, the dependency tables, target, patch, replace, workspace members, exclude, dependencies and package version.
+     - pyproject.toml: project name, version, requires-python, dependencies and optional-dependencies, dependency-groups, tool.uv, and Poetry's dependencies.
+     - package.json: the fields npm's lock root records.
+     - Package.swift and go.mod count whole. Unparsable text counts whole. A new manifest counts (D431's case).
+     - `tests/unit/land-build-restore.py` +3, 2 red before.
+   - **Severity 2 without Bob:** this fixes a fault in this product, not a promote past an open finding.
+
+Options not taken: running the package manager on the base to learn whether the lock was stale (ecosystem by ecosystem, and a second build per Stage 2); a denylist of metadata keys (a new metadata key would fail again, while an allowlist is the rule's own words, "what the lock records"); dropping `img-src data:` (Kong asked for the wording, and the page's policy is not under review).
+
+442. **Landing reads survive a record that went away; save_record writes privately and durably.** (Orc-Codeteam, from Orc-Codeteam-jj #4238, S-12 upstream, 2026-11-13 22:3x.)
+   - **Readers:** `open_records(team)` lists open work order records and skips one gone since the listing (FileNotFoundError) or one that does not parse (ValueError), not all of OSError. It serves `open_tagged`, `tell_dependents` and `promotion_coordinators`. `clean_idle` skips the same two. `Team.wo` refuses "unknown work order" when the record goes between naming and reading, where it used to raise. The v1 sweep, the watchdog and patrol already guarded.
+   - **save_record:** the temporary file names its process and thread, so two writers never share one. It is fsynced before the replace, and a failed write removes it. `Path.replace` stays (land-v54-records' interruption test).
+   - **Test:** `tests/unit/land-record-atomic.py`, now 9 cases, 7 red on 922e8f7.
+
+Options not taken: a team-wide lock around every record read (it serializes landing for a read); `tempfile.mkstemp` (the name is enough, and it keeps one shape across save_record's callers); also changing `save_findings` and the recheck writer, which keep their own `.tmp`. They were not raised, and the recheck writer runs under `Lock(team)` (`_mark_recheck_done_unlocked`'s docstring).

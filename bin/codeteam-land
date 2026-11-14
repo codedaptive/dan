@@ -176,9 +176,34 @@ if not os.environ.get("SSH_AUTH_SOCK") or "herdr" in os.environ.get("SSH_AUTH_SO
 
 
 def save_record(path: Path, record: dict) -> None:
-    temporary = path.with_name(f".{path.name}.tmp")
-    temporary.write_text(json.dumps(record, indent=1) + "\n")
-    temporary.replace(path)
+    """Write a JSON record whole (D440, D442): to a temporary file of this writer's own beside it (its process and
+    thread in the name, so two writers never share one), flushed to disk, then moved into place, so a reader finds
+    the old record or the new one. A write that fails removes its temporary file and raises."""
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        with open(temporary, "w") as f:
+            f.write(json.dumps(record, indent=1) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        temporary.replace(path)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+def open_records(team) -> list[tuple[Path, dict]]:
+    """Each open work order's record file and record (not .landed or .retired). A record a concurrent retire or land
+    removed between the listing and the read, or one that does not parse, is skipped (codeteam-jj S-12, D442;
+    mortar #4234's crash was one)."""
+    found = []
+    for path in sorted((team.dir / "wo").glob("*.json")):
+        if path.name.endswith((".landed.json", ".retired.json")):
+            continue
+        try:
+            found.append((path, json.loads(path.read_text())))
+        except (FileNotFoundError, ValueError):
+            continue
+    return found
 
 
 def zone_tool():
@@ -236,14 +261,13 @@ class Team:
         return self.dir / "wo" / f"{wo}.json"
 
     def wo(self, wo):
-        p = self.wo_file(wo)
-        if not p.exists():
+        try:
+            return json.loads(self.wo_file(wo).read_text())
+        except FileNotFoundError:       # never there, or landed or retired since it was named (D442)
             die(f"unknown work order {wo}")
-        return json.loads(p.read_text())
 
     def save_wo(self, rec):
-        p = self.wo_file(rec["wo"])
-        p.write_text(json.dumps(rec, indent=1) + "\n")
+        save_record(self.wo_file(rec["wo"]), rec)
 
     def notify(self, to, kind, text):
         """A message to a session (Kong, a zone's coordinator, the orchestrator). [land].notify is a command
@@ -1315,25 +1339,78 @@ LOCK_MANIFESTS = {"Cargo.lock": "Cargo.toml", "Package.resolved": "Package.swift
                   "poetry.lock": "pyproject.toml", "go.sum": "go.mod"}
 
 
+# What a lock records from its manifest (lock_inputs, D441). Package.swift is code and go.mod is nearly all inputs:
+# with no list here, the whole text counts.
+LOCK_INPUTS = {
+    "Cargo.toml": ("package.name", "package.version", "dependencies", "dev-dependencies", "build-dependencies",
+                   "target", "patch", "replace", "workspace.members", "workspace.exclude", "workspace.dependencies",
+                   "workspace.package.version"),
+    "pyproject.toml": ("project.name", "project.version", "project.requires-python", "project.dependencies",
+                       "project.optional-dependencies", "dependency-groups", "tool.uv", "tool.poetry.name",
+                       "tool.poetry.version", "tool.poetry.dependencies", "tool.poetry.dev-dependencies",
+                       "tool.poetry.group", "tool.poetry.extras", "tool.poetry.source"),
+    "package.json": ("name", "version", "license", "bin", "engines", "os", "cpu", "workspaces", "dependencies",
+                     "devDependencies", "optionalDependencies", "peerDependencies", "peerDependenciesMeta",
+                     "bundleDependencies", "bundledDependencies", "overrides", "resolutions", "pnpm"),
+}
+
+
+def lock_inputs(name: str, text: str | None):
+    """The parts of a manifest named `name` that its lock records (LOCK_INPUTS), to compare two versions: a
+    description, say, is not one. None for no manifest; the whole text for a manifest with no list or one that does
+    not parse."""
+    if text is None:
+        return None
+    keys = LOCK_INPUTS.get(name)
+    if keys is None:
+        return text
+    try:
+        data = json.loads(text) if name.endswith(".json") else tomllib.loads(text)
+    except ValueError:
+        return text
+
+    def at(path):
+        node = data
+        for part in path.split("."):
+            node = node.get(part) if isinstance(node, dict) else None
+        return node
+    return {key: at(key) for key in keys}
+
+
 def made_stale(team: Team, rec: dict, rewritten: list[str]) -> list[str]:
     """The lock files among those a Stage 2 build rewrote that the work order made stale: its own changes include a
-    manifest that feeds the lock, in the lock's folder or below it (Orc-Tessera #4210, D431: a crate joined the
-    workspace with no lock entry, the build regenerated Cargo.lock, Stage 2 passed, and every lane's build has
-    rewritten the promoted lock since). A lock that was already stale on integration stays a notice
-    (restore_build_changes, D345), so one stale lock never fails every gate. Unreadable history fails nothing."""
+    manifest that feeds the lock, in the lock's folder or below it, and change what the lock records from it
+    (lock_inputs) (Orc-Tessera #4210, D431: a crate joined the workspace with no lock entry, the build regenerated
+    Cargo.lock, Stage 2 passed, and every lane's build has rewritten the promoted lock since). A lock that was already
+    stale on integration stays a notice (restore_build_changes, D345), so one stale lock never fails every gate, and
+    so does a manifest change the lock does not record, such as a description (codeteam-jj S-12, D441). Unreadable
+    history fails nothing."""
     locks = [f for f in rewritten if os.path.basename(f) in LOCK_MANIFESTS]
     if not locks:
         return []
+    tree = rec["tree"]
     try:
-        own = changed_files(rec["tree"], own_base(team, rec["tree"]))
+        base = own_base(team, tree)
+        own = changed_files(tree, base)
     except (subprocess.CalledProcessError, OSError):
         return []
+
+    def text_at(rev, f):
+        shown = git(tree, "show", f"{rev}:{f}", check=False)
+        return shown.stdout if shown.returncode == 0 else None
+
+    def changes_inputs(f):
+        name = os.path.basename(f)
+        return lock_inputs(name, text_at(base, f)) != lock_inputs(name, text_at("HEAD", f))
 
     def feeds(lock):
         folder = os.path.dirname(lock)
         return any(os.path.basename(f) == LOCK_MANIFESTS[os.path.basename(lock)]
-                   and (not folder or f.startswith(folder + "/")) for f in own)
-    return [lock for lock in locks if feeds(lock)]
+                   and (not folder or f.startswith(folder + "/")) and changes_inputs(f) for f in own)
+    try:
+        return [lock for lock in locks if feeds(lock)]
+    except OSError:
+        return []
 
 
 def changed_tracked(tree: str | Path) -> set[str]:
@@ -1740,7 +1817,7 @@ def cmd_wo_retire(team, a):
     rec["retired"] = now()
     if a.reason:
         rec["retired_reason"] = a.reason
-    team.wo_file(a.wo).with_suffix(".retired.json").write_text(json.dumps(rec, indent=1) + "\n")
+    save_record(team.wo_file(a.wo).with_suffix(".retired.json"), rec)
     team.wo_file(a.wo).unlink()
     print(f"retired {a.wo}" + (f" (branch kept as refs/archive/wo/{a.wo})" if tip else ""))
 
@@ -2133,16 +2210,7 @@ def save_feature(team, fr):
 
 
 def open_tagged(team, f):
-    out_ = []
-    for p in (team.dir / "wo").glob("*.json"):
-        if p.name.endswith((".landed.json", ".retired.json")):
-            continue
-        try:
-            if json.loads(p.read_text()).get("feature") == f:
-                out_.append(p.stem)
-        except ValueError:
-            pass
-    return out_
+    return [p.stem for p, rec in open_records(team) if rec.get("feature") == f]
 
 
 def unreviewed(fr):
@@ -3105,7 +3173,10 @@ def clean_idle(team):
     for f in (team.dir / "wo").glob("*.json"):
         if f.name.endswith(".landed.json"):
             continue
-        rec = json.loads(f.read_text())
+        try:
+            rec = json.loads(f.read_text())
+        except (FileNotFoundError, ValueError):      # landed or retired since the listing, or being written (D442)
+            continue
         tree = Path(rec["tree"])
         if rec.get("cleaned") or not tree.is_dir():
             continue
@@ -3342,13 +3413,7 @@ def tell_dependents(team, rec, landed, docs):
     No message; nothing is woken (Bob, 2026-11-09). Its coordinator reads the file at start-up and empties it."""
     if not docs:
         return
-    open_zones = set()
-    for f in (team.dir / "wo").glob("*.json"):
-        if not f.name.endswith((".landed.json", ".retired.json")):
-            try:
-                open_zones.add(json.loads(f.read_text()).get("zone"))
-            except ValueError:
-                pass
+    open_zones = {rec.get("zone") for _, rec in open_records(team)}
     summary = (out(team.repo, "log", "--no-merges", "--format=%s", f"{landed}^..{rec['tip']}").splitlines() or [""])[-1] \
         if rec.get("tip") else ""
     for z in rec.get("reach", []):
@@ -5342,8 +5407,7 @@ def promotion_coordinators(team: Team, files: list[str]) -> dict[str, list[str]]
     reached = set(reach(team, team.repo, files)) if files else set()
     if files:
         reached.add("orc")
-    open_zones = {json.loads(path.read_text())["zone"] for path in (team.dir / "wo").glob("*.json")
-                  if not path.name.endswith((".landed.json", ".retired.json"))}
+    open_zones = {rec["zone"] for _, rec in open_records(team)}
     coordinators = {}
     for zone in sorted(open_zones & reached):
         to = team.c("orchestrator", "orc") if zone == "orc" else f"Coord-{zone}"
