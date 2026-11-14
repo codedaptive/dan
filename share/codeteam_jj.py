@@ -355,7 +355,7 @@ def rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None, mess
         raise ValueError("an origin revision is required")
     if not zone:
         raise ValueError("a zone name is required")
-    # jj would take an empty description and wipe the squash's message, so a message must say something.
+    # `jj describe -m ""` sets an empty description, which would wipe the squash's message, so an empty or blank message is refused.
     if message is not None and not message.strip():
         raise ValueError("a rework message must not be empty")
     _jj_dir(repo)

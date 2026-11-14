@@ -292,8 +292,8 @@ importing it runs no command.
   `message`, `describe <squash> --message=<message>`; then the squash's log line, read as `squash` reads it. The
   message goes to jj as the one argument `--message=<message>` (jj 0.47.1 reads `-m -x...` as an unknown flag), never
   through a shell. With no `message`, no `describe` runs. Returns `Squash`
-  with the same change ID and a new commit ID (`describe` rewrites the squash even when nothing folds), so a new
-  approval is needed either way. The S-2 record is not rewritten.
+  with the same change ID and a new commit ID (`describe` rewrites the squash when nothing folds, unless the text is
+  the squash's description already), so a new approval is needed whenever the commit ID changed. The S-2 record is not rewritten.
 - `Landing(landed, position, conflicts, resolved)`: a frozen dataclass. `landed: bool`; `position: str | None`, the
   integration bookmark's commit ID after a landing, else None; `conflicts: tuple`, the paths left conflicted;
   `resolved: tuple`, the paths the union step resolved.
