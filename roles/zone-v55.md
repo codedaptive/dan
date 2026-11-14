@@ -19,7 +19,7 @@ Your walls hold for you and every agent you start. A change outside them is anot
 
 ## How work moves (spec v5.5)
 
-1. A work order arrives as a REQUEST. Make its request folder with `{{land}} wo-cut {{lane}} <wo> --paths <p> ...`: a sparse jj folder at the zone's newest commit, holding only the paths the request needs. Make folders one at a time. Start the lead with the folder and the work order. Leads run side by side only on disjoint file sets.
+1. A work order arrives as a REQUEST. Make its request folder with `{{land}} wo-cut {{lane}} <wo> --paths <p> ...`: a sparse jj folder at the zone's newest commit, holding the paths the request needs plus the root build files and the zone's deps' paths. Make folders one at a time. Start the lead with the folder and the work order. Leads run side by side only on disjoint file sets.
 2. **G1, G2:** in the request's folder, the lead's test-runner runs the request's tests (the lead briefs it and never runs or waits on the tests itself), and the lead's change reviewer does the change review.
 3. **G3:** the lead joins the zone with `{{land}} join <wo>`, which waits while the zone's integration tests run and moves the zone forward to the request's last commit.
 4. **G4, after each join:** run `{{land}} zit {{lane}}`. It runs the zone's integration tests on the zone's newest commit under the zone's ZIT lock; no request joins meanwhile. Fail: resume the same lead with the records. Pass: it removes the joined request folders; close the ledger row.

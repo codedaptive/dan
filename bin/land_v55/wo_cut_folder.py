@@ -11,7 +11,7 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Pa
     path = team.root / "wo" / zone / wo
     path.parent.mkdir(parents=True, exist_ok=True)            # jj makes the workspace folder, never its parent
     host.root_links(team, path)
-    paths = paths or host.zone_folder_paths(team, zone)
+    paths = host.zone_folder_paths(team, zone, paths)
     # The record first, as the git cut does: a failed add that left a folder leaves a record folder-remove --force
     # can retire; one that made nothing leaves no record.
     team.save_wo({"wo": wo, "zone": zone, "tree": str(path), "workspace": f"rwt-{wo}", "zone_folder": str(zone_folder),
