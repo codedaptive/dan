@@ -1,4 +1,5 @@
 """Record readers tolerate races and writers never expose partial JSON."""
+import builtins
 import importlib.machinery
 import importlib.util
 import json
@@ -14,6 +15,24 @@ loader = importlib.machinery.SourceFileLoader("cl_v55_record_race", str(ROOT / "
 cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
 with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
     loader.exec_module(cl)
+
+
+class _PartialFile:
+    """An open file whose write puts half the text on disk, flushed, then raises OSError."""
+
+    def __init__(self, file):
+        self.file = file
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.file.close()
+
+    def write(self, text):
+        self.file.write(text[:len(text) // 2])
+        self.file.flush()
+        raise OSError("injected partial write")
 
 
 class FakeTeam:
@@ -84,13 +103,14 @@ class RecordRaceTests(unittest.TestCase):
                 cl.cmd_wo_retire(self.team, SimpleNamespace(wo="ticket", force=False, reason="done"))
 
     def _failed_write(self, kind):
-        original = Path.write_text
+        # save_record calls open() from codeteam-land's namespace; the file opens for real and its first write
+        # lands half the text on disk before failing, so save_record faces a real partial temporary file, which it
+        # must remove, leaving the target and the wo/*.json glob unchanged.
+        def partial_open(path, mode="r", *args, **kwargs):
+            return _PartialFile(builtins.open(path, mode, *args, **kwargs))
 
-        def partial(path, text, *args, **kwargs):
-            original(path, text[:len(text) // 2], *args, **kwargs)
-            raise OSError("injected partial write")
-
-        with patch.object(cl, "now", return_value="fixed-time"), patch.object(Path, "write_text", partial):
+        with patch.object(cl, "now", return_value="fixed-time"), \
+             patch.object(cl, "open", partial_open, create=True):
             with self.assertRaisesRegex(OSError, "injected partial write"):
                 self._write(kind)
 
