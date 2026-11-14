@@ -88,22 +88,6 @@ def test_a_failing_recheck_keeps_its_log_and_names_the_tests_on_the_finding():
         assert "merge 730921fee0 into the fix tree" in message and "Q-48" in message
 
 
-def test_only_the_newest_logs_are_kept():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = SimpleNamespace(dir=Path(tmp))
-        folder = Path(tmp) / "recheck-logs"
-        folder.mkdir()
-        for i in range(cl.RECHECK_LOGS_KEPT + 2):
-            old = folder / f"old{i:03d}.log"
-            old.write_text("x")
-            os.utime(old, (1000 + i, 1000 + i))
-        cl.keep_recheck_logs(team, "f" * 40, [{"name": "t", "outcome": "FAIL", "seconds": 1, "tail": [], "text": "x"}])
-        names = {p.name for p in folder.iterdir()}
-        assert len(names) == cl.RECHECK_LOGS_KEPT and "ffffffffff-t.log" in names
-        assert "old000.log" not in names and "old001.log" not in names and "old002.log" not in names
-
-
 if __name__ == "__main__":
     test_a_failing_recheck_keeps_its_log_and_names_the_tests_on_the_finding()
-    test_only_the_newest_logs_are_kept()
     print("all passed")

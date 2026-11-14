@@ -10,12 +10,14 @@ import sys
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 HOME = Path(__file__).resolve().parents[2]
 ld = importlib.machinery.SourceFileLoader("cl", str(HOME / "bin" / "codeteam-land"))
 sp = importlib.util.spec_from_loader("cl", ld)
 cl = importlib.util.module_from_spec(sp)
-ld.exec_module(cl)
+with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
+    ld.exec_module(cl)
 sys.path.insert(0, str(HOME / "v2"))
 from codeteam2 import cli  # noqa: E402
 
