@@ -45,17 +45,8 @@ def cutover(team):
     (team.dir / "reviews" / "cutover.json").write_text(json.dumps({"commit": "cut", "time": CUT_TIME}))
 
 
-
-def review(team, wo):
-    return json.loads((team.dir / "reviews" / f"{wo}.json").read_text())
-
-
 def rec(wo):
     return {"wo": wo, "zone": "A", "landed_commit": "cut", "landed_base": "base", "landed_at": "2026-01-01"}
-
-
-def fake_git(*args, **kwargs):
-    return SimpleNamespace(returncode=0 if args[-2:] == ("cut", "cut") else 1, stdout="", stderr="")
 
 
 def rows_file(path, rows):
@@ -79,19 +70,6 @@ def assert_refused(team, name):
     assert name in err.getvalue() and "Stage 3" in err.getvalue(), f"unexpected refusal: {err.getvalue()!r}"
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 def test_reviewed_refuses_v51_verdict_without_round():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
@@ -105,18 +83,6 @@ def test_reviewed_refuses_v51_verdict_without_round():
         assert path.read_text() == original, "refused verdict was modified"
 
 
-
-
-
-
-
-
-
-
-
-
-
-
 def test_complete_recheck_marks_done_without_review_marker():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
@@ -126,37 +92,6 @@ def test_complete_recheck_marks_done_without_review_marker():
             cl.complete_recheck(team, row, "finished")
         result = json.loads((team.dir / "recheck.jsonl").read_text())
         assert result.get("done") == "finished" and "stage5" not in result, f"wrong row: {result!r}"
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-def feature_rounds():
-    return [{"n": 1, "time": "2026-11-10T09:00:00-06:00", "wos": ["one"], "reviewed": {}},
-            {"n": 2, "time": "2026-11-10T11:00:00-06:00", "wos": ["two", "three"], "reviewed": {}},
-            {"n": 3, "time": "2026-11-10T13:00:00-06:00", "wos": ["four"], "reviewed": {}}]
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 def test_land_duplicate_repeated_with_is_refused():

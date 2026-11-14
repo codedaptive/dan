@@ -35,17 +35,8 @@ def make_team(root):
     return team
 
 
-
 def review(team, wo):
     return json.loads((team.dir / "reviews" / f"{wo}.json").read_text())
-
-
-def save_review(team, wo, state="pending"):
-    row = {"stage": 3, "wo": wo, "zone": "A", "feature": "feat", "tip": "tip-" + wo,
-           "reviewers": {"Kong": "pending"}, "commits": {"Kong": ["tip-" + wo]}, "seen": {},
-           "requested": "2026-11-10T12:00:00+00:00", "state": state}
-    (team.dir / "reviews" / f"{wo}.json").write_text(json.dumps(row))
-    return row
 
 
 def queue(team, wo):
