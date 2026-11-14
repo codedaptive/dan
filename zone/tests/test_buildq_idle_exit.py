@@ -26,7 +26,9 @@ def buildq(monkeypatch, tmp_path):
     monkeypatch.setenv("CODETEAM_BUILDQ_IDLE_EXIT", "1")
     monkeypatch.chdir(tmp_path)
     clock = SimpleNamespace(now=0)
-    monkeypatch.setattr(module, "time", SimpleNamespace(monotonic=lambda: clock.now, sleep=lambda _: None))
+    # The fake sleep moves the fake clock, so a wait bounded by monotonic() (take_runner_lock's 0.5 s retry) ends.
+    monkeypatch.setattr(module, "time", SimpleNamespace(monotonic=lambda: clock.now,
+                                                        sleep=lambda s: setattr(clock, "now", clock.now + s)))
     fds = []
     take_lock = module.take_runner_lock
 
