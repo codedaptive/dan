@@ -135,7 +135,7 @@ class StalledTest(unittest.TestCase):
     def test_stopped_work_wakes_the_orchestrator_and_the_rest_rides_along(self):
         sent = []
         rt = object.__new__(scheduler.Runtime)
-        rt.team = SimpleNamespace(patrol_min=30, dir=self.w, product="forge", t=SimpleNamespace(orc_name=lambda: "Orc-Forge"))
+        rt.team = SimpleNamespace(patrol_min=30, dir=self.w, product="forge", t=SimpleNamespace(m={}, orc_name=lambda: "Orc-Forge"))
         rt.store = SimpleNamespace(add=lambda *a, **k: sent.append((a[5], k.get("ride", False))))
         rt.log = lambda *a: None
         rt.herdr = SimpleNamespace(notify=lambda *a: None)

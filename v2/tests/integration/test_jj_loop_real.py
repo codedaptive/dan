@@ -205,7 +205,7 @@ def test_patrol_joins_real_request_commit_and_join_to_git_own_work(sandbox):
     assert box.git("rev-parse", "integration").stdout.strip() == box.seed
 
 
-def test_backup_selection_excludes_real_detached_zone_bookmark_for_v55(sandbox):
+def test_backup_selection_joins_v55_manifest_to_real_detached_zone_bookmark(sandbox):
     box = sandbox
     tree = box.cut()
     assert box.git("branch", "--show-current", cwd=tree).stdout == ""
@@ -217,4 +217,4 @@ def test_backup_selection_excludes_real_detached_zone_bookmark_for_v55(sandbox):
     runtime = object.__new__(Runtime)
     runtime.team = Team(box.manifest)
     assert runtime.team.t.m["land"]["v55"] is True
-    assert sorted(runtime.backup_branches()) == ["integration"]
+    assert sorted(runtime.backup_branches()) == ["integration", "zone/app"]
