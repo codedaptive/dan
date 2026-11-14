@@ -1008,8 +1008,9 @@ def test_rework_message_folds_then_describes(jj, tmp_path, parent):
     assert record.read_text() == "nxrrlxty\n"
 
 
+@pytest.mark.parametrize("parent", ["nxrrlxty", "other"])
 @pytest.mark.parametrize("message", ["land wo-x", "-x relabel"])
-def test_rework_message_describes_without_fold(jj, tmp_path, message):
+def test_rework_message_describes_without_fold(jj, tmp_path, message, parent):
     (tmp_path / ".jj").mkdir()
     record = tmp_path / ".jj" / "codeteam-squash-zone-a"
     record.write_text("nxrrlxty\n")
@@ -1017,18 +1018,26 @@ def test_rework_message_describes_without_fold(jj, tmp_path, message):
     events = []
     fake = FakeRunner(events=events, responses={
         ("log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'): (0, "nxrrlxty\n", ""),
+        ("log", "--no-graph", "-r", "@-", "-T", 'change_id ++ "\\n"'): (0, parent + "\n", ""),
         ("log", "--no-graph", "-r", "nxrrlxty", "-T", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"'): (0, "nxrrlxty 3c3883ea conflicted\n", ""),
     })
     assert jj.rework(tmp_path, folder, "main", "zone-a", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events), message=message) == jj.Squash("nxrrlxty", "3c3883ea", True)
-    assert events == [
+    expected = [
         jj_event(folder, "--version"),
         ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"),
         jj_event(folder, "log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'),
         jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty..zone-a", "-T", 'commit_id ++ "\\n"'),
+        jj_event(folder, "bookmark", "set", "zone-a", "-r", "nxrrlxty"),
+        jj_event(folder, "log", "--no-graph", "-r", "@-", "-T", 'change_id ++ "\\n"'),
+    ]
+    if parent == "other":
+        expected.append(jj_event(folder, "new", "nxrrlxty"))
+    expected.extend([
         jj_event(folder, "describe", "nxrrlxty", "--message=land wo-x" if message == "land wo-x" else "--message=-x relabel"),
         jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty", "-T", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"'),
         ("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"),
-    ]
+    ])
+    assert events == expected
     assert record.read_text() == "nxrrlxty\n"
 
 
@@ -1105,6 +1114,7 @@ def test_rework_message_describe_failure_exits_lock(jj, tmp_path):
     events = []
     fake = FakeRunner(events=events, fail_command=["describe", "nxrrlxty", "--message=land wo-x"], responses={
         ("log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'): (0, "nxrrlxty\n", ""),
+        ("log", "--no-graph", "-r", "@-", "-T", 'change_id ++ "\\n"'): (0, "nxrrlxty\n", ""),
     })
     with pytest.raises(jj.JjError, match="operation failed"):
         jj.rework(tmp_path, folder, "main", "zone-a", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events), message="land wo-x")
@@ -1113,6 +1123,8 @@ def test_rework_message_describe_failure_exits_lock(jj, tmp_path):
         ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"),
         jj_event(folder, "log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'),
         jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty..zone-a", "-T", 'commit_id ++ "\\n"'),
+        jj_event(folder, "bookmark", "set", "zone-a", "-r", "nxrrlxty"),
+        jj_event(folder, "log", "--no-graph", "-r", "@-", "-T", 'change_id ++ "\\n"'),
         jj_event(folder, "describe", "nxrrlxty", "--message=land wo-x"),
         ("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"),
     ]

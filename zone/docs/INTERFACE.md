@@ -283,13 +283,13 @@ importing it runs no command.
   origin or is gone: `JjError("zone <zone> has no squash out to rework: <squash>")` and nothing else runs, since
   rewriting a published squash would move the base with it, S-1); these two refusals hold with or without a
   `message`. Then `log --no-graph -r <squash>..<zone> -T 'commit_id ++ "\n"'`. Empty with no `message`:
-  `JjError("zone <zone> has nothing to fold into <squash>")`. Empty with a `message`: nothing is folded, and no
-  `bookmark set`, `@-` read or `new` runs; `describe <squash> --message=<message>`, then the squash's log line (jj
-  itself moves the zone bookmark and the folder's working copy onto the rewritten squash). Not empty:
+  `JjError("zone <zone> has nothing to fold into <squash>")`. Empty with a `message`: no `squash` runs. Not empty:
   `squash --from <squash>..<zone> --into <squash> -u` (the change ID stays, the commit ID is new, and the zone
-  bookmark, the folder's working copy and its unsaved edits follow onto the squash); `bookmark set <zone> -r <squash>`;
-  `log --no-graph -r @- -T 'change_id ++ "\n"'`, and `new <squash>` when that is not the squash's change ID; with a
-  `message`, `describe <squash> --message=<message>`; then the squash's log line, read as `squash` reads it. The
+  bookmark, the folder's working copy and its unsaved edits follow onto the squash). Then, on both paths:
+  `bookmark set <zone> -r <squash>`; `log --no-graph -r @- -T 'change_id ++ "\n"'`, and `new <squash>` when that is
+  not the squash's change ID; with a `message`, `describe <squash> --message=<message>`, after all of these, and jj
+  carries the zone bookmark and the `@` child onto the rewritten squash; then the squash's log line, read as `squash`
+  reads it. The
   message goes to jj as the one argument `--message=<message>` (jj 0.47.1 reads `-m -x...` as an unknown flag), never
   through a shell. With no `message`, no `describe` runs. Returns `Squash`
   with the same change ID and a new commit ID (`describe` rewrites the squash when nothing folds, unless the text is
