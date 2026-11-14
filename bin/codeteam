@@ -928,15 +928,19 @@ def unregister_codegraph(scopes, dry_run=False):
 
 def backup(t, *branches):
     """Push each branch to origin as a backup. The base is never pushed here:
-    the base is shipped by the session that owns shipping."""
+    the base is shipped by the session that owns shipping. Under [land] v55 every branch goes to
+    refs/backup/<branch> on the remote, never refs/heads: origin's fetch refspec maps refs/heads/* only, so
+    the push writes no remote-tracking ref for jj to import (S-23). Restore with
+    `git fetch origin 'refs/backup/*:refs/heads/restored/*'`."""
     if not t.backup:
         return
     if git(t.repo, "remote", "get-url", "origin", check=False).returncode:
         return
+    target = "refs/backup" if land_v55(t) else "refs/heads"
     for b in branches:
         if b == t.base:
             continue
-        r = git(t.repo, "push", "-q", "--force", "origin", f"refs/heads/{b}:refs/heads/{b}", check=False)
+        r = git(t.repo, "push", "-q", "--force", "origin", f"refs/heads/{b}:{target}/{b}", check=False)
         if r.returncode:
             warn(f"backup push of {b} failed: {r.stderr.strip()[-200:]}")
 
