@@ -9,8 +9,8 @@
 # Runner readiness and check 31's stale-beat signal are event waits, and check 30 synchronizes state reads
 # through a FIFO. A check that expects a job's terminal outcome waits with no budget, or a day for case 32's
 # --wait auto, under a hang guard (ztg).
-# Cases 01, 03-06, 08-10 and 12-35 are integration group only (D281) and print a skip
-# line otherwise (CODETEAM_TEST_GROUP=integration runs them).
+# Cases 01, 03-06, 08-10 and 12-35 are validation group only (R-29) and print a skip
+# line otherwise (CODETEAM_TEST_GROUP=validation runs them).
 #  01 submit prints one ticket line; Q/<ticket>.json has the contract's fields (state queued), mode
 #     0600; a runner it finds with a free lock is started.
 #  02 submit --class bogus: exit 2, no job file.
@@ -325,11 +325,11 @@ wsec()  { env -i PATH="$P" $ZX "$PY" -I -c 'import importlib.machinery as m, imp
 ticket() {  # the ticket a submit printed, or "none" when its output is not one (so the checks after it fail)
   if grep -Eq '^[0-9]{8}-[0-9]{6}-[0-9a-f]{6}$' "$1"; then cat "$1"; else echo none; fi
 }
-# D281: the cases that call this need a real zone-tool child, a real copied git repo and a fake runner process
-# or a real test child to reach their outcome, so they are integration tests.
-integration_only() {  # integration_only WHAT: outside the integration group, write the case's skip line and fail
-  [ "${CODETEAM_TEST_GROUP:-unit}" = integration ] && return 0
-  echo "skip $cn $1: integration group only (D281); run with CODETEAM_TEST_GROUP=integration" >> "$res/$cn"
+# R-29, R-33 item 1: the cases that call this need a real zone-tool child, a real copied git repo and a fake runner process
+# or a real test child to reach their outcome, so they are validation tests.
+validation_only() {  # validation_only WHAT: outside the validation group, write the case's skip line and fail
+  [ "${CODETEAM_TEST_GROUP:-unit}" = validation ] && return 0
+  echo "skip $cn $1: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation" >> "$res/$cn"
   return 1
 }
 
@@ -343,7 +343,7 @@ launch() {  # $1 the check's number, $2 its function: a repo (a copy of the temp
 }
 
 case_01() {
-  integration_only "submit starts the runner and writes the job file" || return 0
+  validation_only "submit starts the runner and writes the job file" || return 0
   mkbq never
   runse s zt job submit --class dev --key "one pkg" --scope pkg --timeout 5400 -- true
   eq "submit exit" "$rc" 0
@@ -378,7 +378,7 @@ case_02() {
 }
 
 case_03() {
-  integration_only "job wait on a queued job" || return 0
+  validation_only "job wait on a queued job" || return 0
   mkbq never
   # zt's START_WAIT keeps the job off the run-here fallback and STALE 60 off the stale-runner branch, so only
   # the 1 s budget ends the wait: the job stays queued and the wait expires.
@@ -392,7 +392,7 @@ case_03() {
 }
 
 case_04() {
-  integration_only "submit --wait 1 on a queued job" || return 0
+  validation_only "submit --wait 1 on a queued job" || return 0
   mkbq never
   # zt's START_WAIT keeps the job off the run-here fallback and STALE 60 off the stale-runner branch, so only
   # the 1 s budget ends the wait: the job stays queued and the wait expires.
@@ -405,7 +405,7 @@ case_04() {
 }
 
 case_05() {
-  integration_only "submit --single" || return 0
+  validation_only "submit --single" || return 0
   mkbq never
   run a zt job submit --single -- true
   s1=$(ticket "$c/a.out")
@@ -420,7 +420,7 @@ case_05() {
 }
 
 case_06() {
-  integration_only "job status" || return 0
+  validation_only "job status" || return 0
   mkbq never
   run s zt job submit -- true
   tk=$(ticket "$c/s.out")
@@ -443,7 +443,7 @@ case_07() {
 }
 
 case_08() {
-  integration_only "job wait on a passing run" || return 0
+  validation_only "job wait on a passing run" || return 0
   mkbq run
   run s zt job submit -- sh -c 'echo ticket-log-line; exit 0'
   tk=$(ticket "$c/s.out")
@@ -455,7 +455,7 @@ case_08() {
 }
 
 case_09() {
-  integration_only "job wait on a failing run" || return 0
+  validation_only "job wait on a failing run" || return 0
   mkbq run
   run s zt job submit -- sh -c 'echo nope-log; exit 1'
   tk=$(ticket "$c/s.out")
@@ -466,7 +466,7 @@ case_09() {
 }
 
 case_10() {
-  integration_only "job wait on a broken job" || return 0
+  validation_only "job wait on a broken job" || return 0
   mkbq break
   run s zt job submit -- true
   tk=$(ticket "$c/s.out")
@@ -482,7 +482,7 @@ case_11() {
 }
 
 case_12() {
-  integration_only "submit --wait on a passing test" || return 0
+  validation_only "submit --wait on a passing test" || return 0
   mkbq run
   run w ztg 300 job submit --wait 0 -- sh -c 'echo pass-log; exit 0'
   eq "submit --wait on a passing test: exit 0" "$rc" 0
@@ -490,7 +490,7 @@ case_12() {
 }
 
 submit_fail() {  # $1 the test's exit code: submit --wait exits 1, and the summary keeps the test's exit
-  integration_only "submit --wait, the test exits $1" || return 0
+  validation_only "submit --wait, the test exits $1" || return 0
   mkbq run
   run w ztg 300 job submit --wait 0 -- sh -c "exit $1"
   eq "submit --wait, the test exits $1: exit 1, and its summary keeps exit $1" "$rc:$(grep -cF "zone-test: FAIL (exit $1); record /" "$c/w.out")" "1:1"
@@ -500,7 +500,7 @@ case_14() { submit_fail 3; }
 case_15() { submit_fail 4; }
 
 case_16() {
-  integration_only "submit --wait on a broken job" || return 0
+  validation_only "submit --wait on a broken job" || return 0
   mkbq break
   run w ztg 300 job submit --wait 0 -- true
   eq "submit --wait on a broken job: exit 3" "$rc" 3
@@ -508,7 +508,7 @@ case_16() {
 }
 
 case_17() {
-  integration_only "submit --cached on unchanged code" || return 0
+  validation_only "submit --cached on unchanged code" || return 0
   BQ=/nonexistent
   run p zt test -- sh -c "echo ran >> $c/ran"
   run k zt test --cached -- sh -c "echo ran >> $c/ran"
@@ -520,7 +520,7 @@ case_17() {
 }
 
 case_18() {
-  integration_only "submit --cached --wait" || return 0
+  validation_only "submit --cached --wait" || return 0
   BQ=/nonexistent
   run p zt test -- true
   run s zt job submit --cached --wait 5 -- true
@@ -531,7 +531,7 @@ case_18() {
 }
 
 case_19() {
-  integration_only "a nested submit" || return 0
+  validation_only "a nested submit" || return 0
   mkbq never
   ZX="CODETEAM_BUILDQ_TICKET=20990101-000000-abcdef"
   run s zt job submit -- sh -c 'echo nested-here; exit 6'
@@ -543,7 +543,7 @@ case_19() {
 }
 
 case_20() {
-  integration_only "the no-runner fallback" || return 0
+  validation_only "the no-runner fallback" || return 0
   BQ=/nonexistent
   runse s zt job submit -- sh -c "cat $Q/*.json > $c/claimed.json; echo fb-here; exit 5"
   eq "no runner: exit is the test's" "$rc" 5
@@ -559,7 +559,7 @@ case_20() {
 }
 
 case_21() {
-  integration_only "a stale runner's fallback" || return 0
+  validation_only "a stale runner's fallback" || return 0
   mkbq stale
   ZX="CODETEAM_BUILDQ_START_WAIT=1 CODETEAM_BUILDQ_STALE=1"
   ck "the stale runner is up (it holds the lock)" start_runner
@@ -577,10 +577,10 @@ case_21() {
 }
 
 case_22() {
-  # D281: this case waits on a real claiming runner and always waits out zt's 120 s START_WAIT, so it is an
-  # integration test, run by CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/zone-job.sh.
-  if [ "${CODETEAM_TEST_GROUP:-unit}" != integration ]; then
-    echo "skip $cn the claiming runner's compare-and-swap: integration group only (D281); run with CODETEAM_TEST_GROUP=integration" >> "$res/$cn"
+  # Rule 11, R-29: this case waits on a real claiming runner and always waits out zt's 120 s START_WAIT, so it is a
+  # validation test, run by CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/zone-job.sh.
+  if [ "${CODETEAM_TEST_GROUP:-unit}" != validation ]; then
+    echo "skip $cn the claiming runner's compare-and-swap: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation" >> "$res/$cn"
     return
   fi
   mkbq claim
@@ -596,7 +596,7 @@ case_22() {
 }
 
 case_23() {
-  integration_only "zone-test --cached on unchanged code" || return 0
+  validation_only "zone-test --cached on unchanged code" || return 0
   BQ=/nonexistent
   run p zt test -- sh -c "echo ran >> $c/ran"
   run k zt test --cached -- sh -c "echo ran >> $c/ran"
@@ -606,7 +606,7 @@ case_23() {
 }
 
 case_24() {
-  integration_only "zone-test --scope" || return 0
+  validation_only "zone-test --scope" || return 0
   BQ=/nonexistent
   touch pkg/Package.swift
   echo notes > NOTES.md
@@ -621,14 +621,14 @@ case_24() {
 }
 
 case_25() {
-  integration_only "the runner's parent is init" || return 0
+  validation_only "the runner's parent is init" || return 0
   mkbq never
   run s zt job submit -- true
   eq "the runner's parent is init" "$(ps -o ppid= -p "$(head -n 1 "$c/pids")" | tr -d ' ')" 1
 }
 
 case_26() {
-  integration_only "job wait on a held job" || return 0
+  validation_only "job wait on a held job" || return 0
   mkbq never
   # zt's START_WAIT keeps the job off the run-here fallback and STALE 60 off the stale-runner branch, so only
   # the 1 s budget ends the wait: the job stays queued and the wait expires.
@@ -642,7 +642,7 @@ case_26() {
 }
 
 case_27() {
-  integration_only "the fallback's started and record_mtime" || return 0
+  validation_only "the fallback's started and record_mtime" || return 0
   mkbq stale
   ZX="CODETEAM_BUILDQ_START_WAIT=1 CODETEAM_BUILDQ_STALE=1"
   ck "the stale runner is up" start_runner
@@ -658,7 +658,7 @@ CHECKS
 }
 
 case_28() {
-  integration_only "a beatless runner's fallback" || return 0
+  validation_only "a beatless runner's fallback" || return 0
   mkbq nobeat
   ZX="CODETEAM_BUILDQ_START_WAIT=1 CODETEAM_BUILDQ_STALE=1"
   ck "the runner is up (state file without a beat)" start_runner
@@ -672,7 +672,7 @@ case_28() {
 }
 
 case_29() {
-  integration_only "submit --wait past a foreign queue file" || return 0
+  validation_only "submit --wait past a foreign queue file" || return 0
   mkbq run
   mkdir -p "$Q" && echo '{}' > "$Q/x.json"
   run w ztg 300 job submit --wait 0 -- sh -c "echo y >> $c/mark"
@@ -685,11 +685,11 @@ case_29() {
 }
 
 case_30() {
-  # Ruling #2734 / D281: this case waits on a real runner process and a FIFO under a 120 s bound, so it is an
-  # integration test. zone-tool test-one keeps CODETEAM_TEST_GROUP (cmd_test_one), so this runs it:
-  #   CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/zone-job.sh
-  if [ "${CODETEAM_TEST_GROUP:-unit}" != integration ]; then
-    echo "skip $cn the hung-runner FIFO read: integration group only (D281); run with CODETEAM_TEST_GROUP=integration" >> "$res/$cn"
+  # Rule 11, R-29: this case waits on a real runner process and a FIFO under a 120 s bound, so it is a
+  # validation test. zone-tool test-one keeps CODETEAM_TEST_GROUP (cmd_test_one), so this runs it:
+  #   CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/zone-job.sh
+  if [ "${CODETEAM_TEST_GROUP:-unit}" != validation ]; then
+    echo "skip $cn the hung-runner FIFO read: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation" >> "$res/$cn"
     return
   fi
   mkbq fifo-hang
@@ -710,7 +710,7 @@ case_30() {
 }
 
 case_31() {
-  integration_only "job wait on a hung runner" || return 0
+  validation_only "job wait on a hung runner" || return 0
   mkbq hold-hang
   ZX="CODETEAM_BUILDQ_START_WAIT=120 CODETEAM_BUILDQ_STALE=30"
   run s zt job submit -- true
@@ -729,7 +729,7 @@ case_31() {
 }
 
 case_32() {
-  integration_only "--wait auto and its submit" || return 0
+  validation_only "--wait auto and its submit" || return 0
   eq "no shell limit known: 100" "$(wsec auto)" 100.0
   ZX="BASH_DEFAULT_TIMEOUT_MS=1800000"; eq "30 minutes less 60 s" "$(wsec auto)" 1740.0
   ZX="BASH_DEFAULT_TIMEOUT_MS=200000"; eq "200 s less 60 s" "$(wsec auto)" 140.0
@@ -742,7 +742,7 @@ case_32() {
 }
 
 case_33() {
-  integration_only "a submit that creates Q" || return 0
+  validation_only "a submit that creates Q" || return 0
   mkbq never
   run s zt job submit -- true
   ck "the submit created Q, 0700" [ "$(pmode "$Q")" = 0o700 ]
@@ -750,7 +750,7 @@ case_33() {
 }
 
 case_34() {
-  integration_only "a submit into an existing Q" || return 0
+  validation_only "a submit into an existing Q" || return 0
   mkbq never
   mkdir -p "$Q"
   run s zt job submit -- true
@@ -759,7 +759,7 @@ case_34() {
 }
 
 case_35() {
-  integration_only "job wait on an answered job" || return 0
+  validation_only "job wait on an answered job" || return 0
   mkbq never
   run s zt job submit -- true
   tk=$(ticket "$c/s.out"); j="$Q/$tk.json"
