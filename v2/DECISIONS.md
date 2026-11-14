@@ -2052,3 +2052,10 @@ Options not taken: deleting GitHub copies at Stage 4 or Stage 7 (D355 keeps that
    - **Meanwhile:** mortar's one `jj describe` stands. gitio's next work folds into the same change ID, and Kong reviews it by interdiff (v5.5 §7.4).
 
 Options not taken: building it in production (mortar's tools are jj's); telling mortar to use land-cancel (v5.4 only).
+
+448. **codeteam-jj's Stage 2 over the 15 minutes: asked Bob (Q-stage2-wait), not changed.** (Orc-Codeteam, from Orc-Codeteam-jj #4255, 2026-11-14 03:3x; promised in reports/land-serial-4212.md.)
+   - **The figures (jj's report wo2-proof-stage2-time.md):** all 12 of jj's last Stage 2 runs took 15.3 to 44.1 min, of which 0.7 to 29.1 min was build-queue wait (D433's `queued`). With no wait they would take 13.8 to 17.3 min: repo gates, `tests/unit` and the zone suite run one after another. jj's R-33/R-34 cuts are ordered to bring that down.
+   - **What held the queue (production run/queue/*.json, every 5 min, 22:40-23:35 on 11-13):** 6.6 to 8.7 of the 8 units were in use, mostly by landing jobs. Moot had 23 to 75 land jobs waiting. jj held 1 to 5 units in its round-robin turns. More guaranteed land places within the 8 would change nothing; only a larger budget shortens the wait.
+   - **Asked:** (a) the 15 minutes count run time only, wait excluded; (b) raise the budget above 8; (c) as now. Pick (a): Bob ruled load is never a reason (D285). Detail: Orc-Codeteam/ledger/reports/jj-4255-stage2-15min.md.
+
+Options not taken: changing the budget or the shares myself (Bob's, 2026-11-12); offering more land places as an option (the queue data shows land already held most of the units).
