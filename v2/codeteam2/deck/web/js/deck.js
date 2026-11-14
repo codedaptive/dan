@@ -34,7 +34,7 @@ function columns(teams, boxed, now, currentId, flash, motion) {
   return cols.map((c) => `<div class="tcol">${c.join("")}</div>`).join("");
 }
 
-const keyLine = () => `<footer class="keys">${KEYS.map(([key, word]) => `<span>${h.span(key, "bold")} ${h.span(word, "dim")}</span>`).join("")}</footer>`;
+const keyLine = () => `<footer class="keys" data-panel="keys">${KEYS.map(([key, word]) => `<span>${h.span(key, "bold")} ${h.span(word, "dim")}</span>`).join("")}</footer>`;
 
 export function renderDeck(snap, ui) {
   snap = snap || {};

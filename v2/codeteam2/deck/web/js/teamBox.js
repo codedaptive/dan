@@ -46,5 +46,5 @@ export function teamBox(t, now, currentId, flash, motion) {
   const isCurrent = sessions.some((s) => `${t.name}/${s.key}` === currentId);
   const title = h.span(t.name || "?", "bold") + h.span(` · ${sessions.length} session${sessions.length === 1 ? "" : "s"}`, "dim");
   return h.box(title, caption(t), stats(t, sessions) + rows.join(""),
-    isCurrent ? "blue" : "edge", "team");
+    isCurrent ? "blue" : "edge", `team:${t.name}`);
 }

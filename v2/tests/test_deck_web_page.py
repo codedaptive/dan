@@ -13,6 +13,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from html.parser import HTMLParser
 from pathlib import Path
 from unittest.mock import patch
 
@@ -67,89 +68,247 @@ class ModuleTests(unittest.TestCase):
                 self.assertEqual(done.returncode, 0, done.stderr)
 
 
+class Elements(HTMLParser):
+    """Every element of a markup string as {tag, attrs, start, markup, text}; text has each tag as a space,
+    entities unescaped and whitespace collapsed, as page_text gives it."""
+    VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+
+    def __init__(self, markup):
+        super().__init__(convert_charrefs=True)
+        self.markup, self.found, self.open = markup, [], []
+        self.lines = [0] + [i + 1 for i, c in enumerate(markup) if c == "\n"]
+        self.feed(markup)
+        self.close()
+
+    def _at(self):
+        line, col = self.getpos()
+        return self.lines[line - 1] + col
+
+    def handle_starttag(self, tag, attrs):
+        for el in self.open:
+            el["text"].append(" ")
+        if tag not in self.VOID:
+            self.open.append({"tag": tag, "attrs": dict(attrs), "start": self._at(), "text": []})
+
+    def handle_endtag(self, tag):
+        while self.open:
+            el = self.open.pop()
+            el["markup"] = self.markup[el["start"]:self._at() + len(f"</{tag}>")]
+            el["text"] = " ".join("".join(el["text"]).split())
+            self.found.append(el)
+            if el["tag"] == tag:
+                break
+        for el in self.open:
+            el["text"].append(" ")
+
+    def handle_data(self, data):
+        for el in self.open:
+            el["text"].append(data)
+
+
+def classes(el):
+    return (el["attrs"].get("class") or "").split()
+
+
+class DeckCase(unittest.TestCase):
+    """Helpers over one renderDeck page: its panels by data-panel, rows by their text, session rows by data-id."""
+
+    def render(self, snap=None, **ui):
+        markup = call_js("deck.js", "renderDeck", snap or snapshot(), {**BASE_UI, **ui})
+        return markup, Elements(markup).found
+
+    def panel(self, els, name):
+        hits = [el for el in els if el["attrs"].get("data-panel") == name]
+        self.assertTrue(hits, f"no data-panel={name!r}")
+        return hits[0]
+
+    def inside(self, els, outer):
+        end = outer["start"] + len(outer["markup"])
+        return [el for el in els if outer["start"] <= el["start"] < end]
+
+    def row_with(self, els, outer, text):
+        """The smallest row element in outer whose text holds text."""
+        rows = [el for el in self.inside(els, outer) if "row" in classes(el) and text in el["text"]]
+        self.assertTrue(rows, f"no row with {text!r} in {outer['text']!r}")
+        return min(rows, key=lambda el: len(el["markup"]))
+
+    def session(self, els, sid):
+        hits = [el for el in els if el["attrs"].get("data-id") == sid]
+        self.assertEqual(len(hits), 1, sid)
+        return hits[0]
+
+    def assertFacts(self, el, *facts):
+        for fact in facts:
+            with self.subTest(fact):
+                self.assertIn(fact, el["text"])
+
+
 @integration_only
 @needs_node
-class RenderDeckTests(unittest.TestCase):
-    """renderDeck over the golden fixture, cursor on Orc-Alpha, motion off."""
+class RenderDeckTests(DeckCase):
+    """renderDeck over the golden fixture, cursor on Orc-Alpha, motion off. Each fact is looked for in its own panel."""
 
     @classmethod
     def setUpClass(cls):
         cls.markup = call_js("deck.js", "renderDeck", snapshot(), BASE_UI)
-        cls.text = page_text(cls.markup)
+        cls.els = Elements(cls.markup).found
 
-    def assertShows(self, *facts):
-        for fact in facts:
-            with self.subTest(fact):
-                self.assertIn(fact, self.text)
+    def at(self, name):
+        return self.panel(self.els, name)
 
     def test_header_counts_and_time(self):
-        self.assertShows("CODETEAM DECK", "1 UP", "2 HALTED", "1 LANES WORKING", "2 ALERTS", "15:00")
+        self.assertFacts(self.at("header"), "CODETEAM DECK", "1 UP", "2 HALTED", "1 LANES WORKING", "2 ALERTS", "15:00")
 
     def test_legend(self):
-        self.assertShows("orc", "designer", "guard", "lane", "crew", "working", "between turns", "idle", "done",
-                         "blocked")
+        self.assertFacts(self.at("legend"), "orc", "designer", "guard", "lane", "crew", "working", "between turns", "idle",
+                         "done", "blocked")
 
     def test_fleet(self):
-        self.assertShows("FLEET", "3 teams", "alpha", "beta", "gamma", "1/2", "down", "halted", "loop off", "7/h",
+        fleet = self.at("fleet")
+        self.assertFacts(fleet, "FLEET", "3 teams", "alpha", "beta", "gamma", "1/2", "down", "halted", "loop off", "7/h",
                          "300G free", "all beating")
+        self.assertIn('class="pips"', fleet["markup"])
 
     def test_alpha_box(self):
-        self.assertShows("3 sessions", "loop 5s", "1/2 lanes", "$9.60 today", "Orc-Alpha", "Coord-a", "Coord-b",
-                         "10m", "3m", "1m", "42%", "85%", "60%", "$3.20", "blocked", "typing")
+        box = self.at("team:alpha")
+        self.assertFacts(box, "3 sessions", "loop 5s", "1/2 lanes", "$9.60 today", "7/h", "Orc-Alpha", "Coord-a",
+                         "Coord-b")
+        self.assertIn('class="pips"', box["markup"])
+        self.assertIn('<svg class="spark"', box["markup"])
+
+    def test_session_rows(self):
+        # (id, facts from the golden row, state glyph and its colour, name colour by role)
+        for sid, facts, glyph, glyph_colour, role_colour in (
+                ("alpha/orc", ("Orc-Alpha", "10m", "42%", "$3.20"), "◐", "c-sky", "c-coral"),
+                ("alpha/a", ("Coord-a", "3m", "85%", "$3.20", "blocked"), "■", "c-salmon", "c-blue"),
+                ("alpha/b", ("Coord-b", "1m", "60%", "$3.20", "typing"), "○", "c-dim", "c-blue"),
+                ("beta/kong", ("Kong", "?", "$?"), "?", "c-amber", "c-teal")):
+            with self.subTest(sid):
+                el = self.session(self.els, sid)
+                self.assertFacts(el, *facts)
+                inner = self.inside(self.els, el)
+                self.assertTrue(any(x["text"] == glyph and glyph_colour in classes(x) for x in inner), el["markup"])
+                self.assertTrue(any(x["text"] == facts[0] and role_colour in classes(x) for x in inner), el["markup"])
+
+    def test_orc_alpha_context_bar_is_42_percent(self):
+        el = self.session(self.els, "alpha/orc")
+        self.assertRegex(el["markup"], r'<span class="bar ctx"><i class="bg-orange" style="width:42\.00%">')
 
     def test_beta_down_box(self):
-        self.assertShows("1 session", "Kong", "$?")
+        self.assertFacts(self.at("team:beta"), "1 session", "down", "Kong", "$? today")
 
     def test_halted_rows(self):
-        self.assertShows("never started", "2h14m", "3 waiting")
+        box = self.at("halted")
+        self.assertFacts(self.row_with(self.els, box, "beta"), "down", "loop off never started")
+        self.assertFacts(self.row_with(self.els, box, "gamma"), "halted", "loop off 2h14m", "3 waiting")
 
     def test_focus_on_orc_alpha(self):
-        self.assertShows("Opus 5.5", "high", "420k/1.0M", "⟲2", "$10.10", "seat today", "warm", "20m left",
-                         "hit 90%", "between", "tools read", "↓4 today", "flags none")
+        self.assertFacts(self.at("focus"), "Opus 5.5", "Orc-Alpha", "between", "10m", "high", "role orc", "alpha",
+                         "42%", "420k/1.0M", "⟲2", "$3.20 session", "$10.10 seat today", "warm", "20m left",
+                         "hit 90%", "tools read", "0 waiting", "↓4 today", "oldest –", "flags none")
 
     def test_builds(self):
-        self.assertShows("BUILDS", "6 jobs", "3 running", "3 queued", "3/6", "50%", "full 1/1", "post 0/2",
-                         "pre 0/2", "dev 2/∞", "f-run", "10:00", "cost 4.0", "d-run2", "pid gone", "held warm",
-                         "d-q1", "wait 3m", "waits 24h", "med 2m", "max 10m", "warm held 1m wt2")
+        box = self.at("builds")
+        self.assertFacts(box, "BUILDS", "6 jobs", "3 running", "3 queued", "3/6", "50%", "full 1/1", "post 0/2",
+                         "pre 0/2", "dev 2/∞", "f-run", "10:00", "cost 4.0", "d-run2", "pid gone", "held warm", "d-q1",
+                         "wait 3m", "waits 24h", "med 2m", "max 10m", "warm held 1m wt2")
+        strip = re.search(r'<span class="strip">(.*?)</span>', box["markup"])
+        self.assertEqual(re.findall(r'<i class="bg-(\w+)', strip.group(1)), ["green"] * 3 + ["faint"] * 3)
 
     def test_log(self):
-        self.assertShows("14:59:00", "REQUEST", "Stranger", "NOTE", "↓9", "held 2", "queued 2", "bcast 1",
-                         "from", "Orc-Alpha 5", "Coord-a 3", "to", "Coord-a 4")
+        self.assertFacts(self.at("log"), "log", "alpha", "14:59:00", "Orc-Alpha", "Coord-a", "REQUEST", "Stranger",
+                         "NOTE", "↓9", "held 2", "queued 2", "bcast 1", "from Orc-Alpha 5 Coord-a 3", "to Coord-a 4")
 
     def test_disk(self):
-        self.assertShows("DISK", "95.0G", "80.0G", "wt 40.0G", "cargo-target 12.0G", "wt2 6.0G", "target 2.0G",
-                         "not measured yet", "largest 12.0G", "10m ago")
+        self.assertFacts(self.at("disk"), "DISK", "gamma", "95.0G", "alpha", "80.0G", "wt 40.0G", "cargo-target 12.0G",
+                         "wt2 6.0G", "target 2.0G", "beta", "not measured yet", "largest 12.0G cargo-target wt",
+                         "300G free", "10m ago")
 
     def test_alerts_newest_first(self):
-        self.assertShows("ALERTS", "newest first", "build output 12.0 GB", "Coord-a blocked for 3 min")
-        self.assertLess(self.text.index("build output 12.0 GB"), self.text.index("Coord-a blocked for 3 min"))
+        box = self.at("alerts")
+        self.assertFacts(box, "ALERTS", "newest first", "14:59", "build output 12.0 GB", "14:57",
+                         "Coord-a blocked for 3 min")
+        self.assertLess(box["text"].index("build output 12.0 GB"), box["text"].index("Coord-a blocked for 3 min"))
 
     def test_keys(self):
-        self.assertShows("move", "expand", "all agents", "team", "disk now")
+        self.assertFacts(self.at("keys"), "j k", "move", "expand", "all agents", "team", "disk now")
 
     def test_no_terminal_box_or_block_characters(self):
         self.assertEqual([c for c in TERMINAL_GLYPHS if c in self.markup], [])
 
-    def test_session_rows_carry_their_ids(self):
-        for sid in ("alpha/orc", "alpha/a", "alpha/b", "beta/kong"):
-            self.assertIn(f'data-id="{sid}"', self.markup)
-
     def test_agents_follow_the_cursor_without_all(self):
-        # Orc-Alpha has no subagents, so render._agents shows no panel; Coord-a's agents stay hidden.
-        self.assertNotIn("baseline tests", self.text)
+        # Orc-Alpha has no subagents, so render._agents shows no panel.
+        self.assertEqual([el for el in self.els if el["attrs"].get("data-panel") == "agents"], [])
 
     def test_all_agents_shows_coord_a_subagents(self):
-        text = page_text(call_js("deck.js", "renderDeck", snapshot(), {**BASE_UI, "allAgents": True}))
-        for fact in ("1 running", "2 total", "all sessions", "baseline tests", "port the parser"):
-            with self.subTest(fact):
-                self.assertIn(fact, text)
+        _, els = self.render(allAgents=True)
+        self.assertFacts(self.panel(els, "agents"), "1 running", "2 total", "all sessions", "baseline tests",
+                         "port the parser", "Coord-a")
 
     def test_names_are_escaped(self):
         snap = snapshot()
         snap["teams"][0]["sessions"][0]["name"] = "<b>x</b>"
-        markup = call_js("deck.js", "renderDeck", snap, BASE_UI)
+        markup, _ = self.render(snap)
         self.assertNotIn("<b>x</b>", markup)
         self.assertIn("&lt;b&gt;x&lt;/b&gt;", markup)
+
+
+MOTION_CLASSES = ("pulse", "sweep", "flash", "flow")
+
+
+@integration_only
+@needs_node
+class MotionTests(DeckCase):
+    """Coord-b working (so its glyph breathes), all agents (Coord-a's running one flows), message 9 arrived."""
+
+    def motion_snapshot(self):
+        snap = snapshot()
+        snap["teams"][0]["sessions"][2]["herdr"]["status"] = "working"
+        return snap
+
+    def found(self, els):
+        return {name: [el for el in els if name in classes(el)] for name in MOTION_CLASSES}
+
+    def test_motion_off_draws_still(self):
+        _, els = self.render(self.motion_snapshot(), allAgents=True, flash=[["alpha", 9]], motion=False)
+        self.assertEqual({k: len(v) for k, v in self.found(els).items()}, dict.fromkeys(MOTION_CLASSES, 0))
+
+    def test_motion_on_animates_what_is_live(self):
+        _, els = self.render(self.motion_snapshot(), allAgents=True, flash=[["alpha", 9]], motion=True)
+        found = self.found(els)
+        self.assertEqual([el["text"] for el in found["pulse"]], ["●"])
+        self.assertTrue(all(el["start"] > self.session(els, "alpha/b")["start"] for el in found["pulse"]))
+        self.assertEqual(len(found["sweep"]), 3)
+        self.assertEqual(len(found["flow"]), 1)
+        flashed = {el["attrs"].get("data-id") or el["text"][:8] for el in found["flash"]}
+        self.assertEqual(flashed, {"alpha/a", "14:59:00"})
+
+
+@integration_only
+@needs_node
+class FitTests(DeckCase):
+    def test_long_mail_line_wraps_or_carries_its_text(self):
+        snap = snapshot()
+        snap["teams"][0]["sessions"][1]["mail"]["broadcasts"] = 0
+        _, els = self.render(snap, cursor=1)
+        row = self.row_with(els, self.panel(els, "focus"), "held 2")
+        self.assertTrue("wrap" in classes(row) or "held 2" in (row["attrs"].get("title") or ""), row["markup"])
+
+    def test_disk_worktree_with_many_parts_wraps_or_carries_its_text(self):
+        snap = snapshot()
+        snap["teams"][0]["disk"]["worktrees"][0]["parts"] = {"cargo-target": 12.0, "node_modules": 9.0,
+                                                             ".codegraph": 3.0, "target": 1.0}
+        _, els = self.render(snap)
+        row = self.row_with(els, self.panel(els, "disk"), "target 1.0G")
+        self.assertTrue("wrap" in classes(row) or "target 1.0G" in (row["attrs"].get("title") or ""), row["markup"])
+
+    def test_lanes_pips_round_half_to_even(self):
+        # 1 of 4 lanes in the team box's 10 cells is 2.5 cells; render._pips rounds half to even: 2 cells, 20%.
+        snap = snapshot()
+        snap["teams"][0].update(lanes_running=1, cap=4)
+        _, els = self.render(snap)
+        self.assertIn('<span class="pips" style="--cells:10"><i class="bg-blue" style="width:20.00%">',
+                      self.panel(els, "team:alpha")["markup"])
 
 
 @integration_only

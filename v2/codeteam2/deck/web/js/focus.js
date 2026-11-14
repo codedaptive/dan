@@ -40,7 +40,7 @@ export function focus(s, t, now, expanded, motion) {
   const flagged = flags(s);
   const flagLine = h.span("flags", "dim") + " "
     + (flagged.length ? flagged.map(([text, words]) => h.span(text, words)).join(" ") : h.span("none", "dim"));
-  const body = [effort(s, t), context(s), cost(s)].map((r) => h.row(r)).join("") + focusLines(s, expanded) + h.row(flagLine);
+  const body = [effort(s, t), context(s), cost(s)].map((r) => h.row(r)).join("") + focusLines(s, expanded) + h.row(flagLine, "wrap");
   const pulse = motion && word === "working" ? "pulse" : "";
   const right = `<span class="${h.cls(colour)} ${pulse}">${h.esc(`${glyph} ${word}`)}</span>` + h.span(` ${age}`, "dim");
   const title = h.cut(`${fmt.model(s)} · ${s.name || s.key || "?"}`, "coral bold");

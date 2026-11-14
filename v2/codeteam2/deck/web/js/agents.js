@@ -51,5 +51,5 @@ export function agents(vis, now, cursor, all, expanded, motion) {
       + `${last === null ? "?" : fmt.dur(now - last)} ago`, "dim"), "detail") : "";
     return agentRow(s, a, i + 1, t0, now, all, motion) + more;
   });
-  return `<section class="agents">${h.row(head + '<span class="c-faint push">⏎ expand</span>', "ahead")}${rows.join("")}</section>`;
+  return `<section class="agents" data-panel="agents">${h.row(head + '<span class="c-faint push">⏎ expand</span>', "ahead")}${rows.join("")}</section>`;
 }

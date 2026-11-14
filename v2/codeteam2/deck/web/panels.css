@@ -14,6 +14,8 @@
 .row { height: var(--row); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex;
   align-items: center; gap: 0 4px; min-width: 0; }
 .row > * { flex: none; }
+.row.wrap { height: auto; min-height: var(--row); flex-wrap: wrap; white-space: normal; }
+.row.wrap > * { white-space: nowrap; }
 .num, .bar + span, .row .c-dim, .srow, .job, .mrow, .alert, .counts { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .srow .name, .alert .tname, .halted .tname, .disk .tname { font-family: var(--sans); }
 .cut { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }

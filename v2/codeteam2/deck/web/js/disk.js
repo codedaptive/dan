@@ -17,7 +17,7 @@ function worktree(w) {
   const colour = output > BUILD_RED_GB ? "salmon" : "dim";
   const present = BUILD_PARTS.filter((p) => p in parts).sort((a, b) => (fmt.num(parts[b]) || 0) - (fmt.num(parts[a]) || 0));
   return h.row(h.span(`${fmt.tail(w.path, PATH_CAP)} ${fmt.gb(w.size_gb)}`, colour) + " "
-    + present.map((p) => h.span(`${p} ${fmt.gb(parts[p])}`, colour)).join(" "), "wtrow");
+    + present.map((p) => h.span(`${p} ${fmt.gb(parts[p])}`, colour)).join(" "), "wtrow wrap");
 }
 
 function team(t, largest) {

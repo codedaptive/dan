@@ -13,9 +13,13 @@ const span = (text, words) => `<span class="${cls(words)}">${esc(text)}</span>`;
 // A cell that may be cut by its column: an ellipsis in CSS, and the full text on hover.
 const cut = (text, words, extra = "") => `<span class="cut ${cls(words)} ${extra}" title="${esc(text)}">${esc(text)}</span>`;
 
-// A row; with title, its full text shows on hover where the row is cut.
+// The text of escaped markup, still escaped, for a title attribute: tags dropped, whitespace collapsed.
+const textOf = (markup) => markup.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+
+// A row: one line, cut at its end, with its full text on hover (title, else the row's own text). A "wrap" row
+// instead flows its parts onto more lines, as render._wrap does for mail, flags and worktree rows.
 const row = (inner, extra = "", title = null) =>
-  `<div class="row ${extra}"${title === null ? "" : ` title="${esc(title)}"`}>${inner}</div>`;
+  `<div class="row ${extra}" title="${title === null ? textOf(inner) : esc(title)}">${inner}</div>`;
 
 const percent = (value, maximum) => Math.max(0, Math.min(100, (value / maximum) * 100));
 
@@ -27,17 +31,25 @@ function bar(value, maximum, colour, size = "") {
   return `<span class="bar ${size}"><i class="bg-${colour}" style="width:${width.toFixed(2)}%"></i></span>`;
 }
 
-// Lanes pips: a count against its cap as cells, rounded as render._pips rounds them.
+// Python's round(): a value halfway between two integers goes to the even one.
+function roundHalfEven(x) {
+  const near = Math.round(x);
+  return Math.abs(x % 1) === 0.5 && near % 2 ? near - 1 : near;
+}
+
+// Lanes pips: a count against its cap as cells, rounded half to even as render._pips rounds them.
 function pips(value, maximum, cells, colour) {
   const v = typeof value === "number" && Number.isFinite(value) ? value : null;
   if (v === null || !(maximum > 0)) return span("?", "amber");
-  const on = v <= 0 ? 0 : Math.max(1, Math.min(cells, Math.round((v / maximum) * cells)));
+  const on = v <= 0 ? 0 : Math.max(1, Math.min(cells, roundHalfEven((v / maximum) * cells)));
   return `<span class="pips" style="--cells:${cells}"><i class="bg-${colour}" style="width:${((on / cells) * 100).toFixed(2)}%"></i></span>`;
 }
 
-// A box: title and right caption in its top edge (both markup), body rows below. kind is the border's colour word.
-function box(title, right, body, kind = "edge", extra = "") {
-  return `<section class="box k-${kind} ${extra}"><header><span class="title">${title}</span>`
+// A box: title and right caption in its top edge (both markup), body rows below. kind is the border's colour word;
+// panel names the box in data-panel ("fleet", "team:alpha", ...).
+function box(title, right, body, kind, panel) {
+  const extra = panel.split(":")[0];
+  return `<section class="box k-${kind} ${extra}" data-panel="${esc(panel)}"><header><span class="title" title="${textOf(title)}">${title}</span>`
     + `<span class="right">${right || ""}</span></header><div class="body">${body}</div></section>`;
 }
 

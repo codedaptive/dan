@@ -4,8 +4,9 @@ import { fmt } from "./fmt.js";
 import { h } from "./h.js";
 import { spark } from "./spark.js";
 
-// The turns trace keeps the newest this many turns: the focus box's body width in the terminal's cells.
-const TURNS_SHOWN = 46;
+// The turns trace keeps the newest 43 turns, as render._turns does in the focus box's 49-cell body less `turns `
+// (render._turns gives way further to a turns-left tail; the page keeps 43 either way).
+const TURNS_SHOWN = 43;
 
 function cache(s) {
   const c = s.cache || {};
@@ -57,6 +58,6 @@ function detail(s) {
 }
 
 export function focusLines(s, expanded) {
-  const lines = [cache(s), tools(s), turns(s), mail(s)].map((r) => h.row(r)).join("");
+  const lines = [cache(s), tools(s), turns(s)].map((r) => h.row(r)).join("") + h.row(mail(s), "wrap");
   return lines + (expanded ? detail(s) : "");
 }

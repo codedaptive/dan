@@ -18,5 +18,5 @@ export function header(snap, teams, alerts, teamFilter) {
     + (errors ? h.dot() + h.span(`${errors} source errors`, "salmon") : "");
   const legend = ROLES.map(([role, colour]) => `<span class="key"><i class="chip bg-${colour}"></i>${h.span(role, colour)}</span>`)
     .concat(STATES.map(([glyph, word, colour]) => `<span class="key">${h.span(glyph, colour)} ${h.span(word, "dim")}</span>`));
-  return `<header class="top"><div class="counts">${counts}</div><div class="legend">${legend.join("")}</div></header>`;
+  return `<header class="top"><div class="counts" data-panel="header">${counts}</div><div class="legend" data-panel="legend">${legend.join("")}</div></header>`;
 }
