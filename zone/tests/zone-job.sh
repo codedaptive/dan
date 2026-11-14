@@ -333,6 +333,8 @@ validation_only() {  # validation_only WHAT: outside the validation group, write
   return 1
 }
 
+# launch adds "<number>:<pid>" for each case to $cases, for the bounded wait on all of them.
+cases=""
 launch() {  # $1 the check's number, $2 its function: a repo (a copy of the template) and a queue of its own, and a runner where it needs one
   (
     cn=$1; c="$tmp/c$1"; R="$c/team-x/repo"; Q="$c/run/queue"; BQ="$c/buildq"; ZX=""
@@ -340,6 +342,7 @@ launch() {  # $1 the check's number, $2 its function: a repo (a copy of the temp
     "$2"
     kill $(cat "$c/pids" 2>/dev/null) 2>/dev/null
   ) &
+  cases="$cases $1:$!"
 }
 
 case_01() {
@@ -784,6 +787,25 @@ mkdir -p "$tmp/template/pkg" && echo a > "$tmp/template/pkg/a.txt" && echo r > "
   && git -C "$tmp/template" -c user.email=t@t -c user.name=t -c maintenance.auto=false -c gc.auto=0 commit -qm init
 stage="checks running"
 for n in $NUMS; do launch "$n" "case_$n"; done
+# The cases run side by side, so the longest one sets the bound: case 22, start_runner's 120 s wait_file then ztg's
+# 600 s guard, 720 s. Twice that, 1440 s, ends only a case that hangs: each case still running then gets a FAIL line
+# in its result, and is killed (its children first) and reaped.
+end=$((SECONDS + 1440))
+# case_alive PID: PID is a live child of this shell: ps names this shell as its parent and it is not a zombie, so a
+# pid the system has reused for another process never counts. $$ is the top shell's pid, the parent of every case.
+case_alive() {
+  local ppid st
+  read -r ppid st <<< "$(/bin/ps -o ppid=,stat= -p "$1" 2>/dev/null)"
+  [ "$ppid" = "$$" ] && [ "${st#Z}" = "$st" ]
+}
+running() { local e; for e in $cases; do case_alive "${e#*:}" && return 0; done; return 1; }
+while running && [ "$SECONDS" -lt "$end" ]; do sleep 0.2; done
+for e in $cases; do
+  case_alive "${e#*:}" || continue
+  echo "FAIL ${e%%:*} the case was still running after 1440 s, the bound on all cases; killed" >> "$res/${e%%:*}"
+  pkill -P "${e#*:}" 2>/dev/null
+  kill "${e#*:}" 2>/dev/null
+done
 wait
 
 stage="collecting results"

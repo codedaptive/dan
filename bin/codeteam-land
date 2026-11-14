@@ -22,8 +22,9 @@ admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, wh
                                              pass, remove its joined request folders
   codeteam-land MANIFEST squash ZONE [--fixes ID ...] [-m MESSAGE]   [land] v55: squash the zone onto base, or
                                              fold new work into its squash still out (exit 2: conflicted; 3: folders
-                                             open, join them first); --fixes: the open findings it fixes, closed when
-                                             it publishes (exit 1: not an open finding)
+                                             open, join them first); -m names the first squash, or on a rework
+                                             replaces its description; --fixes: the open findings it fixes, closed
+                                             when it publishes (exit 1: not an open finding)
   codeteam-land MANIFEST show CHANGE [--since-approval]   [land] v55: the change's diff, or only what changed
                                              since Kong's last review (approved or sent back)
   codeteam-land MANIFEST approve CHANGE [COMMIT] [land] v55: record the approval of CHANGE at COMMIT; without
@@ -2902,6 +2903,8 @@ def guard_ledger(team: Team) -> str | None:
 
 
 def review_entry_notice(team: Team, wo: str) -> str:
+    if team.lab:
+        return "a lab has no promotion, so no document stamp uses a changelog line: write none (D468)"
     ledger = guard_ledger(team)
     if not ledger:
         return "no guard ledger found"
@@ -3045,7 +3048,8 @@ def feature_layer_changes(team: Team, feature: str, ref: str, found: list[dict])
 
 def landing_conflict(team: Team, p: Path, recs: list[dict], files: list[str], conflicting_wo: str,
                      landed_wos: list[str]) -> int:
-    """Keep the trees and send the set back; resolution waits for proven integration."""
+    """Keep the trees and send the set back; resolution waits for proven integration, except in a lab, where the
+    conflicting work is already on the base and the lead merges it at once (a lab never promotes; D468)."""
     p.unlink()
     for rec in recs:
         rec.pop("queued", None)
@@ -3054,8 +3058,11 @@ def landing_conflict(team: Team, p: Path, recs: list[dict], files: list[str], co
         if rec["wo"] == conflicting_wo:
             bounce.write_text("\n".join(files) + "\n")
             text = (f"{rec['wo']} did not land: conflict in {', '.join(files)} with landed work orders "
-                    f"{', '.join(landed_wos) or '(none recorded)'}. Do not merge landing: wait until those are promoted, "
-                    "then merge integration, resolve in the same work order tree and run land again.")
+                    f"{', '.join(landed_wos) or '(none recorded)'}. "
+                    + (f"They are on {team.integration} already: merge {team.integration} now (wo-pull {rec['wo']}), "
+                       "resolve in the same work order tree and run land again." if team.lab else
+                       "Do not merge landing: wait until those are promoted, "
+                       "then merge integration, resolve in the same work order tree and run land again."))
         else:
             text = (f"{rec['wo']} did not land: the set was sent back because {conflicting_wo} conflicted. "
                     f"Once {conflicting_wo} is resolved, run land again with the set.")
@@ -3339,7 +3346,8 @@ def missing_file_refs(lines, tracked, names, removed=()):
     return broken
 
 
-FILE_REF = re.compile(r"(?<![\w/.-])((?:[\w.-]+/)*[\w.-]+\.(?:swift|rs|py|ts|js|md|toml|json|ya?ml|sh|c|h|m|mm|sql))(?![\w-])(?::\d+(?:-\d+)?)?")
+FILE_REF = re.compile(r"(?<![\w/.+-])((?:[\w.+-]+/)*[\w.+-]+\.(?:swift|rs|py|ts|js|md|toml|json|ya?ml|sh|c|h|m|mm|sql))(?![\w-])(?::\d+(?:-\d+)?)?")
+# A plus sign is part of a name: Type+Extension.swift is the house name for an extension file (Orc-Moot #4292, D469).
 # (?![\w-]) after the extension: `AuditGate.contentID` is not a file AuditGate.c, nor `Substrate.mutate` Substrate.m,
 # nor `[package.metadata.moot-test]` package.metadata.m (moot #12584: every zone documenting Swift API was told so).
 LEVELS = ("patch", "minor", "major")
@@ -3473,10 +3481,11 @@ def take_changelog_section(text):
 def tell_dependents(team, rec, landed, docs):
     """After a landing that changed a zone's SPEC or INTERFACE: every zone that depends on it and has no open work
     order (those are told when integration moves at promotion) gets one line in its ledger's reports/dependency-changes.md.
+    A lab never promotes, so there every dependent zone gets the line, open work order or not (D468).
     No message; nothing is woken (Bob, 2026-11-09). Its coordinator reads the file at start-up and empties it."""
     if not docs:
         return
-    open_zones = {rec.get("zone") for _, rec in open_records(team)}
+    open_zones = set() if team.lab else {rec.get("zone") for _, rec in open_records(team)}
     summary = (out(team.repo, "log", "--no-merges", "--format=%s", f"{landed}^..{rec['tip']}").splitlines() or [""])[-1] \
         if rec.get("tip") else ""
     for z in rec.get("reach", []):
@@ -6165,7 +6174,9 @@ def main(argv):
     p = sp.add_parser("zit"); p.add_argument("zone")
     p = sp.add_parser("squash"); p.add_argument("zone")
     p.add_argument("--fixes", action="append", dest="fixes", metavar="ID", help="an open finding this squash fixes")
-    p.add_argument("-m", "--message", dest="message", default=None, help="default: squash zone/<zone>")
+    p.add_argument("-m", "--message", dest="message", default=None,
+                   help="names the first squash (default: squash zone/<zone>); on a rework, replaces the squash's "
+                        "description (omitted: kept)")
     p = sp.add_parser("show"); p.add_argument("change"); p.add_argument("--since-approval", action="store_true")
     p = sp.add_parser("approve"); p.add_argument("change"); p.add_argument("commit", nargs="?")
     p = sp.add_parser("send-back"); p.add_argument("change"); p.add_argument("commit")
