@@ -215,7 +215,11 @@ unit-only run and the records per group. Not built: anything that runs the other
   that has something in the tree, except a document (`docs_only_suffixes`), which runs nothing, and a `Cargo.lock`,
   which runs the zones holding the crates it changes when the landing knows its base (D486). `[land] reach = "chain"`
   restores the old rule (every path dependency followed through). zone-tool's record staleness still uses the full
-  chain. Tests: `tests/integration/land-reach-direct.py`, `tests/integration/land-reach-lock.py`.
+  chain. A changed test file reaches only the zone that owns it. A reached zone runs only its test roots whose scope
+  holds a changed file, with a two-port kit's `rust/` crate a root of its own, and the repo integration folder runs
+  only the scripts that name a changed file. `[land] rit_selector` switches a team to the changed zone's ZIT group
+  plus its callers' RITs (D491). Tests: `tests/integration/land-reach-direct.py`,
+  `tests/integration/land-reach-lock.py`, `tests/integration/land-reach-narrow.py`.
 - **Contract files** (v5 §4): `[land.contracts]` maps a repo-relative path or glob to the zones that consume it
   (`"<path or glob>" = ["<zone>", ...]`). A changed file equal to a key, or matching it by `fnmatch` (where `*` also
   crosses `/`), adds those zones to the reach, whatever the path reach finds. A consumer that is not one of the team's
@@ -399,7 +403,7 @@ A new team starts on v5 (`docs/new-team.md` §10a): no migrate.
 
 `[land]`: `enabled`, `integration`, `check`, `gates`, `test`, `prepare`, `prepare_key`, `batch_max`, `poll_s`,
 `review_timeout_min`, `idle_hours`, `interface`, `interface_timeout_s`, `codegraph`, `seed_index`,
-`docs_only_suffixes`, `step_timeout_s`, `tests_timeout_s`, `skip_tests` (globs of folders, §4), `reach` (`direct`, or `chain`: §5), `allow_committers`, `guard_base`, `guard_ledger`, `revert_pattern`, `kong`, `orchestrator`,
+`docs_only_suffixes`, `step_timeout_s`, `tests_timeout_s`, `skip_tests` (globs of folders, §4), `reach` (`direct`, or `chain`: §5), `test_globs`, `rit_test`, `rit_selector` (§5), `allow_committers`, `guard_base`, `guard_ledger`, `revert_pattern`, `kong`, `orchestrator`,
 `notify`, `bob_notify`.
 `[land.docs]`: `enabled`, `after`.  `[land.validate]` / `[land.alphallm]`: `local`, `host`, `path`, `suite`,
 `toolchain`, `keep`, `slow_ms`, `remote_env`, `timeout_s`.  `[land.contracts]`: `"<path or glob>" = ["<zone>", ...]`

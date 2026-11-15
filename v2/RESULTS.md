@@ -824,3 +824,38 @@ Why it matters: the D489 prune keeps an old cargo copy whose atime is under a da
 
 Reads update atime on this volume, so the prune's atime test sees use. Record:
 `team-codeteam/design/Orc-Codeteam/scratchpad/maint-d489-logs/atime-measure.log`.
+
+## D491 Stage 2 reach (b): before and after (2026-11-14)
+
+Method: `team-codeteam/design/Orc-Codeteam/scratchpad/d491-measure/measure.py <team> <n> <clone>`, output in
+`tables.md`, `tessera.out` and `moot.out` beside it. Old code is 835e0fb (which already has D486), new code is 2413e6a.
+Each team's last landed work orders are read from `land/wo/*.landed.json`, and a read-only shared clone is checked out
+at each work order's tip. Steps are the own zone's unit steps plus the reached zones' integration steps. "ran s" is
+the sum of `step_run_seconds` over each landed record's Stage 2 test rows; "no longer run" counts the rows whose step
+the new code does not run. Tessera's "ran" includes its lockf wait.
+
+Tessera:
+
+| work order | files | zones old | steps old | zones new | steps new | test rows recorded | ran s recorded | ran s no longer run |
+|---|---|---|---|---|---|---|---|---|
+| lock-graph-is-test-code+set | 11 | 7 | 55 | 7 | 54 | 55 | 1000 | 10 |
+| lock-tool-status-fork-lines+set | 18 | 5 | 45 | 1 | 5 | 55 | 974 | 909 |
+| agent-aed2e7d934920b196 | 110 | 5 | 37 | 5 | 10 | 40 | 691 | 379 |
+| agent-aec799ec330415628 | 136 | 6 | 52 | 6 | 26 | 52 | 120753 | 83985 |
+| agent-acbaf176ecd6cf545 | 106 | 5 | 37 | 5 | 10 | 37 | 55011 | 41301 |
+| resolve-csproj-rit | 286 | 7 | 44 | 7 | 25 | 44 | 80121 | 17664 |
+| agent-a22316360dcd41823 | 8 | 6 | 36 | 6 | 30 | 36 | 20437 | 3101 |
+| agent-ac10a7703fc5d68d5 | 16 | 1 | 18 | 1 | 2 | 18 | 2416 | 2128 |
+
+Moot:
+
+| work order | files | zones old | steps old | zones new | steps new | test rows recorded | ran s recorded | ran s no longer run |
+|---|---|---|---|---|---|---|---|---|
+| agent-a824677230125f52e | 36 | 12 | 12 | 12 | 19 | 12 | 1187 | 131 |
+| gate1-retarget-orc-lines | 2 | 4 | 3 | 4 | 2 | 3 | 74 | 65 |
+| agent-a9358774e0b3904d9 | 10 | 10 | 10 | 10 | 9 | 10 | 946 | 98 |
+| vaultkit-spec-s1-clock+set | 14 | 12 | 14 | 12 | 13 | 14 | 1459 | 138 |
+| agent-afa0fcce8707081b9 | 7 | 41 | 40 | 41 | 72 | 40 | 2272 | 0 |
+| agent-a7e16a8e57ebda27b | 8 | 4 | 4 | 4 | 6 | 3 | 80 | 0 |
+| agent-aee246dbef94ef2dc | 3 | 7 | 7 | 7 | 6 | 7 | 617 | 76 |
+| mgr-spec-dashboard-parts+set | 34 | 5 | 5 | 5 | 6 | 5 | 269 | 125 |

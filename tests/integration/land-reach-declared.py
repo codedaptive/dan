@@ -51,7 +51,7 @@ r = cl.reach(tm, str(T), ["bin/codeteam-land"])
 t("an owned file: its lane, the lane that names it, and the lane that declares nothing; not loop (calls runtime)",
   r == ["legacy", "pipeline", "runtime"], r)
 r = cl.reach(tm, str(T), ["tests/unit/land-a.py"])
-t("a file an owned glob matches reaches as the owned file does", r == ["legacy", "pipeline", "runtime"], r)
+t("a test file an owned glob matches reaches only its owner", r == ["pipeline"], r)
 r = cl.reach(tm, str(T), ["v2/loop.py"])
 t("a lane's own folder: that lane and the lane that declares nothing", r == ["legacy", "loop"], r)
 r = cl.reach(tm, str(T), ["README.md"])
