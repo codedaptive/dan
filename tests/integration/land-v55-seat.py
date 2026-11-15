@@ -212,7 +212,7 @@ def test_zit_runs_zone_steps_and_removes_only_on_pass(seat, capsys, monkeypatch,
     request(seat, name="unjoined")
     steps = [("integration", "fake test")]
     monkeypatch.setattr(cl, "zone_tests", lambda team, tree, zone, cls, group: steps if (team, tree, zone, cls, group) == (seat.team, folder, "app", "post", "integration") else pytest.fail("wrong zone test arguments"))
-    monkeypatch.setattr(cl, "run_steps", lambda tree, actual, env: (ok, ["integration result"]) if tree == folder and actual == steps and env == cl.team_env(seat.team, "integration") else pytest.fail("wrong run arguments"))
+    monkeypatch.setattr(cl, "run_steps", lambda tree, actual, env, **kwargs: (ok, ["integration result"]) if tree == folder and actual == steps and env == cl.team_env(seat.team, "integration") else pytest.fail("wrong run arguments"))
     assert invoke(cl.cmd_zit, seat.team, {"zone": "app"}) == (0 if ok else 3)
     output = "integration result\n" + ("removed request folder w (rwt-w)\n" if ok else "") + f"zit app: {expected}\n"
     assert capsys.readouterr() == (output, "")
@@ -233,7 +233,7 @@ def test_zit_pass_keeps_dirty_joined_request(seat, capsys, monkeypatch):
     (Path(rec["tree"]) / "app" / "a.txt").write_text("changed\n")
     steps = [("integration", "fake test")]
     monkeypatch.setattr(cl, "zone_tests", lambda team, tree, zone, cls, group: steps if (team, tree, zone, cls, group) == (seat.team, folder, "app", "post", "integration") else pytest.fail("wrong zone test arguments"))
-    monkeypatch.setattr(cl, "run_steps", lambda tree, actual, env: (True, ["integration result"]) if tree == folder and actual == steps and env == cl.team_env(seat.team, "integration") else pytest.fail("wrong run arguments"))
+    monkeypatch.setattr(cl, "run_steps", lambda tree, actual, env, **kwargs: (True, ["integration result"]) if tree == folder and actual == steps and env == cl.team_env(seat.team, "integration") else pytest.fail("wrong run arguments"))
     assert invoke(cl.cmd_zit, seat.team, {"zone": "app"}) == 0
     assert capsys.readouterr() == (f"integration result\nkept w: uncommitted changes in {rec['tree']}\nzit app: PASS\n", "")
     assert seat.team.wo("w") == rec
