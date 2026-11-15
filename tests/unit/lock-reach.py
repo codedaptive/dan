@@ -185,6 +185,48 @@ checksum = "old"
     assert lock_changed_folders(old, new, {}) is None
 
 
+def test_version_less_entry_is_unknown():
+    assert lock_changed_folders('', '[[package]]\nname = "a"\n', {"a": "crates/a"}) is None
+
+
+def test_name_less_entry_is_unknown():
+    assert lock_changed_folders('', '[[package]]\nversion = "1.0.0"\n', {"a": "crates/a"}) is None
+
+
+def test_package_not_a_list_of_tables_is_unknown():
+    assert lock_changed_folders('', 'package = ["a"]\n', {"a": "crates/a"}) is None
+
+
+def test_non_string_dependency_is_unknown():
+    new = '[[package]]\nname = "a"\nversion = "1.0.0"\ndependencies = [1]\n'
+    assert lock_changed_folders('', new, {"a": "crates/a"}) is None
+
+
+def test_same_name_and_version_from_two_sources_stay_apart():
+    old = '''
+[[package]]
+name = "a"
+version = "0.1.0"
+dependencies = ["foo 1.0.0 (registry+https://example.invalid/index)"]
+[[package]]
+name = "c"
+version = "0.1.0"
+dependencies = ["foo 1.0.0 (git+https://example.invalid/foo)"]
+[[package]]
+name = "foo"
+version = "1.0.0"
+source = "registry+https://example.invalid/index"
+checksum = "registry"
+[[package]]
+name = "foo"
+version = "1.0.0"
+source = "git+https://example.invalid/foo"
+checksum = "old"
+'''
+    new = old.replace('checksum = "old"', 'checksum = "new"')
+    assert lock_changed_folders(old, new, {"a": "crates/a", "c": "crates/c"}) == ["crates/c"]
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_") and callable(fn):
