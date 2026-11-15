@@ -1,7 +1,7 @@
 // The focus box for the cursor's session (render._focus): model and name in the title, state and age in the
 // caption; effort, role and team; context with tokens and compactions; session and seat cost; then focusLines
 // and the flags. The detail is the newest tools then messages (up to 5 of each). In a narrow column it shows only
-// when expanded (Enter, or a click on the selected row), below the other rows. In a wide column the box is two
+// when expanded (Enter, or a click on the selected row), above the flags row. In a wide column the box is two
 // columns: those rows on the left, the detail on the right, cut to the left's row count so the box grows no taller;
 // expanded shows all of it.
 import { flags } from "./flags.js";

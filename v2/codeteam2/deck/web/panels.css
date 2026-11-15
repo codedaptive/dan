@@ -72,7 +72,7 @@
 .lane > i { position: absolute; top: 2px; height: 3px; border-radius: 2px; }
 
 /* A wide panel's two columns (focus, BUILDS): a fixed left track for the panel's own rows and the rest of the
-   width for its side list (focus's recent tools and mail, BUILDS' queued jobs). minmax(0, 1fr) and min-width 0 let
+   width for its side list (focus's recent tools and messages, BUILDS' queued jobs). minmax(0, 1fr) and min-width 0 let
    a column shrink below its rows' text, which then cuts with an ellipsis instead of widening the box; align-items
    start keeps the shorter column's rows at the top. Wide detail rows sit flush in their own column, so they drop
    the 14px indent the narrow expanded rows keep. */
