@@ -3,6 +3,7 @@
 A throwaway tree of path-dependent packages."""
 import importlib.machinery
 import importlib.util
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -47,5 +48,9 @@ t("a file in no zone reaches every zone with something in the tree", r == ["A", 
 team.cfg["reach"] = "chain"
 r = cl.reach(team, str(T), ["libs/X/Sources/a.swift"])
 t('reach = "chain" follows through again: A too', r == ["A", "B", "R", "X"], r)
-print(f"\n{'all passed' if not fails else f'{fails} failed'}  ({W})")
+if fails:
+    print(f"\n{fails} failed  ({W} kept for a look)")
+else:
+    shutil.rmtree(W, ignore_errors=True)
+    print("\nall passed")
 sys.exit(1 if fails else 0)
