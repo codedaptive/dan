@@ -38,8 +38,8 @@ them: S-32 items 2-3 send real-file tests of the landing commands to her, and te
 ## What follows
 - **No rule change.** Rule 11 (R-37) already says what each step should run. Items 2-4 are the landing tool's
   (production's, process). They went to the creator with #2377 and are team codeteam's to build.
-- **Nagatha's 300 s budget for tests/integration** (integration-budget-2161) is exceeded in elapsed time (queuing
-  included) on every recheck since 14:25. In run time it was at 299 and 282 s, and this work order took it to 346 s. Her queued work adds more real tests (zit-real-tests, run-sh-rits). Zone's move list
+- **Nagatha's 300 s budget for tests/integration** (integration-budget-2161) was exceeded in elapsed time (queuing
+  included) on three of the four rechecks above: 17:00, 17:06 and 17:29 (rows 99-101; 14:25 was 284.3 s). In run time it was at 299 and 282 s, and this work order took it to 346 s. Her queued work adds more real tests (zit-real-tests, run-sh-rits). Zone's move list
   (workcrews/zone/ledger/reports/land-tests-nagatha-move-list.md:4) moves 12 files (10 rows, the last a trio), about 52 ZITs, from tests/unit
   into tests/integration. That grows this step by about as much as it shrinks the unit step. Two things can shrink
   tests/integration (designer's review, slow3-review.md): the runner selecting only the RITs of the interface a
