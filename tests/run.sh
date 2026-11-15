@@ -925,6 +925,7 @@ $CT patrol "$BA_DIR/v55.toml" --dry-run > "$BA_DIR/patrol.out" 2>&1; BA_RC=$?
 check "backup audit behind patrol: succeeds with nothing to act on" "[ $BA_RC = 0 ] && grep -Fxq 'nothing to act on' '$BA_DIR/patrol.out'"
 check "backup audit behind patrol: no BRANCHES or skipped audit" "! grep -Fq 'BRANCHES' '$BA_DIR/patrol.out' && ! grep -Fq 'skipped' '$BA_DIR/patrol.out'"
 
+# Backup is "original"; the local tip is its amended rewrite, so the backup is no ancestor of it.
 git -C "$BA_REPO" update-ref refs/heads/zone/x "$BA_BASE"
 git -C "$BA_REPO" checkout -q zone/x
 echo original > "$BA_REPO/file"
@@ -937,6 +938,7 @@ check "backup audit not ancestor: exit 1" "[ $BA_RC = 1 ]"
 check "backup audit not ancestor: differs and branch" "grep -Fxq 'allowed but GitHub differs (or lacks it): 1' '$BA_DIR/diverged.out' && grep -Fxq '  zone/x' '$BA_DIR/diverged.out'"
 check "backup audit not ancestor: no behind heading" "! grep -Fq 'backup behind' '$BA_DIR/diverged.out'"
 
+# The backup holds a commit that only a second clone has: $BA_REPO lacks the object, so merge-base cannot show an ancestor.
 git -C "$BA_REPO" update-ref refs/heads/zone/x "$BA_BASE"
 git clone -q "$BA_ORIGIN" "$BA_DIR/other"
 echo remote > "$BA_DIR/other/file"
@@ -953,6 +955,7 @@ check "backup audit missing: exit 1" "[ $BA_RC = 1 ]"
 check "backup audit missing: differs and branch" "grep -Fxq 'allowed but GitHub differs (or lacks it): 1' '$BA_DIR/missing.out' && grep -Fxq '  zone/x' '$BA_DIR/missing.out'"
 check "backup audit missing: no behind heading" "! grep -Fq 'backup behind' '$BA_DIR/missing.out'"
 
+# Without [land] v55, zone/<lane> is not a kept name, so the local zone/x is a leftover.
 $CT branch-audit "$BA_DIR/v54.toml" > "$BA_DIR/v54.out" 2>&1; BA_RC=$?
 check "backup audit v5.4: exit 1" "[ $BA_RC = 1 ]"
 check "backup audit v5.4: local branch not allowed" "grep -Fxq 'here, not allowed: 1' '$BA_DIR/v54.out' && grep -Fxq '  zone/x' '$BA_DIR/v54.out'"
