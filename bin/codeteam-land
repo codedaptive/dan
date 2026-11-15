@@ -65,14 +65,19 @@ from codeteam_merged_base import merged_base
 from codeteam_slow_drop import drop_slow
 
 # Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
-os.environ["PATH"] = ":".join(dict.fromkeys([str(Path.home() / ".cargo" / "bin"), "/opt/homebrew/bin",
+# codeteam's own bin comes first so cargo, swift and xcodebuild in the gate's jobs go through the slot wrappers
+# (bin/cargo -> codeteam-slot, whose cargo_target() sends a CODETEAM_CARGO_TARGET=1 team's Rust into
+# <tree>/cargo-target), not rustup's cargo into <tree>/target (creator #4371, D488).
+os.environ["PATH"] = ":".join(dict.fromkeys([str(HERE), str(HERE.parent / "v2" / "bin"),
+                                             str(Path.home() / ".cargo" / "bin"), "/opt/homebrew/bin",
                                              *os.environ.get("PATH", "/usr/bin:/bin").split(":"), "/usr/bin", "/bin"]))
 TRAILER = "Landed-By: codeteam land-one"
 MADE_BY = "Made-By: codeteam-land"
 LAND_TOOL_ENV = "CODETEAM_LAND_TOOL"
 # Build output a new work order tree is warm-cloned with: only folders lanes build into (zone.mk's WARM_DIRS is
-# cargo-target). Never `target`: land/itest's target/ is the landing tool's own cargo output, lanes build into
-# cargo-target/, and each clone pinned a 30 GB generation of it (tessera #3905, 2026-11-12: the disk filled).
+# cargo-target). Never `target`: lanes and, for a CODETEAM_CARGO_TARGET=1 team, the landing tool's own builds
+# (D488) go to cargo-target/; a clone's target/ is other cargo output, and each clone pinned a 30 GB generation of
+# land/itest's (tessera #3905, 2026-11-12: the disk filled).
 WARM_DIRS = ("cargo-target", ".build", "node_modules")
 BUILD_OUTPUT_DIRS = ("cargo-target", "target", ".build", "node_modules")
 CONFLICT, GATE, REFUSED = 2, 3, 5
@@ -5983,7 +5988,7 @@ def service_plist(team: Team, label: str, subcommand: str, log: Path) -> str:
     <string>{sys.executable}</string><string>{Path(__file__).resolve()}</string>
     <string>{team.manifest}</string><string>{subcommand}</string></array>
   <key>EnvironmentVariables</key><dict>
-    <key>PATH</key><string>{Path.home() / '.cargo' / 'bin'}:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>PATH</key><string>{HERE}:{HERE.parent / 'v2' / 'bin'}:{Path.home() / '.cargo' / 'bin'}:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>
   <key>KeepAlive</key><true/>
   <key>RunAtLoad</key><true/>
