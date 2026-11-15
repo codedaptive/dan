@@ -14,8 +14,9 @@ from pathlib import Path
 
 from codeteam_order_trees import order_trees
 
-# Entries listed per folder when finding a target's newest write: a deps folder holds thousands, and a build writing
-# anywhere below touches the folders this reaches, so the first ones listed are enough.
+# Entries listed per folder when finding a target's newest write (a deps folder holds thousands). The check reads only
+# target/'s top two levels, LIST_CAP entries per folder: a write deeper down is seen only when it changes an entry at
+# those levels (adding or removing a file updates its folder's mtime).
 LIST_CAP = 200
 
 
@@ -71,7 +72,10 @@ def sweep_stale_targets(manifests, q, queued_trees, runs_from, have_gb, now=None
     """For each opted-in team, moves every stale tree/target (_stale) among its work order trees (order_trees) to the
     root's .trash, then empties each .trash that received one in the background. A team whose runners run another
     checkout's tool (runs_from) has its builds read from that checkout's queue too. Prints and returns one line per
-    folder removed."""
+    folder removed. When q is not a folder it removes nothing and reads no manifest: with no queue to read it cannot
+    tell a tree with a build queued or running from an idle one."""
+    if not Path(q).is_dir():
+        return []
     now = time.time() if now is None else now
     stamp = time.localtime(now)
     done, emptied = [], set()

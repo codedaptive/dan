@@ -45,6 +45,7 @@ class StaleTargetsTests(unittest.TestCase):
         self.manifest = self.base / "demo.toml"
         self.manifest.write_text(f'worktree_root = "{self.root}"\n[env]\nCODETEAM_CARGO_TARGET = "1"\n')
         self.queue = self.base / "queue"
+        self.queue.mkdir()
         self.queued = Mock(return_value=set())
         self.runs = Mock(return_value=None)
         self.popen = Mock()
@@ -75,6 +76,15 @@ class StaleTargetsTests(unittest.TestCase):
         self.assertEqual((self.cargo / "keep").read_text(), "cargo output")
         self.assertEqual((self.root / ".trash" / "20240101-000000-ticket-target" / "debug" / "deps" /
                           "artifact").read_text(), "old")
+
+    def test_missing_queue_folder_removes_nothing_and_reads_no_manifest(self):
+        self.queue = self.base / "no-queue"
+        self.assertEqual(self.sweep(), [])
+        self.assertTrue((self.target / "debug" / "deps" / "artifact").is_file())
+        self.assertFalse((self.root / ".trash").exists())
+        tree_module.order_trees.assert_not_called()
+        self.runs.assert_not_called()
+        self.popen.assert_not_called()
 
     def test_queued_tree_is_kept(self):
         self.queued.return_value = {os.path.realpath(self.tree)}
