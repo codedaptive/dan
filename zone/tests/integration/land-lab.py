@@ -1,6 +1,6 @@
 #!/opt/homebrew/bin/python3 -u
 """codeteam-land for a lab team (mode = "lab": base is its integration, checked out in the base checkout) with a
-local validate tier ([land.validate], no second machine): alpha-install creates the local clone, the hook refuses a
+local validate tier ([land.validate], no second machine): alpha-install creates the local clone and the hook refuses a
 direct move of base. Nothing outside a temp folder is touched."""
 import os
 import subprocess

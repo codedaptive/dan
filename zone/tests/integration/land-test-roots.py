@@ -1,7 +1,7 @@
 #!/opt/homebrew/bin/python3 -u
 """Stage 2's test roots below a plain owned folder (production D460, Q-tooling-roots (c), creator for Bob #4276):
 a whole-repo lane path or a folder already a root adds no root inside it. The case builds its tree of folders and
-package files in a temp folder, so the group is integration (S-27; rule 11)."""
+package files in a temp folder."""
 import importlib.machinery
 import importlib.util
 import os
