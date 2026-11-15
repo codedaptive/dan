@@ -1906,7 +1906,7 @@ class LoopTests(unittest.TestCase):
         state_change_seq still, and Claude Code writes the command and its output to the transcript at once. A
         typed record after the delivery is the command running: the message stays delivered, is not typed again,
         opens no no-turn episode and the session's next mail is prompted (Orc-Moot #4385, Orc-Codeteam-jj #4384:
-        the /mcp reconnect broadcast of 2026-11-14 held the mail of 60 sessions in five teams; DECISIONS 493)."""
+        the /mcp reconnect broadcast of 2026-11-14 held the mail of 58 sessions in five teams at 21:4x; DECISIONS 493)."""
         from codeteam2 import scheduler
         path = self.episode_transcript()
         clock = self.patch_clock()

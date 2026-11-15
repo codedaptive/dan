@@ -809,7 +809,8 @@ class Runtime:
         """True when the transcript's last relevant record says the session's own turn has ended.
         Records with no _record_state verdict are skipped, including compaction summaries. A background agent
         can keep herdr at working after the session's turn has ended, so transcript state can permit delivery.
-        When awaiting_turn, prompt_ran clears the flag if the transcript shows the delivered prompt was taken in.
+        When awaiting_turn, prompt_ran clears the flag if the transcript shows a prompt was taken in since the
+        delivery (the delivered one, or another typed into the pane).
         The return value depends only on transcript state. plan applies the awaiting_turn hold to deliveries.
         """
         p = self.transcript(rec)
@@ -820,12 +821,12 @@ class Runtime:
         return state == "ended"
 
     def prompt_ran(self, rec, p=None):
-        """Clear awaiting_turn when the transcript shows the delivered prompt was taken in: the last [codeteam]
-        prompt, last enqueue or last typed prompt (last_typed: a runtime command such as /compact, /mcp or the
-        resume line) with a nonzero epoch at least delivered_at minus two seconds. tick reads it for a session
-        herdr shows ready too: a slash command starts no turn, so herdr's status and state_change_seq stay as they
-        were and the transcript is the only sign it ran (Orc-Moot #4385: /mcp reconnect was typed three times
-        into each idle session and held its mail; DECISIONS 493)."""
+        """Clear awaiting_turn when the transcript shows a prompt was taken in since the delivery: the last
+        [codeteam] prompt, last enqueue or last typed prompt (last_typed: a runtime command such as /compact, /mcp
+        or the resume line, or anything else typed into the pane) with a nonzero epoch at least delivered_at minus
+        two seconds. tick reads it for a session herdr shows ready too: a slash command starts no turn, so herdr's
+        status and state_change_seq stay as they were and the transcript is the only sign it ran (Orc-Moot #4385:
+        /mcp reconnect was typed three times into each idle session and held its mail; DECISIONS 493)."""
         p = p or self.transcript(rec)
         if not p or not rec.get("awaiting_turn"):
             return
@@ -1173,7 +1174,8 @@ class Runtime:
                     if self.between_turns(k, rec, now):
                         between.add(k)
         # A ready session still awaiting its turn may have run a slash command, which starts none: its transcript
-        # says so before plan puts the prompt back (DECISIONS 493).
+        # says so before plan puts the prompt back (DECISIONS 493). Not gated by deliver_between_turns, which is
+        # about prompting working sessions; this only confirms a delivery already made.
         for k in sessions:
             rec = st.get(k, {})
             if status.get(k) in READY and rec.get("awaiting_turn"):
