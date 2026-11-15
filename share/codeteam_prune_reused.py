@@ -12,8 +12,8 @@ import time
 import tomllib
 from pathlib import Path
 
+from codeteam_newest_write import newest_write
 from codeteam_stale_copies import stale_copies
-from codeteam_stale_target import _newest_write
 
 # A day: a copy neither written nor read, or an incremental folder not written, that long belongs to no build in use.
 CUTOFF_S = 86400
@@ -49,7 +49,7 @@ def _victims(tree, cutoff):
     copies, folders = [], []
     for profile in (p for out in OUTPUTS if not (tree / out).is_symlink() for p in _real_dirs(tree / out)):
         copies += stale_copies(profile / "deps", cutoff)
-        folders += [f for f in _real_dirs(profile / "incremental") if _newest_write(f) <= cutoff]
+        folders += [f for f in _real_dirs(profile / "incremental") if newest_write(f) <= cutoff]
     return copies, folders
 
 
@@ -106,6 +106,32 @@ def _idle(tree, kind, guards):
             and tree.is_dir() and not tree.is_symlink())
 
 
+def _prune_team(m, q, queued_trees, runs_from, clones, held_by, now, dry_run):
+    """(one line per landing clone of m's team pruned, the team's root when its .trash got a folder, else None); no
+    lines when the manifest cannot be read or a queue it needs is missing (_guards)."""
+    try:
+        cfg = tomllib.loads(m.read_text())
+    except (OSError, ValueError):
+        return [], None
+    root = Path(os.path.expanduser(cfg.get("worktree_root") or f"~/devlop/team-{m.stem}"))
+    guards = _guards(m, q, queued_trees, runs_from, held_by)
+    if guards is None:
+        return [], None
+    lines, trashed_root = [], None
+    for kind, tree in sorted(clones(cfg, root).items()):
+        if not _idle(tree, kind, guards):
+            continue
+        files, copies, folders, freed, trashed = _prune_tree(tree, root / ".trash", now, dry_run)
+        trashed_root = root if trashed else trashed_root
+        if not files + folders:
+            continue
+        verb, tail = ("would prune", "bytes") if dry_run else ("pruned", "bytes freed")
+        line = f"{verb} {tree}: {files} files in {copies} old copies, {folders} incremental folders, {freed} {tail}"
+        print(f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(now))} {line}", flush=True)
+        lines.append(line)
+    return lines, trashed_root
+
+
 def prune_reused_trees(manifests, q, queued_trees, runs_from, clones, held_by, now=None, dry_run=False,
                        popen=subprocess.Popen) -> list[str]:
     """For each team, prunes old copies and incremental folders (_victims) in each landing clone (clones) that has no
@@ -116,31 +142,8 @@ def prune_reused_trees(manifests, q, queued_trees, runs_from, clones, held_by, n
     if not Path(q).is_dir():
         return []
     now = time.time() if now is None else now
-    stamp = time.localtime(now)
-    done, emptied = [], set()
-    for m in manifests:
-        try:
-            cfg = tomllib.loads(m.read_text())
-        except (OSError, ValueError):
-            continue
-        root = Path(os.path.expanduser(cfg.get("worktree_root") or f"~/devlop/team-{m.stem}"))
-        guards = _guards(m, q, queued_trees, runs_from, held_by)
-        if guards is None:
-            continue
-        for kind, tree in sorted(clones(cfg, root).items()):
-            if not _idle(tree, kind, guards):
-                continue
-            files, copies, folders, freed, trashed = _prune_tree(tree, root / ".trash", now, dry_run)
-            if trashed:
-                emptied.add(root)
-            if not files + folders:
-                continue
-            verb, tail = ("would prune", "bytes") if dry_run else ("pruned", "bytes freed")
-            line = (f"{verb} {tree}: {files} files in {copies} old copies, {folders} incremental folders, "
-                    f"{freed} {tail}")
-            print(f"{time.strftime('%Y-%m-%d %H:%M:%S', stamp)} {line}", flush=True)
-            done.append(line)
-    for root in sorted(emptied):
+    results = [_prune_team(m, q, queued_trees, runs_from, clones, held_by, now, dry_run) for m in manifests]
+    for root in sorted({root for _, root in results if root is not None}):
         popen(["sh", "-c", f"rm -rf {shlex.quote(str(root / '.trash'))}/*"], stdout=subprocess.DEVNULL,
               stderr=subprocess.DEVNULL, start_new_session=True)
-    return done
+    return [line for lines, _ in results for line in lines]

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for pruning idle reused landing trees."""
+"""Integration tests (with the real stale_copies and newest_write) for pruning idle reused landing trees."""
 
 import contextlib
 import io

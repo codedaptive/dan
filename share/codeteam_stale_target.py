@@ -4,7 +4,6 @@ A team with CODETEAM_CARGO_TARGET=1 builds each work order tree into <tree>/carg
 wrapper, so nothing should build into <tree>/target. One found beside cargo-target is cold output from a build that
 skipped the wrapper (landing builds did), and it is removed at any free space, not only below the disk floor.
 """
-import itertools
 import os
 import shlex
 import subprocess
@@ -12,36 +11,8 @@ import time
 import tomllib
 from pathlib import Path
 
+from codeteam_newest_write import newest_write
 from codeteam_order_trees import order_trees
-
-# Entries listed per folder when finding a target's newest write (a deps folder holds thousands). The check reads only
-# target/'s top two levels, LIST_CAP entries per folder: a write deeper down is seen only when it changes an entry at
-# those levels (adding or removing a file updates its folder's mtime).
-LIST_CAP = 200
-
-
-def _listing(folder):
-    """Up to LIST_CAP entries of folder; none when it is not a real folder or cannot be listed."""
-    if not folder.is_dir() or folder.is_symlink():
-        return []
-    try:
-        return list(itertools.islice(folder.iterdir(), LIST_CAP))
-    except OSError:
-        return []
-
-
-def _newest_write(t):
-    """The newest lstat mtime of t, its entries and their entries (LIST_CAP listed per folder): a build running
-    outside the queue writes there."""
-    entries = _listing(t)
-    times = []
-    for p in [t, *entries, *(e for d in entries for e in _listing(d))]:
-        try:
-            times.append(p.lstat().st_mtime)
-        except OSError:
-            pass
-    return max(times)
-
 
 def _opted_in_root(m):
     """The worktree root of the team whose manifest is m when its [env] sets CODETEAM_CARGO_TARGET to 1, else None
@@ -62,7 +33,7 @@ def _stale(tree, busy, since):
     t = tree / "target"
     if not t.is_dir() or t.is_symlink() or not (tree / "cargo-target").is_dir():
         return None
-    if os.path.realpath(tree) in busy or _newest_write(t) > since:
+    if os.path.realpath(tree) in busy or newest_write(t) > since:
         return None
     return t
 

@@ -2243,9 +2243,9 @@ def team_env(team, group="unit"):
         # The landing tool's trees outlive a run: a bytecode cache one run writes, a later test that reads the tree
         # finds (Orc-Aimodel #4014, D367).
         env["PYTHONDONTWRITEBYTECODE"] = "1"
-    # Over a team's [env]: a landing builds once in a fresh or warm tree, so incremental data is overhead (about half
-    # of each cargo-target) and sccache cannot cache incremental compiles. Sessions get their env from their launch
-    # scripts, not here, so they keep the team's value.
+    # Over a team's [env]: a landing builds once in a fresh or warm tree, so incremental data is overhead (half or
+    # more of a cargo-target: tessera, 4.4 of 8.2 GB and 6.3 of 8.6 GB) and sccache cannot cache incremental compiles.
+    # Sessions get their env from their launch scripts, not here, so they keep the team's value.
     env["CARGO_INCREMENTAL"] = "0"
     if group:
         env["GROUP"] = env["CODETEAM_TEST_GROUP"] = group
