@@ -1,5 +1,5 @@
 #!/bin/bash
-# codeteam test suite. Runs entirely under scratchpad/tests in the repo this script lives in.
+# codeteam test suite. Runs entirely under scratchpad/tests and scratchpad/fake-zone in the repo this script lives in.
 export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
 CT="$(cd "$(dirname "$0")/.." && pwd)/bin/codeteam"
 T="$(cd "$(dirname "$0")/.." && pwd)/scratchpad/tests"
@@ -419,6 +419,153 @@ git -C $PLW worktree remove -f $PLW/.claude/worktrees/agent-v5s
 git -C $PLW branch -D worktree-agent-v5s
 rm -f $R/workcrews/AKit/.ledger.md $PLW/.ledger.md $R/workcrews/AKit/.ledger-closed $PLW/.ledger-closed
 
+# --- the fake zone side. Push-ups (CTF) run a copy of bin/codeteam in $FZ, so their TOOL_DIR is $FZ: lane_walls and
+#     zone-tool there are fakes this suite writes, and these cases test cli's own code. Zone's real lane_walls and zone-tool
+#     behind push-up are covered by tests/integration/test_push_up_zone_interfaces.py. The copy carries bin/land_v55/session/
+#     (loaded at import) and share/claude-hooks (zone-guard.py with zone_guard_absorb.py, for the walls table). $FZ is
+#     a physical path: push-up's TOOL_DIR is resolved, and the walls table compares it with the guard's CODETEAM_HOME.
+FZ="$(cd "$(dirname "$CT")/.." && pwd -P)/scratchpad/fake-zone"
+FZW=$FZ/share/claude-hooks
+CTF=$FZ/bin/codeteam
+rm -rf "$FZ"; mkdir -p "$FZ/bin/land_v55" "$FZW" "$FZ/tests"
+cp -p "$CT" "$CTF"
+cp -pR "$(dirname "$CT")/land_v55/session" "$FZ/bin/land_v55/session"
+for f in "$(dirname "$CT")/../share/claude-hooks/"*; do
+  [ -f "$f" ] && [ "${f##*/}" != lane_walls.py ] && cp -p "$f" "$FZW/"
+done
+# The fake lane_walls: the names and signatures bin/codeteam and zone-guard.py call. Every verdict comes from
+# walls-table.json beside it, a row per fact-set (lane, zone, owns, manifest; "*" matches any). Each load_walls appends
+# the facts it got to walls-calls.log. A fact-set, or a path of one, the table lacks goes to walls-miss.log and gets the
+# refusing answer (others alone has none: it gives []); no row answers a path it does not list. zone-guard.py fails open on any error, so
+# the suite asserts walls-miss.log is empty. The log is found by __file__: the guard's callers clear CODETEAM_*.
+cat > "$FZW/lane_walls.py" <<'EOS'
+import json
+from pathlib import Path
+
+ORCHESTRATOR = "orchestrator"
+OWNED_DOC_DIRS = ("docs/reference", "docs/_public/reference", "docs/internal/reference")
+HERE = Path(__file__).resolve().parent
+MISS = "fake-miss"   # the owner a miss is refused by
+
+
+def _log(name, rec):
+    with open(HERE / name, "a") as f:
+        f.write(json.dumps(rec) + "\n")
+
+
+class Walls:
+    """One table row's answers. On a fact-set miss (row None) every answer is the refusing one, but others() is []."""
+    def __init__(self, facts, row):
+        self.facts, self.row = facts, row
+        self.orchestrator_owns = tuple(row["orchestrator_owns"]) if row else (MISS,)
+
+    def _ask(self, query, rel, refusing):
+        answers = (self.row or {}).get(query, {})
+        if rel in answers:
+            return answers[rel]
+        _log("walls-miss.log", {"facts": self.facts, "query": query, "path": rel})
+        return refusing
+
+    def walled(self):
+        return self.row["walled"] if self.row else True
+
+    def others(self):
+        return [tuple(x) for x in self.row["others"]] if self.row else []
+
+    def in_area(self, rel):
+        return self._ask("area", rel, False)
+
+    def owns_doc(self, rel):
+        return self._ask("docs", rel, False)
+
+    def orchestrator_owned(self, rel):
+        return self._ask("orc", rel, True)
+
+
+def refused_by(rel, walls):
+    return walls._ask("refused", rel, MISS)
+
+
+def _fits(row, facts):
+    return all(row[k] in ("*", facts[k]) for k in ("lane", "zone", "owns", "manifest"))
+
+
+def load_walls(*, lane, zone, owns, team_json, codeteam_home, manifest=None):
+    facts = {"lane": lane, "zone": zone, "owns": list(owns), "team_json": str(team_json),
+             "codeteam_home": str(codeteam_home), "manifest": None if manifest is None else str(manifest)}
+    _log("walls-calls.log", facts)
+    row = next((r for r in json.loads((HERE / "walls-table.json").read_text()) if _fits(r, facts)), None)
+    if row is None:
+        _log("walls-miss.log", {"facts": facts, "query": "load_walls", "path": None})
+    return Walls(facts, row)
+EOS
+: > "$FZW/walls-calls.log"
+# The table. Push-up's fact-sets: AKit, BKit and tooling under moot.toml, tooling under orc.toml (orchestrator_owns
+# teams), AKit under gate.toml and rec.toml, and the lab's training. zone-guard.sh's: its fixture's AKit (with and without
+# owns, and at zone .) and bench, under the manifest the guard derives from its default CODETEAM_HOME.
+ZGM="$HOME/devlop/codeteam/teams/x.toml"
+cat > "$FZW/walls-table.json" <<EOT
+[
+ {"lane": "AKit", "zone": "kits/AKit", "owns": [], "manifest": "$T/moot.toml", "walled": false, "orchestrator_owns": [],
+  "others": [["BKit", "kits/BKit"], ["tooling", "README"], ["tooling", "bench"], ["bench", "bench"]],
+  "refused": {"kits/AKit/a": null, "kits/AKit/p1": null, "kits/AKit/p2": null, "kits/AKit/ga": null, "kits/AKit/b2": null,
+              "docs/reference/AKIT_SPEC.md": null, "kits/AKit/Sources/x.swift": null,
+              "kits/BKit/z": "BKit", "kits/akit/x": "AKit", "kits/BKit/ga": "BKit", "kits/BKit/b": "BKit", "kits/BKit/q": "BKit",
+              "notes/x": "orchestrator", "kits/BKit/z6": "BKit", "kits/BKit/Sources/x.swift": "BKit"}},
+ {"lane": "BKit", "zone": "kits/BKit", "owns": [], "manifest": "$T/moot.toml", "walled": false, "orchestrator_owns": [],
+  "others": [["AKit", "kits/AKit"], ["tooling", "README"], ["tooling", "bench"], ["bench", "bench"]],
+  "refused": {"kits/BKit/b": null, "kits/BKit/q": null}},
+ {"lane": "tooling", "zone": ".", "owns": ["README", "bench"], "manifest": "$T/moot.toml", "walled": true, "orchestrator_owns": [],
+  "others": [["AKit", "kits/AKit"], ["BKit", "kits/BKit"], ["bench", "bench"]],
+  "refused": {"README": null, "teams/x.toml": null, "Bench/x": "bench", "kits/AKit/a": "AKit"}},
+ {"lane": "tooling", "zone": ".", "owns": ["README", "bench"], "manifest": "$T/orc.toml", "walled": true, "orchestrator_owns": ["teams"],
+  "others": [["AKit", "kits/AKit"], ["BKit", "kits/BKit"], ["bench", "bench"]],
+  "refused": {"README": null, "teams/x.toml": "orchestrator", "kits/AKit/a": "AKit"}},
+ {"lane": "AKit", "zone": "kits/AKit", "owns": [], "manifest": "$T/gate.toml", "walled": false, "orchestrator_owns": [],
+  "others": [], "refused": {"kits/AKit/gate-path": null}},
+ {"lane": "AKit", "zone": "kits/AKit", "owns": [], "manifest": "$T/rec.toml", "walled": false, "orchestrator_owns": [],
+  "others": [], "refused": {"kits/AKit/a": null, "kits/AKit/AGENTS.md": null, "kits/AKit/CLAUDE.md": null}},
+ {"lane": "training", "zone": ".", "owns": [], "manifest": "$T/lab.toml", "walled": false, "orchestrator_owns": [],
+  "others": [], "refused": {"t": null}},
+ {"lane": "AKit", "zone": "packages/kits/AKit", "owns": [], "manifest": "$ZGM", "walled": false, "orchestrator_owns": [],
+  "others": [["BKit", "packages/kits/BKit"]],
+  "refused": {"packages/kits/AKit": null, "packages/kits/AKit/Sources/x.swift": null, "docs/reference/AKIT_SPEC.md": null,
+              "packages/kits/BKit/rust": "BKit", "packages/kits/BKit/Sources/x.swift": "BKit", "packages/kits/BKit/notes.md": "BKit",
+              "docs/reference/BKIT_SPEC.md": "BKit", "status.md": "orchestrator"},
+  "area": {"packages/kits/AKit": true, "packages/kits/AKit/rust": true}},
+ {"lane": "AKit", "zone": "packages/kits/AKit", "owns": ["docs/AKIT_*.md", "tools/a.sh"], "manifest": "$ZGM", "walled": false,
+  "orchestrator_owns": [], "others": [["BKit", "packages/kits/BKit"]],
+  "refused": {"docs/AKIT_GUIDE.md": null, "tools/a.sh": null, "tools/b.sh": "orchestrator"}},
+ {"lane": "AKit", "zone": ".", "owns": [], "manifest": "$ZGM", "walled": true, "orchestrator_owns": [],
+  "others": [["BKit", "packages/kits/BKit"]]},
+ {"lane": "bench", "zone": ".", "owns": [], "manifest": "$ZGM", "walled": true, "orchestrator_owns": [],
+  "others": [["AKit", "packages/kits/AKit"], ["BKit", "packages/kits/BKit"]],
+  "refused": {"packages/kits/AKit/Sources/x.swift": "AKit", "README": null, "packages/kits/BKit/notes.md": "BKit"}}
+]
+EOT
+# The fake zone-tool: `covered` only. It judges the tree of HEAD (push-up has required a clean worktree), logs one line
+# per call to zone-tool-calls, and answers from zone-tool-records (a line "<tree> PASS|FAIL <key>"; the last for a tree
+# wins) with the real zone-tool's words for a FAIL and for no record, on stdout, which require_record relays; a PASS prints
+# only `covered: <key>`.
+cat > "$FZ/bin/zone-tool" <<'EOS'
+#!/bin/bash
+D=$(cd "$(dirname "$0")" && pwd)
+[ "$1" = covered ] || { echo "fake zone-tool: only covered is faked, not: $*" >&2; exit 2; }
+tree=$(git rev-parse 'HEAD^{tree}')
+echo "cwd=$(pwd -P) tree=$tree DATA_DIR=${DATA_DIR-unset}" >> "$D/zone-tool-calls"
+rec=$(grep "^$tree " "$D/zone-tool-records" 2>/dev/null | tail -1)
+case "${rec#* }" in
+  "PASS "*) echo "covered: ${rec#* PASS }"; exit 0 ;;
+  "FAIL "*) echo "not covered: on this exact code, ${rec#* FAIL } (FAIL)"; exit 1 ;;
+esac
+echo "not covered: no test record matches this exact code"
+exit 1
+EOS
+chmod +x "$FZ/bin/zone-tool"
+# facts_since N: the facts lane_walls was given after line N of its calls log, one JSON line per load_walls.
+facts_since() { tail -n +$(($1 + 1)) "$FZW/walls-calls.log"; }
+facts_mark() { wc -l < "$FZW/walls-calls.log" | tr -d ' '; }
+
 echo "== features"
 UA=$($CT unit moot.toml AKit f1 2>/dev/null)
 check "unit makes a feature worktree off the lane" "[ \"$UA\" = '$R/workcrews/AKit/mootx01-ee-AKit-f1' ] && [ \"\$(git -C $UA branch --show-current)\" = unit/AKit/f1 ]"
@@ -426,15 +573,17 @@ UB=$($CT unit moot.toml BKit f2 2>/dev/null)
 ( cd $UA && echo a2 >> kits/AKit/a && G commit -qam "A work" )
 ( cd $UB && echo b2 >> kits/BKit/b && G commit -qam "B work" )
 check "squash worker -> lane names the feature" "$CT squash moot.toml AKit f1 -m 'AKit f1' >/dev/null && git -C repos/mootx01-ee.git log -1 --format=%B lane/AKit | grep -q 'Feature: f1'"
-check "push-up needs a feature" "! $CT push-up moot.toml AKit -m x >/dev/null 2>&1"
-check "push-up lane -> exchange" "$CT push-up moot.toml AKit -f f1 -m 'AKit f1' >/dev/null && git -C repos/mootx01-ee.git log -1 --format=%B exchange | grep -q 'Feature: f1'"
+check "push-up needs a feature" "! $CTF push-up moot.toml AKit -m x >/dev/null 2>&1"
+FN=$(facts_mark)
+check "push-up lane -> exchange" "$CTF push-up moot.toml AKit -f f1 -m 'AKit f1' >/dev/null && git -C repos/mootx01-ee.git log -1 --format=%B exchange | grep -q 'Feature: f1'"
+check "push-up hands lane_walls the lane's facts: its zone and owns from team.json, team.json, the tool folder and the absolute manifest" "[ \"\$(facts_since $FN)\" = '{\"lane\": \"AKit\", \"zone\": \"kits/AKit\", \"owns\": [], \"team_json\": \"$R/team/team.json\", \"codeteam_home\": \"$FZ\", \"manifest\": \"$T/moot.toml\"}' ]"
 check "Kong's checkout moved with the push" "[ \"\$(git -C $R/exchange/mootx01-ee-integration-exchange rev-parse HEAD)\" = \"\$(git -C repos/mootx01-ee.git rev-parse exchange)\" ]"
 check "Kong asked to review" "grep -q 'REQUEST Kong' $R/exchange/Kong/ledger/channel.log"
 check "push announced on General" "grep -q 'AKit pushed feature f1' $R/team/general.log"
 check "lane and exchange backed up" "[ \"\$(git -C repos/github/mootx01-ee.git rev-parse exchange)\" = \"\$(git -C repos/mootx01-ee.git rev-parse exchange)\" ] && git -C repos/github/mootx01-ee.git rev-parse -q --verify lane/AKit >/dev/null"
 check "squash onto BKit" "$CT squash moot.toml BKit f2 -m 'BKit f2' >/dev/null"
-check "stale push-up refused" "! $CT push-up moot.toml BKit -f f2 -m x >/dev/null 2>&1"
-check "waiting lane pulls down then pushes" "$CT pull-down moot.toml BKit >/dev/null && $CT pull-down moot.toml BKit -f f2 >/dev/null && $CT push-up moot.toml BKit -f f2 -m 'BKit f2' >/dev/null"
+check "stale push-up refused" "! $CTF push-up moot.toml BKit -f f2 -m x >/dev/null 2>&1"
+check "waiting lane pulls down then pushes" "$CT pull-down moot.toml BKit >/dev/null && $CT pull-down moot.toml BKit -f f2 >/dev/null && $CTF push-up moot.toml BKit -f f2 -m 'BKit f2' >/dev/null"
 check "integrate refused without READY" "! $CT integrate moot.toml -m 'f1 f2' f1 f2 >/dev/null 2>&1"
 check "READY only from the deciders" "! $CT ready moot.toml Perkins integrate f1 f2 >/dev/null 2>&1"
 for w in orc Nagatha; do $CT ready moot.toml $w integrate f1 f2 >/dev/null; done
@@ -458,7 +607,7 @@ U3=$($CT unit moot.toml AKit f3 2>/dev/null)
 $CT pull-down moot.toml AKit >/dev/null; $CT pull-down moot.toml AKit -f f3 >/dev/null
 ( cd $U3 && echo a3 >> kits/AKit/a && G commit -qam "A3" )
 $CT await moot.toml BKit f3 >/dev/null
-$CT squash moot.toml AKit f3 -m f3 >/dev/null; $CT push-up moot.toml AKit -f f3 -m f3 >/dev/null
+$CT squash moot.toml AKit f3 -m f3 >/dev/null; $CTF push-up moot.toml AKit -f f3 -m f3 >/dev/null
 check "push-up tells a lane that awaits the feature" "grep -q 'NOTE Coord-BKit | feature f3 is on exchange' $R/workcrews/BKit/ledger/channel.log && [ -z \"\$(cat $R/workcrews/BKit/ledger/awaits.txt)\" ]"
 for w in orc Nagatha Kong; do $CT ready moot.toml $w integrate f3 >/dev/null; done
 I0=$(git -C repos/mootx01-ee.git rev-parse integration)
@@ -584,7 +733,9 @@ check "lab orchestrator records beside the clone" "[ -d $LR/design/Orc-Lab/ledge
 check "lab worktree name" "[ -d $LR/workcrews/training/kgf-model-lab-main-training ]"
 UL=$($CT unit lab.toml training t1 2>/dev/null)
 ( cd $UL && echo x >> t && G commit -qam w )
-check "lab push-up lands on main" "$CT squash lab.toml training t1 -m 'lab t1' >/dev/null && $CT push-up lab.toml training -f t1 -m 'lab push' >/dev/null && [ \"\$(git -C $LR/design/kgf-model-lab-main log -1 --format=%s main)\" = 'lab push' ]"
+FN=$(facts_mark)
+check "lab push-up lands on main" "$CT squash lab.toml training t1 -m 'lab t1' >/dev/null && $CTF push-up lab.toml training -f t1 -m 'lab push' >/dev/null && [ \"\$(git -C $LR/design/kgf-model-lab-main log -1 --format=%s main)\" = 'lab push' ]"
+check "the lab push-up hands lane_walls the training lane's facts (zone ., the lab's team.json and manifest)" "[ \"\$(facts_since $FN)\" = '{\"lane\": \"training\", \"zone\": \".\", \"owns\": [], \"team_json\": \"$LR/team/team.json\", \"codeteam_home\": \"$FZ\", \"manifest\": \"$T/lab.toml\"}' ]"
 check "lab main left for its shipper" "[ \"\$(git -C repos/github/kgf-model-lab.git log -1 --format=%s main)\" = i ]"
 check "Backporter has a channel to the lab" "[ -f $T/devlop/team-links/Backporter--lab.log ] && grep -q 'Backporter--lab.log' $R/team/roles/Backporter.md"
 $CT say moot.toml link:lab Backporter NOTE Orc-Lab "from backporter" >/dev/null
@@ -631,39 +782,46 @@ fi
 
 echo "== push needs a test record (TF1)"
 { echo 'push_needs_record = true'; cat moot.toml; } > rec.toml
-ZT="$(cd "$(dirname "$CT")" && pwd)/zone-tool"
+# push-up asks $FZ's fake zone-tool; the test writes its records (ZTR) and reads its calls (ZTC).
+ZTR=$FZ/bin/zone-tool-records; ZTC=$FZ/bin/zone-tool-calls
 $CT pull-down moot.toml AKit >/dev/null 2>&1
 LW=$(git -C repos/mootx01-ee.git worktree list --porcelain | awk '/^worktree /{w=$2} /^branch refs\/heads\/lane\/AKit$/{print w}')
 U9=$($CT unit moot.toml AKit f9 2>/dev/null)
 ( cd $U9 && echo a9 >> kits/AKit/a && G commit -qam "A f9" )
 $CT squash moot.toml AKit f9 -m f9 >/dev/null
-check "zone-tool covered: no record, not covered" "! (cd $LW && $ZT covered >/dev/null)"
-check "push-up refused with no record for the tree" "! $CT push-up rec.toml AKit -f f9 -m f9 >/dev/null 2>&1 && $CT push-up rec.toml AKit -f f9 -m f9 2>&1 | grep -q 'no test record matches this exact code'"
-(cd $LW && $ZT test --key 'one kits/AKit' -- false >/dev/null 2>&1)
-check "push-up refused when a record on this tree failed" "$CT push-up rec.toml AKit -f f9 -m f9 2>&1 | grep -q 'one kits/AKit (FAIL)'"
-(cd $LW && $ZT test --key 'one kits/AKit' -- true >/dev/null 2>&1)
-check "push-up goes through on a PASS for exactly this tree" "$CT push-up rec.toml AKit -f f9 -m f9 >/dev/null 2>&1 && git -C repos/mootx01-ee.git log -1 --format=%B exchange | grep -q 'Feature: f9'"
+TR9=$(git -C $LW rev-parse 'HEAD^{tree}')
+check "push-up refused with no record for the tree" "! $CTF push-up rec.toml AKit -f f9 -m f9 >/dev/null 2>&1 && $CTF push-up rec.toml AKit -f f9 -m f9 2>&1 | grep -q 'no test record matches this exact code'"
+ZTL="cwd=$LW tree=$TR9 DATA_DIR=$R/data"
+check "zone-tool covered ran in the lane worktree with the team's [env] expanded (DATA_DIR=$R/data)" "[ -s $ZTC ] && ! grep -vqxF -- '$ZTL' $ZTC"
+echo "$TR9 FAIL one kits/AKit" >> $ZTR
+check "push-up refused when a record on this tree failed" "$CTF push-up rec.toml AKit -f f9 -m f9 2>&1 | grep -q 'one kits/AKit (FAIL)'"
+echo "$TR9 PASS one kits/AKit" >> $ZTR
+FN=$(facts_mark)
+check "push-up goes through on a PASS for exactly this tree" "$CTF push-up rec.toml AKit -f f9 -m f9 >/dev/null 2>&1 && git -C repos/mootx01-ee.git log -1 --format=%B exchange | grep -q 'Feature: f9'"
+check "the TF1 push-up hands lane_walls the lane's facts with rec.toml as the manifest" "[ \"\$(facts_since $FN)\" = '{\"lane\": \"AKit\", \"zone\": \"kits/AKit\", \"owns\": [], \"team_json\": \"$R/team/team.json\", \"codeteam_home\": \"$FZ\", \"manifest\": \"$T/rec.toml\"}' ]"
 U10=$($CT unit moot.toml AKit f10 2>/dev/null)
 ( cd $U10 && echo a10 >> kits/AKit/a && G commit -qam "A f10" )
 $CT squash moot.toml AKit f10 -m f10 >/dev/null
-check "the PASS for the old tree does not cover the new one" "! $CT push-up rec.toml AKit -f f10 -m f10 >/dev/null 2>&1"
-check "--untested pushes and says why in the commit" "$CT push-up rec.toml AKit -f f10 -m f10 --untested 'docs only' >/dev/null 2>&1 && git -C repos/mootx01-ee.git log -1 --format=%B exchange | grep -q '^Untested: docs only'"
+check "the PASS for the old tree does not cover the new one" "! $CTF push-up rec.toml AKit -f f10 -m f10 >/dev/null 2>&1"
+ZTN=$(wc -l < $ZTC | tr -d ' ')
+check "--untested pushes and says why in the commit" "$CTF push-up rec.toml AKit -f f10 -m f10 --untested 'docs only' >/dev/null 2>&1 && git -C repos/mootx01-ee.git log -1 --format=%B exchange | grep -q '^Untested: docs only'"
+check "--untested does not call zone-tool" "[ \"\$(wc -l < $ZTC | tr -d ' ')\" = '$ZTN' ]"
 check "teams without push_needs_record are unchanged" "! grep -q push_needs_record moot.toml"
-# The records (.json and .log) and sleep's CLEANED are not the lane's to push: R-291 below commits with add -A,
-# and push-up refuses paths outside the walls (R-3).
-rm -f $LW/.test-record*.json $LW/.test-record*.log $LW/CLEANED
+# sleep's CLEANED is not the lane's to push: R-291 below commits with add -A, and the walls table lists no CLEANED,
+# so push-up would refuse it (R-3).
+rm -f $LW/CLEANED
 
 echo "== integrate --picks (R-291)"
 TJ=$R/team/team.json
 fx() { python3 -c "import json,sys;r=json.load(open('$TJ'))['features']['$1'];print($2)"; }
 for l in AKit BKit; do $CT pull-down moot.toml $l >/dev/null 2>&1; done
 U=$($CT unit moot.toml AKit f11 2>/dev/null); ( cd $U && echo p1 > kits/AKit/p1 && G add -A && G commit -qm "A f11 one" )
-$CT squash moot.toml AKit f11 -m f11a >/dev/null; $CT push-up moot.toml AKit -f f11 -m f11a >/dev/null
+$CT squash moot.toml AKit f11 -m f11a >/dev/null; $CTF push-up moot.toml AKit -f f11 -m f11a >/dev/null
 ( cd $LW && echo p2 > kits/AKit/p2 && G add -A && G commit -qm "A f11 two" )
-$CT push-up moot.toml AKit -f f11 -m f11b >/dev/null
+$CTF push-up moot.toml AKit -f f11 -m f11b >/dev/null
 $CT pull-down moot.toml BKit >/dev/null 2>&1
 U=$($CT unit moot.toml BKit f12 2>/dev/null); ( cd $U && echo q > kits/BKit/q && G add -A && G commit -qm "B f12" )
-$CT squash moot.toml BKit f12 -m f12 >/dev/null; $CT push-up moot.toml BKit -f f12 -m f12 >/dev/null
+$CT squash moot.toml BKit f12 -m f12 >/dev/null; $CTF push-up moot.toml BKit -f f12 -m f12 >/dev/null
 F11A=$(fx f11 "r['exchange'][0]"); F11B=$(fx f11 "r['exchange'][1]"); F12=$(fx f12 "r['exchange'][0]")
 check "f11 has two exchange commits" "[ \"$(fx f11 "len(r['exchange'])")\" = 2 ]"
 for w in orc Nagatha Kong; do $CT ready moot.toml $w integrate f11 f12 >/dev/null; done
@@ -695,7 +853,7 @@ wall_refused() {
   local wt=$1 lane=$2 f=$3 pre=$4 c x0 l good=1
   shift 4
   c=$(git -C "$wt" rev-parse HEAD); x0=$(git -C repos/mootx01-ee.git rev-parse exchange)
-  $CT push-up "$WALLM" "$lane" -f "$f" -m "$f" $WALLX >"$T/wall.out" 2>&1 && good=0
+  $CTF push-up "$WALLM" "$lane" -f "$f" -m "$f" $WALLX >"$T/wall.out" 2>&1 && good=0
   grep -q 'push-up refused' "$T/wall.out" && grep -q 'Nothing was pushed' "$T/wall.out" || good=0
   [ "$(git -C repos/mootx01-ee.git rev-parse exchange)" = "$x0" ] && [ "$(git -C "$wt" rev-parse HEAD)" = "$c" ] || good=0
   grep -q "pushed feature $f to" "$R/team/general.log" && good=0
@@ -708,13 +866,15 @@ wall_refused() {
   git -C "$wt" reset -q --keep "$pre"
   [ $good = 1 ]
 }
-# The walls are the lane's: push-up refuses what the guard let through, and passes the zone's own work.
+# push-up asks lane_walls (the fake, so the verdicts are the table's) about every path git lists for the lane's work,
+# both names of a rename and a deletion too: it pushes when every path is allowed, and otherwise refuses whole, listing
+# each refused path with the owner lane_walls names.
 $CT pull-down moot.toml AKit >/dev/null 2>&1
 ( cd $LW && echo ga > kits/AKit/ga && G add kits/AKit/ga && G commit -qm 'A adds ga' )
-check "push-up goes up for an in-zone change (new file under kits/AKit)" "$CT push-up moot.toml AKit -f wa -m 'A ga' >/dev/null 2>&1 && git -C repos/mootx01-ee.git show exchange:kits/AKit/ga >/dev/null 2>&1"
+check "push-up goes up for an in-zone change (new file under kits/AKit)" "$CTF push-up moot.toml AKit -f wa -m 'A ga' >/dev/null 2>&1 && git -C repos/mootx01-ee.git show exchange:kits/AKit/ga >/dev/null 2>&1"
 $CT pull-down moot.toml AKit >/dev/null 2>&1
 ( cd $LW && mkdir -p docs/reference && echo spec > docs/reference/AKIT_SPEC.md && G add docs/reference/AKIT_SPEC.md && G commit -qm 'A reference doc' )
-check "push-up goes up for the zone's own reference doc (docs/reference/AKIT_SPEC.md)" "$CT push-up moot.toml AKit -f wb -m 'A spec' >/dev/null 2>&1 && git -C repos/mootx01-ee.git show exchange:docs/reference/AKIT_SPEC.md >/dev/null 2>&1"
+check "push-up goes up for the zone's own reference doc (docs/reference/AKIT_SPEC.md)" "$CTF push-up moot.toml AKit -f wb -m 'A spec' >/dev/null 2>&1 && git -C repos/mootx01-ee.git show exchange:docs/reference/AKIT_SPEC.md >/dev/null 2>&1"
 # 1. an out-of-zone file
 $CT pull-down moot.toml AKit >/dev/null 2>&1; P=$(git -C $LW rev-parse HEAD)
 ( cd $LW && echo z > kits/BKit/z && G add kits/BKit/z && G commit -qm 'A adds BKit/z' )
@@ -758,7 +918,6 @@ echo x > $TLW/Bench/x
 G -C $TLW commit -qm 'tooling adds Bench/x'
 check "the tooling commit records Bench/x exactly" "git -C $TLW ls-tree -r --name-only HEAD | grep -qFx Bench/x"
 check "push-up refuses a walled lane's case-folded path (Bench/x names bench)" "wall_refused $TLW tooling wr7 $P 'Bench/x: bench'"
-check "tooling's worktree tracks docs/ after its pull-down (the guard reads a folder only when git tracks it)" "git -C $TLW ls-files -- docs | grep -q ."
 # 8. fail closed: push-up refuses and pushes nothing when lane_walls cannot be imported. The copy of bin/codeteam finds
 # its hooks beside itself (TOOL_DIR is $FC, the folder above the copy's bin/), so the copy's share/claude-hooks is the one that is broken.
 # The copy also carries bin/land_v55/session/, which bin/codeteam loads from TOOL_DIR at import.
@@ -782,8 +941,9 @@ fc_case broken-lane_walls
 fc_commit; rm -rf $FC/share/claude-hooks; mkdir -p $FC/share/claude-hooks
 fc_case absent-lane_walls
 rm -rf $FC
-# 9. orchestrator_owns (S-8): a path the manifest's top-level key lists is refused for every lane, as the orchestrator's, and
-# nothing moves. orc.toml is moot.toml with the key before its first table; moot.toml has no key.
+# 9. orchestrator_owns (S-8): under orc.toml the fake lane_walls' table row names the orchestrator for teams/x.toml (the
+# real lane_walls reads the key), push-up refuses it, and nothing moves. orc.toml is moot.toml with the key before its first
+# table; moot.toml has no key.
 { echo 'orchestrator_owns = ["teams"]'; cat moot.toml; } > orc.toml
 $CT pull-down moot.toml tooling >/dev/null 2>&1; P=$(git -C $TLW rev-parse HEAD)
 ( cd $TLW && mkdir -p teams && echo a > teams/x.toml && G add teams/x.toml && G commit -qm 'tooling adds teams/x.toml' )
@@ -794,63 +954,51 @@ WALLM=moot.toml
 # push of "a" had reached exchange, the same content would leave nothing to commit.
 $CT pull-down moot.toml tooling >/dev/null 2>&1; P=$(git -C $TLW rev-parse HEAD)
 ( cd $TLW && mkdir -p teams && echo b > teams/x.toml && G add teams/x.toml && G commit -qm 'tooling changes teams/x.toml' )
-check "push-up via moot.toml (no orchestrator_owns) takes teams/x.toml up to exchange" "$CT push-up moot.toml tooling -f wr8m -m wr8m >/dev/null 2>&1 && [ \"\$(git -C repos/mootx01-ee.git show exchange:teams/x.toml)\" = b ]"
+check "push-up via moot.toml (no orchestrator_owns) takes teams/x.toml up to exchange" "$CTF push-up moot.toml tooling -f wr8m -m wr8m >/dev/null 2>&1 && [ \"\$(git -C repos/mootx01-ee.git show exchange:teams/x.toml)\" = b ]"
 $CT pull-down moot.toml tooling >/dev/null 2>&1
 check "tooling's worktree tracks teams/ after its pull-down (the guard reads a folder only when git tracks it)" "git -C $TLW ls-files -- teams | grep -qx teams/x.toml"
-# TABLE: push-up's walls_refusals and zone-guard.py's pretool give one verdict per (lane, path), so the two rules cannot drift.
-# A row may name a manifest (its 7th argument): both read that manifest's orchestrator_owns (S-8); without one, neither reads it.
-# Left out on purpose: .claude/, .ledger.md, cargo-target*, .test-record-*.json, the lane's scratchpad and ledger, and any path
-# whose top folder or file is untracked in its worktree (the guard alone calls those the lane's own; untracked_root_file).
-# A case variant of a tracked top entry (Bench/h beside the tracked bench) is not untracked (K-31), so it has a row.
-GUARD="$(cd "$(dirname "$CT")/.." && pwd)/share/claude-hooks/zone-guard.py"
-WPY="import importlib.machinery as m, importlib.util as u, json, sys; l=m.SourceFileLoader('ct','$CT'); s=u.spec_from_loader('ct',l); ct=u.module_from_spec(s); l.exec_module(ct); tj='$R/team/team.json'; lanes=json.load(open(tj))['lanes']; kw={'manifest': sys.argv[3]} if len(sys.argv) > 3 else {}; print('refused' if ct.walls_refusals(tj, lanes, sys.argv[1], [sys.argv[2]], **kw) else 'allowed')"
-push_verdict() { # LANE PATH [MANIFEST]: push-up's walls_refusals verdict; MANIFEST goes as manifest= only when given
-  local a=("$1" "$2")
-  [ -n "$3" ] && a+=("$3")
-  /opt/homebrew/bin/python3 -c "$WPY" "${a[@]}" 2>/dev/null || echo error
+# TABLE: push-up's walls_refusals and zone-guard.py's pretool give lane_walls the same facts for a lane, and each follows
+# lane_walls' verdict. lane_walls here is the fake, so this proves cli's two wirings, not zone's rule: push-up builds the
+# lane's facts from team.json and its own folder, the guard from the launch environment (CODETEAM_ZONE, _SESSION, _OWNS, _SWT,
+# _HOME, _MANIFEST), and both must log the same facts and turn the table's answer into the same allowed or refused. Every row gives
+# both sides the same absolute manifest and owns, and the guard's CODETEAM_HOME is $FZ, push-up's TOOL_DIR. Each path's top
+# folder or file is tracked in its worktree, so the guard's own carve-outs (untracked_root_file and the rest) do not decide it.
+GUARD=$FZW/zone-guard.py
+WPY="import importlib.machinery as m, importlib.util as u, json, sys; l=m.SourceFileLoader('ct','$CTF'); s=u.spec_from_loader('ct',l); ct=u.module_from_spec(s); l.exec_module(ct); tj='$R/team/team.json'; lanes=json.load(open(tj))['lanes']; print('refused' if ct.walls_refusals(tj, lanes, sys.argv[1], [sys.argv[2]], manifest=sys.argv[3]) else 'allowed')"
+push_verdict() { # LANE PATH MANIFEST: push-up's walls_refusals verdict
+  /opt/homebrew/bin/python3 -c "$WPY" "$1" "$2" "$3" 2>/dev/null || echo error
 }
-guard_verdict() { # LANE ZONE OWNS SWT PATH [MANIFEST]: zone-guard.py's pretool verdict for an Edit of SWT/PATH, as its hook sees it
+guard_verdict() { # LANE ZONE OWNS SWT PATH MANIFEST: zone-guard.py's pretool verdict for an Edit of SWT/PATH, as its hook sees it
   (
     for v in $(compgen -e); do case "$v" in CODETEAM_*|CT_*) unset "$v";; esac; done
-    export CODETEAM_ZONE="$2" CODETEAM_SESSION="$1" CODETEAM_SWT="$4" CODETEAM_HOME="$(cd "$(dirname "$CT")/.." && pwd)"
+    export CODETEAM_ZONE="$2" CODETEAM_SESSION="$1" CODETEAM_SWT="$4" CODETEAM_HOME="$FZ" CODETEAM_MANIFEST="$6"
     if [ -n "$3" ]; then export CODETEAM_OWNS="$3"; fi
-    if [ -n "$6" ]; then export CODETEAM_MANIFEST="$6"; fi
     echo "{\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"$4/$5\"},\"cwd\":\"$4\"}" | /opt/homebrew/bin/python3 "$GUARD" pretool >/dev/null 2>&1
     case $? in 0) echo allowed ;; 2) echo refused ;; *) echo error ;; esac
   )
 }
-ROW() { # WANT LANE ZONE OWNS SWT PATH [MANIFEST]
-  local pv gv tag=""
+# facts_same N: the calls log holds exactly two facts lines after line N, push-up's and the guard's, and they are equal.
+facts_same() { [ "$(facts_since $1 | wc -l | tr -d ' ')" = 2 ] && [ "$(facts_since $1 | sort -u | wc -l | tr -d ' ')" = 1 ]; }
+ROW() { # WANT LANE ZONE OWNS SWT PATH MANIFEST
+  local pv gv n
+  n=$(facts_mark)
   pv=$(push_verdict "$2" "$6" "$7"); gv=$(guard_verdict "$2" "$3" "$4" "$5" "$6" "$7")
-  [ -n "$7" ] && tag=" with manifest ${7##*/}"
-  check "walls table: $2 $6 is $1$tag (push-up $pv, guard $gv)" "[ '$pv' = '$1' ] && [ '$gv' = '$1' ]"
+  check "walls table: $2 $6 under ${7##*/} is $1 (push-up $pv, guard $gv)" "[ '$pv' = '$1' ] && [ '$gv' = '$1' ]"
+  check "walls table: push-up and the guard gave lane_walls the same facts for $2 under ${7##*/}" "facts_same $n"
 }
-ROW allowed AKit kits/AKit "" "$LW" kits/AKit/Sources/x.swift
-ROW refused AKit kits/AKit "" "$LW" kits/BKit/Sources/x.swift
-ROW refused AKit kits/AKit "" "$LW" kits/akit/x
-ROW refused AKit kits/AKit "" "$LW" README
-ROW refused AKit kits/AKit "" "$LW" bench/h
-ROW allowed AKit kits/AKit "" "$LW" docs/reference/AKIT_SPEC.md
-ROW refused AKit kits/AKit "" "$LW" docs/reference/BKIT_SPEC.md
-ROW allowed AKit kits/AKit "" "$LW" kits/BKit/Cargo.lock
-ROW refused AKit kits/AKit "" "$LW" kits/CKit/q
-ROW allowed tooling . "README:bench" "$TLW" README
-ROW refused tooling . "README:bench" "$TLW" kits/AKit/a
-ROW refused tooling . "README:bench" "$TLW" kits/akit/x
-ROW refused tooling . "README:bench" "$TLW" bench/h
-ROW refused tooling . "README:bench" "$TLW" Bench/h
-# a reference doc named for another lane is that lane's, even for a walled lane (S-7); push-up names that lane
-ROW refused tooling . "README:bench" "$TLW" docs/reference/AKIT_SPEC.md
-ROW refused tooling . "README:bench" "$TLW" docs/reference/BKIT_SPEC.md
-WOWN="${WPY%print(*}r=ct.walls_refusals(tj, lanes, sys.argv[1], sys.argv[2:]); print(' '.join(f'{p}:{o}' for p, o in r))"
-check "walls table: push-up names AKit and BKit for tooling's docs/reference/AKIT_SPEC.md and BKIT_SPEC.md (S-7)" "[ \"\$(/opt/homebrew/bin/python3 -c \"\$WOWN\" tooling docs/reference/AKIT_SPEC.md docs/reference/BKIT_SPEC.md 2>&1)\" = 'docs/reference/AKIT_SPEC.md:AKit docs/reference/BKIT_SPEC.md:BKit' ]"
-# a walled lane may edit any other path outside the other lanes' areas (folders and owns) (R-3)
-ROW allowed tooling . "README:bench" "$TLW" kits/BKit/Cargo.lock
-ROW allowed tooling . "README:bench" "$TLW" kits/CKit/q
-# S-8: the manifest's orchestrator_owns names teams/x.toml: push-up and the guard refuse it for the walled lane, as the
-# orchestrator's; the same path under a manifest without the key is allowed (the control).
-ROW refused tooling . "README:bench" "$TLW" teams/x.toml "$T/orc.toml"
+# AKit, a zoned lane
+ROW allowed AKit kits/AKit "" "$LW" kits/AKit/Sources/x.swift "$T/moot.toml"
+ROW refused AKit kits/AKit "" "$LW" kits/BKit/Sources/x.swift "$T/moot.toml"
+# tooling, a walled whole-repo lane with owns, under moot.toml (no orchestrator_owns): teams/x.toml is allowed there
+ROW allowed tooling . "README:bench" "$TLW" README "$T/moot.toml"
 ROW allowed tooling . "README:bench" "$TLW" teams/x.toml "$T/moot.toml"
+ROW refused tooling . "README:bench" "$TLW" kits/AKit/a "$T/moot.toml"
+# S-8: tooling under orc.toml, whose orchestrator_owns names teams: lane_walls gives teams/x.toml to the orchestrator
+ROW refused tooling . "README:bench" "$TLW" teams/x.toml "$T/orc.toml"
+ROW allowed tooling . "README:bench" "$TLW" README "$T/orc.toml"
+WOWN="${WPY%print(*}r=ct.walls_refusals(tj, lanes, sys.argv[1], sys.argv[3:], manifest=sys.argv[2]); print(' '.join(f'{p}:{o}' for p, o in r))"
+check "walls table: push-up's walls_refusals keeps each refused path with lane_walls' owner, in the order given, and drops the allowed" "[ \"\$(/opt/homebrew/bin/python3 -c \"\$WOWN\" tooling $T/orc.toml teams/x.toml README kits/AKit/a 2>&1)\" = 'teams/x.toml:orchestrator kits/AKit/a:AKit' ]"
+check "walls table: lane_walls was asked nothing its table lacks (the guard fails open, so a miss would read as allowed)" "[ ! -s $FZW/walls-miss.log ]"
 
 # --- gate PATH (R-5, R-6, S-10): a real push-up on this throwaway team, under cron's bare PATH, goes through a gate that
 #     asserts python3 resolves to Homebrew's at 3.11+. The gate asserts on `command -v`, not sys.executable: Homebrew's
@@ -861,7 +1009,7 @@ $CT pull-down moot.toml AKit >/dev/null 2>&1
 gate = "test \"$(command -v python3)\" = /opt/homebrew/bin/python3 && python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'"
 EOG
   cat moot.toml; } > gate.toml
-check "push-up under cron's bare PATH goes through a gate that wants Homebrew's python3 at 3.11+" "env PATH=/usr/bin:/bin $CT push-up gate.toml AKit -f gatepath -m gatepath >/dev/null 2>&1 && git -C repos/mootx01-ee.git show exchange:kits/AKit/gate-path >/dev/null 2>&1"
+check "push-up under cron's bare PATH goes through a gate that wants Homebrew's python3 at 3.11+" "env PATH=/usr/bin:/bin $CTF push-up gate.toml AKit -f gatepath -m gatepath >/dev/null 2>&1 && git -C repos/mootx01-ee.git show exchange:kits/AKit/gate-path >/dev/null 2>&1"
 # The push-up record names the python3 and git versions the gate ran with, as resolved under bin/codeteam's PATH (R-5, tool_versions).
 check "the push-up record names the python3 and git versions the gate ran with (R-5)" "python3 -c \"import json,sys;v=json.load(open('$TJ'))['features']['gatepath']['tool_versions'][-1];sys.exit(0 if 'Python 3.' in v['python3'] and '/opt/homebrew/bin/python3' in v['python3'] and 'git version' in v['git'] else 1)\""
 
@@ -970,8 +1118,13 @@ check "backup audit branch gone here, backup on GitHub: exit 0" "[ $BA_RC = 0 ]"
 check "backup audit branch gone here, backup on GitHub: whole output" "[ \"\$(cat '$BA_DIR/gone.out')\" = \"\$(printf '%s\n' 'branches: 1 here, 1 on GitHub; allowed by the rule: 1 here' 'clean: only the allowed branches, and GitHub matches')\" ]"
 
 cd /; rm -rf "$T"
-ZG="$(cd "$(dirname "$CT")/.." && pwd)/tests/zone-guard.sh"
-check "zone guard self-test (tests/zone-guard.sh)" "bash '$ZG' >/dev/null 2>&1"
+# zone-guard.sh runs from a copy in $FZ/tests/: its G is then $FZ's zone-guard.py, which imports the fake lane_walls,
+# and its fixture goes under $FZ/scratchpad/. The table has rows for the fixture's fact-sets (AKit at packages/kits/AKit
+# with and without owns, AKit at zone ., and bench) under the manifest the guard derives from its default CODETEAM_HOME.
+cp -p "$(dirname "$CT")/../tests/zone-guard.sh" "$FZ/tests/zone-guard.sh"
+check "zone guard self-test (tests/zone-guard.sh, on the fake lane_walls)" "bash '$FZ/tests/zone-guard.sh' >/dev/null 2>&1"
+check "zone-guard.sh asked lane_walls nothing its table lacks (the guard fails open, so a miss would read as allowed)" "[ ! -s '$FZW/walls-miss.log' ]"
+rm -rf "$FZ"
 CF="$(cd "$(dirname "$CT")/.." && pwd)/tests/codegraph-first.sh"
 check "a code-symbol rg/grep asks CodeGraph first (tests/codegraph-first.sh)" "bash '$CF' >/dev/null 2>&1"
 echo "== $PASS passed, $FAIL failed"
