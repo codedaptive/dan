@@ -1,4 +1,3 @@
-import importlib.util
 import os
 import subprocess
 import sys
@@ -14,16 +13,6 @@ pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
     reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
 )
-spec = importlib.util.spec_from_file_location("codeteam_kinds_pytest", ROOT / "share" / "codeteam_kinds_pytest.py")
-module = importlib.util.module_from_spec(spec)
-dont_write_bytecode = sys.dont_write_bytecode
-sys.path.insert(0, str(ROOT / "share"))
-try:
-    sys.dont_write_bytecode = True
-    spec.loader.exec_module(module)
-finally:
-    sys.dont_write_bytecode = dont_write_bytecode
-    sys.path.pop(0)
 
 
 @pytest.fixture
@@ -140,7 +129,9 @@ def pytest_sessionstart(session):
 ''')
     (tests / "test_plain.py").write_text("def test_plain(): pass\n")
     result = run_pytest(tmp_path, "integration")
-    assert result.returncode != 0, result.stdout + result.stderr
+    output = result.stdout + result.stderr
+    assert result.returncode == 4, output
+    assert "the unit probe wrote no nodeids" in output, output
 
 
 @pytest.mark.parametrize("group, code, expected", [
