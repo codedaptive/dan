@@ -224,7 +224,9 @@ def findings(team, status, st, store, now=None):
         if awake and len(queued) >= 2 and len(active) <= 1 and quiet < idle_min:
             flags.append(f"{n}: SERIAL, {len(active)} lead running and {len(queued)} queued ({', '.join(queued[:4])})")
         if parked:
-            flags.append(f"{n}: {parked} ledger row(s) past queued with no live lead for a day or more; close or requeue them")
+            flags.append(f"{n}: {parked} ledger row(s) past queued with no live lead for a day or more; close or "
+                         "requeue them (a row that waits on purpose: stage it \"waits for <what>\"; a running lead's "
+                         "row names its tree)")
         if not awake and queued and not pending.get(n):
             flags.append(f"{n}: ASLEEP WITH WORK, {len(queued)} queued and no mail to wake it")
     try:

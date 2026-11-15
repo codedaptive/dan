@@ -140,3 +140,33 @@ def test_branch_leftovers_leaves_a_v55_teams_zone_bookmarks_here_and_reports_the
     assert here == (["scratch/x"] if v55 else ["scratch/x", "zone/gitio", "zone/orc"])
     assert github == ["zone/gitio"]
     assert "zone/gitio" not in unmirrored and "zone/orc" not in unmirrored
+
+
+def test_branch_leftovers_counts_an_open_work_orders_detached_tree_as_checked_out(codeteam, monkeypatch, tmp_path):
+    # Orc-Tessera #4346, D482: a landing set's check detaches its first member's tree for the whole of Stage 2, and the
+    # audit flagged that open work order's branch on every patrol. A landed work order's branch is still reported.
+    team = FakeTeam({"land": {"enabled": True}})
+    team.root = tmp_path
+    wo = tmp_path / "land" / "wo"
+    wo.mkdir(parents=True)
+    for name in ("w1", "w2"):
+        (wo / f"{name}.json").write_text(f'{{"tree": "{tmp_path}/wo/z/{name}", "branch": "wo/z/{name}"}}')
+    (wo / "w2.landed.json").write_text("{}")
+
+    def fake_run(args, *, capture_output, text):
+        outputs = {
+            ("worktree", "list", "--porcelain"): (f"worktree /fake/repo\nbranch refs/heads/main\n\n"
+                                                  f"worktree {tmp_path}/wo/z/w1\nHEAD aaa\ndetached\n\n"
+                                                  f"worktree {tmp_path}/wo/z/w2\nHEAD bbb\ndetached\n"),
+            ("for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"):
+                "aaa main\nbbb wo/z/w1\nccc wo/z/w2\n",
+            ("ls-remote", "--heads", "origin"): "aaa\trefs/heads/main\nbbb\trefs/heads/wo/z/w1\n",
+        }
+        return SimpleNamespace(stdout=outputs[tuple(args[3:])])
+
+    monkeypatch.setattr(codeteam.subprocess, "run", fake_run)
+
+    here, github, unmirrored, *_ = codeteam.branch_leftovers(team, LANES)
+    assert here == ["wo/z/w2"]
+    assert github == []
+    assert "wo/z/w1" not in unmirrored
