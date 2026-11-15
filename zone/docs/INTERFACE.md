@@ -862,7 +862,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   steps when their run time (zone-tool's `ran` when the step reports it, else its seconds less build-queue
   wait; `step_run_seconds`) totals over 900 s. It logs
   `{"time", "zit": "zone/<zone>", "commit", "slow_tests": <flag>}` to `land/landed.log`, opens or finds the zone's
-  follow-up `slow#N` in `land/slow-tests.json`, sends the zone's coordinator a REQUEST (`slow_squash_request`) that
+  follow-up `slow#N` in `land/slow-tests.json` (none is opened within `REPEAT_HOURS` of a closed one on the same slowest step), sends the zone's coordinator, when one is opened, a REQUEST (`slow_squash_request`) that
   asks for the fix in the zone's next squash, closed by `codeteam-land <m> squash <zone> --fixes <id>`, and sends
   the orchestrator a `SLOW TESTS zit zone/<zone>: G4 tests ran ...` NOTE. It never holds: the zit still passes or
   fails on its tests. `report_slow_tests` takes a keyword `request` (default `slow_followup_request`) for the

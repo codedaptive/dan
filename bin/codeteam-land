@@ -1465,7 +1465,8 @@ def slow_tests_note(head: str, stage_label: str, flag: dict, followup: str) -> s
 
 def report_slow_tests(team, flag: dict | None, head: str, stage_label: str, source: dict, *,
                       request: Callable[[object, dict], str] = slow_followup_request) -> None:
-    """Open or find the zone's follow-up, tell the zone when it was opened, with request(team, entry) as the REQUEST
+    """Open or find the zone's follow-up (an open one, or a closed one whose report on the same step landed within
+    REPEAT_HOURS, where none is opened), tell the zone only when it was opened, with request(team, entry) as the REQUEST
     (slow_followup_request by default; a zone's ZITs pass slow_squash_request), and the orchestrator either way; logs
     any error and never raises (R-26: a flag, never a hold)."""
     if flag is None:
