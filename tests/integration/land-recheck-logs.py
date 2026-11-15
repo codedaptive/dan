@@ -65,7 +65,8 @@ def test_a_failing_recheck_keeps_its_log_and_names_the_tests_on_the_finding():
         def steps(tree, batch, env, **kw):
             calls.append(kw)
             return [{"name": n, "outcome": "FAIL" if n == name else "PASS", "seconds": 1, "tail": ["last"],
-                     "text": XCODEBUILD if n == name else "ok\n"} for n, _ in batch]
+                     "text": XCODEBUILD if n == name else "ok\n"} | ({"group": kw["group"]} if "group" in kw else {})
+                    for n, _ in batch]
 
         with patch.object(cl, "itest_checkout", return_value=team.dir / "itest"), \
                 patch.object(cl, "recheck_steps", return_value=([("type check", "c")], [(name, "t"), ("tests B (b)", "t")])), \

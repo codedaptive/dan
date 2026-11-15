@@ -18,6 +18,12 @@ with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", ret
     loader.exec_module(cl)
 
 
+def stamped(batches):
+    """A step_results fake: the next batch, each row carrying the group keyword as the real one stamps it."""
+    batches = iter(batches)
+    return lambda *args, **kw: [row | ({"group": kw["group"]} if "group" in kw else {}) for row in next(batches)]
+
+
 def test_stage2_record_assigns_group_to_every_row():
     results = [{"name": "one", "outcome": "PASS", "seconds": 1.24, "queued": 2},
                {"name": "two", "outcome": "FAIL", "seconds": 3.16, "stopped_by": "disk"}]
@@ -87,7 +93,7 @@ def test_recheck_one_records_compile_then_integration_groups():
                [{"name": "tests A", "outcome": "PASS", "seconds": 2}]]
     with patch.object(cl, "itest_checkout", return_value="tree"), \
             patch.object(cl, "recheck_steps", return_value=([("compile", "c")], [("tests A", "t")])), \
-            patch.object(cl, "team_env", return_value={}), patch.object(cl, "step_results", side_effect=batches), \
+            patch.object(cl, "team_env", return_value={}), patch.object(cl, "step_results", side_effect=stamped(batches)), \
             patch.object(cl, "keep_recheck_logs"), patch.object(cl, "now", return_value="now"), \
             patch.object(cl, "report_slow_tests"), patch.object(cl, "landed_rec", return_value={}), \
             patch.object(cl, "apply_recheck_findings"), patch.object(cl, "complete_recheck"), \

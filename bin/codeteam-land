@@ -60,11 +60,10 @@ sys.path.insert(0, str(HERE.parent / "share"))
 import codeteam_launchd
 import codeteam_ran
 import codeteam_tm
-from codeteam_cargo_folders import cargo_package_folders
 from codeteam_diff_plus_lines import diff_plus_lines
-from codeteam_lock_reach import lock_changed_folders
 from codeteam_merged_base import merged_base
 from codeteam_slow_drop import drop_slow
+from codeteam_unscoped_reach import unscoped_reach
 
 # Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
 os.environ["PATH"] = ":".join(dict.fromkeys([str(Path.home() / ".cargo" / "bin"), "/opt/homebrew/bin",
@@ -670,24 +669,6 @@ def in_scope(f: str, c: str) -> bool:
     return c in (".", "") or f == c or f.startswith(c + "/") or fnmatch.fnmatchcase(f, c)
 
 
-def lock_reach(tree, lock: str, base: str | None, owners: Callable[[str], set[str]]) -> set[str] | None:
-    """The zones a changed Cargo.lock in no zone's scope reaches: the owners of the workspace folders whose packages
-    the lock changes between base and HEAD (D486). None when that is not known: no base, the lock missing at either
-    side, no workspace manifest beside it, a lock that does not parse, or a reached folder no zone holds."""
-    if base is None:
-        return None
-    sides = [git(tree, "show", f"{rev}:{lock}", check=False) for rev in (base, "HEAD")]
-    if any(side.returncode for side in sides):
-        return None
-    where = os.path.dirname(lock)
-    folders = cargo_package_folders(Path(tree) / where)
-    changed = None if folders is None else lock_changed_folders(sides[0].stdout, sides[1].stdout, folders)
-    if changed is None:
-        return None
-    zones = [owners(f"{where}/{c}" if where else c) for c in changed]
-    return None if not all(zones) else set().union(*zones)
-
-
 def reach(team, tree, files, base: str | None = None):
     """The zones whose tests the change reaches: the zones that hold a changed file, and every zone whose package
     depends on one of them directly by path (Bob, 2026-11-09: change X and B calls X, test X and B, not A, which
@@ -695,9 +676,9 @@ def reach(team, tree, files, base: str | None = None):
     so the zone is reached by every change, unless its lane declares `deps` (D422, Orc-Codeteam-jj #4183): then such
     a folder or owned file is its own scope, an owned glob matches what it matches, and the folders of the zones it
     names join its scope (theirs too, through them, under reach = "chain"). A file in no zone's scope reaches every
-    zone, with two exceptions (D486): a document (docs_only_suffixes) reaches nothing, as a landing of documents alone
-    runs no tests; a Cargo.lock reaches the zones holding the crates it changes since `base`, when that is known
-    (lock_reach). [land] reach = "chain" follows every package through the dependency chain."""
+    zone, with two exceptions (D486, unscoped_reach): a document (docs_only_suffixes) reaches nothing, as a landing
+    of documents alone runs no tests; a Cargo.lock reaches the zones holding the crates it changes since `base`, when
+    that is known. [land] reach = "chain" follows every package through the dependency chain."""
     zt = zone_tool()
     root = Path(tree)
     depth = None if team.c("reach", "direct") == "chain" else 1
@@ -751,14 +732,10 @@ def reach(team, tree, files, base: str | None = None):
         return {z for z, cl in closures.items() if any(in_scope(f, c) for c in cl)}
     docs = tuple(team.c("docs_only_suffixes", [".md"]))
     for f in files:
-        if found := owners(f):
-            hit |= found
-        elif f.endswith(docs):
-            continue
-        elif os.path.basename(f) == "Cargo.lock" and (locked := lock_reach(tree, f, base, owners)) is not None:
-            hit |= locked
-        else:
-            return sorted(z for z, cl in closures.items() if cl)    # not a zone with nothing in this tree
+        found = owners(f) or unscoped_reach(tree, f, base, docs, owners)
+        if found is None:
+            return sorted(filter(closures.get, closures))    # not a zone with nothing in this tree
+        hit |= found
     return sorted(hit)
 
 
@@ -2097,10 +2074,11 @@ def step_outcome(rc: int, text: str) -> str:
 
 def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, str], *,
                  concurrent: bool = True, on_result: Callable[[dict], None] | None = None,
-                 keep_text: bool = False) -> list[dict]:
+                 keep_text: bool = False, group: str | None = None) -> list[dict]:
     """Run every step, concurrently by default, and time each through its output closing. keep_text keeps each
     step's whole output under "text" (Stage 5 saves a failing step's log from it). A step that did not pass and
-    whose output says the machine stopped it carries "stopped_by" (D402, D406)."""
+    whose output says the machine stopped it carries "stopped_by" (D402, D406). Given a group, each result carries
+    it as "group" (D486)."""
     if not steps:
         return []
     procs = ((name, time.time(), subprocess.Popen(cmd, shell=True, cwd=tree, stdout=subprocess.PIPE,
@@ -2112,7 +2090,8 @@ def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, 
         text = pr.communicate()[0] or ""
         seconds = time.time() - started
         outcome = step_outcome(pr.returncode, text)
-        result = {"name": name, "outcome": outcome, "seconds": seconds, "tail": text.splitlines()[-30:]}
+        result = {"name": name, "outcome": outcome, "seconds": seconds, "tail": text.splitlines()[-30:]} \
+            | ({"group": group} if group is not None else {})
         if (waited := queued_seconds(text)) is not None:
             result["queued"] = waited
         if (ran := codeteam_ran.ran_seconds(text)) is not None:
@@ -4229,10 +4208,9 @@ def recheck_one(team: Team, row: dict) -> dict:
     else:
         compile, tests = recheck_steps(team, tree, row["zones"], row.get("files", []))
         env = team_env(team, "integration")
-        results = [result | {"group": "compile"}
-                   for result in step_results(tree, compile, env, concurrent=False, keep_text=True)]
+        results = step_results(tree, compile, env, concurrent=False, keep_text=True, group="compile")
         if all(result["outcome"] == "PASS" for result in results):
-            results.extend(result | {"group": "integration"} for result in step_results(tree, tests, env, keep_text=True))
+            results.extend(step_results(tree, tests, env, keep_text=True, group="integration"))
         keep_recheck_logs(team, row["M"], results)
         result = integration_result(row, results, now())
         flag = slow_tests_flag(result["tests"])
@@ -5489,7 +5467,7 @@ def restart_targets(files: Iterable[str]) -> dict[str, bool]:
             "runners": bool(files & {"bin/codeteam-land", "share/codeteam_launchd.py", "share/codeteam_merged_base.py",
                                        "share/codeteam_diff_plus_lines.py", "share/codeteam_ran.py",
                                        "share/codeteam_slow_drop.py", "share/codeteam_lock_reach.py",
-                                       "share/codeteam_cargo_folders.py"}),
+                                       "share/codeteam_cargo_folders.py", "share/codeteam_unscoped_reach.py"}),
             "buildq": bool(files & {"bin/codeteam-buildq", "share/codeteam_hang.py"})}
 
 
