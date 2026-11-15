@@ -120,7 +120,7 @@ two zone/docs .md files, which reach nothing.
   - The rest is real-sandbox ZITs. test_kinds_zit_validation.py, test_land_v55_slow_zit.py, _slow_publish.py and
     _slow_squash_fixes.py each load tests/integration/test_land_v55_real.py with runpy or import it. That module
     loads codeteam-land, makes a repository seed per module (test_land_v55_real.py:65-95), and builds a fresh
-    TeamSandbox for every test (:221-231): real git, jj workspaces and a real `land` subprocess.
+    TeamSandbox for every test (:221-231): real git and jj subprocesses and jj workspaces; the landing tool itself runs in-process (`TeamSandbox.land` calls `cl.main`, :161-177), so no `land` process is started.
 - **test_commit_record.py:** a fresh `git init` repo per test (:29-52) and at least two subprocess starts of
   bin/zone-tool per test (`run_test`, then `commit-record`; :55-68), for 19 tests. There is no sleep. It used 11 CPU s in 148 s, so the time is process starts
   waiting on a loaded machine.
@@ -201,7 +201,7 @@ Zone's Stage 2 rows today up to this order's, summed `ran` of the unit and integ
 
 Separate from the time: slow#8 opened only because the slowest step flipped by 10 s. D499's repeat match takes the
 zone and slowest step (share/codeteam_slow_repeat.py:24-25; `step_owner`, codeteam-land:1319-1323). The same causes
-will open another follow-up the next time zone's step comes out on top. Also, slow#5's 24 h window ends at
+will open another follow-up the next time zone's step comes out on top after slow#8's own 24 h window: slow#8 closed by this report at 2026-11-15T16:34:18 (land/slow-tests.json slow#8 `closed`), and until 2026-11-16T16:34:18 a zone flag whose slowest step is `tests zone (zone)` is recorded on slow#8 instead (`reported_repeat`, share/codeteam_slow_repeat.py:14-34, REPEAT_HOURS 24 at :11). Also, slow#5's 24 h window ends at
 2026-11-15T20:42:56 (land/slow-tests.json slow#5 `"closed": "2026-11-14T20:42:56-06:00"`, line 234; the window is 24 h from it). After that, the next flag whose slowest step is tests/integration
 opens a new follow-up for orc. This is production's code, so it is orc's to raise if wanted.
 
