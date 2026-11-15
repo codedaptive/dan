@@ -221,8 +221,7 @@ importing it runs no command.
   with S-2 (team/settled.md). Runs `require_version` in `zone_folder`, then under `zit_lock(repo, zone)`, every
   command in `zone_folder`: refuses with `JjError("zone <zone> already has a squash out: <change id>")` when the
   change ID recorded in `<repo>/.jj/codeteam-squash-<zone>` (the zone name percent-encoded as for the lock) is
-  still outside origin
-  (`log --no-graph -r 'present(<id>) ~ ::<origin>' -T 'change_id ++ "\n"'` lists it); refuses with
+  still out by `squash_out`'s place read (current, behind or divergent; see `squash_out`); refuses with
   `JjError("zone <zone> has nothing to squash since <origin>")` when `<origin>..<zone>` is empty;
   `log --no-graph -r 'roots(<origin>..<zone>):: & working_copies() ~ @' -T 'working_copies.map(|w| w.name()).join("\n") ++ "\n"'`
   (another folder's working copy on the commits the squash would rewrite; `~ @` leaves out the zone folder's own),
@@ -244,10 +243,14 @@ importing it runs no command.
   `<repo>/.jj/codeteam-squash-<zone>` (percent-encoded as for the lock). Raises
   `ValueError("an origin revision is required")` for an empty `origin`, `ValueError("a zone name is required")` for
   an empty `zone`, and `JjError("no jj repository at <repo>")` for a missing `repo/.jj`, before any call. Runs
-  `require_version` in `zone_folder`; when the record holds a change ID,
-  `log --no-graph -r 'present(<id>) ~ ::<origin>' -T 'change_id ++ "\n"'` in `zone_folder`. Returns the recorded
-  change ID when that lists something, else None (no record, an empty one, or a squash that reached origin or is
-  gone; no log runs without a record). Takes no lock: a caller that acts on the answer holds `zit_lock(repo, zone)`
+  `require_version` in `zone_folder`; when the record holds a change ID, the place read
+  `log --no-graph -r 'change_id(<id>)' -T 'commit_id ++ " " ++ if(self.contained_in("::<origin>"), "published", if(self.contained_in("<origin>::"), "current", "behind")) ++ "\n"'`
+  in `zone_folder`. No line: the squash is gone. One line: its commit and its place, `published` (in origin),
+  `current` (descends from origin) or `behind` (out but not on origin, such as after origin was published and the
+  zone has not been moved onto it yet). More than one line: the change is divergent (one change ID, several
+  commits). Returns the recorded change ID when the squash is current, behind or divergent, else None (no record,
+  an empty one, or a squash that is published or gone; no log runs without a record). It only reads and never
+  raises `Divergent`, so the moves after a publish and land-change keep working for other zones. Takes no lock: a caller that acts on the answer holds `zit_lock(repo, zone)`
   across the check and the act, and then passes `lock=lambda path: nullcontext()` to `squash`, `rework` or `jj_withdraw` (bin/land_v55/jj_withdraw.py), since the
   flock is not re-entrant.
 - `show(cwd, change_id, *, config, approved=None, run=None) -> str`: G5's read. Runs `require_version` in `cwd`,
@@ -295,10 +298,13 @@ importing it runs no command.
   `require_version` in `zone_folder`, then under `zit_lock(repo, zone)`, every command in `zone_folder`: reads the
   squash's change ID from `<repo>/.jj/codeteam-squash-<zone>` (missing or empty:
   `JjError("zone <zone> has no squash to rework")`);
-  `log --no-graph -r 'present(<squash>) ~ ::<origin>' -T 'change_id ++ "\n"'` (empty, because the squash reached
-  origin or is gone: `JjError("zone <zone> has no squash out to rework: <squash>")` and nothing else runs, since
-  rewriting a published squash would move the base with it, S-1); these two refusals hold with or without a
-  `message`. Then `log --no-graph -r <squash>..<zone> -T 'commit_id ++ "\n"'`. Empty with no `message`:
+  the place read as `squash_out` runs it, on `<squash>`: gone or published:
+  `JjError("zone <zone> has no squash out to rework: <squash>")`, since rewriting a published squash would move the
+  base with it (S-1); divergent: `Divergent`; behind: first the open-folders check below on `<squash>::`
+  (`FoldersOpen` while a request folder sits on the squash, so the caller waits for it to join), then
+  `JjError("zone <zone>'s squash <squash> is at <commit>, not on <origin>: <origin> has moved and the zone has not been moved onto it yet; nothing moved: run squash again once the zone is on <origin> (codeteam-land moves it after a publish, or at the next queue-run pass once its request folders have joined)")`.
+  Each of these refusals comes before any jj write, and nothing else runs; they hold with or without a `message`.
+  Current: it goes on. Then `log --no-graph -r <squash>..<zone> -T 'commit_id ++ "\n"'`. Empty with no `message`:
   `JjError("zone <zone> has nothing to fold into <squash>")`. Then, on both paths, before any jj write:
   `log --no-graph -r '<squash>:: & working_copies() ~ @' -T 'working_copies.map(|w| w.name()).join("\n") ++ "\n"'`
   (the fold and the `describe` each rewrite the squash itself, so a folder on the squash or on anything above it
@@ -345,6 +351,11 @@ importing it runs no command.
   `"requests"`). Attribute `folders`, a tuple of the open folders' workspace names; message
   `"zone <zone> has folders open on the commits it would rewrite: <name>, <name>; it waits until they have joined and zit has passed"`.
   A caller that catches `JjError` catches it too.
+- `Divergent(JjError)`: `rework` or `move_zones` found the zone's squash divergent (its change ID names more than one
+  commit), so it cannot tell which one to rewrite (`move_zones` reports it as that zone's `"failed"`). `Divergent(change_id, commits)`; attributes `change_id` and `commits`, a tuple
+  of the commit IDs in jj's order; message
+  `"change <change_id> is divergent: commits <c1>, <c2>; nothing moved: abandon the stale one (jj abandon <commit>), then run squash again"`.
+  A caller that catches `JjError` catches it too.
 - `publish(cwd, base, integration, expected, *, config, run=None) -> str`: moves the base bookmark to integration
   (G8, §8.4, S-1). `expected` is the full commit ID the caller last recorded for the base. Empty `base`,
   `integration` or `expected` raises `ValueError` before any call. Runs `require_version` in `cwd`, then in `cwd`:
@@ -375,6 +386,9 @@ importing it runs no command.
   manager that yields True when taken and False when another holder has it; the default is a non-blocking
   exclusive `fcntl.flock` that never waits. Not taken: `"later"` and no command for the zone. Taken, held for all of
   the zone's steps, every jj command in the zone's folder (so jj saves its unsaved edits before rewriting anything):
+  when `<repo>/.jj/codeteam-squash-<zone>` holds a change ID, first the place read as `squash_out` runs it, on that
+  ID, where only a divergent squash matters: it raises `Divergent`, so the zone is `"failed"` with its message and
+  nothing moved; then
   `log --no-graph -r 'roots(<origin>..(<zone> | @)):: & working_copies() ~ @' -T 'commit_id ++ "\n"'` (not empty:
   `"requests"` and nothing else for the zone); `rebase -s 'roots(<origin>..(<zone> | @))' -o <origin>`;
   `log --no-graph --reversed -r '<origin>..(<zone> | @)' -T 'if(conflict, change_id ++ "\n")'`, then per change,

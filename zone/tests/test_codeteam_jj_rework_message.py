@@ -105,6 +105,13 @@ def jj_event(cwd, *args):
     return call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', *args], cwd)
 
 
+def place_read(change, origin):
+    # The one jj log that rework and squash_out make to place a squash's commits against origin.
+    return ("log", "--no-graph", "-r", f"change_id({change})", "-T",
+            f'commit_id ++ " " ++ if(self.contained_in("::{origin}"), "published", '
+            f'if(self.contained_in("{origin}::"), "current", "behind")) ++ "\\n"')
+
+
 @pytest.mark.parametrize("message", ["", "   ", "\n"])
 def test_rework_message_empty_rejected_before_repo_or_calls(jj, tmp_path, message):
     events = []
@@ -136,7 +143,7 @@ def test_rework_message_folds_then_describes(jj, tmp_path, parent):
     folder = tmp_path / "zone"
     events = []
     fake = FakeRunner(events=events, responses={
-        ("log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'): (0, "nxrrlxty\n", ""),
+        place_read("nxrrlxty", "main"): (0, "c0ffee current\n", ""),
         ("log", "--no-graph", "-r", "nxrrlxty..zone/a", "-T", 'commit_id ++ "\\n"'): (0, "01c62237\n", ""),
         ("log", "--no-graph", "-r", "@-", "-T", 'change_id ++ "\\n"'): (0, parent + "\n", ""),
         ("log", "--no-graph", "-r", "nxrrlxty", "-T", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"'): (0, "nxrrlxty 3c3883ea clean\n", ""),
@@ -145,7 +152,7 @@ def test_rework_message_folds_then_describes(jj, tmp_path, parent):
     expected = [
         jj_event(folder, "--version"),
         ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock"),
-        jj_event(folder, "log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'),
+        jj_event(folder, *place_read("nxrrlxty", "main")),
         jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty..zone/a", "-T", 'commit_id ++ "\\n"'),
         jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty:: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'),
         jj_event(folder, "squash", "--from", "nxrrlxty..zone/a", "--into", "nxrrlxty", "-u"),
@@ -172,7 +179,7 @@ def test_rework_message_describes_without_fold(jj, tmp_path, message, parent):
     folder = tmp_path / "zone"
     events = []
     fake = FakeRunner(events=events, responses={
-        ("log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'): (0, "nxrrlxty\n", ""),
+        place_read("nxrrlxty", "main"): (0, "c0ffee current\n", ""),
         ("log", "--no-graph", "-r", "@-", "-T", 'change_id ++ "\\n"'): (0, parent + "\n", ""),
         ("log", "--no-graph", "-r", "nxrrlxty", "-T", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"'): (0, "nxrrlxty 3c3883ea conflicted\n", ""),
     })
@@ -180,7 +187,7 @@ def test_rework_message_describes_without_fold(jj, tmp_path, message, parent):
     expected = [
         jj_event(folder, "--version"),
         ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"),
-        jj_event(folder, "log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'),
+        jj_event(folder, *place_read("nxrrlxty", "main")),
         jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty..zone-a", "-T", 'commit_id ++ "\\n"'),
         jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty:: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'),
         jj_event(folder, "bookmark", "set", "zone-a", "-r", "nxrrlxty"),
@@ -203,7 +210,7 @@ def test_rework_message_none_without_fold_refuses(jj, tmp_path):
     folder = tmp_path / "zone"
     events = []
     fake = FakeRunner(events=events, responses={
-        ("log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'): (0, "nxrrlxty\n", ""),
+        place_read("nxrrlxty", "main"): (0, "c0ffee current\n", ""),
     })
     with pytest.raises(jj.JjError) as caught:
         jj.rework(tmp_path, folder, "main", "zone-a", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events), message=None)
@@ -211,7 +218,7 @@ def test_rework_message_none_without_fold_refuses(jj, tmp_path):
     assert events == [
         jj_event(folder, "--version"),
         ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"),
-        jj_event(folder, "log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'),
+        jj_event(folder, *place_read("nxrrlxty", "main")),
         jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty..zone-a", "-T", 'commit_id ++ "\\n"'),
         ("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"),
     ]
@@ -227,13 +234,13 @@ def test_rework_message_earlier_refusals(jj, tmp_path, case, error):
         (tmp_path / ".jj" / "codeteam-squash-zone-a").write_text("nxrrlxty\n")
     folder = tmp_path / "zone"
     events = []
-    fake = FakeRunner(events=events)
+    fake = FakeRunner(events=events, responses={place_read("nxrrlxty", "main"): (0, "c0ffee published\n", "")})
     with pytest.raises(jj.JjError) as caught:
         jj.rework(tmp_path, folder, "main", "zone-a", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events), message="land wo-x")
     assert str(caught.value) == error
     expected = [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock")]
     if case == "published":
-        expected.append(jj_event(folder, "log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'))
+        expected.append(jj_event(folder, *place_read("nxrrlxty", "main")))
     expected.append(("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"))
     assert events == expected
 
@@ -244,7 +251,7 @@ def test_rework_message_none_with_fold_keeps_events(jj, tmp_path):
     folder = tmp_path / "zone"
     events = []
     fake = FakeRunner(events=events, responses={
-        ("log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'): (0, "nxrrlxty\n", ""),
+        place_read("nxrrlxty", "main"): (0, "c0ffee current\n", ""),
         ("log", "--no-graph", "-r", "nxrrlxty..zone-a", "-T", 'commit_id ++ "\\n"'): (0, "01c62237\n", ""),
         ("log", "--no-graph", "-r", "@-", "-T", 'change_id ++ "\\n"'): (0, "nxrrlxty\n", ""),
         ("log", "--no-graph", "-r", "nxrrlxty", "-T", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"'): (0, "nxrrlxty 3c3883ea clean\n", ""),
@@ -253,7 +260,7 @@ def test_rework_message_none_with_fold_keeps_events(jj, tmp_path):
     assert events == [
         jj_event(folder, "--version"),
         ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"),
-        jj_event(folder, "log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'),
+        jj_event(folder, *place_read("nxrrlxty", "main")),
         jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty..zone-a", "-T", 'commit_id ++ "\\n"'),
         jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty:: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'),
         jj_event(folder, "squash", "--from", "nxrrlxty..zone-a", "--into", "nxrrlxty", "-u"),
@@ -270,7 +277,7 @@ def test_rework_message_describe_failure_exits_lock(jj, tmp_path):
     folder = tmp_path / "zone"
     events = []
     fake = FakeRunner(events=events, fail_command=["describe", "nxrrlxty", "--message=land wo-x"], responses={
-        ("log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'): (0, "nxrrlxty\n", ""),
+        place_read("nxrrlxty", "main"): (0, "c0ffee current\n", ""),
         ("log", "--no-graph", "-r", "@-", "-T", 'change_id ++ "\\n"'): (0, "nxrrlxty\n", ""),
     })
     with pytest.raises(jj.JjError, match="operation failed"):
@@ -278,7 +285,7 @@ def test_rework_message_describe_failure_exits_lock(jj, tmp_path):
     assert events == [
         jj_event(folder, "--version"),
         ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"),
-        jj_event(folder, "log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'),
+        jj_event(folder, *place_read("nxrrlxty", "main")),
         jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty..zone-a", "-T", 'commit_id ++ "\\n"'),
         jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty:: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'),
         jj_event(folder, "bookmark", "set", "zone-a", "-r", "nxrrlxty"),
@@ -295,7 +302,7 @@ def test_rework_message_refuses_open_folders(jj, tmp_path, pending):
     folder = tmp_path / "zone"
     events = []
     fake = FakeRunner(events=events, responses={
-        ("log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'): (0, "nxrrlxty\n", ""),
+        place_read("nxrrlxty", "main"): (0, "c0ffee current\n", ""),
         ("log", "--no-graph", "-r", "nxrrlxty..zone-a", "-T", 'commit_id ++ "\\n"'): (0, pending, ""),
         ("log", "--no-graph", "-r", "nxrrlxty:: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'): (0, "WO-a-1\n", ""),
     })
@@ -307,7 +314,7 @@ def test_rework_message_refuses_open_folders(jj, tmp_path, pending):
     assert events == [
         jj_event(folder, "--version"),
         ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"),
-        jj_event(folder, "log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'),
+        jj_event(folder, *place_read("nxrrlxty", "main")),
         jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty..zone-a", "-T", 'commit_id ++ "\\n"'),
         jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty:: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'),
         ("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"),

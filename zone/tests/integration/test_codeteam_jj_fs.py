@@ -117,6 +117,13 @@ def jj_event(cwd, *args):
     return call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', *args], cwd)
 
 
+def place_read(change, origin):
+    # The one jj log that rework and squash_out make to place a squash's commits against origin.
+    return ("log", "--no-graph", "-r", f"change_id({change})", "-T",
+            f'commit_id ++ " " ++ if(self.contained_in("::{origin}"), "published", '
+            f'if(self.contained_in("{origin}::"), "current", "behind")) ++ "\\n"')
+
+
 @pytest.fixture
 def public_call_events(jj, monkeypatch):
     events = []
@@ -316,12 +323,12 @@ def test_squash_out_returns_recorded_id_when_outstanding(jj, tmp_path, public_ca
     (tmp_path / ".jj" / "codeteam-squash-zone-a").write_text("  wuoxstorfull \n")
     folder = tmp_path / "zone"
     fake = FakeRunner(events=public_call_events, responses={
-        ("log", "--no-graph", "-r", "present(wuoxstorfull) ~ ::origin", "-T", 'change_id ++ "\\n"'): (0, "wuoxstorfull\n", ""),
+        place_read("wuoxstorfull", "origin"): (0, "c0ffee current\n", ""),
     })
     assert jj.squash_out(tmp_path, folder, "origin", "zone-a", config=tmp_path / "settings.toml", run=fake) == "wuoxstorfull"
     assert public_call_events == [
         jj_event(folder, "--version"),
-        jj_event(folder, "log", "--no-graph", "-r", "present(wuoxstorfull) ~ ::origin", "-T", 'change_id ++ "\\n"'),
+        jj_event(folder, *place_read("wuoxstorfull", "origin")),
     ]
 
 
@@ -331,12 +338,12 @@ def test_squash_out_stale_record(jj, tmp_path, public_call_events, output):
     (tmp_path / ".jj" / "codeteam-squash-zone-a").write_text("wuoxstorfull\n")
     folder = tmp_path / "zone"
     fake = FakeRunner(events=public_call_events, responses={
-        ("log", "--no-graph", "-r", "present(wuoxstorfull) ~ ::origin", "-T", 'change_id ++ "\\n"'): (0, output, ""),
+        place_read("wuoxstorfull", "origin"): (0, output, ""),
     })
     assert jj.squash_out(tmp_path, folder, "origin", "zone-a", config=tmp_path / "settings.toml", run=fake) is None
     assert public_call_events == [
         jj_event(folder, "--version"),
-        jj_event(folder, "log", "--no-graph", "-r", "present(wuoxstorfull) ~ ::origin", "-T", 'change_id ++ "\\n"'),
+        jj_event(folder, *place_read("wuoxstorfull", "origin")),
     ]
 
 
@@ -345,12 +352,12 @@ def test_squash_out_quotes_zone_path(jj, tmp_path, public_call_events):
     (tmp_path / ".jj" / "codeteam-squash-zone%2Fzone-a").write_text("recordedchange\n")
     folder = tmp_path / "zone"
     fake = FakeRunner(events=public_call_events, responses={
-        ("log", "--no-graph", "-r", "present(recordedchange) ~ ::base", "-T", 'change_id ++ "\\n"'): (0, "some output\n", ""),
+        place_read("recordedchange", "base"): (0, "c0ffee current\n", ""),
     })
     assert jj.squash_out(tmp_path, folder, "base", "zone/zone-a", config=tmp_path / "settings.toml", run=fake) == "recordedchange"
     assert public_call_events == [
         jj_event(folder, "--version"),
-        jj_event(folder, "log", "--no-graph", "-r", "present(recordedchange) ~ ::base", "-T", 'change_id ++ "\\n"'),
+        jj_event(folder, *place_read("recordedchange", "base")),
     ]
 
 
@@ -371,13 +378,13 @@ def test_squash_out_log_failure(jj, tmp_path, public_call_events):
     (tmp_path / ".jj").mkdir()
     (tmp_path / ".jj" / "codeteam-squash-zone-a").write_text("wuoxstorfull\n")
     folder = tmp_path / "zone"
-    fake = FakeRunner(events=public_call_events, fail_command=["log", "--no-graph", "-r", "present(wuoxstorfull) ~ ::origin", "-T", 'change_id ++ "\\n"'])
+    fake = FakeRunner(events=public_call_events, fail_command=list(place_read("wuoxstorfull", "origin")))
     with pytest.raises(jj.JjError) as error:
         jj.squash_out(tmp_path, folder, "origin", "zone-a", config=tmp_path / "settings.toml", run=fake)
     assert str(error.value) == "jj log --no-graph exited 7: operation failed"
     assert public_call_events == [
         jj_event(folder, "--version"),
-        jj_event(folder, "log", "--no-graph", "-r", "present(wuoxstorfull) ~ ::origin", "-T", 'change_id ++ "\\n"'),
+        jj_event(folder, *place_read("wuoxstorfull", "origin")),
     ]
 
 

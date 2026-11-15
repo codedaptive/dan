@@ -120,6 +120,13 @@ def approval(seat, commit="oldcommit"):
     return path
 
 
+def place_read(change):
+    # The one jj log that rework and squash_out make to place a squash's commits against main.
+    return ("log", "--no-graph", "-r", f"change_id({change})", "-T",
+            'commit_id ++ " " ++ if(self.contained_in("::main"), "published", '
+            'if(self.contained_in("main::"), "current", "behind")) ++ "\\n"')
+
+
 def resolve(seat):
     answer_log(seat, "X", 'change_id ++ " " ++ commit_id ++ "\\n"', "fullchange currentcommit\n")
 
@@ -262,7 +269,7 @@ def test_squash_selects_squash_or_rework_and_reports_conflict(seat, capsys, out,
     folder = zone_folder(seat)
     if out:
         (seat.team.repo / ".jj" / "codeteam-squash-zone%2Fapp").write_text("oldchange\n")
-        answer_log(seat, "present(oldchange) ~ ::main", 'change_id ++ "\\n"', "oldchange\n")
+        seat.answers[place_read("oldchange")] = ("oldcommit current\n", "")
         answer_log(seat, "oldchange..zone/app", 'commit_id ++ "\\n"', "commit\n")
         answer_log(seat, "@-", 'change_id ++ "\\n"', "oldchange\n")
         rev = "oldchange"
@@ -282,7 +289,7 @@ def test_squash_replaces_published_record_with_new_squash(seat, capsys):
     folder = zone_folder(seat)
     state = seat.team.repo / ".jj" / "codeteam-squash-zone%2Fapp"
     state.write_text("oldchange\n")
-    answer_log(seat, "present(oldchange) ~ ::main", 'change_id ++ "\\n"', "")
+    seat.answers[place_read("oldchange")] = ("oldcommit published\n", "")
     answer_log(seat, "main..zone/app", 'commit_id ++ "\\n"', "commit\n")
     seat.answers[("new", "main", "--no-edit", "-m", "squash zone/app")] = ("", "Created new commit trial description\n")
     answer_log(seat, "trial", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"',
@@ -291,7 +298,7 @@ def test_squash_replaces_published_record_with_new_squash(seat, capsys):
     assert invoke(cl.cmd_squash, seat.team, {"zone": "app", "message": None}) == 0
     assert capsys.readouterr() == ("squash fullchange commit123\n", "")
     commands = [(a, c) for a, c, _, _ in seat.calls]
-    assert (("log", "--no-graph", "-r", "present(oldchange) ~ ::main", "-T", 'change_id ++ "\\n"'), str(folder)) in commands
+    assert (place_read("oldchange"), str(folder)) in commands
     assert (("new", "main", "--no-edit", "-m", "squash zone/app"), str(folder)) in commands
     assert (("squash", "--from", "main..zone/app", "--into", "trial", "-u"), str(folder)) in commands
     assert not any(a[:3] == ("squash", "--from", "oldchange..zone/app") for a, _, _, _ in seat.calls)
