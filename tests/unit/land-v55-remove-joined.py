@@ -69,6 +69,8 @@ class RemoveJoinedTests(unittest.TestCase):
         self.stack.enter_context(patch.object(cl, "existing_zone_folder", return_value=self.team.root / "zwt"))
         self.stack.enter_context(patch.object(cl, "jj_config", return_value=self.cfg))
         self.stack.enter_context(patch.object(cl, "zit_passes", return_value=True))
+        self.stack.enter_context(patch.object(cl, "zone_folder_paths", return_value=["app"]))
+        self.stack.enter_context(patch.object(cl.codeteam_jj, "widen_folder", return_value=(), create=True))
         self.stack.enter_context(patch.object(cl.codeteam_jj, "zit_lock", return_value=nullcontext()))
         self.stack.enter_context(patch.object(cl.codeteam_jj, "put_folder_on"))
 
