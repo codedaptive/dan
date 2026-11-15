@@ -1,7 +1,7 @@
 """Zone integration tests: real jj and Git inside the zone (rule 11).
 
-Contract: zone/ledger/reports/v55-rework-message-handback.md, cases 1–8
-and the open-folder case.
+Contract: v55-rework-message-handback.md, cases 1–8 (lines 51-61)
+and the open-folder case (line 87).
 """
 
 import importlib.util
