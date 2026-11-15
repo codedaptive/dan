@@ -4,8 +4,11 @@ agent it starts, works in its own zone and nowhere else. The whole repo is in th
 lane's worktree only so its zone can build; nothing outside the zone is the lane's
 to edit, build alone, test or run.
 
-Acts for a lane session only (CODETEAM_SWT and CODETEAM_SESSION set), so Orc, the
-assistants and other teams pass straight through. A lane on a zone (not ".") gets
+Acts for a lane session (CODETEAM_SWT and CODETEAM_SESSION set), and in pretool for the
+orc zone: the orchestrator's session (CODETEAM_SESSION "orc", a manifest, no CODETEAM_SWT),
+whose writes inside a code package folder are refused with the lane that should own it
+(R-41, orc_package_refusal.py); its git, jj, make, test and build commands are not checked.
+The assistants, designers and other teams pass straight through. A lane on a zone (not ".") gets
 everything below. A whole-repo lane (zone ".") with other lanes' folders to respect
 (a walled lane) may run and build anything; its edits and shell writes are walled, it
 gets the git checks (the R-1 scratch-clone refusal, the paths of git add, rm and mv),
@@ -30,7 +33,9 @@ event (argv[1]):
             refused in a folder that is not one of the lane's own, and jj absorb
             in a v5.5 request folder without exactly `--into '<zone
             bookmark>..@'` is refused (S-21); other jj commands are not checked.
-  context   PostToolUse. At 70% of the context window, tells the session to write
+            For the orc zone only an edit or shell write in a code package folder
+            is refused (R-41).
+  context  PostToolUse. At 70% of the context window, tells the session to write
             its handoff (/prepare-for-compact) and posts the same as a message.
   stop      Stop. After the handoff ("Ready. Run /compact now."), has codeteam run
             /compact and then the resume line. After a push or a closed request
@@ -60,6 +65,7 @@ from pathlib import Path
 
 from lane_own_owns import lane_own_owns                          # the lane's current owns, team.json first
 from lane_walls import OWNED_DOC_DIRS, load_walls, refused_by   # the ownership rule, shared with push-up
+from orc_package_refusal import orc_package_refusal   # the orc zone's writes in a code package folder (R-41)
 from zone_guard_absorb import absorb_refusal   # jj absorb in a v5.5 request folder (S-21)
 
 HOME = Path.home()
@@ -81,6 +87,8 @@ ENV_OWNS = os.environ.get("CODETEAM_OWNS", "").split(":")
 PRODUCT = TEAM_ROOT.name.removeprefix("team-") if TEAM_ROOT else "moot"
 ORC = f"Orc-{PRODUCT[:1].upper()}{PRODUCT[1:]}"
 MOOT = PRODUCT == "moot"
+# The orchestrator's own session (R-41): its writes in a code package folder are refused, nothing else.
+ORC_ZONE = LANE == "orc" and not SWT and bool(os.environ.get("CODETEAM_MANIFEST"))
 
 # Unconditionally listed lane targets at the repo root; scoped targets and the
 # zone's configured targets are checked separately before other targets are refused.
@@ -124,7 +132,8 @@ def walls():
 
 
 def orc_only():
-    """An unwalled whole-repo lane (zone ".") on a team whose manifest sets orchestrator_owns:
+    """An unwalled whole-repo lane (zone ".", a lane session; not the orchestrator, whose session
+    is ORC_ZONE) on a team whose manifest sets orchestrator_owns:
     it is refused only writes to those paths (R-3, S-8): edits, shell writes and git add, rm
     and mv. git restore, checkout, commit, push and other git subcommands are not checked, and
     no zone fence, test route, make or build check applies to it."""
@@ -409,7 +418,7 @@ def refuses_write(p):
     (orc_only) is refused only an orchestrator_owns path that classify calls "outside", so its
     "own" carve-outs (scratchpad, ledger, .claude, untracked top files, ...) and its "free"
     (outside ~/devlop and ~/dev_docs) hold as for any lane. Any other lane is refused what
-    classify calls "outside"."""
+    classify calls "outside". The orc zone (ORC_ZONE) is judged in check_write instead (R-41)."""
     if orc_only():
         return orchestrator_owned_path(p) and classify(p) == "outside"
     return classify(p) == "outside"
@@ -421,7 +430,11 @@ def check_write(path, cwd, how):
     if cwd is None and not os.path.isabs(os.path.expanduser(path)):
         return   # after `cd $VAR` the folder is unknown
     p = resolve(path, cwd)
-    if refuses_write(p):
+    if ORC_ZONE:   # R-41: refused only in a code package folder, with the lane that should own it
+        why = orc_package_refusal(p, manifest(), str(CT_HOME))
+        if why:
+            deny(f"{how} `{p}`: {why}")
+    elif refuses_write(p):
         deny(f"{how} `{p}`")
 
 
@@ -712,6 +725,8 @@ def check_sed_perl(cmd, args, cwd):
 
 
 def check_git(args, cwd, envs=None):
+    if ORC_ZONE:
+        return   # staging and merging stay the orc's (R-41)
     gcwd, i = cwd, 0
     # Folders git may act on besides gcwd: --git-dir/--work-tree and GIT_DIR/GIT_WORK_TREE.
     others = [v for k, v in (envs or {}).items() if k in ("GIT_DIR", "GIT_WORK_TREE")]
@@ -884,9 +899,9 @@ def check_segment(seg, cwd):
         check_test_route(words)
     if cmd == "eval":
         check_command(" ".join(args), cwd)
-    elif (walls() or orc_only()) and (cmd in ("make", "gmake", "cargo", "swift", "xcodebuild", "moot-test", *DIR_HELPERS)
-                                      or words[0].endswith("/moot-test") or cmd.startswith("python")):
-        pass        # a whole-repo lane runs and builds anything; only its writes are checked (walled: another lane's folders, orc_only: orchestrator_owns)
+    elif (ORC_ZONE or walls() or orc_only()) and (cmd in ("make", "gmake", "cargo", "swift", "xcodebuild", "moot-test", *DIR_HELPERS)
+                                                  or words[0].endswith("/moot-test") or cmd.startswith("python")):
+        pass        # the orc and a whole-repo lane run and build anything; only their writes are checked (walled: another lane's folders, orc_only: orchestrator_owns, ORC_ZONE: code package folders)
     elif cmd in ("make", "gmake"):
         check_make(args, cwd, envs)
     elif cmd in ("cargo", "swift", "xcodebuild"):
@@ -1025,6 +1040,9 @@ def mode_pretool(d):
         sys.exit(2)
     if why:
         log("block", why)
+        if ORC_ZONE:   # why carries orc_package_refusal's reason and the lane (R-41)
+            print(f"Zone guard: {why}", file=sys.stderr)
+            sys.exit(2)
         if orc_only():
             print(f"Zone guard: {why} belongs to the orchestrator ({ORC}): the team manifest's "
                   f"orchestrator_owns names it ({LANE} lane). A change there goes to {ORC} as a NOTE "
@@ -1302,9 +1320,9 @@ def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
     # walls() already builds lane_rule() (team.json, zone-docs.json, the manifest TOML, cached in
     # _WALLS) for every "." lane session, so orc_only() adds no reads; on a manifest without
-    # orchestrator_owns it is False and the pretool hook returns early.
+    # orchestrator_owns it is False and the pretool hook returns early. ORC_ZONE reads only the environment.
     if not (active() or (walls() and mode in ("pretool", "subagent"))
-            or (orc_only() and mode == "pretool")
+            or (orc_only() and mode == "pretool") or (ORC_ZONE and mode == "pretool")
             or (lane_session() and mode in ("context", "stop", "start"))
             or (staff_session() and mode in ("context", "stop"))):
         return

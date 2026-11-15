@@ -1,0 +1,142 @@
+"""R-41: the orc pretool guard refuses package writes but not builds or git."""
+import importlib.util
+import io
+import json
+import shutil
+import sys
+from pathlib import Path
+
+import pytest
+
+
+HOOKS = Path(__file__).resolve().parents[2] / "share/claude-hooks"
+REASON = "FAKE-REASON `crates/cli` lane cli"
+
+
+@pytest.fixture
+def run_guard(tmp_path, monkeypatch, capsys):
+    home = tmp_path / "home"
+    repo = home / "devlop/team-product/wo/orc/request"
+    (repo / "crates/cli/src").mkdir(parents=True)
+    hooks = tmp_path / "hooks"
+    hooks.mkdir()
+    for name in ("zone-guard.py", "lane_own_owns.py", "zone_guard_absorb.py"):
+        shutil.copyfile(HOOKS / name, hooks / name)
+    (hooks / "lane_walls.py").write_text(
+        "OWNED_DOC_DIRS = ()\n"
+        "def load_walls(*args, **kwargs):\n    raise AssertionError('unexpected load_walls')\n"
+        "def refused_by(*args, **kwargs):\n    raise AssertionError('unexpected refused_by')\n"
+    )
+    (hooks / "orc_package_refusal.py").write_text(
+        "import json\nfrom pathlib import Path\n"
+        "def orc_package_refusal(path, manifest, codeteam_home):\n"
+        "    with (Path(__file__).parent / 'calls.jsonl').open('a') as f:\n"
+        "        f.write(json.dumps([str(path), str(manifest), str(codeteam_home)]) + chr(10))\n"
+        "    if '/crates/cli/' in str(path):\n"
+        "        return 'FAKE-REASON `crates/cli` lane cli'\n"
+        "    return None\n"
+    )
+    manifest = home / "devlop/team-product/team.toml"
+    ct_home = home / "devlop/codeteam"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("CODETEAM_HOME", str(ct_home))
+    monkeypatch.setenv("CODETEAM_SESSION", "orc")
+    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
+    monkeypatch.delenv("CODETEAM_SWT", raising=False)
+    monkeypatch.delenv("CODETEAM_ZONE", raising=False)
+    monkeypatch.syspath_prepend(str(hooks))
+    for module in ("lane_walls", "lane_own_owns", "zone_guard_absorb", "orc_package_refusal"):
+        monkeypatch.delitem(sys.modules, module, raising=False)
+
+    def run(tool, tool_input, session="orc", with_manifest=True):
+        monkeypatch.setenv("CODETEAM_SESSION", session)
+        if with_manifest:
+            monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
+        else:
+            monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
+        spec = importlib.util.spec_from_file_location("guard_orc_test", hooks / "zone-guard.py")
+        guard = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(guard)
+        payload = {"tool_name": tool, "tool_input": tool_input, "cwd": str(repo)}
+        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+        monkeypatch.setattr(sys, "argv", [str(hooks / "zone-guard.py"), "pretool"])
+        code = 0
+        try:
+            guard.main()
+        except SystemExit as exited:
+            code = exited.code
+        stderr = capsys.readouterr().err
+        log = home / ".claude/audit/hook-events.log"
+        assert not log.exists() or "error_fail_open" not in log.read_text()
+        return code, stderr
+
+    return run, repo, manifest, ct_home, hooks
+
+
+def test_edit_package_is_refused_and_passes_arguments(run_guard):
+    run, repo, manifest, ct_home, hooks = run_guard
+    path = repo / "crates/cli/src/main.rs"
+    code, stderr = run("Edit", {"file_path": str(path)})
+    assert code == 2
+    assert stderr.startswith("Zone guard:")
+    assert REASON in stderr
+    calls = [json.loads(line) for line in (hooks / "calls.jsonl").read_text().splitlines()]
+    assert [str(path.resolve()), str(manifest), str(ct_home)] in calls
+
+
+@pytest.mark.parametrize("tool,key", [("Write", "file_path"), ("MultiEdit", "file_path"), ("NotebookEdit", "notebook_path")])
+def test_other_edit_tools_refuse_package(run_guard, tool, key):
+    run, repo, _, _, _ = run_guard
+    code, stderr = run(tool, {key: str(repo / "crates/cli/src/main.rs")})
+    assert code == 2
+    assert stderr.startswith("Zone guard:")
+    assert REASON in stderr
+
+
+def test_write_root_readme_allowed(run_guard):
+    run, repo, _, _, _ = run_guard
+    assert run("Write", {"file_path": str(repo / "README")}) == (0, "")
+
+
+@pytest.mark.parametrize("command", [
+    "echo x > crates/cli/src/new.rs",
+    "sed -i '' s/a/b/ crates/cli/src/main.rs",
+    "echo x | tee crates/cli/src/new.rs",
+    "perl -i -pe s/a/b/ crates/cli/src/main.rs",
+    "cp README crates/cli/src/new.rs",
+    "mv README crates/cli/src/new.rs",
+    "rm crates/cli/src/main.rs",
+    "touch crates/cli/src/new.rs",
+])
+def test_shell_package_writes_refused(run_guard, command):
+    run, _, _, _, _ = run_guard
+    code, stderr = run("Bash", {"command": command})
+    assert code == 2
+    assert stderr.startswith("Zone guard:")
+    assert REASON in stderr
+
+
+@pytest.mark.parametrize("command", [
+    "git add crates/cli/src/main.rs",
+    "git rm crates/cli/src/main.rs",
+    "git mv crates/cli/src/main.rs crates/cli/src/new.rs",
+    "jj status",
+    "make zone-test-one DIR=crates/cli",
+    "cargo build",
+    "swift build",
+    "xcodebuild test",
+    "python script.py",
+])
+def test_git_jj_and_build_commands_allowed(run_guard, command):
+    run, _, _, _, _ = run_guard
+    assert run("Bash", {"command": command}) == (0, "")
+
+
+def test_designer_session_is_not_orc(run_guard):
+    run, repo, _, _, _ = run_guard
+    assert run("Edit", {"file_path": str(repo / "crates/cli/src/main.rs")}, session="Designer-X") == (0, "")
+
+
+def test_orc_without_manifest_is_not_guarded(run_guard):
+    run, repo, _, _, _ = run_guard
+    assert run("Edit", {"file_path": str(repo / "crates/cli/src/main.rs")}, with_manifest=False) == (0, "")
