@@ -6,7 +6,9 @@ R-35 in this team's register, S-30) sets the limit at 900 s; the recheck ran
 961 s, 61 s over. This report changes no test, no code and no rule. Paths under `land/` are
 /Users/bob/devlop/team-codeteam-jj/land/; queue jobs are /Users/bob/devlop/codeteam/run/queue/<ticket>.json; test
 records are /Users/bob/devlop/team-codeteam-jj/land/itest/.test-record-<id>.json and .log. The four .log files are empty now, so log lines cited below are those of the same
-jobs' queue logs, <ticket>.log. No test was run for it.
+jobs' queue logs, <ticket>.log. No test was run for it. Line numbers into `land/` files were read at
+2026-11-15T16:31 (-06:00). slow-tests.json is rewritten live and the other `land/` files are appended live, so the
+id, `M` hash, `time` or `hash` cited beside a line number is the anchor; the line is where it stood then.
 
 ## Short answer
 Nothing extra rode on this run. The recheck had the same four steps as every other flagged recheck today, and its 961 s is
@@ -18,7 +20,7 @@ slow#5 and opened nothing.
 ## 1. Where the 961 s went
 R-26 counts each step's own run, waits excluded: `ran`, zone-tool's "ran R s" (D475, 13b6ffd; `step_run_seconds`,
 /Users/bob/devlop/codeteam/bin/codeteam-land:1306; limit :1303). The 961 s is the sum of `ran`, not elapsed time
-(land/integration-results.jsonl:139 `slow_tests`; land/slow-tests.json:624, slow#8).
+(land/integration-results.jsonl row M=414a4d66, line 139, `slow_tests`; land/slow-tests.json slow#8, `"id": "slow#8"`, line 642).
 
 | Step | ran s | queued s | Record | CPU s | Load at start (18 CPUs) |
 |---|---|---|---|---|---|
@@ -28,10 +30,10 @@ R-26 counts each step's own run, waits excluded: `ran`, zone-tool's "ran R s" (D
 | tests v2 (v2) | 67 | 473 | 7fae79f0df6b, 66 s | 32.9 | 94.0 |
 | **sum** | **961** | | | | |
 
-ran and queued come from land/integration-results.jsonl:139. Seconds, CPU s and load come from each record's
+ran and queued come from land/integration-results.jsonl row M=414a4d66 (line 139). Seconds, CPU s and load come from each record's
 `seconds`, `cpu_seconds` and `load_at_start`.
 
-- **Elapsed time was 900 s.** The recheck ran from 15:40:09 to 15:55:09 (land/recheck.jsonl:139 `time` and `done`).
+- **Elapsed time was 900 s.** The recheck ran from 15:40:09 to 15:55:09 (land/recheck.jsonl row M=414a4d66, line 139, `time` and `done`).
   The four jobs were submitted at 15:40:53. The integration job started after 91 s and ran alone. The other three
   started after it finished (15:48:33) and ran side by side: cli at once (1794779313.6, the integration job's
   finish), v2 at 15:48:46 (1794779326.7) and zone at 15:48:48 (1794779328.8) (queue 20261115-154053-0072cb, -d5154d,
@@ -44,7 +46,8 @@ ran and queued come from land/integration-results.jsonl:139. Seconds, CPU s and 
   It also overlapped this recheck's own cli and v2 steps. (Queue jobs dated 20261115-13* to -15*, compared by
   `started` and `finished`.)
 - Stage 2 of the same order ran 1191 s (land/wo/agent-a3006040490e12e7e.landed.json `slow_tests`;
-  land/landed.log:420). That flag was recorded on slow#5 (land/slow-tests.json:508). Stage 2 adds two unit steps
+  land/landed.log row hash 414a4d66, time 15:40:10, line 420; `slow_tests` at line 536 of the .landed.json). That flag
+  was recorded on slow#5 (land/slow-tests.json slow#5 `seen_again` entry `"when": "2026-11-15T15:38:05-06:00"`, line 508). Stage 2 adds two unit steps
   that the recheck does not run: zone's unit step (93 s) and tests/unit (112 s).
 
 ### The zone step, by file (queue log 20261115-154053-f610f5.log, record c297c1922181's job)
@@ -83,7 +86,7 @@ The same load effect shows on one script: land-v55-guard.py took 47 s in one of 
 138.6 (9cff4c3b248c), and 7.9 s in this recheck.
 
 ## 2. Why each step was reached
-Changed files (land/recheck.jsonl:139): bin/land_v55/close_fixes.py and publish_landing.py (zone code),
+Changed files (land/recheck.jsonl row M=414a4d66, line 139): bin/land_v55/close_fixes.py and publish_landing.py (zone code),
 tests/unit/land-v55-publish_landing.py and zone/tests/integration/land-v55-close-fixes-leftover.py (zone tests), and
 two zone/docs .md files, which reach nothing.
 
@@ -139,7 +142,7 @@ two zone/docs .md files, which reach nothing.
   `sleep` lines.
 
 ## 4. Against Stage 2 today: this is the normal, not an outlier
-Zone's Stage 2 rows today up to this order's, summed `ran` of the unit and integration steps (land/landed.log):
+Zone's Stage 2 rows today up to this order's, summed `ran` of the unit and integration steps (land/landed.log; `line` is the row's line, `time` its `time` on 2026-11-15):
 
 | line | time | order | sum s | zone unit | zone integ | tests/integration | cli | tests/unit | v2 |
 |---|---|---|---|---|---|---|---|---|---|
@@ -156,15 +159,16 @@ Zone's Stage 2 rows today up to this order's, summed `ran` of the unit and integ
 | 420 | 15:40 | a3006040 | 1191 | 93 | 352 | 393 | 171 | 112 | 70 |
 
 - **Every zone Stage 2 today ran over 900 s.** Eight of the ten rechecks since 11:29 that had a tests/integration
-  step went over: 1008, 1023, 1080, 997, 1095, 1052, 1052 and 961 s (land/integration-results.jsonl:129, :132-136,
-  :138, :139); the other two summed 854 and 873 s (:130, :131).
-  Each of the first seven was recorded on slow#5 (land/slow-tests.json:187-516, `seen_again`). So 16 min is the new
-  normal.
+  step went over: 1008, 1023, 1080, 997, 1095, 1052, 1052 and 961 s (land/integration-results.jsonl rows by `time`: 11:29:40 line 129; 12:28:58 to 14:30:52 lines 132-136;
+  15:01:03 line 138; 15:55:09 line 139); the other two summed 854 and 873 s (11:48:09 and 11:56:39, lines 130, 131).
+  Each of the first seven was recorded on slow#5 (land/slow-tests.json slow#5, `"id": "slow#5"`, line 187; its
+  `seen_again` entries for them run from `when` 11:29:40, line 346, to `when` 15:01:03, line 490; the record now ends
+  at line 544, after later entries). So 16 min is the new normal.
 - **What grew is zone's own integration run.**
   - At recheck it went from 89-141 s (01:46-06:11, :109-120) to 173-229 s (07:05-11:03, :121-128), then to
     240-410 s (11:29-15:55, :129-139). These are integration-results.jsonl lines.
   - 06:43, 25df6add: 25 land-*.py scripts moved from tests/integration to zone/tests/integration (V55-23). tests/integration did not shrink by as much:
-    424-512 s before (:114-120) against 336-464 s after (:121-139).
+    424-512 s before (:114-120, 02:58-06:11) against 336-464 s after (:121-139, 07:05-15:55).
   - 13:19-15:55: new real-sandbox ZITs landed. test_land_v55_slow_{zit,publish,squash_fixes}.py at 6f5d8462,
     land-v55-close-fixes-pending.py at b7dccbd9, test_kinds_zit_validation.py at 53d11dd7,
     test_codeteam_jj_rework_divergent_real.py at 6225e836, and this order's land-v55-close-fixes-leftover.py at
@@ -176,7 +180,7 @@ Zone's Stage 2 rows today up to this order's, summed `ran` of the unit and integ
   kinds-by-name-on, b468bbaf, 14:24). It is not on where the tool reads it:
   - The recheck runner reads /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/teams/codeteam-jj.toml (the
     launchd plist com.bob.codeteam-recheck.codeteam-jj). That file's `[env]` has no CODETEAM_KINDS_BY_NAME.
-  - Main promoted 6975fa37 at 15:55:14 (land/landed.log:421), and that commit does not hold b468bbaf.
+  - Main promoted 6975fa37 at 15:55:14 (land/landed.log promote row, time 15:55:14, line 421), and that commit does not hold b468bbaf.
   - The recheck's zone job ran without the switch (env of queue 20261115-154053-f610f5).
   - So the 380 s includes zone/tests/test_*.py and the zone/tests/*.sh scripts. Zone's unit step at Stage 2, which
     runs those same ZUTs, took 70-140 s today and 93 s for this order. That is the size of the repeat (an estimate).
@@ -198,7 +202,7 @@ Zone's Stage 2 rows today up to this order's, summed `ran` of the unit and integ
 Separate from the time: slow#8 opened only because the slowest step flipped by 10 s. D499's repeat match takes the
 zone and slowest step (share/codeteam_slow_repeat.py:24-25; `step_owner`, codeteam-land:1319-1323). The same causes
 will open another follow-up the next time zone's step comes out on top. Also, slow#5's 24 h window ends at
-2026-11-15T20:42:56 (land/slow-tests.json:234). After that, the next flag whose slowest step is tests/integration
+2026-11-15T20:42:56 (land/slow-tests.json slow#5 `"closed": "2026-11-14T20:42:56-06:00"`, line 234; the window is 24 h from it). After that, the next flag whose slowest step is tests/integration
 opens a new follow-up for orc. This is production's code, so it is orc's to raise if wanted.
 
 ## Recommendation
