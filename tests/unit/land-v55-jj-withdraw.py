@@ -11,7 +11,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 RECORD = Path("R/.jj/codeteam-squash-zone%2Fapp")
-PRESENT = ("log", "--no-graph", "-r", "present(ID) ~ ::main", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"')
+PLACE = ("log", "--no-graph", "-r", "change_id(ID)", "-T", 'commit_id ++ " " ++ if(self.contained_in("::main"), "published", if(self.contained_in("main::"), "current", "behind")) ++ "\\n"')
 OPEN = ("log", "--no-graph", "-r", "ID:: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"')
 WORK = ("log", "--no-graph", "-r", "ID..zone/app", "-T", 'commit_id ++ "\\n"')
 CONFLICTS = ("log", "--no-graph", "-r", "main..zone/app", "-T", 'if(conflict, commit_id ++ "\\n")')
@@ -49,7 +49,7 @@ def fake(monkeypatch, jj):
     locks = []
     responses = {
         ("--version",): (0, "jj 0.47.1\n", ""),
-        PRESENT: (0, "ID COMMIT\n", ""),
+        PLACE: (0, "COMMIT current\n", ""),
         OPEN: (0, "", ""),
         WORK: (0, "COMMIT\n", ""),
         ("abandon", "ID"): (0, "", ""),
@@ -142,22 +142,23 @@ def test_withdraw_requires_a_record(fake, jj, record):
     assert fake.files.get(RECORD) == record
 
 
-def test_withdraw_refuses_published_or_gone_squash(fake, jj):
-    fake.responses[PRESENT] = (0, "", "")
+@pytest.mark.parametrize("output", ["", "COMMIT published\n"])
+def test_withdraw_refuses_published_or_gone_squash(fake, jj, output):
+    fake.responses[PLACE] = (0, output, "")
     with pytest.raises(jj.JjError) as caught:
         fake.withdraw()
     assert str(caught.value) == "zone zone/app has no squash out to withdraw: ID"
-    assert fake.calls == [("--version",), PRESENT]
+    assert fake.calls == [("--version",), PLACE]
     assert fake.files[RECORD] == "ID\n"
 
 
-@pytest.mark.parametrize("output", ["ID\n", "ID COMMIT COMMIT\n"])
+@pytest.mark.parametrize("output", ["COMMIT\n", "COMMIT elsewhere\n", "COMMIT current extra\n"])
 def test_withdraw_refuses_malformed_squash_identity(fake, jj, output):
-    fake.responses[PRESENT] = (0, output, "")
+    fake.responses[PLACE] = (0, output, "")
     with pytest.raises(jj.JjError) as caught:
         fake.withdraw()
-    assert str(caught.value).startswith("cannot read the squash ID from ")
-    assert fake.calls == [("--version",), PRESENT]
+    assert str(caught.value).startswith("cannot read the squash's place from ")
+    assert fake.calls == [("--version",), PLACE]
     assert fake.files[RECORD] == "ID\n"
 
 
@@ -166,14 +167,24 @@ def test_withdraw_refuses_open_folders_without_writing(fake, jj):
     with pytest.raises(jj.FoldersOpen) as caught:
         fake.withdraw()
     assert caught.value.folders == ("folder1", "folder2")
-    assert fake.calls == [("--version",), PRESENT, OPEN]
+    assert fake.calls == [("--version",), PLACE, OPEN]
     assert fake.files[RECORD] == "ID\n"
 
 
 def test_withdraw_with_work_abandons_and_returns_clean_squash(fake, jj):
     assert fake.withdraw() == jj.Squash("ID", "COMMIT", False)
     assert fake.calls == [
-        ("--version",), PRESENT, OPEN, WORK, ("abandon", "ID"),
+        ("--version",), PLACE, OPEN, WORK, ("abandon", "ID"),
+        ("new", "zone/app"), CONFLICTS, ("unlink", RECORD),
+    ]
+    assert RECORD not in fake.files
+
+
+def test_withdraw_behind_squash_still_withdraws(fake, jj):
+    fake.responses[PLACE] = (0, "COMMIT behind\n", "")
+    assert fake.withdraw() == jj.Squash("ID", "COMMIT", False)
+    assert fake.calls == [
+        ("--version",), PLACE, OPEN, WORK, ("abandon", "ID"),
         ("new", "zone/app"), CONFLICTS, ("unlink", RECORD),
     ]
     assert RECORD not in fake.files
@@ -183,7 +194,7 @@ def test_withdraw_without_work_moves_bookmark_before_abandon(fake, jj):
     fake.responses[WORK] = (0, "", "")
     assert fake.withdraw() == jj.Squash("ID", "COMMIT", False)
     assert fake.calls == [
-        ("--version",), PRESENT, OPEN, WORK,
+        ("--version",), PLACE, OPEN, WORK,
         ("bookmark", "set", "zone/app", "-r", "main", "--allow-backwards"),
         ("abandon", "ID"), ("new", "zone/app"), CONFLICTS, ("unlink", RECORD),
     ]
@@ -194,7 +205,7 @@ def test_withdraw_reports_conflicted_moved_work(fake, jj):
     fake.responses[CONFLICTS] = (0, "COMMIT\n", "")
     assert fake.withdraw() == jj.Squash("ID", "COMMIT", True)
     assert fake.calls == [
-        ("--version",), PRESENT, OPEN, WORK, ("abandon", "ID"),
+        ("--version",), PLACE, OPEN, WORK, ("abandon", "ID"),
         ("new", "zone/app"), CONFLICTS, ("unlink", RECORD),
     ]
     assert RECORD not in fake.files
@@ -204,7 +215,7 @@ def test_withdraw_abandon_failure_keeps_record_and_does_not_make_change(fake, jj
     fake.responses[("abandon", "ID")] = (7, "", "operation failed")
     with pytest.raises(jj.JjError):
         fake.withdraw()
-    assert fake.calls == [("--version",), PRESENT, OPEN, WORK, ("abandon", "ID")]
+    assert fake.calls == [("--version",), PLACE, OPEN, WORK, ("abandon", "ID")]
     assert fake.files[RECORD] == "ID\n"
 
 
@@ -228,7 +239,7 @@ def test_withdraw_keeps_record_when_bookmark_set_fails(fake, jj):
     with pytest.raises(jj.JjError):
         fake.withdraw()
     assert fake.calls == [
-        ("--version",), PRESENT, OPEN, WORK,
+        ("--version",), PLACE, OPEN, WORK,
         ("bookmark", "set", "zone/app", "-r", "main", "--allow-backwards"),
     ]
     assert fake.files[RECORD] == "ID\n"
@@ -244,7 +255,7 @@ def test_withdraw_keep_receives_commit_once_before_any_jj_write(fake, jj, work):
     assert fake.withdraw(keep=keep) == jj.Squash("ID", "COMMIT", False)
     assert fake.calls.count(("keep", "COMMIT")) == 1
     keep_at = fake.calls.index(("keep", "COMMIT"))
-    assert fake.calls.index(PRESENT) < fake.calls.index(OPEN) < keep_at
+    assert fake.calls.index(PLACE) < fake.calls.index(OPEN) < keep_at
     for index, call in enumerate(fake.calls):
         if call[0] in ("bookmark", "abandon", "new"):
             assert keep_at < index
@@ -264,7 +275,7 @@ def test_withdraw_keep_failure_propagates_without_writes_or_record_removal(fake,
         fake.withdraw(keep=keep)
     assert caught.value is failure
     assert kept == ["COMMIT"]
-    assert PRESENT in fake.calls and OPEN in fake.calls
+    assert PLACE in fake.calls and OPEN in fake.calls
     assert not any(call[0] in ("bookmark", "abandon", "new") for call in fake.calls)
     assert fake.files[RECORD] == "ID\n"
 
@@ -275,7 +286,20 @@ def test_withdraw_keep_not_called_when_folders_open(fake, jj):
     with pytest.raises(jj.FoldersOpen):
         fake.withdraw(keep=kept.append)
     assert kept == []
-    assert fake.calls == [("--version",), PRESENT, OPEN]
+    assert fake.calls == [("--version",), PLACE, OPEN]
+    assert fake.files[RECORD] == "ID\n"
+
+
+def test_withdraw_refuses_divergent_squash_before_writes_or_keep(fake, jj):
+    fake.responses[PLACE] = (0, "COMMIT1 current\nCOMMIT2 behind\n", "")
+    kept = []
+    with pytest.raises(jj.Divergent) as caught:
+        fake.withdraw(keep=kept.append)
+    assert caught.value.change_id == "ID"
+    assert caught.value.commits == ("COMMIT1", "COMMIT2")
+    assert all(part in str(caught.value) for part in ("ID", "COMMIT1", "COMMIT2", "nothing moved"))
+    assert kept == []
+    assert not any(call[0] in ("bookmark", "abandon", "new") for call in fake.calls)
     assert fake.files[RECORD] == "ID\n"
 
 
