@@ -6,8 +6,9 @@ to edit, build alone, test or run.
 
 Acts for a lane session (CODETEAM_SWT and CODETEAM_SESSION set), and in pretool for the
 orc zone: the orchestrator's session (CODETEAM_SESSION "orc", a manifest, no CODETEAM_SWT),
-whose writes inside a code package folder are refused with the lane that should own it
-(R-41, orc_package_refusal.py); its git, jj, make, test and build commands are not checked.
+whose writes (edits, shell writes, git rm and mv) inside a code package folder, or on a folder
+holding one, are refused with the lane that should own it (R-41, orc_package_refusal.py); its
+other git commands, jj, make, test and build commands are not checked.
 The assistants and other teams pass straight through. Orchestrator, designer and guard sessions
 get the context and stop hooks (staff_session). A lane on a zone (not ".") gets
 everything below. A whole-repo lane (zone ".") with other lanes' folders to respect
@@ -34,8 +35,8 @@ event (argv[1]):
             refused in a folder that is not one of the lane's own, and jj absorb
             in a v5.5 request folder without exactly `--into '<zone
             bookmark>..@'` is refused (S-21); other jj commands are not checked.
-            For the orc zone only an edit or shell write in a code package folder
-            is refused (R-41).
+            For the orc zone only an edit, a shell write, git rm or git mv in a
+            code package folder, or on a folder holding one, is refused (R-41).
   context   PostToolUse. At 70% of the context window, tells the session to write
             its handoff (/prepare-for-compact) and posts the same as a message.
   stop      Stop. After the handoff ("Ready. Run /compact now."), has codeteam run
@@ -88,7 +89,7 @@ ENV_OWNS = os.environ.get("CODETEAM_OWNS", "").split(":")
 PRODUCT = TEAM_ROOT.name.removeprefix("team-") if TEAM_ROOT else "moot"
 ORC = f"Orc-{PRODUCT[:1].upper()}{PRODUCT[1:]}"
 MOOT = PRODUCT == "moot"
-# The orchestrator's own session (R-41): its writes in a code package folder are refused, nothing else.
+# The orchestrator's own session (R-41): its writes (git rm and mv too) in a code package folder are refused, nothing else.
 ORC_ZONE = LANE == "orc" and not SWT and bool(os.environ.get("CODETEAM_MANIFEST"))
 
 # Unconditionally listed lane targets at the repo root; scoped targets and the
@@ -419,7 +420,8 @@ def refuses_write(p):
     (orc_only) is refused only an orchestrator_owns path that classify calls "outside", so its
     "own" carve-outs (scratchpad, ledger, .claude, untracked top files, ...) and its "free"
     (outside ~/devlop and ~/dev_docs) hold as for any lane. Any other lane is refused what
-    classify calls "outside". The orc zone (ORC_ZONE) is judged in check_write instead (R-41)."""
+    classify calls "outside". The orc zone (ORC_ZONE) is judged in check_write and check_git
+    instead (R-41)."""
     if orc_only():
         return orchestrator_owned_path(p) and classify(p) == "outside"
     return classify(p) == "outside"
@@ -431,7 +433,7 @@ def check_write(path, cwd, how):
     if cwd is None and not os.path.isabs(os.path.expanduser(path)):
         return   # after `cd $VAR` the folder is unknown
     p = resolve(path, cwd)
-    if ORC_ZONE:   # R-41: refused only in a code package folder, with the lane that should own it
+    if ORC_ZONE:   # R-41: refused only in or on a code package folder, with the lane that should own it
         why = orc_package_refusal(p, manifest(), str(CT_HOME))
         if why:
             deny(f"{how} `{p}`: {why}")
@@ -726,8 +728,8 @@ def check_sed_perl(cmd, args, cwd):
 
 
 def check_git(args, cwd, envs=None):
-    if ORC_ZONE:
-        return   # staging and merging stay the orc's (R-41)
+    if ORC_ZONE and git_subcommand(args) not in ("rm", "mv"):
+        return   # staging and merging stay the orc's; its git rm and mv are judged below (R-41)
     gcwd, i = cwd, 0
     # Folders git may act on besides gcwd: --git-dir/--work-tree and GIT_DIR/GIT_WORK_TREE.
     others = [v for k, v in (envs or {}).items() if k in ("GIT_DIR", "GIT_WORK_TREE")]
@@ -811,6 +813,11 @@ def check_git(args, cwd, envs=None):
             continue   # a branch, not a path
         if sub in ("restore", "checkout"):
             continue   # undoing a change to a committed state is always fine
+        if ORC_ZONE:   # R-41: a code package folder, or a folder holding one, is not the orc's
+            why = orc_package_refusal(p, manifest(), str(CT_HOME))
+            if why:
+                deny(f"git {sub} on `{a}`: {why}")
+            continue
         if not os.path.isfile(p) and holds_zone(p):
             continue
         if refuses_write(p):

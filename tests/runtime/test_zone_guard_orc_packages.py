@@ -1,4 +1,4 @@
-"""R-41: the orc pretool guard refuses package writes but not builds or git."""
+"""R-41: the orc guard refuses package writes, including git rm and mv."""
 import importlib.util
 import io
 import json
@@ -117,9 +117,19 @@ def test_shell_package_writes_refused(run_guard, command):
 
 
 @pytest.mark.parametrize("command", [
-    "git add crates/cli/src/main.rs",
     "git rm crates/cli/src/main.rs",
-    "git mv crates/cli/src/main.rs crates/cli/src/new.rs",
+    "git mv crates/cli/src/main.rs crates/cli/src/b.rs",
+])
+def test_git_removal_and_move_of_package_refused(run_guard, command):
+    run, _, _, _, _ = run_guard
+    code, stderr = run("Bash", {"command": command})
+    assert code == 2
+    assert stderr.startswith("Zone guard:")
+    assert REASON in stderr
+
+
+@pytest.mark.parametrize("command", [
+    "git add crates/cli/src/main.rs",
     "jj status",
     "make zone-test-one DIR=crates/cli",
     "cargo build",

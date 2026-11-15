@@ -1,6 +1,7 @@
 """R-41: route package changes away from the orc to their owning lane."""
 import json
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -111,3 +112,73 @@ def test_no_repository_marker_is_allowed(setup_team):
     team, _, manifest, home, _, package = setup_team
     pkg = package(team, "scratch/crates/cli")
     assert orc_package_refusal(pkg / "src/x.rs", manifest, home) is None
+
+
+def test_directory_containing_package_is_refused_in_sorted_order(setup_team):
+    _, repo, manifest, home, _, package = setup_team
+    package(repo, "crates/gitio")
+    package(repo, "crates/cli")
+    reason = orc_package_refusal(repo / "crates", manifest, home)
+    assert reason is not None
+    assert "`crates/cli`" in reason
+    assert "cli" in reason.replace("`crates/cli`", "")
+
+
+def test_repository_root_containing_package_is_refused(setup_team):
+    _, repo, manifest, home, _, package = setup_team
+    package(repo, "crates/cli")
+    reason = orc_package_refusal(repo, manifest, home)
+    assert reason is not None
+    assert "`crates/cli`" in reason
+    assert "cli" in reason.replace("`crates/cli`", "")
+
+
+def test_glob_matching_package_is_refused(setup_team):
+    _, repo, manifest, home, _, package = setup_team
+    package(repo, "crates/cli")
+    reason = orc_package_refusal(repo / "crates/*", manifest, home)
+    assert reason is not None
+    assert "`crates/cli`" in reason
+    assert "cli" in reason.replace("`crates/cli`", "")
+
+
+def test_directory_without_package_is_allowed(setup_team):
+    _, repo, manifest, home, _, _ = setup_team
+    (repo / "docs").mkdir()
+    assert orc_package_refusal(repo / "docs", manifest, home) is None
+
+
+def test_manifest_orchestrator_owned_file_is_allowed(setup_team):
+    _, repo, manifest, home, configure, package = setup_team
+    configure({"cli": {"path": "crates/cli"}}, ["crates/orcpkg/src/x.rs"])
+    pkg = package(repo, "crates/orcpkg")
+    assert orc_package_refusal(pkg / "src/x.rs", manifest, home) is None
+
+
+@pytest.mark.parametrize("manifest_state", ["missing", "bad_toml"])
+def test_bad_or_missing_manifest_is_allowed(setup_team, manifest_state):
+    _, repo, manifest, home, _, package = setup_team
+    pkg = package(repo, "crates/cli")
+    if manifest_state == "missing":
+        manifest.unlink()
+    else:
+        manifest.write_text("invalid = [\n")
+    try:
+        result = orc_package_refusal(pkg / "src/x.rs", manifest, home)
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        pytest.fail(f"expected None for {manifest_state} manifest, raised {type(exc).__name__}")
+    assert result is None
+
+
+@pytest.mark.parametrize("team_json_state", ["missing", "unreadable"])
+def test_missing_team_json_does_not_name_orc_as_lane(setup_team, team_json_state):
+    team, repo, manifest, home, _, package = setup_team
+    pkg = package(repo, "crates/cli")
+    team_json = team / "team/team.json"
+    team_json.unlink()
+    if team_json_state == "unreadable":
+        team_json.mkdir()
+    reason = orc_package_refusal(pkg / "src/x.rs", manifest, home)
+    assert reason is not None
+    assert "`crates/cli` has no lane" in reason
+    assert "lane orc" not in reason
