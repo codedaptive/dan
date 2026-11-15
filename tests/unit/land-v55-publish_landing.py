@@ -163,5 +163,20 @@ def test_publishing_change_is_not_closed_twice(unit, retry_setup):
     cl.close_fixes.assert_called_once_with(unit.team, "change")
 
 
+@pytest.mark.parametrize("name, text", [
+    (cl.PUBLISHED_FILE, "5\n"),
+    (cl.FIXES_FILE, "null"),
+    (cl.FIXES_FILE, "[1]"),
+], ids=["log-row-not-object", "map-null", "map-list"])
+def test_malformed_map_or_log_is_one_line_and_publish_continues(unit, retry_setup, capsys, name, text):
+    (unit.team.dir / name).write_text(text)
+    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+    lines = capsys.readouterr().err.splitlines()
+    assert len(lines) == 1 and lines[0].startswith("published changes' findings not retried:")
+    cl.close_fixes.assert_called_once_with(unit.team, "change")
+    cl.move_zones_onto.assert_called_once()
+    cl.ask_review.assert_called_once()
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))
