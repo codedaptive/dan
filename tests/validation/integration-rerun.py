@@ -80,12 +80,17 @@ def zone_steps(folder: str) -> list[tuple[str, list[str]]]:
         if sh.is_file() and sh.name != "run.sh":
             rel = sh.relative_to(ROOT).as_posix()
             steps.append((rel, ["bash", rel]))
-    # The integration kind folder of the folder's own tests folder (zone/tests/integration for zone): each script
-    # directly in it, as zone-tool runs it in the integration group (production D501, KIND_FOLDERS; V55-23 moved the
-    # landing tool's land-*.py scripts there). A pytest file there is in the pytest step above.
-    kind_dir = shdir / "integration"
+    return steps + kind_folder_steps(shdir / "integration")
+
+
+def kind_folder_steps(kind_dir: Path) -> list[tuple[str, list[str]]]:
+    """The integration kind folder of a zone folder's own tests folder (zone/tests/integration for zone): each script
+    directly in it, as zone-tool runs it in the integration group (production D501, KIND_FOLDERS; V55-23 moved the
+    landing tool's land-*.py scripts there): a .sh with bash, a .py not named as a pytest file with python3. A pytest
+    file there is in zone_steps' pytest step; run.sh, conftest.py and __init__.py never run."""
+    steps = []
     for f in sorted(kind_dir.iterdir()) if kind_dir.is_dir() else []:
-        if not f.is_file() or f.name == "run.sh" or f.name in ("conftest.py", "__init__.py"):
+        if not f.is_file() or f.name in ("run.sh", "conftest.py", "__init__.py"):
             continue
         rel = f.relative_to(ROOT).as_posix()
         if f.suffix == ".sh":
