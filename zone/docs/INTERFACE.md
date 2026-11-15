@@ -848,8 +848,13 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `close_slow_followups`, with `closed_by` the change ID and a NOTE to the team's designer, and each one closed is
   printed `closed slow#N (fixed by <change ID>)` after the findings. The entry stays in `land/v55-fixes.json` until
   every close in it has succeeded; only then are the ids it held removed (ids recorded for the change since stay), so
-  a failed close leaves its ids recorded. An error reading or writing the records is one stderr line, and the
-  publish goes on. Exit codes are unchanged.
+  a failed close leaves its ids recorded. After its own entry, every publish retries each leftover entry of another
+  change already published (its change ID has a row in `land/v55-published.jsonl`), in the file's order, through
+  `close_fixes`, printing `closed <id> (fixed by <that change ID>)` for each id closed; the map is read under the
+  findings lock, released before any close, and entries of changes squashed but not yet published are left alone. A
+  retry that fails is one stderr line, `findings fixed by <change ID> not closed: <error>`, and its entry stays for
+  the next publish to retry. An error reading or writing the records is one stderr line, and the publish goes on.
+  Exit codes are unchanged.
 - **The withdraw.** `codeteam-land <m> squash-withdraw <zone>` takes the withdrawn squash's entry out of
   `land/v55-fixes.json` (`bin/land_v55/drop_fixes.py`, under the findings lock, inside the withdraw's queue and ZIT
   locks); the findings and slow-tests follow-ups it named stay open, since the withdrawn work fixed nothing. An error
@@ -880,4 +885,4 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   tier's own configured suite, and the repo's `tests/validation`, which runs without the kinds filter.
 - **Finding kinds** gain `convention` (after `comment`, before `other`), for a breach of a code convention.
 
-Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`, `tests/unit/land-v55-validation-text.py`, `tests/unit/land-v55-drop_fixes.py`, `tests/unit/land-v55-squash-withdraw.py`, `tests/unit/land-v55-zit-slow-tests.py`, `tests/unit/land-v55-slow-fixes.py`, `tests/unit/land-slow-tests-request.py`; integration `zone/tests/integration/test_kinds_zit_validation.py`.
+Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`, `tests/unit/land-v55-validation-text.py`, `tests/unit/land-v55-drop_fixes.py`, `tests/unit/land-v55-squash-withdraw.py`, `tests/unit/land-v55-zit-slow-tests.py`, `tests/unit/land-v55-slow-fixes.py`, `tests/unit/land-slow-tests-request.py`; integration `zone/tests/integration/test_kinds_zit_validation.py`, `zone/tests/integration/land-v55-close-fixes-leftover.py`.
