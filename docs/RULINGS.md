@@ -17,7 +17,7 @@ the v2 flow. Under R-18, v5 wins wherever they conflict (`docs/design/SPEC-branc
 
 A ruling whose only subject is a v2 mechanism with no v5 counterpart stands as history.
 
-Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered. Kept by Designer-Codeteam.
+Bob's rulings for the codeteam repo as this fork holds them, numbered R-1, R-2, ... and never renumbered. R-1 to R-25 are shared with production's register; from R-26 the two number apart, and a ruling carried from production's has production's number in its heading. Kept by Designer-CodeteamJJ.
 
 ## R-1. A lane's scratchpad is its own, but nothing is pushed or committed from a clone kept there (2026-10-29)
 
@@ -605,6 +605,10 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
   4. "Land it as an orc work order, then re-render roles."
 - **Changes:** R-26 item 1's "with `tests/{unit,integration}/land-*.py`" now covers the unit tests only.
 - **Done by:** Orc-Codeteam-jj, the manifest change (an orc work order) and the role re-render; Designer-CodeteamJJ, this entry (work order r31-test-walls, carrying R-30's queued commit b5f5865 so the two do not collide).
+- Amended by R-40 (Bob, 2026-11-14, V55-23 via creator #2799): item 1 is sorted file by file. A tests/integration/land-*.py
+  file that tests only the landing tool is the zone lane's and moves to zone/tests/integration; one that crosses into cli
+  or v2 stays in tests/integration and stays Nagatha's. Done by Nagatha's v55-23-sort (ed361f1b): 25 files moved;
+  land-fixes-b.py and land-retire-unregistered.py stay. Orc's manifest comments follow (manifest-v55-23-comments).
 
 ## R-32. Comment-only landings: detected from the files, no build and no tests, Kong still reviews (Bob, 2026-11-13)
 
@@ -693,3 +697,45 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
 - **Not chosen:** leaving crates/cli in the orc zone with Orc-Mortar running its leads, which Bob had already ruled out. Editing production's teams/mortar.toml (last changed 2026-11-11), which mortar does not run.
 - **Changes:** teams/mortar.toml gains a seventh lane. The queued cli orders (WO-cli-2g, WO-cli-5c, 5a, 5b and WO-cli-7, in design/Orc-Mortar/ledger/orders/) go to the new lane once it is running. SPEC v5.5 is unchanged: `orc` stays a zone like the others (§2), and the ruling only takes a crate out of it.
 - **Done by:** Orc-Codeteam-jj, the manifest work order, starting the lane once it is on main, and word to Orc-Mortar and Orc-Codeteam (designer's REQUEST #2757); Designer-CodeteamJJ, this entry (work order r38-mortar-cli-lane).
+
+## R-39. A landing tests only what a change reaches, and the guard reads a lane's walls fresh on every check; both for v5.5 as well as production (Bob, 2026-11-14)
+
+- **Questions:** both are team codeteam's (team-codeteam/team/questions-closed.md:40-41), sent to this team by creator #2753 "for v5.5 as well as production".
+  - Q-stage2-reach2: rule 11 says a landing runs only the changed zone's ZIT and the RITs with its direct callers, while v5.4's Stage 2 runs every reached zone's whole ZIT group. Which does Stage 2 do?
+  - Q-live-walls (from this team's #4309): a running lane kept the walls it was launched with, so after a promote changed zone's owns, its guard let it write outside the new walls. Which fix?
+- **Rulings (Bob, 2026-11-14 21:3x, via creator #2753; team codeteam's record, creator #4379):**
+  1. Q-stage2-reach2 (b): "a changed test file reaches only its own zone; a reached zone runs only its test roots that depend on a changed file (tests/integration too); the recheck follows; each team moves to rule 11's RITs as it gets them." Bob calls the old behaviour a defect against his ruling of 11-09 ("test X and what calls X"). Team codeteam's record adds that a kit's nested rust/ crate is a root of its own (D484), and that each team moves to (a) through a manifest RIT selector.
+  2. Q-live-walls (a): "the guard reads the lane's own walls from the current team.json and manifest on every check, and team.json is refreshed when a promote changes the manifest. No restarts." CODETEAM_OWNS stays as the fallback.
+- **Not chosen:** for item 1, (a) rule 11's RITs at once for every team, which would leave callers in a team with no RITs covered only by the type check and validation, and (c) keeping v5.4's Stage 2 until a spec revision. For item 2, (b) restarting a lane's session after a promote that changes its owns.
+- **Fits the spec:** SPEC v5.5 already runs only the squashing zone's ZITs at G4 (§6 step 2) and "the integration tests for the changed functions only" at G7 (§8 step 3). It has no reached-zone run and no recheck. No spec text changes. As built, G7's narrowing is done by hand (roles/assistants/nagatha-v55.md:12), and item 1 makes it the tool's.
+- **Changes in this fork** (design/Designer-CodeteamJJ/ledger/reports/r39-reach-and-walls-v55.md):
+  - Item 1: G7's list (bin/land_v55/landing_list.py) selects the integration roots whose scope holds a reached path, using production's selection code once it merges (S-12). A changed test file reaches only its own zone, in that list and in §9 step 1's notes. Nagatha's step 2 runs the listed commands.
+  - Item 2: share/claude-hooks/zone-guard.py and lane_walls.py take production's change by merge, resolved against the fork's absorb check (S-21). This repo's promote refreshes the team.json of every team whose manifest it changes, mortar's included, since mortar runs teams/mortar.toml from this repository.
+- **Done by:** team codeteam, both in production. Orc-Codeteam-jj, the merge and the orders: zone (bin/land_v55, bin/codeteam-land, lane_walls.py) and cli (zone-guard.py, nagatha-v55.md). Designer-CodeteamJJ, this entry (work order r39-reach-live-walls, carrying R-38's queued entry so the two do not collide).
+
+## R-40. Bob's answers to V55-18 to V55-25: four spec lines, the register's numbering, the landing tool's integration tests sorted by file, R-36 in the drawings, and the test-kind changes built (Bob, 2026-11-14)
+
+- **Questions:** V55-18 to V55-25 (Designer-CodeteamJJ, 2026-11-14; asked in chat at 13:03 and entered at 19:2x). V55-25 was restated as V55-26 after R-39; Bob's answer to V55-25 answers both. The text proposed for 18 to 20 and 22 is in design/Designer-CodeteamJJ/ledger/reports/spec-text-for-bob.md. The detail for 25 is design/Designer-CodeteamJJ/ledger/reports/test-kinds-2378.md.
+- **Rulings (Bob, 2026-11-14 21:4x, via creator #2799):**
+  1. V55-18 yes: SPEC v5.5 §4 step 4 (G2) reads `jj absorb --into '<zone>..@'`: fixes go into the request's own commits (S-21).
+  2. V55-19 yes: §7 step 1, "a zone squashes or reworks only when none of its request folders is open" (S-26).
+  3. V55-20 yes: §7 step 6, squash-withdraw, as in spec-text-for-bob.md item 3, and never a published squash (S-25).
+  4. V55-21 yes: §2's ZUT line reads "tests the files you change" (R-37 item 1).
+  5. V55-22 yes: line 20 of this register says the two registers number apart from R-26 (S-30).
+  6. V55-23, not the designer's pick ("stay Nagatha's"): "sort tests/integration/land-*.py one file at a time by Bob's 11-14 rule (the lane's test-writer writes its zone's own integration tests; Nagatha writes the ones that cross zones). A file that tests only the landing tool moves to the zone lane; a file that crosses into cli or v2 stays Nagatha's. The manifest walls and R-31 item 1 change to match."
+  7. V55-24 yes: both v5.5 drawings show R-36's review.
+  8. V55-25 yes, "build all four, runner first":
+     1. the runner selects one kind by name, and an unnamed test is a ZUT that runs only in the unit run;
+     2. Stage 2 runs no ZUTs: it takes the lead's ZUT record, and the `tests/unit` step goes ("two landings cannot break a unit test together");
+     3. Stage 2 and the recheck run integration tests between zones, not reached lanes' whole suites. Until a lane's integration tests between zones can be picked by name, a reached lane runs only its tests that depend on a changed file (R-39 item 1); once they can, Stage 2 and the recheck run those tests only;
+     4. validation runs only the lanes' validation tests.
+- **Not chosen:** for item 6, keeping every tests/integration/land-*.py with Nagatha (the designer's pick, S-32 item 2). For item 8, the runner change alone, or building nothing yet.
+- **Changes:**
+  - SPEC v5.5 §2 (the ZUT line), §4 step 4, §7 step 1 and a new §7 step 6; this register's line 20; repo-worktree-gates-v5.5.html and repo-worktree-gates-v5.5-jj.html, each with one line after the publish line. All are in this work order.
+  - R-31 item 1 ("integration tests are Nagatha's") now holds only for the tests/integration/land-*.py files that cross into cli or v2. A file that tests only the landing tool is the zone lane's. S-32 item 2 is replaced, and its items 1, 3 and 4 stand.
+  - R-36's "Changes", which left the drawings unedited, and R-37's "the line's text is kept for Bob's return" are both closed by this entry.
+  - The settled entries S-21, S-25, S-26 and S-30 are now spec and register text.
+- **Done by:** Designer-CodeteamJJ, this entry, the spec lines, line 20 and the drawings (work order r40-bob-answers-v55, carrying R-38 and R-39 so the three do not collide). Orc-Codeteam-jj:
+  - item 6: the sort, one file at a time, and the manifest walls (teams/codeteam-jj.toml, an orc work order on this go);
+  - item 8, in this fork: the runner (bin/zone-tool) and the landing tool (bin/codeteam-land; bin/land_v55's zit and validation) are zone's;
+  - item 8, in production's v5.4, which this team's own landings run: team codeteam's. Orc agrees with Orc-Codeteam which copy is written and which arrives by merge (S-12).

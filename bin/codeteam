@@ -2072,7 +2072,9 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
         env += f"export CODETEAM_ZONE='{team_lanes[name].get('path', '')}'\n"
         if team_lanes[name].get("test"):   # the lane's own zone-test command (zone.mk's ZONE_TEST)
             env += f"export ZONE_TEST={shlex.quote(team_lanes[name]['test'])}\n"
-        if team_lanes[name].get("owns"):   # more folders or files the lane owns (the zone guard reads them)
+        # More folders or files the lane owns. The zone guard reads the lane's owns from team.json first; this
+        # variable is its fallback.
+        if team_lanes[name].get("owns"):
             env += f"export CODETEAM_OWNS='{':'.join(team_lanes[name]['owns'])}'\n"
         env += f"export CODETEAM_EXCHANGE='{t.ex_wt()}'\n"
         env += f"export CODETEAM_SWT='{lane_wt(t, name, team_lanes[name])}'\n"
@@ -2235,11 +2237,13 @@ def tmux_add(session, tab, script):
     cmd = f"/bin/bash -l '{script}'"
     if tmux("has-session", "-t", f"={session}").returncode == 0:
         r = tmux("new-window", "-d", "-t", f"={session}:", "-n", tab, cmd)
-    elif tmux("list-sessions").returncode != 0 and sys.platform == "darwin":
+    elif (tmux("list-sessions").returncode != 0 and sys.platform == "darwin"
+          and not os.environ.get("CODETEAM_NO_TERMINAL")):
         # macOS runs a process started from a background context (cron, an
         # agent's shell) at a lower scheduling priority, and every pane inherits
         # the tmux server's. Start the server from Terminal so the sessions get
-        # the same priority as a Terminal window.
+        # the same priority as a Terminal window. With CODETEAM_NO_TERMINAL set
+        # (the test harness) Terminal is skipped and the server starts detached.
         args = " ".join(shlex.quote(x) for x in
                         [TMUX, "-L", TMUX_SOCKET, "new-session", "-d", "-s", session, "-n", tab,
                          "-x", "220", "-y", "60", cmd])
@@ -5517,6 +5521,7 @@ def main():
     p("trust")
     p("link-guides")
     p("roles")
+    p("sync-lanes")
     sp = p("rotate")
     sp.add_argument("--hours", type=float, default=24)
     sp = p("watch")
@@ -5661,6 +5666,9 @@ def main():
      "snapshot": cmd_snapshot, "drop": cmd_drop, "sleep": cmd_sleep,
      "repin": cmd_repin, "trust": cmd_trust, "watch": cmd_watch,
      "link-guides": cmd_link_guides, "roles": cmd_roles, "rotate": cmd_rotate, "unit": cmd_unit,
+     # share/codeteam_sync_lanes.py, imported only when this command runs (as tm_exclude_team imports codeteam_tm).
+     "sync-lanes": lambda t, a: sys.path.insert(0, str(TOOL_DIR / "share")) or __import__("codeteam_sync_lanes")
+         .sync_lanes_command(t, a.manifest, discover_lanes, sync_lanes, load_team),
      "squash": cmd_squash, "backup": cmd_backup, "ready": cmd_ready, "register": cmd_register, "nudge": cmd_nudge, "await": cmd_await,
      "tick": cmd_tick, "wake": cmd_wake, "sweep": cmd_sweep, "sweep-accepted": cmd_sweep_accepted, "patrol": cmd_patrol, "compact-now": cmd_compact_now, "branch-audit": cmd_branch_audit, "sweep-branches": cmd_sweep_branches, "procreg": cmd_procreg,
      "approve": cmd_approve, "retire": cmd_retire, "accept": cmd_accept,

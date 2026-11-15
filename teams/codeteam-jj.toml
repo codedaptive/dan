@@ -32,6 +32,8 @@ gate = "/opt/homebrew/bin/python3 -m pytest -q v2/tests && /opt/homebrew/bin/pyt
 # Bob, 2026-11-12 (V55-13, creator #887): tests/integration is Nagatha's (integration tests are hers) and
 # tests/validation the orchestrator's (validation is the repo orchestrator's). The guard walls only lanes, so this
 # list is what keeps cli and zone out of both; Nagatha and the orchestrator pass through it.
+# Bob, 2026-11-14 (V55-23, creator #2800): an integration test of the landing tool alone is zone's, in
+# zone/tests/integration; one that crosses into cli or v2 stays in tests/integration, Nagatha's.
 orchestrator_owns = ["teams", "mcp.json", "windows.toml", "tests/integration", "tests/validation"]
 
 # Codeteam side. The orchestrator owns what no lane does: teams/ (the live manifests; changed only with Bob's
@@ -81,7 +83,8 @@ job = "Runtime: bin/codeteam (launch, tiers, role rendering, push-up, sweeps), t
 name = "zone"
 path = "."
 # v5.5's landing and every jj seat command move here from cli with the cut (V55-5's bin/codeteam-land and bin/land_v55);
-# their integration tests stay Nagatha's (V55-13).
+# their landing-only integration tests are zone's, in zone/tests/integration (V55-23); those crossing into cli or v2
+# stay Nagatha's in tests/integration (V55-13).
 # bin/land_v55 minus its session/ package (cli's): a walled folder cannot hold another lane's folder, and fnmatch's *
 # crosses "/", so the three globs name every top-level entry whose name does not begin "ses".
 owns = ["bin/codeteam-land", "bin/land_v55/[!s]*", "bin/land_v55/s[!e]*", "bin/land_v55/se[!s]*",
@@ -95,7 +98,7 @@ owns = ["bin/codeteam-land", "bin/land_v55/[!s]*", "bin/land_v55/s[!e]*", "bin/l
         "share/team_jj_config.py",
         "share/codeteam_tm.py", "share/codeteam_hang.py", "share/claude-hooks/lane_walls.py",
         "tests/unit/land-*.py", "tests/unit/test_*.py", "tests/unit/watchdog-*.py", "tests/unit/sweep-land-tmp.py",
-        "tests/zone-mk.sh", "tests/zone-tool-scope.sh", "tests/zone-tool-guards.sh", "tests/wait-defaults.sh",
+        "tests/zone-mk.sh", "tests/zone-tool-guards.sh",
         "tests/slot-same-build.py", "tests/queue-sweeper.py", "tests/disk-and-gate.py",
         "docs", "MANUAL-zones.md"]
 deps = []

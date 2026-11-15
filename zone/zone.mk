@@ -61,7 +61,11 @@ zone_skip_no_exec = skip=; first=1; for w in $$MAKEFLAGS; do case "$$w" in --|*=
 # on make's command line or in the environment, adds the word env:NAME=value to zone-test-one's key and to
 # zone-test's salt. Names unset or empty add nothing, so every other record keeps its key byte for byte. A value is
 # one word with no quotes or $.
-ZONE_TEST_ENV_WORDS = $(strip $(foreach v,$(ZONE_TEST_KEY_VARS),$(if $(strip $($(v))),env:$(v)=$(strip $($(v))))))
+# CODETEAM_KINDS_BY_NAME=1 (exactly 1 after strip, on make's command line or in the environment) makes zone-tool
+# test-one select its group's tests by name (Bob's V55-25 item 1), so it adds env:CODETEAM_KINDS_BY_NAME=1 after
+# the ZONE_TEST_KEY_VARS words whether or not it is listed there, once. Any other value adds nothing of its own.
+ZONE_TEST_KINDS_WORD = $(if $(filter 1,$(strip $(CODETEAM_KINDS_BY_NAME))),env:CODETEAM_KINDS_BY_NAME=1)
+ZONE_TEST_ENV_WORDS = $(strip $(filter-out $(ZONE_TEST_KINDS_WORD),$(foreach v,$(ZONE_TEST_KEY_VARS),$(if $(strip $($(v))),env:$(v)=$(strip $($(v)))))) $(ZONE_TEST_KINDS_WORD))
 ZONE_TEST_SALT = $(if $(ZONE_ROOT_MAKEFILE),$(if $(ZONE_TEST_ENV_WORDS),--salt "$(ZONE_TEST_ENV_WORDS)"),--salt "owns=$(CODETEAM_OWNS)$(if $(ZONE_TEST_ENV_WORDS), $(ZONE_TEST_ENV_WORDS))")
 
 zone-test:
@@ -91,8 +95,9 @@ ZONE_ROOT_MAKEFILE := $(wildcard $(ZONE_ROOT)/GNUmakefile $(ZONE_ROOT)/makefile 
 # is new, so it is stripped to single spaces ("one pkg owns=a:b").
 # D281 groups (unit, integration, validation): a repo Makefile's test-one reads GROUP (default unit).
 # zone.mk's own test-one does not hand GROUP to tests; it passes CODETEAM_TEST_GROUP through zone-tool
-# test-one to the tests, which decide what to run. Keep their key terms separate. Non-unit values go in
-# the key so a unit record never answers for an integration run; unset or unit keeps the existing key
+# test-one to the tests, which decide what to run; with CODETEAM_KINDS_BY_NAME=1 zone-tool test-one also runs
+# only the tests named the group (an unnamed test in the unit run only). Keep their key terms separate. Non-unit
+# values go in the key so a unit record never answers for an integration run; unset or unit keeps the existing key
 # so no record is invalidated.
 ZONE_TEST_GROUP_KEY = $(if $(filter-out unit,$(GROUP)), group=$(GROUP))$(if $(filter-out unit,$(CODETEAM_TEST_GROUP)), test-group=$(CODETEAM_TEST_GROUP))
 # Unset, empty or whitespace-only values add nothing, keeping the key byte for byte. Labels distinguish pytest terms

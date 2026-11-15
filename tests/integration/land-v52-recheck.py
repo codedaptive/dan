@@ -90,6 +90,12 @@ def test_itest_checkout_missing():
         git.assert_called_once_with(team.repo, "worktree", "add", "--detach", str(team.dir / "itest"), "merge1", check=False)
 
 
+def stamped(batches):
+    """A step_results fake: the next batch, each row carrying the group keyword as the real one stamps it."""
+    batches = iter(batches)
+    return lambda *args, **kw: [row | ({"group": kw["group"]} if "group" in kw else {}) for row in next(batches)]
+
+
 def test_step_results_outcome_tail_and_per_step_time():
     first, second = Mock(returncode=1), Mock(returncode=0)
     clock = threading.local()
@@ -126,13 +132,13 @@ def test_recheck_one_open_add_close():
         path.write_text("".join(json.dumps(r) + "\n" for r in rows))
         with patch.object(cl, "itest_checkout", return_value=team.dir / "itest", create=True), \
                 patch.object(cl, "recheck_steps", return_value=([("type check", "check")], [("tests A", "test")]), create=True), \
-                patch.object(cl, "step_results", side_effect=[
+                patch.object(cl, "step_results", side_effect=stamped([
                     [{"name": "type check", "outcome": "PASS", "seconds": 1, "tail": []}],
                     [{"name": "tests A", "outcome": "FAIL", "seconds": 2, "tail": []}],
                     [{"name": "type check", "outcome": "PASS", "seconds": 1, "tail": []}],
                     [{"name": "tests A", "outcome": "FAIL", "seconds": 2, "tail": []}],
                     [{"name": "type check", "outcome": "PASS", "seconds": 1, "tail": []}],
-                    [{"name": "tests A", "outcome": "PASS", "seconds": 2, "tail": []}]], create=True), \
+                    [{"name": "tests A", "outcome": "PASS", "seconds": 2, "tail": []}]]), create=True), \
                 patch.object(cl, "after_landing") as after, patch.object(cl, "now", return_value="now"):
             cl.recheck_one(team, rows[0])
             results = [json.loads(x) for x in (team.dir / "integration-results.jsonl").read_text().splitlines()]
@@ -175,11 +181,11 @@ def test_recheck_one_compile_failure_skips_tests():
         (team.dir / "recheck.jsonl").write_text(json.dumps(row) + "\n")
         with patch.object(cl, "itest_checkout", return_value=team.dir / "itest", create=True), \
                 patch.object(cl, "recheck_steps", return_value=([("type check", "check")], [("tests A", "test")]), create=True), \
-                patch.object(cl, "step_results", return_value=[{"name": "type check", "outcome": "FAIL", "seconds": 1, "tail": []}], create=True) as steps, \
+                patch.object(cl, "step_results", side_effect=stamped([[{"name": "type check", "outcome": "FAIL", "seconds": 1, "tail": []}]]), create=True) as steps, \
                 patch.object(cl, "after_landing"), patch.object(cl, "now", return_value="now"):
             result = cl.recheck_one(team, row)
         assert steps.call_count == 1
-        assert result["tests"] == [{"name": "type check", "result": "fail", "seconds": 1.0}]
+        assert result["tests"] == [{"name": "type check", "result": "fail", "seconds": 1.0, "group": "compile"}]
 
 
 def test_recheck_one_orc_notifies_orchestrator():
@@ -190,7 +196,7 @@ def test_recheck_one_orc_notifies_orchestrator():
         (team.dir / "recheck.jsonl").write_text(json.dumps(row) + "\n")
         with patch.object(cl, "itest_checkout", return_value=team.dir / "itest", create=True), \
                 patch.object(cl, "recheck_steps", return_value=([], [("tests orc", "test")]), create=True), \
-                patch.object(cl, "step_results", return_value=[{"name": "tests orc", "outcome": "FAIL", "seconds": 1, "tail": []}], create=True), \
+                patch.object(cl, "step_results", side_effect=stamped([[{"name": "tests orc", "outcome": "FAIL", "seconds": 1, "tail": []}]]), create=True), \
                 patch.object(cl, "after_landing"), patch.object(cl, "now", return_value="now"):
             cl.recheck_one(team, row)
         assert team.notify.call_args.args[0:2] == ("Skippy", "REQUEST")
