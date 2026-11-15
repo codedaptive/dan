@@ -581,6 +581,13 @@ def jj_event(cwd, *args):
     return call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', *args], cwd)
 
 
+def place_read(change, origin):
+    # The one jj log that rework and squash_out make to place a squash's commits against origin.
+    return ("log", "--no-graph", "-r", f"change_id({change})", "-T",
+            f'commit_id ++ " " ++ if(self.contained_in("::{origin}"), "published", '
+            f'if(self.contained_in("{origin}::"), "current", "behind")) ++ "\\n"')
+
+
 @pytest.fixture
 def public_call_events(jj, monkeypatch):
     events = []
@@ -786,7 +793,7 @@ def test_squash_refuses_open_folders(jj, tmp_path, output, folders, message, sta
     assert str(caught.value) == message
     expected = [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-team%2Fzone-a.lock")]
     if stale:
-        expected.append(jj_event(folder, "log", "--no-graph", "-r", "present(oldchange) ~ ::origin", "-T", 'change_id ++ "\\n"'))
+        expected.append(jj_event(folder, *place_read("oldchange", "origin")))
     expected.extend([
         jj_event(folder, "log", "--no-graph", "-r", "origin..team/zone-a", "-T", 'commit_id ++ "\\n"'),
         jj_event(folder, "log", "--no-graph", "-r", "roots(origin..team/zone-a):: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'),
@@ -816,7 +823,7 @@ def test_squash_creates_commit_and_records_full_change(jj, tmp_path, word, stale
     assert state.read_text() == "wuoxstorqmysrksmzztlsyskztssszqq\n"
     expected = [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-team%2Fzone-a.lock")]
     if stale:
-        expected.append(jj_event(folder, "log", "--no-graph", "-r", "present(oldchange) ~ ::origin", "-T", 'change_id ++ "\\n"'))
+        expected.append(jj_event(folder, *place_read("oldchange", "origin")))
     expected.extend([
         jj_event(folder, "log", "--no-graph", "-r", "origin..team/zone-a", "-T", 'commit_id ++ "\\n"'),
         jj_event(folder, "log", "--no-graph", "-r", "roots(origin..team/zone-a):: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'),
@@ -836,12 +843,12 @@ def test_squash_refuses_outstanding_change(jj, tmp_path):
     state.write_text("wuoxstorqmysrksmzztlsyskztssszqq\n")
     folder = tmp_path / "zone"
     events = []
-    fake = FakeRunner(events=events, responses={("log", "--no-graph", "-r", "present(wuoxstorqmysrksmzztlsyskztssszqq) ~ ::origin", "-T", 'change_id ++ "\\n"'): (0, "wuoxstorqmysrksmzztlsyskztssszqq\n", "")})
+    fake = FakeRunner(events=events, responses={place_read("wuoxstorqmysrksmzztlsyskztssszqq", "origin"): (0, "c0ffee current\n", "")})
     with pytest.raises(jj.JjError) as caught:
         jj.squash(tmp_path, folder, "origin", "zone-a", "squash", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events))
     assert str(caught.value) == "zone zone-a already has a squash out: wuoxstorqmysrksmzztlsyskztssszqq"
     assert state.read_text() == "wuoxstorqmysrksmzztlsyskztssszqq\n"
-    assert events == [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"), jj_event(folder, "log", "--no-graph", "-r", "present(wuoxstorqmysrksmzztlsyskztssszqq) ~ ::origin", "-T", 'change_id ++ "\\n"'), ("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock")]
+    assert events == [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"), jj_event(folder, *place_read("wuoxstorqmysrksmzztlsyskztssszqq", "origin")), ("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock")]
 
 
 def test_squash_nothing_to_squash(jj, tmp_path):
@@ -1087,7 +1094,7 @@ def test_rework_refuses_open_folder(jj, tmp_path):
     folder = tmp_path / "zone"
     events = []
     fake = FakeRunner(events=events, responses={
-        ("log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'): (0, "nxrrlxty\n", ""),
+        place_read("nxrrlxty", "main"): (0, "c0ffee current\n", ""),
         ("log", "--no-graph", "-r", "nxrrlxty..zone/a", "-T", 'commit_id ++ "\\n"'): (0, "01c62237\n", ""),
         ("log", "--no-graph", "-r", "nxrrlxty:: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'): (0, "WO-a-1\n", ""),
     })
@@ -1099,7 +1106,7 @@ def test_rework_refuses_open_folder(jj, tmp_path):
     assert events == [
         jj_event(folder, "--version"),
         ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock"),
-        jj_event(folder, "log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'),
+        jj_event(folder, *place_read("nxrrlxty", "main")),
         jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty..zone/a", "-T", 'commit_id ++ "\\n"'),
         jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty:: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'),
         ("exit", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock"),
@@ -1115,14 +1122,14 @@ def test_land_publish_rework_folds(jj, tmp_path, parent):
     folder = tmp_path / "zone"
     events = []
     fake = FakeRunner(events=events, responses={
-        ("log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'): (0, "nxrrlxty\n", ""),
+        place_read("nxrrlxty", "main"): (0, "c0ffee current\n", ""),
         ("log", "--no-graph", "-r", "nxrrlxty..zone/a", "-T", 'commit_id ++ "\\n"'): (0, "01c62237\n", ""),
         ("log", "--no-graph", "-r", "@-", "-T", 'change_id ++ "\\n"'): (0, parent + "\n", ""),
         ("log", "--no-graph", "-r", "nxrrlxty", "-T", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"'): (0, "nxrrlxty 3c3883ea clean\n", ""),
     })
     assert jj.rework(tmp_path, folder, "main", "zone/a", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events)) == jj.Squash("nxrrlxty", "3c3883ea", False)
     expected = [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock"),
-        jj_event(folder, "log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'),
+        jj_event(folder, *place_read("nxrrlxty", "main")),
         jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty..zone/a", "-T", 'commit_id ++ "\\n"'),
         jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty:: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'),
         jj_event(folder, "squash", "--from", "nxrrlxty..zone/a", "--into", "nxrrlxty", "-u"),
@@ -1143,14 +1150,14 @@ def test_land_publish_rework_refusals(jj, tmp_path, case):
         record.write_text("" if case == "empty" else "nxrrlxty\n")
     folder = tmp_path / "zone"
     events = []
-    fake = FakeRunner(events=events, responses={("log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'): (0, "nxrrlxty\n" if case == "nothing" else "", "")})
+    fake = FakeRunner(events=events, responses={place_read("nxrrlxty", "main"): (0, "c0ffee current\n" if case == "nothing" else "c0ffee published\n", "")})
     with pytest.raises(jj.JjError) as caught:
         jj.rework(tmp_path, folder, "main", "zone-a", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events))
     messages = {"missing": "zone zone-a has no squash to rework", "empty": "zone zone-a has no squash to rework", "published": "zone zone-a has no squash out to rework: nxrrlxty", "nothing": "zone zone-a has nothing to fold into nxrrlxty"}
     assert str(caught.value) == messages[case]
     expected = [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock")]
     if case in ("published", "nothing"):
-        expected.append(jj_event(folder, "log", "--no-graph", "-r", "present(nxrrlxty) ~ ::main", "-T", 'change_id ++ "\\n"'))
+        expected.append(jj_event(folder, *place_read("nxrrlxty", "main")))
     if case == "nothing":
         expected.append(jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty..zone-a", "-T", 'commit_id ++ "\\n"'))
     expected.append(("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"))
