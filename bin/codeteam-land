@@ -1763,13 +1763,32 @@ def put_back_set_merge(rec: dict) -> None:
           f"put back on {branch} ({tip[:10]})", flush=True)
 
 
-def checked_members(team: Team, names: list[str]) -> list[tuple[dict, str | None]]:
-    """Each member with what it lands as: 'docs-only' or 'comment-only' (no build, no tests: D412), or None."""
+def _refuse_unlandable_set(team: Team, names: list[str]) -> None:
+    """Refuse a landing set that names a work order twice or one already queued."""
     if len(set(names)) != len(names):
         die("a work order occurs more than once in the landing set")
     for wo in names:
         if entry_path(team, wo):
             die(f"{wo} is already queued")
+
+
+def _prove_units(team: Team, rec: dict, files: list[str], by_name: bool) -> None:
+    """A building member's unit proof, unless its tree has a current unit record. Switch on: refused, naming the
+    record command (D495). Switch off: its unit tests run in its own tree (a lone work order; a set runs them once on
+    its merged tips, Q-52)."""
+    if current_units(team, Path(rec["tree"]), rec["zone"], files):
+        return
+    if by_name:
+        die(unit_record_refusal(
+            rec["wo"], rec["zone"], out(rec["tree"], "rev-parse", "HEAD"),
+            unit_step_keys(team, Path(rec["tree"]), rec["zone"], files),
+            unit_record_commands(team, Path(rec["tree"]), rec["zone"], files)))
+    test_units(team, rec, files=files)
+
+
+def checked_members(team: Team, names: list[str]) -> list[tuple[dict, str | None]]:
+    """Each member with what it lands as: 'docs-only' or 'comment-only' (no build, no tests: D412), or None."""
+    _refuse_unlandable_set(team, names)
     records = [team.wo(wo) for wo in names]
     for rec in records:
         put_back_set_merge(rec)
@@ -1786,13 +1805,8 @@ def checked_members(team: Team, names: list[str]) -> list[tuple[dict, str | None
             files = check_work_order(team, rec)     # no files: a Doc-Level declaration only, which tests nothing
             no_build = no_build_kind(team, rec, files)
             by_name = kinds_by_name(getattr(team, "m", {}).get("env", {}))
-            if (by_name or alone) and not no_build and not current_units(team, Path(rec["tree"]), rec["zone"], files):
-                if by_name:
-                    die(unit_record_refusal(
-                        rec["wo"], rec["zone"], out(rec["tree"], "rev-parse", "HEAD"),
-                        unit_step_keys(team, Path(rec["tree"]), rec["zone"], files),
-                        unit_record_commands(team, Path(rec["tree"]), rec["zone"], files)))
-                test_units(team, rec, files=files)
+            if (by_name or alone) and not no_build:
+                _prove_units(team, rec, files, by_name)
             members.append((rec, no_build))
     finally:
         for rec in records:
@@ -5250,7 +5264,7 @@ def due_validation(team: Team) -> tuple[dict, str] | None:
     tier = alpha_cfg(team)
     rows = stage_rows(team, validation_rows(team), move_tip(team))
     if tier and validate_due(rows, C, time.time(), float(team.c("validate_retry_min", 60)) * 60):
-        if not tier.get("local") and host_reserved(tier["host"], C):
+        if not tier.get("local") and tier.get("host") and host_reserved(tier["host"], C):
             return None
         return tier, C
     return None
