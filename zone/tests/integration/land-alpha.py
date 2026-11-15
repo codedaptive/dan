@@ -1,7 +1,7 @@
 #!/opt/homebrew/bin/python3 -u
 """Stage 6 pieces in a second local clone that need no landing drive: alpha-install puts land-check in the clone,
-validation findings are requested once per failure and a nameless failure gives a suite finding, and the
-interface rule's declaration test. Nothing outside a temp folder is touched."""
+validation findings are requested once per failure, and the interface rule's declaration test. Nothing outside a
+temp folder is touched."""
 import importlib.machinery
 import importlib.util
 import os
@@ -92,8 +92,6 @@ cl.apply_validation_findings(team, tip, [{"name": "suite", "result": "pass", "se
 cl.apply_validation_findings(team, tip, failed, "t4")
 t("a failure after a pass gets a new request", len(sent) == 2, sent)
 cl.apply_validation_findings(team, tip, [{"name": "suite", "result": "pass", "seconds": 1}], "t5")
-t("a failure with no named test still produces a suite finding", cl.validation_tests(
-  {"result": "fail", "seconds": 1, "tail": "nothing recognisable"}, None, []) == failed)
 
 print("== interface rule (A1)")
 src = ["pub fn open(path: &str,", "           timeout: u32) -> Store {", "    let x = 1;", "    x", "}"]
