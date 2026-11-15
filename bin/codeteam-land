@@ -1998,6 +1998,7 @@ def cmd_land_next(team, a):
 # ---------------------------------------------------------------- landing
 
 class Lock:
+    """The team's landing lock, for one `with` block: the block's end unlocks and closes the file (D500)."""
     def __init__(self, team):
         self.f = open(team.dir / "lock", "w")
 
@@ -2006,7 +2007,10 @@ class Lock:
         return self
 
     def __exit__(self, *exc):
-        fcntl.flock(self.f, fcntl.LOCK_UN)
+        try:
+            fcntl.flock(self.f, fcntl.LOCK_UN)
+        finally:
+            self.f.close()
 
 
 def integration_holders(team):
