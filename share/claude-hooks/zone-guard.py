@@ -27,8 +27,8 @@ event (argv[1]):
   stop      Stop. After the handoff ("Ready. Run /compact now."), has codeteam run
             /compact and then the resume line. After a push or a closed request
             with no moot note filed, sends the session back to file it, once. A push
-            is a command that runs one (runs_push), not text that names it. A Write
-            or Edit of the lane's ledger/memory/pending-moot.md after the push counts
+            is a command that runs one (runs_push), not text that names it. A Write,
+            Edit or MultiEdit of the lane's ledger/memory/pending-moot.md after the push counts
             as filed (the pair parked while moot does not answer).
   start     SessionStart (startup, resume, compact). The zone brief.
   subagent  SubagentStart. The zone rule for every agent the lane starts.
