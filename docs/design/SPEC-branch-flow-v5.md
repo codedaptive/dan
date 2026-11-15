@@ -63,7 +63,7 @@ Runs in the landing tree, on the merged batch, every landing. Nothing else is ev
 |---|---|---|
 | type check (A5) | the whole repo. Rust: `cargo check --workspace --all-targets`. Python: the syntax check, or pyright when installed. Swift: an incremental build of the warm landing tree. A repo's own `make check` replaces these | yes |
 | reached tests | the tests of every zone whose package reach closure contains a changed file (callers of callers included) | yes |
-| fallback | a changed file no zone's closure contains (new top-level file, script, config): every zone runs | when needed |
+| fallback | a changed file no zone's closure contains (new top-level file, script, config): every zone runs; a document runs none, and a `Cargo.lock` runs the zones holding the crates it changes when the base is known (D486) | when needed |
 | contract files | the zone map lists schemas, formats, config keys and wire protocols per zone, with their consumers. A diff touching one runs every consumer's tests | when touched |
 | repo gate | the repo's own `make check-gates`, as today | yes |
 

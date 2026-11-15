@@ -89,6 +89,14 @@ def test_targets_ran_parser():
     targets("share/codeteam_ran.py", {"loops": False, "runners": True, "buildq": False})
 
 
+def test_targets_lock_reach():
+    targets("share/codeteam_lock_reach.py", {"loops": False, "runners": True, "buildq": False})
+
+
+def test_targets_cargo_folders():
+    targets("share/codeteam_cargo_folders.py", {"loops": False, "runners": True, "buildq": False})
+
+
 def test_targets_build_queue():
     targets("bin/codeteam-buildq", {"loops": False, "runners": False, "buildq": True})
 

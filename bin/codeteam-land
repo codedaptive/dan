@@ -60,7 +60,9 @@ sys.path.insert(0, str(HERE.parent / "share"))
 import codeteam_launchd
 import codeteam_ran
 import codeteam_tm
+from codeteam_cargo_folders import cargo_package_folders
 from codeteam_diff_plus_lines import diff_plus_lines
+from codeteam_lock_reach import lock_changed_folders
 from codeteam_merged_base import merged_base
 from codeteam_slow_drop import drop_slow
 
@@ -668,15 +670,34 @@ def in_scope(f: str, c: str) -> bool:
     return c in (".", "") or f == c or f.startswith(c + "/") or fnmatch.fnmatchcase(f, c)
 
 
-def reach(team, tree, files):
+def lock_reach(tree, lock: str, base: str | None, owners: Callable[[str], set[str]]) -> set[str] | None:
+    """The zones a changed Cargo.lock in no zone's scope reaches: the owners of the workspace folders whose packages
+    the lock changes between base and HEAD (D486). None when that is not known: no base, the lock missing at either
+    side, no workspace manifest beside it, a lock that does not parse, or a reached folder no zone holds."""
+    if base is None:
+        return None
+    sides = [git(tree, "show", f"{rev}:{lock}", check=False) for rev in (base, "HEAD")]
+    if any(side.returncode for side in sides):
+        return None
+    where = os.path.dirname(lock)
+    folders = cargo_package_folders(Path(tree) / where)
+    changed = None if folders is None else lock_changed_folders(sides[0].stdout, sides[1].stdout, folders)
+    if changed is None:
+        return None
+    zones = [owners(f"{where}/{c}" if where else c) for c in changed]
+    return None if not all(zones) else set().union(*zones)
+
+
+def reach(team, tree, files, base: str | None = None):
     """The zones whose tests the change reaches: the zones that hold a changed file, and every zone whose package
     depends on one of them directly by path (Bob, 2026-11-09: change X and B calls X, test X and B, not A, which
     calls B; zone-tool's scope at depth 1). A zone folder with no package manifest has the whole tree as its scope,
     so the zone is reached by every change, unless its lane declares `deps` (D422, Orc-Codeteam-jj #4183): then such
     a folder or owned file is its own scope, an owned glob matches what it matches, and the folders of the zones it
-    names join its scope (theirs too, through them, under reach = "chain"). A file in no zone's scope (a new
-    top-level file, a script, config) reaches every zone. [land] reach = "chain" follows every package through the
-    dependency chain."""
+    names join its scope (theirs too, through them, under reach = "chain"). A file in no zone's scope reaches every
+    zone, with two exceptions (D486): a document (docs_only_suffixes) reaches nothing, as a landing of documents alone
+    runs no tests; a Cargo.lock reaches the zones holding the crates it changes since `base`, when that is known
+    (lock_reach). [land] reach = "chain" follows every package through the dependency chain."""
     zt = zone_tool()
     root = Path(tree)
     depth = None if team.c("reach", "direct") == "chain" else 1
@@ -726,13 +747,17 @@ def reach(team, tree, files):
     for pat, consumers in (team.cfg.get("contracts") or {}).items():
         if any(f == pat or fnmatch.fnmatch(f, pat) for f in files):
             hit.update(z for z in consumers if z in team.zones)
+    def owners(f):
+        return {z for z, cl in closures.items() if any(in_scope(f, c) for c in cl)}
+    docs = tuple(team.c("docs_only_suffixes", [".md"]))
     for f in files:
-        found = False
-        for z, cl in closures.items():
-            if any(in_scope(f, c) for c in cl):
-                hit.add(z)
-                found = True
-        if not found:
+        if found := owners(f):
+            hit |= found
+        elif f.endswith(docs):
+            continue
+        elif os.path.basename(f) == "Cargo.lock" and (locked := lock_reach(tree, f, base, owners)) is not None:
+            hit |= locked
+        else:
             return sorted(z for z, cl in closures.items() if cl)    # not a zone with nothing in this tree
     return sorted(hit)
 
@@ -1598,16 +1623,17 @@ def repo_integration_steps(tree: str | Path, folder: str, cls: str, zone_tool: s
     return repo_test_steps(tree, folder, "integration", cls, zone_tool)
 
 
-def check_integration(team: Team, rec: dict, only_docs: bool, files: list[str] | None = None) -> list[str]:
+def check_integration(team: Team, rec: dict, only_docs: bool, files: list[str] | None = None,
+                      base: str | None = None) -> list[str]:
     """Stage 2: check ruling numbers, compile, then run repo units and integration tests. files: what the check
     reaches from, default the record's own; a set passes its merged files without saving them in the first member's
-    record (D382)."""
+    record (D382). base: the commit files were measured from, which lets reach read a changed Cargo.lock (D486)."""
     if dup := duplicate_rulings(rec["tree"]):
         die(f"FAIL numbered entry used twice: {', '.join(dup)} (R-21)", GATE)
     if only_docs:
         return []
     files = rec["files"] if files is None else files
-    zones = reach(team, rec["tree"], files)
+    zones = reach(team, rec["tree"], files, base=base)
     if not stage2_steps(team, rec, compile_steps(team, rec["tree"], zones), "integration", concurrent=False,
                         kind="compile"):
         sys.exit(GATE)
@@ -1731,15 +1757,16 @@ def check_combined_members(team: Team, members: list[tuple[dict, str | None]], b
     try:
         if is_set:
             merge_set_tips(tree, members)
-        files = changed_files(tree, own_base(team, tree))
+        own = own_base(team, tree)
+        files = changed_files(tree, own)
         if is_set:
             # Every member's zone is unit-tested here, once, on the merged tips: halves that build only
             # together (one zone's code, another's Cargo.lock) land as a set (tessera #3835; Bob, Q-52).
             for zone in dict.fromkeys(rec["zone"] for rec, docs in members if not docs):
                 if not current_units(team, Path(tree), zone, files):
                     test_units(team, first, zone, files)
-        zones = check_integration(team, first, all(docs for _, docs in members), files=files)
-        return zones, reach(team, tree, files)
+        zones = check_integration(team, first, all(docs for _, docs in members), files=files, base=own)
+        return zones, reach(team, tree, files, base=own)
     finally:
         if is_set:
             git(tree, "checkout", "-q", first["branch"])
@@ -5461,7 +5488,8 @@ def restart_targets(files: Iterable[str]) -> dict[str, bool]:
                      any(path.startswith(("v2/codeteam2/", "v2/bin/")) for path in files),
             "runners": bool(files & {"bin/codeteam-land", "share/codeteam_launchd.py", "share/codeteam_merged_base.py",
                                        "share/codeteam_diff_plus_lines.py", "share/codeteam_ran.py",
-                                       "share/codeteam_slow_drop.py"}),
+                                       "share/codeteam_slow_drop.py", "share/codeteam_lock_reach.py",
+                                       "share/codeteam_cargo_folders.py"}),
             "buildq": bool(files & {"bin/codeteam-buildq", "share/codeteam_hang.py"})}
 
 
