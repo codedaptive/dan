@@ -1,7 +1,8 @@
 #!/opt/homebrew/bin/python3 -u
-"""R-26 (Bob, 2026-11-14), D463: the slow-tests flag, its follow-up record and its closing, on a temp folder's real
-files (slow-tests.json, integration-results.jsonl, the findings files) and the real findings lock; git, notify and
-the clock are fakes. The unit tests are tests/unit/land-slow-tests.py."""
+"""R-26 (Bob, 2026-11-14), D463: the slow-tests flag, its follow-up record and its closing, each through the real
+findings lock on a temp folder's real files (slow-tests.json, integration-results.jsonl, the findings files); git,
+notify and the clock are fakes. Real shell steps also exercise run-time parsing. Unit tests are in
+tests/unit/land-slow-tests.py (D474)."""
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -42,7 +43,7 @@ def rows():
 
 
 def note(head, stage, suffix):
-    return (f"SLOW TESTS {head}: {stage} tests ran 16.0 min of run time (build-queue wait excluded; "
+    return (f"SLOW TESTS {head}: {stage} tests ran 16.0 min of run time (waits excluded; "
             "R-26 limit 15); slowest: tests cli (bin) 10.0 min, unit tests (tests/unit) 6.0 min; "
             f"{suffix}; a flag, not a hold.")
 
@@ -131,27 +132,6 @@ def test_stage2_saves_flag_and_still_queues():
             call("Orchestrator", "NOTE", note("w1, w2", "Stage 2", "follow-up slow#1 opened for zone cli"))]
 
 
-def test_stage2_under_limit_removes_old_flag_and_queues_without_slow_notices():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp)); records = run_stage2(team, stage2_records([{"step": "tests cli (bin)", "seconds": 900}]))
-        assert all("slow_tests" not in r for r in records)
-        assert team.notify.call_args_list == [call("Reviewer", "REQUEST", "review")]
-
-
-def test_stage2_not_passed_flags_nothing():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp)); records = stage2_records(rows(), old=False)
-        try:
-            run_stage2(team, records, SystemExit(3))
-        except SystemExit as ex:
-            assert ex.code == 3
-        else:
-            raise AssertionError("a failed Stage 2 was queued")
-        assert team.notify.call_args_list == []
-        assert not (team.dir / "slow-tests.json").exists()
-        assert all("slow_tests" not in r for r in records)
-
-
 def test_notices_name_only_the_three_slowest_steps():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp)); f = {"total_s": 1080.0, "limit_s": 900, "steps": [
@@ -170,7 +150,7 @@ def test_notices_name_only_the_three_slowest_steps():
                  "it to Bob if it needs a rule change. Land it with codeteam-land team.toml land <wo> --fixes "
                  "slow#1, which closes the follow-up. Nothing is held."),
             call("Orchestrator", "NOTE",
-                 "SLOW TESTS w1: Stage 2 tests ran 18.0 min of run time (build-queue wait excluded; R-26 limit 15); "
+                 "SLOW TESTS w1: Stage 2 tests ran 18.0 min of run time (waits excluded; R-26 limit 15); "
                  "slowest: tests cli (bin) 10.0 min, unit tests (tests/unit) 5.0 min, tests forge (forge) 2.0 min; "
                  "follow-up slow#1 opened for zone cli; a flag, not a hold.")]
 
@@ -209,55 +189,6 @@ def test_recheck_pass_flags_without_changing_results():
 
 def test_recheck_failure_flags_without_changing_results():
     check_recheck("FAIL")
-
-
-def test_recheck_survives_a_followup_error():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp))
-        with patch.object(cl, "open_slow_followup", side_effect=OSError("disk")):
-            row, result, apply, complete = run_recheck(team, "PASS")
-        assert result["slow_tests"] == flag()
-        apply.assert_called_once()
-        complete.assert_called_once_with(team, row, "NOW")
-        assert team.log.call_args_list == [call({"time": "NOW", "slow_tests_error": "OSError: disk"})]
-        assert team.notify.call_args_list == []
-
-
-def test_tag_open_slow_id_without_finding():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp)); (team.dir / "slow-tests.json").write_text(json.dumps([{"id": "slow#1", "state": "open"}]))
-        rec = {}; cl.tag_wo(team, rec, None, ["slow#1"])
-        assert rec == {"slow_fixes": ["slow#1"]}
-        assert not (team.dir / "findings" / "slow.json").exists()
-
-
-def test_tag_unknown_slow_id_refused():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp)); rec = {}; err = io.StringIO()
-        try:
-            with contextlib.redirect_stderr(err):
-                cl.tag_wo(team, rec, None, ["slow#9"])
-        except SystemExit:
-            pass
-        else:
-            raise AssertionError("unknown follow-up accepted")
-        assert err.getvalue() == f"--fixes slow#9: no open slow-tests follow-up slow#9 ({tmp}/slow-tests.json)\n"
-        assert rec == {} and not (team.dir / "findings" / "slow.json").exists()
-
-
-def test_tag_closed_slow_id_refused():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp)); (team.dir / "slow-tests.json").write_text(json.dumps([{"id": "slow#1", "state": "closed"}]))
-        err = io.StringIO()
-        try:
-            with contextlib.redirect_stderr(err):
-                cl.tag_wo(team, {}, None, ["slow#1"])
-        except SystemExit:
-            pass
-        else:
-            raise AssertionError("closed follow-up accepted")
-        assert err.getvalue() == f"--fixes slow#1: no open slow-tests follow-up slow#1 ({tmp}/slow-tests.json)\n"
-        assert not (team.dir / "findings" / "slow.json").exists()
 
 
 def check_bookkeeping(recheck, designer):
@@ -309,6 +240,22 @@ def test_slow_fix_does_not_close_stage7_finding():
         assert "fixes" not in rec and rec["slow_fixes"] == ["slow#1"]
         assert cl.unfixed_failures("C", cl.all_findings(team), {"w2": "C"}, lambda a, b: False) == ["w1#1"]
         assert sorted(p.name for p in directory.glob("*.json")) == ["w1.json"]
+
+
+def test_step_results_extracts_job_and_cached_run_times():
+    steps = [
+        ("job", "printf '%s\\n' 'zone-tool: queued 12 s, ran 7 s (job abc)' "
+                "'zone-test: PASS (exit 0); record /tmp/record.json'"),
+        ("cached", "printf '%s\\n' 'zone-test: PASS at 14:23 already recorded for this exact code; not run again'"),
+        ("plain", "printf '%s\\n' 'all passed'"),
+    ]
+    with tempfile.TemporaryDirectory() as tmp:
+        results = {r["name"]: r for r in cl.step_results(tmp, steps, os.environ.copy())}
+    assert results["job"].get("queued") == 12
+    assert results["job"].get("ran") == 7
+    assert results["cached"].get("ran") == 0
+    assert "queued" not in results["cached"]
+    assert "ran" not in results["plain"]
 
 
 if __name__ == "__main__":

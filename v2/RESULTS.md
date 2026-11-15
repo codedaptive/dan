@@ -769,3 +769,24 @@ lead at about 18:1x local time, on a loaded machine (the fleet's own builds runn
 
 Scripts and outputs: `/tmp/deck-web-measure/` (`run.sh`, `measure_server.py`, `render_live.mjs`; screenshot
 `live4.png`, which fits 1440x900).
+
+## deck-web scroll and columns: the browser deck on the live fleet, before and after D477 (2026-11-14)
+
+Tree: branch d477 at 84b2564 (base a206780), run by the D477 request lead on port 8777 (closed afterwards), read only.
+One headless Chromium tab (Playwright's chrome-headless-shell), the scripts `shot.sh` and `proof.mjs`, and the
+outputs (`before-report.json`, `after-report.json`, screenshots at 1904x1948, 1440x900, 1150x900 and 1000x900) are in
+`team-codeteam/design/Orc-Codeteam/scratchpad/maint-d477/scratchpad/d477/`.
+
+| Check | Before | After |
+|---|---|---|
+| Left column scrollTop after a 700px wheel | 0 (no scrolling) | 700 |
+| The same after 4 refreshes | – | 700 |
+| Wheel over the right column | 0 | 300, left column unchanged |
+| j pressed 70 times: steps with the selected row off screen | 2 | 0 |
+| Distinct right edges of age, bar, %, $ per team box (all four sizes) | 2 or 3 (moot 3) | 1 in every box |
+| Agents description at 1904x1948 | 150px fixed; 865 of 952 cut; 561px empty at the right | 473px; 0 cut; 2px at the right |
+| Agents description at 1440x900 | 150px | 282px |
+| Agents description at 1150x900 (562px panel) | 150px | 164px |
+
+Not shown by the headless shell: the thin palette scrollbar (it hides scrollbars). Longest agents badge: 133.4px
+("waits on finished child"), inside the 140px tags cell.

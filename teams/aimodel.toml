@@ -72,7 +72,12 @@ workdir = "~/devlop/ai-model-lab-runs/p1"
 [[lanes]]
 name = "training"
 path = "."
-job = "Training: trains the models mootai uses. Copy each DONE, NOTE or report about a model to that model's coordinator (Coord-Model-Finder, Coord-Model-NCM, Coord-Model-Oracle, Coord-Model-Extractor, Coord-Model-Judge)."
+job = "Training: trains the models mootai uses. Turning a trained model into a ship package is the packaging lane's. Copy each DONE, NOTE or report about a model to that model's coordinator (Coord-Model-Finder, Coord-Model-NCM, Coord-Model-Oracle, Coord-Model-Extractor, Coord-Model-Judge)."
+
+[[lanes]]
+name = "packaging"   # Bob, 2026-11-14: training was doing double duty
+path = "."
+job = "Packaging: turns trained models into ship packages (each format and precision a work order asks for), proves each package against its source model (parity), and writes the package record with its cut and figures. Training trains; you package what it hands you. Copy each DONE, NOTE or report about a model to that model's coordinator (Coord-Model-Finder, Coord-Model-NCM, Coord-Model-Oracle, Coord-Model-Extractor, Coord-Model-Judge)."
 
 [[lanes]]
 name = "testing"

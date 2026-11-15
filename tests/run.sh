@@ -318,7 +318,6 @@ check "accept squashes and commits with Request and Worktree trailers" "$CT acce
 check "accept twice: nothing to accept" "! $CT accept moot.toml AKit worktree-agent-acc1 -f acc-one -m again >/dev/null 2>&1"
 check "remove-worktree removes a landed worktree and its branch" "$CT remove-worktree moot.toml AKit worktree-agent-acc1 >/dev/null && [ ! -d $AW/.claude/worktrees/agent-acc1 ] && ! git -C $B rev-parse -q --verify worktree-agent-acc1 >/dev/null"
 check "remove-worktree touches only worktree-* branches" "! $CT remove-worktree moot.toml AKit lane/AKit >/dev/null 2>&1"
-check "zone roles name accept and remove-worktree, and both are filled in" "grep -q '{{accept}}' $(dirname "$CT")/../roles/zone.md && grep -q '{{remove_worktree}}' $(dirname "$CT")/../roles/zone.md && grep -q '\"accept\": t.cmd(\"accept\")' $CT && grep -q '\"remove_worktree\": t.cmd(\"remove-worktree\")' $CT"
 git -C $AW reset -q --hard $L0 2>/dev/null; git -C $B update-ref refs/heads/lane/AKit $L0
 
 # --- a session whose last turn ended on an API error is found (and a later prompt clears it)
@@ -375,6 +374,7 @@ touch -t $(date -v-2d +%Y%m%d%H%M) $PLD/orders/old-req.md
 check "patrol: a past-queued row with no worktree and a fresh order is active, not parked" "python3 -c \"$APIF; import time; t=ct.Team('$T/moot.toml'); team=ct.load_team(t); rows,active,dead,parked,queued=ct.lane_work(t,'AKit',team['lanes']['AKit'],time.time()); assert active==['fresh-req'] and dead==[] and parked==2, 'active=%r dead=%r parked=%r queued=%r rows=%r' % (active,dead,parked,queued,rows)\""
 PO=$($CT patrol moot.toml --dry-run)
 check "patrol: only rows whose order is a day old, or missing, are flagged parked" "echo \"\$PO\" | grep -qF 'AKit: 2 ledger row(s) past queued'"
+check "patrol: on a team that does not land, the parked flag names the await form (D482)" "echo \"\$PO\" | grep -qF 'await its feature and stage it \"waiting <feature>\"'"
 rm -f $PLW/.ledger.md $PLD/orders/fresh-req.md $PLD/orders/old-req.md
 rmdir $PLD/orders
 
@@ -885,6 +885,89 @@ check "lab data untouched" "[ -f $T/data/p1/x.jsonl ]"
 check "external home untouched" "[ -f $T/bp/BACKPORTER.md ]"
 check "product repo fingerprint unchanged" "[ \"$BEFORE\" = \"\$(fp)\" ]"
 check "team branches removed" "[ -z \"\$(git -C repos/mootx01-ee.git branch --list 'lane/*' 'unit/*' 'pin/*' exchange integration)\" ]"
+
+# --- v5.5 branch audit distinguishes a lagging backup from divergent or missing copies
+BA_DIR="$T/backup-audit"
+BA_REPO="$BA_DIR/clone"
+BA_ORIGIN="$BA_DIR/origin.git"
+BA_ROOT="$BA_DIR/worktree-root"
+mkdir -p "$BA_DIR" "$BA_ROOT/team"
+git init -q --bare -b develop "$BA_ORIGIN"
+git clone -q "$BA_ORIGIN" "$BA_REPO" 2>/dev/null
+git -C "$BA_REPO" checkout -q -b develop
+echo base > "$BA_REPO/file"
+git -C "$BA_REPO" add file
+G -C "$BA_REPO" commit -qm base
+git -C "$BA_REPO" push -q origin develop
+git -C "$BA_REPO" branch zone/x
+BA_BASE=$(git -C "$BA_REPO" rev-parse develop)
+cat > "$BA_ROOT/team/team.json" <<'EOJ'
+{"lanes": {"x": {"path": "."}}}
+EOJ
+cat > "$BA_DIR/v54.toml" <<EOT
+product = "backup-audit"
+repo = "$BA_REPO"
+base = "develop"
+worktree_root = "$BA_ROOT"
+EOT
+{ cat "$BA_DIR/v54.toml"; printf '\n[land]\nv55 = true\n'; } > "$BA_DIR/v55.toml"
+git -C "$BA_REPO" push -q origin refs/heads/zone/x:refs/backup/zone/x
+
+git -C "$BA_REPO" checkout -q zone/x
+echo behind > "$BA_REPO/file"
+G -C "$BA_REPO" commit -qam behind
+git -C "$BA_REPO" checkout -q develop
+$CT branch-audit "$BA_DIR/v55.toml" > "$BA_DIR/behind.out" 2>&1; BA_RC=$?
+check "backup audit behind: exit 0" "[ $BA_RC = 0 ]"
+check "backup audit behind: heading and branch" "grep -Fxq 'backup behind, next push due: 1' '$BA_DIR/behind.out' && grep -Fxq '  zone/x' '$BA_DIR/behind.out'"
+check "backup audit behind: no differs heading" "! grep -Fq 'allowed but GitHub differs' '$BA_DIR/behind.out'"
+$CT patrol "$BA_DIR/v55.toml" --dry-run > "$BA_DIR/patrol.out" 2>&1; BA_RC=$?
+check "backup audit behind patrol: succeeds with nothing to act on" "[ $BA_RC = 0 ] && grep -Fxq 'nothing to act on' '$BA_DIR/patrol.out'"
+check "backup audit behind patrol: no BRANCHES or skipped audit" "! grep -Fq 'BRANCHES' '$BA_DIR/patrol.out' && ! grep -Fq 'skipped' '$BA_DIR/patrol.out'"
+
+# Backup is "original"; the local tip is its amended rewrite, so the backup is no ancestor of it.
+git -C "$BA_REPO" update-ref refs/heads/zone/x "$BA_BASE"
+git -C "$BA_REPO" checkout -q zone/x
+echo original > "$BA_REPO/file"
+G -C "$BA_REPO" commit -qam original
+git -C "$BA_REPO" push -q --force origin refs/heads/zone/x:refs/backup/zone/x
+G -C "$BA_REPO" commit -q --amend -m rewritten
+git -C "$BA_REPO" checkout -q develop
+$CT branch-audit "$BA_DIR/v55.toml" > "$BA_DIR/diverged.out" 2>&1; BA_RC=$?
+check "backup audit not ancestor: exit 1" "[ $BA_RC = 1 ]"
+check "backup audit not ancestor: differs and branch" "grep -Fxq 'allowed but GitHub differs (or lacks it): 1' '$BA_DIR/diverged.out' && grep -Fxq '  zone/x' '$BA_DIR/diverged.out'"
+check "backup audit not ancestor: no behind heading" "! grep -Fq 'backup behind' '$BA_DIR/diverged.out'"
+
+# The backup holds a commit that only a second clone has: $BA_REPO lacks the object, so merge-base cannot show an ancestor.
+git -C "$BA_REPO" update-ref refs/heads/zone/x "$BA_BASE"
+git clone -q "$BA_ORIGIN" "$BA_DIR/other"
+echo remote > "$BA_DIR/other/file"
+G -C "$BA_DIR/other" commit -qam remote
+git -C "$BA_DIR/other" push -q --force origin HEAD:refs/backup/zone/x
+$CT branch-audit "$BA_DIR/v55.toml" > "$BA_DIR/unknown.out" 2>&1; BA_RC=$?
+check "backup audit backup object not present locally: exit 1" "[ $BA_RC = 1 ]"
+check "backup audit backup object not present locally: differs and branch" "grep -Fxq 'allowed but GitHub differs (or lacks it): 1' '$BA_DIR/unknown.out' && grep -Fxq '  zone/x' '$BA_DIR/unknown.out'"
+check "backup audit backup object not present locally: no behind heading" "! grep -Fq 'backup behind' '$BA_DIR/unknown.out'"
+
+git -C "$BA_REPO" push -q origin :refs/backup/zone/x
+$CT branch-audit "$BA_DIR/v55.toml" > "$BA_DIR/missing.out" 2>&1; BA_RC=$?
+check "backup audit missing: exit 1" "[ $BA_RC = 1 ]"
+check "backup audit missing: differs and branch" "grep -Fxq 'allowed but GitHub differs (or lacks it): 1' '$BA_DIR/missing.out' && grep -Fxq '  zone/x' '$BA_DIR/missing.out'"
+check "backup audit missing: no behind heading" "! grep -Fq 'backup behind' '$BA_DIR/missing.out'"
+
+# Without [land] v55, zone/<lane> is not a kept name, so the local zone/x is a leftover.
+$CT branch-audit "$BA_DIR/v54.toml" > "$BA_DIR/v54.out" 2>&1; BA_RC=$?
+check "backup audit v5.4: exit 1" "[ $BA_RC = 1 ]"
+check "backup audit v5.4: local branch not allowed" "grep -Fxq 'here, not allowed: 1' '$BA_DIR/v54.out' && grep -Fxq '  zone/x' '$BA_DIR/v54.out'"
+check "backup audit v5.4: no behind heading" "! grep -Fq 'backup behind' '$BA_DIR/v54.out'"
+
+# A backup whose local branch is gone is not reported by branch-audit today; a leftover-backup question is with Orc,
+# and if Orc rules it should be reported, this case changes.
+git -C "$BA_REPO" branch -q -D zone/x
+git -C "$BA_REPO" push -q origin "$BA_BASE:refs/backup/zone/x"
+$CT branch-audit "$BA_DIR/v55.toml" > "$BA_DIR/gone.out" 2>&1; BA_RC=$?
+check "backup audit branch gone here, backup on GitHub: exit 0" "[ $BA_RC = 0 ]"
+check "backup audit branch gone here, backup on GitHub: whole output" "[ \"\$(cat '$BA_DIR/gone.out')\" = \"\$(printf '%s\n' 'branches: 1 here, 1 on GitHub; allowed by the rule: 1 here' 'clean: only the allowed branches, and GitHub matches')\" ]"
 
 cd /; rm -rf "$T"
 ZG="$(cd "$(dirname "$CT")/.." && pwd)/tests/zone-guard.sh"

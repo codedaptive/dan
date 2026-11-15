@@ -67,6 +67,13 @@ name = "land"
 path = "crates/land"
 job = "land: squash, would-it-merge, re-review diff, land, publish, the guard on integration and origin, bisect."
 
+# Bob, 2026-11-14, via creator #2752 (Orc-Mortar #4372): the orchestrator must not run coders, so the mortar command
+# gets its own lane. Its RIT folders stay Nagatha's, as for the other six lanes.
+[[lanes]]
+name = "cli"
+path = "crates/cli"
+job = "cli: the mortar command, its subcommands, arguments, output and exit codes, built on the other crates (never git directly)."
+
 [[assistants]]
 name = "Nagatha"
 agent = "integration-builder"
