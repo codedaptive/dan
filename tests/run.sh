@@ -347,6 +347,7 @@ touch -t $(date -v-2d +%Y%m%d%H%M) $PLD/orders/old-req.md
 check "patrol: a past-queued row with no worktree and a fresh order is active, not parked" "python3 -c \"$APIF; import time; t=ct.Team('$T/moot.toml'); team=ct.load_team(t); rows,active,dead,parked,queued=ct.lane_work(t,'AKit',team['lanes']['AKit'],time.time()); assert active==['fresh-req'] and dead==[] and parked==2, 'active=%r dead=%r parked=%r queued=%r rows=%r' % (active,dead,parked,queued,rows)\""
 PO=$($CT patrol moot.toml --dry-run)
 check "patrol: only rows whose order is a day old, or missing, are flagged parked" "echo \"\$PO\" | grep -qF 'AKit: 2 ledger row(s) past queued'"
+check "patrol: on a team that does not land, the parked flag names the await form (D482)" "echo \"\$PO\" | grep -qF 'await its feature and stage it \"waiting <feature>\"'"
 rm -f $PLW/.ledger.md $PLD/orders/fresh-req.md $PLD/orders/old-req.md
 rmdir $PLD/orders
 

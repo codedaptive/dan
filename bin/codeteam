@@ -4107,7 +4107,11 @@ def cmd_patrol(t: Team, args):
         if awake and len(queued) >= 2 and len(active) <= 1 and not (quiet is not None and quiet >= PATROL_IDLE_MIN):
             flags.append(f"{n}: SERIAL, {len(active)} lead running and {len(queued)} queued ({', '.join(queued[:4])})")
         if parked:
-            flags.append(f"{n}: {parked} ledger row(s) past queued with no live lead for a day or more; close or requeue them")
+            # The patrol skips a waiting row by the stage words only on a landing team; elsewhere by an awaited
+            # feature the stage names (lane_work).
+            hint = 'stage it "waits for <what>"' if landing(t) else 'await its feature and stage it "waiting <feature>"'
+            flags.append(f"{n}: {parked} ledger row(s) past queued with no live lead for a day or more; close or "
+                         f"requeue them (a row that waits on purpose: {hint}; a running lead's row names its tree)")
         if not awake and queued and not waiting_files(t, n):
             flags.append(f"{n}: ASLEEP WITH WORK, {len(queued)} queued and nothing in its inbox to wake it")
     # Bob's branch rule (2026-10-23): leftovers are reported the day they appear.
@@ -4439,8 +4443,15 @@ def branch_leftovers(t, team):
         return [l for l in r.stdout.splitlines() if l]
     keep = kept_branches(t, team)
     allow = ["pin/*", *t.m.get("branch_allow", [])]
-    checked_out = {l.split(" ", 1)[1].replace("refs/heads/", "") for l in lines("worktree", "list", "--porcelain")
-                   if l.startswith("branch ")}
+    trees = lines("worktree", "list", "--porcelain")
+    checked_out = {l.split(" ", 1)[1].replace("refs/heads/", "") for l in trees if l.startswith("branch ")}
+    if getattr(t, "root", None):
+        # An open work order's tree that the landing tool has detached for a set's check is still its work in progress
+        # (Orc-Tessera #4346, D482).
+        if str(TOOL_DIR / "share") not in sys.path:     # once: the loop calls this on every patrol
+            sys.path.insert(0, str(TOOL_DIR / "share"))
+        from codeteam_detached_wo_branches import detached_wo_branches
+        checked_out |= detached_wo_branches(Path(t.root) / "land" / "wo", trees)
     local = {l.split()[1]: l.split()[0] for l in lines("for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads")}
     remote = {}
     for l in lines("ls-remote", "--heads", "origin"):

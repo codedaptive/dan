@@ -69,6 +69,10 @@ def test_targets_v1_cli():
     targets("bin/codeteam", {"loops": True, "runners": False, "buildq": False})
 
 
+def test_targets_detached_wo_branches():
+    targets("share/codeteam_detached_wo_branches.py", {"loops": True, "runners": False, "buildq": False})
+
+
 def test_targets_v2_tests():
     targets("v2/tests/x.py", {"loops": False, "runners": False, "buildq": False})
 

@@ -5446,7 +5446,8 @@ def drive_buildq_restart(team: Team) -> None:
 
 def restart_targets(files: Iterable[str]) -> dict[str, bool]:
     files = set(files)
-    return {"loops": bool(files & {"bin/codeteam", "share/codeteam_launchd.py"}) or
+    return {"loops": bool(files & {"bin/codeteam", "share/codeteam_launchd.py",
+                                   "share/codeteam_detached_wo_branches.py"}) or
                      any(path.startswith(("v2/codeteam2/", "v2/bin/")) for path in files),
             "runners": bool(files & {"bin/codeteam-land", "share/codeteam_launchd.py", "share/codeteam_merged_base.py",
                                        "share/codeteam_diff_plus_lines.py", "share/codeteam_ran.py",
