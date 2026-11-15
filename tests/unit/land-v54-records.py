@@ -283,13 +283,16 @@ def test_intent_write_is_atomic_if_interrupted_before_replace():
         assert json.loads(path.read_text()) == {"C": "NEW", "old_integration": "OLD", "time": "later"}
 
 
-failed = 0
-for test in [v for k, v in list(globals().items()) if k.startswith("test_") and callable(v)]:
-    try:
-        test()
-        print(f"  PASS {test.__name__}")
-    except (Exception, SystemExit) as exc:
-        failed += 1
-        print(f"  FAIL {test.__name__}: {type(exc).__name__}: {exc}")
-print(f"{failed} failed" if failed else "all passed")
-sys.exit(1 if failed else 0)
+# Run as a script (zone-tool and Stage 2 run tests/unit's plain scripts with python3); pytest, given the file by path,
+# imports it without running this and collects the test_ functions (Orc-Codeteam-jj #4423, D502).
+if __name__ == "__main__":
+    failed = 0
+    for test in [v for k, v in list(globals().items()) if k.startswith("test_") and callable(v)]:
+        try:
+            test()
+            print(f"  PASS {test.__name__}")
+        except (Exception, SystemExit) as exc:
+            failed += 1
+            print(f"  FAIL {test.__name__}: {type(exc).__name__}: {exc}")
+    print(f"{failed} failed" if failed else "all passed")
+    sys.exit(1 if failed else 0)
