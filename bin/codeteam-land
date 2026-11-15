@@ -70,6 +70,7 @@ from codeteam_zone_steps import zone_steps
 from codeteam_diff_plus_lines import diff_plus_lines
 from codeteam_merged_base import merged_base
 from codeteam_slow_drop import drop_slow
+from codeteam_slow_repeat import REPEAT_HOURS, reported_repeat
 from codeteam_unscoped_reach import unscoped_reach
 from codeteam_kinds_switch import kinds_by_name
 from codeteam_unit_record_refusal import unit_record_refusal
@@ -1332,14 +1333,20 @@ def designer_session(team) -> str:
 
 
 def open_slow_followup(team, flag: dict, source: dict, when: str) -> tuple[dict, bool]:
-    """Open a follow-up for the zone owning the slowest test step, unless that zone has one open: (entry, opened)
-    (R-26: one open follow-up per zone)."""
+    """Open a follow-up for the zone owning the slowest test step, unless that zone has one open, or one whose report
+    on the same slowest step landed within REPEAT_HOURS, which records the flag under `seen_again` instead: (entry,
+    opened) (R-26: one open follow-up per zone; D499)."""
     zone = step_owner(team, flag["steps"][0]["step"])
     with FindingsLock(team):
         items = load_slow_tests(team)
         found = next((x for x in items if x.get("zone") == zone and x.get("state") == "open"), None)
         if found:
             return found, False
+        repeat = reported_repeat(items, zone, flag["steps"][0]["step"], when)
+        if repeat:
+            repeat.setdefault("seen_again", []).append({"when": when, "from": source, "total_s": flag["total_s"]})
+            save_record(slow_tests_path(team), items)
+            return repeat, False
         n = 1 + max((int(x["id"][5:]) for x in items if re.fullmatch(r"slow#\d+", x.get("id", ""))), default=0)
         entry = {"id": f"slow#{n}", "zone": zone, "opened": when, "from": source, "total_s": flag["total_s"],
                  "steps": flag["steps"], "state": "open", "closed": None, "closed_by": None}
@@ -1378,8 +1385,13 @@ def report_slow_tests(team, flag: dict | None, head: str, stage_label: str, sour
         entry, opened = open_slow_followup(team, flag, source, now())
         if opened:
             team.notify(zone_session(team, entry["zone"]), "REQUEST", slow_followup_request(team, entry))
-        followup = (f"follow-up {entry['id']} opened for zone {entry['zone']}" if opened
-                    else f"follow-up {entry['id']} is already open for zone {entry['zone']}")
+        if opened:
+            followup = f"follow-up {entry['id']} opened for zone {entry['zone']}"
+        elif entry.get("state") == "open":
+            followup = f"follow-up {entry['id']} is already open for zone {entry['zone']}"
+        else:
+            followup = (f"same slowest step as {entry['id']}, whose report landed in {entry['closed_by']}: no new "
+                        f"follow-up within {REPEAT_HOURS} h of it, recorded on {entry['id']}")
         team.notify(team.c("orchestrator", "orc"), "NOTE", slow_tests_note(head, stage_label, flag, followup))
     except Exception as ex:
         team.log({"time": now(), "slow_tests_error": f"{type(ex).__name__}: {ex}"})
@@ -5579,7 +5591,8 @@ def restart_targets(files: Iterable[str]) -> dict[str, bool]:
                                        "share/codeteam_rit_command.py", "share/codeteam_rit_roots.py",
                                        "share/codeteam_reached_zone_steps.py", "share/codeteam_owning_zone.py",
                                        "share/codeteam_zone_steps.py", "share/codeteam_rit_steps.py",
-                                       "share/codeteam_kinds_switch.py", "share/codeteam_unit_record_refusal.py"}),
+                                       "share/codeteam_kinds_switch.py", "share/codeteam_unit_record_refusal.py",
+                                       "share/codeteam_slow_repeat.py"}),
             "buildq": bool(files & {"bin/codeteam-buildq", "share/codeteam_hang.py"})}
 
 
