@@ -188,7 +188,7 @@ check("runsh AKit docs/reference/BKIT_SPEC.md refused owner BKit (doc owner)", (
       lambda: ((owner := refused("docs/reference/BKIT_SPEC.md", runsh_akit())) is not None, owner))
 check("runsh AKit kits/BKit/Cargo.lock allowed owner None (lockfile)", (False, None),
       lambda: ((owner := refused("kits/BKit/Cargo.lock", runsh_akit())) is not None, owner))
-check("runsh AKit kits/CKit/q refused owner orchestrator (R-3)", (True, "orchestrator"),
+check("runsh AKit kits/CKit/q refused owner orchestrator (rule d: no lane owns it)", (True, "orchestrator"),
       lambda: ((owner := refused("kits/CKit/q", runsh_akit())) is not None, owner))
 check("runsh tooling kits/akit/x refused owner AKit (case folding)", (True, "AKit"),
       lambda: ((owner := refused("kits/akit/x", runsh_tooling())) is not None, owner))
