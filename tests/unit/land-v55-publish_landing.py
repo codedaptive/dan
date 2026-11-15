@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import pytest
 
@@ -68,6 +68,99 @@ def test_close_oserror_does_not_block_publish_or_moves(unit, capsys):
     assert "disk error" in capsys.readouterr().err
     assert json.loads((unit.team.dir / cl.PUBLISHED_FILE).read_text())["change_id"] == "change"
     cl.move_zones_onto.assert_called_once()
+
+
+@pytest.fixture
+def retry_setup(unit, monkeypatch):
+    events = []
+
+    class Lock:
+        def __enter__(self):
+            events.append("lock")
+
+        def __exit__(self, *args):
+            events.append("unlock")
+
+    lock = Mock(side_effect=lambda team: Lock())
+    monkeypatch.setattr(cl, "FindingsLock", lock)
+    (unit.team.dir / cl.PUBLISHED_FILE).write_text(json.dumps({"change_id": "A"}) + "\n")
+    (unit.team.dir / cl.FIXES_FILE).write_text(json.dumps({"A": ["f#1"], "C": ["f#3"]}))
+    return SimpleNamespace(events=events, lock=lock)
+
+
+def test_retry_published_leftover_skips_unpublished_and_prints(unit, retry_setup, capsys):
+    cl.close_fixes.side_effect = lambda team, change: ["f#1"] if change == "A" else []
+    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+    assert cl.close_fixes.call_args_list == [call(unit.team, "change"), call(unit.team, "A")]
+    assert "closed f#1 (fixed by A)" in capsys.readouterr().out
+
+
+def test_published_leftovers_are_retried_in_map_order(unit, retry_setup):
+    (unit.team.dir / cl.FIXES_FILE).write_text(json.dumps({"Z": ["f#9"], "A": ["f#1"], "C": ["f#3"]}))
+    (unit.team.dir / cl.PUBLISHED_FILE).write_text(
+        json.dumps({"change_id": "A"}) + "\n" + json.dumps({"change_id": "Z"}) + "\n")
+    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+    assert cl.close_fixes.call_args_list == [call(unit.team, "change"), call(unit.team, "Z"), call(unit.team, "A")]
+
+
+@pytest.mark.parametrize("error", [OSError("disk failed"), KeyError("missing key")], ids=["oserror", "keyerror"])
+def test_retry_error_is_reported_and_publish_continues(unit, retry_setup, capsys, error):
+    def close(team, change):
+        if change == "A":
+            raise error
+        return []
+
+    cl.close_fixes.side_effect = close
+    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+    lines = capsys.readouterr().err.splitlines()
+    assert len(lines) == 1 and "A" in lines[0] and str(error) in lines[0]
+    rows = [json.loads(line) for line in (unit.team.dir / cl.PUBLISHED_FILE).read_text().splitlines()]
+    assert [row["change_id"] for row in rows] == ["A", "change"]
+    cl.move_zones_onto.assert_called_once()
+    cl.ask_review.assert_called_once()
+
+
+def test_retry_error_does_not_mask_move_failure(unit, retry_setup, capsys):
+    def close(team, change):
+        if change == "A":
+            raise OSError("retry failed")
+        return []
+
+    cl.close_fixes.side_effect = close
+    cl.move_zones_onto.side_effect = cl.codeteam_jj.JjError("move failed")
+    with pytest.raises(SystemExit) as exc:
+        cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+    assert exc.value.code == 1
+    lines = capsys.readouterr().err.splitlines()
+    assert len(lines) == 2
+    assert "A" in lines[0] and "retry failed" in lines[0]
+    assert "move failed" in lines[1]
+    cl.ask_review.assert_called_once()
+
+
+def test_retry_releases_findings_lock_before_closing(unit, retry_setup):
+    def close(team, change):
+        retry_setup.events.append(f"close:{change}")
+        return []
+
+    cl.close_fixes.side_effect = close
+    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+    assert retry_setup.events == ["close:change", "lock", "unlock", "close:A"]
+    retry_setup.lock.assert_called_once_with(unit.team)
+
+
+def test_no_fixes_map_does_not_construct_findings_lock(unit, monkeypatch):
+    lock = Mock()
+    monkeypatch.setattr(cl, "FindingsLock", lock)
+    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+    lock.assert_not_called()
+    cl.close_fixes.assert_called_once_with(unit.team, "change")
+
+
+def test_publishing_change_is_not_closed_twice(unit, retry_setup):
+    (unit.team.dir / cl.FIXES_FILE).write_text(json.dumps({"change": ["f#2"]}))
+    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+    cl.close_fixes.assert_called_once_with(unit.team, "change")
 
 
 if __name__ == "__main__":
