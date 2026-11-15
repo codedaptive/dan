@@ -7,9 +7,11 @@ def cmd_squash(team, a):
     """Squash the zone's work since base into one change on base (SPEC v5.5 §7.1), or, while its last squash is still
     out, fold the new work into that squash (settled S-2); a non-empty -m then also replaces that squash's
     description. Exit 0 clean, 2 conflicted, 3 when other folders' working copies sit on the work it would rewrite:
-    the wait line (stderr) names them; run squash again once they have joined and zit has passed. Each --fixes ID
-    must be an open finding, or for a slow#N ID an open slow-tests follow-up, checked before any jj call (exit 1);
-    the squash or rework records them under its change ID (record_fixes), and its publish closes them."""
+    the wait line (stderr) names them; run squash again once they have joined and zit has passed. Exit 1, nothing
+    moved, when the squash out is divergent or not on base yet (rework's refusals; the message says what to do).
+    Each --fixes ID must be an open finding, or for a slow#N ID an open slow-tests follow-up, checked before any jj
+    call (exit 1); the squash or rework records them under its change ID (record_fixes), and its publish closes
+    them."""
     host.require_v55("squash", team)
     fixes = _open_fixes(team, a)
     folder = host.existing_zone_folder(team, "squash", a.zone)
