@@ -62,7 +62,7 @@ import codeteam_ran
 import codeteam_tm
 from codeteam_nested_crate import nested_crate_root
 from codeteam_owning_zone import owning_zone
-from codeteam_reached_roots import reached_roots
+from codeteam_reached_roots import doc_entries, reached_roots
 from codeteam_reaching_tests import reaching_tests
 from codeteam_rit_roots import rit_roots
 from codeteam_test_file import TEST_MARKS, is_test_file
@@ -2326,7 +2326,9 @@ def test_folders(team: Team, tree: str | Path, zone: str, group: str, files: Ite
     test the changed kit at landing; a landing that touches no such root runs none of them. With files, each root is
     followed by its two-port kit's rust/ crate (nested_crate_root), and only the roots whose dependency scope
     (zone-tool's scope_dirs at reach's depth) holds a changed file are kept (reached_roots; Bob's ruling on creator
-    #4379, D491), in both groups. With no files (validation), every root."""
+    #4379, D491), in both groups. A document (docs_only_suffixes) reaches a root only through the root's own folder
+    or a folder that is no other package (doc_entries, D509): a dependency's AGENTS.md is not its dependents'. With
+    no files (validation), every root."""
     lane = lane_rec(team, zone)
     own = lane.get("path", ".").strip("/") or "."
     skip = team.c("skip_tests", []) if group == "unit" else []   # integration folders participate in Stage 2
@@ -2351,7 +2353,21 @@ def test_folders(team: Team, tree: str | Path, zone: str, group: str, files: Ite
         rust = nested_crate_root(tree, d)
         with_rust += [d] + ([rust] if rust and rust not in roots and rust not in with_rust and not skipped(rust) else [])
     zt, depth = zone_tool(), None if team.c("reach", "direct") == "chain" else 1
-    return reached_roots(with_rust, files, lambda d: zt.scope_dirs(Path(tree), d, depth=depth))
+    scopes = {}
+
+    def scope(d):
+        if d not in scopes:
+            scopes[d] = zt.scope_dirs(Path(tree), d, depth=depth)
+        return scopes[d]
+
+    def is_package(d):
+        return any((Path(tree) / d / m).is_file() for m in ("Package.swift", "Cargo.toml"))
+    docs = tuple(team.c("docs_only_suffixes", [".md"]))
+    code = [f for f in files if not f.endswith(docs)]
+    papers = [f for f in files if f.endswith(docs)]
+    reached = set(reached_roots(with_rust, code, scope)) | set(
+        reached_roots(with_rust, papers, lambda d: doc_entries(d, scope(d), is_package)))
+    return [d for d in with_rust if d in reached]
 
 
 def team_env(team, group="unit"):
