@@ -2407,13 +2407,14 @@ class LaunchParityTests(unittest.TestCase):
         self.assertEqual(v2_settings["promptCacheTtl"], v1_settings["promptCacheTtl"])
         self.assertEqual(v2_settings["autoMode"], v1_settings["autoMode"])
 
-    def launch_exports(self, d, key, kind, land=False):
+    def launch_exports(self, d, key, kind, land=False, env=None):
         """The `export NAME=value` lines of the launch script v2 writes for one session (land: the team lands with
         codeteam-land, so a lane has a zone folder and no standing worktree)."""
         import shlex
         from unittest.mock import patch
         from codeteam2.team import Session, v1
         t = self.stub(d)
+        t.env = {} if env is None else env
         t.lab, t.isolate, t.repo_name, t.target = False, False, "repo", "main"
         t.m = {"land": {"enabled": True}} if land else {}
         team = object.__new__(Team)
@@ -2432,6 +2433,11 @@ class LaunchParityTests(unittest.TestCase):
                 name, value = line[len("export "):].split("=", 1)
                 out[name] = shlex.split(value)[0] if value else ""
         return out
+
+    def test_landing_lane_keeps_session_incremental_setting(self):
+        with tempfile.TemporaryDirectory() as d:
+            exports = self.launch_exports(d, "alpha", "lane", land=True, env={"CARGO_INCREMENTAL": "1"})
+        self.assertEqual(exports.get("CARGO_INCREMENTAL"), "1")
 
     def test_every_session_gets_zone_mk_and_only_a_lane_gets_its_walls(self):
         """An orchestrator's or a staff session's work order tree builds and tests through zone.mk too (Orc-Tessera

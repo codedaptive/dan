@@ -2228,7 +2228,8 @@ def test_folders(team: Team, tree: str | Path, zone: str, group: str, files: Ite
 
 
 def team_env(team, group="unit"):
-    """The team environment, explicit test group and build-queue hang settings. None leaves the suite to choose its group."""
+    """The team environment, explicit test group and build-queue hang settings, with CARGO_INCREMENTAL=0 whatever the
+    team's [env] says. None leaves the suite to choose its group."""
     # Set and empty defeats make's ?= timeout/cache defaults; a team's explicit [env] flags still take precedence.
     env = dict(os.environ, ZONE_TEST_ONE_FLAGS="", ZONE_TEST_FLAGS="")
     # {root} and {home} as v1 expands them for sessions (aimodel's MOOT_CHECKOUT = "{root}/moot/current" reached its
@@ -2242,6 +2243,10 @@ def team_env(team, group="unit"):
         # The landing tool's trees outlive a run: a bytecode cache one run writes, a later test that reads the tree
         # finds (Orc-Aimodel #4014, D367).
         env["PYTHONDONTWRITEBYTECODE"] = "1"
+    # Over a team's [env]: a landing builds once in a fresh or warm tree, so incremental data is overhead (about half
+    # of each cargo-target) and sccache cannot cache incremental compiles. Sessions get their env from their launch
+    # scripts, not here, so they keep the team's value.
+    env["CARGO_INCREMENTAL"] = "0"
     if group:
         env["GROUP"] = env["CODETEAM_TEST_GROUP"] = group
     else:
@@ -4595,8 +4600,9 @@ def run_land_check(team: Team, a: dict, h: str, group: str) -> dict:
     settings = " ".join(f"{key}={shlex.quote(value)}" for key, value in hang_settings(team.cfg).items())
     # GROUP as well as CODETEAM_TEST_GROUP, as Stage 2 sets both: a repo Makefile's test-one reads GROUP (moot's
     # scripts/moot-test: TEST_GROUP=${GROUP:-unit}), so without it Stage 6 ran moot's unit tests (Bob, Q-57, D360).
+    # CARGO_INCREMENTAL=0 as team_env sets it, which ssh does not carry.
     cmd = (f"cd {clone_shell_path(a['path'])} && LAND_KEEP={shlex.quote(keep)} GROUP={shlex.quote(group)} "
-           f"CODETEAM_TEST_GROUP={shlex.quote(group)} "
+           f"CODETEAM_TEST_GROUP={shlex.quote(group)} CARGO_INCREMENTAL=0 "
            f"{'' if a.get('local') else settings + ' '}~/bin/land-check {h} {shlex.quote(suite)} "
            f"{shlex.quote(toolchain_cmd(a))} {toolchain_fp(a)}")
     if a.get("local"):
