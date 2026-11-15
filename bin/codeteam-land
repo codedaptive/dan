@@ -5472,7 +5472,8 @@ def restart_targets(files: Iterable[str]) -> dict[str, bool]:
             "runners": bool(files & {"bin/codeteam-land", "share/codeteam_launchd.py", "share/codeteam_merged_base.py",
                                        "share/codeteam_diff_plus_lines.py", "share/codeteam_ran.py",
                                        "share/codeteam_slow_drop.py", "share/codeteam_lock_reach.py",
-                                       "share/codeteam_cargo_folders.py", "share/codeteam_unscoped_reach.py"}),
+                                       "share/codeteam_cargo_folders.py", "share/codeteam_unscoped_reach.py",
+                                       "share/codeteam_refresh_lanes.py"}),
             "buildq": bool(files & {"bin/codeteam-buildq", "share/codeteam_hang.py"})}
 
 
@@ -5560,6 +5561,17 @@ def after_promote(team: Team, old: str, new: str) -> None:
     if not own_checkout(team):
         return
     files = out(team.repo, "diff", "--name-only", old, new).splitlines()
+    # A changed manifest refreshes its team's team.json lanes, which the zone guard reads (Q-live-walls, D492). The base
+    # has moved, so nothing here may raise past the promote: each failure, an import one too, is a NOTE.
+    try:
+        import codeteam_refresh_lanes
+        messages = codeteam_refresh_lanes.refresh_lanes(team.repo, files, sorted((HERE.parent / "teams").glob("*.toml")),
+                                                        HERE / "codeteam")
+    except Exception as ex:
+        messages = [f"team.json lanes not refreshed at {new[:10]}: {type(ex).__name__}: {ex}"]
+    for msg in messages:
+        print(msg, file=sys.stderr)
+        team.notify(team.c("orchestrator", "orc"), "NOTE", msg)
     targets = restart_targets(files)
     teams = [Team(path, create=False) for path in sorted((HERE.parent / "teams").glob("*.toml"))]
     if targets["runners"]:

@@ -14,7 +14,7 @@ import sys
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 # Restart markers and stage admissions live beside the queue; keep them out of the checkout.
 os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
@@ -502,6 +502,68 @@ for command in ("queue-run",):
         runner_no_marker_case(command)
     no_marker_test.__name__ = f"test_{name}_without_marker_continues"
     globals()[no_marker_test.__name__] = no_marker_test
+
+
+def test_targets_refresh_lanes_helper():
+    assert cl.restart_targets(["share/codeteam_refresh_lanes.py"])["runners"] is True
+
+
+def test_after_promote_refreshes_changed_manifests():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        team = team_at(root, "sample")
+        team_at(root, "another")
+        (team.repo / "teams").symlink_to(root / "teams", target_is_directory=True)
+        refresh = Mock(return_value=[])
+        module = SimpleNamespace(refresh_lanes=refresh)
+        with patch.dict(sys.modules, {"codeteam_refresh_lanes": module}), \
+                patch.object(cl, "HERE", team.repo / "bin"), \
+                patch.object(cl, "out", return_value="teams/sample.toml\n"):
+            cl.after_promote(team, OLD, TIP)
+        refresh.assert_called_once_with(team.repo, ["teams/sample.toml"],
+            [team.repo / "teams" / "another.toml", team.repo / "teams" / "sample.toml"],
+            team.repo / "bin" / "codeteam")
+        team.notify.assert_not_called()
+
+
+def test_after_promote_reports_each_refresh_failure():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        team = team_at(root, "sample")
+        (team.repo / "teams").symlink_to(root / "teams", target_is_directory=True)
+        messages = ["failed sample.toml", "failed another.toml"]
+        module = SimpleNamespace(refresh_lanes=Mock(return_value=messages))
+        with patch.dict(sys.modules, {"codeteam_refresh_lanes": module}), \
+                patch.object(cl, "HERE", team.repo / "bin"), \
+                patch.object(cl, "out", return_value="teams/sample.toml\n"), \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            cl.after_promote(team, OLD, TIP)
+        assert err.getvalue() == "failed sample.toml\nfailed another.toml\n"
+        assert team.notify.call_args_list == [
+            call("Skippy", "NOTE", "failed sample.toml"),
+            call("Skippy", "NOTE", "failed another.toml")]
+
+
+def test_after_promote_notes_refresh_exception_and_restarts_runners():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        team = team_at(root, "sample")
+        (team.repo / "teams").symlink_to(root / "teams", target_is_directory=True)
+        module = SimpleNamespace(refresh_lanes=Mock(side_effect=RuntimeError("boom")))
+        with patch.dict(sys.modules, {"codeteam_refresh_lanes": module}), \
+                patch.object(cl, "HERE", team.repo / "bin"), \
+                patch.object(Path, "home", return_value=root), \
+                patch.object(cl, "out", return_value="bin/codeteam-land\n"), \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            plist = root / "Library" / "LaunchAgents" / "com.bob.codeteam-land.sample.plist"
+            plist.parent.mkdir(parents=True)
+            plist.touch()
+            cl.after_promote(team, OLD, TIP)
+        message = f"team.json lanes not refreshed at {TIP[:10]}: RuntimeError: boom"
+        team.notify.assert_called_once_with("Skippy", "NOTE", message)
+        assert err.getvalue() == message + "\n"
+        request = json.loads((team.dir / "restart" / "queue-run.json").read_text())
+        assert request["tip"] == TIP
 
 
 failed = 0
