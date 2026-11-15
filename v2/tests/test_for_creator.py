@@ -22,3 +22,13 @@ def test_mail_for_the_creator_reaches_its_inbox():
         assert not cli.for_creator(SimpleNamespace(sender="codeteam"), "NOTE", "codeteam", "x"), \
             "codeteam's own messages are not"
         assert len(cli.CREATOR_INBOX.read_text().splitlines()) == 2, "the inbox holds the two"
+
+
+def test_an_answer_addressed_to_the_creator_is_the_creators():
+    # D496: the patrol-reply exception is for ANSWERs to `codeteam`; one to `creator` is the creator's mail.
+    with tempfile.TemporaryDirectory() as d, patch.object(cli, "CREATOR_INBOX", Path(d) / "creator-inbox.log"):
+        a = SimpleNamespace(sender="Orc-Codeteam")
+        assert cli.for_creator(a, "ANSWER", "creator", "#4371: confirmed"), "an ANSWER to creator is for the creator"
+        assert cli.for_creator(a, "ANSWER", "Creator", "#4299, since 08:30"), "whatever the name's case"
+        assert not cli.for_creator(a, "ANSWER", "codeteam", "#4371: confirmed"), "an ANSWER to codeteam is still not"
+        assert len(cli.CREATOR_INBOX.read_text().splitlines()) == 2, "the inbox holds the two"

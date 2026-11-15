@@ -30,6 +30,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from .herdr import HerdrError
+from .say_unknown import unknown_names
 from .scheduler import READY, Runtime, last_mids
 from .store import RUNTIME
 from .team import CODETEAM2, Team, v1
@@ -190,12 +191,14 @@ CREATOR_INBOX = Path.home() / "devlop" / "team-codeteam" / "creator-inbox.log"
 
 
 def for_creator(a, kind, name, text):
-    """A message to `codeteam` or `creator` that is meant for codeteam's builder (the creator): every kind but the
-    patrol's answers. It goes to one inbox file and a notice for Bob (2026-11-08: Orc-Codeteam sent the creator 25
-    messages that reached no one). True when it was taken."""
+    """A message to `codeteam` or `creator` that is meant for codeteam's builder (the creator): every kind, except an
+    ANSWER to `codeteam` that is a reply to the patrol. It goes to one inbox file and a notice for Bob (2026-11-08:
+    Orc-Codeteam sent the creator 25 messages that reached no one; D496, 2026-11-15: 35 ANSWERs addressed to
+    `creator` were still dropped as patrol replies). True when it was taken."""
     if name.strip().lower() not in ("codeteam", "creator") or a.sender == "codeteam":
         return False
-    if kind == "ANSWER" and not a.sender.startswith("Designer-") and "creator" not in text.lower():
+    if (kind == "ANSWER" and name.strip().lower() == "codeteam" and not a.sender.startswith("Designer-")
+            and "creator" not in text.lower()):
         return False                # an answer to a patrol line or an idle check: recorded as before
     CREATOR_INBOX.parent.mkdir(parents=True, exist_ok=True)
     with open(CREATOR_INBOX, "a") as f:
@@ -258,6 +261,11 @@ def cmd_say(team, rt, a):
         return
     # TO may list several sessions (v1: `Nagatha,Kong`): one message each (found in the factory smoke run).
     names = [n.strip() for n in a.to.split(",") if n.strip()] or [a.to]
+    unknown = unknown_names(team, names, sender, a.channel, lambda n: other_team(team, n, kind) is not None)
+    if unknown:
+        sys.exit(f"codeteam2 say: no session named {', '.join(unknown)} in team {team.product}, so this would reach "
+                 f"no one; nothing was sent. For a session of another team, give that team's manifest: "
+                 f"codeteam2 say <its manifest> {a.channel} {a.sender} {kind} <name> \"<text>\"")
     targets = []
     for n in list(names):
         m = other_team(team, n, kind)
