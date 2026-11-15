@@ -886,6 +886,78 @@ check "external home untouched" "[ -f $T/bp/BACKPORTER.md ]"
 check "product repo fingerprint unchanged" "[ \"$BEFORE\" = \"\$(fp)\" ]"
 check "team branches removed" "[ -z \"\$(git -C repos/mootx01-ee.git branch --list 'lane/*' 'unit/*' 'pin/*' exchange integration)\" ]"
 
+# --- v5.5 branch audit distinguishes a lagging backup from divergent or missing copies
+BA_DIR="$T/backup-audit"
+BA_REPO="$BA_DIR/clone"
+BA_ORIGIN="$BA_DIR/origin.git"
+BA_ROOT="$BA_DIR/worktree-root"
+mkdir -p "$BA_DIR" "$BA_ROOT/team"
+git init -q --bare -b develop "$BA_ORIGIN"
+git clone -q "$BA_ORIGIN" "$BA_REPO" 2>/dev/null
+git -C "$BA_REPO" checkout -q -b develop
+echo base > "$BA_REPO/file"
+git -C "$BA_REPO" add file
+G -C "$BA_REPO" commit -qm base
+git -C "$BA_REPO" push -q origin develop
+git -C "$BA_REPO" branch zone/x
+BA_BASE=$(git -C "$BA_REPO" rev-parse develop)
+cat > "$BA_ROOT/team/team.json" <<'EOJ'
+{"lanes": {"x": {"path": "."}}}
+EOJ
+cat > "$BA_DIR/v54.toml" <<EOT
+product = "backup-audit"
+repo = "$BA_REPO"
+base = "develop"
+worktree_root = "$BA_ROOT"
+EOT
+{ cat "$BA_DIR/v54.toml"; printf '\n[land]\nv55 = true\n'; } > "$BA_DIR/v55.toml"
+git -C "$BA_REPO" push -q origin refs/heads/zone/x:refs/backup/zone/x
+
+git -C "$BA_REPO" checkout -q zone/x
+echo behind > "$BA_REPO/file"
+G -C "$BA_REPO" commit -qam behind
+git -C "$BA_REPO" checkout -q develop
+$CT branch-audit "$BA_DIR/v55.toml" > "$BA_DIR/behind.out" 2>&1; BA_RC=$?
+check "backup audit behind: exit 0" "[ $BA_RC = 0 ]"
+check "backup audit behind: heading and branch" "grep -Fxq 'backup behind, next push due: 1' '$BA_DIR/behind.out' && grep -Fxq '  zone/x' '$BA_DIR/behind.out'"
+check "backup audit behind: no differs heading" "! grep -Fq 'allowed but GitHub differs' '$BA_DIR/behind.out'"
+$CT patrol "$BA_DIR/v55.toml" --dry-run > "$BA_DIR/patrol.out" 2>&1; BA_RC=$?
+check "backup audit behind patrol: succeeds with nothing to act on" "[ $BA_RC = 0 ] && grep -Fxq 'nothing to act on' '$BA_DIR/patrol.out'"
+check "backup audit behind patrol: no BRANCHES or skipped audit" "! grep -Fq 'BRANCHES' '$BA_DIR/patrol.out' && ! grep -Fq 'skipped' '$BA_DIR/patrol.out'"
+
+git -C "$BA_REPO" update-ref refs/heads/zone/x "$BA_BASE"
+git -C "$BA_REPO" checkout -q zone/x
+echo original > "$BA_REPO/file"
+G -C "$BA_REPO" commit -qam original
+git -C "$BA_REPO" push -q --force origin refs/heads/zone/x:refs/backup/zone/x
+G -C "$BA_REPO" commit -q --amend -m rewritten
+git -C "$BA_REPO" checkout -q develop
+$CT branch-audit "$BA_DIR/v55.toml" > "$BA_DIR/diverged.out" 2>&1; BA_RC=$?
+check "backup audit not ancestor: exit 1" "[ $BA_RC = 1 ]"
+check "backup audit not ancestor: differs and branch" "grep -Fxq 'allowed but GitHub differs (or lacks it): 1' '$BA_DIR/diverged.out' && grep -Fxq '  zone/x' '$BA_DIR/diverged.out'"
+check "backup audit not ancestor: no behind heading" "! grep -Fq 'backup behind' '$BA_DIR/diverged.out'"
+
+git -C "$BA_REPO" update-ref refs/heads/zone/x "$BA_BASE"
+git clone -q "$BA_ORIGIN" "$BA_DIR/other"
+echo remote > "$BA_DIR/other/file"
+G -C "$BA_DIR/other" commit -qam remote
+git -C "$BA_DIR/other" push -q --force origin HEAD:refs/backup/zone/x
+$CT branch-audit "$BA_DIR/v55.toml" > "$BA_DIR/unknown.out" 2>&1; BA_RC=$?
+check "backup audit unknown object: exit 1" "[ $BA_RC = 1 ]"
+check "backup audit unknown object: differs and branch" "grep -Fxq 'allowed but GitHub differs (or lacks it): 1' '$BA_DIR/unknown.out' && grep -Fxq '  zone/x' '$BA_DIR/unknown.out'"
+check "backup audit unknown object: no behind heading" "! grep -Fq 'backup behind' '$BA_DIR/unknown.out'"
+
+git -C "$BA_REPO" push -q origin :refs/backup/zone/x
+$CT branch-audit "$BA_DIR/v55.toml" > "$BA_DIR/missing.out" 2>&1; BA_RC=$?
+check "backup audit missing: exit 1" "[ $BA_RC = 1 ]"
+check "backup audit missing: differs and branch" "grep -Fxq 'allowed but GitHub differs (or lacks it): 1' '$BA_DIR/missing.out' && grep -Fxq '  zone/x' '$BA_DIR/missing.out'"
+check "backup audit missing: no behind heading" "! grep -Fq 'backup behind' '$BA_DIR/missing.out'"
+
+$CT branch-audit "$BA_DIR/v54.toml" > "$BA_DIR/v54.out" 2>&1; BA_RC=$?
+check "backup audit v5.4: exit 1" "[ $BA_RC = 1 ]"
+check "backup audit v5.4: local branch not allowed" "grep -Fxq 'here, not allowed: 1' '$BA_DIR/v54.out' && grep -Fxq '  zone/x' '$BA_DIR/v54.out'"
+check "backup audit v5.4: no behind heading" "! grep -Fq 'backup behind' '$BA_DIR/v54.out'"
+
 cd /; rm -rf "$T"
 ZG="$(cd "$(dirname "$CT")/.." && pwd)/tests/zone-guard.sh"
 check "zone guard self-test (tests/zone-guard.sh)" "bash '$ZG' >/dev/null 2>&1"
