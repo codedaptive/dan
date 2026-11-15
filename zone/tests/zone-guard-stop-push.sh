@@ -7,12 +7,12 @@
 # a push must not block; the commands that run one (codeteam push-up by any path, codeteam2 push-up,
 # git push with and without -C or -c, zone-tool ledger close, bash -c, eval, env and VAR= prefixes,
 # segments after then or do) must block when no moot note follows; a push followed by
-# moot_file_memory must not block. After a push, Write or Edit to the pending moot file also counts;
+# moot_file_memory must not block. After a push, Write, Edit or MultiEdit to the pending moot file also counts;
 # another file, a Bash command naming it, or a Write before the push does not. A block names the
 # pending file's absolute path. Each row runs `zone-guard.py stop` on a JSONL transcript under
 # $TMPDIR (removed on exit). Nothing reaches the live ledger, a team or the real audit log: HOME is
 # scratch, CODETEAM_BIN is /usr/bin/true, and the lane is scratch. A guard exit or error_fail_open fails.
-# 30 rows, one guard run per row. No sleeps, no network.
+# 31 rows, one guard run per row. No sleeps, no network.
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 G="$root/share/claude-hooks/zone-guard.py"
 tmp="${TMPDIR:-/tmp}"   # no trailing slash, so the path the guard prints matches $PENDING's string
@@ -49,6 +49,7 @@ path, name, arg, order = sys.argv[1:]
 push = {"type": "tool_use", "name": "Bash", "input": {"command": "git push origin lane/zone"}}
 inputs = {"Write": {"file_path": arg, "content": "pair"},
           "Edit": {"file_path": arg, "old_string": "old", "new_string": "pair"},
+          "MultiEdit": {"file_path": arg, "edits": [{"old_string": "old", "new_string": "pair"}]},
           "Bash": {"command": arg}}
 tool = {"type": "tool_use", "name": name, "input": inputs[name]}
 tools = [tool, push] if order == "before" else [push, tool]
@@ -149,6 +150,7 @@ check pass "git push followed by moot_file_memory does not block" \
 PENDING="$T/lane/ledger/memory/pending-moot.md"
 check pass "push then Write to pending moot does not block" '' no Write "$PENDING" after
 check pass "push then Edit to pending moot does not block" '' no Edit "$PENDING" after
+check pass "push then MultiEdit to pending moot does not block" '' no MultiEdit "$PENDING" after
 check block "push then Write to another file blocks" '' no Write "$T/lane/ledger/other.md" after
 cat_pending="cat >> '$PENDING' <<'EOF'
 pair
