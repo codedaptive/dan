@@ -11,8 +11,8 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     in LANDING_FILE with integration on the landed merge and base unmoved, or already on that merge when only the
     read-back after the move failed: `land-verdict <change> pass` retries the publish (when base had moved, it takes
     the refused path above) and `land-verdict <change> fail` puts integration back on the record's base.
-    Published, §9 follows: the findings the change fixes are closed (close_fixes; a failure to close is one stderr line
-    and the publish goes on), each other zone it reaches gets a NOTE at its coordinator, and the reviewers after
+    Published, §9 follows: the findings and slow-tests follow-ups the change fixes are closed (close_fixes; a failure
+    to close is one stderr line and the publish goes on), each other zone it reaches gets a NOTE at its coordinator, and the reviewers after
     publish are asked to read it (ask_review, which never raises); then the zones move. The publish stands when the
     zone moves raise: every zone with a folder is kept in MOVES_FILE for the next queue-run pass, exit 1. `step` is
     the command that published (land-change or land-verdict); it names the move-failure message and is the `by` the
@@ -51,8 +51,8 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
 
 
 def _close_fixes(team: Team, change_id: str) -> None:
-    """Close the findings change_id fixes and print each; a record that cannot be read or written does not stop the
-    publish, which has happened."""
+    """Close the findings and slow-tests follow-ups change_id fixes and print each; a record that cannot be read or
+    written does not stop the publish, which has happened."""
     try:
         closed = host.close_fixes(team, change_id)
     except (OSError, ValueError) as e:

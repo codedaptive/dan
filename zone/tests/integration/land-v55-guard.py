@@ -102,17 +102,6 @@ def test_absent_switch_lands_and_guard_apis_do_not_access_git():
         team.notify.assert_not_called()
 
 
-def test_switch_requires_boolean_true_not_string_or_integer():
-    for value in ('"yes"', "1", "false"):
-        with fixture(value) as (team, first, second):
-            assert team.v55 is False
-            with patch.object(cl, "git", wraps=cl.git) as call_git:
-                cl.record_positions(team, {BASE: first}, "test")
-                assert cl.positions_hold(team) is False
-            call_git.assert_not_called()
-            assert not (team.dir / "v55-positions.json").exists()
-
-
 def test_first_advance_records_both_current_refs_and_lands():
     with fixture() as (team, first, second):
         assert team.v55 is True

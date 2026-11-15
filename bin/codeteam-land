@@ -23,8 +23,9 @@ admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, wh
   codeteam-land MANIFEST squash ZONE [--fixes ID ...] [-m MESSAGE]   [land] v55: squash the zone onto base, or
                                              fold new work into its squash still out (exit 2: conflicted; 3: folders
                                              open, join them first); -m names the first squash, or on a rework
-                                             replaces its description; --fixes: the open findings it fixes, closed
-                                             when it publishes (exit 1: not an open finding)
+                                             replaces its description; --fixes: the open findings and slow-tests
+                                             follow-ups it fixes, closed when it publishes (exit 1: not an open
+                                             finding or follow-up)
   codeteam-land MANIFEST squash-withdraw ZONE --reason TEXT   [land] v55: abandon the zone's squash out and
                                              put its work since on base (exit 2: the moved work is conflicted;
                                              3: folders open, join them first, or its ZIT lock held)
@@ -126,6 +127,7 @@ from codeteam_slow_repeat import REPEAT_HOURS, reported_repeat
 from codeteam_unscoped_reach import unscoped_reach
 from codeteam_kinds_switch import kinds_by_name
 from codeteam_unit_record_refusal import unit_record_refusal
+from codeteam_loose_owned_tests import loose_owned_tests
 
 # Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
 # codeteam's own bin comes first so cargo, swift and xcodebuild in the gate's jobs go through the slot wrappers
@@ -1301,7 +1303,7 @@ def unit_step_keys(team: Team, tree: Path, zone: str, files: Iterable[str] = ())
         # The lead's record key carries zone.mk's owns=$(CODETEAM_OWNS), which a lane's session exports as this join
         # and the landing runner lacks; with the switch on Stage 2 takes that record, so the key must match (D495).
         env["CODETEAM_OWNS"] = ":".join(lane_rec(team, zone).get("owns", []))
-    for folder in test_folders(team, tree, zone, "unit", files):
+    for folder in unit_folders(team, tree, zone, files):
         # Ask make for its expanded key, including repo overrides. A stdin makefile works with macOS make 3.81.
         result = subprocess.run(
             ["make", "--no-print-directory", "-s",
@@ -1315,6 +1317,34 @@ def unit_step_keys(team: Team, tree: Path, zone: str, files: Iterable[str] = ())
             return None                 # no known key can establish evidence; run the zone's unit steps
         keys.append(key)
     return keys
+
+
+def unit_folders(team: Team, tree: Path, zone: str, files: Iterable[str] = ()) -> list[str]:
+    """The DIRs whose clean unit records prove zone's units: its test roots that files reach (test_folders). With
+    CODETEAM_KINDS_BY_NAME=1, a lane that owns test files in none of its roots (codeteam-jj's tests/unit/land-*.py;
+    Orc-Codeteam-jj #4441, D507) proves its units with its root run alone: `zone-test-one DIR=.` runs every owned
+    test once (zone-tool test-one), the roots' tests included. Off, the roots: Stage 2 runs tests/unit itself."""
+    roots = test_folders(team, tree, zone, "unit", files)
+    if kinds_by_name(getattr(team, "m", {}).get("env", {})) and loose_owned_tests(
+            Path(tree), team.zones.get(zone, []), test_folders(team, tree, zone, "unit"), unit_plan()):
+        return ["."]
+    return roots
+
+
+def unit_plan() -> Callable[[Path, str], list]:
+    """zone-tool's runs for an owned file in a unit run with the switch on (D507): empty when the file is no test."""
+    zt = zone_tool()
+    return lambda path, rel: zt._test_one_plan(path, rel, True, "unit", True)[0]
+
+
+def unit_record_commands(team: Team, tree: Path, zone: str, files: Iterable[str] = ()) -> list[str]:
+    """The commands that make the records unit_step_keys looks for, one per refusal line (D495): the root run when
+    that is the evidence (D507), else the zone's unit steps at class dev."""
+    files = list(files)
+    if not lane_rec(team, zone).get("test") and unit_folders(team, tree, zone, files) == ["."]:
+        return [team.c("test", TEST_TEMPLATE).replace("{dir}", ".").replace("{zone}", shlex.quote(zone))
+                .replace("{cls}", "dev")]
+    return [cmd for _, cmd in zone_tests(team, tree, zone, "dev", files=files)]
 
 
 def commit_record(tree: str | Path, commit: str, key: str) -> int:
@@ -1462,15 +1492,18 @@ def slow_tests_note(head: str, stage_label: str, flag: dict, followup: str) -> s
             f"excluded; R-26 limit 15); slowest: {slowest_steps(flag['steps'])}; {followup}; a flag, not a hold.")
 
 
-def report_slow_tests(team, flag: dict | None, head: str, stage_label: str, source: dict) -> None:
-    """Open or find the zone's follow-up, tell the zone when it was opened and the orchestrator either way; logs any
-    error and never raises (R-26: a flag, never a hold)."""
+def report_slow_tests(team, flag: dict | None, head: str, stage_label: str, source: dict, *,
+                      request: Callable[[object, dict], str] = slow_followup_request) -> None:
+    """Open or find the zone's follow-up (an open one, or a closed one whose report on the same step landed within
+    REPEAT_HOURS, where none is opened), tell the zone only when it was opened, with request(team, entry) as the REQUEST
+    (slow_followup_request by default; a zone's ZITs pass slow_squash_request), and the orchestrator either way; logs
+    any error and never raises (R-26: a flag, never a hold)."""
     if flag is None:
         return
     try:
         entry, opened = open_slow_followup(team, flag, source, now())
         if opened:
-            team.notify(zone_session(team, entry["zone"]), "REQUEST", slow_followup_request(team, entry))
+            team.notify(zone_session(team, entry["zone"]), "REQUEST", request(team, entry))
         if opened:
             followup = f"follow-up {entry['id']} opened for zone {entry['zone']}"
         elif entry.get("state") == "open":
@@ -1850,7 +1883,7 @@ def checked_members(team: Team, names: list[str]) -> list[tuple[dict, str | None
                     die(unit_record_refusal(
                         rec["wo"], rec["zone"], out(rec["tree"], "rev-parse", "HEAD"),
                         unit_step_keys(team, Path(rec["tree"]), rec["zone"], files),
-                        [cmd for _, cmd in zone_tests(team, rec["tree"], rec["zone"], "dev", files=files)]))
+                        unit_record_commands(team, Path(rec["tree"]), rec["zone"], files)))
                 test_units(team, rec, files=files)
             members.append((rec, no_build))
     finally:
@@ -5737,7 +5770,7 @@ def restart_targets(files: Iterable[str]) -> dict[str, bool]:
                                        "share/codeteam_reached_zone_steps.py", "share/codeteam_owning_zone.py",
                                        "share/codeteam_zone_steps.py", "share/codeteam_rit_steps.py",
                                        "share/codeteam_kinds_switch.py", "share/codeteam_unit_record_refusal.py",
-                                       "share/codeteam_slow_repeat.py"}) or
+                                       "share/codeteam_slow_repeat.py", "share/codeteam_loose_owned_tests.py"}) or
                        any(path.startswith("bin/land_v55/") for path in files),
             "buildq": bool(files & {"bin/codeteam-buildq", "share/codeteam_hang.py"})}
 
@@ -6530,7 +6563,7 @@ def main(argv):
     p = sp.add_parser("join"); p.add_argument("wo")
     p = sp.add_parser("zit"); p.add_argument("zone")
     p = sp.add_parser("squash"); p.add_argument("zone")
-    p.add_argument("--fixes", action="append", dest="fixes", metavar="ID", help="an open finding this squash fixes")
+    p.add_argument("--fixes", action="append", dest="fixes", metavar="ID", help="an open finding or slow-tests follow-up this squash fixes")
     p.add_argument("-m", "--message", dest="message", default=None,
                    help="names the first squash (default: squash zone/<zone>); on a rework, replaces the squash's "
                         "description (omitted: kept)")

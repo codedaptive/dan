@@ -566,9 +566,8 @@ finished run job: `hkey`, `class`, `cpu_seconds`, `wall_seconds`, `finished`; `h
 
 **Writing.** A job file is written atomically (a temporary `.<ticket>.json.tmp`, then `os.replace`), mode 0600. Every
 read-modify-write of a job file holds `flock(Q/.lock)` (LOCK_EX), briefly: never across a wait or a build. Readers take
-no lock. The runner holds `flock(Q/.runner.lock)` while it serves Q; at an idle exit it releases it, rechecks Q once,
-and exits or retakes it. A free lock means no runner is serving Q: a client that finds it free starts one, and two
-runners settle by the lock.
+no lock. The runner holds `flock(Q/.runner.lock)` while it serves Q: a free lock means no runner serves it. At an idle
+exit the runner releases it, rechecks Q once, and exits or retakes it (D506).
 
 **Job file.** Times are epoch seconds except `stopped`, which uses monotonic seconds for signal escalation. A run job is `zone-tool test`; a slot job is a build that `codeteam-slot` will exec
 once the runner marks it running.
@@ -838,21 +837,35 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `--feature` is unchanged.
 - **`codeteam-land <m> squash <zone> [--fixes <id>]... [-m <message>]`** names the findings the squash fixes
   (`--fixes` repeats). Each id must be an open finding, checked before any jj call; one that is not exits 1 with
-  `squash <zone> --fixes <id>: no open finding <id> (see findings --open)`. The ids are recorded in
+  `squash <zone> --fixes <id>: no open finding <id> (see findings --open)`. A `slow#N` id must instead be an open
+  slow-tests follow-up in `land/slow-tests.json` (the zit slow flag below); one that is not exits 1 with
+  `squash <zone> --fixes <id>: no open slow-tests follow-up <id> (<path to slow-tests.json>)`. The ids are recorded in
   `land/v55-fixes.json`, keyed by the squash's change ID, in order and without duplicates; a rework keeps the change
   ID, so it keeps them.
 - **The close.** When that squash is published, its entry is taken from `land/v55-fixes.json`, and each id still
   open gets `state` `closed`, `fixed_by` the change ID and `closed` the time; the publish prints
-  `closed <id> (fixed by <change ID>)` for each (S-29 item 3). An error reading or writing the records is one stderr
-  line, and the publish goes on. Exit codes are unchanged.
+  `closed <id> (fixed by <change ID>)` for each (S-29 item 3). Its `slow#N` ids are closed through
+  `close_slow_followups`, with `closed_by` the change ID and a NOTE to the team's designer, and each one closed is
+  printed `closed slow#N (fixed by <change ID>)` after the findings. An error reading or writing the records is one
+  stderr line, and the publish goes on. Exit codes are unchanged.
 - **The withdraw.** `codeteam-land <m> squash-withdraw <zone>` takes the withdrawn squash's entry out of
   `land/v55-fixes.json` (`bin/land_v55/drop_fixes.py`, under the findings lock, inside the withdraw's queue and ZIT
-  locks); the findings it named stay open, since the withdrawn work fixed nothing. An error reading or writing the
-  record is one stderr line, `squash-withdraw <zone>: <change ID> withdrawn, but its fixes entry was not dropped:
-  <error>`, and the withdraw stands with its exit unchanged.
+  locks); the findings and slow-tests follow-ups it named stay open, since the withdrawn work fixed nothing. An error
+  reading or writing the record is one stderr line, `squash-withdraw <zone>: <change ID> withdrawn, but its fixes entry
+  was not dropped: <error>`, and the withdraw stands with its exit unchanged.
 - **The after-publish NOTE** for each zone goes to that zone's coordinator as `zone_coordinator` names it (the
   orchestrator for `orc`, S-9), not to `Coord-<zone>`.
 - **The validation finding's REQUEST** (`open_validation_finding`) asks, on v5.5, for the fix in the zone's next squash (`codeteam-land <m> squash <zone> --fixes <fid>`) instead of a work order landed with `land --fixes`; v5.4's text is unchanged.
+- **The zit slow flag (G4; R-35 item 1, production D463).** `codeteam-land <m> zit <zone>` (`zit_passes`) hands each
+  step result to `bin/land_v55/zit_slow_tests.py` `zit_slow_tests(team, folder, zone, results)`, which flags the
+  steps when their run time (zone-tool's `ran` when the step reports it, else its seconds less build-queue
+  wait; `step_run_seconds`) totals over 900 s. It logs
+  `{"time", "zit": "zone/<zone>", "commit", "slow_tests": <flag>}` to `land/landed.log`, opens or finds the zone's
+  follow-up `slow#N` in `land/slow-tests.json` (none is opened within `REPEAT_HOURS` of a closed one on the same slowest step), sends the zone's coordinator, when one is opened, a REQUEST (`slow_squash_request`) that
+  asks for the fix in the zone's next squash, closed by `codeteam-land <m> squash <zone> --fixes <id>`, and sends
+  the orchestrator a `SLOW TESTS zit zone/<zone>: G4 tests ran ...` NOTE. It never holds: the zit still passes or
+  fails on its tests. `report_slow_tests` takes a keyword `request` (default `slow_followup_request`) for the
+  REQUEST text.
 - **Finding kinds** gain `convention` (after `comment`, before `other`), for a breach of a code convention.
 
-Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`, `tests/unit/land-v55-validation-text.py`, `tests/unit/land-v55-drop_fixes.py`, `tests/unit/land-v55-squash-withdraw.py`.
+Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`, `tests/unit/land-v55-validation-text.py`, `tests/unit/land-v55-drop_fixes.py`, `tests/unit/land-v55-squash-withdraw.py`, `tests/unit/land-v55-zit-slow-tests.py`, `tests/unit/land-v55-slow-fixes.py`, `tests/unit/land-slow-tests-request.py`.
