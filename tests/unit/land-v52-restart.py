@@ -504,6 +504,14 @@ for command in ("queue-run",):
     globals()[no_marker_test.__name__] = no_marker_test
 
 
+def test_targets_kinds_switch_helper():
+    assert cl.restart_targets(["share/codeteam_kinds_switch.py"])["runners"] is True
+
+
+def test_targets_unit_record_refusal_helper():
+    assert cl.restart_targets(["share/codeteam_unit_record_refusal.py"])["runners"] is True
+
+
 def test_targets_refresh_lanes_helper():
     assert cl.restart_targets(["share/codeteam_refresh_lanes.py"])["runners"] is True
 
@@ -568,6 +576,8 @@ def test_after_promote_notes_refresh_exception_and_restarts_runners():
 
 failed = 0
 for test in [v for k, v in list(globals().items()) if k.startswith("test_") and callable(v)]:
+    if len(sys.argv) > 1 and test.__name__ not in sys.argv[1:]:
+        continue
     try:
         test()
         print(f"  PASS {test.__name__}")

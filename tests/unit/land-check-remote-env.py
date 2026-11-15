@@ -49,6 +49,26 @@ class RemoteLandingEnvironmentTests(unittest.TestCase):
             self.assertIn("CODETEAM_TEST_GROUP=validation", assignments)
             self.assertIn("CARGO_INCREMENTAL=0", assignments)
 
+    def remote_command(self, value):
+        team = SimpleNamespace(zones={}, cfg={}, m={"env": {"CODETEAM_KINDS_BY_NAME": value}})
+        tier = {"host": "test-host", "path": "~/validation", "suite": "test-suite"}
+        response = SimpleNamespace(stdout='{"hash":"abc123","result":"pass"}', stderr="", returncode=0)
+        with patch.object(module, "toolchain_fp", return_value="fingerprint"), \
+                patch.object(module, "toolchain_cmd", return_value=""), \
+                patch.object(module, "ssh", return_value=response) as ssh:
+            module.run_land_check(team, tier, "abc123", "validation")
+        return ssh.call_args.args[1]
+
+    def test_remote_kinds_on_is_forwarded(self):
+        words = shlex.split(self.remote_command("1"))
+        self.assertIn("CODETEAM_KINDS_BY_NAME=1", words[words.index("&&") + 1:words.index("~/bin/land-check")])
+
+    def test_remote_kinds_off_command_is_unchanged(self):
+        self.assertEqual(self.remote_command("0"),
+            'cd "$HOME"/validation && LAND_KEEP=\'\' GROUP=validation CODETEAM_TEST_GROUP=validation '
+            'CARGO_INCREMENTAL=0 CODETEAM_HANG_WINDOW=600 CODETEAM_HANG_CPU_PCT=1 '
+            "~/bin/land-check abc123 test-suite '' fingerprint")
+
 
 if __name__ == "__main__":
     unittest.main()
