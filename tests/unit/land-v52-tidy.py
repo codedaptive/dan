@@ -262,8 +262,8 @@ def test_stage2_steps_records_a_full_disk_step_as_disk_and_says_it_is_no_test_fa
         with patch.object(cl, "run_steps", side_effect=run_steps), contextlib.redirect_stdout(out):
             ok = cl.stage2_steps(team, rec, [("unit A", "a"), ("unit B", "b")], "unit")
         assert ok is False
-        assert rec["stage2"] == [{"step": "unit A", "result": "disk", "seconds": 3.0},
-                                 {"step": "unit B", "result": "fail", "seconds": 1.0}], rec["stage2"]
+        assert rec["stage2"] == [{"step": "unit A", "result": "disk", "seconds": 3.0, "group": "unit"},
+                                 {"step": "unit B", "result": "fail", "seconds": 1.0, "group": "unit"}], rec["stage2"]
         said = out.getvalue()
         assert "DISK: unit A stopped on a full disk (No space left on device)" in said, said
         assert "not a test failure" in said and "unit B" not in said.split("DISK:", 1)[1], said
@@ -289,8 +289,8 @@ def test_stage2_steps_records_a_compile_cache_step_as_cache_and_says_it_is_no_te
         with patch.object(cl, "run_steps", side_effect=run_steps), contextlib.redirect_stdout(out):
             ok = cl.stage2_steps(team, rec, [("unit A", "a"), ("unit B", "b")], "unit")
         assert ok is False
-        assert rec["stage2"] == [{"step": "unit A", "result": "cache", "seconds": 3.0},
-                                 {"step": "unit B", "result": "pass", "seconds": 1.0}], rec["stage2"]
+        assert rec["stage2"] == [{"step": "unit A", "result": "cache", "seconds": 3.0, "group": "unit"},
+                                 {"step": "unit B", "result": "pass", "seconds": 1.0, "group": "unit"}], rec["stage2"]
         said = out.getvalue()
         assert "CACHE: unit A stopped on an error in the machine's shared Swift compile cache" in said, said
         assert "not a test failure" in said and "Orc-Codeteam" in said and "DISK:" not in said, said

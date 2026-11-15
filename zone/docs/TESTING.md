@@ -7,6 +7,9 @@ supplies `test-one`, which finds the Python and shell tests described below; `DI
 In a repo with its own Makefile, that Makefile's `test-one` decides.
 With zone.mk's `test-one`, run a group with `CODETEAM_TEST_GROUP=integration make zone-test-one DIR=<path>`; the group
 reaches the tests through the build queue and `test-one`. Non-unit groups have separate records; unset and `unit` share one.
+With `CODETEAM_KINDS_BY_NAME=1` (separate records), `test-one` runs only the tests named the group: under a folder
+named `unit`, `integration` or `validation`. An unnamed test runs only in the unit run, unless its own markers keep
+it out of a unit run (pytest) or it reads `$CODETEAM_TEST_GROUP` or `$GROUP` (shell).
 The record key includes `SWIFT_TEST_ARGS`, `CARGO_TEST_ARGS`, `PYTEST_ARGS` and `PYTEST_ADDOPTS`; see
 `INTERFACE.md` for collision limits and which arguments reach the tests.
 
@@ -82,7 +85,9 @@ For race reproduction, `BUILDQ_RESTART_PS_DELAY` delays runner `ps` calls in `bu
 
 - Framework: the `*.sh` files in a `tests/` folder, each a bash script that passes or fails by its exit status (by
   convention it prints `ok`/`PASS` and `FAIL` lines). A file named `run.sh` is never run by zone.mk's `test-one`: it
-  is a manual runner.
+  is a manual runner. With `CODETEAM_KINDS_BY_NAME=1`, a script outside a repo test folder runs only in its folder's
+  kind; one under no `unit`, `integration` or `validation` folder runs only in the unit run unless it reads
+  `$CODETEAM_TEST_GROUP` or `$GROUP`.
 - Location and naming:
 - Fixtures and helpers:
 - Run: `make zone-test-one DIR=<folder>`

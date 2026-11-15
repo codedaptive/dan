@@ -3,7 +3,9 @@
 // through handleKey and clicks on a session row to the cursor, POSTs /disk-now for `d`, and keeps arriving mail
 // lit for FLASH_MS. Each middle column keeps its scroll position across every redraw; after a key that moves the
 // cursor or changes the list, and after a click select, the cursor row is scrolled just into view. A poll's redraw
-// never scrolls to the cursor, so it does not fight the user's wheel.
+// never scrolls to the cursor, so it does not fight the user's wheel. ui.width is the measured width of a middle
+// column (clientWidth of `.middle > .col`), which decides whether focus and BUILDS draw two columns: after each draw
+// that finds it changed (the first draw, a window resize), the deck is drawn once more with the measured width.
 import { arrived } from "./arrived.js";
 import { renderDeck } from "./deck.js";
 import { handleKey } from "./keys.js";
@@ -22,15 +24,27 @@ let snap = null;
 let ui = { cursor: 0, expanded: [], allAgents: false, teamFilter: null, flash: [], motion: motionOn() };
 let lit = new Map();
 
-// reveal: scroll the cursor row into view after the redraw, as far as needed and no further.
-function draw(reveal = false) {
-  if (!snap) return;
-  const columns = () => root.querySelectorAll(".middle > .col");
+const columns = () => root.querySelectorAll(".middle > .col");
+
+// Morph #deck to the current state, each middle column keeping its scroll position.
+function paint() {
   const tops = [...columns()].map((col) => col.scrollTop);
   morph(root, renderDeck(snap, ui));
   columns().forEach((col, i) => {
     if (i < tops.length && col.scrollTop !== tops[i]) col.scrollTop = tops[i];
   });
+}
+
+// reveal: scroll the cursor row into view after the redraw, as far as needed and no further. The second paint uses
+// the width the first one measured, so a draw paints at most twice.
+function draw(reveal = false) {
+  if (!snap) return;
+  paint();
+  const width = columns()[0]?.clientWidth || 0;
+  if (width !== (ui.width || 0)) {
+    ui = { ...ui, width };
+    paint();
+  }
   if (reveal) root.querySelector(".srow.current")?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 
@@ -83,6 +97,8 @@ root.addEventListener("click", (event) => {
   ui = at === ui.cursor ? handleKey("Enter", ui, snap).ui : { ...ui, cursor: at };
   draw(true);
 });
+
+window.addEventListener("resize", () => draw());
 
 reduced.addEventListener("change", () => {
   ui = { ...ui, motion: motionOn() };

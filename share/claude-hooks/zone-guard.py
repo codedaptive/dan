@@ -58,6 +58,7 @@ import sys
 import time
 from pathlib import Path
 
+from lane_own_owns import lane_own_owns                          # the lane's current owns, team.json first
 from lane_walls import OWNED_DOC_DIRS, load_walls, refused_by   # the ownership rule, shared with push-up
 from zone_guard_absorb import absorb_refusal   # jj absorb in a v5.5 request folder (S-21)
 
@@ -75,8 +76,8 @@ PENDING_MOOT = LANE_DIR / "ledger" / "memory" / "pending-moot.md" if LANE_DIR el
 TEAM_ROOT = LANE_DIR.parent.parent if LANE_DIR else None
 PROTECTED = [str(HOME / "devlop"), str(HOME / "dev_docs")]
 PREPARE_AT = float(os.environ.get("CT_CTX_PREPARE", "0.70"))
-# More paths the lane owns besides its zone folder (the manifest's `owns`; globs allowed).
-OWNS = [x.strip().strip("/") for x in os.environ.get("CODETEAM_OWNS", "").split(":") if x.strip()]
+# The launch-time copy of the lane's `owns` (globs allowed): only the fallback when team.json has none (lane_rule).
+ENV_OWNS = os.environ.get("CODETEAM_OWNS", "").split(":")
 PRODUCT = TEAM_ROOT.name.removeprefix("team-") if TEAM_ROOT else "moot"
 ORC = f"Orc-{PRODUCT[:1].upper()}{PRODUCT[1:]}"
 MOOT = PRODUCT == "moot"
@@ -134,12 +135,13 @@ _WALLS = None
 
 
 def lane_rule():
-    """The lane's ownership facts (lane_walls.Walls), built on first use, never at import."""
+    """The lane's ownership facts (lane_walls.Walls), built on first use, never at import. Its owns
+    are team.json's for the lane (it follows the manifest, refreshed at promote), else CODETEAM_OWNS."""
     global _WALLS
     if _WALLS is None:
-        _WALLS = load_walls(lane=LANE, zone=ZONE, owns=OWNS,
-                            team_json=TEAM_ROOT / "team" / "team.json" if TEAM_ROOT else None,
-                            codeteam_home=CT_HOME, manifest=manifest())
+        team_json = TEAM_ROOT / "team" / "team.json" if TEAM_ROOT else None
+        _WALLS = load_walls(lane=LANE, zone=ZONE, owns=lane_own_owns(team_json, LANE, ENV_OWNS),
+                            team_json=team_json, codeteam_home=CT_HOME, manifest=manifest())
     return _WALLS
 
 
@@ -175,14 +177,14 @@ def rule_text():
                 + ", ".join(f"`{x}` ({n})" for n, x in other_owned()) +
                 f". A change one of them needs goes to {ORC} as a NOTE naming the file and what it needs; "
                 "the lane that owns it makes it. A guard refuses edits there.")
-    own = ", ".join(f"`{x}`" for x in [ZONE, *OWNS])
+    own = ", ".join(f"`{x}`" for x in [ZONE, *lane_rule().owns])
     if not MOOT:
         return (f"You work for the {LANE} lane, in zone {own}, and nowhere else. Edit, build and test "
                 "only what is there" + DOC_EXCEPTION + ". When other code needs a change, say so in your report (the lane sends "
                 f"{ORC} a NOTE naming the file and what it needs): its own lane does that work. "
                 "A guard refuses edits, builds and tests outside the zone.")
     # The guard allows the owns paths too, so the notice must name them beside the zone.
-    dirs = " or ".join(f"DIR={x}[/...]" for x in [ZONE, *OWNS])
+    dirs = " or ".join(f"DIR={x}[/...]" for x in [ZONE, *lane_rule().owns])
     return (f"You work for the {LANE} lane, in zone {own}, and nowhere else. "
             f"Edit only files under {own}" + DOC_EXCEPTION + ". Build and test only through your zone's targets "
             f"(make zone-test, make zone-test-one {dirs}, make test-one {dirs}). "

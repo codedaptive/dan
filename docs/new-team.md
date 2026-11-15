@@ -49,7 +49,7 @@ Set all of these in the new team's manifest before the first session starts, and
 | `CODETEAM_CARGO_TARGET = "1"` | builds go to `<worktree>/cargo-target`, which warm clones and the sweep cleans |
 | `CODETEAM_WARM = "1"` | every new request worktree starts as a copy-on-write clone of its lane's build |
 | `RUSTC_WRAPPER = ".../bin/sccache-wt/sccache"`, `SCCACHE_CACHE_SIZE = "200G"` | compiled dependencies shared machine-wide |
-| `CARGO_INCREMENTAL = "1"` | a small edit recompiles only what changed (sccache-wt sends these compiles straight to rustc) |
+| `CARGO_INCREMENTAL = "1"` | a small edit recompiles only what changed (sccache-wt sends these compiles straight to rustc); the landing tool's own builds run with 0 |
 | `CARGO_PROFILE_DEV_DEBUG = "line-tables-only"`, same for TEST | smaller build folders, backtraces keep file:line |
 | `CARGO_PROFILE_RELEASE_LTO = "false"`, `..._CODEGEN_UNITS = "16"` | a stray `--release` costs minutes, not an hour |
 | Swift: `MOOT_SWIFT_XCODE = "1"` (or the product's equivalent) | Swift through Xcode's compile cache |
