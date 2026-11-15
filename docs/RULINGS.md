@@ -605,6 +605,10 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
   4. "Land it as an orc work order, then re-render roles."
 - **Changes:** R-26 item 1's "with `tests/{unit,integration}/land-*.py`" now covers the unit tests only.
 - **Done by:** Orc-Codeteam-jj, the manifest change (an orc work order) and the role re-render; Designer-CodeteamJJ, this entry (work order r31-test-walls, carrying R-30's queued commit b5f5865 so the two do not collide).
+- Amended by R-40 (Bob, 2026-11-14, V55-23 via creator #2799): item 1 is sorted file by file. A tests/integration/land-*.py
+  file that tests only the landing tool is the zone lane's and moves to zone/tests/integration; one that crosses into cli
+  or v2 stays in tests/integration and stays Nagatha's. Done by Nagatha's v55-23-sort (ed361f1b): 25 files moved;
+  land-fixes-b.py and land-retire-unregistered.py stay. Orc's manifest comments follow (manifest-v55-23-comments).
 
 ## R-32. Comment-only landings: detected from the files, no build and no tests, Kong still reviews (Bob, 2026-11-13)
 
