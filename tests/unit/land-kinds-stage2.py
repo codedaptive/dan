@@ -168,5 +168,88 @@ class StageTwoTests(unittest.TestCase):
                                  ([("compile", "compile cmd")], [("integration", "integration cmd")]))
 
 
+def make_key(args, **kwargs):
+    """The fake make: the unit key it prints names the DIR it was asked for."""
+    folder = next(a.removeprefix("DIR=") for a in args if a.startswith("DIR="))
+    return SimpleNamespace(returncode=0, stdout=f"CODETEAM-UNIT-KEY=one {folder}\n")
+
+
+class LooseOwnedTests(unittest.TestCase):
+    """D507 (Orc-Codeteam-jj #4441): a lane that owns test files in none of its test roots (tests/unit/land-*.py)
+    proves its units, under the switch, with its root run, which runs every owned test once."""
+
+    def keys(self, on, loose):
+        team, _ = fixture(on)
+        team.m["lanes"] = [{"name": "A", "owns": ["a", "tests/unit/land-*.py"]}]
+        with patch.object(cl, "test_folders", return_value=["a"]), \
+                patch.object(cl, "team_env", return_value={"GROUP": "unit"}), \
+                patch.object(cl, "unit_plan", return_value="plan"), \
+                patch.object(cl, "loose_owned_tests", return_value=loose) as found, \
+                patch.object(cl.subprocess, "run", side_effect=make_key):
+            return cl.unit_step_keys(team, Path("tree"), "A", ["a/x"]), found
+
+    def test_on_with_loose_tests_the_root_record_is_the_evidence(self):
+        keys, found = self.keys(True, ["tests/unit/land-a.py"])
+        self.assertEqual(keys, ["one ."])
+        self.assertEqual(found.call_args.args, (Path("tree"), ["a"], ["a"], "plan"))
+
+    def test_on_without_loose_tests_the_roots_are_the_evidence(self):
+        self.assertEqual(self.keys(True, [])[0], ["one a"])
+
+    def test_off_the_roots_are_the_evidence_and_owns_are_not_read(self):
+        keys, found = self.keys(False, ["tests/unit/land-a.py"])
+        self.assertEqual(keys, ["one a"])
+        found.assert_not_called()
+
+    def test_loose_tests_are_looked_for_outside_every_root_not_only_the_reached_ones(self):
+        team, _ = fixture(True)
+        calls = []
+        def folders(team, tree, zone, group, files=()):
+            calls.append(list(files))
+            return ["a"] if files else ["a", "a2"]
+        with patch.object(cl, "test_folders", side_effect=folders), patch.object(cl, "unit_plan", return_value="p"), \
+                patch.object(cl, "loose_owned_tests", return_value=[]) as found:
+            self.assertEqual(cl.unit_folders(team, Path("tree"), "A", ["a/x"]), ["a"])
+        self.assertEqual(found.call_args.args[2], ["a", "a2"])
+        self.assertEqual(calls, [["a/x"], []])
+
+    def test_the_refusal_names_the_root_run_when_it_is_the_evidence(self):
+        team, _ = fixture(True)
+        with patch.object(cl, "unit_folders", return_value=["."]), patch.object(cl, "zone_tests") as tests:
+            self.assertEqual(cl.unit_record_commands(team, Path("tree"), "A", ["a/x"]),
+                             ["make --no-print-directory zone-test-one DIR=. CLASS=dev"])
+        tests.assert_not_called()
+
+    def test_the_refusal_names_the_zone_tests_otherwise(self):
+        team, _ = fixture(True)
+        with patch.object(cl, "unit_folders", return_value=["a"]), \
+                patch.object(cl, "zone_tests", return_value=[("tests A (a)", "make a")]) as tests:
+            self.assertEqual(cl.unit_record_commands(team, Path("tree"), "A", ["a/x"]), ["make a"])
+        self.assertEqual(tests.call_args.args, (team, Path("tree"), "A", "dev"))
+
+    def test_a_lane_with_its_own_test_keeps_its_command(self):
+        team, _ = fixture(True)
+        team.m["lanes"] = [{"name": "A", "test": "tests/run.sh"}]
+        with patch.object(cl, "unit_folders") as folders, \
+                patch.object(cl, "zone_tests", return_value=[("lane", "lane cmd")]):
+            self.assertEqual(cl.unit_record_commands(team, Path("tree"), "A", []), ["lane cmd"])
+        folders.assert_not_called()
+
+    def test_checked_members_refuses_with_the_unit_record_commands(self):
+        team, _ = fixture(True)
+        err = io.StringIO()
+        with patch.object(cl, "entry_path", return_value=None), patch.object(cl, "put_back_set_merge"), \
+                patch.object(cl, "check_work_order", return_value=["a/x"]), \
+                patch.object(cl, "no_build_kind", return_value=None), patch.object(cl, "current_units", return_value=False), \
+                patch.object(cl, "unit_step_keys", return_value=["one ."]), \
+                patch.object(cl, "unit_record_commands", return_value=["root cmd"]), \
+                patch.object(cl, "out", return_value="0123456789abcdef"), patch.object(cl, "test_units"), \
+                contextlib.redirect_stderr(err):
+            with self.assertRaises(SystemExit):
+                cl.checked_members(team, ["one"])
+        self.assertIn("root cmd", err.getvalue())
+        self.assertIn("'one .'", err.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -566,9 +566,8 @@ finished run job: `hkey`, `class`, `cpu_seconds`, `wall_seconds`, `finished`; `h
 
 **Writing.** A job file is written atomically (a temporary `.<ticket>.json.tmp`, then `os.replace`), mode 0600. Every
 read-modify-write of a job file holds `flock(Q/.lock)` (LOCK_EX), briefly: never across a wait or a build. Readers take
-no lock. The runner holds `flock(Q/.runner.lock)` while it serves Q; at an idle exit it releases it, rechecks Q once,
-and exits or retakes it. A free lock means no runner is serving Q: a client that finds it free starts one, and two
-runners settle by the lock.
+no lock. The runner holds `flock(Q/.runner.lock)` while it serves Q: a free lock means no runner serves it. At an idle
+exit the runner releases it, rechecks Q once, and exits or retakes it (D506).
 
 **Job file.** Times are epoch seconds except `stopped`, which uses monotonic seconds for signal escalation. A run job is `zone-tool test`; a slot job is a build that `codeteam-slot` will exec
 once the runner marks it running.
