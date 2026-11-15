@@ -241,6 +241,22 @@ def test_render_deck_passes_width_to_focus():
 
 @integration_only
 @needs_node
+def test_render_deck_passes_width_to_builds():
+    snap = {**snapshot(), "builds": BUILDS_SNAPSHOT}
+    elements = Elements(call_js("deck.js", "renderDeck", snap, {**BASE_UI, "width": 1000})).found
+    builds = next(el for el in elements if el["attrs"].get("data-panel") == "builds")
+    _, _, right = split_parts(builds["markup"])
+    rows = [el for el in Elements(right["markup"]).found if "row" in classes(el)]
+    assert [row["text"].split()[0] for row in rows if row["text"].startswith("#")] == ["#1", "#2", "#3", "#4"]
+    assert len(rows) == 4
+
+    elements = Elements(call_js("deck.js", "renderDeck", snap, BASE_UI)).found
+    builds = next(el for el in elements if el["attrs"].get("data-panel") == "builds")
+    assert not [el for el in Elements(builds["markup"]).found if "split" in classes(el)]
+
+
+@integration_only
+@needs_node
 def test_render_deck_without_width_has_no_split():
     elements = Elements(call_js("deck.js", "renderDeck", snapshot(), BASE_UI)).found
     assert not [el for el in elements if "split" in classes(el)]

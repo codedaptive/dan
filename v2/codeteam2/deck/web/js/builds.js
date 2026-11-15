@@ -10,8 +10,8 @@ import { rowsOf } from "./rowsOf.js";
 
 // Worktree tails in the warm rows are capped as render.PATH_CAP.
 const PATH_CAP = 14;
-// Two columns from a middle column this wide: panels.css's 390px left track, its 16px gap and a 390px right track
-// (796px) fit in an 820px column less the box's 18px of border and padding.
+// Two columns from a middle column this wide: panels.css's 390px left track, its 16px gap and a right track of at
+// least 390px (796px) fit in an 820px column less the box's 18px of border and padding.
 const WIDE = 820;
 
 function runnerLine(runner) {
