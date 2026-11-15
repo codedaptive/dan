@@ -79,6 +79,26 @@ def test_slow_followups_open_deduplicate_and_sequence():
         assert json.loads((team.dir / "slow-tests.json").read_text()) == [entry, second]
 
 
+def test_a_flag_on_the_slowest_step_a_landed_report_covers_opens_nothing_for_24_hours():
+    # D499 (Orc-Moot #4409): AriaMcpKit's slow#5, #6 and #7 were one cause, each a new lane turn and report.
+    with tempfile.TemporaryDirectory() as tmp:
+        team = team_at(Path(tmp)); source = {"wo": "w2", "stage": 5, "commit": "bcdefghijkl"}
+        reported = {"id": "slow#1", "zone": "cli", "opened": "2026-11-15T00:58:00-06:00", "from": {"wo": "w1"},
+                    "total_s": 960.0, "steps": flag()["steps"], "state": "closed",
+                    "closed": "2026-11-15T01:07:00-06:00", "closed_by": "cli-slow-1-report"}
+        (team.dir / "slow-tests.json").write_text(json.dumps([reported]))
+        with patch.object(cl, "now", return_value="2026-11-15T02:00:00-06:00"):
+            cl.report_slow_tests(team, flag(), "w2", "Stage 5", source)
+        assert team.notify.call_args_list == [call("Orchestrator", "NOTE", note(
+            "w2", "Stage 5", "same slowest step as slow#1, whose report landed in cli-slow-1-report: no new "
+                             "follow-up within 24 h of it, recorded on slow#1"))]
+        saved = json.loads((team.dir / "slow-tests.json").read_text())
+        assert saved == [reported | {"seen_again": [{"when": "2026-11-15T02:00:00-06:00", "from": source,
+                                                     "total_s": 960.0}]}]
+        entry, opened = cl.open_slow_followup(team, flag(), source, "2026-11-16T01:07:01-06:00")
+        assert opened and entry["id"] == "slow#2", "a day after the report, the same step opens a new follow-up"
+
+
 def test_report_slow_tests_notifies_and_deduplicates():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp)); source = {"wo": "w1", "stage": 2, "commit": "abcdefghijk"}
