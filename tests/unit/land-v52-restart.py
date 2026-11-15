@@ -544,6 +544,28 @@ def test_after_promote_reports_each_refresh_failure():
             call("Skippy", "NOTE", "failed another.toml")]
 
 
+def test_after_promote_notes_refresh_exception_and_restarts_runners():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        team = team_at(root, "sample")
+        (team.repo / "teams").symlink_to(root / "teams", target_is_directory=True)
+        module = SimpleNamespace(refresh_lanes=Mock(side_effect=RuntimeError("boom")))
+        with patch.dict(sys.modules, {"codeteam_refresh_lanes": module}), \
+                patch.object(cl, "HERE", team.repo / "bin"), \
+                patch.object(Path, "home", return_value=root), \
+                patch.object(cl, "out", return_value="bin/codeteam-land\n"), \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            plist = root / "Library" / "LaunchAgents" / "com.bob.codeteam-land.sample.plist"
+            plist.parent.mkdir(parents=True)
+            plist.touch()
+            cl.after_promote(team, OLD, TIP)
+        message = f"team.json lanes not refreshed at {TIP[:10]}: RuntimeError: boom"
+        team.notify.assert_called_once_with("Skippy", "NOTE", message)
+        assert err.getvalue() == message + "\n"
+        request = json.loads((team.dir / "restart" / "queue-run.json").read_text())
+        assert request["tip"] == TIP
+
+
 failed = 0
 for test in [v for k, v in list(globals().items()) if k.startswith("test_") and callable(v)]:
     try:
