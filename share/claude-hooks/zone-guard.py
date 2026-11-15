@@ -8,7 +8,8 @@ Acts for a lane session (CODETEAM_SWT and CODETEAM_SESSION set), and in pretool 
 orc zone: the orchestrator's session (CODETEAM_SESSION "orc", a manifest, no CODETEAM_SWT),
 whose writes inside a code package folder are refused with the lane that should own it
 (R-41, orc_package_refusal.py); its git, jj, make, test and build commands are not checked.
-The assistants, designers and other teams pass straight through. A lane on a zone (not ".") gets
+The assistants and other teams pass straight through. Orchestrator, designer and guard sessions
+get the context and stop hooks (staff_session). A lane on a zone (not ".") gets
 everything below. A whole-repo lane (zone ".") with other lanes' folders to respect
 (a walled lane) may run and build anything; its edits and shell writes are walled, it
 gets the git checks (the R-1 scratch-clone refusal, the paths of git add, rm and mv),
@@ -35,7 +36,7 @@ event (argv[1]):
             bookmark>..@'` is refused (S-21); other jj commands are not checked.
             For the orc zone only an edit or shell write in a code package folder
             is refused (R-41).
-  context  PostToolUse. At 70% of the context window, tells the session to write
+  context   PostToolUse. At 70% of the context window, tells the session to write
             its handoff (/prepare-for-compact) and posts the same as a message.
   stop      Stop. After the handoff ("Ready. Run /compact now."), has codeteam run
             /compact and then the resume line. After a push or a closed request
