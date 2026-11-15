@@ -436,7 +436,7 @@ done
 # The fake lane_walls: the names and signatures bin/codeteam and zone-guard.py call. Every verdict comes from
 # walls-table.json beside it, a row per fact-set (lane, zone, owns, manifest; "*" matches any). Each load_walls appends
 # the facts it got to walls-calls.log. A fact-set, or a path of one, the table lacks goes to walls-miss.log and gets the
-# refusing answer; a row's "rest" answers its unlisted paths for refused_by. zone-guard.py fails open on any error, so
+# refusing answer (others alone has none: it gives []); a row's "rest" answers its unlisted paths for refused_by. zone-guard.py fails open on any error, so
 # the suite asserts walls-miss.log is empty. The log is found by __file__: the guard's callers clear CODETEAM_*.
 cat > "$FZW/lane_walls.py" <<'EOS'
 import json
@@ -454,7 +454,7 @@ def _log(name, rec):
 
 
 class Walls:
-    """One table row's answers. On a fact-set miss (row None) every answer is the refusing one."""
+    """One table row's answers. On a fact-set miss (row None) every answer is the refusing one, but others() is []."""
     def __init__(self, facts, row):
         self.facts, self.row = facts, row
         self.orchestrator_owns = tuple(row["orchestrator_owns"]) if row else (MISS,)
@@ -547,7 +547,8 @@ cat > "$FZW/walls-table.json" <<EOT
 EOT
 # The fake zone-tool: `covered` only. It judges the tree of HEAD (push-up has required a clean worktree), logs one line
 # per call to zone-tool-calls, and answers from zone-tool-records (a line "<tree> PASS|FAIL <key>"; the last for a tree
-# wins) with the real zone-tool's words, on stdout, which require_record relays.
+# wins) with the real zone-tool's words for a FAIL and for no record, on stdout, which require_record relays; a PASS prints
+# only `covered: <key>`.
 cat > "$FZ/bin/zone-tool" <<'EOS'
 #!/bin/bash
 D=$(cd "$(dirname "$0")" && pwd)
@@ -940,8 +941,9 @@ fc_case broken-lane_walls
 fc_commit; rm -rf $FC/share/claude-hooks; mkdir -p $FC/share/claude-hooks
 fc_case absent-lane_walls
 rm -rf $FC
-# 9. orchestrator_owns (S-8): a path the manifest's top-level key lists is refused for every lane, as the orchestrator's, and
-# nothing moves. orc.toml is moot.toml with the key before its first table; moot.toml has no key.
+# 9. orchestrator_owns (S-8): under orc.toml the fake lane_walls' table row names the orchestrator for teams/x.toml (the
+# real lane_walls reads the key), push-up refuses it, and nothing moves. orc.toml is moot.toml with the key before its first
+# table; moot.toml has no key.
 { echo 'orchestrator_owns = ["teams"]'; cat moot.toml; } > orc.toml
 $CT pull-down moot.toml tooling >/dev/null 2>&1; P=$(git -C $TLW rev-parse HEAD)
 ( cd $TLW && mkdir -p teams && echo a > teams/x.toml && G add teams/x.toml && G commit -qm 'tooling adds teams/x.toml' )
@@ -957,8 +959,8 @@ $CT pull-down moot.toml tooling >/dev/null 2>&1
 check "tooling's worktree tracks teams/ after its pull-down (the guard reads a folder only when git tracks it)" "git -C $TLW ls-files -- teams | grep -qx teams/x.toml"
 # TABLE: push-up's walls_refusals and zone-guard.py's pretool give lane_walls the same facts for a lane, and each follows
 # lane_walls' verdict. lane_walls here is the fake, so this proves cli's two wirings, not zone's rule: push-up builds the
-# lane's facts from team.json and its own folder, the guard from the launch environment (CODETEAM_ZONE, _OWNS, _SWT, _HOME,
-# _MANIFEST), and both must log the same facts and turn the table's answer into the same allowed or refused. Every row gives
+# lane's facts from team.json and its own folder, the guard from the launch environment (CODETEAM_ZONE, _SESSION, _OWNS, _SWT,
+# _HOME, _MANIFEST), and both must log the same facts and turn the table's answer into the same allowed or refused. Every row gives
 # both sides the same absolute manifest and owns, and the guard's CODETEAM_HOME is $FZ, push-up's TOOL_DIR. Each path's top
 # folder or file is tracked in its worktree, so the guard's own carve-outs (untracked_root_file and the rest) do not decide it.
 GUARD=$FZW/zone-guard.py
