@@ -27,7 +27,9 @@ event (argv[1]):
   stop      Stop. After the handoff ("Ready. Run /compact now."), has codeteam run
             /compact and then the resume line. After a push or a closed request
             with no moot note filed, sends the session back to file it, once. A push
-            is a command that runs one (runs_push), not text that names it.
+            is a command that runs one (runs_push), not text that names it. A Write
+            or Edit of the lane's ledger/memory/pending-moot.md after the push counts
+            as filed (the pair parked while moot does not answer).
   start     SessionStart (startup, resume, compact). The zone brief.
   subagent  SubagentStart. The zone rule for every agent the lane starts.
 
@@ -59,6 +61,8 @@ CT_HOME = Path(os.environ.get("CODETEAM_HOME", str(HOME / "devlop" / "codeteam")
 CT_BIN = os.environ.get("CODETEAM_BIN") or str(CT_HOME / "bin" / "codeteam")
 LOG = HOME / ".claude" / "audit" / "hook-events.log"
 LANE_DIR = Path(SWT).parent if SWT else None
+# Where a lane parks its moot memory pairs while moot does not answer, to file them when it does.
+PENDING_MOOT = LANE_DIR / "ledger" / "memory" / "pending-moot.md" if LANE_DIR else None
 TEAM_ROOT = LANE_DIR.parent.parent if LANE_DIR else None
 PROTECTED = [str(HOME / "devlop"), str(HOME / "dev_docs")]
 PREPARE_AT = float(os.environ.get("CT_CTX_PREPARE", "0.70"))
@@ -1118,10 +1122,12 @@ def mode_stop(d):
             subprocess.Popen([CT_BIN, "compact-now", manifest(), LANE, tr],
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
             return
-    # 2. Work went out this turn with no moot note after it: back once to file it. Work went out
-    # means a command that runs a push or a ledger close (runs_push), not text that names one.
+    # 2. Work went out this turn with no moot note, and no park in the pending moot file, after it:
+    # back once to file it. Work went out means a command that runs a push or a ledger close
+    # (runs_push), not text that names one. A park is a Write, Edit or MultiEdit of PENDING_MOOT.
     if d.get("stop_hook_active") or not lane_session():
         return
+    pending = os.path.realpath(PENDING_MOOT) if PENDING_MOOT else None
     pushed, filed_after = False, False
     for line in lines:
         if '"tool_use"' not in line:
@@ -1141,12 +1147,18 @@ def mode_stop(d):
             elif "moot_file_memory" in c.get("name", "") or "moot_update_memory" in c.get("name", ""):
                 if pushed:
                     filed_after = True
+            elif c.get("name") in ("Write", "Edit", "MultiEdit") and pending:
+                fp = os.path.expanduser(str((c.get("input") or {}).get("file_path") or ""))
+                if pushed and os.path.isabs(fp) and os.path.realpath(fp) == pending:
+                    filed_after = True
     if pushed and not filed_after:
         log("moot_note_missing", "push or close with no moot note")
         print(json.dumps({"decision": "block", "reason": (
             "You pushed or closed a request this turn and filed no moot note after it. Do your role "
             "file's Close step now: file the moot memory pair for this work (moot_file_memory: what "
-            "changed in your zone, why, and what is left), then end your turn.")}))
+            "changed in your zone, why, and what is left), then end your turn. If moot does not "
+            f"answer, park the pair in `{PENDING_MOOT}` with Write or Edit instead, to be filed when "
+            "moot answers.")}))
 
 
 def zone_brief(source):
@@ -1168,11 +1180,17 @@ def zone_brief(source):
     hand = (f"Your handoff file: `{handoff}` (written "
             f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(handoff.stat().st_mtime))})."
             if handoff.exists() else "No handoff file yet.")
+    try:
+        parked = PENDING_MOOT.exists() and PENDING_MOOT.read_text(errors="ignore").strip()
+    except OSError:   # an unreadable park file must not break the brief
+        parked = False
     product = TEAM_ROOT.name.removeprefix("team-") if TEAM_ROOT else "the product"
     parts = [f"## Your zone: `{ZONE}` ({LANE} lane, team {product})",
              "You are this zone's expert: its code, its SPEC and INTERFACE, its history in the moot memory "
              "chain and its place in the product. The repo is checked out whole only so the zone can build.",
              rule_text(), spec, hand,
+             f"Moot pairs are parked in `{PENDING_MOOT}`: they wait for moot. File them when moot answers, "
+             "then empty the file." if parked else "",
              "Notes: keep the moot memory chain as your role file directs: a moot memory pair for every request "
              "you close, and before a compaction /refocus then /prepare-for-compact (codeteam prompts you at 70% of the "
              "compaction window)."]

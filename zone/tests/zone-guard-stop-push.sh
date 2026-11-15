@@ -7,14 +7,16 @@
 # a push must not block; the commands that run one (codeteam push-up by any path, codeteam2 push-up,
 # git push with and without -C or -c, zone-tool ledger close, bash -c, eval, env and VAR= prefixes,
 # segments after then or do) must block when no moot note follows; a push followed by
-# moot_file_memory must not block. Each row is a fresh python3 running `zone-guard.py stop` on a JSONL
-# transcript under $TMPDIR (removed on exit). Nothing reaches the live ledger, a team or the real
-# audit log: HOME is the scratch folder for the guard, CODETEAM_BIN is /usr/bin/true, the lane is
-# scratch. A row whose guard exits non-zero or logs error_fail_open fails rather than passing.
-# 24 rows, two python3 starts each (one writes the transcript, one runs the guard), a few seconds in all. No sleeps, no network.
+# moot_file_memory must not block. After a push, Write or Edit to the pending moot file also counts;
+# another file, a Bash command naming it, or a Write before the push does not. A block names the
+# pending file's absolute path. Each row runs `zone-guard.py stop` on a JSONL transcript under
+# $TMPDIR (removed on exit). Nothing reaches the live ledger, a team or the real audit log: HOME is
+# scratch, CODETEAM_BIN is /usr/bin/true, and the lane is scratch. A guard exit or error_fail_open fails.
+# 30 rows, one guard run per row. No sleeps, no network.
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 G="$root/share/claude-hooks/zone-guard.py"
-T="$(mktemp -d "${TMPDIR:-/tmp}/zone-guard-stop-push.XXXXXX")"
+tmp="${TMPDIR:-/tmp}"   # no trailing slash, so the path the guard prints matches $PENDING's string
+T="$(mktemp -d "${tmp%/}/zone-guard-stop-push.XXXXXX")"
 trap 'rm -rf "$T"' EXIT
 # Same result from a lane session as from a plain shell: clear every CODETEAM_* and CT_* the caller
 # exported, then set a scratch lane (zone-guard-orc-owns.sh does the same).
@@ -39,11 +41,33 @@ with open(path, "w") as f:
 ' "$1" "$2" "$3"
 }
 
-# check block|pass LABEL COMMAND [MOOT]: runs the stop hook on the row and compares the result.
+# mk_tools FILE TOOL ARG ORDER: a push and a file tool (or Bash command) in the requested order.
+mk_tools() {
+  /opt/homebrew/bin/python3 -c '
+import json, sys
+path, name, arg, order = sys.argv[1:]
+push = {"type": "tool_use", "name": "Bash", "input": {"command": "git push origin lane/zone"}}
+inputs = {"Write": {"file_path": arg, "content": "pair"},
+          "Edit": {"file_path": arg, "old_string": "old", "new_string": "pair"},
+          "Bash": {"command": arg}}
+tool = {"type": "tool_use", "name": name, "input": inputs[name]}
+tools = [tool, push] if order == "before" else [push, tool]
+rows = [{"type": "user", "message": {"content": "go"}}]
+rows.extend({"type": "assistant", "message": {"content": [t]}} for t in tools)
+with open(path, "w") as f:
+    f.write("".join(json.dumps(r) + "\n" for r in rows))
+' "$1" "$2" "$3" "$4"
+}
+
+# check block|pass LABEL COMMAND [MOOT [TOOL ARG ORDER [REASON_PATH]]].
 check() {
   want="$1"; label="$2"; cmd="$3"; moot="${4:-no}"
   NROW=$((NROW + 1)); tr="$T/rows/$NROW.jsonl"
-  mk "$tr" "$cmd" "$moot"
+  if [ -n "${5:-}" ]; then
+    mk_tools "$tr" "$5" "$6" "$7"
+  else
+    mk "$tr" "$cmd" "$moot"
+  fi
   rm -f "$T/home/.claude/audit/hook-events.log"
   out=$(printf '{"transcript_path": "%s"}' "$tr" | HOME="$T/home" /opt/homebrew/bin/python3 "$G" stop 2>/dev/null)
   rc=$?
@@ -51,10 +75,12 @@ check() {
     FAIL=$((FAIL + 1)); echo "  FAIL $label (the guard errored, exit $rc)"; return
   fi
   case "$out" in *'"decision": "block"'*) got=block;; *) got=pass;; esac
-  if [ "$got" = "$want" ]; then
-    PASS=$((PASS + 1)); echo "  PASS $label"
-  else
+  if [ "$got" != "$want" ]; then
     FAIL=$((FAIL + 1)); echo "  FAIL $label (stop $got, wanted $want)"
+  elif [ -n "${8:-}" ] && ! printf '%s' "$out" | /opt/homebrew/bin/python3 -c 'import json, sys; sys.exit(0 if sys.argv[1] in json.load(sys.stdin).get("reason", "") else 1)' "$8"; then
+    FAIL=$((FAIL + 1)); echo "  FAIL $label (block reason lacks pending path)"
+  else
+    PASS=$((PASS + 1)); echo "  PASS $label"
   fi
 }
 
@@ -118,6 +144,18 @@ check block "git push after do blocks" \
 # A push followed by a moot note: the turn is not sent back.
 check pass "git push followed by moot_file_memory does not block" \
   'git push origin lane/zone' yes
+
+# Parking after a push counts only for a file tool on this lane's pending moot file.
+PENDING="$T/lane/ledger/memory/pending-moot.md"
+check pass "push then Write to pending moot does not block" '' no Write "$PENDING" after
+check pass "push then Edit to pending moot does not block" '' no Edit "$PENDING" after
+check block "push then Write to another file blocks" '' no Write "$T/lane/ledger/other.md" after
+cat_pending="cat >> '$PENDING' <<'EOF'
+pair
+EOF"
+check block "push then Bash naming pending moot blocks" '' no Bash "$cat_pending" after
+check block "Write to pending moot before push blocks" '' no Write "$PENDING" before
+check block "block reason names absolute pending moot path" '' no Write "$T/lane/ledger/other.md" after "$PENDING"
 
 echo "== zone-guard-stop-push: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
