@@ -6,13 +6,13 @@ This report changes no rule. The designer reviews it.
 
 ## What the work order changed
 One new file: `tests/integration/test_land_v55_squash_withdraw.py` (+160 lines, 7 tests). These are Nagatha's
-real-jj tests of squash withdrawal at the command boundary. S-32 keeps bin/land_v55 real-file tests in
-tests/integration. The work order is on main 102daf1, so it already carries cli's slow#1 fix.
+real-jj tests of squash withdrawal at the command boundary. They are in tests/integration because Nagatha wrote
+them: S-32 items 2-3 send real-file tests of the landing commands to her, and tests/integration is hers. The work order is on main 102daf1, so it already carries cli's slow#1 fix.
 
 ## Where the 951 s went (land/slow-tests.json, slow#3)
 | Step | Run s | What it ran for a one-file test change |
 |---|---|---|
-| integration tests (tests/integration) | 346 | every file in tests/integration: the new file plus 42 others |
+| integration tests (tests/integration) | 346 | every file in tests/integration: the new file plus 41 others (42 files at 40e18f1) |
 | tests cli (its lane's test) | 221 | cli's tests/runtime and tests/run.sh |
 | unit tests (tests/unit) | 210 | all of tests/unit; the work order touches no tests/unit file |
 | tests zone (zone) | 120 | zone's suite in group integration, its ZUTs included |
