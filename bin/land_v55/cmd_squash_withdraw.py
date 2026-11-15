@@ -5,10 +5,10 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def cmd_squash_withdraw(team, a):
     """Abandon the zone's squash out and put the zone's work since it on base (jj_withdraw), keeping the
-    squash's last commit as refs/archive/squash/<change ID>, recording the withdrawal with its reason and closing its
-    review; tells Kong, and Nagatha when it was approved. Exit 0 done, 2 a blank --reason or the moved work
-    conflicted, 3 the zone's ZIT lock held or folders open on its work (join them first), 5 no squash out or it waits
-    on integration for its verdict."""
+    squash's last commit as refs/archive/squash/<change ID>, recording the withdrawal with its reason, closing its
+    review and dropping its fixes entry; tells Kong, and Nagatha when it was approved. Exit 0 done, 2 a blank --reason
+    or the moved work conflicted, 3 the zone's ZIT lock held or folders open on its work (join them first), 5 no
+    squash out or it waits on integration for its verdict."""
     host.require_v55("squash-withdraw", team)
     if not a.reason.strip():
         host.die(f"squash-withdraw {a.zone}: --reason must give the reason", host.CONFLICT)
@@ -35,8 +35,9 @@ def cmd_squash_withdraw(team, a):
 def _withdraw_under_locks(team, a, folder, origin, cfg):
     """Under the queue's lock, which land-change and land-verdict hold, so no landing starts or is recorded between the
     checks and the withdraw, and the zone's ZIT lock, taken without waiting (waiting would hold the queue's lock for
-    as long as the zone's tests): withdraw the squash out, then archive, record and close its review. Returns its
-    change ID, jj_withdraw's Squash, the commit approved before (or None) and the open folders (None when none)."""
+    as long as the zone's tests): withdraw the squash out, then archive, record, close its review and drop its fixes
+    entry (drop_fixes). Returns its change ID, jj_withdraw's Squash, the commit approved before (or None) and the open
+    folders (None when none)."""
     key = f"zone/{a.zone}"
     with host.Lock(team), host.jj_failures(f"squash-withdraw {a.zone}"), host.ExitStack() as held:
         try:
@@ -66,4 +67,10 @@ def _withdraw_under_locks(team, a, folder, origin, cfg):
         host.save_withdrawal(team, {"change_id": change_id, "commit_id": made.commit_id, "zone": a.zone,
                                     "reason": a.reason, "time": host.now(), "ref": ref, "approved": approved})
         host.drop_squash_review(team, change_id)
+        # Caught here: jj_failures would turn a ValueError into exit 1, saying the withdraw that happened failed.
+        try:
+            host.drop_fixes(team, change_id)
+        except (OSError, ValueError) as e:
+            print(f"squash-withdraw {a.zone}: {change_id} withdrawn, but its fixes entry was not dropped: {e}",
+                  file=host.sys.stderr)
         return change_id, made, approved, None

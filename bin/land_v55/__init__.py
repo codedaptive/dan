@@ -46,8 +46,8 @@ recorded, and every landing first checks that the guarded refs are still where t
 else is caught at the next landing and stops the queue.
 
 Review after publish (§9 step 6, R-36). A publish closes the open findings its squash named with squash --fixes
-(record_fixes keeps them in FIXES_FILE by change ID, close_fixes closes them) and asks the reviewers after publish
-(owners) to read the change (ask_review); nothing waits for them. Under [land] v55 finding, findings, reviewed and
+(record_fixes keeps them in FIXES_FILE by change ID, close_fixes closes them; squash-withdraw drops the entry,
+drop_fixes) and asks the reviewers after publish (owners) to read the change (ask_review); nothing waits for them. Under [land] v55 finding, findings, reviewed and
 layers --change name a published change by its ID or a unique prefix (published_change): change_finding files a
 finding on it and sends the fix to the zone's coordinator for the zone's next squash, change_reviewed records a
 review in REVIEWED_FILE, and change_layer_changes lists the layer violations the change added. The findings command's
@@ -80,7 +80,7 @@ FILES = (
     "reset_landing", "fail_landing", "publish_landing", "move_zones_onto", "report_moved_zone", "retry_zone_moves",
     "v55_zones", "zone_coordinator", "v54_orc_refusal",
     # review after publish (§9 step 6)
-    "published_change", "record_fixes", "close_fixes", "ask_review", "change_finding", "change_reviewed",
+    "published_change", "record_fixes", "close_fixes", "drop_fixes", "ask_review", "change_finding", "change_reviewed",
     "change_layer_changes",
     # findings listing (v5.4 and v5.5)
     "findings_key", "filtered_findings", "print_findings", "finding_line",

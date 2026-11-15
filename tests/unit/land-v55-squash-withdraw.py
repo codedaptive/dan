@@ -62,6 +62,7 @@ def unit(monkeypatch):
     monkeypatch.setattr(cl, "waiting_landing", Mock(return_value=None), raising=False)
     monkeypatch.setattr(cl, "save_withdrawal", Mock(side_effect=lambda *args: events.append(("save", *args))), raising=False)
     monkeypatch.setattr(cl, "drop_squash_review", Mock(side_effect=lambda *args: events.append(("drop", *args))), raising=False)
+    monkeypatch.setattr(cl, "drop_fixes", Mock(side_effect=lambda *args: events.append(("drop fixes", *args))), raising=False)
     monkeypatch.setattr(cl, "git", Mock(side_effect=lambda *args: events.append(("git", *args))))
     monkeypatch.setattr(cl, "now", Mock(return_value="TIME"))
     monkeypatch.setattr(cl, "save_record", Mock())
@@ -83,12 +84,14 @@ def test_blank_reason_refused(unit, capsys, reason):
     unit.fake.withdraw.assert_not_called()
     cl.require_v55.assert_called_once_with("squash-withdraw", unit.team)
     cl.existing_zone_folder.assert_not_called()
+    cl.drop_fixes.assert_not_called()
 
 
 def test_missing_squash_refused(unit, capsys):
     unit.fake.squash_out.return_value = None
     run_refusal(unit, capsys, 5, "squash-withdraw app: zone/app has no squash out: none is recorded, or it is gone or published (a published squash is never withdrawn)")
     unit.fake.withdraw.assert_not_called()
+    cl.drop_fixes.assert_not_called()
 
 
 def test_waiting_landing_refused(unit, capsys):
@@ -96,6 +99,7 @@ def test_waiting_landing_refused(unit, capsys):
     run_refusal(unit, capsys, 5, "squash-withdraw app: ID is on integration waiting for its verdict: land-verdict ID pass|fail first")
     unit.fake.withdraw.assert_not_called()
     cl.approved_commit.assert_not_called()
+    cl.drop_fixes.assert_not_called()
 
 
 def test_zit_lock_held_refused(unit, capsys):
@@ -103,6 +107,7 @@ def test_zit_lock_held_refused(unit, capsys):
     run_refusal(unit, capsys, 3, "squash-withdraw app: zone/app holds its ZIT lock (zone tests, a join or a squash running); withdraw again later")
     unit.fake.withdraw.assert_not_called()
     assert unit.events[-1] == "queue exit"
+    cl.drop_fixes.assert_not_called()
 
 
 def test_open_folders_release_locks_before_refusal(unit, capsys, monkeypatch):
@@ -120,6 +125,7 @@ def test_open_folders_release_locks_before_refusal(unit, capsys, monkeypatch):
     cl.git.assert_not_called()
     cl.save_withdrawal.assert_not_called()
     cl.drop_squash_review.assert_not_called()
+    cl.drop_fixes.assert_not_called()
     unit.team.notify.assert_not_called()
 
 
@@ -132,6 +138,7 @@ def test_jj_error_refused(unit, capsys, step):
     cl.git.assert_not_called()
     cl.save_withdrawal.assert_not_called()
     cl.drop_squash_review.assert_not_called()
+    cl.drop_fixes.assert_not_called()
     unit.team.notify.assert_not_called()
 
 
@@ -144,7 +151,7 @@ def test_success_records_archives_and_notifies_in_order(unit, capsys):
         ("git", Path("/repo"), "update-ref", "refs/archive/squash/ID", "COMMIT"),
         ("save", unit.team, {"change_id": "ID", "commit_id": "COMMIT", "zone": "app", "reason": "reason",
                              "time": "TIME", "ref": "refs/archive/squash/ID", "approved": None}),
-        ("drop", unit.team, "ID"), "zit exit", "queue exit",
+        ("drop", unit.team, "ID"), ("drop fixes", unit.team, "ID"), "zit exit", "queue exit",
         ("notify", "Kong", "NOTE", "ID (zone app) withdrawn at COMMIT: reason. Its review is closed; the zone's next squash is a new change"),
     ]
     cl.existing_zone_folder.assert_called_once_with(unit.team, "squash-withdraw", "app")
@@ -156,6 +163,19 @@ def test_success_records_archives_and_notifies_in_order(unit, capsys):
     assert call.args == (Path("/repo"), Path("/folder"), "main", "zone/app")
     assert call.kwargs["config"] == Path("/config")
     assert isinstance(call.kwargs["lock"](Path("/unused")), type(nullcontext()))
+
+
+@pytest.mark.parametrize("error", [OSError("disk"), ValueError("disk")])
+def test_drop_fixes_error_warns_and_withdraw_succeeds(unit, capsys, error):
+    cl.drop_fixes.side_effect = error
+    cl.cmd_squash_withdraw(unit.team, unit.args)
+    captured = capsys.readouterr()
+    assert captured.out == "withdrew ID COMMIT; kept as refs/archive/squash/ID\n"
+    assert captured.err == "squash-withdraw app: ID withdrawn, but its fixes entry was not dropped: disk\n"
+    cl.drop_fixes.assert_called_once_with(unit.team, "ID")
+    unit.team.notify.assert_called_once_with(
+        "Kong", "NOTE", "ID (zone app) withdrawn at COMMIT: reason. Its review is closed; the zone's next squash is a new change"
+    )
 
 
 def test_approved_squash_notifies_nagatha(unit):
