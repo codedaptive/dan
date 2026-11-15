@@ -3424,7 +3424,19 @@ def clean_idle(team):
         tree = Path(rec["tree"])
         if rec.get("cleaned") or not tree.is_dir():
             continue
-        last = float(out(tree, "log", "-1", "--format=%ct") or 0)
+        head = git(tree, "log", "-1", "--format=%ct", check=False)
+        if head.returncode:
+            # Not a git work tree: skipped, and told to the orchestrator once (codeteam-jj #4406, D497: a folder
+            # left holding only .codegraph/ made this call end queue-run, and launchd restarted it into the same exit).
+            if not rec.get("not_a_git_tree"):
+                rec["not_a_git_tree"] = now()
+                team.save_wo(rec)
+                team.notify(team.c("orchestrator", "orc"), "NOTE",
+                            f"Work order {rec.get('wo', f.stem)}: its tree {tree} is not a git work tree "
+                            f"({(head.stderr or head.stdout).strip()[:160]}), so the landing runner's idle clean "
+                            "skips it. Move the folder aside, or retire the work order.")
+            continue
+        last = float(head.stdout.strip() or 0)
         # Newest edit: the files git sees as changed (ignored build output excluded), never a walk of the tree
         # (problem 27, 2026-11-08: moot's migrated request trees took 3 h 20 min to walk and held every landing).
         newest = 0.0
@@ -4373,7 +4385,10 @@ def queue_maintenance(team: Team, once: bool, last_house: float, last_clean: flo
             print(f"features_due: {type(ex).__name__}: {ex}", file=sys.stderr, flush=True)
     if not once and time.time() - last_clean > 3600:
         last_clean = time.time()
-        clean_idle(team)
+        try:
+            clean_idle(team)
+        except (Exception, SystemExit) as ex:      # housekeeping never stops landings (D497); git's die() exits
+            print(f"clean_idle: {type(ex).__name__}: {ex}", file=sys.stderr, flush=True)
     return last_house, last_clean
 
 

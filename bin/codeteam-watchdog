@@ -4,7 +4,9 @@ ssh prompt and the patrol, which runs inside the loop, saw nothing). Run by laun
 (`codeteam-watchdog install`, which polls after bootout before reinstalling and exits non-zero on failure).
 For each team that is up (team/v2/up, no team/v2/down, no team/HALTED): a loop heartbeat
 older than 10 minutes, or a landing queue, recheck or validation runner that launchd shows as not running, is told
-to Bob once per episode (a herdr notice), and a missing loop is started again (codeteam2 ensure-loop)."""
+to Bob once per episode (a herdr notice); a runner that is down is also told to the team's orchestrator (a NOTE with
+launchd's state and last exit code, at most once per runner in 6 hours, D497); and a missing loop is started again
+(codeteam2 ensure-loop)."""
 import json
 import os
 import plistlib
@@ -23,12 +25,18 @@ sys.path.insert(0, str(HERE.parent / "share"))
 import codeteam_launchd
 from codeteam_order_trees import order_trees
 from codeteam_prune_reused import prune_reused_trees
+from codeteam_runner_down import runner_down_note
 from codeteam_stale_target import sweep_stale_targets
 
 TEAMS = HERE.parent / "teams"
 DEVLOP = HERE.parent.parent         # ~/devlop, beside production's checkout: every team-<x> folder
 STATE = HERE.parent / "run" / "watchdog.json"
 STALE_S = 600
+# A runner that is down is also told to the team's orchestrator, at most once per runner in this many seconds: a runner
+# that exits at start and is restarted by launchd shows as running in some passes, and each pass that sees it down
+# again opens a new episode (D497).
+TELL_ORC_S = 6 * 3600
+RUNNER_JOBS = {"landing": "land", "recheck": "recheck", "validation": "validate"}
 # Disk (Bob, 2026-11-09: the disk reached 99% full; tessera's work order trees held 18-28 GB of build output each, and
 # moot's gate died with "No space left on device"). Below DISK_MIN_GB free, the build output of work order trees idle
 # DISK_IDLE_S is removed, oldest first; it is rebuilt (through sccache and the compile caches) when its lead returns.
@@ -494,6 +502,8 @@ def check_teams():
     except (OSError, ValueError):
         state = {}
     now, seen = time.time(), {}
+    told = state.get("told") if isinstance(state.get("told"), dict) else {}
+    told = {k: t for k, t in told.items() if now - t < TELL_ORC_S}
     for m in manifests():
         checkout, manifest = runs_from(m.stem) or (HERE.parent, m)
         try:
@@ -519,8 +529,27 @@ def check_teams():
             if key not in state:
                 notify(f"codeteam watchdog: {m.stem}", p)
                 print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {m.stem}: {p}", flush=True)
+                if p.split(" ")[0] in RUNNER_JOBS and key not in told:
+                    told[key] = now
+                    tell_orchestrator(checkout, manifest, root, m.stem, p)
+    if told:
+        seen["told"] = told
     STATE.parent.mkdir(parents=True, exist_ok=True)
     STATE.write_text(json.dumps(seen))
+
+
+def tell_orchestrator(checkout, manifest, root, stem, problem, run=None, popen=None):
+    """One NOTE to the team's orchestrator about a runner that is down (D497), through the codeteam2 of the checkout
+    the team runs (mortar's is codeteam-jj's); started and not waited for. The note carries what launchd says."""
+    run, popen = run or subprocess.run, popen or subprocess.Popen
+    job = f"gui/{os.getuid()}/com.bob.codeteam-{RUNNER_JOBS[problem.split(' ')[0]]}.{stem}"
+    try:
+        printed = run(["launchctl", "print", job], capture_output=True, text=True, timeout=30).stdout
+    except (OSError, subprocess.SubprocessError):
+        printed = ""
+    popen([str(Path(checkout) / "v2" / "bin" / "codeteam2"), "say", str(manifest), "general", "codeteam", "NOTE", "orc",
+           runner_down_note(problem, printed, root, manifest)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+          stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 def launchd_reinstall(label: str, plist: Path, uid: int, run=None, sleep=None,
