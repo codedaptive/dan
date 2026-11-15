@@ -7,9 +7,9 @@ def cmd_squash_withdraw(team, a):
     """Abandon the zone's squash out and put the zone's work since it on base (jj_withdraw), keeping the
     squash's last commit as refs/archive/squash/<change ID>, recording the withdrawal with its reason, closing its
     review and dropping its fixes entry; tells Kong, and Nagatha when it was approved. Exit 0 done, 1 a jj or library
-    refusal, or the squash's commit could not be kept (then nothing is withdrawn), 2 a blank --reason or the moved work
-    conflicted, 3 the zone's ZIT lock held or folders open on its work (join them first), 5 no squash out or it waits
-    on integration for its verdict."""
+    refusal (a divergent squash among them), or the squash's commit could not be kept (then nothing is withdrawn), 2 a
+    blank --reason or the moved work conflicted, 3 the zone's ZIT lock held or folders open on its work (join them
+    first), 5 no squash out or it waits on integration for its verdict."""
     host.require_v55("squash-withdraw", team)
     if not a.reason.strip():
         host.die(f"squash-withdraw {a.zone}: --reason must give the reason", host.CONFLICT)
