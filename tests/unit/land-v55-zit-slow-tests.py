@@ -33,6 +33,9 @@ def test_slow_squash_request_formats_contract_text(monkeypatch):
         "and write it up in a report; the team's designer reviews it and takes it to Bob if it "
         "needs a rule change. Land it in the zone's next squash, codeteam-land team.toml squash "
         "cli --fixes slow#3, whose publish closes the follow-up. Nothing is held.")
+    # The formatter gets the entry's steps once, in their recorded order (slowest first), not a reordering of them.
+    formatter.assert_called_once_with([{"step": "tests cli (bin)", "run_s": 600.0, "queued_s": 0.0},
+                                       {"step": "tests cli (zone)", "run_s": 360.0, "queued_s": 0.0}])
 
 
 def _setup(monkeypatch, flag):
