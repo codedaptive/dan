@@ -1,7 +1,7 @@
 """Prove watch-agent's default wait limit.
 
-These checks came from zone's 2026-11-14 split of tests/wait-defaults.sh
-into zone/tests/. The fallback default is Bob's decision of 2026-11-05.
+default_max() in bin/watch-agent is the Bash limit less a minute (at least 30 s),
+or 540 s when no limit is set (Bob's decision of 2026-11-05).
 """
 
 import importlib.machinery
