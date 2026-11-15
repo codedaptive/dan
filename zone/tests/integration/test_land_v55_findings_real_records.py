@@ -126,3 +126,9 @@ def test_findings_cli_zone_filter_skips_same_zone_malformed_record(findings_team
     (findings_team.records / "other.json").write_text(json.dumps(_record("other", "lib")))
 
     assert _findings(findings_team, "--zone", "app") == _GOOD_LINE
+
+
+def test_findings_cli_skips_directory_named_json_beside_real_good_record(findings_team) -> None:
+    (findings_team.records / "x.json").mkdir()
+
+    assert _findings(findings_team) == _GOOD_LINE
