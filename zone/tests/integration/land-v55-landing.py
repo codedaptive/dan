@@ -90,9 +90,16 @@ def approve(ctx, commit="currentcommit", change="fullchange"):
     return path
 
 
-def squash(ctx, zone="app", change="fullchange"):
+def place_read(change):
+    # The one jj log that squash_out makes to place a squash's commits against main.
+    return ("log", "--no-graph", "-r", f"change_id({change})", "-T",
+            'commit_id ++ " " ++ if(self.contained_in("::main"), "published", '
+            'if(self.contained_in("main::"), "current", "behind")) ++ "\\n"')
+
+
+def squash(ctx, zone="app", change="fullchange", commit="currentcommit"):
     (ctx.team.repo / ".jj" / f"codeteam-squash-zone%2F{zone}").write_text(change + "\n")
-    ctx.answers[("log", "--no-graph", "-r", f"present({change}) ~ ::main", "-T", 'change_id ++ "\\n"')] = change + "\n"
+    ctx.answers[place_read(change)] = f"{commit} current\n"
 
 
 def pending(ctx, changed=None):
@@ -250,7 +257,7 @@ def test_publish_notifies_affected_zone_and_moves_all_folders(landing, monkeypat
 @pytest.mark.parametrize("state", ["unchanged", "changed", "conflicted"])
 def test_moved_squash_outcomes(landing, monkeypatch, capsys, state):
     pending(landing, [])
-    squash(landing, "web", "webchange")
+    squash(landing, "web", "webchange", "webold")
     path = approve(landing, "webold", "webchange")
     publish_fake(monkeypatch)
     conflicts = {"badcommit": ("web/b.py",)} if state == "conflicted" else {}
@@ -320,7 +327,7 @@ def test_union_resolved_paths_are_listed(landing, monkeypatch, capsys):
 
 def test_pending_squash_move_prints_status_only(landing, monkeypatch, capsys):
     pending(landing, [])
-    squash(landing, "web", "webchange")
+    squash(landing, "web", "webchange", "webold")
     publish_fake(monkeypatch)
     monkeypatch.setattr(jj, "move_zones", Mock(return_value={"zone/web": jj.ZoneMove("moved", {}, "pending", "webnew", None)}))
     assert invoke(landing, "land-verdict", "X", "pass") == 0
@@ -357,7 +364,7 @@ def test_land_change_refuses_busy_zit_lock_without_moving(landing, monkeypatch, 
 def test_land_change_ignores_squash_no_longer_out_and_missing_folder(landing, monkeypatch, capsys):
     approve(landing)
     squash(landing)
-    landing.answers[("log", "--no-graph", "-r", "present(fullchange) ~ ::main", "-T", 'change_id ++ "\\n"')] = ""
+    landing.answers[place_read("fullchange")] = "currentcommit published\n"
     missing = landing.team.root / "zwt" / "web"
     missing.rmdir()
     land = Mock(return_value=jj.Landing(True, "mergecommit", (), ()))
