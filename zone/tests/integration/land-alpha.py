@@ -10,7 +10,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parents[2]
+HERE = Path(__file__).resolve().parents[3]
 LAND = str(HERE / "bin" / "codeteam-land")
 W = Path(tempfile.mkdtemp(prefix="land-alpha-"))
 REPO, ALPHA = W / "repo", W / "alpha"

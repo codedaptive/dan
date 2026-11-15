@@ -19,7 +19,7 @@ pytestmark = pytest.mark.skipif(
     reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
 )
 
-_REAL = Path(__file__).resolve().parents[2] / "zone" / "tests" / "validation" / "test_codeteam_jj_real.py"
+_REAL = Path(__file__).resolve().parents[3] / "zone" / "tests" / "validation" / "test_codeteam_jj_real.py"
 _SPEC = importlib.util.spec_from_file_location("codeteam_jj_real_helpers", _REAL)
 _real = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(_real)
@@ -28,7 +28,7 @@ _record = _real._record
 sandbox = _real.sandbox
 zone_only = _real.zone_only
 
-_WITHDRAW = Path(__file__).resolve().parents[2] / "bin" / "land_v55" / "jj_withdraw.py"
+_WITHDRAW = Path(__file__).resolve().parents[3] / "bin" / "land_v55" / "jj_withdraw.py"
 _WITHDRAW_SPEC = importlib.util.spec_from_file_location("land_v55.jj_withdraw", _WITHDRAW)
 _withdraw = importlib.util.module_from_spec(_WITHDRAW_SPEC)
 _withdraw.host = SimpleNamespace(codeteam_jj=jj_folders)

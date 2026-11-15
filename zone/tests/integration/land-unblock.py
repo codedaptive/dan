@@ -18,7 +18,7 @@ from unittest.mock import patch
 
 import pytest
 
-HOME = Path(__file__).resolve().parents[2]
+HOME = Path(__file__).resolve().parents[3]
 LAND = str(HOME / "bin" / "codeteam-land")
 SEED = tempfile.TemporaryDirectory(prefix="land-unblock-seed-", dir=HOME)
 SEED_REPO = Path(SEED.name) / "repo"

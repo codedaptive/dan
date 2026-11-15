@@ -13,7 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 SEED = tempfile.TemporaryDirectory(prefix="land-sets-seed-", dir=ROOT)
 SEED_ROOT = Path(SEED.name) / "seed"
 for name in ("home", "queue"):

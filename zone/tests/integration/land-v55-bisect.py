@@ -13,7 +13,7 @@ from unittest.mock import Mock, call, patch
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 SEED = tempfile.TemporaryDirectory(prefix="land-v55-bisect-seed-", dir=ROOT)
 SEED_REPO = Path(SEED.name) / "repo"
 # No real jj operation is needed: the asserted interface is core validation to land_v55.

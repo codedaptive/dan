@@ -11,7 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 LOG = ("   Compiling ariamcpkit\n"
        "test dreaming::dreaming_pump_emits_think_events ... FAILED\n"
        + "test dreaming::passes ... ok\n" * 500 +

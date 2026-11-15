@@ -16,7 +16,7 @@ from unittest.mock import patch
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 SEED = tempfile.TemporaryDirectory(prefix="land-check-bytecode-seed-", dir=ROOT)
 SEED_REPO = Path(SEED.name) / "repo"
 
