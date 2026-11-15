@@ -342,6 +342,10 @@ still waiting then makes make fail with zone-tool's exit 4 (make reports "Error 
 `CODETEAM_TEST_GROUP` passes through the queue and zone-tool `test-one` to the tests; its non-unit value adds
 ` test-group=<group>` to the `zone-test-one` record key, separate from `GROUP`'s ` group=<group>` term. Unset or
 `unit` keeps the existing key, and a pass in one group cannot satisfy another group's whole-run retry guard.
+`CODETEAM_KINDS_BY_NAME=1` (exactly `1` after stripping) makes `test-one` run only the tests named the group (D494)
+and adds ` env:CODETEAM_KINDS_BY_NAME=1` once to the `zone-test-one` key and `zone-test`'s salt, also when
+`ZONE_TEST_KEY_VARS` lists it; its records carry `"kinds": "by-name"` and answer only runs with it on, other records
+only runs with it off.
 `PYTEST_ARGS` and `PYTEST_ADDOPTS`, when non-empty after stripping whitespace, append ` pytest=<value>` and
 ` pytest-addopts=<value>` before the group terms; unset, empty or whitespace-only values leave the key unchanged.
 `PYTEST_ARGS` can reach a repo Makefile's `test-one`, but zone.mk's own does not pass it to pytest. An exported
@@ -349,7 +353,7 @@ still waiting then makes make fail with zone-tool's exit 4 (make reports "Error 
 unlabelled SWIFT/CARGO terms, with two accepted collision limits: values containing label words can still collide,
 and `zone-tool job submit` collapses whitespace in `--key`, so values differing only in inner whitespace share a record.
 Either variable with a non-whitespace value makes the key a filtered run for zone-tool's whole-run guard: `_key_parts` treats any word
-after `one DIR` other than `owns=`, `group=` or `test-group=` metadata as a filter.
+after `one DIR` other than `owns=`, `group=`, `test-group=` or `env:` metadata as a filter.
 
 **zone-check.** `make zone-check DIR=<path>` runs `zone-tool check <DIR>`, the type-check also used by the test
 submission guard. The guard skips it for joined jobs, build-queue tickets and landings, as well as recorded answers.
