@@ -179,7 +179,7 @@ def test_recheck_one_compile_failure_skips_tests():
                 patch.object(cl, "after_landing"), patch.object(cl, "now", return_value="now"):
             result = cl.recheck_one(team, row)
         assert steps.call_count == 1
-        assert result["tests"] == [{"name": "type check", "result": "fail", "seconds": 1.0}]
+        assert result["tests"] == [{"name": "type check", "result": "fail", "seconds": 1.0, "group": "compile"}]
 
 
 def test_recheck_one_orc_notifies_orchestrator():

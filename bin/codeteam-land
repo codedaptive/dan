@@ -1224,12 +1224,15 @@ def test_units(team: Team, rec: dict, zone: str | None = None, files: Iterable[s
         sys.exit(GATE)
 
 
-def stage2_record(results: list[dict]) -> list[dict]:
+def stage2_record(results: list[dict], group: str | None = None) -> list[dict]:
     """A step the machine stopped is recorded by what stopped it, "disk" or "cache", not "fail" (Orc-Moot #4108 and
     #4125, D402 and D406). A step that waited for the build queue carries that wait as "queued", which its
-    "seconds" include (D433), and a step whose zone-tool output gives its run carries it as "ran" (R-26)."""
+    "seconds" include (D433), and a step whose zone-tool output gives its run carries it as "ran" (R-26). Each row
+    carries its batch as "group" ("compile", "unit" or "integration") when one is given, so a zone's unit run and
+    its integration run of the same folders read as two batches, not one step run twice (D486)."""
     return [{"step": result["name"], "result": result.get("stopped_by") or result["outcome"].lower(),
-             "seconds": round(result["seconds"], 1)} | queue_fields(result) for result in results]
+             "seconds": round(result["seconds"], 1)} | queue_fields(result)
+            | ({"group": group} if group is not None else {}) for result in results]
 
 
 def queue_fields(result: dict) -> dict:
@@ -1381,9 +1384,11 @@ STOP_NOTICES = {
 }
 
 
-def stage2_steps(team: Team, rec: dict, steps: list[tuple[str, str]], group: str, *, concurrent: bool = True) -> bool:
-    """Persist the batch in submission order, including failures, before returning its gate result. Committed files
-    the batch changed are restored as committed (restore_build_changes). A step whose output reports a full disk or
+def stage2_steps(team: Team, rec: dict, steps: list[tuple[str, str]], group: str, *, concurrent: bool = True,
+                 kind: str | None = None) -> bool:
+    """Persist the batch in submission order, including failures, before returning its gate result. Its rows carry
+    kind, else group, as "group" (D486); the steps run in group's environment. Committed files the batch changed are
+    restored as committed (restore_build_changes). A step whose output reports a full disk or
     a compile cache error is named as an infrastructure stop; the land still exits 3, as SPEC v5.4 Stage 2 step 7
     says (D402, D406)."""
     results = []
@@ -1391,16 +1396,17 @@ def stage2_steps(team: Team, rec: dict, steps: list[tuple[str, str]], group: str
     ok, lines = run_steps(rec["tree"], steps, team_env(team, group), concurrent=concurrent, on_result=results.append)
     order = {name: i for i, (name, _) in enumerate(steps)}
     results.sort(key=lambda result: order[result["name"]])
-    rec.setdefault("stage2", []).extend(stage2_record(results))
+    rec.setdefault("stage2", []).extend(stage2_record(results, kind or group))
     team.save_wo(rec)
     print("\n".join(lines))
-    for kind, notice in STOP_NOTICES.items():
-        stopped = [result["name"] for result in results if result.get("stopped_by") == kind]
+    for stopper, notice in STOP_NOTICES.items():
+        stopped = [result["name"] for result in results if result.get("stopped_by") == stopper]
         if stopped:
             print(notice.format(steps=", ".join(stopped)), flush=True)
     stale = made_stale(team, rec, restore_build_changes(rec, before))
     if stale:
-        rec["stage2"].append({"step": "committed lock files current", "result": "fail", "seconds": 0.0})
+        rec["stage2"].append({"step": "committed lock files current", "result": "fail", "seconds": 0.0,
+                              "group": kind or group})
         team.save_wo(rec)
         print(f"FAIL {rec['wo']}: its build rewrote {', '.join(stale)}, which this work order made stale: it changes "
               f"the manifest that feeds it ({', '.join(sorted({LOCK_MANIFESTS[os.path.basename(f)] for f in stale}))}). "
@@ -1602,7 +1608,8 @@ def check_integration(team: Team, rec: dict, only_docs: bool, files: list[str] |
         return []
     files = rec["files"] if files is None else files
     zones = reach(team, rec["tree"], files)
-    if not stage2_steps(team, rec, compile_steps(team, rec["tree"], zones), "integration", concurrent=False):
+    if not stage2_steps(team, rec, compile_steps(team, rec["tree"], zones), "integration", concurrent=False,
+                        kind="compile"):
         sys.exit(GATE)
     steps = repo_test_steps(rec["tree"], team.c("unit_tests", "tests/unit"), "unit", "land", str(HERE / "zone-tool"))
     if steps and not stage2_steps(team, rec, steps, "unit"):
@@ -4034,10 +4041,12 @@ def recheck_steps(team: Team, tree: Path, zones: Iterable[str], files: Iterable[
 
 
 def integration_result(row: dict, results: list[dict], when: str) -> dict:
-    """One recheck's record; a step that did not pass keeps its last lines, its log and its failing tests."""
+    """One recheck's record; a step that did not pass keeps its last lines, its log and its failing tests. A step
+    keeps its batch, "compile" or "integration", as "group" when the result has one (D486)."""
     return {"time": when, "M": row["M"], "wo": row["wo"], "overlapping": row["overlapping"], "zones": row["zones"],
             "tests": [{"name": result["name"], "result": result["outcome"].lower(),
                        "seconds": round(result["seconds"], 1)} | queue_fields(result)
+                      | ({"group": result["group"]} if "group" in result else {})
                       | ({key: result[key] for key in ("failing", "log", "tail") if result.get(key)}
                          if result["outcome"] != "PASS" else {}) for result in results]}
 
@@ -4193,9 +4202,10 @@ def recheck_one(team: Team, row: dict) -> dict:
     else:
         compile, tests = recheck_steps(team, tree, row["zones"], row.get("files", []))
         env = team_env(team, "integration")
-        results = step_results(tree, compile, env, concurrent=False, keep_text=True)
+        results = [result | {"group": "compile"}
+                   for result in step_results(tree, compile, env, concurrent=False, keep_text=True)]
         if all(result["outcome"] == "PASS" for result in results):
-            results.extend(step_results(tree, tests, env, keep_text=True))
+            results.extend(result | {"group": "integration"} for result in step_results(tree, tests, env, keep_text=True))
         keep_recheck_logs(team, row["M"], results)
         result = integration_result(row, results, now())
         flag = slow_tests_flag(result["tests"])

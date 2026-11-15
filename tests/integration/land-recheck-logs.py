@@ -78,10 +78,10 @@ def test_a_failing_recheck_keeps_its_log_and_names_the_tests_on_the_finding():
         assert sorted(p.name for p in (team.dir / "recheck-logs").iterdir()) == [log.name]
         [result] = [json.loads(x) for x in (team.dir / "integration-results.jsonl").read_text().splitlines()]
         failed = next(t for t in result["tests"] if t["name"] == name)
-        assert failed == {"name": name, "result": "fail", "seconds": 1.0, "tail": ["last"], "log": str(log),
+        assert failed == {"name": name, "result": "fail", "seconds": 1.0, "group": "integration", "tail": ["last"], "log": str(log),
                           "failing": ["FirstPartyPinnedExchangeTests.authenticatedTransportHeadGatePrecedesBody()"]}
         assert next(t for t in result["tests"] if t["name"] == "tests B (b)") == {
-            "name": "tests B (b)", "result": "pass", "seconds": 1.0}
+            "name": "tests B (b)", "result": "pass", "seconds": 1.0, "group": "integration"}
         [finding] = cl.load_findings(team, "work")
         assert "failing tests: FirstPartyPinnedExchangeTests.authenticatedTransportHeadGatePrecedesBody()" in finding["what"]
         assert f"log: {log}" in finding["what"]

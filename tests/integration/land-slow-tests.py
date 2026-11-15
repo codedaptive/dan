@@ -173,8 +173,8 @@ def run_recheck(team, outcome):
 def check_recheck(outcome):
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp)); row, result, apply, complete = run_recheck(team, outcome)
-        expected = [{"name": "tests cli (bin)", "result": outcome.lower(), "seconds": 800.0, "queued": 200},
-                    {"name": "unit tests (tests/unit)", "result": "pass", "seconds": 360.0}]
+        expected = [{"name": "tests cli (bin)", "result": outcome.lower(), "seconds": 800.0, "queued": 200, "group": "integration"},
+                    {"name": "unit tests (tests/unit)", "result": "pass", "seconds": 360.0, "group": "integration"}]
         assert result["tests"] == expected and result["slow_tests"] == flag()
         assert json.loads((team.dir / "integration-results.jsonl").read_text()) == result
         apply.assert_called_once_with(team, row, {}, expected, "NOW")

@@ -64,10 +64,10 @@ def test_stage2_records_every_batch_in_order_including_failed_batch():
             except SystemExit as exc: assert exc.code == 3
             else: raise AssertionError("failed integration batch was accepted")
         assert team.wo("w")["stage2"] == [
-            {"step": "compile A", "result": "pass", "seconds": 1.2},
-            {"step": "repo units", "result": "pass", "seconds": 2.4},
-            {"step": "zone integration", "result": "fail", "seconds": 3.1},
-            {"step": "repo integration", "result": "pass", "seconds": 4.2}]
+            {"step": "compile A", "result": "pass", "seconds": 1.2, "group": "compile"},
+            {"step": "repo units", "result": "pass", "seconds": 2.4, "group": "unit"},
+            {"step": "zone integration", "result": "fail", "seconds": 3.1, "group": "integration"},
+            {"step": "repo integration", "result": "pass", "seconds": 4.2, "group": "integration"}]
         assert batches == []
 
 
@@ -96,7 +96,7 @@ def test_unit_batch_is_recorded_before_its_failure_exits():
             try: cl.test_units(team, rec)
             except SystemExit as exc: assert exc.code == 3
             else: raise AssertionError("failed units accepted")
-        assert team.wo("w")["stage2"] == [{"step": "units A", "result": "fail", "seconds": 0.1}]
+        assert team.wo("w")["stage2"] == [{"step": "units A", "result": "fail", "seconds": 0.1, "group": "unit"}]
 
 
 def test_guarded_refs_order_and_deduplication():
