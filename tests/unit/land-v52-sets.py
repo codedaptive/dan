@@ -89,11 +89,15 @@ class Sets(unittest.TestCase):
             git = stack.enter_context(patch.object(cl, "git", return_value=SimpleNamespace(returncode=0, stdout="", stderr="")))
             stack.enter_context(patch.object(cl, "changed_files", return_value=["a/x", "b/x"]))
             stack.enter_context(patch.object(cl, "check_integration", side_effect=SystemExit(3)))
+            refuse = stack.enter_context(patch.object(cl, "refuse_request_folder"))
+            v54 = stack.enter_context(patch.object(cl, "v54_orc_refusal", return_value=None))
             stack.enter_context(redirect_stderr(io.StringIO()))
             with self.assertRaises(SystemExit) as ex:
                 cl.cmd_land(obj, args)
         self.assertEqual(ex.exception.code, 3)
         self.assertTrue(any(c.args[0] == "tree1" and c.args[1] == "checkout" and "wo/A/one" in c.args for c in git.call_args_list))
+        self.assertEqual([c.args[0] for c in refuse.call_args_list], [records["one"], records["two"]])
+        v54.assert_called_once_with(obj, ["one", "two"])
 
 
 class StoppedLand(unittest.TestCase):
@@ -146,6 +150,12 @@ class StageTwoSet(unittest.TestCase):
         stack.enter_context(patch.object(cl, "stage3_record", side_effect=lambda t, r, **kw: {"wo": r["wo"], "state": "land", "reviewers": {}, "seen": {}}))
         stack.enter_context(patch.object(cl, "out", side_effect=self.fake_out))
         self.git = stack.enter_context(patch.object(cl, "git", side_effect=self.fake_git))
+        self.refuse = stack.enter_context(patch.object(cl, "refuse_request_folder"))
+        self.v54 = stack.enter_context(patch.object(cl, "v54_orc_refusal", return_value=None))
+
+    def assert_member_checks_faked(self):
+        self.assertEqual([c.args[0] for c in self.refuse.call_args_list], [self.records["w1"], self.records["w2"]])
+        self.v54.assert_called_once_with(self.obj, ["w1", "w2"])
 
     def fake_out(self, tree, *args):
         if args[0] == "rev-parse":
@@ -168,6 +178,7 @@ class StageTwoSet(unittest.TestCase):
         self.assertEqual(entry["tips"], [["w1", "T1"], ["w2", "T2"]])
         self.assertEqual([r["set"] for r in self.records.values()], [["w1", "w2"], ["w1", "w2"]])
         self.assertEqual(entry["review"], "land")
+        self.assert_member_checks_faked()
 
     def test_second_merge_conflict_aborts_restores_branch_and_does_not_queue(self):
         self.conflict = True
@@ -179,6 +190,7 @@ class StageTwoSet(unittest.TestCase):
         tree_calls = [c for c in self.git.call_args_list if c.args[0] == "tree1"]
         self.assertEqual(tree_calls[-1], call("tree1", "checkout", "-q", "wo/A/w1"))
         self.assertFalse(self.queue_file.exists())
+        self.assert_member_checks_faked()
 
     def test_a_set_tests_each_members_zone_once_on_the_merged_tips_in_the_first_tree(self):
         # Bob, 2026-11-11 (Q-52, tessera #3835): never a member alone, so halves that build only together land.
@@ -186,6 +198,7 @@ class StageTwoSet(unittest.TestCase):
         cl.cmd_land(self.obj, self.args)
         self.assertEqual([(c.args[0], c.args[1]["tree"], c.args[2]) for c in self.units.call_args_list],
                          [(self.obj, "tree1", "A"), (self.obj, "tree1", "B")])
+        self.assert_member_checks_faked()
 
     def test_a_set_tests_other_zones_in_the_first_record_itself_never_a_copy_with_their_zone(self):
         # Orc-Moot #4053, D382: dict(first, zone=zone) was saved by stage2_steps over the first member's record.
@@ -193,16 +206,19 @@ class StageTwoSet(unittest.TestCase):
         cl.cmd_land(self.obj, self.args)
         self.assertTrue(all(c.args[1] is self.records["w1"] for c in self.units.call_args_list))
         self.assertEqual(self.records["w1"]["zone"], "A")
+        self.assert_member_checks_faked()
 
     def test_a_set_checks_its_merged_files_without_putting_them_in_the_first_record(self):
         with patch.object(cl, "check_integration", return_value=["A", "B"]) as check:
             cl.cmd_land(self.obj, self.args)
         self.assertIs(check.call_args.args[1], self.records["w1"])
         self.assertEqual(check.call_args.kwargs["files"], ["a/x.py"])
+        self.assert_member_checks_faked()
 
     def test_a_set_whose_merged_units_are_current_runs_none(self):
         cl.cmd_land(self.obj, self.args)
         self.units.assert_not_called()
+        self.assert_member_checks_faked()
 
 
 if __name__ == "__main__":
