@@ -2,6 +2,7 @@
 
 One line per accepted change: date and one sentence.
 
+2026-11-14 The zone guard's Stop hook counts a main-thread Write, Edit or MultiEdit of the lane's `ledger/memory/pending-moot.md` after a push as filed (a Bash command naming the file does not count), its block reason says to park the pair there when moot does not answer, and the zone brief names that file while it holds parked pairs (Orc-Codeteam-jj #4353, D483; tests `zone/tests/zone-guard-stop-push.sh` and `zone/tests/zone-guard-brief-pending-moot.sh`).
 2026-11-10 `share/codeteam_launchd.py` holds the bounded launchd bootout wait (up to 100 prints 0.2 s apart, none after the last) and the one bootstrap retry after 2 s, as separately callable steps and a combined `reinstall`, for bin/codeteam-land, bin/codeteam-watchdog and v2's herdr to switch to; no caller uses it yet (Orc #3650, D327/D328; test `zone/tests/test_launchd.py`).
 2026-11-10 `zone-test-enospc.sh` case 5 captures and checks the nested HUNG stderr marker without leaking it into Stage 2's output (Orc #3464, v5.2).
 2026-11-10 Zone tests that run nested make, zone-tool or queue children keep GROUP and CODETEAM_TEST_GROUP from those children (`export -n`), so a Stage 2 integration run's children write their records under their own keys (Orc #3400, v5.2).
