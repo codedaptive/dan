@@ -2,11 +2,17 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
+pytestmark = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
+)
+
+ROOT = Path(__file__).resolve().parents[3]
 TOOL = ROOT / "bin" / "zone-tool"
 # 300 s: git and zone-tool in a one-commit scratch repo finish in about a second, so the bound leaves a busy machine
 # hundreds of times that; it is there to end a child that never returns.
@@ -234,3 +240,7 @@ def test_empty_group_defaults_to_unit(repo):
     assert run_test(tool, group="  ").returncode == 0
     record = json.loads(next(path.glob(".test-record-*.json")).read_text())
     assert record.get("group") == "unit"
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))
