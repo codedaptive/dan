@@ -18,7 +18,7 @@ Companion drawings: `repo-worktree-gates-v5.5.html` (folders and gates) and the 
 |---|---|
 | origin | Proven code. The team's base branch (moot `develop/1.1.x`, codeteam `main`). Only Nagatha's landing script moves it |
 | integration | Where one squash at a time is landed and tested. Only the landing script moves it |
-| ZWT | A zone's folder. One per zone, owned by the zone coordinator (ZC). `orc` (the orchestrator's, designer's and Nagatha's own work) is a zone like the others: its folder is the whole repository, Kong reviews its squash, the landing script lands it |
+| ZWT | A zone's folder. One per zone, owned by the zone coordinator (ZC). `orc` (the orchestrator's, designer's and Nagatha's own work) is a zone like the others: its folder is the whole repository, Kong reviews its squash, the landing script lands it. Its walls hold only root files, docs, manifests and scripts, never a code package (a folder with a Cargo.toml, Package.swift or pyproject.toml): every code package is in a lane, and the orchestrator runs no coders (Bob, 2026-11-14; R-41) |
 | RWT | A request folder. One per request lead, cut from its zone's ZWT |
 | ZUT | Zone unit test: tests the files you change |
 | ZIT | Zone integration test: tests the zone's own functions together, inside that zone only. A zone may have none |

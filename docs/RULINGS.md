@@ -739,3 +739,13 @@ Bob's rulings for the codeteam repo as this fork holds them, numbered R-1, R-2, 
   - item 6: the sort, one file at a time, and the manifest walls (teams/codeteam-jj.toml, an orc work order on this go);
   - item 8, in this fork: the runner (bin/zone-tool) and the landing tool (bin/codeteam-land; bin/land_v55's zit and validation) are zone's;
   - item 8, in production's v5.4, which this team's own landings run: team codeteam's. Orc agrees with Orc-Codeteam which copy is written and which arrives by merge (S-12).
+
+## R-41. The orc zone holds no code package: every code package sits in a lane, checked at check-team and init and by the orc zone's guard (Bob, 2026-11-14)
+
+- **Question:** mortar's Q-orc-fix. Mortar had no cli lane for its first days, so crates/cli was written in the orc zone (which owns every path no lane owns); nothing warned, and the unlanded code could not move to the cli lane once R-38 made one.
+- **Ruling (Bob's 11-14 rule, "the orchestrator must not run coders", carried into v5.5 via creator #3190):**
+  1. check-team and init refuse a manifest in which a code package (a folder holding a Cargo.toml, Package.swift or pyproject.toml) sits under no lane's path, naming the folder: "crates/cli has no lane; its code would fall to the orc zone".
+  2. The orc zone's walls hold only root files, docs, manifests and scripts. Its guard refuses an edit inside a code package folder and names the lane that should own it.
+- **Not chosen:** leaving unowned code to the orc zone with a warning only (the case that produced Q-orc-fix).
+- **Changes:** SPEC v5.5 §2, the ZWT row: one sentence on the orc zone's walls.
+- **Done by:** Designer-CodeteamJJ, this entry and the spec sentence (work order r41-orc-zone-walls). Orc-Codeteam-jj orders the two checks: item 1 to cli (bin/codeteam check-team and init), item 2 to cli and zone (zone-guard.py, lane_walls.py).
