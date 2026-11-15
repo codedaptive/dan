@@ -679,12 +679,11 @@ class Runner:
 
 
 def take_runner_lock(q: Path, wait: bool) -> int | None:
-    """The fd holding flock on Q/.runner.lock while the runner serves Q, or None when another runner has it."""
+    """The fd holding flock on Q/.runner.lock for the runner's whole life, or None when another runner has it."""
     fd = os.open(q / ".runner.lock", os.O_RDWR | os.O_CREAT, 0o600)
     # Clients (zone-tool, codeteam-slot) probe this lock with a brief LOCK_NB to see whether a runner is alive. A
-    # runner starting during such a probe would see the lock held and exit, leaving none; a real runner holds it while
-    # it serves Q (at an idle exit it releases it, rechecks Q once, and exits or retakes it), so retrying for half a
-    # second tells the two apart.
+    # runner starting during such a probe would see the lock held and exit, leaving none; a real runner holds it for
+    # its whole life, so retrying for half a second tells the two apart.
     deadline = time.monotonic() + 0.5
     while True:
         try:
@@ -695,6 +694,18 @@ def take_runner_lock(q: Path, wait: bool) -> int | None:
                 os.close(fd)
                 return None
             time.sleep(0.02)
+
+
+def release_when_idle(q: Path, lock: int, queue: Queue) -> int | None:
+    """The runner's step at its idle limit (D506): release Q/.runner.lock first, then list Q once more. A client
+    writes its job before it probes the lock, so a job whose client saw the lock held is in this listing, and a job
+    written after the release finds the lock free and its client starts a runner. Returns the lock taken again when
+    a job is queued or running, else None: the runner exits (also when another runner took the lock first)."""
+    fcntl.flock(lock, fcntl.LOCK_UN)
+    os.close(lock)
+    if not any(job.get("state") in ("queued", "running") for job in queue.all()):
+        return None
+    return take_runner_lock(q, False)
 
 
 def main(argv: list[str]) -> int:
@@ -727,14 +738,7 @@ def main(argv: list[str]) -> int:
             return 0
         busy_at = time.monotonic() if busy else busy_at
         if idle_exit and time.monotonic() - busy_at >= idle_exit:
-            # A client writes its job before it probes the lock, so a probe that saw the lock held came before this
-            # release and its job is in the listing below; a probe after the release finds the lock free and starts
-            # a runner itself.
-            os.close(lock)
-            if not any(job.get("state") == "queued" for job in runner.queue.all()):
-                return 0
-            lock = take_runner_lock(q, False)
-            if lock is None:
+            if (lock := release_when_idle(q, lock, runner.queue)) is None:
                 return 0
             busy_at = time.monotonic()
         time.sleep(tick)
