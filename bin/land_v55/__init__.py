@@ -26,15 +26,15 @@ recorded, and the zone moves after a publish use zone/<zone>.
 The findings command, which is not a seat command, also lists the findings sent back and not approved since
 (sent_back_open).
 
-Landing. land-change lands an approved squash on integration in the team's integration folder (SPEC v5.5 §8.1, G6)
-and lists what it changed for Nagatha's checks; when integration's recorded position is behind base's (a refused
-publish, then origin moved again), land-change first puts integration on base. A comment-only squash
-(comment_only_squash, §8 step 5) is published by land-change at once, without G7; every other landing waits in
-LANDING_FILE for land-verdict, which takes her verdict (§8.3, G7): fail puts integration back on base, pass publishes
-the base (§8.4, G8). A publish tells the zones it reaches and moves every zone with a folder onto it (§9). One landing
-at a time, and both commands hold the queue's lock. A zone's
-squash out is the library's squash_out, asked in the zone's folder; land-change also holds the zone's ZIT lock while it
-lands.
+Landing. land-change lands an approved squash on integration in the team's integration folder (SPEC v5.5 §8.1, G6) and
+lists what it changed for Nagatha's checks, with the G7 integration commands (g7_commands, R-39); when integration's
+recorded position is behind base's (a refused publish, then origin moved again), land-change first puts integration on
+base. A comment-only squash (comment_only_squash, §8 step 5) is published by land-change at once, without G7; every
+other landing waits in LANDING_FILE for land-verdict, which takes her verdict (§8.3, G7) after flagging a G7 run over
+the slow-tests limit (g7_slow_tests, S-37): fail puts integration back on base, pass publishes the base (§8.4, G8). A
+publish tells the zones it reaches and moves every zone with a folder onto it (§9). One landing at a time, and both
+commands hold the queue's lock. A zone's squash out is the library's squash_out, asked in the zone's folder;
+land-change also holds the zone's ZIT lock while it lands.
 
 Orc is a zone here too (SPEC v5.5 §2): its folder zwt/orc holds the whole repository, and the mail a zone's
 coordinator gets (a conflicted or failed landing, conflicts after a move) goes to the orchestrator; a squash that
@@ -46,15 +46,16 @@ base (S-1). Under [land] v55 the rule is that only this tool moves them, but jj 
 recorded, and every landing first checks that the guarded refs are still where the record says, so a move by anything
 else is caught at the next landing and stops the queue.
 
-Review after publish (§9 step 6, R-36). A publish closes the open findings its squash named with squash --fixes
-and the slow-tests follow-ups it named the same way (record_fixes keeps them in FIXES_FILE by change ID, close_fixes
-closes them; squash-withdraw drops the entry, drop_fixes) and asks the reviewers after publish (owners) to read the
-change (ask_review); nothing waits for them. Under [land] v55 finding, findings, reviewed and layers --change name a
-published change by its ID or a unique prefix (published_change): change_finding files a finding on it and sends the
-fix to the zone's coordinator for the zone's next squash, change_reviewed records a review in REVIEWED_FILE, and
-change_layer_changes lists the layer violations the change added. The findings command's listing helpers
-(findings_key, filtered_findings, print_findings, finding_line) serve v5.4 and v5.5 alike: bind runs for every team,
-and findings_key resolves a published change only under [land] v55.
+Review after publish (§9 step 6, R-36). A publish closes the open findings its squash named with squash --fixes and
+the slow-tests follow-ups it named the same way (record_fixes keeps them in FIXES_FILE by change ID, close_fixes
+closes them; a publish also retries the leftover entries of earlier published changes; squash-withdraw drops the
+entry, drop_fixes) and asks the reviewers after publish (owners) to read the change (ask_review); nothing waits for
+them. Under [land] v55 finding, findings, reviewed and layers --change name a published change by its ID or a unique
+prefix (published_change): change_finding files a finding on it and sends the fix to the zone's coordinator for the
+zone's next squash, change_reviewed records a review in REVIEWED_FILE, and change_layer_changes lists the layer
+violations the change added. The findings command's listing helpers (findings_key, filtered_findings, print_findings,
+finding_line) serve v5.4 and v5.5 alike: bind runs for every team, and findings_key resolves a published change only
+under [land] v55.
 
 Bisect (§10.4). When the base's tip fails validation with tests no open finding holds and squashes published since
 the last pass went untested, bisect_blame searches them with validation runs logged to BISECT_FILE and names the zone
