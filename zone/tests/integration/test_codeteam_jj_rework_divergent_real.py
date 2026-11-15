@@ -69,7 +69,7 @@ def rework_error(box, zone, **kwargs):
 
 
 def at_op_runner(op, bound=_real.RUN_BOUND):
-    # Every subprocess wait a zone test makes has a deadline that fails naming the command (zone/docs/TESTING.md).
+    # TESTING.md:56 requires each subprocess wait a test makes to have a deadline that fails naming the command.
     def run(argv, **kwargs):
         if argv[0] == jj.JJ and "--version" not in argv:
             argv = [argv[0], "--at-op", op, *argv[1:]]
