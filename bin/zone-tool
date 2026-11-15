@@ -34,6 +34,9 @@ if sys.version_info < (3, 11):
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "share"))
 import codeteam_hang
+from codeteam_kinds_mode import kinds_mode
+from codeteam_kinds_pytest_run import with_kinds
+from codeteam_shell_gate import shell_skip_kind
 
 # launchd owns this job so the runner is outside every client's process tree.
 BUILDQ_LABEL = "com.bob.codeteam-buildq"
@@ -349,13 +352,18 @@ def record_hit(root, key, salt, scope_arg, command=None):
     PASS or FAIL with this salt and either the same whole tree or, with a scope, the same scope and nothing in it
     changed. Given the run's command (its words joined by spaces, as the record stores it), a record of another
     command never answers: a run corrected by its command alone runs (Orc-Codeteam-jj #4069, D386: a FAIL from a
-    wrong invocation answered the corrected one, so it could not be corrected without a code change)."""
+    wrong invocation answered the corrected one, so it could not be corrected without a code change).
+    A record answers, in either way, only a run of its own kinds mode: one with "kinds": "by-name" a run with
+    CODETEAM_KINDS_BY_NAME=1, one without "kinds" a run without it (kinds_mode), since the two select different
+    tests under the same command."""
     snap = snapshot(root)
     before = code_hash(root, None, snap)
     scope = scope_dirs(root, scope_arg) if scope_arg else None
     sbefore = code_hash(root, scope, snap) if scope else None
     rec = read_record(root, key)
     if rec and command is not None and rec.get("command", command) != command:
+        rec = None
+    if rec and rec.get("kinds") != kinds_mode(os.environ):
         rec = None
     hit = rec and rec.get("result") in ("PASS", "FAIL") and rec.get("salt", "") == salt and (
         rec.get("hash") == before or (scope and rec.get("scope") == scope and rec.get("scope_hash") == sbefore))
@@ -447,9 +455,13 @@ def cmd_test(args):
                stays the code's alone, so test-status and covered need no salt.
 
     --cached   a record for exactly this code (or, with --scope, for the same scope with nothing
-               in it changed), the same salt and the same test command answers without running
-               (2026-10-22: 63% of suite runs repeated an unchanged tree within the hour; D386: a
-               changed command runs).
+               in it changed), the same salt, the same test command and the same kinds mode answers
+               without running (2026-10-22: 63% of suite runs repeated an unchanged tree within the
+               hour; D386: a changed command runs). With CODETEAM_KINDS_BY_NAME=1 (exactly 1 after
+               strip) the record says "kinds": "by-name" and answers only runs with it; without it the
+               record has no "kinds" and answers only runs without it. A run with it on is recorded
+               by-name whatever its command, including landing's direct runs of a repo test folder,
+               where the folder already names the kind.
     --single   one run at a time per worktree and key; a second caller waits for the first,
                then is answered only by a matching PASS or FAIL record with the same salt and command.
     --timeout  accepted as --timeout SECONDS or --timeout=SECONDS and ignored; no effect since v5.2.
@@ -586,6 +598,8 @@ def cmd_test(args):
         "time": start.isoformat(timespec="seconds"),
         "seconds": round((now() - start).total_seconds()),
     }
+    if kinds := kinds_mode(os.environ):
+        record["kinds"] = kinds
     record_path(root, key).write_text(json.dumps(record, indent=1) + "\n")
     append_commit_record(root, key, record)
     return rc
@@ -916,9 +930,12 @@ def _has_py_tests(folder):
     return False
 
 
-def _test_one_plan(path, rel, owned, group="unit"):
+def _test_one_plan(path, rel, owned, group="unit", kinds=False):
     """The runs for one path as [(kind, rel)], kind "py" (pytest), "script" (python3 FILE) or "sh" (bash), plus the
-    skipped paths as [(rel, why)], why "run.sh" or the group a repo test folder's script belongs to.
+    skipped paths as [(rel, why)], why "run.sh" or the group a skipped script belongs to.
+    kinds (CODETEAM_KINDS_BY_NAME=1): every other shell test, found in a tests folder, owned or given as DIR, runs
+    only when its shell_test_kind is this group or None (a script that reads the group itself); one of another
+    kind is skipped with that kind. A script directly inside a repo test folder keeps that folder's gate below.
     owned: the path came from CODETEAM_OWNS, where a FILE runs only if it is a test by name
     (a Python test file, or a .sh in a folder named tests) or a script in a repo test folder;
     given directly as DIR, any .py or .sh file runs. A repo test folder (REPO_TEST_FOLDERS), or a
@@ -933,7 +950,7 @@ def _test_one_plan(path, rel, owned, group="unit"):
         if gate and folder_group != group:
             skipped.append((rel_file, folder_group))
         elif kind == "sh":
-            shells.append(rel_file)
+            shells.append((rel_file, None))
         else:
             runs.append((kind, rel_file))
 
@@ -944,7 +961,7 @@ def _test_one_plan(path, rel, owned, group="unit"):
         if shdir.is_dir():
             for sh in sorted(shdir.glob("*.sh")):
                 if sh.is_file():
-                    shells.append(str(Path(rel) / sh.relative_to(path)))
+                    shells.append((str(Path(rel) / sh.relative_to(path)), sh))
         for folder, folder_group in REPO_TEST_FOLDERS.items():
             if folder != norm and not folder.startswith(norm + "/"):
                 continue
@@ -963,10 +980,13 @@ def _test_one_plan(path, rel, owned, group="unit"):
         elif path.suffix == ".py" and (not owned or _is_py_test(path.name)):
             runs.append(("py", rel))
         elif path.suffix == ".sh" and (not owned or path.parent.name == "tests"):
-            shells.append(rel)
-    for sh in shells:
+            shells.append((rel, path))
+    for sh, sh_path in shells:
         if Path(sh).name == "run.sh":
             skipped.append((sh, "run.sh"))
+        # sh_path is None for a repo test folder's script, which its folder's gate already placed.
+        elif kinds and sh_path and (sh_kind := shell_skip_kind(sh_path, sh, group)):
+            skipped.append((sh, sh_kind))
         else:
             runs.append(("sh", sh))
     return runs, skipped
@@ -983,8 +1003,9 @@ def cmd_test_one(args):
     one, also run each script directly in them as the landing tool does: a .py that is not a pytest
     file by name as `python3 <file>`, a .sh under bash; each folder's only when the group
     (test_group) is its own, with one "skipped" line per folder left out.
-    A .py file runs under pytest, a .sh file under bash, a script in a repo test folder as above
-    whatever the group. A file named run.sh is never run:
+    A .py file given as DIR runs under pytest, a .sh file under bash (with kinds by name, below, only
+    in its kind's run), and a script in a repo test folder as above whatever the group. A file named
+    run.sh is never run:
     by convention it is a manual runner for the folder's other tests (codeteam's
     tests/run.sh is slow and makes worktrees).
     A missing path, or one with no tests, prints "no tests" and exits 0.
@@ -994,6 +1015,13 @@ def cmd_test_one(args):
     folder of this run's group, and each run happens once. With CODETEAM_OWNS empty or
     unset, the root is refused (exit 2) rather than passing with no tests or running the
     whole repo.
+    With CODETEAM_KINDS_BY_NAME=1 (exactly 1 after strip; kinds_mode), the run selects its group's tests by name
+    (Bob's V55-25 item 1): pytest loads codeteam_kinds_pytest with --codeteam-kind=<group>, from codeteam's share
+    folder put first on the children's PYTHONPATH, and runs only the tests under a folder named the group; a test
+    under no such folder is a ZUT, run only in the unit run unless its own markers keep it out of a unit run. A .sh outside the repo test folders, found, owned or
+    given as DIR, runs only when its folder names this group, or none does and it is a unit run, or it reads the
+    group itself (shell_test_kind); the rest are skipped with one "skipped" line per folder and kind. Without it,
+    pytest runs every test it collects, every such .sh runs whatever the group, and PYTHONPATH is the inherited one.
     Python is ZONE_PYTHON, default /opt/homebrew/bin/python3. Children drop CODETEAM_* and
     HERDR_* except CODETEAM_HOME, CODETEAM_BUILD_JOBS, CODETEAM_BUILDQ_TICKET,
     CODETEAM_LANDING and CODETEAM_TEST_GROUP. They also drop MAKEFLAGS, MFLAGS, MAKELEVEL,
@@ -1017,8 +1045,9 @@ def cmd_test_one(args):
     else:
         paths = [(target, False)]
     runs, skipped, group = [], [], test_group()
+    kinds = kinds_mode(os.environ) is not None
     for rel, owned in paths:
-        r, s = _test_one_plan(root / rel, rel, owned, group)
+        r, s = _test_one_plan(root / rel, rel, owned, group, kinds)
         runs += r
         skipped += s
     # An owns list may name a folder and files in it (tests/unit and tests/unit/land-*.py): each runs once.
@@ -1041,10 +1070,15 @@ def cmd_test_one(args):
     env = {k: v for k, v in os.environ.items()
            if k not in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES", "DIR")
            and (k in keep or not k.startswith(("CODETEAM_", "HERDR_")))}
+    # -p no:cacheprovider: no .pytest_cache folder in the worktree.
+    pytest = [py, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
+    if kinds:
+        print(f"test-one: kinds by name (CODETEAM_KINDS_BY_NAME=1): this {group} run runs only tests named {group}; "
+              "an unnamed test is a ZUT, unit run only")
+        pytest, env = with_kinds(pytest, env, group)
     passed, failed = 0, []
     for kind, rel in runs:
-        # -p no:cacheprovider: no .pytest_cache folder in the worktree.
-        cmd = {"py": [py, "-m", "pytest", "-q", "-p", "no:cacheprovider", rel], "script": [py, rel]}.get(kind, ["bash", rel])
+        cmd = {"py": [*pytest, rel], "script": [py, rel]}.get(kind, ["bash", rel])
         print(f"test-one: run {shlex.join(cmd)}", flush=True)
         rc = subprocess.run(cmd, cwd=root, env=env).returncode
         if kind == "py" and rc == 5:  # pytest collected nothing: no tests, not a failure
