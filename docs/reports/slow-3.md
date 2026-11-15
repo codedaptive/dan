@@ -39,7 +39,7 @@ them: S-32 items 2-3 send real-file tests of the landing commands to her, and te
   (production's, process). They went to the creator with #2377 and are team codeteam's to build.
 - **Nagatha's 300 s budget for tests/integration** (integration-budget-2161) is exceeded on every landing since
   14:25. Her queued work adds more real tests (zit-real-tests, run-sh-rits). Zone's move list
-  (workcrews/zone/ledger/reports/land-tests-nagatha-move-list.md:4) moves 10 files, about 52 ZITs, from tests/unit
+  (workcrews/zone/ledger/reports/land-tests-nagatha-move-list.md:4) moves 12 files (10 rows, the last a trio), about 52 ZITs, from tests/unit
   into tests/integration. That grows this step by about as much as it shrinks the unit step. Two things can shrink
   tests/integration (designer's review, slow3-review.md): the runner selecting only the RITs of the interface a
   landing touches (rule 11's RIT line; question 8 to Bob), or Bob moving tests/integration/land-*.py to the zone lane
