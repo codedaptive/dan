@@ -7,6 +7,10 @@ STOPPED_FILE = "v55-stopped.json"
 LANDING_FILE = "v55-landing.json"
 PUBLISHED_FILE = "v55-published.jsonl"
 MOVES_FILE = "v55-moves.json"
+# The review after publish (§9 step 6, R-36): the findings each squash out fixes, {change_id: [finding id, ...]}, closed
+# when that change publishes; and one row per review done, {time, change_id, by}.
+FIXES_FILE = "v55-fixes.json"
+REVIEWED_FILE = "v55-reviewed.jsonl"
 # One row per validation run of a §10.4 bisect; those runs never go into validation-results.jsonl, so the commit last
 # validated stays the failed one.
 BISECT_FILE = "v55-bisect.jsonl"

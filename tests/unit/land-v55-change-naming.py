@@ -9,9 +9,8 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
 loader = importlib.machinery.SourceFileLoader(
-    "comment_only", str(ROOT / "tests/unit/land-v55-comment-only.py"))
+    "comment_only", str(Path(__file__).with_name("land-v55-comment-only.py")))
 spec = importlib.util.spec_from_loader(loader.name, loader)
 existing = importlib.util.module_from_spec(spec)
 loader.exec_module(existing)

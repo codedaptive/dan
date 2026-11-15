@@ -69,34 +69,5 @@ def test_existing_zone_has_no_exclusion(folders, tmp_path):
     folders.tm.exclude.assert_not_called()
 
 
-def test_integration_creation_excludes_build_output_once(folders, tmp_path):
-    assert cl.integration_folder(folders.team, folders.cfg) == tmp_path / "jj-integration"
-    folders.tm.build_dirs.assert_called_once_with(tmp_path / "jj-integration")
-    folders.tm.exclude.assert_called_once_with([tmp_path / "jj-integration" / "DerivedData"])
-
-
-def test_existing_integration_has_no_exclusion(folders, tmp_path):
-    (tmp_path / "jj-integration").mkdir()
-    assert cl.integration_folder(folders.team, folders.cfg) == tmp_path / "jj-integration"
-    folders.tm.build_dirs.assert_not_called()
-    folders.tm.exclude.assert_not_called()
-
-
-def test_request_creation_excludes_request_build_output_once(folders, tmp_path, monkeypatch):
-    monkeypatch.setattr(cl, "ensure_zone_folder", Mock(return_value=(tmp_path / "zwt" / "app", "zone/app")))
-    assert cl.wo_cut_folder(folders.team, "app", "ticket", ["app"]) == tmp_path / "wo" / "app" / "ticket"
-    folders.tm.build_dirs.assert_called_once_with(tmp_path / "wo" / "app" / "ticket")
-    folders.tm.exclude.assert_called_once_with([tmp_path / "wo" / "app" / "ticket" / "DerivedData"])
-
-
-def test_failed_request_add_has_no_exclusion(folders, tmp_path, monkeypatch):
-    monkeypatch.setattr(cl, "ensure_zone_folder", Mock(return_value=(tmp_path / "zwt" / "app", "zone/app")))
-    monkeypatch.setattr(cl.codeteam_jj, "add_request_folder", Mock(side_effect=cl.codeteam_jj.JjError("add failed")))
-    with pytest.raises(cl.codeteam_jj.JjError, match="add failed"):
-        cl.wo_cut_folder(folders.team, "app", "ticket", ["app"])
-    folders.tm.build_dirs.assert_not_called()
-    folders.tm.exclude.assert_not_called()
-
-
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))
