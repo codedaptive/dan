@@ -1,6 +1,9 @@
 // The focus box for the cursor's session (render._focus): model and name in the title, state and age in the
 // caption; effort, role and team; context with tokens and compactions; session and seat cost; then focusLines
-// and the flags. Enter (or a click on the selected row) adds the detail.
+// and the flags. The detail is the newest tools then messages (up to 5 of each). In a narrow column it shows only
+// when expanded (Enter, or a click on the selected row), below the other rows. In a wide column the box is two
+// columns: those rows on the left, the detail on the right, cut to the left's row count so the box grows no taller;
+// expanded shows all of it.
 import { flags } from "./flags.js";
 import { focusLines } from "./focusLines.js";
 import { fmt } from "./fmt.js";
@@ -9,6 +12,10 @@ import { roleColour } from "./roleColour.js";
 import { sessionState } from "./sessionState.js";
 
 const EFFORT = { low: 1, medium: 2, high: 3, xhigh: 4, max: 5 };
+
+// The narrowest middle column (px) that fits two columns: the 410px left track, the 16px gap and a side of at least
+// 240px (666px), plus the box's 18px of edge and padding. Below it the side would cut its rows to a few words.
+const WIDE = 684;
 
 function effort(s, t) {
   const word = s.effort || "?";
@@ -35,12 +42,35 @@ function cost(s) {
     + h.span(fmt.usd(c.seat_today_usd) + (c.seat_today_partial ? "+" : ""), "bold") + h.span(" seat today", "dim");
 }
 
-export function focus(s, t, now, expanded, motion) {
+// The detail rows. With a budget of k rows, tools take at least half (rounded up) and any rows messages leave
+// unused, messages the rest; without one, every row.
+function detail(s, k = null) {
+  const recent = s.recent || {};
+  const tools = fmt.dicts(recent.tools).slice(0, 5);
+  const msgs = fmt.dicts(recent.messages).slice(0, 5);
+  const t = k === null ? tools.length : Math.min(tools.length, Math.max(Math.ceil(k / 2), k - msgs.length));
+  const m = k === null ? msgs.length : Math.min(msgs.length, k - t);
+  const rows = tools.slice(0, t).map((x) => h.cut(`tool ${x.name || "?"} ${x.summary || ""}`, "dim"))
+    .concat(msgs.slice(0, m).map((x) =>
+      h.cut(`msg ${x.dir === "in" ? "←" : "→"} ${fmt.clock(x.ts)} ${x.peer || "?"} ${x.kind || "?"} ${x.text || ""}`, "dim")));
+  return (rows.length ? rows : [h.span("nothing recent", "dim")]).map((r) => h.row(r, "detail"));
+}
+
+function split(left, right) {
+  return `<div class="split" data-rows="${Math.max(left.length, right.length)}"><div class="split-l">${left.join("")}</div>`
+    + `<div class="split-r">${right.join("")}</div></div>`;
+}
+
+export function focus(s, t, now, expanded, motion, width) {
   const [glyph, word, colour, age] = sessionState(s, now);
   const flagged = flags(s);
   const flagLine = h.span("flags", "dim") + " "
     + (flagged.length ? flagged.map(([text, words]) => h.span(text, words)).join(" ") : h.span("none", "dim"));
-  const body = [effort(s, t), context(s), cost(s)].map((r) => h.row(r)).join("") + focusLines(s, expanded) + h.row(flagLine, "wrap");
+  const lines = [effort(s, t), context(s), cost(s)].map((r) => h.row(r)).concat(focusLines(s));
+  const flagRow = h.row(flagLine, "wrap");
+  const left = lines.concat(flagRow);
+  const body = width >= WIDE ? split(left, detail(s, expanded ? null : left.length))
+    : lines.concat(expanded ? detail(s) : [], flagRow).join("");
   const pulse = motion && word === "working" ? "pulse" : "";
   const right = `<span class="${h.cls(colour)} ${pulse}">${h.esc(`${glyph} ${word}`)}</span>` + h.span(` ${age}`, "dim");
   const title = h.cut(`${fmt.model(s)} · ${s.name || s.key || "?"}`, "coral bold");
