@@ -110,7 +110,11 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "share"))
 import codeteam_jj
 import codeteam_launchd
+import codeteam_ran
 import codeteam_tm
+from codeteam_diff_plus_lines import diff_plus_lines
+from codeteam_merged_base import merged_base
+from codeteam_slow_drop import drop_slow
 
 # Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
 os.environ["PATH"] = ":".join(dict.fromkeys([str(Path.home() / ".cargo" / "bin"), "/opt/homebrew/bin",
@@ -329,8 +333,14 @@ def stage_rows(team: Team, rows: list[dict], T: str | None) -> list[dict]:
 
 # ---------------------------------------------------------------- reach
 
+# Commits own_base built by merging incomparable bases. Such a commit is not an ancestor of HEAD, so a three-dot diff
+# from it would take one merge base again and re-enter the criss-cross; changed_files diffs it two-dot.
+MERGED_BASES: set[str] = set()
+
+
 def changed_files(tree, base, head="HEAD"):
-    return [f for f in out(tree, "diff", "--name-only", f"{base}...{head}").splitlines() if f]
+    span = [base, head] if base in MERGED_BASES else [f"{base}...{head}"]
+    return [f for f in out(tree, "diff", "--name-only", *span).splitlines() if f]
 
 
 def touches_zone(zone_dirs: dict[str, list[str]], files: Iterable[str], zone: str) -> bool:
@@ -832,8 +842,9 @@ def interface_changes(team, rec):
         rec["interface_error"] = "interface check off" if shutil.which(CG) else "no codegraph"
         return {}
     tree = rec["tree"]
+    base = own_base(team, tree)
     try:
-        r = subprocess.run([CG, "blast", "-b", own_base(team, tree), "-f", "json", "-p", tree],
+        r = subprocess.run([CG, "blast", "-b", base, "-f", "json", "-p", tree],
                            capture_output=True, text=True, timeout=int(team.c("interface_timeout_s", 180)))
         blast = json.loads(r.stdout)
     except subprocess.TimeoutExpired:
@@ -843,6 +854,11 @@ def interface_changes(team, rec):
         rec["interface_error"] = "codegraph blast gave no answer (no index?): " + (r.stderr or r.stdout).strip()[-200:]
         return {}
     plus = plus_lines(blast.get("changed", []))
+    if base in MERGED_BASES:
+        # A merged base: blast takes one merge base of it, so its lines may include landed work; keep the own lines.
+        own = diff_plus_lines(lambda *a, env=None: git(tree, *a, check=False, env=env), base)
+        if own is not None:
+            plus = {path: lines & own.get(path, set()) for path, lines in plus.items()}
     cache = {}
 
     def read(path):
@@ -919,7 +935,7 @@ def api_delta(team, rec):
     tree = rec["tree"]
     base = own_base(team, tree)
     removed, added, changed = [], [], []
-    diff = out(tree, "diff", "-U0", f"{base}...HEAD")
+    diff = out(tree, "diff", "-U0", base, "HEAD")
     cur, minus, plus = None, {}, {}
     for line in diff.splitlines():
         if line.startswith("+++ "):
@@ -1297,21 +1313,25 @@ def test_units(team: Team, rec: dict, zone: str | None = None, files: Iterable[s
 def stage2_record(results: list[dict]) -> list[dict]:
     """A step the machine stopped is recorded by what stopped it, "disk" or "cache", not "fail" (Orc-Moot #4108 and
     #4125, D402 and D406). A step that waited for the build queue carries that wait as "queued", which its
-    "seconds" include (D433)."""
+    "seconds" include (D433), and a step whose zone-tool output gives its run carries it as "ran" (R-26)."""
     return [{"step": result["name"], "result": result.get("stopped_by") or result["outcome"].lower(),
-             "seconds": round(result["seconds"], 1)} | queued_field(result) for result in results]
+             "seconds": round(result["seconds"], 1)} | queue_fields(result) for result in results]
 
 
-def queued_field(result: dict) -> dict:
-    """{"queued": seconds} for a step result that waited for the build queue, else {} (D433)."""
-    return {"queued": result["queued"]} if result.get("queued") is not None else {}
+def queue_fields(result: dict) -> dict:
+    """A step result's "queued" (its build-queue wait, D433) and "ran" (zone-tool's run, R-26), each only when the
+    result has it; a ran of 0 is kept."""
+    return {key: result[key] for key in ("queued", "ran") if result.get(key) is not None}
 
 
-SLOW_TESTS_LIMIT_S = 900        # R-26: a landing's tests may run 15 minutes, build-queue wait excluded
+SLOW_TESTS_LIMIT_S = 900        # R-26: a landing's tests may run 15 minutes, waits excluded
 
 
 def step_run_seconds(row: dict) -> float:
-    """A step's run time: its seconds less its build-queue wait, never below 0 (R-26)."""
+    """A step's run time (R-26): its own run as zone-tool gave it ("ran"), else its seconds less its build-queue
+    wait, never below 0."""
+    if "ran" in row:
+        return row["ran"]
     return max(0.0, row["seconds"] - (row.get("queued") or 0))
 
 
@@ -1399,8 +1419,8 @@ def slow_followup_request(team, entry: dict) -> str:
 
 def slow_tests_note(head: str, stage_label: str, flag: dict, followup: str) -> str:
     """The orchestrator's NOTE that a landing's tests ran over the limit (R-26)."""
-    return (f"SLOW TESTS {head}: {stage_label} tests ran {flag['total_s'] / 60:.1f} min of run time (build-queue "
-            f"wait excluded; R-26 limit 15); slowest: {slowest_steps(flag['steps'])}; {followup}; a flag, not a hold.")
+    return (f"SLOW TESTS {head}: {stage_label} tests ran {flag['total_s'] / 60:.1f} min of run time (waits "
+            f"excluded; R-26 limit 15); slowest: {slowest_steps(flag['steps'])}; {followup}; a flag, not a hold.")
 
 
 def report_slow_tests(team, flag: dict | None, head: str, stage_label: str, source: dict) -> None:
@@ -1814,7 +1834,7 @@ def cmd_land(team, a):
     Merge integration once, check the combined set and queue its own tips.
 
     A pending build-queue restart delays admission. All-docs sets skip tests but still check duplicate rulings.
-    Test steps that ran over the limit in total (build-queue wait excluded) are flagged on each record and reported
+    Test steps that ran over the limit in total (waits excluded) are flagged on each record and reported
     as a follow-up; the land is queued all the same (R-26).
     The first branch keeps only its own work and integration, not the other members' commits.
     SIGTERM or SIGHUP ends it as an exit (status 143 or 129), so the set's first tree goes back to its branch and
@@ -2109,7 +2129,7 @@ QUEUED = re.compile(r"^zone-tool: queued (\d+) s, ran \d+ s \(job [^)\n]+\)\nzon
 
 def queued_seconds(text: str) -> int | None:
     """How long a step's zone-tool jobs waited in the build queue, summed, from the line each prints just before its
-    summary; None when the step ran no queue job. A step's recorded seconds are this wait plus the run (#4212)."""
+    summary; None when the step ran no queue job. A step's recorded seconds include this wait (#4212)."""
     waits = QUEUED.findall(text)
     return sum(int(wait) for wait in waits) if waits else None
 
@@ -2157,6 +2177,8 @@ def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, 
         result = {"name": name, "outcome": outcome, "seconds": seconds, "tail": text.splitlines()[-30:]}
         if (waited := queued_seconds(text)) is not None:
             result["queued"] = waited
+        if (ran := codeteam_ran.ran_seconds(text)) is not None:
+            result["ran"] = ran
         if kind := stopped_by(outcome, text):
             result["stopped_by"] = kind
         return result | {"text": text} if keep_text else result
@@ -2472,19 +2494,27 @@ def landed_refs(team: Team, cwd) -> list[str]:
 def own_base(team: Team, tree, tip: str = "HEAD") -> str:
     """The newest commit the tree shares with landed work: everything after it is the work order's own. A tree cut
     before a team's move holds the old integration (now landing or its archive), and a fix tree may have merged
-    landing (Orc #3812): both are measured from what they hold, never from today's integration."""
+    landing (Orc #3812): both are measured from what they hold, never from today's integration. When the tree meets
+    landed work at incomparable bases (a criss-cross: it merged work that landing then merged with integration), it
+    returns a commit merging those bases, which the tree does not hold, and records it in MERGED_BASES so
+    changed_files diffs it two-dot (D473). Bases that conflict cannot be merged; then it returns the loop's
+    answer: a base is kept only when the one held is its ancestor, so of incomparable bases the first found."""
     best = None
     try:
-        for ref in landed_refs(team, tree):
+        refs = landed_refs(team, tree)
+        for ref in refs:
             found = git(tree, "merge-base", tip, ref, check=False)
             commit = (getattr(found, "stdout", "") or "").strip()
             if found.returncode or not commit:
                 continue
             if best is None or git(tree, "merge-base", "--is-ancestor", best, commit, check=False).returncode == 0:
                 best = commit
-    except OSError:                     # no tree to read: measure from integration, as before this fix
+        merged = merged_base(lambda *a, env=None: git(tree, *a, check=False, env=env), tip, refs)
+        if merged:
+            MERGED_BASES.add(merged)
+    except OSError:                     # no tree to read: measure from integration
         return team.integration
-    return best or team.integration
+    return merged or best or team.integration
 
 
 def review_range(team: Team, tip: str, seen: list[str]) -> list[str]:
@@ -2973,6 +3003,15 @@ def cmd_findings(team, a):
 
 
 def cmd_finding_drop(team, a):
+    if re.fullmatch(r"slow#\d+", a.id):
+        # R-26: a slow-tests follow-up judged not real is dropped like a finding, in slow-tests.json (D476).
+        with FindingsLock(team):
+            items = drop_slow(load_slow_tests(team), a.id, a.reason, os.environ.get("CODETEAM_SESSION", "?"), now())
+            if items is None:
+                die(f"no open slow-tests follow-up {a.id} ({slow_tests_path(team)})")
+            save_record(slow_tests_path(team), items)
+        print(f"{a.id}: dropped")
+        return
     find_finding(team, a.id) or die(f"no finding {a.id}")
     update_finding(team, a.id, state="dropped", reason=a.reason, closed=now(),
                    dropped_by=os.environ.get("CODETEAM_SESSION", "?"))
@@ -4108,7 +4147,7 @@ def integration_result(row: dict, results: list[dict], when: str) -> dict:
     """One recheck's record; a step that did not pass keeps its last lines, its log and its failing tests."""
     return {"time": when, "M": row["M"], "wo": row["wo"], "overlapping": row["overlapping"], "zones": row["zones"],
             "tests": [{"name": result["name"], "result": result["outcome"].lower(),
-                       "seconds": round(result["seconds"], 1)} | queued_field(result)
+                       "seconds": round(result["seconds"], 1)} | queue_fields(result)
                       | ({key: result[key] for key in ("failing", "log", "tail") if result.get(key)}
                          if result["outcome"] != "PASS" else {}) for result in results]}
 
@@ -4252,7 +4291,7 @@ def recheck_one(team: Team, row: dict) -> dict:
     A recheck whose checkout fails stays pending and is tried again; its first failure is recorded and told once
     (codeteam-jj #4022, D371: a recheck that ran nothing is not done). Move rechecks also stay pending on findings
     errors, so Stage 6 cannot bypass the move's outcome; ordinary rechecks complete on those.
-    Test steps that ran over the limit in total (build-queue wait excluded) are flagged on the result and reported
+    Test steps that ran over the limit in total (waits excluded) are flagged on the result and reported
     as a follow-up, pass or fail; the recheck goes on as before (R-26).
     """
     try:
@@ -5549,9 +5588,12 @@ def drive_buildq_restart(team: Team) -> None:
 def restart_targets(files: Iterable[str]) -> dict[str, bool]:
     files = set(files)
     # bin/codeteam binds bin/land_v55/session/ at import, and the v2 loops load bin/codeteam.
-    return {"loops": bool(files & {"bin/codeteam", "share/codeteam_launchd.py"}) or
+    return {"loops": bool(files & {"bin/codeteam", "share/codeteam_launchd.py",
+                                   "share/codeteam_detached_wo_branches.py"}) or
                      any(path.startswith(("v2/codeteam2/", "v2/bin/", "bin/land_v55/session/")) for path in files),
-            "runners": bool(files & {"bin/codeteam-land", "share/codeteam_launchd.py"}) or
+            "runners": bool(files & {"bin/codeteam-land", "share/codeteam_launchd.py", "share/codeteam_merged_base.py",
+                                       "share/codeteam_diff_plus_lines.py", "share/codeteam_ran.py",
+                                       "share/codeteam_slow_drop.py"}) or
                        any(path.startswith("bin/land_v55/") for path in files),
             "buildq": bool(files & {"bin/codeteam-buildq", "share/codeteam_hang.py"})}
 
