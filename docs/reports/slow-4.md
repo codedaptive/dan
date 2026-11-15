@@ -2,7 +2,7 @@
 
 Orc-Codeteam-jj, 2026-11-14 19:1x. Follow-up slow#4 (codeteam #2658), opened for zone orc on the set
 agent-a042e8ac351386f67 (zit-none-passes) + agent-a1b0249becfc06293 (zit-runs-zits) + zit-widen-calls, Stage 2 at
-commit 367b5b3. That commit is on main 5390414. R-26's limit is 15 min; the run took 1095 s, so it was 195 s over.
+commit 367b5b3, which is built on main 5390414. R-26's limit is 15 min; the run took 1095 s, so it was 195 s over.
 This report changes no rule. The designer reviews it. It follows docs/reports/slow-3.md (slow#3), which is on
 landing and not yet on main, and the causes are the same.
 
@@ -33,8 +33,10 @@ tests/integration file, land-v55-landing.py: the expected jj calls of one test.
 3. **zone ran twice (129 + 124 s):** its unit step and its integration run. Its integration run repeats its ZUTs.
 4. **cli (206 s) and v2 (61 s) ran their whole suites** because the set reaches them, though it changes neither.
 
-Items 1-4 are items 1-4 of `design/Orc-Codeteam-jj/ledger/reports/test-kinds-nesting-2377.md`: the landing tool
-runs whole suites where rule 11 (R-37) runs only the kind each step is for. That tool is production's, and the items
+These are rows of the Stage 2 table in `design/Orc-Codeteam-jj/ledger/reports/test-kinds-nesting-2377.md`. Item 1
+here is its row 4 (repo integration step), item 2 its row 2 (repo unit step), item 3 its rows 1 and 3(a) (unit step;
+an integration batch that repeats the zone's ZUTs), and item 4 its row 3(b) (dependent zones' own suites). The landing
+tool runs whole suites where rule 11 (R-37) runs only the kind each step is for. That tool is production's, and the items
 went to the creator with #2377.
 
 ## What follows
