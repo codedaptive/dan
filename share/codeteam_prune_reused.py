@@ -15,7 +15,7 @@ from pathlib import Path
 from codeteam_stale_copies import stale_copies
 from codeteam_stale_target import _newest_write
 
-# A day: a copy or incremental folder untouched (written or read) that long belongs to no build still in use.
+# A day: a copy neither written nor read, or an incremental folder not written, that long belongs to no build in use.
 CUTOFF_S = 86400
 OUTPUTS = ("target", "cargo-target")
 
