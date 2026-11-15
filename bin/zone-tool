@@ -940,6 +940,18 @@ def _is_py_test(name):
 # FAIL; #4074: the exception for conftest.py and __init__.py).
 REPO_TEST_FOLDERS = {"tests/unit": "unit", "tests/integration": "integration", "tests/validation": "validation"}
 REPO_TEST_NOT_SCRIPTS = ("conftest.py", "__init__.py")
+# The kind folders a path's own tests folder may hold, each run as a repo test folder of that group (D501; Bob's
+# V55-23 moves the landing tool's land-*.py scripts to the zone lane's zone/tests/integration, Orc-Codeteam-jj #4420).
+KIND_FOLDERS = ("unit", "integration", "validation")
+
+
+def _kind_folder_group(norm_dir):
+    """The group whose scripts a folder (repo-relative, normalized) holds: a repo test folder's (REPO_TEST_FOLDERS), or
+    <kind> for a folder <...>/tests/<kind> (KIND_FOLDERS); None for any other folder."""
+    if norm_dir in REPO_TEST_FOLDERS:
+        return REPO_TEST_FOLDERS[norm_dir]
+    parent, kind = os.path.split(norm_dir)
+    return kind if kind in KIND_FOLDERS and os.path.basename(parent) == "tests" else None
 
 
 def _repo_script_kind(name):
@@ -971,6 +983,8 @@ def _test_one_plan(path, rel, owned, group="unit", kinds=False):
     given directly as DIR, any .py or .sh file runs. A repo test folder (REPO_TEST_FOLDERS), or a
     folder holding one, also runs each script directly inside it as Stage 2 does, but only in that
     folder's group; an owned script outside its group is skipped too, while one given as DIR runs.
+    The kind folders of the path's own tests folder (<path>/tests/unit, /integration, /validation;
+    KIND_FOLDERS, D501), and the path itself when it is one, count as repo test folders of that kind.
     A file named run.sh is never run: by convention it is a manual runner for the folder's other
     tests (codeteam's tests/run.sh is slow and makes worktrees)."""
     runs, skipped, shells = [], [], []
@@ -992,8 +1006,13 @@ def _test_one_plan(path, rel, owned, group="unit", kinds=False):
             for sh in sorted(shdir.glob("*.sh")):
                 if sh.is_file():
                     shells.append((str(Path(rel) / sh.relative_to(path)), sh))
-        for folder, folder_group in REPO_TEST_FOLDERS.items():
-            if folder != norm and not folder.startswith(norm + "/"):
+        # The repo test folders at or below the path, then the kind folders of the path's own tests folder (the path
+        # itself when it is named tests) and the path itself when it is one; each folder once.
+        own_tests = norm if path.name == "tests" else os.path.join(norm, "tests")
+        candidates = [*REPO_TEST_FOLDERS, *(os.path.join(own_tests, k) for k in KIND_FOLDERS), norm]
+        for folder in dict.fromkeys(os.path.normpath(c) for c in candidates):
+            folder_group = _kind_folder_group(folder)
+            if not folder_group or (folder != norm and not folder.startswith(norm + "/")):
                 continue
             inside = path / os.path.relpath(folder, norm)
             if not inside.is_dir():
@@ -1003,7 +1022,7 @@ def _test_one_plan(path, rel, owned, group="unit", kinds=False):
                 if kind:
                     script(str(Path(rel) / f.relative_to(path)), kind, folder_group, gate=True)
     elif path.is_file():
-        folder_group = REPO_TEST_FOLDERS.get(os.path.dirname(norm))
+        folder_group = _kind_folder_group(os.path.dirname(norm))
         kind = _repo_script_kind(path.name) if folder_group else None
         if kind:
             script(rel, kind, folder_group, gate=owned)
@@ -1030,7 +1049,8 @@ def cmd_test_one(args):
     pytest's exit 5, no tests collected, is not a failure), then each *.sh, sorted, in the
     folder itself when it is named tests, else in <folder>/tests/, each as `bash <file>`.
     tests/unit, tests/integration and tests/validation (REPO_TEST_FOLDERS), as a folder or inside
-    one, also run each script directly in them as the landing tool does: a .py that is not a pytest
+    one, and the same kind folders in the folder's own tests folder (zone/tests/integration for
+    DIR=zone; D501), also run each script directly in them as the landing tool does: a .py that is not a pytest
     file by name as `python3 <file>`, a .sh under bash; each folder's only when the group
     (test_group) is its own, with one "skipped" line per folder left out.
     A .py file given as DIR runs under pytest, a .sh file under bash (with kinds by name, below, only

@@ -148,6 +148,7 @@ CLAUDE_BIN = (os.environ.get("CODETEAM_CLAUDE_BIN")
 # on codeteam's own tmux server, so the user's own tmux sessions are never touched.
 TMUX = shutil.which("tmux") or "/opt/homebrew/bin/tmux"
 TMUX_SOCKET = os.environ.get("CODETEAM_TMUX_SOCKET", "codeteam-ui")
+TMUX_START_WAIT_S = 60   # how long tmux_add waits for a server Terminal starts (D505: 10 s missed at load 54.6)
 CLAUDE_ENTRIES = ("agents", "skills", "rules", "hooks", "commands", "settings.json")
 MESSAGE_TYPES = ("REQUEST", "ANSWER", "NOTE", "STATUS", "BUG", "PUSHED", "DONE", "RULING", "READY")
 
@@ -2235,8 +2236,10 @@ def tmux_attached(session) -> bool:
 def tmux_add(session, tab, script):
     """Run the launch script as a tab named `tab` in tmux session `session`."""
     cmd = f"/bin/bash -l '{script}'"
+    detached = True
     if tmux("has-session", "-t", f"={session}").returncode == 0:
         r = tmux("new-window", "-d", "-t", f"={session}:", "-n", tab, cmd)
+        detached = False
     elif (tmux("list-sessions").returncode != 0 and sys.platform == "darwin"
           and not os.environ.get("CODETEAM_NO_TERMINAL")):
         # macOS runs a process started from a background context (cron, an
@@ -2247,15 +2250,22 @@ def tmux_add(session, tab, script):
         args = " ".join(shlex.quote(x) for x in
                         [TMUX, "-L", TMUX_SOCKET, "new-session", "-d", "-s", session, "-n", tab,
                          "-x", "220", "-y", "60", cmd])
-        osa(f'tell application "{TERMINAL_APP}" to do script "{args.replace(chr(34), chr(92) + chr(34))}; exit"')
-        for _ in range(40):
-            if tmux("has-session", "-t", f"={session}").returncode == 0:
-                break
-            time.sleep(0.25)
-        r = tmux("has-session", "-t", f"={session}")
-        if r.returncode == 0:
+        if osa(f'tell application "{TERMINAL_APP}" to do script "{args.replace(chr(34), chr(92) + chr(34))}; exit"'):
+            # A loaded machine can take well over 10 s to open the window and start tmux (D505).
+            for _ in range(int(TMUX_START_WAIT_S / 0.25)):
+                if tmux("has-session", "-t", f"={session}").returncode == 0:
+                    break
+                time.sleep(0.25)
+            r = tmux("has-session", "-t", f"={session}")
+            if r.returncode:
+                sys.exit(f"tmux could not start {tab} in {session}: Terminal ran the start, but no session "
+                         f"{session} after {TMUX_START_WAIT_S} s ({r.stderr.strip()})")
             tmux_setup()
-    else:
+            detached = False
+        else:
+            warn(f"Terminal could not be scripted to start tmux for {session}; starting it detached, "
+                 "at a background process's priority")
+    if detached:
         r = tmux("new-session", "-d", "-s", session, "-n", tab, "-x", "220", "-y", "60", cmd)
         if r.returncode == 0:
             tmux_setup()
