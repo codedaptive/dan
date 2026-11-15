@@ -1,5 +1,7 @@
 #!/opt/homebrew/bin/python3 -u
-"""Stage 7 restart contracts with scratch manifests and fake processes."""
+"""Stage 7 restart contracts with scratch manifests and fake processes, including the run-time parser: the unit tests
+(ZUT, rule 11). The tests through stage7's real landing Lock, after_promote's build-queue restart lock and the runners'
+real locks are in tests/integration/land-v52-restart.py (Orc-Codeteam-jj #4332, D479)."""
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -67,6 +69,10 @@ def test_targets_v1_cli():
     targets("bin/codeteam", {"loops": True, "runners": False, "buildq": False})
 
 
+def test_targets_detached_wo_branches():
+    targets("share/codeteam_detached_wo_branches.py", {"loops": True, "runners": False, "buildq": False})
+
+
 def test_targets_v2_tests():
     targets("v2/tests/x.py", {"loops": False, "runners": False, "buildq": False})
 
@@ -77,6 +83,10 @@ def test_targets_decisions():
 
 def test_targets_landing_program():
     targets("bin/codeteam-land", {"loops": False, "runners": True, "buildq": False})
+
+
+def test_targets_ran_parser():
+    targets("share/codeteam_ran.py", {"loops": False, "runners": True, "buildq": False})
 
 
 def test_targets_build_queue():
@@ -116,41 +126,6 @@ def test_other_checkout_is_not_own():
         team = team_at(Path(tmp))
         with patch.object(cl, "HERE", Path(tmp) / "codeteam" / "bin"):
             assert cl.own_checkout(team) is False
-
-
-def stage7_setup(team, already=False):
-    def git(repo, *args, **kwargs):
-        if args[:2] == ("merge-base", "--is-ancestor"):
-            return SimpleNamespace(returncode=0 if args[-1] == "landing" or args[-2] == args[-1] or already else 1, stdout="", stderr="")
-        return SimpleNamespace(returncode=0, stdout="", stderr="")
-    def out(repo, *args):
-        if args[:2] == ("rev-parse", "--abbrev-ref"): return "main"
-        if args[0] == "diff": return ""
-        return TIP if already else OLD
-    return git, out
-
-
-def test_stage7_calls_after_promote_with_old_and_new():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp))
-        (team.dir / "validation-results.jsonl").write_text(json.dumps({"commit": TIP, "result": "pass", "tests": []}) + "\n")
-        git, out = stage7_setup(team)
-        with patch.object(cl, "git", side_effect=git), patch.object(cl, "out", side_effect=out), \
-                patch.object(cl, "stamp_docs", return_value=None), patch.object(cl, "own_checkout", return_value=True, create=True), \
-                patch.object(cl, "after_promote", create=True) as after, contextlib.redirect_stdout(io.StringIO()):
-            cl.stage7(team, TIP)
-        assert after.call_args_list == [((team, OLD, TIP), {})]
-
-
-def test_stage7_no_restart_when_base_did_not_move():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp))
-        (team.dir / "validation-results.jsonl").write_text(json.dumps({"commit": TIP, "result": "pass", "tests": []}) + "\n")
-        git, out = stage7_setup(team, already=True)
-        with patch.object(cl, "git", side_effect=git), patch.object(cl, "out", side_effect=out), \
-                patch.object(cl, "after_promote", create=True) as after:
-            cl.stage7(team, TIP)
-        assert after.call_count == 0
 
 
 def test_after_promote_other_checkout_does_nothing():
@@ -205,24 +180,6 @@ def test_request_runner_restarts_marks_only_runners_with_plists():
         assert not (uninstalled.dir / "restart").exists()
         assert cl.runner_restart(uninstalled, "queue-run") is False
         uninstalled.notify.assert_not_called()
-
-
-def test_after_promote_buildq_requests_restart():
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        team = team_at(root)
-        with patch.dict(os.environ, {"CODETEAM_QUEUE_DIR": str(root / "queue")}), \
-                patch.object(cl, "HERE", team.repo / "bin"), \
-                patch.object(cl, "out", return_value="share/codeteam_hang.py\n"), \
-                patch.object(cl.subprocess, "run") as run, patch.object(cl.os, "kill") as kill, \
-                patch.object(cl, "spawn") as spawn:
-            cl.after_promote(team, OLD, TIP)
-        path = root / "restart" / "buildq.json"
-        assert path.exists(), "build queue restart marker not written"
-        data = json.loads(path.read_text())
-        assert data["tip"] == TIP and data["files"] == ["share/codeteam_hang.py"] and data["waited"] == []
-        assert not any("restart it by hand" in str(c) for c in team.notify.call_args_list)
-        assert not run.called and not kill.called and not spawn.called
 
 
 def test_after_promote_restarts_only_running_loop_and_posts():
@@ -519,44 +476,10 @@ def runner_no_marker_case(command):
         assert not team.notify.called
 
 
-class StopLoop(Exception):
-    pass
-
-
-def runner_waited_case(command, requested_ts, expected):
-    with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp))
-        entry = team.dir / "queue" / "feature.json"
-        entry.write_text(json.dumps({"wo": "feature", "wos": ["feature"], "tip": TIP, "base": OLD, "zones": [], "review": "land"}))
-        def job(*args):
-            marker(team, command, requested_ts)
-            if command == "validate-run":
-                return {"commit": TIP, "result": "fail", "tests": []}
-            if command == "recheck-run":
-                return {"tests": []}            # recheck_one's result; run_recheck_tick reads its checkout (D371)
-            return True
-        # A second halted check is a bounded escape on the pre-change runner.
-        with patch.object(cl, "halted", side_effect=[False, StopLoop()]), \
-                patch.object(cl.time, "time", return_value=100), patch.object(cl.time, "sleep"), \
-                patch.object(cl, "queue_maintenance", return_value=(0, 0)), patch.object(cl, "prune_queue"), \
-                patch.object(cl, "land_entry", side_effect=job), \
-                patch.object(cl, "read_recheck", return_value=[{"wo": "feature", "M": TIP}]), \
-                patch.object(cl, "pending_recheck", return_value=0), patch.object(cl, "recheck_one", side_effect=job), \
-                patch.object(cl, "stage6_target", return_value=TIP), patch.object(cl, "alpha_cfg", return_value={"local": True}), \
-                patch.object(cl, "validate_due", return_value=True), patch.object(cl, "validate_one", side_effect=job):
-            with contextlib.redirect_stdout(io.StringIO()) as log:
-                try:
-                    getattr(cl, RUNNERS[command][0])(team, SimpleNamespace(once=False))
-                except StopLoop:
-                    pass
-        restarts = [line for line in log.getvalue().splitlines() if "restarting com.bob.codeteam-" in line]
-        assert len(restarts) == 1, f"{command} did not log its restart after the job: {log.getvalue()}"
-        assert expected in restarts[0], restarts
-        team.notify.assert_not_called()
-        assert not (team.dir / "restart" / f"{command}.json").exists()
-
-
-for command in RUNNERS:
+# The queue-run cases only: advance_queue and queue_maintenance are faked, so they take no real lock. The
+# recheck-run and validate-run cases take their runner's real flock, and every waited case the real Lock (queue-run,
+# through advance_queue) or the runner's flock: tests/integration/land-v52-restart.py installs those.
+for command in ("queue-run",):
     name = command.replace("-", "_")
     for halted in (False, True):
         def marker_test(command=command, halted=halted):
@@ -567,13 +490,6 @@ for command in RUNNERS:
         runner_no_marker_case(command)
     no_marker_test.__name__ = f"test_{name}_without_marker_continues"
     globals()[no_marker_test.__name__] = no_marker_test
-    waited = {"queue-run": "Stage 4 landing of feature", "recheck-run": "Stage 5 recheck of feature at M 0123456789",
-              "validate-run": "Stage 6 validation at 0123456789"}[command]
-    for requested_ts, expected, suffix in ((101, waited, "waited"), (99, "it had no job running", "not_waited")):
-        def waited_test(command=command, requested_ts=requested_ts, expected=expected):
-            runner_waited_case(command, requested_ts, expected)
-        waited_test.__name__ = f"test_{name}_{suffix}"
-        globals()[waited_test.__name__] = waited_test
 
 
 failed = 0

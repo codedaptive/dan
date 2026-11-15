@@ -2152,6 +2152,26 @@ class PatrolTests(unittest.TestCase):
             self.assertEqual(patrol.record(p, ["x: DEAD LEAD on r1", "y: SERIAL"], 2), ["y: SERIAL"])
             self.assertEqual(patrol.latest(p), (2, ["x: DEAD LEAD on r1", "y: SERIAL"]))
 
+    def test_a_parked_flag_names_the_wait_form_the_team_reads(self):
+        """lane_work skips a waiting row by its stage words only on a landing team, and elsewhere by an awaited feature
+        the stage names, so the parked flag gives the form that works on this team (Orc-Tessera #4346, D482)."""
+        from unittest import mock
+        from codeteam2 import patrol
+        from codeteam2.team import v1
+        with tempfile.TemporaryDirectory() as d:
+            def parked(land):
+                t = SimpleNamespace(root=Path(d), m={"land": {"enabled": True}} if land else {})
+                team = SimpleNamespace(t=t, team_json=lambda: {"lanes": {"alpha": {}}}, manifest="/m.toml")
+                store = SimpleNamespace(pending=lambda held: [])
+                with mock.patch.object(v1, "lane_work", return_value=([["r", "x", "-"]], [], [], 2, [])), \
+                        mock.patch.object(v1, "branch_leftovers", return_value=([], [], [], 0, 0, 0)):
+                    return [f for f in patrol.findings(team, {}, {}, store, now=1000.0) if "past queued" in f]
+            lands, does_not = parked(True), parked(False)
+        self.assertEqual((len(lands), len(does_not)), (1, 1))
+        self.assertIn('stage it "waits for <what>"', lands[0])
+        self.assertIn('await its feature and stage it "waiting <feature>"', does_not[0])
+        self.assertIn("a running lead's row names its tree", does_not[0])
+
 
 class PluginTests(unittest.TestCase):
     """The herdr plugin layer: it acts only in a herdr session its teams use, and finds the team."""
@@ -2395,13 +2415,15 @@ class LaunchParityTests(unittest.TestCase):
         self.assertEqual(v2_settings["promptCacheTtl"], v1_settings["promptCacheTtl"])
         self.assertEqual(v2_settings["autoMode"], v1_settings["autoMode"])
 
-    def launch_exports(self, d, key, kind):
-        """The `export NAME=value` lines of the launch script v2 writes for one session."""
+    def launch_exports(self, d, key, kind, land=False):
+        """The `export NAME=value` lines of the launch script v2 writes for one session (land: the team lands with
+        codeteam-land, so a lane has a zone folder and no standing worktree)."""
         import shlex
         from unittest.mock import patch
         from codeteam2.team import Session, v1
         t = self.stub(d)
         t.lab, t.isolate, t.repo_name, t.target = False, False, "repo", "main"
+        t.m = {"land": {"enabled": True}} if land else {}
         team = object.__new__(Team)
         team.t, team.cfg, team.product, team.retry_watchdog = t, {"mcp": False}, "smoke", False
         team.dir = Path(d) / "v2"
@@ -2434,6 +2456,18 @@ class LaunchParityTests(unittest.TestCase):
         self.assertEqual(lane.get("MAKEFILES"), zone_mk)
         self.assertIn("CODETEAM_SWT", lane)
         self.assertEqual(lane.get("CODETEAM_ZONE"), "pkg/alpha")
+
+    def test_a_lane_names_the_ledger_folder_the_patrol_reads(self):
+        """zone-tool ledger writes in CODETEAM_LEDGER_ROOT whatever its cwd, so the launch script names the folder
+        lane_ledger_dir gives the patrol: the lane folder on a team that lands, else the lane worktree (Orc-Tessera
+        #4340, D481: rows written from a lane's ledger/ folder never reached the patrol). An orchestrator gets none."""
+        with tempfile.TemporaryDirectory() as d:
+            orc = self.launch_exports(d, "orc", "staff")
+            standing = self.launch_exports(d, "alpha", "lane")
+            lands = self.launch_exports(d, "alpha", "lane", land=True)
+        self.assertNotIn("CODETEAM_LEDGER_ROOT", orc)
+        self.assertEqual(standing.get("CODETEAM_LEDGER_ROOT"), standing.get("CODETEAM_SWT"))
+        self.assertEqual(lands.get("CODETEAM_LEDGER_ROOT"), str(Path(d)))
 
 
 class RoleRewriteTests(unittest.TestCase):

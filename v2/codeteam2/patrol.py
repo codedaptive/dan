@@ -234,7 +234,12 @@ def findings(team, status, st, store, now=None):
         if awake and len(queued) >= 2 and len(active) <= 1 and quiet < idle_min:
             flags.append(f"{n}: SERIAL, {len(active)} lead running and {len(queued)} queued ({', '.join(queued[:4])})")
         if parked:
-            flags.append(f"{n}: {parked} ledger row(s) past queued with no live lead for a day or more; close or requeue them")
+            # The patrol skips a waiting row by the stage words only on a landing team; elsewhere by an awaited
+            # feature the stage names (lane_work).
+            hint = ('stage it "waits for <what>"' if v1.landing(t)
+                    else 'await its feature and stage it "waiting <feature>"')
+            flags.append(f"{n}: {parked} ledger row(s) past queued with no live lead for a day or more; close or "
+                         f"requeue them (a row that waits on purpose: {hint}; a running lead's row names its tree)")
         if not awake and queued and not pending.get(n):
             flags.append(f"{n}: ASLEEP WITH WORK, {len(queued)} queued and no mail to wake it")
     try:

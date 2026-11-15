@@ -1,7 +1,12 @@
-"""D466: landing labs describe their one-branch workflow; other teams keep theirs."""
+"""D466: landing labs describe their one-branch workflow; other teams keep theirs.
+
+Integration (D478, Orc-Codeteam-jj #4328): every case renders the real roles/*.md templates through bin/codeteam's
+common_values and render_roles, with no fakes, so a template edit and a code edit can break it together. Moved
+from tests/runtime. Skipped unless CODETEAM_TEST_GROUP=integration."""
 
 import importlib.machinery
 import importlib.util
+import os
 import re
 import sys
 from pathlib import Path
@@ -9,6 +14,8 @@ from types import SimpleNamespace
 
 import pytest
 
+pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+                                reason="integration group only (D478); run with CODETEAM_TEST_GROUP=integration")
 
 ROOT = Path(__file__).resolve().parents[2]
 
