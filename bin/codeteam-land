@@ -1809,8 +1809,8 @@ def check_combined_members(team: Team, members: list[tuple[dict, str | None]], b
 
 
 def cmd_land(team, a):
-    """Stage 2: a lone work order's units in its own tree; for a set, every member's units once on the merged tips.
-    With CODETEAM_KINDS_BY_NAME on, no unit test runs: each member needs the lead's clean unit record (D495).
+    """Stage 2, with CODETEAM_KINDS_BY_NAME off: a lone work order's units in its own tree; for a set, every member's
+    units once on the merged tips. On, no unit test runs: each member needs the lead's clean unit record (D495).
     Merge integration once, check the combined set and queue its own tips.
 
     A pending build-queue restart delays admission. All-docs sets skip tests but still check duplicate rulings.
