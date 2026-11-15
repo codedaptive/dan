@@ -3,7 +3,7 @@ import re
 
 import pytest
 
-from test_deck_web_page import Elements, WEB, call_js, classes, integration_only, needs_node
+from test_deck_web_page import BASE_UI, Elements, WEB, call_js, classes, integration_only, needs_node, snapshot
 
 
 def css_rules(text):
@@ -123,3 +123,140 @@ def test_all_agents_rows_end_with_owner_after_tags():
         assert "owner" in classes(cells[-1])
         assert cells[-1]["text"] == owner
         assert "tags" in classes(cells[-2]), row["markup"]
+
+
+def test_split_display_is_grid():
+    assert css_property("panels.css", ".split", "display") == "grid"
+
+
+def test_split_last_track_is_shrinkable():
+    tracks = css_property("panels.css", ".split", "grid-template-columns")
+    assert re.sub(r"\s+", "", tracks or "").endswith("minmax(0,1fr)")
+
+
+@pytest.mark.parametrize(("selector", "track"), [(".focus .split", "410px"), (".builds .split", "390px")])
+def test_panel_split_left_track(selector, track):
+    tracks = css_property("panels.css", selector, "grid-template-columns")
+    assert re.match(rf"^\s*{track}(?:\s|$)", tracks or "")
+
+
+def test_focus_split_detail_has_no_left_padding():
+    assert css_property("panels.css", ".focus .split-r .detail", "padding-left") in ("0", "0px")
+
+
+BUILDS_SNAPSHOT = {
+    "queue": {
+        "runner": {"state": "live", "used": 2, "budget": 4, "swap": 0.25},
+        "classes": [{
+            "class": "dev", "ceiling": 4,
+            "running": [
+                {"team": "alpha", "session": "short", "running_s": 30},
+                {"team": "alpha", "session": "long", "running_s": 90},
+            ],
+            "queued": [
+                {"position": 1, "team": "alpha", "session": "one"},
+                {"position": 2, "team": "alpha", "session": "two"},
+                {"position": 3, "team": "alpha", "session": "three"},
+                {"position": 4, "team": "alpha", "session": "four"},
+            ],
+            "waits": {"n": 2, "window_h": 24, "median_s": 60, "max_s": 120},
+        }],
+    },
+    "warms": [{"state": "held", "elapsed_s": 60, "worktree": "wt"}],
+}
+
+
+def split_parts(markup):
+    elements = Elements(markup).found
+    splits = [el for el in elements if "split" in classes(el)]
+    assert len(splits) == 1
+    split = splits[0]
+    parts = {name: [el for el in elements if name in classes(el)
+                    and split["start"] < el["start"] < split["start"] + len(split["markup"])]
+             for name in ("split-l", "split-r")}
+    assert all(len(part) == 1 for part in parts.values())
+    return split, parts["split-l"][0], parts["split-r"][0]
+
+
+@integration_only
+@needs_node
+def test_wide_builds_places_queued_jobs_in_right_column():
+    _, left, right = split_parts(call_js("builds.js", "builds", BUILDS_SNAPSHOT, False, 1000))
+    left_rows = [el for el in Elements(left["markup"]).found if "row" in classes(el)]
+    right_rows = [el for el in Elements(right["markup"]).found if "row" in classes(el)]
+    assert not [row for row in left_rows if row["text"].startswith("#")]
+    assert [row["text"].split()[0] for row in right_rows if row["text"].startswith("#")] == ["#1", "#2", "#3", "#4"]
+    assert len(right_rows) == 4
+
+
+@integration_only
+@needs_node
+def test_wide_builds_places_running_and_summary_rows_in_left_column():
+    _, left, right = split_parts(call_js("builds.js", "builds", BUILDS_SNAPSHOT, False, 1000))
+    left_rows = [el["text"] for el in Elements(left["markup"]).found if "row" in classes(el)]
+    right_rows = [el["text"] for el in Elements(right["markup"]).found if "row" in classes(el)]
+    running = [text for text in left_rows if text.startswith("●")]
+    assert len(running) == 2
+    assert "long" in running[0] and "short" in running[1]
+    assert any("2 running" in text and "4 queued" in text for text in left_rows)
+    assert any("budget" in text for text in left_rows)
+    assert any("waits 24h" in text for text in left_rows)
+    assert any("warm held" in text for text in left_rows)
+    assert not any(text.startswith("●") or "budget" in text or "waits 24h" in text for text in right_rows)
+
+
+@integration_only
+@needs_node
+def test_wide_builds_data_rows_is_taller_column():
+    split, _, _ = split_parts(call_js("builds.js", "builds", BUILDS_SNAPSHOT, False, 1000))
+    # Left: strip, counts, budget, chips, two running, waits, warm. Right: four queued.
+    assert split["attrs"].get("data-rows") == "8"
+
+
+@integration_only
+@needs_node
+@pytest.mark.parametrize("width", [500, 819])
+def test_narrow_builds_matches_omitted_width(width):
+    omitted = call_js("builds.js", "builds", BUILDS_SNAPSHOT, False)
+    narrow = call_js("builds.js", "builds", BUILDS_SNAPSHOT, False, width)
+    assert narrow == omitted
+    assert not [el for el in Elements(narrow).found if "split" in classes(el)]
+    assert not [el for el in Elements(omitted).found if "split" in classes(el)]
+
+
+@integration_only
+@needs_node
+def test_builds_is_wide_at_820():
+    split_parts(call_js("builds.js", "builds", BUILDS_SNAPSHOT, False, 820))
+
+
+@integration_only
+@needs_node
+def test_render_deck_passes_width_to_focus():
+    elements = Elements(call_js("deck.js", "renderDeck", snapshot(), {**BASE_UI, "width": 1000})).found
+    focus = next(el for el in elements if el["attrs"].get("data-panel") == "focus")
+    assert len([el for el in elements if "split" in classes(el)
+                and focus["start"] < el["start"] < focus["start"] + len(focus["markup"])]) == 1
+
+
+@integration_only
+@needs_node
+def test_render_deck_passes_width_to_builds():
+    snap = {**snapshot(), "builds": BUILDS_SNAPSHOT}
+    elements = Elements(call_js("deck.js", "renderDeck", snap, {**BASE_UI, "width": 1000})).found
+    builds = next(el for el in elements if el["attrs"].get("data-panel") == "builds")
+    _, _, right = split_parts(builds["markup"])
+    rows = [el for el in Elements(right["markup"]).found if "row" in classes(el)]
+    assert [row["text"].split()[0] for row in rows if row["text"].startswith("#")] == ["#1", "#2", "#3", "#4"]
+    assert len(rows) == 4
+
+    elements = Elements(call_js("deck.js", "renderDeck", snap, BASE_UI)).found
+    builds = next(el for el in elements if el["attrs"].get("data-panel") == "builds")
+    assert not [el for el in Elements(builds["markup"]).found if "split" in classes(el)]
+
+
+@integration_only
+@needs_node
+def test_render_deck_without_width_has_no_split():
+    elements = Elements(call_js("deck.js", "renderDeck", snapshot(), BASE_UI)).found
+    assert not [el for el in elements if "split" in classes(el)]

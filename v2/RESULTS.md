@@ -790,3 +790,23 @@ outputs (`before-report.json`, `after-report.json`, screenshots at 1904x1948, 14
 
 Not shown by the headless shell: the thin palette scrollbar (it hides scrollbars). Longest agents badge: 133.4px
 ("waits on finished child"), inside the 140px tags cell.
+
+## deck-web wide panels: focus and BUILDS before and after D487 (2026-11-14)
+
+Tree: branch d487 (base d6cdaae), run by the D487 request lead on port 8777 (closed afterwards), read only. One
+headless Chromium page per size (Playwright's chrome-headless-shell); the scripts `shot.sh` and `proof.mjs` and the
+outputs (`before-report.json`, `after-report.json`, screenshots `before-` and `after-` at 1904x1948 and 1440x900) are
+in `team-codeteam/design/Orc-Codeteam/scratchpad/maint-d487/scratchpad/d487/`. The build queue was empty at both runs,
+so `proof.mjs` grafted a queue shaped like Bob's 20:24 shot (3 running, 18 queued, three waits rows) into the live
+snapshot; every other panel is the live fleet. Blank width is the box's inner width less the right edge of its
+rightmost drawn content.
+
+| Check | Before | After |
+|---|---|---|
+| Middle column width, 1904x1948 / 1440x900 | 939px / 707px | the same |
+| Focus height (1904 and 1440) | 162px | 162px |
+| Focus blank width at the right, 1904 / 1440 | 526px / 294px | 0px / 0px (4 tools and 4 messages beside) |
+| BUILDS height, 1904 | 502px (28 rows) | 332px (left 10 rows, queued list 18 rows beside) |
+| BUILDS blank width at the right, 1904 | 545px | 139px |
+| BUILDS at 1440 (707px column, under the 820px threshold) | 502px, 313px blank | unchanged, one column |
+| DISK at 1904 | 1131px, starts below BUILDS | 1131px, starts 170px higher |

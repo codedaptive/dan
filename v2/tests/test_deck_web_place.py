@@ -68,6 +68,20 @@ class PlaceTests(unittest.TestCase):
 @integration_only
 @needs_node
 class RowsOfTests(unittest.TestCase):
+    def test_split_counts_taller_column_not_both_columns(self):
+        markup = ('<section class="box"><div class="split" data-rows="8">'
+                  '<div class="split-l">' + '<div class="row">left</div>' * 8 + '</div>'
+                  '<div class="split-r">' + '<div class="row">right</div>' * 8 + '</div>'
+                  '</div></section>')
+        self.assertEqual(call_js("rowsOf.js", "rowsOf", markup), 9.5)
+
+    def test_row_outside_split_still_counts(self):
+        markup = ('<section class="box"><div class="split" data-rows="8">'
+                  '<div class="split-l">' + '<div class="row">left</div>' * 8 + '</div>'
+                  '<div class="split-r">' + '<div class="row">right</div>' * 8 + '</div>'
+                  '</div><div class="row">outside</div></section>')
+        self.assertEqual(call_js("rowsOf.js", "rowsOf", markup), 10.5)
+
     def test_empty_markup(self):
         self.assertEqual(call_js("rowsOf.js", "rowsOf", ""), 0)
 
