@@ -19,6 +19,8 @@ admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, wh
   codeteam-land MANIFEST validate-suite          run every zone's and the repo's validation tests
   codeteam-land MANIFEST promote [HASH]          run Stage 7 now; defaults to the newest passing validation commit
   codeteam-land MANIFEST alpha-bisect HASH       find and confirm a bad landing with validation probes and report it
+  codeteam-land MANIFEST host-reserve HOST MINUTES --reason WHY   no new Stage 6 run starts on HOST meanwhile (D510)
+  codeteam-land MANIFEST host-release HOST      end this team's reservation of HOST
   codeteam-land MANIFEST land-one WO             merge one checked entry now
   codeteam-land MANIFEST land-hold WO | land-next WO
   codeteam-land MANIFEST revert WO               revert a landed work order, as a landing of its own
@@ -61,6 +63,7 @@ import codeteam_launchd
 import codeteam_ran
 import codeteam_tm
 from codeteam_nested_crate import nested_crate_root
+from codeteam_host_reservation import HostReservation
 from codeteam_owning_zone import owning_zone
 from codeteam_reached_roots import doc_entries, reached_roots
 from codeteam_reaching_tests import reaching_tests
@@ -5206,6 +5209,40 @@ def run_validation_tick(team: Team, tier: dict, C: str) -> tuple[dict | None, tu
     return row, job
 
 
+_RESERVATION_SAID: set[tuple] = set()
+
+
+def host_reserved(host: str, C: str) -> dict | None:
+    """The live reservation of Stage 6's host (D510), said once per reservation and commit in the runner's log."""
+    held = HostReservation(HERE.parent / "run").held(host, time.time())
+    if held and (key := (host, held.get("by"), held.get("since"), C)) not in _RESERVATION_SAID:
+        _RESERVATION_SAID.add(key)
+        until = time.strftime("%H:%M", time.localtime(float(held["until"])))
+        print(f"Stage 6 at {C[:10]} waits: {host} is reserved by {held.get('by')} until {until} ({held.get('reason')})",
+              flush=True)
+    return held
+
+
+def cmd_host_reserve(team: Team, a) -> None:
+    """Reserve a validation host for this team's timed run (D510): no team starts a new Stage 6 run there until it
+    is released or its minutes run out (at most HostReservation's cap); a run already going finishes."""
+    try:
+        row = HostReservation(HERE.parent / "run").take(a.host, a.minutes, team.manifest.stem, a.reason, time.time())
+    except ValueError as ex:
+        die(f"host-reserve: {ex}")
+    print(f"{a.host} reserved by {row['by']} until {time.strftime('%H:%M', time.localtime(row['until']))}")
+
+
+def cmd_host_release(team: Team, a) -> None:
+    try:
+        released = HostReservation(HERE.parent / "run").release(a.host, team.manifest.stem, time.time())
+    except ValueError as ex:
+        die(f"host-release: {ex}")
+    if not released:
+        die(f"host-release: {a.host} is reserved by another team, not {team.manifest.stem}")
+    print(f"{a.host} released")
+
+
 def due_validation(team: Team) -> tuple[dict, str] | None:
     if halted(team) or runner_unmoved(team, "validate-run"):
         return None
@@ -5213,6 +5250,8 @@ def due_validation(team: Team) -> tuple[dict, str] | None:
     tier = alpha_cfg(team)
     rows = stage_rows(team, validation_rows(team), move_tip(team))
     if tier and validate_due(rows, C, time.time(), float(team.c("validate_retry_min", 60)) * 60):
+        if not tier.get("local") and host_reserved(tier["host"], C):
+            return None
         return tier, C
     return None
 
@@ -5641,7 +5680,8 @@ def restart_targets(files: Iterable[str]) -> dict[str, bool]:
                                        "share/codeteam_reached_zone_steps.py", "share/codeteam_owning_zone.py",
                                        "share/codeteam_zone_steps.py", "share/codeteam_rit_steps.py",
                                        "share/codeteam_kinds_switch.py", "share/codeteam_unit_record_refusal.py",
-                                       "share/codeteam_slow_repeat.py", "share/codeteam_loose_owned_tests.py"}),
+                                       "share/codeteam_slow_repeat.py", "share/codeteam_loose_owned_tests.py",
+                                       "share/codeteam_host_reservation.py"}),
             "buildq": bool(files & {"bin/codeteam-buildq", "share/codeteam_hang.py"})}
 
 
@@ -6412,6 +6452,9 @@ def main(argv):
     p = sp.add_parser("revert"); p.add_argument("wo")
     sp.add_parser("install-hook")
     sp.add_parser("alpha-install")
+    p = sp.add_parser("host-reserve"); p.add_argument("host"); p.add_argument("minutes", type=float)
+    p.add_argument("--reason", required=True)
+    p = sp.add_parser("host-release"); p.add_argument("host")
     p = sp.add_parser("alpha-bisect"); p.add_argument("hash")
     p = sp.add_parser("promote"); p.add_argument("hash", nargs="?")
     p = sp.add_parser("service"); p.add_argument("action", choices=("install", "remove", "status"))
@@ -6431,7 +6474,7 @@ def main(argv):
      "first-time": cmd_first_time, "layers": cmd_layers,
      "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire, "wo-hold": cmd_wo_hold,
      "revert": cmd_revert, "install-hook": cmd_install_hook, "alpha-install": cmd_alpha_install,
-     "alpha-bisect": cmd_alpha_bisect,
+     "alpha-bisect": cmd_alpha_bisect, "host-reserve": cmd_host_reserve, "host-release": cmd_host_release,
      "validate-run": cmd_validate_run, "promote": cmd_promote, "migrate": cmd_migrate, "service": cmd_service,
      "validate-suite": cmd_validate_suite, "migrate-v54": cmd_migrate_v54}[a.cmd](team, a)
 
