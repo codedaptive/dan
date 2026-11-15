@@ -4,7 +4,7 @@
 set -u
 # A session exports MAKEFILES (the live zone.mk), which make would read before the include below.
 # A caller's CLASS (a runner's own class) would pick the class checks 15 to 17 read.
-unset MAKEFILES CLASS
+unset MAKEFILES CLASS CODETEAM_KINDS_BY_NAME
 # Stage 2 (v5.2) sets GROUP and CODETEAM_TEST_GROUP: children must not inherit them or their record keys change.
 # export -n keeps the outer values available to this script without exporting them.
 export -n GROUP CODETEAM_TEST_GROUP
@@ -90,4 +90,16 @@ expect "23 the repo's own Makefile can name it, after zone.mk" \
 expect "24 zone-test gets no salt without it" eval '! has "$(args_of zone-test ZONE_TEST_KEY_VARS=MOOT_X)" "--salt"'
 expect "25 and the word as its salt with it" \
   has "$(args_of zone-test ZONE_TEST_KEY_VARS=MOOT_X MOOT_X=1)" "--salt env:MOOT_X=1 "
+expect "26 kinds on command line adds the suite salt" \
+  has "$(args_of zone-test CODETEAM_KINDS_BY_NAME=1)" "--salt env:CODETEAM_KINDS_BY_NAME=1 "
+export CODETEAM_KINDS_BY_NAME=1
+expect "27 kinds in the environment adds the suite salt" \
+  has "$(args_of zone-test)" "--salt env:CODETEAM_KINDS_BY_NAME=1 "
+expect "28 listing kinds does not duplicate the suite salt" \
+  has "$(args_of zone-test ZONE_TEST_KEY_VARS=CODETEAM_KINDS_BY_NAME)" "--salt env:CODETEAM_KINDS_BY_NAME=1 --"
+unset CODETEAM_KINDS_BY_NAME
+plain_suite=$(args_of zone-test)
+expect "29 empty kinds keeps the suite arguments" test "$plain_suite" = "$(args_of zone-test CODETEAM_KINDS_BY_NAME=)"
+expect "30 zero kinds keeps the suite arguments" test "$plain_suite" = "$(args_of zone-test CODETEAM_KINDS_BY_NAME=0)"
+expect "31 yes kinds keeps the suite arguments" test "$plain_suite" = "$(args_of zone-test CODETEAM_KINDS_BY_NAME=yes)"
 exit $fail
