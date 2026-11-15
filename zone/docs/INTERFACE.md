@@ -408,7 +408,7 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
 
 ## bin/land_v55/jj_withdraw.py: withdrawing a squash (settled S-25)
 
-- `jj_withdraw(repo, zone_folder, origin, zone, *, config, run=None, lock=None) -> Squash`: takes the zone's squash
+- `jj_withdraw(repo, zone_folder, origin, zone, *, config, run=None, lock=None, keep=None) -> Squash`: takes the zone's squash
   out of review (S-25): abandons the squash, moves the work made since it onto origin, sets the zone bookmark on that
   work or on origin when there is none, puts the folder's working copy on a new change and clears the S-2 record.
   It runs through codeteam_jj's own helpers, which codeteam-land gives it as `host.codeteam_jj`.
@@ -421,7 +421,9 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   the squash reached origin or is gone: `JjError("zone <zone> has no squash out to withdraw: <squash>")`, since
   origin is never rewritten; output that is not two fields: `JjError("cannot read the squash ID from <output,
   repr>")`); `log --no-graph -r '<squash>:: & working_copies() ~ @' -T 'working_copies.map(|w| w.name()).join("\n")
-  ++ "\n"'`, refusing with `FoldersOpen` as `rework` does; `log --no-graph -r <squash>..<zone> -T 'commit_id ++
+  ++ "\n"'`, refusing with `FoldersOpen` as `rework` does; when `keep` is given, `keep(<the squash's commit ID>)`
+  once, before any jj write (`bookmark set`, `abandon`, `new`), and an exception from it propagates with no jj write
+  and the record left; `log --no-graph -r <squash>..<zone> -T 'commit_id ++
   "\n"'`, and when that is empty (no work since the squash) `bookmark set <zone> -r <origin> --allow-backwards`,
   before the abandon, since jj deletes a bookmark on the commit it abandons and a failed abandon then leaves the
   squash out for a second `jj_withdraw` to finish; `abandon <squash>` (its children move onto its parent without its
@@ -430,6 +432,10 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   the squash is abandoned, reads as no squash out. A refusal makes no jj write. Returns `Squash` with the squash's
   change ID and commit ID as read before the abandon and `conflicted` True when any commit of the moved work
   (`<origin>..<zone>`) is conflicted, not the squash's own state.
+- codeteam-land's `squash-withdraw` passes a `keep` that writes `refs/archive/squash/<change ID>` (`git update-ref`),
+  so the squash's commit is kept before the abandon. A failed update-ref exits 1 with `squash-withdraw <zone>: could
+  not keep <commit> as <ref>: <git stderr>; nothing is withdrawn: <change ID> is still out and its review stands;
+  withdraw again`, leaving the squash out and its approval; a rerun finishes.
 
 ## share/jj-wrapper/jj: the one jj every session is to run (SPEC v5.5 §11, ruling R-28 item 4)
 

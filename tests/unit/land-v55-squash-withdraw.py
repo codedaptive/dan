@@ -62,11 +62,25 @@ def unit(monkeypatch):
     monkeypatch.setattr(cl, "waiting_landing", Mock(return_value=None), raising=False)
     monkeypatch.setattr(cl, "save_withdrawal", Mock(side_effect=lambda *args: events.append(("save", *args))), raising=False)
     monkeypatch.setattr(cl, "drop_squash_review", Mock(side_effect=lambda *args: events.append(("drop", *args))), raising=False)
-    monkeypatch.setattr(cl, "git", Mock(side_effect=lambda *args: events.append(("git", *args))))
+    git_result = SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    def git(*args, **kwargs):
+        events.append(("git", *args, kwargs))
+        return git_result
+
+    def withdraw(*args, **kwargs):
+        events.append("withdraw enter")
+        if "keep" in kwargs:
+            kwargs["keep"]("COMMIT")
+        events.append("withdraw return")
+        return fake.withdraw.return_value
+
+    fake.withdraw.side_effect = withdraw
+    monkeypatch.setattr(cl, "git", Mock(side_effect=git))
     monkeypatch.setattr(cl, "now", Mock(return_value="TIME"))
     monkeypatch.setattr(cl, "save_record", Mock())
     monkeypatch.setattr(subprocess, "run", Mock(side_effect=AssertionError("unexpected subprocess")))
-    return SimpleNamespace(fake=fake, team=team, args=args, events=events)
+    return SimpleNamespace(fake=fake, team=team, args=args, events=events, git_result=git_result)
 
 
 def run_refusal(unit, capsys, code, stderr):
@@ -136,12 +150,13 @@ def test_jj_error_refused(unit, capsys, step):
 
 
 def test_success_records_archives_and_notifies_in_order(unit, capsys):
-    cl.cmd_squash_withdraw(unit.team, unit.args)
+    assert cl.cmd_squash_withdraw(unit.team, unit.args) is None
     assert capsys.readouterr().out == "withdrew ID COMMIT; kept as refs/archive/squash/ID\n"
     assert unit.events == [
         ("require", "squash-withdraw", unit.team), "queue enter",
-        ("zit enter", Path("/repo"), "zone/app", cl.try_exclusive),
-        ("git", Path("/repo"), "update-ref", "refs/archive/squash/ID", "COMMIT"),
+        ("zit enter", Path("/repo"), "zone/app", cl.try_exclusive), "withdraw enter",
+        ("git", Path("/repo"), "update-ref", "refs/archive/squash/ID", "COMMIT", {"check": False}),
+        "withdraw return",
         ("save", unit.team, {"change_id": "ID", "commit_id": "COMMIT", "zone": "app", "reason": "reason",
                              "time": "TIME", "ref": "refs/archive/squash/ID", "approved": None}),
         ("drop", unit.team, "ID"), "zit exit", "queue exit",
@@ -156,6 +171,42 @@ def test_success_records_archives_and_notifies_in_order(unit, capsys):
     assert call.args == (Path("/repo"), Path("/folder"), "main", "zone/app")
     assert call.kwargs["config"] == Path("/config")
     assert isinstance(call.kwargs["lock"](Path("/unused")), type(nullcontext()))
+
+
+def test_withdraw_keep_git_failure_preserves_review_and_releases_locks(unit, capsys):
+    unit.git_result.returncode = 1
+    unit.git_result.stderr = "  permission denied \n"
+    run_refusal(unit, capsys, 1, "squash-withdraw app: could not keep COMMIT as refs/archive/squash/ID: permission denied; nothing is withdrawn: ID is still out and its review stands; withdraw again")
+    assert unit.events == [
+        ("require", "squash-withdraw", unit.team), "queue enter",
+        ("zit enter", Path("/repo"), "zone/app", cl.try_exclusive), "withdraw enter",
+        ("git", Path("/repo"), "update-ref", "refs/archive/squash/ID", "COMMIT", {"check": False}),
+        "zit exit", "queue exit",
+    ]
+    cl.git.assert_called_once_with(Path("/repo"), "update-ref", "refs/archive/squash/ID", "COMMIT", check=False)
+    cl.save_withdrawal.assert_not_called()
+    cl.drop_squash_review.assert_not_called()
+    unit.team.notify.assert_not_called()
+
+
+def test_withdraw_keep_retry_after_git_failure_finishes_normally(unit, capsys):
+    unit.git_result.returncode = 1
+    unit.git_result.stderr = "permission denied\n"
+    run_refusal(unit, capsys, 1, "squash-withdraw app: could not keep COMMIT as refs/archive/squash/ID: permission denied; nothing is withdrawn: ID is still out and its review stands; withdraw again")
+    unit.git_result.returncode = 0
+    unit.git_result.stderr = ""
+    assert cl.cmd_squash_withdraw(unit.team, unit.args) is None
+    captured = capsys.readouterr()
+    assert captured.out == "withdrew ID COMMIT; kept as refs/archive/squash/ID\n"
+    assert captured.err == ""
+    assert cl.git.call_count == 2
+    cl.save_withdrawal.assert_called_once_with(unit.team, {
+        "change_id": "ID", "commit_id": "COMMIT", "zone": "app", "reason": "reason",
+        "time": "TIME", "ref": "refs/archive/squash/ID", "approved": None,
+    })
+    cl.drop_squash_review.assert_called_once_with(unit.team, "ID")
+    unit.team.notify.assert_called_once_with(
+        "Kong", "NOTE", "ID (zone app) withdrawn at COMMIT: reason. Its review is closed; the zone's next squash is a new change")
 
 
 def test_approved_squash_notifies_nagatha(unit):

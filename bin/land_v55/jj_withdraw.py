@@ -6,10 +6,14 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def jj_withdraw(repo, zone_folder, origin, zone, *, config, run=None, lock=None) -> codeteam_jj.Squash:
-    """Abandon the zone's squash out, move the work made since it onto origin, set the zone bookmark on that work or
-    on origin when there is none, put the folder's @ on a new change and clear the S-2 record (settled S-25); raises
-    FoldersOpen while another folder's working copy sits on the squash or its descendants.
+def jj_withdraw(repo, zone_folder, origin, zone, *, config, run=None, lock=None, keep=None) -> codeteam_jj.Squash:
+    """Hand the squash's commit ID to `keep` (when given), then abandon the zone's squash out, move the work made since
+    it onto origin, set the zone bookmark on that work or on origin when there is none, put the folder's @ on a new
+    change and clear the S-2 record (settled S-25); raises FoldersOpen while another folder's working copy sits on the
+    squash or its descendants.
+
+    `keep` runs once, after the checks and before any jj write, so the squash's commit is kept before it is abandoned;
+    an error it raises propagates with nothing written and the S-2 record left in place.
 
     The returned Squash's `conflicted` is whether any commit of the moved work (`<origin>..<zone>`) is conflicted,
     not the squash's own state.
@@ -35,6 +39,8 @@ def jj_withdraw(repo, zone_folder, origin, zone, *, config, run=None, lock=None)
             raise host.codeteam_jj.JjError(f"cannot read the squash ID from {line!r}")
         # Abandoning the squash rebases every descendant of it, so a folder on any of them would move under its agent.
         host.codeteam_jj._refuse_open_folders(zone_folder, f"{squash_id}::", zone, config, run)
+        if keep is not None:
+            keep(fields[1])
         if not host.codeteam_jj._log(zone_folder, f"{squash_id}..{zone}", host.codeteam_jj._LIST_COMMITS, config,
                                      run).strip():
             # jj deletes a bookmark on the commit it abandons, so with no work above the squash the zone goes back to
