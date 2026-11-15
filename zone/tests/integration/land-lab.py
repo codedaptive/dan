@@ -8,7 +8,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-LAND = str(Path(__file__).resolve().parents[2] / "bin" / "codeteam-land")
+LAND = str(Path(__file__).resolve().parents[3] / "bin" / "codeteam-land")
 W = Path(tempfile.mkdtemp(prefix="land-lab-"))
 REPO, ROOT = W / "repo", W / "team"
 fails = 0

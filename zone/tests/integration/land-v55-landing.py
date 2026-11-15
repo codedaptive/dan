@@ -14,7 +14,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 SEED = tempfile.TemporaryDirectory(prefix="land-v55-landing-seed-", dir=ROOT)
 SEED_REPO = Path(SEED.name) / "repo"
 # The core-to-land_v55 command interface uses a fake jj transport, not a real jj repo.
