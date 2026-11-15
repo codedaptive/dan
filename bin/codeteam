@@ -2522,16 +2522,6 @@ def cmd_roles(t: Team, args):
     render_roles(t, load_team(t))
 
 
-def cmd_sync_lanes(t: Team, args):
-    """Make team.json's lanes follow the manifest, rendering nothing (the landing tool runs it when a promote changes
-    a manifest). A manifest whose lanes cannot be discovered fails loudly here, where sync_lanes alone would skip."""
-    try:
-        discover_lanes(t, t.base)
-    except SystemExit as ex:
-        sys.exit(f"sync-lanes: cannot read the lanes of {args.manifest}: {ex.code}")
-    sync_lanes(t, load_team(t))
-
-
 def addressed_to(line, names) -> bool:
     """True when a channel line's TO field names one of `names`.
     Line format: `date | from | TYPE to[,to...] | text`."""
@@ -5634,7 +5624,10 @@ def main():
      "integrate": cmd_integrate, "promote": cmd_promote, "discard": cmd_discard,
      "snapshot": cmd_snapshot, "drop": cmd_drop, "sleep": cmd_sleep,
      "repin": cmd_repin, "trust": cmd_trust, "watch": cmd_watch,
-     "link-guides": cmd_link_guides, "roles": cmd_roles, "sync-lanes": cmd_sync_lanes, "rotate": cmd_rotate, "unit": cmd_unit,
+     "link-guides": cmd_link_guides, "roles": cmd_roles, "rotate": cmd_rotate, "unit": cmd_unit,
+     # share/codeteam_sync_lanes.py, imported only when this command runs (as tm_exclude_team imports codeteam_tm).
+     "sync-lanes": lambda t, a: sys.path.insert(0, str(TOOL_DIR / "share")) or __import__("codeteam_sync_lanes")
+         .sync_lanes_command(t, a.manifest, discover_lanes, sync_lanes, load_team),
      "squash": cmd_squash, "backup": cmd_backup, "ready": cmd_ready, "register": cmd_register, "nudge": cmd_nudge, "await": cmd_await,
      "tick": cmd_tick, "wake": cmd_wake, "sweep": cmd_sweep, "sweep-accepted": cmd_sweep_accepted, "patrol": cmd_patrol, "compact-now": cmd_compact_now, "branch-audit": cmd_branch_audit, "sweep-branches": cmd_sweep_branches, "procreg": cmd_procreg,
      "approve": cmd_approve, "retire": cmd_retire, "accept": cmd_accept,
