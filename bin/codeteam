@@ -1706,7 +1706,11 @@ def render_roles(t, team):
 
 def cmd_init(t: Team, args):
     git(t.repo, "rev-parse", "--git-dir")
-    if head_branch(t.repo) != t.base:
+    v55 = land_v55(t)
+    if v55 and (t.repo / ".jj").is_dir():
+        if problem := jj_base_problem(t):     # a colocated jj checkout's HEAD is detached: no branch to compare
+            sys.exit(problem)
+    elif head_branch(t.repo) != t.base:
         sys.exit(f"{t.repo} must be the checkout of {t.base}; it is on "
                  f"'{head_branch(t.repo) or 'no branch'}'")
     if t.repo != t.design_wt_expected():
@@ -1744,17 +1748,18 @@ def cmd_init(t: Team, args):
     team["updated"] = datetime.now().isoformat(timespec="seconds")
     save_json(t.team_file, team)
 
-    # The branch line: base -> integration -> exchange (factory only).
+    # The branch line: base -> integration -> exchange (factory only), each with its checkout; under [land] v55 the
+    # integration and exchange branches have none (Team.assistant_cwd sends their sessions to their session folders).
     if not t.lab:
         ensure_branch(t, team, t.integration, t.base)
         ensure_branch(t, team, t.exchange, t.integration)
-        for wt, branch in ((t.int_wt(), t.integration), (t.ex_wt(), t.exchange)):
+        for wt, branch in () if v55 else ((t.int_wt(), t.integration), (t.ex_wt(), t.exchange)):
             if ensure_worktree(t, team, wt, branch=branch):
                 pin_codegraph(wt)
         backup(t, t.integration, t.exchange)
 
-    # Tiers: one checkout each; each staff session gets its records folder there.
-    for tier in t.tiers():
+    # Tiers: one checkout each (under [land] v55 only design has one); each staff session gets its records folder.
+    for tier in ["design"] if v55 else t.tiers():
         provision_claude(t, t.tier_wt(tier), t.tier_dir(tier) / "agent-memory")
     for n in t.staff():
         make_session_folders(t, n, channel=(n != "orc"))     # the orchestrator's channel is general.log
@@ -1765,11 +1770,12 @@ def cmd_init(t: Team, args):
             t.assistant_channel(n).touch()
             say_line(f"assistant {n}: external; channel {t.assistant_channel(n)}")
 
-    # workcrews/
+    # workcrews/: a lane's standing worktree, except under [land] v55 for a zone-folder lane (work order trees only).
     for n, r in team["lanes"].items():
         wt = lane_wt(t, n, r)
-        if ensure_worktree(t, team, wt, branch=lane_branch(t, n, r),
-                           start=r["ref"] if r.get("ref") else t.target, repo=lane_repo(t, r)):
+        if not (v55 and _zone_folder_lane(t, r)) and ensure_worktree(
+                t, team, wt, branch=lane_branch(t, n, r),
+                start=r["ref"] if r.get("ref") else t.target, repo=lane_repo(t, r)):
             pin_codegraph(wt)
         cwd = lane_cwd(t, n, r)
         if r.get("workdir") and not cwd.exists():
@@ -4462,8 +4468,8 @@ def land_v55(t) -> bool:
 # bin/codeteam's [land] v55 session and role-text functions (session_path_head, session_env, ensure_jj_config,
 # land_template, landing_note, landing_promotion_v55, designer_landing, patrol_preamble) and branch_leftovers'
 # parts (v55_mirror, branch_refs, local_leftovers) and cmd_teardown's warning about origin's backup copies
-# (remote_backup_warning) live in bin/land_v55/session/, one public function per file (Bob, 2026-11-11, creator #382); bound
-# here into globals.
+# (remote_backup_warning) and cmd_init's check of a jj checkout's base (jj_base_problem) live in bin/land_v55/session/,
+# one public function per file (Bob, 2026-11-11, creator #382); bound here into globals.
 _session_spec = importlib.util.spec_from_file_location("land_v55_session", TOOL_DIR / "bin" / "land_v55" / "session" / "__init__.py")
 _session = importlib.util.module_from_spec(_session_spec)
 _session_spec.loader.exec_module(_session)
