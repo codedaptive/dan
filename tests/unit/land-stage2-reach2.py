@@ -49,6 +49,21 @@ def test_test_folders_narrows_both_groups_and_adds_rust():
             assert cl.test_folders(tm, "/tree", "owner", group, ["kit/rust/src/lib.rs"]) == ["kit/rust"], group
 
 
+def test_test_folders_dependency_document_reaches_no_dependent_root():
+    """D509 (Orc-Moot #4458): kit/AGENTS.md is kit's, not app's, though app depends on kit; kit's code still is."""
+    tm = team()
+    tm.zones["owner"] = ["app"]
+    zt = SimpleNamespace(scope_dirs=lambda tree, root, depth: ["app", "kit", "scripts"])
+    packages = {"/tree/app/Package.swift", "/tree/kit/Package.swift"}
+    with patch.object(cl, "test_folder", return_value=True), patch.object(cl, "zone_tool", return_value=zt), \
+            patch.object(cl, "nested_crate_root", return_value=None), \
+            patch.object(Path, "is_file", lambda self: str(self) in packages):
+        assert cl.test_folders(tm, "/tree", "owner", "unit", ["kit/AGENTS.md"]) == []
+        assert cl.test_folders(tm, "/tree", "owner", "integration", ["kit/Sources/Kit/a.swift"]) == ["app"]
+        assert cl.test_folders(tm, "/tree", "owner", "unit", ["app/AGENTS.md", "kit/AGENTS.md"]) == ["app"]
+        assert cl.test_folders(tm, "/tree", "owner", "unit", ["scripts/README.md"]) == ["app"]
+
+
 def test_test_folders_empty_files_unchanged():
     tm = team()
     tm.zones["owner"] = ["kit", "unrelated"]
