@@ -23,8 +23,9 @@ admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, wh
   codeteam-land MANIFEST squash ZONE [--fixes ID ...] [-m MESSAGE]   [land] v55: squash the zone onto base, or
                                              fold new work into its squash still out (exit 2: conflicted; 3: folders
                                              open, join them first); -m names the first squash, or on a rework
-                                             replaces its description; --fixes: the open findings it fixes, closed
-                                             when it publishes (exit 1: not an open finding)
+                                             replaces its description; --fixes: the open findings and slow-tests
+                                             follow-ups it fixes, closed when it publishes (exit 1: not an open
+                                             finding or follow-up)
   codeteam-land MANIFEST squash-withdraw ZONE --reason TEXT   [land] v55: abandon the zone's squash out and
                                              put its work since on base (exit 2: the moved work is conflicted;
                                              3: folders open, join them first, or its ZIT lock held)
@@ -1403,15 +1404,17 @@ def slow_tests_note(head: str, stage_label: str, flag: dict, followup: str) -> s
             f"wait excluded; R-26 limit 15); slowest: {slowest_steps(flag['steps'])}; {followup}; a flag, not a hold.")
 
 
-def report_slow_tests(team, flag: dict | None, head: str, stage_label: str, source: dict) -> None:
-    """Open or find the zone's follow-up, tell the zone when it was opened and the orchestrator either way; logs any
-    error and never raises (R-26: a flag, never a hold)."""
+def report_slow_tests(team, flag: dict | None, head: str, stage_label: str, source: dict, *,
+                      request: Callable[[object, dict], str] = slow_followup_request) -> None:
+    """Open or find the zone's follow-up, tell the zone when it was opened, with request(team, entry) as the REQUEST
+    (slow_followup_request by default; a zone's ZITs pass slow_squash_request), and the orchestrator either way; logs
+    any error and never raises (R-26: a flag, never a hold)."""
     if flag is None:
         return
     try:
         entry, opened = open_slow_followup(team, flag, source, now())
         if opened:
-            team.notify(zone_session(team, entry["zone"]), "REQUEST", slow_followup_request(team, entry))
+            team.notify(zone_session(team, entry["zone"]), "REQUEST", request(team, entry))
         followup = (f"follow-up {entry['id']} opened for zone {entry['zone']}" if opened
                     else f"follow-up {entry['id']} is already open for zone {entry['zone']}")
         team.notify(team.c("orchestrator", "orc"), "NOTE", slow_tests_note(head, stage_label, flag, followup))
@@ -6333,7 +6336,7 @@ def main(argv):
     p = sp.add_parser("join"); p.add_argument("wo")
     p = sp.add_parser("zit"); p.add_argument("zone")
     p = sp.add_parser("squash"); p.add_argument("zone")
-    p.add_argument("--fixes", action="append", dest="fixes", metavar="ID", help="an open finding this squash fixes")
+    p.add_argument("--fixes", action="append", dest="fixes", metavar="ID", help="an open finding or slow-tests follow-up this squash fixes")
     p.add_argument("-m", "--message", dest="message", default=None,
                    help="names the first squash (default: squash zone/<zone>); on a rework, replaces the squash's "
                         "description (omitted: kept)")

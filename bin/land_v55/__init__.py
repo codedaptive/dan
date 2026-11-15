@@ -14,8 +14,9 @@ migration) stay git worktrees through wo_cut_git, landed by the git landing; the
 squash, squash-withdraw, show, approve, send-back, would-merge) do the request's and the zone's steps in jj, and
 land-change and land-verdict land, publish and move the zones in jj.
 
-Seat commands. The request lead joins (SPEC v5.5 §5.2-5.3); the zone coordinator runs the zone's ZITs (§6), squashes
-(§7.1) and withdraws a squash still out, with its reason (squash-withdraw); Kong reads, approves and trial-merges a
+Seat commands. The request lead joins (SPEC v5.5 §5.2-5.3); the zone coordinator runs the zone's ZITs (§6; a run
+over the slow-tests limit is flagged, never held, with a follow-up for the zone's next squash: zit_slow_tests),
+squashes (§7.1) and withdraws a squash still out, with its reason (squash-withdraw); Kong reads, approves and trial-merges a
 squash, or sends its findings back to the zone (§7.3-7.4, settled S-3). Each command writes the team's jj config first
 (S-4) and gives its path to the library's jj calls (zit_lock takes none). The library keys a zone's ZIT lock and its
 S-2 squash record by the zone string it is given, so zit, squash and squash-withdraw, which name a zone, give it as its
@@ -46,7 +47,8 @@ recorded, and every landing first checks that the guarded refs are still where t
 else is caught at the next landing and stops the queue.
 
 Review after publish (§9 step 6, R-36). A publish closes the open findings its squash named with squash --fixes
-(record_fixes keeps them in FIXES_FILE by change ID, close_fixes closes them) and asks the reviewers after publish
+and the slow-tests follow-ups it named the same way (record_fixes keeps them in FIXES_FILE by change ID,
+close_fixes closes them) and asks the reviewers after publish
 (owners) to read the change (ask_review); nothing waits for them. Under [land] v55 finding, findings, reviewed and
 layers --change name a published change by its ID or a unique prefix (published_change): change_finding files a
 finding on it and sends the fix to the zone's coordinator for the zone's next squash, change_reviewed records a
@@ -69,7 +71,8 @@ FILES = (
     "jj_config", "cmd_jj_config", "ensure_jj_repo", "lane_deps", "zone_folder_paths", "ensure_zone_folder",
     "wo_cut_folder", "refuse_request_folder", "in_sparse", "cmd_folder_remove", "uncommitted", "retire_request",
     # seat commands
-    "require_v55", "jj_failures", "existing_zone_folder", "cmd_join", "cmd_zit", "zit_passes", "remove_joined",
+    "require_v55", "jj_failures", "existing_zone_folder", "cmd_join", "cmd_zit", "zit_passes", "zit_slow_tests", "slow_squash_request",
+    "remove_joined",
     "cmd_squash", "cmd_squash_withdraw", "jj_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",
     "approved_commit", "save_approval", "cmd_show", "cmd_approve", "rerecord_approval", "cmd_send_back",
     "sent_back_commit", "sent_back_open", "cmd_would_merge",

@@ -16,7 +16,8 @@ def zit_passes(team: Team, folder: Path, zone: str) -> bool:
     does not name (orc, SPEC v5.5 §2) tests the roots of the whole repository that no named zone owns. With no step,
     print `zit <zone>: no zone integration tests` and pass. Before running, check the folder can start the run: a
     Makefile when the repo has one, and every root file the repo has; each lack prints a `could not start` line and
-    fails. Otherwise print run_steps' lines and each test record the run wrote (_print_records), then a `could not
+    fails. Otherwise print run_steps' lines, hand its step results to zit_slow_tests (a flag over the R-35 limit,
+    pass or fail, never a hold), then print each test record the run wrote (_print_records), then a `could not
     start: no test target` line for each failed record whose make had no test-one. When the steps passed and every
     record is NO TESTS (the run started and found no ZITs, settled S-34), print `zit <zone>: no zone integration
     tests` and pass; otherwise return whether every step passed and no record lacked test-one."""
@@ -33,9 +34,11 @@ def zit_passes(team: Team, folder: Path, zone: str) -> bool:
     if lacks:
         return False
     start = host.time.time()
-    ok, lines = host.run_steps(folder, steps, host.team_env(team, "integration"))
+    step_results = []
+    ok, lines = host.run_steps(folder, steps, host.team_env(team, "integration"), on_result=step_results.append)
     for line in lines:
         print(line)
+    host.zit_slow_tests(team, folder, zone, step_results)
     results, no_target = _print_records(folder, start)
     for key in no_target:
         print(f"zit {zone}: could not start: no test target: the Makefile in {folder} has no test-one ({key})")

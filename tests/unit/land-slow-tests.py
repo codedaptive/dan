@@ -14,6 +14,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
 loader = importlib.machinery.SourceFileLoader("cl_slow", os.environ.get("CODETEAM_LAND", str(ROOT / "bin" / "codeteam-land")))
@@ -116,8 +118,18 @@ def test_bookkeeping_survives_a_close_error():
     assert team.log.call_args_list == [call({"time": "NOW", "wos": ["w1"], "slow_tests_error": "OSError: disk"})]
 
 
+def test_report_slow_tests_uses_requested_text_for_opened_followup(monkeypatch):
+    team = team_at(Path("/unused"))
+    entry = {"id": "slow#3", "zone": "cli"}
+    request = Mock(return_value="TEXT")
+    monkeypatch.setattr(cl, "open_slow_followup", Mock(return_value=(entry, True)))
+    monkeypatch.setattr(cl, "now", Mock(return_value="NOW"))
+    monkeypatch.setattr(cl, "slow_tests_note", Mock(return_value="NOTE TEXT"))
+    cl.report_slow_tests(team, flag(), "zit zone/cli", "G4", {"wo": "zone/cli"}, request=request)
+    request.assert_called_once_with(team, entry)
+    assert team.notify.call_args_list == [call("Coord-cli", "REQUEST", "TEXT"),
+                                          call("Orchestrator", "NOTE", "NOTE TEXT")]
+
+
 if __name__ == "__main__":
-    for name, fn in list(globals().items()):
-        if name.startswith("test_") and callable(fn):
-            fn()
-    print("all passed")
+    sys.exit(pytest.main([__file__, "-q"]))
