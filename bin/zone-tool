@@ -35,7 +35,8 @@ if sys.version_info < (3, 11):
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "share"))
 import codeteam_hang
 from codeteam_kinds_mode import kinds_mode
-from codeteam_shell_kind import shell_test_kind
+from codeteam_kinds_pytest_run import with_kinds
+from codeteam_shell_gate import shell_skip_kind
 
 # launchd owns this job so the runner is outside every client's process tree.
 BUILDQ_LABEL = "com.bob.codeteam-buildq"
@@ -980,11 +981,10 @@ def _test_one_plan(path, rel, owned, group="unit", kinds=False):
         elif path.suffix == ".sh" and (not owned or path.parent.name == "tests"):
             shells.append((rel, path))
     for sh, sh_path in shells:
-        # sh_path is None for a repo test folder's script, which its folder's gate already placed.
-        sh_kind = shell_test_kind(sh_path, sh) if kinds and sh_path else None
         if Path(sh).name == "run.sh":
             skipped.append((sh, "run.sh"))
-        elif sh_kind not in (None, group):
+        # sh_path is None for a repo test folder's script, which its folder's gate already placed.
+        elif kinds and sh_path and (sh_kind := shell_skip_kind(sh_path, sh, group)):
             skipped.append((sh, sh_kind))
         else:
             runs.append(("sh", sh))
@@ -1074,8 +1074,7 @@ def cmd_test_one(args):
     if kinds:
         print(f"test-one: kinds by name (CODETEAM_KINDS_BY_NAME=1): this {group} run runs only tests named {group}; "
               "an unnamed test is a ZUT, unit run only")
-        pytest += ["-p", "codeteam_kinds_pytest", f"--codeteam-kind={group}"]
-        env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(HERE.parent / "share"), env.get("PYTHONPATH")]))
+        pytest, env = with_kinds(pytest, env, group)
     passed, failed = 0, []
     for kind, rel in runs:
         cmd = {"py": [*pytest, rel], "script": [py, rel]}.get(kind, ["bash", rel])
