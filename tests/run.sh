@@ -436,7 +436,7 @@ done
 # The fake lane_walls: the names and signatures bin/codeteam and zone-guard.py call. Every verdict comes from
 # walls-table.json beside it, a row per fact-set (lane, zone, owns, manifest; "*" matches any). Each load_walls appends
 # the facts it got to walls-calls.log. A fact-set, or a path of one, the table lacks goes to walls-miss.log and gets the
-# refusing answer (others alone has none: it gives []); a row's "rest" answers its unlisted paths for refused_by. zone-guard.py fails open on any error, so
+# refusing answer (others alone has none: it gives []); no row answers a path it does not list. zone-guard.py fails open on any error, so
 # the suite asserts walls-miss.log is empty. The log is found by __file__: the guard's callers clear CODETEAM_*.
 cat > "$FZW/lane_walls.py" <<'EOS'
 import json
@@ -463,8 +463,6 @@ class Walls:
         answers = (self.row or {}).get(query, {})
         if rel in answers:
             return answers[rel]
-        if self.row is not None and query == "refused" and "rest" in self.row:
-            return self.row["rest"]
         _log("walls-miss.log", {"facts": self.facts, "query": query, "path": rel})
         return refusing
 
@@ -526,7 +524,7 @@ cat > "$FZW/walls-table.json" <<EOT
  {"lane": "AKit", "zone": "kits/AKit", "owns": [], "manifest": "$T/gate.toml", "walled": false, "orchestrator_owns": [],
   "others": [], "refused": {"kits/AKit/gate-path": null}},
  {"lane": "AKit", "zone": "kits/AKit", "owns": [], "manifest": "$T/rec.toml", "walled": false, "orchestrator_owns": [],
-  "others": [], "refused": {}, "rest": null},
+  "others": [], "refused": {"kits/AKit/a": null, "kits/AKit/AGENTS.md": null, "kits/AKit/CLAUDE.md": null}},
  {"lane": "training", "zone": ".", "owns": [], "manifest": "$T/lab.toml", "walled": false, "orchestrator_owns": [],
   "others": [], "refused": {"t": null}},
  {"lane": "AKit", "zone": "packages/kits/AKit", "owns": [], "manifest": "$ZGM", "walled": false, "orchestrator_owns": [],
@@ -798,7 +796,9 @@ check "zone-tool covered ran in the lane worktree with the team's [env] expanded
 echo "$TR9 FAIL one kits/AKit" >> $ZTR
 check "push-up refused when a record on this tree failed" "$CTF push-up rec.toml AKit -f f9 -m f9 2>&1 | grep -q 'one kits/AKit (FAIL)'"
 echo "$TR9 PASS one kits/AKit" >> $ZTR
+FN=$(facts_mark)
 check "push-up goes through on a PASS for exactly this tree" "$CTF push-up rec.toml AKit -f f9 -m f9 >/dev/null 2>&1 && git -C repos/mootx01-ee.git log -1 --format=%B exchange | grep -q 'Feature: f9'"
+check "the TF1 push-up hands lane_walls the lane's facts with rec.toml as the manifest" "[ \"\$(facts_since $FN)\" = '{\"lane\": \"AKit\", \"zone\": \"kits/AKit\", \"owns\": [], \"team_json\": \"$R/team/team.json\", \"codeteam_home\": \"$FZ\", \"manifest\": \"$T/rec.toml\"}' ]"
 U10=$($CT unit moot.toml AKit f10 2>/dev/null)
 ( cd $U10 && echo a10 >> kits/AKit/a && G commit -qam "A f10" )
 $CT squash moot.toml AKit f10 -m f10 >/dev/null
