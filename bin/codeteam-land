@@ -71,6 +71,8 @@ from codeteam_diff_plus_lines import diff_plus_lines
 from codeteam_merged_base import merged_base
 from codeteam_slow_drop import drop_slow
 from codeteam_unscoped_reach import unscoped_reach
+from codeteam_kinds_switch import kinds_by_name
+from codeteam_unit_record_refusal import unit_record_refusal
 
 # Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
 # codeteam's own bin comes first so cargo, swift and xcodebuild in the gate's jobs go through the slot wrappers
@@ -1207,6 +1209,11 @@ def unit_step_keys(team: Team, tree: Path, zone: str, files: Iterable[str] = ())
     if lane_rec(team, zone).get("test"):
         return [lane_test_key(zone, "unit")]
     keys = []
+    env = team_env(team, "unit")
+    if kinds_by_name(getattr(team, "m", {}).get("env", {})):
+        # The lead's record key carries zone.mk's owns=$(CODETEAM_OWNS), which a lane's session exports as this join
+        # and the landing runner lacks; with the switch on Stage 2 takes that record, so the key must match (D495).
+        env["CODETEAM_OWNS"] = ":".join(lane_rec(team, zone).get("owns", []))
     for folder in test_folders(team, tree, zone, "unit", files):
         # Ask make for its expanded key, including repo overrides. A stdin makefile works with macOS make 3.81.
         result = subprocess.run(
@@ -1214,7 +1221,7 @@ def unit_step_keys(team: Team, tree: Path, zone: str, files: Iterable[str] = ())
              *next((["-f", name] for name in ("GNUmakefile", "makefile", "Makefile") if (tree / name).is_file()), []),
              "-f", "-", f"DIR={folder}", "codeteam-unit-key"], cwd=tree, capture_output=True, text=True,
             input="codeteam-unit-key:\n\t@$(info CODETEAM-UNIT-KEY=$(strip $(ZONE_TEST_ONE_KEY))):\n",
-            env=team_env(team, "unit"))
+            env=env)
         key = next((line.removeprefix("CODETEAM-UNIT-KEY=") for line in result.stdout.splitlines()
                     if line.startswith("CODETEAM-UNIT-KEY=")), "")
         if result.returncode or not key:
@@ -1636,7 +1643,8 @@ def repo_integration_steps(tree: str | Path, folder: str, cls: str, zone_tool: s
 
 def check_integration(team: Team, rec: dict, only_docs: bool, files: list[str] | None = None,
                       base: str | None = None) -> list[str]:
-    """Stage 2: check ruling numbers, compile, then run repo units and integration tests. files: what the check
+    """Stage 2: check ruling numbers, compile, then run the repo's unit tests (only with CODETEAM_KINDS_BY_NAME off:
+    on, units are the lead's record, D495) and the integration tests. files: what the check
     reaches from, default the record's own; a set passes its merged files without saving them in the first member's
     record (D382). base: the commit files were measured from, which lets reach read a changed Cargo.lock (D486)."""
     if dup := duplicate_rulings(rec["tree"]):
@@ -1648,9 +1656,10 @@ def check_integration(team: Team, rec: dict, only_docs: bool, files: list[str] |
     if not stage2_steps(team, rec, compile_steps(team, rec["tree"], zones), "integration", concurrent=False,
                         kind="compile"):
         sys.exit(GATE)
-    steps = repo_test_steps(rec["tree"], team.c("unit_tests", "tests/unit"), "unit", "land", str(HERE / "zone-tool"))
-    if steps and not stage2_steps(team, rec, steps, "unit"):
-        sys.exit(GATE)
+    if not kinds_by_name(getattr(team, "m", {}).get("env", {})):
+        steps = repo_test_steps(rec["tree"], team.c("unit_tests", "tests/unit"), "unit", "land", str(HERE / "zone-tool"))
+        if steps and not stage2_steps(team, rec, steps, "unit"):
+            sys.exit(GATE)
     tests = zone_steps(team, rec["tree"], zones, files, in_scope=in_scope, zone_tests=zone_tests,
                        test_folders=test_folders, rit_roots=rit_roots, lane_rec=lane_rec, lane_test_key=lane_test_key,
                        repo_integration_steps=repo_integration_steps, zone_tool=str(HERE / "zone-tool"),
@@ -1725,12 +1734,20 @@ def checked_members(team: Team, names: list[str]) -> list[tuple[dict, str | None
         rec["stage2"] = stage2
         rec.pop("slow_tests", None)     # R-26: a flag describes this attempt's Stage 2 only
     members = []
-    alone = len(records) == 1           # a set's unit tests run once, on its merged tips (Bob, 2026-11-11, Q-52)
+    # Switch off: a set's unit tests run once, on its merged tips (Bob, 2026-11-11, Q-52). Switch on: no unit test
+    # runs; every member that builds needs the lead's clean unit record in its own tree, or the land is refused (D495).
+    alone = len(records) == 1
     try:
         for rec in records:
             files = check_work_order(team, rec)     # no files: a Doc-Level declaration only, which tests nothing
             no_build = no_build_kind(team, rec, files)
-            if alone and not no_build and not current_units(team, Path(rec["tree"]), rec["zone"], files):
+            by_name = kinds_by_name(getattr(team, "m", {}).get("env", {}))
+            if (by_name or alone) and not no_build and not current_units(team, Path(rec["tree"]), rec["zone"], files):
+                if by_name:
+                    die(unit_record_refusal(
+                        rec["wo"], rec["zone"], out(rec["tree"], "rev-parse", "HEAD"),
+                        unit_step_keys(team, Path(rec["tree"]), rec["zone"], files),
+                        [cmd for _, cmd in zone_tests(team, rec["tree"], rec["zone"], "dev", files=files)]))
                 test_units(team, rec, files=files)
             members.append((rec, no_build))
     finally:
@@ -1746,7 +1763,8 @@ def merge_checked_base(team: Team, rec: dict, base: str, only_docs: str | bool |
         print(f"{rec['wo']}: merging {team.integration} {merge_failure(rec['tree'], merged)}\n"
               "Resolve it and commit, then run land again.")
         sys.exit(CONFLICT)
-    if test and not only_docs:
+    # With CODETEAM_KINDS_BY_NAME on, Stage 2 runs no unit tests, so the merge reruns none either (D495).
+    if test and not only_docs and not kinds_by_name(getattr(team, "m", {}).get("env", {})):
         # A merge that brings only documents into the zone (a promote's docs stamp rewriting AGENTS.md in a
         # package) reruns nothing, as a docs-only landing runs nothing (Orc-Moot #4378, D490).
         docs = tuple(team.c("docs_only_suffixes", [".md"]))
@@ -1776,9 +1794,10 @@ def check_combined_members(team: Team, members: list[tuple[dict, str | None]], b
             merge_set_tips(tree, members)
         own = own_base(team, tree)
         files = changed_files(tree, own)
-        if is_set:
-            # Every member's zone is unit-tested here, once, on the merged tips: halves that build only
-            # together (one zone's code, another's Cargo.lock) land as a set (tessera #3835; Bob, Q-52).
+        if is_set and not kinds_by_name(getattr(team, "m", {}).get("env", {})):
+            # Switch off: every member's zone is unit-tested here, once, on the merged tips: halves that build only
+            # together (one zone's code, another's Cargo.lock) land as a set (tessera #3835; Bob, Q-52). Switch on:
+            # no unit test runs; each member's own record was taken in checked_members (D495).
             for zone in dict.fromkeys(rec["zone"] for rec, docs in members if not docs):
                 if not current_units(team, Path(tree), zone, files):
                     test_units(team, first, zone, files)
@@ -1790,7 +1809,8 @@ def check_combined_members(team: Team, members: list[tuple[dict, str | None]], b
 
 
 def cmd_land(team, a):
-    """Stage 2: a lone work order's units in its own tree; for a set, every member's units once on the merged tips.
+    """Stage 2, with CODETEAM_KINDS_BY_NAME off: a lone work order's units in its own tree; for a set, every member's
+    units once on the merged tips. On, no unit test runs: each member needs the lead's clean unit record (D495).
     Merge integration once, check the combined set and queue its own tips.
 
     A pending build-queue restart delays admission. All-docs sets skip tests but still check duplicate rulings.
@@ -4672,9 +4692,11 @@ def run_land_check(team: Team, a: dict, h: str, group: str) -> dict:
     settings = " ".join(f"{key}={shlex.quote(value)}" for key, value in hang_settings(team.cfg).items())
     # GROUP as well as CODETEAM_TEST_GROUP, as Stage 2 sets both: a repo Makefile's test-one reads GROUP (moot's
     # scripts/moot-test: TEST_GROUP=${GROUP:-unit}), so without it Stage 6 ran moot's unit tests (Bob, Q-57, D360).
-    # CARGO_INCREMENTAL=0 as team_env sets it, which ssh does not carry.
+    # CARGO_INCREMENTAL=0 as team_env sets it, which ssh does not carry; for the same reason a remote tier also gets
+    # CODETEAM_KINDS_BY_NAME=1 when the team's switch is on (D495), and nothing added when it is off.
+    kinds = "CODETEAM_KINDS_BY_NAME=1 " if not a.get("local") and kinds_by_name(getattr(team, "m", {}).get("env", {})) else ""
     cmd = (f"cd {clone_shell_path(a['path'])} && LAND_KEEP={shlex.quote(keep)} GROUP={shlex.quote(group)} "
-           f"CODETEAM_TEST_GROUP={shlex.quote(group)} CARGO_INCREMENTAL=0 "
+           f"CODETEAM_TEST_GROUP={shlex.quote(group)} CARGO_INCREMENTAL=0 {kinds}"
            f"{'' if a.get('local') else settings + ' '}~/bin/land-check {h} {shlex.quote(suite)} "
            f"{shlex.quote(toolchain_cmd(a))} {toolchain_fp(a)}")
     if a.get("local"):
@@ -5541,7 +5563,8 @@ def restart_targets(files: Iterable[str]) -> dict[str, bool]:
                                        "share/codeteam_nested_crate.py", "share/codeteam_reaching_tests.py",
                                        "share/codeteam_rit_command.py", "share/codeteam_rit_roots.py",
                                        "share/codeteam_reached_zone_steps.py", "share/codeteam_owning_zone.py",
-                                       "share/codeteam_zone_steps.py", "share/codeteam_rit_steps.py"}),
+                                       "share/codeteam_zone_steps.py", "share/codeteam_rit_steps.py",
+                                       "share/codeteam_kinds_switch.py", "share/codeteam_unit_record_refusal.py"}),
             "buildq": bool(files & {"bin/codeteam-buildq", "share/codeteam_hang.py"})}
 
 
