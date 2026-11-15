@@ -348,6 +348,7 @@ def test_orc_step_land_change(orc_unit, monkeypatch, capsys):
     monkeypatch.setattr(cl, "check_landing_approval", Mock())
     monkeypatch.setattr(cl, "integration_folder", Mock(return_value=team.root / "jj-integration"))
     monkeypatch.setattr(cl, "landing_list", Mock(return_value=[]))
+    monkeypatch.setattr(cl, "g7_commands", Mock(return_value=[]), raising=False)
     saved = Mock()
     monkeypatch.setattr(cl, "save_record", saved)
     monkeypatch.setattr(cl.codeteam_jj, "resolve_revision", Mock(return_value=("fullchange", "commit")))

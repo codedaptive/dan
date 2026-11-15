@@ -5,7 +5,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def cmd_land_verdict(team, a):
     """G7: Nagatha's verdict on the waiting landing. fail puts integration back on base and sends the squash back to
-    its zone; pass publishes (G8) and runs §9. Exit 0 done, 2 a fail without failures, 3 publish refused, 5 refused."""
+    its zone; pass publishes (G8) and runs §9. Either verdict first flags G7 tests that ran over the slow-tests
+    limit (g7_slow_tests), which never holds the verdict. Exit 0 done, 2 a fail without failures, 3 publish refused, 5 refused."""
     host.require_v55("land-verdict", team)
     with host.Lock(team):
         cfg = host.jj_config(team)
@@ -20,6 +21,7 @@ def cmd_land_verdict(team, a):
                     and host.codeteam_jj.resolve_revision(team.repo, a.change, config=cfg)[0] != rec["change_id"]):
                 host.die(f"land-verdict {a.change}: {a.change} is not the change waiting ({rec['change_id']})")
             folder = host.integration_folder(team, cfg)
+            host.g7_slow_tests(team, folder, rec)
             if a.verdict == "fail":
                 host.fail_landing(team, rec, folder, a.failure, cfg)
             else:

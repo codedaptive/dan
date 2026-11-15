@@ -79,6 +79,7 @@ FILES = (
     # landing
     "integration_folder", "zone_squash", "try_exclusive", "comment_only_squash", "cmd_land_change",
     "land_under_zit_lock", "integration_onto_base", "check_landing_approval", "refuse_conflicted_landing", "landing_list", "landing_blast",
+    "g7_commands", "g7_slow_tests",
     "cmd_land_verdict",
     "reset_landing", "fail_landing", "publish_landing", "move_zones_onto", "report_moved_zone", "retry_zone_moves",
     "v55_zones", "zone_coordinator", "v54_orc_refusal",

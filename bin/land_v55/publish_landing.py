@@ -13,7 +13,7 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     the refused path above) and `land-verdict <change> fail` puts integration back on the record's base.
     Published, §9 follows: the findings and slow-tests follow-ups the change fixes are closed, then those of every
     earlier published change whose entry is still in FIXES_FILE (_close_fixes; a failure to close is one stderr line
-    and the publish goes on), each other zone it reaches gets a NOTE at its coordinator, and the reviewers after
+    and the publish goes on), each other zone it reaches (_reaches) gets a NOTE at its coordinator, and the reviewers after
     publish are asked to read it (ask_review, which never raises); then the zones move. The publish stands when the
     zone moves raise: every zone with a folder is kept in MOVES_FILE for the next queue-run pass, exit 1. `step` is
     the command that published (land-change or land-verdict); it names the move-failure message and is the `by` the
@@ -37,7 +37,7 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     print(f"published {rec['change_id']} to {base} at {target}")
     _close_fixes(team, rec["change_id"])
     for zone in team.zones:
-        if zone != rec["zone"] and host.touches_zone(team.zones, rec["changed"], zone):
+        if zone != rec["zone"] and _reaches(team, rec["changed"], zone):
             team.notify(host.zone_coordinator(team, zone), "NOTE",
                         f"{rec['change_id']} from zone/{rec['zone']} is on {base} at {target}: it changes your code or "
                         f"code you call: {', '.join(rec['changed'])}")
@@ -49,6 +49,18 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
                     {z: "failed-after-publish" for z in host.v55_zones(team) if (team.root / "zwt" / z).is_dir()})
         host.die(f"{step} {change}: moves after the publish failed: {e}; every zone is retried at the next queue-run "
             "pass", 1)
+
+
+def _reaches(team: Team, changed: list[str], zone: str) -> bool:
+    """Whether a changed path reaches zone for §9's NOTE: a test file (is_test_file with the team's test_globs) only
+    when zone owns it (owning_zone, R-39: its own test target reads it); any other path, or one no zone owns, when it
+    touches the zone (touches_zone)."""
+    for f in changed:
+        owner = host.owning_zone(team.zones, f, host.in_scope)
+        if host.touches_zone(team.zones, [f], zone) and (
+                owner in (None, zone) or not host.is_test_file(f, team.c("test_globs", []))):
+            return True
+    return False
 
 
 def _close_fixes(team: Team, change_id: str) -> None:
