@@ -236,5 +236,5 @@ def main():
         time.sleep(a.interval)
 
 
-if __name__ == "__main__":   # importable, so tests/wait-defaults.sh can read default_max()
+if __name__ == "__main__":   # importable, so tests/runtime/test_watch_agent_default_max.py can read default_max()
     main()

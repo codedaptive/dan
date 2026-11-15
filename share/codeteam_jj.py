@@ -167,6 +167,17 @@ def add_request_folder(repo, zone_folder, folder, name, zone, paths, *, config, 
     _add_folder(repo, zone_folder, folder, name, zone, paths, config, run, lock)
 
 
+def widen_folder(folder, paths, *, config, run=None) -> tuple[str, ...]:
+    """Add to the folder's sparse set each of paths it lacks, in order, with one `sparse set`; return those added.
+    Never removes a path. Paths compare stripped of spaces and a trailing "/", as `sparse list` prints them."""
+    require_version(folder, config=config, run=run)
+    have = {line.strip().rstrip("/") for line in _jj(["sparse", "list"], folder, config, run).stdout.splitlines()}
+    missing = tuple(p for p in (path.strip().rstrip("/") for path in paths) if p not in have)
+    if missing:
+        _jj(["sparse", "set", *(arg for path in missing for arg in ("--add", path))], folder, config, run)
+    return missing
+
+
 def remove_folder(cwd, name, *, config, run=None) -> None:
     """Remove the named workspace, deleting its folder and git worktree; jj needs the name (trial 1, S4).
 
@@ -244,7 +255,7 @@ def _zone_file(repo, prefix, zone, suffix=""):
 
 @contextmanager
 def zit_lock(repo, zone, *, lock=None):
-    """Hold the zone's ZIT lock: join, squash and rework take it, so they never overlap each other, and wait while the coordinator holds it for the zone's ZITs (SPEC v5.5 §5.1, §6.2); move_zones only tries it and never waits."""
+    """Hold the zone's ZIT lock: join, squash, rework and withdraw take it (bin/land_v55/jj_withdraw.py's jj_withdraw), so they never overlap each other, and wait while the coordinator holds it for the zone's ZITs (SPEC v5.5 §5.1, §6.2); move_zones, and codeteam-land squash-withdraw (which holds it across its checks and the withdraw and tells jj_withdraw not to take it again), only try it and never wait."""
     if not zone:
         raise ValueError("a zone name is required")
     _jj_dir(repo)

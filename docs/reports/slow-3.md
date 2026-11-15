@@ -22,9 +22,10 @@ them: S-32 items 2-3 send real-file tests of the landing commands to her, and te
 1. **The new file costs about 45 s.** Nagatha's own run of it: "7 passed in 44.88s" (record d631c49ec3d3 in her
    tree). Each test builds real jj repositories, as an integration test should, so this is the right group and not
    a defect.
-2. **tests/integration was already near or over its 300 s budget without the new file.** It ran 284.3, 359.4,
-   303.1 and 317.1 s on the last four rechecks (land/integration-results.jsonl, 14:25 to 17:29). The 45 s took a
-   step that sits around 300 s up to 346 s.
+2. **tests/integration was already close to its 300 s budget without the new file.** On the last four rechecks
+   (land/integration-results.jsonl:98-101, 14:25 to 17:29) it took 284.3, 359.4, 303.1 and 317.1 s elapsed, queuing
+   included (31, 115, 3 and 34 s queued). The two later rows record run time on its own: 299 and 282 s. The 45 s
+   took a step that runs about 280-300 s to 346 s.
 3. **Most of the 951 s is not about this change.** It is the landing tool running whole suites, as set out in
    `design/Orc-Codeteam-jj/ledger/reports/test-kinds-nesting-2377.md`, items 2-4:
    - all of tests/unit runs on every landing (210 s here);
@@ -37,8 +38,8 @@ them: S-32 items 2-3 send real-file tests of the landing commands to her, and te
 ## What follows
 - **No rule change.** Rule 11 (R-37) already says what each step should run. Items 2-4 are the landing tool's
   (production's, process). They went to the creator with #2377 and are team codeteam's to build.
-- **Nagatha's 300 s budget for tests/integration** (integration-budget-2161) is exceeded on every landing since
-  14:25. Her queued work adds more real tests (zit-real-tests, run-sh-rits). Zone's move list
+- **Nagatha's 300 s budget for tests/integration** (integration-budget-2161) was exceeded in elapsed time (queuing
+  included) on three of the four rechecks above: 17:00, 17:06 and 17:29 (rows 99-101; 14:25 was 284.3 s). In run time it was at 299 and 282 s, and this work order took it to 346 s. Her queued work adds more real tests (zit-real-tests, run-sh-rits). Zone's move list
   (workcrews/zone/ledger/reports/land-tests-nagatha-move-list.md:4) moves 12 files (10 rows, the last a trio), about 52 ZITs, from tests/unit
   into tests/integration. That grows this step by about as much as it shrinks the unit step. Two things can shrink
   tests/integration (designer's review, slow3-review.md): the runner selecting only the RITs of the interface a

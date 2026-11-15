@@ -611,6 +611,53 @@ def test_resolve_revision_requires_revision(jj, tmp_path, public_call_events):
     assert public_call_events == []
 
 
+def test_widen_folder_adds_only_missing_paths_in_order(jj, tmp_path):
+    fake = FakeRunner(responses={("sparse", "list"): (0, "crates/oplog\n", "")})
+    paths = ["crates/oplog", "crates/gitio", "Cargo.toml", "Makefile", "scripts"]
+    assert jj.widen_folder(tmp_path, paths, config=tmp_path / "settings.toml", run=fake) == (
+        "crates/gitio", "Cargo.toml", "Makefile", "scripts")
+    assert fake.events == [
+        jj_event(tmp_path, "--version"),
+        jj_event(tmp_path, "sparse", "list"),
+        jj_event(tmp_path, "sparse", "set", "--add", "crates/gitio", "--add", "Cargo.toml",
+                 "--add", "Makefile", "--add", "scripts"),
+    ]
+
+
+def test_widen_folder_skips_existing_paths_with_trailing_slash(jj, tmp_path):
+    fake = FakeRunner(responses={("sparse", "list"): (0, "crates/\nCargo.toml\n", "")})
+    assert jj.widen_folder(tmp_path, ["crates", "Cargo.toml"], config=tmp_path / "settings.toml", run=fake) == ()
+    assert fake.events == [jj_event(tmp_path, "--version"), jj_event(tmp_path, "sparse", "list")]
+
+
+def test_widen_folder_normalizes_both_sides(jj, tmp_path):
+    fake = FakeRunner(responses={("sparse", "list"): (0, "  crates  \n Cargo.toml \n", "")})
+    assert jj.widen_folder(tmp_path, [" crates/ ", "Cargo.toml/"], config=tmp_path / "settings.toml", run=fake) == ()
+    assert fake.events == [jj_event(tmp_path, "--version"), jj_event(tmp_path, "sparse", "list")]
+
+
+def test_widen_folder_set_failure_raises_jj_error(jj, tmp_path):
+    fake = FakeRunner(fail_command=["sparse", "set", "--add", "scripts"])
+    with pytest.raises(jj.JjError, match="operation failed"):
+        jj.widen_folder(tmp_path, ["scripts"], config=tmp_path / "settings.toml", run=fake)
+    assert fake.events == [jj_event(tmp_path, "--version"), jj_event(tmp_path, "sparse", "list"),
+                           jj_event(tmp_path, "sparse", "set", "--add", "scripts")]
+
+
+def test_widen_folder_list_failure_raises_jj_error(jj, tmp_path):
+    fake = FakeRunner(fail_command=["sparse", "list"])
+    with pytest.raises(jj.JjError, match="operation failed"):
+        jj.widen_folder(tmp_path, ["scripts"], config=tmp_path / "settings.toml", run=fake)
+    assert fake.events == [jj_event(tmp_path, "--version"), jj_event(tmp_path, "sparse", "list")]
+
+
+def test_widen_folder_rejects_old_version_before_listing(jj, tmp_path):
+    fake = FakeRunner(version="jj 0.47.0\n")
+    with pytest.raises(jj.JjError):
+        jj.widen_folder(tmp_path, ["scripts"], config=tmp_path / "settings.toml", run=fake)
+    assert fake.events == [jj_event(tmp_path, "--version")]
+
+
 def test_put_folder_on_requires_revision(jj, tmp_path, public_call_events):
     with pytest.raises(ValueError) as error:
         jj.put_folder_on(tmp_path, "", config=tmp_path / "settings.toml", run=FakeRunner(events=public_call_events))

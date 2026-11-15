@@ -419,6 +419,9 @@ def test_zit_checks_version_before_new_in_zone_folder(landing, monkeypatch, caps
     assert invoke(landing, "zit", "app") == 0
     assert capsys.readouterr() == ("zit app: PASS\n", "")
     assert landing.calls == [(("--version",), str(landing.team.root / "zwt" / "app")),
+                             (("sparse", "list"), str(landing.team.root / "zwt" / "app")),
+                             (("sparse", "set", "--add", "app"), str(landing.team.root / "zwt" / "app")),
+                             (("--version",), str(landing.team.root / "zwt" / "app")),
                              (("new", "zone/app"), str(landing.team.root / "zwt" / "app"))]
 
 

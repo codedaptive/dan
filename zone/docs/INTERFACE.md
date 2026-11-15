@@ -153,6 +153,11 @@ importing it runs no command.
   under a blocking exclusive `fcntl.flock` on `<repo>/.jj/codeteam-folder-add.lock`, held across `workspace add`
   and `sparse set`, so folders are made one at a time. `lock` replaces it: a callable taking that path and
   returning a context manager.
+- `widen_folder(folder, paths, *, config, run=None) -> tuple[str, ...]`: adds to `folder`'s sparse set each of
+  `paths` it lacks. Runs `require_version` in `folder`, then `sparse list` in `folder`; both its lines and `paths`
+  compare stripped of spaces and a trailing `/`. The missing paths, in the given order, get one
+  `sparse set --add <path>...` in `folder`, and are returned as a tuple; none missing runs no `sparse set` and
+  returns `()`. It never removes a path. jj failures raise `JjError`. Takes no lock.
 - `remove_folder(cwd, name, *, config, run=None) -> None`: raises `ValueError` for an empty `name`, runs
   `require_version` in `cwd`, then `workspace remove <name>` in `cwd`. This deletes the workspace's folder and
   its git worktree; a name jj does not know is jj's exit-0 no-op (jj 0.47.1 prints a warning). When that remove
@@ -403,7 +408,7 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
 
 ## bin/land_v55/jj_withdraw.py: withdrawing a squash (settled S-25)
 
-- `jj_withdraw(repo, zone_folder, origin, zone, *, config, run=None, lock=None) -> Squash`: takes the zone's squash
+- `jj_withdraw(repo, zone_folder, origin, zone, *, config, run=None, lock=None, keep=None) -> Squash`: takes the zone's squash
   out of review (S-25): abandons the squash, moves the work made since it onto origin, sets the zone bookmark on that
   work or on origin when there is none, puts the folder's working copy on a new change and clears the S-2 record.
   It runs through codeteam_jj's own helpers, which codeteam-land gives it as `host.codeteam_jj`.
@@ -416,7 +421,9 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   the squash reached origin or is gone: `JjError("zone <zone> has no squash out to withdraw: <squash>")`, since
   origin is never rewritten; output that is not two fields: `JjError("cannot read the squash ID from <output,
   repr>")`); `log --no-graph -r '<squash>:: & working_copies() ~ @' -T 'working_copies.map(|w| w.name()).join("\n")
-  ++ "\n"'`, refusing with `FoldersOpen` as `rework` does; `log --no-graph -r <squash>..<zone> -T 'commit_id ++
+  ++ "\n"'`, refusing with `FoldersOpen` as `rework` does; when `keep` is given, `keep(<the squash's commit ID>)`
+  once, before any jj write (`bookmark set`, `abandon`, `new`), and an exception from it propagates with no jj write
+  and the record left; `log --no-graph -r <squash>..<zone> -T 'commit_id ++
   "\n"'`, and when that is empty (no work since the squash) `bookmark set <zone> -r <origin> --allow-backwards`,
   before the abandon, since jj deletes a bookmark on the commit it abandons and a failed abandon then leaves the
   squash out for a second `jj_withdraw` to finish; `abandon <squash>` (its children move onto its parent without its
@@ -425,6 +432,10 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   the squash is abandoned, reads as no squash out. A refusal makes no jj write. Returns `Squash` with the squash's
   change ID and commit ID as read before the abandon and `conflicted` True when any commit of the moved work
   (`<origin>..<zone>`) is conflicted, not the squash's own state.
+- codeteam-land's `squash-withdraw` passes a `keep` that writes `refs/archive/squash/<change ID>` (`git update-ref`),
+  so the squash's commit is kept before the abandon. A failed update-ref exits 1 with `squash-withdraw <zone>: could
+  not keep <commit> as <ref>: <git stderr>; nothing is withdrawn: <change ID> is still out and its review stands;
+  withdraw again`, leaving the squash out and its approval; a rerun finishes.
 
 ## share/jj-wrapper/jj: the one jj every session is to run (SPEC v5.5 §11, ruling R-28 item 4)
 
@@ -477,7 +488,7 @@ These fields belong to the test record, not the queue job:
 | `commit` str or null | Full HEAD commit SHA at the start of the run; null when there is no HEAD |
 | `clean` bool | At the start of the run, HEAD exists, no tracked path has staged or unstaged changes against HEAD, and there are no untracked non-ignored files except bookkeeping names `.test-record.json`, `.ledger.md`, `.ledger-closed`, `.comment-review` and names starting `.test-record`. `ZONE_HASH_IGNORE` does not exempt tracked changes or untracked files from this check |
 | `group` str | `CODETEAM_TEST_GROUP`, stripped; unset or empty means `unit` |
-| `result` str | `PASS` (exit 0), `FAIL` (nonzero exit without an out-of-space match), `HUNG` (the hang rule stopped the tree, exit 124), or `BROKEN` (nonzero exit and output containing, case-insensitively, `no space left on device`, `database or disk is full`, or `out of space`, unless HUNG). Only `PASS` and `FAIL` can answer `--cached` or `--single`; `test-status` treats every current non-PASS, including records with `TIMEOUT`, as a failure |
+| `result` str | `PASS` (exit 0), `NO TESTS` (exit 0 and the whole output says no test ran), `FAIL` (nonzero exit without an out-of-space match), `HUNG` (the hang rule stopped the tree, exit 124), or `BROKEN` (nonzero exit and output containing, case-insensitively, `no space left on device`, `database or disk is full`, or `out of space`, unless HUNG). Only `PASS` and `FAIL` can answer `--cached` or `--single`; `test-status` treats every current result but `PASS` and `NO TESTS`, including records with `TIMEOUT`, as a failure |
 | `reason` str or null | `HUNG`: a `hung:` reason naming silent seconds, CPU seconds and the threshold; `BROKEN`: `out of space: <first matching output line>`, stripped, cut to at most 200 characters around the matched phrase; null for other results. This is distinct from the queue job's `reason` |
 
 `--timeout N` and `--timeout=N` are accepted and ignored, with no effect since v5.2. There is no absolute runtime
@@ -509,7 +520,7 @@ Usage: `zone-tool commit-record <commit> [--key K]`.
 Every finished `test` run with a commit appends one JSON line to
 `<git_dir(root)>/zone-test-commits.jsonl`, in this worktree's own git directory, not in the working tree or the
 common git directory of linked worktrees. Each line has `commit`, `clean`, `group`, `key`, `result`, `exit`, `time`
-and `record` (the record's file name). Results include PASS, FAIL, HUNG and BROKEN.
+and `record` (the record's file name). Results include PASS, NO TESTS, FAIL, HUNG and BROKEN.
 
 A matching cached or single-run record also appends a line with `answered: true` when the tree is clean now and the
 record's group (missing means `unit`) equals the current group. This applies both to `test` and to `job submit`'s
@@ -522,8 +533,8 @@ The lookup resolves `<commit>` with `git rev-parse --verify <commit>^{commit}` a
 with `clean: true` and `group: "unit"`. With `--key K`, only that key counts; K is normalized as for `test --key`
 (`" ".join(K.split())`). File order decides the newest eligible line per key, not timestamps.
 
-- Exit 0 when every key's newest line is PASS; print the newest PASS.
-- Exit 1 when any key's newest line is non-PASS; print the newest non-PASS among those lines.
+- Exit 0 when every key's newest line is PASS or NO TESTS; print the newest of them.
+- Exit 1 when any key's newest line is neither PASS nor NO TESTS; print the newest such line.
 - Both use one line: `<result> <time> commit=<sha> key=<key or "zone suite"> record=<file>`.
 - Exit 2 when no eligible line exists, or the commit does not resolve; print
   `none: no clean unit-group record at <sha or the given text>`.
@@ -583,7 +594,7 @@ once the runner marks it running.
 | `tool` str | run: absolute path of the `zone-tool` that submitted; slot: the wrapped tool's name |
 | `record_mtime` float or null | run: the record's mtime just before the start (null if none); a record counts as this run's only when it is newer |
 | `exit` int or null | the process's exit; null for a slot job and for an adopted job that ended without one |
-| `result` str or null | the record's `result` (`PASS`, `FAIL`, `HUNG`, `BROKEN`; existing `TIMEOUT` records still read). `BROKEN` denotes an out-of-space phrase match as described above; it never answers `--cached` |
+| `result` str or null | the record's `result` (`PASS`, `NO TESTS`, `FAIL`, `HUNG`, `BROKEN`; existing `TIMEOUT` records still read). `BROKEN` denotes an out-of-space phrase match as described above; it never answers `--cached` |
 | `reason` str or null | why `broken`, `"fallback: ..."` when the submitter ran it itself, or `"hung: ..."` for a run job the backstop stopped |
 | `fallback` bool | the submitter ran it itself because the queue was unavailable |
 | `answered` bool | only on a `done` run job that `zone-tool test` answered from an existing record instead of running (`--cached` or `--single` found one): true. Its `result` and `exit` are that record's, and the history gets no line |
