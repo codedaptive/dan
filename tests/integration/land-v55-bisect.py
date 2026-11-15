@@ -113,7 +113,9 @@ def finding(ctx, zone, what, c10, bisect=None):
     ctx.team.notify.assert_called_once_with(
         f"Coord-{zone}", "REQUEST",
         f"FIX-FORWARD validation#1 | zone {zone} | test web | C {c10} | {what}. "
-        f"Route as a work order; it lands with codeteam-land {ctx.manifest} land <wo> --fixes validation#1."
+        + (f"Route as a request for a lead; the fix goes up in the zone's next squash: codeteam-land {ctx.manifest} squash {zone} --fixes validation#1."
+           if ctx.team.v55 else
+           f"Route as a work order; it lands with codeteam-land {ctx.manifest} land <wo> --fixes validation#1.")
         + ("" if ctx.team.v55 else             # v5.4 only: production D348's note (Bob, Q-48)
            f" If the cause is on landing and not in integration, merge {c10} into the fix tree "
            f"(Bob, Q-48): Stage 3 reviews only the fix's own commits."))
@@ -164,8 +166,8 @@ def test_different_failure_is_undecided(validation, capsys):
         ("validation#1", "app", "app", "app fails in validation at C 3333333333; bisect undecided (2222222222 fails differently: web): sent to zone/app, which published C 3333333333", {"from": P, "to": C3, "breaking": None, "reason": "2222222222 fails differently: web"}),
         ("validation#2", "web", "app", "web fails in validation at C 3333333333; bisect undecided (2222222222 fails differently: web): sent to zone/app, which published C 3333333333", {"from": P, "to": C3, "breaking": None, "reason": "2222222222 fails differently: web"})]
     assert validation.team.notify.call_args_list == [
-        call("Coord-app", "REQUEST", f"FIX-FORWARD validation#1 | zone app | test app | C 3333333333 | app fails in validation at C 3333333333; bisect undecided (2222222222 fails differently: web): sent to zone/app, which published C 3333333333. Route as a work order; it lands with codeteam-land {validation.manifest} land <wo> --fixes validation#1."),
-        call("Coord-app", "REQUEST", f"FIX-FORWARD validation#2 | zone app | test web | C 3333333333 | web fails in validation at C 3333333333; bisect undecided (2222222222 fails differently: web): sent to zone/app, which published C 3333333333. Route as a work order; it lands with codeteam-land {validation.manifest} land <wo> --fixes validation#2.")]
+        call("Coord-app", "REQUEST", f"FIX-FORWARD validation#1 | zone app | test app | C 3333333333 | app fails in validation at C 3333333333; bisect undecided (2222222222 fails differently: web): sent to zone/app, which published C 3333333333. Route as a request for a lead; the fix goes up in the zone's next squash: codeteam-land {validation.manifest} squash app --fixes validation#1."),
+        call("Coord-app", "REQUEST", f"FIX-FORWARD validation#2 | zone app | test web | C 3333333333 | web fails in validation at C 3333333333; bisect undecided (2222222222 fails differently: web): sent to zone/app, which published C 3333333333. Route as a request for a lead; the fix goes up in the zone's next squash: codeteam-land {validation.manifest} squash app --fixes validation#2.")]
     assert validation.jj_calls == []
     validation.git.assert_not_called()
 
@@ -202,7 +204,7 @@ def test_open_old_failure_does_not_block(validation, capsys):
     assert items[1]["what"] == "web fails in validation at C 3333333333; bisect pppppppppp..3333333333 names 2222222222, squash change-two from zone/web"
     assert items[1]["bisect"] == {"from": P, "to": C3, "breaking": C2, "reason": None}
     validation.team.notify.assert_called_once_with(
-        "Coord-web", "REQUEST", f"FIX-FORWARD validation#2 | zone web | test web | C 3333333333 | web fails in validation at C 3333333333; bisect pppppppppp..3333333333 names 2222222222, squash change-two from zone/web. Route as a work order; it lands with codeteam-land {validation.manifest} land <wo> --fixes validation#2.")
+        "Coord-web", "REQUEST", f"FIX-FORWARD validation#2 | zone web | test web | C 3333333333 | web fails in validation at C 3333333333; bisect pppppppppp..3333333333 names 2222222222, squash change-two from zone/web. Route as a request for a lead; the fix goes up in the zone's next squash: codeteam-land {validation.manifest} squash web --fixes validation#2.")
     rows = [json.loads(line) for line in (validation.team.dir / "v55-bisect.jsonl").read_text().splitlines()]
     assert [(row["commit"], row["result"], row["failing"]) for row in rows] == [
         (C1, "pass", []), (C2, "fail", ["app", "web"]), (C2, "fail", ["app", "web"])]
@@ -228,7 +230,7 @@ def test_open_old_failure_not_required_at_break(validation, capsys):
     assert items[1]["what"] == "web fails in validation at C 3333333333; bisect pppppppppp..3333333333 names 2222222222, squash change-two from zone/web"
     assert items[1]["bisect"] == {"from": P, "to": C3, "breaking": C2, "reason": None}
     validation.team.notify.assert_called_once_with(
-        "Coord-web", "REQUEST", f"FIX-FORWARD validation#2 | zone web | test web | C 3333333333 | web fails in validation at C 3333333333; bisect pppppppppp..3333333333 names 2222222222, squash change-two from zone/web. Route as a work order; it lands with codeteam-land {validation.manifest} land <wo> --fixes validation#2.")
+        "Coord-web", "REQUEST", f"FIX-FORWARD validation#2 | zone web | test web | C 3333333333 | web fails in validation at C 3333333333; bisect pppppppppp..3333333333 names 2222222222, squash change-two from zone/web. Route as a request for a lead; the fix goes up in the zone's next squash: codeteam-land {validation.manifest} squash web --fixes validation#2.")
     assert validation.jj_calls == []
     validation.git.assert_not_called()
 
