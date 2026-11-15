@@ -1119,6 +1119,61 @@ $CT branch-audit "$BA_DIR/v55.toml" > "$BA_DIR/gone.out" 2>&1; BA_RC=$?
 check "backup audit branch gone here, backup on GitHub: exit 0" "[ $BA_RC = 0 ]"
 check "backup audit branch gone here, backup on GitHub: whole output" "[ \"\$(cat '$BA_DIR/gone.out')\" = \"\$(printf '%s\n' 'branches: 1 here, 1 on GitHub; allowed by the rule: 1 here' 'clean: only the allowed branches, and GitHub matches')\" ]"
 
+# --- v5.5 init on a colocated jj checkout, entirely inside this test's scratch folder.
+JJT="$T/jjt"; JJR="$JJT/repo"; JJROOT="$JJT/team-root"
+mkdir -p "$JJR/crates/a" "$JJR/crates/b" "$JJT/xdg"
+git init -q -b main "$JJR"
+echo a > "$JJR/crates/a/file"; echo b > "$JJR/crates/b/file"
+git -C "$JJR" add .; G -C "$JJR" commit -qm initial
+cat > "$JJT/jj.toml" <<'EOT'
+[user]
+name = "Test User"
+email = "test@example.invalid"
+EOT
+cat > "$JJT/team.toml" <<EOT
+product = "jjtest"
+repo = "$JJR"
+base = "main"
+worktree_root = "$JJROOT"
+[[lanes]]
+name = "a"
+path = "crates/a"
+[[lanes]]
+name = "b"
+path = "crates/b"
+[land]
+enabled = true
+v55 = true
+EOT
+cat > "$JJT/git-team.toml" <<EOT
+product = "gittest"
+repo = "$JJR"
+base = "main"
+worktree_root = "$JJT/git-root"
+[[lanes]]
+name = "a"
+path = "crates/a"
+EOT
+check "jj init fixture: colocate and start at main" "(git -C '$JJR' checkout -q --detach main && cd '$JJR' && env JJ_CONFIG='$JJT/jj.toml' XDG_CONFIG_HOME='$JJT/xdg' jj git init --colocate >/dev/null 2>>'$JJT/jj.err' && env JJ_CONFIG='$JJT/jj.toml' XDG_CONFIG_HOME='$JJT/xdg' jj new main >/dev/null 2>>'$JJT/jj.err') || { cat '$JJT/jj.err'; false; }"
+check "jj init fixture: git HEAD is detached at main" "{ ! git -C '$JJR' symbolic-ref -q HEAD >/dev/null && [ \"\$(git -C '$JJR' rev-parse HEAD)\" = \"\$(git -C '$JJR' rev-parse refs/heads/main)\" ]; } || { cat '$JJT/jj.err'; false; }"
+$CTI init "$JJT/team.toml" --lanes a > "$JJT/a.out" 2>&1; JJ_A_RC=$?
+check "jj init: detached checkout at base is accepted" "[ $JJ_A_RC = 0 ]"
+check "jj init: lane a has a zone folder with its records and claude home" "[ -d '$JJROOT/workcrews/a/ledger' ] && [ -d '$JJROOT/workcrews/a/scratchpad' ] && [ -d '$JJROOT/workcrews/a/.claude' ]"
+check "jj init: no tier or lane worktrees" "[ \"\$(git -C '$JJR' worktree list --porcelain | grep -c '^worktree ')\" = 1 ] && [ \"\$(git -C '$JJR' worktree list --porcelain | head -1)\" = 'worktree $JJR' ] && [ ! -d '$JJROOT/integration/repo-main-integration' ] && [ ! -d '$JJROOT/exchange/repo-integration-exchange' ]"
+check "jj init: no lane a branch" "! git -C '$JJR' show-ref --verify --quiet refs/heads/lane/a"
+[ -d "$JJROOT/workcrews/a/ledger" ] && echo preserved > "$JJROOT/workcrews/a/ledger/marker"
+$CTI init "$JJT/team.toml" --lanes b > "$JJT/b.out" 2>&1; JJ_B_RC=$?
+check "jj init: adding lane b succeeds" "[ $JJ_B_RC = 0 ]"
+check "jj init: team records both lanes" "python3 -c \"import json; t=json.load(open('$JJROOT/team/team.json')); assert set(t['lanes']) == {'a', 'b'}\""
+check "jj init: adding b preserves a's ledger" "[ \"\$(cat '$JJROOT/workcrews/a/ledger/marker' 2>/dev/null)\" = preserved ]"
+check "jj init: adding b makes no worktree or lane branch" "[ \"\$(git -C '$JJR' worktree list --porcelain | grep -c '^worktree ')\" = 1 ] && ! git -C '$JJR' show-ref --verify --quiet refs/heads/lane/b"
+echo beyond > "$JJR/crates/a/extra"
+check "jj init fixture: commit beyond main" "{ env JJ_CONFIG='$JJT/jj.toml' XDG_CONFIG_HOME='$JJT/xdg' jj --repository '$JJR' commit -m beyond >/dev/null 2>>'$JJT/jj.err' && ! git -C '$JJR' merge-base --is-ancestor HEAD refs/heads/main; } || { cat '$JJT/jj.err'; false; }"
+$CTI init "$JJT/team.toml" --lanes a > "$JJT/beyond.out" 2>&1; JJ_BEYOND_RC=$?
+check "jj init: head beyond base is refused with repo, base and head" "[ $JJ_BEYOND_RC != 0 ] && grep -Fq '$JJR' '$JJT/beyond.out' && grep -Fq main '$JJT/beyond.out' && grep -Fq \"\$(git -C '$JJR' rev-parse --short=8 HEAD)\" '$JJT/beyond.out'"
+$CTI init "$JJT/git-team.toml" --lanes a > "$JJT/git.out" 2>&1; JJ_GIT_RC=$?
+check "git init: detached checkout keeps the existing refusal" "[ $JJ_GIT_RC != 0 ] && grep -Fq 'must be the checkout of main' '$JJT/git.out'"
+
 cd /; rm -rf "$T"
 # zone-guard.sh runs from a copy in $FZ/tests/: its G is then $FZ's zone-guard.py, which imports the fake lane_walls,
 # and its fixture goes under $FZ/scratchpad/. The table has rows for the fixture's fact-sets (AKit at packages/kits/AKit
