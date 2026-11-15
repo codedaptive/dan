@@ -734,5 +734,4 @@ Bob's rulings for the codeteam repo as this fork holds them, numbered R-1, R-2, 
 - **Done by:** Designer-CodeteamJJ, this entry, the spec lines, line 20 and the drawings (work order r40-bob-answers-v55, carrying R-38 and R-39 so the three do not collide). Orc-Codeteam-jj:
   - item 6: the sort, one file at a time, and the manifest walls (teams/codeteam-jj.toml, an orc work order on this go);
   - item 8, in this fork: the runner (bin/zone-tool) and the landing tool (bin/codeteam-land; bin/land_v55's zit and validation) are zone's;
-  - item 8, in production's v5.4, which this team's own landings run: team codeteam's. Orc agrees with Orc-Codeteam which copy is written and which arrives by merge (S-12);
-  - the role texts that name plain `jj absorb` (roles/zone-v55.md:39, cli's).
+  - item 8, in production's v5.4, which this team's own landings run: team codeteam's. Orc agrees with Orc-Codeteam which copy is written and which arrives by merge (S-12).

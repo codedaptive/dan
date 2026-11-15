@@ -79,7 +79,7 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
    - `jj squash --from '<origin>..<zone>' --into <squash>`
    This moves the zone's changes, not its files, so work that landed meanwhile is never overwritten. The zone's emptied commits are abandoned.
    Then the zone's bookmark is set on the squash and the ZWT is put on it (`jj bookmark set <zone> -r <squash>`, `jj new <squash>`), so the zone keeps its work until it is published (Stage 6 step 2).
-   A zone is squashed, and its squash reworked, only when none of its request folders is open (Stage 6 step 4).
+   A zone is squashed, and its squash reworked, only when none of its request folders is open (the same wait as Stage 6 step 3).
 2. Message Kong "ready for approval" with the squash's change ID.
 3. **G5.** Kong reads the squash by its change ID, read-only, and checks whether it would merge onto integration.
    - Clean: his approval is recorded against the change ID and the squash's commit ID.
