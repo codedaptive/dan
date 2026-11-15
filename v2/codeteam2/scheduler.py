@@ -809,26 +809,39 @@ class Runtime:
         """True when the transcript's last relevant record says the session's own turn has ended.
         Records with no _record_state verdict are skipped, including compaction summaries. A background agent
         can keep herdr at working after the session's turn has ended, so transcript state can permit delivery.
-        When awaiting_turn, the last [codeteam] prompt, last enqueue or last typed prompt (last_typed: a runtime
-        command such as /compact or the resume line) with a nonzero epoch at least delivered_at minus two seconds
-        clears the flag; this tolerance allows for delivery timing differences.
+        When awaiting_turn, prompt_ran clears the flag if the transcript shows a prompt was taken in since the
+        delivery (the delivered one, or another typed into the pane).
         The return value depends only on transcript state. plan applies the awaiting_turn hold to deliveries.
         """
         p = self.transcript(rec)
         if not p:
             return False
-        state, last_prompt = transcript_state(p)
-        if rec.get("awaiting_turn") and last_prompt and last_prompt >= (rec.get("delivered_at") or 0) - 2:
+        state, _ = transcript_state(p)
+        self.prompt_ran(rec, p)
+        return state == "ended"
+
+    def prompt_ran(self, rec, p=None):
+        """Clear awaiting_turn when the transcript shows a prompt was taken in since the delivery: the last
+        [codeteam] prompt, last enqueue or last typed prompt (last_typed: a runtime command such as /compact, /mcp
+        or the resume line, or anything else typed into the pane) with a nonzero epoch at least delivered_at minus
+        two seconds. tick reads it for a session herdr shows ready too: a slash command starts no turn, so herdr's
+        status and state_change_seq stay as they were and the transcript is the only sign it ran (Orc-Moot #4385:
+        /mcp reconnect was typed three times into each idle session and held its mail; DECISIONS 493)."""
+        p = p or self.transcript(rec)
+        if not p or not rec.get("awaiting_turn"):
+            return
+        since = (rec.get("delivered_at") or 0) - 2
+        last_prompt = transcript_state(p)[1]
+        if last_prompt and last_prompt >= since:
             rec["awaiting_turn"] = False         # a recent [codeteam] prompt appears in the transcript
         if rec.get("awaiting_turn"):
             enq = last_enqueue(p)
-            if enq and enq >= (rec.get("delivered_at") or 0) - 2:
+            if enq and enq >= since:
                 rec["awaiting_turn"] = False     # a recent enqueue indicates a prompt joined Claude Code's queue
         if rec.get("awaiting_turn"):
             typed = last_typed(p)
-            if typed and typed >= (rec.get("delivered_at") or 0) - 2:
+            if typed and typed >= since:
                 rec["awaiting_turn"] = False     # a runtime command ran: /compact once its compaction has ended
-        return state == "ended"
 
     def refresh_idle(self, status, pending, st, now, held, sessions):
         """An idle session with a big context is refreshed while its 1-hour cache is still warm (Bob, 2026-11-09):
@@ -1160,6 +1173,13 @@ class Runtime:
                 if status.get(k) == "working" and k not in held and (pending.get(k) or rec.get("awaiting_turn")):
                     if self.between_turns(k, rec, now):
                         between.add(k)
+        # A ready session still awaiting its turn may have run a slash command, which starts none: its transcript
+        # says so before plan puts the prompt back (DECISIONS 493). Not gated by deliver_between_turns, which is
+        # about prompting working sessions; this only confirms a delivery already made.
+        for k in sessions:
+            rec = st.get(k, {})
+            if status.get(k) in READY and rec.get("awaiting_turn"):
+                self.prompt_ran(rec)
         acts = plan([(k, s.kind) for k, s in sessions.items()], status, pending, st, now,
                     self.team.cap, self.team.swap_idle_min, self.team.blocked_alert_min,
                     gather_s=getattr(self.team, "gather_s", GATHER_S), warm_s=getattr(self.team, "warm_s", WARM_S),

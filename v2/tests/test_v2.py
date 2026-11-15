@@ -1901,6 +1901,50 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(self.store.get(mail)["state"], "delivered")
         self.assertFalse(self.team.state["a"]["compacting"])
 
+    def test_a_slash_command_typed_into_an_idle_session_ran_when_its_transcript_says_so(self):
+        """A runtime slash command such as /mcp reconnect starts no turn: herdr keeps the session idle and its
+        state_change_seq still, and Claude Code writes the command and its output to the transcript at once. A
+        typed record after the delivery is the command running: the message stays delivered, is not typed again,
+        opens no no-turn episode and the session's next mail is prompted (Orc-Moot #4385, Orc-Codeteam-jj #4384:
+        the /mcp reconnect broadcast of 2026-11-14 held the mail of 58 sessions in five teams at 21:4x; DECISIONS 493)."""
+        from codeteam2 import scheduler
+        path = self.episode_transcript()
+        clock = self.patch_clock()
+        cmd = "/mcp reconnect plugin:mootx01:memory"
+        c = self.store.add("runtime", "codeteam", RUNTIME, "Coord-a", "a", cmd)
+        self.rt.tick()
+        self.assertEqual([t for _, t in self.herdr.prompts], [cmd])
+        ran = dt.datetime.fromtimestamp(clock[0] + 1, dt.timezone.utc).isoformat().replace("+00:00", "Z")
+        _jsonl(path, [_record("user", ran, "<local-command-caveat>The command below was run directly in Claude "
+                              "Code</local-command-caveat>", isMeta=True),
+                      _record("user", ran, "<command-name>/mcp</command-name>\n<command-message>mcp</command-message>"
+                              "\n<command-args>reconnect plugin:mootx01:memory</command-args>"),
+                      _record("user", ran, "<local-command-stdout>Successfully reconnected to plugin:mootx01:memory"
+                              "</local-command-stdout>")], mode="a")
+        for _ in range(3):
+            clock[0] += scheduler.TURN_GRACE_S
+            self.rt.tick()
+        self.assertEqual(len(self.herdr.prompts), 1)
+        self.assertEqual(self.store.get(c)["state"], "delivered")
+        self.assertFalse(self.team.state["a"].get("awaiting_turn"))
+        self.assertFalse(self.team.state["a"].get("no_turn"))
+        self.assertEqual(self.episode_notes(), [])
+        mail = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "x")
+        self.rt.tick()
+        self.assertEqual(self.store.get(mail)["state"], "delivered")
+
+    def test_a_slash_command_with_nothing_in_the_idle_transcript_is_put_back(self):
+        """The same command with no typed record after its delivery (only the earlier prompt's) did not run: it
+        is put back after the grace, as any prompt that started no turn."""
+        from codeteam2 import scheduler
+        self.episode_transcript()
+        clock = self.patch_clock()
+        c = self.store.add("runtime", "codeteam", RUNTIME, "Coord-a", "a", "/mcp reconnect plugin:mootx01:memory")
+        self.rt.tick()
+        clock[0] += scheduler.TURN_GRACE_S
+        self.rt.tick()
+        self.assertEqual(self.store.get(c)["state"], "queued")
+
     def episode_transcript(self):
         """A transcript for session a whose last [codeteam] prompt ran before the episode; its path."""
         tmp = tempfile.TemporaryDirectory()
