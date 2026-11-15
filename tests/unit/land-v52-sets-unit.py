@@ -151,7 +151,8 @@ class Checks(unittest.TestCase):
                 patch.object(cl, "team_env", side_effect=lambda t, group: {"CODETEAM_TEST_GROUP": group}), \
                 patch.object(cl, "run_steps", return_value=(True, [])) as run:
             self.assertEqual(cl.check_integration(obj, rec, False), ["A", "B"])
-        repo.assert_called_once_with("tree", "tests/integration", "land", str(ROOT / "bin" / "zone-tool"))
+        repo.assert_called_once_with("tree", "tests/integration", "land", str(ROOT / "bin" / "zone-tool"),
+                                     files=["a/x.py"], docs=(".md",))
         self.assertEqual(run.call_args_list, [
             call("tree", [], {"CODETEAM_TEST_GROUP": "integration"}, concurrent=False, on_result=ANY),
             call("tree", [('unit tests (tests/unit)', 'run units')], {"CODETEAM_TEST_GROUP": "unit"}, concurrent=True, on_result=ANY),

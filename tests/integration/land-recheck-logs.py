@@ -65,7 +65,8 @@ def test_a_failing_recheck_keeps_its_log_and_names_the_tests_on_the_finding():
         def steps(tree, batch, env, **kw):
             calls.append(kw)
             return [{"name": n, "outcome": "FAIL" if n == name else "PASS", "seconds": 1, "tail": ["last"],
-                     "text": XCODEBUILD if n == name else "ok\n"} for n, _ in batch]
+                     "text": XCODEBUILD if n == name else "ok\n"} | ({"group": kw["group"]} if "group" in kw else {})
+                    for n, _ in batch]
 
         with patch.object(cl, "itest_checkout", return_value=team.dir / "itest"), \
                 patch.object(cl, "recheck_steps", return_value=([("type check", "c")], [(name, "t"), ("tests B (b)", "t")])), \
@@ -78,10 +79,10 @@ def test_a_failing_recheck_keeps_its_log_and_names_the_tests_on_the_finding():
         assert sorted(p.name for p in (team.dir / "recheck-logs").iterdir()) == [log.name]
         [result] = [json.loads(x) for x in (team.dir / "integration-results.jsonl").read_text().splitlines()]
         failed = next(t for t in result["tests"] if t["name"] == name)
-        assert failed == {"name": name, "result": "fail", "seconds": 1.0, "tail": ["last"], "log": str(log),
+        assert failed == {"name": name, "result": "fail", "seconds": 1.0, "group": "integration", "tail": ["last"], "log": str(log),
                           "failing": ["FirstPartyPinnedExchangeTests.authenticatedTransportHeadGatePrecedesBody()"]}
         assert next(t for t in result["tests"] if t["name"] == "tests B (b)") == {
-            "name": "tests B (b)", "result": "pass", "seconds": 1.0}
+            "name": "tests B (b)", "result": "pass", "seconds": 1.0, "group": "integration"}
         [finding] = cl.load_findings(team, "work")
         assert "failing tests: FirstPartyPinnedExchangeTests.authenticatedTransportHeadGatePrecedesBody()" in finding["what"]
         assert f"log: {log}" in finding["what"]

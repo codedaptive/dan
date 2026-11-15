@@ -24,6 +24,12 @@ with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", ret
     loader.exec_module(cl)
 
 
+def stamped(batches):
+    """A step_results fake: the next batch, each row carrying the group keyword as the real one stamps it."""
+    batches = iter(batches)
+    return lambda *args, **kw: [row | ({"group": kw["group"]} if "group" in kw else {}) for row in next(batches)]
+
+
 def team_at(path):
     return SimpleNamespace(dir=path, manifest="team.toml", zones={"cli": ["bin"], "forge": ["forge"]},
                            m={"assistants": [{"name": "Designer", "role": "designer"}]},
@@ -71,6 +77,26 @@ def test_slow_followups_open_deduplicate_and_sequence():
         second, opened = cl.open_slow_followup(team, other, source, "LATER")
         assert opened and second["id"] == "slow#2" and second["zone"] == "forge"
         assert json.loads((team.dir / "slow-tests.json").read_text()) == [entry, second]
+
+
+def test_a_flag_on_the_slowest_step_a_landed_report_covers_opens_nothing_for_24_hours():
+    # D499 (Orc-Moot #4409): AriaMcpKit's slow#5, #6 and #7 were one cause, each a new lane turn and report.
+    with tempfile.TemporaryDirectory() as tmp:
+        team = team_at(Path(tmp)); source = {"wo": "w2", "stage": 5, "commit": "bcdefghijkl"}
+        reported = {"id": "slow#1", "zone": "cli", "opened": "2026-11-15T00:58:00-06:00", "from": {"wo": "w1"},
+                    "total_s": 960.0, "steps": flag()["steps"], "state": "closed",
+                    "closed": "2026-11-15T01:07:00-06:00", "closed_by": "cli-slow-1-report"}
+        (team.dir / "slow-tests.json").write_text(json.dumps([reported]))
+        with patch.object(cl, "now", return_value="2026-11-15T02:00:00-06:00"):
+            cl.report_slow_tests(team, flag(), "w2", "Stage 5", source)
+        assert team.notify.call_args_list == [call("Orchestrator", "NOTE", note(
+            "w2", "Stage 5", "same slowest step as slow#1, whose report landed in cli-slow-1-report: no new "
+                             "follow-up within 24 h of it, recorded on slow#1"))]
+        saved = json.loads((team.dir / "slow-tests.json").read_text())
+        assert saved == [reported | {"seen_again": [{"when": "2026-11-15T02:00:00-06:00", "from": source,
+                                                     "total_s": 960.0}]}]
+        entry, opened = cl.open_slow_followup(team, flag(), source, "2026-11-16T01:07:01-06:00")
+        assert opened and entry["id"] == "slow#2", "a day after the report, the same step opens a new follow-up"
 
 
 def test_report_slow_tests_notifies_and_deduplicates():
@@ -163,7 +189,7 @@ def run_recheck(team, outcome):
         for name, value in {"itest_checkout": "tree", "recheck_steps": ([], ["test"]), "team_env": {},
                             "keep_recheck_logs": None, "landed_rec": {}, "now": "NOW"}.items():
             stack.enter_context(patch.object(cl, name, return_value=value))
-        stack.enter_context(patch.object(cl, "step_results", side_effect=[[], results]))
+        stack.enter_context(patch.object(cl, "step_results", side_effect=stamped([[], results])))
         apply = stack.enter_context(patch.object(cl, "apply_recheck_findings"))
         complete = stack.enter_context(patch.object(cl, "complete_recheck"))
         result = cl.recheck_one(team, row)
@@ -173,8 +199,8 @@ def run_recheck(team, outcome):
 def check_recheck(outcome):
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp)); row, result, apply, complete = run_recheck(team, outcome)
-        expected = [{"name": "tests cli (bin)", "result": outcome.lower(), "seconds": 800.0, "queued": 200},
-                    {"name": "unit tests (tests/unit)", "result": "pass", "seconds": 360.0}]
+        expected = [{"name": "tests cli (bin)", "result": outcome.lower(), "seconds": 800.0, "queued": 200, "group": "integration"},
+                    {"name": "unit tests (tests/unit)", "result": "pass", "seconds": 360.0, "group": "integration"}]
         assert result["tests"] == expected and result["slow_tests"] == flag()
         assert json.loads((team.dir / "integration-results.jsonl").read_text()) == result
         apply.assert_called_once_with(team, row, {}, expected, "NOW")
@@ -256,6 +282,16 @@ def test_step_results_extracts_job_and_cached_run_times():
     assert results["cached"].get("ran") == 0
     assert "queued" not in results["cached"]
     assert "ran" not in results["plain"]
+
+
+def test_step_results_stamps_group_when_given():
+    steps = [("one", "printf 'a\\n'"), ("two", "printf 'b\\n'")]
+    with tempfile.TemporaryDirectory() as tmp:
+        for concurrent in (True, False):
+            stamped_rows = cl.step_results(tmp, steps, os.environ.copy(), concurrent=concurrent, group="compile")
+            assert [(r["name"], r["group"]) for r in stamped_rows] == [("one", "compile"), ("two", "compile")]
+            plain = cl.step_results(tmp, steps, os.environ.copy(), concurrent=concurrent)
+            assert [("group" in r) for r in plain] == [False, False]
 
 
 if __name__ == "__main__":
