@@ -21,6 +21,9 @@ HERE = Path(__file__).resolve().parent
 # Prefer this checkout's shared module over one in the working directory.
 sys.path.insert(0, str(HERE.parent / "share"))
 import codeteam_launchd
+from codeteam_order_trees import order_trees
+from codeteam_prune_reused import prune_reused_trees
+from codeteam_stale_target import sweep_stale_targets
 
 TEAMS = HERE.parent / "teams"
 DEVLOP = HERE.parent.parent         # ~/devlop, beside production's checkout: every team-<x> folder
@@ -291,15 +294,7 @@ def sweep_disk(teams=None, q=None, min_gb=None, idle_s=None, free=None, land_min
         if have < land_min_gb and not elsewhere:
             trees |= {clone for kind, clone in land_clones(cfg, root).items()
                       if not {(os.path.realpath(m), kind), ("*", kind)} & land_busy}
-        for f in (root / "land" / "wo").glob("*.json"):
-            if f.name.endswith((".landed.json", ".retired.json")):
-                continue
-            try:
-                trees.add(Path(json.loads(f.read_text())["tree"]))
-            except (OSError, ValueError, KeyError):
-                continue
-        # and trees with no record: cancelled WorktreeCreate starts (Orc-Codeteam #2360: 19-27 GB each in tessera)
-        trees |= {p for p in (root / "wo").glob("*/*") if p.is_dir() and (p / ".git").exists()}
+        trees |= order_trees(root)
         for tree in sorted(trees):
             dirs = [tree / d for d in BUILD_DIRS if (tree / d).is_dir() and not (tree / d).is_symlink()]
             if not dirs or os.path.realpath(tree) in busy:
@@ -470,11 +465,18 @@ def runner_problems(stem: str, run=subprocess.run, uid: int | None = None) -> li
 
 
 def check():
-    """One pass: the build queue sweep, the disk emergency (D420), the disk floor, then each team's loop and landing
-    runners. Each part runs even when one before it fails, and the failure is logged when the log can be written: on
-    a full disk the state file cannot be written, and the pass used to stop there, before the floor (Orc-Moot #4108,
-    D403)."""
+    """One pass: the build queue sweep, the disk emergency (D420), the disk floor, the stale target sweep (a
+    <tree>/target beside cargo-target in a CODETEAM_CARGO_TARGET=1 team, at any free space), the prune of old cargo
+    copies and incremental folders in idle landing clones (prune_reused_trees, at any free space), then each team's
+    loop and landing runners. Each part runs even when one before it fails, and the failure is logged when the log
+    can be written: on a full disk the state file cannot be written, and the floor after it must still run (Orc-Moot
+    #4108, D403)."""
+    q = Path(os.environ.get("CODETEAM_QUEUE_DIR") or HERE.parent / "run" / "queue")
     for name, part in (("sweep_queue", sweep_queue), ("disk_emergency", disk_emergency), ("sweep_disk", sweep_disk),
+                       ("sweep_stale_targets", lambda: sweep_stale_targets(
+                           manifests(), q, queued_trees, runs_from, free_gb(), quiet_s=DISK_IDLE_S)),
+                       ("prune_reused_trees", lambda: prune_reused_trees(
+                           manifests(), q, queued_trees, runs_from, land_clones, busy_land_clones)),
                        ("check_teams", check_teams)):
         try:
             part()

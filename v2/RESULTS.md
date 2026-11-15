@@ -810,3 +810,17 @@ rightmost drawn content.
 | BUILDS blank width at the right, 1904 | 545px | 139px |
 | BUILDS at 1440 (707px column, under the 820px threshold) | 502px, 313px blank | unchanged, one column |
 | DISK at 1904 | 1131px, starts below BUILDS | 1131px, starts 170px higher |
+
+## D489 atime: reads update atime on the data volume (2026-11-14)
+
+Why it matters: the D489 prune keeps an old cargo copy whose atime is under a day old, so atime has to show use.
+
+- `mount` shows `/System/Volumes/Data` as `apfs, local, journaled, nobrowse, protect, root data`: no `noatime`.
+- At 22:34:08 a stat-only scan of `/Users/bob/devlop/team-tessera/land/itest/target/debug/deps` (nothing read):
+
+| Entries | atime more than an hour after mtime | atime within the last day |
+|---|---|---|
+| 4228 | 1428 | 1848 |
+
+Reads update atime on this volume, so the prune's atime test sees use. Record:
+`team-codeteam/design/Orc-Codeteam/scratchpad/maint-d489-logs/atime-measure.log`.

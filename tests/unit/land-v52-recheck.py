@@ -8,6 +8,7 @@ import importlib.util
 import io
 import json
 import os
+import plistlib
 import subprocess
 import sys
 import tempfile
@@ -178,6 +179,16 @@ def test_service_jobs_and_plists():
             text = cl.service_plist(team, label, subcommand, log)
             for value in (label, subcommand, "KeepAlive", "RunAtLoad", "ProcessType", "Interactive"):
                 assert value in text
+
+
+def test_service_plist_path_uses_checkout_and_home():
+    with tempfile.TemporaryDirectory() as tmp, patch.object(Path, "home", return_value=Path(tmp)):
+        team = make_team(Path(tmp))
+        text = cl.service_plist(team, "sample", "queue-run", Path(tmp) / "service.log")
+        got = plistlib.loads(text.encode())["EnvironmentVariables"]["PATH"]
+        want = (f"{ROOT / 'bin'}:{ROOT / 'v2' / 'bin'}:{Path(tmp) / '.cargo' / 'bin'}:"
+                "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin")
+        assert got == want, f"got {got!r}, expected {want!r}"
 
 
 def test_service_status_reports_all_three_jobs():
