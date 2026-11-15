@@ -1,4 +1,4 @@
-"""R-41: route package changes away from the orc to their owning lane."""
+"""Route package writes under the coordinator contract for R-41 item 2."""
 import importlib.util
 import json
 import sys
@@ -169,10 +169,61 @@ def test_new_file_in_package_is_refused(setup_team):
     assert "cli" in reason.replace("`crates/cli`", "")
 
 
-def test_no_repository_marker_is_allowed(setup_team):
+def test_file_without_repository_marker_is_refused(setup_team):
     t = setup_team
     pkg = t.package(t.team, "scratch/crates/cli")
-    assert t.refuse(pkg / "src/x.rs", t.manifest, t.home) is None
+    reason = t.refuse(pkg / "src/x.rs", t.manifest, t.home)
+    assert reason is not None
+    assert "crates/cli" in reason
+    assert "has no lane" in reason
+
+
+def test_directory_without_repository_marker_holding_package_is_refused(setup_team):
+    t = setup_team
+    t.package(t.team, "scratch/crates/cli")
+    reason = t.refuse(t.team / "scratch", t.manifest, t.home)
+    assert reason is not None
+    assert "crates/cli" in reason
+    assert "has no lane" in reason
+
+
+def test_directory_above_jj_workspace_uses_workspace_relative_owner(setup_team):
+    t = setup_team
+    workspace = t.team / "wo/orc/x"
+    (workspace / ".jj").mkdir(parents=True)
+    t.package(workspace, "crates/cli")
+    reason = t.refuse(t.team / "wo", t.manifest, t.home)
+    assert reason is not None
+    assert "`crates/cli`" in reason
+    assert "cli" in reason.replace("`crates/cli`", "")
+
+
+def test_workspace_root_marker_is_not_a_package_when_searching_parent(setup_team):
+    t = setup_team
+    workspace = t.team / "wo/orc/y"
+    (workspace / ".jj").mkdir(parents=True)
+    (workspace / "Cargo.toml").touch()
+    assert t.refuse(t.team / "wo", t.manifest, t.home) is None
+
+
+def test_parent_of_team_and_repo_is_allowed(setup_team):
+    t = setup_team
+    t.package(t.team, "scratch/crates/cli")
+    assert t.refuse(t.team.parent, t.manifest, t.home) is None
+
+
+def test_skipped_directory_with_marker_itself_is_refused(setup_team):
+    t = setup_team
+    t.package(t.repo, "crates/target")
+    reason = t.refuse(t.repo / "crates", t.manifest, t.home)
+    assert reason is not None
+    assert "`crates/target`" in reason
+
+
+def test_deeper_package_beneath_skipped_directory_is_not_searched(setup_team):
+    t = setup_team
+    t.package(t.repo, "crates/target/sub")
+    assert t.refuse(t.repo / "crates", t.manifest, t.home) is None
 
 
 def test_directory_containing_package_is_refused_in_sorted_order(setup_team):

@@ -9,8 +9,8 @@ orc zone: the orchestrator's session (CODETEAM_SESSION "orc", a manifest, no COD
 whose writes (edits, shell writes, git rm and mv) inside a code package folder, or on a folder
 holding one, are refused with the lane that should own it (R-41, orc_package_refusal.py); its
 other git commands, jj, make, test and build commands are not checked. The orc check refuses
-what it recognises; its accepted limits (folders above any repository, other `:(magic)` git
-pathspecs and `-A`, the fail-open forms below) are listed in orc_package_refusal.py.
+what it recognises; its accepted limits (the fail-open forms below, interpreter writes, git
+aliases, exclude pathspecs) are the coordinator's contract in orc_package_refusal.py.
 The assistants and other teams pass straight through. Orchestrator, designer and guard sessions
 get the context and stop hooks (staff_session). A lane on a zone (not ".") gets
 everything below. A whole-repo lane (zone ".") with other lanes' folders to respect
@@ -39,8 +39,9 @@ event (argv[1]):
             bookmark>..@'` is refused (S-21); other jj commands are not checked.
             For the orc zone only an edit, a shell write, git rm or git mv in a
             code package folder, or on a folder holding one, is refused (R-41);
-            git rm and mv judge `.` as git's working folder and `:/` as the
-            repository top.
+            git rm and mv judge each pathspec by the path it names
+            (git_pathspec.py: `.`, `:/`, `:(top)`, `:(glob)`, `:(literal)`);
+            exclude pathspecs and `-A` are skipped.
   context   PostToolUse. At 70% of the context window, tells the session to write
             its handoff (/prepare-for-compact) and posts the same as a message.
   stop      Stop. After the handoff ("Ready. Run /compact now."), has codeteam run
@@ -71,6 +72,7 @@ from pathlib import Path
 
 from lane_own_owns import lane_own_owns                          # the lane's current owns, team.json first
 from lane_walls import OWNED_DOC_DIRS, load_walls, refused_by   # the ownership rule, shared with push-up
+from git_pathspec import orc_pathspec   # the path a git pathspec names, for the orc zone's git rm and mv (R-41)
 from orc_package_refusal import orc_package_refusal   # the orc zone's writes in a code package folder (R-41)
 from zone_guard_absorb import absorb_refusal   # jj absorb in a v5.5 request folder (S-21)
 
@@ -806,13 +808,14 @@ def check_git(args, cwd, envs=None):
     after_dd = rest[rest.index("--") + 1:] if "--" in rest else None
     cands = after_dd if after_dd is not None else path_args(rest)
     for a in cands:
-        if ORC_ZONE and gcwd and a in (".", ":/"):   # R-41: git's working folder, or the repository top
-            p = resolve(".", gcwd)
-            if a == ":/":
-                p = next((str(d) for d in [Path(p), *Path(p).parents] if (d / ".git").exists() or (d / ".jj").exists()), None)
+        if ORC_ZONE:   # R-41: what the pathspec names, judged for a code package folder; exclude magic names none
+            if a == "-A" or "$" in a or (gcwd is None and not os.path.isabs(a)):
+                continue
+            p = orc_pathspec(a, gcwd or "/")
             why = p and orc_package_refusal(p, manifest(), str(CT_HOME))
             if why:
                 deny(f"git {sub} on `{a}`: {why}")
+            continue
         if a in (".", ":/", "-A") or a.startswith(":") or a.startswith("$"):
             continue
         if gcwd is None and not os.path.isabs(a):
@@ -824,11 +827,6 @@ def check_git(args, cwd, envs=None):
             continue   # a branch, not a path
         if sub in ("restore", "checkout"):
             continue   # undoing a change to a committed state is always fine
-        if ORC_ZONE:   # R-41: a code package folder, or a folder holding one, is not the orc's
-            why = orc_package_refusal(p, manifest(), str(CT_HOME))
-            if why:
-                deny(f"git {sub} on `{a}`: {why}")
-            continue
         if not os.path.isfile(p) and holds_zone(p):
             continue
         if refuses_write(p):

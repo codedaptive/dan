@@ -1,4 +1,4 @@
-"""R-41: the orc guard refuses package writes, including git rm and mv."""
+"""Guard writes under the coordinator contract for R-41 item 2."""
 import importlib.util
 import io
 import json
@@ -24,6 +24,8 @@ def run_guard(tmp_path, monkeypatch, capsys):
     hooks.mkdir()
     for name in ("zone-guard.py", "lane_own_owns.py", "zone_guard_absorb.py"):
         shutil.copyfile(HOOKS / name, hooks / name)
+    if (HOOKS / "git_pathspec.py").exists():
+        shutil.copyfile(HOOKS / "git_pathspec.py", hooks / "git_pathspec.py")
     (hooks / "lane_walls.py").write_text(
         "OWNED_DOC_DIRS = ()\n"
         "def load_walls(*args, **kwargs):\n    raise AssertionError('unexpected load_walls')\n"
@@ -34,7 +36,7 @@ def run_guard(tmp_path, monkeypatch, capsys):
         "def orc_package_refusal(path, manifest, codeteam_home):\n"
         "    with (Path(__file__).parent / 'calls.jsonl').open('a') as f:\n"
         "        f.write(json.dumps([str(path), str(manifest), str(codeteam_home)]) + chr(10))\n"
-        f"    if str(path) == {str(repo.resolve())!r} or '/crates/cli/' in str(path):\n"
+        f"    if str(path) in ({str(repo.resolve())!r}, {str((repo / 'crates/cli').resolve())!r}) or '/crates/cli/' in str(path):\n"
         "        return 'FAKE-REASON `crates/cli` lane cli'\n"
         "    return None\n"
     )
@@ -47,7 +49,7 @@ def run_guard(tmp_path, monkeypatch, capsys):
     monkeypatch.delenv("CODETEAM_SWT", raising=False)
     monkeypatch.delenv("CODETEAM_ZONE", raising=False)
     monkeypatch.syspath_prepend(str(hooks))
-    for module in ("lane_walls", "lane_own_owns", "zone_guard_absorb", "orc_package_refusal"):
+    for module in ("lane_walls", "lane_own_owns", "zone_guard_absorb", "orc_package_refusal", "git_pathspec"):
         monkeypatch.delitem(sys.modules, module, raising=False)
 
     def run(tool, tool_input, session="orc", with_manifest=True, cwd=None):
@@ -144,6 +146,30 @@ def test_git_rm_top_pathspec_from_subdirectory_is_refused(run_guard):
     assert code == 2
     assert stderr.startswith("Zone guard:")
     assert REASON in stderr
+
+
+@pytest.mark.parametrize("command,subdir", [
+    ('git rm ":(literal)crates/cli/src/main.rs"', False),
+    ('git rm -r ":(glob)crates/cli/*"', False),
+    ('git rm -r ":(top)"', True),
+    ('git rm ":/crates/cli/src/main.rs"', True),
+])
+def test_git_rm_magic_pathspec_refused(run_guard, command, subdir):
+    run, repo, _, _, _ = run_guard
+    code, stderr = run("Bash", {"command": command}, cwd=repo / "docs" if subdir else repo)
+    assert code == 2
+    assert stderr.startswith("Zone guard:")
+    assert REASON in stderr
+
+
+def test_git_rm_exclude_pathspec_is_skipped(run_guard):
+    run, repo, _, _, _ = run_guard
+    assert run("Bash", {"command": 'git rm "*" ":!crates/cli"'}, cwd=repo / "docs") == (0, "")
+
+
+def test_git_add_top_pathspec_is_allowed(run_guard):
+    run, repo, _, _, _ = run_guard
+    assert run("Bash", {"command": 'git add ":(top)"'}, cwd=repo / "docs") == (0, "")
 
 
 def test_git_add_dot_is_allowed(run_guard):

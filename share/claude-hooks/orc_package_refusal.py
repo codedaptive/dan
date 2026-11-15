@@ -4,21 +4,25 @@ folder and names the lane that should own it.").
 
 zone-guard.py asks it, for the orchestrator's session, before each edit, each shell write the
 guard checks (redirects, tee, sed -i, cp, mv, rm, touch, ...) and each path of git rm and git mv
-(`.` judged as git's working folder, `:/` as the repository top). Only the team's trees count:
-the team root (the manifest's worktree_root) and the repo checkout (its `repo`). A folder is
-refused when a code package folder lies inside it (`rm -rf crates`), and a path with glob
-characters in any part is judged by what it matches (`rm -rf crates/*`, `crates/*/src/x.rs`),
-or as written when it matches nothing (a new `crates/cli/src/*.zz` is inside crates/cli). The
-lanes and their areas come from lane_walls, read as the orc's walls (lane "orc", zone "."), so
-the owner it names is the one push-up and the lanes' guards would name; the orc itself is never
-named.
+(git_pathspec.py reads the pathspec). Only the team's trees count: the team root (the manifest's
+worktree_root) and the repo checkout (its `repo`). A folder is refused when a code package
+folder lies inside it (`rm -rf crates`), and a path with glob characters in any part is judged
+by what it matches (`rm -rf crates/*`, `crates/*/src/x.rs`), or as written when it matches
+nothing (a new `crates/cli/src/*.zz` is inside crates/cli). A package is judged against its
+tree top: the nearest .git or .jj at or above it, else by position <team>/wo/<lane>/<name> or
+<team>/zwt/<lane>; a marker folder that is its own tree top is no package. Inside the team root
+a path with no tree top is still searched, and a package found there has no lane. The lanes and
+their areas come from lane_walls, read as the orc's walls (lane "orc", zone "."), so the owner
+it names is the one push-up and the lanes' guards would name; the orc itself is never named.
 
-The orc check refuses what it recognises; shell forms not listed are accepted limits, as for
-the guard's other checks. Accepted limits: folders above any repository (no .git or .jj at or
-above, e.g. <team>/wo) are not searched; a package under a WALK_SKIP folder name is not found by
-the downward search (an edit inside it is still caught, upward); git pathspecs with other
-`:(magic)` forms, and `-A`; and the guard's existing fail-open forms (`cd $VAR`, `-C "$S"`,
-xargs, find -exec, eval'd variables, interpreter writes such as python -c).
+The coordinator's contract for R-41 item 2:
+- IN: any write or removal that would change a file inside a code package folder, including
+  removing a folder that contains a package.
+- OUT (accepted limits): the guard's existing fail-open forms (`cd $VAR`, xargs, find -exec and
+  similar), interpreter writes (python -c, perl -e), git aliases, and exclude pathspecs (`:!`,
+  `:^`, `:(exclude)`), which are not writes and are skipped. Also, by construction of the
+  search: a WALK_SKIP folder is checked for a marker directly inside it but not walked into, so
+  a package deeper inside one is not found from above (an edit inside it is still caught).
 """
 import glob
 import os
@@ -29,9 +33,11 @@ import lane_walls
 from code_package_folder import PACKAGE_MARKERS, code_package_folder
 
 GLOB_CHARS = frozenset("*?[")
-# Not searched for a package below a folder: version control and build output, which hold no
-# package of their own and can be huge (the guard runs before every orc write).
+# Not walked into when searching for a package below a folder: version control and build
+# output, which can be huge (the guard runs before every orc write).
 WALK_SKIP = frozenset({".git", ".jj", "target", "cargo-target", ".build", "node_modules", "DerivedData"})
+# A tree's top by position below the team root: wo/<lane>/<name> (3 parts) and zwt/<lane> (2).
+TREE_DEPTH = {"wo": 3, "zwt": 2}
 
 
 def _under(real: str, folder: Path) -> bool:
@@ -39,18 +45,30 @@ def _under(real: str, folder: Path) -> bool:
     return real == top or real.startswith(top + os.sep)
 
 
-def _repo_root(real: str) -> Path | None:
-    """The nearest folder at or above real holding .git or .jj (a git worktree or a jj workspace)."""
-    p = Path(real)
-    return next((a for a in [p, *p.parents] if (a / ".git").exists() or (a / ".jj").exists()), None)
+def _tree_top(real: Path, team: Path) -> Path | None:
+    """The nearest folder at or above real holding .git or .jj, else by position the
+    wo/<lane>/<name> or zwt/<lane> folder of the (real) team root that real lies in, else None."""
+    repo = next((a for a in [real, *real.parents] if (a / ".git").exists() or (a / ".jj").exists()), None)
+    if repo is not None or team not in real.parents:
+        return repo
+    parts = real.relative_to(team).parts
+    n = TREE_DEPTH.get(parts[0], 0)
+    return team.joinpath(*parts[:n]) if n and len(parts) >= n else None
 
 
-def _package_below(folder: str, root: Path) -> Path | None:
-    """The first code package folder inside folder, strictly below root, walking in sorted order
-    and skipping WALK_SKIP folders; a package's own subfolders are not searched."""
+def _package_below(folder: str, team: Path) -> tuple[Path, Path | None] | None:
+    """The first code package folder inside folder and its tree top, walking in sorted order; a
+    package's own subfolders are not searched, a tree top's are. A WALK_SKIP folder is not walked
+    into, but counts when a marker lies directly inside it."""
     for dirpath, dirs, files in os.walk(folder):
-        if Path(dirpath) != root and any(m in files for m in PACKAGE_MARKERS):
-            return Path(dirpath)
+        here = Path(dirpath)
+        found = [here] if any(m in files for m in PACKAGE_MARKERS) else []
+        found += [here / d for d in sorted(dirs)
+                  if d in WALK_SKIP and any((here / d / m).is_file() for m in PACKAGE_MARKERS)]
+        for pkg in found:
+            top = _tree_top(pkg, team)
+            if pkg != top:
+                return pkg, top
         dirs[:] = sorted(d for d in dirs if d not in WALK_SKIP)
     return None
 
@@ -71,16 +89,22 @@ def _owner(walls: lane_walls.Walls, rels: tuple[str, str]) -> str | None:
 def _refusal(real: str, m: dict, manifest: str | Path, codeteam_home: str | Path) -> str | None:
     """orc_package_refusal for one real path, the manifest already read as m."""
     team_root = Path(m.get("worktree_root") or f"~/devlop/{m.get('product', '')}-team").expanduser()
-    if not (_under(real, team_root) or (m.get("repo") and _under(real, Path(str(m["repo"])).expanduser()))):
+    team = Path(os.path.realpath(team_root))
+    in_team = _under(real, team_root)
+    if not (in_team or (m.get("repo") and _under(real, Path(str(m["repo"])).expanduser()))):
         return None
-    root = _repo_root(real)
-    if root is None:
+    top = _tree_top(Path(real), team)
+    if top is None and not in_team:
         return None
-    pkg = code_package_folder(real, root) or (_package_below(real, root) if os.path.isdir(real) else None)
-    if pkg is None:
+    pkg = code_package_folder(real, top or team)
+    found = (pkg, top) if pkg else (_package_below(real, team) if os.path.isdir(real) else None)
+    if found is None:
         return None
-    rel = os.path.relpath(real, root)
-    pkg_rel = os.path.relpath(pkg, root)
+    pkg, top = found
+    if top is None:
+        return f"`{os.path.relpath(pkg, team)}` has no lane; its code would fall to the orc zone (R-41)"
+    pkg_rel = os.path.relpath(pkg, top)
+    rel = os.path.relpath(real, top) if _under(real, top) else pkg_rel
     walls = lane_walls.load_walls(lane="orc", zone=".", owns=(), team_json=team_root / "team" / "team.json",
                                   codeteam_home=codeteam_home, manifest=manifest)
     if walls.orchestrator_owned(rel) or walls.orchestrator_owned(pkg_rel):
@@ -94,11 +118,11 @@ def _refusal(real: str, m: dict, manifest: str | Path, codeteam_home: str | Path
 
 def orc_package_refusal(path: str | Path, manifest: str | Path, codeteam_home: str | Path) -> str | None:
     """The refusal for an orc write to path, naming the package and its lane, or None when the
-    path is outside the team's trees, outside any repository, neither in nor holding a code
-    package folder, or one the manifest's orchestrator_owns names (path or package). A missing,
-    unreadable or bad-TOML manifest gives None, as lane_walls.load_walls takes it. A path with
-    glob characters anywhere is judged by each match in sorted order, the first refusal returned,
-    or as written when it matches nothing."""
+    path is outside the team's trees, outside both any tree and the team root, neither in nor
+    holding a code package folder, or one the manifest's orchestrator_owns names (path or
+    package). A missing, unreadable or bad-TOML manifest gives None, as lane_walls.load_walls
+    takes it. A path with glob characters anywhere is judged by each match in sorted order, the
+    first refusal returned, or as written when it matches nothing."""
     try:
         with open(manifest, "rb") as f:
             m = tomllib.load(f)
