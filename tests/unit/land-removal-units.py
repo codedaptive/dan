@@ -1,6 +1,6 @@
 #!/opt/homebrew/bin/python3 -u
-"""Landing decisions kept with the integration tests: run_steps waits for every job without a limit and fails a hung
-one, and a public API or security change queues for review before it lands."""
+"""Unit tests of landing decisions: run_steps waits for every job without a limit and fails a hung one, and a public
+API or security change queues for review before it lands."""
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -63,6 +63,8 @@ def test_public_api_and_security_changes_queue_for_review() -> None:
             for name, result in collaborators.items():
                 stack.enter_context(patch.object(cl, name, return_value=result))
             stack.enter_context(patch.object(cl, "out", side_effect=lambda repo, *a: "A/auth/store.rs" if a[0] == "diff-tree" else "tip"))
+            refuse = stack.enter_context(patch.object(cl, "refuse_request_folder"))
+            v54 = stack.enter_context(patch.object(cl, "v54_orc_refusal", return_value=None))
             stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
             cl.cmd_land(team, SimpleNamespace(wo="api", with_=[], untested=False))
         entry = json.loads(next((directory / "queue").iterdir()).read_text())
@@ -72,6 +74,8 @@ def test_public_api_and_security_changes_queue_for_review() -> None:
         assert not {"blocking", "perkins", "review"} & rec.keys()
         assert [call.args[1] for call in team.notify.call_args_list] == ["NOTE", "REQUEST", "REQUEST"]
         assert [call.args[0] for call in team.notify.call_args_list] == ["Coord-B", "Kong", "Perkins"]
+        assert [call.args[0] for call in refuse.call_args_list] == [rec]
+        v54.assert_called_once_with(team, ["api"])
 
 
 def test_hung_job_fails_even_with_a_success_exit() -> None:

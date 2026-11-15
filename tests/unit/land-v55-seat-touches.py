@@ -1,17 +1,19 @@
-"""The pure touches_zone case of the v5.5 seat contract. Its harness (`cl`) is the integration file's, loaded here."""
+"""The pure touches_zone case of the v5.5 seat contract, run against bin/codeteam-land loaded directly."""
 import importlib.machinery
 import importlib.util
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("land_v55_seat_integration", str(ROOT / "tests" / "integration" / "land-v55-seat.py"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-seat = importlib.util.module_from_spec(spec)
-loader.exec_module(seat)
-cl = seat.cl
+loader = importlib.machinery.SourceFileLoader("cl_seat_touches", str(ROOT / "bin" / "codeteam-land"))
+spec = importlib.util.spec_from_loader("cl_seat_touches", loader)
+cl = importlib.util.module_from_spec(spec)
+with patch("subprocess.run", return_value=SimpleNamespace(stdout="", returncode=0)):
+    loader.exec_module(cl)
 
 
 def test_touches_zone_globs_and_directories():
