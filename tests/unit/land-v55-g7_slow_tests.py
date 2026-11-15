@@ -29,8 +29,8 @@ def setup(monkeypatch):
     return team, rec, report
 
 
-def write_record(folder, suffix, key, seconds, time="2026-01-01T13:00:00+00:00", group="integration", result="PASS"):
-    (folder / f".test-record-{suffix}.json").write_text(json.dumps({"key": key, "group": group, "time": time, "seconds": seconds, "result": result}))
+def write_record(folder, suffix, key, seconds, time="2026-01-01T13:00:00+00:00", group="integration", result="PASS", **extra):
+    (folder / f".test-record-{suffix}.json").write_text(json.dumps({"key": key, "group": group, "time": time, "seconds": seconds, "result": result, **extra}))
 
 
 def test_over_limit_logs_and_reports_using_real_flag(setup, tmp_path):
@@ -52,6 +52,26 @@ def test_under_limit_excludes_wait_and_old_runs(setup, tmp_path, a, b):
     cl.g7_slow_tests(team, tmp_path, rec)
     team.log.assert_not_called()
     report.assert_not_called()
+
+
+def test_queue_wait_is_not_added_to_run_seconds(setup, tmp_path):
+    team, rec, report = setup
+    write_record(tmp_path, "a", "app integration", 400, queued=300)
+    write_record(tmp_path, "b", "one web CLASS=land", 400, queued=300)
+    cl.g7_slow_tests(team, tmp_path, rec)
+    team.log.assert_not_called()
+    report.assert_not_called()
+
+
+def test_queue_wait_is_not_subtracted_from_run_seconds(setup, tmp_path):
+    """bin/zone-tool:546 starts inside the job after queue and lock waits; :628 records seconds since that start."""
+    team, rec, report = setup
+    write_record(tmp_path, "a", "app integration", 500, queued=300)
+    write_record(tmp_path, "b", "one web CLASS=land", 500, queued=300)
+    cl.g7_slow_tests(team, tmp_path, rec)
+    flag = {"total_s": 1000, "limit_s": 900, "steps": [{"step": "tests app (app)", "run_s": 500, "queued_s": 0}, {"step": "tests web (web)", "run_s": 500, "queued_s": 0}]}
+    report.assert_called_once_with(team, flag, "g7 change", "G7", {"wo": "zone/app", "stage": "G7", "commit": "commit"}, request=cl.slow_squash_request)
+    team.log.assert_called_once_with({"time": "NOW", "g7": "change", "commit": "commit", "slow_tests": flag})
 
 
 def test_matching_rows_use_first_step_and_integration_group(setup, monkeypatch, tmp_path):
