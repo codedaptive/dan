@@ -28,7 +28,7 @@ def t(label, cond, detail=""):
 
 T = W / "tree"
 for f in ("zone/zone.mk", "bin/codeteam-land", "tests/unit/land-a.py", "roles/zone.md", "bin/codeteam",
-          "v2/loop.py", "old/x.sh", "README.md"):
+          "v2/loop.py", "old/x.sh", "README.md", "Makefile"):
     (T / f).parent.mkdir(parents=True, exist_ok=True)
     (T / f).write_text("x\n")
 LANES = {
@@ -57,8 +57,11 @@ t("a lane's own folder: that lane and the lane that declares nothing", r == ["le
 r = cl.reach(tm, str(T), ["README.md"])
 t("a file only the whole-tree lane holds reaches that lane, as a package team's whole-repo lane does",
   r == ["legacy"], r)
-r = cl.reach(team({n: v for n, v in LANES.items() if n != "legacy"}), str(T), ["README.md"])
+declared_team = team({n: v for n, v in LANES.items() if n != "legacy"})
+r = cl.reach(declared_team, str(T), ["Makefile"])
 t("when every lane declares deps, a file no lane owns reaches every zone", r == ["loop", "pipeline", "runtime"], r)
+r = cl.reach(declared_team, str(T), ["README.md"])
+t("an unowned documentation file reaches no zone", r == [], r)
 r = cl.reach(team(reach="chain"), str(T), ["bin/codeteam-land"])
 t('reach = "chain" follows the names through: loop too', r == ["legacy", "loop", "pipeline", "runtime"], r)
 bad = dict(LANES, runtime='path = "roles"\nowns = ["bin/codeteam"]\ndeps = ["nope"]\n')

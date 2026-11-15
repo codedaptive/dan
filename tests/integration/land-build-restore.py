@@ -137,7 +137,7 @@ def test_a_lock_the_work_order_made_stale_fails_stage_2_and_names_it():
         assert not ok
         assert "FAIL agent-tools: its build rewrote Cargo.lock, which this work order made stale" in text, text
         assert "(Cargo.toml)" in text, text
-        assert rec["stage2"][-1] == {"step": "committed lock files current", "result": "fail", "seconds": 0.0}
+        assert rec["stage2"][-1] == {"step": "committed lock files current", "result": "fail", "seconds": 0.0, "group": "unit"}
         assert subprocess.run(["git", "status", "--porcelain"], cwd=tree, capture_output=True, text=True).stdout == ""
 
 

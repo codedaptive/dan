@@ -16,7 +16,7 @@ Two rules, unchanged.
 **Nothing counts as tested unless the landing tool tested it.** A lead's own test runs are for the lead.
 
 Program: `bin/codeteam-land <manifest> <command>`. Tests, at their paths since D321: `tests/integration/land-flow.py`, `land-alpha.py`, `land-migrate.py`,
-`land-lab.py`, `land-docs.py`, `land-fixes.py`, `land-fixes-b.py`, `land-fixes-c.py`, `land-contracts.py`, `land-env.py`, `review-after-landing.py`, `land-unblock.py`; `tests/unit/land-fixes-d.py`, `land-reach-direct.py`; `tests/zone-tool-guards.sh`, `zone/tests/zone-test-group.sh`. `land-base-red.py` and `land-unfinished.py` were removed with the code they tested (D315). Operational record: `docs/design/v5-team-moves.md`.
+`land-lab.py`, `land-docs.py`, `land-fixes.py`, `land-fixes-b.py`, `land-fixes-c.py`, `land-contracts.py`, `land-env.py`, `review-after-landing.py`, `land-unblock.py`; `tests/integration/land-reach-direct.py`; `tests/unit/land-fixes-d.py`; `tests/zone-tool-guards.sh`, `zone/tests/zone-test-group.sh`. `land-base-red.py` and `land-unfinished.py` were removed with the code they tested (D315). Operational record: `docs/design/v5-team-moves.md`.
 
 ## 1. Team kinds
 
@@ -212,8 +212,10 @@ unit-only run and the records per group. Not built: anything that runs the other
   further: change X, and B which calls X is tested, but not A which calls B (Bob, D277). A zone folder with no
   manifest but packages one folder down takes those packages' scopes. A zone with no manifest anywhere is reached by
   every change, and a zone with nothing in the tree is not reached. A changed file in no zone's scope runs every zone
-  that has something in the tree. `[land] reach = "chain"` restores the old rule (every path dependency followed
-  through). zone-tool's record staleness still uses the full chain. Tests: `tests/unit/land-reach-direct.py`.
+  that has something in the tree, except a document (`docs_only_suffixes`), which runs nothing, and a `Cargo.lock`,
+  which runs the zones holding the crates it changes when the landing knows its base (D486). `[land] reach = "chain"`
+  restores the old rule (every path dependency followed through). zone-tool's record staleness still uses the full
+  chain. Tests: `tests/integration/land-reach-direct.py`, `tests/integration/land-reach-lock.py`.
 - **Contract files** (v5 §4): `[land.contracts]` maps a repo-relative path or glob to the zones that consume it
   (`"<path or glob>" = ["<zone>", ...]`). A changed file equal to a key, or matching it by `fnmatch` (where `*` also
   crosses `/`), adds those zones to the reach, whatever the path reach finds. A consumer that is not one of the team's
