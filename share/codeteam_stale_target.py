@@ -30,7 +30,8 @@ def _listing(folder):
 
 
 def _newest_write(t):
-    """The newest lstat mtime of t, its entries and their entries: a build running outside the queue writes there."""
+    """The newest lstat mtime of t, its entries and their entries (LIST_CAP listed per folder): a build running
+    outside the queue writes there."""
     entries = _listing(t)
     times = []
     for p in [t, *entries, *(e for d in entries for e in _listing(d))]:
