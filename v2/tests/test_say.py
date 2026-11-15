@@ -73,6 +73,30 @@ class SayTest(unittest.TestCase):
         self.assertEqual(store.marks[-1][2], "for codeteam; no session")
         self.assertEqual(inbox, [])
 
+    def test_an_answer_to_the_creator_reaches_its_inbox(self):
+        # D496: 35 ANSWERs addressed to `creator` were dropped as patrol replies because they did not name the creator.
+        team, store, inbox = self.say("creator", kind="ANSWER", text="#4371: confirmed")
+        self.assertEqual(store.rows, [("creator", "codeteam", "#4371: confirmed")])
+        self.assertEqual(len(inbox), 1)
+
+    def test_a_name_that_would_reach_no_one_is_refused_and_nothing_is_recorded(self):
+        # D496: from the orchestrator, a name no session has fell back to the orchestrator itself and was dropped.
+        with self.assertRaises(SystemExit) as refused:
+            self.say("Orc-Codeteam-jj", kind="DONE", text="#4387 is live")
+        self.assertIn("no session named Orc-Codeteam-jj", str(refused.exception.code))
+        self.assertIn("nothing was sent", str(refused.exception.code))
+
+    def test_a_refused_name_in_a_list_stops_the_whole_message(self):
+        team, rt = FakeTeam(), SimpleNamespace(store=FakeStore(), herdr=SimpleNamespace(notify=lambda *a: None))
+        with self.assertRaises(SystemExit):
+            cli.cmd_say(team, rt, SimpleNamespace(type="NOTE", text=["x"], channel="general", sender="Orc-Codeteam",
+                                                  to="Kong,Orc-Codeteam-jj"))
+        self.assertEqual((rt.store.rows, team.logged), ([], []))
+
+    def test_an_unknown_name_from_another_session_still_goes_to_the_orchestrator(self):
+        team, store, inbox = self.say("Orc-Codeteam-jj", sender="Kong")
+        self.assertEqual(store.rows, [("Orc-Codeteam-jj", "orc", "hello")])
+
 
 if __name__ == "__main__":
     unittest.main()
