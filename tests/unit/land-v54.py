@@ -376,6 +376,7 @@ def test_dependents_with_open_work_are_told_in_a_lab_and_left_to_promotion_elsew
             (team.root / "workcrews" / "B").mkdir(parents=True)
             rec = {"wo": "w", "zone": "A", "tip": "T", "reach": ["B"]}
             with patch.object(cl, "open_records", return_value=[(None, {"zone": "B"})]), \
+                    patch.object(cl, "reach", return_value=["A", "B"]), \
                     patch.object(cl, "out", return_value="change A's SPEC"):
                 cl.tell_dependents(team, rec, "X" * 40, ["A/SPEC.md"])
             f = team.root / "workcrews" / "B" / "ledger" / "reports" / "dependency-changes.md"
