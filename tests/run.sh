@@ -433,7 +433,8 @@ cp -pR "$(dirname "$CT")/land_v55/session" "$FZ/bin/land_v55/session"
 for f in "$(dirname "$CT")/../share/claude-hooks/"*; do
   [ -f "$f" ] && [ "${f##*/}" != lane_walls.py ] && cp -p "$f" "$FZW/"
 done
-# The fake lane_walls: the names and signatures bin/codeteam and zone-guard.py call. Every verdict comes from
+# The fake lane_walls: the names and signatures bin/codeteam and zone-guard.py call, and the Walls attributes they
+# read (owns, the owns load_walls got; orchestrator_owns). Every verdict comes from
 # walls-table.json beside it, a row per fact-set (lane, zone, owns, manifest; "*" matches any). Each load_walls appends
 # the facts it got to walls-calls.log. A fact-set, or a path of one, the table lacks goes to walls-miss.log and gets the
 # refusing answer (others alone has none: it gives []); no row answers a path it does not list. zone-guard.py fails open on any error, so
@@ -457,6 +458,7 @@ class Walls:
     """One table row's answers. On a fact-set miss (row None) every answer is the refusing one, but others() is []."""
     def __init__(self, facts, row):
         self.facts, self.row = facts, row
+        self.owns = tuple(facts["owns"])
         self.orchestrator_owns = tuple(row["orchestrator_owns"]) if row else (MISS,)
 
     def _ask(self, query, rel, refusing):
