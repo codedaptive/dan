@@ -4,10 +4,11 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def close_fixes(team: Team, change_id: str) -> list[str]:
-    """At the publish of change_id: read its entry in FIXES_FILE (under FindingsLock, a squash may record fixes at the
-    same time; released before update_finding and close_slow_followups take it), close each finding it names that is
-    still open, fixed by change_id, and close its slow#N slow-tests follow-ups (_close_slow). Only once every close has
-    returned does _drop_entry take the entry's ids out of the file, so a raise propagates and leaves the entry stored.
+    """At the publish of change_id, or a later publish's retry of its leftover entry: read its entry in FIXES_FILE
+    (under FindingsLock, a squash may record fixes at the same time; released before update_finding and
+    close_slow_followups take it), close each finding it names that is still open, fixed by change_id, and close its
+    slow#N slow-tests follow-ups (_close_slow). Only once every close has returned does _drop_entry take the entry's
+    ids out of the file, so a raise propagates and leaves the entry stored.
     Returns the finding IDs it closed, then the slow#N IDs this change closed, in entry order. No file or no entry: []
     and no write."""
     path = team.dir / host.FIXES_FILE
