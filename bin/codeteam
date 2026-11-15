@@ -1749,15 +1749,17 @@ def cmd_init(t: Team, args):
     team["updated"] = datetime.now().isoformat(timespec="seconds")
     save_json(t.team_file, team)
 
-    # The branch line: base -> integration -> exchange (factory only), each with its checkout; under [land] v55 the
-    # integration and exchange branches have none (Team.assistant_cwd sends their sessions to their session folders).
+    # The branch line: base -> integration -> exchange (factory only), each with its checkout; under [land] v55 there
+    # is no exchange branch, and integration has a branch but no checkout (Team.assistant_cwd sends its sessions to
+    # their session folders).
     if not t.lab:
         ensure_branch(t, team, t.integration, t.base)
-        ensure_branch(t, team, t.exchange, t.integration)
+        if not v55:
+            ensure_branch(t, team, t.exchange, t.integration)
         for wt, branch in () if v55 else ((t.int_wt(), t.integration), (t.ex_wt(), t.exchange)):
             if ensure_worktree(t, team, wt, branch=branch):
                 pin_codegraph(wt)
-        backup(t, t.integration, t.exchange)
+        backup(t, t.integration, *(() if v55 else (t.exchange,)))
 
     # Tiers: one checkout each (under [land] v55 only design has one); each staff session gets its records folder.
     for tier in ["design"] if v55 else t.tiers():
