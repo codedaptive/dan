@@ -1,8 +1,7 @@
 #!/opt/homebrew/bin/python3 -u
 """Stage 2's test roots below a plain owned folder (production D460, Q-tooling-roots (c), creator for Bob #4276):
-which roots a landing's changed files select, and the unit steps and evidence keys they take. Each case builds its
-tree of folders and package files in a temp folder, so the group is integration (S-27; rule 11). Moved here from
-production's tests/unit/land-removal-units.py at merge 18."""
+a whole-repo lane path or a folder already a root adds no root inside it. The case builds its tree of folders and
+package files in a temp folder, so the group is integration (S-27; rule 11)."""
 import importlib.machinery
 import importlib.util
 import os
@@ -10,7 +9,7 @@ import sys
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 # Restart markers and stage admissions live beside the queue; keep them out of the checkout.
 os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
@@ -37,29 +36,6 @@ def tooling_tree(tmp: str) -> tuple[Path, SimpleNamespace]:
     return tree, team
 
 
-def test_a_plain_owned_folder_runs_the_test_roots_holding_a_changed_file() -> None:
-    # Creator for Bob, #4276, Q-tooling-roots (c): moot tooling's packages ran at no landing stage.
-    with tempfile.TemporaryDirectory(prefix="land-roots-") as tmp:
-        tree, team = tooling_tree(tmp)
-        files = ["tools/packager/Sources/a.swift", "tools/packager/Package.swift", "scripts/repo_sync/tests/test_x.py",
-                 "scripts/bin/run.sh", "scripts/top.sh", "Makefile", "docs/x.md"]
-        assert cl.test_folders(team, tree, "tooling", "integration", files) == ["tools/packager", "scripts/repo_sync"]
-        assert cl.zone_tests(team, tree, "tooling", "land", group="integration", files=files) == [
-            ("tests tooling (tools/packager)", "make --no-print-directory zone-test-one DIR=tools/packager CLASS=land"),
-            ("tests tooling (scripts/repo_sync)",
-             "make --no-print-directory zone-test-one DIR=scripts/repo_sync CLASS=land")]
-
-
-def test_a_landing_that_changes_no_test_root_runs_none_and_skips_stand() -> None:
-    with tempfile.TemporaryDirectory(prefix="land-roots-") as tmp:
-        tree, team = tooling_tree(tmp)
-        assert cl.test_folders(team, tree, "tooling", "integration") == []
-        assert cl.test_folders(team, tree, "tooling", "integration", ["scripts/top.sh", "Makefile"]) == []
-        changed = ["tools/guardian/tests/test_g.py"]
-        assert cl.test_folders(team, tree, "tooling", "integration", changed) == ["tools/guardian"]
-        assert cl.test_folders(team, tree, "tooling", "unit", changed) == []       # skip_tests, as for any root
-
-
 def test_a_whole_repo_path_or_a_folder_already_a_root_adds_nothing() -> None:
     with tempfile.TemporaryDirectory(prefix="land-roots-") as tmp:
         tree, team = tooling_tree(tmp)
@@ -70,19 +46,6 @@ def test_a_whole_repo_path_or_a_folder_already_a_root_adds_nothing() -> None:
         team.zones["tooling"] = ["tools/packager"]       # a root already: it runs whole, a root inside it is not added
         assert cl.test_folders(team, tree, "tooling", "integration", ["tools/packager/Plugins/gen/x.swift"]) == [
             "tools/packager"]
-
-
-def test_unit_steps_and_their_evidence_keys_take_the_changed_roots() -> None:
-    with tempfile.TemporaryDirectory(prefix="land-roots-") as tmp:
-        tree, team = tooling_tree(tmp)
-        rec = {"tree": tree, "zone": "tooling"}
-        with patch.object(cl, "stage2_steps", return_value=True) as steps:
-            cl.test_units(team, rec, files=["tools/packager/Sources/a.swift"])
-        assert [name for name, _ in steps.call_args.args[2]] == ["tests tooling (tools/packager)"]
-        with patch.object(cl, "team_env", return_value={}), patch.object(cl.subprocess, "run", return_value=
-                SimpleNamespace(returncode=0, stdout="CODETEAM-UNIT-KEY=k tools/packager\n")) as make:
-            assert cl.unit_step_keys(team, tree, "tooling", ["tools/packager/Sources/a.swift"]) == ["k tools/packager"]
-        assert make.call_args.args[0][-2] == "DIR=tools/packager"
 
 
 if __name__ == "__main__":

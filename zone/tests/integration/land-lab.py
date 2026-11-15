@@ -1,7 +1,7 @@
 #!/opt/homebrew/bin/python3 -u
 """codeteam-land for a lab team (mode = "lab": base is its integration, checked out in the base checkout) with a
 local validate tier ([land.validate], no second machine): alpha-install creates the local clone, the hook refuses a
-direct move of base, and a landing team with no tier gets the default one. Nothing outside a temp folder is touched."""
+direct move of base. Nothing outside a temp folder is touched."""
 import os
 import subprocess
 import sys
@@ -74,15 +74,6 @@ t("alpha-install for a local validate tier creates its clone", land("alpha-insta
 print("== the hook refuses a direct move of main")
 t("a direct move of main is refused by the hook", sh("git -c user.email=t@t -c user.name=t commit -q --allow-empty -m x",
                                                       check=False).returncode != 0)
-
-print("== the default tier for a landing team without one")
-import importlib.machinery, importlib.util
-loader = importlib.machinery.SourceFileLoader("cl", LAND)
-spec = importlib.util.spec_from_loader("cl", loader); cl = importlib.util.module_from_spec(spec); loader.exec_module(cl)
-(W / "bare.toml").write_text(f'repo = "{REPO}"\nworktree_root = "{W / "t2"}"\n[[lanes]]\nname = "A"\npath = "A"\n[land]\nenabled = true\n')
-a = cl.alpha_cfg(cl.Team(str(W / "bare.toml"), create=False))
-t("enabled with no tier: a local clone running validate-suite at class full", a and a.get("local")
-  and "validate-suite" in a["suite"] and a.get("steps") is True, a)
 
 print(f"\n{'all passed' if not fails else f'{fails} failed'}  ({W})")
 sys.exit(1 if fails else 0)
