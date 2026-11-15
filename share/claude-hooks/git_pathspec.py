@@ -3,8 +3,10 @@ coordinator's contract for R-41 item 2: any write or removal that would change a
 code package folder is refused; exclude pathspecs are not writes).
 
 Magic is read in its long form (`:(top,glob)crates/*`) and its short form (`:/crates`, `:!x`,
-`:^x`). `top` makes the base the repository top; `glob` is cut to its literal folder prefix,
-which holds everything the glob can match; `literal` and plain paths are taken as written.
+`:^x`). `top` makes the base the repository top. A pattern with a glob character, plain or with
+`glob` magic, is cut to its literal folder prefix, which holds everything it can match (git's
+default matching lets `*` cross `/`, so `crates/*/main.rs` can name crates/cli/src/main.rs);
+`literal` paths and paths with no glob character are taken as written.
 Other magic words (icase, attr) do not change which folder is named. Pure: reads only whether
 .git or .jj exists at or above cwd.
 """
@@ -36,15 +38,16 @@ def _top(cwd: str) -> str:
 
 
 def orc_pathspec(arg: str, cwd: str) -> str | None:
-    """The absolute real path arg names when git runs in cwd, or None for exclude magic. With
-    glob magic it is the folder before the first glob character (the base when there is none)."""
+    """The absolute real path arg names when git runs in cwd, or None for exclude magic. For a
+    pattern (not literal magic) it is the folder before the first glob character (the base when
+    there is none)."""
     magic, path = _magic(arg)
     if "exclude" in magic:
         return None
     real_cwd = os.path.realpath(cwd)
     base = _top(real_cwd) if "top" in magic else real_cwd
     cut = min((path.find(c) for c in GLOB_CHARS if c in path), default=len(path))
-    if "glob" in magic and cut < len(path):
+    if "literal" not in magic and cut < len(path):
         path = path[:cut].rpartition("/")[0]
     if not magic:
         path = os.path.expanduser(path)

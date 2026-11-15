@@ -42,6 +42,16 @@ def test_glob_pathspec_returns_literal_folder_prefix(repo):
     assert orc_pathspec(":(glob)crates/*", str(repo)) == str(repo / "crates")
 
 
+@pytest.mark.parametrize("arg", ["crates/*/main.rs", "crates/*.rs"])
+def test_plain_glob_returns_literal_folder_prefix(repo, arg):
+    # git's default pathspec matching lets `*` cross `/`, so the whole literal prefix is named.
+    assert orc_pathspec(arg, str(repo)) == str(repo / "crates")
+
+
+def test_literal_magic_with_glob_characters_is_taken_as_written(repo):
+    assert orc_pathspec(":(literal)crates/*", str(repo)) == str(repo / "crates/*")
+
+
 def test_glob_without_folder_prefix_returns_cwd(repo):
     assert orc_pathspec(":(glob)*.rs", str(repo / "docs")) == str(repo / "docs")
 
