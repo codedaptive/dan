@@ -116,13 +116,19 @@ def test_non_json_sent_back_is_skipped(team):
 def open_without_shape_error(team, zone=None):
     try:
         return cl.sent_back_open(team, zone)
-    except (KeyError, TypeError, AttributeError) as exc:
+    except (KeyError, TypeError, AttributeError, OSError) as exc:
         pytest.fail(f"sent_back_open raised {type(exc).__name__}: {exc}")
 
 
 def assert_good_record_only(team, zone=None):
     assert open_without_shape_error(team, zone) == [
         {"change_id": "alpha", "commit_id": "commit123456789", "zone": "app", "where": "a.py:1", "severity": 2, "what": "broken", "time": "2026-11-14T10:00:00-06:00"}]
+
+
+def test_unreadable_sent_back_is_skipped(team):
+    record(team)
+    (team.dir / "sent-back" / "zeta.json").mkdir()
+    assert_good_record_only(team)
 
 
 @pytest.mark.parametrize("bad", [[], 7, "bad", None], ids=["list", "number", "string", "null"])

@@ -15,7 +15,7 @@ def sent_back_open(team: Team, zone: str | None) -> list[dict]:
     for path in sorted((team.dir / "sent-back").glob("*.json")):
         try:
             record = host.json.loads(path.read_text())
-        except ValueError:
+        except (OSError, ValueError):
             continue
         if _well_formed(record):
             records.append(record)
