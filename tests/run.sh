@@ -945,9 +945,9 @@ echo remote > "$BA_DIR/other/file"
 G -C "$BA_DIR/other" commit -qam remote
 git -C "$BA_DIR/other" push -q --force origin HEAD:refs/backup/zone/x
 $CT branch-audit "$BA_DIR/v55.toml" > "$BA_DIR/unknown.out" 2>&1; BA_RC=$?
-check "backup audit unknown object: exit 1" "[ $BA_RC = 1 ]"
-check "backup audit unknown object: differs and branch" "grep -Fxq 'allowed but GitHub differs (or lacks it): 1' '$BA_DIR/unknown.out' && grep -Fxq '  zone/x' '$BA_DIR/unknown.out'"
-check "backup audit unknown object: no behind heading" "! grep -Fq 'backup behind' '$BA_DIR/unknown.out'"
+check "backup audit backup object not present locally: exit 1" "[ $BA_RC = 1 ]"
+check "backup audit backup object not present locally: differs and branch" "grep -Fxq 'allowed but GitHub differs (or lacks it): 1' '$BA_DIR/unknown.out' && grep -Fxq '  zone/x' '$BA_DIR/unknown.out'"
+check "backup audit backup object not present locally: no behind heading" "! grep -Fq 'backup behind' '$BA_DIR/unknown.out'"
 
 git -C "$BA_REPO" push -q origin :refs/backup/zone/x
 $CT branch-audit "$BA_DIR/v55.toml" > "$BA_DIR/missing.out" 2>&1; BA_RC=$?
@@ -960,6 +960,14 @@ $CT branch-audit "$BA_DIR/v54.toml" > "$BA_DIR/v54.out" 2>&1; BA_RC=$?
 check "backup audit v5.4: exit 1" "[ $BA_RC = 1 ]"
 check "backup audit v5.4: local branch not allowed" "grep -Fxq 'here, not allowed: 1' '$BA_DIR/v54.out' && grep -Fxq '  zone/x' '$BA_DIR/v54.out'"
 check "backup audit v5.4: no behind heading" "! grep -Fq 'backup behind' '$BA_DIR/v54.out'"
+
+# A backup whose local branch is gone is not reported by branch-audit today; a leftover-backup question is with Orc,
+# and if Orc rules it should be reported, this case changes.
+git -C "$BA_REPO" branch -q -D zone/x
+git -C "$BA_REPO" push -q origin "$BA_BASE:refs/backup/zone/x"
+$CT branch-audit "$BA_DIR/v55.toml" > "$BA_DIR/gone.out" 2>&1; BA_RC=$?
+check "backup audit branch gone here, backup on GitHub: exit 0" "[ $BA_RC = 0 ]"
+check "backup audit branch gone here, backup on GitHub: whole output" "[ \"\$(cat '$BA_DIR/gone.out')\" = \"\$(printf '%s\n' 'branches: 1 here, 1 on GitHub; allowed by the rule: 1 here' 'clean: only the allowed branches, and GitHub matches')\" ]"
 
 cd /; rm -rf "$T"
 ZG="$(cd "$(dirname "$CT")/.." && pwd)/tests/zone-guard.sh"
