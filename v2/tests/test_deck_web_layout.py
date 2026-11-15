@@ -1,53 +1,9 @@
-"""Web deck scroll tracks and agent badge columns (D477)."""
-import re
-
+"""The web deck's agent rows and wide panels, rendered through Node: one tags cell per agent row (D477), the
+focus and BUILDS splits (D487). Layout itself (scrolling columns, track widths) is not tested here: a check of the
+stylesheet's declarations is not a test (zone-tests; D498), and D477's and D487's browser runs are in v2/RESULTS.md."""
 import pytest
 
-from test_deck_web_page import BASE_UI, Elements, WEB, call_js, classes, integration_only, needs_node, snapshot
-
-
-def css_rules(text):
-    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
-    pos = 0
-    while match := re.search(r"([^{}]+)\{", text[pos:]):
-        selector = match.group(1).strip()
-        start = pos + match.end()
-        depth, end = 1, start
-        while depth and end < len(text):
-            depth += (text[end] == "{") - (text[end] == "}")
-            end += 1
-        yield selector, text[start:end - 1]
-        pos = end
-
-
-def css_property(filename, selector, prop, media=None):
-    text = (WEB / filename).read_text()
-    if media is not None:
-        text = next(body for name, body in css_rules(text)
-                    if re.sub(r"\s+", " ", name) == media)
-    body = next(body for name, body in css_rules(text) if name == selector)
-    declarations = (item.split(":", 1) for item in body.split(";") if ":" in item)
-    return next((value.strip() for name, value in declarations if name.strip() == prop), None)
-
-
-def test_session_badge_track_is_fixed_at_least_98px():
-    tracks = css_property("panels.css", ".srow", "grid-template-columns")
-    last = re.search(r"(?:^|\s)(\d+(?:\.\d+)?)px\s*$", tracks or "")
-    assert last is not None, f"last track is not a fixed px length: {tracks!r}"
-    assert float(last.group(1)) >= 98
-
-
-def test_columns_scroll_vertically_on_wide_layout():
-    assert css_property("deck.css", ".col", "overflow-y") == "auto"
-
-
-def test_middle_grid_row_can_shrink():
-    value = css_property("deck.css", ".middle", "grid-template-rows")
-    assert re.sub(r"\s+", "", value or "") == "minmax(0,1fr)"
-
-
-def test_stacked_columns_remain_visible():
-    assert css_property("deck.css", ".col", "overflow", "@media (max-width: 1100px)") == "visible"
+from test_deck_web_page import BASE_UI, Elements, call_js, classes, integration_only, needs_node, snapshot
 
 
 def render_agents(sessions, all_agents=False, cursor=0):
@@ -123,25 +79,6 @@ def test_all_agents_rows_end_with_owner_after_tags():
         assert "owner" in classes(cells[-1])
         assert cells[-1]["text"] == owner
         assert "tags" in classes(cells[-2]), row["markup"]
-
-
-def test_split_display_is_grid():
-    assert css_property("panels.css", ".split", "display") == "grid"
-
-
-def test_split_last_track_is_shrinkable():
-    tracks = css_property("panels.css", ".split", "grid-template-columns")
-    assert re.sub(r"\s+", "", tracks or "").endswith("minmax(0,1fr)")
-
-
-@pytest.mark.parametrize(("selector", "track"), [(".focus .split", "410px"), (".builds .split", "390px")])
-def test_panel_split_left_track(selector, track):
-    tracks = css_property("panels.css", selector, "grid-template-columns")
-    assert re.match(rf"^\s*{track}(?:\s|$)", tracks or "")
-
-
-def test_focus_split_detail_has_no_left_padding():
-    assert css_property("panels.css", ".focus .split-r .detail", "padding-left") in ("0", "0px")
 
 
 BUILDS_SNAPSHOT = {
