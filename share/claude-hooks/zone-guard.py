@@ -8,7 +8,9 @@ Acts for a lane session (CODETEAM_SWT and CODETEAM_SESSION set), and in pretool 
 orc zone: the orchestrator's session (CODETEAM_SESSION "orc", a manifest, no CODETEAM_SWT),
 whose writes (edits, shell writes, git rm and mv) inside a code package folder, or on a folder
 holding one, are refused with the lane that should own it (R-41, orc_package_refusal.py); its
-other git commands, jj, make, test and build commands are not checked.
+other git commands, jj, make, test and build commands are not checked. The orc check refuses
+what it recognises; its accepted limits (folders above any repository, other `:(magic)` git
+pathspecs and `-A`, the fail-open forms below) are listed in orc_package_refusal.py.
 The assistants and other teams pass straight through. Orchestrator, designer and guard sessions
 get the context and stop hooks (staff_session). A lane on a zone (not ".") gets
 everything below. A whole-repo lane (zone ".") with other lanes' folders to respect
@@ -36,7 +38,9 @@ event (argv[1]):
             in a v5.5 request folder without exactly `--into '<zone
             bookmark>..@'` is refused (S-21); other jj commands are not checked.
             For the orc zone only an edit, a shell write, git rm or git mv in a
-            code package folder, or on a folder holding one, is refused (R-41).
+            code package folder, or on a folder holding one, is refused (R-41);
+            git rm and mv judge `.` as git's working folder and `:/` as the
+            repository top.
   context   PostToolUse. At 70% of the context window, tells the session to write
             its handoff (/prepare-for-compact) and posts the same as a message.
   stop      Stop. After the handoff ("Ready. Run /compact now."), has codeteam run
@@ -802,6 +806,13 @@ def check_git(args, cwd, envs=None):
     after_dd = rest[rest.index("--") + 1:] if "--" in rest else None
     cands = after_dd if after_dd is not None else path_args(rest)
     for a in cands:
+        if ORC_ZONE and gcwd and a in (".", ":/"):   # R-41: git's working folder, or the repository top
+            p = resolve(".", gcwd)
+            if a == ":/":
+                p = next((str(d) for d in [Path(p), *Path(p).parents] if (d / ".git").exists() or (d / ".jj").exists()), None)
+            why = p and orc_package_refusal(p, manifest(), str(CT_HOME))
+            if why:
+                deny(f"git {sub} on `{a}`: {why}")
         if a in (".", ":/", "-A") or a.startswith(":") or a.startswith("$"):
             continue
         if gcwd is None and not os.path.isabs(a):

@@ -18,6 +18,8 @@ def run_guard(tmp_path, monkeypatch, capsys):
     home = tmp_path / "home"
     repo = home / "devlop/team-product/wo/orc/request"
     (repo / "crates/cli/src").mkdir(parents=True)
+    (repo / "docs").mkdir()
+    (repo / ".git").mkdir()
     hooks = tmp_path / "hooks"
     hooks.mkdir()
     for name in ("zone-guard.py", "lane_own_owns.py", "zone_guard_absorb.py"):
@@ -32,7 +34,7 @@ def run_guard(tmp_path, monkeypatch, capsys):
         "def orc_package_refusal(path, manifest, codeteam_home):\n"
         "    with (Path(__file__).parent / 'calls.jsonl').open('a') as f:\n"
         "        f.write(json.dumps([str(path), str(manifest), str(codeteam_home)]) + chr(10))\n"
-        "    if '/crates/cli/' in str(path):\n"
+        f"    if str(path) == {str(repo.resolve())!r} or '/crates/cli/' in str(path):\n"
         "        return 'FAKE-REASON `crates/cli` lane cli'\n"
         "    return None\n"
     )
@@ -48,7 +50,7 @@ def run_guard(tmp_path, monkeypatch, capsys):
     for module in ("lane_walls", "lane_own_owns", "zone_guard_absorb", "orc_package_refusal"):
         monkeypatch.delitem(sys.modules, module, raising=False)
 
-    def run(tool, tool_input, session="orc", with_manifest=True):
+    def run(tool, tool_input, session="orc", with_manifest=True, cwd=None):
         monkeypatch.setenv("CODETEAM_SESSION", session)
         if with_manifest:
             monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
@@ -57,7 +59,7 @@ def run_guard(tmp_path, monkeypatch, capsys):
         spec = importlib.util.spec_from_file_location("guard_orc_test", hooks / "zone-guard.py")
         guard = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(guard)
-        payload = {"tool_name": tool, "tool_input": tool_input, "cwd": str(repo)}
+        payload = {"tool_name": tool, "tool_input": tool_input, "cwd": str(cwd or repo)}
         monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
         monkeypatch.setattr(sys, "argv", [str(hooks / "zone-guard.py"), "pretool"])
         code = 0
@@ -126,6 +128,27 @@ def test_git_removal_and_move_of_package_refused(run_guard, command):
     assert code == 2
     assert stderr.startswith("Zone guard:")
     assert REASON in stderr
+
+
+def test_git_rm_dot_from_repository_root_is_refused(run_guard):
+    run, repo, _, _, _ = run_guard
+    code, stderr = run("Bash", {"command": "git rm -r ."}, cwd=repo)
+    assert code == 2
+    assert stderr.startswith("Zone guard:")
+    assert REASON in stderr
+
+
+def test_git_rm_top_pathspec_from_subdirectory_is_refused(run_guard):
+    run, repo, _, _, _ = run_guard
+    code, stderr = run("Bash", {"command": "git rm -r :/"}, cwd=repo / "docs")
+    assert code == 2
+    assert stderr.startswith("Zone guard:")
+    assert REASON in stderr
+
+
+def test_git_add_dot_is_allowed(run_guard):
+    run, repo, _, _, _ = run_guard
+    assert run("Bash", {"command": "git add ."}, cwd=repo) == (0, "")
 
 
 @pytest.mark.parametrize("command", [
