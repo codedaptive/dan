@@ -460,8 +460,13 @@ def _refuse_unplaced(zone_folder, squash_id, origin, zone, config, run):
     if place in ("gone", "published"):
         raise JjError(f"zone {zone} has no squash out to rework: {squash_id}")
     if place == "behind":
+        # Request folders open on the squash hold the zone's move back, so they are reported first, as FoldersOpen:
+        # the caller waits for them to join rather than retrying a move that cannot happen yet.
+        _refuse_open_folders(zone_folder, f"{squash_id}::", zone, config, run)
         raise JjError(f"zone {zone}'s squash {squash_id} is at {commit}, not on {origin}: {origin} has moved and "
-                      "the zone has not been moved onto it yet; nothing moved")
+                      f"the zone has not been moved onto it yet; nothing moved: run squash again once the zone is on "
+                      f"{origin} (codeteam-land moves it after a publish, or at the next queue-run pass once its "
+                      "request folders have joined)")
 
 
 def rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None, message=None) -> Squash:
@@ -764,6 +769,11 @@ def _squash_after_move(repo, folder, origin, zone, approved, config, run):
 def _move_zone(repo, folder, origin, zone, approved, config, run):
     # Every command runs in the zone's folder so jj snapshots its unsaved edits before rewriting (jj-land-publish-hand1.log:336-356).
     # `@` is the folder's working copy, so a folder with no work of its own also lands on origin.
+    squash_id = _recorded(_zone_file(repo, SQUASH_PREFIX, zone))
+    if squash_id:
+        # A divergent squash raises Divergent here, before the rebase below rewrites anything; read after the move
+        # it would fail with the zone already moved.
+        _read_place(folder, squash_id, origin, config, run)
     work = f"{origin}..({zone} | @)"
     # A request folder's working copy on this work would be moved under its agent by rebase -s (jj-land-publish-hand1.log:336-361),
     # which §9.4 forbids; the zone moves at a later call, once its requests have joined.

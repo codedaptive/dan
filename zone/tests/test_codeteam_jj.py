@@ -1326,13 +1326,17 @@ def test_land_publish_move_squash_states(jj, tmp_path, case):
         ("log", "--no-graph", "-r", "main..zone/a", "-T", 'commit_id ++ "\\n"'): (0, "" if case == "no-record" else "63066422\n", ""),
         read_squash: (0, "" if case == "published" else "63066422 conflicted\n" if case == "conflicted" else "63066422 clean\n", ""),
         ("interdiff", "--from", "f61cd845", "--to", "zvkzwmto"): (0, "Modified regular file zone_b/b.txt:\n" if case == "changed" else "", ""),
+        place_read("zvkzwmto", "main"): (0, "c0ffee published\n" if case == "published" else "c0ffee behind\n", ""),
     })
     approved = {"zone/a": "f61cd845"} if case in ("unchanged", "changed", "conflicted") else {}
     result = jj.move_zones(tmp_path, "main", {"zone/a": folder}, config=tmp_path / "settings.toml", approved=approved, run=fake, try_lock=try_locks(events))
     states = {"no-record": None, "published": None, "pending": "pending", "unchanged": "unchanged", "changed": "changed", "conflicted": "conflicted"}
     commit = None if case in ("no-record", "published") else "63066422"
     assert result == {"zone/a": jj.ZoneMove("moved", {}, states[case], commit, None)}
-    expected = [jj_event(tmp_path, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock"),
+    expected = [jj_event(tmp_path, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock")]
+    if case != "no-record":
+        expected.append(jj_event(folder, *place_read("zvkzwmto", "main")))
+    expected += [
         jj_event(folder, "log", "--no-graph", "-r", "roots(main..(zone/a | @)):: & working_copies() ~ @", "-T", 'commit_id ++ "\\n"'),
         jj_event(folder, "rebase", "-s", "roots(main..(zone/a | @))", "-o", "main"),
         jj_event(folder, "log", "--no-graph", "--reversed", "-r", "main..(zone/a | @)", "-T", 'if(conflict, change_id ++ "\\n")'),
@@ -1373,6 +1377,32 @@ def test_land_publish_move_later_requests_failure_continues(jj, tmp_path):
         jj_event(folders["zone/d"], "log", "--no-graph", "-r", "main..zone/d", "-T", 'commit_id ++ "\\n"'),
         jj_event(folders["zone/d"], "bookmark", "move", "zone/d", "--to", "main"),
         ("exit", tmp_path / ".jj" / "codeteam-zit-zone%2Fd.lock")]
+
+
+def test_land_publish_move_divergent_squash_fails_before_rebase(jj, tmp_path):
+    (tmp_path / ".jj").mkdir()
+    (tmp_path / ".jj" / "codeteam-squash-zone%2Fa").write_text("zvkzwmto\n")
+    events = []
+    folders = {"zone/a": tmp_path / "a", "zone/b": tmp_path / "b"}
+    fake = FakeRunner(events=events, responses={
+        place_read("zvkzwmto", "main"): (0, "1111aaaa behind\n2222bbbb current\n", ""),
+    })
+    result = jj.move_zones(tmp_path, "main", folders, config=tmp_path / "settings.toml", run=fake, try_lock=try_locks(events))
+    assert result == {
+        "zone/a": jj.ZoneMove("failed", {}, None, None, "change zvkzwmto is divergent: commits 1111aaaa, 2222bbbb; nothing moved: abandon the stale one (jj abandon <commit>), then run squash again"),
+        "zone/b": jj.ZoneMove("moved", {}, None, None, None),
+    }
+    assert events == [jj_event(tmp_path, "--version"),
+        ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock"),
+        jj_event(folders["zone/a"], *place_read("zvkzwmto", "main")),
+        ("exit", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock"),
+        ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fb.lock"),
+        jj_event(folders["zone/b"], "log", "--no-graph", "-r", "roots(main..(zone/b | @)):: & working_copies() ~ @", "-T", 'commit_id ++ "\\n"'),
+        jj_event(folders["zone/b"], "rebase", "-s", "roots(main..(zone/b | @))", "-o", "main"),
+        jj_event(folders["zone/b"], "log", "--no-graph", "--reversed", "-r", "main..(zone/b | @)", "-T", 'if(conflict, change_id ++ "\\n")'),
+        jj_event(folders["zone/b"], "log", "--no-graph", "-r", "main..zone/b", "-T", 'commit_id ++ "\\n"'),
+        jj_event(folders["zone/b"], "bookmark", "move", "zone/b", "--to", "main"),
+        ("exit", tmp_path / ".jj" / "codeteam-zit-zone%2Fb.lock")]
 
 
 def test_land_publish_move_union_and_left_conflict(jj, tmp_path):

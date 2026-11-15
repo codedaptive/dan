@@ -130,6 +130,33 @@ def test_rework_behind_refuses_without_writes(repo):
     assert_no_writes(fake)
 
 
+def test_rework_behind_message_says_what_to_do(repo):
+    fake = FakeJj(f"{COMMIT_A} behind\n")
+    error = invoke(repo, fake)
+    assert str(error) == (
+        f"zone zone/a's squash nxrrlxty is at {COMMIT_A}, not on main: main has moved and the zone has not been "
+        "moved onto it yet; nothing moved: run squash again once the zone is on main (codeteam-land moves it after "
+        "a publish, or at the next queue-run pass once its request folders have joined)"
+    )
+
+
+class FoldersOnSquash(FakeJj):
+    def __call__(self, argv, **kwargs):
+        if tuple(argv[3:]) == ("log", "--no-graph", "-r", "nxrrlxty:: & working_copies() ~ @", "-T",
+                               'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'):
+            self.calls.append((tuple(argv[3:]), kwargs["cwd"]))
+            return SimpleNamespace(returncode=0, stdout="WO-a-1\n", stderr="")
+        return super().__call__(argv, **kwargs)
+
+
+def test_rework_behind_with_open_folder_waits_without_writes(repo):
+    fake = FoldersOnSquash(f"{COMMIT_A} behind\n")
+    error = invoke(repo, fake)
+    assert isinstance(error, jj.FoldersOpen)
+    assert error.folders == ("WO-a-1",)
+    assert_no_writes(fake)
+
+
 @pytest.mark.parametrize("output", ["", f"{COMMIT_A} published\n"], ids=["gone", "published"])
 def test_rework_gone_or_published_refuses_without_writes(repo, output):
     fake = FakeJj(output)

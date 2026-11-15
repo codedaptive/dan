@@ -300,8 +300,9 @@ importing it runs no command.
   `JjError("zone <zone> has no squash to rework")`);
   the place read as `squash_out` runs it, on `<squash>`: gone or published:
   `JjError("zone <zone> has no squash out to rework: <squash>")`, since rewriting a published squash would move the
-  base with it (S-1); divergent: `Divergent`; behind:
-  `JjError("zone <zone>'s squash <squash> is at <commit>, not on <origin>: <origin> has moved and the zone has not been moved onto it yet; nothing moved")`.
+  base with it (S-1); divergent: `Divergent`; behind: first the open-folders check below on `<squash>::`
+  (`FoldersOpen` while a request folder sits on the squash, so the caller waits for it to join), then
+  `JjError("zone <zone>'s squash <squash> is at <commit>, not on <origin>: <origin> has moved and the zone has not been moved onto it yet; nothing moved: run squash again once the zone is on <origin> (codeteam-land moves it after a publish, or at the next queue-run pass once its request folders have joined)")`.
   Each of these refusals comes before any jj write, and nothing else runs; they hold with or without a `message`.
   Current: it goes on. Then `log --no-graph -r <squash>..<zone> -T 'commit_id ++ "\n"'`. Empty with no `message`:
   `JjError("zone <zone> has nothing to fold into <squash>")`. Then, on both paths, before any jj write:
@@ -350,8 +351,8 @@ importing it runs no command.
   `"requests"`). Attribute `folders`, a tuple of the open folders' workspace names; message
   `"zone <zone> has folders open on the commits it would rewrite: <name>, <name>; it waits until they have joined and zit has passed"`.
   A caller that catches `JjError` catches it too.
-- `Divergent(JjError)`: `rework` found the zone's squash divergent (its change ID names more than one commit), so it
-  cannot tell which one to rewrite. `Divergent(change_id, commits)`; attributes `change_id` and `commits`, a tuple
+- `Divergent(JjError)`: `rework` or `move_zones` found the zone's squash divergent (its change ID names more than one
+  commit), so it cannot tell which one to rewrite (`move_zones` reports it as that zone's `"failed"`). `Divergent(change_id, commits)`; attributes `change_id` and `commits`, a tuple
   of the commit IDs in jj's order; message
   `"change <change_id> is divergent: commits <c1>, <c2>; nothing moved: abandon the stale one (jj abandon <commit>), then run squash again"`.
   A caller that catches `JjError` catches it too.
@@ -385,6 +386,9 @@ importing it runs no command.
   manager that yields True when taken and False when another holder has it; the default is a non-blocking
   exclusive `fcntl.flock` that never waits. Not taken: `"later"` and no command for the zone. Taken, held for all of
   the zone's steps, every jj command in the zone's folder (so jj saves its unsaved edits before rewriting anything):
+  when `<repo>/.jj/codeteam-squash-<zone>` holds a change ID, first the place read as `squash_out` runs it, on that
+  ID, where only a divergent squash matters: it raises `Divergent`, so the zone is `"failed"` with its message and
+  nothing moved; then
   `log --no-graph -r 'roots(<origin>..(<zone> | @)):: & working_copies() ~ @' -T 'commit_id ++ "\n"'` (not empty:
   `"requests"` and nothing else for the zone); `rebase -s 'roots(<origin>..(<zone> | @))' -o <origin>`;
   `log --no-graph --reversed -r '<origin>..(<zone> | @)' -T 'if(conflict, change_id ++ "\n")'`, then per change,

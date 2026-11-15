@@ -127,3 +127,23 @@ def test_already_divergent_rework_refuses_and_squash_out_is_recorded(squash_stat
     assert snapshot(box, zone, made.change_id) == before
     assert jj.squash_out(box.repo, zone, "main", "zone/test", config=box.config) == made.change_id
     assert snapshot(box, zone, made.change_id) == before
+
+
+def test_move_zones_fails_divergent_zone_with_nothing_moved(squash_state):
+    box, zone, made = squash_state
+    publish_other(box)
+    moves = jj.move_zones(box.repo, "main", {"zone/test": zone}, config=box.config)
+    assert moves["zone/test"].status == "moved"
+    box.git("push", "origin", f"{made.commit_id}:refs/heads/zone/test")
+    box.jj("git", "fetch")
+    # A second publish, so the move below would rebase the zone if it did not stop first.
+    box.jj("new", "main", "-m", "a second publish")
+    (box.repo / "other/hidden.txt").write_text("a second publish\n")
+    box.jj("bookmark", "set", "main", "-r", "@")
+    box.jj("new", "main")
+    before = snapshot(box, zone, made.change_id)
+    assert len(before[0]) == 2
+    moves = jj.move_zones(box.repo, "main", {"zone/test": zone}, config=box.config)
+    assert moves["zone/test"].status == "failed"
+    assert all(part in moves["zone/test"].error for part in (made.change_id, *before[0], "nothing moved"))
+    assert snapshot(box, zone, made.change_id) == before
