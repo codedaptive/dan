@@ -63,11 +63,10 @@ import codeteam_tm
 from codeteam_nested_crate import nested_crate_root
 from codeteam_owning_zone import owning_zone
 from codeteam_reached_roots import reached_roots
-from codeteam_reached_zone_steps import reached_zone_steps
 from codeteam_reaching_tests import reaching_tests
-from codeteam_rit_command import rit_command
 from codeteam_rit_roots import rit_roots
 from codeteam_test_file import TEST_MARKS, is_test_file
+from codeteam_zone_steps import zone_steps
 from codeteam_diff_plus_lines import diff_plus_lines
 from codeteam_merged_base import merged_base
 from codeteam_slow_drop import drop_slow
@@ -1647,45 +1646,13 @@ def check_integration(team: Team, rec: dict, only_docs: bool, files: list[str] |
     steps = repo_test_steps(rec["tree"], team.c("unit_tests", "tests/unit"), "unit", "land", str(HERE / "zone-tool"))
     if steps and not stage2_steps(team, rec, steps, "unit"):
         sys.exit(GATE)
-    if not stage2_steps(team, rec, zone_steps(team, rec["tree"], zones, files), "integration"):
+    tests = zone_steps(team, rec["tree"], zones, files, in_scope=in_scope, zone_tests=zone_tests,
+                       test_folders=test_folders, rit_roots=rit_roots, lane_rec=lane_rec, lane_test_key=lane_test_key,
+                       repo_integration_steps=repo_integration_steps, zone_tool=str(HERE / "zone-tool"),
+                       test_template=TEST_TEMPLATE)
+    if not stage2_steps(team, rec, tests, "integration"):
         sys.exit(GATE)
     return zones
-
-
-def zone_steps(team: Team, tree: str | Path, zones: Iterable[str], files: Iterable[str]) -> list[tuple[str, str]]:
-    """The integration steps for the reached zones, at Stage 2 and in the recheck (Bob's ruling on creator #4379,
-    D491). Without [land] rit_selector, each zone's integration group over the roots the change reaches. With it, a
-    zone that owns a changed non-doc file runs that group, and every other reached zone runs only the RITs in its
-    reached roots (rit_steps). Then the repo integration folder's scripts that reach a changed file; with no files,
-    all of them."""
-    files = list(files)
-    selector = team.c("rit_selector", None)
-    docs = tuple(team.c("docs_only_suffixes", [".md"]))
-    changed = {owning_zone(team.zones, f, in_scope) for f in files if not f.endswith(docs)} if selector else set()
-    steps = reached_zone_steps(list(zones), changed, selector,
-                               lambda z: zone_tests(team, tree, z, "land", group="integration", files=files),
-                               lambda z: rit_steps(team, tree, z, selector, files))
-    folder, zt = team.c("integration_tests", "tests/integration"), str(HERE / "zone-tool")
-    return steps + (repo_integration_steps(tree, folder, "land", zt, files=files, docs=docs) if files
-                    else repo_integration_steps(tree, folder, "land", zt))
-
-
-def rit_steps(team: Team, tree: str | Path, zone: str, selector: str, files: list[str]) -> list[tuple[str, str]]:
-    """A calling zone's RIT steps in mode (a): its lane's own `test` command with CODETEAM_RIT_SELECTOR set, through
-    the queue under its own record key; else one step per reached root that holds the selector (rit_roots), running
-    rit_command's command. A team test command rit_command cannot narrow runs the zone's integration group instead."""
-    lane = lane_rec(team, zone)
-    if lane.get("test"):
-        key = lane_test_key(zone, "integration") + " rits"
-        command = f"CODETEAM_RIT_SELECTOR={shlex.quote(selector)} {lane['test']}"
-        return [(f"rits {zone} (its lane's test)", f"{HERE / 'zone-tool'} job submit --class land --wait 0 --key "
-                                                   f"{shlex.quote(key)} -- sh -c {shlex.quote(command)}")]
-    tmpl = rit_command(team.c("test", TEST_TEMPLATE), selector, team.c("rit_test", None))
-    if tmpl is None:
-        return zone_tests(team, tree, zone, "land", group="integration", files=files)
-    return [(f"rits {zone} ({d})", tmpl.replace("{dir}", shlex.quote(d)).replace("{zone}", shlex.quote(zone))
-             .replace("{cls}", "land"))
-            for d in rit_roots(tree, test_folders(team, tree, zone, "integration", files), selector)]
 
 
 def queue_notices(team: Team, rec: dict, a) -> None:
@@ -4121,10 +4088,14 @@ def itest_checkout(team: Team, M: str) -> Path:
 
 def recheck_steps(team: Team, tree: Path, zones: Iterable[str], files: Iterable[str] = ()) -> tuple[list, list]:
     # Repo gates compare to the moving integration branch, not this recheck's fixed M. files: what the landing changed
-    # (the row's, written at Stage 4); the integration steps follow them as Stage 2's do (zone_steps).
+    # (the row's, written at Stage 4); the integration steps follow them as Stage 2's do (share's zone_steps, called
+    # with the same arguments).
     zones = list(zones)
     return ([step for step in compile_steps(team, tree, zones) if step[0] != "repo gates"],
-            zone_steps(team, tree, zones, files))
+            zone_steps(team, tree, zones, files, in_scope=in_scope, zone_tests=zone_tests,
+                       test_folders=test_folders, rit_roots=rit_roots, lane_rec=lane_rec, lane_test_key=lane_test_key,
+                       repo_integration_steps=repo_integration_steps, zone_tool=str(HERE / "zone-tool"),
+                       test_template=TEST_TEMPLATE))
 
 
 def integration_result(row: dict, results: list[dict], when: str) -> dict:
@@ -5552,7 +5523,8 @@ def restart_targets(files: Iterable[str]) -> dict[str, bool]:
                                        "share/codeteam_test_file.py", "share/codeteam_reached_roots.py",
                                        "share/codeteam_nested_crate.py", "share/codeteam_reaching_tests.py",
                                        "share/codeteam_rit_command.py", "share/codeteam_rit_roots.py",
-                                       "share/codeteam_reached_zone_steps.py", "share/codeteam_owning_zone.py"}),
+                                       "share/codeteam_reached_zone_steps.py", "share/codeteam_owning_zone.py",
+                                       "share/codeteam_zone_steps.py", "share/codeteam_rit_steps.py"}),
             "buildq": bool(files & {"bin/codeteam-buildq", "share/codeteam_hang.py"})}
 
 

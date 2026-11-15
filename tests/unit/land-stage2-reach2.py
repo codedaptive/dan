@@ -84,6 +84,19 @@ def test_recheck_selector_uses_rit_for_caller():
     assert [name for name, _ in integration_steps("rit_", True)] == ["tests owner (owner/tests)", "rits caller (caller/tests)"]
 
 
+def test_selector_without_files_keeps_every_zit():
+    tm = team("rit_")
+    with patch.object(cl, "compile_steps", return_value=[]), \
+            patch.object(cl, "repo_integration_steps", return_value=[]), \
+            patch.object(cl, "zone_tests", side_effect=lambda team, tree, zone, cls, group, files: [
+                (f"tests {zone} ({zone}/tests)", "zit")]), \
+            patch.object(cl, "lane_rec", return_value={}), \
+            patch.object(cl, "test_folders", side_effect=lambda team, tree, zone, group, files: [zone + "/tests"]), \
+            patch.object(cl, "rit_roots", side_effect=lambda tree, roots, selector: roots):
+        _, steps = cl.recheck_steps(tm, Path("/tree"), ["A", "B"], [])
+    assert [name for name, _ in steps] == ["tests A (A/tests)", "tests B (B/tests)"]
+
+
 def test_check_integration_no_selector_keeps_zits():
     assert [name for name, _ in integration_steps(None, False)] == ["tests owner (owner/tests)", "tests caller (caller/tests)"]
 

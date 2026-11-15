@@ -1,8 +1,9 @@
 """A two-port kit's Rust crate as a test root of its own (D491, D484).
 
-zone.mk's whole-zone run tests <kit> and then <kit>/rust, but `zone-test-one DIR=<kit>` runs the Swift package only,
-and its record's scope is "<kit>!rust". When landing narrows a zone to the roots a change reaches, a change in the
-Rust port must reach a root that runs Rust, so the kit's rust/ crate is offered as a root beside the kit.
+zone.mk's whole-zone run tests <kit> and then <kit>/rust, but `zone-test-one DIR=<kit>` runs the Swift package only.
+When no Swift source or test names rust/, zone-tool's scope for <kit> is "<kit>!rust" (rust_ports), so a change in the
+Rust port reaches no root but the crate's own: the kit's rust/ crate is offered as a root beside the kit. When Swift
+code names rust/, the kit's own scope holds the crate too, and both roots are reached.
 """
 from pathlib import Path
 

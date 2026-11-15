@@ -22,12 +22,14 @@ subprocess.run(["git", "-C", str(W), "init", "-q"], check=True)
 put("tests/integration/a.py", "import middle\n")
 put("tests/integration/b.sh", "echo other.py\n")
 put("tests/integration/unnamed.py", "print('independent')\n")
+put("tests/integration/boundary.py", "data/anchor.dat xother.py other.py.bak\n")
 put("tests/integration/conftest.py", "# configuration\n")
 put("tests/integration/helpers/helper.py", "# helper\n")
 put("lib/middle.py", "open('lib/leaf.dat')\n")
 put("lib/leaf.dat", "leaf\n")
 put("lib/other.py", "pass\n")
 put("data/unreferenced.bin", "data\n")
+put("data/anchor.dat", "anchor\n")
 put("docs/guide.md", "guide\n")
 subprocess.run(["git", "-C", str(W), "add", "."], check=True)
 
@@ -41,7 +43,9 @@ def test_transitive_import_and_named_path():
 
 
 def test_basename_token():
-    assert select("lib/other.py") == ["tests/integration/b.sh", "tests/integration/unnamed.py"]
+    selected = select("lib/other.py")
+    assert selected == ["tests/integration/b.sh", "tests/integration/unnamed.py"]
+    assert "tests/integration/boundary.py" not in selected
 
 
 def test_changed_conftest_is_unknown():
