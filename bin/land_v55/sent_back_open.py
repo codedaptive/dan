@@ -8,9 +8,9 @@ def sent_back_open(team: Team, zone: str | None) -> list[dict]:
     """Each finding of each sent-back/<change_id>.json record not yet resolved, sorted by change ID and in the record's
     order within one; with zone, only that zone's.
 
-    A record that is not JSON, or not of the shape _well_formed checks, is skipped whole: the listing's printer and
-    --json readers rely on every field, and send-back writes the record whole, so a malformed one is damaged like
-    non-JSON."""
+    A record that cannot be read, is not JSON, or is not of the shape _well_formed checks, is skipped whole: the
+    listing's printer and --json readers rely on every field, and send-back writes the record whole, so a malformed one
+    is damaged like non-JSON."""
     records = []
     for path in sorted((team.dir / "sent-back").glob("*.json")):
         try:
