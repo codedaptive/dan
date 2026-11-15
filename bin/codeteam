@@ -2235,11 +2235,13 @@ def tmux_add(session, tab, script):
     cmd = f"/bin/bash -l '{script}'"
     if tmux("has-session", "-t", f"={session}").returncode == 0:
         r = tmux("new-window", "-d", "-t", f"={session}:", "-n", tab, cmd)
-    elif tmux("list-sessions").returncode != 0 and sys.platform == "darwin":
+    elif (tmux("list-sessions").returncode != 0 and sys.platform == "darwin"
+          and not os.environ.get("CODETEAM_NO_TERMINAL")):
         # macOS runs a process started from a background context (cron, an
         # agent's shell) at a lower scheduling priority, and every pane inherits
         # the tmux server's. Start the server from Terminal so the sessions get
-        # the same priority as a Terminal window.
+        # the same priority as a Terminal window. With CODETEAM_NO_TERMINAL set
+        # (the test harness) Terminal is skipped and the server starts detached.
         args = " ".join(shlex.quote(x) for x in
                         [TMUX, "-L", TMUX_SOCKET, "new-session", "-d", "-s", session, "-n", tab,
                          "-x", "220", "-y", "60", cmd])
