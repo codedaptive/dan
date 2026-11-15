@@ -72,21 +72,21 @@ def test_wide_collapsed_splits_eight_left_and_balanced_recent_rows():
     assert [row["text"].split()[0] for row in rows] == [
         "effort", "ctx", "$1.25", "cache", "tools", "turns", "mail", "flags"]
     assert detail_texts(elements, right) == [
-        "tool Read alpha file", "tool Write beta file", "tool Bash gamma command", "tool Edit delta file",
+        "tool Search epsilon query", "tool Edit delta file", "tool Bash gamma command", "tool Write beta file",
         "msg ← ? A NOTE first message", "msg → ? B REQUEST second message",
         "msg ← ? C DONE third message", "msg → ? D NOTE fourth message"]
-    assert "epsilon query" not in right["text"]
+    assert "alpha file" not in right["text"]
     assert "fifth message" not in right["text"]
 
 
 @integration_only
 @needs_node
 @pytest.mark.parametrize(("tools", "messages", "expected"), [
-    (2, 5, ["tool Read alpha file", "tool Write beta file", "msg ← ? A NOTE first message",
+    (2, 5, ["tool Write beta file", "tool Read alpha file", "msg ← ? A NOTE first message",
             "msg → ? B REQUEST second message", "msg ← ? C DONE third message",
             "msg → ? D NOTE fourth message", "msg ← ? E NOTE fifth message"]),
-    (5, 1, ["tool Read alpha file", "tool Write beta file", "tool Bash gamma command",
-            "tool Edit delta file", "tool Search epsilon query", "msg ← ? A NOTE first message"]),
+    (5, 1, ["tool Search epsilon query", "tool Edit delta file", "tool Bash gamma command",
+            "tool Write beta file", "tool Read alpha file", "msg ← ? A NOTE first message"]),
 ])
 def test_wide_collapsed_reassigns_unused_detail_budget(tools, messages, expected):
     session = {**SESSION, "recent": {"tools": SESSION["recent"]["tools"][:tools],
@@ -103,7 +103,12 @@ def test_wide_expanded_shows_all_recent_and_taller_row_count():
     elements = render(expanded=True)
     split, _, right = split_parts(elements)
     assert split["attrs"]["data-rows"] == "10"
-    assert detail_texts(elements, right) == TOOLS + MESSAGES
+    assert detail_texts(elements, right) == [
+        "tool Search epsilon query", "tool Edit delta file", "tool Bash gamma command",
+        "tool Write beta file", "tool Read alpha file",
+        "msg ← ? A NOTE first message", "msg → ? B REQUEST second message",
+        "msg ← ? C DONE third message", "msg → ? D NOTE fourth message",
+        "msg ← ? E NOTE fifth message"]
 
 
 @integration_only
