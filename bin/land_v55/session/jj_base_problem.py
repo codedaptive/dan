@@ -2,9 +2,10 @@
 
 docs/design/SPEC-branch-flow-v5.5.md line 8: "Every folder starts from proven code: origin"; line 19: origin is the
 team's base branch; line 10: origin is never rolled back, so any ancestor of the base is proven code too. In a
-colocated jj repo git's HEAD is the working copy's parent (@-), detached, so init asks for HEAD to be the base
-bookmark or an ancestor of it instead of asking for a checked-out branch. It reads through git, never jj, so init
-writes nothing to a live repo's jj operation log.
+colocated jj repo git's HEAD is the working copy's parent (@-), usually detached (jj leaves it on the base branch
+when @- is already that commit), so init asks for HEAD to be the base bookmark or an ancestor of it instead of
+asking for a checked-out branch. It reads through git, never jj, so init writes nothing to a live repo's jj
+operation log.
 """
 from __future__ import annotations
 

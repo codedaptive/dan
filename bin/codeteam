@@ -1708,7 +1708,7 @@ def cmd_init(t: Team, args):
     git(t.repo, "rev-parse", "--git-dir")
     v55 = land_v55(t)
     if v55 and (t.repo / ".jj").is_dir():
-        if problem := jj_base_problem(t):     # a colocated jj checkout's HEAD is detached: no branch to compare
+        if problem := jj_base_problem(t):     # a colocated jj checkout's HEAD is usually detached: no branch to compare
             sys.exit(problem)
     elif head_branch(t.repo) != t.base:
         sys.exit(f"{t.repo} must be the checkout of {t.base}; it is on "
@@ -1795,7 +1795,8 @@ def cmd_init(t: Team, args):
 
     # root_links sit beside the base checkout, for tracked links like `packages -> ../packages`,
     # and beside every other worktree codeteam makes: exchange, integration, each lane's
-    # worktree and its requests/ (fulcrum's packages reach `../../moot-pin`, 2026-10-24).
+    # worktree and its requests/ (a v5.5 zone-folder lane has no worktree: its lane folder and requests/ get them;
+    # fulcrum's packages reach `../../moot-pin`, 2026-10-24).
     beside = [t.repo.parent]
     if not t.lab:
         beside += [t.ex_wt().parent, t.int_wt().parent]
