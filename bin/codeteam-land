@@ -5472,7 +5472,8 @@ def restart_targets(files: Iterable[str]) -> dict[str, bool]:
             "runners": bool(files & {"bin/codeteam-land", "share/codeteam_launchd.py", "share/codeteam_merged_base.py",
                                        "share/codeteam_diff_plus_lines.py", "share/codeteam_ran.py",
                                        "share/codeteam_slow_drop.py", "share/codeteam_lock_reach.py",
-                                       "share/codeteam_cargo_folders.py", "share/codeteam_unscoped_reach.py"}),
+                                       "share/codeteam_cargo_folders.py", "share/codeteam_unscoped_reach.py",
+                                       "share/codeteam_refresh_lanes.py"}),
             "buildq": bool(files & {"bin/codeteam-buildq", "share/codeteam_hang.py"})}
 
 
@@ -5556,10 +5557,22 @@ def request_runner_restarts(teams: list[Team], tip: str) -> None:
             temporary.replace(path)
 
 
+def refresh_changed_lanes(team: Team, files: list[str]) -> None:
+    """A promote that changes a team's manifest refreshes that team's team.json lanes, which the zone guard reads;
+    nothing restarts (Q-live-walls, D492). Each failure is a NOTE to the orchestrator, never raised: the base has moved."""
+    # Imported here so the landing tool's import-time setup does not depend on this helper.
+    import codeteam_refresh_lanes
+    for msg in codeteam_refresh_lanes.refresh_lanes(team.repo, files, sorted((HERE.parent / "teams").glob("*.toml")),
+                                                    HERE / "codeteam"):
+        print(msg, file=sys.stderr)
+        team.notify(team.c("orchestrator", "orc"), "NOTE", msg)
+
+
 def after_promote(team: Team, old: str, new: str) -> None:
     if not own_checkout(team):
         return
     files = out(team.repo, "diff", "--name-only", old, new).splitlines()
+    refresh_changed_lanes(team, files)
     targets = restart_targets(files)
     teams = [Team(path, create=False) for path in sorted((HERE.parent / "teams").glob("*.toml"))]
     if targets["runners"]:
