@@ -247,8 +247,10 @@ fi
 
 # 6. A gate holds the job running for the env sample; release it before waiting for done and comparing the env,
 #    including the session zone-tool was given (ENVLIST sets CODETEAM_SESSION=s-e2e).
-#    Allow up to 120 s each for the running state and completion, to accommodate heavy load.
-#    This case is in the integration group because it cannot pass on a busy machine (D281).
+#    Allow up to 120 s each for the running state and completion. The runner idle-exits after 1 s here; since D506
+#    it lists Q again after releasing its lock, so this job, submitted while a runner was about to exit, is started.
+#    This case is in the integration group because it runs the real runner, zone-tool and a scratch queue together
+#    (a ZIT, D281).
 #    Run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/buildq-e2e.sh.
 if [ "${CODETEAM_TEST_GROUP:-unit}" = integration ]; then
 t6="$(ztool job submit --class dev --key e2e-six -- sh -c "while [ ! -e '$tmp/gate6' ]; do sleep 0.05; done; echo six")"
