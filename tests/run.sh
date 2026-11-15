@@ -1156,14 +1156,24 @@ path = "crates/a"
 EOT
 check "jj init fixture: colocate and start at main" "(git -C '$JJR' checkout -q --detach main && cd '$JJR' && env JJ_CONFIG='$JJT/jj.toml' XDG_CONFIG_HOME='$JJT/xdg' jj git init --colocate >/dev/null 2>>'$JJT/jj.err' && env JJ_CONFIG='$JJT/jj.toml' XDG_CONFIG_HOME='$JJT/xdg' jj new main >/dev/null 2>>'$JJT/jj.err') || { cat '$JJT/jj.err'; false; }"
 check "jj init fixture: git HEAD is detached at main" "{ ! git -C '$JJR' symbolic-ref -q HEAD >/dev/null && [ \"\$(git -C '$JJR' rev-parse HEAD)\" = \"\$(git -C '$JJR' rev-parse refs/heads/main)\" ]; } || { cat '$JJT/jj.err'; false; }"
+git init -q --bare "$JJT/origin.git"
+git -C "$JJR" remote add origin "$JJT/origin.git"
 $CTI init "$JJT/team.toml" --lanes a > "$JJT/a.out" 2>&1; JJ_A_RC=$?
 check "jj init: detached checkout at base is accepted" "[ $JJ_A_RC = 0 ]"
 check "jj init: lane a has a zone folder with its records and claude home" "[ -d '$JJROOT/workcrews/a/ledger' ] && [ -d '$JJROOT/workcrews/a/scratchpad' ] && [ -d '$JJROOT/workcrews/a/.claude' ]"
 check "jj init: no tier or lane worktrees" "[ \"\$(git -C '$JJR' worktree list --porcelain | grep -c '^worktree ')\" = 1 ] && [ \"\$(git -C '$JJR' worktree list --porcelain | head -1)\" = 'worktree $JJR' ] && [ ! -d '$JJROOT/integration/repo-main-integration' ] && [ ! -d '$JJROOT/exchange/repo-integration-exchange' ]"
 check "jj init: no lane a branch" "! git -C '$JJR' show-ref --verify --quiet refs/heads/lane/a"
+check "jj init: no exchange branch" "! git -C '$JJR' show-ref --verify --quiet refs/heads/exchange"
+check "jj init: no exchange backup" "! git -C '$JJT/origin.git' show-ref --verify --quiet refs/backup/exchange"
+check "jj init: integration backup exists" "git -C '$JJT/origin.git' show-ref --verify --quiet refs/backup/integration"
 [ -d "$JJROOT/workcrews/a/ledger" ] && echo preserved > "$JJROOT/workcrews/a/ledger/marker"
+JJ_EXCHANGE_SHA=$(G -C "$JJR" commit-tree 'main^{tree}' -p main -m 'existing exchange')
+git -C "$JJR" branch -f exchange "$JJ_EXCHANGE_SHA"
+git -C "$JJT/origin.git" update-ref -d refs/backup/exchange
 $CTI init "$JJT/team.toml" --lanes b > "$JJT/b.out" 2>&1; JJ_B_RC=$?
 check "jj init: adding lane b succeeds" "[ $JJ_B_RC = 0 ]"
+check "jj init: existing exchange branch unchanged" "[ \"\$(git -C '$JJR' rev-parse --verify refs/heads/exchange)\" = '$JJ_EXCHANGE_SHA' ]"
+check "jj init: existing exchange is not backed up" "! git -C '$JJT/origin.git' show-ref --verify --quiet refs/backup/exchange"
 check "jj init: team records both lanes" "python3 -c \"import json; t=json.load(open('$JJROOT/team/team.json')); assert set(t['lanes']) == {'a', 'b'}\""
 check "jj init: adding b preserves a's ledger" "[ \"\$(cat '$JJROOT/workcrews/a/ledger/marker' 2>/dev/null)\" = preserved ]"
 check "jj init: adding b makes no worktree or lane branch" "[ \"\$(git -C '$JJR' worktree list --porcelain | grep -c '^worktree ')\" = 1 ] && ! git -C '$JJR' show-ref --verify --quiet refs/heads/lane/b"
