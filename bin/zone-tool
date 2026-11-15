@@ -1017,7 +1017,7 @@ def cmd_test_one(args):
     With CODETEAM_KINDS_BY_NAME=1 (exactly 1 after strip; kinds_mode), the run selects its group's tests by name
     (Bob's V55-25 item 1): pytest loads codeteam_kinds_pytest with --codeteam-kind=<group>, from codeteam's share
     folder put first on the children's PYTHONPATH, and runs only the tests under a folder named the group; a test
-    under no such folder is a ZUT, run only in the unit run. A .sh outside the repo test folders, found, owned or
+    under no such folder is a ZUT, run only in the unit run unless its own markers keep it out of a unit run. A .sh outside the repo test folders, found, owned or
     given as DIR, runs only when its folder names this group, or none does and it is a unit run, or it reads the
     group itself (shell_test_kind); the rest are skipped with one "skipped" line per folder and kind. Without it,
     pytest runs every test it collects, every such .sh runs whatever the group, and PYTHONPATH is the inherited one.
