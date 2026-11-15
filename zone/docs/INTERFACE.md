@@ -842,12 +842,14 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `squash <zone> --fixes <id>: no open slow-tests follow-up <id> (<path to slow-tests.json>)`. The ids are recorded in
   `land/v55-fixes.json`, keyed by the squash's change ID, in order and without duplicates; a rework keeps the change
   ID, so it keeps them.
-- **The close.** When that squash is published, its entry is taken from `land/v55-fixes.json`, and each id still
+- **The close.** When that squash is published, its entry in `land/v55-fixes.json` is read, and each id still
   open gets `state` `closed`, `fixed_by` the change ID and `closed` the time; the publish prints
   `closed <id> (fixed by <change ID>)` for each (S-29 item 3). Its `slow#N` ids are closed through
   `close_slow_followups`, with `closed_by` the change ID and a NOTE to the team's designer, and each one closed is
-  printed `closed slow#N (fixed by <change ID>)` after the findings. An error reading or writing the records is one
-  stderr line, and the publish goes on. Exit codes are unchanged.
+  printed `closed slow#N (fixed by <change ID>)` after the findings. The entry stays in `land/v55-fixes.json` until
+  every close in it has succeeded; only then are the ids it held removed (ids recorded for the change since stay), so
+  a failed close leaves its ids recorded. An error reading or writing the records is one stderr line, and the
+  publish goes on. Exit codes are unchanged.
 - **The withdraw.** `codeteam-land <m> squash-withdraw <zone>` takes the withdrawn squash's entry out of
   `land/v55-fixes.json` (`bin/land_v55/drop_fixes.py`, under the findings lock, inside the withdraw's queue and ZIT
   locks); the findings and slow-tests follow-ups it named stay open, since the withdrawn work fixed nothing. An error
