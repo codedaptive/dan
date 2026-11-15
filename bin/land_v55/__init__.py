@@ -45,6 +45,15 @@ base (S-1). Under [land] v55 the rule is that only this tool moves them, but jj 
 recorded, and every landing first checks that the guarded refs are still where the record says, so a move by anything
 else is caught at the next landing and stops the queue.
 
+Review after publish (§9 step 6, R-36). A publish closes the open findings its squash named with squash --fixes
+(record_fixes keeps them in FIXES_FILE by change ID, close_fixes closes them) and asks the reviewers after publish
+(owners) to read the change (ask_review); nothing waits for them. Under [land] v55 finding, findings, reviewed and
+layers --change name a published change by its ID or a unique prefix (published_change): change_finding files a
+finding on it and sends the fix to the zone's coordinator for the zone's next squash, change_reviewed records a
+review in REVIEWED_FILE, and change_layer_changes lists the layer violations the change added. The findings command's
+listing helpers (findings_key, filtered_findings, print_findings, finding_line) serve v5.4 and v5.5 alike: bind runs
+for every team, and findings_key resolves a published change only under [land] v55.
+
 Bisect (§10.4). When the base's tip fails validation with tests no open finding holds and squashes published since
 the last pass went untested, bisect_blame searches them with validation runs logged to BISECT_FILE and names the zone
 the new findings go to.
@@ -70,6 +79,11 @@ FILES = (
     "cmd_land_verdict",
     "reset_landing", "fail_landing", "publish_landing", "move_zones_onto", "report_moved_zone", "retry_zone_moves",
     "v55_zones", "zone_coordinator", "v54_orc_refusal",
+    # review after publish (§9 step 6)
+    "published_change", "record_fixes", "close_fixes", "ask_review", "change_finding", "change_reviewed",
+    "change_layer_changes",
+    # findings listing (v5.4 and v5.5)
+    "findings_key", "filtered_findings", "print_findings", "finding_line",
     # guarded positions (S-1)
     "v55_refs", "current_positions", "recorded_positions", "record_positions", "positions_hold",
     "cmd_accept_positions",

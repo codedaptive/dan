@@ -785,3 +785,57 @@ field takes `low`, `medium`, `high`, `xhigh` and `max`, and `medium`, `high` and
 
 Tests: unit `zone/tests/test_agent_effort_guard.py` (2 cases that call `start_bakeoff` in process, with `append_row` replaced, and check the dropped-effort `updatedInput`, the reason text and the row);
 validation `zone/tests/validation/test_agent_effort_guard_hook.py` (24 cases that run the hook as a subprocess).
+
+## bin/codeteam-land: the review after each publish (v5.5; R-36, S-29)
+
+Nagatha reviews each published squash (SPEC v5.5 §9 step 6, R-36). The squash's change ID stands where v5.4 has the
+feature: in the ask, in filing and listing findings, in marking the review done and in the layer check (S-29 item 1).
+There is no feature record, no round and no feature wait. All of this applies only when the team is on v5.5; every
+v5.4 path is unchanged. `<m>` is the manifest; `<change>` is a published squash's full change ID or a unique prefix
+of one (two different published change IDs matching a prefix: refused as ambiguous). Two records in the tool's
+`land/` folder hold its state: `v55-fixes.json` and `v55-reviewed.jsonl`.
+
+- **The ask.** After the publish is recorded, `bin/land_v55/publish_landing.py` sends one REQUEST to each name in
+  `owners(team)` (Nagatha when she is on the team), when `[review_after]` is enabled. It names the change ID, its
+  zone, the base and the published commit, gives the commands below (with `git -C <repo> diff <commit>^ <commit>`),
+  and says nothing waits for it. A failure to send it is one stderr line, `ask for review of <id> not sent: <error>`,
+  and a `{"time", "change_id", "result": "review ask not sent", "error"}` row in the team log (a failure to write
+  that row is dropped); it never fails or delays the publish or the zone moves (S-29 item 4).
+- **`codeteam-land <m> finding <change> --zone <z> --where <w> --severity 1|2|3 --kind <kind> --what <text>
+  [--belongs <where>]`** files a finding (`CODETEAM_SESSION` required). A missing field, a zone that is neither one
+  of the team's zones nor `orc`, `--wo`, or a `<change>` that is not a published change is refused. The finding's id
+  is `<full change ID>#n`, n counting that change's findings from 1. Its record holds `id`, `time`, `by`, `also`,
+  `feature` and `change_id` (both the change ID), `commit` (the published commit), `wos` (empty), `zone`, `where`,
+  `severity`, `kind`, `what`, `belongs`, `state` (`open`), `fixed_by`, `closed` and `reason` (null). It is routed as
+  one FIX-FORWARD REQUEST to the zone's coordinator, the orchestrator for `orc` (S-29 item 2, S-9), naming the id,
+  zone, change and commit, severity and kind, where and what, and the two ways out: `codeteam-land <m> squash <z>
+  --fixes <id>` and `codeteam-land <m> finding-drop <id> --reason <why>`. It prints the id.
+- **`codeteam-land <m> finding <change> --same-as <id>`** adds the caller to the `also` of finding `<id>` on that change (unless
+  the caller filed it) and sends no request, as v5.4's `--same-as` does; an `<id>` that is not one of that change's
+  findings is refused. It prints `<id>: <name> agrees (no new request)`.
+- **`codeteam-land <m> findings [<change>] [--open] [--zone <z>] [--json]`** lists findings as v5.4 does. A named
+  key resolves to its full change ID by prefix; a key that matches no published change is used as given (so
+  `findings validation` still works). A finding with a change ID prints `change <first 12 of the change ID>` where a
+  v5.4 one prints its work orders.
+- **`codeteam-land <m> reviewed <change>`** marks the review of that publish done: only a name in `owners(team)` may
+  (`CODETEAM_SESSION` required). It appends `{"time", "change_id", "by"}` to `land/v55-reviewed.jsonl` and prints
+  `<change ID>: reviewed by <name>`.
+- **`codeteam-land <m> layers --change <change> [--json]`** lists the layer violations new at the published commit:
+  those found at it and not at its parent (keyed on from, to and the manifest path without its line). The text line
+  names `<commit> (new since <commit[:10]>^, change <change ID>)`; `--json`'s `ref` is the commit.
+  `--feature` is unchanged.
+- **`codeteam-land <m> squash <zone> [--fixes <id>]... [-m <message>]`** names the findings the squash fixes
+  (`--fixes` repeats). Each id must be an open finding, checked before any jj call; one that is not exits 1 with
+  `squash <zone> --fixes <id>: no open finding <id> (see findings --open)`. The ids are recorded in
+  `land/v55-fixes.json`, keyed by the squash's change ID, in order and without duplicates; a rework keeps the change
+  ID, so it keeps them.
+- **The close.** When that squash is published, its entry is taken from `land/v55-fixes.json`, and each id still
+  open gets `state` `closed`, `fixed_by` the change ID and `closed` the time; the publish prints
+  `closed <id> (fixed by <change ID>)` for each (S-29 item 3). An error reading or writing the records is one stderr
+  line, and the publish goes on. Exit codes are unchanged.
+- **The after-publish NOTE** for each zone goes to that zone's coordinator as `zone_coordinator` names it (the
+  orchestrator for `orc`, S-9), not to `Coord-<zone>`.
+- **The validation finding's REQUEST** (`open_validation_finding`) asks, on v5.5, for the fix in the zone's next squash (`codeteam-land <m> squash <zone> --fixes <fid>`) instead of a work order landed with `land --fixes`; v5.4's text is unchanged.
+- **Finding kinds** gain `convention` (after `comment`, before `other`), for a breach of a code convention.
+
+Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`, `tests/unit/land-v55-validation-text.py`.

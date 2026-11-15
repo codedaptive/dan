@@ -230,7 +230,7 @@ def orc_unit(monkeypatch):
     files = {}
     root = MemoryPath("team", directories, files)
     repo = MemoryPath("repo", directories, files)
-    team = SimpleNamespace(v55=True, zones={"app": ["app"]}, m={"base": "main"}, integration="integration",
+    team = SimpleNamespace(v55=True, zones={"app": ["app"]}, m={"base": "main"}, integration="integration", cfg={}, manifest="team.toml",
                            c=lambda key, default: default, notify=Mock(), save_wo=Mock(), repo=repo, root=root,
                            dir=root / "land", wo_file=lambda wo: root / "land" / "wo" / f"{wo}.json")
     cfg = root / "land" / "config"
