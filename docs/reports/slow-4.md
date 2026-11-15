@@ -25,9 +25,9 @@ tests/integration file, land-v55-landing.py: the expected jj calls of one test.
 | tests v2 (v2) | 61 |
 
 ## Why
-1. **tests/integration ran 346 s with no new test in it.** The set changes one expected list there. The step ran
-   303.1, 317.1, 451.7 and 299.0 s on the last four rechecks (land/integration-results.jsonl, 17:06 to 18:36). It
-   is all of tests/integration on every landing, not the RITs for the interfaces the set touches.
+1. **tests/integration ran 346 s with no new test in it.** The set changes one expected list there. On the last
+   four rechecks (land/integration-results.jsonl:100-103, 17:06 to 18:36) the step ran 299, 282, 347 and 284 s
+   (`ran`; with queuing, 303.1, 317.1, 451.7 and 299.0 s elapsed). It is all of tests/integration on every landing, not the RITs for the interfaces the set touches.
 2. **tests/unit ran all of the folder (229 s).** The set does change tests/unit files, but the step runs every file
    there, not only the changed files' tests.
 3. **zone ran twice (129 + 124 s):** its unit step and its integration run. Its integration run repeats its ZUTs.
