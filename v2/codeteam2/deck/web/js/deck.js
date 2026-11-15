@@ -1,7 +1,9 @@
 // The whole deck as one HTML string (render.render's panels in the page's layout): header and legend; FLEET; the
 // middle in two columns, team boxes and the halted box on the left, the detail panels (focus, agents, log, BUILDS,
 // DISK) on the right, and whatever one list has left over spilling into whichever column is shorter; ALERTS and the
-// keys pinned at the foot. Pure: no DOM, no fetch, no clock; every age is taken against snap.at. Runs in node.
+// keys pinned at the foot. ui.width, the px width of a middle column, goes to focus and BUILDS, which draw two
+// columns when it is wide enough (missing or 0: one). Pure: no DOM, no fetch, no clock; every age is taken against
+// snap.at. Runs in node.
 import { agents } from "./agents.js";
 import { alerts } from "./alerts.js";
 import { builds } from "./builds.js";
@@ -45,10 +47,10 @@ export function renderDeck(snap, ui) {
     .sort((a, b) => (b === current?.team) - (a === current?.team));
   const teamList = boxed.map((t) => teamBox(t, now, current?.id, flash, ui.motion)).concat(halted(teams));
   const detailList = [
-    current ? focus(current.session, current.team, now, expanded, ui.motion) : "",
+    current ? focus(current.session, current.team, now, expanded, ui.motion, ui.width) : "",
     agents(vis, now, cursor, ui.allAgents, expanded, ui.motion),
     current ? messageLog(current.team, flash, ui.motion) : "",
-    builds(snap.builds, ui.motion),
+    builds(snap.builds, ui.motion, ui.width),
     disk(teams, snap, now),
   ];
   return `<div class="deck">${header(snap, teams, alertList, ui.teamFilter)}${fleet(teams, snap)}`
