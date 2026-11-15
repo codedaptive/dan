@@ -20,7 +20,7 @@ Companion drawings: `repo-worktree-gates-v5.5.html` (folders and gates) and the 
 | integration | Where one squash at a time is landed and tested. Only the landing script moves it |
 | ZWT | A zone's folder. One per zone, owned by the zone coordinator (ZC). `orc` (the orchestrator's, designer's and Nagatha's own work) is a zone like the others: its folder is the whole repository, Kong reviews its squash, the landing script lands it |
 | RWT | A request folder. One per request lead, cut from its zone's ZWT |
-| ZUT | Zone unit test: tests one single function |
+| ZUT | Zone unit test: tests the files you change |
 | ZIT | Zone integration test: tests the zone's own functions together, inside that zone only. A zone may have none |
 | Integration test | A test that crosses zones: a changed function and the code that calls it. Written by Nagatha |
 | Full build and test | Every test, including slow and validation tests, on alphaLLM |
@@ -47,7 +47,7 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 1. The RWT is made at the zone's newest commit: `jj workspace add <folder> -r <zone> --sparse-patterns empty`, then `jj sparse set --add` for the paths the request needs. Folders are made one at a time.
 2. The lead plans, codes and tests by its loop.
 3. **G1, ZUTs.** Each changed file's sibling tests, plus the tests CodeGraph names for the changed files. Not green: root cause, then fix or return.
-4. **G2, change review.** The change reviewer judges the code with G1's records. FAIL: the lead reworks, up to 3 tries. Fixes go into the commits that last touched those lines (`jj absorb`).
+4. **G2, change review.** The change reviewer judges the code with G1's records. FAIL: the lead reworks, up to 3 tries. Fixes go into the request's own commits that last touched those lines (`jj absorb --into '<zone>..@'`).
 
 ## 5. Stage 2: Join the zone
 
@@ -79,12 +79,14 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
    - `jj squash --from '<origin>..<zone>' --into <squash>`
    This moves the zone's changes, not its files, so work that landed meanwhile is never overwritten. The zone's emptied commits are abandoned.
    Then the zone's bookmark is set on the squash and the ZWT is put on it (`jj bookmark set <zone> -r <squash>`, `jj new <squash>`), so the zone keeps its work until it is published (Stage 6 step 2).
+   A zone is squashed, and its squash reworked, only when none of its request folders is open (Stage 6 step 4).
 2. Message Kong "ready for approval" with the squash's change ID.
 3. **G5.** Kong reads the squash by its change ID, read-only, and checks whether it would merge onto integration.
    - Clean: his approval is recorded against the change ID and the squash's commit ID.
    - Findings: back to the zone coordinator. Nothing lands.
 4. A squash that comes back after findings is reviewed only for what changed since his last review (`jj interdiff`). Any edit to an approved squash needs a new approval: the change ID survives edits, the commit ID does not. A squash moved by Stage 6 step 3 whose `jj interdiff` against the approved commit is empty keeps its approval; Kong re-records it against the new commit ID without a review.
 5. Approved, and Nagatha is idle: Kong gives her the change ID.
+6. A zone may withdraw a squash that is out and is not on integration. The squash is abandoned and its approval ends; Kong is told, and Nagatha too if it was approved. The zone's next squash is a new change. A published squash is never withdrawn (Stage 7 step 4).
 
 ## 8. Stage 5: Landing and integration tests
 
