@@ -3,6 +3,10 @@
 
 An `X=v cmd` prefix binds only the first simple command: `X=v A && B` runs B without X. The lane's test runs inside
 `zone-tool job submit ... -- sh -c '<command>'`; a stand-in zone-tool here runs what follows `--`.
+
+An integration test (ZIT, rule 11), not a RIT: it joins two share/ modules and a real shell, inside one kit, and no
+second kit (zone-tool is the stand-in). share/ is the orchestrator's, with no lane of its own, so its ZITs are in
+codeteam's integration group, tests/integration, beside the landing tool's (D526).
 """
 import os
 import subprocess
