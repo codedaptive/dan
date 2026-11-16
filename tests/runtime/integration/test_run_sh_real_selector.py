@@ -75,7 +75,7 @@ def test_real_run_sh_selected_check_gets_unselected_setup():
 
 
 def test_real_run_sh_reports_only_the_named_check():
-    # code-symbol starts one check name at a word boundary, and that check is self-contained.
+    # code-symbol starts one check name at a word boundary, so only that check's result is reported.
     result = _run_with_selector("code-symbol")
 
     assert result.returncode == 0, result.stdout + result.stderr
