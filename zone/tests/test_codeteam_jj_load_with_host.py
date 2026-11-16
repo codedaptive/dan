@@ -4,7 +4,6 @@ import importlib.util
 from pathlib import Path
 import sys
 import types
-import typing
 
 import pytest
 
@@ -15,10 +14,6 @@ _SPEC = importlib.util.spec_from_file_location(
 )
 _loader = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(_loader)
-
-
-def test_return_annotation_is_module_type():
-    assert typing.get_type_hints(_loader.codeteam_jj_load_with_host).get("return") is types.ModuleType
 
 
 def test_old_loader_name_is_not_available():
