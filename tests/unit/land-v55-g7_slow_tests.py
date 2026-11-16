@@ -64,7 +64,8 @@ def test_queue_wait_is_not_added_to_run_seconds(setup, tmp_path):
 
 
 def test_queue_wait_is_not_subtracted_from_run_seconds(setup, tmp_path):
-    """bin/zone-tool:546 starts inside the job after queue and lock waits; :628 records seconds since that start."""
+    """bin/zone-tool's cmd_test takes `start = now()` inside the job, after the queue and lock waits, and records
+    `"seconds": round((now() - start).total_seconds())`, so a record's seconds is the run alone."""
     team, rec, report = setup
     write_record(tmp_path, "a", "app integration", 500, queued=300)
     write_record(tmp_path, "b", "one web CLASS=land", 500, queued=300)
