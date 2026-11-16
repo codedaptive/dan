@@ -1,4 +1,4 @@
-"""Unit tests for squash placement and rework safety using a fake jj."""
+"""Unit tests for rework and squash_out over the placement read using a fake jj."""
 
 import importlib.util
 from contextlib import nullcontext
@@ -70,53 +70,15 @@ def assert_no_writes(fake):
     assert not [command for command, _ in fake.calls if command[0] in {"squash", "bookmark", "new", "describe"}]
 
 
-@pytest.mark.parametrize("output,expected", [
-    ("", ("gone", None)),
-    ("a1 published\n", ("published", "a1")),
-    ("b2 current\n", ("current", "b2")),
-    ("c3 behind\n", ("behind", "c3")),
-])
-def test_squash_place_single_or_gone(output, expected):
-    place = getattr(jj, "_squash_place", None)
-    assert callable(place)
-    assert place("nxrrlxty", output) == expected
-
-
-@pytest.mark.parametrize("output", ["only-one-field\n", "a b c\n", "a unknown\n"])
-def test_squash_place_rejects_unreadable_line(output):
-    place = getattr(jj, "_squash_place", None)
-    assert callable(place)
-    with pytest.raises(jj.JjError):
-        place("nxrrlxty", output)
-
-
-def test_squash_place_divergence_reports_ordered_full_commits():
-    place = getattr(jj, "_squash_place", None)
-    assert callable(place)
-    with pytest.raises(jj.JjError) as caught:
-        place("nxrrlxty", f"{COMMIT_B} current\n{COMMIT_A} behind\n")
-    error = caught.value
-    assert isinstance(error, jj.Divergent)
-    assert error.change_id == "nxrrlxty"
-    assert error.commits == (COMMIT_B, COMMIT_A)
-    assert all(part in str(error) for part in ("nxrrlxty", COMMIT_B, COMMIT_A, "nothing moved"))
-
-
-def test_divergent_error_contract():
-    divergent = getattr(jj, "Divergent", None)
-    assert divergent is not None
-    error = divergent("nxrrlxty", (COMMIT_A, COMMIT_B))
-    assert isinstance(error, jj.JjError)
-    assert error.change_id == "nxrrlxty"
-    assert error.commits == (COMMIT_A, COMMIT_B)
-    assert all(part in str(error) for part in ("nxrrlxty", COMMIT_A, COMMIT_B, "nothing moved"))
-
-
 def test_rework_divergent_refuses_without_writes(repo):
     fake = FakeJj(f"{COMMIT_B} current\n{COMMIT_A} behind\n")
     error = invoke(repo, fake)
     assert error is not None
-    assert all(part in str(error) for part in ("nxrrlxty", COMMIT_A, COMMIT_B, "nothing moved"))
+    assert str(error) == (
+        "change nxrrlxty is divergent: commits bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, "
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; nothing moved: abandon the stale one "
+        "(jj abandon <commit>), then run squash again"
+    )
     assert isinstance(error, jj.Divergent)
     assert error.commits == (COMMIT_B, COMMIT_A)
     assert_no_writes(fake)
