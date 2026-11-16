@@ -101,6 +101,7 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 5. **A comment-only squash skips G7** (Bob, 2026-11-13). The script decides this from the files, never from a flag. For each file the squash changes, it strips the comments from the squash's parent and from the squash, by the file's language, and compares what is left. A file in a language the script has no rule for is compared whole. If every file is identical after stripping, the squash is comment-only: after G6 it goes to G8 without step 3. A squash that changes only docs (`.md`) files is comment-only too, as in v5.4's docs-only landing.
    - These count as code, not comment, so a change to them means a normal landing: Rust `///` and `//!` doc comments that contain code blocks (doc tests), Python docstrings, and Swift `///` doc comments with compiled snippets.
    - Kong's approval (G5) is still needed. The landing record says `comment-only: no build, no tests`. G9 tests the new origin commit like any other (Stage 7), so nothing escapes the full drive.
+6. On a v5.5 team the git landing queue holds only the landing tool's own cuts (docs stamps, reverts, migration); a zone's work lands only as a squash, by this stage.
 
 ## 9. Stage 6: After a publish
 
@@ -175,6 +176,6 @@ Every build output folder (`.build`, `target`, `cargo-target`, `DerivedData`, `n
    - rule 7: the hook sends an RWT's queries to its ZWT;
    - rule 11: an RWT never gets an index copied in.
 4. **Not tested:** making several folders at the same moment (jj bug, closed 16 October; fix in 0.47.1 not confirmed); moving a ZWT whose files have changed since its last jj command; Watchman on moot's size.
-5. **jj is not installed** on this Mac. Nothing in this spec has been run.
+5. jj 0.47.1 is installed; team mortar runs this flow live.
 
 Sources: conversation with Bob, 2026-11-10; jj command reference and config documentation, release 0.47.1 (sections on workspace, sparse, squash, restore, rebase, run, bisect run, fix, absorb, interdiff, util gc, snapshot settings); moot's `.gitattributes`; measured disk use of `team-moot`.
