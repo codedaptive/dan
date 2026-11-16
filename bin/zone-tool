@@ -193,11 +193,13 @@ def scope_dirs(root, d, depth=None):
         if rel in seen:
             continue
         seen.add(rel)
-        if depth is not None and level >= depth:
-            continue                        # a direct dependency: in the scope, its own dependencies not
+        # A direct dependency's unused Rust port stays out too: a dependent's Swift cannot reach a twin its kit never
+        # names (D509, Orc-Moot #4458: Rust-only sets ran every Swift dependent's tests at landing).
         ports = rust_ports(q)
         if ports:
             excl[rel] = ports
+        if depth is not None and level >= depth:
+            continue                        # a direct dependency: in the scope, its own dependencies not
         if (q / "Cargo.toml").is_file():
             reads |= rust_reads(q, rroot)
         mans = [q / "Package.swift", q / "Cargo.toml"] + sorted(q.glob("*/Package.swift")) + sorted(

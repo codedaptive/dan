@@ -4,7 +4,7 @@ Turns any git repo into a team of standing Claude sessions: one orchestrator, on
 
 | Command | Does |
 |---|---|
-| `bin/codeteam init teams/<product>.toml --lanes A,B` | Creates `exchange` and `integration`, the orchestrator, integration and lane worktrees, the runtime home, channels, `.claude` links and role prompts. Safe to re-run. |
+| `bin/codeteam init teams/<product>.toml --lanes A,B` | Creates `exchange` and `integration` (under `[land] v55` no `exchange`: an existing one is kept and left alone), the orchestrator, integration and lane worktrees (under `[land] v55` no integration, exchange or zone-folder lane worktree: each such lane gets its zone folder `workcrews/<lane>/` with ledger, scratchpad and `.claude`), the runtime home, channels, `.claude` links and role prompts. Safe to re-run. |
 | `bin/codeteam launch teams/<product>.toml [all\|orc\|LANE...]` | Opens each session in Terminal.app, 10 seconds apart. Resumes sessions that already exist. |
 | `bin/codeteam status teams/<product>.toml` | Sessions, branch position against `exchange`, uncommitted files, last message |
 | `bin/codeteam say teams/<product>.toml CHANNEL FROM TYPE TO TEXT` | Appends one channel line in the fixed format |

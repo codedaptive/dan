@@ -1,7 +1,8 @@
 #!/opt/homebrew/bin/python3 -u
 """Stage 2's test roots below a plain owned folder (production D460, Q-tooling-roots (c), creator for Bob #4276):
 which roots a landing's changed files select, and the unit steps and evidence keys they take. Each case builds its
-tree of folders and package files in a temp folder, so the group is integration (S-27; rule 11). Moved here from
+tree of folders and package files in a temp folder and runs codeteam-land's test_folders with zone-tool's real
+scope_dirs, so the group is integration (rule 11). Moved here from
 production's tests/unit/land-removal-units.py at merge 18."""
 import importlib.machinery
 import importlib.util

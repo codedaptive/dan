@@ -23,8 +23,9 @@ admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, wh
   codeteam-land MANIFEST squash ZONE [--fixes ID ...] [-m MESSAGE]   [land] v55: squash the zone onto base, or
                                              fold new work into its squash still out (exit 2: conflicted; 3: folders
                                              open, join them first); -m names the first squash, or on a rework
-                                             replaces its description; --fixes: the open findings it fixes, closed
-                                             when it publishes (exit 1: not an open finding)
+                                             replaces its description; --fixes: the open findings and slow-tests
+                                             follow-ups it fixes, closed when it publishes (exit 1: not an open
+                                             finding or follow-up)
   codeteam-land MANIFEST squash-withdraw ZONE --reason TEXT   [land] v55: abandon the zone's squash out and
                                              put its work since on base (exit 2: the moved work is conflicted;
                                              3: folders open, join them first, or its ZIT lock held)
@@ -55,6 +56,8 @@ admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, wh
   codeteam-land MANIFEST promote [HASH]          run Stage 7 now; defaults to the newest passing validation commit
                                              (refused under [land] v55)
   codeteam-land MANIFEST alpha-bisect HASH       find and confirm a bad landing with validation probes and report it
+  codeteam-land MANIFEST host-reserve HOST MINUTES --reason WHY   no new Stage 6 run starts on HOST meanwhile (D510)
+  codeteam-land MANIFEST host-release HOST      end this team's reservation of HOST
   codeteam-land MANIFEST land-one WO             merge one checked entry now
   codeteam-land MANIFEST land-hold WO | land-next WO
   codeteam-land MANIFEST revert WO               revert a landed work order, as a landing of its own
@@ -113,8 +116,9 @@ import codeteam_launchd
 import codeteam_ran
 import codeteam_tm
 from codeteam_nested_crate import nested_crate_root
+from codeteam_host_reservation import HostReservation
 from codeteam_owning_zone import owning_zone
-from codeteam_reached_roots import reached_roots
+from codeteam_reached_roots import doc_entries, reached_roots
 from codeteam_reaching_tests import reaching_tests
 from codeteam_rit_roots import rit_roots
 from codeteam_test_file import TEST_MARKS, is_test_file
@@ -126,6 +130,7 @@ from codeteam_slow_repeat import REPEAT_HOURS, reported_repeat
 from codeteam_unscoped_reach import unscoped_reach
 from codeteam_kinds_switch import kinds_by_name
 from codeteam_unit_record_refusal import unit_record_refusal
+from codeteam_loose_owned_tests import loose_owned_tests
 
 # Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
 # codeteam's own bin comes first so cargo, swift and xcodebuild in the gate's jobs go through the slot wrappers
@@ -1301,7 +1306,7 @@ def unit_step_keys(team: Team, tree: Path, zone: str, files: Iterable[str] = ())
         # The lead's record key carries zone.mk's owns=$(CODETEAM_OWNS), which a lane's session exports as this join
         # and the landing runner lacks; with the switch on Stage 2 takes that record, so the key must match (D495).
         env["CODETEAM_OWNS"] = ":".join(lane_rec(team, zone).get("owns", []))
-    for folder in test_folders(team, tree, zone, "unit", files):
+    for folder in unit_folders(team, tree, zone, files):
         # Ask make for its expanded key, including repo overrides. A stdin makefile works with macOS make 3.81.
         result = subprocess.run(
             ["make", "--no-print-directory", "-s",
@@ -1315,6 +1320,34 @@ def unit_step_keys(team: Team, tree: Path, zone: str, files: Iterable[str] = ())
             return None                 # no known key can establish evidence; run the zone's unit steps
         keys.append(key)
     return keys
+
+
+def unit_folders(team: Team, tree: Path, zone: str, files: Iterable[str] = ()) -> list[str]:
+    """The DIRs whose clean unit records prove zone's units: its test roots that files reach (test_folders). With
+    CODETEAM_KINDS_BY_NAME=1, a lane that owns test files in none of its roots (codeteam-jj's tests/unit/land-*.py;
+    Orc-Codeteam-jj #4441, D507) proves its units with its root run alone: `zone-test-one DIR=.` runs every owned
+    test once (zone-tool test-one), the roots' tests included. Off, the roots: Stage 2 runs tests/unit itself."""
+    roots = test_folders(team, tree, zone, "unit", files)
+    if kinds_by_name(getattr(team, "m", {}).get("env", {})) and loose_owned_tests(
+            Path(tree), team.zones.get(zone, []), test_folders(team, tree, zone, "unit"), unit_plan()):
+        return ["."]
+    return roots
+
+
+def unit_plan() -> Callable[[Path, str], list]:
+    """zone-tool's runs for an owned file in a unit run with the switch on (D507): empty when the file is no test."""
+    zt = zone_tool()
+    return lambda path, rel: zt._test_one_plan(path, rel, True, "unit", True)[0]
+
+
+def unit_record_commands(team: Team, tree: Path, zone: str, files: Iterable[str] = ()) -> list[str]:
+    """The commands that make the records unit_step_keys looks for, one per refusal line (D495): the root run when
+    that is the evidence (D507), else the zone's unit steps at class dev."""
+    files = list(files)
+    if not lane_rec(team, zone).get("test") and unit_folders(team, tree, zone, files) == ["."]:
+        return [team.c("test", TEST_TEMPLATE).replace("{dir}", ".").replace("{zone}", shlex.quote(zone))
+                .replace("{cls}", "dev")]
+    return [cmd for _, cmd in zone_tests(team, tree, zone, "dev", files=files)]
 
 
 def commit_record(tree: str | Path, commit: str, key: str) -> int:
@@ -1462,15 +1495,18 @@ def slow_tests_note(head: str, stage_label: str, flag: dict, followup: str) -> s
             f"excluded; R-26 limit 15); slowest: {slowest_steps(flag['steps'])}; {followup}; a flag, not a hold.")
 
 
-def report_slow_tests(team, flag: dict | None, head: str, stage_label: str, source: dict) -> None:
-    """Open or find the zone's follow-up, tell the zone when it was opened and the orchestrator either way; logs any
-    error and never raises (R-26: a flag, never a hold)."""
+def report_slow_tests(team, flag: dict | None, head: str, stage_label: str, source: dict, *,
+                      request: Callable[[object, dict], str] = slow_followup_request) -> None:
+    """Open or find the zone's follow-up (an open one, or a closed one whose report on the same step landed within
+    REPEAT_HOURS, where none is opened), tell the zone only when it was opened, with request(team, entry) as the REQUEST
+    (slow_followup_request by default; a zone's ZITs pass slow_squash_request), and the orchestrator either way; logs
+    any error and never raises (R-26: a flag, never a hold)."""
     if flag is None:
         return
     try:
         entry, opened = open_slow_followup(team, flag, source, now())
         if opened:
-            team.notify(zone_session(team, entry["zone"]), "REQUEST", slow_followup_request(team, entry))
+            team.notify(zone_session(team, entry["zone"]), "REQUEST", request(team, entry))
         if opened:
             followup = f"follow-up {entry['id']} opened for zone {entry['zone']}"
         elif entry.get("state") == "open":
@@ -1817,19 +1853,40 @@ def put_back_set_merge(rec: dict) -> None:
           f"put back on {branch} ({tip[:10]})", flush=True)
 
 
-def checked_members(team: Team, names: list[str]) -> list[tuple[dict, str | None]]:
-    """Each member with what it lands as: 'docs-only' or 'comment-only' (no build, no tests: D412), or None."""
+def _refuse_unlandable_set(team: Team, names: list[str]) -> list[dict]:
+    """Refuse a landing set that names a work order twice or one already queued, a member that is a jj request
+    folder, or an orc set the v5.4 rules refuse; else the members' records, before any is checked or merged."""
     if len(set(names)) != len(names):
         die("a work order occurs more than once in the landing set")
     for wo in names:
         if entry_path(team, wo):
             die(f"{wo} is already queued")
     records = [team.wo(wo) for wo in names]
-    for rec in records:                 # every member, before any is checked or merged
+    for rec in records:
         refuse_request_folder(rec, "land checks and queues git work order trees only")
     refusal = v54_orc_refusal(team, names)
     if refusal:
         die(refusal)
+    return records
+
+
+def _prove_units(team: Team, rec: dict, files: list[str], by_name: bool) -> None:
+    """A building member's unit proof, unless its tree has a current unit record. Switch on: refused, naming the
+    record command (D495). Switch off: its unit tests run in its own tree (a lone work order; a set runs them once on
+    its merged tips, Q-52)."""
+    if current_units(team, Path(rec["tree"]), rec["zone"], files):
+        return
+    if by_name:
+        die(unit_record_refusal(
+            rec["wo"], rec["zone"], out(rec["tree"], "rev-parse", "HEAD"),
+            unit_step_keys(team, Path(rec["tree"]), rec["zone"], files),
+            unit_record_commands(team, Path(rec["tree"]), rec["zone"], files)))
+    test_units(team, rec, files=files)
+
+
+def checked_members(team: Team, names: list[str]) -> list[tuple[dict, str | None]]:
+    """Each member with what it lands as: 'docs-only' or 'comment-only' (no build, no tests: D412), or None."""
+    records = _refuse_unlandable_set(team, names)
     for rec in records:
         put_back_set_merge(rec)
     stage2 = []
@@ -1845,13 +1902,8 @@ def checked_members(team: Team, names: list[str]) -> list[tuple[dict, str | None
             files = check_work_order(team, rec)     # no files: a Doc-Level declaration only, which tests nothing
             no_build = no_build_kind(team, rec, files)
             by_name = kinds_by_name(getattr(team, "m", {}).get("env", {}))
-            if (by_name or alone) and not no_build and not current_units(team, Path(rec["tree"]), rec["zone"], files):
-                if by_name:
-                    die(unit_record_refusal(
-                        rec["wo"], rec["zone"], out(rec["tree"], "rev-parse", "HEAD"),
-                        unit_step_keys(team, Path(rec["tree"]), rec["zone"], files),
-                        [cmd for _, cmd in zone_tests(team, rec["tree"], rec["zone"], "dev", files=files)]))
-                test_units(team, rec, files=files)
+            if (by_name or alone) and not no_build:
+                _prove_units(team, rec, files, by_name)
             members.append((rec, no_build))
     finally:
         for rec in records:
@@ -2394,7 +2446,9 @@ def test_folders(team: Team, tree: str | Path, zone: str, group: str, files: Ite
     test the changed kit at landing; a landing that touches no such root runs none of them. With files, each root is
     followed by its two-port kit's rust/ crate (nested_crate_root), and only the roots whose dependency scope
     (zone-tool's scope_dirs at reach's depth) holds a changed file are kept (reached_roots; Bob's ruling on creator
-    #4379, D491), in both groups. With no files (validation), every root."""
+    #4379, D491), in both groups. A document (docs_only_suffixes) reaches a root only through the root's own folder
+    or a folder that is no other package (doc_entries, D509): a dependency's AGENTS.md is not its dependents'. With
+    no files (validation), every root."""
     lane = lane_rec(team, zone)
     own = lane.get("path", ".").strip("/") or "."
     skip = team.c("skip_tests", []) if group == "unit" else []   # integration folders participate in Stage 2
@@ -2419,7 +2473,21 @@ def test_folders(team: Team, tree: str | Path, zone: str, group: str, files: Ite
         rust = nested_crate_root(tree, d)
         with_rust += [d] + ([rust] if rust and rust not in roots and rust not in with_rust and not skipped(rust) else [])
     zt, depth = zone_tool(), None if team.c("reach", "direct") == "chain" else 1
-    return reached_roots(with_rust, files, lambda d: zt.scope_dirs(Path(tree), d, depth=depth))
+    scopes = {}
+
+    def scope(d):
+        if d not in scopes:
+            scopes[d] = zt.scope_dirs(Path(tree), d, depth=depth)
+        return scopes[d]
+
+    def is_package(d):
+        return any((Path(tree) / d / m).is_file() for m in ("Package.swift", "Cargo.toml"))
+    docs = tuple(team.c("docs_only_suffixes", [".md"]))
+    code = [f for f in files if not f.endswith(docs)]
+    papers = [f for f in files if f.endswith(docs)]
+    reached = set(reached_roots(with_rust, code, scope)) | set(
+        reached_roots(with_rust, papers, lambda d: doc_entries(d, scope(d), is_package)))
+    return [d for d in with_rust if d in reached]
 
 
 def team_env(team, group="unit"):
@@ -5297,6 +5365,40 @@ def run_validation_tick(team: Team, tier: dict, C: str) -> tuple[dict | None, tu
     return row, job
 
 
+_RESERVATION_SAID: set[tuple] = set()
+
+
+def host_reserved(host: str, C: str) -> dict | None:
+    """The live reservation of Stage 6's host (D510), said once per reservation and commit in the runner's log."""
+    held = HostReservation(HERE.parent / "run").held(host, time.time())
+    if held and (key := (host, held.get("by"), held.get("since"), C)) not in _RESERVATION_SAID:
+        _RESERVATION_SAID.add(key)
+        until = time.strftime("%H:%M", time.localtime(float(held["until"])))
+        print(f"Stage 6 at {C[:10]} waits: {host} is reserved by {held.get('by')} until {until} ({held.get('reason')})",
+              flush=True)
+    return held
+
+
+def cmd_host_reserve(team: Team, a) -> None:
+    """Reserve a validation host for this team's timed run (D510): no team starts a new Stage 6 run there until it
+    is released or its minutes run out (at most HostReservation's cap); a run already going finishes."""
+    try:
+        row = HostReservation(HERE.parent / "run").take(a.host, a.minutes, team.manifest.stem, a.reason, time.time())
+    except ValueError as ex:
+        die(f"host-reserve: {ex}")
+    print(f"{a.host} reserved by {row['by']} until {time.strftime('%H:%M', time.localtime(row['until']))}")
+
+
+def cmd_host_release(team: Team, a) -> None:
+    try:
+        released = HostReservation(HERE.parent / "run").release(a.host, team.manifest.stem, time.time())
+    except ValueError as ex:
+        die(f"host-release: {ex}")
+    if not released:
+        die(f"host-release: {a.host} is reserved by another team, not {team.manifest.stem}")
+    print(f"{a.host} released")
+
+
 def due_validation(team: Team) -> tuple[dict, str] | None:
     """The tier and commit to validate now, or None. The v5.4 move (runner_unmoved, move_tip) does not hold a
     [land] v55 team, whose target is the base's tip."""
@@ -5306,6 +5408,8 @@ def due_validation(team: Team) -> tuple[dict, str] | None:
     tier = alpha_cfg(team)
     rows = stage_rows(team, validation_rows(team), None if team.v55 else move_tip(team))
     if tier and validate_due(rows, C, time.time(), float(team.c("validate_retry_min", 60)) * 60):
+        if not tier.get("local") and tier.get("host") and host_reserved(tier["host"], C):
+            return None
         return tier, C
     return None
 
@@ -5737,7 +5841,8 @@ def restart_targets(files: Iterable[str]) -> dict[str, bool]:
                                        "share/codeteam_reached_zone_steps.py", "share/codeteam_owning_zone.py",
                                        "share/codeteam_zone_steps.py", "share/codeteam_rit_steps.py",
                                        "share/codeteam_kinds_switch.py", "share/codeteam_unit_record_refusal.py",
-                                       "share/codeteam_slow_repeat.py"}) or
+                                       "share/codeteam_slow_repeat.py", "share/codeteam_loose_owned_tests.py",
+                                       "share/codeteam_host_reservation.py"}) or
                        any(path.startswith("bin/land_v55/") for path in files),
             "buildq": bool(files & {"bin/codeteam-buildq", "share/codeteam_hang.py"})}
 
@@ -6530,7 +6635,7 @@ def main(argv):
     p = sp.add_parser("join"); p.add_argument("wo")
     p = sp.add_parser("zit"); p.add_argument("zone")
     p = sp.add_parser("squash"); p.add_argument("zone")
-    p.add_argument("--fixes", action="append", dest="fixes", metavar="ID", help="an open finding this squash fixes")
+    p.add_argument("--fixes", action="append", dest="fixes", metavar="ID", help="an open finding or slow-tests follow-up this squash fixes")
     p.add_argument("-m", "--message", dest="message", default=None,
                    help="names the first squash (default: squash zone/<zone>); on a rework, replaces the squash's "
                         "description (omitted: kept)")
@@ -6550,6 +6655,9 @@ def main(argv):
     sp.add_parser("install-hook")
     sp.add_parser("accept-positions")
     sp.add_parser("alpha-install")
+    p = sp.add_parser("host-reserve"); p.add_argument("host"); p.add_argument("minutes", type=float)
+    p.add_argument("--reason", required=True)
+    p = sp.add_parser("host-release"); p.add_argument("host")
     p = sp.add_parser("alpha-bisect"); p.add_argument("hash")
     p = sp.add_parser("promote"); p.add_argument("hash", nargs="?")
     p = sp.add_parser("service"); p.add_argument("action", choices=("install", "remove", "status"))
@@ -6574,7 +6682,7 @@ def main(argv):
      "would-merge": cmd_would_merge, "land-change": cmd_land_change, "land-verdict": cmd_land_verdict,
      "revert": cmd_revert, "install-hook": cmd_install_hook, "accept-positions": cmd_accept_positions,
      "alpha-install": cmd_alpha_install,
-     "alpha-bisect": cmd_alpha_bisect,
+     "alpha-bisect": cmd_alpha_bisect, "host-reserve": cmd_host_reserve, "host-release": cmd_host_release,
      "validate-run": cmd_validate_run, "promote": cmd_promote, "migrate": cmd_migrate, "service": cmd_service,
      "validate-suite": cmd_validate_suite, "migrate-v54": cmd_migrate_v54}[a.cmd](team, a)
 

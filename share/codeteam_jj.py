@@ -55,6 +55,14 @@ class FoldersOpen(JjError):
         self.folders = tuple(folders)
 
 
+class Divergent(JjError):
+    def __init__(self, change_id, commits):
+        self.change_id = change_id
+        self.commits = tuple(commits)
+        super().__init__(f"change {change_id} is divergent: commits {', '.join(self.commits)}; nothing moved: "
+                         "abandon the stale one (jj abandon <commit>), then run squash again")
+
+
 def _run(command, args, cwd, config, run, *, config_home=False):
     config = Path(config)
     if not config.is_file():
@@ -319,12 +327,47 @@ def _recorded(state):
     return state.read_text().strip() if state.is_file() else ""
 
 
+_PLACES = ("published", "current", "behind")
+
+
+def _squash_place(squash_id, output) -> tuple[str, str | None]:
+    # Each line is one visible commit of the squash's change: "<commit> <place>". No line: the change is gone;
+    # more than one: jj sees the change as divergent, and any write to it would fail or pick one of them.
+    places = []
+    for line in filter(str.strip, output.splitlines()):
+        fields = line.split()
+        if len(fields) != 2 or fields[1] not in _PLACES:
+            raise JjError(f"cannot read the squash's place from {line!r}")
+        places.append(fields)
+    if len(places) > 1:
+        raise Divergent(squash_id, [commit for commit, _ in places])
+    if not places:
+        return "gone", None
+    return places[0][1], places[0][0]
+
+
+def _read_place(zone_folder, squash_id, origin, config, run):
+    # Where each commit of the squash's change sits against origin: in it (published), on it (current), or on an
+    # older base origin has moved past (behind). change_id() matches every visible commit, where a bare change ID
+    # fails on a divergent one without naming them.
+    output = _log(zone_folder, f"change_id({squash_id})",
+                  f'commit_id ++ " " ++ if(self.contained_in("::{origin}"), "published", '
+                  f'if(self.contained_in("{origin}::"), "current", "behind")) ++ "\\n"', config, run)
+    return _squash_place(squash_id, output)
+
+
 def _squash_out(state, zone_folder, origin, config, run):
-    # One squash out per zone at a time (settled S-2): the last one is out while it exists and origin lacks it.
+    # One squash out per zone at a time (settled S-2): the last one is out while it exists and origin lacks it,
+    # whether it sits on origin or behind it. A divergent one is out too: this only reads, so one divergent zone
+    # does not stop a caller acting on the others; rework refuses it.
     previous = _recorded(state)
-    if previous and _log(zone_folder, f"present({previous}) ~ ::{origin}", 'change_id ++ "\\n"', config, run).strip():
+    if not previous:
+        return ""
+    try:
+        place, _ = _read_place(zone_folder, previous, origin, config, run)
+    except Divergent:
         return previous
-    return ""
+    return previous if place in ("current", "behind") else ""
 
 
 def _refuse_squash_out(state, zone_folder, origin, zone, config, run):
@@ -336,7 +379,8 @@ def _refuse_squash_out(state, zone_folder, origin, zone, config, run):
 def squash_out(repo, zone_folder, origin, zone, *, config, run=None) -> str | None:
     """Return the change ID of the zone's squash out, or None; zone is the zone bookmark name ("zone/<zone>" from codeteam-land).
 
-    The same rule squash refuses on (settled S-2). Takes no lock: a caller acting on the answer holds zit_lock(repo, zone)
+    The same rule squash refuses on (settled S-2): a squash on origin, behind it or divergent is out; one gone or in
+    origin is not. Never raises Divergent. Takes no lock: a caller acting on the answer holds zit_lock(repo, zone)
     around both, since the flock is not re-entrant.
     """
     if not origin:
@@ -407,8 +451,26 @@ def _read_squash(zone_folder, squash_id, config, run):
     return Squash(fields[0], fields[1], fields[2] == "conflicted")
 
 
+def _refuse_unplaced(zone_folder, squash_id, origin, zone, config, run):
+    # Only a squash whose one commit sits on origin is reworked. One already in origin is published: rewriting it
+    # would move the base with it (settled S-1). One behind origin would be folded onto the old base, and with a
+    # view of the repository older than the zone's move jj would leave the change with two visible commits.
+    # A divergent change raises Divergent from the read.
+    place, commit = _read_place(zone_folder, squash_id, origin, config, run)
+    if place in ("gone", "published"):
+        raise JjError(f"zone {zone} has no squash out to rework: {squash_id}")
+    if place == "behind":
+        # Request folders open on the squash hold the zone's move back, so they are reported first, as FoldersOpen:
+        # the caller waits for them to join rather than retrying a move that cannot happen yet.
+        _refuse_open_folders(zone_folder, f"{squash_id}::", zone, config, run)
+        raise JjError(f"zone {zone}'s squash {squash_id} is at {commit}, not on {origin}: {origin} has moved and "
+                      f"the zone has not been moved onto it yet; nothing moved: run squash again once the zone is on "
+                      f"{origin} (codeteam-land moves it after a publish, or at the next queue-run pass once its "
+                      "request folders have joined)")
+
+
 def rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None, message=None) -> Squash:
-    """Fold the zone's commits made since its squash into that squash: same change ID, new commit ID (SPEC v5.5 §7.4, settled S-2); raises FoldersOpen while another folder's working copy sits on the squash or its descendants; given a message, also sets it as the squash's description (with nothing to fold, without a fold, but with the same bookmark and @ steps), and raises ValueError for an empty or blank one."""
+    """Fold the zone's commits made since its squash into that squash: same change ID, new commit ID (SPEC v5.5 §7.4, settled S-2); refuses, before any write, a squash gone, in origin or behind it (origin moved and the zone has not been moved onto it), and raises Divergent for a squash whose change has more than one visible commit; raises FoldersOpen while another folder's working copy sits on the squash or its descendants; given a message, also sets it as the squash's description (with nothing to fold, without a fold, but with the same bookmark and @ steps), and raises ValueError for an empty or blank one."""
     if not origin:
         raise ValueError("an origin revision is required")
     if not zone:
@@ -422,9 +484,7 @@ def rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None, mess
         squash_id = _recorded(_zone_file(repo, SQUASH_PREFIX, zone))
         if not squash_id:
             raise JjError(f"zone {zone} has no squash to rework")
-        # A squash already in origin is published: rewriting it would move the base with it (settled S-1).
-        if not _log(zone_folder, f"present({squash_id}) ~ ::{origin}", 'change_id ++ "\\n"', config, run).strip():
-            raise JjError(f"zone {zone} has no squash out to rework: {squash_id}")
+        _refuse_unplaced(zone_folder, squash_id, origin, zone, config, run)
         # With nothing to fold jj prints "Nothing changed." and exits 0 (jj-land-publish-hand1.log:190-192), so ask first.
         # A new message alone is still a rework, so only nothing to fold and no message is refused.
         folds = bool(_log(zone_folder, f"{squash_id}..{zone}", _LIST_COMMITS, config, run).strip())
@@ -709,6 +769,11 @@ def _squash_after_move(repo, folder, origin, zone, approved, config, run):
 def _move_zone(repo, folder, origin, zone, approved, config, run):
     # Every command runs in the zone's folder so jj snapshots its unsaved edits before rewriting (jj-land-publish-hand1.log:336-356).
     # `@` is the folder's working copy, so a folder with no work of its own also lands on origin.
+    squash_id = _recorded(_zone_file(repo, SQUASH_PREFIX, zone))
+    if squash_id:
+        # A divergent squash raises Divergent here, before the rebase below rewrites anything; read after the move
+        # it would fail with the zone already moved.
+        _read_place(folder, squash_id, origin, config, run)
     work = f"{origin}..({zone} | @)"
     # A request folder's working copy on this work would be moved under its agent by rebase -s (jj-land-publish-hand1.log:336-361),
     # which §9.4 forbids; the zone moves at a later call, once its requests have joined.

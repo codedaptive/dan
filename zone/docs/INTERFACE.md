@@ -221,8 +221,7 @@ importing it runs no command.
   with S-2 (team/settled.md). Runs `require_version` in `zone_folder`, then under `zit_lock(repo, zone)`, every
   command in `zone_folder`: refuses with `JjError("zone <zone> already has a squash out: <change id>")` when the
   change ID recorded in `<repo>/.jj/codeteam-squash-<zone>` (the zone name percent-encoded as for the lock) is
-  still outside origin
-  (`log --no-graph -r 'present(<id>) ~ ::<origin>' -T 'change_id ++ "\n"'` lists it); refuses with
+  still out by `squash_out`'s place read (current, behind or divergent; see `squash_out`); refuses with
   `JjError("zone <zone> has nothing to squash since <origin>")` when `<origin>..<zone>` is empty;
   `log --no-graph -r 'roots(<origin>..<zone>):: & working_copies() ~ @' -T 'working_copies.map(|w| w.name()).join("\n") ++ "\n"'`
   (another folder's working copy on the commits the squash would rewrite; `~ @` leaves out the zone folder's own),
@@ -244,10 +243,14 @@ importing it runs no command.
   `<repo>/.jj/codeteam-squash-<zone>` (percent-encoded as for the lock). Raises
   `ValueError("an origin revision is required")` for an empty `origin`, `ValueError("a zone name is required")` for
   an empty `zone`, and `JjError("no jj repository at <repo>")` for a missing `repo/.jj`, before any call. Runs
-  `require_version` in `zone_folder`; when the record holds a change ID,
-  `log --no-graph -r 'present(<id>) ~ ::<origin>' -T 'change_id ++ "\n"'` in `zone_folder`. Returns the recorded
-  change ID when that lists something, else None (no record, an empty one, or a squash that reached origin or is
-  gone; no log runs without a record). Takes no lock: a caller that acts on the answer holds `zit_lock(repo, zone)`
+  `require_version` in `zone_folder`; when the record holds a change ID, the place read
+  `log --no-graph -r 'change_id(<id>)' -T 'commit_id ++ " " ++ if(self.contained_in("::<origin>"), "published", if(self.contained_in("<origin>::"), "current", "behind")) ++ "\n"'`
+  in `zone_folder`. No line: the squash is gone. One line: its commit and its place, `published` (in origin),
+  `current` (descends from origin) or `behind` (out but not on origin, such as after origin was published and the
+  zone has not been moved onto it yet). More than one line: the change is divergent (one change ID, several
+  commits). Returns the recorded change ID when the squash is current, behind or divergent, else None (no record,
+  an empty one, or a squash that is published or gone; no log runs without a record). It only reads and never
+  raises `Divergent`, so the moves after a publish and land-change keep working for other zones. Takes no lock: a caller that acts on the answer holds `zit_lock(repo, zone)`
   across the check and the act, and then passes `lock=lambda path: nullcontext()` to `squash`, `rework` or `jj_withdraw` (bin/land_v55/jj_withdraw.py), since the
   flock is not re-entrant.
 - `show(cwd, change_id, *, config, approved=None, run=None) -> str`: G5's read. Runs `require_version` in `cwd`,
@@ -295,10 +298,13 @@ importing it runs no command.
   `require_version` in `zone_folder`, then under `zit_lock(repo, zone)`, every command in `zone_folder`: reads the
   squash's change ID from `<repo>/.jj/codeteam-squash-<zone>` (missing or empty:
   `JjError("zone <zone> has no squash to rework")`);
-  `log --no-graph -r 'present(<squash>) ~ ::<origin>' -T 'change_id ++ "\n"'` (empty, because the squash reached
-  origin or is gone: `JjError("zone <zone> has no squash out to rework: <squash>")` and nothing else runs, since
-  rewriting a published squash would move the base with it, S-1); these two refusals hold with or without a
-  `message`. Then `log --no-graph -r <squash>..<zone> -T 'commit_id ++ "\n"'`. Empty with no `message`:
+  the place read as `squash_out` runs it, on `<squash>`: gone or published:
+  `JjError("zone <zone> has no squash out to rework: <squash>")`, since rewriting a published squash would move the
+  base with it (S-1); divergent: `Divergent`; behind: first the open-folders check below on `<squash>::`
+  (`FoldersOpen` while a request folder sits on the squash, so the caller waits for it to join), then
+  `JjError("zone <zone>'s squash <squash> is at <commit>, not on <origin>: <origin> has moved and the zone has not been moved onto it yet; nothing moved: run squash again once the zone is on <origin> (codeteam-land moves it after a publish, or at the next queue-run pass once its request folders have joined)")`.
+  Each of these refusals comes before any jj write, and nothing else runs; they hold with or without a `message`.
+  Current: it goes on. Then `log --no-graph -r <squash>..<zone> -T 'commit_id ++ "\n"'`. Empty with no `message`:
   `JjError("zone <zone> has nothing to fold into <squash>")`. Then, on both paths, before any jj write:
   `log --no-graph -r '<squash>:: & working_copies() ~ @' -T 'working_copies.map(|w| w.name()).join("\n") ++ "\n"'`
   (the fold and the `describe` each rewrite the squash itself, so a folder on the squash or on anything above it
@@ -345,6 +351,13 @@ importing it runs no command.
   `"requests"`). Attribute `folders`, a tuple of the open folders' workspace names; message
   `"zone <zone> has folders open on the commits it would rewrite: <name>, <name>; it waits until they have joined and zit has passed"`.
   A caller that catches `JjError` catches it too.
+- `Divergent(JjError)`: `rework`, `move_zones` or `jj_withdraw` (bin/land_v55/jj_withdraw.py) found the zone's squash
+  divergent (its change ID names more than one commit), so it cannot tell which one to rewrite (`move_zones` reports
+  it as that zone's `"failed"`; `squash-withdraw` exits 1 with `squash-withdraw <zone>: <Divergent message>`, nothing
+  archived, the record and the review left). `Divergent(change_id, commits)`; attributes `change_id` and `commits`, a tuple
+  of the commit IDs in jj's order; message
+  `"change <change_id> is divergent: commits <c1>, <c2>; nothing moved: abandon the stale one (jj abandon <commit>), then run squash again"`.
+  A caller that catches `JjError` catches it too.
 - `publish(cwd, base, integration, expected, *, config, run=None) -> str`: moves the base bookmark to integration
   (G8, §8.4, S-1). `expected` is the full commit ID the caller last recorded for the base. Empty `base`,
   `integration` or `expected` raises `ValueError` before any call. Runs `require_version` in `cwd`, then in `cwd`:
@@ -375,6 +388,9 @@ importing it runs no command.
   manager that yields True when taken and False when another holder has it; the default is a non-blocking
   exclusive `fcntl.flock` that never waits. Not taken: `"later"` and no command for the zone. Taken, held for all of
   the zone's steps, every jj command in the zone's folder (so jj saves its unsaved edits before rewriting anything):
+  when `<repo>/.jj/codeteam-squash-<zone>` holds a change ID, first the place read as `squash_out` runs it, on that
+  ID, where only a divergent squash matters: it raises `Divergent`, so the zone is `"failed"` with its message and
+  nothing moved; then
   `log --no-graph -r 'roots(<origin>..(<zone> | @)):: & working_copies() ~ @' -T 'commit_id ++ "\n"'` (not empty:
   `"requests"` and nothing else for the zone); `rebase -s 'roots(<origin>..(<zone> | @))' -o <origin>`;
   `log --no-graph --reversed -r '<origin>..(<zone> | @)' -T 'if(conflict, change_id ++ "\n")'`, then per change,
@@ -417,10 +433,12 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   call. Runs `require_version` in `zone_folder`, then under `zit_lock(repo, zone)`, every command in `zone_folder`:
   reads the squash's change ID from `<repo>/.jj/codeteam-squash-<zone>` (missing or empty:
   `JjError("zone <zone> has no squash to withdraw")` and no further call);
-  `log --no-graph -r 'present(<squash>) ~ ::<origin>' -T 'change_id ++ " " ++ commit_id ++ "\n"'` (empty, because
-  the squash reached origin or is gone: `JjError("zone <zone> has no squash out to withdraw: <squash>")`, since
-  origin is never rewritten; output that is not two fields: `JjError("cannot read the squash ID from <output,
-  repr>")`); `log --no-graph -r '<squash>:: & working_copies() ~ @' -T 'working_copies.map(|w| w.name()).join("\n")
+  the place read `squash_out` and `rework` make, `log --no-graph -r 'change_id(<squash>)' -T 'commit_id ++ " " ++
+  if(self.contained_in("::<origin>"), "published", if(self.contained_in("<origin>::"), "current", "behind")) ++
+  "\n"'` (no line, the squash gone, or `published`, the squash in origin:
+  `JjError("zone <zone> has no squash out to withdraw: <squash>")`, since origin is never rewritten; more than one
+  line, the squash divergent: `Divergent` with no further call; a line that is not `<commit> <place>` with a known
+  place: `JjError("cannot read the squash's place from <line, repr>")`; `current` or `behind` goes on); `log --no-graph -r '<squash>:: & working_copies() ~ @' -T 'working_copies.map(|w| w.name()).join("\n")
   ++ "\n"'`, refusing with `FoldersOpen` as `rework` does; when `keep` is given, `keep(<the squash's commit ID>)`
   once, before any jj write (`bookmark set`, `abandon`, `new`), and an exception from it propagates with no jj write
   and the record left; `log --no-graph -r <squash>..<zone> -T 'commit_id ++
@@ -430,7 +448,7 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   content); `new <zone>`; `log --no-graph -r <origin>..<zone> -T 'if(conflict, commit_id ++ "\n")'`. The record is
   removed only after every jj step succeeded; a failing step raises its `JjError` and leaves the record, which, once
   the squash is abandoned, reads as no squash out. A refusal makes no jj write. Returns `Squash` with the squash's
-  change ID and commit ID as read before the abandon and `conflicted` True when any commit of the moved work
+  change ID as recorded and its commit ID as read before the abandon and `conflicted` True when any commit of the moved work
   (`<origin>..<zone>`) is conflicted, not the squash's own state.
 - codeteam-land's `squash-withdraw` passes a `keep` that writes `refs/archive/squash/<change ID>` (`git update-ref`),
   so the squash's commit is kept before the abandon. A failed update-ref exits 1 with `squash-withdraw <zone>: could
@@ -566,9 +584,8 @@ finished run job: `hkey`, `class`, `cpu_seconds`, `wall_seconds`, `finished`; `h
 
 **Writing.** A job file is written atomically (a temporary `.<ticket>.json.tmp`, then `os.replace`), mode 0600. Every
 read-modify-write of a job file holds `flock(Q/.lock)` (LOCK_EX), briefly: never across a wait or a build. Readers take
-no lock. The runner holds `flock(Q/.runner.lock)` while it serves Q; at an idle exit it releases it, rechecks Q once,
-and exits or retakes it. A free lock means no runner is serving Q: a client that finds it free starts one, and two
-runners settle by the lock.
+no lock. The runner holds `flock(Q/.runner.lock)` while it serves Q: a free lock means no runner serves it. At an idle
+exit the runner releases it, rechecks Q once, and exits or retakes it (D506).
 
 **Job file.** Times are epoch seconds except `stopped`, which uses monotonic seconds for signal escalation. A run job is `zone-tool test`; a slot job is a build that `codeteam-slot` will exec
 once the runner marks it running.
@@ -838,21 +855,52 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `--feature` is unchanged.
 - **`codeteam-land <m> squash <zone> [--fixes <id>]... [-m <message>]`** names the findings the squash fixes
   (`--fixes` repeats). Each id must be an open finding, checked before any jj call; one that is not exits 1 with
-  `squash <zone> --fixes <id>: no open finding <id> (see findings --open)`. The ids are recorded in
+  `squash <zone> --fixes <id>: no open finding <id> (see findings --open)`. A `slow#N` id must instead be an open
+  slow-tests follow-up in `land/slow-tests.json` (the zit slow flag below); one that is not exits 1 with
+  `squash <zone> --fixes <id>: no open slow-tests follow-up <id> (<path to slow-tests.json>)`. The ids are recorded in
   `land/v55-fixes.json`, keyed by the squash's change ID, in order and without duplicates; a rework keeps the change
   ID, so it keeps them.
-- **The close.** When that squash is published, its entry is taken from `land/v55-fixes.json`, and each id still
+- **The close.** When that squash is published, its entry in `land/v55-fixes.json` is read, and each id still
   open gets `state` `closed`, `fixed_by` the change ID and `closed` the time; the publish prints
-  `closed <id> (fixed by <change ID>)` for each (S-29 item 3). An error reading or writing the records is one stderr
-  line, and the publish goes on. Exit codes are unchanged.
+  `closed <id> (fixed by <change ID>)` for each (S-29 item 3). Its `slow#N` ids are closed through
+  `close_slow_followups`, with `closed_by` the change ID and a NOTE to the team's designer, and each one closed is
+  printed `closed slow#N (fixed by <change ID>)` after the findings. The entry stays in `land/v55-fixes.json` until
+  every close in it has succeeded; only then are the ids it held removed (ids recorded for the change since stay), so
+  a failed close leaves its ids recorded. After its own entry, every publish retries each leftover entry of another
+  change already published (its change ID has a row in `land/v55-published.jsonl`), in the file's order, through
+  `close_fixes`, printing `closed <id> (fixed by <that change ID>)` for each id closed; the map is read under the
+  findings lock, released before any close, and entries of changes squashed but not yet published are left alone. A
+  retry that fails is one stderr line, `findings fixed by <change ID> not closed: <error>`, and its entry stays for
+  the next publish to retry. An error reading or writing the records is one stderr line, and the publish goes on.
+  Exit codes are unchanged.
 - **The withdraw.** `codeteam-land <m> squash-withdraw <zone>` takes the withdrawn squash's entry out of
   `land/v55-fixes.json` (`bin/land_v55/drop_fixes.py`, under the findings lock, inside the withdraw's queue and ZIT
-  locks); the findings it named stay open, since the withdrawn work fixed nothing. An error reading or writing the
-  record is one stderr line, `squash-withdraw <zone>: <change ID> withdrawn, but its fixes entry was not dropped:
-  <error>`, and the withdraw stands with its exit unchanged.
+  locks); the findings and slow-tests follow-ups it named stay open, since the withdrawn work fixed nothing. An error
+  reading or writing the record is one stderr line, `squash-withdraw <zone>: <change ID> withdrawn, but its fixes entry
+  was not dropped: <error>`, and the withdraw stands with its exit unchanged.
 - **The after-publish NOTE** for each zone goes to that zone's coordinator as `zone_coordinator` names it (the
   orchestrator for `orc`, S-9), not to `Coord-<zone>`.
 - **The validation finding's REQUEST** (`open_validation_finding`) asks, on v5.5, for the fix in the zone's next squash (`codeteam-land <m> squash <zone> --fixes <fid>`) instead of a work order landed with `land --fixes`; v5.4's text is unchanged.
+- **The zit slow flag (G4; R-35 item 1, production D463).** `codeteam-land <m> zit <zone>` (`zit_passes`) hands each
+  step result to `bin/land_v55/zit_slow_tests.py` `zit_slow_tests(team, folder, zone, results)`, which flags the
+  steps when their run time (zone-tool's `ran` when the step reports it, else its seconds less build-queue
+  wait; `step_run_seconds`) totals over 900 s. It logs
+  `{"time", "zit": "zone/<zone>", "commit", "slow_tests": <flag>}` to `land/landed.log`, opens or finds the zone's
+  follow-up `slow#N` in `land/slow-tests.json` (none is opened within `REPEAT_HOURS` of a closed one on the same slowest step), sends the zone's coordinator, when one is opened, a REQUEST (`slow_squash_request`) that
+  asks for the fix in the zone's next squash, closed by `codeteam-land <m> squash <zone> --fixes <id>`, and sends
+  the orchestrator a `SLOW TESTS zit zone/<zone>: G4 tests ran ...` NOTE. It never holds: the zit still passes or
+  fails on its tests. `report_slow_tests` takes a keyword `request` (default `slow_followup_request`) for the
+  REQUEST text.
+- **Kinds in zit and G9 (D494, D495).** `codeteam-land <m> zit <zone>` (`zit_passes`) runs the zone's integration
+  steps with `team_env(team, "integration")`, and G9's v5.5 validation (`validate-run` on the base's tip:
+  `validate_one`, `check_at`, `run_land_check`) runs, in the default local tier, `codeteam-land <m> validate-suite`
+  (`cmd_validate_suite`), one `make zone-test-one` per zone root in group validation, plus the repo's
+  `tests/validation`. Both read the team manifest's `[env]` (a remote tier is passed only the switch), so with its
+  `CODETEAM_KINDS_BY_NAME=1` (the D494 runner, D495's per-team switch, off by default) zone-tool's test-one
+  runs only the tests named integration (zit) or validation (G9) in each zone root, and an unnamed test is a ZUT
+  and does not run; with the switch off each zone root's whole folder runs in that group. zit and G9 have no
+  selector of their own. Not covered (D495): a lane's own `test` command, a product Makefile's own test-one, a
+  tier's own configured suite, and the repo's `tests/validation`, which runs without the kinds filter.
 - **Finding kinds** gain `convention` (after `comment`, before `other`), for a breach of a code convention.
 
-Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`, `tests/unit/land-v55-validation-text.py`, `tests/unit/land-v55-drop_fixes.py`, `tests/unit/land-v55-squash-withdraw.py`.
+Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`, `tests/unit/land-v55-validation-text.py`, `tests/unit/land-v55-drop_fixes.py`, `tests/unit/land-v55-squash-withdraw.py`, `tests/unit/land-v55-zit-slow-tests.py`, `tests/unit/land-v55-slow-fixes.py`, `tests/unit/land-slow-tests-request.py`; integration `zone/tests/integration/test_kinds_zit_validation.py`, `zone/tests/integration/land-v55-close-fixes-leftover.py`.
