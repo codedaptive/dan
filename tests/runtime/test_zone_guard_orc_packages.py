@@ -199,3 +199,67 @@ def test_designer_session_is_not_orc(run_guard):
 def test_orc_without_manifest_is_not_guarded(run_guard):
     run, repo, _, _, _ = run_guard
     assert run("Edit", {"file_path": str(repo / "crates/cli/src/main.rs")}, with_manifest=False) == (0, "")
+
+
+@pytest.mark.parametrize("command", [
+    "git restore crates/cli/src/main.rs",
+    "git checkout -- crates/cli/src/main.rs",
+    "git checkout HEAD -- crates/cli/src/main.rs",
+    "git clean -fd",
+    "git reset --hard",
+    "git reset --hard HEAD~1",
+    "git stash pop",
+    "git stash apply",
+])
+def test_git_worktree_mutations_refused(run_guard, command):
+    run, _, _, _, _ = run_guard
+    code, stderr = run("Bash", {"command": command})
+    assert code == 2
+    assert stderr.startswith("Zone guard:")
+    assert REASON in stderr
+
+
+def test_git_restore_top_pathspec_from_subdirectory_refused(run_guard):
+    run, repo, _, _, _ = run_guard
+    code, stderr = run(
+        "Bash", {"command": 'git restore -- ":(top)crates/cli/src/main.rs"'},
+        cwd=repo / "docs",
+    )
+    assert code == 2
+    assert stderr.startswith("Zone guard:")
+    assert REASON in stderr
+
+
+def test_git_checkout_existing_package_path_without_separator_refused(run_guard):
+    run, repo, _, _, _ = run_guard
+    (repo / "crates/cli/src/main.rs").write_text("existing file\n")
+    code, stderr = run("Bash", {"command": "git checkout crates/cli/src/main.rs"})
+    assert code == 2
+    assert stderr.startswith("Zone guard:")
+    assert REASON in stderr
+
+
+def test_git_clean_with_directory_option_from_outside_repo_refused(run_guard, tmp_path):
+    run, repo, _, _, _ = run_guard
+    code, stderr = run("Bash", {"command": f'git -C "{repo}" clean -fdx'}, cwd=tmp_path)
+    assert code == 2
+    assert stderr.startswith("Zone guard:")
+    assert REASON in stderr
+
+
+@pytest.mark.parametrize("command", [
+    "git checkout -b feature",
+    "git checkout main",
+    "git restore --staged crates/cli/src/main.rs",
+    "git clean -n",
+    "git clean --dry-run -d",
+    "git reset --soft HEAD~1",
+    "git reset HEAD crates/cli/src/main.rs",
+    "git stash list",
+    "git stash show",
+    "git merge feature",
+    "git restore docs/x.md",
+])
+def test_git_non_worktree_or_unprotected_operations_allowed(run_guard, command):
+    run, _, _, _, _ = run_guard
+    assert run("Bash", {"command": command}) == (0, "")

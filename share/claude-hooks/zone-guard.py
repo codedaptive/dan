@@ -6,11 +6,13 @@ to edit, build alone, test or run.
 
 Acts for a lane session (CODETEAM_SWT and CODETEAM_SESSION set), and in pretool for the
 orc zone: the orchestrator's session (CODETEAM_SESSION "orc", a manifest, no CODETEAM_SWT),
-whose writes (edits, shell writes, git rm and mv) inside a code package folder, or on a folder
-holding one, are refused with the lane that should own it (R-41, orc_package_refusal.py); its
-other git commands, jj, make, test and build commands are not checked. The orc check refuses
+whose writes (edits, shell writes, git rm, mv, restore, checkout, clean, reset --hard/--merge/
+--keep, stash pop/apply) inside a code package folder, or on a folder holding one, are refused
+with the lane that should own it (R-41, orc_package_refusal.py); its git merge and add, its other
+git commands, jj, make, test and build commands are not checked. The orc check refuses
 what it recognises; its accepted limits (the fail-open forms below, interpreter writes, git
-aliases, exclude pathspecs) are the coordinator's contract in orc_package_refusal.py.
+aliases, exclude pathspecs, git merge per S-43) are the coordinator's contract in
+orc_package_refusal.py.
 The assistants and other teams pass straight through. Orchestrator, designer and guard sessions
 get the context and stop hooks (staff_session). A lane on a zone (not ".") gets
 everything below. A whole-repo lane (zone ".") with other lanes' folders to respect
@@ -37,11 +39,13 @@ event (argv[1]):
             refused in a folder that is not one of the lane's own, and jj absorb
             in a v5.5 request folder without exactly `--into '<zone
             bookmark>..@'` is refused (S-21); other jj commands are not checked.
-            For the orc zone only an edit, a shell write, git rm or git mv in a
-            code package folder, or on a folder holding one, is refused (R-41);
-            git rm and mv judge each pathspec by the path it names
-            (git_pathspec.py: `.`, `:/`, `:(top)`, `:(glob)`, `:(literal)`);
-            exclude pathspecs and `-A` are skipped.
+            For the orc zone only an edit, a shell write or a git command that
+            writes the worktree in a code package folder, or on a folder holding
+            one, is refused (R-41). git rm, mv, restore and checkout judge each
+            pathspec by the path it names (git_pathspec.py: `.`, `:/`, `:(top)`,
+            `:(glob)`, `:(literal)`; exclude pathspecs and `-A` are skipped);
+            clean, reset --hard/--merge/--keep and stash pop/apply judge the
+            repository top they run in. git merge and add are not judged (S-43).
   context   PostToolUse. At 70% of the context window, tells the session to write
             its handoff (/prepare-for-compact) and posts the same as a message.
   stop      Stop. After the handoff ("Ready. Run /compact now."), has codeteam run
@@ -72,7 +76,7 @@ from pathlib import Path
 
 from lane_own_owns import lane_own_owns                          # the lane's current owns, team.json first
 from lane_walls import OWNED_DOC_DIRS, load_walls, refused_by   # the ownership rule, shared with push-up
-from git_pathspec import orc_pathspec   # the path a git pathspec names, for the orc zone's git rm and mv (R-41)
+from git_pathspec import _top as git_top, orc_pathspec   # a repo's top and the path a git pathspec names, for the orc zone's git (R-41)
 from orc_package_refusal import orc_package_refusal   # the orc zone's writes in a code package folder (R-41)
 from zone_guard_absorb import absorb_refusal   # jj absorb in a v5.5 request folder (S-21)
 
@@ -95,7 +99,7 @@ ENV_OWNS = os.environ.get("CODETEAM_OWNS", "").split(":")
 PRODUCT = TEAM_ROOT.name.removeprefix("team-") if TEAM_ROOT else "moot"
 ORC = f"Orc-{PRODUCT[:1].upper()}{PRODUCT[1:]}"
 MOOT = PRODUCT == "moot"
-# The orchestrator's own session (R-41): its writes (git rm and mv too) in a code package folder are refused, nothing else.
+# The orchestrator's own session (R-41): its writes (git worktree writes too, not merge or add) in a code package folder are refused, nothing else.
 ORC_ZONE = LANE == "orc" and not SWT and bool(os.environ.get("CODETEAM_MANIFEST"))
 
 # Unconditionally listed lane targets at the repo root; scoped targets and the
@@ -734,8 +738,8 @@ def check_sed_perl(cmd, args, cwd):
 
 
 def check_git(args, cwd, envs=None):
-    if ORC_ZONE and git_subcommand(args) not in ("rm", "mv"):
-        return   # staging and merging stay the orc's; its git rm and mv are judged below (R-41)
+    if ORC_ZONE and git_subcommand(args) not in ("rm", "mv", *ORC_WORKTREE_GIT):
+        return   # merge and add stay unjudged: a merge brings content already reviewed and the orc's production merges need it, a known limit (S-43)
     gcwd, i = cwd, 0
     # Folders git may act on besides gcwd: --git-dir/--work-tree and GIT_DIR/GIT_WORK_TREE.
     others = [v for k, v in (envs or {}).items() if k in ("GIT_DIR", "GIT_WORK_TREE")]
@@ -802,19 +806,18 @@ def check_git(args, cwd, envs=None):
             except (ValueError, IndexError):
                 break
         return
+    if ORC_ZONE and args[i] in ORC_WORKTREE_GIT:
+        orc_git_worktree(args[i], args[i + 1:], gcwd, where)
+        return
     if args[i] not in ("add", "rm", "mv"):
         return
     sub, rest = args[i], args[i + 1:]
     after_dd = rest[rest.index("--") + 1:] if "--" in rest else None
     cands = after_dd if after_dd is not None else path_args(rest)
     for a in cands:
-        if ORC_ZONE:   # R-41: what the pathspec names, judged for a code package folder; exclude magic names none
-            if a == "-A" or "$" in a or (gcwd is None and not os.path.isabs(a)):
-                continue
-            p = orc_pathspec(a, gcwd or "/")
-            why = p and orc_package_refusal(p, manifest(), str(CT_HOME))
-            if why:
-                deny(f"git {sub} on `{a}`: {why}")
+        if ORC_ZONE:
+            if a != "-A":
+                orc_judge_pathspec(sub, a, gcwd)
             continue
         if a in (".", ":/", "-A") or a.startswith(":") or a.startswith("$"):
             continue
@@ -831,6 +834,67 @@ def check_git(args, cwd, envs=None):
             continue
         if refuses_write(p):
             deny(f"git {sub} on `{a}`")
+
+
+# The orc's git subcommands that rewrite worktree files without staging them (R-41).
+ORC_WORKTREE_GIT = ("restore", "checkout", "clean", "reset", "stash")
+# Their options whose next word is a value, not a pathspec.
+ORC_GIT_VALUE_OPTIONS = {"-s", "--source", "--pathspec-from-file", "-b", "-B", "--orphan"}
+
+
+def orc_judge_pathspec(sub, a, gcwd):
+    """R-41: refuse the orc's git sub on pathspec a when the path it names is in or holds a code
+    package folder. A variable, a relative path with no known folder and exclude magic pass."""
+    if "$" in a or (gcwd is None and not os.path.isabs(a)):
+        return
+    p = orc_pathspec(a, gcwd or "/")
+    why = p and orc_package_refusal(p, manifest(), str(CT_HOME))
+    if why:
+        deny(f"git {sub} on `{a}`: {why}")
+
+
+def orc_git_paths(sub, rest, gcwd):
+    """The pathspecs git restore or checkout writes: everything after `--`; else the words that
+    are not options or option values, and for checkout only those that exist (the rest name a
+    branch or commit). restore --staged without --worktree writes only the index: none."""
+    if sub == "restore" and {"--staged", "-S"} & set(rest) and not {"--worktree", "-W"} & set(rest):
+        return []
+    if "--" in rest:
+        return rest[rest.index("--") + 1:]
+    words = [a for j, a in enumerate(rest) if not a.startswith("-")
+             and not (j and rest[j - 1] in ORC_GIT_VALUE_OPTIONS)]
+    if sub == "restore":
+        return words
+    return [a for a in words if "$" not in a and (gcwd or os.path.isabs(a))
+            and (p := orc_pathspec(a, gcwd or "/")) and os.path.exists(p)]
+
+
+def orc_rewrites_worktree(sub, rest):
+    """True when git clean (not a dry run), reset --hard/--merge/--keep, or stash pop/apply
+    rewrites the worktree as a whole."""
+    opts = rest[:rest.index("--")] if "--" in rest else rest
+    if sub == "clean":
+        return not any(a == "--dry-run" or (a[:1] == "-" and a[1:2] != "-" and "n" in a) for a in opts)
+    if sub == "reset":
+        return bool({"--hard", "--merge", "--keep"} & set(opts))
+    return sub == "stash" and next((a for a in opts if not a.startswith("-")), None) in ("pop", "apply")
+
+
+def orc_git_worktree(sub, rest, gcwd, where):
+    """R-41 for the orc's git restore, checkout, clean, reset and stash. restore and checkout are
+    judged by each pathspec they write; clean, reset and stash by the repository top of each
+    folder git acts on (where), when they rewrite the worktree. A variable -C (gcwd None) passes."""
+    if sub in ("restore", "checkout"):
+        for a in orc_git_paths(sub, rest, gcwd):
+            orc_judge_pathspec(sub, a, gcwd)
+        return
+    if gcwd is None or not orc_rewrites_worktree(sub, rest):
+        return
+    for w in where:
+        top = git_top(w)
+        why = orc_package_refusal(top, manifest(), str(CT_HOME))
+        if why:
+            deny(f"git {sub} in `{top}`: {why}")
 
 
 # jj 0.47.1's global options that take a value (also as --opt=value; -R<path> and -R=<path> attached).
