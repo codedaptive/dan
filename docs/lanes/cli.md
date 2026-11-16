@@ -5,7 +5,7 @@ The lane owns bin/codeteam, roles, tests, docs, README.md and MANUAL-zones.md. I
 
 ## Push-up walls (R-3)
 
-`codeteam push-up` checks every path the push changes before it writes anything, and passes the team's manifest to lane_walls for `orchestrator_owns`. The paths run from the merge base of the lane branch and the target (exchange; base for a lab team) to the commit pushed. A rename counts by both names, and a deletion counts. Each path goes through `refused_by` in share/claude-hooks/lane_walls.py, the same rule zone-guard.py uses. See docs/RULINGS.md (R-3) and zone/docs/INTERFACE.md.
+`codeteam push-up` checks every path the push changes before it writes anything, and passes the team's manifest to lane_walls for `orchestrator_owns`. The paths run from the merge base of the lane branch and the target (exchange; base for a lab team) to the commit pushed. A rename counts by both names, and a deletion counts. Each path goes through `refused_by` in share/lane_walls.py, the same rule zone-guard.py uses. See docs/RULINGS.md (R-3) and zone/docs/INTERFACE.md.
 
 - Paths compare exactly as git records them. `V2/x` is not inside `v2`.
 - A case-only match of another lane's area is refused.
