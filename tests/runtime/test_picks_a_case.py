@@ -2,6 +2,7 @@
 import importlib.util
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -63,6 +64,21 @@ def test_cli_exit_for_unreadable_runner(tmp_path):
         capture_output=True, text=True,
     )
     assert result.returncode == 2, result.stderr
+
+
+def test_cli_exit_when_helper_import_fails(tmp_path):
+    for name in ("picks_a_case.py", "check_names.py", "picks.py"):
+        shutil.copy(_path.parent / name, tmp_path / name)
+    runner = tmp_path / "runner.sh"
+    runner.write_text('check "lane walls" true\n')
+    env = os.environ.copy()
+    env.pop("PYTHONPATH", None)
+    result = subprocess.run(
+        [sys.executable, str(tmp_path / "picks_a_case.py"), "walls", str(runner)],
+        env=env, capture_output=True, text=True,
+    )
+    assert result.returncode == 2, result.stderr
+    assert result.stderr.startswith("picks_a_case.py: "), result.stderr
 
 
 def test_cli_exit_when_the_runner_cannot_be_decoded(tmp_path):

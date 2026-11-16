@@ -20,6 +20,15 @@ not_check "ignored" true
     assert check_names(text) == ["plain", 'a "quote" and $cash', "single quoted name"]
 
 
+def test_step_calls_are_cases_but_its_definition_is_not():
+    text = '''step() {
+  :
+}
+step "s name" "true"
+'''
+    assert check_names(text) == ["s name"]
+
+
 def test_command_substitution_yields_each_quoted_candidate():
     text = '''check "$(woke "first; still first" "second's watch; still second")" "true"
 '''
@@ -60,6 +69,19 @@ fc() {
 fc good
 '''
     assert set(check_names(text)) == {"result: accepted", "result: rejected"}
+
+
+def test_nonliteral_command_result_preserves_local_variable():
+    text = '''push_verdict() {
+  python3 verdict.py "$1" || echo error
+}
+fc() {
+  local pv=$(push_verdict "$1")
+  check "verdict: $pv" "true"
+}
+fc allowed
+'''
+    assert check_names(text) == ["verdict: $pv"]
 
 
 def test_unresolved_global_variable_is_preserved():
