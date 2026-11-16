@@ -63,8 +63,8 @@ if [ -n "$VAL" ]; then CTI="$CT"; else CTI="/opt/homebrew/bin/python3 $T/ct-tmst
 PASS=0; FAIL=0
 ok()  { PASS=$((PASS+1)); echo "  PASS $1"; }
 bad() { FAIL=$((FAIL+1)); echo "  FAIL $1"; }
-# A case the selector names runs without the unpicked cases' bodies, so it sets up its own state outside other checks.
-check() { case_picked "$1" || return 0; if eval "$2"; then ok "$1"; else bad "$1"; fi; }
+# Every check body runs, so later cases get the state it sets; the selector only chooses which results are reported.
+check() { if eval "$2"; then case_picked "$1" && ok "$1"; else case_picked "$1" && bad "$1"; fi; return 0; }
 G() { git -c user.email=t@t -c user.name=t "$@"; }
 
 # --- product repo: github (origin), a bare anchor cloned from it, and the
