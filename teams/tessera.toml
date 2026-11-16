@@ -155,11 +155,15 @@ herdr_session = "codeteam"
 [land]
 enabled = true   # switched on at the v5 move-over, 2026-11-08
 # The landing check runs each crate's unit tests (DIR=crates/<crate>, GROUP=unit). A crate's tests/ folder holds its
-# integration targets (Orc-Tessera #6572; decision 281): those are not run at landing (skip_tests).
+# integration targets (Orc-Tessera #6572; decision 281): skip_tests keeps them out of the unit run, and Stage 2's
+# integration run takes them (D491).
 # One crate at a time (2026-11-08): the gate's crates all build in the landing tree's one target folder, and 15 cargo
 # runs at once there deadlocked on cargo's build-folder and package-cache locks (tessera stalled 10:21-14:05).
 test = "/usr/bin/lockf -k .cargo-gate.lock make --no-print-directory zone-test-one DIR={dir} CLASS={cls}"
 skip_tests = ["crates/*/tests", "crates/*/tests/*"]
+# S-66 mode (a) (Orc-Tessera #4516; tessera S-159): a zone that owns a changed file runs its integration group; every
+# other reached zone runs only the rit_ tests in its test targets (crates/tessera/tests/<lane>).
+rit_selector = "rit_"
 
 # Contract files (spec v5 §4; v5.1 §5): a change to one also runs its consumer zones' tests. From team-tessera/design/Designer-Tessera/ledger/reports/land-contracts.md (#1959); D257.
 [land.contracts]

@@ -2237,38 +2237,20 @@ def tmux_attached(session) -> bool:
 
 
 def tmux_add(session, tab, script):
-    """Run the launch script as a tab named `tab` in tmux session `session`."""
+    """Run the launch script as a tab named `tab` in tmux session `session`. With no tmux server, Terminal starts it
+    when it can (share/codeteam_tmux_terminal_start.py says why); otherwise the server starts detached."""
     cmd = f"/bin/bash -l '{script}'"
-    detached = True
+    if str(TOOL_DIR / "share") not in sys.path:
+        sys.path.insert(0, str(TOOL_DIR / "share"))
+    from codeteam_tmux_terminal_start import tmux_terminal_start
     if tmux("has-session", "-t", f"={session}").returncode == 0:
         r = tmux("new-window", "-d", "-t", f"={session}:", "-n", tab, cmd)
-        detached = False
-    elif (tmux("list-sessions").returncode != 0 and sys.platform == "darwin"
-          and not os.environ.get("CODETEAM_NO_TERMINAL")):
-        # macOS runs a process started from a background context (cron, an
-        # agent's shell) at a lower scheduling priority, and every pane inherits
-        # the tmux server's. Start the server from Terminal so the sessions get
-        # the same priority as a Terminal window. With CODETEAM_NO_TERMINAL set
-        # (the test harness) Terminal is skipped and the server starts detached.
-        args = " ".join(shlex.quote(x) for x in
-                        [TMUX, "-L", TMUX_SOCKET, "new-session", "-d", "-s", session, "-n", tab,
-                         "-x", "220", "-y", "60", cmd])
-        if osa(f'tell application "{TERMINAL_APP}" to do script "{args.replace(chr(34), chr(92) + chr(34))}; exit"'):
-            # A loaded machine can take well over 10 s to open the window and start tmux (D505).
-            for _ in range(int(TMUX_START_WAIT_S / 0.25)):
-                if tmux("has-session", "-t", f"={session}").returncode == 0:
-                    break
-                time.sleep(0.25)
-            r = tmux("has-session", "-t", f"={session}")
-            if r.returncode:
-                sys.exit(f"tmux could not start {tab} in {session}: Terminal ran the start, but no session "
-                         f"{session} after {TMUX_START_WAIT_S} s ({r.stderr.strip()})")
+    else:
+        r = tmux_terminal_start(session, tab, cmd, tmux=tmux, osa=osa, warn=warn, tmux_bin=TMUX, socket=TMUX_SOCKET,
+                                terminal_app=TERMINAL_APP, wait_s=TMUX_START_WAIT_S)
+        if r is not None:
             tmux_setup()
-            detached = False
-        else:
-            warn(f"Terminal could not be scripted to start tmux for {session}; starting it detached, "
-                 "at a background process's priority")
-    if detached:
+    if r is None:
         r = tmux("new-session", "-d", "-s", session, "-n", tab, "-x", "220", "-y", "60", cmd)
         if r.returncode == 0:
             tmux_setup()
@@ -2947,17 +2929,20 @@ def changed_paths(wt, tgt) -> list[str]:
 
 def walls_refusals(team_file, lanes, lane, paths, manifest=None) -> list[tuple[str, str]]:
     """The (path, owner) pairs among `paths` that `lane` may not change (ruling R-3), in order.
-    The rule is share/claude-hooks/lane_walls.py, the one zone-guard.py uses; this keeps no list of
-    owned paths. The lane's facts are the ones the launch script gives the guard: its zone path,
-    its owns and team/team.json, plus the team manifest's top-level orchestrator_owns (S-8), which
-    refused_by gives the orchestrator for every lane. Fails closed when lane_walls cannot be imported."""
+    The rule is lane_walls.py, the one zone-guard.py uses: in share/claude-hooks today, with share/
+    searched after it for zone's R-42 move; this keeps no list of owned paths. The lane's facts are the
+    ones the launch script gives the guard: its zone path, its owns and team/team.json, plus the team
+    manifest's top-level orchestrator_owns (S-8), which refused_by gives the orchestrator for every lane.
+    Fails closed when lane_walls cannot be imported."""
     hooks = str(TOOL_DIR / "share" / "claude-hooks")
-    if hooks not in sys.path:
-        sys.path.append(hooks)
+    share = str(TOOL_DIR / "share")
+    for folder in (hooks, share):
+        if folder not in sys.path:
+            sys.path.append(folder)
     try:
         import lane_walls
     except Exception as e:
-        sys.exit(f"push-up refused: lane_walls unavailable at {hooks} ({e}). "
+        sys.exit(f"push-up refused: lane_walls unavailable at {hooks} or {share} ({e}). "
                  "The walls check cannot run, so nothing was pushed.")
     rec = lanes[lane]
     walls = lane_walls.load_walls(lane=lane, zone=rec.get("path", ""), owns=rec.get("owns") or [],
