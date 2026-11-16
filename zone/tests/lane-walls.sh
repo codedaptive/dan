@@ -1,6 +1,6 @@
 #!/bin/bash
 # zone/tests/lane-walls.sh: the ownership rule the zone guard and push-up share, in
-# share/claude-hooks/lane_walls.py (REQUEST #834, ruling R-3; orchestrator_owns, S-8, REQUEST
+# share/lane_walls.py (REQUEST #834, ruling R-3; orchestrator_owns, S-8, REQUEST
 # #922). Table tests in one inline python run with /opt/homebrew/bin/python3. The module is
 # imported by path, so until it exists every case fails, and each case reports the import error.
 # Cases: the constants (OWNED_DOC_DIRS now with docs/internal/reference) and a frozen Walls with
@@ -34,14 +34,14 @@ import subprocess
 import sys
 
 root, tmp = sys.argv[1], pathlib.Path(sys.argv[2])
-share = os.path.join(root, "share", "claude-hooks")
+share = os.path.join(root, "share")
 sys.path.insert(0, share)
 
 ORC = "orchestrator"   # the owner the contract names when no lane owns a refused path
 try:
     import lane_walls as _lw
     _why = ""
-except Exception as e:   # no share/claude-hooks/lane_walls.py yet: every case below is red
+except Exception as e:   # no share/lane_walls.py yet: every case below is red
     _lw = None
     _why = f"{type(e).__name__}: {e}"
 
@@ -211,7 +211,7 @@ check("runsh tooling kits/CKit/q allowed owner None (R-3)", (False, None),
       lambda: ((owner := refused("kits/CKit/q", runsh_tooling())) is not None, owner))
 
 # ---- the module's constants and its data type
-check("lane_walls imports by path from share/claude-hooks", True, lambda: mod() is not None)
+check("lane_walls imports by path from share", True, lambda: mod() is not None)
 check("ORCHESTRATOR is 'orchestrator'", ORC, lambda: mod().ORCHESTRATOR)
 check("LOCKFILES are Cargo.lock and Package.resolved", {"Cargo.lock", "Package.resolved"},
       lambda: set(mod().LOCKFILES))
