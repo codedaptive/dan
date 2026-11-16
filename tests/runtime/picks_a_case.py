@@ -2,7 +2,7 @@
 
 Run as `picks_a_case.py SELECTOR RUNNER_PATH`: exit 0 when it picks a case, 1 when it picks none, 2 when no decision
 was made (the runner cannot be read or decoded, or reading its names fails; the reason on stderr). Only 1 lets
-cases_start.sh skip a run, so a failure never reads as "picks no case"."""
+cases_start.sh skip a run. A failure to import check_names.py or picks.py is not caught: Python exits 1 then."""
 from pathlib import Path
 import sys
 
