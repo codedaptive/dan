@@ -1,6 +1,6 @@
 # codeteam v2: decisions made overnight (2026-10-24), for Bob's review
 
-History only for the fork; decisions live in MOOT since 2026-11-16 (creator #3939). Production merges may still append here.
+History only for the fork; decisions live in MOOT since 2026-11-16: R-43 (creator #3939), docs/RULINGS.md. Production merges may still append here.
 
 Bob, 03:20: "if you have a question about what to do, make your best guess and record what you
 chose and didn't choose, and we'll review that first thing tomorrow." Each entry: what I chose,
