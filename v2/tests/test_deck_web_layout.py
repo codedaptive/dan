@@ -119,6 +119,28 @@ def test_one_group_alone_has_no_label_row(finished):
     assert len(agent_rows(elements)) == 2
 
 
+def lane_left(row, elements):
+    """The left edge, in percent, of an agent row's swimlane bar (its style's left:)."""
+    lane = next(el for el in children(elements, row) if "lane" in classes(el))
+    bar = next(el for el in elements if el["tag"] == "i" and lane["start"] < el["start"] < lane["start"] + len(lane["markup"]))
+    return float(bar["attrs"]["style"].split("left:")[1].split("%")[0])
+
+
+@integration_only
+@needs_node
+def test_the_time_axis_starts_no_earlier_than_six_hours_ago():
+    # An agent resumed after days keeps its first start (moot's 74 h on 11-16): the axis must not stretch back to it.
+    now = 100_000
+    vis = [{"id": "team/0", "team": {"name": "team"}, "session": {"name": "first", "agents": [
+        {"description": "resumed", "started": 0, "last_write": 99_000, "finished": True},
+        {"description": "an hour old", "started": now - 3600, "last_write": 99_000},
+    ]}}]
+    elements = Elements(call_js("agents.js", "agents", vis, now, 0, "session", False, False)).found
+    lefts = {label(row, elements): lane_left(row, elements) for row in agent_rows(elements)}
+    # Six hours of axis: a start one hour ago sits five sixths along, and the older start at the left edge.
+    assert lefts == {"resumed": 0.0, "an hour old": 83.33}
+
+
 @integration_only
 @needs_node
 def test_team_scope_shows_every_session_of_the_cursors_team_with_owners():
