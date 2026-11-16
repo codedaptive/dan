@@ -12,7 +12,20 @@ beside an exchange or integration checkout.
 """
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Protocol
+
 host: object  # bin/codeteam's namespace, set by bind in this folder's __init__.py before this file runs
+
+
+class _V55Team(Protocol):
+    """What v55_provision and its _Plan read of a team (bin/codeteam's Team); a superset of jj_base_problem's _RepoBase."""
+    repo: Path
+    base: str
+    integration: str
+
+    @property
+    def lab(self) -> bool: ...
 
 
 class _Plan:
@@ -20,7 +33,7 @@ class _Plan:
 
     tiers = ["design"]
 
-    def __init__(self, t, base_checked: bool) -> None:
+    def __init__(self, t: _V55Team, base_checked: bool) -> None:
         self._t = t
         self.base_checked = base_checked
 
@@ -36,7 +49,7 @@ class _Plan:
         return not host._zone_folder_lane(self._t, rec)
 
 
-def v55_provision(t) -> _Plan | None:
+def v55_provision(t: _V55Team) -> _Plan | None:
     """None when [land] v55 is off. Else checks a jj checkout's base (exits with the problem) and returns the plan."""
     if not host.land_v55(t):
         return None

@@ -178,4 +178,17 @@ Every build output folder (`.build`, `target`, `cargo-target`, `DerivedData`, `n
 4. **Not tested:** making several folders at the same moment (jj bug, closed 16 October; fix in 0.47.1 not confirmed); moving a ZWT whose files have changed since its last jj command; Watchman on moot's size.
 5. jj 0.47.1 is installed; team mortar runs this flow live.
 
+## 15. Decisions and plans live in MOOT
+
+Bob, 2026-11-16 (creator #3927): "the biggest flaw in codeteam is that the agents LOVE MD files for decisions and plans. We use MOOT, not MD files. Because of the MD files they keep losing track of what they are supposed to be doing, go in the wrong direction, and undo previous decisions by building something non-standard. CodeTeam-JJ needs to close that gap."
+
+1. One home for decisions: MOOT facts. Every ruling, settled entry and decision is a fact on the subject it governs (a stage, a gate, a tool, a lane's walls, a test rule), filed with moot_file_fact, with who decided, when and the message number. A new decision on the same subject retires the old fact (moot_retire_fact), linked to the new one, so each subject has one live decision and its history.
+2. Plans are MOOT memories: an order's plan is filed at zones/<zone>/orders/<order>, linked to the decisions it relies on; handoffs go to moot_write_journal.
+3. Read before acting, at three fixed points: the coordinator before it writes an order, the lead before it plans, and Kong at review all run moot_fact_search on the subjects the work touches.
+4. Kong's check: a diff that goes against a live decision is FAIL 'contradicts <decision>' unless the order cites a newer ruling that retired it. This is the guard against undoing decisions.
+5. A weekly moot_hunt_contradictions over the decision facts, which the designer reviews.
+6. No new MD files for decisions, plans, handoffs or working notes. settled.md, docs/RULINGS.md and the ledger reports are imported once as facts and memories, then kept read-only as history. The specs, README and the docs people read stay in the repo.
+   Amended by creator #3939 item 2: the ledger reports are not imported; they stay on disk as history.
+7. Moot down: work that needs no decision goes on; work that touches a decided subject waits for the fact check, and Kong records the check as not run.
+
 Sources: conversation with Bob, 2026-11-10; jj command reference and config documentation, release 0.47.1 (sections on workspace, sparse, squash, restore, rebase, run, bisect run, fix, absorb, interdiff, util gc, snapshot settings); moot's `.gitattributes`; measured disk use of `team-moot`.

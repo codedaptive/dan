@@ -1,5 +1,7 @@
 # Rulings
 
+History only; decisions live in MOOT since 2026-11-16 (creator #3938). Nothing new is written here.
+
 **Reading these rulings under branch flow v5 (added 2026-11-08; R-18, R-19).** Rulings R-1 to R-17 were written for
 the v2 flow. Under R-18, v5 wins wherever they conflict (`docs/design/SPEC-branch-flow-v5.md`; as built,
 `docs/design/SPEC-branch-flow-v5.1.md`). Read their v2 words as follows:

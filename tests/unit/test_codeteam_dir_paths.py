@@ -37,10 +37,19 @@ def test_a_folder_is_itself_and_not_owned(repo):
 
 
 @pytest.mark.parametrize("spelling", [".", "./", "zone/..", "ROOT"])
-def test_the_root_in_any_spelling_is_the_owned_paths_in_entry_order_each_glob_sorted(repo, spelling):
+def test_the_root_in_any_spelling_is_the_owned_paths_in_entry_order(repo, spelling):
     target = str(repo) if spelling == "ROOT" else spelling
     got = module.dir_paths(target, repo, {"CODETEAM_OWNS": "tests/unit:share/*.py"})
     assert got == [("tests/unit", True), ("share/a.py", True), ("share/b.py", True)]
+
+
+def test_each_entrys_matches_come_back_sorted_whatever_order_glob_gives(repo, monkeypatch):
+    # glob's order is the file system's; a temp folder's is often sorted already, so glob here gives it reversed.
+    real = module.glob.glob
+    monkeypatch.setattr(module.glob, "glob", lambda pattern, root_dir=None: sorted(real(pattern, root_dir=root_dir),
+                                                                                  reverse=True))
+    got = module.dir_paths(".", repo, {"CODETEAM_OWNS": "share/*:tests/unit"})
+    assert got == [("share/a.py", True), ("share/b.py", True), ("share/c.sh", True), ("tests/unit", True)]
 
 
 def test_empty_entries_and_entries_matching_nothing_add_nothing(repo):
