@@ -133,9 +133,11 @@ class DeckCase(unittest.TestCase):
         return hits[0]
 
     def assertFacts(self, el, *facts):
+        """Each fact appears in el's text as a whole token: no letter or digit right before or after it, so
+        "1 running" does not pass on "11 running" (Orc-Codeteam-jj #4553)."""
         for fact in facts:
             with self.subTest(fact):
-                self.assertIn(fact, el["text"])
+                self.assertRegex(el["text"], rf"(?<![0-9A-Za-z]){re.escape(fact)}(?![0-9A-Za-z])")
 
 
 @integration_only
