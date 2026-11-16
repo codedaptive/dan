@@ -263,3 +263,27 @@ def test_git_clean_with_directory_option_from_outside_repo_refused(run_guard, tm
 def test_git_non_worktree_or_unprotected_operations_allowed(run_guard, command):
     run, _, _, _, _ = run_guard
     assert run("Bash", {"command": command}) == (0, "")
+
+
+def test_git_restore_pathspec_before_separator_refused(run_guard):
+    run, _, _, _, _ = run_guard
+    code, stderr = run("Bash", {"command": "git restore crates/cli/src/main.rs -- docs/x.md"})
+    assert code == 2
+    assert stderr.startswith("Zone guard:")
+    assert REASON in stderr
+
+
+def test_git_checkout_missing_package_path_without_separator_refused(run_guard):
+    run, _, _, _, _ = run_guard
+    code, stderr = run("Bash", {"command": "git checkout crates/cli/src/gone.rs"})
+    assert code == 2
+    assert stderr.startswith("Zone guard:")
+    assert REASON in stderr
+
+
+def test_git_clean_from_subdirectory_judges_repository_root(run_guard):
+    run, repo, _, _, _ = run_guard
+    code, stderr = run("Bash", {"command": "git clean -fd"}, cwd=repo / "docs")
+    assert code == 2
+    assert stderr.startswith("Zone guard:")
+    assert REASON in stderr

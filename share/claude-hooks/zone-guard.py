@@ -853,20 +853,19 @@ def orc_judge_pathspec(sub, a, gcwd):
         deny(f"git {sub} on `{a}`: {why}")
 
 
-def orc_git_paths(sub, rest, gcwd):
-    """The pathspecs git restore or checkout writes: everything after `--`; else the words that
-    are not options or option values, and for checkout only those that exist (the rest name a
-    branch or commit). restore --staged without --worktree writes only the index: none."""
+def orc_git_paths(sub, rest):
+    """The pathspecs git restore or checkout writes: every word after `--`, and before it (or with
+    no `--`) the words that are not options or option values. Checkout's words before a `--` are
+    revisions, not pathspecs; without `--` each word is judged as a path, so a branch name passes
+    as a path holding no package. restore --staged without --worktree writes only the index: none."""
     if sub == "restore" and {"--staged", "-S"} & set(rest) and not {"--worktree", "-W"} & set(rest):
         return []
-    if "--" in rest:
-        return rest[rest.index("--") + 1:]
-    words = [a for j, a in enumerate(rest) if not a.startswith("-")
-             and not (j and rest[j - 1] in ORC_GIT_VALUE_OPTIONS)]
-    if sub == "restore":
-        return words
-    return [a for a in words if "$" not in a and (gcwd or os.path.isabs(a))
-            and (p := orc_pathspec(a, gcwd or "/")) and os.path.exists(p)]
+    cut = rest.index("--") if "--" in rest else len(rest)
+    after = rest[cut + 1:]
+    if sub == "checkout" and cut < len(rest):
+        return after
+    return [a for j, a in enumerate(rest[:cut]) if not a.startswith("-")
+            and not (j and rest[j - 1] in ORC_GIT_VALUE_OPTIONS)] + after
 
 
 def orc_rewrites_worktree(sub, rest):
@@ -883,9 +882,11 @@ def orc_rewrites_worktree(sub, rest):
 def orc_git_worktree(sub, rest, gcwd, where):
     """R-41 for the orc's git restore, checkout, clean, reset and stash. restore and checkout are
     judged by each pathspec they write; clean, reset and stash by the repository top of each
-    folder git acts on (where), when they rewrite the worktree. A variable -C (gcwd None) passes."""
+    folder git acts on (where), when they rewrite the worktree. What passes unjudged: for restore
+    and checkout, a pathspec holding `$`, and a relative one when the folder is unknown (a
+    variable -C, gcwd None); for clean, reset and stash, any command whose folder is unknown."""
     if sub in ("restore", "checkout"):
-        for a in orc_git_paths(sub, rest, gcwd):
+        for a in orc_git_paths(sub, rest):
             orc_judge_pathspec(sub, a, gcwd)
         return
     if gcwd is None or not orc_rewrites_worktree(sub, rest):
