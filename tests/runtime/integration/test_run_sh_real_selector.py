@@ -74,7 +74,7 @@ def test_real_run_sh_selected_check_gets_unselected_setup():
     assert lines[-1] == "== 1 passed, 0 failed"
 
 
-def test_real_run_sh_runs_only_the_named_check():
+def test_real_run_sh_reports_only_the_named_step():
     # code-symbol names one step, which runs its body whatever the selector says; only its result is reported.
     result = _run_with_selector("code-symbol")
 
