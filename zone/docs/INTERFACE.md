@@ -879,7 +879,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   reading or writing the record is one stderr line, `squash-withdraw <zone>: <change ID> withdrawn, but its fixes entry
   was not dropped: <error>`, and the withdraw stands with its exit unchanged.
 - **The after-publish NOTE** for each zone goes to that zone's coordinator as `zone_coordinator` names it (the
-  orchestrator for `orc`, S-9), not to `Coord-<zone>`.
+  orchestrator for `orc`, S-9), not to `Coord-<zone>`. A changed test file counts only for the zone that owns it
+  (`owning_zone`), so no other zone gets a NOTE for it; other paths count for each zone they touch (`touches_zone`).
 - **The validation finding's REQUEST** (`open_validation_finding`) asks, on v5.5, for the fix in the zone's next squash (`codeteam-land <m> squash <zone> --fixes <fid>`) instead of a work order landed with `land --fixes`; v5.4's text is unchanged.
 - **The zit slow flag (G4; R-35 item 1, production D463).** `codeteam-land <m> zit <zone>` (`zit_passes`) hands each
   step result to `bin/land_v55/zit_slow_tests.py` `zit_slow_tests(team, folder, zone, results)`, which flags the
@@ -891,6 +892,24 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   the orchestrator a `SLOW TESTS zit zone/<zone>: G4 tests ran ...` NOTE. It never holds: the zit still passes or
   fails on its tests. `report_slow_tests` takes a keyword `request` (default `slow_followup_request`) for the
   REQUEST text.
+- **G7's commands (R-39).** `codeteam-land <m> land-change` lists the landing's files with
+  `bin/land_v55/landing_list.py`: the changed files plus the CodeGraph blast dependents that are not test files
+  (production's `is_test_file` with `[land] test_globs`); a changed test file reaches only its own zone.
+  `bin/land_v55/g7_commands.py` `g7_commands(team, folder, base, paths)` selects the integration steps those files
+  reach with production's reach and `share/codeteam_zone_steps.py` `zone_steps` (D491, called, not copied, S-12).
+  It prints `G7: run these commands in <folder>, and only these:` and one line per command, each prefixed
+  `GROUP=integration CODETEAM_TEST_GROUP=integration ` as Stage 2 sets both, or, with nothing reached,
+  `G7: no integration tests reach this landing`. The waiting record (`v55-landing.json`) keeps them as
+  `"g7": [{"step", "command"}]`. A comment-only landing has no G7 lines and no `"g7"`.
+- **The G7 slow flag (S-37 (a)).** `codeteam-land <m> land-verdict`, on a pass or a fail, first runs
+  `bin/land_v55/g7_slow_tests.py` `g7_slow_tests(team, folder, rec)`. It reads the integration folder's
+  `.test-record*.json` records of the commands `land-change` printed (a command's `--key`, or its `DIR=<d>` word
+  with a key whose first words are `one <d>` and group `integration`), counts only records started at or after
+  `land-change`, each once, and sums their `seconds` (the run alone: zone-tool starts that clock inside the job,
+  after the queue and lock waits). It applies production's `slow_tests_flag` (900 s, R-26/R-35) and, over the
+  limit, logs `{"time", "g7": <change>, "commit", "slow_tests"}` to `land/landed.log` and calls
+  `report_slow_tests` with stage `G7` and `slow_squash_request`, the same follow-up as G4 (closed by
+  `codeteam-land <m> squash <zone> --fixes slow#N`). It is a flag, never a hold, and never raises.
 - **Kinds in zit and G9 (D494, D495).** `codeteam-land <m> zit <zone>` (`zit_passes`) runs the zone's integration
   steps with `team_env(team, "integration")`, and G9's v5.5 validation (`validate-run` on the base's tip:
   `validate_one`, `check_at`, `run_land_check`) runs, in the default local tier, `codeteam-land <m> validate-suite`
@@ -903,4 +922,4 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   tier's own configured suite, and the repo's `tests/validation`, which runs without the kinds filter.
 - **Finding kinds** gain `convention` (after `comment`, before `other`), for a breach of a code convention.
 
-Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`, `tests/unit/land-v55-validation-text.py`, `tests/unit/land-v55-drop_fixes.py`, `tests/unit/land-v55-squash-withdraw.py`, `tests/unit/land-v55-zit-slow-tests.py`, `tests/unit/land-v55-slow-fixes.py`, `tests/unit/land-slow-tests-request.py`; integration `zone/tests/integration/test_kinds_zit_validation.py`, `zone/tests/integration/land-v55-close-fixes-leftover.py`, `zone/tests/integration/land-v55-fixes-persistence.py`.
+Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`, `tests/unit/land-v55-validation-text.py`, `tests/unit/land-v55-drop_fixes.py`, `tests/unit/land-v55-squash-withdraw.py`, `tests/unit/land-v55-zit-slow-tests.py`, `tests/unit/land-v55-slow-fixes.py`, `tests/unit/land-slow-tests-request.py`, `tests/unit/land-v55-landing_list.py`, `tests/unit/land-v55-g7_commands.py`, `tests/unit/land-v55-g7_slow_tests.py`; integration `zone/tests/integration/test_kinds_zit_validation.py`, `zone/tests/integration/land-v55-close-fixes-leftover.py`, `zone/tests/integration/land-v55-landing.py`, `zone/tests/integration/land-v55-fixes-persistence.py`.

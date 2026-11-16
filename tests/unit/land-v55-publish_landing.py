@@ -41,6 +41,26 @@ def unit(tmp_path, monkeypatch):
     return SimpleNamespace(team=team, rec=rec)
 
 
+def test_changed_test_notifies_only_owning_zone(unit, monkeypatch):
+    unit.team.zones = {"app": ["app"], "orc": ["."]}
+    unit.team.c = Mock(return_value=[])
+    unit.rec["changed"] = ["app/tests/test_a.py"]
+    monkeypatch.setattr(cl, "is_test_file", Mock(return_value=True))
+    monkeypatch.setattr(cl, "owning_zone", Mock(return_value="app"))
+    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+    unit.team.notify.assert_not_called()
+
+
+def test_non_test_file_still_notifies_whole_repo_zone(unit, monkeypatch):
+    unit.team.zones = {"app": ["app"], "orc": ["."]}
+    unit.team.c = Mock(return_value=[])
+    unit.rec["changed"] = ["app/a.py"]
+    monkeypatch.setattr(cl, "is_test_file", Mock(return_value=False))
+    monkeypatch.setattr(cl, "owning_zone", Mock(return_value="app"))
+    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+    unit.team.notify.assert_called_once_with("Orchestrator", "NOTE", "change from zone/app is on main at target: it changes your code or code you call: app/a.py")
+
+
 def test_orc_note_goes_to_orchestrator(unit):
     cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
     assert unit.team.notify.call_args.args[0:2] == ("Orchestrator", "NOTE")
