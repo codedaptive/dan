@@ -8,8 +8,9 @@ def cmd_land_change(team, a):
     base's (integration_onto_base). Exit 0 landed (its change list printed), 2 conflicted (the squash
     goes back to its zone), 3 changed since its approval or its zone's ZIT lock is held, 5 refused.
 
-    A landing waits in LANDING_FILE for land-verdict (G7), except a comment-only squash (comment_only_squash, §8
-    step 5): its record says so and it is published at once without G7, with land-verdict pass's exit codes: 3 the
+    A landing waits in LANDING_FILE for land-verdict (G7), with the integration test commands G7 runs printed and kept
+    in its record under "g7" (g7_commands), except a comment-only squash (comment_only_squash, §8 step 5): its
+    record says so and it is published at once without G7, with land-verdict pass's exit codes: 3 the
     publish refused, 1 a publish failure, which leaves the record waiting for `land-verdict <change> pass`.
 
     The first resolve gives only the full change ID, to find the zone whose squash out it is. That zone's ZIT lock is
@@ -54,4 +55,5 @@ def cmd_land_change(team, a):
             with host.jj_failures(f"land-change {a.change}"):
                 host.publish_landing(team, a.change, rec, folder, cfg, "land-change")
         else:
+            rec["g7"] = host.g7_commands(team, folder, base, rec["changed"])
             host.save_record(waiting, rec)
