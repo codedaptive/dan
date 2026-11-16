@@ -228,8 +228,8 @@ class RenderDeckTests(DeckCase):
         self.assertLess(box["text"].index("build output 12.0 GB"), box["text"].index("Coord-a blocked for 3 min"))
 
     def test_keys(self):
-        self.assertFacts(self.at("keys"), "j k", "move", "expand", "all agents", "T", "team agents", "team",
-                         "disk now")
+        self.assertFacts(self.at("keys"), "j k move", "expand", "a all agents", "t team agents", "f team filter",
+                         "d disk now")
 
     def test_no_terminal_box_or_block_characters(self):
         self.assertEqual([c for c in TERMINAL_GLYPHS if c in self.markup], [])
@@ -377,20 +377,22 @@ class HandleKeyTests(unittest.TestCase):
         self.assertIs(self.key("a")[0]["ui"]["allAgents"], True)
         self.assertIs(self.key("a", {"allAgents": True})[0]["ui"]["allAgents"], False)
 
-    def test_capital_t_toggles_team_agents(self):
-        self.assertIs(self.key("T")[0]["ui"]["teamAgents"], True)
-        self.assertIs(self.key("T", {"teamAgents": True})[0]["ui"]["teamAgents"], False)
+    def test_t_toggles_team_agents(self):
+        # Bob, Q-deck-t (b), 2026-11-16: t shows the team's agents; shift-T (D528's key) does nothing now.
+        self.assertIs(self.key("t")[0]["ui"]["teamAgents"], True)
+        self.assertIs(self.key("t", {"teamAgents": True})[0]["ui"]["teamAgents"], False)
+        self.assertIs(self.key("T")[0]["ui"]["teamAgents"], False)
 
-    def test_a_and_capital_t_each_turn_the_other_off(self):
-        ui = self.key("T", {"allAgents": True})[0]["ui"]
+    def test_a_and_t_each_turn_the_other_off(self):
+        ui = self.key("t", {"allAgents": True})[0]["ui"]
         self.assertEqual((ui["teamAgents"], ui["allAgents"]), (True, False))
         ui = self.key("a", {"teamAgents": True})[0]["ui"]
         self.assertEqual((ui["allAgents"], ui["teamAgents"]), (True, False))
-        self.assertEqual(self.key("T", {"teamFilter": "beta"})[0]["ui"]["teamFilter"], "beta")
+        self.assertEqual(self.key("t", {"teamFilter": "beta"})[0]["ui"]["teamFilter"], "beta")
 
-    def test_t_cycles_teams_and_resets_the_cursor(self):
+    def test_f_cycles_teams_and_resets_the_cursor(self):
         for before, after in ((None, "alpha"), ("alpha", "beta"), ("beta", "gamma"), ("gamma", None)):
-            result = self.key("t", {"teamFilter": before, "cursor": 2 if before is None else 0})[0]
+            result = self.key("f", {"teamFilter": before, "cursor": 2 if before is None else 0})[0]
             self.assertEqual(result["ui"]["teamFilter"], after)
             self.assertEqual(result["ui"]["cursor"], 0)
 
