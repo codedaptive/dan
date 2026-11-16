@@ -1106,7 +1106,7 @@ def cmd_test_one(args):
     pytest runs every test it collects, every such .sh runs whatever the group, and PYTHONPATH is the inherited one.
     Python is ZONE_PYTHON, default /opt/homebrew/bin/python3. Children drop CODETEAM_* and
     HERDR_* except CODETEAM_HOME, CODETEAM_BUILD_JOBS, CODETEAM_BUILDQ_TICKET,
-    CODETEAM_LANDING and CODETEAM_TEST_GROUP. They also drop MAKEFLAGS, MFLAGS, MAKELEVEL,
+    CODETEAM_LANDING, CODETEAM_TEST_GROUP and CODETEAM_RIT_SELECTOR. They also drop MAKEFLAGS, MFLAGS, MAKELEVEL,
     MAKEOVERRIDES and DIR, so a command-line DIR=x does not reach a test that itself runs make.
     Exit 1 if any test failed, else 0."""
     import glob
@@ -1145,10 +1145,11 @@ def cmd_test_one(args):
               f"run them with CODETEAM_TEST_GROUP={why}")
     py = os.environ.get("ZONE_PYTHON") or "/opt/homebrew/bin/python3"
     # Drop CODETEAM_* and HERDR_* except the keep list: an inherited CODETEAM_MANIFEST can make a hook test
-    # act on a live team. Keep codeteam's location, the build queue's variables, landing and D281's test group;
-    # CODETEAM_TEST_GROUP names tests, not a team.
+    # act on a live team. Keep codeteam's location, the build queue's variables, landing, D281's test group and
+    # the RIT selector a calling zone's RIT step exports (D525); CODETEAM_TEST_GROUP and CODETEAM_RIT_SELECTOR name
+    # tests, not a team.
     keep = ("CODETEAM_HOME", "CODETEAM_BUILD_JOBS", "CODETEAM_BUILDQ_TICKET", "CODETEAM_LANDING",
-            "CODETEAM_TEST_GROUP")
+            "CODETEAM_TEST_GROUP", "CODETEAM_RIT_SELECTOR")
     env = {k: v for k, v in os.environ.items()
            if k not in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES", "DIR")
            and (k in keep or not k.startswith(("CODETEAM_", "HERDR_")))}
