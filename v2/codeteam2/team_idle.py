@@ -48,11 +48,12 @@ def team_idle(status, st, now, land_dir, idle_min=IDLE_MIN):
     last = max((st.get(k, {}).get("worked_at") or st.get(k, {}).get("state_since") or 0) for k in status)
     if not last or now - last < idle_min * 60:
         return None
-    orders, held = _open_work(land_dir)
-    if not orders and not held:
+    if not any(_open_work(land_dir)):
         return None
-    work = " and ".join(x for x in (f"{orders} work order(s) open" if orders else "",
-                                     f"{held} queued landing(s) held" if held else "") if x)
+    # Only the episode's start goes in the line: patrol.record compares whole lines, and the counts of open work can
+    # change while nobody works (the landing runner cuts a fix work order when a recheck or a validation fails), which
+    # would make it new again (Kong, via Orc-Codeteam-jj #4500, D520).
     since = time.strftime("%m-%d %H:%M", time.localtime(last))
-    return (f"TEAM IDLE WITH WORK: no session of this team has worked since {since} (over {idle_min} min) while {work}. "
-            "Find what each one waits on and send the next step; Bob is told too, once.")
+    return (f"TEAM IDLE WITH WORK: no session of this team has worked since {since} (over {idle_min} min) while a work "
+            "order is open or a queued landing is held (codeteam-land queue; land/wo). Find what each waits on and "
+            "send the next step; Bob is told too, once.")

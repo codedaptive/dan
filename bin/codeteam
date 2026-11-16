@@ -4115,7 +4115,8 @@ def _lead_paths(t, n, ids):
     """Worktree paths for the lead ids on a ledger row: a path as written; else lane requests/, then (branch flow v5)
     the lane's work order trees under <root>/wo/<lane>/ by the id as written or as agent-<id>, then the store. A row
     staged with a work order's name or agent id, not its tree's full path, counts its lead (Orc-Aimodel #4472, D512:
-    research's two live leads were SERIAL's '0 lead running' until their rows named the full path)."""
+    patrol called aimodel research SERIAL, '0 lead running', while two leads were live in their work order trees; the
+    rows still read 'queued · -', and a row staged with only the agent id would have found no tree either)."""
     out = []
     wo_root = Path(t.root) / "wo" / n if getattr(t, "root", None) else None
     for raw in ids:
