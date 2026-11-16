@@ -1,5 +1,5 @@
 #!/opt/homebrew/bin/python3 -u
-"""RIT-only command selection and quoting."""
+"""RIT-only command selection and quoting; the selector is exported to the whole command (D525)."""
 import sys
 from pathlib import Path
 
@@ -9,19 +9,24 @@ from codeteam_rit_command import rit_command
 
 def test_zone_test_one():
     assert rit_command("make zone-test-one DIR={dir} CLASS={cls}", "rit_") == (
-        "CODETEAM_RIT_SELECTOR=rit_ make zone-test-one DIR={dir} CLASS={cls} "
+        "export CODETEAM_RIT_SELECTOR=rit_; make zone-test-one DIR={dir} CLASS={cls} "
         "CARGO_TEST_ARGS=rit_ SWIFT_TEST_ARGS='--filter rit_'")
 
 
 def test_quotes_selector():
     assert rit_command("make zone-test-one DIR={dir}", "rit a") == (
-        "CODETEAM_RIT_SELECTOR='rit a' make zone-test-one DIR={dir} "
+        "export CODETEAM_RIT_SELECTOR='rit a'; make zone-test-one DIR={dir} "
         "CARGO_TEST_ARGS='rit a' SWIFT_TEST_ARGS='--filter rit a'")
 
 
 def test_explicit_template():
     assert rit_command("custom", "rit a", "run {selector} {dir} {zone} {cls}") == (
-        "CODETEAM_RIT_SELECTOR='rit a' run 'rit a' {dir} {zone} {cls}")
+        "export CODETEAM_RIT_SELECTOR='rit a'; run 'rit a' {dir} {zone} {cls}")
+
+
+def test_compound_template_is_exported_whole():
+    assert rit_command("custom", "rit_", "cd {dir} && run {selector}; check") == (
+        "export CODETEAM_RIT_SELECTOR=rit_; cd {dir} && run rit_; check")
 
 
 def test_unknown_command_is_conservative():
