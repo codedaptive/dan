@@ -763,7 +763,7 @@ the check, so the test run is refused.
 
 The latest result is stored in the worktree's git dir (`codeteam-test-guards.json`), keyed by tree hash, normalized
 `DIR` and the command run (`ZONE_CHECK_CMD` with its paths, or `make --no-print-directory check`), plus `CODETEAM_OWNS`
-at the root; a stored result without a command is not reused. Only a clean result is reused; a check for another key replaces it. As with
+at the root; a stored result without a command is not reused. Only a clean result is reused; a check on another tree drops it, and a check of the same scope with another command replaces it. As with
 every zone target, `DIR` values containing whitespace or `;` are not supported.
 
 **Environment knobs** (defaults are production): `CODETEAM_QUEUE_DIR`, `CODETEAM_QUEUE_CONF`, `CODETEAM_BUILD_BUDGET`
