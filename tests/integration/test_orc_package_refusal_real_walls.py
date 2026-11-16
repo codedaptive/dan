@@ -84,8 +84,11 @@ def test_orc_package_refusal_joins_real_lane_walls(
         (team / "zone").mkdir()
         (team / "zone" / "zone-docs.json").write_text("{}")
         # A fresh interpreter keeps other RITs' imported wall doubles out of this real interface.
-        script = '''import json, sys
+        # share/ follows share/claude-hooks on the path, as the guard sets it (S-46): lane_walls
+        # is found in either folder, before and after R-42 moves it to share/.
+        script = '''import json, os, sys
 sys.path.insert(0, sys.argv[1])
+sys.path.insert(1, os.path.dirname(sys.argv[1]))
 from orc_package_refusal import orc_package_refusal
 print(json.dumps(orc_package_refusal(sys.argv[2], sys.argv[3], sys.argv[4])))
 '''
