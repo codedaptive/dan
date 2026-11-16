@@ -64,8 +64,13 @@ zone_skip_no_exec = skip=; first=1; for w in $$MAKEFLAGS; do case "$$w" in --|*=
 # CODETEAM_KINDS_BY_NAME=1 (exactly 1 after strip, on make's command line or in the environment) makes zone-tool
 # test-one select its group's tests by name (Bob's V55-25 item 1), so it adds env:CODETEAM_KINDS_BY_NAME=1 after
 # the ZONE_TEST_KEY_VARS words whether or not it is listed there, once. Any other value adds nothing of its own.
+# CODETEAM_RIT_SELECTOR, which a calling zone's RIT step exports (D525) and zone-tool test-one passes to the tests,
+# narrows a run to the RITs wherever the tests read it, so whenever it is set and non-empty it adds
+# env:CODETEAM_RIT_SELECTOR=<value> last, listed in ZONE_TEST_KEY_VARS or not, once: a RIT-only record never
+# answers a whole run, nor a whole one a RIT-only run.
 ZONE_TEST_KINDS_WORD = $(if $(filter 1,$(strip $(CODETEAM_KINDS_BY_NAME))),env:CODETEAM_KINDS_BY_NAME=1)
-ZONE_TEST_ENV_WORDS = $(strip $(filter-out $(ZONE_TEST_KINDS_WORD),$(foreach v,$(ZONE_TEST_KEY_VARS),$(if $(strip $($(v))),env:$(v)=$(strip $($(v)))))) $(ZONE_TEST_KINDS_WORD))
+ZONE_TEST_RIT_WORD = $(if $(strip $(CODETEAM_RIT_SELECTOR)),env:CODETEAM_RIT_SELECTOR=$(strip $(CODETEAM_RIT_SELECTOR)))
+ZONE_TEST_ENV_WORDS = $(strip $(filter-out $(ZONE_TEST_KINDS_WORD),$(foreach v,$(filter-out CODETEAM_RIT_SELECTOR,$(ZONE_TEST_KEY_VARS)),$(if $(strip $($(v))),env:$(v)=$(strip $($(v)))))) $(ZONE_TEST_KINDS_WORD) $(ZONE_TEST_RIT_WORD))
 ZONE_TEST_SALT = $(if $(ZONE_ROOT_MAKEFILE),$(if $(ZONE_TEST_ENV_WORDS),--salt "$(ZONE_TEST_ENV_WORDS)"),--salt "owns=$(CODETEAM_OWNS)$(if $(ZONE_TEST_ENV_WORDS), $(ZONE_TEST_ENV_WORDS))")
 
 zone-test:
