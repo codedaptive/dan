@@ -422,8 +422,11 @@ rm -f $R/workcrews/AKit/.ledger.md $PLW/.ledger.md $R/workcrews/AKit/.ledger-clo
 # --- the fake zone side. Push-ups (CTF) run a copy of bin/codeteam in $FZ, so their TOOL_DIR is $FZ: lane_walls and
 #     zone-tool there are fakes this suite writes, and these cases test cli's own code. Zone's real lane_walls and zone-tool
 #     behind push-up are covered by tests/integration/test_push_up_zone_interfaces.py. The copy carries bin/land_v55/session/
-#     (loaded at import) and share/claude-hooks (zone-guard.py with zone_guard_absorb.py, for the walls table). $FZ is
-#     a physical path: push-up's TOOL_DIR is resolved, and the walls table compares it with the guard's CODETEAM_HOME.
+#     (loaded at import), share/claude-hooks (zone-guard.py with zone_guard_absorb.py, for the walls table; minus the
+#     real lane_walls.py, which the fake replaces) and share/lane_own_owns.py when present: it lives in share/ after
+#     zone's R-42 move, and zone-guard.py appends share/ to its path after its own folder, so the fake lane_walls still
+#     wins. $FZ is a physical path: push-up's TOOL_DIR is resolved, and the walls table compares it with the guard's
+#     CODETEAM_HOME.
 FZ="$(cd "$(dirname "$CT")/.." && pwd -P)/scratchpad/fake-zone"
 FZW=$FZ/share/claude-hooks
 CTF=$FZ/bin/codeteam
@@ -433,6 +436,9 @@ cp -pR "$(dirname "$CT")/land_v55/session" "$FZ/bin/land_v55/session"
 for f in "$(dirname "$CT")/../share/claude-hooks/"*; do
   [ -f "$f" ] && [ "${f##*/}" != lane_walls.py ] && cp -p "$f" "$FZW/"
 done
+if [ -f "$(dirname "$CT")/../share/lane_own_owns.py" ]; then
+  cp -p "$(dirname "$CT")/../share/lane_own_owns.py" "$FZ/share/"
+fi
 # The fake lane_walls: the names and signatures bin/codeteam and zone-guard.py call, and the Walls attributes they
 # read (owns, the owns load_walls got; orchestrator_owns). Every verdict comes from
 # walls-table.json beside it, a row per fact-set (lane, zone, owns, manifest; "*" matches any). Each load_walls appends

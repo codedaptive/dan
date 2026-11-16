@@ -22,8 +22,10 @@ def run_guard(tmp_path, monkeypatch, capsys):
     (repo / ".git").mkdir()
     hooks = tmp_path / "hooks"
     hooks.mkdir()
-    for name in ("zone-guard.py", "lane_own_owns.py", "zone_guard_absorb.py"):
+    for name in ("zone-guard.py", "zone_guard_absorb.py"):
         shutil.copyfile(HOOKS / name, hooks / name)
+    owns = HOOKS.parent / "lane_own_owns.py"
+    shutil.copyfile(owns if owns.exists() else HOOKS / "lane_own_owns.py", hooks / "lane_own_owns.py")
     if (HOOKS / "git_pathspec.py").exists():
         shutil.copyfile(HOOKS / "git_pathspec.py", hooks / "git_pathspec.py")
     (hooks / "lane_walls.py").write_text(
