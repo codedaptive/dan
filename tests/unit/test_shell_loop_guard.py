@@ -41,6 +41,12 @@ decide = load("shell_loop_guard_under_test", HOOKS / "shell-loop-guard.py").deci
     "cat <<EOF | while read l; do echo $l; done\nbody\nEOF",
     "cd x && \\\nfor f in a; do :; done",
     "( until false; do :; done )",
+    # A substitution inside double quotes still runs (codeteam-jj Kong, #4563).
+    'echo "$(for f in a; do :; done)"',
+    'echo "`while true; do :; done`"',
+    'echo "x $(echo "$(until false; do :; done)")"',
+    "{ for f in a; do :; done; }",
+    "time for f in a; do :; done",
 ])
 def test_a_loop_is_found(cmd):
     assert has_loop(cmd) is True
@@ -61,6 +67,13 @@ def test_a_loop_is_found(cmd):
     "bash -c 'for f in a; do :; done'",
     "echo hi! for",
     "",
+    # A keyword word that is an argument starts no command (codeteam-jj Kong, #4563).
+    "echo do for x",
+    "echo then for x",
+    "echo time for",
+    "git log --grep '{' for",
+    'echo "$(echo for)"',
+    "X=1 for",
 ])
 def test_no_loop_is_found(cmd):
     assert has_loop(cmd) is False
