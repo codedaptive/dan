@@ -329,8 +329,10 @@ def commit_state(root: Path) -> tuple[str | None, bool]:
     tracked = git("status", "--porcelain", "--untracked-files=no", cwd=root)
     untracked = git("ls-files", "--others", "--exclude-standard", "-z", cwd=root).split("\0")
     skip = {RECORD, LEDGER, LEDGER_CLOSED, REVIEW_MARK}
+    # The CodeGraph server writes .codegraph/.gitignore into every worktree; it is no part of the code (D515).
     return commit, not tracked and not any(
-        u and Path(u).name not in skip and not Path(u).name.startswith(".test-record") for u in untracked)
+        u and Path(u).name not in skip and not Path(u).name.startswith(".test-record")
+        and Path(u).parts[0] != ".codegraph" for u in untracked)
 
 
 
@@ -394,7 +396,8 @@ def answer_from_record(root, key, rec, before):
         bool({f"group={group}", f"test-group={group}"} & set(key.split()))
     if relabel:
         rec["group"] = group
-    if clean and rec.get("group", "unit") == group:
+    logged = bool(commit) and clean and rec.get("group", "unit") == group
+    if logged:
         append_commit_record(root, key, rec | {"commit": commit, "clean": clean, "group": group,
                                              "time": now().isoformat(timespec="seconds")}, answered=True)
     when = dt.datetime.fromisoformat(rec["time"]).strftime("%H:%M")
@@ -410,6 +413,13 @@ def answer_from_record(root, key, rec, before):
         record_path(root, key).write_text(json.dumps(rec, indent=1) + "\n")
         print(f"zone-test: {rec['result']} at {when} already recorded; nothing these tests touch has changed "
               f"since; not run again", flush=True)
+    # The record file keeps the commit its run was made at; landing reads the commit log, so say what went there
+    # (Orc-Moot #4479, D513: a lane read the record file's old commit and took a logged answer for a missing one).
+    if commit:
+        why = "" if logged else (": the tree has uncommitted or untracked changes; commit them and run again"
+                                 if not clean else f": the record is {rec.get('group', 'unit')}-group, this run {group}")
+        print(f"zone-test: {'logged' if logged else 'not logged'} as {group} evidence at commit {commit[:10]}, "
+              f"which landing reads (zone-tool commit-record){why}", flush=True)
     for l in (rec.get("counts") or []) + ([] if rec["result"] == "PASS" else ["--- last lines of that run ---"] + (rec.get("tail") or [])[-25:]):
         print(f"  {l}", flush=True)
     return rec.get("exit", 0 if rec["result"] == "PASS" else 1)
