@@ -77,7 +77,7 @@ def test_zone_tool_dispatch_joins_real_shell_to_filtered_child_environment():
 
 
 def test_seed_copy_carries_no_background_maintenance_config():
-    """Prevent maintenance.lock from disappearing during copytree."""
+    """The copied seed's own config sets maintenance.auto=false and gc.auto=0."""
     with fixture() as root:
         for key, expected in (("maintenance.auto", "false"), ("gc.auto", "0")):
             result = subprocess.run(
