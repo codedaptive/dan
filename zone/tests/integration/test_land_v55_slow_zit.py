@@ -17,6 +17,19 @@ _fixtures = runpy.run_path(str(ROOT / "tests/integration/test_land_v55_real.py")
 sandbox = _fixtures["sandbox"]
 repository_seed = _fixtures["repository_seed"]
 pytestmark = _fixtures["pytestmark"]
+cl = _fixtures["cl"]
+
+
+def _record_spawns(monkeypatch):
+    recorded = []
+    original = cl.spawn
+
+    def recorder(cmd, env=None):
+        recorded.append(cmd)
+        return original(cmd, env=env)
+
+    monkeypatch.setattr(cl, "spawn", recorder)
+    return recorded
 
 
 def _configure(box, seconds, outcome):
@@ -77,32 +90,38 @@ def _assert_flag_and_notifications(box, capture, commit):
     ])
 
 
-def test_over_limit_passing_zit_flags_and_notifies_without_holding(sandbox):
+def test_over_limit_passing_zit_flags_and_notifies_without_holding(sandbox, monkeypatch):
     box = sandbox
     capture = _configure(box, 960, "PASS")
     commit = box.commit_id("@-", cwd=box.team / "zwt/app")
+    recorded = _record_spawns(monkeypatch)
     result = box.land("zit", "app")
     assert "zit app: PASS" in result.stdout
+    assert len([cmd for cmd in recorded if str(capture) in cmd]) == 2
     _assert_flag_and_notifications(box, capture, commit)
 
 
-def test_at_limit_zit_passes_without_flag_or_notifications(sandbox):
+def test_at_limit_zit_passes_without_flag_or_notifications(sandbox, monkeypatch):
     box = sandbox
     capture = _configure(box, 900, "PASS")
+    recorded = _record_spawns(monkeypatch)
     result = box.land("zit", "app")
     assert "zit app: PASS" in result.stdout
     log = box.land_dir / "landed.log"
     rows = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
     assert not [row for row in rows if "slow_tests" in row]
     assert not (box.land_dir / "slow-tests.json").exists()
-    time.sleep(0.2)
-    assert not capture.exists() or capture.read_text() == ""
+    # notify spawns a detached child nothing waits for, so an empty capture file cannot prove
+    # absence; the spawn call itself happens inside land, before box.land returns.
+    assert not [cmd for cmd in recorded if str(capture) in cmd]
 
 
-def test_over_limit_failing_zit_still_flags_and_notifies(sandbox):
+def test_over_limit_failing_zit_still_flags_and_notifies(sandbox, monkeypatch):
     box = sandbox
     capture = _configure(box, 960, "FAIL")
     commit = box.commit_id("@-", cwd=box.team / "zwt/app")
+    recorded = _record_spawns(monkeypatch)
     result = box.land("zit", "app", expected=3)
     assert "zit app: FAIL" in result.stdout
+    assert len([cmd for cmd in recorded if str(capture) in cmd]) == 2
     _assert_flag_and_notifications(box, capture, commit)
