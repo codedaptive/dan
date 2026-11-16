@@ -143,6 +143,22 @@ def test_the_time_axis_starts_no_earlier_than_six_hours_ago():
 
 @integration_only
 @needs_node
+def test_finished_agents_show_for_three_hours_and_running_ones_stay():
+    # Bob, 2026-11-16: "I was trying to make the list shorter ... try 3 hours".
+    now = 100_000
+    vis = [{"id": "team/0", "team": {"name": "team"}, "session": {"name": "first", "agents": [
+        {"description": "finished 3 h 1 m ago", "started": 80_000, "last_write": now - 10_860, "finished": True},
+        {"description": "finished 2 h 59 m ago", "started": 80_000, "last_write": now - 10_740, "finished": True},
+        {"description": "silent 5 h, running", "started": 80_000, "last_write": now - 18_000},
+    ]}}]
+    elements = Elements(call_js("agents.js", "agents", vis, now, 0, "session", False, False)).found
+    assert [label(row, elements) for row in agent_rows(elements)] == ["silent 5 h, running", "finished 2 h 59 m ago"]
+    head = next(el for el in elements if "ahead" in classes(el))
+    assert "1 running · 2 total" in head["text"]
+
+
+@integration_only
+@needs_node
 def test_team_scope_shows_every_session_of_the_cursors_team_with_owners():
     sessions = [
         {"name": "orc-a", "agents": [{"description": "plan", "started": 10}]},

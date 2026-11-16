@@ -1,8 +1,8 @@
 // agents: the subagents of the cursor session (scope "session"), of every visible session in the cursor's team
 // ("team") or of every visible session ("all"); render._agents, which has no team scope. Running agents come first,
-// in start order, then finished ones, the last to finish first. With both groups shown, each opens with a label row,
-// and finished rows are dimmed (.done). Each row is a grid (panels.css) of state glyph, number and description
-// (depth is leading spaces, which the page collapses), a swimlane from start to last write on one time axis of at
+// in start order, then finished ones from the last FINISHED_S, the last to finish first. With both groups shown, each
+// opens with a label row, and finished rows are dimmed (.done). Each row is a grid (panels.css) of state glyph, number
+// and description (depth is leading spaces, which the page collapses), a swimlane from start to last write on one time axis of at
 // most AXIS_S, elapsed m:ss, one tags cell holding every badge (empty with none) and, in the team and all scopes,
 // the owning session. The section carries has-tags when a shown agent has a badge, so the tags track has a width
 // only then, and owners in the team and all scopes for the owner track. Expanded adds type, tokens and time since
@@ -15,6 +15,16 @@ import { h } from "./h.js";
 // started 74 h and 65 h ago pressed every other lane into the axis's last twelfth. A start before the axis draws
 // from its left edge; elapsed stays the agent's whole time.
 const AXIS_S = 6 * 3600;
+// A finished agent shows for FINISHED_S after its last write (Bob, 2026-11-16: "I was trying to make the list
+// shorter ... try 3 hours"; the collector sends 6 h, and keeps finished agents for the waits-on-a-finished-child
+// flag). A running agent shows for the collector's whole window, so a silent one keeps its stalled badge.
+const FINISHED_S = 3 * 3600;
+
+// Running, or finished within FINISHED_S (or with no last write to tell by).
+function shows(a, now) {
+  const last = fmt.num(a.last_write);
+  return !a.finished || last === null || now - last <= FINISHED_S;
+}
 
 // An agent's badges as [text, colour words], in row order.
 function badges(a, now) {
@@ -85,6 +95,7 @@ function detail(a, now) {
 
 export function agents(vis, now, cursor, scope, expanded, motion) {
   const pairs = shown(vis, cursor, scope).flatMap((v) => fmt.dicts(v.session.agents).map((a) => [v.session, a]))
+    .filter(([, a]) => shows(a, now))
     .sort(([, a], [, b]) => (fmt.num(a.started) || 0) - (fmt.num(b.started) || 0));
   if (!pairs.length) return "";
   const live = pairs.filter(([, a]) => !a.finished);
