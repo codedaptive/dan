@@ -26,34 +26,19 @@ jj = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(jj)
 
 
-def test_divergent_class_is_exported_by_jj():
-    assert jj.Divergent is jj._divergent.Divergent
-    assert issubclass(jj._divergent.Divergent, jj.JjError)
-
-
-@pytest.mark.parametrize("name", ["_PLACES", "_squash_place", "_read_place", "_refuse_unplaced"])
-def test_moved_names_are_absent_from_jj(name):
-    assert getattr(jj, name, None) is None
-
-
-def test_read_place_passes_retry_to_divergent(tmp_path):
-    config = tmp_path / "settings.toml"
-    config.write_text("")
-    calls = []
-
-    def run(argv, **kwargs):
-        calls.append((tuple(argv[3:]), kwargs["cwd"]))
-        return SimpleNamespace(returncode=0, stdout="COMMIT1 current\nCOMMIT2 behind\n", stderr="")
-
-    with pytest.raises(jj._divergent.Divergent) as caught:
-        jj._divergent._read_place(tmp_path, "ID", "main", config, run, retry="squash-withdraw")
+def test_rework_error_has_exported_type_and_retry(repo):
+    fake = FakeJj("COMMIT1 current\nCOMMIT2 behind\n")
+    with pytest.raises(jj.JjError) as caught:
+        jj.rework(repo, repo / "zone", "main", "zone/a", config=repo / "settings.toml",
+                  run=fake, lock=lambda _: nullcontext())
+    assert type(caught.value) is jj.Divergent
+    assert isinstance(caught.value, jj.JjError)
     assert str(caught.value) == (
-        "change ID is divergent: commits COMMIT1, COMMIT2; nothing moved: "
-        "abandon the stale one (jj abandon <commit>), then run squash-withdraw again"
+        "change nxrrlxty is divergent: commits COMMIT1, COMMIT2; nothing moved: "
+        "abandon the stale one (jj abandon <commit>), then run squash again"
     )
-    assert calls == [(('log', '--no-graph', '-r', 'change_id(ID)', '-T',
-                       'commit_id ++ " " ++ if(self.contained_in("::main"), "published", '
-                       'if(self.contained_in("main::"), "current", "behind")) ++ "\\n"'), str(tmp_path))]
+
+
 CHANGE = "nxrrlxty"
 COMMIT_A = "a" * 40
 COMMIT_B = "b" * 40

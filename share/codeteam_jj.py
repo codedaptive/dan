@@ -60,7 +60,7 @@ _load_spec = importlib.util.spec_from_file_location("codeteam_jj_load_with_host"
                                                     Path(__file__).resolve().with_name("codeteam_jj_load_with_host.py"))
 _load_module = importlib.util.module_from_spec(_load_spec)
 _load_spec.loader.exec_module(_load_module)
-_divergent = _load_module.load_with_host(Path(__file__).resolve().with_name("codeteam_jj_divergent.py"), globals())
+_divergent = _load_module.codeteam_jj_load_with_host(Path(__file__).resolve().with_name("codeteam_jj_divergent.py"), globals())
 Divergent = _divergent.Divergent
 
 
