@@ -3,9 +3,10 @@ only root files, docs, manifests and scripts. Its guard refuses an edit inside a
 folder and names the lane that should own it.").
 
 zone-guard.py asks it, for the orchestrator's session, before each edit, each shell write the
-guard checks (redirects, tee, sed -i, cp, mv, rm, touch, ...) and each path of git rm and git mv
-(git_pathspec.py reads the pathspec). Only the team's trees count: the team root (the manifest's
-worktree_root) and the repo checkout (its `repo`). A folder is refused when a code package
+guard checks (redirects, tee, sed -i, cp, mv, rm, touch, ...), each path git rm, mv, restore and
+checkout write (git_pathspec.py reads the pathspec) and the repository top of git clean, reset
+--hard/--merge/--keep and stash pop/apply. Only the team's trees count: the team root (the
+manifest's worktree_root) and the repo checkout (its `repo`). A folder is refused when a code package
 folder lies inside it (`rm -rf crates`), and a path with glob characters in any part is judged
 by what it matches (`rm -rf crates/*`, `crates/*/src/x.rs`), or as written when it matches
 nothing (a new `crates/cli/src/*.zz` is inside crates/cli). A package is judged against its
@@ -19,7 +20,8 @@ The coordinator's contract for R-41 item 2:
 - IN: any write or removal that would change a file inside a code package folder, including
   removing a folder that contains a package.
 - OUT (accepted limits): the guard's existing fail-open forms (`cd $VAR`, xargs, find -exec and
-  similar), interpreter writes (python -c, perl -e), git aliases, and exclude pathspecs (`:!`,
+  similar), interpreter writes (python -c, perl -e), git aliases, git merge (S-43: it brings
+  reviewed content, and the orc's production merges need it), and exclude pathspecs (`:!`,
   `:^`, `:(exclude)`), which are not writes and are skipped. Also, by construction of the
   search: a WALK_SKIP folder is checked for a marker directly inside it but not walked into, so
   a package deeper inside one is not found from above (an edit inside it is still caught).
