@@ -70,12 +70,12 @@ def test_real_run_sh_selected_check_gets_unselected_setup():
     assert [line for line in lines if re.match(r"^  (PASS|FAIL) ", line)] == [
         "  PASS lane worktree name"
     ]
-    assert "run.sh: CODETEAM_RIT_SELECTOR=lane worktree name: only the cases it names are reported" in lines
+    assert "run.sh: CODETEAM_RIT_SELECTOR=lane worktree name: only the cases it names run" in lines
     assert lines[-1] == "== 1 passed, 0 failed"
 
 
-def test_real_run_sh_reports_only_the_named_check():
-    # code-symbol starts one check name at a word boundary, so only that check's result is reported.
+def test_real_run_sh_runs_only_the_named_check():
+    # This check needs only state set by steps.
     result = _run_with_selector("code-symbol")
 
     assert result.returncode == 0, result.stdout + result.stderr
@@ -83,5 +83,18 @@ def test_real_run_sh_reports_only_the_named_check():
     assert [line for line in lines if re.match(r"^  (PASS|FAIL) ", line)] == [
         "  PASS a code-symbol rg/grep asks CodeGraph first (tests/codegraph-first.sh)"
     ]
-    assert "run.sh: CODETEAM_RIT_SELECTOR=code-symbol: only the cases it names are reported" in lines
+    assert "run.sh: CODETEAM_RIT_SELECTOR=code-symbol: only the cases it names run" in lines
+    assert lines[-1] == "== 1 passed, 0 failed"
+
+
+def test_real_run_sh_deep_selected_check_gets_setup_chain():
+    selector = "R-2: a lane's PUSHED goes to the orchestrator"
+    result = _run_with_selector(selector)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    lines = result.stdout.splitlines()
+    assert [line for line in lines if re.match(r"^  (PASS|FAIL) ", line)] == [
+        "  PASS R-2: a lane's PUSHED goes to the orchestrator"
+    ]
+    assert "run.sh: CODETEAM_RIT_SELECTOR=R-2: a lane's PUSHED goes to the orchestrator: only the cases it names run" in lines
     assert lines[-1] == "== 1 passed, 0 failed"

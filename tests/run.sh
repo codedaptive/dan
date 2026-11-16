@@ -3,7 +3,7 @@
 export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
 CT="$(cd "$(dirname "$0")/.." && pwd)/bin/codeteam"
 T="$(cd "$(dirname "$0")/.." && pwd)/scratchpad/tests"
-# CODETEAM_RIT_SELECTOR reports only the cases it names (all bodies run); naming none ends here, before any setup.
+# CODETEAM_RIT_SELECTOR runs only the cases it names, while every setup step runs; naming none ends here, before any setup.
 source "$(cd "$(dirname "$0")" && pwd)/runtime/cases_start.sh"
 source "$(cd "$(dirname "$0")" && pwd)/runtime/case_picked.sh"
 cases_start "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
@@ -63,8 +63,10 @@ if [ -n "$VAL" ]; then CTI="$CT"; else CTI="/opt/homebrew/bin/python3 $T/ct-tmst
 PASS=0; FAIL=0
 ok()  { PASS=$((PASS+1)); echo "  PASS $1"; }
 bad() { FAIL=$((FAIL+1)); echo "  FAIL $1"; }
-# Every check body runs, so later cases get the state it sets; the selector only chooses which results are reported.
-check() { if eval "$2"; then case_picked "$1" && ok "$1"; else case_picked "$1" && bad "$1"; fi; return 0; }
+# check NAME BODY: a case the selector did not pick is skipped, body and all. step NAME BODY: the body always runs,
+# because a step leaves state later cases need; only a picked step's result is reported. With no selector both report every case.
+check() { case_picked "$1" || return 0; if eval "$2"; then ok "$1"; else bad "$1"; fi; }
+step() { if eval "$2"; then case_picked "$1" && ok "$1"; else case_picked "$1" && bad "$1"; fi; return 0; }
 G() { git -c user.email=t@t -c user.name=t "$@"; }
 
 # --- product repo: github (origin), a bare anchor cloned from it, and the
@@ -141,7 +143,7 @@ EOT
 
 ls_() { ls "$1" | tr '\n' ' '; }
 echo "== layout"
-check "init" "$CTI init moot.toml --all-lanes >/dev/null"
+step "init" "$CTI init moot.toml --all-lanes >/dev/null"
 check "init pins the team's new standing worktrees in CodeGraph (the two tier checkouts and the lanes)" "reg_has $R/integration/mootx01-ee-develop-integration && reg_has $R/exchange/mootx01-ee-integration-exchange && reg_has $R/workcrews/AKit/mootx01-ee-exchange-AKit && reg_has $R/workcrews/BKit/mootx01-ee-exchange-BKit && reg_has $R/workcrews/tooling/mootx01-ee-exchange-tooling && reg_has $R/workcrews/bench/mootx01-ee-exchange-bench"
 check "top level: design, integration, exchange, workcrews, team, the pin, the restart file" "[ \"\$(ls_ $R)\" = 'design exchange integration prodpin restart-orchestrator.command team workcrews ' ]"
 check "design: the develop checkout (its own .claude kept) and the two sessions' records" "[ \"\$(ls_ $R/design)\" = 'Designer-Test Orc-Moot mootx01-ee-develop ' ]"
@@ -153,19 +155,19 @@ check "lane ledger contents" "[ \"\$(ls_ $R/workcrews/AKit/ledger)\" = 'channel.
 if [ "$CODETEAM_TEST_GROUP" != validation ]; then
   check "init's Time Machine calls go to the recorder, not the real tmutil" "grep -Fxq -- 'addexclusion $R/workcrews/AKit/scratchpad' '$T/tmutil-calls' && [ \"\$(wc -l < '$T/tmutil-calls' | tr -d ' ')\" = 9 ]"
 else
-  check "scratchpad excluded from Time Machine" "tmutil isexcluded $R/workcrews/AKit/scratchpad | grep -q Excluded"
+  step "scratchpad excluded from Time Machine" "tmutil isexcluded $R/workcrews/AKit/scratchpad | grep -q Excluded"
 fi
 check "team-links in ~/devlop" "[ -f $T/devlop/team-links/lab--moot.log ]"
 check "Backporter channel in team/" "[ -f $R/team/Backporter.log ]"
 check "agent memory links into the ledger" "[ \"\$(readlink $R/workcrews/AKit/mootx01-ee-exchange-AKit/kits/AKit/.claude/agent-memory)\" = '$R/workcrews/AKit/ledger/memory' ]"
 A() { git -C repos/mootx01-ee.git merge-base --is-ancestor "$1" "$2"; }
-check "branch line: develop -> integration -> exchange -> lane" "A develop integration && A integration exchange && A exchange lane/AKit"
+step "branch line: develop -> integration -> exchange -> lane" "A develop integration && A integration exchange && A exchange lane/AKit"
 check "every checkout is on its tier's branch" "[ \"\$(git -C $R/integration/mootx01-ee-develop-integration branch --show-current)\" = integration ] && [ \"\$(git -C $R/exchange/mootx01-ee-integration-exchange branch --show-current)\" = exchange ]"
 check "no detached checkouts anywhere" "! git -C repos/mootx01-ee.git worktree list --porcelain | grep -q '^detached'"
 check "pin on its own branch, current link" "[ \"\$(git -C $R/prodpin/mootx01-ee-develop-pin branch --show-current)\" = pin/moot ] && [ \"\$(readlink $R/prodpin/current)\" = '$R/prodpin/mootx01-ee-develop-pin' ]"
 check "integration and exchange backed up to origin" "git -C repos/github/mootx01-ee.git rev-parse -q --verify integration >/dev/null && git -C repos/github/mootx01-ee.git rev-parse -q --verify exchange >/dev/null"
 check "session link in a lane folder" "[ \"\$(readlink $R/workcrews/AKit/benchmark-work)\" = '$R/data' ]"
-check "status reports no detached checkouts" "! $CT status moot.toml | grep -q DETACHED"
+step "status reports no detached checkouts" "! $CT status moot.toml | grep -q DETACHED"
 echo "== launch and roles"
 $CT launch moot.toml all --dry-run > launch.out
 check "Backporter is not launched" "! grep -q Backporter launch.out"
@@ -195,7 +197,7 @@ check "READY deciders named" "grep -q 'Orc-Moot, Nagatha, Kong all post READY' $
 check "PATH puts Homebrew first in sessions" "grep -q 'export PATH=\"/opt/homebrew/bin' $R/team/launch/AKit.sh"
 check "assistants get the say command and [codeteam] delivery, no watcher" "grep -q 'say .*moot.toml Kong Kong <TYPE> <TO>' $R/team/roles/Kong.md && grep -q 'say .*moot.toml Backporter Backporter <TYPE> <TO>' $R/team/roles/Backporter.md && grep -q 'begin with .\[codeteam\]., delivered when your turn ends' $R/team/roles/Kong.md && grep -q 'begin with .\[codeteam\]., delivered when your turn ends' $R/team/roles/Backporter.md && grep -q 'Run no watcher' $R/team/roles/Kong.md && grep -q 'Run no watcher' $R/team/roles/Backporter.md"
 check "Backporter ships develop" "grep -q 'You push .develop. to GitHub' $R/team/roles/Backporter.md"
-check "roles re-renders a removed role file" "rm $R/team/roles/Kong.md && $CT roles moot.toml >/dev/null && [ -f $R/team/roles/Kong.md ]"
+step "roles re-renders a removed role file" "rm $R/team/roles/Kong.md && $CT roles moot.toml >/dev/null && [ -f $R/team/roles/Kong.md ]"
 # --- claude relink (S-11): a render re-runs provision_claude for every session dir, quietly. The team's claude home gets its
 #     skills after the session dirs were provisioned without them; a second render changes nothing and says nothing about links.
 RLT="$R/integration/mootx01-ee-develop-integration $R/exchange/mootx01-ee-integration-exchange"
@@ -239,7 +241,7 @@ name = "Homer2"
 home = "$T/homer2"
 EOT
 } > relink.toml
-check "relink: roles renders with five own-home assistants (exit 0)" "$CT roles relink.toml > $T/relink3.out 2>&1"
+step "relink: roles renders with five own-home assistants (exit 0)" "$CT roles relink.toml > $T/relink3.out 2>&1"
 check "relink: Homer, an own-home assistant, gets .claude/skills and agent-memory in its ledger" "[ \"\$(readlink $T/homer/.claude/skills)\" = '$R/team/claude/skills' ] && [ \"\$(readlink $T/homer/.claude/agent-memory)\" = '$R/design/Homer/ledger/memory' ]"
 check "relink: Porter's own .claude (a real agents folder, no .gitignore) is left alone" "[ -d $T/porter/.claude/agents ] && [ ! -L $T/porter/.claude/agents ] && [ ! -e $T/porter/.claude/skills ] && [ ! -L $T/porter/.claude/skills ] && [ ! -e $T/porter/.claude/.gitignore ]"
 check "relink: Ghost's home does not exist, so it is skipped and not created" "[ ! -e $T/ghost ] && [ ! -L $T/ghost ] && [ ! -e $R/design/Ghost ]"
@@ -260,7 +262,7 @@ tier = "design"
 job = "Judge model: distinguish calibrated verdicts"
 EOT
 } > mc.toml
-check "model-coordinator: roles renders the manifest" "$CT roles mc.toml >/dev/null"
+step "model-coordinator: roles renders the manifest" "$CT roles mc.toml >/dev/null"
 check "model-coordinator: plain render has no unreplaced placeholders" "[ -f $R/team/roles/Coord-Judge.md ] && ! grep -qF '{{' $R/team/roles/Coord-Judge.md"
 check "model-coordinator: the ledger is the Medium-term records folder" "grep -qF 'Your ledger is the folder labeled \"Medium-term records\" in \"Your folders\"' $R/team/roles/Coord-Judge.md && grep -qF '| Medium-term records: ' $R/team/roles/Coord-Judge.md"
 check "model-coordinator: keeps status.md and plan.md in its ledger" "grep -qF 'Keep \`status.md\` (what is decided, what is running, what is next, what waits on Bob) and \`plan.md\` in that folder.' $R/team/roles/Coord-Judge.md"
@@ -274,12 +276,12 @@ check "model-coordinator: settles what the documents answer before asking" "grep
 check "model-coordinator: requests to the orchestrator are complete" "grep -qF 'Requests to Orc-Moot are complete: what, inputs, done when' $R/team/roles/Coord-Judge.md"
 check "model-coordinator: the designer sets the order when two models want one host" "grep -qF 'When two models want the same host, Designer-Test sets the order.' $R/team/roles/Coord-Judge.md"
 rm -f $R/team/roles/Coord-Judge.md
-check "model-coordinator: v5 render succeeds" "python3 -c \"import importlib.machinery as m, importlib.util as u; l=m.SourceFileLoader('ct','$CT'); s=u.spec_from_loader('ct',l); ct=u.module_from_spec(s); l.exec_module(ct); t=ct.Team('$T/mc.toml'); t.m['land']={'enabled': True}; ct.render_roles(t, ct.load_team(t))\" >/dev/null"
+step "model-coordinator: v5 render succeeds" "python3 -c \"import importlib.machinery as m, importlib.util as u; l=m.SourceFileLoader('ct','$CT'); s=u.spec_from_loader('ct',l); ct=u.module_from_spec(s); l.exec_module(ct); t=ct.Team('$T/mc.toml'); t.m['land']={'enabled': True}; ct.render_roles(t, ct.load_team(t))\" >/dev/null"
 check "model-coordinator: v5 render has no unreplaced placeholders" "[ -f $R/team/roles/Coord-Judge.md ] && ! grep -qF '{{' $R/team/roles/Coord-Judge.md"
 check "model-coordinator: v5 render uses the model-coordinator template" "grep -qxF '# codeteam model coordinator: Coord-Judge' $R/team/roles/Coord-Judge.md"
 rm -rf $R/design/Coord-Judge $R/team/roles/Coord-Judge.md $T/mc.toml
 $CT roles moot.toml >/dev/null
-check "branch-audit lists branches outside the rule and does not delete them" "n=\$(git -C repos/mootx01-ee.git for-each-ref refs/heads | wc -l); $CT branch-audit moot.toml >/dev/null 2>&1; rc=\$?; [ \$rc -le 1 ] && [ \"\$n\" = \"\$(git -C repos/mootx01-ee.git for-each-ref refs/heads | wc -l)\" ]"
+step "branch-audit lists branches outside the rule and does not delete them" "n=\$(git -C repos/mootx01-ee.git for-each-ref refs/heads | wc -l); $CT branch-audit moot.toml >/dev/null 2>&1; rc=\$?; [ \$rc -le 1 ] && [ \"\$n\" = \"\$(git -C repos/mootx01-ee.git for-each-ref refs/heads | wc -l)\" ]"
 
 # --- landed branches go, here and on GitHub; unlanded work and other kinds stay (Bob's rule, 2026-10-23)
 B=repos/mootx01-ee.git
@@ -300,10 +302,10 @@ git -C $B push -q origin worktree-agent-t1 worktree-agent-t2 hand/made 2>/dev/nu
 # a team on v2 has its branch sweep in its loop's hourly backup, where git reaches GitHub; cron's does not (D452)
 H=$(python3 -c "import importlib.machinery as m, importlib.util as u; l=m.SourceFileLoader('ct','$CT'); s=u.spec_from_loader('ct',l); ct=u.module_from_spec(s); l.exec_module(ct); print(ct.Team('moot.toml').home)")
 mkdir -p "$H/v2" && touch "$H/v2/up"
-check "a v2 team's cron sweep leaves its branches to the loop's backup" "out=\$($CT sweep moot.toml --dry-run 2>&1) && ! echo \"\$out\" | grep -q 'would delete landed branch'"
+step "a v2 team's cron sweep leaves its branches to the loop's backup" "out=\$($CT sweep moot.toml --dry-run 2>&1) && ! echo \"\$out\" | grep -q 'would delete landed branch'"
 rm -f "$H/v2/up"; rmdir "$H/v2" 2>/dev/null
-check "a v1 team's cron sweep still sweeps its branches" "$CT sweep moot.toml --dry-run 2>&1 | grep -q 'would delete landed branch worktree-agent-t1'"
-check "sweep-branches --dry-run deletes nothing" "$CT sweep-branches moot.toml --dry-run | grep -q '3 landed branches would be deleted' && git -C $B rev-parse -q --verify worktree-agent-t1 >/dev/null"
+step "a v1 team's cron sweep still sweeps its branches" "$CT sweep moot.toml --dry-run 2>&1 | grep -q 'would delete landed branch worktree-agent-t1'"
+step "sweep-branches --dry-run deletes nothing" "$CT sweep-branches moot.toml --dry-run | grep -q '3 landed branches would be deleted' && git -C $B rev-parse -q --verify worktree-agent-t1 >/dev/null"
 $CT sweep-branches moot.toml >/dev/null 2>&1
 git -C $B update-ref refs/heads/lane/AKit $L0
 check "a landed request branch goes here and on GitHub" "! git -C $B rev-parse -q --verify worktree-agent-t1 >/dev/null && ! git -C repos/github/mootx01-ee.git rev-parse -q --verify worktree-agent-t1 >/dev/null"
@@ -318,11 +320,11 @@ git -C $B branch -D -q worktree-agent-t2 hand/made unit/AKit/f8; git -C $B push 
 AW=$R/workcrews/AKit/mootx01-ee-exchange-AKit
 git -C $AW worktree add -q -b worktree-agent-acc1 $AW/.claude/worktrees/agent-acc1 HEAD 2>/dev/null
 echo lead > $AW/.claude/worktrees/agent-acc1/acc1.txt; git -C $AW/.claude/worktrees/agent-acc1 add acc1.txt; G -C $AW/.claude/worktrees/agent-acc1 commit -q -m 'lead work'
-check "remove-worktree refuses work not on the lane" "! $CT remove-worktree moot.toml AKit worktree-agent-acc1 >/dev/null 2>&1 && git -C $B rev-parse -q --verify worktree-agent-acc1 >/dev/null"
-check "accept squashes and commits with Request and Worktree trailers" "$CT accept moot.toml AKit worktree-agent-acc1 -f acc-one -m 'acc one' | grep -q 'accepted worktree-agent-acc1' && git -C $AW log -1 --format=%B | grep -q '^Request: acc-one' && git -C $AW log -1 --format=%B | grep -q '^Worktree: agent-acc1' && [ -f $AW/acc1.txt ]"
-check "accept twice: nothing to accept" "! $CT accept moot.toml AKit worktree-agent-acc1 -f acc-one -m again >/dev/null 2>&1"
-check "remove-worktree removes a landed worktree and its branch" "$CT remove-worktree moot.toml AKit worktree-agent-acc1 >/dev/null && [ ! -d $AW/.claude/worktrees/agent-acc1 ] && ! git -C $B rev-parse -q --verify worktree-agent-acc1 >/dev/null"
-check "remove-worktree touches only worktree-* branches" "! $CT remove-worktree moot.toml AKit lane/AKit >/dev/null 2>&1"
+step "remove-worktree refuses work not on the lane" "! $CT remove-worktree moot.toml AKit worktree-agent-acc1 >/dev/null 2>&1 && git -C $B rev-parse -q --verify worktree-agent-acc1 >/dev/null"
+step "accept squashes and commits with Request and Worktree trailers" "$CT accept moot.toml AKit worktree-agent-acc1 -f acc-one -m 'acc one' | grep -q 'accepted worktree-agent-acc1' && git -C $AW log -1 --format=%B | grep -q '^Request: acc-one' && git -C $AW log -1 --format=%B | grep -q '^Worktree: agent-acc1' && [ -f $AW/acc1.txt ]"
+step "accept twice: nothing to accept" "! $CT accept moot.toml AKit worktree-agent-acc1 -f acc-one -m again >/dev/null 2>&1"
+step "remove-worktree removes a landed worktree and its branch" "$CT remove-worktree moot.toml AKit worktree-agent-acc1 >/dev/null && [ ! -d $AW/.claude/worktrees/agent-acc1 ] && ! git -C $B rev-parse -q --verify worktree-agent-acc1 >/dev/null"
+step "remove-worktree touches only worktree-* branches" "! $CT remove-worktree moot.toml AKit lane/AKit >/dev/null 2>&1"
 git -C $AW reset -q --hard $L0 2>/dev/null; git -C $B update-ref refs/heads/lane/AKit $L0
 
 # --- a session whose last turn ended on an API error is found (and a later prompt clears it)
@@ -332,19 +334,19 @@ cat > $T/apierr.jsonl <<'EOJ'
 {"type":"system","subtype":"turn_duration","timestamp":"2026-10-24T13:24:13Z"}
 EOJ
 APIF="import importlib.machinery as m, importlib.util as u; l=m.SourceFileLoader('ct','$CT'); s=u.spec_from_loader('ct',l); ct=u.module_from_spec(s); l.exec_module(ct)"
-check "an API-error stall is found" "python3 -c \"$APIF; r=ct.api_error_stall('$T/apierr.jsonl'); assert r and r[0]=='rate_limit'\""
+step "an API-error stall is found" "python3 -c \"$APIF; r=ct.api_error_stall('$T/apierr.jsonl'); assert r and r[0]=='rate_limit'\""
 echo '{"type":"user","message":{"content":"resume"},"timestamp":"2026-10-24T13:40:00Z"}' >> $T/apierr.jsonl
-check "a later prompt clears the stall" "python3 -c \"$APIF; assert ct.api_error_stall('$T/apierr.jsonl') is None\""
+step "a later prompt clears the stall" "python3 -c \"$APIF; assert ct.api_error_stall('$T/apierr.jsonl') is None\""
 # R-7: git's PATH gets /opt/homebrew/bin ahead of /usr/local/bin, and neither directory is added twice. This Mac
 # has no /usr/local/bin, so gitpath() stubs Path to say every directory exists and sets PATH to its argument. Each exact
 # result also has each directory once, and Homebrew ahead of /usr/local/bin unless the caller put /usr/local/bin first.
 gitpath() { python3 -c "$APIF; import os, sys; ct.Path=lambda d: type('P',(),{'is_dir':lambda s:True})(); os.environ['PATH']=sys.argv[1]; print(ct._git_env()['PATH'])" "$1"; }
-check "git's PATH, neither directory on it: Homebrew, then /usr/local/bin, go first as one block (R-7)" "[ \"\$(gitpath /usr/bin:/bin)\" = '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin' ]"
-check "git's PATH, Homebrew already on it: /usr/local/bin goes right after it and Homebrew stays where it is" "[ \"\$(gitpath /usr/bin:/opt/homebrew/bin:/bin)\" = '/usr/bin:/opt/homebrew/bin:/usr/local/bin:/bin' ]"
-check "git's PATH, /usr/local/bin already on it: Homebrew goes ahead of it and /usr/local/bin does not move" "[ \"\$(gitpath /usr/local/bin:/usr/bin)\" = '/opt/homebrew/bin:/usr/local/bin:/usr/bin' ]"
-check "git's PATH, both on it in Homebrew-first order: unchanged" "[ \"\$(gitpath /opt/homebrew/bin:/usr/local/bin:/usr/bin)\" = '/opt/homebrew/bin:/usr/local/bin:/usr/bin' ]"
-check "git's PATH, both on it in /usr/local/bin-first order: unchanged, a directory already on PATH never moves" "[ \"\$(gitpath /usr/local/bin:/opt/homebrew/bin:/usr/bin)\" = '/usr/local/bin:/opt/homebrew/bin:/usr/bin' ]"
-check "git's PATH on the real disk: Homebrew first, and /usr/local/bin after it if it exists" "python3 -c \"$APIF; import os; os.environ['PATH']='/usr/bin:/bin'; want='/opt/homebrew/bin:/usr/local/bin:' if os.path.isdir('/usr/local/bin') else '/opt/homebrew/bin:'; assert ct._git_env()['PATH'].startswith(want)\""
+step "git's PATH, neither directory on it: Homebrew, then /usr/local/bin, go first as one block (R-7)" "[ \"\$(gitpath /usr/bin:/bin)\" = '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin' ]"
+step "git's PATH, Homebrew already on it: /usr/local/bin goes right after it and Homebrew stays where it is" "[ \"\$(gitpath /usr/bin:/opt/homebrew/bin:/bin)\" = '/usr/bin:/opt/homebrew/bin:/usr/local/bin:/bin' ]"
+step "git's PATH, /usr/local/bin already on it: Homebrew goes ahead of it and /usr/local/bin does not move" "[ \"\$(gitpath /usr/local/bin:/usr/bin)\" = '/opt/homebrew/bin:/usr/local/bin:/usr/bin' ]"
+step "git's PATH, both on it in Homebrew-first order: unchanged" "[ \"\$(gitpath /opt/homebrew/bin:/usr/local/bin:/usr/bin)\" = '/opt/homebrew/bin:/usr/local/bin:/usr/bin' ]"
+step "git's PATH, both on it in /usr/local/bin-first order: unchanged, a directory already on PATH never moves" "[ \"\$(gitpath /usr/local/bin:/opt/homebrew/bin:/usr/bin)\" = '/usr/local/bin:/opt/homebrew/bin:/usr/bin' ]"
+step "git's PATH on the real disk: Homebrew first, and /usr/local/bin after it if it exists" "python3 -c \"$APIF; import os; os.environ['PATH']='/usr/bin:/bin'; want='/opt/homebrew/bin:/usr/local/bin:' if os.path.isdir('/usr/local/bin') else '/opt/homebrew/bin:'; assert ct._git_env()['PATH'].startswith(want)\""
 
 # --- lane cap: at the cap, the done lane quiet longest makes room; first come, first served
 cp $R/team/registry.json reg.save 2>/dev/null || echo '{}' > reg.save
@@ -376,7 +378,7 @@ mkdir -p $PLD/orders
 echo '# fresh-req' > $PLD/orders/fresh-req.md
 echo '# old-req' > $PLD/orders/old-req.md
 touch -t $(date -v-2d +%Y%m%d%H%M) $PLD/orders/old-req.md
-check "patrol: a past-queued row with no worktree and a fresh order is active, not parked" "python3 -c \"$APIF; import time; t=ct.Team('$T/moot.toml'); team=ct.load_team(t); rows,active,dead,parked,queued=ct.lane_work(t,'AKit',team['lanes']['AKit'],time.time()); assert active==['fresh-req'] and dead==[] and parked==2, 'active=%r dead=%r parked=%r queued=%r rows=%r' % (active,dead,parked,queued,rows)\""
+step "patrol: a past-queued row with no worktree and a fresh order is active, not parked" "python3 -c \"$APIF; import time; t=ct.Team('$T/moot.toml'); team=ct.load_team(t); rows,active,dead,parked,queued=ct.lane_work(t,'AKit',team['lanes']['AKit'],time.time()); assert active==['fresh-req'] and dead==[] and parked==2, 'active=%r dead=%r parked=%r queued=%r rows=%r' % (active,dead,parked,queued,rows)\""
 PO=$($CT patrol moot.toml --dry-run)
 check "patrol: only rows whose order is a day old, or missing, are flagged parked" "echo \"\$PO\" | grep -qF 'AKit: 2 ledger row(s) past queued'"
 check "patrol: on a team that does not land, the parked flag names the await form (D482)" "echo \"\$PO\" | grep -qF 'await its feature and stage it \"waiting <feature>\"'"
@@ -392,13 +394,13 @@ AWF=$PLD/awaits.txt
 [ -e $AWF ] && cp $AWF $T/awaits.save
 LW="python3 -c \"$APIF; import time; t=ct.Team('$T/moot.toml'); team=ct.load_team(t); rows,active,dead,parked,queued=ct.lane_work(t,'AKit',team['lanes']['AKit'],time.time())"
 echo f9 > $AWF
-check "patrol: a row waiting on an awaited feature is not active, dead or parked" "$LW; assert active==[] and dead==[] and parked==0 and queued==[], 'active=%r dead=%r parked=%r queued=%r rows=%r' % (active,dead,parked,queued,rows)\""
+step "patrol: a row waiting on an awaited feature is not active, dead or parked" "$LW; assert active==[] and dead==[] and parked==0 and queued==[], 'active=%r dead=%r parked=%r queued=%r rows=%r' % (active,dead,parked,queued,rows)\""
 PW=$($CT patrol moot.toml --dry-run)
 check "patrol: a row waiting on an awaited feature is never a DEAD LEAD" "! echo \"\$PW\" | grep -qF 'DEAD LEAD on wait-req'"
 echo f8 > $AWF
-check "patrol: an await on another feature leaves the row dead" "$LW; assert dead==['wait-req'], 'active=%r dead=%r parked=%r queued=%r' % (active,dead,parked,queued)\""
+step "patrol: an await on another feature leaves the row dead" "$LW; assert dead==['wait-req'], 'active=%r dead=%r parked=%r queued=%r' % (active,dead,parked,queued)\""
 : > $AWF
-check "patrol: an await cleared by push-up leaves the row dead" "$LW; assert dead==['wait-req'], 'active=%r dead=%r parked=%r queued=%r' % (active,dead,parked,queued)\""
+step "patrol: an await cleared by push-up leaves the row dead" "$LW; assert dead==['wait-req'], 'active=%r dead=%r parked=%r queued=%r' % (active,dead,parked,queued)\""
 rm -f $PLW/.ledger.md $R/workcrews/AKit/requests/agent-wtest/.git $AWF
 rmdir $R/workcrews/AKit/requests/agent-wtest
 [ -e $T/awaits.save ] && mv $T/awaits.save $AWF
@@ -408,18 +410,18 @@ cat > $R/workcrews/AKit/.ledger.md <<'EOL'
 v5-req · lead · agent-v5x
 EOL
 echo 'v1-req · lead · -' > $PLW/.ledger.md
-check "patrol ledger: v5 lane_work reads the zone folder" "python3 -c \"$APIF; import time; t=ct.Team('$T/moot.toml'); t.m['land']={'enabled': True}; team=ct.load_team(t); rows,*_=ct.lane_work(t,'AKit',team['lanes']['AKit'],time.time()); assert ['v5-req','lead','agent-v5x'] in rows, rows\""
-check "patrol ledger: v5 feature lookup reads the zone folder" "python3 -c \"$APIF; t=ct.Team('$T/moot.toml'); t.m['land']={'enabled': True}; team=ct.load_team(t); rows=ct._ledger_rows_for(t,team,'v5-req'); assert ('AKit',['agent-v5x']) in rows, rows\""
-check "patrol ledger: helper selects v5 zone and v1 worktree" "python3 -c \"$APIF; t=ct.Team('$T/moot.toml'); rec=ct.load_team(t)['lanes']['AKit']; t.m['land']={'enabled': True}; assert ct.lane_ledger_dir(t,'AKit',rec)==t.lane_dir('AKit'); t.m['land']={'enabled': False}; assert ct.lane_ledger_dir(t,'AKit',rec)==ct.lane_wt(t,'AKit',rec)\""
-check "patrol ledger: v1 lane_work reads only the worktree" "python3 -c \"$APIF; import time; t=ct.Team('$T/moot.toml'); t.m['land']={'enabled': False}; team=ct.load_team(t); rows,*_=ct.lane_work(t,'AKit',team['lanes']['AKit'],time.time()); assert rows==[['v1-req','lead','-']], rows\""
-check "patrol ledger: v5 lane with a ref uses its worktree" "python3 -c \"$APIF; t=ct.Team('$T/moot.toml'); t.m['land']={'enabled': True}; team=ct.load_team(t); rec=dict(team['lanes']['AKit']); rec['ref']='x'; assert ct.lane_ledger_dir(t,'AKit',rec)==ct.lane_wt(t,'AKit',rec)\""
+step "patrol ledger: v5 lane_work reads the zone folder" "python3 -c \"$APIF; import time; t=ct.Team('$T/moot.toml'); t.m['land']={'enabled': True}; team=ct.load_team(t); rows,*_=ct.lane_work(t,'AKit',team['lanes']['AKit'],time.time()); assert ['v5-req','lead','agent-v5x'] in rows, rows\""
+step "patrol ledger: v5 feature lookup reads the zone folder" "python3 -c \"$APIF; t=ct.Team('$T/moot.toml'); t.m['land']={'enabled': True}; team=ct.load_team(t); rows=ct._ledger_rows_for(t,team,'v5-req'); assert ('AKit',['agent-v5x']) in rows, rows\""
+step "patrol ledger: helper selects v5 zone and v1 worktree" "python3 -c \"$APIF; t=ct.Team('$T/moot.toml'); rec=ct.load_team(t)['lanes']['AKit']; t.m['land']={'enabled': True}; assert ct.lane_ledger_dir(t,'AKit',rec)==t.lane_dir('AKit'); t.m['land']={'enabled': False}; assert ct.lane_ledger_dir(t,'AKit',rec)==ct.lane_wt(t,'AKit',rec)\""
+step "patrol ledger: v1 lane_work reads only the worktree" "python3 -c \"$APIF; import time; t=ct.Team('$T/moot.toml'); t.m['land']={'enabled': False}; team=ct.load_team(t); rows,*_=ct.lane_work(t,'AKit',team['lanes']['AKit'],time.time()); assert rows==[['v1-req','lead','-']], rows\""
+step "patrol ledger: v5 lane with a ref uses its worktree" "python3 -c \"$APIF; t=ct.Team('$T/moot.toml'); t.m['land']={'enabled': True}; team=ct.load_team(t); rec=dict(team['lanes']['AKit']); rec['ref']='x'; assert ct.lane_ledger_dir(t,'AKit',rec)==ct.lane_wt(t,'AKit',rec)\""
 printf 'v5-closed · agent-v5c · done\njunk\n' > $R/workcrews/AKit/.ledger-closed
 printf 'v1-junk\n' > $PLW/.ledger-closed
-check "patrol ledger: v5 feature lookup reads closed rows in the zone folder" "python3 -c \"$APIF; t=ct.Team('$T/moot.toml'); t.m['land']={'enabled': True}; team=ct.load_team(t); rows=ct._ledger_rows_for(t,team,'v5-closed'); assert ('AKit',['agent-v5c']) in rows, rows\""
-check "patrol ledger: v5 closed sweep rewrites the zone ledger and leaves the v1 ledger untouched" "python3 -c \"$APIF; t=ct.Team('$T/moot.toml'); t.m['land']={'enabled': True}; team=ct.load_team(t); ct.sweep_closed_requests(t,team,False,'AKit',[(t.exchange,t.exchange),(t.integration,t.integration),(t.base,t.base)]); assert (t.lane_dir('AKit')/'.ledger-closed').read_text()=='v5-closed · agent-v5c · done\\n'; assert (ct.lane_wt(t,'AKit',team['lanes']['AKit'])/'.ledger-closed').read_text()=='v1-junk\\n'\""
+step "patrol ledger: v5 feature lookup reads closed rows in the zone folder" "python3 -c \"$APIF; t=ct.Team('$T/moot.toml'); t.m['land']={'enabled': True}; team=ct.load_team(t); rows=ct._ledger_rows_for(t,team,'v5-closed'); assert ('AKit',['agent-v5c']) in rows, rows\""
+step "patrol ledger: v5 closed sweep rewrites the zone ledger and leaves the v1 ledger untouched" "python3 -c \"$APIF; t=ct.Team('$T/moot.toml'); t.m['land']={'enabled': True}; team=ct.load_team(t); ct.sweep_closed_requests(t,team,False,'AKit',[(t.exchange,t.exchange),(t.integration,t.integration),(t.base,t.base)]); assert (t.lane_dir('AKit')/'.ledger-closed').read_text()=='v5-closed · agent-v5c · done\\n'; assert (ct.lane_wt(t,'AKit',team['lanes']['AKit'])/'.ledger-closed').read_text()=='v1-junk\\n'\""
 echo 'v5-sweep · lead · agent-v5s' >> $R/workcrews/AKit/.ledger.md
 git -C $PLW worktree add -q -b worktree-agent-v5s $PLW/.claude/worktrees/agent-v5s HEAD
-check "patrol ledger: v5 sweep reports a zone-ledger worktree to its lane" "python3 -c \"$APIF; import contextlib,io,types; t=ct.Team('$T/moot.toml'); t.m['land']={'enabled': True}; out=io.StringIO(); exec('with contextlib.redirect_stdout(out):\\n ct.cmd_sweep(t,types.SimpleNamespace(dry_run=True))'); assert 'AKit: would report agent-v5s' in out.getvalue(), out.getvalue()\""
+step "patrol ledger: v5 sweep reports a zone-ledger worktree to its lane" "python3 -c \"$APIF; import contextlib,io,types; t=ct.Team('$T/moot.toml'); t.m['land']={'enabled': True}; out=io.StringIO(); exec('with contextlib.redirect_stdout(out):\\n ct.cmd_sweep(t,types.SimpleNamespace(dry_run=True))'); assert 'AKit: would report agent-v5s' in out.getvalue(), out.getvalue()\""
 git -C $PLW worktree remove -f $PLW/.claude/worktrees/agent-v5s
 git -C $PLW branch -D worktree-agent-v5s
 rm -f $R/workcrews/AKit/.ledger.md $PLW/.ledger.md $R/workcrews/AKit/.ledger-closed $PLW/.ledger-closed
@@ -585,34 +587,34 @@ check "unit makes a feature worktree off the lane" "[ \"$UA\" = '$R/workcrews/AK
 UB=$($CT unit moot.toml BKit f2 2>/dev/null)
 ( cd $UA && echo a2 >> kits/AKit/a && G commit -qam "A work" )
 ( cd $UB && echo b2 >> kits/BKit/b && G commit -qam "B work" )
-check "squash worker -> lane names the feature" "$CT squash moot.toml AKit f1 -m 'AKit f1' >/dev/null && git -C repos/mootx01-ee.git log -1 --format=%B lane/AKit | grep -q 'Feature: f1'"
-check "push-up needs a feature" "! $CTF push-up moot.toml AKit -m x >/dev/null 2>&1"
+step "squash worker -> lane names the feature" "$CT squash moot.toml AKit f1 -m 'AKit f1' >/dev/null && git -C repos/mootx01-ee.git log -1 --format=%B lane/AKit | grep -q 'Feature: f1'"
+step "push-up needs a feature" "! $CTF push-up moot.toml AKit -m x >/dev/null 2>&1"
 FN=$(facts_mark)
-check "push-up lane -> exchange" "$CTF push-up moot.toml AKit -f f1 -m 'AKit f1' >/dev/null && git -C repos/mootx01-ee.git log -1 --format=%B exchange | grep -q 'Feature: f1'"
+step "push-up lane -> exchange" "$CTF push-up moot.toml AKit -f f1 -m 'AKit f1' >/dev/null && git -C repos/mootx01-ee.git log -1 --format=%B exchange | grep -q 'Feature: f1'"
 check "push-up hands lane_walls the lane's facts: its zone and owns from team.json, team.json, the tool folder and the absolute manifest" "[ \"\$(facts_since $FN)\" = '{\"lane\": \"AKit\", \"zone\": \"kits/AKit\", \"owns\": [], \"team_json\": \"$R/team/team.json\", \"codeteam_home\": \"$FZ\", \"manifest\": \"$T/moot.toml\"}' ]"
 check "Kong's checkout moved with the push" "[ \"\$(git -C $R/exchange/mootx01-ee-integration-exchange rev-parse HEAD)\" = \"\$(git -C repos/mootx01-ee.git rev-parse exchange)\" ]"
 check "Kong asked to review" "grep -q 'REQUEST Kong' $R/exchange/Kong/ledger/channel.log"
 check "push announced on General" "grep -q 'AKit pushed feature f1' $R/team/general.log"
 check "lane and exchange backed up" "[ \"\$(git -C repos/github/mootx01-ee.git rev-parse exchange)\" = \"\$(git -C repos/mootx01-ee.git rev-parse exchange)\" ] && git -C repos/github/mootx01-ee.git rev-parse -q --verify lane/AKit >/dev/null"
-check "squash onto BKit" "$CT squash moot.toml BKit f2 -m 'BKit f2' >/dev/null"
-check "stale push-up refused" "! $CTF push-up moot.toml BKit -f f2 -m x >/dev/null 2>&1"
-check "waiting lane pulls down then pushes" "$CT pull-down moot.toml BKit >/dev/null && $CT pull-down moot.toml BKit -f f2 >/dev/null && $CTF push-up moot.toml BKit -f f2 -m 'BKit f2' >/dev/null"
-check "integrate refused without READY" "! $CT integrate moot.toml -m 'f1 f2' f1 f2 >/dev/null 2>&1"
-check "READY only from the deciders" "! $CT ready moot.toml Perkins integrate f1 f2 >/dev/null 2>&1"
+step "squash onto BKit" "$CT squash moot.toml BKit f2 -m 'BKit f2' >/dev/null"
+step "stale push-up refused" "! $CTF push-up moot.toml BKit -f f2 -m x >/dev/null 2>&1"
+step "waiting lane pulls down then pushes" "$CT pull-down moot.toml BKit >/dev/null && $CT pull-down moot.toml BKit -f f2 >/dev/null && $CTF push-up moot.toml BKit -f f2 -m 'BKit f2' >/dev/null"
+step "integrate refused without READY" "! $CT integrate moot.toml -m 'f1 f2' f1 f2 >/dev/null 2>&1"
+step "READY only from the deciders" "! $CT ready moot.toml Perkins integrate f1 f2 >/dev/null 2>&1"
 for w in orc Nagatha; do $CT ready moot.toml $w integrate f1 f2 >/dev/null; done
-check "integrate refused with two of three READY" "! $CT integrate moot.toml -m 'f1 f2' f1 f2 >/dev/null 2>&1"
+step "integrate refused with two of three READY" "! $CT integrate moot.toml -m 'f1 f2' f1 f2 >/dev/null 2>&1"
 $CT ready moot.toml Kong integrate f2 f1 >/dev/null
-check "integrate squashes the set onto integration" "$CT integrate moot.toml -m 'Set one' f1 f2 >/dev/null && [ \"\$(git -C repos/mootx01-ee.git rev-list --count develop..integration)\" = 1 ] && git -C repos/mootx01-ee.git log -1 --format=%B integration | grep -q 'Features: f1, f2'"
-check "exchange still descends from integration" "A integration exchange"
+step "integrate squashes the set onto integration" "$CT integrate moot.toml -m 'Set one' f1 f2 >/dev/null && [ \"\$(git -C repos/mootx01-ee.git rev-list --count develop..integration)\" = 1 ] && git -C repos/mootx01-ee.git log -1 --format=%B integration | grep -q 'Features: f1, f2'"
+step "exchange still descends from integration" "A integration exchange"
 check "integration backed up" "[ \"\$(git -C repos/github/mootx01-ee.git rev-parse integration)\" = \"\$(git -C repos/mootx01-ee.git rev-parse integration)\" ]"
 # push-up already retired the landed unit worktree (accepted on exchange); retire itself still needs approval.
-check "retire refused before approval" "! $CT retire moot.toml AKit f1 >/dev/null 2>&1"
-check "approve marks the feature approved" "$CT approve moot.toml f1 >/dev/null && python3 -c \"import json,sys;sys.exit(0 if json.load(open('$R/team/team.json'))['features']['f1'].get('approved') else 1)\""
-check "retire removes the feature worktree and branch" "$CT retire moot.toml AKit f1 >/dev/null && [ ! -d $UA ] && [ -z \"\$(git -C repos/mootx01-ee.git branch --list unit/AKit/f1)\" ]"
-check "promote refused without READY" "! $CT promote moot.toml -m 'Ship' >/dev/null 2>&1"
+step "retire refused before approval" "! $CT retire moot.toml AKit f1 >/dev/null 2>&1"
+step "approve marks the feature approved" "$CT approve moot.toml f1 >/dev/null && python3 -c \"import json,sys;sys.exit(0 if json.load(open('$R/team/team.json'))['features']['f1'].get('approved') else 1)\""
+step "retire removes the feature worktree and branch" "$CT retire moot.toml AKit f1 >/dev/null && [ ! -d $UA ] && [ -z \"\$(git -C repos/mootx01-ee.git branch --list unit/AKit/f1)\" ]"
+step "promote refused without READY" "! $CT promote moot.toml -m 'Ship' >/dev/null 2>&1"
 for w in orc Nagatha Kong; do $CT ready moot.toml $w promote f1 f2 >/dev/null; done
-check "promote squashes integration onto develop in its checkout" "$CT promote moot.toml -m 'Ship' >/dev/null && [ \"\$(git -C $D log -1 --format=%s)\" = Ship ] && [ -z \"\$(git -C $D status --porcelain --untracked-files=no)\" ]"
-check "the line is intact after promote" "A develop integration && A integration exchange"
+step "promote squashes integration onto develop in its checkout" "$CT promote moot.toml -m 'Ship' >/dev/null && [ \"\$(git -C $D log -1 --format=%s)\" = Ship ] && [ -z \"\$(git -C $D status --porcelain --untracked-files=no)\" ]"
+step "the line is intact after promote" "A develop integration && A integration exchange"
 check "promote leaves develop for the Backporter to push" "[ \"\$(git -C repos/github/mootx01-ee.git rev-parse develop)\" = '$GH0' ]"
 check "promote tells the external assistant directly" "grep -q 'PUSHED Backporter | develop moved to' $R/team/Backporter.log"
 check "promotion announced in general.log to the guard" "grep -q '| Nagatha | PUSHED Kong | develop' $R/team/general.log"
@@ -625,7 +627,7 @@ check "push-up tells a lane that awaits the feature" "grep -q 'NOTE Coord-BKit |
 for w in orc Nagatha Kong; do $CT ready moot.toml $w integrate f3 >/dev/null; done
 I0=$(git -C repos/mootx01-ee.git rev-parse integration)
 $CT integrate moot.toml -m f3 f3 >/dev/null
-check "discard undoes the last integrate" "$CT discard moot.toml >/dev/null && [ \"\$(git -C repos/mootx01-ee.git rev-parse integration)\" = \"$I0\" ]"
+step "discard undoes the last integrate" "$CT discard moot.toml >/dev/null && [ \"\$(git -C repos/mootx01-ee.git rev-parse integration)\" = \"$I0\" ]"
 # R-2: codeteam's own posts name the sessions that act on them, never all.
 GL=$R/team/general.log
 check "R-2: a lane's PUSHED goes to the orchestrator" "grep -q '| Coord-AKit | PUSHED Orc-Moot | AKit pushed feature f1' $GL"
@@ -634,18 +636,18 @@ check "R-2: integration PUSHED goes to the guard" "grep -q '| Nagatha | PUSHED K
 check "R-2: the discard NOTE goes to the guard" "grep -q '| Nagatha | NOTE Kong | integration discarded' $GL"
 check "R-2: nothing codeteam posts names all" "! grep -q '| [A-Z]* all |' $GL"
 check "R-2: the designer is not told of moves up" "! grep -rlE 'pushed feature|READY|discarded|develop [0-9a-f]{10} features' $R/design/Designer-Test/ledger/inbox >/dev/null 2>&1"
-check "R-2: sole decider, no guard and a managed backporter" "[ \"\$(python3 $(dirname "$CT")/../tests/r2_recipients.py)\" = ok ]"
+step "R-2: sole decider, no guard and a managed backporter" "[ \"\$(python3 $(dirname "$CT")/../tests/r2_recipients.py)\" = ok ]"
 X=$R/exchange/mootx01-ee-integration-exchange
 ( cd $X && echo d4 >> kits/AKit/a && G commit -qam "docs: direct edit (feature f4)" )
-check "register records commits that name their feature" "$CT register moot.toml | grep -q 'registered .* f4' && python3 -c \"import json,sys;f=json.load(open('$R/team/team.json'))['features']['f4'];sys.exit(len(f['exchange'])!=1)\""
-check "register is idempotent" "$CT register moot.toml | grep -q 'nothing to register'"
-check "register refuses a commit not on exchange" "! $CT register moot.toml -f f5 \$(git -C repos/mootx01-ee.git rev-parse develop) >/dev/null 2>&1"
-check "team.json writers wait for the team lock" "python3 -c \"import fcntl,time;f=open('$R/team/team.lock','a');fcntl.flock(f,fcntl.LOCK_EX);time.sleep(2)\" & sleep 0.5; s=\$(date +%s); $CT register moot.toml >/dev/null; [ \$((\$(date +%s)-s)) -ge 1 ]"
-check "snapshot on its own branch inside the lane folder" "[ \"\$($CT snapshot moot.toml bench develop --name run1 2>/dev/null)\" = '$R/workcrews/bench/mootx01-ee-develop-run1' ] && [ \"\$(git -C $R/workcrews/bench/mootx01-ee-develop-run1 branch --show-current)\" = snap/bench/run1 ]"
-check "drop" "$CT drop moot.toml bench run1 >/dev/null && [ ! -d $R/workcrews/bench/mootx01-ee-develop-run1 ] && [ -z \"\$(git -C repos/mootx01-ee.git branch --list snap/bench/run1)\" ]"
+step "register records commits that name their feature" "$CT register moot.toml | grep -q 'registered .* f4' && python3 -c \"import json,sys;f=json.load(open('$R/team/team.json'))['features']['f4'];sys.exit(len(f['exchange'])!=1)\""
+step "register is idempotent" "$CT register moot.toml | grep -q 'nothing to register'"
+step "register refuses a commit not on exchange" "! $CT register moot.toml -f f5 \$(git -C repos/mootx01-ee.git rev-parse develop) >/dev/null 2>&1"
+step "team.json writers wait for the team lock" "python3 -c \"import fcntl,time;f=open('$R/team/team.lock','a');fcntl.flock(f,fcntl.LOCK_EX);time.sleep(2)\" & sleep 0.5; s=\$(date +%s); $CT register moot.toml >/dev/null; [ \$((\$(date +%s)-s)) -ge 1 ]"
+step "snapshot on its own branch inside the lane folder" "[ \"\$($CT snapshot moot.toml bench develop --name run1 2>/dev/null)\" = '$R/workcrews/bench/mootx01-ee-develop-run1' ] && [ \"\$(git -C $R/workcrews/bench/mootx01-ee-develop-run1 branch --show-current)\" = snap/bench/run1 ]"
+step "drop" "$CT drop moot.toml bench run1 >/dev/null && [ ! -d $R/workcrews/bench/mootx01-ee-develop-run1 ] && [ -z \"\$(git -C repos/mootx01-ee.git branch --list snap/bench/run1)\" ]"
 check "env expands {root}" "grep -q \"DATA_DIR='$R/data'\" $R/team/launch/AKit.sh"
-check "repin moves the pin branch to the new tip" "$CT repin moot.toml prodpin >/dev/null && [ \"\$(git -C $R/prodpin/mootx01-ee-develop-pin rev-parse HEAD)\" = \"\$(git -C repos/mootx01-ee.git rev-parse develop)\" ] && [ \"\$(git -C $R/prodpin/mootx01-ee-develop-pin branch --show-current)\" = pin/moot ]"
-check "repin to another ref swaps folder and link" "$CT repin moot.toml prodpin --ref exchange >/dev/null && [ -d $R/prodpin/mootx01-ee-exchange-pin ] && [ ! -d $R/prodpin/mootx01-ee-develop-pin ] && [ \"\$(readlink $R/prodpin/current)\" = '$R/prodpin/mootx01-ee-exchange-pin' ]"
+step "repin moves the pin branch to the new tip" "$CT repin moot.toml prodpin >/dev/null && [ \"\$(git -C $R/prodpin/mootx01-ee-develop-pin rev-parse HEAD)\" = \"\$(git -C repos/mootx01-ee.git rev-parse develop)\" ] && [ \"\$(git -C $R/prodpin/mootx01-ee-develop-pin branch --show-current)\" = pin/moot ]"
+step "repin to another ref swaps folder and link" "$CT repin moot.toml prodpin --ref exchange >/dev/null && [ -d $R/prodpin/mootx01-ee-exchange-pin ] && [ ! -d $R/prodpin/mootx01-ee-develop-pin ] && [ \"\$(readlink $R/prodpin/current)\" = '$R/prodpin/mootx01-ee-exchange-pin' ]"
 check "still no detached checkouts" "! git -C repos/mootx01-ee.git worktree list --porcelain | grep -q '^detached'"
 
 echo "== watch"
@@ -694,7 +696,7 @@ WN=$($CT watch moot.toml orc --now)
 check "--now files chatter not addressed to the session without printing it" "echo \"$WN\" | grep -q 'nothing for you' && ! echo \"$WN\" | grep -q 'lane chatter'"
 $CT say moot.toml link:lab Orc-Moot NOTE Orc-Lab "across teams" >/dev/null 2>&1 || true
 ( cd $R/workcrews/AKit/mootx01-ee-exchange-AKit && $CT pull-down $T/moot.toml AKit >/dev/null 2>&1; echo guide > kits/AKit/AGENTS.md && G add -A && G commit -qm "guide" )
-check "link-guides adds CLAUDE.md as the lane" "$CT link-guides moot.toml >/dev/null && [ -L $R/workcrews/AKit/mootx01-ee-exchange-AKit/kits/AKit/CLAUDE.md ] && [ \"\$(git -C $R/workcrews/AKit/mootx01-ee-exchange-AKit log -1 --format=%an)\" = Coord-AKit ]"
+step "link-guides adds CLAUDE.md as the lane" "$CT link-guides moot.toml >/dev/null && [ -L $R/workcrews/AKit/mootx01-ee-exchange-AKit/kits/AKit/CLAUDE.md ] && [ \"\$(git -C $R/workcrews/AKit/mootx01-ee-exchange-AKit log -1 --format=%an)\" = Coord-AKit ]"
 arrive 3 moot.toml general Orc-Moot PUSHED Backporter "develop abc123 promoted"
 WB=$($CT watch moot.toml Backporter --timeout 20)
 check "$(woke "external assistant wakes on a General message addressed to it; its inbox stays out of its home" "external assistant's watch finds a General message addressed to it on its first look; its inbox stays out of its home")" "echo \"$WB\" | grep -q 'promoted' && ls $R/team/inboxes/Backporter/read/*.json >/dev/null 2>&1 && [ ! -e $T/bp/ledger ]"
@@ -706,15 +708,15 @@ cd $R/workcrews/AKit/mootx01-ee-exchange-AKit/kits/AKit; bash -c "exec -a 'claud
 $CT procreg moot.toml AKit --parent $$ >/dev/null 2>&1
 $CT watch moot.toml AKit --now >/dev/null
 $CT say moot.toml AKit Orc-Moot REQUEST Coord-AKit "one more thing" >/dev/null
-check "sleep refused while a message waits for the session" "! $CT sleep moot.toml AKit >/dev/null 2>&1 && pgrep -f $SID >/dev/null"
+step "sleep refused while a message waits for the session" "! $CT sleep moot.toml AKit >/dev/null 2>&1 && pgrep -f $SID >/dev/null"
 $CT watch moot.toml AKit --now >/dev/null
 $CT sleep moot.toml AKit >/dev/null
 check "sleep runs the clean command" "[ -f $R/workcrews/AKit/mootx01-ee-exchange-AKit/CLEANED ]"
 check "sleep stops the session" "! pgrep -f $SID >/dev/null"
-check "external assistant cannot be slept" "$CT sleep moot.toml Backporter 2>&1 | grep -q external"
+step "external assistant cannot be slept" "$CT sleep moot.toml Backporter 2>&1 | grep -q external"
 
 git clone -q repos/mootx01-ee.git renamed-folder 2>/dev/null
-check "repo name comes from origin, not the folder" "[ \"\$(python3 $(dirname "$CT")/../tests/name_of.py renamed-folder)\" = mootx01-ee ]"
+step "repo name comes from origin, not the folder" "[ \"\$(python3 $(dirname "$CT")/../tests/name_of.py renamed-folder)\" = mootx01-ee ]"
 echo "== lab"
 git init -q --bare -b main repos/github/kgf-model-lab.git
 git clone -q repos/github/kgf-model-lab.git labseed 2>/dev/null
@@ -737,7 +739,7 @@ name = "data"
 path = "."
 workdir = "$T/data/p1"
 EOT
-check "lab init" "$CTI init lab.toml --all-lanes >/dev/null"
+step "lab init" "$CTI init lab.toml --all-lanes >/dev/null"
 if [ "$CODETEAM_TEST_GROUP" != validation ]; then
   check "lab init records its Time Machine calls" "grep -Fxq -- 'addexclusion $LR/workcrews/training/scratchpad' '$T/tmutil-calls' && [ \"\$(wc -l < '$T/tmutil-calls' | tr -d ' ')\" = 12 ]"
 fi
@@ -747,7 +749,7 @@ check "lab worktree name" "[ -d $LR/workcrews/training/kgf-model-lab-main-traini
 UL=$($CT unit lab.toml training t1 2>/dev/null)
 ( cd $UL && echo x >> t && G commit -qam w )
 FN=$(facts_mark)
-check "lab push-up lands on main" "$CT squash lab.toml training t1 -m 'lab t1' >/dev/null && $CTF push-up lab.toml training -f t1 -m 'lab push' >/dev/null && [ \"\$(git -C $LR/design/kgf-model-lab-main log -1 --format=%s main)\" = 'lab push' ]"
+step "lab push-up lands on main" "$CT squash lab.toml training t1 -m 'lab t1' >/dev/null && $CTF push-up lab.toml training -f t1 -m 'lab push' >/dev/null && [ \"\$(git -C $LR/design/kgf-model-lab-main log -1 --format=%s main)\" = 'lab push' ]"
 check "the lab push-up hands lane_walls the training lane's facts (zone ., the lab's team.json and manifest)" "[ \"\$(facts_since $FN)\" = '{\"lane\": \"training\", \"zone\": \".\", \"owns\": [], \"team_json\": \"$LR/team/team.json\", \"codeteam_home\": \"$FZ\", \"manifest\": \"$T/lab.toml\"}' ]"
 check "lab main left for its shipper" "[ \"\$(git -C repos/github/kgf-model-lab.git log -1 --format=%s main)\" = i ]"
 check "Backporter has a channel to the lab" "[ -f $T/devlop/team-links/Backporter--lab.log ] && grep -q 'Backporter--lab.log' $R/team/roles/Backporter.md"
@@ -755,10 +757,10 @@ $CT say moot.toml link:lab Backporter NOTE Orc-Lab "from backporter" >/dev/null
 $CT say lab.toml link:Backporter Orc-Lab ANSWER Backporter "from lab" >/dev/null
 check "a link message lands in the other side's inbox" "grep -l 'from backporter' $T/devlop/lab-team/design/Orc-Lab/ledger/inbox/*.json >/dev/null && grep -l 'from lab' $R/team/inboxes/Backporter/*.json >/dev/null"
 mkdir -p $R/workcrews/AKit/ledger/inbox/read; echo '{}' > $R/workcrews/AKit/ledger/inbox/read/old.json; touch -t 202601010000 $R/workcrews/AKit/ledger/inbox/read/old.json
-check "rotate tars read messages older than a day" "$CT rotate moot.toml >/dev/null && [ ! -e $R/workcrews/AKit/ledger/inbox/read/old.json ] && tar tzf $R/workcrews/AKit/ledger/inbox/archive/read-*.tgz | grep -q old.json"
+step "rotate tars read messages older than a day" "$CT rotate moot.toml >/dev/null && [ ! -e $R/workcrews/AKit/ledger/inbox/read/old.json ] && tar tzf $R/workcrews/AKit/ledger/inbox/archive/read-*.tgz | grep -q old.json"
 check "both sides post to the same Backporter channel" "grep -q 'from backporter' $T/devlop/team-links/Backporter--lab.log && grep -q 'from lab' $T/devlop/team-links/Backporter--lab.log"
-check "data lane starts in its data folder" "$CT launch lab.toml data --dry-run >/dev/null && grep -q \"^cd '$T/data/p1'\" $LR/team/launch/data.sh"
-check "lab orchestrator starts in the clone" "$CT launch lab.toml orc --dry-run >/dev/null && grep -q \"^cd '$LR/design/kgf-model-lab-main'\" $LR/team/launch/orc.sh"
+step "data lane starts in its data folder" "$CT launch lab.toml data --dry-run >/dev/null && grep -q \"^cd '$T/data/p1'\" $LR/team/launch/data.sh"
+step "lab orchestrator starts in the clone" "$CT launch lab.toml orc --dry-run >/dev/null && grep -q \"^cd '$LR/design/kgf-model-lab-main'\" $LR/team/launch/orc.sh"
 
 # tmux groups start real tmux servers and sessions: validation only.
 if [ -n "$VAL" ]; then
@@ -779,17 +781,17 @@ TM() { tmux -L codeteam-test-$$ "$@"; }
 $CT launch moot.toml orc Kong BKit --dry-run > tmux.out
 check "listed sessions go to their tmux group" "grep -q 'Orc-Moot: would launch.*in tmux T-Lead (Homebrew)' tmux.out && grep -q 'Coord-BKit: would launch.*in tmux T-Work (Novel)' tmux.out"
 $CT launch moot.toml orc Kong BKit >/dev/null; sleep 2
-check "leadership tabs share one tmux session" "[ \"\$(TM list-windows -t =T-Lead -F '#W' | sort | tr '\n' ' ')\" = 'Kong Orc-Moot ' ]"
-check "lane tab in the workers session" "[ \"\$(TM list-windows -t =T-Work -F '#W' | tr '\n' ' ')\" = 'Coord-BKit ' ]"
+step "leadership tabs share one tmux session" "[ \"\$(TM list-windows -t =T-Lead -F '#W' | sort | tr '\n' ' ')\" = 'Kong Orc-Moot ' ]"
+step "lane tab in the workers session" "[ \"\$(TM list-windows -t =T-Work -F '#W' | tr '\n' ' ')\" = 'Coord-BKit ' ]"
 KSID=$(python3 -c "import json;print(json.load(open('$R/team/sessions.json'))['Kong']['id'])")
 check "the session runs inside its tab" "pgrep -f $KSID >/dev/null"
-check "mouse selection copies to the clipboard" "TM list-keys -T copy-mode | grep -q 'MouseDragEnd1Pane.*pbcopy'"
+step "mouse selection copies to the clipboard" "TM list-keys -T copy-mode | grep -q 'MouseDragEnd1Pane.*pbcopy'"
 $CT say moot.toml Kong Orc-Moot REQUEST Kong "nudge me" >/dev/null
 # nudge is retired (typed lines landed in the user's own typing); sessions run no watcher (decision 101); messages arrive as [codeteam] prompts when a turn ends.
-check "nudge types nothing into a session's tab" "[ -z \"\$($CT nudge moot.toml)\" ] && sleep 1 && ! TM capture-pane -p -t =T-Lead:Kong | grep -q 'Messages waiting'"
-check "nudge does not repeat for the same messages" "[ -z \"\$($CT nudge moot.toml)\" ]"
+step "nudge types nothing into a session's tab" "[ -z \"\$($CT nudge moot.toml)\" ] && sleep 1 && ! TM capture-pane -p -t =T-Lead:Kong | grep -q 'Messages waiting'"
+step "nudge does not repeat for the same messages" "[ -z \"\$($CT nudge moot.toml)\" ]"
 check "roles tell sessions to end their turn" "grep -q 'end your turn' $R/team/roles/AKit.md && grep -q 'end your turn' $R/team/roles/Kong.md && ! grep -q 'Start your watch' $R/team/roles/orc.md"
-check "a running session is not launched twice" "$CT launch moot.toml Kong | grep -q 'already running'"
+step "a running session is not launched twice" "$CT launch moot.toml Kong | grep -q 'already running'"
 TM kill-server 2>/dev/null; export CODETEAM_WINDOWS=$T/no-windows.toml; unset CODETEAM_TMUX_SOCKET CODETEAM_NO_TERMINAL CODETEAM_CLAUDE_BIN
 fi
 
@@ -803,21 +805,21 @@ U9=$($CT unit moot.toml AKit f9 2>/dev/null)
 ( cd $U9 && echo a9 >> kits/AKit/a && G commit -qam "A f9" )
 $CT squash moot.toml AKit f9 -m f9 >/dev/null
 TR9=$(git -C $LW rev-parse 'HEAD^{tree}')
-check "push-up refused with no record for the tree" "! $CTF push-up rec.toml AKit -f f9 -m f9 >/dev/null 2>&1 && $CTF push-up rec.toml AKit -f f9 -m f9 2>&1 | grep -q 'no test record matches this exact code'"
+step "push-up refused with no record for the tree" "! $CTF push-up rec.toml AKit -f f9 -m f9 >/dev/null 2>&1 && $CTF push-up rec.toml AKit -f f9 -m f9 2>&1 | grep -q 'no test record matches this exact code'"
 ZTL="cwd=$LW tree=$TR9 DATA_DIR=$R/data"
 check "zone-tool covered ran in the lane worktree with the team's [env] expanded (DATA_DIR=$R/data)" "[ -s $ZTC ] && ! grep -vqxF -- '$ZTL' $ZTC"
 echo "$TR9 FAIL one kits/AKit" >> $ZTR
-check "push-up refused when a record on this tree failed" "$CTF push-up rec.toml AKit -f f9 -m f9 2>&1 | grep -q 'one kits/AKit (FAIL)'"
+step "push-up refused when a record on this tree failed" "$CTF push-up rec.toml AKit -f f9 -m f9 2>&1 | grep -q 'one kits/AKit (FAIL)'"
 echo "$TR9 PASS one kits/AKit" >> $ZTR
 FN=$(facts_mark)
-check "push-up goes through on a PASS for exactly this tree" "$CTF push-up rec.toml AKit -f f9 -m f9 >/dev/null 2>&1 && git -C repos/mootx01-ee.git log -1 --format=%B exchange | grep -q 'Feature: f9'"
+step "push-up goes through on a PASS for exactly this tree" "$CTF push-up rec.toml AKit -f f9 -m f9 >/dev/null 2>&1 && git -C repos/mootx01-ee.git log -1 --format=%B exchange | grep -q 'Feature: f9'"
 check "the TF1 push-up hands lane_walls the lane's facts with rec.toml as the manifest" "[ \"\$(facts_since $FN)\" = '{\"lane\": \"AKit\", \"zone\": \"kits/AKit\", \"owns\": [], \"team_json\": \"$R/team/team.json\", \"codeteam_home\": \"$FZ\", \"manifest\": \"$T/rec.toml\"}' ]"
 U10=$($CT unit moot.toml AKit f10 2>/dev/null)
 ( cd $U10 && echo a10 >> kits/AKit/a && G commit -qam "A f10" )
 $CT squash moot.toml AKit f10 -m f10 >/dev/null
-check "the PASS for the old tree does not cover the new one" "! $CTF push-up rec.toml AKit -f f10 -m f10 >/dev/null 2>&1"
+step "the PASS for the old tree does not cover the new one" "! $CTF push-up rec.toml AKit -f f10 -m f10 >/dev/null 2>&1"
 ZTN=$(wc -l < $ZTC | tr -d ' ')
-check "--untested pushes and says why in the commit" "$CTF push-up rec.toml AKit -f f10 -m f10 --untested 'docs only' >/dev/null 2>&1 && git -C repos/mootx01-ee.git log -1 --format=%B exchange | grep -q '^Untested: docs only'"
+step "--untested pushes and says why in the commit" "$CTF push-up rec.toml AKit -f f10 -m f10 --untested 'docs only' >/dev/null 2>&1 && git -C repos/mootx01-ee.git log -1 --format=%B exchange | grep -q '^Untested: docs only'"
 check "--untested does not call zone-tool" "[ \"\$(wc -l < $ZTC | tr -d ' ')\" = '$ZTN' ]"
 check "teams without push_needs_record are unchanged" "! grep -q push_needs_record moot.toml"
 # sleep's CLEANED is not the lane's to push: R-291 below commits with add -A, and the walls table lists no CLEANED,
@@ -840,19 +842,19 @@ check "f11 has two exchange commits" "[ \"$(fx f11 "len(r['exchange'])")\" = 2 ]
 for w in orc Nagatha Kong; do $CT ready moot.toml $w integrate f11 f12 >/dev/null; done
 printf '%s  # f11 one\n\n%s\n' "${F11A:0:10}" "$F12" > picks.txt
 echo "$F11A" > stray.txt; echo "$GH0" >> stray.txt
-check "a pick outside the named features is refused" "$CT integrate moot.toml -m x --picks stray.txt f11 f12 2>&1 | grep -q 'not commits of f11, f12'"
-check "a named feature with no picks is refused" "printf '%s\n' $F12 > only12.txt && $CT integrate moot.toml -m x --picks only12.txt f11 f12 2>&1 | grep -q 'no picks for f11'"
+step "a pick outside the named features is refused" "$CT integrate moot.toml -m x --picks stray.txt f11 f12 2>&1 | grep -q 'not commits of f11, f12'"
+step "a named feature with no picks is refused" "printf '%s\n' $F12 > only12.txt && $CT integrate moot.toml -m x --picks only12.txt f11 f12 2>&1 | grep -q 'no picks for f11'"
 I1=$(git -C repos/mootx01-ee.git rev-parse integration)
-check "integrate --picks takes only the picks" "$CT integrate moot.toml -m 'Set P' --picks picks.txt f11 f12 >/dev/null && git -C repos/mootx01-ee.git show integration:kits/AKit/p1 >/dev/null 2>&1 && git -C repos/mootx01-ee.git show integration:kits/BKit/q >/dev/null 2>&1 && ! git -C repos/mootx01-ee.git show integration:kits/AKit/p2 >/dev/null 2>&1"
+step "integrate --picks takes only the picks" "$CT integrate moot.toml -m 'Set P' --picks picks.txt f11 f12 >/dev/null && git -C repos/mootx01-ee.git show integration:kits/AKit/p1 >/dev/null 2>&1 && git -C repos/mootx01-ee.git show integration:kits/BKit/q >/dev/null 2>&1 && ! git -C repos/mootx01-ee.git show integration:kits/AKit/p2 >/dev/null 2>&1"
 check "the commit names what it held back" "git -C repos/mootx01-ee.git log -1 --format=%B integration | grep -q '^Partly integrated: f11' && git -C repos/mootx01-ee.git log -1 --format=%B integration | grep -q 'A f11 two\|f11b'"
 check "a fully taken feature moves to integration" "[ \"$(fx f12 "r['state']")\" = integration ]"
 check "a partly taken feature stays on exchange with its taken commit recorded" "[ \"\$(fx f11 \"r['state']\")\" = lanes ] && [ \"\$(fx f11 \"r['integrated']\")\" = \"['$F11A']\" ]"
-check "discard restores a partial integrate" "$CT discard moot.toml >/dev/null && [ \"\$(git -C repos/mootx01-ee.git rev-parse integration)\" = \"$I1\" ] && [ \"\$(fx f11 \"r.get('integrated')\")\" = None ] && [ \"\$(fx f12 \"r['state']\")\" = lanes ]"
+step "discard restores a partial integrate" "$CT discard moot.toml >/dev/null && [ \"\$(git -C repos/mootx01-ee.git rev-parse integration)\" = \"$I1\" ] && [ \"\$(fx f11 \"r.get('integrated')\")\" = None ] && [ \"\$(fx f12 \"r['state']\")\" = lanes ]"
 for w in orc Nagatha Kong; do $CT ready moot.toml $w integrate f11 f12 >/dev/null; done
 $CT integrate moot.toml -m 'Set P' --picks picks.txt f11 f12 >/dev/null
 for w in orc Nagatha Kong; do $CT ready moot.toml $w integrate f11 >/dev/null; done
-check "the next set takes only the held commit" "$CT integrate moot.toml -m 'Set Q' f11 >/dev/null && git -C repos/mootx01-ee.git show integration:kits/AKit/p2 >/dev/null 2>&1 && [ \"\$(git -C repos/mootx01-ee.git log -1 --format=%B integration | sed -n '/^Squashes:/,\$p' | grep -c .)\" = 2 ] && [ \"\$(fx f11 \"r['state']\")\" = integration ] && [ \"\$(fx f11 \"r.get('integrated')\")\" = None ]"
-check "discard after completing keeps the earlier set's commit taken" "$CT discard moot.toml >/dev/null && [ \"\$(fx f11 \"r['state']\")\" = lanes ] && [ \"\$(fx f11 \"r['integrated']\")\" = \"['$F11A']\" ]"
+step "the next set takes only the held commit" "$CT integrate moot.toml -m 'Set Q' f11 >/dev/null && git -C repos/mootx01-ee.git show integration:kits/AKit/p2 >/dev/null 2>&1 && [ \"\$(git -C repos/mootx01-ee.git log -1 --format=%B integration | sed -n '/^Squashes:/,\$p' | grep -c .)\" = 2 ] && [ \"\$(fx f11 \"r['state']\")\" = integration ] && [ \"\$(fx f11 \"r.get('integrated')\")\" = None ]"
+step "discard after completing keeps the earlier set's commit taken" "$CT discard moot.toml >/dev/null && [ \"\$(fx f11 \"r['state']\")\" = lanes ] && [ \"\$(fx f11 \"r['integrated']\")\" = \"['$F11A']\" ]"
 rm -f picks.txt stray.txt only12.txt
 
 echo "== push-up walls (R-3)"
@@ -884,14 +886,14 @@ wall_refused() {
 # each refused path with the owner lane_walls names.
 $CT pull-down moot.toml AKit >/dev/null 2>&1
 ( cd $LW && echo ga > kits/AKit/ga && G add kits/AKit/ga && G commit -qm 'A adds ga' )
-check "push-up goes up for an in-zone change (new file under kits/AKit)" "$CTF push-up moot.toml AKit -f wa -m 'A ga' >/dev/null 2>&1 && git -C repos/mootx01-ee.git show exchange:kits/AKit/ga >/dev/null 2>&1"
+step "push-up goes up for an in-zone change (new file under kits/AKit)" "$CTF push-up moot.toml AKit -f wa -m 'A ga' >/dev/null 2>&1 && git -C repos/mootx01-ee.git show exchange:kits/AKit/ga >/dev/null 2>&1"
 $CT pull-down moot.toml AKit >/dev/null 2>&1
 ( cd $LW && mkdir -p docs/reference && echo spec > docs/reference/AKIT_SPEC.md && G add docs/reference/AKIT_SPEC.md && G commit -qm 'A reference doc' )
-check "push-up goes up for the zone's own reference doc (docs/reference/AKIT_SPEC.md)" "$CTF push-up moot.toml AKit -f wb -m 'A spec' >/dev/null 2>&1 && git -C repos/mootx01-ee.git show exchange:docs/reference/AKIT_SPEC.md >/dev/null 2>&1"
+step "push-up goes up for the zone's own reference doc (docs/reference/AKIT_SPEC.md)" "$CTF push-up moot.toml AKit -f wb -m 'A spec' >/dev/null 2>&1 && git -C repos/mootx01-ee.git show exchange:docs/reference/AKIT_SPEC.md >/dev/null 2>&1"
 # 1. an out-of-zone file
 $CT pull-down moot.toml AKit >/dev/null 2>&1; P=$(git -C $LW rev-parse HEAD)
 ( cd $LW && echo z > kits/BKit/z && G add kits/BKit/z && G commit -qm 'A adds BKit/z' )
-check "push-up refuses an out-of-zone file (kits/BKit/z names BKit)" "wall_refused $LW AKit wr1 $P 'kits/BKit/z: BKit'"
+step "push-up refuses an out-of-zone file (kits/BKit/z names BKit)" "wall_refused $LW AKit wr1 $P 'kits/BKit/z: BKit'"
 # 2. a mixed-case path: recorded exactly through the index; APFS folds case on disk, so the file lands as kits/AKit/x
 $CT pull-down moot.toml AKit >/dev/null 2>&1; P=$(git -C $LW rev-parse HEAD)
 BLOB=$(echo x | git -C $LW hash-object -w --stdin)
@@ -899,28 +901,28 @@ git -C $LW update-index --add --cacheinfo 100644,$BLOB,kits/akit/x
 echo x > $LW/kits/akit/x
 G -C $LW commit -qm 'A adds kits/akit/x'
 check "the commit records the path exactly (kits/akit/x)" "git -C $LW ls-tree -r --name-only HEAD | grep -qFx kits/akit/x"
-check "push-up refuses a mixed-case path (kits/akit/x names AKit, its own zone)" "wall_refused $LW AKit wr2 $P 'kits/akit/x: AKit'"
+step "push-up refuses a mixed-case path (kits/akit/x names AKit, its own zone)" "wall_refused $LW AKit wr2 $P 'kits/akit/x: AKit'"
 # 3. a rename out of the zone: the new name is BKit's, the old name is AKit's and not listed
 $CT pull-down moot.toml AKit >/dev/null 2>&1; P=$(git -C $LW rev-parse HEAD)
 ( cd $LW && G mv kits/AKit/ga kits/BKit/ga && G commit -qm 'A moves ga out of its zone' )
-check "push-up refuses a rename out of the zone (kits/BKit/ga names BKit; the old name is not listed)" "wall_refused $LW AKit wr3 $P 'kits/BKit/ga: BKit' '-kits/AKit/ga'"
+step "push-up refuses a rename out of the zone (kits/BKit/ga names BKit; the old name is not listed)" "wall_refused $LW AKit wr3 $P 'kits/BKit/ga: BKit' '-kits/AKit/ga'"
 # 3b. a rename into the zone: the old name is BKit's and is counted
 $CT pull-down moot.toml AKit >/dev/null 2>&1; P=$(git -C $LW rev-parse HEAD)
 ( cd $LW && G mv kits/BKit/b kits/AKit/b2 && G commit -qm 'A moves BKit/b into its zone' )
-check "push-up refuses a rename into the zone (the old name kits/BKit/b names BKit; the new name is not listed)" "wall_refused $LW AKit wr3b $P 'kits/BKit/b: BKit' '-kits/AKit/b2'"
+step "push-up refuses a rename into the zone (the old name kits/BKit/b names BKit; the new name is not listed)" "wall_refused $LW AKit wr3b $P 'kits/BKit/b: BKit' '-kits/AKit/b2'"
 # 4. a deletion out of the zone
 $CT pull-down moot.toml AKit >/dev/null 2>&1; P=$(git -C $LW rev-parse HEAD)
 ( cd $LW && G rm -q kits/BKit/q && G commit -qm 'A deletes BKit/q' )
-check "push-up refuses a deletion out of the zone (kits/BKit/q names BKit)" "wall_refused $LW AKit wr4 $P 'kits/BKit/q: BKit'"
+step "push-up refuses a deletion out of the zone (kits/BKit/q names BKit)" "wall_refused $LW AKit wr4 $P 'kits/BKit/q: BKit'"
 # 5. a path no lane owns: the orchestrator
 $CT pull-down moot.toml AKit >/dev/null 2>&1; P=$(git -C $LW rev-parse HEAD)
 ( cd $LW && mkdir -p notes && echo x > notes/x && G add notes/x && G commit -qm 'A adds notes/x' )
-check "push-up refuses a path no lane owns (notes/x names the orchestrator)" "wall_refused $LW AKit wr5 $P 'notes/x: orchestrator (Orc-Moot)'"
+step "push-up refuses a path no lane owns (notes/x names the orchestrator)" "wall_refused $LW AKit wr5 $P 'notes/x: orchestrator (Orc-Moot)'"
 # 6. --untested is not an override
 $CT pull-down moot.toml AKit >/dev/null 2>&1; P=$(git -C $LW rev-parse HEAD)
 ( cd $LW && echo z > kits/BKit/z6 && G add kits/BKit/z6 && G commit -qm 'A adds BKit/z6' )
 WALLX="--untested why"
-check "--untested does not bypass the walls (kits/BKit/z6 names BKit)" "wall_refused $LW AKit wr6 $P 'kits/BKit/z6: BKit'"
+step "--untested does not bypass the walls (kits/BKit/z6 names BKit)" "wall_refused $LW AKit wr6 $P 'kits/BKit/z6: BKit'"
 WALLX=""
 # 7. a walled whole-repo lane (tooling): a case-folded path of another lane's folder
 $CT pull-down moot.toml tooling >/dev/null 2>&1
@@ -930,7 +932,7 @@ git -C $TLW update-index --add --cacheinfo 100644,$BLOB,Bench/x
 echo x > $TLW/Bench/x
 G -C $TLW commit -qm 'tooling adds Bench/x'
 check "the tooling commit records Bench/x exactly" "git -C $TLW ls-tree -r --name-only HEAD | grep -qFx Bench/x"
-check "push-up refuses a walled lane's case-folded path (Bench/x names bench)" "wall_refused $TLW tooling wr7 $P 'Bench/x: bench'"
+step "push-up refuses a walled lane's case-folded path (Bench/x names bench)" "wall_refused $TLW tooling wr7 $P 'Bench/x: bench'"
 # 8. fail closed: push-up refuses and pushes nothing when lane_walls cannot be imported. The copy of bin/codeteam finds
 # its hooks beside itself (TOOL_DIR is $FC, the folder above the copy's bin/), so the copy's share/claude-hooks is the one that is broken.
 # The copy also carries bin/land_v55/session/, which bin/codeteam loads from TOOL_DIR at import.
@@ -961,13 +963,13 @@ rm -rf $FC
 $CT pull-down moot.toml tooling >/dev/null 2>&1; P=$(git -C $TLW rev-parse HEAD)
 ( cd $TLW && mkdir -p teams && echo a > teams/x.toml && G add teams/x.toml && G commit -qm 'tooling adds teams/x.toml' )
 WALLM=orc.toml
-check "push-up refuses a path the manifest's orchestrator_owns lists (teams/x.toml names the orchestrator)" "wall_refused $TLW tooling wr8o $P 'teams/x.toml: orchestrator (Orc-Moot)'"
+step "push-up refuses a path the manifest's orchestrator_owns lists (teams/x.toml names the orchestrator)" "wall_refused $TLW tooling wr8o $P 'teams/x.toml: orchestrator (Orc-Moot)'"
 WALLM=moot.toml
 # The same path goes up under the manifest without the key. The commit is made again with other content: if a run's
 # push of "a" had reached exchange, the same content would leave nothing to commit.
 $CT pull-down moot.toml tooling >/dev/null 2>&1; P=$(git -C $TLW rev-parse HEAD)
 ( cd $TLW && mkdir -p teams && echo b > teams/x.toml && G add teams/x.toml && G commit -qm 'tooling changes teams/x.toml' )
-check "push-up via moot.toml (no orchestrator_owns) takes teams/x.toml up to exchange" "$CTF push-up moot.toml tooling -f wr8m -m wr8m >/dev/null 2>&1 && [ \"\$(git -C repos/mootx01-ee.git show exchange:teams/x.toml)\" = b ]"
+step "push-up via moot.toml (no orchestrator_owns) takes teams/x.toml up to exchange" "$CTF push-up moot.toml tooling -f wr8m -m wr8m >/dev/null 2>&1 && [ \"\$(git -C repos/mootx01-ee.git show exchange:teams/x.toml)\" = b ]"
 $CT pull-down moot.toml tooling >/dev/null 2>&1
 check "tooling's worktree tracks teams/ after its pull-down (the guard reads a folder only when git tracks it)" "git -C $TLW ls-files -- teams | grep -qx teams/x.toml"
 # TABLE: push-up's walls_refusals and zone-guard.py's pretool give lane_walls the same facts for a lane, and each follows
@@ -1010,7 +1012,7 @@ ROW refused tooling . "README:bench" "$TLW" kits/AKit/a "$T/moot.toml"
 ROW refused tooling . "README:bench" "$TLW" teams/x.toml "$T/orc.toml"
 ROW allowed tooling . "README:bench" "$TLW" README "$T/orc.toml"
 WOWN="${WPY%print(*}r=ct.walls_refusals(tj, lanes, sys.argv[1], sys.argv[3:], manifest=sys.argv[2]); print(' '.join(f'{p}:{o}' for p, o in r))"
-check "walls table: push-up's walls_refusals keeps each refused path with lane_walls' owner, in the order given, and drops the allowed" "[ \"\$(/opt/homebrew/bin/python3 -c \"\$WOWN\" tooling $T/orc.toml teams/x.toml README kits/AKit/a 2>&1)\" = 'teams/x.toml:orchestrator kits/AKit/a:AKit' ]"
+step "walls table: push-up's walls_refusals keeps each refused path with lane_walls' owner, in the order given, and drops the allowed" "[ \"\$(/opt/homebrew/bin/python3 -c \"\$WOWN\" tooling $T/orc.toml teams/x.toml README kits/AKit/a 2>&1)\" = 'teams/x.toml:orchestrator kits/AKit/a:AKit' ]"
 check "walls table: lane_walls was asked nothing its table lacks (the guard fails open, so a miss would read as allowed)" "[ ! -s $FZW/walls-miss.log ]"
 
 # --- gate PATH (R-5, R-6, S-10): a real push-up on this throwaway team, under cron's bare PATH, goes through a gate that
@@ -1022,7 +1024,7 @@ $CT pull-down moot.toml AKit >/dev/null 2>&1
 gate = "test \"$(command -v python3)\" = /opt/homebrew/bin/python3 && python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'"
 EOG
   cat moot.toml; } > gate.toml
-check "push-up under cron's bare PATH goes through a gate that wants Homebrew's python3 at 3.11+" "env PATH=/usr/bin:/bin $CTF push-up gate.toml AKit -f gatepath -m gatepath >/dev/null 2>&1 && git -C repos/mootx01-ee.git show exchange:kits/AKit/gate-path >/dev/null 2>&1"
+step "push-up under cron's bare PATH goes through a gate that wants Homebrew's python3 at 3.11+" "env PATH=/usr/bin:/bin $CTF push-up gate.toml AKit -f gatepath -m gatepath >/dev/null 2>&1 && git -C repos/mootx01-ee.git show exchange:kits/AKit/gate-path >/dev/null 2>&1"
 # The push-up record names the python3 and git versions the gate ran with, as resolved under bin/codeteam's PATH (R-5, tool_versions).
 check "the push-up record names the python3 and git versions the gate ran with (R-5)" "python3 -c \"import json,sys;v=json.load(open('$TJ'))['features']['gatepath']['tool_versions'][-1];sys.exit(0 if 'Python 3.' in v['python3'] and '/opt/homebrew/bin/python3' in v['python3'] and 'git version' in v['git'] else 1)\""
 
@@ -1032,7 +1034,7 @@ echo "== teardown"
 echo "$R/workcrews/requests/agent-req1" >> "$T/codegraph-registry"
 echo "$T/outside-project" >> "$T/codegraph-registry"
 cp "$T/codegraph-registry" "$T/registry.before"
-check "teardown --dry-run says it would unregister a team root and changes no registration" "$CT teardown moot.toml --dry-run | grep -qF 'would unregister $R/integration/mootx01-ee-develop-integration' && cmp -s '$T/codegraph-registry' '$T/registry.before'"
+step "teardown --dry-run says it would unregister a team root and changes no registration" "$CT teardown moot.toml --dry-run | grep -qF 'would unregister $R/integration/mootx01-ee-develop-integration' && cmp -s '$T/codegraph-registry' '$T/registry.before'"
 check "the lab's lane worktree is registered in CodeGraph before teardown (lab init pinned it)" "reg_has $LR/workcrews/training/kgf-model-lab-main-training"
 $CT teardown lab.toml >/dev/null; $CT teardown moot.toml >/dev/null
 check "teardown unregisters every CodeGraph root under the moot team (its worktrees and workcrews)" "! grep -qF -- '$R/' '$T/codegraph-registry'"
@@ -1044,7 +1046,7 @@ check "the lab clone survives teardown" "[ -f $LR/design/kgf-model-lab-main/t ]"
 check "other folders in the team folder survive teardown" "[ -f $R/keep-me-data/file ]"
 check "lab data untouched" "[ -f $T/data/p1/x.jsonl ]"
 check "external home untouched" "[ -f $T/bp/BACKPORTER.md ]"
-check "product repo fingerprint unchanged" "[ \"$BEFORE\" = \"\$(fp)\" ]"
+step "product repo fingerprint unchanged" "[ \"$BEFORE\" = \"\$(fp)\" ]"
 check "team branches removed" "[ -z \"\$(git -C repos/mootx01-ee.git branch --list 'lane/*' 'unit/*' 'pin/*' exchange integration)\" ]"
 
 # --- v5.5 branch audit distinguishes a lagging backup from divergent or missing copies
@@ -1165,7 +1167,7 @@ worktree_root = "$JJT/git-root"
 name = "a"
 path = "crates/a"
 EOT
-check "jj init fixture: colocate and start at main" "(git -C '$JJR' checkout -q --detach main && cd '$JJR' && env JJ_CONFIG='$JJT/jj.toml' XDG_CONFIG_HOME='$JJT/xdg' jj git init --colocate >/dev/null 2>>'$JJT/jj.err' && env JJ_CONFIG='$JJT/jj.toml' XDG_CONFIG_HOME='$JJT/xdg' jj new main >/dev/null 2>>'$JJT/jj.err') || { cat '$JJT/jj.err'; false; }"
+step "jj init fixture: colocate and start at main" "(git -C '$JJR' checkout -q --detach main && cd '$JJR' && env JJ_CONFIG='$JJT/jj.toml' XDG_CONFIG_HOME='$JJT/xdg' jj git init --colocate >/dev/null 2>>'$JJT/jj.err' && env JJ_CONFIG='$JJT/jj.toml' XDG_CONFIG_HOME='$JJT/xdg' jj new main >/dev/null 2>>'$JJT/jj.err') || { cat '$JJT/jj.err'; false; }"
 check "jj init fixture: git HEAD is detached at main" "{ ! git -C '$JJR' symbolic-ref -q HEAD >/dev/null && [ \"\$(git -C '$JJR' rev-parse HEAD)\" = \"\$(git -C '$JJR' rev-parse refs/heads/main)\" ]; } || { cat '$JJT/jj.err'; false; }"
 git init -q --bare "$JJT/origin.git"
 git -C "$JJR" remote add origin "$JJT/origin.git"
@@ -1189,7 +1191,7 @@ check "jj init: team records both lanes" "python3 -c \"import json; t=json.load(
 check "jj init: adding b preserves a's ledger" "[ \"\$(cat '$JJROOT/workcrews/a/ledger/marker' 2>/dev/null)\" = preserved ]"
 check "jj init: adding b makes no worktree or lane branch" "[ \"\$(git -C '$JJR' worktree list --porcelain | grep -c '^worktree ')\" = 1 ] && ! git -C '$JJR' show-ref --verify --quiet refs/heads/lane/b"
 echo beyond > "$JJR/crates/a/extra"
-check "jj init fixture: commit beyond main" "{ env JJ_CONFIG='$JJT/jj.toml' XDG_CONFIG_HOME='$JJT/xdg' jj --repository '$JJR' commit -m beyond >/dev/null 2>>'$JJT/jj.err' && ! git -C '$JJR' merge-base --is-ancestor HEAD refs/heads/main; } || { cat '$JJT/jj.err'; false; }"
+step "jj init fixture: commit beyond main" "{ env JJ_CONFIG='$JJT/jj.toml' XDG_CONFIG_HOME='$JJT/xdg' jj --repository '$JJR' commit -m beyond >/dev/null 2>>'$JJT/jj.err' && ! git -C '$JJR' merge-base --is-ancestor HEAD refs/heads/main; } || { cat '$JJT/jj.err'; false; }"
 $CTI init "$JJT/team.toml" --lanes a > "$JJT/beyond.out" 2>&1; JJ_BEYOND_RC=$?
 check "jj init: head beyond base is refused with repo, base and head" "[ $JJ_BEYOND_RC != 0 ] && grep -Fq '$JJR' '$JJT/beyond.out' && grep -Fq main '$JJT/beyond.out' && grep -Fq \"\$(git -C '$JJR' rev-parse --short=8 HEAD)\" '$JJT/beyond.out'"
 $CTI init "$JJT/git-team.toml" --lanes a > "$JJT/git.out" 2>&1; JJ_GIT_RC=$?
@@ -1200,10 +1202,10 @@ cd /; rm -rf "$T"
 # and its fixture goes under $FZ/scratchpad/. The table has rows for the fixture's fact-sets (AKit at packages/kits/AKit
 # with and without owns, AKit at zone ., and bench) under the manifest the guard derives from its default CODETEAM_HOME.
 cp -p "$(dirname "$CT")/../tests/zone-guard.sh" "$FZ/tests/zone-guard.sh"
-check "zone guard self-test (tests/zone-guard.sh, on the fake lane_walls)" "bash '$FZ/tests/zone-guard.sh' >/dev/null 2>&1"
+step "zone guard self-test (tests/zone-guard.sh, on the fake lane_walls)" "bash '$FZ/tests/zone-guard.sh' >/dev/null 2>&1"
 check "zone-guard.sh asked lane_walls nothing its table lacks (the guard fails open, so a miss would read as allowed)" "[ ! -s '$FZW/walls-miss.log' ]"
 rm -rf "$FZ"
 CF="$(cd "$(dirname "$CT")/.." && pwd)/tests/codegraph-first.sh"
-check "a code-symbol rg/grep asks CodeGraph first (tests/codegraph-first.sh)" "bash '$CF' >/dev/null 2>&1"
+step "a code-symbol rg/grep asks CodeGraph first (tests/codegraph-first.sh)" "bash '$CF' >/dev/null 2>&1"
 echo "== $PASS passed, $FAIL failed"
 [ $FAIL = 0 ]

@@ -70,7 +70,7 @@ def test_shell_selector_runs_only_named_cases(shell_case):
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == [
-        "run.sh: CODETEAM_RIT_SELECTOR=rit_: only the cases it names are reported",
+        "run.sh: CODETEAM_RIT_SELECTOR=rit_: only the cases it names run",
         "== 2 passed, 0 failed",
     ]
     assert log.read_text().splitlines() == ["rit_a first", "rit_b second"]
@@ -88,6 +88,33 @@ def test_shell_selector_with_no_matches_exits_before_cases(shell_case):
         "== 0 passed, 0 failed",
     ]
     assert not log.exists() or log.read_text() == ""
+
+
+def test_shell_selector_continues_when_helper_import_fails(shell_case, tmp_path):
+    script, log = shell_case
+    helpers = tmp_path / "helpers"
+    helpers.mkdir()
+    for name in ("cases_start.sh", "case_picked.sh", "picks_a_case.py", "check_names.py", "picks.py"):
+        shutil.copy(RUNTIME / name, helpers / name)
+    result = subprocess.run(
+        ["bash", str(script), str(helpers)],
+        env=child_env("first", CASE_LOG=str(log)), capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "picks no case" not in result.stdout
+    assert log.read_text().splitlines() == ["rit_a first"]
+
+
+def test_shell_selector_continues_when_runner_is_unreadable(shell_case, tmp_path):
+    script, log = shell_case
+    script.write_text(script.read_text().replace('cases_start "$0"', 'cases_start "$2"'))
+    result = subprocess.run(
+        ["bash", str(script), str(RUNTIME), str(tmp_path / "missing.sh")],
+        env=child_env("first", CASE_LOG=str(log)), capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "picks no case" not in result.stdout
+    assert log.read_text().splitlines() == ["rit_a first"]
 
 
 @pytest.fixture
