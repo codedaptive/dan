@@ -27,11 +27,15 @@ cl.v54_unmoved = Mock(return_value=False)
 
 
 def tooling_tree(tmp: str) -> tuple[Path, SimpleNamespace]:
-    """moot's tooling lane: path ".", owning plain folders that hold independent packages, and a top-level file."""
+    """moot's tooling lane: path ".", owning plain folders that hold independent packages (Swift, Python), a folder
+    that holds only a tests folder (scripts/repo_sync, no package), and a top-level file."""
     tree = Path(tmp)
-    for folder in ("tools/packager/Sources", "tools/guardian/tests", "scripts/repo_sync/tests", "scripts/bin"):
+    for folder in ("tools/packager/Sources", "tools/guardian/tests", "scripts/dependency_lines/tests",
+                   "scripts/repo_sync/tests", "scripts/bin"):
         (tree / folder).mkdir(parents=True)
-    (tree / "tools" / "packager" / "Package.swift").write_text("")
+    for package in ("tools/packager/Package.swift", "tools/guardian/Package.swift",
+                    "scripts/dependency_lines/pyproject.toml"):
+        (tree / package).write_text("")
     team = SimpleNamespace(m={"lanes": [{"name": "tooling", "path": ".", "owns": ["tools", "scripts", "Makefile"]}]},
                            zones={"tooling": ["tools", "scripts", "Makefile"]},
                            c=lambda key, default: ["tools/guardian"] if key == "skip_tests" else default)
@@ -42,13 +46,29 @@ def test_a_plain_owned_folder_runs_the_test_roots_holding_a_changed_file() -> No
     # Creator for Bob, #4276, Q-tooling-roots (c): moot tooling's packages ran at no landing stage.
     with tempfile.TemporaryDirectory(prefix="land-roots-") as tmp:
         tree, team = tooling_tree(tmp)
-        files = ["tools/packager/Sources/a.swift", "tools/packager/Package.swift", "scripts/repo_sync/tests/test_x.py",
-                 "scripts/bin/run.sh", "scripts/top.sh", "Makefile", "docs/x.md"]
-        assert cl.test_folders(team, tree, "tooling", "integration", files) == ["tools/packager", "scripts/repo_sync"]
+        files = ["tools/packager/Sources/a.swift", "tools/packager/Package.swift",
+                 "scripts/dependency_lines/tests/test_d.py", "scripts/bin/run.sh", "scripts/top.sh", "Makefile",
+                 "docs/x.md"]
+        assert cl.test_folders(team, tree, "tooling", "integration", files) == ["tools/packager",
+                                                                                "scripts/dependency_lines"]
         assert cl.zone_tests(team, tree, "tooling", "land", group="integration", files=files) == [
             ("tests tooling (tools/packager)", "make --no-print-directory zone-test-one DIR=tools/packager CLASS=land"),
-            ("tests tooling (scripts/repo_sync)",
-             "make --no-print-directory zone-test-one DIR=scripts/repo_sync CLASS=land")]
+            ("tests tooling (scripts/dependency_lines)",
+             "make --no-print-directory zone-test-one DIR=scripts/dependency_lines CLASS=land")]
+
+
+def test_a_folder_holding_only_a_tests_folder_below_a_plain_owned_folder_is_no_root() -> None:
+    # Orc-Moot #4528, D527: moot's test command runs packages only, so DIR=scripts/repo_sync exits 2 and Stage 2 asked
+    # the lead for a unit record no command could make. Below a plain owned folder a root is a package or a crate.
+    with tempfile.TemporaryDirectory(prefix="land-roots-") as tmp:
+        tree, team = tooling_tree(tmp)
+        files = ["scripts/repo_sync/mapped_blob.py", "scripts/repo_sync/tests/test_zone_command_mapping.py"]
+        assert cl.changed_roots(tree, "scripts", files) == []
+        assert cl.test_folders(team, tree, "tooling", "unit", files) == []
+        assert cl.test_folders(team, tree, "tooling", "integration", files) == []
+        with patch.object(cl, "team_env", return_value={}), patch.object(cl.subprocess, "run") as make:
+            assert cl.unit_step_keys(team, tree, "tooling", files) == []
+        make.assert_not_called()
 
 
 def test_a_landing_that_changes_no_test_root_runs_none_and_skips_stand() -> None:
