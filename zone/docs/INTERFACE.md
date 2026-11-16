@@ -351,8 +351,10 @@ importing it runs no command.
   `"requests"`). Attribute `folders`, a tuple of the open folders' workspace names; message
   `"zone <zone> has folders open on the commits it would rewrite: <name>, <name>; it waits until they have joined and zit has passed"`.
   A caller that catches `JjError` catches it too.
-- `Divergent(JjError)`: `rework` or `move_zones` found the zone's squash divergent (its change ID names more than one
-  commit), so it cannot tell which one to rewrite (`move_zones` reports it as that zone's `"failed"`). `Divergent(change_id, commits)`; attributes `change_id` and `commits`, a tuple
+- `Divergent(JjError)`: `rework`, `move_zones` or `jj_withdraw` (bin/land_v55/jj_withdraw.py) found the zone's squash
+  divergent (its change ID names more than one commit), so it cannot tell which one to rewrite (`move_zones` reports
+  it as that zone's `"failed"`; `squash-withdraw` exits 1 with `squash-withdraw <zone>: <Divergent message>`, nothing
+  archived, the record and the review left). `Divergent(change_id, commits)`; attributes `change_id` and `commits`, a tuple
   of the commit IDs in jj's order; message
   `"change <change_id> is divergent: commits <c1>, <c2>; nothing moved: abandon the stale one (jj abandon <commit>), then run squash again"`.
   A caller that catches `JjError` catches it too.
@@ -431,10 +433,12 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   call. Runs `require_version` in `zone_folder`, then under `zit_lock(repo, zone)`, every command in `zone_folder`:
   reads the squash's change ID from `<repo>/.jj/codeteam-squash-<zone>` (missing or empty:
   `JjError("zone <zone> has no squash to withdraw")` and no further call);
-  `log --no-graph -r 'present(<squash>) ~ ::<origin>' -T 'change_id ++ " " ++ commit_id ++ "\n"'` (empty, because
-  the squash reached origin or is gone: `JjError("zone <zone> has no squash out to withdraw: <squash>")`, since
-  origin is never rewritten; output that is not two fields: `JjError("cannot read the squash ID from <output,
-  repr>")`); `log --no-graph -r '<squash>:: & working_copies() ~ @' -T 'working_copies.map(|w| w.name()).join("\n")
+  the place read `squash_out` and `rework` make, `log --no-graph -r 'change_id(<squash>)' -T 'commit_id ++ " " ++
+  if(self.contained_in("::<origin>"), "published", if(self.contained_in("<origin>::"), "current", "behind")) ++
+  "\n"'` (no line, the squash gone, or `published`, the squash in origin:
+  `JjError("zone <zone> has no squash out to withdraw: <squash>")`, since origin is never rewritten; more than one
+  line, the squash divergent: `Divergent` with no further call; a line that is not `<commit> <place>` with a known
+  place: `JjError("cannot read the squash's place from <line, repr>")`; `current` or `behind` goes on); `log --no-graph -r '<squash>:: & working_copies() ~ @' -T 'working_copies.map(|w| w.name()).join("\n")
   ++ "\n"'`, refusing with `FoldersOpen` as `rework` does; when `keep` is given, `keep(<the squash's commit ID>)`
   once, before any jj write (`bookmark set`, `abandon`, `new`), and an exception from it propagates with no jj write
   and the record left; `log --no-graph -r <squash>..<zone> -T 'commit_id ++
@@ -444,7 +448,7 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   content); `new <zone>`; `log --no-graph -r <origin>..<zone> -T 'if(conflict, commit_id ++ "\n")'`. The record is
   removed only after every jj step succeeded; a failing step raises its `JjError` and leaves the record, which, once
   the squash is abandoned, reads as no squash out. A refusal makes no jj write. Returns `Squash` with the squash's
-  change ID and commit ID as read before the abandon and `conflicted` True when any commit of the moved work
+  change ID as recorded and its commit ID as read before the abandon and `conflicted` True when any commit of the moved work
   (`<origin>..<zone>`) is conflicted, not the squash's own state.
 - codeteam-land's `squash-withdraw` passes a `keep` that writes `refs/archive/squash/<change ID>` (`git update-ref`),
   so the squash's commit is kept before the abandon. A failed update-ref exits 1 with `squash-withdraw <zone>: could
