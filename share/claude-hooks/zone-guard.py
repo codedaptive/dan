@@ -59,7 +59,7 @@ event (argv[1]):
 
 Which paths a lane may edit (its zone, `owns`, other lanes' areas, the manifest's
 orchestrator_owns, reference docs in docs/reference, docs/_public/reference and
-docs/internal/reference, lockfiles) is decided by lane_walls.py, which `codeteam push-up` shares (ruling R-3);
+docs/internal/reference, lockfiles) is decided by share/lane_walls.py, which `codeteam push-up` shares (ruling R-3);
 the guard keeps the rest (shell, make, git, worktree housekeeping).
 
 Fails open on its own errors (logged): a bug here must not stop the team.
@@ -73,6 +73,11 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+
+# share/ holds lane_walls and lane_own_owns. Appended, so this folder (sys.path[0]) still wins for its own siblings.
+_SHARE = str(Path(__file__).resolve().parent.parent)
+if _SHARE not in sys.path:
+    sys.path.append(_SHARE)
 
 from lane_own_owns import lane_own_owns                          # the lane's current owns, team.json first
 from lane_walls import OWNED_DOC_DIRS, load_walls, refused_by   # the ownership rule, shared with push-up

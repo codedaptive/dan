@@ -422,10 +422,13 @@ rm -f $R/workcrews/AKit/.ledger.md $PLW/.ledger.md $R/workcrews/AKit/.ledger-clo
 # --- the fake zone side. Push-ups (CTF) run a copy of bin/codeteam in $FZ, so their TOOL_DIR is $FZ: lane_walls and
 #     zone-tool there are fakes this suite writes, and these cases test cli's own code. Zone's real lane_walls and zone-tool
 #     behind push-up are covered by tests/integration/test_push_up_zone_interfaces.py. The copy carries bin/land_v55/session/
-#     (loaded at import) and share/claude-hooks (zone-guard.py with zone_guard_absorb.py, for the walls table). $FZ is
-#     a physical path: push-up's TOOL_DIR is resolved, and the walls table compares it with the guard's CODETEAM_HOME.
+#     (loaded at import), share/claude-hooks (zone-guard.py with zone_guard_absorb.py, for the walls table) and
+#     share/lane_own_owns.py, which zone-guard.py imports from share/. The fake lane_walls goes in share/ ($FZS), where
+#     push-up and zone-guard.py import it from. $FZ is a physical path: push-up's TOOL_DIR is resolved, and the walls
+#     table compares it with the guard's CODETEAM_HOME.
 FZ="$(cd "$(dirname "$CT")/.." && pwd -P)/scratchpad/fake-zone"
-FZW=$FZ/share/claude-hooks
+FZS=$FZ/share
+FZW=$FZS/claude-hooks
 CTF=$FZ/bin/codeteam
 rm -rf "$FZ"; mkdir -p "$FZ/bin/land_v55" "$FZW" "$FZ/tests"
 cp -p "$CT" "$CTF"
@@ -433,13 +436,14 @@ cp -pR "$(dirname "$CT")/land_v55/session" "$FZ/bin/land_v55/session"
 for f in "$(dirname "$CT")/../share/claude-hooks/"*; do
   [ -f "$f" ] && [ "${f##*/}" != lane_walls.py ] && cp -p "$f" "$FZW/"
 done
+cp -p "$(dirname "$CT")/../share/lane_own_owns.py" "$FZS/"
 # The fake lane_walls: the names and signatures bin/codeteam and zone-guard.py call, and the Walls attributes they
 # read (owns, the owns load_walls got; orchestrator_owns). Every verdict comes from
 # walls-table.json beside it, a row per fact-set (lane, zone, owns, manifest; "*" matches any). Each load_walls appends
 # the facts it got to walls-calls.log. A fact-set, or a path of one, the table lacks goes to walls-miss.log and gets the
 # refusing answer (others alone has none: it gives []); no row answers a path it does not list. zone-guard.py fails open on any error, so
 # the suite asserts walls-miss.log is empty. The log is found by __file__: the guard's callers clear CODETEAM_*.
-cat > "$FZW/lane_walls.py" <<'EOS'
+cat > "$FZS/lane_walls.py" <<'EOS'
 import json
 from pathlib import Path
 
@@ -501,12 +505,12 @@ def load_walls(*, lane, zone, owns, team_json, codeteam_home, manifest=None):
         _log("walls-miss.log", {"facts": facts, "query": "load_walls", "path": None})
     return Walls(facts, row)
 EOS
-: > "$FZW/walls-calls.log"
+: > "$FZS/walls-calls.log"
 # The table. Push-up's fact-sets: AKit, BKit and tooling under moot.toml, tooling under orc.toml (orchestrator_owns
 # teams), AKit under gate.toml and rec.toml, and the lab's training. zone-guard.sh's: its fixture's AKit (with and without
 # owns, and at zone .) and bench, under the manifest the guard derives from its default CODETEAM_HOME.
 ZGM="$HOME/devlop/codeteam/teams/x.toml"
-cat > "$FZW/walls-table.json" <<EOT
+cat > "$FZS/walls-table.json" <<EOT
 [
  {"lane": "AKit", "zone": "kits/AKit", "owns": [], "manifest": "$T/moot.toml", "walled": false, "orchestrator_owns": [],
   "others": [["BKit", "kits/BKit"], ["tooling", "README"], ["tooling", "bench"], ["bench", "bench"]],
@@ -565,8 +569,8 @@ exit 1
 EOS
 chmod +x "$FZ/bin/zone-tool"
 # facts_since N: the facts lane_walls was given after line N of its calls log, one JSON line per load_walls.
-facts_since() { tail -n +$(($1 + 1)) "$FZW/walls-calls.log"; }
-facts_mark() { wc -l < "$FZW/walls-calls.log" | tr -d ' '; }
+facts_since() { tail -n +$(($1 + 1)) "$FZS/walls-calls.log"; }
+facts_mark() { wc -l < "$FZS/walls-calls.log" | tr -d ' '; }
 
 echo "== features"
 UA=$($CT unit moot.toml AKit f1 2>/dev/null)
@@ -921,7 +925,7 @@ G -C $TLW commit -qm 'tooling adds Bench/x'
 check "the tooling commit records Bench/x exactly" "git -C $TLW ls-tree -r --name-only HEAD | grep -qFx Bench/x"
 check "push-up refuses a walled lane's case-folded path (Bench/x names bench)" "wall_refused $TLW tooling wr7 $P 'Bench/x: bench'"
 # 8. fail closed: push-up refuses and pushes nothing when lane_walls cannot be imported. The copy of bin/codeteam finds
-# its hooks beside itself (TOOL_DIR is $FC, the folder above the copy's bin/), so the copy's share/claude-hooks is the one that is broken.
+# lane_walls in its own share/ (TOOL_DIR is $FC, the folder above the copy's bin/), so the copy's share/lane_walls.py is the one that is broken.
 # The copy also carries bin/land_v55/session/, which bin/codeteam loads from TOOL_DIR at import.
 fc_commit() { ( cd $LW && echo fc > kits/AKit/fc && G add kits/AKit/fc && G commit -qm 'A adds fc' ); }
 fc_case() { # NAME: the copy's push-up of the lane's fc commit must refuse, move neither exchange nor the lane, and post nothing
@@ -936,11 +940,11 @@ fc_case() { # NAME: the copy's push-up of the lane's fc commit must refuse, move
   git -C $LW reset -q --keep $P
 }
 $CT pull-down moot.toml AKit >/dev/null 2>&1; P=$(git -C $LW rev-parse HEAD)
-FC=$T/ctcopy; rm -rf $FC; mkdir -p $FC/bin/land_v55 $FC/share/claude-hooks; cp -p $CT $FC/bin/codeteam
+FC=$T/ctcopy; rm -rf $FC; mkdir -p $FC/bin/land_v55 $FC/share; cp -p $CT $FC/bin/codeteam
 cp -pR "$(dirname $CT)/land_v55/session" $FC/bin/land_v55/session
-fc_commit; echo 'raise RuntimeError("broken for the test")' > $FC/share/claude-hooks/lane_walls.py
+fc_commit; echo 'raise RuntimeError("broken for the test")' > $FC/share/lane_walls.py
 fc_case broken-lane_walls
-fc_commit; rm -rf $FC/share/claude-hooks; mkdir -p $FC/share/claude-hooks
+fc_commit; rm -f $FC/share/lane_walls.py
 fc_case absent-lane_walls
 rm -rf $FC
 # 9. orchestrator_owns (S-8): under orc.toml the fake lane_walls' table row names the orchestrator for teams/x.toml (the
@@ -1000,7 +1004,7 @@ ROW refused tooling . "README:bench" "$TLW" teams/x.toml "$T/orc.toml"
 ROW allowed tooling . "README:bench" "$TLW" README "$T/orc.toml"
 WOWN="${WPY%print(*}r=ct.walls_refusals(tj, lanes, sys.argv[1], sys.argv[3:], manifest=sys.argv[2]); print(' '.join(f'{p}:{o}' for p, o in r))"
 check "walls table: push-up's walls_refusals keeps each refused path with lane_walls' owner, in the order given, and drops the allowed" "[ \"\$(/opt/homebrew/bin/python3 -c \"\$WOWN\" tooling $T/orc.toml teams/x.toml README kits/AKit/a 2>&1)\" = 'teams/x.toml:orchestrator kits/AKit/a:AKit' ]"
-check "walls table: lane_walls was asked nothing its table lacks (the guard fails open, so a miss would read as allowed)" "[ ! -s $FZW/walls-miss.log ]"
+check "walls table: lane_walls was asked nothing its table lacks (the guard fails open, so a miss would read as allowed)" "[ ! -s $FZS/walls-miss.log ]"
 
 # --- gate PATH (R-5, R-6, S-10): a real push-up on this throwaway team, under cron's bare PATH, goes through a gate that
 #     asserts python3 resolves to Homebrew's at 3.11+. The gate asserts on `command -v`, not sys.executable: Homebrew's
@@ -1190,7 +1194,7 @@ cd /; rm -rf "$T"
 # with and without owns, AKit at zone ., and bench) under the manifest the guard derives from its default CODETEAM_HOME.
 cp -p "$(dirname "$CT")/../tests/zone-guard.sh" "$FZ/tests/zone-guard.sh"
 check "zone guard self-test (tests/zone-guard.sh, on the fake lane_walls)" "bash '$FZ/tests/zone-guard.sh' >/dev/null 2>&1"
-check "zone-guard.sh asked lane_walls nothing its table lacks (the guard fails open, so a miss would read as allowed)" "[ ! -s '$FZW/walls-miss.log' ]"
+check "zone-guard.sh asked lane_walls nothing its table lacks (the guard fails open, so a miss would read as allowed)" "[ ! -s '$FZS/walls-miss.log' ]"
 rm -rf "$FZ"
 CF="$(cd "$(dirname "$CT")/.." && pwd)/tests/codegraph-first.sh"
 check "a code-symbol rg/grep asks CodeGraph first (tests/codegraph-first.sh)" "bash '$CF' >/dev/null 2>&1"
