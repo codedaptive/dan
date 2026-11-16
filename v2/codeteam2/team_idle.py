@@ -51,8 +51,8 @@ def team_idle(status, st, now, land_dir, idle_min=IDLE_MIN):
     if not any(_open_work(land_dir)):
         return None
     # Only the episode's start goes in the line: patrol.record compares whole lines, and the counts of open work can
-    # change while nobody works (a held landing released, a fix work order the landing tool cuts), which would make it
-    # new again (Kong, via Orc-Codeteam-jj #4500, D520).
+    # change while nobody works (the landing runner cuts a fix work order when a recheck or a validation fails), which
+    # would make it new again (Kong, via Orc-Codeteam-jj #4500, D520).
     since = time.strftime("%m-%d %H:%M", time.localtime(last))
     return (f"TEAM IDLE WITH WORK: no session of this team has worked since {since} (over {idle_min} min) while a work "
             "order is open or a queued landing is held (codeteam-land queue; land/wo). Find what each waits on and "
