@@ -18,6 +18,8 @@ from unittest.mock import patch
 
 import pytest
 
+from quiet_seed import quiet_seed
+
 HOME = Path(__file__).resolve().parents[3]
 LAND = str(HOME / "bin" / "codeteam-land")
 SEED = tempfile.TemporaryDirectory(prefix="land-unblock-seed-", dir=HOME)
@@ -44,6 +46,7 @@ def build_seed(repo: Path) -> None:
     (repo / "A" / "tests" / "t").write_text("1\n")
     with patch.dict(os.environ, environment(Path(SEED.name) / "seed-home"), clear=True):
         git(repo, "init", "-q", "-b", "main")
+        quiet_seed(repo)
         git(repo, "add", "-A")
         git(repo, "commit", "-qm", "initial")
         git(repo, "checkout", "-q", "-b", "integration")

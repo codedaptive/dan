@@ -17,6 +17,8 @@ from unittest.mock import patch
 
 import pytest
 
+from quiet_seed import quiet_seed
+
 ROOT = Path(__file__).resolve().parents[3]
 SEED = tempfile.TemporaryDirectory(prefix="land-fixes-c-seed-", dir=ROOT)
 SEED_ROOT = Path(SEED.name) / "seed"
@@ -39,7 +41,9 @@ def environment(home: Path) -> dict[str, str]:
 
 
 with patch.dict(os.environ, environment(Path(SEED.name) / "seed-home"), clear=True):
-    for args in (("init", "-q", "-b", "main"), ("add", "-A"), ("commit", "-qm", "init")):
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=SEED_REPO, check=True, capture_output=True, text=True)
+    quiet_seed(SEED_REPO)
+    for args in (("add", "-A"), ("commit", "-qm", "init")):
         subprocess.run(["git", *args], cwd=SEED_REPO, check=True, capture_output=True, text=True)
     loader = importlib.machinery.SourceFileLoader("zt_fixes_c", str(ROOT / "bin" / "zone-tool"))
     spec = importlib.util.spec_from_loader(loader.name, loader)
@@ -70,6 +74,18 @@ def test_zone_tool_dispatch_joins_real_shell_to_filtered_child_environment():
             code = zt.COMMANDS["test-one"](["tests"])
         assert code == 0, stdout.getvalue() + stderr.getvalue()
         assert "ok   tests/t.sh" in stdout.getvalue(), stdout.getvalue()
+
+
+def test_seed_copy_carries_no_background_maintenance_config():
+    """The copied seed's own config sets maintenance.auto=false and gc.auto=0."""
+    with fixture() as root:
+        for key, expected in (("maintenance.auto", "false"), ("gc.auto", "0")):
+            result = subprocess.run(
+                ["git", f"--git-dir={root / 'repo' / '.git'}", "config", "--local", "--get", key],
+                capture_output=True, text=True,
+            )
+            assert result.returncode == 0, f"{key}: {result.stderr}"
+            assert result.stdout.strip() == expected
 
 
 if __name__ == "__main__":

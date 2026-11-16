@@ -14,6 +14,8 @@ from unittest.mock import patch
 
 import pytest
 
+from quiet_seed import quiet_seed
+
 ROOT = Path(__file__).resolve().parents[3]
 SEED = tempfile.TemporaryDirectory(prefix="land-itest-readd-seed-", dir=ROOT)
 SEED_REPO = Path(SEED.name) / "repo"
@@ -37,6 +39,7 @@ def build_seed(repo: Path) -> None:
     repo.mkdir()
     with patch.dict(os.environ, environment(Path(SEED.name) / "seed-home"), clear=True):
         git(repo, "init", "-q", "-b", "main")
+        quiet_seed(repo)
         (repo / "f").write_text("1\n")
         git(repo, "add", "-A")
         git(repo, "commit", "-qm", "one")

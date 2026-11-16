@@ -16,6 +16,8 @@ from unittest.mock import patch
 
 import pytest
 
+from quiet_seed import quiet_seed
+
 ROOT = Path(__file__).resolve().parents[3]
 SEED = tempfile.TemporaryDirectory(prefix="land-check-bytecode-seed-", dir=ROOT)
 SEED_REPO = Path(SEED.name) / "repo"
@@ -39,6 +41,7 @@ def build_seed(repo: Path) -> None:
     repo.mkdir()
     with patch.dict(os.environ, environment(Path(SEED.name) / "seed-home"), clear=True):
         git(repo, "init", "-q", "-b", "main")
+        quiet_seed(repo)
         (repo / ".gitignore").write_text("__pycache__/\n*.pyc\ncargo-target/\nweights/\n")
         (repo / "pkg").mkdir()
         (repo / "pkg" / "__init__.py").write_text("")

@@ -13,6 +13,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from quiet_seed import quiet_seed
+
 ROOT = Path(__file__).resolve().parents[3]
 loader = importlib.machinery.SourceFileLoader("cl_v54_integration", str(ROOT / "bin" / "codeteam-land"))
 spec = importlib.util.spec_from_loader(loader.name, loader)
@@ -31,6 +33,7 @@ def git(repo, *args):
 def build_seed(repo):
     repo.mkdir()
     git(repo, "init", "-q", "-b", "main")
+    quiet_seed(repo)
     git(repo, "config", "user.name", "fixture")
     git(repo, "config", "user.email", "fixture@example.invalid")
     for zone in ("A", "B", "C"):

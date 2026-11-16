@@ -17,6 +17,8 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from quiet_seed import quiet_seed
+
 ROOT = Path(__file__).resolve().parents[3]
 loader = importlib.machinery.SourceFileLoader("cl_v55_folders", str(ROOT / "bin" / "codeteam-land"))
 spec = importlib.util.spec_from_loader(loader.name, loader)
@@ -37,6 +39,7 @@ def build_seed(repo: Path) -> None:
     repo.mkdir()
     with patch.dict(os.environ, {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}):
         git(repo, "init", "-q", "-b", "main")
+        quiet_seed(repo)
         for name in ("app/a.txt", "lib/l.txt", "extras/a.txt", "extras/b.txt", "README.md"):
             path = repo / name
             path.parent.mkdir(parents=True, exist_ok=True)
