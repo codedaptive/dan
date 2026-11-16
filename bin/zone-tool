@@ -34,8 +34,10 @@ if sys.version_info < (3, 11):
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "share"))
 import codeteam_hang
+from codeteam_child_command import child_command
+from codeteam_dir_paths import dir_paths
 from codeteam_kinds_mode import kinds_mode
-from codeteam_kinds_pytest_run import with_kinds
+from codeteam_run_planned import run_planned
 from codeteam_shell_gate import shell_skip_kind
 
 # launchd owns this job so the runner is outside every client's process tree.
@@ -1108,24 +1110,15 @@ def cmd_test_one(args):
     HERDR_* except CODETEAM_HOME, CODETEAM_BUILD_JOBS, CODETEAM_BUILDQ_TICKET,
     CODETEAM_LANDING, CODETEAM_TEST_GROUP and CODETEAM_RIT_SELECTOR. They also drop MAKEFLAGS, MFLAGS, MAKELEVEL,
     MAKEOVERRIDES and DIR, so a command-line DIR=x does not reach a test that itself runs make.
-    Exit 1 if any test failed, else 0."""
-    import glob
-    import shlex
+    Exit 1 if any test failed, else 0. The paths, the children's command and environment, and the run and its
+    report are share/codeteam_dir_paths.py, codeteam_child_command.py and codeteam_run_planned.py (D526)."""
     if len(args) != 1 or not args[0]:
         sys.exit("usage: zone-tool test-one <DIR>")
     target = args[0]
     root = top()
-    # Resolved, not compared as text: ./ or zone/.. is the root too, and must not run as a
-    # plain folder (pytest over every lane's tests).
-    if (root / target).resolve() == root.resolve():
-        owns = [e for e in os.environ.get("CODETEAM_OWNS", "").split(":") if e]
-        if not owns:
-            print(f"test-one: DIR={target} is the repo root, which means the lane's owned "
-                  "paths, and CODETEAM_OWNS is empty; set CODETEAM_OWNS or give DIR a folder")
-            return 2
-        paths = [(m, True) for e in owns for m in sorted(glob.glob(e, root_dir=root))]
-    else:
-        paths = [(target, False)]
+    paths = dir_paths(target, root, os.environ)
+    if paths is None:
+        return 2
     runs, skipped, group = [], [], test_group()
     kinds = kinds_mode(os.environ) is not None
     for rel, owned in paths:
@@ -1144,39 +1137,8 @@ def cmd_test_one(args):
         print(f"skipped {len(files)} script(s) in {folder}: the {why} group's, and this run is {group}; "
               f"run them with CODETEAM_TEST_GROUP={why}")
     py = os.environ.get("ZONE_PYTHON") or "/opt/homebrew/bin/python3"
-    # Drop CODETEAM_* and HERDR_* except the keep list: an inherited CODETEAM_MANIFEST can make a hook test
-    # act on a live team. Keep codeteam's location, the build queue's variables, landing, D281's test group and
-    # the RIT selector a calling zone's RIT step exports (D525); CODETEAM_TEST_GROUP and CODETEAM_RIT_SELECTOR name
-    # tests, not a team.
-    keep = ("CODETEAM_HOME", "CODETEAM_BUILD_JOBS", "CODETEAM_BUILDQ_TICKET", "CODETEAM_LANDING",
-            "CODETEAM_TEST_GROUP", "CODETEAM_RIT_SELECTOR")
-    env = {k: v for k, v in os.environ.items()
-           if k not in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES", "DIR")
-           and (k in keep or not k.startswith(("CODETEAM_", "HERDR_")))}
-    # -p no:cacheprovider: no .pytest_cache folder in the worktree.
-    pytest = [py, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
-    if kinds:
-        print(f"test-one: kinds by name (CODETEAM_KINDS_BY_NAME=1): this {group} run runs only tests named {group}; "
-              "an unnamed test is a ZUT, unit run only")
-        pytest, env = with_kinds(pytest, env, group)
-    passed, failed = 0, []
-    for kind, rel in runs:
-        cmd = {"py": [*pytest, rel], "script": [py, rel]}.get(kind, ["bash", rel])
-        print(f"test-one: run {shlex.join(cmd)}", flush=True)
-        rc = subprocess.run(cmd, cwd=root, env=env).returncode
-        if kind == "py" and rc == 5:  # pytest collected nothing: no tests, not a failure
-            continue
-        if rc == 0:
-            passed += 1
-            print(f"ok   {rel}")
-        else:
-            failed.append(rel)
-            print(f"FAIL {rel} (exit {rc})")
-    if not passed and not failed:
-        print(f"test-one: {target}: no tests")
-        return 0
-    print(f"test-one: {passed} passed, {len(failed)} failed" + (": " + " ".join(failed) if failed else ""))
-    return 1 if failed else 0
+    pytest, env = child_command(os.environ, py, group, kinds)
+    return run_planned(runs, pytest, py, root, env, target)
 
 
 # The build queue: `zone-tool job submit` hands a test run to the runner (bin/codeteam-buildq), which starts it
