@@ -1,4 +1,4 @@
-"""G7 slow-test flags, records, and follow-ups through the real landing stack."""
+"""G7 slow-test flags, records and follow-ups through the real g7_slow_tests, slow_tests_flag and report_slow_tests."""
 import importlib.machinery
 import importlib.util
 import json
