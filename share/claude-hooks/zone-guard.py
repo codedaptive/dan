@@ -845,7 +845,7 @@ def check_git(args, cwd, envs=None):
 
 # The orc's git subcommands that rewrite worktree files without staging them (R-41).
 ORC_WORKTREE_GIT = ("restore", "checkout", "clean", "reset", "stash")
-# Their options whose next word is a value, not a pathspec.
+# restore's and checkout's options whose next word is a value, not a pathspec (stash has STASH_VALUE_OPTIONS).
 ORC_GIT_VALUE_OPTIONS = {"-s", "--source", "--pathspec-from-file", "-b", "-B", "--orphan"}
 # git stash's options whose next word is a value, not its action or a pathspec.
 STASH_VALUE_OPTIONS = {"-m", "--message", "--pathspec-from-file"}
