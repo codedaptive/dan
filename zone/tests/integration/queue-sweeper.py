@@ -3,7 +3,7 @@
 twice in one tree, the older is stopped; test jobs are left alone (2026-11-08). A throwaway queue folder."""
 import importlib.machinery, importlib.util, json, subprocess, sys, tempfile, time
 from pathlib import Path
-ld = importlib.machinery.SourceFileLoader("wd", str(Path(__file__).resolve().parents[1] / "bin" / "codeteam-watchdog"))
+ld = importlib.machinery.SourceFileLoader("wd", str(Path(__file__).resolve().parents[3] / "bin" / "codeteam-watchdog"))
 sp = importlib.util.spec_from_loader("wd", ld); wd = importlib.util.module_from_spec(sp); ld.exec_module(wd)
 wd.notify = lambda *a: None
 q = Path(tempfile.mkdtemp(prefix="sweep-")); fails = 0

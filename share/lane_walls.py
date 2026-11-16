@@ -1,7 +1,7 @@
 """The one rule for "what may this lane edit" (REQUEST #834, ruling R-3).
 
 zone-guard.py asks it before every edit. `codeteam push-up` asks it too (walls_refusals in
-bin/codeteam, cli lane), by path import (`share/claude-hooks/lane_walls.py`), before a push
+bin/codeteam, cli lane), by path import (`share/lane_walls.py`), before a push
 goes up (ruling R-3), so the hook and the push give one answer.
 Pure stdlib. Importing it reads no environment and no file: the caller passes the lane's
 facts (lane, zone, owns, team.json's lanes, the zone-docs mapping, the manifest's
