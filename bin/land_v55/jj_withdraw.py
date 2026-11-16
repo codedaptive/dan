@@ -30,7 +30,8 @@ def jj_withdraw(repo, zone_folder, origin, zone, *, config, run=None, lock=None,
         squash_id = host.codeteam_jj._recorded(state)
         if not squash_id:
             raise host.codeteam_jj.JjError(f"zone {zone} has no squash to withdraw")
-        place, commit = host.codeteam_jj._read_place(zone_folder, squash_id, origin, config, run)
+        place, commit = host.codeteam_jj._divergent._read_place(zone_folder, squash_id, origin, config, run,
+                                                                 retry="squash-withdraw")
         # A squash already in origin is published, and origin is never rewritten (settled S-1).
         if place in ("gone", "published"):
             raise host.codeteam_jj.JjError(f"zone {zone} has no squash out to withdraw: {squash_id}")

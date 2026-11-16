@@ -297,7 +297,10 @@ def test_withdraw_refuses_divergent_squash_before_writes_or_keep(fake, jj):
         fake.withdraw(keep=kept.append)
     assert caught.value.change_id == "ID"
     assert caught.value.commits == ("COMMIT1", "COMMIT2")
-    assert all(part in str(caught.value) for part in ("ID", "COMMIT1", "COMMIT2", "nothing moved"))
+    assert str(caught.value) == (
+        "change ID is divergent: commits COMMIT1, COMMIT2; nothing moved: "
+        "abandon the stale one (jj abandon <commit>), then run squash-withdraw again"
+    )
     assert kept == []
     assert not any(call[0] in ("bookmark", "abandon", "new") for call in fake.calls)
     assert fake.files[RECORD] == "ID\n"
