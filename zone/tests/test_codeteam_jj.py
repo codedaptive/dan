@@ -1143,25 +1143,33 @@ def test_land_publish_rework_folds(jj, tmp_path, parent):
 
 
 @pytest.mark.parametrize("case", ["missing", "empty", "published", "nothing"])
-def test_land_publish_rework_refusals(jj, tmp_path, case):
+def test_land_publish_rework_refusals(jj, tmp_path, case, monkeypatch):
     (tmp_path / ".jj").mkdir()
     record = tmp_path / ".jj" / "codeteam-squash-zone-a"
     if case != "missing":
         record.write_text("" if case == "empty" else "nxrrlxty\n")
     folder = tmp_path / "zone"
     events = []
-    fake = FakeRunner(events=events, responses={place_read("nxrrlxty", "main"): (0, "c0ffee current\n" if case == "nothing" else "c0ffee published\n", "")})
+    fake = FakeRunner(events=events)
+    failure = jj.JjError("placement refusal")
+    child_calls = []
+
+    def refuse(*args):
+        child_calls.append(args)
+        raise failure
+
+    if case in ("published", "nothing"):
+        monkeypatch.setattr(jj, "_divergent", SimpleNamespace(_rework_folds=refuse))
     with pytest.raises(jj.JjError) as caught:
         jj.rework(tmp_path, folder, "main", "zone-a", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events))
-    messages = {"missing": "zone zone-a has no squash to rework", "empty": "zone zone-a has no squash to rework", "published": "zone zone-a has no squash out to rework: nxrrlxty", "nothing": "zone zone-a has nothing to fold into nxrrlxty"}
-    assert str(caught.value) == messages[case]
-    expected = [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock")]
     if case in ("published", "nothing"):
-        expected.append(jj_event(folder, *place_read("nxrrlxty", "main")))
-    if case == "nothing":
-        expected.append(jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty..zone-a", "-T", 'commit_id ++ "\\n"'))
-    expected.append(("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"))
-    assert events == expected
+        assert caught.value is failure
+        assert child_calls == [(folder, "nxrrlxty", "main", "zone-a", None, tmp_path / "settings.toml", fake)]
+    else:
+        assert str(caught.value) == "zone zone-a has no squash to rework"
+    assert events == [jj_event(folder, "--version"),
+                      ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"),
+                      ("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock")]
 
 
 @pytest.mark.parametrize("origin,zone,message", [("", "zone-a", "an origin revision is required"), ("main", "", "a zone name is required")])
@@ -1379,22 +1387,27 @@ def test_land_publish_move_later_requests_failure_continues(jj, tmp_path):
         ("exit", tmp_path / ".jj" / "codeteam-zit-zone%2Fd.lock")]
 
 
-def test_land_publish_move_divergent_squash_fails_before_rebase(jj, tmp_path):
+def test_land_publish_move_divergent_squash_fails_before_rebase(jj, tmp_path, monkeypatch):
     (tmp_path / ".jj").mkdir()
     (tmp_path / ".jj" / "codeteam-squash-zone%2Fa").write_text("zvkzwmto\n")
     events = []
     folders = {"zone/a": tmp_path / "a", "zone/b": tmp_path / "b"}
-    fake = FakeRunner(events=events, responses={
-        place_read("zvkzwmto", "main"): (0, "1111aaaa behind\n2222bbbb current\n", ""),
-    })
+    fake = FakeRunner(events=events)
+    reads = []
+
+    def refuse(*args):
+        reads.append(args)
+        raise jj.Divergent("zvkzwmto", ["1111aaaa", "2222bbbb"])
+
+    monkeypatch.setattr(jj, "_divergent", SimpleNamespace(_read_place=refuse))
     result = jj.move_zones(tmp_path, "main", folders, config=tmp_path / "settings.toml", run=fake, try_lock=try_locks(events))
+    assert reads == [(folders["zone/a"], "zvkzwmto", "main", tmp_path / "settings.toml", fake)]
     assert result == {
         "zone/a": jj.ZoneMove("failed", {}, None, None, "change zvkzwmto is divergent: commits 1111aaaa, 2222bbbb; nothing moved: abandon the stale one (jj abandon <commit>), then run squash again"),
         "zone/b": jj.ZoneMove("moved", {}, None, None, None),
     }
     assert events == [jj_event(tmp_path, "--version"),
         ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock"),
-        jj_event(folders["zone/a"], *place_read("zvkzwmto", "main")),
         ("exit", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock"),
         ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fb.lock"),
         jj_event(folders["zone/b"], "log", "--no-graph", "-r", "roots(main..(zone/b | @)):: & working_copies() ~ @", "-T", 'commit_id ++ "\\n"'),

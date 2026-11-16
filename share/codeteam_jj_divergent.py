@@ -2,7 +2,7 @@
 sits against origin (published, current, behind or gone) that raise it, for codeteam_jj's rework and zone moves and
 land_v55's withdraw."""
 
-host: object  # share/codeteam_jj.py's namespace, set by codeteam_jj before this file runs
+host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host's load_with_host on codeteam_jj's behalf
 
 
 class Divergent(host.JjError):
