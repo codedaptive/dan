@@ -1792,7 +1792,7 @@ def cmd_init(t: Team, args):
         say_line(f"pin {name}: {path.name} on {t.pin_branch()} (current)")
 
     # root_links sit beside the base checkout, for tracked links like `packages -> ../packages`,
-    # and beside every other worktree codeteam makes: exchange, integration, each lane's
+    # and beside every other worktree codeteam makes: exchange and integration (none under [land] v55), each lane's
     # worktree and its requests/ (fulcrum's packages reach `../../moot-pin`, 2026-10-24).
     beside = [t.repo.parent]
     if not t.lab and not v55:
