@@ -21,7 +21,8 @@ const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 const motionOn = () => html.dataset.motion === "on" && !reduced.matches;
 
 let snap = null;
-let ui = { cursor: 0, expanded: [], allAgents: false, teamFilter: null, flash: [], motion: motionOn() };
+let ui = { cursor: 0, expanded: [], allAgents: false, teamAgents: false, teamFilter: null, flash: [],
+  motion: motionOn() };
 let lit = new Map();
 
 const columns = () => root.querySelectorAll(".middle > .col");
@@ -75,7 +76,7 @@ async function poll() {
   setTimeout(poll, interval);
 }
 
-const KEYS = new Set(["ArrowUp", "ArrowDown", "j", "k", "Enter", "a", "t", "d"]);
+const KEYS = new Set(["ArrowUp", "ArrowDown", "j", "k", "Enter", "a", "T", "t", "d"]);
 // The keys that move the cursor, change the list or (Enter) change the focus panel's height.
 const REVEAL = new Set(["ArrowUp", "ArrowDown", "j", "k", "Enter", "t"]);
 
