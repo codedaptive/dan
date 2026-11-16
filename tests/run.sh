@@ -4,7 +4,8 @@ export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
 CT="$(cd "$(dirname "$0")/.." && pwd)/bin/codeteam"
 T="$(cd "$(dirname "$0")/.." && pwd)/scratchpad/tests"
 # CODETEAM_RIT_SELECTOR runs only the cases it names; naming none ends here, before any setup.
-source "$(cd "$(dirname "$0")" && pwd)/runtime/case_select.sh"
+source "$(cd "$(dirname "$0")" && pwd)/runtime/cases_start.sh"
+source "$(cd "$(dirname "$0")" && pwd)/runtime/case_picked.sh"
 cases_start "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 rm -rf "$T"; mkdir -p "$T"; cd "$T"
 # Keep every git command inside the test folder: it lives in the codeteam repo,

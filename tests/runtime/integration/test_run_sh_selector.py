@@ -35,7 +35,8 @@ def child_env(selector, **extra):
 def shell_case(tmp_path):
     script = tmp_path / "cases.sh"
     script.write_text('''#!/bin/bash
-source "$1"
+source "$1/cases_start.sh"
+source "$1/case_picked.sh"
 cases_start "$0"
 PASS=0; FAIL=0
 check() {
@@ -55,7 +56,7 @@ echo "== $PASS passed, $FAIL failed"
 def test_shell_without_selector_runs_all_cases(shell_case, selector):
     script, log = shell_case
     result = subprocess.run(
-        ["bash", str(script), str(RUNTIME / "case_select.sh")],
+        ["bash", str(script), str(RUNTIME)],
         env=child_env(selector, CASE_LOG=str(log)), capture_output=True, text=True,
     )
     assert result.returncode == 0, result.stderr
@@ -66,7 +67,7 @@ def test_shell_without_selector_runs_all_cases(shell_case, selector):
 def test_shell_selector_runs_only_named_cases(shell_case):
     script, log = shell_case
     result = subprocess.run(
-        ["bash", str(script), str(RUNTIME / "case_select.sh")],
+        ["bash", str(script), str(RUNTIME)],
         env=child_env("rit_", CASE_LOG=str(log)), capture_output=True, text=True,
     )
     assert result.returncode == 0, result.stderr
@@ -80,7 +81,7 @@ def test_shell_selector_runs_only_named_cases(shell_case):
 def test_shell_selector_with_no_matches_exits_before_cases(shell_case):
     script, log = shell_case
     result = subprocess.run(
-        ["bash", str(script), str(RUNTIME / "case_select.sh")],
+        ["bash", str(script), str(RUNTIME)],
         env=child_env("nomatch_", CASE_LOG=str(log)), capture_output=True, text=True,
     )
     assert result.returncode == 0, result.stderr
