@@ -156,6 +156,9 @@ check = "/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/py-syntax-che
 # tests/run.sh left the gates for the cli lane's own test (R-34 item 1, Bob 2026-11-13, replacing creator #357's
 # placement): it runs beside the other suites, and only when cli or what it depends on changes.
 gates = "bin/codeteam-check-manifests"
+# S-66 mode (a) (creator #3436; M-codeteam-jj-rit-selector): a reached zone with no changed file runs only its rit_ tests.
+# cli's tests/run.sh and tests/runtime honour it from v55-run-sh-rit-selector (cli #3900); same value as tessera (D523).
+rit_selector = "rit_"
 
 # Contract files (spec v5 §4; v5.1 §5): a change to one also runs its consumer zones' tests. From Designer-Codeteam #1952; D257.
 [land.contracts]
