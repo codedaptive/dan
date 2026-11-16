@@ -14,6 +14,8 @@ from unittest.mock import patch
 
 import pytest
 
+from quiet_seed import quiet_seed
+
 ROOT = Path(__file__).resolve().parents[3]
 loader = importlib.machinery.SourceFileLoader("cl_v55_jj_config", str(ROOT / "bin" / "codeteam-land"))
 spec = importlib.util.spec_from_loader(loader.name, loader)
@@ -31,6 +33,7 @@ def build_seed(repo: Path) -> None:
     repo.mkdir()
     with patch.dict(os.environ, {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}):
         git(repo, "init", "-q", "-b", "main")
+        quiet_seed(repo)
         (repo / "file.txt").write_text("initial\n")
         git(repo, "add", "file.txt")
         git(repo, "-c", "user.name=fixture", "-c", "user.email=fixture@local", "commit", "-qm", "initial")
