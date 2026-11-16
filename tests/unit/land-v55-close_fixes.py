@@ -17,17 +17,17 @@ with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", ret
     loader.exec_module(cl)
 
 
-def test_close_open_findings_and_remove_only_change(tmp_path, monkeypatch):
-    path = tmp_path / "v55-fixes.json"
-    path.write_text(json.dumps({"change": ["f#1", "f#2", "f#3"], "other": ["f#4"]}))
-    team = SimpleNamespace(dir=tmp_path)
-    monkeypatch.setattr(cl, "find_finding", lambda team, fid: {"f#1": {"state": "open"}, "f#2": {"state": "closed"}}.get(fid))
-    update = Mock()
-    monkeypatch.setattr(cl, "update_finding", update)
-    monkeypatch.setattr(cl, "now", lambda: "now")
-    assert cl.close_fixes(team, "change") == ["f#1"]
-    update.assert_called_once_with(team, "f#1", state="closed", fixed_by="change", closed="now")
-    assert json.loads(path.read_text()) == {"other": ["f#4"]}
+def test_close_open_findings_and_remove_only_change(pending):
+    pending.record = {"change": ["f#1", "f#2", "f#3"], "other": ["f#4"]}
+    cl.find_finding.side_effect = lambda team, fid: {
+        "f#1": {"state": "open"},
+        "f#2": {"state": "closed"},
+    }.get(fid)
+    assert cl.close_fixes(pending.team, "change") == ["f#1"]
+    cl.update_finding.assert_called_once_with(
+        pending.team, "f#1", state="closed", fixed_by="change", closed="the-time")
+    assert pending.record == {"other": ["f#4"]}
+    cl.save_record.assert_called_once()
 
 
 def test_absent_entry_does_not_write(tmp_path, monkeypatch):
