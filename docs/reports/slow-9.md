@@ -31,7 +31,9 @@ ran and queued come from slow#9's `steps`; CPU s and load from the records .test
   every landing, where rule 11 runs only the changed kit's interface tests and its direct callers'.
 - **Each step spent far more time than CPU.** tests/integration used 120 CPU s in 448 s and zone 113 CPU s in 356 s,
   with load 47 to 69 on 18 CPUs. The same tree's first attempt (fake team without v55, fixed in 2e66a1af) ran
-  tests/integration in 391 s at load 57. The extra seconds are the machine's other work, not this merge's tests.
+  tests/integration in 391 s at load 57. The machine's other work may account for some of the gap between CPU and
+  elapsed time, but these figures cannot separate it from waits or I/O inside the tests themselves (Nagatha,
+  slow-9-report#1).
 
 ## What follows
 - **No rule change.** Rule 11 already says what each step runs; R-42's RIT selector (`[land] rit_selector`, after
