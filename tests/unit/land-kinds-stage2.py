@@ -217,14 +217,15 @@ class LooseOwnedTests(unittest.TestCase):
         team, _ = fixture(True)
         with patch.object(cl, "unit_folders", return_value=["."]), patch.object(cl, "zone_tests") as tests:
             self.assertEqual(cl.unit_record_commands(team, Path("tree"), "A", ["a/x"]),
-                             ["make --no-print-directory zone-test-one DIR=. CLASS=dev"])
+                             ["CODETEAM_KINDS_BY_NAME=1 CODETEAM_OWNS='' make --no-print-directory zone-test-one DIR=. CLASS=dev"])
         tests.assert_not_called()
 
     def test_the_refusal_names_the_zone_tests_otherwise(self):
         team, _ = fixture(True)
         with patch.object(cl, "unit_folders", return_value=["a"]), \
                 patch.object(cl, "zone_tests", return_value=[("tests A (a)", "make a")]) as tests:
-            self.assertEqual(cl.unit_record_commands(team, Path("tree"), "A", ["a/x"]), ["make a"])
+            self.assertEqual(cl.unit_record_commands(team, Path("tree"), "A", ["a/x"]),
+                             ["CODETEAM_KINDS_BY_NAME=1 CODETEAM_OWNS='' make a"])
         self.assertEqual(tests.call_args.args, (team, Path("tree"), "A", "dev"))
 
     def test_a_lane_with_its_own_test_keeps_its_command(self):
@@ -232,8 +233,20 @@ class LooseOwnedTests(unittest.TestCase):
         team.m["lanes"] = [{"name": "A", "test": "tests/run.sh"}]
         with patch.object(cl, "unit_folders") as folders, \
                 patch.object(cl, "zone_tests", return_value=[("lane", "lane cmd")]):
-            self.assertEqual(cl.unit_record_commands(team, Path("tree"), "A", []), ["lane cmd"])
+            self.assertEqual(cl.unit_record_commands(team, Path("tree"), "A", []),
+                             ["CODETEAM_KINDS_BY_NAME=1 CODETEAM_OWNS='' lane cmd"])
         folders.assert_not_called()
+
+    def test_the_refusal_names_the_owns_the_manifest_gives_now(self):
+        # D519 (Orc-Codeteam-jj #4499): a session keeps the owns it was launched with; the printed command carries the
+        # manifest's current ones, quoted for the shell, the same join unit_step_keys asks make for the key with.
+        team, _ = fixture(True)
+        team.m["lanes"] = [{"name": "A", "owns": ["tests/unit/land-*.py", "zone"]}]
+        with patch.object(cl, "unit_folders", return_value=["."]):
+            self.assertEqual(cl.unit_record_commands(team, Path("tree"), "A", ["a/x"]),
+                             ["CODETEAM_KINDS_BY_NAME=1 CODETEAM_OWNS='tests/unit/land-*.py:zone' "
+                              "make --no-print-directory zone-test-one DIR=. CLASS=dev"])
+        self.assertEqual(cl.lane_owns_join(team, "A"), "tests/unit/land-*.py:zone")
 
     def test_checked_members_refuses_with_the_unit_record_commands(self):
         team, _ = fixture(True)

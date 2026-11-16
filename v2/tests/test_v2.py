@@ -619,6 +619,19 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
             self.rt.tick()
         self.assertEqual([p[0] for p in self.herdr.prompts], ["a", "b"])
 
+    def test_tick_records_when_a_session_last_worked(self):
+        """D516: patrol's TEAM IDLE WITH WORK reads worked_at, set on each tick a session works and when it completes a
+        turn shorter than one poll; a session seen only idle gets none."""
+        self.herdr.status["a"] = "working"
+        self.herdr.completions = {"b": 1}
+        self.rt.tick()
+        st = self.team.load_state()
+        self.assertIsNotNone(st["a"].get("worked_at"))
+        self.assertIsNone(st["b"].get("worked_at"))
+        self.herdr.completions = {"b": 2}           # b ran a whole turn between two polls, still idle on both
+        self.rt.tick()
+        self.assertIsNotNone(self.team.load_state()["b"].get("worked_at"))
+
     def test_tick_close_waits_behind_earlier_close(self):
         self.track_actions()
         self.herdr.status.update(a="absent", b="absent")
