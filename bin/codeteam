@@ -4090,11 +4090,19 @@ def swap_out(t, team, n, now):
 
 
 def _lead_paths(t, n, ids):
-    """Worktree paths for the lead ids on a ledger row (lane requests/ first, then the store)."""
+    """Worktree paths for the lead ids on a ledger row: a path as written; else lane requests/, then (branch flow v5)
+    the lane's work order trees under <root>/wo/<lane>/ by the id as written or as agent-<id>, then the store. A row
+    staged with a work order's name or agent id, not its tree's full path, counts its lead (Orc-Aimodel #4472, D512:
+    research's two live leads were SERIAL's '0 lead running' until their rows named the full path)."""
     out = []
-    for i in ids:
-        i = i if i.startswith("agent-") or "/" in i else f"agent-{i}"
-        for cand in (Path(i), t.lane_dir(n) / "requests" / i, Path(t.repo) / ".claude" / "worktrees" / i):
+    wo_root = Path(t.root) / "wo" / n if getattr(t, "root", None) else None
+    for raw in ids:
+        i = raw if raw.startswith("agent-") or "/" in raw else f"agent-{raw}"
+        cands = [Path(i), t.lane_dir(n) / "requests" / i]
+        if wo_root is not None and "/" not in raw:
+            cands += [wo_root / raw, wo_root / i]
+        cands.append(Path(t.repo) / ".claude" / "worktrees" / i)
+        for cand in cands:
             if cand.is_dir():
                 out.append(cand); break
     return out
