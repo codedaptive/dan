@@ -11,7 +11,7 @@ import os
 import time
 from pathlib import Path
 
-from .squash_held import squash_held
+from .patrol_squash_held import patrol_squash_held
 from .team_idle import team_idle
 
 READY = ("idle", "done")
@@ -264,11 +264,7 @@ def findings(team, status, st, store, now=None):
                 flags.append(line)
     except Exception:      # a patrol never fails on one check
         pass
-    try:
-        if v1.land_v55(t):
-            flags += squash_held(t.root / "land", Path(t.repo) / ".jj", now)
-    except Exception:      # a patrol never fails on one check
-        pass
+    flags += patrol_squash_held(t, now)
     try:
         el, er, um, *_ = v1.branch_leftovers(t, tj)
         if el or er or um:

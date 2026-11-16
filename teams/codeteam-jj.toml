@@ -98,8 +98,8 @@ owns = ["bin/codeteam-land", "bin/land_v55/[!s]*", "bin/land_v55/s[!e]*", "bin/l
         "bin/codeteam-watchdog", "share/codeteam_launchd.py",
         "share/codeteam_jj.py", "share/codeteam_jj_*.py", "share/jj-wrapper", "share/jj_env.py", "share/jj_wrapper_main.py",
         "share/team_jj_config.py",
-        "share/codeteam_tm.py", "share/codeteam_hang.py", "share/claude-hooks/lane_walls.py",
-        "tests/unit/land-*.py", "tests/unit/test_*.py", "tests/unit/watchdog-*.py", "tests/unit/sweep-land-tmp.py",
+        "share/codeteam_tm.py", "share/codeteam_hang.py", "share/claude-hooks/lane_walls.py", "share/lane_*.py",
+        "tests/unit/lane-own-owns.py", "tests/unit/land-*.py", "tests/unit/test_*.py", "tests/unit/watchdog-*.py", "tests/unit/sweep-land-tmp.py",
         "tests/zone-mk.sh", "tests/zone-tool-guards.sh",
         "tests/slot-same-build.py", "tests/queue-sweeper.py", "tests/disk-and-gate.py",
         "docs", "MANUAL-zones.md"]

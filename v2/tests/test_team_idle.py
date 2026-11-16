@@ -1,6 +1,11 @@
 """TEAM IDLE WITH WORK: patrol's line for a whole team stopped with open work, which wakes the orchestrator and tells
-Bob once per episode (Bob, Q-stall-alarm (a), Orc-Mortar #4448, D516). ZUTs: the landing records are JSON files in a
-temp folder, the sessions are plain dicts, and the scheduler's store and herdr are stand-ins."""
+Bob once per episode (Bob, Q-stall-alarm (a), Orc-Mortar #4448, D516).
+
+ZUTs (the unit group): TeamIdleTest runs team_idle alone, over landing records that are JSON files in a temp folder and
+sessions that are plain dicts; PatrolUnitTest runs Runtime.patrol with patrol.findings and patrol.record faked; and
+FindingsUnitTest runs patrol.findings with team_idle faked. ZITs (integration_only, the integration group; codeteam-jj
+Nagatha via #4510, D522): TeamIdleRecordTest joins team_idle with patrol.record's dedup, PatrolTellsBobTest joins
+Runtime.patrol with the real patrol.record, and FindingsTest joins patrol.findings with the real team_idle."""
 import json
 import sys
 import tempfile
@@ -12,12 +17,15 @@ from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2 import patrol, scheduler  # noqa: E402
 from codeteam2.team_idle import team_idle  # noqa: E402
+from conftest import integration_only  # noqa: E402
 
 NOW = 2_000_000_000.0
 HOUR_AGO = NOW - 3700
 
 
-class TeamIdleTest(unittest.TestCase):
+class LandFolder:
+    """A land folder in a temp directory with work order records and queue entries, for team_idle."""
+
     def setUp(self):
         self.land = Path(tempfile.mkdtemp()) / "land"
         (self.land / "wo").mkdir(parents=True)
@@ -32,6 +40,8 @@ class TeamIdleTest(unittest.TestCase):
     def line(self, status, st):
         return team_idle(status, st, NOW, self.land)
 
+
+class TeamIdleTest(LandFolder, unittest.TestCase):
     def test_a_team_idle_an_hour_with_an_open_work_order_is_reported(self):
         self.wo("rework")
         out = self.line({"Orc": "idle", "eventlog": "absent"},
@@ -78,6 +88,30 @@ class TeamIdleTest(unittest.TestCase):
         first = self.line({"Orc": "idle"}, st)
         self.assertEqual(team_idle({"Orc": "idle"}, st, NOW + 5 * 3600, self.land), first)
 
+    def test_open_work_changing_within_an_episode_leaves_the_line_unchanged(self):
+        # D520: patrol.record compares whole lines, so the line must not change when a held landing is released or a
+        # work order is cut while nobody works.
+        self.wo("one")
+        self.wo("two")
+        self.entry("squash", hold=True)
+        st = {"Orc": {"state_since": HOUR_AGO}}
+        first = self.line({"Orc": "idle"}, st)
+        (self.land / "wo" / "two.json").unlink()
+        self.entry("squash", hold=False)
+        self.wo("fix-recheck-1")
+        self.wo("fix-recheck-2")
+        self.assertEqual(team_idle({"Orc": "idle"}, st, NOW + 1800, self.land), first)
+
+    def test_no_sessions_or_no_times_say_nothing(self):
+        self.wo("rework")
+        self.assertIsNone(self.line({}, {}))
+        self.assertIsNone(self.line({"Orc": "idle"}, {}))
+
+
+@integration_only
+class TeamIdleRecordTest(LandFolder, unittest.TestCase):
+    """ZIT: team_idle's line through patrol.record, which decides what is new."""
+
     def test_open_work_changing_within_an_episode_is_not_new(self):
         # Kong (Orc-Codeteam-jj #4500, D520): a held landing released or a work order cut while nobody works must not
         # make the line new, or the orchestrator is woken and Bob told a second time in one episode.
@@ -93,28 +127,51 @@ class TeamIdleTest(unittest.TestCase):
         self.wo("fix-recheck-2")
         self.assertEqual(patrol.record(rec, [team_idle({"Orc": "idle"}, st, NOW + 1800, self.land)], NOW + 1800), [])
 
-    def test_no_sessions_or_no_times_say_nothing(self):
-        self.wo("rework")
-        self.assertIsNone(self.line({}, {}))
-        self.assertIsNone(self.line({"Orc": "idle"}, {}))
 
-
-class PatrolTellsBobTest(unittest.TestCase):
-    def run_patrol(self, lines):
-        sent, told = [], []
-        rt = object.__new__(scheduler.Runtime)
-        rt.team = SimpleNamespace(patrol_min=30, dir=Path(tempfile.mkdtemp()), product="mortar",
-                                  t=SimpleNamespace(orc_name=lambda: "Orc-Mortar"))
-        rt.store = SimpleNamespace(add=lambda *a, **k: sent.append((a[5], k.get("ride", False))))
-        rt.log = lambda *a: None
-        rt.herdr = SimpleNamespace(notify=lambda *a: told.append(a))
-        real = scheduler.patrol_mod.findings
-        scheduler.patrol_mod.findings = lambda *a: lines
-        try:
+def run_patrol(lines, fake_record):
+    """Runtime.patrol over the given findings, with its store and herdr as stand-ins; fake_record: patrol.record is
+    replaced by one that calls every line new. Returns (the store's (text, ride) adds, herdr's notifications)."""
+    from unittest.mock import patch
+    sent, told = [], []
+    rt = object.__new__(scheduler.Runtime)
+    rt.team = SimpleNamespace(patrol_min=30, dir=Path(tempfile.mkdtemp()), product="mortar",
+                              t=SimpleNamespace(orc_name=lambda: "Orc-Mortar"))
+    rt.store = SimpleNamespace(add=lambda *a, **k: sent.append((a[5], k.get("ride", False))))
+    rt.log = lambda *a: None
+    rt.herdr = SimpleNamespace(notify=lambda *a: told.append(a))
+    with patch.object(scheduler.patrol_mod, "findings", lambda *a: lines):
+        if fake_record:
+            with patch.object(scheduler.patrol_mod, "record", lambda path, found, now=None: list(found)):
+                rt.patrol({}, {}, NOW)
+        else:
             rt.patrol({}, {}, NOW)
-        finally:
-            scheduler.patrol_mod.findings = real
-        return sent, told
+    return sent, told
+
+
+TEAM_LINE = "TEAM IDLE WITH WORK: no session of this team has worked since 11-15 04:43 (over 60 min) while ..."
+LANE_LINE = "eventlog: IDLE WITH WORK, idle 40 min, 1 queued (r1)"
+
+
+class PatrolUnitTest(unittest.TestCase):
+    """ZUT: Runtime.patrol alone; what is new comes from a fake patrol.record."""
+
+    def test_team_idle_wakes_the_orchestrator_and_tells_bob(self):
+        sent, told = run_patrol([TEAM_LINE], fake_record=True)
+        self.assertEqual([ride for t, ride in sent if TEAM_LINE in t], [False])
+        self.assertEqual(told, [("codeteam mortar: the team is idle with open work", TEAM_LINE)])
+
+    def test_a_lane_idle_with_work_tells_only_the_orchestrator(self):
+        sent, told = run_patrol([LANE_LINE], fake_record=True)
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(told, [])
+
+
+@integration_only
+class PatrolTellsBobTest(unittest.TestCase):
+    """ZIT: Runtime.patrol with the real patrol.record."""
+
+    def run_patrol(self, lines):
+        return run_patrol(lines, fake_record=False)
 
     def test_team_idle_wakes_the_orchestrator_and_tells_bob(self):
         line = "TEAM IDLE WITH WORK: no session of this team has worked since 11-15 04:43 (over 60 min) while ..."
@@ -128,8 +185,8 @@ class PatrolTellsBobTest(unittest.TestCase):
         self.assertEqual(told, [])
 
 
-class FindingsTest(unittest.TestCase):
-    """patrol.findings adds the line for a v5 team, and never for a halted or ending one."""
+class FindingsTeam:
+    """A v5 team for patrol.findings: a land folder with one open work order, and a halted or ending marker."""
 
     def team(self, halted=False, down=False, lanes=None):
         root = Path(tempfile.mkdtemp())
@@ -149,6 +206,38 @@ class FindingsTest(unittest.TestCase):
         with patch.object(patrol, "running_lands", lambda m: set()), \
                 patch("codeteam2.team.v1.branch_leftovers", lambda t, tj: ([], [], [])):
             return patrol.findings(team, {"Orc": "idle"}, {"Orc": {"state_since": NOW - 7200}}, store, NOW)
+
+
+class FindingsUnitTest(FindingsTeam, unittest.TestCase):
+    """ZUT: patrol.findings with team_idle faked: it asks team_idle about the team's land folder and adds its line,
+    and never asks for a halted or ending team."""
+
+    def findings_with(self, team):
+        from unittest.mock import patch
+        asked = []
+
+        def fake(status, st, now, land):
+            asked.append(land)
+            return "TEAM IDLE WITH WORK: fake"
+        with patch.object(patrol, "team_idle", fake):
+            return self.findings(team), asked
+
+    def test_an_idle_v5_team_gets_the_line(self):
+        team = self.team()
+        lines, asked = self.findings_with(team)
+        self.assertIn("TEAM IDLE WITH WORK: fake", lines)
+        self.assertEqual(asked, [team.t.root / "land"])
+
+    def test_a_halted_or_ending_team_does_not(self):
+        for team in (self.team(halted=True), self.team(down=True)):
+            lines, asked = self.findings_with(team)
+            self.assertNotIn("TEAM IDLE WITH WORK: fake", lines)
+            self.assertEqual(asked, [])
+
+
+@integration_only
+class FindingsTest(FindingsTeam, unittest.TestCase):
+    """ZIT: patrol.findings with the real team_idle adds the line for a v5 team, and never for a halted or ending one."""
 
     def test_an_idle_v5_team_gets_the_line(self):
         self.assertTrue(any(x.startswith("TEAM IDLE WITH WORK") for x in self.findings(self.team())))
