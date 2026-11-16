@@ -27,7 +27,7 @@ C = "c0ffee1234567890"
 
 
 def team(stem="moot"):
-    return SimpleNamespace(manifest=Path(f"/x/teams/{stem}.toml"), c=lambda key, default=None: default)
+    return SimpleNamespace(manifest=Path(f"/x/teams/{stem}.toml"), c=lambda key, default=None: default, v55=False)
 
 
 def due(tier, home):

@@ -1853,13 +1853,21 @@ def put_back_set_merge(rec: dict) -> None:
           f"put back on {branch} ({tip[:10]})", flush=True)
 
 
-def _refuse_unlandable_set(team: Team, names: list[str]) -> None:
-    """Refuse a landing set that names a work order twice or one already queued."""
+def _refuse_unlandable_set(team: Team, names: list[str]) -> list[dict]:
+    """Refuse a landing set that names a work order twice or one already queued, a member that is a jj request
+    folder, or an orc set the v5.4 rules refuse; else the members' records, before any is checked or merged."""
     if len(set(names)) != len(names):
         die("a work order occurs more than once in the landing set")
     for wo in names:
         if entry_path(team, wo):
             die(f"{wo} is already queued")
+    records = [team.wo(wo) for wo in names]
+    for rec in records:
+        refuse_request_folder(rec, "land checks and queues git work order trees only")
+    refusal = v54_orc_refusal(team, names)
+    if refusal:
+        die(refusal)
+    return records
 
 
 def _prove_units(team: Team, rec: dict, files: list[str], by_name: bool) -> None:
@@ -1878,13 +1886,7 @@ def _prove_units(team: Team, rec: dict, files: list[str], by_name: bool) -> None
 
 def checked_members(team: Team, names: list[str]) -> list[tuple[dict, str | None]]:
     """Each member with what it lands as: 'docs-only' or 'comment-only' (no build, no tests: D412), or None."""
-    _refuse_unlandable_set(team, names)
-    records = [team.wo(wo) for wo in names]
-    for rec in records:                 # every member, before any is checked or merged
-        refuse_request_folder(rec, "land checks and queues git work order trees only")
-    refusal = v54_orc_refusal(team, names)
-    if refusal:
-        die(refusal)
+    records = _refuse_unlandable_set(team, names)
     for rec in records:
         put_back_set_merge(rec)
     stage2 = []
