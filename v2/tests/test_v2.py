@@ -446,6 +446,9 @@ class DiskTeam(Team, FakeTeam):
         return set()
 
 
+# Its setUp opens a real SQLite Store in a real temp folder and runs the real Runtime over a DiskTeam: ZITs, as
+# codeteam-jj filed them in its fork (b5f2dafd); rule 11, D522.
+@integration_only
 class ObservationFreshnessTests(unittest.TestCase):
     def setUp(self):
         from unittest.mock import patch
