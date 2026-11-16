@@ -89,7 +89,8 @@ def test_slow_flag_reports_ran_for_over_limit_steps():
 
 def test_is_test_step():
     for name in ("tests cli (bin)", "tests forge (its lane's test)", "unit tests (tests/unit)",
-                 "integration tests (tests/integration)"):
+                 "integration tests (tests/integration)", "rits moot (packages/kits/VaultKit)",
+                 "rits forge (its lane's test)"):
         assert cl.is_test_step(name), name
     for name in ("type check", "repo gates", "compile cli (bin)", "committed lock files current"):
         assert not cl.is_test_step(name), name
@@ -101,6 +102,17 @@ def test_step_owner():
         assert cl.step_owner(team, "tests cli (bin)") == "cli"
         assert cl.step_owner(team, "unit tests (bin)") == "cli"
         assert cl.step_owner(team, "unit tests (tests/unit)") == "orc"
+        assert cl.step_owner(team, "rits VaultKit (packages/kits/VaultKit)") == "VaultKit"
+        assert cl.step_owner(team, "rits forge (its lane's test)") == "forge"
+
+
+def test_rit_steps_count_their_run_and_not_their_queue():
+    # Orc-Codeteam-jj #4501 (D521): a calling zone's RIT step ("rits <zone> (...)", D491) is a test step, so its run
+    # counts toward R-26's limit and its build-queue wait does not.
+    assert cl.slow_tests_flag([{"step": "rits VaultKit (packages/kits/VaultKit)", "seconds": 1250.0, "queued": 300},
+                               {"step": "type check", "seconds": 4000}]) == {
+        "total_s": 950.0, "limit_s": 900,
+        "steps": [{"step": "rits VaultKit (packages/kits/VaultKit)", "run_s": 950.0, "queued_s": 300}]}
 
 
 def test_slow_tests_threshold_and_queue_exclusion():
