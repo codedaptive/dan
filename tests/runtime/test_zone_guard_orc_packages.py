@@ -319,6 +319,7 @@ def test_git_stash_worktree_or_protected_path_refused(run_guard, command, subdir
     "git stash drop",
     "git stash clear",
     "git stash create",
+    "git stash store abc123",
 ])
 def test_git_stash_unprotected_or_non_worktree_allowed(run_guard, command):
     run, _, _, _, _ = run_guard
@@ -331,7 +332,9 @@ def test_git_stash_unprotected_or_non_worktree_allowed(run_guard, command):
     ("git restore --pathspec-from-file=list.txt", False),
     ("git restore --pathspec-from-file list.txt", False),
     ("git checkout HEAD --pathspec-from-file=list.txt", False),
+    ("git checkout HEAD --pathspec-from-file list.txt", False),
     ("git stash push --pathspec-from-file=docs/list.txt", False),
+    ("git stash push --pathspec-from-file list.txt", False),
     ("git restore --pathspec-from-file=list.txt", True),
 ])
 def test_git_worktree_pathspec_from_file_refused(run_guard, command, subdir):
@@ -346,7 +349,9 @@ def test_git_worktree_pathspec_from_file_refused(run_guard, command, subdir):
     "git restore --staged --pathspec-from-file=list.txt",
     "git reset --pathspec-from-file=list.txt",
     "git add --pathspec-from-file=list.txt",
+    "git commit --trailer 'Agent: port-coder-1' --trailer 'Model: claude-opus-5-5' --trailer 'Effort: medium' --trailer 'Worktree: wo/cli/agent-a281f88e72316a9ad' --pathspec-from-file=list.txt",
+    "git mv --pathspec-from-file=list.txt",
 ])
-def test_git_index_only_pathspec_from_file_allowed(run_guard, command):
+def test_git_index_only_or_unjudged_pathspec_from_file_allowed(run_guard, command):
     run, _, _, _, _ = run_guard
     assert run("Bash", {"command": command}) == (0, "")

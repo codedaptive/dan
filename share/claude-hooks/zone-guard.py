@@ -817,8 +817,8 @@ def check_git(args, cwd, envs=None):
     if args[i] not in ("add", "rm", "mv"):
         return
     sub, rest = args[i], args[i + 1:]
-    if ORC_ZONE and sub == "rm" and orc_from_file(rest):
-        orc_judge_top(sub, gcwd, where)
+    if ORC_ZONE and sub == "rm":
+        orc_judge_from_file(sub, rest, gcwd, where)
     after_dd = rest[rest.index("--") + 1:] if "--" in rest else None
     cands = after_dd if after_dd is not None else path_args(rest)
     for a in cands:
@@ -881,6 +881,12 @@ def orc_from_file(rest):
     does not read."""
     opts = rest[:rest.index("--")] if "--" in rest else rest
     return any(a == "--pathspec-from-file" or a.startswith("--pathspec-from-file=") for a in opts)
+
+
+def orc_judge_from_file(sub, rest, gcwd, where):
+    """R-41: judge the repository top when sub takes --pathspec-from-file and writes the worktree."""
+    if orc_from_file(rest) and not orc_index_only(sub, rest):
+        orc_judge_top(sub, gcwd, where)
 
 
 def orc_index_only(sub, rest):
@@ -953,8 +959,7 @@ def orc_git_worktree(sub, rest, gcwd, where):
     if sub in ("restore", "checkout"):
         for a in orc_git_paths(sub, rest):
             orc_judge_pathspec(sub, a, gcwd)
-        if orc_from_file(rest) and not orc_index_only(sub, rest):
-            orc_judge_top(sub, gcwd, where)
+        orc_judge_from_file(sub, rest, gcwd, where)
         return
     if orc_rewrites_worktree(sub, rest):
         orc_judge_top(sub, gcwd, where)

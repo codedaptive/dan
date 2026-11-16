@@ -6,9 +6,9 @@ zone-guard.py asks it, for the orchestrator's session, before each edit, each sh
 guard checks (redirects, tee, sed -i, cp, mv, rm, touch, ...), each path git rm, mv, restore,
 checkout and stash push write (git_pathspec.py reads the pathspec) and the repository top of git
 clean, reset --hard/--merge/--keep, stash pop/apply/branch, a stash push or save with no pathspec
-(so a bare `git stash` in a tree holding a package is refused), and rm, restore, checkout or
-stash push with --pathspec-from-file. Only the team's trees count: the team root (the
-manifest's worktree_root) and the repo checkout (its `repo`). A folder is refused when a code package
+(so a bare `git stash` in a tree holding a package is refused), and rm, restore (not --staged
+alone), checkout or stash push with --pathspec-from-file. Only the team's trees count: the team
+root (the manifest's worktree_root) and the repo checkout (its `repo`). A folder is refused when a code package
 folder lies inside it (`rm -rf crates`), and a path with glob characters in any part is judged
 by what it matches (`rm -rf crates/*`, `crates/*/src/x.rs`), or as written when it matches
 nothing (a new `crates/cli/src/*.zz` is inside crates/cli). A package is judged against its
