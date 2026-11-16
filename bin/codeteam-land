@@ -1295,7 +1295,7 @@ def test_units(team: Team, rec: dict, zone: str | None = None, files: Iterable[s
     """The units of zone (default the record's own) in rec's tree; the results are saved in rec, whose zone stays
     its own. A set tests each member's zone in the first member's tree (Orc-Moot #4053, D382: a copy of the first
     record carrying another member's zone was saved over the first one's record). files: what the landing changed,
-    for the test roots below a plain owned folder (D460); each caller passes them."""
+    for the packages below a plain owned folder (D460, D527); each caller passes them."""
     if not stage2_steps(team, rec, zone_tests(team, rec["tree"], zone or rec["zone"], "land", files=files), "unit"):
         sys.exit(GATE)
 
@@ -2318,7 +2318,7 @@ def zone_tests(team, tree, zone, cls, group="unit", files=()):
     """A zone's test steps: its lane's own `test` command when the manifest gives one (forge), run through the build
     queue; otherwise one zone-test-one per test root of the zone that files, what the landing changed, reach
     (test_folders: a package, a crate, a tests folder or the zone's own path, a two-port kit's rust/ crate, and the
-    test roots below a plain owned folder that hold a changed file; with no files, every owned root). Owned files and
+    packages below a plain owned folder that hold a changed file; with no files, every owned root). Owned files and
     plain folders (Makefile, scripts/, Hooks/) are walls, not tests: the type check covers them. (2026-11-08: forge's
     tooling lane owns ten such paths, and each was run as a test.)"""
     lane = lane_rec(team, zone)
@@ -2335,9 +2335,11 @@ def zone_tests(team, tree, zone, cls, group="unit", files=()):
 
 
 def changed_roots(tree: str | Path, folder: str, files: Iterable[str]) -> list[str]:
-    """The test roots below an owned folder that hold a file the landing changed: for each changed file under it, the
-    outermost folder between the two that is a test root (a package, a crate or a tests folder). A file directly in
-    the folder, or in no test root, adds nothing: the type check covers it."""
+    """The packages below an owned folder that hold a file the landing changed: for each changed file under it, the
+    outermost folder between the two with a Package.swift, Cargo.toml or pyproject.toml. A file directly in the
+    folder, or in no package, adds nothing: the type check covers it. A folder that only holds a tests folder is no
+    root here: moot's test command runs packages only, so for scripts/repo_sync Stage 2 asked for a record no command
+    could make (Orc-Moot #4528, D527)."""
     d = folder.strip("/")
     if d in ("", ".") or any(c in d for c in "*?["):
         return []
@@ -2348,7 +2350,7 @@ def changed_roots(tree: str | Path, folder: str, files: Iterable[str]) -> list[s
         parts = f[len(d) + 1:].split("/")[:-1]
         for i in range(1, len(parts) + 1):
             candidate = d + "/" + "/".join(parts[:i])
-            if test_folder(tree, candidate, False):
+            if any((Path(tree) / candidate / m).is_file() for m in ("Package.swift", "Cargo.toml", "pyproject.toml")):
                 roots.append(candidate)
                 break
     return list(dict.fromkeys(roots))
@@ -2368,7 +2370,7 @@ def _skipped(d, skip):
 
 
 def _owned_roots(team, tree, zone, skip, files):
-    """The zone's owned folders that are test roots, then below each owned folder that is not, the test roots holding
+    """The zone's owned folders that are test roots, then below each owned folder that is not, the packages holding
     a changed file (changed_roots), in that order and leaving out the skipped ones."""
     lane = lane_rec(team, zone)
     owned = team.zones.get(zone, [])
@@ -2413,14 +2415,14 @@ def _reached(team, tree, roots, files):
 
 def test_folders(team: Team, tree: str | Path, zone: str, group: str, files: Iterable[str] = ()) -> list[str]:
     """The zone's test roots: each owned folder that is one, and below an owned folder that is not (a whole-repo lane's
-    tools/, scripts/, distribution/), the test roots that hold a file the landing changed (files). Creator for Bob,
-    #4276, Q-tooling-roots (c), 2026-11-14: moot tooling's 11 packages ran at no landing stage, and Bob's rule is to
-    test the changed kit at landing; a landing that touches no such root runs none of them. With files, each root is
-    followed by its two-port kit's rust/ crate (nested_crate_root), and only the roots whose dependency scope
+    tools/, scripts/, distribution/), the packages that hold a file the landing changed (files; changed_roots, D527).
+    Creator for Bob, #4276, Q-tooling-roots (c), 2026-11-14: moot tooling's packages ran at no landing stage, and Bob's
+    rule is to test the changed kit at landing; a landing that touches no such root runs none of them. With files, each
+    root is followed by its two-port kit's rust/ crate (nested_crate_root), and only the roots whose dependency scope
     (zone-tool's scope_dirs at reach's depth) holds a changed file are kept (reached_roots; Bob's ruling on creator
-    #4379, D491), in both groups. A document (docs_only_suffixes) reaches a root only through the root's own folder
-    or a folder that is no other package (doc_entries, D509): a dependency's AGENTS.md is not its dependents'. With
-    no files (validation), every root."""
+    #4379, D491), in both groups. A document (docs_only_suffixes) reaches a root only through the root's own folder or a
+    folder that is no other package (doc_entries, D509): a dependency's AGENTS.md is not its dependents'. With no files
+    (validation), every root."""
     skip = team.c("skip_tests", []) if group == "unit" else []   # integration folders participate in Stage 2
     files = list(files)
     roots = _owned_roots(team, tree, zone, skip, files)
