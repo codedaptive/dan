@@ -68,6 +68,7 @@ admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, wh
                                              sent to the zone's coordinator to fix in its next squash; or
                                              finding CHANGE --same-as ID to agree with one already filed
   codeteam-land MANIFEST findings [CHANGE] [--open] [--zone Z] [--json]   the findings, of one change or feature
+  codeteam-land MANIFEST findings-count [--zone Z] [--until TIME] [--json]   the findings counted by kind, Reason: and raiser
   codeteam-land MANIFEST reviewed CHANGE         [land] v55: a reviewer after publish has read the published change
   codeteam-land MANIFEST layers --change CHANGE [--json]   [land] v55: the layer violations the published change added
 
@@ -6668,6 +6669,8 @@ def main(argv):
     p.add_argument("--open", action="store_true")
     p.add_argument("--zone")
     p.add_argument("--json", action="store_true")
+    p = sp.add_parser("findings-count"); p.add_argument("--zone"); p.add_argument("--until")
+    p.add_argument("--json", action="store_true")
     p = sp.add_parser("finding-drop"); p.add_argument("id"); p.add_argument("--reason", required=True)
     p = sp.add_parser("reviewed"); p.add_argument("feature")
     p = sp.add_parser("first-time"); p.add_argument("--days", type=float); p.add_argument("--json", action="store_true")
@@ -6718,10 +6721,12 @@ def main(argv):
     p.add_argument("--known-failing", nargs="+", help="adopt: zones Bob accepts as red at the move (each gets a work order)")
     p.add_argument("--reason", default=None)
     a = ap.parse_args(argv)
-    team = Team(a.manifest, create=not (a.cmd == "migrate" and a.step == "plan"))
+    # migrate plan and findings-count only read, so they make no land/ folders.
+    team = Team(a.manifest, create=not ((a.cmd == "migrate" and a.step == "plan") or a.cmd == "findings-count"))
     {"wo-cut": cmd_wo_cut, "wo-pull": cmd_wo_pull, "land": cmd_land, "queue": cmd_queue,
      "queue-run": cmd_queue_run, "recheck-run": cmd_recheck_run, "land-one": cmd_land_one, "land-hold": cmd_land_hold, "land-next": cmd_land_next, "wo-tag": cmd_wo_tag, "feature-done": cmd_feature_done,
-     "finding": cmd_finding, "findings": cmd_findings, "finding-drop": cmd_finding_drop, "reviewed": cmd_reviewed,
+     "finding": cmd_finding, "findings": cmd_findings, "findings-count": cmd_findings_count,
+     "finding-drop": cmd_finding_drop, "reviewed": cmd_reviewed,
      "first-time": cmd_first_time, "layers": cmd_layers,
      "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire, "wo-hold": cmd_wo_hold, "folder-remove": cmd_folder_remove,
      "jj-config": cmd_jj_config,
