@@ -31,7 +31,7 @@ class _Plan:
         host.ensure_branch(self._t, team, self._t.integration, self._t.base)
         host.backup(self._t, self._t.integration)
 
-    def lane_worktree(self, rec) -> bool:
+    def standing_worktree(self, rec) -> bool:
         """Whether the lane gets a standing worktree: every lane but a zone-folder lane."""
         return not host._zone_folder_lane(self._t, rec)
 

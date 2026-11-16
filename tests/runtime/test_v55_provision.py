@@ -123,9 +123,9 @@ def test_lane_worktree_inverts_zone_folder_lane(codeteam, team_config, host):
     host.calls.clear()
     rec = object()
     host.zone_folder = True
-    assert plan.lane_worktree(rec) is False
+    assert plan.standing_worktree(rec) is False
     host.zone_folder = False
-    assert plan.lane_worktree(rec) is True
+    assert plan.standing_worktree(rec) is True
     assert host.calls == [
         ("_zone_folder_lane", (team_config, rec)),
         ("_zone_folder_lane", (team_config, rec)),
