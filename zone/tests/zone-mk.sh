@@ -4,7 +4,8 @@
 set -u
 # A session exports MAKEFILES (the live zone.mk), which make would read before the include below.
 # A caller's CLASS (a runner's own class) would pick the class checks 15 to 17 read.
-unset MAKEFILES CLASS CODETEAM_KINDS_BY_NAME
+# A RIT step exports CODETEAM_RIT_SELECTOR to the tests it runs (D525); it would add a word to every key below.
+unset MAKEFILES CLASS CODETEAM_KINDS_BY_NAME CODETEAM_RIT_SELECTOR
 # Stage 2 (v5.2) sets GROUP and CODETEAM_TEST_GROUP: children must not inherit them or their record keys change.
 # export -n keeps the outer values available to this script without exporting them.
 export -n GROUP CODETEAM_TEST_GROUP
@@ -102,4 +103,16 @@ plain_suite=$(args_of zone-test)
 expect "29 empty kinds keeps the suite arguments" test "$plain_suite" = "$(args_of zone-test CODETEAM_KINDS_BY_NAME=)"
 expect "30 zero kinds keeps the suite arguments" test "$plain_suite" = "$(args_of zone-test CODETEAM_KINDS_BY_NAME=0)"
 expect "31 yes kinds keeps the suite arguments" test "$plain_suite" = "$(args_of zone-test CODETEAM_KINDS_BY_NAME=yes)"
+# A calling zone's RIT step exports CODETEAM_RIT_SELECTOR (D525): a RIT-only run never shares a record with a whole one.
+expect "32 an empty RIT selector keeps the key byte for byte" \
+  test "$plain" = "$(args_of zone-test-one DIR=pkg CODETEAM_RIT_SELECTOR=)"
+export CODETEAM_RIT_SELECTOR=rit_
+expect "33 a RIT selector in the environment keys the record" \
+  has "$(args_of zone-test-one DIR=pkg)" "--key one pkg   env:CODETEAM_RIT_SELECTOR=rit_ "
+expect "34 listed in ZONE_TEST_KEY_VARS it keys the record once" \
+  test "$(args_of zone-test-one DIR=pkg ZONE_TEST_KEY_VARS=CODETEAM_RIT_SELECTOR | grep -o CODETEAM_RIT_SELECTOR | wc -l | tr -d ' ')" = 1
+expect "35 it comes after the kinds word" \
+  has "$(args_of zone-test-one DIR=pkg CODETEAM_KINDS_BY_NAME=1)" "env:CODETEAM_KINDS_BY_NAME=1 env:CODETEAM_RIT_SELECTOR=rit_ "
+expect "36 it salts the suite" has "$(args_of zone-test)" "--salt env:CODETEAM_RIT_SELECTOR=rit_ "
+unset CODETEAM_RIT_SELECTOR
 exit $fail

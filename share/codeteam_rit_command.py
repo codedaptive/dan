@@ -3,7 +3,8 @@
 A team that names its RITs ([land] rit_selector) runs, for a zone that only calls the changed zone, the RITs in that
 zone's reached roots instead of its whole ZIT group. The team may give the command ([land] rit_test); otherwise a
 zone-test-one template gets the selector as both ports' test-name filter (tessera's test_one.sh takes a bare
-CARGO_TEST_ARGS name as the filter). CODETEAM_RIT_SELECTOR names the selector to whatever the command runs.
+CARGO_TEST_ARGS name as the filter). CODETEAM_RIT_SELECTOR names the selector to whatever the command runs: it is
+exported, so every part of a compound rit_test sees it, and zone-tool test-one passes it to the tests it runs.
 """
 import shlex
 
@@ -18,4 +19,4 @@ def rit_command(template: str, selector: str, rit_template: str | None = None) -
         command = f"{template} CARGO_TEST_ARGS={quoted} SWIFT_TEST_ARGS={shlex.quote('--filter ' + selector)}"
     else:
         return None
-    return f"CODETEAM_RIT_SELECTOR={quoted} {command}"
+    return f"export CODETEAM_RIT_SELECTOR={quoted}; {command}"
