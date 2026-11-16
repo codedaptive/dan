@@ -20,6 +20,22 @@ def _holds(entry: str, path: str) -> bool:
     return inside and not any(under(f"{base}/{child}") for child in left_out)
 
 
+def doc_entries(root: str, entries: list[str] | None, is_package: Callable[[str], bool]) -> list[str] | None:
+    """The part of root's scope a document reaches it through (D509, Orc-Moot #4458): the root's own folder and every
+    entry that is not another package (a folder its sources read by path, the test runner's scripts). A document
+    inside a package the root depends on is that package's, not the root's (D486: a document beside code must not
+    widen the run; a crate's doc tests read its own README). None, the whole tree, stays None."""
+    if entries is None:
+        return None
+    own = root.strip("/")
+    keep = []
+    for entry in entries:
+        base = entry.split("!")[0]
+        if base == own or base.startswith(own + "/") or not is_package(base):
+            keep.append(entry)
+    return keep
+
+
 def reached_roots(roots: list[str], files: list[str], scope: Callable[[str], list[str] | None]) -> list[str]:
     """The roots, in their order, whose scope holds a file in `files`. scope(root) is the root's scope_dirs list;
     None is the whole tree, which holds every file. No files: none."""
