@@ -1,5 +1,5 @@
-"""The folder or file a git pathspec names, for the orc zone's check of git rm, mv, restore and
-checkout (the coordinator's contract for R-41 item 2: any write or removal that would change a file inside a
+"""The folder or file a git pathspec names, for the orc zone's check of git rm, mv, restore,
+checkout and stash push (the coordinator's contract for R-41 item 2: any write or removal that would change a file inside a
 code package folder is refused; exclude pathspecs are not writes).
 
 Magic is read in its long form (`:(top,glob)crates/*`) and its short form (`:/crates`, `:!x`,
