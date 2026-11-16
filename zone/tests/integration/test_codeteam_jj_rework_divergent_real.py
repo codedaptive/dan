@@ -68,6 +68,27 @@ def rework_error(box, zone, **kwargs):
     return None
 
 
+def at_op_runner(op, bound=_real.RUN_BOUND):
+    # TESTING.md:56 requires each subprocess wait a test makes to have a deadline that fails naming the command.
+    def run(argv, **kwargs):
+        if argv[0] == jj.JJ and "--version" not in argv:
+            argv = [argv[0], "--at-op", op, *argv[1:]]
+        try:
+            return subprocess.run(argv, timeout=bound, **kwargs)
+        except subprocess.TimeoutExpired:
+            pytest.fail(f"{argv!r} did not return within {bound} s")
+
+    return run
+
+
+def test_at_op_runner_fails_naming_the_command_past_its_bound():
+    run = at_op_runner("unused", bound=0.5)
+    with pytest.raises(pytest.fail.Exception) as failed:
+        run(["/bin/sleep", "30"], capture_output=True, text=True)
+    assert "['/bin/sleep', '30']" in str(failed.value)
+    assert "did not return within 0.5 s" in str(failed.value)
+
+
 def test_concurrent_stale_view_cannot_make_divergent_squash(squash_state):
     box, zone, made = squash_state
     new_main = publish_other(box)
@@ -76,12 +97,7 @@ def test_concurrent_stale_view_cannot_make_divergent_squash(squash_state):
     assert moves["zone/test"].status == "moved"
     (zone / "zone/src/widget.py").write_text("VALUE = 'zone fix'\n")
 
-    def at_op(argv, **kwargs):
-        if argv[0] == jj.JJ and "--version" not in argv:
-            argv = [argv[0], "--at-op", pre_move_op, *argv[1:]]
-        return subprocess.run(argv, **kwargs)
-
-    error = rework_error(box, zone, message="fixed", run=at_op)
+    error = rework_error(box, zone, message="fixed", run=at_op_runner(pre_move_op))
     visible = commits(box, zone, made.change_id)
     assert len(visible) == 1
     assert box.commit_id(f"{visible[0]}-", cwd=zone) == new_main

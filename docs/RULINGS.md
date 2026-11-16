@@ -749,3 +749,16 @@ Bob's rulings for the codeteam repo as this fork holds them, numbered R-1, R-2, 
 - **Not chosen:** leaving unowned code to the orc zone with a warning only (the case that produced Q-orc-fix).
 - **Changes:** SPEC v5.5 §2, the ZWT row: one sentence on the orc zone's walls.
 - **Done by:** Designer-CodeteamJJ, this entry and the spec sentence (work order r41-orc-zone-walls). Orc-Codeteam-jj orders the two checks: item 1 to cli (bin/codeteam check-team and init), item 2 to cli and zone (zone-guard.py, lane_walls.py).
+
+## R-42. Five answers from creator #3435: two spec lines, RITs by selector here, and lanes own folders or globs, not single files (Bob's rules, 2026-11-15)
+
+- **Questions:** V55-27, V55-28, M-codeteam-jj-rit-selector, M-codeteam-jj-share-glob, M-codeteam-jj-hook-files (designer, 2026-11-15).
+- **Rulings (the creator under Bob's rules, creator #3435):**
+  1. V55-27 (a): SPEC v5.5 §8 gains step 6, "On a v5.5 team the git landing queue holds only the landing tool's own cuts (docs stamps, reverts, migration); a zone's work lands only as a squash, by this stage." It records S-38 as it already works.
+  2. V55-28 (a): §14 item 5 reads "jj 0.47.1 is installed; team mortar runs this flow live."
+  3. M-codeteam-jj-rit-selector (a): teams/codeteam-jj.toml gets `[land] rit_selector` once cli's v55-run-sh-rit-selector lands, with the value that order defines (Bob's Q-stage2-reach2, R-39 item 1).
+  4. M-codeteam-jj-share-glob (a) and M-codeteam-jj-hook-files (a): zone owns `share/codeteam_jj_*.py`; cli owns the three new hook files.
+  5. The lasting fix: "owns name folders or globs, not single files". cli's and zone's owns are redone that way in one manifest change; share/claude-hooks goes to cli whole, and lane_walls.py and anything else zone owns there move under a name or folder zone owns as a glob, so the two lanes never overlap. After that a new file in a lane's folder or glob needs no question.
+- **Not chosen:** a question per small-file split.
+- **Changes:** SPEC v5.5 §8 step 6 and §14 item 5. Item 4 is taken into item 5's manifest change. The owns as designed: design/Designer-CodeteamJJ/ledger/reports/owns-by-glob-3435.md.
+- **Done by:** Designer-CodeteamJJ, this entry, the two spec lines (work order r42-creator-3435) and the owns design. Orc-Codeteam-jj, the manifest change and the rit_selector line; zone, moving lane_walls.py (and its callers' imports) out of share/claude-hooks.

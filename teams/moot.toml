@@ -196,6 +196,9 @@ CARGO_PROFILE_TEST_DEBUG = "line-tables-only"
 CARGO_PROFILE_RELEASE_LTO = "false"
 CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "16"
 SCCACHE_CACHE_SIZE = "80G"   # Bob 2026-11-11: one machine-wide cache; 200G could fill a disk with ~120 GB free
+# Stage 2 takes the lead's clean unit record instead of a fresh run (V55-25 change 2; D494, D495, D507). Q-moot-kinds (a),
+# creator #4449, 2026-11-15: each lane is relaunched once so its records carry the key.
+CODETEAM_KINDS_BY_NAME = "1"
 
 # codeteam v2 (herdr) runs this team from 2026-10-27: `v2/bin/codeteam2 up teams/<team>.toml`.
 # While it is up (team/v2/up), v1's wake, tick and patrol leave it alone; sweep and rotate still run.
