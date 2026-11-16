@@ -188,6 +188,7 @@ Bob, 2026-11-16 (creator #3927): "the biggest flaw in codeteam is that the agent
 4. Kong's check: a diff that goes against a live decision is FAIL 'contradicts <decision>' unless the order cites a newer ruling that retired it. This is the guard against undoing decisions.
 5. A weekly moot_hunt_contradictions over the decision facts, which the designer reviews.
 6. No new MD files for decisions, plans, handoffs or working notes. settled.md, docs/RULINGS.md and the ledger reports are imported once as facts and memories, then kept read-only as history. The specs, README and the docs people read stay in the repo.
+   Amended by creator #3939 item 2: the ledger reports are not imported; they stay on disk as history.
 7. Moot down: work that needs no decision goes on; work that touches a decided subject waits for the fact check, and Kong records the check as not run.
 
 Sources: conversation with Bob, 2026-11-10; jj command reference and config documentation, release 0.47.1 (sections on workspace, sparse, squash, restore, rebase, run, bisect run, fix, absorb, interdiff, util gc, snapshot settings); moot's `.gitattributes`; measured disk use of `team-moot`.
