@@ -2,7 +2,7 @@
 
 # cases_start FILE: picks_a_case.py reads the case names of FILE's check() calls and applies picks.py's rule to them.
 # Exit 1 (a selector that picks none) reports it and exits 0, before any setup runs; exit 0 (a case picked) or 2 (no
-# decision: the runner could not be read or its names failed to parse) lets the run go on, and only picked cases are reported.
+# decision: the runner could not be read, or reading its names raised an error) lets the run go on, and only picked cases are reported.
 cases_start() {
     [ -n "$CODETEAM_RIT_SELECTOR" ] || return 0
     local rc=0
