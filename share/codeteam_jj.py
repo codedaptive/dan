@@ -55,23 +55,12 @@ class FoldersOpen(JjError):
         self.folders = tuple(folders)
 
 
-class _Host:
-    # A live view of this module for codeteam_jj_divergent: each attribute read goes to globals() at access time, so
-    # a test that replaces _jj or _log on this module reaches the moved code too.
-    def __getattr__(self, name):
-        try:
-            return globals()[name]
-        except KeyError:
-            raise AttributeError(name) from None
-
-
-# Loaded by path, like jj_env above, and not registered in sys.modules: this module is itself loaded by path under
-# many names, so it hands the file its own live view rather than an import of codeteam_jj.
-_divergent_spec = importlib.util.spec_from_file_location("codeteam_jj_divergent",
-                                                         Path(__file__).resolve().with_name("codeteam_jj_divergent.py"))
-_divergent = importlib.util.module_from_spec(_divergent_spec)
-_divergent.host = _Host()
-_divergent_spec.loader.exec_module(_divergent)
+# Loaded by path, like jj_env above; it hands codeteam_jj_divergent a live view of this module's namespace.
+_load_spec = importlib.util.spec_from_file_location("codeteam_jj_load_with_host",
+                                                    Path(__file__).resolve().with_name("codeteam_jj_load_with_host.py"))
+_load_module = importlib.util.module_from_spec(_load_spec)
+_load_spec.loader.exec_module(_load_module)
+_divergent = _load_module.load_with_host(Path(__file__).resolve().with_name("codeteam_jj_divergent.py"), globals())
 Divergent = _divergent.Divergent
 
 
