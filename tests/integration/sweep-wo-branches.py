@@ -24,6 +24,8 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
+from quiet_seed import quiet_seed
+
 ROOT = Path(__file__).resolve().parents[2]
 G = ["git", "-c", "user.email=t@t", "-c", "user.name=t"]
 
@@ -74,7 +76,9 @@ def build(d):
     wo_dir = root / "land" / "wo"
     wo_dir.mkdir(parents=True)
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
+    quiet_seed(origin, bare=True)
     subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+    quiet_seed(repo)
     git(repo, "commit", "-q", "--allow-empty", "-m", "base")
     git(repo, "branch", "integration")
     git(repo, "branch", "landing")
