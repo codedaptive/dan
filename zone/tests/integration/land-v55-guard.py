@@ -17,6 +17,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "integration"))
 from quiet_seed import quiet_seed
 
 ROOT = Path(__file__).resolve().parents[3]
