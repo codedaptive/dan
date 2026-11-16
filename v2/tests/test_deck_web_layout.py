@@ -6,10 +6,20 @@ import pytest
 from test_deck_web_page import BASE_UI, Elements, call_js, classes, integration_only, needs_node, snapshot
 
 
-def render_agents(sessions, all_agents=False, cursor=0):
-    vis = [{"id": f"team/{i}", "team": {"name": "team"}, "session": session}
+def render_agents(sessions, scope="session", cursor=0, teams=None):
+    """agents() over one vis entry per session, in team teams[i] (all in "team" when teams is None)."""
+    vis = [{"id": f"team/{i}", "team": {"name": teams[i] if teams else "team"}, "session": session}
            for i, session in enumerate(sessions)]
-    return Elements(call_js("agents.js", "agents", vis, 100, cursor, all_agents, False, False)).found
+    return Elements(call_js("agents.js", "agents", vis, 100, cursor, scope, False, False)).found
+
+
+def agent_rows(elements):
+    return sorted((el for el in elements if "arow" in classes(el)), key=lambda el: el["start"])
+
+
+def label(row, elements):
+    """An agent row's description, without its number."""
+    return next(el for el in children(elements, row) if "label" in classes(el))["text"].split(": ", 1)[1]
 
 
 def children(elements, parent):
@@ -71,7 +81,7 @@ def test_all_agents_rows_end_with_owner_after_tags():
         {"name": "first", "agents": [{"description": "clean", "started": 10}]},
         {"name": "second", "agents": [{"description": "flagged", "started": 20,
                                         "flags": {"orphan": True}}]},
-    ], all_agents=True)
+    ], scope="all")
     rows = sorted((el for el in elements if "arow" in classes(el)), key=lambda el: el["start"])
     assert len(rows) == 2
     for row, owner in zip(rows, ("first", "second")):
@@ -79,6 +89,57 @@ def test_all_agents_rows_end_with_owner_after_tags():
         assert "owner" in classes(cells[-1])
         assert cells[-1]["text"] == owner
         assert "tags" in classes(cells[-2]), row["markup"]
+
+
+@integration_only
+@needs_node
+def test_running_agents_come_first_in_start_order_then_the_last_finished_first_under_a_label():
+    elements = render_agents([{"name": "first", "agents": [
+        {"description": "done late", "started": 10, "last_write": 95, "finished": True},
+        {"description": "runs early", "started": 20, "last_write": 90},
+        {"description": "done early", "started": 30, "last_write": 35, "finished": True},
+        {"description": "runs late", "started": 40, "last_write": 90, "flags": {"stalled": True}},
+    ]}])
+    ordered = sorted((el for el in elements if {"arow", "agroup"} & set(classes(el))), key=lambda el: el["start"])
+    assert [el["text"] if "agroup" in classes(el) else label(el, elements) for el in ordered] == [
+        "running · 2", "runs early", "runs late", "finished · 2", "done late", "done early"]
+    assert ["done" in classes(row) for row in agent_rows(elements)] == [False, False, True, True]
+    assert [row["text"].split(": ")[0][-1] for row in agent_rows(elements)] == ["1", "2", "3", "4"]
+
+
+@integration_only
+@needs_node
+@pytest.mark.parametrize("finished", [False, True])
+def test_one_group_alone_has_no_label_row(finished):
+    elements = render_agents([{"name": "first", "agents": [
+        {"description": "one", "started": 10, "last_write": 20, "finished": finished},
+        {"description": "two", "started": 30, "last_write": 40, "finished": finished},
+    ]}])
+    assert [el for el in elements if "agroup" in classes(el)] == []
+    assert len(agent_rows(elements)) == 2
+
+
+@integration_only
+@needs_node
+def test_team_scope_shows_every_session_of_the_cursors_team_with_owners():
+    sessions = [
+        {"name": "orc-a", "agents": [{"description": "plan", "started": 10}]},
+        {"name": "kong-b", "agents": [{"description": "review", "started": 20}]},
+        {"name": "lane-a", "agents": [{"description": "port", "started": 30}]},
+    ]
+    teams = ["alpha", "beta", "alpha"]
+    for cursor, shown in ((0, [("plan", "orc-a"), ("port", "lane-a")]), (1, [("review", "kong-b")])):
+        elements = render_agents(sessions, scope="team", cursor=cursor, teams=teams)
+        rows = agent_rows(elements)
+        assert [(label(row, elements), children(elements, row)[-1]["text"]) for row in rows] == shown
+        section = next(el for el in elements if el["tag"] == "section")
+        assert "owners" in classes(section)
+        assert f"team {teams[cursor]}" in section["text"]
+    every = render_agents(sessions, scope="all", cursor=0, teams=teams)
+    assert [label(row, every) for row in agent_rows(every)] == ["plan", "review", "port"]
+    one = render_agents(sessions, scope="session", cursor=2, teams=teams)
+    assert [label(row, one) for row in agent_rows(one)] == ["port"]
+    assert "owners" not in classes(next(el for el in one if el["tag"] == "section"))
 
 
 BUILDS_SNAPSHOT = {

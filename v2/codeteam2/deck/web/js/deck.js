@@ -20,7 +20,8 @@ import { rowsOf } from "./rowsOf.js";
 import { teamBox } from "./teamBox.js";
 import { visible } from "./visible.js";
 
-const KEYS = [["↑↓ j k", "move"], ["⏎", "expand"], ["click", "select"], ["a", "all agents"], ["t", "team"], ["d", "disk now"]];
+const KEYS = [["↑↓ j k", "move"], ["⏎", "expand"], ["click", "select"], ["a", "all agents"], ["T", "team agents"],
+  ["t", "team"], ["d", "disk now"]];
 
 // The middle's two columns, each box at the foot of the shorter one (place), counted in rows (rowsOf). CSS columns
 // would fill in order and push the last boxes into a hidden column.
@@ -29,6 +30,9 @@ function middle(teamList, detailList) {
   const cols = place(teamList.map(rowsOf), detailList.map(rowsOf));
   return `<main class="middle">${cols.map((col) => `<div class="col">${col.map(([kind, i]) => lists[kind][i]).join("")}</div>`).join("")}</main>`;
 }
+
+// The agents panel's scope: a shows all agents, T the cursor team's, neither the cursor session's.
+const agentScope = (ui) => (ui.allAgents ? "all" : ui.teamAgents ? "team" : "session");
 
 const keyLine = () => `<footer class="keys" data-panel="keys">${KEYS.map(([key, word]) => `<span>${h.span(key, "bold")} ${h.span(word, "dim")}</span>`).join("")}</footer>`;
 
@@ -48,7 +52,7 @@ export function renderDeck(snap, ui) {
   const teamList = boxed.map((t) => teamBox(t, now, current?.id, flash, ui.motion)).concat(halted(teams));
   const detailList = [
     current ? focus(current.session, current.team, now, expanded, ui.motion, ui.width) : "",
-    agents(vis, now, cursor, ui.allAgents, expanded, ui.motion),
+    agents(vis, now, cursor, agentScope(ui), expanded, ui.motion),
     current ? messageLog(current.team, flash, ui.motion) : "",
     builds(snap.builds, ui.motion, ui.width),
     disk(teams, snap, now),

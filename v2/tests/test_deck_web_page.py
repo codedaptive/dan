@@ -27,7 +27,8 @@ NODE = shutil.which("node")
 needs_node = unittest.skipUnless(NODE, "node is not installed")
 # Box-drawing and block characters the terminal draws with; the page draws bars and boxes with CSS or SVG.
 TERMINAL_GLYPHS = "╭╮╰╯│─▰▱▮▯█▁▂▃▄▅▆▇▏▎▍▌▋▊▉"
-BASE_UI = {"cursor": 0, "expanded": [], "allAgents": False, "teamFilter": None, "flash": [], "motion": False}
+BASE_UI = {"cursor": 0, "expanded": [], "allAgents": False, "teamAgents": False, "teamFilter": None, "flash": [],
+           "motion": False}
 
 
 def call_js(module, export, *args):
@@ -225,7 +226,8 @@ class RenderDeckTests(DeckCase):
         self.assertLess(box["text"].index("build output 12.0 GB"), box["text"].index("Coord-a blocked for 3 min"))
 
     def test_keys(self):
-        self.assertFacts(self.at("keys"), "j k", "move", "expand", "all agents", "team", "disk now")
+        self.assertFacts(self.at("keys"), "j k", "move", "expand", "all agents", "T", "team agents", "team",
+                         "disk now")
 
     def test_no_terminal_box_or_block_characters(self):
         self.assertEqual([c for c in TERMINAL_GLYPHS if c in self.markup], [])
@@ -238,6 +240,17 @@ class RenderDeckTests(DeckCase):
         _, els = self.render(allAgents=True)
         self.assertFacts(self.panel(els, "agents"), "1 running", "2 total", "all sessions", "baseline tests",
                          "port the parser", "Coord-a")
+
+    def test_team_agents_show_the_cursor_teams_subagents_and_all_agents_every_teams(self):
+        snap = snapshot()
+        kong = next(s for t in snap["teams"] if t["name"] == "beta" for s in t["sessions"])
+        kong["agents"] = [test_deck.render_agent("k1", description="guard the review", finished=True)]
+        _, els = self.render(snap, teamAgents=True)
+        team = self.panel(els, "agents")
+        self.assertFacts(team, "1 running", "2 total", "team alpha", "baseline tests", "port the parser", "Coord-a")
+        self.assertNotIn("guard the review", team["text"])
+        _, els = self.render(snap, allAgents=True)
+        self.assertFacts(self.panel(els, "agents"), "1 running", "3 total", "all sessions", "guard the review", "Kong")
 
     def test_names_are_escaped(self):
         snap = snapshot()
@@ -362,6 +375,17 @@ class HandleKeyTests(unittest.TestCase):
         self.assertIs(self.key("a")[0]["ui"]["allAgents"], True)
         self.assertIs(self.key("a", {"allAgents": True})[0]["ui"]["allAgents"], False)
 
+    def test_capital_t_toggles_team_agents(self):
+        self.assertIs(self.key("T")[0]["ui"]["teamAgents"], True)
+        self.assertIs(self.key("T", {"teamAgents": True})[0]["ui"]["teamAgents"], False)
+
+    def test_a_and_capital_t_each_turn_the_other_off(self):
+        ui = self.key("T", {"allAgents": True})[0]["ui"]
+        self.assertEqual((ui["teamAgents"], ui["allAgents"]), (True, False))
+        ui = self.key("a", {"teamAgents": True})[0]["ui"]
+        self.assertEqual((ui["allAgents"], ui["teamAgents"]), (True, False))
+        self.assertEqual(self.key("T", {"teamFilter": "beta"})[0]["ui"]["teamFilter"], "beta")
+
     def test_t_cycles_teams_and_resets_the_cursor(self):
         for before, after in ((None, "alpha"), ("alpha", "beta"), ("beta", "gamma"), ("gamma", None)):
             result = self.key("t", {"teamFilter": before, "cursor": 2 if before is None else 0})[0]
@@ -382,7 +406,7 @@ class HandleKeyTests(unittest.TestCase):
                   f"const snap = {json.dumps(snapshot())};\n"
                   f"const ui = {json.dumps(BASE_UI)};\n"
                   "const before = JSON.stringify(ui);\n"
-                  "for (const key of ['j', 'k', 'Enter', 'a', 't', 'd']) handleKey(key, ui, snap);\n"
+                  "for (const key of ['j', 'k', 'Enter', 'a', 'T', 't', 'd']) handleKey(key, ui, snap);\n"
                   "process.stdout.write(JSON.stringify(JSON.stringify(ui) === before));\n")
         done = subprocess.run([NODE, "--input-type=module", "-e", script], capture_output=True, text=True,
                               timeout=60)
