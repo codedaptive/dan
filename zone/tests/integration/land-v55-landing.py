@@ -66,6 +66,8 @@ def landing(monkeypatch):
             monkeypatch.setattr(jj, "subprocess", SimpleNamespace(run=fake, DEVNULL=subprocess.DEVNULL))
             monkeypatch.setattr(cl, "git", Mock(return_value=SimpleNamespace(stdout="", stderr="", returncode=0)))
             monkeypatch.setattr(cl, "out", Mock(return_value="web/view.py\napp/a.py\n"))
+            monkeypatch.setattr(cl, "reach", Mock(return_value=["app"]))
+            monkeypatch.setattr(cl, "zone_steps", Mock(return_value=[("tests app (app)", "make zone-test-one DIR=app")]))
             monkeypatch.setattr(cl, "current_positions", lambda team: {"refs/heads/main": "baseold", "refs/heads/integration": "baseold"})
             monkeypatch.setattr(cl, "spawn", Mock())
             monkeypatch.setattr(cl, "Team", lambda *args, **kwargs: team)
@@ -182,11 +184,13 @@ def test_clean_landing_records_position_and_changed_files(landing, monkeypatch, 
     monkeypatch.setattr(jj, "land", land)
     assert invoke(landing, "land-change", "X") == 0
     folder = landing.team.root / "jj-integration"
-    assert capsys.readouterr() == (f"landed fullchange on integration at mergecommit\nno CodeGraph index in {folder}: changed files listed instead\n  web/view.py\n  app/a.py\n", "")
+    assert capsys.readouterr() == (f"landed fullchange on integration at mergecommit\nno CodeGraph index in {folder}: changed files listed instead\n  web/view.py\n  app/a.py\nG7: run these commands in {folder}, and only these:\n  GROUP=integration CODETEAM_TEST_GROUP=integration make zone-test-one DIR=app\n", "")
     assert refs(landing) == {"refs/heads/main": "baseold", "refs/heads/integration": "mergecommit"}
     record = json.loads((landing.team.dir / "v55-landing.json").read_text())
     assert {k: record[k] for k in ("change_id", "commit", "zone", "position", "base", "changed")} == {"change_id": "fullchange", "commit": "currentcommit", "zone": "app", "position": "mergecommit", "base": "baseold", "changed": ["web/view.py", "app/a.py"]}
     assert record["time"]
+    assert record["g7"] == [{"step": "tests app (app)", "command": "GROUP=integration CODETEAM_TEST_GROUP=integration make zone-test-one DIR=app"}]
+    cl.reach.assert_called_once_with(landing.team, folder, ["web/view.py", "app/a.py"], base="baseold")
     land.assert_called_once_with(landing.team.repo, folder, "integration", "fullchange", "land fullchange (zone/app)", config=landing.team.dir / "jj-config.toml")
 
 
@@ -322,7 +326,7 @@ def test_union_resolved_paths_are_listed(landing, monkeypatch, capsys):
     assert invoke(landing, "land-change", "X") == 0
     folder = landing.team.root / "jj-integration"
     assert capsys.readouterr() == ("landed fullchange on integration at mergecommit\nunion-resolved: DECISIONS.md, x.md\n"
-                                   f"no CodeGraph index in {folder}: changed files listed instead\n  web/view.py\n  app/a.py\n", "")
+                                   f"no CodeGraph index in {folder}: changed files listed instead\n  web/view.py\n  app/a.py\nG7: run these commands in {folder}, and only these:\n  GROUP=integration CODETEAM_TEST_GROUP=integration make zone-test-one DIR=app\n", "")
 
 
 def test_pending_squash_move_prints_status_only(landing, monkeypatch, capsys):
@@ -475,10 +479,13 @@ def test_clean_landing_lists_blast_symbols_and_callers(landing, monkeypatch, cap
                                    "changed functions and their callers (codegraph blast):\n"
                                    "  view (web/view.py:L3-L9)\n"
                                    "    called by render (app/a.py:12)\n"
-                                   "    called by page (app/page.py:4)\n", "")
+                                   "    called by page (app/page.py:4)\n"
+                                   f"G7: run these commands in {folder}, and only these:\n"
+                                   "  GROUP=integration CODETEAM_TEST_GROUP=integration make zone-test-one DIR=app\n", "")
     assert seen == [["cg-stand-in", "blast", "-b", "baseold", "-f", "json", "--strict", "-p", str(folder)]]
     record = json.loads((landing.team.dir / "v55-landing.json").read_text())
     assert record["changed"] == ["web/view.py", "app/a.py", "app/page.py"]
+    assert record["g7"] == [{"step": "tests app (app)", "command": "GROUP=integration CODETEAM_TEST_GROUP=integration make zone-test-one DIR=app"}]
 
 
 @pytest.mark.parametrize("stdout", ["no index here", "[]", '{"seeds": [{"name": "view"}]}'])
@@ -489,9 +496,41 @@ def test_unreadable_blast_falls_back_to_changed_files(landing, monkeypatch, caps
     folder = landing.team.root / "jj-integration"
     blast_stand_in(monkeypatch, folder, stdout)
     assert invoke(landing, "land-change", "X") == 0
-    assert capsys.readouterr() == (f"landed fullchange on integration at mergecommit\nno CodeGraph index in {folder}: changed files listed instead\n  web/view.py\n  app/a.py\n", "")
+    assert capsys.readouterr() == (f"landed fullchange on integration at mergecommit\nno CodeGraph index in {folder}: changed files listed instead\n  web/view.py\n  app/a.py\nG7: run these commands in {folder}, and only these:\n  GROUP=integration CODETEAM_TEST_GROUP=integration make zone-test-one DIR=app\n", "")
     record = json.loads((landing.team.dir / "v55-landing.json").read_text())
     assert record["changed"] == ["web/view.py", "app/a.py"]
+
+
+@pytest.mark.parametrize("verdict", ["pass", "fail"])
+def test_verdict_checks_g7_slow_tests_once_before_action(landing, monkeypatch, verdict):
+    path = pending(landing)
+    record = json.loads(path.read_text())
+    record["g7"] = [{"step": "tests app (app)", "command": "make DIR=app"}]
+    path.write_text(json.dumps(record))
+    slow = Mock()
+    monkeypatch.setattr(cl, "g7_slow_tests", slow, raising=False)
+    action = Mock(side_effect=lambda *args: slow.assert_called_once_with(landing.team, landing.team.root / "jj-integration", record))
+    monkeypatch.setattr(cl, "fail_landing" if verdict == "fail" else "publish_landing", action)
+    args = ("land-verdict", "X", verdict, "--failure", "app/a.py:3 bad") if verdict == "fail" else ("land-verdict", "X", verdict)
+    assert invoke(landing, *args) == 0
+    slow.assert_called_once_with(landing.team, landing.team.root / "jj-integration", record)
+    action.assert_called_once()
+
+
+def test_comment_only_landing_skips_g7(landing, monkeypatch, capsys):
+    approve(landing)
+    squash(landing)
+    monkeypatch.setattr(jj, "land", Mock(return_value=jj.Landing(True, "mergecommit", (), ())))
+    monkeypatch.setattr(cl, "comment_only_squash", Mock(return_value=True))
+    publish = Mock()
+    monkeypatch.setattr(cl, "publish_landing", publish)
+    assert invoke(landing, "land-change", "X") == 0
+    record = json.loads((landing.team.dir / "v55-landing.json").read_text())
+    assert "g7" not in record
+    assert "G7:" not in capsys.readouterr().out
+    cl.reach.assert_not_called()
+    cl.zone_steps.assert_not_called()
+    publish.assert_called_once()
 
 
 if __name__ == "__main__":

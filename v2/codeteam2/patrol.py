@@ -1,8 +1,8 @@
 """codeteam v1's patrol, run by the v2 loop: what the orchestrator would otherwise learn only by asking.
 
-The checks are v1's (its lane ledgers through `lane_work`, its branch rule through `branch_leftovers`);
-only the source of a session's state changes, from v1's guesses to herdr's. Findings are recorded in
-team/v2/patrol.json, shown by `codeteam2 status` and the board, and the new ones ride along with the
+The checks are v1's (its lane ledgers through `lane_work`, its branch rule through `branch_leftovers`), and the
+land checks read codeteam-land's records; only the source of a session's state changes, from v1's guesses to herdr's.
+Findings are recorded in team/v2/patrol.json, shown by `codeteam2 status` and the board, and the new ones ride along with the
 orchestrator's next prompt instead of waking it (spend analysis, 2026-10-25: Opus request leads
 waited 276 h in total; report stalls without waking the orchestrator each time).
 """
@@ -11,6 +11,7 @@ import os
 import time
 from pathlib import Path
 
+from .squash_held import squash_held
 from .team_idle import team_idle
 
 READY = ("idle", "done")
@@ -25,7 +26,7 @@ TEXT = ("PATROL (codeteam, riding along): act on each line. IDLE WITH WORK or AS
 STALL_MIN = 60          # a work order tree with work in it, untouched this long, with its coordinator asleep or idle
 REVIEW_WAIT_H = 2       # a Stage 3 review asked for this long ago and still not answered (Bob, Q-53 (a), #3848)
 WAKES = ("STALLED WORK ORDER", "ASLEEP WITH WORK", "IDLE WITH WORK", "DEAD LEAD",
-         "REVIEW WAITING", "TEAM IDLE WITH WORK")      # findings that wake the orchestrator
+         "REVIEW WAITING", "TEAM IDLE WITH WORK", "SQUASH HELD")      # findings that wake the orchestrator
 
 
 # Free space on the machine's data volume, every team's builds and shells on it (moot #3885, 2026-11-11: it filled
@@ -261,6 +262,11 @@ def findings(team, status, st, store, now=None):
             line = team_idle(status, st, now, t.root / "land")
             if line:
                 flags.append(line)
+    except Exception:      # a patrol never fails on one check
+        pass
+    try:
+        if v1.land_v55(t):
+            flags += squash_held(t.root / "land", Path(t.repo) / ".jj", now)
     except Exception:      # a patrol never fails on one check
         pass
     try:
