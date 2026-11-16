@@ -883,8 +883,9 @@ def orc_git_worktree(sub, rest, gcwd, where):
     """R-41 for the orc's git restore, checkout, clean, reset and stash. restore and checkout are
     judged by each pathspec they write; clean, reset and stash by the repository top of each
     folder git acts on (where), when they rewrite the worktree. What passes unjudged: for restore
-    and checkout, a pathspec holding `$`, and a relative one when the folder is unknown (a
-    variable -C, gcwd None); for clean, reset and stash, any command whose folder is unknown."""
+    and checkout, a pathspec holding `$`, exclude magic, and a relative one when the folder is
+    unknown (a variable -C, gcwd None); for clean, reset and stash, any command whose folder is
+    unknown."""
     if sub in ("restore", "checkout"):
         for a in orc_git_paths(sub, rest):
             orc_judge_pathspec(sub, a, gcwd)
