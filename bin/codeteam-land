@@ -1342,12 +1342,16 @@ def unit_plan() -> Callable[[Path, str], list]:
 
 def unit_record_commands(team: Team, tree: Path, zone: str, files: Iterable[str] = ()) -> list[str]:
     """The commands that make the records unit_step_keys looks for, one per refusal line (D495): the root run when
-    that is the evidence (D507), else the zone's unit steps at class dev."""
+    that is the evidence (D507), else the zone's unit steps at class dev. Only the switch-on refusal asks, so each
+    carries CODETEAM_KINDS_BY_NAME=1: a session started before the switch lacks it and would make a record under
+    another key (Orc-Moot #4475, D514); a queued job takes the submitter's environment."""
     files = list(files)
     if not lane_rec(team, zone).get("test") and unit_folders(team, tree, zone, files) == ["."]:
-        return [team.c("test", TEST_TEMPLATE).replace("{dir}", ".").replace("{zone}", shlex.quote(zone))
+        cmds = [team.c("test", TEST_TEMPLATE).replace("{dir}", ".").replace("{zone}", shlex.quote(zone))
                 .replace("{cls}", "dev")]
-    return [cmd for _, cmd in zone_tests(team, tree, zone, "dev", files=files)]
+    else:
+        cmds = [cmd for _, cmd in zone_tests(team, tree, zone, "dev", files=files)]
+    return [f"CODETEAM_KINDS_BY_NAME=1 {cmd}" for cmd in cmds]
 
 
 def commit_record(tree: str | Path, commit: str, key: str) -> int:
@@ -2439,39 +2443,45 @@ def changed_roots(tree: str | Path, folder: str, files: Iterable[str]) -> list[s
     return list(dict.fromkeys(roots))
 
 
-def test_folders(team: Team, tree: str | Path, zone: str, group: str, files: Iterable[str] = ()) -> list[str]:
-    """The zone's test roots: each owned folder that is one, and below an owned folder that is not (a whole-repo lane's
-    tools/, scripts/, distribution/), the test roots that hold a file the landing changed (files). Creator for Bob,
-    #4276, Q-tooling-roots (c), 2026-11-14: moot tooling's 11 packages ran at no landing stage, and Bob's rule is to
-    test the changed kit at landing; a landing that touches no such root runs none of them. With files, each root is
-    followed by its two-port kit's rust/ crate (nested_crate_root), and only the roots whose dependency scope
-    (zone-tool's scope_dirs at reach's depth) holds a changed file are kept (reached_roots; Bob's ruling on creator
-    #4379, D491), in both groups. A document (docs_only_suffixes) reaches a root only through the root's own folder
-    or a folder that is no other package (doc_entries, D509): a dependency's AGENTS.md is not its dependents'. With
-    no files (validation), every root."""
-    lane = lane_rec(team, zone)
+def _own_path(lane, d):
+    """Whether folder d is a test root by being the lane's path: a glob lane's every folder, else only its own path."""
+    # Only the lane's own path is a test root by being its path; an owned folder (moot-mgr's docs/specs/moot-mgr)
+    # needs a package or a tests folder like any other (Orc-Moot #3844, 2026-11-11).
     own = lane.get("path", ".").strip("/") or "."
-    skip = team.c("skip_tests", []) if group == "unit" else []   # integration folders participate in Stage 2
-    files = list(files)
+    return "glob" in lane or (own != "." and d.strip("/") == own)
 
-    def own_path(d):
-        # Only the lane's own path is a test root by being its path; an owned folder (moot-mgr's docs/specs/moot-mgr)
-        # needs a package or a tests folder like any other (Orc-Moot #3844, 2026-11-11).
-        return "glob" in lane or (own != "." and d.strip("/") == own)
 
-    def skipped(d):
-        return any(fnmatch.fnmatch(d.strip("/"), g.strip("/")) for g in skip)
+def _skipped(d, skip):
+    """Whether folder d matches one of the skip_tests globs (skip)."""
+    return any(fnmatch.fnmatch(d.strip("/"), g.strip("/")) for g in skip)
+
+
+def _owned_roots(team, tree, zone, skip, files):
+    """The zone's owned folders that are test roots, then below each owned folder that is not, the test roots holding
+    a changed file (changed_roots), in that order and leaving out the skipped ones."""
+    lane = lane_rec(team, zone)
     owned = team.zones.get(zone, [])
-    roots = [d for d in owned if test_folder(tree, d, own_path(d)) and not skipped(d)]
+    roots = [d for d in owned if test_folder(tree, d, _own_path(lane, d)) and not _skipped(d, skip)]
     for d in owned:
         if d not in roots and files:
-            roots += [r for r in changed_roots(tree, d, files) if r not in roots and not skipped(r)]
-    if not files:
-        return roots
+            roots += [r for r in changed_roots(tree, d, files) if r not in roots and not _skipped(r, skip)]
+    return roots
+
+
+def _with_rust(tree, roots, skip):
+    """Each root followed by its two-port kit's rust/ crate (nested_crate_root), unless that crate is already listed
+    or skipped."""
     with_rust = []
     for d in roots:
         rust = nested_crate_root(tree, d)
-        with_rust += [d] + ([rust] if rust and rust not in roots and rust not in with_rust and not skipped(rust) else [])
+        extra = rust and rust not in roots and rust not in with_rust and not _skipped(rust, skip)
+        with_rust += [d] + ([rust] if extra else [])
+    return with_rust
+
+
+def _reached(team, tree, roots, files):
+    """The roots, in order, that a changed file reaches: code through each root's scope_dirs at reach's depth (cached
+    per folder), a document only through doc_entries."""
     zt, depth = zone_tool(), None if team.c("reach", "direct") == "chain" else 1
     scopes = {}
 
@@ -2485,9 +2495,27 @@ def test_folders(team: Team, tree: str | Path, zone: str, group: str, files: Ite
     docs = tuple(team.c("docs_only_suffixes", [".md"]))
     code = [f for f in files if not f.endswith(docs)]
     papers = [f for f in files if f.endswith(docs)]
-    reached = set(reached_roots(with_rust, code, scope)) | set(
-        reached_roots(with_rust, papers, lambda d: doc_entries(d, scope(d), is_package)))
-    return [d for d in with_rust if d in reached]
+    reached = set(reached_roots(roots, code, scope)) | set(
+        reached_roots(roots, papers, lambda d: doc_entries(d, scope(d), is_package)))
+    return [d for d in roots if d in reached]
+
+
+def test_folders(team: Team, tree: str | Path, zone: str, group: str, files: Iterable[str] = ()) -> list[str]:
+    """The zone's test roots: each owned folder that is one, and below an owned folder that is not (a whole-repo lane's
+    tools/, scripts/, distribution/), the test roots that hold a file the landing changed (files). Creator for Bob,
+    #4276, Q-tooling-roots (c), 2026-11-14: moot tooling's 11 packages ran at no landing stage, and Bob's rule is to
+    test the changed kit at landing; a landing that touches no such root runs none of them. With files, each root is
+    followed by its two-port kit's rust/ crate (nested_crate_root), and only the roots whose dependency scope
+    (zone-tool's scope_dirs at reach's depth) holds a changed file are kept (reached_roots; Bob's ruling on creator
+    #4379, D491), in both groups. A document (docs_only_suffixes) reaches a root only through the root's own folder
+    or a folder that is no other package (doc_entries, D509): a dependency's AGENTS.md is not its dependents'. With
+    no files (validation), every root."""
+    skip = team.c("skip_tests", []) if group == "unit" else []   # integration folders participate in Stage 2
+    files = list(files)
+    roots = _owned_roots(team, tree, zone, skip, files)
+    if not files:
+        return roots
+    return _reached(team, tree, _with_rust(tree, roots, skip), files)
 
 
 def team_env(team, group="unit"):

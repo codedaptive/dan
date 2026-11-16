@@ -1,0 +1,149 @@
+"""TEAM IDLE WITH WORK: patrol's line for a whole team stopped with open work, which wakes the orchestrator and tells
+Bob once per episode (Bob, Q-stall-alarm (a), Orc-Mortar #4448, D516). ZUTs: the landing records are JSON files in a
+temp folder, the sessions are plain dicts, and the scheduler's store and herdr are stand-ins."""
+import json
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from codeteam2 import patrol, scheduler  # noqa: E402
+from codeteam2.team_idle import team_idle  # noqa: E402
+
+NOW = 2_000_000_000.0
+HOUR_AGO = NOW - 3700
+
+
+class TeamIdleTest(unittest.TestCase):
+    def setUp(self):
+        self.land = Path(tempfile.mkdtemp()) / "land"
+        (self.land / "wo").mkdir(parents=True)
+        (self.land / "queue").mkdir()
+
+    def wo(self, name, **rec):
+        (self.land / "wo" / f"{name}.json").write_text(json.dumps({"wo": name, "zone": "eventlog", **rec}))
+
+    def entry(self, name, hold):
+        (self.land / "queue" / f"{name}.json").write_text(json.dumps({"wo": name, "hold": hold}))
+
+    def line(self, status, st):
+        return team_idle(status, st, NOW, self.land)
+
+    def test_a_team_idle_an_hour_with_an_open_work_order_is_reported(self):
+        self.wo("rework")
+        out = self.line({"Orc": "idle", "eventlog": "absent"},
+                        {"Orc": {"state_since": HOUR_AGO}, "eventlog": {"state_since": NOW - 7200}})
+        self.assertTrue(out.startswith("TEAM IDLE WITH WORK: no session of this team has worked since "))
+        self.assertIn(time.strftime("%m-%d %H:%M", time.localtime(HOUR_AGO)), out)
+        self.assertIn("1 work order(s) open", out)
+        self.assertTrue(any(w in out for w in patrol.WAKES))
+
+    def test_a_working_or_blocked_session_means_the_team_is_not_idle(self):
+        self.wo("rework")
+        for state in ("working", "blocked"):
+            self.assertIsNone(self.line({"Orc": "idle", "eventlog": state},
+                                        {"Orc": {"state_since": HOUR_AGO}, "eventlog": {"state_since": HOUR_AGO}}))
+
+    def test_work_within_the_hour_is_not_idle(self):
+        self.wo("rework")
+        self.assertIsNone(self.line({"Orc": "idle", "eventlog": "idle"},
+                                    {"Orc": {"state_since": HOUR_AGO}, "eventlog": {"state_since": NOW - 1800}}))
+
+    def test_worked_at_comes_before_state_since(self):
+        # A session put to sleep at 10 min ago had last worked 70 min ago: the team is idle since then.
+        self.wo("rework")
+        out = self.line({"Orc": "absent"}, {"Orc": {"state_since": NOW - 600, "worked_at": NOW - 4200}})
+        self.assertIn(time.strftime("%m-%d %H:%M", time.localtime(NOW - 4200)), out)
+        self.assertIsNone(self.line({"Orc": "idle"}, {"Orc": {"state_since": NOW - 7200, "worked_at": NOW - 600}}))
+
+    def test_no_open_work_is_not_reported(self):
+        self.wo("waiting", queued="2026-11-15T10:00:00-06:00")      # the runner's, not a session's
+        self.wo("docs-stamp")                                       # the landing tool's own
+        (self.land / "wo" / "old.landed.json").write_text(json.dumps({"wo": "old"}))
+        (self.land / "wo" / "gone.retired.json").write_text(json.dumps({"wo": "gone"}))
+        self.entry("waiting", hold=False)
+        self.assertIsNone(self.line({"Orc": "idle"}, {"Orc": {"state_since": NOW - 7200}}))
+
+    def test_a_held_landing_is_open_work(self):
+        self.wo("squash", queued="2026-11-15T04:39:00-06:00")
+        self.entry("squash", hold=True)
+        out = self.line({"Orc": "idle"}, {"Orc": {"state_since": NOW - 7200}})
+        self.assertIn("while 1 queued landing(s) held.", out)
+        self.assertNotIn("work order(s) open", out)
+
+    def test_the_line_is_the_same_for_the_whole_episode(self):
+        self.wo("rework")
+        st = {"Orc": {"state_since": HOUR_AGO}}
+        first = self.line({"Orc": "idle"}, st)
+        self.assertEqual(team_idle({"Orc": "idle"}, st, NOW + 5 * 3600, self.land), first)
+
+    def test_no_sessions_or_no_times_say_nothing(self):
+        self.wo("rework")
+        self.assertIsNone(self.line({}, {}))
+        self.assertIsNone(self.line({"Orc": "idle"}, {}))
+
+
+class PatrolTellsBobTest(unittest.TestCase):
+    def run_patrol(self, lines):
+        sent, told = [], []
+        rt = object.__new__(scheduler.Runtime)
+        rt.team = SimpleNamespace(patrol_min=30, dir=Path(tempfile.mkdtemp()), product="mortar",
+                                  t=SimpleNamespace(orc_name=lambda: "Orc-Mortar"))
+        rt.store = SimpleNamespace(add=lambda *a, **k: sent.append((a[5], k.get("ride", False))))
+        rt.log = lambda *a: None
+        rt.herdr = SimpleNamespace(notify=lambda *a: told.append(a))
+        real = scheduler.patrol_mod.findings
+        scheduler.patrol_mod.findings = lambda *a: lines
+        try:
+            rt.patrol({}, {}, NOW)
+        finally:
+            scheduler.patrol_mod.findings = real
+        return sent, told
+
+    def test_team_idle_wakes_the_orchestrator_and_tells_bob(self):
+        line = "TEAM IDLE WITH WORK: no session of this team has worked since 11-15 04:43 (over 60 min) while ..."
+        sent, told = self.run_patrol([line])
+        self.assertEqual([(t, ride) for t, ride in sent if line in t], [(sent[0][0], False)])
+        self.assertEqual(told, [("codeteam mortar: the team is idle with open work", line)])
+
+    def test_a_lane_idle_with_work_tells_only_the_orchestrator(self):
+        sent, told = self.run_patrol(["eventlog: IDLE WITH WORK, idle 40 min, 1 queued (r1)"])
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(told, [])
+
+
+class FindingsTest(unittest.TestCase):
+    """patrol.findings adds the line for a v5 team, and never for a halted or ending one."""
+
+    def team(self, halted=False, down=False, lanes=None):
+        root = Path(tempfile.mkdtemp())
+        (root / "land" / "wo").mkdir(parents=True)
+        (root / "land" / "wo" / "rework.json").write_text(json.dumps({"wo": "rework", "zone": "eventlog"}))
+        tdir = root / "team-v2"
+        tdir.mkdir()
+        if down:
+            (tdir / "down").write_text("")
+        v1t = SimpleNamespace(root=root, manifest="m.toml", lab=False)
+        return SimpleNamespace(t=v1t, team_json=lambda: {"lanes": lanes or {}}, dir=tdir, manifest="m.toml",
+                               halted=lambda: halted)
+
+    def findings(self, team):
+        store = SimpleNamespace(pending=lambda held=True: [])
+        from unittest.mock import patch
+        with patch.object(patrol, "running_lands", lambda m: set()), \
+                patch("codeteam2.team.v1.branch_leftovers", lambda t, tj: ([], [], [])):
+            return patrol.findings(team, {"Orc": "idle"}, {"Orc": {"state_since": NOW - 7200}}, store, NOW)
+
+    def test_an_idle_v5_team_gets_the_line(self):
+        self.assertTrue(any(x.startswith("TEAM IDLE WITH WORK") for x in self.findings(self.team())))
+
+    def test_a_halted_or_ending_team_does_not(self):
+        for team in (self.team(halted=True), self.team(down=True)):
+            self.assertFalse(any(x.startswith("TEAM IDLE WITH WORK") for x in self.findings(team)))
+
+
+if __name__ == "__main__":
+    unittest.main()
