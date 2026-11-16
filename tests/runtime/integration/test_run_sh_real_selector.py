@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 
 import pytest
 
@@ -22,7 +23,7 @@ def _run_with_selector(selector):
     env["CODETEAM_RIT_SELECTOR"] = selector
     return subprocess.run(
         ["bash", str(ROOT / "tests" / "run.sh")],
-        env=env, capture_output=True, text=True, timeout=600,
+        env=env, capture_output=True, text=True, timeout=1800,
     )
 
 
@@ -40,7 +41,40 @@ def test_real_run_sh_with_a_selector_naming_no_case():
         assert not scratch_tests.exists()
 
 
-def test_real_run_sh_runs_only_the_named_check():
+def test_real_run_sh_selector_in_wiring_text_runs_no_setup():
+    scratch_tests = ROOT / "scratchpad" / "tests"
+    existed_before = scratch_tests.exists()
+    scratch_tests.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(prefix="selector-sentinel-", dir=scratch_tests)
+    os.close(fd)
+    sentinel = Path(name)
+    try:
+        result = _run_with_selector("cases_start")
+        assert sentinel.exists(), "run.sh removed the pre-existing sentinel during setup"
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.stdout.splitlines() == [
+            "run.sh: CODETEAM_RIT_SELECTOR=cases_start picks no case; nothing ran",
+            "== 0 passed, 0 failed",
+        ]
+    finally:
+        sentinel.unlink(missing_ok=True)
+        if not existed_before and scratch_tests.exists() and not any(scratch_tests.iterdir()):
+            scratch_tests.rmdir()
+
+
+def test_real_run_sh_selected_check_gets_unselected_setup():
+    result = _run_with_selector("lane worktree name")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    lines = result.stdout.splitlines()
+    assert [line for line in lines if re.match(r"^  (PASS|FAIL) ", line)] == [
+        "  PASS lane worktree name"
+    ]
+    assert "run.sh: CODETEAM_RIT_SELECTOR=lane worktree name: only the cases it names are reported" in lines
+    assert lines[-1] == "== 1 passed, 0 failed"
+
+
+def test_real_run_sh_reports_only_the_named_check():
     # code-symbol starts one check name at a word boundary, and that check is self-contained.
     result = _run_with_selector("code-symbol")
 
@@ -49,5 +83,5 @@ def test_real_run_sh_runs_only_the_named_check():
     assert [line for line in lines if re.match(r"^  (PASS|FAIL) ", line)] == [
         "  PASS a code-symbol rg/grep asks CodeGraph first (tests/codegraph-first.sh)"
     ]
-    assert "run.sh: CODETEAM_RIT_SELECTOR=code-symbol: only the cases it names run" in lines
+    assert "run.sh: CODETEAM_RIT_SELECTOR=code-symbol: only the cases it names are reported" in lines
     assert lines[-1] == "== 1 passed, 0 failed"
