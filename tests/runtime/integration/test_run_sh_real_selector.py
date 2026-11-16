@@ -75,7 +75,7 @@ def test_real_run_sh_selected_check_gets_unselected_setup():
 
 
 def test_real_run_sh_runs_only_the_named_check():
-    # This check needs only state set by steps.
+    # code-symbol names one step, which runs its body whatever the selector says; only its result is reported.
     result = _run_with_selector("code-symbol")
 
     assert result.returncode == 0, result.stdout + result.stderr

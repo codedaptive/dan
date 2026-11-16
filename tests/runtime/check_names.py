@@ -1,8 +1,8 @@
 """The case names a bash runner's `check NAME BODY` and `step NAME BODY` lines give, read from its text without
 running it.
 
-Over 150 lines: _literal_echoes and its helpers belong in a file of their own, which this request's file set does
-not include."""
+Over 150 lines: resolving a name's `$VAR` from the function that sets it (_literal_echoes and its helpers) is part of
+reading the name, and nothing else uses it, so the whole reader stays in one file."""
 import itertools
 from pathlib import Path
 import re
