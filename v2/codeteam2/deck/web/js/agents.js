@@ -1,9 +1,12 @@
-// agents: the cursor session's subagents, or every visible session's with allAgents (render._agents). Each row is
-// a grid (panels.css) of state glyph, number and description (depth is leading spaces, which the page collapses),
-// a swimlane from start to last write on one time axis, elapsed m:ss, one tags cell holding every badge (empty with
-// none) and, with all agents, the owning session. The section carries has-tags when a shown agent has a badge, so the tags
-// track has a width only then, and all with all agents for the owner track. Expanded adds type, tokens and time since the
-// last write. Empty with no agents.
+// agents: the subagents of the cursor session (scope "session"), of every visible session in the cursor's team
+// ("team") or of every visible session ("all"); render._agents, which has no team scope. Running agents come first,
+// in start order, then finished ones, the last to finish first. With both groups shown, each opens with a label row,
+// and finished rows are dimmed (.done). Each row is a grid (panels.css) of state glyph, number and description
+// (depth is leading spaces, which the page collapses), a swimlane from start to last write on one time axis, elapsed
+// m:ss, one tags cell holding every badge (empty with none) and, in the team and all scopes, the owning session. The
+// section carries has-tags when a shown agent has a badge, so the tags track has a width only then, and owners in
+// the team and all scopes for the owner track. Expanded adds type, tokens and time since the last write. Empty with
+// no agents.
 import { fmt } from "./fmt.js";
 import { h } from "./h.js";
 
@@ -35,7 +38,7 @@ function lane(a, t0, now, colour, flow) {
     + `width:${(x1 - x0).toFixed(2)}%"></i></span>`;
 }
 
-function agentRow(s, a, i, t0, now, all, motion) {
+function agentRow(s, a, i, t0, now, owners, motion) {
   const f = a.flags || {};
   const [glyph, colour] = a.finished ? ["✓", "green"] : f.stalled ? ["■", "salmon"] : ["●", "blue"];
   const indent = "  ".repeat(Math.max(0, Math.trunc(fmt.num(a.depth) || 1) - 1));
@@ -44,25 +47,53 @@ function agentRow(s, a, i, t0, now, all, motion) {
   const elapsed = end !== null && start !== null ? fmt.timer(end - start) : "?";
   return h.row(h.span(glyph, colour) + " " + h.cut(`${indent}${i}: ${a.description || a.type || "?"}`, "", "label")
     + lane(a, t0, now, colour, motion && glyph === "●") + `<span class="num c-dim">${h.esc(elapsed)}</span>`
-    + tags(badges(a, now)) + (all ? h.cut(s.name || "?", "dim", "owner") : ""), "arow");
+    + tags(badges(a, now)) + (owners ? h.cut(s.name || "?", "dim", "owner") : ""), a.finished ? "arow done" : "arow");
 }
 
-export function agents(vis, now, cursor, all, expanded, motion) {
-  const chosen = all ? vis : vis.slice(cursor, cursor + 1);
-  const pairs = chosen.flatMap((v) => fmt.dicts(v.session.agents).map((a) => [v.session, a]))
+// The sessions a scope shows: the cursor's, every one in the cursor's team, or all of vis.
+function shown(vis, cursor, scope) {
+  const current = vis[cursor];
+  if (scope === "all") return vis;
+  if (!current) return [];
+  const team = (current.team || {}).name;
+  return scope === "team" ? vis.filter((v) => (v.team || {}).name === team) : [current];
+}
+
+const SCOPE_NOTE = { all: () => " · all sessions", team: (v) => ` · team ${(v?.team || {}).name || "?"}` };
+
+const groupHead = (text, n, words) => h.row(h.span(text, words) + h.span(` · ${n}`, "dim"), "agroup");
+
+// The head row: running and total counts, then the scope's note (none for one session).
+function heading(running, total, note) {
+  return h.row(h.span("agents", "bold") + h.dot() + h.span(`${running} running`, "green bold")
+    + h.span(` · ${total} total`, "bold") + (note ? h.span(note, "dim") : "")
+    + '<span class="c-faint push">⏎ expand</span>', "ahead");
+}
+
+// Expanded: type, tokens and time since the last write.
+function detail(a, now) {
+  const last = fmt.num(a.last_write);
+  return h.row(h.span(`${a.type || "?"} · ${fmt.count(a.tokens)} tokens · last write `
+    + `${last === null ? "?" : fmt.dur(now - last)} ago`, "dim"), "detail");
+}
+
+export function agents(vis, now, cursor, scope, expanded, motion) {
+  const pairs = shown(vis, cursor, scope).flatMap((v) => fmt.dicts(v.session.agents).map((a) => [v.session, a]))
     .sort(([, a], [, b]) => (fmt.num(a.started) || 0) - (fmt.num(b.started) || 0));
   if (!pairs.length) return "";
-  const running = pairs.filter(([, a]) => !a.finished).length;
-  const head = h.span("agents", "bold") + h.dot() + h.span(`${running} running`, "green bold")
-    + h.span(` · ${pairs.length} total`, "bold") + (all ? h.span(" · all sessions", "dim") : "");
+  const live = pairs.filter(([, a]) => !a.finished);
+  const done = pairs.filter(([, a]) => a.finished)
+    .sort(([, a], [, b]) => (fmt.num(b.last_write) || 0) - (fmt.num(a.last_write) || 0));
+  const owners = Object.hasOwn(SCOPE_NOTE, scope);
   const starts = pairs.map(([, a]) => fmt.num(a.started)).filter((x) => x !== null);
   const t0 = starts.length ? Math.min(...starts) : now;
-  const rows = pairs.map(([s, a], i) => {
-    const last = fmt.num(a.last_write);
-    const more = expanded ? h.row(h.span(`${a.type || "?"} · ${fmt.count(a.tokens)} tokens · last write `
-      + `${last === null ? "?" : fmt.dur(now - last)} ago`, "dim"), "detail") : "";
-    return agentRow(s, a, i + 1, t0, now, all, motion) + more;
-  });
-  const extra = (pairs.some(([, a]) => badges(a, now).length) ? " has-tags" : "") + (all ? " all" : "");
-  return `<section class="agents${extra}" data-panel="agents">${h.row(head + '<span class="c-faint push">⏎ expand</span>', "ahead")}${rows.join("")}</section>`;
+  const rows = [...live, ...done].map(([s, a], i) =>
+    agentRow(s, a, i + 1, t0, now, owners, motion) + (expanded ? detail(a, now) : ""));
+  if (live.length && done.length) {
+    rows.splice(live.length, 0, groupHead("finished", done.length, "dim bold"));
+    rows.unshift(groupHead("running", live.length, "blue bold"));
+  }
+  const extra = (pairs.some(([, a]) => badges(a, now).length) ? " has-tags" : "") + (owners ? " owners" : "");
+  const head = heading(live.length, pairs.length, owners ? SCOPE_NOTE[scope](vis[cursor]) : "");
+  return `<section class="agents${extra}" data-panel="agents">${head}${rows.join("")}</section>`;
 }

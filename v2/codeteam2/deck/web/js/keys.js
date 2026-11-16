@@ -1,5 +1,6 @@
-// The terminal deck's keys (app._handle) over the page's ui state. Returns a new ui and the action the page must
-// take ("disk-now" or null); the ui given is never changed. q has no meaning in a tab, so it does nothing here.
+// The terminal deck's keys (app._handle) over the page's ui state, plus T, which the terminal deck lacks: the agents
+// panel shows the cursor team's agents. a and T each turn the other off. Returns a new ui and the action the page
+// must take ("disk-now" or null); the ui given is never changed. q has no meaning in a tab, so it does nothing here.
 import { visible } from "./visible.js";
 
 // The team filter after current: null (all teams), then each team in turn, then null again (app._next_filter).
@@ -25,7 +26,9 @@ export function handleKey(key, ui, snap) {
       return { ui: { ...ui, expanded }, action: null };
     }
     case "a":
-      return { ui: { ...ui, allAgents: !ui.allAgents }, action: null };
+      return { ui: { ...ui, allAgents: !ui.allAgents, teamAgents: false }, action: null };
+    case "T":
+      return { ui: { ...ui, teamAgents: !ui.teamAgents, allAgents: false }, action: null };
     case "t":
       return { ui: { ...ui, teamFilter: nextFilter(snap, ui.teamFilter), cursor: 0 }, action: null };
     case "d":

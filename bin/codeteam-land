@@ -383,14 +383,17 @@ def docs_only(files: list[str], suffixes: Iterable[str]) -> bool:
 # ---------------------------------------------------------------- comment-only (D412)
 # Bob, 2026-11-13 (creator #4152): a work order whose every changed file differs from its base only in comments lands
 # as docs-only does: no compile, no tests, no recheck; Kong still reviews it and validation still runs. Detected from
-# the files, never from a flag. Comments a tool reads stay code: Rust and Swift doc comments holding a code block,
-# Python docstrings (strings) and the directive comments below. A file in a language with no rule here is never
+# the files, never from a flag. Comments a tool reads stay code, as Bob's request named them: Rust doc comments
+# holding a code block (doc tests), Swift doc comments with a compiled snippet (@Snippet; Swift compiles no other
+# block in a doc comment, so a ``` fence there is prose: D529), Python docstrings (strings) and the directive comments
+# below. A file in a language with no rule here is never
 # comment-only: it counts as code.
 
 PY_DIRECTIVE = re.compile(r"type:|noqa|pragma|pylint:|mypy:|pyright:|ruff:|fmt:|isort:|yapf:|nosec|pyre-", re.I)
 PY_CODING = re.compile(r"^[ \t\f]*#.*?coding[:=]")
 C_DIRECTIVE = re.compile(r"swiftlint:|swift-format-ignore|sourcery:|periphery:|rustfmt:|clippy:")
-DOC_CODE = re.compile(r"```|~~~|@Snippet|^[ \t]*(?:///|//!|\*)[ \t]*(?: {4}|\t)\S", re.M)
+DOC_CODE = {"rust": re.compile(r"```|~~~|@Snippet|^[ \t]*(?:///|//!|\*)[ \t]*(?: {4}|\t)\S", re.M),
+            "swift": re.compile(r"@Snippet")}
 RUST_CHAR = re.compile(r"'(?:[^'\\\n]|\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F_]{1,6}\}|.))'")
 RUST_RAW = re.compile(r'r(#*)"')
 SWIFT_OPEN = re.compile(r'(#*)("""|"|/)')
@@ -531,8 +534,9 @@ def _swift_interpolation(text: str, j: int) -> int:
 
 def c_family_code(text: str, lang: str) -> str:
     """Rust or Swift source with each comment replaced by a space, except a doc comment (or a run of doc lines of one
-    kind, blank lines between) that holds a code block, and a comment a linter or formatter reads: those stay as
-    code, so a change inside a doc test is code."""
+    kind, blank lines between) that a tool reads, and a comment a linter or formatter reads: those stay as code. A
+    Rust doc comment holding a code block is read (a doc test), so any change in it is code; a Swift one only with a
+    compiled snippet (@Snippet, DOC_CODE)."""
     pieces, i, start = [], 0, 0
     literal = _rust_string if lang == "rust" else _swift_string
     while i < len(text):
@@ -555,7 +559,7 @@ def c_family_code(text: str, lang: str) -> str:
             pieces += [(False, text[start:i]), (True, text[i:end])]
             i = start = end
             continue
-        keep = bool(mark) and bool(DOC_CODE.search(text[i:end])) or bool(C_DIRECTIVE.search(text[i:end]))
+        keep = bool(mark) and bool(DOC_CODE[lang].search(text[i:end])) or bool(C_DIRECTIVE.search(text[i:end]))
         pieces += [(False, text[start:i]), (True, text[i:end]) if keep else (False, " ")]
         i = start = end
     pieces.append((False, text[start:]))

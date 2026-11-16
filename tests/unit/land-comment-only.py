@@ -1,7 +1,8 @@
 #!/opt/homebrew/bin/python3 -u
 """Comment-only work orders (D412, creator #4152, Bob 2026-11-13): code_text takes the comments out of a file by its
-language, and two versions with the same result differ only in comments. What a tool reads stays code: Rust and Swift
-doc comments that hold a code block, Python docstrings and directive comments. Pure functions, no git."""
+language, and two versions with the same result differ only in comments. What a tool reads stays code: Rust doc
+comments that hold a code block, Swift doc comments with a compiled snippet (D529), Python docstrings and directive
+comments. Pure functions, no git."""
 import importlib.machinery
 import importlib.util
 import json
@@ -104,13 +105,28 @@ class Swift(Same):
     def test_line_and_nested_block_comment_change_is_comment_only(self):
         self.comment("a.swift", "func f() {} // a\n/* x /* y */ z */\n", "func f() {} // b\n/* p /* q */ r */\n")
 
-    def test_doc_comment_with_a_code_block_is_code(self):
+    def test_a_doc_comment_change_is_comment_only_code_block_or_not(self):
+        # Swift compiles no block in a doc comment, only a snippet file named by @Snippet (Bob's request: "Swift ///
+        # doc comments with compiled snippets"; D529).
         base = "/// Opens.\n///\n/// ```swift\n/// open()\n/// ```\npublic func open() {}\n"
-        self.code("a.swift", base, base.replace("open()\n///", "open(1)\n///"))
+        self.comment("a.swift", base, base.replace("open()\n///", "open(1)\n///"))
+        self.comment("a.swift", base, base.replace("Opens.", "Opens the store."))
         self.comment("a.swift", "/// Opens.\npublic func open() {}\n", "/// Opens it.\npublic func open() {}\n")
+        self.code("a.swift", base, base.replace("open() {}", "open(_ x: Int) {}"))
+
+    def test_prose_around_a_fenced_table_is_comment_only(self):
+        # Orc-Moot #4534: LocusKit's AssociationOperational.swift, a bit-layout table fenced in its type's doc comment
+        # and the prose below it reworded.
+        base = ("/// Three axes pack into the low 20 bits:\n///\n/// ```\n/// bits 0-11   signal_sources_seen\n"
+                "/// bits 12-17  decay_class\n/// ```\n///\n/// more than one source can be set at once (an\n"
+                "/// association seen by both carries both bits).\npublic struct S {}\n")
+        self.comment("a.swift", base, base.replace("(an\n/// association seen by both carries both bits)",
+                                                     "(a value with both\n/// bits set holds both)"))
 
     def test_snippet_directive_is_code(self):
         self.code("a.swift", "/// @Snippet(path: \"a\")\nfunc f() {}\n", "/// @Snippet(path: \"b\")\nfunc f() {}\n")
+        snippet = "/// Opens.\n///\n/// @Snippet(path: \"a\")\npublic func open() {}\n"
+        self.code("a.swift", snippet, snippet.replace("Opens.", "Opens the store."))
 
     def test_interpolation_holding_slashes_then_a_code_change_is_code(self):
         a = 'let s = "\\(f("//"))"\nlet x = 1\n'
