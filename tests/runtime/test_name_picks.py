@@ -26,6 +26,8 @@ def picks():
         ("rit_", "RIT_x", False),
         ("rit_", "a/rit_b", True),
     ],
+    # Ids that do not name the selector, so these tests never pass for repo integration tests under it.
+    ids=["bare", "after-space", "inside-word", "after-underscore", "literal-dot", "case", "after-slash"],
 )
 def test_worked_examples(picks, selector, name, expected):
     assert picks(selector, name) is expected
@@ -41,6 +43,7 @@ def test_non_word_prefixes_start_a_match(picks):
         assert picks("rit_", char + "rit_x") is True, repr(char)
 
 
-@pytest.mark.parametrize("selector", ["rit_", ".", "a+b", "[x]", "(x)", "\\", "*?"])
+@pytest.mark.parametrize("selector", ["rit_", ".", "a+b", "[x]", "(x)", "\\", "*?"],
+                         ids=["underscore", "dot", "plus", "brackets", "parens", "backslash", "glob"])
 def test_selector_matches_itself_literally(picks, selector):
     assert picks(selector, selector) is True

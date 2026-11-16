@@ -91,7 +91,7 @@ def test_shell_selector_with_no_matches_exits_before_cases(shell_case):
     assert not log.exists() or log.read_text() == ""
 
 
-@pytest.mark.parametrize("name,expected", [("walls: rit_x", 0), ("test_rit_x", 1)])
+@pytest.mark.parametrize("name,expected", [("walls: rit_x", 0), ("test_rit_x", 1)], ids=["picked", "not-picked"])
 def test_selector_cli_reads_stdin(name, expected):
     result = subprocess.run(
         [sys.executable, str(RUNTIME / "name_picks.py"), "rit_"],
