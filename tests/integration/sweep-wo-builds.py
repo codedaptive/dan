@@ -14,6 +14,8 @@ import time
 from pathlib import Path
 from unittest.mock import patch
 
+from quiet_seed import quiet_seed
+
 ROOT = Path(__file__).resolve().parents[2]
 G = ["git", "-c", "user.email=t@t", "-c", "user.name=t"]
 
@@ -50,6 +52,7 @@ SEED_ROOT = Path(SEED.name) / "seed"
 (SEED_ROOT / "home").mkdir(parents=True)
 with patch.dict(os.environ, environment(SEED_ROOT / "home"), clear=True):
     subprocess.run(["git", "init", "-q", "-b", "main", str(SEED_ROOT / "repo")], check=True)
+    quiet_seed(SEED_ROOT / "repo")
     old = str(int(time.time() - 5 * 3600))
     git(SEED_ROOT / "repo", "commit", "-q", "--allow-empty", "-m", "base",
         env={"GIT_COMMITTER_DATE": old, "GIT_AUTHOR_DATE": old})
