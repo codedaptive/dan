@@ -38,7 +38,7 @@ class TeamIdleTest(unittest.TestCase):
                         {"Orc": {"state_since": HOUR_AGO}, "eventlog": {"state_since": NOW - 7200}})
         self.assertTrue(out.startswith("TEAM IDLE WITH WORK: no session of this team has worked since "))
         self.assertIn(time.strftime("%m-%d %H:%M", time.localtime(HOUR_AGO)), out)
-        self.assertIn("1 work order(s) open", out)
+        self.assertIn("while a work order is open or a queued landing is held", out)
         self.assertTrue(any(w in out for w in patrol.WAKES))
 
     def test_a_working_or_blocked_session_means_the_team_is_not_idle(self):
@@ -70,15 +70,28 @@ class TeamIdleTest(unittest.TestCase):
     def test_a_held_landing_is_open_work(self):
         self.wo("squash", queued="2026-11-15T04:39:00-06:00")
         self.entry("squash", hold=True)
-        out = self.line({"Orc": "idle"}, {"Orc": {"state_since": NOW - 7200}})
-        self.assertIn("while 1 queued landing(s) held.", out)
-        self.assertNotIn("work order(s) open", out)
+        self.assertIsNotNone(self.line({"Orc": "idle"}, {"Orc": {"state_since": NOW - 7200}}))
 
     def test_the_line_is_the_same_for_the_whole_episode(self):
         self.wo("rework")
         st = {"Orc": {"state_since": HOUR_AGO}}
         first = self.line({"Orc": "idle"}, st)
         self.assertEqual(team_idle({"Orc": "idle"}, st, NOW + 5 * 3600, self.land), first)
+
+    def test_open_work_changing_within_an_episode_is_not_new(self):
+        # Kong (Orc-Codeteam-jj #4500, D520): a held landing released or a work order cut while nobody works must not
+        # make the line new, or the orchestrator is woken and Bob told a second time in one episode.
+        self.wo("one")
+        self.wo("two")
+        self.entry("squash", hold=True)
+        st = {"Orc": {"state_since": HOUR_AGO}}
+        rec = Path(tempfile.mkdtemp()) / "patrol.json"
+        self.assertEqual(len(patrol.record(rec, [self.line({"Orc": "idle"}, st)], NOW)), 1)
+        (self.land / "wo" / "two.json").unlink()
+        self.entry("squash", hold=False)
+        self.wo("fix-recheck-1")
+        self.wo("fix-recheck-2")
+        self.assertEqual(patrol.record(rec, [team_idle({"Orc": "idle"}, st, NOW + 1800, self.land)], NOW + 1800), [])
 
     def test_no_sessions_or_no_times_say_nothing(self):
         self.wo("rework")
