@@ -204,22 +204,27 @@ def test_rework_message_describes_without_fold(jj, tmp_path, message, parent):
     assert record.read_text() == "nxrrlxty\n"
 
 
-def test_rework_message_none_without_fold_refuses(jj, tmp_path):
+def test_rework_message_none_without_fold_refuses(jj, tmp_path, monkeypatch):
     (tmp_path / ".jj").mkdir()
     (tmp_path / ".jj" / "codeteam-squash-zone-a").write_text("nxrrlxty\n")
     folder = tmp_path / "zone"
     events = []
-    fake = FakeRunner(events=events, responses={
-        place_read("nxrrlxty", "main"): (0, "c0ffee current\n", ""),
-    })
+    fake = FakeRunner(events=events)
+    failure = jj.JjError("nothing to fold")
+    child_calls = []
+
+    def refuse(*args):
+        child_calls.append(args)
+        raise failure
+
+    monkeypatch.setattr(jj, "_divergent", SimpleNamespace(_rework_folds=refuse))
     with pytest.raises(jj.JjError) as caught:
         jj.rework(tmp_path, folder, "main", "zone-a", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events), message=None)
-    assert str(caught.value) == "zone zone-a has nothing to fold into nxrrlxty"
+    assert caught.value is failure
+    assert child_calls == [(folder, "nxrrlxty", "main", "zone-a", None, tmp_path / "settings.toml", fake)]
     assert events == [
         jj_event(folder, "--version"),
         ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"),
-        jj_event(folder, *place_read("nxrrlxty", "main")),
-        jj_event(folder, "log", "--no-graph", "-r", "nxrrlxty..zone-a", "-T", 'commit_id ++ "\\n"'),
         ("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"),
     ]
 
@@ -228,21 +233,32 @@ def test_rework_message_none_without_fold_refuses(jj, tmp_path):
     ("missing", "zone zone-a has no squash to rework"),
     ("published", "zone zone-a has no squash out to rework: nxrrlxty"),
 ])
-def test_rework_message_earlier_refusals(jj, tmp_path, case, error):
+def test_rework_message_earlier_refusals(jj, tmp_path, case, error, monkeypatch):
     (tmp_path / ".jj").mkdir()
     if case == "published":
         (tmp_path / ".jj" / "codeteam-squash-zone-a").write_text("nxrrlxty\n")
     folder = tmp_path / "zone"
     events = []
-    fake = FakeRunner(events=events, responses={place_read("nxrrlxty", "main"): (0, "c0ffee published\n", "")})
+    fake = FakeRunner(events=events)
+    failure = jj.JjError("published squash")
+    child_calls = []
+
+    def refuse(*args):
+        child_calls.append(args)
+        raise failure
+
+    if case == "published":
+        monkeypatch.setattr(jj, "_divergent", SimpleNamespace(_rework_folds=refuse))
     with pytest.raises(jj.JjError) as caught:
         jj.rework(tmp_path, folder, "main", "zone-a", config=tmp_path / "settings.toml", run=fake, lock=fake_lock(events), message="land wo-x")
-    assert str(caught.value) == error
-    expected = [jj_event(folder, "--version"), ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock")]
     if case == "published":
-        expected.append(jj_event(folder, *place_read("nxrrlxty", "main")))
-    expected.append(("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"))
-    assert events == expected
+        assert caught.value is failure
+        assert child_calls == [(folder, "nxrrlxty", "main", "zone-a", "land wo-x", tmp_path / "settings.toml", fake)]
+    else:
+        assert str(caught.value) == error
+    assert events == [jj_event(folder, "--version"),
+                      ("enter", tmp_path / ".jj" / "codeteam-zit-zone-a.lock"),
+                      ("exit", tmp_path / ".jj" / "codeteam-zit-zone-a.lock")]
 
 
 def test_rework_message_none_with_fold_keeps_events(jj, tmp_path):

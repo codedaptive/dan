@@ -152,13 +152,22 @@ def test_withdraw_refuses_published_or_gone_squash(fake, jj, output):
     assert fake.files[RECORD] == "ID\n"
 
 
-@pytest.mark.parametrize("output", ["COMMIT\n", "COMMIT elsewhere\n", "COMMIT current extra\n"])
-def test_withdraw_refuses_malformed_squash_identity(fake, jj, output):
-    fake.responses[PLACE] = (0, output, "")
+def test_withdraw_propagates_unreadable_squash_identity(fake, jj, monkeypatch):
+    failure = jj.JjError("unreadable placement")
+    reads = []
+
+    def read_place(*args, **kwargs):
+        reads.append((args, kwargs))
+        raise failure
+
+    monkeypatch.setattr(jj, "_divergent", SimpleNamespace(_read_place=read_place))
     with pytest.raises(jj.JjError) as caught:
         fake.withdraw()
-    assert str(caught.value).startswith("cannot read the squash's place from ")
-    assert fake.calls == [("--version",), PLACE]
+    assert caught.value is failure
+    assert len(reads) == 1
+    assert reads[0][0][:4] == ("zone_folder", "ID", "main", "settings.toml")
+    assert reads[0][1] == {"retry": "squash-withdraw"}
+    assert fake.calls == [("--version",)]
     assert fake.files[RECORD] == "ID\n"
 
 
@@ -290,17 +299,22 @@ def test_withdraw_keep_not_called_when_folders_open(fake, jj):
     assert fake.files[RECORD] == "ID\n"
 
 
-def test_withdraw_refuses_divergent_squash_before_writes_or_keep(fake, jj):
-    fake.responses[PLACE] = (0, "COMMIT1 current\nCOMMIT2 behind\n", "")
+def test_withdraw_refuses_divergent_squash_before_writes_or_keep(fake, jj, monkeypatch):
+    failure = jj.Divergent("ID", ["COMMIT1", "COMMIT2"], retry="squash-withdraw")
+    reads = []
+
+    def read_place(*args, **kwargs):
+        reads.append((args, kwargs))
+        raise failure
+
+    monkeypatch.setattr(jj, "_divergent", SimpleNamespace(_read_place=read_place))
     kept = []
     with pytest.raises(jj.Divergent) as caught:
         fake.withdraw(keep=kept.append)
-    assert caught.value.change_id == "ID"
-    assert caught.value.commits == ("COMMIT1", "COMMIT2")
-    assert str(caught.value) == (
-        "change ID is divergent: commits COMMIT1, COMMIT2; nothing moved: "
-        "abandon the stale one (jj abandon <commit>), then run squash-withdraw again"
-    )
+    assert caught.value is failure
+    assert len(reads) == 1
+    assert reads[0][0][:4] == ("zone_folder", "ID", "main", "settings.toml")
+    assert reads[0][1] == {"retry": "squash-withdraw"}
     assert kept == []
     assert not any(call[0] in ("bookmark", "abandon", "new") for call in fake.calls)
     assert fake.files[RECORD] == "ID\n"
