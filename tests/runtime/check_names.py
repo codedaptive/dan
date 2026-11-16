@@ -6,8 +6,10 @@ import sys
 from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from shell_words import Word, shell_words  # noqa: E402
+from shell_words import shell_words  # noqa: E402
 
+# One word as shell_words.py yields it: its parts, each a tuple whose first item names the kind.
+_Word = tuple[tuple[str, ...], ...]
 _HEADER = re.compile(r"\s*(\w+)\(\)\s*\{")
 # A literal word a function echoes: `echo allowed ;;` gives allowed; `echo "$1"` gives nothing.
 _ECHO = re.compile(r"\becho[ \t]+([^\s;&|)\"'$\\`]+)(?=[\s;&|)]|$)")
@@ -64,7 +66,7 @@ def _command(line: str, name: str) -> str | None:
     return line[head.end():] if head else None
 
 
-def _expand(word: Word, function: str | None, runner: _Text) -> list[str | None]:
+def _expand(word: _Word, function: str | None, runner: _Text) -> list[str | None]:
     if len(word) == 1 and word[0][0] == "cmd":
         return [_render(arg) for arg in list(shell_words(word[0][1]))[1:] if _is_literal(arg)] or [word[0][2]]
     if function is None or not any(_positional(part) for part in word):
@@ -85,7 +87,7 @@ def _calls(function: str, runner: _Text) -> list[list[str]]:
     return calls
 
 
-def _products(word: Word, args: list[str] | None, function: str | None, runner: _Text) -> list[str | None]:
+def _products(word: _Word, args: list[str] | None, function: str | None, runner: _Text) -> list[str | None]:
     choices = [_choices(part, args, function, runner) for part in word]
     return ["".join(name) for name in itertools.product(*choices)]
 
@@ -122,10 +124,10 @@ def _positional(part: tuple[str, ...]) -> bool:
     return part[0] == "param" and part[1].isdigit() and part[1] != "0"
 
 
-def _is_literal(word: Word) -> bool:
+def _is_literal(word: _Word) -> bool:
     return all(part[0] == "lit" for part in word)
 
 
-def _render(word: Word) -> str:
+def _render(word: _Word) -> str:
     """The word with its quotes and escapes removed and each expansion as written."""
     return "".join(part[1] if part[0] == "lit" else part[-1] for part in word)

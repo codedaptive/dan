@@ -1,7 +1,8 @@
 """Whether a CODETEAM_RIT_SELECTOR picks any case a bash runner's check() lines name.
 
-Run as `picks_a_case.py SELECTOR RUNNER_PATH`: exit 0 when it picks a case, 1 when it picks none, 2 when the runner
-cannot be read (the reason on stderr)."""
+Run as `picks_a_case.py SELECTOR RUNNER_PATH`: exit 0 when it picks a case, 1 when it picks none, 2 when no decision
+was made (the runner cannot be read or decoded, or reading its names fails; the reason on stderr). Only 1 lets
+cases_start.sh skip a run, so a failure never reads as "picks no case"."""
 from pathlib import Path
 import sys
 
@@ -18,8 +19,11 @@ def picks_a_case(selector: str, runner_text: str) -> bool:
 
 if __name__ == "__main__":
     try:
-        text = Path(sys.argv[2]).read_text()
+        picked = picks_a_case(sys.argv[1], Path(sys.argv[2]).read_text())
     except OSError as error:
         print(f"picks_a_case.py: cannot read the runner: {error}", file=sys.stderr)
         sys.exit(2)
-    sys.exit(0 if picks_a_case(sys.argv[1], text) else 1)
+    except Exception as error:
+        print(f"picks_a_case.py: {error!r}", file=sys.stderr)
+        sys.exit(2)
+    sys.exit(0 if picked else 1)

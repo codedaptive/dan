@@ -4,7 +4,7 @@ import re
 
 # A word is a tuple of parts: ("lit", text), ("param", name, op, raw) for $NAME, $N and ${NAME<op>}, or
 # ("cmd", inner, raw) for $(inner). raw is the expansion as written.
-Word = tuple[tuple[str, ...], ...]
+_Word = tuple[tuple[str, ...], ...]
 
 _WORD_END = " \t;&|\n"
 _DOUBLE_QUOTE_ESCAPES = '$`"\\\n'
@@ -12,7 +12,7 @@ _NAME = re.compile(r"[A-Za-z_]\w*")
 _BRACED = re.compile(r"(\w+)(.*)", re.S)
 
 
-def shell_words(text: str) -> Iterator[Word]:
+def shell_words(text: str) -> Iterator[_Word]:
     """Yield the words of the command at the start of `text`, up to an unquoted `;`, `&`, `|`, a `#` comment or the
     end. A word whose quote or `$(` never closes raises ValueError when it is reached, so a caller that stops early
     never sees an error in the words after it."""
@@ -26,7 +26,7 @@ def shell_words(text: str) -> Iterator[Word]:
         yield word
 
 
-def _word(text: str, i: int) -> tuple[Word, int]:
+def _word(text: str, i: int) -> tuple[_Word, int]:
     parts: list[tuple[str, ...]] = []
     while i < len(text) and text[i] not in _WORD_END:
         c = text[i]

@@ -1,5 +1,6 @@
 """Unit tests for selecting extracted shell case names."""
 import importlib.util
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -62,3 +63,16 @@ def test_cli_exit_for_unreadable_runner(tmp_path):
         capture_output=True, text=True,
     )
     assert result.returncode == 2, result.stderr
+
+
+def test_cli_exit_when_the_runner_cannot_be_decoded(tmp_path):
+    # Invalid UTF-8 makes reading the runner raise UnicodeDecodeError, not OSError: still no decision, so exit 2, never
+    # the 1 that lets cases_start.sh skip the run. PYTHONUTF8 fixes the decoding whatever the locale.
+    runner = tmp_path / "runner.sh"
+    runner.write_bytes(b'check "lane \xff walls" true\n')
+    result = subprocess.run(
+        [sys.executable, str(_path), "walls", str(runner)],
+        env={**os.environ, "PYTHONUTF8": "1"}, capture_output=True, text=True,
+    )
+    assert result.returncode == 2, result.stderr
+    assert result.stderr.startswith("picks_a_case.py: "), result.stderr
