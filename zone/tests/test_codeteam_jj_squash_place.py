@@ -110,11 +110,25 @@ def test_rework_folds_when_child_reports_pending_work(repo, monkeypatch):
     (f"{COMMIT_A} published\n", None),
     (f"{COMMIT_A} behind\n", "nxrrlxty"),
     (f"{COMMIT_A} current\n", "nxrrlxty"),
-    (f"{COMMIT_B} current\n{COMMIT_A} behind\n", "nxrrlxty"),
-], ids=["gone", "published", "behind", "current", "divergent"])
+], ids=["gone", "published", "behind", "current"])
 def test_squash_out_reads_placement_without_writes(repo, output, expected):
     fake = FakeJj(output)
     result = jj.squash_out(repo, repo / "zone", "main", "zone/a", config=repo / "settings.toml", run=fake)
     assert result == expected
     assert (PLACE_READ, str(repo / "zone")) in fake.calls
+    assert_no_writes(fake)
+
+
+def test_squash_out_counts_divergent_child_as_out(repo, monkeypatch):
+    fake = FakeJj("")
+    reads = []
+
+    def read_place(*args):
+        reads.append(args)
+        raise jj.Divergent("nxrrlxty", [COMMIT_B, COMMIT_A])
+
+    monkeypatch.setattr(jj, "_divergent", SimpleNamespace(_read_place=read_place))
+    result = jj.squash_out(repo, repo / "zone", "main", "zone/a", config=repo / "settings.toml", run=fake)
+    assert result == "nxrrlxty"
+    assert reads == [(repo / "zone", "nxrrlxty", "main", repo / "settings.toml", fake)]
     assert_no_writes(fake)

@@ -176,6 +176,17 @@ def test_rework_current_reads_placement_then_folds(repo):
     assert (("squash", "--from", "nxrrlxty..zone/a", "--into", "nxrrlxty", "-u"), str(repo / "zone")) in fake.calls
 
 
+@pytest.mark.parametrize("output,expected", [
+    (f"{COMMIT_B} current\n{COMMIT_A} behind\n", "nxrrlxty"),
+], ids=["divergent"])
+def test_squash_out_reads_placement_without_writes(repo, output, expected):
+    fake = FakeJj(output)
+    result = jj.squash_out(repo, repo / "zone", "main", "zone/a", config=repo / "settings.toml", run=fake)
+    assert result == expected
+    assert (PLACE_READ, str(repo / "zone")) in fake.calls
+    assert_no_writes(fake)
+
+
 ROOT = Path(__file__).resolve().parents[3]
 RECORD = Path("R/.jj/codeteam-squash-zone%2Fapp")
 PLACE = ("log", "--no-graph", "-r", "change_id(ID)", "-T", 'commit_id ++ " " ++ if(self.contained_in("::main"), "published", if(self.contained_in("main::"), "current", "behind")) ++ "\\n"')
