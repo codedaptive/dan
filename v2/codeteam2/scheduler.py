@@ -1108,6 +1108,8 @@ class Runtime:
                     rec.pop("no_turn", None)
                     self.log(f"{k}: no-turn episode over: {why}")
             self.seen.add(k)
+            if s == "working" or turned:
+                rec["worked_at"] = now          # the team's last work, for patrol's TEAM IDLE WITH WORK (D516)
             if was != s:
                 rec.update({"status": s, "state_since": now})
                 if s in ("working", "blocked"):
@@ -1338,8 +1340,9 @@ class Runtime:
 
     def patrol(self, status, st, now):
         """v1's patrol checks (idle or asleep lanes with queued requests, dead leads, serial leads,
-        branches outside the rule), every patrol_min. New findings ride along with the orchestrator's
-        next prompt and show on the board at once; they never wake it (decision 44)."""
+        branches outside the rule) and v5's (stalled work orders, waiting reviews, a team idle with open work), every
+        patrol_min. New findings of stopped work wake the orchestrator; the rest ride along with its next prompt
+        (decision 44). A dead lead and a team idle with open work tell Bob as well."""
         every = getattr(self.team, "patrol_min", 0)
         if not every:
             return
@@ -1372,6 +1375,10 @@ class Runtime:
         dead = [x for x in new if "DEAD LEAD" in x]
         if dead:
             self.herdr.notify(f"codeteam {self.team.product}: a request lead died", "; ".join(dead)[:300])
+        # The orchestrator may be the stuck session, so Bob hears of a whole team stopped too (Q-stall-alarm (a), D516).
+        idle = [x for x in new if x.startswith("TEAM IDLE WITH WORK")]
+        if idle:
+            self.herdr.notify(f"codeteam {self.team.product}: the team is idle with open work", idle[0][:300])
 
     def disk_watch(self, st, now):
         """Every disk_check_s (60 s), whatever patrol_min says: a disk can fill in minutes. A low disk wakes the

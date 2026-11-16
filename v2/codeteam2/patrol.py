@@ -11,6 +11,8 @@ import os
 import time
 from pathlib import Path
 
+from .team_idle import team_idle
+
 READY = ("idle", "done")
 
 TEXT = ("PATROL (codeteam, riding along): act on each line. IDLE WITH WORK or ASLEEP WITH WORK: send that lane "
@@ -23,7 +25,7 @@ TEXT = ("PATROL (codeteam, riding along): act on each line. IDLE WITH WORK or AS
 STALL_MIN = 60          # a work order tree with work in it, untouched this long, with its coordinator asleep or idle
 REVIEW_WAIT_H = 2       # a Stage 3 review asked for this long ago and still not answered (Bob, Q-53 (a), #3848)
 WAKES = ("STALLED WORK ORDER", "ASLEEP WITH WORK", "IDLE WITH WORK", "DEAD LEAD",
-         "REVIEW WAITING")      # findings that wake the orchestrator
+         "REVIEW WAITING", "TEAM IDLE WITH WORK")      # findings that wake the orchestrator
 
 
 # Free space on the machine's data volume, every team's builds and shells on it (moot #3885, 2026-11-11: it filled
@@ -240,6 +242,15 @@ def findings(team, status, st, store, now=None):
         pass
     try:
         flags += waiting_reviews(t.root / "land", now)
+    except Exception:      # a patrol never fails on one check
+        pass
+    try:
+        # A halted or ending team is idle on purpose (team/HALTED, `codeteam2 down`).
+        if (t.root / "land" / "wo").is_dir() and not getattr(team, "halted", lambda: False)() \
+                and not (team.dir / "down").exists():
+            line = team_idle(status, st, now, t.root / "land")
+            if line:
+                flags.append(line)
     except Exception:      # a patrol never fails on one check
         pass
     try:
