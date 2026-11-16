@@ -63,9 +63,18 @@ def test_rust_doc_test_comment_change_waits(world, monkeypatch):
     assert_waiting(world)
 
 
-def test_swift_compiled_snippet_change_waits(world, monkeypatch):
+def test_swift_fenced_doc_block_change_publishes(world, monkeypatch):
+    # D529: Swift compiles no ``` block in a doc comment, so a change inside one is comment-only.
     before = "/// ```swift\n/// open() // old\n/// ```\npublic func open() {}\n"
     set_diff(monkeypatch, "src/a.swift", before, before.replace("// old", "// new"))
+    flow.land(world)
+    assert_published(world)
+
+
+def test_swift_compiled_snippet_change_waits(world, monkeypatch):
+    # D529: a doc comment naming a compiled snippet (@Snippet) stays code, prose and all.
+    before = "/// Opens.\n///\n/// @Snippet(path: \"a\")\npublic func open() {}\n"
+    set_diff(monkeypatch, "src/a.swift", before, before.replace("Opens.", "Opens the store."))
     flow.land(world)
     assert_waiting(world)
 
