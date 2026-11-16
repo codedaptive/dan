@@ -3,6 +3,10 @@
 export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
 CT="$(cd "$(dirname "$0")/.." && pwd)/bin/codeteam"
 T="$(cd "$(dirname "$0")/.." && pwd)/scratchpad/tests"
+# CODETEAM_RIT_SELECTOR runs only the cases it names; naming none ends here, before any setup.
+source "$(cd "$(dirname "$0")" && pwd)/runtime/cases_start.sh"
+source "$(cd "$(dirname "$0")" && pwd)/runtime/case_picked.sh"
+cases_start "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 rm -rf "$T"; mkdir -p "$T"; cd "$T"
 # Keep every git command inside the test folder: it lives in the codeteam repo,
 # and a vanished worktree would otherwise let git walk up into codeteam itself.
@@ -59,7 +63,8 @@ if [ -n "$VAL" ]; then CTI="$CT"; else CTI="/opt/homebrew/bin/python3 $T/ct-tmst
 PASS=0; FAIL=0
 ok()  { PASS=$((PASS+1)); echo "  PASS $1"; }
 bad() { FAIL=$((FAIL+1)); echo "  FAIL $1"; }
-check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
+# A case the selector names runs without the unpicked cases' bodies, so it sets up its own state outside other checks.
+check() { case_picked "$1" || return 0; if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 G() { git -c user.email=t@t -c user.name=t "$@"; }
 
 # --- product repo: github (origin), a bare anchor cloned from it, and the
