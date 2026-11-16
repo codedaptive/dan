@@ -292,3 +292,71 @@ def test_git_clean_from_subdirectory_judges_repository_root(run_guard):
     assert code == 2
     assert stderr.startswith("Zone guard:")
     assert REASON in stderr
+
+
+@pytest.mark.parametrize("command,subdir", [
+    ("git stash", False),
+    ("git stash -u", False),
+    ("git stash -m wip", False),
+    ("git stash push", False),
+    ("git stash push -k", False),
+    ("git stash save wip", False),
+    ("git stash push crates/cli/src/main.rs", False),
+    ("git stash push -- crates/cli/src/main.rs", False),
+    ("git stash -- crates/cli/src/main.rs", False),
+    ("git stash push -m note crates/cli/src/main.rs", False),
+    ("git stash -m x pop", False),
+    ("git stash branch tmp", False),
+    ('git stash push -- ":(top)crates/cli/src/main.rs"', True),
+])
+def test_git_stash_worktree_or_protected_path_refused(run_guard, command, subdir):
+    run, repo, _, _, _ = run_guard
+    code, stderr = run("Bash", {"command": command}, cwd=repo / "docs" if subdir else repo)
+    assert code == 2
+    assert stderr.startswith("Zone guard:")
+    assert REASON in stderr
+
+
+@pytest.mark.parametrize("command", [
+    "git stash push -- docs/x.md",
+    "git stash push docs/x.md",
+    "git stash push -m crates/cli/x docs/x.md",
+    "git stash drop",
+    "git stash clear",
+    "git stash create",
+    "git stash store abc123",
+])
+def test_git_stash_unprotected_or_non_worktree_allowed(run_guard, command):
+    run, _, _, _, _ = run_guard
+    assert run("Bash", {"command": command}) == (0, "")
+
+
+@pytest.mark.parametrize("command,subdir", [
+    ("git rm --pathspec-from-file=list.txt", False),
+    ("git rm --pathspec-from-file list.txt", False),
+    ("git restore --pathspec-from-file=list.txt", False),
+    ("git restore --pathspec-from-file list.txt", False),
+    ("git checkout HEAD --pathspec-from-file=list.txt", False),
+    ("git checkout HEAD --pathspec-from-file list.txt", False),
+    ("git stash push --pathspec-from-file=docs/list.txt", False),
+    ("git stash push --pathspec-from-file list.txt", False),
+    ("git restore --pathspec-from-file=list.txt", True),
+])
+def test_git_worktree_pathspec_from_file_refused(run_guard, command, subdir):
+    run, repo, _, _, _ = run_guard
+    code, stderr = run("Bash", {"command": command}, cwd=repo / "docs" if subdir else repo)
+    assert code == 2
+    assert stderr.startswith("Zone guard:")
+    assert REASON in stderr
+
+
+@pytest.mark.parametrize("command", [
+    "git restore --staged --pathspec-from-file=list.txt",
+    "git reset --pathspec-from-file=list.txt",
+    "git add --pathspec-from-file=list.txt",
+    "git commit --trailer 'Agent: port-coder-1' --trailer 'Model: claude-opus-5-5' --trailer 'Effort: medium' --trailer 'Worktree: wo/cli/agent-a281f88e72316a9ad' --pathspec-from-file=list.txt",
+    "git mv --pathspec-from-file=list.txt",
+])
+def test_git_index_only_or_unjudged_pathspec_from_file_allowed(run_guard, command):
+    run, _, _, _, _ = run_guard
+    assert run("Bash", {"command": command}) == (0, "")

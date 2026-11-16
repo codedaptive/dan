@@ -1,4 +1,4 @@
-"""jj_base_problem: cmd_init's check of a [land] v55 team's colocated jj checkout.
+"""jj_base_problem: v55_provision's check, for cmd_init, of a [land] v55 team's colocated jj checkout.
 
 docs/design/SPEC-branch-flow-v5.5.md line 8: "Every folder starts from proven code: origin"; line 19: origin is the
 team's base branch; line 10: origin is never rolled back, so any ancestor of the base is proven code too. In a
@@ -9,10 +9,19 @@ operation log.
 """
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Protocol
+
 host: object  # bin/codeteam's namespace, set by bind in this folder's __init__.py before this file runs
 
 
-def jj_base_problem(t) -> str:
+class _RepoBase(Protocol):
+    """What jj_base_problem reads of a team: its base checkout and its base branch's name."""
+    repo: Path
+    base: str
+
+
+def jj_base_problem(t: _RepoBase) -> str:
     """"" when t.repo's HEAD is the base bookmark t.base or an ancestor of it; else one line saying what is wrong."""
     base = _commit(t.repo, f"refs/heads/{t.base}")
     if not base:
