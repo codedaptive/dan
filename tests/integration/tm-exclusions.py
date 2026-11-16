@@ -18,6 +18,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from quiet_seed import quiet_seed
+
 ROOT = Path(__file__).resolve().parents[2]
 G = ["git", "-c", "user.email=t@t", "-c", "user.name=t"]
 SEED = tempfile.TemporaryDirectory(prefix="tm-exclusions-seed-", dir=ROOT)
@@ -53,6 +55,7 @@ def git(repo, *a):
 
 with patch.dict(os.environ, environment(Path(SEED.name) / "seed-home"), clear=True):
     subprocess.run([*G, "init", "-q", "-b", "main", str(SEED_REPO)], check=True)
+    quiet_seed(SEED_REPO)
     for name in ("Cargo.toml", "kits/A/Package.swift", "kits/B/Package.swift", "web/package.json", "README.md"):
         destination = SEED_REPO / name
         destination.parent.mkdir(parents=True, exist_ok=True)

@@ -25,6 +25,10 @@ from unittest.mock import patch
 
 import pytest
 
+# Zone and validation tests also load these fixtures with run_path, which does not add their folder.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from quiet_seed import quiet_seed
+
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
@@ -76,6 +80,7 @@ def repository_seed():
                               capture_output=True, text=True)
 
     git("init", "-q", "-b", "main")
+    quiet_seed(repo)
     git("config", "commit.gpgSign", "false")
     git("config", "user.name", "Fixture")
     git("config", "user.email", "fixture@local")
@@ -92,6 +97,7 @@ def repository_seed():
     git("branch", "integration")
     git("branch", "landing")
     git("init", "--bare", "-q", str(root / "remote.git"))
+    quiet_seed(root / "remote.git", bare=True)
     return root
 
 

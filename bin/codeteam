@@ -1707,11 +1707,8 @@ def render_roles(t, team):
 
 def cmd_init(t: Team, args):
     git(t.repo, "rev-parse", "--git-dir")
-    v55 = land_v55(t)
-    if v55 and (t.repo / ".jj").is_dir():
-        if problem := jj_base_problem(t):     # a colocated jj checkout's HEAD is usually detached: no branch to compare
-            sys.exit(problem)
-    elif head_branch(t.repo) != t.base:
+    v55 = v55_provision(t)     # [land] v55's base check and checkout plan (bin/land_v55/session/); else None
+    if not (v55 and v55.base_checked) and head_branch(t.repo) != t.base:
         sys.exit(f"{t.repo} must be the checkout of {t.base}; it is on "
                  f"'{head_branch(t.repo) or 'no branch'}'")
     if t.repo != t.design_wt_expected():
@@ -1749,20 +1746,19 @@ def cmd_init(t: Team, args):
     team["updated"] = datetime.now().isoformat(timespec="seconds")
     save_json(t.team_file, team)
 
-    # The branch line: base -> integration -> exchange (factory only), each with its checkout; under [land] v55 there
-    # is no exchange branch, and integration has a branch but no checkout (Team.assistant_cwd sends its sessions to
-    # their session folders).
-    if not t.lab:
+    # The branch line: base -> integration -> exchange (factory only).
+    if v55:
+        v55.branch_line(team)
+    elif not t.lab:
         ensure_branch(t, team, t.integration, t.base)
-        if not v55:
-            ensure_branch(t, team, t.exchange, t.integration)
-        for wt, branch in () if v55 else ((t.int_wt(), t.integration), (t.ex_wt(), t.exchange)):
+        ensure_branch(t, team, t.exchange, t.integration)
+        for wt, branch in ((t.int_wt(), t.integration), (t.ex_wt(), t.exchange)):
             if ensure_worktree(t, team, wt, branch=branch):
                 pin_codegraph(wt)
-        backup(t, t.integration, *(() if v55 else (t.exchange,)))
+        backup(t, t.integration, t.exchange)
 
-    # Tiers: one checkout each (under [land] v55 only design has one); each staff session gets its records folder.
-    for tier in ["design"] if v55 else t.tiers():
+    # Tiers: one checkout each; each staff session gets its records folder there.
+    for tier in v55.tiers if v55 else t.tiers():
         provision_claude(t, t.tier_wt(tier), t.tier_dir(tier) / "agent-memory")
     for n in t.staff():
         make_session_folders(t, n, channel=(n != "orc"))     # the orchestrator's channel is general.log
@@ -1773,12 +1769,11 @@ def cmd_init(t: Team, args):
             t.assistant_channel(n).touch()
             say_line(f"assistant {n}: external; channel {t.assistant_channel(n)}")
 
-    # workcrews/: a lane's standing worktree, except under [land] v55 for a zone-folder lane (work order trees only).
+    # workcrews/
     for n, r in team["lanes"].items():
         wt = lane_wt(t, n, r)
-        if not (v55 and _zone_folder_lane(t, r)) and ensure_worktree(
-                t, team, wt, branch=lane_branch(t, n, r),
-                start=r["ref"] if r.get("ref") else t.target, repo=lane_repo(t, r)):
+        if (not v55 or v55.standing_worktree(r)) and ensure_worktree(t, team, wt, branch=lane_branch(t, n, r),
+                           start=r["ref"] if r.get("ref") else t.target, repo=lane_repo(t, r)):
             pin_codegraph(wt)
         cwd = lane_cwd(t, n, r)
         if r.get("workdir") and not cwd.exists():
@@ -1797,9 +1792,8 @@ def cmd_init(t: Team, args):
         say_line(f"pin {name}: {path.name} on {t.pin_branch()} (current)")
 
     # root_links sit beside the base checkout, for tracked links like `packages -> ../packages`,
-    # and beside every other worktree codeteam makes: exchange and integration (none under [land] v55), each lane's
-    # worktree and its requests/ (a v5.5 zone-folder lane has no worktree: its lane folder and requests/ get them;
-    # fulcrum's packages reach `../../moot-pin`, 2026-10-24).
+    # and beside every other worktree codeteam makes: exchange and integration (none for a lab or under [land] v55),
+    # each lane's worktree and its requests/ (fulcrum's packages reach `../../moot-pin`, 2026-10-24).
     beside = [t.repo.parent]
     if not t.lab and not v55:
         beside += [t.ex_wt().parent, t.int_wt().parent]
@@ -2243,38 +2237,20 @@ def tmux_attached(session) -> bool:
 
 
 def tmux_add(session, tab, script):
-    """Run the launch script as a tab named `tab` in tmux session `session`."""
+    """Run the launch script as a tab named `tab` in tmux session `session`. With no tmux server, Terminal starts it
+    when it can (share/codeteam_tmux_terminal_start.py says why); otherwise the server starts detached."""
     cmd = f"/bin/bash -l '{script}'"
-    detached = True
+    if str(TOOL_DIR / "share") not in sys.path:
+        sys.path.insert(0, str(TOOL_DIR / "share"))
+    from codeteam_tmux_terminal_start import tmux_terminal_start
     if tmux("has-session", "-t", f"={session}").returncode == 0:
         r = tmux("new-window", "-d", "-t", f"={session}:", "-n", tab, cmd)
-        detached = False
-    elif (tmux("list-sessions").returncode != 0 and sys.platform == "darwin"
-          and not os.environ.get("CODETEAM_NO_TERMINAL")):
-        # macOS runs a process started from a background context (cron, an
-        # agent's shell) at a lower scheduling priority, and every pane inherits
-        # the tmux server's. Start the server from Terminal so the sessions get
-        # the same priority as a Terminal window. With CODETEAM_NO_TERMINAL set
-        # (the test harness) Terminal is skipped and the server starts detached.
-        args = " ".join(shlex.quote(x) for x in
-                        [TMUX, "-L", TMUX_SOCKET, "new-session", "-d", "-s", session, "-n", tab,
-                         "-x", "220", "-y", "60", cmd])
-        if osa(f'tell application "{TERMINAL_APP}" to do script "{args.replace(chr(34), chr(92) + chr(34))}; exit"'):
-            # A loaded machine can take well over 10 s to open the window and start tmux (D505).
-            for _ in range(int(TMUX_START_WAIT_S / 0.25)):
-                if tmux("has-session", "-t", f"={session}").returncode == 0:
-                    break
-                time.sleep(0.25)
-            r = tmux("has-session", "-t", f"={session}")
-            if r.returncode:
-                sys.exit(f"tmux could not start {tab} in {session}: Terminal ran the start, but no session "
-                         f"{session} after {TMUX_START_WAIT_S} s ({r.stderr.strip()})")
+    else:
+        r = tmux_terminal_start(session, tab, cmd, tmux=tmux, osa=osa, warn=warn, tmux_bin=TMUX, socket=TMUX_SOCKET,
+                                terminal_app=TERMINAL_APP, wait_s=TMUX_START_WAIT_S)
+        if r is not None:
             tmux_setup()
-            detached = False
-        else:
-            warn(f"Terminal could not be scripted to start tmux for {session}; starting it detached, "
-                 "at a background process's priority")
-    if detached:
+    if r is None:
         r = tmux("new-session", "-d", "-s", session, "-n", tab, "-x", "220", "-y", "60", cmd)
         if r.returncode == 0:
             tmux_setup()
@@ -2953,17 +2929,20 @@ def changed_paths(wt, tgt) -> list[str]:
 
 def walls_refusals(team_file, lanes, lane, paths, manifest=None) -> list[tuple[str, str]]:
     """The (path, owner) pairs among `paths` that `lane` may not change (ruling R-3), in order.
-    The rule is share/claude-hooks/lane_walls.py, the one zone-guard.py uses; this keeps no list of
-    owned paths. The lane's facts are the ones the launch script gives the guard: its zone path,
-    its owns and team/team.json, plus the team manifest's top-level orchestrator_owns (S-8), which
-    refused_by gives the orchestrator for every lane. Fails closed when lane_walls cannot be imported."""
+    The rule is lane_walls.py, the one zone-guard.py uses: in share/claude-hooks today, with share/
+    searched after it for zone's R-42 move; this keeps no list of owned paths. The lane's facts are the
+    ones the launch script gives the guard: its zone path, its owns and team/team.json, plus the team
+    manifest's top-level orchestrator_owns (S-8), which refused_by gives the orchestrator for every lane.
+    Fails closed when lane_walls cannot be imported."""
     hooks = str(TOOL_DIR / "share" / "claude-hooks")
-    if hooks not in sys.path:
-        sys.path.append(hooks)
+    share = str(TOOL_DIR / "share")
+    for folder in (hooks, share):
+        if folder not in sys.path:
+            sys.path.append(folder)
     try:
         import lane_walls
     except Exception as e:
-        sys.exit(f"push-up refused: lane_walls unavailable at {hooks} ({e}). "
+        sys.exit(f"push-up refused: lane_walls unavailable at {hooks} or {share} ({e}). "
                  "The walls check cannot run, so nothing was pushed.")
     rec = lanes[lane]
     walls = lane_walls.load_walls(lane=lane, zone=rec.get("path", ""), owns=rec.get("owns") or [],
@@ -4490,8 +4469,9 @@ def land_v55(t) -> bool:
 # bin/codeteam's [land] v55 session and role-text functions (session_path_head, session_env, ensure_jj_config,
 # land_template, landing_note, landing_promotion_v55, designer_landing, patrol_preamble) and branch_leftovers'
 # parts (v55_mirror, branch_refs, local_leftovers) and cmd_teardown's warning about origin's backup copies
-# (remote_backup_warning) and cmd_init's check of a jj checkout's base (jj_base_problem) live in bin/land_v55/session/,
-# one public function per file (Bob, 2026-11-11, creator #382); bound here into globals.
+# (remote_backup_warning) and cmd_init's v55 checks and checkouts (v55_provision, which calls jj_base_problem, its check
+# of a jj checkout's base) live in bin/land_v55/session/, one public function per file (Bob, 2026-11-11, creator #382);
+# bound here into globals.
 _session_spec = importlib.util.spec_from_file_location("land_v55_session", TOOL_DIR / "bin" / "land_v55" / "session" / "__init__.py")
 _session = importlib.util.module_from_spec(_session_spec)
 _session_spec.loader.exec_module(_session)

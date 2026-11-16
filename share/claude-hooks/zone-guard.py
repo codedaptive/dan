@@ -7,8 +7,9 @@ to edit, build alone, test or run.
 Acts for a lane session (CODETEAM_SWT and CODETEAM_SESSION set), and in pretool for the
 orc zone: the orchestrator's session (CODETEAM_SESSION "orc", a manifest, no CODETEAM_SWT),
 whose writes (edits, shell writes, git rm, mv, restore, checkout, clean, reset --hard/--merge/
---keep, stash pop/apply) inside a code package folder, or on a folder holding one, are refused
-with the lane that should own it (R-41, orc_package_refusal.py); its git merge and add, its other
+--keep, stash push/save/pop/apply/branch) inside a code package folder, or on a folder holding
+one, are refused with the lane that should own it (R-41, orc_package_refusal.py), so a bare
+`git stash` in a tree holding a package is refused; its git merge and add, its other
 git commands, jj, make, test and build commands are not checked. The orc check refuses
 what it recognises; its accepted limits (the fail-open forms below, interpreter writes, git
 aliases, exclude pathspecs, git merge per S-43) are the coordinator's contract in
@@ -41,11 +42,15 @@ event (argv[1]):
             bookmark>..@'` is refused (S-21); other jj commands are not checked.
             For the orc zone only an edit, a shell write or a git command that
             writes the worktree in a code package folder, or on a folder holding
-            one, is refused (R-41). git rm, mv, restore and checkout judge each
-            pathspec by the path it names (git_pathspec.py: `.`, `:/`, `:(top)`,
-            `:(glob)`, `:(literal)`; exclude pathspecs and `-A` are skipped);
-            clean, reset --hard/--merge/--keep and stash pop/apply judge the
-            repository top they run in. git merge and add are not judged (S-43).
+            one, is refused (R-41). git rm, mv, restore, checkout and stash push
+            judge each pathspec by the path it names (git_pathspec.py: `.`, `:/`,
+            `:(top)`, `:(glob)`, `:(literal)`; exclude pathspecs and `-A` are
+            skipped); clean, reset --hard/--merge/--keep, stash pop/apply/branch
+            and a stash push or save with no pathspec judge the repository top
+            they run in, so a bare `git stash` in a tree holding a package is
+            refused. rm, restore (not --staged alone), checkout and stash push
+            with --pathspec-from-file also judge that top. git merge and add are
+            not judged (S-43).
   context   PostToolUse. At 70% of the context window, tells the session to write
             its handoff (/prepare-for-compact) and posts the same as a message.
   stop      Stop. After the handoff ("Ready. Run /compact now."), has codeteam run
@@ -73,6 +78,12 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+
+# share/ is where zone's R-42 move puts lane_walls and lane_own_owns; they are in this folder until then.
+# Appended, so this folder (sys.path[0]) still wins for its own siblings.
+_SHARE = str(Path(__file__).resolve().parent.parent)
+if _SHARE not in sys.path:
+    sys.path.append(_SHARE)
 
 from lane_own_owns import lane_own_owns                          # the lane's current owns, team.json first
 from lane_walls import OWNED_DOC_DIRS, load_walls, refused_by   # the ownership rule, shared with push-up
@@ -812,6 +823,8 @@ def check_git(args, cwd, envs=None):
     if args[i] not in ("add", "rm", "mv"):
         return
     sub, rest = args[i], args[i + 1:]
+    if ORC_ZONE and sub == "rm":
+        orc_judge_from_file(sub, rest, gcwd, where)
     after_dd = rest[rest.index("--") + 1:] if "--" in rest else None
     cands = after_dd if after_dd is not None else path_args(rest)
     for a in cands:
@@ -838,8 +851,12 @@ def check_git(args, cwd, envs=None):
 
 # The orc's git subcommands that rewrite worktree files without staging them (R-41).
 ORC_WORKTREE_GIT = ("restore", "checkout", "clean", "reset", "stash")
-# Their options whose next word is a value, not a pathspec.
+# restore's and checkout's options whose next word is a value, not a pathspec (stash has STASH_VALUE_OPTIONS).
 ORC_GIT_VALUE_OPTIONS = {"-s", "--source", "--pathspec-from-file", "-b", "-B", "--orphan"}
+# git stash's options whose next word is a value, not its action or a pathspec.
+STASH_VALUE_OPTIONS = {"-m", "--message", "--pathspec-from-file"}
+# The stash actions that write the worktree from a stash; the push forms are "", push and save.
+STASH_APPLIES = ("pop", "apply", "branch")
 
 
 def orc_judge_pathspec(sub, a, gcwd):
@@ -853,12 +870,42 @@ def orc_judge_pathspec(sub, a, gcwd):
         deny(f"git {sub} on `{a}`: {why}")
 
 
+def orc_judge_top(sub, gcwd, where):
+    """R-41: refuse the orc's git sub when the repository top of a folder git acts on (where)
+    holds a code package folder. An unknown folder (gcwd None) passes."""
+    if gcwd is None:
+        return
+    for w in where:
+        top = git_top(w)
+        why = orc_package_refusal(top, manifest(), str(CT_HOME))
+        if why:
+            deny(f"git {sub} in `{top}`: {why}")
+
+
+def orc_from_file(rest):
+    """True when --pathspec-from-file comes before any `--`: the pathspecs are in a file the guard
+    does not read."""
+    opts = rest[:rest.index("--")] if "--" in rest else rest
+    return any(a == "--pathspec-from-file" or a.startswith("--pathspec-from-file=") for a in opts)
+
+
+def orc_judge_from_file(sub, rest, gcwd, where):
+    """R-41: judge the repository top when sub takes --pathspec-from-file and writes the worktree."""
+    if orc_from_file(rest) and not orc_index_only(sub, rest):
+        orc_judge_top(sub, gcwd, where)
+
+
+def orc_index_only(sub, rest):
+    """True for git restore --staged/-S without --worktree/-W, which writes only the index."""
+    return sub == "restore" and bool({"--staged", "-S"} & set(rest)) and not {"--worktree", "-W"} & set(rest)
+
+
 def orc_git_paths(sub, rest):
     """The pathspecs git restore or checkout writes: every word after `--`, and before it (or with
     no `--`) the words that are not options or option values. Checkout's words before a `--` are
     revisions, not pathspecs; without `--` each word is judged as a path, so a branch name passes
     as a path holding no package. restore --staged without --worktree writes only the index: none."""
-    if sub == "restore" and {"--staged", "-S"} & set(rest) and not {"--worktree", "-W"} & set(rest):
+    if orc_index_only(sub, rest):
         return []
     cut = rest.index("--") if "--" in rest else len(rest)
     after = rest[cut + 1:]
@@ -868,35 +915,60 @@ def orc_git_paths(sub, rest):
             and not (j and rest[j - 1] in ORC_GIT_VALUE_OPTIONS)] + after
 
 
+def orc_stash_words(rest):
+    """(action, pathspecs) of git stash. The action is the first word before any `--` that is not
+    an option or the value of -m/--message/--pathspec-from-file, "" when there is none. The
+    pathspecs: for push, its other such words and every word after `--`; with no action, the words
+    after `--`; none for any other action (save's words are its message)."""
+    cut = rest.index("--") if "--" in rest else len(rest)
+    words = [a for j, a in enumerate(rest[:cut]) if not a.startswith("-")
+             and not (j and rest[j - 1] in STASH_VALUE_OPTIONS)]
+    action = words[0] if words else ""
+    if action == "push":
+        return action, words[1:] + rest[cut + 1:]
+    return action, rest[cut + 1:] if action == "" else []
+
+
+def orc_git_stash(rest, gcwd, where):
+    """R-41 for the orc's git stash. pop, apply and branch are judged by the repository top. The
+    push forms (no action, push, save) judge each pathspec, and the repository top when there is
+    none or they come from --pathspec-from-file, so a bare `git stash` in a tree holding a package
+    is refused. list, show, drop, clear, create and store leave the worktree alone: not judged."""
+    action, paths = orc_stash_words(rest)
+    if action not in ("", "push", "save", *STASH_APPLIES):
+        return
+    for a in paths:
+        orc_judge_pathspec("stash", a, gcwd)
+    if action in STASH_APPLIES or not paths or orc_from_file(rest):
+        orc_judge_top("stash", gcwd, where)
+
+
 def orc_rewrites_worktree(sub, rest):
-    """True when git clean (not a dry run), reset --hard/--merge/--keep, or stash pop/apply
-    rewrites the worktree as a whole."""
+    """True when git clean (not a dry run) or reset --hard/--merge/--keep rewrites the worktree
+    as a whole."""
     opts = rest[:rest.index("--")] if "--" in rest else rest
     if sub == "clean":
         return not any(a == "--dry-run" or (a[:1] == "-" and a[1:2] != "-" and "n" in a) for a in opts)
-    if sub == "reset":
-        return bool({"--hard", "--merge", "--keep"} & set(opts))
-    return sub == "stash" and next((a for a in opts if not a.startswith("-")), None) in ("pop", "apply")
+    return sub == "reset" and bool({"--hard", "--merge", "--keep"} & set(opts))
 
 
 def orc_git_worktree(sub, rest, gcwd, where):
     """R-41 for the orc's git restore, checkout, clean, reset and stash. restore and checkout are
-    judged by each pathspec they write; clean, reset and stash by the repository top of each
-    folder git acts on (where), when they rewrite the worktree. What passes unjudged: for restore
-    and checkout, a pathspec holding `$`, exclude magic, and a relative one when the folder is
-    unknown (a variable -C, gcwd None); for clean, reset and stash, any command whose folder is
-    unknown."""
+    judged by each pathspec they write, and with --pathspec-from-file (not for restore writing only
+    the index) by the repository top of each folder git acts on (where); clean and reset by that
+    top when they rewrite the worktree; stash as orc_git_stash says. What passes unjudged: a
+    pathspec holding `$`, exclude magic, a relative pathspec when the folder is unknown (a variable
+    -C, gcwd None), and every top check when the folder is unknown."""
+    if sub == "stash":
+        orc_git_stash(rest, gcwd, where)
+        return
     if sub in ("restore", "checkout"):
         for a in orc_git_paths(sub, rest):
             orc_judge_pathspec(sub, a, gcwd)
+        orc_judge_from_file(sub, rest, gcwd, where)
         return
-    if gcwd is None or not orc_rewrites_worktree(sub, rest):
-        return
-    for w in where:
-        top = git_top(w)
-        why = orc_package_refusal(top, manifest(), str(CT_HOME))
-        if why:
-            deny(f"git {sub} in `{top}`: {why}")
+    if orc_rewrites_worktree(sub, rest):
+        orc_judge_top(sub, gcwd, where)
 
 
 # jj 0.47.1's global options that take a value (also as --opt=value; -R<path> and -R=<path> attached).

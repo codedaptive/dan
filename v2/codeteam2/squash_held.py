@@ -8,6 +8,7 @@ The line carries the touch time, never an age, so patrol.record reports it once 
 """
 import datetime as dt
 import json
+import os
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -66,7 +67,8 @@ def _sent_back(land_dir, cid):
         return None
 
 
-def squash_held(land_dir, jj_dir, now: float, hours: float = _HELD_H) -> list[str]:
+def squash_held(land_dir: str | os.PathLike[str], jj_dir: str | os.PathLike[str], now: float,
+                hours: float = _HELD_H) -> list[str]:
     """One line per zone squash recorded in jj_dir that land_dir does not show as published, withdrawn, approved or
     landing, and whose newest touch (the record's mtime or Kong's send-back) is at least `hours` old."""
     land_dir, jj_dir = Path(land_dir), Path(jj_dir)

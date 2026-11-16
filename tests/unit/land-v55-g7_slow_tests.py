@@ -33,44 +33,70 @@ def write_record(folder, suffix, key, seconds, time="2026-01-01T13:00:00+00:00",
     (folder / f".test-record-{suffix}.json").write_text(json.dumps({"key": key, "group": group, "time": time, "seconds": seconds, "result": result, **extra}))
 
 
-def test_over_limit_logs_and_reports_using_real_flag(setup, tmp_path):
+def test_current_rows_and_returned_flag_are_logged_and_reported(setup, monkeypatch, tmp_path):
     team, rec, report = setup
     write_record(tmp_path, "a", "app integration", 600)
     write_record(tmp_path, "b", "one web CLASS=land", 360)
+    write_record(tmp_path, "old", "app integration", 900, time="2026-01-01T11:59:59+00:00")
+    flag = {"total_s": 1234, "limit_s": 987, "steps": [{"step": "fake", "run_s": 1234, "queued_s": 7}]}
+    slow_flag = Mock(return_value=flag)
+    monkeypatch.setattr(cl, "slow_tests_flag", slow_flag)
     cl.g7_slow_tests(team, tmp_path, rec)
-    flag = {"total_s": 960, "limit_s": 900, "steps": [{"step": "tests app (app)", "run_s": 600, "queued_s": 0}, {"step": "tests web (web)", "run_s": 360, "queued_s": 0}]}
+    slow_flag.assert_called_once_with([
+        {"step": "tests app (app)", "result": "pass", "seconds": 600, "ran": 600},
+        {"step": "tests web (web)", "result": "pass", "seconds": 360, "ran": 360},
+    ])
     team.log.assert_called_once_with({"time": "NOW", "g7": "change", "commit": "commit", "slow_tests": flag})
     report.assert_called_once_with(team, flag, "g7 change", "G7", {"wo": "zone/app", "stage": "G7", "commit": "commit"}, request=cl.slow_squash_request)
 
 
-@pytest.mark.parametrize("a,b", [(480, 360), (400, 400)])
-def test_under_limit_excludes_wait_and_old_runs(setup, tmp_path, a, b):
+@pytest.mark.parametrize("a,b,rows", [
+    (480, 360, [{"step": "tests app (app)", "result": "pass", "seconds": 480, "ran": 480},
+                {"step": "tests web (web)", "result": "pass", "seconds": 360, "ran": 360}]),
+    (400, 400, [{"step": "tests app (app)", "result": "pass", "seconds": 400, "ran": 400},
+                {"step": "tests web (web)", "result": "pass", "seconds": 400, "ran": 400}]),
+])
+def test_current_rows_exclude_old_records_when_no_flag(setup, monkeypatch, tmp_path, a, b, rows):
     team, rec, report = setup
     write_record(tmp_path, "a", "app integration", a)
     write_record(tmp_path, "b", "one web CLASS=land", b)
     write_record(tmp_path, "old", "app integration", 900, time="2026-01-01T11:59:59+00:00")
+    slow_flag = Mock(return_value=None)
+    monkeypatch.setattr(cl, "slow_tests_flag", slow_flag)
     cl.g7_slow_tests(team, tmp_path, rec)
+    slow_flag.assert_called_once_with(rows)
     team.log.assert_not_called()
     report.assert_not_called()
 
 
-def test_queue_wait_is_not_added_to_run_seconds(setup, tmp_path):
+def test_queued_records_carry_400_seconds_unchanged_when_no_flag(setup, monkeypatch, tmp_path):
     team, rec, report = setup
     write_record(tmp_path, "a", "app integration", 400, queued=300)
     write_record(tmp_path, "b", "one web CLASS=land", 400, queued=300)
+    slow_flag = Mock(return_value=None)
+    monkeypatch.setattr(cl, "slow_tests_flag", slow_flag)
     cl.g7_slow_tests(team, tmp_path, rec)
+    slow_flag.assert_called_once_with([
+        {"step": "tests app (app)", "result": "pass", "seconds": 400, "ran": 400},
+        {"step": "tests web (web)", "result": "pass", "seconds": 400, "ran": 400},
+    ])
     team.log.assert_not_called()
     report.assert_not_called()
 
 
-def test_queue_wait_is_not_subtracted_from_run_seconds(setup, tmp_path):
-    """bin/zone-tool's cmd_test takes `start = now()` inside the job, after the queue and lock waits, and records
-    `"seconds": round((now() - start).total_seconds())`, so a record's seconds is the run alone."""
+def test_queued_records_carry_500_seconds_unchanged_and_report_flag(setup, monkeypatch, tmp_path):
+    """zone-tool's cmd_test starts its clock after queue and lock waits, so record seconds is run time."""
     team, rec, report = setup
     write_record(tmp_path, "a", "app integration", 500, queued=300)
     write_record(tmp_path, "b", "one web CLASS=land", 500, queued=300)
+    flag = {"total_s": 2222, "limit_s": 999, "steps": [{"step": "fake", "run_s": 2222, "queued_s": 8}]}
+    slow_flag = Mock(return_value=flag)
+    monkeypatch.setattr(cl, "slow_tests_flag", slow_flag)
     cl.g7_slow_tests(team, tmp_path, rec)
-    flag = {"total_s": 1000, "limit_s": 900, "steps": [{"step": "tests app (app)", "run_s": 500, "queued_s": 0}, {"step": "tests web (web)", "run_s": 500, "queued_s": 0}]}
+    slow_flag.assert_called_once_with([
+        {"step": "tests app (app)", "result": "pass", "seconds": 500, "ran": 500},
+        {"step": "tests web (web)", "result": "pass", "seconds": 500, "ran": 500},
+    ])
     report.assert_called_once_with(team, flag, "g7 change", "G7", {"wo": "zone/app", "stage": "G7", "commit": "commit"}, request=cl.slow_squash_request)
     team.log.assert_called_once_with({"time": "NOW", "g7": "change", "commit": "commit", "slow_tests": flag})
 
