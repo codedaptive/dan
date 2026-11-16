@@ -74,6 +74,11 @@ import sys
 import time
 from pathlib import Path
 
+# share/ holds lane_walls and lane_own_owns. Appended, so this folder (sys.path[0]) still wins for its own siblings.
+_SHARE = str(Path(__file__).resolve().parent.parent)
+if _SHARE not in sys.path:
+    sys.path.append(_SHARE)
+
 from lane_own_owns import lane_own_owns                          # the lane's current owns, team.json first
 from lane_walls import OWNED_DOC_DIRS, load_walls, refused_by   # the ownership rule, shared with push-up
 from git_pathspec import _top as git_top, orc_pathspec   # a repo's top and the path a git pathspec names, for the orc zone's git (R-41)
