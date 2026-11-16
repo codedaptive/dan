@@ -20,14 +20,15 @@ def run_guard(tmp_path, monkeypatch, capsys):
     (repo / "crates/cli/src").mkdir(parents=True)
     (repo / "docs").mkdir()
     (repo / ".git").mkdir()
-    hooks = tmp_path / "hooks"
-    hooks.mkdir()
+    share = tmp_path / "share"
+    hooks = share / "claude-hooks"
+    hooks.mkdir(parents=True)
     for name in ("zone-guard.py", "zone_guard_absorb.py"):
         shutil.copyfile(HOOKS / name, hooks / name)
-    shutil.copyfile(HOOKS.parent / "lane_own_owns.py", hooks / "lane_own_owns.py")
+    shutil.copyfile(HOOKS.parent / "lane_own_owns.py", share / "lane_own_owns.py")
     if (HOOKS / "git_pathspec.py").exists():
         shutil.copyfile(HOOKS / "git_pathspec.py", hooks / "git_pathspec.py")
-    (hooks / "lane_walls.py").write_text(
+    (share / "lane_walls.py").write_text(
         "OWNED_DOC_DIRS = ()\n"
         "def load_walls(*args, **kwargs):\n    raise AssertionError('unexpected load_walls')\n"
         "def refused_by(*args, **kwargs):\n    raise AssertionError('unexpected refused_by')\n"
@@ -49,6 +50,9 @@ def run_guard(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     monkeypatch.delenv("CODETEAM_SWT", raising=False)
     monkeypatch.delenv("CODETEAM_ZONE", raising=False)
+    # A copy of sys.path, restored after each test, drops the share/ the guard appends. share/ is not prepended:
+    # the guard's own append must find lane_walls and lane_own_owns there.
+    monkeypatch.setattr(sys, "path", list(sys.path))
     monkeypatch.syspath_prepend(str(hooks))
     for module in ("lane_walls", "lane_own_owns", "zone_guard_absorb", "orc_package_refusal", "git_pathspec"):
         monkeypatch.delitem(sys.modules, module, raising=False)
