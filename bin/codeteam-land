@@ -1328,15 +1328,19 @@ def step_run_seconds(row: dict) -> float:
     return max(0.0, row["seconds"] - (row.get("queued") or 0))
 
 
+ZONE_TEST_PREFIXES = ("tests ", "rits ")     # a zone's test step; a calling zone's RIT step (codeteam_rit_steps)
+
+
 def is_test_step(name: str) -> bool:
-    """True for a zone's test step ("tests <zone> (...)") or a repo test folder ("unit tests (tests/unit)") (R-26)."""
-    return name.startswith("tests ") or re.fullmatch(r"\S+ tests \(.+\)", name) is not None
+    """True for a zone's test step ("tests <zone> (...)"), a calling zone's RIT step ("rits <zone> (...)", D491) or
+    a repo test folder ("unit tests (tests/unit)") (R-26; RIT steps since Orc-Codeteam-jj #4501, D521)."""
+    return name.startswith(ZONE_TEST_PREFIXES) or re.fullmatch(r"\S+ tests \(.+\)", name) is not None
 
 
 def step_owner(team, name: str) -> str:
     """The zone whose tests a test step ran: the zone it names, or the zone owning its folder, else "orc" (R-26)."""
-    if name.startswith("tests "):
-        return name[len("tests "):].split(" (", 1)[0]
+    if name.startswith(ZONE_TEST_PREFIXES):
+        return name.split(" ", 1)[1].split(" (", 1)[0]
     return zone_of_file(team, name.split(" (", 1)[1][:-1]) or "orc"
 
 
