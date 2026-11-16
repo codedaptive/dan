@@ -1,10 +1,7 @@
-"""bin/codeteam tmux_add with no tmux server (Orc-Codeteam-jj #4426, D505; their f42825ed for the test path).
-
-Without a server, tmux_add starts one from Terminal (osascript) so the sessions get a Terminal window's scheduling
-priority, then waits for the session to appear. It waited 10 s, which a loaded machine misses (codeteam-jj's
-validation at load 54.6: "tmux could not start Orc-Moot in T-Lead: error connecting to ..."), and it ignored a Terminal
-that cannot be scripted, so that showed as the same socket error. tmux, osascript, tmux_setup and sleep are fakes;
-nothing starts.
+"""bin/codeteam tmux_add alone (D524): it opens a window in a session that exists, otherwise it asks
+share/codeteam_tmux_terminal_start.py to have Terminal start the server, and it starts the server detached when that
+answers None. tmux, tmux_setup and the share module are fakes; nothing starts. The two files together:
+tests/integration/test_tmux_add_terminal.py.
 """
 import importlib.machinery
 import importlib.util
@@ -17,8 +14,10 @@ import pytest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-NEW_SESSION = ("tmux", "new-session", "-d", "-s", "team", "-n", "worker", "-x", "220", "-y", "60",
-               "/bin/bash -l '/tmp/launch.sh'")
+CMD = "/bin/bash -l '/tmp/launch.sh'"
+NEW_SESSION = ("tmux", "new-session", "-d", "-s", "team", "-n", "worker", "-x", "220", "-y", "60", CMD)
+RENAME_OFF = [("tmux", "set-option", "-w", "-t", "=team:worker", "automatic-rename", "off"),
+              ("tmux", "set-option", "-w", "-t", "=team:worker", "allow-rename", "off")]
 
 
 @pytest.fixture(scope="module")
@@ -44,74 +43,71 @@ def codeteam():
 
 @pytest.fixture
 def calls(codeteam, monkeypatch):
-    """tmux has no server; after osascript ran, has-session succeeds from poll number `appear_at` (None: never)."""
-    recorded = SimpleNamespace(events=[], osa=[], osa_ok=True, appear_at=1, polls=0, warned=[])
+    """has-session answers `session_up`; new-window and new-session answer `start_rc`; the share module's
+    tmux_terminal_start records its arguments and answers `terminal`."""
+    recorded = SimpleNamespace(events=[], session_up=False, start_rc=0, terminal=None, terminal_calls=[])
 
     def tmux(*args):
         recorded.events.append(("tmux", *args))
-        if args[0] == "list-sessions":
-            return SimpleNamespace(returncode=1, stdout="", stderr="no server running")
         if args[0] == "has-session":
-            if recorded.osa and recorded.osa_ok:
-                recorded.polls += 1
-                up = recorded.appear_at is not None and recorded.polls >= recorded.appear_at
-                return SimpleNamespace(returncode=0 if up else 1, stdout="", stderr="" if up else "error connecting")
-            return SimpleNamespace(returncode=1, stdout="", stderr="error connecting")
+            return SimpleNamespace(returncode=0 if recorded.session_up else 1, stdout="", stderr="")
+        if args[0] in ("new-window", "new-session"):
+            return SimpleNamespace(returncode=recorded.start_rc, stdout="", stderr="no space for new pane")
         return SimpleNamespace(returncode=0, stdout="", stderr="")
 
-    def osa(script):
-        recorded.osa.append(script)
-        return recorded.osa_ok
+    def tmux_terminal_start(*args, **kwargs):
+        recorded.terminal_calls.append((args, kwargs))
+        recorded.events.append(("terminal",))
+        return recorded.terminal
 
     monkeypatch.setattr(codeteam, "tmux", tmux)
-    monkeypatch.setattr(codeteam, "osa", osa)
-    monkeypatch.setattr(codeteam, "warn", recorded.warned.append)
     monkeypatch.setattr(codeteam, "tmux_setup", lambda: recorded.events.append(("setup",)))
-    monkeypatch.setattr(codeteam.time, "sleep", lambda _: None)
-    monkeypatch.setattr(codeteam.sys, "platform", "darwin")
-    monkeypatch.delenv("CODETEAM_NO_TERMINAL", raising=False)
+    monkeypatch.setattr(codeteam.sys, "path", list(sys.path))
+    monkeypatch.setitem(sys.modules, "codeteam_tmux_terminal_start",
+                        SimpleNamespace(tmux_terminal_start=tmux_terminal_start))
     return recorded
 
 
-def test_no_terminal_starts_a_detached_session(codeteam, calls, monkeypatch):
-    monkeypatch.setenv("CODETEAM_NO_TERMINAL", "1")
+def test_a_session_that_exists_gets_a_window_and_terminal_is_not_asked(codeteam, calls):
+    calls.session_up = True
     codeteam.tmux_add("team", "worker", "/tmp/launch.sh")
-    assert calls.osa == []
-    assert calls.events == [
-        ("tmux", "has-session", "-t", "=team"),
-        ("tmux", "list-sessions"),
-        NEW_SESSION,
-        ("setup",),
-        ("tmux", "set-option", "-w", "-t", "=team:worker", "automatic-rename", "off"),
-        ("tmux", "set-option", "-w", "-t", "=team:worker", "allow-rename", "off"),
-    ]
+    assert calls.events == [("tmux", "has-session", "-t", "=team"),
+                            ("tmux", "new-window", "-d", "-t", "=team:", "-n", "worker", CMD), *RENAME_OFF]
 
 
-def test_without_the_override_terminal_starts_the_server(codeteam, calls):
+def test_terminal_is_asked_with_the_session_the_command_and_a_60_s_wait(codeteam, calls):
+    calls.terminal = SimpleNamespace(returncode=0, stdout="", stderr="")
     codeteam.tmux_add("team", "worker", "/tmp/launch.sh")
-    assert len(calls.osa) == 1
-    assert "do script" in calls.osa[0] and "new-session" in calls.osa[0]
-    assert NEW_SESSION not in calls.events
-    assert ("setup",) in calls.events
+    (args, kwargs), = calls.terminal_calls
+    assert args == ("team", "worker", CMD)
+    assert (kwargs["wait_s"], kwargs["terminal_app"]) == (60, "Terminal")
+    assert kwargs["tmux_bin"] == codeteam.TMUX and kwargs["socket"] == codeteam.TMUX_SOCKET
+    assert kwargs["tmux"] is codeteam.tmux
 
 
-def test_a_session_that_appears_after_the_old_ten_seconds_is_still_waited_for(codeteam, calls):
-    calls.appear_at = 41 + 100              # the old wait gave up after 40 polls of 0.25 s
+def test_a_server_terminal_started_is_set_up_and_no_detached_server_starts(codeteam, calls):
+    calls.terminal = SimpleNamespace(returncode=0, stdout="", stderr="")
     codeteam.tmux_add("team", "worker", "/tmp/launch.sh")
-    assert ("setup",) in calls.events
-    assert calls.polls >= calls.appear_at   # the loop's polls, then the one check after it
+    assert calls.events == [("tmux", "has-session", "-t", "=team"), ("terminal",), ("setup",), *RENAME_OFF]
 
 
-def test_a_terminal_that_cannot_be_scripted_falls_back_to_a_detached_server_and_says_so(codeteam, calls):
-    calls.osa_ok = False
+def test_without_terminal_the_server_starts_detached_and_is_set_up(codeteam, calls):
     codeteam.tmux_add("team", "worker", "/tmp/launch.sh")
-    assert NEW_SESSION in calls.events and ("setup",) in calls.events
-    assert len(calls.warned) == 1 and "Terminal could not be scripted" in calls.warned[0]
+    assert calls.events == [("tmux", "has-session", "-t", "=team"), ("terminal",), NEW_SESSION, ("setup",),
+                            *RENAME_OFF]
 
 
-def test_a_session_that_never_appears_names_the_wait_not_only_the_socket(codeteam, calls):
-    calls.appear_at = None
+def test_a_detached_start_that_fails_exits_with_tmux_s_error_and_sets_nothing_up(codeteam, calls):
+    calls.start_rc = 1
     with pytest.raises(SystemExit) as stop:
         codeteam.tmux_add("team", "worker", "/tmp/launch.sh")
-    text = str(stop.value)
-    assert "Terminal ran" in text and f"{codeteam.TMUX_START_WAIT_S} s" in text and "error connecting" in text
+    assert str(stop.value) == "tmux could not start worker in team: no space for new pane"
+    assert ("setup",) not in calls.events
+
+
+def test_a_window_that_fails_exits_with_tmux_s_error(codeteam, calls):
+    calls.session_up, calls.start_rc = True, 1
+    with pytest.raises(SystemExit) as stop:
+        codeteam.tmux_add("team", "worker", "/tmp/launch.sh")
+    assert str(stop.value) == "tmux could not start worker in team: no space for new pane"
+    assert calls.terminal_calls == []
