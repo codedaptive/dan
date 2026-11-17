@@ -1,7 +1,7 @@
 #!/bin/bash
 # codegraph-first.py: a code-symbol search by rg/grep is stopped once with the CodeGraph command; prose, docs,
 # config, logs, pipes and marked commands pass (Bob, 2026-11-05).
-H="$(cd "$(dirname "$0")/.." && pwd)/share/claude-hooks/codegraph-first.py"
+H="$(cd "$(dirname "$0")/../../.." && pwd)/share/claude-hooks/codegraph-first.py"
 W=/Users/bob/devlop/team-moot/workcrews/X/requests/agent-test
 PASS=0; FAIL=0
 run() { python3 -c 'import json,sys; print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.argv[1]},"cwd":sys.argv[2]}))' "$1" "$W" \

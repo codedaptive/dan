@@ -437,7 +437,7 @@ FZ="$(cd "$(dirname "$CT")/.." && pwd -P)/scratchpad/fake-zone"
 FZS=$FZ/share
 FZW=$FZS/claude-hooks
 CTF=$FZ/bin/codeteam
-rm -rf "$FZ"; mkdir -p "$FZ/bin/land_v55" "$FZW" "$FZ/tests"
+rm -rf "$FZ"; mkdir -p "$FZ/bin/land_v55" "$FZW" "$FZ/tests/runtime/tests"
 cp -p "$CT" "$CTF"
 cp -pR "$(dirname "$CT")/land_v55/session" "$FZ/bin/land_v55/session"
 for f in "$(dirname "$CT")/../share/claude-hooks/"*; do
@@ -634,7 +634,7 @@ check "R-2: integration PUSHED goes to the guard" "grep -q '| Nagatha | PUSHED K
 check "R-2: the discard NOTE goes to the guard" "grep -q '| Nagatha | NOTE Kong | integration discarded' $GL"
 check "R-2: nothing codeteam posts names all" "! grep -q '| [A-Z]* all |' $GL"
 check "R-2: the designer is not told of moves up" "! grep -rlE 'pushed feature|READY|discarded|develop [0-9a-f]{10} features' $R/design/Designer-Test/ledger/inbox >/dev/null 2>&1"
-check "R-2: sole decider, no guard and a managed backporter" "[ \"\$(python3 $(dirname "$CT")/../tests/r2_recipients.py)\" = ok ]"
+check "R-2: sole decider, no guard and a managed backporter" "[ \"\$(python3 $(dirname "$CT")/../tests/runtime/r2_recipients.py)\" = ok ]"
 X=$R/exchange/mootx01-ee-integration-exchange
 ( cd $X && echo d4 >> kits/AKit/a && G commit -qam "docs: direct edit (feature f4)" )
 step "register records commits that name their feature" "$CT register moot.toml | grep -q 'registered .* f4' && python3 -c \"import json,sys;f=json.load(open('$R/team/team.json'))['features']['f4'];sys.exit(len(f['exchange'])!=1)\""
@@ -714,7 +714,7 @@ check "sleep stops the session" "! pgrep -f $SID >/dev/null"
 check "external assistant cannot be slept" "$CT sleep moot.toml Backporter 2>&1 | grep -q external"
 
 git clone -q repos/mootx01-ee.git renamed-folder 2>/dev/null
-check "repo name comes from origin, not the folder" "[ \"\$(python3 $(dirname "$CT")/../tests/name_of.py renamed-folder)\" = mootx01-ee ]"
+check "repo name comes from origin, not the folder" "[ \"\$(python3 $(dirname "$CT")/../tests/runtime/name_of.py renamed-folder)\" = mootx01-ee ]"
 echo "== lab"
 git init -q --bare -b main repos/github/kgf-model-lab.git
 git clone -q repos/github/kgf-model-lab.git labseed 2>/dev/null
@@ -1196,14 +1196,14 @@ $CTI init "$JJT/git-team.toml" --lanes a > "$JJT/git.out" 2>&1; JJ_GIT_RC=$?
 check "git init: detached checkout keeps the existing refusal" "[ $JJ_GIT_RC != 0 ] && grep -Fq 'must be the checkout of main' '$JJT/git.out'"
 
 cd /; rm -rf "$T"
-# zone-guard.sh runs from a copy in $FZ/tests/: its G is then $FZ's zone-guard.py, which imports the fake lane_walls in $FZS,
+# zone-guard.sh runs from a copy in $FZ/tests/runtime/tests/: its G is then $FZ's zone-guard.py, which imports the fake lane_walls in $FZS,
 # and its fixture goes under $FZ/scratchpad/. The table has rows for the fixture's fact-sets (AKit at packages/kits/AKit
 # with and without owns, AKit at zone ., and bench) under the manifest the guard derives from its default CODETEAM_HOME.
-cp -p "$(dirname "$CT")/../tests/zone-guard.sh" "$FZ/tests/zone-guard.sh"
-step "zone guard self-test (tests/zone-guard.sh, on the fake lane_walls)" "bash '$FZ/tests/zone-guard.sh' >/dev/null 2>&1"
+cp -p "$(dirname "$CT")/../tests/runtime/tests/zone-guard.sh" "$FZ/tests/runtime/tests/zone-guard.sh"
+step "zone guard self-test (tests/runtime/tests/zone-guard.sh, on the fake lane_walls)" "bash '$FZ/tests/runtime/tests/zone-guard.sh' >/dev/null 2>&1"
 check "zone-guard.sh asked lane_walls nothing its table lacks (the guard fails open, so a miss would read as allowed)" "[ ! -s '$FZS/walls-miss.log' ]"
 rm -rf "$FZ"
-CF="$(cd "$(dirname "$CT")/.." && pwd)/tests/codegraph-first.sh"
-check "a code-symbol rg/grep asks CodeGraph first (tests/codegraph-first.sh)" "bash '$CF' >/dev/null 2>&1"
+CF="$(cd "$(dirname "$CT")/.." && pwd)/tests/runtime/tests/codegraph-first.sh"
+check "a code-symbol rg/grep asks CodeGraph first (tests/runtime/tests/codegraph-first.sh)" "bash '$CF' >/dev/null 2>&1"
 echo "== $PASS passed, $FAIL failed"
 [ $FAIL = 0 ]

@@ -7,7 +7,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-BIN = Path(__file__).resolve().parents[1] / "bin"
+BIN = Path(__file__).resolve().parents[4] / "bin"
 W = Path(tempfile.mkdtemp(prefix="question-tool-"))
 (W / "team" / "team").mkdir(parents=True)
 (W / "t.toml").write_text(f'repo = "{W}"\nworktree_root = "{W / "team"}"\n[[assistants]]\nname = "Designer-X"\nrole = "designer"\n')
