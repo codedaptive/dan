@@ -3,8 +3,7 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def publish_batch(team: Team, change: str | None, rec: dict, folder: Path, cfg: Path,
-                  step: str = "land-verdict") -> None:
+def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "land-verdict") -> None:
     """G8 for a batch record (SPEC v5.5 §8 step 4): base moves once, to integration, only if it is still where this
     tool recorded it, and the new position is recorded. Refused: integration goes back to the base where it is now
     (reset_batch) and the batch lands again from G6 after accept-positions (exit 3). Then each member in order is
@@ -12,8 +11,7 @@ def publish_batch(team: Team, change: str | None, rec: dict, folder: Path, cfg: 
     at integration, its recorded position), so it writes the member's PUBLISHED_FILE row, removes LANDING_FILE,
     prints `published <id> ...`, runs §9 for the member and moves the zones (a repeat move is a no-op). A member whose
     publish_landing exits (the zone moves failed after the publish, exit 1) does not stop the rest, so every member
-    gets its row; the first such exit code is then raised. `change` is the change the verdict named, if any; each
-    member's call names its own change ID."""
+    gets its row; the first such exit code is then raised. Each member's call names its own change ID."""
     base = team.m.get("base", "main")
     base_ref = f"refs/heads/{base}"
     expected = (host.recorded_positions(team.dir / host.POSITIONS_FILE) or {}).get(base_ref)

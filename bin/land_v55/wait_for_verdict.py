@@ -37,7 +37,7 @@ def wait_for_verdict(team: Team, change: str | None, rec: dict, folder: Path, cf
         host.save_record(waiting, rec)
         print(label)
         with host.jj_failures(what):
-            host.publish_batch(team, change, rec, folder, cfg, step)
+            host.publish_batch(team, rec, folder, cfg, step)
         return
     tested = {path for member in built for path in member["changed"]}
     comment_only = {path for member in members if "no_build" in member for path in member["changed"]} - tested

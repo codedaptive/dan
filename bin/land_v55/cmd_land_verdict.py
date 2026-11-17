@@ -31,7 +31,7 @@ def cmd_land_verdict(team, a):
                 if a.verdict == "fail":
                     host.fail_batch(team, a.change, rec, folder, a.failure, cfg)
                 else:
-                    host.publish_batch(team, a.change, rec, folder, cfg)
+                    host.publish_batch(team, rec, folder, cfg)
                 return
             host.g7_slow_tests(team, folder, rec)
             if a.verdict == "fail":

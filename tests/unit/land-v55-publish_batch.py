@@ -34,7 +34,7 @@ def setup(monkeypatch):
 
 def test_moves_base_once_then_saves_and_publishes_each_member_in_order(setup):
     team, rec, jj, events = setup
-    cl.publish_batch(team, None, rec, Path("/integration"), Path("/cfg"))
+    cl.publish_batch(team, rec, Path("/integration"), Path("/cfg"))
     jj.publish.assert_called_once_with(Path("/integration"), "main", "integration", "BASE", config=Path("/cfg"))
     cl.record_positions.assert_called_once_with(team, {"refs/heads/main": "TARGET"}, "publish")
     assert events == [
@@ -49,7 +49,7 @@ def test_refused_publish_resets_batch_and_names_batch_retry(setup, capsys):
     team, rec, jj, events = setup
     jj.publish.side_effect = jj.PublishRefused("moved")
     with pytest.raises(SystemExit) as exc:
-        cl.publish_batch(team, None, rec, Path("/integration"), Path("/cfg"))
+        cl.publish_batch(team, rec, Path("/integration"), Path("/cfg"))
     assert exc.value.code == 3
     assert "land-change --all" in capsys.readouterr().err
     cl.reset_batch.assert_called_once_with(team, rec, Path("/integration"), Path("/cfg"), origin="MOVED", step="land-verdict")
@@ -64,7 +64,7 @@ def test_member_exit_is_saved_until_remaining_members_publish(setup):
             raise SystemExit(1)
     cl.publish_landing.side_effect = publish
     with pytest.raises(SystemExit) as exc:
-        cl.publish_batch(team, None, rec, Path("/integration"), Path("/cfg"))
+        cl.publish_batch(team, rec, Path("/integration"), Path("/cfg"))
     assert exc.value.code == 1
     assert [event for event in events if isinstance(event, str)] == ["A", "B"]
 

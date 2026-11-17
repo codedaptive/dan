@@ -109,6 +109,7 @@ def test_batch_failure_publishes_only_unaffected_members(batch, capsys, option):
     assert box.commit_id("integration") == record["position"]
     old_positions = [member["position"] for member in record["batch"]]
     team.notify.reset_mock()
+    capsys.readouterr()
 
     assert invoke(cl, manifest, "land-verdict", "fail", "--failure", "web/value.py:1 boom") == 0
     output = capsys.readouterr().out
@@ -116,7 +117,8 @@ def test_batch_failure_publishes_only_unaffected_members(batch, capsys, option):
     assert len(requests) == 1
     assert requests[0][0] == "Coord-web"
     assert ids[1] in requests[0][2] and "web/value.py:1 boom" in requests[0][2]
-    assert "G7 again" not in output
+    assert not any(line.startswith("G7:") for line in output.splitlines())
+    assert not any(line.startswith("batch:") for line in output.splitlines())
     rows = [json.loads(line) for line in (team.dir / "v55-published.jsonl").read_text().splitlines()]
     assert [row["change_id"] for row in rows] == [ids[0], ids[2]]
     target = box.commit_id("main")
@@ -166,7 +168,8 @@ def test_unowned_failure_sends_back_the_squash_on_its_stack(batch, capsys):
                   "lib/test_lib.py:2 boom web/value.py:1") == 0
     output = capsys.readouterr().out
     assert f"no CodeGraph index in {folder}: matched on the failure's stack frames alone" in output
-    assert "G7 again" not in output
+    assert not any(line.startswith("G7:") for line in output.splitlines())
+    assert not any(line.startswith("batch:") for line in output.splitlines())
     requests = [call.args for call in team.notify.call_args_list
                 if call.args[1] == "REQUEST" and call.args[0].startswith("Coord-")]
     assert len(requests) == 1
@@ -206,7 +209,8 @@ def test_unowned_failure_on_no_squash_path_lands_all(batch, capsys):
     output = capsys.readouterr().out
     assert f"no CodeGraph index in {folder}: matched on the failure's stack frames alone" in output
     assert "no squash in the batch lies on lib/test_lib.py:2's path: back to zone/lib" in output
-    assert "G7 again" not in output
+    assert not any(line.startswith("G7:") for line in output.splitlines())
+    assert not any(line.startswith("batch:") for line in output.splitlines())
     requests = [call.args for call in team.notify.call_args_list
                 if call.args[1] == "REQUEST" and call.args[0].startswith("Coord-")]
     assert len(requests) == 1
@@ -246,7 +250,8 @@ def test_unowned_failure_on_two_squash_paths_sends_both_back(batch, capsys):
                   "lib/test_lib.py:2 boom app/value.py:1 api/value.py:1") == 0
     output = capsys.readouterr().out
     assert f"no CodeGraph index in {folder}: matched on the failure's stack frames alone" in output
-    assert "G7 again" not in output
+    assert not any(line.startswith("G7:") for line in output.splitlines())
+    assert not any(line.startswith("batch:") for line in output.splitlines())
     requests = [call.args for call in team.notify.call_args_list
                 if call.args[1] == "REQUEST" and call.args[0].startswith("Coord-")]
     assert [request[0] for request in requests] == ["Coord-app", "Coord-api"]

@@ -52,7 +52,7 @@ def test_all_comment_members_publish_batch_without_g7(setup):
     assert all(m["no_build"] == "comment-only: no build, no tests" for m in rec["batch"])
     cl.g7_commands.assert_not_called()
     cl.save_record.assert_called_once()
-    cl.publish_batch.assert_called_once_with(team, None, rec, Path("/integration"), Path("/cfg"), "land-change")
+    cl.publish_batch.assert_called_once_with(team, rec, Path("/integration"), Path("/cfg"), "land-change")
 
 
 def test_single_comment_record_uses_single_publish(setup):

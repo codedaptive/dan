@@ -41,6 +41,6 @@ def _publish_rest(team: Team, rest: list[dict], landed: dict, folder: Path, cfg:
             member["no_build"] = labels[member["change_id"]]
     host.save_record(team.dir / host.LANDING_FILE, landed)
     if "batch" in landed:
-        host.publish_batch(team, None, landed, folder, cfg)
+        host.publish_batch(team, landed, folder, cfg)
     else:
         host.publish_landing(team, landed["change_id"], landed, folder, cfg)

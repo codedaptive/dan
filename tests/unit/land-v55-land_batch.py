@@ -33,8 +33,8 @@ def setup(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "refuse_conflicted_landing", Mock())
     monkeypatch.setattr(cl, "record_positions", Mock())
     monkeypatch.setattr(cl, "recorded_positions", Mock(return_value={"refs/heads/main": "BASE"}))
-    monkeypatch.setattr(cl, "landing_list", Mock(side_effect=lambda team, folder, base, pos: {"P1": ["a.py"], "P2": ["a.py", "b.py"]}[pos]))
-    monkeypatch.setattr(cl, "out", Mock(side_effect=lambda *args, **kwargs: "a.py\n" if "CA" in str(args) else "b.py\n"))
+    monkeypatch.setattr(cl, "landing_list", Mock(return_value=["final.py"]))
+    monkeypatch.setattr(cl, "out", Mock(side_effect=lambda *args, **kwargs: "a.py\nshared.py\n" if "CA" in str(args) else "shared.py\nb.py\n"))
     monkeypatch.setattr(cl, "git", Mock(return_value=SimpleNamespace(stdout="a.py\n", returncode=0)))
     monkeypatch.setattr(cl, "now", lambda: "TIME")
     saves = []
@@ -47,10 +47,11 @@ def test_landed_members_write_progressive_single_and_batch_records(setup):
     folder, rec = cl.land_batch(team, ["A", "B"], Path("/cfg"))
     assert folder == Path("/integration")
     assert saves[0]["change_id"] == "A" and "batch" not in saves[0]
-    assert "changed" not in saves[0]
+    assert saves[0].get("changed") == ["a.py", "shared.py"]
     assert [m["change_id"] for m in saves[1]["batch"]] == ["A", "B"]
-    assert saves[1]["position"] == "P2" and "changed" not in saves[1]
-    assert rec["changed"] == ["a.py", "b.py"]
+    assert saves[1]["position"] == "P2"
+    assert saves[1].get("changed") == ["a.py", "shared.py", "b.py"]
+    assert rec["changed"] == ["final.py"]
     cl.landing_list.assert_called_once_with(team, folder, "BASE", "P2")
     assert [c.args[1] for c in cl.record_positions.call_args_list] == [{"refs/heads/integration": "P1"}, {"refs/heads/integration": "P2"}]
 

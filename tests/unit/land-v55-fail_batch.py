@@ -52,7 +52,7 @@ def test_failing_member_gets_only_its_failure_and_rest_is_published(setup, capsy
     assert "failed A: integration back on BASE; back to zone/app" in capsys.readouterr().out
     cl.land_batch.assert_called_once_with(team, ["B", "C"], Path("/cfg"))
     cl.save_record.assert_called_once()
-    cl.publish_batch.assert_called_once_with(team, None, rest, Path("/integration"), Path("/cfg"))
+    cl.publish_batch.assert_called_once_with(team, rest, Path("/integration"), Path("/cfg"))
     cl.wait_for_verdict.assert_not_called()
 
 
@@ -76,7 +76,7 @@ def test_unmatched_failure_sends_no_duplicate_request_and_all_land(setup):
     team.notify.assert_not_called()
     cl.land_batch.assert_called_once_with(team, ["A", "B", "C"], Path("/cfg"))
     cl.save_record.assert_called_once()
-    cl.publish_batch.assert_called_once_with(team, None, rec, Path("/integration"), Path("/cfg"))
+    cl.publish_batch.assert_called_once_with(team, rec, Path("/integration"), Path("/cfg"))
     cl.wait_for_verdict.assert_not_called()
 
 

@@ -88,7 +88,7 @@ def test_batch_verdict_dispatch_and_single_slow_flag_for_first_member(setup, cha
     cl.cmd_land_verdict(setup, SimpleNamespace(change=change, verdict=verdict, failure=failures))
     cl.g7_slow_tests.assert_called_once_with(setup, Path("/integration"), {**rec, **rec["batch"][0]})
     if verdict == "pass":
-        cl.publish_batch.assert_called_once_with(setup, change, rec, Path("/integration"), Path("/cfg"))
+        cl.publish_batch.assert_called_once_with(setup, rec, Path("/integration"), Path("/cfg"))
         cl.fail_batch.assert_not_called()
     else:
         cl.fail_batch.assert_called_once_with(setup, change, rec, Path("/integration"), failures, Path("/cfg"))
