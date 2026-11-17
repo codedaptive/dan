@@ -50,7 +50,7 @@ def _withdraw_under_locks(team, a, folder, origin, cfg):
         if change_id is None:
             host.die(f"squash-withdraw {a.zone}: {key} has no squash out: none is recorded, or it is gone or published "
                      "(a published squash is never withdrawn)")
-        if host.waiting_landing(team) == change_id:
+        if change_id in host.waiting_landing(team):
             host.die(f"squash-withdraw {a.zone}: {change_id} is on integration waiting for its verdict: land-verdict "
                      f"{change_id} pass|fail first")
         # Read before the review is dropped below.

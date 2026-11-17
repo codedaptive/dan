@@ -32,7 +32,13 @@ recorded position is behind base's (a refused publish, then origin moved again),
 base. A comment-only squash (comment_only_squash, §8 step 5) is published by land-change at once, without G7; every
 other landing waits in LANDING_FILE for land-verdict, which takes her verdict (§8.3, G7) after flagging a G7 run over
 the slow-tests limit (g7_slow_tests, S-37): fail puts integration back on base, pass publishes the base (§8.4, G8). A
-publish tells the zones it reaches and moves every zone with a folder onto it (§9). One landing at a time, and both
+publish tells the zones it reaches and moves every zone with a folder onto it (§9). land-change with no change, or
+--all, lands a batch (§8): every approved squash out in approval order (batch_queue), each landed by land_batch, the
+landed ones waiting for one verdict (wait_for_verdict; a waiting record lists its members, landing_members). A batch
+fail (fail_batch) puts integration back on base (reset_batch), sends each failing member (failing_members; a failure
+in a zone with no squash in the batch goes where unowned_failure says, held for Bob as V55-BATCH-1) back to its zone,
+and lands the rest again, for G7 again when a failure may hide their result (g7_masked), else published at once; a
+batch pass moves base once and publishes each member (publish_batch). One landing or batch waits at a time, and both
 commands hold the queue's lock. A zone's squash out is the library's squash_out, asked in the zone's folder;
 land-change also holds the zone's ZIT lock while it lands.
 
@@ -83,7 +89,9 @@ FILES = (
     "integration_folder", "zone_squash", "try_exclusive", "comment_only_squash", "cmd_land_change",
     "land_under_zit_lock", "integration_onto_base", "check_landing_approval", "refuse_conflicted_landing", "landing_list", "landing_blast",
     "g7_commands", "g7_slow_tests",
+    "landing_members", "batch_queue", "land_batch", "wait_for_verdict",
     "cmd_land_verdict",
+    "reset_batch", "fail_batch", "failing_members", "unowned_failure", "g7_masked", "publish_batch",
     "reset_landing", "fail_landing", "publish_landing", "move_zones_onto", "report_moved_zone", "retry_zone_moves",
     "v55_zones", "zone_coordinator", "v54_orc_refusal",
     # review after publish (§9 step 6)
