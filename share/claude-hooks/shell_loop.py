@@ -1,20 +1,70 @@
 """has_loop: does a shell command hold a loop (Bob's ruling on Q-rm-check, creator #4554, 2026-11-16)?
 
-A loop is `for`, `while` or `until` used as a shell keyword: an unquoted word where a command starts (at the start,
-after a newline, `;`, `&`, `|`, `(`, `$(`, a backtick, `{`, `!`, `time` or a keyword that opens a body). The same
-word anywhere else is an argument, and a quoted or escaped one is never a keyword, as in the shell itself. Comments
-and here-document bodies are not commands. shell-loop-guard.py refuses a Bash call when this says yes."""
+A loop is `for`, `while` or `until` used as a shell keyword: an unquoted, unescaped word in command position. A
+command starts at the start, after a newline, `;`, `&`, `|`, `(`, `$(` or an opening backtick, and after a reserved
+word that was itself in command position (`{`, `!`, `time`, `if`, `then`, `else`, `elif`, `do`, `while`, `until`).
+The same word anywhere else is an argument, and a quoted or escaped one is never a keyword, as in the shell. A
+`$(...)` or backtick substitution runs a command even inside double quotes, so its text is read as commands there too
+(codeteam-jj Kong, #4563); single quotes hold no substitution. Comments and here-document bodies are not commands.
+shell-loop-guard.py refuses a Bash call when this says yes."""
 import re
 
 LOOPS = {"for", "while", "until"}
-# What a command can follow: separators, openers and the keywords after which a command starts.
-STARTS = {None, "\n", ";", "&", "|", "(", "$(", "`", "{", "!", "time", "if", "then", "else", "elif", "do"}
+OPENS = {"\n", ";", "&", "|", "(", "$(", "`"}                      # operators after which a command starts
+RESERVED = {"{", "!", "time", "if", "then", "else", "elif", "do", "while", "until"}
 # A here-document's body and end line; the line that opens it stays, since a pipeline can go on after `<<EOF`.
 HEREDOC = re.compile(r"(<<-?[ \t]*(['\"]?)(\w+)\2[^\n]*\n).*?^[ \t]*\3[ \t]*$", re.S | re.M)
 
 
+def _skip(s, i, close):
+    """The index just past the quote or substitution that opened before i and ends with close ("'", '"', ")" or
+    "`"), or len(s) when it never ends. Inside a double quote or a $(...), quotes and $(...) nest."""
+    depth = 1
+    while i < len(s):
+        c = s[i]
+        if c == "\\" and close != "'":
+            i += 2
+            continue
+        if c == close and (close != ")" or depth == 1):
+            return i + 1
+        if close == ")" and c == "(":
+            depth += 1
+        elif close == ")" and c == ")":
+            depth -= 1
+        elif close in '")' and c in "'\"" and not (close == '"' and c == "'"):
+            i = _skip(s, i + 1, c)
+            continue
+        elif close in '")' and c == "$" and s[i + 1:i + 2] == "(":
+            i = _skip(s, i + 2, ")")
+            continue
+        elif close in '")' and c == "`":
+            i = _skip(s, i + 1, "`")
+            continue
+        i += 1
+    return len(s)
+
+
+def _substitutions(text):
+    """The command text of each $(...) and backtick substitution at the top of a double-quoted string's text."""
+    i = 0
+    while i < len(text):
+        if text[i] == "\\":
+            i += 2
+        elif text[i] == "$" and text[i + 1:i + 2] == "(":
+            end = _skip(text, i + 2, ")")
+            yield "$(", text[i + 2:end - 1]
+            i = end
+        elif text[i] == "`":
+            end = _skip(text, i + 1, "`")
+            yield "`", text[i + 1:end - 1]
+            i = end
+        else:
+            i += 1
+
+
 def _tokens(cmd):
-    """(text, quoted) for each word, and (op, None) for each separator or opener, in order."""
+    """(text, quoted) for each word, and (op, None) for each operator, in order; a substitution inside double quotes
+    comes out as its opener, its own tokens and a closer, ahead of the word that holds it."""
     out, word, quoted, i, ticks = [], [], False, 0, False
 
     def end():
@@ -31,10 +81,12 @@ def _tokens(cmd):
             while i + 1 < len(cmd) and cmd[i + 1] != "\n":
                 i += 1
         elif c in "'\"":
-            close = cmd.find(c, i + 1) if c == "'" else _dquote_end(cmd, i + 1)
-            close = len(cmd) if close < 0 else close
-            word.append(cmd[i + 1:close])
-            quoted, i = True, close
+            close = _skip(cmd, i + 1, c)
+            text = cmd[i + 1:close - 1]
+            for opener, inner in (_substitutions(text) if c == '"' else ()):
+                out += [(opener, None), *_tokens(inner), (")" if opener == "$(" else "`end", None)]
+            word.append(text)
+            quoted, i = True, close - 1
         elif c == "\\":
             word.append(cmd[i + 1:i + 2])
             quoted, i = True, i + 1
@@ -56,23 +108,14 @@ def _tokens(cmd):
     return out
 
 
-def _dquote_end(cmd, i):
-    """The index of the `"` closing a double-quoted string that starts at i, skipping escaped characters."""
-    while i < len(cmd):
-        if cmd[i] == "\\":
-            i += 2
-            continue
-        if cmd[i] == '"':
-            return i
-        i += 1
-    return -1
-
-
 def has_loop(cmd):
     """True when cmd runs a for, while or until loop."""
-    before = None
+    starts = True
     for text, quoted in _tokens(HEREDOC.sub(r"\1", (cmd or "").replace("\\\n", ""))):
-        if quoted is False and text in LOOPS and before in STARTS:
+        if quoted is None:
+            starts = text in OPENS
+        elif quoted is False and starts and text in LOOPS:
             return True
-        before = text if (quoted is None or (quoted is False and text in STARTS)) else "word"
+        else:
+            starts = starts and quoted is False and text in RESERVED
     return False
