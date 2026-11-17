@@ -845,10 +845,38 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `severity`, `kind`, `what`, `belongs`, `state` (`open`), `fixed_by`, `closed` and `reason` (null). It is routed as
   one FIX-FORWARD REQUEST to the zone's coordinator, the orchestrator for `orc` (S-29 item 2, S-9), naming the id,
   zone, change and commit, severity and kind, where and what, and the two ways out: `codeteam-land <m> squash <z>
-  --fixes <id>` and `codeteam-land <m> finding-drop <id> --reason <why>`. It prints the id.
+  --fixes <id>` and `codeteam-land <m> finding-drop <id> --reason <why>`. It prints the id. A finding with `--kind
+  security` has the same record; its message goes through `security_fix_forward` (below) with about `change <change
+  ID> at <first 12 of commit>` and fix `codeteam-land <m> squash <z> --fixes <id>`, so the orchestrator also gets the
+  SECURITY NOTE when the zone's coordinator is not the orchestrator (`bin/land_v55/change_finding.py`).
 - **`codeteam-land <m> finding <change> --same-as <id>`** adds the caller to the `also` of finding `<id>` on that change (unless
   the caller filed it) and sends no request, as v5.4's `--same-as` does; an `<id>` that is not one of that change's
   findings is refused. It prints `<id>: <name> agrees (no new request)`.
+- **Security findings (rule 12, Bob 2026-11-17).** A security finding never holds work: it is recorded with
+  severity, location and owner, raised to the orchestrator, and fixed forward by an order in the owning zone.
+  Findings of other kinds hold.
+  - **`bin/land_v55/security_fix_forward.py` `security_fix_forward(team, finding, about, fix)`** sends one REQUEST
+    to the owning zone's coordinator (the orchestrator for `orc`): `FIX-FORWARD <id> | zone <z> | <about> | sev <s>
+    security | <where>: <what> | from <by>. A security finding holds nothing (rule 12): open a fix-forward work
+    order; it goes up with <fix>. Not real: codeteam-land <m> finding-drop <id> --reason <why>.` When that
+    coordinator is not the orchestrator, it also sends the orchestrator one NOTE: `SECURITY <id> | zone <z> |
+    <about> | sev <s> | <where>: <what> | from <by>. Recorded open and sent to <coord> as a fix-forward; it holds no
+    work.`
+  - **v5.4 Stage 3 (`codeteam-land <m> reviewed`).** A finding filed with `--kind security` holds nothing: at the
+    reviewer's `reviewed` it is sent through `security_fix_forward` (fix: `codeteam-land <m> land <wo> --fixes
+    <id>`) and stays open. The verdict is findings (sent back, nothing lands) only when a finding of another kind was
+    filed, and then only those others are sent back; with only security findings the verdict is pass and the work
+    order lands. The same holds for `--with` set partners. Accepting a Stage 3 review never closes a security
+    finding: it stays open until a work order landed with `--fixes <id>` closes it. An open security finding never
+    causes the "nothing committed since findings" refusal on the next land. A security finding filed after landing
+    (feature review, backlog) is sent through `security_fix_forward` too.
+  - **`send-back` is not for a security finding.** Kong files one after publish with `codeteam-land <m> finding
+    <change> --kind security`, where it holds nothing. `send-back`'s findings carry no kind and hold the change
+    until Kong approves again. `approve`, `land-change`, `land-verdict` and `publish` read no findings, so none holds
+    on a security finding.
+  - **No public step.** No step in `codeteam-land` or `bin/land_v55` makes code public: the publish of G8 moves the
+    team's private base. The public gate, when one is built, reads the open security findings in
+    `land/findings/<change>.json`.
 - **`codeteam-land <m> findings [<change>] [--open] [--zone <z>] [--json]`** lists findings as v5.4 does. A named
   key resolves to its full change ID by prefix; a key that matches no published change is used as given (so
   `findings validation` still works). A finding with a change ID prints `change <first 12 of the change ID>` where a
@@ -947,4 +975,4 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   tier's own configured suite, and the repo's `tests/validation`, which runs without the kinds filter.
 - **Finding kinds** gain `convention` (after `comment`, before `other`), for a breach of a code convention.
 
-Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`, `tests/unit/land-v55-validation-text.py`, `tests/unit/land-v55-drop_fixes.py`, `tests/unit/land-v55-squash-withdraw.py`, `tests/unit/land-v55-zit-slow-tests.py`, `tests/unit/land-v55-slow-fixes.py`, `tests/unit/land-slow-tests-request.py`, `tests/unit/land-v55-landing_list.py`, `tests/unit/land-v55-g7_commands.py`, `tests/unit/land-v55-g7_slow_tests.py`, `tests/unit/land-v55-finding_counts.py`, `tests/unit/land-v55-sent_back_records.py`, `tests/unit/land-v55-sent_back_record.py`, `tests/unit/land-v55-sent-back-open.py`, `tests/unit/land-v55-send-back.py`, `tests/unit/land-v55-cmd_findings_count.py`; integration `zone/tests/integration/test_kinds_zit_validation.py`, `zone/tests/integration/land-v55-close-fixes-leftover.py`, `zone/tests/integration/land-v55-landing.py`, `zone/tests/integration/land-v55-fixes-persistence.py`, `zone/tests/integration/land-v55-g7-slow-tests.py`, `zone/tests/integration/test_land_v55_findings_count.py`, `zone/tests/integration/test_land_v55_sent_back_rounds.py`, `zone/tests/integration/test_land_v55_cmd_findings_count.py`, `zone/tests/integration/test_land_v55_send_back_history.py`, `zone/tests/integration/test_land_v55_sent_back_open_rounds.py`, `zone/tests/integration/test_land_v55_sent_back_records_rounds.py`.
+Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`, `tests/unit/land-v55-validation-text.py`, `tests/unit/land-v55-drop_fixes.py`, `tests/unit/land-v55-squash-withdraw.py`, `tests/unit/land-v55-zit-slow-tests.py`, `tests/unit/land-v55-slow-fixes.py`, `tests/unit/land-slow-tests-request.py`, `tests/unit/land-v55-landing_list.py`, `tests/unit/land-v55-g7_commands.py`, `tests/unit/land-v55-g7_slow_tests.py`, `tests/unit/land-v55-finding_counts.py`, `tests/unit/land-v55-sent_back_records.py`, `tests/unit/land-v55-sent_back_record.py`, `tests/unit/land-v55-sent-back-open.py`, `tests/unit/land-v55-send-back.py`, `tests/unit/land-v55-cmd_findings_count.py`, `tests/unit/land-v55-security_fix_forward.py`, `tests/unit/land-stage3-security.py`; integration `zone/tests/integration/test_kinds_zit_validation.py`, `zone/tests/integration/land-v55-close-fixes-leftover.py`, `zone/tests/integration/land-v55-landing.py`, `zone/tests/integration/land-v55-fixes-persistence.py`, `zone/tests/integration/land-v55-g7-slow-tests.py`, `zone/tests/integration/test_land_v55_findings_count.py`, `zone/tests/integration/test_land_v55_sent_back_rounds.py`, `zone/tests/integration/test_land_v55_cmd_findings_count.py`, `zone/tests/integration/test_land_v55_send_back_history.py`, `zone/tests/integration/test_land_v55_sent_back_open_rounds.py`, `zone/tests/integration/test_land_v55_sent_back_records_rounds.py`, `zone/tests/integration/test_land_stage3_security_fix_forward.py`.
