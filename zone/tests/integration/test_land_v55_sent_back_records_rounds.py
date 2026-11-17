@@ -1,4 +1,5 @@
-"""Exercise sent_back_records' round flattening and damaged history through the real record check."""
+"""Exercise sent_back_records' round flattening, damaged history and malformed, non-JSON or unreadable records through
+the real record check."""
 import importlib.machinery
 import importlib.util
 import json
@@ -59,6 +60,35 @@ def test_bad_earlier_skips_whole_file_but_keeps_neighbours(team, earlier):
         {"change_id": "a", "commit_id": "c", "zone": "app", "findings": []},
         {"change_id": "c", "commit_id": "d", "zone": "cli", "findings": []},
     ]
+
+
+@pytest.mark.parametrize("bad", [
+    [], None, 7,
+    {}, {"change_id": 7, "commit_id": "c", "zone": "z", "findings": []},
+    {"change_id": "a", "commit_id": None, "zone": "z", "findings": []},
+    {"change_id": "a", "commit_id": "c", "zone": 1, "findings": []},
+    {"change_id": "a", "commit_id": "c", "zone": "z", "findings": {}},
+    {"change_id": "a", "commit_id": "c", "zone": "z", "findings": ["bad"]},
+    {"change_id": "a", "commit_id": "c", "zone": "z", "findings": [{"where": "x", "what": "x"}]},
+    {"change_id": "a", "commit_id": "c", "zone": "z", "findings": [{"where": 1, "severity": 2, "what": "x"}]},
+    {"change_id": "a", "commit_id": "c", "zone": "z", "findings": [{"where": "x", "severity": 2, "what": 1}]},
+    {"change_id": "a", "commit_id": "c", "zone": "z", "findings": [{"where": "ok", "severity": 2, "what": "ok"}, {"where": "bad", "severity": 2}]},
+])
+def test_malformed_record_is_skipped_whole(team, bad):
+    folder = team.dir / "sent-back"
+    folder.mkdir()
+    (folder / "a.json").write_text(json.dumps({"change_id": "good", "commit_id": "c", "zone": "z", "findings": []}))
+    (folder / "bad.json").write_text(json.dumps(bad))
+    assert cl.sent_back_records(team) == [{"change_id": "good", "commit_id": "c", "zone": "z", "findings": []}]
+
+
+def test_non_json_and_unreadable_entries_are_skipped(team):
+    folder = team.dir / "sent-back"
+    folder.mkdir()
+    (folder / "good.json").write_text('{"change_id":"a","commit_id":"b","zone":"z","findings":[]}')
+    (folder / "invalid.json").write_text("not json")
+    (folder / "unreadable.json").mkdir()
+    assert cl.sent_back_records(team) == [{"change_id": "a", "commit_id": "b", "zone": "z", "findings": []}]
 
 
 if __name__ == "__main__":
