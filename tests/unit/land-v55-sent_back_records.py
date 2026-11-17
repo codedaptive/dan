@@ -71,5 +71,38 @@ def test_non_json_and_unreadable_entries_are_skipped(team):
     assert cl.sent_back_records(team) == [{"change_id": "a", "commit_id": "b", "zone": "z", "findings": []}]
 
 
+def test_rounds_are_flattened_oldest_first_with_record_change_id(team):
+    folder = team.dir / "sent-back"
+    folder.mkdir()
+    (folder / "different-filename.json").write_text(json.dumps({
+        "change_id": "alpha", "commit_id": "c2", "zone": "app", "time": "t2",
+        "findings": [{"where": "b:2", "severity": 1, "what": "second"}],
+        "previous_approval": None, "extra": [1],
+        "earlier": [{"commit_id": "c1", "zone": "cli", "time": "t1",
+                     "findings": [{"where": "a:1", "severity": 2, "what": "first"}],
+                     "previous_approval": "approved"}],
+    }))
+    assert cl.sent_back_records(team) == [
+        {"change_id": "alpha", "commit_id": "c1", "zone": "cli", "time": "t1",
+         "findings": [{"where": "a:1", "severity": 2, "what": "first"}], "previous_approval": "approved"},
+        {"change_id": "alpha", "commit_id": "c2", "zone": "app", "time": "t2",
+         "findings": [{"where": "b:2", "severity": 1, "what": "second"}],
+         "previous_approval": None, "extra": [1]},
+    ]
+
+
+@pytest.mark.parametrize("earlier", [None, {}, [None], [{"commit_id": "c", "zone": "app", "findings": ["bad"]}]])
+def test_bad_earlier_skips_whole_file_but_keeps_neighbours(team, earlier):
+    folder = team.dir / "sent-back"
+    folder.mkdir()
+    (folder / "a.json").write_text(json.dumps({"change_id": "a", "commit_id": "c", "zone": "app", "findings": []}))
+    (folder / "b.json").write_text(json.dumps({"change_id": "bad", "commit_id": "c", "zone": "app", "findings": [], "earlier": earlier}))
+    (folder / "c.json").write_text(json.dumps({"change_id": "c", "commit_id": "d", "zone": "cli", "findings": []}))
+    assert cl.sent_back_records(team) == [
+        {"change_id": "a", "commit_id": "c", "zone": "app", "findings": []},
+        {"change_id": "c", "commit_id": "d", "zone": "cli", "findings": []},
+    ]
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))

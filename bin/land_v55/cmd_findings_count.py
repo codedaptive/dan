@@ -5,10 +5,10 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def cmd_findings_count(team: Team, a: object) -> None:
-    """Count every finding row and every sent-back record, whatever their state and whatever team.v55 is, with
+    """Count every finding row and every sent-back round, whatever their state and whatever team.v55 is, with
     --zone and --until filters; print four lines of counts, or the counts as JSON with --json.
 
-    --until keeps only what was filed at or before the time; a row or record whose time is missing or does not parse
+    --until keeps only what was filed at or before the time; a row or round whose time is missing or does not parse
     is left out, since it cannot be shown to be before it. A naive time, given or recorded, is local time."""
     until = None
     if a.until is not None:

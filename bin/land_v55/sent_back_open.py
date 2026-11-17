@@ -5,23 +5,38 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def sent_back_open(team: Team, zone: str | None) -> list[dict]:
-    """Each finding of each sent-back/<change_id>.json record not yet resolved, sorted by change ID and in the record's
-    order within one; with zone, only that zone's.
+    """Each finding of each open round of the sent-back/<change_id>.json records, sorted by change ID, rounds oldest
+    first within one and each round's findings in order; with zone, only that zone's rounds.
 
-    The records come from sent_back_records, which skips whole any that cannot be read, is not JSON or is malformed,
-    since the listing's printer and --json readers rely on every field."""
-    held = [r for r in host.sent_back_records(team)
+    A round is closed when the change's approval is at or after its time (_approved_since), or when a later round of
+    the same change has a previous_approval: send-back removes the approval, so an approval there postdates the
+    earlier round. The rounds come from sent_back_records, which skips whole any record that cannot be read, is not
+    JSON or is malformed, since the listing's printer and --json readers rely on every field."""
+    held = [r for r in _unsuperseded(host.sent_back_records(team))
             if (not zone or r["zone"] == zone) and not _approved_since(team, r)]
     return [{"change_id": r["change_id"], "commit_id": r["commit_id"], "zone": r["zone"], "where": f["where"],
              "severity": f["severity"], "what": f["what"], "time": r.get("time")}
             for r in sorted(held, key=lambda r: r["change_id"]) for f in r["findings"]]
 
 
-def _approved_since(team: Team, record: dict) -> bool:
-    """Whether the change's approval is at or after the record's time.
+def _unsuperseded(rounds: list[dict]) -> list[dict]:
+    """rounds, in their order, without each round that a later round of the same change shows approved since: one
+    with a non-null previous_approval."""
+    approved_later: set[str] = set()
+    kept = []
+    for r in reversed(rounds):
+        if r["change_id"] not in approved_later:
+            kept.append(r)
+        if r.get("previous_approval") is not None:
+            approved_later.add(r["change_id"])
+    return kept[::-1]
 
-    send-back removes the approval, so an approval newer than the record can only be Kong approving again; a newer
-    commit alone (a re-squash) does not resolve the findings. Any bad data here keeps the record listed, so a finding
+
+def _approved_since(team: Team, record: dict) -> bool:
+    """Whether the change's approval is at or after the round's time.
+
+    send-back removes the approval, so an approval newer than the round can only be Kong approving again; a newer
+    commit alone (a re-squash) does not resolve the findings. Any bad data here keeps the round listed, so a finding
     is never hidden by it."""
     try:
         approved = host.json.loads((team.dir / "approvals" / f"{record['change_id']}.json").read_text())["approved"]

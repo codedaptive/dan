@@ -854,14 +854,20 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `findings validation` still works). A finding with a change ID prints `change <first 12 of the change ID>` where a
   v5.4 one prints its work orders.
 - **`codeteam-land <m> findings-count [--zone <z>] [--until <time>] [--json]`** counts, on demand, every finding in
-  `land/findings/*.json` (any state) and every finding in the well-formed `land/sent-back/<change_id>.json` records
-  (approved since or not; well-formed as `findings` reads them, `bin/land_v55/sent_back_records.py`, which
-  `sent_back_open` now reads through), and prints four lines: `findings <total>: land/findings <n>, sent-back <m>`,
+  `land/findings/*.json` (any state) and every finding of every round in the well-formed
+  `land/sent-back/<change_id>.json` records (approved since or not). `send-back` keeps every round in that file: the
+  top-level fields are the latest round, and an optional `earlier` list holds the prior rounds oldest first, each
+  `{commit_id, zone, findings, time, previous_approval}`; a file without `earlier` is one round. It refuses (exit 5,
+  naming the file, nothing written, approval kept) when the existing file is not a sent-back record. One file is read
+  by `bin/land_v55/sent_back_record.py` (None when unreadable, not JSON or malformed, a malformed `earlier`
+  included), its rounds by `sent_back_records.py`, which `sent_back_open` reads through: `findings` lists a round's
+  findings until Kong approves since that round, a later round's non-null `previous_approval` counting as one. It
+  prints four lines: `findings <total>: land/findings <n>, sent-back <m>`,
   `by kind: ...`, `by Reason: ...` and `by raiser: ...`, each `<name> <count>` ordered by count descending, then name.
   Kind and raiser are a findings record's `kind` and `by` (`also` is not counted); a sent-back finding counts as kind
   `(none)` and raiser Kong. Reason is the first `Reason: <tag>` in the finding's `what`, `(none)` when there is none.
   `--zone` keeps one zone's; `--until` keeps records dated at or before an ISO 8601 time (no offset is local time; one
-  that does not parse is refused). No findings prints `no findings`; `--json` prints `{"total", "findings",
+  that does not parse is refused); a sent-back round is filtered by its own zone and time. No findings prints `no findings`; `--json` prints `{"total", "findings",
   "sent_back", "kind", "reason", "by"}`. It writes nothing (no cache, index or lock) and loads the team without
   creating `land/queue`, `reviews` or `wo`. It reproduces the objective's tatertot baseline method (objective 1.2)
   (`bin/land_v55/cmd_findings_count.py`, `finding_counts.py`).
@@ -941,4 +947,4 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   tier's own configured suite, and the repo's `tests/validation`, which runs without the kinds filter.
 - **Finding kinds** gain `convention` (after `comment`, before `other`), for a breach of a code convention.
 
-Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`, `tests/unit/land-v55-validation-text.py`, `tests/unit/land-v55-drop_fixes.py`, `tests/unit/land-v55-squash-withdraw.py`, `tests/unit/land-v55-zit-slow-tests.py`, `tests/unit/land-v55-slow-fixes.py`, `tests/unit/land-slow-tests-request.py`, `tests/unit/land-v55-landing_list.py`, `tests/unit/land-v55-g7_commands.py`, `tests/unit/land-v55-g7_slow_tests.py`, `tests/unit/land-v55-finding_counts.py`, `tests/unit/land-v55-sent_back_records.py`, `tests/unit/land-v55-cmd_findings_count.py`; integration `zone/tests/integration/test_kinds_zit_validation.py`, `zone/tests/integration/land-v55-close-fixes-leftover.py`, `zone/tests/integration/land-v55-landing.py`, `zone/tests/integration/land-v55-fixes-persistence.py`, `zone/tests/integration/land-v55-g7-slow-tests.py`, `zone/tests/integration/test_land_v55_findings_count.py`.
+Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`, `tests/unit/land-v55-validation-text.py`, `tests/unit/land-v55-drop_fixes.py`, `tests/unit/land-v55-squash-withdraw.py`, `tests/unit/land-v55-zit-slow-tests.py`, `tests/unit/land-v55-slow-fixes.py`, `tests/unit/land-slow-tests-request.py`, `tests/unit/land-v55-landing_list.py`, `tests/unit/land-v55-g7_commands.py`, `tests/unit/land-v55-g7_slow_tests.py`, `tests/unit/land-v55-finding_counts.py`, `tests/unit/land-v55-sent_back_records.py`, `tests/unit/land-v55-sent_back_record.py`, `tests/unit/land-v55-sent-back-open.py`, `tests/unit/land-v55-send-back.py`, `tests/unit/land-v55-cmd_findings_count.py`; integration `zone/tests/integration/test_kinds_zit_validation.py`, `zone/tests/integration/land-v55-close-fixes-leftover.py`, `zone/tests/integration/land-v55-landing.py`, `zone/tests/integration/land-v55-fixes-persistence.py`, `zone/tests/integration/land-v55-g7-slow-tests.py`, `zone/tests/integration/test_land_v55_findings_count.py`, `zone/tests/integration/test_land_v55_sent_back_rounds.py`.
