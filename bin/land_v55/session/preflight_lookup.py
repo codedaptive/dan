@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+host: object  # set by bind in this folder's __init__.py; this file reads none of it
+
 import json
 import re
 from typing import Callable
