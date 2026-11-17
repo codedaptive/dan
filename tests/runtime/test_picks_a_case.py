@@ -2,9 +2,10 @@
 import importlib.util
 import os
 from pathlib import Path
-import shutil
+import runpy
 import subprocess
 import sys
+from types import ModuleType
 
 import pytest
 
@@ -16,46 +17,76 @@ _spec.loader.exec_module(_module)
 picks_a_case = _module.picks_a_case
 
 
+@pytest.fixture
+def fake_helpers(monkeypatch):
+    def install(runner_text, names, picked_names):
+        checked = []
+        calls = []
+        check_module = ModuleType("check_names")
+        picks_module = ModuleType("picks")
+
+        def check_names(text):
+            assert text == runner_text
+            checked.append(text)
+            return names
+
+        def picks(selector, name):
+            calls.append((selector, name))
+            return name in picked_names
+
+        check_module.check_names = check_names
+        picks_module.picks = picks
+        monkeypatch.setitem(sys.modules, "check_names", check_module)
+        monkeypatch.setitem(sys.modules, "picks", picks_module)
+        return checked, calls
+
+    return install
+
+
+def test_picks_any_name_and_passes_arguments(fake_helpers):
+    checked, calls = fake_helpers("runner contents", ["first case", "second case"], {"second case"})
+    assert picks_a_case("chosen selector", "runner contents") is True
+    assert checked == ["runner contents"]
+    assert calls == [("chosen selector", "first case"), ("chosen selector", "second case")]
+
+
+def test_picks_no_names_returns_false(fake_helpers):
+    checked, calls = fake_helpers("runner contents", ["first case", "second case"], set())
+    assert picks_a_case("chosen selector", "runner contents") is False
+    assert checked == ["runner contents"]
+    assert calls == [("chosen selector", "first case"), ("chosen selector", "second case")]
+
+
+def test_empty_names_returns_false(fake_helpers):
+    checked, calls = fake_helpers("empty runner", [], set())
+    assert picks_a_case("chosen selector", "empty runner") is False
+    assert checked == ["empty runner"]
+    assert calls == []
+
+
+def test_unknown_name_picks_conservatively_without_calling_picks_on_none(fake_helpers):
+    checked, calls = fake_helpers("unknown runner", ["known case", None], set())
+    assert picks_a_case("chosen selector", "unknown runner") is True
+    assert checked == ["unknown runner"]
+    assert calls == [("chosen selector", "known case")]
+
+
 @pytest.mark.parametrize(
-    "selector,text",
-    [
-        ("cases_start", 'source "$R/cases_start.sh"\ncases_start "$0"\ncheck "actual" true\n'),
-        ("case_picked", 'check() { case_picked "$1" || return; }\ncheck "actual" true\n'),
-        ("commentword", '# commentword\ncheck "actual" true\n'),
-        ("bodyword", 'check "actual" "echo bodyword"\n'),
-    ],
-    ids=["wiring", "definition", "comment", "body"],
-)
-def test_non_case_text_does_not_pick(selector, text):
-    assert picks_a_case(selector, text) is False
-
-
-def test_word_start_in_case_name_is_picked():
-    assert picks_a_case("walls", 'check "lane: walls checked" true\n') is True
-
-
-def test_mid_word_in_case_name_is_not_picked():
-    assert picks_a_case("walls", 'check "lane xwalls checked" true\n') is False
-
-
-def test_case_matching_is_case_sensitive():
-    assert picks_a_case("walls", 'check "lane Walls checked" true\n') is False
-
-
-def test_unparseable_name_picks_conservatively():
-    assert picks_a_case("anything", 'check "unterminated\n') is True
-
-
-@pytest.mark.parametrize(
-    "selector,expected",
-    [("walls", 0), ("missing", 1)],
+    "picked_names,expected",
+    [({"case name"}, 0), (set(), 1)],
     ids=["picked", "not-picked"],
 )
-def test_cli_exit_for_readable_runner(tmp_path, selector, expected):
+def test_cli_exit_for_faked_helpers(tmp_path, monkeypatch, fake_helpers, picked_names, expected):
     runner = tmp_path / "runner.sh"
-    runner.write_text('check "lane walls" true\n')
-    result = subprocess.run([sys.executable, str(_path), selector, str(runner)], capture_output=True, text=True)
-    assert result.returncode == expected, result.stderr
+    runner.write_text("runner contents")
+    checked, calls = fake_helpers("runner contents", ["case name"], picked_names)
+    monkeypatch.setattr(sys, "argv", [str(_path), "chosen selector", str(runner)])
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    with pytest.raises(SystemExit) as exc:
+        runpy.run_path(str(_path), run_name="__main__")
+    assert exc.value.code == expected
+    assert checked == ["runner contents"]
+    assert calls == [("chosen selector", "case name")]
 
 
 def test_cli_exit_for_unreadable_runner(tmp_path):
@@ -66,19 +97,16 @@ def test_cli_exit_for_unreadable_runner(tmp_path):
     assert result.returncode == 2, result.stderr
 
 
-def test_cli_exit_when_helper_import_fails(tmp_path):
-    for name in ("picks_a_case.py", "check_names.py", "picks.py"):
-        shutil.copy(_path.parent / name, tmp_path / name)
+def test_cli_exit_when_faked_helper_import_fails(tmp_path, monkeypatch, capsys):
     runner = tmp_path / "runner.sh"
-    runner.write_text('check "lane walls" true\n')
-    env = os.environ.copy()
-    env.pop("PYTHONPATH", None)
-    result = subprocess.run(
-        [sys.executable, str(tmp_path / "picks_a_case.py"), "walls", str(runner)],
-        env=env, capture_output=True, text=True,
-    )
-    assert result.returncode == 2, result.stderr
-    assert result.stderr.startswith("picks_a_case.py: "), result.stderr
+    runner.write_text("runner contents")
+    monkeypatch.setitem(sys.modules, "check_names", None)
+    monkeypatch.setattr(sys, "argv", [str(_path), "chosen selector", str(runner)])
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    with pytest.raises(SystemExit) as exc:
+        runpy.run_path(str(_path), run_name="__main__")
+    assert exc.value.code == 2
+    assert capsys.readouterr().err.startswith("picks_a_case.py: ")
 
 
 def test_cli_exit_when_the_runner_cannot_be_decoded(tmp_path):
