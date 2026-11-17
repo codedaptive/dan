@@ -5505,6 +5505,28 @@ def cmd_teardown(t: Team, args):
             t.root.rmdir()
 
 
+def _codegraph_run(argv: list[str]) -> tuple[int, str, str]:
+    # A hung codegraph must not hang the command: 600 s is far past any read the lookup makes.
+    try:
+        done = subprocess.run(argv, capture_output=True, text=True, timeout=600)
+    except FileNotFoundError:
+        return 127, "", "codegraph not found on PATH"
+    except subprocess.TimeoutExpired:
+        return 124, "", "codegraph timed out after 600 s"
+    return done.returncode, done.stdout, done.stderr
+
+
+def cmd_preflight_lookup(a) -> int:
+    """Print the codegraph lookup of a planned file set and return its exit code."""
+    spec = importlib.util.spec_from_file_location(
+        "preflight_lookup", TOOL_DIR / "bin" / "land_v55" / "session" / "preflight_lookup.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    rc, text = mod.preflight_lookup(str(Path(a.worktree).resolve()), a.files, _codegraph_run)
+    print(text, end="")
+    return rc
+
+
 # ---------------------------------------------------------------- main
 
 def main():
@@ -5638,21 +5660,7 @@ def main():
 
     a = ap.parse_args()
     if a.cmd == "preflight-lookup":
-        spec = importlib.util.spec_from_file_location(
-            "preflight_lookup", TOOL_DIR / "bin" / "land_v55" / "session" / "preflight_lookup.py")
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-
-        def run(argv):
-            try:
-                done = subprocess.run(argv, capture_output=True, text=True)
-            except FileNotFoundError:
-                return 127, "", "codegraph not found on PATH"
-            return done.returncode, done.stdout, done.stderr
-
-        rc, text = mod.preflight_lookup(str(Path(a.worktree).resolve()), a.files, run)
-        print(text, end="")
-        sys.exit(rc)
+        sys.exit(cmd_preflight_lookup(a))
     t = Team(a.manifest)
     # A team another checkout's tools run, seen through a copy of its manifest here: no cron job of this checkout acts
     # on it, not even a dry run, which would answer by this checkout's rules (D458). Wake runs every minute: silent.

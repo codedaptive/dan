@@ -47,7 +47,9 @@ def responses():
         STATUS_ARGV: ok(STATUS),
         NODE_A: (0, ONE_SYMBOL, ""),
         CALL_ALPHA: ok({"symbol": "alpha", "callers": [], "total": 0, "limit": 20, "truncated": False}),
-        IMPACT_ALPHA: ok({"symbol": "alpha", "targets": [{"id": "alpha-id"}], "affected": []}),
+        IMPACT_ALPHA: ok({"symbol": "alpha", "targets": [
+            {"id": "alpha-id", "name": "alpha", "kind": "function", "filePath": "src/a.py", "startLine": 4},
+        ], "affected": []}),
         AFFECT_A: ok({"changedFiles": ["src/a.py"], "affectedTests": [], "totalDependentsTraversed": 0}),
     }
 
@@ -81,15 +83,20 @@ def test_callers_impact_and_ordered_commands(module):
         {"name": "use_alpha", "kind": "function", "filePath": "src/use.py", "startLine": 12},
         {"name": "test_alpha", "kind": "function", "filePath": "tests/test_a.py", "startLine": 7},
     ], "total": 2, "limit": 20, "truncated": False})
-    answers[IMPACT_ALPHA] = ok({"symbol": "alpha", "targets": [{"id": "alpha-id"}], "affected": [
-        {"id": "alpha-id", "name": "alpha", "filePath": "src/a.py", "startLine": 4},
-        {"id": "use-id", "name": "use_alpha", "filePath": "src/use.py", "startLine": 12},
+    answers[IMPACT_ALPHA] = ok({"symbol": "alpha", "targets": [
+        {"id": "alpha-id", "name": "alpha", "kind": "function", "filePath": "src/a.py", "startLine": 4},
+    ], "affected": [
+        {"name": "alpha", "kind": "function", "filePath": "src/a.py", "startLine": 4},
+        {"name": "use_alpha", "kind": "function", "filePath": "src/use.py", "startLine": 12},
     ]})
     answers[CALL_BETA] = ok({"symbol": "beta", "callers": [
         {"name": "use_beta", "filePath": "src/use.py", "startLine": 19},
     ], "total": 1, "limit": 20, "truncated": False})
-    answers[IMPACT_BETA] = ok({"symbol": "beta", "targets": [{"id": "beta-id"}], "affected": [
-        {"id": "other-id", "name": "consumer", "filePath": "src/consumer.py", "startLine": 3},
+    answers[IMPACT_BETA] = ok({"symbol": "beta", "targets": [
+        {"id": "beta-id", "name": "beta", "kind": "variable", "filePath": "src/a.py", "startLine": 9},
+    ], "affected": [
+        {"name": "beta", "kind": "variable", "filePath": "src/a.py", "startLine": 9},
+        {"name": "consumer", "kind": "function", "filePath": "src/consumer.py", "startLine": 3},
     ]})
     answers[AFFECT_A] = ok({"changedFiles": ["src/a.py"], "affectedTests": ["tests/test_a.py"]})
     runner = FakeRunner(answers)
@@ -121,12 +128,29 @@ def test_callers_impact_and_ordered_commands(module):
 
 def test_target_only_impact_and_no_callers(module):
     answers = responses()
-    answers[IMPACT_ALPHA] = ok({"symbol": "alpha", "targets": [{"id": "alpha-id"}], "affected": [
-        {"id": "alpha-id", "name": "alpha", "filePath": "src/a.py", "startLine": 4},
+    answers[IMPACT_ALPHA] = ok({"symbol": "alpha", "targets": [
+        {"id": "alpha-id", "name": "alpha", "kind": "function", "filePath": "src/a.py", "startLine": 4},
+    ], "affected": [
+        {"name": "alpha", "kind": "function", "filePath": "src/a.py", "startLine": 4},
     ]})
     assert module.preflight_lookup(W, ["src/a.py"], FakeRunner(answers)) == (0, (
         "preflight-lookup: /work/tree\n== src/a.py\n  symbol alpha function :4\n"
         "    (no callers)\n    (no impact)\n== tests\n  (no tests found by codegraph affected)\n"
+    ))
+
+
+def test_impact_same_name_in_different_file_is_printed(module):
+    answers = responses()
+    answers[IMPACT_ALPHA] = ok({"symbol": "alpha", "targets": [
+        {"id": "alpha-id", "name": "alpha", "kind": "function", "filePath": "src/a.py", "startLine": 4},
+    ], "affected": [
+        {"name": "alpha", "kind": "function", "filePath": "src/a.py", "startLine": 4},
+        {"name": "alpha", "kind": "function", "filePath": "src/other.py", "startLine": 4},
+    ]})
+    assert module.preflight_lookup(W, ["src/a.py"], FakeRunner(answers)) == (0, (
+        "preflight-lookup: /work/tree\n== src/a.py\n  symbol alpha function :4\n"
+        "    (no callers)\n    impact alpha src/other.py:4\n"
+        "== tests\n  (no tests found by codegraph affected)\n"
     ))
 
 
