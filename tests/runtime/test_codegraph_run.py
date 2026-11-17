@@ -91,6 +91,15 @@ def test_other_start_error_returns_126_with_strerror(module):
     )
 
 
+def test_other_start_error_without_strerror_returns_126_with_error_text(module):
+    module.host.subprocess.run.side_effect = OSError("boom")
+
+    result = module.codegraph_run(["/tool/bin/codeteam-seed-index", "/w"])
+
+    assert result == (126, "", "/tool/bin/codeteam-seed-index could not be run: boom")
+    assert "None" not in result[2]
+
+
 def test_timeout_returns_124(module):
     module.host.subprocess.run.side_effect = subprocess.TimeoutExpired("codegraph", 600)
 
