@@ -334,7 +334,8 @@ def v54_unmoved(team: Team) -> bool:
 
 
 def runner_unmoved(team: Team, command: str) -> bool:
-    if not v54_unmoved(team):
+    # A [land] v55 team has no landing branch, so the v5.4 move check does not apply to its runners.
+    if team.v55 or not v54_unmoved(team):
         return False
     path = team.dir / f"{command}-not-moved.json"
     printed = json.loads(path.read_text()) if path.exists() else None
