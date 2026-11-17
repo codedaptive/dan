@@ -18,6 +18,12 @@ with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", ret
     loader.exec_module(cl)
 
 
+@pytest.fixture(autouse=True)
+def fake_sent_back_record(monkeypatch):
+    # A unit test fakes sent_back_record because it lives in another file.
+    monkeypatch.setattr(cl, "sent_back_record", Mock(side_effect=AssertionError("real sent_back_record reached")))
+
+
 @pytest.fixture
 def unit(tmp_path, monkeypatch):
     root = tmp_path / "team"
