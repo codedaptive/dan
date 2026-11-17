@@ -299,6 +299,7 @@ class StageTwoSet(unittest.TestCase):
         stack = ExitStack()
         self.addCleanup(stack.close)
         stack.enter_context(patch.object(cl, "entry_path", return_value=None))
+        stack.enter_context(patch.object(cl, "carried_check", return_value=None))
         stack.enter_context(patch.object(cl, "check_work_order", side_effect=lambda t, r: ["a/x.py"] if r["wo"] == "w1" else ["b/x.py"]))
         self.current = stack.enter_context(patch.object(cl, "current_units", return_value=True))
         self.units = stack.enter_context(patch.object(cl, "test_units"))

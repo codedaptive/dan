@@ -6,9 +6,10 @@ from codeteam_carried_order import Order
 
 
 def _takes(member: Order, other: Order) -> bool:
-    """Whether member holds commits that are other's. It does when it holds all of other's; not when other holds all
-    of its own (other was cut on it); and when the two have grown apart past what they share, the shared commits are
-    the work order's cut first, the name first on a tie (host moved on after seed-schemaless-comment took its tip)."""
+    """Whether member holds commits that are other's. It does when it holds all of other's, so two work orders on the
+    very same commits carry each other and land together; not when other holds all of its own and more (other was cut
+    on it); and when the two have grown apart past what they share, the shared commits are the work order's cut first,
+    the name first on a tie (host moved on after seed-schemaless-comment took its tip)."""
     mine, theirs = set(member.commits), set(other.commits)
     if not mine & theirs:
         return False
