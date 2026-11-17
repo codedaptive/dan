@@ -36,6 +36,7 @@ CODETEAM_CARGO_TARGET = "1"
 CODETEAM_WARM = "1"
 RUSTC_WRAPPER = "/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/sccache-wt/sccache"   # codeteam-jj, not production (Bob, creator #382, #492)
 SCCACHE_CACHE_SIZE = "80G"   # Bob 2026-11-11: one machine-wide cache; 200G could fill a disk with ~120 GB free
+ZONE_CHECK_CMD = "f() { make --no-print-directory check || return; for d; do case $d in crates/?*) p=${d#crates/}; p=${p%%/*}; ${CARGO:-cargo} clippy -q -p \"$p\" --all-targets -- -D warnings -A clippy::result_large_err -A clippy::module_inception || return;; esac; done; }; f"   # tatertot 1.1 (S-48, 12-OBJECTIVE-tatertot.md): clippy on the zone folders the check gets; mortar clippy-clean on c3562fce (Orc-Mortar #4443)
 
 [[lanes]]
 name = "gitio"
