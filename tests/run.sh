@@ -805,7 +805,7 @@ $CT squash moot.toml AKit f9 -m f9 >/dev/null
 TR9=$(git -C $LW rev-parse 'HEAD^{tree}')
 step "push-up refused with no record for the tree" "! $CTF push-up rec.toml AKit -f f9 -m f9 >/dev/null 2>&1 && $CTF push-up rec.toml AKit -f f9 -m f9 2>&1 | grep -q 'no test record matches this exact code'"
 ZTL="cwd=$LW tree=$TR9 DATA_DIR=$R/data"
-check "zone-tool covered ran in the lane worktree with the team's [env] expanded (DATA_DIR=$R/data)" "[ -s $ZTC ] && ! grep -vqxF -- '$ZTL' $ZTC"
+check "zone-tool covered ran in the lane worktree with the team's [env] expanded (DATA_DIR={root}/data)" "[ -s $ZTC ] && ! grep -vqxF -- '$ZTL' $ZTC"
 echo "$TR9 FAIL one kits/AKit" >> $ZTR
 step "push-up refused when a record on this tree failed" "$CTF push-up rec.toml AKit -f f9 -m f9 2>&1 | grep -q 'one kits/AKit (FAIL)'"
 echo "$TR9 PASS one kits/AKit" >> $ZTR
@@ -996,7 +996,7 @@ ROW() { # WANT LANE ZONE OWNS SWT PATH MANIFEST
   local pv gv n
   n=$(facts_mark)
   pv=$(push_verdict "$2" "$6" "$7"); gv=$(guard_verdict "$2" "$3" "$4" "$5" "$6" "$7")
-  check "walls table: $2 $6 under ${7##*/} is $1 (push-up $pv, guard $gv)" "[ '$pv' = '$1' ] && [ '$gv' = '$1' ]"
+  check "walls table: $2 $6 under ${7##*/} is $1" "[ '$pv' = '$1' ] && [ '$gv' = '$1' ] || { echo '    push-up $pv, guard $gv'; false; }"
   check "walls table: push-up and the guard gave lane_walls the same facts for $2 under ${7##*/}" "facts_same $n"
 }
 # AKit, a zoned lane
