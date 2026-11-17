@@ -1,9 +1,17 @@
 """The web deck's agent rows and wide panels, rendered through Node: one tags cell per agent row (D477), the
 focus and BUILDS splits (D487). Layout itself (scrolling columns, track widths) is not tested here: a check of the
 stylesheet's declarations is not a test (zone-tests; D498), and D477's and D487's browser runs are in v2/RESULTS.md."""
+import re
+
 import pytest
 
 from test_deck_web_page import BASE_UI, Elements, call_js, classes, integration_only, needs_node, snapshot
+
+
+def has_token(text, fact):
+    """fact in text as a whole token: no letter or digit right before or after it, so "1 running" does not pass on
+    "11 running" (D532; Orc-Codeteam-jj #4564)."""
+    return re.search(rf"(?<![0-9A-Za-z]){re.escape(fact)}(?![0-9A-Za-z])", text) is not None
 
 
 def render_agents(sessions, scope="session", cursor=0, teams=None):
@@ -154,7 +162,7 @@ def test_finished_agents_show_for_three_hours_and_running_ones_stay():
     elements = Elements(call_js("agents.js", "agents", vis, now, 0, "session", False, False)).found
     assert [label(row, elements) for row in agent_rows(elements)] == ["silent 5 h, running", "finished 2 h 59 m ago"]
     head = next(el for el in elements if "ahead" in classes(el))
-    assert "1 running · 2 total" in head["text"]
+    assert has_token(head["text"], "1 running · 2 total")
 
 
 @integration_only
@@ -234,7 +242,7 @@ def test_wide_builds_places_running_and_summary_rows_in_left_column():
     running = [text for text in left_rows if text.startswith("●")]
     assert len(running) == 2
     assert "long" in running[0] and "short" in running[1]
-    assert any("2 running" in text and "4 queued" in text for text in left_rows)
+    assert any(has_token(text, "2 running") and has_token(text, "4 queued") for text in left_rows)
     assert any("budget" in text for text in left_rows)
     assert any("waits 24h" in text for text in left_rows)
     assert any("warm held" in text for text in left_rows)
