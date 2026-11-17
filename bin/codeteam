@@ -1437,8 +1437,9 @@ def landing_promotion(t):
         f"A work order that bounces with call sites in other zones (an interface change): open a work order in "
         f"each affected zone for its part, and have the set queued together: `{L} land <wo> --with <wo2> ...`.",
         "Before landing: Stage 2 checks the work order in its own tree; Kong reviews the work order's own "
-        "commits (Stage 3). On teams with Perkins, Perkins reviews it too if it changes files matching the globs "
-        "in `[land].security_paths`; with no list, Perkins reviews nothing before landing. Work orders the "
+        "commits (Stage 3). On teams with Perkins, Perkins reviews after landing, in the feature rounds, the work "
+        "orders that changed files matching the globs in `[land].security_paths`; with no list, Perkins reviews "
+        "nothing. Work orders the "
         "landing tool makes itself skip review, identified by the tool's own record and commit trailer, not "
         "their name. Findings go back to the zone's coordinator, the tree is kept and nothing lands. A security "
         "finding holds nothing (rule 12): it reaches you at once as a fix-forward for the owning zone, and the work "
