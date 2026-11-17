@@ -100,10 +100,21 @@ There is no single hot spot: about 300 cases at 0.3-3 s each, mostly bin/codetea
 - **D. tests/integration (Nagatha's).** `reaching_tests`, run read-only at 3b47171f, selected the whole folder (60
   scripts) for each of the two measured change sets: the a85257d3 and a7ded7e0 work orders' files. It selected 58
   of 60 for bin/codeteam alone and the same for run.sh. The flagged landings spent 404-492 s there.
-  - Why those two sets select the whole folder was not established. It is not true that nothing names a
-    tests/runtime file: tests/integration/test_kept_branches_detached.py:4 names tests/runtime/test_kept_branches.py,
-    test_tmux_add_terminal.py:9 names tests/runtime/test_tmux_add.py, and codeteam_reaching_tests.py:75-85 reads
-    docstrings into its namer graph (Nagatha slow-10-report#5). An earlier version said otherwise.
+  - Why: share/codeteam_reaching_tests.py:86-87 returns None, which runs the whole folder, when any changed file is
+    neither one of the folder's tests nor named by any file. For a7ded7e0, each of these gives None on its own
+    (Kong #4321):
+    - tests/runtime/integration/test_picks_a_case_chain.py;
+    - tests/runtime/integration/test_run_sh_real_selector.py;
+    - tests/runtime/integration/test_run_sh_selector.py;
+    - tests/runtime/test_check_names.py;
+    - tests/runtime/test_picks_a_case.py.
+
+    check_names.py alone gives 58 of 60.
+  - Some tests/runtime files are named: tests/integration/test_kept_branches_detached.py:4 names
+    tests/runtime/test_kept_branches.py, and test_tmux_add_terminal.py:9 names tests/runtime/test_tmux_add.py.
+    reaching_tests reads each tracked file's text (:75-78), and `_named` (:29-49) scans all of it for paths, base
+    names and imports. Earlier versions of this paragraph said that nothing names a tests/runtime file (Nagatha
+    slow-10-report#5), then that only docstrings are read (Kong #4321). Both were wrong.
 - **E. How the flag counts.** The flag sums each step's run seconds, not Stage 2's wall time: slow#10's
   `total_s` of 1136 is 714 + 422 (land/slow-tests.json). Running steps side by side therefore does not help
   R-26.
@@ -131,8 +142,9 @@ There is no single hot spot: about 300 cases at 0.3-3 s each, mostly bin/codetea
    - Only worth it if 1 and 2 are not enough.
 4. **Real-run.sh ZITs to validation.** Needs a ruling: rule 11 says these are ZITs. It would save 510-890 s.
 5. **tests/integration reach** (Nagatha for the folder; zone for share/codeteam_reaching_tests.py). For the two
-   measured change sets the whole folder was selected; bin/codeteam alone, or run.sh alone, selected 58 of 60. Why
-   is for the owners to establish; this report does not.
+   measured change sets the whole folder was selected; bin/codeteam alone, or run.sh alone, selected 58 of 60. The
+   whole-folder cases come from reaching_tests.py:86-87: a changed file that no file names runs the whole folder
+   (see D).
 
 ## Execution Order
 1. Option 2, run-sh-literal-names: already planned, and it undoes the 6e9f1603 rits regression.
