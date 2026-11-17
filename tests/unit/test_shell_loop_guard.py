@@ -1,11 +1,12 @@
 """share/claude-hooks/shell_loop.py and shell-loop-guard.py's decide (Bob's ruling on Q-rm-check, creator #4554,
 2026-11-16): a Bash command holding a for, while or until loop is refused with rule 6's reason; a plain command, a
 pipeline, `cd x && make` and a quoted `for` go through, and so does input the hook cannot read. Unit: both are
-loaded from their files and called directly; nothing runs a shell."""
+loaded from their files and called directly, decide with a fake has_loop; nothing runs a shell."""
 import importlib.machinery
 import importlib.util
 import json
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -83,17 +84,55 @@ def call(command, tool="Bash"):
     return json.dumps({"tool_name": tool, "tool_input": {"command": command}})
 
 
-def test_a_loop_is_refused_with_rule_6():
+@pytest.fixture
+def fake_shell_loop(monkeypatch):
+    """shell_loop.py replaced by a fake module, so decide's tests reach no code outside shell-loop-guard.py (rule 11;
+    codeteam-jj Nagatha via #4567); the real join runs in tests/integration/test_shell_loop_guard_script.py. decide
+    imports has_loop when it is called, so the fake in sys.modules is the one it gets. The fake answers with
+    `answer`, raises it when it is an exception, and records each command it is asked about. The path entry and the
+    bytecode flag decide sets are put back after each test."""
+    fake = types.ModuleType("shell_loop")
+    fake.answer, fake.asked = False, []
+
+    def has_loop(command):
+        fake.asked.append(command)
+        if isinstance(fake.answer, Exception):
+            raise fake.answer
+        return fake.answer
+
+    fake.has_loop = has_loop
+    monkeypatch.setitem(sys.modules, "shell_loop", fake)
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    monkeypatch.setattr(sys, "dont_write_bytecode", sys.dont_write_bytecode)
+    return fake
+
+
+def test_a_loop_is_refused_with_rule_6(fake_shell_loop):
+    fake_shell_loop.answer = True
     out = json.loads(decide(call("for f in a b; do echo $f; done")))["hookSpecificOutput"]
     assert out == {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                    "permissionDecisionReason": "Rule 6: one plain command per shell call; use the Grep and Glob tools "
                                                "for searches."}
+    assert fake_shell_loop.asked == ["for f in a b; do echo $f; done"]
+
+
+def test_a_command_with_no_loop_goes_through_and_nothing_is_approved(fake_shell_loop):
+    fake_shell_loop.answer = False
+    assert decide(call("cd x && make")) == ""
+    assert fake_shell_loop.asked == ["cd x && make"]
 
 
 @pytest.mark.parametrize("raw", [
-    call("ls -la"), call("cd x && make"), call("git log | head"),
     call("for f in a; do :; done", tool="Read"),          # not a Bash call
     "not json", "", "[]", json.dumps({"tool_name": "Bash"}), json.dumps({"tool_name": "Bash", "tool_input": {"command": 7}}),
 ])
-def test_everything_else_goes_through_and_nothing_is_approved(raw):
+def test_input_without_a_bash_command_goes_through_unasked(fake_shell_loop, raw):
+    fake_shell_loop.answer = True          # every command a loop: only a Bash command string can be refused
     assert decide(raw) == ""
+    assert fake_shell_loop.asked == []
+
+
+def test_a_fault_in_has_loop_lets_the_call_through(fake_shell_loop):
+    fake_shell_loop.answer = RuntimeError("tokenizer fault")
+    assert decide(call("for f in a; do :; done")) == ""
+    assert fake_shell_loop.asked == ["for f in a; do :; done"]
