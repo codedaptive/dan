@@ -1,9 +1,10 @@
 """The orc zone's git rm, mv, restore, checkout, clean, reset and stash under R-41 item 2.
 
-These run the real zone-guard.py with the real git_pathspec.py: in the orc zone check_git hands those
-subcommands to orc_git_worktree, orc_judge_pathspec and orc_judge_top, which call git_pathspec's
-orc_pathspec and _top. Two files working together make these zone integration tests, not unit tests;
-the guard's other orc cases, with git_pathspec faked, are in tests/runtime/test_zone_guard_orc_packages.py.
+Each case here is refused or passed by git_pathspec's orc_pathspec or _top: the refusals of rm, mv,
+restore, checkout, clean, reset and stash, the pathspec-from-file top checks, the allowed cases whose
+pathspec is judged and holds no package, and the exclude pathspec that orc_pathspec skips. They run the real zone-guard.py with the real git_pathspec.py.
+The orc git cases that return before any helper call, with git_pathspec faked to fail on use, are in
+tests/runtime/test_zone_guard_orc_packages.py.
 """
 import importlib.util
 import io
@@ -186,16 +187,7 @@ def test_git_clean_with_directory_option_from_outside_repo_refused(run_guard, tm
 
 
 @pytest.mark.parametrize("command", [
-    "git checkout -b feature",
     "git checkout main",
-    "git restore --staged crates/cli/src/main.rs",
-    "git clean -n",
-    "git clean --dry-run -d",
-    "git reset --soft HEAD~1",
-    "git reset HEAD crates/cli/src/main.rs",
-    "git stash list",
-    "git stash show",
-    "git merge feature",
     "git restore docs/x.md",
 ])
 def test_git_non_worktree_or_unprotected_operations_allowed(run_guard, command):
@@ -254,10 +246,6 @@ def test_git_stash_worktree_or_protected_path_refused(run_guard, command, subdir
     "git stash push -- docs/x.md",
     "git stash push docs/x.md",
     "git stash push -m crates/cli/x docs/x.md",
-    "git stash drop",
-    "git stash clear",
-    "git stash create",
-    "git stash store abc123",
 ])
 def test_git_stash_unprotected_or_non_worktree_allowed(run_guard, command):
     run, _, _, _, _ = run_guard
@@ -281,15 +269,3 @@ def test_git_worktree_pathspec_from_file_refused(run_guard, command, subdir):
     assert code == 2
     assert stderr.startswith("Zone guard:")
     assert REASON in stderr
-
-
-@pytest.mark.parametrize("command", [
-    "git restore --staged --pathspec-from-file=list.txt",
-    "git reset --pathspec-from-file=list.txt",
-    "git add --pathspec-from-file=list.txt",
-    "git commit --trailer 'Agent: port-coder-1' --trailer 'Model: claude-opus-5-5' --trailer 'Effort: medium' --trailer 'Worktree: wo/cli/agent-a281f88e72316a9ad' --pathspec-from-file=list.txt",
-    "git mv --pathspec-from-file=list.txt",
-])
-def test_git_index_only_or_unjudged_pathspec_from_file_allowed(run_guard, command):
-    run, _, _, _, _ = run_guard
-    assert run("Bash", {"command": command}) == (0, "")
