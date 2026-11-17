@@ -56,8 +56,10 @@ def preflight_lookup(worktree: str, files: list[str], run: _Runner) -> tuple[int
 
     Exit 2: no files given; the text is "preflight-lookup: no files given" and no command runs.
     Exit 3, W outside git (no usable checkpoint answer, and git printed "false", or exited non-zero with "not a git
-    repository" in stderr): a plain fact, one line,
-    "preflight-lookup: no index: W is outside git (R-46); " then the fallback line below.
+    repository" in stderr): a plain fact, exactly one line, the fallback text following on the same line:
+
+        preflight-lookup: no index: W is outside git (R-46); fallback: rg -nw <symbol> in W for each symbol the planned files define; no codegraph result is shown
+
     Exit 3, index unusable (checkpoint not fresh or files pending, or, with git printing "true", exiting other than
     0/3 or giving no JSON; git giving any other answer: "git rev-parse exited N: <first stderr line>", or "git
     rev-parse gave no answer" for exit 0 printing neither; status: no index, a rebuild running, another tree's

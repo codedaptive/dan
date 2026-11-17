@@ -323,6 +323,17 @@ def test_fresh_checkpoint_with_pending_files_is_unusable(module):
     assert runner.calls == [["codegraph", "checkpoint", "--json", "/work/tree"]]
 
 
+def test_fresh_checkpoint_with_one_pending_file_is_unusable(module):
+    runner = FakeRunner({CHECKPOINT_ARGV: ok({
+        "head": "25af", "dirtyHash": None, "pending": 1, "fresh": True, "waitedMs": 0, "timedOut": False,
+    })})
+    assert module.preflight_lookup(W, ["src/a.py"], runner) == (3, (
+        "preflight-lookup: index unusable at /work/tree: not fresh: 1 files pending\n"
+        "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
+    ))
+    assert runner.calls == [["codegraph", "checkpoint", "--json", "/work/tree"]]
+
+
 def test_not_fresh_checkpoint_makes_no_further_runner_call(module):
     answers = responses()
     answers[CHECKPOINT_ARGV] = (3, json.dumps({**CHECKPOINT, "fresh": False, "pending": 1}), "")
