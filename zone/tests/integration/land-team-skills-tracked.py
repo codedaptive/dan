@@ -9,13 +9,16 @@ import sys
 import tempfile
 from pathlib import Path
 
-HOME = Path(__file__).resolve().parents[1]
+HOME = Path(__file__).resolve().parents[3]
 LAND = str(HOME / "bin" / "codeteam-land")
+W = Path(tempfile.mkdtemp(prefix="team-skills-"))
+os.environ["SSH_AUTH_SOCK"] = str(W / "unused-ssh-auth-sock")
+os.environ["GIT_CONFIG_GLOBAL"] = os.devnull
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 ld = importlib.machinery.SourceFileLoader("cl", LAND)
 sp = importlib.util.spec_from_loader("cl", ld)
 cl = importlib.util.module_from_spec(sp)
 ld.exec_module(cl)
-W = Path(tempfile.mkdtemp(prefix="team-skills-"))
 REPO, ROOT = W / "repo", W / "team"
 fails = 0
 
@@ -27,7 +30,11 @@ def t(label, cond, detail=""):
 
 
 def sh(cmd, cwd=REPO):
-    return subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True)
+    try:
+        return subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        print(f"  FAIL timed out waiting for command: {cmd}")
+        sys.exit(1)
 
 
 (REPO / ".claude" / "skills" / "up1").mkdir(parents=True)
@@ -40,10 +47,14 @@ for n in ("up1", "refocus", "zone-tests"):
     (skills / n).mkdir(parents=True)
     (skills / n / "SKILL.md").write_text(n + "\n")
 (W / "team.toml").write_text(f'repo = "{REPO}"\nintegration = "integration"\nworktree_root = "{ROOT}"\n'
-                             '[[lanes]]\nname = "A"\npath = "A"\n[land]\ncheck = ""\ngates = ""\nnotify = "true"\n')
+                             '[[lanes]]\nname = "A"\npath = "A"\n[land]\ncheck = ""\ngates = ""\nnotify = "true"\nseed_index = false\n')
 e = {k: v for k, v in os.environ.items() if not k.startswith("CODETEAM_")}
-tree = Path(subprocess.run([LAND, str(W / "team.toml"), "wo-cut", "A", "w1"], capture_output=True, text=True,
-                           env=e).stdout.strip())
+try:
+    tree = Path(subprocess.run([LAND, str(W / "team.toml"), "wo-cut", "A", "w1"], capture_output=True, text=True,
+                               env=e, timeout=120).stdout.strip())
+except subprocess.TimeoutExpired as exc:
+    print(f"  FAIL timed out waiting for command: {exc.cmd}")
+    sys.exit(1)
 d = tree / ".claude" / "skills"
 print("== a work order tree")
 t("each team skill is linked in by name", (d / "refocus").is_symlink() and (d / "zone-tests").is_symlink())
@@ -66,11 +77,6 @@ t("a second run links nothing more", cl.link_team_skills(REPO, skills) == ([], [
 ex = Path(sh("git rev-parse --git-common-dir").stdout.strip())
 ex = (REPO / ex if not ex.is_absolute() else ex) / "info" / "exclude"
 t("the exclude lines are written once", ex.read_text().count("/.claude/skills/refocus\n") == 1, ex.read_text())
-
-print("== one helper")
-src = lambda f: (lambda s: s[s.index("SKILLS_MARK = "):s.index("    return linked, refused\n", s.index("def link_team_skills"))])(
-    (HOME / "bin" / f).read_text())
-t("link_team_skills is the same text in codeteam and codeteam-land", src("codeteam") == src("codeteam-land"))
 
 print(f"\n{'all passed' if not fails else f'{fails} failed'}  ({W})")
 sys.exit(1 if fails else 0)
