@@ -4,6 +4,7 @@ import importlib.util
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -112,10 +113,23 @@ def test_until_excludes_missing_and_invalid_record_times(team, capsys):
         "by raiser: Kong 3\n")
 
 
-def test_local_naive_until_includes_equal_local_record(team, capsys):
+@pytest.fixture
+def tz_gmt_minus_6(monkeypatch):
+    """The process time zone pinned to UTC-06:00 (POSIX "Etc/GMT+6"), restored after the test."""
+    monkeypatch.setenv("TZ", "Etc/GMT+6")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+def test_naive_until_is_local_time(team, capsys, tz_gmt_minus_6):
     (team.dir / "findings").mkdir()
-    (team.dir / "findings" / "f.json").write_text(json.dumps([{"kind": "test", "by": "Kong", "what": "x", "time": "2026-11-16T11:46:00"}]))
-    cl.cmd_findings_count(team, args(until="2026-11-16T11:46:00"))
+    (team.dir / "findings" / "f.json").write_text(json.dumps([
+        {"kind": "test", "by": "Kong", "what": "x", "time": "2026-11-16T11:46:00-06:00"},
+        {"kind": "bug", "by": "Nagatha", "what": "x", "time": "2026-11-16T11:47:00-06:00"},
+    ]))
+    cl.cmd_findings_count(team, args(until="2026-11-16T11:46"))
     assert capsys.readouterr().out == "findings 1: land/findings 1, sent-back 0\nby kind: test 1\nby Reason: (none) 1\nby raiser: Kong 1\n"
 
 

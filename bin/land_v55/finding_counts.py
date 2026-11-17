@@ -13,11 +13,10 @@ def finding_counts(findings: list[dict], sent_back: list[dict]) -> dict:
     A row counts under its kind and its by (not its also). A sent-back finding has no kind, and its raiser is Kong:
     send-back is his command (SPEC v5.5 §7.3)."""
     sent = [f for record in sent_back for f in record["findings"]]
-    kinds = [_text(f.get("kind")) for f in findings] + [NONE] * len(sent)
-    raisers = [_text(f.get("by")) for f in findings] + ["Kong"] * len(sent)
-    reasons = [_reason(f.get("what")) for f in [*findings, *sent]]
     return {"total": len(findings) + len(sent), "findings": len(findings), "sent_back": len(sent),
-            "kind": _tally(kinds), "reason": _tally(reasons), "by": _tally(raisers)}
+            "kind": _tally([_text(f.get("kind")) for f in findings] + [NONE] * len(sent)),
+            "reason": _tally([_reason(f.get("what")) for f in [*findings, *sent]]),
+            "by": _tally([_text(f.get("by")) for f in findings] + ["Kong"] * len(sent))}
 
 
 def _text(value: object) -> str:
