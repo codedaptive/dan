@@ -37,7 +37,8 @@ Verifier run copies
 
 Planning
   codeteam preflight-lookup FILE... [-p WORKTREE]  symbols, callers, impact and covering tests of a planned
-                             file set, from the codegraph CLI; exit 3 when the index is unusable
+                             file set, from the codegraph CLI; a git tree with no index is seeded first
+                             when [land] seed_index is on; exit 3 when the index is missing, stale or unusable
 
 Branches: one line. Every tier is cut from the tier above it.
   factory  base -> integration -> exchange -> lane/<lane> -> unit/<lane>/<feature>
@@ -1407,7 +1408,10 @@ LAND_ORC_BULLETS = (
     "- Work lands one work order at a time through `{land} queue-run` (v5.4): before it lands, the tool checks it "
     "(Stage 2: the whole-repo type check, every zone the change reaches, the repo's gates) and Kong reviews the "
     "work order's own commits (Stage 3; a work order the tool makes itself skips review, by the tool's record). "
-    "Findings go back to the zone's coordinator and nothing lands; reviewed "
+    "A security finding holds no landing, approval or promotion: it is recorded with its severity, file:line and "
+    "owning zone, comes to you, and is fixed forward by a work order in that zone. The step that makes code public "
+    "is the only security gate: it refuses while a change carries an open security finding. Other findings go "
+    "back to the zone's coordinator and nothing lands; reviewed "
     "work orders are merged onto the landing branch (Stage 4). You do not sequence or hold landings unless you "
     "choose to (`land-next`, `land-hold`).\n"
     "- A zone that needs another zone's change asks you; you send it to the owning zone as a work order. When "
@@ -1418,7 +1422,10 @@ LAND_ORC_BULLETS = (
 LAND_ORC_BULLETS_V55 = (
     "- Work lands one zone squash at a time (v5.5). Each zone joins its requests, runs its zone integration tests "
     "(`{land} zit <zone>`) and makes one squash (`{land} squash <zone>`), which goes to Kong. Kong approves it (G5); "
-    "findings go back to the zone's coordinator and nothing lands. Nagatha lands approved squashes on integration "
+    "a security finding never holds that approval or a landing: Kong raises it to you at once with its severity, "
+    "file:line and owning zone and records it once the squash is published, and it becomes a FIX-FORWARD request "
+    "in that zone. The step that makes code public is the only security gate: it refuses while a change carries "
+    "an open security finding. Other findings go back to the zone's coordinator and nothing lands. Nagatha lands approved squashes on integration "
     "with the landing script and publishes them to the base (G6-G8). You do not sequence or hold landings.\n"
     "- A zone that needs another zone's change asks you; you send it to the owning zone as a work order. It reaches "
     "the waiting zone when that squash is published and the zones are moved onto the new base. No zone ever takes "
@@ -1429,7 +1436,10 @@ LAB_LAND_ORC_BULLETS = (
     "- Work lands one work order at a time through `{land} queue-run` (v5.4): before it lands, the tool checks it "
     "(Stage 2: the whole-repo type check, every zone the change reaches, the repo's gates) and Kong reviews the "
     "work order's own commits (Stage 3; a work order the tool makes itself skips review, by the tool's record). "
-    "Findings go back to the zone's coordinator and nothing lands; reviewed "
+    "A security finding holds no landing or approval: it is recorded with its severity, file:line and owning "
+    "zone, comes to you, and is fixed forward by a work order in that zone. The step that makes code public is "
+    "the only security gate: it refuses while a change carries an open security finding. Other findings go back "
+    "to the zone's coordinator and nothing lands; reviewed "
     "work orders are merged onto `{base}` (Stage 4). You do not sequence or hold landings unless you "
     "choose to (`land-next`, `land-hold`).\n"
     "- A zone that needs another zone's change asks you; you send it to the owning zone as a work order. Once it "
@@ -1457,7 +1467,11 @@ def landing_promotion(t):
         "commits (Stage 3). On teams with Perkins, Perkins reviews it too if it changes files matching the globs "
         "in `[land].security_paths`; with no list, Perkins reviews nothing before landing. Work orders the "
         "landing tool makes itself skip review, identified by the tool's own record and commit trailer, not "
-        "their name. Findings go back to the zone's coordinator, the tree is kept and nothing lands. Stage 4 "
+        "their name. A security finding, Kong's or Perkins's, holds nothing: the work order lands as normal, and "
+        "the finding is recorded with its severity, file:line and owning zone, comes to you, and is fixed forward "
+        "by a work order in that zone. The step that makes code public is the only security gate: it refuses while "
+        "a change carries an open security finding. Other findings go back to the zone's coordinator, the tree is "
+        "kept and nothing lands. Stage 4 "
         f"merges reviewed work orders onto `{onto}` one at a time."]
     own = (f"Your own edits and the designer's (docs, rulings, specs) land like any change: `{L} wo-cut orc <name>`, "
            f"edit and commit in that tree, `{L} land <name>`. Nobody commits on "
@@ -4471,8 +4485,9 @@ def land_v55(t) -> bool:
 # land_template, landing_note, landing_promotion_v55, designer_landing, patrol_preamble) and branch_leftovers'
 # parts (v55_mirror, branch_refs, local_leftovers) and cmd_teardown's warning about origin's backup copies
 # (remote_backup_warning) and cmd_init's v55 checks and checkouts (v55_provision, which calls jj_base_problem, its check
-# of a jj checkout's base) and the preflight-lookup command's lookup, runner and entry (preflight_lookup, codegraph_run,
-# preflight_lookup_cli) live in bin/land_v55/session/, one public function per file (Bob, 2026-11-11, creator #382);
+# of a jj checkout's base) and the preflight-lookup command's lookup, runner, seed switch, seed and entry
+# (preflight_lookup, codegraph_run, seed_index_enabled, seed_index, preflight_lookup_cli) live in
+# bin/land_v55/session/, one public function per file (Bob, 2026-11-11, creator #382);
 # bound here into globals.
 _session_spec = importlib.util.spec_from_file_location("land_v55_session", TOOL_DIR / "bin" / "land_v55" / "session" / "__init__.py")
 _session = importlib.util.module_from_spec(_session_spec)
