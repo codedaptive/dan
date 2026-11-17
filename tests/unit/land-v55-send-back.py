@@ -295,8 +295,9 @@ def test_send_back_refuses_bad_existing_record_without_side_effects(unit, capsys
     path.parent.mkdir()
     path.write_bytes(bad)
     approved = approval(unit.team)
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit) as exc:
         cl.cmd_send_back(unit.team, args())
+    assert exc.value.code == 5
     assert str(path) in capsys.readouterr().err
     assert path.read_bytes() == bad
     assert approved.exists()

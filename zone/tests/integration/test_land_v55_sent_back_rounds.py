@@ -73,6 +73,8 @@ def test_findings_count_counts_both_rounds(team):
 
 def test_findings_count_filters_each_round_by_zone_and_time(team):
     write_rounds(team)
+    assert cli(team, "findings-count", "--json", "--zone", "cli")["sent_back"] == 2
+    assert cli(team, "findings-count", "--json", "--until", "2026-11-16T09:30:00-06:00")["sent_back"] == 2
     result = cli(team, "findings-count", "--json", "--zone", "cli", "--until", "2026-11-16T09:30:00-06:00")
     assert result["sent_back"] == 2
     assert result["total"] == 2
