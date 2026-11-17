@@ -47,10 +47,11 @@ def test_landed_members_write_progressive_single_and_batch_records(setup):
     folder, rec = cl.land_batch(team, ["A", "B"], Path("/cfg"))
     assert folder == Path("/integration")
     assert saves[0]["change_id"] == "A" and "batch" not in saves[0]
-    assert saves[0]["changed"] == ["a.py"]
+    assert "changed" not in saves[0]
     assert [m["change_id"] for m in saves[1]["batch"]] == ["A", "B"]
-    assert saves[1]["position"] == "P2" and saves[1]["changed"] == ["a.py", "b.py"]
-    assert rec == saves[-1]
+    assert saves[1]["position"] == "P2" and "changed" not in saves[1]
+    assert rec["changed"] == ["a.py", "b.py"]
+    cl.landing_list.assert_called_once_with(team, folder, "BASE", "P2")
     assert [c.args[1] for c in cl.record_positions.call_args_list] == [{"refs/heads/integration": "P1"}, {"refs/heads/integration": "P2"}]
 
 

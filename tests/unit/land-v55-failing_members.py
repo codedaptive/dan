@@ -23,9 +23,18 @@ def test_owned_failures_go_to_their_members_and_unowned_to_fallback(monkeypatch)
     monkeypatch.setattr(cl, "owning_zone", lambda zones, path, in_scope: {"app/a.py": "app", "lib/b.py": "lib", "ext/x.py": "ext"}[path])
     fallback = Mock(return_value=["B"])
     monkeypatch.setattr(cl, "unowned_failure", fallback, raising=False)
-    assert cl.failing_members(team, folder, rec, ["lib/b.py:2 b", "ext/x.py:3 x", "app/a.py:1 a"]) == {
-        "A": ["app/a.py:1 a"], "B": ["lib/b.py:2 b", "ext/x.py:3 x"]}
-    fallback.assert_called_once_with(team, folder, rec, "ext/x.py")
+    assert cl.failing_members(team, folder, rec, ["lib/b.py:2 b", "ext/x.py:3 x", "app/a.py:1 a"]) == ({
+        "A": ["app/a.py:1 a"], "B": ["lib/b.py:2 b", "ext/x.py:3 x"]}, [])
+    fallback.assert_called_once_with(team, folder, rec, "ext/x.py:3 x")
+
+
+def test_unmatched_failures_are_returned_separately(monkeypatch):
+    team = SimpleNamespace(zones={})
+    rec = {"batch": [{"change_id": "A", "zone": "app"}]}
+    monkeypatch.setattr(cl, "landing_members", lambda rec: rec["batch"])
+    monkeypatch.setattr(cl, "owning_zone", Mock(return_value=None))
+    monkeypatch.setattr(cl, "unowned_failure", Mock(return_value=[]))
+    assert cl.failing_members(team, Path("/integration"), rec, ["outside/test.py:7 failed"]) == ({}, ["outside/test.py:7 failed"])
 
 
 if __name__ == "__main__":

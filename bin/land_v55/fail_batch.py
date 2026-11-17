@@ -7,13 +7,14 @@ def fail_batch(team: Team, change: str | None, rec: dict, folder: Path, failures
     """G7 fail on a batch (SPEC v5.5 §8 step 3). Each failure must start `<path>:<line>`; one that does not: exit 2
     and nothing changes. Otherwise integration goes back on base (reset_batch, which removes LANDING_FILE), each
     failing member (failing_members) goes back to its zone's coordinator with only its own failures, and the rest
-    land again (land_batch: skips and conflicts as at G6). When a failure may hide their result (g7_masked) they wait
-    for G7 again (wait_for_verdict); otherwise they are published at once (_publish_rest)."""
+    land again (land_batch: skips and conflicts as at G6) and go through G8 at once, with no second G7
+    (_publish_rest). A failure no member matched sends nothing more here: unowned_failure has already asked its zone
+    to fix it forward."""
     unparsed = [failure for failure in failures if not host.re.match(r"[^\s:]+:\d+", failure)]
     if unparsed:
         what = f"land-verdict {change}" if change else "land-verdict"
         host.die(f"{what} fail: each --failure starts <path>:<line>, not: {'; '.join(unparsed)}", host.CONFLICT)
-    failing = host.failing_members(team, folder, rec, failures)
+    failing = host.failing_members(team, folder, rec, failures)[0]
     members = host.landing_members(rec)
     position = host.reset_batch(team, rec, folder, cfg)
     for member in members:
@@ -26,14 +27,8 @@ def fail_batch(team: Team, change: str | None, rec: dict, folder: Path, failures
     if not rest:
         return
     folder, landed = host.land_batch(team, [member["change_id"] for member in rest], cfg)
-    if landed is None:
-        return
-    if host.g7_masked(team, folder, landed, failures):
-        host.wait_for_verdict(team, landed.get("change_id"), landed, folder, cfg, "land-verdict")
-        print(f"G7 again for {' '.join(m['change_id'] for m in host.landing_members(landed))}: a failing test's zone "
-              "is reached by them too")
-        return
-    _publish_rest(team, rest, landed, folder, cfg)
+    if landed is not None:
+        _publish_rest(team, rest, landed, folder, cfg)
 
 
 def _publish_rest(team: Team, rest: list[dict], landed: dict, folder: Path, cfg: Path) -> None:

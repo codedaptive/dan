@@ -10,8 +10,10 @@ def land_batch(team: Team, change_ids: list[str], cfg: Path,
     longer its zone's squash out: a host.die) is skipped and waits for the next batch; a conflicted one goes back to
     its zone (refuse_conflicted_landing with go_on) with integration where it was, and its change ID is appended to
     `conflicted` when given. After each landed member integration's position is recorded and LANDING_FILE holds the
-    record so far, so integration is never ahead of base with no record waiting: one landed, today's single record;
-    two or more, the batch record ({"batch": members, "position", "base", "changed", "time"}). Returns the
+    record so far, without its change list, so integration is never ahead of base with no record waiting: one
+    landed, today's single record; two or more, the batch record ({"batch": members, "position", "base", "time"}).
+    After the last member the change list over base..its position is printed once (landing_list, §8 step 2) and
+    added as "changed" to the record returned, which is not saved again here: its caller saves it. Returns the
     integration folder and that record, or (None, None) when nothing landed (and nothing was written)."""
     folder, rec, members, base = None, None, [], None
     for change_id in change_ids:
@@ -22,9 +24,11 @@ def land_batch(team: Team, change_ids: list[str], cfg: Path,
         members.append(member)
         if base is None:
             base = host.recorded_positions(team.dir / host.POSITIONS_FILE)[f"refs/heads/{team.m.get('base', 'main')}"]
-        rec = _record(team, folder, base, members)
+        rec = _record(base, members, host.now())
         host.save_record(team.dir / host.LANDING_FILE, rec)
-    return folder, rec
+    if rec is None:
+        return None, None
+    return folder, _record(base, members, rec["time"], host.landing_list(team, folder, base, members[-1]["position"]))
 
 
 def _land_member(team: Team, change_id: str, cfg: Path, conflicted: list[str] | None) -> tuple[Path, dict] | None:
@@ -53,12 +57,9 @@ def _land_member(team: Team, change_id: str, cfg: Path, conflicted: list[str] | 
                     "changed": changed}
 
 
-def _record(team: Team, folder: Path, base: str, members: list[dict]) -> dict:
-    """The waiting record for the members landed so far, with the change list over base..the last member's position
-    (landing_list, §8 step 2)."""
-    position = members[-1]["position"]
-    changed = host.landing_list(team, folder, base, position)
+def _record(base: str, members: list[dict], time: str, changed: list[str] | None = None) -> dict:
+    """The waiting record for the members landed so far, in today's key order, with "changed" only when given."""
+    listed = {} if changed is None else {"changed": changed}
     if len(members) == 1:
-        return {**{k: v for k, v in members[0].items() if k != "changed"}, "base": base, "changed": changed,
-                "time": host.now()}
-    return {"batch": members, "position": position, "base": base, "changed": changed, "time": host.now()}
+        return {**{k: v for k, v in members[0].items() if k != "changed"}, "base": base, **listed, "time": time}
+    return {"batch": members, "position": members[-1]["position"], "base": base, **listed, "time": time}

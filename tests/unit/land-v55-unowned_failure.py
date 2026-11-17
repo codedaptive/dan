@@ -1,4 +1,4 @@
-"""Conservative attribution of failures without a batch owner."""
+"""Attribution to changed functions on the failure's path."""
 import importlib.machinery
 import importlib.util
 import subprocess
@@ -16,29 +16,72 @@ with patch.dict("os.environ", {"SSH_AUTH_SOCK": "/tmp/test-agent.sock"}), patch.
 
 
 @pytest.fixture
-def setup(monkeypatch):
-    team = SimpleNamespace(zones={"external": ["ext"]})
-    rec = {"base": "BASE", "batch": [{"change_id": "A", "changed": ["a.py"]}, {"change_id": "B", "changed": ["b.py"]}]}
-    monkeypatch.setattr(cl, "landing_members", lambda rec: rec["batch"], raising=False)
-    monkeypatch.setattr(cl, "owning_zone", Mock(return_value="external"))
+def setup(tmp_path, monkeypatch):
+    (tmp_path / ".codegraph").mkdir()
+    monkeypatch.setattr(cl.shutil, "which", lambda name: "/fake/codegraph")
+    rec = {"base": "BASE", "batch": [
+        {"change_id": "A", "commit": "CA", "changed": ["app/a.py"]},
+        {"change_id": "B", "commit": "CB", "changed": ["lib/b.py"]},
+        {"change_id": "C", "commit": "CC", "changed": ["lib/b.py"]}]}
+    ranges = {"tests/test.py": [("test_x", 1, 20)], "app/a.py": [("first", 1, 9), ("run", 10, 30)], "lib/b.py": [("work", 1, 40)]}
+    hunks = {"CA": {"app/a.py": [(25, 26)]}, "CB": {"lib/b.py": [(35, 35)]}, "CC": {"lib/b.py": [(39, 40)]}}
+    monkeypatch.setattr(cl, "landing_members", lambda rec: rec["batch"])
+    monkeypatch.setattr(cl, "function_ranges", Mock(side_effect=lambda team, folder, path: ranges[path]), raising=False)
+    monkeypatch.setattr(cl, "failing_test_callees", Mock(return_value=[]), raising=False)
+    monkeypatch.setattr(cl, "squash_hunks", Mock(side_effect=lambda team, commit: hunks[commit]), raising=False)
+    monkeypatch.setattr(cl, "owning_zone", Mock(return_value=None))
+    monkeypatch.setattr(cl, "zone_coordinator", lambda team, zone: team.c("orchestrator", "orc") if zone == "orc" else f"Coord-{zone}")
     monkeypatch.setattr(cl, "reach", Mock(return_value=[]))
-    return team, rec
+    return SimpleNamespace(zones={}, notify=Mock(), c=lambda role, default: "orc-session"), tmp_path, rec
 
 
-def test_changed_path_identifies_member(setup):
-    team, rec = setup
-    assert cl.unowned_failure(team, Path("/integration"), rec, "a.py") == ["A"]
+def test_frame_function_overlaps_member_hunk(setup):
+    team, folder, rec = setup
+    assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 failed app/a.py:12") == ["A"]
 
 
-def test_reaching_owning_zone_identifies_member(setup):
-    team, rec = setup
-    cl.reach.side_effect = lambda team, folder, files, base: ["external"] if files == ["b.py"] else []
-    assert cl.unowned_failure(team, Path("/integration"), rec, "ext/test.py") == ["B"]
+def test_callee_function_overlaps_member_hunk(setup):
+    team, folder, rec = setup
+    cl.failing_test_callees.return_value = [("lib/b.py", 2)]
+    assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 failed") == ["B", "C"]
 
 
-def test_unexplained_failure_returns_every_member(setup):
-    team, rec = setup
-    assert cl.unowned_failure(team, Path("/integration"), rec, "ext/test.py") == ["A", "B"]
+@pytest.mark.parametrize(("owner", "address", "shown"), [("outside", "Coord-outside", "outside"), (None, "orc-session", "orc")])
+def test_no_hunk_on_path_returns_empty_and_requests_fix_forward(setup, owner, address, shown, capsys):
+    team, folder, rec = setup
+    cl.owning_zone.return_value = owner
+    assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 failed app/a.py:2") == []
+    assert team.notify.call_count == 1
+    recipient, kind, text = team.notify.call_args.args
+    assert (recipient, kind) == (address, "REQUEST")
+    assert "tests/test.py:3" in text and "no" in text and "squash" in text and "path" in text
+    assert "fixed forward" in text and "next squash" in text
+    assert f"no squash in the batch lies on tests/test.py:3's path: back to zone/{shown}" in capsys.readouterr().out
+
+
+def test_multiple_frames_and_callees_return_batch_order(setup):
+    team, folder, rec = setup
+    rec["batch"].append({"change_id": "D", "commit": "CD", "changed": ["other.py"]})
+    original_hunks = cl.squash_hunks.side_effect
+    cl.squash_hunks.side_effect = lambda team, commit: {"other.py": [(1, 1)]} if commit == "CD" else original_hunks(team, commit)
+    cl.failing_test_callees.return_value = [("lib/b.py", 3)]
+    assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 error app/a.py:12 lib/b.py:5") == ["A", "B", "C"]
+
+
+@pytest.mark.parametrize("missing", ["index", "executable", "ranges", "callees"])
+def test_no_codegraph_falls_back_to_frame_files(setup, missing, capsys, monkeypatch):
+    team, folder, rec = setup
+    if missing == "index":
+        (folder / ".codegraph").rmdir()
+    elif missing == "executable":
+        monkeypatch.setattr(cl.shutil, "which", lambda name: None)
+    elif missing == "ranges":
+        cl.function_ranges.return_value = None
+        cl.function_ranges.side_effect = None
+    else:
+        cl.failing_test_callees.return_value = None
+    assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 error app/a.py:2") == ["A"]
+    assert f"no CodeGraph index in {folder}: matched on the failure's stack frames alone" in capsys.readouterr().out
 
 
 if __name__ == "__main__":

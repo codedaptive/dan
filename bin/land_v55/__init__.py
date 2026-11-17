@@ -35,10 +35,11 @@ the slow-tests limit (g7_slow_tests, S-37): fail puts integration back on base, 
 publish tells the zones it reaches and moves every zone with a folder onto it (§9). land-change with no change, or
 --all, lands a batch (§8): every approved squash out in approval order (batch_queue), each landed by land_batch, the
 landed ones waiting for one verdict (wait_for_verdict; a waiting record lists its members, landing_members). A batch
-fail (fail_batch) puts integration back on base (reset_batch), sends each failing member (failing_members; a failure
-in a zone with no squash in the batch goes where unowned_failure says, held for Bob as V55-BATCH-1) back to its zone,
-and lands the rest again, for G7 again when a failure may hide their result (g7_masked), else published at once; a
-batch pass moves base once and publishes each member (publish_batch). One landing or batch waits at a time, and both
+fail (fail_batch) puts integration back on base (reset_batch), sends each failing member (failing_members) back to its
+zone, and lands the rest again and publishes them at once, with no second G7. A failure in a zone with no squash in
+the batch goes to the members whose changed lines lie on the failing test's path (unowned_failure, the one place of
+Bob's V55-BATCH-1 rule, over function_ranges, failing_test_callees and squash_hunks), or, when none does, is fixed forward in
+the zone that owns the failing test; a batch pass moves base once and publishes each member (publish_batch). One landing or batch waits at a time, and both
 commands hold the queue's lock. A zone's squash out is the library's squash_out, asked in the zone's folder;
 land-change also holds the zone's ZIT lock while it lands.
 
@@ -91,7 +92,8 @@ FILES = (
     "g7_commands", "g7_slow_tests",
     "landing_members", "batch_queue", "land_batch", "wait_for_verdict",
     "cmd_land_verdict",
-    "reset_batch", "fail_batch", "failing_members", "unowned_failure", "g7_masked", "publish_batch",
+    "reset_batch", "fail_batch", "failing_members", "unowned_failure", "function_ranges", "failing_test_callees",
+    "squash_hunks", "publish_batch",
     "reset_landing", "fail_landing", "publish_landing", "move_zones_onto", "report_moved_zone", "retry_zone_moves",
     "v55_zones", "zone_coordinator", "v54_orc_refusal",
     # review after publish (§9 step 6)
