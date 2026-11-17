@@ -50,22 +50,70 @@ SELECTOR = "a lane"
 
 
 @pytest.fixture(scope="module")
-def shared_run(tmp_path_factory):
-    tmp_path = tmp_path_factory.mktemp("shared-selector")
-    (tmp_path / "usercustomize.py").write_text('''import os
+def shared_run_dir(tmp_path_factory):
+    return tmp_path_factory.mktemp("shared-selector")
+
+
+@pytest.fixture(scope="module")
+def shared_run(shared_run_dir):
+    # Selector ZITs must stay in cli: zone-guard imports the zone owns reader.
+    (shared_run_dir / "usercustomize.py").write_text('''import importlib.machinery
+import os
 import sys
 with open(os.environ["CASE_PY_LOG"], "a") as log:
     log.write(repr(sys.orig_argv) + "\\n")
+
+class OwnsOriginFinder:
+    def find_spec(self, fullname, path, target=None):
+        if fullname != "lane_own_owns":
+            return None
+        try:
+            spec = importlib.machinery.PathFinder.find_spec(fullname, path)
+            origin = spec.origin if spec and spec.origin else "<unresolved>"
+        except Exception:
+            origin = "<unresolved>"
+        try:
+            fd = os.open(os.environ["CASE_OWNS_LOG"], os.O_WRONLY | os.O_APPEND)
+            with os.fdopen(fd, "a") as log:
+                log.write(origin + "\\n")
+        except Exception:
+            try:
+                os.unlink(os.environ["CASE_OWNS_LOG"])
+            except Exception:
+                pass
+        return None
+
+sys.meta_path.insert(0, OwnsOriginFinder())
 ''')
-    log_path = tmp_path / "python-starts.log"
-    pythonpath = str(tmp_path)
+    # cli's stand-in for zone's owns reader keeps these ZITs inside cli (rule 11).
+    # zone-guard appends its share/ after PYTHONPATH, so this first entry wins. No team.json on this
+    # path names a lane's owns, so the reader's answer here is its fallback: CODETEAM_OWNS, empties dropped.
+    (shared_run_dir / "lane_own_owns.py").write_text('''def lane_own_owns(team_json, lane, fallback):
+    return tuple(entry for entry in fallback if entry)
+''')
+    log_path = shared_run_dir / "python-starts.log"
+    (shared_run_dir / "owns-origins.log").touch()
+    pythonpath = str(shared_run_dir)
     if os.environ.get("PYTHONPATH"):
         pythonpath += os.pathsep + os.environ["PYTHONPATH"]
     result = _run_with_selector(
-        SELECTOR, {"PYTHONPATH": pythonpath, "CASE_PY_LOG": str(log_path)}
+        SELECTOR, {
+            "PYTHONPATH": pythonpath,
+            "CASE_PY_LOG": str(log_path),
+            "CASE_OWNS_LOG": str(shared_run_dir / "owns-origins.log"),
+        }
     )
     starts = [ast.literal_eval(line) for line in log_path.read_text().splitlines()]
     return result, starts
+
+
+# The guard's imports must resolve to cli's fake, not zone's owns reader.
+def test_real_run_sh_shared_run_loads_no_real_owns_reader(shared_run, shared_run_dir):
+    origins = (shared_run_dir / "owns-origins.log").read_text().splitlines()
+    assert origins, "zone-guard never loaded lane_own_owns"
+    expected = (shared_run_dir / "lane_own_owns.py").resolve()
+    offending = [origin for origin in origins if Path(origin).resolve() != expected]
+    assert not offending, f"lane_own_owns loaded from unexpected origins: {offending}"
 
 
 def test_real_run_sh_shared_run_only_named_cases_are_reported(shared_run):
