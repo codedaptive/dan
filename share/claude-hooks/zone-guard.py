@@ -79,7 +79,7 @@ import sys
 import time
 from pathlib import Path
 
-# share/ holds lane_walls and lane_own_owns, which this guard shares with codeteam push-up.
+# share/ holds lane_walls, the ownership rule this guard shares with codeteam push-up, and lane_own_owns.
 # Appended, so this folder (sys.path[0]) still wins for its own siblings.
 _SHARE = str(Path(__file__).resolve().parent.parent)
 if _SHARE not in sys.path:
