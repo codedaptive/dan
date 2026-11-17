@@ -90,6 +90,39 @@ def test_shell_selector_with_no_matches_exits_before_cases(shell_case):
     assert not log.exists() or log.read_text() == ""
 
 
+def test_shell_selector_with_no_matches_runs_no_setup(tmp_path):
+    script = tmp_path / "cases.sh"
+    marker = tmp_path / "setup-mark"
+    script.write_text('''#!/bin/bash
+source "$1/cases_start.sh"
+source "$1/case_picked.sh"
+cases_start "$0"
+touch "$SETUP_MARK"
+PASS=0; FAIL=0
+check() {
+    case_picked "$1" || return 0
+    if eval "$2"; then PASS=$((PASS+1)); else FAIL=$((FAIL+1)); fi
+}
+step() {
+    if eval "$2"; then case_picked "$1" && PASS=$((PASS+1)); else case_picked "$1" && FAIL=$((FAIL+1)); fi
+    return 0
+}
+step "prepare" 'true'
+check "verify" 'true'
+echo "== $PASS passed, $FAIL failed"
+''')
+    result = subprocess.run(
+        ["bash", str(script), str(RUNTIME)],
+        env=child_env("absent", SETUP_MARK=str(marker)), capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert not marker.exists()
+    assert result.stdout.splitlines() == [
+        "run.sh: CODETEAM_RIT_SELECTOR=absent picks no case; nothing ran",
+        "== 0 passed, 0 failed",
+    ]
+
+
 def test_shell_selector_continues_when_helper_import_fails(shell_case, tmp_path):
     script, log = shell_case
     helpers = tmp_path / "helpers"
