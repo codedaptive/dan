@@ -196,7 +196,7 @@ def test_notices_name_only_the_three_slowest_steps():
 
 
 def run_recheck(team, outcome):
-    row = {"wo": "w1", "M": "abcdefghijk", "overlapping": [], "zones": ["cli"]}
+    row = {"time": "then", "wo": "w1", "M": "abcdefghijk", "overlapping": [], "zones": ["cli"]}
     results = [{"name": "tests cli (bin)", "outcome": outcome, "seconds": 800.0, "queued": 200},
                {"name": "unit tests (tests/unit)", "outcome": "PASS", "seconds": 360.0}]
     with contextlib.ExitStack() as stack:
@@ -206,7 +206,7 @@ def run_recheck(team, outcome):
         stack.enter_context(patch.object(cl, "step_results", side_effect=stamped([[], results])))
         apply = stack.enter_context(patch.object(cl, "apply_recheck_findings"))
         complete = stack.enter_context(patch.object(cl, "complete_recheck"))
-        result = cl.recheck_one(team, row)
+        result = cl.recheck_one(team, [row])
     return row, result, apply, complete
 
 
@@ -217,7 +217,11 @@ def check_recheck(outcome):
                     {"name": "unit tests (tests/unit)", "result": "pass", "seconds": 360.0, "group": "integration"}]
         assert result["tests"] == expected and result["slow_tests"] == flag()
         assert json.loads((team.dir / "integration-results.jsonl").read_text()) == result
-        apply.assert_called_once_with(team, row, {}, expected, "NOW")
+        apply.assert_called_once()
+        assert apply.call_args.args[0] is team
+        assert apply.call_args.args[1]["M"] == row["M"]
+        assert callable(apply.call_args.args[2])
+        assert apply.call_args.args[3:] == (expected, "NOW")
         complete.assert_called_once_with(team, row, "NOW")
         assert team.notify.call_args_list == [call("Coord-cli", "REQUEST", request(stage=5)),
             call("Orchestrator", "NOTE", note("w1 recheck at M abcdefghij", "Stage 5", "follow-up slow#1 opened for zone cli"))]

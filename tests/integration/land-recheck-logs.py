@@ -56,7 +56,7 @@ def test_a_failing_recheck_keeps_its_log_and_names_the_tests_on_the_finding():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
         M = "730921fee0dabeda0e48ff2c150a7f4a31d5521c"
-        row = {"M": M, "wo": "work", "overlapping": ["other"], "zones": ["Mootx01-App"]}
+        row = {"time": "then", "M": M, "wo": "work", "overlapping": ["other"], "zones": ["Mootx01-App"]}
         (team.dir / "wo" / "work.landed.json").write_text(json.dumps({"wo": "work", "zone": "Mootx01-App"}))
         (team.dir / "recheck.jsonl").write_text(json.dumps(row) + "\n")
         name = "tests Mootx01-App (apps/Mootx01-App)"
@@ -72,7 +72,7 @@ def test_a_failing_recheck_keeps_its_log_and_names_the_tests_on_the_finding():
                 patch.object(cl, "recheck_steps", return_value=([("type check", "c")], [(name, "t"), ("tests B (b)", "t")])), \
                 patch.object(cl, "step_results", side_effect=steps), \
                 patch.object(cl, "after_landing"), patch.object(cl, "now", return_value="now"):
-            cl.recheck_one(team, row)
+            cl.recheck_one(team, [row])
         assert all(kw.get("keep_text") for kw in calls), calls
         log = team.dir / "recheck-logs" / "730921fee0-tests-Mootx01-App-apps-Mootx01-App.log"
         assert log.read_text() == XCODEBUILD

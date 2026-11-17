@@ -1,0 +1,20 @@
+"""The lock on the landing tool's one itest tree (rule 13, Bob 2026-11-17; D553, creator #4628).
+
+Rule 13 batches integration runs into one land/itest checkout. Whoever checks that tree out and runs steps in it
+(the Stage 5 recheck runner, `recheck_at`) holds this lock for that whole span, so no other holder moves the tree
+under its running tests.
+"""
+
+import fcntl
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+
+@contextmanager
+def itest_lock(folder: Path) -> Iterator[None]:
+    """Hold an exclusive flock on folder/"itest.lock" (created when missing) for the block; closing the file at the
+    block's end releases it."""
+    with (Path(folder) / "itest.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield

@@ -88,17 +88,18 @@ def test_integration_result_copies_group_only_when_present():
 
 def test_recheck_one_records_compile_then_integration_groups():
     team = SimpleNamespace(dir=Path("fake"))
-    row = {"M": "M", "wo": "w", "overlapping": [], "zones": ["A"]}
+    row = {"time": "then", "M": "M", "wo": "w", "overlapping": [], "zones": ["A"]}
     batches = [[{"name": "compile", "outcome": "PASS", "seconds": 1}],
                [{"name": "tests A", "outcome": "PASS", "seconds": 2}]]
-    with patch.object(cl, "itest_checkout", return_value="tree"), \
+    with patch.object(cl, "itest_lock", return_value=contextlib.nullcontext(), create=True), \
+            patch.object(cl, "itest_checkout", return_value="tree"), \
             patch.object(cl, "recheck_steps", return_value=([("compile", "c")], [("tests A", "t")])), \
             patch.object(cl, "team_env", return_value={}), patch.object(cl, "step_results", side_effect=stamped(batches)), \
             patch.object(cl, "keep_recheck_logs"), patch.object(cl, "now", return_value="now"), \
             patch.object(cl, "report_slow_tests"), patch.object(cl, "landed_rec", return_value={}), \
             patch.object(cl, "apply_recheck_findings"), patch.object(cl, "complete_recheck"), \
             patch.object(Path, "open", mock_open()):
-        result = cl.recheck_one(team, row)
+        result = cl.recheck_one(team, [row])
     assert result["tests"] == [{"name": "compile", "result": "pass", "seconds": 1, "group": "compile"},
                                {"name": "tests A", "result": "pass", "seconds": 2, "group": "integration"}]
 

@@ -228,17 +228,18 @@ def run_stage2(team, records, check=(["cli"], ["cli"])):
 
 
 def run_recheck(team, outcome):
-    row = {"wo": "w1", "M": "abcdefghijk", "overlapping": [], "zones": ["cli"]}
+    row = {"time": "then", "wo": "w1", "M": "abcdefghijk", "overlapping": [], "zones": ["cli"]}
     results = [{"name": "tests cli (bin)", "outcome": outcome, "seconds": 800.0, "queued": 200},
                {"name": "unit tests (tests/unit)", "outcome": "PASS", "seconds": 360.0}]
     with contextlib.ExitStack() as stack:
+        stack.enter_context(patch.object(cl, "itest_lock", return_value=contextlib.nullcontext(), create=True))
         for name, value in {"itest_checkout": "tree", "recheck_steps": ([], ["test"]), "team_env": {},
                             "keep_recheck_logs": None, "landed_rec": {}, "now": "NOW"}.items():
             stack.enter_context(patch.object(cl, name, return_value=value))
         stack.enter_context(patch.object(cl, "step_results", side_effect=[[], results]))
         apply = stack.enter_context(patch.object(cl, "apply_recheck_findings"))
         complete = stack.enter_context(patch.object(cl, "complete_recheck"))
-        result = cl.recheck_one(team, row)
+        result = cl.recheck_one(team, [row])
     return row, result, apply, complete
 
 

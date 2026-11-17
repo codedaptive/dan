@@ -82,6 +82,16 @@ from codeteam_unscoped_reach import unscoped_reach
 from codeteam_kinds_switch import kinds_by_name
 from codeteam_unit_record_refusal import unit_record_refusal
 from codeteam_loose_owned_tests import loose_owned_tests
+from codeteam_recheck_batch import recheck_batch
+from codeteam_batch_row import batch_row
+from codeteam_batch_owner import batch_owner
+from codeteam_itest_lock import itest_lock
+from codeteam_open_test_findings import open_test_findings
+from codeteam_add_recheck_commit import add_recheck_commit
+from codeteam_step_zone import step_zone
+from codeteam_recheck_owner import recheck_owner
+from codeteam_recheck_slow_source import recheck_slow_source
+from codeteam_recheck_at import recheck_at
 
 # Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
 # codeteam's own bin comes first so cargo, swift and xcodebuild in the gate's jobs go through the slot wrappers
@@ -4361,9 +4371,9 @@ def itest_checkout(team: Team, M: str) -> Path:
 
 
 def recheck_steps(team: Team, tree: Path, zones: Iterable[str], files: Iterable[str] = ()) -> tuple[list, list]:
-    # Repo gates compare to the moving integration branch, not this recheck's fixed M. files: what the landing changed
-    # (the row's, written at Stage 4); the integration steps follow them as Stage 2's do (share's zone_steps, called
-    # with the same arguments).
+    # Repo gates compare to the moving integration branch, not this recheck's fixed M. files: what the landings changed
+    # (the row's, written at Stage 4, or a batch's union of its rows'); the integration steps follow them as Stage 2's
+    # do (share's zone_steps, called with the same arguments).
     zones = list(zones)
     return ([step for step in compile_steps(team, tree, zones) if step[0] != "repo gates"],
             zone_steps(team, tree, zones, files, in_scope=in_scope, zone_tests=zone_tests,
@@ -4374,8 +4384,10 @@ def recheck_steps(team: Team, tree: Path, zones: Iterable[str], files: Iterable[
 
 def integration_result(row: dict, results: list[dict], when: str) -> dict:
     """One recheck's record; a step that did not pass keeps its last lines, its log and its failing tests. A step
-    keeps its batch, "compile" or "integration", as "group" when the result has one (D486)."""
+    keeps its batch, "compile" or "integration", as "group" when the result has one (D486). A batched recheck's row
+    carries "batch", its rows' work orders, and the record keeps it (D553)."""
     return {"time": when, "M": row["M"], "wo": row["wo"], "overlapping": row["overlapping"], "zones": row["zones"],
+            **({"batch": row["batch"]} if "batch" in row else {}),
             "tests": [{"name": result["name"], "result": result["outcome"].lower(),
                        "seconds": round(result["seconds"], 1)} | queue_fields(result)
                       | ({"group": result["group"]} if "group" in result else {})
@@ -4456,21 +4468,20 @@ def open_recheck_finding(team: Team, row: dict, rec: dict, test: dict, when: str
                 f"codeteam-land {team.manifest} land <wo> --fixes {fid}." + landing_fix_note(team, row["M"]))
 
 
-def apply_recheck_findings(team: Team, row: dict, rec: dict, tests: list[dict], when: str) -> None:
+def apply_recheck_findings(team: Team, row: dict, owner: Callable[[dict], tuple[dict, dict]], tests: list[dict],
+                           when: str) -> None:
+    """Open, add to and close test findings from one recheck's tests at row["M"]. owner(test) gives the row and the
+    landed record a new finding for that failing test is opened against (recheck_owner)."""
     # The lookup and creation share the findings lock so another writer cannot allocate the same id.
     with FindingsLock(team):
-        changes = recheck_findings(tests, [fix for fix in all_findings(team)
-                                          if fix["state"] == "open" and "test" in fix and fix.get("by") != "validation"])
+        changes = recheck_findings(tests, open_test_findings(all_findings(team)))
         for name in changes["open"]:
-            open_recheck_finding(team, row,
-                                 {"wo": "v54-move", "feature": "v54-move", "zone": validation_zone(team, name)}
-                                 if row.get("move") else rec,
-                                 next(test for test in tests if test["name"] == name), when)
+            test = next(test for test in tests if test["name"] == name)
+            open_recheck_finding(team, *owner(test), test, when)
         for fid in changes["add"]:
-            if row["M"] not in find_finding(team, fid)["Ms"]:
-                feature = fid.rsplit("#", 1)[0]
-                items = load_findings(team, feature)
-                next(item for item in items if item["id"] == fid)["Ms"].append(row["M"])
+            feature = fid.rsplit("#", 1)[0]
+            items = load_findings(team, feature)
+            if add_recheck_commit(items, fid, row["M"]):
                 save_findings(team, feature, items)
     # update_finding takes its own lock; do not nest it under FindingsLock.
     # Keep the closing M so Stage 7 can check whether a candidate includes the passing recheck.
@@ -4492,7 +4503,8 @@ def complete_recheck(team: Team, row: dict, when: str) -> None:
 
 
 def recheck_checkout_notice(team: Team, row: dict, result: dict) -> bool:
-    """Record a recheck's first failed checkout on its row and tell the orchestrator; False when it was told already."""
+    """Record a recheck's first failed checkout on the row it is given (the batch's newest) and tell the orchestrator,
+    naming every work order of the result's "set"; False when it was told already."""
     with Lock(team):
         rows = read_recheck(team)
         if row not in rows:
@@ -4507,7 +4519,7 @@ def recheck_checkout_notice(team: Team, row: dict, result: dict) -> bool:
         temporary.replace(path)
     team.notify(team.c("orchestrator", "orc"), "NOTE",
                 f"Recheck checkout failed at M {row['M'][:10]} for work orders "
-                f"{', '.join(row.get('set') or [row['wo']])}: {' '.join(result['error'].splitlines())}; "
+                f"{', '.join(result['set'])}: {' '.join(result['error'].splitlines())}; "
                 "the recheck stays pending and is tried again each poll until the checkout works (git's error above "
                 "names the cause); Stage 6 waits for it.")
     return True
@@ -4529,62 +4541,72 @@ def recheck_result(team: Team, tree: Path, row: dict) -> dict:
     return result
 
 
-def recheck_one(team: Team, row: dict) -> dict:
-    """Recheck the set at its landing commit, running integration tests only after compilation passes.
+def recheck_one(team: Team, rows: list[dict]) -> dict:
+    """Recheck a batch of pending rows once, at the newest row's landing commit, running integration tests only after
+    compilation passes. A pending move row comes alone and is rechecked as its own row; any other batch is rechecked
+    as one row with the unions of its rows' zones, files, overlapping work orders and sets (batch_row, D553).
 
-    A recheck whose checkout fails stays pending and is tried again; its first failure is recorded and told once
-    (codeteam-jj #4022, D371: a recheck that ran nothing is not done). Move rechecks also stay pending on findings
-    errors, so Stage 6 cannot bypass the move's outcome; ordinary rechecks complete on those.
-    Test steps that ran over the limit in total (waits excluded) are flagged on the result and reported
-    as a follow-up, pass or fail; the recheck goes on as before (R-26).
+    A recheck whose checkout fails leaves every row pending and is tried again; its first failure is recorded on the
+    newest row and told once (codeteam-jj #4022, D371: a recheck that ran nothing is not done). Move rechecks also
+    stay pending on findings errors, so Stage 6 cannot bypass the move's outcome; ordinary rechecks complete on those.
+    Test steps that ran over the limit in total (waits excluded) are flagged on the result and reported once as a
+    follow-up, pass or fail; the recheck goes on (R-26). Every row completes with the result's time.
     """
-    try:
-        tree = itest_checkout(team, row["M"])
-    except CheckoutFailed as ex:
-        result = integration_result(row, [], now()) | {"checkout": "failed", "error": ex.error,
-                                                       "set": row.get("set") or [row["wo"]]}
-        if recheck_checkout_notice(team, row, result):
+    row = rows[0] if rows[0].get("move") else batch_row(rows)
+    result = recheck_at(itest_lock(team.dir), lambda: itest_checkout(team, row["M"]),
+                        lambda tree: recheck_result(team, tree, row), CheckoutFailed,
+                        lambda ex: integration_result(row, [], now()) | {"checkout": "failed", "error": ex.error,
+                                                                         "set": row.get("set") or [row["wo"]]})
+    if result.get("checkout") == "failed":
+        if recheck_checkout_notice(team, rows[-1], result):
             with (team.dir / "integration-results.jsonl").open("a") as file:
                 file.write(json.dumps(result) + "\n")
         return result
-    result = recheck_result(team, tree, row)
     with (team.dir / "integration-results.jsonl").open("a") as file:
         file.write(json.dumps(result) + "\n")
-    landed = landed_rec(team, row["wo"])
-    # The follow-up's zone needs the work order's own zone and the files the landing changed (D548).
-    report_slow_tests(team, result.get("slow_tests"), f"{row['wo']} recheck at M {row['M'][:10]}", "Stage 5",
-                      {"wo": row["wo"], "zone": (landed or {}).get("zone"), "stage": 5, "commit": row["M"]},
-                      row.get("files", []))
+    # The follow-up's zone needs the newest work order's own zone and the files the landings changed (D548).
+    head, source = recheck_slow_source(row, lambda wo: landed_rec(team, wo))
+    report_slow_tests(team, result.get("slow_tests"), head, "Stage 5", source, row.get("files", []))
+    owner = recheck_owner(rows, row, lambda name: step_zone(name, is_test_step, lambda n: step_owner(team, n)),
+                          lambda wo: landed_rec(team, wo), lambda name: validation_zone(team, name))
     try:
-        apply_recheck_findings(team, row, landed, result["tests"], result["time"])
+        apply_recheck_findings(team, row, owner, result["tests"], result["time"])
     except Exception as ex:
-        team.log({"time": now(), "wos": [row["wo"]], "recheck_findings_error": f"{type(ex).__name__}: {ex}"})
+        team.log({"time": now(), "wos": row.get("batch") or [row["wo"]],
+                  "recheck_findings_error": f"{type(ex).__name__}: {ex}"})
         if row.get("move"):
             return result
-    complete_recheck(team, row, result["time"])
+    for each in rows:
+        complete_recheck(team, each, result["time"])
     return result
 
 
-def run_recheck_tick(team: Team, rec: dict) -> tuple | None:
+def run_recheck_tick(team: Team, rows: list[dict]) -> tuple | None:
+    name = f"{', '.join(row['wo'] for row in rows)} at M {rows[-1]['M'][:10]}"
     try:
-        with stage_admit("Stage 5", f"recheck of {rec['wo']} at M {rec['M'][:10]}"):
+        with stage_admit("Stage 5", f"recheck of {name}"):
             started = time.time()
-            result = recheck_one(team, rec)
+            result = recheck_one(team, rows)
     except RestartPending:
         return None
     if result.get("checkout") == "failed":
         return None                     # pending: the runner sleeps a poll before it tries again (D371)
-    if rec.get("move") and any(row.get("move") and "done" not in row for row in read_recheck(team)):
+    if rows[0].get("move") and any(row.get("move") and "done" not in row for row in read_recheck(team)):
         return None
-    return started, lambda: f"Stage 5 recheck of {rec['wo']} at M {rec['M'][:10]}"
+    return started, lambda: f"Stage 5 recheck of {name}"
 
 
-def recheck_ready(team: Team) -> dict | None:
+def recheck_ready(team: Team) -> list[dict] | None:
+    """The rows the next recheck runs (recheck_batch: a pending move row alone, else every pending row at or behind
+    the newest pending landing commit on git's history), or None when nothing is pending or the runner must wait."""
     if halted(team) or runner_unmoved(team, "recheck-run"):
         return None
     rows = read_recheck(team)
-    index = pending_recheck(rows)
-    return rows[index] if index is not None else None
+    if pending_recheck(rows) is None:
+        return None
+    batch = recheck_batch(rows, lambda newest, M: git(team.repo, "merge-base", "--is-ancestor", M, newest,
+                                                      check=False).returncode == 0)
+    return [rows[i] for i in batch] or None
 
 
 def cmd_recheck_run(team: Team, a) -> None:
@@ -4598,11 +4620,11 @@ def cmd_recheck_run(team: Team, a) -> None:
             if runner_restart(team, "recheck-run"):
                 return
             job = None
-            rec = recheck_ready(team)
-            if rec is not None:
+            rows = recheck_ready(team)
+            if rows is not None:
                 if runner_restart(team, "recheck-run"):
                     return
-                job = run_recheck_tick(team, rec)
+                job = run_recheck_tick(team, rows)
             if runner_restart(team, "recheck-run", job):
                 return
             if a.once:
@@ -5853,7 +5875,12 @@ def restart_targets(files: Iterable[str]) -> dict[str, bool]:
                                        "share/codeteam_zone_steps.py", "share/codeteam_rit_steps.py",
                                        "share/codeteam_kinds_switch.py", "share/codeteam_unit_record_refusal.py",
                                        "share/codeteam_slow_repeat.py", "share/codeteam_loose_owned_tests.py",
-                                       "share/codeteam_host_reservation.py"}),
+                                       "share/codeteam_host_reservation.py", "share/codeteam_recheck_batch.py",
+                                       "share/codeteam_batch_row.py", "share/codeteam_batch_owner.py",
+                                       "share/codeteam_itest_lock.py", "share/codeteam_open_test_findings.py",
+                                       "share/codeteam_add_recheck_commit.py", "share/codeteam_step_zone.py",
+                                       "share/codeteam_recheck_owner.py", "share/codeteam_recheck_slow_source.py",
+                                       "share/codeteam_recheck_at.py"}),
             "buildq": bool(files & {"bin/codeteam-buildq", "share/codeteam_hang.py"})}
 
 

@@ -7,7 +7,7 @@ import json
 import os
 import tempfile
 import unittest
-from contextlib import ExitStack, redirect_stderr, redirect_stdout
+from contextlib import ExitStack, nullcontext, redirect_stderr, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import ANY, MagicMock, Mock, call, mock_open, patch
@@ -270,17 +270,18 @@ class Sets(unittest.TestCase):
 
     def test_recheck_one_after_landing_receives_all_members_once(self):
         obj = team()
-        row = {"M": "m2", "wo": "one", "set": ["one", "two"], "overlapping": [], "zones": ["A"]}
+        row = {"time": "then", "M": "m2", "wo": "one", "set": ["one", "two"], "overlapping": [], "zones": ["A"]}
         records = {"one": {"wo": "one", "zone": "A", "fixes": ["f1"]},
                    "two": {"wo": "two", "zone": "B", "fixes": ["f2"]}}
-        with patch.object(cl, "itest_checkout", return_value=Path("tree")), \
+        with patch.object(cl, "itest_lock", return_value=nullcontext(), create=True), \
+                patch.object(cl, "itest_checkout", return_value=Path("tree")), \
                 patch.object(cl, "recheck_steps", return_value=([], [])), \
                 patch.object(cl, "team_env", return_value={}), patch.object(cl, "step_results", return_value=[]), \
                 patch.object(cl, "landed_rec", side_effect=lambda t, w: records[w]), \
                 patch.object(cl, "apply_recheck_findings"), patch.object(cl, "Lock"), \
                 patch.object(cl, "read_recheck", return_value=[row]), patch.object(cl, "_mark_recheck_done_unlocked"), \
                 patch.object(cl, "after_landing") as after:
-            cl.recheck_one(obj, row)
+            cl.recheck_one(obj, [row])
         after.assert_called_once_with(obj, [{"wo": "one", "zone": "A"}, {"wo": "two", "zone": "B"}])
 
 
