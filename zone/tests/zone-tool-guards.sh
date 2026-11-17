@@ -2,13 +2,15 @@
 # zone-tool's test guards (Bob, 2026-11-06): the type-check first, no whole rerun straight after a FAIL, and a
 # budget of whole runs per request worktree. Exercises guard_run directly: nothing is queued.
 set -u
-HERE=$(cd "$(dirname "$0")/.." && pwd)
+HERE=$(cd "$(dirname "$0")/../.." && pwd)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 export GIT_CEILING_DIRECTORIES="$W"
 R="$W/team-x/workcrews/a/requests/agent-1"; mkdir -p "$R/pk/A"
 cd "$R" && git init -q && echo a > pk/A/a.rs && printf 'check:\n\t@test ! -f BROKEN || { echo "error[E0425]: cannot find value"; exit 1; }\n' > Makefile
 git add -A && git -c user.email=t@t -c user.name=t commit -qm init
-unset ZONE_CHECK_CMD ZONE_CHECK ZONE_WHOLE_BUDGET CODETEAM_BUILDQ_TICKET
+# CODETEAM_LANDING=1 or a buildq ticket makes guard_run stand aside, and ZONE_CHECK=0 turns its check off: a run
+# from inside a landing or a queued job must not pass them on to the guards under test.
+unset ZONE_CHECK_CMD ZONE_CHECK ZONE_WHOLE_BUDGET CODETEAM_BUILDQ_TICKET CODETEAM_LANDING
 /opt/homebrew/bin/python3 - "$HERE/bin/zone-tool" "$R" <<'PY'
 import importlib.machinery, importlib.util, json, sys, os
 from pathlib import Path

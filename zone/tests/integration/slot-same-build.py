@@ -2,7 +2,7 @@
 """codeteam-slot waits for the same build already running in the same tree instead of starting it twice (2026-11-08)."""
 import importlib.machinery, importlib.util, json, os, subprocess, sys, tempfile
 from pathlib import Path
-ld = importlib.machinery.SourceFileLoader("slot", str(Path(__file__).resolve().parents[1] / "bin" / "codeteam-slot"))
+ld = importlib.machinery.SourceFileLoader("slot", str(Path(__file__).resolve().parents[3] / "bin" / "codeteam-slot"))
 sp = importlib.util.spec_from_loader("slot", ld); slot = importlib.util.module_from_spec(sp); ld.exec_module(slot)
 q = Path(tempfile.mkdtemp(prefix="slot-same-")); fails = 0
 def t(label, cond):

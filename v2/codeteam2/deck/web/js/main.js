@@ -76,9 +76,9 @@ async function poll() {
   setTimeout(poll, interval);
 }
 
-const KEYS = new Set(["ArrowUp", "ArrowDown", "j", "k", "Enter", "a", "T", "t", "d"]);
-// The keys that move the cursor, change the list or (Enter) change the focus panel's height.
-const REVEAL = new Set(["ArrowUp", "ArrowDown", "j", "k", "Enter", "t"]);
+const KEYS = new Set(["ArrowUp", "ArrowDown", "j", "k", "Enter", "a", "t", "f", "d"]);
+// The keys that move the cursor, change the list (f, the team filter) or (Enter) change the focus panel's height.
+const REVEAL = new Set(["ArrowUp", "ArrowDown", "j", "k", "Enter", "f"]);
 
 document.addEventListener("keydown", (event) => {
   if (!snap || !KEYS.has(event.key) || event.metaKey || event.ctrlKey || event.altKey) return;

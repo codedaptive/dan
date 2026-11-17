@@ -2,14 +2,13 @@
 
 The public surface other zones may use.
 
-## share/claude-hooks/lane_walls.py: what a lane may edit
+## share/lane_walls.py: what a lane may edit
 
 The one rule for "what may this lane edit". `share/claude-hooks/zone-guard.py` uses it for every edit by a zoned or walled
 lane (an unwalled `.` lane is checked only for orchestrator-owned paths, see the guard paragraph below).
 `codeteam push-up` uses it too (`walls_refusals` in bin/codeteam, ruling R-3), listing each refused path with its
 owner, so the hook and the push give one answer. Import it by path: put
-`<CODETEAM_HOME>/share/claude-hooks` on `sys.path` and `import lane_walls` (the folder name has a hyphen, so it is
-not a package). Pure stdlib, Python 3.11. Importing it reads no environment and no file.
+`<CODETEAM_HOME>/share` on `sys.path` and `import lane_walls`. Pure stdlib, Python 3.11. Importing it reads no environment and no file.
 
 - `Walls(lane, zone, owns, lanes, zone_docs, orchestrator_owns=())`: a frozen dataclass of one lane's facts. `lanes` is team.json's
   `"lanes"` as is (an entry may lack `owns` or `path`; one that is not a dict is skipped); `zone_docs` is

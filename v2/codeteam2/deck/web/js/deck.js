@@ -20,8 +20,8 @@ import { rowsOf } from "./rowsOf.js";
 import { teamBox } from "./teamBox.js";
 import { visible } from "./visible.js";
 
-const KEYS = [["↑↓ j k", "move"], ["⏎", "expand"], ["click", "select"], ["a", "all agents"], ["T", "team agents"],
-  ["t", "team"], ["d", "disk now"]];
+const KEYS = [["↑↓ j k", "move"], ["⏎", "expand"], ["click", "select"], ["a", "all agents"], ["t", "team agents"],
+  ["f", "team filter"], ["d", "disk now"]];
 
 // The middle's two columns, each box at the foot of the shorter one (place), counted in rows (rowsOf). CSS columns
 // would fill in order and push the last boxes into a hidden column.

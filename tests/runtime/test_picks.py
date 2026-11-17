@@ -2,14 +2,19 @@
 import importlib.util
 from pathlib import Path
 import string
+import subprocess
+import sys
 
 import pytest
 
 
+RUNTIME = Path(__file__).resolve().parent
+
+
 @pytest.fixture
 def picks():
-    path = Path(__file__).resolve().parent / "name_picks.py"
-    spec = importlib.util.spec_from_file_location("name_picks_under_test", path)
+    path = RUNTIME / "picks.py"
+    spec = importlib.util.spec_from_file_location("picks_under_test", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module.picks
@@ -47,3 +52,16 @@ def test_non_word_prefixes_start_a_match(picks):
                          ids=["underscore", "dot", "plus", "brackets", "parens", "backslash", "glob"])
 def test_selector_matches_itself_literally(picks, selector):
     assert picks(selector, selector) is True
+
+
+@pytest.mark.parametrize("name,expected", [("walls: rit_x", 0), ("test_rit_x", 1)], ids=["picked", "not-picked"])
+def test_selector_cli_reads_stdin(name, expected):
+    result = subprocess.run(
+        [sys.executable, str(RUNTIME / "picks.py"), "rit_"],
+        input=name, capture_output=True, text=True,
+    )
+    assert result.returncode == expected, result.stderr
+
+
+def test_current_shell_suite_has_no_selected_case(picks):
+    assert picks("rit_", (RUNTIME.parent / "run.sh").read_text()) is False
