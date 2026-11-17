@@ -157,7 +157,7 @@ Every build output folder (`.build`, `target`, `cargo-target`, `DerivedData`, `n
 | G8 | Publish, once per batch | landing script | origin | integration back to origin; the batch lands again |
 | G9 | Full build and test | alphaLLM | its clone | fix forward |
 
-A security finding never holds a gate (G1 to G9): it is recorded and fixed forward by a fix order in the owning zone (rule 12; Bob, 2026-11-17, creator #4573). G8 publishes to origin, which is private. The only security gate is the step that makes code public (a release or a push to a public remote): it refuses a change that still carries an open security finding.
+A security finding never holds a gate (G1 to G9): it is recorded and fixed forward by a fix order in the owning zone (rule 12; Bob, 2026-11-17, creator #4573). G8 publishes to origin, which is private. The only security gate is the step that makes code public (a release or a push to a public remote): it refuses a change that still carries an open security finding. No v5.5 step makes code public today: G8 moves the private origin, and the backups push only to the team's private remote. The refusal belongs to the step that makes code public, when one is added (zone's audit, Orc-Codeteam-jj #4630).
 
 ## 13. What jj removes from our code
 
