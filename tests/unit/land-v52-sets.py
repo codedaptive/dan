@@ -149,15 +149,17 @@ class Checks(unittest.TestCase):
                 patch.object(cl, "team_env", side_effect=lambda t, group: {"CODETEAM_TEST_GROUP": group}), \
                 patch.object(cl, "run_steps", return_value=(True, [])) as run:
             self.assertEqual(cl.check_integration(obj, rec, False), ["A", "B"])
-        repo.assert_called_once_with("tree", "tests/integration", "land", str(ROOT / "bin" / "zone-tool"),
-                                     files=["a/x.py"], docs=(".md",))
+        repo.assert_not_called()
         self.assertEqual(run.call_args_list, [
             call("tree", [], {"CODETEAM_TEST_GROUP": "integration"}, concurrent=False, on_result=ANY),
             call("tree", [('unit tests (tests/unit)', 'run units')], {"CODETEAM_TEST_GROUP": "unit"}, concurrent=True, on_result=ANY),
-            call("tree", [('tests A', 'run A'), ('tests B', 'run B'),
-                          ('integration tests (tests/integration)', 'run repo')],
-                 {"CODETEAM_TEST_GROUP": "integration"}, concurrent=True, on_result=ANY),
         ])
+        with patch.object(cl, "compile_steps", return_value=[]), \
+                patch.object(cl, "zone_tests", side_effect=[[('tests A', 'run A')], [('tests B', 'run B')]]), \
+                patch.object(cl, "repo_integration_steps", return_value=[('integration tests (tests/integration)', 'run repo')]):
+            _, steps = cl.recheck_steps(obj, Path("tree"), ["A", "B"], ["a/x.py"])
+        self.assertEqual(steps, [('tests A', 'run A'), ('tests B', 'run B'),
+                                 ('integration tests (tests/integration)', 'run repo')])
 
 
 class RepoIntegration(unittest.TestCase):

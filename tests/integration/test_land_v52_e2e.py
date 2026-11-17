@@ -3,8 +3,8 @@ as v5.4 runs them (decision 332): the fixture team has moved over (it has a `lan
 work order at Stage 3 before it lands, Stage 4 lands on landing, and integration moves only when Stage 7 promotes.
 Each case builds its own repo with path lanes, a team manifest whose notices go to a file, and runs the real
 bin/codeteam-land: `land` (Stage 2), `reviewed` (Stage 3) and `queue-run --once` (Stage 4).
-  1. Two work orders change the same line; both pass Stage 2 and review. At Stage 4 the second conflicts: it is not
-     landed, leaves the queue, its zone is told with the file and the landed work order named and to wait for its
+  1. Two work orders change the same line; both pass Stage 2 at land. The first is reviewed and lands; the second,
+     reviewed after it, conflicts at Stage 4: it is not landed, leaves the queue, its zone is told with the file and the landed work order named and to wait for its
      promote, then merge integration (A2), and the conflict is logged.
   2. Two work orders change different files of one zone; the second's checked zone was changed by the first after
      its base, so Stage 4 lands it and writes one recheck line naming both.
@@ -15,11 +15,11 @@ bin/codeteam-land: `land` (Stage 2), `reviewed` (Stage 3) and `queue-run --once`
      land/queue-stale/, tells the orchestrator once, and lands the next entry without raising (Kong F-1).
 Landing sets (decision 319, S-57):
   6. Two work orders in zones A and B, each failing the integration group without the other: alone each fails
-     Stage 2; with --with they pass as one queue entry, which lands only once both are reviewed, with refs/landed
+     Stage 2's integration step at queue-run and is sent back; with --with they pass as one queue entry, which lands only once both are reviewed, with refs/landed
      refs.
   7. A set whose second member conflicts at Stage 4 (another landing changed its file first) bounces every member,
      names the conflicting one, and leaves landing where it was.
-  8. A repo with tests/integration: Stage 2 runs it, through a throwaway build queue, under the integration group.
+  8. A repo with tests/integration: queue-run runs it, through a throwaway build queue, under the integration group.
   9. A set reaching zones A and B compiles both in the first member's tree, one after the other: both checks pass
      and neither fails on zone-tool's guard file.
 Stage 6 and Stage 4 recovery (decisions 320, 323):
@@ -31,8 +31,8 @@ Stage 6 and Stage 4 recovery (decisions 320, 323):
      told once and the row stays pending through a second poll (D371); no review is asked, since Kong reviewed the
      work order before it landed. With the lock gone, the next poll runs the recheck at M and completes the row.
 Repo test folders (decision 321):
- 13. A tests/integration folder mixing a pytest file and plain scripts, one of which fails: Stage 2 fails with exit 3
-     on that step, and the scripts after the failing one still ran.
+ 13. A tests/integration folder mixing a pytest file and plain scripts, one of which fails: queue-run sends the work
+     order back, and the scripts after the failing one still ran.
  14. A repo with tests/unit: Stage 2 runs it, through a throwaway build queue, under the unit group.
 Review before landing, the move-over, Stages 6 and 7 (decision 332):
  15. Two separate entries are asked of Kong at once; the later one, reviewed first, lands first, and the earlier one
@@ -189,8 +189,9 @@ def test_a_conflict_at_stage_3_goes_back_to_the_zone(team):
         r = team.land("land", wo)
         assert r.returncode == 0, r.stdout + r.stderr
     assert len(team.queued()) == 2
-    team.review("x1", "x2")
+    team.review("x1")                             # x1 lands first, alone in its batch
     first = team.land("queue-run", "--once")
+    team.review("x2")
     second = team.land("queue-run", "--once")
     assert "Traceback" not in first.stderr + second.stderr, first.stderr + second.stderr
     assert team.integ("A/value") == "7"
@@ -352,13 +353,23 @@ def test_a_set_that_only_works_together_lands_as_one_entry(team):
     base = team.tip()
     team.cut("A", "a1")
     team.cut("B", "b1")
-    trees = {"a1": team.edit("a1", "A/value", "2"), "b1": team.edit("b1", "B/value", "2")}
-    tips = {wo: sh("git rev-parse HEAD", tree).strip() for wo, tree in trees.items()}
-    for wo in ("a1", "b1"):                               # each alone breaks the integration group
+    team.edit("a1", "A/value", "2")
+    team.edit("b1", "B/value", "2")
+    for wo in ("a1", "b1"):           # each alone breaks the integration group, which queue-run runs (D554)
         r = team.land("land", wo)
-        assert r.returncode == GATE, (wo, r.returncode, r.stdout, r.stderr)
-        assert "A/value and B/value differ" in r.stdout, r.stdout
-    assert team.queued() == []
+        assert r.returncode == 0, (wo, r.returncode, r.stdout, r.stderr)
+        team.review(wo)
+        r = team.land("queue-run", "--once")
+        assert "Traceback" not in r.stderr, r.stdout + r.stderr
+        assert team.queued() == []
+        assert "queued" not in team.wo(wo)
+    assert team.tip() == base
+    assert [row["wos"] for row in team.landed_log() if row.get("result") == "integration failed"] == [["a1"], ["b1"]]
+    logs = (team.w / "team" / "land" / "recheck-logs").glob("*.log")
+    assert any("A/value and B/value differ" in log.read_text() for log in logs)
+    # A new commit on each member, so the set waits for a review of both (a reviewed commit's verdict stands, D390).
+    trees = {"a1": team.edit("a1", "A/note", "with b1"), "b1": team.edit("b1", "B/note", "with a1")}
+    tips = {wo: sh("git rev-parse HEAD", tree).strip() for wo, tree in trees.items()}
     r = team.land("land", "a1", "--with", "b1")
     assert r.returncode == 0, r.stdout + r.stderr
     assert len(team.queued()) == 1
@@ -472,10 +483,15 @@ def test_stage_2_runs_the_repo_integration_tests_under_the_integration_group(rep
     t.edit("i1", "A/value", "4")
     r = t.land("land", "i1")
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "PASS integration tests (tests/integration)" in r.stdout, r.stdout
+    assert [line for line in t.gate_runs() if line.startswith("repo-integration")] == []
+    assert len(t.queued()) == 1
+    t.review("i1")
+    r = t.land("queue-run", "--once")
+    assert r.returncode == 0 and "Traceback" not in r.stderr, r.stdout + r.stderr
     assert [line for line in t.gate_runs() if line.startswith("repo-integration")] == \
         ["repo-integration integration"], t.gate_runs()
-    assert len(t.queued()) == 1
+    assert t.queued() == []
+    assert t.integ("A/value") == "4"
 
 
 def test_a_set_reaching_two_zones_compiles_both_in_one_tree(tmp_path):
@@ -535,7 +551,11 @@ def landed_with_recheck(team):
     rows = [json.loads(line) for line in (team.w / "team" / "land" / "recheck.jsonl").read_text().splitlines()]
     assert [(row["M"], row["wo"]) for row in rows] == [(M, "o2")] and "done" not in rows[0]
     itest = team.w / "team" / "land" / "itest"
-    sh(f"git worktree add -q --detach {itest} {base}", team.repo)     # an earlier recheck's tree, reused
+    # An earlier run's tree, reused: queue-run's integration step (D554) made it, else it is added here.
+    if itest.exists():
+        sh(f"git checkout -q --detach {base}", itest)
+    else:
+        sh(f"git worktree add -q --detach {itest} {base}", team.repo)
     return M, itest
 
 
@@ -623,13 +643,21 @@ def test_one_failing_script_fails_a_mixed_folder_and_the_rest_still_run(queued_p
     commit_main(t, "mixed")
     t.cut("A", "m1")
     t.edit("m1", "A/value", "6")
+    before = t.tip()
     r = t.land("land", "m1")
-    assert r.returncode == GATE, (r.returncode, r.stdout, r.stderr)
-    assert "FAIL integration tests (tests/integration)" in r.stdout, r.stdout
-    assert "a-fails: broken on purpose" in r.stdout, r.stdout
+    assert r.returncode == 0, (r.returncode, r.stdout, r.stderr)
+    assert not {"pytest ran", "a-fails ran", "b-passes ran"}.intersection(t.gate_runs())
+    assert len(t.queued()) == 1
+    t.review("m1")
+    r = t.land("queue-run", "--once")
+    assert "Traceback" not in r.stderr, r.stdout + r.stderr
     ran = t.gate_runs()
-    assert {"pytest ran", "a-fails ran", "b-passes ran"} <= set(ran), ran   # b-passes sorts after the failure
+    assert {"pytest ran", "a-fails ran", "b-passes ran"} <= set(ran), ran
     assert t.queued() == []
+    assert t.tip() == before
+    assert "queued" not in t.wo("m1")
+    assert any(row.get("result") == "integration failed" and row.get("wos") == ["m1"]
+               for row in t.landed_log())
 
 
 def test_stage_2_runs_the_repo_unit_tests_under_the_unit_group(queued_plain_team):

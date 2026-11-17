@@ -2,8 +2,8 @@
 """codeteam-land: check and review work orders, land them, validate and promote.
 
 A zone receives other zones' work through integration. Current unit records satisfy the zone unit check;
-non-docs-only sets compile, run repo unit tests, then run integration tests combined in the first work order tree
-before Stage 3 review. The runner lands one reviewed entry at a time, merging its members in order before moving
+non-docs-only sets compile and run repo unit tests in the first work order tree before Stage 3 review; queue-run runs
+their integration tests once for each batch of ready entries. The runner lands one reviewed entry at a time, merging its members in order before moving
 landing once. Stage 7 copies the proven base to integration. When a checkout of codeteam's tools is promoted (this one,
 or a fork other teams run), Stage 7 restarts the loops and requests exits between whole stage jobs from the runners that
 run its changed programs, wherever their manifests live. A pending build-queue restart holds new Stage 2, 5 and
@@ -15,7 +15,7 @@ local 6 skip ticks.
   codeteam-land MANIFEST land WO [--with WO2 ...] check against integration, then queue the tested set
   codeteam-land MANIFEST queue                   what waits and since when
   codeteam-land MANIFEST wo-hold [WO --because WHY | WO --release]  patrol skips a work order held on purpose
-  codeteam-land MANIFEST queue-run [--once]      land oldest unheld entries, one at a time
+  codeteam-land MANIFEST queue-run [--once]      test ready entries' integration step as one batch, land each in turn
   codeteam-land MANIFEST recheck-run [--once]    recheck overlapping landings in landing order
   codeteam-land MANIFEST validate-run [--once]   validate the newest landing commit, then run Stage 7 on a pass
   codeteam-land MANIFEST validate-suite          run every zone's and the repo's validation tests
@@ -52,6 +52,7 @@ import time
 import tokenize
 import tomllib
 from pathlib import Path
+from types import SimpleNamespace
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager, nullcontext
@@ -92,6 +93,12 @@ from codeteam_step_zone import step_zone
 from codeteam_recheck_owner import recheck_owner
 from codeteam_recheck_slow_source import recheck_slow_source
 from codeteam_recheck_at import recheck_at
+from codeteam_bisect_batch import bisect_batch
+from codeteam_ready_batch import ready_batch
+from codeteam_batch_tree import batch_tree
+from codeteam_integration_send_back import integration_send_back
+from codeteam_queue_batch import queue_batch
+from codeteam_term_handlers import term_handlers
 
 # Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
 # codeteam's own bin comes first so cargo, swift and xcodebuild in the gate's jobs go through the slot wrappers
@@ -625,11 +632,15 @@ def units_pass(codes: Iterable[int]) -> bool:
 
 
 def queue_entry(wo: str, tip: str, base: str, zones: Iterable[str], queued: str,
-                members: list[tuple[str, str]] | None = None) -> dict:
+                members: list[tuple[str, str]] | None = None, files: list[str] | None = None) -> dict:
+    """files: the files the entry changed, given when it owes Stage 2's integration step, which queue-run runs once
+    for every ready entry that owes it ("integration": "owed"; rule 13, D554)."""
     entry = {"wos": [wo], "wo": wo, "tip": tip, "base": base, "zones": sorted(zones),
              "queued": queued, "state": "waiting", "review": "pending"}
     if members is not None and len(members) > 1:
         entry.update(wos=[w for w, _ in members], tips=[[w, t] for w, t in members])
+    if files is not None:
+        entry.update(integration="owed", files=list(files))
     return entry
 
 
@@ -1750,8 +1761,9 @@ def repo_integration_steps(tree: str | Path, folder: str, cls: str, zone_tool: s
 
 def check_integration(team: Team, rec: dict, only_docs: bool, files: list[str] | None = None,
                       base: str | None = None) -> list[str]:
-    """Stage 2: check ruling numbers, compile, then run the repo's unit tests (only with CODETEAM_KINDS_BY_NAME off:
-    on, units are the lead's record, D495) and the integration tests. files: what the check
+    """Stage 2 at land: check ruling numbers, compile, then run the repo's unit tests (only with CODETEAM_KINDS_BY_NAME
+    off: on, units are the lead's record, D495). No integration test step runs here: queue-run runs it once for the
+    batch of ready entries (rule 13, D554). Returns the zones the change reaches. files: what the check
     reaches from, default the record's own; a set passes its merged files without saving them in the first member's
     record (D382). base: the commit files were measured from, which lets reach read a changed Cargo.lock (D486)."""
     if dup := duplicate_rulings(rec["tree"]):
@@ -1767,12 +1779,6 @@ def check_integration(team: Team, rec: dict, only_docs: bool, files: list[str] |
         steps = repo_test_steps(rec["tree"], team.c("unit_tests", "tests/unit"), "unit", "land", str(HERE / "zone-tool"))
         if steps and not stage2_steps(team, rec, steps, "unit"):
             sys.exit(GATE)
-    tests = zone_steps(team, rec["tree"], zones, files, in_scope=in_scope, zone_tests=zone_tests,
-                       test_folders=test_folders, rit_roots=rit_roots, lane_rec=lane_rec, lane_test_key=lane_test_key,
-                       repo_integration_steps=repo_integration_steps, zone_tool=str(HERE / "zone-tool"),
-                       test_template=TEST_TEMPLATE)
-    if not stage2_steps(team, rec, tests, "integration"):
-        sys.exit(GATE)
     return zones
 
 
@@ -1956,7 +1962,9 @@ def cmd_land(team, a):
     units once on the merged tips. On, no unit test runs for a member with the lead's clean unit record at its own
     tip (D495); a lone work order without one is refused, and a set member without one is unit-tested once on the
     merged tips (D547).
-    Merge integration once, check the combined set and queue its own tips.
+    Merge integration once, check the combined set in its own tree (compile, units, gates) and queue its own tips. The
+    integration test steps do not run here: a building set is queued with that step owed, and queue-run runs it at
+    landing, once for the batch of every ready entry that owes it, on landing's tip (rule 13, D554).
 
     A pending build-queue restart delays admission. All-docs sets skip tests but still check duplicate rulings.
     Test steps that ran over the limit in total (waits excluded) are flagged on each record and reported
@@ -1974,9 +1982,7 @@ def cmd_land(team, a):
         die("there is no --untested: the landing tool tests every landing")
     names = [a.wo, *(a.with_ or [])]
     announced = False
-    main = threading.current_thread() is threading.main_thread()   # only the main thread may set a handler
-    previous = {s: signal.signal(s, _exit_on_term) for s in (signal.SIGTERM, signal.SIGHUP)} if main else {}
-    try:
+    with term_handlers(_exit_on_term):
         while True:
             try:
                 with stage_admit("Stage 2", f"check of {', '.join(names)}", holds=(str(team.manifest), names)):
@@ -1989,9 +1995,6 @@ def cmd_land(team, a):
                     announced = True
                 drive_buildq_restart(team)
                 time.sleep(float(team.c("poll_s", 15)))
-    finally:
-        for sig, handler in previous.items():
-            signal.signal(sig, handler)
 
 
 def _exit_on_term(signum, frame):
@@ -2036,17 +2039,20 @@ def check_and_queue(team: Team, a, names: list[str]) -> None:
         for rec, _ in members:
             team.save_wo(rec)
     first = members[0][0]
-    entry = queue_entry(a.wo, first["tip"], base, zones, queued, [(rec["wo"], rec["tip"]) for rec, _ in members])
+    files = sum((rec["files"] for rec, _ in members), [])
+    # A set that builds owes Stage 2's integration step, which queue-run runs once per batch at landing (rule 13,
+    # D554); a set that skipped its build (docs-only or comment-only) runs no tests, so it owes none.
+    note, owed = (f" ({label})", None) if label else ("; integration step owed at landing", sorted(set(files)))
+    entry = queue_entry(a.wo, first["tip"], base, zones, queued, [(rec["wo"], rec["tip"]) for rec, _ in members],
+                        files=owed)
     with Lock(team):
         requests = queue_stage3(team, [rec for rec, _ in members], entry, queued)
     for reviewer, items in requests.items():
         team.notify(reviewer, "REQUEST", stage3_request(team, items))
     # The follow-up's zone needs the work order's own zone and the files the set changed (D548).
     report_slow_tests(team, flag, ", ".join(names), "Stage 2",
-                      {"wo": a.wo, "zone": first["zone"], "stage": 2, "commit": first["tip"]},
-                      sum((rec["files"] for rec, _ in members), []))
-    print(f"queued {', '.join(names)}; reach: {', '.join(reached)}; Stage 2 passed"
-          f"{f' ({label})' if label else ''}; review: {entry['review']}")
+                      {"wo": a.wo, "zone": first["zone"], "stage": 2, "commit": first["tip"]}, files)
+    print(f"queued {', '.join(names)}; reach: {', '.join(reached)}; Stage 2 passed{note}; review: {entry['review']}")
 
 
 def cmd_queue(team, a):
@@ -4651,19 +4657,26 @@ def queue_maintenance(team: Team, once: bool, last_house: float, last_clean: flo
 
 
 def advance_queue(team: Team) -> bool:
-    """Land at most one ready entry under Lock, retaining its identity for the runner's restart notice."""
+    """One step of queue-run, its identity retained for the runner's restart notice. A ready entry queued without the
+    owed integration step lands alone under Lock (ready_batch). Otherwise every ready entry that owes it goes to
+    queue_batch as one batch: its integration step once, then Stage 4, or a bisection on a failure (rule 13, D554).
+    queue_batch runs after Lock is released, since its tests run for a long time and it takes Lock itself to land."""
     prune_queue(team)
     with Lock(team):
         if (team.dir / "restart" / "queue-run.json").exists():
             return False
-        ready = next((p for p in entries(team) if not (e := json.loads(p.read_text())).get("hold")
-                      and e.get("review") == "land"), None)
-        if ready is None:
+        queued = {p: json.loads(p.read_text()) for p in entries(team)}
+        alone, batch = ready_batch(list(queued.items()))
+        if alone is not None:
+            # land_entry consumes the queue file, so retain its contents until the boundary check.
+            team._restart_job = (time.time(), lambda: f"Stage 4 landing of {queued[alone]['wo']}")
+            return land_entry(team, alone) != REFUSED
+        if not batch:
             return False
-        rec = json.loads(ready.read_text())
-        # land_entry consumes the queue file, so retain its contents until the boundary check.
-        team._restart_job = (time.time(), lambda: f"Stage 4 landing of {rec['wo']}")
-        return land_entry(team, ready) != REFUSED
+        team._restart_job = (time.time(), lambda: "Stage 2 integration step and Stage 4 landing of "
+                                                  + ", ".join(queued[p]["wo"] for p in batch))
+    # The module itself, as a namespace queue_batch reads the team-bound functions from at call time.
+    return queue_batch(team, batch, SimpleNamespace(**globals()))
 
 
 def queue_idle_poll(team: Team) -> float | None:
@@ -5880,7 +5893,11 @@ def restart_targets(files: Iterable[str]) -> dict[str, bool]:
                                        "share/codeteam_itest_lock.py", "share/codeteam_open_test_findings.py",
                                        "share/codeteam_add_recheck_commit.py", "share/codeteam_step_zone.py",
                                        "share/codeteam_recheck_owner.py", "share/codeteam_recheck_slow_source.py",
-                                       "share/codeteam_recheck_at.py"}),
+                                       "share/codeteam_recheck_at.py", "share/codeteam_bisect_batch.py",
+                                       "share/codeteam_ready_batch.py", "share/codeteam_batch_tree.py",
+                                       "share/codeteam_integration_send_back.py", "share/codeteam_queue_batch.py",
+                                       "share/codeteam_term_handlers.py", "share/codeteam_checkout_notice.py",
+                                       "share/codeteam_batch_causes.py"}),
             "buildq": bool(files & {"bin/codeteam-buildq", "share/codeteam_hang.py"})}
 
 

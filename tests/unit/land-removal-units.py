@@ -108,7 +108,8 @@ def test_public_api_and_security_changes_queue_for_review() -> None:
             cl.cmd_land(team, SimpleNamespace(wo="api", with_=[], untested=False))
         entry = json.loads(next((directory / "queue").iterdir()).read_text())
         assert entry == {"wos": ["api"], "wo": "api", "tip": "tip", "base": "tip", "zones": ["A", "B"],
-                         "queued": "queued-time", "state": "waiting", "review": "pending"}
+                         "queued": "queued-time", "state": "waiting", "review": "pending",
+                         "integration": "owed", "files": ["A/auth/store.rs"]}
         assert rec["api"]["removed"] == ["fn open"]
         assert not {"blocking", "perkins", "review"} & rec.keys()
         assert [call.args[1] for call in team.notify.call_args_list] == ["NOTE", "REQUEST", "REQUEST"]

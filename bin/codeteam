@@ -1401,8 +1401,11 @@ def land_role_values(t) -> dict[str, str]:
 
 LAND_ORC_BULLETS = (
     "- Work lands one work order at a time through `{land} queue-run` (v5.4): before it lands, the tool checks it "
-    "(Stage 2: the whole-repo type check, every zone the change reaches, the repo's gates) and Kong reviews the "
-    "work order's own commits (Stage 3; a work order the tool makes itself skips review, by the tool's record). "
+    "(Stage 2: at `{land} land`, in its own tree, the whole-repo type check, the unit tests and the repo's "
+    "gates; at `{land} queue-run`, the integration tests of every zone the change reaches, run once per batch on "
+    "the landing tip with the queue's other ready work orders, the batch split on a failure until only the failing "
+    "work order goes back) and Kong reviews the work order's own commits (Stage 3; a work order the tool makes "
+    "itself skips review, by the tool's record). "
     "Findings go back to the zone's coordinator and nothing lands; reviewed "
     "work orders are merged onto the landing branch (Stage 4). You do not sequence or hold landings unless you "
     "choose to (`land-next`, `land-hold`).\n"
@@ -1412,8 +1415,11 @@ LAND_ORC_BULLETS = (
 # A landing lab's orchestrator bullets: work lands on the base itself and nothing is promoted or announced (D466).
 LAB_LAND_ORC_BULLETS = (
     "- Work lands one work order at a time through `{land} queue-run` (v5.4): before it lands, the tool checks it "
-    "(Stage 2: the whole-repo type check, every zone the change reaches, the repo's gates) and Kong reviews the "
-    "work order's own commits (Stage 3; a work order the tool makes itself skips review, by the tool's record). "
+    "(Stage 2: at `{land} land`, in its own tree, the whole-repo type check, the unit tests and the repo's "
+    "gates; at `{land} queue-run`, the integration tests of every zone the change reaches, run once per batch on "
+    "`{base}`'s tip with the queue's other ready work orders, the batch split on a failure until only the failing "
+    "work order goes back) and Kong reviews the work order's own commits (Stage 3; a work order the tool makes "
+    "itself skips review, by the tool's record). "
     "Findings go back to the zone's coordinator and nothing lands; reviewed "
     "work orders are merged onto `{base}` (Stage 4). You do not sequence or hold landings unless you "
     "choose to (`land-next`, `land-hold`).\n"
@@ -1436,11 +1442,14 @@ def landing_promotion(t):
         f"Queue and order: `{L} queue`, `{L} land-next <wo>`, `{L} land-hold <wo>`.",
         f"A work order that bounces with call sites in other zones (an interface change): open a work order in "
         f"each affected zone for its part, and have the set queued together: `{L} land <wo> --with <wo2> ...`.",
-        "Before landing: Stage 2 checks the work order in its own tree; Kong reviews the work order's own "
-        "commits (Stage 3). On teams with Perkins, Perkins reviews it too if it changes files matching the globs "
-        "in `[land].security_paths`; with no list, Perkins reviews nothing before landing. Work orders the "
-        "landing tool makes itself skip review, identified by the tool's own record and commit trailer, not "
-        "their name. Findings go back to the zone's coordinator, the tree is kept and nothing lands. A security "
+        f"Before landing: Stage 2 checks the work order in its own tree at `{L} land` (the merge of integration, the "
+        "type check and compile steps, the unit tests, the gates); its integration tests run once per batch at "
+        f"`{L} queue-run`, on `{onto}`'s tip with the queue's other ready work orders, and a failing batch is split "
+        "until only the failing work order goes back to its zone's coordinator, the rest landing. Kong reviews the "
+        "work order's own commits (Stage 3). On teams with Perkins, Perkins reviews it too if it changes files "
+        "matching the globs in `[land].security_paths`; with no list, Perkins reviews nothing before landing. Work "
+        "orders the landing tool makes itself skip review, identified by the tool's own record and commit trailer, "
+        "not their name. Findings go back to the zone's coordinator, the tree is kept and nothing lands. A security "
         "finding holds nothing (rule 12): it reaches you at once as a fix-forward for the owning zone, and the work "
         f"order lands. Stage 4 merges reviewed work orders onto `{onto}` one at a time."]
     own = (f"Your own edits and the designer's (docs, rulings, specs) land like any change: `{L} wo-cut orc <name>`, "

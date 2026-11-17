@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage 2's switch changes unit evidence, not compile or integration batches."""
+"""Stage 2's switch changes unit evidence; integration batches are deferred to landing."""
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -68,28 +68,24 @@ class StageTwoTests(unittest.TestCase):
         batches, calls, _, _ = drive(False, ["one"])
         self.assertEqual(batches, [("unit", [("unit A", "run A")]),
                                    ("compile", [("compile", "compile cmd")]),
-                                   ("unit", [("repo unit", "unit cmd")]),
-                                   ("integration", [("integration", "integration cmd")])])
+                                   ("unit", [("repo unit", "unit cmd")])])
         self.assertEqual(calls, 1)
 
     def test_off_set_regression(self):
         batches, calls, _, _ = drive(False, ["one", "two"])
         self.assertEqual(batches, [("unit", [("unit A", "run A")]), ("unit", [("unit B", "run B")]),
                                    ("compile", [("compile", "compile cmd")]),
-                                   ("unit", [("repo unit", "unit cmd")]),
-                                   ("integration", [("integration", "integration cmd")])])
+                                   ("unit", [("repo unit", "unit cmd")])])
         self.assertEqual(calls, 2)
 
     def test_on_lone_stage2_has_no_units(self):
         batches, calls, _, _ = drive(True, ["one"])
-        self.assertEqual(batches, [("compile", [("compile", "compile cmd")]),
-                                   ("integration", [("integration", "integration cmd")])])
+        self.assertEqual(batches, [("compile", [("compile", "compile cmd")])])
         self.assertEqual(calls, 0)
 
     def test_on_set_stage2_has_no_units(self):
         batches, calls, records, _ = drive(True, ["one", "two"])
-        self.assertEqual(batches, [("compile", [("compile", "compile cmd")]),
-                                   ("integration", [("integration", "integration cmd")])])
+        self.assertEqual(batches, [("compile", [("compile", "compile cmd")])])
         self.assertEqual(calls, 0)
         self.assertNotIn("units_on_merge", records["one"])
         self.assertNotIn("units_on_merge", records["two"])
@@ -101,8 +97,7 @@ class StageTwoTests(unittest.TestCase):
         batches, calls, records, classes = drive(True, ["one", "two"],
                                                  lambda team, tree, zone, files=(): zone == "B")
         self.assertEqual(batches, [("unit", [("unit A", "CODETEAM_KINDS_BY_NAME=1 CODETEAM_OWNS=a run A")]),
-                                   ("compile", [("compile", "compile cmd")]),
-                                   ("integration", [("integration", "integration cmd")])])
+                                   ("compile", [("compile", "compile cmd")])])
         self.assertEqual(classes, [("A", "land")])
         self.assertEqual(calls, 0)
         self.assertIs(records["one"]["units_on_merge"], True)
@@ -112,8 +107,7 @@ class StageTwoTests(unittest.TestCase):
         # A land run again on the same merged tips (after a later step failed) finds the merged run's record.
         merged = lambda team, tree, zone, files=(): zone == "B" or list(files) == ["a/x", "b/x"]
         batches, calls, records, classes = drive(True, ["one", "two"], merged)
-        self.assertEqual(batches, [("compile", [("compile", "compile cmd")]),
-                                   ("integration", [("integration", "integration cmd")])])
+        self.assertEqual(batches, [("compile", [("compile", "compile cmd")])])
         self.assertEqual(classes, [])
         self.assertIs(records["one"]["units_on_merge"], True)
 

@@ -59,10 +59,8 @@ def test_check_integration_records_batch_groups_and_keeps_compile_environment():
         assert cl.check_integration(team, rec, False) == ["A"]
     assert rec["stage2"] == [
         {"step": "compile", "result": "pass", "seconds": 1, "group": "compile"},
-        {"step": "units", "result": "pass", "seconds": 1, "group": "unit"},
-        {"step": "zone integration", "result": "pass", "seconds": 1, "group": "integration"},
-        {"step": "repo integration", "result": "pass", "seconds": 1, "group": "integration"}]
-    assert env.call_args_list == [call(team, "integration"), call(team, "unit"), call(team, "integration")]
+        {"step": "units", "result": "pass", "seconds": 1, "group": "unit"}]
+    assert env.call_args_list == [call(team, "integration"), call(team, "unit")]
 
 
 def test_stale_lock_row_uses_batch_kind():

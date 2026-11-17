@@ -46,9 +46,7 @@ def test_stage2_records_every_batch_in_order_including_failed_batch():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp)); rec = record(team)
         batches = [[{"name": "compile A", "outcome": "PASS", "seconds": 1.24, "tail": []}],
-                   [{"name": "repo units", "outcome": "PASS", "seconds": 2.36, "tail": []}],
-                   [{"name": "zone integration", "outcome": "FAIL", "seconds": 3.14, "tail": ["bad"]},
-                    {"name": "repo integration", "outcome": "PASS", "seconds": 4.16, "tail": []}]]
+                   [{"name": "repo units", "outcome": "FAIL", "seconds": 2.36, "tail": ["bad"]}]]
         def run(tree, steps, env, **kwargs):
             rows = batches.pop(0)
             for row in reversed(rows):
@@ -62,12 +60,10 @@ def test_stage2_records_every_batch_in_order_including_failed_batch():
                 patch.object(cl, "team_env", return_value={}), patch.object(cl, "run_steps", side_effect=run):
             try: cl.check_integration(team, rec, False)
             except SystemExit as exc: assert exc.code == 3
-            else: raise AssertionError("failed integration batch was accepted")
+            else: raise AssertionError("failed unit batch was accepted")
         assert team.wo("w")["stage2"] == [
             {"step": "compile A", "result": "pass", "seconds": 1.2, "group": "compile"},
-            {"step": "repo units", "result": "pass", "seconds": 2.4, "group": "unit"},
-            {"step": "zone integration", "result": "fail", "seconds": 3.1, "group": "integration"},
-            {"step": "repo integration", "result": "pass", "seconds": 4.2, "group": "integration"}]
+            {"step": "repo units", "result": "fail", "seconds": 2.4, "group": "unit"}]
         assert batches == []
 
 
