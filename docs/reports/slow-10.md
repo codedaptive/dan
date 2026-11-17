@@ -84,8 +84,9 @@ There is no single hot spot: about 300 cases at 0.3-3 s each, mostly bin/codetea
       push_verdict and guard_verdict.
 
     picks_a_case counts None as picked.
-  - The two counts agree: 2 name lines, and :1001 is reached by 21 ROW calls, so 22 names in all (the a7ded7e0
-    lead's figure).
+  - In all, 8 names: 2 name lines, with :1001 reached by 7 ROW calls (run.sh:1005, 1006, 1008, 1009, 1010, 1012
+    and 1013 at 6e9f1603), so 7 + 1. An earlier version said 21 ROW calls and 22 names. That figure came from the
+    a7ded7e0 lead's hand-back and was not checked; Kong #4279 counted 7.
   - The `$(woke "…" "…")` names at :664/675/687/702 take two literal arguments and are not among them. An earlier
     version of this report cited them by mistake (Kong #4272).
   - Probe: `picks_a_case.py rit_ tests/run.sh` exits 1 at 3b47171f and 0 at 6e9f1603.
