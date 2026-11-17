@@ -1791,8 +1791,7 @@ def cmd_init(t: Team, args):
     for n, r in team["lanes"].items():
         wt = lane_wt(t, n, r)
         if (not v55 or v55.standing_worktree(r)) and ensure_worktree(t, team, wt, branch=lane_branch(t, n, r),
-                           start=v55.lane_start(r) if v55 else (r["ref"] if r.get("ref") else t.target),
-                           repo=lane_repo(t, r)):
+                           start=lane_start(t, r), repo=lane_repo(t, r)):
             pin_codegraph(wt)
         cwd = lane_cwd(t, n, r)
         if r.get("workdir") and not cwd.exists():
@@ -2328,11 +2327,7 @@ def cmd_status(t: Team, args):
     else:
         def ahead(lo, hi):
             return git(t.repo, "rev-list", "--count", f"{lo}..{hi}", check=False).stdout.strip() or "?"
-        if land_v55(t):
-            print(f"{t.product}: {t.integration} is {ahead(t.base, t.integration)} ahead of {t.base}")
-        else:
-            print(f"{t.product}: {t.integration} is {ahead(t.base, t.integration)} ahead of {t.base}; "
-                  f"{t.exchange} is {ahead(t.integration, t.exchange)} ahead of {t.integration}")
+        print(status_summary(t, ahead))
     for f, rec in team.get("features", {}).items():
         print(f"feature {f}: {rec.get('state', 'lanes')}; lanes {', '.join(rec.get('lanes', [])) or '-'}"
               + ("; approved" if rec.get("approved") else ""))
@@ -4490,7 +4485,8 @@ def land_v55(t) -> bool:
 # parts (v55_mirror, branch_refs, local_leftovers) and cmd_teardown's warning about origin's backup copies
 # (remote_backup_warning) and cmd_init's v55 checks and checkouts (v55_provision, which calls jj_base_problem, its check
 # of a jj checkout's base) and the preflight-lookup command's lookup, runner, seed switch, seed and entry
-# (preflight_lookup, codegraph_run, seed_index_enabled, seed_index, preflight_lookup_cli) live in
+# (preflight_lookup, codegraph_run, seed_index_enabled, seed_index, preflight_lookup_cli) and where cmd_init cuts a
+# lane's worktree (lane_start) and cmd_status's branch line (status_summary) live in
 # bin/land_v55/session/, one public function per file (Bob, 2026-11-11, creator #382);
 # bound here into globals.
 _session_spec = importlib.util.spec_from_file_location("land_v55_session", TOOL_DIR / "bin" / "land_v55" / "session" / "__init__.py")

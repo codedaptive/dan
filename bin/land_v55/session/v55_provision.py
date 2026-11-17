@@ -7,9 +7,8 @@ always.
 
 The checkouts. The branch line has no exchange branch, and integration has a branch but no checkout: Team.assistant_cwd
 sends integration's sessions to their session folders. Only design has a tier checkout. A zone-folder lane has no
-standing worktree, only work order trees. A lane that does get a standing worktree is cut from integration (its ref
-for a ref lane; a lab, with no integration branch, from the base). cmd_init's root_links still go in its lane folder
-and requests/, and none beside an exchange or integration checkout.
+standing worktree, only work order trees; cmd_init's root_links still go in its lane folder and requests/, and none
+beside an exchange or integration checkout.
 """
 from __future__ import annotations
 
@@ -48,13 +47,6 @@ class _Plan:
     def standing_worktree(self, rec) -> bool:
         """Whether the lane gets a standing worktree: every lane but a zone-folder lane."""
         return not host._zone_folder_lane(self._t, rec)
-
-    def lane_start(self, rec) -> str:
-        """Where a lane's worktree is cut: its ref, else a lab's base, else integration (v5.5 has no exchange:
-        S-39/S-42)."""
-        if rec.get("ref"):
-            return rec["ref"]
-        return self._t.base if self._t.lab else self._t.integration
 
 
 def v55_provision(t: _V55Team) -> _Plan | None:

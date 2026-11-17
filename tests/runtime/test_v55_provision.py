@@ -135,31 +135,3 @@ def test_lane_worktree_inverts_zone_folder_lane(codeteam, team_config, host):
 def test_plan_is_truthy(codeteam, team_config, host):
     plan = codeteam.v55_provision(team_config)
     assert bool(plan) is True
-
-
-def test_lane_start_uses_explicit_ref(codeteam, team_config, host):
-    plan = codeteam.v55_provision(team_config)
-    assert plan.lane_start({"ref": "feature"}) == "feature"
-
-
-def test_lane_start_defaults_to_integration(codeteam, team_config, host):
-    plan = codeteam.v55_provision(team_config)
-    assert plan.lane_start({}) == "integration"
-
-
-def test_lane_start_empty_ref_defaults_to_integration(codeteam, team_config, host):
-    plan = codeteam.v55_provision(team_config)
-    assert plan.lane_start({"ref": ""}) == "integration"
-
-
-def test_lane_start_lab_defaults_to_base(codeteam, team_config, host):
-    team_config.lab = True
-    plan = codeteam.v55_provision(team_config)
-    assert plan.lane_start({}) == "main"
-
-
-def test_lane_start_makes_no_host_calls(codeteam, team_config, host):
-    plan = codeteam.v55_provision(team_config)
-    host.calls.clear()
-    plan.lane_start({})
-    assert host.calls == []
