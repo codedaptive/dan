@@ -22,19 +22,22 @@ with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", ret
 def team(tmp_path, monkeypatch):
     monkeypatch.setattr(subprocess, "run", Mock(side_effect=AssertionError("unexpected subprocess")))
     monkeypatch.setattr(cl, "run", Mock(side_effect=AssertionError("unexpected command")))
+    # Unit tests fake sent_back_record because it lives in another file (rule 11).
+    monkeypatch.setattr(cl, "sent_back_record", Mock(side_effect=AssertionError("real sent_back_record reached")))
+    # sent_back_records lives in another file too: it returns the rounds record() adds, in call order.
+    monkeypatch.setattr(cl, "sent_back_records", Mock(return_value=[]))
     return SimpleNamespace(v55=True, dir=tmp_path)
 
 
 def record(team, change="alpha", zone="app", time="2026-11-14T10:00:00-06:00"):
-    path = team.dir / "sent-back" / f"{change}.json"
-    path.parent.mkdir(exist_ok=True)
+    """The round sent_back_records yields for a record without "earlier": the record itself."""
     data = {"change_id": change, "commit_id": "commit123456789", "zone": zone,
             "findings": [{"where": "a.py:1", "severity": 2, "what": "broken"}],
             "previous_approval": None}
     if time is not None:
         data["time"] = time
-    path.write_text(json.dumps(data))
-    return path
+    cl.sent_back_records.return_value.append(data)
+    return data
 
 
 def approval(team, change="alpha", approved="2026-11-14T11:00:00-06:00"):
@@ -53,10 +56,8 @@ def test_no_sent_back_folder_is_empty(team):
 
 def test_unapproved_records_sorted_by_change_and_finding_order(team):
     record(team, "zeta", "other")
-    path = record(team)
-    data = json.loads(path.read_text())
+    data = record(team)
     data["findings"].append({"where": "b.py:2", "severity": 1, "what": "second"})
-    path.write_text(json.dumps(data))
     assert cl.sent_back_open(team, None) == [
         {"change_id": "alpha", "commit_id": "commit123456789", "zone": "app", "where": "a.py:1", "severity": 2, "what": "broken", "time": "2026-11-14T10:00:00-06:00"},
         {"change_id": "alpha", "commit_id": "commit123456789", "zone": "app", "where": "b.py:2", "severity": 1, "what": "second", "time": "2026-11-14T10:00:00-06:00"},
@@ -105,118 +106,6 @@ def test_invalid_record_time_leaves_record_open(team, bad):
     assert {k: v for k, v in result[0].items() if k != "time"} == {
         "change_id": "alpha", "commit_id": "commit123456789", "zone": "app", "where": "a.py:1", "severity": 2, "what": "broken"}
 
-
-def test_non_json_sent_back_is_skipped(team):
-    record(team)
-    record(team, "zeta").write_text("not json")
-    assert cl.sent_back_open(team, None) == [
-        {"change_id": "alpha", "commit_id": "commit123456789", "zone": "app", "where": "a.py:1", "severity": 2, "what": "broken", "time": "2026-11-14T10:00:00-06:00"}]
-
-
-def open_without_shape_error(team, zone=None):
-    try:
-        return cl.sent_back_open(team, zone)
-    except (KeyError, TypeError, AttributeError, OSError) as exc:
-        pytest.fail(f"sent_back_open raised {type(exc).__name__}: {exc}")
-
-
-def assert_good_record_only(team, zone=None):
-    assert open_without_shape_error(team, zone) == [
-        {"change_id": "alpha", "commit_id": "commit123456789", "zone": "app", "where": "a.py:1", "severity": 2, "what": "broken", "time": "2026-11-14T10:00:00-06:00"}]
-
-
-def test_unreadable_sent_back_is_skipped(team):
-    record(team)
-    (team.dir / "sent-back" / "zeta.json").mkdir()
-    assert_good_record_only(team)
-
-
-@pytest.mark.parametrize("bad", [[], 7, "bad", None], ids=["list", "number", "string", "null"])
-def test_non_object_record_skipped_whole(team, bad):
-    record(team)
-    record(team, "zeta").write_text(json.dumps(bad))
-    assert_good_record_only(team)
-
-
-@pytest.mark.parametrize("missing", ["change_id", "commit_id", "zone", "findings"])
-def test_record_missing_required_key_skipped_whole(team, missing):
-    record(team)
-    path = record(team, "zeta")
-    data = json.loads(path.read_text())
-    del data[missing]
-    path.write_text(json.dumps(data))
-    assert_good_record_only(team)
-
-
-@pytest.mark.parametrize("bad", ["bad", {"where": "a.py:1"}], ids=["string", "object"])
-def test_non_list_findings_skipped_whole(team, bad):
-    record(team)
-    path = record(team, "zeta")
-    data = json.loads(path.read_text())
-    data["findings"] = bad
-    path.write_text(json.dumps(data))
-    assert_good_record_only(team)
-
-
-def test_non_object_finding_skips_whole_record(team):
-    record(team)
-    path = record(team, "zeta")
-    data = json.loads(path.read_text())
-    data["findings"].append("bad")
-    path.write_text(json.dumps(data))
-    assert_good_record_only(team)
-
-
-@pytest.mark.parametrize("missing", ["where", "severity", "what"])
-def test_finding_missing_required_key_skips_whole_record(team, missing):
-    record(team)
-    path = record(team, "zeta")
-    data = json.loads(path.read_text())
-    data["findings"].append({"where": "b.py:2", "severity": 1, "what": "second"})
-    del data["findings"][1][missing]
-    path.write_text(json.dumps(data))
-    assert_good_record_only(team)
-
-
-@pytest.mark.parametrize("bad", [None, 7], ids=["null", "number"])
-def test_non_string_change_id_skipped_whole(team, bad):
-    record(team)
-    path = record(team, "zeta")
-    data = json.loads(path.read_text())
-    data["change_id"] = bad
-    path.write_text(json.dumps(data))
-    assert_good_record_only(team)
-
-
-@pytest.mark.parametrize("field", ["commit_id", "zone", "where", "what"])
-def test_non_string_field_skips_whole_record(team, field):
-    record(team)
-    path = record(team, "zeta")
-    data = json.loads(path.read_text())
-    if field in ("where", "what"):
-        data["findings"].append({"where": "b.py:2", "severity": 1, "what": "second"})
-        data["findings"][1][field] = 7
-    else:
-        data[field] = 7
-    path.write_text(json.dumps(data))
-    assert_good_record_only(team)
-
-
-def test_bad_record_skipped_with_zone_filter(team):
-    record(team)
-    path = record(team, "zeta")
-    data = json.loads(path.read_text())
-    del data["findings"][0]["what"]
-    path.write_text(json.dumps(data))
-    assert_good_record_only(team, "app")
-
-
-def test_bad_record_alone_is_empty(team):
-    path = record(team, "zeta")
-    data = json.loads(path.read_text())
-    del data["findings"][0]["severity"]
-    path.write_text(json.dumps(data))
-    assert open_without_shape_error(team) == []
 
 
 if __name__ == "__main__":
