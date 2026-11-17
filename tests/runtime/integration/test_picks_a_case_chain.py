@@ -106,3 +106,7 @@ def test_cli_continues_for_unresolved_print_helper_output(tmp_path):
 
 def test_unresolved_global_in_name_picks_conservatively():
     assert picks_a_case("some-root/data", 'check "covered (DATA_DIR=$R/data)" true\n') is True
+
+
+def test_mixed_command_substitution_picks_unresolved_case_conservatively():
+    assert picks_a_case("zzz", 'check "$(list "a" "$x")" true\n') is True
