@@ -1,8 +1,8 @@
 """The orc zone's git rm, mv, restore, checkout, clean, reset and stash under R-41 item 2.
 
 Each case here is refused or passed by git_pathspec's orc_pathspec or _top: the refusals of rm, mv,
-restore, checkout, clean, reset and stash, the pathspec-from-file top checks, and the allowed cases whose
-pathspec is judged and holds no package. They run the real zone-guard.py with the real git_pathspec.py.
+restore, checkout, clean, reset and stash, the pathspec-from-file top checks, the allowed cases whose
+pathspec is judged and holds no package, and the exclude pathspec that orc_pathspec skips. They run the real zone-guard.py with the real git_pathspec.py.
 The orc git cases that return before any helper call, with git_pathspec faked to fail on use, are in
 tests/runtime/test_zone_guard_orc_packages.py.
 """
