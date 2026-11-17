@@ -1440,8 +1440,9 @@ def landing_promotion(t):
         "commits (Stage 3). On teams with Perkins, Perkins reviews it too if it changes files matching the globs "
         "in `[land].security_paths`; with no list, Perkins reviews nothing before landing. Work orders the "
         "landing tool makes itself skip review, identified by the tool's own record and commit trailer, not "
-        "their name. Findings go back to the zone's coordinator, the tree is kept and nothing lands. Stage 4 "
-        f"merges reviewed work orders onto `{onto}` one at a time."]
+        "their name. Findings go back to the zone's coordinator, the tree is kept and nothing lands. A security "
+        "finding holds nothing (rule 12): it reaches you at once as a fix-forward for the owning zone, and the work "
+        f"order lands. Stage 4 merges reviewed work orders onto `{onto}` one at a time."]
     own = (f"Your own edits and the designer's (docs, rulings, specs) land like any change: `{L} wo-cut orc <name>`, "
            f"edit and commit in that tree, `{L} land <name>`. Nobody commits on "
            + (f"`{t.base}`" if t.lab else f"`{t.base}`, `{t.integration}` or `{landing_branch(t)}`")
