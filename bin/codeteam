@@ -1791,7 +1791,8 @@ def cmd_init(t: Team, args):
     for n, r in team["lanes"].items():
         wt = lane_wt(t, n, r)
         if (not v55 or v55.standing_worktree(r)) and ensure_worktree(t, team, wt, branch=lane_branch(t, n, r),
-                           start=r["ref"] if r.get("ref") else t.target, repo=lane_repo(t, r)):
+                           start=v55.lane_start(r) if v55 else (r["ref"] if r.get("ref") else t.target),
+                           repo=lane_repo(t, r)):
             pin_codegraph(wt)
         cwd = lane_cwd(t, n, r)
         if r.get("workdir") and not cwd.exists():
@@ -2327,8 +2328,11 @@ def cmd_status(t: Team, args):
     else:
         def ahead(lo, hi):
             return git(t.repo, "rev-list", "--count", f"{lo}..{hi}", check=False).stdout.strip() or "?"
-        print(f"{t.product}: {t.integration} is {ahead(t.base, t.integration)} ahead of {t.base}; "
-              f"{t.exchange} is {ahead(t.integration, t.exchange)} ahead of {t.integration}")
+        if land_v55(t):
+            print(f"{t.product}: {t.integration} is {ahead(t.base, t.integration)} ahead of {t.base}")
+        else:
+            print(f"{t.product}: {t.integration} is {ahead(t.base, t.integration)} ahead of {t.base}; "
+                  f"{t.exchange} is {ahead(t.integration, t.exchange)} ahead of {t.integration}")
     for f, rec in team.get("features", {}).items():
         print(f"feature {f}: {rec.get('state', 'lanes')}; lanes {', '.join(rec.get('lanes', [])) or '-'}"
               + ("; approved" if rec.get("approved") else ""))
