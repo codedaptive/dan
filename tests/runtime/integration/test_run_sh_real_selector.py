@@ -87,8 +87,8 @@ sys.meta_path.insert(0, OwnsOriginFinder())
 ''')
     # cli's stand-in for zone's owns reader keeps these ZITs inside cli (rule 11).
     # zone-guard appends its share/ after PYTHONPATH, so this first entry wins. It ignores team_json and answers
-    # CODETEAM_OWNS with empties dropped. The real reader would read the owns in run.sh's team.json (the manifest's
-    # own, which the cases' CODETEAM_OWNS repeat); only tests/zone-guard.sh's team.json has none, so there it falls back.
+    # CODETEAM_OWNS with empties dropped. In run.sh's walls-table rows the real reader would read $R/team/team.json,
+    # whose owns (the manifest's) those rows' CODETEAM_OWNS repeat, so the guard's verdicts there are the same.
     (shared_run_dir / "lane_own_owns.py").write_text('''def lane_own_owns(team_json, lane, fallback):
     return tuple(entry for entry in fallback if entry)
 ''')
