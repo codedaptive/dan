@@ -223,6 +223,15 @@ esac
     t("a signal while the command runs goes straight to it, and one it can no longer take is no fault",
       kills[1:] == [(4242, signals.SIGINT)] and code == 0, (kills, code))
 
+    # exit_status, moved out of main (Orc-Codeteam-jj #4570): a fake waitpid gives hand-written wait statuses.
+    with patch.object(own.os, "waitpid", side_effect=[InterruptedError(), (4242, 7 << 8)]) as waited:
+        code = own.exit_status(4242)
+    t("exit_status: a wait a signal interrupts is waited again, and exit 7 is 7",
+      code == 7 and waited.call_count == 2, (code, waited.call_count))
+    with patch.object(own.os, "waitpid", return_value=(4242, signals.SIGTERM)):
+        code = own.exit_status(4242)
+    t("exit_status: a command ended by TERM is 143, 128 plus 15", code == 143, code)
+
     # The checks that start real processes (the stub harness: stdio, a command that cannot start, TERM, the time
     # limit; and the refusals run as a real process) are integration tests: tests/integration/test_own_e2e.py.
 finally:

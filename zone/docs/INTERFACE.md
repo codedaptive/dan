@@ -17,7 +17,9 @@ owner, so the hook and the push give one answer. Import it by path: put
   other lanes own (their zone folder, unless it is `""` or `"."`, and their `owns`); `walled()` is true for a
   whole-repo lane (zone `"."`) when `others()` is not empty; `orchestrator_owned(rel)` is true when `rel` matches an entry of
   `orchestrator_owns` the way `owns` matches (the folder and what is under it, an exact file, or a glob), or matches one with
-  case folded on both sides; `in_area(rel)`; `owns_doc(rel)`.
+  case folded on both sides; `in_area(rel)`; `owns_doc(rel)`; `lockfile(rel)` is true when `rel`'s file name is in `LOCKFILES`
+  and `orchestrator_owned(rel)` is false: a lock file every lane may edit, anywhere. `refused_by` and the landing tool's
+  wall check (`bin/codeteam-land` `check_work_order`) both ask it (R-3, D540).
 - `load_walls(*, lane, zone, owns, team_json, codeteam_home, manifest=None) -> Walls`: strips whitespace and `/` from `zone` and
   each `owns` entry (empties dropped), reads `team_json` (a path, or `None`) for the lanes and
   `<codeteam_home>/zone/zone-docs.json`. A team.json that is missing, unreadable, not JSON or without a `"lanes"`

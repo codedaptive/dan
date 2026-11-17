@@ -89,9 +89,15 @@ def main(argv: list[str]) -> int:
         return 127
     for n in early:
         forward(n, None)
+    return exit_status(pid.value)
+
+
+def exit_status(pid: int) -> int:
+    """Wait for the spawned command and return its exit status, or 128 plus the signal number if it was signalled; a
+    wait a forwarded signal interrupts is waited again."""
     while True:
         try:
-            _, status = os.waitpid(pid.value, 0)
+            _, status = os.waitpid(pid, 0)
             break
         except InterruptedError:
             continue
