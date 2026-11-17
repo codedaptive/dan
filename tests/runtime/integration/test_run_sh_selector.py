@@ -70,7 +70,7 @@ def test_shell_selector_runs_only_named_cases(shell_case):
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == [
-        "run.sh: CODETEAM_RIT_SELECTOR=rit_: only the cases it names run",
+        "run.sh: CODETEAM_RIT_SELECTOR=rit_: only the cases it names run, with the setup steps",
         "== 2 passed, 0 failed",
     ]
     assert log.read_text().splitlines() == ["rit_a first", "rit_b second"]
