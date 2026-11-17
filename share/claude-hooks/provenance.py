@@ -14,6 +14,10 @@ The model can't skip it: the trailers are added to the command by Claude Code be
 import json, os, re, shlex, subprocess, sys
 
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
+# `git [options] commit`: the subcommand commit itself, never commit-tree or commit-graph. A rewrite of
+# `git commit-tree <tree> -p <parent> -m ...` spliced the trailers into it and ran a porcelain commit under the
+# session's name instead (Orc-Codegraph #4614, D549: an upstream PR lead's commit, then mirrored by the backup).
+COMMIT = r"\bgit\b(?:\s+(?:-C|-c)\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+commit(?![\w-])"
 
 def git(cwd, *a):
     r = subprocess.run(["git", "-C", cwd, *a], capture_output=True, text=True, timeout=10)
@@ -77,7 +81,7 @@ def load(gd):
 
 def commit_dir(cmd, cwd):
     """The directory the commit runs in: `git -C <dir>`, else the last `cd <dir>` before it, else cwd."""
-    g = re.search(r"\bgit\b(?:\s+(?:-C|-c)\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+commit\b", cmd)
+    g = re.search(COMMIT, cmd)
     pre = cmd[:g.start()] if g else cmd
     cds = re.findall(r"(?:^|[;&|(]\s*)cd\s+(\S+)", pre)
     if cds:
@@ -85,8 +89,17 @@ def commit_dir(cmd, cwd):
     return _git_c_dir(cmd, cwd)
 
 def _git_c_dir(cmd, cwd):
-    m = re.search(r"\bgit\b(?:\s+(?:-c\s+\S+|--?[\w-]+(?:=\S+)?))*\s+-C\s+(\S+)(?:\s+(?:-c\s+\S+|--?[\w-]+(?:=\S+)?))*\s+commit\b", cmd)
+    m = re.search(r"\bgit\b(?:\s+(?:-c\s+\S+|--?[\w-]+(?:=\S+)?))*\s+-C\s+(\S+)(?:\s+(?:-c\s+\S+|--?[\w-]+(?:=\S+)?))*\s+commit(?![\w-])", cmd)
     return os.path.join(cwd, os.path.expanduser(m.group(1).strip("'\""))) if m else cwd
+
+def is_commit(cmd):
+    """True when cmd runs `git commit` (COMMIT), however the git options before it are written."""
+    return re.search(COMMIT, cmd) is not None
+
+def add_trailers(cmd, add):
+    """cmd with any provenance trailer the model wrote itself removed, and add put after its `git commit`."""
+    cmd = re.sub(r"""\s--trailer[\s=]+(?:'(?:Agent|Model|Effort|Worktree)\s*[:=][^']*'|"(?:Agent|Model|Effort|Worktree)\s*[:=][^"]*"|(?:Agent|Model|Effort|Worktree)[:=]\S*)""", "", cmd, flags=re.I)
+    return re.sub("(" + COMMIT + ")", lambda m: m.group(1) + add, cmd, count=1)
 
 def main():
     d = json.load(sys.stdin)
@@ -105,7 +118,7 @@ def main():
         with open(os.path.join(gd, "codeteam-provenance.jsonl"), "a") as fh:
             fh.write(json.dumps(rec) + "\n")
         return 0
-    if tool != "Bash" or not re.search(r"\bgit\b[^;&|]*\bcommit\b", inp.get("command", "")):
+    if tool != "Bash" or not is_commit(inp.get("command", "")):
         return 0
     cmd = inp["command"]; wd = commit_dir(cmd, cwd); gd, top = gitdir_of(wd)
     if not gd: return 0
@@ -122,10 +135,8 @@ def main():
             tr += ["--trailer", f"Agent: {a}", "--trailer", f"Model: {m or 'unknown'}", "--trailer", f"Effort: {e or 'unknown'}"]
         br = git(wd, "rev-parse", "--abbrev-ref", "HEAD")
         if br: tr += ["--trailer", f"Worktree: {br}"]
-        add = " " + " ".join(shlex.quote(x) for x in tr)
         # the model may not write its own provenance
-        cmd = re.sub(r"""\s--trailer[\s=]+(?:'(?:Agent|Model|Effort|Worktree)\s*[:=][^']*'|"(?:Agent|Model|Effort|Worktree)\s*[:=][^"]*"|(?:Agent|Model|Effort|Worktree)[:=]\S*)""", "", cmd, flags=re.I)
-        new = re.sub(r"(\bgit\b(?:\s+(?:-C|-c)\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+commit\b)", lambda m: m.group(1) + add, cmd, count=1)
+        new = add_trailers(cmd, " " + " ".join(shlex.quote(x) for x in tr))
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": {**inp, "command": new}}}))
         return 0
     if ev == "PostToolUse":
