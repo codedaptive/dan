@@ -8,11 +8,8 @@ from collections.abc import Iterable
 
 def merged_landing(git, commit: str, tips: Iterable[str]) -> bool:
     """True when `commit` is an ancestor of (or equal to) any tip, tried in order. `git(*args)` returns an object
-    with .returncode. A git call that raises OSError counts as that tip not holding the commit."""
+    with .returncode; an exception it raises propagates."""
     for tip in tips:
-        try:
-            if git("merge-base", "--is-ancestor", commit, tip).returncode == 0:
-                return True
-        except OSError:
-            continue
+        if git("merge-base", "--is-ancestor", commit, tip).returncode == 0:
+            return True
     return False

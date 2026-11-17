@@ -4,6 +4,8 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
 from codeteam_merged_landing import merged_landing
 
@@ -46,16 +48,11 @@ def test_no_tips_makes_no_git_call():
     assert git.calls == []
 
 
-def test_oserror_does_not_contain_commit():
-    git = FakeGit([OSError("git unavailable")])
-    assert merged_landing(git, "commit", ["tip"]) is False
-
-
-def test_oserror_on_one_tip_does_not_hide_later_containing_tip():
+def test_oserror_from_git_propagates():
     git = FakeGit([OSError("git unavailable"), 0])
-    assert merged_landing(git, "commit", ["first", "second"]) is True
-    assert git.calls == [("merge-base", "--is-ancestor", "commit", "first"),
-                         ("merge-base", "--is-ancestor", "commit", "second")]
+    with pytest.raises(OSError):
+        merged_landing(git, "commit", ["first", "second"])
+    assert git.calls == [("merge-base", "--is-ancestor", "commit", "first")]
 
 
 def test_real_git_ancestor_equal_and_unrelated(tmp_path):
