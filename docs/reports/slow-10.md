@@ -10,7 +10,7 @@ time. That multiplication is the whole story; the unit tests and pytest are nois
 ## Measurements and Causes
 
 ### 1. What "tests cli (its lane's test)" runs at Stage 2
-- The lane test is teams/codeteam-jj.toml:79:
+- The lane test is teams/codeteam-jj.toml:81:
   `test = '"$CODETEAM_HOME/bin/zone-tool" test-one tests/runtime && if [ "$CODETEAM_TEST_GROUP" != unit ]; then bash tests/run.sh; fi'`.
 - `check_integration` (bin/codeteam-land:1801-1826) runs `stage2_steps(team, rec, tests, "integration")`, and
   `team_env` (:2562) sets `CODETEAM_TEST_GROUP=integration`. `zone_tests` (:2431-2435) submits the lane test under
@@ -30,7 +30,15 @@ All runs went through zone-tool; run.sh ran from a $TMPDIR copy.
 | tests/runtime unit (--durations=10) | 9 s job (pytest 6.19 s); 457 passed | 4.9 s | 67.7 | .test-record-0116ed59a0d8.json |
 | tests/runtime integration (--durations=0); 18 tests | 513 s | 224.8 s | 68.5 | .test-record-db4447751533.json |
 | tests/run.sh whole, no selector, timestamped copy | 154 s; 314 passed | 79.3 s | 72.2 | .test-record-24e17e439367.json |
-| test_run_sh_real_selector.py and test_picks_a_case_chain.py at 6e9f1603 (filtered) | 887 s | 314.4 s | 56.1 | .test-record-3969d7bee0d4.json |
+| test_run_sh_real_selector.py and test_picks_a_case_chain.py, 6e9f1603's code (filtered; see the note below) | 887 s | 314.4 s | 56.1 | .test-record-3969d7bee0d4.json |
+
+Note on .test-record-3969d7bee0d4: its `commit` field reads 3b47171f, because zone-tool records the HEAD of the
+tree the job was submitted from. The job then ran an untracked extract of 6e9f1603, made with `git archive | tar`
+under the scratchpad. The record's key is 'slow10 6e9f1603 test_run_sh_real_selector.py test-group=integration',
+and its log names tests that exist only at 6e9f1603: `test_real_run_sh_with_unknowable_names_is_not_skipped` and
+every case in test_picks_a_case_chain.py. At 3b47171f, tests/runtime/integration holds only
+test_run_sh_real_selector.py and test_run_sh_selector.py (`git ls-tree 3b47171f`). So the run is of 6e9f1603's
+code, and the record's commit field names the tree it was submitted from, not the code it ran.
 
 - **Unit tests:** not a cost; the slowest take 0.10 s or less.
 - **Integration group at 3b47171f:**
@@ -70,12 +78,17 @@ There is no single hot spot: about 300 cases at 0.3-3 s each, mostly bin/codetea
   - The selector also adds about 308 starts of picks.py at about 45 ms each: about 14 s per run.
 - **B. How many run setup.**
   - At 3b47171f, 3 of 5 cases run setup.
-  - At 6e9f1603, all 4 do. check_names returns None for 2 of run.sh's 319 case names, the `$(woke ...)` names
-    at run.sh:664/675/687/702, and picks_a_case counts None as picked.
+  - At 6e9f1603, all 4 do. check_names returns None for the case names written at two run.sh lines (6e9f1603):
+    - :810, `zone-tool covered ran … (DATA_DIR=$R/data)`; `$R` is a runtime global;
+    - :1001, the ROW helper's `walls table: … (push-up $pv, guard $gv)`; `$pv` and `$gv` are printed by
+      push_verdict and guard_verdict.
+
+    picks_a_case counts None as picked.
+  - The two counts agree: 2 name lines, and :1001 is reached by 21 ROW calls, so 22 names in all (the a7ded7e0
+    lead's figure).
+  - The `$(woke "…" "…")` names at :664/675/687/702 take two literal arguments and are not among them. An earlier
+    version of this report cited them by mistake (Kong #4272).
   - Probe: `picks_a_case.py rit_ tests/run.sh` exits 1 at 3b47171f and 0 at 6e9f1603.
-  - *Coordinator's note:* the a7ded7e0 lead counted 22 unknowable names (ROW :1001, `$R` :810). This probe found
-    2. Whatever the count, the effect is the same: no selector skips setup. run-sh-literal-names must start by
-    listing exactly which names come back None.
 - **C. run.sh runs repeatedly at Stage 2.**
   - A cli-changing landing at 3b47171f runs 4 run.sh-equivalents: 667 s measured, which matches 714 s and
     811 s in the landing history.
