@@ -9,7 +9,8 @@ def seed_index(worktree: str, run) -> str | None:
     exit returns the reason: the script exits only 0 or 1 (its node step's 3 is mapped to 1), so every non-zero exit
     is a failure. The reason is its last non-blank stdout line, stripped, without the script's "<worktree>: " prefix;
     with no such line, "codeteam-seed-index exited <rc>", plus ": <first stderr line>" when stderr is not empty.
-    The script also pins the tree in CodeGraph and excludes its index from Time Machine, even when the seed fails."""
+    The script also pins the tree in CodeGraph (best effort) and, when the tree has a .codegraph folder, excludes it
+    from Time Machine, whether or not the seed succeeded."""
     rc, out, err = run([str(host.TOOL_DIR / "bin" / "codeteam-seed-index"), worktree])
     if rc == 0:
         return None

@@ -4473,7 +4473,8 @@ def land_v55(t) -> bool:
 # parts (v55_mirror, branch_refs, local_leftovers) and cmd_teardown's warning about origin's backup copies
 # (remote_backup_warning) and cmd_init's v55 checks and checkouts (v55_provision, which calls jj_base_problem, its check
 # of a jj checkout's base) and the preflight-lookup command's lookup, runner, seed switch, seed and entry
-# (preflight_lookup, codegraph_run, seed_index_enabled, seed_index, preflight_lookup_cli) live in bin/land_v55/session/, one public function per file (Bob, 2026-11-11, creator #382);
+# (preflight_lookup, codegraph_run, seed_index_enabled, seed_index, preflight_lookup_cli) live in
+# bin/land_v55/session/, one public function per file (Bob, 2026-11-11, creator #382);
 # bound here into globals.
 _session_spec = importlib.util.spec_from_file_location("land_v55_session", TOOL_DIR / "bin" / "land_v55" / "session" / "__init__.py")
 _session = importlib.util.module_from_spec(_session_spec)
