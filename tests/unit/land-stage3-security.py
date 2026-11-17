@@ -50,6 +50,20 @@ def test_security_only_passes_lands_and_raises_each(setup, monkeypatch, capsys):
     assert "feat#1" in output and "feat#2" in output and "holding nothing" in output
 
 
+def test_set_security_finding_is_raised_once(setup, monkeypatch):
+    team, row, mocks = setup
+    row["with"] = [{"wo": "W2", "zone": "app", "tip": "tip2"}]
+    security = finding("feat#1", "security")
+    security["wos"] = ["W1", "W2"]
+    monkeypatch.setattr(cl, "all_findings", lambda team: [security])
+    cl.stage3_verdict(team, Path("review.json"), row, "Kong")
+    mocks.security_fix_forward.assert_called_once_with(
+        team, security, "work orders W1, W2", "codeteam-land team.toml land <wo> --fixes feat#1")
+    assert (row["reviewers"]["Kong"], row["state"]) == ("pass", "land")
+    mocks.partner_review_back.assert_not_called()
+    mocks.send_review_back.assert_not_called()
+
+
 def test_mixed_verdict_holds_only_nonsecurity(setup, monkeypatch):
     team, row, mocks = setup
     security, spec = finding("feat#1", "security"), finding("feat#2", "spec")
