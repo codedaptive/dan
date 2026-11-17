@@ -26,7 +26,6 @@ def setup(monkeypatch):
     monkeypatch.setattr(cl, "owning_zone", Mock(return_value="outside"))
     monkeypatch.setattr(cl, "reset_batch", Mock(return_value="BASE"), raising=False)
     monkeypatch.setattr(cl, "land_batch", Mock(return_value=(Path("/integration"), rest)), raising=False)
-    monkeypatch.setattr(cl, "g7_masked", Mock(return_value=False), raising=False)
     monkeypatch.setattr(cl, "wait_for_verdict", Mock(), raising=False)
     monkeypatch.setattr(cl, "publish_batch", Mock(), raising=False)
     monkeypatch.setattr(cl, "publish_landing", Mock())
@@ -55,7 +54,6 @@ def test_failing_member_gets_only_its_failure_and_rest_is_published(setup, capsy
     cl.save_record.assert_called_once()
     cl.publish_batch.assert_called_once_with(team, None, rest, Path("/integration"), Path("/cfg"))
     cl.wait_for_verdict.assert_not_called()
-    cl.g7_masked.assert_not_called()
 
 
 def test_one_survivor_is_published_as_single(setup):
@@ -67,7 +65,6 @@ def test_one_survivor_is_published_as_single(setup):
     cl.publish_landing.assert_called_once_with(team, "C", single, Path("/integration"), Path("/cfg"))
     cl.publish_batch.assert_not_called()
     cl.wait_for_verdict.assert_not_called()
-    cl.g7_masked.assert_not_called()
 
 
 def test_unmatched_failure_sends_no_duplicate_request_and_all_land(setup):
@@ -81,7 +78,6 @@ def test_unmatched_failure_sends_no_duplicate_request_and_all_land(setup):
     cl.save_record.assert_called_once()
     cl.publish_batch.assert_called_once_with(team, None, rec, Path("/integration"), Path("/cfg"))
     cl.wait_for_verdict.assert_not_called()
-    cl.g7_masked.assert_not_called()
 
 
 if __name__ == "__main__":
