@@ -14,9 +14,9 @@ bin/codeteam-land: `land` (Stage 2), `reviewed` (Stage 3) and `queue-run --once`
   5. A v5.1 queue entry ({wos, queued, state}) ahead of a v5.2 entry: one `queue-run --once` moves the old entry to
      land/queue-stale/, tells the orchestrator once, and lands the next entry without raising (Kong F-1).
 Landing sets (decision 319, S-57):
-  6. Two work orders in zones A and B, each failing the integration group without the other: alone each fails
-     Stage 2's integration step at queue-run and is sent back; with --with they pass as one queue entry, which lands only once both are reviewed, with refs/landed
-     refs.
+  6. Two work orders in zones A and B need one another for the integration group: with --with they pass as one
+     queue entry, which lands only once both are reviewed, with refs/landed refs. A separate unmatched failure lands
+     and opens a test finding rather than sending the work order back.
   7. A set whose second member conflicts at Stage 4 (another landing changed its file first) bounces every member,
      names the conflicting one, and leaves landing where it was.
   8. A repo with tests/integration: queue-run runs it, through a throwaway build queue, under the integration group.
@@ -31,8 +31,9 @@ Stage 6 and Stage 4 recovery (decisions 320, 323):
      told once and the row stays pending through a second poll (D371); no review is asked, since Kong reviewed the
      work order before it landed. With the lock gone, the next poll runs the recheck at M and completes the row.
 Repo test folders (decision 321):
- 13. A tests/integration folder mixing a pytest file and plain scripts, one of which fails: queue-run sends the work
-     order back, and the scripts after the failing one still ran.
+ 13. A tests/integration folder mixing a pytest file and plain scripts, one of which fails: the scripts after the
+     failing one still ran, and since the failure names no file the work order changed, queue-run lands it and opens
+     a test finding for the failing step's zone (rule 13, D554).
  14. A repo with tests/unit: Stage 2 runs it, through a throwaway build queue, under the unit group.
 Review before landing, the move-over, Stages 6 and 7 (decision 332):
  15. Two separate entries are asked of Kong at once; the later one, reviewed first, lands first, and the earlier one
@@ -355,21 +356,7 @@ def test_a_set_that_only_works_together_lands_as_one_entry(team):
     team.cut("B", "b1")
     team.edit("a1", "A/value", "2")
     team.edit("b1", "B/value", "2")
-    for wo in ("a1", "b1"):           # each alone breaks the integration group, which queue-run runs (D554)
-        r = team.land("land", wo)
-        assert r.returncode == 0, (wo, r.returncode, r.stdout, r.stderr)
-        team.review(wo)
-        r = team.land("queue-run", "--once")
-        assert "Traceback" not in r.stderr, r.stdout + r.stderr
-        assert team.queued() == []
-        assert "queued" not in team.wo(wo)
-    assert team.tip() == base
-    assert [row["wos"] for row in team.landed_log() if row.get("result") == "integration failed"] == [["a1"], ["b1"]]
-    logs = (team.w / "team" / "land" / "recheck-logs").glob("*.log")
-    assert any("A/value and B/value differ" in log.read_text() for log in logs)
-    # A new commit on each member, so the set waits for a review of both (a reviewed commit's verdict stands, D390).
-    trees = {"a1": team.edit("a1", "A/note", "with b1"), "b1": team.edit("b1", "B/note", "with a1")}
-    tips = {wo: sh("git rev-parse HEAD", tree).strip() for wo, tree in trees.items()}
+    tips = {wo: sh("git rev-parse HEAD", Path(team.wo(wo)["tree"])).strip() for wo in ("a1", "b1")}
     r = team.land("land", "a1", "--with", "b1")
     assert r.returncode == 0, r.stdout + r.stderr
     assert len(team.queued()) == 1
@@ -390,6 +377,41 @@ def test_a_set_that_only_works_together_lands_as_one_entry(team):
     assert landed[0]["range"].split("..")[0] == base       # the first member merges onto the set's base
     assert landed[1]["range"].split("..")[0] == landed[0]["hash"]
     assert landed[1]["hash"] == team.tip()
+
+
+def test_land_one_with_unmatched_failure_lands_and_opens_finding(team):
+    (team.repo / "run-tests.sh").write_text(COUPLED)
+    commit_main(team, "coupled")
+    team.cut("A", "solo")
+    team.edit("solo", "A/value", "2")
+    result = team.land("land", "solo")
+    assert result.returncode == 0, result.stdout + result.stderr
+    team.review("solo")
+    result = team.land("land-one", "solo")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert team.queued() == []
+    assert team.integ("A/value") == "2"
+    items = json.loads((team.w / "team" / "land" / "findings" / "solo.json").read_text())
+    assert [(item["id"], item["zone"], item["kind"], item["state"], item["by"], item["wos"]) for item in items] == [
+        ("solo#1", "A", "test", "open", "queue-run", ["solo"]), ("solo#2", "B", "test", "open", "queue-run", ["solo"])]
+
+
+def test_land_one_with_matched_failure_is_sent_back(team):
+    (team.repo / "A" / "error.py").write_text("pass\n")
+    (team.repo / "run-tests.sh").write_text(
+        'echo "$1 $CODETEAM_TEST_GROUP" >> "$GATE_LOG"\n'
+        'if [ "$CODETEAM_TEST_GROUP" = integration ]; then python3 A/error.py; fi\n')
+    commit_main(team, "base-test")
+    team.cut("A", "broken")
+    team.edit("broken", "A/error.py", 'raise AssertionError("broken")')
+    result = team.land("land", "broken")
+    assert result.returncode == 0, result.stdout + result.stderr
+    team.review("broken")
+    result = team.land("land-one", "broken")
+    assert result.returncode == GATE, result.stdout + result.stderr
+    assert team.queued() == []
+    assert [row["wos"] for row in team.landed_log() if row.get("result") == "integration failed"] == [["broken"]]
+    assert "queued" not in team.wo("broken")
 
 
 def test_a_set_whose_second_member_conflicts_bounces_every_member(team):
@@ -654,10 +676,14 @@ def test_one_failing_script_fails_a_mixed_folder_and_the_rest_still_run(queued_p
     ran = t.gate_runs()
     assert {"pytest ran", "a-fails ran", "b-passes ran"} <= set(ran), ran
     assert t.queued() == []
-    assert t.tip() == before
-    assert "queued" not in t.wo("m1")
-    assert any(row.get("result") == "integration failed" and row.get("wos") == ["m1"]
-               for row in t.landed_log())
+    assert t.tip() != before
+    assert t.integ("A/value") == "6"
+    assert not any(row.get("result") == "integration failed" for row in t.landed_log())
+    items = json.loads((t.w / "team" / "land" / "findings" / "m1.json").read_text())
+    # tests/integration is in no lane's paths, so the folder's step belongs to the orchestrator (step_owner)
+    assert [(item["kind"], item["state"], item["by"], item["wos"], item["zone"]) for item in items] == [
+        ("test", "open", "queue-run", ["m1"], "orc")]
+    assert items[0]["test"].startswith("integration tests"), items[0]
 
 
 def test_stage_2_runs_the_repo_unit_tests_under_the_unit_group(queued_plain_team):

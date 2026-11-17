@@ -174,6 +174,25 @@ def test_slow_tests_flag_preserves_input_order_for_ties():
     ]}
 
 
+def test_parallel_test_steps_count_only_once():
+    rows = [{"step": "tests cli (bin)", "seconds": 600, "queued": 0, "end": 700},
+            {"name": "tests forge (forge)", "seconds": 600, "queued": 0, "end": 700}]
+    assert cl.slow_tests_flag(rows) is None
+
+
+def test_serial_test_steps_add_and_preserve_step_details():
+    rows = [{"step": "tests cli (bin)", "seconds": 600, "queued": 0, "end": 600},
+            {"name": "tests forge (forge)", "seconds": 600, "queued": 0, "end": 1200}]
+    assert cl.slow_tests_flag(rows) == {"total_s": 1200, "limit_s": 900, "steps": [
+        {"step": "tests cli (bin)", "run_s": 600, "queued_s": 0},
+        {"step": "tests forge (forge)", "run_s": 600, "queued_s": 0}]}
+
+
+def test_slow_note_explains_parallel_steps_count_once():
+    note = cl.slow_tests_note("w", "Stage 2", flag(), "follow-up opened")
+    assert "side by side" in note.lower()
+
+
 def test_a_new_land_attempt_drops_the_last_attempts_flag():
     # R-26: a flag describes one attempt's Stage 2; a later attempt that fails must not keep an earlier one's flag.
     saved = {}

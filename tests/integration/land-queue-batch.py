@@ -40,6 +40,9 @@ def queued_team(root, fail_b=False):
     for wo in ("a", "b"):
         git(repo, "checkout", "-q", "--detach", base)
         (repo / wo).write_text(wo + "\n")
+        if fail_b and wo == "b":
+            (repo / "b.py").write_text('raise AssertionError("broken")\n')
+            git(repo, "add", "b.py")
         git(repo, "add", wo)
         git(repo, "commit", "-qm", wo)
         tips[wo] = git(repo, "rev-parse", "HEAD")
@@ -55,12 +58,13 @@ def queued_team(root, fail_b=False):
         team.save_wo({"wo": wo, "zone": zone, "tree": str(root / ("tree-" + wo)),
                       "branch": "wo/" + wo, "tip": tips[wo], "base": base, "queued": "now", "stage2": []})
         entry = {"wo": wo, "wos": [wo], "tip": tips[wo], "base": base, "zones": [zone],
-                 "files": [wo], "review": "land", "integration": "owed", "queued": "now", "state": "waiting"}
+                 "files": [wo, "b.py"] if fail_b and wo == "b" else [wo],
+                 "review": "land", "integration": "owed", "queued": "now", "state": "waiting"}
         (team.dir / "queue" / f"{wo}.json").write_text(json.dumps(entry))
     seen = []
     def steps(team_, tree, zones, files):
         seen.append((set(zones), set(files), (tree / "a").exists(), (tree / "b").exists()))
-        command = 'test ! -f b || false' if fail_b else 'test -f a && test -f b'
+        command = 'python3 b.py' if fail_b else 'test -f a && test -f b'
         return [("compile", "true")], [("tests batch", command)]
     with contextlib.ExitStack() as stack:
         stack.enter_context(patch.object(cl, "recheck_steps", side_effect=steps))
@@ -96,7 +100,7 @@ def test_failing_entry_is_sent_back_and_other_lands():
     with tempfile.TemporaryDirectory() as tmp:
         with queued_team(Path(tmp), fail_b=True) as (team, base, _, seen):
             assert cl.advance_queue(team) is True
-            assert seen and seen[0] == ({"A", "B"}, {"a", "b"}, True, True)
+            assert seen == [({"A", "B"}, {"a", "b", "b.py"}, True, True)]
             assert cl.entries(team) == []
             assert git(team.repo, "show", "landing:a") == "a"
             assert subprocess.run(["git", "-C", str(team.repo), "cat-file", "-e", "landing:b"],
@@ -107,6 +111,7 @@ def test_failing_entry_is_sent_back_and_other_lands():
             assert [row["wos"] for row in rows if row.get("result") == "integration failed"] == [["b"]]
             team.notify.assert_called_once()
             assert team.notify.call_args.args[:2] == ("Coord-B", "REQUEST")
+            assert "b.py:1" in team.notify.call_args.args[2]
 
 
 def test_batch_tests_integration_tip_without_unrelated_landing_commit_and_lands():

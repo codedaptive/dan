@@ -23,22 +23,6 @@ class CheckoutFailed(Exception):
         self.error = error
 
 
-def fake_bisect(items, test, land, send_back):
-    if not items:
-        return True
-    passed, kept = test(items)
-    if not kept:
-        return True
-    if passed:
-        return land(kept)
-    if len(kept) == 1:
-        send_back(kept[0])
-        return True
-    middle = len(kept) // 2
-    return (fake_bisect(kept[:middle], test, land, send_back)
-            and fake_bisect(kept[middle:], test, land, send_back))
-
-
 def fake_batch_tree(base, entries, merge_one, conflict):
     kept = []
     for key, members in entries:
@@ -71,7 +55,10 @@ def fixture(tmp_path):
                for wo, zone in (("a", "A"), ("a2", "A"), ("b", "B"))}
     saves, landed, runs = [], [], []
     state = {"tip": "old", "checkout": None, "fail": None, "conflict": None, "moved": False,
-             "compile_fail": False}
+             "compile_fail": False, "text": "src/b.py:7: AssertionError"}
+    tree = tmp_path / "itest"
+    (tree / "src").mkdir(parents=True)
+    (tree / "src/b.py").write_text("line\n" * 7)
     team = SimpleNamespace(dir=tmp_path, repo=tmp_path / "repo", landing="landing", integration="integration",
                            manifest=tmp_path / "team.toml",
                            wo=lambda wo: records[wo], save_wo=lambda rec: saves.append(copy.deepcopy(rec)),
@@ -81,6 +68,11 @@ def fixture(tmp_path):
         assert repo == team.repo
         if args == ("rev-parse", "refs/heads/integration"):
             return "integ"
+        if args[:2] == ("diff", "-U0"):
+            return {"integ...ta": '--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n+x\n',
+                    "integ...ta2": '--- a/a2.py\n+++ b/a2.py\n@@ -1 +1 @@\n+x\n',
+                    "integ...tb": '--- a/src/b.py\n+++ b/src/b.py\n@@ -7 +7 @@\n+x\n',
+                    "integ...tc": '--- a/src/c.py\n+++ b/src/c.py\n@@ -1 +1 @@\n+x\n'}[args[2]]
         assert args == ("rev-parse", "refs/heads/landing")
         if state["moved"] and state["checkout"] is not None:
             return "moved"
@@ -105,10 +97,11 @@ def fixture(tmp_path):
         return [{"name": name, "outcome": "FAIL" if (group == "compile" and state["compile_fail"]) or
                  (group == "integration" and state["fail"] and state["fail"] in state["checkout"].split("+"))
                  else "PASS", "seconds": 1,
-                 "group": group, "text": "test_failure"} for name, _ in steps_]
+                 "group": group, "text": state["text"]} for name, _ in steps_]
 
     def keep_logs(team_, commit, rows):
         for row in rows:
+            row.pop("text", None)
             if row["outcome"] != "PASS":
                 row.update(failing=["test_failure"], log="/logs/failure.log")
 
@@ -123,9 +116,10 @@ def fixture(tmp_path):
         path.unlink()
         return 0
 
-    def send_back(wos, landing, commit, rows):
+    def send_back(wos, landing, commit, rows, frames):
         failures = [row for row in rows if row["outcome"] != "PASS"]
-        return " ".join([*wos, landing, commit[:10]] + [f"{r['name']} {r['failing'][0]} {r['log']}" for r in failures])
+        return " ".join([*wos, landing, commit[:10], str(frames)] +
+                        [f"{r['name']} {r['failing'][0]} {r['log']}" for r in failures])
 
     def recheck_at(lock, checkout_, run, failure, failed):
         with lock:
@@ -147,7 +141,9 @@ def fixture(tmp_path):
         zone_session=lambda team_, zone: "Coord-" + zone,
         stage_admit=lambda *args, **kwargs: contextlib.nullcontext(), RestartPending=RestartPending,
         CONFLICT=2, REFUSED=5,
-        bisect_batch=fake_bisect, batch_tree=fake_batch_tree, integration_send_back=Mock(side_effect=send_back),
+        keep_stage2_records=Mock(side_effect=lambda folder, key, rows: [dict(row, kept=key) for row in rows]),
+        failing_test_names=Mock(return_value=["test_failure"]),
+        batch_tree=fake_batch_tree, integration_send_back=Mock(side_effect=send_back),
         entry_members=lambda e: [(w, t) for w, t in e["tips"]] if "tips" in e else [(e["wo"], e["tip"])])
     return SimpleNamespace(team=team, land=land, paths=paths, records=records, saves=saves,
                            landed=landed, runs=runs, state=state)
@@ -161,12 +157,75 @@ def test_whole_batch_passes_and_saves_rows_before_landing_in_order(fixture):
     saved_before_first_land = {row["wo"]: row for row in f.landed[0][1]}
     for wo in ("a", "a2", "b"):
         assert saved_before_first_land[wo]["stage2"] == [
-            {"step": "compile A", "result": "pass", "seconds": 1, "group": "compile"},
-            {"step": "tests A", "result": "pass", "seconds": 1, "group": "integration"}]
+            {"step": "compile A", "result": "pass", "seconds": 1, "group": "compile", "kept": "batch-integ+ta+t"},
+            {"step": "tests A", "result": "pass", "seconds": 1, "group": "integration", "kept": "batch-integ+ta+t"}]
     f.land.keep_recheck_logs.assert_called_once()
 
 
-def test_failing_singleton_is_sent_back_and_other_entry_lands(fixture):
+def test_failing_batch_runs_once_and_sends_back_only_the_matching_entry(fixture):
+    f = fixture
+    path_c = f.paths[0].parent / "03.json"
+    path_c.write_text(json.dumps({"wo": "c", "tip": "tc", "base": "base", "zones": ["C"],
+                                  "files": ["src/c.py"], "review": "land", "integration": "owed"}))
+    f.paths.append(path_c)
+    f.records["c"] = {"wo": "c", "zone": "C", "queued": "now", "stage2": []}
+    f.state["fail"] = "tb"
+    original_results = f.land.step_results.side_effect
+    def results(*args, **kwargs):
+        rows = original_results(*args, **kwargs)
+        for row in rows:
+            if row["outcome"] == "FAIL":
+                row["text"] = "src/b.py:7: AssertionError"
+        return rows
+    f.land.step_results.side_effect = results
+    original_out = f.land.out.side_effect
+    def out(repo, *args):
+        if args[:2] == ("diff", "-U0"):
+            return {'integ...ta': '--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n+x\n',
+                    'integ...ta2': '--- a/a2.py\n+++ b/a2.py\n@@ -1 +1 @@\n+x\n',
+                    'integ...tb': '--- a/src/b.py\n+++ b/src/b.py\n@@ -7 +7 @@\n+x\n',
+                    'integ...tc': '--- a/src/c.py\n+++ b/src/c.py\n@@ -1 +1 @@\n+x\n'}[args[2]]
+        return original_out(repo, *args)
+    f.land.out.side_effect = out
+    f.land.failing_test_names = Mock(return_value=["test_failure"])
+    f.land.keep_stage2_records = Mock(side_effect=lambda folder, key, rows: [dict(row, kept=key) for row in rows])
+    f.land.integration_send_back.side_effect = lambda wos, integration, commit, rows, frames=None: str(frames)
+    assert queue_batch(f.team, f.paths, f.land) is True
+    assert len(f.runs) == 1
+    assert [name for name, _ in f.landed] == ["a", "c"]
+    assert "queued" not in f.records["b"]
+    assert f.records["b"]["stage2"][-1]["kept"] == "batch-integ+ta+t"
+    assert "src/b.py" in f.team.notify.call_args.args[2]
+
+
+def test_unmatched_batch_failure_lands_every_entry_and_opens_finding(fixture):
+    f = fixture
+    f.state["fail"] = "tb"
+    original_out = f.land.out.side_effect
+    f.land.out.side_effect = lambda repo, *args: ('' if args[:2] == ("diff", "-U0")
+                                                 else original_out(repo, *args))
+    f.land.failing_test_names = Mock(return_value=["test_failure"])
+    f.land.keep_stage2_records = Mock(side_effect=lambda folder, key, rows: [dict(row, kept=key) for row in rows])
+    f.land.FindingsLock = lambda team: contextlib.nullcontext()
+    f.land.all_findings = Mock(return_value=[])
+    f.land.landed_rec = lambda team, wo: f.records[wo]
+    f.land.feature_of = lambda rec: "feature"
+    findings = []
+    f.land.load_findings = lambda team, feature: findings
+    f.land.save_findings = Mock()
+    f.land.is_test_step = lambda name: name.startswith("tests ")
+    f.land.step_owner = lambda team, name: "A"
+    f.land.integration_send_back.side_effect = lambda wos, integration, commit, rows, frames=None: str(frames)
+    assert queue_batch(f.team, f.paths, f.land) is True
+    assert len(f.runs) == 1
+    assert [name for name, _ in f.landed] == ["a", "b"]
+    assert len(findings) == 1
+    assert findings[0]["test"] == "tests A"
+    assert findings[0]["wos"] == ["a", "a2", "b"]
+    assert "FIX-FORWARD" in f.team.notify.call_args.args[2]
+
+
+def test_matched_entry_is_sent_back_with_batch_results_and_other_entry_lands(fixture):
     f = fixture
     f.state["fail"] = "tb"
     assert queue_batch(f.team, f.paths, f.land) is True
@@ -179,7 +238,9 @@ def test_failing_singleton_is_sent_back_and_other_entry_lands(fixture):
     assert (recipient, kind) == ("Coord-B", "REQUEST")
     assert all(s in text for s in ("b", "tests A", "test_failure", "/logs/failure.log"))
     assert f.team.log.call_args.args[0]["result"] == "integration failed"
-    assert [commit for commit, _, _ in f.runs] == ["integ+ta+ta2+tb", "integ+ta+ta2", "integ+tb"]
+    assert [commit for commit, _, _ in f.runs] == ["integ+ta+ta2+tb"]
+    assert f.records["b"]["stage2"][-1]["kept"] == "batch-integ+ta+t"
+    assert "src/b.py" in text
 
 
 def test_conflicting_entry_goes_back_and_other_entry_is_tested_and_landed(fixture):
@@ -255,7 +316,8 @@ def test_compile_failure_never_runs_integration_steps(fixture):
     assert queue_batch(f.team, f.paths, f.land) is True
     assert f.land.step_results.call_args_list
     assert all(call.kwargs.get("group") == "compile" for call in f.land.step_results.call_args_list)
-    assert f.landed == []
+    assert [name for name, _ in f.landed] == ["a"]
+    assert not f.paths[1].exists()
 
 
 def test_restart_pending_stops_without_landing(fixture):

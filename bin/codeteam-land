@@ -94,7 +94,6 @@ from codeteam_step_zone import step_zone
 from codeteam_recheck_owner import recheck_owner
 from codeteam_recheck_slow_source import recheck_slow_source
 from codeteam_recheck_at import recheck_at
-from codeteam_bisect_batch import bisect_batch
 from codeteam_ready_batch import ready_batch
 from codeteam_batch_tree import batch_tree
 from codeteam_integration_send_back import integration_send_back
@@ -102,6 +101,10 @@ from codeteam_queue_batch import queue_batch
 from codeteam_land_one import land_one
 from codeteam_warm_itest import warm_itest
 from codeteam_term_handlers import term_handlers
+from codeteam_keep_stage2_records import keep_stage2_records
+from codeteam_record_paths import record_paths
+from codeteam_run_union import run_union
+from codeteam_serial_results import serial_results
 
 # Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
 # codeteam's own bin comes first so cargo, swift and xcodebuild in the gate's jobs go through the slot wrappers
@@ -1328,18 +1331,21 @@ def test_units(team: Team, rec: dict, zone: str | None = None, files: Iterable[s
 def stage2_record(results: list[dict], group: str | None = None) -> list[dict]:
     """A step the machine stopped is recorded by what stopped it, "disk" or "cache", not "fail" (Orc-Moot #4108 and
     #4125, D402 and D406). A step that waited for the build queue carries that wait as "queued", which its
-    "seconds" include (D433), and a step whose zone-tool output gives its run carries it as "ran" (R-26). Each row
-    carries its batch as "group" ("compile", "unit" or "integration") when one is given, so a zone's unit run and
-    its integration run of the same folders read as two batches, not one step run twice (D486)."""
+    "seconds" include (D433), and a step whose zone-tool output gives its run carries it as "ran" (R-26); its
+    "start" and "end" place that run on the clock (D564). Each row carries its batch as "group" ("compile", "unit"
+    or "integration") when one is given, so a zone's unit run and its integration run of the same folders read as
+    two batches, not one step run twice (D486). A step whose output named test records carries their paths as
+    "records", which the landing copies into land/ (keep_stage2_records, D554)."""
     return [{"step": result["name"], "result": result.get("stopped_by") or result["outcome"].lower(),
              "seconds": round(result["seconds"], 1)} | queue_fields(result)
+            | ({"records": result["records"]} if result.get("records") else {})
             | ({"group": group} if group is not None else {}) for result in results]
 
 
 def queue_fields(result: dict) -> dict:
-    """A step result's "queued" (its build-queue wait, D433) and "ran" (zone-tool's run, R-26), each only when the
-    result has it; a ran of 0 is kept."""
-    return {key: result[key] for key in ("queued", "ran") if result.get(key) is not None}
+    """A step result's "queued" (its build-queue wait, D433), "ran" (zone-tool's run, R-26), and "start" and "end"
+    (epoch seconds, D564), each only when the result has it; a value of 0 is kept."""
+    return {key: result[key] for key in ("queued", "ran", "start", "end") if result.get(key) is not None}
 
 
 SLOW_TESTS_LIMIT_S = 900        # R-26: a landing's tests may run 15 minutes, waits excluded
@@ -1370,11 +1376,12 @@ def step_owner(team, name: str) -> str:
 
 
 def slow_tests_flag(rows: list[dict]) -> dict | None:
-    """The flag when the test steps ran over SLOW_TESTS_LIMIT_S in total, with every test step slowest first; else
-    None (R-26). Takes Stage 2 rows ("step") and recheck rows ("name")."""
+    """The flag when the test steps ran over SLOW_TESTS_LIMIT_S, with every test step slowest first; else None
+    (R-26). Their run time is the union of their run intervals (run_union, D564): steps side by side count once and
+    serial steps add. Takes Stage 2 rows ("step") and recheck rows ("name")."""
     tests = [(row.get("step") or row.get("name"), row) for row in rows]
     tests = [(name, row) for name, row in tests if is_test_step(name)]
-    total = sum(step_run_seconds(row) for _, row in tests)
+    total = run_union((row for _, row in tests), step_run_seconds)
     if total <= SLOW_TESTS_LIMIT_S:
         return None
     steps = [{"step": name, "run_s": round(step_run_seconds(row), 1), "queued_s": round(row.get("queued") or 0, 1)}
@@ -1470,7 +1477,8 @@ def slow_followup_request(team, entry: dict) -> str:
 def slow_tests_note(head: str, stage_label: str, flag: dict, followup: str) -> str:
     """The orchestrator's NOTE that a landing's tests ran over the limit (R-26)."""
     return (f"SLOW TESTS {head}: {stage_label} tests ran {flag['total_s'] / 60:.1f} min of run time (waits "
-            f"excluded; R-26 limit 15); slowest: {slowest_steps(flag['steps'])}; {followup}; a flag, not a hold.")
+            f"excluded, steps side by side counted once; R-26 limit 15); slowest: {slowest_steps(flag['steps'])}; "
+            f"{followup}; a flag, not a hold.")
 
 
 def report_slow_tests(team, flag: dict | None, head: str, stage_label: str, source: dict,
@@ -1960,8 +1968,8 @@ def cmd_land(team, a):
     landing, once for the batch of every ready entry that owes it, on integration's tip (rule 13, D554).
 
     A pending build-queue restart delays admission. All-docs sets skip tests but still check duplicate rulings.
-    Test steps that ran over the limit in total (waits excluded) are flagged on each record and reported
-    as a follow-up; the land is queued all the same (R-26).
+    Test steps whose run intervals' union (waits excluded) is over the limit are flagged on each record and
+    reported as a follow-up; the land is queued all the same (R-26, D564).
     The first branch keeps only its own work and integration, not the other members' commits.
     SIGTERM or SIGHUP ends it as an exit (status 143 or 129), so the set's first tree goes back to its branch and
     every member's record is saved as its own (Orc-Moot #4053, D382: a land stopped mid Stage 2 left the first tree
@@ -2294,7 +2302,9 @@ def step_outcome(rc: int, text: str) -> str:
 def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, str], *,
                  concurrent: bool = True, on_result: Callable[[dict], None] | None = None,
                  keep_text: bool = False, group: str | None = None) -> list[dict]:
-    """Run every step, concurrently by default, and time each through its output closing. keep_text keeps each
+    """Run every step, concurrently by default, and time each through its output closing: "seconds", and "start"
+    and "end" in epoch seconds to 0.1 (D564). A step whose output names zone-test records carries their paths as
+    "records" (record_paths, D554). keep_text keeps each
     step's whole output under "text" (Stage 5 saves a failing step's log from it). A step that did not pass and
     whose output says the machine stopped it carries "stopped_by" (D402, D406). Given a group, each result carries
     it as "group" (D486)."""
@@ -2307,10 +2317,13 @@ def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, 
     def finish(job):
         name, started, pr = job
         text = pr.communicate()[0] or ""
-        seconds = time.time() - started
+        ended = time.time()
         outcome = step_outcome(pr.returncode, text)
-        result = {"name": name, "outcome": outcome, "seconds": seconds, "tail": text.splitlines()[-30:]} \
+        result = {"name": name, "outcome": outcome, "seconds": ended - started, "start": round(started, 1),
+                  "end": round(ended, 1), "tail": text.splitlines()[-30:]} \
             | ({"group": group} if group is not None else {})
+        if paths := record_paths(text):
+            result["records"] = paths
         if (waited := queued_seconds(text)) is not None:
             result["queued"] = waited
         if (ran := codeteam_ran.ran_seconds(text)) is not None:
@@ -2319,20 +2332,8 @@ def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, 
             result["stopped_by"] = kind
         return result | {"text": text} if keep_text else result
 
-    # Compile batches run serially: zone-tool check saves one guard file per tree with a fixed temp name,
-    # so two checks in the same tree race.
     if not concurrent:
-        results = []
-        for proc in procs:
-            try:
-                result = finish(proc)
-            except BaseException:
-                stop_steps([proc])
-                raise
-            if on_result is not None:
-                on_result(result)
-            results.append(result)
-        return results
+        return serial_results(procs, finish, on_result, stop_steps)
     procs = list(procs)
     # A slow first step must not delay reading or timing the other steps.
     with ThreadPoolExecutor(max_workers=len(procs)) as pool:
@@ -3584,6 +3585,7 @@ def record_landing_members(team: Team, entry: dict, old: str, recs: dict[str, di
     for wo, commit in commits:
         rec = recs[wo]
         git(team.repo, "update-ref", f"refs/landed/{wo}", tips[wo])
+        rec["stage2"] = keep_stage2_records(team.dir, wo, rec.get("stage2", []))     # before cleanup removes the tree
         cleanup_landing(team, rec)
         rec["landed_commit"] = commit
         row = {"time": now(), "wos": [wo], "zone": rec["zone"], "hash": commit, "range": f"{old}..{commit}",
@@ -4548,8 +4550,8 @@ def recheck_one(team: Team, rows: list[dict]) -> dict:
     A recheck whose checkout fails leaves every row pending and is tried again; its first failure is recorded on the
     newest row and told once (codeteam-jj #4022, D371: a recheck that ran nothing is not done). Move rechecks also
     stay pending on findings errors, so Stage 6 cannot bypass the move's outcome; ordinary rechecks complete on those.
-    Test steps that ran over the limit in total (waits excluded) are flagged on the result and reported once as a
-    follow-up, pass or fail; the recheck goes on (R-26). Every row completes with the result's time.
+    Test steps whose run intervals' union (waits excluded) is over the limit are flagged on the result and reported
+    once as a follow-up, pass or fail; the recheck goes on (R-26, D564). Every row completes with the result's time.
     """
     row = rows[0] if rows[0].get("move") else batch_row(rows)
     result = recheck_at(itest_lock(team.dir), lambda: itest_checkout(team, row["M"]),
@@ -4652,7 +4654,8 @@ def queue_maintenance(team: Team, once: bool, last_house: float, last_clean: flo
 def advance_queue(team: Team) -> bool:
     """One step of queue-run, its identity retained for the runner's restart notice. A ready entry queued without the
     owed integration step lands alone under Lock (ready_batch). Otherwise every ready entry that owes it goes to
-    queue_batch as one batch: its integration step once, then Stage 4, or a bisection on a failure (rule 13, D554).
+    queue_batch as one batch: its integration step once, then Stage 4. On a failure, the entries whose diff holds
+    code on the failure's path, from the run's record, go back to their zones and the rest land (rule 13, D554).
     queue_batch runs after Lock is released, since its tests run for a long time and it takes Lock itself to land."""
     prune_queue(team)
     with Lock(team):

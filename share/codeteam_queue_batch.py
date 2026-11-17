@@ -1,10 +1,12 @@
-"""Stage 2's integration step once for every ready entry that owes it, then Stage 4 (rule 13; D554, creator #4628).
-In the itest tree, under its lock: integration's tip with each entry's members merged in queue order (batch_tree), the
-compile steps, then, only when all pass, the integration steps for the batch's zones and files (integration's tip:
-every work order tree is cut from it, so no entry fails for landed code it did not write; Stage 5 tests landed work,
-D553). A pass lands each entry still ready (land_entry); a failure bisects (bisect_batch); an entry failing alone goes
-back. A failed checkout lands nothing and sends nothing back, one NOTE per episode (checkout_notice). `land`:
-codeteam-land's names, the team-bound parts.
+"""Stage 2's integration step once for every ready entry that owes it, then Stage 4 (rule 13; D554, creators #4628,
+#4663). In the itest tree, under its lock: integration's tip with each entry's members merged in queue order
+(batch_tree), the compile steps, then, only when all pass, the integration steps for the batch's zones and files
+(integration's tip: every work order tree is cut from it, so no entry fails for landed code it did not write; Stage 5
+tests landed work, D553). The batch is tested once; no part of it is run again (Bob, #4663). A pass lands each entry
+still ready (batch_landed); a failure is decided from the run's record (batch_verdict): each failing step's repo
+frames and its tests' CodeGraph callees, kept on the result as "frames" while the tree is still under the lock. A
+failed checkout lands nothing and sends nothing back, one NOTE per episode (checkout_notice). `land`: codeteam-land's
+names, the team-bound parts.
 """
 
 import json
@@ -12,7 +14,11 @@ from contextlib import nullcontext
 from pathlib import Path
 
 from codeteam_batch_causes import batch_causes
+from codeteam_batch_landed import batch_landed
+from codeteam_batch_verdict import batch_verdict
 from codeteam_checkout_notice import checkout_notice
+from codeteam_failing_test_callees import failing_test_callees
+from codeteam_failure_frames import failure_frames
 
 CHECKOUT_MARKER = "queue-batch-checkout.json"     # an episode of failed checkouts, already told (checkout_notice)
 
@@ -25,28 +31,34 @@ def _rows(land, results: list[dict]) -> list[dict]:
     return [row for result in results for row in land.stage2_record([result], result.get("group"))]
 
 
-def _run_steps(team, land, tree: Path, items: list[tuple[Path, dict]], commit: str) -> list[dict]:
-    """Compile steps, then integration steps only if all compiled; logs kept. The checkout worked: the episode ends."""
+def _frames(land, tree: Path, text: str) -> list[list]:
+    """A failing step's stack frames in the repo, then its failing tests' callees, each once."""
+    frames = []
+    for frame in failure_frames(text, tree) + failing_test_callees(tree, land.failing_test_names(text)):
+        if frame not in frames:
+            frames.append(frame)
+    return frames
+
+
+def _run_steps(team, land, tree: Path, items: list[tuple[Path, dict]], run: dict) -> list[dict]:
+    """Compile steps, then integration steps only if all compiled; a failing step's frames, the run's Stage 2 rows
+    (run["rows"], their test records kept) and logs kept. The checkout worked: the episode ends."""
     (team.dir / CHECKOUT_MARKER).unlink(missing_ok=True)
     compile_steps, test_steps = land.recheck_steps(team, tree, _union(items, "zones"), _union(items, "files"))
     env = land.team_env(team, "integration")
     results = land.step_results(tree, compile_steps, env, concurrent=False, keep_text=True, group="compile")
     if all(result["outcome"] == "PASS" for result in results):
         results.extend(land.step_results(tree, test_steps, env, keep_text=True, group="integration"))
-    land.keep_recheck_logs(team, commit, results)
+    for result in results:
+        if result["outcome"] != "PASS" and "text" in result:
+            result["frames"] = _frames(land, tree, result["text"])
+    run["rows"] = land.keep_stage2_records(team.dir, f"batch-{run['commit'][:10]}", _rows(land, results))
+    land.keep_recheck_logs(team, run["commit"], results)
     return results
 
 
-def _still_ready(path: Path) -> bool:
-    """Read under Lock: the entry is still queued, not held and reviewed "land"."""
-    if not path.exists():
-        return False
-    entry = json.loads(path.read_text())
-    return not entry.get("hold") and entry.get("review") == "land"
-
-
 def _checkout_failed(team, land, kept: list[tuple[Path, dict]], run: dict) -> None:
-    """Mark run so nothing more is tested, landed or sent back, and tell the orchestrator once per episode."""
+    """Mark run as a failed checkout, so nothing lands or goes back, and tell the orchestrator once per episode."""
     run["checkout_failed"] = True
     checkout_notice(team.dir / CHECKOUT_MARKER, [wo for _, entry in kept for wo, _ in land.entry_members(entry)],
                     run["commit"], run["results"].error, land.now(),
@@ -75,45 +87,14 @@ def _tested(team, land, group: list[tuple[Path, dict]], run: dict) -> tuple[bool
         kept = [(path, entries[path]) for path in kept_paths]
         if not kept:
             return False, []
-        run.update(commit=commit, results=land.recheck_at(
-            nullcontext(), lambda: land.itest_checkout(team, commit),
-            lambda tree: _run_steps(team, land, tree, kept, commit), land.CheckoutFailed, lambda ex: ex))
+        run["commit"] = commit
+        run["results"] = land.recheck_at(nullcontext(), lambda: land.itest_checkout(team, commit),
+                                         lambda tree: _run_steps(team, land, tree, kept, run), land.CheckoutFailed,
+                                         lambda ex: ex)
     if isinstance(run["results"], land.CheckoutFailed):
         _checkout_failed(team, land, kept, run)
         return False, []
     return all(result["outcome"] == "PASS" for result in run["results"]), kept
-
-
-def _landed(team, land, items: list[tuple[Path, dict]], run: dict) -> bool:
-    """Record the run on every member, land each entry still ready (_still_ready); False if land_entry refuses one."""
-    rows = _rows(land, run["results"])
-    for _, entry in items:
-        for wo, _ in land.entry_members(entry):
-            rec = team.wo(wo)
-            rec.setdefault("stage2", []).extend(rows)
-            team.save_wo(rec)
-    with land.Lock(team):
-        for path, _ in items:
-            if _still_ready(path) and land.land_entry(team, path) not in (0, land.CONFLICT):
-                return False
-    return True
-
-
-def _sent_back(team, land, item: tuple[Path, dict], run: dict) -> None:
-    """Take an entry that failed alone out of the queue, record the run on its members and tell its zone."""
-    path, entry = item
-    rows = _rows(land, run["results"])
-    with land.Lock(team):
-        path.unlink(missing_ok=True)
-        recs = [team.wo(wo) for wo, _ in land.entry_members(entry)]
-        for rec in recs:
-            rec.pop("queued", None)
-            rec.setdefault("stage2", []).extend(rows)
-            team.save_wo(rec)
-    wos = [rec["wo"] for rec in recs]
-    team.notify(land.zone_session(team, recs[0]["zone"]), "REQUEST",
-                land.integration_send_back(wos, team.integration, run["commit"], run["results"]))
-    team.log({"time": land.now(), "wos": wos, "result": "integration failed"})
 
 
 def _report_first(team, land, items: list[tuple[Path, dict]], run: dict) -> None:
@@ -126,25 +107,18 @@ def _report_first(team, land, items: list[tuple[Path, dict]], run: dict) -> None
 
 
 def queue_batch(team, paths: list[Path], land) -> bool:
-    """Run one batch of the ready queue files paths (queue order); False when a build-queue restart is pending, the
-    itest checkout failed (untested entries stay queued) or land_entry refused an entry."""
+    """Test the ready queue files paths (queue order) as one batch, once, and land or send back each entry; False
+    when a build-queue restart is pending, the itest checkout failed (the entries stay queued) or land_entry refused
+    an entry."""
     items = [(path, json.loads(path.read_text())) for path in paths]
     run = {}
-
-    def test(group: list[tuple[Path, dict]]) -> tuple[bool, list[tuple[Path, dict]]]:
-        if run.get("checkout_failed"):
-            return False, []
-        passed, kept = _tested(team, land, group, run)
-        if kept and not run.get("reported"):
-            run["reported"] = True
-            _report_first(team, land, items, run)
-        return passed, kept
-
     label = ", ".join(wo for _, entry in items for wo, _ in land.entry_members(entry))
     try:
         with land.stage_admit("Stage 2", f"integration step of {label}"):
-            landed = land.bisect_batch(items, test, lambda kept: _landed(team, land, kept, run),
-                                       lambda item: _sent_back(team, land, item, run))
-            return landed and not run.get("checkout_failed")
+            passed, kept = _tested(team, land, items, run)
+            if not kept:
+                return not run.get("checkout_failed")
+            _report_first(team, land, items, run)
+            return (batch_landed if passed else batch_verdict)(team, land, kept, run)
     except land.RestartPending:
         return False

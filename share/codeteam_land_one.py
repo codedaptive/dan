@@ -1,7 +1,8 @@
 """land-one: land one checked queue entry now (rule 13).
 
-An entry that owes its integration step runs it alone, as a batch of one (queue_batch), then Stage 4 on a pass; a
-failure sends it back as the batch would. Any other entry lands under the queue lock (land_entry). `land`:
+An entry that owes its integration step runs it alone, as a batch of one (queue_batch), then Stage 4 on a pass; on a
+failure whose frames its diff holds it is sent back, and one whose failure matches no entry lands, the failure
+becoming a fix finding (batch_verdict). Any other entry lands under the queue lock (land_entry). `land`:
 codeteam-land's names (Lock, prune_queue, entry_path, die, land_entry, queue_batch, entry_members, REFUSED, GATE).
 """
 

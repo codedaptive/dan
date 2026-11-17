@@ -92,6 +92,25 @@ def test_a_failing_recheck_keeps_its_log_and_names_the_tests_on_the_finding():
         assert "merge 730921fee0 into the fix tree" in message and "Q-48" in message
 
 
+def test_recheck_real_step_records_its_start_and_end():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        row = {"time": "then", "M": "abcdef1234", "wo": "work", "overlapping": [], "zones": ["A"]}
+        (team.dir / "wo" / "work.landed.json").write_text(json.dumps({"wo": "work", "zone": "A"}))
+        (team.dir / "recheck.jsonl").write_text(json.dumps(row) + "\n")
+        with patch.object(cl, "itest_checkout", return_value=Path(tmp)), \
+                patch.object(cl, "recheck_steps", return_value=([], [("tests A (a)", "printf 'all passed\\n'")])), \
+                patch.object(cl, "after_landing"), patch.object(cl, "now", return_value="now"):
+            cl.recheck_one(team, [row])
+        [result] = [json.loads(x) for x in (team.dir / "integration-results.jsonl").read_text().splitlines()]
+        [step] = result["tests"]
+        assert "start" in step and "end" in step
+        assert step["start"] <= step["end"]
+        assert step["start"] == round(step["start"], 1)
+        assert step["end"] == round(step["end"], 1)
+
+
 if __name__ == "__main__":
     test_a_failing_recheck_keeps_its_log_and_names_the_tests_on_the_finding()
+    test_recheck_real_step_records_its_start_and_end()
     print("all passed")

@@ -84,6 +84,27 @@ def test_integration_result_copies_group_only_when_present():
         {"name": "legacy", "result": "fail", "seconds": 2, "tail": ["bad"]}]
 
 
+def test_stage2_rows_preserve_timing_and_record_paths():
+    result = {"name": "tests A", "outcome": "PASS", "seconds": 2.4, "start": 100.1, "end": 102.5,
+              "records": ["/p/.test-record.json"]}
+    assert cl.stage2_record([result]) == [{"step": "tests A", "result": "pass", "seconds": 2.4,
+                                         "start": 100.1, "end": 102.5, "records": ["/p/.test-record.json"]}]
+
+
+def test_stage2_rows_keep_individually_present_zero_timestamps():
+    results = [{"name": "start", "outcome": "PASS", "seconds": 1, "start": 0.0},
+               {"name": "end", "outcome": "PASS", "seconds": 1, "end": 0.0}]
+    assert cl.stage2_record(results) == [{"step": "start", "result": "pass", "seconds": 1, "start": 0.0},
+                                          {"step": "end", "result": "pass", "seconds": 1, "end": 0.0}]
+
+
+def test_recheck_rows_preserve_timing():
+    row = {"M": "M", "wo": "w", "overlapping": [], "zones": ["A"]}
+    result = {"name": "tests A", "outcome": "PASS", "seconds": 2.4, "start": 100.1, "end": 102.5}
+    assert cl.integration_result(row, [result], "now")["tests"] == [
+        {"name": "tests A", "result": "pass", "seconds": 2.4, "start": 100.1, "end": 102.5}]
+
+
 def test_recheck_one_records_compile_then_integration_groups():
     team = SimpleNamespace(dir=Path("fake"))
     row = {"time": "then", "M": "M", "wo": "w", "overlapping": [], "zones": ["A"]}
