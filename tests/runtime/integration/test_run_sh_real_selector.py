@@ -43,8 +43,9 @@ def test_real_run_sh_selector_picking_no_case_exits_before_setup(selector):
 
 
 # picks() uses a literal word-start substring; "a lane" selects six cases, from
-# init (run.sh:169) through the deep R-2 chain (:631) to a General-message check
-# (:670), without selecting the sentinel bodies.
+# the session-link check (run.sh:169, which needs the init step at :146) through
+# the deep R-2 chain (:631) to a General-message check (:670), without selecting
+# the sentinel bodies.
 SELECTOR = "a lane"
 
 
