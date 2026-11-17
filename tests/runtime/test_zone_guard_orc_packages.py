@@ -157,6 +157,45 @@ def test_git_jj_and_build_commands_allowed(run_guard, command):
     assert run("Bash", {"command": command}) == (0, "")
 
 
+@pytest.mark.parametrize("command", [
+    "git checkout -b feature",
+    "git restore --staged crates/cli/src/main.rs",
+    "git clean -n",
+    "git clean --dry-run -d",
+    "git reset --soft HEAD~1",
+    "git reset HEAD crates/cli/src/main.rs",
+    "git stash list",
+    "git stash show",
+    "git merge feature",
+])
+def test_git_non_worktree_or_unprotected_operations_allowed(run_guard, command):
+    run, _, _, _, _ = run_guard
+    assert run("Bash", {"command": command}) == (0, "")
+
+
+@pytest.mark.parametrize("command", [
+    "git stash drop",
+    "git stash clear",
+    "git stash create",
+    "git stash store abc123",
+])
+def test_git_stash_unprotected_or_non_worktree_allowed(run_guard, command):
+    run, _, _, _, _ = run_guard
+    assert run("Bash", {"command": command}) == (0, "")
+
+
+@pytest.mark.parametrize("command", [
+    "git restore --staged --pathspec-from-file=list.txt",
+    "git reset --pathspec-from-file=list.txt",
+    "git add --pathspec-from-file=list.txt",
+    "git commit --trailer 'Agent: port-coder-1' --trailer 'Model: claude-opus-5-5' --trailer 'Effort: medium' --trailer 'Worktree: wo/cli/agent-a281f88e72316a9ad' --pathspec-from-file=list.txt",
+    "git mv --pathspec-from-file=list.txt",
+])
+def test_git_index_only_or_unjudged_pathspec_from_file_allowed(run_guard, command):
+    run, _, _, _, _ = run_guard
+    assert run("Bash", {"command": command}) == (0, "")
+
+
 def test_designer_session_is_not_orc(run_guard):
     run, repo, _, _, _ = run_guard
     assert run("Edit", {"file_path": str(repo / "crates/cli/src/main.rs")}, session="Designer-X") == (0, "")
