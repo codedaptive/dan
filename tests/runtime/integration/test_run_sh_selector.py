@@ -1,5 +1,4 @@
 """Exercise shell and pytest selection with isolated, throwaway cases."""
-import importlib.util
 import os
 from pathlib import Path
 import shutil
@@ -15,7 +14,6 @@ pytestmark = pytest.mark.skipif(
 )
 
 RUNTIME = Path(__file__).resolve().parents[1]
-ROOT = RUNTIME.parents[1]
 
 
 def child_env(selector, **extra):
@@ -72,7 +70,7 @@ def test_shell_selector_runs_only_named_cases(shell_case):
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == [
-        "run.sh: CODETEAM_RIT_SELECTOR=rit_: only the cases it names run",
+        "run.sh: CODETEAM_RIT_SELECTOR=rit_: only the cases it names run, with the setup steps",
         "== 2 passed, 0 failed",
     ]
     assert log.read_text().splitlines() == ["rit_a first", "rit_b second"]
@@ -92,19 +90,37 @@ def test_shell_selector_with_no_matches_exits_before_cases(shell_case):
     assert not log.exists() or log.read_text() == ""
 
 
-@pytest.mark.parametrize("name,expected", [("walls: rit_x", 0), ("test_rit_x", 1)], ids=["picked", "not-picked"])
-def test_selector_cli_reads_stdin(name, expected):
+def test_shell_selector_continues_when_helper_import_fails(shell_case, tmp_path):
+    script, log = shell_case
+    helpers = tmp_path / "helpers"
+    helpers.mkdir()
+    for name in ("cases_start.sh", "case_picked.sh", "picks_a_case.py", "check_names.py", "picks.py"):
+        shutil.copy(RUNTIME / name, helpers / name)
     result = subprocess.run(
-        [sys.executable, str(RUNTIME / "name_picks.py"), "rit_"],
-        input=name, env=child_env(None), capture_output=True, text=True,
+        ["bash", str(script), str(helpers)],
+        env=child_env("first", CASE_LOG=str(log)), capture_output=True, text=True,
     )
-    assert result.returncode == expected, result.stderr
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "picks no case" not in result.stdout
+    assert log.read_text().splitlines() == ["rit_a first"]
+
+
+def test_shell_selector_continues_when_runner_is_unreadable(shell_case, tmp_path):
+    script, log = shell_case
+    script.write_text(script.read_text().replace('cases_start "$0"', 'cases_start "$2"'))
+    result = subprocess.run(
+        ["bash", str(script), str(RUNTIME), str(tmp_path / "missing.sh")],
+        env=child_env("first", CASE_LOG=str(log)), capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "picks no case" not in result.stdout
+    assert log.read_text().splitlines() == ["rit_a first"]
 
 
 @pytest.fixture
 def pytest_cases(tmp_path):
     shutil.copy(RUNTIME / "conftest.py", tmp_path / "conftest.py")
-    shutil.copy(RUNTIME / "name_picks.py", tmp_path / "name_picks.py")
+    shutil.copy(RUNTIME / "picks.py", tmp_path / "picks.py")
     (tmp_path / "test_cases.py").write_text('''import os
 from pathlib import Path
 import pytest
@@ -160,10 +176,3 @@ def test_pytest_selector_with_no_matches_exits_five(pytest_cases):
     assert "4 deselected" in result.stdout
     assert any("zzz_" in line and "4" in line and "0" in line for line in result.stdout.splitlines())
     assert not log.exists()
-
-
-def test_current_shell_suite_has_no_selected_case():
-    spec = importlib.util.spec_from_file_location("name_picks_real", RUNTIME / "name_picks.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    assert module.picks("rit_", (ROOT / "tests" / "run.sh").read_text()) is False

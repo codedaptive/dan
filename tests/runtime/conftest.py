@@ -1,4 +1,4 @@
-"""With CODETEAM_RIT_SELECTOR set, collect only the tests it picks (name_picks.py's rule)."""
+"""With CODETEAM_RIT_SELECTOR set, collect only the tests it picks (picks.py's rule)."""
 import os
 from pathlib import Path
 import sys
@@ -6,7 +6,7 @@ import sys
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from name_picks import picks  # noqa: E402
+from picks import picks  # noqa: E402
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
