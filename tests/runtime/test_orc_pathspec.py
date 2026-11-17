@@ -5,7 +5,8 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share/claude-hooks"))
-from git_pathspec import orc_pathspec
+import orc_pathspec as orc_pathspec_module
+from orc_pathspec import orc_pathspec
 
 
 @pytest.fixture
@@ -76,3 +77,10 @@ def test_nearest_jj_workspace_is_top(repo):
     (workspace / ".jj").mkdir(parents=True)
     (workspace / "docs").mkdir()
     assert orc_pathspec(":/", str(workspace / "docs")) == str(workspace)
+
+
+def test_top_pathspec_uses_git_top_as_base(tmp_path, monkeypatch):
+    cwd = tmp_path / "working"
+    cwd.mkdir()
+    monkeypatch.setattr(orc_pathspec_module, "git_top", lambda path: str(tmp_path / "chosen"))
+    assert orc_pathspec(":/crates/cli", str(cwd)) == str(tmp_path / "chosen/crates/cli")

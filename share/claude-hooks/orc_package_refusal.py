@@ -4,7 +4,7 @@ folder and names the lane that should own it.").
 
 zone-guard.py asks it, for the orchestrator's session, before each edit, each shell write the
 guard checks (redirects, tee, sed -i, cp, mv, rm, touch, ...), each path git rm, mv, restore,
-checkout and stash push write (git_pathspec.py reads the pathspec) and the repository top of git
+checkout and stash push write (orc_pathspec.py reads the pathspec) and the repository top of git
 clean, reset --hard/--merge/--keep, stash pop/apply/branch, a stash push or save with no pathspec
 (so a bare `git stash` in a tree holding a package is refused), and rm, restore (not --staged
 alone), checkout or stash push with --pathspec-from-file. Only the team's trees count: the team
@@ -31,8 +31,14 @@ The coordinator's contract for R-41 item 2:
 """
 import glob
 import os
+import sys
 import tomllib
 from pathlib import Path
+
+# share/ holds lane_walls; appended so this module imports it without zone-guard.py setting the path.
+_SHARE = str(Path(__file__).resolve().parent.parent)
+if _SHARE not in sys.path:
+    sys.path.append(_SHARE)
 
 import lane_walls
 from code_package_folder import PACKAGE_MARKERS, code_package_folder
