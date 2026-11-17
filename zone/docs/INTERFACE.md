@@ -882,7 +882,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   path relative to the repo. Outside the repo, the manifest on disk is used; in the repo but absent at the commit or
   the parent, that side has no order and no violations (so with the parent missing, every violation at the commit is
   new; with the commit missing, it prints `no [layers] order in <manifest> at <commit>: nothing to check`)
-  (`bin/land_v55/manifest_at.py`). `--feature` is unchanged.
+  (`bin/land_v55/manifest_at.py`). With no order at the commit, `--json` prints that same text line, as every no-order
+  case does. `--feature` is unchanged.
 - **`codeteam-land <m> layers`** without `--ref` checks `integration` under `[land] v55` (where land-change lands on
   integration and there is no landing branch), and `landing` otherwise.
 - **`codeteam-land <m> squash <zone> [--fixes <id>]... [-m <message>]`** names the findings the squash fixes
