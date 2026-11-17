@@ -5,7 +5,7 @@ import importlib.util
 from pathlib import Path
 from types import SimpleNamespace
 
-tool = Path(__file__).resolve().parent.parent / "bin" / "codeteam"
+tool = Path(__file__).resolve().parents[2] / "bin" / "codeteam"
 spec = importlib.util.spec_from_loader("codeteam", importlib.machinery.SourceFileLoader("codeteam", str(tool)))
 ct = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ct)

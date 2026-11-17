@@ -15,7 +15,7 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
-HOME = Path(__file__).resolve().parents[2]
+HOME = Path(__file__).resolve().parents[4]
 OWN = str(HOME / "bin" / "codeteam-own")
 fails = 0
 
