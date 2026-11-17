@@ -31,20 +31,23 @@ changed files were `git diff --name-only 45b31c4b 5ef185f5db` with `.md` left ou
 - **Unnamed files.** bin/land_v55 modules are loaded by `land_v55.bind` from a computed path, and unit test files are
   run by glob, so nothing names them. `reaching_tests` reads "named by nothing" as "run the whole folder"
   (codeteam_reaching_tests.py:86-87). This is the slow#11 cause (docs/reports/slow-11.md).
-- **Production's fix (D562)** makes a test file that nothing names reach nothing (Orc-Codeteam #4732). That covers the
-  four tests/unit files. It does not cover the two bin/land_v55 modules, and it would not have saved time on this
+- **Production's planned fix (D562)** will make a test file that nothing names reach nothing. Orc-Codeteam (#4732)
+  says it is being built; at production main d200a6f it is not committed, and :86-87 still return the whole folder.
+  When it lands it covers the four tests/unit files. It does not cover the two bin/land_v55 modules, and it would not have saved time on this
   change: bin/codeteam-land alone reaches 56 of the 58 scripts, because nearly every integration script loads it.
   Any change to the landing tool runs about the whole folder. That is a true reach, not a selector fault.
 
 ## Cause 2: R-26 adds up steps that ran side by side
 The zone step (420 s) and the integration step (510 s) are separate queue jobs, and the limit sums their run times.
 R-26 is team codeteam's rule. Production decided (#4732, #4668) that the limit counts the union of the steps' run
-intervals, so parallel steps count once; it ships with production's D554 batch rework. With the union, this
+intervals, so parallel steps count once. It is to ship with production's D554 batch rework, which is not committed yet: production main d200a6f still sums the step run times (bin/codeteam-land:1364). With the union, this
 Stage 2 counts between 510 s and 934 s, depending on how far the two steps overlapped. The record keeps only each
 step's queue wait and run time, not its start time, so the overlap can't be read back.
 
 ## What this asks for
-Nothing new in this fork. Both causes are production's code, fixed or ruled there (D562, D554). Take them verbatim at
-the next production merge (S-12). The four unit-test files stop counting once D562 is in. A change to
+Nothing new in this fork. Both causes are in production's code, and production has decided both fixes (#4732): D562
+is being built, and the union counting rides with D554. Neither is committed at d200a6f. Take each verbatim at the
+first production merge after it is committed (S-12); until then a merge brings no change for either cause. The four
+unit-test files stop counting once D562 is in. A change to
 bin/codeteam-land will still run most of tests/integration, and that is the right answer for the tool every other
 landing depends on. No rule change for the designer to take to Bob.
