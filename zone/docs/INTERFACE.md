@@ -756,10 +756,13 @@ root (`.` or `./`) means the lane's owned paths: each `CODETEAM_OWNS` entry glob
 `test-one`. With no non-empty `CODETEAM_OWNS` entries the command gets no arguments; `bin/py-syntax-check` then checks
 the whole repo. When non-empty entries match nothing, the check is clean without running. Any other `DIR` is passed as
 given. The `make check` fallback gets no argument, since make would treat it as a target; it sees `DIR` through the
-environment. The command or Makefile determines what is actually checked.
+environment. The command or Makefile determines what is actually checked. A stock linter can be the command if it
+takes the path arguments (one that works per crate or package maps the paths itself); a finding (non-zero exit) fails
+the check, so the test run is refused.
 
-The latest result is stored in the worktree's git dir (`codeteam-test-guards.json`), keyed by tree hash and normalized
-`DIR`, plus `CODETEAM_OWNS` at the root. Only a clean result is reused; a check for another key replaces it. As with
+The latest result is stored in the worktree's git dir (`codeteam-test-guards.json`), keyed by tree hash, normalized
+`DIR` and the command run (`ZONE_CHECK_CMD` with its paths, or `make --no-print-directory check`), plus `CODETEAM_OWNS`
+at the root; a stored result without a command is not reused. Only a clean result is reused; a check on another tree drops it, and a check of the same scope with another command replaces it. As with
 every zone target, `DIR` values containing whitespace or `;` are not supported.
 
 **Environment knobs** (defaults are production): `CODETEAM_QUEUE_DIR`, `CODETEAM_QUEUE_CONF`, `CODETEAM_BUILD_BUDGET`

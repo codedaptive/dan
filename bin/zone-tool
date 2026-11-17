@@ -1463,8 +1463,8 @@ def wait_job(q, ticket, max_s, runs_here=False):
 # is free and never guarded):
 #   1. the type-check first: the product's `make check` (or the manifest's ZONE_CHECK_CMD) must be clean on this code,
 #      else the run is refused (exit 5) with the check's errors. One result is kept per scope (DIR, plus
-#      CODETEAM_OWNS at the root and a group other than unit) for the current tree hash; only a clean result is
-#      reused. ZONE_CHECK_CMD gets DIR's paths as arguments. A key with no DIR checks the lane's zone (D354).
+#      CODETEAM_OWNS at the root and a group other than unit) for the current tree hash and check command; only a
+#      clean result is reused. ZONE_CHECK_CMD gets DIR's paths as arguments. A key with no DIR checks the lane's zone (D354).
 #   2. after a whole-zone FAIL, the next whole run of that DIR waits until a filtered run of the failing tests passes.
 #   3. a request worktree gets ZONE_WHOLE_BUDGET (default 4) whole runs per DIR; past that, refused. The coordinator
 #      can grant more with `zone-tool grant <worktree> <key...> --reason TEXT` (logged).
@@ -1547,7 +1547,7 @@ def _zone_dir():
 
 
 def run_check(root, d, tree_hash, g):
-    """(ok, tail, shown) for DIR's check; reuse the latest clean result for the same tree and scope.
+    """(ok, tail, shown) for DIR's check; reuse the latest clean result for the same tree, scope and command.
 
     ZONE_CHECK_CMD receives DIR's paths as arguments; unmatched root owns is clean without
     running it. The make fallback receives DIR through its environment. ok None means no gate.
@@ -1565,10 +1565,11 @@ def run_check(root, d, tree_hash, g):
     if test_group() != "unit":
         scope += " group=" + test_group()
     # One result per scope for this tree (D354): a lane that moves between DIRs, or between a DIR and its zone, does
-    # not re-run a check it already passed on the same code. Results for other trees are dropped when one is saved.
+    # not re-run a check command it already passed on the same code. Results for other trees are dropped when one is
+    # saved.
     checks = g.setdefault("checks", {})
     hit = checks.get(scope) or {}
-    if hit.get("hash") == tree_hash and hit.get("ok"):
+    if hit.get("hash") == tree_hash and hit.get("cmd") == shown and hit.get("ok"):
         return True, [], shown
     if cmd:
         print(f"zone-test: type-check first: {shown}", flush=True)
@@ -1578,7 +1579,7 @@ def run_check(root, d, tree_hash, g):
     else:
         ok, tail = True, ["zone-check: DIR=. matches none of CODETEAM_OWNS; nothing to check"]
     g["checks"] = {s: c for s, c in checks.items() if c.get("hash") == tree_hash}
-    g["checks"][scope] = {"hash": tree_hash, "ok": ok, "time": now().isoformat(timespec="seconds")}
+    g["checks"][scope] = {"hash": tree_hash, "ok": ok, "time": now().isoformat(timespec="seconds"), "cmd": shown}
     return ok, tail, shown
 
 
