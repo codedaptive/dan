@@ -16,6 +16,9 @@ STATUS = {
     "rebuildInProgress": False,
     "index": {"state": "complete"},
 }
+CHECKPOINT = {"head": "25af", "dirtyHash": None, "pending": 0, "fresh": True, "waitedMs": 0, "timedOut": False}
+CHECKPOINT_ARGV = ("codegraph", "checkpoint", "--json", W)
+GIT_ARGV = ("git", "-C", W, "rev-parse", "--is-inside-work-tree")
 STATUS_ARGV = ("codegraph", "status", "--json", W)
 NODE_A = ("codegraph", "node", "-p", W, "--file", "src/a.py", "--symbols-only")
 NODE_B = ("codegraph", "node", "-p", W, "--file", "src/b.py", "--symbols-only")
@@ -44,6 +47,7 @@ def ok(value):
 
 def responses():
     return {
+        CHECKPOINT_ARGV: ok(CHECKPOINT),
         STATUS_ARGV: ok(STATUS),
         NODE_A: (0, ONE_SYMBOL, ""),
         CALL_ALPHA: ok({"symbol": "alpha", "callers": [], "total": 0, "limit": 20, "truncated": False}),
@@ -61,6 +65,7 @@ class FakeRunner:
 
     def __call__(self, argv):
         self.calls.append(argv[:])
+        assert not ({"--fresh", "sync", "index", "init", "upgrade", "unlock"} & set(argv))
         assert tuple(argv) in self.answers, f"unexpected argv: {argv!r}"
         return self.answers[tuple(argv)]
 
@@ -115,6 +120,7 @@ def test_callers_impact_and_ordered_commands(module):
         "  test tests/test_a.py\n"
     ))
     assert runner.calls == [
+        ["codegraph", "checkpoint", "--json", "/work/tree"],
         ["codegraph", "status", "--json", "/work/tree"],
         ["codegraph", "node", "-p", "/work/tree", "--file", "src/a.py", "--symbols-only"],
         ["codegraph", "callers", "-p", "/work/tree", "-j", "-f", "src/a.py", "alpha"],
@@ -180,6 +186,7 @@ def test_affected_lists_tests_for_two_files(module):
         "== tests\n  test tests/test_b.py\n  test tests/test_a.py\n"
     ))
     assert runner.calls == [
+        ["codegraph", "checkpoint", "--json", "/work/tree"],
         ["codegraph", "status", "--json", "/work/tree"],
         ["codegraph", "node", "-p", "/work/tree", "--file", "src/a.py", "--symbols-only"],
         ["codegraph", "callers", "-p", "/work/tree", "-j", "-f", "src/a.py", "alpha"],
@@ -198,6 +205,7 @@ def test_unindexed_file_skips_symbol_queries(module):
         "== tests\n  (no tests found by codegraph affected)\n"
     ))
     assert runner.calls == [
+        ["codegraph", "checkpoint", "--json", "/work/tree"],
         ["codegraph", "status", "--json", "/work/tree"],
         ["codegraph", "node", "-p", "/work/tree", "--file", "src/a.py", "--symbols-only"],
         ["codegraph", "affected", "-p", "/work/tree", "-j", "src/a.py"],
@@ -214,20 +222,21 @@ def test_empty_files_never_calls_runner(module):
     ((1, "", "status boom\nmore"), "codegraph status exited 1: status boom"),
     ((0, "not json", ""), "codegraph status gave no JSON"),
     (ok({**STATUS, "initialized": False}), "no index"),
-    (ok({**STATUS, "pendingChanges": {"added": 217, "modified": 74, "removed": 33}}),
-     "not fresh: 324 files pending (added 217, modified 74, removed 33)"),
     (ok({**STATUS, "rebuildInProgress": True}), "a rebuild is running"),
     (ok({**STATUS, "worktreeMismatch": "/other/tree"}), "index belongs to another tree: /other/tree"),
     (ok({**STATUS, "index": {"state": "building"}}), "index state building"),
     (ok({**STATUS, "initialized": False, "rebuildInProgress": True, "index": {"state": "building"}}), "no index"),
 ])
 def test_unusable_status_returns_fallback_only(module, status_result, reason):
-    runner = FakeRunner({STATUS_ARGV: status_result})
+    runner = FakeRunner({CHECKPOINT_ARGV: ok(CHECKPOINT), STATUS_ARGV: status_result})
     assert module.preflight_lookup(W, ["src/a.py"], runner) == (3, (
         f"preflight-lookup: index unusable at /work/tree: {reason}\n"
         "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
     ))
-    assert runner.calls == [["codegraph", "status", "--json", "/work/tree"]]
+    assert runner.calls == [
+        ["codegraph", "checkpoint", "--json", "/work/tree"],
+        ["codegraph", "status", "--json", "/work/tree"],
+    ]
 
 
 @pytest.mark.parametrize(("argv", "result", "reason"), [
@@ -248,3 +257,148 @@ def test_later_failure_discards_partial_results(module, argv, result, reason):
         "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
     ))
     assert "== " not in text
+
+
+def test_fresh_checkpoint_proceeds_to_lookup(module):
+    runner = FakeRunner(responses())
+    assert module.preflight_lookup(W, ["src/a.py"], runner) == (0, (
+        "preflight-lookup: /work/tree\n== src/a.py\n  symbol alpha function :4\n"
+        "    (no callers)\n    (no impact)\n== tests\n  (no tests found by codegraph affected)\n"
+    ))
+    assert runner.calls == [
+        ["codegraph", "checkpoint", "--json", "/work/tree"],
+        ["codegraph", "status", "--json", "/work/tree"],
+        ["codegraph", "node", "-p", "/work/tree", "--file", "src/a.py", "--symbols-only"],
+        ["codegraph", "callers", "-p", "/work/tree", "-j", "-f", "src/a.py", "alpha"],
+        ["codegraph", "impact", "-p", "/work/tree", "-j", "-f", "src/a.py", "alpha"],
+        ["codegraph", "affected", "-p", "/work/tree", "-j", "src/a.py"],
+    ]
+
+
+def test_fresh_checkpoint_ignores_status_pending_changes(module):
+    answers = responses()
+    answers[STATUS_ARGV] = ok({**STATUS, "pendingChanges": {"added": 217, "modified": 74, "removed": 33}})
+    runner = FakeRunner(answers)
+    assert module.preflight_lookup(W, ["src/a.py"], runner) == (0, (
+        "preflight-lookup: /work/tree\n== src/a.py\n  symbol alpha function :4\n"
+        "    (no callers)\n    (no impact)\n== tests\n  (no tests found by codegraph affected)\n"
+    ))
+    assert runner.calls[0:2] == [
+        ["codegraph", "checkpoint", "--json", "/work/tree"],
+        ["codegraph", "status", "--json", "/work/tree"],
+    ]
+
+
+@pytest.mark.parametrize("rc", [0, 3])
+def test_not_fresh_checkpoint_with_pending_files(module, rc):
+    answers = responses()
+    answers[CHECKPOINT_ARGV] = (rc, json.dumps({**CHECKPOINT, "fresh": False, "pending": 356}), "")
+    runner = FakeRunner(answers)
+    assert module.preflight_lookup(W, ["src/a.py"], runner) == (3, (
+        "preflight-lookup: index unusable at /work/tree: not fresh: 356 files pending\n"
+        "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
+    ))
+    assert runner.calls == [["codegraph", "checkpoint", "--json", "/work/tree"]]
+
+
+def test_not_fresh_checkpoint_without_pending_files(module):
+    answers = responses()
+    answers[CHECKPOINT_ARGV] = (3, json.dumps({**CHECKPOINT, "fresh": False}), "")
+    runner = FakeRunner(answers)
+    assert module.preflight_lookup(W, ["src/a.py"], runner) == (3, (
+        "preflight-lookup: index unusable at /work/tree: not fresh\n"
+        "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
+    ))
+    assert runner.calls == [["codegraph", "checkpoint", "--json", "/work/tree"]]
+
+
+def test_fresh_checkpoint_with_pending_files_is_unusable(module):
+    answers = responses()
+    answers[CHECKPOINT_ARGV] = ok({**CHECKPOINT, "pending": 2})
+    runner = FakeRunner(answers)
+    assert module.preflight_lookup(W, ["src/a.py"], runner) == (3, (
+        "preflight-lookup: index unusable at /work/tree: not fresh: 2 files pending\n"
+        "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
+    ))
+    assert runner.calls == [["codegraph", "checkpoint", "--json", "/work/tree"]]
+
+
+def test_fresh_checkpoint_with_one_pending_file_is_unusable(module):
+    runner = FakeRunner({CHECKPOINT_ARGV: ok({
+        "head": "25af", "dirtyHash": None, "pending": 1, "fresh": True, "waitedMs": 0, "timedOut": False,
+    })})
+    assert module.preflight_lookup(W, ["src/a.py"], runner) == (3, (
+        "preflight-lookup: index unusable at /work/tree: not fresh: 1 files pending\n"
+        "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
+    ))
+    assert runner.calls == [["codegraph", "checkpoint", "--json", "/work/tree"]]
+
+
+def test_not_fresh_checkpoint_makes_no_further_runner_call(module):
+    answers = responses()
+    answers[CHECKPOINT_ARGV] = (3, json.dumps({**CHECKPOINT, "fresh": False, "pending": 1}), "")
+    runner = FakeRunner(answers)
+    module.preflight_lookup(W, ["src/a.py"], runner)
+    assert runner.calls == [["codegraph", "checkpoint", "--json", "/work/tree"]]
+
+
+@pytest.mark.parametrize("git_result", [
+    (128, "", "fatal: not a git repository\n"),
+    (0, "false\n", ""),
+])
+def test_unusable_checkpoint_outside_git(module, git_result):
+    answers = responses()
+    answers[CHECKPOINT_ARGV] = (1, "", "✗ CodeGraph not initialized in /work/tree\n")
+    answers[GIT_ARGV] = git_result
+    runner = FakeRunner(answers)
+    assert module.preflight_lookup(W, ["src/a.py"], runner) == (3, (
+        "preflight-lookup: no index: /work/tree is outside git (R-46); fallback: rg -nw <symbol> in /work/tree "
+        "for each symbol the planned files define; no codegraph result is shown\n"
+    ))
+    assert runner.calls == [
+        ["codegraph", "checkpoint", "--json", "/work/tree"],
+        ["git", "-C", "/work/tree", "rev-parse", "--is-inside-work-tree"],
+    ]
+
+
+@pytest.mark.parametrize(("git_result", "reason"), [
+    ((127, "", "git not found on PATH\n"), "git rev-parse exited 127: git not found on PATH"),
+    ((124, "", "git timed out after 600 s\n"), "git rev-parse exited 124: git timed out after 600 s"),
+    ((128, "", "fatal: detected dubious ownership in repository at '/work/tree'\nmore\n"),
+     "git rev-parse exited 128: fatal: detected dubious ownership in repository at '/work/tree'"),
+    ((0, "maybe\n", ""), "git rev-parse gave no answer"),
+])
+def test_unusable_checkpoint_git_gives_no_answer(module, git_result, reason):
+    answers = responses()
+    answers[CHECKPOINT_ARGV] = (1, "", "✗ CodeGraph not initialized in /work/tree\n")
+    answers[GIT_ARGV] = git_result
+    runner = FakeRunner(answers)
+    assert module.preflight_lookup(W, ["src/a.py"], runner) == (3, (
+        f"preflight-lookup: index unusable at /work/tree: {reason}\n"
+        "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
+    ))
+    assert runner.calls == [
+        ["codegraph", "checkpoint", "--json", "/work/tree"],
+        ["git", "-C", "/work/tree", "rev-parse", "--is-inside-work-tree"],
+    ]
+
+
+@pytest.mark.parametrize(("checkpoint_result", "reason"), [
+    ((1, "", "✗ CodeGraph not initialized in /work/tree\nmore\n"),
+     "codegraph checkpoint exited 1: ✗ CodeGraph not initialized in /work/tree"),
+    ((0, "not json", ""), "codegraph checkpoint gave no JSON"),
+    ((3, "not json", ""), "codegraph checkpoint gave no JSON"),
+])
+def test_unusable_checkpoint_inside_git(module, checkpoint_result, reason):
+    answers = responses()
+    answers[CHECKPOINT_ARGV] = checkpoint_result
+    answers[GIT_ARGV] = (0, "true\n", "")
+    runner = FakeRunner(answers)
+    assert module.preflight_lookup(W, ["src/a.py"], runner) == (3, (
+        f"preflight-lookup: index unusable at /work/tree: {reason}\n"
+        "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
+    ))
+    assert runner.calls == [
+        ["codegraph", "checkpoint", "--json", "/work/tree"],
+        ["git", "-C", "/work/tree", "rev-parse", "--is-inside-work-tree"],
+    ]
