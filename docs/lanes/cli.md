@@ -5,7 +5,7 @@ The lane owns bin/codeteam, roles, tests, docs, README.md and MANUAL-zones.md. I
 
 ## Push-up walls (R-3)
 
-`codeteam push-up` checks every path the push changes before it writes anything, and passes the team's manifest to lane_walls for `orchestrator_owns`. The paths run from the merge base of the lane branch and the target (exchange; base for a lab team) to the commit pushed. A rename counts by both names, and a deletion counts. Each path goes through `refused_by` in share/claude-hooks/lane_walls.py, the same rule zone-guard.py uses. See docs/RULINGS.md (R-3) and zone/docs/INTERFACE.md.
+`codeteam push-up` checks every path the push changes before it writes anything, and passes the team's manifest to lane_walls for `orchestrator_owns`. The paths run from the merge base of the lane branch and the target (exchange; base for a lab team) to the commit pushed. A rename counts by both names, and a deletion counts. Each path goes through `refused_by` in share/lane_walls.py, the same rule zone-guard.py uses. See docs/RULINGS.md (R-3) and zone/docs/INTERFACE.md.
 
 - Paths compare exactly as git records them. `V2/x` is not inside `v2`.
 - A case-only match of another lane's area is refused.
@@ -13,3 +13,7 @@ The lane owns bin/codeteam, roles, tests, docs, README.md and MANUAL-zones.md. I
 - One refused path stops the whole push. Nothing moves. The refusal lists each path with its owner: a lane, or the orchestrator.
 - There is no override flag. `--untested` does not skip the check.
 - The remedy is one NOTE to the orchestrator that names the files (global rule 3). The owning lane or the orchestrator makes the change.
+
+## The orc zone's guard (R-41)
+
+- The orc zone is the orchestrator's session (CODETEAM_SESSION `orc`, a manifest, no CODETEAM_SWT: `ORC_ZONE` in share/claude-hooks/zone-guard.py), and agents it starts inherit that environment, so they are refused too: a write inside a code package folder of any lane, or on a folder holding one (edits; shell writes such as redirects, tee, sed -i, cp, mv, rm and touch; git rm, mv, restore and checkout; git clean other than a dry run, reset --hard/--merge/--keep and stash pop/apply in a tree holding one) is refused with the lane that should own it (share/claude-hooks/orc_package_refusal.py), paths resolving from the cwd or `-C`, while root files, docs, manifests and scripts stay the orc's; accepted limits (S-43, S-44): interpreter writes (python -c, perl -e), a folder from a variable (`cd $VAR`, `-C "$VAR"`), xargs and find -exec, git aliases, exclude pathspecs, and git merge and add (S-43), and git's --git-dir/--work-tree and GIT_DIR/GIT_WORK_TREE are not read for the pathspecs of git rm, mv, restore and checkout (clean, reset and stash read them when set on the command), while an `export`ed GIT_DIR is never seen.

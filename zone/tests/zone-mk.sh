@@ -9,7 +9,7 @@ unset MAKEFILES CLASS CODETEAM_KINDS_BY_NAME CODETEAM_RIT_SELECTOR
 # Stage 2 (v5.2) sets GROUP and CODETEAM_TEST_GROUP: children must not inherit them or their record keys change.
 # export -n keeps the outer values available to this script without exporting them.
 export -n GROUP CODETEAM_TEST_GROUP
-HERE=$(cd "$(dirname "$0")/.." && pwd)
+HERE=$(cd "$(dirname "$0")/../.." && pwd)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 cat > "$W/zone-tool" <<'T'
 #!/bin/bash
