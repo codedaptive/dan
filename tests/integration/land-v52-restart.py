@@ -37,7 +37,9 @@ def team_at(root, name="sample", land=True):
     teams = root / "teams"
     teams.mkdir(exist_ok=True)
     repo = root / "repo"
-    repo.mkdir(exist_ok=True)
+    # A checkout of codeteam's tools: after_promote does nothing for a product's repo (D544).
+    (repo / "bin").mkdir(parents=True, exist_ok=True)
+    (repo / "bin" / "codeteam-land").touch()
     manifest = teams / f"{name}.toml"
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{root / name}"\n'
                         + ('[land]\norchestrator = "Skippy"\n' if land else ''))

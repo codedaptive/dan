@@ -4,9 +4,11 @@
 A zone receives other zones' work through integration. Current unit records satisfy the zone unit check;
 non-docs-only sets compile, run repo unit tests, then run integration tests combined in the first work order tree
 before Stage 3 review. The runner lands one reviewed entry at a time, merging its members in order before moving
-landing once. Stage 7 copies the proven base to integration. Stage 7 restarts changed loops and requests runner exits between whole stage jobs when this
-program's own checkout is promoted. A pending build-queue restart holds new Stage 2, 5 and local 6 runs while
-admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, while Stage 5 and local 6 skip ticks.
+landing once. Stage 7 copies the proven base to integration. When a checkout of codeteam's tools is promoted (this one,
+or a fork other teams run), Stage 7 restarts the loops and requests exits between whole stage jobs from the runners that
+run its changed programs, wherever their manifests live. A pending build-queue restart holds new Stage 2, 5 and
+local 6 runs while admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, while Stage 5 and
+local 6 skip ticks.
 
   codeteam-land MANIFEST wo-cut ZONE WO          a work order tree from integration's tip (warm build clone)
   codeteam-land MANIFEST wo-pull WO              merge integration into the work order tree (exit 2: conflict)
@@ -61,6 +63,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "share"))
 import codeteam_launchd
 import codeteam_ran
+import codeteam_runner_jobs
 import codeteam_tm
 from codeteam_nested_crate import nested_crate_root
 from codeteam_host_reservation import HostReservation
@@ -5737,7 +5740,7 @@ def restart_targets(files: Iterable[str]) -> dict[str, bool]:
                                        "share/codeteam_diff_plus_lines.py", "share/codeteam_ran.py",
                                        "share/codeteam_slow_drop.py", "share/codeteam_lock_reach.py",
                                        "share/codeteam_cargo_folders.py", "share/codeteam_unscoped_reach.py",
-                                       "share/codeteam_refresh_lanes.py",
+                                       "share/codeteam_refresh_lanes.py", "share/codeteam_runner_jobs.py",
                                        "share/codeteam_test_file.py", "share/codeteam_reached_roots.py",
                                        "share/codeteam_nested_crate.py", "share/codeteam_reaching_tests.py",
                                        "share/codeteam_rit_command.py", "share/codeteam_rit_roots.py",
@@ -5753,15 +5756,17 @@ def own_checkout(team: Team) -> bool:
     return team.repo.resolve() == HERE.parent.resolve()
 
 
-def loop_processes() -> dict[Path, list[int]]:
-    """Group codeteam2 run process IDs by resolved manifest path; session processes and shell parents do not match."""
+def loop_processes(program: Path) -> dict[Path, list[int]]:
+    """Group the process IDs of the codeteam2 run loops whose program is `program` by resolved manifest path; session
+    processes, shell parents and loops of another checkout's codeteam2 do not match."""
     processes = {}
     pattern = re.compile(r"\s*(\d+)\s+(?:(?:\S*/)?[Pp]ython[\d.]*(?:\s+-\S+)*\s+)?"
-                         r"(?:\S*/)?codeteam2\s+run\s+(.+?)\s*")
+                         r"((?:\S*/)?codeteam2)\s+run\s+(.+?)\s*")
+    program = program.resolve()
     listing = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True, check=True)
     for line in listing.stdout.splitlines():
-        if match := pattern.fullmatch(line):
-            manifest = Path(match[2]).expanduser().resolve()
+        if (match := pattern.fullmatch(line)) and Path(match[2]).expanduser().resolve() == program:
+            manifest = Path(match[3]).expanduser().resolve()
             processes.setdefault(manifest, []).append(int(match[1]))
     return processes
 
@@ -5786,7 +5791,8 @@ def wait_loop_exit(target: Team) -> bool:
                 time.sleep(min(0.1, remaining))
 
 
-def restart_loops(teams: list[Team], tip: str, processes: dict[Path, list[int]]) -> None:
+def restart_loops(teams: list[Team], tip: str, processes: dict[Path, list[int]], program: Path) -> None:
+    """Stop each team's loops in processes and start the team's loop again with program's ensure-loop."""
     for target in teams:
         pids = processes.get(target.manifest, [])
         if not pids:
@@ -5802,7 +5808,7 @@ def restart_loops(teams: list[Team], tip: str, processes: dict[Path, list[int]])
             target.notify(target.c("orchestrator", "orc"), "NOTE", msg)
             continue
         try:
-            subprocess.run([str(HERE.parent / "v2" / "bin" / "codeteam2"), "ensure-loop", str(target.manifest)], check=True)
+            subprocess.run([str(program), "ensure-loop", str(target.manifest)], check=True)
         except (subprocess.CalledProcessError, OSError) as ex:
             msg = f"Could not restart codeteam2 loop for {target.manifest.stem} at {tip[:10]}: ensure-loop failed: {ex}"
             print(msg, file=sys.stderr)
@@ -5812,59 +5818,87 @@ def restart_loops(teams: list[Team], tip: str, processes: dict[Path, list[int]])
                       f"Restarted codeteam2 loop for {target.manifest.stem} at {tip[:10]}; no session ended.")
 
 
-def request_runner_restarts(teams: list[Team], tip: str) -> None:
+def promote_note(team: Team, msg: str) -> None:
+    """A failure after the base has moved: on stderr (the runner's log) and as a NOTE to team's orchestrator."""
+    print(msg, file=sys.stderr)
+    team.notify(team.c("orchestrator", "orc"), "NOTE", msg)
+
+
+def manifest_team(team: Team, manifest: Path, tip: str) -> Team | None:
+    """The Team of a manifest a runner job or a loop names, wherever it lives; None after a promote_note when it cannot
+    be read, since the base has already moved."""
+    try:
+        return Team(manifest, create=False)
+    except (OSError, ValueError, KeyError) as ex:
+        promote_note(team, f"{manifest} not restarted at {tip[:10]}: its manifest cannot be read: "
+                           f"{type(ex).__name__}: {ex}")
+        return None
+
+
+def request_runner_restarts(team: Team, tip: str) -> None:
+    """Ask every runner whose launchd program is team.repo's codeteam-land to restart at tip, wherever its manifest
+    lives (codeteam_runner_jobs, D544); each restarts itself between jobs (runner_restart)."""
     request = {"requested": now(), "requested_ts": time.time(), "tip": tip}
-    for target in teams:
-        if "land" not in target.m:
+    for manifest, command in codeteam_runner_jobs.runner_jobs(team.repo, plist_path(team).parent):
+        target = manifest_team(team, manifest, tip)
+        if target is None:
             continue
         directory = target.dir / "restart"
-        for _, command, plist, _ in service_jobs(target):
-            if not plist.exists():
-                continue
-            directory.mkdir(parents=True, exist_ok=True)
-            path = directory / f"{command}.json"
-            # Readers see a whole request even when they finish a job during this write.
-            temporary = path.with_suffix(".tmp")
-            temporary.write_text(json.dumps(request) + "\n")
-            temporary.replace(path)
+        directory.mkdir(parents=True, exist_ok=True)
+        path = directory / f"{command}.json"
+        # Readers see a whole request even when they finish a job during this write.
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(request) + "\n")
+        temporary.replace(path)
 
 
-def after_promote(team: Team, old: str, new: str) -> None:
-    if not own_checkout(team):
+def restart_repo_loops(team: Team, tip: str) -> None:
+    """Restart every codeteam2 loop that runs team.repo's codeteam2, wherever its manifest lives (D544). The base has
+    already moved: a failed process listing is a NOTE, never raised past the promote."""
+    program = team.repo / "v2" / "bin" / "codeteam2"
+    try:
+        processes = loop_processes(program)
+    except (subprocess.CalledProcessError, OSError) as ex:
+        promote_note(team, f"codeteam2 loops not restarted at {tip[:10]}: listing the processes with ps failed: {ex}")
         return
-    files = out(team.repo, "diff", "--name-only", old, new).splitlines()
-    # A changed manifest refreshes its team's team.json lanes, which the zone guard reads (Q-live-walls, D492). The base
-    # has moved, so nothing here may raise past the promote: each failure, an import one too, is a NOTE.
+    if not processes:
+        # None found could mean the listing missed running loops; ask for a manual check.
+        promote_note(team, f"codeteam2 loops not restarted at {tip[:10]}: ps listed no codeteam2 run loop of "
+                           f"{program}; check the loops and restart them by hand")
+        return
+    teams = [target for target in (manifest_team(team, manifest, tip) for manifest in sorted(processes)) if target]
+    restart_loops(teams, tip, processes, program)
+
+
+def refresh_team_lanes(team: Team, files: list[str], tip: str) -> None:
+    """A changed manifest in this checkout's teams/ refreshes its team's team.json lanes, which the zone guard reads
+    (Q-live-walls, D492). The base has moved, so each failure, an import one too, is a NOTE."""
     try:
         import codeteam_refresh_lanes
         messages = codeteam_refresh_lanes.refresh_lanes(team.repo, files, sorted((HERE.parent / "teams").glob("*.toml")),
                                                         HERE / "codeteam")
     except Exception as ex:
-        messages = [f"team.json lanes not refreshed at {new[:10]}: {type(ex).__name__}: {ex}"]
+        messages = [f"team.json lanes not refreshed at {tip[:10]}: {type(ex).__name__}: {ex}"]
     for msg in messages:
-        print(msg, file=sys.stderr)
-        team.notify(team.c("orchestrator", "orc"), "NOTE", msg)
+        promote_note(team, msg)
+
+
+def after_promote(team: Team, old: str, new: str) -> None:
+    """Restart what runs the programs a promote changed. Only a checkout of codeteam's tools has any: this one, or a
+    fork whose runners and loops other teams run (codeteam-jj's: D413, Orc-Codeteam-jj #4589, D544), so a product's
+    promote does nothing here. The runners and loops are found by the program they run, wherever their manifests
+    live. Lanes and the build queue are this checkout's own: a fork's promote leaves them to the fork."""
+    if not (team.repo / "bin" / "codeteam-land").is_file():
+        return
+    files = out(team.repo, "diff", "--name-only", old, new).splitlines()
+    if own_checkout(team):
+        refresh_team_lanes(team, files, new)
     targets = restart_targets(files)
-    teams = [Team(path, create=False) for path in sorted((HERE.parent / "teams").glob("*.toml"))]
     if targets["runners"]:
-        request_runner_restarts(teams, new)
+        request_runner_restarts(team, new)
     if targets["loops"]:
-        # The base has already moved: a failed process listing is reported, never raised past the promote.
-        try:
-            processes = loop_processes()
-        except (subprocess.CalledProcessError, OSError) as ex:
-            msg = f"codeteam2 loops not restarted at {new[:10]}: listing the processes with ps failed: {ex}"
-            print(msg, file=sys.stderr)
-            team.notify(team.c("orchestrator", "orc"), "NOTE", msg)
-        else:
-            # No matching team loops could mean the listing missed running loops; ask for a manual check.
-            if not any(processes.get(t.manifest) for t in teams):
-                msg = (f"codeteam2 loops not restarted at {new[:10]}: ps listed no codeteam2 run loop for any team; "
-                       "check the loops and restart them by hand")
-                print(msg, file=sys.stderr)
-                team.notify(team.c("orchestrator", "orc"), "NOTE", msg)
-            restart_loops(teams, new, processes)
-    if targets["buildq"]:
+        restart_repo_loops(team, new)
+    if targets["buildq"] and own_checkout(team):
         request_buildq_restart(buildq_dir(), new, [path for path in files
                                                  if path in ("bin/codeteam-buildq", "share/codeteam_hang.py")])
 
