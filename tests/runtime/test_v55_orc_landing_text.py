@@ -280,10 +280,10 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
         "name. A security finding, Kong's or Perkins's, holds nothing: the work order lands as normal, and the "
         'finding is recorded with its severity, file:line and owning zone, comes to you, and is fixed forward by a '
         'work order in that zone. The step that makes code public is the only security gate (rule 12): where a '
-        "team has a Backporter, a session outside this repo that a promote's PUSHED tells to ship, it is that "
-        'Backporter; a public release of a fork or tool would be another. No such gate is built in this repo, and '
-        'on a team with no Backporter, or in a flow with no promote, nothing here hands code to one. A security '
-        "finding holds nothing on the private branches. Other findings go back to the zone's coordinator, "
+        'team has a Backporter, a session outside this repo that is told to ship, it is that Backporter; a public '
+        'release of a fork or tool would be another. No such gate is built in this repo, and on a team with no '
+        'Backporter, nothing here hands code to one. A security finding holds nothing on the private branches. '
+        "Other findings go back to the zone's coordinator, "
         'the tree is '
         'kept and nothing lands. Stage 4 merges '
         'reviewed work orders onto `landing` one at a time.\n'
@@ -408,10 +408,10 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
               "trailer, not their name. A security finding, Kong's or Perkins's, holds nothing: the work order "
               'lands as normal, and the finding is recorded with its severity, file:line and owning zone, comes '
               'to you, and is fixed forward by a work order in that zone. The step that makes code public is the '
-              'only security gate (rule 12): where a team has a Backporter, a session outside this repo that a '
-              "promote's PUSHED tells to ship, it is that Backporter; a public release of a fork or tool would be "
-              'another. No such gate is built in this repo, and on a team with no Backporter, or in a flow with no '
-              'promote, nothing here hands code to one. A security finding holds nothing on the private branches. '
+              'only security gate (rule 12): where a team has a Backporter, a session outside this repo that is '
+              'told to ship, it is that Backporter; a public release of a fork or tool would be another. No such '
+              'gate is built in this repo, and on a team with no Backporter, nothing here hands code to one. A '
+              'security finding holds nothing on the private branches. '
               'Other findings go '
               "back to the zone's coordinator, the tree is kept and nothing "
               'lands. Stage 4 merges reviewed work orders onto `landing` one at a time.\n'
