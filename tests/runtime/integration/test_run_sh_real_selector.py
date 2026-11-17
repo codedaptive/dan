@@ -156,7 +156,7 @@ def test_real_run_sh_shared_run_unpicked_bodies_do_not_start(shared_run):
                             for argv in starts)),
             ("patrol", any(any("assert active==['fresh-req']" in arg for arg in argv) for argv in starts)),
             ("api_error_stall", any(any("apierr.jsonl') is None" in arg for arg in argv) for argv in starts)),
-            ("name_of", any("renamed-folder" in argv and any(arg.endswith("/tests/name_of.py") for arg in argv)
+            ("name_of", any("renamed-folder" in argv and any(arg.endswith("/tests/runtime/name_of.py") for arg in argv)
                             for argv in starts)),
         ] if ran
     ]

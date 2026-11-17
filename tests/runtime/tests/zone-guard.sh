@@ -1,9 +1,9 @@
 #!/bin/bash
 # zone-guard.py self-test on a throwaway team folder (inside ~/devlop, so it is guarded).
-G="$(cd "$(dirname "$0")/.." && pwd)/share/claude-hooks/zone-guard.py"
+G="$(cd "$(dirname "$0")/../../.." && pwd)/share/claude-hooks/zone-guard.py"
 # One folder per run ($$): two runs at once shared one folder, and when one removed it the other's
 # `git -C $W commit` found the codeteam repo above and committed into it (2026-10-24).
-T="$(cd "$(dirname "$0")/.." && pwd)/scratchpad/zone-guard-test-$$"
+T="$(cd "$(dirname "$0")/../../.." && pwd)/scratchpad/zone-guard-test-$$"
 trap 'rm -rf "$T"' EXIT
 rm -rf "$T"; mkdir -p "$T/team-x/team" "$T/team-x/workcrews/AKit"
 W="$T/team-x/workcrews/AKit/repo-AKit"

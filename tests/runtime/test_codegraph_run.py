@@ -49,12 +49,14 @@ def test_run_uses_capture_text_and_timeout_options(module):
     }
 
 
-def test_missing_codegraph_returns_127(module):
+@pytest.mark.parametrize(("argv", "expected"), [
+    (["codegraph", "checkpoint", "--json", "/work/tree"], "codegraph not found on PATH"),
+    (["git", "-C", "/work/tree", "rev-parse", "--is-inside-work-tree"], "git not found on PATH"),
+])
+def test_missing_executable_returns_127(module, argv, expected):
     module.host.subprocess.run.side_effect = FileNotFoundError()
 
-    assert module.codegraph_run(["codegraph"]) == (
-        127, "", "codegraph not found on PATH"
-    )
+    assert module.codegraph_run(argv) == (127, "", expected)
 
 
 def test_timeout_returns_124(module):
