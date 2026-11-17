@@ -12,7 +12,7 @@ T="$root/scratchpad/zone-guard-case-test-$$"
 trap 'rm -rf "$T"' EXIT
 rm -rf "$T"
 # Same result from a lane session as from a plain shell: clear every CODETEAM_* and CT_* the caller
-# exported, then set the lane's own facts per check (tests/zone-guard.sh:18-21 does the same).
+# exported, then set the lane's own facts per check (tests/runtime/tests/zone-guard.sh:18-21 does the same).
 for v in $(compgen -e); do case "$v" in CODETEAM_*|CT_*) unset "$v";; esac; done
 L="$T/team-x/workcrews/AKit"; W="$L/repo-AKit"
 mkdir -p "$T/team-x/team" "$W/packages/kits/AKit/Sources" "$W/packages/kits/BKit/Sources" "$T/team-x/workcrews/BKit/scratchpad"
