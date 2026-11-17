@@ -42,7 +42,16 @@ def test_real_run_sh_selector_picking_no_case_exits_before_setup(selector):
     ]
 
 
-def test_real_run_sh_selected_check_gets_unselected_setup(tmp_path):
+# picks() uses a literal word-start substring; "a lane" selects six cases, from
+# the session-link check (run.sh:169, which needs the init step at :146) through
+# the deep R-2 chain (:631) to a General-message check (:670), without selecting
+# the sentinel bodies.
+SELECTOR = "a lane"
+
+
+@pytest.fixture(scope="module")
+def shared_run(tmp_path_factory):
+    tmp_path = tmp_path_factory.mktemp("shared-selector")
     (tmp_path / "usercustomize.py").write_text('''import os
 import sys
 with open(os.environ["CASE_PY_LOG"], "a") as log:
@@ -53,19 +62,45 @@ with open(os.environ["CASE_PY_LOG"], "a") as log:
     if os.environ.get("PYTHONPATH"):
         pythonpath += os.pathsep + os.environ["PYTHONPATH"]
     result = _run_with_selector(
-        "lane worktree name", {"PYTHONPATH": pythonpath, "CASE_PY_LOG": str(log_path)}
+        SELECTOR, {"PYTHONPATH": pythonpath, "CASE_PY_LOG": str(log_path)}
     )
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    lines = result.stdout.splitlines()
-    assert [line for line in lines if re.match(r"^  (PASS|FAIL) ", line)] == [
-        "  PASS lane worktree name"
-    ]
-    assert "run.sh: CODETEAM_RIT_SELECTOR=lane worktree name: only the cases it names run, with the setup steps" in lines
-    assert lines[-1] == "== 1 passed, 0 failed"
-
     starts = [ast.literal_eval(line) for line in log_path.read_text().splitlines()]
+    return result, starts
+
+
+def test_real_run_sh_shared_run_only_named_cases_are_reported(shared_run):
+    result, _ = shared_run
+    lines = result.stdout.splitlines()
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert [line for line in lines if re.match(r"^  (PASS|FAIL) ", line)] == [
+        "  PASS session link in a lane folder",
+        "  PASS a lane can own several paths",
+        "  PASS lane cap: a lane with unread mail is never swapped out",
+        "  PASS push-up tells a lane that awaits the feature",
+        "  PASS R-2: a lane's PUSHED goes to the orchestrator",
+        "  PASS a General message for all does not reach a lane",
+    ]
+    assert lines[-1] == "== 6 passed, 0 failed"
+
+
+def test_real_run_sh_shared_run_selector_decision_and_setup(shared_run):
+    result, starts = shared_run
+    assert "run.sh: CODETEAM_RIT_SELECTOR=a lane: only the cases it names run, with the setup steps" in result.stdout.splitlines()
     assert any(any(arg.endswith("/picks_a_case.py") for arg in argv) for argv in starts)
+
+
+def test_real_run_sh_shared_run_setup_chain_passes(shared_run):
+    result, _ = shared_run
+    lines = result.stdout.splitlines()
+    assert "  PASS R-2: a lane's PUSHED goes to the orchestrator" in lines
+    assert "  PASS push-up tells a lane that awaits the feature" in lines
+    assert "  PASS session link in a lane folder" in lines
+
+
+def test_real_run_sh_shared_run_unpicked_bodies_do_not_start(shared_run):
+    _, starts = shared_run
+    # These match bodies of checks "a lane" does not pick (run.sh:337-349,
+    # :381, :717); this holds only while no picked case runs those bodies.
     unpicked_bodies = [
         name for name, ran in [
             ("gitpath", any("/usr/bin:/bin" in argv and any("ct._git_env()" in arg for arg in argv)
@@ -77,29 +112,3 @@ with open(os.environ["CASE_PY_LOG"], "a") as log:
         ] if ran
     ]
     assert unpicked_bodies == []
-
-
-def test_real_run_sh_runs_only_the_named_check():
-    # code-symbol occurs at a word start in one check name, so that check is the only case picked and reported.
-    result = _run_with_selector("code-symbol")
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    lines = result.stdout.splitlines()
-    assert [line for line in lines if re.match(r"^  (PASS|FAIL) ", line)] == [
-        "  PASS a code-symbol rg/grep asks CodeGraph first (tests/codegraph-first.sh)"
-    ]
-    assert "run.sh: CODETEAM_RIT_SELECTOR=code-symbol: only the cases it names run, with the setup steps" in lines
-    assert lines[-1] == "== 1 passed, 0 failed"
-
-
-def test_real_run_sh_deep_selected_check_gets_setup_chain():
-    selector = "R-2: a lane's PUSHED goes to the orchestrator"
-    result = _run_with_selector(selector)
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    lines = result.stdout.splitlines()
-    assert [line for line in lines if re.match(r"^  (PASS|FAIL) ", line)] == [
-        "  PASS R-2: a lane's PUSHED goes to the orchestrator"
-    ]
-    assert "run.sh: CODETEAM_RIT_SELECTOR=R-2: a lane's PUSHED goes to the orchestrator: only the cases it names run, with the setup steps" in lines
-    assert lines[-1] == "== 1 passed, 0 failed"
