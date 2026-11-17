@@ -66,13 +66,16 @@ def test_clean_directory_passes(repo):
     assert "zone-check: clean" in result.stdout
 
 
-def test_job_submit_refuses_linter_finding(repo):
+def test_zone_test_one_refuses_linter_finding(repo, tmp_path):
     root, env, linter = repo
-    result = subprocess.run([str(TOOL), "job", "submit", "--class", "dev", "--key", "one dirty",
-                             "--scope", "dirty", "--cached", "--single", "--", "sh", "-c", "true"],
-                            cwd=root, env=dict(env, ZONE_CHECK_CMD=linter), text=True,
-                            capture_output=True, timeout=300)
-    assert result.returncode == 5, result.stdout + result.stderr
+    run_env = dict(env, MAKEFILES=str(ROOT / "zone" / "zone.mk"), ZONE_TOOL=str(TOOL),
+                   ZONE_CHECK_CMD=linter, CODETEAM_QUEUE_DIR=str(tmp_path / "queue"),
+                   ZONE_TEST_ONE_CMD="true", ZONE_JOB_WAIT="0")
+    run_env.pop("BASH_DEFAULT_TIMEOUT_MS", None)
+    result = subprocess.run(["make", "--no-print-directory", "zone-test-one", "DIR=dirty"],
+                            cwd=root, env=run_env, text=True, capture_output=True, timeout=300)
+    assert result.returncode != 0, result.stdout + result.stderr
+    assert "Error 5" in result.stderr
     assert "REFUSED" in result.stdout
     assert "warning: this looks wrong" in result.stdout
     assert "--> dirty/x.rs:1:1" in result.stdout
