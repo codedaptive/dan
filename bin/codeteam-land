@@ -78,6 +78,7 @@ from codeteam_test_file import TEST_MARKS, is_test_file
 from codeteam_zone_steps import zone_steps
 from codeteam_diff_plus_lines import diff_plus_lines
 from codeteam_merged_base import merged_base
+from codeteam_merged_landing import merged_landing
 from codeteam_slow_drop import drop_slow
 from codeteam_slow_repeat import REPEAT_HOURS, reported_repeat
 from codeteam_unscoped_reach import unscoped_reach
@@ -3474,22 +3475,27 @@ def landing_conflict(team: Team, p: Path, recs: list[dict], files: list[str], co
     return CONFLICT
 
 
-def conflicting_landings(team: Team, base: str, old: str, files: list[str]) -> list[str]:
-    return [wo for wo, changed in intervening_landings(team, base, old) if set(changed).intersection(files)]
+def conflicting_landings(team: Team, base: str, old: str, files: list[str],
+                         tips: Iterable[str] = ()) -> list[str]:
+    return [wo for wo, changed in intervening_landings(team, base, old, tips=tips)
+            if set(changed).intersection(files)]
 
 
-def intervening_landings(team: Team, base: str, old: str, builds: bool = False) -> list[tuple[str, list[str]]]:
-    """Landings ancestral to landing but absent from the proven Stage 2 base can invalidate its checked zones.
+def intervening_landings(team: Team, base: str, old: str, builds: bool = False,
+                         tips: Iterable[str] = ()) -> list[tuple[str, list[str]]]:
+    """Landings ancestral to landing but absent from the proven Stage 2 base and the tips can invalidate checked zones.
     builds: leave out a comment-only landing, whose whole diff (merges included) changed no code a build sees (D412).
-    A docs-only one stays, and overlapping() drops its documents, so code a merge brought still counts."""
+    A docs-only one stays, and overlapping() drops its documents, so code a merge brought still counts.
+    tips: the work orders' tips; a landing already in one was in the tree Stage 2 tested, so it is no overlap (D563)."""
     p = team.dir / "landed.log"
     found = []
+    held = (base, *tuple(tips))
     for line in p.read_text().splitlines() if p.exists() else []:
         row = json.loads(line)
         if builds and str(row.get("no_build", "")).startswith("comment-only"):
             continue
         h = row.get("hash")
-        if not h or git(team.repo, "merge-base", "--is-ancestor", h, base, check=False).returncode == 0:
+        if not h or merged_landing(lambda *a: git(team.repo, *a, check=False), h, held):
             continue
         if git(team.repo, "merge-base", "--is-ancestor", h, old, check=False).returncode:
             continue
@@ -3553,8 +3559,8 @@ def merge_landing_member(team: Team, base: str, old: str, rec: dict, tip: str) -
 
 
 def landing_recheck(team: Team, entry: dict, old: str, tip: str) -> bool:
-    overlaps = overlapping(team.zones, intervening_landings(team, entry["base"], old, builds=True), entry["zones"],
-                           team.c("docs_only_suffixes", [".md"]))
+    landings = intervening_landings(team, entry["base"], old, builds=True, tips=[t for _, t in entry_members(entry)])
+    overlaps = overlapping(team.zones, landings, entry["zones"], team.c("docs_only_suffixes", [".md"]))
     if not overlaps:
         return False
     row = recheck_row(tip, entry["wo"], overlaps, entry["zones"], now())
@@ -3608,14 +3614,14 @@ def land_entry(team: Team, p: Path) -> int:
     members = entry_members(entry)
     recs = {wo: team.wo(wo) for wo, _ in members}
     holders = integration_holders(team)
-    if holders and (not team.lab or any(Path(h).resolve() != team.repo for h in holders)):
+    if any(not team.lab or Path(h).resolve() != team.repo for h in holders):
         die(f"landing or integration is checked out in {', '.join(holders)}; only the landing tool moves them")
     old = out(team.repo, "rev-parse", f"refs/heads/{team.landing}")
     commits, files, conflict = merge_chain(old, members,
         lambda cur, wo, tip: merge_landing_member(team, entry["base"], cur, recs[wo], tip))
     if conflict is not None:
         return landing_conflict(team, p, list(recs.values()), files, conflict,
-                                conflicting_landings(team, entry["base"], old, files))
+                                conflicting_landings(team, entry["base"], old, files, [dict(members)[conflict]]))
     if not move_landing(team, commits[-1][1], old):
         return REFUSED
     p.unlink()                          # landing moved: cleanup errors must not queue these tips again
