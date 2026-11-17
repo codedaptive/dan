@@ -35,10 +35,11 @@ def check_names(text: str) -> list[str | None]:
     """Every name each `check` or `step` line (its first word, after indentation, outside a comment) can give, in
     line order. `step() {`, the definition, is not such a line.
 
-    A literal name is itself. A name that is exactly one `$(cmd "a" "b")` gives each literal argument. Inside a
-    function, `$N` and `${N##*/}` give one name per line-start call of that function, with that call's Nth word
-    (`##*/` keeps what follows its last `/`), and a `$VAR` the function assigns as `VAR=$(FUNC ...)` gives one name
-    per word FUNC echoes, when all FUNC prints is literal echoes (see _literal_echoes). A name whose text still
+    A literal name is itself. A name that is exactly one `$(cmd "a" "b")` gives each literal argument, and an
+    unresolved argument, or no literal argument at all, adds one unknown name, None. Inside a function, `$N` and
+    `${N##*/}` give one name per line-start call of that function, with that call's Nth word (`##*/` keeps what
+    follows its last `/`), and a `$VAR` the function assigns as `VAR=$(FUNC ...)` gives one name per word FUNC
+    echoes, when all FUNC prints is literal echoes (see _literal_echoes). A name whose text still
     depends on an expansion none of these resolves to literal text is None, as is a first argument that cannot be
     parsed: the name is unknown, so it may be any case."""
     lines = text.splitlines()
@@ -82,7 +83,9 @@ def _command(line: str, name: str) -> str | None:
 
 def _expand(word: _Word, function: str | None, runner: _Text) -> list[str | None]:
     if len(word) == 1 and word[0][0] == "cmd":
-        return [_render(arg) for arg in list(shell_words(word[0][1]))[1:] if _is_literal(arg)] or [None]
+        args = list(shell_words(word[0][1]))[1:]
+        literal = [_render(arg) for arg in args if _is_literal(arg)]
+        return literal + [None] if len(literal) < len(args) or not literal else literal
     if function is None or not any(_positional(part) for part in word):
         return _products(word, None, function, runner)
     names: list[str | None] = []
