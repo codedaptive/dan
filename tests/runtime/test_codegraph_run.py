@@ -1,0 +1,65 @@
+import importlib.util
+import subprocess
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture
+def module(monkeypatch):
+    spec = importlib.util.spec_from_file_location(
+        "codegraph_run", ROOT / "bin" / "land_v55" / "session" / "codegraph_run.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    module.host = SimpleNamespace(
+        subprocess=SimpleNamespace(run=Mock(), TimeoutExpired=subprocess.TimeoutExpired)
+    )
+    monkeypatch.setattr(sys, "dont_write_bytecode", True)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_run_passes_argv_and_returns_process_result(module):
+    argv = ["codegraph", "affected", "file.py"]
+    module.host.subprocess.run.return_value = SimpleNamespace(
+        returncode=1, stdout="out", stderr="err"
+    )
+
+    assert module.codegraph_run(argv) == (1, "out", "err")
+    assert module.host.subprocess.run.call_args.args == (argv,)
+
+
+def test_run_uses_capture_text_and_timeout_options(module):
+    module.host.subprocess.run.return_value = SimpleNamespace(
+        returncode=0, stdout="", stderr=""
+    )
+
+    module.codegraph_run(["codegraph"])
+
+    assert module.host.subprocess.run.call_args.kwargs == {
+        "capture_output": True,
+        "text": True,
+        "timeout": 600,
+    }
+
+
+def test_missing_codegraph_returns_127(module):
+    module.host.subprocess.run.side_effect = FileNotFoundError()
+
+    assert module.codegraph_run(["codegraph"]) == (
+        127, "", "codegraph not found on PATH"
+    )
+
+
+def test_timeout_returns_124(module):
+    module.host.subprocess.run.side_effect = subprocess.TimeoutExpired("codegraph", 600)
+
+    assert module.codegraph_run(["codegraph"]) == (
+        124, "", "codegraph timed out after 600 s"
+    )

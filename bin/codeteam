@@ -35,6 +35,10 @@ Verifier run copies
   codeteam snapshot  MANIFEST LANE REF [--name NAME]  run copy at REF, on branch snap/<lane>/<name>
   codeteam drop      MANIFEST LANE NAME
 
+Planning
+  codeteam preflight-lookup FILE... [-p WORKTREE]  symbols, callers, impact and covering tests of a planned
+                             file set, from the codegraph CLI; exit 3 when the index is unusable
+
 Branches: one line. Every tier is cut from the tier above it.
   factory  base -> integration -> exchange -> lane/<lane> -> unit/<lane>/<feature>
   lab      base -> lane/<lane> -> unit/<lane>/<feature>
@@ -4467,7 +4471,8 @@ def land_v55(t) -> bool:
 # land_template, landing_note, landing_promotion_v55, designer_landing, patrol_preamble) and branch_leftovers'
 # parts (v55_mirror, branch_refs, local_leftovers) and cmd_teardown's warning about origin's backup copies
 # (remote_backup_warning) and cmd_init's v55 checks and checkouts (v55_provision, which calls jj_base_problem, its check
-# of a jj checkout's base) live in bin/land_v55/session/, one public function per file (Bob, 2026-11-11, creator #382);
+# of a jj checkout's base) and the preflight-lookup command's lookup, runner and entry (preflight_lookup, codegraph_run,
+# preflight_lookup_cli) live in bin/land_v55/session/, one public function per file (Bob, 2026-11-11, creator #382);
 # bound here into globals.
 _session_spec = importlib.util.spec_from_file_location("land_v55_session", TOOL_DIR / "bin" / "land_v55" / "session" / "__init__.py")
 _session = importlib.util.module_from_spec(_session_spec)
@@ -5627,8 +5632,14 @@ def main():
     sp = p("drop")
     sp.add_argument("lane")
     sp.add_argument("name")
+    # No manifest: it reads one worktree's codegraph index, whatever team the tree belongs to.
+    sp = sub.add_parser("preflight-lookup")
+    sp.add_argument("files", nargs="*")
+    sp.add_argument("-p", "--worktree", default=".")
 
     a = ap.parse_args()
+    if a.cmd == "preflight-lookup":
+        sys.exit(preflight_lookup_cli(a.worktree, a.files))
     t = Team(a.manifest)
     # A team another checkout's tools run, seen through a copy of its manifest here: no cron job of this checkout acts
     # on it, not even a dry run, which would answer by this checkout's rules (D458). Wake runs every minute: silent.
