@@ -8,7 +8,7 @@ Companion drawings: `repo-worktree-gates-v5.5.html` (folders and gates) and the 
 1. Every folder starts from proven code: origin.
 2. Each kind of test runs at exactly one level.
 3. Work moves up only when it passes. A failure goes back to whoever owns it. Origin is never rolled back.
-4. One landing at a time onto integration.
+4. One landing at a time onto integration. A landing may carry several approved squashes as one batch (§8).
 5. Kong and Nagatha never work in a zone's folder. Kong reads; Nagatha lands through a script.
 6. jj replaces our own branch and worktree handling. We keep only what jj does not do: tests, review, landing order, and the guard on integration and origin.
 
@@ -85,20 +85,22 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
    - Clean: his approval is recorded against the change ID and the squash's commit ID.
    - Findings: back to the zone coordinator. Nothing lands.
 4. A squash that comes back after findings is reviewed only for what changed since his last review (`jj interdiff`). Any edit to an approved squash needs a new approval: the change ID survives edits, the commit ID does not. A squash moved by Stage 6 step 3 whose `jj interdiff` against the approved commit is empty keeps its approval; Kong re-records it against the new commit ID without a review.
-5. Approved, and Nagatha is idle: Kong gives her the change ID.
+5. Approved: Kong gives Nagatha the change ID at once (S-24). It waits for her next batch (Stage 5).
 6. A zone may withdraw a squash that is out and is not on integration. The squash is abandoned and its approval ends; Kong is told, and Nagatha too if it was approved. The zone's next squash is a new change. A published squash is never withdrawn (Stage 7 step 4).
 
 ## 8. Stage 5: Landing and integration tests
 
 **Who:** Nagatha and the landing script. **Where:** the integration folder. One landing at a time.
 
-1. **G6, landing.** The script merges the squash onto integration (`jj new integration <squash> --no-edit`, then `jj bookmark move integration --to <merge>`), and puts the integration folder on it.
-   - Marked conflicted: back to the zone. Integration is not moved.
-2. The script runs CodeGraph on the integration folder and lists the changed functions and the kits that call them.
-3. **G7, integration tests.** Nagatha runs the integration tests for the changed functions only. No slow tests. Nothing else lands meanwhile.
-   - Fail: integration goes back to origin (`jj bookmark set integration -r <origin> --allow-backwards`); the squash goes back to the zone with the same change ID and the failures.
-4. **G8, publish.** Pass: move origin to integration (`jj bookmark move <origin> --from <expected> --to integration`). The move is refused if origin is not where the script last saw it; then integration goes back to origin and the squash lands again from step 1.
-5. **A comment-only squash skips G7** (Bob, 2026-11-13). The script decides this from the files, never from a flag. For each file the squash changes, it strips the comments from the squash's parent and from the squash, by the file's language, and compares what is left. A file in a language the script has no rule for is compared whole. If every file is identical after stripping, the squash is comment-only: after G6 it goes to G8 without step 3. A squash that changes only docs (`.md`) files is comment-only too, as in v5.4's docs-only landing.
+**A landing is a batch** (Bob, 2026-11-17; rule 13). When Nagatha is free, she takes every squash Kong has approved that is waiting, as one batch, so the batch costs one integration test pass. A squash approved while a batch is landing waits for the next one. With one squash waiting, the batch is that squash and nothing below changes.
+
+1. **G6, landing.** The script merges the batch's squashes onto integration in order, the order Kong approved them (for each, `jj new integration <squash> --no-edit`, then `jj bookmark move integration --to <merge>`), and puts the integration folder on the result.
+   - Marked conflicted: that squash goes back to its zone and integration stays where it was before it; the rest of the batch goes on.
+2. The script runs CodeGraph on the integration folder and lists the batch's changed functions and the kits that call them.
+3. **G7, integration tests.** Nagatha runs the integration tests once, for the union of the batch's changed functions. No slow tests. Nothing else lands meanwhile.
+   - Fail: each failure is traced, by file and line, to the zone that owns the failing code, and only that zone's squash goes back to it, with the same change ID and the failures. Integration goes back to origin (`jj bookmark set integration -r <origin> --allow-backwards`), the script merges the rest of the batch again in the same order, and the rest lands through G8 (Bob: "the rest lands through G8"). G9 tests the new origin commit as always (Stage 7).
+4. **G8, publish.** Pass: move origin to integration (`jj bookmark move <origin> --from <expected> --to integration`), once for the batch. The move is refused if origin is not where the script last saw it; then integration goes back to origin and the batch lands again from step 1.
+5. **A comment-only squash skips G7** (Bob, 2026-11-13). The script decides this from the files, never from a flag. For each file the squash changes, it strips the comments from the squash's parent and from the squash, by the file's language, and compares what is left. A file in a language the script has no rule for is compared whole. If every file is identical after stripping, the squash is comment-only: after G6 it goes to G8 without step 3. In a batch, a comment-only squash adds no functions to step 3's union, and a batch of comment-only squashes skips step 3. A squash that changes only docs (`.md`) files is comment-only too, as in v5.4's docs-only landing.
    - These count as code, not comment, so a change to them means a normal landing: Rust `///` and `//!` doc comments that contain code blocks (doc tests), Python docstrings, and Swift `///` doc comments with compiled snippets.
    - Kong's approval (G5) is still needed. The landing record says `comment-only: no build, no tests`. G9 tests the new origin commit like any other (Stage 7), so nothing escapes the full drive.
 6. On a v5.5 team the git landing queue holds only the landing tool's own cuts (docs stamps, reverts, migration); a zone's work lands only as a squash, by this stage.
@@ -107,8 +109,8 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 
 **Who:** the landing script; Nagatha for step 6. **Where:** the shared repository.
 
-1. Tell the zones whose code, or code they call, the published squash changed (the list from Stage 5 step 2). Lanes with a conflict are told as well.
-2. The publishing zone starts again at origin: its newer work is moved onto the new origin, as step 3 does.
+1. Tell the zones whose code, or code they call, the published squashes changed (the list from Stage 5 step 2). Lanes with a conflict are told as well.
+2. Each publishing zone starts again at origin: its newer work is moved onto the new origin, as step 3 does.
 3. Every other ZWT that is not running ZITs and has no request folder open is moved onto the new origin (`jj rebase -s <first zone commit> -o <origin>`). Its next squash waits for G4 to pass again (Stage 3 step 5). A ZWT running ZITs is moved when they finish; one with request folders open, when they have joined.
 4. RWTs are not moved under a working agent. An RWT reaches the new origin when its lead joins the zone (Stage 2 step 2).
 5. `snapshot.auto-update-stale = true`, so a moved folder picks up the move at its next jj command.
@@ -149,9 +151,9 @@ Every build output folder (`.build`, `target`, `cargo-target`, `DerivedData`, `n
 | G3 | Join the zone | request lead | RWT onto zone | back to the coders |
 | G4 | ZITs | zone coordinator | ZWT | same lead resumed |
 | G5 | Approval | Kong | squash, read-only | back to the zone |
-| G6 | Landing | landing script | integration | back to the zone |
-| G7 | Integration tests; none for a comment-only squash (§8 step 5) | Nagatha | integration | integration back to origin; squash back to the zone |
-| G8 | Publish | landing script | origin | integration back to origin; land again |
+| G6 | Landing, one batch of approved squashes (§8) | landing script | integration | the conflicted squash back to its zone; the rest go on |
+| G7 | Integration tests, once per batch; none for a comment-only squash (§8 step 5) | Nagatha | integration | the squash owning the failing code back to its zone; integration back to origin; the rest land through G8 |
+| G8 | Publish, once per batch | landing script | origin | integration back to origin; the batch lands again |
 | G9 | Full build and test | alphaLLM | its clone | fix forward |
 
 ## 13. What jj removes from our code
