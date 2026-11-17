@@ -193,6 +193,14 @@ def test_command_substitution_without_literal_argument_is_unknown(words):
     assert check_names('check "$(cmd "$x")" true\n') == [None]
 
 
+def test_command_substitution_with_literal_and_unresolved_argument(words):
+    words({
+        ' "$(list "a" "$x")" true': [(('cmd', 'list "a" "$x"', '$(list "a" "$x")'),)],
+        'list "a" "$x"': [(('lit', 'list'),), (('lit', 'a'),), (('param', 'x', '', '$x'),)],
+    })
+    assert check_names('check "$(list "a" "$x")" true\n') == ["a", None]
+
+
 def test_midword_command_substitution_is_unknown(words):
     words({' "today: $(date)" true': [(('lit', 'today: '), ('cmd', 'date', '$(date)'))]})
     assert check_names('check "today: $(date)" true\n') == [None]
