@@ -24,7 +24,7 @@ SEED_REPO = Path(SEED.name) / "repo"
 def environment(home: Path) -> dict[str, str]:
     env = {key: value for key, value in os.environ.items()
            if not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
-    env.update(HOME=str(home), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+    env.update(HOME=str(home), SSH_AUTH_SOCK="/tmp/test-agent.sock", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
                CODETEAM_QUEUE_DIR=str(home.parent / "build-queue"))
     return env
 
@@ -248,6 +248,7 @@ def test_published_records_base_log_and_removes_landing(landing, monkeypatch, ca
 
 
 def test_publish_notifies_affected_zone_and_moves_all_folders(landing, monkeypatch, capsys):
+    cl.reach.return_value = ["app", "web"]
     pending(landing)
     publish_fake(monkeypatch)
     moves = Mock(return_value={"zone/app": jj.ZoneMove("moved", {}, None, None, None), "zone/web": jj.ZoneMove("moved", {}, None, None, None)})
