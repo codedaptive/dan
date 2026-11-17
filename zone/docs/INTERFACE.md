@@ -876,8 +876,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `<change ID>: reviewed by <name>`.
 - **`codeteam-land <m> layers --change <change> [--json]`** lists the layer violations new at the published commit:
   those found at it and not at its parent (keyed on from, to and the manifest path without its line). The text line
-  names `<commit> (new since <commit[:10]>^, change <change ID>)`; `--json`'s `ref` is the commit. It reads only the
-  change's commit and its parent, never the landing ref, and wins over `--ref` and `--feature`. The `[layers] order`
+  names `<commit> (new since <commit[:10]>^, change <change ID>)`; `--json`'s `ref` is the commit. It reads the
+  dependency manifests (Package.swift, Cargo.toml) only at the change's commit and its parent, never the landing ref,
+  and wins over `--ref` and `--feature`. The `[layers] order`
   is read from the team manifest at the commit (and the parent's from the manifest at the parent), by the manifest's
   path relative to the repo. Outside the repo, the manifest on disk is used; in the repo but absent at the commit or
   the parent, that side has no order and no violations (so with the parent missing, every violation at the commit is
