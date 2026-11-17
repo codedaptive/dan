@@ -102,7 +102,7 @@ with open(os.environ["CASE_PY_LOG"], "a") as log:
 
 
 def test_real_run_sh_runs_only_the_named_check():
-    # code-symbol starts one check name at a word boundary, so only that check runs and is reported.
+    # code-symbol occurs at a word start in one check name, so that check is the only case picked and reported.
     result = _run_with_selector("code-symbol")
 
     assert result.returncode == 0, result.stdout + result.stderr
