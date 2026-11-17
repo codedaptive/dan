@@ -35,6 +35,10 @@ Verifier run copies
   codeteam snapshot  MANIFEST LANE REF [--name NAME]  run copy at REF, on branch snap/<lane>/<name>
   codeteam drop      MANIFEST LANE NAME
 
+Planning
+  codeteam preflight-lookup FILE... [-p WORKTREE]  symbols, callers, impact and covering tests of a planned
+                             file set, from the codegraph CLI; exit 3 when the index is unusable
+
 Branches: one line. Every tier is cut from the tier above it.
   factory  base -> integration -> exchange -> lane/<lane> -> unit/<lane>/<feature>
   lab      base -> lane/<lane> -> unit/<lane>/<feature>
@@ -5627,8 +5631,28 @@ def main():
     sp = p("drop")
     sp.add_argument("lane")
     sp.add_argument("name")
+    # No manifest: it reads one worktree's codegraph index, whatever team the tree belongs to.
+    sp = sub.add_parser("preflight-lookup")
+    sp.add_argument("files", nargs="*")
+    sp.add_argument("-p", "--worktree", default=".")
 
     a = ap.parse_args()
+    if a.cmd == "preflight-lookup":
+        spec = importlib.util.spec_from_file_location(
+            "preflight_lookup", TOOL_DIR / "bin" / "land_v55" / "session" / "preflight_lookup.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+
+        def run(argv):
+            try:
+                done = subprocess.run(argv, capture_output=True, text=True)
+            except FileNotFoundError:
+                return 127, "", "codegraph not found on PATH"
+            return done.returncode, done.stdout, done.stderr
+
+        rc, text = mod.preflight_lookup(str(Path(a.worktree).resolve()), a.files, run)
+        print(text, end="")
+        sys.exit(rc)
     t = Team(a.manifest)
     # A team another checkout's tools run, seen through a copy of its manifest here: no cron job of this checkout acts
     # on it, not even a dry run, which would answer by this checkout's rules (D458). Wake runs every minute: silent.

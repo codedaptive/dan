@@ -1,0 +1,226 @@
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+W = "/work/tree"
+STATUS = {
+    "initialized": True,
+    "lastIndexed": "2026-11-15T16:20:19.987Z",
+    "pendingChanges": {"added": 0, "modified": 0, "removed": 0},
+    "worktreeMismatch": None,
+    "rebuildInProgress": False,
+    "index": {"state": "complete"},
+}
+STATUS_ARGV = ("codegraph", "status", "--json", W)
+NODE_A = ("codegraph", "node", "-p", W, "--file", "src/a.py", "--symbols-only")
+NODE_B = ("codegraph", "node", "-p", W, "--file", "src/b.py", "--symbols-only")
+CALL_ALPHA = ("codegraph", "callers", "-p", W, "-j", "-f", "src/a.py", "alpha")
+IMPACT_ALPHA = ("codegraph", "impact", "-p", W, "-j", "-f", "src/a.py", "alpha")
+CALL_BETA = ("codegraph", "callers", "-p", W, "-j", "-f", "src/a.py", "beta")
+IMPACT_BETA = ("codegraph", "impact", "-p", W, "-j", "-f", "src/a.py", "beta")
+AFFECT_A = ("codegraph", "affected", "-p", W, "-j", "src/a.py")
+AFFECT_AB = ("codegraph", "affected", "-p", W, "-j", "src/a.py", "src/b.py")
+ONE_SYMBOL = (
+    "**src/a.py** — 1 symbol, no other indexed file depends on it\n\n"
+    "**Symbols**\n- `alpha` (function) (x) -> int — :4\n\n"
+    "> Drop `symbolsOnly` (or pass `offset`/`limit`) to read the source, like Read.\n"
+)
+TWO_SYMBOLS = (
+    "**src/a.py** — 2 symbols, no other indexed file depends on it\n\n"
+    "**Symbols**\n- `alpha` (function) (x) -> int — :4\n"
+    "- `beta` (variable) = object — :9\n\n"
+    "> Drop `symbolsOnly` (or pass `offset`/`limit`) to read the source, like Read.\n"
+)
+
+
+def ok(value):
+    return 0, json.dumps(value), ""
+
+
+def responses():
+    return {
+        STATUS_ARGV: ok(STATUS),
+        NODE_A: (0, ONE_SYMBOL, ""),
+        CALL_ALPHA: ok({"symbol": "alpha", "callers": [], "total": 0, "limit": 20, "truncated": False}),
+        IMPACT_ALPHA: ok({"symbol": "alpha", "targets": [{"id": "alpha-id"}], "affected": []}),
+        AFFECT_A: ok({"changedFiles": ["src/a.py"], "affectedTests": [], "totalDependentsTraversed": 0}),
+    }
+
+
+class FakeRunner:
+    def __init__(self, answers):
+        self.answers = answers
+        self.calls = []
+
+    def __call__(self, argv):
+        self.calls.append(argv[:])
+        assert tuple(argv) in self.answers, f"unexpected argv: {argv!r}"
+        return self.answers[tuple(argv)]
+
+
+@pytest.fixture
+def module(monkeypatch):
+    spec = importlib.util.spec_from_file_location(
+        "preflight_lookup", ROOT / "bin" / "land_v55" / "session" / "preflight_lookup.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    monkeypatch.setattr(sys, "dont_write_bytecode", True)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_callers_impact_and_ordered_commands(module):
+    answers = responses()
+    answers[NODE_A] = (0, TWO_SYMBOLS, "")
+    answers[CALL_ALPHA] = ok({"symbol": "alpha", "callers": [
+        {"name": "use_alpha", "kind": "function", "filePath": "src/use.py", "startLine": 12},
+        {"name": "test_alpha", "kind": "function", "filePath": "tests/test_a.py", "startLine": 7},
+    ], "total": 2, "limit": 20, "truncated": False})
+    answers[IMPACT_ALPHA] = ok({"symbol": "alpha", "targets": [{"id": "alpha-id"}], "affected": [
+        {"id": "alpha-id", "name": "alpha", "filePath": "src/a.py", "startLine": 4},
+        {"id": "use-id", "name": "use_alpha", "filePath": "src/use.py", "startLine": 12},
+    ]})
+    answers[CALL_BETA] = ok({"symbol": "beta", "callers": [
+        {"name": "use_beta", "filePath": "src/use.py", "startLine": 19},
+    ], "total": 1, "limit": 20, "truncated": False})
+    answers[IMPACT_BETA] = ok({"symbol": "beta", "targets": [{"id": "beta-id"}], "affected": [
+        {"id": "other-id", "name": "consumer", "filePath": "src/consumer.py", "startLine": 3},
+    ]})
+    answers[AFFECT_A] = ok({"changedFiles": ["src/a.py"], "affectedTests": ["tests/test_a.py"]})
+    runner = FakeRunner(answers)
+
+    assert module.preflight_lookup(W, ["src/a.py"], runner) == (0, (
+        "preflight-lookup: /work/tree\n"
+        "== src/a.py\n"
+        "  symbol alpha function :4\n"
+        "    caller use_alpha src/use.py:12\n"
+        "    caller test_alpha tests/test_a.py:7\n"
+        "    impact use_alpha src/use.py:12\n"
+        "  symbol beta variable :9\n"
+        "    caller use_beta src/use.py:19\n"
+        "    impact consumer src/consumer.py:3\n"
+        "== tests\n"
+        "  test tests/test_a.py\n"
+    ))
+    assert runner.calls == [
+        ["codegraph", "status", "--json", "/work/tree"],
+        ["codegraph", "node", "-p", "/work/tree", "--file", "src/a.py", "--symbols-only"],
+        ["codegraph", "callers", "-p", "/work/tree", "-j", "-f", "src/a.py", "alpha"],
+        ["codegraph", "impact", "-p", "/work/tree", "-j", "-f", "src/a.py", "alpha"],
+        ["codegraph", "callers", "-p", "/work/tree", "-j", "-f", "src/a.py", "beta"],
+        ["codegraph", "impact", "-p", "/work/tree", "-j", "-f", "src/a.py", "beta"],
+        ["codegraph", "affected", "-p", "/work/tree", "-j", "src/a.py"],
+    ]
+    assert all(not ({"--fresh", "sync", "index", "init", "upgrade", "unlock"} & set(argv)) for argv in runner.calls)
+
+
+def test_target_only_impact_and_no_callers(module):
+    answers = responses()
+    answers[IMPACT_ALPHA] = ok({"symbol": "alpha", "targets": [{"id": "alpha-id"}], "affected": [
+        {"id": "alpha-id", "name": "alpha", "filePath": "src/a.py", "startLine": 4},
+    ]})
+    assert module.preflight_lookup(W, ["src/a.py"], FakeRunner(answers)) == (0, (
+        "preflight-lookup: /work/tree\n== src/a.py\n  symbol alpha function :4\n"
+        "    (no callers)\n    (no impact)\n== tests\n  (no tests found by codegraph affected)\n"
+    ))
+
+
+def test_truncated_callers(module):
+    answers = responses()
+    answers[CALL_ALPHA] = ok({"symbol": "alpha", "callers": [
+        {"name": "first", "filePath": "src/use.py", "startLine": 8},
+    ], "total": 21, "limit": 20, "truncated": True})
+    assert module.preflight_lookup(W, ["src/a.py"], FakeRunner(answers)) == (0, (
+        "preflight-lookup: /work/tree\n== src/a.py\n  symbol alpha function :4\n"
+        "    caller first src/use.py:8\n    (callers truncated at 20)\n"
+        "    (no impact)\n== tests\n  (no tests found by codegraph affected)\n"
+    ))
+
+
+def test_affected_lists_tests_for_two_files(module):
+    answers = responses()
+    del answers[AFFECT_A]
+    answers[NODE_B] = (0, "**src/b.py** — 0 symbols\n\n**Symbols**\n", "")
+    answers[AFFECT_AB] = ok({"changedFiles": ["src/a.py", "src/b.py"], "affectedTests": [
+        "tests/test_b.py", "tests/test_a.py",
+    ], "totalDependentsTraversed": 2})
+    runner = FakeRunner(answers)
+    assert module.preflight_lookup(W, ["src/a.py", "src/b.py"], runner) == (0, (
+        "preflight-lookup: /work/tree\n== src/a.py\n  symbol alpha function :4\n"
+        "    (no callers)\n    (no impact)\n== src/b.py\n  (no symbols)\n"
+        "== tests\n  test tests/test_b.py\n  test tests/test_a.py\n"
+    ))
+    assert runner.calls == [
+        ["codegraph", "status", "--json", "/work/tree"],
+        ["codegraph", "node", "-p", "/work/tree", "--file", "src/a.py", "--symbols-only"],
+        ["codegraph", "callers", "-p", "/work/tree", "-j", "-f", "src/a.py", "alpha"],
+        ["codegraph", "impact", "-p", "/work/tree", "-j", "-f", "src/a.py", "alpha"],
+        ["codegraph", "node", "-p", "/work/tree", "--file", "src/b.py", "--symbols-only"],
+        ["codegraph", "affected", "-p", "/work/tree", "-j", "src/a.py", "src/b.py"],
+    ]
+
+
+def test_unindexed_file_skips_symbol_queries(module):
+    answers = responses()
+    answers[NODE_A] = (0, 'No indexed file matches "src/a.py". Codegraph indexes source files; configs/docs it doesn\'t parse won\'t appear — Read those directly.\n', "")
+    runner = FakeRunner(answers)
+    assert module.preflight_lookup(W, ["src/a.py"], runner) == (0, (
+        "preflight-lookup: /work/tree\n== src/a.py\n  (not in the index)\n"
+        "== tests\n  (no tests found by codegraph affected)\n"
+    ))
+    assert runner.calls == [
+        ["codegraph", "status", "--json", "/work/tree"],
+        ["codegraph", "node", "-p", "/work/tree", "--file", "src/a.py", "--symbols-only"],
+        ["codegraph", "affected", "-p", "/work/tree", "-j", "src/a.py"],
+    ]
+
+
+def test_empty_files_never_calls_runner(module):
+    runner = FakeRunner({})
+    assert module.preflight_lookup(W, [], runner) == (2, "preflight-lookup: no files given\n")
+    assert runner.calls == []
+
+
+@pytest.mark.parametrize(("status_result", "reason"), [
+    ((1, "", "status boom\nmore"), "codegraph status exited 1: status boom"),
+    ((0, "not json", ""), "codegraph status gave no JSON"),
+    (ok({**STATUS, "initialized": False}), "no index"),
+    (ok({**STATUS, "pendingChanges": {"added": 217, "modified": 74, "removed": 33}}),
+     "not fresh: 324 files pending (added 217, modified 74, removed 33)"),
+    (ok({**STATUS, "rebuildInProgress": True}), "a rebuild is running"),
+    (ok({**STATUS, "worktreeMismatch": "/other/tree"}), "index belongs to another tree: /other/tree"),
+    (ok({**STATUS, "index": {"state": "building"}}), "index state building"),
+    (ok({**STATUS, "initialized": False, "rebuildInProgress": True, "index": {"state": "building"}}), "no index"),
+])
+def test_unusable_status_returns_fallback_only(module, status_result, reason):
+    runner = FakeRunner({STATUS_ARGV: status_result})
+    assert module.preflight_lookup(W, ["src/a.py"], runner) == (3, (
+        f"preflight-lookup: index unusable at /work/tree: {reason}\n"
+        "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
+    ))
+    assert runner.calls == [["codegraph", "status", "--json", "/work/tree"]]
+
+
+@pytest.mark.parametrize(("argv", "result", "reason"), [
+    (NODE_A, (2, "", "node boom\nmore"), "codegraph node exited 2: node boom"),
+    (CALL_ALPHA, (1, "", "boom\nmore"), "codegraph callers exited 1: boom"),
+    (IMPACT_ALPHA, (4, "", ""), "codegraph impact exited 4: "),
+    (AFFECT_A, (5, "", "affected boom"), "codegraph affected exited 5: affected boom"),
+    (CALL_ALPHA, (0, "not json", ""), "codegraph callers gave no JSON"),
+    (IMPACT_ALPHA, (0, "not json", ""), "codegraph impact gave no JSON"),
+    (AFFECT_A, (0, "not json", ""), "codegraph affected gave no JSON"),
+])
+def test_later_failure_discards_partial_results(module, argv, result, reason):
+    answers = responses()
+    answers[argv] = result
+    rc, text = module.preflight_lookup(W, ["src/a.py"], FakeRunner(answers))
+    assert (rc, text) == (3, (
+        f"preflight-lookup: index unusable at /work/tree: {reason}\n"
+        "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
+    ))
+    assert "== " not in text
