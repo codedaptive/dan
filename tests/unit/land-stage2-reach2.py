@@ -104,7 +104,7 @@ def test_selector_without_files_keeps_every_zit():
     with patch.object(cl, "compile_steps", return_value=[]), \
             patch.object(cl, "repo_integration_steps", return_value=[]), \
             patch.object(cl, "zone_tests", side_effect=lambda team, tree, zone, cls, group, files: [
-                (f"tests {zone} ({zone}/tests)", "zit")]), \
+                (f"tests {zone} ({zone}/tests)", f"zit {zone}/tests")]), \
             patch.object(cl, "lane_rec", return_value={}), \
             patch.object(cl, "test_folders", side_effect=lambda team, tree, zone, group, files: [zone + "/tests"]), \
             patch.object(cl, "rit_roots", side_effect=lambda tree, roots, selector: roots):
