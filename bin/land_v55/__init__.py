@@ -24,7 +24,7 @@ bookmark zone/<zone>, as wo-cut records it; land-change keys
 the ZIT lock and squash out of the zone it finds from the change the same way, join passes the bookmark wo-cut
 recorded, and the zone moves after a publish use zone/<zone>.
 The findings command, which is not a seat command, also lists the findings sent back and not approved since
-(sent_back_open).
+(sent_back_open, over the records sent_back_records reads).
 
 Landing. land-change lands an approved squash on integration in the team's integration folder (SPEC v5.5 §8.1, G6) and
 lists what it changed for Nagatha's checks, with the G7 integration commands (g7_commands, R-39); when integration's
@@ -55,7 +55,8 @@ prefix (published_change): change_finding files a finding on it and sends the fi
 zone's next squash, change_reviewed records a review in REVIEWED_FILE, and change_layer_changes lists the layer
 violations the change added. The findings command's listing helpers (findings_key, filtered_findings, print_findings,
 finding_line) serve v5.4 and v5.5 alike: bind runs for every team, and findings_key resolves a published change only
-under [land] v55.
+under [land] v55. findings-count (cmd_findings_count, finding_counts) counts every finding and sent-back record by kind,
+Reason: and raiser, under either, and writes nothing.
 
 Bisect (§10.4). When the base's tip fails validation with tests no open finding holds and squashes published since
 the last pass went untested, bisect_blame searches them with validation runs logged to BISECT_FILE and names the zone
@@ -76,7 +77,7 @@ FILES = (
     "remove_joined",
     "cmd_squash", "cmd_squash_withdraw", "jj_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",
     "approved_commit", "save_approval", "cmd_show", "cmd_approve", "rerecord_approval", "cmd_send_back",
-    "sent_back_commit", "sent_back_open", "cmd_would_merge",
+    "sent_back_commit", "sent_back_records", "sent_back_open", "cmd_would_merge",
     # landing
     "integration_folder", "zone_squash", "try_exclusive", "comment_only_squash", "cmd_land_change",
     "land_under_zit_lock", "integration_onto_base", "check_landing_approval", "refuse_conflicted_landing", "landing_list", "landing_blast",
@@ -88,7 +89,7 @@ FILES = (
     "published_change", "record_fixes", "close_fixes", "drop_fixes", "ask_review", "change_finding", "change_reviewed",
     "change_layer_changes",
     # findings listing (v5.4 and v5.5)
-    "findings_key", "filtered_findings", "print_findings", "finding_line",
+    "findings_key", "filtered_findings", "print_findings", "finding_line", "finding_counts", "cmd_findings_count",
     # guarded positions (S-1)
     "v55_refs", "current_positions", "recorded_positions", "record_positions", "positions_hold",
     "cmd_accept_positions",
