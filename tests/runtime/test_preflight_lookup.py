@@ -177,6 +177,55 @@ def test_node_truncation_in_second_file_discards_first_block(module):
     )]
 
 
+def test_node_output_truncated_stops_immediately(module):
+    answers = responses()
+    answers[NODE_A] = (0, (
+        "**src/a.py** — 3 symbols\n\n**Symbols**\n"
+        "- `alpha` (function) (x) -> int — :4\n"
+        "- `beta` (variable) = object — :9\n"
+        "- `gamma` (function) () -> int — :12\n\n"
+        "... (output truncated)\n"
+    ), "")
+    symbol_answers(answers, "src/a.py", ["alpha", "beta", "gamma"])
+    runner = FakeRunner(answers)
+
+    assert indexed_lookup(module, ["src/a.py"], runner) == (3, (
+        "preflight-lookup: index unusable at /work/tree: incomplete: codegraph node cut the symbol list of src/a.py short (3 shown, output truncated)\n"
+        "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
+    ))
+    assert runner.calls == [list(CHECKPOINT_ARGV), list(STATUS_ARGV), list(NODE_A)]
+
+
+def test_node_symbol_marker_takes_precedence_over_output_truncated(module):
+    answers = responses()
+    answers[NODE_A] = (0, (
+        "**src/a.py** — 10 symbols\n\n**Symbols**\n"
+        "- `alpha` (function) (x) -> int — :4\n"
+        "- `beta` (variable) = object — :9\n"
+        "- `gamma` (function) () -> int — :12\n"
+        "- … +7 more\n\n"
+        "... (output truncated)\n"
+    ), "")
+    symbol_answers(answers, "src/a.py", ["alpha", "beta", "gamma"])
+    runner = FakeRunner(answers)
+
+    assert indexed_lookup(module, ["src/a.py"], runner) == (3, (
+        "preflight-lookup: index unusable at /work/tree: incomplete: codegraph node cut the symbol list of src/a.py short (3 shown, +7 more)\n"
+        "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
+    ))
+    assert runner.calls == [list(CHECKPOINT_ARGV), list(STATUS_ARGV), list(NODE_A)]
+
+
+def test_node_output_truncated_phrase_with_suffix_is_complete(module):
+    answers = responses()
+    answers[NODE_A] = (0, ONE_SYMBOL + "... (output truncated) x\n", "")
+
+    assert indexed_lookup(module, ["src/a.py"], FakeRunner(answers)) == (0, (
+        "preflight-lookup: /work/tree\n== src/a.py\n  symbol alpha function :4\n"
+        "    (no callers)\n    (no impact)\n== tests\n  (no tests found by codegraph affected)\n"
+    ))
+
+
 def test_node_dependents_header_more_is_not_truncation(module):
     answers = responses()
     answers[NODE_A] = (0, (

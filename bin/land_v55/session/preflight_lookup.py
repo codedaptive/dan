@@ -12,8 +12,11 @@ _Runner = Callable[[list[str]], tuple[int, str, str]]
 # One symbol line of `codegraph node --file F --symbols-only`: "- `alpha` (function) (x) -> int — :4".
 _SYMBOL = re.compile(r"^- `(?P<name>[^`]+)` \((?P<kind>[^)]+)\).* — :(?P<line>\d+)$")
 _NOT_INDEXED = "No indexed file matches"
-# codegraph 1.6.2-sm.15 lists at most 200 symbol rows, then this line when there are more; no CLI option widens the list.
+# codegraph 1.6.2-sm.15 lists at most 200 symbol rows, then this line when there are more (the output cap below can
+# cut it away); no CLI option widens the list.
 _MORE = re.compile(r"^- … \+(?P<more>\d+) more$")
+# The whole line truncateOutput appends when it cuts node's text at its 15000-character cap.
+_CUT = "... (output truncated)"
 
 
 class _Unusable(Exception):  # the index cannot answer in full; the message is the reason after "index unusable at W: "
@@ -78,10 +81,11 @@ def preflight_lookup(worktree: str, files: list[str], run: _Runner, indexed: boo
     or, with git printing "true", exiting other than 0/3 or giving no JSON; git giving any other answer: "git
     rev-parse exited N: <first stderr line>", or "git rev-parse gave no answer" for exit 0 printing neither;
     status: no index, a rebuild running, another tree's index, state not complete; a later command exiting
-    non-zero or giving no JSON; a codegraph answer cut short, being node's "- … +N more" line (any N) or impact's
-    "truncated": true: "incomplete: codegraph node cut the symbol list of F short (K shown, +N more)" or
-    "incomplete: codegraph impact cut the impact of S in F short (truncated: true)"): no partial result is shown;
-    the text is exactly two lines:
+    non-zero or giving no JSON; a codegraph answer cut short: node's "- … +N more" line (any N) gives "incomplete:
+    codegraph node cut the symbol list of F short (K shown, +N more)", else node's "... (output truncated)" line
+    gives "incomplete: codegraph node cut the symbol list of F short (K shown, output truncated)", and impact's
+    "truncated": true gives "incomplete: codegraph impact cut the impact of S in F short (truncated: true)"): no
+    partial result is shown; the text is exactly two lines:
 
         preflight-lookup: index unusable at W: REASON
         fallback: rg -nw <symbol> in W for each symbol the planned files define; no codegraph result is shown
@@ -169,10 +173,12 @@ def _file_block(worktree: str, path: str, run: _Runner) -> list[str]:
     out = _output(["codegraph", "node", "-p", worktree, "--file", path, "--symbols-only"], run)
     if out.startswith(_NOT_INDEXED):
         return [f"== {path}", "  (not in the index)"]
-    symbols = [m for m in map(_SYMBOL.match, out.splitlines()) if m]
-    if cut := next(filter(None, map(_MORE.match, out.splitlines())), None):
-        raise _Unusable(f"incomplete: codegraph node cut the symbol list of {path} short "
-                        f"({len(symbols)} shown, +{cut['more']} more)")
+    rows = out.splitlines()
+    symbols = [m for m in map(_SYMBOL.match, rows) if m]
+    more = next(filter(None, map(_MORE.match, rows)), None)
+    if more or _CUT in rows:
+        raise _Unusable(f"incomplete: codegraph node cut the symbol list of {path} short ({len(symbols)} shown, "
+                        + (f"+{more['more']} more)" if more else "output truncated)"))
     if not symbols:
         return [f"== {path}", "  (no symbols)"]
     lines = [f"== {path}"]
