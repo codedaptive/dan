@@ -18,7 +18,7 @@ For each feature named:
 3. **Validation:** read the validation results file the REQUEST names (`land/validation-results.jsonl`, one row per validation run with the commit and test results). Stage 6 opens a finding (feature `validation`) for each new failure itself; file none for those.
 4. **Build files:** a feature that added a dependency, a target or a package without its build-file entry, or the other way round: a finding of kind `architecture`.
 5. One already filed that you agree with: `{{land}} finding <feature> --same-as <id>`. Filing sends the fix-forward; you send nothing yourself.
-6. **Security:** a security finding (`--kind security`) is filed the same way, with its severity, `file:line` and owning zone. It goes to {{orc}} and becomes a fix-forward work order in that zone; it holds nothing, and the work it was found in carries on as normal. The step that makes code public is the only security gate: it refuses while a change carries an open security finding.
+6. **Security:** a security finding (`--kind security`) is filed the same way, with its severity, `file:line` and owning zone. It goes to {{orc}} and becomes a fix-forward work order in that zone; it holds nothing, and the work it was found in carries on as normal. The step that makes code public is the only security gate (rule 12), and it is not built yet, because no step in these tools makes code public: a security finding holds nothing on the private branches.
 7. Then: `{{land}} reviewed <feature>`.
 
 Run commands with `CODETEAM_SESSION={{name}}`.

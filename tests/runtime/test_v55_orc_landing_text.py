@@ -238,8 +238,9 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
         "the repo's gates) and Kong reviews the work order's own commits (Stage 3; a work order the tool makes "
         "itself skips review, by the tool's record). A security finding holds no landing, approval or promotion: "
         'it is recorded with its severity, file:line and owning zone, comes to you, and is fixed forward by a work '
-        'order in that zone. The step that makes code public is the only security gate: it refuses while a change '
-        "carries an open security finding. Other findings go back to the zone's coordinator and nothing "
+        'order in that zone. The step that makes code public is the only security gate (rule 12), and it is not '
+        'built yet, because no step in these tools makes code public: a security finding holds nothing on the '
+        "private branches. Other findings go back to the zone's coordinator and nothing "
         'lands; reviewed work orders are merged onto the landing branch (Stage 4). You do not sequence or hold '
         'landings unless you choose to (`land-next`, `land-hold`).\n'
         "- A zone that needs another zone's change asks you; you send it to the owning zone as a work order. When "
@@ -276,8 +277,9 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
         "landing tool makes itself skip review, identified by the tool's own record and commit trailer, not their "
         "name. A security finding, Kong's or Perkins's, holds nothing: the work order lands as normal, and the "
         'finding is recorded with its severity, file:line and owning zone, comes to you, and is fixed forward by a '
-        'work order in that zone. The step that makes code public is the only security gate: it refuses while a '
-        "change carries an open security finding. Other findings go back to the zone's coordinator, the tree is "
+        'work order in that zone. The step that makes code public is the only security gate (rule 12), and it is '
+        'not built yet, because no step in these tools makes code public: a security finding holds nothing on the '
+        "private branches. Other findings go back to the zone's coordinator, the tree is "
         'kept and nothing lands. Stage 4 merges '
         'reviewed work orders onto `landing` one at a time.\n'
         '4. After landing: overlapping landings are rechecked (Stage 5), and `codeteam-land /fixture/team.toml '
@@ -401,7 +403,8 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
               "trailer, not their name. A security finding, Kong's or Perkins's, holds nothing: the work order "
               'lands as normal, and the finding is recorded with its severity, file:line and owning zone, comes '
               'to you, and is fixed forward by a work order in that zone. The step that makes code public is the '
-              'only security gate: it refuses while a change carries an open security finding. Other findings go '
+              'only security gate (rule 12), and it is not built yet, because no step in these tools makes code '
+              'public: a security finding holds nothing on the private branches. Other findings go '
               "back to the zone's coordinator, the tree is kept and nothing "
               'lands. Stage 4 merges reviewed work orders onto `landing` one at a time.\n'
               '4. After landing: overlapping landings are rechecked (Stage 5), and `codeteam-land '
