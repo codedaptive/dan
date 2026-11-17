@@ -3485,7 +3485,7 @@ def conflicting_landings(team: Team, base: str, old: str, files: list[str],
 
 def intervening_landings(team: Team, base: str, old: str, builds: bool = False,
                          tips: Iterable[str] = ()) -> list[tuple[str, list[str]]]:
-    """Landings ancestral to landing but absent from the proven Stage 2 base can invalidate its checked zones.
+    """Landings ancestral to landing but absent from the proven Stage 2 base and the tips can invalidate checked zones.
     builds: leave out a comment-only landing, whose whole diff (merges included) changed no code a build sees (D412).
     A docs-only one stays, and overlapping() drops its documents, so code a merge brought still counts.
     tips: the work orders' tips; a landing already in one was in the tree Stage 2 tested, so it is no overlap (D563)."""

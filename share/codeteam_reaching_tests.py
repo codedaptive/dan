@@ -96,8 +96,8 @@ def _namers(root: Path, nodes: list[str]) -> tuple[defaultdict, set[str]]:
 
 
 def _selected(tests: list[str], changed: list[str], namers: defaultdict, runs_always: set[str]) -> list[str]:
-    """The scripts in `tests` that name a changed file, directly or through files that name it in turn, and those that
-    always run."""
+    """The scripts in `tests` that are changed or name a changed file, directly or through files that name it in turn,
+    and those that always run."""
     reaching, todo = set(changed), list(changed)
     while todo:
         for namer in namers[todo.pop()] - reaching:
