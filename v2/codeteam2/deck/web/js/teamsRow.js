@@ -2,7 +2,8 @@
 import { fmt } from "./fmt.js";
 import { h } from "./h.js";
 
-// More running first, then more waiting, then the name in code point order, as Python's sort of str.
+// More running first, then more waiting, then the name in UTF-16 code unit order, which is Python's order for
+// the ASCII team names (busiest_teams.py).
 function busiest(a, b) {
   return b.running - a.running || b.waiting - a.waiting || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 }

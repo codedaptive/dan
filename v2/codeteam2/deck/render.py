@@ -12,6 +12,8 @@ import datetime as dt
 import functools
 import math
 
+from .busiest_teams import busiest_teams
+
 SPARK = "▁▂▃▄▅▆▇█"
 # The partial cell of an eighth-block bar, one to seven eighths.
 EIGHTHS = "▏▎▍▌▋▊▉"
@@ -747,14 +749,12 @@ def _job_strip(running, queued, body, motion):
 
 def _teams_rows(runner, body):
     """The row under a live runner with per-team counts: dim "teams", then each team as "<name> <running> run
-    <waiting> wait", busiest first (more running, then more waiting, then the name). [] for any other runner or
-    an empty "teams"."""
+    <waiting> wait", in busiest_teams' order. [] for any other runner or an empty "teams"."""
     teams = _mapping(runner.get("teams"))
     if runner.get("state") != "live" or not teams:
         return []
-    counts = sorted(((name, _num(_mapping(c).get("running")) or 0, _num(_mapping(c).get("waiting")) or 0)
-                     for name, c in teams.items()), key=lambda t: (-t[1], -t[2], t[0]))
-    chips = [_c(name, "bold") + _c(f" {_g(run)} run {_g(wait)} wait", "dim") for name, run, wait in counts]
+    chips = [_c(name, "bold") + _c(f" {_g(run)} run {_g(wait)} wait", "dim")
+             for name, run, wait in busiest_teams(teams)]
     return [_listed([_c("teams", "dim")] + chips, body, "  ")]
 
 
