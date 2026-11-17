@@ -2556,7 +2556,8 @@ def default_check(lt):
 
 
 # ---------------------------------------------------------------- review
-# Stage 3 reviews work-order commits before landing; Nagatha writes tests in feature rounds after landing.
+# Stage 3 (the guard alone) reviews work-order commits before landing; Nagatha writes tests in feature rounds after
+# landing. Perkins is not a feature owner: he reviews landed work when his orchestrator asks (D561).
 
 FINDING_KINDS = ("spec", "architecture", "boundary", "layer", "security", "test", "comment", "other")
 
@@ -2569,7 +2570,8 @@ def ra(team):
 
 
 def owners(team):
-    """Feature test writers present on the team; the guard and Perkins review before landing."""
+    """Feature test writers present on the team; the guard reviews before landing. Perkins is not an owner: he reviews
+    landed work when his orchestrator asks (D561)."""
     names = {x.get("name") for x in team.m.get("assistants", [])}
     want = ra(team)["owners"] or ["Nagatha"]
     guard = team.c("kong", team.m.get("guard", "Kong"))
@@ -2717,15 +2719,10 @@ def tool_made_reason(rec: dict, messages: list[str]) -> str | None:
     return None
 
 
-def security_files(patterns: list[str], files: list[str]) -> list[str]:
-    return [file for file in files if any(fnmatch.fnmatch(file, pattern) for pattern in patterns)]
-
-
-def stage3_reviewers(team: Team, files: list[str]) -> list[str]:
-    reviewers = [team.c("kong", team.m.get("guard", "Kong"))]
-    if any(a.get("name") == "Perkins" for a in team.m.get("assistants", [])) and security_files(team.c("security_paths", []), files):
-        reviewers.append("Perkins")
-    return list(dict.fromkeys(reviewers))
+def stage3_reviewers(team: Team) -> list[str]:
+    """The guard alone. Perkins reviews landed work when his orchestrator asks, not in Stage 3 or the feature rounds
+    (rule 12, D561)."""
+    return [team.c("kong", team.m.get("guard", "Kong"))]
 
 
 def review_files(team: Team, commits: list[str]) -> list[str]:
@@ -2739,7 +2736,7 @@ def stage3_record(team: Team, rec: dict, members: list[dict] | None = None) -> d
     seen = previous.get("seen", {})
     commits = review_range(team, rec["tip"], [])
     made = tool_made_reason(rec, [out(team.repo, "show", "-s", "--format=%B", commit) for commit in commits])
-    want = [] if made else stage3_reviewers(team, review_files(team, commits))
+    want = [] if made else stage3_reviewers(team)
     want = list(dict.fromkeys([*want, *(name for name, result in previous.get("reviewers", {}).items() if result == "findings")]))
     ranges = reviewer_ranges(team, rec, previous, want, members)
     for reviewer in ranges:
@@ -2759,8 +2756,8 @@ def commit_times(team: Team, commits: list[str]) -> dict[str, int]:
 
 def fix_answered(team: Team, finding: dict, rec: dict, members: list[dict]) -> bool:
     """A work order of the landing set that names the finding with --fixes has its own commit made after the finding.
-    A --with partner's commit counts only where the finding's reviewer reviews the partner's files, so the reviewer
-    sees the fix (D365, Orc-Aimodel #4009: a test fix carried in data's work order, tests/ being data's wall)."""
+    A --with partner's commit counts only where the finding's reviewers are Stage 3 reviewers, who see the partner's
+    commits with the set (D365, Orc-Aimodel #4009: a test fix carried in data's work order, tests/ being data's wall)."""
     try:
         when = dt.datetime.fromisoformat(finding["time"]).timestamp()
     except (KeyError, TypeError, ValueError):
@@ -2774,7 +2771,7 @@ def fix_answered(team: Team, finding: dict, rec: dict, members: list[dict]) -> b
             continue
         if member["wo"] == rec["wo"]:
             return True
-        reviewers = set(stage3_reviewers(team, review_files(team, later)))
+        reviewers = set(stage3_reviewers(team))
         if {finding.get("by"), *finding.get("also", [])} <= reviewers:
             return True
     return False
@@ -2819,8 +2816,6 @@ def reviewer_ranges(team: Team, rec: dict, previous: dict, want: list[str],
         if had_findings and not new:
             new = commits_after_findings(team, rec, previous, reviewer, members)
         if not new:
-            continue
-        if reviewer == "Perkins" and not had_findings and reviewer not in stage3_reviewers(team, review_files(team, new)):
             continue
         ranges[reviewer] = new
     return ranges

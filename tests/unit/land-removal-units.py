@@ -111,8 +111,8 @@ def test_public_api_and_security_changes_queue_for_review() -> None:
                          "queued": "queued-time", "state": "waiting", "review": "pending"}
         assert rec["api"]["removed"] == ["fn open"]
         assert not {"blocking", "perkins", "review"} & rec.keys()
-        assert [call.args[1] for call in team.notify.call_args_list] == ["NOTE", "REQUEST", "REQUEST"]
-        assert [call.args[0] for call in team.notify.call_args_list] == ["Coord-B", "Kong", "Perkins"]
+        assert [call.args[1] for call in team.notify.call_args_list] == ["NOTE", "REQUEST"]
+        assert [call.args[0] for call in team.notify.call_args_list] == ["Coord-B", "Kong"]
 
 
 def test_feature_records_review_after() -> None:

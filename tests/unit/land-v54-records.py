@@ -23,7 +23,7 @@ def team_at(root):
     manifest = root / "sample.toml"
     manifest.write_text(f'repo = "{root / "repo"}"\nworktree_root = "{root / "team"}"\n'
                         '[[lanes]]\nname = "A"\npath = "A"\n[[assistants]]\nname = "Perkins"\n'
-                        '[land]\nsecurity_paths = ["A/auth*"]\nseed_index = false\n')
+                        '[land]\nseed_index = false\n')
     team = cl.Team(manifest); team.notify = Mock()
     return team
 
