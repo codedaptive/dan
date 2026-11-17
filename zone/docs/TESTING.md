@@ -39,7 +39,8 @@ process, through a fake launchctl and sleep; it runs no launchctl and no real sl
 and ceilings, the holds it obeys, `guarantee: "team"` in the first running write) and the heartbeat's `teams`, with job
 dicts and a stubbed spawn; `zone/tests/test_zone_tool_job_line.py` checks `job status`'s ` guarantee=` suffix. The share
 modules it uses have their own unit tests in `tests/unit/` (`test_codeteam_job_team.py`, `test_codeteam_team_slot.py`,
-`test_codeteam_team_counts.py`).
+`test_codeteam_team_counts.py`, `test_codeteam_startable.py`, `test_codeteam_class_pick.py`,
+`test_codeteam_pool_admits.py`).
 `zone/tests/test_buildq_launch.py` is a pytest unit test of both clients' exact kickstart command,
 the live-queue, other-queue and override branches, and the not-loaded and other-failure messages. Tests that start scratch
 runners set `CODETEAM_BUILDQ_LAUNCH` to `zone/tests/fake-launchctl`, which receives the kickstart arguments and starts

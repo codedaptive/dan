@@ -32,7 +32,7 @@ from ..scheduler import _record_state
 from ..store import RUNTIME
 from ..team import CT_HOME, Team, v1
 from . import model
-from .runner_teams import runner_teams
+from .live_fields import live_fields
 
 # How much of a log or transcript a first read takes from the end: transcripts grow to many MB, so the deck
 # limits initial reads to 64 KB, enough for its latest records.
@@ -1184,15 +1184,6 @@ def _runner(state, **fields):
             **{k: None for k in RUNNER_NUMBERS + RUNNER_HOLDS}, **fields}
 
 
-def _live_fields(data):
-    """What a live runner's file gives: its finite numbers, its bool holds (any other value None) and, when the
-    file has a "teams" object, its valid per-team job counts (runner_teams)."""
-    teams = runner_teams(data.get("teams"))
-    return {**{k: data[k] if _finite(data.get(k)) else None for k in RUNNER_NUMBERS},
-            **{k: data[k] if isinstance(data.get(k), bool) else None for k in RUNNER_HOLDS},
-            **({} if teams is None else {"teams": teams})}
-
-
 def read_runner(path, alive_pids, now):
     """The build queue runner as queue-runner.json shows it. state is "none" (no file), "?" (a file that cannot be
     read, is not a JSON object or has no numeric beat), "stale" (the beat is older than $CODETEAM_BUILDQ_STALE
@@ -1213,7 +1204,7 @@ def read_runner(path, alive_pids, now):
     gone = alive_pids is not None and pid is not None and pid not in alive_pids
     if age > _conf_num(os.environ.get("CODETEAM_BUILDQ_STALE"), RUNNER_STALE_S) or gone:
         return _runner("stale", pid=pid, beat_age_s=age)
-    return _runner("live", pid=pid, beat_age_s=age, **_live_fields(data))
+    return _runner("live", pid=pid, beat_age_s=age, **live_fields(data, RUNNER_NUMBERS, RUNNER_HOLDS, _finite))
 
 
 def _queue_jobs(queue_dir):

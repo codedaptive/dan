@@ -1,4 +1,4 @@
-// BUILDS' teams row (render._teams_rows): under a live runner, each team's running and waiting jobs, busiest first.
+// BUILDS' teams row (teams_chips.py): under a live runner, each team's running and waiting jobs, busiest first.
 import { fmt } from "./fmt.js";
 import { h } from "./h.js";
 

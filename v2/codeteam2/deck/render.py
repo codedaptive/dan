@@ -12,7 +12,10 @@ import datetime as dt
 import functools
 import math
 
-from .busiest_teams import busiest_teams
+from .build_shown import build_shown
+from .class_chips import class_chips
+from .job_strip import job_strip
+from .teams_chips import teams_chips
 
 SPARK = "▁▂▃▄▅▆▇█"
 # The partial cell of an eighth-block bar, one to seven eighths.
@@ -734,38 +737,6 @@ def _class_rows(classes):
     return rows
 
 
-def _build_shown(classes, running, queued, runner, warms):
-    """Whether BUILDS has anything to show: running or queued jobs, waits, a live runner or warms."""
-    active = any((_num(_mapping(c.get("waits")).get("n")) or 0) > 0 for c in classes)
-    return bool(running or queued or active or runner.get("state") == "live" or warms)
-
-
-def _job_strip(running, queued, body, motion):
-    """One cell per job, running green (swept with motion on) then queued faint, cut to body cells."""
-    sweep = "~sweep" if motion and running else None
-    strip = _tag(_c("█" * len(running), "green"), sweep) + _c("█" * len(queued), "faint")
-    return _clip(strip, body) if body < _len(strip) else strip
-
-
-def _teams_rows(runner, body):
-    """The row under a live runner with per-team counts: dim "teams", then each team as "<name> <running> run
-    <waiting> wait", in busiest_teams' order. [] for any other runner or an empty "teams"."""
-    teams = _mapping(runner.get("teams"))
-    if runner.get("state") != "live" or not teams:
-        return []
-    chips = [_c(name, "bold") + _c(f" {_g(run)} run {_g(wait)} wait", "dim")
-             for name, run, wait in busiest_teams(teams)]
-    return [_listed([_c("teams", "dim")] + chips, body, "  ")]
-
-
-def _class_chips(classes, body):
-    """Each class with its running count over its ceiling (∞ for none), as many as fit in body cells."""
-    chips = [_c(c.get("class") or "?", "teal bold")
-             + _c(f" {len(_dicts(c.get('running')))}/{'∞' if c.get('ceiling') == 0 else _g(c.get('ceiling'))}", "dim")
-             for c in classes]
-    return _listed(chips, body, "  ")
-
-
 def _build_rows(builds, body, motion=False):
     """BUILDS body rows laid out against body cells: the job strip, the counts, the runner, the teams row (a live
     runner with per-team counts only), the class chips, the running and queued jobs, the waits and the warms. []
@@ -775,14 +746,18 @@ def _build_rows(builds, body, motion=False):
     runner = _mapping(queue.get("runner"))
     classes, running, queued = _queue_jobs(queue)
     warms = _dicts(builds.get("warms"))
-    if not _build_shown(classes, running, queued, runner, warms):
+    waits = _class_rows(classes)
+    if not build_shown(running, queued, waits, runner, warms):
         return []
-    rows = [_job_strip(running, queued, body, motion),
+    strip = job_strip(len(running), len(queued), motion)
+    teams = teams_chips(runner)
+    rows = [_clip(strip, body) if body < _len(strip) else strip,
             _c(f"■ {len(running)} running", "green") + _c(f"   ■ {len(queued)} queued", "dim"),
-            _runner_part(runner, motion), *_teams_rows(runner, body), _class_chips(classes, body)]
+            _runner_part(runner, motion), *([_listed(teams, body, "  ")] if teams else []),
+            _listed(class_chips(classes, _g, _dicts), body, "  ")]
     rows += [_running_row(j, body) for j in sorted(running, key=lambda j: -(_num(j.get("running_s")) or 0))]
     rows += [_queued_row(j, body) for j in queued]
-    rows += _class_rows(classes)
+    rows += waits
     rows += [_c(f"warm {w.get('state') or '?'} {_dur(w.get('elapsed_s'))} {_tail(w.get('worktree'), PATH_CAP)}", "dim")
              for w in warms]
     return rows

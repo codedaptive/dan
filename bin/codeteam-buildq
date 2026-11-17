@@ -23,7 +23,6 @@ import os
 import re
 import sys
 import time
-from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -45,8 +44,9 @@ if sys.version_info < (3, 11):
 import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "share"))
+import codeteam_class_pick
 import codeteam_hang
-import codeteam_pool_admits
+import codeteam_startable
 import codeteam_team_counts
 import codeteam_team_slot
 
@@ -565,20 +565,6 @@ class Runner:
                 last[j.get("team")] = max(last.get(j.get("team"), 0), j["started"])
         return round_robin([j for j in jobs if j.get("class") == cls and j.get("state") == "queued"], last)
 
-    @staticmethod
-    def startable(jobs: list[dict], guard: Guard) -> Callable[[dict], bool]:
-        """Whether a queued job may start in this decision, for the team guarantee and the class heads alike: the swap
-        guard does not hold its class, it has a cost (a job submitted since this decision priced the queue waits for
-        the next one), its worktree is not still being warmed, and no running job holds its worktree and port."""
-        # One build at a time per worktree and port (2026-11-04: GeniusLocusKit submitted 16 Swift groups at once,
-        # they started together in one worktree, and xcodebuild failed on its locked build database). A queued job
-        # waits while a job for the same worktree and port runs; jobs in other worktrees or the other port go ahead.
-        busy = {(j.get("worktree"), job_port(j)) for j in jobs
-                if j.get("state") == "running" and job_port(j)}
-        return lambda j: (guard.hold(j["class"]) is None and j.get("cost") is not None
-                          and not warm_held(j.get("warm_lock"))
-                          and (not job_port(j) or (j.get("worktree"), job_port(j)) not in busy))
-
     def head(self, cls: str, jobs: list[dict], startable: Callable[[dict], bool]) -> dict | None:
         """The class's next job: the first in its start order that is startable."""
         return next(filter(startable, self.class_order(cls, jobs)), None)
@@ -586,24 +572,16 @@ class Runner:
     def next_job(self, cfg: Config, guard: Guard) -> tuple[dict, str | None] | None:
         """The job to start next and the guarantee it starts under. The team guarantee comes first, ahead of the
         shared pool (Bob 2026-11-17, D555): a team with a startable job waiting and nothing running starts its job
-        ("team"), over the budget, the ceilings and the reservation if need be. Otherwise the class loop picks (None)."""
+        ("team"), over the budget, the ceilings and the reservation if need be. Otherwise the shared pool picks among
+        the class heads (None). Both obey the same holds (share/codeteam_startable.py)."""
         jobs = list(self.jobs.values())
-        startable = self.startable(jobs, guard)
-        if (job := codeteam_team_slot.team_slot(jobs, CLASSES, startable)) is not None:
-            return job, "team"
-        job = self.class_pick(cfg, jobs, startable)
-        return None if job is None else (job, None)
-
-    def class_pick(self, cfg: Config, jobs: list[dict], startable: Callable[[dict], bool]) -> dict | None:
-        """The shared pool's next job: each class's head in CLASSES order starts while the class is under its
-        guaranteed share, or while it fits the budget (after the room reserved for classes under their share) and its
-        ceiling."""
         running = [j for j in jobs if j.get("state") == "running"]
-        used = sum(j.get("cost") or 0 for j in running)
-        count = Counter(j.get("class") for j in running)
-        heads = {cls: self.head(cls, jobs, startable) for cls in CLASSES}
-        return next((heads[cls] for cls in CLASSES if heads[cls] is not None
-                     and codeteam_pool_admits.pool_admits(cls, heads, count, used, cfg)), None)
+        busy = {(j.get("worktree"), job_port(j)) for j in running if job_port(j)}
+        ok = lambda j: codeteam_startable.startable(j, busy, guard.hold, warm_held, job_port)  # noqa: E731
+        if (job := codeteam_team_slot.team_slot(jobs, CLASSES, ok)) is not None:
+            return job, "team"
+        job = codeteam_class_pick.class_pick({cls: self.head(cls, jobs, ok) for cls in CLASSES}, running, cfg)
+        return None if job is None else (job, None)
 
     def start_jobs(self, cfg: Config, guard: Guard) -> None:
         while (picked := self.next_job(cfg, guard)) is not None:
