@@ -94,6 +94,10 @@ def test_after_promote_buildq_requests_restart():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         team = team_at(root)
+        # D558: what the build queue runs is read from its program's imports in the promoted tree.
+        (team.repo / "bin" / "codeteam-buildq").write_text("import codeteam_hang\n")
+        (team.repo / "share").mkdir()
+        (team.repo / "share" / "codeteam_hang.py").touch()
         with patch.dict(os.environ, {"CODETEAM_QUEUE_DIR": str(root / "queue")}), \
                 patch.object(cl, "HERE", team.repo / "bin"), \
                 patch.object(cl, "out", return_value="share/codeteam_hang.py\n"), \
