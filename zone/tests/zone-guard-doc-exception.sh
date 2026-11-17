@@ -21,7 +21,7 @@ mkdir -p "$T/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit" \
 export GIT_CEILING_DIRECTORIES="$T"
 export CODETEAM_BIN=/usr/bin/true
 export CODETEAM_HOME="$T/home"
-# The fixed phrase (REQUEST #947, cli pins the same text in tests/zone-guard.sh). Backticks escaped.
+# The fixed phrase (REQUEST #947, cli pins the same text in tests/runtime/tests/zone-guard.sh). Backticks escaped.
 PHRASE=", plus your zone's own SPEC and INTERFACE in \`docs/reference\` or \`docs/internal/reference\` and their \`docs/_public\` copies"
 # The subagent notice for the AKit lane in the team folder $1 (the product is the folder's name after team-).
 notice() {
