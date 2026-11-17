@@ -59,6 +59,30 @@ def test_missing_executable_returns_127(module, argv, expected):
     assert module.codegraph_run(argv) == (127, "", expected)
 
 
+def test_missing_absolute_executable_returns_127_without_path_suffix(module):
+    module.host.subprocess.run.side_effect = FileNotFoundError()
+
+    assert module.codegraph_run(["/tool/bin/codeteam-seed-index"]) == (
+        127, "", "/tool/bin/codeteam-seed-index not found"
+    )
+
+
+def test_missing_relative_executable_with_slash_returns_127_without_path_suffix(module):
+    module.host.subprocess.run.side_effect = FileNotFoundError()
+
+    assert module.codegraph_run(["bin/x"]) == (127, "", "bin/x not found")
+
+
+@pytest.mark.parametrize(("executable", "expected"), [
+    ("/tool/bin/codeteam-seed-index", "/tool/bin/codeteam-seed-index is not executable"),
+    ("codegraph", "codegraph is not executable"),
+])
+def test_non_executable_returns_126(module, executable, expected):
+    module.host.subprocess.run.side_effect = PermissionError()
+
+    assert module.codegraph_run([executable]) == (126, "", expected)
+
+
 def test_timeout_returns_124(module):
     module.host.subprocess.run.side_effect = subprocess.TimeoutExpired("codegraph", 600)
 
