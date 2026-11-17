@@ -80,6 +80,61 @@ def test_landing_record_carries_base_and_landed_at():
         assert landed["landed_base"] == "base"
         assert landed["landed_at"] == "landed-time"
 
+def started_rounds():
+    return [
+        ({"feature": "alpha-security"}, {"n": 1, "reviewed": {}}, [
+            {"wo": "a", "zone": "A", "hash": "ha", "time": "t", "review": "before"}]),
+        ({"feature": "beta-ordinary"}, {"n": 1, "reviewed": {}}, [
+            {"wo": "b", "zone": "A", "hash": "hb", "time": "t", "review": "before"}]),
+        ({"feature": "gamma-security"}, {"n": 1, "reviewed": {}}, [
+            {"wo": "c", "zone": "A", "hash": "hc", "time": "t", "review": "before"}]),
+    ]
+
+
+def test_notify_owners_sends_perkins_only_matching_features():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp)); team.cfg["security_paths"] = ["auth/*"]
+        def out(repo, *args):
+            assert repo == team.repo
+            assert args[:2] == ("diff", "--name-only")
+            assert args[2] == args[3] + "^1"
+            return {"ha": "auth/login.py\n", "hb": "docs/readme.md\n", "hc": "auth/keys.py\n"}[args[3]]
+        with patch.object(cl, "out", side_effect=out):
+            cl.notify_owners(team, started_rounds())
+        calls = [c.args for c in team.notify.call_args_list]
+        assert sorted((to, kind) for to, kind, _ in calls) == [("Nagatha", "REQUEST"), ("Perkins", "REQUEST")]
+        owner = next(text for to, _, text in calls if to == "Nagatha")
+        perkins = next(text for to, _, text in calls if to == "Perkins")
+        assert all(name in owner for name in ("alpha-security", "beta-ordinary", "gamma-security"))
+        assert "alpha-security" in perkins and "gamma-security" in perkins
+        assert "beta-ordinary" not in perkins
+
+
+def test_notify_owners_does_not_notify_perkins_for_nonmatching_files():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp)); team.cfg["security_paths"] = ["auth/*"]
+        with patch.object(cl, "out", return_value="docs/readme.md\n"):
+            cl.notify_owners(team, started_rounds())
+        assert [c.args[:2] for c in team.notify.call_args_list] == [("Nagatha", "REQUEST")]
+
+
+def test_notify_owners_does_not_notify_perkins_without_security_paths():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        with patch.object(cl, "out", return_value="auth/login.py\n"):
+            cl.notify_owners(team, started_rounds())
+        assert [c.args[:2] for c in team.notify.call_args_list] == [("Nagatha", "REQUEST")]
+
+
+def test_notify_owners_does_not_notify_absent_perkins():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp)); team.cfg["security_paths"] = ["auth/*"]
+        team.m["assistants"] = [{"name": "Nagatha"}]
+        with patch.object(cl, "out", return_value="auth/login.py\n"):
+            cl.notify_owners(team, started_rounds())
+        assert [c.args[:2] for c in team.notify.call_args_list] == [("Nagatha", "REQUEST")]
+
+
 failed = 0
 for test in [v for k, v in list(globals().items()) if k.startswith("test_") and callable(v)]:
     try:

@@ -85,7 +85,7 @@ def test_a_claim_whose_commits_all_came_before_the_finding_is_refused():
 
 
 def test_a_partner_fix_the_findings_reviewer_does_not_review_is_refused():
-    # Perkins reviews only security paths: data's test files bring Kong alone, so Perkins never sees the fix.
+    # The patched reviewer set stands for whoever stage3_reviewers names for the partner's fix.
     assert refused([finding("f#2", T2, by="Perkins")], members=[PORT, DATA], reviewers=("Kong",))
 
 
