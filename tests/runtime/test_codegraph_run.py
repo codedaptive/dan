@@ -83,6 +83,14 @@ def test_non_executable_returns_126(module, executable, expected):
     assert module.codegraph_run([executable]) == (126, "", expected)
 
 
+def test_other_start_error_returns_126_with_strerror(module):
+    module.host.subprocess.run.side_effect = OSError(8, "Exec format error")
+
+    assert module.codegraph_run(["/tool/bin/codeteam-seed-index", "/w"]) == (
+        126, "", "/tool/bin/codeteam-seed-index could not be run: Exec format error"
+    )
+
+
 def test_timeout_returns_124(module):
     module.host.subprocess.run.side_effect = subprocess.TimeoutExpired("codegraph", 600)
 
