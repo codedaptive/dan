@@ -38,8 +38,9 @@ def check_names(text: str) -> list[str | None]:
     A literal name is itself. A name that is exactly one `$(cmd "a" "b")` gives each literal argument. Inside a
     function, `$N` and `${N##*/}` give one name per line-start call of that function, with that call's Nth word
     (`##*/` keeps what follows its last `/`), and a `$VAR` the function assigns as `VAR=$(FUNC ...)` gives one name
-    per word FUNC echoes, when all FUNC prints is literal echoes (see _literal_echoes); else `$VAR` stays as
-    written. Anything else stays as written. A first argument that cannot be parsed is None."""
+    per word FUNC echoes, when all FUNC prints is literal echoes (see _literal_echoes). A name whose text still
+    depends on an expansion none of these resolves to literal text is None, as is a first argument that cannot be
+    parsed: the name is unknown, so it may be any case."""
     lines = text.splitlines()
     runner = _Text(lines, _functions(lines))
     names: list[str | None] = []
@@ -81,7 +82,7 @@ def _command(line: str, name: str) -> str | None:
 
 def _expand(word: _Word, function: str | None, runner: _Text) -> list[str | None]:
     if len(word) == 1 and word[0][0] == "cmd":
-        return [_render(arg) for arg in list(shell_words(word[0][1]))[1:] if _is_literal(arg)] or [word[0][2]]
+        return [_render(arg) for arg in list(shell_words(word[0][1]))[1:] if _is_literal(arg)] or [None]
     if function is None or not any(_positional(part) for part in word):
         return _products(word, None, function, runner)
     names: list[str | None] = []
@@ -90,34 +91,34 @@ def _expand(word: _Word, function: str | None, runner: _Text) -> list[str | None
     return names
 
 
-def _calls(function: str, runner: _Text) -> list[list[str]]:
-    """The words, as written, of each line-start call of `function`."""
+def _calls(function: str, runner: _Text) -> list[list[_Word]]:
+    """The words of each line-start call of `function`."""
     calls = []
     for line in runner.lines:
         rest = _command(line, function)
         if rest is not None:
-            calls.append([_render(arg) for arg in shell_words(rest)])
+            calls.append(list(shell_words(rest)))
     return calls
 
 
-def _products(word: _Word, args: list[str] | None, function: str | None, runner: _Text) -> list[str | None]:
+def _products(word: _Word, args: list[_Word] | None, function: str | None, runner: _Text) -> list[str | None]:
+    """Each name the parts' choices combine to; None, unknown, for a combination with an unresolved part."""
     choices = [_choices(part, args, function, runner) for part in word]
-    return ["".join(name) for name in itertools.product(*choices)]
+    return [None if None in name else "".join(name) for name in itertools.product(*choices)]
 
 
-def _choices(part: tuple[str, ...], args: list[str] | None, function: str | None, runner: _Text) -> list[str]:
+def _choices(part: tuple[str, ...], args: list[_Word] | None, function: str | None,
+             runner: _Text) -> list[str | None]:
+    """The texts one part can be; [None] when it is an expansion left unresolved."""
     if part[0] == "lit":
         return [part[1]]
     if part[0] == "cmd" or part[2] not in ("", "##*/"):
-        return [part[-1]]
-    if _positional(part):
-        if args is None:
-            return [part[3]]
-        value = args[int(part[1]) - 1] if int(part[1]) <= len(args) else ""
-        return [value.rsplit("/", 1)[-1] if part[2] else value]
-    if part[2]:
-        return [part[3]]
-    return _echoed(part[1], function, runner) or [part[3]]
+        return [None]
+    if not _positional(part):
+        return [None] if part[2] else _echoed(part[1], function, runner) or [None]
+    if args is None:
+        return [None]
+    return [_render(args[int(part[1]) - 1] if int(part[1]) <= len(args) else (), bool(part[2]))]
 
 
 def _echoed(var: str, function: str | None, runner: _Text) -> list[str]:
@@ -183,6 +184,14 @@ def _is_literal(word: _Word) -> bool:
     return all(part[0] == "lit" for part in word)
 
 
-def _render(word: _Word) -> str:
-    """The word with its quotes and escapes removed and each expansion as written."""
-    return "".join(part[1] if part[0] == "lit" else part[-1] for part in word)
+def _render(word: _Word, basename: bool = False) -> str | None:
+    """The word with its quotes and escapes removed, with `basename` only what follows its last `/`; None when that
+    text holds an expansion."""
+    tail = ""
+    for part in reversed(word):
+        if part[0] != "lit":
+            return None
+        if basename and "/" in part[1]:
+            return part[1].rsplit("/", 1)[-1] + tail
+        tail = part[1] + tail
+    return tail
