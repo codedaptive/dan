@@ -3,16 +3,16 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def change_layer_changes(team: Team, key: str) -> tuple[str, str, list[dict]]:
+def change_layer_changes(team: Team, key: str) -> tuple[list[str], str, str, list[dict]]:
     """layers --change: the layer violations at the published change's commit that its parent does not have, keyed
-    on (from, to, manifest file) so a moved line is not new. Returns (the commit, the label cmd_layers prints, the new
-    violations)."""
+    on (from, to, manifest file) so a moved line is not new. Returns (the [layers] order read at the commit, the
+    commit, the label cmd_layers prints, the new violations)."""
     row = host.published_change(team, key) or host.die(f"{key}: not a published change")
     commit = row["commit"]
-    _, found = host.layer_violations(team, commit)
+    order, found = host.layer_violations(team, commit)
     _, before = host.layer_violations(team, f"{commit}^")
     old = {_where(violation) for violation in before}
-    return (commit, f"{commit} (new since {commit[:10]}^, change {row['change_id']})",
+    return (order, commit, f"{commit} (new since {commit[:10]}^, change {row['change_id']})",
             [violation for violation in found if _where(violation) not in old])
 
 
