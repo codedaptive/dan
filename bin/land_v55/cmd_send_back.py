@@ -32,7 +32,9 @@ def cmd_send_back(team, a):
     and tell the zone's coordinator to fix them and squash again. No fix work order is opened: the zone owns the fix
     (S-10). Each finding is WHERE (path:line or path:line-line), SEVERITY (1, 2 or 3) and WHAT; all are checked before
     any jj call. The new round is the record's top level; an existing record's rounds are kept under "earlier", oldest
-    first (_earlier); anything at the record's path that is not a sent-back record is refused before any write."""
+    first (_earlier); anything at the record's path that is not a sent-back record is refused before any write.
+    A security finding is not sent back: under rule 12 it is filed after publish with finding --kind security and
+    holds nothing."""
     host.require_v55("send-back", team)
     _check_findings(a)
     cfg = host.jj_config(team)
