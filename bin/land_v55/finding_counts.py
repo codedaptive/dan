@@ -8,7 +8,7 @@ NONE = "(none)"
 
 def finding_counts(findings: list[dict], sent_back: list[dict]) -> dict:
     """{"total", "findings", "sent_back", "kind", "reason", "by"} over the land/findings rows and the findings inside
-    the sent-back records; each count dict is ordered by count, highest first, then by name.
+    the sent-back rounds; each count dict is ordered by count, highest first, then by name.
 
     A row counts under its kind and its by (not its also). A sent-back finding has no kind, and its raiser is Kong:
     send-back is his command (SPEC v5.5 §7.3)."""

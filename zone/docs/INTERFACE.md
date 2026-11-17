@@ -855,7 +855,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `land/findings/*.json` (any state) and every finding of every round in the well-formed
   `land/sent-back/<change_id>.json` records (approved since or not). `send-back` keeps every round in that file: the
   top-level fields are the latest round, and an optional `earlier` list holds the prior rounds oldest first, each
-  `{commit_id, zone, findings, time, previous_approval}`; a file without `earlier` is one round. It refuses (exit 1,
+  `{commit_id, zone, findings, time, previous_approval}`; a file without `earlier` is one round. It refuses (exit 5,
   naming the file, nothing written, approval kept) when the existing file is not a sent-back record. One file is read
   by `bin/land_v55/sent_back_record.py` (None when unreadable, not JSON or malformed, a malformed `earlier`
   included), its rounds by `sent_back_records.py`, which `sent_back_open` reads through: `findings` lists a round's
