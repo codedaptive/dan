@@ -12,6 +12,8 @@ _Runner = Callable[[list[str]], tuple[int, str, str]]
 # One symbol line of `codegraph node --file F --symbols-only`: "- `alpha` (function) (x) -> int — :4".
 _SYMBOL = re.compile(r"^- `(?P<name>[^`]+)` \((?P<kind>[^)]+)\).* — :(?P<line>\d+)$")
 _NOT_INDEXED = "No indexed file matches"
+# codegraph 1.6.2-sm.15 lists the first 200 symbol rows, then this line; no CLI option widens the list.
+_MORE = re.compile(r"^- … \+(?P<more>\d+) more$")
 
 
 class _Unusable(Exception):  # the index cannot answer; the message is the reason after "index unusable at W: "
@@ -76,7 +78,10 @@ def preflight_lookup(worktree: str, files: list[str], run: _Runner, indexed: boo
     or, with git printing "true", exiting other than 0/3 or giving no JSON; git giving any other answer: "git
     rev-parse exited N: <first stderr line>", or "git rev-parse gave no answer" for exit 0 printing neither;
     status: no index, a rebuild running, another tree's index, state not complete; a later command exiting
-    non-zero or giving no JSON): no partial result is shown; the text is exactly two lines:
+    non-zero or giving no JSON; a codegraph answer cut short, being node's "- … +N more" line (any N) or impact's
+    "truncated": true: "incomplete: codegraph node cut the symbol list of F short (K shown, +N more)" or
+    "incomplete: codegraph impact cut the impact of S in F short (truncated: true)"): no partial result is shown;
+    the text is exactly two lines:
 
         preflight-lookup: index unusable at W: REASON
         fallback: rg -nw <symbol> in W for each symbol the planned files define; no codegraph result is shown
@@ -165,6 +170,9 @@ def _file_block(worktree: str, path: str, run: _Runner) -> list[str]:
     if out.startswith(_NOT_INDEXED):
         return [f"== {path}", "  (not in the index)"]
     symbols = [m for m in map(_SYMBOL.match, out.splitlines()) if m]
+    if cut := next(filter(None, map(_MORE.match, out.splitlines())), None):
+        raise _Unusable(f"incomplete: codegraph node cut the symbol list of {path} short "
+                        f"({len(symbols)} shown, +{cut['more']} more)")
     if not symbols:
         return [f"== {path}", "  (no symbols)"]
     lines = [f"== {path}"]
@@ -185,6 +193,8 @@ def _callers(worktree: str, path: str, name: str, run: _Runner) -> list[str]:
 
 def _impact(worktree: str, path: str, name: str, run: _Runner) -> list[str]:
     found = _json(["codegraph", "impact", "-p", worktree, "-j", "-f", path, name], run)
+    if found.get("truncated"):
+        raise _Unusable(f"incomplete: codegraph impact cut the impact of {name} in {path} short (truncated: true)")
     # Affected entries carry no id, so the target itself is recognised by name, file and line.
     targets = {(t["name"], t["filePath"], t["startLine"]) for t in found.get("targets", [])}
     lines = [f"    impact {a['name']} {a['filePath']}:{a['startLine']}"

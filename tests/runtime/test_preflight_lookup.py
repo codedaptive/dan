@@ -89,6 +89,155 @@ def module(monkeypatch):
     return module
 
 
+def symbol_answers(answers, path, names):
+    for name in names:
+        answers[("codegraph", "callers", "-p", W, "-j", "-f", path, name)] = ok({
+            "symbol": name, "callers": [], "total": 0, "limit": 20, "truncated": False,
+        })
+        answers[("codegraph", "impact", "-p", W, "-j", "-f", path, name)] = ok({
+            "symbol": name, "targets": [], "affected": [],
+        })
+
+
+def test_node_truncation_at_200_stops_immediately(module):
+    names = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa"]
+    rows = "".join(f"- `{name}` (function) (x) -> int — :4\n" for name in names * 20)
+    answers = responses()
+    answers[NODE_A] = (0, "**src/a.py** — 205 symbols\n\n**Symbols**\n" + rows + "- … +5 more\n", "")
+    symbol_answers(answers, "src/a.py", names)
+    runner = FakeRunner(answers)
+
+    assert indexed_lookup(module, ["src/a.py"], runner) == (3, (
+        "preflight-lookup: index unusable at /work/tree: incomplete: codegraph node cut the symbol list of src/a.py short (200 shown, +5 more)\n"
+        "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
+    ))
+    assert runner.calls == [list(CHECKPOINT_ARGV), list(STATUS_ARGV), list(NODE_A)]
+
+
+def test_node_200_symbols_without_truncation_is_complete(module):
+    names = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa"]
+    rows = "".join(f"- `{name}` (function) (x) -> int — :4\n" for name in names * 20)
+    answers = responses()
+    answers[NODE_A] = (0, "**src/a.py** — 200 symbols\n\n**Symbols**\n" + rows, "")
+    symbol_answers(answers, "src/a.py", names)
+
+    rc, text = indexed_lookup(module, ["src/a.py"], FakeRunner(answers))
+    assert rc == 0
+    assert [line for line in text.splitlines() if line.startswith("  symbol ")] == [
+        "  symbol alpha function :4",
+        "  symbol beta function :4",
+        "  symbol gamma function :4",
+        "  symbol delta function :4",
+        "  symbol epsilon function :4",
+        "  symbol zeta function :4",
+        "  symbol eta function :4",
+        "  symbol theta function :4",
+        "  symbol iota function :4",
+        "  symbol kappa function :4",
+    ] * 20
+
+
+@pytest.mark.parametrize(("remaining", "expected"), [
+    (0, "preflight-lookup: index unusable at /work/tree: incomplete: codegraph node cut the symbol list of src/a.py short (2 shown, +0 more)\n"),
+    (1, "preflight-lookup: index unusable at /work/tree: incomplete: codegraph node cut the symbol list of src/a.py short (2 shown, +1 more)\n"),
+    (4800, "preflight-lookup: index unusable at /work/tree: incomplete: codegraph node cut the symbol list of src/a.py short (2 shown, +4800 more)\n"),
+])
+def test_node_truncation_after_two_symbols(module, remaining, expected):
+    answers = responses()
+    answers[NODE_A] = (0, TWO_SYMBOLS + f"- … +{remaining} more\n", "")
+    symbol_answers(answers, "src/a.py", ["alpha", "beta"])
+    runner = FakeRunner(answers)
+
+    assert indexed_lookup(module, ["src/a.py"], runner) == (3, expected + (
+        "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
+    ))
+    assert runner.calls == [list(CHECKPOINT_ARGV), list(STATUS_ARGV), list(NODE_A)]
+
+
+def test_node_truncation_in_second_file_discards_first_block(module):
+    answers = responses()
+    answers[NODE_B] = (0, (
+        "**src/b.py** — 3 symbols\n\n**Symbols**\n"
+        "- `gamma` (function) (x) -> int — :4\n"
+        "- `delta` (variable) = object — :9\n"
+        "- … +1 more\n"
+    ), "")
+    symbol_answers(answers, "src/b.py", ["gamma", "delta"])
+    answers[AFFECT_AB] = ok({"changedFiles": ["src/a.py", "src/b.py"], "affectedTests": []})
+    runner = FakeRunner(answers)
+
+    rc, text = indexed_lookup(module, ["src/a.py", "src/b.py"], runner)
+    assert (rc, text) == (3, (
+        "preflight-lookup: index unusable at /work/tree: incomplete: codegraph node cut the symbol list of src/b.py short (2 shown, +1 more)\n"
+        "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
+    ))
+    assert "== src/a.py" not in text
+    assert runner.calls == [list(argv) for argv in (
+        CHECKPOINT_ARGV, STATUS_ARGV, NODE_A, CALL_ALPHA, IMPACT_ALPHA, NODE_B,
+    )]
+
+
+def test_node_dependents_header_more_is_not_truncation(module):
+    answers = responses()
+    answers[NODE_A] = (0, (
+        "**src/a.py** — 2 symbols, used by 9 files: a, b, c, d, e, f, g, h, +1 more\n\n"
+        "**Symbols**\n- `alpha` (function) (x) -> int — :4\n"
+        "- `beta` (variable) = object — :9\n"
+    ), "")
+    symbol_answers(answers, "src/a.py", ["alpha", "beta"])
+
+    assert indexed_lookup(module, ["src/a.py"], FakeRunner(answers)) == (0, (
+        "preflight-lookup: /work/tree\n== src/a.py\n"
+        "  symbol alpha function :4\n    (no callers)\n    (no impact)\n"
+        "  symbol beta variable :9\n    (no callers)\n    (no impact)\n"
+        "== tests\n  (no tests found by codegraph affected)\n"
+    ))
+
+
+def test_impact_truncation_discards_partial_result(module):
+    answers = responses()
+    answers[IMPACT_ALPHA] = ok({
+        "symbol": "alpha", "targets": [], "affected": [], "truncated": True,
+    })
+    runner = FakeRunner(answers)
+
+    assert indexed_lookup(module, ["src/a.py"], runner) == (3, (
+        "preflight-lookup: index unusable at /work/tree: incomplete: codegraph impact cut the impact of alpha in src/a.py short (truncated: true)\n"
+        "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
+    ))
+    assert runner.calls == [list(argv) for argv in (
+        CHECKPOINT_ARGV, STATUS_ARGV, NODE_A, CALL_ALPHA, IMPACT_ALPHA,
+    )]
+
+
+def test_impact_explicitly_not_truncated_is_complete(module):
+    answers = responses()
+    answers[IMPACT_ALPHA] = ok({
+        "symbol": "alpha", "targets": [], "truncated": False,
+        "affected": [{"name": "consumer", "kind": "function", "filePath": "src/use.py", "startLine": 12}],
+    })
+
+    assert indexed_lookup(module, ["src/a.py"], FakeRunner(answers)) == (0, (
+        "preflight-lookup: /work/tree\n== src/a.py\n  symbol alpha function :4\n"
+        "    (no callers)\n    impact consumer src/use.py:12\n"
+        "== tests\n  (no tests found by codegraph affected)\n"
+    ))
+
+
+def test_impact_absent_truncated_key_is_complete(module):
+    answers = responses()
+    answers[IMPACT_ALPHA] = ok({
+        "symbol": "alpha", "targets": [],
+        "affected": [{"name": "consumer", "kind": "function", "filePath": "src/use.py", "startLine": 12}],
+    })
+
+    assert indexed_lookup(module, ["src/a.py"], FakeRunner(answers)) == (0, (
+        "preflight-lookup: /work/tree\n== src/a.py\n  symbol alpha function :4\n"
+        "    (no callers)\n    impact consumer src/use.py:12\n"
+        "== tests\n  (no tests found by codegraph affected)\n"
+    ))
+
+
 def test_callers_impact_and_ordered_commands(module):
     answers = responses()
     answers[NODE_A] = (0, TWO_SYMBOLS, "")
