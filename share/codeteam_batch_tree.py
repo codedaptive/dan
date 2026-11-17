@@ -1,7 +1,8 @@
 """The commit a queue-run batch is tested at (rule 13, Bob 2026-11-17; D554, creator #4628).
 
-Starting from landing's tip, each entry's member tips are merged in queue order, as Stage 4 merges them, without
-moving landing. An entry whose merge conflicts goes back (conflict) and the chain goes on from where it was before
+Starting from integration's tip, the branch every work order tree is cut from (so each entry is tested only with
+code already proven), each entry's member tips are merged in queue order, as Stage 4 merges them, without moving
+landing. An entry whose merge conflicts goes back (conflict) and the chain goes on from where it was before
 that entry, so the rest of the batch stands.
 """
 

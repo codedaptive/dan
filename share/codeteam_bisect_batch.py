@@ -3,7 +3,7 @@
 Rule 13: "Integration and validation runs cover a group ... A failure in a batch is sent back to the zone that owns
 the failing code; the rest of the batch stands." queue-run tests every ready entry together; a failing batch splits in
 two halves in queue order, the first half is tested (and lands) before the second, and an entry that fails alone is
-sent back.
+sent back. Each group is tested on integration's tip, so a half that landed first is not part of the second's test.
 """
 
 from collections.abc import Callable

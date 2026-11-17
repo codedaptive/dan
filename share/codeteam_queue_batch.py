@@ -1,8 +1,10 @@
 """Stage 2's integration step once for every ready entry that owes it, then Stage 4 (rule 13; D554, creator #4628).
-In the itest tree, under its lock: landing's tip with each entry's members merged in queue order (batch_tree), the
-compile steps, then, only when all pass, the integration steps for the batch's zones and files. A pass lands each entry
-(land_entry); a failure bisects (bisect_batch); an entry failing alone goes back. A failed checkout lands nothing and sends
-nothing back, one NOTE per episode (checkout_notice). `land`: codeteam-land's names, the team-bound parts.
+In the itest tree, under its lock: integration's tip with each entry's members merged in queue order (batch_tree), the
+compile steps, then, only when all pass, the integration steps for the batch's zones and files (integration's tip:
+every work order tree is cut from it, so no entry fails for landed code it did not write; Stage 5 tests landed work,
+D553). A pass lands each entry still ready (land_entry); a failure bisects (bisect_batch); an entry failing alone goes
+back. A failed checkout lands nothing and sends nothing back, one NOTE per episode (checkout_notice). `land`:
+codeteam-land's names, the team-bound parts.
 """
 
 import json
@@ -52,7 +54,7 @@ def _checkout_failed(team, land, kept: list[tuple[Path, dict]], run: dict) -> No
 
 
 def _tested(team, land, group: list[tuple[Path, dict]], run: dict) -> tuple[bool, list[tuple[Path, dict]]]:
-    """Build the group's commit on landing's tip and test it, keeping T, commit and results in run for what follows."""
+    """Build the group's commit on integration's tip and test it, keeping base, commit and results in run."""
     entries = dict(group)
     member = {wo: (entry["base"], team.wo(wo)) for _, entry in group for wo, _ in land.entry_members(entry)}
     conflicted = set()
@@ -61,14 +63,14 @@ def _tested(team, land, group: list[tuple[Path, dict]], run: dict) -> tuple[bool
         causes = batch_causes(group, path, files, conflicted, land.entry_members)
         conflicted.add(path)
         with land.Lock(team):
-            landed = land.conflicting_landings(team, entries[path]["base"], run["T"], files)
+            landed = land.conflicting_landings(team, entries[path]["base"], run["base"], files)
             recs = [member[w][1] for w, _ in land.entry_members(entries[path])]
             land.landing_conflict(team, path, recs, files, wo, list(dict.fromkeys(landed + causes)))
 
     with land.itest_lock(team.dir):
-        run["T"] = land.out(team.repo, "rev-parse", f"refs/heads/{team.landing}")
+        run["base"] = land.out(team.repo, "rev-parse", f"refs/heads/{team.integration}")
         commit, kept_paths = land.batch_tree(
-            run["T"], [(path, land.entry_members(entry)) for path, entry in group],
+            run["base"], [(path, land.entry_members(entry)) for path, entry in group],
             lambda cur, wo, tip: land.merge_landing_member(team, member[wo][0], cur, member[wo][1], tip), conflict)
         kept = [(path, entries[path]) for path in kept_paths]
         if not kept:
@@ -83,7 +85,7 @@ def _tested(team, land, group: list[tuple[Path, dict]], run: dict) -> tuple[bool
 
 
 def _landed(team, land, items: list[tuple[Path, dict]], run: dict) -> bool:
-    """Record the run on every member, then, unless landing moved, land each entry still ready (_still_ready)."""
+    """Record the run on every member, land each entry still ready (_still_ready); False if land_entry refuses one."""
     rows = _rows(land, run["results"])
     for _, entry in items:
         for wo, _ in land.entry_members(entry):
@@ -91,10 +93,8 @@ def _landed(team, land, items: list[tuple[Path, dict]], run: dict) -> bool:
             rec.setdefault("stage2", []).extend(rows)
             team.save_wo(rec)
     with land.Lock(team):
-        if land.out(team.repo, "rev-parse", f"refs/heads/{team.landing}") != run["T"]:
-            return False
         for path, _ in items:
-            if _still_ready(path) and land.land_entry(team, path):
+            if _still_ready(path) and land.land_entry(team, path) not in (0, land.CONFLICT):
                 return False
     return True
 
@@ -112,7 +112,7 @@ def _sent_back(team, land, item: tuple[Path, dict], run: dict) -> None:
             team.save_wo(rec)
     wos = [rec["wo"] for rec in recs]
     team.notify(land.zone_session(team, recs[0]["zone"]), "REQUEST",
-                land.integration_send_back(wos, team.landing, run["commit"], run["results"]))
+                land.integration_send_back(wos, team.integration, run["commit"], run["results"]))
     team.log({"time": land.now(), "wos": wos, "result": "integration failed"})
 
 
@@ -127,7 +127,7 @@ def _report_first(team, land, items: list[tuple[Path, dict]], run: dict) -> None
 
 def queue_batch(team, paths: list[Path], land) -> bool:
     """Run one batch of the ready queue files paths (queue order); False when a build-queue restart is pending, the
-    itest checkout failed (untested entries stay queued) or a land stopped (landing moved, land_entry refused)."""
+    itest checkout failed (untested entries stay queued) or land_entry refused an entry."""
     items = [(path, json.loads(path.read_text())) for path in paths]
     run = {}
 

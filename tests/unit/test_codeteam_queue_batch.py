@@ -72,12 +72,15 @@ def fixture(tmp_path):
     saves, landed, runs = [], [], []
     state = {"tip": "old", "checkout": None, "fail": None, "conflict": None, "moved": False,
              "compile_fail": False}
-    team = SimpleNamespace(dir=tmp_path, repo=tmp_path / "repo", landing="landing", manifest=tmp_path / "team.toml",
+    team = SimpleNamespace(dir=tmp_path, repo=tmp_path / "repo", landing="landing", integration="integration",
+                           manifest=tmp_path / "team.toml",
                            wo=lambda wo: records[wo], save_wo=lambda rec: saves.append(copy.deepcopy(rec)),
                            notify=Mock(), log=Mock())
 
     def out(repo, *args):
         assert repo == team.repo
+        if args == ("rev-parse", "refs/heads/integration"):
+            return "integ"
         assert args == ("rev-parse", "refs/heads/landing")
         if state["moved"] and state["checkout"] is not None:
             return "moved"
@@ -143,6 +146,7 @@ def fixture(tmp_path):
         out=Mock(side_effect=out), now=Mock(return_value="finished"),
         zone_session=lambda team_, zone: "Coord-" + zone,
         stage_admit=lambda *args, **kwargs: contextlib.nullcontext(), RestartPending=RestartPending,
+        CONFLICT=2, REFUSED=5,
         bisect_batch=fake_bisect, batch_tree=fake_batch_tree, integration_send_back=Mock(side_effect=send_back),
         entry_members=lambda e: [(w, t) for w, t in e["tips"]] if "tips" in e else [(e["wo"], e["tip"])])
     return SimpleNamespace(team=team, land=land, paths=paths, records=records, saves=saves,
@@ -153,7 +157,7 @@ def test_whole_batch_passes_and_saves_rows_before_landing_in_order(fixture):
     f = fixture
     assert queue_batch(f.team, f.paths, f.land) is True
     assert [name for name, _ in f.landed] == ["a", "b"]
-    assert f.runs == [("old+ta+ta2+tb", {"A", "B"}, {"src/a", "src/b", "shared"})]
+    assert f.runs == [("integ+ta+ta2+tb", {"A", "B"}, {"src/a", "src/b", "shared"})]
     saved_before_first_land = {row["wo"]: row for row in f.landed[0][1]}
     for wo in ("a", "a2", "b"):
         assert saved_before_first_land[wo]["stage2"] == [
@@ -175,7 +179,7 @@ def test_failing_singleton_is_sent_back_and_other_entry_lands(fixture):
     assert (recipient, kind) == ("Coord-B", "REQUEST")
     assert all(s in text for s in ("b", "tests A", "test_failure", "/logs/failure.log"))
     assert f.team.log.call_args.args[0]["result"] == "integration failed"
-    assert [commit for commit, _, _ in f.runs] == ["old+ta+ta2+tb", "old+ta+ta2", "old+ta+ta2+tb"]
+    assert [commit for commit, _, _ in f.runs] == ["integ+ta+ta2+tb", "integ+ta+ta2", "integ+tb"]
 
 
 def test_conflicting_entry_goes_back_and_other_entry_is_tested_and_landed(fixture):
@@ -183,7 +187,7 @@ def test_conflicting_entry_goes_back_and_other_entry_is_tested_and_landed(fixtur
     f.state["conflict"] = "a2"
     assert queue_batch(f.team, f.paths, f.land) is True
     assert [name for name, _ in f.landed] == ["b"]
-    assert f.runs == [("old+tb", {"B"}, {"shared", "src/b"})]
+    assert f.runs == [("integ+tb", {"B"}, {"shared", "src/b"})]
     f.land.landing_conflict.assert_called_once()
     args = f.land.landing_conflict.call_args.args
     assert args[0:2] == (f.team, f.paths[0])
@@ -191,12 +195,46 @@ def test_conflicting_entry_goes_back_and_other_entry_is_tested_and_landed(fixtur
     assert args[3:] == (["bad.py"], "a2", ["prior"])
 
 
-def test_moved_landing_stops_without_landing_any_entry(fixture):
+def test_moved_landing_still_lands_all_ready_entries(fixture):
     f = fixture
     f.state["moved"] = True
+    assert queue_batch(f.team, f.paths, f.land) is True
+    assert [name for name, _ in f.landed] == ["a", "b"]
+    assert not any(path.exists() for path in f.paths)
+
+
+def test_landing_conflict_does_not_stop_later_entry(fixture):
+    f = fixture
+    original = f.land.land_entry.side_effect
+    f.land.land_entry.side_effect = lambda team, path: 2 if path == f.paths[0] else original(team, path)
+    assert queue_batch(f.team, f.paths, f.land) is True
+    assert [name for name, _ in f.landed] == ["b"]
+    assert [call.args[1] for call in f.land.land_entry.call_args_list] == f.paths
+
+
+def test_landing_refusal_stops_before_later_entry(fixture):
+    f = fixture
+    f.land.land_entry.side_effect = lambda team, path: 5
     assert queue_batch(f.team, f.paths, f.land) is False
     assert f.landed == []
-    assert all(path.exists() for path in f.paths)
+    assert [call.args[1] for call in f.land.land_entry.call_args_list] == [f.paths[0]]
+
+
+def test_conflict_note_uses_integration_tip_and_earlier_batch_causes(fixture):
+    f = fixture
+    f.land.merge_landing_member = Mock(side_effect=lambda team, base, cur, rec, tip:
+                                       (None, ["shared"]) if rec["wo"] == "b" else (cur + "+" + tip, []))
+    assert queue_batch(f.team, f.paths, f.land) is True
+    f.land.conflicting_landings.assert_called_once_with(f.team, "base", "integ", ["shared"])
+    assert f.land.landing_conflict.call_args.args[5] == ["prior", "a", "a2"]
+
+
+def test_send_back_request_names_integration_tip(fixture):
+    f = fixture
+    f.state["fail"] = "tb"
+    assert queue_batch(f.team, f.paths, f.land) is True
+    assert f.land.integration_send_back.call_args.args[1] == "integration"
+    assert "integration" in f.team.notify.call_args.args[2]
 
 
 def test_first_whole_batch_slow_flag_is_reported_once(fixture):
@@ -207,7 +245,7 @@ def test_first_whole_batch_slow_flag_is_reported_once(fixture):
     args = f.land.report_slow_tests.call_args.args
     assert args[0] is f.team and args[1] == {"total_s": 901}
     assert args[3] == "Stage 2"
-    assert args[4] == {"wo": "a", "zone": "A", "stage": 2, "commit": "old+ta+ta2+tb"}
+    assert args[4] == {"wo": "a", "zone": "A", "stage": 2, "commit": "integ+ta+ta2+tb"}
     assert set(args[5]) == {"src/a", "src/b", "shared"}
 
 
@@ -255,7 +293,7 @@ def test_entry_held_while_its_group_ran_is_not_landed(fixture):
 
 
 def failing_checkout(f):
-    f.land.itest_checkout = Mock(side_effect=CheckoutFailed("old+ta+ta2+tb", "fatal: index.lock exists"))
+    f.land.itest_checkout = Mock(side_effect=CheckoutFailed("integ+ta+ta2+tb", "fatal: index.lock exists"))
 
 
 def test_failed_checkout_lands_and_sends_back_nothing_and_notes_once(fixture):

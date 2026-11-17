@@ -109,6 +109,40 @@ def test_failing_entry_is_sent_back_and_other_lands():
             assert team.notify.call_args.args[:2] == ("Coord-B", "REQUEST")
 
 
+def test_batch_tests_integration_tip_without_unrelated_landing_commit_and_lands():
+    with tempfile.TemporaryDirectory() as tmp:
+        with queued_team(Path(tmp)) as (team, _, _, _):
+            git(team.repo, "checkout", "-q", "integration")
+            (team.repo / "proven").write_text("proven\n")
+            git(team.repo, "add", "proven")
+            git(team.repo, "commit", "-qm", "proven integration")
+            integration_tip = git(team.repo, "rev-parse", "HEAD")
+            git(team.repo, "checkout", "-q", "landing")
+            (team.repo / "unrelated").write_text("unrelated\n")
+            git(team.repo, "add", "unrelated")
+            git(team.repo, "commit", "-qm", "unrelated landing")
+            landing_tip = git(team.repo, "rev-parse", "HEAD")
+            git(team.repo, "checkout", "-q", "main")
+            observed = []
+            original_steps = cl.recheck_steps.side_effect
+
+            def observe(team_, tree, zones, files):
+                observed.append(((tree / "proven").exists(), (tree / "unrelated").exists(),
+                                 subprocess.run(["git", "-C", str(tree), "merge-base", "--is-ancestor",
+                                                 integration_tip, "HEAD"], capture_output=True).returncode,
+                                 subprocess.run(["git", "-C", str(tree), "merge-base", "--is-ancestor",
+                                                 landing_tip, "HEAD"], capture_output=True).returncode))
+                return original_steps(team_, tree, zones, files)
+
+            cl.recheck_steps.side_effect = observe
+            assert cl.advance_queue(team) is True
+            assert observed == [(True, False, 0, 1)]
+            assert cl.entries(team) == []
+            assert git(team.repo, "show", "landing:unrelated") == "unrelated"
+            assert git(team.repo, "show", "landing:a") == "a"
+            assert git(team.repo, "show", "landing:b") == "b"
+
+
 if __name__ == "__main__":
     failures = 0
     for name, test in list(globals().items()):
