@@ -4,6 +4,7 @@ import importlib.machinery
 import importlib.util
 import io
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -16,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 loader = importlib.machinery.SourceFileLoader("cl_v55_orc", str(ROOT / "bin" / "codeteam-land"))
 spec = importlib.util.spec_from_loader(loader.name, loader)
 cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
+with patch.dict(os.environ, SSH_AUTH_SOCK="/tmp/test-agent.sock"), patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
     loader.exec_module(cl)
 
 
@@ -362,6 +363,7 @@ def test_orc_step_land_change(orc_unit, monkeypatch, capsys):
 
 
 def test_orc_step_verdict_pass(orc_unit, monkeypatch, capsys):
+    monkeypatch.setattr(cl, "reach", Mock(return_value=[]))
     team, cfg = orc_unit.team, orc_unit.cfg
     orc_unit.files["team/land/v55-landing.json"] = json.dumps({"change_id": "fullchange", "zone": "orc", "base": "baseold", "changed": []})
     monkeypatch.setattr(cl, "integration_folder", Mock(return_value=team.root / "jj-integration"))
