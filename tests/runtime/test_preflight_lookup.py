@@ -350,6 +350,28 @@ def test_unusable_checkpoint_outside_git(module, git_result):
     ]
 
 
+@pytest.mark.parametrize(("git_result", "reason"), [
+    ((127, "", "git not found on PATH\n"), "git rev-parse exited 127: git not found on PATH"),
+    ((124, "", "git timed out after 600 s\n"), "git rev-parse exited 124: git timed out after 600 s"),
+    ((128, "", "fatal: detected dubious ownership in repository at '/work/tree'\nmore\n"),
+     "git rev-parse exited 128: fatal: detected dubious ownership in repository at '/work/tree'"),
+    ((0, "maybe\n", ""), "git rev-parse gave no answer"),
+])
+def test_unusable_checkpoint_git_gives_no_answer(module, git_result, reason):
+    answers = responses()
+    answers[CHECKPOINT_ARGV] = (1, "", "✗ CodeGraph not initialized in /work/tree\n")
+    answers[GIT_ARGV] = git_result
+    runner = FakeRunner(answers)
+    assert module.preflight_lookup(W, ["src/a.py"], runner) == (3, (
+        f"preflight-lookup: index unusable at /work/tree: {reason}\n"
+        "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
+    ))
+    assert runner.calls == [
+        ["codegraph", "checkpoint", "--json", "/work/tree"],
+        ["git", "-C", "/work/tree", "rev-parse", "--is-inside-work-tree"],
+    ]
+
+
 @pytest.mark.parametrize(("checkpoint_result", "reason"), [
     ((1, "", "✗ CodeGraph not initialized in /work/tree\nmore\n"),
      "codegraph checkpoint exited 1: ✗ CodeGraph not initialized in /work/tree"),

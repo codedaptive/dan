@@ -18,7 +18,9 @@ class _Unusable(Exception):  # the index cannot answer; the message is the reaso
     pass
 
 
-class _OutsideGit(Exception):  # checkpoint gave no usable answer and W is not inside a git work tree
+# Checkpoint gave no usable answer and git says W is outside a work tree: `rev-parse --is-inside-work-tree` gave
+# "false", or exited non-zero with "not a git repository" in stderr. Any other git failure is _Unusable.
+class _OutsideGit(Exception):
     pass
 
 
@@ -53,11 +55,14 @@ def preflight_lookup(worktree: str, files: list[str], run: _Runner) -> tuple[int
     file by path is no import edge (team-codegraph's to fix).
 
     Exit 2: no files given; the text is "preflight-lookup: no files given" and no command runs.
-    Exit 3, W outside git (no usable checkpoint answer, git not "true"): a plain fact, one line,
+    Exit 3, W outside git (no usable checkpoint answer, and git printed "false", or exited non-zero with "not a git
+    repository" in stderr): a plain fact, one line,
     "preflight-lookup: no index: W is outside git (R-46); " then the fallback line below.
-    Exit 3, index unusable (checkpoint not fresh or files pending, or inside git exiting other than 0/3 or giving
-    no JSON; status: no index, a rebuild running, another tree's index, state not complete; a later command
-    exiting non-zero or giving no JSON): no partial result is shown; the text is exactly two lines:
+    Exit 3, index unusable (checkpoint not fresh or files pending, or, with git printing "true", exiting other than
+    0/3 or giving no JSON; git giving any other answer: "git rev-parse exited N: <first stderr line>", or "git
+    rev-parse gave no answer" for exit 0 printing neither; status: no index, a rebuild running, another tree's
+    index, state not complete; a later command exiting non-zero or giving no JSON): no partial result is shown;
+    the text is exactly two lines:
 
         preflight-lookup: index unusable at W: REASON
         fallback: rg -nw <symbol> in W for each symbol the planned files define; no codegraph result is shown
@@ -104,15 +109,24 @@ def _check_checkpoint(worktree: str, run: _Runner) -> None:
     except json.JSONDecodeError:
         checkpoint = None
     if checkpoint is None:
-        git_rc, git_out, _ = run(["git", "-C", worktree, "rev-parse", "--is-inside-work-tree"])
-        if git_rc != 0 or git_out.strip() != "true":
-            raise _OutsideGit
-        first = err.splitlines()[0] if err else ""
+        _check_git(worktree, run)
         raise _Unusable("codegraph checkpoint gave no JSON" if rc in (0, 3)
-                        else f"codegraph checkpoint exited {rc}: {first}")
+                        else f"codegraph checkpoint exited {rc}: {err.splitlines()[0] if err else ''}")
     pending = checkpoint.get("pending") or 0
     if pending > 0 or not checkpoint.get("fresh"):
         raise _Unusable(f"not fresh: {pending} files pending" if pending > 0 else "not fresh")
+
+
+def _check_git(worktree: str, run: _Runner) -> None:
+    # Returns only when git says W is inside a work tree. Real git outside one: exit 128, "fatal: not a git
+    # repository (or any of the parent directories): .git"; other 128s (dubious ownership) are no answer.
+    rc, out, err = run(["git", "-C", worktree, "rev-parse", "--is-inside-work-tree"])
+    if (rc == 0 and out.strip() == "false") or (rc != 0 and "not a git repository" in err):
+        raise _OutsideGit
+    if rc != 0:
+        raise _Unusable(f"git rev-parse exited {rc}: {err.splitlines()[0] if err else ''}")
+    if out.strip() != "true":
+        raise _Unusable("git rev-parse gave no answer")
 
 
 def _check_status(worktree: str, run: _Runner) -> None:
