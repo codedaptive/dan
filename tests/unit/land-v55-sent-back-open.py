@@ -219,5 +219,58 @@ def test_bad_record_alone_is_empty(team):
     assert open_without_shape_error(team) == []
 
 
+def round_record(team, previous_approval=None):
+    path = record(team)
+    path.write_text(json.dumps({
+        "change_id": "alpha", "commit_id": "c2", "zone": "app",
+        "time": "2026-11-14T10:00:00-06:00", "previous_approval": previous_approval,
+        "findings": [{"where": "b:2", "severity": 1, "what": "second"}],
+        "earlier": [{"commit_id": "c1", "zone": "cli", "time": "2026-11-14T09:00:00-06:00",
+                     "previous_approval": None,
+                     "findings": [{"where": "a:1", "severity": 2, "what": "first"}]}],
+    }))
+
+
+def test_unapproved_rounds_list_own_findings_in_order(team):
+    round_record(team)
+    assert cl.sent_back_open(team, None) == [
+        {"change_id": "alpha", "commit_id": "c1", "zone": "cli", "where": "a:1", "severity": 2, "what": "first", "time": "2026-11-14T09:00:00-06:00"},
+        {"change_id": "alpha", "commit_id": "c2", "zone": "app", "where": "b:2", "severity": 1, "what": "second", "time": "2026-11-14T10:00:00-06:00"},
+    ]
+    assert cl.sent_back_open(team, "cli") == [
+        {"change_id": "alpha", "commit_id": "c1", "zone": "cli", "where": "a:1", "severity": 2, "what": "first", "time": "2026-11-14T09:00:00-06:00"},
+    ]
+
+
+def test_later_round_previous_approval_closes_earlier_round(team):
+    round_record(team, previous_approval="approved-commit")
+    assert cl.sent_back_open(team, None) == [
+        {"change_id": "alpha", "commit_id": "c2", "zone": "app", "where": "b:2", "severity": 1, "what": "second", "time": "2026-11-14T10:00:00-06:00"},
+    ]
+    assert cl.sent_back_open(team, "cli") == []
+
+
+def test_intermediate_approval_closes_only_preceding_rounds(team):
+    round_record(team, previous_approval="approved-commit")
+    path = team.dir / "sent-back" / "alpha.json"
+    data = json.loads(path.read_text())
+    data["earlier"].append({"commit_id": "c2", "zone": "app", "time": "2026-11-14T10:00:00-06:00",
+                            "previous_approval": "approved-commit",
+                            "findings": [{"where": "b:2", "severity": 1, "what": "second"}]})
+    data.update({"commit_id": "c3", "time": "2026-11-14T11:00:00-06:00", "previous_approval": None,
+                 "findings": [{"where": "c:3", "severity": 3, "what": "third"}]})
+    path.write_text(json.dumps(data))
+    assert cl.sent_back_open(team, None) == [
+        {"change_id": "alpha", "commit_id": "c2", "zone": "app", "where": "b:2", "severity": 1, "what": "second", "time": "2026-11-14T10:00:00-06:00"},
+        {"change_id": "alpha", "commit_id": "c3", "zone": "app", "where": "c:3", "severity": 3, "what": "third", "time": "2026-11-14T11:00:00-06:00"},
+    ]
+
+
+def test_current_approval_closes_both_rounds(team):
+    round_record(team)
+    approval(team, approved="2026-11-14T11:00:00-06:00")
+    assert cl.sent_back_open(team, None) == []
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))

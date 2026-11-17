@@ -24,7 +24,7 @@ bookmark zone/<zone>, as wo-cut records it; land-change keys
 the ZIT lock and squash out of the zone it finds from the change the same way, join passes the bookmark wo-cut
 recorded, and the zone moves after a publish use zone/<zone>.
 The findings command, which is not a seat command, also lists the findings sent back and not approved since
-(sent_back_open, over the records sent_back_records reads).
+(sent_back_open, over the rounds sent_back_records reads from each record sent_back_record parses).
 
 Landing. land-change lands an approved squash on integration in the team's integration folder (SPEC v5.5 §8.1, G6) and
 lists what it changed for Nagatha's checks, with the G7 integration commands (g7_commands, R-39); when integration's
@@ -77,7 +77,7 @@ FILES = (
     "remove_joined",
     "cmd_squash", "cmd_squash_withdraw", "jj_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",
     "approved_commit", "save_approval", "cmd_show", "cmd_approve", "rerecord_approval", "cmd_send_back",
-    "sent_back_commit", "sent_back_records", "sent_back_open", "cmd_would_merge",
+    "sent_back_commit", "sent_back_record", "sent_back_records", "sent_back_open", "cmd_would_merge",
     # landing
     "integration_folder", "zone_squash", "try_exclusive", "comment_only_squash", "cmd_land_change",
     "land_under_zit_lock", "integration_onto_base", "check_landing_approval", "refuse_conflicted_landing", "landing_list", "landing_blast",
