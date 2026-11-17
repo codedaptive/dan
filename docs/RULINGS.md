@@ -540,6 +540,9 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
      and write it up in a report. The team's designer reviews it and takes it to Bob if it needs a rule change. One
      open follow-up per lane at a time.
   4. It is a flag, not a hold: the landing goes on as now.
+- **Follow-up owner (Bob's Q-slow-owner (b), via the creator, #4612, 2026-11-17; D548):** when the slowest tests'
+  zone holds no file the landing changed, the follow-up goes to the work order's own zone, whose change made the
+  landing wide.
 - **Also answered (creator, from Bob's definition, #4283):** Q-unit-recheck. No stage change. A unit test covers one
   function, so another change cannot break it. The test that broke (codeteam-jj `tests/unit/land-v55-record-race.py`)
   drives several functions on real files, so it is an integration test filed as a unit test.

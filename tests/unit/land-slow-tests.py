@@ -106,6 +106,42 @@ def test_step_owner():
         assert cl.step_owner(team, "rits forge (its lane's test)") == "forge"
 
 
+def test_followup_zone_is_the_slowest_steps_zone_when_it_holds_a_changed_file():
+    team = team_at(Path("/unused"))
+    assert cl.followup_zone(team, "tests forge (forge)", "cli", ["bin/x", "forge/y"]) == "forge"
+    assert cl.followup_zone(team, "tests cli (bin)", "cli", []) == "cli"
+
+
+def test_followup_zone_is_the_work_orders_own_when_the_slowest_zone_holds_no_changed_file():
+    # Bob, Q-slow-owner (b) (creator #4612, D548): moot's tooling work order reached 39 zones, and GeniusLocusKit got
+    # slow#17 for its own 242 s step, which the change never touched. The zone whose change made the landing wide
+    # gets the follow-up.
+    team = team_at(Path("/unused"))
+    assert cl.followup_zone(team, "tests forge (forge)", "cli", ["bin/x"]) == "cli"
+    assert cl.followup_zone(team, "rits forge (forge)", "cli", []) == "cli"
+
+
+def test_followup_zone_orc_holds_a_file_no_zone_owns():
+    team = team_at(Path("/unused"))
+    assert cl.followup_zone(team, "unit tests (tests/unit)", "cli", ["tests/unit/t.py"]) == "orc"
+    assert cl.followup_zone(team, "unit tests (tests/unit)", "cli", ["bin/x"]) == "cli"
+
+
+def test_followup_zone_without_the_work_orders_zone_is_the_slowest_steps_zone():
+    team = team_at(Path("/unused"))
+    assert cl.followup_zone(team, "tests forge (forge)", None, ["bin/x"]) == "forge"
+
+
+def test_a_followup_for_the_work_orders_own_zone_says_why_it_has_it():
+    team = team_at(Path("/unused"))
+    entry = {"id": "slow#3", "zone": "cli", "from": {"wo": "w1", "stage": 2, "commit": "abcdefghijk"},
+             "total_s": 960.0, "steps": [{"step": "tests forge (forge)", "run_s": 960.0, "queued_s": 0.0}]}
+    why = ("Its slowest tests are zone forge's, which holds no file this landing changed, so the follow-up is this "
+           "work order's zone's: find what in its change made the landing reach that far.")
+    assert why in cl.slow_followup_request(team, entry)
+    assert "holds no file" not in cl.slow_followup_request(team, entry | {"zone": "forge"})
+
+
 def test_rit_steps_count_their_run_and_not_their_queue():
     # Orc-Codeteam-jj #4501 (D521): a calling zone's RIT step ("rits <zone> (...)", D491) is a test step, so its run
     # counts toward R-26's limit and its build-queue wait does not.
@@ -169,7 +205,7 @@ def test_bookkeeping_survives_a_close_error():
 
 
 def stage2_records(stage_rows, old=True):
-    return [{"wo": wo, "tree": f"tree{n}", "stage2": stage_rows} | ({"slow_tests": {"old": True}} if old else {})
+    return [{"wo": wo, "zone": "cli", "tree": f"tree{n}", "stage2": stage_rows} | ({"slow_tests": {"old": True}} if old else {})
             for n, wo in ((1, "w1"), (2, "w2"))]
 
 

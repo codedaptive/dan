@@ -66,15 +66,15 @@ def request(wo="w1", stage=2, commit="abcdefghij", zone="cli", ident="slow#1"):
 def test_slow_followups_open_deduplicate_and_sequence():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp)); source = {"wo": "w1", "stage": 2, "commit": "abcdefghijk"}
-        entry, opened = cl.open_slow_followup(team, flag(), source, "NOW")
+        entry, opened = cl.open_slow_followup(team, flag(), source, "NOW", [])
         assert opened and entry == {"id": "slow#1", "zone": "cli", "opened": "NOW", "from": source,
                                     "total_s": 960.0, "steps": flag()["steps"], "state": "open",
                                     "closed": None, "closed_by": None}
-        again, opened = cl.open_slow_followup(team, flag(), source, "LATER")
+        again, opened = cl.open_slow_followup(team, flag(), source, "LATER", [])
         assert not opened and again == entry
         other = {"total_s": 960.0, "limit_s": 900, "steps": [
             {"step": "tests forge (forge)", "run_s": 960.0, "queued_s": 0.0}]}
-        second, opened = cl.open_slow_followup(team, other, source, "LATER")
+        second, opened = cl.open_slow_followup(team, other, source, "LATER", [])
         assert opened and second["id"] == "slow#2" and second["zone"] == "forge"
         assert json.loads((team.dir / "slow-tests.json").read_text()) == [entry, second]
 
@@ -88,23 +88,37 @@ def test_a_flag_on_the_slowest_step_a_landed_report_covers_opens_nothing_for_24_
                     "closed": "2026-11-15T01:07:00-06:00", "closed_by": "cli-slow-1-report"}
         (team.dir / "slow-tests.json").write_text(json.dumps([reported]))
         with patch.object(cl, "now", return_value="2026-11-15T02:00:00-06:00"):
-            cl.report_slow_tests(team, flag(), "w2", "Stage 5", source)
+            cl.report_slow_tests(team, flag(), "w2", "Stage 5", source, [])
         assert team.notify.call_args_list == [call("Orchestrator", "NOTE", note(
             "w2", "Stage 5", "same slowest step as slow#1, whose report landed in cli-slow-1-report: no new "
                              "follow-up within 24 h of it, recorded on slow#1"))]
         saved = json.loads((team.dir / "slow-tests.json").read_text())
         assert saved == [reported | {"seen_again": [{"when": "2026-11-15T02:00:00-06:00", "from": source,
                                                      "total_s": 960.0}]}]
-        entry, opened = cl.open_slow_followup(team, flag(), source, "2026-11-16T01:07:01-06:00")
+        entry, opened = cl.open_slow_followup(team, flag(), source, "2026-11-16T01:07:01-06:00", [])
         assert opened and entry["id"] == "slow#2", "a day after the report, the same step opens a new follow-up"
 
+
+def test_a_wide_landings_followup_opens_for_the_work_orders_own_zone():
+    # Bob, Q-slow-owner (b) (creator #4612, D548): the slowest tests' zone (forge) holds no changed file, so the
+    # follow-up is the work order's zone's (cli), and the same flag finds it open there.
+    with tempfile.TemporaryDirectory() as tmp:
+        team = team_at(Path(tmp)); source = {"wo": "w1", "zone": "cli", "stage": 2, "commit": "abcdefghijk"}
+        wide = {"total_s": 960.0, "limit_s": 900, "steps": [{"step": "tests forge (forge)", "run_s": 960.0,
+                                                             "queued_s": 0.0}]}
+        entry, opened = cl.open_slow_followup(team, wide, source, "NOW", ["bin/x"])
+        assert opened and entry["zone"] == "cli" and entry["from"] == source
+        again, opened = cl.open_slow_followup(team, wide, source, "LATER", ["bin/x"])
+        assert not opened and again == entry
+        own, opened = cl.open_slow_followup(team, wide, source, "LATER", ["forge/y"])
+        assert opened and own["id"] == "slow#2" and own["zone"] == "forge"
 
 def test_report_slow_tests_notifies_and_deduplicates():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp)); source = {"wo": "w1", "stage": 2, "commit": "abcdefghijk"}
         with patch.object(cl, "now", return_value="NOW"):
-            cl.report_slow_tests(team, flag(), "w1", "Stage 2", source)
-            cl.report_slow_tests(team, flag(), "w1", "Stage 2", source)
+            cl.report_slow_tests(team, flag(), "w1", "Stage 2", source, [])
+            cl.report_slow_tests(team, flag(), "w1", "Stage 2", source, [])
         assert team.notify.call_args_list == [
             call("Coord-cli", "REQUEST", request()),
             call("Orchestrator", "NOTE", note("w1", "Stage 2", "follow-up slow#1 opened for zone cli")),
@@ -116,7 +130,7 @@ def test_orc_followup_goes_to_orchestrator():
         team = team_at(Path(tmp)); f = {"total_s": 901.0, "limit_s": 900, "steps": [
             {"step": "unit tests (tests/unit)", "run_s": 901.0, "queued_s": 0.0}]}
         with patch.object(cl, "now", return_value="NOW"):
-            cl.report_slow_tests(team, f, "w1", "Stage 2", {"wo": "w1", "stage": 2, "commit": "abcdefghijk"})
+            cl.report_slow_tests(team, f, "w1", "Stage 2", {"wo": "w1", "stage": 2, "commit": "abcdefghijk"}, [])
         assert team.notify.call_args_list[0] == call("Orchestrator", "REQUEST",
             "SLOW TESTS FOLLOW-UP slow#1 | zone orc | ran in w1 at Stage 2, commit abcdefghij | "
             "tests ran 15.0 min of run time (R-26 limit 15) | slowest: unit tests (tests/unit) 15.0 min. "
@@ -126,7 +140,7 @@ def test_orc_followup_goes_to_orchestrator():
 
 
 def stage2_records(stage_rows, old=True):
-    return [{"wo": wo, "tree": f"tree{n}", "stage2": stage_rows} | ({"slow_tests": {"old": True}} if old else {})
+    return [{"wo": wo, "zone": "cli", "tree": f"tree{n}", "stage2": stage_rows} | ({"slow_tests": {"old": True}} if old else {})
             for n, wo in ((1, "w1"), (2, "w2"))]
 
 
@@ -166,7 +180,7 @@ def test_notices_name_only_the_three_slowest_steps():
             {"step": "tests forge (forge)", "run_s": 120.0, "queued_s": 0.0},
             {"step": "integration tests (tests/integration)", "run_s": 60.0, "queued_s": 0.0}]}
         with patch.object(cl, "now", return_value="NOW"):
-            cl.report_slow_tests(team, f, "w1", "Stage 2", {"wo": "w1", "stage": 2, "commit": "abcdefghijk"})
+            cl.report_slow_tests(team, f, "w1", "Stage 2", {"wo": "w1", "stage": 2, "commit": "abcdefghijk"}, [])
         assert team.notify.call_args_list == [
             call("Coord-cli", "REQUEST",
                  "SLOW TESTS FOLLOW-UP slow#1 | zone cli | ran in w1 at Stage 2, commit abcdefghij | "

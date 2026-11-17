@@ -26,19 +26,25 @@ def fixture(on):
     return team, records
 
 
-def drive(on, names):
+def drive(on, names, current=None):
+    """Stage 2 over the fixture's records: (batches, test_units calls, records, zone_tests' (zone, class) calls).
+    current answers current_units(team, tree, zone, files); by default every tree has its record when the switch is
+    on and none when it is off."""
     team, records = fixture(on)
-    batches = []
+    batches, classes = [], []
     def batch(team, rec, steps, group, **kwargs):
         batches.append((kwargs.get("kind", group), steps))
         return True
     def zone_tests(team, tree, zone, cls, **kwargs):
+        classes.append((zone, cls))
         return [("unit " + zone, "run " + zone)]
     with contextlib.ExitStack() as stack:
         for name, kwargs in {
             "entry_path": {"return_value": None}, "put_back_set_merge": {},
             "check_work_order": {"side_effect": lambda team, rec: ["a/x"] if rec["wo"] == "one" else ["b/x"]},
-            "no_build_kind": {"return_value": None}, "current_units": {"return_value": on},
+            "no_build_kind": {"return_value": None},
+            "current_units": {"side_effect": current or (lambda team, tree, zone, files=(): on)},
+            "unit_folders": {"return_value": ["a"]}, "lane_owns_join": {"return_value": "a"},
             "out": {"return_value": "0123456789abcdef"},
             "git": {"return_value": SimpleNamespace(returncode=0)}, "own_base": {"return_value": "base"},
             "changed_files": {"return_value": ["a/x", "b/x"]}, "reach": {"return_value": ["A", "B"]},
@@ -54,12 +60,12 @@ def drive(on, names):
         for rec, _ in members:
             rec.update(tip="0123456789abcdef", files=["a/x", "b/x"])
         cl.check_combined_members(team, members, "base")
-    return batches, units.call_count
+    return batches, units.call_count, records, classes
 
 
 class StageTwoTests(unittest.TestCase):
     def test_off_lone_regression(self):
-        batches, calls = drive(False, ["one"])
+        batches, calls, _, _ = drive(False, ["one"])
         self.assertEqual(batches, [("unit", [("unit A", "run A")]),
                                    ("compile", [("compile", "compile cmd")]),
                                    ("unit", [("repo unit", "unit cmd")]),
@@ -67,7 +73,7 @@ class StageTwoTests(unittest.TestCase):
         self.assertEqual(calls, 1)
 
     def test_off_set_regression(self):
-        batches, calls = drive(False, ["one", "two"])
+        batches, calls, _, _ = drive(False, ["one", "two"])
         self.assertEqual(batches, [("unit", [("unit A", "run A")]), ("unit", [("unit B", "run B")]),
                                    ("compile", [("compile", "compile cmd")]),
                                    ("unit", [("repo unit", "unit cmd")]),
@@ -75,16 +81,50 @@ class StageTwoTests(unittest.TestCase):
         self.assertEqual(calls, 2)
 
     def test_on_lone_stage2_has_no_units(self):
-        batches, calls = drive(True, ["one"])
+        batches, calls, _, _ = drive(True, ["one"])
         self.assertEqual(batches, [("compile", [("compile", "compile cmd")]),
                                    ("integration", [("integration", "integration cmd")])])
         self.assertEqual(calls, 0)
 
     def test_on_set_stage2_has_no_units(self):
-        batches, calls = drive(True, ["one", "two"])
+        batches, calls, records, _ = drive(True, ["one", "two"])
         self.assertEqual(batches, [("compile", [("compile", "compile cmd")]),
                                    ("integration", [("integration", "integration cmd")])])
         self.assertEqual(calls, 0)
+        self.assertNotIn("units_on_merge", records["one"])
+        self.assertNotIn("units_on_merge", records["two"])
+
+    def test_on_set_member_without_its_own_record_is_unit_tested_on_the_merged_tips(self):
+        # Bob, Q-set-units (a) (creator #4612, D547): moot's AriaMcpKit member imports VaultKit's new codec from
+        # another member, so it can never make a unit record at its own tip. Its units run once on the set's merged
+        # tips, with the commands its lead would have run, at the landing class; the member with a record is not run.
+        batches, calls, records, classes = drive(True, ["one", "two"],
+                                                 lambda team, tree, zone, files=(): zone == "B")
+        self.assertEqual(batches, [("unit", [("unit A", "CODETEAM_KINDS_BY_NAME=1 CODETEAM_OWNS=a run A")]),
+                                   ("compile", [("compile", "compile cmd")]),
+                                   ("integration", [("integration", "integration cmd")])])
+        self.assertEqual(classes, [("A", "land")])
+        self.assertEqual(calls, 0)
+        self.assertIs(records["one"]["units_on_merge"], True)
+        self.assertNotIn("units_on_merge", records["two"])
+
+    def test_on_merged_tips_with_their_record_run_no_units(self):
+        # A land run again on the same merged tips (after a later step failed) finds the merged run's record.
+        merged = lambda team, tree, zone, files=(): zone == "B" or list(files) == ["a/x", "b/x"]
+        batches, calls, records, classes = drive(True, ["one", "two"], merged)
+        self.assertEqual(batches, [("compile", [("compile", "compile cmd")]),
+                                   ("integration", [("integration", "integration cmd")])])
+        self.assertEqual(classes, [])
+        self.assertIs(records["one"]["units_on_merge"], True)
+
+    def test_on_a_member_with_its_record_now_drops_the_last_attempts_mark(self):
+        team, records = fixture(True)
+        records["one"]["units_on_merge"] = True
+        with patch.object(cl, "entry_path", return_value=None), patch.object(cl, "put_back_set_merge"), \
+                patch.object(cl, "check_work_order", side_effect=[["a/x"], ["b/x"]]), \
+                patch.object(cl, "no_build_kind", return_value=None), patch.object(cl, "current_units", return_value=True):
+            cl.checked_members(team, ["one", "two"])
+        self.assertNotIn("units_on_merge", records["one"])
 
     def test_on_lone_missing_record_refuses_with_evidence(self):
         team, records = fixture(True)
@@ -124,7 +164,7 @@ class StageTwoTests(unittest.TestCase):
         current.assert_not_called()
         units.assert_not_called()
 
-    def test_on_combined_set_never_checks_units(self):
+    def test_on_combined_set_whose_members_have_their_records_checks_no_units(self):
         team, records = fixture(True)
         for record in records.values():
             record["tip"] = "tip"
@@ -216,25 +256,34 @@ class LooseOwnedTests(unittest.TestCase):
     def test_the_refusal_names_the_root_run_when_it_is_the_evidence(self):
         team, _ = fixture(True)
         with patch.object(cl, "unit_folders", return_value=["."]), patch.object(cl, "zone_tests") as tests:
-            self.assertEqual(cl.unit_record_commands(team, Path("tree"), "A", ["a/x"]),
-                             ["CODETEAM_KINDS_BY_NAME=1 CODETEAM_OWNS='' make --no-print-directory zone-test-one DIR=. CLASS=dev"])
+            self.assertEqual(cl.unit_record_steps(team, Path("tree"), "A", ["a/x"], "dev"),
+                             [("tests A (.)", "CODETEAM_KINDS_BY_NAME=1 CODETEAM_OWNS='' "
+                                              "make --no-print-directory zone-test-one DIR=. CLASS=dev")])
         tests.assert_not_called()
 
     def test_the_refusal_names_the_zone_tests_otherwise(self):
         team, _ = fixture(True)
         with patch.object(cl, "unit_folders", return_value=["a"]), \
                 patch.object(cl, "zone_tests", return_value=[("tests A (a)", "make a")]) as tests:
-            self.assertEqual(cl.unit_record_commands(team, Path("tree"), "A", ["a/x"]),
-                             ["CODETEAM_KINDS_BY_NAME=1 CODETEAM_OWNS='' make a"])
+            self.assertEqual(cl.unit_record_steps(team, Path("tree"), "A", ["a/x"], "dev"),
+                             [("tests A (a)", "CODETEAM_KINDS_BY_NAME=1 CODETEAM_OWNS='' make a")])
         self.assertEqual(tests.call_args.args, (team, Path("tree"), "A", "dev"))
+
+    def test_the_merged_tips_run_takes_the_class_it_is_given(self):
+        # D547: the same commands as the refusal's, at the landing's class, so Stage 2 runs them in its own turn.
+        team, _ = fixture(True)
+        with patch.object(cl, "unit_folders", return_value=["."]):
+            self.assertEqual(cl.unit_record_steps(team, Path("tree"), "A", ["a/x"], "land"),
+                             [("tests A (.)", "CODETEAM_KINDS_BY_NAME=1 CODETEAM_OWNS='' "
+                                              "make --no-print-directory zone-test-one DIR=. CLASS=land")])
 
     def test_a_lane_with_its_own_test_keeps_its_command(self):
         team, _ = fixture(True)
         team.m["lanes"] = [{"name": "A", "test": "tests/run.sh"}]
         with patch.object(cl, "unit_folders") as folders, \
                 patch.object(cl, "zone_tests", return_value=[("lane", "lane cmd")]):
-            self.assertEqual(cl.unit_record_commands(team, Path("tree"), "A", []),
-                             ["CODETEAM_KINDS_BY_NAME=1 CODETEAM_OWNS='' lane cmd"])
+            self.assertEqual(cl.unit_record_steps(team, Path("tree"), "A", [], "dev"),
+                             [("lane", "CODETEAM_KINDS_BY_NAME=1 CODETEAM_OWNS='' lane cmd")])
         folders.assert_not_called()
 
     def test_the_refusal_names_the_owns_the_manifest_gives_now(self):
@@ -243,9 +292,9 @@ class LooseOwnedTests(unittest.TestCase):
         team, _ = fixture(True)
         team.m["lanes"] = [{"name": "A", "owns": ["tests/unit/land-*.py", "zone"]}]
         with patch.object(cl, "unit_folders", return_value=["."]):
-            self.assertEqual(cl.unit_record_commands(team, Path("tree"), "A", ["a/x"]),
-                             ["CODETEAM_KINDS_BY_NAME=1 CODETEAM_OWNS='tests/unit/land-*.py:zone' "
-                              "make --no-print-directory zone-test-one DIR=. CLASS=dev"])
+            self.assertEqual(cl.unit_record_steps(team, Path("tree"), "A", ["a/x"], "dev"),
+                             [("tests A (.)", "CODETEAM_KINDS_BY_NAME=1 CODETEAM_OWNS='tests/unit/land-*.py:zone' "
+                                              "make --no-print-directory zone-test-one DIR=. CLASS=dev")])
         self.assertEqual(cl.lane_owns_join(team, "A"), "tests/unit/land-*.py:zone")
 
     def test_checked_members_refuses_with_the_unit_record_commands(self):
@@ -255,7 +304,7 @@ class LooseOwnedTests(unittest.TestCase):
                 patch.object(cl, "check_work_order", return_value=["a/x"]), \
                 patch.object(cl, "no_build_kind", return_value=None), patch.object(cl, "current_units", return_value=False), \
                 patch.object(cl, "unit_step_keys", return_value=["one ."]), \
-                patch.object(cl, "unit_record_commands", return_value=["root cmd"]), \
+                patch.object(cl, "unit_record_steps", return_value=[("tests A (.)", "root cmd")]), \
                 patch.object(cl, "out", return_value="0123456789abcdef"), patch.object(cl, "test_units"), \
                 contextlib.redirect_stderr(err):
             with self.assertRaises(SystemExit):
