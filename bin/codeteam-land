@@ -62,6 +62,7 @@ HERE = Path(__file__).resolve().parent
 # Prefer this checkout's shared module over one in the working directory.
 sys.path.insert(0, str(HERE.parent / "share"))
 import codeteam_launchd
+import codeteam_program_modules
 import codeteam_ran
 import codeteam_runner_jobs
 import codeteam_tm
@@ -5836,25 +5837,16 @@ def drive_buildq_restart(team: Team) -> None:
         print(f"buildq_restart_step: {type(ex).__name__}: {ex}", file=sys.stderr, flush=True)
 
 
-def restart_targets(files: Iterable[str]) -> dict[str, bool]:
+def restart_targets(files: Iterable[str], root: Path = HERE.parent) -> dict[str, bool]:
+    """What a promote that changed files must restart. The runners and the build queue restart when their program or a
+    share/ module it imports changed, as root's own import lines say (D558: the hand-kept lists missed codeteam_tm,
+    D552's codeteam_finding_holds and D555's build-queue modules)."""
     files = set(files)
     return {"loops": bool(files & {"bin/codeteam", "share/codeteam_launchd.py",
                                    "share/codeteam_detached_wo_branches.py"}) or
                      any(path.startswith(("v2/codeteam2/", "v2/bin/")) for path in files),
-            "runners": bool(files & {"bin/codeteam-land", "share/codeteam_launchd.py", "share/codeteam_merged_base.py",
-                                       "share/codeteam_diff_plus_lines.py", "share/codeteam_ran.py",
-                                       "share/codeteam_slow_drop.py", "share/codeteam_lock_reach.py",
-                                       "share/codeteam_cargo_folders.py", "share/codeteam_unscoped_reach.py",
-                                       "share/codeteam_refresh_lanes.py", "share/codeteam_runner_jobs.py",
-                                       "share/codeteam_test_file.py", "share/codeteam_reached_roots.py",
-                                       "share/codeteam_nested_crate.py", "share/codeteam_reaching_tests.py",
-                                       "share/codeteam_rit_command.py", "share/codeteam_rit_roots.py",
-                                       "share/codeteam_reached_zone_steps.py", "share/codeteam_owning_zone.py",
-                                       "share/codeteam_zone_steps.py", "share/codeteam_rit_steps.py",
-                                       "share/codeteam_kinds_switch.py", "share/codeteam_unit_record_refusal.py",
-                                       "share/codeteam_slow_repeat.py", "share/codeteam_loose_owned_tests.py",
-                                       "share/codeteam_host_reservation.py"}),
-            "buildq": bool(files & {"bin/codeteam-buildq", "share/codeteam_hang.py"})}
+            "runners": bool(files & codeteam_program_modules.program_modules(root, "bin/codeteam-land")),
+            "buildq": bool(files & codeteam_program_modules.program_modules(root, "bin/codeteam-buildq"))}
 
 
 def own_checkout(team: Team) -> bool:
@@ -5998,14 +5990,14 @@ def after_promote(team: Team, old: str, new: str) -> None:
     files = out(team.repo, "diff", "--name-only", old, new).splitlines()
     if own_checkout(team):
         refresh_team_lanes(team, files, new)
-    targets = restart_targets(files)
+    targets = restart_targets(files, team.repo)
     if targets["runners"]:
         request_runner_restarts(team, new)
     if targets["loops"]:
         restart_repo_loops(team, new)
     if targets["buildq"] and own_checkout(team):
-        request_buildq_restart(buildq_dir(), new, [path for path in files
-                                                 if path in ("bin/codeteam-buildq", "share/codeteam_hang.py")])
+        runs = codeteam_program_modules.program_modules(team.repo, "bin/codeteam-buildq")
+        request_buildq_restart(buildq_dir(), new, [path for path in files if path in runs])
 
 
 def runner_restart(team: Team, command: str, job: tuple[float, Callable[[], str]] | None = None) -> bool:

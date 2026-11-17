@@ -597,6 +597,15 @@ def test_targets_runner_jobs_helper():
     assert cl.restart_targets(["share/codeteam_runner_jobs.py"])["runners"] is True
 
 
+def test_targets_every_module_the_programs_import():
+    """D558: the lists follow the programs' own imports, so a module added to codeteam-land (D552's finding_holds) or
+    to the build queue's runner (D555's team slot) restarts what loads it without a hand-kept name."""
+    assert cl.restart_targets(["share/codeteam_finding_holds.py"])["runners"] is True
+    assert cl.restart_targets(["share/codeteam_tm.py"])["runners"] is True
+    assert cl.restart_targets(["share/codeteam_team_slot.py"]) == {"loops": False, "runners": False, "buildq": True}
+    assert cl.restart_targets(["share/codeteam_job_team.py"])["buildq"] is True       # through team_slot's import
+
+
 def test_after_promote_refreshes_changed_manifests():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
