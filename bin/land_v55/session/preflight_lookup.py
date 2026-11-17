@@ -1,3 +1,4 @@
+# Over 150 lines: the docstring carries the full output and exit-code contract that the CLI and its tests rely on.
 from __future__ import annotations
 
 host: object  # set by bind in this folder's __init__.py; this file reads none of it
@@ -13,17 +14,23 @@ _SYMBOL = re.compile(r"^- `(?P<name>[^`]+)` \((?P<kind>[^)]+)\).* — :(?P<line>
 _NOT_INDEXED = "No indexed file matches"
 
 
-class _Unusable(Exception):
-    """The index cannot answer; the message is the reason printed after "index unusable at W: "."""
+class _Unusable(Exception):  # the index cannot answer; the message is the reason after "index unusable at W: "
+    pass
+
+
+class _OutsideGit(Exception):  # checkpoint gave no usable answer and W is not inside a git work tree
+    pass
 
 
 def preflight_lookup(worktree: str, files: list[str], run: _Runner) -> tuple[int, str]:
     """Symbols, callers, impact and covering tests of a planned file set, from the codegraph CLI.
 
-    `files` are relative to `worktree`; `run(argv)` returns (returncode, stdout, stderr). Only read commands run,
-    each naming `worktree` (`-p W`; `status` takes it as its argument), in this order: `codegraph status --json W`; per file
+    `files` are relative to `worktree`; `run(argv)` returns (returncode, stdout, stderr). Only read commands run, in
+    this order: `codegraph checkpoint --json W`; when fresh, `codegraph status --json W`, kept only for what
+    checkpoint cannot answer (initialized, a rebuild running, another tree's index, the index state); per file
     `codegraph node -p W --file F --symbols-only`; per symbol `codegraph callers -p W -j -f F S`, then
-    `codegraph impact -p W -j -f F S`; once at the end `codegraph affected -p W -j F...`.
+    `codegraph impact -p W -j -f F S`; once at the end `codegraph affected -p W -j F...`. When checkpoint gives no
+    usable answer, `git -C W rev-parse --is-inside-work-tree` runs instead of all the rest.
 
     Returns (exit code, text). Exit 0, the output:
 
@@ -42,26 +49,34 @@ def preflight_lookup(worktree: str, files: list[str], run: _Runner) -> tuple[int
           test PATH                       one per test file `codegraph affected` names for the whole set
           (no tests found by codegraph affected)
 
+    The tests block can be empty for bin/ files: codegraph does not index files with no extension, and loading a
+    file by path is no import edge (team-codegraph's to fix).
+
     Exit 2: no files given; the text is "preflight-lookup: no files given" and no command runs.
-    Exit 3: the index is unusable (no index, files pending, a rebuild running, another tree's index, an index
-    state other than complete, or a command that exits non-zero or gives no JSON). No partial result is shown;
-    the text is exactly two lines:
+    Exit 3, W outside git (no usable checkpoint answer, git not "true"): a plain fact, one line,
+    "preflight-lookup: no index: W is outside git (R-46); " then the fallback line below.
+    Exit 3, index unusable (checkpoint not fresh or files pending, or inside git exiting other than 0/3 or giving
+    no JSON; status: no index, a rebuild running, another tree's index, state not complete; a later command
+    exiting non-zero or giving no JSON): no partial result is shown; the text is exactly two lines:
 
         preflight-lookup: index unusable at W: REASON
         fallback: rg -nw <symbol> in W for each symbol the planned files define; no codegraph result is shown
     """
     if not files:
         return 2, "preflight-lookup: no files given\n"
+    fallback = (f"fallback: rg -nw <symbol> in {worktree} for each symbol the planned files define; "
+                "no codegraph result is shown\n")
     try:
+        _check_checkpoint(worktree, run)
         _check_status(worktree, run)
         lines = [f"preflight-lookup: {worktree}"]
         for path in files:
             lines += _file_block(worktree, path, run)
         lines += _tests_block(worktree, files, run)
+    except _OutsideGit:
+        return 3, f"preflight-lookup: no index: {worktree} is outside git (R-46); {fallback}"
     except _Unusable as reason:
-        return 3, (f"preflight-lookup: index unusable at {worktree}: {reason}\n"
-                   f"fallback: rg -nw <symbol> in {worktree} for each symbol the planned files define; "
-                   "no codegraph result is shown\n")
+        return 3, f"preflight-lookup: index unusable at {worktree}: {reason}\n{fallback}"
     return 0, "".join(f"{line}\n" for line in lines)
 
 
@@ -81,22 +96,34 @@ def _json(argv: list[str], run: _Runner) -> dict:
         raise _Unusable(f"codegraph {argv[1]} gave no JSON") from None
 
 
+def _check_checkpoint(worktree: str, run: _Runner) -> None:
+    # Checkpoint exits 0 when fresh and 3 when not, with JSON either way; any other answer is no answer.
+    rc, out, err = run(["codegraph", "checkpoint", "--json", worktree])
+    try:
+        checkpoint = json.loads(out) if rc in (0, 3) else None
+    except json.JSONDecodeError:
+        checkpoint = None
+    if checkpoint is None:
+        git_rc, git_out, _ = run(["git", "-C", worktree, "rev-parse", "--is-inside-work-tree"])
+        if git_rc != 0 or git_out.strip() != "true":
+            raise _OutsideGit
+        first = err.splitlines()[0] if err else ""
+        raise _Unusable("codegraph checkpoint gave no JSON" if rc in (0, 3)
+                        else f"codegraph checkpoint exited {rc}: {first}")
+    pending = checkpoint.get("pending") or 0
+    if pending > 0 or not checkpoint.get("fresh"):
+        raise _Unusable(f"not fresh: {pending} files pending" if pending > 0 else "not fresh")
+
+
 def _check_status(worktree: str, run: _Runner) -> None:
     status = _json(["codegraph", "status", "--json", worktree], run)
-    pending = status.get("pendingChanges") or {}
-    added, modified, removed = (pending.get(k, 0) for k in ("added", "modified", "removed"))
-    state = (status.get("index") or {}).get("state")
-    if not status.get("initialized"):
-        raise _Unusable("no index")
-    if added + modified + removed:
-        raise _Unusable(f"not fresh: {added + modified + removed} files pending "
-                        f"(added {added}, modified {modified}, removed {removed})")
-    if status.get("rebuildInProgress"):
-        raise _Unusable("a rebuild is running")
-    if status.get("worktreeMismatch"):
-        raise _Unusable(f"index belongs to another tree: {status['worktreeMismatch']}")
-    if state != "complete":
-        raise _Unusable(f"index state {state}")
+    state, other = (status.get("index") or {}).get("state"), status.get("worktreeMismatch")
+    for bad, reason in ((not status.get("initialized"), "no index"),
+                        (status.get("rebuildInProgress"), "a rebuild is running"),
+                        (other, f"index belongs to another tree: {other}"),
+                        (state != "complete", f"index state {state}")):
+        if bad:
+            raise _Unusable(reason)
 
 
 def _file_block(worktree: str, path: str, run: _Runner) -> list[str]:
