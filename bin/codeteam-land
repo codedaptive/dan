@@ -3391,10 +3391,11 @@ SWIFT_PATH_DEP = re.compile(r'\.package\s*\(\s*(?:name:\s*"[^"]*"\s*,\s*)?path:\
 CARGO_PATH_DEP = re.compile(r'path\s*=\s*"([^"]+)"')
 
 
-def layer_violations(team, ref):
-    """[layers] order (lowest first, folders whose subfolders are packages): every path dependency from a package to
-    a package in a higher layer, from Package.swift and Cargo.toml at ref."""
-    order = [x.strip("/") for x in (team.m.get("layers") or {}).get("order", [])]
+def layer_violations(team, ref, m=None):
+    """[layers] order (lowest first, folders whose subfolders are packages), read from manifest m (default team.m, the
+    manifest on disk): every path dependency from a package to a package in a higher layer, from Package.swift and
+    Cargo.toml at ref."""
+    order = [x.strip("/") for x in ((m if m is not None else team.m).get("layers") or {}).get("order", [])]
     files = out(team.repo, "ls-tree", "-r", "--name-only", ref).splitlines()
     mans = [f for f in files if f.endswith(("/Package.swift", "/Cargo.toml"))
             and not any(seg in f for seg in ("/.build/", "/checkouts/", "/target/", "/cargo-target/"))]
