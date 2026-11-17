@@ -197,21 +197,6 @@ def test_finding_accepts_landed_record_without_feature_review():
                 raise AssertionError(f"landed work order was refused: {exc}") from exc
         assert cl.find_finding(team, "feat#1")["state"] == "open"
 
-def test_perkins_can_finish_latest_feature_round():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = make_team(Path(tmp))
-        cl.save_feature(team, {"feature": "feat", "landed": [], "rounds": [
-            {"n": 1, "reviewed": {"Nagatha": "earlier"}}, {"n": 2, "reviewed": {}}]})
-        with patch.dict(os.environ, CODETEAM_SESSION="Perkins"), patch.object(cl, "now", return_value="review-time"):
-            try:
-                cl.cmd_reviewed(team, SimpleNamespace(feature="feat"))
-            except SystemExit as exc:
-                raise AssertionError("Perkins on the team must be allowed to finish a feature round") from exc
-        rounds = cl.load_feature(team, "feat")["rounds"]
-        assert rounds[0]["reviewed"] == {"Nagatha": "earlier"}
-        assert rounds[1]["reviewed"] == {"Perkins": "review-time"}
-
-
 def test_nonowner_nonperkins_cannot_finish_feature_round():
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
@@ -227,9 +212,9 @@ def test_nonowner_nonperkins_cannot_finish_feature_round():
         assert cl.load_feature(team, "feat")["rounds"][0]["reviewed"] == {}
 
 
-def test_perkins_not_on_team_cannot_finish_feature_round():
+def test_perkins_cannot_finish_feature_round():
     with tempfile.TemporaryDirectory() as tmp:
-        team = make_team(Path(tmp)); team.m["assistants"] = [{"name": "Nagatha"}]
+        team = make_team(Path(tmp))
         cl.save_feature(team, {"feature": "feat", "landed": [], "rounds": [{"n": 1, "reviewed": {}}]})
         with patch.dict(os.environ, CODETEAM_SESSION="Perkins"), contextlib.redirect_stderr(io.StringIO()) as err:
             try:
@@ -237,7 +222,7 @@ def test_perkins_not_on_team_cannot_finish_feature_round():
             except SystemExit:
                 pass
             else:
-                raise AssertionError("absent Perkins was accepted")
+                raise AssertionError("Perkins on the team was accepted as a feature reviewer")
         assert "is not a feature reviewer" in err.getvalue()
         assert cl.load_feature(team, "feat")["rounds"][0]["reviewed"] == {}
 
