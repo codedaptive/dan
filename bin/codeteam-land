@@ -69,6 +69,7 @@ import codeteam_tm
 from codeteam_nested_crate import nested_crate_root
 from codeteam_host_reservation import HostReservation
 from codeteam_owning_zone import owning_zone
+from codeteam_carried_check import carried_check
 from codeteam_finding_holds import finding_holds
 from codeteam_reached_roots import doc_entries, reached_roots
 from codeteam_reaching_tests import reaching_tests
@@ -1851,6 +1852,8 @@ def checked_members(team: Team, names: list[str]) -> list[tuple[dict, str | None
     records = [team.wo(wo) for wo in names]
     for rec in records:
         put_back_set_merge(rec)
+    if refusal := carried_check(team, records, open_records, entry_path):
+        die(refusal)
     stage2 = []
     for rec in records:
         rec["stage2"] = stage2
