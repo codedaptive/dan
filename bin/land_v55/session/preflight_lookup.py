@@ -12,11 +12,11 @@ _Runner = Callable[[list[str]], tuple[int, str, str]]
 # One symbol line of `codegraph node --file F --symbols-only`: "- `alpha` (function) (x) -> int — :4".
 _SYMBOL = re.compile(r"^- `(?P<name>[^`]+)` \((?P<kind>[^)]+)\).* — :(?P<line>\d+)$")
 _NOT_INDEXED = "No indexed file matches"
-# codegraph 1.6.2-sm.15 lists the first 200 symbol rows, then this line; no CLI option widens the list.
+# codegraph 1.6.2-sm.15 lists at most 200 symbol rows, then this line when there are more; no CLI option widens the list.
 _MORE = re.compile(r"^- … \+(?P<more>\d+) more$")
 
 
-class _Unusable(Exception):  # the index cannot answer; the message is the reason after "index unusable at W: "
+class _Unusable(Exception):  # the index cannot answer in full; the message is the reason after "index unusable at W: "
     pass
 
 
