@@ -1403,7 +1403,7 @@ LAND_ORC_BULLETS = (
     "- Work lands one work order at a time through `{land} queue-run` (v5.4): before it lands, the tool checks it "
     "(Stage 2: at `{land} land`, in its own tree, the whole-repo type check, the unit tests and the repo's "
     "gates; at `{land} queue-run`, the integration tests of every zone the change reaches, run once per batch on "
-    "the landing tip with the queue's other ready work orders, the batch split on a failure until only the failing "
+    "integration's tip with the queue's other ready work orders, the batch split on a failure until only the failing "
     "work order goes back) and Kong reviews the work order's own commits (Stage 3; a work order the tool makes "
     "itself skips review, by the tool's record). "
     "Findings go back to the zone's coordinator and nothing lands; reviewed "
@@ -1444,7 +1444,8 @@ def landing_promotion(t):
         f"each affected zone for its part, and have the set queued together: `{L} land <wo> --with <wo2> ...`.",
         f"Before landing: Stage 2 checks the work order in its own tree at `{L} land` (the merge of integration, the "
         "type check and compile steps, the unit tests, the gates); its integration tests run once per batch at "
-        f"`{L} queue-run`, on `{onto}`'s tip with the queue's other ready work orders, and a failing batch is split "
+        f"`{L} queue-run`, on `{t.base if lab else t.integration}`'s tip with the queue's other ready work orders, "
+        "and a failing batch is split "
         "until only the failing work order goes back to its zone's coordinator, the rest landing. Kong reviews the "
         "work order's own commits (Stage 3). On teams with Perkins, Perkins reviews it too if it changes files "
         "matching the globs in `[land].security_paths`; with no list, Perkins reviews nothing before landing. Work "

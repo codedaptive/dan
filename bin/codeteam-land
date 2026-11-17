@@ -1957,7 +1957,7 @@ def cmd_land(team, a):
     merged tips (D547).
     Merge integration once, check the combined set in its own tree (compile, units, gates) and queue its own tips. The
     integration test steps do not run here: a building set is queued with that step owed, and queue-run runs it at
-    landing, once for the batch of every ready entry that owes it, on landing's tip (rule 13, D554).
+    landing, once for the batch of every ready entry that owes it, on integration's tip (rule 13, D554).
 
     A pending build-queue restart delays admission. All-docs sets skip tests but still check duplicate rulings.
     Test steps that ran over the limit in total (waits excluded) are flagged on each record and reported

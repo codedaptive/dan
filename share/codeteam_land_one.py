@@ -1,4 +1,4 @@
-"""land-one: land one checked queue entry now (rule 13; work order rule13-batch-2).
+"""land-one: land one checked queue entry now (rule 13).
 
 An entry that owes its integration step runs it alone, as a batch of one (queue_batch), then Stage 4 on a pass; a
 failure sends it back as the batch would. Any other entry lands under the queue lock (land_entry). `land`:
