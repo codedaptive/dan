@@ -19,7 +19,7 @@ def preflight_lookup(worktree: str, files: list[str], run: Runner) -> tuple[int,
     """Symbols, callers, impact and covering tests of a planned file set, from the codegraph CLI.
 
     `files` are relative to `worktree`; `run(argv)` returns (returncode, stdout, stderr). Only read commands run,
-    each with `-p worktree`, in this order: `codegraph status --json W`; per file
+    each naming `worktree` (`-p W`; `status` takes it as its argument), in this order: `codegraph status --json W`; per file
     `codegraph node -p W --file F --symbols-only`; per symbol `codegraph callers -p W -j -f F S`, then
     `codegraph impact -p W -j -f F S`; once at the end `codegraph affected -p W -j F...`.
 
