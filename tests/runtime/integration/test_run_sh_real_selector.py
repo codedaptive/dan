@@ -28,12 +28,18 @@ def _run_with_selector(selector, extra_env=None):
     )
 
 
-def test_real_run_sh_with_unknowable_names_is_not_skipped():
-    result = _run_with_selector("zzz_nomatch_")
+@pytest.mark.parametrize(
+    "selector", ["zzz_nomatch_", "rit_"], ids=["no-match", "landing-rit-selector"]
+)
+def test_real_run_sh_selector_picking_no_case_exits_before_setup(selector):
+    """A selector picking no case exits before the shell suite's setup."""
+    result = _run_with_selector(selector)
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "picks no case" not in result.stdout
-    assert result.stdout.splitlines()[-1] == "== 0 passed, 0 failed"
+    assert result.stdout.splitlines() == [
+        f"run.sh: CODETEAM_RIT_SELECTOR={selector} picks no case; nothing ran",
+        "== 0 passed, 0 failed",
+    ]
 
 
 def test_real_run_sh_selected_check_gets_unselected_setup(tmp_path):
