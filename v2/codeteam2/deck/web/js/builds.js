@@ -1,12 +1,13 @@
 // BUILDS · queue (render._build_box): the job strip (running green, queued grey), the counts, the runner's budget
-// and swap, class chips, the jobs, the 24 h waits and the warms. Empty when the queue has nothing to show. In a
-// middle column at least WIDE px wide with jobs queued, the body is two columns: everything but the queued jobs on
-// the left, the queued jobs #1..#n on the right. Narrower (or no width given, or nothing queued), one column with
-// the queued jobs after the running ones.
+// and swap, each team's running and waiting jobs (a live runner with teams only), class chips, the jobs, the 24 h
+// waits and the warms. Empty when the queue has nothing to show. In a middle column at least WIDE px wide with jobs
+// queued, the body is two columns: everything but the queued jobs on the left, the queued jobs #1..#n on the right.
+// Narrower (or no width given, or nothing queued), one column with the queued jobs after the running ones.
 import { buildJobs } from "./buildJobs.js";
 import { fmt } from "./fmt.js";
 import { h } from "./h.js";
 import { rowsOf } from "./rowsOf.js";
+import { teamsRow } from "./teamsRow.js";
 
 // Worktree tails in the warm rows are capped as render.PATH_CAP.
 const PATH_CAP = 14;
@@ -60,7 +61,7 @@ export function builds(snapBuilds, motion, width) {
   const head = h.row(`<span class="strip">${strip}</span>`)
     + h.row(h.span("■", "green") + " " + h.span(`${running.length} running`, "green") + "   "
       + h.span("■", "dim") + " " + h.span(`${queued.length} queued`, "dim"))
-    + h.row(runnerLine(runner)) + h.row(classes.map(chip).join(""), "chips");
+    + h.row(runnerLine(runner)) + teamsRow(runner) + h.row(classes.map(chip).join(""), "chips");
   const tail = classes.map(waits).join("")
     + warms.map((w) => h.row(h.span(`warm ${w.state || "?"} ${fmt.dur(w.elapsed_s)} ${fmt.tail(w.worktree, PATH_CAP)}`, "dim"))).join("");
   const body = width >= WIDE && queued.length
