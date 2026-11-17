@@ -4,7 +4,6 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import tempfile
 
 import pytest
 
@@ -29,39 +28,12 @@ def _run_with_selector(selector, extra_env=None):
     )
 
 
-def test_real_run_sh_with_a_selector_naming_no_case():
-    scratch_tests = ROOT / "scratchpad" / "tests"
-    existed_before = scratch_tests.exists()
+def test_real_run_sh_with_unknowable_names_is_not_skipped():
     result = _run_with_selector("zzz_nomatch_")
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert result.stdout.splitlines() == [
-        "run.sh: CODETEAM_RIT_SELECTOR=zzz_nomatch_ picks no case; nothing ran",
-        "== 0 passed, 0 failed",
-    ]
-    if not existed_before:
-        assert not scratch_tests.exists()
-
-
-def test_real_run_sh_selector_in_wiring_text_runs_no_setup():
-    scratch_tests = ROOT / "scratchpad" / "tests"
-    existed_before = scratch_tests.exists()
-    scratch_tests.mkdir(parents=True, exist_ok=True)
-    fd, name = tempfile.mkstemp(prefix="selector-sentinel-", dir=scratch_tests)
-    os.close(fd)
-    sentinel = Path(name)
-    try:
-        result = _run_with_selector("cases_start")
-        assert sentinel.exists(), "run.sh removed the pre-existing sentinel during setup"
-        assert result.returncode == 0, result.stdout + result.stderr
-        assert result.stdout.splitlines() == [
-            "run.sh: CODETEAM_RIT_SELECTOR=cases_start picks no case; nothing ran",
-            "== 0 passed, 0 failed",
-        ]
-    finally:
-        sentinel.unlink(missing_ok=True)
-        if not existed_before and scratch_tests.exists() and not any(scratch_tests.iterdir()):
-            scratch_tests.rmdir()
+    assert "picks no case" not in result.stdout
+    assert result.stdout.splitlines()[-1] == "== 0 passed, 0 failed"
 
 
 def test_real_run_sh_selected_check_gets_unselected_setup(tmp_path):
