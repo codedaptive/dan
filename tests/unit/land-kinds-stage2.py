@@ -40,7 +40,7 @@ def drive(on, names, current=None):
         return [("unit " + zone, "run " + zone)]
     with contextlib.ExitStack() as stack:
         for name, kwargs in {
-            "entry_path": {"return_value": None}, "put_back_set_merge": {}, "refuse_carried_orders": {},
+            "entry_path": {"return_value": None}, "put_back_set_merge": {}, "carried_check": {"return_value": None},
             "check_work_order": {"side_effect": lambda team, rec: ["a/x"] if rec["wo"] == "one" else ["b/x"]},
             "no_build_kind": {"return_value": None},
             "current_units": {"side_effect": current or (lambda team, tree, zone, files=(): on)},
@@ -121,7 +121,7 @@ class StageTwoTests(unittest.TestCase):
         team, records = fixture(True)
         records["one"]["units_on_merge"] = True
         with patch.object(cl, "entry_path", return_value=None), patch.object(cl, "put_back_set_merge"), \
-                patch.object(cl, "refuse_carried_orders"), \
+                patch.object(cl, "carried_check", return_value=None), \
                 patch.object(cl, "check_work_order", side_effect=[["a/x"], ["b/x"]]), \
                 patch.object(cl, "no_build_kind", return_value=None), patch.object(cl, "current_units", return_value=True):
             cl.checked_members(team, ["one", "two"])
@@ -131,7 +131,7 @@ class StageTwoTests(unittest.TestCase):
         team, records = fixture(True)
         err = io.StringIO()
         with patch.object(cl, "entry_path", return_value=None), patch.object(cl, "put_back_set_merge"), \
-                patch.object(cl, "refuse_carried_orders"), \
+                patch.object(cl, "carried_check", return_value=None), \
                 patch.object(cl, "check_work_order", return_value=["a/x"]), \
                 patch.object(cl, "no_build_kind", return_value=None), patch.object(cl, "current_units", return_value=False), \
                 patch.object(cl, "unit_step_keys", return_value=["key A"]), \
@@ -148,7 +148,7 @@ class StageTwoTests(unittest.TestCase):
     def test_on_each_set_member_is_checked_in_its_own_tree(self):
         team, records = fixture(True)
         with patch.object(cl, "entry_path", return_value=None), patch.object(cl, "put_back_set_merge"), \
-                patch.object(cl, "refuse_carried_orders"), \
+                patch.object(cl, "carried_check", return_value=None), \
                 patch.object(cl, "check_work_order", side_effect=[["a/x"], ["b/x"]]), \
                 patch.object(cl, "no_build_kind", return_value=None), \
                 patch.object(cl, "current_units", return_value=True) as current, patch.object(cl, "test_units") as units:
@@ -160,7 +160,7 @@ class StageTwoTests(unittest.TestCase):
     def test_on_no_build_is_not_checked(self):
         team, records = fixture(True)
         with patch.object(cl, "entry_path", return_value=None), patch.object(cl, "put_back_set_merge"), \
-                patch.object(cl, "refuse_carried_orders"), \
+                patch.object(cl, "carried_check", return_value=None), \
                 patch.object(cl, "check_work_order", return_value=["a/doc.md"]), \
                 patch.object(cl, "no_build_kind", return_value="docs-only"), \
                 patch.object(cl, "current_units") as current, patch.object(cl, "test_units") as units:
@@ -305,7 +305,7 @@ class LooseOwnedTests(unittest.TestCase):
         team, _ = fixture(True)
         err = io.StringIO()
         with patch.object(cl, "entry_path", return_value=None), patch.object(cl, "put_back_set_merge"), \
-                patch.object(cl, "refuse_carried_orders"), \
+                patch.object(cl, "carried_check", return_value=None), \
                 patch.object(cl, "check_work_order", return_value=["a/x"]), \
                 patch.object(cl, "no_build_kind", return_value=None), patch.object(cl, "current_units", return_value=False), \
                 patch.object(cl, "unit_step_keys", return_value=["one ."]), \

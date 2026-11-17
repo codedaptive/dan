@@ -69,8 +69,7 @@ import codeteam_tm
 from codeteam_nested_crate import nested_crate_root
 from codeteam_host_reservation import HostReservation
 from codeteam_owning_zone import owning_zone
-from codeteam_carried_orders import Order, carried_orders
-from codeteam_carried_refusal import carried_refusal
+from codeteam_carried_check import carried_check
 from codeteam_finding_holds import finding_holds
 from codeteam_reached_roots import doc_entries, reached_roots
 from codeteam_reaching_tests import reaching_tests
@@ -1819,37 +1818,6 @@ def put_back_set_merge(rec: dict) -> None:
           f"put back on {branch} ({tip[:10]})", flush=True)
 
 
-def unlanded_commits(team: Team, tree) -> list[str]:
-    """The commits of the tree's HEAD that landing does not hold, merges left out, newest first; none when the tree
-    cannot be read (none named, or gone)."""
-    if not tree:
-        return []
-    try:
-        found = git(tree, "rev-list", "--no-merges", "HEAD", f"^{team.landing}", check=False)
-    except OSError:
-        return []
-    return found.stdout.split() if found.returncode == 0 else []
-
-
-def landing_order(team: Team, rec: dict) -> Order:
-    """A work order's commits not on landing and its cut time, as carried_orders weighs them. wo-retire's stand-in for a
-    tree with no record has no cut time, and counts as cut first."""
-    cut = dt.datetime.fromisoformat(rec["cut"]) if "cut" in rec else dt.datetime.min.replace(tzinfo=dt.timezone.utc)
-    return Order(unlanded_commits(team, rec.get("tree")), cut)
-
-
-def refuse_carried_orders(team: Team, records: list[dict]) -> None:
-    """Refuse a landing set whose commits not on landing include another open work order's, unless that one is in the
-    set (Orc-Codegraph #4653, D559: an orc work order cut on host's tip landed alone after host bounced at Stage 3, and
-    took host's commits onto landing past their review). Land them together, or wait for one already queued."""
-    names = [rec["wo"] for rec in records]
-    carried = carried_orders({rec["wo"]: landing_order(team, rec) for rec in records},
-                             {rec["wo"]: landing_order(team, rec) for _, rec in open_records(team)
-                              if rec.get("wo") not in names})
-    if carried:
-        die(carried_refusal(names, carried, [wo for wo in carried if entry_path(team, wo)]))
-
-
 def _refuse_unlandable_set(team: Team, names: list[str]) -> None:
     """Refuse a landing set that names a work order twice or one already queued."""
     if len(set(names)) != len(names):
@@ -1884,7 +1852,8 @@ def checked_members(team: Team, names: list[str]) -> list[tuple[dict, str | None
     records = [team.wo(wo) for wo in names]
     for rec in records:
         put_back_set_merge(rec)
-    refuse_carried_orders(team, records)
+    if refusal := carried_check(team, records, open_records, entry_path):
+        die(refusal)
     stage2 = []
     for rec in records:
         rec["stage2"] = stage2

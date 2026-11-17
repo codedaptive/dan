@@ -180,7 +180,7 @@ def test_a_new_land_attempt_drops_the_last_attempts_flag():
     team = SimpleNamespace(wo=lambda wo: {"wo": wo, "tree": "t", "slow_tests": {"old": True}},
                            save_wo=lambda rec: saved.update({rec["wo"]: dict(rec)}))
     with patch.object(cl, "entry_path", return_value=None), patch.object(cl, "put_back_set_merge"), \
-            patch.object(cl, "refuse_carried_orders"), \
+            patch.object(cl, "carried_check", return_value=None), \
             patch.object(cl, "check_work_order", side_effect=SystemExit(3)):
         try:
             cl.checked_members(team, ["w1"])
