@@ -40,7 +40,7 @@ def finding(fid, time, by="Kong", wo="port"):
 
 
 def ranges(findings, rec=PORT, members=None, reviewers=("Kong",), commits=COMMITS):
-    """reviewer_ranges for the port with nothing unseen; `reviewers` is who stage3_reviewers names for any files."""
+    """reviewer_ranges for the port with nothing unseen; `reviewers` is who stage3_reviewers names."""
     def review_range(team, tip, seen):
         return [] if seen else list(commits.get(tip, {}))
 
