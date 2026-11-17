@@ -1260,7 +1260,9 @@ def entry_path(team, wo):
 
 
 def check_work_order(team: Team, rec: dict) -> list[str]:
-    """Refuse edits outside the zone before spending a build slot or merging integration."""
+    """Refuse edits outside the zone before spending a build slot or merging integration. The zone guard's own
+    exceptions hold here too (R-3): the zone's reference docs, and a lock file anywhere unless the manifest's
+    orchestrator_owns names it, so a work order can commit the lock its build regenerates (D431; Orc-Moot #4568, D540)."""
     if out(rec["tree"], "status", "--porcelain", "--untracked-files=no"):
         die(f"{rec['wo']}: the tree has uncommitted changes; commit them first")
     files = work_order_files(team, rec)
@@ -1272,7 +1274,7 @@ def check_work_order(team: Team, rec: dict) -> list[str]:
     own_docs = set(zone_docs(team, rec["tree"], rec["zone"]))
     walls = guard_walls(team, rec["zone"])
     outside = [f for f in files if not in_zone(team, f, rec["zone"]) and f not in own_docs
-               and not (walls and walls.owns_doc(f))]
+               and not (walls and (walls.owns_doc(f) or walls.lockfile(f)))]
     if outside:
         die(f"{rec['wo']}: changes files outside zone {rec['zone']} (walls):\n  " + "\n  ".join(outside) +
             "\nThose go to their zone as a work order of its own.")

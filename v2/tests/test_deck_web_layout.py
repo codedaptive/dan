@@ -1,9 +1,17 @@
 """The web deck's agent rows and wide panels, rendered through Node: one tags cell per agent row (D477), the
 focus and BUILDS splits (D487). Layout itself (scrolling columns, track widths) is not tested here: a check of the
 stylesheet's declarations is not a test (zone-tests; D498), and D477's and D487's browser runs are in v2/RESULTS.md."""
+import re
+
 import pytest
 
 from test_deck_web_page import BASE_UI, Elements, call_js, classes, integration_only, needs_node, snapshot
+
+
+def has_token(text, fact):
+    """fact in text as a whole token: no letter or digit right before or after it, so "1 running" does not pass on
+    "11 running" (D532; Orc-Codeteam-jj #4564)."""
+    return re.search(rf"(?<![0-9A-Za-z]){re.escape(fact)}(?![0-9A-Za-z])", text) is not None
 
 
 def render_agents(sessions, scope="session", cursor=0, teams=None):
@@ -119,6 +127,44 @@ def test_one_group_alone_has_no_label_row(finished):
     assert len(agent_rows(elements)) == 2
 
 
+def lane_left(row, elements):
+    """The left edge, in percent, of an agent row's swimlane bar (its style's left:)."""
+    lane = next(el for el in children(elements, row) if "lane" in classes(el))
+    bar = next(el for el in elements if el["tag"] == "i" and lane["start"] < el["start"] < lane["start"] + len(lane["markup"]))
+    return float(bar["attrs"]["style"].split("left:")[1].split("%")[0])
+
+
+@integration_only
+@needs_node
+def test_the_time_axis_starts_no_earlier_than_six_hours_ago():
+    # An agent resumed after days keeps its first start (moot's 74 h on 11-16): the axis must not stretch back to it.
+    now = 100_000
+    vis = [{"id": "team/0", "team": {"name": "team"}, "session": {"name": "first", "agents": [
+        {"description": "resumed", "started": 0, "last_write": 99_000, "finished": True},
+        {"description": "an hour old", "started": now - 3600, "last_write": 99_000},
+    ]}}]
+    elements = Elements(call_js("agents.js", "agents", vis, now, 0, "session", False, False)).found
+    lefts = {label(row, elements): lane_left(row, elements) for row in agent_rows(elements)}
+    # Six hours of axis: a start one hour ago sits five sixths along, and the older start at the left edge.
+    assert lefts == {"resumed": 0.0, "an hour old": 83.33}
+
+
+@integration_only
+@needs_node
+def test_finished_agents_show_for_three_hours_and_running_ones_stay():
+    # Bob, 2026-11-16: "I was trying to make the list shorter ... try 3 hours".
+    now = 100_000
+    vis = [{"id": "team/0", "team": {"name": "team"}, "session": {"name": "first", "agents": [
+        {"description": "finished 3 h 1 m ago", "started": 80_000, "last_write": now - 10_860, "finished": True},
+        {"description": "finished 2 h 59 m ago", "started": 80_000, "last_write": now - 10_740, "finished": True},
+        {"description": "silent 5 h, running", "started": 80_000, "last_write": now - 18_000},
+    ]}}]
+    elements = Elements(call_js("agents.js", "agents", vis, now, 0, "session", False, False)).found
+    assert [label(row, elements) for row in agent_rows(elements)] == ["silent 5 h, running", "finished 2 h 59 m ago"]
+    head = next(el for el in elements if "ahead" in classes(el))
+    assert has_token(head["text"], "1 running · 2 total")
+
+
 @integration_only
 @needs_node
 def test_team_scope_shows_every_session_of_the_cursors_team_with_owners():
@@ -196,7 +242,7 @@ def test_wide_builds_places_running_and_summary_rows_in_left_column():
     running = [text for text in left_rows if text.startswith("●")]
     assert len(running) == 2
     assert "long" in running[0] and "short" in running[1]
-    assert any("2 running" in text and "4 queued" in text for text in left_rows)
+    assert any(has_token(text, "2 running") and has_token(text, "4 queued") for text in left_rows)
     assert any("budget" in text for text in left_rows)
     assert any("waits 24h" in text for text in left_rows)
     assert any("warm held" in text for text in left_rows)

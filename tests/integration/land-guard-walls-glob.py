@@ -60,7 +60,20 @@ def test_a_named_lane_keeps_its_own_path():
             assert cl.guard_walls(t, "tooling").zone == "."
 
 
+def test_the_walls_landing_reads_allow_a_root_lock_unless_the_orchestrator_owns_it():
+    """Orc-Moot #4568, D540: check_work_order asks these walls whether a lock file may land with a zone's change."""
+    with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as h:
+        home = zone_docs(h, {})
+        with patch.object(cl, "HERE", home / "bin"):
+            t = team(d, [{"glob": "apps/*", "role": "zone"}], {"mootx01": ["apps/mootx01"]})
+            assert cl.guard_walls(t, "mootx01").lockfile("Cargo.lock")
+            t.manifest.write_text('orchestrator_owns = ["Cargo.lock"]\n')
+            walls = cl.guard_walls(t, "mootx01")
+            assert (walls.lockfile("Cargo.lock"), walls.lockfile("apps/mootx01/Cargo.lock")) == (False, True)
+
+
 if __name__ == "__main__":
     test_a_glob_zone_owns_the_docs_zone_docs_names_for_its_folder()
     test_a_named_lane_keeps_its_own_path()
+    test_the_walls_landing_reads_allow_a_root_lock_unless_the_orchestrator_owns_it()
     print("all passed")
