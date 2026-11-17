@@ -1,7 +1,8 @@
 """Guard writes under the coordinator contract for R-41 item 2.
 
-git_pathspec and zone_guard_absorb are fakes that fail any call; the git cases that reach the real
-git_pathspec.py are in integration/test_zone_guard_orc_git.py.
+The ten orc_* git helpers are the real ones; orc_pathspec, git_top and zone_guard_absorb are fakes
+that fail any call. The git cases that reach the real orc_pathspec.py and git_top.py are in
+integration/test_zone_guard_orc_git.py.
 """
 import importlib.util
 import io
@@ -28,15 +29,22 @@ def run_guard(tmp_path, monkeypatch, capsys):
     hooks = share / "claude-hooks"
     hooks.mkdir(parents=True)
     shutil.copyfile(HOOKS / "zone-guard.py", hooks / "zone-guard.py")
+    ORC_HELPERS = ("orc_from_file.py", "orc_index_only.py", "orc_git_paths.py", "orc_stash_words.py",
+                   "orc_rewrites_worktree.py", "orc_judge_pathspec.py", "orc_judge_top.py",
+                   "orc_judge_from_file.py", "orc_git_stash.py", "orc_git_worktree.py")
+    for name in ORC_HELPERS:
+        shutil.copyfile(HOOKS / name, hooks / name)
     shutil.copyfile(HOOKS.parent / "lane_own_owns.py", share / "lane_own_owns.py")
     (share / "lane_walls.py").write_text(
         "OWNED_DOC_DIRS = ()\n"
         "def load_walls(*args, **kwargs):\n    raise AssertionError('unexpected load_walls')\n"
         "def refused_by(*args, **kwargs):\n    raise AssertionError('unexpected refused_by')\n"
     )
-    (hooks / "git_pathspec.py").write_text(
-        "def _top(*args, **kwargs):\n    raise AssertionError('unexpected _top')\n"
+    (hooks / "orc_pathspec.py").write_text(
         "def orc_pathspec(*args, **kwargs):\n    raise AssertionError('unexpected orc_pathspec')\n"
+    )
+    (hooks / "git_top.py").write_text(
+        "def git_top(*args, **kwargs):\n    raise AssertionError('unexpected git_top')\n"
     )
     (hooks / "zone_guard_absorb.py").write_text(
         "def absorb_refusal(*args, **kwargs):\n    raise AssertionError('unexpected absorb_refusal')\n"
@@ -62,7 +70,10 @@ def run_guard(tmp_path, monkeypatch, capsys):
     # the guard's own append must find lane_walls and lane_own_owns there.
     monkeypatch.setattr(sys, "path", list(sys.path))
     monkeypatch.syspath_prepend(str(hooks))
-    for module in ("lane_walls", "lane_own_owns", "zone_guard_absorb", "orc_package_refusal", "git_pathspec"):
+    for module in ("lane_walls", "lane_own_owns", "zone_guard_absorb", "orc_package_refusal", "git_top",
+                   "orc_pathspec", "orc_from_file", "orc_index_only", "orc_git_paths", "orc_stash_words",
+                   "orc_rewrites_worktree", "orc_judge_pathspec", "orc_judge_top", "orc_judge_from_file",
+                   "orc_git_stash", "orc_git_worktree"):
         monkeypatch.delitem(sys.modules, module, raising=False)
 
     def run(tool, tool_input, session="orc", with_manifest=True, cwd=None):

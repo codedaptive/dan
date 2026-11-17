@@ -1,9 +1,9 @@
 """The orc zone's git rm, mv, restore, checkout, clean, reset and stash under R-41 item 2.
 
-Each case here is refused or passed by git_pathspec's orc_pathspec or _top: the refusals of rm, mv,
+Each case here is refused or passed by orc_pathspec or git_top: the refusals of rm, mv,
 restore, checkout, clean, reset and stash, the pathspec-from-file top checks, the allowed cases whose
-pathspec is judged and holds no package, and the exclude pathspec that orc_pathspec skips. They run the real zone-guard.py with the real git_pathspec.py.
-The orc git cases that return before any helper call, with git_pathspec faked to fail on use, are in
+pathspec is judged and holds no package, and the exclude pathspec that orc_pathspec skips. They run the real zone-guard.py with the real orc_pathspec.py, git_top.py and orc_* git helpers.
+The orc git cases that return before any orc_pathspec or git_top call, with those faked to fail on use, are in
 tests/runtime/test_zone_guard_orc_packages.py.
 """
 import importlib.util
@@ -36,7 +36,10 @@ def run_guard(tmp_path, monkeypatch, capsys):
     share = tmp_path / "share"
     hooks = share / "claude-hooks"
     hooks.mkdir(parents=True)
-    for name in ("zone-guard.py", "zone_guard_absorb.py", "git_pathspec.py"):
+    ORC_HELPERS = ("orc_from_file.py", "orc_index_only.py", "orc_git_paths.py", "orc_stash_words.py",
+                   "orc_rewrites_worktree.py", "orc_judge_pathspec.py", "orc_judge_top.py",
+                   "orc_judge_from_file.py", "orc_git_stash.py", "orc_git_worktree.py")
+    for name in ("zone-guard.py", "zone_guard_absorb.py", "orc_pathspec.py", "git_top.py", *ORC_HELPERS):
         shutil.copyfile(HOOKS / name, hooks / name)
     shutil.copyfile(HOOKS.parent / "lane_own_owns.py", share / "lane_own_owns.py")
     (share / "lane_walls.py").write_text(
@@ -65,7 +68,10 @@ def run_guard(tmp_path, monkeypatch, capsys):
     # the guard's own append must find lane_walls and lane_own_owns there.
     monkeypatch.setattr(sys, "path", list(sys.path))
     monkeypatch.syspath_prepend(str(hooks))
-    for module in ("lane_walls", "lane_own_owns", "zone_guard_absorb", "orc_package_refusal", "git_pathspec"):
+    for module in ("lane_walls", "lane_own_owns", "zone_guard_absorb", "orc_package_refusal", "git_top",
+                   "orc_pathspec", "orc_from_file", "orc_index_only", "orc_git_paths", "orc_stash_words",
+                   "orc_rewrites_worktree", "orc_judge_pathspec", "orc_judge_top", "orc_judge_from_file",
+                   "orc_git_stash", "orc_git_worktree"):
         monkeypatch.delitem(sys.modules, module, raising=False)
 
     def run(tool, tool_input, session="orc", with_manifest=True, cwd=None):

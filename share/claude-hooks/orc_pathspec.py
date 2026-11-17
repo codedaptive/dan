@@ -11,7 +11,8 @@ Other magic words (icase, attr) do not change which folder is named. Pure: reads
 .git or .jj exists at or above cwd.
 """
 import os
-from pathlib import Path
+
+from git_top import git_top
 
 GLOB_CHARS = "*?["
 SHORT_MAGIC = {"/": "top", "!": "exclude", "^": "exclude"}
@@ -31,13 +32,6 @@ def _magic(arg: str) -> tuple[set[str], str]:
     return {SHORT_MAGIC[c] for c in arg[1:i]}, path
 
 
-def _top(cwd: str) -> str:
-    """The nearest folder at or above cwd holding .git or .jj, else cwd; the repository top
-    (zone-guard.py also uses it for git clean, reset, stash and --pathspec-from-file)."""
-    p = Path(cwd)
-    return str(next((a for a in [p, *p.parents] if (a / ".git").exists() or (a / ".jj").exists()), p))
-
-
 def orc_pathspec(arg: str, cwd: str) -> str | None:
     """The absolute real path arg names when git runs in cwd, or None for exclude magic. For a
     pattern (not literal magic) it is the folder before the first glob character (the base when
@@ -46,7 +40,7 @@ def orc_pathspec(arg: str, cwd: str) -> str | None:
     if "exclude" in magic:
         return None
     real_cwd = os.path.realpath(cwd)
-    base = _top(real_cwd) if "top" in magic else real_cwd
+    base = git_top(real_cwd) if "top" in magic else real_cwd
     cut = min((path.find(c) for c in GLOB_CHARS if c in path), default=len(path))
     if "literal" not in magic and cut < len(path):
         path = path[:cut].rpartition("/")[0]
