@@ -23,7 +23,7 @@ local 6 skip ticks.
   codeteam-land MANIFEST alpha-bisect HASH       find and confirm a bad landing with validation probes and report it
   codeteam-land MANIFEST host-reserve HOST MINUTES --reason WHY   no new Stage 6 run starts on HOST meanwhile (D510)
   codeteam-land MANIFEST host-release HOST      end this team's reservation of HOST
-  codeteam-land MANIFEST land-one WO             merge one checked entry now
+  codeteam-land MANIFEST land-one WO             land one checked entry now, running its owed integration step alone first
   codeteam-land MANIFEST land-hold WO | land-next WO
   codeteam-land MANIFEST revert WO               revert a landed work order, as a landing of its own
   codeteam-land MANIFEST install-hook            the reference-transaction hook guarding landing, integration and base
@@ -99,6 +99,8 @@ from codeteam_ready_batch import ready_batch
 from codeteam_batch_tree import batch_tree
 from codeteam_integration_send_back import integration_send_back
 from codeteam_queue_batch import queue_batch
+from codeteam_land_one import land_one
+from codeteam_warm_itest import warm_itest
 from codeteam_term_handlers import term_handlers
 
 # Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
@@ -686,11 +688,6 @@ def recheck_row(M: str, wo: str, overlapping_wos: Iterable[str], zones: Iterable
     return {"time": time, "M": M, "wo": wo, "overlapping": list(overlapping_wos), "zones": sorted(zones)}
 
 
-def warm_source(team_root: str | Path) -> Path | None:
-    source = Path(team_root) / "land" / "itest"
-    return source if source.is_dir() else None
-
-
 def zone_of_file(team, f):
     for z, dirs in team.zones.items():
         if any(d in (".", "") or f == d or f.startswith(d + "/") for d in dirs):
@@ -1061,12 +1058,7 @@ def cmd_wo_cut(team, a):
     clear_stale_branch(team, branch, wo, path)
     root_links(team, path)
     git(team.repo, "worktree", "add", "-q", "-b", branch, str(path), team.integration)
-    source = warm_source(team.root)
-    if source is not None:
-        warm_clone(source, path)
-        lt_mark = Path(out(source, "rev-parse", "--path-format=absolute", "--git-dir")) / "codeteam-prepared"
-        if lt_mark.exists():            # its prepared folders came with the clone: same lockfile, same state
-            shutil.copy(lt_mark, Path(out(path, "rev-parse", "--path-format=absolute", "--git-dir")) / "codeteam-prepared")
+    warm_itest(team.root, path, warm_clone)
     prepare(team, path)
     # Q-58 (D362): the build output the warm clone and prepare brought stays out of Time Machine; the hourly sweep
     # marks what the tree's builds make later.
@@ -4717,11 +4709,7 @@ def cmd_queue_run(team, a):
 def cmd_land_one(team, a):
     if v54_unmoved(team):
         die(NOT_MOVED)
-    with Lock(team):
-        prune_queue(team)
-        p = entry_path(team, a.wo) or die(f"{a.wo} is not queued")
-        res = land_entry(team, p)
-    sys.exit(res)
+    sys.exit(land_one(team, a.wo, SimpleNamespace(**globals())))
 
 
 def revert_args(parents: list[str]) -> list[str]:

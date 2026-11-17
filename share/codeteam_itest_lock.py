@@ -10,11 +10,13 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
+LOCK_FILE = "itest.lock"        # in the team's land/ folder; wo-cut's warm_itest tries the same file
+
 
 @contextmanager
 def itest_lock(folder: Path) -> Iterator[None]:
-    """Hold an exclusive flock on folder/"itest.lock" (created when missing) for the block; closing the file at the
+    """Hold an exclusive flock on folder/LOCK_FILE (created when missing) for the block; closing the file at the
     block's end releases it."""
-    with (Path(folder) / "itest.lock").open("a") as lock:
+    with (Path(folder) / LOCK_FILE).open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         yield
