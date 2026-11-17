@@ -872,8 +872,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     (feature review, backlog) is sent through `security_fix_forward` too.
   - **`send-back` is not for a security finding.** Kong files one after publish with `codeteam-land <m> finding
     <change> --kind security`, where it holds nothing. `send-back`'s findings carry no kind and hold the change
-    until Kong approves again. `approve`, `land-change`, `land-verdict` and `publish` read no findings, so none holds
-    on a security finding.
+    until Kong approves again. `approve`, `land-change`, `land-verdict` and `publish` do not stop on an open finding, so
+    none holds on a security finding.
   - **No public step.** No step in `codeteam-land` or `bin/land_v55` makes code public: the publish of G8 moves the
     team's private base. The public gate, when one is built, reads the open security findings in
     `land/findings/<change>.json`.

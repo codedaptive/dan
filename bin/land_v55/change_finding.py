@@ -7,8 +7,8 @@ def change_finding(team: Team, a) -> None:
     """finding under [land] v55: a finding on a published change (a.feature, its ID or a unique prefix), filed as
     <change ID>#<n> in findings/<change ID>.json, and one REQUEST to the zone's coordinator to fix it forward in the
     zone's next squash (squash --fixes, closed when that squash publishes). A finding of kind security is filed the
-    same way and raised with security_fix_forward instead, which also tells the orchestrator; it holds nothing
-    (rule 12). --same-as adds the filer to a finding already filed on the change instead."""
+    same way and raised with security_fix_forward instead, which also tells the orchestrator when it is not the
+    coordinator; it holds nothing (rule 12). --same-as adds the filer to a finding already filed on the change instead."""
     me = host.os.environ.get("CODETEAM_SESSION") or host.die("set CODETEAM_SESSION to your session name")
     if a.wo:
         host.die("v5.5 findings name the change, not work orders: drop --wo")
