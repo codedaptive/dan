@@ -35,7 +35,7 @@ def assert_waiting(world):
 def assert_published(world):
     assert not (world.team.dir / cl.LANDING_FILE).exists()
     assert world.jj.bookmarks["main"] == world.jj.bookmarks["integration"] == "M2"
-    assert len(flow.published_rows(world)) == 1
+    flow.assert_published_row(world, flow.COMMENT_ONLY_ROW)
 
 
 def test_python_comment_squash_publishes(world, monkeypatch):

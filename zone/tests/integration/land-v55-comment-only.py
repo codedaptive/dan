@@ -63,12 +63,23 @@ def published_rows(world):
     return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
 
+COMMENT_ONLY_ROW = {"commit": "M2", "change_id": "fullchange", "zone": "app",
+                    "no_build": "comment-only: no build, no tests"}
+
+
+def assert_published_row(world, expected):
+    rows = published_rows(world)
+    assert len(rows) == 1
+    assert "time" in rows[0]
+    assert {key: value for key, value in rows[0].items() if key != "time"} == expected
+
+
 def test_comment_only_publishes_immediately(world):
     with patch.object(cl, "comment_only_squash", return_value=True, create=True):
         land(world)
     assert not (world.team.dir / cl.LANDING_FILE).exists()
     assert world.jj.bookmarks["main"] == world.jj.bookmarks["integration"] == "M2"
-    assert len(published_rows(world)) == 1
+    assert_published_row(world, COMMENT_ONLY_ROW)
 
 
 def test_code_change_waits_for_verdict(world):
@@ -86,9 +97,7 @@ def test_code_change_waits_for_verdict(world):
 def test_comment_only_record_and_output_text(world, capsys):
     with patch.object(cl, "comment_only_squash", return_value=True, create=True):
         land(world)
-    rows = published_rows(world)
-    assert len(rows) == 1
-    assert rows[0]["no_build"] == "comment-only: no build, no tests"
+    assert_published_row(world, COMMENT_ONLY_ROW)
     assert "comment-only: no build, no tests" in capsys.readouterr().out.splitlines()
 
 
@@ -120,9 +129,7 @@ def test_published_record_omits_absent_no_build(world):
     rec = {"change_id": "fullchange", "commit": "S", "zone": "app", "position": "M1", "base": "E", "changed": []}
     (world.team.dir / cl.LANDING_FILE).write_text(json.dumps(rec))
     cl.publish_landing(world.team, "fullchange", rec, world.folder, world.cfg)
-    rows = published_rows(world)
-    assert len(rows) == 1
-    assert "no_build" not in rows[0]
+    assert_published_row(world, {"commit": "M1", "change_id": "fullchange", "zone": "app"})
 
 
 if __name__ == "__main__":
