@@ -7,7 +7,8 @@ waiting process execs its tool, and settles every job from the files alone, so i
 time. Every read-modify-write of a job file holds flock(Q/.lock) and replaces the file atomically; the deck and the
 clients read only Q/*.json, so everything else in Q is a dot-file. A run job carries the submitter's environment
 (`env`) for its whole life, and the runner hands it to the child it starts. The runner's heartbeat is
-Q/../queue-runner.json. A decision lists and reads Q once.
+Q/../queue-runner.json: budget, use, swap, and each team's running and waiting jobs. A decision lists and reads Q
+once.
 
   codeteam-buildq [--once | --standby]
     --once     one decision, then exit.
@@ -23,6 +24,7 @@ import re
 import sys
 import time
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -44,9 +46,12 @@ import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "share"))
 import codeteam_hang
+import codeteam_team_counts
+import codeteam_team_slot
 
 # "land": the landing gate's tests (codeteam-land, spec v5 §4): offered a start before every other class, with a
-# guaranteed share; leads' own runs wait behind it (Bob, 2026-11-06).
+# guaranteed share; leads' own runs wait behind it (Bob, 2026-11-06). Ahead of every class comes the team guarantee
+# (Bob 2026-11-17, D555): a team with a job waiting and nothing running starts its job first (Runner.next_job).
 CLASSES = ("land", "full", "post", "pre", "dev")  # start order: a class earlier here is offered a start first
 SHARES = {"land": (2, 0), "full": (1, 1), "post": (1, 2), "pre": (1, 2), "dev": (1, 0)}   # (guaranteed, ceiling); 0 = none
 DEFAULT_BUDGET = 6
@@ -234,6 +239,18 @@ def round_robin(queued: list[dict], last_start: dict) -> list[dict]:
         virtual += 1
         last[team] = virtual
     return order
+
+
+def pool_admits(cls: str, heads: dict[str, dict | None], count: Counter, used: float, cfg: Config) -> bool:
+    """Whether the shared pool starts class cls's head now: the class is under its guaranteed share, or the head fits
+    the budget beside the running jobs (team-guarantee starts count like any other) and the room reserved for other
+    classes, and the class is under its ceiling."""
+    guaranteed, ceiling = cfg.shares[cls]
+    if count[cls] < guaranteed:
+        return True
+    # A class under its guaranteed share that has a startable job waiting keeps the room its next job needs.
+    reserved = sum(h["cost"] for o, h in heads.items() if o != cls and h and count[o] < cfg.shares[o][0])
+    return used + heads[cls]["cost"] + reserved <= cfg.budget and (ceiling == 0 or count[cls] < ceiling)
 
 
 @dataclass
@@ -559,49 +576,58 @@ class Runner:
                 last[j.get("team")] = max(last.get(j.get("team"), 0), j["started"])
         return round_robin([j for j in jobs if j.get("class") == cls and j.get("state") == "queued"], last)
 
-    def head(self, cls: str, jobs: list[dict], guard: Guard) -> dict | None:
-        """The class's next job: first in order that has a cost (a job submitted since this decision priced the queue
-        waits for the next one) and whose worktree is not still being warmed."""
-        if guard.hold(cls):
-            return None
-        order = self.class_order(cls, jobs)
+    @staticmethod
+    def startable(jobs: list[dict], guard: Guard) -> Callable[[dict], bool]:
+        """Whether a queued job may start in this decision, for the team guarantee and the class heads alike: the swap
+        guard does not hold its class, it has a cost (a job submitted since this decision priced the queue waits for
+        the next one), its worktree is not still being warmed, and no running job holds its worktree and port."""
         # One build at a time per worktree and port (2026-11-04: GeniusLocusKit submitted 16 Swift groups at once,
         # they started together in one worktree, and xcodebuild failed on its locked build database). A queued job
         # waits while a job for the same worktree and port runs; jobs in other worktrees or the other port go ahead.
         busy = {(j.get("worktree"), job_port(j)) for j in jobs
                 if j.get("state") == "running" and job_port(j)}
-        return next((j for j in order if j.get("cost") is not None and not warm_held(j.get("warm_lock"))
-                     and (not job_port(j) or (j.get("worktree"), job_port(j)) not in busy)), None)
+        return lambda j: (guard.hold(j["class"]) is None and j.get("cost") is not None
+                          and not warm_held(j.get("warm_lock"))
+                          and (not job_port(j) or (j.get("worktree"), job_port(j)) not in busy))
 
-    def next_job(self, cfg: Config, guard: Guard) -> dict | None:
+    def head(self, cls: str, jobs: list[dict], startable: Callable[[dict], bool]) -> dict | None:
+        """The class's next job: the first in its start order that is startable."""
+        return next(filter(startable, self.class_order(cls, jobs)), None)
+
+    def next_job(self, cfg: Config, guard: Guard) -> tuple[dict, str | None] | None:
+        """The job to start next and the guarantee it starts under. The team guarantee comes first, ahead of the
+        shared pool (Bob 2026-11-17, D555): a team with a startable job waiting and nothing running starts its job
+        ("team"), over the budget, the ceilings and the reservation if need be. Otherwise the class loop picks (None)."""
         jobs = list(self.jobs.values())
+        startable = self.startable(jobs, guard)
+        if (job := codeteam_team_slot.team_slot(jobs, CLASSES, startable)) is not None:
+            return job, "team"
+        job = self.class_pick(cfg, jobs, startable)
+        return None if job is None else (job, None)
+
+    def class_pick(self, cfg: Config, jobs: list[dict], startable: Callable[[dict], bool]) -> dict | None:
+        """The shared pool's next job: each class's head in CLASSES order starts while the class is under its
+        guaranteed share, or while it fits the budget (after the room reserved for classes under their share) and its
+        ceiling."""
         running = [j for j in jobs if j.get("state") == "running"]
         used = sum(j.get("cost") or 0 for j in running)
         count = Counter(j.get("class") for j in running)
-        heads = {cls: self.head(cls, jobs, guard) for cls in CLASSES}
-        for cls in CLASSES:
-            job = heads[cls]
-            if job is None:
-                continue
-            guaranteed, ceiling = cfg.shares[cls]
-            if count[cls] < guaranteed:
-                return job
-            # A class under its guaranteed share that has a startable job waiting keeps the room its next job needs.
-            reserved = sum(h["cost"] for o, h in heads.items() if o != cls and h and count[o] < cfg.shares[o][0])
-            if (used + job["cost"] + reserved <= cfg.budget
-                    and (ceiling == 0 or count[cls] < ceiling)):
-                return job
-        return None
+        heads = {cls: self.head(cls, jobs, startable) for cls in CLASSES}
+        return next((heads[cls] for cls in CLASSES if heads[cls] is not None
+                     and pool_admits(cls, heads, count, used, cfg)), None)
 
     def start_jobs(self, cfg: Config, guard: Guard) -> None:
-        while (job := self.next_job(cfg, guard)) is not None:
-            self.start(job)
+        while (picked := self.next_job(cfg, guard)) is not None:
+            self.start(*picked)
 
-    def start(self, job: dict) -> None:
+    def start(self, job: dict, guarantee: str | None = None) -> None:
         """Marks a queued job running (its job file keeps its env), and for a run job starts `zone-tool test` with
-        that env."""
+        that env. A job started by a guarantee that is not its class's ("team") carries it as `guarantee`, written
+        with the mark, so a reader of the file can tell why it started; other starts write no such key."""
         ticket, now = job["ticket"], time.time()
         marked = {"state": "running", "started": now, "position": None, "hold": None}
+        if guarantee:
+            marked["guarantee"] = guarantee
         if job.get("kind") == "slot":
             self.write(ticket, marked, expect="queued")               # the waiting codeteam-slot execs its tool
             return
@@ -674,7 +700,8 @@ class Runner:
     def write_heartbeat(self, cfg: Config, guard: Guard, jobs: list[dict]) -> None:
         used = sum(j.get("cost") or 0 for j in jobs if j.get("state") == "running")
         beat = {"pid": os.getpid(), "beat": time.time(), "budget": cfg.budget, "used": used,
-                "swap": guard.swap, "swap_max": guard.swap_max, "swap_hold": guard.swap_hold}
+                "swap": guard.swap, "swap_max": guard.swap_max, "swap_hold": guard.swap_hold,
+                "teams": codeteam_team_counts.team_counts(jobs)}
         atomic_write(self.q.parent / "queue-runner.json", beat, 0o644)
 
 
