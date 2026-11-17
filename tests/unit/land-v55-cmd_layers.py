@@ -105,5 +105,20 @@ def test_v54_without_ref_checks_landing(team, layer_fakes, capsys):
     assert capsys.readouterr().out == "layers: 0 violations at landing (order: a < b)\n"
 
 
+def test_change_without_order_reports_commit_and_returns(team, monkeypatch, capsys):
+    monkeypatch.setattr(cl, "change_layer_changes", Mock(return_value=([], "commit123", "label", [])))
+    monkeypatch.setattr(cl, "layer_violations", Mock(side_effect=AssertionError("unexpected layer_violations")))
+
+    assert cl.cmd_layers(team, SimpleNamespace(ref=None, feature=None, change="X", json=False)) is None
+    assert capsys.readouterr().out == "no [layers] order in team.toml at commit123: nothing to check\n"
+
+
+def test_without_change_and_order_keeps_existing_message(team, monkeypatch, capsys):
+    monkeypatch.setattr(cl, "layer_violations", Mock(return_value=([], [])))
+
+    assert cl.cmd_layers(team, SimpleNamespace(ref=None, feature=None, change=None, json=False)) is None
+    assert capsys.readouterr().out == "no [layers] order in team.toml: nothing to check\n"
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))

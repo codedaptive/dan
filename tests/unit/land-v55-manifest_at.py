@@ -44,11 +44,13 @@ def test_manifest_outside_repo_returns_disk_manifest_without_git(team, monkeypat
     git.assert_not_called()
 
 
-def test_missing_manifest_at_ref_returns_disk_manifest(team, monkeypatch):
+def test_missing_manifest_at_ref_returns_no_manifest(team, monkeypatch):
     git = Mock(return_value=SimpleNamespace(stdout="", returncode=1))
     monkeypatch.setattr(cl, "git", git)
 
-    assert cl.manifest_at(team, "c1") is team.m
+    manifest = cl.manifest_at(team, "c1")
+    assert manifest == {}
+    assert manifest is not team.m
     git.assert_called_once_with(Path("/r"), "show", "c1:teams/t.toml", check=False)
 
 

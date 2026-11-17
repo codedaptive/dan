@@ -53,7 +53,8 @@ entry, drop_fixes) and asks the reviewers after publish (owners) to read the cha
 them. Under [land] v55 finding, findings, reviewed and layers --change name a published change by its ID or a unique
 prefix (published_change): change_finding files a finding on it and sends the fix to the zone's coordinator for the
 zone's next squash, change_reviewed records a review in REVIEWED_FILE, and change_layer_changes lists the layer
-violations the change added, with the [layers] order from the team manifest at each commit (manifest_at). The findings
+violations the change added, with the [layers] order from the team manifest at each commit (manifest_at; a commit
+without the manifest has no order). The findings
 command's listing helpers (findings_key, filtered_findings, print_findings, finding_line) serve v5.4 and v5.5 alike:
 bind runs for every team, and findings_key resolves a published change only under [land] v55. findings-count
 (cmd_findings_count, finding_counts) counts every finding and sent-back round by kind, Reason: and raiser, under

@@ -879,7 +879,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   names `<commit> (new since <commit[:10]>^, change <change ID>)`; `--json`'s `ref` is the commit. It reads only the
   change's commit and its parent, never the landing ref, and wins over `--ref` and `--feature`. The `[layers] order`
   is read from the team manifest at the commit (and the parent's from the manifest at the parent), by the manifest's
-  path relative to the repo; when the manifest is not in the repo or not at that commit, the manifest on disk is used
+  path relative to the repo. Outside the repo, the manifest on disk is used; in the repo but absent at the commit or
+  the parent, that side has no order and no violations (so with the parent missing, every violation at the commit is
+  new; with the commit missing, it prints `no [layers] order in <manifest> at <commit>: nothing to check`)
   (`bin/land_v55/manifest_at.py`). `--feature` is unchanged.
 - **`codeteam-land <m> layers`** without `--ref` checks `integration` under `[land] v55` (where land-change lands on
   integration and there is no landing branch), and `landing` otherwise.

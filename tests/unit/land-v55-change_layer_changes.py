@@ -57,5 +57,45 @@ def test_order_comes_from_commit_manifest_not_disk(monkeypatch):
     ]
 
 
+@pytest.fixture
+def missing_parent_manifest(monkeypatch):
+    team = SimpleNamespace(repo=Path("/r"), manifest=Path("/r/teams/t.toml"),
+                           m={"layers": {"order": ["libs", "apps"]}})
+    trees = {"c1": "libs/a/Cargo.toml", "c1^": "libs/a/Cargo.toml"}
+    texts = {
+        "c1:teams/t.toml": ('[layers]\norder = ["libs", "apps"]\n', 0),
+        "c1^:teams/t.toml": ("", 128),
+        "c1:libs/a/Cargo.toml": ('[dependencies]\nb = { path = "../../apps/b" }\n', 0),
+        "c1^:libs/a/Cargo.toml": ('[dependencies]\nb = { path = "../../apps/b" }\n', 0),
+    }
+
+    def fake_out(repo, action, recursive, names_only, ref):
+        assert (repo, action, recursive, names_only) == (Path("/r"), "ls-tree", "-r", "--name-only")
+        return trees[ref]
+
+    def fake_git(repo, action, ref, check):
+        assert (repo, action, check) == (Path("/r"), "show", False)
+        text, returncode = texts[ref]
+        return SimpleNamespace(stdout=text, returncode=returncode)
+
+    monkeypatch.setattr(cl, "out", fake_out)
+    monkeypatch.setattr(cl, "git", fake_git)
+    return team
+
+
+def test_missing_parent_manifest_makes_commit_violation_new(missing_parent_manifest, monkeypatch):
+    monkeypatch.setattr(cl, "published_change", Mock(return_value={"change_id": "fullchange", "commit": "c1"}))
+
+    assert cl.change_layer_changes(missing_parent_manifest, "full") == (
+        ["libs", "apps"], "c1", "c1 (new since c1^, change fullchange)",
+        [{"from": "libs/a", "from_layer": "libs", "to": "apps/b", "to_layer": "apps",
+          "manifest": "libs/a/Cargo.toml:2"}],
+    )
+
+
+def test_empty_manifest_has_no_order_or_violations(missing_parent_manifest):
+    assert cl.layer_violations(missing_parent_manifest, "c1", {}) == ([], [])
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))

@@ -7,7 +7,8 @@ def change_layer_changes(team: Team, key: str) -> tuple[list[str], str, str, lis
     """layers --change: the layer violations at the published change's commit that its parent does not have, keyed
     on (from, to, manifest file) so a moved line is not new. Returns (the [layers] order read at the commit, the
     commit, the label cmd_layers prints, the new violations). Each side reads its [layers] order from the team manifest
-    at its own commit (manifest_at), not from the manifest on disk."""
+    at its own commit (manifest_at), not from the manifest on disk. A side with no manifest at its commit has no order
+    and no violations, so with the parent missing it every violation at the commit is new."""
     row = host.published_change(team, key) or host.die(f"{key}: not a published change")
     commit = row["commit"]
     order, found = host.layer_violations(team, commit, host.manifest_at(team, commit))
