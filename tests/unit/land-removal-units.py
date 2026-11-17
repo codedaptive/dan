@@ -99,7 +99,7 @@ def test_public_api_and_security_changes_queue_for_review() -> None:
                              "changed_files": ["A/auth/store.rs"], "reach": ["A", "B"],
                              "check_integration": ["A", "B"], "interface_changes": {"open": ["B"]},
                              "api_delta": {"removed": ["fn open"], "changed": [], "added": []},
-                             "now": "queued-time", "tag_wo": None,
+                             "now": "queued-time", "tag_wo": None, "refuse_carried_orders": None,
                              "git": SimpleNamespace(returncode=0)}
             for name, result in collaborators.items():
                 stack.enter_context(patch.object(cl, name, return_value=result))
