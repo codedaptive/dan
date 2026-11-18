@@ -10,7 +10,8 @@ or absolute (codegraph's CLI, `callees --json`). A callee carries no line, so it
 query asks for CODEGRAPH_LIMIT callees, and the rule for when an answer is complete lives with that limit in
 codeteam_codegraph_complete.py; an incomplete answer is not used, that test is matched on its stack alone, and it is
 named in the result. Only a symbol that is an identifier is asked: a vitest name such as `<file> > describe > test`
-splits to no symbol, and asking would cost a query under the itest lock and name the test incomplete for nothing.
+splits to a fragment that is no symbol, and asking would cost a query under the itest lock and name the test
+incomplete for nothing.
 """
 
 import json
