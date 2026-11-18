@@ -17,6 +17,8 @@ tree top: the nearest .git or .jj at or above it, else by position <team>/wo/<la
 a path with no tree top is still searched, and a package found there has no lane. The lanes and
 their areas come from lane_walls, read as the orc's walls (lane "orc", zone "."), so the owner
 it names is the one push-up and the lanes' guards would name; the orc itself is never named.
+orchestrator_owns is not read, so an orchestrator_owns path inside a package is refused too and
+named for the lane that covers it (R-41, Orc #4886).
 
 The coordinator's contract for R-41 item 2:
 - IN: any write or removal that would change a file inside a code package folder, including
@@ -97,7 +99,7 @@ def _owner(walls: lane_walls.Walls, rels: tuple[str, str]) -> str | None:
                  and isinstance(r, dict) and str(r.get("path", "")).strip("/") == "."), None)
 
 
-def _refusal(real: str, m: dict, manifest: str | Path, codeteam_home: str | Path) -> str | None:
+def _refusal(real: str, m: dict, codeteam_home: str | Path) -> str | None:
     """orc_package_refusal for one real path, the manifest already read as m."""
     team_root = Path(m.get("worktree_root") or f"~/devlop/{m.get('product', '')}-team").expanduser()
     team = Path(os.path.realpath(team_root))
@@ -117,9 +119,7 @@ def _refusal(real: str, m: dict, manifest: str | Path, codeteam_home: str | Path
     pkg_rel = os.path.relpath(pkg, top)
     rel = os.path.relpath(real, top) if _under(real, top) else pkg_rel
     walls = lane_walls.load_walls(lane="orc", zone=".", owns=(), team_json=team_root / "team" / "team.json",
-                                  codeteam_home=codeteam_home, manifest=manifest)
-    if walls.orchestrator_owned(rel) or walls.orchestrator_owned(pkg_rel):
-        return None
+                                  codeteam_home=codeteam_home)
     lane = _owner(walls, (rel, pkg_rel))
     if lane is None:
         return f"`{pkg_rel}` has no lane; its code would fall to the orc zone (R-41)"
@@ -130,14 +130,13 @@ def _refusal(real: str, m: dict, manifest: str | Path, codeteam_home: str | Path
 def orc_package_refusal(path: str | Path, manifest: str | Path, codeteam_home: str | Path) -> str | None:
     """The refusal for an orc write to path, naming the package and its lane, or None when the
     path is outside the team's trees, outside both any tree and the team root, neither in nor
-    holding a code package folder, or one the manifest's orchestrator_owns names (path or
-    package). A missing, unreadable or bad-TOML manifest gives None, as lane_walls.load_walls
-    takes it. A path with glob characters anywhere is judged by each match in sorted order, the
-    first refusal returned, or as written when it matches nothing."""
+    holding a code package folder. A missing, unreadable or bad-TOML manifest gives None. A path
+    with glob characters anywhere is judged by each match in sorted order, the first refusal
+    returned, or as written when it matches nothing."""
     try:
         with open(manifest, "rb") as f:
             m = tomllib.load(f)
     except (OSError, tomllib.TOMLDecodeError):
         return None
     paths = (sorted(glob.glob(str(path))) or [path]) if GLOB_CHARS & set(str(path)) else [path]
-    return next(filter(None, (_refusal(os.path.realpath(p), m, manifest, codeteam_home) for p in paths)), None)
+    return next(filter(None, (_refusal(os.path.realpath(p), m, codeteam_home) for p in paths)), None)
