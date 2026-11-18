@@ -104,6 +104,11 @@ def test_v55_kong_omits_replaced_rulings(kong_text, obsolete):
 
 
 def test_v55_kong_does_not_approve_after_fold(kong_text):
+    approval = "the commit you reviewed and your fix"
+    fold = "jj squash --from <fix> --into <squash>"
+    assert kong_text.count(approval) == 1
+    assert kong_text.count(fold) == 1
+    assert kong_text.index(approval) < kong_text.index(fold)
     assert "approve the squash at its new commit" not in kong_text
     assert "then approve at the new commit" not in kong_text
 
