@@ -205,5 +205,6 @@ Bob, 2026-11-18 (creator #5328; catalog 4731620): designers were drifting into f
 3. Only Bob changes the plan: the current milestone, its done condition or the order. A new idea goes to a `next review <team>` fact, brought to Bob when the milestone is done or when he asks.
 4. The designer starts no work order or brief outside the current milestone.
 5. The orchestrator owns found work: findings, fix-forwards, test moves, cleanups and small bugs. It handles them from the record, in lanes the milestone is not using, with milestone work orders always first. Only a truly new need goes to the designer, as one line; one that does not block the milestone waits on the `next review` list.
+6. Designers, orchestrators and zone coordinators keep Claude Code's task list (TaskCreate, TaskUpdate, TaskList, TaskGet) as a working checklist that survives compaction (creator #5344; catalog e7b9c25). It is never the record: milestones stay MOOT facts and work orders the landing records, and those win on any disagreement.
 
 Sources: conversation with Bob, 2026-11-10; jj command reference and config documentation, release 0.47.1 (sections on workspace, sparse, squash, restore, rebase, run, bisect run, fix, absorb, interdiff, util gc, snapshot settings); moot's `.gitattributes`; measured disk use of `team-moot`.
