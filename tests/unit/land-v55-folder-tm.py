@@ -63,7 +63,8 @@ def test_zone_exclusion_runs_after_lock_release(folders):
     assert folders.tm.exclude.call_count == 1
 
 
-def test_existing_zone_has_no_exclusion(folders, tmp_path):
+def test_existing_zone_has_no_exclusion(folders, tmp_path, monkeypatch):
+    monkeypatch.setattr(cl.codeteam_jj, "widen_folder", Mock())
     (tmp_path / "zwt" / "app").mkdir(parents=True)
     assert cl.ensure_zone_folder(folders.team, "app", folders.cfg) == (tmp_path / "zwt" / "app", "zone/app")
     folders.tm.build_dirs.assert_not_called()

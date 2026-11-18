@@ -179,9 +179,11 @@ def add_request_folder(repo, zone_folder, folder, name, zone, paths, *, config, 
 
 def widen_folder(folder, paths, *, config, run=None) -> tuple[str, ...]:
     """Add to the folder's sparse set each of paths it lacks, in order, with one `sparse set`; return those added.
-    Never removes a path. Paths compare stripped of spaces and a trailing "/", as `sparse list` prints them."""
+    Never removes a path. Paths compare stripped of spaces and a trailing "/", as sparse_list returns them. The
+    current paths are read with sparse_list, which never snapshots, so a widen that adds nothing leaves the folder
+    untouched (a snapshot rewrites @ and can track new files in a lead's live folder)."""
     require_version(folder, config=config, run=run)
-    have = {line.strip().rstrip("/") for line in _jj(["sparse", "list"], folder, config, run).stdout.splitlines()}
+    have = set(sparse_list(folder, config=config, run=run))
     missing = tuple(p for p in (path.strip().rstrip("/") for path in paths) if p not in have)
     if missing:
         _jj(["sparse", "set", *(arg for path in missing for arg in ("--add", path))], folder, config, run)

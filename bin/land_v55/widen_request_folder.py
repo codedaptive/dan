@@ -1,0 +1,17 @@
+from __future__ import annotations
+
+host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
+
+
+def widen_request_folder(team: Team, rec: dict, cfg: Path) -> tuple[str, ...]:
+    """Add to a v5.5 request folder the paths its zone's folder paths now give for the record's own paths (its deps'
+    paths and the root files; orc: its own as given), and return those added. A request folder is never widened past
+    its recorded paths except for root_files and deps entries added since its cut. When the paths differ from the
+    record's, the record takes them once the widen has returned (uncommitted reads rec["paths"]); a failed widen
+    saves nothing."""
+    target = host.zone_folder_paths(team, rec["zone"], rec["paths"])
+    added = host.codeteam_jj.widen_folder(rec["tree"], target, config=cfg)
+    if target != rec["paths"]:
+        rec["paths"] = target
+        team.save_wo(rec)
+    return added

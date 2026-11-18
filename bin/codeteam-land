@@ -18,6 +18,8 @@ local 6 skip ticks.
                                              holding P plus the zone's deps' paths and [land] root_files
                                              (orc: P only; default: the zone folder's paths)
   codeteam-land MANIFEST folder-remove WO [--force]   [land] v55: remove a request folder and retire its record
+  codeteam-land MANIFEST folder-widen WO --tree PATH   [land] v55: add to WO's request folder at PATH the root_files
+                                             and deps entries added since its cut (else a no-op)
   codeteam-land MANIFEST jj-config               [land] v55: write the team's jj config and print its path (no jj call)
   codeteam-land MANIFEST join WO                 [land] v55: put the request folder's last commit on its zone
                                              (exit 3: rebased onto the moved zone; 2: conflicted)
@@ -7078,6 +7080,7 @@ def main(argv):
     p = sp.add_parser("wo-retire"); p.add_argument("wo"); p.add_argument("--force", action="store_true")
     p.add_argument("--reason", default=None)
     p = sp.add_parser("folder-remove"); p.add_argument("wo"); p.add_argument("--force", action="store_true")
+    p = sp.add_parser("folder-widen"); p.add_argument("wo"); p.add_argument("--tree", required=True)
     sp.add_parser("jj-config")
     p = sp.add_parser("join"); p.add_argument("wo")
     p = sp.add_parser("zit"); p.add_argument("zone")
@@ -7121,8 +7124,10 @@ def main(argv):
     p.add_argument("--known-failing", nargs="+", help="adopt: zones Bob accepts as red at the move (each gets a work order)")
     p.add_argument("--reason", default=None)
     a = ap.parse_args(argv)
-    # migrate plan and findings-count only read, so they make no land/ folders.
-    team = Team(a.manifest, create=not ((a.cmd == "migrate" and a.step == "plan") or a.cmd == "findings-count"))
+    # migrate plan and findings-count only read, and folder-widen (which zone-tool runs before each check and test
+    # submit) is a no-op off a v5.5 request folder, so they make no land/ folders.
+    team = Team(a.manifest, create=not ((a.cmd == "migrate" and a.step == "plan")
+                                        or a.cmd in ("findings-count", "folder-widen")))
     {"wo-cut": cmd_wo_cut, "wo-pull": cmd_wo_pull, "land": cmd_land, "queue": cmd_queue,
      "queue-run": cmd_queue_run, "recheck-run": cmd_recheck_run, "land-one": cmd_land_one, "land-hold": cmd_land_hold, "land-next": cmd_land_next, "wo-tag": cmd_wo_tag, "feature-done": cmd_feature_done,
      "finding": cmd_finding, "findings": cmd_findings, "findings-count": cmd_findings_count,
@@ -7131,7 +7136,7 @@ def main(argv):
      "doc-fix": cmd_doc_fix,
      "first-time": cmd_first_time, "layers": cmd_layers,
      "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire, "wo-hold": cmd_wo_hold, "folder-remove": cmd_folder_remove,
-     "jj-config": cmd_jj_config,
+     "folder-widen": cmd_folder_widen, "jj-config": cmd_jj_config,
      "join": cmd_join, "zit": cmd_zit, "squash": cmd_squash, "squash-withdraw": cmd_squash_withdraw, "show": cmd_show, "approve": cmd_approve,
      "send-back": cmd_send_back,
      "would-merge": cmd_would_merge, "land-change": cmd_land_change, "land-verdict": cmd_land_verdict,
