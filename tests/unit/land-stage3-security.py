@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, call, patch
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -27,7 +27,7 @@ def setup(monkeypatch, tmp_path):
                            c=lambda key, default: "Skippy" if key == "orchestrator" else default, notify=Mock())
     row = {"wo": "W1", "zone": "app", "feature": "feat", "tip": "tip", "seen": {},
            "reviewers": {"Kong": "pending"}, "requested": "2026-01-01", "state": "pending"}
-    mocks = SimpleNamespace(**{name: Mock() for name in ("security_fix_forward", "send_review_back", "partner_review_back",
+    mocks = SimpleNamespace(**{name: Mock() for name in ("send_review_back", "partner_review_back",
                               "save_record", "release_reviewed_entry", "review_entry_notice", "update_finding")})
     mocks.review_entry_notice.return_value = "queued"
     for name, mock in vars(mocks).items():
