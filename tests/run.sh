@@ -1188,6 +1188,26 @@ check "jj init: existing exchange is not backed up" "! git -C '$JJT/origin.git' 
 check "jj init: team records both lanes" "python3 -c \"import json; t=json.load(open('$JJROOT/team/team.json')); assert set(t['lanes']) == {'a', 'b'}\""
 check "jj init: adding b preserves a's ledger" "[ \"\$(cat '$JJROOT/workcrews/a/ledger/marker' 2>/dev/null)\" = preserved ]"
 check "jj init: adding b makes no worktree or lane branch" "[ \"\$(git -C '$JJR' worktree list --porcelain | grep -c '^worktree ')\" = 1 ] && ! git -C '$JJR' show-ref --verify --quiet refs/heads/lane/b"
+# [land] v55 without enabled cuts from integration (S-42).
+cat > "$JJT/noenabled-team.toml" <<EOT
+product = "jjtest"
+repo = "$JJR"
+base = "main"
+worktree_root = "$JJT/noenabled-root"
+[[lanes]]
+name = "a"
+path = "crates/a"
+[land]
+v55 = true
+EOT
+JJ_INTEGRATION_SHA=$(G -C "$JJR" commit-tree 'main^{tree}' -p main -m 'advance integration')
+git -C "$JJR" branch -f integration "$JJ_INTEGRATION_SHA"
+$CTI init "$JJT/noenabled-team.toml" --lanes a > "$JJT/noenabled.out" 2>&1; JJ_NOENABLED_RC=$?
+JJ_NOENABLED_WT=$(git -C "$JJR" worktree list --porcelain | awk '/^worktree / {path = substr($0, 10)} /^branch refs\/heads\/lane\/a$/ {print path}')
+check "jj init without enabled: succeeds" "[ $JJ_NOENABLED_RC = 0 ]"
+check "jj init without enabled: lane starts at integration" "[ -n '$JJ_NOENABLED_WT' ] && [ \"\$(git -C '$JJ_NOENABLED_WT' rev-parse HEAD)\" = \"\$(git -C '$JJR' rev-parse refs/heads/integration)\" ]"
+$CTI status "$JJT/noenabled-team.toml" > "$JJT/noenabled-status.out" 2>&1; JJ_NOENABLED_STATUS_RC=$?
+check "jj init without enabled: status reports only integration" "[ $JJ_NOENABLED_STATUS_RC = 0 ] && grep -Fxq 'jjtest: integration is 1 ahead of main' '$JJT/noenabled-status.out' && ! grep -Fq 'exchange is' '$JJT/noenabled-status.out'"
 echo beyond > "$JJR/crates/a/extra"
 step "jj init fixture: commit beyond main" "{ env JJ_CONFIG='$JJT/jj.toml' XDG_CONFIG_HOME='$JJT/xdg' jj --repository '$JJR' commit -m beyond >/dev/null 2>>'$JJT/jj.err' && ! git -C '$JJR' merge-base --is-ancestor HEAD refs/heads/main; } || { cat '$JJT/jj.err'; false; }"
 $CTI init "$JJT/team.toml" --lanes a > "$JJT/beyond.out" 2>&1; JJ_BEYOND_RC=$?
