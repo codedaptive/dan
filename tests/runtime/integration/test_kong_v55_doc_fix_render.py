@@ -62,6 +62,46 @@ def kong_text(codeteam, role_team):
     return (role_team.home / "roles" / "Kong.md").read_text()
 
 
+@pytest.fixture
+def zone_text(codeteam, role_team, monkeypatch):
+    role_team.lane_channel = lambda name: role_team.root / name / "channel"
+    role_team.lane_class_of = lambda name: ("", "", "coder")
+    role_team.unit_wt = lambda name, feature: role_team.root / name / feature
+    role_team.prefix = "example-"
+    monkeypatch.setattr(codeteam, "lane_wt", lambda t, name, rec: t.root / name)
+    monkeypatch.setattr(codeteam, "lane_cwd", lambda t, name, rec: t.root / name)
+    monkeypatch.setattr(codeteam, "lane_branch", lambda t, name, rec: t.prefix + name)
+    monkeypatch.setattr(codeteam, "branch_rows", lambda t, lane_branch="Lane branches": "")
+    monkeypatch.setattr(codeteam, "coord_name", lambda name: "Simms")
+    codeteam.render_roles(role_team, {
+        "lanes": {"cli": {"role": "zone", "path": ".", "job": "", "guide": "/fixture/guide.md"}}
+    })
+    return (role_team.home / "roles" / "cli.md").read_text()
+
+
+@pytest.mark.parametrize(
+    "required",
+    [
+        "Kong sends only code findings back",
+        "Kong fixes doc and comment findings and moves misfiled tests himself",
+        "keeps its change ID",
+        "waits until none of your request folders is open",
+        "12c82fd6",
+    ],
+)
+def test_v55_zone_kong_findings_text(zone_text, required):
+    assert required in zone_text
+
+
+def test_v55_zone_does_not_send_all_kong_findings_back(zone_text):
+    assert "Kong sends findings back with" not in zone_text
+
+
+def test_v55_zone_has_no_unrendered_placeholders(zone_text):
+    assert "{{" not in zone_text
+    assert "}}" not in zone_text
+
+
 @pytest.mark.parametrize(
     "required",
     [
