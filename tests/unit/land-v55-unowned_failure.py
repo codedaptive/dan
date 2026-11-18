@@ -84,5 +84,39 @@ def test_no_codegraph_falls_back_to_frame_files(setup, missing, capsys, monkeypa
     assert f"no CodeGraph index in {folder}: matched on the failure's stack frames alone" in capsys.readouterr().out
 
 
+def test_hunk_starting_on_function_last_line_is_sent_back(setup):
+    team, folder, rec = setup
+    cl.squash_hunks.side_effect = lambda team, commit: {"app/a.py": [(30, 32)]} if commit == "CA" else {}
+    assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 failed app/a.py:12") == ["A"]
+
+
+def test_hunk_ending_on_function_first_line_is_sent_back(setup):
+    team, folder, rec = setup
+    cl.squash_hunks.side_effect = lambda team, commit: {"app/a.py": [(8, 10)]} if commit == "CA" else {}
+    assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 failed app/a.py:12") == ["A"]
+
+
+def test_hunk_ending_before_function_first_line_is_not_sent_back(setup):
+    team, folder, rec = setup
+    cl.squash_hunks.side_effect = lambda team, commit: {"app/a.py": [(8, 9)]} if commit == "CA" else {}
+    assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 failed app/a.py:12") == []
+
+
+def test_hunk_starting_after_function_last_line_is_not_sent_back(setup):
+    team, folder, rec = setup
+    cl.squash_hunks.side_effect = lambda team, commit: {"app/a.py": [(31, 32)]} if commit == "CA" else {}
+    assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 failed app/a.py:12") == []
+
+
+def test_frame_on_function_first_line_selects_function(setup):
+    team, folder, rec = setup
+    assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 failed app/a.py:10") == ["A"]
+
+
+def test_frame_on_function_last_line_selects_function(setup):
+    team, folder, rec = setup
+    assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 failed app/a.py:30") == ["A"]
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))

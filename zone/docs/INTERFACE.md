@@ -968,7 +968,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
 - **A landing is a batch (rule 13, SPEC v5.5 §8, Bob 2026-11-17).**
   - **`codeteam-land <m> land-change [CHANGE] [--all]`.** With CHANGE it lands that one squash as before. With no
     CHANGE, or `--all`, it lands every approved squash that waits as one batch: `bin/land_v55/batch_queue.py`
-    `batch_queue(team, cfg)` lists each v5.5 zone's squash that has an approval, in the order of the approval
+    `batch_queue(team, cfg)` lists the squash out of each v5.5 zone with a folder that has an approval, in the order of the approval
     record's `approved` time (ties by change ID). None waiting prints `nothing to land: no approved squash waits`
     and exits 0; one waiting is exactly `land-change <it>`. CHANGE with `--all` exits 2 with `land-change: name a
     change or --all, not both`. A waiting landing refuses, naming every waiting change ID.
@@ -976,11 +976,12 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     under its ZIT lock. A member whose ZIT lock is held or whose approval no longer holds prints `skipped <id>: it
     waits for the next batch`; a conflicted member is sent back to its zone (`conflicted <id>: back to zone/<zone>`,
     `refuse_conflicted_landing` with `go_on=True`) and the rest go on; each landed member prints `landed <id> on
-    <integration> at <position>` and the waiting record is saved after each, without `changed`. After the last
+    <integration> at <position>` and the waiting record is saved after each, with `changed` (one landed: that member's own
+    files; two or more: the landed members' own files in member order, each once). After the last
     member it reads the landing's change list once (`landing_list` over base..the final position), so the list is
-    printed once per batch. It exits 0 when anything landed, else 2 when any conflicted, else 3.
+    printed once per batch; it is the `changed` of the record `land_batch` returns, which its caller saves. It exits 0 when anything landed, else 2 when any conflicted, else 3.
   - **The waiting record of a batch** (`v55-landing.json`, two or more landed) is `{"batch": [member, ...],
-    "position", "base", "changed", "time", "g7" | "no_build"}`: `changed` is the union over base..position, and
+    "position", "base", "changed", "time", "g7" | "no_build"}`: `changed` is the landing's change list over base..position (`landing_list`), and
     each member is `{"change_id", "commit", "zone", "position", "changed"}` (its own files), with `no_build` when it
     is comment-only. One landed keeps the single record's shape. `bin/land_v55/landing_members.py`
     `landing_members(rec)` returns `rec["batch"]`, or `[rec]` for a single record. `waiting_landing(team)` returns
@@ -991,7 +992,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     prints `batch: <n> squashes wait for one verdict: <id> ...`.
   - **`codeteam-land <m> land-verdict [CHANGE] pass|fail [--failure TEXT ...]`.** CHANGE is optional and may be any
     member's ID; the verdict covers the whole batch. The G7 slow flag runs once per batch, named for its first
-    member. On pass, `bin/land_v55/publish_batch.py` `publish_batch(team, change, rec, folder, cfg, step)` moves the
+    member. On pass, `bin/land_v55/publish_batch.py` `publish_batch(team, rec, folder, cfg, step)` moves the
     base once and records each member as published in order (its `land/v55-published.jsonl` row, `published <id>`,
     fixes closed, NOTEs and review through `publish_landing`); a refused publish resets the batch and names
     `land-change --all`.

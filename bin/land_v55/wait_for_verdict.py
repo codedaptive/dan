@@ -10,7 +10,7 @@ def wait_for_verdict(team: Team, change: str | None, rec: dict, folder: Path, cf
     in LANDING_FILE for land-verdict. In a batch each comment-only member is labelled no_build and adds nothing to
     G7's union: G7 runs over rec["changed"] less the files only comment-only members changed; a batch is published at
     once only when every member is comment-only. A waiting batch prints one line naming its members. A publish here
-    reports a jj or library failure as `<step> <change>: <error>`, exit 1 (jj_failures)."""
+    reports a jj or library failure as `<step> <change>: <error>` (`<step>: <error>` for a batch), exit 1 (jj_failures)."""
     waiting = team.dir / host.LANDING_FILE
     what = step if change is None else f"{step} {change}"
     label = host.no_build_label("comment-only")
