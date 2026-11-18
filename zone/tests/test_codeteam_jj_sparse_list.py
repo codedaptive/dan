@@ -11,9 +11,9 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.fixture
-def jj():
-    name = "codeteam_jj_sparse_list_under_test"
-    loader = importlib.machinery.SourceFileLoader(name, str(ROOT / "share" / "codeteam_jj.py"))
+def sparse_list():
+    name = "codeteam_jj_sparse_list_unit_under_test"
+    loader = importlib.machinery.SourceFileLoader(name, str(ROOT / "share" / "codeteam_jj_sparse_list.py"))
     spec = importlib.util.spec_from_loader(name, loader)
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
@@ -24,30 +24,34 @@ def jj():
     return module
 
 
-@pytest.fixture
-def config(tmp_path):
-    path = tmp_path / "settings.toml"
-    path.write_text("")
-    return path
+class JjError(Exception):
+    pass
 
 
-def test_sparse_list_runs_one_ignore_working_copy_command(jj, tmp_path, config):
-    calls = []
+class FakeHost:
+    def __init__(self, output="", error=None):
+        self.output = output
+        self.error = error
+        self.calls = []
 
-    def run(argv, **kwargs):
-        calls.append((argv, kwargs))
-        return subprocess.CompletedProcess(argv, 0, "src\n", "")
+    def _jj(self, args, folder, config, run):
+        self.calls.append((args, folder, config, run))
+        if self.error is not None:
+            raise self.error
+        return subprocess.CompletedProcess(args, 0, self.output, "")
 
-    assert jj.sparse_list(tmp_path, config=config, run=run) == ("src",)
-    assert len(calls) == 1
-    argv, kwargs = calls[0]
-    assert argv == ["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"',
-                    "--ignore-working-copy", "sparse", "list"]
-    assert kwargs["cwd"] == str(tmp_path)
-    assert kwargs["env"]["JJ_CONFIG"] == str(config)
-    assert kwargs["capture_output"] is True
-    assert kwargs["text"] is True
-    assert kwargs["stdin"] == subprocess.DEVNULL
+
+@pytest.mark.parametrize("explicit_run", [True, False], ids=["explicit-run", "default-run"])
+def test_sparse_list_calls_jj_with_exact_arguments(sparse_list, explicit_run):
+    sparse_list.host = FakeHost()
+    folder, config, run = object(), object(), object()
+    if explicit_run:
+        sparse_list.sparse_list(folder, config=config, run=run)
+    else:
+        sparse_list.sparse_list(folder, config=config)
+    assert sparse_list.host.calls == [
+        (["--ignore-working-copy", "sparse", "list"], folder, config, run if explicit_run else None)
+    ]
 
 
 @pytest.mark.parametrize("output,expected", [
@@ -56,16 +60,14 @@ def test_sparse_list_runs_one_ignore_working_copy_command(jj, tmp_path, config):
     ("", ()),
     ("a//\n", ("a/",)),
 ], ids=["ordered-trimmed-nonblank", "root", "empty", "one-trailing-slash"])
-def test_sparse_list_parses_paths(jj, tmp_path, config, output, expected):
-    def run(argv, **kwargs):
-        return subprocess.CompletedProcess(argv, 0, output, "")
-
-    assert jj.sparse_list(tmp_path, config=config, run=run) == expected
+def test_sparse_list_parses_paths(sparse_list, output, expected):
+    sparse_list.host = FakeHost(output)
+    assert sparse_list.sparse_list("folder", config="config") == expected
 
 
-def test_sparse_list_nonzero_exit_raises_jj_error(jj, tmp_path, config):
-    def run(argv, **kwargs):
-        return subprocess.CompletedProcess(argv, 1, "", "failed")
-
-    with pytest.raises(jj.JjError):
-        jj.sparse_list(tmp_path, config=config, run=run)
+def test_sparse_list_propagates_jj_error_unchanged(sparse_list):
+    error = JjError("failed")
+    sparse_list.host = FakeHost(error=error)
+    with pytest.raises(JjError) as caught:
+        sparse_list.sparse_list("folder", config="config")
+    assert caught.value is error
