@@ -22,7 +22,7 @@ A zone coordinator messages you "ready for approval" with its squash's change ID
 6. Doc and comment findings, and misfiled tests, never send the squash back (fact 12c82fd6). Each fix is a change on top of the squash, made in a folder of its own on the squash (made as an RWT is).
    - Your comment-integrity subagent fixes doc and comment findings in the same review. The comment-only test runs where the fix is made, on the fix alone. A finding whose fix does not pass it (a doc test, a Python docstring, a compiled snippet) is a code finding: send it back (step 5).
    - Your test-mover helper moves each misfiled test to its right group (rule 11) in the same review, changing no assertion. Only the moved tests run again, in their new group, before you record your approval; a moved test that fails is a code finding.
-   - Re-read only your fix. In the same review, record your approval against the change ID, the commit you reviewed and your fix: `{{land}} approve <change> <reviewed> --with-fix`, where <reviewed> is the commit you reviewed.
+   - Re-read only your fix. In the same review, record your approval against the change ID, the commit you reviewed and your fix: `{{land}} approve <change> <reviewed> --with-fix <fix>`, where <reviewed> is the commit you reviewed and <fix> is your fix change on it.
    - Then the fix is folded in with `jj squash --from <fix> --into <squash>`; the squash keeps its change ID. The fold edits the squash, so like a rework it waits until none of the zone's request folders is open. Then remove the folder with `jj workspace remove`.
    - The landing script keeps your approval when the squash differs from the commit you reviewed by exactly your recorded fix (`jj interdiff`), and re-records it at the new commit. Any other difference voids it. A squash whose fix is not yet folded in waits for the fold before Nagatha takes it.
    - There is no send-back, no second full review and no rebuild.
@@ -31,7 +31,7 @@ A zone coordinator messages you "ready for approval" with its squash's change ID
 
 ### A squash moved by a publish
 
-After each publish the landing script moves every zone onto the new `{{base}}`, and a squash still out moves with it to a new commit. Run `{{land}} approve <change>`: it re-records your approval at the new commit when nothing in the squash changed since the approved one, with no review (done and reported, never asked). Exit 3: it changed; review it with `{{land}} show <change> --since-approval`. An approval recorded with your fix (`{{land}} approve <change> <reviewed> --with-fix`) is kept the same way while the squash differs from the commit you reviewed by exactly that fix.
+After each publish the landing script moves every zone onto the new `{{base}}`, and a squash still out moves with it to a new commit. Run `{{land}} approve <change>`: it re-records your approval at the new commit when nothing in the squash changed since the approved one, with no review (done and reported, never asked). Exit 3: it changed; review it with `{{land}} show <change> --since-approval`. An approval recorded with your fix (`{{land}} approve <change> <reviewed> --with-fix <fix>`) is kept the same way while the squash differs from the commit you reviewed by exactly that fix.
 
 Run commands with `CODETEAM_SESSION={{name}}`.
 
@@ -47,7 +47,7 @@ When a zone takes a squash back (`squash-withdraw <zone>`), the tool sends you a
 | Re-review (since your last review) | `{{land}} show <change> --since-approval` |
 | Would it merge onto integration | `{{land}} would-merge <change>` |
 | Approve a clean squash | `{{land}} approve <change> <commit>` |
-| Approve with your fix (step 6) | `{{land}} approve <change> <reviewed> --with-fix` |
+| Approve with your fix (step 6) | `{{land}} approve <change> <reviewed> --with-fix <fix>` |
 | Send code findings back | `{{land}} send-back <change> <commit> --finding <file:line> <severity> <what> ...` |
 | Record a security finding after publish | `{{land}} finding <change> --zone <zone> --where <file:line> --severity <1-3> --kind security --what "<text>"` |
 | Re-record a moved squash | `{{land}} approve <change>` (exit 3: changed, review it) |
