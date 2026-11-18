@@ -1,0 +1,105 @@
+import importlib.util
+import sys
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[2]
+spec = importlib.util.spec_from_file_location("codeteam_walls_owns", ROOT / "share" / "codeteam_walls_owns.py")
+module = importlib.util.module_from_spec(spec)
+dont_write_bytecode = sys.dont_write_bytecode
+try:
+    sys.dont_write_bytecode = True
+    spec.loader.exec_module(module)
+finally:
+    sys.dont_write_bytecode = dont_write_bytecode
+
+
+def test_empty_owns_returns_empty_text():
+    assert module.walls_owns([], "teams/example.toml") == ""
+
+
+def test_short_mixed_owns_are_unchanged():
+    assert module.walls_owns(
+        ["share/a.py", "share/b.py", "share/c.py", "share/d.py", "share/*.py", "docs"],
+        "teams/example.toml",
+    ) == "`share/a.py`, `share/b.py`, `share/c.py`, `share/d.py`, `share/*.py`, `docs`"
+
+
+def test_twelve_files_in_one_folder_are_not_collapsed():
+    assert module.walls_owns(
+        [
+            "pkg/a.py", "pkg/b.py", "pkg/c.py", "pkg/d.py", "pkg/e.py", "pkg/f.py",
+            "pkg/g.py", "pkg/h.py", "pkg/i.py", "pkg/j.py", "pkg/k.py", "pkg/l.py",
+        ],
+        "teams/example.toml",
+    ) == (
+        "`pkg/a.py`, `pkg/b.py`, `pkg/c.py`, `pkg/d.py`, `pkg/e.py`, `pkg/f.py`, "
+        "`pkg/g.py`, `pkg/h.py`, `pkg/i.py`, `pkg/j.py`, `pkg/k.py`, `pkg/l.py`"
+    )
+
+
+def test_crowded_folder_collapses_at_first_file_with_count_and_path_manifest():
+    assert module.walls_owns(
+        [
+            "docs", "pkg/a.py", "other/one.py", "pkg/b.py", "lib", "pkg/c.py",
+            "pkg/d.py", "pkg/e.py", "tail/one.py", "tail/two.py", "assets", "tools", "bin",
+        ],
+        Path("teams/example.toml"),
+    ) == (
+        "`docs`, `pkg/`: 5 files (the lane's `owns` in teams/example.toml), `other/one.py`, "
+        "`lib`, `tail/one.py`, `tail/two.py`, `assets`, `tools`, `bin`"
+    )
+
+
+def test_folder_equal_to_crowded_parent_stays_a_separate_item():
+    assert module.walls_owns(
+        [
+            "__tests__/helpers", "__tests__/helpers/a.test.ts", "readme.md",
+            "__tests__/helpers/b.test.ts", "src", "__tests__/helpers/c.test.ts",
+            "__tests__/helpers/d.test.ts", "docs", "bin", "share", "assets", "config", "scripts",
+        ],
+        "teams/example.toml",
+    ) == (
+        "`__tests__/helpers`, `__tests__/helpers/`: 4 files (the lane's `owns` in teams/example.toml), "
+        "`readme.md`, `src`, `docs`, `bin`, `share`, `assets`, `config`, `scripts`"
+    )
+
+
+def test_three_files_in_a_folder_are_not_collapsed_in_a_long_list():
+    assert module.walls_owns(
+        [
+            "small/a.py", "small/b.py", "small/c.py", "one", "two", "three", "four",
+            "five", "six", "seven", "eight", "nine", "ten",
+        ],
+        "teams/example.toml",
+    ) == (
+        "`small/a.py`, `small/b.py`, `small/c.py`, `one`, `two`, `three`, `four`, "
+        "`five`, `six`, `seven`, `eight`, `nine`, `ten`"
+    )
+
+
+def test_two_crowded_folders_collapse_separately_in_first_file_order():
+    assert module.walls_owns(
+        [
+            "start", "alpha/a.py", "beta/a.py", "alpha/b.py", "beta/b.py", "middle",
+            "beta/c.py", "alpha/c.py", "beta/d.py", "alpha/d.py", "beta/e.py", "end", "solo.txt",
+        ],
+        "config/lane manifest.toml",
+    ) == (
+        "`start`, `alpha/`: 4 files (the lane's `owns` in config/lane manifest.toml), "
+        "`beta/`: 5 files (the lane's `owns` in config/lane manifest.toml), "
+        "`middle`, `end`, `solo.txt`"
+    )
+
+
+def test_globs_are_not_counted_as_files_even_with_suffixes():
+    assert module.walls_owns(
+        [
+            "share/a.py", "share/*.py", "share/b.py", "share/?.py", "share/c.py",
+            "share/[ab].py", "docs", "bin", "tools", "src", "assets", "config", "scripts",
+        ],
+        "teams/example.toml",
+    ) == (
+        "`share/a.py`, `share/*.py`, `share/b.py`, `share/?.py`, `share/c.py`, "
+        "`share/[ab].py`, `docs`, `bin`, `tools`, `src`, `assets`, `config`, `scripts`"
+    )
