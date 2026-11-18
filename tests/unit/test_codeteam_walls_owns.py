@@ -29,11 +29,11 @@ def test_a_codegraph_host_shaped_lane():
             "__tests__/m.test.ts", "__tests__/n.test.ts", "__tests__/o.test.ts", "__tests__/p.test.ts",
             "__tests__/q.test.ts", "__tests__/r.test.ts", "__tests__/s.test.ts", "__tests__/t.test.ts",
         ],
-        "/Users/bob/devlop/codeteam/teams/codegraph.toml",
+        "teams/codegraph.toml",
     ) == (
         "`src/mcp`, `src/sync`, `src/bin`, `src/db/wal-valve.ts`, `src/extensions/host`, "
         "`__tests__/extensions/host`, `__tests__/helpers`, `__tests__/fixtures`, "
-        "`__tests__/`: 20 files (the lane's `owns` in /Users/bob/devlop/codeteam/teams/codegraph.toml)"
+        "`__tests__/`: 20 files (the lane's `owns` in teams/codegraph.toml)"
     )
 
 
