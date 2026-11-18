@@ -1,9 +1,12 @@
-"""The files a failing test calls into, from the tree's CodeGraph index (rule 13; D554, creator #4663).
+"""The files a failing test calls into, from a CodeGraph index (rule 13; D554, creator #4663).
 
 Bob, via the creator: the culprit's call path is the stack "plus CodeGraph callees" of the failing test, where the
-product's repo has a CodeGraph index, "with no index, the stack alone". Only `codegraph callees` is run: an index
-command (or `--fresh`, which syncs) would change a shared index from inside a landing. A callee carries no line, so
-it matches an entry at file level.
+product's repo has a CodeGraph index, "with no index, the stack alone". The tree tested is queried when it has its own
+index, else the product's repo when it has one; the batch's tree is a checkout of the repo, so a path relative to the
+repo's root names the same file in the tree when the tree has it. Only `codegraph callees` is run: an index command
+(or `--fresh`, which syncs) would change a shared index from inside a landing. Its `-j` output is one object whose
+"targets" (the symbol's definitions) and "callees" lists hold objects with a "filePath", relative to the indexed root
+or absolute (codegraph's CLI, `callees --json`). A callee carries no line, so it matches an entry at file level.
 """
 
 import json
@@ -33,19 +36,36 @@ def _paths(output: str | None) -> list[str]:
     return [node["filePath"] for node in data.get("targets", []) + data.get("callees", []) if "filePath" in node]
 
 
-def failing_test_callees(tree: Path, tests: list[str],
-                         run: Callable[[list[str]], str | None] | None = None) -> list[list]:
-    """[[relpath, None]] for the files inside tree that the failing tests' symbols call, each once; [] when tree
-    has no .codegraph index. A test's symbol is the last part of its name after "::", "/" or "." ("()" dropped)."""
-    if not (tree / ".codegraph").is_dir():
+def _in_tree(tree: Path, root: Path, raw: str) -> str | None:
+    """raw (relative to the queried root, or absolute) as a path relative to tree when that file exists, else None:
+    a path inside tree is made relative to it, any other path inside root keeps its path relative to root."""
+    path = (root / raw).resolve()
+    base = tree.resolve() if path.is_relative_to(tree.resolve()) else root.resolve()
+    if not path.is_relative_to(base):
+        return None
+    relative = str(path.relative_to(base))
+    return relative if (tree / relative).is_file() else None
+
+
+def _index_root(tree: Path, repo: Path | None) -> Path | None:
+    """tree when it has a .codegraph index, else repo when it has one, else None."""
+    return next((root for root in (tree, repo) if root is not None and (root / ".codegraph").is_dir()), None)
+
+
+def failing_test_callees(tree: Path, tests: list[str], run: Callable[[list[str]], str | None] | None = None,
+                         repo: Path | None = None) -> list[list]:
+    """[[relpath, None]] for the files of tree that the failing tests' symbols call, each once, from tree's index or
+    else repo's; [] when neither has one. A test's symbol is the last part of its name after "::", "/" or "."
+    ("()" dropped)."""
+    root = _index_root(tree, repo)
+    if root is None:
         return []
     run = run or _run
-    root = tree.resolve()
     frames = []
     for test in tests:
         symbol = re.split(r"::|/|\.", test.removesuffix("()"))[-1]
-        for raw in _paths(run(["codegraph", "callees", symbol, "-p", str(tree), "-j", "-l", "200"])):
-            path = (tree / raw).resolve()
-            if path.is_relative_to(root) and [str(path.relative_to(root)), None] not in frames:
-                frames.append([str(path.relative_to(root)), None])
+        for raw in _paths(run(["codegraph", "callees", symbol, "-p", str(root), "-j", "-l", "200"])):
+            relative = _in_tree(tree, root, raw)
+            if relative is not None and [relative, None] not in frames:
+                frames.append([relative, None])
     return frames

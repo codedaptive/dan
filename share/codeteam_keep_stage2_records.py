@@ -18,22 +18,23 @@ def keep_stage2_records(land_dir: str | Path, key: str, rows: list[dict]) -> lis
     comes back equal, and a row whose copy fails keeps its paths and gains "records_error". The rows given are not
     changed. Keeps the newest STAGE2_RECORDS_KEPT folders, never key's own. Never raises."""
     root = Path(land_dir) / "stage2-records"
-    kept = [keep_row(root / key, index, row) for index, row in enumerate(rows)]
-    prune(root, root / key)
+    kept = [_keep_row(root / key, index, row) for index, row in enumerate(rows)]
+    _prune(root, root / key)
     return kept
 
 
-def keep_row(folder: Path, index: int, row: dict) -> dict:
+def _keep_row(folder: Path, index: int, row: dict) -> dict:
+    """row with its existing records copied into folder; on a copy error, its own paths and "records_error"."""
     if "records" not in row:
         return dict(row)
     try:
-        return dict(row, records=[copy(folder, index, row.get("step", ""), Path(path))
+        return dict(row, records=[_copy(folder, index, row.get("step", ""), Path(path))
                                   for path in row["records"] if Path(path).is_file()])
     except OSError as ex:
         return dict(row, records=list(row["records"]), records_error=f"{type(ex).__name__}: {ex}")
 
 
-def copy(folder: Path, index: int, step: str, source: Path) -> str:
+def _copy(folder: Path, index: int, step: str, source: Path) -> str:
     """The kept copy's path; a source already in folder is the copy (rows kept once already)."""
     if source.parent.resolve() == folder.resolve():
         return str(source)
@@ -43,7 +44,7 @@ def copy(folder: Path, index: int, step: str, source: Path) -> str:
     return str(target)
 
 
-def prune(root: Path, current: Path) -> None:
+def _prune(root: Path, current: Path) -> None:
     """Remove all but the newest STAGE2_RECORDS_KEPT folders under root, counting current, which stays."""
     try:
         others = sorted((path for path in root.iterdir() if path.is_dir() and path != current),

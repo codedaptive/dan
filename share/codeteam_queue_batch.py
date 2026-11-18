@@ -31,10 +31,12 @@ def _rows(land, results: list[dict]) -> list[dict]:
     return [row for result in results for row in land.stage2_record([result], result.get("group"))]
 
 
-def _frames(land, tree: Path, text: str) -> list[list]:
-    """A failing step's stack frames in the repo, then its failing tests' callees, each once."""
+def _frames(team, land, tree: Path, text: str) -> list[list]:
+    """A failing step's stack frames in the repo, then its failing tests' callees (tree's index, else the repo's),
+    each once."""
     frames = []
-    for frame in failure_frames(text, tree) + failing_test_callees(tree, land.failing_test_names(text)):
+    for frame in failure_frames(text, tree) + failing_test_callees(tree, land.failing_test_names(text),
+                                                                   repo=team.repo):
         if frame not in frames:
             frames.append(frame)
     return frames
@@ -51,7 +53,7 @@ def _run_steps(team, land, tree: Path, items: list[tuple[Path, dict]], run: dict
         results.extend(land.step_results(tree, test_steps, env, keep_text=True, group="integration"))
     for result in results:
         if result["outcome"] != "PASS" and "text" in result:
-            result["frames"] = _frames(land, tree, result["text"])
+            result["frames"] = _frames(team, land, tree, result["text"])
     run["rows"] = land.keep_stage2_records(team.dir, f"batch-{run['commit'][:10]}", _rows(land, results))
     land.keep_recheck_logs(team, run["commit"], results)
     return results

@@ -90,11 +90,15 @@ for z, dep in (("A", None), ("B", "A"), ("C", "B")):
     (REPO / z / "value").write_text("1\n")
 (REPO / "C" / "notes").write_text("1\n2\n3\n4\n5\n")
 (REPO / "type-check.sh").write_text("! grep -rq SYNTAX A B C\n")
-# a zone's test: its own value is a number, and every value it depends on is below 100
+# a zone's test: its own value is a number, and every value it depends on is below 100; a failure names the value's
+# file and line, as a stack frame would, so queue-run can match it to the entry that changed it (D554). A zone's
+# "silent" file fails its integration test with no frame at all (decision 3's case, the last one below).
 (REPO / "run-tests.sh").write_text(
     'echo "$1 $CODETEAM_TEST_GROUP" >> "$GATE_LOG"\n'
     'case "$1" in A) deps="A";; B) deps="A B";; C) deps="A B C";; esac\n'
-    'for d in $deps; do v=$(cat $d/value); case "$v" in *[!0-9]*|"") exit 1;; esac; [ "$v" -lt 100 ] || exit 1; done\n')
+    'bad() { echo "File \\"$1/value\\", line 1"; exit 1; }\n'
+    'for d in $deps; do v=$(cat $d/value); case "$v" in *[!0-9]*|"") bad $d;; esac; [ "$v" -lt 100 ] || bad $d; done\n'
+    'if [ "$CODETEAM_TEST_GROUP" = integration ] && [ -e "$1/silent" ]; then exit 1; fi\n')
 sh("git init -q -b main && git add -A && git -c user.email=t@t -c user.name=t commit -qm init && git branch integration && git branch landing")
 (W / "team.toml").write_text(f'''repo = "{REPO}"
 integration = "integration"
@@ -189,8 +193,8 @@ log = [json.loads(l) for l in (W / "team" / "land" / "landed.log").read_text().s
 t("queue-run sends it back: integration failed, nothing of it lands", integ("A/value") == "2" and
   "bad" not in land("queue").stdout and any(row.get("wos") == ["bad"] and row.get("result") == "integration failed" for row in log)
   and not any("bad" in row["wos"] for row in log if row.get("hash")), log[-2:])
-t("its zone is told", any(line.startswith("REQUEST Coord-A") and "bad" in line
-                          for line in (W / "notify.log").read_text().splitlines()))
+t("its zone is told it did not land", any(line.startswith("REQUEST Coord-A") and "bad" in line and "did not land" in line
+                                         for line in (W / "notify.log").read_text().splitlines()))
 t("the rest of the batch lands", integ("C/value") == "9" and [row["wos"] for row in log if row.get("hash")][-1] == ["ok"],
   integ("C/value"))
 t("its integration step ran at queue-run, A's and B's tests among them",
@@ -275,6 +279,17 @@ cut("C", "h1"); cut("C", "h2"); edit("h1", "C/value", "20"); edit("h2", "C/doc",
 land("land", "h1"); land("land", "h2"); land("land-next", "h2"); land("land-hold", "h1")
 q = land("queue").stdout.splitlines()
 t("land-next puts it first; land-hold parks it", q and "h2" in q[0] and "HELD" in q[1], q)
+
+print("== a failure no entry's diff explains (D554 decision 3)")
+cut("C", "q1"); edit("q1", "C/silent", "x"); land("land", "q1")
+land("queue-run", "--once")
+findings = [item for path in (W / "team" / "land" / "findings").glob("*.json") for item in json.loads(path.read_text())
+            if item.get("by") == "queue-run" and "q1" in item["wos"]]
+t("a silent failure lands its entry", integ("C/silent") == "x" and "q1" not in land("queue").stdout, land("queue").stdout)
+t("and opens an open test finding for the failing step's zone",
+  [(item["kind"], item["state"], item["zone"]) for item in findings] == [("test", "open", "C")], findings)
+t("with a FIX-FORWARD REQUEST to that zone", any(line.startswith("REQUEST Coord-C") and "FIX-FORWARD" in line
+                                                  for line in (W / "notify.log").read_text().splitlines()))
 
 print(f"\n{'all passed' if not fails else f'{fails} failed'}  ({W})")
 sys.exit(1 if fails else 0)

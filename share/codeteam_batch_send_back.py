@@ -2,8 +2,8 @@
 
 Rule 13: "A failure in a batch is sent back to the zone that owns the failing code, by file and line." The entry
 leaves the queue, its members lose "queued" and get the batch run's Stage 2 rows, its zone's coordinator gets one
-REQUEST naming the failing steps and the frames its diff holds (integration_send_back), landed.log gets
-"integration failed", and its tree is kept for the fix.
+REQUEST naming the failing steps that matched it (run["results"], as batch_verdict filters them) and the frames
+its diff holds (integration_send_back), landed.log gets "integration failed", and its tree is kept for the fix.
 """
 
 from pathlib import Path
