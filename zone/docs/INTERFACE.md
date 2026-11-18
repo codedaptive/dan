@@ -98,7 +98,10 @@ may name the lane itself for such a path. A whole-repo lane with no other lane's
 Not in it, and still the guard's alone (classify's "own" rules): the lane's scratchpad and ledger, `/.claude/`
 and `.claude/`, `.ledger.md`, `cargo-target*`, `.test-record-*.json`, a path outside any worktree, and an untracked
 file at a worktree's top (one that matches no tracked top entry even with case ignored). They are worktree
-housekeeping, not what a push may change. Nor does it say what a push may change: it answers only who owns a path.
+housekeeping, not what a push may change. `codeteam preflight-lookup`'s plan record
+`<tree>/.test-record-preflight-plan.jsonl` (one JSON line per call: time and files; the plan is the union of its
+lines) is not in that rule: `.gitignore`'s `.test-record*` ignores it, but it is outside the `.test-record-*.json`
+globs. Nor does it say what a push may change: it answers only who owns a path.
 
 ## share/codeteam_launchd.py: reinstalling a launchd job
 
@@ -908,7 +911,16 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     security errors. Each finding's `path` must be relative to the repository top (`tm` run at the git top level with
     the top-level `temperare.toml`); it is used as given.
   - Only a finding with severity exactly `error` is recorded; warnings and every other severity are not.
-  - **The store.** The reviewers' findings file `land/findings/<wo>.json`, written under the findings lock. The id is
+  - **`bin/land_v55/append_findings.py` `append_findings(team, f, build) -> list[dict]`**, bound into
+    `codeteam-land`: under the findings lock (`FindingsLock`) it loads `land/findings/<f>.json` (`load_findings`),
+    calls `build` once with a copy of the loaded rows, and when `build` returns rows saves the loaded rows followed by
+    them, in order (`save_findings`), and returns them. `build` runs under the lock, so ids numbered from the rows it
+    is handed (`<f>#<n>`) are unique. A raise from loading or from `build` propagates with nothing saved; no rows, no
+    write. `record_tool_findings` and `change_finding` file their rows through it. A caller outside `codeteam-land`
+    (cli's plan-check in `bin/codeteam`) reaches it by loading `bin/codeteam-land` as a module and calling
+    `append_findings(Team(<manifest>, create=False), <wo>, build)`.
+  - **The store.** The reviewers' findings file `land/findings/<wo>.json`, written under the findings lock only when a
+    row is new. The id is
     `<wo>#n`, counting on from the rows already there. A record holds `id`, `time`, `by` (`Temperare`), `also` (`[]`),
     `feature` (the work order), `wos` (`[<wo>]`), `zone`, `where` (`<path>:<line>`), `severity` (2), `kind` (`tm`'s
     kind), `what` (`Reason: <rule id> <tm's what>`), `belongs` (null), `fixed_by` (null), `state`, `closed` and
