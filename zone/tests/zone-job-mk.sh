@@ -4,7 +4,6 @@
 # test writes, started through fake-launchctl (zone-job.sh checks the verbs themselves). Each check has its own scratch repo, queue
 # and runner, and the checks run side by side. No real runner, no live queue; a stub tmutil first on the PATH
 # (zone/docs/TESTING.md), so no check reaches the real Time Machine.
-# slow: seven make runs, each with a submit, a runner and the job's own zone-tool test: the last run took 5 s wall, 2.7 s of CPU, at load 42 on 18 CPUs.
 # ZONE_MK may be set from outside to run these checks against another zone.mk.
 #  01 zone-test-one submits class dev; with ZONE_JOB_WAIT=0 make waits for the job with no budget of its own (under
 #     the test's 600 s hang guard) and returns once the job is done (the summary says PASS, and the job file reads done).
@@ -17,6 +16,12 @@
 #     returns its result.
 #  07 Time Machine: zone-test-one creates the queue Q and makes no tmutil call.
 set -u
+# Validation only (R-29): every check runs real nested make and zone-tool commands.
+# Run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/zone-job-mk.sh
+if [ "${CODETEAM_TEST_GROUP:-unit}" != validation ]; then
+  echo "skip zone-job-mk.sh: every check runs real nested make and zone-tool commands: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/zone-job-mk.sh"
+  exit 0
+fi
 unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES MAKEFILES CODETEAM_ZONE CODETEAM_OWNS DIR \
       GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE ZONE ZONE_ROOT ZONE_TOOL ZONE_TEST ZONE_TEST_FLAGS \
       CODETEAM_BUILDQ_TICKET CODETEAM_SLOT_HELD
@@ -135,10 +140,9 @@ mk() {
     CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=1 CODETEAM_BUILDQ_START_WAIT=10 CODETEAM_BUILDQ_STALE=2 \
     /usr/bin/make --no-print-directory -C "$R" "$@"
 }
-# Hang guard: mk under /usr/bin/timeout $1 seconds, for a make run with ZONE_JOB_WAIT=0 (a wait with no budget). A run
-# took 5 s wall at load 42 (the slow line above), and the submit's START_WAIT is 10 s; 600 s is forty times their sum,
-# so the guard only turns a hang into a failure: its exit 124 is one no check expects, and it adds a FAIL line naming
-# the make target. mk is a function, so it and what it reads are exported to the bash that timeout starts.
+# Hang guard: mk under /usr/bin/timeout $1 seconds, for a make run with ZONE_JOB_WAIT=0 (a wait with no budget). 600 s
+# is far above one make run plus the submit's 10 s START_WAIT, so the guard only turns a hang into a failure: its exit
+# 124 is one no check expects, and it adds a FAIL line naming the make target. mk is a function, so it and what it reads are exported to the bash that timeout starts.
 mkg() {
   local n=$1 rc
   shift
@@ -227,8 +231,11 @@ case_07() {
   ck "no tmutil call" [ ! -e "$c/tmutil.log" ]
 }
 
+# Auto-maintenance and gc are off in the template: a commit's detached auto-maintenance would race the cases' cp -R of its .git.
 mkdir -p "$tmp/template/pkg" && echo a > "$tmp/template/pkg/a.txt" \
-  && git -C "$tmp/template" init -q && git -C "$tmp/template" add -A \
+  && git -C "$tmp/template" init -q \
+  && git -C "$tmp/template" config maintenance.auto false && git -C "$tmp/template" config gc.auto 0 \
+  && git -C "$tmp/template" add -A \
   && git -C "$tmp/template" -c user.email=t@t -c user.name=t commit -qm init
 for n in $NUMS; do launch "$n" "case_$n"; done
 # The cases run side by side, so the longest one sets the bound: one make run under mkg's 600 s guard. Twice that,

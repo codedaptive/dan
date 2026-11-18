@@ -131,7 +131,7 @@ each governed document is owed (`land/docs-pending.jsonl`), and `promote` stamps
 
 ## 7. The layer check (Nagatha)
 
-`codeteam-land M layers [--ref <ref>] [--feature <feature>] [--json]`, at integration by default; `--feature` lists
+`codeteam-land M layers [--ref <ref>] [--feature <feature>] [--json]`, at landing by default (integration under `[land] v55`, which has no landing branch); `--feature` lists
 only the violations the feature's latest round introduced (present now, absent before its first landing). The layers, lowest first, are the
 manifest's `[layers] order`; moot's is `packages/libs < packages/kits < packages/apple < apps`. It reads path
 dependencies in every Package.swift (`.package(path: "…")`) and Cargo.toml (`path = "…"`) and prints each one that

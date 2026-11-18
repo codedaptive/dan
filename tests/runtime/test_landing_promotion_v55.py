@@ -42,8 +42,11 @@ def test_landing_promotion_v55_full_text(module, team):
         "4. `codeteam-land /fixture/team.toml squash orc [-m <message>]` (exit 2: conflicted), then message Kong \"ready for approval\" with "
         "the squash's change ID.\n"
         "5. Kong reviews it and approves it (`codeteam-land /fixture/team.toml approve <change> <commit>`); his findings come back to you.\n"
-        "6. Nagatha lands it with `codeteam-land /fixture/team.toml land-change <change>` and `codeteam-land /fixture/team.toml land-verdict <change> pass|fail`; a "
-        "conflict or a failure comes back to you with the same change ID.\n\n"
+        "6. Nagatha lands it with the next batch: `codeteam-land /fixture/team.toml land-change` (or `--all`) lands "
+        "every approved, waiting squash together, then `codeteam-land /fixture/team.toml land-verdict pass` or "
+        "`codeteam-land /fixture/team.toml land-verdict fail --failure \"<file:line what>\"` gives the batch one "
+        "verdict. Before landing a single squash she checks whether another is about to be approved and may wait "
+        "for it. A conflict or a failure in your code comes back to you with the same change ID.\n\n"
         "The designer cuts and joins its own request folders; the orc zone's `zit`, `squash` and the message to "
         "Kong are yours. Nobody commits on `main` or `integration` directly; the guard refuses it."
     )

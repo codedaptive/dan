@@ -14,7 +14,8 @@ facts instead of guesses:
   has been idle longer than swap_idle_min with nothing waiting is sent /exit to make room, except a
   lane the user put on hold (team/held/<key>), one whose pane shows a subagent's view or whose input
   box holds unsent text, or one whose /exit was cancelled for its background work in the last BG_HOLD_S
-  (it keeps its slot; the next idle lane goes instead);
+  (it keeps its slot; the next idle lane goes instead). A lane that has waited STARVE_ALERT_MIN while a lane holding
+  a slot keeps its exit cancelled for background work is named to the orchestrator once per wait (DECISIONS 550);
 - an agent blocked longer than blocked_alert_min is reported to the orchestrator (and Bob gets a
   herdr notification), once per episode;
 - nothing is typed into a session whose input box holds unsent text (someone is typing), or whose
@@ -46,6 +47,7 @@ from . import patrol as patrol_mod
 from .patrol_text import patrol_text
 from . import screen as screen_mod
 from .herdr import Herdr, HerdrError
+from .starving_lane import starving_lane
 from .store import FLAG_NO_TURN_NOTED, RUNTIME, Store
 from .team import CODETEAM2, Session, Team
 from .transport import PromptTransport, Refused
@@ -354,7 +356,8 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     working whose own turn has ended (a background lead keeps herdr's status at working): they take mail like a
     ready session, and nothing else (no idle exit, no swap). Returns actions:
     ("start", key), ("deliver", key, (mid, ...)), ("redeliver", key, (mid, ...)),
-    ("stop", key, "swap" | "idle"), ("confirm_exit", key), ("alert", key, minutes)."""
+    ("stop", key, "swap" | "idle"), ("confirm_exit", key), ("alert", key, minutes),
+    ("starve", key, minutes, holders)."""
     acts = []
     kinds = dict(sessions)
     g = lambda k, f, d=None: st.get(k, {}).get(f, d)
@@ -411,6 +414,8 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
             if victims:
                 acts.append(("stop", victims[0][1], "swap"))
                 stopped = True
+    # No swap could be made: name the wait once it is long and a lane keeps its slot for background work.
+    acts += starving_lane(waiting, acts, awake, st, now, swapping=stopped)
 
     # Over the cap (a lane started with launch --now, or the cap lowered): idle lanes go, oldest idle first.
     running = [k for k in awake if k not in starting]
@@ -659,7 +664,8 @@ class Runtime:
                 s, resume_sid=st.get(s.key, {}).get("sid") if resume else None,
                 mail=self.message_text(s, mail) if mail else None)
             rec = {"sid": sid, "starting_at": starting_at, "awaiting_turn": False, "alerted": False,
-                   "wake_requested": None, "first_turn_seen": False, "last_mid": None, "last_mids": [],
+                   "starve_alerted": False, "wake_requested": None, "first_turn_seen": False, "last_mid": None,
+                   "last_mids": [],
                    "startup_mids": [m["id"] for m in mail],
                    # Completed turns are counted per terminal; a larger count proves the first turn ran.
                    "start_completion": st.get(s.key, {}).get("completion_seq") or 0,
@@ -967,6 +973,18 @@ class Runtime:
         self.herdr.notify(f"codeteam {self.team.product}: {s.display} takes no turn",
                           f"{s.display}: {what} Held: {', '.join(named)}.")
 
+    def starve(self, s: Session, mins, holders, st):
+        """Tell the orchestrator, once per wait, that s waits behind lanes whose exits are cancelled for background
+        work (DECISIONS 550)."""
+        st.setdefault(s.key, {})["starve_alerted"] = True
+        names = ", ".join(self.team.session(k).display for k in holders)
+        text = (f"{s.display} has waited {mins} min for one of the {self.team.cap} lane slots. The swap could not free "
+                f"one: each /exit of {names} was cancelled for background work still running in its session. If that "
+                f"work is stale (a stuck command, a finished lead's shell), have the lane stop it; {s.display} then "
+                f"takes the next slot the swap frees.")
+        self.store.add("general", "codeteam", "NOTE", self.team.t.orc_name(), "orc", text)
+        self.log(f"starve: {text}")
+
     def alert(self, s: Session, mins, st):
         st.setdefault(s.key, {})["alerted"] = True
         text = f"{s.display} has been blocked for {mins} min (a question or permission dialog in its pane)."
@@ -1195,7 +1213,7 @@ class Runtime:
             acts = [a for a in acts if a[0] in ("confirm_exit", "alert")]
         waited = 0
         for a in acts:
-            if a[0] != "alert" and self._waits():
+            if a[0] not in ("alert", "starve") and self._waits():
                 waited += 1
                 continue
             s = sessions[a[1]]
@@ -1208,6 +1226,8 @@ class Runtime:
                     self.stop(s, st, a[2] if len(a) > 2 else "asked")
                 elif a[0] == "alert":
                     self.alert(s, a[2], st)
+                elif a[0] == "starve":
+                    self.starve(s, a[2], a[3], st)
                 elif a[0] == "confirm_exit":
                     self.confirm_exit(s, st)
                 elif a[0] == "redeliver":
