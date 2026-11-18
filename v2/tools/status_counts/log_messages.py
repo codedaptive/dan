@@ -19,7 +19,7 @@ def log_messages(
     A line reads "<local time> | <sender> | <KIND> <recipient>[,<recipient>...] | <body>".
     """
     counts = {"orc_to_designer": 0, "designer_to_orc": 0}
-    # The same message is written to general.log and to a designer's channel.log; its text counts once.
+    # An identical line counts once: general.log holds some lines written twice.
     for line in {line.rstrip("\n") for line in lines}:
         parsed = _parse(line, local_tz)
         if parsed is None:
