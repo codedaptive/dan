@@ -61,12 +61,14 @@ def gates():
     return GATES.read_text().splitlines() if GATES.exists() else []
 
 
-def cut(name, building=False):
+def cut(name, landed=False):
+    """A work order's tree; landed: its README change passed Stage 2 as docs-only, so its review is pending and its
+    entry owes no integration step until a test move makes it owe one."""
     tree = Path(must_land("wo-cut", "A", name).stdout.strip())
-    if building:
-        (tree / "A/src/lib.rs").write_text(LIB.replace("    1 //", "    2 //"))
+    if landed:
+        (tree / "A/README.md").write_text(f"# Documentation for {name}\n")
         git(tree, "add", "-A")
-        git(tree, "commit", "-qm", "code change")
+        git(tree, "commit", "-qm", "docs change")
         must_land("land", name)
     return tree
 
@@ -78,10 +80,11 @@ def move(tree, old, new):
 
 
 def test_doc_fix_move_and_batch():
-    tree = cut("docmove", building=True)
+    tree = cut("docmove", landed=True)
+    assert "integration" not in entry("docmove")
     old, new = "A/tests/unit/test_x.py", "A/tests/integration/test_x.py"
     move(tree, old, new)
-    (tree / "A/src/lib.rs").write_text(LIB.replace("    1 // value", "    2 // updated value"))
+    (tree / "A/src/lib.rs").write_text(LIB.replace("1 // value", "1 // updated value"))
     before, jobs = gates(), files(BUILD_QUEUE)
     result = land("doc-fix", "docmove", "-m", "Move misfiled test", session="Kong")
     assert result.returncode == 0, result.stdout + result.stderr
@@ -96,7 +99,7 @@ def test_doc_fix_move_and_batch():
 
 
 def test_doc_fix_unit_move_refused_without_changes():
-    tree = cut("unitmove", building=True)
+    tree = cut("unitmove", landed=True)
     old, new = "A/tests/integration/test_y.py", "A/tests/unit/test_y.py"
     move(tree, old, new)
     (tree / "A/README.md").write_text("# staged\n")
