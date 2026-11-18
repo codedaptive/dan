@@ -1,6 +1,6 @@
 #!/opt/homebrew/bin/python3 -u
 """R-26 (Bob, 2026-11-14): the 15 minutes a landing's tests may take are their run time, not their waits.
-Over it is a flag on the record, a NOTE and one follow-up per zone, closed by --fixes slow#N; never a hold (D463).
+Over it is a flag on the record and a NOTE; follow-ups are closed by --fixes slow#N, never a hold (D463, D566).
 The unit tests (ZUT, rule 11), including a step's "ran" and the server slow#2 timing tables (the parser of
 zone-tool's run lines is tests/unit/land-ran-seconds.py); git, notify,
 the clock, the queue and the findings lock are faked. Some read or write a fixture file in a temp folder; that alone
@@ -247,14 +247,14 @@ def run_stage2(team, records, check=(["cli"], ["cli"])):
     return records
 
 
-def run_recheck(team, outcome):
+def run_recheck(team, outcome, landed=None):
     row = {"time": "then", "wo": "w1", "M": "abcdefghijk", "overlapping": [], "zones": ["cli"]}
     results = [{"name": "tests cli (bin)", "outcome": outcome, "seconds": 800.0, "queued": 200},
                {"name": "unit tests (tests/unit)", "outcome": "PASS", "seconds": 360.0}]
     with contextlib.ExitStack() as stack:
         stack.enter_context(patch.object(cl, "itest_lock", return_value=contextlib.nullcontext(), create=True))
         for name, value in {"itest_checkout": "tree", "recheck_steps": ([], ["test"]), "team_env": {},
-                            "keep_recheck_logs": None, "landed_rec": {}, "now": "NOW"}.items():
+                            "keep_recheck_logs": None, "landed_rec": landed or {}, "now": "NOW"}.items():
             stack.enter_context(patch.object(cl, name, return_value=value))
         stack.enter_context(patch.object(cl, "step_results", side_effect=[[], results]))
         apply = stack.enter_context(patch.object(cl, "apply_recheck_findings"))
@@ -267,7 +267,19 @@ def test_stage2_under_limit_removes_old_flag_and_queues_without_slow_notices():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp)); records = run_stage2(team, stage2_records([{"step": "tests cli (bin)", "seconds": 900}]))
         assert all("slow_tests" not in r for r in records)
+        assert [r.get("stage2_tests_s") for r in records] == [900.0, 900.0]
         assert team.notify.call_args_list == [call("Reviewer", "REQUEST", "review")]
+
+
+def test_stage2_over_limit_records_measure_on_all_members():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = team_at(Path(tmp))
+        records = stage2_records(rows())
+        for record in records:
+            record["stage2_tests_s"] = 1200.0
+        with patch.object(cl, "report_slow_tests"):
+            run_stage2(team, records)
+        assert [r.get("stage2_tests_s") for r in records] == [960.0, 960.0]
 
 
 def test_stage2_not_passed_flags_nothing():
@@ -288,12 +300,23 @@ def test_recheck_survives_a_followup_error():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp))
         with patch.object(cl, "open_slow_followup", side_effect=OSError("disk")):
-            row, result, apply, complete = run_recheck(team, "PASS")
+            row, result, apply, complete = run_recheck(team, "PASS", {"zone": "cli", "stage2_tests_s": 960.0})
         assert result["slow_tests"] == flag()
         apply.assert_called_once()
         complete.assert_called_once_with(team, row, "NOW")
         assert team.log.call_args_list == [call({"time": "NOW", "slow_tests_error": "OSError: disk"})]
         assert team.notify.call_args_list == []
+
+
+def test_recheck_unrecorded_stage2_sends_only_load_note():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = team_at(Path(tmp))
+        with patch.object(cl, "open_slow_followup") as opened:
+            row, result, apply, complete = run_recheck(team, "PASS")
+        assert result["slow_tests"] == flag()
+        opened.assert_not_called()
+        team.notify.assert_called_once_with("Orchestrator", "NOTE", "SLOW TESTS w1 recheck at M abcdefghij: Stage 5 tests ran 16.0 min of run time (waits excluded, steps side by side counted once; R-26 limit 15); slowest: tests cli (bin) 10.0 min, unit tests (tests/unit) 6.0 min; load, not a follow-up: no work order it covers had Stage 2 tests over 15 min (w1 Stage 2 not recorded); a flag, not a hold.")
+        complete.assert_called_once_with(team, row, "NOW")
 
 
 def test_tag_open_slow_id_without_finding():

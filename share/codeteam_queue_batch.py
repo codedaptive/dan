@@ -44,7 +44,8 @@ def _frames(team, land, tree: Path, text: str) -> list[list]:
 
 def _run_steps(team, land, tree: Path, items: list[tuple[Path, dict]], run: dict) -> list[dict]:
     """Compile steps, then integration steps only if all compiled; a failing step's frames, the run's Stage 2 rows
-    (run["rows"], their test records kept) and logs kept. The checkout worked: the episode ends."""
+    (run["rows"], their test records kept), its test steps' R-26 measure (run["tests_s"], land.test_run_s) and logs
+    kept. The checkout worked: the episode ends."""
     (team.dir / CHECKOUT_MARKER).unlink(missing_ok=True)
     compile_steps, test_steps = land.recheck_steps(team, tree, _union(items, "zones"), _union(items, "files"))
     env = land.team_env(team, "integration")
@@ -54,6 +55,7 @@ def _run_steps(team, land, tree: Path, items: list[tuple[Path, dict]], run: dict
     for result in results:
         if result["outcome"] != "PASS" and "text" in result:
             result["frames"] = _frames(team, land, tree, result["text"])
+    run["tests_s"] = land.test_run_s(results, land.is_test_step, land.step_run_seconds)
     run["rows"] = land.keep_stage2_records(team.dir, f"batch-{run['commit'][:10]}", _rows(land, results))
     land.keep_recheck_logs(team, run["commit"], results)
     return results

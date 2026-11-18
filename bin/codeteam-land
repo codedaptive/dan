@@ -94,7 +94,7 @@ from codeteam_open_test_findings import open_test_findings
 from codeteam_add_recheck_commit import add_recheck_commit
 from codeteam_step_zone import step_zone
 from codeteam_recheck_owner import recheck_owner
-from codeteam_recheck_slow_source import recheck_slow_source
+from codeteam_recheck_slow_report import recheck_slow_report
 from codeteam_recheck_at import recheck_at
 from codeteam_ready_batch import ready_batch
 from codeteam_batch_tree import batch_tree
@@ -105,7 +105,7 @@ from codeteam_warm_itest import warm_itest
 from codeteam_term_handlers import term_handlers
 from codeteam_keep_stage2_records import keep_stage2_records
 from codeteam_record_paths import record_paths
-from codeteam_run_union import run_union
+from codeteam_test_run_s import test_run_s
 from codeteam_serial_results import serial_results
 
 # Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
@@ -1379,15 +1379,14 @@ def step_owner(team, name: str) -> str:
 
 def slow_tests_flag(rows: list[dict]) -> dict | None:
     """The flag when the test steps ran over SLOW_TESTS_LIMIT_S, with every test step slowest first; else None
-    (R-26). Their run time is the union of their run intervals (run_union, D564): steps side by side count once and
+    (R-26). Their run time is the union of their run intervals (test_run_s, D564): steps side by side count once and
     serial steps add. Takes Stage 2 rows ("step") and recheck rows ("name")."""
-    tests = [(row.get("step") or row.get("name"), row) for row in rows]
-    tests = [(name, row) for name, row in tests if is_test_step(name)]
-    total = run_union((row for _, row in tests), step_run_seconds)
+    total = test_run_s(rows, is_test_step, step_run_seconds)
     if total <= SLOW_TESTS_LIMIT_S:
         return None
+    tests = [(row.get("step") or row.get("name"), row) for row in rows]
     steps = [{"step": name, "run_s": round(step_run_seconds(row), 1), "queued_s": round(row.get("queued") or 0, 1)}
-             for name, row in tests]
+             for name, row in tests if is_test_step(name)]
     return {"total_s": round(total, 1), "limit_s": SLOW_TESTS_LIMIT_S,
             "steps": sorted(steps, key=lambda step: -step["run_s"])}
 
@@ -2009,14 +2008,15 @@ def _exit_on_term(signum, frame):
 
 
 def stamp_members(team: Team, a, members: list[tuple[dict, str | None]], names: list[str], zones: list[str],
-                  reached: list[str], flag: dict | None) -> str | bool:
+                  reached: list[str], flag: dict | None, tests_s: float) -> str | bool:
     """Each member's Stage 2 outcome on its record (its reach, the set, R-26's slow-tests flag and the no-build label,
-    each dropped when this attempt has none), then its queue notices. Returns the set's label: only when the whole set
+    each dropped when this attempt has none, and this run's R-26 measure of its test steps as "stage2_tests_s", D566),
+    then its queue notices. Returns the set's label: only when the whole set
     skipped its build, since a member built with the others says nothing (D412)."""
     label = all(kind for _, kind in members) and no_build_label(
         "comment-only" if any(kind == "comment-only" for _, kind in members) else "docs-only")
     for rec, kind in members:
-        rec.update(zones=zones, reach=reached, set=names)
+        rec.update(zones=zones, reach=reached, set=names, stage2_tests_s=round(tests_s, 1))
         if flag:
             rec["slow_tests"] = flag
         else:
@@ -2037,9 +2037,11 @@ def check_and_queue(team: Team, a, names: list[str]) -> None:
         for rec, _ in members:
             rec.update(base=base, tip=out(rec["tree"], "rev-parse", "HEAD"), files=changed_files(rec["tree"], own_base(team, rec["tree"])))
         zones, reached = check_combined_members(team, members, base)
-        flag = slow_tests_flag(members[0][0].get("stage2") or [])
+        rows = members[0][0].get("stage2") or []
+        flag = slow_tests_flag(rows)
         queued = now()
-        label = stamp_members(team, a, members, names, zones, reached, flag)
+        label = stamp_members(team, a, members, names, zones, reached, flag,
+                              test_run_s(rows, is_test_step, step_run_seconds))
     finally:
         for rec, _ in members:
             team.save_wo(rec)
@@ -4554,8 +4556,9 @@ def recheck_one(team: Team, rows: list[dict]) -> dict:
     A recheck whose checkout fails leaves every row pending and is tried again; its first failure is recorded on the
     newest row and told once (codeteam-jj #4022, D371: a recheck that ran nothing is not done). Move rechecks also
     stay pending on findings errors, so Stage 6 cannot bypass the move's outcome; ordinary rechecks complete on those.
-    Test steps whose run intervals' union (waits excluded) is over the limit are flagged on the result and reported
-    once as a follow-up, pass or fail; the recheck goes on (R-26, D564). Every row completes with the result's time.
+    Test steps whose run intervals' union (waits excluded) is over the limit are flagged on the result, pass or fail;
+    the flag opens a follow-up only when a work order the recheck covers had Stage 2 tests over the limit, else the
+    orchestrator's NOTE says it was load (recheck_slow_report); the recheck goes on (R-26, D564, D566). Every row completes with the result's time.
     """
     row = rows[0] if rows[0].get("move") else batch_row(rows)
     result = recheck_at(itest_lock(team.dir), lambda: itest_checkout(team, row["M"]),
@@ -4569,9 +4572,7 @@ def recheck_one(team: Team, rows: list[dict]) -> dict:
         return result
     with (team.dir / "integration-results.jsonl").open("a") as file:
         file.write(json.dumps(result) + "\n")
-    # The follow-up's zone needs the newest work order's own zone and the files the landings changed (D548).
-    head, source = recheck_slow_source(row, lambda wo: landed_rec(team, wo))
-    report_slow_tests(team, result.get("slow_tests"), head, "Stage 5", source, row.get("files", []))
+    recheck_slow_report(team, SimpleNamespace(**globals()), result.get("slow_tests"), row)
     owner = recheck_owner(rows, row, lambda name: step_zone(name, is_test_step, lambda n: step_owner(team, n)),
                           lambda wo: landed_rec(team, wo), lambda name: validation_zone(team, name))
     try:
