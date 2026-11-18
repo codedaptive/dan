@@ -18,7 +18,7 @@ FILES = ("session_path_head", "session_env", "ensure_jj_config", "land_template"
          "landing_promotion_v55", "designer_landing", "v55_mirror", "branch_refs", "local_leftovers", "patrol_preamble",
          "remote_backup_warning", "jj_base_problem", "v55_provision", "preflight_lookup", "codegraph_run",
          "seed_index_enabled", "seed_index", "preflight_lookup_cli", "lane_start", "status_summary",
-         "unowned_packages", "refuse_unowned_packages")
+         "unowned_packages", "refuse_unowned_packages", "sweep_backups")
 
 
 class _Host:

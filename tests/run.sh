@@ -1122,13 +1122,31 @@ check "backup audit v5.4: exit 1" "[ $BA_RC = 1 ]"
 check "backup audit v5.4: local branch not allowed" "grep -Fxq 'here, not allowed: 1' '$BA_DIR/v54.out' && grep -Fxq '  zone/x' '$BA_DIR/v54.out'"
 check "backup audit v5.4: no behind heading" "! grep -Fq 'backup behind' '$BA_DIR/v54.out'"
 
-# A backup whose local branch is gone is not reported by branch-audit today; a leftover-backup question is with Orc,
-# and if Orc rules it should be reported, this case changes.
+# A backup whose local branch is gone is a GitHub leftover (Orc #5083).
 git -C "$BA_REPO" branch -q -D zone/x
 git -C "$BA_REPO" push -q origin "$BA_BASE:refs/backup/zone/x"
 $CT branch-audit "$BA_DIR/v55.toml" > "$BA_DIR/gone.out" 2>&1; BA_RC=$?
-check "backup audit branch gone here, backup on GitHub: exit 0" "[ $BA_RC = 0 ]"
-check "backup audit branch gone here, backup on GitHub: whole output" "[ \"\$(cat '$BA_DIR/gone.out')\" = \"\$(printf '%s\n' 'branches: 1 here, 1 on GitHub; allowed by the rule: 1 here' 'clean: only the allowed branches, and GitHub matches')\" ]"
+check "backup audit branch gone here, backup on GitHub: exit 1" "[ $BA_RC = 1 ]"
+check "backup audit branch gone here, backup on GitHub: whole output" "[ \"\$(cat '$BA_DIR/gone.out')\" = \"\$(printf '%s\n' 'branches: 1 here, 1 on GitHub; allowed by the rule: 1 here' 'on GitHub, not allowed: 1' '  refs/backup/zone/x')\" ]"
+
+# The v5.5 sweep deletes landed orphan backups but preserves unlanded and non-sweep names.
+git -C "$BA_REPO" branch worktree-agent-ob1 "$BA_BASE"
+git -C "$BA_REPO" push -q origin refs/heads/worktree-agent-ob1:refs/backup/worktree-agent-ob1
+git -C "$BA_REPO" branch -D worktree-agent-ob1 >/dev/null
+git -C "$BA_REPO" checkout -q -b worktree-agent-ob2 "$BA_BASE"
+echo unlanded > "$BA_REPO/file"
+G -C "$BA_REPO" commit -qam unlanded
+git -C "$BA_REPO" push -q origin refs/heads/worktree-agent-ob2:refs/backup/worktree-agent-ob2
+git -C "$BA_REPO" checkout -q develop
+git -C "$BA_REPO" branch -D worktree-agent-ob2 >/dev/null
+$CT sweep-branches "$BA_DIR/v55.toml" > "$BA_DIR/sweep55.out" 2>&1
+check "backup sweep v5.5 deletes landed orphan" "! git -C '$BA_ORIGIN' rev-parse -q --verify refs/backup/worktree-agent-ob1 >/dev/null"
+check "backup sweep v5.5 keeps unlanded orphan" "git -C '$BA_ORIGIN' rev-parse -q --verify refs/backup/worktree-agent-ob2 >/dev/null"
+check "backup sweep v5.5 keeps zone backup" "git -C '$BA_ORIGIN' rev-parse -q --verify refs/backup/zone/x >/dev/null"
+
+git -C "$BA_REPO" push -q origin "$BA_BASE:refs/backup/worktree-agent-ob3"
+$CT sweep-branches "$BA_DIR/v54.toml" > "$BA_DIR/sweep54.out" 2>&1
+check "backup sweep v5.4 keeps landed orphan" "git -C '$BA_ORIGIN' rev-parse -q --verify refs/backup/worktree-agent-ob3 >/dev/null"
 
 # --- v5.5 init on a colocated jj checkout, entirely inside this test's scratch folder.
 JJT="$T/jjt"; JJR="$JJT/repo"; JJROOT="$JJT/team-root"

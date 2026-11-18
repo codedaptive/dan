@@ -204,7 +204,7 @@ def test_branch_leftovers_v55_heads_names_use_heads(codeteam, tmp_path, branch_g
     assert result[2] == []
 
 
-def test_branch_leftovers_v55_extra_remote_only_stale_heads(codeteam, tmp_path, branch_git):
+def test_branch_leftovers_v55_extra_remote_stale_heads_and_orphan_backup(codeteam, tmp_path, branch_git):
     branch_git(
         "",
         "a\trefs/heads/main\nb\trefs/heads/stable/1.0.x\nc\trefs/heads/pin/tool\n"
@@ -213,7 +213,7 @@ def test_branch_leftovers_v55_extra_remote_only_stale_heads(codeteam, tmp_path, 
     )
     manifest = {"land": {"v55": True}, "branch_keep": ["stable/1.0.x"], "branch_allow": ["release/*"]}
     result = codeteam.branch_leftovers(team(manifest, tmp_path), {"lanes": {"cli": {}}})
-    assert result[1] == ["integration", "zone/cli"]
+    assert result[1] == ["integration", "refs/backup/backup-only", "zone/cli"]
     assert result[4] == 6
 
 
@@ -284,6 +284,97 @@ def test_sweep_landed_branches_v55_off_ignores_branch_merged_into_zone(codeteam,
         team({"land": {"v55": False}}, tmp_path), {"lanes": {"cli": {}}}, dry_run=True,
     )
     assert count == 0
+    assert messages == []
+
+
+@pytest.fixture
+def backup_sweep(codeteam, monkeypatch):
+    def install(local="", backup="", landed=True, delete_failure=False, worktrees="", unlanded_sha=None):
+        calls, messages = [], []
+
+        def run(argv, **kwargs):
+            calls.append(argv)
+            args = argv[3:]
+            output = ""
+            rc = 0
+            if args == ["for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"]:
+                output = "base main\n" + local
+            elif args == ["worktree", "list", "--porcelain"]:
+                output = worktrees
+            elif args == ["ls-remote", "origin", "refs/backup/*"]:
+                output = backup
+            elif args[:2] == ["merge-base", "--is-ancestor"]:
+                rc = 0 if landed and args[2] != unlanded_sha else 1
+            elif args[:4] == ["push", "-q", "origin", "--delete"] and delete_failure:
+                rc = 1
+            return SimpleNamespace(returncode=rc, stdout=output, stderr="fatal: denied\n")
+
+        monkeypatch.setattr(codeteam, "subprocess", SimpleNamespace(run=run))
+        monkeypatch.setattr(codeteam, "say_line", messages.append)
+        return calls, messages
+    return install
+
+
+def backup_team(v55):
+    t = team({"land": {"v55": v55}}, Path("/fixture"))
+    t.backup = True
+    return t
+
+
+def test_sweep_deletes_landed_orphan_backup_by_full_ref(codeteam, backup_sweep):
+    calls, messages = backup_sweep(backup="a refs/backup/worktree-a\n")
+    codeteam.sweep_landed_branches(backup_team(True), {"lanes": {}}, False)
+    assert ["git", "-C", "/fixture", "push", "-q", "origin", "--delete", "refs/backup/worktree-a"] in calls
+    assert messages == ["deleted landed branch worktree-a (GitHub backup)"]
+
+
+def test_sweep_keeps_unlanded_orphan_backup(codeteam, backup_sweep):
+    calls, messages = backup_sweep(backup="a refs/backup/worktree-a\n", landed=False)
+    codeteam.sweep_landed_branches(backup_team(True), {"lanes": {}}, False)
+    assert not any(call[3:4] == ["push"] for call in calls)
+    assert messages == []
+
+
+def test_sweep_deletes_landed_local_and_backup(codeteam, backup_sweep):
+    calls, messages = backup_sweep(local="a worktree-a\n", backup="a refs/backup/worktree-a\n")
+    codeteam.sweep_landed_branches(backup_team(True), {"lanes": {}}, False)
+    assert ["git", "-C", "/fixture", "branch", "-D", "worktree-a"] in calls
+    assert ["git", "-C", "/fixture", "push", "-q", "origin", "--delete", "refs/backup/worktree-a"] in calls
+    assert messages == ["deleted landed branch worktree-a (here and GitHub backup)"]
+
+
+def test_sweep_v54_never_reads_backups(codeteam, backup_sweep):
+    calls, messages = backup_sweep(backup="a refs/backup/worktree-a\n")
+    codeteam.sweep_landed_branches(backup_team(False), {"lanes": {}}, False)
+    assert ["git", "-C", "/fixture", "ls-remote", "origin", "refs/backup/*"] not in calls
+    assert messages == []
+
+
+def test_sweep_dry_run_reports_orphan_without_push(codeteam, backup_sweep):
+    calls, messages = backup_sweep(backup="a refs/backup/worktree-a\n")
+    codeteam.sweep_landed_branches(backup_team(True), {"lanes": {}}, True)
+    assert not any(call[3:4] == ["push"] for call in calls)
+    assert messages == ["would delete landed branch worktree-a (GitHub backup)"]
+
+
+def test_sweep_unlanded_local_keeps_landed_backup(codeteam, backup_sweep):
+    calls, messages = backup_sweep(local="a worktree-a\n", backup="b refs/backup/worktree-a\n", unlanded_sha="a")
+    codeteam.sweep_landed_branches(backup_team(True), {"lanes": {}}, False)
+    assert not any(call[3:4] in (["push"], ["branch"]) for call in calls)
+    assert messages == []
+
+
+def test_sweep_backup_delete_failure_reports_full_ref(codeteam, backup_sweep):
+    calls, messages = backup_sweep(backup="a refs/backup/worktree-a\n", delete_failure=True)
+    codeteam.sweep_landed_branches(backup_team(True), {"lanes": {}}, False)
+    assert ["git", "-C", "/fixture", "push", "-q", "origin", "--delete", "refs/backup/worktree-a"] in calls
+    assert messages == ["kept worktree-a on GitHub: deleting refs/backup/worktree-a there failed (fatal: denied)"]
+
+
+def test_sweep_keeps_checked_out_backup(codeteam, backup_sweep):
+    calls, messages = backup_sweep(backup="a refs/backup/worktree-a\n", worktrees="branch refs/heads/worktree-a\n")
+    codeteam.sweep_landed_branches(backup_team(True), {"lanes": {}}, False)
+    assert not any(call[3:4] == ["push"] for call in calls)
     assert messages == []
 
 
