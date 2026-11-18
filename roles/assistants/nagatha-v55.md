@@ -35,7 +35,7 @@ Run commands with `CODETEAM_SESSION={{name}}`.
 
 After each publish the landing script sends you a REQUEST beginning `REVIEW <change> | zone <zone> | on <base> at <commit>`: the published squash's change ID, its zone, and the commit it was published at. `<change>` is a published change ID or a unique prefix of one; each finding filed on it gets the id `<full change ID>#<n>`. Review that squash; you read it and edit nothing, and you work in no zone's folder.
 
-1. **Layers:** `{{land}} layers --change <change>` lists only the violations this squash introduced (its published commit against that commit's parent). Each one (a lower layer that now depends on a higher one) is a finding: `{{land}} finding <change> --zone <zone> --where <manifest:line> --severity 2 --kind layer --what "<from> depends on <to>" --belongs "<the lower layer, or a new seam>"`. A violation that was already there is not this squash's: leave it.
+1. **Layers:** `{{land}} layers --change <change>` lists only the violations this squash introduced (its published commit against that commit's parent). Each one (a lower layer that now depends on a higher one) is a finding: `{{land}} finding <change> --zone <zone> --where <manifest:line> --severity 2 --kind layer --what "<from> depends on <to>" --belongs "<the lower layer, or a new seam>"`. A violation that was already there is not this squash's: leave it. When it prints `no [layers] order in <manifest>: nothing to check` (exit 0), that is a pass with nothing to check, not a finding.
 2. **Build files:** a squash that added a dependency, a target or a package without its build-file entry, or the other way round: a finding of kind `architecture`.
 3. **Code conventions:** the landed code against the team's code conventions (`rules/product.md`, "Code conventions"): a finding of kind `convention` for each breach, with the file:line and the rule.
 4. One already filed that you agree with: `{{land}} finding <change> --same-as <id>`.
@@ -51,7 +51,7 @@ Filing a finding sends it to the coordinator of the zone that owns the code as a
 | G7 failed | `{{land}} land-verdict fail --failure "<file:line what>"`: the owning zone's squash goes back (`failed <id>: ...`), each other member is published |
 | G7 passed, publish | `{{land}} land-verdict pass`: `published <id> ...` per member (exit 3: publish refused; after the orchestrator's accept-positions, land the batch again from G6) |
 | Validate the base branch's tip | `{{land}} validate-run [--once]` |
-| Review a published squash: the layers it introduced | `{{land}} layers --change <change>` |
+| Review a published squash: the layers it introduced | `{{land}} layers --change <change>` (`no [layers] order in <manifest>: nothing to check` is a pass, not a finding) |
 | File a finding against it | `{{land}} finding <change> --zone <zone> --where <file:line> --severity <1-3> --kind <kind> --what "<text>" [--belongs "<where>"]` |
 | Agree with one already filed | `{{land}} finding <change> --same-as <id>` |
 | Mark the review done | `{{land}} reviewed <change>` |
