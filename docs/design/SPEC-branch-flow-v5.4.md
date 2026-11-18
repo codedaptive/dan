@@ -55,11 +55,12 @@ If X changes, B calls X, and A calls B: run X's tests and B's tests, not A's.
 
 ## Stage 3: Review before landing
 
-**Who:** Kong alone. Several reviews may run at once. `[land].security_paths` has no reader. Perkins reviews landed work when his orchestrator asks and records findings with `codeteam-land finding`; a finding of his holds nothing (rule 12). As built at 929dd2c (D553-D565). **Where:** the work order's own commits, `integration..tip`.
+**Who:** Kong alone. Several reviews may run at once. `[land].security_paths` has no reader. Perkins reviews landed work when his orchestrator asks and records findings with `codeteam-land finding`; a finding of his holds nothing (rule 12). As built at 929dd2c (D553-D565); doc-fix: D574. **Where:** the work order's own commits, `integration..tip`.
 
 1. Review the work order's own commits.
-2. No findings: record the verdict "land" against the tip. The work order joins the landing queue.
-3. Findings: send the work order back to the zone's coordinator with the findings. The worktree is kept. Nothing lands. After the fix, the lead runs `land` again: Stage 2, then a review of the new commits.
+2. Comment and doc findings: a comment or doc finding is not filed and never sends the work order back. Kong fixes it in the work order's tree and runs `codeteam-land <manifest> doc-fix <wo> -m <message>`, which commits it as the new tip with no rebuild and no tests (the Stage 2 pass stands), then reads that commit and records his verdict. What D412's detector reads as code (docstrings, doc tests, directive comments, new or deleted code files) doc-fix refuses, and it goes back as a finding. Bob: "Only changes to code go back through the entire process." (creator #4750, D574)
+3. No findings: record the verdict "land" against the tip. The work order joins the landing queue.
+4. Findings: send the work order back to the zone's coordinator with the findings. The worktree is kept. Nothing lands. After the fix, the lead runs `land` again: Stage 2, then a review of the new commits.
 
 A verdict covers the work order's own commits. It does not expire when `landing` or `integration` moves. Whether the work combines correctly with other work is the tests' job (Stages 2 and 5).
 
