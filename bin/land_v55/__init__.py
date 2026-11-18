@@ -64,8 +64,8 @@ zone's next squash (a security finding through security_fix_forward, which also 
 the coordinator: rule 12), change_reviewed records a review in REVIEWED_FILE, and change_layer_changes lists the layer
 violations the change added. record_tool_findings records the check slot's tm findings (by Temperare) in the findings
 files, a security one open and raised through security_fix_forward, any other kind refused, so findings-count counts
-them with the reviewers'. The tool-check command (cmd_tool_check), the command a team's ZONE_CHECK_CMD names for
-the check slot, runs tm at the git top (tm_check_run) and hands a report of exit 1 or 4 to record_tool_findings under
+them with the reviewers'. The tool-check command (cmd_tool_check), the command a team's ZONE_CHECK_CMD can call
+for the check slot, runs tm at the git top (tm_check_run) and hands a report of exit 1 or 4 to record_tool_findings under
 tool_check_key's key. The findings command's listing helpers (findings_key, filtered_findings, print_findings,
 finding_line) serve v5.4 and v5.5 alike: bind runs for every team, and findings_key resolves a published change only
 under [land] v55. findings-count (cmd_findings_count, finding_counts) counts every finding and sent-back round by kind,

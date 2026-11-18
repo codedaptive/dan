@@ -927,9 +927,11 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     fails to start; the git top level cannot be found; stdout is not a JSON object whose `exit` is an int (a bool is
     not one) equal to `tm`'s code; or finding the key or recording raises any exception, the recorder's `ValueError`
     included. In the cases before the record call nothing is recorded.
-  - **Output** (stdout): each `error` finding in report order as `<path>:<line> Reason: <rule> <what> (<kind>)`, then
-    one verdict line: `tool-check: passes ...`, `tool-check: REFUSED ...`, or `tool-check: REFUSED: the check could
-    not run: <why>`, with the last 12 lines of `tm`'s stderr when `tm` ran.
+  - **Output** (stdout): on `tm`'s 1 or 4, each `error` finding in report order as
+    `<path>:<line> Reason: <rule> <what> (<kind>)`, then the verdict line `tool-check: passes with security findings
+    only (recorded: <IDs or none new>)` or `tool-check: REFUSED: tm found a quality error (recorded: <IDs or none
+    new>)`. When the check could not run, the last 12 lines of `tm`'s stderr (when `tm` ran), then
+    `tool-check: REFUSED: the check could not run: <why>`.
   - **The key** the findings are recorded on (`land/findings/<key>.json`): `--wo` when given and non-empty; else the
     work order whose `land/wo` record's tree is the top level; else, in the team's integration folder with a landing
     waiting for a verdict, the first member's change ID (the change itself for one squash); else the top folder's

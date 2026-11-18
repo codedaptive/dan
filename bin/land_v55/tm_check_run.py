@@ -3,7 +3,7 @@ from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
-# A run with no paths lints the whole tree, which on a big repository takes minutes. The limit only stops a hung run;
+# A run with no paths lints the whole tree, which on a big repository takes minutes. The limit stops a hung run;
 # the caller treats a timeout as "could not run", never as clean.
 TM_TIMEOUT = 1800
 
@@ -13,8 +13,8 @@ def tm_check_run(top: Path, paths: list[str]) -> subprocess.CompletedProcess:
     finished process whatever its exit code. Each path is resolved from the current folder and given relative to top,
     so the report's paths are relative to the repository top; no paths checks the whole tree.
 
-    Raises RuntimeError, running nothing, when tm is not on PATH, and when the run times out (TM_TIMEOUT seconds) or
-    cannot be started (OSError)."""
+    Raises RuntimeError when tm is not on PATH (nothing is run), when the run times out (TM_TIMEOUT seconds) or when
+    it cannot be started (OSError)."""
     tm = host.shutil.which("tm")
     if tm is None:
         raise RuntimeError("tm is not on PATH")
