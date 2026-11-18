@@ -7,8 +7,10 @@ and no code was changed. Every count below was taken from the records, not from 
 tests/integration. The whole folder ran because the change's test file, tests/runtime/test_preflight_lookup.py, is
 named by no tracked file, so `reaching_tests` returns None, which means "run the whole folder" (the same rule as
 slow#10 section D). No orc test ran: "zone orc's" is the slow-flag's label for tests/integration, a folder that no
-lane owns. The test sets were the same at both stages; only the run time grew, 707 s at Stage 2 and 980 s at Stage 5,
-and the records do not say why.
+lane owns. The same two test steps ran at both stages, but the root test inventory changed: tests/integration gained
+test_cli_and_land_link_team_skills_match_expected.py between them (root scripts 58 → 59, pytest 86 → 88 tests). The run
+time grew from 707 s at Stage 2 to 980 s at Stage 5. 172 s of that was the cli step, whose tests did not change, and
+101 s was tests/integration, which had the added file. The records do not say why either step grew.
 
 ## Which code ran
 - **The landing tool** was production codeteam **b36519e**. The recheck runner restarted onto b36519e at 14:17:03, and
@@ -120,7 +122,7 @@ Job files, run/queue/20261117-145237-ddaef1 for Stage 2 and 20261117-150304-fafc
 | tests/integration, the 40 other scripts | about 231 s | about 206 s |
 | tests/integration, whole step | 418.6 s | 519.9 s |
 
-- **The test set did not grow.**
+- **The cli step's test set did not grow; tests/integration's grew by one file.**
   - Across the two trees, the cli step's inputs differ only in string constants: bin/codeteam's
     LAND_ORC_BULLETS/landing_promotion text (aba3d195) and its text test, tests/runtime/test_v55_orc_landing_text.py
     (`diff -rq` of the extracts).
@@ -135,7 +137,8 @@ Job files, run/queue/20261117-145237-ddaef1 for Stage 2 and 20261117-150304-fafc
     gone. An aimodel record started in the same second as Stage 2 (14:52:42) shows load 44.0.
   - The queue held fewer jobs during Stage 5: an average of 5.7 running against 7.5 during Stage 2
     (/tmp/slow11/code/overlap.py).
-  - **Open:** the records cannot say why the same tests took 60-85% longer. Load is context, never the cause
+  - **Open:** the records cannot say why the cli step's unchanged tests took 85% longer, nor why tests/integration's
+    pytest part, now with two more tests, took 67% longer. Load is context, never the cause
     (rule 11), and the queue's own count points the other way. Answering it needs a measurement (see the hand-back).
 - **Against slow-10.** I did not check the order's "262-397 s" figure, and I don't cite it. My own count from
   landed.log and integration-results.jsonl (/tmp/slow11/code/series.py), for cli landings from df7a7c45 (02:05 on
@@ -156,7 +159,9 @@ Job files, run/queue/20261117-145237-ddaef1 for Stage 2 and 20261117-150304-fafc
   - tests/integration's quiet_seed.py: about 1-4 s.
 - **Caused by this change:** the whole tests/integration folder, 419 s at Stage 2 and 520 s at Stage 5, through the
   unnamed test file.
-- **Neither:** the 273 s by which Stage 5 ran longer than Stage 2 on the same tests. At Stage 2's times the recheck
+- **Neither:** the 273 s by which Stage 5 ran longer than Stage 2. 172 s of it was the cli step, on the same tests.
+  101 s was tests/integration, which had gained one file (+2 tests; that file's own narrowed job ran in 3 s), so not
+  all of that part was on the same tests. At Stage 2's times the recheck
   would have been 707 s, under the 900 s limit.
 - I do not claim that every cli landing runs the whole folder. The queue shows it for the cli landings since 09:05
   (a6756aee, aba3d195, ae78972c, a702af7e), and I did not check any older landing's file list.
