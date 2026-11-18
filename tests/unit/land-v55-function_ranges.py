@@ -17,12 +17,36 @@ with patch.dict("os.environ", {"SSH_AUTH_SOCK": "/tmp/test-agent.sock"}), patch.
     loader.exec_module(cl)
 
 
+class FakePath:
+    def __init__(self, text, state=None):
+        self.text = text
+        self.state = state if state is not None else {"symlink": False, "file": True}
+
+    def __truediv__(self, part):
+        return FakePath(f"{self.text}/{part}", self.state)
+
+    def __str__(self):
+        return self.text
+
+    def is_symlink(self):
+        return self.state["symlink"]
+
+    def exists(self):
+        return True
+
+    def is_file(self):
+        return self.state["file"]
+
+
+@pytest.fixture
+def tmp_path():
+    return FakePath("/virtual/folder")
+
+
 @pytest.fixture
 def index(tmp_path, monkeypatch):
-    directory = tmp_path / ".codegraph"
-    directory.mkdir()
-    db = directory / "codegraph.db"
-    db.touch()
+    db = tmp_path / ".codegraph" / "codegraph.db"
+    monkeypatch.setattr(cl, "index_root", Mock(return_value=tmp_path), raising=False)
     connection = Mock()
     connection.execute.return_value = []
     sqlite = SimpleNamespace(connect=Mock(return_value=connection), Error=sqlite3.Error)
@@ -101,83 +125,26 @@ def test_query_error_returns_none_and_closes_connection(index, tmp_path, error):
 
 
 def test_missing_database_returns_none(index, tmp_path):
-    index[0].unlink()
+    tmp_path.state["file"] = False
     assert cl.function_ranges(None, tmp_path, "a.py", 3) is None
     index[1].assert_not_called()
 
 
-def test_symlinked_index_returns_none(tmp_path, monkeypatch):
-    target = tmp_path / "real-index"
-    target.mkdir()
-    (target / "codegraph.db").touch()
-    (tmp_path / ".codegraph").symlink_to(target, target_is_directory=True)
-    connect = Mock()
-    monkeypatch.setattr(cl, "sqlite3", SimpleNamespace(connect=connect, Error=sqlite3.Error), raising=False)
+def test_symlinked_index_returns_none(index, tmp_path):
+    tmp_path.state["symlink"] = True
     assert cl.function_ranges(None, tmp_path, "a.py", 3) is None
-    connect.assert_not_called()
+    index[1].assert_not_called()
 
 
-def test_folder_index_precedes_repo_index(index, tmp_path):
-    db, connect, connection = index
-    repo = tmp_path / "repo"
-    (repo / ".codegraph").mkdir(parents=True)
-    (repo / ".codegraph" / "codegraph.db").touch()
-    connection.execute.return_value = [("function", "folder_fn", 2, 7)]
-    assert cl.function_ranges(SimpleNamespace(repo=repo), tmp_path, "a.py", 3) == [("folder_fn", 2, 7)]
-    connect.assert_called_once_with(f"file:{db}?mode=ro", uri=True)
-
-
-def test_repo_index_used_when_folder_has_none(tmp_path, monkeypatch):
-    repo = tmp_path / "repo"
-    (repo / ".codegraph").mkdir(parents=True)
-    db = repo / ".codegraph" / "codegraph.db"
-    db.touch()
-    connection = Mock()
-    connection.execute.return_value = [("function", "repo_fn", 2, 7)]
-    connect = Mock(return_value=connection)
-    monkeypatch.setattr(cl, "sqlite3", SimpleNamespace(connect=connect, Error=sqlite3.Error), raising=False)
-    assert cl.function_ranges(SimpleNamespace(repo=repo), tmp_path, "a.py", 3) == [("repo_fn", 2, 7)]
-    connect.assert_called_once_with(f"file:{db}?mode=ro", uri=True)
-
-
-def test_neither_index_returns_none_without_connecting(tmp_path, monkeypatch):
-    connect = Mock()
-    monkeypatch.setattr(cl, "sqlite3", SimpleNamespace(connect=connect, Error=sqlite3.Error), raising=False)
-    assert cl.function_ranges(SimpleNamespace(repo=tmp_path / "repo"), tmp_path, "a.py", 3) is None
-    connect.assert_not_called()
-
-
-@pytest.mark.parametrize("folder_index", ["missing_db", "symlink", "broken_symlink"])
-def test_unusable_folder_index_does_not_fall_back(tmp_path, monkeypatch, folder_index):
-    repo = tmp_path / "repo"
-    (repo / ".codegraph").mkdir(parents=True)
-    (repo / ".codegraph" / "codegraph.db").touch()
-    index = tmp_path / ".codegraph"
-    if folder_index == "missing_db":
-        index.mkdir()
-    else:
-        target = tmp_path / "target"
-        if folder_index == "symlink":
-            target.mkdir()
-            (target / "codegraph.db").touch()
-        index.symlink_to(target, target_is_directory=True)
-    connect = Mock()
-    monkeypatch.setattr(cl, "sqlite3", SimpleNamespace(connect=connect, Error=sqlite3.Error), raising=False)
-    assert cl.function_ranges(SimpleNamespace(repo=repo), tmp_path, "a.py", 3) is None
-    connect.assert_not_called()
-
-
-def test_symlinked_repo_index_returns_none(tmp_path, monkeypatch):
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    target = tmp_path / "target"
-    target.mkdir()
-    (target / "codegraph.db").touch()
-    (repo / ".codegraph").symlink_to(target, target_is_directory=True)
-    connect = Mock()
-    monkeypatch.setattr(cl, "sqlite3", SimpleNamespace(connect=connect, Error=sqlite3.Error), raising=False)
-    assert cl.function_ranges(SimpleNamespace(repo=repo), tmp_path, "a.py", 3) is None
-    connect.assert_not_called()
+def test_selected_root_is_used_for_read_only_database(index, tmp_path):
+    _, connect, connection = index
+    selected = FakePath("/virtual/selected")
+    team = SimpleNamespace(repo=FakePath("/virtual/repo"))
+    cl.index_root.return_value = selected
+    connection.execute.return_value = [("function", "run", 2, 7)]
+    assert cl.function_ranges(team, tmp_path, "a.py", 3) == [("run", 2, 7)]
+    cl.index_root.assert_called_once_with(team, tmp_path)
+    connect.assert_called_once_with("file:/virtual/selected/.codegraph/codegraph.db?mode=ro", uri=True)
 
 
 if __name__ == "__main__":

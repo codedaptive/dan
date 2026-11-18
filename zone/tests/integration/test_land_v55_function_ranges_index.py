@@ -139,3 +139,36 @@ def test_symlinked_index_returns_none(indexed_land):
     index.rename(folder / "index")
     index.symlink_to(folder / "index", target_is_directory=True)
     assert cl.function_ranges(None, folder, "a.py", 3) is None
+
+
+@pytest.mark.parametrize("unusable", ["missing_db", "symlink", "broken_symlink"])
+def test_unusable_folder_index_never_falls_back_to_repo(indexed_land, unusable):
+    cl, repo = indexed_land
+    folder = repo / "folder"
+    folder.mkdir()
+    index = folder / ".codegraph"
+    if unusable == "missing_db":
+        index.mkdir()
+    else:
+        target = repo / ".codegraph" if unusable == "symlink" else folder / "missing"
+        index.symlink_to(target, target_is_directory=True)
+    assert cl.function_ranges(SimpleNamespace(repo=repo), folder, "a.py", 3) is None
+
+
+def test_symlinked_repo_index_is_refused(indexed_land):
+    cl, repo = indexed_land
+    index = repo / ".codegraph"
+    index.rename(repo / "actual-index")
+    index.symlink_to(repo / "actual-index", target_is_directory=True)
+    folder = repo / "folder"
+    folder.mkdir()
+    assert cl.function_ranges(SimpleNamespace(repo=repo), folder, "a.py", 3) is None
+
+
+def test_missing_both_databases_returns_none(indexed_land):
+    cl, root = indexed_land
+    folder = root / "folder"
+    repo = root / "repo"
+    folder.mkdir()
+    repo.mkdir()
+    assert cl.function_ranges(SimpleNamespace(repo=repo), folder, "a.py", 3) is None
