@@ -48,8 +48,8 @@ def runner_checks(team: str, running: Callable[[str], bool]) -> list[tuple[bool,
 
 def package_checks(repo: Path, lanes) -> list[tuple[bool, str, str]]:
     """One FIX row per code package folder no lane covers, or one PASS row when none (R-41 item 1), read at the base
-    checkout's HEAD. The rule is loaded from this checkout's bin/land_v55/session/unowned_packages.py at call time,
-    so loading this script runs nothing."""
+    checkout's HEAD; one FIX row when its tracked files cannot be listed. The rule is loaded from this checkout's
+    bin/land_v55/session/unowned_packages.py at call time, so loading this script runs nothing."""
     spec = importlib.util.spec_from_file_location(
         "unowned_packages", Path(__file__).resolve().parent / "land_v55" / "session" / "unowned_packages.py")
     module = importlib.util.module_from_spec(spec)
