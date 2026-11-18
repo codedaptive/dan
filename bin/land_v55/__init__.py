@@ -18,9 +18,9 @@ Seat commands. The request lead joins (SPEC v5.5 §5.2-5.3); the zone coordinato
 over the slow-tests limit is flagged, never held, with a follow-up for the zone's next squash: zit_slow_tests),
 squashes (§7.1) and withdraws a squash still out, with its reason (squash-withdraw); Kong reads, approves and trial-merges a
 squash, or sends its findings back to the zone (§7.3-7.4). An approval holds at a later commit of the change while
-its diff is unchanged since (settled S-3) or, for one recorded with approve --with-fix, while the interdiff from the
-commit Kong reviewed is exactly the fix he folded in and recorded (kept_approval, over approval_record); anything else
-voids it. Each command writes the team's jj config first
+its diff is unchanged since (settled S-3) or, for one recorded with approve --with-fix (before the fold, at the commit
+Kong reviewed, while his fix is its own change), while the interdiff from that commit is exactly the recorded fix
+(kept_approval, over approval_record); land-change holds the change until the fix is folded; anything else voids it. Each command writes the team's jj config first
 (S-4) and gives its path to the library's jj calls (zit_lock takes none). The library keys a zone's ZIT lock and its
 S-2 squash record by the zone string it is given, so zit, squash and squash-withdraw, which name a zone, give it as its
 bookmark zone/<zone>, as wo-cut records it; land-change keys
