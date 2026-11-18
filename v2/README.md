@@ -83,6 +83,7 @@ A team needs a `[v2]` table in its manifest; every key is optional:
 | `patrol_min` | 30 | v1's patrol checks (0: off) |
 | `mail_in_first_prompt` | true | a session started for mail gets it in its first prompt |
 | `retry_watchdog` | true | Claude Code's unattended retry mode for 429/529 and usage limits |
+| `status_lists` | false | sessions share Claude Code task lists: CLAUDE_CODE_TASK_LIST_ID=<product>-milestones for the orchestrator and designers, <product>-<lane> for each lane's coordinator, none for other staff |
 | `poll_s` | 2 | seconds the loop normally pauses between iterations; after deferring a planned action, it pauses for the shorter of 1 s and `poll_s`, at most 10 times in a row before one `poll_s` pause |
 | `resume` | false | lanes the loop starts resume their last conversation instead of starting fresh |
 | `lane_model`, `staff_model`, `agent`, `mcp` | manifest's | overrides for v2 sessions (`agent = ""`: no --agent) |
@@ -106,6 +107,7 @@ Process commands stay v1's: `codeteam unit|squash|push-up|integrate|promote|appr
   `--herdr-session` runs it away from real teams).
 - `smoke/restart_test.py`: typing guard, loop death, server restart and rollback on a kept smoke team.
 - `codeteam2/transport.py`: how a message reaches a session (herdr prompt now; moot push planned).
+- `codeteam2/task_list_id.py`: which task list a session's launch script names.
 
 ## The herdr plugin (optional)
 

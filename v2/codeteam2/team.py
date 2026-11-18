@@ -19,6 +19,8 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
+from .task_list_id import task_list_id
+
 V2_DIR = Path(__file__).resolve().parent.parent
 CT_HOME = V2_DIR.parent
 CODETEAM2 = V2_DIR / "bin" / "codeteam2"
@@ -445,6 +447,13 @@ Lanes tell their orchestrator, then carry on with the product. Writes to the har
             # herdr: the launcher execs claude, but say which agent this is anyway.
             "HERDR_AGENT": "claude",
         })
+        # The shared task list goes in before the [v2.session_env] overlay, so a session's "" there removes it.
+        # Off reads no assistants and adds nothing: the script stays byte-for-byte what it was.
+        on = bool(self.cfg.get("status_lists", False))
+        role = str(t.assistants.get(s.key, {}).get("role", "")) if on else ""
+        lid = task_list_id(on, self.product, s.key, s.kind, role)
+        if lid:
+            env["CLAUDE_CODE_TASK_LIST_ID"] = lid
         for k, v in self.session_env(s.key).items():
             if v == "":
                 env.pop(k, None)
