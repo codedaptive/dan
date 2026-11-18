@@ -38,7 +38,8 @@ def _fixture(tmp_path):
     manifest = tmp_path / "demo.toml"
     manifest.write_text(f'product = "demo"\nrepo = "{repo}"\n[[assistants]]\nname = "Designer-Demo"\nrole = "designer"\n')
     encode = lambda path: str(path).replace("/", "-").replace(".", "-")
-    folder = projects / (encode(root) + "-v2")
+    (root / "workcrews" / "v2").mkdir(parents=True)
+    folder = projects / encode(root / "workcrews" / "v2")
     repo_folder = projects / encode(repo)
     other = projects / (encode(home / "devlop" / "team-other") + "-v2")
     mtime = datetime(2026, 11, 18, 13, tzinfo=timezone.utc).timestamp()
@@ -117,3 +118,17 @@ def test_integration_statuscount_end_to_end_and_isolated_cli_are_read_only(tmp_p
     assert process.returncode == 0, process.stderr
     assert process.stdout == output
     assert _snapshot(tmp_path) == before
+
+
+def test_integration_statuscount_relative_team_root_reads_store(tmp_path, monkeypatch, capsys):
+    args = _fixture(tmp_path)
+    assert statuscount.main(args) == 0
+    absolute_rows = _rows(capsys.readouterr().out)
+    assert ["Orc -> Designer", "1", "1"] in absolute_rows
+    assert ["Designer -> Orc", "1", "2"] in absolute_rows
+    monkeypatch.chdir(tmp_path)
+    args[args.index("--team-root") + 1] = str(Path("home") / "devlop" / "team-demo")
+    assert statuscount.main(args) == 0
+    relative_rows = _rows(capsys.readouterr().out)
+    assert ["Orc -> Designer", "1", "1"] in relative_rows
+    assert ["Designer -> Orc", "1", "2"] in relative_rows

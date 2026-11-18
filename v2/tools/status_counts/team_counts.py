@@ -46,7 +46,7 @@ def _store_counts(db: Path, start: datetime, end: datetime, orc: set[str], desig
     if not db.is_file():
         return store_messages([], start, end, orc, designer)
     sources.append(str(db))
-    connection = sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)
+    connection = sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True)
     try:
         rows = connection.execute("SELECT ts, sender, target, kind FROM messages").fetchall()
     finally:

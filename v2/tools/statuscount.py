@@ -1,5 +1,8 @@
 """Prints one team's status counts over a window as markdown tables: Orc<->Designer messages, coordinator<->lead
 traffic, and token use of its main sessions and their subagents. Reads only; writes nothing.
+Channel-log times are local with no offset and are read with the machine's UTC offset at run time, so a window that
+spans a daylight-saving change can place log lines up to an hour off; the store and transcripts carry offsets and
+are exact.
 Run: python3 -I v2/tools/statuscount.py --team <team> [--from ISO] [--to ISO] [--hours 24] [--manifest PATH]
      [--team-root PATH] [--projects PATH] [--home PATH]"""
 import argparse

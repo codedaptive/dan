@@ -23,7 +23,8 @@ def test_integration_team_counts_collects_store_logs_session_and_subagent(tmp_pa
     repo = home / "devlop" / "repo"
     manifest = tmp_path / "demo.toml"
     manifest.write_text(f'product = "demo"\nrepo = "{repo}"\n[[assistants]]\nname = "Designer-Demo"\nrole = "designer"\n')
-    folder = projects / (str(root).replace("/", "-").replace(".", "-") + "-v2")
+    (root / "workcrews" / "v2").mkdir(parents=True)
+    folder = projects / str(root / "workcrews" / "v2").replace("/", "-").replace(".", "-")
     sub = folder / "session-one" / "subagents"
     sub.mkdir(parents=True)
     transcript = folder / "session-one.jsonl"
@@ -59,7 +60,8 @@ def test_integration_team_counts_keeps_silent_parent_with_active_lead(tmp_path):
     projects = home / ".claude" / "projects"
     manifest = tmp_path / "demo.toml"
     manifest.write_text(f'product = "demo"\nrepo = "{home / "devlop" / "repo"}"\n[[assistants]]\nname = "Designer-Demo"\nrole = "designer"\n')
-    folder = projects / (str(root).replace("/", "-").replace(".", "-") + "-v2")
+    (root / "workcrews" / "v2").mkdir(parents=True)
+    folder = projects / str(root / "workcrews" / "v2").replace("/", "-").replace(".", "-")
     sub = folder / "session-one" / "subagents"
     sub.mkdir(parents=True)
     main = folder / "session-one.jsonl"

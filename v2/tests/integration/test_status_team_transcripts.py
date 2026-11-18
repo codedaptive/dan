@@ -19,7 +19,8 @@ def test_integration_team_transcripts_scopes_folders_and_applies_mtime_and_meta(
     projects = home / ".claude" / "projects"
     repo = home / "devlop" / "repo.name"
     encode = lambda path: str(path).replace("/", "-").replace(".", "-")
-    folder = projects / (encode(home / "devlop" / "team-demo") + "-v2")
+    (home / "devlop" / "team-demo" / "workcrews").mkdir(parents=True)
+    folder = projects / encode(home / "devlop" / "team-demo" / "workcrews" / "v2")
     other = projects / (encode(home / "devlop" / "team-other") + "-v2")
     repo_folder = projects / encode(repo)
     for directory in (folder, other, repo_folder):
@@ -41,3 +42,25 @@ def test_integration_team_transcripts_scopes_folders_and_applies_mtime_and_meta(
     assert Path(current["folder"]) == folder
     assert {(agent["agent_id"], agent["agent_type"]) for agent in current["subagents"]} == {
         ("lead", "request-lead"), ("unknown", "?")}
+
+
+def test_integration_team_transcripts_excludes_longer_sibling_team_name(tmp_path):
+    home = tmp_path / "home"
+    projects = home / ".claude" / "projects"
+    team = home / "devlop" / "team-demo"
+    sibling = home / "devlop" / "team-demo-extra"
+    repo = home / "devlop" / "repo"
+    for path in (team / "workcrews" / "v2", team / "design", sibling / "workcrews" / "v2"):
+        path.mkdir(parents=True)
+    encode = lambda path: str(path).replace("/", "-").replace(".", "-")
+    for path, session in ((team / "workcrews" / "v2", "own"),
+                          (team / "design", "design"),
+                          (sibling / "workcrews" / "v2", "sibling"),
+                          (repo, "repo")):
+        folder = projects / encode(path)
+        folder.mkdir(parents=True)
+        transcript = folder / f"{session}.jsonl"
+        transcript.write_text('{}\n')
+        os.utime(transcript, (200, 200))
+    result = team_transcripts(projects, "demo", str(repo), 150, home=home)
+    assert {entry["session_id"] for entry in result} == {"own", "design", "repo"}
