@@ -16,19 +16,22 @@ validate-suite runs this file under CODETEAM_TEST_GROUP=validation; each step he
   is named tests) with bash, run.sh excepted, then each script directly in that tests folder's integration
   folder (a .py not named as a pytest file with python3, a .sh with bash; D501) (ZONE_FOLDERS).
 A failing step does not stop the rest, so one run reports every failure. Before running, it checks that every file
-that gates on group integration (a .py in the Python form, GATE; a .sh reading ${CODETEAM_TEST_GROUP:-...},
-SH_GATE) is a file the steps run (or under NOT_THIS_TEAMS, or in GATE_AS_DATA), so integration tests in a new place cannot drop out of
+that gates on group integration (gates_integration.py: a .py whose code, outside string literals holding the whole
+gate, compares the group with "integration"; a .sh reading ${CODETEAM_TEST_GROUP:-...}) is a file the steps run (or
+under NOT_THIS_TEAMS), so integration tests in a new place cannot drop out of
 the rerun unseen.
 """
 from __future__ import annotations
 
 import fnmatch
 import os
-import re
 import subprocess
 import sys
 import time
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from gates_integration import gates_integration  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 REPO_FOLDER = "tests/integration"
@@ -38,13 +41,7 @@ ZONE_FOLDERS = ("tests/runtime", "v2", "zone")
 # Integration tests in folders no lane of this team owns and Stage 2 never runs (model/: no lane in
 # teams/codeteam-jj.toml).
 NOT_THIS_TEAMS = ("model/",)
-# Files whose text holds the integration gate only as quoted test data, not as their own gate: unit tests of code
-# that reads gates. tests/unit/test_codeteam_test_moves.py: production's pure ZUT of codeteam_test_moves (D576),
-# whose cases pass gate lines as strings (validation#19 at 094e2bb3).
-GATE_AS_DATA = ("tests/unit/test_codeteam_test_moves.py",)
 SKIP_DIRS = {".git", ".jj", ".codegraph", "__pycache__", "node_modules", ".pytest_cache"}
-GATE = re.compile(r"CODETEAM_TEST_GROUP[^\n]{0,40}[!=]=\s*[\"']integration[\"']")
-SH_GATE = re.compile(r"\$\{CODETEAM_TEST_GROUP:-")
 
 
 def repo_steps(folder: str) -> list[tuple[str, list[str]]]:
@@ -105,20 +102,19 @@ def kind_folder_steps(kind_dir: Path) -> list[tuple[str, list[str]]]:
 
 
 def gated_files() -> list[str]:
-    """Every .py and .sh in the repo that gates tests on group integration, repo-relative."""
+    """Every .py and .sh in the repo that gates tests on group integration (gates_integration), repo-relative."""
     found = []
     for dirpath, dirnames, filenames in os.walk(ROOT):
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
         for name in filenames:
-            gate = GATE if name.endswith(".py") else SH_GATE if name.endswith(".sh") else None
-            if gate is None:
+            if not name.endswith((".py", ".sh")):
                 continue
             path = Path(dirpath) / name
             try:
                 text = path.read_text(encoding="utf-8", errors="replace")
             except OSError:
                 continue
-            if gate.search(text):
+            if gates_integration(name, text):
                 found.append(path.relative_to(ROOT).as_posix())
     return sorted(found)
 
@@ -142,8 +138,7 @@ def uncovered(files: list[str], steps: list[tuple[str, list[str]]]) -> list[str]
     return [f for f in files
             if f not in scripts
             and not pytest_takes(f)
-            and not f.startswith(NOT_THIS_TEAMS)
-            and f not in GATE_AS_DATA]
+            and not f.startswith(NOT_THIS_TEAMS)]
 
 
 def main() -> int:
