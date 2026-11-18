@@ -187,8 +187,8 @@ Every test run and every gated build (`swift`, `cargo`, `xcodebuild` through `bi
 queue folder Q. One runner (`bin/codeteam-buildq`) decides which job starts; nothing else starts a queued job.
 Design: `zone/docs/build-queue.md`; decisions 134-160 in v2/DECISIONS.md, results in v2/RESULTS.md.
 
-**Paths.** Q is `$CODETEAM_QUEUE_DIR`, else `<codeteam>/run/queue`, created 0700 because a run job holds the submitter's
-whole environment. `Q/..` is `<codeteam>/run`. The config is `$CODETEAM_QUEUE_CONF`, else `Q/../queue.toml`; it is read at
+**Paths.** Q is `$CODETEAM_QUEUE_DIR`, else `<codeteam>/run/queue`, created 0700 because a queued or running run job holds the
+submitter's whole environment. `Q/..` is `<codeteam>/run`. The config is `$CODETEAM_QUEUE_CONF`, else `Q/../queue.toml`; it is read at
 every decision, and a missing or unreadable file means the defaults.
 
 **What is in Q.** `Q/<ticket>.json` is a job; `Q/<ticket>.log` is a run job's output; every name starting with `.` is
@@ -214,7 +214,7 @@ once the runner marks it running.
 | `key` str | the record key (run); `"slot <tool>"` (slot) |
 | `command` [str] | argv: after `--` for a run job; `[tool, *args]` for a slot job |
 | `worktree` str or null | the git top level of the submitter's folder |
-| `env` {str: str} | run: the submitter's whole environment, kept in every state (queued, running, done, broken), adopted and fallback jobs included, so a job can be re-run exactly (Bob, Q-18); slot: `{}`. The deck never shows it (S-16) |
+| `env` {str: str} | run: the submitter's whole environment while the job is queued or running, adopted and fallback jobs included, so a job can be re-run exactly (Bob, Q-18); `{}` once it settles (done or broken, a cancel included), and the runner empties every settled record already in Q when it starts (D560); slot: `{}`. The deck never shows it (S-16) |
 | `team` str or null | the first `team-<x>` folder in `worktree`. The runner takes a job's team from this field when it is a non-empty string, else from that folder; a job with neither has no team |
 | `session` str or null | `CODETEAM_SESSION`; empty is null |
 | `submitted`, `started`, `finished` | `started` and `finished` are null until they happen |
