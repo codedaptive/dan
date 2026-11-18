@@ -29,19 +29,29 @@ short-lived workers, settings, CPU-time parsing, tree exclusions and the wait lo
 CPU readers; it makes no real waits. `zone/tests/integration/test_commit_record.py` checks clean-commit unit proof, dirty tracked
 and untracked files, failed results, per-key newest results, group filtering and cached answers at a new commit;
 these integration cases use scratch git repos, the real `bin/zone-tool` and stub test commands, with no real waits (v52-zone Ruling 1).
+`zone/tests/integration/test_commit_record_jj.py` runs the real `bin/zone-tool` and `/opt/homebrew/bin/jj` in a scratch
+sparse jj workspace with untracked `cargo-target/` output: a passing run is logged as unit evidence at git HEAD, which
+equals jj's `@-` and is unchanged by the run; an edit inside the sparse paths is not logged; with no team jj config
+(`JJ_CONFIG` and `CODETEAM_MANIFEST` unset) the git verdict stands and the run is not logged.
 `zone/tests/test_buildq_hang.py` checks the run-job backstop's doubled window, busy CPU, log growth, unknown samples,
 fresh watches after restart, slot jobs never being killed and spawn not adding a time limit, using fake CPU samples
 and signals with no real clock waits.
 `zone/tests/test_launchd.py` checks the bootout wait's counts and sleeps, the one bootstrap retry, the combined
 reinstall's order and reasons, the exact launchctl arguments with and without a timeout, and that import starts no
 process, through a fake launchctl and sleep; it runs no launchctl and no real sleep.
+`zone/tests/test_buildq_team_slot.py` is a pytest unit test of the runner's team guarantee (who starts, over the budget
+and ceilings, the holds it obeys, `guarantee: "team"` in the first running write) and the heartbeat's `teams`, with job
+dicts and a stubbed spawn; `zone/tests/test_zone_tool_job_line.py` checks `job status`'s ` guarantee=` suffix. The share
+modules it uses have their own unit tests in `tests/unit/` (`test_codeteam_job_team.py`, `test_codeteam_team_slot.py`,
+`test_codeteam_team_counts.py`, `test_codeteam_startable.py`, `test_codeteam_class_pick.py`,
+`test_codeteam_pool_admits.py`).
 `zone/tests/test_buildq_launch.py` is a pytest unit test of both clients' exact kickstart command,
 the live-queue, other-queue and override branches, and the not-loaded and other-failure messages. Tests that start scratch
 runners set `CODETEAM_BUILDQ_LAUNCH` to `zone/tests/fake-launchctl`, which receives the kickstart arguments and starts
 `$CODETEAM_BUILDQ` in the background (default `<repo>/bin/codeteam-buildq`), or exits 113 with `Could not find service`
 when it is not executable. Nothing on the queue path (the runner, `zone-tool job`, `codeteam-slot`) calls `tmutil`: every test that runs the runner, `zone-tool` or `codeteam-slot` puts a stub `tmutil` first on the
 PATH it gives them, as a guard, so no test can reach the real one.
-`buildq-sched.sh` (order, budget, cost, load, swap, warm lock, the `hold` field, modes, a malformed config or job file,
+`buildq-sched.sh` (order, budget, the team guarantee and the heartbeat's `teams`, cost, load, swap, warm lock, the `hold` field, modes, a malformed config or job file,
 `env` kept in every state, a too-big number in queue.toml, a child that leaves no fresh record or answers from a record,
 fifty finished files), `buildq-restart.sh` (20 checks across nine scenarios: a dead runner, adopted and broken jobs,
 slot liveness, pruning, adopted jobs answered from a record and `env` kept in every state), `buildq-plist.sh` (the launchd

@@ -15,6 +15,11 @@ with patch.dict("os.environ", {"SSH_AUTH_SOCK": "/tmp/test-agent.sock"}), patch.
     loader.exec_module(cl)
 
 
+class DieCalled(Exception):
+    def __init__(self, message, code=cl.REFUSED):
+        super().__init__(message, code)
+
+
 @pytest.fixture
 def setup(monkeypatch):
     team = SimpleNamespace(dir=Path("/team"), zones={}, notify=Mock(), c=lambda role, default: "orc-session")
@@ -33,12 +38,14 @@ def setup(monkeypatch):
     return team, rec, rest
 
 
-def test_bad_failure_is_rejected_without_changes(setup, capsys):
+def test_bad_failure_is_rejected_without_changes(setup, monkeypatch):
     team, rec, rest = setup
-    with pytest.raises(SystemExit) as exc:
+    def die(message, code=cl.REFUSED):
+        raise DieCalled(message, code)
+    monkeypatch.setattr(cl, "die", die)
+    with pytest.raises(DieCalled) as exc:
         cl.fail_batch(team, None, rec, Path("/integration"), ["not a path and line"], Path("/cfg"))
-    assert exc.value.code == 2
-    assert "not a path and line" in capsys.readouterr().err
+    assert exc.value.args == ("land-verdict fail: each --failure starts <path>:<line>, not: not a path and line", cl.CONFLICT)
     cl.reset_batch.assert_not_called()
     cl.land_batch.assert_not_called()
     team.notify.assert_not_called()
@@ -51,7 +58,8 @@ def test_failing_member_gets_only_its_failure_and_rest_is_published(setup, capsy
     team.notify.assert_called_once_with("coord-app", "REQUEST", "A failed: app/a.py:3 bad; it comes back to the zone with the same change ID to fix and squash again")
     assert "failed A: integration back on BASE; back to zone/app" in capsys.readouterr().out
     cl.land_batch.assert_called_once_with(team, ["B", "C"], Path("/cfg"))
-    cl.save_record.assert_called_once()
+    cl.save_record.assert_called_once_with(team.dir / cl.LANDING_FILE, {
+        "base": "BASE", "batch": [{"change_id": "B", "zone": "lib"}, {"change_id": "C", "zone": "web"}]})
     cl.publish_batch.assert_called_once_with(team, rest, Path("/integration"), Path("/cfg"))
     cl.wait_for_verdict.assert_not_called()
 
@@ -75,7 +83,9 @@ def test_unmatched_failure_sends_no_duplicate_request_and_all_land(setup):
     cl.fail_batch(team, None, rec, Path("/integration"), [failure], Path("/cfg"))
     team.notify.assert_not_called()
     cl.land_batch.assert_called_once_with(team, ["A", "B", "C"], Path("/cfg"))
-    cl.save_record.assert_called_once()
+    cl.save_record.assert_called_once_with(team.dir / cl.LANDING_FILE, {
+        "base": "BASE", "batch": [{"change_id": "A", "zone": "app"},
+                                  {"change_id": "B", "zone": "lib"}, {"change_id": "C", "zone": "web"}]})
     cl.publish_batch.assert_called_once_with(team, rec, Path("/integration"), Path("/cfg"))
     cl.wait_for_verdict.assert_not_called()
 

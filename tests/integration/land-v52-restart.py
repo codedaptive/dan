@@ -37,7 +37,9 @@ def team_at(root, name="sample", land=True):
     teams = root / "teams"
     teams.mkdir(exist_ok=True)
     repo = root / "repo"
-    repo.mkdir(exist_ok=True)
+    # A checkout of codeteam's tools: after_promote does nothing for a product's repo (D544).
+    (repo / "bin").mkdir(parents=True, exist_ok=True)
+    (repo / "bin" / "codeteam-land").touch()
     manifest = teams / f"{name}.toml"
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{root / name}"\n'
                         + ('[land]\norchestrator = "Skippy"\n' if land else ''))
@@ -92,6 +94,10 @@ def test_after_promote_buildq_requests_restart():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         team = team_at(root)
+        # D558: what the build queue runs is read from its program's imports in the promoted tree.
+        (team.repo / "bin" / "codeteam-buildq").write_text("import codeteam_hang\n")
+        (team.repo / "share").mkdir()
+        (team.repo / "share" / "codeteam_hang.py").touch()
         with patch.dict(os.environ, {"CODETEAM_QUEUE_DIR": str(root / "queue")}), \
                 patch.object(cl, "HERE", team.repo / "bin"), \
                 patch.object(cl, "out", return_value="share/codeteam_hang.py\n"), \

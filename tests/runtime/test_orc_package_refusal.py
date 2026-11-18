@@ -54,20 +54,22 @@ def setup_team(tmp_path, monkeypatch):
     fake.ORCHESTRATOR = "orchestrator"
 
     class Walls:
-        def __init__(self, lane):
+        def __init__(self, lane, manifest):
             self.lane = lane
             self.lanes = state.lanes
+            self.manifest = manifest
 
         def orchestrator_owned(self, rel):
-            return rel in state.orchestrator_owned
+            # load_walls reads orchestrator_owns only when given a manifest; the set catches regressions.
+            return self.manifest is not None and rel in state.orchestrator_owned
 
     def load_walls(**kwargs):
         state.loads.append(kwargs)
-        return Walls(kwargs["lane"])
+        return Walls(kwargs["lane"], kwargs.get("manifest"))
 
     def refused_by(rel, walls):
         state.queries.append(rel)
-        return state.owners.get(rel)
+        return fake.ORCHESTRATOR if walls.orchestrator_owned(rel) else state.owners.get(rel)
 
     fake.Walls = Walls
     fake.load_walls = load_walls
@@ -94,7 +96,7 @@ def test_load_walls_receives_orc_arguments(setup_team):
     t.refuse(pkg / "src/main.rs", t.manifest, t.home)
     assert t.state.loads == [{"lane": "orc", "zone": ".", "owns": (),
                               "team_json": t.team / "team/team.json",
-                              "codeteam_home": t.home, "manifest": t.manifest}]
+                              "codeteam_home": t.home}]
 
 
 def test_refused_by_lane_is_named(setup_team):
@@ -132,12 +134,21 @@ def test_orchestrator_answer_without_lane_reports_no_lane(setup_team):
     assert "`crates/stray` has no lane" in t.refuse(pkg / "src/x.rs", t.manifest, t.home)
 
 
-@pytest.mark.parametrize("owned", ["crates/orcpkg", "crates/orcpkg/src/x.rs"])
-def test_orchestrator_owned_file_or_package_is_allowed(setup_team, owned):
+@pytest.mark.parametrize("owned", ["crates/cli", "crates/cli/src/x.rs"])
+def test_orchestrator_owned_file_or_package_is_refused(setup_team, owned):
     t = setup_team
-    pkg = t.package(t.repo, "crates/orcpkg")
+    pkg = t.package(t.repo, "crates/cli")
     t.state.orchestrator_owned.add(owned)
-    assert t.refuse(pkg / "src/x.rs", t.manifest, t.home) is None
+    assert t.refuse(pkg / "src/x.rs", t.manifest, t.home) == (
+        "`crates/cli` is a code package folder, lane cli's (R-41): the orc zone holds only "
+        "root files, docs, manifests and scripts; send the change to lane cli"
+    )
+
+
+def test_orchestrator_owned_non_package_path_is_allowed(setup_team):
+    t = setup_team
+    t.state.orchestrator_owned.add("scripts/a.sh")
+    assert t.refuse(t.repo / "scripts/a.sh", t.manifest, t.home) is None
 
 
 def test_fallback_whole_repo_lane_never_names_orc(setup_team):

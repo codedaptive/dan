@@ -20,7 +20,7 @@ def setup(monkeypatch):
     class PublishRefused(Exception):
         position = "MOVED"
     team = SimpleNamespace(dir=Path("/team"), m={"base": "main"}, integration="integration")
-    rec = {"base": "BASE", "time": "TIME", "batch": [{"change_id": "A", "zone": "app", "position": "P1"}, {"change_id": "B", "zone": "lib", "position": "P2", "no_build": "comment-only"}]}
+    rec = {"base": "BASE", "time": "TIME", "batch": [{"change_id": "A", "zone": "app", "position": "P1", "commit": "CA"}, {"change_id": "B", "zone": "lib", "position": "P2", "commit": "CB", "no_build": "comment-only"}]}
     jj = SimpleNamespace(publish=Mock(return_value="TARGET"), PublishRefused=PublishRefused)
     monkeypatch.setattr(cl, "codeteam_jj", jj)
     monkeypatch.setattr(cl, "recorded_positions", Mock(return_value={"refs/heads/main": "BASE"}))
@@ -38,20 +38,29 @@ def test_moves_base_once_then_saves_and_publishes_each_member_in_order(setup):
     jj.publish.assert_called_once_with(Path("/integration"), "main", "integration", "BASE", config=Path("/cfg"))
     cl.record_positions.assert_called_once_with(team, {"refs/heads/main": "TARGET"}, "publish")
     assert events == [
-        ("save", team.dir / cl.LANDING_FILE, {"change_id": "A", "zone": "app", "position": "P1", "base": "BASE", "time": "TIME"}),
-        ("publish", "A", {"change_id": "A", "zone": "app", "position": "P1", "base": "BASE", "time": "TIME"}),
-        ("save", team.dir / cl.LANDING_FILE, {"change_id": "B", "zone": "lib", "position": "P2", "no_build": "comment-only", "base": "BASE", "time": "TIME"}),
-        ("publish", "B", {"change_id": "B", "zone": "lib", "position": "P2", "no_build": "comment-only", "base": "BASE", "time": "TIME"}),
+        ("save", team.dir / cl.LANDING_FILE, {"change_id": "A", "zone": "app", "position": "P1", "commit": "CA", "base": "BASE", "time": "TIME", "review_commit": "CA"}),
+        ("publish", "A", {"change_id": "A", "zone": "app", "position": "P1", "commit": "CA", "base": "BASE", "time": "TIME", "review_commit": "CA"}),
+        ("save", team.dir / cl.LANDING_FILE, {"change_id": "B", "zone": "lib", "position": "P2", "commit": "CB", "no_build": "comment-only", "base": "BASE", "time": "TIME", "review_commit": "CB"}),
+        ("publish", "B", {"change_id": "B", "zone": "lib", "position": "P2", "commit": "CB", "no_build": "comment-only", "base": "BASE", "time": "TIME", "review_commit": "CB"}),
     ]
 
 
-def test_refused_publish_resets_batch_and_names_batch_retry(setup, capsys):
+def test_refused_publish_resets_batch_and_names_batch_retry(setup, monkeypatch):
+    class Refused(Exception):
+        pass
+
+    def die(message, code):
+        raise Refused(message, code)
+
     team, rec, jj, events = setup
+    monkeypatch.setattr(cl, "die", die)
     jj.publish.side_effect = jj.PublishRefused("moved")
-    with pytest.raises(SystemExit) as exc:
+    with pytest.raises(Refused) as exc:
         cl.publish_batch(team, rec, Path("/integration"), Path("/cfg"))
-    assert exc.value.code == 3
-    assert "land-change --all" in capsys.readouterr().err
+    assert exc.value.args == (
+        "publish refused: moved; integration reset to MOVED; once the orchestrator accepts the moved "
+        "main (accept-positions), land the batch again from G6: land-change --all", cl.GATE,
+    )
     cl.reset_batch.assert_called_once_with(team, rec, Path("/integration"), Path("/cfg"), origin="MOVED", step="land-verdict")
     assert events == []
 

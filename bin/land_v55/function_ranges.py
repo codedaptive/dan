@@ -2,25 +2,32 @@ from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
-# The default of interface_timeout_s, the bound landing_blast reads from the team; this read uses the default always.
-_TIMEOUT_S = 180
-# One symbol line of `codegraph node --symbols-only`: "- `name` (kind) <file> — :<start line>".
-_SYMBOL = r"^- `([^`]+)` \(.*:(\d+)\s*$"
 
-
-def function_ranges(team: Team, folder: Path, path: str) -> list[tuple[str, int, int]] | None:
-    """Each symbol of `path` in folder's CodeGraph index as (name, first line, last line), in line order: a symbol
-    runs from its start line to the line before the next symbol's start, the last one to the file's end. None when
-    CodeGraph cannot answer: the call fails, exits non-zero or times out, the answer has no symbol line, or the file
-    cannot be read."""
+def function_ranges(team: Team, folder: Path, path: str, line: int) -> list[tuple[str, int, int]] | None:
+    """The innermost function or method of `path` enclosing `line` in folder's CodeGraph index, as
+    [(name, first line, last line)]: of the enclosing ones, the latest start, and on a tie the earliest end. [] when
+    none encloses it. The index is read directly: the file's symbol listing (`node --symbols-only`) and `callees -j`
+    give start lines only, and `query -j`, which has end lines, is a fuzzy name search, one call per function.
+    None when the index cannot answer: .codegraph is a symlink, the database is not a file, the read fails, or the
+    index has no node for `path`."""
+    index = folder / ".codegraph"
+    db = index / "codegraph.db"
+    if index.is_symlink() or not db.is_file():
+        return None
     try:
-        r = host.subprocess.run([host.CG, "node", "-f", path, "--symbols-only", "-p", str(folder)],
-                                capture_output=True, text=True, timeout=_TIMEOUT_S)
-        end = len((folder / path).read_text().splitlines())
-    except (host.subprocess.TimeoutExpired, OSError, UnicodeDecodeError):
+        connection = host.sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        try:
+            rows = list(connection.execute("SELECT kind, name, start_line, end_line FROM nodes WHERE file_path = ?",
+                                           (path,)))
+        finally:
+            connection.close()
+    except (host.sqlite3.Error, OSError):
         return None
-    starts = sorted(((int(line), name) for name, line in host.re.findall(_SYMBOL, r.stdout, host.re.M)))
-    if r.returncode != 0 or not starts:
+    if not rows:
         return None
-    lasts = [line - 1 for line, _ in starts[1:]] + [end]
-    return [(name, first, last) for (first, name), last in zip(starts, lasts)]
+    enclosing = [(start, -end, name) for kind, name, start, end in rows
+                 if kind in ("function", "method") and start <= line <= end]
+    if not enclosing:
+        return []
+    start, end, name = max(enclosing)
+    return [(name, start, -end)]

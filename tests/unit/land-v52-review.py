@@ -80,6 +80,34 @@ def test_landing_record_carries_base_and_landed_at():
         assert landed["landed_base"] == "base"
         assert landed["landed_at"] == "landed-time"
 
+def started_rounds():
+    return [
+        ({"feature": "alpha-security"}, {"n": 1, "reviewed": {}}, [
+            {"wo": "a", "zone": "A", "hash": "ha", "time": "t", "review": "before"}]),
+        ({"feature": "beta-ordinary"}, {"n": 1, "reviewed": {}}, [
+            {"wo": "b", "zone": "A", "hash": "hb", "time": "t", "review": "before"}]),
+        ({"feature": "gamma-security"}, {"n": 1, "reviewed": {}}, [
+            {"wo": "c", "zone": "A", "hash": "hc", "time": "t", "review": "before"}]),
+    ]
+
+
+def test_notify_owners_sends_perkins_no_feature_round_with_security_paths():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp)); team.cfg["security_paths"] = ["auth/*"]
+        with patch.object(cl, "out", return_value="auth/login.py\n"):
+            cl.notify_owners(team, started_rounds())
+        calls = [c.args[:2] for c in team.notify.call_args_list]
+        assert calls == [("Nagatha", "REQUEST")], f"unexpected notifications: {calls}"
+
+
+def test_notify_owners_sends_perkins_no_feature_round_without_security_paths():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        with patch.object(cl, "out", return_value="auth/login.py\n"):
+            cl.notify_owners(team, started_rounds())
+        assert [c.args[:2] for c in team.notify.call_args_list] == [("Nagatha", "REQUEST")]
+
+
 failed = 0
 for test in [v for k, v in list(globals().items()) if k.startswith("test_") and callable(v)]:
     try:

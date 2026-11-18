@@ -71,6 +71,18 @@ def test_unbalanced_quotes_fall_back_to_the_old_split_and_still_refuse():
     assert decide('echo "x > {CT}/teams/moot.toml') == "deny"
 
 
+def test_running_a_program_kept_in_the_harness_is_not_a_write_to_it():
+    """aimodel #4644: `~/.local/bin/uv pip install --python <venv>/bin/python pkg` writes only into the venv; the
+    program's own path is what runs, not what is written."""
+    assert decide("{CT}/bin/uv pip install --python venv/bin/python pkg") == "allow"
+    assert decide("PIP_NO_INPUT=1 {CT}/bin/uv pip install --python venv/bin/python pkg") == "allow"
+
+
+def test_a_program_kept_in_the_harness_that_names_a_harness_path_to_write_is_refused():
+    assert decide("{CT}/bin/uv pip install --target {CT}/lib pkg") == "deny"
+    assert decide("{CT}/bin/uv pip list > {CT}/teams/out.txt") == "deny"
+
+
 if __name__ == "__main__":
     import inspect
     failed = 0

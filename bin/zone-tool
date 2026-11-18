@@ -36,6 +36,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "share"))
 import codeteam_hang
 from codeteam_child_command import child_command
 from codeteam_dir_paths import dir_paths
+from codeteam_jj_folder_sparse import jj_folder_sparse
+from codeteam_jj_git_noise import jj_git_noise
 from codeteam_kinds_mode import kinds_mode
 from codeteam_run_planned import run_planned
 from codeteam_shell_gate import shell_skip_kind
@@ -366,13 +368,27 @@ def test_group() -> str:
 
 
 def commit_state(root: Path) -> tuple[str | None, bool]:
-    """Judge start-of-run cleanliness independently of the code hash's exclusions."""
+    """Judge start-of-run cleanliness independently of the code hash's exclusions: (commit, clean).
+
+    The commit is git HEAD; in a colocated jj workspace that is jj's @-, the commit landing's Stage 2 reads. No HEAD
+    gives (None, False). In a plain git worktree, clean means git status shows no tracked change and no untracked
+    file. In a jj workspace, clean means the same over only the paths jj's working copy sees (jj_git_noise): files
+    outside the sparse paths, which git reports deleted, and untracked cargo-target/ output do not count. jj is only
+    asked for its sparse paths, never to snapshot. In both, the run's own files (the test record and names starting
+    .test-record, the ledger and its closed mark, the review mark) and .codegraph/ never count as untracked."""
     try:
         commit = git("rev-parse", "--verify", "HEAD^{commit}", cwd=root).strip()
     except subprocess.CalledProcessError:
         return None, False
     tracked = git("status", "--porcelain", "--untracked-files=no", cwd=root)
     untracked = git("ls-files", "--others", "--exclude-standard", "-z", cwd=root).split("\0")
+    sparse = jj_folder_sparse(root, os.environ)
+    if sparse is not None:
+        # Judge only what jj sees; -z keeps each path whole after the 3-char status.
+        tracked = [p for p in (token[3:] for token in git(
+            "status", "--porcelain", "-z", "--no-renames", "--untracked-files=no", cwd=root).split("\0") if token)
+            if not jj_git_noise(p, sparse, False)]
+        untracked = [u for u in untracked if u and not jj_git_noise(u, sparse, True)]
     skip = {RECORD, LEDGER, LEDGER_CLOSED, REVIEW_MARK}
     # The CodeGraph server writes .codegraph/.gitignore into every worktree; it is no part of the code (D515).
     return commit, not tracked and not any(
@@ -1776,8 +1792,9 @@ def job_detail(j):
 
 def job_line(j):
     cost = "-" if j.get("cost") is None else f"{j['cost']:g}"
+    guarantee = f" guarantee={j['guarantee']}" if j.get("guarantee") else ""    # why the runner started it (D555)
     return (f"{j['ticket']} {j['class']} {j['state']} {j.get('team') or '-'} {j.get('session') or '-'} "
-            f"{j.get('worktree') or '-'} cost={cost} {job_detail(j)}")
+            f"{j.get('worktree') or '-'} cost={cost} {job_detail(j)}{guarantee}")
 
 
 def cmd_job_status(args):
