@@ -39,7 +39,7 @@ def unowned_packages(repo: Path, ref: str, lanes: Sequence[Mapping]) -> list[str
             if folder is not None:
                 folders.add(folder.relative_to(root).as_posix())
     patterns = [p for lane in lanes if not lane.get("repo") for p in _lane_patterns(lane)]
-    # Printed from the folder's bytes with backslashreplace, so any stream can print it; matching used the real bytes.
+    # Printed from the folder's bytes with backslashreplace, so no surrogate reaches a stream; matching used the real bytes.
     return [os.fsencode(folder).decode("utf-8", "backslashreplace")
             + " has no lane; its code would fall to the orc zone"
             for folder in sorted(folders) if not any(_covers(p, folder) for p in patterns)]
