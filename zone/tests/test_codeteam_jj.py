@@ -628,7 +628,6 @@ def widen_environment(jj, tmp_path, monkeypatch):
 
 def test_widen_folder_adds_only_missing_paths_in_order(jj, tmp_path, widen_environment):
     fake = FakeRunner(responses={
-        ("sparse", "list"): (0, "crates/oplog\n", ""),
         ("--ignore-working-copy", "sparse", "list"): (0, "crates/oplog\n", ""),
     })
     paths = ["crates/oplog", "crates/gitio", "Cargo.toml", "Makefile", "scripts"]
@@ -644,7 +643,6 @@ def test_widen_folder_adds_only_missing_paths_in_order(jj, tmp_path, widen_envir
 
 def test_widen_folder_skips_existing_paths_with_trailing_slash(jj, tmp_path, widen_environment):
     fake = FakeRunner(responses={
-        ("sparse", "list"): (0, "crates/\nCargo.toml\n", ""),
         ("--ignore-working-copy", "sparse", "list"): (0, "crates/\nCargo.toml\n", ""),
     })
     assert jj.widen_folder(tmp_path, ["crates", "Cargo.toml"], config=tmp_path / "settings.toml", run=fake) == ()
@@ -653,7 +651,6 @@ def test_widen_folder_skips_existing_paths_with_trailing_slash(jj, tmp_path, wid
 
 def test_widen_folder_normalizes_both_sides(jj, tmp_path, widen_environment):
     fake = FakeRunner(responses={
-        ("sparse", "list"): (0, "  crates  \n Cargo.toml \n", ""),
         ("--ignore-working-copy", "sparse", "list"): (0, "  crates  \n Cargo.toml \n", ""),
     })
     assert jj.widen_folder(tmp_path, [" crates/ ", "Cargo.toml/"], config=tmp_path / "settings.toml", run=fake) == ()
@@ -670,7 +667,6 @@ def test_widen_folder_set_failure_raises_jj_error(jj, tmp_path, widen_environmen
 
 def test_widen_folder_list_failure_raises_jj_error(jj, tmp_path, widen_environment):
     fake = FakeRunner(responses={
-        ("sparse", "list"): (7, "", "operation failed"),
         ("--ignore-working-copy", "sparse", "list"): (7, "", "operation failed"),
     })
     with pytest.raises(jj.JjError, match="operation failed"):
