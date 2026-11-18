@@ -61,10 +61,12 @@ them. Under [land] v55 finding, findings, reviewed and layers --change name a pu
 prefix (published_change): change_finding files a finding on it and sends the fix to the zone's coordinator for the
 zone's next squash (a security finding through security_fix_forward, which also tells the orchestrator when it is not
 the coordinator: rule 12), change_reviewed records a review in REVIEWED_FILE, and change_layer_changes lists the layer
-violations the change added. The findings command's listing helpers (findings_key, filtered_findings, print_findings,
-finding_line) serve v5.4 and v5.5 alike: bind runs for every team, and findings_key resolves a published change only
-under [land] v55. findings-count (cmd_findings_count, finding_counts) counts every finding and sent-back round by kind,
-Reason: and raiser, under either, and writes nothing.
+violations the change added, with the [layers] order from the team manifest at each commit (manifest_at; the disk
+copy for both when the manifest is outside the repo; a commit without the manifest, in the repo, has no order). The
+findings command's listing helpers (findings_key, filtered_findings, print_findings, finding_line) serve v5.4 and v5.5
+alike: bind runs for every team, and findings_key resolves a published change only under [land] v55. findings-count
+(cmd_findings_count, finding_counts) counts every finding and sent-back round by kind, Reason: and raiser, under
+either, and writes nothing.
 
 Bisect (§10.4). When the base's tip fails validation with tests no open finding holds and squashes published since
 the last pass went untested, bisect_blame searches them with validation runs logged to BISECT_FILE and names the zone
@@ -98,7 +100,7 @@ FILES = (
     "v55_zones", "zone_coordinator", "v54_orc_refusal",
     # review after publish (§9 step 6)
     "published_change", "record_fixes", "close_fixes", "drop_fixes", "ask_review", "change_finding", "change_reviewed",
-    "change_layer_changes", "security_fix_forward",
+    "change_layer_changes", "manifest_at", "security_fix_forward",
     # findings listing (v5.4 and v5.5)
     "findings_key", "filtered_findings", "print_findings", "finding_line", "finding_counts", "cmd_findings_count",
     # guarded positions (S-1)

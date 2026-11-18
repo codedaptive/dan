@@ -904,8 +904,17 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `<change ID>: reviewed by <name>`.
 - **`codeteam-land <m> layers --change <change> [--json]`** lists the layer violations new at the published commit:
   those found at it and not at its parent (keyed on from, to and the manifest path without its line). The text line
-  names `<commit> (new since <commit[:10]>^, change <change ID>)`; `--json`'s `ref` is the commit.
-  `--feature` is unchanged.
+  names `<commit> (new since <commit[:10]>^, change <change ID>)`; `--json`'s `ref` is the commit. It reads the
+  dependency manifests (Package.swift, Cargo.toml) only at the change's commit and its parent, never the landing ref,
+  and wins over `--ref` and `--feature`. The `[layers] order`
+  is read from the team manifest at the commit (and the parent's from the manifest at the parent), by the manifest's
+  path relative to the repo. Outside the repo, the manifest on disk is used; in the repo but absent at the commit or
+  the parent, that side has no order and no violations (so with the parent missing, every violation at the commit is
+  new; with the commit missing, it prints `no [layers] order in <manifest> at <commit>: nothing to check`)
+  (`bin/land_v55/manifest_at.py`). With no order at the commit, `--json` prints that same text line, as every no-order
+  case does. `--feature` is unchanged.
+- **`codeteam-land <m> layers`** without `--ref` checks `integration` under `[land] v55` (where land-change lands on
+  integration and there is no landing branch), and `landing` otherwise.
 - **`codeteam-land <m> squash <zone> [--fixes <id>]... [-m <message>]`** names the findings the squash fixes
   (`--fixes` repeats). Each id must be an open finding, checked before any jj call; one that is not exits 1 with
   `squash <zone> --fixes <id>: no open finding <id> (see findings --open)`. A `slow#N` id must instead be an open
@@ -934,8 +943,10 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
 - **The after-publish NOTE** for each zone goes to that zone's coordinator as `zone_coordinator` names it (the
   orchestrator for `orc`, S-9), not to `Coord-<zone>`. The NOTE goes to every zone `reach` names for the landing's
   changed list from the recorded base, as G7 selects them (the zones that hold a changed file and every zone whose
-  package depends on one by path, or that names it in `deps`; a changed test file that a zone owns only that zone), except the
-  publishing zone. A failure of `reach` is one stderr line, `publish NOTEs not sent: <error>`, and the publish goes on.
+  package depends on one by path, or that names it in `deps`; by path a changed test file that a zone owns reaches
+  only that zone, and a changed file that matches a `[land.contracts]` pattern also reaches that pattern's
+  consumers), except the publishing zone. A failure of `reach` is one stderr line, `publish NOTEs not sent: <error>`,
+  and the publish goes on.
 - **The validation finding's REQUEST** (`open_validation_finding`) asks, on v5.5, for the fix in the zone's next squash (`codeteam-land <m> squash <zone> --fixes <fid>`) instead of a work order landed with `land --fixes`; v5.4's text is unchanged.
 - **The zit slow flag (G4; R-35 item 1, production D463).** `codeteam-land <m> zit <zone>` (`zit_passes`) hands each
   step result to `bin/land_v55/zit_slow_tests.py` `zit_slow_tests(team, folder, zone, results)`, which flags the
@@ -949,7 +960,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   REQUEST text.
 - **G7's commands (R-39).** `codeteam-land <m> land-change` lists the landing's files with
   `bin/land_v55/landing_list.py`: the changed files plus the CodeGraph blast dependents that are not test files
-  (production's `is_test_file` with `[land] test_globs`); a changed test file reaches only its own zone.
+  (production's `is_test_file` with `[land] test_globs`); by path a changed test file reaches only its own zone, and a
+  changed file that matches a `[land.contracts]` pattern also reaches that pattern's consumers.
   `bin/land_v55/g7_commands.py` `g7_commands(team, folder, base, paths)` selects the integration steps those files
   reach with production's reach and `share/codeteam_zone_steps.py` `zone_steps` (D491, called, not copied, S-12).
   It prints `G7: run these commands in <folder>, and only these:` and one line per command, each prefixed
@@ -1026,4 +1038,4 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   tier's own configured suite, and the repo's `tests/validation`, which runs without the kinds filter.
 - **Finding kinds** gain `convention` (after `comment`, before `other`), for a breach of a code convention.
 
-Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`, `tests/unit/land-v55-validation-text.py`, `tests/unit/land-v55-drop_fixes.py`, `tests/unit/land-v55-squash-withdraw.py`, `tests/unit/land-v55-zit-slow-tests.py`, `tests/unit/land-v55-slow-fixes.py`, `tests/unit/land-slow-tests-request.py`, `tests/unit/land-v55-landing_list.py`, `tests/unit/land-v55-g7_commands.py`, `tests/unit/land-v55-g7_slow_tests.py`, `tests/unit/land-v55-finding_counts.py`, `tests/unit/land-v55-sent_back_records.py`, `tests/unit/land-v55-sent_back_record.py`, `tests/unit/land-v55-sent-back-open.py`, `tests/unit/land-v55-send-back.py`, `tests/unit/land-v55-cmd_findings_count.py`, `tests/unit/land-v55-security_fix_forward.py`, `tests/unit/land-stage3-security.py`, `tests/unit/land-v55-batch_queue.py`, `tests/unit/land-v55-land_batch.py`, `tests/unit/land-v55-landing_members.py`, `tests/unit/land-v55-wait_for_verdict.py`, `tests/unit/land-v55-reset_batch.py`, `tests/unit/land-v55-fail_batch.py`, `tests/unit/land-v55-failing_members.py`, `tests/unit/land-v55-unowned_failure.py`, `tests/unit/land-v55-publish_batch.py`, `tests/unit/land-v55-batch-commands.py`, `tests/unit/land-v55-function_ranges.py`, `tests/unit/land-v55-failing_test_callees.py`, `tests/unit/land-v55-squash_hunks.py`; integration `zone/tests/integration/test_kinds_zit_validation.py`, `zone/tests/integration/land-v55-close-fixes-leftover.py`, `zone/tests/integration/land-v55-landing.py`, `zone/tests/integration/land-v55-fixes-persistence.py`, `zone/tests/integration/land-v55-g7-slow-tests.py`, `zone/tests/integration/test_land_v55_findings_count.py`, `zone/tests/integration/test_land_v55_sent_back_rounds.py`, `zone/tests/integration/test_land_v55_cmd_findings_count.py`, `zone/tests/integration/test_land_v55_send_back_history.py`, `zone/tests/integration/test_land_v55_sent_back_open_rounds.py`, `zone/tests/integration/test_land_v55_sent_back_records_rounds.py`, `zone/tests/integration/test_land_stage3_security_fix_forward.py`, `zone/tests/integration/test_land_v55_batch.py`.
+Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-manifest_at.py`, `tests/unit/land-v55-cmd_layers.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`, `tests/unit/land-v55-validation-text.py`, `tests/unit/land-v55-drop_fixes.py`, `tests/unit/land-v55-squash-withdraw.py`, `tests/unit/land-v55-zit-slow-tests.py`, `tests/unit/land-v55-slow-fixes.py`, `tests/unit/land-slow-tests-request.py`, `tests/unit/land-v55-landing_list.py`, `tests/unit/land-v55-g7_commands.py`, `tests/unit/land-v55-g7_slow_tests.py`, `tests/unit/land-v55-finding_counts.py`, `tests/unit/land-v55-sent_back_records.py`, `tests/unit/land-v55-sent_back_record.py`, `tests/unit/land-v55-sent-back-open.py`, `tests/unit/land-v55-send-back.py`, `tests/unit/land-v55-cmd_findings_count.py`, `tests/unit/land-v55-security_fix_forward.py`, `tests/unit/land-stage3-security.py`, `tests/unit/land-v55-batch_queue.py`, `tests/unit/land-v55-land_batch.py`, `tests/unit/land-v55-landing_members.py`, `tests/unit/land-v55-wait_for_verdict.py`, `tests/unit/land-v55-reset_batch.py`, `tests/unit/land-v55-fail_batch.py`, `tests/unit/land-v55-failing_members.py`, `tests/unit/land-v55-unowned_failure.py`, `tests/unit/land-v55-publish_batch.py`, `tests/unit/land-v55-batch-commands.py`, `tests/unit/land-v55-function_ranges.py`, `tests/unit/land-v55-failing_test_callees.py`, `tests/unit/land-v55-squash_hunks.py`; integration `zone/tests/integration/test_kinds_zit_validation.py`, `zone/tests/integration/land-v55-close-fixes-leftover.py`, `zone/tests/integration/land-v55-landing.py`, `zone/tests/integration/land-v55-fixes-persistence.py`, `zone/tests/integration/land-v55-g7-slow-tests.py`, `zone/tests/integration/test_land_v55_findings_count.py`, `zone/tests/integration/test_land_v55_sent_back_rounds.py`, `zone/tests/integration/test_land_v55_cmd_findings_count.py`, `zone/tests/integration/test_land_v55_send_back_history.py`, `zone/tests/integration/test_land_v55_sent_back_open_rounds.py`, `zone/tests/integration/test_land_v55_sent_back_records_rounds.py`, `zone/tests/integration/test_land_stage3_security_fix_forward.py`, `zone/tests/integration/test_land_v55_batch.py`.
