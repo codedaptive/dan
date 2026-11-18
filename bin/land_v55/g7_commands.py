@@ -7,9 +7,9 @@ _ENV = "GROUP=integration CODETEAM_TEST_GROUP=integration "
 # A refused check is a G7 failure (SPEC v5.5 §8 step 3, S-54): its finding's <path>:<line> picks the squash that goes
 # back, the same attribution as a failing test's. A check that could not run names no line and says nothing about the
 # code, so it sends no squash back: the verdict waits for the orchestrator (lead's ruling from S-54).
-_CHECK_GUIDE = ("G7: a failing check step prints each finding as <path>:<line> ...; give each such line to land-verdict "
-                "fail as a --failure; a check step ending \"the check could not run\" names no code: hold the verdict "
-                "and tell the orchestrator")
+_CHECK_GUIDE = ("G7: a failing check step prints each finding as <path>:<line> ...; give each such line to "
+                "land-verdict fail as a --failure; a check step that prints \"the check could not run:\" names no "
+                "code: hold the verdict and tell the orchestrator")
 
 
 def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[dict]:
