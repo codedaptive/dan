@@ -3076,7 +3076,7 @@ def notify_owners(team, started):
         team.notify(o, "REQUEST", text(started) + extra)
 
 
-# findings: land/findings/<feature>.json, a list of entries
+# findings: land/findings/<feature>.json (<change> under v5.5, <wo> for tool findings), a list of entries
 
 def findings_path(team, f):
     return team.dir / "findings" / f"{safe(f)}.json"

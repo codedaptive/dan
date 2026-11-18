@@ -826,8 +826,8 @@ validation `zone/tests/validation/test_agent_effort_guard_hook.py` (24 cases tha
 
 Nagatha reviews each published squash (SPEC v5.5 §9 step 6, R-36). The squash's change ID stands where v5.4 has the
 feature: in the ask, in filing and listing findings, in marking the review done and in the layer check (S-29 item 1).
-There is no feature record, no round and no feature wait. All of this applies only when the team is on v5.5; every
-v5.4 path is unchanged. `<m>` is the manifest; `<change>` is a published squash's full change ID or a unique prefix
+There is no feature record, no round and no feature wait. All of this, except the tool findings entry, applies only when
+the team is on v5.5; every v5.4 path is unchanged. `<m>` is the manifest; `<change>` is a published squash's full change ID or a unique prefix
 of one (two different published change IDs matching a prefix: refused as ambiguous). Two records in the tool's
 `land/` folder hold its state: `v55-fixes.json` and `v55-reviewed.jsonl`.
 
@@ -876,7 +876,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     none holds on a security finding.
   - **No public step.** No step in `codeteam-land` or `bin/land_v55` makes code public: the publish of G8 moves the
     team's private base. The public gate, when one is built, reads the open security findings in
-    `land/findings/<change>.json`.
+    `land/findings/<change>.json` and `land/findings/<wo>.json`.
 - **Tool findings (tatertot 2.3 and 2.5; S-55).** This entry applies on v5.4 and v5.5 alike.
   - **`bin/land_v55/record_tool_findings.py` `record_tool_findings(team, report, wo) -> list[str]`**, bound into
     `bin/codeteam-land` by `bin/land_v55/__init__.py` `FILES`, records the errors in one Temperare report as
@@ -902,16 +902,16 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     `security_fix_forward` with about `work orders <wo>` and fix `codeteam-land <m> squash <zone> --fixes <id>` under
     `[land] v55`, else `codeteam-land <m> land <wo> --fixes <id>`: one FIX-FORWARD REQUEST to the zone's coordinator,
     and a SECURITY NOTE to the orchestrator when that coordinator is not the orchestrator. It holds nothing (rule 12).
-  - **Any other kind (quality).** `state` `refused`, `closed` its time, `reason` `refused by the check slot; sent back
+  - **Any other kind (such as quality).** `state` `refused`, `closed` its time, `reason` `refused by the check slot; sent back
     to the lead`. No message: the slot's refusal already sent the work back, and no reader that acts on open findings
     acts on it.
   - It returns the ids it recorded, in report order.
   - **Errors.** `ValueError`, with nothing written and nothing sent, when the report is not JSON, is not an object, its
     `findings` is not a list, a finding is not an object, or an error finding lacks a str `rule`, `kind`, `path` or
     `what` or an int `line` (a bool is not one).
-  - **Readers.** `findings-count` counts these rows with the reviewers' (kind `quality` or `security`, raiser
+  - **Readers.** `findings-count` counts these rows with the reviewers' (by their kind, `security` or any other, raiser
     `Temperare`, Reason the rule id); `findings` lists them; first-time (`cmd_first_time`) counts a refused or open
-    tool row on a work order like any finding not dropped, so that work order is not first-time right.
+    tool row on a work order, within its days, like any finding not dropped, so that work order is not first-time right.
 - **`codeteam-land <m> findings [<change>] [--open] [--zone <z>] [--json]`** lists findings as v5.4 does. A named
   key resolves to its full change ID by prefix; a key that matches no published change is used as given (so
   `findings validation` still works). A finding with a change ID prints `change <first 12 of the change ID>` where a
