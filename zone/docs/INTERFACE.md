@@ -100,8 +100,9 @@ and `.claude/`, `.ledger.md`, `cargo-target*`, `.test-record-*.json`, a path out
 file at a worktree's top (one that matches no tracked top entry even with case ignored). They are worktree
 housekeeping, not what a push may change. `codeteam preflight-lookup`'s plan record
 `<tree>/.test-record-preflight-plan.jsonl` (one JSON line per call: time and files; the plan is the union of its
-lines) is not in that rule: `.gitignore`'s `.test-record*` ignores it, but it is outside the `.test-record-*.json`
-globs. Nor does it say what a push may change: it answers only who owns a path.
+lines) is not matched by the `.test-record-*.json` rule: `.gitignore`'s `.test-record*` ignores it, but it is outside
+the `.test-record-*.json` globs (the guard's own rule for it is only the untracked-file-at-the-top one). Nor does
+classify say what a push may change: it answers only who owns a path.
 
 ## share/codeteam_launchd.py: reinstalling a launchd job
 
