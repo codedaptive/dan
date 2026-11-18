@@ -34,6 +34,7 @@ if sys.version_info < (3, 11):
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "share"))
 import codeteam_hang
+import codeteam_settled_env
 from codeteam_child_command import child_command
 from codeteam_dir_paths import dir_paths
 from codeteam_jj_folder_sparse import jj_folder_sparse
@@ -1201,10 +1202,11 @@ def read_jobs(q):
 
 
 def write_job(q, job):
-    """Atomic (temp file, then rename), 0600: the job holds the submitter's whole environment."""
+    """Atomic (temp file, then rename), 0600: the job holds the submitter's whole environment while it is queued or
+    running, and its env is emptied when it settles (D560)."""
     tmp = q / f".{job['ticket']}.json.tmp"
     with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
-        json.dump(job, f)
+        json.dump(codeteam_settled_env.settled_env(job), f)
     os.replace(tmp, q / f"{job['ticket']}.json")
 
 

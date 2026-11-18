@@ -1718,8 +1718,11 @@ def render_roles(t, team):
                 walls += (" Never edit what other lanes own: " + ", ".join(theirs) + "." if len(theirs) <= 8 else
                           f" Never edit what other lanes own: every other lane's folder and owned files ({len(theirs)}).")
         if r.get("owns"):
+            if str(TOOL_DIR / "share") not in sys.path:
+                sys.path.insert(0, str(TOOL_DIR / "share"))
+            from codeteam_walls_owns import walls_owns
             walls = ((f"Files under `{r['path']}`, and these: " if r["path"] != "." else "These paths: ")
-                     + ", ".join(f"`{x}`" for x in r["owns"]))
+                     + walls_owns(r["owns"], t.manifest))
         if pinned:
             walls = f"Read-only checkout of `{lane_repo(t, r)}` at `{r['ref']}`"
         (outd / f"{n}.md").write_text(render(tpl.read_text(), {

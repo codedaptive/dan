@@ -36,7 +36,7 @@
 #     file, no runner started.
 #  20 no runner (CODETEAM_BUILDQ=/nonexistent): stderr "build queue unavailable", the test runs here
 #     with its own exit, and any job file ends done with fallback true. Bob Q-18, env: the job file keeps the
-#     submitter's env once claimed (the test's own command reads it while it runs) and once done.
+#     submitter's env once claimed (the test's own command reads it while it runs); once done it is emptied (D560).
 #  21 a stale heartbeat (a runner holds the lock and does not beat): the same as 20, the env check included.
 #  22 fallback compare-and-swap: a runner that already marked the job running runs it; the submitter
 #     does not run it again (exit 0, one run, fallback false).
@@ -311,14 +311,14 @@ jget()  { "$PY" -I -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.a
 jdone() { "$PY" -I -c 'import json,sys,time; p=sys.argv[1]; d=json.load(open(p)); d.update(state="done", exit=0, result="PASS", finished=time.time(), answered=True); json.dump(d,open(p,"w"))' "$1"; }
 mtime() { "$PY" -I -c 'import os,sys; print(os.path.getmtime(sys.argv[1]))' "$1"; }
 pmode() { "$PY" -I -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777))' "$1"; }
-# Bob Q-18, env: a fallback job keeps the submitter's env in every state: once claimed (the test's command, run in-process
-# after the claim, copied the job file to $c/claimed.json) and once done. $1 is the job file; $P is the submitter's PATH.
+# A fallback job keeps env once claimed (Q-18) and empties it once done (D560). The in-process command copies
+# the claimed job to $c/claimed.json. $1 is the job file; $P is the submitter's PATH.
 k1()    {
   jcheck "$c/claimed.json" "$P" <<'CHECKS'
 claimed (running, fallback): env kept :: d["state"] == "running" and d["fallback"] is True and d["env"].get("CODETEAM_SESSION") == "S1" and d["env"].get("PATH") == a[0]
 CHECKS
   jcheck "$1" "$P" <<'CHECKS'
-done: env kept :: d["state"] == "done" and d["env"].get("CODETEAM_SESSION") == "S1" and d["env"].get("PATH") == a[0]
+done: env emptied :: d["state"] == "done" and d["env"] == {}
 CHECKS
 }
 # wait_seconds as zone-tool reads it: the module loaded (not run) under env -i plus ZX, `--wait` text $1.
