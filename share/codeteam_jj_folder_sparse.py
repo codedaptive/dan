@@ -9,7 +9,7 @@ import subprocess
 import codeteam_jj
 from team_jj_config import team_jj_config
 
-# The bound only ends a jj that never returns.
+# A jj still running after 30 s is killed; jj_folder_sparse then returns None and the caller falls back to plain git.
 JJ_DEADLINE = 30
 
 
@@ -21,8 +21,7 @@ def jj_folder_sparse(root, environ: Mapping[str, str], run=None) -> tuple[str, .
     if not (Path(root) / ".jj").is_dir():
         return None
     try:
-        config = team_jj_config(environ)
-        return codeteam_jj.sparse_list(root, config=config,
+        return codeteam_jj.sparse_list(root, config=team_jj_config(environ),
                                        run=run or functools.partial(subprocess.run, timeout=JJ_DEADLINE))
     except (codeteam_jj.JjError, subprocess.TimeoutExpired, OSError):
         return None
