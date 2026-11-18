@@ -2,8 +2,8 @@
 """codeteam-land: check and review work orders, land them, validate and promote.
 
 A zone receives other zones' work through integration. Current unit records satisfy the zone unit check;
-non-docs-only sets compile, run repo unit tests, then run integration tests combined in the first work order tree
-before Stage 3 review. The runner lands one reviewed entry at a time, merging its members in order before moving
+non-docs-only sets compile and run repo unit tests in the first work order tree before Stage 3 review; queue-run runs
+their integration tests once for each batch of ready entries. The runner lands one reviewed entry at a time, merging its members in order before moving
 landing once. Stage 7 copies the proven base to integration. When a checkout of codeteam's tools is promoted (this one,
 or a fork other teams run), Stage 7 restarts the loops and requests exits between whole stage jobs from the runners that
 run its changed programs, wherever their manifests live. A pending build-queue restart holds new Stage 2, 5 and
@@ -15,7 +15,7 @@ local 6 skip ticks.
   codeteam-land MANIFEST land WO [--with WO2 ...] check against integration, then queue the tested set
   codeteam-land MANIFEST queue                   what waits and since when
   codeteam-land MANIFEST wo-hold [WO --because WHY | WO --release]  patrol skips a work order held on purpose
-  codeteam-land MANIFEST queue-run [--once]      land oldest unheld entries, one at a time
+  codeteam-land MANIFEST queue-run [--once]      test ready entries' integration step as one batch, land each in turn
   codeteam-land MANIFEST recheck-run [--once]    recheck overlapping landings in landing order
   codeteam-land MANIFEST validate-run [--once]   validate the newest landing commit, then run Stage 7 on a pass
   codeteam-land MANIFEST validate-suite          run every zone's and the repo's validation tests
@@ -23,7 +23,7 @@ local 6 skip ticks.
   codeteam-land MANIFEST alpha-bisect HASH       find and confirm a bad landing with validation probes and report it
   codeteam-land MANIFEST host-reserve HOST MINUTES --reason WHY   no new Stage 6 run starts on HOST meanwhile (D510)
   codeteam-land MANIFEST host-release HOST      end this team's reservation of HOST
-  codeteam-land MANIFEST land-one WO             merge one checked entry now
+  codeteam-land MANIFEST land-one WO             land one checked entry now, running its owed integration step alone first
   codeteam-land MANIFEST land-hold WO | land-next WO
   codeteam-land MANIFEST revert WO               revert a landed work order, as a landing of its own
   codeteam-land MANIFEST install-hook            the reference-transaction hook guarding landing, integration and base
@@ -52,6 +52,7 @@ import time
 import tokenize
 import tomllib
 from pathlib import Path
+from types import SimpleNamespace
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager, nullcontext
@@ -85,6 +86,27 @@ from codeteam_unscoped_reach import unscoped_reach
 from codeteam_kinds_switch import kinds_by_name
 from codeteam_unit_record_refusal import unit_record_refusal
 from codeteam_loose_owned_tests import loose_owned_tests
+from codeteam_recheck_batch import recheck_batch
+from codeteam_batch_row import batch_row
+from codeteam_batch_owner import batch_owner
+from codeteam_itest_lock import itest_lock
+from codeteam_open_test_findings import open_test_findings
+from codeteam_add_recheck_commit import add_recheck_commit
+from codeteam_step_zone import step_zone
+from codeteam_recheck_owner import recheck_owner
+from codeteam_recheck_slow_source import recheck_slow_source
+from codeteam_recheck_at import recheck_at
+from codeteam_ready_batch import ready_batch
+from codeteam_batch_tree import batch_tree
+from codeteam_integration_send_back import integration_send_back
+from codeteam_queue_batch import queue_batch
+from codeteam_land_one import land_one
+from codeteam_warm_itest import warm_itest
+from codeteam_term_handlers import term_handlers
+from codeteam_keep_stage2_records import keep_stage2_records
+from codeteam_record_paths import record_paths
+from codeteam_run_union import run_union
+from codeteam_serial_results import serial_results
 
 # Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
 # codeteam's own bin comes first so cargo, swift and xcodebuild in the gate's jobs go through the slot wrappers
@@ -618,11 +640,15 @@ def units_pass(codes: Iterable[int]) -> bool:
 
 
 def queue_entry(wo: str, tip: str, base: str, zones: Iterable[str], queued: str,
-                members: list[tuple[str, str]] | None = None) -> dict:
+                members: list[tuple[str, str]] | None = None, files: list[str] | None = None) -> dict:
+    """files: the files the entry changed, given when it owes Stage 2's integration step, which queue-run runs once
+    for every ready entry that owes it ("integration": "owed"; rule 13, D554)."""
     entry = {"wos": [wo], "wo": wo, "tip": tip, "base": base, "zones": sorted(zones),
              "queued": queued, "state": "waiting", "review": "pending"}
     if members is not None and len(members) > 1:
         entry.update(wos=[w for w, _ in members], tips=[[w, t] for w, t in members])
+    if files is not None:
+        entry.update(integration="owed", files=list(files))
     return entry
 
 
@@ -665,11 +691,6 @@ def overlapping(zone_dirs: dict[str, list[str]], landings: Iterable[tuple[str, l
 
 def recheck_row(M: str, wo: str, overlapping_wos: Iterable[str], zones: Iterable[str], time: str) -> dict:
     return {"time": time, "M": M, "wo": wo, "overlapping": list(overlapping_wos), "zones": sorted(zones)}
-
-
-def warm_source(team_root: str | Path) -> Path | None:
-    source = Path(team_root) / "land" / "itest"
-    return source if source.is_dir() else None
 
 
 def zone_of_file(team, f):
@@ -1042,12 +1063,7 @@ def cmd_wo_cut(team, a):
     clear_stale_branch(team, branch, wo, path)
     root_links(team, path)
     git(team.repo, "worktree", "add", "-q", "-b", branch, str(path), team.integration)
-    source = warm_source(team.root)
-    if source is not None:
-        warm_clone(source, path)
-        lt_mark = Path(out(source, "rev-parse", "--path-format=absolute", "--git-dir")) / "codeteam-prepared"
-        if lt_mark.exists():            # its prepared folders came with the clone: same lockfile, same state
-            shutil.copy(lt_mark, Path(out(path, "rev-parse", "--path-format=absolute", "--git-dir")) / "codeteam-prepared")
+    warm_itest(team.root, path, warm_clone)
     prepare(team, path)
     # Q-58 (D362): the build output the warm clone and prepare brought stays out of Time Machine; the hourly sweep
     # marks what the tree's builds make later.
@@ -1317,18 +1333,21 @@ def test_units(team: Team, rec: dict, zone: str | None = None, files: Iterable[s
 def stage2_record(results: list[dict], group: str | None = None) -> list[dict]:
     """A step the machine stopped is recorded by what stopped it, "disk" or "cache", not "fail" (Orc-Moot #4108 and
     #4125, D402 and D406). A step that waited for the build queue carries that wait as "queued", which its
-    "seconds" include (D433), and a step whose zone-tool output gives its run carries it as "ran" (R-26). Each row
-    carries its batch as "group" ("compile", "unit" or "integration") when one is given, so a zone's unit run and
-    its integration run of the same folders read as two batches, not one step run twice (D486)."""
+    "seconds" include (D433), and a step whose zone-tool output gives its run carries it as "ran" (R-26); its
+    "start" and "end" place that run on the clock (D564). Each row carries its batch as "group" ("compile", "unit"
+    or "integration") when one is given, so a zone's unit run and its integration run of the same folders read as
+    two batches, not one step run twice (D486). A step whose output named test records carries their paths as
+    "records", which the landing copies into land/ (keep_stage2_records, D554)."""
     return [{"step": result["name"], "result": result.get("stopped_by") or result["outcome"].lower(),
              "seconds": round(result["seconds"], 1)} | queue_fields(result)
+            | ({"records": result["records"]} if result.get("records") else {})
             | ({"group": group} if group is not None else {}) for result in results]
 
 
 def queue_fields(result: dict) -> dict:
-    """A step result's "queued" (its build-queue wait, D433) and "ran" (zone-tool's run, R-26), each only when the
-    result has it; a ran of 0 is kept."""
-    return {key: result[key] for key in ("queued", "ran") if result.get(key) is not None}
+    """A step result's "queued" (its build-queue wait, D433), "ran" (zone-tool's run, R-26), and "start" and "end"
+    (epoch seconds, D564), each only when the result has it; a value of 0 is kept."""
+    return {key: result[key] for key in ("queued", "ran", "start", "end") if result.get(key) is not None}
 
 
 SLOW_TESTS_LIMIT_S = 900        # R-26: a landing's tests may run 15 minutes, waits excluded
@@ -1359,11 +1378,12 @@ def step_owner(team, name: str) -> str:
 
 
 def slow_tests_flag(rows: list[dict]) -> dict | None:
-    """The flag when the test steps ran over SLOW_TESTS_LIMIT_S in total, with every test step slowest first; else
-    None (R-26). Takes Stage 2 rows ("step") and recheck rows ("name")."""
+    """The flag when the test steps ran over SLOW_TESTS_LIMIT_S, with every test step slowest first; else None
+    (R-26). Their run time is the union of their run intervals (run_union, D564): steps side by side count once and
+    serial steps add. Takes Stage 2 rows ("step") and recheck rows ("name")."""
     tests = [(row.get("step") or row.get("name"), row) for row in rows]
     tests = [(name, row) for name, row in tests if is_test_step(name)]
-    total = sum(step_run_seconds(row) for _, row in tests)
+    total = run_union((row for _, row in tests), step_run_seconds)
     if total <= SLOW_TESTS_LIMIT_S:
         return None
     steps = [{"step": name, "run_s": round(step_run_seconds(row), 1), "queued_s": round(row.get("queued") or 0, 1)}
@@ -1459,7 +1479,8 @@ def slow_followup_request(team, entry: dict) -> str:
 def slow_tests_note(head: str, stage_label: str, flag: dict, followup: str) -> str:
     """The orchestrator's NOTE that a landing's tests ran over the limit (R-26)."""
     return (f"SLOW TESTS {head}: {stage_label} tests ran {flag['total_s'] / 60:.1f} min of run time (waits "
-            f"excluded; R-26 limit 15); slowest: {slowest_steps(flag['steps'])}; {followup}; a flag, not a hold.")
+            f"excluded, steps side by side counted once; R-26 limit 15); slowest: {slowest_steps(flag['steps'])}; "
+            f"{followup}; a flag, not a hold.")
 
 
 def report_slow_tests(team, flag: dict | None, head: str, stage_label: str, source: dict,
@@ -1743,8 +1764,9 @@ def repo_integration_steps(tree: str | Path, folder: str, cls: str, zone_tool: s
 
 def check_integration(team: Team, rec: dict, only_docs: bool, files: list[str] | None = None,
                       base: str | None = None) -> list[str]:
-    """Stage 2: check ruling numbers, compile, then run the repo's unit tests (only with CODETEAM_KINDS_BY_NAME off:
-    on, units are the lead's record, D495) and the integration tests. files: what the check
+    """Stage 2 at land: check ruling numbers, compile, then run the repo's unit tests (only with CODETEAM_KINDS_BY_NAME
+    off: on, units are the lead's record, D495). No integration test step runs here: queue-run runs it once for the
+    batch of ready entries (rule 13, D554). Returns the zones the change reaches. files: what the check
     reaches from, default the record's own; a set passes its merged files without saving them in the first member's
     record (D382). base: the commit files were measured from, which lets reach read a changed Cargo.lock (D486)."""
     if dup := duplicate_rulings(rec["tree"]):
@@ -1760,12 +1782,6 @@ def check_integration(team: Team, rec: dict, only_docs: bool, files: list[str] |
         steps = repo_test_steps(rec["tree"], team.c("unit_tests", "tests/unit"), "unit", "land", str(HERE / "zone-tool"))
         if steps and not stage2_steps(team, rec, steps, "unit"):
             sys.exit(GATE)
-    tests = zone_steps(team, rec["tree"], zones, files, in_scope=in_scope, zone_tests=zone_tests,
-                       test_folders=test_folders, rit_roots=rit_roots, lane_rec=lane_rec, lane_test_key=lane_test_key,
-                       repo_integration_steps=repo_integration_steps, zone_tool=str(HERE / "zone-tool"),
-                       test_template=TEST_TEMPLATE)
-    if not stage2_steps(team, rec, tests, "integration"):
-        sys.exit(GATE)
     return zones
 
 
@@ -1951,11 +1967,13 @@ def cmd_land(team, a):
     units once on the merged tips. On, no unit test runs for a member with the lead's clean unit record at its own
     tip (D495); a lone work order without one is refused, and a set member without one is unit-tested once on the
     merged tips (D547).
-    Merge integration once, check the combined set and queue its own tips.
+    Merge integration once, check the combined set in its own tree (compile, units, gates) and queue its own tips. The
+    integration test steps do not run here: a building set is queued with that step owed, and queue-run runs it at
+    landing, once for the batch of every ready entry that owes it, on integration's tip (rule 13, D554).
 
     A pending build-queue restart delays admission. All-docs sets skip tests but still check duplicate rulings.
-    Test steps that ran over the limit in total (waits excluded) are flagged on each record and reported
-    as a follow-up; the land is queued all the same (R-26).
+    Test steps whose run intervals' union (waits excluded) is over the limit are flagged on each record and
+    reported as a follow-up; the land is queued all the same (R-26, D564).
     The first branch keeps only its own work and integration, not the other members' commits.
     SIGTERM or SIGHUP ends it as an exit (status 143 or 129), so the set's first tree goes back to its branch and
     every member's record is saved as its own (Orc-Moot #4053, D382: a land stopped mid Stage 2 left the first tree
@@ -1969,9 +1987,7 @@ def cmd_land(team, a):
         die("there is no --untested: the landing tool tests every landing")
     names = [a.wo, *(a.with_ or [])]
     announced = False
-    main = threading.current_thread() is threading.main_thread()   # only the main thread may set a handler
-    previous = {s: signal.signal(s, _exit_on_term) for s in (signal.SIGTERM, signal.SIGHUP)} if main else {}
-    try:
+    with term_handlers(_exit_on_term):
         while True:
             try:
                 with stage_admit("Stage 2", f"check of {', '.join(names)}", holds=(str(team.manifest), names)):
@@ -1984,9 +2000,6 @@ def cmd_land(team, a):
                     announced = True
                 drive_buildq_restart(team)
                 time.sleep(float(team.c("poll_s", 15)))
-    finally:
-        for sig, handler in previous.items():
-            signal.signal(sig, handler)
 
 
 def _exit_on_term(signum, frame):
@@ -2031,17 +2044,20 @@ def check_and_queue(team: Team, a, names: list[str]) -> None:
         for rec, _ in members:
             team.save_wo(rec)
     first = members[0][0]
-    entry = queue_entry(a.wo, first["tip"], base, zones, queued, [(rec["wo"], rec["tip"]) for rec, _ in members])
+    files = sum((rec["files"] for rec, _ in members), [])
+    # A set that builds owes Stage 2's integration step, which queue-run runs once per batch at landing (rule 13,
+    # D554); a set that skipped its build (docs-only or comment-only) runs no tests, so it owes none.
+    note, owed = (f" ({label})", None) if label else ("; integration step owed at landing", sorted(set(files)))
+    entry = queue_entry(a.wo, first["tip"], base, zones, queued, [(rec["wo"], rec["tip"]) for rec, _ in members],
+                        files=owed)
     with Lock(team):
         requests = queue_stage3(team, [rec for rec, _ in members], entry, queued)
     for reviewer, items in requests.items():
         team.notify(reviewer, "REQUEST", stage3_request(team, items))
     # The follow-up's zone needs the work order's own zone and the files the set changed (D548).
     report_slow_tests(team, flag, ", ".join(names), "Stage 2",
-                      {"wo": a.wo, "zone": first["zone"], "stage": 2, "commit": first["tip"]},
-                      sum((rec["files"] for rec, _ in members), []))
-    print(f"queued {', '.join(names)}; reach: {', '.join(reached)}; Stage 2 passed"
-          f"{f' ({label})' if label else ''}; review: {entry['review']}")
+                      {"wo": a.wo, "zone": first["zone"], "stage": 2, "commit": first["tip"]}, files)
+    print(f"queued {', '.join(names)}; reach: {', '.join(reached)}; Stage 2 passed{note}; review: {entry['review']}")
 
 
 def cmd_queue(team, a):
@@ -2290,7 +2306,9 @@ def step_outcome(rc: int, text: str) -> str:
 def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, str], *,
                  concurrent: bool = True, on_result: Callable[[dict], None] | None = None,
                  keep_text: bool = False, group: str | None = None) -> list[dict]:
-    """Run every step, concurrently by default, and time each through its output closing. keep_text keeps each
+    """Run every step, concurrently by default, and time each through its output closing: "seconds", and "start"
+    and "end" in epoch seconds to 0.1 (D564). A step whose output names zone-test records carries their paths as
+    "records" (record_paths, D554). keep_text keeps each
     step's whole output under "text" (Stage 5 saves a failing step's log from it). A step that did not pass and
     whose output says the machine stopped it carries "stopped_by" (D402, D406). Given a group, each result carries
     it as "group" (D486)."""
@@ -2303,10 +2321,13 @@ def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, 
     def finish(job):
         name, started, pr = job
         text = pr.communicate()[0] or ""
-        seconds = time.time() - started
+        ended = time.time()
         outcome = step_outcome(pr.returncode, text)
-        result = {"name": name, "outcome": outcome, "seconds": seconds, "tail": text.splitlines()[-30:]} \
+        result = {"name": name, "outcome": outcome, "seconds": ended - started, "start": round(started, 1),
+                  "end": round(ended, 1), "tail": text.splitlines()[-30:]} \
             | ({"group": group} if group is not None else {})
+        if paths := record_paths(text):
+            result["records"] = paths
         if (waited := queued_seconds(text)) is not None:
             result["queued"] = waited
         if (ran := codeteam_ran.ran_seconds(text)) is not None:
@@ -2315,20 +2336,8 @@ def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, 
             result["stopped_by"] = kind
         return result | {"text": text} if keep_text else result
 
-    # Compile batches run serially: zone-tool check saves one guard file per tree with a fixed temp name,
-    # so two checks in the same tree race.
     if not concurrent:
-        results = []
-        for proc in procs:
-            try:
-                result = finish(proc)
-            except BaseException:
-                stop_steps([proc])
-                raise
-            if on_result is not None:
-                on_result(result)
-            results.append(result)
-        return results
+        return serial_results(procs, finish, on_result, stop_steps)
     procs = list(procs)
     # A slow first step must not delay reading or timing the other steps.
     with ThreadPoolExecutor(max_workers=len(procs)) as pool:
@@ -3580,6 +3589,7 @@ def record_landing_members(team: Team, entry: dict, old: str, recs: dict[str, di
     for wo, commit in commits:
         rec = recs[wo]
         git(team.repo, "update-ref", f"refs/landed/{wo}", tips[wo])
+        rec["stage2"] = keep_stage2_records(team.dir, wo, rec.get("stage2", []))     # before cleanup removes the tree
         cleanup_landing(team, rec)
         rec["landed_commit"] = commit
         row = {"time": now(), "wos": [wo], "zone": rec["zone"], "hash": commit, "range": f"{old}..{commit}",
@@ -4366,9 +4376,9 @@ def itest_checkout(team: Team, M: str) -> Path:
 
 
 def recheck_steps(team: Team, tree: Path, zones: Iterable[str], files: Iterable[str] = ()) -> tuple[list, list]:
-    # Repo gates compare to the moving integration branch, not this recheck's fixed M. files: what the landing changed
-    # (the row's, written at Stage 4); the integration steps follow them as Stage 2's do (share's zone_steps, called
-    # with the same arguments).
+    # Repo gates compare to the moving integration branch, not this recheck's fixed M. files: what the landings changed
+    # (the row's, written at Stage 4, or a batch's union of its rows'); the integration steps follow them as Stage 2's
+    # do (share's zone_steps, called with the same arguments).
     zones = list(zones)
     return ([step for step in compile_steps(team, tree, zones) if step[0] != "repo gates"],
             zone_steps(team, tree, zones, files, in_scope=in_scope, zone_tests=zone_tests,
@@ -4379,8 +4389,10 @@ def recheck_steps(team: Team, tree: Path, zones: Iterable[str], files: Iterable[
 
 def integration_result(row: dict, results: list[dict], when: str) -> dict:
     """One recheck's record; a step that did not pass keeps its last lines, its log and its failing tests. A step
-    keeps its batch, "compile" or "integration", as "group" when the result has one (D486)."""
+    keeps its batch, "compile" or "integration", as "group" when the result has one (D486). A batched recheck's row
+    carries "batch", its rows' work orders, and the record keeps it (D553)."""
     return {"time": when, "M": row["M"], "wo": row["wo"], "overlapping": row["overlapping"], "zones": row["zones"],
+            **({"batch": row["batch"]} if "batch" in row else {}),
             "tests": [{"name": result["name"], "result": result["outcome"].lower(),
                        "seconds": round(result["seconds"], 1)} | queue_fields(result)
                       | ({"group": result["group"]} if "group" in result else {})
@@ -4461,21 +4473,20 @@ def open_recheck_finding(team: Team, row: dict, rec: dict, test: dict, when: str
                 f"codeteam-land {team.manifest} land <wo> --fixes {fid}." + landing_fix_note(team, row["M"]))
 
 
-def apply_recheck_findings(team: Team, row: dict, rec: dict, tests: list[dict], when: str) -> None:
+def apply_recheck_findings(team: Team, row: dict, owner: Callable[[dict], tuple[dict, dict]], tests: list[dict],
+                           when: str) -> None:
+    """Open, add to and close test findings from one recheck's tests at row["M"]. owner(test) gives the row and the
+    landed record a new finding for that failing test is opened against (recheck_owner)."""
     # The lookup and creation share the findings lock so another writer cannot allocate the same id.
     with FindingsLock(team):
-        changes = recheck_findings(tests, [fix for fix in all_findings(team)
-                                          if fix["state"] == "open" and "test" in fix and fix.get("by") != "validation"])
+        changes = recheck_findings(tests, open_test_findings(all_findings(team)))
         for name in changes["open"]:
-            open_recheck_finding(team, row,
-                                 {"wo": "v54-move", "feature": "v54-move", "zone": validation_zone(team, name)}
-                                 if row.get("move") else rec,
-                                 next(test for test in tests if test["name"] == name), when)
+            test = next(test for test in tests if test["name"] == name)
+            open_recheck_finding(team, *owner(test), test, when)
         for fid in changes["add"]:
-            if row["M"] not in find_finding(team, fid)["Ms"]:
-                feature = fid.rsplit("#", 1)[0]
-                items = load_findings(team, feature)
-                next(item for item in items if item["id"] == fid)["Ms"].append(row["M"])
+            feature = fid.rsplit("#", 1)[0]
+            items = load_findings(team, feature)
+            if add_recheck_commit(items, fid, row["M"]):
                 save_findings(team, feature, items)
     # update_finding takes its own lock; do not nest it under FindingsLock.
     # Keep the closing M so Stage 7 can check whether a candidate includes the passing recheck.
@@ -4497,7 +4508,8 @@ def complete_recheck(team: Team, row: dict, when: str) -> None:
 
 
 def recheck_checkout_notice(team: Team, row: dict, result: dict) -> bool:
-    """Record a recheck's first failed checkout on its row and tell the orchestrator; False when it was told already."""
+    """Record a recheck's first failed checkout on the row it is given (the batch's newest) and tell the orchestrator,
+    naming every work order of the result's "set"; False when it was told already."""
     with Lock(team):
         rows = read_recheck(team)
         if row not in rows:
@@ -4512,7 +4524,7 @@ def recheck_checkout_notice(team: Team, row: dict, result: dict) -> bool:
         temporary.replace(path)
     team.notify(team.c("orchestrator", "orc"), "NOTE",
                 f"Recheck checkout failed at M {row['M'][:10]} for work orders "
-                f"{', '.join(row.get('set') or [row['wo']])}: {' '.join(result['error'].splitlines())}; "
+                f"{', '.join(result['set'])}: {' '.join(result['error'].splitlines())}; "
                 "the recheck stays pending and is tried again each poll until the checkout works (git's error above "
                 "names the cause); Stage 6 waits for it.")
     return True
@@ -4534,62 +4546,72 @@ def recheck_result(team: Team, tree: Path, row: dict) -> dict:
     return result
 
 
-def recheck_one(team: Team, row: dict) -> dict:
-    """Recheck the set at its landing commit, running integration tests only after compilation passes.
+def recheck_one(team: Team, rows: list[dict]) -> dict:
+    """Recheck a batch of pending rows once, at the newest row's landing commit, running integration tests only after
+    compilation passes. A pending move row comes alone and is rechecked as its own row; any other batch is rechecked
+    as one row with the unions of its rows' zones, files, overlapping work orders and sets (batch_row, D553).
 
-    A recheck whose checkout fails stays pending and is tried again; its first failure is recorded and told once
-    (codeteam-jj #4022, D371: a recheck that ran nothing is not done). Move rechecks also stay pending on findings
-    errors, so Stage 6 cannot bypass the move's outcome; ordinary rechecks complete on those.
-    Test steps that ran over the limit in total (waits excluded) are flagged on the result and reported
-    as a follow-up, pass or fail; the recheck goes on as before (R-26).
+    A recheck whose checkout fails leaves every row pending and is tried again; its first failure is recorded on the
+    newest row and told once (codeteam-jj #4022, D371: a recheck that ran nothing is not done). Move rechecks also
+    stay pending on findings errors, so Stage 6 cannot bypass the move's outcome; ordinary rechecks complete on those.
+    Test steps whose run intervals' union (waits excluded) is over the limit are flagged on the result and reported
+    once as a follow-up, pass or fail; the recheck goes on (R-26, D564). Every row completes with the result's time.
     """
-    try:
-        tree = itest_checkout(team, row["M"])
-    except CheckoutFailed as ex:
-        result = integration_result(row, [], now()) | {"checkout": "failed", "error": ex.error,
-                                                       "set": row.get("set") or [row["wo"]]}
-        if recheck_checkout_notice(team, row, result):
+    row = rows[0] if rows[0].get("move") else batch_row(rows)
+    result = recheck_at(itest_lock(team.dir), lambda: itest_checkout(team, row["M"]),
+                        lambda tree: recheck_result(team, tree, row), CheckoutFailed,
+                        lambda ex: integration_result(row, [], now()) | {"checkout": "failed", "error": ex.error,
+                                                                         "set": row.get("set") or [row["wo"]]})
+    if result.get("checkout") == "failed":
+        if recheck_checkout_notice(team, rows[-1], result):
             with (team.dir / "integration-results.jsonl").open("a") as file:
                 file.write(json.dumps(result) + "\n")
         return result
-    result = recheck_result(team, tree, row)
     with (team.dir / "integration-results.jsonl").open("a") as file:
         file.write(json.dumps(result) + "\n")
-    landed = landed_rec(team, row["wo"])
-    # The follow-up's zone needs the work order's own zone and the files the landing changed (D548).
-    report_slow_tests(team, result.get("slow_tests"), f"{row['wo']} recheck at M {row['M'][:10]}", "Stage 5",
-                      {"wo": row["wo"], "zone": (landed or {}).get("zone"), "stage": 5, "commit": row["M"]},
-                      row.get("files", []))
+    # The follow-up's zone needs the newest work order's own zone and the files the landings changed (D548).
+    head, source = recheck_slow_source(row, lambda wo: landed_rec(team, wo))
+    report_slow_tests(team, result.get("slow_tests"), head, "Stage 5", source, row.get("files", []))
+    owner = recheck_owner(rows, row, lambda name: step_zone(name, is_test_step, lambda n: step_owner(team, n)),
+                          lambda wo: landed_rec(team, wo), lambda name: validation_zone(team, name))
     try:
-        apply_recheck_findings(team, row, landed, result["tests"], result["time"])
+        apply_recheck_findings(team, row, owner, result["tests"], result["time"])
     except Exception as ex:
-        team.log({"time": now(), "wos": [row["wo"]], "recheck_findings_error": f"{type(ex).__name__}: {ex}"})
+        team.log({"time": now(), "wos": row.get("batch") or [row["wo"]],
+                  "recheck_findings_error": f"{type(ex).__name__}: {ex}"})
         if row.get("move"):
             return result
-    complete_recheck(team, row, result["time"])
+    for each in rows:
+        complete_recheck(team, each, result["time"])
     return result
 
 
-def run_recheck_tick(team: Team, rec: dict) -> tuple | None:
+def run_recheck_tick(team: Team, rows: list[dict]) -> tuple | None:
+    name = f"{', '.join(row['wo'] for row in rows)} at M {rows[-1]['M'][:10]}"
     try:
-        with stage_admit("Stage 5", f"recheck of {rec['wo']} at M {rec['M'][:10]}"):
+        with stage_admit("Stage 5", f"recheck of {name}"):
             started = time.time()
-            result = recheck_one(team, rec)
+            result = recheck_one(team, rows)
     except RestartPending:
         return None
     if result.get("checkout") == "failed":
         return None                     # pending: the runner sleeps a poll before it tries again (D371)
-    if rec.get("move") and any(row.get("move") and "done" not in row for row in read_recheck(team)):
+    if rows[0].get("move") and any(row.get("move") and "done" not in row for row in read_recheck(team)):
         return None
-    return started, lambda: f"Stage 5 recheck of {rec['wo']} at M {rec['M'][:10]}"
+    return started, lambda: f"Stage 5 recheck of {name}"
 
 
-def recheck_ready(team: Team) -> dict | None:
+def recheck_ready(team: Team) -> list[dict] | None:
+    """The rows the next recheck runs (recheck_batch: a pending move row alone, else every pending row at or behind
+    the newest pending landing commit on git's history), or None when nothing is pending or the runner must wait."""
     if halted(team) or runner_unmoved(team, "recheck-run"):
         return None
     rows = read_recheck(team)
-    index = pending_recheck(rows)
-    return rows[index] if index is not None else None
+    if pending_recheck(rows) is None:
+        return None
+    batch = recheck_batch(rows, lambda newest, M: git(team.repo, "merge-base", "--is-ancestor", M, newest,
+                                                      check=False).returncode == 0)
+    return [rows[i] for i in batch] or None
 
 
 def cmd_recheck_run(team: Team, a) -> None:
@@ -4603,11 +4625,11 @@ def cmd_recheck_run(team: Team, a) -> None:
             if runner_restart(team, "recheck-run"):
                 return
             job = None
-            rec = recheck_ready(team)
-            if rec is not None:
+            rows = recheck_ready(team)
+            if rows is not None:
                 if runner_restart(team, "recheck-run"):
                     return
-                job = run_recheck_tick(team, rec)
+                job = run_recheck_tick(team, rows)
             if runner_restart(team, "recheck-run", job):
                 return
             if a.once:
@@ -4634,19 +4656,27 @@ def queue_maintenance(team: Team, once: bool, last_house: float, last_clean: flo
 
 
 def advance_queue(team: Team) -> bool:
-    """Land at most one ready entry under Lock, retaining its identity for the runner's restart notice."""
+    """One step of queue-run, its identity retained for the runner's restart notice. A ready entry queued without the
+    owed integration step lands alone under Lock (ready_batch). Otherwise every ready entry that owes it goes to
+    queue_batch as one batch: its integration step once, then Stage 4. On a failure, the entries whose diff holds
+    code on the failure's path, from the run's record, go back to their zones and the rest land (rule 13, D554).
+    queue_batch runs after Lock is released, since its tests run for a long time and it takes Lock itself to land."""
     prune_queue(team)
     with Lock(team):
         if (team.dir / "restart" / "queue-run.json").exists():
             return False
-        ready = next((p for p in entries(team) if not (e := json.loads(p.read_text())).get("hold")
-                      and e.get("review") == "land"), None)
-        if ready is None:
+        queued = {p: json.loads(p.read_text()) for p in entries(team)}
+        alone, batch = ready_batch(list(queued.items()))
+        if alone is not None:
+            # land_entry consumes the queue file, so retain its contents until the boundary check.
+            team._restart_job = (time.time(), lambda: f"Stage 4 landing of {queued[alone]['wo']}")
+            return land_entry(team, alone) != REFUSED
+        if not batch:
             return False
-        rec = json.loads(ready.read_text())
-        # land_entry consumes the queue file, so retain its contents until the boundary check.
-        team._restart_job = (time.time(), lambda: f"Stage 4 landing of {rec['wo']}")
-        return land_entry(team, ready) != REFUSED
+        team._restart_job = (time.time(), lambda: "Stage 2 integration step and Stage 4 landing of "
+                                                  + ", ".join(queued[p]["wo"] for p in batch))
+    # The module itself, as a namespace queue_batch reads the team-bound functions from at call time.
+    return queue_batch(team, batch, SimpleNamespace(**globals()))
 
 
 def queue_idle_poll(team: Team) -> float | None:
@@ -4686,11 +4716,7 @@ def cmd_queue_run(team, a):
 def cmd_land_one(team, a):
     if v54_unmoved(team):
         die(NOT_MOVED)
-    with Lock(team):
-        prune_queue(team)
-        p = entry_path(team, a.wo) or die(f"{a.wo} is not queued")
-        res = land_entry(team, p)
-    sys.exit(res)
+    sys.exit(land_one(team, a.wo, SimpleNamespace(**globals())))
 
 
 def revert_args(parents: list[str]) -> list[str]:

@@ -95,9 +95,6 @@ case("overlap dot covers all non-doc files", lambda: cl.overlapping(zones, [("do
      ("code", ["else/a.py"])], ["all"], [".md"]), ["code"])
 case("recheck row", lambda: cl.recheck_row("merge123", "wo-2", ("wo-1", "wo-0"), ["z", "a"], "now"),
      {"time": "now", "M": "merge123", "wo": "wo-2", "overlapping": ["wo-1", "wo-0"], "zones": ["a", "z"]})
-case("warm source absent", lambda: cl.warm_source(W / "cold"), None)
-(W / "warm" / "land" / "itest").mkdir(parents=True)
-case("warm source present", lambda: cl.warm_source(W / "warm"), W / "warm" / "land" / "itest")
 
 print(f"{failed} failed" if failed else "all passed")
 sys.exit(1 if failed else 0)

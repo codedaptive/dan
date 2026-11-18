@@ -174,6 +174,25 @@ def test_slow_tests_flag_preserves_input_order_for_ties():
     ]}
 
 
+def test_parallel_test_steps_count_only_once():
+    rows = [{"step": "tests cli (bin)", "seconds": 600, "queued": 0, "end": 700},
+            {"name": "tests forge (forge)", "seconds": 600, "queued": 0, "end": 700}]
+    assert cl.slow_tests_flag(rows) is None
+
+
+def test_serial_test_steps_add_and_preserve_step_details():
+    rows = [{"step": "tests cli (bin)", "seconds": 600, "queued": 0, "end": 600},
+            {"name": "tests forge (forge)", "seconds": 600, "queued": 0, "end": 1200}]
+    assert cl.slow_tests_flag(rows) == {"total_s": 1200, "limit_s": 900, "steps": [
+        {"step": "tests cli (bin)", "run_s": 600, "queued_s": 0},
+        {"step": "tests forge (forge)", "run_s": 600, "queued_s": 0}]}
+
+
+def test_slow_note_explains_parallel_steps_count_once():
+    note = cl.slow_tests_note("w", "Stage 2", flag(), "follow-up opened")
+    assert "side by side" in note.lower()
+
+
 def test_a_new_land_attempt_drops_the_last_attempts_flag():
     # R-26: a flag describes one attempt's Stage 2; a later attempt that fails must not keep an earlier one's flag.
     saved = {}
@@ -229,17 +248,18 @@ def run_stage2(team, records, check=(["cli"], ["cli"])):
 
 
 def run_recheck(team, outcome):
-    row = {"wo": "w1", "M": "abcdefghijk", "overlapping": [], "zones": ["cli"]}
+    row = {"time": "then", "wo": "w1", "M": "abcdefghijk", "overlapping": [], "zones": ["cli"]}
     results = [{"name": "tests cli (bin)", "outcome": outcome, "seconds": 800.0, "queued": 200},
                {"name": "unit tests (tests/unit)", "outcome": "PASS", "seconds": 360.0}]
     with contextlib.ExitStack() as stack:
+        stack.enter_context(patch.object(cl, "itest_lock", return_value=contextlib.nullcontext(), create=True))
         for name, value in {"itest_checkout": "tree", "recheck_steps": ([], ["test"]), "team_env": {},
                             "keep_recheck_logs": None, "landed_rec": {}, "now": "NOW"}.items():
             stack.enter_context(patch.object(cl, name, return_value=value))
         stack.enter_context(patch.object(cl, "step_results", side_effect=[[], results]))
         apply = stack.enter_context(patch.object(cl, "apply_recheck_findings"))
         complete = stack.enter_context(patch.object(cl, "complete_recheck"))
-        result = cl.recheck_one(team, row)
+        result = cl.recheck_one(team, [row])
     return row, result, apply, complete
 
 

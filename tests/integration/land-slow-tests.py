@@ -48,10 +48,22 @@ def rows():
             {"step": "unit tests (tests/unit)", "result": "pass", "seconds": 360.0}]
 
 
+class NoteContaining:
+    def __init__(self, *parts):
+        self.parts = parts
+
+    def __eq__(self, actual):
+        return isinstance(actual, str) and all(part in actual for part in self.parts)
+
+    def __repr__(self):
+        return f"NOTE containing {self.parts!r}"
+
+
 def note(head, stage, suffix):
-    return (f"SLOW TESTS {head}: {stage} tests ran 16.0 min of run time (waits excluded; "
-            "R-26 limit 15); slowest: tests cli (bin) 10.0 min, unit tests (tests/unit) 6.0 min; "
-            f"{suffix}; a flag, not a hold.")
+    return NoteContaining(f"SLOW TESTS {head}: {stage} tests ran 16.0 min of run time",
+                          "waits excluded", "R-26 limit 15",
+                          "slowest: tests cli (bin) 10.0 min, unit tests (tests/unit) 6.0 min",
+                          suffix, "a flag, not a hold")
 
 
 def request(wo="w1", stage=2, commit="abcdefghij", zone="cli", ident="slow#1"):
@@ -125,6 +137,16 @@ def test_report_slow_tests_notifies_and_deduplicates():
             call("Orchestrator", "NOTE", note("w1", "Stage 2", "follow-up slow#1 is already open for zone cli"))]
 
 
+def test_slow_report_note_explains_parallel_steps():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = team_at(Path(tmp)); source = {"wo": "w1", "stage": 2, "commit": "abcdefghijk"}
+        with patch.object(cl, "now", return_value="NOW"):
+            cl.report_slow_tests(team, flag(), "w1", "Stage 2", source, [])
+        notes = [call.args[2] for call in team.notify.call_args_list if call.args[1] == "NOTE"]
+        assert len(notes) == 1
+        assert "side by side" in notes[0].lower()
+
+
 def test_orc_followup_goes_to_orchestrator():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp)); f = {"total_s": 901.0, "limit_s": 900, "steps": [
@@ -189,14 +211,14 @@ def test_notices_name_only_the_three_slowest_steps():
                  "these tests take that long and write it up in a report; the team's designer reviews it and takes "
                  "it to Bob if it needs a rule change. Land it with codeteam-land team.toml land <wo> --fixes "
                  "slow#1, which closes the follow-up. Nothing is held."),
-            call("Orchestrator", "NOTE",
-                 "SLOW TESTS w1: Stage 2 tests ran 18.0 min of run time (waits excluded; R-26 limit 15); "
-                 "slowest: tests cli (bin) 10.0 min, unit tests (tests/unit) 5.0 min, tests forge (forge) 2.0 min; "
-                 "follow-up slow#1 opened for zone cli; a flag, not a hold.")]
+            call("Orchestrator", "NOTE", NoteContaining(
+                 "SLOW TESTS w1: Stage 2 tests ran 18.0 min of run time", "waits excluded", "R-26 limit 15",
+                 "slowest: tests cli (bin) 10.0 min, unit tests (tests/unit) 5.0 min, tests forge (forge) 2.0 min",
+                 "follow-up slow#1 opened for zone cli", "a flag, not a hold"))]
 
 
 def run_recheck(team, outcome):
-    row = {"wo": "w1", "M": "abcdefghijk", "overlapping": [], "zones": ["cli"]}
+    row = {"time": "then", "wo": "w1", "M": "abcdefghijk", "overlapping": [], "zones": ["cli"]}
     results = [{"name": "tests cli (bin)", "outcome": outcome, "seconds": 800.0, "queued": 200},
                {"name": "unit tests (tests/unit)", "outcome": "PASS", "seconds": 360.0}]
     with contextlib.ExitStack() as stack:
@@ -206,7 +228,7 @@ def run_recheck(team, outcome):
         stack.enter_context(patch.object(cl, "step_results", side_effect=stamped([[], results])))
         apply = stack.enter_context(patch.object(cl, "apply_recheck_findings"))
         complete = stack.enter_context(patch.object(cl, "complete_recheck"))
-        result = cl.recheck_one(team, row)
+        result = cl.recheck_one(team, [row])
     return row, result, apply, complete
 
 
@@ -217,7 +239,11 @@ def check_recheck(outcome):
                     {"name": "unit tests (tests/unit)", "result": "pass", "seconds": 360.0, "group": "integration"}]
         assert result["tests"] == expected and result["slow_tests"] == flag()
         assert json.loads((team.dir / "integration-results.jsonl").read_text()) == result
-        apply.assert_called_once_with(team, row, {}, expected, "NOW")
+        apply.assert_called_once()
+        assert apply.call_args.args[0] is team
+        assert apply.call_args.args[1]["M"] == row["M"]
+        assert callable(apply.call_args.args[2])
+        assert apply.call_args.args[3:] == (expected, "NOW")
         complete.assert_called_once_with(team, row, "NOW")
         assert team.notify.call_args_list == [call("Coord-cli", "REQUEST", request(stage=5)),
             call("Orchestrator", "NOTE", note("w1 recheck at M abcdefghij", "Stage 5", "follow-up slow#1 opened for zone cli"))]
@@ -296,6 +322,23 @@ def test_step_results_extracts_job_and_cached_run_times():
     assert results["cached"].get("ran") == 0
     assert "queued" not in results["cached"]
     assert "ran" not in results["plain"]
+
+
+def test_real_step_results_and_stage2_record_keep_timing_and_records():
+    with tempfile.TemporaryDirectory() as tmp:
+        record = Path(tmp) / ".test-record.json"
+        record.write_text('{"result":"PASS"}')
+        command = f"printf '%s\\n' 'zone-test: PASS (exit 0); record {record}'"
+        [result] = cl.step_results(tmp, [("tests cli (bin)", command)], os.environ.copy())
+        assert "start" in result and "end" in result
+        assert result["start"] <= result["end"]
+        assert result["start"] == round(result["start"], 1)
+        assert result["end"] == round(result["end"], 1)
+        assert result.get("records") == [str(record)]
+        [stage2] = cl.stage2_record([result])
+        assert stage2.get("start") == result["start"]
+        assert stage2.get("end") == result["end"]
+        assert stage2.get("records") == [str(record)]
 
 
 def test_step_results_stamps_group_when_given():
