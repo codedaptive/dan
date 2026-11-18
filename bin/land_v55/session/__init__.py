@@ -8,6 +8,7 @@ names. bind sets each file's `host` before the file runs, to an object that read
 bin/codeteam reaches these functions, and two loads of bin/codeteam never share one.
 
 bin/codeteam loads this file by path and binds these names into its own globals; codeteam-land never binds them.
+package_checks.py is not in FILES: codeteam-check-team loads it by path, and it reads no host.
 """
 import importlib.util
 from pathlib import Path

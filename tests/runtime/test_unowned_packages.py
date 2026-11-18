@@ -42,6 +42,20 @@ def test_tracked_marker_reports_unowned_folder(unowned_packages, repo, marker):
     ]
 
 
+def test_non_ascii_folder_reports_unowned_package(unowned_packages, repo):
+    commit(repo, "café/Cargo.toml")
+    assert unowned_packages(repo, "main", []) == [
+        "café has no lane; its code would fall to the orc zone"
+    ]
+
+
+def test_folder_with_space_reports_unowned_package(unowned_packages, repo):
+    commit(repo, "my pkg/pyproject.toml")
+    assert unowned_packages(repo, "main", []) == [
+        "my pkg has no lane; its code would fall to the orc zone"
+    ]
+
+
 def test_root_markers_are_not_packages(unowned_packages, repo):
     commit(repo, "Cargo.toml", "Package.swift", "pyproject.toml")
     assert unowned_packages(repo, "main", []) == []

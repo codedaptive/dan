@@ -2,7 +2,8 @@
 only root files, docs, manifests and scripts, so a package folder under no lane's path would fall to it. check-team
 and init refuse such a manifest with these lines.
 
-Standalone: codeteam-check-team loads this file by path, so it reads nothing of bin/codeteam's namespace.
+Standalone: package_checks.py (codeteam-check-team's rows) loads this file by path, so it reads nothing of
+bin/codeteam's namespace.
 """
 from __future__ import annotations
 
@@ -24,8 +25,9 @@ def unowned_packages(repo: Path, ref: str, lanes: Sequence[Mapping]) -> list[str
     folders relative to repo, posix, sorted. A lane with `repo` set lives in another repository and covers nothing
     here. An unknown ref raises CalledProcessError."""
     hook = _load_hook()
-    tracked = subprocess.run(["git", "-C", str(repo), "ls-tree", "-r", "--name-only", ref],
-                             capture_output=True, text=True, check=True).stdout.splitlines()
+    # -z: without it git quotes a non-ASCII path ("caf\303\251/Cargo.toml"), which no marker name matches.
+    tracked = subprocess.run(["git", "-C", str(repo), "ls-tree", "-r", "-z", "--name-only", ref],
+                             capture_output=True, text=True, check=True).stdout.split("\0")[:-1]
     root = Path(repo).resolve()
     folders = set()
     for rel in tracked:
