@@ -119,4 +119,4 @@ skip_tests = ["crates/*/tests", "crates/*/tests/*"]
 # Cargo.lock, the Makefile and the scripts/ its test-one runs (Bob via creator #1379; S-19; Orc-Mortar #4158).
 # crates: the whole workspace, so cargo never rewrites Cargo.lock for a partial one; the zone guard still walls
 # edits to the zone's own crate (Bob via creator #1517).
-root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts", "crates"]
+root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts", "crates", "temperare.toml"]
