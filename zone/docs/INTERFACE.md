@@ -263,6 +263,12 @@ importing it runs no command.
   moved by a rebase with no change in content keeps its approval. Empty `change_id` or `approved` raises
   `ValueError` before any call. For `land-change` and `approve` it is the first of two keeps; the second is the
   approval's recorded fix (`kept_approval`; see "The approval and its recorded fix" under bin/codeteam-land).
+  `land-change` also uses it from an approval's `reviewed` commit to hold the landing while Kong's fix is not folded.
+- `fix_diff(cwd, reviewed, fix, *, config, run=None) -> str`: the text of Kong's fix before he folds it. Runs
+  `require_version`, then `diff --from <reviewed> --to <fix>`, and returns jj's output unchanged. With `fix` a change
+  whose parent is `reviewed`, this is the text `interdiff --from <reviewed> --to <change_id>` prints once `fix` is
+  folded into the change. Empty `reviewed` or `fix` raises `ValueError("a reviewed commit and a fix revision are
+  required")` before any call. Defined in share/codeteam_jj_fix_diff.py, loaded by codeteam_jj like `sparse_list`.
 - `resolve_revision(cwd, revision, *, config, run=None) -> tuple[str, str]`: a revision's full change ID and current
   commit ID. Empty `revision` raises `ValueError("a revision is required")` before any call. Runs `require_version`
   in `cwd`, then `log --no-graph -r <revision> -T 'change_id ++ " " ++ commit_id ++ "\n"'` in `cwd`. Returns
@@ -407,8 +413,9 @@ importing it runs no command.
   change ID, `log --no-graph -r 'present(<id>) ~ ::<origin>' -T 'commit_id ++ " " ++ if(conflict, "conflicted",
   "clean") ++ "\n"'` (empty: `squash` None), and for a clean squash of a zone in `approved`,
   `interdiff --from <approved> --to <id>` (empty: `"unchanged"`, else `"changed"`; this compares from the approved
-  commit only, and `land-change` still keeps an approval whose interdiff from its reviewed commit is exactly its
-  recorded fix). A `JjError` in these steps gives
+  commit only: before Kong's fix is folded, an approval recorded with `--with-fix` sits at the reviewed commit, so a
+  move gives `"unchanged"` and its re-record carries `reviewed` and `fix`; after the fold `land-change` keeps an
+  approval whose interdiff from its reviewed commit is exactly its recorded fix). A `JjError` in these steps gives
   `"failed"`, releases the lock and goes on to the next zone.
 
 Every jj call runs `[JJ, *NO_EDITOR, ...]` as `run(argv, cwd=str(cwd), env=jj_env(config, os.environ, CONFIG_HOME),
@@ -1080,26 +1087,38 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     current commit (`how` `review`); without COMMIT it re-records the approval at the current commit when it is kept
     (below), else exits 3 with `approve <change>: changed since its approval at <commit>; review show
     --since-approval, then approve <change> <current>`.
-  - **`codeteam-land <m> approve CHANGE REVIEWED --with-fix`** is for a fix Kong folded into the squash after
-    reviewing it at REVIEWED (same change ID, new commit). It records the approval at the change's current commit,
-    `how` `review-fix`, with `reviewed` REVIEWED and `fix` the stdout of `jj interdiff --from REVIEWED --to
-    <change>` (`codeteam_jj.show(..., approved=REVIEWED)`), and prints `approved <id> <current> with its fix since
-    <reviewed>`. With no REVIEWED it exits with `approve <change>: --with-fix needs the reviewed COMMIT`; with
-    nothing folded since REVIEWED (an empty interdiff) it records nothing and exits with `approve <change>: no fix
-    since <reviewed>; approve <change> <current>`. The fix is stored as the diff text because that text is exactly
-    what the keep compares, it needs no second interdiff, and it stays readable after later rewrites of the change.
+  - **`codeteam-land <m> approve CHANGE REVIEWED --with-fix FIX`** is run by Kong in the same review, before the
+    fold, while his fix is its own jj change FIX on top of the squash. REVIEWED is the squash's current commit, the
+    one he reviewed. It records the approval at REVIEWED, `how` `review-fix`, with `reviewed` REVIEWED and `fix` the
+    text of `codeteam_jj.fix_diff` (`jj diff --from REVIEWED --to FIX`), and prints `approved <id> <reviewed> with
+    the fix <fix>; land-change holds it until the fix is folded`. FIX's tree is the squash's tree after the fold and
+    its parent is REVIEWED, so this text is what `jj interdiff --from REVIEWED --to CHANGE` prints once FIX is
+    folded. The fix is stored as that text because it is exactly what the keep compares and it stays readable after
+    later rewrites of the change. Its refusals, each recording nothing: no REVIEWED, `approve <change>: --with-fix
+    needs the reviewed COMMIT`; REVIEWED not the squash's current commit, `approve <change>: it is at <current>, not
+    <reviewed>; review it again`; FIX's parent not REVIEWED, `approve <change>: fix <fix> is not on <reviewed>; make
+    it a change on top of the squash`; an empty fix text, `approve <change>: <fix> changes nothing since <reviewed>;
+    approve <change> <reviewed>`.
   - **The record** is `approvals/<change_id>.json`, read by `bin/land_v55/approval_record.py` `approval_record(team,
     change_id)` (None when missing, unreadable or not a JSON object): `{change_id, commit_id, approved, how,
     previous}`, plus `reviewed` and `fix` when recorded with `--with-fix`. `save_approval` writes them; a re-record
     (`re-record`, `re-record-fix`, and S-3's re-record after a zone move) carries the replaced record's `reviewed`
     and `fix`, and a plain `review` clears them.
+  - **The hold.** While the record has a `reviewed` and a non-empty `fix` and the change is unchanged since
+    `reviewed` (`unchanged_since`: the fix is not folded in yet), `land-change`'s approval check exits 3 with
+    `land-change <change>: held: the fix approved with it at <reviewed> is not folded in yet; fold it into
+    <change_id>, then land it again`, writing nothing (the approval stays recorded). In a batch this is a member
+    refusal: `land_batch` prints `skipped <id>: it waits for the next batch` and lands the rest, so the batch never
+    lands it. Before the fold a zone move leaves the squash unchanged, so S-3 re-records the approval at the moved
+    commit, carrying `reviewed` and `fix`, and the hold still applies.
   - **The keep.** `bin/land_v55/kept_approval.py` `kept_approval(team, change_id, approved, current, cfg)`, called
     by `land-change`'s approval check and by `approve CHANGE`, keeps an approval in two ways: S-3, `unchanged_since`
     from the approved commit (`re-record`, printing `re-recorded <id> <commit> (no change since <approved>)`); or
     the record has a `reviewed` and a non-empty `fix` and `jj interdiff --from <reviewed> --to <change>` is still
     exactly that fix (`re-record-fix`, printing `re-recorded <id> <commit> (only the recorded fix since
-    <reviewed>)`). Either way it is re-recorded at the current commit. Any other change voids it as before: exit 3
-    with the same text, and Kong reviews it again.
+    <reviewed>)`). Either way it is re-recorded at the current commit; so after the fold, `land-change` or `approve
+    CHANGE` re-records the approval at the folded commit. Any other change voids it as before: exit 3 with the same
+    text, and Kong reviews it again.
 - **A landing is a batch (rule 13, SPEC v5.5 §8, Bob 2026-11-17).**
   - **`codeteam-land <m> land-change [CHANGE] [--all]`.** With CHANGE it lands that one squash as before. With no
     CHANGE, or `--all`, it lands every approved squash that waits as one batch: `bin/land_v55/batch_queue.py`
