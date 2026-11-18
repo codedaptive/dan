@@ -26,43 +26,63 @@ def sandbox(tmp_path, repository_seed):
         assert _helpers.config_state(user_config) == before
 
 
-def _fold(box: TeamSandbox, change: str, text: str) -> str:
+def _approve_fix(box):
+    change, reviewed = _helpers.initial_squash(box)
     box.jj("new", change, "-m", "Kong fix")
-    (box.repo / "app/a.txt").write_text(text)
-    box.jj("squash", "--into", change, "-m", "reviewed app feature")
+    (box.repo / "app/a.txt").write_text("reviewed feature\n# corrected documentation\n")
+    fix = box.commit_id("@")
+    box.land("approve", change, reviewed, "--with-fix", fix)
+    return change, reviewed, fix
+
+
+def _fold(box, change, fix):
+    box.jj("squash", "--from", fix, "--into", change, "-m", "reviewed app feature")
     return box.commit_id(change)
 
 
-def test_recorded_fix_is_saved_and_lands(sandbox):
+def test_prefold_approval_matches_folded_interdiff_and_lands(sandbox):
     box = sandbox
-    change, reviewed = _helpers.initial_squash(box)
-    fixed = _fold(box, change, "reviewed feature\n# corrected documentation\n")
-    assert fixed != reviewed
-    diff = box.jj("interdiff", "--from", reviewed, "--to", change).stdout
-    assert diff.strip()
-    box.land("approve", change, reviewed, "--with-fix")
+    change, reviewed, fix = _approve_fix(box)
     record = json.loads((box.land_dir / "approvals" / f"{change}.json").read_text())
-    assert {k: record[k] for k in ("commit_id", "how", "reviewed", "fix")} == {
-        "commit_id": fixed, "how": "review-fix", "reviewed": reviewed, "fix": diff,
-    }
+    assert record["commit_id"] == reviewed
+    assert record["how"] == "review-fix"
+    assert record["reviewed"] == reviewed
+    assert record["fix"].strip()
+    folded = _fold(box, change, fix)
+    assert folded != reviewed
+    assert record["fix"] == box.jj("interdiff", "--from", reviewed, "--to", change).stdout
     result = box.land("land-change", change)
+    assert f"re-recorded {change} {folded} (only the recorded fix since {reviewed})\n" in result.stdout
     assert f"landed {change} " in result.stdout
     assert box.git("show", "integration:app/a.txt").stdout == "reviewed feature\n# corrected documentation\n"
 
 
-def test_later_code_line_voids_recorded_fix(sandbox):
+def test_unfolded_fix_holds_and_preserves_approval_bytes(sandbox):
     box = sandbox
-    change, reviewed = _helpers.initial_squash(box)
-    fixed = _fold(box, change, "reviewed feature\n# corrected documentation\n")
-    box.land("approve", change, reviewed, "--with-fix")
-    assert _fold(box, change, "reviewed feature\n# corrected documentation\nextra code\n") != fixed
+    change, reviewed, _ = _approve_fix(box)
+    approval = box.land_dir / "approvals" / f"{change}.json"
+    before = approval.read_bytes()
     result = box.land("land-change", change, expected=3)
-    assert result.stderr == f"land-change {change}: changed since its approval at {fixed}; Kong reviews it again\n"
+    assert result.stderr == f"land-change {change}: held: the fix approved with it at {reviewed} is not folded in yet; fold it into {change}, then land it again\n"
+    assert approval.read_bytes() == before
+    assert box.git("rev-parse", "integration").stdout.strip() == box.seed
 
 
-def test_empty_fix_is_refused_without_record(sandbox):
+def test_batch_with_only_unfolded_fix_holds(sandbox):
     box = sandbox
-    change, reviewed = _helpers.initial_squash(box)
-    result = box.land("approve", change, reviewed, "--with-fix", expected=5)
-    assert result.stderr == f"approve {change}: no fix since {reviewed}; approve {change} {reviewed}\n"
-    assert not (box.land_dir / "approvals" / f"{change}.json").exists()
+    change, reviewed, _ = _approve_fix(box)
+    result = box.land("land-change", "--all", expected=3)
+    assert result.stderr == f"land-change {change}: held: the fix approved with it at {reviewed} is not folded in yet; fold it into {change}, then land it again\n"
+    assert box.git("rev-parse", "integration").stdout.strip() == box.seed
+
+
+def test_additional_folded_code_voids_approval(sandbox):
+    box = sandbox
+    change, reviewed, fix = _approve_fix(box)
+    _fold(box, change, fix)
+    box.jj("new", change, "-m", "extra code")
+    (box.repo / "app/a.txt").write_text("reviewed feature\n# corrected documentation\nextra code\n")
+    extra = box.commit_id("@")
+    _fold(box, change, extra)
+    result = box.land("land-change", change, expected=3)
+    assert result.stderr == f"land-change {change}: changed since its approval at {reviewed}; Kong reviews it again\n"

@@ -5,7 +5,7 @@ import os
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import pytest
 
@@ -18,7 +18,8 @@ with patch.dict(os.environ, SSH_AUTH_SOCK="/tmp/test-agent.sock"), patch.object(
 @pytest.fixture
 def state(monkeypatch):
     team = SimpleNamespace(repo=Path("repo"))
-    jj = SimpleNamespace(resolve_revision=Mock(return_value=("id", "C")), show=Mock(return_value="fix\n"))
+    jj = SimpleNamespace(resolve_revision=Mock(side_effect=[("id", "R"), ("parent", "R")]),
+                         show=Mock(return_value="fix\n"), fix_diff=Mock(return_value="fix\n"))
     monkeypatch.setattr(cl, "codeteam_jj", jj)
     monkeypatch.setattr(cl, "require_v55", Mock())
     monkeypatch.setattr(cl, "jj_config", Mock(return_value=Path("cfg")))
@@ -29,38 +30,64 @@ def state(monkeypatch):
     return team, jj
 
 
-def test_with_fix_records_current_and_reviewed(state, capsys):
+def test_with_fix_records_reviewed_before_fold(state, capsys):
     team, jj = state
-    cl.cmd_approve(team, SimpleNamespace(change="short", commit="R", with_fix=True))
-    jj.show.assert_called_once_with(team.repo, "id", config=Path("cfg"), approved="R")
-    cl.save_approval.assert_called_once_with(team, "id", "C", "review-fix", "A", reviewed="R", fix="fix\n")
-    assert capsys.readouterr().out == "approved id C with its fix since R\n"
-
-
-def test_empty_fix_is_refused(state, capsys):
-    team, jj = state
-    jj.show.return_value = " \n"
-    with pytest.raises(SystemExit):
-        cl.cmd_approve(team, SimpleNamespace(change="short", commit="R", with_fix=True))
-    assert capsys.readouterr().err == "approve short: no fix since R; approve short C\n"
-    cl.save_approval.assert_not_called()
-    jj.show.assert_called_once_with(team.repo, "id", config=Path("cfg"), approved="R")
+    cl.cmd_approve(team, SimpleNamespace(change="short", commit="R", with_fix="F"))
+    assert jj.resolve_revision.call_args_list == [call(team.repo, "short", config=Path("cfg")), call(team.repo, "F-", config=Path("cfg"))]
+    jj.fix_diff.assert_called_once_with(team.repo, "R", "F", config=Path("cfg"))
+    cl.save_approval.assert_called_once_with(team, "id", "R", "review-fix", "A", reviewed="R", fix="fix\n")
+    assert capsys.readouterr().out == "approved id R with the fix F; land-change holds it until the fix is folded\n"
 
 
 def test_with_fix_requires_reviewed_commit(state, capsys):
     team, jj = state
     with pytest.raises(SystemExit):
-        cl.cmd_approve(team, SimpleNamespace(change="short", commit=None, with_fix=True))
+        cl.cmd_approve(team, SimpleNamespace(change="short", commit=None, with_fix="F"))
     assert capsys.readouterr().err == "approve short: --with-fix needs the reviewed COMMIT\n"
+    jj.resolve_revision.assert_called_once_with(team.repo, "short", config=Path("cfg"))
+    jj.fix_diff.assert_not_called()
     cl.save_approval.assert_not_called()
-    jj.show.assert_not_called()
+
+
+def test_with_fix_rejects_reviewed_commit_that_is_not_current(state, capsys):
+    team, jj = state
+    with pytest.raises(SystemExit):
+        cl.cmd_approve(team, SimpleNamespace(change="short", commit="OLD", with_fix="F"))
+    assert capsys.readouterr().err == "approve short: it is at R, not OLD; review it again\n"
+    jj.resolve_revision.assert_called_once_with(team.repo, "short", config=Path("cfg"))
+    jj.fix_diff.assert_not_called()
+    cl.save_approval.assert_not_called()
+
+
+def test_with_fix_rejects_fix_not_on_reviewed_commit(state, capsys):
+    team, jj = state
+    jj.resolve_revision.side_effect = [("id", "R"), ("parent", "OTHER")]
+    with pytest.raises(SystemExit):
+        cl.cmd_approve(team, SimpleNamespace(change="short", commit="R", with_fix="F"))
+    assert capsys.readouterr().err == "approve short: fix F is not on R; make it a change on top of the squash\n"
+    assert jj.resolve_revision.call_args_list == [call(team.repo, "short", config=Path("cfg")), call(team.repo, "F-", config=Path("cfg"))]
+    jj.fix_diff.assert_not_called()
+    cl.save_approval.assert_not_called()
+
+
+def test_empty_fix_is_refused(state, capsys):
+    team, jj = state
+    jj.fix_diff.return_value = " \n"
+    jj.show.return_value = " \n"
+    with pytest.raises(SystemExit):
+        cl.cmd_approve(team, SimpleNamespace(change="short", commit="R", with_fix="F"))
+    assert capsys.readouterr().err == "approve short: F changes nothing since R; approve short R\n"
+    jj.fix_diff.assert_called_once_with(team.repo, "R", "F", config=Path("cfg"))
+    cl.save_approval.assert_not_called()
 
 
 def test_namespace_without_with_fix_retains_plain_review(state, capsys):
     team, jj = state
-    cl.cmd_approve(team, SimpleNamespace(change="short", commit="C"))
-    cl.save_approval.assert_called_once_with(team, "id", "C", "review", "A")
-    assert capsys.readouterr().out == "approved id C\n"
+    cl.cmd_approve(team, SimpleNamespace(change="short", commit="R"))
+    cl.save_approval.assert_called_once_with(team, "id", "R", "review", "A")
+    assert capsys.readouterr().out == "approved id R\n"
+    jj.resolve_revision.assert_called_once_with(team.repo, "short", config=Path("cfg"))
+    jj.fix_diff.assert_not_called()
     jj.show.assert_not_called()
 
 

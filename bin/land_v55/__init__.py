@@ -121,6 +121,7 @@ FILES = (
     "bisect_blame", "bisect_answer",
     # folder index seed (S-59)
     "seed_folder",
+    # the approval and its recorded fix (S-3, S-64)
     "approval_record", "kept_approval",
 )
 # The file of names, not functions: the [land] v55 files in the team's land/ folder and the integration folder.

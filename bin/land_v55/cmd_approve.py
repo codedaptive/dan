@@ -4,16 +4,16 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def cmd_approve(team, a):
-    """Record the approval of a change at the commit its reviewer read (SPEC v5.5 §7.3-7.4). With --with-fix, the
-    commit given is the one Kong reviewed: the approval names the change's current commit and records the reviewed
-    commit and the fix folded in since (the interdiff text); refused when there is no fix. Without a commit,
-    re-record the approval at the change's current commit when rerecord_approval keeps it; exit 3 when it changed."""
+    """Record the approval of a change at the commit its reviewer read (SPEC v5.5 §7.3-7.4). With --with-fix FIX, run
+    before Kong folds his fix change FIX into the squash: the approval sits at the reviewed commit and records FIX's
+    diff against it (_approve_with_fix). Without a commit, re-record the approval at the change's current commit when
+    rerecord_approval keeps it; exit 3 when it changed."""
     host.require_v55("approve", team)
     cfg = host.jj_config(team)
     with host.jj_failures(f"approve {a.change}"):
         change_id, current = host.codeteam_jj.resolve_revision(team.repo, a.change, config=cfg)
         previous = host.approved_commit(team, change_id)
-        if getattr(a, "with_fix", False):
+        if getattr(a, "with_fix", None):
             _approve_with_fix(team, a, change_id, current, previous, cfg)
             return
         if a.commit is None:
@@ -26,12 +26,17 @@ def cmd_approve(team, a):
 
 
 def _approve_with_fix(team, a, change_id, current, previous, cfg):
-    """Approve at current with the fix since the reviewed commit a.commit; die when a.commit is missing or nothing
-    changed since it."""
+    """Approve the squash at a.commit, its current commit, with the fix change a.with_fix sitting on it: record
+    "review-fix" with reviewed a.commit and fix the text of fix_diff from a.commit to a.with_fix. Die when a.commit is
+    missing or not current, when the fix's parent is not a.commit, or when the fix changes nothing."""
     if a.commit is None:
         host.die(f"approve {a.change}: --with-fix needs the reviewed COMMIT")
-    fix = host.codeteam_jj.show(team.repo, change_id, config=cfg, approved=a.commit)
+    if a.commit != current:
+        host.die(f"approve {a.change}: it is at {current}, not {a.commit}; review it again")
+    if host.codeteam_jj.resolve_revision(team.repo, f"{a.with_fix}-", config=cfg)[1] != a.commit:
+        host.die(f"approve {a.change}: fix {a.with_fix} is not on {a.commit}; make it a change on top of the squash")
+    fix = host.codeteam_jj.fix_diff(team.repo, a.commit, a.with_fix, config=cfg)
     if not fix.strip():
-        host.die(f"approve {a.change}: no fix since {a.commit}; approve {a.change} {current}")
-    host.save_approval(team, change_id, current, "review-fix", previous, reviewed=a.commit, fix=fix)
-    print(f"approved {change_id} {current} with its fix since {a.commit}")
+        host.die(f"approve {a.change}: {a.with_fix} changes nothing since {a.commit}; approve {a.change} {a.commit}")
+    host.save_approval(team, change_id, a.commit, "review-fix", previous, reviewed=a.commit, fix=fix)
+    print(f"approved {change_id} {a.commit} with the fix {a.with_fix}; land-change holds it until the fix is folded")
