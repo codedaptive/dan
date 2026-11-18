@@ -1120,8 +1120,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     `<folder>/.codegraph/codegraph.db` read-only and gives the innermost function or method whose start..end lines
     (inclusive) enclose the line: `[]` when none does, `None` when the index cannot answer (a symlinked
     `.codegraph`, no db, a sqlite error, or the file not indexed). `bin/land_v55/failing_test_callees.py`
-    `failing_test_callees` asks `codegraph callees` with a large `-l`, and is `None` when an answer is truncated or
-    lists fewer callees than its total. A member is on the path when one of its diff hunks
+    `failing_test_callees` asks `codegraph callees` with a large `-l`, and is `None` unless the answer is whole by
+    `share/codeteam_codegraph_complete.py` `codegraph_complete`: at its top level and in every definition, not
+    truncated and listing at least its total. A member is on the path when one of its diff hunks
     (`bin/land_v55/squash_hunks.py` `squash_hunks`) overlaps one of those functions. Without a CodeGraph index, or
     when a CodeGraph call cannot answer, the frames alone decide, by file, and it prints `no CodeGraph index in
     <folder>: matched on the failure's stack frames alone`. Every member on the path goes back with the failure by
