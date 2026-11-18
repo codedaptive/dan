@@ -6,7 +6,8 @@ four fields. The answer is whole when the top level and every definition say "tr
 "total" (not a bool) and a list under the key at least that long.
 """
 
-# codeteam-jj's bound, far above any real symbol's callee or caller count, so an answer asked with it is whole.
+# codeteam-jj's bound, far above any real symbol's callee or caller count, so an answer asked with it is not expected
+# to be truncated (codegraph_complete still checks).
 CODEGRAPH_LIMIT = 10000
 
 
