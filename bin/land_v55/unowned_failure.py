@@ -13,10 +13,11 @@ def unowned_failure(team: Team, folder: Path, rec: dict, failure: str) -> list[s
     that holds the rule: every member whose changed lines lie on the failing test's path, by change ID in batch order.
     The frames are the failure text's `<path>:<line>` tokens: the first, which starts the text (fail_batch checks
     it), is the failing test's file:line, any more its stack. With a CodeGraph index in folder, or in team.repo when
-    folder has no .codegraph (read with the same relative paths), and the CLI on PATH, the path is the innermost function enclosing each frame and each callee of the one enclosing the first
-    (function_ranges, failing_test_callees), each from the index's real start and end lines, and a member is on it
-    when one of its diff hunks (squash_hunks) overlaps one of those functions. Without either index, or when a CodeGraph
-    read cannot answer, the frames alone decide, by file: a member is on the path when it changed a file a frame
+    folder has no .codegraph (read with the same relative paths), and the CLI on PATH, the path is the innermost
+    function enclosing each frame and each callee of the one enclosing the first (function_ranges,
+    failing_test_callees), each from the index's real start and end lines, and a member is on it when one of its diff
+    hunks (squash_hunks) overlaps one of those functions. Without either index, or when a CodeGraph read cannot
+    answer, the frames alone decide, by file: a member is on the path when it changed a file a frame
     names, and one line says so. Two or more members on the path: all of them. None: nothing goes back for it, the
     zone that owns the failing test's file (the orchestrator when none does) gets a REQUEST to fix it forward, one
     line says so, and the result is []."""

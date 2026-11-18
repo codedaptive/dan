@@ -22,7 +22,8 @@ def failing_test_callees(team: Team, folder: Path, path: str, line: int) -> list
         return ranges
     try:
         r = host.subprocess.run([host.CG, "callees", ranges[0][0], "-f", path, "-j", "-l", str(_LIMIT),
-                                 "-p", str(_index_root(team, folder))], capture_output=True, text=True, timeout=_TIMEOUT_S)
+                                 "-p", str(_index_root(team, folder))],
+                                capture_output=True, text=True, timeout=_TIMEOUT_S)
         definitions = host.json.loads(r.stdout)["definitions"]
         if r.returncode != 0 or not isinstance(definitions, list):
             return None
