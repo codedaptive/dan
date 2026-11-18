@@ -91,5 +91,23 @@ def test_same_as_uses_full_change_id(unit):
     cl.agree_finding.assert_called_once_with(unit.team, "fullchangeid123", "fullchangeid123#1", "Reviewer")
 
 
+def test_security_change_routes_through_fix_forward(unit, monkeypatch):
+    route = Mock()
+    monkeypatch.setattr(cl, "security_fix_forward", route, raising=False)
+    unit.args.kind = "security"
+    cl.cmd_finding(unit.team, unit.args)
+    assert len(unit.items) == 1
+    assert (unit.items[0]["kind"], unit.items[0]["state"]) == ("security", "open")
+    route.assert_called_once_with(unit.team,
+                                  {"id": "fullchangeid123#1", "time": "now", "by": "Reviewer", "also": [],
+                                   "feature": "fullchangeid123", "change_id": "fullchangeid123", "commit": "commit123456789",
+                                   "wos": [], "zone": "app", "where": "a.py:3", "severity": 2, "kind": "security",
+                                   "what": "broken", "belongs": "app", "state": "open", "fixed_by": None,
+                                   "closed": None, "reason": None},
+                                  "change fullchangeid123 at commit123456",
+                                  "codeteam-land team.toml squash app --fixes fullchangeid123#1")
+    unit.team.notify.assert_not_called()
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))

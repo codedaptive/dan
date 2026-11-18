@@ -34,7 +34,9 @@ admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, wh
   codeteam-land MANIFEST approve CHANGE [COMMIT] [land] v55: record the approval of CHANGE at COMMIT; without
                                              COMMIT, re-record it when nothing changed since (exit 3: changed)
   codeteam-land MANIFEST send-back CHANGE COMMIT --finding WHERE SEVERITY WHAT ...   [land] v55: send Kong's
-                                             findings on CHANGE at COMMIT back to its zone and remove its approval
+                                             findings on CHANGE at COMMIT back to its zone and remove its approval;
+                                             not for a security finding: under rule 12 it is filed after publish
+                                             with `finding <change> --kind security` and holds nothing
   codeteam-land MANIFEST would-merge CHANGE      [land] v55: try CHANGE onto integration and report its conflicts
   codeteam-land MANIFEST land-change CHANGE      [land] v55: land the approved CHANGE on integration and list what it
                                              changes; a comment-only squash is then published at once, with no
@@ -328,7 +330,8 @@ def v54_unmoved(team: Team) -> bool:
 
 
 def runner_unmoved(team: Team, command: str) -> bool:
-    if not v54_unmoved(team):
+    # A [land] v55 team has no landing branch, so the v5.4 move check does not apply to its runners.
+    if team.v55 or not v54_unmoved(team):
         return False
     path = team.dir / f"{command}-not-moved.json"
     printed = json.loads(path.read_text()) if path.exists() else None
@@ -2825,8 +2828,10 @@ def reviewer_ranges(team: Team, rec: dict, previous: dict, want: list[str],
         had_findings = previous.get("reviewers", {}).get(reviewer) == "findings"
         if had_findings and not new:
             # Findings dropped with finding-drop (judged not real) hold nothing: with no finding on this work
-            # order still open, it lands as it is (Orc-Tessera #3816, Orc-Aimodel #3813).
-            found = [f for f in all_findings(team) if rec["wo"] in f.get("wos", []) and f["state"] == "open"]
+            # order still open, it lands as it is (Orc-Tessera #3816, Orc-Aimodel #3813). An open security finding
+            # holds nothing either: it is fixed forward by its own work order (rule 12).
+            found = [f for f in all_findings(team) if rec["wo"] in f.get("wos", []) and f["state"] == "open"
+                     and f.get("kind") != "security"]
             if not found:
                 continue
             if previous.get("tip") and previous["tip"] != rec["tip"]:
@@ -2897,17 +2902,29 @@ def stage3_request(team: Team, items: list[dict]) -> str:
             f"{team.landing}: work landed after the tree's last merge shows there as reverted, and landing keeps it."
             f" Findings: codeteam-land {team.manifest} finding <feature> --wo <wo> --zone <zone> "
             "--where <file:line> --severity 1|2|3 --kind <kind> --what <text>. "
+            "A finding of --kind security holds nothing (rule 12): at `reviewed` it is raised to the orchestrator and "
+            "sent to the zone as a fix-forward, and the work order still lands. "
             "Then run `reviewed` for each work order in every case: with findings filed it sends them to the zone's "
             "coordinator, with none the work order lands. The lead fixes findings in the same tree and runs land again.")
 
 
 def stage3_verdict(team: Team, path: Path, row: dict, reviewer: str) -> None:
-    def filed(wo: str) -> list[dict]:
-        return [f for f in all_findings(team) if reviewer_finding(f, wo, [reviewer])
-                and f["state"] != "dropped" and f["time"] >= row["requested"]]
-    findings = filed(row["wo"])
+    raised = []
+
+    def holding(wo: str) -> list[dict]:
+        """The reviewer's findings filed on wo in this review that hold it. A security finding holds nothing (rule
+        12): each is raised once with security_fix_forward and stays open."""
+        found = [f for f in all_findings(team) if reviewer_finding(f, wo, [reviewer])
+                 and f["state"] != "dropped" and f["time"] >= row["requested"]]
+        for f in found:
+            if f.get("kind") == "security" and f["id"] not in raised:
+                raised.append(f["id"])
+                security_fix_forward(team, f, f"work orders {', '.join(f['wos'])}",
+                                     f"codeteam-land {team.manifest} land <wo> --fixes {f['id']}")
+        return [f for f in found if f.get("kind") != "security"]
+    findings = holding(row["wo"])
     # Findings this reviewer filed on another member of the set during this review (finding_work_orders, D390).
-    partners = {o["wo"]: found for o in row.get("with", []) if (found := filed(o["wo"]))}
+    partners = {o["wo"]: found for o in row.get("with", []) if (found := holding(o["wo"]))}
     row["seen"].setdefault(reviewer, []).append(row["tip"])
     row["reviewers"][reviewer] = "findings" if findings else "pass"
     if findings:
@@ -2922,7 +2939,8 @@ def stage3_verdict(team: Team, path: Path, row: dict, reviewer: str) -> None:
     if row["state"] == "land" and not partners:
         release_reviewed_entry(team, row["wo"])
     print(f"{row['wo']}: {row['reviewers'][reviewer]} by {reviewer}; {review_entry_notice(team, row['wo'])}"
-          + (f"; the set went back with findings on {', '.join(partners)}" if partners else ""))
+          + (f"; the set went back with findings on {', '.join(partners)}" if partners else "")
+          + (f"; security findings {', '.join(raised)} raised to the orchestrator, holding nothing" if raised else ""))
 
 
 def partner_review_back(team: Team, wo: str, findings: list[dict], reviewer: str, via: str) -> None:
@@ -2947,7 +2965,9 @@ def reviewer_finding(finding: dict, wo: str, reviewers: Iterable[str]) -> bool:
 def accept_stage3(team: Team, row: dict) -> None:
     row["state"] = "land"
     for finding in list(all_findings(team)):
-        if finding["state"] == "open" and "test" not in finding and reviewer_finding(finding, row["wo"], row["seen"]):
+        # A security finding stays open for its fix-forward work order (rule 12).
+        if (finding["state"] == "open" and "test" not in finding and finding.get("kind") != "security"
+                and reviewer_finding(finding, row["wo"], row["seen"])):
             update_finding(team, finding["id"], state="closed", reason="fixed before landing", closed=now())
 
 
@@ -3134,6 +3154,11 @@ def agree_finding(team: Team, feature: str, fid: str, me: str) -> None:
 
 
 def notify_finding(team: Team, a, fid: str, me: str) -> None:
+    if a.kind == "security":
+        security_fix_forward(team, {"id": fid, "zone": a.zone, "where": a.where, "severity": a.severity,
+                                    "what": a.what, "by": me},
+                             f"work orders {', '.join(a.wo)}", f"codeteam-land {team.manifest} land <wo> --fixes {fid}")
+        return
     guard = team.c("kong", team.m.get("guard", "Kong"))
     to = team.c("orchestrator", "orc")
     route = f"Route to Coord-{a.zone} as a work order"
@@ -3148,7 +3173,8 @@ def notify_finding(team: Team, a, fid: str, me: str) -> None:
 
 
 def cmd_finding(team, a):
-    """Store Stage 3 findings silently until verdict; route backlog and feature findings immediately. Under [land] v55
+    """Store Stage 3 findings silently until verdict; route backlog and feature findings immediately (notify_finding;
+    a security finding as a fix-forward that holds nothing, rule 12). Under [land] v55
     a finding names a published change instead (change_finding)."""
     if team.v55:
         return change_finding(team, a)
@@ -6708,7 +6734,9 @@ def main(argv):
     p = sp.add_parser("approve"); p.add_argument("change"); p.add_argument("commit", nargs="?")
     p = sp.add_parser("send-back"); p.add_argument("change"); p.add_argument("commit")
     p.add_argument("--finding", action="append", nargs=3, required=True, metavar=("WHERE", "SEVERITY", "WHAT"),
-                   help="one finding: WHERE as <path>:<line>[-<line>], SEVERITY 1, 2 or 3, WHAT the problem")
+                   help="one finding: WHERE as <path>:<line>[-<line>], SEVERITY 1, 2 or 3, WHAT the problem. Not "
+                        "for a security finding: under rule 12 it is filed after publish with "
+                        "`finding <change> --kind security` and holds nothing")
     p = sp.add_parser("would-merge"); p.add_argument("change")
     p = sp.add_parser("land-change"); p.add_argument("change")
     p = sp.add_parser("land-verdict"); p.add_argument("change"); p.add_argument("verdict", choices=("pass", "fail"))

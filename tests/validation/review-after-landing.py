@@ -174,7 +174,10 @@ r = land("finding", "feat-x", "--wo", "f1", "--zone", "A", "--where", "A/f1.py:1
          "--kind", "security", "--what", "another issue", session="Perkins")
 pid = r.stdout.strip()
 n = notes()
-t("Perkins finding goes to the orchestrator", pid == "feat-x#2" and n.count(f"REQUEST orc FIX-FORWARD {pid}") == 1, n[-500:])
+# Rule 12: a security finding holds nothing; it goes to its zone as a fix-forward, and the orchestrator is told.
+t("Perkins security finding is a fix-forward to Coord-A, with a NOTE to the orchestrator",
+  pid == "feat-x#2" and n.count(f"REQUEST Coord-A FIX-FORWARD {pid}") == 1 and n.count(f"NOTE orc SECURITY {pid}") == 1,
+  n[-500:])
 
 print("== a fix-forward closes its finding when it lands")
 wo("fix1", "A/f1.py", "fixed\n", tag=("--fixes", fid))

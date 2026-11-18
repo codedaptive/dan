@@ -2,6 +2,7 @@
 import importlib.machinery
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -13,7 +14,7 @@ import pytest
 loader = importlib.machinery.SourceFileLoader("cl_publish_review", str(Path(__file__).resolve().parents[2] / "bin/codeteam-land"))
 spec = importlib.util.spec_from_loader(loader.name, loader)
 cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
+with patch.dict(os.environ, SSH_AUTH_SOCK="/tmp/test-agent.sock"), patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
     loader.exec_module(cl)
 
 
@@ -28,37 +29,51 @@ def unit(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "recorded_positions", Mock(return_value={"refs/heads/main": "base"}))
     monkeypatch.setattr(cl, "record_positions", Mock())
     monkeypatch.setattr(cl, "now", lambda: "now")
-    monkeypatch.setattr(cl, "touches_zone", lambda zones, changed, zone: True)
+    monkeypatch.setattr(cl, "reach", Mock(return_value=["app", "orc"]))
     monkeypatch.setattr(cl, "zone_coordinator", lambda team, zone: "Orchestrator" if zone == "orc" else "Coord-" + zone)
     monkeypatch.setattr(cl, "v55_zones", lambda team: ["app", "orc"])
     monkeypatch.setattr(cl, "move_zones_onto", Mock())
     monkeypatch.setattr(cl, "close_fixes", Mock(return_value=[]), raising=False)
     monkeypatch.setattr(cl, "ask_review", Mock(), raising=False)
     monkeypatch.setattr(subprocess, "run", Mock(side_effect=AssertionError("unexpected subprocess")))
-    team = SimpleNamespace(dir=tmp_path, root=tmp_path, m={"base": "main"}, integration="integration", zones={"app": [], "orc": []}, notify=Mock())
-    rec = {"change_id": "change", "zone": "app", "changed": ["file"]}
+    team = SimpleNamespace(dir=tmp_path, root=tmp_path, m={"base": "main"}, integration="integration", zones={"app": [], "orc": ["."]}, notify=Mock(), c=lambda key, default: default)
+    rec = {"change_id": "change", "zone": "app", "base": "base0", "changed": ["file"]}
     (tmp_path / cl.LANDING_FILE).write_text("{}")
     return SimpleNamespace(team=team, rec=rec)
 
 
-def test_changed_test_notifies_only_owning_zone(unit, monkeypatch):
-    unit.team.zones = {"app": ["app"], "orc": ["."]}
-    unit.team.c = Mock(return_value=[])
-    unit.rec["changed"] = ["app/tests/test_a.py"]
-    monkeypatch.setattr(cl, "is_test_file", Mock(return_value=True))
-    monkeypatch.setattr(cl, "owning_zone", Mock(return_value="app"))
+def test_publish_queries_reach_once_with_recorded_base(unit):
     cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+    cl.reach.assert_called_once_with(unit.team, unit.team.dir, unit.rec["changed"], base="base0")
+
+
+def test_publish_notifies_reached_zones_in_order_except_publisher(unit):
+    unit.team.zones = {"app": [], "orc": [], "web": [], "unused": []}
+    cl.reach.return_value = ["web", "app", "orc"]
+    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+    assert unit.team.notify.call_args_list == [
+        call("Coord-web", "NOTE", "change from zone/app is on main at target: it changes your code or code you call: file"),
+        call("Orchestrator", "NOTE", "change from zone/app is on main at target: it changes your code or code you call: file"),
+    ]
+
+
+def test_publish_notifies_path_dependent_report(unit):
+    unit.team.zones = {"rules": ["crates/rules"], "procio": ["crates/procio"], "report": ["crates/report"]}
+    unit.rec.update(zone="rules", changed=["crates/rules/src/outcome.rs"])
+    cl.reach.return_value = ["report", "rules"]
+    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+    unit.team.notify.assert_called_once_with(
+        "Coord-report", "NOTE", "change from zone/rules is on main at target: it changes your code or code you call: crates/rules/src/outcome.rs")
+
+
+def test_reach_error_reports_and_publish_continues(unit, capsys):
+    cl.reach.side_effect = OSError("zone-tool gone")
+    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+    assert capsys.readouterr().err.splitlines() == ["publish NOTEs not sent: zone-tool gone"]
     unit.team.notify.assert_not_called()
-
-
-def test_non_test_file_still_notifies_whole_repo_zone(unit, monkeypatch):
-    unit.team.zones = {"app": ["app"], "orc": ["."]}
-    unit.team.c = Mock(return_value=[])
-    unit.rec["changed"] = ["app/a.py"]
-    monkeypatch.setattr(cl, "is_test_file", Mock(return_value=False))
-    monkeypatch.setattr(cl, "owning_zone", Mock(return_value="app"))
-    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
-    unit.team.notify.assert_called_once_with("Orchestrator", "NOTE", "change from zone/app is on main at target: it changes your code or code you call: app/a.py")
+    cl.ask_review.assert_called_once()
+    cl.move_zones_onto.assert_called_once()
+    assert json.loads((unit.team.dir / cl.PUBLISHED_FILE).read_text())["change_id"] == "change"
 
 
 def test_orc_note_goes_to_orchestrator(unit):
@@ -80,6 +95,17 @@ def test_close_and_review_follow_published_row_and_precede_moves(unit):
     cl.move_zones_onto.side_effect = lambda *args: events.append("moves")
     cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
     assert events == ["close", "review", "moves"]
+
+
+def test_notes_follow_close_and_precede_review_and_moves(unit):
+    unit.team.zones = {"app": [], "orc": []}
+    events = []
+    cl.close_fixes.side_effect = lambda *args: events.append("close") or []
+    unit.team.notify.side_effect = lambda *args: events.append("note")
+    cl.ask_review.side_effect = lambda *args: events.append("review")
+    cl.move_zones_onto.side_effect = lambda *args: events.append("moves")
+    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+    assert events == ["close", "note", "review", "moves"]
 
 
 def test_close_oserror_does_not_block_publish_or_moves(unit, capsys):
