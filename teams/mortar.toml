@@ -41,6 +41,7 @@ ZONE_CHECK_CMD = "f() { make --no-print-directory check || return; for d; do cas
 [[lanes]]
 name = "gitio"
 path = "crates/gitio"
+owns = ["crates/testkit"]   # R-41: every code package sits in a lane (creator #5142, Bob's go on #4888)
 job = "gitio: the one place that runs git (as a program; no git library). Depends on nothing."
 
 [[lanes]]
