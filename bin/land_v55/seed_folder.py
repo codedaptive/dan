@@ -7,7 +7,7 @@ def seed_folder(team: Team, folder: Path, wait: bool = True) -> None:
     """Start copying a CodeGraph index into folder when it has none; best effort, never raises for a seed problem.
 
     A jj folder without an index leaves G7 and every CodeGraph user there with nothing (S-59). The seed runs in a new
-    session with close_fds, so the child holds no lock file descriptor of the caller and outlives none of its locks.
+    session with close_fds, so the child holds no lock file descriptor of the caller and never keeps its locks held.
     With wait, it waits up to seed_wait_s; a seed still running then carries on in the background, not an error (as
     wo_cut_git does).
     """

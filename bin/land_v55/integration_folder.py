@@ -4,7 +4,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def integration_folder(team: Team, cfg: Path) -> Path:
-    """The team's full jj folder on the integration bookmark, made on first use; each call starts its index seed."""
+    """The team's full jj folder on the integration bookmark, made on first use; each call also starts an index seed
+    (seed_folder, when one is due), without waiting for it."""
     folder = team.root / host.INTEGRATION_FOLDER
     if not folder.exists():
         host.ensure_jj_repo(team, cfg)
