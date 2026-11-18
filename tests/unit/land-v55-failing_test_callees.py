@@ -17,7 +17,8 @@ with patch.dict("os.environ", {"SSH_AUTH_SOCK": "/tmp/test-agent.sock"}), patch.
 
 
 @pytest.fixture
-def run_callees(monkeypatch):
+def run_callees(monkeypatch, tmp_path):
+    (tmp_path / ".codegraph").mkdir()
     monkeypatch.setattr(cl, "function_ranges", Mock(return_value=[("test_it", 10, 30)]), raising=False)
     run = Mock()
     monkeypatch.setattr(cl.subprocess, "run", run)
@@ -104,6 +105,45 @@ def test_nonzero_exit_returns_none(run_callees, tmp_path):
 def test_command_failure_returns_none(run_callees, tmp_path, error):
     run_callees.side_effect = error
     assert cl.failing_test_callees(None, tmp_path, "tests/test.py", 17) is None
+
+
+def test_folder_index_takes_precedence_over_repo(run_callees, tmp_path):
+    repo = tmp_path / "repo"
+    (repo / ".codegraph").mkdir(parents=True)
+    team = SimpleNamespace(repo=repo)
+    answer(run_callees, [{"callees": [], "total": 0, "truncated": False}])
+    assert cl.failing_test_callees(team, tmp_path, "tests/test.py", 17) == []
+    assert run_callees.call_args.args[0][-2:] == ["-p", str(tmp_path)]
+    cl.function_ranges.assert_called_once_with(team, tmp_path, "tests/test.py", 17)
+
+
+def test_repo_index_is_cli_root_when_folder_has_none(run_callees, tmp_path):
+    (tmp_path / ".codegraph").rmdir()
+    repo = tmp_path / "repo"
+    (repo / ".codegraph").mkdir(parents=True)
+    team = SimpleNamespace(repo=repo)
+    answer(run_callees, [{"callees": [], "total": 0, "truncated": False}])
+    assert cl.failing_test_callees(team, tmp_path, "tests/test.py", 17) == []
+    assert run_callees.call_args.args[0][-2:] == ["-p", str(repo)]
+    cl.function_ranges.assert_called_once_with(team, tmp_path, "tests/test.py", 17)
+
+
+def test_neither_index_skips_cli_when_ranges_unavailable(run_callees, tmp_path):
+    (tmp_path / ".codegraph").rmdir()
+    team = SimpleNamespace(repo=tmp_path / "repo")
+    cl.function_ranges.return_value = None
+    assert cl.failing_test_callees(team, tmp_path, "tests/test.py", 17) is None
+    run_callees.assert_not_called()
+
+
+def test_broken_folder_index_symlink_is_cli_root(run_callees, tmp_path):
+    (tmp_path / ".codegraph").rmdir()
+    (tmp_path / ".codegraph").symlink_to(tmp_path / "missing")
+    repo = tmp_path / "repo"
+    (repo / ".codegraph").mkdir(parents=True)
+    answer(run_callees, [{"callees": [], "total": 0, "truncated": False}])
+    assert cl.failing_test_callees(SimpleNamespace(repo=repo), tmp_path, "tests/test.py", 17) == []
+    assert run_callees.call_args.args[0][-2:] == ["-p", str(tmp_path)]
 
 
 if __name__ == "__main__":

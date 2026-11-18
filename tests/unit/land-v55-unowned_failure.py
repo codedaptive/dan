@@ -34,7 +34,7 @@ def setup(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "owning_zone", Mock(return_value=None))
     monkeypatch.setattr(cl, "zone_coordinator", lambda team, zone: team.c("orchestrator", "orc") if zone == "orc" else f"Coord-{zone}")
     monkeypatch.setattr(cl, "reach", Mock(return_value=[]))
-    return SimpleNamespace(zones={}, notify=Mock(), c=lambda role, default: "orc-session"), tmp_path, rec
+    return SimpleNamespace(repo=tmp_path / "repo", zones={}, notify=Mock(), c=lambda role, default: "orc-session"), tmp_path, rec
 
 
 def test_frame_function_overlaps_member_hunk(setup):
@@ -156,6 +156,57 @@ def test_unavailable_second_point_returns_none(setup):
     cl.failing_test_callees.return_value = [("app/a.py", 3)]
     cl.function_ranges.side_effect = lambda team, folder, path, line: [("outer", 1, 10)] if line == 8 else None
     assert cl.unowned_failure.__globals__["_path_ranges"](team, folder, [("app/a.py", 8)]) is None
+
+
+def test_path_ranges_with_folder_index_and_no_team(setup):
+    _, folder, _ = setup
+    result = cl.unowned_failure.__globals__["_path_ranges"](None, folder, [("tests/test.py", 3)])
+    assert result == {"tests/test.py": [(1, 20)]}
+    cl.failing_test_callees.assert_called_once_with(None, folder, "tests/test.py", 3)
+
+
+def test_path_ranges_with_repo_index_when_folder_has_none(setup):
+    team, folder, _ = setup
+    (folder / ".codegraph").rmdir()
+    (team.repo / ".codegraph").mkdir(parents=True)
+    cl.failing_test_callees.return_value = [("lib/b.py", 2)]
+    result = cl.unowned_failure.__globals__["_path_ranges"](team, folder, [("tests/test.py", 3)])
+    assert result == {"tests/test.py": [(1, 20)], "lib/b.py": [(1, 40)]}
+    cl.failing_test_callees.assert_called_once_with(team, folder, "tests/test.py", 3)
+
+
+def test_repo_index_attributes_by_hunk_not_frame_file(setup, capsys):
+    team, folder, rec = setup
+    (folder / ".codegraph").rmdir()
+    (team.repo / ".codegraph").mkdir(parents=True)
+    cl.failing_test_callees.return_value = [("lib/b.py", 2)]
+    assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 error app/a.py:2") == ["B", "C"]
+    assert "stack frames alone" not in capsys.readouterr().out
+
+
+def test_path_ranges_without_either_index_skips_callees(setup):
+    team, folder, _ = setup
+    (folder / ".codegraph").rmdir()
+    assert cl.unowned_failure.__globals__["_path_ranges"](team, folder, [("tests/test.py", 3)]) is None
+    cl.failing_test_callees.assert_not_called()
+
+
+def test_path_ranges_without_cli_skips_callees_with_repo_index(setup, monkeypatch):
+    team, folder, _ = setup
+    (folder / ".codegraph").rmdir()
+    (team.repo / ".codegraph").mkdir(parents=True)
+    monkeypatch.setattr(cl.shutil, "which", lambda name: None)
+    assert cl.unowned_failure.__globals__["_path_ranges"](team, folder, [("tests/test.py", 3)]) is None
+    cl.failing_test_callees.assert_not_called()
+
+
+def test_broken_folder_index_symlink_reaches_range_read(setup):
+    team, folder, _ = setup
+    (folder / ".codegraph").rmdir()
+    (folder / ".codegraph").symlink_to(folder / "missing")
+    result = cl.unowned_failure.__globals__["_path_ranges"](team, folder, [("tests/test.py", 3)])
+    assert result == {"tests/test.py": [(1, 20)]}
+    cl.failing_test_callees.assert_called_once_with(team, folder, "tests/test.py", 3)
 
 
 if __name__ == "__main__":

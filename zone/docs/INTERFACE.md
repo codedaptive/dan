@@ -1025,14 +1025,16 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **A failure whose zone has no squash in the batch (V55-BATCH-1, Bob's rule)** is decided by
     `bin/land_v55/unowned_failure.py` `unowned_failure(team, folder, rec, failure)` alone. The failing test's path is
     every `<file>:<line>` in the failure text (the test's file:line first, then its stack) plus, with a CodeGraph
-    index in the folder, the innermost function enclosing each frame and each CodeGraph callee of the test's function
+    index in the folder, or in `team.repo` when the folder has no `.codegraph` (a symlink, broken or not, counts as
+    one; the repo's index is read with the same relative paths), the innermost function enclosing each frame and each CodeGraph callee of the test's function
     (`_path_ranges`). `bin/land_v55/function_ranges.py` `function_ranges(team, folder, path, line)` reads
-    `<folder>/.codegraph/codegraph.db` read-only and gives the innermost function or method whose start..end lines
+    `<root>/.codegraph/codegraph.db` read-only, where `<root>` is the folder when it has a `.codegraph` and
+    `team.repo` otherwise (a `.codegraph` in the folder that cannot answer never falls through to the repo's), and gives the innermost function or method whose start..end lines
     (inclusive) enclose the line: `[]` when none does, `None` when the index cannot answer (a symlinked
     `.codegraph`, no db, a sqlite error, or the file not indexed). `bin/land_v55/failing_test_callees.py`
-    `failing_test_callees` asks `codegraph callees` with a large `-l`, and is `None` when an answer is truncated or
+    `failing_test_callees` asks `codegraph callees -p <root>` with a large `-l`, and is `None` when an answer is truncated or
     lists fewer callees than its total. A member is on the path when one of its diff hunks
-    (`bin/land_v55/squash_hunks.py` `squash_hunks`) overlaps one of those functions. Without a CodeGraph index, or
+    (`bin/land_v55/squash_hunks.py` `squash_hunks`) overlaps one of those functions. Without a CodeGraph index in either place, or
     when a CodeGraph call cannot answer, the frames alone decide, by file, and it prints `no CodeGraph index in
     <folder>: matched on the failure's stack frames alone`. Every member on the path goes back with the failure by
     file:line. None on the path: nothing goes back for it, the coordinator of the

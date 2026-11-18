@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import sqlite3
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -107,6 +108,29 @@ def test_non_function_line_returns_empty_list(indexed_land):
 def test_unindexed_path_returns_none(indexed_land):
     cl, folder = indexed_land
     assert cl.function_ranges(None, folder, "b.py", 3) is None
+
+
+def test_repo_index_supplies_innermost_function_when_folder_has_none(indexed_land):
+    cl, repo = indexed_land
+    folder = repo / "folder"
+    folder.mkdir()
+    assert cl.function_ranges(SimpleNamespace(repo=repo), folder, "a.py", 3) == [("inner", 3, 4)]
+
+
+def test_folder_index_wins_over_different_repo_rows(indexed_land):
+    cl, folder = indexed_land
+    repo = folder / "repo"
+    index = repo / ".codegraph"
+    index.mkdir(parents=True)
+    with sqlite3.connect(index / "codegraph.db") as connection:
+        connection.execute(NODES_SCHEMA)
+        connection.execute(
+            """INSERT INTO nodes
+               (id, kind, name, qualified_name, file_path, language,
+                start_line, end_line, start_column, end_column, updated_at)
+               VALUES ('repo', 'function', 'repo_fn', 'repo_fn', 'a.py', 'python', 2, 5, 0, 0, 0)"""
+        )
+    assert cl.function_ranges(SimpleNamespace(repo=repo), folder, "a.py", 3) == [("inner", 3, 4)]
 
 
 def test_symlinked_index_returns_none(indexed_land):
