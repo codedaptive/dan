@@ -1024,7 +1024,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   integration test reaches the landing; with neither it prints `G7: no integration tests reach this landing` and
   returns `[]`. With check steps it prints one line telling Nagatha to give each `<path>:<line>` finding line of a
   failing check step to `land-verdict fail` as a `--failure`; the verdict then sends it back as any G7 failure:
-  `failing_members` by the zone owning the path, else `unowned_failure` (V55-BATCH-1). The waiting record
+  `failing_members` by the zone owning the path, else `unowned_failure` (V55-BATCH-1). The same line says that a
+  check step ending `the check could not run` names no code: it sends no squash back, so Nagatha holds the verdict
+  and tells the orchestrator (from S-54: a refusal's file:line picks the squash). The waiting record
   (`v55-landing.json`) keeps the commands as `"g7": [{"step", "command"}]`. A comment-only landing or batch has no G7
   lines and no `"g7"`, so it skips the check slot too.
 - **The G7 slow flag (S-37 (a)).** `codeteam-land <m> land-verdict`, on a pass or a fail, first runs

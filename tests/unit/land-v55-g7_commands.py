@@ -76,7 +76,8 @@ def test_check_before_tests_and_guidance(monkeypatch, tmp_path, capsys):
         f"G7: run these commands in {tmp_path}, and only these:\n"
         "  GROUP=integration CODETEAM_TEST_GROUP=integration check-command\n"
         "  GROUP=integration CODETEAM_TEST_GROUP=integration test-command\n"
-        "G7: a failing check step prints each finding as <path>:<line> ...; give each such line to land-verdict fail as a --failure\n"
+        "G7: a failing check step prints each finding as <path>:<line> ...; give each such line to land-verdict fail as a --failure; "
+        "a check step ending \"the check could not run\" names no code: hold the verdict and tell the orchestrator\n"
     )
 
 

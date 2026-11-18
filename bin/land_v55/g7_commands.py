@@ -5,9 +5,11 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 # Stage 2 runs its integration steps with both set in the environment (D360); a printed command carries them itself.
 _ENV = "GROUP=integration CODETEAM_TEST_GROUP=integration "
 # A refused check is a G7 failure (SPEC v5.5 §8 step 3, S-54): its finding's <path>:<line> picks the squash that goes
-# back, the same attribution as a failing test's.
+# back, the same attribution as a failing test's. A check that could not run names no line and says nothing about the
+# code, so it sends no squash back: the verdict waits for the orchestrator (lead's ruling from S-54).
 _CHECK_GUIDE = ("G7: a failing check step prints each finding as <path>:<line> ...; give each such line to land-verdict "
-                "fail as a --failure")
+                "fail as a --failure; a check step ending \"the check could not run\" names no code: hold the verdict "
+                "and tell the orchestrator")
 
 
 def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[dict]:
@@ -16,7 +18,8 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
     (check_slot_steps; none when [land] check is "" or the team has no slot), then the integration test steps,
     production's zone_steps with the arguments Stage 2's check_integration gives it. Each command is prefixed with
     GROUP=integration and CODETEAM_TEST_GROUP=integration; when there are check steps, one more line says how to give
-    their findings to land-verdict fail. No paths, or no steps: one line that no integration tests reach, and []."""
+    their findings to land-verdict fail, and that a check step that could not run names no code, so the verdict is
+    held and the orchestrator told. No paths, or no steps: one line that no integration tests reach, and []."""
     checks, steps = [], []
     if paths:
         zones = host.reach(team, folder, paths, base=base)

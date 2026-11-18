@@ -63,6 +63,16 @@ def test_bad_report_cannot_run(setup, capsys, code, report):
     assert "diagnostic" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("report", ["not json", "[]", '{"exit": 4}'], ids=["invalid-json", "list", "mismatch"])
+def test_exit_zero_with_bad_report_cannot_run(setup, capsys, report):
+    setup.tm.return_value = SimpleNamespace(returncode=0, stdout=report, stderr="diagnostic")
+    assert invoke(setup) == 2
+    setup.recorder.assert_not_called()
+    out = capsys.readouterr().out
+    assert "tool-check: clean" not in out
+    assert out.splitlines()[-1].startswith("tool-check: REFUSED: the check could not run: ")
+
+
 @pytest.mark.parametrize("code,error", [(4, ValueError("bad report")), (1, ValueError("bad report")), (1, OSError("disk"))], ids=["security-value", "quality-value", "quality-oserror"])
 def test_recorder_failure_cannot_run(setup, capsys, code, error):
     setup.tm.return_value = SimpleNamespace(returncode=code, stdout=json.dumps({"exit": code, "findings": []}), stderr="diagnostic")
