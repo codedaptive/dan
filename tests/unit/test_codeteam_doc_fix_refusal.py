@@ -50,6 +50,32 @@ def test_code_files_are_each_named():
     )
 
 
+def test_unit_move_is_refused_and_path_named():
+    facts = {"wo": "docfix", "branch": "feature", "on_branch": True,
+             "head": "old", "tip": "old", "changed": ["tests/unit/test_x.py"],
+             "outside": [], "code": [], "unit_moves": ["tests/unit/test_x.py"]}
+    reason = doc_fix_refusal(facts)
+    assert reason is not None
+    assert reason.startswith("docfix: moves tests into the unit group")
+    assert "tests/unit/test_x.py" in reason
+
+
+def test_outside_refusal_precedes_unit_move():
+    facts = {"wo": "docfix", "branch": "feature", "on_branch": True,
+             "head": "old", "tip": "old", "changed": ["tests/unit/test_x.py"],
+             "outside": ["outside.py"], "code": ["tests/unit/test_x.py"],
+             "unit_moves": ["tests/unit/test_x.py"]}
+    assert doc_fix_refusal(facts).startswith("docfix: changes files outside its zone")
+
+
+def test_unit_move_refusal_precedes_code():
+    facts = {"wo": "docfix", "branch": "feature", "on_branch": True,
+             "head": "old", "tip": "old", "changed": ["tests/unit/test_x.py"],
+             "outside": [], "code": ["tests/unit/test_x.py"],
+             "unit_moves": ["tests/unit/test_x.py"]}
+    assert doc_fix_refusal(facts).startswith("docfix: moves tests into the unit group")
+
+
 def test_doc_and_comment_only_delta_is_allowed():
     facts = {"wo": "docfix", "branch": "feature", "on_branch": True,
              "head": "old", "tip": "old", "changed": ["guide.md", "comment.py"],
