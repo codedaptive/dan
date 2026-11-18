@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import pytest
 
@@ -29,72 +29,69 @@ def test_only_new_violations_are_reported(monkeypatch):
     layers = Mock(side_effect=lambda team, ref, m=None: (["c", "b", "a"], [old]) if ref.endswith("^") else (["a", "b", "c"], [moved, new]))
     monkeypatch.setattr(cl, "layer_violations", layers)
     assert cl.change_layer_changes(team, "full") == (["a", "b", "c"], "commit123456", "commit123456 (new since commit1234^, change fullchange)", [new])
-    assert [call.args[1] for call in layers.call_args_list] == ["commit123456", "commit123456^"]
+    assert [c.args[1] for c in layers.call_args_list] == ["commit123456", "commit123456^"]
 
 
-def test_order_comes_from_commit_manifest_not_disk(monkeypatch):
-    team = SimpleNamespace(repo=Path("/r"), manifest=Path("/r/teams/t.toml"),
-                           m={"layers": {"order": ["disk"]}})
-    monkeypatch.setattr(cl, "published_change", Mock(return_value={"change_id": "fullchange", "commit": "commit123456"}))
-    monkeypatch.setattr(cl, "out", Mock(return_value=""))
-    texts = {
-        "commit123456:teams/t.toml": '[layers]\norder = ["libs/", "apps"]\n',
-        "commit123456^:teams/t.toml": '[layers]\norder = ["old"]\n',
-    }
-    git = Mock(side_effect=lambda repo, action, ref, check: SimpleNamespace(stdout=texts[ref], returncode=0))
-    monkeypatch.setattr(cl, "git", git)
+def test_each_side_uses_its_own_manifest_and_commit_order(monkeypatch):
+    team = SimpleNamespace()
+    monkeypatch.setattr(cl, "published_change", Mock(return_value={"change_id": "ch", "commit": "c1"}))
+    manifests = Mock(side_effect=lambda team, ref: {"at": ref})
+    layers = Mock(side_effect=[(["commit"], []), (["parent"], [])])
+    monkeypatch.setattr(cl, "manifest_at", manifests)
+    monkeypatch.setattr(cl, "layer_violations", layers)
 
-    order, commit, label, violations = cl.change_layer_changes(team, "full")
-
-    assert order == ["libs", "apps"]
-    assert order != ["disk"]
-    assert commit == "commit123456"
-    assert label == "commit123456 (new since commit1234^, change fullchange)"
-    assert violations == []
-    assert git.call_args_list == [
-        ((Path("/r"), "show", "commit123456:teams/t.toml"), {"check": False}),
-        ((Path("/r"), "show", "commit123456^:teams/t.toml"), {"check": False}),
+    assert cl.change_layer_changes(team, "full") == (
+        ["commit"], "c1", "c1 (new since c1^, change ch)", [],
+    )
+    assert manifests.call_args_list == [call(team, "c1"), call(team, "c1^")]
+    assert layers.call_args_list == [
+        call(team, "c1", {"at": "c1"}),
+        call(team, "c1^", {"at": "c1^"}),
     ]
 
 
-@pytest.fixture
-def missing_parent_manifest(monkeypatch):
-    team = SimpleNamespace(repo=Path("/r"), manifest=Path("/r/teams/t.toml"),
-                           m={"layers": {"order": ["libs", "apps"]}})
-    trees = {"c1": "libs/a/Cargo.toml", "c1^": "libs/a/Cargo.toml"}
-    texts = {
-        "c1:teams/t.toml": ('[layers]\norder = ["libs", "apps"]\n', 0),
-        "c1^:teams/t.toml": ("", 128),
-        "c1:libs/a/Cargo.toml": ('[dependencies]\nb = { path = "../../apps/b" }\n', 0),
-        "c1^:libs/a/Cargo.toml": ('[dependencies]\nb = { path = "../../apps/b" }\n', 0),
-    }
+def test_no_parent_violations_makes_all_commit_violations_new(monkeypatch):
+    team = SimpleNamespace()
+    monkeypatch.setattr(cl, "published_change", Mock(return_value={"change_id": "ch", "commit": "c1"}))
+    monkeypatch.setattr(cl, "manifest_at", Mock(return_value={}))
+    monkeypatch.setattr(cl, "layer_violations", Mock(side_effect=[
+        (["libs", "apps"], [
+            {"from": "libs/a", "to": "apps/b", "manifest": "libs/a/Cargo.toml:2"},
+            {"from": "libs/c", "to": "apps/d", "manifest": "libs/c/Cargo.toml:4"},
+        ]),
+        ([], []),
+    ]))
 
-    def fake_out(repo, action, recursive, names_only, ref):
-        assert (repo, action, recursive, names_only) == (Path("/r"), "ls-tree", "-r", "--name-only")
-        return trees[ref]
-
-    def fake_git(repo, action, ref, check):
-        assert (repo, action, check) == (Path("/r"), "show", False)
-        text, returncode = texts[ref]
-        return SimpleNamespace(stdout=text, returncode=returncode)
-
-    monkeypatch.setattr(cl, "out", fake_out)
-    monkeypatch.setattr(cl, "git", fake_git)
-    return team
-
-
-def test_missing_parent_manifest_makes_commit_violation_new(missing_parent_manifest, monkeypatch):
-    monkeypatch.setattr(cl, "published_change", Mock(return_value={"change_id": "fullchange", "commit": "c1"}))
-
-    assert cl.change_layer_changes(missing_parent_manifest, "full") == (
-        ["libs", "apps"], "c1", "c1 (new since c1^, change fullchange)",
-        [{"from": "libs/a", "from_layer": "libs", "to": "apps/b", "to_layer": "apps",
-          "manifest": "libs/a/Cargo.toml:2"}],
+    assert cl.change_layer_changes(team, "full") == (
+        ["libs", "apps"], "c1", "c1 (new since c1^, change ch)",
+        [
+            {"from": "libs/a", "to": "apps/b", "manifest": "libs/a/Cargo.toml:2"},
+            {"from": "libs/c", "to": "apps/d", "manifest": "libs/c/Cargo.toml:4"},
+        ],
     )
 
 
-def test_empty_manifest_has_no_order_or_violations(missing_parent_manifest):
-    assert cl.layer_violations(missing_parent_manifest, "c1", {}) == ([], [])
+def test_unpublished_change_dies_before_reading_manifests(monkeypatch):
+    class DieCalled(Exception):
+        pass
+
+    team = SimpleNamespace()
+    published = Mock(return_value=None)
+    die = Mock(side_effect=DieCalled)
+    manifests = Mock()
+    layers = Mock()
+    monkeypatch.setattr(cl, "published_change", published)
+    monkeypatch.setattr(cl, "die", die)
+    monkeypatch.setattr(cl, "manifest_at", manifests)
+    monkeypatch.setattr(cl, "layer_violations", layers)
+
+    with pytest.raises(DieCalled):
+        cl.change_layer_changes(team, "full")
+
+    published.assert_called_once_with(team, "full")
+    die.assert_called_once_with("full: not a published change")
+    manifests.assert_not_called()
+    layers.assert_not_called()
 
 
 if __name__ == "__main__":
