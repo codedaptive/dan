@@ -1,7 +1,7 @@
 """clean_settled_env: empties the env of every settled job file in the build queue, at the runner's start (D560).
 
-Job files written before settled jobs lost their env still hold it; the runner calls this once after it takes its
-lock, so a restart cleans the folder. Queued and running jobs keep their env: the runner still hands it to a child.
+A settled job file can still hold an env (one written by a client or runner without `settled_env`); the runner calls
+this once after it takes its lock, so a restart cleans the folder. Queued and running jobs keep their env: the runner still hands it to a child.
 """
 from __future__ import annotations
 
