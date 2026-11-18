@@ -203,6 +203,20 @@ def test_paramnames_case_id_is_removed_before_symbol_split(tmp_path, name):
     run.assert_called_once_with(["codegraph", "callees", "test_y", "-p", str(tmp_path), "-j", "-l", "10000"])
 
 
+@pytest.mark.parametrize("name", [
+    "tests/x[1].py::test_y[case]",
+    "tests/x.py::test_y[a::b]",
+    "tests/x.py::test_y[a[1]]",
+])
+def test_paramnames_cut_starts_at_the_bracket_opening_the_trailing_case_id(tmp_path, name):
+    (tmp_path / ".codegraph").mkdir()
+    (tmp_path / "callee.py").touch()
+    run = Mock(return_value=json.dumps(complete_answer(callees=[{"filePath": "callee.py"}])))
+
+    assert failing_test_callees(tmp_path, [name], run) == ([["callee.py", None]], [])
+    run.assert_called_once_with(["codegraph", "callees", "test_y", "-p", str(tmp_path), "-j", "-l", "10000"])
+
+
 def test_paramnames_cases_share_query_and_return_callee_once(tmp_path):
     (tmp_path / ".codegraph").mkdir()
     (tmp_path / "callee.py").touch()

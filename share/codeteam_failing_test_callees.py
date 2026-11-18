@@ -63,12 +63,23 @@ def _index_root(tree: Path, repo: Path | None) -> Path | None:
     return next((root for root in (tree, repo) if root is not None and (root / ".codegraph").is_dir()), None)
 
 
+def _function_name(test: str) -> str:
+    """test without "()" and without a trailing bracketed case id: a name ending in "]" is cut from the "[" that opens
+    that trailing group, the first "[" after the first "::" (a path may hold "[", a function or class name never does),
+    or the first "[" when there is no "::". The id may itself hold "::", "/", "." or "["."""
+    name = test.removesuffix("()")
+    if not name.endswith("]"):
+        return name
+    head, sep, tail = name.partition("::")
+    return head + sep + tail.split("[", 1)[0] if sep else head.split("[", 1)[0]
+
+
 def _test_paths(test: str, root: Path, run: Callable[[list[str]], str | None],
                 asked: dict[str, list[str] | None]) -> list[str] | None:
-    """The paths CodeGraph gives for test's symbol; [] with no query when the symbol is not an identifier; None when
-    the answer is not complete. A trailing bracketed case id is dropped before the split; asked holds each symbol's
-    answer, so a symbol is queried once per asked."""
-    symbol = re.split(r"::|/|\.", re.sub(r"\[.*\]\Z", "", test.removesuffix("()")))[-1]
+    """The paths CodeGraph gives for test's symbol, the last part after "::", "/" or "." of its _function_name; []
+    with no query when the symbol is not an identifier; None when the answer is not complete. asked holds each
+    symbol's answer, so a symbol is queried once per call."""
+    symbol = re.split(r"::|/|\.", _function_name(test))[-1]
     if not re.fullmatch(r"[A-Za-z_]\w*", symbol):
         return []
     if symbol not in asked:
