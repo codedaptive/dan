@@ -26,7 +26,7 @@ def _text(value: object) -> str:
 
 def _reason(what: object) -> str:
     """The first Reason: tag in what, its case kept; "(none)" when what has none or is not a str."""
-    match = host.re.search(r"Reason:\s*([A-Za-z][A-Za-z-]*)", what) if isinstance(what, str) else None
+    match = host.re.search(r"Reason:\s*([A-Za-z][A-Za-z0-9_-]*)", what) if isinstance(what, str) else None
     return match.group(1) if match else NONE
 
 

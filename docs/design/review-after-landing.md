@@ -11,6 +11,8 @@ A work order lands when the gate passes: the type check, the tests of every zone
 No work order waits for Kong's Stage 5 review (D322). Kong reviews each landed work order on its own, in landing
 order, and finishes it with `codeteam-land M reviewed <wo>`. Perkins and Nagatha review each **feature** after it lands
 (D272). Findings are fixed forward as work orders.
+As built at 929dd2c (D553-D565): Perkins gets no feature round; he reviews landed work when his orchestrator asks
+(D561).
 
 **Still reviewed before landing** (`land` prints the reason; the queue waits as it does today):
 
@@ -19,7 +21,7 @@ order, and finishes it with `codeteam-land M reviewed <wo>`. Perkins and Nagatha
 | Public interface: a changed declaration other zones call, or public API removed or changed | Kong |
 | Contract file (`[land.contracts]`) | Kong |
 | Data format or migration path | Kong |
-| Security path | Kong **and** Perkins (where the team has Perkins) |
+| Security path | Kong **and** Perkins (where the team has Perkins) (as built at 929dd2c (D553-D565): Kong alone, at Stage 3; Perkins reviews nothing before landing) |
 | The interface or API check could not run (no CodeGraph index, a timeout, no answer) | Kong |
 
 A work order that changes only documents (`.md`) never waits. Path matches are case-insensitive globs on changed
@@ -59,9 +61,12 @@ Perkins and Nagatha receive one `REQUEST` per owner per landing batch, from `cod
 passed integration check); ...; findings file <path>`, then the commands below. Diff of one work
 order: `git -C <repo> log --no-merges -p <base>..refs/landed/<wo>`. Nagatha's also names the layer check and the
 validation results by commit (`land/validation-results.jsonl`).
+As built at 929dd2c (D553-D565): Perkins receives no such REQUEST; he reads the landed diff when his orchestrator
+asks and files findings with `finding` (D561).
 
 Feature owners: Perkins and Nagatha where the team has them as assistants. Today: moot has both; forge and
 fulcrum have Nagatha; aimodel, bench, codegraph, codeteam and tessera have neither.
+As built at 929dd2c (D553-D565): Perkins is not a feature owner; `owners()` leaves him out (D561).
 
 ## 4. Findings
 
@@ -160,6 +165,7 @@ sent_back, findings, reverted, first_time`. `landed.log` rows now also carry `fe
 `enabled` (true), `first_time_days` (7), `feature_wait_hours` (4), `security` and `formats` (globs added to the
 defaults), `owners` (feature reviewers, default Perkins and Nagatha; the guard is excluded), `perkins` (the name,
 default Perkins).
+As built at 929dd2c (D553-D565): `owners()` leaves Perkins out, so he gets no feature round (D561).
 
 ## 10. Known gaps
 

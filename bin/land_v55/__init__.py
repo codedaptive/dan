@@ -27,7 +27,8 @@ The findings command, which is not a seat command, also lists the findings sent 
 (sent_back_open, over the rounds sent_back_records reads from each record sent_back_record parses).
 
 Landing. land-change lands an approved squash on integration in the team's integration folder (SPEC v5.5 §8.1, G6) and
-lists what it changed for Nagatha's checks, with the G7 integration commands (g7_commands, R-39); when integration's
+lists what it changed for Nagatha's checks, with the G7 commands (g7_commands, R-39): the check slot's steps for the
+zones it reaches first (check_slot_steps, which compile_steps shares; S-54), then the integration tests; when integration's
 recorded position is behind base's (a refused publish, then origin moved again), land-change first puts integration on
 base. A comment-only squash (comment_only_squash, §8 step 5) is published by land-change at once, without G7; every
 other landing waits in LANDING_FILE for land-verdict, which takes her verdict (§8.3, G7) after flagging a G7 run over
@@ -62,7 +63,11 @@ prefix (published_change): change_finding files a finding on it and sends the fi
 zone's next squash (a security finding through security_fix_forward, which also tells the orchestrator when it is not
 the coordinator: rule 12), change_reviewed records a review in REVIEWED_FILE, and change_layer_changes lists the layer
 violations the change added, with the [layers] order from the team manifest at each commit (manifest_at; the disk
-copy for both when the manifest is outside the repo; a commit without the manifest, in the repo, has no order). The
+copy for both when the manifest is outside the repo; a commit without the manifest, in the repo, has no order).
+record_tool_findings records the check slot's tm findings (by Temperare) in the findings files, a security one open
+and raised through security_fix_forward, any other kind refused, so findings-count counts them with the reviewers'. The
+tool-check command (cmd_tool_check), the command a team's ZONE_CHECK_CMD can call for the check slot, runs tm at the
+git top (tm_check_run) and hands a report of exit 1 or 4 to record_tool_findings under tool_check_key's key. The
 findings command's listing helpers (findings_key, filtered_findings, print_findings, finding_line) serve v5.4 and v5.5
 alike: bind runs for every team, and findings_key resolves a published change only under [land] v55. findings-count
 (cmd_findings_count, finding_counts) counts every finding and sent-back round by kind, Reason: and raiser, under
@@ -91,7 +96,7 @@ FILES = (
     # landing
     "integration_folder", "zone_squash", "try_exclusive", "comment_only_squash", "cmd_land_change",
     "land_under_zit_lock", "integration_onto_base", "check_landing_approval", "refuse_conflicted_landing", "landing_list", "landing_blast",
-    "g7_commands", "g7_slow_tests",
+    "check_slot_steps", "g7_commands", "g7_slow_tests",
     "landing_members", "batch_queue", "land_batch", "wait_for_verdict",
     "cmd_land_verdict",
     "reset_batch", "fail_batch", "failing_members", "unowned_failure", "function_ranges", "failing_test_callees",
@@ -100,7 +105,9 @@ FILES = (
     "v55_zones", "zone_coordinator", "v54_orc_refusal",
     # review after publish (§9 step 6)
     "published_change", "record_fixes", "close_fixes", "drop_fixes", "ask_review", "change_finding", "change_reviewed",
-    "change_layer_changes", "manifest_at", "security_fix_forward",
+    "change_layer_changes", "manifest_at", "security_fix_forward", "record_tool_findings",
+    # the check slot's tool check (S-54, S-55)
+    "cmd_tool_check", "tm_check_run", "tool_check_key",
     # findings listing (v5.4 and v5.5)
     "findings_key", "filtered_findings", "print_findings", "finding_line", "finding_counts", "cmd_findings_count",
     # guarded positions (S-1)
@@ -110,6 +117,8 @@ FILES = (
     "published_rows", "published_zone", "open_validation_tests", "failing_names", "bisect_step", "bisect_published",
     "bisect_blame", "bisect_answer",
     "index_root",
+    # folder index seed (S-59)
+    "seed_folder",
 )
 # The file of names, not functions: the [land] v55 files in the team's land/ folder and the integration folder.
 CONSTANTS = "land_files"
