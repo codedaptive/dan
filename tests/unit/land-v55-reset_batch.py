@@ -24,8 +24,9 @@ def test_peels_to_previous_positions_before_resetting_to_base(monkeypatch):
     reset = Mock(side_effect=lambda *a, **kw: events.append("base") or "BASE")
     monkeypatch.setattr(cl, "codeteam_jj", jj)
     monkeypatch.setattr(cl, "reset_landing", reset)
-    assert cl.reset_batch(team, rec, folder, cfg) == "BASE"
+    assert cl.reset_batch(team, rec, folder, cfg, "ORIGIN", "custom-step") == "BASE"
     assert events == [((folder, "integration", "P2"), {"config": cfg}), ((folder, "integration", "P1"), {"config": cfg}), "base"]
+    reset.assert_called_once_with(team, rec, folder, cfg, "ORIGIN", "custom-step")
 
 
 def test_single_record_uses_existing_reset(monkeypatch):
@@ -34,7 +35,7 @@ def test_single_record_uses_existing_reset(monkeypatch):
     monkeypatch.setattr(cl, "reset_landing", reset)
     monkeypatch.setattr(cl, "codeteam_jj", SimpleNamespace(reset_integration=Mock()))
     assert cl.reset_batch(team, rec, folder, cfg) == "BASE"
-    reset.assert_called_once()
+    reset.assert_called_once_with(team, rec, folder, cfg, None, "land-verdict")
     cl.codeteam_jj.reset_integration.assert_not_called()
 
 

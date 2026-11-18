@@ -38,7 +38,12 @@ def test_excludes_paths_changed_only_by_comment_member(setup, capsys):
     cl.g7_commands.assert_called_once_with(team, Path("/integration"), "BASE", ["shared.py", "b.py"])
     assert rec["batch"][0]["no_build"] == "comment-only: no build, no tests"
     assert rec["g7"] == [{"step": "integration"}]
-    cl.save_record.assert_called_once()
+    cl.save_record.assert_called_once_with(team.dir / cl.LANDING_FILE, {
+        "base": "BASE", "changed": ["a.py", "shared.py", "b.py"],
+        "batch": [{"change_id": "A", "commit": "CA", "changed": ["a.py", "shared.py"],
+                   "no_build": "comment-only: no build, no tests"},
+                  {"change_id": "B", "commit": "CB", "changed": ["b.py", "shared.py"]}],
+        "g7": [{"step": "integration"}]})
     cl.publish_batch.assert_not_called()
     assert "batch: 2 squashes wait for one verdict: A B" in capsys.readouterr().out
 
@@ -51,7 +56,13 @@ def test_all_comment_members_publish_batch_without_g7(setup):
     assert rec["no_build"] == "comment-only: no build, no tests"
     assert all(m["no_build"] == "comment-only: no build, no tests" for m in rec["batch"])
     cl.g7_commands.assert_not_called()
-    cl.save_record.assert_called_once()
+    cl.save_record.assert_called_once_with(team.dir / cl.LANDING_FILE, {
+        "base": "BASE", "changed": ["a.py", "shared.py", "b.py"],
+        "batch": [{"change_id": "A", "commit": "CA", "changed": ["a.py", "shared.py"],
+                   "no_build": "comment-only: no build, no tests"},
+                  {"change_id": "B", "commit": "CB", "changed": ["b.py", "shared.py"],
+                   "no_build": "comment-only: no build, no tests"}],
+        "no_build": "comment-only: no build, no tests"})
     cl.publish_batch.assert_called_once_with(team, rec, Path("/integration"), Path("/cfg"), "land-change")
 
 
