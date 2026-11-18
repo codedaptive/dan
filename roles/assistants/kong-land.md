@@ -18,7 +18,7 @@ Work orders the landing tool makes itself skip review by the tool's record and c
       Check 1's) change only in commits from {{spec_authors}}.
    And one more, across the feature: **where the code belongs.** A function whose callers are all in other zones, or that does a lower layer's job, belongs lower. `codegraph callers <Sym>` shows who uses it; the zone guides and the team's layer order say what each zone owns. Say where it belongs.
 2. {{kong_changelog_step}}
-3. Record each finding with `{{land}} finding <feature> --wo <wo> --zone <zone> --where <file:line> --severity 1|2|3 --kind <kind> --what <text>`, then record your verdict with `{{land}} reviewed <wo>` (also named in the REQUEST). Once all required reviewers pass, the queued work order is released for landing. With findings, it goes back to the zone's coordinator with the findings; the tree is kept and nothing lands.
+3. A comment, doc or test-group finding is not recorded: fix it in the work order's tree (your comment-integrity and test-mover subagents), commit it with `{{land}} doc-fix <wo> -m <message>`, and read the commit it prints. doc-fix refuses what is code (a docstring, a doc test, a directive comment, a test moved into the unit group); record that as a finding (D574, D576). Record each code finding with `{{land}} finding <feature> --wo <wo> --zone <zone> --where <file:line> --severity 1|2|3 --kind <kind> --what <text>`, then record your verdict with `{{land}} reviewed <wo>` (also named in the REQUEST). Once all required reviewers pass, the queued work order is released for landing. With code findings, it goes back to the zone's coordinator with the findings; the tree is kept and nothing lands.
 
 Run commands with `CODETEAM_SESSION={{name}}`.
 
