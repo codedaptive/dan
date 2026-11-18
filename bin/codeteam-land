@@ -2009,10 +2009,10 @@ def _exit_on_term(signum, frame):
 
 def stamp_members(team: Team, a, members: list[tuple[dict, str | None]], names: list[str], zones: list[str],
                   reached: list[str], flag: dict | None, tests_s: float) -> str | bool:
-    """Each member's Stage 2 outcome on its record (its reach, the set, R-26's slow-tests flag and the no-build label,
-    each dropped when this attempt has none, and this run's R-26 measure of its test steps as "stage2_tests_s", D566),
-    then its queue notices. Returns the set's label: only when the whole set
-    skipped its build, since a member built with the others says nothing (D412)."""
+    """Each member's Stage 2 outcome on its record (its reach, the set, this run's R-26 measure of its test steps as
+    "stage2_tests_s" (D566), and R-26's slow-tests flag and the no-build label, each dropped when this attempt has
+    none), then its queue notices. Returns the set's label: only when the whole set skipped its build, since a member
+    built with the others says nothing (D412)."""
     label = all(kind for _, kind in members) and no_build_label(
         "comment-only" if any(kind == "comment-only" for _, kind in members) else "docs-only")
     for rec, kind in members:
@@ -4558,7 +4558,8 @@ def recheck_one(team: Team, rows: list[dict]) -> dict:
     stay pending on findings errors, so Stage 6 cannot bypass the move's outcome; ordinary rechecks complete on those.
     Test steps whose run intervals' union (waits excluded) is over the limit are flagged on the result, pass or fail;
     the flag opens a follow-up only when a work order the recheck covers had Stage 2 tests over the limit, else the
-    orchestrator's NOTE says it was load (recheck_slow_report); the recheck goes on (R-26, D564, D566). Every row completes with the result's time.
+    orchestrator's NOTE says it was load (recheck_slow_report); the recheck goes on (R-26, D564, D566). Every row
+    completes with the result's time.
     """
     row = rows[0] if rows[0].get("move") else batch_row(rows)
     result = recheck_at(itest_lock(team.dir), lambda: itest_checkout(team, row["M"]),

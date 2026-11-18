@@ -35,9 +35,10 @@ def _load(team, land, flag: dict, row: dict, recs: dict) -> None:
 
 
 def recheck_slow_report(team, land, flag: dict | None, row: dict) -> None:
-    """Nothing when flag is None. Else a follow-up (land.report_slow_tests) when a work order row covers (row["batch"]
-    or [row["wo"]]) had Stage 2 tests over land.SLOW_TESTS_LIMIT_S, sourced from the newest such one with their
-    changed files unioned in order; otherwise the load NOTE to the orchestrator. `land`: codeteam-land's names."""
+    """Nothing when flag is None. Else a follow-up (land.report_slow_tests) when a work order the row covers
+    (row["batch"] or [row["wo"]]) had Stage 2 tests over land.SLOW_TESTS_LIMIT_S, sourced from the newest such one
+    with their changed files unioned in order; otherwise the load NOTE to the orchestrator. `land`: codeteam-land's
+    names."""
     if flag is None:
         return
     recs = {wo: land.landed_rec(team, wo) or {} for wo in row.get("batch") or [row["wo"]]}

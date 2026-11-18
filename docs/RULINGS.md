@@ -537,7 +537,8 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
   2. Flag: when a landing's tests run over 15 minutes in total, the landing record and its line on General say so,
      with the steps' run times.
   3. Follow-up: the flag opens one work order for the lane that owns the slowest tests: find why they take that long
-     and write it up in a report. The team's designer reviews it and takes it to Bob if it needs a rule change. One
+     and write it up in a report (at a Stage 5 recheck, only when a work order it covers was over 15 minutes at its own
+     Stage 2 too, D566). The team's designer reviews it and takes it to Bob if it needs a rule change. One
      open follow-up per lane at a time.
   4. It is a flag, not a hold: the landing goes on as now.
 - **Follow-up owner (Bob's Q-slow-owner (b), via the creator, #4612, 2026-11-17; D548):** when the slowest tests'
