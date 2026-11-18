@@ -37,7 +37,7 @@ def kept_log(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "all_findings", lambda team: [])
     monkeypatch.setattr(cl, "ssh", lambda *args, **kwargs: pytest.fail("local run must not use ssh"))
     return SimpleNamespace(c=lambda k, d: d, notify=lambda *a: None, manifest="m.toml", landing="landing",
-                           zones={"__tests__/mcp-daemon.test.ts": ["__tests__/mcp-daemon.test.ts"]})
+                           zones={"__tests__/mcp-daemon.test.ts": ["__tests__/mcp-daemon.test.ts"]}, v55=False)
 
 
 def test_failed_local_log_names_files_and_their_tests(kept_log):
