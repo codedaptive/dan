@@ -1,5 +1,6 @@
 import importlib.machinery
 import importlib.util
+import os
 from pathlib import Path
 import subprocess
 from types import SimpleNamespace
@@ -7,7 +8,13 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-loader = importlib.machinery.SourceFileLoader("cl_tm_check", str(Path(__file__).resolve().parents[2] / "bin/codeteam-land"))
+ROOT = Path(__file__).resolve().parents[3]
+pytestmark = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+    reason="zone integration group only",
+)
+
+loader = importlib.machinery.SourceFileLoader("cl_tm_check", str(ROOT / "bin/codeteam-land"))
 cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
 with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
     loader.exec_module(cl)
@@ -50,6 +57,3 @@ def test_execution_errors_become_runtime_errors(monkeypatch, tmp_path, error):
     with pytest.raises(RuntimeError):
         cl.tm_check_run(tmp_path, [])
 
-
-if __name__ == "__main__":
-    raise SystemExit(pytest.main([__file__, "-q"]))
