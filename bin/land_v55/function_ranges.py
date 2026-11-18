@@ -4,15 +4,17 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def function_ranges(team: Team, folder: Path, path: str, line: int) -> list[tuple[str, int, int]] | None:
-    """The innermost function or method of `path` enclosing `line` in folder's CodeGraph index, as
-    [(name, first line, last line)]: of the enclosing ones, the latest start, and on a tie the earliest end. [] when
-    none encloses it. The index is read directly: the file's symbol listing (`node --symbols-only`) and `callees -j`
-    give start lines only, and `query -j`, which has end lines, is a fuzzy name search, one call per function.
-    None when the index cannot answer: .codegraph is a symlink, the database is not a file, the read fails, or the
-    index has no node for `path`."""
-    index = folder / ".codegraph"
+    """The innermost function or method of `path` enclosing `line` in the CodeGraph index under the root index_root
+    picks, as [(name, first line, last line)]: of the enclosing ones, the latest start, and on a tie the earliest end.
+    [] when none encloses it. The index is read directly: the file's symbol listing (`node --symbols-only`) and
+    `callees -j` give start lines only, and `query -j`, which has end lines, is a fuzzy name search, one call per
+    function.
+    None when the chosen index cannot answer: its .codegraph is a symlink, its database is not a file or cannot be
+    checked (host.os.path answers False on an error such as a permission denial), the read fails, or the index has
+    no node for `path`."""
+    index = host.index_root(team, folder) / ".codegraph"
     db = index / "codegraph.db"
-    if index.is_symlink() or not db.is_file():
+    if host.os.path.islink(index) or not host.os.path.isfile(db):
         return None
     try:
         connection = host.sqlite3.connect(f"file:{db}?mode=ro", uri=True)

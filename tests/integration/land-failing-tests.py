@@ -1,54 +1,42 @@
 #!/opt/homebrew/bin/python3 -u
-"""Stage 6 joins codeteam-land's log reader to real /bin/sh, grep and tail.
-ssh and findings are faked; independent copied logs stay local and nothing reaches a machine."""
+"""Stage 6 reads a remote failure's kept log on the validation machine: integration tests (ZIT, rule 11) that run the
+remote grep and tail as written, in a real /bin/sh, on a temporary HOME holding the log. ssh's transport and
+all_findings are faked; nothing reaches a machine. The unit tests are in tests/unit/land-failing-tests.py."""
 import importlib.machinery
 import importlib.util
 import os
-import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[2]
+loader = importlib.machinery.SourceFileLoader("cl_failing", str(ROOT / "bin" / "codeteam-land"))
+spec = importlib.util.spec_from_loader(loader.name, loader)
+cl = importlib.util.module_from_spec(spec)
+with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
+    loader.exec_module(cl)
+
 LOG = ("   Compiling ariamcpkit\n"
        "test dreaming::dreaming_pump_emits_think_events ... FAILED\n"
        + "test dreaming::passes ... ok\n" * 500 +
        "test intake::encode_intake_parity ... FAILED\n"
        "FAILED ZONES: AriaMcpKit GeniusLocusKit\n")
 TEAM = SimpleNamespace()
-SEED = tempfile.TemporaryDirectory(prefix="land-failing-seed-", dir=ROOT)
-SEED_ROOT = Path(SEED.name) / "seed"
-(SEED_ROOT / "home" / "land-check-logs").mkdir(parents=True)
-(SEED_ROOT / "home" / "land-check-logs" / ("c" * 40 + ".log")).write_text(LOG)
-
-
-def environment(home: Path) -> dict[str, str]:
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "HERDR_", "GIT_")) and key != "SSH_AUTH_SOCK"}
-    env.update(HOME=str(home), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
-    return env
-
-
-loader = importlib.machinery.SourceFileLoader("cl_failing_integration", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.dict(os.environ, environment(SEED_ROOT / "home"), clear=True):
-    loader.exec_module(cl)
 
 
 def shell_ssh(log, calls):
-    """Run the reader's actual shell command against a private copy of the module log seed."""
+    """A fake ssh that runs the command it is given in a local shell, with HOME at a folder holding the log, so the
+    remote grep and tail are exercised as written (Kong, codeteam-jj, on a58d280)."""
     def fake_ssh(a, cmd, timeout=None, input=None):
         calls.append(cmd)
-        with tempfile.TemporaryDirectory(prefix="case-", dir=SEED.name) as folder:
-            root = Path(folder) / "fixture"
-            shutil.copytree(SEED_ROOT, root)
-            home = root / "home"
-            (home / "land-check-logs" / ("c" * 40 + ".log")).write_text(log)
+        with tempfile.TemporaryDirectory() as home:
+            logs = Path(home) / "land-check-logs"
+            logs.mkdir()
+            (logs / ("c" * 40 + ".log")).write_text(log)
             r = subprocess.run(["/bin/sh", "-c", cmd], capture_output=True, text=True, timeout=timeout,
-                               env=environment(home))
+                               env=dict(os.environ, HOME=home))
         return SimpleNamespace(returncode=r.returncode, stdout=r.stdout, stderr=r.stderr)
     return fake_ssh
 
