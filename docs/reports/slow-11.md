@@ -6,11 +6,12 @@ and no code was changed. Every count below was taken from the records, not from 
 **In one line:** Stage 5 ran exactly the two test steps Stage 2 ran: cli's lane test, and the whole of
 tests/integration. The whole folder ran because the change's test file, tests/runtime/test_preflight_lookup.py, is
 named by no tracked file, so `reaching_tests` returns None, which means "run the whole folder" (the same rule as
-slow#10 section D). No orc test ran: "zone orc's" is the slow-flag's label for tests/integration, a folder that no
-lane owns. The same two test steps ran at both stages, but the root test inventory changed: tests/integration gained
-test_cli_and_land_link_team_skills_match_expected.py between them (root scripts 58 → 59, pytest 86 → 88 tests). The run
-time grew from 707 s at Stage 2 to 980 s at Stage 5. 172 s of that was the cli step, whose tests did not change, and
-101 s was tests/integration, which had the added file. The records do not say why either step grew.
+docs/reports/slow-10.md, "3. Top costs", item D). No orc test ran: "zone orc's" is the slow-flag's label for
+tests/integration, a folder that no lane owns. The same two test steps ran at both stages, but the root test
+inventory changed: tests/integration gained test_cli_and_land_link_team_skills_match_expected.py between them (root
+scripts 58 → 59, pytest 86 → 88 tests). The run time grew from 707 s at Stage 2 to 980 s at Stage 5. 172 s of
+that was the cli step, whose tests did not change, and 101 s was tests/integration, which had the added file. The
+records do not say why either step grew.
 
 ## Which code ran
 - **The landing tool** was production codeteam **b36519e**. The recheck runner restarted onto b36519e at 14:17:03, and
@@ -123,9 +124,14 @@ Job files, run/queue/20261117-145237-ddaef1 for Stage 2 and 20261117-150304-fafc
 | tests/integration, whole step | 418.6 s | 519.9 s |
 
 - **The cli step's test set did not grow; tests/integration's grew by one file.**
-  - Across the two trees, the cli step's inputs differ only in string constants: bin/codeteam's
-    LAND_ORC_BULLETS/landing_promotion text (aba3d195) and its text test, tests/runtime/test_v55_orc_landing_text.py
-    (`diff -rq` of the extracts).
+  - Across the two trees, the cli step's inputs differ only in text, all from 79863991 (aba3d195):
+    - bin/codeteam's LAND_ORC_BULLETS/landing_promotion text and its text test,
+      tests/runtime/test_v55_orc_landing_text.py;
+    - ten role templates, which tests/run.sh reads when it checks the rendered team roles:
+      roles/assistants/kong.md, kong-land.md, kong-v55.md, nagatha.md, nagatha-land.md, nagatha-v55.md, perkins.md,
+      perkins-land.md, roles/zone-land.md and roles/zone-v55.md (`git show --stat 79863991`).
+
+    None of these adds or removes a test.
   - tests/run.sh and tests/runtime/integration are identical.
   - tests/integration gained one file, test_cli_and_land_link_team_skills_match_expected.py (the +2 tests). Its own
     narrowed job at 3810ffd5 ran in 3 s with quiet_seed.py.
@@ -149,9 +155,10 @@ Job files, run/queue/20261117-145237-ddaef1 for Stage 2 and 20261117-150304-fafc
     Stage 5 520 s is second only to 524 s at 1b3a0886 (11-16) since noon on 11-16.
 
 ### 4. The same cause as slow#10, or a new one?
-- **The same rule, a narrower trigger.** slow#10 section D found reaching_tests.py:86-87 returning None for unnamed
-  changed files. Its list included tests/runtime/test_check_names.py and test_picks_a_case.py. Here a single file
-  does it: tests/runtime/test_preflight_lookup.py, a ZUT that no integration script could ever reach.
+- **The same rule, a narrower trigger.** docs/reports/slow-10.md ("3. Top costs", item D) found
+  reaching_tests.py:86-87 returning None for unnamed changed files. Its list included
+  tests/runtime/test_check_names.py and test_picks_a_case.py. Here a single file does it:
+  tests/runtime/test_preflight_lookup.py, a ZUT that no integration script could ever reach.
 - **slow#10's other causes are not at work.** The cli step ran 288-460 s, not 581-811 s, so the shared real run and
   the literal names have held.
 - **Fixed cost per landing, by rule:**
@@ -192,9 +199,9 @@ Job files, run/queue/20261117-145237-ddaef1 for Stage 2 and 20261117-150304-fafc
 4. **Measure the Stage 5 slowdown**, only if Bob or the designer wants section 3's Open answered. One filtered,
    timestamped `--durations` run of the 86 cli integration-group tests on a quiet tree, compared with 141 s. That
    needs a go-ahead (the order forbids measuring unless asked).
-5. **R-26 counts run seconds summed across steps that ran side by side** (slow-10 E): 980 s against about 520 s of
-   wall time here. Counting wall time, or the longest parallel step, would change R-26 itself. **Needs a rule change;
-   for the designer and Bob.**
+5. **R-26 counts run seconds summed across steps that ran side by side** (docs/reports/slow-10.md, "3. Top
+   costs", item E): 980 s against about 520 s of wall time here. Counting wall time, or the longest parallel step,
+   would change R-26 itself. **Needs a rule change; for the designer and Bob.**
 
 ## Execution Order
 1. Option 1, the reaching_tests test-file exclusion. It removes the whole-folder run, the part this change caused,
