@@ -6,7 +6,6 @@ from unittest.mock import Mock
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
-import codeteam_failing_test_callees
 from codeteam_failing_test_callees import failing_test_callees
 
 
@@ -16,10 +15,6 @@ def complete_answer(targets=None, callees=None):
         {"definition": {"filePath": "tests/test_a.py"}, "callees": callees,
          "total": len(callees), "limit": 10000, "truncated": False}],
         "callees": callees, "total": len(callees), "limit": 10000, "truncated": False}
-
-
-def test_callees_limit_constant():
-    assert getattr(codeteam_failing_test_callees, "CALLEES_LIMIT", None) == 10000
 
 
 def test_query_requests_the_full_limit(tmp_path):
