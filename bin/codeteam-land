@@ -107,6 +107,11 @@ from codeteam_keep_stage2_records import keep_stage2_records
 from codeteam_record_paths import record_paths
 from codeteam_test_run_s import test_run_s
 from codeteam_serial_results import serial_results
+from codeteam_json_paths import json_paths as _paths
+from codeteam_interface_blast import interface_blast
+from codeteam_own_plus import own_plus
+from codeteam_declared_seed import declared_seed
+from codeteam_seed_zones import seed_zones
 
 # Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
 # codeteam's own bin comes first so cargo, swift and xcodebuild in the gate's jobs go through the slot wrappers
@@ -833,29 +838,22 @@ def declaration_changed(seed, plus, read):
 
 def interface_changes(team, rec):
     """{symbol: [zones outside rec's zone that call it]} for symbols whose declaration changed. Best effort: without
-    CodeGraph (or past its time limit) it is empty and the gate alone decides."""
+    CodeGraph (or past its time limit) it is empty and the gate alone decides. An incomplete callers answer keeps the
+    zones it names and says so in rec["interface_error"]."""
     rec.pop("interface_error", None)
     if not team.c("interface", True) or not shutil.which(CG):
         rec["interface_error"] = "interface check off" if shutil.which(CG) else "no codegraph"
         return {}
     tree = rec["tree"]
     base = own_base(team, tree)
-    try:
-        r = subprocess.run([CG, "blast", "-b", base, "-f", "json", "-p", tree],
-                           capture_output=True, text=True, timeout=int(team.c("interface_timeout_s", 180)))
-        blast = json.loads(r.stdout)
-    except subprocess.TimeoutExpired:
-        rec["interface_error"] = "codegraph blast timed out"
-        return {}
-    except ValueError:
-        rec["interface_error"] = "codegraph blast gave no answer (no index?): " + (r.stderr or r.stdout).strip()[-200:]
+    blast, error = interface_blast(CG, tree, base, int(team.c("interface_timeout_s", 180)))
+    if error:
+        rec["interface_error"] = error
         return {}
     plus = plus_lines(blast.get("changed", []))
     if base in MERGED_BASES:
         # A merged base: blast takes one merge base of it, so its lines may include landed work; keep the own lines.
-        own = diff_plus_lines(lambda *a, env=None: git(tree, *a, check=False, env=env), base)
-        if own is not None:
-            plus = {path: lines & own.get(path, set()) for path, lines in plus.items()}
+        plus = own_plus(plus, diff_plus_lines(lambda *a, env=None: git(tree, *a, check=False, env=env), base))
     cache = {}
 
     def read(path):
@@ -868,33 +866,13 @@ def interface_changes(team, rec):
 
     found = {}
     for seed in blast.get("seeds", []):
-        if seed.get("kind") not in DECL_KINDS or seed.get("wholeFile") or any(m in seed["path"] for m in TEST_MARKS):
+        if not declared_seed(seed, DECL_KINDS, TEST_MARKS) or not declaration_changed(seed, plus, read):
             continue
-        if not declaration_changed(seed, plus, read):
-            continue
-        try:
-            c = subprocess.run([CG, "callers", seed["name"], "-f", seed["path"], "-p", tree, "-j", "-l", "200"],
-                               capture_output=True, text=True, timeout=60)
-            paths = set(_paths(json.loads(c.stdout)))
-        except (subprocess.TimeoutExpired, ValueError) as ex:
-            rec["interface_error"] = f"codegraph callers {seed['name']}: {type(ex).__name__}"
-            continue
-        zones = sorted({z for z in (zone_of_file(team, x) for x in paths) if z and z != rec["zone"]})
+        zones, note = seed_zones(CG, tree, seed, lambda path: zone_of_file(team, path), rec["zone"])
+        rec.update(note)
         if zones:
             found[f"{seed['name']} ({seed['path']}:{seed['span']})"] = zones
     return found
-
-
-def _paths(obj):
-    if isinstance(obj, dict):
-        for k, v in obj.items():
-            if k in ("path", "file", "filePath") and isinstance(v, str):
-                yield v
-            else:
-                yield from _paths(v)
-    elif isinstance(obj, list):
-        for v in obj:
-            yield from _paths(v)
 
 
 # ---------------------------------------------------------------- the API delta (h, done properly; Bob, 2026-11-07)

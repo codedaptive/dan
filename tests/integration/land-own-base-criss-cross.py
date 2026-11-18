@@ -98,8 +98,11 @@ def test_interface_changes_excludes_landed_declarations_but_keeps_own():
                  "seeds": [{"kind": "function", "name": name, "path": f"A/{name}.rs", "span": "L1-L1"}
                            for name in ("landed_i", "landed_m", "own")]}
         cg = tmp / "fake-codegraph"
+        callers = {"callers": [{"path": "B/caller.rs"}], "total": 1, "limit": 10000, "truncated": False,
+                   "definitions": [{"callers": [{"path": "B/caller.rs"}], "total": 1,
+                                    "limit": 10000, "truncated": False}]}
         cg.write_text("#!/bin/sh\nif [ \"$1\" = blast ]; then\n  printf '%s\\n' " +
-                      "'" + json.dumps(blast) + "'\nelse\n  printf '%s\\n' '{\"path\":\"B/caller.rs\"}'\nfi\n")
+                      "'" + json.dumps(blast) + "'\nelse\n  printf '%s\\n' '" + json.dumps(callers) + "'\nfi\n")
         cg.chmod(0o755)
         previous = cl.CG
         cl.CG = str(cg)
