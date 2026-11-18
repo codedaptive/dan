@@ -2,10 +2,9 @@ from __future__ import annotations
 
 host: object  # bin/codeteam's namespace, set by bind in this folder's __init__.py before this file runs
 
-import fcntl
-
-# The findings lock, file name and row shape are codeteam-land's (FindingsLock, findings_path, load_findings and
-# save_findings): both tools write land/findings/<wo>.json, so they take the one lock and keep the one schema.
+# The lock, file name and row store are codeteam-land's, reached through its append_findings
+# (bin/land_v55/append_findings.py, the convention record_tool_findings.py also follows), so both tools take one lock
+# on land/findings/<wo>.json and keep one schema.
 BY = "plan-check"
 # Severity 1|2|3, as roles/assistants/perkins-land.md:9 files it; 1 there is "exploitable now, or secrets exposed" (line
 # 11), and a gap in the plan is not that.
@@ -27,15 +26,19 @@ def plan_check(t: Team, wo: str) -> int:
         print(f"plan-check: no request folder record for {wo} at {path}", file=host.sys.stderr)
         return 2
     tree = record["tree"]
+    # jj prints names relative to its cwd, not to -R; the plan holds tree-relative names and G1 runs plan-check from
+    # the coordinator's folder, so jj runs in the tree.
     diff = host.subprocess.run(["jj", "diff", "-R", tree, "-r", f"{record['bookmark']}..@", "--name-only"],
-                               capture_output=True, text=True)
+                               capture_output=True, text=True, cwd=tree)
     if diff.returncode != 0:
         print(f"plan-check: jj diff exited {diff.returncode}: {(diff.stderr.splitlines() or [''])[0]}",
               file=host.sys.stderr)
         return 2
     changed = [line for line in diff.stdout.splitlines() if line]
     rows = host.plan_findings(changed, _plan(tree), tree)
-    _file(t, wo, record.get("zone"), rows)
+    if rows:
+        land = host.land_module()
+        land.append_findings(land.Team(t.manifest, create=False), wo, _builder(wo, record.get("zone"), rows))
     for row in rows:
         print(f"{row['kind']} {row['where']}: {row['what']}", file=host.sys.stdout)
     if rows:
@@ -74,32 +77,19 @@ def _plan(tree: str) -> set[str] | None:
     return plan
 
 
-def _file(t: Team, wo: str, zone: str | None, rows: list[dict]) -> None:
-    """Append each row not already filed (a plan-check row of the same kind and where) to land/findings/<wo>.json as
-    <wo>#<n>, refused and closed at once, under the findings lock; the file is rewritten only when a row is new."""
-    folder = host.Path(t.root, "land", "findings")
-    folder.mkdir(exist_ok=True)
-    fd = host.os.open(folder / ".lock", host.os.O_RDWR | host.os.O_CREAT, 0o644)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        name = f"{host.re.sub(r'[^A-Za-z0-9._-]', '_', wo)}.json"
-        store = folder / name
-        try:
-            items = host.json.loads(store.read_text())
-        except (OSError, ValueError):
-            items = []
+def _builder(wo: str, zone: str | None, rows: list[dict]) -> Callable[[list[dict]], list[dict]]:
+    """append_findings' build for rows: given the filed items, the rows not already filed (no plan-check row of the
+    same kind and where among the items or the rows it made before), as <wo>#<n>, refused and closed at once."""
+    def build(items: list[dict]) -> list[dict]:
         time = host.datetime.now().astimezone().isoformat(timespec="seconds")
-        count = len(items)
+        new = []
         for row in rows:
-            if any(i.get("by") == BY and i.get("kind") == row["kind"] and i.get("where") == row["where"] for i in items):
+            if any(i.get("by") == BY and i.get("kind") == row["kind"] and i.get("where") == row["where"]
+                   for i in items + new):
                 continue
-            items.append({"id": f"{wo}#{len(items) + 1}", "time": time, "by": BY, "also": [], "feature": wo,
-                          "wos": [wo], "zone": zone, "where": row["where"], "severity": SEVERITY, "kind": row["kind"],
-                          "what": row["what"], "belongs": None, "fixed_by": None, "state": "refused", "closed": time,
-                          "reason": REFUSED})
-        if len(items) > count:
-            tmp = folder / f".{name}.tmp"
-            tmp.write_text(host.json.dumps(items, indent=1) + "\n")
-            host.os.replace(tmp, store)
-    finally:
-        host.os.close(fd)
+            new.append({"id": f"{wo}#{len(items) + len(new) + 1}", "time": time, "by": BY, "also": [], "feature": wo,
+                        "wos": [wo], "zone": zone, "where": row["where"], "severity": SEVERITY, "kind": row["kind"],
+                        "what": row["what"], "belongs": None, "fixed_by": None, "state": "refused", "closed": time,
+                        "reason": REFUSED})
+        return new
+    return build

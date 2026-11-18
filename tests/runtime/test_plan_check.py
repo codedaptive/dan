@@ -82,11 +82,15 @@ def env():
     out, err = io.StringIO(), io.StringIO()
     run = Mock(return_value=SimpleNamespace(returncode=0, stdout="x\n", stderr=""))
     rows = Mock(return_value=[])
+    existing = []
+    team = Mock(side_effect=lambda manifest, create: SimpleNamespace(manifest=manifest, create=create))
+    append = Mock(side_effect=lambda team, wo, build: build(existing))
+    land = SimpleNamespace(Team=team, append_findings=append)
     host = SimpleNamespace(
         land_v55=Mock(return_value=True), Path=FakePath, json=json,
         subprocess=SimpleNamespace(run=run), datetime=Clock,
         os=SimpleNamespace(open=open_fd, close=close_fd, replace=replace, O_RDWR=2, O_CREAT=512),
-        plan_record_path=Mock(return_value=PLAN), plan_findings=rows, re=re,
+        plan_record_path=Mock(return_value=PLAN), plan_findings=rows, re=re, land_module=Mock(return_value=land),
         sys=SimpleNamespace(stdout=out, stderr=err),
     )
     spec = importlib.util.spec_from_file_location("plan_check", ROOT / "bin/land_v55/session/plan_check.py")
@@ -94,8 +98,9 @@ def env():
     module.host = host
     spec.loader.exec_module(module)
     module.fcntl = SimpleNamespace(flock=flock, LOCK_EX=8)
-    return SimpleNamespace(module=module, host=host, files=files, writes=writes,
-                           events=events, out=out, err=err, t=SimpleNamespace(root="/team", product="demo"))
+    return SimpleNamespace(module=module, host=host, files=files, writes=writes, land=land, existing=existing,
+                           events=events, out=out, err=err,
+                           t=SimpleNamespace(root="/team", product="demo", manifest=Path("/team/m.toml")))
 
 
 def test_v54_refused_without_running_jj(env):
@@ -122,7 +127,7 @@ def test_jj_failure_reports_first_stderr_line_without_writing(env):
     env.host.subprocess.run.return_value = SimpleNamespace(returncode=7, stdout="", stderr="oops\nmore\n")
     assert env.module.plan_check(env.t, "job") == 2
     assert env.err.getvalue() == "plan-check: jj diff exited 7: oops\n"
-    env.host.subprocess.run.assert_called_once_with(["jj", "diff", "-R", "/tree", "-r", "base..@", "--name-only"], capture_output=True, text=True)
+    env.host.subprocess.run.assert_called_once_with(["jj", "diff", "-R", "/tree", "-r", "base..@", "--name-only"], capture_output=True, text=True, cwd="/tree")
     assert env.writes == []
 
 
@@ -130,25 +135,33 @@ def test_missing_plan_stores_complete_refused_finding(env):
     env.host.plan_findings.return_value = [MISSING]
     assert env.module.plan_check(env.t, "job") == 1
     env.host.plan_findings.assert_called_once_with(["x"], None, "/tree")
-    assert json.loads(env.files[STORE]) == [{"id": "job#1", "time": "2026-01-02T03:04:05+00:00", "by": "plan-check", "also": [], "feature": "job", "wos": ["job"], "zone": "cli", "where": "/tree", "severity": 2, "kind": "missing-plan", "what": "Reason: missing-plan no preflight-lookup plan is recorded for /tree; fix: rerun `codeteam preflight-lookup <every file the request changes> -p /tree` on the full file set, then plan-check again", "belongs": None, "fixed_by": None, "state": "refused", "closed": "2026-01-02T03:04:05+00:00", "reason": "refused by plan-check at G1; sent back to the lead"}]
+    env.host.land_module.assert_called_once_with()
+    env.land.Team.assert_called_once_with(Path("/team/m.toml"), create=False)
+    env.land.append_findings.assert_called_once()
+    team, wo, build = env.land.append_findings.call_args.args
+    assert (team.manifest, team.create) == (Path("/team/m.toml"), False)
+    assert wo == "job"
+    assert build([]) == [{"id": "job#1", "time": "2026-01-02T03:04:05+00:00", "by": "plan-check", "also": [], "feature": "job", "wos": ["job"], "zone": "cli", "where": "/tree", "severity": 2, "kind": "missing-plan", "what": "Reason: missing-plan no preflight-lookup plan is recorded for /tree; fix: rerun `codeteam preflight-lookup <every file the request changes> -p /tree` on the full file set, then plan-check again", "belongs": None, "fixed_by": None, "state": "refused", "closed": "2026-01-02T03:04:05+00:00", "reason": "refused by plan-check at G1; sent back to the lead"}]
     assert env.out.getvalue() == "missing-plan /tree: Reason: missing-plan no preflight-lookup plan is recorded for /tree; fix: rerun `codeteam preflight-lookup <every file the request changes> -p /tree` on the full file set, then plan-check again\n"
 
 
 def test_unplanned_rows_follow_and_preserve_existing_other_writer(env):
-    env.files[STORE] = json.dumps([{"id": "old", "by": "reviewer", "kind": "unplanned-file", "where": "x"}])
+    env.existing.append({"id": "old", "by": "reviewer", "kind": "unplanned-file", "where": "x"})
     env.host.plan_findings.return_value = [X, Y]
     assert env.module.plan_check(env.t, "job") == 1
-    items = json.loads(env.files[STORE])
-    assert items[0] == {"id": "old", "by": "reviewer", "kind": "unplanned-file", "where": "x"}
-    assert [(item["id"], item["where"], item["what"]) for item in items[1:]] == [("job#2", "x", "x is unplanned"), ("job#3", "y", "y is unplanned")]
+    env.land.append_findings.assert_called_once()
+    build = env.land.append_findings.call_args.args[2]
+    items = build(env.existing)
+    assert [(item["id"], item["where"], item["what"]) for item in items] == [("job#2", "x", "x is unplanned"), ("job#3", "y", "y is unplanned")]
     assert env.out.getvalue() == "unplanned-file x: x is unplanned\nunplanned-file y: y is unplanned\n"
 
 
 def test_rerun_dedupes_without_writing_but_still_reports(env):
-    env.files[STORE] = json.dumps([{"id": "job#1", "by": "plan-check", "kind": "unplanned-file", "where": "x"}])
+    env.existing.append({"id": "job#1", "by": "plan-check", "kind": "unplanned-file", "where": "x"})
     env.host.plan_findings.return_value = [X]
     assert env.module.plan_check(env.t, "job") == 1
-    assert env.writes == []
+    env.land.append_findings.assert_called_once()
+    assert env.land.append_findings.call_args.args[2](env.existing) == []
     assert env.out.getvalue() == "unplanned-file x: x is unplanned\n"
 
 
@@ -158,7 +171,9 @@ def test_all_planned_reports_count_without_writing(env):
     assert env.module.plan_check(env.t, "job") == 0
     env.host.plan_findings.assert_called_once_with(["x", "y"], {"x", "y"}, "/tree")
     assert env.out.getvalue() == "plan-check job: every changed file is in the plan (2 files)\n"
+    env.host.land_module.assert_not_called()
     assert env.writes == []
+    assert not any(event[0] == "mkdir" for event in env.events)
 
 
 def test_plan_unions_valid_lines_skipping_bad_lines(env):
@@ -170,16 +185,9 @@ def test_plan_unions_valid_lines_skipping_bad_lines(env):
     env.host.plan_findings.assert_called_once_with(["x"], {"w", "x", "y"}, "/tree")
 
 
-def test_lock_taken_and_fd_closed(env):
-    assert env.module.plan_check(env.t, "job") == 0
-    assert ("open", "/team/land/findings/.lock", 514, 0o644) in env.events
-    assert ("flock", 42, 8) in env.events
-    assert ("close", 42) in env.events
-    assert env.events.index(("flock", 42, 8)) < env.events.index(("close", 42))
-
-
-def test_store_is_written_to_tmp_then_replaced_under_lock(env):
-    env.host.plan_findings.return_value = [X]
+def test_duplicate_rows_are_filed_once(env):
+    env.host.plan_findings.return_value = [X, dict(X)]
     assert env.module.plan_check(env.t, "job") == 1
-    assert env.writes == [(TEMP, json.dumps(json.loads(env.files[STORE]), indent=1) + "\n")]
-    assert env.events.index(("flock", 42, 8)) < env.events.index(("write", TEMP)) < env.events.index(("replace", TEMP, STORE)) < env.events.index(("close", 42))
+    env.land.append_findings.assert_called_once()
+    items = env.land.append_findings.call_args.args[2]([])
+    assert [(item["id"], item["kind"], item["where"]) for item in items] == [("job#1", "unplanned-file", "x")]

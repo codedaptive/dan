@@ -4521,7 +4521,8 @@ def land_v55(t) -> bool:
 # (remote_backup_warning) and cmd_init's v55 checks and checkouts (v55_provision, which calls jj_base_problem, its check
 # of a jj checkout's base) and the preflight-lookup command's lookup, runner, seed switch, seed and entry
 # (preflight_lookup, codegraph_run, seed_index_enabled, seed_index, preflight_lookup_cli) and its plan record
-# (plan_record_path, record_plan) and G1's plan-check of that plan (plan_findings, plan_check) and where cmd_init cuts a
+# (plan_record_path, record_plan) and G1's plan-check of that plan (plan_findings, plan_check, and land_module, its
+# load of codeteam-land for filing findings) and where cmd_init cuts a
 # lane's worktree (lane_start) and cmd_status's branch line (status_summary) and cmd_init's refusal of a code package
 # under no lane (refuse_unowned_packages, with unowned_packages, its list of them; R-41) and sweep_landed_branches'
 # read of origin's backups (sweep_backups) live in
