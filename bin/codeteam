@@ -38,7 +38,8 @@ Verifier run copies
 Planning
   codeteam preflight-lookup FILE... [-p WORKTREE]  symbols, callers, impact and covering tests of a planned
                              file set, from the codegraph CLI; a git tree with no index is seeded first
-                             when [land] seed_index is on; exit 3 when the index is missing, stale or unusable
+                             when [land] seed_index is on; exit 3 when the index is missing, stale or unusable,
+                             or its answer is cut short
 
 Branches: one line. Every tier is cut from the tier above it.
   factory  base -> integration -> exchange -> lane/<lane> -> unit/<lane>/<feature>
