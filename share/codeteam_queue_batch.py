@@ -4,9 +4,10 @@
 (integration's tip: every work order tree is cut from it, so no entry fails for landed code it did not write; Stage 5
 tests landed work, D553). The batch is tested once; no part of it is run again (Bob, #4663). A pass lands each entry
 still ready (batch_landed); a failure is decided from the run's record (batch_verdict): each failing step's repo
-frames and its tests' CodeGraph callees, kept on the result as "frames" while the tree is still under the lock. A
-failed checkout lands nothing and sends nothing back, one NOTE per episode (checkout_notice). `land`: codeteam-land's
-names, the team-bound parts.
+frames and its tests' CodeGraph callees, kept on the result as "frames" while the tree is still under the lock, and
+the tests whose callees answer was incomplete, as "callees_incomplete" when there are any. A failed checkout lands
+nothing and sends nothing back, one NOTE per episode (checkout_notice). `land`: codeteam-land's names, the team-bound
+parts.
 """
 
 import json
@@ -31,21 +32,23 @@ def _rows(land, results: list[dict]) -> list[dict]:
     return [row for result in results for row in land.stage2_record([result], result.get("group"))]
 
 
-def _frames(team, land, tree: Path, text: str) -> list[list]:
+def _frames(team, land, tree: Path, text: str) -> tuple[list[list], list[str]]:
     """A failing step's stack frames in the repo, then its failing tests' callees (tree's index, else the repo's),
-    each once."""
+    each once; and the failing tests whose callees answer was incomplete (_run_steps keeps them as
+    "callees_incomplete")."""
+    callees, incomplete = failing_test_callees(tree, land.failing_test_names(text), repo=team.repo)
     frames = []
-    for frame in failure_frames(text, tree) + failing_test_callees(tree, land.failing_test_names(text),
-                                                                   repo=team.repo):
+    for frame in failure_frames(text, tree) + callees:
         if frame not in frames:
             frames.append(frame)
-    return frames
+    return frames, incomplete
 
 
 def _run_steps(team, land, tree: Path, items: list[tuple[Path, dict]], run: dict) -> list[dict]:
-    """Compile steps, then integration steps only if all compiled; a failing step's frames, the run's Stage 2 rows
-    (run["rows"], their test records kept), its test steps' R-26 measure (run["tests_s"], land.test_run_s) and logs
-    kept. The checkout worked: the episode ends."""
+    """Compile steps, then integration steps only if all compiled; a failing step's frames (and "callees_incomplete"
+    when any of its tests' callees answers was incomplete), the run's Stage 2 rows (run["rows"], their test records
+    kept), its test steps' R-26 measure (run["tests_s"], land.test_run_s) and logs kept. The checkout worked: the
+    episode ends."""
     (team.dir / CHECKOUT_MARKER).unlink(missing_ok=True)
     compile_steps, test_steps = land.recheck_steps(team, tree, _union(items, "zones"), _union(items, "files"))
     env = land.team_env(team, "integration")
@@ -54,7 +57,9 @@ def _run_steps(team, land, tree: Path, items: list[tuple[Path, dict]], run: dict
         results.extend(land.step_results(tree, test_steps, env, keep_text=True, group="integration"))
     for result in results:
         if result["outcome"] != "PASS" and "text" in result:
-            result["frames"] = _frames(team, land, tree, result["text"])
+            result["frames"], incomplete = _frames(team, land, tree, result["text"])
+            if incomplete:
+                result["callees_incomplete"] = incomplete
     run["tests_s"] = land.test_run_s(results, land.is_test_step, land.step_run_seconds)
     run["rows"] = land.keep_stage2_records(team.dir, f"batch-{run['commit'][:10]}", _rows(land, results))
     land.keep_recheck_logs(team, run["commit"], results)
