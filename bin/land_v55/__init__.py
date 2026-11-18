@@ -116,6 +116,7 @@ FILES = (
     # §10 bisect
     "published_rows", "published_zone", "open_validation_tests", "failing_names", "bisect_step", "bisect_published",
     "bisect_blame", "bisect_answer",
+    "index_root",
     # folder index seed (S-59)
     "seed_folder",
 )
