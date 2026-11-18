@@ -16,9 +16,9 @@ tree top: the nearest .git or .jj at or above it, else by position <team>/wo/<la
 <team>/zwt/<lane>; a marker folder that is its own tree top is no package. Inside the team root
 a path with no tree top is still searched, and a package found there has no lane. The lanes and
 their areas come from lane_walls, read as the orc's walls (lane "orc", zone "."), so the owner
-it names is the one push-up and the lanes' guards would name; the orc itself is never named.
+it names is the lane whose area covers the path; the orc itself is never named.
 orchestrator_owns is not read, so an orchestrator_owns path inside a package is refused too and
-named for the lane that covers it (R-41, Orc #4886).
+named for the lane that covers it (R-41).
 
 The coordinator's contract for R-41 item 2:
 - IN: any write or removal that would change a file inside a code package folder, including
