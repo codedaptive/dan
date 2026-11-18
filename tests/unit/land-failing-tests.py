@@ -74,9 +74,12 @@ def test_a_pass_reads_no_remote_log():
 
 
 def test_a_local_tier_reads_no_remote_log():
-    with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, HOME=home):
-        out, calls = rows({"result": "fail", "tail": "FAILED ZONES: zone"}, LOG, local=True)
-    assert calls == [] and [t["name"] for t in out] == ["zone"]
+    with patch.object(cl, "kept_failure_lines", return_value=""), \
+            patch.object(cl, "ssh", side_effect=AssertionError("local ssh")), \
+            patch.object(cl, "all_findings", return_value=[]):
+        out = cl.validation_test_rows(TEAM, {"local": True, "host": "val"}, "c" * 40,
+                                      {"result": "fail", "tail": "FAILED ZONES: zone"})
+    assert [t["name"] for t in out] == ["zone"]
 
 
 def test_an_unreachable_machine_falls_back_to_the_tail():
@@ -104,15 +107,11 @@ VITEST = (" FAIL   engine  __tests__/daemon-older-version.test.ts > a launcher >
 LOCAL_LOG = "~/land-check-logs/" + "c" * 40 + ".log"
 
 
-def local_rows(res, log=None, steps=False, findings=()):
-    with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, HOME=home):
-        if log is not None:
-            folder = Path(home) / "land-check-logs"
-            folder.mkdir()
-            (folder / ("c" * 40 + ".log")).write_text(log)
-        with patch.object(cl, "ssh", side_effect=AssertionError("local ssh")), \
-                patch.object(cl, "all_findings", return_value=list(findings)):
-            return cl.validation_test_rows(TEAM, {"local": True, "steps": steps}, "c" * 40, res)
+def local_rows(res, log="", findings=()):
+    with patch.object(cl, "kept_failure_lines", return_value=log), \
+            patch.object(cl, "ssh", side_effect=AssertionError("local ssh")), \
+            patch.object(cl, "all_findings", return_value=list(findings)):
+        return cl.validation_test_rows(TEAM, {"local": True}, "c" * 40, res)
 
 
 def test_team_vitest_failures_become_file_rows():
@@ -156,21 +155,13 @@ def test_local_hung_log_adds_log_to_suite_and_files_not_passes():
          "log": LOCAL_LOG}]
 
 
-def test_local_missing_log_falls_back_to_suite():
-    assert local_rows({"result": "fail", "seconds": 4, "tail": ""}) == [
-        {"name": "suite", "result": "fail", "seconds": 4, "log": LOCAL_LOG}]
-
-
 def test_local_pass_does_not_read_failure_log():
-    with patch.object(Path, "read_text", side_effect=AssertionError("pass read a log")):
-        assert local_rows({"result": "pass", "seconds": 4}, VITEST) == [
+    with patch.object(cl, "kept_failure_lines", side_effect=AssertionError("pass read a log")), \
+            patch.object(cl, "ssh", side_effect=AssertionError("local ssh")), \
+            patch.object(cl, "all_findings", return_value=[]):
+        assert cl.validation_test_rows(TEAM, {"local": True}, "c" * 40,
+                                       {"result": "pass", "seconds": 4}) == [
             {"name": "suite", "result": "pass", "seconds": 4}]
-
-
-def test_local_steps_use_step_rows_and_log_only_on_failures():
-    assert local_rows({"result": "fail"}, "PASS tests a (2 s)\nFAIL tests b (3 s)\n", steps=True) == [
-        {"name": "tests a", "result": "pass", "seconds": 2.0},
-        {"name": "tests b", "result": "fail", "seconds": 3.0, "log": LOCAL_LOG}]
 
 
 def test_finding_and_notice_append_log_after_failing_tests():

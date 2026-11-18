@@ -4,7 +4,8 @@ FAILURE_LINES is handed to grep -E on the validation machine as well as used her
 and Python's re read alike: no \\s, \\d or \\x escapes. It selects codeteam's FAILED ZONES / FAILED MODULES lines,
 libtest's `test x ... FAILED` lines and vitest's summary lines. A vitest summary line starts ` FAIL ` in a plain log;
 in a coloured one the word sits after a colour code ending in `m` (`ESC[1m FAIL ESC[22m`). The parsers that read the
-selected lines are strict, so a stray extra line costs nothing.
+selected lines are strict and name nothing from a stray line such as `Platform FAIL here`, but it still takes one of
+the 400 kept lines.
 """
 
 import re

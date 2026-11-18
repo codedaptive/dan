@@ -63,6 +63,27 @@ def test_hung_local_log_keeps_suite_beside_files(kept_log):
          "log": LOG_PATH}]
 
 
+def test_a_local_tier_reads_its_kept_log_without_ssh(kept_log, tmp_path):
+    (tmp_path / "land-check-logs" / (C + ".log")).write_text("FAILED ZONES: zone\n")
+    rows = cl.validation_test_rows(kept_log, {"local": True, "host": "val"}, C,
+                                   {"result": "fail", "tail": ""})
+    assert [row["name"] for row in rows] == ["zone"]
+
+
+def test_local_missing_log_falls_back_to_suite(kept_log, tmp_path):
+    (tmp_path / "land-check-logs" / (C + ".log")).unlink()
+    assert cl.validation_test_rows(kept_log, {"local": True}, C,
+                                   {"result": "fail", "seconds": 4, "tail": ""}) == [
+        {"name": "suite", "result": "fail", "seconds": 4, "log": LOG_PATH}]
+
+
+def test_local_steps_use_step_rows_and_log_only_on_failures(kept_log, tmp_path):
+    (tmp_path / "land-check-logs" / (C + ".log")).write_text("PASS tests a (2 s)\nFAIL tests b (3 s)\n")
+    assert cl.validation_test_rows(kept_log, {"local": True, "steps": True}, C, {"result": "fail"}) == [
+        {"name": "tests a", "result": "pass", "seconds": 2.0},
+        {"name": "tests b", "result": "fail", "seconds": 3.0, "log": LOG_PATH}]
+
+
 def test_local_file_finding_names_kept_log(kept_log, monkeypatch):
     rows = cl.validation_test_rows(kept_log, {"local": True}, C, {"result": "fail", "tail": ""})
     saved = []
