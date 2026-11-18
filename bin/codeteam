@@ -38,7 +38,8 @@ Verifier run copies
 Planning
   codeteam preflight-lookup FILE... [-p WORKTREE]  symbols, callers, impact and covering tests of a planned
                              file set, from the codegraph CLI; a git tree with no index is seeded first
-                             when [land] seed_index is on; exit 3 when the index is missing, stale or unusable
+                             when [land] seed_index is on; exit 3 when the index is missing, stale or unusable,
+                             or its answer is cut short
 
 Branches: one line. Every tier is cut from the tier above it.
   factory  base -> integration -> exchange -> lane/<lane> -> unit/<lane>/<feature>
@@ -1756,6 +1757,7 @@ def cmd_init(t: Team, args):
     if not (v55 and v55.base_checked) and head_branch(t.repo) != t.base:
         sys.exit(f"{t.repo} must be the checkout of {t.base}; it is on "
                  f"'{head_branch(t.repo) or 'no branch'}'")
+    refuse_unowned_packages(t)     # R-41: a code package under no lane refuses init, --dry-run too, before any write
     if t.repo != t.design_wt_expected():
         warn(f"the base checkout is {t.repo}; the layout puts it at {t.design_wt_expected()}")
     team = load_json(t.team_file, {"product": t.product, "lanes": {}})
@@ -4513,7 +4515,8 @@ def land_v55(t) -> bool:
 # (remote_backup_warning) and cmd_init's v55 checks and checkouts (v55_provision, which calls jj_base_problem, its check
 # of a jj checkout's base) and the preflight-lookup command's lookup, runner, seed switch, seed and entry
 # (preflight_lookup, codegraph_run, seed_index_enabled, seed_index, preflight_lookup_cli) and where cmd_init cuts a
-# lane's worktree (lane_start) and cmd_status's branch line (status_summary) live in
+# lane's worktree (lane_start) and cmd_status's branch line (status_summary) and cmd_init's refusal of a code package
+# under no lane (refuse_unowned_packages, with unowned_packages, its list of them; R-41) live in
 # bin/land_v55/session/, one public function per file (Bob, 2026-11-11, creator #382);
 # bound here into globals.
 _session_spec = importlib.util.spec_from_file_location("land_v55_session", TOOL_DIR / "bin" / "land_v55" / "session" / "__init__.py")
