@@ -26,11 +26,13 @@ local 6 skip ticks.
   codeteam-land MANIFEST land-one WO             land one checked entry now, running its owed integration step alone first
   codeteam-land MANIFEST land-hold WO | land-next WO
   codeteam-land MANIFEST revert WO               revert a landed work order, as a landing of its own
+  codeteam-land MANIFEST doc-fix WO -m MESSAGE   the Stage 3 reviewer commits its comment and doc fixes (D574)
   codeteam-land MANIFEST install-hook            the reference-transaction hook guarding landing, integration and base
 
 Exit codes: 0 done; 1 command failure; 2 conflict or argument error; 3 check failed or hung; 5 refused.
 State: git refs (wo/<zone>/<wo>, refs/landed/<wo>), <root>/land/{queue,reviews,wo}/, landed.log.
 """
+import copy
 import datetime as dt
 import fcntl
 import fnmatch
@@ -47,6 +49,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import tokenize
@@ -116,6 +119,10 @@ from codeteam_failing_test_names import failing_test_names
 from codeteam_failure_lines import FAILURE_LINES, failure_lines
 from codeteam_file_test_rows import file_test_rows
 from codeteam_validation_log import validation_log
+from codeteam_doc_fix_reviewer import doc_fix_reviewer
+from codeteam_doc_fix_refusal import doc_fix_refusal
+from codeteam_move_doc_fix_tip import move_doc_fix_tip
+from codeteam_doc_fix_message import doc_fix_message
 
 # Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
 # codeteam's own bin comes first so cargo, swift and xcodebuild in the gate's jobs go through the slot wrappers
@@ -600,31 +607,37 @@ def _blob(tree, sha: str) -> str | None:
         return None
 
 
-def comment_only(tree, base: str, doc_suffixes: Iterable[str]) -> bool:
-    """Every file changed from base to HEAD (merges included) is a document, or a file in a language with a rule whose
-    text without comments is the same on both sides, with its mode unchanged. An added, deleted or renamed code file,
-    or one the rule cannot read, is code."""
-    raw = git(tree, "diff", "--raw", "-z", "--no-renames", "--no-abbrev", base, "HEAD", check=False)
-    if raw.returncode:
+def _comment_change(tree, meta: str, path: str) -> bool:
+    """A raw diff row of a modified file, mode unchanged, in a language with a rule whose text without comments is
+    the same on both sides."""
+    old_mode, new_mode, old_sha, new_sha, status = meta[1:].split()
+    if status != "M" or old_mode != new_mode:
         return False
+    old, new = _blob(tree, old_sha), _blob(tree, new_sha)
+    if old is None or new is None:
+        return False
+    text = code_text(path, old)
+    return text is not None and text == code_text(path, new)
+
+
+def diff_code_files(tree, base: str, head: str, doc_suffixes: Iterable[str]) -> tuple[list[str], list[str]] | None:
+    """The files changed from base to head (commits or trees; merges included) and, among them, the code: every file
+    that is neither a document nor a comment-only change (_comment_change). An added, deleted or renamed code file, or
+    one the rule cannot read, is code (D412). None when git's raw diff fails."""
+    raw = git(tree, "diff", "--raw", "-z", "--no-renames", "--no-abbrev", base, head, check=False)
+    if raw.returncode:
+        return None
     fields = (getattr(raw, "stdout", "") or "").split("\0")
-    changed = 0
-    for meta, path in zip(fields[0::2], fields[1::2]):
-        if not meta.startswith(":"):
-            continue
-        changed += 1
-        if path.endswith(tuple(doc_suffixes)):
-            continue
-        old_mode, new_mode, old_sha, new_sha, status = meta[1:].split()
-        if status != "M" or old_mode != new_mode:
-            return False
-        old, new = _blob(tree, old_sha), _blob(tree, new_sha)
-        if old is None or new is None:
-            return False
-        a, b = code_text(path, old), code_text(path, new)
-        if a is None or a != b:
-            return False
-    return changed > 0
+    rows = [(meta, path) for meta, path in zip(fields[0::2], fields[1::2]) if meta.startswith(":")]
+    docs = tuple(doc_suffixes)
+    return ([path for _, path in rows],
+            [path for meta, path in rows if not path.endswith(docs) and not _comment_change(tree, meta, path)])
+
+
+def comment_only(tree, base: str, doc_suffixes: Iterable[str]) -> bool:
+    """Something changed from base to HEAD and none of it is code by diff_code_files."""
+    found = diff_code_files(tree, base, "HEAD", doc_suffixes)
+    return found is not None and bool(found[0]) and not found[1]
 
 
 def no_build_kind(team: Team, rec: dict, files: list[str]) -> str | None:
@@ -1187,16 +1200,22 @@ def check_work_order(team: Team, rec: dict) -> list[str]:
     if not files and not declares_doc_level(team, rec):
         die(f"{rec['wo']}: nothing to land: no change against {team.integration}. A work order that only states a "
             "document's level lands with `Doc-Level: <repo path> <level>` in its own commit.")
-    if rec["zone"] == "orc":
-        return files
-    own_docs = set(zone_docs(team, rec["tree"], rec["zone"]))
-    walls = guard_walls(team, rec["zone"])
-    outside = [f for f in files if not in_zone(team, f, rec["zone"]) and f not in own_docs
-               and not (walls and (walls.owns_doc(f) or walls.lockfile(f)))]
+    outside = outside_walls(team, rec, files)
     if outside:
         die(f"{rec['wo']}: changes files outside zone {rec['zone']} (walls):\n  " + "\n  ".join(outside) +
             "\nThose go to their zone as a work order of its own.")
     return files
+
+
+def outside_walls(team: Team, rec: dict, files: list[str]) -> list[str]:
+    """Of files, those outside the work order's zone: not in it, not its reference docs, and not a doc or lock file
+    the zone guard lets it edit (check_work_order's rule; doc-fix's too, D574). Nothing for an orc work order."""
+    if rec["zone"] == "orc":
+        return []
+    own_docs = set(zone_docs(team, rec["tree"], rec["zone"]))
+    walls = guard_walls(team, rec["zone"])
+    return [f for f in files if not in_zone(team, f, rec["zone"]) and f not in own_docs
+            and not (walls and (walls.owns_doc(f) or walls.lockfile(f)))]
 
 
 def declares_doc_level(team: Team, rec: dict) -> bool:
@@ -2736,7 +2755,7 @@ def stage3_record(team: Team, rec: dict, members: list[dict] | None = None) -> d
     for reviewer in ranges:
         seen.setdefault(reviewer, [])
     return {"stage": 3, "wo": rec["wo"], "zone": rec["zone"], "feature": feature_of(rec), "tip": rec["tip"],
-            "reviewers": {name: "pending" for name in ranges}, "commits": ranges, "seen": seen,
+            "tree": rec.get("tree"), "reviewers": {name: "pending" for name in ranges}, "commits": ranges, "seen": seen,
             "requested": now(), "state": "pending" if ranges else "land"}
 
 
@@ -2837,6 +2856,7 @@ def queue_stage3(team: Team, recs: list[dict], entry: dict, queued: str) -> dict
 def stage3_request(team: Team, items: list[dict]) -> str:
     lines = []
     landed = landed_refs(team, team.repo)       # the same exclusions as review_range (codeteam-jj #3840)
+    trees = "; ".join(f"{row['wo']}: {row['tree']}" for row in items if row.get("tree"))
     for row in items:
         seen = row["seen"].get(row["recipient"], [])
         command = shlex.join(["git", "-C", str(team.repo), "log", "--no-merges", "-p", row["tip"], "--not",
@@ -2865,7 +2885,11 @@ def stage3_request(team: Team, items: list[dict]) -> str:
             "Then run `reviewed` for each work order in every case: with findings filed it sends them to the zone's "
             "coordinator, with none the work order lands. The lead fixes findings in the same tree and runs land again. "
             "A security finding (--kind security) holds nothing (rule 12): it goes to the orchestrator at once as a "
-            "fix-forward for the owning zone, and the work order lands if nothing else is found.")
+            "fix-forward for the owning zone, and the work order lands if nothing else is found. "
+            "A comment or doc finding is not filed: fix it yourself in the work order's tree"
+            f"{f' ({trees})' if trees else ''}, run `codeteam-land {team.manifest} doc-fix <wo> -m <message>`, "
+            "read the commit it prints, then run `reviewed`; what doc-fix refuses as code is filed as a finding, and a "
+            "filed finding of any kind but security still sends the work order back.")
 
 
 def verdict_findings(team: Team, wo: str, reviewer: str, since: str) -> list[dict]:
@@ -3339,6 +3363,91 @@ def cmd_reviewed(team, a):
         rnd["reviewed"][me] = now()
         save_feature(team, fr)
     print(f"feature {a.feature} round {rnd['n']}: reviewed by {me}")
+
+
+def cmd_doc_fix(team: Team, a) -> None:
+    """A pending Stage 3 reviewer commits its comment and doc fixes in the work order's tree onto the reviewed tip,
+    which moves in every record under one Lock: Stage 2 stands, nothing rebuilds or tests, the review stays pending
+    (D574; Bob via creator #4750: "Only changes to code go back through the entire process.")."""
+    me = os.environ.get("CODETEAM_SESSION")
+    row_path = team.dir / "reviews" / f"{safe(a.wo)}.json"
+    with Lock(team):
+        row = json.loads(row_path.read_text()) if row_path.exists() else None
+        reason = doc_fix_reviewer(row, me)
+        if reason:
+            die(reason)
+        try:
+            message = doc_fix_message(a.message, me)
+        except ValueError as e:
+            die(f"{a.wo}: {e}")
+        rec = team.wo(a.wo)
+        records = doc_fix_records(team, rec, row_path, row)
+        old = rec["tip"]
+        try:
+            doc_fix_move_tip(copy.deepcopy(rec), copy.deepcopy(records), old, "0" * 40, [])
+        except ValueError as e:
+            die(f"{a.wo}: its records do not hold {old[:10]} as its tip ({e}); run land again")
+        new, changed = doc_fix_commit(team, rec, message)
+        doc_fix_move_tip(rec, records, old, new, changed)
+        team.save_wo(rec)
+        for path, record in records:
+            save_record(path, record)
+        git(rec["tree"], "read-tree", new)
+        git(rec["tree"], "update-index", "-q", "--refresh")
+    print(f"{a.wo}: doc-fix {new[:10]} committed; the tip moved, Stage 2 stands, the review stays pending.\n"
+          f"  read it: git -C {rec['tree']} show {new}\n  then: codeteam-land {team.manifest} reviewed {a.wo}")
+
+
+def doc_fix_records(team: Team, rec: dict, row_path: Path, row: dict) -> list[tuple[Path, dict]]:
+    """The records besides the work order's own that hold its tip, as (path, record): its queue entry first, its
+    review row second, then its set partners' review rows (a missing partner row is skipped). Read before the commit,
+    so a missing queue entry stops doc-fix with nothing changed."""
+    entry_file = entry_path(team, rec["wo"]) or die(f"{rec['wo']}: no queue entry holds it; run land again")
+    partners = [team.dir / "reviews" / f"{safe(o['wo'])}.json" for o in row.get("with", [])]
+    return [(entry_file, json.loads(entry_file.read_text())), (row_path, row),
+            *((p, json.loads(p.read_text())) for p in partners if p.exists())]
+
+
+def doc_fix_move_tip(rec: dict, records: list[tuple[Path, dict]], old: str, new: str, changed: list[str]) -> None:
+    """move_doc_fix_tip over rec and doc_fix_records' records: the entry, the review row, the partners' rows."""
+    move_doc_fix_tip(rec, records[0][1], records[1][1], [r for _, r in records[2:]], old, new, changed)
+
+
+def doc_fix_commit(team: Team, rec: dict, message: str) -> tuple[str, list[str]]:
+    """Commit the tree's uncommitted changes, new files included, onto its reviewed tip: the new commit and the files
+    it changed. The delta is staged in a copy of the tree's index in a temporary folder, so a refusal (doc_fix_refusal)
+    leaves the tree's files, index and HEAD as they were. The branch moves by compare-and-swap from the tip; the caller
+    saves the records, then reads the real index from the new commit, whose files are the tree's files."""
+    tree = rec["tree"]
+    with tempfile.TemporaryDirectory(prefix="doc-fix-") as scratch:
+        index = Path(scratch) / "index"
+        real = Path(tree) / out(tree, "rev-parse", "--git-path", "index")
+        if real.exists():
+            shutil.copyfile(real, index)
+        written, facts = doc_fix_facts(team, rec, dict(os.environ, GIT_INDEX_FILE=str(index)))
+        reason = doc_fix_refusal(facts)
+        if reason:
+            die(reason)
+        (Path(scratch) / "message").write_text(message)
+        new = out(tree, "commit-tree", written, "-p", rec["tip"], "-F", str(Path(scratch) / "message"))
+    git(tree, "update-ref", "-m", "codeteam-land doc-fix", f"refs/heads/{rec['branch']}", new, rec["tip"])
+    return new, facts["changed"]
+
+
+def doc_fix_facts(team: Team, rec: dict, env: dict) -> tuple[str, dict]:
+    """The tree object the tree's files would commit as, staged with `add -A` in the index file env names, and
+    doc_fix_refusal's facts about its delta from HEAD: D412's detector (diff_code_files) and the zone's walls."""
+    tree, branch = rec["tree"], rec["branch"]
+    git(tree, "add", "-A", env=env)
+    written = git(tree, "write-tree", env=env).stdout.strip()
+    delta = diff_code_files(tree, "HEAD", written, team.c("docs_only_suffixes", [".md"]))
+    if delta is None:
+        die(f"{rec['wo']}: git diff HEAD {written} failed in {tree}", 1)
+    merging = git(tree, "rev-parse", "-q", "--verify", "MERGE_HEAD", check=False).returncode == 0
+    head_ref = git(tree, "symbolic-ref", "-q", "HEAD", check=False).stdout.strip()
+    return written, {"wo": rec["wo"], "branch": branch, "on_branch": head_ref == f"refs/heads/{branch}" and not merging,
+                     "head": out(tree, "rev-parse", "HEAD"), "tip": rec["tip"], "changed": delta[0],
+                     "outside": outside_walls(team, rec, delta[0]), "code": delta[1]}
 
 
 def cmd_first_time(team, a):
@@ -6631,6 +6740,7 @@ def main(argv):
     p.add_argument("--json", action="store_true")
     p = sp.add_parser("finding-drop"); p.add_argument("id"); p.add_argument("--reason", required=True)
     p = sp.add_parser("reviewed"); p.add_argument("feature")
+    p = sp.add_parser("doc-fix"); p.add_argument("wo"); p.add_argument("-m", "--message", required=True)
     p = sp.add_parser("first-time"); p.add_argument("--days", type=float); p.add_argument("--json", action="store_true")
     p.add_argument("--since")
     p = sp.add_parser("layers"); p.add_argument("--ref"); p.add_argument("--json", action="store_true")
@@ -6662,6 +6772,7 @@ def main(argv):
     {"wo-cut": cmd_wo_cut, "wo-pull": cmd_wo_pull, "land": cmd_land, "queue": cmd_queue,
      "queue-run": cmd_queue_run, "recheck-run": cmd_recheck_run, "land-one": cmd_land_one, "land-hold": cmd_land_hold, "land-next": cmd_land_next, "wo-tag": cmd_wo_tag, "feature-done": cmd_feature_done,
      "finding": cmd_finding, "findings": cmd_findings, "finding-drop": cmd_finding_drop, "reviewed": cmd_reviewed,
+     "doc-fix": cmd_doc_fix,
      "first-time": cmd_first_time, "layers": cmd_layers,
      "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire, "wo-hold": cmd_wo_hold,
      "revert": cmd_revert, "install-hook": cmd_install_hook, "alpha-install": cmd_alpha_install,
