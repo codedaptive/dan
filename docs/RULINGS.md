@@ -521,6 +521,10 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
     not already on `landing`.
   - The v5.4 spec corrections for A4 and A5 change to match. They land in v5.4 work order 2.
 - **Done by:** Orc-Codeteam, in v54-land and v54-docs. Designer-Codeteam: this entry, S-62 and the backstop report.
+- **As built at 929dd2c (D553-D565):** item 2 (A5) no longer applies (D561, Bob's ruling via the creator, #4660 and
+  #4666). Stage 3 is Kong alone, and `[land].security_paths` has no reader. Perkins reviews landed work when his
+  orchestrator asks and records findings with `codeteam-land finding`; he gets no feature-round REQUEST, and a finding
+  of his holds nothing (rule 12).
 
 ## R-26. The 15 minutes are the tests' run time; a longer run is a mechanical flag with a follow-up, not a hold (Bob, 2026-11-14)
 
@@ -543,6 +547,9 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
 - **Follow-up owner (Bob's Q-slow-owner (b), via the creator, #4612, 2026-11-17; D548):** when the slowest tests'
   zone holds no file the landing changed, the follow-up goes to the work order's own zone, whose change made the
   landing wide.
+- **As built at 929dd2c (D553-D565):** item 2's "in total" counts the union of the test steps' run intervals (D564):
+  steps that ran side by side count once, serial ones add, and queue waits are still left out. The flag is made at
+  `land`, once per batch at queue-run, and once per Stage 5 recheck batch.
 - **Also answered (creator, from Bob's definition, #4283):** Q-unit-recheck. No stage change. A unit test covers one
   function, so another change cannot break it. The test that broke (codeteam-jj `tests/unit/land-v55-record-race.py`)
   drives several functions on real files, so it is an integration test filed as a unit test.

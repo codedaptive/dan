@@ -88,11 +88,11 @@ replaces it). Leads' own runs wait behind it.
 | one queue per repo | a directory, one file per entry, `<timestamp>-<wo>` |
 | serial | one batch holds the lock from step 5 to step 9; integration cannot move under a check |
 | **batch (A3)** | every waiting entry whose review is in is stacked (up to `batch_max`) and gated once. One full-sized gate covers the whole batch: that is what makes a PersistenceKit change affordable |
-| bisect | a failed batch is bisected on its cumulative commits to the first entry that fails; that entry is bounced, the rest are gated again |
+| bisect | a failed batch is bisected on its cumulative commits to the first entry that fails; that entry is bounced, the rest are gated again (as built at 929dd2c (D553-D565): no bisect and no rerun; the failing tests' frames are matched against each entry's diff, matched entries go back, the rest land, and a failing step that matches no entry becomes a fix finding for its zone) |
 | no parallel gates | not now: each needs its own landing tree (a 35 GB cache) and they split the CPU budget, they don't add to it |
 | order | by filename; orchestrator `land-next` moves one to the front, `land-hold` parks one |
 | bounce | a failed work order leaves the queue with its record; when its lead queues it again it goes to the back |
-| `--with` (A6) | `land <wo> --with <wo2>...` queues a set that lands together or not at all: one unit in batching and bisect |
+| `--with` (A6) | `land <wo> --with <wo2>...` queues a set that lands together or not at all: one unit in batching and bisect (as built at 929dd2c (D553-D565): one entry in a batch; there is no bisect) |
 | Kong late | past 30 min the orchestrator and Bob are told; the queue moves to the next entry whose review is in |
 | Kong down | `land-one --skip-review`, orchestrator's identity only; the gate still runs; the log says so |
 
@@ -143,6 +143,8 @@ Unchanged from v5 §11.
 
 As v5 §12, plus: a batch of three gates once; a batch with a broken middle entry bisects to it and lands the other
 two in order; `--with` lands both or neither. Arbitration cases wait for phase 2.
+As built at 929dd2c (D553-D565): a failed batch is not bisected; the entry its failing tests' frames match goes back
+and the other two land.
 
 ## 13. Decisions taken (flip any)
 
@@ -150,7 +152,7 @@ two in order; `--with` lands both or neither. Arbitration cases wait for phase 2
 |---|---|
 | a lead's test records are not evidence | `covered` stays a gate |
 | interface = changed declaration with outside callers (A1) | any changed symbol with outside callers |
-| batch the waiting entries, bisect on failure (A3) | serial one by one; parallel gates |
+| batch the waiting entries, bisect on failure (A3) (as built at 929dd2c (D553-D565): batched, no bisect; the culprit comes from the record) | serial one by one; parallel gates |
 | landing-tree records answer only with an unchanged CodeGraph closure; none until built (A4) | zone-tool's manifest scope |
 | phase 1 pairs interface fixes by hand with `land --with` (A6) | arbitration in phase 1 |
 | bounced work goes to the back | keeps its slot |
