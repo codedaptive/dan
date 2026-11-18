@@ -5,6 +5,7 @@ Prints one line per check, PASS / FIX / INFO, and exits 1 if anything needs fixi
 writes into a product repo. Written 2026-11-05 after tessera's setup missed the build settings, a clean target,
 the whole-zone test rows and more; run it before unhalting a new team, and after any change to the harness.
 """
+import importlib.util
 import json
 import os
 import re
@@ -45,6 +46,23 @@ def runner_checks(team: str, running: Callable[[str], bool]) -> list[tuple[bool,
     ]
 
 
+def package_checks(repo: Path, lanes) -> list[tuple[bool, str, str]]:
+    """One FIX row per code package folder no lane covers, or one PASS row when none (R-41 item 1), read at the base
+    checkout's HEAD. The rule is loaded from this checkout's bin/land_v55/session/unowned_packages.py at call time,
+    so loading this script runs nothing."""
+    spec = importlib.util.spec_from_file_location(
+        "unowned_packages", Path(__file__).resolve().parent / "land_v55" / "session" / "unowned_packages.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    try:
+        lines = module.unowned_packages(repo, "HEAD", lanes)
+    except (subprocess.CalledProcessError, OSError) as e:
+        return [(False, f"code packages not checked: listing {repo}'s tracked files failed ({e})",
+                 "check the manifest's repo")]
+    return ([(False, line, "add a lane whose path, glob or owns covers it (R-41)") for line in lines]
+            or [(True, "every code package sits in a lane (R-41)", "")])
+
+
 def check(team):
     mpath = CT / "teams" / f"{team}.toml"
     print(f"== {team}")
@@ -58,6 +76,8 @@ def check(team):
     home = root / "team"
     rust, swift = has_file(repo, "Cargo.toml"), has_file(repo, "Package.swift")
     say(None, f"repo {repo} ({'rust ' if rust else ''}{'swift' if swift else ''}".strip() + ")")
+    for row in package_checks(repo, m.get("lanes", [])):
+        say(*row)
 
     # remotes
     for line in git(repo, "remote", "-v").splitlines():
