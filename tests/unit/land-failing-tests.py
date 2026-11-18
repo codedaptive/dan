@@ -1,11 +1,10 @@
 #!/opt/homebrew/bin/python3 -u
 """Stage 6 names failing zones and tests from the kept log, locally or on the validation machine.
-ssh and findings are faked; nothing reaches a machine."""
+ssh, findings and the kept log are faked; no process starts. The cases that run the remote grep and tail in a real
+/bin/sh are in tests/integration/land-failing-tests.py."""
 import importlib.machinery
 import importlib.util
-import os
 import subprocess
-import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -25,47 +24,12 @@ LOG = ("   Compiling ariamcpkit\n"
 TEAM = SimpleNamespace()
 
 
-def shell_ssh(log, calls):
-    """A fake ssh that runs the command it is given in a local shell, with HOME at a folder holding the log, so the
-    remote grep and tail are exercised as written (Kong, codeteam-jj, on a58d280)."""
-    def fake_ssh(a, cmd, timeout=None, input=None):
-        calls.append(cmd)
-        with tempfile.TemporaryDirectory() as home:
-            logs = Path(home) / "land-check-logs"
-            logs.mkdir()
-            (logs / ("c" * 40 + ".log")).write_text(log)
-            r = subprocess.run(["/bin/sh", "-c", cmd], capture_output=True, text=True, timeout=timeout,
-                               env=dict(os.environ, HOME=home))
-        return SimpleNamespace(returncode=r.returncode, stdout=r.stdout, stderr=r.stderr)
-    return fake_ssh
-
-
 def rows(res, log, local=False, findings=()):
     calls = []
-    with patch.object(cl, "ssh", shell_ssh(log, calls)), patch.object(cl, "all_findings", return_value=list(findings)):
+    with patch.object(cl, "ssh", side_effect=AssertionError("pass ssh")), \
+            patch.object(cl, "all_findings", return_value=list(findings)):
         out = cl.validation_test_rows(TEAM, {"local": local, "host": "val"}, "c" * 40, res)
     return out, calls
-
-
-def test_a_remote_failure_names_its_zones_and_tests_from_the_whole_log():
-    out, calls = rows({"result": "fail", "tail": "error: test failed, to rerun pass `--lib`"}, LOG)
-    assert [t["name"] for t in out] == ["AriaMcpKit", "GeniusLocusKit"], out
-    assert out[0]["failing"] == ["dreaming::dreaming_pump_emits_think_events", "intake::encode_intake_parity"]
-    assert len(calls) == 1 and "land-check-logs/" + "c" * 40 + ".log" in calls[0]
-
-
-def test_failing_tests_alone_still_reach_the_suite_row():
-    out, _ = rows({"result": "fail", "tail": ""}, "test a::b ... FAILED\n")
-    assert out == [{"name": "suite", "result": "fail", "seconds": None, "failing": ["a::b"],
-                    "log": "val:~/land-check-logs/" + "c" * 40 + ".log"}], out
-
-
-def test_only_failure_lines_come_back_from_the_remote_read():
-    with patch.object(cl, "ssh", shell_ssh(LOG + "error: 2 tests FAILED in this run\n", [])):
-        got = cl.remote_failure_lines({}, "c" * 40)
-    assert got.splitlines() == ["test dreaming::dreaming_pump_emits_think_events ... FAILED",
-                                "test intake::encode_intake_parity ... FAILED",
-                                "FAILED ZONES: AriaMcpKit GeniusLocusKit"], got
 
 
 def test_a_pass_reads_no_remote_log():
