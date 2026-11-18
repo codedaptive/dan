@@ -1,5 +1,5 @@
 """land_v55.session: bin/codeteam's [land] v55 session, role-text, branch-audit, teardown, init, status,
-preflight-lookup and package-ownership (R-41) functions, one public function per file named after it.
+preflight-lookup, package-ownership (R-41) and branch-sweep backup-read functions, one public function per file named after it.
 
 Host rule, as in land_v55/__init__.py: every file annotates a module global `host`, and its function writes each name
 of bin/codeteam's namespace (functions, constants, imported modules) as `host.<name>` (landing_promotion_v55,

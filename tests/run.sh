@@ -1047,7 +1047,8 @@ check "external home untouched" "[ -f $T/bp/BACKPORTER.md ]"
 check "product repo fingerprint unchanged" "[ \"$BEFORE\" = \"\$(fp)\" ]"
 check "team branches removed" "[ -z \"\$(git -C repos/mootx01-ee.git branch --list 'lane/*' 'unit/*' 'pin/*' exchange integration)\" ]"
 
-# --- v5.5 branch audit distinguishes a lagging backup from divergent or missing copies
+# --- v5.5 branch audit distinguishes a lagging backup from divergent or missing copies, and reports a backup whose
+# branch is gone; the sweep deletes such a backup once it has landed
 BA_DIR="$T/backup-audit"
 BA_REPO="$BA_DIR/clone"
 BA_ORIGIN="$BA_DIR/origin.git"
