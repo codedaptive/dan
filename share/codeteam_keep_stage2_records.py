@@ -9,7 +9,7 @@ import re
 import shutil
 from pathlib import Path
 
-STAGE2_RECORDS_KEPT = 200       # landings whose records are kept; older folders are removed, newest first by mtime
+STAGE2_RECORDS_KEPT = 200       # folders kept, the newest by mtime; older ones are removed
 
 
 def keep_stage2_records(land_dir: str | Path, key: str, rows: list[dict]) -> list[dict]:
