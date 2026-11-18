@@ -25,7 +25,7 @@ lane_effort = "medium"
 gpt_context_tokens = 1000000
 lane_permission_mode = "bypassPermissions"
 orc_permission_mode = "bypassPermissions"
-max_awake_lanes = 4
+max_awake_lanes = 7   # Bob 2026-11-17: every lane of a small team may be awake at once (was 4; sync starved 19 h)
 backup = true
 branch_allow = ["unit/*"]
 # Every push-up, squash and promote: the crate type-checks (once it exists; through codeteam's cargo slots).

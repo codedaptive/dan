@@ -1215,6 +1215,40 @@ check "jj init: head beyond base is refused with repo, base and head" "[ $JJ_BEY
 $CTI init "$JJT/git-team.toml" --lanes a > "$JJT/git.out" 2>&1; JJ_GIT_RC=$?
 check "git init: detached checkout keeps the existing refusal" "[ $JJ_GIT_RC != 0 ] && grep -Fq 'must be the checkout of main' '$JJT/git.out'"
 
+# Init must reject unowned code before writing state, including on a dry run.
+init_package_case() {
+  local d="$T/init-packages" repo="$T/init-packages/repo" root="$T/init-packages/team-root" rc dry_rc good_rc result=0
+  mkdir -p "$repo/crates/cli" "$repo/docs" "$d/xdg"
+  git init -q -b main "$repo"
+  echo package > "$repo/crates/cli/Cargo.toml"; echo docs > "$repo/docs/x"
+  git -C "$repo" add .; G -C "$repo" commit -qm initial
+  printf '[user]\nname = "Test"\nemail = "test@example.invalid"\n' > "$d/jj.toml"
+  cat > "$d/team.toml" <<EOT
+product = "packagetest"
+repo = "$repo"
+base = "main"
+worktree_root = "$root"
+[[lanes]]
+name = "docs"
+path = "docs"
+EOT
+  env JJ_CONFIG="$d/jj.toml" XDG_CONFIG_HOME="$d/xdg" $CTI init "$d/team.toml" --lanes docs > "$d/init.out" 2>&1; rc=$?
+  [ "$rc" != 0 ] && grep -Fq 'crates/cli has no lane; its code would fall to the orc zone' "$d/init.out" || result=1
+  [ ! -e "$root/team/team.json" ] && [ "$(git -C "$repo" worktree list --porcelain | grep -c '^worktree ')" = 1 ] || result=1
+  env JJ_CONFIG="$d/jj.toml" XDG_CONFIG_HOME="$d/xdg" $CTI init "$d/team.toml" --lanes docs --dry-run > "$d/dry.out" 2>&1; dry_rc=$?
+  [ "$dry_rc" != 0 ] && grep -Fq 'crates/cli has no lane; its code would fall to the orc zone' "$d/dry.out" || result=1
+  [ ! -e "$root/team/team.json" ] && [ "$(git -C "$repo" worktree list --porcelain | grep -c '^worktree ')" = 1 ] || result=1
+  cat >> "$d/team.toml" <<EOT
+[[lanes]]
+name = "cli"
+path = "crates/cli"
+EOT
+  env JJ_CONFIG="$d/jj.toml" XDG_CONFIG_HOME="$d/xdg" $CTI init "$d/team.toml" --lanes docs --dry-run > "$d/covered.out" 2>&1; good_rc=$?
+  [ "$good_rc" = 0 ] || result=1
+  [ "$result" = 0 ]
+}
+check "init rejects unowned packages before writing and accepts owned packages" "init_package_case"
+
 cd /; rm -rf "$T"
 # zone-guard.sh runs from a copy in $FZ/tests/runtime/tests/: its G is then $FZ's zone-guard.py, which imports the fake lane_walls in $FZS,
 # and its fixture goes under $FZ/scratchpad/. The table has rows for the fixture's fact-sets (AKit at packages/kits/AKit

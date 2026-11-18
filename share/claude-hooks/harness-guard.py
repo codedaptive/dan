@@ -116,32 +116,43 @@ def main():
         data = json.load(sys.stdin)
     except ValueError:
         return
-    tool = data.get("tool_name", "")
-    inp = data.get("tool_input") or {}
-    cwd = data.get("cwd") or os.getcwd()
-    roots = harness_roots()
+    what = refusal(data.get("tool_name", ""), data.get("tool_input") or {}, data.get("cwd") or os.getcwd(),
+                   harness_roots())
+    if what:
+        deny(what)
+
+
+def refusal(tool, inp, cwd, roots):
+    """What a tool call would change in the harness, as the refusal names it, or None."""
     if tool in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
         p = inp.get("file_path") or inp.get("notebook_path")
-        if p and in_harness(resolve(p, cwd), roots):
-            deny(f"{tool} of `{p}`")
-        return
+        return f"{tool} of `{p}`" if p and in_harness(resolve(p, cwd), roots) else None
     if tool == "Bash":
-        cmd = inp.get("command") or ""
-        # Each part of a compound command on its own. A part that runs one of codeteam's own tools (say, watch,
-        # push-up, watch-agent, zone-tool...) is how a team uses the harness, not a change to it: its arguments
-        # (the manifest path, a message's words) are never read as writes.
-        for seg, words in segments(cmd):
-            while words and ("=" in words[0] and not words[0].startswith(("/", "~", "."))):
-                words = words[1:]                                  # VAR=value prefixes
-            if not words or os.path.basename(words[0]) in TOOLS:
-                continue
-            if not WRITES.search(seg):
-                continue
-            hits = [m.group(1) for m in PATHS.finditer(seg) if in_harness(resolve(m.group(1), cwd), roots)]
-            if not hits and in_harness(resolve(cwd, cwd), roots):
-                hits = [cwd]                     # a write run from inside the harness (git commit there)
-            if hits:
-                deny(f"a command that writes and names `{hits[0]}`")
+        hit = next((t for seg, words in segments(inp.get("command") or "")
+                    if (t := part_target(seg, words, cwd, roots))), None)
+        return f"a command that writes and names `{hit}`" if hit else None
+    return None
+
+
+def command_words(words):
+    """One part's words from the program it runs on: its VAR=value prefixes dropped."""
+    start = next((i for i, w in enumerate(words) if "=" not in w or w.startswith(("/", "~", "."))), len(words))
+    return words[start:]
+
+
+def part_target(seg, words, cwd, roots):
+    """The harness path one part of a Bash command writes to, or None. A part that runs one of codeteam's own tools
+    (say, watch, push-up, watch-agent, zone-tool...) is how a team uses the harness, not a change to it: its arguments
+    (the manifest path, a message's words) are never read as writes. The program a part runs is not what it writes
+    either: `~/.local/bin/uv pip install --python <venv>/bin/python` writes into the venv (aimodel #4644), so only the
+    part's arguments and redirects can name a write target."""
+    words = command_words(words)
+    if not words or os.path.basename(words[0]) in TOOLS or not WRITES.search(seg):
+        return None
+    hits = [m.group(1) for m in PATHS.finditer(" ".join(words[1:])) if in_harness(resolve(m.group(1), cwd), roots)]
+    if hits:
+        return hits[0]
+    return cwd if in_harness(resolve(cwd, cwd), roots) else None    # a write run from inside the harness
 
 
 if __name__ == "__main__":

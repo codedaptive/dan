@@ -58,7 +58,7 @@ def test_public_api_and_security_changes_queue_for_review() -> None:
                              "changed_files": ["A/auth/store.rs"], "reach": ["A", "B"],
                              "check_integration": ["A", "B"], "interface_changes": {"open": ["B"]},
                              "api_delta": {"removed": ["fn open"], "changed": [], "added": []},
-                             "now": "queued-time", "tag_wo": None,
+                             "now": "queued-time", "tag_wo": None, "carried_check": None,
                              "git": SimpleNamespace(returncode=0)}
             for name, result in collaborators.items():
                 stack.enter_context(patch.object(cl, name, return_value=result))
@@ -69,11 +69,12 @@ def test_public_api_and_security_changes_queue_for_review() -> None:
             cl.cmd_land(team, SimpleNamespace(wo="api", with_=[], untested=False))
         entry = json.loads(next((directory / "queue").iterdir()).read_text())
         assert entry == {"wos": ["api"], "wo": "api", "tip": "tip", "base": "tip", "zones": ["A", "B"],
-                         "queued": "queued-time", "state": "waiting", "review": "pending"}
+                         "queued": "queued-time", "state": "waiting", "review": "pending",
+                         "integration": "owed", "files": ["A/auth/store.rs"]}
         assert rec["api"]["removed"] == ["fn open"]
         assert not {"blocking", "perkins", "review"} & rec.keys()
-        assert [call.args[1] for call in team.notify.call_args_list] == ["NOTE", "REQUEST", "REQUEST"]
-        assert [call.args[0] for call in team.notify.call_args_list] == ["Coord-B", "Kong", "Perkins"]
+        assert [call.args[1] for call in team.notify.call_args_list] == ["NOTE", "REQUEST"]
+        assert [call.args[0] for call in team.notify.call_args_list] == ["Coord-B", "Kong"]
         assert [call.args[0] for call in refuse.call_args_list] == [rec]
         v54.assert_called_once_with(team, ["api"])
 
