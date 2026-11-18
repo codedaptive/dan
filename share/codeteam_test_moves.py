@@ -6,7 +6,7 @@ into a group folder, or a test file in no group folder whose only change is its 
 group folder a changed gate would run nowhere). The file NAME says what a test file is, never its folder: a bare
 basename through is_test_file, or the full path through the team's globs. The group comes from folder_kind, or for a
 gate change from the one group word its added lines name. A move into integration or validation is not code; a move
-into unit is still code in v1 (D576 3). The caller runs git; this decides from its output alone.
+into unit is still code in v1 (D576). The caller runs git; this decides from its output alone.
 """
 import re
 from collections.abc import Callable, Iterable

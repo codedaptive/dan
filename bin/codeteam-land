@@ -388,7 +388,7 @@ def no_build_label(kind: str) -> str:
 
 
 def moves_label(moves: list[dict]) -> str:
-    """A test-move landing's label (D576 5): where its moved tests next run."""
+    """A test-move landing's label (D576): where its moved tests next run."""
     if any(move["group"] == "integration" for move in moves):
         return "test-move: no build; the moved tests run in the integration step"
     return "test-move: no build; the moved tests run at Stage 6"
@@ -403,7 +403,7 @@ def member_label(rec: dict, kind: str) -> str:
 
 def set_label(members: list[tuple[dict, str | None]]) -> str | bool:
     """A set's label: False when any member builds, since a member built with the others says nothing (D412);
-    else test-move's when any member moved tests (D576 5), comment-only's when any member is, else docs-only's."""
+    else test-move's when any member moved tests (D576), comment-only's when any member is, else docs-only's."""
     kinds = [kind for _, kind in members]
     if not all(kinds):
         return False
@@ -689,7 +689,7 @@ def comment_only(tree, base: str, doc_suffixes: Iterable[str]) -> bool:
 
 def no_build_kind(team: Team, rec: dict, files: list[str]) -> str | None:
     """'docs-only' (documents only, or no file: a Doc-Level declaration), 'comment-only', 'test-move' (moves_kind,
-    D576 5), or None: a normal landing."""
+    D576), or None: a normal landing."""
     docs = tuple(team.c("docs_only_suffixes", [".md"]))
     if not files or docs_only(files, docs):
         return "docs-only"
@@ -702,7 +702,7 @@ def no_build_kind(team: Team, rec: dict, files: list[str]) -> str | None:
 
 def moves_kind(team: Team, rec: dict, base: str, docs: tuple[str, ...]) -> str | None:
     """'test-move' when the tree's own delta from base is documents, comment-only changes and at least one test moved
-    into integration or validation, with nothing else D412 reads as code (D576 5); its moves go on
+    into integration or validation, with nothing else D412 reads as code (D576); its moves go on
     rec["moved_tests"]. None otherwise, or when git's diff fails."""
     delta = diff_code_files(rec["tree"], base, "HEAD", docs)
     # No code: nothing for a move to set aside. Code with none left was set aside by at least one move.
@@ -2126,7 +2126,7 @@ def stage2_entry(team: Team, wo: str, members: list[tuple[dict, str | None]], ba
                  queued: str, label: str | bool) -> tuple[str, dict]:
     """The note Stage 2's queued line ends with, and the set's queue entry. A set that builds owes Stage 2's
     integration step over its files, which queue-run runs once per batch at landing (rule 13, D554); a set that
-    skipped its build owes it only for its tests moved into integration (D576 5), so a docs-only or comment-only set,
+    skipped its build owes it only for its tests moved into integration (D576), so a docs-only or comment-only set,
     or one whose moves are all into validation, owes none."""
     files = sorted({path for rec, _ in members for path in rec["files"]})
     entry = queue_entry(wo, members[0][0]["tip"], base, zones, queued, [(rec["wo"], rec["tip"]) for rec, _ in members],
@@ -2140,7 +2140,7 @@ def stage2_entry(team: Team, wo: str, members: list[tuple[dict, str | None]], ba
 
 def owe_member_moves(team: Team, entry: dict, rec: dict, moves: list[dict]) -> None:
     """owe_test_moves for one work order's moves: each moved file's zone is the zone that owns it, else the work
-    order's own zone (D576 3)."""
+    order's own zone (D576)."""
     owe_test_moves(entry, moves, lambda path: owning_zone(team.zones, path, in_scope) or rec["zone"])
 
 
@@ -3453,7 +3453,7 @@ def cmd_doc_fix(team: Team, a) -> None:
     in the work order's tree onto the reviewed tip, which moves in every record under one Lock: Stage 2 stands,
     nothing rebuilds or tests, the review stays pending (D574; Bob via creator #4750: "Only changes to code go back
     through the entire process."). Under the same Lock the queue entry owes the integration step for the tests moved
-    into integration and the record keeps the moves (D576 4)."""
+    into integration and the record keeps the moves (D576)."""
     me = os.environ.get("CODETEAM_SESSION")
     row_path = team.dir / "reviews" / f"{safe(a.wo)}.json"
     with Lock(team):
@@ -3500,7 +3500,7 @@ def doc_fix_move_tip(rec: dict, records: list[tuple[Path, dict]], old: str, new:
 
 
 def doc_fix_owe_moves(team: Team, rec: dict, entry: dict, moves: list[dict]) -> None:
-    """doc-fix's test moves on its queue entry (owe_member_moves) and on rec["moved_tests"] (D576 4)."""
+    """doc-fix's test moves on its queue entry (owe_member_moves) and on rec["moved_tests"] (D576)."""
     if moves:
         owe_member_moves(team, entry, rec, moves)
         rec["moved_tests"] = rec.get("moved_tests", []) + moves
@@ -3531,7 +3531,7 @@ def doc_fix_facts(team: Team, rec: dict, env: dict) -> tuple[str, dict]:
     """The tree object the tree's files would commit as, staged with `add -A` in the index file env names, and
     doc_fix_refusal's facts about its delta from HEAD: D412's detector (diff_code_files) less the test moves into
     integration or validation (diff_test_moves) as "code", every test move as "moves", the paths of the moves into
-    unit as "unit_moves" (D576 4), and the zone's walls."""
+    unit as "unit_moves" (D576), and the zone's walls."""
     tree, branch = rec["tree"], rec["branch"]
     git(tree, "add", "-A", env=env)
     written = git(tree, "write-tree", env=env).stdout.strip()

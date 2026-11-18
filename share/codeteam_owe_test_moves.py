@@ -1,4 +1,4 @@
-"""Record on a queue entry the integration run its test moves owe (D576 3-4, Bob via creator #4751 (A); S-78).
+"""Record on a queue entry the integration run its test moves owe (D576, Bob via creator #4751 (A); S-78).
 
 A test moved into integration is not code, but it has not run in its new group yet: the entry owes an integration
 run, names the moved file, and names the zone that owns it. A move into validation or unit owes nothing here.

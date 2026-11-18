@@ -5,7 +5,7 @@ creator #4751).
 and test moves into integration or validation, onto the reviewed tip, so it refuses, in this order: a tree not on its
 branch (a land's set merge left in it); a HEAD that is not the reviewed tip (the commit would carry unreviewed commits
 past review); nothing to commit; any changed or new file outside the work order's zone; any test moved into the unit
-group (code in v1, D576 3); and any file D412's detector reads as code that is not a test move, each named so the
+group (code in v1, D576); and any file D412's detector reads as code that is not a test move, each named so the
 reviewer files those as findings. The caller gathers the facts from git; this decides from them alone.
 """
 
