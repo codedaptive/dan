@@ -5,10 +5,10 @@ host: object  # bin/codeteam's namespace, set by bind in this folder's __init__.
 import fcntl
 
 # The findings lock, file name and row shape are codeteam-land's (FindingsLock, findings_path, load_findings and
-# save_findings) and the check slot's record_tool_findings': both tools write land/findings/<wo>.json, so they take
-# the one lock and keep the one schema.
+# save_findings): both tools write land/findings/<wo>.json, so they take the one lock and keep the one schema.
 BY = "plan-check"
-# On the 1|2|3 scale 1 is a reviewer's "exploitable now, or secrets exposed"; a gap in the plan is not that.
+# Severity 1|2|3, as roles/assistants/perkins-land.md:9 files it; 1 there is "exploitable now, or secrets exposed" (line
+# 11), and a gap in the plan is not that.
 SEVERITY = 2
 REFUSED = "refused by plan-check at G1; sent back to the lead"
 
