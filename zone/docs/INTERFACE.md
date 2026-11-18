@@ -918,7 +918,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     them, in order (`save_findings`), and returns them. `build` runs under the lock, so ids numbered from the rows it
     is handed (`<f>#<n>`) are unique. A raise from loading or from `build` propagates with nothing saved; no rows, no
     write. `record_tool_findings` and `change_finding` file their rows through it. A caller outside `codeteam-land`
-    (cli's plan-check in `bin/codeteam`) reaches it by loading `bin/codeteam-land` as a module and calling
+    can reach it by loading `bin/codeteam-land` as a module and calling
     `append_findings(Team(<manifest>, create=False), <wo>, build)`.
   - **The store.** The reviewers' findings file `land/findings/<wo>.json`, written under the findings lock only when a
     row is new. The id is

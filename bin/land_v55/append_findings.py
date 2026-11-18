@@ -9,8 +9,8 @@ def append_findings(team: Team, f: str, build) -> list[dict]:
     save, and return those rows. build runs under the lock, so ids it numbers from the rows it got (<f>#<len+k>) are
     unique. No rows, no write. A raise from load or build propagates with nothing saved.
 
-    Any caller that loads codeteam-land can use it: bin/codeteam's plan_check can load bin/codeteam-land as a module
-    and call land.append_findings(land.Team(t.manifest, create=False), wo, build)."""
+    A caller outside codeteam-land can load bin/codeteam-land as a module and call
+    land.append_findings(land.Team(manifest, create=False), wo, build)."""
     with host.FindingsLock(team):
         items = host.load_findings(team, f)
         rows = build(list(items))
