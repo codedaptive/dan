@@ -92,6 +92,7 @@ def test_doc_fix_move_and_batch():
     row = entry("docmove")
     assert row.get("integration") == "owed" and new in row["files"] and "A" in row["zones"]
     assert {"path": new, "from": old, "to": new, "group": "integration"} in record("docmove")["moved_tests"]
+    assert record("docmove")["no_build"] == "test-move: no build; the moved tests run in the integration step"
     must_land("reviewed", "docmove", session="Kong")
     result = land("queue-run", "--once")
     assert result.returncode == 0, result.stdout + result.stderr
@@ -121,6 +122,8 @@ def test_stage2_move_skips_build_and_owes_integration():
     label = "test-move: no build; the moved tests run in the integration step"
     assert result.returncode == 0 and label in result.stdout + result.stderr, result.stdout + result.stderr
     assert record("stage2move")["no_build"] == label
+    built = [row for row in record("stage2move").get("stage2") or [] if row.get("group") in ("compile", "unit")]
+    assert built == [], built
     assert gates() == before and files(BUILD_QUEUE) == jobs
     row = entry("stage2move")
     assert row.get("integration") == "owed" and new in row["files"] and "A" in row["zones"]
