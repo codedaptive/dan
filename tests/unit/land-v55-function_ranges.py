@@ -1,5 +1,6 @@
 """function_ranges over stubbed rows of the index's nodes table (kind, name, start_line, end_line): the innermost
-function or method enclosing the line, both ends inclusive; None when the index cannot answer."""
+function or method enclosing the line, both ends inclusive; None when the index cannot answer. The filesystem checks
+(host.os.path.islink, isfile) and sqlite are faked."""
 import importlib.machinery
 import importlib.util
 import sqlite3

@@ -1,4 +1,6 @@
-"""Attribute G7 failures using complete or incomplete CodeGraph callee answers."""
+"""Attribute G7 failures using complete or incomplete CodeGraph callee answers. unowned_failure, _path_ranges and
+failing_test_callees run for real; the CLI (subprocess.run, shutil.which), the index checks (os, index_root),
+function_ranges, squash_hunks and the team and zone lookups are faked."""
 import importlib.machinery
 import importlib.util
 import json
