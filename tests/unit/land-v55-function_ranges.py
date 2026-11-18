@@ -57,6 +57,16 @@ def test_same_start_selects_shorter_enclosing_function(index, tmp_path):
     assert cl.function_ranges(None, tmp_path, "a.py", 3) == [("inner", 3, 4)]
 
 
+@pytest.mark.parametrize(("rows", "line", "expected"), [
+    ([("function", "inner", 3, 4), ("function", "outer", 1, 10)], 3, [("inner", 3, 4)]),
+    ([("function", "inner", 3, 4), ("function", "outer", 1, 10)], 8, [("outer", 1, 10)]),
+    ([("function", "inner", 3, 4), ("function", "outer", 3, 10)], 3, [("inner", 3, 4)]),
+])
+def test_innermost_does_not_depend_on_row_order(index, tmp_path, rows, line, expected):
+    index[2].execute.return_value = rows
+    assert cl.function_ranges(None, tmp_path, "a.py", line) == expected
+
+
 def test_module_level_line_is_not_a_function(index, tmp_path):
     index[2].execute.return_value = [("file", "a.py", 1, 20), ("function", "run", 5, 8)]
     assert cl.function_ranges(None, tmp_path, "a.py", 3) == []

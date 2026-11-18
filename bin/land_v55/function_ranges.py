@@ -6,7 +6,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def function_ranges(team: Team, folder: Path, path: str, line: int) -> list[tuple[str, int, int]] | None:
     """The innermost function or method of `path` enclosing `line` in folder's CodeGraph index, as
     [(name, first line, last line)]: of the enclosing ones, the latest start, and on a tie the earliest end. [] when
-    none encloses it. The index is read directly because the CLI gives each symbol's start and kind but no end line.
+    none encloses it. The index is read directly: the file's symbol listing (`node --symbols-only`) and `callees -j`
+    give start lines only, and `query -j`, which has end lines, is a fuzzy name search, one call per function.
     None when the index cannot answer: .codegraph is a symlink, the database is not a file, the read fails, or the
     index has no node for `path`."""
     index = folder / ".codegraph"
