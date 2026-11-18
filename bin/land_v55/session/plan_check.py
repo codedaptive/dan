@@ -26,8 +26,8 @@ def plan_check(t: Team, wo: str) -> int:
         print(f"plan-check: no request folder record for {wo} at {path}", file=host.sys.stderr)
         return 2
     tree = record["tree"]
-    # jj prints names relative to its cwd, not to -R; the plan holds tree-relative names and G1 runs plan-check from
-    # the coordinator's folder, so jj runs in the tree.
+    # jj prints names relative to its cwd, not to -R; the plan holds tree-relative names and plan-check may run from
+    # another folder, so jj runs in the tree.
     diff = host.subprocess.run(["jj", "diff", "-R", tree, "-r", f"{record['bookmark']}..@", "--name-only"],
                                capture_output=True, text=True, cwd=tree)
     if diff.returncode != 0:
