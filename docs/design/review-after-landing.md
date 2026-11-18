@@ -70,7 +70,8 @@ As built at 929dd2c (D553-D565): Perkins is not a feature owner; `owners()` leav
 
 ## 4. Findings
 
-**File:** `<team root>/land/findings/<feature>.json`, a JSON list, one entry per finding. Read it before filing. Write
+**File:** `<team root>/land/findings/<feature>.json` for a v5.4 feature, `<change>.json` (the published change ID)
+under v5.5, `<wo>.json` for tool findings: a JSON list, one entry per finding. Read it before filing. Write
 it only through the commands.
 
 ```json
