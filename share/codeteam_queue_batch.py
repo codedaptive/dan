@@ -34,7 +34,8 @@ def _rows(land, results: list[dict]) -> list[dict]:
 
 def _frames(team, land, tree: Path, text: str) -> tuple[list[list], list[str]]:
     """A failing step's stack frames in the repo, then its failing tests' callees (tree's index, else the repo's),
-    each once; and the failing tests whose callees answer was incomplete (_run_steps keeps them as "callees_incomplete")."""
+    each once; and the failing tests whose callees answer was incomplete (_run_steps keeps them as
+    "callees_incomplete")."""
     callees, incomplete = failing_test_callees(tree, land.failing_test_names(text), repo=team.repo)
     frames = []
     for frame in failure_frames(text, tree) + callees:
