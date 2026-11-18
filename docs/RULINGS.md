@@ -541,7 +541,8 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
   2. Flag: when a landing's tests run over 15 minutes in total, the landing record and its line on General say so,
      with the steps' run times.
   3. Follow-up: the flag opens one work order for the lane that owns the slowest tests: find why they take that long
-     and write it up in a report. The team's designer reviews it and takes it to Bob if it needs a rule change. One
+     and write it up in a report (at a Stage 5 recheck, only when a work order it covers was over 15 minutes at its own
+     Stage 2 too, D566). The team's designer reviews it and takes it to Bob if it needs a rule change. One
      open follow-up per lane at a time.
   4. It is a flag, not a hold: the landing goes on as now.
 - **Follow-up owner (Bob's Q-slow-owner (b), via the creator, #4612, 2026-11-17; D548):** when the slowest tests'
@@ -550,6 +551,9 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
 - **As built at 929dd2c (D553-D565):** item 2's "in total" counts the union of the test steps' run intervals (D564):
   steps that ran side by side count once, serial ones add, and queue waits are still left out. The flag is made at
   `land`, once per batch at queue-run, and once per Stage 5 recheck batch.
+- **Recheck follow-up (creator #4708, deciding Orc-Codeteam #4684 under Bob's rules, 2026-11-17; D566):** "A recheck
+  opens a slow follow-up only if the same work order's Stage 2 was also over 15 minutes; otherwise the flag line says
+  load."
 - **Also answered (creator, from Bob's definition, #4283):** Q-unit-recheck. No stage change. A unit test covers one
   function, so another change cannot break it. The test that broke (codeteam-jj `tests/unit/land-v55-record-race.py`)
   drives several functions on real files, so it is an integration test filed as a unit test.

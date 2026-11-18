@@ -135,7 +135,9 @@ def fixture(tmp_path):
         recheck_steps=Mock(side_effect=steps), step_results=Mock(side_effect=results),
         keep_recheck_logs=Mock(side_effect=keep_logs), team_env=Mock(return_value={}),
         stage2_record=Mock(side_effect=stage_record), slow_tests_flag=Mock(return_value={"total_s": 901}),
-        report_slow_tests=Mock(), merge_landing_member=Mock(side_effect=merge), landing_conflict=Mock(),
+        report_slow_tests=Mock(), test_run_s=Mock(return_value=1000.0),
+        is_test_step=Mock(), step_run_seconds=Mock(),
+        merge_landing_member=Mock(side_effect=merge), landing_conflict=Mock(),
         conflicting_landings=Mock(return_value=["prior"]), land_entry=Mock(side_effect=land_entry),
         out=Mock(side_effect=out), now=Mock(return_value="finished"),
         zone_session=lambda team_, zone: "Coord-" + zone,
@@ -160,6 +162,16 @@ def test_whole_batch_passes_and_saves_rows_before_landing_in_order(fixture):
             {"step": "compile A", "result": "pass", "seconds": 1, "group": "compile", "kept": "batch-integ+ta+t"},
             {"step": "tests A", "result": "pass", "seconds": 1, "group": "integration", "kept": "batch-integ+ta+t"}]
     f.land.keep_recheck_logs.assert_called_once()
+
+
+def test_batch_measure_saved_for_every_member_before_first_land(fixture):
+    f = fixture
+    f.records["a"]["stage2_tests_s"] = 1200.0
+    f.records["a2"]["stage2_tests_s"] = 400.0
+    assert queue_batch(f.team, f.paths, f.land) is True
+    saved = {row["wo"]: row for row in f.landed[0][1]}
+    assert {wo: saved[wo].get("stage2_tests_s") for wo in ("a", "a2", "b")} == {
+        "a": 1200.0, "a2": 1000.0, "b": 1000.0}
 
 
 def test_failing_batch_runs_once_and_sends_back_only_the_matching_entry(fixture):
