@@ -112,6 +112,10 @@ from codeteam_interface_blast import interface_blast
 from codeteam_own_plus import own_plus
 from codeteam_declared_seed import declared_seed
 from codeteam_seed_zones import seed_zones
+from codeteam_failing_test_names import failing_test_names
+from codeteam_failure_lines import FAILURE_LINES, failure_lines
+from codeteam_file_test_rows import file_test_rows
+from codeteam_validation_log import validation_log
 
 # Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
 # codeteam's own bin comes first so cargo, swift and xcodebuild in the gate's jobs go through the slot wrappers
@@ -5170,7 +5174,8 @@ def validation_tests(res: dict, steps_log: str | None, open_names: list[str]) ->
 
 
 def team_validation_tests(res: dict, open_names: list[str]) -> list[dict]:
-    """A team's suite names failing zones or modules; a pass also clears its open test names."""
+    """A team's suite names failing zones or modules, or else failing test files (vitest's summary); a pass also clears
+    its open test names."""
     suite = {"name": "suite", "result": res["result"], "seconds": res.get("seconds")}
     if res["result"] == "pass":
         return [suite, *({"name": name, "result": "pass", "seconds": None} for name in open_names)]
@@ -5182,7 +5187,7 @@ def team_validation_tests(res: dict, open_names: list[str]) -> list[dict]:
         if res["result"] == "hung":
             tests.append(suite)
         return tests
-    return [suite]
+    return file_test_rows(res, open_names) or [suite]
 
 
 def validation_zone(team: Team, name: str) -> str:
@@ -5205,6 +5210,8 @@ def open_validation_finding(team: Team, C: str, test: dict, when: str) -> None:
     what = f"{test['name']} {'hangs' if test['result'] == 'hung' else 'fails'} in validation at C {C[:10]}"
     if test.get("failing"):
         what += f"; failing tests: {', '.join(test['failing'])}"
+    if test.get("log"):
+        what += f"; log: {test['log']}"
     items.append({"id": fid, "time": when, "by": "validation", "also": [], "feature": "validation", "wos": [],
                   "zone": zone, "where": test["name"], "severity": 2, "kind": "test", "what": what,
                   "belongs": "", "state": "open", "fixed_by": None, "closed": None, "reason": None,
@@ -5278,12 +5285,10 @@ def disk_check(team: Team, a: dict) -> dict:
     return disk | {"free_after_gib": after}
 
 
-FAILURE_LINES = r"FAILED (ZONES|MODULES):|^test .* FAILED$"
-
-
 def remote_failure_lines(a: dict, C: str) -> str:
-    """The failing zones and tests from the validation machine's whole log for C: the result keeps only the log's
-    tail, which may hold neither (moot, 2026-11-11: two Rust failures were recorded as 'suite')."""
+    """The failure lines of the validation machine's whole log for C, chosen there by grep with FAILURE_LINES: the
+    result keeps only the log's tail, which may hold none of them (moot, 2026-11-11: two Rust failures were recorded
+    as 'suite'). A local run reads its own log through failure_lines."""
     try:
         r = ssh(a, f"grep -hE {shlex.quote(FAILURE_LINES)} ~/land-check-logs/{C}.log 2>/dev/null | tail -400",
                 timeout=120)
@@ -5292,39 +5297,22 @@ def remote_failure_lines(a: dict, C: str) -> str:
     return r.stdout if r.returncode in (0, 1) else ""
 
 
-FAILING_TEST_LINES = (
-    re.compile(r"^test (\S+) \.\.\. FAILED$"),                              # Rust (cargo test, nextest's libtest)
-    re.compile(r"Test Case '-\[(\S+) (\S+)\]' failed \("),                  # XCTest
-    re.compile(r"Test case '([^']+)' failed"),                              # xcodebuild's per-case line
-    re.compile(r"FAILED (\S+::\S+)"),                                       # pytest's summary
-)
-SWIFT_TESTING_FAILED = re.compile(r"(?:^|\s)Test (.+?) failed after [\d.]+ seconds")
+def kept_failure_lines(a: dict, C: str) -> str:
+    """The failure lines of the kept log of tier a's run at C: read here for a local tier, on the validation machine
+    for a remote one; "" when the log is missing."""
+    if not a.get("local"):
+        return remote_failure_lines(a, C)
+    log = Path.home() / "land-check-logs" / f"{C}.log"
+    return failure_lines(log.read_text(errors="replace")) if log.exists() else ""
 
 
-def failing_test_names(text: str) -> list[str]:
-    """The failing tests a test log names, in order, once each: Rust, XCTest, pytest, and Swift tests from xcodebuild's
-    'Failing tests:' list or, when a log has none, Swift Testing's 'Test x failed after' lines (whose glyph prefix
-    differs between swift test and xcodebuild)."""
-    names, listed, swift = [], [], []
-    in_list = False
-    for line in text.splitlines():
-        stripped = line.strip()
-        if in_list:
-            if stripped and line[:1].isspace():
-                listed.append(stripped)
-                continue
-            in_list = False
-        if stripped == "Failing tests:":
-            in_list = True
-            continue
-        for pattern in FAILING_TEST_LINES:
-            if m := pattern.search(stripped):
-                names.append(".".join(m.groups()))
-                break
-        else:
-            if (m := SWIFT_TESTING_FAILED.search(stripped)) and not m[1].startswith("run with "):
-                swift.append(m[1])
-    return list(dict.fromkeys(names + (listed or swift)))
+def mark_failed_rows(tests: list[dict], failing: list[str], log: str) -> None:
+    """Every fail or hung row names the kept log, and the run's failing tests when it names none of its own."""
+    for test in tests:
+        if test["result"] in ("fail", "hung"):
+            test["log"] = log
+            if failing:
+                test.setdefault("failing", failing)
 
 
 def validation_test_rows(team: Team, a: dict, C: str, res: dict) -> list[dict]:
@@ -5335,16 +5323,14 @@ def validation_test_rows(team: Team, a: dict, C: str, res: dict) -> list[dict]:
         log = Path.home() / "land-check-logs" / f"{C}.log"
         steps_log = log.read_text() if log.exists() else ""
     failing = []
-    if not a.get("local") and res["result"] in ("fail", "hung"):
-        lines = remote_failure_lines(a, C)
+    if steps_log is None and res["result"] in ("fail", "hung"):
+        lines = kept_failure_lines(a, C)
         res = dict(res, tail=res.get("tail", "") + "\n" + lines)
         failing = failing_test_names(lines)[:20]
     tests = validation_tests(res, steps_log,
                              list(dict.fromkeys(fix["test"] for fix in all_findings(team)
                                                 if fix["state"] == "open" and fix.get("by") == "validation")))
-    for test in tests:
-        if failing and test["result"] in ("fail", "hung"):
-            test["failing"] = failing
+    mark_failed_rows(tests, failing, validation_log(a, C))
     return tests
 
 
