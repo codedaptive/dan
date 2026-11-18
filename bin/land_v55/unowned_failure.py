@@ -17,9 +17,9 @@ def unowned_failure(team: Team, folder: Path, rec: dict, failure: str) -> list[s
     (function_ranges, failing_test_callees), each from the index's real start and end lines, and a member is on it
     when one of its diff hunks (squash_hunks) overlaps one of those functions. Without an index, or when a CodeGraph
     read cannot answer, the frames alone decide, by file: a member is on the path when it changed a file a frame
-    names, and one line says so. Two or more members on the path: all of them. None: nothing goes back for it, the zone that owns
-    the failing test's file (the orchestrator when none does) gets a REQUEST to fix it forward, one line says so, and
-    the result is []."""
+    names, and one line says so. Two or more members on the path: all of them. None: nothing goes back for it, the
+    zone that owns the failing test's file (the orchestrator when none does) gets a REQUEST to fix it forward, one
+    line says so, and the result is []."""
     frames = [(path, int(line)) for path, line in host.re.findall(_FRAME, failure)]
     members = host.landing_members(rec)
     ranges = _path_ranges(team, folder, frames)

@@ -1,4 +1,5 @@
-"""Index nodes' kind and start/end lines select the innermost enclosing function or method, inclusively."""
+"""function_ranges over stubbed rows of the index's nodes table (kind, name, start_line, end_line): the innermost
+function or method enclosing the line, both ends inclusive; None when the index cannot answer."""
 import importlib.machinery
 import importlib.util
 import sqlite3
