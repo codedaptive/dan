@@ -119,6 +119,8 @@ FILES = (
     "index_root",
     # folder index seed (S-59)
     "seed_folder",
+    # findings store
+    "append_findings",
 )
 # The file of names, not functions: the [land] v55 files in the team's land/ folder and the integration folder.
 CONSTANTS = "land_files"

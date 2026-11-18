@@ -18,15 +18,12 @@ def change_finding(team: Team, a) -> None:
         host.agree_finding(team, change, a.same_as, me)
         return
     _check_fields(team, a)
-    with host.FindingsLock(team):
-        items = host.load_findings(team, change)
-        fid = f"{change}#{len(items) + 1}"
-        finding = {"id": fid, "time": host.now(), "by": me, "also": [], "feature": change, "change_id": change,
-                   "commit": row["commit"], "wos": [], "zone": a.zone, "where": a.where, "severity": a.severity,
-                   "kind": a.kind, "what": a.what, "belongs": a.belongs, "state": "open", "fixed_by": None,
-                   "closed": None, "reason": None}
-        items.append(finding)
-        host.save_findings(team, change, items)
+    finding, = host.append_findings(team, change, lambda items: [{
+        "id": f"{change}#{len(items) + 1}", "time": host.now(), "by": me, "also": [], "feature": change,
+        "change_id": change, "commit": row["commit"], "wos": [], "zone": a.zone, "where": a.where,
+        "severity": a.severity, "kind": a.kind, "what": a.what, "belongs": a.belongs, "state": "open",
+        "fixed_by": None, "closed": None, "reason": None}])
+    fid = finding["id"]
     m = f"codeteam-land {team.manifest}"
     if a.kind == "security":
         host.security_fix_forward(team, finding, f"change {change} at {row['commit'][:12]}",
