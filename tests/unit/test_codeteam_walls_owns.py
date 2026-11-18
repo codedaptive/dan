@@ -18,6 +18,38 @@ finally:
     sys.dont_write_bytecode = dont_write_bytecode
 
 
+def test_a_codegraph_host_shaped_lane():
+    assert module.walls_owns(
+        [
+            "src/mcp", "src/sync", "src/bin", "src/db/wal-valve.ts", "src/extensions/host",
+            "__tests__/extensions/host", "__tests__/helpers", "__tests__/fixtures",
+            "__tests__/a.test.ts", "__tests__/b.test.ts", "__tests__/c.test.ts", "__tests__/d.test.ts",
+            "__tests__/e.test.ts", "__tests__/f.test.ts", "__tests__/g.test.ts", "__tests__/h.test.ts",
+            "__tests__/i.test.ts", "__tests__/j.test.ts", "__tests__/k.test.ts", "__tests__/l.test.ts",
+            "__tests__/m.test.ts", "__tests__/n.test.ts", "__tests__/o.test.ts", "__tests__/p.test.ts",
+            "__tests__/q.test.ts", "__tests__/r.test.ts", "__tests__/s.test.ts", "__tests__/t.test.ts",
+        ],
+        "/Users/bob/devlop/codeteam/teams/codegraph.toml",
+    ) == (
+        "`src/mcp`, `src/sync`, `src/bin`, `src/db/wal-valve.ts`, `src/extensions/host`, "
+        "`__tests__/extensions/host`, `__tests__/helpers`, `__tests__/fixtures`, "
+        "`__tests__/`: 20 files (the lane's `owns` in /Users/bob/devlop/codeteam/teams/codegraph.toml)"
+    )
+
+
+def test_a_trailing_slash_entry_is_a_folder_even_with_a_dot():
+    assert module.walls_owns(
+        [
+            "docs", "src/v1.2/", "src/a.py", "src/b.py", "src/c.py", "src/d.py",
+            "bin", "tools", "assets", "config", "scripts", "share", "examples",
+        ],
+        "teams/example.toml",
+    ) == (
+        "`docs`, `src/v1.2/`, `src/`: 4 files (the lane's `owns` in teams/example.toml), "
+        "`bin`, `tools`, `assets`, `config`, `scripts`, `share`, `examples`"
+    )
+
+
 def test_empty_owns_returns_empty_text():
     assert module.walls_owns([], "teams/example.toml") == ""
 

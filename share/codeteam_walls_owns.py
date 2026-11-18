@@ -13,8 +13,9 @@ CROWDED_OVER = 3        # files in one folder; more than this collapses into one
 
 
 def _is_file(entry: str) -> bool:
-    # Told from the text, not the disk, so the render does not depend on the lane's tree; a glob is never a file.
-    return bool(PurePosixPath(entry).suffix) and not any(c in entry for c in "*?[")
+    # Told from the text, not the disk, so the render does not depend on the lane's tree; a glob or an entry ending
+    # in "/" is never a file (PurePosixPath drops the slash, so `src/v1.2/` would otherwise have a suffix).
+    return bool(PurePosixPath(entry).suffix) and not entry.endswith("/") and not any(c in entry for c in "*?[")
 
 
 def walls_owns(owns: list[str], manifest) -> str:
