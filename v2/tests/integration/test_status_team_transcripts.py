@@ -64,3 +64,22 @@ def test_integration_team_transcripts_excludes_longer_sibling_team_name(tmp_path
         os.utime(transcript, (200, 200))
     result = team_transcripts(projects, "demo", str(repo), 150, home=home)
     assert {entry["session_id"] for entry in result} == {"own", "design", "repo"}
+
+
+def test_integration_team_transcripts_keeps_own_folder_whose_directory_is_gone(tmp_path):
+    home = tmp_path / "home"
+    projects = home / ".claude" / "projects"
+    team = home / "devlop" / "team-demo"
+    sibling = home / "devlop" / "team-demo-extra"
+    (team / "workcrews").mkdir(parents=True)
+    sibling.mkdir(parents=True)
+    encode = lambda path: str(path).replace("/", "-").replace(".", "-")
+    for path, session in ((team / "scratch-gone" / "x", "stale-own"),
+                          (sibling / "workcrews" / "v2", "sibling")):
+        folder = projects / encode(path)
+        folder.mkdir(parents=True)
+        transcript = folder / f"{session}.jsonl"
+        transcript.write_text('{}\n')
+        os.utime(transcript, (200, 200))
+    result = team_transcripts(projects, "demo", str(home / "devlop" / "repo"), 150, home=home)
+    assert {entry["session_id"] for entry in result} == {"stale-own"}

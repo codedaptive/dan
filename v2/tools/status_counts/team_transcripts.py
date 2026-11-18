@@ -8,7 +8,7 @@ from status_counts.project_folder import project_folder
 
 
 def team_transcripts(projects_root: Path, team: str, repo: str, since: float, *, home: Path) -> list[dict]:
-    folders = {*_team_folders(projects_root, home / "devlop" / f"team-{team}"), projects_root / project_folder(repo)}
+    folders = {*_team_folders(projects_root, home / "devlop", team), projects_root / project_folder(repo)}
     return [
         {"path": path, "folder": folder, "session_id": path.stem,
          "subagents": _subagents(folder / path.stem / "subagents", since)}
@@ -17,16 +17,17 @@ def team_transcripts(projects_root: Path, team: str, repo: str, since: float, *,
     ]
 
 
-def _team_folders(projects_root: Path, team_dir: Path) -> list[Path]:
-    """Project folders of working directories inside team_dir. The name prefix alone also matches a sibling
-    team whose name extends this one (team-x and team-x-jj), so the rest must name an entry of team_dir."""
-    if not team_dir.is_dir():
-        return []
-    prefix = project_folder(str(team_dir)) + "-"
-    entries = [project_folder(entry.name) for entry in team_dir.iterdir()]
+def _team_folders(projects_root: Path, devlop: Path, team: str) -> list[Path]:
+    """Project folders whose name starts with team-<team>'s folder name. The prefix also matches a sibling team
+    whose name extends this one (team-x and team-x-jj), so a folder whose rest names an existing sibling
+    directory belongs to that sibling. Whether team-<team> or the rest's entry still exists does not matter."""
+    prefix = project_folder(str(devlop / f"team-{team}")) + "-"
+    sibling_prefix = f"team-{team}-"
+    siblings = [project_folder(entry.name.removeprefix(sibling_prefix))
+                for entry in devlop.glob(glob.escape(sibling_prefix) + "*") if entry.is_dir()]
     return [
         folder for folder in projects_root.glob(glob.escape(prefix) + "*")
-        if any(_names_entry(folder.name.removeprefix(prefix), entry) for entry in entries)
+        if not any(_names_entry(folder.name.removeprefix(prefix), sibling) for sibling in siblings)
     ]
 
 
