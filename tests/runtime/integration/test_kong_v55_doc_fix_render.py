@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 
 
 @pytest.fixture(scope="module")
@@ -66,21 +66,36 @@ def kong_text(codeteam, role_team):
     "required",
     [
         "comment-integrity subagent",
-        "jj squash",
+        "test-mover helper",
+        "first review is the whole review",
+        "finding graders",
+        "one full list",
+        "the code findings alone",
+        "a doc test, a Python docstring, a compiled snippet",
+        "changing no assertion",
+        "Only the moved tests run again",
+        "a moved test that fails is a code finding",
+        "made as an RWT is",
+        "jj squash --from <fix> --into <squash>",
+        "jj workspace remove",
         "keeps its change ID",
         "until none of the zone's request folders is open",
-        "Docstrings and doc tests are code",
-        "the code findings alone",
-        "hold the doc findings",
-        "at the re-review after the rework",
-        "as gone",
-        "as fixed by you",
         "no send-back, no second full review and no rebuild",
-        "f29fc253",
+        "jj interdiff",
+        "misfiled-test findings",
+        "at the re-review after the rework",
+        "as fixed by you",
+        "as gone",
+        "9ca6b4a5",
     ],
 )
 def test_v55_kong_doc_fix_text(kong_text, required):
     assert required in kong_text
+
+
+@pytest.mark.parametrize("obsolete", ["f29fc253", "df918012", "S-61", "S-62", "S-63"])
+def test_v55_kong_omits_replaced_rulings(kong_text, obsolete):
+    assert obsolete not in kong_text
 
 
 def test_v55_kong_has_no_unrendered_placeholders(kong_text):
