@@ -17,7 +17,10 @@ land-change and land-verdict land, publish and move the zones in jj.
 Seat commands. The request lead joins (SPEC v5.5 §5.2-5.3); the zone coordinator runs the zone's ZITs (§6; a run
 over the slow-tests limit is flagged, never held, with a follow-up for the zone's next squash: zit_slow_tests),
 squashes (§7.1) and withdraws a squash still out, with its reason (squash-withdraw); Kong reads, approves and trial-merges a
-squash, or sends its findings back to the zone (§7.3-7.4, settled S-3). Each command writes the team's jj config first
+squash, or sends its findings back to the zone (§7.3-7.4). An approval holds at a later commit of the change while
+its diff is unchanged since (settled S-3) or, for one recorded with approve --with-fix, while the interdiff from the
+commit Kong reviewed is exactly the fix he folded in and recorded (kept_approval, over approval_record); anything else
+voids it. Each command writes the team's jj config first
 (S-4) and gives its path to the library's jj calls (zit_lock takes none). The library keys a zone's ZIT lock and its
 S-2 squash record by the zone string it is given, so zit, squash and squash-withdraw, which name a zone, give it as its
 bookmark zone/<zone>, as wo-cut records it; land-change keys
@@ -109,6 +112,7 @@ FILES = (
     # §10 bisect
     "published_rows", "published_zone", "open_validation_tests", "failing_names", "bisect_step", "bisect_published",
     "bisect_blame", "bisect_answer",
+    "approval_record", "kept_approval",
 )
 # The file of names, not functions: the [land] v55 files in the team's land/ folder and the integration folder.
 CONSTANTS = "land_files"
