@@ -1012,7 +1012,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     member. On pass, `bin/land_v55/publish_batch.py` `publish_batch(team, rec, folder, cfg, step)` moves the
     base once and records each member as published in order (its `land/v55-published.jsonl` row, `published <id>`,
     fixes closed, NOTEs and review through `publish_landing`); a refused publish resets the batch and names
-    `land-change --all`.
+    `land-change --all`. Each member's record carries `review_commit`, its own squash commit, so its review request
+    (`bin/land_v55/ask_review.py` `ask_review`) reads that member's change (`git diff <commit>^ <commit>`), not the
+    batch target.
   - **Fail on a batch.** `bin/land_v55/fail_batch.py` `fail_batch(team, change, rec, folder, failures, cfg)`: each
     `--failure` must start `<file>:<line>` (else exit 2, nothing changes). `bin/land_v55/failing_members.py`
     `failing_members` gives each failure to the squash of the zone owning that file, and a failure whose zone has no
@@ -1023,9 +1025,13 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **A failure whose zone has no squash in the batch (V55-BATCH-1, Bob's rule)** is decided by
     `bin/land_v55/unowned_failure.py` `unowned_failure(team, folder, rec, failure)` alone. The failing test's path is
     every `<file>:<line>` in the failure text (the test's file:line first, then its stack) plus, with a CodeGraph
-    index in the folder, the functions enclosing those frames and the CodeGraph callees of the test's function
-    (`bin/land_v55/function_ranges.py` `function_ranges`, `bin/land_v55/failing_test_callees.py` `failing_test_callees`). A member
-    is on the path when one of its diff hunks (`bin/land_v55/squash_hunks.py` `squash_hunks`) overlaps one of those
+    index in the folder, the innermost function enclosing each frame and each CodeGraph callee of the test's function
+    (`_path_ranges`). `bin/land_v55/function_ranges.py` `function_ranges(team, folder, path, line)` reads
+    `<folder>/.codegraph/codegraph.db` read-only and gives the innermost function or method whose start..end lines
+    (inclusive) enclose the line: `[]` when none does, `None` when the index cannot answer (a symlinked
+    `.codegraph`, no db, a sqlite error, or the file not indexed). `bin/land_v55/failing_test_callees.py`
+    `failing_test_callees` asks `codegraph callees` with a large `-l`, and is `None` when an answer is truncated or
+    lists fewer callees than its total. A member is on the path when one of its diff hunks (`bin/land_v55/squash_hunks.py` `squash_hunks`) overlaps one of those
     functions. Without a CodeGraph index, or when a CodeGraph call cannot answer, the frames alone decide, by file,
     and it prints `no CodeGraph index in <folder>: matched on the failure's stack frames alone`. Every member on the
     path goes back with the failure by file:line. None on the path: nothing goes back for it, the coordinator of the

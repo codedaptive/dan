@@ -18,6 +18,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 ROOT = Path(__file__).resolve().parents[3]
+LANE_TESTS = {"app": "echo app", "web": "echo web", "api": "echo api", "lib": "echo lib"}
 _spec = importlib.util.spec_from_file_location(
     "batch_real_jj_helpers", ROOT / "zone/tests/validation/test_codeteam_jj_real.py",
 )
@@ -64,8 +65,10 @@ def batch(tmp_path, monkeypatch, request):
     box.git("push", "-u", "origin", "main")
 
     manifest = tmp_path / "team.toml"
-    lanes = "".join(f'[[lanes]]\nname = "{z}"\npath = "{z}"\ndeps = []\n' for z in ("app", "web", "api", "lib"))
-    manifest.write_text(f'repo = "{box.repo}"\nworktree_root = "{tmp_path / "team"}"\n[land]\nv55 = true\n' + lanes)
+    lanes = "".join(f'[[lanes]]\nname = "{z}"\npath = "{z}"\ndeps = []\ntest = "{command}"\n'
+                    for z, command in LANE_TESTS.items())
+    manifest.write_text(f'repo = "{box.repo}"\nworktree_root = "{tmp_path / "team"}"\n'
+                        '[[assistants]]\nname = "Nagatha"\n[land]\nv55 = true\nseed_index = false\n' + lanes)
     team = cl.Team(manifest)
     team.notify = Mock()
     monkeypatch.setattr(cl, "Team", lambda *args, **kwargs: team)
@@ -104,7 +107,17 @@ def test_batch_failure_publishes_only_unaffected_members(batch, capsys, option):
     assert [member["zone"] for member in record["batch"]] == ["app", "web", "api"]
     assert [member["changed"] for member in record["batch"]] == [["app/value.py"], ["web/value.py"], ["api/value.py"]]
     assert set(record["changed"]) == {"app/value.py", "web/value.py", "api/value.py"}
-    assert isinstance(record["g7"], list)
+    expected_g7 = [
+        {"step": f"tests {zone} (its lane's test)",
+         "command": f"GROUP=integration CODETEAM_TEST_GROUP=integration {ROOT / 'bin/zone-tool'} "
+                    f"job submit --class land --wait 0 --key 'lane {zone} test-group=integration' -- "
+                    f"sh -c '{LANE_TESTS[zone]}'"}
+        for zone in ("app", "web", "api")
+    ]
+    assert len(record["g7"]) == 3
+    assert {tuple(sorted(step.items())) for step in record["g7"]} == {
+        tuple(sorted(step.items())) for step in expected_g7
+    }
     assert sum(line.startswith("G7:") for line in output.splitlines()) == 1
     assert box.commit_id("integration") == record["position"]
     old_positions = [member["position"] for member in record["batch"]]
@@ -132,6 +145,27 @@ def test_batch_failure_publishes_only_unaffected_members(batch, capsys, option):
     visible = box.jj("log", "--no-graph", "-r", "all() ~ ::integration", "-T", 'commit_id ++ "\\n"').splitlines()
     assert not set(old_positions).intersection(visible)
     assert not (team.dir / "v55-landing.json").exists()
+
+
+def test_batch_review_requests_read_each_members_squash(batch, capsys):
+    cl, team, box, manifest, changes = batch
+    assert cl.owners(team) == ["Nagatha"]
+    capsys.readouterr()
+    assert invoke(cl, manifest, "land-change") == 0
+    record = json.loads((team.dir / "v55-landing.json").read_text())
+    last_position = record["batch"][2]["position"]
+    team.notify.reset_mock()
+    assert invoke(cl, manifest, "land-verdict", "pass") == 0
+    requests = [call.args[2] for call in team.notify.call_args_list
+                if call.args[0] == "Nagatha" and call.args[1] == "REQUEST"]
+    assert len(requests) == 3
+    for request, change, zone in zip(requests, changes, ("app", "web", "api")):
+        assert change.change_id in request
+        assert f"diff {change.commit_id}^ {change.commit_id}" in request
+        assert set(box.git("diff", "--name-only", f"{change.commit_id}^", change.commit_id).splitlines()) == {
+            f"{zone}/value.py"
+        }
+    assert all(f"diff {last_position}^" not in request for request in requests[:2])
 
 
 def test_one_waiting_squash_keeps_single_record_shape(batch, capsys):
