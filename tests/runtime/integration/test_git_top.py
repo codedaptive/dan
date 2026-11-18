@@ -1,11 +1,18 @@
-"""Repository and workspace roots for git commands."""
+"""Repository and workspace roots for git commands; a ZIT because it makes real .git/.jj folders."""
+import os
 import sys
 from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share/claude-hooks"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "share/claude-hooks"))
 from git_top import git_top
+
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+    reason="integration group only (D281); run with CODETEAM_TEST_GROUP=integration",
+)
 
 
 @pytest.mark.parametrize("marker", [".git", ".jj"])
