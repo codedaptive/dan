@@ -12,10 +12,11 @@ T below is /Users/bob/devlop/team-codeteam-jj/wo/zone/agent-a0d4d23d9e7ded4ea, w
 
 ## Short answer
 The same two causes as slow-12, plus one that is new. (1) The change reached the whole of tests/integration (59
-files), and R-26 adds up steps that ran side by side. Both are production's code, decided there as D562 and D554
-(slow-12.md, "Cause 1" and "Cause 2"). (2) New: zone's own step grew from 264 s to 482 s today, and one new file,
-test_land_v55_batch.py, is an estimated 103 s of it. Zone's step (482 s) beat tests/integration (472 s) by 10 s, so
-the follow-up opened for zone, the same flip as slow#8 (slow-8.md, "Short answer").
+files), and R-26 adds up steps that ran side by side. Both are in production's code, where D562 and D554 are decided and
+queued, not committed (slow-12.md, "Cause 1" and "Cause 2"). (2) New: zone's own step grew from 264 s to 482 s
+today, and one new file, test_land_v55_batch.py, is an estimated 103 s of it. Zone's step (482 s) beat
+tests/integration (472 s) by 10 s, so the follow-up opened for zone, the same flip as slow#8 (slow-8.md, "Short
+answer").
 
 ## 1. Where the 961 s went
 The 961 s is the sum of each step's `ran` (R-26, waits excluded; slow-8.md section 1), not elapsed time. The steps
