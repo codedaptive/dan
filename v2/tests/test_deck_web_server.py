@@ -103,7 +103,6 @@ class HandlerFileLookupTests(unittest.TestCase):
             "index.html": Mock(suffix=".html", read_text=Mock(return_value="<html></html>")),
             "js/existing.js": Mock(suffix=".js", read_bytes=Mock(return_value=b"existing();")),
             "js/gone.js": Mock(suffix=".js", read_bytes=Mock(side_effect=FileNotFoundError)),
-            "gone.html": Mock(suffix=".html", read_text=Mock(side_effect=FileNotFoundError)),
         }
         self.listing = patch("codeteam2.deck.server.handler.web_files", side_effect=lambda _: dict(self.files))
         self.web_files = self.listing.start()

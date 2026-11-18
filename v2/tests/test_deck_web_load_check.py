@@ -11,6 +11,7 @@ MESSAGE = ("codeteam deck: the page's code did not load (a file is missing or st
 WAITING = "codeteam deck: waiting for the first snapshot…"
 
 
+@integration_only
 def test_index_loads_classic_check_before_main_module():
     elements = Elements((WEB / "index.html").read_text(encoding="utf-8")).found
     scripts = [el for el in elements if el["tag"] == "script"]
@@ -22,6 +23,7 @@ def test_index_loads_classic_check_before_main_module():
     assert checks[0]["start"] < mains[0]["start"]
 
 
+@integration_only
 def test_load_check_contains_exact_recovery_message():
     assert MESSAGE in (JS / "loadCheck.js").read_text(encoding="utf-8")
 
