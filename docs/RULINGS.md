@@ -543,6 +543,9 @@ Bob's rulings for the codeteam repo, numbered R-1, R-2, ... and never renumbered
 - **Follow-up owner (Bob's Q-slow-owner (b), via the creator, #4612, 2026-11-17; D548):** when the slowest tests'
   zone holds no file the landing changed, the follow-up goes to the work order's own zone, whose change made the
   landing wide.
+- **Recheck follow-up (creator #4708, deciding Orc-Codeteam #4684 under Bob's rules, 2026-11-17; D566):** "A recheck
+  opens a slow follow-up only if the same work order's Stage 2 was also over 15 minutes; otherwise the flag line says
+  load."
 - **Also answered (creator, from Bob's definition, #4283):** Q-unit-recheck. No stage change. A unit test covers one
   function, so another change cannot break it. The test that broke (codeteam-jj `tests/unit/land-v55-record-race.py`)
   drives several functions on real files, so it is an integration test filed as a unit test.
