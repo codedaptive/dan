@@ -1,4 +1,4 @@
-"""Orchestrator-designer message counts in a window, from channel-log lines (general.log, channel.log)."""
+"""Orchestrator-designer message counts in a window, from the lines of general.log and the designers' own logs."""
 
 from collections.abc import Iterable
 from datetime import datetime, tzinfo

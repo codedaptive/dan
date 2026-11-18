@@ -23,11 +23,12 @@ def team_counts(team: str, team_root: Path, manifest: Path, projects_root: Path,
     config = tomllib.loads(manifest.read_text())
     product = config["product"]
     orc = {"orc", "Orc-" + product[:1].upper() + product[1:]}
-    designer = {entry["name"] for entry in config.get("assistants", []) if entry.get("role") == "designer"}
+    designers = sorted((entry for entry in config.get("assistants", []) if entry.get("role") == "designer"),
+                       key=lambda entry: entry["name"])
+    designer = {entry["name"] for entry in designers}
     sources = [str(manifest)]
     store = _store_counts(team_root / "team" / "v2" / "messages.db", start, end, orc, designer, sources)
-    log_paths = [team_root / "team" / "general.log",
-                 *(team_root / "design" / name / "ledger" / "channel.log" for name in sorted(designer))]
+    log_paths = [team_root / "team" / "general.log", *(_channel_log(team_root, entry) for entry in designers)]
     lines = [line for path in log_paths if path.is_file() for line in _read_lines(path, sources)]
     transcripts = team_transcripts(projects_root, team, config["repo"], start.timestamp(), home=home)
     lead_ids = {agent["agent_id"] for entry in transcripts for agent in entry["subagents"]
@@ -39,6 +40,14 @@ def team_counts(team: str, team_root: Path, manifest: Path, projects_root: Path,
         "messages": {"store": store, "logs": log_messages(lines, start, end, local_tz, orc, designer)},
         "sessions": [session for session in sessions if session is not None],
     }
+
+
+def _channel_log(team_root: Path, assistant: dict) -> Path:
+    """The assistant's channel log as bin/codeteam's assistant_channel resolves it: a managed assistant with a
+    tier keeps it in its ledger under that tier; an external one, or one with its own home, in team/<name>.log."""
+    if assistant.get("external", False) or not assistant.get("tier"):
+        return team_root / "team" / f"{assistant['name']}.log"
+    return team_root / assistant["tier"] / assistant["name"] / "ledger" / "channel.log"
 
 
 def _store_counts(db: Path, start: datetime, end: datetime, orc: set[str], designer: set[str],

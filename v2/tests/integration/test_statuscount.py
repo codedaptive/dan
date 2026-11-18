@@ -82,9 +82,8 @@ def _fixture(tmp_path):
         ])
     general = root / "team" / "general.log"
     line = '2026-11-18 12:00 | Orc-Demo | NOTE Designer-Demo | a\n'
-    general.write_text(line + '2026-11-18 12:01 | Designer-Demo | NOTE orc | b\n')
-    channel = root / "design" / "Designer-Demo" / "ledger" / "channel.log"
-    channel.parent.mkdir(parents=True)
+    general.write_text('2026-11-18 12:01 | Designer-Demo | NOTE orc | b\n')
+    channel = root / "team" / "Designer-Demo.log"
     channel.write_text(line + '2026-11-18 12:02 | Designer-Demo | NOTE orc | c\n')
     return ["--team", "demo", "--from", "2026-11-18T00:00:00Z", "--to", "2026-11-19T00:00:00Z", "--home", str(home), "--projects", str(projects), "--team-root", str(root), "--manifest", str(manifest)]
 
@@ -110,8 +109,8 @@ def test_integration_statuscount_end_to_end_and_isolated_cli_are_read_only(tmp_p
     assert any("Orc-Demo" in ' '.join(row) and row[-5:] == ["11", "0", "0", "0", "1"] for row in rows)
     assert any("request-lead" in ' '.join(row) and row[-5:] == ["1", "700", "8", "9", "10"] for row in rows)
     assert any("port-coder-1" in ' '.join(row) and row[-5:] == ["1", "400", "3", "0", "0"] for row in rows)
-    assert any(row[-2:] == ["1", "1"] and "designer" in ' '.join(row).lower() for row in rows)
-    assert any(row[-2:] == ["1", "2"] and "designer" in ' '.join(row).lower() for row in rows)
+    assert ["Orc -> Designer", "1", "1"] in rows
+    assert ["Designer -> Orc", "1", "2"] in rows
     assert "9,999" not in output and "8,888" not in output
     script = Path(__file__).resolve().parents[2] / "tools" / "statuscount.py"
     process = subprocess.run(["python3", "-I", str(script), *args], capture_output=True, text=True, check=False)
