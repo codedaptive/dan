@@ -1,5 +1,5 @@
 """Markdown tables of one team's counts (the dict team_counts returns): Orc<->Designer messages, coordinator<->lead
-traffic, main-session tokens and subagent tokens, each window-stamped in UTC."""
+traffic, main-session tokens and subagent tokens, under a header stamped with the window in UTC."""
 from datetime import timezone
 
 _TOKENS = ("input", "output", "cache_read", "cache_write")
