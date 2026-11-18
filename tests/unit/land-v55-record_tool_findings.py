@@ -57,6 +57,11 @@ def recorder():
     host = SimpleNamespace(FindingsLock=Lock, load_findings=load, save_findings=save,
                            now=lambda: "2026-11-17T10:00:00Z", owning_zone=zone,
                            in_scope=sentinel, json=json, security_fix_forward=sink)
+    append_spec = importlib.util.spec_from_file_location("append_findings_unit", ROOT / "bin/land_v55/append_findings.py")
+    append_module = importlib.util.module_from_spec(append_spec)
+    append_module.host = host
+    append_spec.loader.exec_module(append_module)
+    host.append_findings = append_module.append_findings
     spec = importlib.util.spec_from_file_location("record_tool_findings_unit", ROOT / "bin/land_v55/record_tool_findings.py")
     module = importlib.util.module_from_spec(spec)
     module.host = host
@@ -120,6 +125,12 @@ def test_dedupe_same_report_and_existing_temperare_ignores_line(recorder):
     assert recorder.record(recorder.team, report, "W1") == []
     assert len(recorder.store["W1"]) == 1
     assert recorder.sink.call_count == 1
+
+
+def test_duplicate_existing_finding_does_not_save(recorder):
+    recorder.store["W1"] = [{"by": "Temperare", "what": "Reason: secret2_x leak", "where": "app/a.py:3"}]
+    assert recorder.record(recorder.team, '{"findings":[' + SECURITY + ']}', "W1") == []
+    assert "save" not in recorder.events
 
 
 def test_non_temperare_does_not_dedupe(recorder):

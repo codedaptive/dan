@@ -21,23 +21,13 @@ def record_tool_findings(team: Team, report: str, wo: str) -> list[str]:
     what and the same path (its where without the last :<line>), so the same hit on another line is recorded once.
     A security finding is recorded open and, after the findings lock is released, raised with security_fix_forward;
     a finding of any other kind is recorded refused and closed at once, its reason that the check slot sent it back.
+    The findings file is written only when a row is new.
 
     Raises ValueError, before taking the lock, so nothing is written or sent, when the report is not JSON, is not an
     object, has no findings list, holds a finding that is not an object, or holds an "error" finding without a str rule, kind, path and what and an int
     line (a bool is not one)."""
     errors = _errors(report)
-    new = []
-    with host.FindingsLock(team):
-        items = host.load_findings(team, wo)
-        time = host.now()
-        for f in errors:
-            what = f"Reason: {f['rule']} {f['what']}"
-            if any(_same(row, what, f["path"]) for row in items):
-                continue
-            row = _row(team, f, wo, f"{wo}#{len(items) + 1}", time, what)
-            items.append(row)
-            new.append(row)
-        host.save_findings(team, wo, items)
+    new = host.append_findings(team, wo, lambda items: _new_rows(team, errors, wo, items))
     m = f"codeteam-land {team.manifest}"
     for row in new:
         if row["kind"] == "security":
@@ -61,6 +51,18 @@ def _errors(report: str) -> list[dict]:
         if not texts or not isinstance(line, int) or isinstance(line, bool):
             raise ValueError(f"tm report: an error finding needs str {', '.join(TEXT_FIELDS)} and an int line: {f}")
     return errors
+
+
+def _new_rows(team: Team, errors: list[dict], wo: str, items: list[dict]) -> list[dict]:
+    """The rows for errors not already in items or made earlier in this call, numbered on from items."""
+    time = host.now()
+    new = []
+    for f in errors:
+        what = f"Reason: {f['rule']} {f['what']}"
+        if any(_same(row, what, f["path"]) for row in items + new):
+            continue
+        new.append(_row(team, f, wo, f"{wo}#{len(items) + len(new) + 1}", time, what))
+    return new
 
 
 def _same(row: dict, what: str, path: str) -> bool:

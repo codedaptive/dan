@@ -17,7 +17,13 @@ with patch.dict("os.environ", {"SSH_AUTH_SOCK": "/tmp/test-agent.sock"}), patch.
 
 
 @pytest.fixture
-def run_callees(monkeypatch):
+def tmp_path():
+    return Path("/virtual/folder")
+
+
+@pytest.fixture
+def run_callees(monkeypatch, tmp_path):
+    monkeypatch.setattr(cl, "index_root", Mock(return_value=tmp_path), raising=False)
     monkeypatch.setattr(cl, "function_ranges", Mock(return_value=[("test_it", 10, 30)]), raising=False)
     run = Mock()
     monkeypatch.setattr(cl.subprocess, "run", run)
@@ -133,6 +139,16 @@ def test_nonzero_exit_returns_none(run_callees, tmp_path):
 def test_command_failure_returns_none(run_callees, tmp_path, error):
     run_callees.side_effect = error
     assert cl.failing_test_callees(None, tmp_path, "tests/test.py", 17) is None
+
+
+def test_selected_root_is_passed_to_cli(run_callees, tmp_path):
+    team = SimpleNamespace(repo=Path("/virtual/repo"))
+    cl.index_root.return_value = Path("/virtual/selected")
+    answer(run_callees, [{"callees": [], "total": 0, "truncated": False}])
+    assert cl.failing_test_callees(team, tmp_path, "tests/test.py", 17) == []
+    cl.function_ranges.assert_called_once_with(team, tmp_path, "tests/test.py", 17)
+    cl.index_root.assert_called_once_with(team, tmp_path)
+    assert run_callees.call_args.args[0][-2:] == ["-p", "/virtual/selected"]
 
 
 if __name__ == "__main__":

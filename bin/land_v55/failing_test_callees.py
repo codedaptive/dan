@@ -10,8 +10,9 @@ _LIMIT = 10000
 
 
 def failing_test_callees(team: Team, folder: Path, path: str, line: int) -> list[tuple[str, int]] | None:
-    """The callees, as (file path, start line), that folder's CodeGraph index gives for the innermost function
-    enclosing path:line (function_ranges), over every definition the CLI returns; [] when no function encloses it.
+    """The callees, as (file path, start line), that the CodeGraph index under the root index_root picks (the CLI's
+    `-p`) gives for the innermost function enclosing path:line (function_ranges), over every definition the CLI
+    returns; [] when no function encloses it.
     None when CodeGraph cannot answer completely: function_ranges gives None; the call fails, exits non-zero or times
     out; the answer is not JSON; codegraph_complete says it is not whole (at the top level or in any definition:
     "truncated" not exactly false, "total" not an int, or fewer callees than its total; or "definitions" not a list);
@@ -21,7 +22,8 @@ def failing_test_callees(team: Team, folder: Path, path: str, line: int) -> list
         return ranges
     try:
         r = host.subprocess.run([host.CG, "callees", ranges[0][0], "-f", path, "-j", "-l", str(_LIMIT),
-                                 "-p", str(folder)], capture_output=True, text=True, timeout=_TIMEOUT_S)
+                                 "-p", str(host.index_root(team, folder))],
+                                capture_output=True, text=True, timeout=_TIMEOUT_S)
         answer = host.json.loads(r.stdout)
         if r.returncode != 0 or not host.codegraph_complete(answer, "callees"):
             return None

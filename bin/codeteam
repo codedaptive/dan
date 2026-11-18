@@ -40,6 +40,9 @@ Planning
                              file set, from the codegraph CLI; a git tree with no index is seeded first
                              when [land] seed_index is on; exit 3 when the index is missing, stale or unusable,
                              or its answer is cut short
+  codeteam plan-check MANIFEST WO                  compare the files v5.5 request folder WO changed with
+                             preflight-lookup's recorded plan for it and file a finding per gap; exit 1
+                             when there are any
 
 Branches: one line. Every tier is cut from the tier above it.
   factory  base -> integration -> exchange -> lane/<lane> -> unit/<lane>/<feature>
@@ -1192,7 +1195,7 @@ def common_values(t):
         "integrate": t.cmd("integrate"), "promote": t.cmd("promote"),
         "discard": t.cmd("discard"), "approve": t.cmd("approve"), "retire": t.cmd("retire"), "accept": t.cmd("accept"), "remove_worktree": t.cmd("remove-worktree"),
         "backup_cmd": t.cmd("backup"), "snapshot": t.cmd("snapshot"),
-        "drop": t.cmd("drop"), "status": t.cmd("status"),
+        "drop": t.cmd("drop"), "status": t.cmd("status"), "plan_check": t.cmd("plan-check"),
         "builder": t.builder or t.orc_name(), "guard": t.guard or t.orc_name(),
         "guard_ledger": str(t.ledger(t.guard)) if t.guard else "",
         "launch": t.cmd("launch"), "sleep_cmd": t.cmd("sleep"), "watch": t.cmd("watch"), "cmd_await": t.cmd("await"),
@@ -4517,7 +4520,8 @@ def land_v55(t) -> bool:
 # parts (v55_mirror, branch_refs, local_leftovers) and cmd_teardown's warning about origin's backup copies
 # (remote_backup_warning) and cmd_init's v55 checks and checkouts (v55_provision, which calls jj_base_problem, its check
 # of a jj checkout's base) and the preflight-lookup command's lookup, runner, seed switch, seed and entry
-# (preflight_lookup, codegraph_run, seed_index_enabled, seed_index, preflight_lookup_cli) and where cmd_init cuts a
+# (preflight_lookup, codegraph_run, seed_index_enabled, seed_index, preflight_lookup_cli) and its plan record
+# (plan_record_path, record_plan) and G1's plan-check of that plan (plan_findings, plan_check) and where cmd_init cuts a
 # lane's worktree (lane_start) and cmd_status's branch line (status_summary) and cmd_init's refusal of a code package
 # under no lane (refuse_unowned_packages, with unowned_packages, its list of them; R-41) and sweep_landed_branches'
 # read of origin's backups (sweep_backups) live in
@@ -5699,6 +5703,8 @@ def main():
     sp = p("drop")
     sp.add_argument("lane")
     sp.add_argument("name")
+    sp = p("plan-check")
+    sp.add_argument("wo")
     # No manifest: it reads one worktree's codegraph index, whatever team the tree belongs to.
     sp = sub.add_parser("preflight-lookup")
     sp.add_argument("files", nargs="*")
@@ -5755,7 +5761,7 @@ def main():
      "squash": cmd_squash, "backup": cmd_backup, "ready": cmd_ready, "register": cmd_register, "nudge": cmd_nudge, "await": cmd_await,
      "tick": cmd_tick, "wake": cmd_wake, "sweep": cmd_sweep, "sweep-accepted": cmd_sweep_accepted, "patrol": cmd_patrol, "compact-now": cmd_compact_now, "branch-audit": cmd_branch_audit, "sweep-branches": cmd_sweep_branches, "procreg": cmd_procreg,
      "approve": cmd_approve, "retire": cmd_retire, "accept": cmd_accept,
-     "remove-worktree": cmd_remove_worktree}[a.cmd](t, a)
+     "remove-worktree": cmd_remove_worktree, "plan-check": lambda t, a: sys.exit(plan_check(t, a.wo))}[a.cmd](t, a)
     if a.cmd == "branch-audit":
         sys.exit(rc)    # 1 when there is anything to clean up (its docstring); other commands exit 0 here
 

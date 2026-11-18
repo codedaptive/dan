@@ -2,7 +2,7 @@ import importlib.util
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, sentinel
+from unittest.mock import Mock, call, sentinel
 
 import pytest
 
@@ -18,7 +18,7 @@ def module(monkeypatch, tmp_path):
     )
     module = importlib.util.module_from_spec(spec)
     module.host = SimpleNamespace(
-        Path=Path, preflight_lookup=Mock(return_value=(0, "")),
+        Path=Path, preflight_lookup=Mock(return_value=(0, "")), record_plan=Mock(),
         codegraph_run=sentinel.codegraph_run, seed_index=sentinel.seed_index,
         seed_index_enabled=Mock(return_value=True), os=SimpleNamespace(environ={}),
     )
@@ -110,3 +110,65 @@ def test_lookup_return_code_is_preserved(module, rc):
     module.host.preflight_lookup.return_value = (rc, "")
 
     assert module.preflight_lookup_cli(".", []) == rc
+
+
+@pytest.fixture
+def pure_module(monkeypatch):
+    monkeypatch.setattr(sys, "dont_write_bytecode", True)
+    spec = importlib.util.spec_from_file_location(
+        "preflight_lookup_cli",
+        ROOT / "bin" / "land_v55" / "session" / "preflight_lookup_cli.py",
+    )
+    module = importlib.util.module_from_spec(spec)
+    module.host = SimpleNamespace(
+        Path=Mock(), preflight_lookup=Mock(), record_plan=Mock(),
+        codegraph_run=sentinel.codegraph_run, seed_index=sentinel.seed_index,
+        seed_index_enabled=Mock(return_value=True), os=SimpleNamespace(environ={}),
+    )
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize("rc", [0, 2, 3])
+def test_records_resolved_files_before_lookup_for_each_result(pure_module, capsys, rc):
+    module = pure_module
+    path = Mock()
+    path.resolve.return_value = "/resolved/tree"
+    path.exists.return_value = False
+    module.host.Path = Mock(return_value=path)
+    module.host.preflight_lookup.return_value = (rc, "lookup output\n")
+    manager = Mock()
+    manager.attach_mock(module.host.record_plan, "record_plan")
+    manager.attach_mock(module.host.preflight_lookup, "preflight_lookup")
+    files = ["b.py", "a.py"]
+
+    result = module.preflight_lookup_cli("relative/tree", files)
+
+    assert manager.mock_calls == [
+        call.record_plan("/resolved/tree", ["b.py", "a.py"]),
+        call.preflight_lookup(
+            "/resolved/tree", ["b.py", "a.py"], sentinel.codegraph_run, False, sentinel.seed_index,
+        ),
+    ]
+    assert result == rc
+    assert capsys.readouterr().out == "lookup output\n"
+
+
+def test_empty_files_are_not_recorded(pure_module, capsys):
+    module = pure_module
+    path = Mock()
+    path.resolve.return_value = "/resolved/tree"
+    path.exists.return_value = False
+    module.host.Path = Mock(return_value=path)
+    module.host.preflight_lookup.return_value = (2, "no files\n")
+    manager = Mock()
+    manager.attach_mock(module.host.record_plan, "record_plan")
+    manager.attach_mock(module.host.preflight_lookup, "preflight_lookup")
+
+    result = module.preflight_lookup_cli("relative/tree", [])
+
+    assert manager.mock_calls == [
+        call.preflight_lookup("/resolved/tree", [], sentinel.codegraph_run, False, sentinel.seed_index),
+    ]
+    assert result == 2
+    assert capsys.readouterr().out == "no files\n"
