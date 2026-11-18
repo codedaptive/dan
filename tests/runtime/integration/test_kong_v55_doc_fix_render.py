@@ -86,16 +86,26 @@ def kong_text(codeteam, role_team):
         "at the re-review after the rework",
         "as fixed by you",
         "as gone",
-        "9ca6b4a5",
+        "12c82fd6",
+        "where the fix is made",
+        "before you record your approval",
+        "the commit you reviewed and your fix",
+        "exactly your recorded fix",
+        "before Nagatha takes it",
     ],
 )
 def test_v55_kong_doc_fix_text(kong_text, required):
     assert required in kong_text
 
 
-@pytest.mark.parametrize("obsolete", ["f29fc253", "df918012", "S-61", "S-62", "S-63"])
+@pytest.mark.parametrize("obsolete", ["f29fc253", "df918012", "9ca6b4a5", "S-61", "S-62", "S-63", "S-64"])
 def test_v55_kong_omits_replaced_rulings(kong_text, obsolete):
     assert obsolete not in kong_text
+
+
+def test_v55_kong_does_not_approve_after_fold(kong_text):
+    assert "approve the squash at its new commit" not in kong_text
+    assert "then approve at the new commit" not in kong_text
 
 
 def test_v55_kong_has_no_unrendered_placeholders(kong_text):
