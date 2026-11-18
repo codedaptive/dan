@@ -4,8 +4,9 @@ Rule 13: "the rest of the batch stands." Every member of each entry gets the bat
 pointing at the test records kept for the run) before Stage 4, so a landed record says which run proved it, and its
 Stage 2 test time ("stage2_tests_s", R-26's measure, D566): the larger of its own land run's and the batch run's
 (run["tests_s"]), which a Stage 5 recheck reads to tell a slow work order from load. Under the
-queue lock, each entry still ready when read again lands through land_entry in queue order; a Stage 4 conflict sends
-that entry back and the next goes on, and any other refusal stops the landing.
+queue lock, each entry still ready when read again lands through land_entry in the order queue-run gives (priority,
+then queue order, D575); a Stage 4 conflict sends that entry back and the next goes on, and any other refusal stops
+the landing.
 """
 
 import json
