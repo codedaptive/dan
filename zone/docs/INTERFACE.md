@@ -888,8 +888,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **`bin/land_v55/record_tool_findings.py` `record_tool_findings(team, report, wo) -> list[str]`**, bound into
     `bin/codeteam-land` by `bin/land_v55/__init__.py` `FILES`, records the errors in one Temperare report as
     findings on work order `<wo>`. `report` is the stdout of `tm check --json` (Temperare's contract: team-temperare
-    Orc-Temperare `ledger/reports/stage2-handoff-2026-11-17.md`). The caller, the check command (WO
-    tatertot-check-command), hands it the report of every `tm` run that exits 1 or 4; exit 1's report also holds any
+    Orc-Temperare `ledger/reports/stage2-handoff-2026-11-17.md`). The caller, the check command `tool-check` (the
+    next entry), hands it the report of every `tm` run that exits 1 or 4; exit 1's report also holds any
     security errors. Each finding's `path` must be relative to the repository top (`tm` run at the git top level with
     the top-level `temperare.toml`); it is used as given.
   - Only a finding with severity exactly `error` is recorded; warnings and every other severity are not.
@@ -919,6 +919,31 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **Readers.** `findings-count` counts these rows with the reviewers' (by their kind, `security` or any other, raiser
     `Temperare`, Reason the rule id); `findings` lists them; first-time (`cmd_first_time`) counts a refused or open
     tool row on a work order, within its days, like any finding not dropped, so that work order is not first-time right.
+- **Check command (tatertot 2.1; S-54).**
+  - **`codeteam-land <m> tool-check [--wo <key>] [<path>...]`** (`bin/land_v55/cmd_tool_check.py`, with
+    `tm_check_run.py` and `tool_check_key.py`) is the check a team's `ZONE_CHECK_CMD` calls after
+    `make --no-print-directory check`, for example `make --no-print-directory check && codeteam-land <m> tool-check`;
+    zone-tool hands it the slot's paths. It finds the git top level of the current folder
+    (`git rev-parse --show-toplevel`) and runs `tm check --json --rules temperare.toml <paths relative to the top>`
+    there, with a 1800 s timeout. With no paths it checks the whole tree.
+  - **Exits.** 0 passes, 1 refuses for a quality error, 2 means the check could not run. `tm`'s 0 passes
+    (`tool-check: clean`). `tm`'s 4 (only security errors kept): the findings are recorded with `record_tool_findings`
+    and it passes (rule 12: a security finding never refuses). `tm`'s 1 (a kept quality error; `tm`'s exit 1 wins over
+    4, so a run with both exits 1): the findings, security ones included, are recorded, then it refuses with exit 1.
+  - **Could not run (exit 2, never clean):** `tm` exits 2, 3, 5 or any other code; `tm` is not on `PATH`, times out or
+    fails to start; the git top level cannot be found; stdout is not a JSON object whose `exit` is an int (a bool is
+    not one) equal to `tm`'s code; or finding the key or recording raises any exception, the recorder's `ValueError`
+    included. In the cases before the record call nothing is recorded.
+  - **Output** (stdout): on `tm`'s 1 or 4, each `error` finding in report order as
+    `<path>:<line> Reason: <rule> <what> (<kind>)`, then the verdict line `tool-check: passes with security findings
+    only (recorded: <IDs or none new>)` or `tool-check: REFUSED: tm found a quality error (recorded: <IDs or none
+    new>)`. When the check could not run, the last 12 lines of `tm`'s stderr (when `tm` ran), then
+    `tool-check: REFUSED: the check could not run: <why>`.
+  - **The key** the findings are recorded on (`land/findings/<key>.json`): `--wo` when given and non-empty; else the
+    work order whose `land/wo` record's tree is the top level; else, in the team's integration folder with a landing
+    waiting for a verdict, the first member's change ID (the change itself for one squash); else the top folder's
+    name. Each row's `zone` is still the zone owning its path, so the FIX-FORWARD goes to that zone's coordinator.
+  - On v5.2-flow teams Stage 5's recheck already runs `compile_steps` on M, so the slot runs there with no change.
 - **`codeteam-land <m> findings [<change>] [--open] [--zone <z>] [--json]`** lists findings as v5.4 does. A named
   key resolves to its full change ID by prefix; a key that matches no published change is used as given (so
   `findings validation` still works). A finding with a change ID prints `change <first 12 of the change ID>` where a
@@ -1006,12 +1031,23 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `bin/land_v55/landing_list.py`: the changed files plus the CodeGraph blast dependents that are not test files
   (production's `is_test_file` with `[land] test_globs`); by path a changed test file reaches only its own zone, and a
   changed file that matches a `[land.contracts]` pattern also reaches that pattern's consumers.
-  `bin/land_v55/g7_commands.py` `g7_commands(team, folder, base, paths)` selects the integration steps those files
-  reach with production's reach and `share/codeteam_zone_steps.py` `zone_steps` (D491, called, not copied, S-12).
+  `bin/land_v55/g7_commands.py` `g7_commands(team, folder, base, paths)` returns first the check-slot steps for the
+  zones the landing reaches (S-54; SPEC v5.5 §8 step 3's line naming the check slot is held for Bob):
+  `check_slot_steps`, the same `zone-tool check <folder>` steps Stage 2's `compile_steps` runs, with `ZONE_CHECK=1`
+  and the manifest's `ZONE_CHECK_CMD`; none when the team has no `make check` and no `ZONE_CHECK_CMD`, or
+  `[land] check` is `""`. `compile_steps`' behaviour is unchanged; it reads the slot through `check_slot_steps`.
+  Then come the integration steps those files reach with production's reach and `share/codeteam_zone_steps.py`
+  `zone_steps` (D491, called, not copied, S-12).
   It prints `G7: run these commands in <folder>, and only these:` and one line per command, each prefixed
-  `GROUP=integration CODETEAM_TEST_GROUP=integration ` as Stage 2 sets both, or, with nothing reached,
-  `G7: no integration tests reach this landing`. The waiting record (`v55-landing.json`) keeps them as
-  `"g7": [{"step", "command"}]`. A comment-only landing has no G7 lines and no `"g7"`.
+  `GROUP=integration CODETEAM_TEST_GROUP=integration ` as Stage 2 sets both. The check steps are returned even when no
+  integration test reaches the landing; with neither it prints `G7: no integration tests reach this landing` and
+  returns `[]`. With check steps it prints one line telling Nagatha to give each `<path>:<line>` finding line of a
+  failing check step to `land-verdict fail` as a `--failure`; the verdict then sends it back as any G7 failure:
+  `failing_members` by the zone owning the path, else `unowned_failure` (V55-BATCH-1). The same line says that a
+  check step that prints `the check could not run:` names no code: it sends no squash back, so Nagatha holds the verdict
+  and tells the orchestrator (from S-54: a refusal's file:line picks the squash). The waiting record
+  (`v55-landing.json`) keeps the commands as `"g7": [{"step", "command"}]`. A comment-only landing or batch has no G7
+  lines and no `"g7"`, so it skips the check slot too.
 - **The G7 slow flag (S-37 (a)).** `codeteam-land <m> land-verdict`, on a pass or a fail, first runs
   `bin/land_v55/g7_slow_tests.py` `g7_slow_tests(team, folder, rec)`. It reads the integration folder's
   `.test-record*.json` records of the commands `land-change` printed (a command's `--key`, or its `DIR=<d>` word
@@ -1089,4 +1125,4 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   tier's own configured suite, and the repo's `tests/validation`, which runs without the kinds filter.
 - **Finding kinds** gain `convention` (after `comment`, before `other`), for a breach of a code convention.
 
-Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-manifest_at.py`, `tests/unit/land-v55-cmd_layers.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`, `tests/unit/land-v55-validation-text.py`, `tests/unit/land-v55-drop_fixes.py`, `tests/unit/land-v55-squash-withdraw.py`, `tests/unit/land-v55-zit-slow-tests.py`, `tests/unit/land-v55-slow-fixes.py`, `tests/unit/land-slow-tests-request.py`, `tests/unit/land-v55-landing_list.py`, `tests/unit/land-v55-g7_commands.py`, `tests/unit/land-v55-g7_slow_tests.py`, `tests/unit/land-v55-finding_counts.py`, `tests/unit/land-v55-sent_back_records.py`, `tests/unit/land-v55-sent_back_record.py`, `tests/unit/land-v55-sent-back-open.py`, `tests/unit/land-v55-send-back.py`, `tests/unit/land-v55-cmd_findings_count.py`, `tests/unit/land-v55-security_fix_forward.py`, `tests/unit/land-stage3-security.py`, `tests/unit/land-v55-batch_queue.py`, `tests/unit/land-v55-land_batch.py`, `tests/unit/land-v55-landing_members.py`, `tests/unit/land-v55-wait_for_verdict.py`, `tests/unit/land-v55-reset_batch.py`, `tests/unit/land-v55-fail_batch.py`, `tests/unit/land-v55-failing_members.py`, `tests/unit/land-v55-unowned_failure.py`, `tests/unit/land-v55-publish_batch.py`, `tests/unit/land-v55-batch-commands.py`, `tests/unit/land-v55-function_ranges.py`, `tests/unit/land-v55-failing_test_callees.py`, `tests/unit/land-v55-squash_hunks.py`, `tests/unit/land-v55-record_tool_findings.py`; integration `zone/tests/integration/test_kinds_zit_validation.py`, `zone/tests/integration/land-v55-close-fixes-leftover.py`, `zone/tests/integration/land-v55-landing.py`, `zone/tests/integration/land-v55-fixes-persistence.py`, `zone/tests/integration/land-v55-g7-slow-tests.py`, `zone/tests/integration/test_land_v55_findings_count.py`, `zone/tests/integration/test_land_v55_sent_back_rounds.py`, `zone/tests/integration/test_land_v55_cmd_findings_count.py`, `zone/tests/integration/test_land_v55_send_back_history.py`, `zone/tests/integration/test_land_v55_sent_back_open_rounds.py`, `zone/tests/integration/test_land_v55_sent_back_records_rounds.py`, `zone/tests/integration/test_land_stage3_security_fix_forward.py`, `zone/tests/integration/test_land_v55_batch.py`, `zone/tests/integration/test_land_v55_function_ranges_index.py`, `zone/tests/integration/test_land_v55_change_layer_changes.py`, `zone/tests/integration/test_land_v55_tool_findings.py`.
+Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-manifest_at.py`, `tests/unit/land-v55-cmd_layers.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`, `tests/unit/land-v55-validation-text.py`, `tests/unit/land-v55-drop_fixes.py`, `tests/unit/land-v55-squash-withdraw.py`, `tests/unit/land-v55-zit-slow-tests.py`, `tests/unit/land-v55-slow-fixes.py`, `tests/unit/land-slow-tests-request.py`, `tests/unit/land-v55-landing_list.py`, `tests/unit/land-v55-g7_commands.py`, `tests/unit/land-v55-g7_slow_tests.py`, `tests/unit/land-v55-finding_counts.py`, `tests/unit/land-v55-sent_back_records.py`, `tests/unit/land-v55-sent_back_record.py`, `tests/unit/land-v55-sent-back-open.py`, `tests/unit/land-v55-send-back.py`, `tests/unit/land-v55-cmd_findings_count.py`, `tests/unit/land-v55-security_fix_forward.py`, `tests/unit/land-stage3-security.py`, `tests/unit/land-v55-batch_queue.py`, `tests/unit/land-v55-land_batch.py`, `tests/unit/land-v55-landing_members.py`, `tests/unit/land-v55-wait_for_verdict.py`, `tests/unit/land-v55-reset_batch.py`, `tests/unit/land-v55-fail_batch.py`, `tests/unit/land-v55-failing_members.py`, `tests/unit/land-v55-unowned_failure.py`, `tests/unit/land-v55-publish_batch.py`, `tests/unit/land-v55-batch-commands.py`, `tests/unit/land-v55-function_ranges.py`, `tests/unit/land-v55-failing_test_callees.py`, `tests/unit/land-v55-squash_hunks.py`, `tests/unit/land-v55-record_tool_findings.py`, `tests/unit/land-v55-check_slot_steps.py`, `tests/unit/land-v55-cmd_tool_check.py`; integration `zone/tests/integration/test_kinds_zit_validation.py`, `zone/tests/integration/land-v55-close-fixes-leftover.py`, `zone/tests/integration/land-v55-landing.py`, `zone/tests/integration/land-v55-fixes-persistence.py`, `zone/tests/integration/land-v55-g7-slow-tests.py`, `zone/tests/integration/test_land_v55_findings_count.py`, `zone/tests/integration/test_land_v55_sent_back_rounds.py`, `zone/tests/integration/test_land_v55_cmd_findings_count.py`, `zone/tests/integration/test_land_v55_send_back_history.py`, `zone/tests/integration/test_land_v55_sent_back_open_rounds.py`, `zone/tests/integration/test_land_v55_sent_back_records_rounds.py`, `zone/tests/integration/test_land_stage3_security_fix_forward.py`, `zone/tests/integration/test_land_v55_batch.py`, `zone/tests/integration/test_land_v55_function_ranges_index.py`, `zone/tests/integration/test_land_v55_change_layer_changes.py`, `zone/tests/integration/test_land_v55_tool_findings.py`, `zone/tests/integration/test_land_v55_g7_tool_check.py`, `zone/tests/integration/test_land_v55_tm_check_run.py`, `zone/tests/integration/test_land_v55_tool_check_key.py`.
