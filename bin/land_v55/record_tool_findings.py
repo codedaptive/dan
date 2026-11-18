@@ -5,7 +5,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 BY = "Temperare"
 # On the 1|2|3 scale 1 is a reviewer's "exploitable now, or secrets exposed" (roles/assistants/perkins-land.md:11),
-# which a rule hit cannot judge; 2 is a broken rule.
+# which a rule hit cannot judge, so every recorded tool finding gets 2.
 SEVERITY = 2
 REFUSED = "refused by the check slot; sent back to the lead"
 TEXT_FIELDS = ("rule", "kind", "path", "what")

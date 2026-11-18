@@ -826,8 +826,8 @@ validation `zone/tests/validation/test_agent_effort_guard_hook.py` (24 cases tha
 
 Nagatha reviews each published squash (SPEC v5.5 §9 step 6, R-36). The squash's change ID stands where v5.4 has the
 feature: in the ask, in filing and listing findings, in marking the review done and in the layer check (S-29 item 1).
-There is no feature record, no round and no feature wait. All of this, except the tool findings entry, applies only when
-the team is on v5.5; every v5.4 path is unchanged. `<m>` is the manifest; `<change>` is a published squash's full change ID or a unique prefix
+There is no feature record, no round and no feature wait. The tool findings, `findings` and `findings-count` entries
+apply on v5.4 and v5.5 alike; the rest applies when the team is on v5.5, and every v5.4 path is unchanged. `<m>` is the manifest; `<change>` is a published squash's full change ID or a unique prefix
 of one (two different published change IDs matching a prefix: refused as ambiguous). Two records in the tool's
 `land/` folder hold its state: `v55-fixes.json` and `v55-reviewed.jsonl`.
 
