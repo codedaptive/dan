@@ -56,12 +56,20 @@ def attribution(tmp_path, monkeypatch):
     return cl, team, tmp_path, rec, run
 
 
+def answer(definitions, **overrides):
+    callees = [callee for definition in definitions for callee in definition["callees"]]
+    payload = {"definitions": definitions, "callees": callees, "total": len(callees),
+               "limit": 10000, "truncated": False}
+    payload.update(overrides)
+    return json.dumps(payload)
+
+
 def test_complete_answer_attributes_twenty_first_callee(attribution):
     cl, team, folder, rec, run = attribution
     callees = [{"filePath": f"app/{i}.py", "startLine": i} for i in range(1, 22)]
-    run.return_value = SimpleNamespace(returncode=0, stdout=json.dumps({"definitions": [
+    run.return_value = SimpleNamespace(returncode=0, stdout=answer([
         {"callees": callees, "total": 21, "truncated": False},
-    ]}))
+    ]))
     assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 failed") == ["B"]
     team.notify.assert_not_called()
 
@@ -70,9 +78,22 @@ def test_complete_answer_attributes_twenty_first_callee(attribution):
 def test_incomplete_answer_attributes_stack_frame_files(attribution, capsys, total, truncated):
     cl, team, folder, rec, run = attribution
     callees = [{"filePath": f"app/{i}.py", "startLine": i} for i in range(1, 21)]
-    run.return_value = SimpleNamespace(returncode=0, stdout=json.dumps({"definitions": [
+    run.return_value = SimpleNamespace(returncode=0, stdout=answer([
         {"callees": callees, "total": total, "truncated": truncated},
-    ]}))
+    ]))
+    assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 failed") == ["A"]
+    assert capsys.readouterr().out == f"no CodeGraph index in {folder}: matched on the failure's stack frames alone\n"
+    team.notify.assert_not_called()
+
+
+@pytest.mark.parametrize("overrides", [{"truncated": True}, {"total": 22}],
+                         ids=["top-level-truncated", "top-level-short-list"])
+def test_incomplete_top_level_attributes_stack_frame_files(attribution, capsys, overrides):
+    cl, team, folder, rec, run = attribution
+    callees = [{"filePath": f"app/{i}.py", "startLine": i} for i in range(1, 22)]
+    run.return_value = SimpleNamespace(returncode=0, stdout=answer([
+        {"callees": callees, "total": 21, "truncated": False},
+    ], **overrides))
     assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 failed") == ["A"]
     assert capsys.readouterr().out == f"no CodeGraph index in {folder}: matched on the failure's stack frames alone\n"
     team.notify.assert_not_called()
