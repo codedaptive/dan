@@ -458,6 +458,8 @@ def blast_stand_in(monkeypatch, folder, stdout):
     seen = []
 
     def run(argv, **kwargs):
+        if argv == ["make", "-n", "--no-print-directory", "check"]:
+            return SimpleNamespace(returncode=2, stdout="", stderr="No rule to make target 'check'")
         seen.append(argv)
         return SimpleNamespace(returncode=0, stdout=stdout, stderr="")
 

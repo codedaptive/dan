@@ -75,6 +75,11 @@ admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, wh
                                              finding CHANGE --same-as ID to agree with one already filed
   codeteam-land MANIFEST findings [CHANGE] [--open] [--zone Z] [--json]   the findings, of one change or feature
   codeteam-land MANIFEST findings-count [--zone Z] [--until TIME] [--json]   the findings counted by kind, Reason: and raiser
+  codeteam-land MANIFEST tool-check [PATH ...] [--wo WO]   the check slot's tm check at the git top, its findings
+                                             recorded under WO (default: the work order whose tree it is; in the
+                                             integration folder, the first squash waiting for a verdict; else the
+                                             folder's name) (exit 0: clean or security findings only; 1: a quality
+                                             error; 2: the check could not run)
   codeteam-land MANIFEST reviewed CHANGE         [land] v55: a reviewer after publish has read the published change
   codeteam-land MANIFEST layers --change CHANGE [--json]   [land] v55: the layer violations the published change added
 
@@ -1753,11 +1758,9 @@ def compile_steps(team: Team, tree: str | Path, zones: Iterable[str]) -> list[tu
     steps = []
     check = team.c("check", None)
     if check != "":
-        check_cmd = os.path.expanduser(str(team.m.get("env", {}).get("ZONE_CHECK_CMD", ""))
-                                       .replace("{root}", str(team.root)).replace("{home}", str(team.root / "team")))
-        dry = run(tree, "make", "-n", "--no-print-directory", "check", check=False)
-        if has_zone_check(check_cmd, make_has_check(dry.returncode, dry.stderr)):
-            steps.extend(zone_check_steps(team.zones, zones, str(HERE / "zone-tool"), check_cmd))
+        slot = check_slot_steps(team, tree, zones)
+        if slot is not None:
+            steps.extend(slot)
         else:
             check = default_check(tree) if check is None else check
             if check:
@@ -6703,6 +6706,8 @@ def main(argv):
     p.add_argument("--json", action="store_true")
     p = sp.add_parser("findings-count"); p.add_argument("--zone"); p.add_argument("--until")
     p.add_argument("--json", action="store_true")
+    p = sp.add_parser("tool-check"); p.add_argument("paths", nargs="*")
+    p.add_argument("--wo", help="the work order or change the findings are recorded under")
     p = sp.add_parser("finding-drop"); p.add_argument("id"); p.add_argument("--reason", required=True)
     p = sp.add_parser("reviewed"); p.add_argument("feature")
     p = sp.add_parser("first-time"); p.add_argument("--days", type=float); p.add_argument("--json", action="store_true")
@@ -6762,6 +6767,7 @@ def main(argv):
     {"wo-cut": cmd_wo_cut, "wo-pull": cmd_wo_pull, "land": cmd_land, "queue": cmd_queue,
      "queue-run": cmd_queue_run, "recheck-run": cmd_recheck_run, "land-one": cmd_land_one, "land-hold": cmd_land_hold, "land-next": cmd_land_next, "wo-tag": cmd_wo_tag, "feature-done": cmd_feature_done,
      "finding": cmd_finding, "findings": cmd_findings, "findings-count": cmd_findings_count,
+     "tool-check": cmd_tool_check,
      "finding-drop": cmd_finding_drop, "reviewed": cmd_reviewed,
      "first-time": cmd_first_time, "layers": cmd_layers,
      "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire, "wo-hold": cmd_wo_hold, "folder-remove": cmd_folder_remove,
