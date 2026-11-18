@@ -217,13 +217,13 @@ def test_notices_name_only_the_three_slowest_steps():
                  "follow-up slow#1 opened for zone cli", "a flag, not a hold"))]
 
 
-def run_recheck(team, outcome):
+def run_recheck(team, outcome, landed=None):
     row = {"time": "then", "wo": "w1", "M": "abcdefghijk", "overlapping": [], "zones": ["cli"]}
     results = [{"name": "tests cli (bin)", "outcome": outcome, "seconds": 800.0, "queued": 200},
                {"name": "unit tests (tests/unit)", "outcome": "PASS", "seconds": 360.0}]
     with contextlib.ExitStack() as stack:
         for name, value in {"itest_checkout": "tree", "recheck_steps": ([], ["test"]), "team_env": {},
-                            "keep_recheck_logs": None, "landed_rec": {}, "now": "NOW"}.items():
+                            "keep_recheck_logs": None, "landed_rec": landed or {}, "now": "NOW"}.items():
             stack.enter_context(patch.object(cl, name, return_value=value))
         stack.enter_context(patch.object(cl, "step_results", side_effect=stamped([[], results])))
         apply = stack.enter_context(patch.object(cl, "apply_recheck_findings"))
@@ -234,7 +234,8 @@ def run_recheck(team, outcome):
 
 def check_recheck(outcome):
     with tempfile.TemporaryDirectory() as tmp:
-        team = team_at(Path(tmp)); row, result, apply, complete = run_recheck(team, outcome)
+        team = team_at(Path(tmp)); row, result, apply, complete = run_recheck(
+            team, outcome, {"zone": "cli", "stage2_tests_s": 960.0, "files": ["bin/example"]})
         expected = [{"name": "tests cli (bin)", "result": outcome.lower(), "seconds": 800.0, "queued": 200, "group": "integration"},
                     {"name": "unit tests (tests/unit)", "result": "pass", "seconds": 360.0, "group": "integration"}]
         assert result["tests"] == expected and result["slow_tests"] == flag()
@@ -255,6 +256,16 @@ def test_recheck_pass_flags_without_changing_results():
 
 def test_recheck_failure_flags_without_changing_results():
     check_recheck("FAIL")
+
+
+def test_recheck_unrecorded_stage2_only_notifies_load_without_followup_file():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = team_at(Path(tmp))
+        _, result, _, _ = run_recheck(team, "PASS", {})
+        assert result["slow_tests"] == flag()
+        assert team.notify.call_args_list == [call("Orchestrator", "NOTE", note(
+            "w1 recheck at M abcdefghij", "Stage 5", "load, not a follow-up: no work order it covers had Stage 2 tests over 15 min (w1 Stage 2 not recorded)"))]
+        assert not (team.dir / "slow-tests.json").exists()
 
 
 def check_bookkeeping(recheck, designer):

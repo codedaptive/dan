@@ -6,7 +6,8 @@ One runner per queue folder (Q, default <codeteam>/run/queue). It decides which 
 waiting process execs its tool, and settles every job from the files alone, so it can die and come back at any
 time. Every read-modify-write of a job file holds flock(Q/.lock) and replaces the file atomically; the deck and the
 clients read only Q/*.json, so everything else in Q is a dot-file. A run job carries the submitter's environment
-(`env`) for its whole life, and the runner hands it to the child it starts. The runner's heartbeat is
+(`env`) while it is queued or running, and the runner hands it to the child it starts; the env is emptied when the
+job settles, and the runner empties settled records' env when it starts (D560). The runner's heartbeat is
 Q/../queue-runner.json: budget, use, swap, and each team's running and waiting jobs. A decision lists and reads Q
 once.
 
@@ -45,7 +46,9 @@ import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "share"))
 import codeteam_class_pick
+import codeteam_clean_settled_env
 import codeteam_hang
+import codeteam_settled_env
 import codeteam_startable
 import codeteam_team_counts
 import codeteam_team_slot
@@ -320,7 +323,8 @@ REQUIRED = ("ticket", "kind", "class", "state", "key", "command", "submitted")
 
 def well_formed(job, name: str) -> bool:
     """Whether a job file has what the runner reads with an index: the common keys, and the ones a start needs. A
-    run job needs `env` (the submitter's environment), `tool` and `record` in every state: its file keeps all three."""
+    run job needs `env`, `tool` and `record` in every state: its file keeps all three keys. `env` holds the
+    submitter's environment while the job is queued or running and is `{}` once it settles (D560)."""
     if not isinstance(job, dict) or any(k not in job for k in REQUIRED):
         return False
     needs = ("tool", "env", "record") if job["kind"] == "run" else ("tool",)
@@ -345,7 +349,7 @@ class Queue:
 
     def update(self, ticket: str, change: dict, expect: str | None = None) -> dict | None:
         """Read the job fresh, apply change, write it, all under Q/.lock; None when the job is gone or no longer in
-        state `expect`."""
+        state `expect`. A job the change leaves settled is written and returned with env `{}` (D560)."""
         fd = os.open(self.q / ".lock", os.O_RDWR | os.O_CREAT, 0o600)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX)
@@ -353,6 +357,7 @@ class Queue:
             if job is None or (expect and job.get("state") != expect):
                 return None
             job.update(change)
+            job = codeteam_settled_env.settled_env(job)
             atomic_write(self.q / f"{ticket}.json", job, 0o600)
             return job
         finally:
@@ -447,7 +452,7 @@ class Runner:
                 del self.jobs[job["ticket"]]
 
     def settle(self, job: dict, state: str, **fields) -> None:
-        """Moves a job out of queued or running; its job file keeps its env."""
+        """Moves a job out of queued or running; its job file's env is emptied (D560)."""
         self.write(job["ticket"], {"state": state, "finished": time.time(), "position": None, "hold": None, **fields})
         self.watches.pop(job["ticket"], None)
         self.log_sizes.pop(job["ticket"], None)
@@ -588,9 +593,10 @@ class Runner:
             self.start(*picked)
 
     def start(self, job: dict, guarantee: str | None = None) -> None:
-        """Marks a queued job running (its job file keeps its env), and for a run job starts `zone-tool test` with
-        that env. A job started by a guarantee that is not its class's ("team") carries it as `guarantee`, written
-        with the mark, so a reader of the file can tell why it started; other starts write no such key."""
+        """Marks a queued job running (its job file keeps its env while it runs), and for a run job starts
+        `zone-tool test` with that env. A job started by a guarantee that is not its class's ("team") carries it as
+        `guarantee`, written with the mark, so a reader of the file can tell why it started; other starts write no such
+        key."""
         ticket, now = job["ticket"], time.time()
         marked = {"state": "running", "started": now, "position": None, "hold": None}
         if guarantee:
@@ -707,7 +713,8 @@ def main(argv: list[str]) -> int:
     once, standby = "--once" in argv, "--standby" in argv
     q = Path(os.environ.get("CODETEAM_QUEUE_DIR") or Path(__file__).resolve().parent.parent / "run" / "queue").absolute()
     conf = Path(os.environ.get("CODETEAM_QUEUE_CONF") or q.parent / "queue.toml").absolute()
-    # A run job file holds the submitter's whole environment for its whole life, so no one else may read the folder.
+    # A queued or running run job's file holds the submitter's whole environment, so no one else may read the folder.
+    # Settled records' env is emptied here, once the lock is taken, and again whenever a job settles (D560).
     q.mkdir(mode=0o700, parents=True, exist_ok=True)
     q.chmod(0o700)
     lock = take_runner_lock(q, standby)
@@ -715,6 +722,12 @@ def main(argv: list[str]) -> int:
         return 0
     os.chdir("/")
     runner = Runner(q, conf)
+    codeteam_clean_settled_env.clean_settled_env(runner.queue)
+    return serve(runner, q, lock, once)
+
+
+def serve(runner: Runner, q: Path, lock: int, once: bool) -> int:
+    """The runner's loop: a decision each tick until --once is done or an idle runner gives up its lock."""
     tick = num(os.environ.get("CODETEAM_BUILDQ_TICK"), 1.0)
     idle_exit = num(os.environ.get("CODETEAM_BUILDQ_IDLE_EXIT"), 0)
     busy_at, last_error = time.monotonic(), ""

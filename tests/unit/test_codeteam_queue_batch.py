@@ -9,6 +9,7 @@ from unittest.mock import Mock
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
+import codeteam_queue_batch
 from codeteam_queue_batch import queue_batch
 
 
@@ -135,7 +136,9 @@ def fixture(tmp_path):
         recheck_steps=Mock(side_effect=steps), step_results=Mock(side_effect=results),
         keep_recheck_logs=Mock(side_effect=keep_logs), team_env=Mock(return_value={}),
         stage2_record=Mock(side_effect=stage_record), slow_tests_flag=Mock(return_value={"total_s": 901}),
-        report_slow_tests=Mock(), merge_landing_member=Mock(side_effect=merge), landing_conflict=Mock(),
+        report_slow_tests=Mock(), test_run_s=Mock(return_value=1000.0),
+        is_test_step=Mock(), step_run_seconds=Mock(),
+        merge_landing_member=Mock(side_effect=merge), landing_conflict=Mock(),
         conflicting_landings=Mock(return_value=["prior"]), land_entry=Mock(side_effect=land_entry),
         out=Mock(side_effect=out), now=Mock(return_value="finished"),
         zone_session=lambda team_, zone: "Coord-" + zone,
@@ -160,6 +163,16 @@ def test_whole_batch_passes_and_saves_rows_before_landing_in_order(fixture):
             {"step": "compile A", "result": "pass", "seconds": 1, "group": "compile", "kept": "batch-integ+ta+t"},
             {"step": "tests A", "result": "pass", "seconds": 1, "group": "integration", "kept": "batch-integ+ta+t"}]
     f.land.keep_recheck_logs.assert_called_once()
+
+
+def test_batch_measure_saved_for_every_member_before_first_land(fixture):
+    f = fixture
+    f.records["a"]["stage2_tests_s"] = 1200.0
+    f.records["a2"]["stage2_tests_s"] = 400.0
+    assert queue_batch(f.team, f.paths, f.land) is True
+    saved = {row["wo"]: row for row in f.landed[0][1]}
+    assert {wo: saved[wo].get("stage2_tests_s") for wo in ("a", "a2", "b")} == {
+        "a": 1200.0, "a2": 1000.0, "b": 1000.0}
 
 
 def test_failing_batch_runs_once_and_sends_back_only_the_matching_entry(fixture):
@@ -241,6 +254,32 @@ def test_matched_entry_is_sent_back_with_batch_results_and_other_entry_lands(fix
     assert [commit for commit, _, _ in f.runs] == ["integ+ta+ta2+tb"]
     assert f.records["b"]["stage2"][-1]["kept"] == "batch-integ+ta+t"
     assert "src/b.py" in text
+
+
+def test_failing_step_records_incomplete_callees(fixture, monkeypatch):
+    f = fixture
+    f.state["fail"] = "tb"
+    monkeypatch.setattr(codeteam_queue_batch, "failing_test_callees",
+                        Mock(return_value=[[["src/b.py", None]], ["test_failure"]]))
+    verdict = Mock(return_value=True)
+    monkeypatch.setattr(codeteam_queue_batch, "batch_verdict", verdict)
+    assert queue_batch(f.team, f.paths, f.land) is True
+    result = verdict.call_args.args[3]["results"][1]
+    assert result["callees_incomplete"] == ["test_failure"]
+    assert result["frames"] == [["src/b.py", 7], ["src/b.py", None]]
+
+
+def test_failing_step_omits_incomplete_key_when_callees_complete(fixture, monkeypatch):
+    f = fixture
+    f.state["fail"] = "tb"
+    monkeypatch.setattr(codeteam_queue_batch, "failing_test_callees",
+                        Mock(return_value=[[["src/b.py", None]], []]))
+    verdict = Mock(return_value=True)
+    monkeypatch.setattr(codeteam_queue_batch, "batch_verdict", verdict)
+    assert queue_batch(f.team, f.paths, f.land) is True
+    result = verdict.call_args.args[3]["results"][1]
+    assert result["frames"] == [["src/b.py", 7], ["src/b.py", None]]
+    assert "callees_incomplete" not in result
 
 
 def test_conflicting_entry_goes_back_and_other_entry_is_tested_and_landed(fixture):

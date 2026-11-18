@@ -4,7 +4,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def ensure_zone_folder(team: Team, zone: str, cfg: Path) -> tuple[Path, str]:
-    """The zone's bookmark and folder, made at base on first use; returns (folder, bookmark)."""
+    """The zone's bookmark and folder, made at base on first use and seeded with an index when it has none (waiting up
+    to seed_wait_s); returns (folder, bookmark)."""
     bookmark = f"zone/{zone}"
     folder = team.root / "zwt" / zone
     made = False
@@ -24,4 +25,6 @@ def ensure_zone_folder(team: Team, zone: str, cfg: Path) -> tuple[Path, str]:
         # Q-58, S-11: outside the lock, which other cuts wait on (tmutil can take seconds a folder). Marks, best
         # effort, the build output that exists now; the hourly sweep marks what builds make later.
         host.codeteam_tm.exclude(host.codeteam_tm.build_dirs(folder))
+    # Outside the lock too, and the caller (wo_cut_folder) holds none, so the seed may wait for its copy.
+    host.seed_folder(team, folder)
     return folder, bookmark

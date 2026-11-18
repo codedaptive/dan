@@ -1718,8 +1718,11 @@ def render_roles(t, team):
                 walls += (" Never edit what other lanes own: " + ", ".join(theirs) + "." if len(theirs) <= 8 else
                           f" Never edit what other lanes own: every other lane's folder and owned files ({len(theirs)}).")
         if r.get("owns"):
+            if str(TOOL_DIR / "share") not in sys.path:
+                sys.path.insert(0, str(TOOL_DIR / "share"))
+            from codeteam_walls_owns import walls_owns
             walls = ((f"Files under `{r['path']}`, and these: " if r["path"] != "." else "These paths: ")
-                     + ", ".join(f"`{x}`" for x in r["owns"]))
+                     + walls_owns(r["owns"], t.manifest))
         if pinned:
             walls = f"Read-only checkout of `{lane_repo(t, r)}` at `{r['ref']}`"
         (outd / f"{n}.md").write_text(render(tpl.read_text(), {
@@ -4516,7 +4519,8 @@ def land_v55(t) -> bool:
 # of a jj checkout's base) and the preflight-lookup command's lookup, runner, seed switch, seed and entry
 # (preflight_lookup, codegraph_run, seed_index_enabled, seed_index, preflight_lookup_cli) and where cmd_init cuts a
 # lane's worktree (lane_start) and cmd_status's branch line (status_summary) and cmd_init's refusal of a code package
-# under no lane (refuse_unowned_packages, with unowned_packages, its list of them; R-41) live in
+# under no lane (refuse_unowned_packages, with unowned_packages, its list of them; R-41) and sweep_landed_branches'
+# read of origin's backups (sweep_backups) live in
 # bin/land_v55/session/, one public function per file (Bob, 2026-11-11, creator #382);
 # bound here into globals.
 _session_spec = importlib.util.spec_from_file_location("land_v55_session", TOOL_DIR / "bin" / "land_v55" / "session" / "__init__.py")
@@ -4528,10 +4532,11 @@ globals().update(_session.bind(globals()))
 def branch_leftovers(t, team):
     """(here not allowed, GitHub not allowed, allowed but not mirrored, the three counts, backup behind) for
     branch-audit and patrol. Under [land] v55 the remote mirrors codeteam's own branches as refs/backup/<branch>
-    (S-23), so their refs/heads copies are leftovers; the base, branch_keep and allow-glob names
-    stay on refs/heads and are compared there. Backup behind lists the allowed branches whose GitHub copy differs
-    only because it is an ancestor of the local tip (v55_mirror's behind): the next push catches them up, so they
-    are not in the not-mirrored list. Without v55 it is always empty."""
+    (S-23), so their refs/heads copies are leftovers, and so is a backup whose branch is gone here (listed as
+    refs/backup/<branch>); the base, branch_keep and allow-glob names stay on refs/heads and are compared there, and
+    their backups are never leftovers. Backup behind lists the allowed branches whose GitHub copy differs only because
+    it is an ancestor of the local tip (v55_mirror's behind): the next push catches them up, so they are not in the
+    not-mirrored list. Without v55 it is always empty."""
     repo = str(t.repo)
     def lines(*a):
         r = subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True)
@@ -4552,7 +4557,7 @@ def branch_leftovers(t, team):
     extra_local = local_leftovers(t, local, ok)
     # The mirror rule follows the manifest's flag alone; v5.5's backup copies branches to refs/backup/<branch> (S-23).
     if land_v55(t):
-        mirror, extra_remote, behind = v55_mirror(t, remote, allow, lines)
+        mirror, extra_remote, behind = v55_mirror(t, remote, local, allow, lines)
     else:
         mirror = remote.get
         extra_remote = sorted(b for b in remote if not ok(b))
@@ -4567,7 +4572,8 @@ def branch_leftovers(t, team):
 # Branch kinds codeteam itself makes, and so may delete once their work has landed:
 # a request lead's worktree-<name> (the WorktreeCreate hook), a feature's unit/<lane>/<f>, and a v5.4 work order's
 # wo/<zone>/<wo> (codeteam-land cuts it, and the loop's backup mirrors it to GitHub; landing and wo-retire delete only
-# the local branch: Orc-Moot #3867, #3992, D355).
+# the local branch: Orc-Moot #3867, #3992, D355). Under [land] v55 the sweep also deletes a landed branch of these
+# kinds from GitHub's refs/backup/<branch> (S-23, Orc #5083).
 # Every other branch outside the rule (release lines, snap/*, pin/*, hand-made ones) is only
 # reported (patrol, branch-audit); a person decides.
 SWEEP_BRANCH_KINDS = ("worktree-*", "unit/*", "wo/*")
@@ -4580,7 +4586,8 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
     squash with the trailer `Worktree: <id>` is in a lane or exchange (last 60 days), or, for
     unit/<lane>/<f>, its lane or the team's target holds the branch's version of every file it
     changed (a squash). Its GitHub copy goes too when
-    that copy has landed as well. A branch whose work has not landed stays.
+    that copy has landed as well, and under [land] v55 so does its refs/backup/<branch> copy (S-23), by the same test,
+    also when the branch is gone here. A branch whose work has not landed here stays, and so do its GitHub copies.
     A wo/<zone>/<wo> branch is judged by the landing tool's record of <wo> (wo_landed), not by walking every kept
     branch: a moot sweep over 228 such GitHub copies took over ten minutes that way."""
     import fnmatch
@@ -4698,28 +4705,37 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
             homes = [k for k in (t.prefix + parts[1] if len(parts) > 2 else "", t.target) if k in keep]
             return any(content_in(sha, k) for k in homes)
         return False
+
+    def where_of(b, go_local, go_remote, go_backup):
+        """Where branch b goes from, and the archive ref a retired work order keeps on GitHub when a copy goes there."""
+        where = " and ".join(w for w, on in (("here", go_local), ("GitHub", go_remote), ("GitHub backup", go_backup))
+                             if on)
+        return where + (f"; {retired[b]} kept on GitHub" if (go_remote or go_backup) and b in retired else "")
+
+    backups = sweep_backups(t, repo) if github else {}
     n = 0
-    for b in sorted(set(local) | set(remote)):
+    for b in sorted(set(local) | set(remote) | set(backups)):
         if not ours(b):
             continue
         go_local = b in local and landed(b, local[b])
         go_remote = b in remote and landed(b, remote[b])
+        go_backup = b in backups and landed(b, backups[b])
         if b in local and not go_local:
-            continue           # not landed here: the work stays, and so does its GitHub copy
-        if not (go_local or go_remote):
+            continue           # not landed here: the work stays, and so do its GitHub copies
+        if not (go_local or go_remote or go_backup):
             continue
-        where = " and ".join(w for w, on in (("here", go_local), ("GitHub", go_remote)) if on)
-        if go_remote and b in retired:
-            # The backup mirrors branches only, so a retired work order's GitHub branch is its one copy off this
-            # machine: its archive ref goes to GitHub first, and the branch stays there if that push fails.
-            where += f"; {retired[b]} kept on GitHub"
-            if not dry_run and not ok("push", "-q", "origin", f"{retired[b]}:{retired[b]}"):
+        if (go_remote or go_backup) and b in retired and not dry_run:
+            # The backup mirrors branches only, so a retired work order's GitHub copies are its only copies off this
+            # machine: its archive ref goes to GitHub first, and the copies stay there if that push fails.
+            if not ok("push", "-q", "origin", f"{retired[b]}:{retired[b]}"):
                 say_line(f"kept {b} on GitHub: pushing {retired[b]} there failed")
                 if not go_local:
                     continue
-                go_remote, where = False, "here"
+                go_remote = go_backup = False
         if dry_run:
-            say_line(f"would delete landed branch {b} ({where})"); n += 1; continue
+            say_line(f"would delete landed branch {b} ({where_of(b, go_local, go_remote, go_backup)})")
+            n += 1
+            continue
         if go_local:
             subprocess.run(["git", "-C", repo, "branch", "-D", b], capture_output=True)
         if go_remote:
@@ -4727,10 +4743,16 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
                                   text=True)
             if gone.returncode:
                 say_line(f"kept {b} on GitHub: deleting it there failed ({git_error_line(gone)})")
-                if not go_local:
-                    continue
-                where = "here"
-        say_line(f"deleted landed branch {b} ({where})"); n += 1
+                go_remote = False
+        if go_backup:
+            gone = subprocess.run(["git", "-C", repo, "push", "-q", "origin", "--delete", f"refs/backup/{b}"],
+                                  capture_output=True, text=True)
+            if gone.returncode:
+                say_line(f"kept {b} on GitHub: deleting refs/backup/{b} there failed ({git_error_line(gone)})")
+                go_backup = False
+        if not (go_local or go_remote or go_backup):
+            continue
+        say_line(f"deleted landed branch {b} ({where_of(b, go_local, go_remote, go_backup)})"); n += 1
     return n
 
 

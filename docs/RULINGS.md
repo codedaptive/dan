@@ -523,6 +523,10 @@ Bob's rulings for the codeteam repo as this fork holds them, numbered R-1, R-2, 
     not already on `landing`.
   - The v5.4 spec corrections for A4 and A5 change to match. They land in v5.4 work order 2.
 - **Done by:** Orc-Codeteam, in v54-land and v54-docs. Designer-Codeteam: this entry, S-62 and the backstop report.
+- **As built at 929dd2c (D553-D565):** item 2 (A5) no longer applies (D561, Bob's ruling via the creator, #4660 and
+  #4666). Stage 3 is Kong alone, and `[land].security_paths` has no reader. Perkins reviews landed work when his
+  orchestrator asks and records findings with `codeteam-land finding`; he gets no feature-round REQUEST, and a finding
+  of his holds nothing (rule 12).
 
 ## R-26. v5.5: the landing tool's home, union merges under jj, and the settled answers written into the spec (Bob, 2026-11-11)
 

@@ -56,7 +56,7 @@ def shell_ssh(log, calls):
 def rows(res, log, local=False, findings=()):
     calls = []
     with patch.object(cl, "ssh", shell_ssh(log, calls)), patch.object(cl, "all_findings", return_value=list(findings)):
-        out = cl.validation_test_rows(TEAM, {"local": local}, "c" * 40, res)
+        out = cl.validation_test_rows(TEAM, {"local": local, "host": "val"}, "c" * 40, res)
     return out, calls
 
 
@@ -69,7 +69,8 @@ def test_a_remote_failure_names_its_zones_and_tests_from_the_whole_log():
 
 def test_failing_tests_alone_still_reach_the_suite_row():
     out, _ = rows({"result": "fail", "tail": ""}, "test a::b ... FAILED\n")
-    assert out == [{"name": "suite", "result": "fail", "seconds": None, "failing": ["a::b"]}], out
+    assert out == [{"name": "suite", "result": "fail", "seconds": None, "failing": ["a::b"],
+                    "log": "val:~/land-check-logs/" + "c" * 40 + ".log"}], out
 
 
 def test_only_failure_lines_come_back_from_the_remote_read():
