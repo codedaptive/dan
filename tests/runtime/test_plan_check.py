@@ -162,9 +162,12 @@ def test_all_planned_reports_count_without_writing(env):
 
 
 def test_plan_unions_valid_lines_skipping_bad_lines(env):
-    env.files[PLAN] = '{"files": ["x"]}\nnot json\n{"files": ["y", "x"]}\n{"files": [3]}\n[]\n'
+    # "w" is only on the first good line, so a plan built from the last good line alone would lack it.
+    env.files[PLAN] = '{"files": ["w", "x"]}\nnot json\n{"files": ["y", "x"]}\n{"files": [3]}\n[]\n'
     assert env.module.plan_check(env.t, "job") == 0
-    env.host.plan_findings.assert_called_once_with(["x"], {"x", "y"}, "/tree")
+    plan = env.host.plan_findings.call_args.args[1]
+    assert "w" in plan
+    env.host.plan_findings.assert_called_once_with(["x"], {"w", "x", "y"}, "/tree")
 
 
 def test_lock_taken_and_fd_closed(env):
