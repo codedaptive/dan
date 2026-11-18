@@ -1,8 +1,7 @@
 #!/opt/homebrew/bin/python3 -u
 """Stage 6 reads a remote failure's kept log on the validation machine: integration tests (ZIT, rule 11) that run the
 remote grep and tail as written, in a real /bin/sh, on a temporary HOME holding the log. ssh's transport and
-all_findings are faked; nothing reaches a machine. The unit tests are in tests/unit/land-failing-tests.py (D573,
-request paramnames)."""
+all_findings are faked; nothing reaches a machine. The unit tests are in tests/unit/land-failing-tests.py."""
 import importlib.machinery
 import importlib.util
 import os
