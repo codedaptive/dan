@@ -15,7 +15,7 @@ def failing_test_callees(team: Team, folder: Path, path: str, line: int) -> list
     None when CodeGraph cannot answer completely: function_ranges gives None; the call fails, exits non-zero or times
     out; the answer is not JSON; codegraph_complete says it is not whole (at the top level or in any definition:
     "truncated" not exactly false, "total" not an int, or fewer callees than its total; or "definitions" not a list);
-    or a callee lacks filePath or a whole-number startLine."""
+    or a callee lacks filePath or has a startLine that int() rejects."""
     ranges = host.function_ranges(team, folder, path, line)
     if not ranges:
         return ranges
