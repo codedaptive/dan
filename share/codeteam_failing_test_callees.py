@@ -20,7 +20,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 CALLEES_TIMEOUT_S = 60      # one query on a built index answers in seconds; a hung server must not hold the lock
-CALLEES_LIMIT = 10000       # codeteam-jj's bound, far above any real function's callee count: a complete answer
+CALLEES_LIMIT = 10000       # codeteam-jj's bound, far above any real function's callee count, so the answer is whole
 
 
 def _run(cmd: list[str]) -> str | None:
