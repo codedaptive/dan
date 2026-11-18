@@ -48,7 +48,7 @@ def landing(monkeypatch):
         home.mkdir()
         manifest = root / "team.toml"
         manifest.write_text(f'repo = "{repo}"\nworktree_root = "{root / "team"}"\n'
-                            '[land]\nv55 = true\n'
+                            '[land]\nv55 = true\nseed_index = false\n'
                             '[[lanes]]\nname = "app"\npath = "app"\n'
                             '[[lanes]]\nname = "web"\npath = "web"\n')
         with patch.dict(os.environ, environment(home), clear=True):

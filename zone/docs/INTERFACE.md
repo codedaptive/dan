@@ -459,6 +459,21 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   not keep <commit> as <ref>: <git stderr>; nothing is withdrawn: <change ID> is still out and its review stands;
   withdraw again`, leaving the squash out and its approval; a rerun finishes.
 
+## bin/land_v55/seed_folder.py: a CodeGraph index for v5.5's jj folders (S-59)
+
+- `seed_folder(team, folder, wait=True) -> None`: best effort, never raises. It does nothing when `[land] seed_index`
+  is off (default true), when `<folder>/.codegraph/codegraph.db` exists, or when `bin/codeteam-seed-index` is
+  missing. Otherwise it starts `codeteam-seed-index <folder>` in a new session with `close_fds` (so the child holds
+  none of the caller's lock files) and stdout and stderr discarded. With `wait` it waits at most `[land] seed_wait_s`
+  (default 20) seconds; a seed still running then goes on in the background. A start failure (`OSError`) or the
+  timeout is not an error.
+- `integration_folder` (`bin/land_v55/integration_folder.py`) seeds `<root>/jj-integration` on every call, without
+  waiting: both its callers hold the landing lock, and `land_under_zit_lock` also the zone's ZIT lock.
+- `ensure_zone_folder` (`bin/land_v55/ensure_zone_folder.py`) seeds `<root>/zwt/<zone>` on every call, after its jj
+  folder lock is released, with the wait: its caller, v5.5's `wo-cut`, holds no lock.
+- Both seed on every use, not only on creation, so a folder made without an index gets one the next time it is
+  used. `wo-cut`'s git path keeps its own seed in `bin/codeteam-land`.
+
 ## share/jj-wrapper/jj: the one jj every session is to run (SPEC v5.5 §11, ruling R-28 item 4)
 
 The settings of every jj call live in the team's config file, through `JJ_CONFIG` (R-27, docs/RULINGS.md). The

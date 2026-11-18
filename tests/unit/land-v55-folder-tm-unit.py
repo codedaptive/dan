@@ -25,7 +25,8 @@ def folders(tmp_path, monkeypatch):
     record.touch()
     team = SimpleNamespace(repo=repo, root=tmp_path, dir=tmp_path / "land", m={"base": "main"},
                            integration="integration", zones={"app": ["app"]}, save_wo=Mock(),
-                           wo_file=lambda name: record)
+                           wo_file=lambda name: record,
+                           c=lambda key, default: False if key == "seed_index" else default)
     tm = SimpleNamespace(build_dirs=Mock(side_effect=lambda path: [path / "DerivedData"]), exclude=Mock())
     monkeypatch.setattr(cl, "codeteam_tm", tm)
     monkeypatch.setattr(cl, "git", Mock(return_value=SimpleNamespace(returncode=0)))
