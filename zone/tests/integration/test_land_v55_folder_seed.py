@@ -48,6 +48,7 @@ def folders(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=["app"]))
     monkeypatch.setattr(cl.codeteam_jj, "add_zone_folder",
                         Mock(side_effect=lambda repo, path, *args, **kwargs: path.mkdir()))
+    monkeypatch.setattr(cl.codeteam_jj, "widen_folder", Mock())
     return SimpleNamespace(team=team, cfg=tmp_path / "config", config=config, here=here,
                            script=script, popen=popen, process=process)
 
