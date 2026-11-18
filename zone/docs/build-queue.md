@@ -43,8 +43,9 @@ execs its tool.
   chance to write HUNG. Each ticket's watch starts at its first observation; a restart starts a fresh window.
   One process table is shared by the run jobs at each decision, excluding the runner and its subtree from CPU.
   A hung tree gets TERM, then KILL after 10 seconds on a later decision if still alive.
-- **The environment.** A run job carries the submitter's whole environment (`env`) for the life of its file, in every
-  state (queued, running, done or broken). The runner starts the child with it.
+- **The environment.** A run job carries the submitter's whole environment (`env`) while it is queued or running; its
+  env is `{}` once it settles (done or broken), and the runner empties settled records' env when it starts (D560). The runner
+  starts the child with it.
 - **One read per decision.** A decision lists and reads Q once and updates that snapshot as it writes (decision 160 in v2/DECISIONS.md).
 - **Fallback.** The queue never fails a build; each client falls back on exactly these, with one line on stderr:
   - `codeteam-slot`: any exception on the queue path; no runner (none alive after `CODETEAM_BUILDQ_START_WAIT`); a

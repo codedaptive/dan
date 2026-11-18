@@ -41,6 +41,9 @@ dicts and a stubbed spawn; `zone/tests/test_zone_tool_job_line.py` checks `job s
 modules it uses have their own unit tests in `tests/unit/` (`test_codeteam_job_team.py`, `test_codeteam_team_slot.py`,
 `test_codeteam_team_counts.py`, `test_codeteam_startable.py`, `test_codeteam_class_pick.py`,
 `test_codeteam_pool_admits.py`).
+A settled job's empty `env` (D560): `tests/unit/test_codeteam_settled_env.py` (`settled_env`), `tests/unit/test_codeteam_clean_settled_env.py`
+(`clean_settled_env` on a scratch folder), `zone/tests/test_buildq_settled_env.py` (`Runner.settle` and the runner's startup clean) and
+`zone/tests/test_zone_tool_settled_env.py` (`update_job` settles) are pytest unit tests.
 `zone/tests/test_buildq_launch.py` is a pytest unit test of both clients' exact kickstart command,
 the live-queue, other-queue and override branches, and the not-loaded and other-failure messages. Tests that start scratch
 runners set `CODETEAM_BUILDQ_LAUNCH` to `zone/tests/fake-launchctl`, which receives the kickstart arguments and starts
@@ -48,9 +51,9 @@ runners set `CODETEAM_BUILDQ_LAUNCH` to `zone/tests/fake-launchctl`, which recei
 when it is not executable. Nothing on the queue path (the runner, `zone-tool job`, `codeteam-slot`) calls `tmutil`: every test that runs the runner, `zone-tool` or `codeteam-slot` puts a stub `tmutil` first on the
 PATH it gives them, as a guard, so no test can reach the real one.
 `buildq-sched.sh` (order, budget, the team guarantee and the heartbeat's `teams`, cost, load, swap, warm lock, the `hold` field, modes, a malformed config or job file,
-`env` kept in every state, a too-big number in queue.toml, a child that leaves no fresh record or answers from a record,
+`env` kept while queued or running and `{}` once settled (D560), a too-big number in queue.toml, a child that leaves no fresh record or answers from a record,
 fifty finished files), `buildq-restart.sh` (20 checks across nine scenarios: a dead runner, adopted and broken jobs,
-slot liveness, pruning, adopted jobs answered from a record and `env` kept in every state), `buildq-plist.sh` (the launchd
+slot liveness, pruning, adopted jobs answered from a record and `env` kept while queued or running and `{}` once settled), `buildq-plist.sh` (the launchd
 file), `buildq-e2e.sh` (the real runner with `zone-tool job` and `codeteam-slot`), `zone-job.sh` and `zone-job-mk.sh`
 (the verbs and the make targets), `slot-queue.sh` and `slot-record.sh` (`codeteam-slot`), `warm-lock-record.sh` (the warm lock record).
 
