@@ -62,7 +62,9 @@ prefix (published_change): change_finding files a finding on it and sends the fi
 zone's next squash (a security finding through security_fix_forward, which also tells the orchestrator when it is not
 the coordinator: rule 12), change_reviewed records a review in REVIEWED_FILE, and change_layer_changes lists the layer
 violations the change added, with the [layers] order from the team manifest at each commit (manifest_at; the disk
-copy for both when the manifest is outside the repo; a commit without the manifest, in the repo, has no order). The
+copy for both when the manifest is outside the repo; a commit without the manifest, in the repo, has no order).
+record_tool_findings records the check slot's tm findings (by Temperare) in the findings files, a security one open
+and raised through security_fix_forward, any other kind refused, so findings-count counts them with the reviewers'. The
 findings command's listing helpers (findings_key, filtered_findings, print_findings, finding_line) serve v5.4 and v5.5
 alike: bind runs for every team, and findings_key resolves a published change only under [land] v55. findings-count
 (cmd_findings_count, finding_counts) counts every finding and sent-back round by kind, Reason: and raiser, under
@@ -100,7 +102,7 @@ FILES = (
     "v55_zones", "zone_coordinator", "v54_orc_refusal",
     # review after publish (§9 step 6)
     "published_change", "record_fixes", "close_fixes", "drop_fixes", "ask_review", "change_finding", "change_reviewed",
-    "change_layer_changes", "manifest_at", "security_fix_forward",
+    "change_layer_changes", "manifest_at", "security_fix_forward", "record_tool_findings",
     # findings listing (v5.4 and v5.5)
     "findings_key", "filtered_findings", "print_findings", "finding_line", "finding_counts", "cmd_findings_count",
     # guarded positions (S-1)
