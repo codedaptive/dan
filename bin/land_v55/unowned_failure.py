@@ -13,13 +13,13 @@ def unowned_failure(team: Team, folder: Path, rec: dict, failure: str) -> list[s
     that holds the rule: every member whose changed lines lie on the failing test's path, by change ID in batch order.
     The frames are the failure text's `<path>:<line>` tokens: the first, which starts the text (fail_batch checks
     it), is the failing test's file:line, any more its stack. With a CodeGraph index in folder (and the CLI on PATH),
-    the path is the function enclosing each frame and the callees of the one enclosing the first (function_ranges,
-    failing_test_callees), and a member is on it when one of its diff hunks (squash_hunks) overlaps one of those
-    functions. Without an index, or when a CodeGraph read cannot
-    answer, the frames alone decide, by file: a member is on the path when it changed a file a frame names, and one
-    line says so. Two or more members on the path: all of them. None: nothing goes back for it, the zone that owns
-    the failing test's file (the orchestrator when none does) gets a REQUEST to fix it forward, one line says so, and
-    the result is []."""
+    the path is the innermost function enclosing each frame and each callee of the one enclosing the first
+    (function_ranges, failing_test_callees), each from the index's real start and end lines, and a member is on it
+    when one of its diff hunks (squash_hunks) overlaps one of those functions. Without an index, or when a CodeGraph
+    read cannot answer, the frames alone decide, by file: a member is on the path when it changed a file a frame
+    names, and one line says so. Two or more members on the path: all of them. None: nothing goes back for it, the
+    zone that owns the failing test's file (the orchestrator when none does) gets a REQUEST to fix it forward, one
+    line says so, and the result is []."""
     frames = [(path, int(line)) for path, line in host.re.findall(_FRAME, failure)]
     members = host.landing_members(rec)
     ranges = _path_ranges(team, folder, frames)
@@ -35,21 +35,20 @@ def unowned_failure(team: Team, folder: Path, rec: dict, failure: str) -> list[s
 
 
 def _path_ranges(team: Team, folder: Path, frames: list[tuple[str, int]]) -> dict[str, list[tuple[int, int]]] | None:
-    """The line ranges, by file, of the functions on the failing test's path; None without a CodeGraph index or CLI,
-    or when one of its reads cannot answer."""
+    """The line ranges, by file, of the functions on the failing test's path: the innermost function enclosing each
+    frame and each callee, from the index's real start and end lines. None without a CodeGraph index or CLI, or when
+    one of its reads cannot answer."""
     if not (folder / ".codegraph").exists() or not host.shutil.which(host.CG):
         return None
     callees = host.failing_test_callees(team, folder, *frames[0])
     if callees is None:
         return None
-    symbols: dict[str, list[tuple[str, int, int]] | None] = {}
     ranges: dict[str, list[tuple[int, int]]] = {}
     for path, line in [*frames, *callees]:
-        if path not in symbols:
-            symbols[path] = host.function_ranges(team, folder, path)
-        if symbols[path] is None:
+        innermost = host.function_ranges(team, folder, path, line)
+        if innermost is None:
             return None
-        ranges.setdefault(path, []).extend((first, last) for _, first, last in symbols[path] if first <= line <= last)
+        ranges.setdefault(path, []).extend((first, last) for _, first, last in innermost)
     return ranges
 
 

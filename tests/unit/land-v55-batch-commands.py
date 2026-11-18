@@ -17,6 +17,11 @@ with patch.dict("os.environ", {"SSH_AUTH_SOCK": "/tmp/test-agent.sock"}), patch.
     loader.exec_module(cl)
 
 
+class DieCalled(Exception):
+    def __init__(self, message, code=cl.REFUSED):
+        super().__init__(message, code)
+
+
 @pytest.fixture
 def setup(tmp_path, monkeypatch):
     team = SimpleNamespace(dir=tmp_path, root=tmp_path, repo=Path("/repo"), integration="integration", m={"base": "main"}, notify=Mock())
@@ -64,19 +69,24 @@ def test_one_waiting_squash_uses_single_landing_path(setup, tmp_path, monkeypatc
     cl.land_batch.assert_not_called()
 
 
-def test_change_and_all_are_conflicting_arguments(setup, capsys):
-    with pytest.raises(SystemExit) as exc:
+def test_change_and_all_are_conflicting_arguments(setup, monkeypatch):
+    def die(message, code=cl.REFUSED):
+        raise DieCalled(message, code)
+    monkeypatch.setattr(cl, "die", die)
+    with pytest.raises(DieCalled) as exc:
         cl.cmd_land_change(setup, SimpleNamespace(change="A", all=True))
-    assert exc.value.code == 2
-    assert "land-change: name a change or --all, not both" in capsys.readouterr().err
+    assert exc.value.args == ("land-change: name a change or --all, not both", cl.CONFLICT)
 
 
-def test_waiting_batch_refuses_and_lists_all_ids(setup, capsys):
+def test_waiting_batch_refuses_and_lists_all_ids(setup, monkeypatch):
+    def die(message, code=cl.REFUSED):
+        raise DieCalled(message, code)
+    monkeypatch.setattr(cl, "die", die)
     (setup.dir / cl.LANDING_FILE).write_text(json.dumps({"batch": [{"change_id": "A"}, {"change_id": "B"}]}))
-    with pytest.raises(SystemExit):
+    with pytest.raises(DieCalled) as exc:
         cl.cmd_land_change(setup, SimpleNamespace(change=None, all=True))
-    error = capsys.readouterr().err
-    assert "A" in error and "B" in error
+    assert exc.value.args == (
+        "land-change: A B are landed and wait for one verdict: land-verdict pass|fail", cl.REFUSED)
     cl.batch_queue.assert_not_called()
 
 

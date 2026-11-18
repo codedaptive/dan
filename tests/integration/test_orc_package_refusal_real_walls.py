@@ -43,7 +43,9 @@ pytestmark = pytest.mark.skipif(
         ),
         pytest.param(
             {"orc": {"path": "."}, "by-path": {"path": "packages/example"}},
-            ["packages/example/item.py"], "present", None,
+            ["packages/example/item.py"], "present",
+            "`packages/example` is a code package folder, lane by-path's (R-41): the orc zone holds only "
+            "root files, docs, manifests and scripts; send the change to lane by-path",
             id="manifest-orchestrator-owns-path",
         ),
         pytest.param(

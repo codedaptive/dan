@@ -64,8 +64,11 @@ def test_findings_text_names_change(monkeypatch, capsys):
 
 def test_layers_json_rev_parses_commit_not_label(monkeypatch, capsys):
     team = SimpleNamespace(v55=True, landing="main", repo=Path("repo"), manifest="team.toml")
-    monkeypatch.setattr(cl, "layer_violations", Mock(return_value=(["a", "b"], [])))
-    monkeypatch.setattr(cl, "change_layer_changes", Mock(return_value=("commit123", "commit123 (new since parent)", [])), raising=False)
+    def unexpected_layers(*args):
+        pytest.fail("--change must not call layer_violations directly")
+
+    monkeypatch.setattr(cl, "layer_violations", unexpected_layers)
+    monkeypatch.setattr(cl, "change_layer_changes", Mock(return_value=(["a", "b"], "commit123", "commit123 (new since parent)", [])), raising=False)
     out = Mock(return_value="resolvedcommit")
     monkeypatch.setattr(cl, "out", out)
     with pytest.raises(SystemExit) as exc:
