@@ -1,9 +1,10 @@
 """land_v55.session: bin/codeteam's [land] v55 session, role-text, branch-audit, teardown, init, status,
-preflight-lookup and package-ownership (R-41) functions, one public function per file named after it.
+preflight-lookup (with its plan record: plan_record_path, record_plan), G1's plan-check (plan_findings, plan_check)
+and package-ownership (R-41) functions, one public function per file named after it.
 
 Host rule, as in land_v55/__init__.py: every file annotates a module global `host`, and its function writes each name
 of bin/codeteam's namespace (functions, constants, imported modules) as `host.<name>` (landing_promotion_v55,
-preflight_lookup and unowned_packages read none); annotations are never evaluated (from __future__ import annotations) and keep bare
+preflight_lookup, unowned_packages, plan_record_path and plan_findings read none); annotations are never evaluated (from __future__ import annotations) and keep bare
 names. bind sets each file's `host` before the file runs, to an object that reads the namespace it is handed at call time, so a patch on
 bin/codeteam reaches these functions, and two loads of bin/codeteam never share one.
 
@@ -18,7 +19,8 @@ FILES = ("session_path_head", "session_env", "ensure_jj_config", "land_template"
          "landing_promotion_v55", "designer_landing", "v55_mirror", "branch_refs", "local_leftovers", "patrol_preamble",
          "remote_backup_warning", "jj_base_problem", "v55_provision", "preflight_lookup", "codegraph_run",
          "seed_index_enabled", "seed_index", "preflight_lookup_cli", "lane_start", "status_summary",
-         "unowned_packages", "refuse_unowned_packages")
+         "unowned_packages", "refuse_unowned_packages", "plan_record_path", "record_plan", "plan_findings",
+         "plan_check")
 
 
 class _Host:
