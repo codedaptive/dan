@@ -4,7 +4,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def integration_folder(team: Team, cfg: Path) -> Path:
-    """The team's full jj folder on the integration bookmark, made on first use."""
+    """The team's full jj folder on the integration bookmark, made on first use; each call starts its index seed."""
     folder = team.root / host.INTEGRATION_FOLDER
     if not folder.exists():
         host.ensure_jj_repo(team, cfg)
@@ -13,4 +13,7 @@ def integration_folder(team: Team, cfg: Path) -> Path:
         # Q-58, S-11: marks, best effort, the build output that exists now;
         # the hourly sweep marks what builds make later.
         host.codeteam_tm.exclude(host.codeteam_tm.build_dirs(folder))
+    # Both callers hold the landing lock (cmd_land_change, cmd_land_verdict), and land_under_zit_lock also the zone's
+    # ZIT lock, so the seed is started and never waited for here.
+    host.seed_folder(team, folder, wait=False)
     return folder

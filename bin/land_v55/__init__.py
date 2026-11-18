@@ -108,7 +108,7 @@ FILES = (
     "cmd_accept_positions",
     # §10 bisect
     "published_rows", "published_zone", "open_validation_tests", "failing_names", "bisect_step", "bisect_published",
-    "bisect_blame", "bisect_answer",
+    "bisect_blame", "bisect_answer", "seed_folder",
 )
 # The file of names, not functions: the [land] v55 files in the team's land/ folder and the integration folder.
 CONSTANTS = "land_files"
