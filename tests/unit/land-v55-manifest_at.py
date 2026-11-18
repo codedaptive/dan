@@ -54,15 +54,21 @@ def test_missing_manifest_at_ref_returns_no_manifest(team, monkeypatch):
     git.assert_called_once_with(Path("/r"), "show", "c1:teams/t.toml", check=False)
 
 
-def test_invalid_toml_stops_with_ref_and_path(team, monkeypatch, capsys):
-    git = Mock(return_value=SimpleNamespace(stdout="[layers\n", returncode=0))
-    monkeypatch.setattr(cl, "git", git)
+def test_invalid_toml_stops_with_ref_and_path(team, monkeypatch):
+    class StopManifest(Exception):
+        pass
 
-    with pytest.raises(SystemExit):
+    git = Mock(return_value=SimpleNamespace(stdout="[layers\n", returncode=0))
+    die = Mock(side_effect=StopManifest)
+    monkeypatch.setattr(cl, "git", git)
+    monkeypatch.setattr(cl, "die", die)
+
+    with pytest.raises(StopManifest):
         cl.manifest_at(team, "c1")
-    message = capsys.readouterr().err
-    assert "c1" in message
-    assert "teams/t.toml" in message
+    die.assert_called_once_with(
+        "c1:teams/t.toml: not valid TOML: "
+        "Expected ']' at the end of a table declaration (at line 1, column 8)"
+    )
     git.assert_called_once_with(Path("/r"), "show", "c1:teams/t.toml", check=False)
 
 
