@@ -8,7 +8,8 @@ def jj_git_noise(path: str, sparse: tuple[str, ...], untracked: bool) -> bool:
     A sparse jj workspace leaves the files outside its sparse paths off disk, and git, reading the same folder,
     reports each of them deleted: a path no sparse path covers is noise. A sparse path covers a path when it is ".",
     equals it, or is a folder above it. An untracked path under cargo-target/ at the worktree root is noise too:
-    codeteam-slot points CARGO_TARGET_DIR there, so it holds build output, never part of the change. A tracked file
+    in a CODETEAM_CARGO_TARGET=1 team codeteam-slot points CARGO_TARGET_DIR there, so it holds build output, never
+    part of the change. A tracked file
     there is real content and is judged like any other."""
     if untracked and path.split("/", 1)[0] == "cargo-target":
         return True

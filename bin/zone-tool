@@ -384,7 +384,7 @@ def commit_state(root: Path) -> tuple[str | None, bool]:
     untracked = git("ls-files", "--others", "--exclude-standard", "-z", cwd=root).split("\0")
     sparse = jj_folder_sparse(root, os.environ)
     if sparse is not None:
-        # wo-zone-v55-jj-clean-record: judge only what jj sees; -z keeps each path whole after the 3-char status.
+        # Judge only what jj sees; -z keeps each path whole after the 3-char status.
         tracked = [p for p in (token[3:] for token in git(
             "status", "--porcelain", "-z", "--no-renames", "--untracked-files=no", cwd=root).split("\0") if token)
             if not jj_git_noise(p, sparse, False)]
