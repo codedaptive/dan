@@ -165,3 +165,25 @@ def test_incomplete_answer_discards_all_its_paths_but_keeps_complete_answers(tmp
     run = Mock(side_effect=[bad, good, bad])
     assert failing_test_callees(tmp_path, ["a::test_bad", "b::test_good", "a::test_bad"], run) == (
         [["ok.py", None]], ["a::test_bad"])
+
+
+def test_identifiers_only_skip_vitest_and_spaced_names(tmp_path):
+    (tmp_path / ".codegraph").mkdir()
+    (tmp_path / "callee.py").touch()
+    answer = json.dumps(complete_answer(callees=[{"filePath": "callee.py"}]))
+    run = Mock(side_effect=lambda cmd: answer if cmd[2] == "test_y" else None)
+
+    assert failing_test_callees(tmp_path, [
+        "__tests__/a.test.ts > d > t", "a name with spaces", "tests/x.py::test_y",
+    ], run) == ([["callee.py", None]], [])
+    run.assert_called_once_with(["codegraph", "callees", "test_y", "-p", str(tmp_path), "-j", "-l", "10000"])
+
+
+def test_identifiers_only_keep_missing_identifier_incomplete(tmp_path):
+    (tmp_path / ".codegraph").mkdir()
+    run = Mock(return_value='ℹ Symbol "test_gone" not found\n')
+
+    assert failing_test_callees(tmp_path, [
+        "src/b.test.ts > suite > works", "tests/x.py::test_gone",
+    ], run) == ([], ["tests/x.py::test_gone"])
+    run.assert_called_once_with(["codegraph", "callees", "test_gone", "-p", str(tmp_path), "-j", "-l", "10000"])
