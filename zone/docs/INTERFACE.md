@@ -1033,8 +1033,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     `bin/land_v55/index_root.py` `index_root(team, folder)`: the folder when it has a `.codegraph` and `team.repo`
     otherwise (a `.codegraph` in the folder that cannot answer never falls through to the repo's).
     `bin/land_v55/function_ranges.py` `function_ranges(team, folder, path, line)` reads
-    `<root>/.codegraph/codegraph.db` read-only and gives the innermost function or method whose start..end lines (inclusive)
-    enclose the line: `[]` when none does, `None` when the index cannot answer (a symlinked `.codegraph`, no db, a
+    `<root>/.codegraph/codegraph.db` read-only and gives the innermost function or method whose start..end lines
+    (inclusive) enclose the line: `[]` when none does, `None` when the index cannot answer (a symlinked `.codegraph`, no db, a
     sqlite error, or the file not indexed). `bin/land_v55/failing_test_callees.py` `failing_test_callees` asks
     `codegraph callees -p <root>` with a large `-l`, and is `None` when an answer is truncated or lists fewer callees
     than its total. A member is on the path when one of its diff hunks (`bin/land_v55/squash_hunks.py`
