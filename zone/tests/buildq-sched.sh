@@ -6,7 +6,7 @@
 # or a release file, then writes its record and exits. Parallel scenarios snapshot their queues and record failed
 # steps and exit status; the checker names failures, and the EXIT trap prints a summary on stderr when it runs.
 # Nothing here reads ~/devlop/codeteam: every runner runs under env -i with CODETEAM_QUEUE_DIR set to its scratch queue.
-#  1. A finished run job's file has every S-16 field, env included, and its env is the one it was submitted with.
+#  1. A finished run job's file has every S-16 field, with its env emptied (D560).
 #  2. A finished run job reads done, exit 0 and result PASS from its record; no record existed at its start.
 #  3. The job's command runs once: one marker line.
 #  4. No temporary job file is left, and every job file parses.
@@ -58,9 +58,9 @@
 # 49. Once the warm-held and swap-held jobs start, hold is null.
 # 50. With `classes = 3`, `budget = "x"` and `load_max = [1]`, jobs start on the default budget of 6;
 #     a job file missing its keys is skipped and left as it was.
-# 51. Bob Q-18: env kept in every state. A running run job keeps env, the submitter's environment as submitted.
+# 51. Bob Q-18: a running run job keeps env, the submitter's environment as submitted.
 # 52. Bob Q-18: a running slot job keeps its env, the {} that codeteam-slot wrote.
-# 53. Bob Q-18: a run job whose tool cannot start is broken, with a reason and its env kept.
+# 53. A run job whose tool cannot start is broken, with a reason and its env emptied (D560).
 # 54. A running run job with no env is skipped by the runner and left byte-for-byte as it was written.
 # 55. A done run job with no env is skipped and left byte-for-byte: the runner does not prune it.
 # 56. A broken run job with no env is skipped and left byte-for-byte: the runner does not prune it.
@@ -280,7 +280,7 @@ def c01():
     j = job(S("basic"), "T1")
     missing = [k for k in S16 if k not in j]
     need(not missing, "missing " + ", ".join(missing))
-    need(j["env"] == SUBMITTED_ENV, "env %r" % j["env"])
+    need(j["env"] == {}, "settled env was not empty")
 
 
 def c02():
@@ -586,9 +586,9 @@ def c52():
 
 def c53():
     j = job(S("env"), "B")
-    need(j["state"] == "broken" and j.get("env", "absent") == SUBMITTED_ENV
+    need(j["state"] == "broken" and j.get("env", "absent") == {}
          and isinstance(j.get("reason"), str) and j["reason"],
-         "state %r, env %r, reason %r" % (j["state"], j.get("env", "absent"), j.get("reason")))
+         "broken job must have a reason and empty env")
 
 
 def untouched(t):
@@ -682,7 +682,7 @@ def c66():
 
 
 CHECKS = [
-    (1, "a finished run job has every S-16 field, env included, and env as submitted", c01),
+    (1, "a finished run job has every S-16 field and empty env", c01),
     (2, "a finished run job reads done, exit 0, result PASS from its record; no record at its start", c02),
     (3, "the job's command runs once: one marker line", c03),
     (4, "no temporary job file is left and every job file parses", c04),
@@ -734,7 +734,7 @@ CHECKS = [
     (50, "a wrong-typed queue.toml gives defaults, load_max is ignored, and a job file missing its keys is skipped", c50),
     (51, "a running run job keeps env, as submitted", c51),
     (52, "a running slot job keeps its env ({})", c52),
-    (53, "a run job whose tool cannot start is broken, with a reason and its env kept", c53),
+    (53, "a run job whose tool cannot start is broken, with a reason and empty env", c53),
     (54, "a running run job with no env is skipped and left byte-for-byte", c54),
     (55, "a done run job with no env is skipped and left byte-for-byte", c55),
     (56, "a broken run job with no env is skipped and left byte-for-byte", c56),
