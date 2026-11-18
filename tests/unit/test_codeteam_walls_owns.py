@@ -1,3 +1,7 @@
+"""share/codeteam_walls_owns.py alone (D567): 12 or fewer owned entries render as given; past 12, the files of a folder
+holding more than 3 owned files become one item with the folder, the count and the manifest path; folders and globs
+are never counted. The call site: render_roles in bin/codeteam.
+"""
 import importlib.util
 import sys
 from pathlib import Path
