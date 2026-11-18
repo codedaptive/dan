@@ -107,7 +107,7 @@ Process commands stay v1's: `codeteam unit|squash|push-up|integrate|promote|appr
   `--herdr-session` runs it away from real teams).
 - `smoke/restart_test.py`: typing guard, loop death, server restart and rollback on a kept smoke team.
 - `codeteam2/transport.py`: how a message reaches a session (herdr prompt now; moot push planned).
-- `codeteam2/task_list_id.py`: which task list a session's launch script names.
+- `codeteam2/task_list_env.py`: the task list variable a session's launch script exports.
 
 ## The herdr plugin (optional)
 
