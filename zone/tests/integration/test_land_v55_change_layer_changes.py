@@ -1,4 +1,6 @@
-"""Layer checks and diagnostics exercise cooperating functions; product git has no timeout."""
+"""`layers --change` with the real `manifest_at` and `layer_violations` working together (only git and the published
+change are faked), and `manifest_at`'s real `die` on a real git commit holding invalid TOML. This is integration, not
+unit, because code that is not pure runs for real; the test's own git calls carry timeouts, the product's git has none."""
 import importlib.machinery
 import importlib.util
 import os
