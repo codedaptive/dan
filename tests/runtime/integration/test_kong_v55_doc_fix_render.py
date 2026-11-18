@@ -132,6 +132,7 @@ def test_v55_zone_has_no_unrendered_placeholders(zone_text):
         "the commit you reviewed and your fix",
         "exactly your recorded fix",
         "before Nagatha takes it",
+        "approve <change> <reviewed> --with-fix",
     ],
 )
 def test_v55_kong_doc_fix_text(kong_text, required):
@@ -149,8 +150,28 @@ def test_v55_kong_does_not_approve_after_fold(kong_text):
     assert kong_text.count(approval) == 1
     assert kong_text.count(fold) == 1
     assert kong_text.index(approval) < kong_text.index(fold)
+    command = "approve <change> <reviewed> --with-fix"
+    assert command in kong_text
+    assert kong_text.index(command) < kong_text.index(fold)
     assert "approve the squash at its new commit" not in kong_text
     assert "then approve at the new commit" not in kong_text
+
+
+def test_v55_kong_with_fix_command_in_table(kong_text):
+    prefix = "| First review | `"
+    assert prefix in kong_text
+    show_row = kong_text.split(prefix, 1)[1].split("`", 1)[0]
+    assert show_row.endswith(" show <change>")
+    land = show_row.removesuffix(" show <change>")
+    assert f"| `{land} approve <change> <reviewed> --with-fix` |" in kong_text
+
+
+def test_v55_kong_moved_squash_with_fix_approval(kong_text):
+    heading = "### A squash moved by a publish"
+    assert heading in kong_text
+    section = kong_text.split(heading, 1)[1]
+    assert "###" in section
+    assert "approve <change> <reviewed> --with-fix" in section.split("###", 1)[0]
 
 
 def test_v55_kong_has_no_unrendered_placeholders(kong_text):
