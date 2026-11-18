@@ -1,5 +1,10 @@
-"""Orc edits through the guard when the manifest names orchestrator-owned paths."""
-import importlib.util
+"""Orc edits through the guard when the manifest names orchestrator-owned paths.
+
+lane_walls belongs to the zone kit, so its stand-in reads orchestrator_owns only from a
+manifest and answers orchestrator first. The real walls are exercised by the RIT
+in tests/integration/test_orc_package_refusal_real_walls.py.
+"""
+import runpy
 import io
 import json
 import os
@@ -103,15 +108,12 @@ def refused_by(rel, walls):
         monkeypatch.delitem(sys.modules, module, raising=False)
 
     def run(path):
-        spec = importlib.util.spec_from_file_location("guard_orc_owns_test", hooks / "zone-guard.py")
-        guard = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(guard)
         payload = {"tool_name": "Edit", "tool_input": {"file_path": str(path)}, "cwd": str(repo)}
         monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
         monkeypatch.setattr(sys, "argv", [str(hooks / "zone-guard.py"), "pretool"])
         code = 0
         try:
-            guard.main()
+            runpy.run_path(str(hooks / "zone-guard.py"), run_name="__main__")
         except SystemExit as exited:
             code = exited.code
         stderr = capsys.readouterr().err

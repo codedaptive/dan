@@ -60,6 +60,7 @@ def setup_team(tmp_path, monkeypatch):
             self.manifest = manifest
 
         def orchestrator_owned(self, rel):
+            # load_walls reads orchestrator_owns only when given a manifest; the set catches regressions.
             return self.manifest is not None and rel in state.orchestrator_owned
 
     def load_walls(**kwargs):
