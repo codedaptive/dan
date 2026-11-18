@@ -12,7 +12,7 @@ def land_batch(team: Team, change_ids: list[str], cfg: Path,
     `conflicted` when given. After each landed member integration's position is recorded and LANDING_FILE holds the
     record so far, so integration is never ahead of base with no record waiting: one landed, today's single record,
     its "changed" that member's own files; two or more, the batch record ({"batch": members, "position", "base",
-    "changed", "time"}), its "changed" the members' own files in member order, each once. A waiting record so always
+    "changed", "time"}), its "changed" the members' own files in member order, each once. So a waiting record always
     has a change list, even when the one below fails. After the last member the change list over base..its position
     is printed once (landing_list, §8 step 2) and is the returned record's "changed"; that record is not saved again
     here: its caller saves it. Returns the
