@@ -9,8 +9,9 @@ from collections.abc import Hashable
 
 
 def ready_batch(items: list[tuple[Hashable, dict]]) -> tuple[Hashable | None, list[Hashable]]:
-    """items: (key, entry) in queue order. Ready: not held and reviewed "land". (the first ready key without the owed
-    mark, []) when there is one; else (None, every ready key, in queue order)."""
+    """items: (key, entry) in the order queue-run takes them (priority, then queue order, D575; sorted by
+    advance_queue, not here). Ready: not held and reviewed "land". (the first ready key without the owed
+    mark, []) when there is one; else (None, every ready key, in input order)."""
     ready = [(key, entry) for key, entry in items if not entry.get("hold") and entry.get("review") == "land"]
     alone = next((key for key, entry in ready if entry.get("integration") != "owed"), None)
     if alone is not None:

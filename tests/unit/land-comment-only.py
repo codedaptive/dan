@@ -194,6 +194,14 @@ class NoRule(Same):
 class Kind(unittest.TestCase):
     """no_build_kind: documents alone are docs-only; otherwise comment_only decides, measured from the tree's own base."""
 
+    def setUp(self):
+        self.moves_patch = patch.object(cl, "diff_test_moves", return_value=None, create=True)
+        self.moves = self.moves_patch.start()
+        self.addCleanup(self.moves_patch.stop)
+        self.diff_patch = patch.object(cl, "diff_code_files", return_value=(["a.rs"], ["a.rs"]))
+        self.diff_patch.start()
+        self.addCleanup(self.diff_patch.stop)
+
     def team(self):
         team = Mock()
         team.c.side_effect = lambda key, default: default
@@ -211,6 +219,34 @@ class Kind(unittest.TestCase):
             self.assertEqual(cl.no_build_kind(self.team(), {"tree": "/t"}, ["a.rs", "a.md"]), "comment-only")
         base.assert_called_once()
         asked.assert_called_once_with("/t", "B", (".md",))
+        with patch.object(cl, "own_base", return_value="B"), patch.object(cl, "comment_only", return_value=False):
+            self.assertIsNone(cl.no_build_kind(self.team(), {"tree": "/t"}, ["a.rs"]))
+
+    def test_integration_move_skips_build_and_records_moves(self):
+        move = {"path": "tests/integration/test_x.py", "from": "tests/unit/test_x.py",
+                "to": "tests/integration/test_x.py", "group": "integration"}
+        self.moves.return_value = ([move], [])
+        rec = {"tree": "/t"}
+        with patch.object(cl, "own_base", return_value="B"), patch.object(cl, "comment_only", return_value=False):
+            self.assertEqual(cl.no_build_kind(self.team(), rec, [move["path"]]), "test-move")
+        self.assertEqual(rec["moved_tests"], [move])
+
+    def test_unit_move_with_code_left_builds(self):
+        move = {"path": "tests/unit/test_x.py", "from": "tests/integration/test_x.py",
+                "to": "tests/unit/test_x.py", "group": "unit"}
+        self.moves.return_value = ([move], [move["path"]])
+        with patch.object(cl, "own_base", return_value="B"), patch.object(cl, "comment_only", return_value=False):
+            self.assertIsNone(cl.no_build_kind(self.team(), {"tree": "/t"}, [move["path"]]))
+
+    def test_validation_move_skips_build(self):
+        move = {"path": "tests/validation/test_x.py", "from": "tests/unit/test_x.py",
+                "to": "tests/validation/test_x.py", "group": "validation"}
+        self.moves.return_value = ([move], [])
+        with patch.object(cl, "own_base", return_value="B"), patch.object(cl, "comment_only", return_value=False):
+            self.assertEqual(cl.no_build_kind(self.team(), {"tree": "/t"}, [move["path"]]), "test-move")
+
+    def test_failed_move_diff_builds(self):
+        self.moves.return_value = None
         with patch.object(cl, "own_base", return_value="B"), patch.object(cl, "comment_only", return_value=False):
             self.assertIsNone(cl.no_build_kind(self.team(), {"tree": "/t"}, ["a.rs"]))
 

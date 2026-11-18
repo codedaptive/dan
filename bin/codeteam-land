@@ -70,6 +70,8 @@ local 6 skip ticks.
   codeteam-land MANIFEST land-one WO             land one checked entry now, running its owed integration step alone first
   codeteam-land MANIFEST land-hold WO | land-next WO
   codeteam-land MANIFEST revert WO               revert a landed work order, as a landing of its own
+  codeteam-land MANIFEST doc-fix WO -m MESSAGE   the Stage 3 reviewer commits its comment and doc fixes and its moves
+                                                 of misfiled tests into integration or validation (D574, D576)
   codeteam-land MANIFEST install-hook            the reference-transaction hook guarding landing, integration and base
   codeteam-land MANIFEST accept-positions        [land] v55: record integration's and base's current tips as the guarded ones
   codeteam-land MANIFEST finding CHANGE --zone Z --where W --severity 1|2|3 --kind K --what TEXT [--belongs B]
@@ -96,6 +98,7 @@ a later pass), jj-config.toml, jj-setup.json, approvals/<change_id>.json and sen
 sent back), withdrawn/<change_id>.json (a withdrawn squash), the bookmarks zone/<zone>, the integration folder <root>/jj-integration, the zone folders <root>/zwt/<zone>
 and the request folders <root>/wo/<zone>/<wo>, and refs/archive/squash/<change_id> (a withdrawn squash's last commit).
 """
+import copy
 import datetime as dt
 import fcntl
 import fnmatch
@@ -113,6 +116,7 @@ import signal
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import tokenize
@@ -164,6 +168,7 @@ from codeteam_recheck_owner import recheck_owner
 from codeteam_recheck_slow_report import recheck_slow_report
 from codeteam_recheck_at import recheck_at
 from codeteam_ready_batch import ready_batch
+from codeteam_entry_priority import entry_priority
 from codeteam_batch_tree import batch_tree
 from codeteam_integration_send_back import integration_send_back
 from codeteam_queue_batch import queue_batch
@@ -183,6 +188,12 @@ from codeteam_failing_test_names import failing_test_names
 from codeteam_failure_lines import FAILURE_LINES, failure_lines
 from codeteam_file_test_rows import file_test_rows
 from codeteam_validation_log import validation_log
+from codeteam_doc_fix_reviewer import doc_fix_reviewer
+from codeteam_doc_fix_refusal import doc_fix_refusal
+from codeteam_move_doc_fix_tip import move_doc_fix_tip
+from codeteam_doc_fix_message import doc_fix_message
+from codeteam_test_moves import test_moves
+from codeteam_owe_test_moves import owe_test_moves
 
 # Called from launchd, hooks and loops with a bare PATH: git's hooks need git-lfs, the gate needs make and cargo.
 # codeteam's own bin comes first so cargo, swift and xcodebuild in the gate's jobs go through the slot wrappers
@@ -457,6 +468,31 @@ def no_build_label(kind: str) -> str:
     return f"{kind}: no build, no tests"
 
 
+def moves_label(moves: list[dict]) -> str:
+    """A test-move landing's label (D576): where its moved tests next run."""
+    if any(move["group"] == "integration" for move in moves):
+        return "test-move: no build; the moved tests run in the integration step"
+    return "test-move: no build; the moved tests run at Stage 6"
+
+
+def member_label(rec: dict, kind: str) -> str:
+    """The no-build label on one member's record in a set that skipped its build."""
+    if kind == "test-move":
+        return moves_label(rec["moved_tests"])
+    return no_build_label(kind if kind == "comment-only" else "docs-only")
+
+
+def set_label(members: list[tuple[dict, str | None]]) -> str | bool:
+    """A set's label: False when any member builds, since a member built with the others says nothing (D412);
+    else test-move's when any member moved tests (D576), comment-only's when any member is, else docs-only's."""
+    kinds = [kind for _, kind in members]
+    if not all(kinds):
+        return False
+    if "test-move" in kinds:
+        return moves_label([move for rec, _ in members for move in rec.get("moved_tests", [])])
+    return no_build_label("comment-only" if "comment-only" in kinds else "docs-only")
+
+
 def python_code(text: str) -> str:
     """Python's tokens without comments or the line breaks that end no statement. Docstrings are strings and stay;
     so does a comment a tool reads: a #! line, a coding line, type:, noqa, pragma and the linters' own."""
@@ -680,42 +716,82 @@ def _blob(tree, sha: str) -> str | None:
         return None
 
 
-def comment_only(tree, base: str, doc_suffixes: Iterable[str], head: str = "HEAD") -> bool:
-    """Every file changed from base to head (HEAD by default; merges included) is a document, or a file in a language
-    with a rule whose text without comments is the same on both sides, with its mode unchanged. An added, deleted or
-    renamed code file, or one the rule cannot read, is code."""
+def _comment_change(tree, meta: str, path: str) -> bool:
+    """A raw diff row of a modified file, mode unchanged, in a language with a rule whose text without comments is
+    the same on both sides."""
+    old_mode, new_mode, old_sha, new_sha, status = meta[1:].split()
+    if status != "M" or old_mode != new_mode:
+        return False
+    old, new = _blob(tree, old_sha), _blob(tree, new_sha)
+    if old is None or new is None:
+        return False
+    text = code_text(path, old)
+    return text is not None and text == code_text(path, new)
+
+
+def diff_code_files(tree, base: str, head: str, doc_suffixes: Iterable[str]) -> tuple[list[str], list[str]] | None:
+    """The files changed from base to head (commits or trees; merges included) and, among them, the code: every file
+    that is neither a document nor a comment-only change (_comment_change). An added, deleted or renamed code file, or
+    one the rule cannot read, is code (D412). None when git's raw diff fails."""
     raw = git(tree, "diff", "--raw", "-z", "--no-renames", "--no-abbrev", base, head, check=False)
     if raw.returncode:
-        return False
+        return None
     fields = (getattr(raw, "stdout", "") or "").split("\0")
-    changed = 0
-    for meta, path in zip(fields[0::2], fields[1::2]):
-        if not meta.startswith(":"):
-            continue
-        changed += 1
-        if path.endswith(tuple(doc_suffixes)):
-            continue
-        old_mode, new_mode, old_sha, new_sha, status = meta[1:].split()
-        if status != "M" or old_mode != new_mode:
-            return False
-        old, new = _blob(tree, old_sha), _blob(tree, new_sha)
-        if old is None or new is None:
-            return False
-        a, b = code_text(path, old), code_text(path, new)
-        if a is None or a != b:
-            return False
-    return changed > 0
+    rows = [(meta, path) for meta, path in zip(fields[0::2], fields[1::2]) if meta.startswith(":")]
+    docs = tuple(doc_suffixes)
+    return ([path for _, path in rows],
+            [path for meta, path in rows if not path.endswith(docs) and not _comment_change(tree, meta, path)])
+
+
+def _hunk_lines(diff: str) -> tuple[list[str], list[str]]:
+    """The added and removed lines of a `git diff -U0` of one file, without their +/- and without the file headers."""
+    lines = diff.splitlines()
+    body = lines[next((i for i, line in enumerate(lines) if line.startswith("@@")), len(lines)):]
+    return [line[1:] for line in body if line[:1] == "+"], [line[1:] for line in body if line[:1] == "-"]
+
+
+def diff_test_moves(tree, base: str, head: str, code: list[str],
+                    globs: Iterable[str]) -> tuple[list[dict], list[str]] | None:
+    """test_moves from base to head (commits or trees), read with exact renames only (-M100%): the test moves, and
+    `code` (diff_code_files' code for the same delta) without the moves into integration or validation (D576). None
+    when git's raw diff fails; a file whose own diff fails has no changed lines, so it is no move."""
+    raw = git(tree, "diff", "--raw", "-z", "-M100%", "--no-abbrev", base, head, check=False)
+    if raw.returncode:
+        return None
+    return test_moves(raw.stdout, lambda path: _hunk_lines(
+        git(tree, "diff", "-U0", base, head, "--", path, check=False).stdout), code, globs)
+
+
+def comment_only(tree, base: str, doc_suffixes: Iterable[str], head: str = "HEAD") -> bool:
+    """Something changed from base to head (HEAD by default) and none of it is code by diff_code_files."""
+    found = diff_code_files(tree, base, head, doc_suffixes)
+    return found is not None and bool(found[0]) and not found[1]
 
 
 def no_build_kind(team: Team, rec: dict, files: list[str]) -> str | None:
-    """'docs-only' (documents only, or no file: a Doc-Level declaration), 'comment-only', or None: a normal landing."""
+    """'docs-only' (documents only, or no file: a Doc-Level declaration), 'comment-only', 'test-move' (moves_kind,
+    D576), or None: a normal landing."""
     docs = tuple(team.c("docs_only_suffixes", [".md"]))
     if not files or docs_only(files, docs):
         return "docs-only"
     try:
-        return "comment-only" if comment_only(rec["tree"], own_base(team, rec["tree"]), docs) else None
+        base = own_base(team, rec["tree"])
+        return "comment-only" if comment_only(rec["tree"], base, docs) else moves_kind(team, rec, base, docs)
     except (OSError, UnicodeDecodeError, ValueError):
         return None                                   # unreadable: a normal landing
+
+
+def moves_kind(team: Team, rec: dict, base: str, docs: tuple[str, ...]) -> str | None:
+    """'test-move' when the tree's own delta from base is documents, comment-only changes and at least one test moved
+    into integration or validation, with nothing else D412 reads as code (D576); its moves go on
+    rec["moved_tests"]. None otherwise, or when git's diff fails."""
+    delta = diff_code_files(rec["tree"], base, "HEAD", docs)
+    # No code: nothing for a move to set aside. Code with none left was set aside by at least one move.
+    found = delta and delta[1] and diff_test_moves(rec["tree"], base, "HEAD", delta[1], team.c("test_globs", []))
+    if not found or found[1]:
+        return None
+    rec["moved_tests"] = found[0]
+    return "test-move"
 
 
 def hang_settings(cfg: dict) -> dict[str, str]:
@@ -1212,6 +1288,25 @@ def entries(team):
     return sorted(p for p in (team.dir / "queue").iterdir() if p.suffix == ".json")
 
 
+def queue_priorities(team, queued: dict[Path, dict]) -> dict[Path, int]:
+    """Each queued entry's priority (entry_priority, D575), from one read of the findings: land-next's "0-" entries
+    get -1, ahead of every class. A work order record that cannot be read, or is not an object, fixes nothing."""
+    severity = {f["id"]: f["severity"] for f in all_findings(team)
+                if f.get("id") and isinstance(f.get("severity"), int)}
+    priorities = {}
+    for path, entry in queued.items():
+        recs = []
+        for w in entry.get("wos") or []:
+            try:
+                rec = json.loads((team.dir / "wo" / f"{w}.json").read_text())
+            except (OSError, ValueError, TypeError):
+                continue
+            if isinstance(rec, dict):
+                recs.append(rec)
+        priorities[path] = -1 if path.name.startswith("0-") else entry_priority(recs, severity)
+    return priorities
+
+
 def entry_current(e: dict) -> bool:
     """Check for the fields queue_entry writes after Stage 2 and Stage 3 needs; this checks presence, not values."""
     return all(key in e for key in ("wo", "tip", "base", "zones", "review"))
@@ -1258,8 +1353,8 @@ def prune_queue(team):
     """Try to remove landed-only entries and set aside entries with missing records or unchecked tips.
     A copy left when land-next renames an entry during landing can otherwise stop queue-run on every pass.
     Try to notify the orchestrator about missing records and send one note for unchecked entries moved aside.
-    If an unchecked entry cannot be moved and is the oldest unheld entry, queue-run refuses it on every pass;
-    the queue stops behind it until it is moved, held, or corrected."""
+    If an unchecked entry cannot be moved and is the first unheld entry in queue-run's take order (D575), queue-run
+    refuses it on every pass; the queue stops behind it until it is moved, held, or corrected."""
     unchecked = []
     for p in entries(team):
         unchecked.extend(prune_entry(team, p))
@@ -1289,16 +1384,22 @@ def check_work_order(team: Team, rec: dict) -> list[str]:
     if not files and not declares_doc_level(team, rec):
         die(f"{rec['wo']}: nothing to land: no change against {team.integration}. A work order that only states a "
             "document's level lands with `Doc-Level: <repo path> <level>` in its own commit.")
-    if rec["zone"] == "orc":
-        return files
-    own_docs = set(zone_docs(team, rec["tree"], rec["zone"]))
-    walls = guard_walls(team, rec["zone"])
-    outside = [f for f in files if not in_zone(team, f, rec["zone"]) and f not in own_docs
-               and not (walls and (walls.owns_doc(f) or walls.lockfile(f)))]
+    outside = outside_walls(team, rec, files)
     if outside:
         die(f"{rec['wo']}: changes files outside zone {rec['zone']} (walls):\n  " + "\n  ".join(outside) +
             "\nThose go to their zone as a work order of its own.")
     return files
+
+
+def outside_walls(team: Team, rec: dict, files: list[str]) -> list[str]:
+    """Of files, those outside the work order's zone: not in it, not its reference docs, and not a doc or lock file
+    the zone guard lets it edit (check_work_order's rule; doc-fix's too, D574). Nothing for an orc work order."""
+    if rec["zone"] == "orc":
+        return []
+    own_docs = set(zone_docs(team, rec["tree"], rec["zone"]))
+    walls = guard_walls(team, rec["zone"])
+    return [f for f in files if not in_zone(team, f, rec["zone"]) and f not in own_docs
+            and not (walls and (walls.owns_doc(f) or walls.lockfile(f)))]
 
 
 def declares_doc_level(team: Team, rec: dict) -> bool:
@@ -1956,8 +2057,10 @@ def _prove_units(team: Team, rec: dict, files: list[str], by_name: bool, alone: 
 
 
 def checked_members(team: Team, names: list[str]) -> list[tuple[dict, str | None]]:
-    """Each member with what it lands as: 'docs-only' or 'comment-only' (no build, no tests: D412), or None."""
-    records = _refuse_unlandable_set(team, names)
+    """Each member with what it lands as: 'docs-only' or 'comment-only' (no build, no tests: D412), 'test-move' (no
+    build; its moved tests run in the integration step or at Stage 6: D576), or None."""
+    _refuse_unlandable_set(team, names)
+    records = [team.wo(wo) for wo in names]
     for rec in records:
         put_back_set_merge(rec)
     if refusal := carried_check(team, records, open_records, entry_path):
@@ -1967,6 +2070,7 @@ def checked_members(team: Team, names: list[str]) -> list[tuple[dict, str | None
         rec["stage2"] = stage2
         rec.pop("slow_tests", None)     # R-26: a flag describes this attempt's Stage 2 only
         rec.pop("units_on_merge", None)     # D547: so is the mark that its units run on the merged tips
+        rec.pop("moved_tests", None)        # D576: and the test moves no_build_kind read in this attempt
     members = []
     # Switch off: a set's unit tests run once, on its merged tips (Bob, 2026-11-11, Q-52). Switch on: no unit test
     # runs for a member that has the lead's clean unit record in its own tree; a lone work order without one is
@@ -2103,10 +2207,9 @@ def stamp_members(team: Team, a, members: list[tuple[dict, str | None]], names: 
                   reached: list[str], flag: dict | None, tests_s: float) -> str | bool:
     """Each member's Stage 2 outcome on its record (its reach, the set, this run's R-26 measure of its test steps as
     "stage2_tests_s" (D566), and R-26's slow-tests flag and the no-build label, each dropped when this attempt has
-    none), then its queue notices. Returns the set's label: only when the whole set skipped its build, since a member
-    built with the others says nothing (D412)."""
-    label = all(kind for _, kind in members) and no_build_label(
-        "comment-only" if any(kind == "comment-only" for _, kind in members) else "docs-only")
+    none), then its queue notices. Returns the set's label (set_label); each member's own no-build label
+    (member_label) is set only when the whole set skipped its build."""
+    label = set_label(members)
     for rec, kind in members:
         rec.update(zones=zones, reach=reached, set=names, stage2_tests_s=round(tests_s, 1))
         if flag:
@@ -2114,7 +2217,7 @@ def stamp_members(team: Team, a, members: list[tuple[dict, str | None]], names: 
         else:
             rec.pop("slow_tests", None)
         if label:
-            rec["no_build"] = no_build_label(kind if kind == "comment-only" else "docs-only")
+            rec["no_build"] = member_label(rec, kind)
         else:
             rec.pop("no_build", None)
         queue_notices(team, rec, a)
@@ -2139,11 +2242,7 @@ def check_and_queue(team: Team, a, names: list[str]) -> None:
             team.save_wo(rec)
     first = members[0][0]
     files = sum((rec["files"] for rec, _ in members), [])
-    # A set that builds owes Stage 2's integration step, which queue-run runs once per batch at landing (rule 13,
-    # D554); a set that skipped its build (docs-only or comment-only) runs no tests, so it owes none.
-    note, owed = (f" ({label})", None) if label else ("; integration step owed at landing", sorted(set(files)))
-    entry = queue_entry(a.wo, first["tip"], base, zones, queued, [(rec["wo"], rec["tip"]) for rec, _ in members],
-                        files=owed)
+    note, entry = stage2_entry(team, a.wo, members, base, zones, queued, label)
     with Lock(team):
         requests = queue_stage3(team, [rec for rec, _ in members], entry, queued)
     for reviewer, items in requests.items():
@@ -2154,14 +2253,38 @@ def check_and_queue(team: Team, a, names: list[str]) -> None:
     print(f"queued {', '.join(names)}; reach: {', '.join(reached)}; Stage 2 passed{note}; review: {entry['review']}")
 
 
+def stage2_entry(team: Team, wo: str, members: list[tuple[dict, str | None]], base: str, zones: list[str],
+                 queued: str, label: str | bool) -> tuple[str, dict]:
+    """The note Stage 2's queued line ends with, and the set's queue entry. A set that builds owes Stage 2's
+    integration step over its files, which queue-run runs once per batch at landing (rule 13, D554); a set that
+    skipped its build owes it only for its tests moved into integration (D576), so a docs-only or comment-only set,
+    or one whose moves are all into validation, owes none."""
+    files = sorted({path for rec, _ in members for path in rec["files"]})
+    entry = queue_entry(wo, members[0][0]["tip"], base, zones, queued, [(rec["wo"], rec["tip"]) for rec, _ in members],
+                        files=None if label else files)
+    if not label:
+        return "; integration step owed at landing", entry
+    for rec, _ in members:
+        owe_member_moves(team, entry, rec, rec.get("moved_tests", []))
+    return f" ({label})", entry
+
+
+def owe_member_moves(team: Team, entry: dict, rec: dict, moves: list[dict]) -> None:
+    """owe_test_moves for one work order's moves: each moved file's zone is the zone that owns it, else the work
+    order's own zone (D576)."""
+    owe_test_moves(entry, moves, lambda path: owning_zone(team.zones, path, in_scope) or rec["zone"])
+
+
 def cmd_queue(team, a):
+    """List the queue in the order queue-run takes it (D575): land-next's entries, then priority, then queue order."""
     prune_queue(team)
-    es = entries(team)
-    if not es:
+    queued = {p: json.loads(p.read_text()) for p in entries(team)}
+    if not queued:
         print("queue empty")
-    for p in es:
-        e = json.loads(p.read_text())
-        print(f"{p.stem}  {'HELD ' if e.get('hold') else ''}{e['queued']}  {'  '.join(e['wos'])}")
+    priorities = queue_priorities(team, queued)
+    for p, e in sorted(queued.items(), key=lambda item: priorities[item[0]]):
+        prio = "next" if priorities[p] < 0 else priorities[p]
+        print(f"{p.stem}  prio {prio}  {'HELD ' if e.get('hold') else ''}{e['queued']}  {'  '.join(e['wos'])}")
 
 
 def cmd_land_hold(team, a):
@@ -2242,6 +2365,7 @@ def cmd_land_next(team, a):
         die(f"{a.wo} has landed or has no record: nothing to move")
     p = entry_path(team, a.wo) or die(f"{a.wo} is not queued")
     # Queue order is filename order and stamps start with the year; "0-<decreasing>" sorts first, latest first.
+    # queue-run's priority order (queue_priorities, D575) gives a "0-" entry -1, so it stays ahead of every class.
     p.rename(p.with_name(f"0-{10**13 - int(time.time() * 1000):013d}-{a.wo}.json"))
     print(f"{a.wo}: moved to the front")
 
@@ -2852,7 +2976,7 @@ def stage3_record(team: Team, rec: dict, members: list[dict] | None = None) -> d
     for reviewer in ranges:
         seen.setdefault(reviewer, [])
     return {"stage": 3, "wo": rec["wo"], "zone": rec["zone"], "feature": feature_of(rec), "tip": rec["tip"],
-            "reviewers": {name: "pending" for name in ranges}, "commits": ranges, "seen": seen,
+            "tree": rec.get("tree"), "reviewers": {name: "pending" for name in ranges}, "commits": ranges, "seen": seen,
             "requested": now(), "state": "pending" if ranges else "land"}
 
 
@@ -2953,6 +3077,7 @@ def queue_stage3(team: Team, recs: list[dict], entry: dict, queued: str) -> dict
 def stage3_request(team: Team, items: list[dict]) -> str:
     lines = []
     landed = landed_refs(team, team.repo)       # the same exclusions as review_range (codeteam-jj #3840)
+    trees = "; ".join(f"{row['wo']}: {row['tree']}" for row in items if row.get("tree"))
     for row in items:
         seen = row["seen"].get(row["recipient"], [])
         command = shlex.join(["git", "-C", str(team.repo), "log", "--no-merges", "-p", row["tip"], "--not",
@@ -2981,7 +3106,13 @@ def stage3_request(team: Team, items: list[dict]) -> str:
             "Then run `reviewed` for each work order in every case: with findings filed it sends them to the zone's "
             "coordinator, with none the work order lands. The lead fixes findings in the same tree and runs land again. "
             "A security finding (--kind security) holds nothing (rule 12): it goes to the orchestrator at once as a "
-            "fix-forward for the owning zone, and the work order lands if nothing else is found.")
+            "fix-forward for the owning zone, and the work order lands if nothing else is found. "
+            "A comment or doc finding is not filed: fix it yourself in the work order's tree"
+            f"{f' ({trees})' if trees else ''}, run `codeteam-land {team.manifest} doc-fix <wo> -m <message>`, "
+            "read the commit it prints, then run `reviewed`; what doc-fix refuses as code is filed as a finding, and a "
+            "filed finding of any kind but security still sends the work order back. A test in the wrong group is "
+            "moved with doc-fix the same way when it moves into integration or validation (its file moved or renamed "
+            "unchanged, or only its TEST_GROUP gate lines changed); a move into unit is filed as a finding.")
 
 
 def verdict_findings(team: Team, wo: str, reviewer: str, since: str) -> list[dict]:
@@ -3457,6 +3588,109 @@ def cmd_reviewed(team, a):
         rnd["reviewed"][me] = now()
         save_feature(team, fr)
     print(f"feature {a.feature} round {rnd['n']}: reviewed by {me}")
+
+
+def cmd_doc_fix(team: Team, a) -> None:
+    """A pending Stage 3 reviewer commits its comment and doc fixes, and its test moves into integration or validation,
+    in the work order's tree onto the reviewed tip, which moves in every record under one Lock: Stage 2 stands,
+    nothing rebuilds or tests, the review stays pending (D574; Bob via creator #4750: "Only changes to code go back
+    through the entire process."). Under the same Lock the queue entry owes the integration step for the tests moved
+    into integration and the record keeps the moves (D576)."""
+    me = os.environ.get("CODETEAM_SESSION")
+    row_path = team.dir / "reviews" / f"{safe(a.wo)}.json"
+    with Lock(team):
+        row = json.loads(row_path.read_text()) if row_path.exists() else None
+        reason = doc_fix_reviewer(row, me)
+        if reason:
+            die(reason)
+        try:
+            message = doc_fix_message(a.message, me)
+        except ValueError as e:
+            die(f"{a.wo}: {e}")
+        rec = team.wo(a.wo)
+        records = doc_fix_records(team, rec, row_path, row)
+        old = rec["tip"]
+        try:
+            doc_fix_move_tip(copy.deepcopy(rec), copy.deepcopy(records), old, "0" * 40, [])
+        except ValueError as e:
+            die(f"{a.wo}: its records do not hold {old[:10]} as its tip ({e}); run land again")
+        new, changed, moves = doc_fix_commit(team, rec, message)
+        doc_fix_move_tip(rec, records, old, new, changed)
+        doc_fix_owe_moves(team, rec, records[0][1], moves)
+        team.save_wo(rec)
+        for path, record in records:
+            save_record(path, record)
+        git(rec["tree"], "read-tree", new)
+        git(rec["tree"], "update-index", "-q", "--refresh")
+    print(f"{a.wo}: doc-fix {new[:10]} committed; the tip moved, Stage 2 stands, the review stays pending.\n"
+          f"  read it: git -C {rec['tree']} show {new}\n  then: codeteam-land {team.manifest} reviewed {a.wo}")
+
+
+def doc_fix_records(team: Team, rec: dict, row_path: Path, row: dict) -> list[tuple[Path, dict]]:
+    """The records besides the work order's own that hold its tip, as (path, record): its queue entry first, its
+    review row second, then its set partners' review rows (a missing partner row is skipped). Read before the commit,
+    so a missing queue entry stops doc-fix with nothing changed."""
+    entry_file = entry_path(team, rec["wo"]) or die(f"{rec['wo']}: no queue entry holds it; run land again")
+    partners = [team.dir / "reviews" / f"{safe(o['wo'])}.json" for o in row.get("with", [])]
+    return [(entry_file, json.loads(entry_file.read_text())), (row_path, row),
+            *((p, json.loads(p.read_text())) for p in partners if p.exists())]
+
+
+def doc_fix_move_tip(rec: dict, records: list[tuple[Path, dict]], old: str, new: str, changed: list[str]) -> None:
+    """move_doc_fix_tip over rec and doc_fix_records' records: the entry, the review row, the partners' rows."""
+    move_doc_fix_tip(rec, records[0][1], records[1][1], [r for _, r in records[2:]], old, new, changed)
+
+
+def doc_fix_owe_moves(team: Team, rec: dict, entry: dict, moves: list[dict]) -> None:
+    """doc-fix's test moves on its queue entry (owe_member_moves) and on rec["moved_tests"] (D576). A record that
+    skipped its build carries the test-move label instead of its docs-only or comment-only one, so its landing still
+    counts as a building landing for rechecks (intervening_landings); a building record gets no label."""
+    if moves:
+        owe_member_moves(team, entry, rec, moves)
+        rec["moved_tests"] = rec.get("moved_tests", []) + moves
+        if rec.get("no_build"):
+            rec["no_build"] = moves_label(rec["moved_tests"])
+
+
+def doc_fix_commit(team: Team, rec: dict, message: str) -> tuple[str, list[str], list[dict]]:
+    """Commit the tree's uncommitted changes, new files included, onto its reviewed tip: the new commit, the files
+    it changed and its test moves (doc_fix_facts). The delta is staged in a copy of the tree's index in a temporary folder, so a refusal (doc_fix_refusal)
+    leaves the tree's files, index and HEAD as they were. The branch moves by compare-and-swap from the tip; the caller
+    saves the records, then reads the real index from the new commit, whose files are the tree's files."""
+    tree = rec["tree"]
+    with tempfile.TemporaryDirectory(prefix="doc-fix-") as scratch:
+        index = Path(scratch) / "index"
+        real = Path(tree) / out(tree, "rev-parse", "--git-path", "index")
+        if real.exists():
+            shutil.copyfile(real, index)
+        written, facts = doc_fix_facts(team, rec, dict(os.environ, GIT_INDEX_FILE=str(index)))
+        reason = doc_fix_refusal(facts)
+        if reason:
+            die(reason)
+        (Path(scratch) / "message").write_text(message)
+        new = out(tree, "commit-tree", written, "-p", rec["tip"], "-F", str(Path(scratch) / "message"))
+    git(tree, "update-ref", "-m", "codeteam-land doc-fix", f"refs/heads/{rec['branch']}", new, rec["tip"])
+    return new, facts["changed"], facts["moves"]
+
+
+def doc_fix_facts(team: Team, rec: dict, env: dict) -> tuple[str, dict]:
+    """The tree object the tree's files would commit as, staged with `add -A` in the index file env names, and
+    doc_fix_refusal's facts about its delta from HEAD: D412's detector (diff_code_files) less the test moves into
+    integration or validation (diff_test_moves) as "code", every test move as "moves", the paths of the moves into
+    unit as "unit_moves" (D576), and the zone's walls."""
+    tree, branch = rec["tree"], rec["branch"]
+    git(tree, "add", "-A", env=env)
+    written = git(tree, "write-tree", env=env).stdout.strip()
+    delta = diff_code_files(tree, "HEAD", written, team.c("docs_only_suffixes", [".md"]))
+    found = delta and diff_test_moves(tree, "HEAD", written, delta[1], team.c("test_globs", []))
+    if found is None:
+        die(f"{rec['wo']}: git diff HEAD {written} failed in {tree}", 1)
+    merging = git(tree, "rev-parse", "-q", "--verify", "MERGE_HEAD", check=False).returncode == 0
+    head_ref = git(tree, "symbolic-ref", "-q", "HEAD", check=False).stdout.strip()
+    return written, {"wo": rec["wo"], "branch": branch, "on_branch": head_ref == f"refs/heads/{branch}" and not merging,
+                     "head": out(tree, "rev-parse", "HEAD"), "tip": rec["tip"], "changed": delta[0],
+                     "outside": outside_walls(team, rec, delta[0]), "code": found[1], "moves": found[0],
+                     "unit_moves": [move["path"] for move in found[0] if move["group"] == "unit"]}
 
 
 def cmd_first_time(team, a):
@@ -4782,10 +5016,12 @@ def queue_maintenance(team: Team, once: bool, last_house: float, last_clean: flo
 
 
 def advance_queue(team: Team) -> bool:
-    """One step of queue-run, its identity retained for the runner's restart notice. A ready entry queued without the
-    owed integration step lands alone under Lock (ready_batch). Otherwise every ready entry that owes it goes to
-    queue_batch as one batch: its integration step once, then Stage 4. On a failure, the entries whose diff holds
-    code on the failure's path, from the run's record, go back to their zones and the rest land (rule 13, D554).
+    """One step of queue-run, its identity retained for the runner's restart notice. The queue is taken in priority
+    order (queue_priorities: land-next's entries first, then each class), then queue order, a stable sort (D575). The
+    first ready entry queued without the owed integration step lands alone under Lock (ready_batch). Otherwise every
+    ready entry that owes it goes to queue_batch as one batch, in that order: its integration step once, then Stage 4.
+    On a failure, the entries whose diff holds code on the failure's path, from the run's record, go back to their
+    zones and the rest land (rule 13, D554).
     queue_batch runs after Lock is released, since its tests run for a long time and it takes Lock itself to land.
     Lands nothing while a restart is pending or, under [land] v55, while integration or base is off its recorded
     position; under [land] v55 a pass that gets past those checks first moves the zones a publish put off (§9.3)."""
@@ -4797,7 +5033,8 @@ def advance_queue(team: Team) -> bool:
             return False
         retry_zone_moves(team)
         queued = {p: json.loads(p.read_text()) for p in entries(team)}
-        alone, batch = ready_batch(list(queued.items()))
+        priorities = queue_priorities(team, queued)
+        alone, batch = ready_batch(sorted(queued.items(), key=lambda item: priorities[item[0]]))
         if alone is not None:
             # land_entry consumes the queue file, so retain its contents until the boundary check.
             team._restart_job = (time.time(), lambda: f"Stage 4 landing of {queued[alone]['wo']}")
@@ -6830,6 +7067,7 @@ def main(argv):
     p.add_argument("--wo", help="the work order or change the findings are recorded under")
     p = sp.add_parser("finding-drop"); p.add_argument("id"); p.add_argument("--reason", required=True)
     p = sp.add_parser("reviewed"); p.add_argument("feature")
+    p = sp.add_parser("doc-fix"); p.add_argument("wo"); p.add_argument("-m", "--message", required=True)
     p = sp.add_parser("first-time"); p.add_argument("--days", type=float); p.add_argument("--json", action="store_true")
     p.add_argument("--since")
     p = sp.add_parser("layers"); p.add_argument("--ref"); p.add_argument("--json", action="store_true")
@@ -6889,6 +7127,7 @@ def main(argv):
      "finding": cmd_finding, "findings": cmd_findings, "findings-count": cmd_findings_count,
      "tool-check": cmd_tool_check,
      "finding-drop": cmd_finding_drop, "reviewed": cmd_reviewed,
+     "doc-fix": cmd_doc_fix,
      "first-time": cmd_first_time, "layers": cmd_layers,
      "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire, "wo-hold": cmd_wo_hold, "folder-remove": cmd_folder_remove,
      "jj-config": cmd_jj_config,
