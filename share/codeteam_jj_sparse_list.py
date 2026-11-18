@@ -9,5 +9,7 @@ def sparse_list(folder, *, config, run=None) -> tuple[str, ...]:
 
     --ignore-working-copy keeps jj from snapshotting or updating the folder: a snapshot rewrites @, can track new
     files, and with snapshot.auto-update-stale on can rewrite a stale folder. A failing jj raises JjError."""
-    output = host._jj(["--ignore-working-copy", "sparse", "list"], folder, config, run).stdout
-    return tuple(line.strip().removesuffix("/") for line in output.splitlines() if line.strip())
+    return tuple(line.strip().removesuffix("/")
+                 for line in host._jj(["--ignore-working-copy", "sparse", "list"], folder, config,
+                                      run).stdout.splitlines()
+                 if line.strip())
