@@ -38,14 +38,18 @@ admitted runs and landing-marked queued or running jobs drain; Stage 2 waits, wh
                                              not for a security finding: under rule 12 it is filed after publish
                                              with `finding <change> --kind security` and holds nothing
   codeteam-land MANIFEST would-merge CHANGE      [land] v55: try CHANGE onto integration and report its conflicts
-  codeteam-land MANIFEST land-change CHANGE      [land] v55: land the approved CHANGE on integration and list what it
-                                             changes; a comment-only squash is then published at once, with no
+  codeteam-land MANIFEST land-change [CHANGE] [--all]   [land] v55: land the approved CHANGE on integration and list
+                                             what it changes; a comment-only squash is then published at once, with no
                                              verdict (exit 2: conflicted, back to its zone; 3: changed since approved
-                                             or its zone's ZIT lock held, or a publish refused)
-  codeteam-land MANIFEST land-verdict CHANGE pass|fail [--failure TEXT ...]   [land] v55: the landed CHANGE's verdict:
-                                             fail resets integration and sends it back to its zone; pass publishes
-                                             it to base and moves every zone onto it (exit 3: publish refused);
-                                             a comment-only squash needs no verdict
+                                             or its zone's ZIT lock held, or a publish refused). No CHANGE, or --all:
+                                             land every approved squash, in approval order, as one batch for one
+                                             verdict (exit 2: none landed, one conflicted; 3: none landed)
+  codeteam-land MANIFEST land-verdict [CHANGE] pass|fail [--failure TEXT ...]   [land] v55: the verdict on what
+                                             waits (CHANGE, when given, must be one of the changes waiting): fail
+                                             resets integration and sends each failing squash back to its zone (a
+                                             batch's other squashes land again); pass publishes to base and moves
+                                             every zone onto it (exit 3: publish refused); a comment-only squash
+                                             needs no verdict
   codeteam-land MANIFEST wo-pull WO              merge integration into the work order tree (exit 2: conflict)
   codeteam-land MANIFEST land WO [--with WO2 ...] check against integration, then queue the tested set
   codeteam-land MANIFEST queue                   what waits and since when
@@ -6727,8 +6731,10 @@ def main(argv):
                         "for a security finding: under rule 12 it is filed after publish with "
                         "`finding <change> --kind security` and holds nothing")
     p = sp.add_parser("would-merge"); p.add_argument("change")
-    p = sp.add_parser("land-change"); p.add_argument("change")
-    p = sp.add_parser("land-verdict"); p.add_argument("change"); p.add_argument("verdict", choices=("pass", "fail"))
+    p = sp.add_parser("land-change"); p.add_argument("change", nargs="?")
+    p.add_argument("--all", action="store_true", help="land every approved squash as one batch")
+    p = sp.add_parser("land-verdict"); p.add_argument("change", nargs="?")
+    p.add_argument("verdict", choices=("pass", "fail"))
     p.add_argument("--failure", action="append", help="fail: one failure, as <file:line what>")
     p = sp.add_parser("wo-hold"); p.add_argument("wo", nargs="?"); p.add_argument("--because")
     p.add_argument("--release", action="store_true")

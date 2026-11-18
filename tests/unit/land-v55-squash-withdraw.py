@@ -59,7 +59,7 @@ def unit(monkeypatch):
     monkeypatch.setattr(cl, "existing_zone_folder", Mock(return_value=Path("/folder")))
     monkeypatch.setattr(cl, "jj_config", Mock(return_value=Path("/config")))
     monkeypatch.setattr(cl, "approved_commit", Mock(return_value=None))
-    monkeypatch.setattr(cl, "waiting_landing", Mock(return_value=None), raising=False)
+    monkeypatch.setattr(cl, "waiting_landing", Mock(return_value=[]), raising=False)
     monkeypatch.setattr(cl, "save_withdrawal", Mock(side_effect=lambda *args: events.append(("save", *args))), raising=False)
     monkeypatch.setattr(cl, "drop_squash_review", Mock(side_effect=lambda *args: events.append(("drop", *args))), raising=False)
     monkeypatch.setattr(cl, "drop_fixes", Mock(side_effect=lambda *args: events.append(("drop fixes", *args))), raising=False)
@@ -109,7 +109,7 @@ def test_missing_squash_refused(unit, capsys):
 
 
 def test_waiting_landing_refused(unit, capsys):
-    cl.waiting_landing.return_value = "ID"
+    cl.waiting_landing.return_value = ["ID"]
     run_refusal(unit, capsys, 5, "squash-withdraw app: ID is on integration waiting for its verdict: land-verdict ID pass|fail first")
     unit.fake.withdraw.assert_not_called()
     cl.approved_commit.assert_not_called()

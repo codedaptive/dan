@@ -11,7 +11,13 @@ def cmd_land_change(team, a):
     A landing waits in LANDING_FILE for land-verdict (G7), with the integration test commands G7 runs printed and kept
     in its record under "g7" (g7_commands), except a comment-only squash (comment_only_squash, §8 step 5): its
     record says so and it is published at once without G7, with land-verdict pass's exit codes: 3 the
-    publish refused, 1 a publish failure, which leaves the record waiting for `land-verdict <change> pass`.
+    publish refused, 1 a publish failure, which leaves the record waiting for `land-verdict <change> pass`
+    (wait_for_verdict does this last step).
+
+    With no change, or --all, the batch form (SPEC v5.5 §8): every approved squash out (batch_queue) lands in approval
+    order. None: one line, exit 0. One: as if it were named. Two or more: land_batch lands each (a member refused or
+    conflicted does not stop the rest) and the landed ones wait for one verdict (wait_for_verdict); exit 0 when any
+    landed, else 2 when any conflicted, else 3. A change and --all together: exit 2.
 
     The first resolve gives only the full change ID, to find the zone whose squash out it is. That zone's ZIT lock is
     then held, taken without waiting, from a second look at the squash and a second resolve of its commit ID through
@@ -19,41 +25,70 @@ def cmd_land_change(team, a):
     the commit landed and recorded. A held lock refuses rather than waits: waiting would hold the queue's lock for as
     long as the zone's tests run."""
     host.require_v55("land-change", team)
+    every = getattr(a, "all", False)
+    if a.change is not None and every:
+        host.die("land-change: name a change or --all, not both", host.CONFLICT)
+    what = "land-change" if a.change is None else f"land-change {a.change}"
     with host.Lock(team):
         cfg = host.jj_config(team)
         # S-1 before any jj call: a ref moved by anything else stops every landing.
         if host.positions_hold(team):
-            host.die(f"land-change {a.change}: the v55 guard holds landings: integration or base is off its recorded "
-                "position")
+            host.die(f"{what}: the v55 guard holds landings: integration or base is off its recorded position")
         waiting = team.dir / host.LANDING_FILE
         if waiting.is_file():
-            change_id = host.json.loads(waiting.read_text())["change_id"]
-            host.die(f"land-change {a.change}: {change_id} is landed and waits for its verdict: land-verdict {change_id} "
-                "pass|fail")
-        with host.jj_failures(f"land-change {a.change}"):
-            change_id = host.codeteam_jj.resolve_revision(team.repo, a.change, config=cfg)[0]
-            # Only zones with a folder are asked: squash_out runs jj in the zone's folder.
-            zone = next((z for z in host.v55_zones(team)
-                         if (team.root / "zwt" / z).is_dir() and host.zone_squash(team, z, cfg) == change_id), None)
-            if zone is None:
-                host.die(f"land-change {a.change}: no zone's squash record holds {change_id}")
-            folder, current, landing = host.land_under_zit_lock(team, a.change, change_id, zone, cfg)
-        if not landing.landed:
-            host.refuse_conflicted_landing(team, change_id, zone, landing)
-        host.record_positions(team, {f"refs/heads/{team.integration}": landing.position}, "land-change")
-        print(f"landed {change_id} on {team.integration} at {landing.position}")
-        if landing.resolved:
-            print(f"union-resolved: {', '.join(landing.resolved)}")
-        base = host.recorded_positions(team.dir / host.POSITIONS_FILE)[f"refs/heads/{team.m.get('base', 'main')}"]
-        # §8 step 2 (the change list) runs for every landing, comment-only or not.
-        rec = {"change_id": change_id, "commit": current, "zone": zone, "position": landing.position, "base": base,
-               "changed": host.landing_list(team, folder, base, landing.position), "time": host.now()}
-        if host.comment_only_squash(team, current):
-            rec["no_build"] = host.no_build_label("comment-only")
-            host.save_record(waiting, rec)
-            print(rec["no_build"])
-            with host.jj_failures(f"land-change {a.change}"):
-                host.publish_landing(team, a.change, rec, folder, cfg, "land-change")
-        else:
-            rec["g7"] = host.g7_commands(team, folder, base, rec["changed"])
-            host.save_record(waiting, rec)
+            _refuse_waiting(what, host.json.loads(waiting.read_text()))
+        change = a.change
+        if change is None:
+            with host.jj_failures(what):
+                queue = host.batch_queue(team, cfg)
+            if not queue:
+                print("nothing to land: no approved squash waits")
+                return
+            if len(queue) > 1:
+                _land_queue(team, queue, cfg)
+                return
+            change = queue[0]
+        _land_one(team, change, cfg)
+
+
+def _refuse_waiting(what: str, rec: dict) -> None:
+    """A landing already waits for its verdict: refuse, naming each change that waits."""
+    ids = [member["change_id"] for member in host.landing_members(rec)]
+    if len(ids) == 1:
+        host.die(f"{what}: {ids[0]} is landed and waits for its verdict: land-verdict {ids[0]} pass|fail")
+    host.die(f"{what}: {' '.join(ids)} are landed and wait for one verdict: land-verdict pass|fail")
+
+
+def _land_queue(team: Team, queue: list[str], cfg: Path) -> None:
+    """Land the batch and leave it waiting (or published, when every member is comment-only); exit 2 or 3 when
+    nothing landed."""
+    conflicted = []
+    with host.jj_failures("land-change"):
+        folder, rec = host.land_batch(team, queue, cfg, conflicted)
+    if rec is None:
+        host.sys.exit(host.CONFLICT if conflicted else host.GATE)
+    host.wait_for_verdict(team, rec.get("change_id"), rec, folder, cfg, "land-change")
+
+
+def _land_one(team: Team, change: str, cfg: Path) -> None:
+    """Land one named change and leave it waiting for its verdict, or published when it is comment-only."""
+    what = f"land-change {change}"
+    with host.jj_failures(what):
+        change_id = host.codeteam_jj.resolve_revision(team.repo, change, config=cfg)[0]
+        # Only zones with a folder are asked: squash_out runs jj in the zone's folder.
+        zone = next((z for z in host.v55_zones(team)
+                     if (team.root / "zwt" / z).is_dir() and host.zone_squash(team, z, cfg) == change_id), None)
+        if zone is None:
+            host.die(f"{what}: no zone's squash record holds {change_id}")
+        folder, current, landing = host.land_under_zit_lock(team, change, change_id, zone, cfg)
+    if not landing.landed:
+        host.refuse_conflicted_landing(team, change_id, zone, landing)
+    host.record_positions(team, {f"refs/heads/{team.integration}": landing.position}, "land-change")
+    print(f"landed {change_id} on {team.integration} at {landing.position}")
+    if landing.resolved:
+        print(f"union-resolved: {', '.join(landing.resolved)}")
+    base = host.recorded_positions(team.dir / host.POSITIONS_FILE)[f"refs/heads/{team.m.get('base', 'main')}"]
+    # §8 step 2 (the change list) runs for every landing, comment-only or not.
+    rec = {"change_id": change_id, "commit": current, "zone": zone, "position": landing.position, "base": base,
+           "changed": host.landing_list(team, folder, base, landing.position), "time": host.now()}
+    host.wait_for_verdict(team, change, rec, folder, cfg, "land-change")

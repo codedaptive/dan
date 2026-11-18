@@ -1,0 +1,73 @@
+"""One batch publication and per-member finalization."""
+import importlib.machinery
+import importlib.util
+import subprocess
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+import pytest
+
+loader = importlib.machinery.SourceFileLoader("cl_publish_batch", str(Path(__file__).resolve().parents[2] / "bin/codeteam-land"))
+spec = importlib.util.spec_from_loader(loader.name, loader)
+cl = importlib.util.module_from_spec(spec)
+with patch.dict("os.environ", {"SSH_AUTH_SOCK": "/tmp/test-agent.sock"}), patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
+    loader.exec_module(cl)
+
+
+@pytest.fixture
+def setup(monkeypatch):
+    class PublishRefused(Exception):
+        position = "MOVED"
+    team = SimpleNamespace(dir=Path("/team"), m={"base": "main"}, integration="integration")
+    rec = {"base": "BASE", "time": "TIME", "batch": [{"change_id": "A", "zone": "app", "position": "P1"}, {"change_id": "B", "zone": "lib", "position": "P2", "no_build": "comment-only"}]}
+    jj = SimpleNamespace(publish=Mock(return_value="TARGET"), PublishRefused=PublishRefused)
+    monkeypatch.setattr(cl, "codeteam_jj", jj)
+    monkeypatch.setattr(cl, "recorded_positions", Mock(return_value={"refs/heads/main": "BASE"}))
+    monkeypatch.setattr(cl, "record_positions", Mock())
+    monkeypatch.setattr(cl, "reset_batch", Mock(), raising=False)
+    events = []
+    monkeypatch.setattr(cl, "save_record", Mock(side_effect=lambda path, rec: events.append(("save", path, rec.copy()))))
+    monkeypatch.setattr(cl, "publish_landing", Mock(side_effect=lambda team, change, rec, folder, cfg, step: events.append(("publish", change, rec.copy()))))
+    return team, rec, jj, events
+
+
+def test_moves_base_once_then_saves_and_publishes_each_member_in_order(setup):
+    team, rec, jj, events = setup
+    cl.publish_batch(team, rec, Path("/integration"), Path("/cfg"))
+    jj.publish.assert_called_once_with(Path("/integration"), "main", "integration", "BASE", config=Path("/cfg"))
+    cl.record_positions.assert_called_once_with(team, {"refs/heads/main": "TARGET"}, "publish")
+    assert events == [
+        ("save", team.dir / cl.LANDING_FILE, {"change_id": "A", "zone": "app", "position": "P1", "base": "BASE", "time": "TIME"}),
+        ("publish", "A", {"change_id": "A", "zone": "app", "position": "P1", "base": "BASE", "time": "TIME"}),
+        ("save", team.dir / cl.LANDING_FILE, {"change_id": "B", "zone": "lib", "position": "P2", "no_build": "comment-only", "base": "BASE", "time": "TIME"}),
+        ("publish", "B", {"change_id": "B", "zone": "lib", "position": "P2", "no_build": "comment-only", "base": "BASE", "time": "TIME"}),
+    ]
+
+
+def test_refused_publish_resets_batch_and_names_batch_retry(setup, capsys):
+    team, rec, jj, events = setup
+    jj.publish.side_effect = jj.PublishRefused("moved")
+    with pytest.raises(SystemExit) as exc:
+        cl.publish_batch(team, rec, Path("/integration"), Path("/cfg"))
+    assert exc.value.code == 3
+    assert "land-change --all" in capsys.readouterr().err
+    cl.reset_batch.assert_called_once_with(team, rec, Path("/integration"), Path("/cfg"), origin="MOVED", step="land-verdict")
+    assert events == []
+
+
+def test_member_exit_is_saved_until_remaining_members_publish(setup):
+    team, rec, jj, events = setup
+    def publish(team, change, rec, folder, cfg, step):
+        events.append(change)
+        if change == "A":
+            raise SystemExit(1)
+    cl.publish_landing.side_effect = publish
+    with pytest.raises(SystemExit) as exc:
+        cl.publish_batch(team, rec, Path("/integration"), Path("/cfg"))
+    assert exc.value.code == 1
+    assert [event for event in events if isinstance(event, str)] == ["A", "B"]
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-q"]))
