@@ -48,7 +48,7 @@ def landing(monkeypatch):
         home.mkdir()
         manifest = root / "team.toml"
         manifest.write_text(f'repo = "{repo}"\nworktree_root = "{root / "team"}"\n'
-                            '[land]\nv55 = true\n'
+                            '[land]\nv55 = true\nseed_index = false\n'
                             '[[lanes]]\nname = "app"\npath = "app"\n'
                             '[[lanes]]\nname = "web"\npath = "web"\n')
         with patch.dict(os.environ, environment(home), clear=True):
@@ -458,6 +458,8 @@ def blast_stand_in(monkeypatch, folder, stdout):
     seen = []
 
     def run(argv, **kwargs):
+        if argv == ["make", "-n", "--no-print-directory", "check"]:
+            return SimpleNamespace(returncode=2, stdout="", stderr="No rule to make target 'check'")
         seen.append(argv)
         return SimpleNamespace(returncode=0, stdout=stdout, stderr="")
 

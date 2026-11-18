@@ -16,6 +16,15 @@ with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", ret
     loader.exec_module(cl)
 
 
+@pytest.fixture(autouse=True)
+def no_checks(monkeypatch):
+    monkeypatch.setattr(cl, "check_slot_steps", Mock(return_value=None), raising=False)
+
+
+def team_with_check(value=None):
+    return SimpleNamespace(c=lambda key, default=None: value if key == "check" else default)
+
+
 def test_empty_paths_skip_reach_and_steps(monkeypatch, tmp_path, capsys):
     reach, steps = Mock(), Mock()
     monkeypatch.setattr(cl, "reach", reach)
@@ -24,10 +33,11 @@ def test_empty_paths_skip_reach_and_steps(monkeypatch, tmp_path, capsys):
     assert capsys.readouterr().out == "G7: no integration tests reach this landing\n"
     reach.assert_not_called()
     steps.assert_not_called()
+    cl.check_slot_steps.assert_not_called()
 
 
 def test_only_reached_root_command_is_prefixed_and_printed(monkeypatch, tmp_path, capsys):
-    team = object()
+    team = team_with_check()
     reach = Mock(return_value=["app"])
     steps = Mock(return_value=[("tests app (app)", "make --no-print-directory zone-test-one DIR=app CLASS=land")])
     monkeypatch.setattr(cl, "reach", reach)
@@ -45,13 +55,46 @@ def test_only_reached_root_command_is_prefixed_and_printed(monkeypatch, tmp_path
 
 
 def test_changed_test_file_reaches_as_itself_and_no_steps_prints_none(monkeypatch, tmp_path, capsys):
-    team = object()
+    team = team_with_check()
     reach = Mock(return_value=["app"])
     monkeypatch.setattr(cl, "reach", reach)
     monkeypatch.setattr(cl, "zone_steps", Mock(return_value=[]))
     assert cl.g7_commands(team, tmp_path, "base", ["app/tests/test_a.py"]) == []
     reach.assert_called_once_with(team, tmp_path, ["app/tests/test_a.py"], base="base")
     assert capsys.readouterr().out == "G7: no integration tests reach this landing\n"
+
+
+def test_check_before_tests_and_guidance(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(cl, "reach", Mock(return_value=["app"]))
+    monkeypatch.setattr(cl, "check_slot_steps", Mock(return_value=[("check app", "check-command")]))
+    monkeypatch.setattr(cl, "zone_steps", Mock(return_value=[("test app", "test-command")]))
+    assert cl.g7_commands(team_with_check(), tmp_path, "base", ["app/a.py"]) == [
+        {"step": "check app", "command": "GROUP=integration CODETEAM_TEST_GROUP=integration check-command"},
+        {"step": "test app", "command": "GROUP=integration CODETEAM_TEST_GROUP=integration test-command"},
+    ]
+    assert capsys.readouterr().out == (
+        f"G7: run these commands in {tmp_path}, and only these:\n"
+        "  GROUP=integration CODETEAM_TEST_GROUP=integration check-command\n"
+        "  GROUP=integration CODETEAM_TEST_GROUP=integration test-command\n"
+        "G7: a failing check step prints each finding as <path>:<line> ...; give each such line to land-verdict fail as a --failure; "
+        "a check step that prints \"the check could not run:\" names no code: hold the verdict and tell the orchestrator\n"
+    )
+
+
+def test_check_only_is_returned(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(cl, "reach", Mock(return_value=["app"]))
+    monkeypatch.setattr(cl, "check_slot_steps", Mock(return_value=[("check app", "check-command")]))
+    monkeypatch.setattr(cl, "zone_steps", Mock(return_value=[]))
+    assert cl.g7_commands(team_with_check(), tmp_path, "base", ["app/a.py"]) == [
+        {"step": "check app", "command": "GROUP=integration CODETEAM_TEST_GROUP=integration check-command"}]
+    assert "no integration tests reach" not in capsys.readouterr().out
+
+
+def test_empty_land_check_disables_check_slot(monkeypatch, tmp_path):
+    monkeypatch.setattr(cl, "reach", Mock(return_value=["app"]))
+    monkeypatch.setattr(cl, "zone_steps", Mock(return_value=[]))
+    assert cl.g7_commands(team_with_check(""), tmp_path, "base", ["app/a.py"]) == []
+    cl.check_slot_steps.assert_not_called()
 
 
 if __name__ == "__main__":

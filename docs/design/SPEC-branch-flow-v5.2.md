@@ -108,7 +108,7 @@ Reason: on 11-10 the builder's scripts restarted runners in the middle of a chec
 | Removed | Where it lived |
 |---|---|
 | The shared landing tree, reset and wiped before every batch | `landing_tree()` |
-| Batches of work orders checked together, and bisecting a failed batch | `land_batch()`, `[land] batch_max` (moot: 24, D296) |
+| Batches of work orders checked together, and bisecting a failed batch (as built at 929dd2c (D553-D565): Stage 2's integration step runs once per batch at queue-run, on `integration`'s tip; a failed batch is neither bisected nor rerun: matched entries go back, the rest land, and an unmatched failure becomes a fix finding for the zone that owns the failing step) | `land_batch()`, `[land] batch_max` (moot: 24, D296) |
 | Every reached zone's tests run inside the landing check | `gate()`, `zone_tests()` |
 | Stopping the queue when integration fails on its own | `check_base()`, `base-red.json` (D263) |
 | Reviews before landing, and re-requesting a review when integration moved | `blocking_reasons()`, `stale_review()` (D302, D308) |

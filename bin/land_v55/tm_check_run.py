@@ -1,0 +1,26 @@
+"""tm_check_run: one run of Temperare's `tm check --json` at a repository's top, for the tool-check command."""
+from __future__ import annotations
+
+host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
+
+# A run with no paths lints the whole tree, which on a big repository takes minutes. The limit stops a hung run;
+# the caller treats a timeout as "could not run", never as clean.
+TM_TIMEOUT = 1800
+
+
+def tm_check_run(top: Path, paths: list[str]) -> subprocess.CompletedProcess:
+    """Run `tm check --json --rules temperare.toml [<path>...]` in top, with the top-level rule file, and return the
+    finished process whatever its exit code. Each path is resolved from the current folder and given relative to top,
+    so the report's paths are relative to the repository top; no paths checks the whole tree.
+
+    Raises RuntimeError when tm is not on PATH (nothing is run), when the run times out (TM_TIMEOUT seconds) or when
+    it cannot be started (OSError)."""
+    tm = host.shutil.which("tm")
+    if tm is None:
+        raise RuntimeError("tm is not on PATH")
+    rel = [host.os.path.relpath(host.Path(p).resolve(), top.resolve()) for p in paths]
+    try:
+        return host.subprocess.run([tm, "check", "--json", "--rules", "temperare.toml", *rel], cwd=top,
+                                   capture_output=True, text=True, timeout=TM_TIMEOUT)
+    except (host.subprocess.TimeoutExpired, OSError) as e:
+        raise RuntimeError(f"tm check did not finish: {e}") from e

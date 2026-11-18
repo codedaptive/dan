@@ -43,6 +43,11 @@ C3 = "3" * 40
 TIER = {"host": "h", "path": "p", "suite": "s"}
 
 
+def fails(name, C):
+    """A Stage 6 finding's base `what`: the test, C's c10 and its log on remote host h (D571)."""
+    return f"{name} fails in validation at C {C[:10]}; log: h:~/land-check-logs/{C}.log"
+
+
 @pytest.fixture
 def validation(monkeypatch):
     with tempfile.TemporaryDirectory(prefix="case-", dir=SEED.name) as tmp:
@@ -130,7 +135,7 @@ def test_nothing_skipped(validation, capsys):
     cl.validate_one(validation.team, TIER, C2)
     assert validation.commits == [C2]
     assert capsys.readouterr() == ("", "")
-    finding(validation, "web", "web fails in validation at C 2222222222", "2222222222")
+    finding(validation, "web", fails("web", C2), "2222222222")
     assert not (validation.team.dir / "v55-bisect.jsonl").exists()
 
 
@@ -141,7 +146,7 @@ def test_skipped_break_in_older_squash(validation, capsys):
     assert capsys.readouterr() == ("bisect pppppppppp..3333333333: 1111111111 pass\n"
                                   "bisect pppppppppp..3333333333: 2222222222 fail\n"
                                   "bisect pppppppppp..3333333333: 2222222222 fail\n", "")
-    finding(validation, "web", "web fails in validation at C 3333333333; bisect pppppppppp..3333333333 names 2222222222, squash change-two from zone/web",
+    finding(validation, "web", fails("web", C3) + "; bisect pppppppppp..3333333333 names 2222222222, squash change-two from zone/web",
             "3333333333", {"from": P, "to": C3, "breaking": C2, "reason": None})
     rows = [json.loads(line) for line in (validation.team.dir / "v55-bisect.jsonl").read_text().splitlines()]
     assert [{k: row[k] for k in ("failed", "from", "commit", "result", "failing")} for row in rows] == [
@@ -163,11 +168,11 @@ def test_different_failure_is_undecided(validation, capsys):
                                   "bisect pppppppppp..3333333333: 2222222222 fail\n", "")
     items = cl.load_findings(validation.team, "validation")
     assert [(item["id"], item["test"], item["zone"], item["what"], item["bisect"]) for item in items] == [
-        ("validation#1", "app", "app", "app fails in validation at C 3333333333; bisect undecided (2222222222 fails differently: web): sent to zone/app, which published C 3333333333", {"from": P, "to": C3, "breaking": None, "reason": "2222222222 fails differently: web"}),
-        ("validation#2", "web", "app", "web fails in validation at C 3333333333; bisect undecided (2222222222 fails differently: web): sent to zone/app, which published C 3333333333", {"from": P, "to": C3, "breaking": None, "reason": "2222222222 fails differently: web"})]
+        ("validation#1", "app", "app", fails("app", C3) + "; bisect undecided (2222222222 fails differently: web): sent to zone/app, which published C 3333333333", {"from": P, "to": C3, "breaking": None, "reason": "2222222222 fails differently: web"}),
+        ("validation#2", "web", "app", fails("web", C3) + "; bisect undecided (2222222222 fails differently: web): sent to zone/app, which published C 3333333333", {"from": P, "to": C3, "breaking": None, "reason": "2222222222 fails differently: web"})]
     assert validation.team.notify.call_args_list == [
-        call("Coord-app", "REQUEST", f"FIX-FORWARD validation#1 | zone app | test app | C 3333333333 | app fails in validation at C 3333333333; bisect undecided (2222222222 fails differently: web): sent to zone/app, which published C 3333333333. Route as a request for a lead; the fix goes up in the zone's next squash: codeteam-land {validation.manifest} squash app --fixes validation#1."),
-        call("Coord-app", "REQUEST", f"FIX-FORWARD validation#2 | zone app | test web | C 3333333333 | web fails in validation at C 3333333333; bisect undecided (2222222222 fails differently: web): sent to zone/app, which published C 3333333333. Route as a request for a lead; the fix goes up in the zone's next squash: codeteam-land {validation.manifest} squash app --fixes validation#2.")]
+        call("Coord-app", "REQUEST", f"FIX-FORWARD validation#1 | zone app | test app | C 3333333333 | {fails('app', C3)}; bisect undecided (2222222222 fails differently: web): sent to zone/app, which published C 3333333333. Route as a request for a lead; the fix goes up in the zone's next squash: codeteam-land {validation.manifest} squash app --fixes validation#1."),
+        call("Coord-app", "REQUEST", f"FIX-FORWARD validation#2 | zone app | test web | C 3333333333 | {fails('web', C3)}; bisect undecided (2222222222 fails differently: web): sent to zone/app, which published C 3333333333. Route as a request for a lead; the fix goes up in the zone's next squash: codeteam-land {validation.manifest} squash app --fixes validation#2.")]
     assert validation.jj_calls == []
     validation.git.assert_not_called()
 
@@ -179,7 +184,7 @@ def test_other_failure_counts_as_good(validation, capsys):
     assert validation.commits == [C3, C1, C2]
     assert capsys.readouterr() == ("bisect pppppppppp..3333333333: 1111111111 pass\n"
                                   "bisect pppppppppp..3333333333: 2222222222 fail\n", "")
-    finding(validation, "app", "web fails in validation at C 3333333333; bisect pppppppppp..3333333333 names 3333333333, squash change-three from zone/app",
+    finding(validation, "app", fails("web", C3) + "; bisect pppppppppp..3333333333 names 3333333333, squash change-three from zone/app",
             "3333333333", {"from": P, "to": C3, "breaking": C3, "reason": None})
     rows = [json.loads(line) for line in (validation.team.dir / "v55-bisect.jsonl").read_text().splitlines()]
     assert [(row["commit"], row["result"], row["failing"]) for row in rows] == [
@@ -201,10 +206,10 @@ def test_open_old_failure_does_not_block(validation, capsys):
     assert [(item["id"], item["test"], item["commits"]) for item in items] == [
         ("validation#1", "app", [P, C3]), ("validation#2", "web", [C3])]
     assert items[1]["zone"] == "web"
-    assert items[1]["what"] == "web fails in validation at C 3333333333; bisect pppppppppp..3333333333 names 2222222222, squash change-two from zone/web"
+    assert items[1]["what"] == fails("web", C3) + "; bisect pppppppppp..3333333333 names 2222222222, squash change-two from zone/web"
     assert items[1]["bisect"] == {"from": P, "to": C3, "breaking": C2, "reason": None}
     validation.team.notify.assert_called_once_with(
-        "Coord-web", "REQUEST", f"FIX-FORWARD validation#2 | zone web | test web | C 3333333333 | web fails in validation at C 3333333333; bisect pppppppppp..3333333333 names 2222222222, squash change-two from zone/web. Route as a request for a lead; the fix goes up in the zone's next squash: codeteam-land {validation.manifest} squash web --fixes validation#2.")
+        "Coord-web", "REQUEST", f"FIX-FORWARD validation#2 | zone web | test web | C 3333333333 | {fails('web', C3)}; bisect pppppppppp..3333333333 names 2222222222, squash change-two from zone/web. Route as a request for a lead; the fix goes up in the zone's next squash: codeteam-land {validation.manifest} squash web --fixes validation#2.")
     rows = [json.loads(line) for line in (validation.team.dir / "v55-bisect.jsonl").read_text().splitlines()]
     assert [(row["commit"], row["result"], row["failing"]) for row in rows] == [
         (C1, "pass", []), (C2, "fail", ["app", "web"]), (C2, "fail", ["app", "web"])]
@@ -227,10 +232,10 @@ def test_open_old_failure_not_required_at_break(validation, capsys):
     assert [(item["id"], item["test"], item["commits"]) for item in items] == [
         ("validation#1", "app", [P, C3]), ("validation#2", "web", [C3])]
     assert items[1]["zone"] == "web"
-    assert items[1]["what"] == "web fails in validation at C 3333333333; bisect pppppppppp..3333333333 names 2222222222, squash change-two from zone/web"
+    assert items[1]["what"] == fails("web", C3) + "; bisect pppppppppp..3333333333 names 2222222222, squash change-two from zone/web"
     assert items[1]["bisect"] == {"from": P, "to": C3, "breaking": C2, "reason": None}
     validation.team.notify.assert_called_once_with(
-        "Coord-web", "REQUEST", f"FIX-FORWARD validation#2 | zone web | test web | C 3333333333 | web fails in validation at C 3333333333; bisect pppppppppp..3333333333 names 2222222222, squash change-two from zone/web. Route as a request for a lead; the fix goes up in the zone's next squash: codeteam-land {validation.manifest} squash web --fixes validation#2.")
+        "Coord-web", "REQUEST", f"FIX-FORWARD validation#2 | zone web | test web | C 3333333333 | {fails('web', C3)}; bisect pppppppppp..3333333333 names 2222222222, squash change-two from zone/web. Route as a request for a lead; the fix goes up in the zone's next squash: codeteam-land {validation.manifest} squash web --fixes validation#2.")
     assert validation.jj_calls == []
     validation.git.assert_not_called()
 
@@ -243,7 +248,7 @@ def test_target_and_other_failure_counts_as_bad(validation, capsys):
     assert capsys.readouterr() == ("bisect pppppppppp..3333333333: 1111111111 pass\n"
                                   "bisect pppppppppp..3333333333: 2222222222 fail\n"
                                   "bisect pppppppppp..3333333333: 2222222222 fail\n", "")
-    finding(validation, "web", "web fails in validation at C 3333333333; bisect pppppppppp..3333333333 names 2222222222, squash change-two from zone/web",
+    finding(validation, "web", fails("web", C3) + "; bisect pppppppppp..3333333333 names 2222222222, squash change-two from zone/web",
             "3333333333", {"from": P, "to": C3, "breaking": C2, "reason": None})
     rows = [json.loads(line) for line in (validation.team.dir / "v55-bisect.jsonl").read_text().splitlines()]
     assert [(row["commit"], row["result"], row["failing"]) for row in rows] == [
@@ -258,7 +263,7 @@ def test_confirm_other_failure_fails_differently(validation, capsys):
     assert capsys.readouterr() == ("bisect pppppppppp..3333333333: 1111111111 pass\n"
                                   "bisect pppppppppp..3333333333: 2222222222 fail\n"
                                   "bisect pppppppppp..3333333333: 2222222222 fail\n", "")
-    finding(validation, "app", "web fails in validation at C 3333333333; bisect undecided (2222222222 fails differently: app): sent to zone/app, which published C 3333333333",
+    finding(validation, "app", fails("web", C3) + "; bisect undecided (2222222222 fails differently: app): sent to zone/app, which published C 3333333333",
             "3333333333", {"from": P, "to": C3, "breaking": None, "reason": "2222222222 fails differently: app"})
 
 
@@ -270,7 +275,7 @@ def test_unnamed_or_suite_failure_is_undecided(validation, capsys, names, shown)
     assert validation.commits == [C3, C1]
     assert capsys.readouterr() == ("bisect pppppppppp..3333333333: 1111111111 fail\n", "")
     reason = f"1111111111 fails differently: {shown}"
-    finding(validation, "app", f"web fails in validation at C 3333333333; bisect undecided ({reason}): sent to zone/app, which published C 3333333333",
+    finding(validation, "app", fails("web", C3) + f"; bisect undecided ({reason}): sent to zone/app, which published C 3333333333",
             "3333333333", {"from": P, "to": C3, "breaking": None, "reason": reason})
 
 
@@ -282,7 +287,7 @@ def test_confirm_pass_is_flaky(validation, capsys):
     assert capsys.readouterr() == ("bisect pppppppppp..3333333333: 1111111111 pass\n"
                                   "bisect pppppppppp..3333333333: 2222222222 fail\n"
                                   "bisect pppppppppp..3333333333: 2222222222 pass\n", "")
-    finding(validation, "app", "web fails in validation at C 3333333333; bisect undecided (2222222222 passed when run again: flaky): sent to zone/app, which published C 3333333333",
+    finding(validation, "app", fails("web", C3) + "; bisect undecided (2222222222 passed when run again: flaky): sent to zone/app, which published C 3333333333",
             "3333333333", {"from": P, "to": C3, "breaking": None, "reason": "2222222222 passed when run again: flaky"})
 
 
@@ -292,7 +297,7 @@ def test_step_error_is_undecided(validation, capsys):
     cl.validate_one(validation.team, TIER, C3)
     assert validation.commits == [C3, C1]
     assert capsys.readouterr() == ("bisect pppppppppp..3333333333: 1111111111 error\n", "")
-    finding(validation, "app", "web fails in validation at C 3333333333; bisect undecided (1111111111 could not be validated: error): sent to zone/app, which published C 3333333333",
+    finding(validation, "app", fails("web", C3) + "; bisect undecided (1111111111 could not be validated: error): sent to zone/app, which published C 3333333333",
             "3333333333", {"from": P, "to": C3, "breaking": None, "reason": "1111111111 could not be validated: error"})
 
 
@@ -302,7 +307,7 @@ def test_no_pass_is_undecided(validation, capsys):
     cl.validate_one(validation.team, TIER, C2)
     assert validation.commits == [C2]
     assert capsys.readouterr() == ("", "")
-    finding(validation, "app", "web fails in validation at C 2222222222; bisect undecided (no passing validation before C 2222222222): sent to zone/app, which published C 2222222222",
+    finding(validation, "app", fails("web", C2) + "; bisect undecided (no passing validation before C 2222222222): sent to zone/app, which published C 2222222222",
             "2222222222", {"from": None, "to": C2, "breaking": None, "reason": "no passing validation before C 2222222222"})
 
 
@@ -314,7 +319,7 @@ def test_pass_outside_published_log_searches_all_rows(validation, capsys):
     assert validation.commits == [C2, C1, C1]
     assert capsys.readouterr() == ("bisect pppppppppp..2222222222: 1111111111 fail\n"
                                   "bisect pppppppppp..2222222222: 1111111111 fail\n", "")
-    finding(validation, "web", "web fails in validation at C 2222222222; bisect pppppppppp..2222222222 names 1111111111, squash change-one from zone/web",
+    finding(validation, "web", fails("web", C2) + "; bisect pppppppppp..2222222222 names 1111111111, squash change-one from zone/web",
             "2222222222", {"from": P, "to": C2, "breaking": C1, "reason": None})
 
 
@@ -339,7 +344,7 @@ def test_switch_off_does_not_bisect(validation, capsys):
     cl.validate_one(validation.team, TIER, C3)
     assert validation.commits == [C3]
     assert capsys.readouterr() == ("", "")
-    finding(validation, "web", "web fails in validation at C 3333333333", "3333333333")
+    finding(validation, "web", fails("web", C3), "3333333333")
     assert not (validation.team.dir / "v55-bisect.jsonl").exists()
 
 
